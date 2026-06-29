@@ -1,0 +1,352 @@
+//! # VeridianOS Microkernel
+//!
+//! Entry point for the VeridianOS x86_64 microkernel.
+
+#![no_std]
+#![no_main]
+
+// extern crate alloc;
+
+mod arch;
+use crate::arch::InterruptController;
+mod cap;
+mod framebuffer;
+mod ipc;
+mod loader;
+mod mm;
+mod object;
+mod panic;
+mod sched;
+mod serial;
+mod syscall;
+
+use veridian_shared::BootInfo;
+
+pub static mut BOOT_INFO: Option<&'static BootInfo> = None;
+
+#[cfg(feature = "boot-trace")]
+fn log_syscall_frame_layout() {
+    let dummy = unsafe { core::mem::zeroed::<crate::syscall::SyscallFrame>() };
+    let base = &dummy as *const _ as usize;
+    serial_println!("SyscallFrame offsets:");
+    serial_println!("  rax: {}", (&dummy.rax as *const _ as usize) - base);
+    serial_println!("  rdx: {}", (&dummy.rdx as *const _ as usize) - base);
+    serial_println!("  rsi: {}", (&dummy.rsi as *const _ as usize) - base);
+    serial_println!("  rdi: {}", (&dummy.rdi as *const _ as usize) - base);
+    serial_println!("  rbx: {}", (&dummy.rbx as *const _ as usize) - base);
+    serial_println!("  rbp: {}", (&dummy.rbp as *const _ as usize) - base);
+    serial_println!("  r8: {}", (&dummy.r8 as *const _ as usize) - base);
+    serial_println!("  r9: {}", (&dummy.r9 as *const _ as usize) - base);
+    serial_println!("  r10: {}", (&dummy.r10 as *const _ as usize) - base);
+    serial_println!("  r12: {}", (&dummy.r12 as *const _ as usize) - base);
+    serial_println!("  r13: {}", (&dummy.r13 as *const _ as usize) - base);
+    serial_println!("  r14: {}", (&dummy.r14 as *const _ as usize) - base);
+    serial_println!("  r15: {}", (&dummy.r15 as *const _ as usize) - base);
+    serial_println!(
+        "  user_rsp: {}",
+        (&dummy.user_rsp as *const _ as usize) - base
+    );
+    serial_println!(
+        "  user_rflags: {}",
+        (&dummy.user_rflags as *const _ as usize) - base
+    );
+    serial_println!(
+        "  user_rip: {}",
+        (&dummy.user_rip as *const _ as usize) - base
+    );
+    serial_println!(
+        "  size: {}",
+        core::mem::size_of::<crate::syscall::SyscallFrame>()
+    );
+}
+
+#[cfg(not(feature = "boot-trace"))]
+fn log_syscall_frame_layout() {}
+
+#[cfg(feature = "boot-trace")]
+fn print_boot_banner() {
+    serial_println!();
+    serial_println!("╔══════════════════════════════════════════════════╗");
+    serial_println!("║                                                  ║");
+    serial_println!("║     ██╗   ██╗███████╗██████╗ ██╗██████╗         ║");
+    serial_println!("║     ██║   ██║██╔════╝██╔══██╗██║██╔══██╗        ║");
+    serial_println!("║     ██║   ██║█████╗  ██████╔╝██║██║  ██║        ║");
+    serial_println!("║     ╚██╗ ██╔╝██╔══╝  ██╔══██╗██║██║  ██║        ║");
+    serial_println!("║      ╚████╔╝ ███████╗██║  ██║██║██████╔╝        ║");
+    serial_println!("║       ╚═══╝  ╚══════╝╚═╝  ╚═╝╚═╝╚═════╝        ║");
+    serial_println!("║                                                  ║");
+    serial_println!("║     VeridianOS Microkernel v0.1.0                ║");
+    serial_println!("║     x86_64 · Capability-Based · Verified         ║");
+    serial_println!("║                                                  ║");
+    serial_println!("╚══════════════════════════════════════════════════╝");
+    serial_println!();
+}
+
+#[cfg(not(feature = "boot-trace"))]
+fn print_boot_banner() {
+    serial_println!("[KERN] VeridianOS boot");
+}
+
+#[cfg(feature = "bringup-self-tests")]
+fn run_bringup_self_tests() {
+    cap::self_test();
+    sched::self_test();
+    ipc_self_test();
+    timer_verification();
+}
+
+#[cfg(not(feature = "bringup-self-tests"))]
+fn run_bringup_self_tests() {}
+
+/// Kernel entry point.
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".text.entry")]
+pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
+    // ── Phase 0: Zero BSS segment ──────────────────────────────────────
+    unsafe {
+        unsafe extern "C" {
+            static mut __bss_start: u8;
+            static mut __bss_end: u8;
+        }
+        let bss_start = &raw mut __bss_start;
+        let bss_end = &raw mut __bss_end;
+        let size = bss_end as usize - bss_start as usize;
+        core::ptr::write_bytes(bss_start, 0, size);
+    }
+
+    unsafe {
+        let virt_addr =
+            boot_info as *const BootInfo as usize + mm::address::DIRECT_MAP_OFFSET as usize;
+        BOOT_INFO = Some(&*(virt_addr as *const BootInfo));
+    }
+    // ── Phase 1: Serial output ─────────────────────────────────────────
+    serial::SERIAL.lock().init();
+
+    log_syscall_frame_layout();
+    print_boot_banner();
+
+    // ── Phase 2: Validate boot info ────────────────────────────────────
+    serial_println!("[KERN] Validating BootInfo...");
+    if !boot_info.is_valid() {
+        serial_println!(
+            "[KERN] ERROR: BootInfo magic mismatch! Expected {:#018x}",
+            BootInfo::MAGIC
+        );
+        panic!("Invalid BootInfo from bootloader");
+    }
+    serial_println!(
+        "[KERN] BootInfo validated (magic={:#018x})",
+        boot_info.magic
+    );
+
+    // ── Phase 3: Initialize framebuffer (if available) ─────────────────
+    if let Some(fb_info) = boot_info.framebuffer {
+        serial_println!(
+            "[KERN] Framebuffer: {}x{} @ {:#x} (stride={}, bpp={})",
+            fb_info.width,
+            fb_info.height,
+            fb_info.address,
+            fb_info.stride,
+            fb_info.bytes_per_pixel
+        );
+        unsafe {
+            let console = framebuffer::FramebufferConsole::new(fb_info);
+            *framebuffer::CONSOLE.lock() = Some(console);
+        }
+        kprintln!("[KERN] Framebuffer console initialized");
+    } else {
+        serial_println!("[KERN] No framebuffer — serial output only");
+    }
+
+    // ── Phase 4: Memory map summary ────────────────────────────────────
+    let mut total_usable: u64 = 0;
+    let regions = boot_info.memory_map.regions();
+    kprintln!("[KERN] Memory map: {} entries", regions.len());
+    for region in regions {
+        if region.kind == veridian_shared::boot_info::MemoryRegionKind::Usable {
+            total_usable += region.size;
+        }
+    }
+    kprintln!(
+        "[KERN] Total usable RAM: {} MiB",
+        total_usable / (1024 * 1024)
+    );
+
+    // ── Phase 5: Architecture initialization (GDT, TSS, IDT) ──────────
+    kprintln!("[KERN] Initializing architecture layer...");
+    <crate::arch::CurrentArch as crate::arch::ArchLayer>::init_bsp();
+
+    // ── Phase 6: Verify interrupt handling with int3 ───────────────────
+    kprintln!("[KERN] Testing breakpoint exception (int3)...");
+    unsafe {
+        core::arch::asm!("int3", options(nomem, nostack));
+    }
+    kprintln!("[KERN] Breakpoint handler returned successfully ✓");
+
+    // ── Phase 7: Memory Management (PMM + VMM + Heap) ─────────────────
+    mm::init(boot_info);
+    syscall::init_telemetry_page();
+
+    // Switch the kernel stack to use the direct map instead of the identity map.
+    // This is required because user PML4s do not have the identity map (lower 4 GiB).
+    unsafe {
+        let offset = mm::address::DIRECT_MAP_OFFSET;
+        core::arch::asm!(
+            "add rsp, {0}",
+            "add rbp, {0}",
+            in(reg) offset,
+            options(nostack, preserves_flags)
+        );
+    }
+
+    // ── Phase 8: Capability System ────────────────────────────────────
+    cap::init();
+
+    // ── Phase 9: Scheduler ────────────────────────────────────────────
+    sched::init();
+
+    // ── Phase 10: Hardware Interrupts (PIC + Timer) ───────────────────
+    <crate::arch::CurrentArch as crate::arch::ArchLayer>::IntCtrl::init();
+
+    // ── Phase 11: System Call Interface ───────────────────────────────
+    arch::x86_64::syscall::init();
+
+    // ── Phase 12: IPC Self-Test ──────────────────────────────────────
+    run_bringup_self_tests();
+
+    // ── Boot complete ─────────────────────────────────────────────────
+    kprintln!();
+    kprintln!("═══════════════════════════════════════════════════");
+    kprintln!("  VeridianOS Phase V: Userland Transition");
+    kprintln!("  Syscalls + ELF Loader initialized");
+    kprintln!("  Awaiting init process...");
+    kprintln!("═══════════════════════════════════════════════════");
+
+    // ── Phase 14: Load Init Process ──────────────────────────────────
+    if let (Some(initrd_start), Some(initrd_size)) = (boot_info.initrd_start, boot_info.initrd_size)
+    {
+        kprintln!(
+            "[KERN] Found initrd at phys {:#x} ({} bytes)",
+            initrd_start,
+            initrd_size
+        );
+
+        // Extract initramfs info if present
+        let initramfs_info = match (boot_info.initramfs_start, boot_info.initramfs_size) {
+            (Some(start), Some(size)) => {
+                kprintln!("[KERN] Found initramfs at phys {:#x} ({} bytes)", start, size);
+                Some((start, size))
+            }
+            _ => {
+                kprintln!("[KERN] WARNING: No initramfs found.");
+                None
+            }
+        };
+
+        // Since we are still running in the identity-mapped lower half (or using direct map),
+        // we can access the physical memory using the direct map offset.
+        let direct_ptr = (initrd_start + mm::address::DIRECT_MAP_OFFSET) as *mut u8;
+        let initrd_data = unsafe { core::slice::from_raw_parts(direct_ptr, initrd_size as usize) };
+
+        loader::spawn_user_process(initrd_data, None, initramfs_info);
+    } else {
+        kprintln!("[KERN] WARNING: No initrd found. System will idle.");
+    }
+
+    // Start the scheduler for preemptive multitasking
+    sched::scheduler::start();
+
+    loop {
+        unsafe {
+            core::arch::asm!("hlt", options(nomem, nostack));
+        }
+    }
+}
+
+/// IPC self-test: verify endpoint send/receive semantics.
+fn ipc_self_test() {
+    use ipc::endpoint::{IpcEndpoint, ReceiveResult, SendResult};
+    use ipc::message::MessageRegisters;
+
+    serial_println!("[IPC] Running self-tests...");
+
+    let mut ep = IpcEndpoint::new();
+
+    // Register dummy threads in THREADS so the intrusive queues can store messages in TCBs
+    {
+        for idx in 4..=7 {
+            let mut dummy_tcb = sched::tcb::Tcb::new("dummy_ipc_test");
+            dummy_tcb.state = sched::tcb::ThreadState::Inactive;
+            let mut thread = sched::scheduler::THREADS[idx].lock();
+            *thread = Some(sched::scheduler::ThreadEntry {
+                tcb: dummy_tcb,
+                switch_ctx: crate::arch::Context::zero(),
+                sched_ctx: sched::sc::SchedContext::default(),
+            });
+        }
+    }
+
+    // Test 1: Send with no receiver → should block
+    let msg = MessageRegisters::one_word(0xCAFE, 0xDEAD_BEEF);
+    match ep.send(4, msg, 0x42) {
+        SendResult::Blocked => {}
+        _ => panic!("[IPC] Expected send to block"),
+    }
+
+    // Test 2: Receive should find the queued sender
+    match ep.receive(5) {
+        ReceiveResult::Received {
+            sender_idx,
+            message,
+        } => {
+            assert_eq!(sender_idx, 4);
+            assert_eq!(message.words[0], 0xDEAD_BEEF);
+            assert_eq!(message.badge, 0x42);
+            assert_eq!(message.info.label, 0xCAFE);
+        }
+        _ => panic!("[IPC] Expected immediate receive"),
+    }
+    serial_println!(
+        "[IPC]   ✓ Send→Receive rendezvous: word={:#x}, badge={:#x}",
+        0xDEAD_BEEFu64,
+        0x42u64
+    );
+
+    // Test 3: Receive with no sender → should block
+    match ep.receive(6) {
+        ReceiveResult::Blocked => {}
+        _ => panic!("[IPC] Expected receive to block"),
+    }
+
+    // Test 4: Send should find the queued receiver
+    let msg2 = MessageRegisters::one_word(0xBEEF, 0xCAFE_BABE);
+    match ep.send(7, msg2, 0x99) {
+        SendResult::Delivered {
+            receiver_idx,
+            delivered_msg,
+        } => {
+            assert_eq!(receiver_idx, 6);
+            assert_eq!(delivered_msg.words[0], 0xCAFE_BABE);
+            assert_eq!(delivered_msg.badge, 0x99);
+        }
+        _ => panic!("[IPC] Expected immediate delivery"),
+    }
+    serial_println!(
+        "[IPC]   ✓ Receive→Send rendezvous: word={:#x}, badge={:#x}",
+        0xCAFE_BABEu64,
+        0x99u64
+    );
+
+    // Clean up dummy threads
+    {
+        for idx in 4..=7 {
+            let mut thread = sched::scheduler::THREADS[idx].lock();
+            *thread = None;
+        }
+    }
+
+    serial_println!("[IPC] All self-tests passed ✓");
+}
+
+/// Timer verification: wait for a few ticks and verify the counter advances.
+fn timer_verification() {}

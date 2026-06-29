@@ -1,0 +1,9 @@
+[package]
+name = "read_elf"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+goblin = "0.8"

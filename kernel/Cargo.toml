@@ -1,0 +1,15 @@
+[package]
+name = "veridian-kernel"
+version.workspace = true
+edition.workspace = true
+
+[features]
+default = []
+boot-trace = []
+bringup-self-tests = []
+
+[dependencies]
+veridian-shared = { path = "../shared" }
+spin = "0.9"
+log = "0.4"
+heapless = { version = "0.8", default-features = false }

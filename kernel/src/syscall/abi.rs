@@ -1,0 +1,119 @@
+use spin::Mutex;
+
+/// System Call Numbers
+pub const SYS_YIELD: u64 = 0;
+pub const SYS_SEND: u64 = 1;
+pub const SYS_RECV: u64 = 2;
+pub const SYS_RETYPE: u64 = 3;
+pub const SYS_PRINT: u64 = 4; // Temporary for testing
+pub const SYS_THREAD_ID: u64 = 5;
+pub const SYS_THREAD_ARG0: u64 = 6;
+pub const SYS_CNODE_COPY: u64 = 7;
+pub const SYS_FRAME_MAP: u64 = 8;
+pub const SYS_FRAME_UNMAP: u64 = 9;
+pub const SYS_FRAME_PROTECT: u64 = 10;
+pub const SYS_CSPACE_ROOT_RADIX: u64 = 11;
+pub const SYS_TCB_BIND_CURRENT: u64 = 12;
+pub const SYS_TCB_SET_PRIORITY: u64 = 13;
+pub const SYS_TCB_BIND_THREAD: u64 = 14;
+pub const SYS_TCB_SUSPEND: u64 = 15;
+pub const SYS_TCB_RESUME: u64 = 16;
+pub const SYS_TCB_CONFIGURE: u64 = 17;
+pub const SYS_TCB_START: u64 = 18;
+pub const SYS_TCB_CREATE: u64 = 19;
+pub const SYS_TCB_DELETE: u64 = 20;
+pub const SYS_CNODE_MINT: u64 = 21;
+pub const SYS_CNODE_MOVE: u64 = 22;
+pub const SYS_CNODE_REVOKE: u64 = 23;
+pub const SYS_SIGNAL: u64 = 24;
+pub const SYS_WAIT: u64 = 25;
+pub const SYS_TCB_SET_FAULT_HANDLER: u64 = 26;
+pub const SYS_TCB_FAULT_REPLY: u64 = 27;
+pub const SYS_TCB_FAULT_GET_SNAPSHOT: u64 = 28;
+pub const SYS_VSPACE_CREATE: u64 = 29;
+pub const SYS_VSPACE_MAP_FRAME: u64 = 30;
+pub const SYS_IOPORT_ENABLE: u64 = 31;
+pub const SYS_INTERRUPT_BIND: u64 = 32;
+pub const SYS_CALL: u64 = 33;
+pub const SYS_REPLY_RECV: u64 = 34;
+pub const SYS_POLICY_INJECT: u64 = 35;
+pub const SYS_IRQ_ACK: u64 = 36;
+pub const SYS_TCB_MIGRATE: u64 = 37;
+pub const SYS_SET_AFFINITY: u64 = 38;
+pub const SYS_VSPACE_MAP_ANON: u64 = 39;
+
+pub(crate) const FRAME_MAP_WRITE: u64 = 1 << 0;
+pub(crate) const FRAME_MAP_EXEC: u64 = 1 << 1;
+pub(crate) const FRAME_MAP_WC: u64 = 1 << 2;
+pub(crate) const FRAME_MAP_KNOWN_BITS: u64 = FRAME_MAP_WRITE | FRAME_MAP_EXEC | FRAME_MAP_WC;
+pub(crate) const FAULT_REPLY_RESTART_AT: u64 = 2;
+pub(crate) const FAULT_REPLY_PATCH_CONTEXT: u64 = 3;
+pub(crate) const FAULT_PATCH_RIP: u64 = 1 << 0;
+pub(crate) const FAULT_PATCH_RSP: u64 = 1 << 1;
+pub(crate) const FAULT_PATCH_RFLAGS: u64 = 1 << 2;
+pub(crate) const FAULT_PATCH_RAX: u64 = 1 << 3;
+pub(crate) const FAULT_PATCH_KNOWN_BITS: u64 =
+    FAULT_PATCH_RIP | FAULT_PATCH_RSP | FAULT_PATCH_RFLAGS | FAULT_PATCH_RAX;
+pub(crate) const USER_RFLAGS_ALLOWED_BITS: u64 = (1 << 0)  // CF
+    | (1 << 2) // PF
+    | (1 << 4) // AF
+    | (1 << 6) // ZF
+    | (1 << 7) // SF
+    | (1 << 8) // TF
+    | (1 << 9) // IF
+    | (1 << 10) // DF
+    | (1 << 11) // OF
+    | (1 << 16) // RF
+    | (1 << 18) // AC
+    | (1 << 21); // ID
+pub(crate) const USER_RFLAGS_REQUIRED_BITS: u64 = (1 << 1) | (1 << 9); // bit1=1 and IF=1
+pub(crate) const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;
+pub(crate) const FRAME_OBJECT_SIZE_BITS_4K: u8 = 12;
+
+#[derive(Clone, Copy)]
+pub struct BoundInterrupt {
+    pub irq: u8,
+    pub notification_id: u64,
+    pub badge: u64,
+}
+
+pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; 16]> = Mutex::new([None; 16]);
+
+/// Dispatches a system call.
+///
+/// Called from the assembly trampoline in `arch::x86_64::syscall`.
+/// The syscall number is passed in RAX.
+#[derive(Debug)]
+#[repr(C)]
+pub struct SyscallFrame {
+    pub rax: u64,
+    pub rdx: u64,
+    pub rsi: u64,
+    pub rdi: u64,
+    pub rbx: u64,
+    pub rbp: u64,
+    pub r8: u64,
+    pub r9: u64,
+    pub r10: u64,
+    pub r12: u64,
+    pub r13: u64,
+    pub r14: u64,
+    pub r15: u64,
+    pub user_rsp: u64,
+    pub user_rflags: u64,
+    pub user_rip: u64,
+}
+
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct RecvOutput {
+    pub(crate) sender_tid: u64,
+    pub(crate) label: u64,
+    pub(crate) length: u64,
+    pub(crate) badge: u64,
+    pub(crate) words: [u64; 8],
+    /// Number of capabilities transferred with this message (0..3).
+    pub(crate) extra_caps_count: u64,
+    /// CPtr slots where transferred caps were deposited in receiver's CSpace.
+    pub(crate) cap_slots: [u64; 3],
+}

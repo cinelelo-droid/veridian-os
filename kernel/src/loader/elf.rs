@@ -1,0 +1,261 @@
+//! # ELF Loader
+//!
+//! A minimal ELF64 parser to load the init process into a new VSpace.
+//!
+//! Uses static pre-allocated arrays to achieve zero-dynamic-allocation.
+
+use crate::mm::address::{PAGE_SIZE, PhysAddr, VirtAddr};
+use crate::mm::vmm::{PageFlags, PageTableManager};
+use crate::serial_println;
+
+#[repr(C)]
+#[derive(Debug)]
+struct Elf64Ehdr {
+    e_ident: [u8; 16],
+    e_type: u16,
+    e_machine: u16,
+    e_version: u32,
+    e_entry: u64,
+    e_phoff: u64,
+    e_shoff: u64,
+    e_flags: u32,
+    e_ehsize: u16,
+    e_phentsize: u16,
+    e_phnum: u16,
+    e_shentsize: u16,
+    e_shnum: u16,
+    e_shstrndx: u16,
+}
+
+#[repr(C)]
+#[derive(Debug)]
+struct Elf64Phdr {
+    p_type: u32,
+    p_flags: u32,
+    p_offset: u64,
+    p_vaddr: u64,
+    p_paddr: u64,
+    p_filesz: u64,
+    p_memsz: u64,
+    p_align: u64,
+}
+
+const PT_LOAD: u32 = 1;
+const PF_X: u32 = 1;
+const PF_W: u32 = 2;
+
+#[derive(Clone, Copy)]
+struct LoadedPage {
+    vaddr_page: u64,
+    phys: PhysAddr,
+    flags: PageFlags,
+}
+
+fn segment_page_flags(p_flags: u32) -> PageFlags {
+    let mut flags = PageFlags::USER | PageFlags::PRESENT | PageFlags::ACCESSED;
+    if (p_flags & PF_W) != 0 {
+        flags = flags.union(PageFlags::WRITABLE);
+    }
+    if (p_flags & PF_X) == 0 {
+        flags = flags.union(PageFlags::NO_EXECUTE);
+    }
+    flags
+}
+
+fn merge_page_flags(current: PageFlags, incoming: PageFlags) -> Option<PageFlags> {
+    let writable = current.contains(PageFlags::WRITABLE) || incoming.contains(PageFlags::WRITABLE);
+    let executable =
+        !current.contains(PageFlags::NO_EXECUTE) || !incoming.contains(PageFlags::NO_EXECUTE);
+
+    // Keep W^X strict: a page may be writable OR executable, never both.
+    if writable && executable {
+        serial_println!("[ELF] W^X violation on overlapping PT_LOAD pages");
+        return None;
+    }
+
+    let mut merged = PageFlags::USER | PageFlags::PRESENT | PageFlags::ACCESSED;
+    if writable {
+        merged = merged.union(PageFlags::WRITABLE);
+    }
+    if !executable {
+        merged = merged.union(PageFlags::NO_EXECUTE);
+    }
+    Some(merged)
+}
+
+/// Load an ELF binary into the given page table.
+/// Returns the entry point (RIP).
+pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>) -> Option<u64> {
+    if elf_data.len() < core::mem::size_of::<Elf64Ehdr>() {
+        serial_println!("[ELF] Binary too small to contain header");
+        return None;
+    }
+
+    let header_ptr = elf_data.as_ptr() as *const Elf64Ehdr;
+    let header = unsafe { &*header_ptr };
+
+    // Check magic number "\x7FELF"
+    if header.e_ident[0] != 0x7F
+        || header.e_ident[1] != b'E'
+        || header.e_ident[2] != b'L'
+        || header.e_ident[3] != b'F'
+    {
+        serial_println!("[ELF] Invalid magic number");
+        return None;
+    }
+
+    if header.e_machine != 0x3E {
+        // x86_64
+        serial_println!("[ELF] Not an x86_64 binary");
+        return None;
+    }
+
+    let phdr_offset = header.e_phoff as usize;
+    let phdr_size = header.e_phentsize as usize;
+    let phdr_num = header.e_phnum as usize;
+    let min_phdr_size = core::mem::size_of::<Elf64Phdr>();
+
+    if phdr_size < min_phdr_size {
+        serial_println!("[ELF] Program header entry smaller than Elf64Phdr");
+        return None;
+    }
+
+    let table_size = phdr_size.checked_mul(phdr_num)?;
+    let table_end = phdr_offset.checked_add(table_size)?;
+    if table_end > elf_data.len() {
+        serial_println!("[ELF] Program header table out of bounds");
+        return None;
+    }
+
+    let mut vspace = PageTableManager::new_for_process(pml4_phys);
+
+    // Use stack array to track loaded pages and avoid dynamic allocation
+    const MAX_LOADED_PAGES: usize = 512;
+    let mut loaded_pages: [Option<LoadedPage>; MAX_LOADED_PAGES] =
+        [const { None }; MAX_LOADED_PAGES];
+    let mut loaded_pages_count = 0;
+
+    for i in 0..phdr_num {
+        let entry_start = phdr_offset.checked_add(i.checked_mul(phdr_size)?)?;
+        let entry_end = entry_start.checked_add(min_phdr_size)?;
+        if entry_end > elf_data.len() {
+            serial_println!("[ELF] Program header entry out of bounds");
+            return None;
+        }
+
+        let phdr_ptr = unsafe { elf_data.as_ptr().add(entry_start) as *const Elf64Phdr };
+        let phdr = unsafe { &*phdr_ptr };
+
+        if phdr.p_type == PT_LOAD {
+            if phdr.p_memsz == 0 {
+                continue;
+            }
+
+            let seg_end_file = phdr.p_offset.checked_add(phdr.p_filesz)?;
+            if seg_end_file as usize > elf_data.len() {
+                serial_println!("[ELF] PT_LOAD file range out of bounds");
+                return None;
+            }
+
+            let seg_flags = segment_page_flags(phdr.p_flags);
+
+            let start_vaddr = phdr.p_vaddr;
+            let end_vaddr = start_vaddr + phdr.p_memsz;
+
+            // Align to pages
+            let start_page = start_vaddr & !(PAGE_SIZE as u64 - 1);
+            let end_page = (end_vaddr + PAGE_SIZE as u64 - 1) & !(PAGE_SIZE as u64 - 1);
+
+            let num_pages = ((end_page - start_page) / PAGE_SIZE as u64) as usize;
+
+            serial_println!(
+                "[ELF] Loading segment: VAddr {:#x} - {:#x} ({} pages) flags: {:?}",
+                start_vaddr,
+                end_vaddr,
+                num_pages,
+                seg_flags
+            );
+
+            // Allocate/map pages once, and merge permissions when PT_LOAD segments overlap.
+            for page in 0..num_pages {
+                let vaddr_page = start_page + page as u64 * PAGE_SIZE;
+                let vaddr = VirtAddr(vaddr_page);
+
+                let mut existing_idx = None;
+                for idx in 0..loaded_pages_count {
+                    if let Some(ref p) = loaded_pages[idx] {
+                        if p.vaddr_page == vaddr_page {
+                            existing_idx = Some(idx);
+                            break;
+                        }
+                    }
+                }
+
+                let phys = if let Some(idx) = existing_idx {
+                    let existing = loaded_pages[idx].as_mut().unwrap();
+                    let merged_flags = merge_page_flags(existing.flags, seg_flags)?;
+                    if merged_flags.bits() != existing.flags.bits() {
+                        vspace.map_page(vaddr, existing.phys, merged_flags);
+                        existing.flags = merged_flags;
+                    }
+                    existing.phys
+                } else {
+                    let frame = crate::mm::pmm::PMM
+                        .lock()
+                        .allocate_with_color(0, cache_color)
+                        .expect("Failed to allocate physical frame for ELF segment");
+
+                    let direct_ptr =
+                        (frame.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u8;
+                    unsafe {
+                        core::ptr::write_bytes(direct_ptr, 0, PAGE_SIZE as usize);
+                    }
+
+                    vspace.map_page(vaddr, frame, seg_flags);
+                    if loaded_pages_count >= MAX_LOADED_PAGES {
+                        panic!(
+                            "Failed to load ELF: loaded_pages array capacity exceeded (max 512 pages)"
+                        );
+                    }
+                    loaded_pages[loaded_pages_count] = Some(LoadedPage {
+                        vaddr_page,
+                        phys: frame,
+                        flags: seg_flags,
+                    });
+                    loaded_pages_count += 1;
+                    frame
+                };
+
+                // Copy the segment slice that intersects this page.
+                let file_start = vaddr_page;
+                let file_end = file_start + PAGE_SIZE as u64;
+                let segment_file_start = phdr.p_vaddr;
+                let segment_file_end = phdr.p_vaddr + phdr.p_filesz;
+
+                let copy_start = core::cmp::max(file_start, segment_file_start);
+                let copy_end = core::cmp::min(file_end, segment_file_end);
+
+                if copy_start < copy_end {
+                    let file_offset = phdr.p_offset + (copy_start - segment_file_start);
+                    let copy_size = (copy_end - copy_start) as usize;
+                    let page_offset = (copy_start - file_start) as usize;
+                    let src_end = (file_offset as usize).checked_add(copy_size)?;
+                    if src_end > elf_data.len() {
+                        serial_println!("[ELF] Segment copy range out of bounds");
+                        return None;
+                    }
+
+                    let direct_vaddr =
+                        (phys.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u8;
+                    unsafe {
+                        let dst = direct_vaddr.add(page_offset);
+                        let src = elf_data.as_ptr().add(file_offset as usize);
+                        core::ptr::copy_nonoverlapping(src, dst, copy_size);
+                    }
+                }
+            }
+        }
+    }
+
+    Some(header.e_entry)
+}
