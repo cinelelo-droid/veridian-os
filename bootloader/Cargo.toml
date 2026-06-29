@@ -1,0 +1,10 @@
+[package]
+name = "veridian-bootloader"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+veridian-shared = { path = "../shared" }
+uefi = { version = "0.33", features = ["alloc", "global_allocator", "panic_handler", "logger"] }
+uefi-raw = "0.9"
+log = "0.4"

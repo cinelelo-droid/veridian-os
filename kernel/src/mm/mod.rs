@@ -1,0 +1,177 @@
+//! # Memory Management Subsystem
+//!
+//! Provides physical and virtual memory management for the kernel.
+//!
+//! ## Components
+//!
+//! - [`address`] — Type-safe `PhysAddr` and `VirtAddr` wrappers
+//! - [`frame`] — `PhysFrame` abstraction and `FrameAllocator` trait
+//! - [`pmm`] — Physical Memory Manager (Buddy Allocator, orders 0–10)
+//! - [`vmm`] — Virtual Memory Manager (4-level paging, W^X, Direct Physical Map)
+//!
+//! ## Initialization Order
+//!
+//! 1. VMM reads current CR3 (page tables from bootloader)
+//! 2. PMM initializes from UEFI memory map (uses identity mapping for free list access)
+//! 3. VMM sets up Direct Physical Map (maps all RAM at 0xFFFF_8000_0000_0000)
+//! 4. Self-tests verify everything works
+
+pub mod address;
+pub mod frame;
+// pub mod heap;
+pub mod pmm;
+pub mod tlb;
+pub mod usercopy;
+pub mod vmm;
+
+use veridian_shared::BootInfo;
+
+/// Initialize the memory management subsystem.
+///
+/// Must be called after architecture init (GDT/IDT) but before any
+/// code that needs dynamic memory allocation.
+pub fn init(boot_info: &'static BootInfo) {
+    crate::kprintln!("[KERN] Initializing memory management...");
+
+    // Step 1: Initialize VMM with current page tables (set up by bootloader)
+    {
+        let mut vmm = vmm::VMM.lock();
+        vmm.init_from_current();
+    }
+
+    // Step 2: Calculate total physical memory from the memory map
+    let total_physical = calculate_total_physical(boot_info);
+    crate::serial_println!(
+        "[MM] Total physical address space: {} MiB",
+        total_physical / (1024 * 1024)
+    );
+
+    // Step 3: Initialize PMM (Buddy Allocator) from UEFI memory map
+    // At this point, free list metadata is accessed via identity mapping
+    // (first 4 GiB mapped by bootloader)
+    {
+        let mut pmm = pmm::PMM.lock();
+        pmm.init(&boot_info.memory_map);
+        crate::kprintln!(
+            "[KERN] PMM: {} frames available ({} MiB usable)",
+            pmm.free_frames(),
+            pmm.free_memory() / (1024 * 1024)
+        );
+    }
+
+    // Step 4: Set up Direct Physical Map
+    // This maps all physical memory at DIRECT_MAP_OFFSET using 2 MiB huge pages.
+    // After this, PhysAddr::to_virt() works and the VMM can create new page tables.
+    {
+        let mut vmm = vmm::VMM.lock();
+        vmm.setup_direct_map(total_physical);
+
+        // Map the Local APIC and I/O APIC pages in the Direct Physical Map
+        let mmio_flags = vmm::PageFlags::PRESENT
+            | vmm::PageFlags::WRITABLE
+            | vmm::PageFlags::NO_CACHE
+            | vmm::PageFlags::WRITE_THROUGH
+            | vmm::PageFlags::NO_EXECUTE;
+
+        let lapic_phys = address::PhysAddr::new(0xFEE00000);
+        let lapic_virt = address::VirtAddr::new(0xFEE00000 + address::DIRECT_MAP_OFFSET);
+        vmm.map_page_no_flush(lapic_virt, lapic_phys, mmio_flags);
+
+        let ioapic_phys = address::PhysAddr::new(0xFEC00000);
+        let ioapic_virt = address::VirtAddr::new(0xFEC00000 + address::DIRECT_MAP_OFFSET);
+        vmm.map_page_no_flush(ioapic_virt, ioapic_phys, mmio_flags);
+
+        // Map the Framebuffer in the Direct Physical Map with Write-Combining flags (using PAT MSR)
+        if let Some(fb_info) = boot_info.framebuffer {
+            let fb_flags = vmm::PageFlags::PRESENT
+                | vmm::PageFlags::WRITABLE
+                | vmm::PageFlags::PAT
+                | vmm::PageFlags::NO_EXECUTE;
+            let fb_start = fb_info.address;
+            let fb_size = fb_info.size;
+            let page_count = (fb_size + 4095) / 4096;
+            for i in 0..page_count {
+                let phys = address::PhysAddr::new(fb_start + i * 4096);
+                let virt = address::VirtAddr::new(fb_start + i * 4096 + address::DIRECT_MAP_OFFSET);
+                vmm.map_page(virt, phys, fb_flags);
+            }
+        }
+
+        // Step 4.5: Clean up the bootloader's lower-half identity mapping for pages above 1 GiB
+        // to prevent cache alias conflicts (WB vs CD/WT) on MMIO registers (LAPIC/IOAPIC).
+        unsafe {
+            let pml4_phys = vmm::active_pml4();
+            let pml4 =
+                &mut *((pml4_phys.as_u64() + address::DIRECT_MAP_OFFSET) as *mut vmm::PageTable);
+
+            // PML4 index 0 contains the lower-half identity mapping (0 to 512 GiB)
+            if vmm::PageTable::pte_present(pml4.entries[0]) {
+                let pdpt_phys = vmm::PageTable::pte_addr(pml4.entries[0]);
+                let pdpt = &mut *((pdpt_phys.as_u64() + address::DIRECT_MAP_OFFSET)
+                    as *mut vmm::PageTable);
+
+                // Clear PDPT entries 1, 2, and 3 (covering 1 GiB to 4 GiB)
+                pdpt.entries[1] = 0;
+                pdpt.entries[2] = 0;
+                pdpt.entries[3] = 0;
+            }
+        }
+
+        // Flush TLB by reloading CR3
+        unsafe {
+            let cr3: u64;
+            core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
+            core::arch::asm!("mov cr3, {}", in(reg) cr3, options(nostack));
+        }
+
+        // Update framebuffer console to use the Direct Physical Map to prevent GP faults
+        if let Some(ref mut console) = *crate::framebuffer::CONSOLE.lock() {
+            console.enable_direct_map();
+        }
+    }
+
+    // Step 4b: Notify PMM that the Direct Physical Map is now active.
+    // From now on, free block metadata is accessed via DIRECT_MAP_OFFSET
+    // instead of identity mapping.
+    pmm::set_direct_map_ready();
+
+    // Step 5: Print PMM statistics
+    {
+        let pmm = pmm::PMM.lock();
+        pmm.print_stats();
+    }
+
+    // Step 7: Run self-tests
+    pmm::self_test();
+    vmm::self_test();
+
+    crate::kprintln!("[KERN] Memory management initialized ✓");
+}
+
+/// Calculate the highest physical RAM address from the memory map.
+/// Only counts usable and reclaimable memory regions (not MMIO).
+/// This determines how much physical memory needs to be mapped
+/// in the Direct Physical Map.
+fn calculate_total_physical(boot_info: &BootInfo) -> u64 {
+    use veridian_shared::boot_info::MemoryRegionKind;
+
+    let mut max_addr: u64 = 0;
+    for region in boot_info.memory_map.regions() {
+        // Only consider actual RAM, not MMIO or reserved regions
+        match region.kind {
+            MemoryRegionKind::Usable
+            | MemoryRegionKind::BootloaderReclaimable
+            | MemoryRegionKind::AcpiReclaimable
+            | MemoryRegionKind::KernelAndModules => {
+                let end = region.start + region.size;
+                if end > max_addr {
+                    max_addr = end;
+                }
+            }
+            _ => {}
+        }
+    }
+    // Round up to nearest GiB for clean mapping, minimum 1 GiB
+    let gib = ((max_addr + (1 << 30) - 1) >> 30).max(1);
+    gib << 30
+}

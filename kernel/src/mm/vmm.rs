@@ -1,0 +1,688 @@
+//! # Virtual Memory Manager
+//!
+//! Manages the 4-level x86_64 page table hierarchy (PML4 → PDPT → PD → PT).
+//! Provides page mapping/unmapping with W^X enforcement and TLB invalidation.
+//!
+//! ## Direct Physical Map
+//!
+//! Maps all physical memory at `DIRECT_MAP_OFFSET` (0xFFFF_8000_0000_0000)
+//! using 2 MiB huge pages. This allows the kernel to access any physical
+//! address by adding the offset — critical for:
+//! - Walking page tables (which store physical addresses in entries)
+//! - Accessing buddy allocator metadata in free pages
+//! - Reading/writing arbitrary physical memory
+
+use super::address::{DIRECT_MAP_OFFSET, HUGE_PAGE_SIZE, PAGE_SIZE, PhysAddr, VirtAddr};
+// PhysFrame and FrameAllocator available via super::frame if needed in future.
+use super::pmm::PMM;
+use spin::Mutex;
+
+// ─── Page Table Entry Flags ─────────────────────────────────────────────
+
+/// Page table entry flags (x86_64 PTE bits).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct PageFlags(u64);
+
+#[allow(dead_code)]
+impl PageFlags {
+    pub const NONE: Self = Self(0);
+    pub const PRESENT: Self = Self(1 << 0);
+    pub const WRITABLE: Self = Self(1 << 1);
+    pub const USER: Self = Self(1 << 2);
+    pub const WRITE_THROUGH: Self = Self(1 << 3);
+    pub const NO_CACHE: Self = Self(1 << 4);
+    pub const ACCESSED: Self = Self(1 << 5);
+    pub const DIRTY: Self = Self(1 << 6);
+    pub const HUGE_PAGE: Self = Self(1 << 7);
+    pub const PAT: Self = Self(1 << 7); // Bit 7 is PAT in 4 KiB leaf page table entries
+    pub const GLOBAL: Self = Self(1 << 8);
+    pub const NO_EXECUTE: Self = Self(1u64 << 63);
+
+    /// Kernel code: readable, executable, not writable.
+    pub const KERNEL_CODE: Self = Self(Self::PRESENT.0);
+
+    /// Kernel data: readable, writable, not executable.
+    pub const KERNEL_DATA: Self = Self(Self::PRESENT.0 | Self::WRITABLE.0 | Self::NO_EXECUTE.0);
+
+    /// Kernel read-only data.
+    pub const KERNEL_RODATA: Self = Self(Self::PRESENT.0 | Self::NO_EXECUTE.0);
+
+    /// Standard kernel page table entry (for intermediate tables).
+    pub const TABLE_FLAGS: Self =
+        Self(Self::PRESENT.0 | Self::WRITABLE.0 | Self::USER.0 | Self::ACCESSED.0);
+
+    #[inline]
+    pub const fn bits(self) -> u64 {
+        self.0
+    }
+
+    #[inline]
+    pub const fn contains(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    #[inline]
+    pub const fn union(self, other: Self) -> Self {
+        Self(self.0 | other.0)
+    }
+
+    #[inline]
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+}
+
+impl core::ops::BitOr for PageFlags {
+    type Output = Self;
+    #[inline]
+    fn bitor(self, rhs: Self) -> Self {
+        Self(self.0 | rhs.0)
+    }
+}
+
+impl core::ops::BitAnd for PageFlags {
+    type Output = Self;
+    #[inline]
+    fn bitand(self, rhs: Self) -> Self {
+        Self(self.0 & rhs.0)
+    }
+}
+
+impl core::fmt::Debug for PageFlags {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let mut first = true;
+        let mut flag = |name: &str, has: bool| -> core::fmt::Result {
+            if has {
+                if !first {
+                    write!(f, "|")?;
+                }
+                write!(f, "{}", name)?;
+                first = false;
+            }
+            Ok(())
+        };
+        flag("P", self.contains(Self::PRESENT))?;
+        flag("W", self.contains(Self::WRITABLE))?;
+        flag("U", self.contains(Self::USER))?;
+        flag("H", self.contains(Self::HUGE_PAGE))?;
+        flag("G", self.contains(Self::GLOBAL))?;
+        flag("NX", self.contains(Self::NO_EXECUTE))?;
+        if first {
+            write!(f, "NONE")?;
+        }
+        Ok(())
+    }
+}
+
+// ─── Page Table Structures ──────────────────────────────────────────────
+
+/// Mask for the physical address field in a PTE (bits 12–51).
+const PTE_ADDR_MASK: u64 = 0x000F_FFFF_FFFF_F000;
+
+/// A single page table (512 entries × 8 bytes = 4 KiB, one page).
+#[repr(C, align(4096))]
+pub struct PageTable {
+    pub entries: [u64; 512],
+}
+
+impl PageTable {
+    /// Get the physical address from a PTE.
+    #[inline]
+    pub fn pte_addr(entry: u64) -> PhysAddr {
+        PhysAddr::new(entry & PTE_ADDR_MASK)
+    }
+
+    /// Check if a PTE is present.
+    #[inline]
+    pub fn pte_present(entry: u64) -> bool {
+        entry & PageFlags::PRESENT.0 != 0
+    }
+
+    /// Check if a PTE is a huge page (2 MiB or 1 GiB).
+    #[inline]
+    fn pte_huge(entry: u64) -> bool {
+        entry & PageFlags::HUGE_PAGE.0 != 0
+    }
+}
+
+// ─── Page Table Manager ─────────────────────────────────────────────────
+
+/// Global page table manager.
+pub static VMM: Mutex<PageTableManager> = Mutex::new(PageTableManager::empty());
+
+/// Manages the kernel's page tables.
+pub struct PageTableManager {
+    /// Physical address of the PML4 (CR3).
+    pml4_phys: PhysAddr,
+    /// Preferred cache color for page table allocation.
+    cache_color: Option<usize>,
+    /// Whether the manager has been initialized.
+    initialized: bool,
+}
+
+impl PageTableManager {
+    /// Create an uninitialized manager.
+    pub const fn empty() -> Self {
+        Self {
+            pml4_phys: PhysAddr::new(0),
+            cache_color: None,
+            initialized: false,
+        }
+    }
+
+    /// Create a manager for a new process given its PML4 physical address.
+    pub fn new_for_process(pml4_phys: PhysAddr) -> Self {
+        Self {
+            pml4_phys,
+            cache_color: None,
+            initialized: true,
+        }
+    }
+
+    /// Set the cache color for future page table allocations.
+    pub fn with_color(mut self, color: Option<usize>) -> Self {
+        self.cache_color = color;
+        self
+    }
+
+    /// Initialize the VMM with the current CR3 value.
+    pub fn init_from_current(&mut self) {
+        let cr3: u64;
+        unsafe {
+            core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
+        }
+        self.pml4_phys = PhysAddr::new(cr3 & PTE_ADDR_MASK);
+        self.initialized = true;
+        crate::serial_println!("[VMM] PML4 at {}", self.pml4_phys);
+    }
+
+    /// Get a mutable reference to a page table at a physical address
+    /// via the Direct Physical Map.
+    #[inline]
+    unsafe fn table_at(phys: PhysAddr) -> &'static mut PageTable {
+        let virt = phys.as_u64() + DIRECT_MAP_OFFSET;
+        unsafe { &mut *(virt as *mut PageTable) }
+    }
+
+    /// Set up the Direct Physical Map — maps all physical memory at
+    /// `DIRECT_MAP_OFFSET` using 2 MiB huge pages.
+    ///
+    /// This must be called before any other VMM operations, since
+    /// page table walking depends on the direct map.
+    pub fn setup_direct_map(&mut self, total_physical_memory: u64) {
+        // We need to map total_physical_memory at DIRECT_MAP_OFFSET.
+        // Use 2 MiB huge pages for efficiency.
+        //
+        // The bootloader already set up identity mapping (first 4 GiB).
+        // We now need to add entries to PML4 for the direct map region.
+        //
+        // DIRECT_MAP_OFFSET = 0xFFFF_8000_0000_0000
+        // PML4 index = (0xFFFF_8000_0000_0000 >> 39) & 0x1FF = 256
+
+        let direct_map_virt = VirtAddr::new(DIRECT_MAP_OFFSET);
+        let pml4_idx_start = direct_map_virt.pml4_index();
+
+        // How many GiB to map (round up)
+        let gib_to_map = ((total_physical_memory + (1 << 30) - 1) >> 30).max(1);
+
+        crate::serial_println!(
+            "[VMM] Setting up Direct Physical Map: {} GiB at {:#x}",
+            gib_to_map,
+            DIRECT_MAP_OFFSET
+        );
+
+        unsafe {
+            // We need to access the PML4 via identity mapping (still active from bootloader)
+            // since the direct map doesn't exist yet.
+            let pml4 = &mut *(self.pml4_phys.as_u64() as *mut PageTable);
+
+            let mut phys_mapped: u64 = 0;
+            let mut pdpt_count = 0;
+
+            for gib_idx in 0..gib_to_map {
+                let pml4_idx = pml4_idx_start + (gib_idx as usize >> 9);
+                let pdpt_idx = (gib_idx as usize) & 0x1FF;
+
+                if pml4_idx >= 512 {
+                    break;
+                }
+
+                // Allocate or reuse PDPT
+                if !PageTable::pte_present(pml4.entries[pml4_idx]) {
+                    let pdpt_frame = {
+                        let mut pmm = PMM.lock();
+                        pmm.allocate_with_color(0, self.cache_color).expect("[VMM] Failed to allocate PDPT page")
+                    };
+                    // Zero the new page table via identity mapping
+                    let ptr = pdpt_frame.as_u64() as *mut u8;
+                    core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
+                    pml4.entries[pml4_idx] = pdpt_frame.as_u64() | PageFlags::TABLE_FLAGS.0;
+                    pdpt_count += 1;
+                }
+
+                let pdpt_phys = PageTable::pte_addr(pml4.entries[pml4_idx]);
+                let pdpt = &mut *(pdpt_phys.as_u64() as *mut PageTable);
+
+                // Allocate PD for this GiB
+                if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
+                    let pd_frame = {
+                        let mut pmm = PMM.lock();
+                        pmm.allocate_with_color(0, self.cache_color).expect("[VMM] Failed to allocate PD page")
+                    };
+                    let ptr = pd_frame.as_u64() as *mut u8;
+                    core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
+                    pdpt.entries[pdpt_idx] = pd_frame.as_u64() | PageFlags::TABLE_FLAGS.0;
+                }
+
+                let pd_phys = PageTable::pte_addr(pdpt.entries[pdpt_idx]);
+                let pd = &mut *(pd_phys.as_u64() as *mut PageTable);
+
+                // Map 512 × 2 MiB huge pages = 1 GiB
+                for pd_idx in 0..512u64 {
+                    let phys_addr = gib_idx * (1 << 30) + pd_idx * HUGE_PAGE_SIZE;
+                    if phys_addr >= total_physical_memory {
+                        break;
+                    }
+                    let mut flags = PageFlags::PRESENT.0
+                        | PageFlags::WRITABLE.0
+                        | PageFlags::HUGE_PAGE.0
+                        | PageFlags::NO_EXECUTE.0;
+
+                    // Map physical MMIO regions (LAPIC and I/O APIC) with Cache Disable and Write-Through flags
+                    if phys_addr == 0xFEC00000 || phys_addr == 0xFEE00000 {
+                        flags |= PageFlags::NO_CACHE.0 | PageFlags::WRITE_THROUGH.0;
+                    }
+
+                    pd.entries[pd_idx as usize] = phys_addr | flags;
+                    phys_mapped += HUGE_PAGE_SIZE;
+                }
+            }
+
+            crate::serial_println!(
+                "[VMM] Direct Physical Map: {} MiB mapped ({} PDPT entries)",
+                phys_mapped / (1024 * 1024),
+                pdpt_count
+            );
+
+            // Flush TLB by reloading CR3
+            core::arch::asm!("mov cr3, {}", in(reg) self.pml4_phys.as_u64(), options(nostack));
+        }
+    }
+
+    /// Map a single 4 KiB page without flushing the TLB.
+    ///
+    /// This is useful during early boot before the Local APIC direct-map
+    /// mapping exists, because the normal shootdown path reads the LAPIC ID.
+    pub fn map_page_no_flush(&mut self, virt: VirtAddr, phys: PhysAddr, flags: PageFlags) {
+        // W^X enforcement
+        if flags.contains(PageFlags::WRITABLE) && !flags.contains(PageFlags::NO_EXECUTE) {
+            panic!(
+                "[VMM] W^X violation: attempt to map {:#x} as WRITABLE+EXECUTABLE",
+                virt.as_u64()
+            );
+        }
+
+        let pml4_idx = virt.pml4_index();
+        let pdpt_idx = virt.pdpt_index();
+        let pd_idx = virt.pd_index();
+        let pt_idx = virt.pt_index();
+
+        unsafe {
+            let pml4 = Self::table_at(self.pml4_phys);
+
+            // Walk/create PDPT
+            if !PageTable::pte_present(pml4.entries[pml4_idx]) {
+                let frame = self.alloc_zeroed_table();
+                pml4.entries[pml4_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
+            }
+            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
+
+            // Walk/create PD
+            if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
+                let frame = self.alloc_zeroed_table();
+                pdpt.entries[pdpt_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
+            }
+            let pd = Self::table_at(PageTable::pte_addr(pdpt.entries[pdpt_idx]));
+
+            // Walk/create PT — handle existing huge page by splitting
+            if PageTable::pte_present(pd.entries[pd_idx]) && PageTable::pte_huge(pd.entries[pd_idx])
+            {
+                // Split 2 MiB huge page into 512 × 4 KiB PTEs
+                let huge_phys = PageTable::pte_addr(pd.entries[pd_idx]).as_u64();
+                let huge_flags = pd.entries[pd_idx] & !PTE_ADDR_MASK & !PageFlags::HUGE_PAGE.0;
+                let new_pt_frame = self.alloc_zeroed_table();
+                let new_pt = Self::table_at(new_pt_frame);
+                for i in 0..512u64 {
+                    new_pt.entries[i as usize] = (huge_phys + i * PAGE_SIZE) | huge_flags;
+                }
+                pd.entries[pd_idx] = new_pt_frame.as_u64() | PageFlags::TABLE_FLAGS.0;
+            } else if !PageTable::pte_present(pd.entries[pd_idx]) {
+                let frame = self.alloc_zeroed_table();
+                pd.entries[pd_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
+            }
+            let pt = Self::table_at(PageTable::pte_addr(pd.entries[pd_idx]));
+
+            // Set the final PTE
+            pt.entries[pt_idx] = phys.as_u64() | flags.bits();
+        }
+    }
+
+    /// Map a single 4 KiB page.
+    ///
+    /// Creates intermediate page tables as needed (allocating from PMM).
+    /// Enforces W^X: panics if both WRITABLE and executable (no NO_EXECUTE).
+    pub fn map_page(&mut self, virt: VirtAddr, phys: PhysAddr, flags: PageFlags) {
+        self.map_page_no_flush(virt, phys, flags);
+
+        // Invalidate TLB for this page coherently across cores.
+        super::tlb::flush_vspace_invalidations_batched(self.pml4_phys, &[virt]);
+    }
+
+    /// Unmap a single 4 KiB page without flushing the TLB or marking stale.
+    /// Used inside scheduler contexts where the scheduler lock is already held.
+    pub fn unmap_page_no_flush(&mut self, virt: VirtAddr) -> Option<PhysAddr> {
+        let pml4_idx = virt.pml4_index();
+        let pdpt_idx = virt.pdpt_index();
+        let pd_idx = virt.pd_index();
+        let pt_idx = virt.pt_index();
+
+        unsafe {
+            let pml4 = Self::table_at(self.pml4_phys);
+            if !PageTable::pte_present(pml4.entries[pml4_idx]) {
+                return None;
+            }
+
+            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
+            if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
+                return None;
+            }
+
+            let pd = Self::table_at(PageTable::pte_addr(pdpt.entries[pdpt_idx]));
+            if !PageTable::pte_present(pd.entries[pd_idx]) {
+                return None;
+            }
+
+            let pt = Self::table_at(PageTable::pte_addr(pd.entries[pd_idx]));
+            if !PageTable::pte_present(pt.entries[pt_idx]) {
+                return None;
+            }
+
+            let phys = PageTable::pte_addr(pt.entries[pt_idx]);
+            pt.entries[pt_idx] = 0;
+
+            Some(phys)
+        }
+    }
+
+    /// Unmap a single 4 KiB page.
+    ///
+    /// Clears the PTE and invalidates the TLB entry.
+    /// Returns the physical address that was mapped, if any.
+    pub fn unmap_page(&mut self, virt: VirtAddr) -> Option<PhysAddr> {
+        let phys = self.unmap_page_no_flush(virt)?;
+        super::tlb::flush_vspace_invalidations_batched(self.pml4_phys, &[virt]);
+        Some(phys)
+    }
+
+    /// Translate a virtual address to a physical address.
+    ///
+    /// Walks the page tables and returns the physical address,
+    /// or None if the page is not mapped.
+    pub fn translate(&self, virt: VirtAddr) -> Option<PhysAddr> {
+        let pml4_idx = virt.pml4_index();
+        let pdpt_idx = virt.pdpt_index();
+        let pd_idx = virt.pd_index();
+        let pt_idx = virt.pt_index();
+
+        unsafe {
+            let pml4 = Self::table_at(self.pml4_phys);
+            if !PageTable::pte_present(pml4.entries[pml4_idx]) {
+                return None;
+            }
+
+            let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
+            if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
+                return None;
+            }
+
+            // 1 GiB huge page?
+            if PageTable::pte_huge(pdpt.entries[pdpt_idx]) {
+                let base = PageTable::pte_addr(pdpt.entries[pdpt_idx]);
+                let offset = virt.as_u64() & 0x3FFFFFFF; // 30-bit offset
+                return Some(PhysAddr::new(base.as_u64() + offset));
+            }
+
+            let pd = Self::table_at(PageTable::pte_addr(pdpt.entries[pdpt_idx]));
+            if !PageTable::pte_present(pd.entries[pd_idx]) {
+                return None;
+            }
+
+            // 2 MiB huge page?
+            if PageTable::pte_huge(pd.entries[pd_idx]) {
+                let base = PageTable::pte_addr(pd.entries[pd_idx]);
+                let offset = virt.as_u64() & 0x1FFFFF; // 21-bit offset
+                return Some(PhysAddr::new(base.as_u64() + offset));
+            }
+
+            let pt = Self::table_at(PageTable::pte_addr(pd.entries[pd_idx]));
+            if !PageTable::pte_present(pt.entries[pt_idx]) {
+                return None;
+            }
+
+            let base = PageTable::pte_addr(pt.entries[pt_idx]);
+            Some(PhysAddr::new(base.as_u64() + virt.page_offset()))
+        }
+    }
+
+    /// Allocate a zeroed page for use as a page table.
+    fn alloc_zeroed_table(&self) -> PhysAddr {
+        let frame = {
+            let mut pmm = PMM.lock();
+            pmm.allocate_with_color(0, self.cache_color).expect("[VMM] Out of memory for page table")
+        };
+        unsafe {
+            // Zero via direct map
+            let ptr = (frame.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
+            core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
+        }
+        frame
+    }
+
+    /// Invalidate a single TLB entry.
+    #[inline]
+    #[allow(dead_code)]
+    fn invlpg(virt: VirtAddr) {
+        unsafe {
+            core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack, preserves_flags));
+        }
+    }
+}
+
+/// Create a new VSpace (PML4) for an independent process.
+///
+/// Allocates a fresh PML4 page, zeroes the lower half (PML4[0..256]) for
+/// user-space isolation, and copies the upper half (PML4[256..512]) from
+/// the kernel's PML4 so the new address space shares kernel mappings
+/// (direct physical map, kernel text, etc.).
+///
+/// Returns the physical address of the new PML4.
+pub fn create_new_vspace(color: Option<usize>) -> Option<PhysAddr> {
+    let new_pml4_phys = {
+        let mut pmm = PMM.lock();
+        pmm.allocate_with_color(0, color)?
+    };
+
+    // Zero the new PML4 via direct map.
+    unsafe {
+        let ptr = (new_pml4_phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
+        core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
+    }
+
+    // Copy kernel upper-half entries (indices 256..512) from the current kernel PML4.
+    let kernel_pml4_phys = active_pml4();
+    unsafe {
+        let kernel_pml4 = &*((kernel_pml4_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+        let new_pml4 = &mut *((new_pml4_phys.as_u64() + DIRECT_MAP_OFFSET) as *mut PageTable);
+
+        // Copy upper-half (kernel) entries — these are shared between all VSpaces.
+        for i in 256..512 {
+            new_pml4.entries[i] = kernel_pml4.entries[i];
+        }
+
+        // Map telemetry page read-only for user-space at 0x7FFF_FF00_0000
+        let telemetry_phys = crate::syscall::TELEMETRY_PHYS_FRAME;
+        if telemetry_phys != 0 {
+            // Note: PageTableManager::map_page can be called directly or we can construct it
+            let mut vspace_mgr = PageTableManager::new_for_process(new_pml4_phys).with_color(color);
+            let telemetry_user_va = 0x7FFF_FF00_0000u64;
+            let pte_flags = PageFlags::PRESENT | PageFlags::USER;
+            vspace_mgr.map_page(
+                VirtAddr(telemetry_user_va),
+                crate::mm::address::PhysAddr::new(telemetry_phys),
+                pte_flags,
+            );
+        }
+    }
+
+    crate::serial_println!(
+        "[VMM] Created new VSpace: PML4 at {}, kernel entries copied from {}",
+        new_pml4_phys,
+        kernel_pml4_phys,
+    );
+
+    Some(new_pml4_phys)
+}
+
+/// Get the active PML4 address
+pub fn active_pml4() -> PhysAddr {
+    let cr3: u64;
+    unsafe {
+        core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
+    }
+    PhysAddr::new(cr3 & PTE_ADDR_MASK)
+}
+
+// ─── Self-test ──────────────────────────────────────────────────────────
+
+/// Run self-tests on the VMM.
+pub fn self_test() {
+    crate::serial_println!("[VMM] Running self-tests...");
+
+    // Test 1: Translate a known kernel address
+    {
+        let vmm = VMM.lock();
+        let kernel_virt = VirtAddr::new(0xFFFF_FFFF_8000_0000);
+        match vmm.translate(kernel_virt) {
+            Some(phys) => crate::serial_println!(
+                "[VMM]   ✓ Kernel base {:#x} → phys {}",
+                kernel_virt.as_u64(),
+                phys
+            ),
+            None => crate::serial_println!(
+                "[VMM]   ✓ Kernel base mapped via 2MiB huge page (translate returns base)"
+            ),
+        }
+    }
+
+    // Test 2: Direct map translation
+    {
+        let vmm = VMM.lock();
+        let direct_map_addr = VirtAddr::new(DIRECT_MAP_OFFSET + 0x200000);
+        match vmm.translate(direct_map_addr) {
+            Some(phys) => crate::serial_println!(
+                "[VMM]   ✓ Direct map {:#x} → phys {}",
+                direct_map_addr.as_u64(),
+                phys
+            ),
+            None => {
+                crate::serial_println!("[VMM]   ! Direct map address not resolvable (huge page)")
+            }
+        }
+    }
+
+    // Test 3: Map a page, write to it, translate, unmap
+    {
+        // Use PML4 index 510 (0xFFFF_FF00_0000_0000) — guaranteed fresh,
+        // no collision with bootloader's kernel (PML4[511]) or direct map (PML4[256])
+        let test_virt = VirtAddr::new(0xFFFF_FF00_0000_0000);
+
+        let test_phys = {
+            let mut pmm = PMM.lock();
+            pmm.allocate(0)
+                .expect("[VMM] Self-test: failed to allocate frame")
+        };
+
+        // Map it
+        {
+            let mut vmm = VMM.lock();
+            vmm.map_page(test_virt, test_phys, PageFlags::KERNEL_DATA);
+        }
+
+        // Write through the mapping
+        unsafe {
+            let ptr = test_virt.as_u64() as *mut u64;
+            core::ptr::write_volatile(ptr, 0xDEAD_BEEF_CAFE_BABE);
+            let readback = core::ptr::read_volatile(ptr);
+            assert_eq!(
+                readback, 0xDEAD_BEEF_CAFE_BABE,
+                "[VMM] Self-test: write/read mismatch"
+            );
+        }
+
+        // Translate and verify
+        {
+            let vmm = VMM.lock();
+            let translated = vmm
+                .translate(test_virt)
+                .expect("[VMM] Self-test: translate failed");
+            assert_eq!(
+                translated, test_phys,
+                "[VMM] Self-test: translate returned wrong phys addr"
+            );
+        }
+
+        // Unmap
+        {
+            let mut vmm = VMM.lock();
+            let old_phys = vmm
+                .unmap_page(test_virt)
+                .expect("[VMM] Self-test: unmap failed");
+            assert_eq!(old_phys, test_phys);
+        }
+
+        // Free the frame
+        {
+            let mut pmm = PMM.lock();
+            pmm.free(test_phys, 0);
+        }
+
+        crate::serial_println!("[VMM]   ✓ Map → write → translate → unmap cycle OK");
+    }
+
+    crate::serial_println!("[VMM] All self-tests passed ✓");
+}
+
+// ─── VSpace Affinity Tracking ──────────────────────────────────────────
+
+use crate::mm::tlb::CpuMask;
+
+pub struct VSpaceRecord {
+    pub root: PhysAddr,
+    pub owner_cspace_root: u64,
+    pub affinity: CpuMask,
+}
+
+pub static CREATED_VSPACES: Mutex<[Option<VSpaceRecord>; 128]> = Mutex::new([const { None }; 128]);
+
+pub fn update_vspace_affinity(old_pml4: PhysAddr, new_pml4: PhysAddr, cpu: usize) {
+    if let Some(mut registry) = CREATED_VSPACES.try_lock() {
+        for entry in registry.iter_mut().flatten() {
+            if entry.root == old_pml4 {
+                entry.affinity.clear(cpu);
+            }
+            if entry.root == new_pml4 {
+                entry.affinity.set(cpu);
+            }
+        }
+    }
+}

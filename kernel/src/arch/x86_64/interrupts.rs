@@ -1,0 +1,588 @@
+//! # Interrupt Handlers
+//!
+//! Rust-level handlers for CPU exceptions and hardware interrupts.
+//! Each handler receives an `InterruptFrame` pushed by the IDT stub,
+//! performs appropriate action (log, panic, etc.), and returns.
+//!
+//! ## x86_64 Interrupt Frame
+//! When an interrupt fires, the CPU pushes onto the (IST or current) stack:
+//!   - SS, RSP (if privilege change)
+//!   - RFLAGS
+//!   - CS, RIP
+//!   - Error code (for some exceptions)
+//!
+//! Our assembly stubs additionally push all general-purpose registers
+//! to create a complete `InterruptFrame`.
+
+/// Saved register state pushed by our interrupt stubs.
+///
+/// This layout must match the push order in the IDT assembly stubs exactly.
+/// Registers are pushed in reverse order (last pushed = lowest address = first field).
+#[derive(Debug, Clone, Copy)]
+#[repr(C)]
+pub struct InterruptFrame {
+    // Pushed by our stub (in reverse order of push):
+    pub r15: u64,
+    pub r14: u64,
+    pub r13: u64,
+    pub r12: u64,
+    pub r11: u64,
+    pub r10: u64,
+    pub r9: u64,
+    pub r8: u64,
+    pub rbp: u64,
+    pub rdi: u64,
+    pub rsi: u64,
+    pub rdx: u64,
+    pub rcx: u64,
+    pub rbx: u64,
+    pub rax: u64,
+    // Pushed by stub: interrupt vector number
+    pub vector: u64,
+    // Pushed by stub (or CPU for some exceptions): error code
+    pub error_code: u64,
+    // Pushed by CPU on interrupt:
+    pub rip: u64,
+    pub cs: u64,
+    pub rflags: u64,
+    pub rsp: u64,
+    pub ss: u64,
+}
+
+// ─── Exception Handlers ─────────────────────────────────────────────────
+
+/// Division Error (#DE, vector 0)
+pub extern "C" fn divide_error_handler(frame: &InterruptFrame) {
+    if handle_user_fault(frame, 0) {
+        return;
+    }
+    crate::serial_println!("[EXCEPTION] #DE Division Error at RIP={:#018x}", frame.rip);
+    crate::serial_println!("            This is fatal — halting.");
+    halt_loop();
+}
+
+/// Debug Exception (#DB, vector 1)
+pub extern "C" fn debug_handler(frame: &InterruptFrame) {
+    crate::serial_println!("[EXCEPTION] #DB Debug at RIP={:#018x}", frame.rip);
+}
+
+/// Non-Maskable Interrupt (NMI, vector 2)
+pub extern "C" fn nmi_handler(frame: &InterruptFrame) {
+    crate::serial_println!("[EXCEPTION] NMI at RIP={:#018x}", frame.rip);
+    // NMI can indicate hardware failure — log but continue
+}
+
+/// Breakpoint (#BP, vector 3)
+pub extern "C" fn breakpoint_handler(frame: &InterruptFrame) {
+    crate::serial_println!("[EXCEPTION] #BP Breakpoint at RIP={:#018x}", frame.rip);
+    // Breakpoints are non-fatal — used for debugging
+}
+
+/// Overflow (#OF, vector 4)
+pub extern "C" fn overflow_handler(frame: &InterruptFrame) {
+    crate::serial_println!("[EXCEPTION] #OF Overflow at RIP={:#018x}", frame.rip);
+}
+
+/// Bound Range Exceeded (#BR, vector 5)
+pub extern "C" fn bound_range_handler(frame: &InterruptFrame) {
+    crate::serial_println!(
+        "[EXCEPTION] #BR Bound Range Exceeded at RIP={:#018x}",
+        frame.rip
+    );
+    halt_loop();
+}
+
+/// Invalid Opcode (#UD, vector 6)
+pub extern "C" fn invalid_opcode_handler(frame: &InterruptFrame) {
+    if handle_user_fault(frame, 0) {
+        return;
+    }
+    crate::serial_println!("╔══════════════════════════════════════════╗");
+    crate::serial_println!("║     INVALID OPCODE (#UD)                 ║");
+    crate::serial_println!("╠══════════════════════════════════════════╣");
+    crate::serial_println!("║ RIP:    {:#018x}             ║", frame.rip);
+    crate::serial_println!("║ RSP:    {:#018x}             ║", frame.rsp);
+    crate::serial_println!("║ CS:     {:#06x}                         ║", frame.cs);
+    crate::serial_println!("║ Error:  {:#018x}             ║", frame.error_code);
+    crate::serial_println!("║ RAX:    {:#018x}             ║", frame.rax);
+    crate::serial_println!("║ RBX:    {:#018x}             ║", frame.rbx);
+    crate::serial_println!("║ RCX:    {:#018x}             ║", frame.rcx);
+    crate::serial_println!("║ RDX:    {:#018x}             ║", frame.rdx);
+    crate::serial_println!("║ RSI:    {:#018x}             ║", frame.rsi);
+    crate::serial_println!("║ RDI:    {:#018x}             ║", frame.rdi);
+    crate::serial_println!("║ R8:     {:#018x}             ║", frame.r8);
+    crate::serial_println!("║ R9:     {:#018x}             ║", frame.r9);
+    crate::serial_println!("║ R10:    {:#018x}             ║", frame.r10);
+    crate::serial_println!("║ R11:    {:#018x}             ║", frame.r11);
+    crate::serial_println!("║ R12:    {:#018x}             ║", frame.r12);
+    crate::serial_println!("║ R13:    {:#018x}             ║", frame.r13);
+    crate::serial_println!("║ R14:    {:#018x}             ║", frame.r14);
+    crate::serial_println!("║ R15:    {:#018x}             ║", frame.r15);
+    crate::serial_println!("╚══════════════════════════════════════════╝");
+
+    crate::serial_println!("[DEBUG] Stack dump from RSP:");
+    let rsp_aligned = frame.rsp & !7;
+    for i in -8i64..24i64 {
+        let addr = rsp_aligned.wrapping_add((i * 8) as u64);
+        if addr >= 0xffff_8000_0000_0000 {
+            let val = unsafe { *(addr as *const u64) };
+            let marker = if addr == frame.rsp { "=>" } else { "  " };
+            crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
+        }
+    }
+    halt_loop();
+}
+
+/// Device Not Available (#NM, vector 7)
+pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
+    // 1. Clear CR0.TS so FPU instructions can execute
+    crate::arch::x86_64::context::clear_ts();
+
+    let cpu_id = crate::mm::tlb::cpu_id();
+    let current_thread = crate::sched::scheduler::current_thread_idx();
+
+    if let Some(current_idx) = current_thread {
+        let mut q = crate::sched::scheduler::CORE_QUEUES[cpu_id].lock();
+        let last_owner = q.fpu_owner;
+        if last_owner != Some(current_idx) {
+            // Save state of the last thread that used the FPU on this core
+            if let Some(last_idx) = last_owner {
+                let _ = crate::sched::scheduler::with_tcb_mut(last_idx, |tcb| {
+                    unsafe { crate::arch::x86_64::context::fpu_save(&mut tcb.fpu_state) };
+                });
+            }
+
+            // Restore or initialize state for the current thread
+            let _ = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
+                if tcb.fpu_init {
+                    unsafe { crate::arch::x86_64::context::fpu_restore(&tcb.fpu_state) };
+                } else {
+                    // Reset FPU to default state
+                    unsafe {
+                        core::arch::asm!("fninit", options(nomem, nostack));
+                        
+                        // Default MXCSR for SSE (mask all exceptions, round to nearest)
+                        let default_mxcsr: u32 = 0x1F80;
+                        core::arch::asm!("ldmxcsr [{}]", in(reg) &default_mxcsr);
+                    }
+                    tcb.fpu_init = true;
+                }
+            });
+
+            q.fpu_owner = Some(current_idx);
+        }
+    } else {
+        // Thread-less execution (e.g. idle loop) touched FPU
+        unsafe {
+            core::arch::asm!("fninit", options(nomem, nostack));
+        }
+        let mut q = crate::sched::scheduler::CORE_QUEUES[cpu_id].lock();
+        q.fpu_owner = None;
+    }
+}
+
+/// Double Fault (#DF, vector 8) — ALWAYS uses IST to guarantee clean stack
+pub extern "C" fn double_fault_handler(frame: &InterruptFrame) {
+    crate::serial_println!("╔══════════════════════════════════════════╗");
+    crate::serial_println!("║         DOUBLE FAULT EXCEPTION           ║");
+    crate::serial_println!("╠══════════════════════════════════════════╣");
+    crate::serial_println!("║ RIP:    {:#018x}             ║", frame.rip);
+    crate::serial_println!("║ RSP:    {:#018x}             ║", frame.rsp);
+    crate::serial_println!("║ CS:     {:#06x}                         ║", frame.cs);
+    crate::serial_println!("║ RFLAGS: {:#018x}             ║", frame.rflags);
+    crate::serial_println!("║ Error:  {:#018x}             ║", frame.error_code);
+    crate::serial_println!("╚══════════════════════════════════════════╝");
+    crate::serial_println!("[FATAL] Double Fault is unrecoverable — halting.");
+    halt_loop();
+}
+
+/// Invalid TSS (#TS, vector 10)
+pub extern "C" fn invalid_tss_handler(frame: &InterruptFrame) {
+    crate::serial_println!(
+        "[EXCEPTION] #TS Invalid TSS at RIP={:#018x}, error={:#x}",
+        frame.rip,
+        frame.error_code
+    );
+    halt_loop();
+}
+
+/// Segment Not Present (#NP, vector 11)
+pub extern "C" fn segment_not_present_handler(frame: &InterruptFrame) {
+    crate::serial_println!(
+        "[EXCEPTION] #NP Segment Not Present at RIP={:#018x}, selector={:#x}",
+        frame.rip,
+        frame.error_code
+    );
+    halt_loop();
+}
+
+/// Stack-Segment Fault (#SS, vector 12)
+pub extern "C" fn stack_segment_handler(frame: &InterruptFrame) {
+    crate::serial_println!(
+        "[EXCEPTION] #SS Stack Fault at RIP={:#018x}, error={:#x}",
+        frame.rip,
+        frame.error_code
+    );
+    halt_loop();
+}
+
+/// General Protection Fault (#GP, vector 13)
+pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
+    // DEBUG: Unconditional print to catch ALL #GP faults
+    crate::serial_println!("[#GP DEBUG] RIP={:#x} CS={:#x} err={:#x} RSP={:#x}",
+                           frame.rip, frame.cs, frame.error_code, frame.rsp);
+    // Intercept kernel GP faults during usercopy and recover gracefully
+    if frame.cs & 3 != 3 {
+        unsafe {
+            let cpu = crate::mm::tlb::cpu_id();
+            let recover_rip = crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip;
+            if recover_rip != 0 {
+                let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
+                (*mutable_frame).rip = recover_rip;
+                return;
+            }
+        }
+    }
+
+    if handle_user_fault(frame, 0) {
+        return;
+    }
+    crate::serial_println!("╔══════════════════════════════════════════╗");
+    crate::serial_println!("║     GENERAL PROTECTION FAULT             ║");
+    crate::serial_println!("╠══════════════════════════════════════════╣");
+    crate::serial_println!("║ RIP:    {:#018x}             ║", frame.rip);
+    crate::serial_println!("║ RSP:    {:#018x}             ║", frame.rsp);
+    crate::serial_println!("║ CS:     {:#06x}                         ║", frame.cs);
+    crate::serial_println!("║ Error:  {:#018x}             ║", frame.error_code);
+    crate::serial_println!("║ RAX:    {:#018x}             ║", frame.rax);
+    crate::serial_println!("║ RBX:    {:#018x}             ║", frame.rbx);
+    crate::serial_println!("║ RCX:    {:#018x}             ║", frame.rcx);
+    crate::serial_println!("║ RDX:    {:#018x}             ║", frame.rdx);
+    crate::serial_println!("╚══════════════════════════════════════════╝");
+
+    crate::serial_println!("[DEBUG] Stack dump from RSP:");
+    let rsp_aligned = frame.rsp & !7;
+    for i in -8..24 {
+        let addr = rsp_aligned.wrapping_add((i * 8) as u64);
+        if addr >= 0xffff_8000_0000_0000 {
+            let val = unsafe { *(addr as *const u64) };
+            let marker = if addr == frame.rsp { "=>" } else { "  " };
+            crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
+        }
+    }
+
+    halt_loop();
+}
+
+/// Page Fault (#PF, vector 14)
+pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
+    // CR2 contains the faulting virtual address
+    let faulting_address: u64;
+    unsafe {
+        core::arch::asm!("mov {}, cr2", out(reg) faulting_address, options(nomem, nostack));
+    }
+
+    // DEBUG: Unconditional print to catch ALL page faults
+    crate::serial_println!("[#PF DEBUG] addr={:#x} RIP={:#x} CS={:#x} err={:#x} RSP={:#x}",
+                           faulting_address, frame.rip, frame.cs, frame.error_code, frame.rsp);
+
+    // Intercept kernel page faults during usercopy and recover gracefully
+    if frame.cs & 3 != 3 {
+        unsafe {
+            let cpu = crate::mm::tlb::cpu_id();
+            let recover_rip = crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip;
+            if recover_rip != 0 {
+                let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
+                (*mutable_frame).rip = recover_rip;
+                crate::syscall::record_page_fault();
+                return;
+            }
+        }
+    }
+
+    crate::syscall::record_page_fault();
+
+    if handle_user_fault(frame, faulting_address) {
+        return;
+    }
+
+    let error = frame.error_code;
+    let present = if error & 1 != 0 {
+        "present"
+    } else {
+        "not-present"
+    };
+    let write = if error & 2 != 0 { "write" } else { "read" };
+    let user = if error & 4 != 0 { "user" } else { "supervisor" };
+    let rsvd = if error & 8 != 0 { " [RSVD]" } else { "" };
+    let ifetch = if error & 16 != 0 { " [I-FETCH]" } else { "" };
+
+    let cr3_val: u64;
+    unsafe {
+        core::arch::asm!("mov {}, cr3", out(reg) cr3_val, options(nomem, nostack));
+    }
+
+    crate::serial_println!("╔══════════════════════════════════════════╗");
+    crate::serial_println!("║            PAGE FAULT                    ║");
+    crate::serial_println!("╠══════════════════════════════════════════╣");
+    crate::serial_println!("║ Address: {:#018x}             ║", faulting_address);
+    crate::serial_println!("║ RIP:     {:#018x}             ║", frame.rip);
+    crate::serial_println!("║ CR3:     {:#018x}             ║", cr3_val);
+    crate::serial_println!(
+        "║ Error:   {} {} {}{}{}         ",
+        present,
+        write,
+        user,
+        rsvd,
+        ifetch
+    );
+    crate::serial_println!("║ RSP:     {:#018x}             ║", frame.rsp);
+    crate::serial_println!("╚══════════════════════════════════════════╝");
+
+    crate::serial_println!("[DEBUG] Stack dump from RSP:");
+    let rsp_aligned = frame.rsp & !7;
+    for i in -8..24 {
+        let addr = rsp_aligned.wrapping_add((i * 8) as u64);
+        if addr >= 0xffff_8000_0000_0000 {
+            let val = unsafe { *(addr as *const u64) };
+            let marker = if addr == frame.rsp { "=>" } else { "  " };
+            crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
+        }
+    }
+
+    halt_loop();
+}
+
+/// x87 FPU Error (#MF, vector 16)
+pub extern "C" fn x87_fpu_handler(frame: &InterruptFrame) {
+    crate::serial_println!("[EXCEPTION] #MF x87 FPU Error at RIP={:#018x}", frame.rip);
+    halt_loop();
+}
+
+/// Alignment Check (#AC, vector 17)
+pub extern "C" fn alignment_check_handler(frame: &InterruptFrame) {
+    crate::serial_println!(
+        "[EXCEPTION] #AC Alignment Check at RIP={:#018x}, error={:#x}",
+        frame.rip,
+        frame.error_code
+    );
+    halt_loop();
+}
+
+/// Machine Check (#MC, vector 18)
+pub extern "C" fn machine_check_handler(frame: &InterruptFrame) {
+    crate::serial_println!("[EXCEPTION] #MC Machine Check at RIP={:#018x}", frame.rip);
+    crate::serial_println!("[FATAL] Machine Check — possible hardware failure. Halting.");
+    halt_loop();
+}
+
+/// SIMD Floating-Point (#XM/#XF, vector 19)
+pub extern "C" fn simd_fp_handler(frame: &InterruptFrame) {
+    crate::serial_println!(
+        "[EXCEPTION] #XM SIMD Floating-Point at RIP={:#018x}",
+        frame.rip
+    );
+    halt_loop();
+}
+
+/// Virtualization Exception (#VE, vector 20)
+pub extern "C" fn virtualization_handler(frame: &InterruptFrame) {
+    crate::serial_println!("[EXCEPTION] #VE Virtualization at RIP={:#018x}", frame.rip);
+    halt_loop();
+}
+
+/// Default handler for unregistered/reserved interrupt vectors.
+pub extern "C" fn unhandled_interrupt(frame: &InterruptFrame) {
+    crate::serial_println!(
+        "[INT] Unhandled interrupt vector {} at RIP={:#018x}",
+        frame.vector,
+        frame.rip
+    );
+}
+
+// ─── Userland Exception Routing ──────────────────────────────────────────
+
+fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
+    // Only route exceptions originating from Ring 3
+    if frame.cs & 3 != 3 {
+        return false;
+    }
+
+    let current_idx = match crate::sched::scheduler::current_thread_idx() {
+        Some(idx) => idx,
+        None => return false,
+    };
+
+    let root_cspace_id = match crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
+        tcb.cspace_root.as_ref().map(|c| c.object_ref)
+    })
+    .flatten()
+    {
+        Some(id) => id,
+        None => return false,
+    };
+
+    // If it's a page fault, check for a user-space VM Pager endpoint capability at Slot 31 (CPTR_PAGER_ENDPOINT)
+    if frame.vector == 14 {
+        if let Some(pager_cap) = crate::cap::space::lookup_cap(root_cspace_id, 31) {
+            if pager_cap.cap_type == crate::cap::capability::CapType::Endpoint {
+                let tid = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
+                    tcb.fault_snapshot = Some(crate::sched::tcb::FaultSnapshot {
+                        vector: frame.vector,
+                        fault_addr,
+                        error_code: frame.error_code,
+                        rax: frame.rax,
+                        rip: frame.rip,
+                        rsp: frame.rsp,
+                        rflags: frame.rflags,
+                    });
+                    tcb.tid
+                })
+                .unwrap_or(0);
+
+                let msg = crate::ipc::message::MessageRegisters {
+                    info: crate::ipc::message::MessageInfo::new(0xDEAD_F001, 4),
+                    badge: 0,
+                    words: [fault_addr, frame.rip, frame.error_code, tid, 0, 0, 0, 0],
+                    cap_transfer: [None, None, None],
+                };
+
+                let send_result =
+                    crate::cap::space::with_endpoint_mut(pager_cap.object_ref, |ep| {
+                        ep.send(current_idx, msg, 0)
+                    });
+
+                match send_result {
+                    Some(crate::ipc::endpoint::SendResult::Delivered {
+                        receiver_idx,
+                        delivered_msg,
+                    }) => {
+                        crate::sched::scheduler::with_tcb_mut(receiver_idx, |tcb| {
+                            tcb.pending_ipc = Some(crate::sched::tcb::PendingIpc {
+                                sender_idx: current_idx,
+                                message: delivered_msg,
+                            })
+                        });
+                        crate::sched::scheduler::unblock_thread(receiver_idx);
+                        crate::sched::scheduler::block_current(
+                            crate::sched::tcb::ThreadState::BlockedOnException,
+                        );
+                        return true;
+                    }
+                    Some(crate::ipc::endpoint::SendResult::Blocked) => {
+                        crate::sched::scheduler::block_current(
+                            crate::sched::tcb::ThreadState::BlockedOnException,
+                        );
+                        return true;
+                    }
+                    None => {}
+                }
+            }
+        }
+    }
+
+    let fault_handler =
+        match crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| tcb.fault_handler.clone())
+            .flatten()
+        {
+            Some(cap) => cap,
+            None => return false, // Process will be halted by default handler
+        };
+
+    let _ = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
+        tcb.fault_snapshot = Some(crate::sched::tcb::FaultSnapshot {
+            vector: frame.vector,
+            fault_addr,
+            error_code: frame.error_code,
+            rax: frame.rax,
+            rip: frame.rip,
+            rsp: frame.rsp,
+            rflags: frame.rflags,
+        });
+    });
+
+    let msg = crate::ipc::message::MessageRegisters {
+        info: crate::ipc::message::MessageInfo::new(frame.vector, 4),
+        badge: 0,
+        words: [
+            frame.rip,
+            fault_addr,
+            frame.error_code,
+            frame.rflags,
+            0,
+            0,
+            0,
+            0,
+        ],
+        cap_transfer: [None, None, None],
+    };
+
+    let send_result = crate::cap::space::with_endpoint_mut(fault_handler.object_ref, |ep| {
+        ep.send(current_idx, msg, 0)
+    });
+
+    match send_result {
+        Some(crate::ipc::endpoint::SendResult::Delivered {
+            receiver_idx,
+            delivered_msg,
+        }) => {
+            crate::sched::scheduler::with_tcb_mut(receiver_idx, |tcb| {
+                tcb.pending_ipc = Some(crate::sched::tcb::PendingIpc {
+                    sender_idx: current_idx,
+                    message: delivered_msg,
+                })
+            });
+            crate::sched::scheduler::unblock_thread(receiver_idx);
+            crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
+            true
+        }
+        Some(crate::ipc::endpoint::SendResult::Blocked) => {
+            crate::sched::scheduler::block_current(crate::sched::tcb::ThreadState::Faulted);
+            true
+        }
+        None => false,
+    }
+}
+
+// ─── Utility ────────────────────────────────────────────────────────────
+
+/// Check if interrupts are enabled on the current CPU
+#[inline]
+pub fn interrupts_enabled() -> bool {
+    let rflags: u64;
+    unsafe {
+        core::arch::asm!("pushfq", "pop {}", out(reg) rflags, options(nomem, preserves_flags));
+    }
+    (rflags & (1 << 9)) != 0
+}
+
+/// Execute closure with interrupts disabled, restoring original state afterwards
+#[inline]
+pub fn without_interrupts<F, R>(f: F) -> R
+where
+    F: FnOnce() -> R,
+{
+    let was_enabled = interrupts_enabled();
+    if was_enabled {
+        unsafe {
+            core::arch::asm!("cli", options(nomem, nostack, preserves_flags));
+        }
+    }
+    let result = f();
+    if was_enabled {
+        unsafe {
+            core::arch::asm!("sti", options(nomem, nostack, preserves_flags));
+        }
+    }
+    result
+}
+
+/// Halt the CPU in an infinite loop.
+/// Uses `hlt` to put the processor into a low-power state between interrupts.
+pub fn halt_loop() -> ! {
+    loop {
+        unsafe {
+            core::arch::asm!("cli; hlt", options(nomem, nostack));
+        }
+    }
+}

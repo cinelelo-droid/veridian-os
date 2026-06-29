@@ -1,0 +1,370 @@
+//! # Thread Control Block (TCB)
+//!
+//! The TCB holds all per-thread state: saved CPU registers, capability space
+//! root, virtual address space root, scheduling parameters, and fault handling.
+
+use crate::cap::capability::Capability;
+use crate::ipc::message::MessageRegisters;
+use crate::mm::address::PhysAddr;
+
+/// Thread states.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum ThreadState {
+    /// Thread has not been started yet.
+    Inactive = 0,
+    /// Thread is ready to run (in the ready queue).
+    Ready = 1,
+    /// Thread is currently executing on a CPU.
+    Running = 2,
+    /// Thread is blocked on an IPC operation.
+    BlockedOnSend = 3,
+    /// Thread is blocked waiting for a message.
+    BlockedOnReceive = 4,
+    /// Thread is blocked on a notification wait.
+    BlockedOnNotification = 5,
+    /// Thread has been suspended.
+    Suspended = 6,
+    /// Thread has faulted and is waiting for a handler to resume it.
+    Faulted = 7,
+    /// Thread is blocked on an exception (like page fault) waiting for user VM pager.
+    BlockedOnException = 8,
+}
+
+impl core::fmt::Display for ThreadState {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Inactive => write!(f, "Inactive"),
+            Self::Ready => write!(f, "Ready"),
+            Self::Running => write!(f, "Running"),
+            Self::BlockedOnSend => write!(f, "BlockedOnSend"),
+            Self::BlockedOnReceive => write!(f, "BlockedOnReceive"),
+            Self::BlockedOnNotification => write!(f, "BlockedOnNotify"),
+            Self::Suspended => write!(f, "Suspended"),
+            Self::Faulted => write!(f, "Faulted"),
+            Self::BlockedOnException => write!(f, "BlockedOnException"),
+        }
+    }
+}
+
+/// Saved CPU register state for context switching.
+///
+/// This structure is laid out to match the order that registers are
+/// pushed/popped during context switch assembly.
+#[derive(Debug, Clone)]
+#[repr(C)]
+pub struct CpuContext {
+    // General-purpose registers
+    pub rax: u64,
+    pub rbx: u64,
+    pub rcx: u64,
+    pub rdx: u64,
+    pub rsi: u64,
+    pub rdi: u64,
+    pub rbp: u64,
+    pub rsp: u64,
+    pub r8: u64,
+    pub r9: u64,
+    pub r10: u64,
+    pub r11: u64,
+    pub r12: u64,
+    pub r13: u64,
+    pub r14: u64,
+    pub r15: u64,
+    // Instruction pointer and flags
+    pub rip: u64,
+    pub rflags: u64,
+    // Segment selectors (for Ring 0 ↔ Ring 3 transitions)
+    pub cs: u64,
+    pub ss: u64,
+}
+
+/// IPC payload pending delivery to a blocked receiver thread.
+#[derive(Debug, Clone)]
+pub struct PendingIpc {
+    pub sender_idx: usize,
+    pub message: MessageRegisters,
+}
+
+/// Minimal fault snapshot captured at exception time for recovery policies.
+#[derive(Debug, Clone, Copy)]
+pub struct FaultSnapshot {
+    pub vector: u64,
+    pub fault_addr: u64,
+    pub error_code: u64,
+    pub rax: u64,
+    pub rip: u64,
+    pub rsp: u64,
+    pub rflags: u64,
+}
+
+/// FPU/SIMD state buffer (512 bytes for FXSAVE/XSAVE, aligned to 64 bytes).
+#[derive(Clone)]
+#[repr(C, align(64))]
+pub struct FpuState {
+    pub data: [u8; 512],
+}
+
+impl core::fmt::Debug for FpuState {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "FpuState(...)")
+    }
+}
+
+impl FpuState {
+    pub const fn new() -> Self {
+        Self { data: [0; 512] }
+    }
+}
+
+impl CpuContext {
+    /// Create a zeroed context.
+    pub const fn zero() -> Self {
+        Self {
+            rax: 0,
+            rbx: 0,
+            rcx: 0,
+            rdx: 0,
+            rsi: 0,
+            rdi: 0,
+            rbp: 0,
+            rsp: 0,
+            r8: 0,
+            r9: 0,
+            r10: 0,
+            r11: 0,
+            r12: 0,
+            r13: 0,
+            r14: 0,
+            r15: 0,
+            rip: 0,
+            rflags: 0,
+            cs: 0,
+            ss: 0,
+        }
+    }
+
+    /// Create a kernel-mode context (Ring 0).
+    pub fn new_kernel(entry: u64, stack_top: u64) -> Self {
+        Self {
+            rip: entry,
+            rsp: stack_top,
+            rflags: 0x202, // IF=1 (interrupts enabled), reserved bit 1
+            cs: 0x08,      // Kernel code segment
+            ss: 0x10,      // Kernel data segment
+            ..Self::zero()
+        }
+    }
+
+    /// Create a user-mode context (Ring 3).
+    pub fn new_user(entry: u64, stack_top: u64) -> Self {
+        Self {
+            rip: entry,
+            rsp: stack_top,
+            rflags: 0x202, // IF=1
+            cs: 0x20 | 3,  // User code segment (GDT index 4, offset 0x20), RPL=3
+            ss: 0x18 | 3,  // User data segment (GDT index 3, offset 0x18), RPL=3
+            ..Self::zero()
+        }
+    }
+}
+
+/// Thread Control Block — holds all per-thread state.
+pub struct Tcb {
+    /// Saved CPU register state.
+    pub context: CpuContext,
+
+    /// Root CNode capability — the thread's capability space.
+    pub cspace_root: Option<Capability>,
+
+    /// Root page table physical address — the thread's virtual address space.
+    pub vspace_root: PhysAddr,
+
+    /// Thread state.
+    pub state: ThreadState,
+
+    /// Thread priority (0 = lowest, 255 = highest).
+    pub priority: u8,
+
+    /// Fault handler endpoint.
+    pub fault_handler: Option<Capability>,
+
+    /// Unique thread ID.
+    pub tid: u64,
+
+    /// Thread name (for debugging).
+    pub name: [u8; 32],
+
+    /// Name length.
+    pub name_len: usize,
+
+    /// Top of the thread's kernel stack (for TSS RSP0 and syscalls).
+    pub kernel_stack_top: u64,
+
+    /// Pending IPC message to be consumed by a resumed `SYS_RECV`.
+    pub pending_ipc: Option<PendingIpc>,
+
+    /// Generic user-thread argument slot (bootstrap role/config handoff).
+    pub user_arg0: u64,
+
+    /// Saved bits from a notification wakeup.
+    pub notification_bits: u64,
+
+    /// Last captured user fault snapshot (set while in `Faulted` state).
+    pub fault_snapshot: Option<FaultSnapshot>,
+
+    /// Physical address of a kernel-provisioned user stack frame.
+    /// Set when `tcb_configure` auto-provisions a stack (user_stack_top == 0).
+    /// The kernel will unmap and free this frame on thread deletion.
+    pub provisioned_user_stack: Option<PhysAddr>,
+
+    /// Virtual address where the provisioned user stack was mapped.
+    pub provisioned_user_stack_va: u64,
+
+    /// Allowed I/O port ranges for direct port access.
+    pub allowed_io_ranges: [(u16, u16); 4],
+
+    /// Pointer/address of the saved SyscallFrame on the thread's kernel stack while blocked.
+    pub syscall_frame: u64,
+
+    /// Thread index of a client thread blocked on SYS_CALL expecting a reply from this server thread.
+    pub reply_thread: Option<usize>,
+
+    /// Intrusive queue pointers.
+    pub prev_ready: Option<usize>,
+    pub next_ready: Option<usize>,
+    pub prev_blocked: Option<usize>,
+    pub next_blocked: Option<usize>,
+
+    /// IPC payload registers & badge for blocked threads.
+    pub ipc_message: MessageRegisters,
+    pub ipc_badge: u64,
+    /// Indicates that the thread's TLB needs to be invalidated before running.
+    pub tlb_stale: core::sync::atomic::AtomicBool,
+    /// The core ID this thread is assigned to.
+    pub assigned_cpu: u8,
+    /// Indicates that the thread is currently migrating between CPU cores.
+    pub is_migrating: bool,
+    /// The CPU core this thread is currently actively running on (Some), or None if it is idle/blocked.
+    pub active_on_cpu: Option<u8>,
+
+    /// FPU/SIMD saved state.
+    pub fpu_state: FpuState,
+    /// Indicates if the FPU state has been initialized for this thread.
+    pub fpu_init: bool,
+    /// Allowed CPU cores for this thread (bitmask). 1 = Core 0, 2 = Core 1, 4 = Core 2, 8 = Core 3.
+    pub affinity_mask: u64,
+    /// Optional virtual address window for zero-copy IPC receive mapping.
+    pub ipc_receive_window: Option<u64>,
+    /// Preferred cache color for isolating L3 cache usage (Page Tables and User Pages).
+    pub cache_color: Option<usize>,
+}
+
+/// Next thread ID counter.
+static NEXT_TID: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(1);
+
+impl Tcb {
+    /// Create a new inactive TCB.
+    pub fn new(name: &str) -> Self {
+        let tid = NEXT_TID.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+
+        let mut name_buf = [0u8; 32];
+        let name_bytes = name.as_bytes();
+        let len = name_bytes.len().min(31);
+        name_buf[..len].copy_from_slice(&name_bytes[..len]);
+
+        Self {
+            context: CpuContext::zero(),
+            cspace_root: None,
+            vspace_root: PhysAddr::ZERO,
+            state: ThreadState::Inactive,
+            priority: 128, // Default: middle priority
+            fault_handler: None,
+            tid,
+            name: name_buf,
+            name_len: len,
+            kernel_stack_top: 0,
+            pending_ipc: None,
+            user_arg0: 0,
+            notification_bits: 0,
+            fault_snapshot: None,
+            provisioned_user_stack: None,
+            provisioned_user_stack_va: 0,
+            allowed_io_ranges: [(0, 0); 4],
+            syscall_frame: 0,
+            reply_thread: None,
+            prev_ready: None,
+            next_ready: None,
+            prev_blocked: None,
+            next_blocked: None,
+            ipc_message: MessageRegisters::empty(),
+            ipc_badge: 0,
+            tlb_stale: core::sync::atomic::AtomicBool::new(false),
+            assigned_cpu: 0,
+            is_migrating: false,
+            active_on_cpu: None,
+            fpu_state: FpuState::new(),
+            fpu_init: false,
+            affinity_mask: u64::MAX, // Allow running on any CPU by default
+            ipc_receive_window: None,
+            cache_color: Some((tid % (crate::mm::pmm::PMM.lock().get_num_colors() as u64).max(1)) as usize),
+        }
+    }
+
+    /// Get the thread name as a string.
+    pub fn name(&self) -> &str {
+        core::str::from_utf8(&self.name[..self.name_len]).unwrap_or("???")
+    }
+
+    /// Configure this TCB for kernel-mode execution.
+    pub fn configure_kernel(&mut self, entry: u64, stack_top: u64, vspace: PhysAddr) {
+        self.context = CpuContext::new_kernel(entry, stack_top);
+        self.vspace_root = vspace;
+        self.state = ThreadState::Ready;
+    }
+
+    /// Configure this TCB for user-mode execution.
+    pub fn configure_user(&mut self, entry: u64, stack_top: u64, vspace: PhysAddr) {
+        self.context = CpuContext::new_user(entry, stack_top);
+        self.vspace_root = vspace;
+        self.state = ThreadState::Ready;
+    }
+
+    /// Set the thread's CSpace root capability.
+    pub fn set_cspace(&mut self, cap: Capability) {
+        self.cspace_root = Some(cap);
+    }
+
+    /// Store an IPC payload for deferred receive completion.
+    pub fn set_pending_ipc(&mut self, pending: PendingIpc) {
+        self.pending_ipc = Some(pending);
+    }
+
+    /// Take and clear a pending IPC payload.
+    pub fn take_pending_ipc(&mut self) -> Option<PendingIpc> {
+        self.pending_ipc.take()
+    }
+
+    /// Set the user bootstrap argument 0.
+    pub fn set_user_arg0(&mut self, value: u64) {
+        self.user_arg0 = value;
+    }
+
+    /// Set the fault handler endpoint capability.
+    pub fn set_fault_handler(&mut self, cap: Capability) {
+        self.fault_handler = Some(cap);
+    }
+}
+
+impl core::fmt::Debug for Tcb {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "TCB(tid={}, name=\"{}\", state={}, pri={})",
+            self.tid,
+            self.name(),
+            self.state,
+            self.priority
+        )
+    }
+}

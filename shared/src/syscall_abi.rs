@@ -1,0 +1,245 @@
+//! # VeridianOS Syscall ABI
+//!
+//! Canonical definitions for system call numbers, capability types,
+//! capability rights, and IPC message layout. This module is the single
+//! source of truth shared by both the kernel and userland.
+//!
+//! ## Register Convention (x86_64 `syscall`)
+//!
+//! | Register | Purpose             |
+//! |----------|---------------------|
+//! | RAX      | syscall number      |
+//! | RDI      | arg1                |
+//! | RSI      | arg2                |
+//! | RDX      | arg3                |
+//! | R10      | arg4                |
+//! | R8       | arg5                |
+//! | R9       | arg6 (extended ABI) |
+//! | R12      | arg7 (extended ABI) |
+//! | RAX (out)| return value        |
+//!
+//! ## Error Convention
+//!
+//! All syscalls return `u64::MAX` (`0xFFFF_FFFF_FFFF_FFFF`) on failure.
+//! On success, the return value is syscall-specific (typically 0, or a
+//! meaningful result like a provisioned address or TID).
+//!
+//! ## Per-Syscall Register Map
+//!
+//! | Syscall | RDI | RSI | RDX | R10 | R8 | R9 | R12 | Returns |
+//! |---|---|---|---|---|---|---|---|---|
+//! | `SYS_YIELD` | — | — | — | — | — | — | — | 0 |
+//! | `SYS_SEND` | ep_cptr | word0 | label | extra_count | extra_ptr | num_caps | caps_ptr | 0 / MAX |
+//! | `SYS_RECV` | ep_cptr | out_buf_ptr | — | — | — | — | — | word0 / MAX |
+//! | `SYS_RETYPE` | ut_cptr | dest_cptr | obj_type | size_bits | count | — | — | 0 / MAX |
+//! | `SYS_PRINT` | str_ptr | str_len | — | — | — | — | — | 0 / MAX |
+//! | `SYS_THREAD_ID` | — | — | — | — | — | — | — | tid / MAX |
+//! | `SYS_THREAD_ARG0` | — | — | — | — | — | — | — | arg0 / MAX |
+//! | `SYS_CNODE_COPY` | src_cptr | dest_cn | dest_slot | — | — | — | — | 0 / MAX |
+//! | `SYS_FRAME_MAP` | fr_cptr | vaddr | flags | — | — | — | — | 0 / MAX |
+//! | `SYS_FRAME_UNMAP` | fr_cptr | — | — | — | — | — | — | 0 / MAX |
+//! | `SYS_FRAME_PROTECT` | fr_cptr | flags | — | — | — | — | — | 0 / MAX |
+//! | `SYS_CSPACE_ROOT_RADIX` | — | — | — | — | — | — | — | bits / MAX |
+//! | `SYS_TCB_BIND_CURRENT` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
+//! | `SYS_TCB_SET_PRIORITY` | tcb_cptr | priority | — | — | — | — | — | 0 / MAX |
+//! | `SYS_TCB_BIND_THREAD` | tcb_cptr | tid | — | — | — | — | — | 0 / MAX |
+//! | `SYS_TCB_SUSPEND` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
+//! | `SYS_TCB_RESUME` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
+//! | `SYS_TCB_CONFIGURE` | tcb_cptr | entry | stack† | vspace‡ | cspace§ | — | — | stack¶ / 0 / MAX |
+//! | `SYS_TCB_START` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
+//! | `SYS_TCB_CREATE` | tcb_cptr | arg0 | — | — | — | — | — | tid / MAX |
+//! | `SYS_TCB_DELETE` | tcb_cptr | — | — | — | — | — | — | 0 / MAX |
+//! | `SYS_CNODE_MINT` | src_cptr | dest_cn | dest_slot | rights | badge | — | — | 0 / MAX |
+//! | `SYS_CNODE_MOVE` | src_cptr | dest_cn | dest_slot | — | — | — | — | 0 / MAX |
+//! | `SYS_CNODE_REVOKE` | tgt_cptr | — | — | — | — | — | — | 0 / MAX |
+//! | `SYS_SIGNAL` | notif_cptr | bits | — | — | — | — | — | 0 / MAX |
+//! | `SYS_WAIT` | notif_cptr | — | — | — | — | — | — | word / MAX |
+//! | `SYS_TCB_SET_FAULT_HANDLER` | tcb_cptr | ep_cptr | — | — | — | — | — | 0 / MAX |
+//! | `SYS_TCB_FAULT_REPLY` | tcb_cptr | action | (varies) | (varies) | (varies) | (varies) | (varies) | 0 / MAX |
+//! | `SYS_TCB_FAULT_GET_SNAPSHOT` | tcb_cptr | out_ptr | — | — | — | — | — | 0 / MAX |
+//!
+//! ### `SYS_TCB_CONFIGURE` Notes
+//!
+//! - **†** `stack_top=0`: kernel auto-provisions a 4 KiB stack frame, returns provisioned top in RAX.
+//! - **‡** `vspace_root=0`: keep the target's current VSpace root.
+//! - **§** `cspace_cptr=0`: keep the target's current CSpace root.
+//! - **¶** When auto-provisioning, RAX = provisioned stack top. When manual, RAX = 0.
+//!
+//! ### `SYS_TCB_FAULT_REPLY` Extended Args by Action
+//!
+//! | Action | RDX | R10 | R8 | R9 | R12 |
+//! |---|---|---|---|---|---|
+//! | `RESTART` (0) | — | — | — | — | — |
+//! | `RESUME` (1) | — | — | — | — | — |
+//! | `RESTART_AT` (2) | entry | — | — | — | — |
+//! | `PATCH_CONTEXT` (3) | mask | rip | rsp | rflags | rax |
+
+// ── Syscall Numbers ────────────────────────────────────────────────
+
+pub const SYS_YIELD: u64 = 0;
+pub const SYS_SEND: u64 = 1;
+pub const SYS_RECV: u64 = 2;
+pub const SYS_RETYPE: u64 = 3;
+pub const SYS_PRINT: u64 = 4;
+pub const SYS_THREAD_ID: u64 = 5;
+pub const SYS_THREAD_ARG0: u64 = 6;
+pub const SYS_CNODE_COPY: u64 = 7;
+pub const SYS_FRAME_MAP: u64 = 8;
+pub const SYS_FRAME_UNMAP: u64 = 9;
+pub const SYS_FRAME_PROTECT: u64 = 10;
+pub const SYS_CSPACE_ROOT_RADIX: u64 = 11;
+pub const SYS_TCB_BIND_CURRENT: u64 = 12;
+pub const SYS_TCB_SET_PRIORITY: u64 = 13;
+pub const SYS_TCB_BIND_THREAD: u64 = 14;
+pub const SYS_TCB_SUSPEND: u64 = 15;
+pub const SYS_TCB_RESUME: u64 = 16;
+pub const SYS_TCB_CONFIGURE: u64 = 17;
+pub const SYS_TCB_START: u64 = 18;
+pub const SYS_TCB_CREATE: u64 = 19;
+pub const SYS_TCB_DELETE: u64 = 20;
+pub const SYS_CNODE_MINT: u64 = 21;
+pub const SYS_CNODE_MOVE: u64 = 22;
+pub const SYS_CNODE_REVOKE: u64 = 23;
+pub const SYS_SIGNAL: u64 = 24;
+pub const SYS_WAIT: u64 = 25;
+pub const SYS_TCB_SET_FAULT_HANDLER: u64 = 26;
+pub const SYS_TCB_FAULT_REPLY: u64 = 27;
+pub const SYS_TCB_FAULT_GET_SNAPSHOT: u64 = 28;
+pub const SYS_VSPACE_CREATE: u64 = 29;
+pub const SYS_VSPACE_MAP_FRAME: u64 = 30;
+pub const SYS_IOPORT_ENABLE: u64 = 31;
+pub const SYS_INTERRUPT_BIND: u64 = 32;
+pub const SYS_CALL: u64 = 33;
+pub const SYS_REPLY_RECV: u64 = 34;
+pub const SYS_POLICY_INJECT: u64 = 35;
+pub const SYS_IRQ_ACK: u64 = 36;
+pub const SYS_TCB_MIGRATE: u64 = 37;
+pub const SYS_SET_AFFINITY: u64 = 38;
+pub const SYS_VSPACE_MAP_ANON: u64 = 39;
+
+// ── Fault Reply Actions ────────────────────────────────────────────
+
+/// Transition a faulted thread back to `Inactive` (for explicit reconfigure/start).
+pub const FAULT_REPLY_RESTART: u64 = 0;
+
+/// Transition a faulted thread directly to `Ready` (retry current context).
+pub const FAULT_REPLY_RESUME: u64 = 1;
+
+/// Rebuild user context at a supplied entry point and transition to `Ready`.
+/// Kernel side expects the new entry in `RDX`.
+pub const FAULT_REPLY_RESTART_AT: u64 = 2;
+
+/// Rebuild user context from fault snapshot with a patch mask.
+/// Kernel side expects:
+/// - `RDX`: patch mask (`FAULT_PATCH_*`)
+/// - `R10`: patched RIP when `FAULT_PATCH_RIP` is set
+/// - `R8`: patched RSP when `FAULT_PATCH_RSP` is set
+/// - `R9`: patched RFLAGS when `FAULT_PATCH_RFLAGS` is set
+/// - `R12`: patched RAX when `FAULT_PATCH_RAX` is set
+pub const FAULT_REPLY_PATCH_CONTEXT: u64 = 3;
+
+pub const FAULT_PATCH_RIP: u64 = 1 << 0;
+pub const FAULT_PATCH_RSP: u64 = 1 << 1;
+pub const FAULT_PATCH_RFLAGS: u64 = 1 << 2;
+pub const FAULT_PATCH_RAX: u64 = 1 << 3;
+
+/// Structured fault snapshot payload used by `SYS_TCB_FAULT_GET_SNAPSHOT`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FaultSnapshotAbi {
+    pub vector: u64,
+    pub fault_addr: u64,
+    pub error_code: u64,
+    pub rax: u64,
+    pub rip: u64,
+    pub rsp: u64,
+    pub rflags: u64,
+}
+
+// ── Capability Object Types ────────────────────────────────────────
+
+pub const CAP_TYPE_NULL: u64 = 0;
+pub const CAP_TYPE_UNTYPED: u64 = 1;
+pub const CAP_TYPE_TCB: u64 = 2;
+pub const CAP_TYPE_CNODE: u64 = 3;
+pub const CAP_TYPE_ENDPOINT: u64 = 4;
+pub const CAP_TYPE_NOTIFICATION: u64 = 5;
+pub const CAP_TYPE_VSPACE: u64 = 6;
+pub const CAP_TYPE_FRAME: u64 = 7;
+pub const CAP_TYPE_IOPORT: u64 = 8;
+pub const CAP_TYPE_INTERRUPT: u64 = 9;
+pub const CAP_TYPE_POLICY: u64 = 10;
+pub const CAP_TYPE_IOMEM: u64 = 11;
+
+// ── Capability Rights Bits ─────────────────────────────────────────
+
+pub const CAP_RIGHT_READ: u32 = 1 << 0;
+pub const CAP_RIGHT_WRITE: u32 = 1 << 1;
+pub const CAP_RIGHT_EXECUTE: u32 = 1 << 2;
+pub const CAP_RIGHT_GRANT: u32 = 1 << 3;
+pub const CAP_RIGHT_REVOKE: u32 = 1 << 4;
+pub const CAP_RIGHT_ALL: u32 = 0x1F;
+
+// ── Frame Map Flags ────────────────────────────────────────────────
+
+pub const FRAME_MAP_WRITE: u64 = 1 << 0;
+pub const FRAME_MAP_EXEC: u64 = 1 << 1;
+pub const FRAME_MAP_WC: u64 = 1 << 2;
+
+// ── Retype Object Size Bits ────────────────────────────────────────
+
+pub const ENDPOINT_SIZE_BITS: u8 = 6; // 64 bytes
+pub const NOTIFICATION_SIZE_BITS: u8 = 6; // 64 bytes
+pub const TCB_SIZE_BITS: u8 = 11; // 2 KiB
+pub const FRAME_4K_SIZE_BITS: u8 = 12; // 4 KiB
+
+// ── IPC Constants ──────────────────────────────────────────────────
+
+/// Maximum data words per IPC message.
+pub const IPC_MAX_DATA_WORDS: usize = 8;
+
+/// Maximum capabilities transferred per IPC message.
+pub const IPC_MAX_EXTRA_CAPS: usize = 3;
+
+// ── Registry IPC Protocol ──────────────────────────────────────────
+
+pub const REGISTRY_CMD_REGISTER: u64 = 0x1000;
+pub const REGISTRY_CMD_LOOKUP: u64 = 0x1001;
+
+pub const REGISTRY_MAX_NAME_BYTES: usize = 32;
+pub const REGISTRY_MAX_NAME_WORDS: usize = 4;
+
+// ── CSpace Bootstrap Slot Conventions ──────────────────────────────
+
+/// Slot 0: self-capability (CNode pointing to root CNode itself).
+pub const CSPACE_SELF_SLOT: u64 = 0;
+
+/// Slot 1: bootstrap untyped memory (64 KiB).
+pub const CSPACE_BOOTSTRAP_UNTYPED_SLOT: u64 = 1;
+pub const CSPACE_IOPORT_SLOT: u64 = 2;
+pub const CSPACE_INTERRUPT_SLOT: u64 = 3;
+pub const CSPACE_POLICY_SLOT: u64 = 30;
+
+// ── Telemetry & Scheduling Policies ────────────────────────────────
+
+use core::sync::atomic::AtomicU64;
+
+/// Shared telemetry page layout
+#[repr(C)]
+pub struct TelemetryData {
+    pub context_switches: AtomicU64,
+    pub syscall_count: AtomicU64,
+    pub page_faults: AtomicU64,
+    pub cpu_ticks: AtomicU64,
+    pub context_switches_cores: [AtomicU64; 4],
+}
+
+/// Dynamic scheduling policy rules sent by the AI daemon
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PolicyRules {
+    pub target_tid: u64,
+    pub new_budget: u64,
+    pub new_period: u64,
+    pub priority_cap: u8,
+}

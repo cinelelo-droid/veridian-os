@@ -1,0 +1,271 @@
+//! # Capability — Core Access Control Primitive
+//!
+//! A capability is a token that grants specific rights to a kernel object.
+//! Inspired by the seL4 microkernel's capability model.
+
+use core::fmt;
+
+/// Capability Pointer — an integer index used by userspace to reference capabilities.
+/// Resolved by walking the CNode radix tree.
+#[allow(dead_code)]
+pub type CPtr = u64;
+
+/// Sentinel for "capability is not attached to a CDT node yet".
+pub const CDT_NODE_NONE: u32 = u32::MAX;
+
+/// Access rights that can be held on a capability.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct CapRights(u32);
+
+impl CapRights {
+    #[allow(dead_code)]
+    pub const NONE: Self = Self(0);
+    pub const READ: Self = Self(1 << 0);
+    pub const WRITE: Self = Self(1 << 1);
+    pub const EXECUTE: Self = Self(1 << 2);
+    pub const GRANT: Self = Self(1 << 3);
+    pub const REVOKE: Self = Self(1 << 4);
+
+    /// Full rights (all bits set).
+    pub const ALL: Self = Self(0x1F);
+
+    /// Read + Write (common data access pattern).
+    pub const RW: Self = Self(Self::READ.0 | Self::WRITE.0);
+
+    /// Read + Write + Grant (for delegation).
+    #[allow(dead_code)]
+    pub const RWG: Self = Self(Self::READ.0 | Self::WRITE.0 | Self::GRANT.0);
+
+    #[allow(dead_code)]
+    #[inline]
+    pub const fn bits(self) -> u32 {
+        self.0
+    }
+
+    #[inline]
+    pub const fn contains(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    /// Mask (reduce) rights. The result has only the rights present in both.
+    #[inline]
+    pub const fn mask(self, mask: Self) -> Self {
+        Self(self.0 & mask.0)
+    }
+
+    #[allow(dead_code)]
+    #[inline]
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    /// Create a CapRights from raw bits.
+    #[inline]
+    pub const fn from_bits(bits: u32) -> Self {
+        Self(bits & Self::ALL.0)
+    }
+}
+
+impl core::ops::BitOr for CapRights {
+    type Output = Self;
+    #[inline]
+    fn bitor(self, rhs: Self) -> Self {
+        Self(self.0 | rhs.0)
+    }
+}
+
+impl core::ops::BitAnd for CapRights {
+    type Output = Self;
+    #[inline]
+    fn bitand(self, rhs: Self) -> Self {
+        Self(self.0 & rhs.0)
+    }
+}
+
+impl fmt::Debug for CapRights {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut first = true;
+        let mut flag = |name: &str, has: bool| -> fmt::Result {
+            if has {
+                if !first {
+                    write!(f, "|")?;
+                }
+                write!(f, "{}", name)?;
+                first = false;
+            }
+            Ok(())
+        };
+        flag("R", self.contains(Self::READ))?;
+        flag("W", self.contains(Self::WRITE))?;
+        flag("X", self.contains(Self::EXECUTE))?;
+        flag("G", self.contains(Self::GRANT))?;
+        flag("V", self.contains(Self::REVOKE))?;
+        if first {
+            write!(f, "NONE")?;
+        }
+        Ok(())
+    }
+}
+
+/// Type tag for the object a capability references.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+pub enum CapType {
+    /// Null / empty slot.
+    Null = 0,
+    /// Untyped memory region.
+    Untyped = 1,
+    /// Thread Control Block.
+    Tcb = 2,
+    /// Capability Node (capability table).
+    CNode = 3,
+    /// Synchronous IPC endpoint.
+    Endpoint = 4,
+    /// Asynchronous notification.
+    Notification = 5,
+    /// Virtual address space (page table root).
+    VSpace = 6,
+    /// Physical memory frame.
+    Frame = 7,
+    /// Direct CPU I/O Port capability.
+    IoPort = 8,
+    /// Hardware Interrupt capability.
+    Interrupt = 9,
+    /// Policy manager capability.
+    Policy = 10,
+    /// Memory-mapped I/O capability.
+    IoMem = 11,
+    /// Zero-Copy IPC Shared/Transferred Frame.
+    SharedFrame = 12,
+}
+
+impl fmt::Display for CapType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Null => write!(f, "Null"),
+            Self::Untyped => write!(f, "Untyped"),
+            Self::Tcb => write!(f, "TCB"),
+            Self::CNode => write!(f, "CNode"),
+            Self::Endpoint => write!(f, "Endpoint"),
+            Self::Notification => write!(f, "Notification"),
+            Self::VSpace => write!(f, "VSpace"),
+            Self::Frame => write!(f, "Frame"),
+            Self::IoPort => write!(f, "IoPort"),
+            Self::Interrupt => write!(f, "Interrupt"),
+            Self::Policy => write!(f, "Policy"),
+            Self::IoMem => write!(f, "IoMem"),
+            Self::SharedFrame => write!(f, "SharedFrame"),
+        }
+    }
+}
+
+/// A capability — a typed, rights-restricted reference to a kernel object.
+///
+/// Capabilities are the only way userspace can reference kernel objects.
+/// Each capability records:
+/// - What type of object it refers to
+/// - What rights the holder has
+/// - An optional badge (set by Mint, used for IPC identification)
+/// - A CDT node ID (for tracking delegation chains)
+#[derive(Clone)]
+pub struct Capability {
+    /// Type of the referenced object.
+    pub cap_type: CapType,
+    /// Access rights.
+    pub rights: CapRights,
+    /// IPC badge — an unforgeable token set by the minting process.
+    /// Used by servers to identify clients.
+    pub badge: u64,
+    /// Object-specific data (physical address, object index, etc.).
+    pub object_ref: u64,
+    /// CDT node ID — position in the Capability Derivation Tree.
+    pub cdt_node: u32,
+}
+
+impl Capability {
+    /// Create a new capability.
+    pub fn new(cap_type: CapType, rights: CapRights, object_ref: u64) -> Self {
+        Self {
+            cap_type,
+            rights,
+            badge: 0,
+            object_ref,
+            cdt_node: CDT_NODE_NONE,
+        }
+    }
+
+    /// Create a null (empty) capability.
+    #[allow(dead_code)]
+    pub const fn null() -> Self {
+        Self {
+            cap_type: CapType::Null,
+            rights: CapRights::NONE,
+            badge: 0,
+            object_ref: 0,
+            cdt_node: CDT_NODE_NONE,
+        }
+    }
+
+    /// Check if this is a null capability.
+    #[inline]
+    pub fn is_null(&self) -> bool {
+        self.cap_type == CapType::Null
+    }
+
+    /// Mint a derived capability with reduced rights and a badge.
+    ///
+    /// The new capability has rights = self.rights ∩ new_rights.
+    /// The badge is set to identify the client in IPC.
+    /// Returns None if the source doesn't have GRANT right.
+    pub fn mint(&self, new_rights: CapRights, badge: u64) -> Option<Self> {
+        if !self.rights.contains(CapRights::GRANT) {
+            return None;
+        }
+        let mut object_ref = self.object_ref;
+        let mut final_badge = badge;
+
+        if self.cap_type == CapType::IoPort || self.cap_type == CapType::Interrupt {
+            if badge != 0 {
+                let parent_start = (self.object_ref & 0xFFFF) as u16;
+                let parent_end = ((self.object_ref >> 16) & 0xFFFF) as u16;
+                let child_start = (badge & 0xFFFF) as u16;
+                let child_end = ((badge >> 16) & 0xFFFF) as u16;
+
+                if child_start >= parent_start && child_end <= parent_end {
+                    object_ref = badge;
+                    final_badge = 0;
+                } else {
+                    return None;
+                }
+            }
+        }
+
+        Some(Self {
+            cap_type: self.cap_type,
+            rights: self.rights.mask(new_rights),
+            badge: final_badge,
+            object_ref,
+            cdt_node: CDT_NODE_NONE,
+        })
+    }
+
+    /// Check if the capability has a specific right.
+    #[inline]
+    pub fn has_right(&self, right: CapRights) -> bool {
+        self.rights.contains(right)
+    }
+}
+
+impl fmt::Debug for Capability {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.is_null() {
+            write!(f, "Cap(Null)")
+        } else {
+            write!(
+                f,
+                "Cap({}, rights={:?}, badge={:#x}, obj={:#x})",
+                self.cap_type, self.rights, self.badge, self.object_ref
+            )
+        }
+    }
+}

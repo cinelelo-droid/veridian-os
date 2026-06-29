@@ -1,0 +1,259 @@
+# VeridianOS - UEFI Disk Image Builder
+#
+# Creates a FAT32 ESP (EFI System Partition) image containing:
+#   \EFI\BOOT\BOOTX64.EFI  - Our UEFI bootloader
+#   \EFI\veridian\kernel.bin - The kernel binary
+#
+# This image can be booted by QEMU with OVMF firmware.
+
+param(
+    [string]$BuildMode = "debug",
+    [string]$OutputImage = "disk.img",
+    [switch]$EnableMultiProcess,
+    [switch]$DisableMultiProcess
+)
+
+$ErrorActionPreference = "Stop"
+$ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+
+Write-Host "==================================================" -ForegroundColor Cyan
+Write-Host "=       VeridianOS Disk Image Builder            =" -ForegroundColor Cyan
+Write-Host "==================================================" -ForegroundColor Cyan
+Write-Host ""
+
+# -- Step 1: Build the bootloader ----------------------------------------
+Write-Host "[BUILD] Building bootloader (target: x86_64-unknown-uefi, mode: $BuildMode)..." -ForegroundColor Yellow
+
+$buildArgs = @("build", "-p", "veridian-bootloader", "--target", "x86_64-unknown-uefi")
+if ($BuildMode -eq "release") {
+    $buildArgs += "--release"
+}
+& cargo $buildArgs
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] Bootloader build failed!" -ForegroundColor Red
+    exit 1
+}
+
+$bootloaderBin = Join-Path $ProjectRoot "target\x86_64-unknown-uefi\$BuildMode\veridian-bootloader.efi"
+if (-not (Test-Path $bootloaderBin)) {
+    Write-Host "[ERROR] Bootloader binary not found at: $bootloaderBin" -ForegroundColor Red
+    exit 1
+}
+Write-Host "[BUILD] Bootloader: $bootloaderBin" -ForegroundColor Green
+
+# -- Step 2: Build the kernel -------------------------------------------
+Write-Host "[BUILD] Building kernel (target: x86_64-unknown-none, mode: $BuildMode)..." -ForegroundColor Yellow
+
+$buildArgs = @("build", "-p", "veridian-kernel", "--target", "x86_64-unknown-none")
+if ($BuildMode -eq "release") {
+    $buildArgs += "--release"
+}
+& cargo $buildArgs
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] Kernel build failed!" -ForegroundColor Red
+    exit 1
+}
+
+$kernelElf = Join-Path $ProjectRoot "target\x86_64-unknown-none\$BuildMode\veridian-kernel"
+if (-not (Test-Path $kernelElf)) {
+    Write-Host "[ERROR] Kernel binary not found at: $kernelElf" -ForegroundColor Red
+    exit 1
+}
+Write-Host "[BUILD] Kernel ELF: $kernelElf" -ForegroundColor Green
+
+# -- Step 2.5: Build the Init Process -----------------------------------
+Write-Host "[BUILD] Building init process (target: x86_64-unknown-none, mode: $BuildMode)..." -ForegroundColor Yellow
+
+$buildArgsInit = @("build", "-p", "init", "--target", "x86_64-unknown-none")
+if ($BuildMode -eq "release") {
+    $buildArgsInit += "--release"
+}
+if ($DisableMultiProcess) {
+    Write-Host "[BUILD] Init multiprocess feature: disabled (explicit override)" -ForegroundColor DarkCyan
+    $buildArgsInit += "--no-default-features"
+} elseif ($EnableMultiProcess) {
+    Write-Host "[BUILD] Init multiprocess feature: enabled (explicit)" -ForegroundColor Cyan
+    $buildArgsInit += @("--features", "experimental-multiprocess")
+} else {
+    Write-Host "[BUILD] Init multiprocess feature: enabled (default)" -ForegroundColor Cyan
+}
+$oldRustflags = $env:RUSTFLAGS
+$env:RUSTFLAGS = "-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker"
+& cargo $buildArgsInit
+$env:RUSTFLAGS = $oldRustflags
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] Init process build failed!" -ForegroundColor Red
+    exit 1
+}
+
+$initElf = Join-Path $ProjectRoot "target\x86_64-unknown-none\$BuildMode\init"
+if (-not (Test-Path $initElf)) {
+    Write-Host "[ERROR] Init binary not found at: $initElf" -ForegroundColor Red
+    exit 1
+}
+Write-Host "[BUILD] Init ELF: $initElf" -ForegroundColor Green
+
+# -- Step 2.6: Build the Registry Process -------------------------------
+Write-Host "[BUILD] Building registry process (target: x86_64-unknown-none, mode: $BuildMode)..." -ForegroundColor Yellow
+
+$buildArgsRegistry = @("build", "-p", "registry", "--target", "x86_64-unknown-none")
+if ($BuildMode -eq "release") {
+    $buildArgsRegistry += "--release"
+}
+$oldRustflags = $env:RUSTFLAGS
+$env:RUSTFLAGS = "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker"
+& cargo $buildArgsRegistry
+$env:RUSTFLAGS = $oldRustflags
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] Registry process build failed!" -ForegroundColor Red
+    exit 1
+}
+
+$registryElf = Join-Path $ProjectRoot "target\x86_64-unknown-none\$BuildMode\registry"
+if (-not (Test-Path $registryElf)) {
+    Write-Host "[ERROR] Registry binary not found at: $registryElf" -ForegroundColor Red
+    exit 1
+}
+Write-Host "[BUILD] Registry ELF: $registryElf" -ForegroundColor Green
+
+$CargoFlags = if ($BuildMode -eq "release") { "--release" } else { "" }
+$Mode = $BuildMode
+$oldRustflags = $env:RUSTFLAGS
+$env:RUSTFLAGS = "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker"
+
+Write-Host "[BUILD] Building llm_agent process (target: x86_64-unknown-none, mode: $Mode)..." -ForegroundColor Cyan
+cargo build --bin "llm_agent" --manifest-path "llm_agent\Cargo.toml" --target "x86_64-unknown-none" $CargoFlags
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] LLM Agent process build failed!" -ForegroundColor Red
+    $env:RUSTFLAGS = $oldRustflags
+    exit 1
+}
+$LlmAgentElf = "target\x86_64-unknown-none\$Mode\llm_agent"
+Write-Host "[BUILD] LLM Agent ELF: $LlmAgentElf" -ForegroundColor Green
+
+Write-Host "[BUILD] Building vision_agent process (target: x86_64-unknown-none, mode: $Mode)..." -ForegroundColor Cyan
+cargo build --bin "vision_agent" --manifest-path "vision_agent\Cargo.toml" --target "x86_64-unknown-none" $CargoFlags
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] Vision Agent process build failed!" -ForegroundColor Red
+    $env:RUSTFLAGS = $oldRustflags
+    exit 1
+}
+$VisionAgentElf = "target\x86_64-unknown-none\$Mode\vision_agent"
+Write-Host "[BUILD] Vision Agent ELF: $VisionAgentElf" -ForegroundColor Green
+
+$env:RUSTFLAGS = $oldRustflags
+
+# -----------------------------------------------------------------------------
+# Create initramfs with Registry, LLM Agent and Vision Agent
+# -----------------------------------------------------------------------------
+# First, collect all userland ELF files
+Copy-Item $registryElf -Destination "target\registry.elf"
+Copy-Item $LlmAgentElf -Destination "target\llm_agent.elf"
+Copy-Item $VisionAgentElf -Destination "target\vision_agent.elf"
+
+# Create a tar archive with the agents
+Set-Location target
+# Note: Windows tar might include paths if not careful, so we run it from inside target/
+tar --format=ustar -cf initramfs.tar registry.elf llm_agent.elf vision_agent.elf dummy.safetensors
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] Failed to create initramfs.tar!" -ForegroundColor Red
+    Set-Location ..
+    exit 1
+}
+Set-Location ..
+$Initramfs = "target\initramfs.tar"
+Write-Host "[BUILD] Initramfs created: $Initramfs" -ForegroundColor Green
+
+# -- Step 3: Convert kernel ELF to flat binary --------------------------
+Write-Host "[BUILD] Converting kernel ELF to flat binary..." -ForegroundColor Yellow
+
+$kernelBin = Join-Path $ProjectRoot "target\x86_64-unknown-none\$BuildMode\veridian-kernel.bin"
+
+# Find llvm-objcopy from the Rust toolchain
+$sysroot = & rustc --print sysroot 2>$null
+$objcopy = Get-ChildItem -Path "$sysroot\lib\rustlib" -Recurse -Filter "llvm-objcopy*" | Select-Object -First 1 -ExpandProperty FullName
+if (-not $objcopy) {
+    Write-Host "[ERROR] llvm-objcopy not found! Ensure llvm-tools-preview is installed." -ForegroundColor Red
+    Write-Host "        rustup component add llvm-tools-preview --toolchain nightly" -ForegroundColor Yellow
+    exit 1
+}
+
+& $objcopy -O binary $kernelElf $kernelBin
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "[ERROR] Failed to convert kernel to flat binary!" -ForegroundColor Red
+    exit 1
+}
+
+$elfSize = (Get-Item $kernelElf).Length
+$binSize = (Get-Item $kernelBin).Length
+Write-Host "[BUILD] Kernel: ELF=$elfSize bytes -> flat binary=$binSize bytes" -ForegroundColor Green
+
+# -- Step 4: Create FAT32 disk image ------------------------------------
+Write-Host "[IMAGE] Creating FAT32 disk image..." -ForegroundColor Yellow
+
+$imageSize = 64MB  # 64 MiB should be plenty for bootloader + kernel
+$imagePath = Join-Path $ProjectRoot $OutputImage
+
+# Create the staging directory structure
+$stagingDir = Join-Path $ProjectRoot "target\esp"
+$efiBootDir = Join-Path $stagingDir "EFI\BOOT"
+$efiVeridianDir = Join-Path $stagingDir "EFI\veridian"
+
+New-Item -ItemType Directory -Path $efiBootDir -Force | Out-Null
+New-Item -ItemType Directory -Path $efiVeridianDir -Force | Out-Null
+
+# Copy bootloader as BOOTX64.EFI (standard UEFI boot path)
+Copy-Item -Path $bootloaderBin -Destination (Join-Path $efiBootDir "BOOTX64.EFI") -Force
+
+# Copy flat kernel binary
+Copy-Item -Path $kernelBin -Destination (Join-Path $efiVeridianDir "kernel.bin") -Force
+
+# Copy init process ELF binary
+Copy-Item -Path $initElf -Destination (Join-Path $efiVeridianDir "init.elf") -Force
+
+# Copy real initramfs.tar to staging
+Copy-Item -Path (Join-Path $ProjectRoot "target\initramfs.tar") -Destination (Join-Path $efiVeridianDir "initramfs.tar") -Force
+
+Write-Host "[IMAGE] Staged files:" -ForegroundColor Cyan
+Get-ChildItem -Path $stagingDir -Recurse -File | ForEach-Object {
+    $rel = $_.FullName.Substring($stagingDir.Length)
+    $size = "{0:N0}" -f $_.Length
+    Write-Host "        $rel ($size bytes)"
+}
+
+# QEMU can boot directly from a directory using -drive format=raw
+# But for proper testing, we need a FAT image.
+# Check if we have Python available for creating FAT images
+$pythonCmd = Get-Command python -ErrorAction SilentlyContinue
+if (-not $pythonCmd) {
+    $pythonCmd = Get-Command python3 -ErrorAction SilentlyContinue
+}
+
+if ($pythonCmd) {
+    # Use Python to create a proper FAT32 image
+    $pythonScript = @"
+import subprocess, sys, os, struct
+
+staging = sys.argv[1]
+output = sys.argv[2]
+size_mb = 64
+
+# Create empty image
+with open(output, 'wb') as f:
+    f.write(b'\x00' * (size_mb * 1024 * 1024))
+
+print(f'[IMAGE] Created {size_mb} MiB raw image')
+
+# We'll rely on QEMU's ability to use a FAT directory instead
+# since creating a proper FAT32 image from scratch in pure Python
+# is complex. The run-qemu.ps1 script uses -drive fat:rw:directory
+print('[IMAGE] Note: Using QEMU fat directory mode for ESP')
+"@
+    & $pythonCmd.Source -c $pythonScript $stagingDir $imagePath
+} else {
+    Write-Host "[IMAGE] Python not available - will use QEMU directory mode" -ForegroundColor Yellow
+}
+
+Write-Host ""
+Write-Host "[DONE] Build complete!" -ForegroundColor Green
+Write-Host "       Run '.\tools\run-qemu.ps1' to boot in QEMU" -ForegroundColor Cyan
