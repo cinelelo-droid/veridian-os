@@ -1,0 +1,44 @@
+
+----------------------------------------------------
+-          VeridianOS QEMU Launcher                -
+----------------------------------------------------
+
+[QEMU] Found: C:\Program Files\qemu\qemu-system-x86_64.exe
+[OVMF] Using existing combined OVMF.fd
+
+==================================================
+=       VeridianOS Disk Image Builder            =
+==================================================
+
+[BUILD] Building bootloader (target: x86_64-unknown-uefi, mode: debug)...
+[BUILD] Bootloader: C:\Users\leo1l\.gemini\antigravity\scratch\veridian-os\target\x86_64-unknown-uefi\debug\veridian-bootloader.efi
+[BUILD] Building kernel (target: x86_64-unknown-none, mode: debug)...
+[BUILD] Kernel ELF: C:\Users\leo1l\.gemini\antigravity\scratch\veridian-os\target\x86_64-unknown-none\debug\veridian-kernel
+[BUILD] Building init process (target: x86_64-unknown-none, mode: debug)...
+[BUILD] Init multiprocess feature: enabled (default)
+[BUILD] Init ELF: C:\Users\leo1l\.gemini\antigravity\scratch\veridian-os\target\x86_64-unknown-none\debug\init
+[BUILD] Building registry process (target: x86_64-unknown-none, mode: debug)...
+[BUILD] Registry ELF: C:\Users\leo1l\.gemini\antigravity\scratch\veridian-os\target\x86_64-unknown-none\debug\registry
+[BUILD] Building llm_agent process (target: x86_64-unknown-none, mode: debug)...
+[BUILD] LLM Agent ELF: target\x86_64-unknown-none\debug\llm_agent
+[BUILD] Building vision_agent process (target: x86_64-unknown-none, mode: debug)...
+[BUILD] Vision Agent ELF: target\x86_64-unknown-none\debug\vision_agent
+[BUILD] Initramfs created: target\initramfs.tar
+[BUILD] Converting kernel ELF to flat binary...
+[BUILD] Kernel: ELF=8689720 bytes -> flat binary=4188412 bytes
+[IMAGE] Creating FAT32 disk image...
+[IMAGE] Staged files:
+        \EFI\BOOT\BOOTX64.EFI (216ÿ576 bytes)
+        \EFI\veridian\init.elf (4ÿ800ÿ344 bytes)
+        \EFI\veridian\initramfs.tar (15ÿ087ÿ104 bytes)
+        \EFI\veridian\kernel.bin (4ÿ188ÿ412 bytes)
+[IMAGE] Created 64 MiB raw image
+[IMAGE] Note: Using QEMU fat directory mode for ESP
+
+[DONE] Build complete!
+       Run '.\tools\run-qemu.ps1' to boot in QEMU
+
+[QEMU] Launching VeridianOS in QEMU...
+[QEMU] RAM: 256 MiB | Build: debug
+[QEMU] Serial output below:
+----------------------------------------------------
