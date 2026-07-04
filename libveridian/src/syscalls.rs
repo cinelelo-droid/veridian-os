@@ -1,7 +1,7 @@
 //! Syscall ABI and Wrappers for VeridianOS Userland
 
-use veridian_shared::syscall_abi::*;
 use crate::types::*;
+use veridian_shared::syscall_abi::*;
 
 /// Raw syscall invocation.
 #[inline(always)]
@@ -61,7 +61,11 @@ pub unsafe fn syscall7(
 #[inline(always)]
 pub fn ipc_send(endpoint: u64, msg: &MessageRegisters) {
     let extra_count = msg.info.length.saturating_sub(1) as u64;
-    let extra_ptr = if extra_count > 0 { msg.words[1..].as_ptr() as u64 } else { 0 };
+    let extra_ptr = if extra_count > 0 {
+        msg.words[1..].as_ptr() as u64
+    } else {
+        0
+    };
     let extra_caps = msg.info.extra_caps as u64;
     unsafe {
         core::arch::asm!(
@@ -85,13 +89,16 @@ pub fn ipc_send(endpoint: u64, msg: &MessageRegisters) {
 #[inline(always)]
 pub fn ipc_receive(endpoint: u64, out: &mut RecvOutput) -> u64 {
     let mut word0: u64;
+    let mut _badge: u64;
+    let mut _sender_tid: u64;
+    let mut _label: u64;
     unsafe {
         core::arch::asm!(
             "syscall",
             inout("rax") SYS_RECV => word0,
-            inout("rdi") endpoint => out.badge,
-            inout("rsi") 0u64 => out.sender_tid,
-            inout("rdx") 0u64 => out.label,
+            inout("rdi") endpoint => _badge,
+            inout("rsi") 0u64 => _sender_tid,
+            inout("rdx") 0u64 => _label,
             inout("r14") out as *mut RecvOutput as u64 => _,
             out("rcx") _,
             out("r11") _,
@@ -106,7 +113,11 @@ pub fn ipc_receive(endpoint: u64, out: &mut RecvOutput) -> u64 {
 #[inline(always)]
 pub fn ipc_call(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutput, window: u64) {
     let extra_count = msg.info.length.saturating_sub(1) as u64;
-    let extra_ptr = if extra_count > 0 { msg.words[1..].as_ptr() as u64 } else { 0 };
+    let extra_ptr = if extra_count > 0 {
+        msg.words[1..].as_ptr() as u64
+    } else {
+        0
+    };
     let mut word0: u64;
     let mut out_cap_slots_ptr: u64;
     let extra_caps = msg.info.extra_caps as u64;
@@ -120,7 +131,11 @@ pub fn ipc_call(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutput, win
             cptrs[i] = cap.object_ref;
         }
     }
-    let cptrs_ptr = if extra_caps > 0 { cptrs.as_ptr() as u64 } else { 0 };
+    let cptrs_ptr = if extra_caps > 0 {
+        cptrs.as_ptr() as u64
+    } else {
+        0
+    };
 
     unsafe {
         core::arch::asm!(
@@ -170,13 +185,22 @@ pub fn ipc_receive_zero_copy(endpoint: u64, out: &mut RecvOutput, window: *mut u
 
 /// Reply to the last sender and immediately wait for the next message on an endpoint.
 #[inline(always)]
-pub fn ipc_reply_recv(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutput, window: u64) -> u64 {
+pub fn ipc_reply_recv(
+    endpoint: u64,
+    msg: &MessageRegisters,
+    out: &mut RecvOutput,
+    window: u64,
+) -> u64 {
     let mut badge: u64;
     let mut msg_word0: u64;
     let mut label: u64;
     let mut sender_tid: u64;
     let extra_count = msg.info.length.saturating_sub(1) as u64;
-    let extra_ptr = if extra_count > 0 { msg.words[1..].as_ptr() as u64 } else { 0 };
+    let extra_ptr = if extra_count > 0 {
+        msg.words[1..].as_ptr() as u64
+    } else {
+        0
+    };
     let mut out_cap_slots_ptr: u64;
     let extra_caps = msg.info.extra_caps as u64;
 
@@ -187,8 +211,12 @@ pub fn ipc_reply_recv(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutpu
             cptrs[i] = cap.object_ref;
         }
     }
-    let cptrs_ptr = if extra_caps > 0 { cptrs.as_ptr() as u64 } else { 0 };
-    
+    let cptrs_ptr = if extra_caps > 0 {
+        cptrs.as_ptr() as u64
+    } else {
+        0
+    };
+
     unsafe {
         core::arch::asm!(
             "syscall",
@@ -197,7 +225,7 @@ pub fn ipc_reply_recv(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutpu
             inout("rsi") msg.words[0] => sender_tid,
             inout("rdx") msg.info.label => label,
             inout("r10") extra_count => _,
-            inout("r8") extra_ptr => _, 
+            inout("r8") extra_ptr => _,
             inout("r9") extra_caps => out.extra_caps_count,
             inout("r12") cptrs_ptr => out_cap_slots_ptr,
             inout("r14") out as *mut RecvOutput as u64 => _,
@@ -206,7 +234,7 @@ pub fn ipc_reply_recv(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutpu
             options(nostack, preserves_flags)
         );
     }
-    
+
     out.badge = badge;
     out.label = label;
     out.sender_tid = sender_tid;
@@ -214,25 +242,76 @@ pub fn ipc_reply_recv(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutpu
     if out.extra_caps_count > 0 {
         out.cap_slots[0] = out_cap_slots_ptr;
     }
-    
+
     msg_word0
+}
+
+/// Current thread identifier.
+#[inline(always)]
+pub fn thread_id() -> u64 {
+    unsafe { syscall(SYS_THREAD_ID, 0, 0, 0, 0, 0) }
+}
+
+/// Initial user argument supplied when the current thread was created.
+#[inline(always)]
+pub fn thread_arg0() -> u64 {
+    unsafe { syscall(SYS_THREAD_ARG0, 0, 0, 0, 0, 0) }
+}
+
+/// Create a managed user thread bound to a TCB capability.
+#[inline(always)]
+pub fn tcb_create(tcb_cptr: u64, user_arg0: u64) -> u64 {
+    unsafe { syscall(SYS_TCB_CREATE, tcb_cptr, user_arg0, 0, 0, 0) }
+}
+
+/// Configure a managed user thread.
+#[inline(always)]
+pub fn tcb_configure(
+    tcb_cptr: u64,
+    entry: u64,
+    user_stack_top: u64,
+    vspace_root: u64,
+    cspace_root_cptr: u64,
+) -> u64 {
+    unsafe {
+        syscall(
+            SYS_TCB_CONFIGURE,
+            tcb_cptr,
+            entry,
+            user_stack_top,
+            vspace_root,
+            cspace_root_cptr,
+        )
+    }
+}
+
+/// Start a configured managed user thread.
+#[inline(always)]
+pub fn tcb_start(tcb_cptr: u64) -> u64 {
+    unsafe { syscall(SYS_TCB_START, tcb_cptr, 0, 0, 0, 0) }
+}
+
+/// Signal a notification object.
+#[inline(always)]
+pub fn signal(notification_cptr: u64, bits: u64) -> u64 {
+    unsafe { syscall(SYS_SIGNAL, notification_cptr, bits, 0, 0, 0) }
+}
+
+/// Wait for a notification object.
+#[inline(always)]
+pub fn wait(notification_cptr: u64) -> u64 {
+    unsafe { syscall(SYS_WAIT, notification_cptr, 0, 0, 0, 0) }
 }
 
 /// Set thread affinity mask.
 #[inline(always)]
-pub fn set_affinity(mask: u64) {
-    unsafe {
-        syscall(SYS_SET_AFFINITY, mask, 0, 0, 0, 0);
-    }
+pub fn set_affinity(target_tid: u64, mask: u64) -> u64 {
+    unsafe { syscall(SYS_SET_AFFINITY, target_tid, mask, 0, 0, 0) }
 }
 
 /// Map a Frame capability into the current VSpace.
 #[inline(always)]
-pub fn vspace_map_frame(
-    frame_cptr: u64,
-    vaddr: u64,
-    map_flags: u64,
-) -> u64 {
+pub fn vspace_map_frame(frame_cptr: u64, vaddr: u64, map_flags: u64) -> u64 {
     // Kernel ABI: RDI=frame_cptr, RSI=vspace_phys (0=self), RDX=vaddr, R10=flags
     unsafe {
         syscall(
@@ -249,18 +328,14 @@ pub fn vspace_map_frame(
 /// Request anonymous physical frames mapped contiguously into the caller's VSpace.
 #[inline(always)]
 pub fn request_heap(vaddr: u64, size: u64, map_flags: u64) -> u64 {
-    unsafe {
-        syscall(
-            SYS_VSPACE_MAP_ANON,
-            vaddr,
-            size,
-            map_flags,
-            0,
-            0,
-        )
-    }
+    unsafe { syscall(SYS_VSPACE_MAP_ANON, vaddr, size, map_flags, 0, 0) }
 }
 
+/// Request anonymous physical frames mapped contiguously into the caller's VSpace.
+#[inline(always)]
+pub fn vspace_map_anon(vaddr: u64, size: u64, map_flags: u64) -> u64 {
+    request_heap(vaddr, size, map_flags)
+}
 
 /// Yield the current timeslice.
 #[inline(always)]

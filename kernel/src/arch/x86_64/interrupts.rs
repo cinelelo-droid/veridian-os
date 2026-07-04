@@ -160,7 +160,7 @@ pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
                     // Reset FPU to default state
                     unsafe {
                         core::arch::asm!("fninit", options(nomem, nostack));
-                        
+
                         // Default MXCSR for SSE (mask all exceptions, round to nearest)
                         let default_mxcsr: u32 = 0x1F80;
                         core::arch::asm!("ldmxcsr [{}]", in(reg) &default_mxcsr);
@@ -229,8 +229,13 @@ pub extern "C" fn stack_segment_handler(frame: &InterruptFrame) {
 /// General Protection Fault (#GP, vector 13)
 pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
     // DEBUG: Unconditional print to catch ALL #GP faults
-    crate::serial_println!("[#GP DEBUG] RIP={:#x} CS={:#x} err={:#x} RSP={:#x}",
-                           frame.rip, frame.cs, frame.error_code, frame.rsp);
+    crate::serial_println!(
+        "[#GP DEBUG] RIP={:#x} CS={:#x} err={:#x} RSP={:#x}",
+        frame.rip,
+        frame.cs,
+        frame.error_code,
+        frame.rsp
+    );
     // Intercept kernel GP faults during usercopy and recover gracefully
     if frame.cs & 3 != 3 {
         unsafe {
@@ -283,8 +288,14 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
     }
 
     // DEBUG: Unconditional print to catch ALL page faults
-    crate::serial_println!("[#PF DEBUG] addr={:#x} RIP={:#x} CS={:#x} err={:#x} RSP={:#x}",
-                           faulting_address, frame.rip, frame.cs, frame.error_code, frame.rsp);
+    crate::serial_println!(
+        "[#PF DEBUG] addr={:#x} RIP={:#x} CS={:#x} err={:#x} RSP={:#x}",
+        faulting_address,
+        frame.rip,
+        frame.cs,
+        frame.error_code,
+        frame.rsp
+    );
 
     // Intercept kernel page faults during usercopy and recover gracefully
     if frame.cs & 3 != 3 {

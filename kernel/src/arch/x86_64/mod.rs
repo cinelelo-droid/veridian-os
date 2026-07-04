@@ -5,14 +5,20 @@
 
 pub mod context;
 pub mod gdt;
+#[cfg(feature = "hypervisor-common")]
+pub mod hypervisor;
 pub mod idt;
 pub mod interrupts;
 pub mod ioapic;
 pub mod pic;
 pub mod smp;
+#[cfg(feature = "hypervisor-svm")]
+pub mod svm;
 pub mod syscall;
 pub mod timer;
 pub mod tss;
+#[cfg(feature = "hypervisor-vmx")]
+pub mod vmx;
 
 pub struct ArchImpl;
 
@@ -27,7 +33,13 @@ impl crate::arch::CpuContext for context::SwitchContext {
         Self::new_kernel_thread(stack_top, entry)
     }
 
-    fn new_user_thread(stack_top: u64, entry: u64, user_stack_top: u64, rdi: u64, rsi: u64) -> Self {
+    fn new_user_thread(
+        stack_top: u64,
+        entry: u64,
+        user_stack_top: u64,
+        rdi: u64,
+        rsi: u64,
+    ) -> Self {
         Self::new_user_thread(stack_top, entry, user_stack_top, rdi, rsi)
     }
 
@@ -129,7 +141,6 @@ impl crate::arch::ArchLayer for ArchImpl {
         }
     }
 }
-
 
 pub fn init_pat() {
     const IA32_PAT: u32 = 0x277;

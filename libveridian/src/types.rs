@@ -19,6 +19,10 @@ pub const CHILD_CSPACE_SELF_SLOT: u64 = 0;
 pub const CHILD_CSPACE_REGISTRY_SLOT: u64 = 1;
 pub const CHILD_CSPACE_SCRATCH_FRAME_SLOT: u64 = 2;
 pub const CHILD_CSPACE_SELF_ENDPOINT_SLOT: u64 = 3;
+pub const CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT: u64 = 256;
+pub const CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT: u64 = 272;
+pub const CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT: u64 = 288;
+pub const LLM_WORKER_COUNT: usize = 3;
 
 /// Core object types.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

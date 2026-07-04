@@ -20,8 +20,10 @@ const ROOT_SELF_SLOT: usize = 0;
 const ROOT_UNTYPED_SLOT: usize = 1;
 const ROOT_IOPORT_SLOT: usize = 2;
 const ROOT_INTERRUPT_SLOT: usize = 3;
+const ROOT_FRAME_UNTYPED_SLOT: usize = 23;
 const ROOT_POLICY_SLOT: usize = 30;
 const BOOTSTRAP_UNTYPED_ORDER: usize = 10; // 4 MiB
+const FRAME_UNTYPED_ORDER: usize = 10; // 4 MiB
 const ENDPOINT_OBJECT_SIZE_BITS: u8 = 6; // 64 bytes logical object size
 const NOTIFICATION_OBJECT_SIZE_BITS: u8 = 6; // 64 bytes logical object size
 const TCB_OBJECT_SIZE_BITS: u8 = 11; // 2 KiB logical TCB object size
@@ -290,7 +292,11 @@ impl CapabilitySpace {
         match cnode.get(slot_index) {
             Some(cap) => Ok(cap.clone()),
             None => {
-                crate::serial_println!("[DEBUG] lookup_cap_in_cnode: cnode_id={}, slot_index={} is None", cnode_id, slot_index);
+                crate::serial_println!(
+                    "[DEBUG] lookup_cap_in_cnode: cnode_id={}, slot_index={} is None",
+                    cnode_id,
+                    slot_index
+                );
                 Err("invalid capability pointer")
             }
         }
@@ -355,7 +361,10 @@ impl CapabilitySpace {
             let cnode = match self.cnode(cnode_id) {
                 Some(c) => c,
                 None => {
-                    crate::serial_println!("[DEBUG] lookup_slot_cap: cnode_id={} does not exist", cnode_id);
+                    crate::serial_println!(
+                        "[DEBUG] lookup_slot_cap: cnode_id={} does not exist",
+                        cnode_id
+                    );
                     return None;
                 }
             };
@@ -363,12 +372,20 @@ impl CapabilitySpace {
             let guard = match Self::cptr_extract(cptr, bit_offset, cnode.guard_bits()) {
                 Some(g) => g,
                 None => {
-                    crate::serial_println!("[DEBUG] lookup_slot_cap: cptr_extract for guard failed. bit_offset={}, cnode.guard_bits()={}", bit_offset, cnode.guard_bits());
+                    crate::serial_println!(
+                        "[DEBUG] lookup_slot_cap: cptr_extract for guard failed. bit_offset={}, cnode.guard_bits()={}",
+                        bit_offset,
+                        cnode.guard_bits()
+                    );
                     return None;
                 }
             };
             if guard != cnode.guard() {
-                crate::serial_println!("[DEBUG] lookup_slot_cap: guard mismatch. Expected {}, got {}", cnode.guard(), guard);
+                crate::serial_println!(
+                    "[DEBUG] lookup_slot_cap: guard mismatch. Expected {}, got {}",
+                    cnode.guard(),
+                    guard
+                );
                 return None;
             }
             bit_offset = bit_offset.checked_add(cnode.guard_bits())?;
@@ -383,7 +400,10 @@ impl CapabilitySpace {
             let slot = match usize::try_from(slot_val) {
                 Ok(s) => s,
                 Err(_) => {
-                    crate::serial_println!("[DEBUG] lookup_slot_cap: slot value {} is not valid usize", slot_val);
+                    crate::serial_println!(
+                        "[DEBUG] lookup_slot_cap: slot value {} is not valid usize",
+                        slot_val
+                    );
                     return None;
                 }
             };
@@ -392,7 +412,6 @@ impl CapabilitySpace {
             let cap = match cnode.get(slot) {
                 Some(c) => c.clone(),
                 None => {
-                    crate::serial_println!("[DEBUG] lookup_slot_cap: cnode_id={}, slot={} is None", cnode_id, slot);
                     return None;
                 }
             };
@@ -486,6 +505,20 @@ impl CapabilitySpace {
         let ut_id = self.alloc_untyped(UntypedMemory::new(ut_base, ut_size_bits))?;
         let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
         self.insert_cap_slot(root_cnode_id, ROOT_UNTYPED_SLOT, ut_cap)?;
+
+        // Dedicated RAM Untyped for transient frame-heavy validation paths.
+        // This keeps the generic bootstrap Untyped available for endpoints,
+        // CNodes, TCBs, and loader-owned objects without requiring a PMM block
+        // larger than the current 4 MiB buddy maximum.
+        let frame_ut_base = crate::mm::pmm::PMM
+            .lock()
+            .allocate(FRAME_UNTYPED_ORDER)
+            .ok_or("failed to allocate frame untyped memory")?;
+        let frame_ut_size_bits = (12 + FRAME_UNTYPED_ORDER) as u8;
+        let frame_ut_id =
+            self.alloc_untyped(UntypedMemory::new(frame_ut_base, frame_ut_size_bits))?;
+        let frame_ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, frame_ut_id);
+        self.insert_cap_slot(root_cnode_id, ROOT_FRAME_UNTYPED_SLOT, frame_ut_cap)?;
 
         // Insert global IoPort capability (allows ports 0..65535)
         let ioport_cap = Capability::new(CapType::IoPort, CapRights::ALL, 0xFFFF0000u64);
@@ -615,9 +648,25 @@ impl CapabilitySpace {
                 crate::serial_println!("[CAP] retype_into_slot: invalid Untyped object");
                 return Err("invalid Untyped object");
             };
-            untyped
-                .retype(object_type, object_size_bits, count)
-                .map_err(|_| "untyped retype failed")?
+            match untyped.retype(object_type, object_size_bits, count) {
+                Ok(result) => result,
+                Err(err) => {
+                    crate::serial_println!(
+                        "[CAP] retype_into_slot: untyped failure source={} dest_slot={} requested_type={:?} size_bits={} count={} base={:#x} watermark={} size={} free={} error={}",
+                        source_untyped_id,
+                        dest_slot,
+                        object_type,
+                        object_size_bits,
+                        count,
+                        untyped.base.as_u64(),
+                        untyped.watermark,
+                        untyped.size(),
+                        untyped.free_space(),
+                        err,
+                    );
+                    return Err("untyped retype failed");
+                }
+            }
         };
 
         let new_cap = match object_type {

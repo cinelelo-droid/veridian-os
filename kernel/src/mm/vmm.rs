@@ -251,7 +251,8 @@ impl PageTableManager {
                 if !PageTable::pte_present(pml4.entries[pml4_idx]) {
                     let pdpt_frame = {
                         let mut pmm = PMM.lock();
-                        pmm.allocate_with_color(0, self.cache_color).expect("[VMM] Failed to allocate PDPT page")
+                        pmm.allocate_with_color(0, self.cache_color)
+                            .expect("[VMM] Failed to allocate PDPT page")
                     };
                     // Zero the new page table via identity mapping
                     let ptr = pdpt_frame.as_u64() as *mut u8;
@@ -267,7 +268,8 @@ impl PageTableManager {
                 if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
                     let pd_frame = {
                         let mut pmm = PMM.lock();
-                        pmm.allocate_with_color(0, self.cache_color).expect("[VMM] Failed to allocate PD page")
+                        pmm.allocate_with_color(0, self.cache_color)
+                            .expect("[VMM] Failed to allocate PD page")
                     };
                     let ptr = pd_frame.as_u64() as *mut u8;
                     core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
@@ -478,7 +480,8 @@ impl PageTableManager {
     fn alloc_zeroed_table(&self) -> PhysAddr {
         let frame = {
             let mut pmm = PMM.lock();
-            pmm.allocate_with_color(0, self.cache_color).expect("[VMM] Out of memory for page table")
+            pmm.allocate_with_color(0, self.cache_color)
+                .expect("[VMM] Out of memory for page table")
         };
         unsafe {
             // Zero via direct map

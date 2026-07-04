@@ -209,7 +209,7 @@ pub fn setup_local_timer() {
         // For Tickless Scheduler, we start the LAPIC Timer in One-Shot mode (bit 17 = 0)
         // with the LVT Masked initially (bit 16 = 1) or just wait for `set_oneshot`.
         // Vector = 32. One-Shot = 0. Masked = 1 << 16.
-        lapic_write(0x320, 32 | (1 << 16)); 
+        lapic_write(0x320, 32 | (1 << 16));
         lapic_write(0x380, 0); // Initial count = 0 (timer stopped)
     }
 }
@@ -218,7 +218,7 @@ pub fn setup_local_timer() {
 /// If `micros` is 0, the timer is disabled (masked).
 pub fn lapic_set_oneshot(micros: u64) {
     let ticks_per_10ms = LAPIC_TICKS_10MS.load(Ordering::SeqCst) as u64;
-    
+
     if micros == 0 || ticks_per_10ms == 0 {
         unsafe {
             lapic_write(0x320, 32 | (1 << 16)); // Mask the timer
@@ -234,11 +234,15 @@ pub fn lapic_set_oneshot(micros: u64) {
 
     unsafe {
         lapic_write(0x3E0, 0x03); // Divide by 16
-        lapic_write(0x320, 32);   // Unmasked, One-Shot mode (bit 17 = 0), Vector = 32
-        
+        lapic_write(0x320, 32); // Unmasked, One-Shot mode (bit 17 = 0), Vector = 32
+
         // Ensure count doesn't exceed 32-bit APIC register limit
-        let safe_count = if initial_count > 0xFFFFFFFF { 0xFFFFFFFF } else { initial_count as u32 };
-        
+        let safe_count = if initial_count > 0xFFFFFFFF {
+            0xFFFFFFFF
+        } else {
+            initial_count as u32
+        };
+
         lapic_write(0x380, safe_count);
     }
 }

@@ -3,6 +3,7 @@
 //! The TCB holds all per-thread state: saved CPU registers, capability space
 //! root, virtual address space root, scheduling parameters, and fault handling.
 
+use crate::arch::x86_64::gdt::{KERNEL_CS, KERNEL_DS, USER_CS, USER_DS};
 use crate::cap::capability::Capability;
 use crate::ipc::message::MessageRegisters;
 use crate::mm::address::PhysAddr;
@@ -98,11 +99,18 @@ pub struct FaultSnapshot {
     pub rflags: u64,
 }
 
-/// FPU/SIMD state buffer (512 bytes for FXSAVE/XSAVE, aligned to 64 bytes).
+/// FPU/SIMD state buffer.
+///
+/// XSAVE with AVX/YMM enabled needs more than the legacy 512-byte FXSAVE area.
+/// Keep a conservative 4 KiB buffer aligned to the architectural 64-byte
+/// requirement so Ring 3 AVX state can be preserved across preemption and
+/// cross-core migration.
+pub const FPU_STATE_BYTES: usize = 4096;
+
 #[derive(Clone)]
 #[repr(C, align(64))]
 pub struct FpuState {
-    pub data: [u8; 512],
+    pub data: [u8; FPU_STATE_BYTES],
 }
 
 impl core::fmt::Debug for FpuState {
@@ -113,7 +121,9 @@ impl core::fmt::Debug for FpuState {
 
 impl FpuState {
     pub const fn new() -> Self {
-        Self { data: [0; 512] }
+        Self {
+            data: [0; FPU_STATE_BYTES],
+        }
     }
 }
 
@@ -150,8 +160,8 @@ impl CpuContext {
             rip: entry,
             rsp: stack_top,
             rflags: 0x202, // IF=1 (interrupts enabled), reserved bit 1
-            cs: 0x08,      // Kernel code segment
-            ss: 0x10,      // Kernel data segment
+            cs: KERNEL_CS as u64,
+            ss: KERNEL_DS as u64,
             ..Self::zero()
         }
     }
@@ -162,8 +172,8 @@ impl CpuContext {
             rip: entry,
             rsp: stack_top,
             rflags: 0x202, // IF=1
-            cs: 0x20 | 3,  // User code segment (GDT index 4, offset 0x20), RPL=3
-            ss: 0x18 | 3,  // User data segment (GDT index 3, offset 0x18), RPL=3
+            cs: USER_CS as u64,
+            ss: USER_DS as u64,
             ..Self::zero()
         }
     }
@@ -307,7 +317,9 @@ impl Tcb {
             fpu_init: false,
             affinity_mask: u64::MAX, // Allow running on any CPU by default
             ipc_receive_window: None,
-            cache_color: Some((tid % (crate::mm::pmm::PMM.lock().get_num_colors() as u64).max(1)) as usize),
+            cache_color: Some(
+                (tid % (crate::mm::pmm::PMM.lock().get_num_colors() as u64).max(1)) as usize,
+            ),
         }
     }
 

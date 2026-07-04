@@ -9,6 +9,7 @@
 param(
     [string]$BuildMode = "debug",
     [string]$OutputImage = "disk.img",
+    [string]$KernelFeatures = "",
     [switch]$EnableMultiProcess,
     [switch]$DisableMultiProcess
 )
@@ -47,6 +48,10 @@ Write-Host "[BUILD] Building kernel (target: x86_64-unknown-none, mode: $BuildMo
 $buildArgs = @("build", "-p", "veridian-kernel", "--target", "x86_64-unknown-none")
 if ($BuildMode -eq "release") {
     $buildArgs += "--release"
+}
+if ($KernelFeatures.Trim().Length -gt 0) {
+    Write-Host "[BUILD] Kernel features: $KernelFeatures" -ForegroundColor Cyan
+    $buildArgs += @("--features", $KernelFeatures)
 }
 & cargo $buildArgs
 if ($LASTEXITCODE -ne 0) {
@@ -146,15 +151,37 @@ $env:RUSTFLAGS = $oldRustflags
 # -----------------------------------------------------------------------------
 # Create initramfs with Registry, LLM Agent and Vision Agent
 # -----------------------------------------------------------------------------
+$pythonCmd = Get-Command python -ErrorAction SilentlyContinue
+if (-not $pythonCmd) {
+    $pythonCmd = Get-Command python3 -ErrorAction SilentlyContinue
+}
+if ($pythonCmd) {
+    Write-Host "[BUILD] Generating aligned dummy.safetensors..." -ForegroundColor Cyan
+    & $pythonCmd.Source (Join-Path $ProjectRoot "tools\generate_dummy.py")
+    if ($LASTEXITCODE -ne 0) {
+        Write-Host "[ERROR] Failed to generate dummy.safetensors!" -ForegroundColor Red
+        exit 1
+    }
+} else {
+    Write-Host "[ERROR] Python not available to generate dummy.safetensors!" -ForegroundColor Red
+    exit 1
+}
+
 # First, collect all userland ELF files
-Copy-Item $registryElf -Destination "target\registry.elf"
 Copy-Item $LlmAgentElf -Destination "target\llm_agent.elf"
-Copy-Item $VisionAgentElf -Destination "target\vision_agent.elf"
+if (-not $DisableMultiProcess) {
+    Copy-Item $registryElf -Destination "target\registry.elf"
+    Copy-Item $VisionAgentElf -Destination "target\vision_agent.elf"
+}
 
 # Create a tar archive with the agents
 Set-Location target
 # Note: Windows tar might include paths if not careful, so we run it from inside target/
-tar --format=ustar -cf initramfs.tar registry.elf llm_agent.elf vision_agent.elf dummy.safetensors
+$initramfsEntries = @("llm_agent.elf", "dummy.safetensors")
+if (-not $DisableMultiProcess) {
+    $initramfsEntries = @("registry.elf", "llm_agent.elf", "vision_agent.elf", "dummy.safetensors")
+}
+tar --format=ustar -cf initramfs.tar $initramfsEntries
 if ($LASTEXITCODE -ne 0) {
     Write-Host "[ERROR] Failed to create initramfs.tar!" -ForegroundColor Red
     Set-Location ..
@@ -223,12 +250,6 @@ Get-ChildItem -Path $stagingDir -Recurse -File | ForEach-Object {
 
 # QEMU can boot directly from a directory using -drive format=raw
 # But for proper testing, we need a FAT image.
-# Check if we have Python available for creating FAT images
-$pythonCmd = Get-Command python -ErrorAction SilentlyContinue
-if (-not $pythonCmd) {
-    $pythonCmd = Get-Command python3 -ErrorAction SilentlyContinue
-}
-
 if ($pythonCmd) {
     # Use Python to create a proper FAT32 image
     $pythonScript = @"

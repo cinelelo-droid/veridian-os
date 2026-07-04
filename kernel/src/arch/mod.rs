@@ -18,7 +18,8 @@ pub trait CpuContext {
 
     fn zero() -> Self;
     fn new_kernel_thread(stack_top: u64, entry: u64) -> Self;
-    fn new_user_thread(stack_top: u64, entry: u64, user_stack_top: u64, rdi: u64, rsi: u64) -> Self;
+    fn new_user_thread(stack_top: u64, entry: u64, user_stack_top: u64, rdi: u64, rsi: u64)
+    -> Self;
     fn new_user_thread_with_state(
         stack_top: u64,
         entry: u64,
@@ -28,9 +29,9 @@ pub trait CpuContext {
         user_rdi: u64,
         user_rsi: u64,
     ) -> Self;
-    
+
     /// Switches context from `old` to `new`.
-    /// 
+    ///
     /// # Safety
     /// Pointers must be valid and appropriately aligned.
     unsafe fn switch_to(old: *mut Self, new: *const Self);

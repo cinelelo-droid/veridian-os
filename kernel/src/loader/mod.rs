@@ -8,7 +8,12 @@ use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, VirtAddr};
 use crate::mm::vmm::{PageFlags, PageTableManager};
 use crate::serial_println;
 
-fn map_user_stack(vspace: &mut PageTableManager, stack_top: VirtAddr, stack_pages: usize, cache_color: Option<usize>) {
+fn map_user_stack(
+    vspace: &mut PageTableManager,
+    stack_top: VirtAddr,
+    stack_pages: usize,
+    cache_color: Option<usize>,
+) {
     let stack_flags = PageFlags::PRESENT
         | PageFlags::USER
         | PageFlags::WRITABLE
@@ -33,7 +38,11 @@ fn map_user_stack(vspace: &mut PageTableManager, stack_top: VirtAddr, stack_page
 }
 
 /// Spawn a new user process from an ELF binary in memory.
-pub fn spawn_user_process(elf_data: &[u8], cache_color: Option<usize>, initramfs_info: Option<(u64, u64)>) {
+pub fn spawn_user_process(
+    elf_data: &[u8],
+    cache_color: Option<usize>,
+    initramfs_info: Option<(u64, u64)>,
+) {
     serial_println!("[LOADER] Spawning new user process...");
 
     // Create a new PML4 for the VSpace
@@ -61,7 +70,8 @@ pub fn spawn_user_process(elf_data: &[u8], cache_color: Option<usize>, initramfs
     }
 
     // Load the ELF binary into the new VSpace
-    let entry_point = elf::load_elf(elf_data, pml4_frame, cache_color).expect("Failed to load ELF binary");
+    let entry_point =
+        elf::load_elf(elf_data, pml4_frame, cache_color).expect("Failed to load ELF binary");
 
     let mut vspace = PageTableManager::new_for_process(pml4_frame);
 
@@ -94,16 +104,24 @@ pub fn spawn_user_process(elf_data: &[u8], cache_color: Option<usize>, initramfs
         let pages = (size as usize + PAGE_SIZE as usize - 1) / PAGE_SIZE as usize;
         let mut current_phys = phys_start;
         let mut current_va = initramfs_user_va;
-        
+
         // Map as Read-Only for user
         let tar_flags = PageFlags::PRESENT | PageFlags::USER;
-        
+
         for _ in 0..pages {
-            vspace.map_page(VirtAddr(current_va), crate::mm::address::PhysAddr::new(current_phys), tar_flags);
+            vspace.map_page(
+                VirtAddr(current_va),
+                crate::mm::address::PhysAddr::new(current_phys),
+                tar_flags,
+            );
             current_phys += PAGE_SIZE;
             current_va += PAGE_SIZE;
         }
-        serial_println!("[LOADER] Initramfs mapped at virtual {:#x} ({} bytes)", initramfs_user_va, size);
+        serial_println!(
+            "[LOADER] Initramfs mapped at virtual {:#x} ({} bytes)",
+            initramfs_user_va,
+            size
+        );
     }
 
     serial_println!("[LOADER] User entry point: {:#x}", entry_point);

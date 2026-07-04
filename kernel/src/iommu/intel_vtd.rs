@@ -1,0 +1,324 @@
+//! Intel VT-d backend discovery from DMAR.
+
+#[cfg(feature = "iommu-program")]
+use core::sync::atomic::{Ordering, fence};
+
+use crate::acpi::dmar::{DeviceScope, DmarTable};
+#[cfg(feature = "iommu-program")]
+use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr, VirtAddr};
+#[cfg(feature = "iommu-program")]
+use crate::mm::vmm::{PageFlags, VMM};
+use crate::pci::device::Bdf;
+#[cfg(feature = "iommu-program")]
+use crate::pci::topology::PciTopology;
+
+#[cfg(feature = "iommu-program")]
+use super::IommuProgramOptions;
+use super::{IommuBackendKind, IommuError, IommuManager, IommuTableKind, IommuUnit};
+
+#[cfg(feature = "iommu-program")]
+const VT_D_CAP_REG: u64 = 0x08;
+#[cfg(feature = "iommu-program")]
+const VT_D_ECAP_REG: u64 = 0x10;
+#[cfg(feature = "iommu-program")]
+const VT_D_GCMD_REG: u64 = 0x18;
+#[cfg(feature = "iommu-program")]
+const VT_D_GSTS_REG: u64 = 0x1c;
+#[cfg(feature = "iommu-program")]
+const VT_D_RTADDR_REG: u64 = 0x20;
+#[cfg(feature = "iommu-program")]
+const VT_D_CCMD_REG: u64 = 0x28;
+#[cfg(feature = "iommu-program")]
+const VT_D_FSTS_REG: u64 = 0x34;
+#[cfg(feature = "iommu-program")]
+const VT_D_FRCD_LOW_REG: u64 = 0x40;
+#[cfg(feature = "iommu-program")]
+const VT_D_FRCD_HIGH_REG: u64 = 0x48;
+
+#[cfg(feature = "iommu-program")]
+const GCMD_TE: u32 = 1 << 31;
+#[cfg(feature = "iommu-program")]
+const GCMD_SRTP: u32 = 1 << 30;
+#[cfg(feature = "iommu-program")]
+const GSTS_TES: u32 = 1 << 31;
+#[cfg(feature = "iommu-program")]
+const GSTS_RTPS: u32 = 1 << 30;
+
+#[cfg(feature = "iommu-program")]
+const CCMD_ICC: u64 = 1 << 63;
+#[cfg(feature = "iommu-program")]
+const CCMD_GLOBAL: u64 = 1 << 61;
+#[cfg(feature = "iommu-program")]
+const IOTLB_IVT: u64 = 1 << 63;
+#[cfg(feature = "iommu-program")]
+const IOTLB_GLOBAL: u64 = 1 << 60;
+
+#[cfg(feature = "iommu-program")]
+const POLL_LIMIT: usize = 1_000_000;
+
+pub fn discover_units(dmar: &DmarTable, manager: &mut IommuManager) -> Result<(), IommuError> {
+    for drhd in dmar.drhds.iter() {
+        let mut unit = IommuUnit::new(
+            IommuBackendKind::IntelVtd,
+            drhd.segment,
+            drhd.register_base,
+            drhd.include_all,
+        );
+
+        for scope in drhd.scopes.iter() {
+            unit.add_scope_device(scope_to_bdf(drhd.segment, *scope));
+        }
+
+        let root = manager.allocate_table_page(IommuTableKind::IntelRootTable)?;
+        let context = manager.allocate_table_page(IommuTableKind::IntelContextTable)?;
+        unit.tables.intel_root = Some(root);
+        unit.tables.intel_context = Some(context);
+        crate::serial_println!(
+            "[IOMMU][VT-d] prepared Root/Context tables segment={} root={:#x} context={:#x} programmed=false",
+            drhd.segment,
+            root.as_u64(),
+            context.as_u64()
+        );
+        manager.push_unit(unit)?;
+    }
+
+    for rmrr in dmar.rmrrs.iter() {
+        crate::serial_println!(
+            "[IOMMU][VT-d] RMRR preserved as deny-list candidate segment={} base={:#x} limit={:#x}",
+            rmrr.segment,
+            rmrr.base,
+            rmrr.limit
+        );
+    }
+
+    Ok(())
+}
+
+#[cfg(feature = "iommu-program")]
+pub fn program_blocked_unit(
+    manager: &mut IommuManager,
+    unit_index: usize,
+    pci_topology: &PciTopology,
+    options: IommuProgramOptions,
+) -> Result<(), IommuError> {
+    let unit = manager
+        .units
+        .get(unit_index)
+        .ok_or(IommuError::ProgramGuardFailed)?;
+    let root = unit
+        .tables
+        .intel_root
+        .ok_or(IommuError::ProgramGuardFailed)?;
+    let context = unit
+        .tables
+        .intel_context
+        .ok_or(IommuError::ProgramGuardFailed)?;
+
+    crate::serial_println!(
+        "[IOMMU][VT-d] program start unit={} segment={} base={:#x} confirm_te={}",
+        unit_index,
+        unit.segment,
+        unit.register_base,
+        options.confirm_te
+    );
+    write_blocked_root_table(root, context, unit, pci_topology)?;
+    fence(Ordering::SeqCst);
+    crate::serial_println!(
+        "[IOMMU][VT-d] root table={:#x} context table={:#x} default_context_present=false",
+        root.as_u64(),
+        context.as_u64()
+    );
+
+    let regs = VtdRegs::map(unit.register_base)?;
+    let cap = regs.read64(VT_D_CAP_REG);
+    let ecap = regs.read64(VT_D_ECAP_REG);
+    let gsts = regs.read32(VT_D_GSTS_REG);
+    let fsts = regs.read32(VT_D_FSTS_REG);
+    let frcd_low = regs.read64(VT_D_FRCD_LOW_REG);
+    let frcd_high = regs.read64(VT_D_FRCD_HIGH_REG);
+    crate::serial_println!(
+        "[IOMMU][VT-d] cap={:#018x} ecap={:#018x} gsts={:#010x}",
+        cap,
+        ecap,
+        gsts
+    );
+    super::fault::log_intel_fault_status(unit_index, fsts, frcd_low, frcd_high);
+
+    if !options.confirm_te {
+        crate::serial_println!("[IOMMU][VT-d] dry-run complete, TE not enabled");
+        return Ok(());
+    }
+
+    validate_enable_guards(root, context)?;
+    regs.write64(VT_D_RTADDR_REG, root.as_u64());
+    fence(Ordering::SeqCst);
+    crate::serial_println!("[IOMMU][VT-d] root table address written");
+
+    let gcmd = regs.read32(VT_D_GCMD_REG) | GCMD_SRTP;
+    regs.write32(VT_D_GCMD_REG, gcmd);
+    poll_status32(&regs, VT_D_GSTS_REG, GSTS_RTPS, GSTS_RTPS)?;
+    crate::serial_println!("[IOMMU][VT-d] root table pointer accepted");
+
+    context_global_invalidate(&regs)?;
+    crate::serial_println!("[IOMMU][VT-d] context invalidation ok");
+    iotlb_global_invalidate(&regs, ecap)?;
+    crate::serial_println!("[IOMMU][VT-d] iotlb invalidation ok");
+    clear_faults(&regs);
+    crate::serial_println!("[IOMMU][VT-d] faults cleared");
+
+    let gcmd = regs.read32(VT_D_GCMD_REG) | GCMD_TE;
+    regs.write32(VT_D_GCMD_REG, gcmd);
+    crate::serial_println!("[IOMMU][VT-d] translation enable requested");
+    poll_status32(&regs, VT_D_GSTS_REG, GSTS_TES, GSTS_TES)?;
+    manager.units[unit_index].translation_enabled = true;
+    crate::serial_println!("[IOMMU][VT-d] translation enabled");
+    Ok(())
+}
+
+fn scope_to_bdf(segment: u16, scope: DeviceScope) -> Bdf {
+    Bdf {
+        segment,
+        bus: scope.bus,
+        device: scope.device,
+        function: scope.function,
+    }
+}
+
+#[cfg(feature = "iommu-program")]
+fn write_blocked_root_table(
+    root: PhysAddr,
+    context: PhysAddr,
+    unit: &IommuUnit,
+    pci_topology: &PciTopology,
+) -> Result<(), IommuError> {
+    if !root.is_aligned() || !context.is_aligned() {
+        return Err(IommuError::ProgramGuardFailed);
+    }
+
+    unsafe {
+        let entries = (root.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
+        if unit.include_all {
+            for bus in 0..=255usize {
+                write_root_entry(entries, bus, context);
+            }
+        } else {
+            for scope in unit.scope_devices.iter() {
+                write_root_entry(entries, scope.bus as usize, context);
+            }
+            for device in pci_topology.devices.iter() {
+                if device.bdf.segment == unit.segment {
+                    write_root_entry(entries, device.bdf.bus as usize, context);
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
+#[cfg(feature = "iommu-program")]
+unsafe fn write_root_entry(entries: *mut u64, bus: usize, context: PhysAddr) {
+    let index = bus * 2;
+    unsafe {
+        core::ptr::write_volatile(entries.add(index), context.as_u64() | 1);
+        core::ptr::write_volatile(entries.add(index + 1), 0);
+    }
+}
+
+#[cfg(feature = "iommu-program")]
+fn validate_enable_guards(root: PhysAddr, context: PhysAddr) -> Result<(), IommuError> {
+    if !root.is_aligned() || !context.is_aligned() {
+        return Err(IommuError::ProgramGuardFailed);
+    }
+    Ok(())
+}
+
+#[cfg(feature = "iommu-program")]
+fn context_global_invalidate(regs: &VtdRegs) -> Result<(), IommuError> {
+    regs.write64(VT_D_CCMD_REG, CCMD_ICC | CCMD_GLOBAL);
+    poll_status64(regs, VT_D_CCMD_REG, CCMD_ICC, 0)
+}
+
+#[cfg(feature = "iommu-program")]
+fn iotlb_global_invalidate(regs: &VtdRegs, ecap: u64) -> Result<(), IommuError> {
+    let offset = (((ecap >> 8) & 0x3ff) * 16) as u64;
+    if offset == 0 {
+        return Err(IommuError::UnsafeToEnable);
+    }
+    let iotlb_reg = offset + 8;
+    regs.write64(iotlb_reg, IOTLB_IVT | IOTLB_GLOBAL);
+    poll_status64(regs, iotlb_reg, IOTLB_IVT, 0)
+}
+
+#[cfg(feature = "iommu-program")]
+fn clear_faults(regs: &VtdRegs) {
+    let fsts = regs.read32(VT_D_FSTS_REG);
+    if fsts != 0 {
+        regs.write32(VT_D_FSTS_REG, fsts);
+    }
+}
+
+#[cfg(feature = "iommu-program")]
+fn poll_status32(regs: &VtdRegs, offset: u64, mask: u32, expected: u32) -> Result<(), IommuError> {
+    for _ in 0..POLL_LIMIT {
+        if regs.read32(offset) & mask == expected {
+            return Ok(());
+        }
+        core::hint::spin_loop();
+    }
+    Err(IommuError::HardwareTimeout)
+}
+
+#[cfg(feature = "iommu-program")]
+fn poll_status64(regs: &VtdRegs, offset: u64, mask: u64, expected: u64) -> Result<(), IommuError> {
+    for _ in 0..POLL_LIMIT {
+        if regs.read64(offset) & mask == expected {
+            return Ok(());
+        }
+        core::hint::spin_loop();
+    }
+    Err(IommuError::HardwareTimeout)
+}
+
+#[cfg(feature = "iommu-program")]
+struct VtdRegs {
+    base: u64,
+}
+
+#[cfg(feature = "iommu-program")]
+impl VtdRegs {
+    fn map(base: u64) -> Result<Self, IommuError> {
+        let page_phys = base & !(PAGE_SIZE - 1);
+        let virt = page_phys
+            .checked_add(DIRECT_MAP_OFFSET)
+            .ok_or(IommuError::AddressOverflow)?;
+        let flags = PageFlags::PRESENT
+            | PageFlags::WRITABLE
+            | PageFlags::NO_CACHE
+            | PageFlags::WRITE_THROUGH
+            | PageFlags::NO_EXECUTE;
+        VMM.lock()
+            .map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(page_phys), flags);
+        Ok(Self { base })
+    }
+
+    fn ptr<T>(&self, offset: u64) -> *mut T {
+        (self.base + offset + DIRECT_MAP_OFFSET) as *mut T
+    }
+
+    fn read32(&self, offset: u64) -> u32 {
+        unsafe { core::ptr::read_volatile(self.ptr(offset) as *const u32) }
+    }
+
+    fn write32(&self, offset: u64, value: u32) {
+        unsafe { core::ptr::write_volatile(self.ptr(offset), value) }
+    }
+
+    fn read64(&self, offset: u64) -> u64 {
+        unsafe { core::ptr::read_volatile(self.ptr(offset) as *const u64) }
+    }
+
+    fn write64(&self, offset: u64, value: u64) {
+        unsafe { core::ptr::write_volatile(self.ptr(offset), value) }
+    }
+}

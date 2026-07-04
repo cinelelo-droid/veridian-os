@@ -10,13 +10,144 @@ param(
     [switch]$NoGraphic,   # Headless mode
     [switch]$EnableMultiProcess,
     [switch]$DisableMultiProcess,
+    [switch]$Avx2,        # Expose AVX2/FMA/XSAVE for tensor acceleration benchmarks
+    [switch]$HypervisorProbe, # Build kernel with VMX probe only
+    [switch]$HypervisorSmoke, # Build and run the VMX/EPT smoke guest
+    [switch]$LinuxGuestSmoke, # Build and run the controlled headless Linux guest VM-entry path
+    [switch]$LinuxGuestDebug, # Add verbose Linux guest VM-exit logging
+    [string]$LinuxKernelPath,  # Explicit bzImage path for LinuxGuestSmoke embedded payload
+    [string]$LinuxInitramfsPath, # Explicit initramfs.cpio path for LinuxGuestSmoke embedded payload
+    [switch]$LinuxGuestEmbeddedPayload, # Use kernel\payloads\linux\bzImage + initramfs.cpio by default
+    [switch]$PciProbe,    # Build kernel with ACPI+PCI ECAM read-only probe
+    [switch]$GpuDiscovery,# Build kernel with ACPI+PCI+AMD GPU candidate discovery
+    [switch]$IommuSmoke,  # Build kernel with read-only DMAR/IVRS + IOMMU default-deny smoke
+    [switch]$IommuProgram,# Build kernel with controlled IOMMU programming path (dry-run by default)
+    [switch]$ConfirmIommuProgram, # Explicitly allow IOMMU control writes and TE attempt in QEMU
+    [switch]$IntelIommu,  # Add QEMU intel-iommu device; implies q35 machine selection
+    [switch]$MachineQ35,  # Use QEMU q35 machine to expose PCIe/MCFG where supported
+    [ValidateSet("Auto", "VMX", "SVM")]
+    [string]$HypervisorBackend = "Auto", # Backend expectation for hypervisor modes
+    [switch]$CpuHost,     # Use QEMU CPU model 'host' for hypervisor modes when acceleration supports it
+    [switch]$Kvm,         # Enable Linux KVM acceleration
+    [switch]$Whpx,        # Enable Windows Hypervisor Platform acceleration (crucial for nested VMX)
+    [switch]$WhpxBaseCpu, # Use QEMU CPU model 'base' with WHPX when 'max' trips OVMF
     [int]$Memory = 256    # RAM in MiB
 )
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 
+function Get-HostCpuVendor {
+    try {
+        $cpu = Get-CimInstance -ClassName Win32_Processor -ErrorAction Stop | Select-Object -First 1
+        $text = "$($cpu.Manufacturer) $($cpu.Name)"
+        if ($text -match "AMD|AuthenticAMD") {
+            return "AMD"
+        }
+        if ($text -match "Intel|GenuineIntel") {
+            return "Intel"
+        }
+    } catch {
+        # Non-Windows PowerShell or unavailable CIM. Keep the legacy-safe default below.
+    }
+    $envText = "$env:PROCESSOR_IDENTIFIER $env:PROCESSOR_ARCHITECTURE"
+    if ($envText -match "AMD|AuthenticAMD") {
+        return "AMD"
+    }
+    if ($envText -match "Intel|GenuineIntel") {
+        return "Intel"
+    }
+    return "Unknown"
+}
+
 if ($Release) { $BuildMode = "release" }
+$hypervisorModes = @($HypervisorProbe, $HypervisorSmoke, $LinuxGuestSmoke) | Where-Object { $_ }
+if ($hypervisorModes.Count -gt 1) {
+    Write-Host "[ERROR] Use only one hypervisor mode: -HypervisorProbe, -HypervisorSmoke, or -LinuxGuestSmoke." -ForegroundColor Red
+    exit 1
+}
+if ($Kvm -and $Whpx) {
+    Write-Host "[ERROR] Use either -Kvm or -Whpx, not both." -ForegroundColor Red
+    exit 1
+}
+if ($IommuSmoke -and $IommuProgram) {
+    Write-Host "[ERROR] Use either -IommuSmoke or -IommuProgram, not both." -ForegroundColor Red
+    exit 1
+}
+if ($ConfirmIommuProgram -and -not $IommuProgram) {
+    Write-Host "[ERROR] -ConfirmIommuProgram requires -IommuProgram." -ForegroundColor Red
+    exit 1
+}
+if ($LinuxGuestDebug -and -not $LinuxGuestSmoke) {
+    Write-Host "[ERROR] -LinuxGuestDebug requires -LinuxGuestSmoke." -ForegroundColor Red
+    exit 1
+}
+if ($WhpxBaseCpu -and -not $Whpx) {
+    Write-Host "[ERROR] -WhpxBaseCpu requires -Whpx." -ForegroundColor Red
+    exit 1
+}
+if (($LinuxGuestEmbeddedPayload -or $LinuxKernelPath -or $LinuxInitramfsPath) -and -not $LinuxGuestSmoke) {
+    Write-Host "[ERROR] Linux payload options require -LinuxGuestSmoke." -ForegroundColor Red
+    exit 1
+}
+if (($LinuxKernelPath -and -not $LinuxInitramfsPath) -or ($LinuxInitramfsPath -and -not $LinuxKernelPath)) {
+    Write-Host "[ERROR] Use -LinuxKernelPath and -LinuxInitramfsPath together." -ForegroundColor Red
+    exit 1
+}
+
+$hostCpuVendor = "Unknown"
+$resolvedHypervisorBackend = $HypervisorBackend
+if ($HypervisorProbe -or $HypervisorSmoke -or $LinuxGuestSmoke) {
+    $hostCpuVendor = Get-HostCpuVendor
+    if ($HypervisorBackend -eq "VMX" -and $hostCpuVendor -eq "AMD") {
+        Write-Host "[ERROR] VMX backend requested on an AMD host; AMD exposes SVM/AMD-V, not VMX." -ForegroundColor Red
+        exit 1
+    }
+    if ($HypervisorBackend -eq "SVM" -and $hostCpuVendor -eq "Intel") {
+        Write-Host "[ERROR] SVM backend requested on an Intel host; Intel exposes VMX, not SVM." -ForegroundColor Red
+        exit 1
+    }
+    if ($HypervisorBackend -eq "Auto") {
+        if ($hostCpuVendor -eq "AMD") {
+            $resolvedHypervisorBackend = "SVM"
+        } elseif ($hostCpuVendor -eq "Intel") {
+            $resolvedHypervisorBackend = "VMX"
+        } else {
+            $resolvedHypervisorBackend = "VMX"
+        }
+    }
+}
+if ($LinuxGuestSmoke -and $resolvedHypervisorBackend -eq "SVM" -and -not $Kvm) {
+    Write-Host "[ERROR] LinuxGuestSmoke with SVM requires hardware acceleration exposing nested SVM/NRIPS." -ForegroundColor Red
+    Write-Host "        Refusing silent TCG fallback because QEMU TCG does not provide a safe Linux nRIP path." -ForegroundColor Yellow
+    Write-Host "        Re-run on AMD/KVM with -Kvm; the script will use -cpu host,+svm,+npt,+nrip-save." -ForegroundColor Yellow
+    exit 1
+}
+if ($LinuxGuestSmoke -and $resolvedHypervisorBackend -eq "SVM" -and $Kvm -and $env:OS -eq "Windows_NT") {
+    Write-Host "[ERROR] LinuxGuestSmoke with SVM requires AMD KVM exposing nested SVM/NRIPS." -ForegroundColor Red
+    Write-Host "        This PowerShell session is running on Windows, where QEMU cannot provide the KVM accelerator." -ForegroundColor Yellow
+    Write-Host "        Re-run from Linux/KVM on the AMD host with -Kvm; do not use TCG for the SVM Linux path." -ForegroundColor Yellow
+    exit 1
+}
+
+$resolvedLinuxKernelPath = $null
+$resolvedLinuxInitramfsPath = $null
+if ($LinuxGuestEmbeddedPayload -and -not $LinuxKernelPath -and -not $LinuxInitramfsPath) {
+    $LinuxKernelPath = Join-Path $ProjectRoot "kernel\payloads\linux\bzImage"
+    $LinuxInitramfsPath = Join-Path $ProjectRoot "kernel\payloads\linux\initramfs.cpio"
+}
+if ($LinuxKernelPath -or $LinuxInitramfsPath) {
+    if (-not (Test-Path -LiteralPath $LinuxKernelPath -PathType Leaf)) {
+        Write-Host "[ERROR] Linux bzImage not found: $LinuxKernelPath" -ForegroundColor Red
+        exit 1
+    }
+    if (-not (Test-Path -LiteralPath $LinuxInitramfsPath -PathType Leaf)) {
+        Write-Host "[ERROR] Linux initramfs not found: $LinuxInitramfsPath" -ForegroundColor Red
+        exit 1
+    }
+    $resolvedLinuxKernelPath = (Resolve-Path -LiteralPath $LinuxKernelPath).Path
+    $resolvedLinuxInitramfsPath = (Resolve-Path -LiteralPath $LinuxInitramfsPath).Path
+}
 
 Write-Host ""
 Write-Host "----------------------------------------------------" -ForegroundColor Cyan
@@ -91,10 +222,65 @@ if (-not (Test-Path $ovmfCode)) {
 
 # -- Build --------------------------------------------------------------
 Write-Host ""
-& (Join-Path $ProjectRoot "tools\create-disk.ps1") -BuildMode $BuildMode -EnableMultiProcess:$EnableMultiProcess -DisableMultiProcess:$DisableMultiProcess
-if ($LASTEXITCODE -ne 0) {
+$kernelFeatureList = @()
+if ($LinuxGuestSmoke) {
+    $kernelFeatureList += "hypervisor-linux-smoke"
+    if ($LinuxGuestDebug) {
+        $kernelFeatureList += "linux-guest-debug"
+    }
+    if ($resolvedLinuxKernelPath) {
+        $kernelFeatureList += "linux-guest-embedded-payload"
+    }
+} elseif ($HypervisorSmoke) {
+    $kernelFeatureList += "hypervisor-smoke"
+} elseif ($HypervisorProbe) {
+    $kernelFeatureList += "hypervisor"
+}
+if ($IommuProgram) {
+    $kernelFeatureList += "iommu-program"
+    if ($ConfirmIommuProgram) {
+        $kernelFeatureList += "iommu-program-confirm"
+    }
+} elseif ($IommuSmoke) {
+    $kernelFeatureList += "iommu-smoke"
+} elseif ($GpuDiscovery) {
+    $kernelFeatureList += "gpu-discovery"
+} elseif ($PciProbe) {
+    $kernelFeatureList += "pci"
+}
+$kernelFeatures = $kernelFeatureList -join ","
+if ($resolvedLinuxKernelPath) {
+    $kernelInfo = Get-Item -LiteralPath $resolvedLinuxKernelPath
+    $initramfsInfo = Get-Item -LiteralPath $resolvedLinuxInitramfsPath
+    Write-Host "[LINUX] Embedding bzImage: $resolvedLinuxKernelPath ($($kernelInfo.Length) bytes)" -ForegroundColor Cyan
+    Write-Host "[LINUX] Embedding initramfs: $resolvedLinuxInitramfsPath ($($initramfsInfo.Length) bytes)" -ForegroundColor Cyan
+}
+
+$oldLinuxBzImage = $env:VERIDIAN_LINUX_BZIMAGE
+$oldLinuxInitramfs = $env:VERIDIAN_LINUX_INITRAMFS
+$buildExitCode = 0
+try {
+    if ($resolvedLinuxKernelPath) {
+        $env:VERIDIAN_LINUX_BZIMAGE = $resolvedLinuxKernelPath
+        $env:VERIDIAN_LINUX_INITRAMFS = $resolvedLinuxInitramfsPath
+    }
+    & (Join-Path $ProjectRoot "tools\create-disk.ps1") -BuildMode $BuildMode -KernelFeatures $kernelFeatures -EnableMultiProcess:$EnableMultiProcess -DisableMultiProcess:$DisableMultiProcess
+    $buildExitCode = $LASTEXITCODE
+} finally {
+    if ($null -eq $oldLinuxBzImage) {
+        Remove-Item Env:\VERIDIAN_LINUX_BZIMAGE -ErrorAction SilentlyContinue
+    } else {
+        $env:VERIDIAN_LINUX_BZIMAGE = $oldLinuxBzImage
+    }
+    if ($null -eq $oldLinuxInitramfs) {
+        Remove-Item Env:\VERIDIAN_LINUX_INITRAMFS -ErrorAction SilentlyContinue
+    } else {
+        $env:VERIDIAN_LINUX_INITRAMFS = $oldLinuxInitramfs
+    }
+}
+if ($buildExitCode -ne 0) {
     Write-Host "[ERROR] Build pipeline failed. Aborting QEMU launch." -ForegroundColor Red
-    exit $LASTEXITCODE
+    exit $buildExitCode
 }
 
 # -- Prepare ESP directory ----------------------------------------------
@@ -104,6 +290,71 @@ $espDir = Join-Path $ProjectRoot "target\esp"
 Write-Host ""
 Write-Host "[QEMU] Launching VeridianOS in QEMU..." -ForegroundColor Cyan
 Write-Host "[QEMU] RAM: ${Memory} MiB | Build: $BuildMode" -ForegroundColor Cyan
+if ($kernelFeatures) {
+    Write-Host "[QEMU] Kernel features: $kernelFeatures" -ForegroundColor Cyan
+}
+if ($resolvedLinuxKernelPath) {
+    Write-Host "[QEMU] Linux payload: bzImage=$resolvedLinuxKernelPath" -ForegroundColor Cyan
+    Write-Host "[QEMU] Linux payload: initramfs=$resolvedLinuxInitramfsPath" -ForegroundColor Cyan
+}
+if ($HypervisorProbe -or $HypervisorSmoke -or $LinuxGuestSmoke) {
+    Write-Host "[QEMU] Hypervisor backend request: $HypervisorBackend | host CPU: $hostCpuVendor | resolved: $resolvedHypervisorBackend" -ForegroundColor Cyan
+}
+if ($HypervisorProbe -or $HypervisorSmoke) {
+    if ($resolvedHypervisorBackend -eq "SVM") {
+        if ($HypervisorSmoke) {
+            Write-Host "[QEMU] SVM 11.6E runs a synthetic NPT guest and expects CPUID, IOIO, NPF, HLT exits." -ForegroundColor Cyan
+        } else {
+            Write-Host "[QEMU] SVM probe is CPUID/capability read-only; EFER/VM_CR/VM_HSAVE_PA are not written." -ForegroundColor Cyan
+        }
+    } elseif ($HypervisorSmoke) {
+        Write-Host "[QEMU] VMX smoke expects VMXON, CPUID, IO, EPT violation, HLT, VMXOFF." -ForegroundColor Cyan
+    } else {
+        Write-Host "[QEMU] Hypervisor probe checks the selected backend capabilities." -ForegroundColor Cyan
+    }
+}
+if ($LinuxGuestSmoke) {
+    if ($resolvedHypervisorBackend -eq "SVM") {
+        Write-Host "[QEMU] SVM Linux guest smoke requires CPUID 0x8000000A.NRIPS and hardware acceleration." -ForegroundColor Cyan
+        Write-Host "[QEMU] Without NRIPS, the kernel must report MissingCapability('nrips') before VMRUN." -ForegroundColor Cyan
+    } else {
+        Write-Host "[QEMU] Linux guest smoke targets headless early boot up to /init when a real bzImage/initramfs is linked." -ForegroundColor Cyan
+        Write-Host "[QEMU] Without a real Linux payload, it must report PayloadMissing before VM-entry." -ForegroundColor Cyan
+    }
+    Write-Host "[QEMU] Linux guest smoke does not enable IOMMU, GPU, PCI passthrough, BAR mapping, or bus mastering." -ForegroundColor Cyan
+    if ($LinuxGuestDebug) {
+        Write-Host "[QEMU] Linux guest debug logs CPUID/MSR/PIO/unknown VM-exits verbosely." -ForegroundColor Cyan
+    }
+}
+if ($PciProbe -or $GpuDiscovery -or $IommuSmoke -or $IommuProgram) {
+    Write-Host "[QEMU] PCI/GPU probe mode is read-only: no PCI command writes; firmware command bits only observed" -ForegroundColor Cyan
+}
+if ($IommuSmoke) {
+    Write-Host "[QEMU] IOMMU smoke is read-only: no TE, no DMA enable, no IOMMU control writes" -ForegroundColor Cyan
+}
+if ($IommuProgram) {
+    Write-Host "[QEMU] IOMMU program mode keeps PCI DMA disabled: no PCI command writes, no bus mastering" -ForegroundColor Yellow
+    if ($ConfirmIommuProgram) {
+        Write-Host "[QEMU] Confirmed IOMMU programming: IOMMU control writes and TE attempt are allowed" -ForegroundColor Yellow
+    } else {
+        Write-Host "[QEMU] IOMMU program dry-run: TE will not be enabled without -ConfirmIommuProgram" -ForegroundColor Cyan
+    }
+}
+if ($IntelIommu) {
+    Write-Host "[QEMU] Intel IOMMU device requested (q35 implied)" -ForegroundColor Cyan
+}
+if ($MachineQ35 -or $IntelIommu) {
+    Write-Host "[QEMU] Machine: q35" -ForegroundColor Cyan
+}
+if ($Kvm) {
+    Write-Host "[QEMU] KVM acceleration enabled" -ForegroundColor Cyan
+}
+if ($CpuHost) {
+    Write-Host "[QEMU] CPU model override: host" -ForegroundColor Cyan
+}
+if ($Whpx -and $WhpxBaseCpu) {
+    Write-Host "[QEMU] WHPX CPU model override: base" -ForegroundColor Cyan
+}
 Write-Host "[QEMU] Serial output below:" -ForegroundColor Cyan
 Write-Host "----------------------------------------------------" -ForegroundColor DarkGray
 
@@ -113,6 +364,15 @@ $qemuArgs = @(
     "-no-reboot",
     "-no-shutdown"
 )
+if ($MachineQ35 -or $IntelIommu) {
+    $qemuArgs += @("-machine", "q35")
+}
+if ($IntelIommu) {
+    $qemuArgs += @("-device", "intel-iommu")
+}
+if ($IommuSmoke -or $IommuProgram) {
+    $qemuArgs += @("-nic", "none")
+}
 
 # OVMF firmware - use split CODE+VARS if available, else combined BIOS
 $ovmfCombined = Join-Path $ovmfDir "OVMF.fd"
@@ -144,8 +404,43 @@ if ($Debug) {
     Write-Host "[QEMU] GDB server enabled - attach with: target remote :1234" -ForegroundColor Magenta
 }
 
-# CPU features
-$qemuArgs += @("-cpu", "qemu64,+nx", "-smp", "4", "-D", "qemu.log", "-d", "int,cpu_reset")
+# Hardware Acceleration
+if ($Kvm) {
+    $qemuArgs += @("-accel", "kvm")
+} elseif ($Whpx) {
+    $qemuArgs += @("-accel", "whpx,kernel-irqchip=off")
+}
+
+
+# CPU features. Default remains conservative so scalar fallback is always tested.
+if ($HypervisorProbe -or $HypervisorSmoke -or $LinuxGuestSmoke) {
+    if ($resolvedHypervisorBackend -eq "SVM") {
+        if ($CpuHost -or $Kvm) {
+            $qemuArgs += @("-cpu", "host,+nx,+xsave,+svm,+npt,+nrip-save")
+        } else {
+            $qemuArgs += @("-cpu", "max,+nx,+xsave,+svm,+npt,+nrip-save")
+        }
+    } else {
+        $hypervisorCpuModel = "max"
+        if ($CpuHost -or $Kvm) {
+            $hypervisorCpuModel = "host"
+        } elseif ($Whpx -and $WhpxBaseCpu) {
+            $hypervisorCpuModel = "base"
+        }
+        $qemuArgs += @("-cpu", "$hypervisorCpuModel,+nx,+xsave,+vmx,+vmx-true-ctls,+vmx-secondary-ctls,+vmx-ept,+vmx-page-walk-4,+vmx-eptad,+vmx-unrestricted-guest,+vmx-hlt-exit")
+    }
+} elseif ($Avx2) {
+    $qemuArgs += @("-cpu", "max,+nx,+xsave,+avx,+avx2,+fma")
+} else {
+    $qemuArgs += @("-cpu", "qemu64,+nx")
+}
+# WHPX choca frequentemente com o OVMF na injeção de interrupções SMP.
+# Reduzimos para 1 núcleo se o WHPX estiver ativo para evitar o General Protection Fault.
+if ($Whpx) {
+    $qemuArgs += @("-smp", "1", "-D", "qemu.log", "-d", "int,cpu_reset")
+} else {
+    $qemuArgs += @("-smp", "4", "-D", "qemu.log", "-d", "int,cpu_reset")
+}
 
 # Run QEMU
 & $qemuExe $qemuArgs

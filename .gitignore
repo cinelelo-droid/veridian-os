@@ -6,3 +6,5 @@ disk.img
 *.raw
 *.log
 scratch/qemu-*.txt
+qemu_out.txt
+run_temp.ps1

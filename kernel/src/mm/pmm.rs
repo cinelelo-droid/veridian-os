@@ -152,7 +152,11 @@ impl BuddyAllocator {
                 num_colors = MAX_COLORS;
             }
             self.num_colors = num_colors;
-            crate::serial_println!("[PMM init] Cache Coloring: {} colors detected (L3 max: {} bytes)", num_colors, max_cache_size);
+            crate::serial_println!(
+                "[PMM init] Cache Coloring: {} colors detected (L3 max: {} bytes)",
+                num_colors,
+                max_cache_size
+            );
         }
 
         let regions = memory_map.regions();
@@ -341,7 +345,11 @@ impl BuddyAllocator {
     }
 
     /// Allocate a block of the given order with an optional preferred color.
-    pub fn allocate_with_color(&mut self, order: usize, preferred_color: Option<usize>) -> Option<PhysAddr> {
+    pub fn allocate_with_color(
+        &mut self,
+        order: usize,
+        preferred_color: Option<usize>,
+    ) -> Option<PhysAddr> {
         if !self.initialized || order >= MAX_ORDER {
             return None;
         }
@@ -506,7 +514,8 @@ impl FrameAllocator for BuddyAllocator {
     }
 
     fn allocate_frame_with_color(&mut self, color: Option<usize>) -> Option<PhysFrame> {
-        self.allocate_with_color(0, color).map(PhysFrame::from_start_address)
+        self.allocate_with_color(0, color)
+            .map(PhysFrame::from_start_address)
     }
 
     unsafe fn deallocate_frame(&mut self, frame: PhysFrame) {

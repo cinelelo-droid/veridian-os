@@ -324,7 +324,8 @@ pub fn create_user_thread(
     tcb.set_user_arg0(user_arg0);
     tcb.set_cspace(cspace);
 
-    let switch_ctx = crate::arch::Context::new_user_thread(stack_top, entry, user_stack_top, rdi, rsi);
+    let switch_ctx =
+        crate::arch::Context::new_user_thread(stack_top, entry, user_stack_top, rdi, rsi);
     let sched_ctx = SchedContext::default();
 
     *THREADS[idx].lock() = Some(ThreadEntry {
@@ -406,18 +407,22 @@ fn pick_next_inner(q: &mut CoreQueue) -> usize {
     for pri in (0..NUM_PRIORITIES).rev() {
         let mut curr = q.ready[pri].head;
         while let Some(idx) = curr {
-            let (next, is_migrating) = {
+            let (next, runnable) = {
                 let thread = THREADS[idx].lock();
                 if let Some(ref entry) = *thread {
-                    (entry.tcb.next_ready, entry.tcb.is_migrating)
+                    (
+                        entry.tcb.next_ready,
+                        entry.tcb.state == ThreadState::Ready && !entry.tcb.is_migrating,
+                    )
                 } else {
                     (None, false)
                 }
             };
-            if !is_migrating {
+            if runnable {
                 remove_from_ready_queues_inner(q, idx);
                 return idx;
             }
+            remove_from_ready_queues_inner(q, idx);
             curr = next;
         }
     }
@@ -471,9 +476,11 @@ fn reschedule_current_inner(q: &mut CoreQueue, cpu: usize) -> Option<PendingSwit
             } else {
                 // Thread is migrating, save its FPU state if owned locally
                 ensure_fpu_saved(cur_idx, cpu);
-                
+
                 let _ = PUSH_MAILBOXES[assigned as usize].enqueue(cur_idx);
-                unsafe { crate::arch::x86_64::smp::send_pull_task_ipi(assigned as usize); }
+                unsafe {
+                    crate::arch::x86_64::smp::send_pull_task_ipi(assigned as usize);
+                }
             }
         }
 
@@ -483,7 +490,8 @@ fn reschedule_current_inner(q: &mut CoreQueue, cpu: usize) -> Option<PendingSwit
             let mut is_valid = false;
             if let Some(guard) = THREADS[migrated_idx].try_lock() {
                 if let Some(entry) = guard.as_ref() {
-                    if entry.tcb.assigned_cpu == cpu as u8 && entry.tcb.state == ThreadState::Ready {
+                    if entry.tcb.assigned_cpu == cpu as u8 && entry.tcb.state == ThreadState::Ready
+                    {
                         pri = entry.tcb.priority;
                         is_valid = true;
                     }
@@ -622,7 +630,7 @@ pub fn timer_tick(_tick: u64) {
     if cpu >= 4 {
         return;
     }
-    
+
     let mut pending = None;
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
         let elapsed = q.last_programmed_delay;
@@ -644,7 +652,7 @@ pub fn timer_tick(_tick: u64) {
         }
 
         pending = timer_tick_inner(&mut q, cpu, elapsed);
-        
+
         if pending.is_none() {
             schedule_next_timer(&mut q);
         }
@@ -681,7 +689,7 @@ pub fn schedule_next_timer(q: &mut CoreQueue) {
         } else {
             1
         };
-        
+
         if delay == 0 || evt_delay < delay {
             delay = evt_delay;
         }
@@ -995,26 +1003,30 @@ pub fn set_affinity(thread_idx: usize, affinity_mask: u64) -> Result<(), &'stati
         }
 
         let mut q_current = CORE_QUEUES[current_cpu].lock();
-        
+
         let mut thread = THREADS[thread_idx].lock();
         if let Some(entry) = thread.as_mut() {
             // Update assigned cpu
             entry.tcb.assigned_cpu = valid_cpu as u8;
-            
+
             if entry.tcb.state == ThreadState::Ready {
                 ensure_fpu_saved(thread_idx, current_cpu);
                 remove_from_ready_queues_inner(&mut q_current, thread_idx);
                 let _ = PUSH_MAILBOXES[valid_cpu].enqueue(thread_idx);
-                unsafe { crate::arch::x86_64::smp::send_pull_task_ipi(valid_cpu); }
+                unsafe {
+                    crate::arch::x86_64::smp::send_pull_task_ipi(valid_cpu);
+                }
             } else if entry.tcb.state == ThreadState::Running || entry.tcb.active_on_cpu.is_some() {
                 if current_cpu != my_cpu {
-                    unsafe { crate::arch::x86_64::smp::send_preemption_ipi(current_cpu); }
+                    unsafe {
+                        crate::arch::x86_64::smp::send_preemption_ipi(current_cpu);
+                    }
                 }
             }
         }
         drop(thread);
         drop(q_current);
-        
+
         if (state == ThreadState::Running || is_active) && current_cpu == my_cpu {
             yield_now();
         }
@@ -1175,8 +1187,13 @@ pub fn configure_user_thread(
         return Err("cannot configure running thread");
     }
 
-    entry_slot.switch_ctx =
-        crate::arch::Context::new_user_thread(entry_slot.tcb.kernel_stack_top, entry, user_stack_top, 0, 0);
+    entry_slot.switch_ctx = crate::arch::Context::new_user_thread(
+        entry_slot.tcb.kernel_stack_top,
+        entry,
+        user_stack_top,
+        0,
+        0,
+    );
     entry_slot.tcb.context = super::tcb::CpuContext::new_user(entry, user_stack_top);
     entry_slot.tcb.vspace_root = vspace;
     if let Some(root_cap) = cspace_root {
@@ -1466,14 +1483,16 @@ pub fn ap_idle_loop(cpu_id: usize) -> ! {
         let has_ready = {
             let irq_was_enabled = disable_interrupts();
             let mut q = CORE_QUEUES[cpu_id].lock();
-            
+
             // Process incoming migrated threads before deciding if we have work
             while let Some(migrated_idx) = PUSH_MAILBOXES[cpu_id].dequeue() {
                 let mut pri = 0;
                 let mut is_valid = false;
                 if let Some(guard) = THREADS[migrated_idx].try_lock() {
                     if let Some(entry) = guard.as_ref() {
-                        if entry.tcb.assigned_cpu == cpu_id as u8 && entry.tcb.state == ThreadState::Ready {
+                        if entry.tcb.assigned_cpu == cpu_id as u8
+                            && entry.tcb.state == ThreadState::Ready
+                        {
                             pri = entry.tcb.priority;
                             is_valid = true;
                         }
@@ -1483,13 +1502,13 @@ pub fn ap_idle_loop(cpu_id: usize) -> ! {
                     push_ready_back_inner(&mut q, pri as usize, migrated_idx);
                 }
             }
-            
+
             let hr = q.ready_count > 0;
             drop(q);
             restore_interrupts(irq_was_enabled);
             hr
         };
-        
+
         if has_ready {
             yield_now();
         } else {
@@ -1500,12 +1519,14 @@ pub fn ap_idle_loop(cpu_id: usize) -> ! {
                     rflags
                 );
             }
-            
+
             // Send Work-Stealing PULL_TASK IPI to a neighbor
             let victim = (cpu_id + 1) % 4;
             let _ = PULL_REQUESTS[victim].enqueue(cpu_id);
-            unsafe { crate::arch::x86_64::smp::send_pull_task_ipi(victim); }
-            
+            unsafe {
+                crate::arch::x86_64::smp::send_pull_task_ipi(victim);
+            }
+
             unsafe {
                 core::arch::asm!("hlt", options(nomem, nostack));
             }
@@ -1568,8 +1589,16 @@ fn execute_switch(pending: PendingSwitch) {
         &lock.as_ref().unwrap().switch_ctx as *const crate::arch::Context as usize
     } as *const crate::arch::Context;
 
-    crate::serial_println!("[SWITCH EXEC] cpu={}, old_idx={:?}, new_idx={}, old_ctx={:p}, new_ctx={:p}",
-                           cpu, pending.old_idx, new_idx, old_ctx, new_ctx);
+    if cfg!(debug_assertions) {
+        //crate::serial_println!(
+        //    "[SWITCH EXEC] cpu={}, old_idx={:?}, new_idx={}, old_ctx={:p}, new_ctx={:p}",
+        //    cpu,
+        //    pending.old_idx,
+        //    new_idx,
+        //    old_ctx,
+        //    new_ctx
+        //);
+    }
     if pending.new_kernel_stack != 0 {
         crate::arch::x86_64::tss::set_rsp0(pending.new_kernel_stack);
         crate::arch::x86_64::syscall::set_kernel_stack(pending.new_kernel_stack);
@@ -1608,12 +1637,19 @@ fn execute_switch(pending: PendingSwitch) {
             schedule_next_timer(&mut q);
         }
 
-        crate::serial_println!("[SWITCH] About to switch_to: old_ctx={:p}, new_ctx={:p}, new_vspace={:#x}, CR3={:#x}",
-                               old_ctx, new_ctx, pending.new_vspace.as_u64(), {
-                                   let cr3: u64;
-                                   core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
-                                   cr3
-                               });
+        if cfg!(debug_assertions) {
+            //crate::serial_println!(
+            //    "[SWITCH] About to switch_to: old_ctx={:p}, new_ctx={:p}, new_vspace={:#x}, CR3={:#x}",
+            //    old_ctx,
+            //    new_ctx,
+            //    pending.new_vspace.as_u64(),
+            //    {
+            //        let cr3: u64;
+            //        core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
+            //        cr3
+            //    }
+            //);
+        }
         unsafe { crate::arch::Context::switch_to(old_ctx, new_ctx) };
 
         clear_last_switched_out();
@@ -1652,13 +1688,15 @@ fn restore_interrupts(was_enabled: bool) {
 /// Handles a Work-Stealing PULL_TASK IPI.
 pub fn handle_pull_task_ipi() {
     let my_cpu = crate::mm::tlb::cpu_id();
-    
+
     while let Some(thief_cpu) = PULL_REQUESTS[my_cpu].dequeue() {
-        if thief_cpu == my_cpu { continue; }
-        
+        if thief_cpu == my_cpu {
+            continue;
+        }
+
         let mut q = CORE_QUEUES[my_cpu].lock();
         let mut stolen_idx = None;
-        
+
         for pri in 0..NUM_PRIORITIES {
             let mut current_opt = q.ready[pri].head;
             while let Some(idx) = current_opt {
@@ -1672,16 +1710,18 @@ pub fn handle_pull_task_ipi() {
                         }
                     }
                 }
-                
+
                 if valid {
                     stolen_idx = Some(idx);
                     break;
                 }
                 current_opt = next;
             }
-            if stolen_idx.is_some() { break; }
+            if stolen_idx.is_some() {
+                break;
+            }
         }
-        
+
         if let Some(idx) = stolen_idx {
             ensure_fpu_saved(idx, my_cpu);
             remove_from_ready_queues_inner(&mut q, idx);

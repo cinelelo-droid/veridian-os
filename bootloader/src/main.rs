@@ -100,7 +100,11 @@ fn main() -> Status {
         unsafe {
             core::ptr::copy_nonoverlapping(data.as_ptr(), phys as *mut u8, data.len());
         }
-        log::info!("[BOOT] Initramfs loaded: {} bytes at phys {:#x}", size, phys);
+        log::info!(
+            "[BOOT] Initramfs loaded: {} bytes at phys {:#x}",
+            size,
+            phys
+        );
         (Some(phys), Some(size))
     } else {
         log::warn!("[BOOT] No initramfs found!");

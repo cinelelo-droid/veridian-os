@@ -2,9 +2,11 @@
 #![no_main]
 
 use core::panic::PanicInfo;
+use libveridian::ipc::{LookupRequest, OP_LOOKUP, OP_REGISTER, RegisterRequest, ServiceName};
 use libveridian::syscalls::{ipc_receive, ipc_reply_recv, print};
-use libveridian::types::{CHILD_CSPACE_REGISTRY_SLOT, Capability, CapType, CapRights, MessageRegisters, RecvOutput};
-use libveridian::ipc::{RegisterRequest, LookupRequest, OP_REGISTER, OP_LOOKUP, ServiceName};
+use libveridian::types::{
+    CHILD_CSPACE_REGISTRY_SLOT, CapRights, CapType, Capability, MessageRegisters, RecvOutput,
+};
 
 const MAX_SERVICES: usize = 32;
 
@@ -46,13 +48,13 @@ pub extern "C" fn _start() -> ! {
     let endpoint = CHILD_CSPACE_REGISTRY_SLOT;
     let mut registry = Registry::new();
     let mut out = RecvOutput::new();
-    
+
     // Initial receive (no reply)
     ipc_receive(endpoint, &mut out);
 
     loop {
         let mut reply_msg = MessageRegisters::empty();
-        
+
         let mut msg = MessageRegisters::empty();
         msg.words[0] = out.words[0];
         msg.words[1] = out.words[1];
@@ -62,7 +64,7 @@ pub extern "C" fn _start() -> ! {
         msg.info.label = out.label;
         msg.info.length = out.length as usize;
         msg.info.extra_caps = out.extra_caps_count as usize;
-        
+
         let mut status = 0; // OK
         let mut reply_cap = None;
 
@@ -110,10 +112,15 @@ pub extern "C" fn _start() -> ! {
         if status != 0 {
             // Very hacky debug prints
             print("[registry] Returning error status! Words: ");
-            if status == 2 { print("BAD_REQUEST\n"); }
-            else if status == 3 { print("REGISTRY_FULL\n"); }
-            else if status == 4 { print("MISSING_CAPABILITY\n"); }
-            else { print("UNKNOWN\n"); }
+            if status == 2 {
+                print("BAD_REQUEST\n");
+            } else if status == 3 {
+                print("REGISTRY_FULL\n");
+            } else if status == 4 {
+                print("MISSING_CAPABILITY\n");
+            } else {
+                print("UNKNOWN\n");
+            }
         }
 
         // Send reply and receive next
@@ -129,7 +136,7 @@ pub extern "C" fn _start() -> ! {
         } else {
             reply_msg.info.extra_caps = 0;
         }
-        
+
         ipc_reply_recv(endpoint, &reply_msg, &mut out, 0);
     }
 }

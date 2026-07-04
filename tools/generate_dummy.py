@@ -2,7 +2,7 @@ import struct
 import json
 import os
 
-shape = [64, 64]
+shape = [16, 16]
 num_elements = shape[0] * shape[1]
 
 header_dict = {
@@ -15,8 +15,8 @@ header_dict = {
 }
 json_str = json.dumps(header_dict)
 
-padding = 8 - ((8 + len(json_str)) % 8)
-if padding != 8:
+padding = (32 - ((8 + len(json_str)) % 32)) % 32
+if padding:
     json_str += " " * padding
 
 json_bytes = json_str.encode('utf-8')

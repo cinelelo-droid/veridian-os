@@ -9,13 +9,19 @@
 
 mod arch;
 use crate::arch::InterruptController;
+#[cfg(feature = "acpi")]
+mod acpi;
 mod cap;
 mod framebuffer;
+#[cfg(feature = "iommu")]
+mod iommu;
 mod ipc;
 mod loader;
 mod mm;
 mod object;
 mod panic;
+#[cfg(feature = "pci")]
+mod pci;
 mod sched;
 mod serial;
 mod syscall;
@@ -23,6 +29,10 @@ mod syscall;
 use veridian_shared::BootInfo;
 
 pub static mut BOOT_INFO: Option<&'static BootInfo> = None;
+
+#[cfg(feature = "iommu-smoke")]
+static IOMMU_SMOKE_TOPOLOGY: spin::Mutex<pci::topology::PciTopology> =
+    spin::Mutex::new(pci::topology::PciTopology::new());
 
 #[cfg(feature = "boot-trace")]
 fn log_syscall_frame_layout() {
@@ -97,6 +107,72 @@ fn run_bringup_self_tests() {
 
 #[cfg(not(feature = "bringup-self-tests"))]
 fn run_bringup_self_tests() {}
+
+#[cfg(feature = "acpi")]
+fn run_phase11a_probe(boot_info: &'static BootInfo) {
+    match acpi::probe(boot_info) {
+        Ok(tables) => {
+            crate::serial_println!(
+                "[ACPI] probe complete root={} tables={} mcfg={} dmar={} ivrs={}",
+                tables.root.signature,
+                tables.tables.len(),
+                tables.mcfg.is_some(),
+                tables.dmar.is_some(),
+                tables.ivrs.is_some()
+            );
+
+            #[cfg(all(feature = "pci", not(feature = "iommu-smoke")))]
+            match pci::probe(&tables) {
+                Ok(topology) => {
+                    crate::serial_println!(
+                        "[PCI] probe complete devices={} gpu_candidates={}",
+                        topology.devices.len(),
+                        topology.gpu_candidates.len()
+                    );
+                }
+                Err(err) => {
+                    crate::serial_println!("[PCI] probe failed: {:?}", err);
+                }
+            }
+
+            #[cfg(all(feature = "iommu-smoke", not(feature = "iommu-program")))]
+            {
+                let mut topology = IOMMU_SMOKE_TOPOLOGY.lock();
+                *topology = pci::topology::PciTopology::new();
+                match pci::probe_into(&tables, &mut topology) {
+                    Ok(()) => {
+                        iommu::smoke(&tables, &topology);
+                    }
+                    Err(err) => {
+                        crate::serial_println!("[PCI] probe failed: {:?}", err);
+                        iommu::smoke(&tables, &topology);
+                    }
+                }
+            }
+
+            #[cfg(feature = "iommu-program")]
+            {
+                let mut topology = IOMMU_SMOKE_TOPOLOGY.lock();
+                *topology = pci::topology::PciTopology::new();
+                match pci::probe_into(&tables, &mut topology) {
+                    Ok(()) => {
+                        iommu::program(&tables, &topology);
+                    }
+                    Err(err) => {
+                        crate::serial_println!("[PCI] probe failed: {:?}", err);
+                        iommu::program(&tables, &topology);
+                    }
+                }
+            }
+        }
+        Err(err) => {
+            crate::serial_println!("[ACPI] probe failed: {:?}", err);
+        }
+    }
+}
+
+#[cfg(not(feature = "acpi"))]
+fn run_phase11a_probe(_boot_info: &'static BootInfo) {}
 
 /// Kernel entry point.
 #[unsafe(no_mangle)]
@@ -199,6 +275,74 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
         );
     }
 
+    #[cfg(all(
+        feature = "hypervisor",
+        not(feature = "hypervisor-smoke"),
+        not(feature = "hypervisor-linux-smoke")
+    ))]
+    {
+        match arch::x86_64::hypervisor::probe_auto() {
+            Ok(caps) => {
+                kprintln!("[HYP] probe complete: {:?}", caps);
+            }
+            Err(err) => {
+                kprintln!("[HYP] probe failed: {:?}", err);
+                panic!("[HYP] Explicit hypervisor probe failed");
+            }
+        }
+    }
+
+    #[cfg(feature = "hypervisor-smoke")]
+    {
+        match arch::x86_64::hypervisor::launch_smoke_guest() {
+            Ok(()) => {
+                kprintln!("[HYP] smoke guest completed");
+            }
+            Err(err) => {
+                kprintln!("[HYP] smoke guest failed: {:?}", err);
+                panic!("[HYP] Explicit hypervisor smoke failed");
+            }
+        }
+    }
+
+    #[cfg(feature = "hypervisor-linux-smoke")]
+    {
+        match arch::x86_64::hypervisor::launch_linux_guest_smoke() {
+            Ok(report) => {
+                kprintln!(
+                    "[HYP-LINUX] smoke complete: result={:?} payload={} attempted={} entry_failed={} uart={} linux_version={} init={} panic={} exits={} cpuid={} io={} msr={} ept={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} first_port={:#x} first_msr={:#x} first_exit={:#x}",
+                    report.result,
+                    report.payload_present,
+                    report.vm_entry_attempted,
+                    report.vm_entry_failed,
+                    report.uart_output_seen,
+                    report.linux_version_seen,
+                    report.init_reached,
+                    report.guest_panic_seen,
+                    report.exit_count,
+                    report.cpuid_exits,
+                    report.io_exits,
+                    report.msr_exits,
+                    report.ept_violations,
+                    report.hlt_exits,
+                    report.unknown_exits,
+                    report.uart_bytes,
+                    report.uart_lines,
+                    report.failure_reason,
+                    report.first_unsupported_port,
+                    report.first_unsupported_msr,
+                    report.first_unknown_exit
+                );
+            }
+            Err(err) => {
+                kprintln!("[HYP-LINUX] smoke failed: {:?}", err);
+                panic!("[HYP-LINUX] Explicit Linux guest smoke failed");
+            }
+        }
+    }
+
+    run_phase11a_probe(boot_info);
+
     // ── Phase 8: Capability System ────────────────────────────────────
     cap::init();
 
@@ -234,7 +378,11 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
         // Extract initramfs info if present
         let initramfs_info = match (boot_info.initramfs_start, boot_info.initramfs_size) {
             (Some(start), Some(size)) => {
-                kprintln!("[KERN] Found initramfs at phys {:#x} ({} bytes)", start, size);
+                kprintln!(
+                    "[KERN] Found initramfs at phys {:#x} ({} bytes)",
+                    start,
+                    size
+                );
                 Some((start, size))
             }
             _ => {

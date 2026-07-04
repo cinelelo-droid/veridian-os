@@ -1,8 +1,9 @@
-use veridian_shared::syscall_abi::*;
 pub use libveridian::syscalls::{syscall, syscall7};
+use veridian_shared::syscall_abi::*;
 
 // -- Local constants --
 pub(crate) const CPTR_BOOTSTRAP_UNTYPED: u64 = 1;
+pub(crate) const CPTR_FRAME_UNTYPED: u64 = 23;
 pub(crate) const CPTR_IPC_ENDPOINT: u64 = 11;
 pub(crate) const CPTR_AUX_CNODE: u64 = 16;
 pub(crate) const CPTR_AUX_FRAME: u64 = 4;
@@ -20,7 +21,8 @@ pub(crate) const AUX_CNODE_ENDPOINT_SLOT: u64 = 1;
 pub(crate) const AUX_CNODE_CROSS_ENDPOINT_SLOT: u64 = 2;
 pub(crate) const AUX_CNODE_FRAME_NO_SHARE_SLOT: u64 = 3;
 pub(crate) const AUX_CNODE_FRAME_SHARE_SLOT: u64 = 4;
-pub(crate) const TEST_FRAME_VADDR: u64 = 0x0000_6000_0000_0000;
+// 0x6000_0000_0000 is reserved for initramfs/safetensors payload mappings.
+pub(crate) const TEST_FRAME_VADDR: u64 = 0x0000_6100_0000_0000;
 pub(crate) const TEST_FRAME_VADDR_ALT: u64 = TEST_FRAME_VADDR + 0x1000;
 pub(crate) const TEST_FRAME_VADDR_CROSS: u64 = TEST_FRAME_VADDR + 0x2000;
 pub(crate) const EXPECTED_PATCH_RAX: u64 = 0xDEAD_BEEF_CAFE_F00D;
@@ -50,6 +52,19 @@ pub(crate) const CPTR_REGISTRY_CSPACE_ROOT: u64 = 53;
 pub(crate) const CPTR_REGISTRY_CODE_FRAME_BASE: u64 = 54;
 pub(crate) const CPTR_REGISTRY_REPLY_ENDPOINT: u64 = 70;
 pub(crate) const REGISTRY_CODE_MAX_PAGES: usize = 8;
+
+// Embedded multi-process validation registry slots. These stay separate from
+// CPTR_REGISTRY_ENDPOINT because slot 51 is the public initramfs registry.elf
+// endpoint used by loader-spawned agents.
+pub(crate) const CPTR_TEST_REGISTRY_ENDPOINT: u64 = 120;
+pub(crate) const CPTR_TEST_REGISTRY_TCB: u64 = 121;
+pub(crate) const CPTR_TEST_REGISTRY_CSPACE_ROOT: u64 = 122;
+pub(crate) const CPTR_TEST_REGISTRY_CODE_FRAME_BASE: u64 = 123;
+pub(crate) const CPTR_TEST_REGISTRY_REPLY_ENDPOINT: u64 = 131;
+pub(crate) const CPTR_TEST_REGISTRY_FAULT_ENDPOINT: u64 = 132;
+pub(crate) const CPTR_TEST_REGISTRY_RODATA_FRAME_BASE: u64 = 1200;
+pub(crate) const CPTR_TEST_ECHO_RODATA_FRAME_BASE: u64 = 1300;
+pub(crate) const TEST_REGISTRY_PAGER_SLOT: u64 = 31;
 
 // Standardized Child Process CSpace Slots
 
@@ -397,10 +412,14 @@ pub(crate) fn retype_notification(dest_cptr: u64) -> u64 {
 }
 
 pub(crate) fn retype_frame_4k_into(dest_cptr: u64) -> u64 {
+    retype_frame_4k_from_into(CPTR_BOOTSTRAP_UNTYPED, dest_cptr)
+}
+
+pub(crate) fn retype_frame_4k_from_into(source_cptr: u64, dest_cptr: u64) -> u64 {
     unsafe {
         syscall(
             SYS_RETYPE,
-            CPTR_BOOTSTRAP_UNTYPED,
+            source_cptr,
             dest_cptr,
             CAP_TYPE_FRAME,
             FRAME_4K_SIZE_BITS as u64,

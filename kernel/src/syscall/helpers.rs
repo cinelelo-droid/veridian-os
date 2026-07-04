@@ -304,6 +304,37 @@ pub(crate) fn write_recv_output(
     crate::mm::usercopy::copy_to_user(user_ptr, bytes)
 }
 
+pub(crate) fn write_recv_output_to_vspace(
+    vspace_root: PhysAddr,
+    user_ptr: u64,
+    sender_tid: u64,
+    message: &MessageRegisters,
+    deposited_slots: &[u64; 3],
+    deposited_count: usize,
+) -> Result<(), crate::mm::usercopy::UserCopyError> {
+    if user_ptr == 0 {
+        return Ok(());
+    }
+
+    let output = RecvOutput {
+        sender_tid,
+        label: message.info.label,
+        length: message.info.length as u64,
+        badge: message.badge,
+        words: message.words,
+        extra_caps_count: deposited_count as u64,
+        cap_slots: *deposited_slots,
+    };
+
+    let bytes = unsafe {
+        core::slice::from_raw_parts(
+            (&output as *const RecvOutput).cast::<u8>(),
+            core::mem::size_of::<RecvOutput>(),
+        )
+    };
+    crate::mm::usercopy::copy_to_user_in_vspace(vspace_root, user_ptr, bytes)
+}
+
 pub(super) fn write_fault_snapshot_output(
     user_ptr: u64,
     snapshot: crate::sched::tcb::FaultSnapshot,
@@ -438,13 +469,18 @@ pub(super) fn deposit_received_caps(
             if let Some((vspace_phys, Some(window_base))) = rx_info {
                 let receiver_virt = window_base + (i as u64 * crate::mm::address::PAGE_SIZE);
                 let mut rx_ptm = crate::mm::vmm::PageTableManager::new_for_process(vspace_phys);
-                
+
                 // Safety check: verify the target virtual address is unmapped
-                if rx_ptm.translate(crate::mm::address::VirtAddr::new(receiver_virt)).is_none() {
+                if rx_ptm
+                    .translate(crate::mm::address::VirtAddr::new(receiver_virt))
+                    .is_none()
+                {
                     // 1. Unmap from sender
-                    let sender_vspace = crate::sched::scheduler::with_tcb_mut(sender_idx, |tcb| tcb.vspace_root);
+                    let sender_vspace =
+                        crate::sched::scheduler::with_tcb_mut(sender_idx, |tcb| tcb.vspace_root);
                     if let Some(tx_vspace_phys) = sender_vspace {
-                        let mut tx_ptm = crate::mm::vmm::PageTableManager::new_for_process(tx_vspace_phys);
+                        let mut tx_ptm =
+                            crate::mm::vmm::PageTableManager::new_for_process(tx_vspace_phys);
                         tx_ptm.unmap_page(crate::mm::address::VirtAddr::new(sender_virt));
                         // TLB shootdown is automatically triggered by unmap_page batched flush
                     }
@@ -459,10 +495,15 @@ pub(super) fn deposit_received_caps(
                         flags,
                     );
                 } else {
-                    crate::serial_println!("[IPC] deposit_received_caps: receiver window at {:#x} is already mapped, skipping map", receiver_virt);
+                    crate::serial_println!(
+                        "[IPC] deposit_received_caps: receiver window at {:#x} is already mapped, skipping map",
+                        receiver_virt
+                    );
                 }
             } else {
-                crate::serial_println!("[IPC] deposit_received_caps: receiver has no receive window or vspace, skipping map");
+                crate::serial_println!(
+                    "[IPC] deposit_received_caps: receiver has no receive window or vspace, skipping map"
+                );
             }
         }
 

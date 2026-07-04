@@ -21,10 +21,10 @@ pub const KERNEL_CS: u16 = 0x08;
 pub const KERNEL_DS: u16 = 0x10;
 /// Segment selector for user data segment (DPL 3).
 #[allow(dead_code)]
-pub const USER_DS: u16 = 0x18 | 3; // RPL = 3
+pub const USER_DS: u16 = 0x1B; // GDT index 3 with RPL = 3
 /// Segment selector for user code segment (DPL 3).
 #[allow(dead_code)]
-pub const USER_CS: u16 = 0x20 | 3; // RPL = 3
+pub const USER_CS: u16 = 0x23; // GDT index 4 with RPL = 3
 /// Segment selector for TSS.
 pub const TSS_SEL: u16 = 0x28;
 

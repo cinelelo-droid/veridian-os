@@ -27,14 +27,14 @@ impl<'a> TarArchive<'a> {
             // Extract the filename (up to 100 bytes, null-terminated)
             let name_bytes = &header[0..100];
             let name_len = name_bytes.iter().position(|&b| b == 0).unwrap_or(100);
-            
+
             if let Ok(current_name) = core::str::from_utf8(&name_bytes[..name_len]) {
                 // Parse the size from offset 124 (12 bytes, octal string)
                 let size_bytes = &header[124..136];
                 let size = Self::parse_octal(size_bytes);
 
                 let data_start = offset + 512;
-                
+
                 // If this is the file we are looking for, return its data slice
                 if current_name == filename {
                     if data_start + size <= self.data.len() {

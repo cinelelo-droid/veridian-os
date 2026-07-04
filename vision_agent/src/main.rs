@@ -2,9 +2,12 @@
 #![no_main]
 
 use core::panic::PanicInfo;
+use libveridian::ipc::{LookupRequest, OP_LOOKUP, OP_PROCESS, ServiceName};
 use libveridian::syscalls::{ipc_call, print, vspace_map_frame, yield_now};
-use libveridian::types::{CHILD_CSPACE_REGISTRY_SLOT, CHILD_CSPACE_SCRATCH_FRAME_SLOT, Capability, CapType, CapRights, MessageRegisters, RecvOutput};
-use libveridian::ipc::{LookupRequest, ServiceName, OP_LOOKUP, OP_PROCESS};
+use libveridian::types::{
+    CHILD_CSPACE_REGISTRY_SLOT, CHILD_CSPACE_SCRATCH_FRAME_SLOT, CapRights, CapType, Capability,
+    MessageRegisters, RecvOutput,
+};
 
 const SHARED_VADDR: u64 = 0x6000_0000_0000;
 const FRAME_MAP_WRITE: u64 = 1;
@@ -60,21 +63,27 @@ pub extern "C" fn _start() -> ! {
     }
 
     // 2. Map the scratch frame and write to it
-    let map_res = vspace_map_frame(CHILD_CSPACE_SCRATCH_FRAME_SLOT, SHARED_VADDR, FRAME_MAP_WRITE);
+    let map_res = vspace_map_frame(
+        CHILD_CSPACE_SCRATCH_FRAME_SLOT,
+        SHARED_VADDR,
+        FRAME_MAP_WRITE,
+    );
     if map_res == u64::MAX {
         print("[vision_agent] Failed to map Scratch Frame!\n");
-        loop { yield_now(); }
+        loop {
+            yield_now();
+        }
     }
 
     let payload = b"Matriz de Visao Pronta\0";
     let shared_mem = unsafe { core::slice::from_raw_parts_mut(SHARED_VADDR as *mut u8, 32) };
     shared_mem[..payload.len()].copy_from_slice(payload);
-    
+
     // 3. Send IPC to llm_agent with the frame capability
     let mut msg = MessageRegisters::new();
     msg.words[0] = OP_PROCESS;
     msg.info.length = 1;
-    
+
     msg.cap_transfer[0] = Some(Capability {
         cap_type: CapType::Frame,
         object_ref: CHILD_CSPACE_SCRATCH_FRAME_SLOT,

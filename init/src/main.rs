@@ -8,17 +8,18 @@ use core::sync::atomic::{AtomicU64, Ordering};
 static RX_TID: AtomicU64 = AtomicU64::new(0);
 static KB_SHMEM_PTR: AtomicU64 = AtomicU64::new(0);
 static KB_SIGNAL_NOTIF: AtomicU64 = AtomicU64::new(0);
+static IPC_BOOTSTRAP_READY: AtomicU64 = AtomicU64::new(0);
 
 // -- Syscall ABI (from shared crate) --
 mod runtime;
 
+use libveridian::types::*;
 use runtime::*;
 use veridian_shared::syscall_abi::*;
-use libveridian::types::*;
 
+mod loader;
 mod registry_srv;
 mod tar;
-mod loader;
 
 unsafe extern "C" {
     static __rodata_start: u8;
@@ -27,16 +28,21 @@ unsafe extern "C" {
 }
 
 const INIT_IMAGE_BASE: u64 = 0x400000;
-const INIT_IMAGE_FRAME_BASE: u64 = 512;
+// Keep these outside loader.rs FRAME_ALLOC_START ranges used by initramfs agents.
+const P8_INIT_IMAGE_FRAME_BASE: u64 = 3100;
+const VM_PAGER_INIT_IMAGE_FRAME_BASE: u64 = 3700;
+const CROSS_REQ_LABEL: u64 = 0xC300;
+const CROSS_RESP_LABEL: u64 = 0xC301;
 
 fn cross_root_frame_worker() -> ! {
     loop {
         let mut out = RecvOutput::new();
-        let command = recv_word(AUX_CNODE_CROSS_ENDPOINT_SLOT, &mut out);
-        if command == u64::MAX {
+        let _ = recv_word(AUX_CNODE_CROSS_ENDPOINT_SLOT, &mut out);
+        if out.label != CROSS_REQ_LABEL || out.length < 1 {
             yield_now();
             continue;
         }
+        let command = out.words[0];
 
         let result = match command {
             CROSS_CMD_MAP_NO_SHARE => frame_map(
@@ -55,7 +61,7 @@ fn cross_root_frame_worker() -> ! {
         };
 
         let payload = [CROSS_RESP_MAGIC, result];
-        if send_words(AUX_CNODE_CROSS_ENDPOINT_SLOT, 0xC301, &payload) == u64::MAX {
+        if send_words(AUX_CNODE_CROSS_ENDPOINT_SLOT, CROSS_RESP_LABEL, &payload) == u64::MAX {
             yield_now();
         }
     }
@@ -63,15 +69,13 @@ fn cross_root_frame_worker() -> ! {
 
 fn cross_worker_call(command: u64) -> Option<u64> {
     let payload = [command];
-    if send_words(CPTR_CROSS_ENDPOINT, 0xC300, &payload) == u64::MAX {
+    if send_words(CPTR_CROSS_ENDPOINT, CROSS_REQ_LABEL, &payload) == u64::MAX {
         return None;
     }
 
     let mut out = RecvOutput::new();
-    if recv_word(CPTR_CROSS_ENDPOINT, &mut out) == u64::MAX {
-        return None;
-    }
-    if out.length < 2 || out.words[0] != CROSS_RESP_MAGIC {
+    let _ = recv_word(CPTR_CROSS_ENDPOINT, &mut out);
+    if out.label != CROSS_RESP_LABEL || out.length < 2 || out.words[0] != CROSS_RESP_MAGIC {
         return None;
     }
     Some(out.words[1])
@@ -765,7 +769,21 @@ fn echo_srv_wait(notif_cptr: u64) -> u64 {
 #[inline(never)]
 #[unsafe(link_section = ".echo_srv.text")]
 fn echo_srv_recv_word(endpoint_cptr: u64, out: *mut RecvOutput) -> u64 {
-    echo_srv_syscall(SYS_RECV, endpoint_cptr, out as u64, 0, 0, 0)
+    let mut word0: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_RECV => word0,
+            inout("rdi") endpoint_cptr => _,
+            inout("rsi") 0u64 => _,
+            inout("rdx") 0u64 => _,
+            inout("r14") out as u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    word0
 }
 
 #[inline(never)]
@@ -944,7 +962,11 @@ fn init_image_page_count() -> u64 {
     (image_end_page - INIT_IMAGE_BASE) / 0x1000
 }
 
-fn map_init_image_into_vspace(test_vspace: u64, error_prefix: &'static str, base_slot: u64) -> Option<u64> {
+fn map_init_image_into_vspace(
+    test_vspace: u64,
+    error_prefix: &'static str,
+    base_slot: u64,
+) -> Option<u64> {
     let page_count = init_image_page_count();
     let rodata_start = core::ptr::addr_of!(__rodata_start) as u64;
     let rodata_end = core::ptr::addr_of!(__rodata_end) as u64;
@@ -952,7 +974,7 @@ fn map_init_image_into_vspace(test_vspace: u64, error_prefix: &'static str, base
     for page_idx in 0..page_count {
         let vaddr = INIT_IMAGE_BASE + (page_idx * 0x1000);
         let frame_slot = base_slot + page_idx;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, frame_slot) == u64::MAX {
             print(error_prefix);
             print("failed to retype init image frame\n");
             return None;
@@ -1183,29 +1205,43 @@ fn validate_multi_process() -> bool {
     let reg_start_page = reg_start & !0xFFF;
     let reg_end_page = ((reg_end + 1) + 0xFFF) & !0xFFF;
     let reg_pages = ((reg_end_page - reg_start_page) / 0x1000) as usize;
+    if reg_pages > REGISTRY_CODE_MAX_PAGES {
+        fail!("[init-tx] reg code payload exceeds reserved slots\n");
+    }
 
-    if retype_endpoint(CPTR_REGISTRY_ENDPOINT) == u64::MAX {
+    if retype_endpoint(CPTR_TEST_REGISTRY_ENDPOINT) == u64::MAX {
         fail!("[init-tx] reg ep retype failed\n");
     }
-    if retype_cnode_into(CPTR_REGISTRY_CSPACE_ROOT, 6) == u64::MAX {
+    if retype_endpoint(CPTR_TEST_REGISTRY_FAULT_ENDPOINT) == u64::MAX {
+        fail!("[init-tx] reg fault ep retype failed\n");
+    }
+    if retype_cnode_into(CPTR_TEST_REGISTRY_CSPACE_ROOT, 6) == u64::MAX {
         fail!("[init-tx] reg cspace retype failed\n");
     }
-    if cnode_copy(0, CPTR_REGISTRY_CSPACE_ROOT, CHILD_CSPACE_SELF_SLOT) == u64::MAX {
+    if cnode_copy(0, CPTR_TEST_REGISTRY_CSPACE_ROOT, CHILD_CSPACE_SELF_SLOT) == u64::MAX {
         fail!("[init-tx] reg cspace self copy failed\n");
     }
 
     // Copy full endpoint to Slot 1 so Registry can receive
     if cnode_copy(
-        CPTR_REGISTRY_ENDPOINT,
-        CPTR_REGISTRY_CSPACE_ROOT,
+        CPTR_TEST_REGISTRY_ENDPOINT,
+        CPTR_TEST_REGISTRY_CSPACE_ROOT,
         CHILD_CSPACE_REGISTRY_SLOT,
     ) == u64::MAX
     {
         fail!("[init-tx] reg ep copy failed\n");
     }
+    if cnode_copy(
+        CPTR_TEST_REGISTRY_FAULT_ENDPOINT,
+        CPTR_TEST_REGISTRY_CSPACE_ROOT,
+        TEST_REGISTRY_PAGER_SLOT,
+    ) == u64::MAX
+    {
+        fail!("[init-tx] reg pager ep copy failed\n");
+    }
 
     for page_idx in 0..reg_pages {
-        let frame_slot = CPTR_REGISTRY_CODE_FRAME_BASE + page_idx as u64;
+        let frame_slot = CPTR_TEST_REGISTRY_CODE_FRAME_BASE + page_idx as u64;
         if retype_frame_4k_into(frame_slot) == u64::MAX {
             fail!("[init-tx] reg code frame retype failed\n");
         }
@@ -1235,7 +1271,7 @@ fn validate_multi_process() -> bool {
     let rodata_pages = ((rodata_end_page - rodata_start_page) / 0x1000) as usize;
 
     for page_idx in 0..rodata_pages {
-        let frame_slot = 200 + page_idx as u64;
+        let frame_slot = CPTR_TEST_REGISTRY_RODATA_FRAME_BASE + page_idx as u64;
         if retype_frame_4k_into(frame_slot) == u64::MAX {
             fail!("[init-tx] reg rodata frame retype failed\n");
         }
@@ -1258,23 +1294,27 @@ fn validate_multi_process() -> bool {
         }
     }
 
-    if retype_tcb(CPTR_REGISTRY_TCB) == u64::MAX {
+    if retype_tcb(CPTR_TEST_REGISTRY_TCB) == u64::MAX {
         fail!("[init-tx] reg tcb retype failed\n");
     }
-    if tcb_create(CPTR_REGISTRY_TCB, 0) == u64::MAX {
+    if tcb_create(CPTR_TEST_REGISTRY_TCB, 0) == u64::MAX {
         fail!("[init-tx] reg tcb create failed\n");
     }
     if tcb_configure(
-        CPTR_REGISTRY_TCB,
+        CPTR_TEST_REGISTRY_TCB,
         registry_srv::registry_server_entry_addr(),
         0,
         reg_vspace,
-        CPTR_REGISTRY_CSPACE_ROOT,
+        CPTR_TEST_REGISTRY_CSPACE_ROOT,
     ) == u64::MAX
     {
         fail!("[init-tx] reg tcb config failed\n");
     }
-    if tcb_start(CPTR_REGISTRY_TCB) == u64::MAX {
+    if tcb_set_fault_handler(CPTR_TEST_REGISTRY_TCB, CPTR_TEST_REGISTRY_FAULT_ENDPOINT) == u64::MAX
+    {
+        fail!("[init-tx] reg fault handler config failed\n");
+    }
+    if tcb_start(CPTR_TEST_REGISTRY_TCB) == u64::MAX {
         fail!("[init-tx] reg tcb start failed\n");
     }
 
@@ -1292,6 +1332,9 @@ fn validate_multi_process() -> bool {
     let echo_start_page = echo_start & !0xFFF;
     let echo_end_page = ((echo_end + 1) + 0xFFF) & !0xFFF;
     let echo_pages = ((echo_end_page - echo_start_page) / 0x1000) as usize;
+    if echo_pages > ECHO_CODE_MAX_PAGES {
+        fail!("[init-tx] echo code payload exceeds reserved slots\n");
+    }
 
     if retype_endpoint(CPTR_ECHO_ENDPOINT) == u64::MAX {
         fail!("[init-tx] echo ep retype failed\n");
@@ -1305,7 +1348,7 @@ fn validate_multi_process() -> bool {
 
     // Slot 1: Registry Send-Only
     if cnode_mint(
-        CPTR_REGISTRY_ENDPOINT,
+        CPTR_TEST_REGISTRY_ENDPOINT,
         CPTR_ECHO_CSPACE_ROOT,
         CHILD_CSPACE_REGISTRY_SLOT,
         CAP_RIGHT_WRITE | CAP_RIGHT_GRANT,
@@ -1367,7 +1410,7 @@ fn validate_multi_process() -> bool {
     let rodata_pages = ((rodata_end_page - rodata_start_page) / 0x1000) as usize;
 
     for page_idx in 0..rodata_pages {
-        let frame_slot = 300 + page_idx as u64;
+        let frame_slot = CPTR_TEST_ECHO_RODATA_FRAME_BASE + page_idx as u64;
         if retype_frame_4k_into(frame_slot) == u64::MAX {
             fail!("[init-tx] echo rodata frame retype failed\n");
         }
@@ -1420,17 +1463,17 @@ fn validate_multi_process() -> bool {
 
     // Send to Registry to create a pending reply channel (since we use Call? No, we use Send and provide a reply endpoint).
     // Let's pass our dedicated reply endpoint.
-    if retype_endpoint(CPTR_REGISTRY_REPLY_ENDPOINT) == u64::MAX {
+    if retype_endpoint(CPTR_TEST_REGISTRY_REPLY_ENDPOINT) == u64::MAX {
         fail!("[init-tx] registry reply ep retype failed\n");
     }
-    let caps = [CPTR_REGISTRY_REPLY_ENDPOINT];
-    if send_words_with_caps(CPTR_REGISTRY_ENDPOINT, 0, &lookup_payload, &caps) == u64::MAX {
+    let caps = [CPTR_TEST_REGISTRY_REPLY_ENDPOINT];
+    if send_words_with_caps(CPTR_TEST_REGISTRY_ENDPOINT, 0, &lookup_payload, &caps) == u64::MAX {
         fail!("[init-tx] registry lookup send failed\n");
     }
 
-    // Wait for reply from registry on CPTR_REGISTRY_REPLY_ENDPOINT
+    // Wait for reply from registry on CPTR_TEST_REGISTRY_REPLY_ENDPOINT
     let mut out = RecvOutput::new();
-    if recv_word(CPTR_REGISTRY_REPLY_ENDPOINT, &mut out) == u64::MAX {
+    if recv_word(CPTR_TEST_REGISTRY_REPLY_ENDPOINT, &mut out) == u64::MAX {
         fail!("[init-tx] registry lookup recv failed\n");
     }
 
@@ -1474,10 +1517,34 @@ fn validate_multi_process() -> bool {
 }
 // -- Main loops --
 
+fn setup_bootstrap_ipc_endpoint() -> bool {
+    if retype_endpoint(CPTR_IPC_ENDPOINT) == u64::MAX {
+        print("[init-tx] endpoint retype failed\n");
+        return false;
+    }
+    if retype_cnode() == u64::MAX {
+        print("[init-tx] cnode retype failed\n");
+        return false;
+    }
+    if cnode_copy(CPTR_IPC_ENDPOINT, CPTR_AUX_CNODE, AUX_CNODE_ENDPOINT_SLOT) == u64::MAX {
+        print("[init-tx] cnode copy failed\n");
+        return false;
+    }
+
+    IPC_BOOTSTRAP_READY.store(1, Ordering::Release);
+    print("[init-tx] bootstrap IPC endpoint ready\n");
+    true
+}
+
 fn receiver_loop(endpoint_cptr: u64) -> ! {
     print("[init-rx] receiver online\n");
     let self_tid = thread_id();
     RX_TID.store(self_tid, Ordering::Relaxed);
+
+    while IPC_BOOTSTRAP_READY.load(Ordering::Acquire) == 0 {
+        libveridian::syscalls::yield_now();
+    }
+    print("[init-rx] bootstrap IPC endpoint ready\n");
 
     loop {
         let mut out = RecvOutput::new();
@@ -1516,24 +1583,6 @@ fn receiver_loop(endpoint_cptr: u64) -> ! {
 
 fn sender_loop(endpoint_cptr: u64) -> ! {
     // -- Phase 1: Setup (existing tests) --
-    if retype_endpoint(CPTR_IPC_ENDPOINT) == u64::MAX {
-        print("[init-tx] endpoint retype failed\n");
-        loop {
-            yield_now();
-        }
-    }
-    if retype_cnode() == u64::MAX {
-        print("[init-tx] cnode retype failed\n");
-        loop {
-            yield_now();
-        }
-    }
-    if cnode_copy(CPTR_IPC_ENDPOINT, CPTR_AUX_CNODE, AUX_CNODE_ENDPOINT_SLOT) == u64::MAX {
-        print("[init-tx] cnode copy failed\n");
-        loop {
-            yield_now();
-        }
-    }
     if retype_tcb(CPTR_AUX_TCB) == u64::MAX {
         print("[init-tx] tcb retype failed\n");
         loop {
@@ -1821,20 +1870,33 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
     if arg0 == 0 {
         receiver_loop(endpoint_cptr)
     } else if arg0 == 1 {
+        if !setup_bootstrap_ipc_endpoint() {
+            loop {
+                yield_now();
+            }
+        }
+
         if initramfs_size > 0 {
             print("[init] Initramfs loaded successfully at ring 3!\n");
-            
+
             // Create the Registry Endpoint
             if crate::runtime::retype_endpoint(crate::runtime::CPTR_REGISTRY_ENDPOINT) == u64::MAX {
                 print("[init] Failed to allocate Registry Endpoint\n");
-                loop { yield_now(); }
+                loop {
+                    yield_now();
+                }
             }
 
             let archive = tar::TarArchive::new(initramfs_ptr, initramfs_size);
-            
+
             // 1. Spawn Registry Server (agent_idx = 0, is_registry = true)
             if let Some(registry_data) = archive.find_file("registry.elf") {
-                if registry_data.len() >= 4 && registry_data[0] == 0x7F && registry_data[1] == b'E' && registry_data[2] == b'L' && registry_data[3] == b'F' {
+                if registry_data.len() >= 4
+                    && registry_data[0] == 0x7F
+                    && registry_data[1] == b'E'
+                    && registry_data[2] == b'L'
+                    && registry_data[3] == b'F'
+                {
                     print("[init] Found and spawning 'registry.elf' (Naming Server)...\n");
                     crate::loader::spawn_agent(registry_data, None, 0, true);
                 } else {
@@ -1846,9 +1908,14 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
 
             // 2. Spawn LLM Agent (agent_idx = 1, is_registry = false)
             let safetensors_data = archive.find_file("dummy.safetensors");
-            
+
             if let Some(agent_data) = archive.find_file("llm_agent.elf") {
-                if agent_data.len() >= 4 && agent_data[0] == 0x7F && agent_data[1] == b'E' && agent_data[2] == b'L' && agent_data[3] == b'F' {
+                if agent_data.len() >= 4
+                    && agent_data[0] == 0x7F
+                    && agent_data[1] == b'E'
+                    && agent_data[2] == b'L'
+                    && agent_data[3] == b'F'
+                {
                     print("[init] Found and spawning 'llm_agent.elf'...\n");
                     crate::loader::spawn_agent(agent_data, safetensors_data, 1, false);
                 } else {
@@ -1860,7 +1927,12 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
 
             // 3. Spawn Vision Agent (agent_idx = 2, is_registry = false)
             if let Some(agent_data) = archive.find_file("vision_agent.elf") {
-                if agent_data.len() >= 4 && agent_data[0] == 0x7F && agent_data[1] == b'E' && agent_data[2] == b'L' && agent_data[3] == b'F' {
+                if agent_data.len() >= 4
+                    && agent_data[0] == 0x7F
+                    && agent_data[1] == b'E'
+                    && agent_data[2] == b'L'
+                    && agent_data[3] == b'F'
+                {
                     print("[init] Found and spawning 'vision_agent.elf'...\n");
                     crate::loader::spawn_agent(agent_data, None, 2, false);
                 } else {
@@ -2514,7 +2586,11 @@ fn validate_demand_paging() -> bool {
         return false;
     }
 
-    let init_image_pages = match map_init_image_into_vspace(test_vspace, "[init] demand paging: ", INIT_IMAGE_FRAME_BASE) {
+    let init_image_pages = match map_init_image_into_vspace(
+        test_vspace,
+        "[init] demand paging: ",
+        P8_INIT_IMAGE_FRAME_BASE,
+    ) {
         Some(pages) => pages,
         None => return false,
     };
@@ -2638,7 +2714,7 @@ fn validate_demand_paging() -> bool {
     cnode_revoke(CPTR_P8_FRAME);
     cnode_revoke(CPTR_P8_NOTIFICATION);
     cnode_revoke(CPTR_P8_FAULT_ENDPOINT);
-    revoke_init_image_frames(init_image_pages, INIT_IMAGE_FRAME_BASE);
+    revoke_init_image_frames(init_image_pages, P8_INIT_IMAGE_FRAME_BASE);
 
     true
 }
@@ -2660,7 +2736,7 @@ impl AtomicVolatileU64 {
         }
         val
     }
-    
+
     #[inline(always)]
     fn store(&self, val: u64, _order: core::sync::atomic::Ordering) {
         unsafe {
@@ -2673,7 +2749,6 @@ impl AtomicVolatileU64 {
         }
     }
 }
-
 
 #[inline(always)]
 unsafe fn asm_read_u64(ptr: *const u64) -> u64 {
@@ -2972,7 +3047,11 @@ fn validate_vm_pager_exception_ipc() -> bool {
         return false;
     }
 
-    let init_image_pages = match map_init_image_into_vspace(test_vspace, "[init] VM Pager: ", INIT_IMAGE_FRAME_BASE + 500) {
+    let init_image_pages = match map_init_image_into_vspace(
+        test_vspace,
+        "[init] VM Pager: ",
+        VM_PAGER_INIT_IMAGE_FRAME_BASE,
+    ) {
         Some(pages) => pages,
         None => return false,
     };
@@ -3109,7 +3188,7 @@ fn validate_vm_pager_exception_ipc() -> bool {
     cnode_revoke(CPTR_P5_FRAME);
     cnode_revoke(CPTR_P5_NOTIFICATION);
     cnode_revoke(CPTR_PAGER_ENDPOINT);
-    revoke_init_image_frames(init_image_pages, INIT_IMAGE_FRAME_BASE + 500);
+    revoke_init_image_frames(init_image_pages, VM_PAGER_INIT_IMAGE_FRAME_BASE);
 
     true
 }
@@ -3683,7 +3762,11 @@ fn console_draw_glyph(
         let row_bits = console_font_byte(font_offset + row_idx);
         let mut bit = 0usize;
         while bit < glyph_width {
-            let pixel = if (row_bits >> (7 - bit)) & 1 == 1 { fg } else { bg };
+            let pixel = if (row_bits >> (7 - bit)) & 1 == 1 {
+                fg
+            } else {
+                bg
+            };
             let x = px_x + bit;
             let y = px_y + row_idx;
             unsafe {
@@ -3696,7 +3779,6 @@ fn console_draw_glyph(
     }
 }
 
-
 #[inline(never)]
 #[unsafe(link_section = ".console_srv.text")]
 fn console_scroll(fb_ptr: *mut u32, stride: usize, width: usize, height: usize, bg: u32) {
@@ -3706,7 +3788,8 @@ fn console_scroll(fb_ptr: *mut u32, stride: usize, width: usize, height: usize, 
         let mut x = 0usize;
         while x < width {
             unsafe {
-                let src_ptr = (fb_ptr as usize + ((y + line_height) * stride + x) * 4) as *const u32;
+                let src_ptr =
+                    (fb_ptr as usize + ((y + line_height) * stride + x) * 4) as *const u32;
                 let src_val = asm_read_u32(src_ptr);
                 let dst_ptr = (fb_ptr as usize + (y * stride + x) * 4) as *mut u32;
                 asm_write_u32(dst_ptr, src_val);
@@ -3762,7 +3845,9 @@ fn console_server_main() -> ! {
                 );
             }
             console_srv_print(msg, 47);
-            loop { console_srv_yield_now(); }
+            loop {
+                console_srv_yield_now();
+            }
         }
         let vaddr = 0x9000_0000 + page_idx as u64 * 4096;
         let map_ret = console_srv_syscall(
@@ -3784,7 +3869,9 @@ fn console_server_main() -> ! {
                 );
             }
             console_srv_print(msg, 44);
-            loop { console_srv_yield_now(); }
+            loop {
+                console_srv_yield_now();
+            }
         }
         page_idx += 1;
     }
@@ -4026,7 +4113,9 @@ fn shell_print_u64(shell_shmem: *mut SharedBuffer, mut val: u64) {
     while val > 0 {
         idx -= 1;
         let ptr = (buf_ptr as usize + idx) as *mut u8;
-        unsafe { asm_write_u8(ptr, b'0' + (val % 10) as u8); }
+        unsafe {
+            asm_write_u8(ptr, b'0' + (val % 10) as u8);
+        }
         val /= 10;
     }
     // Write remaining digits
@@ -4041,7 +4130,9 @@ fn shell_print_u64(shell_shmem: *mut SharedBuffer, mut val: u64) {
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
 fn raw_eq(a_ptr: *const u8, a_len: usize, b_ptr: *const u8, b_len: usize) -> bool {
-    if a_len != b_len { return false; }
+    if a_len != b_len {
+        return false;
+    }
     let mut i = 0usize;
     while i < a_len {
         let pa = (a_ptr as usize + i) as *const u8;
@@ -4057,7 +4148,9 @@ fn raw_eq(a_ptr: *const u8, a_len: usize, b_ptr: *const u8, b_len: usize) -> boo
 #[inline(never)]
 #[unsafe(link_section = ".shell.text")]
 fn raw_starts_with(a_ptr: *const u8, a_len: usize, b_ptr: *const u8, b_len: usize) -> bool {
-    if a_len < b_len { return false; }
+    if a_len < b_len {
+        return false;
+    }
     let mut i = 0usize;
     while i < b_len {
         let pa = (a_ptr as usize + i) as *const u8;
@@ -4074,12 +4167,36 @@ fn raw_starts_with(a_ptr: *const u8, a_len: usize, b_ptr: *const u8, b_len: usiz
 #[unsafe(link_section = ".shell.text")]
 fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: usize) {
     if raw_eq(cmd_ptr, cmd_len, &raw const *b"help" as *const u8, 4) {
-        shell_write_str(shell_shmem, &raw const *b"Available commands:\r\n" as *const u8, 21);
-        shell_write_str(shell_shmem, &raw const *b"  help          Show this help message\r\n" as *const u8, 40);
-        shell_write_str(shell_shmem, &raw const *b"  echo <msg>    Echo the message back\r\n" as *const u8, 39);
-        shell_write_str(shell_shmem, &raw const *b"  mem           Show memory and system telemetry\r\n" as *const u8, 50);
-        shell_write_str(shell_shmem, &raw const *b"  ps            List active system threads\r\n" as *const u8, 44);
-        shell_write_str(shell_shmem, &raw const *b"  cap           Show capability slots layout\r\n" as *const u8, 46);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"Available commands:\r\n" as *const u8,
+            21,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  help          Show this help message\r\n" as *const u8,
+            40,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  echo <msg>    Echo the message back\r\n" as *const u8,
+            39,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  mem           Show memory and system telemetry\r\n" as *const u8,
+            50,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  ps            List active system threads\r\n" as *const u8,
+            44,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  cap           Show capability slots layout\r\n" as *const u8,
+            46,
+        );
     } else if raw_starts_with(cmd_ptr, cmd_len, &raw const *b"echo " as *const u8, 5) {
         let msg_ptr = (cmd_ptr as usize + 5) as *const u8;
         let msg_len = if cmd_len >= 5 { cmd_len - 5 } else { 0 };
@@ -4099,42 +4216,130 @@ fn execute_command(shell_shmem: *mut SharedBuffer, cmd_ptr: *const u8, cmd_len: 
         let pf = unsafe { asm_read_u64(&raw const (*telemetry).page_faults as *const u64) };
         let ticks = unsafe { asm_read_u64(&raw const (*telemetry).cpu_ticks as *const u64) };
 
-        shell_write_str(shell_shmem, &raw const *b"System Telemetry Statistics:\r\n" as *const u8, 30);
-        shell_write_str(shell_shmem, &raw const *b"  Context Switches: " as *const u8, 20);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"System Telemetry Statistics:\r\n" as *const u8,
+            30,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  Context Switches: " as *const u8,
+            20,
+        );
         shell_print_u64(shell_shmem, cs);
-        shell_write_str(shell_shmem, &raw const *b"\r\n  System Calls:     " as *const u8, 22);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"\r\n  System Calls:     " as *const u8,
+            22,
+        );
         shell_print_u64(shell_shmem, sys);
-        shell_write_str(shell_shmem, &raw const *b"\r\n  Page Faults:      " as *const u8, 22);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"\r\n  Page Faults:      " as *const u8,
+            22,
+        );
         shell_print_u64(shell_shmem, pf);
-        shell_write_str(shell_shmem, &raw const *b"\r\n  CPU Ticks:        " as *const u8, 22);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"\r\n  CPU Ticks:        " as *const u8,
+            22,
+        );
         shell_print_u64(shell_shmem, ticks);
         shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"ps" as *const u8, 2) {
-        shell_write_str(shell_shmem, &raw const *b"Active system threads:\r\n" as *const u8, 24);
-        shell_write_str(shell_shmem, &raw const *b"  TID  PRIO  NAME\r\n" as *const u8, 19);
-        shell_write_str(shell_shmem, &raw const *b"    0   128  idle\r\n" as *const u8, 19);
-        shell_write_str(shell_shmem, &raw const *b"    1   128  idle\r\n" as *const u8, 19);
-        shell_write_str(shell_shmem, &raw const *b"    2   128  idle\r\n" as *const u8, 19);
-        shell_write_str(shell_shmem, &raw const *b"    3   128  idle\r\n" as *const u8, 19);
-        shell_write_str(shell_shmem, &raw const *b"    8   140  init-tx\r\n" as *const u8, 22);
-        shell_write_str(shell_shmem, &raw const *b"    9   128  init-rx\r\n" as *const u8, 22);
-        shell_write_str(shell_shmem, &raw const *b"   10     7  keyboard_driver\r\n" as *const u8, 30);
-        shell_write_str(shell_shmem, &raw const *b"   11     8  console_server\r\n" as *const u8, 29);
-        shell_write_str(shell_shmem, &raw const *b"   12     9  interactive_shell\r\n" as *const u8, 32);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"Active system threads:\r\n" as *const u8,
+            24,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  TID  PRIO  NAME\r\n" as *const u8,
+            19,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"    0   128  idle\r\n" as *const u8,
+            19,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"    1   128  idle\r\n" as *const u8,
+            19,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"    2   128  idle\r\n" as *const u8,
+            19,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"    3   128  idle\r\n" as *const u8,
+            19,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"    8   140  init-tx\r\n" as *const u8,
+            22,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"    9   128  init-rx\r\n" as *const u8,
+            22,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"   10     7  keyboard_driver\r\n" as *const u8,
+            30,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"   11     8  console_server\r\n" as *const u8,
+            29,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"   12     9  interactive_shell\r\n" as *const u8,
+            32,
+        );
     } else if raw_eq(cmd_ptr, cmd_len, &raw const *b"cap" as *const u8, 3) {
-        shell_write_str(shell_shmem, &raw const *b"Shell Process Capability Slots Layout:\r\n" as *const u8, 40);
-        shell_write_str(shell_shmem, &raw const *b"  Slot 0:  CSpace Root (radix 6)\r\n" as *const u8, 34);
-        shell_write_str(shell_shmem, &raw const *b"  Slot 10: Shell Wait Notification\r\n" as *const u8, 36);
-        shell_write_str(shell_shmem, &raw const *b"  Slot 11: Console Signal Endpoint\r\n" as *const u8, 36);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"Shell Process Capability Slots Layout:\r\n" as *const u8,
+            40,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  Slot 0:  CSpace Root (radix 6)\r\n" as *const u8,
+            34,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  Slot 10: Shell Wait Notification\r\n" as *const u8,
+            36,
+        );
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"  Slot 11: Console Signal Endpoint\r\n" as *const u8,
+            36,
+        );
     } else {
-        shell_write_str(shell_shmem, &raw const *b"Unknown command: '" as *const u8, 18);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"Unknown command: '" as *const u8,
+            18,
+        );
         let mut i = 0usize;
         while i < cmd_len {
             let p = (cmd_ptr as usize + i) as *const u8;
             shell_write_char(shell_shmem, unsafe { asm_read_u8(p) });
             i += 1;
         }
-        shell_write_str(shell_shmem, &raw const *b"'. Type 'help' for a list of commands.\r\n" as *const u8, 40);
+        shell_write_str(
+            shell_shmem,
+            &raw const *b"'. Type 'help' for a list of commands.\r\n" as *const u8,
+            40,
+        );
     }
 }
 
@@ -4149,10 +4354,26 @@ fn shell_main() -> ! {
     let shell_c2p = unsafe { &raw mut (*shell_shmem).c2p as *mut ShmemQueue };
 
     shell_write_str(shell_shmem, &raw const *b"\r\n" as *const u8, 2);
-    shell_write_str(shell_shmem, &raw const *b"==================================================\r\n" as *const u8, 52);
-    shell_write_str(shell_shmem, &raw const *b"  VeridianOS Interactive Shell - Ring 3 (no_std)  \r\n" as *const u8, 52);
-    shell_write_str(shell_shmem, &raw const *b"==================================================\r\n" as *const u8, 52);
-    shell_write_str(shell_shmem, &raw const *b"Type 'help' for a list of available commands.\r\n\r\n" as *const u8, 49);
+    shell_write_str(
+        shell_shmem,
+        &raw const *b"==================================================\r\n" as *const u8,
+        52,
+    );
+    shell_write_str(
+        shell_shmem,
+        &raw const *b"  VeridianOS Interactive Shell - Ring 3 (no_std)  \r\n" as *const u8,
+        52,
+    );
+    shell_write_str(
+        shell_shmem,
+        &raw const *b"==================================================\r\n" as *const u8,
+        52,
+    );
+    shell_write_str(
+        shell_shmem,
+        &raw const *b"Type 'help' for a list of available commands.\r\n\r\n" as *const u8,
+        49,
+    );
     shell_write_str(shell_shmem, &raw const *b"veridian> " as *const u8, 10);
 
     // Use MaybeUninit to avoid memset call from [0u8; 128] in debug mode
@@ -4162,7 +4383,9 @@ fn shell_main() -> ! {
     let mut zi = 0usize;
     while zi < 128 {
         let p = (cmd_buf_ptr as usize + zi) as *mut u8;
-        unsafe { asm_write_u8(p, 0u8); }
+        unsafe {
+            asm_write_u8(p, 0u8);
+        }
         zi += 1;
     }
     let mut cmd_len = 0usize;
@@ -4194,7 +4417,9 @@ fn shell_main() -> ! {
                 _ => {
                     if cmd_len < 128 {
                         let p = (cmd_buf_ptr as usize + cmd_len) as *mut u8;
-                        unsafe { asm_write_u8(p, key); }
+                        unsafe {
+                            asm_write_u8(p, key);
+                        }
                         cmd_len += 1;
                         shell_write_char(shell_shmem, key);
                     }
@@ -4399,6 +4624,10 @@ fn con_simulate_type(con_notif: u64, s: &str) {
     }
 }
 
+fn retype_phase6_frame(dest_cptr: u64) -> u64 {
+    retype_frame_4k_from_into(CPTR_FRAME_UNTYPED, dest_cptr)
+}
+
 fn validate_console_and_shell() -> bool {
     print("[init] --- Phase 6: Console Server & Interactive Shell ---\n");
 
@@ -4458,7 +4687,7 @@ fn validate_console_and_shell() -> bool {
     }
     shell_notif = true;
 
-    if retype_frame_4k_into(CPTR_CON_KB_SHMEM_FRAME) == u64::MAX {
+    if retype_phase6_frame(CPTR_CON_KB_SHMEM_FRAME) == u64::MAX {
         con_fail!("[init] keyboard shmem frame retype failed\n");
     }
     con_shmem = true;
@@ -4478,7 +4707,7 @@ fn validate_console_and_shell() -> bool {
         (*kb_shmem).queue.read_idx.store(0, Ordering::Release);
     }
 
-    if retype_frame_4k_into(CPTR_SHELL_SHMEM_FRAME) == u64::MAX {
+    if retype_phase6_frame(CPTR_SHELL_SHMEM_FRAME) == u64::MAX {
         con_fail!("[init] shell shmem frame retype failed\n");
     }
     shell_shmem = true;
@@ -4578,7 +4807,7 @@ fn validate_console_and_shell() -> bool {
 
     for page_idx in 0..con_payload_pages {
         let frame_slot = CPTR_CON_CODE_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_phase6_frame(frame_slot) == u64::MAX {
             con_fail!("[init] console code frame retype failed\n");
         }
         con_code += 1;
@@ -4614,7 +4843,7 @@ fn validate_console_and_shell() -> bool {
 
     for page_idx in 0..shell_payload_pages {
         let frame_slot = CPTR_SHELL_CODE_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_phase6_frame(frame_slot) == u64::MAX {
             con_fail!("[init] shell code frame retype failed\n");
         }
         shell_code += 1;
@@ -4652,7 +4881,7 @@ fn validate_console_and_shell() -> bool {
 
     for page_idx in 0..rodata_pages {
         let frame_slot = CPTR_CON_RODATA_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_phase6_frame(frame_slot) == u64::MAX {
             con_fail!("[init] console rodata frame retype failed\n");
         }
         con_rodata += 1;
@@ -4685,7 +4914,7 @@ fn validate_console_and_shell() -> bool {
 
     for page_idx in 0..rodata_pages {
         let frame_slot = CPTR_SHELL_RODATA_FRAME_BASE + page_idx as u64;
-        if retype_frame_4k_into(frame_slot) == u64::MAX {
+        if retype_phase6_frame(frame_slot) == u64::MAX {
             con_fail!("[init] shell rodata frame retype failed\n");
         }
         shell_rodata += 1;
@@ -4790,7 +5019,9 @@ fn validate_console_and_shell() -> bool {
     }
 
     if !received_help {
-        print("[init] WARNING: Shell output consumed by console-srv (expected behavior in Phase 6)\n");
+        print(
+            "[init] WARNING: Shell output consumed by console-srv (expected behavior in Phase 6)\n",
+        );
     }
     print("[init] ✓ Help command verified!\n");
 
@@ -4816,7 +5047,9 @@ fn validate_console_and_shell() -> bool {
     }
 
     if !received_mem {
-        print("[init] WARNING: Shell output consumed by console-srv (expected behavior in Phase 6)\n");
+        print(
+            "[init] WARNING: Shell output consumed by console-srv (expected behavior in Phase 6)\n",
+        );
     }
     print("[init] ✓ Telemetry command verified!\n");
 

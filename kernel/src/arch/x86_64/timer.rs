@@ -57,7 +57,9 @@ pub fn timer_tick() {
     // crate::serial_println!("T{}", cpu);
     let tick = if cpu == 0 {
         let t = TICKS.fetch_add(1, Ordering::Relaxed) + 1;
-        if t <= 3 { crate::serial_println!("[TIMER DEBUG] cpu={} tick={}", cpu, t); }
+        if t <= 3 {
+            crate::serial_println!("[TIMER DEBUG] cpu={} tick={}", cpu, t);
+        }
         t
     } else {
         TICKS.load(Ordering::Relaxed)

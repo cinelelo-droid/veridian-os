@@ -3,7 +3,7 @@
 //! Validates user pointers before copying to/from kernel buffers.
 //! This avoids blind dereferences of Ring 3 pointers in syscall handlers.
 
-use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, VirtAddr};
+use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr, VirtAddr};
 use crate::mm::vmm::{PageTableManager, active_pml4};
 
 /// Highest canonical user virtual address in 48-bit x86_64 VA mode.
@@ -121,27 +121,50 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
     }
 }
 
+/// Copy bytes from a kernel buffer into a user pointer in an explicit VSpace.
+pub fn copy_to_user_in_vspace(
+    vspace_root: PhysAddr,
+    user_ptr: u64,
+    src: &[u8],
+) -> Result<(), UserCopyError> {
+    validate_user_bounds(user_ptr, src.len())?;
+    if src.is_empty() {
+        return Ok(());
+    }
+
+    let vmm = PageTableManager::new_for_process(vspace_root);
+    let mut copied = 0usize;
+
+    while copied < src.len() {
+        let vaddr = user_ptr
+            .checked_add(copied as u64)
+            .ok_or(UserCopyError::RangeOverflow)?;
+        let phys = vmm
+            .translate(VirtAddr::new(vaddr))
+            .ok_or(UserCopyError::Unmapped)?;
+        let page_remaining = PAGE_SIZE as usize - (vaddr as usize & (PAGE_SIZE as usize - 1));
+        let chunk_len = core::cmp::min(page_remaining, src.len() - copied);
+        let dst = (phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
+
+        unsafe {
+            core::ptr::copy_nonoverlapping(src.as_ptr().add(copied), dst, chunk_len);
+        }
+
+        copied += chunk_len;
+    }
+
+    Ok(())
+}
+
 fn validate_user_window(user_ptr: u64, len: usize) -> Result<(), UserCopyError> {
+    validate_user_bounds(user_ptr, len)?;
     if len == 0 {
         return Ok(());
     }
 
-    let end = user_ptr
-        .checked_add(len as u64 - 1)
-        .ok_or(UserCopyError::RangeOverflow)?;
-
-    // Enforce lower canonical half for user pointers.
-    if user_ptr > USER_CANONICAL_TOP || end > USER_CANONICAL_TOP {
-        return Err(UserCopyError::NotUserRange);
-    }
-
-    // Defense-in-depth: ensure pointers never cross into kernel direct map.
-    if user_ptr >= DIRECT_MAP_OFFSET || end >= DIRECT_MAP_OFFSET {
-        return Err(UserCopyError::NotUserRange);
-    }
-
     // Validate that every page in range is mapped in the active address space.
     let vmm = PageTableManager::new_for_process(active_pml4());
+    let end = user_ptr + len as u64 - 1;
     let mut page = VirtAddr::new(user_ptr).align_down().as_u64();
     let last_page = VirtAddr::new(end).align_down().as_u64();
 
@@ -160,6 +183,28 @@ fn validate_user_window(user_ptr: u64, len: usize) -> Result<(), UserCopyError> 
         page = page
             .checked_add(PAGE_SIZE)
             .ok_or(UserCopyError::RangeOverflow)?;
+    }
+
+    Ok(())
+}
+
+fn validate_user_bounds(user_ptr: u64, len: usize) -> Result<(), UserCopyError> {
+    if len == 0 {
+        return Ok(());
+    }
+
+    let end = user_ptr
+        .checked_add(len as u64 - 1)
+        .ok_or(UserCopyError::RangeOverflow)?;
+
+    // Enforce lower canonical half for user pointers.
+    if user_ptr > USER_CANONICAL_TOP || end > USER_CANONICAL_TOP {
+        return Err(UserCopyError::NotUserRange);
+    }
+
+    // Defense-in-depth: ensure pointers never cross into kernel direct map.
+    if user_ptr >= DIRECT_MAP_OFFSET || end >= DIRECT_MAP_OFFSET {
+        return Err(UserCopyError::NotUserRange);
     }
 
     Ok(())

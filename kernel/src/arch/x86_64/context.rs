@@ -9,6 +9,8 @@
 
 use crate::sched::tcb::FpuState;
 
+use super::gdt::{USER_CS, USER_DS};
+
 /// Saved context for callee-saved context switch.
 ///
 /// This is stored in each TCB and holds the minimal state needed
@@ -79,7 +81,13 @@ impl SwitchContext {
     ///
     /// Sets up the stack so that `switch_to` returns to a trampoline
     /// which executes `iretq` to enter Ring 3.
-    pub fn new_user_thread(stack_top: u64, entry_point: u64, user_stack_top: u64, rdi: u64, rsi: u64) -> Self {
+    pub fn new_user_thread(
+        stack_top: u64,
+        entry_point: u64,
+        user_stack_top: u64,
+        rdi: u64,
+        rsi: u64,
+    ) -> Self {
         Self::new_user_thread_with_state(
             stack_top,
             entry_point,
@@ -118,10 +126,10 @@ impl SwitchContext {
 
             // IRETQ frame (popped by iretq in trampoline)
             *stack.add(7) = entry_point; // RIP
-            *stack.add(8) = 0x20 | 3; // CS (User Code)
+            *stack.add(8) = USER_CS as u64; // CS (User Code, RPL=3)
             *stack.add(9) = user_rflags; // RFLAGS
             *stack.add(10) = user_stack_top; // RSP
-            *stack.add(11) = 0x18 | 3; // SS (User Data)
+            *stack.add(11) = USER_DS as u64; // SS (User Data, RPL=3)
             *stack.add(12) = user_rax; // Initial user RAX (loaded by trampoline)
             *stack.add(13) = user_rdi; // Initial user RDI
             *stack.add(14) = user_rsi; // Initial user RSI
@@ -198,7 +206,6 @@ pub unsafe extern "C" fn user_mode_trampoline() {
         // Execute swapgs to swap the kernel GS base (which execute_switch set)
         // with the user GS base (0) right before entering Ring 3.
         "swapgs",
-        
         // Seed initial user RAX, RDI, RSI from stack words placed after the IRETQ frame.
         "mov rax, [rsp + 40]",
         "mov rdi, [rsp + 48]",
@@ -328,20 +335,23 @@ pub unsafe fn init_fpu() {
         // Set OSFXSR (bit 9) and OSXMMEXCPT (bit 10)
         cr4 |= (1 << 9) | (1 << 10);
 
-        // Check if XSAVE is supported via CPUID
+        // Check if XSAVE is supported via CPUID. CPUID.1:ECX[26] reports
+        // hardware XSAVE support; CPUID.1:ECX[28] reports AVX instruction
+        // support, which is usable only after XCR0 enables XMM/YMM state.
         let res = core::arch::x86_64::__cpuid(1);
-        let osxsave_supported = (res.ecx & (1 << 26)) != 0;
-        if osxsave_supported {
+        let xsave_supported = (res.ecx & (1 << 26)) != 0;
+        let avx_supported = (res.ecx & (1 << 28)) != 0;
+        if xsave_supported {
             cr4 |= 1 << 18; // Set OSXSAVE
         }
 
         core::arch::asm!("mov cr4, {}", in(reg) cr4);
 
-        if osxsave_supported {
+        if xsave_supported {
             // Initialize XCR0 to enable X87 and SSE state
             let mut xcr0 = 3u64; // X87 (bit 0) | SSE (bit 1)
             // Enable AVX (bit 2) if supported
-            if (res.ecx & (1 << 28)) != 0 {
+            if avx_supported {
                 xcr0 |= 1 << 2;
             }
             core::arch::x86_64::_xsetbv(0, xcr0);
@@ -352,14 +362,36 @@ pub unsafe fn init_fpu() {
     }
 }
 
+#[inline]
+unsafe fn xsave_enabled_mask() -> Option<u64> {
+    unsafe {
+        let res = core::arch::x86_64::__cpuid(1);
+        let xsave_supported = (res.ecx & (1 << 26)) != 0;
+        if !xsave_supported {
+            return None;
+        }
+
+        let mut cr4: u64;
+        core::arch::asm!("mov {}, cr4", out(reg) cr4, options(nomem, nostack));
+        if (cr4 & (1 << 18)) == 0 {
+            return None;
+        }
+
+        Some(core::arch::x86_64::_xgetbv(0))
+    }
+}
+
 /// Save FPU state to buffer.
 #[inline]
 pub unsafe fn fpu_save(state: &mut FpuState) {
     unsafe {
-        let res = core::arch::x86_64::__cpuid(1);
-        let osxsave = (res.ecx & (1 << 26)) != 0;
-        if osxsave {
-            core::arch::asm!("xsave64 [{}]", in(reg) state.data.as_mut_ptr(), in("edx") 0xFFFFFFFFu32, in("eax") 0xFFFFFFFFu32);
+        if let Some(mask) = xsave_enabled_mask() {
+            core::arch::asm!(
+                "xsave64 [{}]",
+                in(reg) state.data.as_mut_ptr(),
+                in("edx") (mask >> 32) as u32,
+                in("eax") mask as u32,
+            );
         } else {
             core::arch::asm!("fxsave64 [{}]", in(reg) state.data.as_mut_ptr());
         }
@@ -370,10 +402,13 @@ pub unsafe fn fpu_save(state: &mut FpuState) {
 #[inline]
 pub unsafe fn fpu_restore(state: &FpuState) {
     unsafe {
-        let res = core::arch::x86_64::__cpuid(1);
-        let osxsave = (res.ecx & (1 << 26)) != 0;
-        if osxsave {
-            core::arch::asm!("xrstor64 [{}]", in(reg) state.data.as_ptr(), in("edx") 0xFFFFFFFFu32, in("eax") 0xFFFFFFFFu32);
+        if let Some(mask) = xsave_enabled_mask() {
+            core::arch::asm!(
+                "xrstor64 [{}]",
+                in(reg) state.data.as_ptr(),
+                in("edx") (mask >> 32) as u32,
+                in("eax") mask as u32,
+            );
         } else {
             core::arch::asm!("fxrstor64 [{}]", in(reg) state.data.as_ptr());
         }

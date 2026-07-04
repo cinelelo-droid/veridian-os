@@ -1,6 +1,22 @@
+use core::mem::MaybeUninit;
 use veridian_shared::syscall_abi::*;
-use libveridian::syscalls::*;
-use libveridian::types::*;
+
+const CHILD_CSPACE_REGISTRY_SLOT: u64 = 1;
+const REGISTRY_SERVICE_CAPACITY: usize = 16;
+const RECV_WORDS_OFFSET: usize = 32;
+const RECV_EXTRA_CAPS_COUNT_OFFSET: usize = 96;
+const RECV_CAP_SLOTS_OFFSET: usize = 104;
+
+#[repr(C)]
+struct RegistryRecvOutput {
+    sender_tid: u64,
+    label: u64,
+    length: u64,
+    badge: u64,
+    words: [u64; 8],
+    extra_caps_count: u64,
+    cap_slots: [u64; IPC_MAX_EXTRA_CAPS],
+}
 
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".registry_srv.text.start")]
@@ -30,18 +46,167 @@ fn registry_srv_online_ptr() -> (*const u8, usize) {
 
 #[inline(never)]
 #[unsafe(link_section = ".registry_srv.text")]
-fn registry_srv_print(ptr: *const u8, len: usize) {
+fn registry_srv_syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg5: u64) -> u64 {
+    let mut ret: u64;
     unsafe {
-        syscall(SYS_PRINT, ptr as u64, len as u64, 0, 0, 0);
+        core::arch::asm!(
+            "syscall",
+            inout("rax") num => ret,
+            inout("rdi") arg1 => _,
+            inout("rsi") arg2 => _,
+            inout("rdx") arg3 => _,
+            inout("r10") arg4 => _,
+            inout("r8") arg5 => _,
+            inout("r9") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
     }
+    ret
+}
+
+#[inline(never)]
+#[unsafe(link_section = ".registry_srv.text")]
+fn registry_srv_syscall7(
+    num: u64,
+    arg1: u64,
+    arg2: u64,
+    arg3: u64,
+    arg4: u64,
+    arg5: u64,
+    arg6: u64,
+    arg7: u64,
+) -> u64 {
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") num => ret,
+            inout("rdi") arg1 => _,
+            inout("rsi") arg2 => _,
+            inout("rdx") arg3 => _,
+            inout("r10") arg4 => _,
+            inout("r8") arg5 => _,
+            inout("r9") arg6 => _,
+            inout("r12") arg7 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
+#[inline(never)]
+#[unsafe(link_section = ".registry_srv.text")]
+fn registry_srv_print(ptr: *const u8, len: usize) {
+    let _ = registry_srv_syscall(SYS_PRINT, ptr as u64, len as u64, 0, 0, 0);
 }
 
 #[inline(never)]
 #[unsafe(link_section = ".registry_srv.text")]
 fn registry_srv_yield_now() {
+    let _ = registry_srv_syscall(SYS_YIELD, 0, 0, 0, 0, 0);
+}
+
+#[inline(never)]
+#[unsafe(link_section = ".registry_srv.text")]
+fn registry_srv_recv_word(endpoint_cptr: u64, out: *mut RegistryRecvOutput) -> u64 {
+    let mut word0: u64;
     unsafe {
-        syscall(SYS_YIELD, 0, 0, 0, 0, 0);
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_RECV => word0,
+            inout("rdi") endpoint_cptr => _,
+            inout("rsi") 0u64 => _,
+            inout("rdx") 0u64 => _,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r14") out as u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
     }
+    word0
+}
+
+#[inline(never)]
+#[unsafe(link_section = ".registry_srv.text")]
+fn registry_srv_send_raw(
+    endpoint_cptr: u64,
+    label: u64,
+    word0: u64,
+    extra_caps: u64,
+    caps_ptr: u64,
+) -> u64 {
+    registry_srv_syscall7(
+        SYS_SEND,
+        endpoint_cptr,
+        word0,
+        label,
+        0,
+        0,
+        extra_caps,
+        caps_ptr,
+    )
+}
+
+#[inline(never)]
+#[unsafe(link_section = ".registry_srv.text")]
+fn registry_srv_load_u64(base: *const RegistryRecvOutput, byte_offset: usize) -> u64 {
+    let mut val: u64;
+    let addr = base as u64;
+    let offset = byte_offset as u64;
+    unsafe {
+        core::arch::asm!(
+            "add {addr}, {offset}",
+            "mov {val}, qword ptr [{addr}]",
+            addr = inout(reg) addr => _,
+            offset = in(reg) offset,
+            val = out(reg) val,
+            options(nostack, preserves_flags)
+        );
+    }
+    val
+}
+
+#[inline(never)]
+#[unsafe(link_section = ".registry_srv.text")]
+fn registry_srv_store_u64(base: *mut u64, index: usize, value: u64) {
+    let addr = base as u64;
+    let offset = (index * core::mem::size_of::<u64>()) as u64;
+    unsafe {
+        core::arch::asm!(
+            "add {addr}, {offset}",
+            "mov qword ptr [{addr}], {value}",
+            addr = inout(reg) addr => _,
+            offset = in(reg) offset,
+            value = in(reg) value,
+            options(nostack, preserves_flags)
+        );
+    }
+}
+
+#[inline(never)]
+#[unsafe(link_section = ".registry_srv.text")]
+fn registry_srv_load_indexed_u64(base: *const u64, index: usize) -> u64 {
+    let mut value: u64;
+    let addr = base as u64;
+    let offset = (index * core::mem::size_of::<u64>()) as u64;
+    unsafe {
+        core::arch::asm!(
+            "add {addr}, {offset}",
+            "mov {value}, qword ptr [{addr}]",
+            addr = inout(reg) addr => _,
+            offset = in(reg) offset,
+            value = out(reg) value,
+            options(nostack, preserves_flags)
+        );
+    }
+    value
 }
 
 #[inline(never)]
@@ -50,62 +215,66 @@ fn registry_server_main() -> ! {
     let (msg_ptr, msg_len) = registry_srv_online_ptr();
     registry_srv_print(msg_ptr, msg_len);
 
-    let mut names = [[0u64; REGISTRY_MAX_NAME_WORDS]; 16];
-    let mut cptrs = [0u64; 16];
-    let mut count = 0;
+    let mut names =
+        MaybeUninit::<[[u64; REGISTRY_MAX_NAME_WORDS]; REGISTRY_SERVICE_CAPACITY]>::uninit();
+    let mut cptrs = MaybeUninit::<[u64; REGISTRY_SERVICE_CAPACITY]>::uninit();
+    let names_ptr = names.as_mut_ptr() as *mut u64;
+    let cptrs_ptr = cptrs.as_mut_ptr() as *mut u64;
+    let mut count: usize = 0;
 
     loop {
-        let mut out = RecvOutput::new();
+        let mut out = MaybeUninit::<RegistryRecvOutput>::uninit();
+        let out_ptr = out.as_mut_ptr();
         // Slot 1 is CHILD_CSPACE_REGISTRY_SLOT
-        let word = ipc_receive(1, &mut out);
+        let word = registry_srv_recv_word(CHILD_CSPACE_REGISTRY_SLOT, out_ptr);
         if word == u64::MAX {
             registry_srv_yield_now();
             continue;
         }
 
         let cmd = word;
+        let word1 = registry_srv_load_u64(out_ptr, RECV_WORDS_OFFSET + 8);
+        let word2 = registry_srv_load_u64(out_ptr, RECV_WORDS_OFFSET + 16);
+        let word3 = registry_srv_load_u64(out_ptr, RECV_WORDS_OFFSET + 24);
+        let word4 = registry_srv_load_u64(out_ptr, RECV_WORDS_OFFSET + 32);
 
         if cmd == REGISTRY_CMD_REGISTER {
-            if out.extra_caps_count >= 1 && count < 16 {
-                // Copy name
-                names[count][0] = out.words[1];
-                names[count][1] = out.words[2];
-                names[count][2] = out.words[3];
-                names[count][3] = out.words[4];
-                // Copy cap slot provided
-                cptrs[count] = out.cap_slots[0];
+            let extra_caps_count = registry_srv_load_u64(out_ptr, RECV_EXTRA_CAPS_COUNT_OFFSET);
+            if extra_caps_count >= 1 && count < REGISTRY_SERVICE_CAPACITY {
+                let base = count * REGISTRY_MAX_NAME_WORDS;
+                registry_srv_store_u64(names_ptr, base, word1);
+                registry_srv_store_u64(names_ptr, base + 1, word2);
+                registry_srv_store_u64(names_ptr, base + 2, word3);
+                registry_srv_store_u64(names_ptr, base + 3, word4);
+                let cap_slot = registry_srv_load_u64(out_ptr, RECV_CAP_SLOTS_OFFSET);
+                registry_srv_store_u64(cptrs_ptr, count, cap_slot);
                 count += 1;
             }
         } else if cmd == REGISTRY_CMD_LOOKUP {
             let mut found_cptr = u64::MAX;
-            for i in 0..count {
-                if names[i][0] == out.words[1]
-                    && names[i][1] == out.words[2]
-                    && names[i][2] == out.words[3]
-                    && names[i][3] == out.words[4]
+            let mut i = 0;
+            while i < count {
+                let base = i * REGISTRY_MAX_NAME_WORDS;
+                if registry_srv_load_indexed_u64(names_ptr, base) == word1
+                    && registry_srv_load_indexed_u64(names_ptr, base + 1) == word2
+                    && registry_srv_load_indexed_u64(names_ptr, base + 2) == word3
+                    && registry_srv_load_indexed_u64(names_ptr, base + 3) == word4
                 {
-                    found_cptr = cptrs[i];
+                    found_cptr = registry_srv_load_indexed_u64(cptrs_ptr, i);
                     break;
                 }
+                i += 1;
             }
 
-            if out.extra_caps_count >= 1 {
-                let reply_ep = out.cap_slots[0];
-                let mut msg = MessageRegisters::new();
+            let extra_caps_count = registry_srv_load_u64(out_ptr, RECV_EXTRA_CAPS_COUNT_OFFSET);
+            if extra_caps_count >= 1 {
+                let reply_ep = registry_srv_load_u64(out_ptr, RECV_CAP_SLOTS_OFFSET);
                 if found_cptr != u64::MAX {
-                    msg.words[0] = 0; // status: success
-                    msg.cap_transfer[0] = Some(Capability {
-                        cap_type: CapType::Endpoint,
-                        object_ref: found_cptr,
-                        rights: CapRights::RW,
-                        badge: 0,
-                    });
-                    msg.info.extra_caps = 1;
+                    let cap = found_cptr;
+                    let _ = registry_srv_send_raw(reply_ep, 0, 0, 1, &cap as *const u64 as u64);
                 } else {
-                    msg.words[0] = 1; // status: not found
-                    msg.info.extra_caps = 0;
+                    let _ = registry_srv_send_raw(reply_ep, 0, 1, 0, 0);
                 }
-                ipc_send(reply_ep, &msg);
             }
         }
     }
