@@ -36,6 +36,27 @@ param(
 
 $ErrorActionPreference = "Stop"
 $ProjectRoot = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
+$runningOnWindows = [System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::Windows)
+
+function Format-QemuArg {
+    param([string]$Arg)
+    if ($Arg -match '[\s"]') {
+        return '"' + ($Arg -replace '"', '\"') + '"'
+    }
+    return $Arg
+}
+
+function Join-QemuCommand {
+    param(
+        [string]$Exe,
+        [string[]]$Args
+    )
+    $parts = @((Format-QemuArg $Exe))
+    foreach ($arg in $Args) {
+        $parts += (Format-QemuArg $arg)
+    }
+    return ($parts -join " ")
+}
 
 function Get-HostCpuVendor {
     try {
@@ -50,6 +71,19 @@ function Get-HostCpuVendor {
     } catch {
         # Non-Windows PowerShell or unavailable CIM. Keep the legacy-safe default below.
     }
+    if (Test-Path -LiteralPath "/proc/cpuinfo") {
+        try {
+            $cpuInfo = Get-Content -LiteralPath "/proc/cpuinfo" -Raw -ErrorAction Stop
+            if ($cpuInfo -match "AuthenticAMD|AMD") {
+                return "AMD"
+            }
+            if ($cpuInfo -match "GenuineIntel|Intel") {
+                return "Intel"
+            }
+        } catch {
+            # Continue to environment fallback below.
+        }
+    }
     $envText = "$env:PROCESSOR_IDENTIFIER $env:PROCESSOR_ARCHITECTURE"
     if ($envText -match "AMD|AuthenticAMD") {
         return "AMD"
@@ -58,6 +92,67 @@ function Get-HostCpuVendor {
         return "Intel"
     }
     return "Unknown"
+}
+
+function Get-LinuxCpuFlags {
+    if (-not (Test-Path -LiteralPath "/proc/cpuinfo")) {
+        return @()
+    }
+    try {
+        $cpuInfo = Get-Content -LiteralPath "/proc/cpuinfo" -Raw -ErrorAction Stop
+        $flagLines = [regex]::Matches($cpuInfo, "(?m)^flags\s*:\s*(.+)$")
+        $flags = New-Object System.Collections.Generic.HashSet[string]
+        foreach ($line in $flagLines) {
+            foreach ($flag in ($line.Groups[1].Value -split "\s+")) {
+                if ($flag) { [void]$flags.Add($flag) }
+            }
+        }
+        return @($flags)
+    } catch {
+        return @()
+    }
+}
+
+function Test-LinuxCpuFlag {
+    param(
+        [string[]]$Flags,
+        [string]$Name
+    )
+    return $Flags -contains $Name
+}
+
+function Write-KvmPreflight {
+    param(
+        [string]$ResolvedBackend
+    )
+    if (-not $Kvm) {
+        return
+    }
+    Write-Host "[KVM] /dev/kvm present: $(Test-Path -LiteralPath '/dev/kvm')" -ForegroundColor Cyan
+    if (Test-Path -LiteralPath "/proc/modules") {
+        try {
+            $modules = Get-Content -LiteralPath "/proc/modules" -Raw -ErrorAction Stop
+            $hasKvm = $modules -match "(?m)^kvm\s"
+            $hasKvmAmd = $modules -match "(?m)^kvm_amd\s"
+            $hasKvmIntel = $modules -match "(?m)^kvm_intel\s"
+            Write-Host "[KVM] modules: kvm=$hasKvm kvm_amd=$hasKvmAmd kvm_intel=$hasKvmIntel" -ForegroundColor Cyan
+        } catch {
+            Write-Host "[KVM] modules: unavailable" -ForegroundColor Yellow
+        }
+    }
+    if (Test-Path -LiteralPath "/sys/module/kvm_amd/parameters/nested") {
+        $nested = (Get-Content -LiteralPath "/sys/module/kvm_amd/parameters/nested" -ErrorAction SilentlyContinue | Select-Object -First 1)
+        Write-Host "[KVM] kvm_amd nested=$nested" -ForegroundColor Cyan
+    }
+    $flags = Get-LinuxCpuFlags
+    if ($flags.Count -gt 0) {
+        Write-Host "[KVM] cpu flags: svm=$(Test-LinuxCpuFlag $flags 'svm') npt=$(Test-LinuxCpuFlag $flags 'npt') nrip_save=$(Test-LinuxCpuFlag $flags 'nrip_save') vmx=$(Test-LinuxCpuFlag $flags 'vmx')" -ForegroundColor Cyan
+    }
+    if ($ResolvedBackend -eq "SVM" -and $LinuxGuestSmoke) {
+        if ($flags.Count -gt 0 -and -not (Test-LinuxCpuFlag $flags "nrip_save")) {
+            Write-Host "[KVM] WARNING: /proc/cpuinfo does not show nrip_save; kernel must still gate on CPUID 0x8000000A.NRIPS before Linux VMRUN." -ForegroundColor Yellow
+        }
+    }
 }
 
 if ($Release) { $BuildMode = "release" }
@@ -69,6 +164,17 @@ if ($hypervisorModes.Count -gt 1) {
 if ($Kvm -and $Whpx) {
     Write-Host "[ERROR] Use either -Kvm or -Whpx, not both." -ForegroundColor Red
     exit 1
+}
+if ($Kvm) {
+    if ($runningOnWindows) {
+        Write-Host "[ERROR] HostKvmUnavailable: -Kvm requires Linux/KVM; this PowerShell session is running on Windows." -ForegroundColor Red
+        exit 1
+    }
+    if (-not (Test-Path -LiteralPath "/dev/kvm")) {
+        Write-Host "[ERROR] HostKvmUnavailable: /dev/kvm was not found." -ForegroundColor Red
+        Write-Host "        Re-run on a Linux host with KVM enabled, or boot bare-metal for SVM/NRIPS validation." -ForegroundColor Yellow
+        exit 1
+    }
 }
 if ($IommuSmoke -and $IommuProgram) {
     Write-Host "[ERROR] Use either -IommuSmoke or -IommuProgram, not both." -ForegroundColor Red
@@ -117,13 +223,17 @@ if ($HypervisorProbe -or $HypervisorSmoke -or $LinuxGuestSmoke) {
         }
     }
 }
-if ($LinuxGuestSmoke -and $resolvedHypervisorBackend -eq "SVM" -and -not $Kvm) {
+if ($Kvm) {
+    Write-KvmPreflight -ResolvedBackend $resolvedHypervisorBackend
+}
+$linuxPayloadRequested = $LinuxGuestEmbeddedPayload -or $LinuxKernelPath -or $LinuxInitramfsPath
+if ($LinuxGuestSmoke -and $resolvedHypervisorBackend -eq "SVM" -and $linuxPayloadRequested -and -not $Kvm) {
     Write-Host "[ERROR] LinuxGuestSmoke with SVM requires hardware acceleration exposing nested SVM/NRIPS." -ForegroundColor Red
     Write-Host "        Refusing silent TCG fallback because QEMU TCG does not provide a safe Linux nRIP path." -ForegroundColor Yellow
     Write-Host "        Re-run on AMD/KVM with -Kvm; the script will use -cpu host,+svm,+npt,+nrip-save." -ForegroundColor Yellow
     exit 1
 }
-if ($LinuxGuestSmoke -and $resolvedHypervisorBackend -eq "SVM" -and $Kvm -and $env:OS -eq "Windows_NT") {
+if ($LinuxGuestSmoke -and $resolvedHypervisorBackend -eq "SVM" -and $Kvm -and $runningOnWindows) {
     Write-Host "[ERROR] LinuxGuestSmoke with SVM requires AMD KVM exposing nested SVM/NRIPS." -ForegroundColor Red
     Write-Host "        This PowerShell session is running on Windows, where QEMU cannot provide the KVM accelerator." -ForegroundColor Yellow
     Write-Host "        Re-run from Linux/KVM on the AMD host with -Kvm; do not use TCG for the SVM Linux path." -ForegroundColor Yellow
@@ -443,4 +553,5 @@ if ($Whpx) {
 }
 
 # Run QEMU
+Write-Host "[QEMU] Command: $(Join-QemuCommand $qemuExe $qemuArgs)" -ForegroundColor DarkGray
 & $qemuExe $qemuArgs

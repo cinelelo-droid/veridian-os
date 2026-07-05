@@ -20,6 +20,25 @@ use crate::mm::pmm::PMM;
 
 const IA32_EFER: u32 = 0xc000_0080;
 const IA32_PAT: u32 = 0x0000_0277;
+const IA32_FS_BASE: u32 = 0xc000_0100;
+const IA32_GS_BASE: u32 = 0xc000_0101;
+const IA32_KERNEL_GS_BASE: u32 = 0xc000_0102;
+const IA32_APIC_BASE: u32 = 0x0000_001b;
+const IA32_TSC: u32 = 0x0000_0010;
+const IA32_MISC_ENABLE: u32 = 0x0000_01a0;
+const IA32_TSC_AUX: u32 = 0xc000_0103;
+const IA32_STAR: u32 = 0xc000_0081;
+const IA32_LSTAR: u32 = 0xc000_0082;
+const IA32_CSTAR: u32 = 0xc000_0083;
+const IA32_SFMASK: u32 = 0xc000_0084;
+const IA32_SYSENTER_CS: u32 = 0x0000_0174;
+const IA32_SYSENTER_ESP: u32 = 0x0000_0175;
+const IA32_SYSENTER_EIP: u32 = 0x0000_0176;
+const IA32_MTRR_CAP: u32 = 0x0000_00fe;
+const IA32_MTRR_DEF_TYPE: u32 = 0x0000_02ff;
+const EFER_SCE: u64 = 1 << 0;
+const EFER_LME: u64 = 1 << 8;
+const EFER_LMA: u64 = 1 << 10;
 const EFER_NXE: u64 = 1 << 11;
 const EFER_SVME: u64 = 1 << 12;
 const MSR_VM_CR: u32 = 0xc001_0114;
@@ -126,9 +145,55 @@ const SMOKE_GUEST_CODE: [u8; 12] = [
     0xf4, // hlt
 ];
 
+const LINUX_ASID: u32 = 2;
+const LINUX_MAX_EXITS: u64 = 100_000;
+const LINUX_GUEST_DEBUG: bool = cfg!(feature = "linux-guest-debug");
+const LINUX_FAIL_UNKNOWN_EXIT: u64 = 0x100;
+const LINUX_FAIL_BAD_IO: u64 = 0x101;
+const LINUX_FAIL_BAD_NPT: u64 = 0x102;
+const LINUX_FAIL_MSR: u64 = 0x103;
+const LINUX_FAIL_EXIT_LIMIT: u64 = 0x104;
+const LINUX_FIRST_UNSUPPORTED_NONE: u64 = 0;
+const LINUX_VERSION_MARKER: &[u8] = b"Linux version";
+const LINUX_INIT_MARKER: &[u8] = b"VeridianOS Linux guest init reached";
+const LINUX_PANIC_MARKER: &[u8] = b"Kernel panic";
+const LINUX_OOPS_MARKER: &[u8] = b"Oops";
+const UART_COM1_BASE: u16 = 0x03f8;
+const UART_COM1_LAST: u16 = UART_COM1_BASE + 7;
+const UART_RBR_THR_DLL: u16 = 0;
+const UART_IER_DLM: u16 = 1;
+const UART_IIR_FCR: u16 = 2;
+const UART_LCR: u16 = 3;
+const UART_MCR: u16 = 4;
+const UART_LSR_OFFSET: u16 = 5;
+const UART_MSR: u16 = 6;
+const UART_SCR: u16 = 7;
+const UART_LCR_DLAB: u8 = 1 << 7;
+const UART_IIR_NO_INTERRUPT: u8 = 1;
+const UART_LSR_THRE: u8 = 1 << 5;
+const UART_LSR_TEMT: u8 = 1 << 6;
+const UART_LINE_BUFFER_SIZE: usize = 160;
+const IO_PORT_POST_DELAY: u16 = 0x0080;
+const PIC1_CMD: u16 = 0x0020;
+const PIC1_DATA: u16 = 0x0021;
+const PIC2_CMD: u16 = 0x00a0;
+const PIC2_DATA: u16 = 0x00a1;
+const PIT_CH0: u16 = 0x0040;
+const PIT_CH1: u16 = 0x0041;
+const PIT_CH2: u16 = 0x0042;
+const PIT_CMD: u16 = 0x0043;
+const CMOS_INDEX: u16 = 0x0070;
+const CMOS_DATA: u16 = 0x0071;
+const PS2_DATA: u16 = 0x0060;
+const PS2_STATUS_CMD: u16 = 0x0064;
+const PCI_CONFIG_ADDRESS: u16 = 0x0cf8;
+const PCI_CONFIG_DATA_FIRST: u16 = 0x0cfc;
+const PCI_CONFIG_DATA_LAST: u16 = 0x0cff;
+
 const SVM_EXIT_CPUID: u64 = 0x072;
 const SVM_EXIT_HLT: u64 = 0x078;
 const SVM_EXIT_IOIO: u64 = 0x07b;
+const SVM_EXIT_MSR: u64 = 0x07c;
 const SVM_EXIT_SHUTDOWN: u64 = 0x07f;
 const SVM_EXIT_NPF: u64 = 0x400;
 const SVM_EXIT_INVALID: u64 = u64::MAX;
@@ -151,7 +216,7 @@ const NPT_ADDR_MASK: u64 = 0x000f_ffff_ffff_f000;
 const NPT_PERM_READ: u64 = 1 << 0;
 const NPT_PERM_WRITE: u64 = 1 << 1;
 const NPT_PERM_EXEC: u64 = 1 << 2;
-const MAX_NPT_TABLE_PAGES: usize = 16;
+const MAX_NPT_TABLE_PAGES: usize = 192;
 
 const IOPM_ORDER: usize = 2; // 16 KiB covers the 12 KiB SVM I/O permission map.
 const MSRPM_ORDER: usize = 1; // 8 KiB SVM MSR permission map.
@@ -179,6 +244,8 @@ pub enum SvmError {
     ShutdownExit,
     VmrunNotImplemented,
     NotImplemented(&'static str),
+    #[cfg(feature = "hypervisor-linux-smoke")]
+    LinuxPrep(crate::arch::x86_64::vmx::VmxError),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -441,6 +508,55 @@ impl Npt {
     }
 
     pub fn map_4k(&mut self, gpa: u64, hpa: PhysAddr, perms: NptPerms) -> Result<(), NptError> {
+        self.map_4k_inner(gpa, hpa, perms, true)
+    }
+
+    pub fn map_range_4k(
+        &mut self,
+        gpa_start: u64,
+        hpa_start: PhysAddr,
+        len: u64,
+        perms: NptPerms,
+    ) -> Result<(), NptError> {
+        if len == 0
+            || (gpa_start & (PAGE_SIZE - 1)) != 0
+            || (len & (PAGE_SIZE - 1)) != 0
+            || !hpa_start.is_aligned()
+        {
+            return Err(NptError::BadAlignment);
+        }
+
+        let mut offset = 0;
+        while offset < len {
+            let gpa = gpa_start
+                .checked_add(offset)
+                .ok_or(NptError::AddressOverflow)?;
+            let hpa = PhysAddr::new(
+                hpa_start
+                    .as_u64()
+                    .checked_add(offset)
+                    .ok_or(NptError::AddressOverflow)?,
+            );
+            self.map_4k_inner(gpa, hpa, perms, false)?;
+            offset += PAGE_SIZE;
+        }
+        crate::serial_println!(
+            "[SVM] NPT map range gpa={:#x} hpa={:#x} len={:#x} perms={:#x}",
+            gpa_start,
+            hpa_start.as_u64(),
+            len,
+            perms.pte_bits()
+        );
+        Ok(())
+    }
+
+    fn map_4k_inner(
+        &mut self,
+        gpa: u64,
+        hpa: PhysAddr,
+        perms: NptPerms,
+        log_mapping: bool,
+    ) -> Result<(), NptError> {
         if (gpa & (PAGE_SIZE - 1)) != 0 || !hpa.is_aligned() {
             return Err(NptError::BadAlignment);
         }
@@ -463,12 +579,14 @@ impl Npt {
         unsafe {
             npt_table_mut(pt)[pt_i] = hpa.as_u64() | bits;
         }
-        crate::serial_println!(
-            "[SVM] NPT map gpa={:#x} hpa={:#x} perms={:#x}",
-            gpa,
-            hpa.as_u64(),
-            bits
-        );
+        if log_mapping {
+            crate::serial_println!(
+                "[SVM] NPT map gpa={:#x} hpa={:#x} perms={:#x}",
+                gpa,
+                hpa.as_u64(),
+                bits
+            );
+        }
         Ok(())
     }
 
@@ -756,6 +874,16 @@ impl SvmIoioExit {
             4 => (rax & 0xffff_ffff) as u32,
             _ => 0,
         }
+    }
+
+    fn write_rax(self, rax: &mut u64, value: u32) {
+        let mask = match self.size {
+            1 => 0xff,
+            2 => 0xffff,
+            4 => 0xffff_ffff,
+            _ => 0,
+        };
+        *rax = (*rax & !mask) | ((value as u64) & mask);
     }
 }
 
@@ -1393,6 +1521,13 @@ pub fn launch_linux_guest_smoke()
     let caps = init_bsp_probe()?;
     log_linux_svm_capability_gate(caps);
 
+    if !crate::arch::x86_64::vmx::linux_guest_payload_present() {
+        crate::serial_println!(
+            "[SVM][LINUX] payload missing: no real bzImage/initramfs linked; VMRUN Linux is not attempted"
+        );
+        return Ok(svm_linux_payload_missing_report());
+    }
+
     if !caps.features.nested_paging {
         crate::serial_println!("[SVM][LINUX] missing Nested Paging; VMRUN Linux is not attempted");
         return Err(SvmError::MissingCapability("np"));
@@ -1405,18 +1540,14 @@ pub fn launch_linux_guest_smoke()
         return Err(SvmError::MissingCapability("nrips"));
     }
 
-    if !crate::arch::x86_64::vmx::linux_guest_payload_present() {
-        crate::serial_println!(
-            "[SVM][LINUX] payload missing: no real bzImage/initramfs linked; VMRUN Linux is not attempted"
-        );
-        return Ok(svm_linux_payload_missing_report());
-    }
-
-    crate::serial_println!(
-        "[SVM][LINUX] NRIPS and payload are present; SVM Linux VMRUN bridge is not implemented yet"
-    );
-    crate::serial_println!("[SVM] VMRUN is not called in LinuxGuestSmoke");
-    Err(SvmError::NotImplemented("svm linux guest"))
+    let report = init_bsp_svm()?;
+    let mut guest = SvmLinuxGuest::new(report.capabilities)?;
+    let mut vmcb = {
+        let host = BSP_SVM.lock();
+        host.vmcb.ok_or(SvmError::MissingCapability("svm-vmcb"))?
+    };
+    prepare_vmcb_linux_guest(&mut vmcb, report.capabilities, &guest)?;
+    run_svm_linux_guest(&mut vmcb, report.capabilities, report.hsave_pa, &mut guest)
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
@@ -1456,6 +1587,1265 @@ fn svm_linux_payload_missing_report() -> crate::arch::x86_64::vmx::LinuxGuestSmo
         first_unsupported_port: 0,
         first_unsupported_msr: 0,
         first_unknown_exit: 0,
+    }
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+#[derive(Debug, Clone, Copy, Default)]
+struct SvmLinuxUartEvent {
+    byte_emitted: bool,
+    line_flushed: bool,
+    linux_version_seen: bool,
+    init_reached: bool,
+    panic_seen: bool,
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+#[derive(Debug)]
+struct SvmLinuxUart {
+    rbr: u8,
+    thr: u8,
+    ier: u8,
+    iir: u8,
+    fcr: u8,
+    lcr: u8,
+    mcr: u8,
+    lsr: u8,
+    msr: u8,
+    scr: u8,
+    dll: u8,
+    dlm: u8,
+    line_buffer: [u8; UART_LINE_BUFFER_SIZE],
+    line_len: usize,
+    saw_output: bool,
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+impl SvmLinuxUart {
+    const fn new() -> Self {
+        Self {
+            rbr: 0,
+            thr: 0,
+            ier: 0,
+            iir: UART_IIR_NO_INTERRUPT,
+            fcr: 0,
+            lcr: 0,
+            mcr: 0,
+            lsr: UART_LSR_THRE | UART_LSR_TEMT,
+            msr: 0,
+            scr: 0,
+            dll: 0,
+            dlm: 0,
+            line_buffer: [0; UART_LINE_BUFFER_SIZE],
+            line_len: 0,
+            saw_output: false,
+        }
+    }
+
+    fn has_output(&self) -> bool {
+        self.saw_output
+    }
+
+    fn read(&mut self, offset: u16) -> u8 {
+        if self.dlab_enabled() {
+            match offset {
+                UART_RBR_THR_DLL => return self.dll,
+                UART_IER_DLM => return self.dlm,
+                _ => {}
+            }
+        }
+
+        match offset {
+            UART_RBR_THR_DLL => self.rbr,
+            UART_IER_DLM => self.ier,
+            UART_IIR_FCR => self.iir | UART_IIR_NO_INTERRUPT,
+            UART_LCR => self.lcr,
+            UART_MCR => self.mcr,
+            UART_LSR_OFFSET => self.lsr | UART_LSR_THRE | UART_LSR_TEMT,
+            UART_MSR => self.msr,
+            UART_SCR => self.scr,
+            _ => 0,
+        }
+    }
+
+    fn write(&mut self, offset: u16, value: u8) -> SvmLinuxUartEvent {
+        if self.dlab_enabled() {
+            match offset {
+                UART_RBR_THR_DLL => {
+                    self.dll = value;
+                    self.log_divisor();
+                    return SvmLinuxUartEvent::default();
+                }
+                UART_IER_DLM => {
+                    self.dlm = value;
+                    self.log_divisor();
+                    return SvmLinuxUartEvent::default();
+                }
+                _ => {}
+            }
+        }
+
+        match offset {
+            UART_RBR_THR_DLL => self.write_thr(value),
+            UART_IER_DLM => {
+                self.ier = value;
+                SvmLinuxUartEvent::default()
+            }
+            UART_IIR_FCR => {
+                self.fcr = value;
+                SvmLinuxUartEvent::default()
+            }
+            UART_LCR => {
+                self.lcr = value;
+                SvmLinuxUartEvent::default()
+            }
+            UART_MCR => {
+                self.mcr = value;
+                SvmLinuxUartEvent::default()
+            }
+            UART_SCR => {
+                self.scr = value;
+                SvmLinuxUartEvent::default()
+            }
+            _ => SvmLinuxUartEvent::default(),
+        }
+    }
+
+    fn dlab_enabled(&self) -> bool {
+        (self.lcr & UART_LCR_DLAB) != 0
+    }
+
+    fn log_divisor(&self) {
+        let divisor = ((self.dlm as u16) << 8) | self.dll as u16;
+        if divisor != 0 {
+            crate::serial_println!(
+                "[SVM][UART] configured divisor {} baud {}",
+                divisor,
+                115_200u32 / divisor as u32
+            );
+        }
+    }
+
+    fn write_thr(&mut self, value: u8) -> SvmLinuxUartEvent {
+        self.thr = value;
+        self.lsr |= UART_LSR_THRE | UART_LSR_TEMT;
+        self.saw_output = true;
+
+        let mut event = SvmLinuxUartEvent {
+            byte_emitted: true,
+            ..SvmLinuxUartEvent::default()
+        };
+        match value {
+            b'\n' => event.merge(self.flush_line()),
+            b'\r' => {}
+            b'\t' | 0x20..=0x7e => self.push_printable(value),
+            _ => {
+                event.merge(self.flush_line());
+                crate::serial_println!("[SVM][UART][byte] {:#04x}", value);
+            }
+        }
+        event
+    }
+
+    fn push_printable(&mut self, value: u8) {
+        if self.line_len == self.line_buffer.len() {
+            self.flush_line();
+        }
+        self.line_buffer[self.line_len] = value;
+        self.line_len += 1;
+    }
+
+    fn flush_line(&mut self) -> SvmLinuxUartEvent {
+        if self.line_len == 0 {
+            return SvmLinuxUartEvent::default();
+        }
+        let event = SvmLinuxUartEvent {
+            byte_emitted: false,
+            line_flushed: true,
+            linux_version_seen: self.line_contains(LINUX_VERSION_MARKER),
+            init_reached: self.line_contains(LINUX_INIT_MARKER),
+            panic_seen: self.line_contains(LINUX_PANIC_MARKER)
+                || self.line_contains(LINUX_OOPS_MARKER),
+        };
+        {
+            let serial = &mut *crate::serial::SERIAL.lock();
+            serial.write_string("[SVM][UART] ");
+            for byte in &self.line_buffer[..self.line_len] {
+                serial.write_byte(*byte);
+            }
+            serial.write_byte(b'\n');
+        }
+        self.line_len = 0;
+        event
+    }
+
+    fn line_contains(&self, needle: &[u8]) -> bool {
+        if needle.is_empty() || self.line_len < needle.len() {
+            return false;
+        }
+        let max_start = self.line_len - needle.len();
+        let mut start = 0;
+        while start <= max_start {
+            if &self.line_buffer[start..start + needle.len()] == needle {
+                return true;
+            }
+            start += 1;
+        }
+        false
+    }
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+impl SvmLinuxUartEvent {
+    fn merge(&mut self, other: Self) {
+        self.byte_emitted |= other.byte_emitted;
+        self.line_flushed |= other.line_flushed;
+        self.linux_version_seen |= other.linux_version_seen;
+        self.init_reached |= other.init_reached;
+        self.panic_seen |= other.panic_seen;
+    }
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+#[derive(Debug, Clone, Copy)]
+struct SvmLinuxPioState {
+    pic1_mask: u8,
+    pic2_mask: u8,
+    pit_command: u8,
+    pit_channel: [u8; 3],
+    cmos_index: u8,
+    pci_config_address: u32,
+    ps2_command: u8,
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+impl SvmLinuxPioState {
+    const fn new() -> Self {
+        Self {
+            pic1_mask: 0xff,
+            pic2_mask: 0xff,
+            pit_command: 0,
+            pit_channel: [0; 3],
+            cmos_index: 0,
+            pci_config_address: 0,
+            ps2_command: 0,
+        }
+    }
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+#[derive(Debug, Clone, Copy)]
+struct SvmLinuxMsrState {
+    efer: u64,
+    fs_base: u64,
+    gs_base: u64,
+    kernel_gs_base: u64,
+    apic_base: u64,
+    pat: u64,
+    misc_enable: u64,
+    tsc_aux: u64,
+    star: u64,
+    lstar: u64,
+    cstar: u64,
+    sfmask: u64,
+    sysenter_cs: u64,
+    sysenter_esp: u64,
+    sysenter_eip: u64,
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+impl SvmLinuxMsrState {
+    const fn new() -> Self {
+        Self {
+            efer: 0,
+            fs_base: 0,
+            gs_base: 0,
+            kernel_gs_base: 0,
+            apic_base: 0,
+            pat: DEFAULT_PAT,
+            misc_enable: 0,
+            tsc_aux: 0,
+            star: 0,
+            lstar: 0,
+            cstar: 0,
+            sfmask: 0,
+            sysenter_cs: 0,
+            sysenter_esp: 0,
+            sysenter_eip: 0,
+        }
+    }
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+#[derive(Debug)]
+struct SvmLinuxGuest {
+    prepared: crate::arch::x86_64::vmx::PreparedLinuxGuest,
+    iopm: SvmPage,
+    msrpm: SvmPage,
+    npt: Npt,
+    uart: SvmLinuxUart,
+    pio: SvmLinuxPioState,
+    msrs: SvmLinuxMsrState,
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+impl SvmLinuxGuest {
+    fn new(caps: SvmCapabilities) -> Result<Self, SvmError> {
+        if !caps.features.nested_paging {
+            return Err(SvmError::MissingCapability("np"));
+        }
+        if caps.asid_count < LINUX_ASID {
+            return Err(SvmError::MissingCapability("svm linux asid"));
+        }
+
+        let iopm = SvmPage::new_zeroed_order("svm-linux-iopm", IOPM_ORDER)?;
+        iopm.fill(0xff);
+        let msrpm = SvmPage::new_zeroed_order("svm-linux-msrpm", MSRPM_ORDER)?;
+        msrpm.fill(0xff);
+
+        let prepared = crate::arch::x86_64::vmx::prepare_real_linux_guest_for_backend()
+            .map_err(SvmError::LinuxPrep)?;
+        let layout = prepared.layout();
+        let mut npt = Npt::new()?;
+        prepared.map_all_svm_npt(&mut npt)?;
+        if npt.translate(0).is_none()
+            || npt.translate(layout.ram_bytes - PAGE_SIZE).is_none()
+            || npt.translate(layout.ram_bytes).is_some()
+        {
+            return Err(SvmError::UnexpectedNptTranslation);
+        }
+
+        crate::serial_println!(
+            "[SVM][LINUX] NPT validated: GPA [0,{:#x}) mapped, GPA {:#x} denied, nCR3={:#x}",
+            layout.ram_bytes,
+            layout.ram_bytes,
+            npt.ncr3()
+        );
+        crate::serial_println!(
+            "[SVM][LINUX] payload ready: boot_params={:#x} cmdline={:#x}+{} kernel={:#x}+{} initramfs={:?}+{}",
+            layout.boot_params_gpa,
+            layout.cmdline_gpa,
+            layout.cmdline_len,
+            layout.kernel_gpa,
+            layout.kernel_size,
+            layout.initramfs_gpa,
+            layout.initramfs_size
+        );
+
+        Ok(Self {
+            prepared,
+            iopm,
+            msrpm,
+            npt,
+            uart: SvmLinuxUart::new(),
+            pio: SvmLinuxPioState::new(),
+            msrs: SvmLinuxMsrState::new(),
+        })
+    }
+
+    fn layout(&self) -> crate::arch::x86_64::vmx::LinuxGuestLayout {
+        self.prepared.layout()
+    }
+
+    fn emulate_pio(&mut self, io: SvmIoioExit, frame: &mut SvmExitFrame) -> bool {
+        match io.port {
+            PIC1_CMD | PIC2_CMD if io.size == 1 => {
+                if io.is_input {
+                    io.write_rax(&mut frame.rax, 0);
+                }
+                true
+            }
+            PIC1_DATA if io.size == 1 => {
+                if io.is_input {
+                    io.write_rax(&mut frame.rax, self.pio.pic1_mask as u32);
+                } else {
+                    self.pio.pic1_mask = io.value_from_rax(frame.rax) as u8;
+                }
+                true
+            }
+            PIC2_DATA if io.size == 1 => {
+                if io.is_input {
+                    io.write_rax(&mut frame.rax, self.pio.pic2_mask as u32);
+                } else {
+                    self.pio.pic2_mask = io.value_from_rax(frame.rax) as u8;
+                }
+                true
+            }
+            PIT_CH0..=PIT_CH2 if io.size == 1 => {
+                let channel = (io.port - PIT_CH0) as usize;
+                if io.is_input {
+                    io.write_rax(&mut frame.rax, self.pio.pit_channel[channel] as u32);
+                } else {
+                    self.pio.pit_channel[channel] = io.value_from_rax(frame.rax) as u8;
+                }
+                true
+            }
+            PIT_CMD if io.size == 1 => {
+                if io.is_input {
+                    io.write_rax(&mut frame.rax, self.pio.pit_command as u32);
+                } else {
+                    self.pio.pit_command = io.value_from_rax(frame.rax) as u8;
+                }
+                true
+            }
+            CMOS_INDEX if io.size == 1 => {
+                if io.is_input {
+                    io.write_rax(&mut frame.rax, self.pio.cmos_index as u32);
+                } else {
+                    self.pio.cmos_index = io.value_from_rax(frame.rax) as u8 & 0x7f;
+                }
+                true
+            }
+            CMOS_DATA if io.size == 1 => {
+                if io.is_input {
+                    io.write_rax(&mut frame.rax, svm_cmos_value(self.pio.cmos_index) as u32);
+                }
+                true
+            }
+            PS2_DATA if io.size == 1 => {
+                if io.is_input {
+                    io.write_rax(&mut frame.rax, 0);
+                }
+                true
+            }
+            PS2_STATUS_CMD if io.size == 1 => {
+                if io.is_input {
+                    io.write_rax(&mut frame.rax, 0);
+                } else {
+                    self.pio.ps2_command = io.value_from_rax(frame.rax) as u8;
+                }
+                true
+            }
+            PCI_CONFIG_ADDRESS if io.size == 4 => {
+                if io.is_input {
+                    io.write_rax(&mut frame.rax, self.pio.pci_config_address);
+                } else {
+                    self.pio.pci_config_address = io.value_from_rax(frame.rax);
+                }
+                true
+            }
+            PCI_CONFIG_DATA_FIRST..=PCI_CONFIG_DATA_LAST
+                if io.size == 1 || io.size == 2 || io.size == 4 =>
+            {
+                if io.is_input {
+                    io.write_rax(&mut frame.rax, svm_pci_config_absent_value(io.size));
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn read_msr(&self, msr: u32) -> Option<u64> {
+        if svm_is_mtrr_msr(msr) {
+            return Some(0);
+        }
+        match msr {
+            IA32_EFER => Some(self.msrs.efer),
+            IA32_FS_BASE => Some(self.msrs.fs_base),
+            IA32_GS_BASE => Some(self.msrs.gs_base),
+            IA32_KERNEL_GS_BASE => Some(self.msrs.kernel_gs_base),
+            IA32_APIC_BASE => Some(self.msrs.apic_base),
+            IA32_PAT => Some(self.msrs.pat),
+            IA32_TSC => Some(unsafe { read_tsc() }),
+            IA32_MISC_ENABLE => Some(self.msrs.misc_enable),
+            IA32_TSC_AUX => Some(self.msrs.tsc_aux),
+            IA32_STAR => Some(self.msrs.star),
+            IA32_LSTAR => Some(self.msrs.lstar),
+            IA32_CSTAR => Some(self.msrs.cstar),
+            IA32_SFMASK => Some(self.msrs.sfmask),
+            IA32_SYSENTER_CS => Some(self.msrs.sysenter_cs),
+            IA32_SYSENTER_ESP => Some(self.msrs.sysenter_esp),
+            IA32_SYSENTER_EIP => Some(self.msrs.sysenter_eip),
+            _ => None,
+        }
+    }
+
+    fn write_msr(&mut self, vmcb: &mut VmcbPage, msr: u32, value: u64) -> bool {
+        if svm_is_mtrr_msr(msr) {
+            return true;
+        }
+        match msr {
+            IA32_EFER => {
+                let allowed = EFER_SCE | EFER_LME | EFER_NXE;
+                if (value & !(allowed | EFER_LMA)) != 0 || (value & EFER_LMA) != 0 {
+                    return false;
+                }
+                self.msrs.efer = value & allowed;
+                vmcb.set_guest_efer(self.msrs.efer).is_ok()
+            }
+            IA32_FS_BASE => {
+                self.msrs.fs_base = value;
+                vmcb.write_u64(VMCB_SAVE_FS + 0x8, value).is_ok()
+            }
+            IA32_GS_BASE => {
+                self.msrs.gs_base = value;
+                vmcb.write_u64(VMCB_SAVE_GS + 0x8, value).is_ok()
+            }
+            IA32_KERNEL_GS_BASE => {
+                self.msrs.kernel_gs_base = value;
+                true
+            }
+            IA32_APIC_BASE => {
+                if (value & (1 << 11)) != 0 {
+                    return false;
+                }
+                self.msrs.apic_base = value;
+                true
+            }
+            IA32_PAT => {
+                self.msrs.pat = value;
+                vmcb.set_guest_pat(value).is_ok()
+            }
+            IA32_TSC => true,
+            IA32_MISC_ENABLE => {
+                self.msrs.misc_enable = value;
+                true
+            }
+            IA32_TSC_AUX => {
+                self.msrs.tsc_aux = value;
+                true
+            }
+            IA32_STAR => {
+                self.msrs.star = value;
+                true
+            }
+            IA32_LSTAR => {
+                self.msrs.lstar = value;
+                true
+            }
+            IA32_CSTAR => {
+                self.msrs.cstar = value;
+                true
+            }
+            IA32_SFMASK => {
+                self.msrs.sfmask = value;
+                true
+            }
+            IA32_SYSENTER_CS => {
+                self.msrs.sysenter_cs = value;
+                true
+            }
+            IA32_SYSENTER_ESP => {
+                self.msrs.sysenter_esp = value;
+                true
+            }
+            IA32_SYSENTER_EIP => {
+                self.msrs.sysenter_eip = value;
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+#[derive(Debug)]
+struct SvmLinuxRunState {
+    payload_present: bool,
+    vm_entry_attempted: bool,
+    vm_entry_failed: bool,
+    uart_output_seen: bool,
+    linux_version_seen: bool,
+    init_reached: bool,
+    guest_panic_seen: bool,
+    hlt_seen: bool,
+    exit_count: u64,
+    cpuid_exits: u64,
+    io_exits: u64,
+    msr_exits: u64,
+    ept_violations: u64,
+    hlt_exits: u64,
+    unknown_exits: u64,
+    uart_bytes: u64,
+    uart_lines: u64,
+    failure_reason: u64,
+    last_exit_reason: u64,
+    first_unsupported_port: u64,
+    first_unsupported_msr: u64,
+    first_unknown_exit: u64,
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+impl SvmLinuxRunState {
+    const fn new(payload_present: bool, vm_entry_attempted: bool) -> Self {
+        Self {
+            payload_present,
+            vm_entry_attempted,
+            vm_entry_failed: false,
+            uart_output_seen: false,
+            linux_version_seen: false,
+            init_reached: false,
+            guest_panic_seen: false,
+            hlt_seen: false,
+            exit_count: 0,
+            cpuid_exits: 0,
+            io_exits: 0,
+            msr_exits: 0,
+            ept_violations: 0,
+            hlt_exits: 0,
+            unknown_exits: 0,
+            uart_bytes: 0,
+            uart_lines: 0,
+            failure_reason: 0,
+            last_exit_reason: 0,
+            first_unsupported_port: LINUX_FIRST_UNSUPPORTED_NONE,
+            first_unsupported_msr: LINUX_FIRST_UNSUPPORTED_NONE,
+            first_unknown_exit: LINUX_FIRST_UNSUPPORTED_NONE,
+        }
+    }
+
+    fn record_exit(&mut self, exitcode: u64) {
+        self.exit_count += 1;
+        self.last_exit_reason = exitcode;
+        match exitcode {
+            SVM_EXIT_CPUID => self.cpuid_exits += 1,
+            SVM_EXIT_IOIO => self.io_exits += 1,
+            SVM_EXIT_MSR => self.msr_exits += 1,
+            SVM_EXIT_NPF => self.ept_violations += 1,
+            SVM_EXIT_HLT => self.hlt_exits += 1,
+            _ => {
+                self.unknown_exits += 1;
+                self.record_first_unknown_exit(exitcode);
+            }
+        }
+    }
+
+    fn record_uart_event(&mut self, had_output: bool, has_output: bool, event: SvmLinuxUartEvent) {
+        if event.byte_emitted {
+            self.uart_bytes += 1;
+        }
+        if event.line_flushed {
+            self.uart_lines += 1;
+        }
+        self.linux_version_seen |= event.linux_version_seen;
+        self.init_reached |= event.init_reached;
+        self.guest_panic_seen |= event.panic_seen;
+        if !had_output && has_output {
+            self.uart_output_seen = true;
+        }
+    }
+
+    fn fail(&mut self, reason: u64) {
+        if self.failure_reason == 0 {
+            self.failure_reason = reason;
+        }
+    }
+
+    fn record_first_unsupported_port(&mut self, port: u16) {
+        if self.first_unsupported_port == LINUX_FIRST_UNSUPPORTED_NONE {
+            self.first_unsupported_port = port as u64 + 1;
+        }
+    }
+
+    fn record_first_unsupported_msr(&mut self, msr: u32) {
+        if self.first_unsupported_msr == LINUX_FIRST_UNSUPPORTED_NONE {
+            self.first_unsupported_msr = msr as u64 + 1;
+        }
+    }
+
+    fn record_first_unknown_exit(&mut self, exitcode: u64) {
+        if self.first_unknown_exit == LINUX_FIRST_UNSUPPORTED_NONE {
+            self.first_unknown_exit = exitcode + 1;
+        }
+    }
+
+    fn report(&self) -> crate::arch::x86_64::vmx::LinuxGuestSmokeReport {
+        crate::arch::x86_64::vmx::LinuxGuestSmokeReport {
+            result: self.result(),
+            payload_present: self.payload_present,
+            vm_entry_attempted: self.vm_entry_attempted,
+            vm_entry_failed: self.vm_entry_failed,
+            uart_output_seen: self.uart_output_seen,
+            linux_version_seen: self.linux_version_seen,
+            init_reached: self.init_reached,
+            guest_panic_seen: self.guest_panic_seen,
+            hlt_seen: self.hlt_seen,
+            exit_count: self.exit_count,
+            cpuid_exits: self.cpuid_exits,
+            io_exits: self.io_exits,
+            msr_exits: self.msr_exits,
+            ept_violations: self.ept_violations,
+            hlt_exits: self.hlt_exits,
+            unknown_exits: self.unknown_exits,
+            uart_bytes: self.uart_bytes,
+            uart_lines: self.uart_lines,
+            failure_reason: self.failure_reason,
+            last_exit_reason: self.last_exit_reason,
+            first_unsupported_port: svm_decode_first_marker(self.first_unsupported_port),
+            first_unsupported_msr: svm_decode_first_marker(self.first_unsupported_msr),
+            first_unknown_exit: svm_decode_first_marker(self.first_unknown_exit),
+        }
+    }
+
+    fn result(&self) -> crate::arch::x86_64::vmx::LinuxGuestResult {
+        use crate::arch::x86_64::vmx::LinuxGuestResult;
+
+        if !self.payload_present {
+            return LinuxGuestResult::PayloadMissing;
+        }
+        if self.vm_entry_failed {
+            return LinuxGuestResult::VmEntryFailure;
+        }
+        if self.init_reached {
+            return LinuxGuestResult::InitReached;
+        }
+        if self.guest_panic_seen {
+            return LinuxGuestResult::GuestPanic;
+        }
+        match self.failure_reason {
+            LINUX_FAIL_EXIT_LIMIT => LinuxGuestResult::ExitLimitReached,
+            LINUX_FAIL_BAD_NPT => LinuxGuestResult::EptViolation,
+            LINUX_FAIL_MSR => LinuxGuestResult::UnsupportedMsr,
+            LINUX_FAIL_BAD_IO => LinuxGuestResult::UnsupportedPort,
+            LINUX_FAIL_UNKNOWN_EXIT => LinuxGuestResult::UnknownExit,
+            _ if self.hlt_seen => LinuxGuestResult::Halted,
+            _ if self.linux_version_seen => LinuxGuestResult::LinuxVersionSeen,
+            _ if self.uart_output_seen => LinuxGuestResult::FirstUartByte,
+            _ => LinuxGuestResult::Stopped,
+        }
+    }
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+#[derive(Debug, Clone, Copy)]
+struct SvmCpuidResult {
+    eax: u32,
+    ebx: u32,
+    ecx: u32,
+    edx: u32,
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn prepare_vmcb_linux_guest(
+    vmcb: &mut VmcbPage,
+    caps: SvmCapabilities,
+    guest: &SvmLinuxGuest,
+) -> Result<(), SvmError> {
+    if !caps.features.nested_paging {
+        return Err(SvmError::MissingCapability("np"));
+    }
+    if guest.iopm.bytes < 3 * PAGE_SIZE as usize {
+        return Err(SvmError::BadBitmap("svm-linux-iopm"));
+    }
+    if guest.msrpm.bytes < 2 * PAGE_SIZE as usize {
+        return Err(SvmError::BadBitmap("svm-linux-msrpm"));
+    }
+
+    let layout = guest.layout();
+    vmcb.zero();
+    crate::serial_println!("[SVM][LINUX] VMCB zeroed for Linux guest");
+
+    vmcb.set_intercepts_basic()?;
+    vmcb.set_asid(LINUX_ASID)?;
+    vmcb.set_iopm_base(guest.iopm.phys.as_u64())?;
+    vmcb.set_msrpm_base(guest.msrpm.phys.as_u64())?;
+    vmcb.write_u64(VMCB_CONTROL_TSC_OFFSET, 0)?;
+    vmcb.set_tlb_control(0)?;
+    vmcb.set_int_control(0)?;
+    vmcb.set_nested_paging(true, guest.npt.ncr3())?;
+    if caps.features.vmcb_clean {
+        vmcb.write_u32(VMCB_CONTROL_CLEAN_BITS, 0)?;
+    }
+
+    vmcb.set_guest_cr0(CR0_PE | CR0_ET | CR0_NE)?;
+    vmcb.set_guest_cr3(0)?;
+    vmcb.set_guest_cr4(CR4_MCE)?;
+    vmcb.set_guest_dr6(DR6_RESET)?;
+    vmcb.set_guest_dr7(DR7_RESET)?;
+    vmcb.set_guest_cpl(0)?;
+    vmcb.set_guest_efer(0)?;
+    vmcb.set_guest_rip(layout.code32_entry)?;
+    vmcb.set_guest_rsp(layout.stack_top_gpa)?;
+    vmcb.set_guest_rflags(GUEST_RFLAGS_RESERVED)?;
+    vmcb.set_guest_rax(0)?;
+    vmcb.set_guest_cr2(0)?;
+    vmcb.set_guest_pat(DEFAULT_PAT)?;
+    vmcb.set_guest_segments_protected_flat32()?;
+
+    crate::serial_println!(
+        "[SVM][LINUX] VMCB prepared: asid={} rip={:#x} rsp={:#x} boot_params={:#x} mode=protected32 npt=true ncr3={:#x}",
+        LINUX_ASID,
+        layout.code32_entry,
+        layout.stack_top_gpa,
+        layout.boot_params_gpa,
+        guest.npt.ncr3()
+    );
+    vmcb.log_smoke_entry_state()?;
+    Ok(())
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn run_svm_linux_guest(
+    vmcb: &mut VmcbPage,
+    caps: SvmCapabilities,
+    host_save_pa: u64,
+    guest: &mut SvmLinuxGuest,
+) -> Result<crate::arch::x86_64::vmx::LinuxGuestSmokeReport, SvmError> {
+    let layout = guest.layout();
+    let mut frame = SvmExitFrame::zeroed();
+    frame.rsi = layout.boot_params_gpa;
+    frame.rdi = layout.boot_params_gpa;
+
+    let mut state = SvmLinuxRunState::new(true, true);
+    for exit_index in 0..LINUX_MAX_EXITS {
+        vmcb.set_guest_rax(frame.rax)?;
+        if exit_index == 0 || LINUX_GUEST_DEBUG {
+            crate::serial_println!(
+                "[SVM][LINUX] VMRUN enter index={} vmcb={:#x} host_save={:#x} boot_params={:#x}",
+                exit_index,
+                vmcb.phys(),
+                host_save_pa,
+                layout.boot_params_gpa
+            );
+        }
+        let _status = unsafe { svm_vmrun_stub(vmcb.phys(), host_save_pa, &mut frame) };
+        frame.rax = vmcb.read_u64(VMCB_SAVE_RAX)?;
+
+        let snapshot = SvmExitSnapshot::read(vmcb)?;
+        state.record_exit(snapshot.exitcode);
+        if LINUX_GUEST_DEBUG || state.exit_count <= 8 {
+            snapshot.log();
+        }
+
+        let resume = match snapshot.exitcode {
+            SVM_EXIT_CPUID => handle_svm_linux_cpuid_exit(vmcb, &mut frame, snapshot)?,
+            SVM_EXIT_IOIO => {
+                handle_svm_linux_ioio_exit(vmcb, guest, &mut frame, snapshot, &mut state)?
+            }
+            SVM_EXIT_MSR => {
+                handle_svm_linux_msr_exit(vmcb, guest, &mut frame, snapshot, &mut state)?
+            }
+            SVM_EXIT_NPF => {
+                handle_svm_linux_npf_exit(guest, snapshot, &mut state);
+                false
+            }
+            SVM_EXIT_HLT => {
+                state.hlt_seen = true;
+                crate::serial_println!("[SVM][LINUX] HLT exit rip={:#x}", snapshot.rip);
+                false
+            }
+            SVM_EXIT_SHUTDOWN => {
+                crate::serial_println!(
+                    "[SVM][LINUX] shutdown exit: exitinfo1={:#x} exitinfo2={:#x} rip={:#x} nrip={:#x}",
+                    snapshot.exitinfo1,
+                    snapshot.exitinfo2,
+                    snapshot.rip,
+                    snapshot.nrip
+                );
+                state.fail(LINUX_FAIL_UNKNOWN_EXIT);
+                false
+            }
+            SVM_EXIT_INVALID => {
+                crate::serial_println!(
+                    "[SVM][LINUX] VMRUN invalid: exitinfo1={:#x} exitinfo2={:#x} rip={:#x} nrip={:#x}",
+                    snapshot.exitinfo1,
+                    snapshot.exitinfo2,
+                    snapshot.rip,
+                    snapshot.nrip
+                );
+                state.vm_entry_failed = true;
+                state.fail(LINUX_FAIL_UNKNOWN_EXIT);
+                false
+            }
+            exitcode => {
+                crate::serial_println!(
+                    "[SVM][LINUX] unknown exit: exitcode={:#x} exitinfo1={:#x} exitinfo2={:#x} rip={:#x} nrip={:#x}",
+                    exitcode,
+                    snapshot.exitinfo1,
+                    snapshot.exitinfo2,
+                    snapshot.rip,
+                    snapshot.nrip
+                );
+                state.fail(LINUX_FAIL_UNKNOWN_EXIT);
+                false
+            }
+        };
+
+        if !resume || state.init_reached || state.guest_panic_seen {
+            break;
+        }
+
+        if state.exit_count >= LINUX_MAX_EXITS {
+            state.fail(LINUX_FAIL_EXIT_LIMIT);
+            break;
+        }
+    }
+
+    if state.exit_count >= LINUX_MAX_EXITS && state.failure_reason == 0 {
+        state.fail(LINUX_FAIL_EXIT_LIMIT);
+    }
+
+    let report = state.report();
+    crate::serial_println!(
+        "[SVM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} npf={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} last_exit={:#x}",
+        report.result,
+        report.exit_count,
+        report.cpuid_exits,
+        report.io_exits,
+        report.msr_exits,
+        report.ept_violations,
+        report.hlt_exits,
+        report.unknown_exits,
+        report.uart_bytes,
+        report.uart_lines,
+        report.failure_reason,
+        report.last_exit_reason
+    );
+    let _ = caps;
+    Ok(report)
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn handle_svm_linux_cpuid_exit(
+    vmcb: &mut VmcbPage,
+    frame: &mut SvmExitFrame,
+    snapshot: SvmExitSnapshot,
+) -> Result<bool, SvmError> {
+    let leaf = frame.rax as u32;
+    let subleaf = frame.rcx as u32;
+    let result = svm_emulate_linux_cpuid(leaf, subleaf);
+    frame.rax = result.eax as u64;
+    frame.rbx = result.ebx as u64;
+    frame.rcx = result.ecx as u64;
+    frame.rdx = result.edx as u64;
+    if LINUX_GUEST_DEBUG {
+        crate::serial_println!(
+            "[SVM][LINUX][DBG] CPUID leaf={:#x} subleaf={:#x} -> eax={:#x} ebx={:#x} ecx={:#x} edx={:#x}",
+            leaf,
+            subleaf,
+            result.eax,
+            result.ebx,
+            result.ecx,
+            result.edx
+        );
+    }
+    advance_svm_linux_guest_rip(vmcb, snapshot, "cpuid")?;
+    Ok(true)
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn handle_svm_linux_ioio_exit(
+    vmcb: &mut VmcbPage,
+    guest: &mut SvmLinuxGuest,
+    frame: &mut SvmExitFrame,
+    snapshot: SvmExitSnapshot,
+    state: &mut SvmLinuxRunState,
+) -> Result<bool, SvmError> {
+    let Ok(io) = SvmIoioExit::decode(snapshot.exitinfo1) else {
+        state.fail(LINUX_FAIL_BAD_IO);
+        crate::serial_println!(
+            "[SVM][LINUX] bad IOIO decode exitinfo1={:#x} rip={:#x}",
+            snapshot.exitinfo1,
+            snapshot.rip
+        );
+        return Ok(false);
+    };
+
+    if io.is_string || io.is_rep {
+        state.fail(LINUX_FAIL_BAD_IO);
+        state.record_first_unsupported_port(io.port);
+        crate::serial_println!(
+            "[SVM][LINUX] unsupported string/rep IO port={:#x} in={} size={} rip={:#x}",
+            io.port,
+            io.is_input,
+            io.size,
+            snapshot.rip
+        );
+        return Ok(false);
+    }
+
+    if LINUX_GUEST_DEBUG {
+        crate::serial_println!(
+            "[SVM][LINUX][DBG] IO {} port={:#x} size={} value={:#x} rip={:#x}",
+            if io.is_input { "in" } else { "out" },
+            io.port,
+            io.size,
+            io.value_from_rax(frame.rax),
+            snapshot.rip
+        );
+    }
+
+    let mut stop_after_emulation = false;
+    match io.port {
+        UART_COM1_BASE..=UART_COM1_LAST if io.size == 1 => {
+            let offset = io.port - UART_COM1_BASE;
+            if io.is_input {
+                let value = guest.uart.read(offset);
+                io.write_rax(&mut frame.rax, value as u32);
+            } else {
+                let value = io.value_from_rax(frame.rax) as u8;
+                let had_output = guest.uart.has_output();
+                let event = guest.uart.write(offset, value);
+                state.record_uart_event(had_output, guest.uart.has_output(), event);
+                if !had_output && guest.uart.has_output() {
+                    crate::serial_println!("[SVM][UART][first-byte] {:#04x}", value);
+                }
+                if event.init_reached {
+                    crate::serial_println!("[SVM][LINUX] /init marker reached via UART");
+                    stop_after_emulation = true;
+                }
+                if event.panic_seen {
+                    crate::serial_println!("[SVM][LINUX] panic/oops marker seen via UART");
+                    stop_after_emulation = true;
+                }
+            }
+        }
+        IO_PORT_POST_DELAY => {
+            if io.is_input {
+                io.write_rax(&mut frame.rax, 0);
+            }
+        }
+        _ if guest.emulate_pio(io, frame) => {}
+        _ => {
+            state.fail(LINUX_FAIL_BAD_IO);
+            state.record_first_unsupported_port(io.port);
+            crate::serial_println!(
+                "[SVM][LINUX] unsupported IO port={:#x} in={} size={} rip={:#x} nrip={:#x}",
+                io.port,
+                io.is_input,
+                io.size,
+                snapshot.rip,
+                snapshot.nrip
+            );
+            return Ok(false);
+        }
+    }
+
+    advance_svm_linux_guest_rip(vmcb, snapshot, "ioio")?;
+    Ok(!stop_after_emulation)
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn handle_svm_linux_msr_exit(
+    vmcb: &mut VmcbPage,
+    guest: &mut SvmLinuxGuest,
+    frame: &mut SvmExitFrame,
+    snapshot: SvmExitSnapshot,
+    state: &mut SvmLinuxRunState,
+) -> Result<bool, SvmError> {
+    let msr = frame.rcx as u32;
+    let is_write = (snapshot.exitinfo1 & 1) != 0;
+    let ok = if is_write {
+        let value = ((frame.rdx & 0xffff_ffff) << 32) | (frame.rax & 0xffff_ffff);
+        let emulated = guest.write_msr(vmcb, msr, value);
+        if LINUX_GUEST_DEBUG {
+            crate::serial_println!(
+                "[SVM][LINUX][DBG] WRMSR msr={:#x} value={:#x} emulated={} rip={:#x}",
+                msr,
+                value,
+                emulated,
+                snapshot.rip
+            );
+        }
+        emulated
+    } else {
+        match guest.read_msr(msr) {
+            Some(value) => {
+                frame.rax = (frame.rax & !0xffff_ffff) | (value & 0xffff_ffff);
+                frame.rdx = (frame.rdx & !0xffff_ffff) | ((value >> 32) & 0xffff_ffff);
+                if LINUX_GUEST_DEBUG {
+                    crate::serial_println!(
+                        "[SVM][LINUX][DBG] RDMSR msr={:#x} value={:#x} rip={:#x}",
+                        msr,
+                        value,
+                        snapshot.rip
+                    );
+                }
+                true
+            }
+            None => false,
+        }
+    };
+
+    if !ok {
+        state.fail(LINUX_FAIL_MSR);
+        state.record_first_unsupported_msr(msr);
+        crate::serial_println!(
+            "[SVM][LINUX] unsupported {}MSR msr={:#x} exitinfo1={:#x} rip={:#x} nrip={:#x}",
+            if is_write { "WR" } else { "RD" },
+            msr,
+            snapshot.exitinfo1,
+            snapshot.rip,
+            snapshot.nrip
+        );
+        return Ok(false);
+    }
+
+    advance_svm_linux_guest_rip(vmcb, snapshot, "msr")?;
+    Ok(true)
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn handle_svm_linux_npf_exit(
+    guest: &SvmLinuxGuest,
+    snapshot: SvmExitSnapshot,
+    state: &mut SvmLinuxRunState,
+) {
+    let gpa = snapshot.exitinfo2;
+    let layout = guest.layout();
+    state.fail(LINUX_FAIL_BAD_NPT);
+    crate::serial_println!(
+        "[SVM][LINUX] nested page fault gpa={:#x} error={:#x} rip={:#x} nrip={:#x}",
+        gpa,
+        snapshot.exitinfo1,
+        snapshot.rip,
+        snapshot.nrip
+    );
+    if gpa < layout.ram_bytes && guest.npt.translate(gpa).is_some() {
+        crate::serial_println!(
+            "[SVM][LINUX] NPF inside mapped guest RAM; stopping for investigation"
+        );
+    } else if gpa >= layout.ram_bytes {
+        crate::serial_println!(
+            "[SVM][LINUX] NPF outside delegated RAM: gpa={:#x} ram_bytes={:#x}",
+            gpa,
+            layout.ram_bytes
+        );
+    }
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn advance_svm_linux_guest_rip(
+    vmcb: &mut VmcbPage,
+    snapshot: SvmExitSnapshot,
+    label: &'static str,
+) -> Result<(), SvmError> {
+    if snapshot.nrip == 0 || snapshot.nrip == snapshot.rip {
+        crate::serial_println!(
+            "[SVM][LINUX] invalid nRIP for {}: rip={:#x} nrip={:#x}; no Linux byte-advance fallback",
+            label,
+            snapshot.rip,
+            snapshot.nrip
+        );
+        return Err(SvmError::MissingCapability("nrips"));
+    }
+    vmcb.set_guest_rip(snapshot.nrip)
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn svm_emulate_linux_cpuid(leaf: u32, subleaf: u32) -> SvmCpuidResult {
+    match leaf {
+        0x0000_0000 => {
+            let vendor = b"VeridianVM  ";
+            SvmCpuidResult {
+                eax: 0x0000_0007,
+                ebx: u32::from_le_bytes([vendor[0], vendor[1], vendor[2], vendor[3]]),
+                edx: u32::from_le_bytes([vendor[4], vendor[5], vendor[6], vendor[7]]),
+                ecx: u32::from_le_bytes([vendor[8], vendor[9], vendor[10], vendor[11]]),
+            }
+        }
+        0x0000_0001 => {
+            let host = core::arch::x86_64::__cpuid_count(leaf, subleaf);
+            let edx_allowed = (1 << 0)
+                | (1 << 3)
+                | (1 << 4)
+                | (1 << 5)
+                | (1 << 6)
+                | (1 << 8)
+                | (1 << 13)
+                | (1 << 15)
+                | (1 << 16)
+                | (1 << 19)
+                | (1 << 23)
+                | (1 << 24)
+                | (1 << 25)
+                | (1 << 26);
+            let ecx_allowed = (1 << 0) | (1 << 13);
+            SvmCpuidResult {
+                eax: host.eax,
+                ebx: 0,
+                ecx: (host.ecx & ecx_allowed) | (1 << 31),
+                edx: host.edx & edx_allowed,
+            }
+        }
+        0x0000_0007 => SvmCpuidResult {
+            eax: 0,
+            ebx: 0,
+            ecx: 0,
+            edx: 0,
+        },
+        0x8000_0000 => SvmCpuidResult {
+            eax: 0x8000_0004,
+            ebx: 0,
+            ecx: 0,
+            edx: 0,
+        },
+        0x8000_0001 => {
+            let host = core::arch::x86_64::__cpuid_count(leaf, subleaf);
+            let edx_allowed = (1 << 11) | (1 << 20) | (1 << 29);
+            SvmCpuidResult {
+                eax: 0,
+                ebx: 0,
+                ecx: host.ecx & 1,
+                edx: (host.edx & edx_allowed) | (1 << 29),
+            }
+        }
+        0x8000_0002 => svm_cpuid_brand_chunk(b"VeridianOS Linux"),
+        0x8000_0003 => svm_cpuid_brand_chunk(b" Guest CPU      "),
+        0x8000_0004 => svm_cpuid_brand_chunk(b"                "),
+        _ => SvmCpuidResult {
+            eax: 0,
+            ebx: 0,
+            ecx: 0,
+            edx: 0,
+        },
+    }
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn svm_cpuid_brand_chunk(bytes: &[u8; 16]) -> SvmCpuidResult {
+    SvmCpuidResult {
+        eax: u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]),
+        ebx: u32::from_le_bytes([bytes[4], bytes[5], bytes[6], bytes[7]]),
+        ecx: u32::from_le_bytes([bytes[8], bytes[9], bytes[10], bytes[11]]),
+        edx: u32::from_le_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]),
+    }
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn svm_cmos_value(index: u8) -> u8 {
+    match index {
+        0x00 => 0,
+        0x02 => 0,
+        0x04 => 0,
+        0x06 => 4,
+        0x07 => 1,
+        0x08 => 7,
+        0x09 => 26,
+        0x0a => 0x20,
+        0x0b => 0x06,
+        0x0c => 0,
+        0x0d => 0x80,
+        0x32 => 20,
+        _ => 0,
+    }
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn svm_pci_config_absent_value(size: u8) -> u32 {
+    match size {
+        1 => 0xff,
+        2 => 0xffff,
+        4 => 0xffff_ffff,
+        _ => 0,
+    }
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn svm_is_mtrr_msr(msr: u32) -> bool {
+    msr == IA32_MTRR_CAP
+        || msr == IA32_MTRR_DEF_TYPE
+        || (0x0000_0200..=0x0000_020f).contains(&msr)
+        || (0x0000_0250..=0x0000_026f).contains(&msr)
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn svm_decode_first_marker(value: u64) -> u64 {
+    if value == LINUX_FIRST_UNSUPPORTED_NONE {
+        0
+    } else {
+        value - 1
     }
 }
 
@@ -1702,6 +3092,21 @@ unsafe fn read_msr(msr: u32) -> u64 {
         asm!(
             "rdmsr",
             in("ecx") msr,
+            out("eax") low,
+            out("edx") high,
+            options(nostack, preserves_flags)
+        );
+    }
+    ((high as u64) << 32) | low as u64
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+unsafe fn read_tsc() -> u64 {
+    let low: u32;
+    let high: u32;
+    unsafe {
+        asm!(
+            "rdtsc",
             out("eax") low,
             out("edx") high,
             options(nostack, preserves_flags)

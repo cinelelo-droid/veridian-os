@@ -279,6 +279,8 @@ const BOOT_PARAMS_E820_TABLE_OFF: usize = 0x02d0;
 const BOOT_PARAMS_E820_ENTRY_SIZE: usize = 20;
 const E820_TYPE_RAM: u32 = 1;
 const E820_TYPE_RESERVED: u32 = 2;
+const INITRAMFS_NEWC_MAGIC: &[u8] = b"070701";
+const INITRAMFS_TRAILER: &[u8] = b"TRAILER!!!";
 const MOCK_BZIMAGE_SETUP_SECTS: usize = 4;
 const MOCK_BZIMAGE_PROTECTED_OFFSET: usize = (MOCK_BZIMAGE_SETUP_SECTS + 1) * 512;
 const MOCK_BZIMAGE: [u8; 4096] = {
@@ -1283,11 +1285,16 @@ impl BzImageHeader {
             return Err(VmxError::InvalidBzImage("missing protected-mode payload"));
         }
 
+        let code32_start = read_u32(image, BZ_CODE32_START_OFF);
+        if code32_start == 0 {
+            return Err(VmxError::InvalidBzImage("code32_start is zero"));
+        }
+
         Ok(Self {
             setup_sects,
             protocol_version,
             loadflags: image[BZ_LOADFLAGS_OFF],
-            code32_start: read_u32(image, BZ_CODE32_START_OFF),
+            code32_start,
             protected_mode_offset,
             protected_mode_size: image.len() - protected_mode_offset,
         })
@@ -1371,13 +1378,45 @@ fn validate_linux_payload(payload: LinuxPayload) -> Result<(), VmxError> {
     }
     match payload.source {
         LinuxPayloadSource::Embedded => match payload.initramfs {
-            Some(initramfs) if !initramfs.is_empty() => {}
-            Some(_) => return Err(VmxError::InvalidLinuxPayload("initramfs is empty")),
+            Some(initramfs) => validate_linux_initramfs(initramfs)?,
             None => return Err(VmxError::InvalidLinuxPayload("initramfs missing")),
         },
         LinuxPayloadSource::Mock => {}
     }
     Ok(())
+}
+
+fn validate_linux_initramfs(initramfs: &[u8]) -> Result<(), VmxError> {
+    if initramfs.is_empty() {
+        return Err(VmxError::InvalidLinuxPayload("initramfs is empty"));
+    }
+    if !initramfs.starts_with(INITRAMFS_NEWC_MAGIC) {
+        return Err(VmxError::InvalidLinuxPayload("initramfs is not newc"));
+    }
+    if !slice_contains(initramfs, INITRAMFS_TRAILER) {
+        return Err(VmxError::InvalidLinuxPayload(
+            "initramfs missing TRAILER!!!",
+        ));
+    }
+    Ok(())
+}
+
+fn slice_contains(haystack: &[u8], needle: &[u8]) -> bool {
+    if needle.is_empty() {
+        return true;
+    }
+    if haystack.len() < needle.len() {
+        return false;
+    }
+    let last = haystack.len() - needle.len();
+    let mut index = 0;
+    while index <= last {
+        if &haystack[index..index + needle.len()] == needle {
+            return true;
+        }
+        index += 1;
+    }
+    false
 }
 
 fn validate_linux_cmdline() -> Result<(), VmxError> {
@@ -1507,6 +1546,22 @@ impl PreparedLinuxGuest {
     pub fn layout(&self) -> LinuxGuestLayout {
         self.layout
     }
+
+    #[cfg(feature = "hypervisor-linux-smoke")]
+    pub fn map_all_svm_npt(
+        &self,
+        npt: &mut crate::arch::x86_64::svm::Npt,
+    ) -> Result<(), crate::arch::x86_64::svm::NptError> {
+        for region in self.memory.regions.iter() {
+            npt.map_range_4k(
+                region.gpa_start,
+                region.hpa_start,
+                region.len,
+                crate::arch::x86_64::svm::NptPerms::rwx(),
+            )?;
+        }
+        Ok(())
+    }
 }
 
 pub fn prepare_linux_guest() -> Result<PreparedLinuxGuest, VmxError> {
@@ -1530,6 +1585,22 @@ pub fn prepare_linux_guest() -> Result<PreparedLinuxGuest, VmxError> {
         Err(err) => return Err(err),
     };
     build_prepared_linux_guest(caps, LinuxPayload::mock())
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+pub fn prepare_real_linux_guest_for_backend() -> Result<PreparedLinuxGuest, VmxError> {
+    let caps = VmxCapabilities {
+        vmx: false,
+        revision_id: 0,
+        true_controls: false,
+        ept: true,
+        unrestricted_guest: false,
+        ept_4_level: true,
+        ept_write_back: true,
+        ept_ad_bits: false,
+    };
+    let payload = LinuxPayload::real().ok_or(VmxError::InvalidLinuxPayload("payload missing"))?;
+    build_prepared_linux_guest(caps, payload)
 }
 
 fn build_prepared_linux_guest(
