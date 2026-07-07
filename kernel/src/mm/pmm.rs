@@ -289,7 +289,13 @@ impl BuddyAllocator {
 
     /// Push a block onto the free list for the given order.
     fn push_free(&mut self, order: usize, addr: u64) {
+        if order >= MAX_ORDER {
+            return;
+        }
         let color = self.get_color(addr);
+        if color >= MAX_COLORS || color >= self.num_colors {
+            return;
+        }
         unsafe {
             let block = Self::phys_to_ptr::<FreeBlock>(addr);
             (*block).next = self.free_lists[color][order];
@@ -300,6 +306,9 @@ impl BuddyAllocator {
     /// Pop a block from the free list for the given order and color.
     /// Returns None if the list is empty.
     fn pop_free_from_color(&mut self, order: usize, color: usize) -> Option<u64> {
+        if order >= MAX_ORDER || color >= MAX_COLORS || color >= self.num_colors {
+            return None;
+        }
         let addr = self.free_lists[color][order];
         if addr == 0 {
             return None;
@@ -314,7 +323,13 @@ impl BuddyAllocator {
     /// Remove a specific block from the free list for the given order.
     /// Returns true if found and removed, false otherwise.
     fn remove_free(&mut self, order: usize, target: u64) -> bool {
+        if order >= MAX_ORDER {
+            return false;
+        }
         let color = self.get_color(target);
+        if color >= MAX_COLORS || color >= self.num_colors {
+            return false;
+        }
         if self.free_lists[color][order] == 0 {
             return false;
         }

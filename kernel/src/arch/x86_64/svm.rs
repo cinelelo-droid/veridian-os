@@ -71,6 +71,7 @@ const VMCB_CONTROL_EXITCODE: usize = 0x070;
 const VMCB_CONTROL_EXITINFO1: usize = 0x078;
 const VMCB_CONTROL_EXITINFO2: usize = 0x080;
 const VMCB_CONTROL_EXITINTINFO: usize = 0x088;
+const VMCB_CONTROL_EVENTINJ: usize = 0x0A8;
 const VMCB_CONTROL_NP_ENABLE: usize = 0x090;
 const VMCB_CONTROL_N_CR3: usize = 0x0b0;
 const VMCB_CONTROL_CLEAN_BITS: usize = 0x0c0;
@@ -89,6 +90,7 @@ const VMCB_SAVE_IDTR: usize = 0x480;
 const VMCB_SAVE_TR: usize = 0x490;
 const VMCB_SAVE_CPL: usize = 0x4cb;
 const VMCB_SAVE_EFER: usize = 0x4d0;
+const VMCB_SAVE_KERNEL_GS_BASE: usize = 0x508;
 const VMCB_SAVE_CR4: usize = 0x548;
 const VMCB_SAVE_CR3: usize = 0x550;
 const VMCB_SAVE_CR0: usize = 0x558;
@@ -148,12 +150,33 @@ const SMOKE_GUEST_CODE: [u8; 12] = [
 const LINUX_ASID: u32 = 2;
 const LINUX_MAX_EXITS: u64 = 100_000;
 const LINUX_GUEST_DEBUG: bool = cfg!(feature = "linux-guest-debug");
+const LINUX_GUEST_PML4_TRACE: bool = false;
 const LINUX_FAIL_UNKNOWN_EXIT: u64 = 0x100;
 const LINUX_FAIL_BAD_IO: u64 = 0x101;
 const LINUX_FAIL_BAD_NPT: u64 = 0x102;
 const LINUX_FAIL_MSR: u64 = 0x103;
 const LINUX_FAIL_EXIT_LIMIT: u64 = 0x104;
+const LINUX_FAIL_UD_BEFORE_VERSION: u64 = 0x105;
+const LINUX_FAIL_PRE_VMRUN_STEP: u64 = 0x1170_0000;
+const LINUX_GUEST_CONTINUE_AFTER_HLT: bool = false;
 const LINUX_FIRST_UNSUPPORTED_NONE: u64 = 0;
+const LINUX_FIRST_MARKER_OVERFLOW: u64 = u64::MAX;
+
+fn svm_encode_first_marker(value: u64) -> u64 {
+    match value.checked_add(1) {
+        Some(marker) => marker,
+        None => LINUX_FIRST_MARKER_OVERFLOW,
+    }
+}
+const SVM_LINUX_STEP_BASE_INIT_DONE: u8 = 1;
+const SVM_LINUX_STEP_ENTER_PAYLOAD_PREP: u8 = 2;
+const SVM_LINUX_STEP_ENTER_NPT_ALLOC: u8 = 8;
+const SVM_LINUX_STEP_NPT_ROOT_ALLOCATED: u8 = 9;
+const SVM_LINUX_STEP_ENTER_NPT_MAP: u8 = 10;
+const SVM_LINUX_STEP_NPT_MAP_OK: u8 = 11;
+const SVM_LINUX_STEP_ENTER_VMCB_CONFIG: u8 = 12;
+const SVM_LINUX_STEP_VMCB_CONFIG_OK: u8 = 13;
+const SVM_LINUX_STEP_ENTER_VMRUN: u8 = 14;
 const LINUX_VERSION_MARKER: &[u8] = b"Linux version";
 const LINUX_INIT_MARKER: &[u8] = b"VeridianOS Linux guest init reached";
 const LINUX_PANIC_MARKER: &[u8] = b"Kernel panic";
@@ -189,7 +212,20 @@ const PS2_STATUS_CMD: u16 = 0x0064;
 const PCI_CONFIG_ADDRESS: u16 = 0x0cf8;
 const PCI_CONFIG_DATA_FIRST: u16 = 0x0cfc;
 const PCI_CONFIG_DATA_LAST: u16 = 0x0cff;
+const SVM_EXIT_CR14_WRITE: u64 = 0x2e;
+const SVM_EXIT_CR15_READ: u64 = 0x2f;
+const SVM_EXIT_CR15_WRITE: u64 = 0x30;
 
+const SVM_EXIT_EXCP_BASE: u64 = 0x40;
+const SVM_EXIT_EXCP_DB: u64 = SVM_EXIT_EXCP_BASE + 1;
+const SVM_EXIT_EXCP_UD: u64 = SVM_EXIT_EXCP_BASE + 6;
+const SVM_EXIT_EXCP_DF: u64 = SVM_EXIT_EXCP_BASE + 8;
+const SVM_EXIT_EXCP_GP: u64 = SVM_EXIT_EXCP_BASE + 13;
+const SVM_EXIT_EXCP_PF: u64 = SVM_EXIT_EXCP_BASE + 14;
+
+const SVM_EXIT_INTR: u64 = 0x60;
+const SVM_EXIT_NMI: u64 = 0x61;
+const SVM_EXIT_SMI: u64 = 0x62;
 const SVM_EXIT_CPUID: u64 = 0x072;
 const SVM_EXIT_HLT: u64 = 0x078;
 const SVM_EXIT_IOIO: u64 = 0x07b;
@@ -244,6 +280,10 @@ pub enum SvmError {
     ShutdownExit,
     VmrunNotImplemented,
     NotImplemented(&'static str),
+    BadHostSave,
+    BadAsid,
+    BadNptRoot,
+    BadCr0,
     #[cfg(feature = "hypervisor-linux-smoke")]
     LinuxPrep(crate::arch::x86_64::vmx::VmxError),
 }
@@ -335,6 +375,17 @@ pub struct SvmExitFrame {
     pub r13: u64,
     pub r14: u64,
     pub r15: u64,
+    pub debug_loaded_gs_base_before_vmrun: u64,
+    pub debug_host_save_pa_used: u64,
+    pub debug_guest_vmload_pa_used: u64,
+    pub debug_guest_vmrun_pa_used: u64,
+    pub debug_guest_vmsave_pa_used: u64,
+    pub debug_host_vmload_pa_used: u64,
+    pub debug_loaded_fs_base_before_vmrun: u64,
+    pub debug_loaded_kernel_gs_base_before_vmrun: u64,
+    pub debug_forced_fs: u64,
+    pub debug_forced_gs: u64,
+    pub debug_forced_kernel_gs: u64,
 }
 
 impl SvmExitFrame {
@@ -355,6 +406,17 @@ impl SvmExitFrame {
             r13: 0,
             r14: 0,
             r15: 0,
+            debug_loaded_gs_base_before_vmrun: 0,
+            debug_host_save_pa_used: 0,
+            debug_guest_vmload_pa_used: 0,
+            debug_guest_vmrun_pa_used: 0,
+            debug_guest_vmsave_pa_used: 0,
+            debug_host_vmload_pa_used: 0,
+            debug_loaded_fs_base_before_vmrun: 0,
+            debug_loaded_kernel_gs_base_before_vmrun: 0,
+            debug_forced_fs: 0,
+            debug_forced_gs: 0,
+            debug_forced_kernel_gs: 0,
         }
     }
 }
@@ -457,6 +519,10 @@ impl NptPerms {
 
     const fn union(self, other: Self) -> Self {
         Self(self.0 | other.0)
+    }
+
+    pub const fn ro() -> Self {
+        Self::READ
     }
 
     pub const fn rx() -> Self {
@@ -820,15 +886,12 @@ impl SvmExitSnapshot {
     }
 
     fn log(self) {
-        crate::serial_println!(
-            "[SVM] #VMEXIT exitcode={:#x} exitinfo1={:#x} exitinfo2={:#x} exitintinfo={:#x} rip={:#x} nrip={:#x}",
-            self.exitcode,
-            self.exitinfo1,
-            self.exitinfo2,
-            self.exitintinfo,
-            self.rip,
-            self.nrip
-        );
+        crate::serial_println!("[SVM] #VMEXIT exitcode={}", self.exitcode);
+        crate::serial_println!("[SVM]  exitinfo1={}", self.exitinfo1);
+        crate::serial_println!("[SVM]  exitinfo2={}", self.exitinfo2);
+        crate::serial_println!("[SVM]  exitintinfo={}", self.exitintinfo);
+        crate::serial_println!("[SVM]  rip={}", self.rip);
+        crate::serial_println!("[SVM]  nrip={}", self.nrip);
     }
 }
 
@@ -897,8 +960,15 @@ impl VmcbPage {
         let vmcb = Self {
             page: SvmPage::new_zeroed("svm-vmcb")?,
         };
-        crate::serial_println!("[SVM] VMCB allocated pa={:#x}", vmcb.phys());
-        crate::serial_println!("[SVM] VMCB zeroed");
+        #[cfg(not(feature = "hypervisor-linux-smoke"))]
+        {
+            crate::serial_println!("[SVM] VMCB allocated pa={:#x}", vmcb.phys());
+            crate::serial_println!("[SVM] VMCB zeroed");
+        }
+        #[cfg(feature = "hypervisor-linux-smoke")]
+        {
+            crate::serial_println!("[LSVM7]");
+        }
         Ok(vmcb)
     }
 
@@ -965,16 +1035,23 @@ impl VmcbPage {
         self.write_u16(VMCB_CONTROL_INTERCEPT_CR_WRITE, 0)?;
         self.write_u16(VMCB_CONTROL_INTERCEPT_DR_READ, 0)?;
         self.write_u16(VMCB_CONTROL_INTERCEPT_DR_WRITE, 0)?;
-        self.write_u32(VMCB_CONTROL_INTERCEPT_EXCEPTIONS, 0)?;
-        self.write_u64(
-            VMCB_CONTROL_INTERCEPT_MISC1,
-            SVM_INTERCEPT_CPUID
-                | SVM_INTERCEPT_HLT
-                | SVM_INTERCEPT_IOIO
-                | SVM_INTERCEPT_MSR
-                | SVM_INTERCEPT_SHUTDOWN
-                | SVM_INTERCEPT_VMRUN,
-        )
+        let exceptions = (1 << 6) | (1 << 8) | (1 << 13); // Removed (1 << 14) which is #PF
+        self.write_u32(VMCB_CONTROL_INTERCEPT_EXCEPTIONS, exceptions)?;
+        crate::serial::serial_write_raw_lit(b"[TC0]\n");
+        
+        // INSTR1 at 0x00C
+        // Bit 18 = CPUID, Bit 24 = HLT, Bit 27 = IOIO, Bit 28 = MSR, Bit 31 = SHUTDOWN
+        let instr1 = (1 << 18) | (1 << 24) | (1 << 27) | (1 << 28) | (1 << 31);
+        self.write_u32(0x00c, instr1)?;
+        
+        // INSTR2 at 0x010
+        // Bit 0 = VMRUN, Bit 1 = VMMCALL
+        self.write_u32(0x010, 1 | 2)?;
+        
+        // INSTR3 at 0x014
+        self.write_u32(0x014, 0)?;
+        
+        Ok(())
     }
 
     pub fn set_asid(&mut self, asid: u32) -> Result<(), SvmError> {
@@ -1210,43 +1287,36 @@ impl VmcbPage {
         self.read_u64(VMCB_CONTROL_NRIP)
     }
 
+    pub fn mark_all_clean_bits_dirty(&mut self) -> Result<(), SvmError> {
+        self.write_u32(VMCB_CONTROL_CLEAN_BITS, 0)
+    }
+
     fn log_smoke_entry_state(&self) -> Result<(), SvmError> {
-        crate::serial_println!(
-            "[SVM] VMCB entry state: asid={} tlb_ctl={:#x} int_ctl={:#x} nested_ctl={:#x} ncr3={:#x} clean={:#x} iopm={:#x} msrpm={:#x}",
-            self.read_u32(VMCB_CONTROL_ASID)?,
-            self.read_u8(VMCB_CONTROL_TLB_CONTROL)?,
-            self.read_u32(VMCB_CONTROL_INT_CTL)?,
-            self.read_u64(VMCB_CONTROL_NP_ENABLE)?,
-            self.read_u64(VMCB_CONTROL_N_CR3)?,
-            self.read_u32(VMCB_CONTROL_CLEAN_BITS)?,
-            self.read_u64(VMCB_CONTROL_IOPM_BASE_PA)?,
-            self.read_u64(VMCB_CONTROL_MSRPM_BASE_PA)?
-        );
-        crate::serial_println!(
-            "[SVM] VMCB guest state: rip={:#x} rsp={:#x} rflags={:#x} cr0={:#x} cr3={:#x} cr4={:#x} efer={:#x} cpl={} pat={:#x}",
-            self.read_u64(VMCB_SAVE_RIP)?,
-            self.read_u64(VMCB_SAVE_RSP)?,
-            self.read_u64(VMCB_SAVE_RFLAGS)?,
-            self.read_u64(VMCB_SAVE_CR0)?,
-            self.read_u64(VMCB_SAVE_CR3)?,
-            self.read_u64(VMCB_SAVE_CR4)?,
-            self.read_u64(VMCB_SAVE_EFER)?,
-            self.read_u8(VMCB_SAVE_CPL)?,
-            self.read_u64(VMCB_SAVE_G_PAT)?
-        );
-        crate::serial_println!(
-            "[SVM] VMCB segments: cs={:#x}/{:#x} ds={:#x}/{:#x} ss={:#x}/{:#x} tr={:#x}/{:#x} ldtr={:#x}/{:#x}",
-            self.read_u16(VMCB_SAVE_CS)?,
-            self.read_u16(VMCB_SAVE_CS + 0x2)?,
-            self.read_u16(VMCB_SAVE_DS)?,
-            self.read_u16(VMCB_SAVE_DS + 0x2)?,
-            self.read_u16(VMCB_SAVE_SS)?,
-            self.read_u16(VMCB_SAVE_SS + 0x2)?,
-            self.read_u16(VMCB_SAVE_TR)?,
-            self.read_u16(VMCB_SAVE_TR + 0x2)?,
-            self.read_u16(VMCB_SAVE_LDTR)?,
-            self.read_u16(VMCB_SAVE_LDTR + 0x2)?
-        );
+        crate::serial_println!("[SVM] VMCB entry state:");
+        crate::serial_println!("[SVM]  asid={}", self.read_u32(VMCB_CONTROL_ASID)?);
+        crate::serial_println!("[SVM]  tlb_ctl={}", self.read_u8(VMCB_CONTROL_TLB_CONTROL)?);
+        crate::serial_println!("[SVM]  int_ctl={}", self.read_u32(VMCB_CONTROL_INT_CTL)?);
+        crate::serial_println!("[SVM]  nested_ctl={}", self.read_u64(VMCB_CONTROL_NP_ENABLE)?);
+        crate::serial_println!("[SVM]  ncr3={}", self.read_u64(VMCB_CONTROL_N_CR3)?);
+        crate::serial_println!("[SVM]  clean={}", self.read_u32(VMCB_CONTROL_CLEAN_BITS)?);
+        crate::serial_println!("[SVM]  iopm={}", self.read_u64(VMCB_CONTROL_IOPM_BASE_PA)?);
+        crate::serial_println!("[SVM]  msrpm={}", self.read_u64(VMCB_CONTROL_MSRPM_BASE_PA)?);
+        crate::serial_println!("[SVM] VMCB guest state:");
+        crate::serial_println!("[SVM]  rip={}", self.read_u64(VMCB_SAVE_RIP)?);
+        crate::serial_println!("[SVM]  rsp={}", self.read_u64(VMCB_SAVE_RSP)?);
+        crate::serial_println!("[SVM]  rflags={}", self.read_u64(VMCB_SAVE_RFLAGS)?);
+        crate::serial_println!("[SVM]  cr0={}", self.read_u64(VMCB_SAVE_CR0)?);
+        crate::serial_println!("[SVM]  cr3={}", self.read_u64(VMCB_SAVE_CR3)?);
+        crate::serial_println!("[SVM]  cr4={}", self.read_u64(VMCB_SAVE_CR4)?);
+        crate::serial_println!("[SVM]  efer={}", self.read_u64(VMCB_SAVE_EFER)?);
+        crate::serial_println!("[SVM]  cpl={}", self.read_u8(VMCB_SAVE_CPL)?);
+        crate::serial_println!("[SVM]  pat={}", self.read_u64(VMCB_SAVE_G_PAT)?);
+        crate::serial_println!("[SVM] VMCB segments:");
+        crate::serial_println!("[SVM]  cs={}/{}", self.read_u16(VMCB_SAVE_CS)?, self.read_u16(VMCB_SAVE_CS + 0x2)?);
+        crate::serial_println!("[SVM]  ds={}/{}", self.read_u16(VMCB_SAVE_DS)?, self.read_u16(VMCB_SAVE_DS + 0x2)?);
+        crate::serial_println!("[SVM]  ss={}/{}", self.read_u16(VMCB_SAVE_SS)?, self.read_u16(VMCB_SAVE_SS + 0x2)?);
+        crate::serial_println!("[SVM]  tr={}/{}", self.read_u16(VMCB_SAVE_TR)?, self.read_u16(VMCB_SAVE_TR + 0x2)?);
+        crate::serial_println!("[SVM]  ldtr={}/{}", self.read_u16(VMCB_SAVE_LDTR)?, self.read_u16(VMCB_SAVE_LDTR + 0x2)?);
         Ok(())
     }
 
@@ -1308,28 +1378,35 @@ pub fn init_bsp_probe() -> Result<SvmCapabilities, SvmError> {
         return Err(SvmError::MissingCapability("svm asid"));
     }
 
-    crate::serial_println!(
-        "[SVM] CPUID 0x8000000A: eax={:#x} ebx={:#x} ecx={:#x} edx={:#x}",
-        svm_leaf.eax,
-        svm_leaf.ebx,
-        svm_leaf.ecx,
-        svm_leaf.edx
-    );
-    crate::serial_println!(
-        "[SVM] CPUID 0x8000000A decoded: revision={:#x} asid_count={} np={} nrips={} decode_assist={}",
-        revision.raw,
-        asid_count,
-        features.nested_paging,
-        features.nrips,
-        features.decode_assists
-    );
-    crate::serial_println!("[SVM] revision={:#x}", revision.raw);
-    crate::serial_println!("[SVM] asids={}", asid_count);
-    crate::serial_println!("[SVM] feature np={}", features.nested_paging);
-    crate::serial_println!("[SVM] feature nrips={}", features.nrips);
-    crate::serial_println!("[SVM] feature decode_assist={}", features.decode_assists);
-    crate::serial_println!("[SVM] feature flush_by_asid={}", features.flush_by_asid);
-    crate::serial_println!("[SVM] feature vmcb_clean={}", features.vmcb_clean);
+    #[cfg(not(feature = "hypervisor-linux-smoke"))]
+    {
+        crate::serial_println!(
+            "[SVM] CPUID 0x8000000A: eax={:#x} ebx={:#x} ecx={:#x} edx={:#x}",
+            svm_leaf.eax,
+            svm_leaf.ebx,
+            svm_leaf.ecx,
+            svm_leaf.edx
+        );
+        crate::serial_println!(
+            "[SVM] CPUID 0x8000000A decoded: revision={:#x} asid_count={} np={} nrips={} decode_assist={}",
+            revision.raw,
+            asid_count,
+            features.nested_paging,
+            features.nrips,
+            features.decode_assists
+        );
+        crate::serial_println!("[SVM] revision={:#x}", revision.raw);
+        crate::serial_println!("[SVM] asids={}", asid_count);
+        crate::serial_println!("[SVM] feature np={}", features.nested_paging);
+        crate::serial_println!("[SVM] feature nrips={}", features.nrips);
+        crate::serial_println!("[SVM] feature decode_assist={}", features.decode_assists);
+        crate::serial_println!("[SVM] feature flush_by_asid={}", features.flush_by_asid);
+        crate::serial_println!("[SVM] feature vmcb_clean={}", features.vmcb_clean);
+    }
+    #[cfg(feature = "hypervisor-linux-smoke")]
+    {
+        crate::serial_println!("[LSVM0]");
+    }
 
     Ok(SvmCapabilities {
         svm,
@@ -1347,9 +1424,12 @@ pub fn validate_vm_cr() -> Result<VmCr, SvmError> {
         svmdis: (raw & VM_CR_SVMDIS) != 0,
     };
 
-    crate::serial_println!("[SVM] VM_CR={:#x}", vm_cr.raw);
-    crate::serial_println!("[SVM] VM_CR lock={}", vm_cr.locked);
-    crate::serial_println!("[SVM] VM_CR svmdis={}", vm_cr.svmdis);
+    #[cfg(not(feature = "hypervisor-linux-smoke"))]
+    {
+        crate::serial_println!("[SVM] VM_CR={:#x}", vm_cr.raw);
+        crate::serial_println!("[SVM] VM_CR lock={}", vm_cr.locked);
+        crate::serial_println!("[SVM] VM_CR svmdis={}", vm_cr.svmdis);
+    }
 
     if vm_cr.svmdis {
         crate::serial_println!("[SVM] disabled by firmware");
@@ -1360,6 +1440,15 @@ pub fn validate_vm_cr() -> Result<VmCr, SvmError> {
 }
 
 pub fn init_bsp_svm() -> Result<SvmInitReport, SvmError> {
+    init_bsp_svm_base(true)
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn init_bsp_svm_for_linux() -> Result<SvmInitReport, SvmError> {
+    init_bsp_svm_base(false)
+}
+
+fn init_bsp_svm_base(prepare_dry_run_vmcb: bool) -> Result<SvmInitReport, SvmError> {
     let caps = init_bsp_probe()?;
     let cpu_id = crate::mm::tlb::cpu_id();
     if cpu_id != 0 {
@@ -1371,11 +1460,23 @@ pub fn init_bsp_svm() -> Result<SvmInitReport, SvmError> {
 
     let mut host = BSP_SVM.lock();
     let hsave = host.ensure_hsave()?;
+    #[cfg(not(feature = "hypervisor-linux-smoke"))]
     crate::serial_println!("[SVM] HSAVE allocated pa={:#x}", hsave.phys.as_u64());
+    #[cfg(feature = "hypervisor-linux-smoke")]
+    crate::serial_println!("[LSVM2]");
     let vm_hsave_readback = write_vm_hsave_pa(hsave.phys.as_u64())?;
 
     let mut vmcb = host.ensure_vmcb()?;
-    prepare_vmcb_minimal_smoke(&mut vmcb, caps)?;
+    if prepare_dry_run_vmcb {
+        prepare_vmcb_minimal_smoke(&mut vmcb, caps)?;
+    } else {
+        #[cfg(not(feature = "hypervisor-linux-smoke"))]
+        crate::serial_println!(
+            "[SVM][LINUX] SVM base initialized without dry-run VMCB; Linux path will configure NPT before VMRUN"
+        );
+        #[cfg(feature = "hypervisor-linux-smoke")]
+        crate::serial_println!("[LSVM3]");
+    }
     host.vmcb = Some(vmcb);
     host.state = SvmInitState::Enabled;
 
@@ -1387,7 +1488,7 @@ pub fn init_bsp_svm() -> Result<SvmInitReport, SvmError> {
         hsave_pa: hsave.phys.as_u64(),
         vm_hsave_readback,
         vmcb_pa: vmcb.phys(),
-        dry_run_asid: DRY_RUN_ASID,
+        dry_run_asid: if prepare_dry_run_vmcb { DRY_RUN_ASID } else { 0 },
     })
 }
 
@@ -1396,7 +1497,10 @@ pub fn prepare_vmcb_minimal_smoke(
     caps: SvmCapabilities,
 ) -> Result<(), SvmError> {
     vmcb.zero();
+    #[cfg(not(feature = "hypervisor-linux-smoke"))]
     crate::serial_println!("[SVM] VMCB zeroed");
+    #[cfg(feature = "hypervisor-linux-smoke")]
+    crate::serial_println!("[LSVM4]");
 
     vmcb.set_intercepts_basic()?;
     vmcb.set_asid(DRY_RUN_ASID)?;
@@ -1425,16 +1529,23 @@ pub fn prepare_vmcb_minimal_smoke(
     vmcb.set_guest_pat(unsafe { read_msr(IA32_PAT) })?;
     vmcb.set_guest_segments_minimal_flat()?;
 
-    crate::serial_println!("[SVM] VMCB allocated pa={:#x}", vmcb.phys());
-    crate::serial_println!("[SVM] VMCB accessors ready");
-    crate::serial_println!(
-        "[SVM] VMCB dry-run prepared: asid={} rip={:#x} rsp={:#x} npt=false",
-        DRY_RUN_ASID,
-        DRY_RUN_GUEST_RIP,
-        DRY_RUN_GUEST_RSP
-    );
-    if caps.features.nested_paging {
-        crate::serial_println!("[SVM] NPT supported but disabled until 11.6E");
+    #[cfg(not(feature = "hypervisor-linux-smoke"))]
+    {
+        crate::serial_println!("[SVM] VMCB allocated pa={:#x}", vmcb.phys());
+        crate::serial_println!("[SVM] VMCB accessors ready");
+        crate::serial_println!(
+            "[SVM] VMCB dry-run prepared: asid={} rip={:#x} rsp={:#x} npt=false",
+            DRY_RUN_ASID,
+            DRY_RUN_GUEST_RIP,
+            DRY_RUN_GUEST_RSP
+        );
+        if caps.features.nested_paging {
+            crate::serial_println!("[SVM] NPT supported but disabled until 11.6E");
+        }
+    }
+    #[cfg(feature = "hypervisor-linux-smoke")]
+    {
+        crate::serial_println!("[LSVM8]");
     }
     Ok(())
 }
@@ -1540,25 +1651,52 @@ pub fn launch_linux_guest_smoke()
         return Err(SvmError::MissingCapability("nrips"));
     }
 
-    let report = init_bsp_svm()?;
-    let mut guest = SvmLinuxGuest::new(report.capabilities)?;
-    let mut vmcb = {
-        let host = BSP_SVM.lock();
-        host.vmcb.ok_or(SvmError::MissingCapability("svm-vmcb"))?
+    let report = init_bsp_svm_for_linux()?;
+    svm_linux_step(SVM_LINUX_STEP_BASE_INIT_DONE, "base init done");
+    let mut vmcb = match VmcbPage::new_zeroed() {
+        Ok(vmcb) => vmcb,
+        Err(e) => {
+            let failure = svm_linux_pre_vmrun_error(
+                SVM_LINUX_STEP_ENTER_VMCB_CONFIG,
+                "VMCB allocation",
+                e,
+            );
+            return Ok(svm_linux_pre_vmrun_failure_report(failure));
+        }
     };
-    prepare_vmcb_linux_guest(&mut vmcb, report.capabilities, &guest)?;
+    #[cfg(not(feature = "hypervisor-linux-smoke"))]
+    crate::serial_println!(
+        "[SVM][LINUX] entering real SVM Linux path: vmcb={:#x} hsave={:#x}",
+        vmcb.phys(),
+        report.hsave_pa
+    );
+    #[cfg(feature = "hypervisor-linux-smoke")]
+    crate::serial_println!("[LSVM6]");
+    svm_linux_step(
+        SVM_LINUX_STEP_ENTER_PAYLOAD_PREP,
+        "entering payload preparation",
+    );
+    let mut guest = match SvmLinuxGuest::new(report.capabilities) {
+        Ok(guest) => guest,
+        Err(failure) => return Ok(svm_linux_pre_vmrun_failure_report(failure)),
+    };
+    svm_linux_step(
+        SVM_LINUX_STEP_ENTER_VMCB_CONFIG,
+        "entering VMCB Linux config",
+    );
+    if let Err(err) = prepare_vmcb_linux_guest(&mut vmcb, report.capabilities, &guest) {
+        let failure =
+            svm_linux_pre_vmrun_error(SVM_LINUX_STEP_ENTER_VMCB_CONFIG, "VMCB Linux config", err);
+        return Ok(svm_linux_pre_vmrun_failure_report(failure));
+    }
+    svm_linux_step(SVM_LINUX_STEP_VMCB_CONFIG_OK, "VMCB Linux config OK");
     run_svm_linux_guest(&mut vmcb, report.capabilities, report.hsave_pa, &mut guest)
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
 fn log_linux_svm_capability_gate(caps: SvmCapabilities) {
-    crate::serial_println!(
-        "[SVM][LINUX] CPUID 0x8000000A gate: np={} nrips={} decode_assist={} asid_count={}",
-        caps.features.nested_paging,
-        caps.features.nrips,
-        caps.features.decode_assists,
-        caps.asid_count
-    );
+    // Suppress CPUID formatting overhead to prevent QEMU timeout
+    crate::serial_println!("[LSVM9]");
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
@@ -1579,11 +1717,114 @@ fn svm_linux_payload_missing_report() -> crate::arch::x86_64::vmx::LinuxGuestSmo
         msr_exits: 0,
         ept_violations: 0,
         hlt_exits: 0,
+        ud_exits: 0,
         unknown_exits: 0,
         uart_bytes: 0,
         uart_lines: 0,
         failure_reason: 0,
         last_exit_reason: 0,
+        first_unsupported_port: 0,
+        first_unsupported_msr: 0,
+        first_unknown_exit: 0,
+    }
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+#[derive(Debug, Clone, Copy)]
+struct SvmLinuxPreVmrunError {
+    step: u8,
+    err: SvmError,
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn svm_linux_step(step: u8, message: &'static str) {
+    #[cfg(not(feature = "hypervisor-linux-smoke"))]
+    crate::serial_println!("[SVM][LINUX][step {}] {}", step, message);
+    #[cfg(feature = "hypervisor-linux-smoke")]
+    {
+        if step == 1 { crate::serial_println!("[L1]"); }
+        else if step == 2 { crate::serial_println!("[L2]"); }
+        else { crate::serial_println!("[LSVM_STEP]"); }
+    }
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn svm_linux_pre_vmrun_error(
+    step: u8,
+    name: &'static str,
+    err: SvmError,
+) -> SvmLinuxPreVmrunError {
+    crate::serial_println!(
+        "[SVM][LINUX][step {}] {} failed before VMRUN: {:?}",
+        step,
+        name,
+        err
+    );
+    SvmLinuxPreVmrunError { step, err }
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn svm_linux_error_marker(err: SvmError) -> u64 {
+    match err {
+        SvmError::UnsupportedCpu => 0x01,
+        SvmError::MissingCapability(_) => 0x02,
+        SvmError::SvmDisabledByBios => 0x03,
+        SvmError::NonBootstrapCpu(_) => 0x04,
+        SvmError::OutOfMemory(_) => 0x05,
+        SvmError::BadAlignment(_) => 0x06,
+        SvmError::BadBitmap(_) => 0x07,
+        SvmError::GuestCodeTooLarge => 0x08,
+        SvmError::MsrReadbackFailed(_) => 0x09,
+        SvmError::VmcbOffsetOutOfRange(_) => 0x0a,
+        SvmError::Npt(_) => 0x0b,
+        SvmError::UnexpectedNptTranslation => 0x0c,
+        SvmError::UnexpectedSmokeInstruction(_) => 0x0d,
+        SvmError::ExitLimitExceeded => 0x0e,
+        SvmError::VmrunInvalid => 0x0f,
+        SvmError::UnknownExit(_) => 0x10,
+        SvmError::ShutdownExit => 0x11,
+        SvmError::VmrunNotImplemented => 0x12,
+        SvmError::NotImplemented(_) => 0x13,
+        SvmError::LinuxPrep(_) => 0x14,
+        SvmError::BadHostSave => 0x15,
+        SvmError::BadAsid => 0x16,
+        SvmError::BadNptRoot => 0x17,
+        SvmError::BadCr0 => 0x18,
+    }
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn svm_linux_pre_vmrun_failure_report(
+    failure: SvmLinuxPreVmrunError,
+) -> crate::arch::x86_64::vmx::LinuxGuestSmokeReport {
+    crate::serial_println!(
+        "[SVM][LINUX] pre-VMRUN failure report: step={} failure_reason={:#x} error_marker={:#x} attempted=false",
+        failure.step,
+        LINUX_FAIL_PRE_VMRUN_STEP | failure.step as u64,
+        svm_linux_error_marker(failure.err)
+    );
+    crate::arch::x86_64::vmx::LinuxGuestSmokeReport {
+        result: crate::arch::x86_64::vmx::LinuxGuestResult::Stopped,
+        payload_present: true,
+        vm_entry_attempted: false,
+        vm_entry_failed: false,
+        uart_output_seen: false,
+        linux_version_seen: false,
+        init_reached: false,
+        guest_panic_seen: false,
+        hlt_seen: false,
+        exit_count: 0,
+        cpuid_exits: 0,
+        io_exits: 0,
+        msr_exits: 0,
+        ept_violations: 0,
+        hlt_exits: 0,
+        ud_exits: 0,
+        unknown_exits: 0,
+        uart_bytes: 0,
+        uart_lines: 0,
+        failure_reason: LINUX_FAIL_PRE_VMRUN_STEP | failure.step as u64,
+        last_exit_reason: svm_linux_error_marker(failure.err),
         first_unsupported_port: 0,
         first_unsupported_msr: 0,
         first_unknown_exit: 0,
@@ -1874,6 +2115,12 @@ impl SvmLinuxMsrState {
             sysenter_eip: 0,
         }
     }
+
+    fn sync_to_vmcb(&self, vmcb: &mut VmcbPage) {
+        let _ = vmcb.write_u64(VMCB_SAVE_FS + 0x8, self.fs_base);
+        let _ = vmcb.write_u64(VMCB_SAVE_GS + 0x8, self.gs_base);
+        let _ = vmcb.write_u64(VMCB_SAVE_KERNEL_GS_BASE, self.kernel_gs_base);
+    }
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
@@ -1890,47 +2137,107 @@ struct SvmLinuxGuest {
 
 #[cfg(feature = "hypervisor-linux-smoke")]
 impl SvmLinuxGuest {
-    fn new(caps: SvmCapabilities) -> Result<Self, SvmError> {
+    fn new(caps: SvmCapabilities) -> Result<Self, SvmLinuxPreVmrunError> {
         if !caps.features.nested_paging {
-            return Err(SvmError::MissingCapability("np"));
+            return Err(svm_linux_pre_vmrun_error(
+                SVM_LINUX_STEP_ENTER_PAYLOAD_PREP,
+                "Nested Paging capability check",
+                SvmError::MissingCapability("np"),
+            ));
         }
         if caps.asid_count < LINUX_ASID {
-            return Err(SvmError::MissingCapability("svm linux asid"));
+            return Err(svm_linux_pre_vmrun_error(
+                SVM_LINUX_STEP_ENTER_PAYLOAD_PREP,
+                "SVM ASID capability check",
+                SvmError::MissingCapability("svm linux asid"),
+            ));
         }
 
-        let iopm = SvmPage::new_zeroed_order("svm-linux-iopm", IOPM_ORDER)?;
+        let iopm = match SvmPage::new_zeroed_order("svm-linux-iopm", IOPM_ORDER) {
+            Ok(iopm) => iopm,
+            Err(err) => {
+                return Err(svm_linux_pre_vmrun_error(
+                    SVM_LINUX_STEP_ENTER_PAYLOAD_PREP,
+                    "SVM Linux IOPM allocation",
+                    err,
+                ));
+            }
+        };
         iopm.fill(0xff);
-        let msrpm = SvmPage::new_zeroed_order("svm-linux-msrpm", MSRPM_ORDER)?;
+        let msrpm = match SvmPage::new_zeroed_order("svm-linux-msrpm", MSRPM_ORDER) {
+            Ok(msrpm) => msrpm,
+            Err(err) => {
+                return Err(svm_linux_pre_vmrun_error(
+                    SVM_LINUX_STEP_ENTER_PAYLOAD_PREP,
+                    "SVM Linux MSRPM allocation",
+                    err,
+                ));
+            }
+        };
         msrpm.fill(0xff);
 
-        let prepared = crate::arch::x86_64::vmx::prepare_real_linux_guest_for_backend()
-            .map_err(SvmError::LinuxPrep)?;
+        #[cfg(not(feature = "hypervisor-linux-smoke"))]
+        crate::serial_println!("[SVM][LINUX][step 2] entering PreparedLinuxGuest build via vmx backend");
+        #[cfg(feature = "hypervisor-linux-smoke")]
+        crate::serial_println!("[L2B]");
+        
+        let prepared = match crate::arch::x86_64::vmx::prepare_real_linux_guest_for_svm_backend() {
+            Ok(prepared) => {
+                #[cfg(not(feature = "hypervisor-linux-smoke"))]
+                crate::serial_println!("[SVM][LINUX][step 2] PreparedLinuxGuest build OK");
+                #[cfg(feature = "hypervisor-linux-smoke")]
+                crate::serial_println!("[L2C]");
+                
+                prepared
+            }
+            Err(err) => {
+                return Err(svm_linux_pre_vmrun_error(
+                    SVM_LINUX_STEP_ENTER_PAYLOAD_PREP,
+                    "PreparedLinuxGuest creation",
+                    SvmError::LinuxPrep(err),
+                ));
+            }
+        };
         let layout = prepared.layout();
-        let mut npt = Npt::new()?;
-        prepared.map_all_svm_npt(&mut npt)?;
+        svm_linux_step(SVM_LINUX_STEP_ENTER_NPT_ALLOC, "entering NPT allocation");
+        let mut npt = match Npt::new() {
+            Ok(npt) => npt,
+            Err(err) => {
+                return Err(svm_linux_pre_vmrun_error(
+                    SVM_LINUX_STEP_ENTER_NPT_ALLOC,
+                    "NPT root allocation",
+                    SvmError::Npt(err),
+                ));
+            }
+        };
+        crate::serial_println!("[SVM][LINUX][step 9] NPT root allocated");
+        crate::serial_println!("[SVM][LINUX] nCR3={}", npt.ncr3());
+        svm_linux_step(SVM_LINUX_STEP_ENTER_NPT_MAP, "entering NPT map GuestMemory");
+        if let Err(err) = prepared.map_all_svm_npt(&mut npt) {
+            return Err(svm_linux_pre_vmrun_error(
+                SVM_LINUX_STEP_ENTER_NPT_MAP,
+                "NPT map GuestMemory",
+                SvmError::Npt(err),
+            ));
+        }
+        crate::serial_println!("[SVM][LINUX][step 11] NPT map OK");
         if npt.translate(0).is_none()
             || npt.translate(layout.ram_bytes - PAGE_SIZE).is_none()
             || npt.translate(layout.ram_bytes).is_some()
         {
-            return Err(SvmError::UnexpectedNptTranslation);
+            return Err(svm_linux_pre_vmrun_error(
+                SVM_LINUX_STEP_NPT_MAP_OK,
+                "NPT translation validation",
+                SvmError::UnexpectedNptTranslation,
+            ));
         }
 
-        crate::serial_println!(
-            "[SVM][LINUX] NPT validated: GPA [0,{:#x}) mapped, GPA {:#x} denied, nCR3={:#x}",
-            layout.ram_bytes,
-            layout.ram_bytes,
-            npt.ncr3()
-        );
-        crate::serial_println!(
-            "[SVM][LINUX] payload ready: boot_params={:#x} cmdline={:#x}+{} kernel={:#x}+{} initramfs={:?}+{}",
-            layout.boot_params_gpa,
-            layout.cmdline_gpa,
-            layout.cmdline_len,
-            layout.kernel_gpa,
-            layout.kernel_size,
-            layout.initramfs_gpa,
-            layout.initramfs_size
-        );
+        crate::serial_println!("[SVM][LINUX] NPT validated OK");
+        crate::serial_println!("[SVM][LINUX] payload ready");
+        crate::serial_println!("[SVM][LINUX] boot_params={}", layout.boot_params_gpa);
+        crate::serial_println!("[SVM][LINUX] kernel_gpa={}", layout.kernel_gpa);
+        crate::serial_println!("[SVM][LINUX] kernel_size={}", layout.kernel_size);
+        crate::serial_println!("[SVM][LINUX] initramfs_size={}", layout.initramfs_size);
 
         Ok(Self {
             prepared,
@@ -2067,24 +2374,35 @@ impl SvmLinuxGuest {
         }
         match msr {
             IA32_EFER => {
+                crate::serial::serial_write_raw_lit(b"[TF2]\n");
                 let allowed = EFER_SCE | EFER_LME | EFER_NXE;
                 if (value & !(allowed | EFER_LMA)) != 0 || (value & EFER_LMA) != 0 {
                     return false;
                 }
                 self.msrs.efer = value & allowed;
-                vmcb.set_guest_efer(self.msrs.efer).is_ok()
+                let current_efer = vmcb.read_u64(VMCB_SAVE_EFER).unwrap_or(0);
+                let runtime_lma = current_efer & EFER_LMA;
+                let desired = self.msrs.efer | EFER_SVME | runtime_lma;
+                vmcb.write_u64(VMCB_SAVE_EFER, desired).is_ok()
             }
             IA32_FS_BASE => {
+                crate::serial::serial_write_raw_lit(b"[TE1]\n");
                 self.msrs.fs_base = value;
                 vmcb.write_u64(VMCB_SAVE_FS + 0x8, value).is_ok()
             }
             IA32_GS_BASE => {
+                crate::serial::serial_write_raw_lit(b"[TE2]\n");
+                let gs_before = vmcb.read_u64(VMCB_SAVE_GS + 0x8).unwrap_or(0);
                 self.msrs.gs_base = value;
-                vmcb.write_u64(VMCB_SAVE_GS + 0x8, value).is_ok()
+                let res = vmcb.write_u64(VMCB_SAVE_GS + 0x8, value).is_ok();
+                let gs_after = vmcb.read_u64(VMCB_SAVE_GS + 0x8).unwrap_or(0);
+                crate::serial_println!("[TE2R] value={:#x} before={:#x} after={:#x} offset={:#x}", value, gs_before, gs_after, VMCB_SAVE_GS + 0x8);
+                res
             }
             IA32_KERNEL_GS_BASE => {
+                crate::serial::serial_write_raw_lit(b"[TE3]\n");
                 self.msrs.kernel_gs_base = value;
-                true
+                vmcb.write_u64(VMCB_SAVE_KERNEL_GS_BASE, value).is_ok()
             }
             IA32_APIC_BASE => {
                 if (value & (1 << 11)) != 0 {
@@ -2140,6 +2458,15 @@ impl SvmLinuxGuest {
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
+#[derive(Copy, Clone, Debug, Default)]
+struct ExitEvent {
+    kind: u8, // 1=CPUID, 2=IO, 3=MSR, 4=EXIT
+    info1: u64,
+    info2: u64,
+    rip: u64,
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
 #[derive(Debug)]
 struct SvmLinuxRunState {
     payload_present: bool,
@@ -2156,6 +2483,7 @@ struct SvmLinuxRunState {
     msr_exits: u64,
     ept_violations: u64,
     hlt_exits: u64,
+    ud_exits: u64,
     unknown_exits: u64,
     uart_bytes: u64,
     uart_lines: u64,
@@ -2164,6 +2492,51 @@ struct SvmLinuxRunState {
     first_unsupported_port: u64,
     first_unsupported_msr: u64,
     first_unknown_exit: u64,
+    pml4_watch_armed: bool,
+    pml4_watch_single_step_pending: bool,
+    pml4_watch_original_tf: bool,
+    pml4_watch_hit_count: u32,
+    pci_cfg_addr: u32,
+    pci_cfg_addr_valid: bool,
+    pci_cfg_read_count: u64,
+    pci_cfg_write_count: u64,
+    pml4_diff_single_step_active: bool,
+    pml4_diff_step_count: u32,
+    pml4_diff_max_steps: u32,
+    pml4_diff_ring_pre_rip: [u64; 16],
+    pml4_diff_ring_post_rip: [u64; 16],
+    pml4_diff_ring_pre_bytes: [[u8; 16]; 16],
+    pml4_diff_ring_pre_gprs: [[u64; 5]; 16], // rax, rcx, rdi, rsi, rsp
+    pml4_diff_ring_post_gprs: [[u64; 5]; 16], // rax, rcx, rdi, rsi, rsp
+    pml4_diff_ring_idx: usize,
+    pml4_diff_last_rip: u64,
+    pml4_diff_last_bytes: [u8; 16],
+    pml4_diff_last_gprs: [u64; 5],
+    targeted_pml4_write_armed: bool,
+    last_pml4_0: u64,
+    last_pml4_1: u64,
+    last_pml4_273: u64,
+    last_pml4_511: u64,
+    legacy_port61_state: u8,
+    legacy_port61_read_count: u64,
+    legacy_port61_write_count: u64,
+    legacy_port61_toggle: bool,
+    // PIT Channel 2 (0x42/0x43) stateful emulator
+    pit2_reload: u16,
+    pit2_counter: u16,
+    pit2_mode: u8,
+    pit2_access_mode: u8,   // 1=lo, 2=hi, 3=lo/hi
+    pit2_write_phase: u8,   // 0=lo next, 1=hi next (for access_mode=3)
+    pit2_read_phase: u8,    // 0=lo next, 1=hi next
+    pit2_latched_counter: u16,
+    pit2_latched_valid: bool,
+    pit2_gate: bool,
+    pit2_out: bool,
+    pit2_read_count: u64,
+    pit2_write_count: u64,
+    pit_cmd_count: u64,
+    exit_history: [ExitEvent; 32],
+    exit_history_idx: usize,
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
@@ -2184,6 +2557,7 @@ impl SvmLinuxRunState {
             msr_exits: 0,
             ept_violations: 0,
             hlt_exits: 0,
+            ud_exits: 0,
             unknown_exits: 0,
             uart_bytes: 0,
             uart_lines: 0,
@@ -2192,6 +2566,50 @@ impl SvmLinuxRunState {
             first_unsupported_port: LINUX_FIRST_UNSUPPORTED_NONE,
             first_unsupported_msr: LINUX_FIRST_UNSUPPORTED_NONE,
             first_unknown_exit: LINUX_FIRST_UNSUPPORTED_NONE,
+            pml4_watch_armed: false,
+            pml4_watch_single_step_pending: false,
+            pml4_watch_original_tf: false,
+            pml4_watch_hit_count: 0,
+            pci_cfg_addr: 0,
+            pci_cfg_addr_valid: false,
+            pci_cfg_read_count: 0,
+            pci_cfg_write_count: 0,
+            pml4_diff_single_step_active: false,
+            pml4_diff_step_count: 0,
+            pml4_diff_max_steps: 1024,
+            pml4_diff_ring_pre_rip: [0; 16],
+            pml4_diff_ring_post_rip: [0; 16],
+            pml4_diff_ring_pre_bytes: [[0; 16]; 16],
+            pml4_diff_ring_pre_gprs: [[0; 5]; 16],
+            pml4_diff_ring_post_gprs: [[0; 5]; 16],
+            pml4_diff_ring_idx: 0,
+            pml4_diff_last_rip: 0,
+            pml4_diff_last_bytes: [0; 16],
+            pml4_diff_last_gprs: [0; 5],
+            targeted_pml4_write_armed: false,
+            last_pml4_0: 0,
+            last_pml4_1: 0,
+            last_pml4_273: 0,
+            last_pml4_511: 0,
+            legacy_port61_state: 0,
+            legacy_port61_read_count: 0,
+            legacy_port61_write_count: 0,
+            legacy_port61_toggle: false,
+            pit2_reload: 0,
+            pit2_counter: 0xffff,
+            pit2_mode: 0,
+            pit2_access_mode: 3,
+            pit2_write_phase: 0,
+            pit2_read_phase: 0,
+            pit2_latched_counter: 0,
+            pit2_latched_valid: false,
+            pit2_gate: false,
+            pit2_out: false,
+            pit2_read_count: 0,
+            pit2_write_count: 0,
+            pit_cmd_count: 0,
+            exit_history: [ExitEvent { kind: 0, info1: 0, info2: 0, rip: 0 }; 32],
+            exit_history_idx: 0,
         }
     }
 
@@ -2209,6 +2627,11 @@ impl SvmLinuxRunState {
                 self.record_first_unknown_exit(exitcode);
             }
         }
+    }
+    
+    fn record_exit_event(&mut self, kind: u8, info1: u64, info2: u64, rip: u64) {
+        self.exit_history[self.exit_history_idx] = ExitEvent { kind, info1, info2, rip };
+        self.exit_history_idx = (self.exit_history_idx + 1) % 32;
     }
 
     fn record_uart_event(&mut self, had_output: bool, has_output: bool, event: SvmLinuxUartEvent) {
@@ -2234,20 +2657,22 @@ impl SvmLinuxRunState {
 
     fn record_first_unsupported_port(&mut self, port: u16) {
         if self.first_unsupported_port == LINUX_FIRST_UNSUPPORTED_NONE {
-            self.first_unsupported_port = port as u64 + 1;
+            self.first_unsupported_port = svm_encode_first_marker(port as u64);
         }
     }
 
     fn record_first_unsupported_msr(&mut self, msr: u32) {
         if self.first_unsupported_msr == LINUX_FIRST_UNSUPPORTED_NONE {
-            self.first_unsupported_msr = msr as u64 + 1;
+            self.first_unsupported_msr = svm_encode_first_marker(msr as u64);
         }
     }
 
     fn record_first_unknown_exit(&mut self, exitcode: u64) {
+        crate::serial::serial_write_raw_lit(b"[AA4]\n");
         if self.first_unknown_exit == LINUX_FIRST_UNSUPPORTED_NONE {
-            self.first_unknown_exit = exitcode + 1;
+            self.first_unknown_exit = svm_encode_first_marker(exitcode);
         }
+        crate::serial::serial_write_raw_lit(b"[AA5]\n");
     }
 
     fn report(&self) -> crate::arch::x86_64::vmx::LinuxGuestSmokeReport {
@@ -2267,6 +2692,7 @@ impl SvmLinuxRunState {
             msr_exits: self.msr_exits,
             ept_violations: self.ept_violations,
             hlt_exits: self.hlt_exits,
+            ud_exits: self.ud_exits,
             unknown_exits: self.unknown_exits,
             uart_bytes: self.uart_bytes,
             uart_lines: self.uart_lines,
@@ -2298,6 +2724,7 @@ impl SvmLinuxRunState {
             LINUX_FAIL_BAD_NPT => LinuxGuestResult::EptViolation,
             LINUX_FAIL_MSR => LinuxGuestResult::UnsupportedMsr,
             LINUX_FAIL_BAD_IO => LinuxGuestResult::UnsupportedPort,
+            LINUX_FAIL_UD_BEFORE_VERSION => LinuxGuestResult::UdBeforeLinuxVersion,
             LINUX_FAIL_UNKNOWN_EXIT => LinuxGuestResult::UnknownExit,
             _ if self.hlt_seen => LinuxGuestResult::Halted,
             _ if self.linux_version_seen => LinuxGuestResult::LinuxVersionSeen,
@@ -2350,11 +2777,11 @@ fn prepare_vmcb_linux_guest(
 
     vmcb.set_guest_cr0(CR0_PE | CR0_ET | CR0_NE)?;
     vmcb.set_guest_cr3(0)?;
-    vmcb.set_guest_cr4(CR4_MCE)?;
+    vmcb.set_guest_cr4(0)?;
     vmcb.set_guest_dr6(DR6_RESET)?;
     vmcb.set_guest_dr7(DR7_RESET)?;
     vmcb.set_guest_cpl(0)?;
-    vmcb.set_guest_efer(0)?;
+    vmcb.set_guest_efer(EFER_SVME)?;
     vmcb.set_guest_rip(layout.code32_entry)?;
     vmcb.set_guest_rsp(layout.stack_top_gpa)?;
     vmcb.set_guest_rflags(GUEST_RFLAGS_RESERVED)?;
@@ -2363,16 +2790,250 @@ fn prepare_vmcb_linux_guest(
     vmcb.set_guest_pat(DEFAULT_PAT)?;
     vmcb.set_guest_segments_protected_flat32()?;
 
-    crate::serial_println!(
-        "[SVM][LINUX] VMCB prepared: asid={} rip={:#x} rsp={:#x} boot_params={:#x} mode=protected32 npt=true ncr3={:#x}",
-        LINUX_ASID,
-        layout.code32_entry,
-        layout.stack_top_gpa,
-        layout.boot_params_gpa,
-        guest.npt.ncr3()
-    );
+    crate::serial_println!("[SVM][LINUX] VMCB prepared: mode=protected32 npt=true");
+    crate::serial_println!("[SVM][LINUX]  asid={}", LINUX_ASID);
+    crate::serial_println!("[SVM][LINUX]  rip={}", layout.code32_entry);
+    crate::serial_println!("[SVM][LINUX]  rsp={}", layout.stack_top_gpa);
+    crate::serial_println!("[SVM][LINUX]  boot_params={}", layout.boot_params_gpa);
+    crate::serial_println!("[SVM][LINUX]  ncr3={}", guest.npt.ncr3());
     vmcb.log_smoke_entry_state()?;
     Ok(())
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn validate_linux_svm_vmcb_preflight(
+    vmcb: &VmcbPage,
+    caps: &SvmCapabilities,
+    host_save_pa: u64,
+    guest: &SvmLinuxGuest,
+) -> Result<(), SvmError> {
+    crate::serial::serial_write_raw_lit(b"[VA0]\n");
+    if host_save_pa == 0 || host_save_pa & 0xFFF != 0 {
+        return Err(SvmError::BadHostSave);
+    }
+    crate::serial::serial_write_raw_lit(b"[VA1]\n");
+
+    let asid = vmcb.read_u32(VMCB_CONTROL_ASID)?;
+    if asid == 0 {
+        return Err(SvmError::BadAsid);
+    }
+    crate::serial::serial_write_raw_lit(b"[VA2]\n");
+
+    if vmcb.read_u64(VMCB_CONTROL_NP_ENABLE)? != 0 {
+        let ncr3 = vmcb.read_u64(VMCB_CONTROL_N_CR3)?;
+        if ncr3 == 0 || ncr3 & 0xFFF != 0 {
+            crate::serial::serial_write_raw_lit(b"[VAE]\n");
+            return Err(SvmError::BadNptRoot);
+        }
+    }
+    crate::serial::serial_write_raw_lit(b"[VA3]\n");
+
+    let cr0 = vmcb.read_u64(VMCB_SAVE_CR0)?;
+    if (cr0 & CR0_PE) == 0 {
+        crate::serial::serial_write_raw_lit(b"[VAE]\n");
+        return Err(SvmError::BadCr0);
+    }
+    crate::serial::serial_write_raw_lit(b"[VA4]\n");
+
+    crate::serial::serial_write_raw_lit(b"[VA5]\n");
+    crate::serial::serial_write_raw_lit(b"[VA6]\n");
+    crate::serial::serial_write_raw_lit(b"[VA7]\n");
+    crate::serial::serial_write_raw_lit(b"[VA8]\n");
+    Ok(())
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+#[derive(Debug, Default, Clone, Copy)]
+struct LinuxExitTraceEntry {
+    index: u64,
+    exitcode: u64,
+    exitinfo1: u64,
+    exitinfo2: u64,
+    exitintinfo: u64,
+    rip: u64,
+    rsp: u64,
+    cr0: u64,
+    cr2: u64,
+    cr3: u64,
+    cr4: u64,
+    efer: u64,
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn dump_linux_exit_trace(trace: &[LinuxExitTraceEntry; 32], current_idx: usize) {
+    crate::serial_println!("[SVM][LINUX] === Exit Trace Dump ===");
+    for i in 0..32 {
+        let idx = (current_idx + i) % 32;
+        let entry = &trace[idx];
+        if entry.index == 0 && entry.exitcode == 0 && entry.rip == 0 {
+            continue;
+        }
+        let is_df = entry.exitcode == 127 || (entry.exitintinfo & 0x80000000 != 0 && (entry.exitintinfo & 0xFF) == 8);
+        crate::serial_println!(
+            "[{:02}] idx={} code={} info1={:#x} info2={:#x} intinfo={:#x} rip={:#x} rsp={:#x} cr0={:#x} cr2={:#x} cr3={:#x} cr4={:#x} efer={:#x}{}",
+            i, entry.index, entry.exitcode, entry.exitinfo1, entry.exitinfo2, entry.exitintinfo, entry.rip, entry.rsp, entry.cr0, entry.cr2, entry.cr3, entry.cr4, entry.efer,
+            if is_df { " <--- #DF" } else { "" }
+        );
+        if entry.exitintinfo & 0x80000000 != 0 {
+            let valid = true;
+            let vec = entry.exitintinfo & 0xFF;
+            let typ = (entry.exitintinfo >> 8) & 7;
+            let ev = (entry.exitintinfo & (1 << 11)) != 0;
+            let err = if ev { entry.exitinfo1 } else { 0 };
+            crate::serial_println!("      INTINFO DECODE: valid={} vector={} type={} err_valid={} err={:#x}", valid, vec, typ, ev, err);
+        }
+    }
+    crate::serial_println!("[SVM][LINUX] ==========================");
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn translate_guest_va(cr3: u64, va: u64, guest: &SvmLinuxGuest) -> Result<(u64, u64), &'static str> {
+    let pml4_gpa = cr3 & !0xFFF;
+    let pml4_hpa = guest.prepared.translate_gpa(pml4_gpa).ok_or("PML4 unmapped in NPT")?;
+    let pml4_virt = (pml4_hpa.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *const u64;
+    let pml4_idx = ((va >> 39) & 0x1FF) as usize;
+    let pml4_entry = unsafe { pml4_virt.add(pml4_idx).read_unaligned() };
+    if (pml4_entry & 1) == 0 { return Err("PML4 entry not present"); }
+    
+    let pdpt_gpa = pml4_entry & 0x000FFFFF_FFFFF000;
+    let pdpt_hpa = guest.prepared.translate_gpa(pdpt_gpa).ok_or("PDPT unmapped in NPT")?;
+    let pdpt_virt = (pdpt_hpa.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *const u64;
+    let pdpt_idx = ((va >> 30) & 0x1FF) as usize;
+    let pdpt_entry = unsafe { pdpt_virt.add(pdpt_idx).read_unaligned() };
+    if (pdpt_entry & 1) == 0 { return Err("PDPT entry not present"); }
+    if (pdpt_entry & 0x80) != 0 {
+        let gpa = (pdpt_entry & 0x000FFFFF_C0000000) | (va & 0x3FFFFFFF);
+        let hpa = guest.prepared.translate_gpa(gpa).ok_or("1G Page unmapped in NPT")?.as_u64();
+        if va == 0xffffffff829741a0 || va == 0xffffffff82973b00 || va == 0xffffffff82973b37 || va == 0xffffffff82973bf6 {
+            crate::serial_println!("[TU1] codewalk va={:#x} cr3={:#x} pml4_idx={} pml4e={:#x} pdpt_idx={} pdpte={:#x} pde=none huge=true gpa={:#x} hpa={:#x}",
+                va, cr3, pml4_idx, pml4_entry, pdpt_idx, pdpt_entry, gpa, hpa);
+        }
+        return Ok((gpa, hpa));
+    }
+    
+    let pd_gpa = pdpt_entry & 0x000FFFFF_FFFFF000;
+    let pd_hpa = guest.prepared.translate_gpa(pd_gpa).ok_or("PD unmapped in NPT")?;
+    let pd_virt = (pd_hpa.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *const u64;
+    let pd_idx = ((va >> 21) & 0x1FF) as usize;
+    let pd_entry = unsafe { pd_virt.add(pd_idx).read_unaligned() };
+    if (pd_entry & 1) == 0 { return Err("PD entry not present"); }
+    if (pd_entry & 0x80) != 0 {
+        let gpa = (pd_entry & 0x000FFFFF_FFE00000) | (va & 0x1FFFFF);
+        let hpa = guest.prepared.translate_gpa(gpa).ok_or("2M Page unmapped in NPT")?.as_u64();
+        if va == 0xffffffff829741a0 || va == 0xffffffff82973b00 || va == 0xffffffff82973b37 || va == 0xffffffff82973bf6 {
+            crate::serial_println!("[TU1] codewalk va={:#x} cr3={:#x} pml4_idx={} pml4e={:#x} pdpt_idx={} pdpte={:#x} pd_idx={} pde={:#x} huge=true gpa={:#x} hpa={:#x}",
+                va, cr3, pml4_idx, pml4_entry, pdpt_idx, pdpt_entry, pd_idx, pd_entry, gpa, hpa);
+        }
+        return Ok((gpa, hpa));
+    }
+    
+    let pt_gpa = pd_entry & 0x000FFFFF_FFFFF000;
+    let pt_hpa = guest.prepared.translate_gpa(pt_gpa).ok_or("PT unmapped in NPT")?;
+    let pt_virt = (pt_hpa.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *const u64;
+    let pt_idx = ((va >> 12) & 0x1FF) as usize;
+    let pt_entry = unsafe { pt_virt.add(pt_idx).read_unaligned() };
+    if (pt_entry & 1) == 0 { return Err("PT entry not present"); }
+    
+    let gpa = (pt_entry & 0x000FFFFF_FFFFF000) | (va & 0xFFF);
+    let hpa = guest.prepared.translate_gpa(gpa).ok_or("4K Page unmapped in NPT")?.as_u64();
+    if va == 0xffffffff829741a0 || va == 0xffffffff82973b00 || va == 0xffffffff82973b37 || va == 0xffffffff82973bf6 {
+        crate::serial_println!("[TU1] codewalk va={:#x} cr3={:#x} pml4_idx={} pml4e={:#x} pdpt_idx={} pdpte={:#x} pd_idx={} pde={:#x} pt_idx={} pte={:#x} huge=false gpa={:#x} hpa={:#x}",
+            va, cr3, pml4_idx, pml4_entry, pdpt_idx, pdpt_entry, pd_idx, pd_entry, pt_idx, pt_entry, gpa, hpa);
+    }
+    Ok((gpa, hpa))
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn walk_guest_va(cr3: u64, va: u64, guest: &SvmLinuxGuest, label: &str) -> Option<u64> {
+    crate::serial_println!("[SVM][LINUX] --- Guest Page Walk: {} va={:#x} cr3={:#x} ---", label, va, cr3);
+    
+    let pml4_gpa = cr3 & !0xFFF;
+    let pml4_hpa = match guest.prepared.translate_gpa(pml4_gpa) {
+        Some(hpa) => hpa,
+        None => {
+            crate::serial_println!("  -> FAILED at PML4 (GPA {:#x} unmapped in NPT)", pml4_gpa);
+            return None;
+        }
+    };
+    let pml4_virt = (pml4_hpa.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *const u64;
+    let pml4_idx = ((va >> 39) & 0x1FF) as usize;
+    let pml4_entry = unsafe { pml4_virt.add(pml4_idx).read_unaligned() };
+    crate::serial_println!("  PML4[{}] = {:#x} (P={})", pml4_idx, pml4_entry, (pml4_entry & 1) != 0);
+    
+    if (pml4_entry & 1) == 0 {
+        crate::serial_println!("  -> FAILED at PML4 (Not Present)");
+        return None;
+    }
+    
+    let pdpt_gpa = pml4_entry & 0x000FFFFF_FFFFF000;
+    let pdpt_hpa = match guest.prepared.translate_gpa(pdpt_gpa) {
+        Some(hpa) => hpa,
+        None => {
+            crate::serial_println!("  -> FAILED at PDPT (GPA {:#x} unmapped in NPT)", pdpt_gpa);
+            return None;
+        }
+    };
+    let pdpt_virt = (pdpt_hpa.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *const u64;
+    let pdpt_idx = ((va >> 30) & 0x1FF) as usize;
+    let pdpt_entry = unsafe { pdpt_virt.add(pdpt_idx).read_unaligned() };
+    crate::serial_println!("  PDPT[{}] = {:#x} (P={}, Huge={})", pdpt_idx, pdpt_entry, (pdpt_entry & 1) != 0, (pdpt_entry & 0x80) != 0);
+    
+    if (pdpt_entry & 1) == 0 {
+        crate::serial_println!("  -> FAILED at PDPT (Not Present)");
+        return None;
+    }
+    
+    if (pdpt_entry & 0x80) != 0 {
+        let gpa = (pdpt_entry & 0x000FFFFF_C0000000) | (va & 0x3FFFFFFF);
+        crate::serial_println!("  -> 1GB Huge Page GPA = {:#x}", gpa);
+        return Some(gpa);
+    }
+    
+    let pd_gpa = pdpt_entry & 0x000FFFFF_FFFFF000;
+    let pd_hpa = match guest.prepared.translate_gpa(pd_gpa) {
+        Some(hpa) => hpa,
+        None => {
+            crate::serial_println!("  -> FAILED at PD (GPA {:#x} unmapped in NPT)", pd_gpa);
+            return None;
+        }
+    };
+    let pd_virt = (pd_hpa.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *const u64;
+    let pd_idx = ((va >> 21) & 0x1FF) as usize;
+    let pd_entry = unsafe { pd_virt.add(pd_idx).read_unaligned() };
+    crate::serial_println!("  PD[{}] = {:#x} (P={}, Huge={})", pd_idx, pd_entry, (pd_entry & 1) != 0, (pd_entry & 0x80) != 0);
+    
+    if (pd_entry & 1) == 0 {
+        crate::serial_println!("  -> FAILED at PD (Not Present)");
+        return None;
+    }
+    
+    if (pd_entry & 0x80) != 0 {
+        let gpa = (pd_entry & 0x000FFFFF_FFE00000) | (va & 0x1FFFFF);
+        crate::serial_println!("  -> 2MB Huge Page GPA = {:#x}", gpa);
+        return Some(gpa);
+    }
+    
+    let pt_gpa = pd_entry & 0x000FFFFF_FFFFF000;
+    let pt_hpa = match guest.prepared.translate_gpa(pt_gpa) {
+        Some(hpa) => hpa,
+        None => {
+            crate::serial_println!("  -> FAILED at PT (GPA {:#x} unmapped in NPT)", pt_gpa);
+            return None;
+        }
+    };
+    let pt_virt = (pt_hpa.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *const u64;
+    let pt_idx = ((va >> 12) & 0x1FF) as usize;
+    let pt_entry = unsafe { pt_virt.add(pt_idx).read_unaligned() };
+    crate::serial_println!("  PT[{}] = {:#x} (P={})", pt_idx, pt_entry, (pt_entry & 1) != 0);
+    
+    if (pt_entry & 1) == 0 {
+        crate::serial_println!("  -> FAILED at PT (Not Present)");
+        return None;
+    }
+    
+    let gpa = (pt_entry & 0x000FFFFF_FFFFF000) | (va & 0xFFF);
+    crate::serial_println!("  -> 4KB Page GPA = {:#x}", gpa);
+    Some(gpa)
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
@@ -2382,29 +3043,176 @@ fn run_svm_linux_guest(
     host_save_pa: u64,
     guest: &mut SvmLinuxGuest,
 ) -> Result<crate::arch::x86_64::vmx::LinuxGuestSmokeReport, SvmError> {
+    if let Err(e) = validate_linux_svm_vmcb_preflight(vmcb, &caps, host_save_pa, guest) {
+        crate::serial_println!("[SVM][LINUX] Preflight failed: {:?}", e);
+        return Err(e);
+    }
+
     let layout = guest.layout();
     let mut frame = SvmExitFrame::zeroed();
     frame.rsi = layout.boot_params_gpa;
     frame.rdi = layout.boot_params_gpa;
 
-    let mut state = SvmLinuxRunState::new(true, true);
+    let mut state = SvmLinuxRunState::new(true, false);
+    crate::serial::serial_write_raw_lit(b"[TB0]\n");
+    let mut exit_trace = [LinuxExitTraceEntry::default(); 32];
+    let mut trace_idx = 0;
+
     for exit_index in 0..LINUX_MAX_EXITS {
-        vmcb.set_guest_rax(frame.rax)?;
-        if exit_index == 0 || LINUX_GUEST_DEBUG {
+        if let Err(err) = vmcb.set_guest_rax(frame.rax) {
+            if !state.vm_entry_attempted {
+                let failure =
+                    svm_linux_pre_vmrun_error(SVM_LINUX_STEP_ENTER_VMRUN, "set guest RAX", err);
+                return Ok(svm_linux_pre_vmrun_failure_report(failure));
+            }
             crate::serial_println!(
-                "[SVM][LINUX] VMRUN enter index={} vmcb={:#x} host_save={:#x} boot_params={:#x}",
-                exit_index,
-                vmcb.phys(),
-                host_save_pa,
-                layout.boot_params_gpa
+                "[SVM][LINUX] set guest RAX failed after a VMRUN attempt: {:?}",
+                err
             );
+            return Err(err);
         }
-        let _status = unsafe { svm_vmrun_stub(vmcb.phys(), host_save_pa, &mut frame) };
+        if exit_index == 0 {
+            svm_linux_step(SVM_LINUX_STEP_ENTER_VMRUN, "entering VMRUN");
+            crate::serial_println!("[SVM][LINUX] entering VMRUN");
+            
+            let mask = vmcb.read_u32(VMCB_CONTROL_INTERCEPT_EXCEPTIONS).unwrap_or(0);
+            crate::serial_println!("[TV0] exception_intercepts mask={:#x} pf_intercept={} db_intercept={}",
+                mask,
+                (mask & (1 << 14)) != 0,
+                (mask & (1 << 1)) != 0);
+        }
+        let host_vmcb_pa = {
+            let mut host = BSP_SVM.lock();
+            let host_vmcb = host.ensure_vmcb()?;
+            host_vmcb.phys()
+        };
+
+        let efer_before = vmcb.read_u64(VMCB_SAVE_EFER).unwrap_or(0);
+        guest.msrs.sync_to_vmcb(vmcb);
+        let clean_before = vmcb.read_u32(VMCB_CONTROL_CLEAN_BITS).unwrap_or(0);
+        let _ = vmcb.mark_all_clean_bits_dirty();
+        let clean_after = vmcb.read_u32(VMCB_CONTROL_CLEAN_BITS).unwrap_or(0);
+        let efer_after = vmcb.read_u64(VMCB_SAVE_EFER).unwrap_or(0);
+
+        if exit_index >= 7 && exit_index <= 17 {
+            crate::serial_println!("[TFB] index={} efer_before={:#x} efer_after={:#x}", exit_index, efer_before, efer_after);
+        }
+
+        let vmcb_gs_base = vmcb.read_u64(VMCB_SAVE_GS + 0x8).unwrap_or(0);
+        if exit_index >= 13 && exit_index <= 17 {
+            crate::serial_println!("[TG0] index={} clean_before={:#x} clean_after={:#x} gs={:#x} efer={:#x}", exit_index, clean_before, clean_after, vmcb_gs_base, efer_after);
+            crate::serial_println!("[TE2B] index={} vmcb_gs_base={:#x}", exit_index, vmcb_gs_base);
+        }
+
+        if exit_index == 0 || LINUX_GUEST_DEBUG {
+            crate::serial_println!("[SVM][LINUX] VMRUN enter index={}", exit_index);
+        }
+        
+        if state.pml4_diff_single_step_active {
+            let rflags = vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0);
+            let rip = vmcb.read_u64(VMCB_SAVE_RIP).unwrap_or(0);
+            if state.pml4_diff_step_count < 16 {
+                crate::serial_println!("[TQF] before_vmrun step={} rip={:#x} rflags={:#x} tf={}", state.pml4_diff_step_count, rip, rflags, (rflags >> 8) & 1);
+            }
+            if (rflags & (1 << 8)) == 0 {
+                crate::serial_println!("[TQF] tf_rearmed step={} rip={:#x} old_rflags={:#x} new_rflags={:#x}", state.pml4_diff_step_count, rip, rflags, rflags | (1 << 8));
+                let _ = vmcb.write_u64(VMCB_SAVE_RFLAGS, rflags | (1 << 8));
+            }
+        }
+        
+        crate::serial::serial_write_raw_lit(b"[TB1]\n");
+        state.vm_entry_attempted = true;
+        crate::serial::serial_write_raw_lit(b"[AA0]\n");
+        
+        frame.debug_forced_fs = guest.msrs.fs_base;
+        frame.debug_forced_gs = guest.msrs.gs_base;
+        frame.debug_forced_kernel_gs = guest.msrs.kernel_gs_base;
+
+        let _status = unsafe { svm_vmrun_stub(vmcb.phys(), host_vmcb_pa, &mut frame) };
+        crate::serial::serial_write_raw_lit(b"[AA1]\n");
+        
+        if exit_index >= 13 && exit_index <= 17 {
+            crate::serial_println!("[TH0] index={} host_save_pa={:#x} guest_vmload_pa={:#x} guest_vmrun_pa={:#x} guest_vmsave_pa={:#x} host_vmload_pa={:#x}",
+                exit_index, frame.debug_host_save_pa_used, frame.debug_guest_vmload_pa_used, frame.debug_guest_vmrun_pa_used, frame.debug_guest_vmsave_pa_used, frame.debug_host_vmload_pa_used);
+            crate::serial_println!("[TH1] index={} loaded_fs={:#x} loaded_gs={:#x} loaded_kernel_gs={:#x}",
+                exit_index, frame.debug_loaded_fs_base_before_vmrun, frame.debug_loaded_gs_base_before_vmrun, frame.debug_loaded_kernel_gs_base_before_vmrun);
+            crate::serial_println!("[TH2] force_load_disabled=true");
+        }
+
         frame.rax = vmcb.read_u64(VMCB_SAVE_RAX)?;
 
-        let snapshot = SvmExitSnapshot::read(vmcb)?;
+        crate::serial::serial_write_raw_lit(b"[AA2]\n");
+        let snapshot = match SvmExitSnapshot::read(vmcb) {
+            Ok(s) => s,
+            Err(e) => {
+                crate::serial::serial_write_raw_lit(b"[AAE]\n");
+                return Err(e);
+            }
+        };
+        crate::serial::serial_write_raw_lit(b"[TB2]\n");
+        let cr0 = vmcb.read_u64(VMCB_SAVE_CR0).unwrap_or(0);
+        let cr2 = vmcb.read_u64(VMCB_SAVE_CR2).unwrap_or(0);
+        let cr3 = vmcb.read_u64(VMCB_SAVE_CR3).unwrap_or(0);
+        let cr4 = vmcb.read_u64(VMCB_SAVE_CR4).unwrap_or(0);
+        let efer = vmcb.read_u64(VMCB_SAVE_EFER).unwrap_or(0);
+        let rsp = vmcb.read_u64(VMCB_SAVE_RSP).unwrap_or(0);
+        
+        exit_trace[trace_idx % 32] = LinuxExitTraceEntry {
+            index: state.exit_count,
+            exitcode: snapshot.exitcode,
+            exitinfo1: snapshot.exitinfo1,
+            exitinfo2: snapshot.exitinfo2,
+            exitintinfo: snapshot.exitintinfo,
+            rip: snapshot.rip,
+            rsp,
+            cr0,
+            cr2,
+            cr3,
+            cr4,
+            efer,
+        };
+        
+        let mut pml4_0 = 0;
+        let mut pml4_273 = 0;
+        let mut pml4_511 = 0;
+        if let Some(hpa) = guest.prepared.translate_gpa(cr3) {
+            let virt = (hpa.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *const u64;
+            let pml4 = unsafe { core::slice::from_raw_parts(virt, 512) };
+            pml4_0 = pml4[0];
+            pml4_273 = pml4[273];
+            pml4_511 = pml4[511];
+        }
+        
+        if exit_index >= 12 && exit_index <= 17 {
+            crate::serial_println!("[TL1] exit_idx={} rip={:#x} cr3={:#x} cr4={:#x} efer={:#x} pml4[0]={:#x} pml4[273]={:#x} pml4[511]={:#x}", 
+                exit_index, snapshot.rip, cr3, cr4, efer, pml4_0, pml4_273, pml4_511);
+        }
+
+        if LINUX_GUEST_PML4_TRACE && exit_index == 16 && cr3 == 0x2a46000 && pml4_0 == 0x2a48063 && pml4_273 == 0 && pml4_511 == 0x2432067 {
+            crate::serial_println!("[TP0] arm_pml4_write_watch index=17 gpa=0x2a46000 cr3=0x2a46000 pml4_0=0x2a48063 pml4_273=0x0 pml4_511=0x2432067");
+            if let Some(hpa) = guest.prepared.translate_gpa(0x2a46000) {
+                if let Err(e) = guest.npt.map_4k(0x2a46000, hpa, NptPerms::rx()) {
+                    crate::serial_println!("[TP0] arm_failed reason=npt_map_failed error={:?}", e);
+                } else {
+                    state.pml4_watch_armed = true;
+                }
+            } else {
+                crate::serial_println!("[TP0] arm_failed reason=translate_failed");
+            }
+        }
+
+        trace_idx += 1;
+        crate::serial::serial_write_raw_lit(b"[TB3]\n");
+
         state.record_exit(snapshot.exitcode);
-        if LINUX_GUEST_DEBUG || state.exit_count <= 8 {
+        let kind = match snapshot.exitcode {
+            crate::arch::x86_64::svm::SVM_EXIT_CPUID => 1,
+            crate::arch::x86_64::svm::SVM_EXIT_IOIO => 2,
+            crate::arch::x86_64::svm::SVM_EXIT_MSR => 3,
+            _ => 4,
+        };
+        state.record_exit_event(kind, snapshot.exitinfo1, snapshot.exitinfo2, snapshot.rip);
+        if LINUX_GUEST_DEBUG && snapshot.exitcode != SVM_EXIT_SHUTDOWN {
             snapshot.log();
         }
 
@@ -2417,8 +3225,7 @@ fn run_svm_linux_guest(
                 handle_svm_linux_msr_exit(vmcb, guest, &mut frame, snapshot, &mut state)?
             }
             SVM_EXIT_NPF => {
-                handle_svm_linux_npf_exit(guest, snapshot, &mut state);
-                false
+                handle_svm_linux_npf_exit(guest, snapshot, &mut state, vmcb, &frame)
             }
             SVM_EXIT_HLT => {
                 state.hlt_seen = true;
@@ -2426,15 +3233,376 @@ fn run_svm_linux_guest(
                 false
             }
             SVM_EXIT_SHUTDOWN => {
+                crate::serial::serial_write_raw_lit(b"[TB5]\n");
                 crate::serial_println!(
-                    "[SVM][LINUX] shutdown exit: exitinfo1={:#x} exitinfo2={:#x} rip={:#x} nrip={:#x}",
+                    "[SVM][LINUX] shutdown exit: exitinfo1={:#x} exitinfo2={:#x} intinfo={:#x} rip={:#x} nrip={:#x}",
                     snapshot.exitinfo1,
                     snapshot.exitinfo2,
+                    snapshot.exitintinfo,
                     snapshot.rip,
                     snapshot.nrip
                 );
+                dump_linux_exit_trace(&exit_trace, trace_idx);
                 state.fail(LINUX_FAIL_UNKNOWN_EXIT);
                 false
+            }
+            SVM_EXIT_EXCP_DB => {
+                if state.pml4_diff_single_step_active {
+                    handle_svm_linux_db_exit(guest, snapshot, &mut state, vmcb, &frame)
+                } else {
+                    state.fail(LINUX_FAIL_UNKNOWN_EXIT);
+                    false
+                }
+            }
+            SVM_EXIT_EXCP_PF | SVM_EXIT_EXCP_GP | SVM_EXIT_EXCP_DF => {
+                let vec = snapshot.exitcode - SVM_EXIT_EXCP_BASE;
+                crate::serial::serial_write_raw_lit(b"[TC1]\n");
+                if snapshot.exitcode == SVM_EXIT_EXCP_PF {
+                    crate::serial_println!("[TV1] unexpected_pf_exit mask={:#x} rip={:#x} fault_va={:#x} cr3={:#x}",
+                        vmcb.read_u32(VMCB_CONTROL_INTERCEPT_EXCEPTIONS).unwrap_or(0),
+                        snapshot.rip,
+                        snapshot.exitinfo2,
+                        vmcb.read_u64(VMCB_SAVE_CR3).unwrap_or(0));
+                        
+                    let vmcb_gs_base_at_pf = vmcb.read_u64(VMCB_SAVE_GS + 0x8).unwrap_or(0);
+                    let vmcb_fs_base_at_pf = vmcb.read_u64(VMCB_SAVE_FS + 0x8).unwrap_or(0);
+                    
+                    let cr3 = vmcb.read_u64(VMCB_SAVE_CR3).unwrap_or(0);
+                    if state.pml4_diff_single_step_active {
+                        let mut pml4_0 = 0;
+                        let mut pml4_273 = 0;
+                        let mut pml4_511 = 0;
+                        if let Some(hpa) = guest.prepared.translate_gpa(cr3 & !0xFFF) {
+                            let virt = (hpa.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *const u64;
+                            let pml4 = unsafe { core::slice::from_raw_parts(virt, 512) };
+                            pml4_0 = pml4[0];
+                            pml4_273 = pml4[273];
+                            pml4_511 = pml4[511];
+                        }
+                        crate::serial_println!("[TQ8] pf_during_diff fault_va={:#x} rip={:#x} step={} pml4[0]={:#x} pml4[273]={:#x} pml4[511]={:#x}", 
+                            snapshot.exitinfo2, snapshot.rip, state.pml4_diff_step_count, pml4_0, pml4_273, pml4_511);
+                        
+                        if pml4_0 != state.last_pml4_0 {
+                            crate::serial_println!("[TQ9] missed_change_on_pf entry=0 old={:#x} new={:#x} step={} rip={:#x}", state.last_pml4_0, pml4_0, state.pml4_diff_step_count, snapshot.rip);
+                            match translate_guest_va(cr3, snapshot.rip, guest) {
+                                Ok((_, rip_hpa)) => {
+                                    let virt = (rip_hpa + crate::mm::address::DIRECT_MAP_OFFSET) as *const u8;
+                                    let bytes = unsafe { core::slice::from_raw_parts(virt, 16) };
+                                    crate::serial_print!("[TQ4] instruction_bytes=[");
+                                    for b in bytes { crate::serial_print!("{:02x} ", b); }
+                                    crate::serial_println!("]");
+                                }
+                                Err(reason) => {
+                                    crate::serial_println!("[TQ4] instruction_bytes_unavailable reason={} rip={:#x} cr3={:#x}", reason, snapshot.rip, cr3);
+                                }
+                            }
+                        }
+                        if pml4_273 != state.last_pml4_273 {
+                            crate::serial_println!("[TQ9] missed_change_on_pf entry=273 old={:#x} new={:#x} step={} rip={:#x}", state.last_pml4_273, pml4_273, state.pml4_diff_step_count, snapshot.rip);
+                            match translate_guest_va(cr3, snapshot.rip, guest) {
+                                Ok((_, rip_hpa)) => {
+                                    let virt = (rip_hpa + crate::mm::address::DIRECT_MAP_OFFSET) as *const u8;
+                                    let bytes = unsafe { core::slice::from_raw_parts(virt, 16) };
+                                    crate::serial_print!("[TQ4] instruction_bytes=[");
+                                    for b in bytes { crate::serial_print!("{:02x} ", b); }
+                                    crate::serial_println!("]");
+                                }
+                                Err(reason) => {
+                                    crate::serial_println!("[TQ4] instruction_bytes_unavailable reason={} rip={:#x} cr3={:#x}", reason, snapshot.rip, cr3);
+                                }
+                            }
+                        }
+                    }
+                    let vmcb_kernel_gs_base_at_pf = vmcb.read_u64(VMCB_SAVE_KERNEL_GS_BASE).unwrap_or(0);
+                    crate::serial_println!("vmcb_gs_base_at_pf={:#x}", vmcb_gs_base_at_pf);
+                    crate::serial_println!("vmcb_fs_base_at_pf={:#x}", vmcb_fs_base_at_pf);
+                    crate::serial_println!("vmcb_kernel_gs_base_at_pf={:#x}", vmcb_kernel_gs_base_at_pf);
+
+                    crate::serial::serial_write_raw_lit(b"[TC2]\n");
+                    crate::serial::serial_write_raw_lit(b"[TD0]\n");
+                    let p = (snapshot.exitinfo1 & 1) != 0;
+                    let rw = (snapshot.exitinfo1 & 2) != 0;
+                    let us = (snapshot.exitinfo1 & 4) != 0;
+                    let rsvd = (snapshot.exitinfo1 & 8) != 0;
+                    let id = (snapshot.exitinfo1 & 16) != 0;
+                    
+                    crate::serial::serial_write_raw_lit(b"[TD1]\n");
+                    crate::serial_println!("[SVM][LINUX] GPR Snapshot:");
+                    crate::serial_println!("  RAX={:#018x} RBX={:#018x} RCX={:#018x} RDX={:#018x}", frame.rax, frame.rbx, frame.rcx, frame.rdx);
+                    crate::serial_println!("  RSI={:#018x} RDI={:#018x} RBP={:#018x} RSP={:#018x}", frame.rsi, frame.rdi, frame.rbp, vmcb.read_u64(VMCB_SAVE_RSP).unwrap_or(0));
+                    crate::serial_println!("  R8 ={:#018x} R9 ={:#018x} R10={:#018x} R11={:#018x}", frame.r8, frame.r9, frame.r10, frame.r11);
+                    crate::serial_println!("  R12={:#018x} R13={:#018x} R14={:#018x} R15={:#018x}", frame.r12, frame.r13, frame.r14, frame.r15);
+
+                    let cr3 = vmcb.read_u64(VMCB_SAVE_CR3).unwrap_or(0);
+                    crate::serial::serial_write_raw_lit(b"[TD2]\n");
+                    let rip_gpa = walk_guest_va(cr3, snapshot.rip, guest, "RIP");
+                    crate::serial::serial_write_raw_lit(b"[TD3]\n");
+
+                    crate::serial::serial_write_raw_lit(b"[TD4]\n");
+                    let _fault_gpa = walk_guest_va(cr3, snapshot.exitinfo2, guest, "Fault VA");
+                    crate::serial::serial_write_raw_lit(b"[TD5]\n");
+                    
+                    let fault_va = snapshot.exitinfo2;
+                    let rip = snapshot.rip;
+                    if fault_va == 0xffff888000090000 {
+                        let rsp = vmcb.read_u64(VMCB_SAVE_RSP).unwrap_or(0);
+                        let cr0 = vmcb.read_u64(VMCB_SAVE_CR0).unwrap_or(0);
+                        let cr4 = vmcb.read_u64(VMCB_SAVE_CR4).unwrap_or(0);
+                        let efer = vmcb.read_u64(VMCB_SAVE_EFER).unwrap_or(0);
+
+                        crate::serial_println!("[TI0] fault_va={:#x} rip={:#x} cr3={:#x} rdi={:#x} rsi={:#x} rsp={:#x} efer={:#x} cr0={:#x} cr4={:#x}",
+                            fault_va, rip, cr3, frame.rdi, frame.rsi, rsp, efer, cr0, cr4);
+                        
+                        let pml4_idx = (fault_va >> 39) & 0x1ff;
+                        let pdpt_idx = (fault_va >> 30) & 0x1ff;
+                        let pd_idx = (fault_va >> 21) & 0x1ff;
+                        let pt_idx = (fault_va >> 12) & 0x1ff;
+                        let offset = fault_va & 0xfff;
+                        crate::serial_println!("[TI1] pml4_idx={} pdpt_idx={} pd_idx={} pt_idx={} offset={:#x}", pml4_idx, pdpt_idx, pd_idx, pt_idx, offset);
+
+                        if let Some(hpa) = guest.prepared.translate_gpa(cr3) {
+                            let virt = (hpa.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *const u64;
+                            let pml4 = unsafe { core::slice::from_raw_parts(virt, 512) };
+                            
+                            for (idx, &entry) in pml4.iter().enumerate() {
+                                if entry != 0 {
+                                    crate::serial_println!("[TI2] pml4_nonzero idx={} entry={:#x}", idx, entry);
+                                }
+                            }
+                            
+                            crate::serial_println!("[TI3] pml4[272]={:#x} pml4[273]={:#x} pml4[274]={:#x} pml4[511]={:#x} pml4[0]={:#x}",
+                                pml4[272], pml4[273], pml4[274], pml4[511], pml4[0]);
+                        } else {
+                            crate::serial_println!("[TI2] cr3 {:#x} unmapped in NPT", cr3);
+                        }
+
+                        let bp_gpa = 0x90000;
+                        if let Some(hpa) = guest.prepared.translate_gpa(bp_gpa) {
+                            crate::serial_println!("[TJ1] npt_walk_gpa_0x90000=ok hpa={:#x}", hpa.as_u64());
+                            let virt = (hpa.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *const u8;
+                            let bp = unsafe { core::slice::from_raw_parts(virt, 4096) };
+                            
+                            let setup_sects = bp[0x1f1];
+                            let root_flags = u16::from_le_bytes([bp[0x1f2], bp[0x1f3]]);
+                            let header = u32::from_le_bytes([bp[0x202], bp[0x203], bp[0x204], bp[0x205]]);
+                            let version = u16::from_le_bytes([bp[0x206], bp[0x207]]);
+                            let loadflags = bp[0x211];
+                            let code32_start = u32::from_le_bytes([bp[0x214], bp[0x215], bp[0x216], bp[0x217]]);
+                            let ramdisk_image = u32::from_le_bytes([bp[0x218], bp[0x219], bp[0x21a], bp[0x21b]]);
+                            let ramdisk_size = u32::from_le_bytes([bp[0x21c], bp[0x21d], bp[0x21e], bp[0x21f]]);
+                            let cmdline_ptr = u32::from_le_bytes([bp[0x228], bp[0x229], bp[0x22a], bp[0x22b]]);
+                            
+                            let hdr_magic = if header == 0x53726448 { "HdrS" } else { "none" };
+                            
+                            crate::serial_println!("[TJ0] boot_params_gpa={:#x} hdr_magic={} setup_sects={} root_flags={:#x} version={:#x} loadflags={:#x} code32_start={:#x} cmdline_ptr={:#x} ramdisk_image={:#x} ramdisk_size={:#x}",
+                                bp_gpa, hdr_magic, setup_sects, root_flags, version, loadflags, code32_start, cmdline_ptr, ramdisk_image, ramdisk_size);
+                        } else {
+                            crate::serial_println!("[TJ1] npt_walk_gpa_0x90000=fail");
+                        }
+
+                        let l = guest.prepared.layout();
+                        let e820 = [
+                            (0x0000_0000u64, 0x000a_0000u64, 1),
+                            (0x000a_0000u64, 0x0010_0000u64 - 0x000a_0000u64, 2),
+                            (0x0010_0000u64, l.ram_bytes - 0x0010_0000u64, 1),
+                        ];
+                        for (index, (addr, len, kind)) in e820.iter().enumerate() {
+                            crate::serial_println!("[TJ2] e820 idx={} addr={:#x} size={:#x} type={}", index, addr, len, kind);
+                        }
+
+                        crate::serial_println!("[TK0] suspected_physmap_base=0xffff888000000000 fault_phys_candidate=0x90000");
+                        
+                        if let Some(gpa) = rip_gpa {
+                            if let Some(hpa) = guest.prepared.translate_gpa(gpa) {
+                                let virt = (hpa.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *const u8;
+                                let bytes = unsafe { core::slice::from_raw_parts(virt, 3) };
+                                if bytes[0] == 0x48 && bytes[1] == 0x8b && bytes[2] == 0x07 {
+                                    crate::serial_println!("[TK1] fault_instruction=mov_rax_ptr_rdi candidate_boot_params_directmap=true");
+                                }
+                            }
+                        }
+
+                        crate::serial_println!("[TN3] missing_vmlinux_or_system_map=true");
+                        crate::serial_println!("[TO0] linux_symbols available=false vmlinux=none system_map=none");
+
+                        crate::serial_println!("[TL4] boot_params_region_type=RAM boot_params_gpa=0x90000");
+                        crate::serial_println!("[TM0] e820_lowmem_experiment=A ram0_size=0xa0000 reserved_base=0xa0000 boot_params_gpa=0x90000 cmdline_gpa=0x98000");
+                        crate::serial_println!("[TM1] boot_params_region_type=RAM cmdline_region_type=RAM");
+
+                        let mut candidates_found = 0;
+                        let mut scan_ram = |start_gpa: u64, end_gpa: u64| {
+                            let mut gpa = start_gpa;
+                            while gpa < end_gpa && candidates_found < 16 {
+                                if let Some(hpa) = guest.prepared.translate_gpa(gpa) {
+                                    let virt = (hpa.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *const u64;
+                                    let page = unsafe { core::slice::from_raw_parts(virt, 512) };
+                                    
+                                    let mut nonzero = 0;
+                                    for &entry in page.iter() {
+                                        if entry != 0 { nonzero += 1; }
+                                    }
+                                    
+                                    if nonzero > 0 && nonzero < 64 {
+                                        let has_511 = (page[511] & 1) != 0;
+                                        let has_273 = (page[273] & 1) != 0;
+                                        let has_0 = (page[0] & 1) != 0;
+                                        
+                                        if has_511 || has_273 || has_0 {
+                                            crate::serial_println!("[TL0] pml4_candidate pa={:#x} nonzero={} pml4[0]={:#x} pml4[272]={:#x} pml4[273]={:#x} pml4[274]={:#x} pml4[511]={:#x}",
+                                                gpa, nonzero, page[0], page[272], page[273], page[274], page[511]);
+                                            candidates_found += 1;
+                                        }
+                                    }
+                                }
+                                gpa += 4096;
+                            }
+                        };
+                        
+                        scan_ram(0, 0x90000);
+                        scan_ram(0x100000, l.ram_bytes);
+                    }
+                    
+                    if let Some(gpa) = rip_gpa {
+                        if let Some(hpa) = guest.prepared.translate_gpa(gpa) {
+                            let virt = (hpa.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *const u8;
+                            let bytes = unsafe { core::slice::from_raw_parts(virt, 16) };
+                            crate::serial_println!("[SVM][LINUX] Instruction bytes at RIP: {:02x?}", bytes);
+                            crate::serial::serial_write_raw_lit(b"[TD6]\n");
+                        } else {
+                            crate::serial_println!("[SVM][LINUX] RIP GPA {:#x} unmapped in NPT", gpa);
+                        }
+                    }
+
+                    crate::serial_println!("[SVM][LINUX] #PF intercept: cr2={:#x} error={:#x} P={} W={} U={} RSVD={} ID={} rip={:#x} rsp={:#x} cr3={:#x} cr4={:#x} efer={:#x}",
+                        snapshot.exitinfo2, snapshot.exitinfo1, p, rw, us, rsvd, id,
+                        snapshot.rip,
+                        vmcb.read_u64(VMCB_SAVE_RSP).unwrap_or(0),
+                        cr3,
+                        vmcb.read_u64(VMCB_SAVE_CR4).unwrap_or(0),
+                        vmcb.read_u64(VMCB_SAVE_EFER).unwrap_or(0)
+                    );
+                    crate::serial::serial_write_raw_lit(b"[TC3]\n");
+                    crate::serial::serial_write_raw_lit(b"[TDE]\n");
+                } else {
+                    crate::serial_println!("[SVM][LINUX] Exception intercept vector {} rip={:#x}", vec, snapshot.rip);
+                }
+                crate::serial::serial_write_raw_lit(b"[TC4]\n");
+                crate::serial::serial_write_raw_lit(b"[TCE]\n");
+                dump_linux_exit_trace(&exit_trace, trace_idx);
+                state.fail(LINUX_FAIL_UNKNOWN_EXIT);
+                false
+            }
+            SVM_EXIT_EXCP_UD => {
+                state.ud_exits += 1;
+                let cr0 = vmcb.read_u64(VMCB_SAVE_CR0).unwrap_or(0);
+                let cr2 = vmcb.read_u64(VMCB_SAVE_CR2).unwrap_or(0);
+                let cr3 = vmcb.read_u64(VMCB_SAVE_CR3).unwrap_or(0);
+                let cr4 = vmcb.read_u64(VMCB_SAVE_CR4).unwrap_or(0);
+                let efer = vmcb.read_u64(VMCB_SAVE_EFER).unwrap_or(0);
+                let rflags = vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0);
+                let rsp = vmcb.read_u64(VMCB_SAVE_RSP).unwrap_or(0);
+                let cs = vmcb.read_u16(VMCB_SAVE_CS).unwrap_or(0);
+                let ss = vmcb.read_u16(VMCB_SAVE_SS).unwrap_or(0);
+                let if_flag = (rflags & 0x200) != 0;
+
+                crate::serial_println!("[UB0] ud_gpr rip={:#x} rax={:#x} rbx={:#x} rcx={:#x} rdx={:#x} rsi={:#x} rdi={:#x} rbp={:#x} rsp={:#x} r8={:#x} r9={:#x} r10={:#x} r11={:#x} r12={:#x} r13={:#x} r14={:#x} r15={:#x}",
+                    snapshot.rip, frame.rax, frame.rbx, frame.rcx, frame.rdx, frame.rsi, frame.rdi, frame.rbp, rsp, frame.r8, frame.r9, frame.r10, frame.r11, frame.r12, frame.r13, frame.r14, frame.r15);
+                crate::serial_println!("[UB1] ud_ctrl cr0={:#x} cr2={:#x} cr3={:#x} cr4={:#x} efer={:#x} rflags={:#x} cs={:#x} ss={:#x}",
+                    cr0, cr2, cr3, cr4, efer, rflags, cs, ss);
+
+                crate::serial_println!("[TY0] hlt_exit count={} rip={:#x} nrip={:#x} rflags={:#x} if={} cr0={:#x} cr3={:#x} cr4={:#x} efer={:#x} rsp={:#x}",
+                    state.hlt_exits, snapshot.rip, snapshot.nrip, rflags, if_flag, cr0, cr3, cr4, efer, rsp);
+
+                match translate_guest_va(cr3, snapshot.rip.wrapping_sub(128), guest) {
+                    Ok((gpa, hpa)) => {
+                        let virt = (hpa + crate::mm::address::DIRECT_MAP_OFFSET) as *const u8;
+                        let bytes = unsafe { core::slice::from_raw_parts(virt, 128) };
+                        crate::serial_println!("[UA2] ud_codewalk va={:#x} cr3={:#x} gpa={:#x} hpa={:#x}", snapshot.rip.wrapping_sub(128), cr3, gpa, hpa);
+                        crate::serial_print!("[UA3] ud_bytes_before rip={:#x} bytes=[", snapshot.rip.wrapping_sub(128));
+                        for b in bytes { crate::serial_print!("{:02x} ", b); }
+                        crate::serial_println!("]");
+                    }
+                    Err(_) => {}
+                }
+
+                let mut instruction_bytes = [0u8; 16];
+                let mut bytes_read = false;
+                crate::serial_println!("[TY2] hlt_codewalk:");
+                match translate_guest_va(cr3, snapshot.rip, guest) {
+                    Ok((gpa, rip_hpa)) => {
+                        let virt = (rip_hpa + crate::mm::address::DIRECT_MAP_OFFSET) as *const u8;
+                        let bytes = unsafe { core::slice::from_raw_parts(virt, 64) };
+                        instruction_bytes.copy_from_slice(&bytes[..16]);
+                        bytes_read = true;
+                        crate::serial_println!("[UA2] ud_codewalk va={:#x} cr3={:#x} gpa={:#x} hpa={:#x}", snapshot.rip, cr3, gpa, rip_hpa);
+                        crate::serial_print!("[UA4] ud_bytes_after rip={:#x} bytes=[", snapshot.rip);
+                        for b in bytes { crate::serial_print!("{:02x} ", b); }
+                        crate::serial_println!("]");
+
+                        crate::serial_print!("[TY1] hlt_bytes rip={:#x} bytes=[", snapshot.rip);
+                        for b in &bytes[..16] { crate::serial_print!("{:02x} ", b); }
+                        crate::serial_println!("]");
+                        crate::serial_println!("[TY5] excp_ud rip={:#x} bytes=[{:02x} {:02x}] semantic=ud2_or_invalid_opcode", snapshot.rip, instruction_bytes[0], instruction_bytes[1]);
+                    }
+                    Err(reason) => {
+                        crate::serial_println!("[TY1] hlt_bytes_unavailable rip={:#x} reason={}", snapshot.rip, reason);
+                        crate::serial_println!("[TY5] excp_ud rip={:#x} bytes=unavailable semantic=ud2_or_invalid_opcode", snapshot.rip);
+                    }
+                }
+
+                match translate_guest_va(cr3, rsp, guest) {
+                    Ok((_, rsp_hpa)) => {
+                        let virt = (rsp_hpa + crate::mm::address::DIRECT_MAP_OFFSET) as *const u64;
+                        let qwords = unsafe { core::slice::from_raw_parts(virt, 16) };
+                        crate::serial_print!("[UB2] ud_stack rsp={:#x} qwords=[", rsp);
+                        for q in qwords { crate::serial_print!("{:#x} ", q); }
+                        crate::serial_println!("]");
+                        for (i, &q) in qwords.iter().enumerate() {
+                            if q >= 0xffffffff81000000 && q < 0xffffffff83000000 {
+                                crate::serial_println!("[UB3] ud_stack_candidate idx={} value={:#x} symbol=unknown", i, q);
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        crate::serial_println!("[UB2] ud_stack_unavailable rsp={:#x} reason={}", rsp, e);
+                    }
+                }
+
+                crate::serial_println!("[UC0] pre_ud_exit_history begin");
+                for i in 0..32 {
+                    let idx = (state.exit_history_idx + i) % 32;
+                    let ev = &state.exit_history[idx];
+                    if ev.kind != 0 {
+                        let kind_str = match ev.kind {
+                            1 => "cpuid",
+                            2 => "io",
+                            3 => "msr",
+                            4 => "exit",
+                            _ => "unknown"
+                        };
+                        crate::serial_println!("[UC1] idx={} kind={} info1={:#x} info2={:#x} rip={:#x}", i, kind_str, ev.info1, ev.info2, ev.rip);
+                    }
+                }
+                crate::serial_println!("[UC2] pre_ud_exit_history end");
+
+                let likely = if if_flag {
+                    "idle_wait_irq"
+                } else {
+                    "halt_loop_or_failure"
+                };
+
+                crate::serial_println!("[TY4] hlt_interpretation if={} linux_version={} uart={} likely={}",
+                    if_flag, state.linux_version_seen, state.uart_output_seen, likely);
+
+                const LINUX_GUEST_DELIVER_UD_TO_GUEST: bool = false;
+                if LINUX_GUEST_DELIVER_UD_TO_GUEST {
+                    crate::serial_println!("[UD0] deliver_ud_to_guest rip={:#x}", snapshot.rip);
+                    let _ = vmcb.write_u32(crate::arch::x86_64::svm::VMCB_CONTROL_EVENTINJ, 0x80000006);
+                    true
+                } else {
+                    state.fail(LINUX_FAIL_UD_BEFORE_VERSION);
+                    false
+                }
             }
             SVM_EXIT_INVALID => {
                 crate::serial_println!(
@@ -2463,8 +3631,10 @@ fn run_svm_linux_guest(
         };
 
         if !resume || state.init_reached || state.guest_panic_seen {
+            crate::serial::serial_write_raw_lit(b"[TBE]\n");
             break;
         }
+        crate::serial::serial_write_raw_lit(b"[TB4]\n");
 
         if state.exit_count >= LINUX_MAX_EXITS {
             state.fail(LINUX_FAIL_EXIT_LIMIT);
@@ -2477,21 +3647,19 @@ fn run_svm_linux_guest(
     }
 
     let report = state.report();
-    crate::serial_println!(
-        "[SVM][LINUX] stopped: result={:?} exits={} cpuid={} io={} msr={} npf={} hlt={} unknown={} uart_bytes={} uart_lines={} failure={:#x} last_exit={:#x}",
-        report.result,
-        report.exit_count,
-        report.cpuid_exits,
-        report.io_exits,
-        report.msr_exits,
-        report.ept_violations,
-        report.hlt_exits,
-        report.unknown_exits,
-        report.uart_bytes,
-        report.uart_lines,
-        report.failure_reason,
-        report.last_exit_reason
-    );
+    crate::serial_println!("[SVM][LINUX] stopped");
+    crate::serial_println!("[SVM][LINUX]  exits={}", report.exit_count);
+    crate::serial_println!("[SVM][LINUX]  cpuid={}", report.cpuid_exits);
+    crate::serial_println!("[SVM][LINUX]  io={}", report.io_exits);
+    crate::serial_println!("[SVM][LINUX]  msr={}", report.msr_exits);
+    crate::serial_println!("[SVM][LINUX]  npf={}", report.ept_violations);
+    crate::serial_println!("[SVM][LINUX]  ud={}", report.ud_exits);
+    crate::serial_println!("[SVM][LINUX]  hlt={}", report.hlt_exits);
+    crate::serial_println!("[SVM][LINUX]  unknown={}", report.unknown_exits);
+    crate::serial_println!("[SVM][LINUX]  uart_bytes={}", report.uart_bytes);
+    crate::serial_println!("[SVM][LINUX]  uart_lines={}", report.uart_lines);
+    crate::serial_println!("[SVM][LINUX]  failure={}", report.failure_reason);
+    crate::serial_println!("[SVM][LINUX]  last_exit={}", report.last_exit_reason);
     let _ = caps;
     Ok(report)
 }
@@ -2591,6 +3759,234 @@ fn handle_svm_linux_ioio_exit(
                 }
             }
         }
+        0x61 if io.size == 1 => {
+            if io.is_input {
+                let mut value = state.legacy_port61_state & 0x03;
+                state.legacy_port61_toggle = !state.legacy_port61_toggle;
+                if state.legacy_port61_toggle {
+                    value |= 0x20;
+                }
+                // Reflect pit2_out into bit 5 (speaker output) if gate is enabled
+                if state.pit2_gate && state.pit2_out {
+                    value |= 0x20;
+                }
+                io.write_rax(&mut frame.rax, value as u32);
+                state.legacy_port61_read_count += 1;
+                if state.legacy_port61_read_count <= 3 || state.legacy_port61_read_count % 1000 == 0 {
+                    crate::serial_println!("[TW0] port61_in count={} value={:#x} rip={:#x} nrip={:#x}", state.legacy_port61_read_count, value, snapshot.rip, snapshot.nrip);
+                }
+            } else {
+                let value = io.value_from_rax(frame.rax) as u8;
+                let new_gate = (value & 0x01) != 0;
+                let gate_changed = new_gate != state.pit2_gate;
+                state.legacy_port61_state = value & 0x03;
+                state.pit2_gate = new_gate;
+                state.legacy_port61_write_count += 1;
+                if state.legacy_port61_write_count <= 3 || state.legacy_port61_write_count % 100 == 0 || gate_changed {
+                    crate::serial_println!("[TW1] port61_out count={} value={:#x} rip={:#x} nrip={:#x}", state.legacy_port61_write_count, value, snapshot.rip, snapshot.nrip);
+                }
+                if gate_changed {
+                    crate::serial_println!("[TW2] port61_gate pit2_gate={} port61_state={:#x}", state.pit2_gate, state.legacy_port61_state);
+                }
+            }
+        }
+        // PIT command port 0x43
+        0x43 if io.size == 1 => {
+            if !io.is_input {
+                let cmd = io.value_from_rax(frame.rax) as u8;
+                let channel = (cmd >> 6) & 0x03;
+                let access = (cmd >> 4) & 0x03;
+                let mode = (cmd >> 1) & 0x07;
+                let bcd = cmd & 0x01;
+                state.pit_cmd_count += 1;
+                if state.pit_cmd_count <= 8 {
+                    crate::serial_println!("[TX0] pit_cmd count={} value={:#x} channel={} access={} mode={} bcd={} rip={:#x} nrip={:#x}",
+                        state.pit_cmd_count, cmd, channel, access, mode, bcd, snapshot.rip, snapshot.nrip);
+                }
+                if channel == 2 {
+                    if access == 0 {
+                        // Latch command: freeze current counter for reading
+                        state.pit2_latched_counter = state.pit2_counter;
+                        state.pit2_latched_valid = true;
+                    } else {
+                        state.pit2_access_mode = access;
+                        state.pit2_mode = mode;
+                        state.pit2_write_phase = 0;
+                        state.pit2_read_phase = 0;
+                        state.pit2_latched_valid = false;
+                    }
+                } else if channel == 3 {
+                    // Read-back command: latch channel 2 if bit 3 set
+                    if (cmd & 0x08) != 0 {
+                        state.pit2_latched_counter = state.pit2_counter;
+                        state.pit2_latched_valid = true;
+                    }
+                }
+                // Channels 0 and 1: just absorb silently (handled by emulate_pio path or ignored)
+            }
+            // IN on 0x43 is undefined/ignored in real hardware
+        }
+        // PIT channel 2 data port 0x42
+        0x42 if io.size == 1 => {
+            if io.is_input {
+                // Advance the counter monotonically on each read to avoid infinite loops
+                // Delta: 0x80 per read produces ~256 reads per full cycle, matching
+                // Linux's calibration loop expectations.
+                if state.pit2_gate {
+                    state.pit2_counter = state.pit2_counter.wrapping_sub(0x80);
+                    if state.pit2_counter == 0 {
+                        state.pit2_counter = if state.pit2_reload != 0 { state.pit2_reload } else { 0xffff };
+                        state.pit2_out = true;
+                    }
+                }
+
+                let read_value: u8 = if state.pit2_latched_valid {
+                    let byte = match state.pit2_read_phase {
+                        0 if state.pit2_access_mode != 2 => {
+                            let b = (state.pit2_latched_counter & 0xff) as u8;
+                            if state.pit2_access_mode == 3 {
+                                state.pit2_read_phase = 1;
+                            } else {
+                                state.pit2_latched_valid = false;
+                            }
+                            b
+                        }
+                        1 | _ => {
+                            let b = ((state.pit2_latched_counter >> 8) & 0xff) as u8;
+                            state.pit2_latched_valid = false;
+                            state.pit2_read_phase = 0;
+                            b
+                        }
+                    };
+                    byte
+                } else {
+                    match state.pit2_read_phase {
+                        0 if state.pit2_access_mode != 2 => {
+                            let b = (state.pit2_counter & 0xff) as u8;
+                            if state.pit2_access_mode == 3 {
+                                state.pit2_read_phase = 1;
+                            }
+                            b
+                        }
+                        _ => {
+                            let b = ((state.pit2_counter >> 8) & 0xff) as u8;
+                            state.pit2_read_phase = 0;
+                            b
+                        }
+                    }
+                };
+
+                io.write_rax(&mut frame.rax, read_value as u32);
+                state.pit2_read_count += 1;
+                if state.pit2_read_count <= 32 || state.pit2_read_count % 1024 == 0 {
+                    crate::serial_println!("[TX2] pit2_in count={} value={:#x} counter={:#x} read_phase={} gate={} out={} rip={:#x} nrip={:#x}",
+                        state.pit2_read_count, read_value, state.pit2_counter,
+                        state.pit2_read_phase, state.pit2_gate, state.pit2_out,
+                        snapshot.rip, snapshot.nrip);
+                }
+            } else {
+                // Write: program the reload value
+                let byte = io.value_from_rax(frame.rax) as u8;
+                state.pit2_write_count += 1;
+                match state.pit2_write_phase {
+                    0 if state.pit2_access_mode == 1 => {
+                        // lo-byte only
+                        let reload = byte as u16;
+                        state.pit2_reload = reload;
+                        state.pit2_counter = if reload == 0 { 0xffff } else { reload };
+                        state.pit2_read_phase = 0;
+                        if state.pit2_write_count <= 8 {
+                            crate::serial_println!("[TX1] pit2_out count={} value={:#x} access=lo reload={:#x} counter={:#x} rip={:#x} nrip={:#x}",
+                                state.pit2_write_count, byte, state.pit2_reload, state.pit2_counter, snapshot.rip, snapshot.nrip);
+                        }
+                    }
+                    0 if state.pit2_access_mode == 2 => {
+                        // hi-byte only
+                        let reload = (byte as u16) << 8;
+                        state.pit2_reload = reload;
+                        state.pit2_counter = if reload == 0 { 0xffff } else { reload };
+                        state.pit2_read_phase = 0;
+                        if state.pit2_write_count <= 8 {
+                            crate::serial_println!("[TX1] pit2_out count={} value={:#x} access=hi reload={:#x} counter={:#x} rip={:#x} nrip={:#x}",
+                                state.pit2_write_count, byte, state.pit2_reload, state.pit2_counter, snapshot.rip, snapshot.nrip);
+                        }
+                    }
+                    0 => {
+                        // lo/hi: first byte is low
+                        state.pit2_reload = byte as u16;
+                        state.pit2_write_phase = 1;
+                        if state.pit2_write_count <= 8 {
+                            crate::serial_println!("[TX1] pit2_out count={} value={:#x} access=lo/hi phase=0(lo) partial_reload={:#x} rip={:#x} nrip={:#x}",
+                                state.pit2_write_count, byte, state.pit2_reload, snapshot.rip, snapshot.nrip);
+                        }
+                    }
+                    _ => {
+                        // lo/hi: second byte is high
+                        state.pit2_reload |= (byte as u16) << 8;
+                        let reload = state.pit2_reload;
+                        state.pit2_counter = if reload == 0 { 0xffff } else { reload };
+                        state.pit2_read_phase = 0;
+                        state.pit2_write_phase = 0;
+                        if state.pit2_write_count <= 8 {
+                            crate::serial_println!("[TX1] pit2_out count={} value={:#x} access=lo/hi phase=1(hi) reload={:#x} counter={:#x} rip={:#x} nrip={:#x}",
+                                state.pit2_write_count, byte, state.pit2_reload, state.pit2_counter, snapshot.rip, snapshot.nrip);
+                        }
+                    }
+                }
+            }
+        }
+        0xcf8 if io.size == 4 => {
+            if !io.is_input {
+                let value = io.value_from_rax(frame.rax) as u32;
+                state.pci_cfg_addr = value;
+                state.pci_cfg_addr_valid = (value & 0x80000000) != 0;
+                
+                let bus = (value >> 16) & 0xff;
+                let dev = (value >> 11) & 0x1f;
+                let func = (value >> 8) & 0x7;
+                let reg = (value & 0xfc);
+                
+                if state.pci_cfg_write_count < 10 {
+                    crate::serial_println!("[TZ0] pci_cfg_addr value={:#x} enabled={} bus={} dev={} func={} reg={:#x} rip={:#x} nrip={:#x}",
+                        value, state.pci_cfg_addr_valid, bus, dev, func, reg, snapshot.rip, snapshot.nrip);
+                }
+            } else {
+                io.write_rax(&mut frame.rax, state.pci_cfg_addr);
+            }
+        }
+        0xcfc..=0xcff => {
+            if io.is_input {
+                let offset = io.port - 0xcfc;
+                let bus = (state.pci_cfg_addr >> 16) & 0xff;
+                let dev = (state.pci_cfg_addr >> 11) & 0x1f;
+                let func = (state.pci_cfg_addr >> 8) & 0x7;
+                let reg = (state.pci_cfg_addr & 0xfc) | (offset as u32);
+                
+                let value: u32 = match io.size {
+                    1 => 0xff,
+                    2 => 0xffff,
+                    4 => 0xffffffff,
+                    _ => 0,
+                };
+                
+                state.pci_cfg_read_count += 1;
+                crate::serial_println!("[TZ1] pci_cfg_read count={} port={:#x} size={} bus={} dev={} func={} reg={:#x} offset={} value={:#x} absent=true rip={:#x} nrip={:#x}",
+                    state.pci_cfg_read_count, io.port, io.size, bus, dev, func, reg, offset, value, snapshot.rip, snapshot.nrip);
+                
+                io.write_rax(&mut frame.rax, value as u32);
+            } else {
+                state.pci_cfg_write_count += 1;
+                let value = io.value_from_rax(frame.rax);
+                let bus = (state.pci_cfg_addr >> 16) & 0xff;
+                let dev = (state.pci_cfg_addr >> 11) & 0x1f;
+                let func = (state.pci_cfg_addr >> 8) & 0x7;
+                let offset = io.port - 0xcfc;
+                let reg = (state.pci_cfg_addr & 0xfc) | (offset as u32);
+                
+                crate::serial_println!("[TZ2] pci_cfg_write_ignored count={} port={:#x} size={} value={:#x} bus={} dev={} func={} reg={:#x} absent=true rip={:#x} nrip={:#x}",
+                    state.pci_cfg_write_count, io.port, io.size, value, bus, dev, func, reg, snapshot.rip, snapshot.nrip);
+            }
+        }
         IO_PORT_POST_DELAY => {
             if io.is_input {
                 io.write_rax(&mut frame.rax, 0);
@@ -2681,8 +4077,115 @@ fn handle_svm_linux_npf_exit(
     guest: &SvmLinuxGuest,
     snapshot: SvmExitSnapshot,
     state: &mut SvmLinuxRunState,
-) {
+    vmcb: &mut VmcbPage,
+    frame: &SvmExitFrame,
+) -> bool {
     let gpa = snapshot.exitinfo2;
+    let is_write = (snapshot.exitinfo1 & (1 << 1)) != 0;
+    
+    if LINUX_GUEST_PML4_TRACE && gpa >= 0x2a46000 && gpa < 0x2a47000 && is_write {
+        if state.targeted_pml4_write_armed {
+            let offset = gpa - 0x2a46000;
+            let entry_index = offset / 8;
+            if entry_index == 0 {
+                crate::serial_println!("[TU2] targeted_pml4_write rip={:#x} gpa={:#x} offset={:#x} entry_index=0 access=write", snapshot.rip, gpa, offset);
+            } else {
+                crate::serial_println!("[TU2] targeted_pml4_write_noise offset={:#x} entry_index={}", offset, entry_index);
+            }
+        }
+        
+        state.pml4_watch_hit_count += 1;
+        crate::serial_println!("[TP1] pml4_write_watch_hit hit={} gpa={:#x} hpa={:#x} rip={:#x} nrip={:#x} access=write exitinfo1={:#x} exitinfo2={:#x}",
+            state.pml4_watch_hit_count, gpa, guest.prepared.translate_gpa(gpa).map_or(0, |a| a.as_u64()), snapshot.rip, snapshot.nrip, snapshot.exitinfo1, snapshot.exitinfo2);
+        
+        let mut pml4_0 = 0;
+        let mut pml4_1 = 0;
+        let mut pml4_2 = 0;
+        let mut pml4_273 = 0;
+        let mut pml4_510 = 0;
+        let mut pml4_511 = 0;
+        if let Some(hpa) = guest.prepared.translate_gpa(0x2a46000) {
+            let virt = (hpa.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *const u64;
+            let pml4 = unsafe { core::slice::from_raw_parts(virt, 512) };
+            pml4_0 = pml4[0];
+            pml4_1 = pml4[1];
+            pml4_2 = pml4[2];
+            pml4_273 = pml4[273];
+            pml4_510 = pml4[510];
+            pml4_511 = pml4[511];
+        }
+        crate::serial_println!("[TP2] pml4_before pml4[0]={:#x} pml4[1]={:#x} pml4[2]={:#x} pml4[273]={:#x} pml4[510]={:#x} pml4[511]={:#x}",
+            pml4_0, pml4_1, pml4_2, pml4_273, pml4_510, pml4_511);
+            
+        crate::serial_println!("[TP3] gpr rax={:#x} rbx={:#x} rcx={:#x} rdx={:#x} rdi={:#x} rsi={:#x} rsp={:#x} rbp={:#x}",
+            frame.rax,
+            frame.rbx, frame.rcx, frame.rdx, frame.rdi, frame.rsi,
+            vmcb.read_u64(VMCB_SAVE_RSP).unwrap_or(0),
+            frame.rbp);
+            
+        let offset = gpa - 0x2a46000;
+        crate::serial_println!("[TP5] likely_write_target_offset={:#x} likely_entry_index={}", offset, offset / 8);
+        
+        let cr3 = vmcb.read_u64(VMCB_SAVE_CR3).unwrap_or(0);
+        let mut initial_bytes = [0u8; 16];
+        match translate_guest_va(cr3, snapshot.rip, guest) {
+            Ok((_, rip_hpa)) => {
+                let virt = (rip_hpa + crate::mm::address::DIRECT_MAP_OFFSET) as *const u8;
+                let bytes = unsafe { core::slice::from_raw_parts(virt, 16) };
+                initial_bytes.copy_from_slice(bytes);
+                crate::serial_print!("[TU0] code_bytes_ok rip={:#x} cr3={:#x} gpa={:#x} hpa={:#x} bytes=[", snapshot.rip, cr3, rip_hpa, rip_hpa);
+                for b in bytes { crate::serial_print!("{:02x} ", b); }
+                crate::serial_println!("]");
+                crate::serial_print!("[TP4] instruction_bytes=[");
+                for b in bytes { crate::serial_print!("{:02x} ", b); }
+                crate::serial_println!("]");
+            }
+            Err(reason) => {
+                crate::serial_println!("[TU0] code_bytes_unavailable rip={:#x} cr3={:#x} reason={}", snapshot.rip, cr3, reason);
+                crate::serial_println!("[TP4] instruction_bytes_unavailable reason={} rip={:#x} cr3={:#x}", reason, snapshot.rip, cr3);
+            }
+        }
+        
+        // Enter diff mode
+        if let Some(hpa) = guest.prepared.translate_gpa(0x2a46000) {
+            let _ = vmcb.write_u8(VMCB_CONTROL_TLB_CONTROL, 1);
+            let clean = vmcb.read_u32(VMCB_CONTROL_CLEAN_BITS).unwrap_or(0);
+            let _ = vmcb.write_u32(VMCB_CONTROL_CLEAN_BITS, clean & !0x10);
+            
+            unsafe {
+                let npt_ptr = &guest.npt as *const Npt as *mut Npt;
+                let _ = (*npt_ptr).map_4k(0x2a46000, hpa, NptPerms::rwx());
+            }
+            
+            state.pml4_watch_armed = false;
+            state.pml4_diff_single_step_active = true;
+            state.pml4_diff_last_rip = snapshot.rip;
+            state.pml4_diff_last_bytes = initial_bytes;
+            state.last_pml4_0 = pml4_0;
+            state.last_pml4_1 = pml4_1;
+            state.last_pml4_273 = pml4_273;
+            state.last_pml4_511 = pml4_511;
+            
+            // Set TF
+            let rflags = vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0);
+            state.pml4_watch_original_tf = (rflags & (1 << 8)) != 0;
+            let _ = vmcb.write_u64(VMCB_SAVE_RFLAGS, rflags | (1 << 8));
+            
+            // Intercept #DB
+            let intercepts = vmcb.read_u32(VMCB_CONTROL_INTERCEPT_EXCEPTIONS).unwrap_or(0);
+            let _ = vmcb.write_u32(VMCB_CONTROL_INTERCEPT_EXCEPTIONS, intercepts | (1 << 1));
+            
+            crate::serial_println!("[TQ0] pml4_diff_mode_enter rip={:#x} pml4[0]={:#x} pml4[1]={:#x} pml4[273]={:#x} pml4[511]={:#x}", 
+                snapshot.rip, pml4_0, pml4_1, pml4_273, pml4_511);
+                
+            return true;
+        } else {
+            crate::serial_println!("[TP7] watch_terminal reason=single_step_not_supported");
+            state.fail(LINUX_FAIL_BAD_NPT);
+            return false;
+        }
+    }
+
     let layout = guest.layout();
     state.fail(LINUX_FAIL_BAD_NPT);
     crate::serial_println!(
@@ -2703,6 +4206,188 @@ fn handle_svm_linux_npf_exit(
             layout.ram_bytes
         );
     }
+    false
+}
+
+#[cfg(feature = "hypervisor-linux-smoke")]
+fn handle_svm_linux_db_exit(
+    guest: &SvmLinuxGuest,
+    snapshot: SvmExitSnapshot,
+    state: &mut SvmLinuxRunState,
+    vmcb: &mut VmcbPage,
+    frame: &SvmExitFrame,
+) -> bool {
+    if !LINUX_GUEST_PML4_TRACE { return true; }
+    
+    let mut pml4_0 = 0;
+    let mut pml4_1 = 0;
+    let mut _pml4_2 = 0;
+    let mut pml4_273 = 0;
+    let mut _pml4_510 = 0;
+    let mut pml4_511 = 0;
+    if let Some(hpa) = guest.prepared.translate_gpa(0x2a46000) {
+        let virt = (hpa.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *const u64;
+        let pml4 = unsafe { core::slice::from_raw_parts(virt, 512) };
+        pml4_0 = pml4[0];
+        pml4_1 = pml4[1];
+        _pml4_2 = pml4[2];
+        pml4_273 = pml4[273];
+        _pml4_510 = pml4[510];
+        pml4_511 = pml4[511];
+    }
+    
+    state.pml4_diff_step_count += 1;
+    
+    let pre_rip = state.pml4_diff_last_rip;
+    let pre_bytes = state.pml4_diff_last_bytes;
+    let pre_gprs = state.pml4_diff_last_gprs;
+    let post_rip = snapshot.rip;
+    let post_gprs = [
+        frame.rax,
+        frame.rcx,
+        frame.rdi,
+        frame.rsi,
+        vmcb.read_u64(VMCB_SAVE_RSP).unwrap_or(0),
+    ];
+    
+    let cr3 = vmcb.read_u64(VMCB_SAVE_CR3).unwrap_or(0);
+    let mut current_bytes = [0u8; 16];
+    
+    // Direct physical read for the instruction
+    if post_rip == 0xffffffff82973b37 || post_rip == 0xffffffff82973bf6 {
+        // We know from page walk that 0xffffffff82973b37 maps to GPA 0x2973b37
+        // Let's calculate the GPA dynamically based on the 2MB page mapping
+        let gpa = (post_rip & 0x1FFFFF) | 0x2800000;
+        if let Some(hpa) = guest.prepared.translate_gpa(gpa) {
+            let virt = (hpa.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *const u8;
+            let bytes = unsafe { core::slice::from_raw_parts(virt, 16) };
+            current_bytes.copy_from_slice(bytes);
+            crate::serial_print!("[TU3] direct_phys_read rip={:#x} gpa={:#x} hpa={:#x} bytes=[", post_rip, gpa, hpa.as_u64());
+            for b in bytes { crate::serial_print!("{:02x} ", b); }
+            crate::serial_println!("]");
+        }
+    }
+    match translate_guest_va(cr3, post_rip, guest) {
+        Ok((_, rip_hpa)) => {
+            let virt = (rip_hpa + crate::mm::address::DIRECT_MAP_OFFSET) as *const u8;
+            let bytes = unsafe { core::slice::from_raw_parts(virt, 16) };
+            current_bytes.copy_from_slice(bytes);
+            crate::serial_print!("[TU0] code_bytes_ok rip={:#x} cr3={:#x} gpa={:#x} hpa={:#x} bytes=[", post_rip, cr3, rip_hpa, rip_hpa);
+            for b in bytes { crate::serial_print!("{:02x} ", b); }
+            crate::serial_println!("]");
+        }
+        Err(reason) => {
+            crate::serial_println!("[TU0] code_bytes_unavailable rip={:#x} cr3={:#x} reason={}", post_rip, cr3, reason);
+        }
+    }
+    
+    let ring_idx = state.pml4_diff_ring_idx % 16;
+    state.pml4_diff_ring_pre_rip[ring_idx] = pre_rip;
+    state.pml4_diff_ring_post_rip[ring_idx] = post_rip;
+    state.pml4_diff_ring_pre_bytes[ring_idx] = pre_bytes;
+    state.pml4_diff_ring_pre_gprs[ring_idx] = pre_gprs;
+    state.pml4_diff_ring_post_gprs[ring_idx] = post_gprs;
+    state.pml4_diff_ring_idx += 1;
+    
+    state.pml4_diff_last_rip = post_rip;
+    state.pml4_diff_last_bytes = current_bytes;
+    state.pml4_diff_last_gprs = post_gprs;
+    
+    let old0 = state.last_pml4_0;
+    let old1 = state.last_pml4_1;
+    let old273 = state.last_pml4_273;
+    let old511 = state.last_pml4_511;
+    
+    let changed = pml4_0 != old0 || pml4_1 != old1 || pml4_273 != old273 || pml4_511 != old511;
+    
+    if !changed {
+        if state.pml4_diff_step_count <= 16 || state.pml4_diff_step_count % 32 == 0 {
+            let rflags = vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0);
+            crate::serial_println!("[TQ1] step={} pre_rip={:#x} post_rip={:#x} rflags={:#x} pml4[0]={:#x} pml4[1]={:#x} pml4[273]={:#x} pml4[511]={:#x}", 
+                state.pml4_diff_step_count, pre_rip, post_rip, rflags, pml4_0, pml4_1, pml4_273, pml4_511);
+        }
+    } else {
+        crate::serial_println!("[TQ2] pml4_changed step={} pre_rip={:#x} post_rip={:#x} old0={:#x} new0={:#x} old273={:#x} new273={:#x} old511={:#x} new511={:#x}",
+            state.pml4_diff_step_count, pre_rip, post_rip, old0, pml4_0, old273, pml4_273, old511, pml4_511);
+        crate::serial_println!("[TQ3] gpr rax={:#x} rbx={:#x} rcx={:#x} rdx={:#x} rdi={:#x} rsi={:#x} rsp={:#x} rbp={:#x}",
+            frame.rax,
+            frame.rbx, frame.rcx, frame.rdx, frame.rdi, frame.rsi,
+            vmcb.read_u64(VMCB_SAVE_RSP).unwrap_or(0),
+            frame.rbp);
+            
+        crate::serial_print!("[TQ4] pre_instruction_bytes=[");
+        for b in pre_bytes { crate::serial_print!("{:02x} ", b); }
+        crate::serial_println!("]");
+        
+        crate::serial_println!("--- Ring buffer of last 16 steps ---");
+        let total_recorded = if state.pml4_diff_ring_idx < 16 { state.pml4_diff_ring_idx } else { 16 };
+        for i in 0..total_recorded {
+            let idx = if state.pml4_diff_ring_idx < 16 { i } else { (state.pml4_diff_ring_idx - 16 + i) % 16 };
+            let r_pre_rip = state.pml4_diff_ring_pre_rip[idx];
+            let r_post_rip = state.pml4_diff_ring_post_rip[idx];
+            let r_pre_bytes = state.pml4_diff_ring_pre_bytes[idx];
+            
+            let logical_step = if state.pml4_diff_ring_idx < 16 { i + 1 } else { state.pml4_diff_step_count as usize - 16 + i + 1 };
+            
+            crate::serial_print!("[TQ6] ring_step={} pre_rip={:#x} post_rip={:#x} pre_bytes=[", logical_step, r_pre_rip, r_post_rip);
+            for b in r_pre_bytes { crate::serial_print!("{:02x} ", b); }
+            crate::serial_println!("]");
+        }
+        crate::serial_println!("------------------------------------");
+    }
+    
+    // REP STOS check
+    if pre_rip == post_rip {
+        if pre_bytes[0] == 0xf3 && pre_bytes[1] == 0x48 && pre_bytes[2] == 0xab {
+            crate::serial_println!("[TU3] rep_stos_suspect rip={:#x} pre_rax={:#x} pre_rcx={:#x} pre_rdi={:#x} post_rcx={:#x} post_rdi={:#x}",
+                pre_rip, pre_gprs[0], pre_gprs[1], pre_gprs[2], post_gprs[1], post_gprs[2]);
+        } else {
+            crate::serial_print!("[TU3] rep_stos_rejected rip={:#x} bytes=[", pre_rip);
+            for b in pre_bytes { crate::serial_print!("{:02x} ", b); }
+            crate::serial_println!("]");
+        }
+    }
+    
+    // Targeted NPT trap
+    if LINUX_GUEST_PML4_TRACE && snapshot.rip == 0xffffffff82973b37 && !state.targeted_pml4_write_armed {
+        if let Some(hpa) = guest.prepared.translate_gpa(0x2a46000) {
+            unsafe {
+                let npt_ptr = &guest.npt as *const Npt as *mut Npt;
+                let _ = (*npt_ptr).map_4k(0x2a46000, hpa, NptPerms::ro());
+            }
+            let _ = vmcb.write_u8(VMCB_CONTROL_TLB_CONTROL, 1);
+            let clean = vmcb.read_u32(VMCB_CONTROL_CLEAN_BITS).unwrap_or(0);
+            let _ = vmcb.write_u32(VMCB_CONTROL_CLEAN_BITS, clean & !0x10);
+            state.targeted_pml4_write_armed = true;
+            crate::serial_println!("[TU2] targeted_pml4_write_armed for rip={:#x}", snapshot.rip);
+        }
+    }
+    
+    // Stop condition: Target entries hit
+    if pml4_0 != old0 {
+        crate::serial_println!("[TQ7] terminal reason=pml4_0_changed step={} old={:#x} new={:#x} rip={:#x}", state.pml4_diff_step_count, old0, pml4_0, snapshot.rip);
+        state.fail(LINUX_FAIL_BAD_NPT);
+        return false;
+    }
+    if pml4_273 != old273 {
+        crate::serial_println!("[TQ7] terminal reason=pml4_273_changed step={} old={:#x} new={:#x} rip={:#x}", state.pml4_diff_step_count, old273, pml4_273, snapshot.rip);
+        state.fail(LINUX_FAIL_BAD_NPT);
+        return false;
+    }
+    
+    // Stop condition: Max steps
+    if state.pml4_diff_step_count >= state.pml4_diff_max_steps {
+        crate::serial_println!("[TQ7] terminal reason=max_steps step={} pml4[0]={:#x} pml4[273]={:#x} pml4[511]={:#x}", state.pml4_diff_step_count, pml4_0, pml4_273, pml4_511);
+        state.fail(LINUX_FAIL_BAD_NPT);
+        return false;
+    }
+    
+    state.last_pml4_0 = pml4_0;
+    state.last_pml4_1 = pml4_1;
+    state.last_pml4_273 = pml4_273;
+    state.last_pml4_511 = pml4_511;
+    
+    true
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
@@ -2759,18 +4444,33 @@ fn svm_emulate_linux_cpuid(leaf: u32, subleaf: u32) -> SvmCpuidResult {
                 edx: host.edx & edx_allowed,
             }
         }
-        0x0000_0007 => SvmCpuidResult {
-            eax: 0,
-            ebx: 0,
-            ecx: 0,
-            edx: 0,
-        },
-        0x8000_0000 => SvmCpuidResult {
-            eax: 0x8000_0004,
-            ebx: 0,
-            ecx: 0,
-            edx: 0,
-        },
+        0x0000_0007 => {
+            let host = core::arch::x86_64::__cpuid_count(leaf, subleaf);
+            let la57_bit = 1 << 16;
+            let ecx_has_la57 = (host.ecx & la57_bit) != 0;
+            let ecx = host.ecx & !la57_bit;
+            crate::serial_println!("[TO4] cpuid_7_ecx={:#x} la57={} masked_la57={}", host.ecx, ecx_has_la57, true);
+            SvmCpuidResult {
+                eax: host.eax,
+                ebx: host.ebx,
+                ecx,
+                edx: host.edx,
+            }
+        }
+        0x8000_0000 => {
+            let host = core::arch::x86_64::__cpuid_count(leaf, subleaf);
+            let max_ext = core::cmp::max(host.eax, 0x8000_0008);
+            let supported = host.eax >= 0x8000_0008;
+            crate::serial_println!("[TO2] cpuid_ext_max_before={:#x}", host.eax);
+            crate::serial_println!("[TO2] cpuid_80000008_supported={}", supported);
+            crate::serial_println!("[TO3] cpuid_80000000 eax={:#x}", max_ext);
+            SvmCpuidResult {
+                eax: max_ext,
+                ebx: host.ebx,
+                ecx: host.ecx,
+                edx: host.edx,
+            }
+        }
         0x8000_0001 => {
             let host = core::arch::x86_64::__cpuid_count(leaf, subleaf);
             let edx_allowed = (1 << 11) | (1 << 20) | (1 << 29);
@@ -2784,6 +4484,17 @@ fn svm_emulate_linux_cpuid(leaf: u32, subleaf: u32) -> SvmCpuidResult {
         0x8000_0002 => svm_cpuid_brand_chunk(b"VeridianOS Linux"),
         0x8000_0003 => svm_cpuid_brand_chunk(b" Guest CPU      "),
         0x8000_0004 => svm_cpuid_brand_chunk(b"                "),
+        0x8000_0008 => {
+            let host = core::arch::x86_64::__cpuid_count(leaf, subleaf);
+            let eax = 40 | (48 << 8);
+            crate::serial_println!("[TO3] cpuid_80000008 eax={:#x} phys_bits=40 virt_bits=48", eax);
+            SvmCpuidResult {
+                eax,
+                ebx: host.ebx,
+                ecx: host.ecx,
+                edx: host.edx,
+            }
+        }
         _ => SvmCpuidResult {
             eax: 0,
             ebx: 0,
@@ -2844,6 +4555,8 @@ fn svm_is_mtrr_msr(msr: u32) -> bool {
 fn svm_decode_first_marker(value: u64) -> u64 {
     if value == LINUX_FIRST_UNSUPPORTED_NONE {
         0
+    } else if value == LINUX_FIRST_MARKER_OVERFLOW {
+        u64::MAX
     } else {
         value - 1
     }
@@ -3153,18 +4866,30 @@ unsafe fn read_cr4() -> u64 {
 
 fn enable_svme() -> Result<(u64, u64), SvmError> {
     let before = unsafe { read_msr(IA32_EFER) };
-    crate::serial_println!("[SVM] EFER before={:#x}", before);
-    if (before & EFER_SVME) == 0 {
-        crate::serial_println!("[SVM] enabling EFER.SVME");
-        unsafe { write_msr(IA32_EFER, before | EFER_SVME) };
-    } else {
-        crate::serial_println!("[SVM] EFER.SVME already enabled");
+    #[cfg(not(feature = "hypervisor-linux-smoke"))]
+    {
+        crate::serial_println!("[SVM] EFER before={:#x}", before);
+        if (before & EFER_SVME) == 0 {
+            crate::serial_println!("[SVM] enabling EFER.SVME");
+            unsafe { write_msr(IA32_EFER, before | EFER_SVME) };
+        } else {
+            crate::serial_println!("[SVM] EFER.SVME already enabled");
+        }
     }
+    #[cfg(feature = "hypervisor-linux-smoke")]
+    {
+        if (before & EFER_SVME) == 0 {
+            unsafe { write_msr(IA32_EFER, before | EFER_SVME) };
+        }
+    }
+    
     let after = unsafe { read_msr(IA32_EFER) };
     if (after & EFER_SVME) == 0 {
         return Err(SvmError::MsrReadbackFailed("EFER.SVME"));
     }
+    #[cfg(not(feature = "hypervisor-linux-smoke"))]
     crate::serial_println!("[SVM] EFER.SVME enabled");
+    
     Ok((before, after))
 }
 
@@ -3177,84 +4902,180 @@ fn write_vm_hsave_pa(phys: u64) -> Result<u64, SvmError> {
     if readback != phys {
         return Err(SvmError::MsrReadbackFailed("VM_HSAVE_PA"));
     }
+    #[cfg(not(feature = "hypervisor-linux-smoke"))]
     crate::serial_println!("[SVM] VM_HSAVE_PA written");
     Ok(readback)
 }
 
 /// Execute VMRUN and snapshot guest GPRs after #VMEXIT.
-///
 /// AMD SVM takes the physical VMCB address in RAX. RAX itself is loaded from the
 /// VMCB guest state on entry, while the other general registers are caller
 /// supplied. VMLOAD/VMSAVE cover the SVM state that VMRUN does not switch
-/// automatically; the host save page is the same page programmed into
-/// VM_HSAVE_PA during explicit SVM init.
+/// automatically.
+/// 
+/// Note: VM_HSAVE_PA is used by the hardware to save host state during VMRUN.
+/// The `host_save_pa` passed to this stub is a software-managed VMCB page 
+/// used for explicit VMLOAD/VMSAVE instructions, and should not be confused 
+/// with VM_HSAVE_PA.
 unsafe fn svm_vmrun_stub(vmcb_pa: u64, host_save_pa: u64, frame: *mut SvmExitFrame) -> u64 {
     let status: u64;
     unsafe {
         asm!(
+            // 1. Save host callee-saved registers
             "push rbx",
             "push rbp",
             "push r12",
             "push r13",
             "push r14",
             "push r15",
-            "push rdi",
-            "push rsi",
-            "push rdx",
-            "mov rax, [rsp]",
-            ".byte 0x0f, 0x01, 0xdb",
-            "mov rax, [rsp + 16]",
-            ".byte 0x0f, 0x01, 0xda",
-            "mov rbx, [rsi + 8]",
-            "mov rcx, [rsi + 16]",
-            "mov rdx, [rsi + 24]",
-            "mov rbp, [rsi + 48]",
-            "mov r8,  [rsi + 56]",
-            "mov r9,  [rsi + 64]",
-            "mov r10, [rsi + 72]",
-            "mov r11, [rsi + 80]",
-            "mov r12, [rsi + 88]",
-            "mov r13, [rsi + 96]",
-            "mov r14, [rsi + 104]",
-            "mov r15, [rsi + 112]",
-            "mov rdi, [rsi + 40]",
-            "mov rsi, [rsi + 32]",
-            "mov rax, [rsp + 16]",
-            ".byte 0x0f, 0x01, 0xd8",
-            "push rdi",
-            "mov rdi, [rsp + 16]",
-            "mov [rdi + 0], rax",
-            "mov [rdi + 8], rbx",
-            "mov [rdi + 16], rcx",
-            "mov [rdi + 24], rdx",
-            "mov [rdi + 32], rsi",
-            "mov [rdi + 48], rbp",
-            "mov [rdi + 56], r8",
-            "mov [rdi + 64], r9",
-            "mov [rdi + 72], r10",
-            "mov [rdi + 80], r11",
-            "mov [rdi + 88], r12",
-            "mov [rdi + 96], r13",
-            "mov [rdi + 104], r14",
-            "mov [rdi + 112], r15",
+
+            // 2. It is absolutely inevitable to use the stack [rsp + N] to store our 
+            // pointers (vmcb_pa, host_save_pa, frame) because the guest execution 
+            // will clobber ALL general-purpose registers (including r12-r15).
+            // We push them so they are safely preserved across VMRUN.
+            "push rdi", // [rsp + 16] = vmcb_pa
+            "push rsi", // [rsp + 8]  = host_save_pa
+            "push rdx", // [rsp + 0]  = frame
+
+            // 3. VMSAVE host state
+            "mov rax, [rsp + 8]",     // rax = host_save_pa
+            "mov rcx, [rsp + 0]",
+            "mov [rcx + 128], rax",
+            ".byte 0x0f, 0x01, 0xdb", // VMSAVE
+
+            // 4. VMLOAD guest state
+            "mov rax, [rsp + 16]",    // rax = vmcb_pa
+            "mov rcx, [rsp + 0]",
+            "mov [rcx + 136], rax",
+            ".byte 0x0f, 0x01, 0xda", // VMLOAD
+
+            // FORCE-LOAD GS BASE DISABLED (11.8E-clean)
+            "mov rcx, [rsp + 0]",
+
+            // "mov eax, [rcx + 184]",
+            // "mov edx, [rcx + 188]",
+            // "push rcx",
+            // "mov ecx, 0xc0000100", // IA32_FS_BASE
+            // "wrmsr",
+            // "pop rcx",
+
+            // "mov eax, [rcx + 192]",
+            // "mov edx, [rcx + 196]",
+            // "push rcx",
+            // "mov ecx, 0xc0000101", // IA32_GS_BASE
+            // "wrmsr",
+            // "pop rcx",
+
+            // "mov eax, [rcx + 200]",
+            // "mov edx, [rcx + 204]",
+            // "push rcx",
+            // "mov ecx, 0xc0000102", // IA32_KERNEL_GS_BASE
+            // "wrmsr",
+            // "pop rcx",
+
+            // READ BACK TO VERIFY
+            "mov ecx, 0xc0000100",
+            "rdmsr",
+            "mov rcx, [rsp + 0]",
+            "mov [rcx + 168], eax",
+            "mov [rcx + 172], edx",
+
+            "mov ecx, 0xc0000101",
+            "rdmsr",
+            "mov rcx, [rsp + 0]",
+            "mov [rcx + 120], eax",
+            "mov [rcx + 124], edx",
+            
+            "mov ecx, 0xc0000102",
+            "rdmsr",
+            "mov rcx, [rsp + 0]",
+            "mov [rcx + 176], eax",
+            "mov [rcx + 180], edx",
+
+            // 5. Load guest GPRs
+            // Use RCX as a temporary pointer to the frame
+            "mov rcx, [rsp + 0]",
+            "mov rax, [rcx + 0]",
+            "mov rbx, [rcx + 8]",
+            "mov rdx, [rcx + 24]",
+            "mov rsi, [rcx + 32]",
+            "mov rdi, [rcx + 40]",
+            "mov rbp, [rcx + 48]",
+            "mov r8,  [rcx + 56]",
+            "mov r9,  [rcx + 64]",
+            "mov r10, [rcx + 72]",
+            "mov r11, [rcx + 80]",
+            "mov r12, [rcx + 88]",
+            "mov r13, [rcx + 96]",
+            "mov r14, [rcx + 104]",
+            "mov r15, [rcx + 112]",
+            // Finally load guest rcx
+            "mov rcx, [rcx + 16]",
+
+            // 6. VMRUN
+            // We can safely read from [rsp + 16] because rsp is preserved 
+            // by the host environment before VMRUN, and restored by hardware on #VMEXIT.
+            "mov rax, [rsp + 16]",    // rax = vmcb_pa
+            "push rcx",
+            "mov rcx, [rsp + 8]",     // rcx = frame (shifted)
+            "mov [rcx + 144], rax",
+            "pop rcx",
+            ".byte 0x0f, 0x01, 0xd8", // VMRUN
+
+            // 7. #VMEXIT has occurred. Hardware restored host RSP.
+            // Save guest GPRs back to frame.
+            // We need a scratch register to hold the frame pointer. We'll use the stack 
+            // temporarily to save the guest's RCX, then use RCX for the frame pointer.
+            "push rcx",
+            "mov rcx, [rsp + 8]",     // [rsp + 8] is frame (shifted by 1 push)
+            "mov [rcx + 0], rax",
+            "mov [rcx + 8], rbx",
+            "mov [rcx + 24], rdx",
+            "mov [rcx + 32], rsi",
+            "mov [rcx + 40], rdi",
+            "mov [rcx + 48], rbp",
+            "mov [rcx + 56], r8",
+            "mov [rcx + 64], r9",
+            "mov [rcx + 72], r10",
+            "mov [rcx + 80], r11",
+            "mov [rcx + 88], r12",
+            "mov [rcx + 96], r13",
+            "mov [rcx + 104], r14",
+            "mov [rcx + 112], r15",
+            // Pop the guest's rcx and save it
             "pop rax",
-            "mov [rdi + 40], rax",
-            "mov rax, [rsp + 16]",
-            ".byte 0x0f, 0x01, 0xdb",
-            "mov rax, [rsp]",
-            ".byte 0x0f, 0x01, 0xda",
+            "mov [rcx + 16], rax",
+
+            // 8. VMSAVE guest state
+            "mov rax, [rsp + 16]",    // rax = vmcb_pa
+            "mov rcx, [rsp + 0]",
+            "mov [rcx + 152], rax",
+            ".byte 0x0f, 0x01, 0xdb", // VMSAVE
+
+            // 9. VMLOAD host state
+            "mov rax, [rsp + 8]",     // rax = host_save_pa
+            "mov rcx, [rsp + 0]",
+            "mov [rcx + 160], rax",
+            ".byte 0x0f, 0x01, 0xda", // VMLOAD
+
+            // 10. Clean up our argument pushes
             "add rsp, 24",
+
+            // 11. Return status = 0
             "xor eax, eax",
+
+            // 12. Restore host callee-saved registers
             "pop r15",
             "pop r14",
             "pop r13",
             "pop r12",
             "pop rbp",
             "pop rbx",
-            lateout("rax") status,
+            
             inlateout("rdi") vmcb_pa => _,
-            inlateout("rsi") frame => _,
-            inlateout("rdx") host_save_pa => _,
+            inlateout("rsi") host_save_pa => _,
+            inlateout("rdx") frame => _,
+            lateout("rax") status,
             lateout("rcx") _,
             lateout("r8") _,
             lateout("r9") _,

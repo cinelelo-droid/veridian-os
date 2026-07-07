@@ -181,3 +181,23 @@ macro_rules! serial_println {
     () => ($crate::serial_print!("\n"));
     ($($arg:tt)*) => ($crate::serial_print!("{}\n", format_args!($($arg)*)));
 }
+
+/// Write a raw byte slice directly to COM1 without locks or formatting.
+/// Useful for debugging stack overflows or deadlocks.
+#[inline(always)]
+pub fn serial_write_raw_lit(bytes: &[u8]) {
+    for &byte in bytes {
+        unsafe {
+            // Wait for TX empty
+            loop {
+                let status: u8;
+                core::arch::asm!("in al, dx", out("al") status, in("dx") 0x3F8u16 + 5);
+                if (status & 0x20) != 0 {
+                    break;
+                }
+                core::hint::spin_loop();
+            }
+            core::arch::asm!("out dx, al", in("dx") 0x3F8u16, in("al") byte);
+        }
+    }
+}
