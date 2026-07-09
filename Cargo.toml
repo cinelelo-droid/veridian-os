@@ -4,6 +4,7 @@ members = [
     "shared",
     "kernel",
     "bootloader", "init", "read_elf", "libveridian", "registry", "llm_agent", "vision_agent",
+    "crates/microtensor-kv-cache",
 ]
 
 [workspace.package]

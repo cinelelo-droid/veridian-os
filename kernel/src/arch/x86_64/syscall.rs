@@ -26,8 +26,11 @@ pub fn init_core(cpu_id: usize) {
         asm!("wrmsr", in("ecx") IA32_EFER, in("eax") efer_low, in("edx") efer_high);
 
         // Configure STAR: CS/SS for user and kernel mode
+        // AMD SYSRET does not force RPL=3 on SS. It just sets SS = STAR[63:48] + 8.
+        // Therefore, STAR[63:48] MUST include RPL=3 so that SS ends up with RPL=3.
         let kernel_cs = 0x08u16; // KCode (index 1)
-        let star_high: u32 = (0x10 << 16) | (kernel_cs as u32);
+        let sysret_cs = 0x13u16; // UCode (0x20) - 16 = 0x10, but we MUST add RPL=3!
+        let star_high: u32 = ((sysret_cs as u32) << 16) | (kernel_cs as u32);
         asm!("wrmsr", in("ecx") IA32_STAR, in("eax") 0, in("edx") star_high);
 
         // LSTAR: System call entry point

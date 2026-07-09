@@ -3572,6 +3572,7 @@ unsafe fn svm_vmrun_stub(vmcb_pa: u64, host_save_pa: u64, frame: *mut SvmExitFra
             ".byte 0x0f, 0x01, 0xdb",
             "mov rax, [rsp]",
             ".byte 0x0f, 0x01, 0xda",
+            ".byte 0x0f, 0x01, 0xdc",
             "add rsp, 24",
             "xor eax, eax",
             "pop r15",

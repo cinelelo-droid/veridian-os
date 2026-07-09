@@ -17,6 +17,7 @@ use libveridian::types::{
 
 extern crate alloc;
 
+mod kv_cache_smoke;
 mod microtensor;
 
 const WEIGHTS_VADDR: u64 = 0x6000_0000_0000;
@@ -70,6 +71,7 @@ pub extern "C" fn _start() -> ! {
         print_u64(workers as u64);
         print("\n");
 
+        kv_cache_smoke::run_kv_cache_smoke();
         run_microtensor_validation();
     } else {
         print("[llm_agent] Failed to allocate heap!\n");

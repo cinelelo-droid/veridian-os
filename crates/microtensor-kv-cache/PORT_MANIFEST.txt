@@ -1,0 +1,10 @@
+Origin: microtensor-kv-cache-sandbox
+Mode: no_std, no alloc, no unsafe
+Environment: VeridianOS Ring 3 / Userland
+
+This bundle is a static Ring 3 export.
+It does NOT contain C ABI, FFI, or Ring 0 kernel integration.
+It does NOT contain internal Copy-On-Write or threading.
+
+The host system must statically map and manage physical memory pages,
+providing static buffers to the Cache Runtime.

@@ -21,6 +21,7 @@ Usage:
   tools/run-qemu-linux-kvm.sh --linux-guest-smoke [--linux-guest-debug]
   tools/run-qemu-linux-kvm.sh --hypervisor-probe
   tools/run-qemu-linux-kvm.sh --hypervisor-smoke
+  tools/run-qemu-linux-kvm.sh --userland-kv-smoke
 
 Options:
   --linux-kernel-path PATH      bzImage path (default: target/linux-guest/bzImage)
@@ -62,6 +63,11 @@ while [[ $# -gt 0 ]]; do
         --linux-guest-smoke)
             [[ -z "$mode" ]] || die "choose only one mode"
             mode="linux-guest-smoke"
+            shift
+            ;;
+        --userland-kv-smoke)
+            [[ -z "$mode" ]] || die "choose only one mode"
+            mode="userland-kv-smoke"
             shift
             ;;
         --linux-guest-debug)
@@ -395,6 +401,48 @@ run_qemu_until_probe_complete() {
     [[ "$saw_probe" -eq 1 ]]
 }
 
+run_qemu_until_kv_smoke_complete() {
+    local log_path="$1"
+    local timeout_s="$2"
+    shift 2
+    local qemu_args=("$@")
+    local saw_smoke=0
+    local deadline=$((SECONDS + timeout_s))
+
+    log "[QEMU] Command: qemu-system-x86_64 ${qemu_args[*]}"
+    mkdir -p "$(dirname "$log_path")"
+    : > "$log_path"
+
+    set +e
+    coproc QEMU_SMOKE { qemu-system-x86_64 "${qemu_args[@]}" 2>&1; }
+    local qemu_pid=$QEMU_SMOKE_PID
+    while true; do
+        local line=""
+        if IFS= read -r -t 1 line <&"${QEMU_SMOKE[0]}"; then
+            printf '%s\n' "$line" | tee -a "$log_path"
+            if [[ "$line" == *"[LLM][KV] static kv cache smoke passed"* ]]; then
+                saw_smoke=1
+                # Wait a bit to flush logs then kill
+                sleep 1
+                kill "$qemu_pid" 2>/dev/null
+                break
+            fi
+        else
+            if ! kill -0 "$qemu_pid" 2>/dev/null; then
+                break
+            fi
+            if [[ "$timeout_s" -gt 0 && "$SECONDS" -ge "$deadline" ]]; then
+                kill "$qemu_pid" 2>/dev/null
+                break
+            fi
+        fi
+    done
+    wait "$qemu_pid" 2>/dev/null
+    set -e
+
+    [[ "$saw_smoke" -eq 1 ]]
+}
+
 make_qemu_args() {
     local log_path="$1"
     find_ovmf_args
@@ -416,6 +464,9 @@ make_qemu_args() {
 
 kernel_features=()
 case "$mode" in
+    userland-kv-smoke)
+        # Normal boot without hypervisor features
+        ;;
     hypervisor-probe)
         kernel_features+=(hypervisor)
         ;;
@@ -452,6 +503,8 @@ final_log="target/phase11_7i-${mode}-linux-kvm.log"
 make_qemu_args "$final_log"
 if [[ "$mode" == "hypervisor-probe" ]]; then
     run_qemu_until_probe_complete "$final_log" "$probe_timeout_s" "${qemu_args[@]}" || die "probe did not reach [HYP] probe complete"
+elif [[ "$mode" == "userland-kv-smoke" ]]; then
+    run_qemu_until_kv_smoke_complete "$final_log" "$run_timeout_s" "${qemu_args[@]}" || die "userland kv smoke did not complete"
 else
     run_qemu "$final_log" "$run_timeout_s" "${qemu_args[@]}"
 fi

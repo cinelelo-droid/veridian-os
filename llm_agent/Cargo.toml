@@ -8,3 +8,4 @@ license.workspace = true
 [dependencies]
 libm = "0.2.8"
 libveridian = { path = '../libveridian' }
+microtensor-kv-cache = { path = "../crates/microtensor-kv-cache", default-features = false }
