@@ -1,14 +1,14 @@
 # Relatorio de Sincronizacao de Contexto
 
-Data: 2026-06-26  
-Workspace: `C:\Users\leo1l\.gemini\antigravity\scratch\veridian-os`  
+Data: 2026-07-08
+Workspace: `C:\Users\leo1l\.gemini\antigravity\scratch\veridian-os`
 Versao do projeto: `0.1.0` (Rust edition 2024, toolchain nightly)
 
 ---
 
 ## 0) Visao geral do workspace
 
-VeridianOS e um microkernel x86_64 baseado em capabilidades, escrito em Rust (`no_std` no kernel e userland). O workspace **nao e um repositorio git** (sem `.git` nem historico de commits).
+VeridianOS e um microkernel x86_64 baseado em capabilidades, escrito em Rust (`no_std` no kernel e userland). O workspace **foi inicializado como um repositorio git** (atualmente na branch `master`).
 
 ### Membros do workspace (`Cargo.toml`)
 
@@ -121,32 +121,32 @@ Flags aplicadas em `create-disk.ps1`:
 
 ---
 
-## 4) Fase AI / Agentes Userland (em curso — codigo presente, runtime pendente)
+## 4) Fase AI / Agentes Userland (implementado)
 
 Estado: **implementado e a compilar; validacao QEMU completa pendente**.
 
 ### Novos componentes
 
 **`libveridian`** — biblioteca userland partilhada:
-- Wrappers de syscall (`syscalls.rs`, 279 linhas).
+- Wrappers de syscall (`syscalls.rs`, 327 linhas).
 - IPC tipado (`ipc.rs`) com `OP_REGISTER`, `OP_LOOKUP`, `OP_PROCESS`.
 - Layout CSpace filho: slots 0–3 (self, registry, scratch frame, self endpoint).
 - Allocator heap via `linked_list_allocator`.
 
-**`registry`** — naming server standalone (140 linhas):
+**`registry`** — naming server standalone (130 linhas):
 - Ate 32 servicos; operacoes `OP_REGISTER` / `OP_LOOKUP` via IPC reply-recv.
 
-**`llm_agent`** (136 + 140 linhas `microtensor.rs`):
+**`llm_agent`** (644 + 599 linhas `microtensor.rs`):
 - Heap dinamico (16 MB em `0x5000_0000_0000`).
 - Pesos safetensors zero-copy mapeados em `0x6000_0000_0000`.
 - `MicroTensor`: `from_safetensors_ptr`, `matmul`, activacoes (relu/sigmoid/tanh).
 - Registo no naming server; aguarda IPC do `vision_agent`.
 
-**`vision_agent`** (102 linhas):
+**`vision_agent`** (94 linhas):
 - Lookup de `llm_agent` via registry (retry loop).
 - Map de scratch frame; envia payload + cap de frame via `OP_PROCESS`.
 
-### Loader de agentes (`init/src/loader.rs`, 274 linhas)
+### Loader de agentes (`init/src/loader.rs`, 332 linhas)
 
 `spawn_agent(elf_data, safetensors_data, agent_idx, is_registry)`:
 1. Cria VSpace, TCB e CNode (12-bit radix) dedicados.
@@ -167,150 +167,108 @@ Pipeline automatizado:
 5. Kernel mapeia initramfs em `0x6000_0000_0000` e passa `(ptr, size)` ao `init` via `_start`.
 6. `init` (role tx, `arg0=1`) faz parse TAR zero-allocation (`init/src/tar.rs`) e spawna agentes **antes** de `sender_loop`.
 
-### Evidencia runtime
+---
 
-O log QEMU mais recente (`scratch/qemu-serial-last.txt`, build debug) **nao contem** mensagens de initramfs nem spawn de agentes — indica que aquela corrida provavelmente usou imagem de disco desatualizada ou anterior a integracao do initramfs. Os testes core do `init-tx` (echo, multiprocesso, etc.) continuam a passar nesse log.
+## 5) Fase Hypervisor (Fase 11 / 11.5) - Linux Guest Payload (ATIVO)
 
-Mensagens esperadas numa corrida completa (ainda nao capturadas):
-- `[init] Initramfs loaded successfully at ring 3!`
-- `[init] Found and spawning 'registry.elf'...`
-- `[llm_agent] Registered with Naming Server successfully.`
-- `[vision_agent] Found llm_agent at Naming Server!`
-- `[llm_agent] Recebido: Matriz de Visao Pronta`
+Estado: **Em desenvolvimento / Validacao (Trabalho ativo atual).**
+
+### Objetivos
+- Executar um *guest* headless Linux minimo x86_64 atraves de virtualizacao por hardware (VMX/SVM) sobre o VeridianOS.
+- Utiliza um `bzImage` (via Buildroot) e um `initramfs.cpio` reduzido. O objectivo deste *smoke test* e ver a string `"VeridianOS Linux guest init reached"` na consola do guest.
+
+### Detalhes Tecnicos e Configuracao
+- Ficheiros esperados do guest: `kernel/payloads/linux/bzImage` e `kernel/payloads/linux/initramfs.cpio`.
+- Memoria RAM do guest esta limitada a 128 MiB. Nao havera acesso PCI, virtio, GPU ou rede neste estagio.
+- Parametros do kernel controlados pela framework VMX de VeridianOS: `console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr init=/init panic=1 nosmp`.
+
+### Ficheiros-chave:
+- `kernel/src/arch/x86_64/svm.rs` e `vmx.rs` (onde decorre a maior parte das alteracoes locais nao-comitadas).
+- Script de teste: `tools/run-qemu.ps1 -NoGraphic -LinuxGuestSmoke -LinuxGuestDebug -LinuxGuestEmbeddedPayload`.
 
 ---
 
-## 5) Extensao da bateria de testes do `init` (desde maio/2026)
+## 6) Extensao da bateria de testes do `init`
 
-O `sender_loop` cresceu de ~1 725 para **4 850 linhas**, com novas fases:
+O `sender_loop` agora conta com cerca de **4 850 linhas**, com fases validadas incluindo:
+- Multiplexacao e IPC.
+- I/O ports, interrupcoes e telemetria (Ring 3).
+- Demand paging.
+- PS/2 keyboard driver userland (Implementado).
+- Console server e shell interativo (Implementado).
 
-| Fase | Descricao | Estado log QEMU |
-|---|---|---|
-| 1–6 | Setup, CSpace, IPC caps, revoke, notifications, fault, echo multiprocesso | Validado |
-| 7.1 | I/O ports e interrupcoes (GP fault, IRQ mock) | Validado |
-| 7.2 | Fastpath IPC | Validado |
-| 7.3 | Telemetria e AI control plane (`AI-DAEMON` Ring 3) | Validado |
-| 7.4 | IoMem e MMIO guarding | Validado |
-| 8 | Demand paging e VM pager | Validado |
-| — | PS/2 keyboard driver userland | Implementado |
-| — | Shared memory IPC zero-copy | Implementado |
-| — | Console server e shell interativo (Phase 6) | Implementado |
-| 9 | Steady-state ping-pong (`[init-tx] sender online`) | Validado (log truncado apos steady-state) |
-
-Servico registry embutido (`registry_srv.rs`, 165 linhas) continua disponivel para testes in-process; o naming server standalone e a via preferida para agentes ELF.
+Servico registry embutido (`registry_srv.rs`) continua disponivel para testes in-process; o naming server standalone e a via preferida para agentes ELF.
 
 ---
 
-## 6) Gate de rollout multiprocesso (concluido — inalterado)
+## 7) Gate de rollout multiprocesso (concluido)
 
 - **Fase A** (robustez com gate): concluida.
 - **Fase B**: multiprocesso **ligado por default** no `init`.
 - `init/Cargo.toml`: `default = ["experimental-multiprocess"]`.
-- Override OFF: `-DisableMultiProcess` em `tools/run-qemu.ps1` / `tools/create-disk.ps1`.
-- ABI de syscalls em `shared/src/syscall_abi.rs` (245 linhas): convencao de erro `u64::MAX` mantida.
+- ABI de syscalls em `shared/src/syscall_abi.rs` (215 linhas): convencao de erro `u64::MAX` mantida.
 
 ---
 
-## 7) Validacao objetiva (execucao 2026-06-26)
+## 8) Validacao objetiva (execucao atualizada)
 
 ### Sanidade estatica
-- Secoes linker dedicadas confirmadas em `init/linker.ld` (echo, registry, shmem, console, shell).
-- Layout multiprocesso (`17/18/20/21`) mantido.
-- Parser TAR zero-allocation presente.
-- Loader de agentes ELF com injecao de caps documentada.
-- Instrumentacao antiga removida (confirmado).
+- Secoes linker dedicadas confirmadas em `init/linker.ld`.
+- Layout multiprocesso mantido.
+- Instrumentacao antiga removida.
 
-### Build matrix
+### Build matrix (Julho/2026)
 
 | Comando | Modo | Resultado |
 |---|---|---|
 | `veridian-bootloader` / `x86_64-unknown-uefi` | release | **OK** |
-| `veridian-kernel` / `x86_64-unknown-none` | debug | **OK** (~40 warnings) |
-| `veridian-kernel` / `x86_64-unknown-none` | release | **FALHA** — ver blocker abaixo |
-| `init` / `x86_64-unknown-none` (+ RUSTFLAGS linker) | debug | **OK** (8 warnings) |
-| `init` / `x86_64-unknown-none` (+ RUSTFLAGS linker) | release | **OK** (8 warnings) |
-| `init --no-default-features` | release | nao re-testado nesta ronda |
-| `registry`, `llm_agent`, `vision_agent` (+ `agent.ld`) | release | **OK** (warnings menores) |
+| `veridian-kernel` / `x86_64-unknown-none` | debug | **OK** (warnings menores) |
+| `veridian-kernel` / `x86_64-unknown-none` | release | **OK** (O bloqueio com `dispatch` foi resolvido) |
+| `init` / `x86_64-unknown-none` (+ linker flags) | debug/release | **OK** |
+| `registry`, `llm_agent`, `vision_agent` (+ `agent.ld`) | release | **OK** |
 | `cargo build --workspace` | debug | **FALHA** — conflito lang item `core`/`scroll` |
 
-### Blocker conhecido: kernel release
-
-```
-error[E0308]: mismatched types
-  --> kernel/src/syscall/mod.rs:25:57
-   | fn dispatch(...) -> u64 { ... implicitly returns () ... }
-```
-
-Causa: o atributo `#[cfg(debug_assertions)]` na linha 2887 aplica-se ao statement `ret` (macro de debug comentada nao consome o atributo). Em release, `dispatch` nao retorna valor. **Correcao pendente**: mover `ret` para fora do bloco cfg ou aplicar cfg apenas ao macro.
-
-### Runtime matrix (QEMU headless, log existente — debug)
-
-Evidencias confirmadas em `scratch/qemu-serial-last.txt`:
-- `[SMP] AP Core 1/2/3 booted successfully`
-- `[init-tx] frame multi-map test OK`
-- `[init-tx] frame cross-root share test OK`
-- `[init-tx] cnode mint/move/revoke OK` (+ testes negativos)
-- `[init-tx] ipc cap transfer send OK`
-- `[init-tx] cspace stress test OK`
-- `[init-tx] notification test OK`
-- `[init-tx] auto-provisioned stack OK`
-- `[init-tx] fault handling test OK`
-- `[init-tx] vspace create OK`
-- `[echo-srv] online`
-- `[init-tx] echo isolation negative test OK`
-- `[init-tx] multi-process echo test OK`
-- `[AI-DAEMON] Online in user space (Ring 3, no_std)`
-
-Nao observado no log existente:
-- Spawn de agentes AI / initramfs
-- `[init-tx] sender online` (log interrompido em steady-state com `[SYSCALL DBG]` verboso)
-
-### Repetibilidade multiprocesso (maio/2026)
-- 3 corridas headless consecutivas limpas: **cumprido** na ronda anterior.
-- Re-validacao com initramfs + agentes: **pendente**.
+### Repetibilidade multiprocesso
+- Validacao QEMU em execucoes headless continua com testes core a passar. A pipeline completa initramfs com os agentes em runtime pode precisar de mais validacao.
 
 ---
 
-## 8) Metricas atuais de codigo
+## 9) Metricas atuais de codigo
 
-| Ficheiro | Maio/2026 | Junho/2026 |
+| Ficheiro | Maio/2026 | Julho/2026 |
 |---|---:|---:|
-| `kernel/src/syscall/mod.rs` | 2 325 | **2 975** |
-| `init/src/main.rs` | 1 725 | **4 850** |
-| `kernel/src/loader/mod.rs` | 99 | **135** |
-| `kernel/src/cap/space.rs` | 759 | **1 016** |
-| `init/src/loader.rs` | — | **274** (novo) |
-| `init/src/registry_srv.rs` | — | **165** |
-| `init/src/tar.rs` | — | **88** (novo) |
-| `libveridian/src/syscalls.rs` | — | **279** (novo) |
-| `registry/src/main.rs` | — | **140** (novo) |
-| `llm_agent/src/main.rs` | — | **136** (novo) |
-| `llm_agent/src/microtensor.rs` | — | **140** (novo) |
-| `vision_agent/src/main.rs` | — | **102** (novo) |
-| `shared/src/syscall_abi.rs` | — | **245** |
-| `kernel/src/arch/x86_64/smp.rs` | — | **453** |
+| `kernel/src/syscall/mod.rs` | 2 325 | **2 864** |
+| `init/src/main.rs` | 1 725 | **4 566** |
+| `kernel/src/loader/mod.rs` | 99 | **131** |
+| `kernel/src/cap/space.rs` | 759 | **951** |
+| `init/src/loader.rs` | — | **332** |
+| `init/src/registry_srv.rs` | — | **309** |
+| `init/src/tar.rs` | — | **75** |
+| `libveridian/src/syscalls.rs` | — | **327** |
+| `registry/src/main.rs` | — | **130** |
+| `llm_agent/src/main.rs` | — | **644** |
+| `llm_agent/src/microtensor.rs` | — | **599** |
+| `vision_agent/src/main.rs` | — | **94** |
+| `shared/src/syscall_abi.rs` | — | **215** |
+| `kernel/src/arch/x86_64/smp.rs` | — | **375** |
 
-Total aproximado de fontes Rust no projeto: **68 ficheiros `.rs`**.
+Total aproximado de ficheiros fonte Rust no projeto cresceu consideravelmente de ~68 para **159 ficheiros `.rs`**.
 
 ---
 
-## 9) Divida tecnica e proximos passos
+## 10) Divida tecnica e proximos passos
 
-1. **Corrigir `dispatch` release** — desbloquear `create-disk.ps1 -Release` e boot release.
-2. **Validar pipeline initramfs end-to-end** — corrida QEMU com log de spawn de agentes e IPC vision->llm.
+1. **Aprimorar Framework VMX/SVM (Fase 11 e 11.5)** — Avancar e estabilizar o suporte do Hypervisor para executar o Linux Guest Payload. Integrar local changes ainda por comitar de `kernel/src/arch/x86_64/mod.rs` e submodulos.
+2. **Validar pipeline initramfs end-to-end** — Execucao QEMU para assegurar spawn de agentes ELF e IPC entre eles e os hipervisores convidados, se viavel.
 3. **Reduzir verbosidade debug** — macros `[SYSCALL DBG]` comentadas mas ainda presentes; considerar feature flag.
-4. **Inicializar repositorio git** — workspace sem controlo de versao.
-5. **Adicionar README** — documentar pre-requisitos (nightly, llvm-tools, QEMU, OVMF) e fluxo `create-disk` / `run-qemu`.
-6. **`cargo build --workspace`** — separar dependencias host (`read_elf`) ou resolver conflito `scroll`/`std`.
+4. **Adicionar README** — documentar pre-requisitos (nightly, llvm-tools, QEMU, OVMF) e fluxo `create-disk` / `run-qemu`.
+5. **`cargo build --workspace`** — separar dependencias host (`read_elf`) ou resolver conflito `scroll`/`std`.
 
 ---
 
-## 10) Snapshot final
+## 11) Snapshot final
 
-- Microkernel x86_64 maduro: paging, caps, IPC, SMP, scheduler preemptivo, telemetria AI.
-- Hardening de seguranca mantido; instrumentacao sensivel removida.
-- Multiprocesso + echo isolado: fechado e default ON.
-- Userland expandido: console, shell, keyboard, VM pager, AI-DAEMON, shared memory IPC.
-- **Nova frente AI**: naming server, agentes LLM/visao, initramfs, loader ELF userland — codigo completo, build debug/release dos agentes OK, **validacao runtime pendente**.
-- **Regressao release do kernel** bloqueia boot release ate correcao de uma linha em `syscall/mod.rs`.
-- Workspace sem git; build unificado host falha; fluxo operacional via scripts PowerShell.
+- Microkernel x86_64 maduro com paging, capacidades (caps), IPC, SMP, e scheduler.
+- **Desenvolvimento ativo** da funcionalidade de Hypervisor VMX/SVM (Fase 11/11.5) visando arrancar Linux *headless* em *nested virtualization*.
+- Bloqueio de compilacao `release` do Kernel resolvido, build geral da base de codigo encontra-se estavel.
+- Codigo de userland AI e servicos foi imensamente expandido, com o total do repo a ultrapassar os 150 ficheiros Rust.

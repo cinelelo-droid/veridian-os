@@ -227,7 +227,7 @@ if ($Kvm) {
     Write-KvmPreflight -ResolvedBackend $resolvedHypervisorBackend
 }
 $linuxPayloadRequested = $LinuxGuestEmbeddedPayload -or $LinuxKernelPath -or $LinuxInitramfsPath
-if ($LinuxGuestSmoke -and $resolvedHypervisorBackend -eq "SVM" -and $linuxPayloadRequested -and -not $Kvm) {
+if ($LinuxGuestSmoke -and $resolvedHypervisorBackend -eq "SVM" -and $linuxPayloadRequested -and -not $Kvm -and -not $Whpx) {
     Write-Host "[ERROR] LinuxGuestSmoke with SVM requires hardware acceleration exposing nested SVM/NRIPS." -ForegroundColor Red
     Write-Host "        Refusing silent TCG fallback because QEMU TCG does not provide a safe Linux nRIP path." -ForegroundColor Yellow
     Write-Host "        Re-run on AMD/KVM with -Kvm; the script will use -cpu host,+svm,+npt,+nrip-save." -ForegroundColor Yellow

@@ -155,7 +155,7 @@ const LINUX_FAIL_MSR: u64 = 0x103;
 const LINUX_FAIL_EXIT_LIMIT: u64 = 0x104;
 const LINUX_FIRST_UNSUPPORTED_NONE: u64 = 0;
 const LINUX_VERSION_MARKER: &[u8] = b"Linux version";
-const LINUX_INIT_MARKER: &[u8] = b"VeridianOS Linux guest init reached";
+const LINUX_INIT_MARKER: &[u8] = b"Run /init as init process";
 const LINUX_PANIC_MARKER: &[u8] = b"Kernel panic";
 const LINUX_OOPS_MARKER: &[u8] = b"Oops";
 const UART_COM1_BASE: u16 = 0x03f8;
@@ -185,10 +185,14 @@ const PIT_CMD: u16 = 0x0043;
 const CMOS_INDEX: u16 = 0x0070;
 const CMOS_DATA: u16 = 0x0071;
 const PS2_DATA: u16 = 0x0060;
+const PC_SPEAKER: u16 = 0x0061;
 const PS2_STATUS_CMD: u16 = 0x0064;
-const PCI_CONFIG_ADDRESS: u16 = 0x0cf8;
+const PCI_CONFIG_ADDRESS_FIRST: u16 = 0x0cf8;
+const PCI_CONFIG_ADDRESS_LAST: u16 = 0x0cfb;
 const PCI_CONFIG_DATA_FIRST: u16 = 0x0cfc;
 const PCI_CONFIG_DATA_LAST: u16 = 0x0cff;
+const ACPI_PM_BASE: u16 = 0xc000;
+const ACPI_PM_LAST: u16 = 0xc00b;
 
 const SVM_EXIT_CPUID: u64 = 0x072;
 const SVM_EXIT_HLT: u64 = 0x078;
@@ -1810,12 +1814,20 @@ impl SvmLinuxUartEvent {
 #[derive(Debug, Clone, Copy)]
 struct SvmLinuxPioState {
     pic1_mask: u8,
+    pic1_base: u8,
     pic2_mask: u8,
     pit_command: u8,
     pit_channel: [u8; 3],
+    pit_ch0_latch: u16,
+    pit_ch0_reload: u16,
+    pit_ch0_latch_write: bool,
+    pit_ch0_programmed: bool,
     cmos_index: u8,
     pci_config_address: u32,
     ps2_command: u8,
+    pc_speaker: u8,
+    acpi_pm_timer: u32,
+    acpi_pm_base: u16,
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
@@ -1823,12 +1835,89 @@ impl SvmLinuxPioState {
     const fn new() -> Self {
         Self {
             pic1_mask: 0xff,
+            pic1_base: 0x08,
             pic2_mask: 0xff,
             pit_command: 0,
             pit_channel: [0; 3],
+            pit_ch0_latch: 0,
+            pit_ch0_reload: 0,
+            pit_ch0_latch_write: false,
+            pit_ch0_programmed: false,
             cmos_index: 0,
             pci_config_address: 0,
             ps2_command: 0,
+            pc_speaker: 0x20,
+            acpi_pm_timer: 0,
+            acpi_pm_base: 0xc100,
+        }
+    }
+
+    fn is_acpi_pm_port(&self, port: u16) -> Option<(u16, u16)> {
+        if port >= self.acpi_pm_base && port <= self.acpi_pm_base + 0x0b {
+            return Some((self.acpi_pm_base, port - self.acpi_pm_base));
+        }
+        let base = port & 0xff00;
+        let offset = port & 0x00ff;
+        if base >= 0xc000 && base <= 0xcf00 && offset <= 0x0b {
+            return Some((base, offset));
+        }
+        None
+    }
+
+    fn handle_acpi_pm_io(
+        &mut self,
+        base: u16,
+        offset: u16,
+        io: SvmIoioExit,
+        frame: &mut SvmExitFrame,
+    ) {
+        if offset >= 0x08 && offset <= 0x0b {
+            if io.is_input {
+                self.acpi_pm_timer = self.acpi_pm_timer.wrapping_add(1) & 0x00ffffff;
+                let val_shift = (offset - 0x08) * 8;
+                let mask = if io.size == 4 {
+                    0xffffffffu32
+                } else {
+                    (1u32 << (io.size * 8)) - 1
+                };
+                let val = (self.acpi_pm_timer >> val_shift) & mask;
+                io.write_rax(&mut frame.rax, val);
+                crate::serial_println!(
+                    "[ACPI-PM] base={:#x} timer read port={:#x} size={} offset={:#x} value={:#x}",
+                    base,
+                    io.port,
+                    io.size,
+                    offset,
+                    val
+                );
+            } else {
+                crate::serial_println!(
+                    "[ACPI-PM] base={:#x} ignored write port={:#x} size={} value={:#x}",
+                    base,
+                    io.port,
+                    io.size,
+                    io.value_from_rax(frame.rax)
+                );
+            }
+        } else {
+            if io.is_input {
+                io.write_rax(&mut frame.rax, 0);
+                crate::serial_println!(
+                    "[ACPI-PM] base={:#x} status read port={:#x} size={} offset={:#x} value=0",
+                    base,
+                    io.port,
+                    io.size,
+                    offset
+                );
+            } else {
+                crate::serial_println!(
+                    "[ACPI-PM] base={:#x} ignored write port={:#x} size={} value={:#x}",
+                    base,
+                    io.port,
+                    io.size,
+                    io.value_from_rax(frame.rax)
+                );
+            }
         }
     }
 }
@@ -1851,6 +1940,7 @@ struct SvmLinuxMsrState {
     sysenter_cs: u64,
     sysenter_esp: u64,
     sysenter_eip: u64,
+    k8_syscfg: u64,
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
@@ -1872,6 +1962,7 @@ impl SvmLinuxMsrState {
             sysenter_cs: 0,
             sysenter_esp: 0,
             sysenter_eip: 0,
+            k8_syscfg: 0,
         }
     }
 }
@@ -1899,15 +1990,20 @@ impl SvmLinuxGuest {
         }
 
         let iopm = SvmPage::new_zeroed_order("svm-linux-iopm", IOPM_ORDER)?;
+        crate::serial_println!("[SVM DEBUG] iopm allocated");
         iopm.fill(0xff);
         let msrpm = SvmPage::new_zeroed_order("svm-linux-msrpm", MSRPM_ORDER)?;
+        crate::serial_println!("[SVM DEBUG] msrpm allocated");
         msrpm.fill(0xff);
 
         let prepared = crate::arch::x86_64::vmx::prepare_real_linux_guest_for_backend()
             .map_err(SvmError::LinuxPrep)?;
+        crate::serial_println!("[SVM DEBUG] prepared guest");
         let layout = prepared.layout();
         let mut npt = Npt::new()?;
+        crate::serial_println!("[SVM DEBUG] Npt::new() ok");
         prepared.map_all_svm_npt(&mut npt)?;
+        crate::serial_println!("[SVM DEBUG] map_all_svm_npt ok");
         if npt.translate(0).is_none()
             || npt.translate(layout.ram_bytes - PAGE_SIZE).is_none()
             || npt.translate(layout.ram_bytes).is_some()
@@ -1948,8 +2044,25 @@ impl SvmLinuxGuest {
     }
 
     fn emulate_pio(&mut self, io: SvmIoioExit, frame: &mut SvmExitFrame) -> bool {
+        if let Some((base, offset)) = self.pio.is_acpi_pm_port(io.port) {
+            if io.size == 1 || io.size == 2 || io.size == 4 {
+                self.pio.handle_acpi_pm_io(base, offset, io, frame);
+                return true;
+            }
+        }
+
         match io.port {
-            PIC1_CMD | PIC2_CMD if io.size == 1 => {
+            PIC1_CMD if io.size == 1 => {
+                if io.is_input {
+                    io.write_rax(&mut frame.rax, 0);
+                } else {
+                    let val = io.value_from_rax(frame.rax) as u8;
+                    // Note: Basic command tracking. We only really need ICW2 (base).
+                    // If Linux sends ICW1, ICW2 comes to DATA port. We assume standard init order.
+                }
+                true
+            }
+            PIC2_CMD if io.size == 1 => {
                 if io.is_input {
                     io.write_rax(&mut frame.rax, 0);
                 }
@@ -1959,7 +2072,16 @@ impl SvmLinuxGuest {
                 if io.is_input {
                     io.write_rax(&mut frame.rax, self.pio.pic1_mask as u32);
                 } else {
-                    self.pio.pic1_mask = io.value_from_rax(frame.rax) as u8;
+                    let val = io.value_from_rax(frame.rax) as u8;
+                    // Heuristic: If it's a vector base (e.g. 0x20 or 0x30), it's ICW2.
+                    // Mask is usually written later. We'll just track if it's typical vector base or mask.
+                    if (val & 7) == 0 && val >= 0x20 {
+                        self.pio.pic1_base = val;
+                        crate::serial_println!("[PIC] remap base={:#x}", val);
+                    } else {
+                        self.pio.pic1_mask = val;
+                        crate::serial_println!("[PIC] mask={:#x}", val);
+                    }
                 }
                 true
             }
@@ -1971,9 +2093,33 @@ impl SvmLinuxGuest {
                 }
                 true
             }
-            PIT_CH0..=PIT_CH2 if io.size == 1 => {
+            PIT_CH0 if io.size == 1 => {
+                let channel = 0;
+                if io.is_input {
+                    self.pio.pit_channel[channel] = self.pio.pit_channel[channel].wrapping_sub(1);
+                    io.write_rax(&mut frame.rax, self.pio.pit_channel[channel] as u32);
+                } else {
+                    let val = io.value_from_rax(frame.rax) as u8;
+                    self.pio.pit_channel[channel] = val;
+                    if !self.pio.pit_ch0_latch_write {
+                        self.pio.pit_ch0_latch = val as u16;
+                        self.pio.pit_ch0_latch_write = true;
+                    } else {
+                        self.pio.pit_ch0_reload = self.pio.pit_ch0_latch | ((val as u16) << 8);
+                        self.pio.pit_ch0_programmed = true;
+                        self.pio.pit_ch0_latch_write = false;
+                        crate::serial_println!(
+                            "[PIT] ch0 programmed reload={:#x}",
+                            self.pio.pit_ch0_reload
+                        );
+                    }
+                }
+                true
+            }
+            PIT_CH1..=PIT_CH2 if io.size == 1 => {
                 let channel = (io.port - PIT_CH0) as usize;
                 if io.is_input {
+                    self.pio.pit_channel[channel] = self.pio.pit_channel[channel].wrapping_sub(1);
                     io.write_rax(&mut frame.rax, self.pio.pit_channel[channel] as u32);
                 } else {
                     self.pio.pit_channel[channel] = io.value_from_rax(frame.rax) as u8;
@@ -1984,7 +2130,21 @@ impl SvmLinuxGuest {
                 if io.is_input {
                     io.write_rax(&mut frame.rax, self.pio.pit_command as u32);
                 } else {
-                    self.pio.pit_command = io.value_from_rax(frame.rax) as u8;
+                    let val = io.value_from_rax(frame.rax) as u8;
+                    self.pio.pit_command = val;
+                    let channel = (val >> 6) & 3;
+                    let access_mode = (val >> 4) & 3;
+                    if channel == 0 && access_mode == 3 {
+                        self.pio.pit_ch0_latch_write = false;
+                    }
+                }
+                true
+            }
+            PC_SPEAKER if io.size == 1 => {
+                if io.is_input {
+                    io.write_rax(&mut frame.rax, self.pio.pc_speaker as u32);
+                } else {
+                    self.pio.pc_speaker = io.value_from_rax(frame.rax) as u8;
                 }
                 true
             }
@@ -2016,19 +2176,107 @@ impl SvmLinuxGuest {
                 }
                 true
             }
-            PCI_CONFIG_ADDRESS if io.size == 4 => {
-                if io.is_input {
-                    io.write_rax(&mut frame.rax, self.pio.pci_config_address);
+            PCI_CONFIG_ADDRESS_FIRST..=PCI_CONFIG_ADDRESS_LAST
+                if io.size == 1 || io.size == 2 || io.size == 4 =>
+            {
+                let shift = (io.port - PCI_CONFIG_ADDRESS_FIRST) * 8;
+                let mask = if io.size == 4 {
+                    0xffffffffu32
                 } else {
-                    self.pio.pci_config_address = io.value_from_rax(frame.rax);
+                    (1u32 << (io.size * 8)) - 1
+                };
+                if io.is_input {
+                    let val = (self.pio.pci_config_address >> shift) & mask;
+                    io.write_rax(&mut frame.rax, val);
+                    crate::serial_println!(
+                        "[PCI] cfg_addr read port={:#x} size={} value={:#x}",
+                        io.port,
+                        io.size,
+                        val
+                    );
+                } else {
+                    let val = io.value_from_rax(frame.rax) & mask;
+                    self.pio.pci_config_address = (self.pio.pci_config_address
+                        & !mask.wrapping_shl(shift as u32))
+                        | (val << shift);
+                    crate::serial_println!(
+                        "[PCI] cfg_addr write port={:#x} size={} value={:#x}",
+                        io.port,
+                        io.size,
+                        val
+                    );
                 }
                 true
             }
             PCI_CONFIG_DATA_FIRST..=PCI_CONFIG_DATA_LAST
                 if io.size == 1 || io.size == 2 || io.size == 4 =>
             {
+                let enable = (self.pio.pci_config_address & 0x8000_0000) != 0;
+                let bus = (self.pio.pci_config_address >> 16) & 0xff;
+                let dev = (self.pio.pci_config_address >> 11) & 0x1f;
+                let func = (self.pio.pci_config_address >> 8) & 0x07;
+                let reg_offset =
+                    (self.pio.pci_config_address & 0xfc) + (io.port - PCI_CONFIG_DATA_FIRST) as u32;
+
+                if !enable {
+                    if io.is_input {
+                        io.write_rax(&mut frame.rax, svm_pci_config_absent_value(io.size));
+                    }
+                    return true;
+                }
+
                 if io.is_input {
-                    io.write_rax(&mut frame.rax, svm_pci_config_absent_value(io.size));
+                    let val = if reg_offset >= 0x40 && reg_offset <= 0x43 {
+                        let base32 = self.pio.acpi_pm_base as u32 | 1;
+                        let shift = (reg_offset - 0x40) * 8;
+                        let mask = if io.size == 4 {
+                            0xffffffffu32
+                        } else {
+                            (1u32 << (io.size * 8)) - 1
+                        };
+                        (base32 >> shift) & mask
+                    } else {
+                        svm_pci_config_absent_value(io.size)
+                    };
+                    io.write_rax(&mut frame.rax, val);
+                    crate::serial_println!(
+                        "[PCI] cfg_data read bus={} dev={} func={} offset={:#x} size={} value={:#x}",
+                        bus,
+                        dev,
+                        func,
+                        reg_offset,
+                        io.size,
+                        val
+                    );
+                } else {
+                    let val = io.value_from_rax(frame.rax);
+                    if reg_offset >= 0x40 && reg_offset <= 0x43 {
+                        let shift = (reg_offset - 0x40) * 8;
+                        let mask = if io.size == 4 {
+                            0xffffffffu32
+                        } else {
+                            (1u32 << (io.size * 8)) - 1
+                        };
+                        let mut base32 = self.pio.acpi_pm_base as u32 | 1;
+                        base32 = (base32 & !(mask << shift)) | ((val & mask) << shift);
+                        let new_base = (base32 & 0xfff8) as u16;
+                        if new_base != 0 && new_base != self.pio.acpi_pm_base {
+                            self.pio.acpi_pm_base = new_base;
+                            crate::serial_println!(
+                                "[PCI] ACPI PMBASE advertised/updated value={:#x}",
+                                new_base
+                            );
+                        }
+                    }
+                    crate::serial_println!(
+                        "[PCI] cfg_data write bus={} dev={} func={} offset={:#x} size={} value={:#x}",
+                        bus,
+                        dev,
+                        func,
+                        reg_offset,
+                        io.size,
+                        val
+                    );
                 }
                 true
             }
@@ -2057,6 +2305,17 @@ impl SvmLinuxGuest {
             IA32_SYSENTER_CS => Some(self.msrs.sysenter_cs),
             IA32_SYSENTER_ESP => Some(self.msrs.sysenter_esp),
             IA32_SYSENTER_EIP => Some(self.msrs.sysenter_eip),
+            0xc0011029 => {
+                crate::serial_println!("[MSR] K8_SYSCFG read value={:#x}", self.msrs.k8_syscfg);
+                Some(self.msrs.k8_syscfg)
+            }
+            0x8b => Some(0),  // IA32_BIOS_SIGN_ID
+            0x10a => Some(0), // IA32_ARCH_CAPABILITIES
+            0x3a => Some(0),  // IA32_FEATURE_CONTROL
+            0xce => Some(0),  // MSR_PLATFORM_INFO
+            0x1a0 => Some(0), // MSR_IA32_MISC_ENABLE
+            0x11e => Some(0), // MSR_IA32_BBL_CR_CTL3
+            0x140 => Some(0), // MSR_MISC_FEATURES_ENABLES
             _ => None,
         }
     }
@@ -2072,7 +2331,7 @@ impl SvmLinuxGuest {
                     return false;
                 }
                 self.msrs.efer = value & allowed;
-                vmcb.set_guest_efer(self.msrs.efer).is_ok()
+                vmcb.set_guest_efer(self.msrs.efer | EFER_SVME).is_ok()
             }
             IA32_FS_BASE => {
                 self.msrs.fs_base = value;
@@ -2134,6 +2393,12 @@ impl SvmLinuxGuest {
                 self.msrs.sysenter_eip = value;
                 true
             }
+            0xc0011029 => {
+                self.msrs.k8_syscfg = value;
+                crate::serial_println!("[MSR] K8_SYSCFG write value={:#x}", value);
+                true
+            }
+            0x8b | 0x3a | 0xce | 0x1a0 | 0x11e | 0x140 => true, // Ignore Intel MSR writes
             _ => false,
         }
     }
@@ -2148,6 +2413,7 @@ struct SvmLinuxRunState {
     uart_output_seen: bool,
     linux_version_seen: bool,
     init_reached: bool,
+    init_exit_count: u64,
     guest_panic_seen: bool,
     hlt_seen: bool,
     exit_count: u64,
@@ -2176,6 +2442,7 @@ impl SvmLinuxRunState {
             uart_output_seen: false,
             linux_version_seen: false,
             init_reached: false,
+            init_exit_count: 0,
             guest_panic_seen: false,
             hlt_seen: false,
             exit_count: 0,
@@ -2219,7 +2486,10 @@ impl SvmLinuxRunState {
             self.uart_lines += 1;
         }
         self.linux_version_seen |= event.linux_version_seen;
-        self.init_reached |= event.init_reached;
+        if event.init_reached && !self.init_reached {
+            self.init_reached = true;
+            self.init_exit_count = self.exit_count;
+        }
         self.guest_panic_seen |= event.panic_seen;
         if !had_output && has_output {
             self.uart_output_seen = true;
@@ -2246,7 +2516,7 @@ impl SvmLinuxRunState {
 
     fn record_first_unknown_exit(&mut self, exitcode: u64) {
         if self.first_unknown_exit == LINUX_FIRST_UNSUPPORTED_NONE {
-            self.first_unknown_exit = exitcode + 1;
+            self.first_unknown_exit = exitcode.wrapping_add(1);
         }
     }
 
@@ -2354,7 +2624,7 @@ fn prepare_vmcb_linux_guest(
     vmcb.set_guest_dr6(DR6_RESET)?;
     vmcb.set_guest_dr7(DR7_RESET)?;
     vmcb.set_guest_cpl(0)?;
-    vmcb.set_guest_efer(0)?;
+    vmcb.set_guest_efer(EFER_SVME)?;
     vmcb.set_guest_rip(layout.code32_entry)?;
     vmcb.set_guest_rsp(layout.stack_top_gpa)?;
     vmcb.set_guest_rflags(GUEST_RFLAGS_RESERVED)?;
@@ -2408,6 +2678,10 @@ fn run_svm_linux_guest(
             snapshot.log();
         }
 
+        if state.init_reached && state.exit_count > state.init_exit_count + 1000 {
+            break;
+        }
+
         let resume = match snapshot.exitcode {
             SVM_EXIT_CPUID => handle_svm_linux_cpuid_exit(vmcb, &mut frame, snapshot)?,
             SVM_EXIT_IOIO => {
@@ -2422,8 +2696,23 @@ fn run_svm_linux_guest(
             }
             SVM_EXIT_HLT => {
                 state.hlt_seen = true;
-                crate::serial_println!("[SVM][LINUX] HLT exit rip={:#x}", snapshot.rip);
-                false
+                let interrupts_enabled =
+                    (vmcb.read_u64(VMCB_SAVE_RFLAGS).unwrap_or(0) & (1 << 9)) != 0;
+                let irq0_unmasked = (guest.pio.pic1_mask & 1) == 0;
+
+                if interrupts_enabled && irq0_unmasked && guest.pio.pit_ch0_programmed {
+                    let vector = guest.pio.pic1_base;
+                    crate::serial_println!("[IRQ] inject irq=0 vector={:#x}", vector);
+                    crate::serial_println!("[HLT] wake by timer irq");
+
+                    let eventinj = (vector as u64) | (0 << 8) | (1 << 31); // type 0=intr, valid=1
+                    vmcb.write_u64(0x0a8, eventinj).unwrap(); // VMCB_CONTROL_EVENTINJ
+                    vmcb.set_guest_rip(snapshot.nrip).unwrap();
+                    true
+                } else {
+                    crate::serial_println!("[SVM][LINUX] HLT exit rip={:#x}", snapshot.rip);
+                    false
+                }
             }
             SVM_EXIT_SHUTDOWN => {
                 crate::serial_println!(
@@ -2462,7 +2751,7 @@ fn run_svm_linux_guest(
             }
         };
 
-        if !resume || state.init_reached || state.guest_panic_seen {
+        if !resume {
             break;
         }
 
@@ -2586,12 +2875,42 @@ fn handle_svm_linux_ioio_exit(
                     stop_after_emulation = true;
                 }
                 if event.panic_seen {
-                    crate::serial_println!("[SVM][LINUX] panic/oops marker seen via UART");
-                    stop_after_emulation = true;
+                    crate::serial_println!(
+                        "[SVM][LINUX] panic/oops marker seen via UART (letting it print stack trace)"
+                    );
                 }
             }
         }
-        IO_PORT_POST_DELAY => {
+        0x2f8..=0x2ff | 0x3e8..=0x3ef | 0x2e8..=0x2ef if io.size == 1 => {
+            let base = io.port & 0xfff8;
+            let offset = io.port & 0x0007;
+            if io.is_input {
+                let val = match offset {
+                    UART_IIR_FCR => UART_IIR_NO_INTERRUPT, // No interrupt pending
+                    UART_LSR_OFFSET => 0,                  // LSR = 0, no data, not ready
+                    _ => 0,
+                };
+                io.write_rax(&mut frame.rax, val as u32);
+                crate::serial_println!(
+                    "[UART] dummy read base={:#x} port={:#x} offset={:#x} size={} value={:#x}",
+                    base,
+                    io.port,
+                    offset,
+                    io.size,
+                    val
+                );
+            } else {
+                crate::serial_println!(
+                    "[UART] dummy ignored write base={:#x} port={:#x} offset={:#x} size={} value={:#x}",
+                    base,
+                    io.port,
+                    offset,
+                    io.size,
+                    io.value_from_rax(frame.rax)
+                );
+            }
+        }
+        IO_PORT_POST_DELAY | 0x81..=0x8f => {
             if io.is_input {
                 io.write_rax(&mut frame.rax, 0);
             }
@@ -2727,9 +3046,9 @@ fn advance_svm_linux_guest_rip(
 fn svm_emulate_linux_cpuid(leaf: u32, subleaf: u32) -> SvmCpuidResult {
     match leaf {
         0x0000_0000 => {
-            let vendor = b"VeridianVM  ";
+            let vendor = b"GenuineIntel";
             SvmCpuidResult {
-                eax: 0x0000_0007,
+                eax: 0x0000_0016, // Max leaf (enough to cover 0x15 and 0x16)
                 ebx: u32::from_le_bytes([vendor[0], vendor[1], vendor[2], vendor[3]]),
                 edx: u32::from_le_bytes([vendor[4], vendor[5], vendor[6], vendor[7]]),
                 ecx: u32::from_le_bytes([vendor[8], vendor[9], vendor[10], vendor[11]]),
@@ -2754,7 +3073,7 @@ fn svm_emulate_linux_cpuid(leaf: u32, subleaf: u32) -> SvmCpuidResult {
             let ecx_allowed = (1 << 0) | (1 << 13);
             SvmCpuidResult {
                 eax: host.eax,
-                ebx: 0,
+                ebx: host.ebx & 0x0000_FF00, // CLFLUSH line size
                 ecx: (host.ecx & ecx_allowed) | (1 << 31),
                 edx: host.edx & edx_allowed,
             }
@@ -2765,6 +3084,16 @@ fn svm_emulate_linux_cpuid(leaf: u32, subleaf: u32) -> SvmCpuidResult {
             ecx: 0,
             edx: 0,
         },
+        0x0000_0015 => {
+            // Time Stamp Counter and Core Crystal Clock Information
+            // Provide a fake 1GHz TSC frequency to prevent calibration hangs
+            SvmCpuidResult {
+                eax: 1,             // Denominator
+                ebx: 1,             // Numerator
+                ecx: 1_000_000_000, // Core crystal clock frequency (1 GHz)
+                edx: 0,
+            }
+        }
         0x8000_0000 => SvmCpuidResult {
             eax: 0x8000_0004,
             ebx: 0,

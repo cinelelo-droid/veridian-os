@@ -35,8 +35,7 @@ const KERNEL_PHYS_LOAD: u64 = 0x200000;
 /// Virtual address for the Higher Half kernel mapping.
 const KERNEL_VIRT_BASE: u64 = 0xFFFF_FFFF_8000_0000;
 
-/// Kernel stack size: 64 KiB.
-const KERNEL_STACK_SIZE: u64 = 64 * 1024;
+const KERNEL_STACK_SIZE: u64 = 256 * 1024;
 
 #[entry]
 fn main() -> Status {

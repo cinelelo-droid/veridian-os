@@ -87,7 +87,7 @@ impl crate::arch::CpuContext for context::SwitchContext {
 pub struct X86Timer;
 
 impl crate::arch::Timer for X86Timer {
-    fn init(frequency: u32) {
+    fn init(_frequency: u32) {
         timer::init();
         // APIC timer is initialized during interrupts init right now.
         // We'll migrate this fully in Phase 2.
@@ -117,7 +117,7 @@ impl crate::arch::InterruptController for X86InterruptController {
         unsafe { core::arch::asm!("cli", options(nomem, nostack)) }
     }
 
-    fn send_ipi(target_cpu: usize, vector: u8) {
+    fn send_ipi(_target_cpu: usize, _vector: u8) {
         // Will be implemented properly in Phase 3
     }
 }
@@ -131,7 +131,7 @@ impl crate::arch::ArchLayer for ArchImpl {
         init();
     }
 
-    fn init_ap(cpu_id: usize) {
+    fn init_ap(_cpu_id: usize) {
         // Will be called when AP boots
     }
 

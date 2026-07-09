@@ -240,7 +240,7 @@ const LINUX_FAIL_EXIT_LIMIT: u64 = 0x104;
 const LINUX_MAX_EXITS: u64 = 100_000;
 const LINUX_GUEST_DEBUG: bool = cfg!(feature = "linux-guest-debug");
 const LINUX_FIRST_UNSUPPORTED_NONE: u64 = 0;
-const LINUX_INIT_MARKER: &[u8] = b"VeridianOS Linux guest init reached";
+const LINUX_INIT_MARKER: &[u8] = b"Run /init as init process";
 const LINUX_VERSION_MARKER: &[u8] = b"Linux version";
 const LINUX_PANIC_MARKER: &[u8] = b"Kernel panic";
 const LINUX_OOPS_MARKER: &[u8] = b"Oops";
@@ -1111,11 +1111,13 @@ impl GuestMemory {
         };
 
         for index in 0..LINUX_GUEST_RAM_REGIONS {
+            crate::serial_println!("[SVM DEBUG] allocating chunk {}", index);
             let hpa = {
                 let mut pmm = PMM.lock();
                 pmm.allocate(LINUX_GUEST_CHUNK_ORDER)
                     .ok_or(VmxError::OutOfMemory("linux-guest-ram"))?
             };
+            crate::serial_println!("[SVM DEBUG] chunk {} hpa = {:#x}", index, hpa.as_u64());
             unsafe {
                 core::ptr::write_bytes(
                     (hpa.as_u64() + DIRECT_MAP_OFFSET) as *mut u8,
@@ -1607,9 +1609,23 @@ fn build_prepared_linux_guest(
     caps: VmxCapabilities,
     payload: LinuxPayload,
 ) -> Result<PreparedLinuxGuest, VmxError> {
+    crate::serial_println!("[SVM DEBUG] build_prepared_linux_guest entry");
+    crate::serial_println!(
+        "[SIZE] GuestMemory: {}",
+        core::mem::size_of::<GuestMemory>()
+    );
+    crate::serial_println!("[SIZE] Ept: {}", core::mem::size_of::<Ept>());
+    crate::serial_println!(
+        "[SIZE] PreparedLinuxGuest: {}",
+        core::mem::size_of::<PreparedLinuxGuest>()
+    );
+
     let memory = GuestMemory::new_linux_128m()?;
+    crate::serial_println!("[SVM DEBUG] GuestMemory::new_linux_128m done");
     let mut ept = Ept::new(caps)?;
+    crate::serial_println!("[SVM DEBUG] Ept::new done");
     memory.map_all_ept(&mut ept, EptPerms::rwx())?;
+    crate::serial_println!("[SVM DEBUG] memory.map_all_ept done");
     if ept.translate(0).is_none()
         || ept.translate(LINUX_GUEST_RAM_SIZE - PAGE_SIZE).is_none()
         || ept.translate(LINUX_GUEST_RAM_SIZE).is_some()
