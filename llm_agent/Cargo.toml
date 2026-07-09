@@ -9,3 +9,4 @@ license.workspace = true
 libm = "0.2.8"
 libveridian = { path = '../libveridian' }
 microtensor-kv-cache = { path = "../crates/microtensor-kv-cache", default-features = false }
+microtensor-core = { path = "../crates/microtensor-core", default-features = false, features = ["portable", "int4", "cache-tiling"] }

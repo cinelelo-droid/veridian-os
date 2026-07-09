@@ -19,6 +19,7 @@ extern crate alloc;
 
 mod kv_cache_smoke;
 mod microtensor;
+mod microtensor_core_smoke;
 
 const WEIGHTS_VADDR: u64 = 0x6000_0000_0000;
 const SHARED_VADDR: u64 = 0x6100_0000_0000;
@@ -72,6 +73,7 @@ pub extern "C" fn _start() -> ! {
         print("\n");
 
         kv_cache_smoke::run_kv_cache_smoke();
+        microtensor_core_smoke::run_microtensor_core_smoke();
         run_microtensor_validation();
     } else {
         print("[llm_agent] Failed to allocate heap!\n");

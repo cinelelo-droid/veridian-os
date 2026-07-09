@@ -1,0 +1,37 @@
+[package]
+name = "microtensor-core"
+version = "0.1.0"
+edition = "2021"
+description = "MicroTensor Core: scalar f32, int4 weight-only, cache tiling, grouped scales, dispatcher/backend policy. no_std + alloc. AVX2/FMA runtime-gated. AVX512/VNNI feature-gated, disabled-by-default."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/veridianos/microtensor-core"
+keywords = ["ml", "inference", "int4", "quantization", "simd", "avx2", "avx512", "no-std"]
+categories = ["embedded", "machine-learning", "no-std"]
+
+[lib]
+name = "microtensor_core"
+path = "src/lib.rs"
+
+[features]
+default = ["portable", "int4", "cache-tiling"]
+portable = []
+int4 = []
+cache-tiling = []
+avx2 = []
+avx512-vnni = []
+std = []
+alloc = []
+
+[dependencies]
+# No mandatory dependencies. alloc is used when std feature is enabled.
+# No heavy third-party dependencies.
+
+[profile.dev]
+opt-level = 0
+debug = true
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+
