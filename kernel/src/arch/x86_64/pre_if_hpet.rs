@@ -1107,21 +1107,34 @@ fn f0e_restore_once(
     debug_assert_eq!(before, config_before);
 
     // Exactly one restore store (unless fault injection suppresses the write).
-    #[cfg(not(feature = "r02b-i3af0e-restore-write-ignored"))]
+    #[cfg(all(
+        not(feature = "r02b-i3af0e-restore-write-ignored"),
+        not(feature = "r02b-i3af-restore-unproven")
+    ))]
     hpet.write_config_reg(before);
-    #[cfg(feature = "r02b-i3af0e-restore-write-ignored")]
+    #[cfg(any(
+        feature = "r02b-i3af0e-restore-write-ignored",
+        feature = "r02b-i3af-restore-unproven"
+    ))]
     {
+        // Intentionally skip or ignore the restore store so readback cannot match.
         let _ = before;
     }
 
     // Exactly one restore readback; no retries.
     let observed = {
-        #[cfg(feature = "r02b-i3af0e-restore-readback-mismatch")]
+        #[cfg(any(
+            feature = "r02b-i3af0e-restore-readback-mismatch",
+            feature = "r02b-i3af-restore-unproven"
+        ))]
         {
             let _ = hpet.read_config_reg();
             !config_before
         }
-        #[cfg(not(feature = "r02b-i3af0e-restore-readback-mismatch"))]
+        #[cfg(all(
+            not(feature = "r02b-i3af0e-restore-readback-mismatch"),
+            not(feature = "r02b-i3af-restore-unproven")
+        ))]
         {
             hpet.read_config_reg()
         }

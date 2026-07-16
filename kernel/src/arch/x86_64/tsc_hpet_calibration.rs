@@ -591,6 +591,13 @@ fn run_one_calibration_window<S: CalibrationSources>(
 ) -> Result<u64, CalibrationError> {
     let width = sources.hpet_width();
 
+    // Fault inject: force PM watchdog terminal before any progress wait.
+    #[cfg(feature = "r02b-i3af-watchdog-expired")]
+    {
+        let _ = (sources, target_ticks, period_fs, width);
+        return Err(CalibrationError::WatchdogExpired);
+    }
+
     let tsc_b0 = sources.read_tsc();
     let hpet_start = sources.read_hpet() & width.mask();
     let tsc_a0 = sources.read_tsc();
@@ -605,14 +612,7 @@ fn run_one_calibration_window<S: CalibrationSources>(
     let mut delta_hpet: u64 = 0;
     loop {
         if sources.watchdog_expired() {
-            #[cfg(feature = "r02b-i3af-watchdog-expired")]
-            {
-                return Err(CalibrationError::WatchdogExpired);
-            }
-            #[cfg(not(feature = "r02b-i3af-watchdog-expired"))]
-            {
-                return Err(CalibrationError::WatchdogExpired);
-            }
+            return Err(CalibrationError::WatchdogExpired);
         }
         sources.tick();
         let curr = sources.read_hpet() & width.mask();
