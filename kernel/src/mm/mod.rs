@@ -162,11 +162,11 @@ pub fn init(boot_info: &'static BootInfo) {
     crate::kprintln!("[KERN] Memory management initialized ✓");
 }
 
-/// Narrow HPET MMIO page flags used by R0.2B-I.3A-F.0.
+/// Narrow pre-IF MMIO page flags (HPET F.0 / PM Timer F.0W).
 ///
-/// `WRITABLE` is required by the current page-table mapper API only; the HPET
-/// F.0 path never writes. Supervisor-only (no USER), NX, UC+WT.
-#[cfg(feature = "r02b-i3af0-hpet")]
+/// `WRITABLE` is required by the current page-table mapper API only; F.0/F.0W
+/// paths never write. Supervisor-only (no USER), NX, UC+WT.
+#[cfg(any(feature = "r02b-i3af0-hpet", feature = "r02b-i3af0w-pm-timer"))]
 pub fn hpet_mmio_flags() -> vmm::PageFlags {
     vmm::PageFlags::PRESENT
         | vmm::PageFlags::WRITABLE
@@ -175,13 +175,13 @@ pub fn hpet_mmio_flags() -> vmm::PageFlags {
         | vmm::PageFlags::NO_EXECUTE
 }
 
-/// Map a validated HPET physical register window into the direct-map window.
+/// Map a validated pre-IF MMIO physical window into the direct-map window.
 ///
 /// - Does not expand the RAM direct map size
 /// - Does not create an identity map
 /// - Maps only the caller-specified page range
 /// - Leaves TLB flush to the caller (must flush before first MMIO read)
-#[cfg(feature = "r02b-i3af0-hpet")]
+#[cfg(any(feature = "r02b-i3af0-hpet", feature = "r02b-i3af0w-pm-timer"))]
 pub fn map_hpet_mmio_pages(page_start_phys: u64, page_count: u32) -> Result<(), ()> {
     use address::{PhysAddr, VirtAddr, DIRECT_MAP_OFFSET, PAGE_SIZE};
 

@@ -64,6 +64,8 @@ backend faults in OVMF before the kernel. PIT remains unsupported as a
 calibration source. HPET is a **read-only F.0 calibration prerequisite**
 (see `R0_2B_I3AF0_HPET_PREREQUISITE_CONTRACT.md`): discovery, narrow MMIO,
 firmware-enabled counter observation. It is not yet a TSC frequency claim.
+ACPI PM Timer is a **read-only F.0W watchdog** (`R0_2B_I3AF0W_PM_TIMER_WATCHDOG_CONTRACT.md`)
+with fixed frequency 3 579 545 Hz; required before any temporary HPET enable.
 
 External WSL/KVM evidence refines this boundary without changing it: KVM and
 guest-visible invtsc are usable with `-cpu host,migratable=off`, but the

@@ -39,6 +39,9 @@ Fornecer um inventário inicial auditável de operações unsafe e o método par
 | UNSAFE-SMP-003 | smp.rs I.3A deadline waits | High | ordered RDTSC / APIC IPI | validated invariant TSC and checked CPUID frequency before INIT | late AP / expiry | host clock tests, QEMU fallback | I.3A |
 | UNSAFE-HPET-001 | pre_if_hpet.rs read_u64_reg | Medium | volatile MMIO load | ACPI descriptor frozen; narrow map; offset ≤ 0xF8; 8-byte align; BSP pre-IF | none (no writes; no INIT) | host pure tests + KVM F.0 | F.0 |
 | UNSAFE-HPET-002 | pre_if_hpet.rs map_hpet_mmio invlpg | Medium | invlpg after map | pages just mapped at DIRECT_MAP+phys | BSP-only pre-SMP | mapping geometry host tests | F.0 |
+| UNSAFE-PMT-001 | pre_if_pm_timer.rs read_pm_io | Medium | `inl` 32-bit | FADT-validated SystemIO port; BSP pre-IF; never write | none | host models + KVM F.0W | F.0W |
+| UNSAFE-PMT-002 | pre_if_pm_timer.rs read_pm_mmio | Medium | volatile MMIO load | FADT SystemMemory map; NX/supervisor/UC; 4-byte | none | host + KVM | F.0W |
+| UNSAFE-PMT-003 | pre_if_pm_timer.rs map_pm_mmio invlpg | Medium | invlpg after map | pages just mapped | BSP-only | geometry host tests | F.0W |
 | UNSAFE-MM-001 | vmm.rs:202 table_at | High | cast page-table | direct map válido | TLB/lifetime | build | por auditar |
 | UNSAFE-SYSCALL-001 | syscall/mod.rs:77-85 | High | user pointer copy | usercopy validado | processo morre | nenhum | por auditar |
 | UNSAFE-IOMMU-001 | intel_vtd.rs:220 write_root_entry | High | tabela DMA | ownership/domain | device concorrente | nenhum | por auditar |

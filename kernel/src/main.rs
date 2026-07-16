@@ -112,20 +112,27 @@ fn run_bringup_self_tests() {}
 #[cfg(feature = "r02b-i3af0-hpet")]
 static mut PRE_IF_HPET_CANDIDATE: Option<arch::x86_64::pre_if_hpet::PreIfHpet> = None;
 
+#[cfg(feature = "r02b-i3af0w-pm-timer")]
+static mut PRE_IF_PM_TIMER_WATCHDOG: Option<arch::x86_64::pre_if_pm_timer::PreIfPmTimer> = None;
+
 #[cfg(feature = "acpi")]
 fn run_phase11a_probe(boot_info: &'static BootInfo) {
     match acpi::probe(boot_info) {
         Ok(tables) => {
             crate::serial_println!(
-                "[ACPI] probe complete root={} tables={} mcfg={} madt={} dmar={} ivrs={} hpet={}",
+                "[ACPI] probe complete root={} tables={} mcfg={} madt={} dmar={} ivrs={} hpet={} pm_timer={}",
                 tables.root.signature,
                 tables.tables.len(),
                 tables.mcfg.is_some(),
                 tables.madt.is_some(),
                 tables.dmar.is_some(),
                 tables.ivrs.is_some(),
-                tables.hpet.is_some()
+                tables.hpet.is_some(),
+                tables.pm_timer.is_some()
             );
+
+            #[cfg(feature = "r02b-i3af0w-pm-timer")]
+            run_r02bi3af0w_pm_timer_prereq(tables.pm_timer);
 
             #[cfg(feature = "r02b-i3af0-hpet")]
             run_r02bi3af0_hpet_prereq(tables.hpet);
@@ -185,8 +192,38 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
         }
         Err(err) => {
             crate::serial_println!("[ACPI] probe failed: {:?}", err);
+            #[cfg(feature = "r02b-i3af0w-pm-timer")]
+            run_r02bi3af0w_pm_timer_prereq(None);
             #[cfg(feature = "r02b-i3af0-hpet")]
             run_r02bi3af0_hpet_prereq(None);
+        }
+    }
+}
+
+/// R0.2B-I.3A-F.0W: establish a read-only ACPI PM Timer watchdog.
+/// Does not enable HPET, does not write PM timer, does not arm APs.
+#[cfg(feature = "r02b-i3af0w-pm-timer")]
+fn run_r02bi3af0w_pm_timer_prereq(descriptor: Option<acpi::fadt::PmTimerDescriptor>) {
+    use arch::x86_64::pre_if_pm_timer::{self, PmTimerError};
+
+    let Some(descriptor) = descriptor else {
+        crate::serial_println!(
+            "[R02BI3AF0W] watchdog rejected reason={}",
+            PmTimerError::Fadt(acpi::fadt::FadtError::Missing).reason()
+        );
+        crate::serial_println!("[R02BI3AF0W] BSP-only before INIT");
+        return;
+    };
+
+    match pre_if_pm_timer::establish_from_descriptor(descriptor) {
+        Ok(watchdog) => {
+            // SAFETY: single-threaded BSP pre-IF path; written once.
+            unsafe {
+                PRE_IF_PM_TIMER_WATCHDOG = Some(watchdog);
+            }
+        }
+        Err(_err) => {
+            // establish_from_descriptor already emitted reject + BSP-only markers.
         }
     }
 }
