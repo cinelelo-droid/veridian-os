@@ -50,3 +50,5 @@ Fornecer um inventário inicial auditável de operações unsafe e o método par
 ## Método, limitações e atualização
 
 Cada novo unsafe recebe ID, símbolo, pré-condições, aliases, interrupções, lifecycle e cobertura. Critical e High exigem teste negativo ou lacuna explicitamente aceite. Faltam contratos formais de aliasing, lock ordering e cleanup vCPU/IOMMU. Atualizar a contagem por leitura no checkout corrente; compilar não é prova de segurança.
+### R0.2B-I.3A-F
+HPET MMIO stores remain limited to General Configuration 0x10 via F.0E `f0e_restore_once` / enable path. Calibration consumer performs only volatile HPET counter reads and `lfence;rdtsc`.

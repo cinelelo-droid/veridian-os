@@ -74,3 +74,5 @@ guest-visible invtsc are usable with `-cpu host,migratable=off`, but the
 Microsoft Hyper-V guest exposes no CPUID 0x15/0x16 frequency leaves. That
 profile is therefore still pre-INIT BSP-only, not I.3A SMP-success evidence;
 see `R0_2B_I3A_KVM_EXTERNAL_VALIDATION.md`.
+### R0.2B-I.3A-F
+Invariant TSC required. CPUID 0x15/0x16 preferred; HPET temporary enable only when both frequency leaves are absent. No HpetClock.

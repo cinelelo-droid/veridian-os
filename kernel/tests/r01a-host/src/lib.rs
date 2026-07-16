@@ -179,6 +179,9 @@ pub mod r02bi2_slot;
 #[path = "../../../src/arch/x86_64/bootstrap_deadline.rs"]
 pub mod r02bi3a_deadline;
 
+#[path = "../../../src/arch/x86_64/tsc_hpet_calibration.rs"]
+pub mod r02bi3af_calib;
+
 pub mod sched {
     pub mod tcb {
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3545,7 +3548,12 @@ mod r02bi3af0e_temp_enable {
         let start = src
             .find("pub fn run_temporary_enable_transaction")
             .expect("transaction fn");
-        let body = &src[start..];
+        // Limit to the F.0E function body (stop before I.3A-F helper).
+        let end = src[start..]
+            .find("pub fn run_with_temporarily_enabled")
+            .map(|i| start + i)
+            .unwrap_or(src.len());
+        let body = &src[start..end];
         let after_enable = body
             .split("HPET temporary enable written")
             .nth(1)
@@ -3565,5 +3573,392 @@ mod r02bi3af0e_temp_enable {
         assert!(model_src.contains("fn restore_once_on_fake"));
         assert!(model_src.contains("PreInitRejectedRestored"));
         assert!(model_src.contains("PreInitRejectedRestoreUnproven"));
+    }
+}
+
+#[cfg(test)]
+mod r02bi3af_tsc_calibration {
+    use super::r02bi3a_deadline::*;
+    use super::r02bi3af_calib::*;
+    use super::r02bi3af0_hpet::CounterWidth;
+
+    #[derive(Clone, Copy)]
+    struct Fixture {
+        basic_max: u32,
+        extended_max: u32,
+        leaf1_edx: u32,
+        invariant: bool,
+        leaf15: Option<CpuidLeaf>,
+        leaf16: Option<CpuidLeaf>,
+    }
+
+    impl Fixture {
+        const fn valid_15() -> Self {
+            Self {
+                basic_max: 0x16,
+                extended_max: 0x8000_0007,
+                leaf1_edx: 1 << 4,
+                invariant: true,
+                leaf15: Some(CpuidLeaf {
+                    eax: 2,
+                    ebx: 192,
+                    ecx: 25_000_000,
+                    edx: 0,
+                }),
+                leaf16: Some(CpuidLeaf {
+                    eax: 2400,
+                    ebx: 0,
+                    ecx: 0,
+                    edx: 0,
+                }),
+            }
+        }
+    }
+
+    impl CpuidSource for Fixture {
+        fn leaf(&self, leaf: u32) -> Option<CpuidLeaf> {
+            match leaf {
+                0 => Some(CpuidLeaf {
+                    eax: self.basic_max,
+                    ebx: 0,
+                    ecx: 0,
+                    edx: 0,
+                }),
+                1 if self.basic_max >= 1 => Some(CpuidLeaf {
+                    eax: 0,
+                    ebx: 0,
+                    ecx: 0,
+                    edx: self.leaf1_edx,
+                }),
+                0x8000_0000 => Some(CpuidLeaf {
+                    eax: self.extended_max,
+                    ebx: 0,
+                    ecx: 0,
+                    edx: 0,
+                }),
+                0x8000_0007 if self.extended_max >= 0x8000_0007 => Some(CpuidLeaf {
+                    eax: 0,
+                    ebx: 0,
+                    ecx: 0,
+                    edx: if self.invariant { 1 << 8 } else { 0 },
+                }),
+                0x15 if self.basic_max >= 0x15 => self.leaf15,
+                0x16 if self.basic_max >= 0x16 => self.leaf16,
+                _ => None,
+            }
+        }
+    }
+
+    #[test]
+    fn cpuid15_wins_without_hpet_and_records_origin() {
+        let s = select_cpuid_frequency(&Fixture::valid_15()).unwrap();
+        assert_eq!(s.origin, TscFrequencyOrigin::Cpuid15);
+        assert_eq!(s.frequency_hz, 2_400_000_000);
+        let clock = BootstrapClock::from_selected(s);
+        assert_eq!(clock.origin(), TscFrequencyOrigin::Cpuid15);
+    }
+
+    #[test]
+    fn cpuid16_when_15_absent() {
+        let mut f = Fixture::valid_15();
+        f.leaf15 = None;
+        let s = select_cpuid_frequency(&f).unwrap();
+        assert_eq!(s.origin, TscFrequencyOrigin::Cpuid16);
+        assert_eq!(s.frequency_hz, 2_400_000_000);
+    }
+
+    #[test]
+    fn both_absent_is_missing_frequency_hpet_allowed() {
+        let mut f = Fixture::valid_15();
+        f.basic_max = 0x14; // leaves 0x15/0x16 not enumerated
+        f.leaf15 = None;
+        f.leaf16 = None;
+        assert_eq!(
+            select_cpuid_frequency(&f),
+            Err(ClockError::MissingFrequency)
+        );
+    }
+
+    #[test]
+    fn invalid_15_does_not_fall_back_to_hpet_or_16() {
+        let mut f = Fixture::valid_15();
+        f.leaf15 = Some(CpuidLeaf {
+            eax: 0,
+            ebx: 1,
+            ecx: 1,
+            edx: 0,
+        });
+        assert_eq!(
+            select_cpuid_frequency(&f),
+            Err(ClockError::ZeroDenominator)
+        );
+    }
+
+    #[test]
+    fn invalid_16_when_15_absent_does_not_use_hpet() {
+        let mut f = Fixture::valid_15();
+        f.leaf15 = None;
+        f.leaf16 = Some(CpuidLeaf {
+            eax: 0,
+            ebx: 0,
+            ecx: 0,
+            edx: 0,
+        });
+        assert_eq!(
+            select_cpuid_frequency(&f),
+            Err(ClockError::InvalidFrequency)
+        );
+    }
+
+    #[test]
+    fn divergent_leaves_reject() {
+        let mut f = Fixture::valid_15();
+        f.leaf16 = Some(CpuidLeaf {
+            eax: 2300,
+            ebx: 0,
+            ecx: 0,
+            edx: 0,
+        });
+        assert_eq!(
+            select_cpuid_frequency(&f),
+            Err(ClockError::InconsistentFrequency)
+        );
+    }
+
+    #[test]
+    fn missing_tsc_and_invariant_reject() {
+        let mut f = Fixture::valid_15();
+        f.leaf1_edx = 0;
+        assert_eq!(select_cpuid_frequency(&f), Err(ClockError::MissingTsc));
+        let mut f = Fixture::valid_15();
+        f.invariant = false;
+        assert_eq!(
+            select_cpuid_frequency(&f),
+            Err(ClockError::MissingInvariantTsc)
+        );
+    }
+
+    #[test]
+    fn window_conversion_ceil_and_period_zero() {
+        // 10 ms window, 10_000_000 fs period → 1_000_000 ticks exactly
+        assert_eq!(target_hpet_ticks(10_000, 10_000_000).unwrap(), 1_000_000);
+        // ceil: period 3 fs, 1 us → ceil(1e9/3)=333_333_334
+        assert_eq!(target_hpet_ticks(1, 3).unwrap(), 333_333_334);
+        assert_eq!(
+            target_hpet_ticks(10, 0),
+            Err(CalibrationError::HpetPeriodZero)
+        );
+    }
+
+    #[test]
+    fn rounding_nearest_ties_up_boundaries() {
+        // exact
+        assert_eq!(div_round_nearest_ties_up(10, 5).unwrap(), 2);
+        // below half → floor
+        assert_eq!(div_round_nearest_ties_up(10, 6).unwrap(), 2); // 1.666 → 2? 10/6=1.666, half=3, 10+3=13/6=2
+        // 7/4 = 1.75 → nearest 2
+        assert_eq!(div_round_nearest_ties_up(7, 4).unwrap(), 2);
+        // tie: 5/2 = 2.5 → ties up → 3
+        assert_eq!(div_round_nearest_ties_up(5, 2).unwrap(), 3);
+        // just below half of 10/4=2.5 → 2.25? 9/4=2.25 → 2
+        assert_eq!(div_round_nearest_ties_up(9, 4).unwrap(), 2);
+        assert_eq!(
+            div_round_nearest_ties_up(1, 0),
+            Err(CalibrationError::DenominatorZero)
+        );
+        // overflow of num+half
+        assert_eq!(
+            div_round_nearest_ties_up(u128::MAX, 2),
+            Err(CalibrationError::CalculationOverflow)
+        );
+    }
+
+    #[test]
+    fn sample_frequency_formula_and_bounds() {
+        // delta_tsc=10, delta_hpet=1, period=10^7 fs → elapsed 1e7 fs
+        // hz = 10 * 1e15 / 1e7 = 1e9
+        assert_eq!(sample_frequency_hz(10, 1, 10_000_000).unwrap(), 1_000_000_000);
+        assert_eq!(
+            sample_frequency_hz(0, 1, 10_000_000),
+            Err(CalibrationError::TscNoProgress)
+        );
+        assert_eq!(
+            sample_frequency_hz(10, 0, 10_000_000),
+            Err(CalibrationError::HpetNoProgress)
+        );
+        assert_eq!(
+            sample_frequency_hz(1, 1, 0),
+            Err(CalibrationError::HpetPeriodZero)
+        );
+        // tiny frequency → out of bounds
+        // delta_tsc=1, delta_hpet=huge → small hz
+        assert!(matches!(
+            sample_frequency_hz(1, u64::MAX / 2, 10_000_000),
+            Err(CalibrationError::FrequencyOutOfBounds { .. })
+                | Err(CalibrationError::FrequencyZero)
+        ));
+    }
+
+    #[test]
+    fn median_and_stability_ppm() {
+        let samples = [100u64, 101, 100, 99, 100];
+        let m = median_hz(&samples).unwrap();
+        assert_eq!(m, 100);
+        assert!(check_sample_stability(&samples, m).is_ok());
+        // 2% off → fail at 1% budget
+        let bad = [100u64, 100, 100, 100, 103];
+        // 3% of 100 = 3 → 30000 ppm > 10000
+        assert!(matches!(
+            check_sample_stability(&bad, 100),
+            Err(CalibrationError::CalibrationUnstable { .. })
+        ));
+        // exactly 1%: abs=1, median=100 → 10000 ppm == limit
+        let edge = [100u64, 100, 100, 100, 101];
+        assert!(check_sample_stability(&edge, 100).is_ok());
+    }
+
+    #[test]
+    fn tsc_midpoint_and_hpet_delta_wrap() {
+        assert_eq!(tsc_midpoint(10, 20).unwrap(), 15);
+        assert_eq!(
+            tsc_midpoint(20, 10),
+            Err(CalibrationError::TscNonmonotonic)
+        );
+        // 32-bit wrap: prev near max, curr small
+        let d = hpet_delta(0xFFFF_FF00, 0x10, CounterWidth::Bits32).unwrap();
+        assert!(d > 0);
+    }
+
+    #[test]
+    fn state_machine_cpuid_and_hpet_paths() {
+        let mut m = CalibrationModel::new();
+        m.mark_invariant_tsc().unwrap();
+        m.mark_cpuid_examined().unwrap();
+        m.finalize_cpuid15().unwrap();
+        assert!(m.state.allows_init());
+        assert!(m.finalize_cpuid15().is_err()); // terminal
+
+        let mut m = CalibrationModel::new();
+        m.mark_invariant_tsc().unwrap();
+        m.mark_cpuid_examined().unwrap();
+        m.mark_hpet_fallback().unwrap();
+        m.mark_hpet_ready().unwrap();
+        m.mark_watchdog_ready().unwrap();
+        m.mark_enable_passed().unwrap();
+        m.begin_sampling().unwrap();
+        for hz in [1_000_000_000u64, 1_000_000_100, 999_999_900, 1_000_000_050, 999_999_950]
+        {
+            m.push_sample(hz).unwrap();
+        }
+        let median = m.complete_samples_and_stabilize().unwrap();
+        assert!(median > 0);
+        // provisional must not publish before restore
+        assert!(!m.published);
+        assert!(!m.state.allows_init());
+        m.mark_restore_verified().unwrap();
+        let final_hz = m.finalize_hpet_calibrated().unwrap();
+        assert_eq!(final_hz, median);
+        assert!(m.published);
+        assert!(m.finalize_hpet_calibrated().is_err()); // duplicate publish
+    }
+
+    #[test]
+    fn state_machine_rejects_skips_and_regression() {
+        let mut m = CalibrationModel::new();
+        assert!(m.begin_sampling().is_err());
+        assert!(m.mark_enable_passed().is_err());
+        m.mark_invariant_tsc().unwrap();
+        // cannot jump to restore
+        assert!(m.mark_restore_verified().is_err());
+        m.reject_no_write();
+        assert_eq!(m.state, CalibrationState::PreInitRejectedNoWrite);
+        assert!(m.mark_invariant_tsc().is_err());
+    }
+
+    /// Fake sources that produce stable synthetic TSC/HPET windows.
+    struct StableFake {
+        tsc: u64,
+        hpet: u64,
+        period_fs: u32,
+        tsc_per_hpet: u64,
+        ticks_left: u64,
+        armed: bool,
+    }
+
+    impl StableFake {
+        fn new(period_fs: u32, tsc_hz_target: u64) -> Self {
+            // hpet ticks per second = 1e15 / period_fs
+            // tsc per hpet tick ≈ tsc_hz * period_fs / 1e15
+            let tsc_per_hpet = (u128::from(tsc_hz_target) * u128::from(period_fs)
+                / 1_000_000_000_000_000u128) as u64;
+            Self {
+                tsc: 1_000_000,
+                hpet: 1000,
+                period_fs,
+                tsc_per_hpet: tsc_per_hpet.max(1),
+                ticks_left: 0,
+                armed: false,
+            }
+        }
+    }
+
+    impl CalibrationSources for StableFake {
+        fn read_tsc(&mut self) -> u64 {
+            self.tsc
+        }
+        fn read_hpet(&mut self) -> u64 {
+            self.hpet
+        }
+        fn hpet_period_fs(&self) -> u32 {
+            self.period_fs
+        }
+        fn hpet_width(&self) -> CounterWidth {
+            CounterWidth::Bits64
+        }
+        fn tick(&mut self) {
+            // Advance HPET by 1 and TSC by tsc_per_hpet each poll.
+            self.hpet = self.hpet.wrapping_add(1);
+            self.tsc = self.tsc.wrapping_add(self.tsc_per_hpet);
+            if self.ticks_left > 0 {
+                self.ticks_left -= 1;
+            }
+        }
+        fn watchdog_expired(&self) -> bool {
+            self.armed && self.ticks_left == 0
+        }
+        fn arm_watchdog_for_window(&mut self) -> Result<(), CalibrationError> {
+            // Large budget in poll steps.
+            self.ticks_left = 50_000_000;
+            self.armed = true;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn collect_five_stable_samples_from_fake() {
+        let mut fake = StableFake::new(10_000_000, 2_000_000_000);
+        let result = collect_calibration_samples(&mut fake).unwrap();
+        assert_eq!(result.samples.len(), CALIBRATION_SAMPLE_COUNT);
+        assert!(result.median_hz >= MIN_TSC_FREQUENCY_HZ);
+        assert!(result.max_deviation_ppm <= MAX_SAMPLE_DEVIATION_PPM);
+    }
+
+    #[test]
+    fn provisional_not_final_until_restore_state() {
+        let mut m = CalibrationModel::new();
+        m.mark_invariant_tsc().unwrap();
+        m.mark_cpuid_examined().unwrap();
+        m.mark_hpet_fallback().unwrap();
+        m.mark_hpet_ready().unwrap();
+        m.mark_watchdog_ready().unwrap();
+        m.mark_enable_passed().unwrap();
+        m.begin_sampling().unwrap();
+        for _ in 0..CALIBRATION_SAMPLE_COUNT {
+            m.push_sample(2_000_000_000).unwrap();
+        }
+        m.complete_samples_and_stabilize().unwrap();
+        // FrequencyStable is not allow_init
+        assert!(!m.state.allows_init());
+        assert!(m.finalize_hpet_calibrated().is_err());
     }
 }

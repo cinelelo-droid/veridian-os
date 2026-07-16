@@ -110,10 +110,10 @@ fn run_bringup_self_tests() {
 fn run_bringup_self_tests() {}
 
 #[cfg(feature = "r02b-i3af0-hpet")]
-static mut PRE_IF_HPET_CANDIDATE: Option<arch::x86_64::pre_if_hpet::PreIfHpet> = None;
+pub static mut PRE_IF_HPET_CANDIDATE: Option<arch::x86_64::pre_if_hpet::PreIfHpet> = None;
 
 #[cfg(feature = "r02b-i3af0w-pm-timer")]
-static mut PRE_IF_PM_TIMER_WATCHDOG: Option<arch::x86_64::pre_if_pm_timer::PreIfPmTimer> = None;
+pub static mut PRE_IF_PM_TIMER_WATCHDOG: Option<arch::x86_64::pre_if_pm_timer::PreIfPmTimer> = None;
 
 #[cfg(feature = "acpi")]
 fn run_phase11a_probe(boot_info: &'static BootInfo) {
@@ -137,8 +137,17 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
             #[cfg(feature = "r02b-i3af0-hpet")]
             run_r02bi3af0_hpet_prereq(tables.hpet);
 
-            #[cfg(feature = "r02b-i3af0e-hpet-temp-enable")]
+            // F.0E isolation profile: run enable protocol then halt (no I.3A-F).
+            #[cfg(all(
+                feature = "r02b-i3af0e-hpet-temp-enable",
+                not(feature = "r02b-i3af-hpet-tsc-calibration")
+            ))]
             run_r02bi3af0e_temp_enable(tables.hpet, tables.pm_timer);
+
+            // I.3A-F: map a disabled HPET candidate for later temporary enable
+            // during bootstrap clock selection (no halt, no INIT here).
+            #[cfg(feature = "r02b-i3af-hpet-tsc-calibration")]
+            prepare_i3af_hpet_candidate(tables.hpet);
 
             #[cfg(all(
                 feature = "r02a-madt-shadow",
@@ -232,9 +241,37 @@ fn run_r02bi3af0w_pm_timer_prereq(descriptor: Option<acpi::fadt::PmTimerDescript
 }
 
 
+/// I.3A-F preparation: map disabled HPET for calibration at `boot_aps` time.
+#[cfg(feature = "r02b-i3af-hpet-tsc-calibration")]
+fn prepare_i3af_hpet_candidate(hpet_desc: Option<acpi::hpet::HpetDescriptor>) {
+    use arch::x86_64::pre_if_hpet;
+
+    let Some(hpet_desc) = hpet_desc else {
+        crate::serial_println!("[R02BI3AF] calibration rejected reason=hpet-absent restore=none; BSP-only before INIT");
+        return;
+    };
+    match pre_if_hpet::establish_disabled_candidate(hpet_desc) {
+        Ok(h) => {
+            // SAFETY: BSP pre-IF single-threaded; written once.
+            unsafe {
+                PRE_IF_HPET_CANDIDATE = Some(h);
+            }
+        }
+        Err(err) => {
+            crate::serial_println!(
+                "[R02BI3AF] calibration rejected reason={} restore=none; BSP-only before INIT",
+                err.reason()
+            );
+        }
+    }
+}
+
 /// R0.2B-I.3A-F.0E: temporary ENABLE_CNF under PM Timer watchdog, then restore.
 /// Halts BSP-only after the protocol so legacy I.2 AP bootstrap is not entered.
-#[cfg(feature = "r02b-i3af0e-hpet-temp-enable")]
+#[cfg(all(
+    feature = "r02b-i3af0e-hpet-temp-enable",
+    not(feature = "r02b-i3af-hpet-tsc-calibration")
+))]
 fn run_r02bi3af0e_temp_enable(
     hpet_desc: Option<acpi::hpet::HpetDescriptor>,
     pm_desc: Option<acpi::fadt::PmTimerDescriptor>,
@@ -281,7 +318,10 @@ fn run_r02bi3af0e_temp_enable(
     f0e_halt();
 }
 
-#[cfg(feature = "r02b-i3af0e-hpet-temp-enable")]
+#[cfg(all(
+    feature = "r02b-i3af0e-hpet-temp-enable",
+    not(feature = "r02b-i3af-hpet-tsc-calibration")
+))]
 fn f0e_halt() -> ! {
     crate::serial_println!("[R02BI3AF0E] BSP-only halt after F.0E protocol isolation");
     loop {
