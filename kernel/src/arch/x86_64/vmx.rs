@@ -2309,7 +2309,7 @@ pub fn init_bsp_probe() -> Result<VmxCapabilities, VmxError> {
 
 pub fn init_bsp_vmxon() -> Result<(), VmxError> {
     let caps = init_bsp_probe()?;
-    let cpu_id = crate::mm::tlb::cpu_id();
+    let cpu_id = crate::mm::tlb::current_cpu_index();
     if cpu_id != 0 {
         return Err(VmxError::NonBootstrapCpu(cpu_id));
     }

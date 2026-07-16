@@ -14,6 +14,7 @@ impl Signature {
     pub const XSDT: Self = Self(*b"XSDT");
     pub const RSDT: Self = Self(*b"RSDT");
     pub const MCFG: Self = Self(*b"MCFG");
+    pub const APIC: Self = Self(*b"APIC");
     pub const DMAR: Self = Self(*b"DMAR");
     pub const IVRS: Self = Self(*b"IVRS");
 

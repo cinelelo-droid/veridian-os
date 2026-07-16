@@ -4,6 +4,7 @@
 pub mod dmar;
 #[cfg(feature = "iommu")]
 pub mod ivrs;
+pub mod madt;
 pub mod mcfg;
 pub mod rsdp;
 pub mod sdt;
@@ -38,6 +39,7 @@ pub struct AcpiTables {
     pub root: SdtDescriptor,
     pub tables: Vec<SdtDescriptor, MAX_SDT_TABLES>,
     pub mcfg: Option<McfgTable>,
+    pub madt: Option<SdtDescriptor>,
     pub dmar: Option<SdtDescriptor>,
     pub ivrs: Option<SdtDescriptor>,
 }
@@ -61,6 +63,7 @@ pub fn probe(boot_info: &'static BootInfo) -> Result<AcpiTables, AcpiError> {
     );
 
     let mcfg_desc = find_table(&entries, Signature::MCFG);
+    let madt = find_table(&entries, Signature::APIC);
     let dmar = find_table(&entries, Signature::DMAR);
     let ivrs = find_table(&entries, Signature::IVRS);
 
@@ -77,12 +80,14 @@ pub fn probe(boot_info: &'static BootInfo) -> Result<AcpiTables, AcpiError> {
 
     log_table_presence("DMAR", dmar);
     log_table_presence("IVRS", ivrs);
+    log_table_presence("APIC", madt);
 
     Ok(AcpiTables {
         rsdp,
         root,
         tables: entries,
         mcfg,
+        madt,
         dmar,
         ivrs,
     })

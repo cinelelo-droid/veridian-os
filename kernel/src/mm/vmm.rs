@@ -125,6 +125,20 @@ pub struct PageTable {
     pub entries: [u64; 512],
 }
 
+/// Read-only snapshot of one x86_64 translation walk.
+///
+/// The raw entries preserve the effective permission evidence for diagnostics;
+/// no entry is changed and no TLB operation is issued by this inspection.
+#[derive(Clone, Copy)]
+pub struct PageTableInspection {
+    pub pml4e: u64,
+    pub pdpte: Option<u64>,
+    pub pde: Option<u64>,
+    pub pte: Option<u64>,
+    pub leaf: Option<u64>,
+    pub physical: Option<PhysAddr>,
+}
+
 impl PageTable {
     /// Get the physical address from a PTE.
     #[inline]
@@ -149,6 +163,11 @@ impl PageTable {
 
 /// Global page table manager.
 pub static VMM: Mutex<PageTableManager> = Mutex::new(PageTableManager::empty());
+
+/// Serializes edits to page-table memory shared by independently constructed
+/// `PageTableManager`s.  The lock spans PTE mutation and acknowledged
+/// shootdown, so a second unmap cannot publish/reclaim around the first one.
+static PAGE_TABLE_EDIT_LOCK: Mutex<()> = Mutex::new(());
 
 /// Manages the kernel's page tables.
 pub struct PageTableManager {
@@ -374,15 +393,26 @@ impl PageTableManager {
     /// Creates intermediate page tables as needed (allocating from PMM).
     /// Enforces W^X: panics if both WRITABLE and executable (no NO_EXECUTE).
     pub fn map_page(&mut self, virt: VirtAddr, phys: PhysAddr, flags: PageFlags) {
+        let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
         self.map_page_no_flush(virt, phys, flags);
 
         // Invalidate TLB for this page coherently across cores.
-        super::tlb::flush_vspace_invalidations_batched(self.pml4_phys, &[virt]);
+        super::tlb::flush_vspace_invalidations_batched(
+            self.pml4_phys,
+            &[virt],
+            super::tlb_protocol::ShootdownOperation::Map,
+        )
+        .unwrap_or_else(|error| {
+            panic!(
+                "[TLB] map shootdown failed before mapping became reclaimable: {:?}",
+                error
+            )
+        });
     }
 
     /// Unmap a single 4 KiB page without flushing the TLB or marking stale.
     /// Used inside scheduler contexts where the scheduler lock is already held.
-    pub fn unmap_page_no_flush(&mut self, virt: VirtAddr) -> Option<PhysAddr> {
+    fn unmap_page_no_flush(&mut self, virt: VirtAddr) -> Option<PhysAddr> {
         let pml4_idx = virt.pml4_index();
         let pdpt_idx = virt.pdpt_index();
         let pd_idx = virt.pd_index();
@@ -421,8 +451,21 @@ impl PageTableManager {
     /// Clears the PTE and invalidates the TLB entry.
     /// Returns the physical address that was mapped, if any.
     pub fn unmap_page(&mut self, virt: VirtAddr) -> Option<PhysAddr> {
+        crate::mm::tlb::r01d_vmm_edit_attempt(virt);
+        let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+        crate::mm::tlb::r01d_vmm_edit_locked(virt);
         let phys = self.unmap_page_no_flush(virt)?;
-        super::tlb::flush_vspace_invalidations_batched(self.pml4_phys, &[virt]);
+        super::tlb::flush_vspace_invalidations_batched(
+            self.pml4_phys,
+            &[virt],
+            super::tlb_protocol::ShootdownOperation::Unmap,
+        )
+        .unwrap_or_else(|error| {
+            panic!(
+                "[TLB] unmap shootdown failed; physical frame must not be reclaimed: {:?}",
+                error
+            )
+        });
         Some(phys)
     }
 
@@ -473,6 +516,88 @@ impl PageTableManager {
 
             let base = PageTable::pte_addr(pt.entries[pt_idx]);
             Some(PhysAddr::new(base.as_u64() + virt.page_offset()))
+        }
+    }
+
+    /// Snapshot all available translation levels for `virt` without modifying
+    /// the address space.  This is intended for pre-entry diagnostics.
+    pub fn inspect_page(&self, virt: VirtAddr) -> PageTableInspection {
+        let pml4_idx = virt.pml4_index();
+        let pdpt_idx = virt.pdpt_index();
+        let pd_idx = virt.pd_index();
+        let pt_idx = virt.pt_index();
+
+        unsafe {
+            let pml4e = Self::table_at(self.pml4_phys).entries[pml4_idx];
+            if !PageTable::pte_present(pml4e) {
+                return PageTableInspection {
+                    pml4e,
+                    pdpte: None,
+                    pde: None,
+                    pte: None,
+                    leaf: None,
+                    physical: None,
+                };
+            }
+
+            let pdpte = Self::table_at(PageTable::pte_addr(pml4e)).entries[pdpt_idx];
+            if !PageTable::pte_present(pdpte) {
+                return PageTableInspection {
+                    pml4e,
+                    pdpte: Some(pdpte),
+                    pde: None,
+                    pte: None,
+                    leaf: None,
+                    physical: None,
+                };
+            }
+            if PageTable::pte_huge(pdpte) {
+                return PageTableInspection {
+                    pml4e,
+                    pdpte: Some(pdpte),
+                    pde: None,
+                    pte: None,
+                    leaf: Some(pdpte),
+                    physical: Some(PhysAddr::new(
+                        PageTable::pte_addr(pdpte).as_u64() + (virt.as_u64() & 0x3fff_ffff),
+                    )),
+                };
+            }
+
+            let pde = Self::table_at(PageTable::pte_addr(pdpte)).entries[pd_idx];
+            if !PageTable::pte_present(pde) {
+                return PageTableInspection {
+                    pml4e,
+                    pdpte: Some(pdpte),
+                    pde: Some(pde),
+                    pte: None,
+                    leaf: None,
+                    physical: None,
+                };
+            }
+            if PageTable::pte_huge(pde) {
+                return PageTableInspection {
+                    pml4e,
+                    pdpte: Some(pdpte),
+                    pde: Some(pde),
+                    pte: None,
+                    leaf: Some(pde),
+                    physical: Some(PhysAddr::new(
+                        PageTable::pte_addr(pde).as_u64() + (virt.as_u64() & 0x1f_ffff),
+                    )),
+                };
+            }
+
+            let pte = Self::table_at(PageTable::pte_addr(pde)).entries[pt_idx];
+            PageTableInspection {
+                pml4e,
+                pdpte: Some(pdpte),
+                pde: Some(pde),
+                pte: Some(pte),
+                leaf: PageTable::pte_present(pte).then_some(pte),
+                physical: PageTable::pte_present(pte)
+                    .then(|| PhysAddr::new(PageTable::pte_addr(pte).as_u64() + virt.page_offset())),
+            }
         }
     }
 

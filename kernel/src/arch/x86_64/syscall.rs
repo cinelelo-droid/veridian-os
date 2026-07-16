@@ -249,7 +249,7 @@ pub static mut CPU_LOCAL: [CpuLocal; 4] = [
 ];
 
 pub fn set_kernel_stack(rsp: u64) {
-    let cpu = crate::mm::tlb::cpu_id();
+    let cpu = crate::mm::tlb::current_cpu_index();
     unsafe {
         CPU_LOCAL[cpu].kernel_rsp = rsp;
     }
@@ -258,7 +258,8 @@ pub fn set_kernel_stack(rsp: u64) {
 #[unsafe(no_mangle)]
 pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) -> u64 {
     crate::sched::scheduler::clear_last_switched_out();
-    let cpu = crate::mm::tlb::cpu_id();
+    let cpu = crate::mm::tlb::current_cpu_index();
+    crate::mm::tlb::synchronize_current_vspace(cpu);
     let current_idx = match crate::sched::scheduler::current_thread_idx() {
         Some(idx) => idx,
         None => return 0,
@@ -404,6 +405,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // crate::serial_println!("[FASTPATH CALL] current_idx={} -> receiver_idx={}, rip={:#x}, rsp={:#x}, rax={:#x}",
         //     current_idx, receiver_idx, rx_frame.user_rip, rx_frame.user_rsp, frame.rsi);
 
+        crate::mm::tlb::publish_pending_vspace(cpu, new_vspace);
         return 1;
     } else if frame.rax == 34 {
         // SYS_REPLY_RECV
@@ -575,6 +577,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 // crate::serial_println!("[FASTPATH REPLY] current_idx={} -> client_idx={}, rip={:#x}, rsp={:#x}, rax={:#x}",
                 //     current_idx, reply_idx, tx_frame.user_rip, tx_frame.user_rsp, frame.rsi);
 
+                crate::mm::tlb::publish_pending_vspace(cpu, new_vspace);
                 return 1;
             }
         };
@@ -671,6 +674,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // crate::serial_println!("[FASTPATH CALL NEXT] current_idx={} stays running, next_client={} -> server, rip={:#x}, rsp={:#x}",
         //     current_idx, next_client_idx, frame.user_rip, frame.user_rsp);
 
+        crate::mm::tlb::publish_pending_vspace(cpu, current_entry.tcb.vspace_root);
         return 1;
     }
 

@@ -21,6 +21,9 @@ pub mod frame;
 // pub mod heap;
 pub mod pmm;
 pub mod tlb;
+pub mod tlb_protocol;
+pub mod tlb_targets;
+pub mod user_range;
 pub mod usercopy;
 pub mod vmm;
 
@@ -37,6 +40,17 @@ pub fn init(boot_info: &'static BootInfo) {
     {
         let mut vmm = vmm::VMM.lock();
         vmm.init_from_current();
+        #[cfg(feature = "r02b-i1-logical-topology")]
+        tlb::register_online_cpu(
+            crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::BSP,
+            vmm::active_pml4(),
+        )
+        .expect("BSP must fit the fixed TLB CPU topology");
+        #[cfg(feature = "r02b-i1-logical-topology")]
+        crate::serial_println!("[R02BI1] TLB logical targeting validated logical_id=0");
+        #[cfg(not(feature = "r02b-i1-logical-topology"))]
+        tlb::register_online_cpu(0, vmm::active_pml4())
+            .expect("BSP must fit the fixed TLB CPU topology");
     }
 
     // Step 2: Calculate total physical memory from the memory map

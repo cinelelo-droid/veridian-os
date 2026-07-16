@@ -138,7 +138,7 @@ pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
     // 1. Clear CR0.TS so FPU instructions can execute
     crate::arch::x86_64::context::clear_ts();
 
-    let cpu_id = crate::mm::tlb::cpu_id();
+    let cpu_id = crate::mm::tlb::current_cpu_index();
     let current_thread = crate::sched::scheduler::current_thread_idx();
 
     if let Some(current_idx) = current_thread {
@@ -239,7 +239,7 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
     // Intercept kernel GP faults during usercopy and recover gracefully
     if frame.cs & 3 != 3 {
         unsafe {
-            let cpu = crate::mm::tlb::cpu_id();
+            let cpu = crate::mm::tlb::current_cpu_index();
             let recover_rip = crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip;
             if recover_rip != 0 {
                 let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
@@ -287,6 +287,9 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
         core::arch::asm!("mov {}, cr2", out(reg) faulting_address, options(nomem, nostack));
     }
 
+    #[cfg(feature = "r01e-tcb-pf-diagnostic")]
+    crate::sched::scheduler::r01e_note_page_fault(frame, faulting_address);
+
     // DEBUG: Unconditional print to catch ALL page faults
     crate::serial_println!(
         "[#PF DEBUG] addr={:#x} RIP={:#x} CS={:#x} err={:#x} RSP={:#x}",
@@ -300,7 +303,7 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
     // Intercept kernel page faults during usercopy and recover gracefully
     if frame.cs & 3 != 3 {
         unsafe {
-            let cpu = crate::mm::tlb::cpu_id();
+            let cpu = crate::mm::tlb::current_cpu_index();
             let recover_rip = crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip;
             if recover_rip != 0 {
                 let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
@@ -472,6 +475,8 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
                             tcb.pending_ipc = Some(crate::sched::tcb::PendingIpc {
                                 sender_idx: current_idx,
                                 message: delivered_msg,
+                                cap_slots: [0; 3],
+                                cap_count: 0,
                             })
                         });
                         crate::sched::scheduler::unblock_thread(receiver_idx);
@@ -541,6 +546,8 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
                 tcb.pending_ipc = Some(crate::sched::tcb::PendingIpc {
                     sender_idx: current_idx,
                     message: delivered_msg,
+                    cap_slots: [0; 3],
+                    cap_count: 0,
                 })
             });
             crate::sched::scheduler::unblock_thread(receiver_idx);

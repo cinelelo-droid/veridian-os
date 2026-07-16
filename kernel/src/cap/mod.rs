@@ -13,7 +13,13 @@ pub mod capability;
 pub mod cdt;
 pub mod cnode;
 pub mod space;
+pub mod transfer_policy;
 pub mod untyped;
+
+/// Feature-gated deterministic failures used solely by the R0.1B.3 runtime
+/// IPC atomicity fixture.
+#[cfg(feature = "r01b-runtime-ipc")]
+pub(crate) mod ipc_test;
 
 use crate::mm::address::PhysAddr;
 

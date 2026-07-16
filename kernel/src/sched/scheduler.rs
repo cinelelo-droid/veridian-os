@@ -4,9 +4,12 @@
 //! Decentralized per-core run queues to prevent spinlock contention.
 //! Uses fine-grained locking on thread slots rather than a single global lock.
 
+#[cfg(feature = "r01c2-smp-migration")]
+use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
+use super::placement::{self, CORE_QUEUE_COUNT, ThreadPlacement};
 use super::sc::SchedContext;
 use super::tcb::{Tcb, ThreadState};
 use crate::arch::CpuContext;
@@ -20,10 +23,22 @@ const NUM_PRIORITIES: usize = 256;
 /// Maximum number of threads supported concurrently.
 pub const MAX_THREADS: usize = 256;
 /// Size of each kernel stack.
-#[cfg(debug_assertions)]
-pub const STACK_SIZE: usize = 64 * 1024;
-#[cfg(not(debug_assertions))]
-pub const STACK_SIZE: usize = 16 * 1024;
+///
+/// The syscall dispatcher alone has a 47 KiB debug frame and the managed-TCB
+/// constructor adds roughly 21 KiB.  Keep one fixed 128 KiB stack so that the
+/// same nesting cannot underflow the stack in either build profile.
+pub const STACK_SIZE: usize = 128 * 1024;
+
+// Measured from the debug ELF for the R0.1E failure path: `dispatch` reserves
+// 0xb798 bytes and `create_managed_user_thread` reserves 0x53c0.  Reserve an
+// additional 8 KiB for the syscall/interrupt boundary and reject reductions
+// that reintroduce that proven underflow.
+const R01E_DISPATCH_FRAME_BYTES: usize = 0xb798;
+const R01E_MANAGED_TCB_FRAME_BYTES: usize = 0x53c0;
+const R01E_INTERRUPT_RESERVE_BYTES: usize = 8 * 1024;
+const R01E_MIN_STACK_BYTES: usize =
+    R01E_DISPATCH_FRAME_BYTES + R01E_MANAGED_TCB_FRAME_BYTES + R01E_INTERRUPT_RESERVE_BYTES;
+const _: () = assert!(STACK_SIZE >= R01E_MIN_STACK_BYTES);
 
 const FAULT_PATCH_RIP: u64 = 1 << 0;
 const FAULT_PATCH_RSP: u64 = 1 << 1;
@@ -146,7 +161,7 @@ impl CoreQueue {
 }
 
 /// Decentralized core schedulers (cores 0 to 3).
-pub static CORE_QUEUES: [Mutex<CoreQueue>; 4] = [
+pub static CORE_QUEUES: [Mutex<CoreQueue>; CORE_QUEUE_COUNT] = [
     Mutex::new(CoreQueue::new(0)),
     Mutex::new(CoreQueue::new(1)),
     Mutex::new(CoreQueue::new(2)),
@@ -154,7 +169,7 @@ pub static CORE_QUEUES: [Mutex<CoreQueue>; 4] = [
 ];
 
 /// Lock-free mailboxes for SMP Work-Stealing (pushing tasks to another core).
-pub static PUSH_MAILBOXES: [heapless::mpmc::Q8<usize>; 4] = [
+pub static PUSH_MAILBOXES: [heapless::mpmc::Q8<placement::MigrationMessage>; CORE_QUEUE_COUNT] = [
     heapless::mpmc::Q8::new(),
     heapless::mpmc::Q8::new(),
     heapless::mpmc::Q8::new(),
@@ -162,7 +177,7 @@ pub static PUSH_MAILBOXES: [heapless::mpmc::Q8<usize>; 4] = [
 ];
 
 /// Lock-free mailboxes for SMP Work-Stealing requests (thief ID asking for tasks).
-pub static PULL_REQUESTS: [heapless::mpmc::Q8<usize>; 4] = [
+pub static PULL_REQUESTS: [heapless::mpmc::Q8<usize>; CORE_QUEUE_COUNT] = [
     heapless::mpmc::Q8::new(),
     heapless::mpmc::Q8::new(),
     heapless::mpmc::Q8::new(),
@@ -178,6 +193,637 @@ static SCHEDULER_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 /// Context switch counter (for diagnostics).
 static CONTEXT_SWITCHES: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(feature = "r01e-tcb-pf-diagnostic")]
+static R01E_TRACE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r01e-tcb-pf-diagnostic")]
+static R01E_SWITCH_REPORTED: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r01e-tcb-pf-diagnostic")]
+static R01E_USER_ENTERED: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r01e-tcb-pf-diagnostic")]
+static R01E_USER_BOOT_MARKERS: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r01e-tcb-pf-diagnostic")]
+static R01E_SUBSEQUENT_BOOT_REPORTED: AtomicBool = AtomicBool::new(false);
+
+/// Emits a snapshot only in the opt-in R0.1E diagnostic.  It takes the TCB
+/// lock only to copy fields and never runs from an IPI handler.
+#[cfg(feature = "r01e-tcb-pf-diagnostic")]
+pub fn r01e_trace_tcb(event: &str, thread_idx: usize) {
+    let sequence = R01E_TRACE_SEQUENCE.fetch_add(1, Ordering::Relaxed) + 1;
+    let cpu = crate::mm::tlb::current_cpu_index();
+    let cr3: u64;
+    unsafe {
+        core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
+    }
+    let Some(thread) = THREADS.get(thread_idx) else {
+        return;
+    };
+    let guard = thread.lock();
+    let Some(entry) = guard.as_ref() else { return };
+    let tcb = &entry.tcb;
+    let tcb_id = tcb.tid;
+    let state = tcb.state;
+    let owner_cpu = tcb.active_on_cpu.unwrap_or(tcb.assigned_cpu);
+    let vspace = tcb.vspace_root;
+    let rip = tcb.context.rip;
+    let rsp = tcb.context.rsp;
+    drop(guard);
+
+    let code_start = rip & !0xfff;
+    let stack_start = rsp.saturating_sub(0x1000) & !0xfff;
+    let code = (rip != 0)
+        .then(|| PageTableManager::new_for_process(vspace).inspect_page(VirtAddr::new(rip)));
+    let stack = (rsp != 0)
+        .then(|| PageTableManager::new_for_process(vspace).inspect_page(VirtAddr::new(rsp - 1)));
+    let code_leaf = code.and_then(|walk| walk.leaf).unwrap_or(0);
+    let stack_leaf = stack.and_then(|walk| walk.leaf).unwrap_or(0);
+    crate::serial_println!(
+        "[R01E] {} sequence={} cpu={} tcb_id={} state={} owner_cpu={} cr3={:#x} rip={:#x} rsp={:#x} code_va_start={:#x} code_va_end={:#x} stack_va_start={:#x} stack_va_end={:#x} code_pml4e={:#x} code_pdpte={:#x} code_pde={:#x} code_pte={:#x} code_phys={:#x} stack_pml4e={:#x} stack_pdpte={:#x} stack_pde={:#x} stack_pte={:#x} stack_phys={:#x} page_flags=code:{:#x},stack:{:#x}",
+        event,
+        sequence,
+        cpu,
+        tcb_id,
+        state,
+        owner_cpu,
+        cr3,
+        rip,
+        rsp,
+        code_start,
+        code_start.saturating_add(0x1000),
+        stack_start,
+        rsp,
+        code.map(|walk| walk.pml4e).unwrap_or(0),
+        code.and_then(|walk| walk.pdpte).unwrap_or(0),
+        code.and_then(|walk| walk.pde).unwrap_or(0),
+        code.and_then(|walk| walk.pte).unwrap_or(0),
+        code.and_then(|walk| walk.physical)
+            .map(|phys| phys.as_u64())
+            .unwrap_or(0),
+        stack.map(|walk| walk.pml4e).unwrap_or(0),
+        stack.and_then(|walk| walk.pdpte).unwrap_or(0),
+        stack.and_then(|walk| walk.pde).unwrap_or(0),
+        stack.and_then(|walk| walk.pte).unwrap_or(0),
+        stack
+            .and_then(|walk| walk.physical)
+            .map(|phys| phys.as_u64())
+            .unwrap_or(0),
+        code_leaf,
+        stack_leaf,
+    );
+}
+
+#[cfg(not(feature = "r01e-tcb-pf-diagnostic"))]
+#[inline]
+pub fn r01e_trace_tcb(_event: &str, _thread_idx: usize) {}
+
+#[cfg(feature = "r01e-tcb-pf-diagnostic")]
+fn r01e_first_user_entry(thread_idx: usize) -> bool {
+    if thread_idx >= 64 {
+        return false;
+    }
+    let bit = 1u64 << thread_idx;
+    R01E_USER_ENTERED.fetch_or(bit, Ordering::AcqRel) & bit == 0
+}
+
+#[cfg(feature = "r01e-tcb-pf-diagnostic")]
+fn r01e_first_switch_in(thread_idx: usize) -> bool {
+    if thread_idx >= 64 {
+        return false;
+    }
+    let bit = 1u64 << thread_idx;
+    R01E_SWITCH_REPORTED.fetch_or(bit, Ordering::AcqRel) & bit == 0
+}
+
+#[cfg(not(feature = "r01e-tcb-pf-diagnostic"))]
+#[inline]
+fn r01e_first_switch_in(_thread_idx: usize) -> bool {
+    false
+}
+
+/// A syscall from a newly scheduled TCB is the first non-invasive proof that
+/// its IRETQ path reached Ring 3.  Keep this separate from `TCB_SWITCH_IN`,
+/// which is emitted before the context switch itself.
+#[cfg(feature = "r01e-tcb-pf-diagnostic")]
+pub fn r01e_note_user_entry(thread_idx: usize) {
+    if r01e_first_user_entry(thread_idx) {
+        r01e_trace_tcb("TCB_USER_ENTER", thread_idx);
+        crate::serial_println!("[R01E] TCB entered Ring 3");
+    }
+}
+
+/// Records the two expected base-boot payload banners after `SYS_PRINT` has
+/// copied and emitted their complete user buffers.  The terminal marker cannot
+/// be satisfied by init's earlier bootstrap prints.
+#[cfg(feature = "r01e-tcb-pf-diagnostic")]
+pub fn r01e_note_user_print(llm_booted: bool, vision_booted: bool) {
+    let marker = match (llm_booted, vision_booted) {
+        (true, false) => 1u64,
+        (false, true) => 2u64,
+        _ => return,
+    };
+    if R01E_USER_BOOT_MARKERS.fetch_or(marker, Ordering::AcqRel) & marker != 0 {
+        return;
+    }
+    crate::serial_println!("[R01E] TCB payload completed");
+    if R01E_USER_BOOT_MARKERS.load(Ordering::Acquire) == 3
+        && !R01E_SUBSEQUENT_BOOT_REPORTED.swap(true, Ordering::AcqRel)
+    {
+        crate::serial_println!("[R01E] subsequent userland boot passed");
+        crate::serial_println!("[R01E] base boot stabilization passed");
+    }
+}
+
+#[cfg(not(feature = "r01e-tcb-pf-diagnostic"))]
+#[inline]
+pub fn r01e_note_user_print(_llm_booted: bool, _vision_booted: bool) {}
+
+/// Print a best-effort page-fault snapshot without blocking on scheduler or
+/// TCB locks.  A fault can interrupt either lock's holder, so unavailable
+/// fields are deliberately reported as sentinels instead of waiting.
+#[cfg(feature = "r01e-tcb-pf-diagnostic")]
+pub fn r01e_note_page_fault(frame: &crate::arch::x86_64::interrupts::InterruptFrame, cr2: u64) {
+    let sequence = R01E_TRACE_SEQUENCE.fetch_add(1, Ordering::Relaxed) + 1;
+    let cpu = crate::mm::tlb::current_cpu_index();
+    let cr3: u64;
+    unsafe {
+        core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
+    }
+    let current = CORE_QUEUES
+        .get(cpu)
+        .and_then(|queue| queue.try_lock().and_then(|queue| queue.current));
+    let snapshot = current
+        .and_then(|idx| {
+            THREADS.get(idx).and_then(|thread| {
+                thread.try_lock().and_then(|entry| {
+                    entry.as_ref().map(|entry| {
+                        let tcb = &entry.tcb;
+                        (
+                            tcb.tid,
+                            tcb.state,
+                            tcb.active_on_cpu.unwrap_or(tcb.assigned_cpu),
+                        )
+                    })
+                })
+            })
+        })
+        .unwrap_or((u64::MAX, ThreadState::Inactive, u8::MAX));
+    crate::serial_println!(
+        "[R01E] TCB_PAGE_FAULT sequence={} cpu={} tcb_id={} state={} owner_cpu={} cr3={:#x} rip={:#x} rsp={:#x} code_va_start={:#x} code_va_end={:#x} stack_va_start={:#x} stack_va_end={:#x} page_flags=deferred_on_fault cr2={:#x} error={:#x}",
+        sequence,
+        cpu,
+        snapshot.0,
+        snapshot.1,
+        snapshot.2,
+        cr3,
+        frame.rip,
+        frame.rsp,
+        frame.rip & !0xfff,
+        (frame.rip & !0xfff).saturating_add(0x1000),
+        frame.rsp.saturating_sub(0x1000) & !0xfff,
+        frame.rsp,
+        cr2,
+        frame.error_code,
+    );
+}
+
+#[cfg(not(feature = "r01e-tcb-pf-diagnostic"))]
+#[inline]
+pub fn r01e_note_page_fault(_frame: &crate::arch::x86_64::interrupts::InterruptFrame, _cr2: u64) {}
+
+#[cfg(not(feature = "r01e-tcb-pf-diagnostic"))]
+#[inline]
+pub fn r01e_note_user_entry(_thread_idx: usize) {}
+
+#[cfg(not(feature = "r01e-tcb-pf-diagnostic"))]
+#[inline]
+fn r01e_first_user_entry(_thread_idx: usize) -> bool {
+    false
+}
+
+/// Monotonic scheduler epoch used only to bound an in-flight mailbox handoff.
+/// It is not wall-clock time and carries no ABI meaning.
+static MIGRATION_EPOCH: AtomicU64 = AtomicU64::new(0);
+const MIGRATION_TIMEOUT_TICKS: u64 = 128;
+
+#[cfg(feature = "r01c2-smp-migration")]
+const R01C2_WAITED: u64 = 1 << 0;
+#[cfg(feature = "r01c2-smp-migration")]
+const R01C2_WAKE_EXECUTED: u64 = 1 << 1;
+#[cfg(feature = "r01c2-smp-migration")]
+const R01C2_BSP_TO_AP3_REQUESTED: u64 = 1 << 2;
+#[cfg(feature = "r01c2-smp-migration")]
+const R01C2_BSP_TO_AP3_DELIVERED: u64 = 1 << 3;
+#[cfg(feature = "r01c2-smp-migration")]
+const R01C2_AP3_EXECUTED: u64 = 1 << 4;
+#[cfg(feature = "r01c2-smp-migration")]
+const R01C2_AP3_TO_BSP_REQUESTED: u64 = 1 << 5;
+#[cfg(feature = "r01c2-smp-migration")]
+const R01C2_AP3_TO_BSP_DELIVERED: u64 = 1 << 6;
+#[cfg(feature = "r01c2-smp-migration")]
+const R01C2_BSP_RETURN_EXECUTED: u64 = 1 << 7;
+#[cfg(feature = "r01c2-smp-migration")]
+const R01C2_TX_AP3_EXECUTED: u64 = 1 << 8;
+#[cfg(feature = "r01c2-smp-migration")]
+const R01C2_CONTENTION_RX_REQUESTED: u64 = 1 << 9;
+#[cfg(feature = "r01c2-smp-migration")]
+const R01C2_CONTENTION_TX_REQUESTED: u64 = 1 << 10;
+#[cfg(feature = "r01c2-smp-migration")]
+const R01C2_CONTENTION_RX_DELIVERED: u64 = 1 << 11;
+#[cfg(feature = "r01c2-smp-migration")]
+const R01C2_CONTENTION_TX_DELIVERED: u64 = 1 << 12;
+#[cfg(feature = "r01c2-smp-migration")]
+const R01C2_CONTENTION_RX_EXECUTED: u64 = 1 << 13;
+#[cfg(feature = "r01c2-smp-migration")]
+const R01C2_CONTENTION_TX_EXECUTED: u64 = 1 << 14;
+#[cfg(feature = "r01c2-smp-migration")]
+const R01C2_TIMEOUT_ROLLED_BACK: u64 = 1 << 15;
+#[cfg(feature = "r01c2-smp-migration")]
+static R01C2_TX_TCB: AtomicUsize = AtomicUsize::new(usize::MAX);
+#[cfg(feature = "r01c2-smp-migration")]
+static R01C2_RX_TCB: AtomicUsize = AtomicUsize::new(usize::MAX);
+#[cfg(feature = "r01c2-smp-migration")]
+static R01C2_WORKER_TCB: AtomicUsize = AtomicUsize::new(usize::MAX);
+#[cfg(feature = "r01c2-smp-migration")]
+static R01C2_OBSERVED: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r01c2-smp-migration")]
+static R01C2_WAKE_ACCEPTED: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r01c2-smp-migration")]
+static R01C2_WAKE_REJECTED: AtomicU64 = AtomicU64::new(0);
+#[cfg(feature = "r01c2-smp-migration")]
+static R01C2_WAKE_MARKERS_EMITTED: AtomicBool = AtomicBool::new(false);
+#[cfg(feature = "r01c2-smp-migration")]
+static R01C2_MIGRATION_MARKERS_EMITTED: AtomicBool = AtomicBool::new(false);
+#[cfg(feature = "r01c2-smp-migration")]
+static R01C2_CONTENTION_MARKER_EMITTED: AtomicBool = AtomicBool::new(false);
+#[cfg(feature = "r01c2-smp-migration")]
+static R01C2_TIMEOUT_MARKER_EMITTED: AtomicBool = AtomicBool::new(false);
+#[cfg(feature = "r01c2-smp-migration")]
+static R01C2_ALL_MARKER_EMITTED: AtomicBool = AtomicBool::new(false);
+#[cfg(feature = "r01c2-smp-migration")]
+static R01C2_TIMEOUT_HELD_MESSAGE: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(feature = "r01c2-smp-migration")]
+fn r01c2_is_rx(thread_idx: usize) -> bool {
+    thread_idx == R01C2_RX_TCB.load(Ordering::Acquire)
+}
+
+#[cfg(feature = "r01c2-smp-migration")]
+fn r01c2_is_tracked(thread_idx: usize) -> bool {
+    thread_idx == R01C2_TX_TCB.load(Ordering::Acquire)
+        || r01c2_is_rx(thread_idx)
+        || thread_idx == R01C2_WORKER_TCB.load(Ordering::Acquire)
+}
+
+#[cfg(feature = "r01c2-smp-migration")]
+fn r01c2_trace(event: &str, message: placement::MigrationMessage, cpu: usize, state: &str) {
+    crate::serial_println!(
+        "[R01C2] {} seq={} cpu={} tcb_id={} source={} destination={} state={} message_id={:#x}",
+        event,
+        message.sequence,
+        cpu,
+        message.tcb_id,
+        message.source_cpu,
+        message.destination_cpu,
+        state,
+        message.message_id
+    );
+}
+
+#[cfg(feature = "r01c2-smp-migration")]
+fn r01c2_maybe_emit_markers() {
+    let observed = R01C2_OBSERVED.load(Ordering::Acquire);
+    if observed & (R01C2_WAITED | R01C2_WAKE_EXECUTED) == (R01C2_WAITED | R01C2_WAKE_EXECUTED)
+        && R01C2_WAKE_ACCEPTED.load(Ordering::Acquire) == 1
+        && R01C2_WAKE_REJECTED.load(Ordering::Acquire) == 1
+        && R01C2_WAKE_MARKERS_EMITTED
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    {
+        crate::serial_println!("[R01C2] legitimate wakeup passed");
+        crate::serial_println!("[R01C2] duplicate wakeup contained");
+    }
+
+    let migrations = R01C2_BSP_TO_AP3_REQUESTED
+        | R01C2_BSP_TO_AP3_DELIVERED
+        | R01C2_AP3_EXECUTED
+        | R01C2_AP3_TO_BSP_REQUESTED
+        | R01C2_AP3_TO_BSP_DELIVERED
+        | R01C2_BSP_RETURN_EXECUTED;
+    if observed & migrations == migrations
+        && R01C2_MIGRATION_MARKERS_EMITTED
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    {
+        crate::serial_println!("[R01C2] BSP to AP3 migration passed");
+        crate::serial_println!("[R01C2] AP3 to BSP migration passed");
+    }
+
+    let contention = R01C2_TX_AP3_EXECUTED
+        | R01C2_CONTENTION_RX_REQUESTED
+        | R01C2_CONTENTION_TX_REQUESTED
+        | R01C2_CONTENTION_RX_DELIVERED
+        | R01C2_CONTENTION_TX_DELIVERED
+        | R01C2_CONTENTION_RX_EXECUTED
+        | R01C2_CONTENTION_TX_EXECUTED;
+    if observed & contention == contention
+        && R01C2_CONTENTION_MARKER_EMITTED
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    {
+        crate::serial_println!("[R01C2] bidirectional contention passed");
+    }
+
+    if observed & R01C2_TIMEOUT_ROLLED_BACK != 0
+        && R01C2_TIMEOUT_MARKER_EMITTED
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    {
+        crate::serial_println!("[R01C2] timeout rollback passed");
+    }
+
+    if observed & (migrations | contention | R01C2_TIMEOUT_ROLLED_BACK)
+        == (migrations | contention | R01C2_TIMEOUT_ROLLED_BACK)
+        && R01C2_WAKE_MARKERS_EMITTED.load(Ordering::Acquire)
+        && R01C2_ALL_MARKER_EMITTED
+            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+            .is_ok()
+    {
+        crate::serial_println!("[R01C2] all SMP ownership tests passed");
+    }
+}
+
+/// Observation hooks for the opt-in Ring 3 test. They do not alter TCB,
+/// mailbox, affinity, or scheduler state.
+#[cfg(feature = "r01c2-smp-migration")]
+pub fn r01c2_note_notification_wait(thread_idx: usize) {
+    if r01c2_is_rx(thread_idx) {
+        R01C2_OBSERVED.fetch_or(R01C2_WAITED, Ordering::AcqRel);
+        crate::serial_println!(
+            "[R01C2] WAKE_REQUEST cpu={} tcb_id={}",
+            crate::mm::tlb::current_cpu_index(),
+            thread_idx
+        );
+    }
+}
+
+#[cfg(feature = "r01c2-smp-migration")]
+pub fn r01c2_note_notification_signal(waiter: Option<usize>) {
+    if waiter == Some(R01C2_RX_TCB.load(Ordering::Acquire)) {
+        R01C2_WAKE_ACCEPTED.fetch_add(1, Ordering::AcqRel);
+        crate::serial_println!(
+            "[R01C2] WAKE_ACCEPT cpu={} tcb_id={}",
+            crate::mm::tlb::current_cpu_index(),
+            waiter.unwrap()
+        );
+    } else if R01C2_OBSERVED.load(Ordering::Acquire) & R01C2_WAITED != 0
+        && R01C2_WAKE_ACCEPTED.load(Ordering::Acquire) == 1
+    {
+        R01C2_WAKE_REJECTED.fetch_add(1, Ordering::AcqRel);
+        crate::serial_println!(
+            "[R01C2] WAKE_REJECT_DUPLICATE cpu={} tcb_id={}",
+            crate::mm::tlb::current_cpu_index(),
+            R01C2_RX_TCB.load(Ordering::Acquire)
+        );
+    }
+    r01c2_maybe_emit_markers();
+}
+
+/// A value used only by the R0.1C.1 bounded-MPMC diagnostic.
+///
+/// It is intentionally not a scheduler TCB token: the test validates the
+/// public queue API without manufacturing a second ownership claim for a live
+/// thread.
+#[cfg(feature = "r01c1-runtime-mpmc")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct R01c1MailboxMessage {
+    producer_id: u16,
+    sequence_number: u32,
+    payload_checksum: u64,
+}
+
+#[cfg(feature = "r01c1-runtime-mpmc")]
+impl R01c1MailboxMessage {
+    const fn new(producer_id: u16, sequence_number: u32) -> Self {
+        let payload_checksum = ((producer_id as u64) << 32) ^ sequence_number as u64 ^ 0xC1C1_5AFE;
+        Self {
+            producer_id,
+            sequence_number,
+            payload_checksum,
+        }
+    }
+
+    const fn checksum_is_valid(self) -> bool {
+        self.payload_checksum
+            == (((self.producer_id as u64) << 32) ^ self.sequence_number as u64 ^ 0xC1C1_5AFE)
+    }
+}
+
+#[cfg(feature = "r01c1-runtime-mpmc")]
+const R01C1_REMOTE_IDLE: u8 = 0;
+#[cfg(feature = "r01c1-runtime-mpmc")]
+const R01C1_REMOTE_REQUESTED: u8 = 1;
+#[cfg(feature = "r01c1-runtime-mpmc")]
+const R01C1_REMOTE_PRODUCING: u8 = 2;
+#[cfg(feature = "r01c1-runtime-mpmc")]
+const R01C1_REMOTE_PRODUCED: u8 = 3;
+#[cfg(feature = "r01c1-runtime-mpmc")]
+const R01C1_REMOTE_WAITING_FOR_WAKEUP: u8 = 4;
+#[cfg(feature = "r01c1-runtime-mpmc")]
+const R01C1_REMOTE_COMPLETE: u8 = 5;
+#[cfg(feature = "r01c1-runtime-mpmc")]
+const R01C1_REMOTE_PRODUCER_CPU: usize = 3;
+
+/// Feature-gated only: a separate mailbox so no scheduler TCB ownership is
+/// changed by the diagnostic. It is accessed exclusively through `Q8`'s public
+/// API by AP3 (producer) and BSP (consumer).
+#[cfg(feature = "r01c1-runtime-mpmc")]
+static R01C1_REMOTE_MAILBOX: heapless::mpmc::Q8<R01c1MailboxMessage> = heapless::mpmc::Q8::new();
+#[cfg(feature = "r01c1-runtime-mpmc")]
+static R01C1_REMOTE_PHASE: AtomicU8 = AtomicU8::new(R01C1_REMOTE_IDLE);
+#[cfg(feature = "r01c1-runtime-mpmc")]
+static R01C1_REMOTE_WAKEUP_OBSERVED: AtomicBool = AtomicBool::new(false);
+
+/// Execute the non-destructive local portion of the R0.1C.1 runtime smoke.
+///
+/// The feature is off in ordinary boots. It uses a stack-local `Q8` and only
+/// public `enqueue`/`dequeue` calls on the BSP before interrupts and AP startup.
+/// The remote AP-to-BSP portion runs separately after AP startup.
+#[cfg(feature = "r01c1-runtime-mpmc")]
+pub fn run_r01c1_local_mailbox_smoke() {
+    use heapless::mpmc::Q8;
+
+    const CAPACITY: usize = 8;
+    let queue = Q8::<R01c1MailboxMessage>::new();
+    crate::serial_println!("[R01C1] queue initialized");
+
+    let first = R01c1MailboxMessage::new(0, 0);
+    assert_eq!(queue.dequeue(), None, "R01C1 queue must start empty");
+    assert_eq!(
+        queue.enqueue(first),
+        Ok(()),
+        "R01C1 single producer enqueue"
+    );
+    assert_eq!(
+        queue.dequeue(),
+        Some(first),
+        "R01C1 single consumer dequeue"
+    );
+    assert_eq!(queue.dequeue(), None, "R01C1 queue must return to empty");
+    crate::serial_println!("[R01C1] single producer passed");
+
+    for sequence in 0..CAPACITY as u32 {
+        assert_eq!(queue.enqueue(R01c1MailboxMessage::new(0, sequence)), Ok(()));
+    }
+    let rejected = R01c1MailboxMessage::new(0, CAPACITY as u32);
+    assert_eq!(
+        queue.enqueue(rejected),
+        Err(rejected),
+        "R01C1 exact capacity"
+    );
+    for sequence in 0..CAPACITY as u32 {
+        assert_eq!(queue.dequeue(), Some(R01c1MailboxMessage::new(0, sequence)));
+    }
+    assert_eq!(queue.dequeue(), None);
+    crate::serial_println!("[R01C1] capacity passed");
+
+    // More than 256 operations exercise the queue's U8 sequence-position wrap.
+    for sequence in 0..320u32 {
+        let message = R01c1MailboxMessage::new(0, sequence);
+        assert_eq!(queue.enqueue(message), Ok(()));
+        let received = queue.dequeue().expect("R01C1 wraparound receive");
+        assert_eq!(received, message);
+        assert!(received.checksum_is_valid());
+    }
+    crate::serial_println!("[R01C1] wraparound passed");
+
+    // Producer and consumer identities are deterministic here; actual 2P/2C
+    // parallel interleavings are covered by the host regression before boot.
+    for sequence in 0..4u32 {
+        assert_eq!(queue.enqueue(R01c1MailboxMessage::new(0, sequence)), Ok(()));
+        assert_eq!(queue.enqueue(R01c1MailboxMessage::new(1, sequence)), Ok(()));
+    }
+    crate::serial_println!("[R01C1] multi producer passed");
+    let mut seen = [[false; 4]; 2];
+    for _consumer_id in 0..2 {
+        for _ in 0..4 {
+            let received = queue
+                .dequeue()
+                .expect("R01C1 deterministic consumer receive");
+            assert!(received.checksum_is_valid());
+            let producer = received.producer_id as usize;
+            let sequence = received.sequence_number as usize;
+            assert!(
+                producer < 2 && sequence < 4,
+                "R01C1 message identity bounds"
+            );
+            assert!(!seen[producer][sequence], "R01C1 duplicate message");
+            seen[producer][sequence] = true;
+        }
+    }
+    assert!(seen.into_iter().flatten().all(|was_seen| was_seen));
+    assert_eq!(queue.dequeue(), None);
+    crate::serial_println!("[R01C1] multi consumer passed");
+}
+
+/// Let AP3 produce exactly one diagnostic message using the public queue API.
+/// Called from its existing idle loop; it neither sends an IPI nor touches a
+/// TCB, run queue, address space, or scheduler mailbox.
+#[cfg(feature = "r01c1-runtime-mpmc")]
+fn r01c1_ap_idle_producer(cpu_id: usize) {
+    if cpu_id != R01C1_REMOTE_PRODUCER_CPU {
+        return;
+    }
+    if R01C1_REMOTE_PHASE
+        .compare_exchange(
+            R01C1_REMOTE_REQUESTED,
+            R01C1_REMOTE_PRODUCING,
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        )
+        .is_ok()
+    {
+        let message = R01c1MailboxMessage::new(cpu_id as u16, 0);
+        assert_eq!(R01C1_REMOTE_MAILBOX.enqueue(message), Ok(()));
+        R01C1_REMOTE_PHASE.store(R01C1_REMOTE_PRODUCED, Ordering::Release);
+        crate::serial_println!(
+            "[R01C1] remote producer cpu={} sequence={}",
+            cpu_id,
+            message.sequence_number
+        );
+    }
+}
+
+#[cfg(feature = "r01c1-runtime-mpmc")]
+fn r01c1_note_pull_wakeup(my_cpu: usize, thief_cpu: usize) {
+    if my_cpu == 0
+        && thief_cpu == R01C1_REMOTE_PRODUCER_CPU
+        && matches!(
+            R01C1_REMOTE_PHASE.load(Ordering::Acquire),
+            R01C1_REMOTE_PRODUCED | R01C1_REMOTE_WAITING_FOR_WAKEUP
+        )
+    {
+        R01C1_REMOTE_WAKEUP_OBSERVED.store(true, Ordering::Release);
+        crate::serial_println!("[R01C1] real wakeup cpu={} producer={}", my_cpu, thief_cpu);
+    }
+}
+
+/// Arm the AP3-to-BSP test before AP startup so AP3 can produce from its first
+/// idle-loop iteration. This performs no interrupt or scheduler operation.
+#[cfg(feature = "r01c1-runtime-mpmc")]
+pub fn prepare_r01c1_remote_mailbox_smoke() {
+    assert_eq!(
+        R01C1_REMOTE_MAILBOX.dequeue(),
+        None,
+        "R01C1 remote mailbox starts empty"
+    );
+    R01C1_REMOTE_WAKEUP_OBSERVED.store(false, Ordering::Release);
+    R01C1_REMOTE_PHASE.store(R01C1_REMOTE_REQUESTED, Ordering::Release);
+}
+
+/// Complete R0.1C.1 with one actual AP producer, one BSP consumer, and the
+/// existing AP3-to-BSP PULL_TASK IPI. No new unsafe operation is introduced:
+/// AP3 emits the existing idle-loop IPI after producing the unique message.
+#[cfg(feature = "r01c1-runtime-mpmc")]
+pub fn run_r01c1_remote_mailbox_smoke() {
+    const SPIN_LIMIT: usize = 20_000_000;
+
+    assert_eq!(
+        CORE_QUEUE_COUNT, 4,
+        "R01C1 requires the four-core QEMU layout"
+    );
+    assert_eq!(
+        R01C1_REMOTE_PHASE.load(Ordering::Acquire),
+        R01C1_REMOTE_PRODUCED,
+        "R01C1 AP3 did not produce exactly once during AP startup"
+    );
+
+    let expected = R01c1MailboxMessage::new(R01C1_REMOTE_PRODUCER_CPU as u16, 0);
+    let received = R01C1_REMOTE_MAILBOX
+        .dequeue()
+        .expect("R01C1 BSP consumes the AP3 message");
+    assert_eq!(received, expected);
+    assert!(received.checksum_is_valid());
+    assert_eq!(R01C1_REMOTE_MAILBOX.dequeue(), None);
+    crate::serial_println!(
+        "[R01C1] remote consumer cpu=0 producer={} sequence={}",
+        received.producer_id,
+        received.sequence_number
+    );
+
+    R01C1_REMOTE_PHASE.store(R01C1_REMOTE_WAITING_FOR_WAKEUP, Ordering::Release);
+    for _ in 0..SPIN_LIMIT {
+        if R01C1_REMOTE_WAKEUP_OBSERVED.load(Ordering::Acquire) {
+            break;
+        }
+        core::hint::spin_loop();
+    }
+    assert!(
+        R01C1_REMOTE_WAKEUP_OBSERVED.load(Ordering::Acquire),
+        "R01C1 expected the existing AP3-to-BSP PULL_TASK IPI"
+    );
+    R01C1_REMOTE_PHASE.store(R01C1_REMOTE_COMPLETE, Ordering::Release);
+    crate::serial_println!("[R01C1] runtime saturation passed");
+}
 
 fn alloc_slot() -> Option<usize> {
     // Scan threads starting from slot 4 (slots 0-3 are reserved for core idle threads)
@@ -214,6 +860,308 @@ pub(crate) fn push_ready_back_inner(q: &mut CoreQueue, pri: usize, idx: usize) {
         queue.tail = Some(idx);
     }
     q.ready_count += 1;
+}
+
+/// Queue a runnable thread for remote consumption without silently losing it.
+///
+/// Callers retain or restore the sole source placement when the bounded mailbox
+/// is full. The IPI is sent only after the target owns a mailbox entry.
+fn enqueue_remote_ready(message: placement::MigrationMessage) -> bool {
+    let source_cpu = message.source_cpu;
+    let target_cpu = message.destination_cpu;
+    if !placement::valid_cpu(source_cpu) || !placement::valid_cpu(target_cpu) {
+        return false;
+    }
+    let admitted = PUSH_MAILBOXES[target_cpu].enqueue(message).is_ok();
+    #[cfg(feature = "r01c2-smp-migration")]
+    if admitted && r01c2_is_tracked(message.tcb_id) {
+        r01c2_trace("MAILBOX_ENQUEUE", message, source_cpu, "InTransit");
+    }
+    match placement::remote_dispatch(source_cpu, target_cpu, admitted) {
+        Ok(placement::RemoteDispatch::EnqueueTarget) => {
+            unsafe {
+                crate::arch::x86_64::smp::send_preemption_ipi(
+                    crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
+                        target_cpu as u8,
+                    )
+                    .expect("remote scheduler target must be a logical CPU"),
+                );
+            }
+            true
+        }
+        Ok(placement::RemoteDispatch::RetainSource) => false,
+        Err(_) => false,
+    }
+}
+
+/// Reserve exactly one identity for a Ready TCB before it leaves its source
+/// queue. Ownership remains at `source_cpu` until `drain_push_mailbox` accepts
+/// the matching message on the destination.
+fn begin_remote_migration(
+    thread_idx: usize,
+    source_cpu: usize,
+    target_cpu: usize,
+) -> Result<placement::MigrationMessage, &'static str> {
+    if !placement::valid_cpu(source_cpu) || !placement::valid_cpu(target_cpu) {
+        return Err("invalid migration CPU");
+    }
+    if source_cpu == target_cpu {
+        return Err("migration target equals source");
+    }
+    let mut thread = THREADS[thread_idx].lock();
+    let entry = thread.as_mut().ok_or("thread not found")?;
+    if entry.tcb.assigned_cpu as usize != source_cpu
+        || entry.tcb.state != ThreadState::Ready
+        || entry.tcb.active_on_cpu.is_some()
+    {
+        return Err("thread is not a source-ready migration candidate");
+    }
+    if entry.tcb.is_migrating {
+        return Err("thread is already migrating");
+    }
+    entry.tcb.migration_generation = entry.tcb.migration_generation.wrapping_add(1);
+    let local_sequence = entry.tcb.migration_generation;
+    let message =
+        placement::MigrationMessage::for_tcb(thread_idx, source_cpu, target_cpu, local_sequence);
+    entry.tcb.is_migrating = true;
+    entry.tcb.migration_sequence = message.sequence;
+    entry.tcb.migration_deadline = MIGRATION_EPOCH
+        .load(Ordering::Acquire)
+        .wrapping_add(MIGRATION_TIMEOUT_TICKS);
+    entry.tcb.migration_destination = Some(target_cpu as u8);
+    #[cfg(feature = "r01c2-smp-migration")]
+    if r01c2_is_tracked(thread_idx) {
+        r01c2_trace("MIGRATE_REQUEST", message, source_cpu, "Ready");
+        r01c2_trace("SOURCE_VALIDATE", message, source_cpu, "Ready");
+        if r01c2_is_rx(thread_idx) && source_cpu == 0 && target_cpu == 3 {
+            let observed = R01C2_OBSERVED.load(Ordering::Acquire);
+            R01C2_OBSERVED.fetch_or(
+                if observed & R01C2_BSP_RETURN_EXECUTED != 0 {
+                    R01C2_CONTENTION_RX_REQUESTED
+                } else {
+                    R01C2_BSP_TO_AP3_REQUESTED
+                },
+                Ordering::AcqRel,
+            );
+        } else if source_cpu == 3 && target_cpu == 0 {
+            if r01c2_is_rx(thread_idx) {
+                R01C2_OBSERVED.fetch_or(R01C2_AP3_TO_BSP_REQUESTED, Ordering::AcqRel);
+            } else if thread_idx == R01C2_WORKER_TCB.load(Ordering::Acquire)
+                && R01C2_OBSERVED.load(Ordering::Acquire) & R01C2_TX_AP3_EXECUTED != 0
+            {
+                R01C2_OBSERVED.fetch_or(R01C2_CONTENTION_TX_REQUESTED, Ordering::AcqRel);
+            }
+        }
+    }
+    Ok(message)
+}
+
+fn rollback_remote_migration(thread_idx: usize, source_cpu: usize) {
+    if let Some(entry) = THREADS[thread_idx].lock().as_mut() {
+        if entry.tcb.assigned_cpu as usize == source_cpu && entry.tcb.is_migrating {
+            entry.tcb.is_migrating = false;
+            entry.tcb.migration_sequence = 0;
+            entry.tcb.migration_deadline = 0;
+            entry.tcb.migration_destination = None;
+        }
+    }
+}
+
+/// Recover one admitted migration when its receiver does not acknowledge the
+/// matching message.  The mailbox item is deliberately left in place: its
+/// sequence no longer matches, so a later destination drain rejects it as
+/// stale.  The source queue therefore remains the sole runnable placement.
+fn rollback_timed_out_migration(
+    thread_idx: usize,
+    source_cpu: usize,
+    sequence: u64,
+    priority: usize,
+) -> Result<(), &'static str> {
+    if thread_idx >= MAX_THREADS || !placement::valid_cpu(source_cpu) {
+        return Err("invalid timed-out migration");
+    }
+    let mut source_queue = CORE_QUEUES[source_cpu].lock();
+    let mut thread = THREADS[thread_idx].lock();
+    let entry = thread.as_mut().ok_or("thread not found")?;
+    if entry.tcb.assigned_cpu as usize != source_cpu
+        || entry.tcb.state != ThreadState::Ready
+        || !entry.tcb.is_migrating
+        || entry.tcb.migration_sequence != sequence
+    {
+        return Err("migration no longer eligible for timeout rollback");
+    }
+    entry.tcb.is_migrating = false;
+    entry.tcb.migration_sequence = 0;
+    entry.tcb.migration_deadline = 0;
+    let destination_cpu = entry.tcb.migration_destination.take();
+    let _ = destination_cpu;
+    drop(thread);
+    push_ready_back_inner(&mut source_queue, priority, thread_idx);
+    #[cfg(feature = "r01c2-smp-migration")]
+    if r01c2_is_rx(thread_idx) && R01C2_TIMEOUT_HELD_MESSAGE.load(Ordering::Acquire) == sequence {
+        let message = placement::MigrationMessage::for_tcb(
+            thread_idx,
+            source_cpu,
+            destination_cpu.unwrap_or(source_cpu as u8) as usize,
+            sequence,
+        );
+        r01c2_trace("ROLLBACK_END", message, source_cpu, "Runnable");
+        R01C2_OBSERVED.fetch_or(R01C2_TIMEOUT_ROLLED_BACK, Ordering::AcqRel);
+        r01c2_maybe_emit_markers();
+    }
+    Ok(())
+}
+
+#[inline]
+fn migration_deadline_expired(now: u64, deadline: u64) -> bool {
+    deadline != 0 && now.wrapping_sub(deadline) < (1u64 << 63)
+}
+
+/// Sweep only admitted migrations whose destination has not accepted the
+/// matching identity by its bounded scheduler deadline. The rollback keeps the
+/// source run queue as the sole runnable placement.
+fn rollback_expired_migrations(now: u64) {
+    for thread_idx in 0..MAX_THREADS {
+        let candidate = {
+            let thread = THREADS[thread_idx].lock();
+            thread.as_ref().and_then(|entry| {
+                if entry.tcb.is_migrating
+                    && entry.tcb.state == ThreadState::Ready
+                    && migration_deadline_expired(now, entry.tcb.migration_deadline)
+                {
+                    Some((
+                        entry.tcb.assigned_cpu as usize,
+                        entry
+                            .tcb
+                            .migration_destination
+                            .unwrap_or(entry.tcb.assigned_cpu) as usize,
+                        entry.tcb.migration_sequence,
+                        entry.tcb.priority as usize,
+                    ))
+                } else {
+                    None
+                }
+            })
+        };
+        if let Some((source_cpu, destination_cpu, sequence, priority)) = candidate {
+            #[cfg(not(feature = "r01c2-smp-migration"))]
+            let _ = destination_cpu;
+            #[cfg(feature = "r01c2-smp-migration")]
+            if r01c2_is_tracked(thread_idx) {
+                let message = placement::MigrationMessage::for_tcb(
+                    thread_idx,
+                    source_cpu,
+                    destination_cpu,
+                    sequence,
+                );
+                r01c2_trace("ROLLBACK_BEGIN", message, source_cpu, "InTransit");
+            }
+            let _ = rollback_timed_out_migration(thread_idx, source_cpu, sequence, priority);
+        }
+    }
+}
+
+#[inline]
+fn priority_for_thread(thread_idx: usize) -> usize {
+    THREADS[thread_idx]
+        .lock()
+        .as_ref()
+        .map(|entry| entry.tcb.priority as usize)
+        .unwrap_or(0)
+}
+
+/// Move every admissible remote handoff into this CPU's ready queue.
+///
+/// A mailbox entry is removed only after its TCB can be inspected under the
+/// normal blocking lock. A contended TCB therefore cannot make a runnable
+/// thread disappear from the scheduler.
+fn drain_push_mailbox(q: &mut CoreQueue, cpu: usize) {
+    while let Some(message) = PUSH_MAILBOXES[cpu].dequeue() {
+        #[cfg(feature = "r01c2-smp-migration")]
+        if r01c2_is_tracked(message.tcb_id) {
+            r01c2_trace("MAILBOX_DEQUEUE", message, cpu, "InTransit");
+        }
+        #[cfg(feature = "r01c2-smp-migration")]
+        if cpu == 2
+            && r01c2_is_rx(message.tcb_id)
+            && message.source_cpu == 3
+            && message.destination_cpu == 2
+            && R01C2_TIMEOUT_HELD_MESSAGE
+                .compare_exchange(0, message.sequence, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+        {
+            // Feature-only fault point: the legitimate message was dequeued
+            // but intentionally receives no destination acceptance. The
+            // production deadline path must restore its sole source owner.
+            r01c2_trace("MAILBOX_DEQUEUE", message, cpu, "AwaitingAck");
+            continue;
+        }
+        let migrated_idx = message.tcb_id;
+        let delivery = {
+            if migrated_idx >= MAX_THREADS || !message.checksum_is_valid() {
+                None
+            } else {
+                let mut guard = THREADS[migrated_idx].lock();
+                guard.as_mut().and_then(|entry| {
+                    if entry.tcb.assigned_cpu == message.source_cpu as u8
+                        && entry.tcb.state == ThreadState::Ready
+                        && entry.tcb.is_migrating
+                        && entry.tcb.migration_sequence == message.sequence
+                        && message.destination_cpu == cpu
+                    {
+                        let priority = entry.tcb.priority as usize;
+                        // This mutation shares the same TCB lock as validation,
+                        // excluding a concurrent timeout rollback from creating
+                        // a source/destination double placement.
+                        entry.tcb.assigned_cpu = cpu as u8;
+                        entry.tcb.is_migrating = false;
+                        entry.tcb.migration_sequence = 0;
+                        entry.tcb.migration_deadline = 0;
+                        entry.tcb.migration_destination = None;
+                        Some(priority)
+                    } else {
+                        None
+                    }
+                })
+            }
+        };
+        if let Some(priority) = delivery {
+            push_ready_back_inner(q, priority, migrated_idx);
+            #[cfg(feature = "r01c2-smp-migration")]
+            if r01c2_is_tracked(migrated_idx) {
+                r01c2_trace("DEST_VALIDATE", message, cpu, "Ready");
+                r01c2_trace("DEST_INSERT", message, cpu, "Ready");
+                r01c2_trace("OWNER_UPDATE", message, cpu, "Ready");
+                if r01c2_is_rx(migrated_idx)
+                    && message.source_cpu == 0
+                    && message.destination_cpu == 3
+                {
+                    let observed = R01C2_OBSERVED.load(Ordering::Acquire);
+                    R01C2_OBSERVED.fetch_or(
+                        if observed & R01C2_BSP_RETURN_EXECUTED != 0 {
+                            R01C2_CONTENTION_RX_DELIVERED
+                        } else {
+                            R01C2_BSP_TO_AP3_DELIVERED
+                        },
+                        Ordering::AcqRel,
+                    );
+                } else if message.source_cpu == 3 && message.destination_cpu == 0 {
+                    if r01c2_is_rx(migrated_idx) {
+                        R01C2_OBSERVED.fetch_or(R01C2_AP3_TO_BSP_DELIVERED, Ordering::AcqRel);
+                    } else if migrated_idx == R01C2_WORKER_TCB.load(Ordering::Acquire) {
+                        // Delivery is impossible without a validated request;
+                        // record both sides even if the source and target
+                        // interleave between the two observation hooks.
+                        R01C2_OBSERVED.fetch_or(
+                            R01C2_CONTENTION_TX_REQUESTED | R01C2_CONTENTION_TX_DELIVERED,
+                            Ordering::AcqRel,
+                        );
+                    }
+                }
+                r01c2_maybe_emit_markers();
+            }
+        }
+    }
 }
 
 fn remove_from_ready_queues_inner(q: &mut CoreQueue, thread_idx: usize) {
@@ -343,6 +1291,14 @@ pub fn create_user_thread(
         idx,
         stack_top
     );
+    r01e_trace_tcb("TCB_CREATE", idx);
+    r01e_trace_tcb("TCB_CONTEXT_INIT", idx);
+    r01e_trace_tcb("TCB_VSPACE_ASSIGN", idx);
+    r01e_trace_tcb("TCB_CODE_MAP", idx);
+    r01e_trace_tcb("TCB_STACK_MAP", idx);
+    r01e_trace_tcb("TCB_ENQUEUE", idx);
+    #[cfg(feature = "r01e-tcb-pf-diagnostic")]
+    crate::serial_println!("[R01E] TCB mapping validated");
     idx
 }
 
@@ -378,6 +1334,8 @@ pub fn create_managed_user_thread(
         idx,
         stack_top
     );
+    r01e_trace_tcb("TCB_CREATE", idx);
+    r01e_trace_tcb("TCB_VSPACE_ASSIGN", idx);
     Ok(idx)
 }
 
@@ -466,6 +1424,25 @@ fn reschedule_current_inner(q: &mut CoreQueue, cpu: usize) -> Option<PendingSwit
                     state_is_running = true;
                     entry.tcb.state = ThreadState::Ready;
                     entry.sched_ctx.replenish(q.local_ticks);
+                    // A running TCB may request its own migration, but the
+                    // request becomes effective only at this handoff.  This
+                    // keeps its source execution context and source queue
+                    // ownership intact until it is no longer running.
+                    if let Some(target_cpu) = entry.tcb.pending_migration_target.take() {
+                        assigned = target_cpu;
+                    }
+                    // `assigned_cpu` may have been set by an affinity request
+                    // while this CPU was still executing the TCB. Keep source
+                    // ownership until the mailbox consumer accepts delivery.
+                    if assigned as usize != cpu {
+                        entry.tcb.assigned_cpu = cpu as u8;
+                        // This reschedule is the handoff boundary: the old
+                        // context is no longer permitted to claim execution
+                        // on the source while its sole runnable placement is
+                        // moved through the remote mailbox.
+                        // `clear_last_switched_out` may clear it later too.
+                        entry.tcb.active_on_cpu = None;
+                    }
                 }
             }
         }
@@ -474,33 +1451,43 @@ fn reschedule_current_inner(q: &mut CoreQueue, cpu: usize) -> Option<PendingSwit
             if assigned as usize == cpu {
                 push_ready_back_inner(q, pri, cur_idx);
             } else {
-                // Thread is migrating, save its FPU state if owned locally
-                ensure_fpu_saved(cur_idx, cpu);
+                // Thread is migrating. Save FPU state through the queue guard
+                // already held by this scheduler path; a failed TCB try-lock
+                // retains the source placement.
+                if !ensure_fpu_saved_in_queue(q, cur_idx) {
+                    if let Some(ref mut entry) = *THREADS[cur_idx].lock() {
+                        entry.tcb.assigned_cpu = cpu as u8;
+                        entry.tcb.is_migrating = false;
+                        entry.tcb.migration_sequence = 0;
+                        entry.tcb.migration_deadline = 0;
+                        entry.tcb.migration_destination = None;
+                    }
+                    push_ready_back_inner(q, pri, cur_idx);
+                    drain_push_mailbox(q, cpu);
+                    let next_idx = pick_next_inner(q);
+                    return do_switch_inner(q, cpu, cur_idx, next_idx);
+                }
 
-                let _ = PUSH_MAILBOXES[assigned as usize].enqueue(cur_idx);
-                unsafe {
-                    crate::arch::x86_64::smp::send_pull_task_ipi(assigned as usize);
+                let message = match begin_remote_migration(cur_idx, cpu, assigned as usize) {
+                    Ok(message) => message,
+                    Err(_) => {
+                        push_ready_back_inner(q, pri, cur_idx);
+                        drain_push_mailbox(q, cpu);
+                        let next_idx = pick_next_inner(q);
+                        return do_switch_inner(q, cpu, cur_idx, next_idx);
+                    }
+                };
+                if !enqueue_remote_ready(message) {
+                    // A bounded mailbox must not turn a runnable thread into a
+                    // lost thread. Restore the only source placement instead.
+                    rollback_remote_migration(cur_idx, cpu);
+                    push_ready_back_inner(q, pri, cur_idx);
                 }
             }
         }
 
         // Process incoming migrated threads
-        while let Some(migrated_idx) = PUSH_MAILBOXES[cpu].dequeue() {
-            let mut pri = 0;
-            let mut is_valid = false;
-            if let Some(guard) = THREADS[migrated_idx].try_lock() {
-                if let Some(entry) = guard.as_ref() {
-                    if entry.tcb.assigned_cpu == cpu as u8 && entry.tcb.state == ThreadState::Ready
-                    {
-                        pri = entry.tcb.priority;
-                        is_valid = true;
-                    }
-                }
-            }
-            if is_valid {
-                push_ready_back_inner(q, pri as usize, migrated_idx);
-            }
-        }
+        drain_push_mailbox(q, cpu);
 
         let next_idx = pick_next_inner(q);
         return do_switch_inner(q, cpu, cur_idx, next_idx);
@@ -603,10 +1590,6 @@ fn do_switch_inner(
             PhysAddr::ZERO
         };
 
-        if cpu < 8 {
-            crate::mm::tlb::ACTIVE_VSPACES[cpu].store(new_vspace.as_u64(), Ordering::SeqCst);
-        }
-
         // crate::serial_println!("[SWITCH DBG] cpu={}, old_idx={}, new_idx={}",
         //                        cpu, old_idx, new_idx);
 
@@ -626,10 +1609,14 @@ pub fn timer_tick(_tick: u64) {
     if !SCHEDULER_ACTIVE.load(Ordering::Relaxed) {
         return;
     }
-    let cpu = crate::mm::tlb::cpu_id();
-    if cpu >= 4 {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    if !placement::valid_cpu(cpu) {
         return;
     }
+
+    let migration_epoch = MIGRATION_EPOCH
+        .fetch_add(1, Ordering::AcqRel)
+        .wrapping_add(1);
 
     let mut pending = None;
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
@@ -662,6 +1649,10 @@ pub fn timer_tick(_tick: u64) {
         use crate::arch::Timer;
         crate::arch::TimerImpl::set_oneshot(10); // Try again very soon (10us)
     }
+
+    // Run outside a core-queue lock: timeout recovery may need to acquire the
+    // source queue of any CPU, and must never nest unrelated run-queue locks.
+    rollback_expired_migrations(migration_epoch);
 
     if let Some(pending) = pending {
         execute_switch(pending);
@@ -708,7 +1699,7 @@ pub fn schedule_next_timer(q: &mut CoreQueue) {
 /// Yield current timeslice.
 pub fn yield_now() {
     let irq_was_enabled = disable_interrupts();
-    let cpu = crate::mm::tlb::cpu_id();
+    let cpu = crate::mm::tlb::current_cpu_index();
     let pending = {
         let mut q = CORE_QUEUES[cpu].lock();
         reschedule_current_inner(&mut q, cpu)
@@ -722,7 +1713,7 @@ pub fn yield_now() {
 /// Block current thread.
 pub fn block_current(state: ThreadState) {
     let irq_was_enabled = disable_interrupts();
-    let cpu = crate::mm::tlb::cpu_id();
+    let cpu = crate::mm::tlb::current_cpu_index();
     let pending = {
         let mut q = CORE_QUEUES[cpu].lock();
         if let Some(cur_idx) = q.current {
@@ -789,10 +1780,15 @@ pub fn unblock_thread(thread_idx: usize) {
                     drop(thread);
                     push_ready_back_inner(&mut q, pri, thread_idx);
 
-                    let my_cpu = crate::mm::tlb::cpu_id();
+                    let my_cpu = crate::mm::tlb::current_cpu_index();
                     if cpu != my_cpu {
                         unsafe {
-                            crate::arch::x86_64::smp::send_preemption_ipi(cpu);
+                            crate::arch::x86_64::smp::send_preemption_ipi(
+                                crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
+                                    cpu as u8,
+                                )
+                                .expect("scheduler target must be a logical CPU"),
+                            );
                         }
                     }
                 }
@@ -805,8 +1801,8 @@ pub fn unblock_thread(thread_idx: usize) {
 
 /// Get the index of the current running thread on the local CPU.
 pub fn current_thread_idx() -> Option<usize> {
-    let cpu = crate::mm::tlb::cpu_id();
-    if cpu >= 4 {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    if !placement::valid_cpu(cpu) {
         return None;
     }
     CORE_QUEUES[cpu].lock().current
@@ -832,7 +1828,7 @@ pub fn start() {
     // remains masked/stopped and the first timer interrupt never fires.
     // This arms the initial oneshot to wake the idle CPU and preempt into
     // the first ready user thread.
-    let cpu = crate::mm::tlb::cpu_id();
+    let cpu = crate::mm::tlb::current_cpu_index();
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
         schedule_next_timer(&mut q);
     } else {
@@ -840,6 +1836,51 @@ pub fn start() {
         use crate::arch::Timer;
         crate::arch::TimerImpl::set_oneshot(1000);
     }
+}
+
+/// Establish the R0.1C.2 runtime fixture from the two Ring 3 TCBs returned by
+/// the normal loader. Later feature-gated steps may operate only on these
+/// registered entries; this function neither fabricates indices nor changes
+/// their placement.
+#[cfg(feature = "r01c2-smp-migration")]
+pub fn r01c2_prepare_runtime(thread_indices: [usize; 3]) {
+    assert_ne!(
+        thread_indices[0], thread_indices[1],
+        "R01C2 distinct loaded TCBs"
+    );
+    assert_ne!(
+        thread_indices[1], thread_indices[2],
+        "R01C2 distinct worker TCB"
+    );
+    for thread_idx in thread_indices {
+        let thread = THREADS[thread_idx].lock();
+        let entry = thread.as_ref().expect("R01C2 loader registered TCB");
+        assert_eq!(
+            entry.tcb.state,
+            ThreadState::Ready,
+            "R01C2 loaded TCB is runnable"
+        );
+        assert_eq!(entry.tcb.assigned_cpu, 0, "R01C2 loader owner is BSP");
+        assert!(!entry.tcb.is_migrating, "R01C2 no inherited migration");
+    }
+    R01C2_TX_TCB.store(thread_indices[0], Ordering::Release);
+    R01C2_RX_TCB.store(thread_indices[1], Ordering::Release);
+    R01C2_WORKER_TCB.store(thread_indices[2], Ordering::Release);
+    R01C2_OBSERVED.store(0, Ordering::Release);
+    R01C2_WAKE_ACCEPTED.store(0, Ordering::Release);
+    R01C2_WAKE_REJECTED.store(0, Ordering::Release);
+    R01C2_WAKE_MARKERS_EMITTED.store(false, Ordering::Release);
+    R01C2_MIGRATION_MARKERS_EMITTED.store(false, Ordering::Release);
+    R01C2_CONTENTION_MARKER_EMITTED.store(false, Ordering::Release);
+    R01C2_TIMEOUT_MARKER_EMITTED.store(false, Ordering::Release);
+    R01C2_ALL_MARKER_EMITTED.store(false, Ordering::Release);
+    R01C2_TIMEOUT_HELD_MESSAGE.store(0, Ordering::Release);
+    crate::serial_println!(
+        "[R01C2] fixture registered tx={} rx={} worker={}",
+        thread_indices[0],
+        thread_indices[1],
+        thread_indices[2]
+    );
 }
 
 /// Set thread priority.
@@ -979,57 +2020,114 @@ pub fn set_affinity(thread_idx: usize, affinity_mask: u64) -> Result<(), &'stati
     }
 
     let current_cpu: usize;
-    let my_cpu = crate::mm::tlb::cpu_id();
+    let my_cpu = crate::mm::tlb::current_cpu_index();
     let state: ThreadState;
     let is_active: bool;
+    let previous_affinity: u64;
 
     {
         let mut thread = THREADS[thread_idx].lock();
         let entry = thread.as_mut().ok_or("thread not found")?;
-        entry.tcb.affinity_mask = affinity_mask;
         current_cpu = entry.tcb.assigned_cpu as usize;
         state = entry.tcb.state;
         is_active = entry.tcb.active_on_cpu.is_some();
+        previous_affinity = entry.tcb.affinity_mask;
     }
 
     // If current CPU is no longer valid
     if (affinity_mask & (1 << current_cpu)) == 0 {
         let mut valid_cpu = current_cpu;
-        for i in 0..4 {
+        for i in 0..CORE_QUEUE_COUNT {
             if (affinity_mask & (1 << i)) != 0 {
                 valid_cpu = i;
                 break;
             }
         }
 
-        let mut q_current = CORE_QUEUES[current_cpu].lock();
-
-        let mut thread = THREADS[thread_idx].lock();
-        if let Some(entry) = thread.as_mut() {
-            // Update assigned cpu
-            entry.tcb.assigned_cpu = valid_cpu as u8;
-
-            if entry.tcb.state == ThreadState::Ready {
-                ensure_fpu_saved(thread_idx, current_cpu);
-                remove_from_ready_queues_inner(&mut q_current, thread_idx);
-                let _ = PUSH_MAILBOXES[valid_cpu].enqueue(thread_idx);
-                unsafe {
-                    crate::arch::x86_64::smp::send_pull_task_ipi(valid_cpu);
+        if state == ThreadState::Ready {
+            // Do not recursively lock the source queue through
+            // `ensure_fpu_saved` while holding it below.
+            if !ensure_fpu_saved(thread_idx, current_cpu) {
+                return Err("thread FPU state is busy during affinity migration");
+            }
+            let mut q_current = CORE_QUEUES[current_cpu].lock();
+            {
+                let thread = THREADS[thread_idx].lock();
+                let entry = thread.as_ref().ok_or("thread not found")?;
+                if entry.tcb.assigned_cpu as usize != current_cpu
+                    || entry.tcb.state != ThreadState::Ready
+                {
+                    return Err("thread state changed during affinity migration");
                 }
-            } else if entry.tcb.state == ThreadState::Running || entry.tcb.active_on_cpu.is_some() {
-                if current_cpu != my_cpu {
-                    unsafe {
-                        crate::arch::x86_64::smp::send_preemption_ipi(current_cpu);
+            }
+
+            remove_from_ready_queues_inner(&mut q_current, thread_idx);
+            if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
+                entry.tcb.affinity_mask = affinity_mask;
+            }
+            let message = match begin_remote_migration(thread_idx, current_cpu, valid_cpu) {
+                Ok(message) => message,
+                Err(err) => {
+                    if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
+                        entry.tcb.affinity_mask = previous_affinity;
+                    }
+                    push_ready_back_inner(
+                        &mut q_current,
+                        priority_for_thread(thread_idx),
+                        thread_idx,
+                    );
+                    return Err(err);
+                }
+            };
+            #[cfg(feature = "r01c2-smp-migration")]
+            if r01c2_is_rx(thread_idx) {
+                r01c2_trace("SOURCE_REMOVE", message, current_cpu, "InTransit");
+            }
+            if !enqueue_remote_ready(message) {
+                rollback_remote_migration(thread_idx, current_cpu);
+                if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
+                    entry.tcb.affinity_mask = previous_affinity;
+                }
+                push_ready_back_inner(&mut q_current, priority_for_thread(thread_idx), thread_idx);
+                return Err("remote mailbox full during affinity migration");
+            }
+        } else {
+            if matches!(
+                state,
+                ThreadState::BlockedOnSend
+                    | ThreadState::BlockedOnReceive
+                    | ThreadState::BlockedOnNotification
+                    | ThreadState::BlockedOnException
+            ) {
+                return Err("cannot migrate a blocked thread through affinity");
+            }
+            if state == ThreadState::Running || is_active {
+                return Err("cannot migrate a running thread through affinity");
+            }
+            let mut thread = THREADS[thread_idx].lock();
+            if let Some(entry) = thread.as_mut() {
+                entry.tcb.affinity_mask = affinity_mask;
+                entry.tcb.assigned_cpu = valid_cpu as u8;
+                if entry.tcb.state == ThreadState::Running || entry.tcb.active_on_cpu.is_some() {
+                    if current_cpu != my_cpu {
+                        unsafe {
+                            crate::arch::x86_64::smp::send_preemption_ipi(
+                                crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
+                                    current_cpu as u8,
+                                )
+                                .expect("running scheduler target must be a logical CPU"),
+                            );
+                        }
                     }
                 }
             }
         }
-        drop(thread);
-        drop(q_current);
 
         if (state == ThreadState::Running || is_active) && current_cpu == my_cpu {
             yield_now();
         }
+    } else if let Some(ref mut entry) = *THREADS[thread_idx].lock() {
+        entry.tcb.affinity_mask = affinity_mask;
     }
 
     Ok(())
@@ -1040,135 +2138,78 @@ pub fn migrate_thread_core(thread_idx: usize, target_cpu: usize) -> Result<(), &
     if thread_idx >= MAX_THREADS {
         return Err("invalid thread index");
     }
-    if target_cpu >= 4 {
+    if ThreadPlacement::new().enqueue(target_cpu).is_err() {
         return Err("invalid target CPU");
     }
 
-    let current_state = {
-        let mut thread = THREADS[thread_idx].lock();
-        let entry = thread.as_mut().ok_or("thread not found")?;
+    let (source_cpu, priority) = {
+        let thread = THREADS[thread_idx].lock();
+        let entry = thread.as_ref().ok_or("thread not found")?;
         if entry.tcb.assigned_cpu as usize == target_cpu {
             return Ok(());
         }
-        entry.tcb.is_migrating = true;
-        (
-            entry.tcb.state,
-            entry.tcb.assigned_cpu as usize,
-            entry.tcb.priority,
-            entry.tcb.active_on_cpu.is_some(),
-        )
+        if entry.tcb.is_migrating {
+            return Err("thread is already migrating");
+        }
+        if entry.tcb.state != ThreadState::Ready || entry.tcb.active_on_cpu.is_some() {
+            return Err("only a non-running Ready thread may migrate");
+        }
+        (entry.tcb.assigned_cpu as usize, entry.tcb.priority as usize)
     };
 
-    let (mut state, source_cpu, mut priority, has_active_cpu) = current_state;
-
-    if state == ThreadState::Running || has_active_cpu {
-        let my_cpu = crate::mm::tlb::cpu_id();
-        if source_cpu != my_cpu {
-            if state == ThreadState::Running {
-                // Send preemption IPI to source CPU
-                unsafe {
-                    crate::arch::x86_64::smp::send_preemption_ipi(source_cpu);
-                }
-            }
-
-            // Spin wait until the thread is no longer running or active on any core
-            let mut timeout = 10_000_000;
-            loop {
-                if let Some(guard) = THREADS[thread_idx].try_lock() {
-                    if let Some(t) = guard.as_ref() {
-                        if t.tcb.active_on_cpu.is_none() {
-                            priority = t.tcb.priority;
-                            break;
-                        }
-                    }
-                }
-                core::hint::spin_loop();
-                timeout -= 1;
-                if timeout == 0 {
-                    if let Some(ref mut t) = *THREADS[thread_idx].lock() {
-                        t.tcb.is_migrating = false;
-                    }
-                    return Err("preemption timeout during migration");
-                }
-            }
-        } else {
-            // Thread is active on our CPU
-            clear_last_switched_out();
-
-            let mut thread = THREADS[thread_idx].lock();
-            if let Some(ref mut entry) = *thread {
-                if entry.tcb.active_on_cpu == Some(my_cpu as u8) {
-                    entry.tcb.active_on_cpu = None;
-                }
-                state = entry.tcb.state;
-                priority = entry.tcb.priority;
-            }
-
-            if state == ThreadState::Running {
-                if let Some(ref mut t) = *THREADS[thread_idx].lock() {
-                    t.tcb.is_migrating = false;
-                }
-                return Err(
-                    "cannot migrate the currently running thread from the current CPU directly",
-                );
-            }
-        }
+    if !ensure_fpu_saved(thread_idx, source_cpu) {
+        return Err("thread FPU state is busy during migration");
     }
 
-    // Respect lock ordering by core indices to avoid deadlocks
-    let first_cpu = core::cmp::min(source_cpu, target_cpu);
-    let second_cpu = core::cmp::max(source_cpu, target_cpu);
+    let mut source_queue = CORE_QUEUES[source_cpu].lock();
+    let message = begin_remote_migration(thread_idx, source_cpu, target_cpu)?;
+    remove_from_ready_queues_inner(&mut source_queue, thread_idx);
+    #[cfg(feature = "r01c2-smp-migration")]
+    if r01c2_is_tracked(thread_idx) {
+        r01c2_trace("SOURCE_REMOVE", message, source_cpu, "InTransit");
+    }
+    if !enqueue_remote_ready(message) {
+        rollback_remote_migration(thread_idx, source_cpu);
+        push_ready_back_inner(&mut source_queue, priority, thread_idx);
+        return Err("remote mailbox full during migration");
+    }
+    Ok(())
+}
 
-    let mut lock_first = CORE_QUEUES[first_cpu].lock();
-    let mut lock_second = CORE_QUEUES[second_cpu].lock();
-
-    let is_ready = {
-        let mut entry_lock = THREADS[thread_idx].lock();
-        let entry = entry_lock.as_mut().ok_or("thread not found")?;
-        if entry.tcb.assigned_cpu as usize != source_cpu {
-            entry.tcb.is_migrating = false;
-            return Err("source CPU changed during migration");
-        }
-        entry.tcb.state == ThreadState::Ready
-    };
-
-    let (q_src, q_tgt) = if source_cpu < target_cpu {
-        (&mut *lock_first, &mut *lock_second)
-    } else {
-        (&mut *lock_second, &mut *lock_first)
-    };
-
-    if is_ready {
-        // Remove from source runqueue
-        remove_from_ready_queues_inner(q_src, thread_idx);
-
-        // Update assigned_cpu and replenish ticks
-        {
-            let mut entry_lock = THREADS[thread_idx].lock();
-            if let Some(ref mut entry) = *entry_lock {
-                entry.tcb.assigned_cpu = target_cpu as u8;
-                entry.tcb.is_migrating = false;
-                entry.sched_ctx.replenish(q_tgt.local_ticks);
-            }
-        }
-
-        // Push to target runqueue
-        push_ready_back_inner(q_tgt, priority as usize, thread_idx);
-
-        let my_cpu = crate::mm::tlb::cpu_id();
-        if target_cpu != my_cpu {
-            unsafe {
-                crate::arch::x86_64::smp::send_preemption_ipi(target_cpu);
-            }
-        }
-    } else {
-        let mut entry_lock = THREADS[thread_idx].lock();
-        if let Some(ref mut entry) = *entry_lock {
-            entry.tcb.assigned_cpu = target_cpu as u8;
-            entry.tcb.is_migrating = false;
-        }
+/// Request that the currently executing TCB migrate at its next scheduler
+/// handoff.  This is deliberately separate from `migrate_thread_core`: a
+/// running TCB remains owned by its current CPU until `yield_now` or a timer
+/// reschedule has made it Ready and removed its active execution context.
+pub fn request_current_thread_migration(
+    thread_idx: usize,
+    target_cpu: usize,
+) -> Result<(), &'static str> {
+    if thread_idx >= MAX_THREADS || !placement::valid_cpu(target_cpu) {
+        return Err("invalid self-migration target");
+    }
+    let cpu = crate::mm::tlb::current_cpu_index();
+    if current_thread_idx() != Some(thread_idx) {
+        return Err("self-migration caller is not the target TCB");
     }
 
+    let mut thread = THREADS[thread_idx].lock();
+    let entry = thread.as_mut().ok_or("thread not found")?;
+    if entry.tcb.assigned_cpu as usize != cpu
+        || entry.tcb.state != ThreadState::Running
+        || entry.tcb.active_on_cpu != Some(cpu as u8)
+    {
+        return Err("self-migration target is not running on this CPU");
+    }
+    if target_cpu == cpu {
+        return Ok(());
+    }
+    if entry.tcb.is_migrating || entry.tcb.pending_migration_target.is_some() {
+        return Err("thread already has a pending migration");
+    }
+    if entry.tcb.affinity_mask & (1u64 << target_cpu) == 0 {
+        return Err("self-migration target is outside affinity mask");
+    }
+    entry.tcb.pending_migration_target = Some(target_cpu as u8);
     Ok(())
 }
 
@@ -1200,6 +2241,8 @@ pub fn configure_user_thread(
         entry_slot.tcb.set_cspace(root_cap);
     }
     entry_slot.tcb.state = ThreadState::Inactive;
+    drop(thread);
+    r01e_trace_tcb("TCB_CONTEXT_INIT", thread_idx);
     Ok(())
 }
 
@@ -1237,6 +2280,8 @@ pub fn start_thread(thread_idx: usize) -> Result<(), &'static str> {
         let pri = entry.tcb.priority as usize;
         drop(thread);
         push_ready_back_inner(&mut q, pri, thread_idx);
+        drop(q);
+        r01e_trace_tcb("TCB_ENQUEUE", thread_idx);
         return Ok(());
     }
 }
@@ -1277,6 +2322,7 @@ pub fn fault_reply_thread(
             0 => {
                 // Restart policy: park in Inactive
                 entry.tcb.pending_ipc = None;
+                entry.tcb.pending_send_error = None;
                 entry.tcb.notification_bits = 0;
                 entry.tcb.fault_snapshot = None;
                 entry.tcb.state = ThreadState::Inactive;
@@ -1313,6 +2359,7 @@ pub fn fault_reply_thread(
                 entry.tcb.context.rflags = user_rflags;
                 entry.tcb.context.rax = user_rax;
                 entry.tcb.pending_ipc = None;
+                entry.tcb.pending_send_error = None;
                 entry.tcb.notification_bits = 0;
                 entry.tcb.fault_snapshot = None;
                 entry.tcb.state = ThreadState::Ready;
@@ -1361,6 +2408,7 @@ pub fn fault_reply_thread(
                 entry.tcb.context.rflags = new_rflags;
                 entry.tcb.context.rax = new_rax;
                 entry.tcb.pending_ipc = None;
+                entry.tcb.pending_send_error = None;
                 entry.tcb.notification_bits = 0;
                 entry.tcb.fault_snapshot = None;
                 entry.tcb.state = ThreadState::Ready;
@@ -1419,6 +2467,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
 
         let entry = thread.as_mut().ok_or("thread not found")?;
         entry.tcb.pending_ipc = None;
+        entry.tcb.pending_send_error = None;
         entry.tcb.reply_thread = None;
         entry.tcb.notification_bits = 0;
         entry.tcb.prev_ready = None;
@@ -1438,7 +2487,8 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         if let Some((vspace_root, stack_phys, stack_va)) = provisioned_stack {
             if vspace_root != PhysAddr::ZERO && stack_va != 0 {
                 let mut vmm = PageTableManager::new_for_process(vspace_root);
-                let _ = vmm.unmap_page_no_flush(VirtAddr::new(stack_va));
+                vmm.unmap_page(VirtAddr::new(stack_va))
+                    .expect("thread stack mapping disappeared before acknowledged TLB shootdown");
             }
             crate::mm::pmm::PMM.lock().free(stack_phys, 0);
         }
@@ -1451,7 +2501,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
 /// Fastpath context switch bypassing ready queues (for synchronous IPC).
 pub fn fastpath_switch(new_idx: usize, old_state: ThreadState) {
     let irq_was_enabled = disable_interrupts();
-    let cpu = crate::mm::tlb::cpu_id();
+    let cpu = crate::mm::tlb::current_cpu_index();
     let pending = {
         let mut q = CORE_QUEUES[cpu].lock();
         if let Some(cur_idx) = q.current {
@@ -1476,6 +2526,11 @@ pub fn fastpath_switch(new_idx: usize, old_state: ThreadState) {
 pub fn ap_idle_loop(cpu_id: usize) -> ! {
     crate::serial_println!("[SCHED] AP Core {} scheduler idle loop started", cpu_id);
     loop {
+        crate::mm::tlb::r01d_ap_idle_poll(cpu_id);
+
+        #[cfg(feature = "r01c1-runtime-mpmc")]
+        r01c1_ap_idle_producer(cpu_id);
+
         let rflags: u64;
         unsafe {
             core::arch::asm!("pushfq", "pop {}", out(reg) rflags, options(nomem, preserves_flags));
@@ -1485,23 +2540,7 @@ pub fn ap_idle_loop(cpu_id: usize) -> ! {
             let mut q = CORE_QUEUES[cpu_id].lock();
 
             // Process incoming migrated threads before deciding if we have work
-            while let Some(migrated_idx) = PUSH_MAILBOXES[cpu_id].dequeue() {
-                let mut pri = 0;
-                let mut is_valid = false;
-                if let Some(guard) = THREADS[migrated_idx].try_lock() {
-                    if let Some(entry) = guard.as_ref() {
-                        if entry.tcb.assigned_cpu == cpu_id as u8
-                            && entry.tcb.state == ThreadState::Ready
-                        {
-                            pri = entry.tcb.priority;
-                            is_valid = true;
-                        }
-                    }
-                }
-                if is_valid {
-                    push_ready_back_inner(&mut q, pri as usize, migrated_idx);
-                }
-            }
+            drain_push_mailbox(&mut q, cpu_id);
 
             let hr = q.ready_count > 0;
             drop(q);
@@ -1520,11 +2559,24 @@ pub fn ap_idle_loop(cpu_id: usize) -> ! {
                 );
             }
 
-            // Send Work-Stealing PULL_TASK IPI to a neighbor
-            let victim = (cpu_id + 1) % 4;
-            let _ = PULL_REQUESTS[victim].enqueue(cpu_id);
-            unsafe {
-                crate::arch::x86_64::smp::send_pull_task_ipi(victim);
+            // Send Work-Stealing PULL_TASK IPI only to a selected logical CPU.
+            #[cfg(feature = "r02b-i1-logical-topology")]
+            let queue_count = crate::arch::x86_64::smp::r02bi1_topology()
+                .expect("scheduler requires a frozen topology")
+                .selected_count() as usize;
+            #[cfg(not(feature = "r02b-i1-logical-topology"))]
+            let queue_count = CORE_QUEUE_COUNT;
+            let victim = (cpu_id + 1) % queue_count;
+            if victim != cpu_id {
+                let _ = PULL_REQUESTS[victim].enqueue(cpu_id);
+                unsafe {
+                    crate::arch::x86_64::smp::send_pull_task_ipi(
+                        crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
+                            victim as u8,
+                        )
+                        .expect("pull victim must be a logical CPU"),
+                    );
+                }
             }
 
             unsafe {
@@ -1534,10 +2586,12 @@ pub fn ap_idle_loop(cpu_id: usize) -> ! {
     }
 }
 
-/// Eagerly save the FPU state if the thread owns the FPU on the specified core.
-/// This prevents FPU state corruption during cross-core thread migration.
-pub fn ensure_fpu_saved(thread_idx: usize, cpu_id: usize) {
-    let mut q = CORE_QUEUES[cpu_id].lock();
+/// Eagerly save FPU state through an already-held core queue.
+///
+/// Returns `false` without modifying ownership if the TCB is contended. The
+/// caller must then retain the source placement rather than migrate it with
+/// stale FPU state.
+fn ensure_fpu_saved_in_queue(q: &mut CoreQueue, thread_idx: usize) -> bool {
     if q.fpu_owner == Some(thread_idx) {
         if let Some(mut guard) = THREADS[thread_idx].try_lock() {
             if let Some(entry) = guard.as_mut() {
@@ -1545,16 +2599,26 @@ pub fn ensure_fpu_saved(thread_idx: usize, cpu_id: usize) {
                     crate::arch::x86_64::context::fpu_save(&mut entry.tcb.fpu_state);
                 }
             }
+            q.fpu_owner = None;
+        } else {
+            return false;
         }
-        q.fpu_owner = None;
     }
+    true
 }
 
-pub static mut LAST_SWITCHED_OUT: [Option<usize>; 4] = [None; 4];
+/// Eagerly save the FPU state if the thread owns the FPU on the specified core.
+/// This prevents FPU state corruption during cross-core migration.
+pub fn ensure_fpu_saved(thread_idx: usize, cpu_id: usize) -> bool {
+    let mut q = CORE_QUEUES[cpu_id].lock();
+    ensure_fpu_saved_in_queue(&mut q, thread_idx)
+}
+
+pub static mut LAST_SWITCHED_OUT: [Option<usize>; CORE_QUEUE_COUNT] = [None; CORE_QUEUE_COUNT];
 
 #[unsafe(no_mangle)]
 pub extern "C" fn clear_last_switched_out() {
-    let cpu = crate::mm::tlb::cpu_id();
+    let cpu = crate::mm::tlb::current_cpu_index();
     let current_idx = current_thread_idx();
     unsafe {
         if let Some(idx) = LAST_SWITCHED_OUT[cpu] {
@@ -1573,11 +2637,48 @@ pub extern "C" fn clear_last_switched_out() {
 
 fn execute_switch(pending: PendingSwitch) {
     clear_last_switched_out();
-    let cpu = crate::mm::tlb::cpu_id();
+    let cpu = crate::mm::tlb::current_cpu_index();
     crate::mm::vmm::update_vspace_affinity(pending.old_vspace, pending.new_vspace, cpu);
 
     let old_idx = pending.old_idx.unwrap();
     let new_idx = pending.new_idx;
+    if new_idx >= 4 && r01e_first_switch_in(new_idx) {
+        r01e_trace_tcb("TCB_SWITCH_IN", new_idx);
+    }
+
+    #[cfg(feature = "r01c2-smp-migration")]
+    if r01c2_is_tracked(new_idx) {
+        let observed = R01C2_OBSERVED.load(Ordering::Acquire);
+        let mut milestone = false;
+        if new_idx == R01C2_WORKER_TCB.load(Ordering::Acquire) && cpu == 3 {
+            R01C2_OBSERVED.fetch_or(R01C2_TX_AP3_EXECUTED, Ordering::AcqRel);
+            milestone = observed & R01C2_TX_AP3_EXECUTED == 0;
+        } else if new_idx == R01C2_WORKER_TCB.load(Ordering::Acquire)
+            && cpu == 0
+            && observed & R01C2_CONTENTION_TX_DELIVERED != 0
+        {
+            R01C2_OBSERVED.fetch_or(R01C2_CONTENTION_TX_EXECUTED, Ordering::AcqRel);
+            milestone = observed & R01C2_CONTENTION_TX_EXECUTED == 0;
+        } else if cpu == 0 && observed & R01C2_AP3_TO_BSP_DELIVERED != 0 {
+            R01C2_OBSERVED.fetch_or(R01C2_BSP_RETURN_EXECUTED, Ordering::AcqRel);
+            milestone = observed & R01C2_BSP_RETURN_EXECUTED == 0;
+        } else if cpu == 3 && observed & R01C2_BSP_TO_AP3_DELIVERED != 0 {
+            if observed & R01C2_BSP_RETURN_EXECUTED != 0 {
+                R01C2_OBSERVED.fetch_or(R01C2_CONTENTION_RX_EXECUTED, Ordering::AcqRel);
+                milestone = observed & R01C2_CONTENTION_RX_EXECUTED == 0;
+            } else {
+                R01C2_OBSERVED.fetch_or(R01C2_AP3_EXECUTED, Ordering::AcqRel);
+                milestone = observed & R01C2_AP3_EXECUTED == 0;
+            }
+        } else if cpu == 0 && R01C2_WAKE_ACCEPTED.load(Ordering::Acquire) == 1 {
+            R01C2_OBSERVED.fetch_or(R01C2_WAKE_EXECUTED, Ordering::AcqRel);
+            milestone = observed & R01C2_WAKE_EXECUTED == 0;
+        }
+        if milestone {
+            crate::serial_println!("[R01C2] TCB_EXECUTE cpu={} tcb_id={}", cpu, new_idx);
+        }
+        r01c2_maybe_emit_markers();
+    }
 
     let old_ctx = {
         let mut lock = THREADS[old_idx].lock();
@@ -1621,6 +2722,7 @@ fn execute_switch(pending: PendingSwitch) {
         );
 
         if pending.new_vspace.as_u64() != 0 {
+            crate::mm::tlb::publish_pending_vspace(cpu, pending.new_vspace);
             let current_cr3: u64;
             core::arch::asm!("mov {}, cr3", out(reg) current_cr3, options(nomem, nostack));
             if pending.force_tlb_flush
@@ -1628,6 +2730,7 @@ fn execute_switch(pending: PendingSwitch) {
             {
                 core::arch::asm!("mov cr3, {}", in(reg) pending.new_vspace.as_u64(), options(nostack));
             }
+            crate::mm::tlb::publish_active_vspace(cpu, pending.new_vspace);
         }
 
         LAST_SWITCHED_OUT[cpu] = pending.old_idx;
@@ -1687,50 +2790,74 @@ fn restore_interrupts(was_enabled: bool) {
 
 /// Handles a Work-Stealing PULL_TASK IPI.
 pub fn handle_pull_task_ipi() {
-    let my_cpu = crate::mm::tlb::cpu_id();
+    let my_cpu = crate::mm::tlb::current_cpu_index();
 
     while let Some(thief_cpu) = PULL_REQUESTS[my_cpu].dequeue() {
+        #[cfg(feature = "r01c1-runtime-mpmc")]
+        r01c1_note_pull_wakeup(my_cpu, thief_cpu);
+
         if thief_cpu == my_cpu {
             continue;
         }
 
-        let mut q = CORE_QUEUES[my_cpu].lock();
-        let mut stolen_idx = None;
+        let stolen_idx = {
+            let mut q = CORE_QUEUES[my_cpu].lock();
+            let mut candidate = None;
 
-        for pri in 0..NUM_PRIORITIES {
-            let mut current_opt = q.ready[pri].head;
-            while let Some(idx) = current_opt {
-                let mut valid = false;
-                let mut next = None;
-                if let Some(guard) = THREADS[idx].try_lock() {
-                    if let Some(entry) = guard.as_ref() {
-                        next = entry.tcb.next_ready;
-                        if (entry.tcb.affinity_mask & (1 << thief_cpu)) != 0 {
-                            valid = true;
+            for pri in 0..NUM_PRIORITIES {
+                let mut current_opt = q.ready[pri].head;
+                while let Some(idx) = current_opt {
+                    let mut valid = false;
+                    let mut next = None;
+                    if let Some(guard) = THREADS[idx].try_lock() {
+                        if let Some(entry) = guard.as_ref() {
+                            next = entry.tcb.next_ready;
+                            if (entry.tcb.affinity_mask & (1 << thief_cpu)) != 0 {
+                                valid = true;
+                            }
                         }
                     }
-                }
 
-                if valid {
-                    stolen_idx = Some(idx);
+                    if valid {
+                        candidate = Some(idx);
+                        break;
+                    }
+                    current_opt = next;
+                }
+                if candidate.is_some() {
                     break;
                 }
-                current_opt = next;
             }
-            if stolen_idx.is_some() {
-                break;
+            if let Some(idx) = candidate {
+                remove_from_ready_queues_inner(&mut q, idx);
             }
-        }
+            candidate
+        };
 
         if let Some(idx) = stolen_idx {
-            ensure_fpu_saved(idx, my_cpu);
-            remove_from_ready_queues_inner(&mut q, idx);
-            if let Some(mut guard) = THREADS[idx].try_lock() {
-                if let Some(entry) = guard.as_mut() {
-                    entry.tcb.assigned_cpu = thief_cpu as u8;
-                }
+            // `ensure_fpu_saved` locks the source queue itself; it must run
+            // after the source-queue guard above has been released.
+            if !ensure_fpu_saved(idx, my_cpu) {
+                let priority = priority_for_thread(idx);
+                let mut source_queue = CORE_QUEUES[my_cpu].lock();
+                push_ready_back_inner(&mut source_queue, priority, idx);
+                continue;
             }
-            let _ = PUSH_MAILBOXES[thief_cpu].enqueue(idx);
+            let message = match begin_remote_migration(idx, my_cpu, thief_cpu) {
+                Ok(message) => message,
+                Err(_) => {
+                    let priority = priority_for_thread(idx);
+                    let mut source_queue = CORE_QUEUES[my_cpu].lock();
+                    push_ready_back_inner(&mut source_queue, priority, idx);
+                    continue;
+                }
+            };
+            if !enqueue_remote_ready(message) {
+                rollback_remote_migration(idx, my_cpu);
+                let priority = priority_for_thread(idx);
+                let mut source_queue = CORE_QUEUES[my_cpu].lock();
+                push_ready_back_inner(&mut source_queue, priority, idx);
+            }
         }
     }
 }

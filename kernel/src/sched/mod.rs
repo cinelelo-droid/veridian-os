@@ -8,6 +8,7 @@
 //! - [`sc`] — Scheduling Context (budget/period)
 //! - [`scheduler`] — Priority-based preemptive scheduler
 
+pub mod placement;
 pub mod sc;
 pub mod scheduler;
 pub mod tcb;

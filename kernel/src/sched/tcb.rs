@@ -85,6 +85,10 @@ pub struct CpuContext {
 pub struct PendingIpc {
     pub sender_idx: usize,
     pub message: MessageRegisters,
+    /// Receiver CSpace slots committed before this pending delivery was made
+    /// visible. An empty receipt means the message transferred no caps.
+    pub cap_slots: [u64; 3],
+    pub cap_count: usize,
 }
 
 /// Minimal fault snapshot captured at exception time for recovery policies.
@@ -214,6 +218,9 @@ pub struct Tcb {
     /// Pending IPC message to be consumed by a resumed `SYS_RECV`.
     pub pending_ipc: Option<PendingIpc>,
 
+    /// Error completing a queued `SYS_SEND`, consumed when its blocking syscall resumes.
+    pub pending_send_error: Option<u64>,
+
     /// Generic user-thread argument slot (bootstrap role/config handoff).
     pub user_arg0: u64,
 
@@ -255,6 +262,19 @@ pub struct Tcb {
     pub assigned_cpu: u8,
     /// Indicates that the thread is currently migrating between CPU cores.
     pub is_migrating: bool,
+    /// Identity of the pending inter-CPU migration message, or zero when idle.
+    pub migration_sequence: u64,
+    /// Scheduler epoch by which an admitted remote handoff must be accepted.
+    /// Zero means no in-flight migration is awaiting delivery.
+    pub migration_deadline: u64,
+    /// Destination bound to the pending identity until delivery or rollback.
+    pub migration_destination: Option<u8>,
+    /// Monotonic per-TCB generation used to make a late mailbox message stale
+    /// after a rollback or a later migration request.
+    pub migration_generation: u64,
+    /// A self-requested destination consumed only at the next scheduler
+    /// handoff.  It never changes ownership while this context is running.
+    pub pending_migration_target: Option<u8>,
     /// The CPU core this thread is currently actively running on (Some), or None if it is idle/blocked.
     pub active_on_cpu: Option<u8>,
 
@@ -295,6 +315,7 @@ impl Tcb {
             name_len: len,
             kernel_stack_top: 0,
             pending_ipc: None,
+            pending_send_error: None,
             user_arg0: 0,
             notification_bits: 0,
             fault_snapshot: None,
@@ -312,6 +333,11 @@ impl Tcb {
             tlb_stale: core::sync::atomic::AtomicBool::new(false),
             assigned_cpu: 0,
             is_migrating: false,
+            migration_sequence: 0,
+            migration_deadline: 0,
+            migration_destination: None,
+            migration_generation: 0,
+            pending_migration_target: None,
             active_on_cpu: None,
             fpu_state: FpuState::new(),
             fpu_init: false,

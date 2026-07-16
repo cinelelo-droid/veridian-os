@@ -188,6 +188,11 @@ impl CapDerivationTree {
         self.count
     }
 
+    /// Number of nodes still available for capability derivation.
+    pub fn available(&self) -> usize {
+        MAX_CDT_NODES - self.count
+    }
+
     /// Get the depth of a node (distance from root).
     pub fn depth(&self, node: CdtNodeId) -> usize {
         let mut d: usize = 0;

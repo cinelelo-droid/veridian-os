@@ -37,13 +37,20 @@ fn map_user_stack(
     }
 }
 
+#[cfg(feature = "r01c2-smp-migration")]
+pub type InitThreadIndices = [usize; 3];
+#[cfg(not(feature = "r01c2-smp-migration"))]
+pub type InitThreadIndices = [usize; 2];
+
 /// Spawn a new user process from an ELF binary in memory.
 pub fn spawn_user_process(
     elf_data: &[u8],
     cache_color: Option<usize>,
     initramfs_info: Option<(u64, u64)>,
-) {
+) -> InitThreadIndices {
     serial_println!("[LOADER] Spawning new user process...");
+    #[cfg(feature = "r01c1-diagnose")]
+    serial_println!("[R01C1] loader entered");
 
     // Create a new PML4 for the VSpace
     let pml4_frame = crate::mm::pmm::PMM
@@ -63,15 +70,23 @@ pub fn spawn_user_process(
         (current_pml4.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u8;
 
     // Copy the top half of the PML4 (entries 256-511)
+    #[cfg(feature = "r01c1-diagnose")]
+    serial_println!("[R01C1] pml4 copy begin");
     unsafe {
         let src = current_pml4_direct.add(256 * 8) as *const u64;
         let dst = direct_pml4.add(256 * 8) as *mut u64;
         core::ptr::copy_nonoverlapping(src, dst, 256);
     }
+    #[cfg(feature = "r01c1-diagnose")]
+    serial_println!("[R01C1] pml4 copy passed");
 
     // Load the ELF binary into the new VSpace
+    #[cfg(feature = "r01c1-diagnose")]
+    serial_println!("[R01C1] elf load begin");
     let entry_point =
         elf::load_elf(elf_data, pml4_frame, cache_color).expect("Failed to load ELF binary");
+    #[cfg(feature = "r01c1-diagnose")]
+    serial_println!("[R01C1] elf load passed");
 
     let mut vspace = PageTableManager::new_for_process(pml4_frame);
 
@@ -89,6 +104,13 @@ pub fn spawn_user_process(
         telemetry_user_va
     );
 
+    #[cfg(feature = "r01c2-smp-migration")]
+    let stack_tops = [
+        VirtAddr(0x7000_0000_0000),
+        VirtAddr(0x7000_0001_0000),
+        VirtAddr(0x7000_0002_0000),
+    ];
+    #[cfg(not(feature = "r01c2-smp-migration"))]
     let stack_tops = [VirtAddr(0x7000_0000_0000), VirtAddr(0x7000_0001_0000)];
     for &stack_top in &stack_tops {
         map_user_stack(&mut vspace, stack_top, 4, cache_color);
@@ -130,11 +152,24 @@ pub fn spawn_user_process(
         .expect("Failed to create process CSpace root");
 
     // Add threads to scheduler.
+    #[cfg(feature = "r01c2-smp-migration")]
+    let mut thread_indices: InitThreadIndices = [0usize; 3];
+    #[cfg(not(feature = "r01c2-smp-migration"))]
+    let mut thread_indices: InitThreadIndices = [0usize; 2];
     for (i, &stack_top) in stack_tops.iter().enumerate() {
         let (thread_name, thread_role) = if i == 0 {
-            ("init-tx", 1u64)
-        } else {
+            #[cfg(feature = "r01b-runtime-ipc")]
+            {
+                ("init-r01b3", 3u64)
+            }
+            #[cfg(not(feature = "r01b-runtime-ipc"))]
+            {
+                ("init-tx", 1u64)
+            }
+        } else if i == 1 {
             ("init-rx", 0u64)
+        } else {
+            ("init-r01c2-worker", 2u64)
         };
         let thread_idx = crate::sched::scheduler::create_user_thread(
             thread_name,
@@ -147,7 +182,9 @@ pub fn spawn_user_process(
             thread_role,
             cspace_root.clone(),
         );
+        thread_indices[i] = thread_idx;
     }
 
     serial_println!("[LOADER] Process spawned and scheduled");
+    thread_indices
 }

@@ -118,7 +118,7 @@ pub fn tss_ptr_core(cpu_id: usize) -> *const TaskStateSegment {
 
 /// Enable a specific I/O port on the current core.
 pub fn enable_io_port(port: u16) {
-    let cpu = crate::mm::tlb::cpu_id();
+    let cpu = crate::mm::tlb::current_cpu_index();
     if cpu < 4 {
         unsafe {
             CORE_TSS[cpu].enable_port(port);
@@ -128,7 +128,7 @@ pub fn enable_io_port(port: u16) {
 
 /// Reset I/O ports (blocking all) on the current core.
 pub fn reset_io_ports() {
-    let cpu = crate::mm::tlb::cpu_id();
+    let cpu = crate::mm::tlb::current_cpu_index();
     if cpu < 4 {
         unsafe {
             CORE_TSS[cpu].reset_iopb();
@@ -138,7 +138,7 @@ pub fn reset_io_ports() {
 
 /// Update RSP0 in the TSS for the current thread's kernel stack on the current core.
 pub fn set_rsp0(rsp: u64) {
-    let cpu = crate::mm::tlb::cpu_id();
+    let cpu = crate::mm::tlb::current_cpu_index();
     if cpu < 4 {
         unsafe {
             CORE_TSS[cpu].rsp[0] = rsp;

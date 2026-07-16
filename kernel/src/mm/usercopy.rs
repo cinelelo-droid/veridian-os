@@ -4,10 +4,8 @@
 //! This avoids blind dereferences of Ring 3 pointers in syscall handlers.
 
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr, VirtAddr};
+use crate::mm::user_range::{UserRangeError, validate_user_bounds};
 use crate::mm::vmm::{PageTableManager, active_pml4};
-
-/// Highest canonical user virtual address in 48-bit x86_64 VA mode.
-const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UserCopyError {
@@ -25,6 +23,15 @@ impl core::fmt::Display for UserCopyError {
             Self::RangeOverflow => write!(f, "user pointer range overflow"),
             Self::NotUserRange => write!(f, "pointer is outside canonical user range"),
             Self::Unmapped => write!(f, "user pointer range is not fully mapped"),
+        }
+    }
+}
+
+impl From<UserRangeError> for UserCopyError {
+    fn from(value: UserRangeError) -> Self {
+        match value {
+            UserRangeError::RangeOverflow => Self::RangeOverflow,
+            UserRangeError::NotUserRange => Self::NotUserRange,
         }
     }
 }
@@ -156,8 +163,8 @@ pub fn copy_to_user_in_vspace(
     Ok(())
 }
 
-fn validate_user_window(user_ptr: u64, len: usize) -> Result<(), UserCopyError> {
-    validate_user_bounds(user_ptr, len)?;
+pub fn validate_user_window(user_ptr: u64, len: usize) -> Result<(), UserCopyError> {
+    validate_user_bounds(user_ptr, len).map_err(UserCopyError::from)?;
     if len == 0 {
         return Ok(());
     }
@@ -188,24 +195,11 @@ fn validate_user_window(user_ptr: u64, len: usize) -> Result<(), UserCopyError> 
     Ok(())
 }
 
-fn validate_user_bounds(user_ptr: u64, len: usize) -> Result<(), UserCopyError> {
-    if len == 0 {
+/// Validate a receive-output destination before dequeueing or matching IPC.
+/// A zero destination intentionally means that the caller requested no output.
+pub fn validate_optional_user_output(user_ptr: u64, len: usize) -> Result<(), UserCopyError> {
+    if user_ptr == 0 {
         return Ok(());
     }
-
-    let end = user_ptr
-        .checked_add(len as u64 - 1)
-        .ok_or(UserCopyError::RangeOverflow)?;
-
-    // Enforce lower canonical half for user pointers.
-    if user_ptr > USER_CANONICAL_TOP || end > USER_CANONICAL_TOP {
-        return Err(UserCopyError::NotUserRange);
-    }
-
-    // Defense-in-depth: ensure pointers never cross into kernel direct map.
-    if user_ptr >= DIRECT_MAP_OFFSET || end >= DIRECT_MAP_OFFSET {
-        return Err(UserCopyError::NotUserRange);
-    }
-
-    Ok(())
+    validate_user_window(user_ptr, len)
 }
