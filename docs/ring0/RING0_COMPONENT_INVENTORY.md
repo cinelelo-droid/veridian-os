@@ -29,6 +29,7 @@ shootdown acknowledgments, or priority-inheritance coverage.
 | FPU/context | B | context.rs | Sim | nenhum | nenhum | 19 | SIMD switching |
 | ACPI/PCI | B | acpi/*, pci/* | Não | acpi,pci | build + host HPET parser | 10 | MADT/caps |
 | HPET F.0 prereq | C | acpi/hpet.rs, arch/x86_64/pre_if_hpet.rs | Não | `r02b-i3af0-hpet` | host pure + KVM F.0 | 2 | I.3A-F calibration |
+| HPET F.0E temp enable | C | pre_if_hpet.rs, hpet_temp_enable.rs | Não | `r02b-i3af0e-hpet-temp-enable` | host + KVM F.0E | 1 store pair | I.3A-F |
 | PM Timer F.0W | C | acpi/fadt.rs, arch/x86_64/pre_if_pm_timer.rs | Não | `r02b-i3af0w-pm-timer` | host pure + KVM F.0W | 3 | F.0E enable tx |
 | IOMMU | C | iommu/* | Não | iommu* | build | 8 | DMA maps |
 | VMX/EPT | C | vmx.rs | Não | hypervisor-vmx | build | 108 | Intel run |

@@ -15,6 +15,8 @@ pub mod ioapic;
 pub mod pic;
 #[cfg(feature = "r02b-i3af0-hpet")]
 pub mod pre_if_hpet;
+#[cfg(feature = "r02b-i3af0e-hpet-temp-enable")]
+pub mod hpet_temp_enable;
 #[cfg(feature = "r02b-i3af0w-pm-timer")]
 pub mod pre_if_pm_timer;
 pub mod smp;

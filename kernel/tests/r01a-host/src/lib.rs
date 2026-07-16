@@ -164,6 +164,10 @@ pub mod fadt;
 #[path = "../../../src/arch/x86_64/pre_if_pm_timer.rs"]
 pub mod r02bi3af0w_pm_timer;
 
+#[path = "../../../src/arch/x86_64/hpet_temp_enable.rs"]
+pub mod r02bi3af0e_enable;
+
+
 
 
 #[path = "../../../src/arch/x86_64/smp_bootstrap_model.rs"]
@@ -3178,5 +3182,106 @@ mod r02bi3af0w_pm_timer_tests {
         assert!(!PmTimerPrereqState::Uninitialized.can_advance_to(PmTimerPrereqState::WatchdogReady));
         // Frequency is architectural constant, not TSC/PIT derived.
         assert_eq!(FakePmTimer::new(PmTimerWidth::Bits24, &[1]).frequency_hz(), ACPI_PM_TIMER_FREQUENCY_HZ);
+    }
+}
+
+#[cfg(test)]
+mod r02bi3af0e_temp_enable {
+    use super::r02bi3af0e_enable::*;
+    use super::r02bi3af0_hpet::CounterWidth;
+    use super::fadt::PmTimerWidth;
+
+    #[test]
+    fn full_path_two_stores_only_on_config() {
+        let mut hpet = FakeHpetRegs::new_disabled(CounterWidth::Bits64, 3, 0);
+        let mut seq = heapless::Vec::new();
+        let _ = seq.push(10u64);
+        let _ = seq.push(20u64);
+        hpet.counter_sequence = seq;
+        let mut pm = FakePmWatchdog::ready();
+        let m = run_temp_enable_model(&mut hpet, &mut pm).unwrap();
+        assert_eq!(m.state, HpetEnableState::Restored);
+        let stores = hpet.store_trace();
+        assert_eq!(stores.len(), 2);
+        assert_eq!(stores[0], (REG_GENERAL_CONFIGURATION, CFG_ENABLE_CNF));
+        assert_eq!(stores[1], (REG_GENERAL_CONFIGURATION, 0));
+        // no stores to counter or timer cfgs
+        assert!(stores.iter().all(|(o, _)| *o == REG_GENERAL_CONFIGURATION));
+    }
+
+    #[test]
+    fn rmw_preserves_reserved_bits() {
+        let before = 0xA5A5_A5A4u64; // bit0 clear, bit1 clear, reserved set
+        let mut hpet = FakeHpetRegs::new_disabled(CounterWidth::Bits32, 2, before);
+        let mut seq = heapless::Vec::new();
+        let _ = seq.push(1);
+        let _ = seq.push(2);
+        hpet.counter_sequence = seq;
+        let mut pm = FakePmWatchdog::ready();
+        run_temp_enable_model(&mut hpet, &mut pm).unwrap();
+        assert_eq!(hpet.config, before);
+        assert_eq!(hpet.stores[0].1, before | CFG_ENABLE_CNF);
+        assert_eq!(hpet.stores[0].1 & !CFG_ENABLE_CNF, before);
+    }
+
+    #[test]
+    fn legacy_and_comparator_reject_without_store() {
+        let mut hpet = FakeHpetRegs::new_disabled(CounterWidth::Bits64, 1, CFG_LEG_RT_CNF);
+        let mut pm = FakePmWatchdog::ready();
+        let err = run_temp_enable_model(&mut hpet, &mut pm).unwrap_err();
+        assert_eq!(err, HpetEnableError::LegacyReplacementActive);
+        assert!(hpet.stores.is_empty());
+
+        let mut hpet = FakeHpetRegs::new_disabled(CounterWidth::Bits64, 2, 0);
+        hpet.timer_cfgs[1] = TN_INT_ENB_CNF;
+        let mut pm = FakePmWatchdog::ready();
+        let err = run_temp_enable_model(&mut hpet, &mut pm).unwrap_err();
+        assert_eq!(err, HpetEnableError::TimerInterruptEnabled { timer: 1 });
+        assert!(hpet.stores.is_empty());
+    }
+
+    #[test]
+    fn watchdog_unavailable_and_stall() {
+        let mut hpet = FakeHpetRegs::new_disabled(CounterWidth::Bits64, 1, 0);
+        let mut pm = FakePmWatchdog::unavailable();
+        assert_eq!(
+            run_temp_enable_model(&mut hpet, &mut pm).unwrap_err(),
+            HpetEnableError::WatchdogUnavailable
+        );
+        assert!(hpet.stores.is_empty());
+
+        let mut hpet = FakeHpetRegs::new_disabled(CounterWidth::Bits32, 1, 0);
+        // constant counter sequence => stall
+        let mut seq = heapless::Vec::new();
+        let _ = seq.push(7u64);
+        hpet.counter_sequence = seq;
+        let mut pm = FakePmWatchdog::ready();
+        pm.step = 10_000; // expire quickly
+        let err = run_temp_enable_model(&mut hpet, &mut pm).unwrap_err();
+        assert_eq!(err, HpetEnableError::CounterStalled);
+        // enable + restore stores
+        assert!(hpet.stores.len() >= 1);
+    }
+
+    #[test]
+    fn state_machine_rejects_skips_and_retry() {
+        let mut m = TempEnableModel::new(2, CounterWidth::Bits64).unwrap();
+        assert!(m.mark_enable_written().is_err());
+        m.enter_candidate_disabled().unwrap();
+        assert!(m.mark_progress().is_err());
+        m.check_bsp_exclusive(true, false).unwrap();
+        m.snapshot_config(0).unwrap();
+        assert!(m.check_legacy().is_ok());
+        // cannot jump to enable without timers/watchdog
+        assert!(m.mark_enable_written().is_err());
+    }
+
+    #[test]
+    fn wrap_and_timer_count_helpers() {
+        assert_eq!(timer_count_from_num_tim_cap(2).unwrap(), 3);
+        assert_eq!(timer_config_offset(1).unwrap(), 0x120);
+        assert!(mapped_span_for_timers(3).unwrap() >= 0x148);
+        assert_eq!(config_with_enable(0x10), 0x11);
+        let _ = PmTimerWidth::Bits24;
     }
 }

@@ -245,3 +245,10 @@ Feature `r02b-i3af0w-pm-timer` parses FADT, freezes a PM Timer descriptor
 architectural frequency 3 579 545 Hz and 24/32-bit modular deadlines. Required
 before any F.0E temporary HPET enable. Contract:
 `R0_2B_I3AF0W_PM_TIMER_WATCHDOG_CONTRACT.md`.
+
+## R0.2B-I.3A-F.0E: HPET temporary enable
+
+Feature `r02b-i3af0e-hpet-temp-enable` performs a BSP-only temporary ENABLE_CNF
+transaction under the F.0W PM Timer watchdog, then restores the exact config
+snapshot. No TSC frequency. Contract: `R0_2B_I3AF0E_HPET_TEMPORARY_ENABLE_CONTRACT.md`.
+

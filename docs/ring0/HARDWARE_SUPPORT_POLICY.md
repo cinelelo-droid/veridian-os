@@ -66,6 +66,8 @@ calibration source. HPET is a **read-only F.0 calibration prerequisite**
 firmware-enabled counter observation. It is not yet a TSC frequency claim.
 ACPI PM Timer is a **read-only F.0W watchdog** (`R0_2B_I3AF0W_PM_TIMER_WATCHDOG_CONTRACT.md`)
 with fixed frequency 3 579 545 Hz; required before any temporary HPET enable.
+F.0E may temporarily set ENABLE_CNF under that watchdog and must restore the
+exact configuration snapshot before INIT (`R0_2B_I3AF0E_HPET_TEMPORARY_ENABLE_CONTRACT.md`).
 
 External WSL/KVM evidence refines this boundary without changing it: KVM and
 guest-visible invtsc are usable with `-cpu host,migratable=off`, but the

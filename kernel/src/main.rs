@@ -137,6 +137,9 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
             #[cfg(feature = "r02b-i3af0-hpet")]
             run_r02bi3af0_hpet_prereq(tables.hpet);
 
+            #[cfg(feature = "r02b-i3af0e-hpet-temp-enable")]
+            run_r02bi3af0e_temp_enable(tables.hpet, tables.pm_timer);
+
             #[cfg(all(
                 feature = "r02a-madt-shadow",
                 not(feature = "r02a1-topology-reconcile")
@@ -224,6 +227,66 @@ fn run_r02bi3af0w_pm_timer_prereq(descriptor: Option<acpi::fadt::PmTimerDescript
         }
         Err(_err) => {
             // establish_from_descriptor already emitted reject + BSP-only markers.
+        }
+    }
+}
+
+
+/// R0.2B-I.3A-F.0E: temporary ENABLE_CNF under PM Timer watchdog, then restore.
+/// Halts BSP-only after the protocol so legacy I.2 AP bootstrap is not entered.
+#[cfg(feature = "r02b-i3af0e-hpet-temp-enable")]
+fn run_r02bi3af0e_temp_enable(
+    hpet_desc: Option<acpi::hpet::HpetDescriptor>,
+    pm_desc: Option<acpi::fadt::PmTimerDescriptor>,
+) {
+    use arch::x86_64::pre_if_hpet;
+    use arch::x86_64::pre_if_pm_timer;
+
+    let Some(hpet_desc) = hpet_desc else {
+        crate::serial_println!("[R02BI3AF0E] enable rejected reason=hpet-absent");
+        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        f0e_halt();
+        return;
+    };
+    let _ = pm_desc; // PM path already established in PRE_IF_PM_TIMER_WATCHDOG
+
+    let hpet = match pre_if_hpet::establish_disabled_candidate(hpet_desc) {
+        Ok(h) => h,
+        Err(err) => {
+            crate::serial_println!(
+                "[R02BI3AF0E] enable rejected reason={}",
+                err.reason()
+            );
+            crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+            f0e_halt();
+            return;
+        }
+    };
+
+    // Prefer the WatchdogReady instance established by F.0W.
+    // SAFETY: BSP pre-IF single-threaded; written once during F.0W establish.
+    let pm_ptr = unsafe { core::ptr::addr_of!(PRE_IF_PM_TIMER_WATCHDOG) };
+    let pm = unsafe { (*pm_ptr).as_ref() };
+    let Some(pm) = pm else {
+        crate::serial_println!(
+            "[R02BI3AF0E] enable rejected reason=watchdog-unavailable"
+        );
+        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        f0e_halt();
+        return;
+    };
+
+    let _ = pre_if_hpet::run_temporary_enable_transaction(&hpet, pm);
+    // Success or terminal reject: never continue into interrupt/AP bootstrap.
+    f0e_halt();
+}
+
+#[cfg(feature = "r02b-i3af0e-hpet-temp-enable")]
+fn f0e_halt() -> ! {
+    crate::serial_println!("[R02BI3AF0E] BSP-only halt after F.0E protocol isolation");
+    loop {
+        unsafe {
+            core::arch::asm!("cli; hlt", options(nomem, nostack));
         }
     }
 }

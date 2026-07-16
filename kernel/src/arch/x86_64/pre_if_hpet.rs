@@ -570,6 +570,8 @@ mod runtime {
         /// relative offset already applied: points at physical_address mapping).
         mapped_base: NonNull<u8>,
         page_count: u32,
+        /// Exclusive offset bound from physical base for allowed MMIO access.
+        mapped_span: u64,
     }
 
     impl PreIfHpet {
@@ -594,14 +596,25 @@ mod runtime {
         /// - mapping is live for the lifetime of `self`
         /// - no mutable alias of the MMIO window exists in this phase
         fn read_u64_reg(&self, offset: u64) -> u64 {
-            debug_assert!(offset + 8 <= HPET_REGISTER_SPAN);
             debug_assert!(offset % 8 == 0);
+            debug_assert!(offset.checked_add(8).map(|e| e <= self.mapped_span).unwrap_or(false));
             let addr = unsafe { self.mapped_base.as_ptr().add(offset as usize) as *const u64 };
             // SAFETY: see method contract; volatile prevents the compiler from
             // eliding or reordering the MMIO load relative to surrounding code
             // without an explicit barrier (ordering among HPET reads is sequential
             // in this single-threaded pre-IF BSP path).
             unsafe { core::ptr::read_volatile(addr) }
+        }
+
+        /// Volatile store of a 64-bit HPET register. F.0E only writes offset 0x10.
+        fn write_u64_reg(&self, offset: u64, value: u64) {
+            debug_assert!(offset % 8 == 0);
+            debug_assert!(offset.checked_add(8).map(|e| e <= self.mapped_span).unwrap_or(false));
+            let addr = unsafe { self.mapped_base.as_ptr().add(offset as usize) as *mut u64 };
+            // SAFETY: mapped_base is the F.0/F.0E HPET window; callers restrict
+            // stores to General Configuration (0x10); BSP pre-IF exclusive; no
+            // concurrent alias; volatile store for MMIO.
+            unsafe { core::ptr::write_volatile(addr, value) }
         }
 
         pub fn read_capabilities_reg(&self) -> u64 {
@@ -612,8 +625,26 @@ mod runtime {
             self.read_u64_reg(REG_GENERAL_CONFIGURATION)
         }
 
+        pub fn write_config_reg(&self, value: u64) {
+            self.write_u64_reg(REG_GENERAL_CONFIGURATION, value)
+        }
+
         pub fn read_main_counter_reg(&self) -> u64 {
             self.read_u64_reg(REG_MAIN_COUNTER)
+        }
+
+        pub fn read_timer_config_reg(&self, timer: u8) -> u64 {
+            let offset = 0x100u64 + (timer as u64) * 0x20;
+            self.read_u64_reg(offset)
+        }
+
+        pub fn mapped_span(&self) -> u64 {
+            self.mapped_span
+        }
+
+        pub fn timer_count(&self) -> u8 {
+            // NUM_TIM_CAP + 1 per IA-PC HPET.
+            self.capabilities.comparator_count.saturating_add(1).min(32)
         }
     }
 
@@ -775,6 +806,7 @@ mod runtime {
             },
             mapped_base,
             page_count,
+            mapped_span: HPET_REGISTER_SPAN,
         };
 
         #[cfg(feature = "r02b-i3af0-hpet-period-zero")]
@@ -846,6 +878,7 @@ mod runtime {
             capabilities: caps,
             mapped_base,
             page_count,
+            mapped_span: HPET_REGISTER_SPAN,
         };
 
         #[cfg(feature = "r02b-i3af0-hpet-counter-stalled")]
@@ -931,13 +964,391 @@ mod runtime {
 
         Ok(live)
     }
+
+    /// Map HPET covering at least `span` bytes from the physical base.
+    pub fn map_hpet_mmio_span(
+        desc: &HpetDescriptor,
+        span: u64,
+    ) -> Result<(NonNull<u8>, u32, u64), HpetPrereqError> {
+        if span == 0 {
+            return Err(HpetPrereqError::MmioMapFailed);
+        }
+        let page_start = desc.physical_address & !0xFFF;
+        let end = desc
+            .physical_address
+            .checked_add(span)
+            .ok_or(HpetPrereqError::AddressNotRepresentable)?;
+        let page_end = end
+            .checked_add(0xFFF)
+            .ok_or(HpetPrereqError::AddressNotRepresentable)?
+            & !0xFFF;
+        let bytes = page_end
+            .checked_sub(page_start)
+            .ok_or(HpetPrereqError::AddressNotRepresentable)?;
+        let page_count = (bytes / 4096) as u32;
+        if page_count == 0 || page_count > 2 {
+            return Err(HpetPrereqError::MmioMapFailed);
+        }
+        crate::mm::map_hpet_mmio_pages(page_start, page_count)
+            .map_err(|_| HpetPrereqError::MmioMapFailed)?;
+        for i in 0..page_count {
+            let phys_u = page_start + i as u64 * 4096;
+            let virt_u = HpetMmioGeometry::virt_for_phys(phys_u)?;
+            unsafe {
+                core::arch::asm!(
+                    "invlpg [{}]",
+                    in(reg) virt_u,
+                    options(nostack, preserves_flags)
+                );
+            }
+        }
+        let base_virt = HpetMmioGeometry::virt_for_phys(desc.physical_address)?;
+        let ptr = NonNull::new(base_virt as *mut u8).ok_or(HpetPrereqError::MmioMapFailed)?;
+        Ok((ptr, page_count, span))
+    }
+
+    /// F.0E: establish a mapped HPET candidate that may be disabled (no progress required).
+    pub fn establish_disabled_candidate(
+        descriptor: HpetDescriptor,
+    ) -> Result<PreIfHpet, HpetPrereqError> {
+        // Map a window large enough for max timer configs (32 * 0x20 + 0x100 + 8).
+        let span = 0x100u64 + 32 * 0x20 + 8;
+        let (mapped_base, page_count, mapped_span) = map_hpet_mmio_span(&descriptor, span)?;
+        let probe = PreIfHpet {
+            descriptor,
+            capabilities: HpetCapabilities {
+                counter_period_fs: 1,
+                counter_bits: CounterWidth::Bits32,
+                vendor_id: 0,
+                hardware_revision: 0,
+                comparator_count: 0,
+                legacy_replacement_capable: false,
+            },
+            mapped_base,
+            page_count,
+            mapped_span,
+        };
+        let caps_reg = probe.read_capabilities_reg();
+        let caps = parse_capabilities(caps_reg)?;
+        let live = PreIfHpet {
+            descriptor,
+            capabilities: caps,
+            mapped_base,
+            page_count,
+            mapped_span,
+        };
+        crate::serial_println!(
+            "[R02BI3AF0E] disabled HPET candidate mapped counter_bits={} timers={}",
+            live.capabilities.counter_bits.bits(),
+            live.timer_count()
+        );
+        Ok(live)
+    }
 }
 
 #[cfg(target_os = "none")]
 #[allow(unused_imports)]
-pub use runtime::{PreIfHpet, current_state, establish_from_descriptor, map_hpet_mmio};
+pub use runtime::{
+    PreIfHpet, current_state, establish_disabled_candidate, establish_from_descriptor,
+    map_hpet_mmio, map_hpet_mmio_span,
+};
 
 /// Parse-only helper for ACPI table bytes → frozen descriptor.
 pub fn validate_table_bytes(bytes: &[u8]) -> Result<HpetDescriptor, HpetPrereqError> {
     crate::acpi::hpet::parse_hpet_table(bytes).map_err(HpetPrereqError::Table)
+}
+
+/// R0.2B-I.3A-F.0E runtime transaction. Requires a disabled mapped HPET and
+/// a WatchdogReady PM timer. At most two stores to offset 0x10.
+#[cfg(all(target_os = "none", feature = "r02b-i3af0e-hpet-temp-enable"))]
+pub fn run_temporary_enable_transaction(
+    hpet: &PreIfHpet,
+    pm: &crate::arch::x86_64::pre_if_pm_timer::PreIfPmTimer,
+) -> Result<(), crate::arch::x86_64::hpet_temp_enable::HpetEnableError> {
+    use crate::arch::x86_64::hpet_temp_enable::*;
+    use crate::arch::x86_64::pre_if_pm_timer::micros_to_ticks;
+
+    if crate::arch::x86_64::pre_if_pm_timer::current_state()
+        != crate::arch::x86_64::pre_if_pm_timer::PmTimerPrereqState::WatchdogReady
+    {
+        crate::serial_println!(
+            "[R02BI3AF0E] enable rejected reason={}",
+            HpetEnableError::WatchdogUnavailable.reason()
+        );
+        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        return Err(HpetEnableError::WatchdogUnavailable);
+    }
+
+    #[cfg(feature = "r02b-i3af0e-watchdog-unavailable")]
+    {
+        crate::serial_println!(
+            "[R02BI3AF0E] enable rejected reason={}",
+            HpetEnableError::WatchdogUnavailable.reason()
+        );
+        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        return Err(HpetEnableError::WatchdogUnavailable);
+    }
+
+    crate::serial_println!("[R02BI3AF0E] BSP-exclusive pre-IF transaction entered");
+
+    // IF remains 0 before IntCtrl::init; BSP-only by construction.
+    let mut model = TempEnableModel::new(hpet.timer_count(), hpet.capabilities().counter_bits)
+        .map_err(|e| {
+            crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
+            crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+            e
+        })?;
+    model.enter_candidate_disabled().map_err(|e| {
+        crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
+        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        e
+    })?;
+    model.check_bsp_exclusive(true, false).map_err(|e| {
+        crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
+        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        e
+    })?;
+
+    let config_before = hpet.read_config_reg();
+    #[cfg(feature = "r02b-i3af0e-legacy-replacement-active")]
+    {
+        let e = HpetEnableError::LegacyReplacementActive;
+        crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
+        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        return Err(e);
+    }
+    if let Err(e) = model.snapshot_config(config_before) {
+        crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
+        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        return Err(e);
+    }
+    crate::serial_println!(
+        "[R02BI3AF0E] HPET config snapshot value={:#x} enable=false legacy_replacement=false",
+        config_before
+    );
+    if let Err(e) = model.check_legacy() {
+        crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
+        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        return Err(e);
+    }
+
+    let timer_count = hpet.timer_count();
+    #[cfg(feature = "r02b-i3af0e-comparator-enabled")]
+    {
+        let e = HpetEnableError::TimerInterruptEnabled { timer: 0 };
+        crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
+        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        return Err(e);
+    }
+    for i in 0..timer_count {
+        let cfg = hpet.read_timer_config_reg(i);
+        if cfg & TN_INT_ENB_CNF != 0 {
+            let e = HpetEnableError::TimerInterruptEnabled { timer: i };
+            crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
+            crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+            return Err(e);
+        }
+    }
+    if let Err(e) = model.check_timers_quiescent(
+        &{
+            let mut v = heapless::Vec::<u64, 32>::new();
+            for i in 0..timer_count {
+                let _ = v.push(hpet.read_timer_config_reg(i));
+            }
+            v
+        },
+    ) {
+        crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
+        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        return Err(e);
+    }
+    crate::serial_println!(
+        "[R02BI3AF0E] HPET timers quiescent timer_count={}",
+        timer_count
+    );
+
+    model.mark_watchdog_ready(true).map_err(|e| {
+        crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
+        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        e
+    })?;
+    crate::serial_println!("[R02BI3AF0E] PM timer watchdog ready");
+
+    let config_enabled = config_with_enable(config_before);
+    model.mark_enable_written().map_err(|e| {
+        crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
+        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        e
+    })?;
+
+    // Store 1/2: enable
+    #[cfg(not(feature = "r02b-i3af0e-enable-write-ignored"))]
+    hpet.write_config_reg(config_enabled);
+    #[cfg(feature = "r02b-i3af0e-enable-write-ignored")]
+    {
+        // Intentionally skip the enable store.
+    }
+    crate::serial_println!("[R02BI3AF0E] HPET temporary enable written");
+
+    let after_enable = hpet.read_config_reg();
+    #[cfg(feature = "r02b-i3af0e-enable-readback-mismatch")]
+    let after_enable = !config_enabled;
+
+    if after_enable != config_enabled {
+        // Attempt explicit restore; single try.
+        hpet.write_config_reg(config_before);
+        let after_restore = hpet.read_config_reg();
+        if after_restore != config_before {
+            crate::serial_println!(
+                "[R02BI3AF0E] restore unproven reason={}",
+                HpetEnableError::EnableReadbackMismatch {
+                    expected: config_enabled,
+                    observed: after_enable
+                }
+                .reason()
+            );
+            crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+            return Err(HpetEnableError::EnableReadbackMismatch {
+                expected: config_enabled,
+                observed: after_enable,
+            });
+        }
+        crate::serial_println!(
+            "[R02BI3AF0E] restore unproven reason={}",
+            HpetEnableError::EnableReadbackMismatch {
+                expected: config_enabled,
+                observed: after_enable
+            }
+            .reason()
+        );
+        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        return Err(HpetEnableError::EnableReadbackMismatch {
+            expected: config_enabled,
+            observed: after_enable,
+        });
+    }
+    model.check_enable_readback(after_enable).map_err(|e| {
+        crate::serial_println!("[R02BI3AF0E] restore unproven reason={}", e.reason());
+        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        e
+    })?;
+    crate::serial_println!("[R02BI3AF0E] HPET temporary enable readback passed");
+
+    // Progress under PM Timer deadline.
+    let ticks = match micros_to_ticks(PROGRESS_TIMEOUT_MICROS) {
+        Ok(t) if t > 0 => t,
+        _ => {
+            let e = HpetEnableError::WatchdogUnavailable;
+            // restore first
+            hpet.write_config_reg(config_before);
+            crate::serial_println!("[R02BI3AF0E] restore unproven reason={}", e.reason());
+            crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+            return Err(e);
+        }
+    };
+    let deadline = match pm.deadline_after_ticks(ticks) {
+        Ok(d) => d,
+        Err(_) => {
+            hpet.write_config_reg(config_before);
+            let e = HpetEnableError::WatchdogUnavailable;
+            crate::serial_println!("[R02BI3AF0E] restore unproven reason={}", e.reason());
+            crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+            return Err(e);
+        }
+    };
+
+    let width = hpet.capabilities().counter_bits;
+    let mut prev = hpet.read_main_counter_reg() & width.mask();
+    let mut progressed = false;
+    #[cfg(feature = "r02b-i3af0e-hpet-counter-stalled")]
+    {
+        // Force stall path: wait until PM deadline.
+        while !pm.expired(deadline) {
+            core::hint::spin_loop();
+        }
+        progressed = false;
+    }
+    #[cfg(not(feature = "r02b-i3af0e-hpet-counter-stalled"))]
+    {
+        while !pm.expired(deadline) {
+            let curr = hpet.read_main_counter_reg() & width.mask();
+            match observe_counter_pair(prev, curr, width) {
+                CounterObservation::Progressed { .. }
+                | CounterObservation::ValidWrap { .. } => {
+                    progressed = true;
+                    break;
+                }
+                CounterObservation::Stalled => {
+                    prev = curr;
+                    core::hint::spin_loop();
+                }
+                CounterObservation::Backwards => {
+                    hpet.write_config_reg(config_before);
+                    let e = HpetEnableError::CounterInconsistent;
+                    crate::serial_println!("[R02BI3AF0E] restore unproven reason={}", e.reason());
+                    crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+                    return Err(e);
+                }
+            }
+        }
+    }
+
+    if !progressed {
+        hpet.write_config_reg(config_before);
+        let after = hpet.read_config_reg();
+        if after != config_before {
+            crate::serial_println!(
+                "[R02BI3AF0E] restore unproven reason={}",
+                HpetEnableError::CounterStalled.reason()
+            );
+            crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+            return Err(HpetEnableError::CounterStalled);
+        }
+        crate::serial_println!(
+            "[R02BI3AF0E] restore unproven reason={}",
+            HpetEnableError::CounterStalled.reason()
+        );
+        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        return Err(HpetEnableError::CounterStalled);
+    }
+    model.mark_progress().ok();
+    crate::serial_println!("[R02BI3AF0E] HPET counter progress observed");
+
+    // Store 2/2: restore exact snapshot
+    #[cfg(not(feature = "r02b-i3af0e-restore-write-ignored"))]
+    hpet.write_config_reg(config_before);
+    #[cfg(feature = "r02b-i3af0e-restore-write-ignored")]
+    {
+        // skip restore store
+    }
+    crate::serial_println!("[R02BI3AF0E] HPET original configuration restored");
+    model.mark_restore_written().ok();
+
+    let after_restore = hpet.read_config_reg();
+    #[cfg(feature = "r02b-i3af0e-restore-readback-mismatch")]
+    let after_restore = !config_before;
+
+    if after_restore != config_before {
+        crate::serial_println!(
+            "[R02BI3AF0E] restore unproven reason={}",
+            HpetEnableError::RestoreReadbackMismatch {
+                expected: config_before,
+                observed: after_restore
+            }
+            .reason()
+        );
+        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        return Err(HpetEnableError::RestoreReadbackMismatch {
+            expected: config_before,
+            observed: after_restore,
+        });
+    }
+    model.check_restore_readback(after_restore).map_err(|e| {
+        crate::serial_println!("[R02BI3AF0E] restore unproven reason={}", e.reason());
+        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        e
+    })?;
+    crate::serial_println!("[R02BI3AF0E] HPET restore readback passed");
+    crate::serial_println!("[R02BI3AF0E] temporary enable protocol passed");
+    Ok(())
 }

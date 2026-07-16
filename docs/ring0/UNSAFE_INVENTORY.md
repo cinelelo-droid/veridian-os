@@ -41,6 +41,7 @@ Fornecer um inventário inicial auditável de operações unsafe e o método par
 | UNSAFE-HPET-002 | pre_if_hpet.rs map_hpet_mmio invlpg | Medium | invlpg after map | pages just mapped at DIRECT_MAP+phys | BSP-only pre-SMP | mapping geometry host tests | F.0 |
 | UNSAFE-PMT-001 | pre_if_pm_timer.rs read_pm_io | Medium | `inl` 32-bit | FADT-validated SystemIO port; BSP pre-IF; never write | none | host models + KVM F.0W | F.0W |
 | UNSAFE-PMT-002 | pre_if_pm_timer.rs read_pm_mmio | Medium | volatile MMIO load | FADT SystemMemory map; NX/supervisor/UC; 4-byte | none | host + KVM | F.0W |
+| UNSAFE-HPET-003 | pre_if_hpet.rs write_u64_reg (0x10 only) | Medium | volatile MMIO store | F.0E transaction; ENABLE/RESTORE only; BSP pre-IF | none | host MMIO trace + KVM F.0E | F.0E |
 | UNSAFE-PMT-003 | pre_if_pm_timer.rs map_pm_mmio invlpg | Medium | invlpg after map | pages just mapped | BSP-only | geometry host tests | F.0W |
 | UNSAFE-MM-001 | vmm.rs:202 table_at | High | cast page-table | direct map válido | TLB/lifetime | build | por auditar |
 | UNSAFE-SYSCALL-001 | syscall/mod.rs:77-85 | High | user pointer copy | usercopy validado | processo morre | nenhum | por auditar |
