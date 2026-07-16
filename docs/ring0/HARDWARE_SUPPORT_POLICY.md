@@ -41,7 +41,7 @@ Definir suporte global como matriz de evidência, não como o computador de dese
 
 - Desenvolvimento: AMD Ryzen 5 7500F em Windows; SVM tem log histórico, não reprodução atual.
 - VMX não é testável nessa CPU AMD; hardware Intel é **Unknown**.
-- `kernel/src/acpi/mod.rs:1-88` não implementa MADT/FADT/HPET/SRAT.
+- `kernel/src/acpi/mod.rs` implementa MADT e HPET (F.0 descriptor-only); FADT/SRAT ainda ausentes.
 - AP bootstrap assume CPUs 1–3 e trampoline `0x8000`: `kernel/src/arch/x86_64/smp.rs:250-347`.
 - x2APIC, MSI/MSI-X e interrupt remapping são Missing.
 - Boot sem IOMMU pode existir; passthrough continua desativado.
@@ -60,8 +60,10 @@ The only selected source is an invariant TSC with checked CPUID 0x15/0x16
 frequency. TCG in the local QEMU 10.2 build explicitly reports that it cannot
 provide CPUID.80000007H.EDX.invtsc, so its `-smp 1/2/4` boots are evidence for
 the safe BSP-only preflight path, not an SMP promotion. The available WHPX
-backend faults in OVMF before the kernel. HPET/PIT are not support claims:
-neither has the required ACPI/MMIO/global-state evidence in this phase.
+backend faults in OVMF before the kernel. PIT remains unsupported as a
+calibration source. HPET is a **read-only F.0 calibration prerequisite**
+(see `R0_2B_I3AF0_HPET_PREREQUISITE_CONTRACT.md`): discovery, narrow MMIO,
+firmware-enabled counter observation. It is not yet a TSC frequency claim.
 
 External WSL/KVM evidence refines this boundary without changing it: KVM and
 guest-visible invtsc are usable with `-cpu host,migratable=off`, but the

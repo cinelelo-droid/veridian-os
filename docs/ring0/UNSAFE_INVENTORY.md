@@ -37,6 +37,8 @@ Fornecer um inventário inicial auditável de operações unsafe e o método par
 | UNSAFE-SMP-001 | smp.rs:250 boot_aps | High | trampoline/IPI/MMIO | endereço físico fixo | todos os APs | nenhum | por auditar |
 | UNSAFE-SMP-002 | smp.rs bootstrap payload | High | volatile trampoline payload | 0x8000 copied, serial BSP writer, Release/Acquire slot | AP late/alias | host layout/slot tests | I.2 |
 | UNSAFE-SMP-003 | smp.rs I.3A deadline waits | High | ordered RDTSC / APIC IPI | validated invariant TSC and checked CPUID frequency before INIT | late AP / expiry | host clock tests, QEMU fallback | I.3A |
+| UNSAFE-HPET-001 | pre_if_hpet.rs read_u64_reg | Medium | volatile MMIO load | ACPI descriptor frozen; narrow map; offset ≤ 0xF8; 8-byte align; BSP pre-IF | none (no writes; no INIT) | host pure tests + KVM F.0 | F.0 |
+| UNSAFE-HPET-002 | pre_if_hpet.rs map_hpet_mmio invlpg | Medium | invlpg after map | pages just mapped at DIRECT_MAP+phys | BSP-only pre-SMP | mapping geometry host tests | F.0 |
 | UNSAFE-MM-001 | vmm.rs:202 table_at | High | cast page-table | direct map válido | TLB/lifetime | build | por auditar |
 | UNSAFE-SYSCALL-001 | syscall/mod.rs:77-85 | High | user pointer copy | usercopy validado | processo morre | nenhum | por auditar |
 | UNSAFE-IOMMU-001 | intel_vtd.rs:220 write_root_entry | High | tabela DMA | ownership/domain | device concorrente | nenhum | por auditar |

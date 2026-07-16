@@ -229,3 +229,12 @@ frequency validation before INIT. The persisted evidence is recorded in
 **BLOCKED-EXTERNAL** until one backend provides both invariant TSC and CPUID
 frequency leaves, then passes Success, post-INIT fault, and regression runs.
 I.3B is not part of this phase.
+
+## R0.2B-I.3A-F.0: HPET prerequisite
+
+Feature `r02b-i3af0-hpet` discovers and validates the ACPI HPET table, freezes
+an immutable descriptor, maps a narrow NX supervisor non-cacheable MMIO window,
+and exposes a read-only calibration source candidate when firmware has already
+enabled the main counter. No TSC calibration, no HPET writes, no PIT, no INIT
+side effects. Contract: `R0_2B_I3AF0_HPET_PREREQUISITE_CONTRACT.md`.
+

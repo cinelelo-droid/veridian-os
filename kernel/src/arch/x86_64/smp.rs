@@ -227,12 +227,18 @@ const AP_SCHEDULER_TIMEOUT: BootstrapDuration = BootstrapDuration::from_micros(2
 #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
 const AP_ONLINE_TIMEOUT: BootstrapDuration = BootstrapDuration::from_micros(250_000);
 
-#[cfg(feature = "r02b-i3a-fi-clock-unavailable")]
+// Clock selection is only linked when I.3A deadlines are enabled. Gating these
+// stubs keeps F.0-only feature builds free of BootstrapClock references.
+#[cfg(all(
+    feature = "r02b-i3a-bootstrap-deadline",
+    feature = "r02b-i3a-fi-clock-unavailable"
+))]
 fn select_bootstrap_clock() -> Result<BootstrapClock, ClockError> {
     Err(ClockError::MissingInvariantTsc)
 }
 
 #[cfg(all(
+    feature = "r02b-i3a-bootstrap-deadline",
     not(feature = "r02b-i3a-fi-clock-unavailable"),
     feature = "r02b-i3a-fi-invalid-frequency"
 ))]
@@ -241,6 +247,7 @@ fn select_bootstrap_clock() -> Result<BootstrapClock, ClockError> {
 }
 
 #[cfg(all(
+    feature = "r02b-i3a-bootstrap-deadline",
     not(feature = "r02b-i3a-fi-clock-unavailable"),
     not(feature = "r02b-i3a-fi-invalid-frequency")
 ))]

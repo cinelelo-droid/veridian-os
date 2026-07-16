@@ -109,19 +109,26 @@ fn run_bringup_self_tests() {
 #[cfg(not(feature = "bringup-self-tests"))]
 fn run_bringup_self_tests() {}
 
+#[cfg(feature = "r02b-i3af0-hpet")]
+static mut PRE_IF_HPET_CANDIDATE: Option<arch::x86_64::pre_if_hpet::PreIfHpet> = None;
+
 #[cfg(feature = "acpi")]
 fn run_phase11a_probe(boot_info: &'static BootInfo) {
     match acpi::probe(boot_info) {
         Ok(tables) => {
             crate::serial_println!(
-                "[ACPI] probe complete root={} tables={} mcfg={} madt={} dmar={} ivrs={}",
+                "[ACPI] probe complete root={} tables={} mcfg={} madt={} dmar={} ivrs={} hpet={}",
                 tables.root.signature,
                 tables.tables.len(),
                 tables.mcfg.is_some(),
                 tables.madt.is_some(),
                 tables.dmar.is_some(),
-                tables.ivrs.is_some()
+                tables.ivrs.is_some(),
+                tables.hpet.is_some()
             );
+
+            #[cfg(feature = "r02b-i3af0-hpet")]
+            run_r02bi3af0_hpet_prereq(tables.hpet);
 
             #[cfg(all(
                 feature = "r02a-madt-shadow",
@@ -178,6 +185,36 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
         }
         Err(err) => {
             crate::serial_println!("[ACPI] probe failed: {:?}", err);
+            #[cfg(feature = "r02b-i3af0-hpet")]
+            run_r02bi3af0_hpet_prereq(None);
+        }
+    }
+}
+
+/// R0.2B-I.3A-F.0: establish a read-only HPET calibration candidate.
+/// Does not calibrate TSC and does not touch INIT/SIPI or AP slots.
+#[cfg(feature = "r02b-i3af0-hpet")]
+fn run_r02bi3af0_hpet_prereq(descriptor: Option<acpi::hpet::HpetDescriptor>) {
+    use arch::x86_64::pre_if_hpet::{self, HpetPrereqError};
+
+    let Some(descriptor) = descriptor else {
+        crate::serial_println!(
+            "[R02BI3AF0] HPET prerequisite rejected reason={}",
+            HpetPrereqError::Table(acpi::hpet::HpetTableError::Missing).reason()
+        );
+        crate::serial_println!("[R02BI3AF0] BSP-only before INIT");
+        return;
+    };
+
+    match pre_if_hpet::establish_from_descriptor(descriptor) {
+        Ok(candidate) => {
+            // SAFETY: single-threaded BSP pre-IF path; written once.
+            unsafe {
+                PRE_IF_HPET_CANDIDATE = Some(candidate);
+            }
+        }
+        Err(_err) => {
+            // establish_from_descriptor already emitted reject + BSP-only markers.
         }
     }
 }

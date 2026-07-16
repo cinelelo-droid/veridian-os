@@ -17,6 +17,7 @@ impl Signature {
     pub const APIC: Self = Self(*b"APIC");
     pub const DMAR: Self = Self(*b"DMAR");
     pub const IVRS: Self = Self(*b"IVRS");
+    pub const HPET: Self = Self(*b"HPET");
 
     fn from_slice(bytes: &[u8]) -> Option<Self> {
         Some(Self([

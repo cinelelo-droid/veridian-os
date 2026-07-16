@@ -1,0 +1,943 @@
+//! R0.2B-I.3A-F.0 — pre-interrupt HPET calibration prerequisite.
+//!
+//! Establishes a read-only HPET calibration *source* candidate:
+//! ACPI discovery → immutable descriptor → narrow MMIO map → capability
+//! validation → firmware-enabled counter observation.
+//!
+//! This phase deliberately does **not**:
+//! - calibrate TSC frequency
+//! - write any HPET register
+//! - enable a disabled main counter
+//! - use PIT
+//! - publish AP slots or issue INIT/SIPI
+//!
+//! ## Writable page-table flag limitation
+//!
+//! The VMM mapper currently requires `WRITABLE` for MMIO pages (same pattern as
+//! LAPIC/IOAPIC). F.0 sets that flag only because the API cannot express
+//! read-only MMIO. **No HPET write is performed by this module.**
+
+use crate::acpi::hpet::{HpetDescriptor, HpetTableError, HPET_REGISTER_SPAN};
+use crate::mm::address::DIRECT_MAP_OFFSET;
+
+/// Register offsets relative to the HPET base (IA-PC HPET specification).
+const REG_GENERAL_CAPABILITIES: u64 = 0x00;
+const REG_GENERAL_CONFIGURATION: u64 = 0x10;
+const REG_MAIN_COUNTER: u64 = 0xF0;
+
+/// ENABLE_CNF bit in General Configuration.
+const CFG_ENABLE: u64 = 1 << 0;
+
+/// Maximum representable counter period (femtoseconds). HPET periods are
+/// typically ~10^5–10^6 fs; reject pathological values that would overflow
+/// later calibration arithmetic when multiplied by a u64 delta.
+pub const MAX_COUNTER_PERIOD_FS: u32 = 0x05F5_E100; // 100_000_000 fs = 100 ns
+
+/// Diagnostic-only bound for ordered counter reads. This is **not** a
+/// normative hardware deadline and must never be treated as proof of
+/// real-time liveness. F.0 cannot measure independent hardware time without
+/// the TSC frequency that F.0 is a prerequisite for.
+pub const DIAGNOSTIC_OBSERVATION_READ_BUDGET: u32 = 32;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CounterWidth {
+    Bits32,
+    Bits64,
+}
+
+impl CounterWidth {
+    pub const fn bits(self) -> u8 {
+        match self {
+            Self::Bits32 => 32,
+            Self::Bits64 => 64,
+        }
+    }
+
+    pub const fn mask(self) -> u64 {
+        match self {
+            Self::Bits32 => u32::MAX as u64,
+            Self::Bits64 => u64::MAX,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CounterObservation {
+    /// Modular forward progress under the counter width.
+    Progressed { delta: u64 },
+    /// Identical consecutive values (no architectural time bound attached).
+    Stalled,
+    /// Apparent regression that is not a single modular wrap.
+    Backwards,
+    /// Single modular wrap (high → low within width).
+    ValidWrap { delta: u64 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HpetPrereqState {
+    Uninitialized = 0,
+    TableDiscovered = 1,
+    TableValidated = 2,
+    DescriptorFrozen = 3,
+    MmioMapped = 4,
+    CapabilitiesValidated = 5,
+    CounterConfiguredByFirmware = 6,
+    CounterObserved = 7,
+    CandidateReady = 8,
+    PreInitRejected = 9,
+}
+
+impl HpetPrereqState {
+    pub const fn from_u8(value: u8) -> Option<Self> {
+        match value {
+            0 => Some(Self::Uninitialized),
+            1 => Some(Self::TableDiscovered),
+            2 => Some(Self::TableValidated),
+            3 => Some(Self::DescriptorFrozen),
+            4 => Some(Self::MmioMapped),
+            5 => Some(Self::CapabilitiesValidated),
+            6 => Some(Self::CounterConfiguredByFirmware),
+            7 => Some(Self::CounterObserved),
+            8 => Some(Self::CandidateReady),
+            9 => Some(Self::PreInitRejected),
+            _ => None,
+        }
+    }
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Uninitialized => "Uninitialized",
+            Self::TableDiscovered => "TableDiscovered",
+            Self::TableValidated => "TableValidated",
+            Self::DescriptorFrozen => "DescriptorFrozen",
+            Self::MmioMapped => "MmioMapped",
+            Self::CapabilitiesValidated => "CapabilitiesValidated",
+            Self::CounterConfiguredByFirmware => "CounterConfiguredByFirmware",
+            Self::CounterObserved => "CounterObserved",
+            Self::CandidateReady => "CandidateReady",
+            Self::PreInitRejected => "PreInitRejected",
+        }
+    }
+
+    /// Strict forward transition; no skips and no regression except to reject.
+    pub const fn can_advance_to(self, next: Self) -> bool {
+        matches!(
+            (self, next),
+            (Self::Uninitialized, Self::TableDiscovered)
+                | (Self::TableDiscovered, Self::TableValidated)
+                | (Self::TableValidated, Self::DescriptorFrozen)
+                | (Self::DescriptorFrozen, Self::MmioMapped)
+                | (Self::MmioMapped, Self::CapabilitiesValidated)
+                | (
+                    Self::CapabilitiesValidated,
+                    Self::CounterConfiguredByFirmware
+                )
+                | (Self::CounterConfiguredByFirmware, Self::CounterObserved)
+                | (Self::CounterObserved, Self::CandidateReady)
+        )
+    }
+
+    pub const fn can_reject_from(self) -> bool {
+        !matches!(self, Self::PreInitRejected | Self::CandidateReady)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HpetPrereqError {
+    Table(HpetTableError),
+    AlreadyRejected,
+    InvalidTransition {
+        from: HpetPrereqState,
+        to: HpetPrereqState,
+    },
+    MmioMapFailed,
+    AddressNotRepresentable,
+    PeriodZero,
+    PeriodOutOfRange,
+    CounterDisabledByFirmware,
+    CounterStalled,
+    CounterInconsistent,
+    CapabilitiesIncompatible,
+    FaultInjected(&'static str),
+}
+
+impl HpetPrereqError {
+    pub const fn reason(self) -> &'static str {
+        match self {
+            Self::Table(HpetTableError::Missing) => "hpet-absent",
+            Self::Table(HpetTableError::BadSignature)
+            | Self::Table(HpetTableError::Truncated)
+            | Self::Table(HpetTableError::DeclaredLengthTooShort)
+            | Self::Table(HpetTableError::DeclaredLengthMismatch)
+            | Self::Table(HpetTableError::InvalidChecksum)
+            | Self::Table(HpetTableError::UnsupportedRevision)
+            | Self::Table(HpetTableError::ZeroAddress)
+            | Self::Table(HpetTableError::AddressOverflow)
+            | Self::Table(HpetTableError::UnsupportedAddressSpace { .. })
+            | Self::Table(HpetTableError::InvalidGasBitWidth)
+            | Self::Table(HpetTableError::InvalidGasBitOffset)
+            | Self::Table(HpetTableError::InvalidGasAccessSize)
+            | Self::Table(HpetTableError::AddressNotRepresentable)
+            | Self::Table(HpetTableError::IncompatibleFields) => "hpet-table-invalid",
+            Self::AlreadyRejected => "already-rejected",
+            Self::InvalidTransition { .. } => "invalid-transition",
+            Self::MmioMapFailed => "hpet-mmio-map-failed",
+            Self::AddressNotRepresentable => "address-not-representable",
+            Self::PeriodZero => "hpet-period-zero",
+            Self::PeriodOutOfRange => "hpet-period-out-of-range",
+            Self::CounterDisabledByFirmware => "hpet-disabled",
+            Self::CounterStalled => "hpet-counter-stalled",
+            Self::CounterInconsistent => "hpet-counter-inconsistent",
+            Self::CapabilitiesIncompatible => "hpet-capabilities-incompatible",
+            Self::FaultInjected(_) => "fault-injected",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HpetCapabilities {
+    pub counter_period_fs: u32,
+    pub counter_bits: CounterWidth,
+    pub vendor_id: u16,
+    pub hardware_revision: u8,
+    pub comparator_count: u8,
+    pub legacy_replacement_capable: bool,
+}
+
+/// Decode General Capabilities and ID (read-only architectural fields).
+pub fn parse_capabilities(reg: u64) -> Result<HpetCapabilities, HpetPrereqError> {
+    let hardware_revision = (reg & 0xFF) as u8;
+    let comparator_count = ((reg >> 8) & 0x1F) as u8;
+    let counter_bits = if (reg & (1 << 13)) != 0 {
+        CounterWidth::Bits64
+    } else {
+        CounterWidth::Bits32
+    };
+    let legacy_replacement_capable = (reg & (1 << 15)) != 0;
+    let vendor_id = ((reg >> 16) & 0xFFFF) as u16;
+    let period = (reg >> 32) as u32;
+
+    if hardware_revision == 0 || vendor_id == 0 {
+        return Err(HpetPrereqError::CapabilitiesIncompatible);
+    }
+    if period == 0 {
+        return Err(HpetPrereqError::PeriodZero);
+    }
+    if period > MAX_COUNTER_PERIOD_FS {
+        return Err(HpetPrereqError::PeriodOutOfRange);
+    }
+
+    Ok(HpetCapabilities {
+        counter_period_fs: period,
+        counter_bits,
+        vendor_id,
+        hardware_revision,
+        comparator_count,
+        legacy_replacement_capable,
+    })
+}
+
+/// Decode General Configuration: returns true when ENABLE_CNF is set.
+///
+/// F.0 never writes this register. A disabled counter is a hard reject.
+pub fn parse_config_enabled(reg: u64) -> bool {
+    (reg & CFG_ENABLE) != 0
+}
+
+/// Pure modular observation of two ordered counter samples.
+pub fn observe_counter_pair(
+    previous: u64,
+    current: u64,
+    width: CounterWidth,
+) -> CounterObservation {
+    let mask = width.mask();
+    let prev = previous & mask;
+    let curr = current & mask;
+    if prev == curr {
+        return CounterObservation::Stalled;
+    }
+    // Forward delta under modular arithmetic of the counter width.
+    let delta = curr.wrapping_sub(prev) & mask;
+    // A single wrap is indistinguishable from forward progress under modular
+    // subtraction; ValidWrap is reported when current < previous in the
+    // unsigned domain (the only visible wrap signature without a third sample).
+    if curr < prev {
+        CounterObservation::ValidWrap { delta }
+    } else {
+        CounterObservation::Progressed { delta }
+    }
+}
+
+/// PTE flag bits required for the narrow HPET MMIO mapping (host-testable).
+///
+/// Layout matches `PageFlags` in `mm/vmm.rs`:
+/// PRESENT|WRITABLE|WRITE_THROUGH|NO_CACHE|NO_EXECUTE; USER clear (supervisor-only).
+/// WRITABLE is an API limitation of the page-table mapper (see module docs).
+pub const HPET_MMIO_PTE_PRESENT: u64 = 1 << 0;
+pub const HPET_MMIO_PTE_WRITABLE: u64 = 1 << 1;
+pub const HPET_MMIO_PTE_USER: u64 = 1 << 2;
+pub const HPET_MMIO_PTE_WRITE_THROUGH: u64 = 1 << 3;
+pub const HPET_MMIO_PTE_NO_CACHE: u64 = 1 << 4;
+pub const HPET_MMIO_PTE_NO_EXECUTE: u64 = 1u64 << 63;
+
+pub const fn hpet_mmio_pte_bits() -> u64 {
+    HPET_MMIO_PTE_PRESENT
+        | HPET_MMIO_PTE_WRITABLE
+        | HPET_MMIO_PTE_WRITE_THROUGH
+        | HPET_MMIO_PTE_NO_CACHE
+        | HPET_MMIO_PTE_NO_EXECUTE
+}
+
+pub const fn hpet_mmio_is_supervisor_only(bits: u64) -> bool {
+    bits & HPET_MMIO_PTE_USER == 0
+}
+
+pub const fn hpet_mmio_has_nx(bits: u64) -> bool {
+    bits & HPET_MMIO_PTE_NO_EXECUTE != 0
+}
+
+#[cfg(target_os = "none")]
+pub fn hpet_mmio_page_flags() -> crate::mm::vmm::PageFlags {
+    use crate::mm::vmm::PageFlags;
+    PageFlags::PRESENT
+        | PageFlags::WRITABLE
+        | PageFlags::NO_CACHE
+        | PageFlags::WRITE_THROUGH
+        | PageFlags::NO_EXECUTE
+}
+
+/// Pure geometry for the minimal F.0 register window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HpetMmioGeometry {
+    pub phys_base: u64,
+    pub page_start: u64,
+    pub page_count: u32,
+    pub register_span: u64,
+}
+
+impl HpetMmioGeometry {
+    pub fn from_descriptor(desc: &HpetDescriptor) -> Result<Self, HpetPrereqError> {
+        let page_count = desc.mapping_page_count().map_err(HpetPrereqError::Table)?;
+        Ok(Self {
+            phys_base: desc.physical_address,
+            page_start: desc.mapping_page_start(),
+            page_count,
+            register_span: HPET_REGISTER_SPAN,
+        })
+    }
+
+    /// Virtual address of `phys` under DIRECT_MAP_OFFSET, checked.
+    pub fn virt_for_phys(phys: u64) -> Result<u64, HpetPrereqError> {
+        let virt = phys
+            .checked_add(DIRECT_MAP_OFFSET)
+            .ok_or(HpetPrereqError::AddressNotRepresentable)?;
+        // Must fit in usize for pointer formation on the target.
+        if usize::try_from(virt).is_err() {
+            return Err(HpetPrereqError::AddressNotRepresentable);
+        }
+        Ok(virt)
+    }
+}
+
+/// Read-only counter source used by the future I.3A-F calibration phase.
+pub trait HpetCounterSource {
+    fn counter_period_fs(&self) -> u32;
+    fn counter_bits(&self) -> CounterWidth;
+    fn read_counter(&self) -> u64;
+}
+
+/// Host/fake counter for deterministic tests (no MMIO).
+#[derive(Clone, Debug)]
+pub struct FakeHpetCounter {
+    pub period_fs: u32,
+    pub width: CounterWidth,
+    pub values: heapless::Vec<u64, 16>,
+    pub index: usize,
+}
+
+impl FakeHpetCounter {
+    pub fn new(period_fs: u32, width: CounterWidth, values: &[u64]) -> Self {
+        let mut v = heapless::Vec::new();
+        for &x in values {
+            let _ = v.push(x);
+        }
+        Self {
+            period_fs,
+            width,
+            values: v,
+            index: 0,
+        }
+    }
+}
+
+impl HpetCounterSource for FakeHpetCounter {
+    fn counter_period_fs(&self) -> u32 {
+        self.period_fs
+    }
+    fn counter_bits(&self) -> CounterWidth {
+        self.width
+    }
+    fn read_counter(&self) -> u64 {
+        // SAFETY: host-only fixture; index is bounded by values length.
+        if self.values.is_empty() {
+            return 0;
+        }
+        let i = core::cmp::min(self.index, self.values.len() - 1);
+        self.values[i]
+    }
+}
+
+impl FakeHpetCounter {
+    pub fn advance(&mut self) {
+        if self.index + 1 < self.values.len() {
+            self.index += 1;
+        }
+    }
+}
+
+/// Observe progression using ordered reads against a counter source.
+///
+/// `diagnostic_budget` bounds the number of read pairs solely to prevent
+/// infinite spin in diagnostics/fault fixtures. It is **not** an architectural
+/// deadline and does not claim independent hardware time.
+pub fn observe_progression_diagnostic(
+    source: &mut impl HpetCounterSource,
+    diagnostic_budget: u32,
+) -> Result<CounterObservation, HpetPrereqError> {
+    if diagnostic_budget == 0 {
+        return Err(HpetPrereqError::CounterStalled);
+    }
+    let width = source.counter_bits();
+    let mut prev = source.read_counter() & width.mask();
+    for _ in 0..diagnostic_budget {
+        // Allow fakes to advance between ordered reads.
+        // Real MMIO sources ignore this hook (read_counter is pure MMIO).
+        let curr = source.read_counter() & width.mask();
+        let obs = observe_counter_pair(prev, curr, width);
+        match obs {
+            CounterObservation::Progressed { .. } | CounterObservation::ValidWrap { .. } => {
+                return Ok(obs);
+            }
+            CounterObservation::Stalled => {
+                prev = curr;
+                continue;
+            }
+            CounterObservation::Backwards => return Err(HpetPrereqError::CounterInconsistent),
+        }
+    }
+    Err(HpetPrereqError::CounterStalled)
+}
+
+/// Variant for fakes that must step between reads.
+pub fn observe_progression_with_step<F>(
+    source: &mut FakeHpetCounter,
+    diagnostic_budget: u32,
+    mut step: F,
+) -> Result<CounterObservation, HpetPrereqError>
+where
+    F: FnMut(&mut FakeHpetCounter),
+{
+    if diagnostic_budget == 0 {
+        return Err(HpetPrereqError::CounterStalled);
+    }
+    let width = source.counter_bits();
+    let mut prev = source.read_counter() & width.mask();
+    for _ in 0..diagnostic_budget {
+        step(source);
+        let curr = source.read_counter() & width.mask();
+        let obs = observe_counter_pair(prev, curr, width);
+        match obs {
+            CounterObservation::Progressed { .. } | CounterObservation::ValidWrap { .. } => {
+                return Ok(obs);
+            }
+            CounterObservation::Stalled => {
+                prev = curr;
+            }
+            CounterObservation::Backwards => return Err(HpetPrereqError::CounterInconsistent),
+        }
+    }
+    Err(HpetPrereqError::CounterStalled)
+}
+
+/// Pure state machine driver used by host tests and the runtime path.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HpetPrereqMachine {
+    state: HpetPrereqState,
+    descriptor: Option<HpetDescriptor>,
+    capabilities: Option<HpetCapabilities>,
+    reject_reason: Option<&'static str>,
+}
+
+impl HpetPrereqMachine {
+    pub const fn new() -> Self {
+        Self {
+            state: HpetPrereqState::Uninitialized,
+            descriptor: None,
+            capabilities: None,
+            reject_reason: None,
+        }
+    }
+
+    pub const fn state(&self) -> HpetPrereqState {
+        self.state
+    }
+
+    pub const fn descriptor(&self) -> Option<HpetDescriptor> {
+        self.descriptor
+    }
+
+    pub const fn capabilities(&self) -> Option<HpetCapabilities> {
+        self.capabilities
+    }
+
+    pub const fn reject_reason(&self) -> Option<&'static str> {
+        self.reject_reason
+    }
+
+    fn advance(&mut self, next: HpetPrereqState) -> Result<(), HpetPrereqError> {
+        if self.state == HpetPrereqState::PreInitRejected {
+            return Err(HpetPrereqError::AlreadyRejected);
+        }
+        if !self.state.can_advance_to(next) {
+            return Err(HpetPrereqError::InvalidTransition {
+                from: self.state,
+                to: next,
+            });
+        }
+        self.state = next;
+        Ok(())
+    }
+
+    pub fn reject(&mut self, err: HpetPrereqError) -> HpetPrereqError {
+        if self.state.can_reject_from() {
+            self.state = HpetPrereqState::PreInitRejected;
+            self.reject_reason = Some(err.reason());
+            // Drop any partial capability publication; descriptor may remain
+            // for diagnostics but is not usable after reject.
+            self.capabilities = None;
+        }
+        err
+    }
+
+    pub fn on_table_discovered(&mut self) -> Result<(), HpetPrereqError> {
+        self.advance(HpetPrereqState::TableDiscovered)
+    }
+
+    pub fn on_table_validated(
+        &mut self,
+        descriptor: HpetDescriptor,
+    ) -> Result<(), HpetPrereqError> {
+        self.advance(HpetPrereqState::TableValidated)?;
+        self.descriptor = Some(descriptor);
+        self.advance(HpetPrereqState::DescriptorFrozen)
+    }
+
+    pub fn on_mmio_mapped(&mut self) -> Result<(), HpetPrereqError> {
+        self.advance(HpetPrereqState::MmioMapped)
+    }
+
+    pub fn on_capabilities(
+        &mut self,
+        caps: HpetCapabilities,
+        enabled: bool,
+    ) -> Result<(), HpetPrereqError> {
+        self.advance(HpetPrereqState::CapabilitiesValidated)?;
+        self.capabilities = Some(caps);
+        if !enabled {
+            return Err(self.reject(HpetPrereqError::CounterDisabledByFirmware));
+        }
+        self.advance(HpetPrereqState::CounterConfiguredByFirmware)
+    }
+
+    pub fn on_counter_observed(&mut self) -> Result<(), HpetPrereqError> {
+        self.advance(HpetPrereqState::CounterObserved)?;
+        self.advance(HpetPrereqState::CandidateReady)
+    }
+}
+
+#[cfg(target_os = "none")]
+mod runtime {
+    use super::*;
+    use crate::mm::address::PAGE_SIZE;
+    use core::ptr::NonNull;
+    use core::sync::atomic::{AtomicU8, Ordering};
+
+    /// Runtime read-only HPET calibration source after a successful F.0 path.
+    pub struct PreIfHpet {
+        descriptor: HpetDescriptor,
+        capabilities: HpetCapabilities,
+        /// Virtual base of the HPET register block (not necessarily page-aligned
+        /// relative offset already applied: points at physical_address mapping).
+        mapped_base: NonNull<u8>,
+        page_count: u32,
+    }
+
+    impl PreIfHpet {
+        pub fn descriptor(&self) -> &HpetDescriptor {
+            &self.descriptor
+        }
+
+        pub fn capabilities(&self) -> &HpetCapabilities {
+            &self.capabilities
+        }
+
+        pub fn mapped_page_count(&self) -> u32 {
+            self.page_count
+        }
+
+        /// Volatile read of a naturally aligned 64-bit register at `offset`.
+        ///
+        /// # Safety contract (documented for the unsafe inventory)
+        /// - `mapped_base` was produced by [`map_hpet_mmio`] for this descriptor
+        /// - `offset + 8 <= HPET_REGISTER_SPAN`
+        /// - offset is 8-byte aligned
+        /// - mapping is live for the lifetime of `self`
+        /// - no mutable alias of the MMIO window exists in this phase
+        fn read_u64_reg(&self, offset: u64) -> u64 {
+            debug_assert!(offset + 8 <= HPET_REGISTER_SPAN);
+            debug_assert!(offset % 8 == 0);
+            let addr = unsafe { self.mapped_base.as_ptr().add(offset as usize) as *const u64 };
+            // SAFETY: see method contract; volatile prevents the compiler from
+            // eliding or reordering the MMIO load relative to surrounding code
+            // without an explicit barrier (ordering among HPET reads is sequential
+            // in this single-threaded pre-IF BSP path).
+            unsafe { core::ptr::read_volatile(addr) }
+        }
+
+        pub fn read_capabilities_reg(&self) -> u64 {
+            self.read_u64_reg(REG_GENERAL_CAPABILITIES)
+        }
+
+        pub fn read_config_reg(&self) -> u64 {
+            self.read_u64_reg(REG_GENERAL_CONFIGURATION)
+        }
+
+        pub fn read_main_counter_reg(&self) -> u64 {
+            self.read_u64_reg(REG_MAIN_COUNTER)
+        }
+    }
+
+    impl HpetCounterSource for PreIfHpet {
+        fn counter_period_fs(&self) -> u32 {
+            self.capabilities.counter_period_fs
+        }
+        fn counter_bits(&self) -> CounterWidth {
+            self.capabilities.counter_bits
+        }
+        fn read_counter(&self) -> u64 {
+            self.read_main_counter_reg() & self.capabilities.counter_bits.mask()
+        }
+    }
+
+    static PREREQ_STATE: AtomicU8 = AtomicU8::new(HpetPrereqState::Uninitialized as u8);
+
+    pub fn current_state() -> HpetPrereqState {
+        HpetPrereqState::from_u8(PREREQ_STATE.load(Ordering::Acquire))
+            .unwrap_or(HpetPrereqState::PreInitRejected)
+    }
+
+    fn store_state(state: HpetPrereqState) {
+        PREREQ_STATE.store(state as u8, Ordering::Release);
+    }
+
+    /// Map the minimal HPET MMIO window with the required flags and flush TLB
+    /// entries before any register access.
+    ///
+    /// Does not expand the RAM direct map; maps only the pages covering the F.0
+    /// register span at `DIRECT_MAP_OFFSET + phys`, matching LAPIC/IOAPIC style.
+    pub fn map_hpet_mmio(desc: &HpetDescriptor) -> Result<(NonNull<u8>, u32), HpetPrereqError> {
+        let geo = HpetMmioGeometry::from_descriptor(desc)?;
+
+        // Reject if any page's virtual address is not representable.
+        for i in 0..geo.page_count {
+            let phys = geo
+                .page_start
+                .checked_add(i as u64 * PAGE_SIZE)
+                .ok_or(HpetPrereqError::AddressNotRepresentable)?;
+            let _ = HpetMmioGeometry::virt_for_phys(phys)?;
+        }
+
+        crate::mm::map_hpet_mmio_pages(geo.page_start, geo.page_count)
+            .map_err(|_| HpetPrereqError::MmioMapFailed)?;
+
+        // Explicit local flush before the first MMIO read (pre-SMP, BSP only).
+        for i in 0..geo.page_count {
+            let phys_u = geo.page_start + i as u64 * PAGE_SIZE;
+            let virt_u = HpetMmioGeometry::virt_for_phys(phys_u)?;
+            // SAFETY: invlpg on a kernel-mapped page address just installed above.
+            unsafe {
+                core::arch::asm!(
+                    "invlpg [{}]",
+                    in(reg) virt_u,
+                    options(nostack, preserves_flags)
+                );
+            }
+        }
+
+        let base_virt = HpetMmioGeometry::virt_for_phys(desc.physical_address)?;
+        let ptr = NonNull::new(base_virt as *mut u8).ok_or(HpetPrereqError::MmioMapFailed)?;
+        Ok((ptr, geo.page_count))
+    }
+
+    /// Full F.0 establishment path from a frozen ACPI descriptor.
+    pub fn establish_from_descriptor(
+        descriptor: HpetDescriptor,
+    ) -> Result<PreIfHpet, HpetPrereqError> {
+        let mut machine = HpetPrereqMachine::new();
+
+        #[cfg(feature = "r02b-i3af0-hpet-absent")]
+        {
+            let err = machine.reject(HpetPrereqError::FaultInjected("hpet-absent"));
+            store_state(HpetPrereqState::PreInitRejected);
+            crate::serial_println!(
+                "[R02BI3AF0] HPET prerequisite rejected reason={}",
+                err.reason()
+            );
+            crate::serial_println!("[R02BI3AF0] BSP-only before INIT");
+            return Err(err);
+        }
+
+        #[cfg(feature = "r02b-i3af0-hpet-table-invalid")]
+        {
+            let err = machine.reject(HpetPrereqError::FaultInjected("hpet-table-invalid"));
+            store_state(HpetPrereqState::PreInitRejected);
+            crate::serial_println!(
+                "[R02BI3AF0] HPET prerequisite rejected reason={}",
+                err.reason()
+            );
+            crate::serial_println!("[R02BI3AF0] BSP-only before INIT");
+            return Err(err);
+        }
+
+        if let Err(e) = machine.on_table_discovered() {
+            store_state(HpetPrereqState::PreInitRejected);
+            return Err(e);
+        }
+        store_state(HpetPrereqState::TableDiscovered);
+        crate::serial_println!("[R02BI3AF0] HPET table discovered");
+
+        if let Err(e) = machine.on_table_validated(descriptor) {
+            let e = machine.reject(e);
+            store_state(HpetPrereqState::PreInitRejected);
+            crate::serial_println!(
+                "[R02BI3AF0] HPET prerequisite rejected reason={}",
+                e.reason()
+            );
+            crate::serial_println!("[R02BI3AF0] BSP-only before INIT");
+            return Err(e);
+        }
+        store_state(HpetPrereqState::DescriptorFrozen);
+        crate::serial_println!("[R02BI3AF0] HPET descriptor validated");
+
+        #[cfg(feature = "r02b-i3af0-hpet-mmio-map-failed")]
+        {
+            let err = machine.reject(HpetPrereqError::MmioMapFailed);
+            store_state(HpetPrereqState::PreInitRejected);
+            crate::serial_println!(
+                "[R02BI3AF0] HPET prerequisite rejected reason={}",
+                err.reason()
+            );
+            crate::serial_println!("[R02BI3AF0] BSP-only before INIT");
+            return Err(err);
+        }
+
+        let (mapped_base, page_count) = match map_hpet_mmio(&descriptor) {
+            Ok(v) => v,
+            Err(e) => {
+                let e = machine.reject(e);
+                store_state(HpetPrereqState::PreInitRejected);
+                crate::serial_println!(
+                    "[R02BI3AF0] HPET prerequisite rejected reason={}",
+                    e.reason()
+                );
+                crate::serial_println!("[R02BI3AF0] BSP-only before INIT");
+                return Err(e);
+            }
+        };
+        if let Err(e) = machine.on_mmio_mapped() {
+            let e = machine.reject(e);
+            store_state(HpetPrereqState::PreInitRejected);
+            return Err(e);
+        }
+        store_state(HpetPrereqState::MmioMapped);
+        crate::serial_println!("[R02BI3AF0] HPET MMIO mapped");
+
+        // Temporary handle for capability reads only; not published until ready.
+        let probe = PreIfHpet {
+            descriptor,
+            capabilities: HpetCapabilities {
+                counter_period_fs: 1,
+                counter_bits: CounterWidth::Bits32,
+                vendor_id: 0,
+                hardware_revision: 0,
+                comparator_count: 0,
+                legacy_replacement_capable: false,
+            },
+            mapped_base,
+            page_count,
+        };
+
+        #[cfg(feature = "r02b-i3af0-hpet-period-zero")]
+        {
+            let _ = probe;
+            let err = machine.reject(HpetPrereqError::PeriodZero);
+            store_state(HpetPrereqState::PreInitRejected);
+            crate::serial_println!(
+                "[R02BI3AF0] HPET prerequisite rejected reason={}",
+                err.reason()
+            );
+            crate::serial_println!("[R02BI3AF0] BSP-only before INIT");
+            return Err(err);
+        }
+
+        let caps_reg = probe.read_capabilities_reg();
+        let caps = match parse_capabilities(caps_reg) {
+            Ok(c) => c,
+            Err(e) => {
+                let e = machine.reject(e);
+                store_state(HpetPrereqState::PreInitRejected);
+                crate::serial_println!(
+                    "[R02BI3AF0] HPET prerequisite rejected reason={}",
+                    e.reason()
+                );
+                crate::serial_println!("[R02BI3AF0] BSP-only before INIT");
+                return Err(e);
+            }
+        };
+
+        let cfg = probe.read_config_reg();
+        let enabled = parse_config_enabled(cfg);
+        crate::serial_println!(
+            "[R02BI3AF0] HPET regcaps period_fs={} bits={} vendor={:#x} rev={} config={:#x} enable={}",
+            caps.counter_period_fs,
+            caps.counter_bits.bits(),
+            caps.vendor_id,
+            caps.hardware_revision,
+            cfg,
+            enabled as u8
+        );
+
+        #[cfg(feature = "r02b-i3af0-hpet-disabled")]
+        {
+            let err = machine.reject(HpetPrereqError::CounterDisabledByFirmware);
+            store_state(HpetPrereqState::PreInitRejected);
+            crate::serial_println!(
+                "[R02BI3AF0] HPET prerequisite rejected reason={}",
+                err.reason()
+            );
+            crate::serial_println!("[R02BI3AF0] BSP-only before INIT");
+            return Err(err);
+        }
+
+        if let Err(e) = machine.on_capabilities(caps, enabled) {
+            store_state(HpetPrereqState::PreInitRejected);
+            crate::serial_println!(
+                "[R02BI3AF0] HPET prerequisite rejected reason={}",
+                e.reason()
+            );
+            crate::serial_println!("[R02BI3AF0] BSP-only before INIT");
+            return Err(e);
+        }
+        store_state(HpetPrereqState::CounterConfiguredByFirmware);
+        crate::serial_println!("[R02BI3AF0] HPET capabilities validated");
+
+        let live = PreIfHpet {
+            descriptor,
+            capabilities: caps,
+            mapped_base,
+            page_count,
+        };
+
+        #[cfg(feature = "r02b-i3af0-hpet-counter-stalled")]
+        {
+            let _ = &live;
+            let err = machine.reject(HpetPrereqError::CounterStalled);
+            store_state(HpetPrereqState::PreInitRejected);
+            crate::serial_println!(
+                "[R02BI3AF0] HPET prerequisite rejected reason={}",
+                err.reason()
+            );
+            crate::serial_println!("[R02BI3AF0] BSP-only before INIT");
+            return Err(err);
+        }
+
+        // Diagnostic-bounded observation only — not a hardware timeout contract.
+        // On real hardware an enabled HPET advances between consecutive volatile
+        // reads on modern hosts; if it does not within the diagnostic budget we
+        // reject rather than spin forever. This does not prove wall-clock time.
+        let mut prev = live.read_counter();
+        let mut observed = CounterObservation::Stalled;
+        for _ in 0..DIAGNOSTIC_OBSERVATION_READ_BUDGET {
+            let curr = live.read_counter();
+            observed = observe_counter_pair(prev, curr, caps.counter_bits);
+            match observed {
+                CounterObservation::Progressed { .. } | CounterObservation::ValidWrap { .. } => {
+                    break
+                }
+                CounterObservation::Stalled => {
+                    prev = curr;
+                }
+                CounterObservation::Backwards => {
+                    let e = machine.reject(HpetPrereqError::CounterInconsistent);
+                    store_state(HpetPrereqState::PreInitRejected);
+                    crate::serial_println!(
+                        "[R02BI3AF0] HPET prerequisite rejected reason={}",
+                        e.reason()
+                    );
+                    crate::serial_println!("[R02BI3AF0] BSP-only before INIT");
+                    return Err(e);
+                }
+            }
+        }
+
+        match observed {
+            CounterObservation::Progressed { .. } | CounterObservation::ValidWrap { .. } => {}
+            CounterObservation::Stalled | CounterObservation::Backwards => {
+                let e = machine.reject(HpetPrereqError::CounterStalled);
+                store_state(HpetPrereqState::PreInitRejected);
+                crate::serial_println!(
+                    "[R02BI3AF0] HPET prerequisite rejected reason={}",
+                    e.reason()
+                );
+                crate::serial_println!("[R02BI3AF0] BSP-only before INIT");
+                return Err(e);
+            }
+        }
+
+        if let Err(e) = machine.on_counter_observed() {
+            let e = machine.reject(e);
+            store_state(HpetPrereqState::PreInitRejected);
+            return Err(e);
+        }
+        store_state(HpetPrereqState::CandidateReady);
+
+        crate::serial_println!("[R02BI3AF0] HPET counter observed");
+        crate::serial_println!(
+            "[R02BI3AF0] HPET calibration candidate ready counter_period_fs={} counter_bits={} vendor_id={:#x} revision={} state={}",
+            caps.counter_period_fs,
+            caps.counter_bits.bits(),
+            caps.vendor_id,
+            caps.hardware_revision,
+            HpetPrereqState::CandidateReady.as_str()
+        );
+        crate::serial_println!("[R02BI3AF0] HPET prerequisite protocol passed");
+
+        // Address is only printed under the F.0 feature diagnostic path, which is
+        // already gated; physical_address is intentional for F.0 validation logs.
+        crate::serial_println!(
+            "[R02BI3AF0] HPET physical_address={:#x}",
+            descriptor.physical_address
+        );
+
+        Ok(live)
+    }
+}
+
+#[cfg(target_os = "none")]
+#[allow(unused_imports)]
+pub use runtime::{current_state, establish_from_descriptor, map_hpet_mmio, PreIfHpet};
+
+/// Parse-only helper for ACPI table bytes → frozen descriptor.
+pub fn validate_table_bytes(bytes: &[u8]) -> Result<HpetDescriptor, HpetPrereqError> {
+    crate::acpi::hpet::parse_hpet_table(bytes).map_err(HpetPrereqError::Table)
+}

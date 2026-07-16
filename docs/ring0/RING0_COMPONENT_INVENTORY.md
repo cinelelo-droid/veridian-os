@@ -27,7 +27,8 @@ shootdown acknowledgments, or priority-inheritance coverage.
 | IPC/notifications | B | ipc/*, syscall | Sim | nenhum | gated | 0 | timeout/PI |
 | ELF/initramfs | B | loader/* | Sim | nenhum | build | 9 | Ring 3 loader |
 | FPU/context | B | context.rs | Sim | nenhum | nenhum | 19 | SIMD switching |
-| ACPI/PCI | B | acpi/*, pci/* | Não | acpi,pci | build | 10 | MADT/caps |
+| ACPI/PCI | B | acpi/*, pci/* | Não | acpi,pci | build + host HPET parser | 10 | MADT/caps |
+| HPET F.0 prereq | C | acpi/hpet.rs, arch/x86_64/pre_if_hpet.rs | Não | `r02b-i3af0-hpet` | host pure + KVM F.0 | 2 | I.3A-F calibration |
 | IOMMU | C | iommu/* | Não | iommu* | build | 8 | DMA maps |
 | VMX/EPT | C | vmx.rs | Não | hypervisor-vmx | build | 108 | Intel run |
 | SVM/NPT | C | svm.rs | Não | hypervisor-svm | histórico | 47 | current run/init |

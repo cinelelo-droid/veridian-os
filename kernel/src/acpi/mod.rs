@@ -2,6 +2,7 @@
 
 #[cfg(feature = "iommu")]
 pub mod dmar;
+pub mod hpet;
 #[cfg(feature = "iommu")]
 pub mod ivrs;
 pub mod madt;
@@ -12,6 +13,7 @@ pub mod sdt;
 use heapless::Vec;
 use veridian_shared::BootInfo;
 
+use self::hpet::HpetDescriptor;
 use self::mcfg::McfgTable;
 use self::rsdp::RsdpInfo;
 use self::sdt::{SdtDescriptor, Signature};
@@ -27,6 +29,7 @@ pub enum AcpiError {
     InvalidMcfg,
     InvalidDmar,
     InvalidIvrs,
+    InvalidHpet,
     MissingMcfg,
     Unsupported,
     AddressOverflow,
@@ -42,6 +45,9 @@ pub struct AcpiTables {
     pub madt: Option<SdtDescriptor>,
     pub dmar: Option<SdtDescriptor>,
     pub ivrs: Option<SdtDescriptor>,
+    /// Immutable HPET descriptor when the table is present and valid.
+    /// `None` means absent or invalid; distinguished via probe logs.
+    pub hpet: Option<HpetDescriptor>,
 }
 
 pub fn probe(boot_info: &'static BootInfo) -> Result<AcpiTables, AcpiError> {
@@ -66,6 +72,7 @@ pub fn probe(boot_info: &'static BootInfo) -> Result<AcpiTables, AcpiError> {
     let madt = find_table(&entries, Signature::APIC);
     let dmar = find_table(&entries, Signature::DMAR);
     let ivrs = find_table(&entries, Signature::IVRS);
+    let hpet_desc = find_table(&entries, Signature::HPET);
 
     let mcfg = match mcfg_desc {
         Some(desc) => {
@@ -81,6 +88,28 @@ pub fn probe(boot_info: &'static BootInfo) -> Result<AcpiTables, AcpiError> {
     log_table_presence("DMAR", dmar);
     log_table_presence("IVRS", ivrs);
     log_table_presence("APIC", madt);
+    log_table_presence("HPET", hpet_desc);
+
+    // Parse HPET into an immutable descriptor. The parser never maps MMIO.
+    // Invalid tables yield None plus a diagnostic; they do not abort ACPI probe.
+    let hpet = match hpet_desc {
+        Some(desc) => match parse_hpet_descriptor(desc) {
+            Ok(descriptor) => {
+                crate::serial_println!(
+                    "[ACPI] HPET descriptor frozen phys={:#x} vendor={:#x} rev={}",
+                    descriptor.physical_address,
+                    descriptor.vendor_id,
+                    descriptor.hardware_revision
+                );
+                Some(descriptor)
+            }
+            Err(err) => {
+                crate::serial_println!("[ACPI] HPET table invalid: {:?}", err);
+                None
+            }
+        },
+        None => None,
+    };
 
     Ok(AcpiTables {
         rsdp,
@@ -90,7 +119,16 @@ pub fn probe(boot_info: &'static BootInfo) -> Result<AcpiTables, AcpiError> {
         madt,
         dmar,
         ivrs,
+        hpet,
     })
+}
+
+fn parse_hpet_descriptor(desc: SdtDescriptor) -> Result<HpetDescriptor, AcpiError> {
+    if desc.signature != Signature::HPET {
+        return Err(AcpiError::InvalidHpet);
+    }
+    let bytes = sdt::table_bytes(&desc).map_err(|_| AcpiError::InvalidHpet)?;
+    hpet::parse_hpet_table(bytes).map_err(|_| AcpiError::InvalidHpet)
 }
 
 #[cfg(feature = "pci")]
