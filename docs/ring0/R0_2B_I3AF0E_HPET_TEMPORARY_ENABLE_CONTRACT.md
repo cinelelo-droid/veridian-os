@@ -19,6 +19,36 @@ BSP-only, pre-IF, pre-INIT transaction that:
 
 No TSC frequency is published. At most two HPET stores, both to offset `0x10`.
 
+## Central restore helper
+
+After the first enable store (`EnableWritten`), every failure and the success
+restore path must go through a single helper (`restore_once_and_verify` /
+`f0e_restore_once` / host `restore_once_on_fake`):
+
+1. confirm enable store already occurred
+2. confirm restore not yet attempted
+3. write exactly `config_before` at offset `0x10`
+4. mark `RestoreWritten`
+5. read full offset `0x10`
+6. compare bit-for-bit with `config_before`
+7. mark `RestoreReadbackPassed` only if equal
+8. terminate with zero retries / no second restore / no re-enable
+
+No direct restore store outside that helper. No `Drop` recovery. No INIT/SIPI.
+
+## Terminal states
+
+| Outcome | State | Meaning |
+| --- | --- | --- |
+| Failure before enable store | `PreInitRejectedNoWrite` | No HPET write performed |
+| Failure after enable + restore proven | `PreInitRejectedRestored` | Transaction rejected; HPET restored and verified |
+| Failure after enable + restore not proven | `PreInitRejectedRestoreUnproven` | HPET may be altered; restore equality not proven |
+| Full success | `Restored` | Enable → progress → restore verified |
+
+`RestoreUnproven` dominates any operational error when restore equality is not
+proven. A verified restore after an operational failure is still a pre-INIT
+rejection (`PreInitRejectedRestored`), never a phase success (`Restored`).
+
 ## Isolation
 
 After success or terminal rejection the F.0E validation profile **halts BSP-only**
@@ -36,7 +66,17 @@ Feature-gated: watchdog-unavailable, legacy-replacement-active, comparator-enabl
 enable-write-ignored, enable-readback-mismatch, hpet-counter-stalled,
 restore-write-ignored, restore-readback-mismatch.
 
+Host models also cover post-enable deadline conversion/creation failures,
+`CounterObservation::Backwards`, and second-restore rejection using the same
+transaction / restore helper as production.
+
+## Markers
+
+- Success: `HPET restore readback passed` + `temporary enable protocol passed`
+- Rejected restored: `HPET restore readback passed` + `transaction rejected after verified restore reason=...` + `BSP-only before INIT` (never `restore unproven`)
+- Restore unproven: `restore unproven original_reason=... restore_reason=...` + `BSP-only before INIT`
+
 ## Verdict path
 
-`F.0E APPROVED` only after host + KVM success matrix; then I.3A-F may be reviewed.
-I.3B remains blocked.
+`F.0E APPROVED` only after host + KVM success matrix and Codex review of restore
+semantics; then I.3A-F may be reviewed. I.3B remains blocked.

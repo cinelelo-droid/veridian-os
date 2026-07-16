@@ -1060,6 +1060,113 @@ pub fn validate_table_bytes(bytes: &[u8]) -> Result<HpetDescriptor, HpetPrereqEr
 
 /// R0.2B-I.3A-F.0E runtime transaction. Requires a disabled mapped HPET and
 /// a WatchdogReady PM timer. At most two stores to offset 0x10.
+///
+/// Sole post-enable recovery path.
+///
+/// Implements the `restore_once_and_verify` contract:
+/// 1. enable already written; 2. restore not yet attempted;
+/// 3. store exactly `config_before` at offset 0x10; 4. mark RestoreWritten;
+/// 5. full readback of 0x10; 6. bit-equal to `config_before`;
+/// 7. RestoreReadbackPassed only if equal; 8. no second attempt.
+///
+/// Every failure after `EnableWritten` must call this helper.
+#[cfg(all(target_os = "none", feature = "r02b-i3af0e-hpet-temp-enable"))]
+fn f0e_restore_once(
+    model: &mut crate::arch::x86_64::hpet_temp_enable::TempEnableModel,
+    hpet: &PreIfHpet,
+    config_before: u64,
+    success_path: bool,
+    original: crate::arch::x86_64::hpet_temp_enable::HpetEnableError,
+) -> Result<(), crate::arch::x86_64::hpet_temp_enable::HpetEnableError> {
+    use crate::arch::x86_64::hpet_temp_enable::*;
+
+    // begin_restore_once enforces: enable done, restore not yet attempted, marks RestoreWritten.
+    let before = match model.begin_restore_once() {
+        Ok(v) => v,
+        Err(e) => {
+            // Dominated by RestoreUnproven when the single restore cannot complete.
+            if !matches!(
+                e,
+                HpetEnableError::RestoreAlreadyAttempted | HpetEnableError::AlreadyTerminal
+            ) {
+                model.state = HpetEnableState::PreInitRejectedRestoreUnproven;
+            }
+            let err = HpetEnableError::RestoreUnproven {
+                original_reason: original.reason(),
+                restore_reason: e.reason(),
+            };
+            crate::serial_println!(
+                "[R02BI3AF0E] restore unproven original_reason={} restore_reason={}",
+                original.reason(),
+                e.reason()
+            );
+            crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+            return Err(err);
+        }
+    };
+    debug_assert_eq!(before, config_before);
+
+    // Exactly one restore store (unless fault injection suppresses the write).
+    #[cfg(not(feature = "r02b-i3af0e-restore-write-ignored"))]
+    hpet.write_config_reg(before);
+    #[cfg(feature = "r02b-i3af0e-restore-write-ignored")]
+    {
+        let _ = before;
+    }
+
+    // Exactly one restore readback; no retries.
+    let observed = {
+        #[cfg(feature = "r02b-i3af0e-restore-readback-mismatch")]
+        {
+            let _ = hpet.read_config_reg();
+            !config_before
+        }
+        #[cfg(not(feature = "r02b-i3af0e-restore-readback-mismatch"))]
+        {
+            hpet.read_config_reg()
+        }
+    };
+
+    let res = model.finish_restore_readback(observed, success_path, original);
+    match &res {
+        Ok(()) => {
+            crate::serial_println!("[R02BI3AF0E] HPET original configuration restored");
+            crate::serial_println!("[R02BI3AF0E] HPET restore readback passed");
+        }
+        Err(HpetEnableError::RejectedAfterVerifiedRestore { original_reason }) => {
+            // Verified restore after operational failure — never "restore unproven".
+            crate::serial_println!("[R02BI3AF0E] HPET original configuration restored");
+            crate::serial_println!("[R02BI3AF0E] HPET restore readback passed");
+            crate::serial_println!(
+                "[R02BI3AF0E] transaction rejected after verified restore reason={}",
+                original_reason
+            );
+            crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        }
+        Err(HpetEnableError::RestoreUnproven {
+            original_reason,
+            restore_reason,
+        }) => {
+            crate::serial_println!(
+                "[R02BI3AF0E] restore unproven original_reason={} restore_reason={}",
+                original_reason,
+                restore_reason
+            );
+            crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        }
+        Err(e) => {
+            // Any other restore-path error is still unproven (HPET may be altered).
+            crate::serial_println!(
+                "[R02BI3AF0E] restore unproven original_reason={} restore_reason={}",
+                original.reason(),
+                e.reason()
+            );
+            crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+        }
+    }
+    res
+}
+
 #[cfg(all(target_os = "none", feature = "r02b-i3af0e-hpet-temp-enable"))]
 pub fn run_temporary_enable_transaction(
     hpet: &PreIfHpet,
@@ -1091,169 +1198,108 @@ pub fn run_temporary_enable_transaction(
 
     crate::serial_println!("[R02BI3AF0E] BSP-exclusive pre-IF transaction entered");
 
-    // IF remains 0 before IntCtrl::init; BSP-only by construction.
-    let mut model = TempEnableModel::new(hpet.timer_count(), hpet.capabilities().counter_bits)
-        .map_err(|e| {
-            crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
-            crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-            e
-        })?;
-    model.enter_candidate_disabled().map_err(|e| {
-        crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
-        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-        e
-    })?;
-    model.check_bsp_exclusive(true, false).map_err(|e| {
-        crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
-        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-        e
-    })?;
-
-    let config_before = hpet.read_config_reg();
-    #[cfg(feature = "r02b-i3af0e-legacy-replacement-active")]
+    let mut model = match TempEnableModel::new(hpet.timer_count(), hpet.capabilities().counter_bits)
     {
-        let e = HpetEnableError::LegacyReplacementActive;
-        crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
-        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-        return Err(e);
-    }
-    if let Err(e) = model.snapshot_config(config_before) {
-        crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
-        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-        return Err(e);
-    }
-    crate::serial_println!(
-        "[R02BI3AF0E] HPET config snapshot value={:#x} enable=false legacy_replacement=false",
-        config_before
-    );
-    if let Err(e) = model.check_legacy() {
-        crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
-        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-        return Err(e);
-    }
-
-    let timer_count = hpet.timer_count();
-    #[cfg(feature = "r02b-i3af0e-comparator-enabled")]
-    {
-        let e = HpetEnableError::TimerInterruptEnabled { timer: 0 };
-        crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
-        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-        return Err(e);
-    }
-    for i in 0..timer_count {
-        let cfg = hpet.read_timer_config_reg(i);
-        if cfg & TN_INT_ENB_CNF != 0 {
-            let e = HpetEnableError::TimerInterruptEnabled { timer: i };
+        Ok(m) => m,
+        Err(e) => {
             crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
             crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
             return Err(e);
         }
-    }
-    if let Err(e) = model.check_timers_quiescent(
-        &{
-            let mut v = heapless::Vec::<u64, 32>::new();
-            for i in 0..timer_count {
-                let _ = v.push(hpet.read_timer_config_reg(i));
-            }
-            v
-        },
-    ) {
+    };
+    let pre = |e: HpetEnableError| {
         crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
         crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-        return Err(e);
+        e
+    };
+
+    model.enter_candidate_disabled().map_err(pre)?;
+    model.check_bsp_exclusive(true, false).map_err(pre)?;
+
+    let config_before = hpet.read_config_reg();
+    #[cfg(feature = "r02b-i3af0e-legacy-replacement-active")]
+    {
+        return Err(pre(HpetEnableError::LegacyReplacementActive));
+    }
+    model.snapshot_config(config_before).map_err(pre)?;
+    crate::serial_println!(
+        "[R02BI3AF0E] HPET config snapshot value={:#x} enable=false legacy_replacement=false",
+        config_before
+    );
+    model.check_legacy().map_err(pre)?;
+
+    let timer_count = hpet.timer_count();
+    #[cfg(feature = "r02b-i3af0e-comparator-enabled")]
+    {
+        return Err(pre(HpetEnableError::TimerInterruptEnabled { timer: 0 }));
+    }
+    for i in 0..timer_count {
+        let cfg = hpet.read_timer_config_reg(i);
+        if cfg & TN_INT_ENB_CNF != 0 {
+            return Err(pre(HpetEnableError::TimerInterruptEnabled { timer: i }));
+        }
+    }
+    {
+        let mut v = heapless::Vec::<u64, 32>::new();
+        for i in 0..timer_count {
+            let _ = v.push(hpet.read_timer_config_reg(i));
+        }
+        model.check_timers_quiescent(&v).map_err(pre)?;
     }
     crate::serial_println!(
         "[R02BI3AF0E] HPET timers quiescent timer_count={}",
         timer_count
     );
 
-    model.mark_watchdog_ready(true).map_err(|e| {
-        crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
-        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-        e
-    })?;
+    model.mark_watchdog_ready(true).map_err(pre)?;
     crate::serial_println!("[R02BI3AF0E] PM timer watchdog ready");
 
     let config_enabled = config_with_enable(config_before);
-    model.mark_enable_written().map_err(|e| {
-        crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", e.reason());
-        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-        e
-    })?;
+    model.mark_enable_written().map_err(pre)?;
 
-    // Store 1/2: enable
     #[cfg(not(feature = "r02b-i3af0e-enable-write-ignored"))]
     hpet.write_config_reg(config_enabled);
-    #[cfg(feature = "r02b-i3af0e-enable-write-ignored")]
-    {
-        // Intentionally skip the enable store.
-    }
     crate::serial_println!("[R02BI3AF0E] HPET temporary enable written");
 
-    let after_enable = hpet.read_config_reg();
-    #[cfg(feature = "r02b-i3af0e-enable-readback-mismatch")]
-    let after_enable = !config_enabled;
-
-    if after_enable != config_enabled {
-        // Attempt explicit restore; single try.
-        hpet.write_config_reg(config_before);
-        let after_restore = hpet.read_config_reg();
-        if after_restore != config_before {
-            crate::serial_println!(
-                "[R02BI3AF0E] restore unproven reason={}",
-                HpetEnableError::EnableReadbackMismatch {
-                    expected: config_enabled,
-                    observed: after_enable
-                }
-                .reason()
-            );
-            crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-            return Err(HpetEnableError::EnableReadbackMismatch {
-                expected: config_enabled,
-                observed: after_enable,
-            });
+    let after_enable = {
+        #[cfg(feature = "r02b-i3af0e-enable-readback-mismatch")]
+        {
+            let _ = hpet.read_config_reg();
+            !config_enabled
         }
-        crate::serial_println!(
-            "[R02BI3AF0E] restore unproven reason={}",
-            HpetEnableError::EnableReadbackMismatch {
-                expected: config_enabled,
-                observed: after_enable
-            }
-            .reason()
-        );
-        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-        return Err(HpetEnableError::EnableReadbackMismatch {
-            expected: config_enabled,
-            observed: after_enable,
-        });
+        #[cfg(not(feature = "r02b-i3af0e-enable-readback-mismatch"))]
+        {
+            hpet.read_config_reg()
+        }
+    };
+
+    if let Err(e) = model.check_enable_readback(after_enable) {
+        return f0e_restore_once(&mut model, hpet, config_before, false, e);
     }
-    model.check_enable_readback(after_enable).map_err(|e| {
-        crate::serial_println!("[R02BI3AF0E] restore unproven reason={}", e.reason());
-        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-        e
-    })?;
     crate::serial_println!("[R02BI3AF0E] HPET temporary enable readback passed");
 
-    // Progress under PM Timer deadline.
     let ticks = match micros_to_ticks(PROGRESS_TIMEOUT_MICROS) {
         Ok(t) if t > 0 => t,
         _ => {
-            let e = HpetEnableError::WatchdogUnavailable;
-            // restore first
-            hpet.write_config_reg(config_before);
-            crate::serial_println!("[R02BI3AF0E] restore unproven reason={}", e.reason());
-            crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-            return Err(e);
+            return f0e_restore_once(
+                &mut model,
+                hpet,
+                config_before,
+                false,
+                HpetEnableError::DeadlineConversionFailed,
+            );
         }
     };
     let deadline = match pm.deadline_after_ticks(ticks) {
         Ok(d) => d,
         Err(_) => {
-            hpet.write_config_reg(config_before);
-            let e = HpetEnableError::WatchdogUnavailable;
-            crate::serial_println!("[R02BI3AF0E] restore unproven reason={}", e.reason());
-            crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-            return Err(e);
+            return f0e_restore_once(
+                &mut model,
+                hpet,
+                config_before,
+                false,
+                HpetEnableError::DeadlineCreationFailed,
+            );
         }
     };
 
@@ -1262,7 +1308,6 @@ pub fn run_temporary_enable_transaction(
     let mut progressed = false;
     #[cfg(feature = "r02b-i3af0e-hpet-counter-stalled")]
     {
-        // Force stall path: wait until PM deadline.
         while !pm.expired(deadline) {
             core::hint::spin_loop();
         }
@@ -1283,72 +1328,37 @@ pub fn run_temporary_enable_transaction(
                     core::hint::spin_loop();
                 }
                 CounterObservation::Backwards => {
-                    hpet.write_config_reg(config_before);
-                    let e = HpetEnableError::CounterInconsistent;
-                    crate::serial_println!("[R02BI3AF0E] restore unproven reason={}", e.reason());
-                    crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-                    return Err(e);
+                    return f0e_restore_once(
+                        &mut model,
+                        hpet,
+                        config_before,
+                        false,
+                        HpetEnableError::CounterInconsistent,
+                    );
                 }
             }
         }
     }
 
     if !progressed {
-        hpet.write_config_reg(config_before);
-        let after = hpet.read_config_reg();
-        if after != config_before {
-            crate::serial_println!(
-                "[R02BI3AF0E] restore unproven reason={}",
-                HpetEnableError::CounterStalled.reason()
-            );
-            crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-            return Err(HpetEnableError::CounterStalled);
-        }
-        crate::serial_println!(
-            "[R02BI3AF0E] restore unproven reason={}",
-            HpetEnableError::CounterStalled.reason()
+        return f0e_restore_once(
+            &mut model,
+            hpet,
+            config_before,
+            false,
+            HpetEnableError::CounterStalled,
         );
-        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-        return Err(HpetEnableError::CounterStalled);
     }
-    model.mark_progress().ok();
+    let _ = model.mark_progress();
     crate::serial_println!("[R02BI3AF0E] HPET counter progress observed");
 
-    // Store 2/2: restore exact snapshot
-    #[cfg(not(feature = "r02b-i3af0e-restore-write-ignored"))]
-    hpet.write_config_reg(config_before);
-    #[cfg(feature = "r02b-i3af0e-restore-write-ignored")]
-    {
-        // skip restore store
-    }
-    crate::serial_println!("[R02BI3AF0E] HPET original configuration restored");
-    model.mark_restore_written().ok();
-
-    let after_restore = hpet.read_config_reg();
-    #[cfg(feature = "r02b-i3af0e-restore-readback-mismatch")]
-    let after_restore = !config_before;
-
-    if after_restore != config_before {
-        crate::serial_println!(
-            "[R02BI3AF0E] restore unproven reason={}",
-            HpetEnableError::RestoreReadbackMismatch {
-                expected: config_before,
-                observed: after_restore
-            }
-            .reason()
-        );
-        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-        return Err(HpetEnableError::RestoreReadbackMismatch {
-            expected: config_before,
-            observed: after_restore,
-        });
-    }
-    model.check_restore_readback(after_restore).map_err(|e| {
-        crate::serial_println!("[R02BI3AF0E] restore unproven reason={}", e.reason());
-        crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
-        e
-    })?;
-    crate::serial_println!("[R02BI3AF0E] HPET restore readback passed");
+    f0e_restore_once(
+        &mut model,
+        hpet,
+        config_before,
+        true,
+        HpetEnableError::AlreadyTerminal,
+    )?;
     crate::serial_println!("[R02BI3AF0E] temporary enable protocol passed");
     Ok(())
 }

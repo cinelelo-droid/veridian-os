@@ -56,7 +56,10 @@ pub enum HpetEnableState {
     RestoreReadbackPassed = 11,
     Restored = 12,
     PreInitRejectedNoWrite = 13,
-    PreInitRejectedRestoreUnproven = 14,
+    /// Operational failure after enable, but restore readback proved config_before.
+    PreInitRejectedRestored = 14,
+    /// Restore store/readback did not re-establish config_before.
+    PreInitRejectedRestoreUnproven = 15,
 }
 
 impl HpetEnableState {
@@ -76,6 +79,7 @@ impl HpetEnableState {
             Self::RestoreReadbackPassed => "RestoreReadbackPassed",
             Self::Restored => "Restored",
             Self::PreInitRejectedNoWrite => "PreInitRejectedNoWrite",
+            Self::PreInitRejectedRestored => "PreInitRejectedRestored",
             Self::PreInitRejectedRestoreUnproven => "PreInitRejectedRestoreUnproven",
         }
     }
@@ -95,6 +99,10 @@ impl HpetEnableState {
                 | (Self::CounterProgressObserved, Self::RestoreWritten)
                 | (Self::RestoreWritten, Self::RestoreReadbackPassed)
                 | (Self::RestoreReadbackPassed, Self::Restored)
+                // Post-enable recovery may restore from several post-enable states.
+                | (Self::EnableWritten, Self::RestoreWritten)
+                | (Self::EnableReadbackPassed, Self::RestoreWritten)
+                | (Self::CounterProgressObserved, Self::RestoreWritten)
         )
     }
 
@@ -107,6 +115,7 @@ impl HpetEnableState {
                 | Self::RestoreWritten
                 | Self::RestoreReadbackPassed
                 | Self::Restored
+                | Self::PreInitRejectedRestored
                 | Self::PreInitRejectedRestoreUnproven
         )
     }
@@ -116,6 +125,7 @@ impl HpetEnableState {
             self,
             Self::Restored
                 | Self::PreInitRejectedNoWrite
+                | Self::PreInitRejectedRestored
                 | Self::PreInitRejectedRestoreUnproven
         )
     }
@@ -144,6 +154,21 @@ pub enum HpetEnableError {
         expected: u64,
         observed: u64,
     },
+    /// Operational failure after enable; HPET restore was verified bit-for-bit.
+    RejectedAfterVerifiedRestore {
+        original_reason: &'static str,
+    },
+    /// Restore could not be proven after enable.
+    RestoreUnproven {
+        original_reason: &'static str,
+        restore_reason: &'static str,
+    },
+    RestoreAlreadyAttempted,
+    EnableNotWritten,
+    /// Host/model: PM duration conversion failed after enable store.
+    DeadlineConversionFailed,
+    /// Host/model: PM deadline construction failed after enable store.
+    DeadlineCreationFailed,
     FaultInjected(&'static str),
     NotBspExclusive,
     InterruptsEnabled,
@@ -164,9 +189,23 @@ impl HpetEnableError {
             Self::CounterStalled => "hpet-counter-stalled",
             Self::CounterInconsistent => "hpet-counter-inconsistent",
             Self::RestoreReadbackMismatch { .. } => "restore-readback-mismatch",
+            Self::RejectedAfterVerifiedRestore { .. } => "rejected-after-verified-restore",
+            Self::RestoreUnproven { .. } => "restore-unproven",
+            Self::RestoreAlreadyAttempted => "restore-already-attempted",
+            Self::EnableNotWritten => "enable-not-written",
+            Self::DeadlineConversionFailed => "deadline-conversion-failed",
+            Self::DeadlineCreationFailed => "deadline-creation-failed",
             Self::FaultInjected(_) => "fault-injected",
             Self::NotBspExclusive => "not-bsp-exclusive",
             Self::InterruptsEnabled => "interrupts-enabled",
+        }
+    }
+
+    pub const fn original_reason(self) -> &'static str {
+        match self {
+            Self::RejectedAfterVerifiedRestore { original_reason } => original_reason,
+            Self::RestoreUnproven { original_reason, .. } => original_reason,
+            other => other.reason(),
         }
     }
 }
@@ -211,6 +250,8 @@ pub struct FakeHpetRegs {
     pub force_restore_readback: Option<u64>,
     pub counter_sequence: heapless::Vec<u64, 16>,
     pub counter_index: usize,
+    /// Host fault: force `CounterObservation::Backwards` on the progress path.
+    pub inject_counter_backwards: bool,
 }
 
 impl FakeHpetRegs {
@@ -231,6 +272,7 @@ impl FakeHpetRegs {
             force_restore_readback: None,
             counter_sequence: heapless::Vec::new(),
             counter_index: 0,
+            inject_counter_backwards: false,
         }
     }
 
@@ -300,6 +342,10 @@ pub struct FakePmWatchdog {
     pub now: u32,
     pub step: u32,
     pub ready: bool,
+    /// Inject post-enable duration conversion failure.
+    pub fail_duration_conversion: bool,
+    /// Inject post-enable deadline construction failure.
+    pub fail_deadline_create: bool,
 }
 
 impl FakePmWatchdog {
@@ -309,6 +355,8 @@ impl FakePmWatchdog {
             now: 1000,
             step: 100,
             ready: true,
+            fail_duration_conversion: false,
+            fail_deadline_create: false,
         }
     }
 
@@ -318,6 +366,8 @@ impl FakePmWatchdog {
             now: 0,
             step: 0,
             ready: false,
+            fail_duration_conversion: false,
+            fail_deadline_create: false,
         }
     }
 
@@ -333,12 +383,18 @@ impl FakePmWatchdog {
         if !self.ready {
             return Err(HpetEnableError::WatchdogUnavailable);
         }
-        let ticks = micros_to_ticks(micros).map_err(|_| HpetEnableError::WatchdogUnavailable)?;
+        if self.fail_duration_conversion {
+            return Err(HpetEnableError::DeadlineConversionFailed);
+        }
+        let ticks = micros_to_ticks(micros).map_err(|_| HpetEnableError::DeadlineConversionFailed)?;
         if ticks == 0 {
-            return Err(HpetEnableError::WatchdogUnavailable);
+            return Err(HpetEnableError::DeadlineConversionFailed);
+        }
+        if self.fail_deadline_create {
+            return Err(HpetEnableError::DeadlineCreationFailed);
         }
         deadline_after_ticks(self.read(), ticks, self.width)
-            .map_err(|_| HpetEnableError::WatchdogUnavailable)
+            .map_err(|_| HpetEnableError::DeadlineCreationFailed)
     }
 
     pub fn expired(&self, deadline: PmDeadline) -> bool {
@@ -354,6 +410,8 @@ pub struct TempEnableModel {
     pub config_enabled: Option<u64>,
     pub timer_count: u8,
     pub width: CounterWidth,
+    pub enable_store_done: bool,
+    pub restore_attempted: bool,
 }
 
 impl TempEnableModel {
@@ -367,6 +425,8 @@ impl TempEnableModel {
             config_enabled: None,
             timer_count,
             width,
+            enable_store_done: false,
+            restore_attempted: false,
         })
     }
 
@@ -385,15 +445,8 @@ impl TempEnableModel {
     }
 
     fn reject_no_write(&mut self, err: HpetEnableError) -> HpetEnableError {
-        if !self.state.is_terminal() && !self.state.wrote_enable() {
+        if !self.state.is_terminal() && !self.enable_store_done {
             self.state = HpetEnableState::PreInitRejectedNoWrite;
-        }
-        err
-    }
-
-    fn reject_restore_unproven(&mut self, err: HpetEnableError) -> HpetEnableError {
-        if !self.state.is_terminal() {
-            self.state = HpetEnableState::PreInitRejectedRestoreUnproven;
         }
         err
     }
@@ -432,10 +485,7 @@ impl TempEnableModel {
         self.advance(HpetEnableState::LegacyReplacementChecked)
     }
 
-    pub fn check_timers_quiescent(
-        &mut self,
-        timer_cfgs: &[u64],
-    ) -> Result<(), HpetEnableError> {
+    pub fn check_timers_quiescent(&mut self, timer_cfgs: &[u64]) -> Result<(), HpetEnableError> {
         if timer_cfgs.len() as u8 != self.timer_count {
             return Err(self.reject_no_write(HpetEnableError::InvalidTimerCount));
         }
@@ -471,15 +521,14 @@ impl TempEnableModel {
             to: HpetEnableState::EnableWritten,
         })?;
         self.config_enabled = Some(config_with_enable(before));
+        self.enable_store_done = true;
         self.advance(HpetEnableState::EnableWritten)
     }
 
     pub fn check_enable_readback(&mut self, observed: u64) -> Result<(), HpetEnableError> {
         let expected = self.config_enabled.unwrap_or(0);
         if observed != expected {
-            return Err(self.reject_restore_unproven(
-                HpetEnableError::EnableReadbackMismatch { expected, observed },
-            ));
+            return Err(HpetEnableError::EnableReadbackMismatch { expected, observed });
         }
         self.advance(HpetEnableState::EnableReadbackPassed)
     }
@@ -488,19 +537,106 @@ impl TempEnableModel {
         self.advance(HpetEnableState::CounterProgressObserved)
     }
 
-    pub fn mark_restore_written(&mut self) -> Result<(), HpetEnableError> {
-        self.advance(HpetEnableState::RestoreWritten)
+    /// Begin the single post-enable restore. Returns `config_before` to write.
+    ///
+    /// Contract: at most one restore attempt after enable. No retries.
+    pub fn begin_restore_once(&mut self) -> Result<u64, HpetEnableError> {
+        // Prefer restore-attempted over terminal so a second call is explicit.
+        if self.restore_attempted {
+            return Err(HpetEnableError::RestoreAlreadyAttempted);
+        }
+        if self.state.is_terminal() {
+            return Err(HpetEnableError::AlreadyTerminal);
+        }
+        if !self.enable_store_done {
+            return Err(HpetEnableError::EnableNotWritten);
+        }
+        let before = self.config_before.ok_or(HpetEnableError::EnableNotWritten)?;
+        self.restore_attempted = true;
+        if self.state != HpetEnableState::RestoreWritten {
+            if self.state.can_advance_to(HpetEnableState::RestoreWritten)
+                || matches!(
+                    self.state,
+                    HpetEnableState::EnableWritten
+                        | HpetEnableState::EnableReadbackPassed
+                        | HpetEnableState::CounterProgressObserved
+                )
+            {
+                self.state = HpetEnableState::RestoreWritten;
+            } else {
+                return Err(HpetEnableError::InvalidTransition {
+                    from: self.state,
+                    to: HpetEnableState::RestoreWritten,
+                });
+            }
+        }
+        Ok(before)
     }
 
-    pub fn check_restore_readback(&mut self, observed: u64) -> Result<(), HpetEnableError> {
-        let expected = self.config_before.unwrap_or(0);
-        if observed != expected {
-            return Err(self.reject_restore_unproven(
-                HpetEnableError::RestoreReadbackMismatch { expected, observed },
-            ));
+    /// Complete restore after the single store using the observed readback.
+    ///
+    /// Exactly one readback; zero retries. Marks either:
+    /// - `Restored` (success_path + equal)
+    /// - `PreInitRejectedRestored` (operational failure + equal)
+    /// - `PreInitRejectedRestoreUnproven` (readback unequal)
+    pub fn finish_restore_readback(
+        &mut self,
+        observed: u64,
+        success_path: bool,
+        original: HpetEnableError,
+    ) -> Result<(), HpetEnableError> {
+        let before = self.config_before.ok_or(HpetEnableError::EnableNotWritten)?;
+        if observed != before {
+            self.state = HpetEnableState::PreInitRejectedRestoreUnproven;
+            let original_reason = if success_path {
+                "post-progress-restore"
+            } else {
+                original.reason()
+            };
+            return Err(HpetEnableError::RestoreUnproven {
+                original_reason,
+                restore_reason: "restore-readback-mismatch",
+            });
         }
-        self.advance(HpetEnableState::RestoreReadbackPassed)?;
-        self.advance(HpetEnableState::Restored)
+        // RestoreReadbackPassed is required before any terminal success/reject-restored.
+        self.state = HpetEnableState::RestoreReadbackPassed;
+        if success_path {
+            self.state = HpetEnableState::Restored;
+            Ok(())
+        } else {
+            self.state = HpetEnableState::PreInitRejectedRestored;
+            Err(HpetEnableError::RejectedAfterVerifiedRestore {
+                original_reason: original.reason(),
+            })
+        }
+    }
+
+    /// Central post-enable restore: confirm enable written, one store of
+    /// `config_before`, one readback, no retries, no second attempt.
+    pub fn restore_once_and_verify(
+        &mut self,
+        write_config: impl FnOnce(u64),
+        read_config: impl FnOnce() -> u64,
+        success_path: bool,
+        original: HpetEnableError,
+    ) -> Result<(), HpetEnableError> {
+        let before = self.begin_restore_once()?;
+        write_config(before);
+        let observed = read_config();
+        self.finish_restore_readback(observed, success_path, original)
+    }
+
+    /// Host/fake MMIO path: sole restore entry that mutably owns `FakeHpetRegs`.
+    pub fn restore_once_on_fake(
+        &mut self,
+        hpet: &mut FakeHpetRegs,
+        success_path: bool,
+        original: HpetEnableError,
+    ) -> Result<(), HpetEnableError> {
+        let before = self.begin_restore_once()?;
+        hpet.write_u64(REG_GENERAL_CONFIGURATION, before);
+        let observed = hpet.read_u64(REG_GENERAL_CONFIGURATION);
+        self.finish_restore_readback(observed, success_path, original)
     }
 }
 
@@ -516,6 +652,12 @@ pub fn observe_hpet_progress_under_pm_fake(
     // Bound host simulation steps far below any claim of fixed-poll timeout.
     // Termination is still deadline-driven via FakePmWatchdog.expired.
     for _ in 0..10_000 {
+        if hpet.inject_counter_backwards {
+            // Models the production Backwards arm; pure observe_counter_pair
+            // reports modular wrap for curr < prev, so host injects the fault.
+            let _ = CounterObservation::Backwards;
+            return Err(HpetEnableError::CounterInconsistent);
+        }
         hpet.advance_counter_seq();
         pm.tick();
         let curr = hpet.read_u64(REG_MAIN_COUNTER) & width.mask();
@@ -537,10 +679,10 @@ pub fn observe_hpet_progress_under_pm_fake(
     Err(HpetEnableError::CounterStalled)
 }
 
-/// Run full pure transaction against fakes (host).
-pub fn run_temp_enable_model(
+/// Advance pure model through preconditions and the single enable store.
+pub fn run_through_enable(
     hpet: &mut FakeHpetRegs,
-    pm: &mut FakePmWatchdog,
+    pm_ready: bool,
 ) -> Result<TempEnableModel, HpetEnableError> {
     let timer_count = hpet.timer_cfgs.len() as u8;
     let mut m = TempEnableModel::new(timer_count, hpet.width)?;
@@ -551,26 +693,62 @@ pub fn run_temp_enable_model(
     m.check_legacy()?;
     let cfgs: heapless::Vec<u64, 32> = hpet.timer_cfgs.clone();
     m.check_timers_quiescent(&cfgs)?;
-    m.mark_watchdog_ready(pm.ready)?;
+    m.mark_watchdog_ready(pm_ready)?;
     m.mark_enable_written()?;
     let enabled = m.config_enabled.unwrap();
     hpet.write_u64(REG_GENERAL_CONFIGURATION, enabled);
+    Ok(m)
+}
+
+/// Run full pure transaction against fakes (host).
+///
+/// After the enable store, every failure path goes through
+/// [`TempEnableModel::restore_once_on_fake`] (the centralized restore).
+pub fn run_temp_enable_model(
+    hpet: &mut FakeHpetRegs,
+    pm: &mut FakePmWatchdog,
+) -> Result<TempEnableModel, HpetEnableError> {
+    let mut m = run_through_enable(hpet, pm.ready)?;
+
     let rb = hpet.read_u64(REG_GENERAL_CONFIGURATION);
     if let Err(e) = m.check_enable_readback(rb) {
-        // Explicit restore attempt after enable-path failure.
-        if let Some(before) = m.config_before {
-            hpet.write_u64(REG_GENERAL_CONFIGURATION, before);
-        }
-        return Err(e);
+        return m.restore_once_on_fake(hpet, false, e).map(|_| m);
     }
-    observe_hpet_progress_under_pm_fake(hpet, pm, PROGRESS_TIMEOUT_MICROS)?;
+
+    if let Err(e) = observe_hpet_progress_under_pm_fake(hpet, pm, PROGRESS_TIMEOUT_MICROS) {
+        return m.restore_once_on_fake(hpet, false, e).map(|_| m);
+    }
     m.mark_progress()?;
-    let before = m.config_before.unwrap();
-    hpet.write_u64(REG_GENERAL_CONFIGURATION, before);
-    m.mark_restore_written()?;
-    let after = hpet.read_u64(REG_GENERAL_CONFIGURATION);
-    m.check_restore_readback(after)?;
+
+    m.restore_once_on_fake(hpet, true, HpetEnableError::AlreadyTerminal)?;
     Ok(m)
+}
+
+/// Post-enable operational failure with forced restore path (host).
+/// Uses the same restore helper as the full transaction.
+pub fn run_post_enable_failure_with_restore(
+    hpet: &mut FakeHpetRegs,
+    original: HpetEnableError,
+) -> Result<TempEnableModel, HpetEnableError> {
+    let mut m = run_through_enable(hpet, true)?;
+    m.restore_once_on_fake(hpet, false, original).map(|_| m)
+}
+
+/// Host helper: perform one verified-restore rejection, then reject a second restore.
+pub fn run_second_restore_rejected(hpet: &mut FakeHpetRegs) -> HpetEnableError {
+    let mut m = run_through_enable(hpet, true).expect("enable path");
+    let first = m
+        .restore_once_on_fake(hpet, false, HpetEnableError::CounterStalled)
+        .expect_err("first restore after operational failure");
+    assert!(matches!(
+        first,
+        HpetEnableError::RejectedAfterVerifiedRestore { .. }
+    ));
+    assert_eq!(m.state, HpetEnableState::PreInitRejectedRestored);
+    let stores_after_first = hpet.store_trace().len();
+    let second = m.begin_restore_once().expect_err("second restore must fail");
+    assert_eq!(hpet.store_trace().len(), stores_after_first, "no second restore store");
+    second
 }
 
 // Silence unused import warnings for pure math helpers in some cfgs.

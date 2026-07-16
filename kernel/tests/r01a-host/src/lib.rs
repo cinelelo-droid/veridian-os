@@ -3191,13 +3191,90 @@ mod r02bi3af0e_temp_enable {
     use super::r02bi3af0_hpet::CounterWidth;
     use super::fadt::PmTimerWidth;
 
-    #[test]
-    fn full_path_two_stores_only_on_config() {
-        let mut hpet = FakeHpetRegs::new_disabled(CounterWidth::Bits64, 3, 0);
+    fn progressing_hpet(config: u64) -> FakeHpetRegs {
+        let mut hpet = FakeHpetRegs::new_disabled(CounterWidth::Bits64, 3, config);
         let mut seq = heapless::Vec::new();
         let _ = seq.push(10u64);
         let _ = seq.push(20u64);
         hpet.counter_sequence = seq;
+        hpet
+    }
+
+    fn assert_only_config_stores(hpet: &FakeHpetRegs) {
+        assert!(
+            hpet.store_trace()
+                .iter()
+                .all(|(o, _)| *o == REG_GENERAL_CONFIGURATION),
+            "write surface must remain offset 0x10 only"
+        );
+        for forbidden in [0x00u64, 0x20, 0xF0, 0x100, 0x120] {
+            assert!(
+                !hpet.store_trace().iter().any(|(o, _)| *o == forbidden),
+                "forbidden store at {forbidden:#x}"
+            );
+        }
+    }
+
+    fn assert_verified_restore_rejection(
+        err: HpetEnableError,
+        hpet: &FakeHpetRegs,
+        state: HpetEnableState,
+        original: &str,
+        config_before: u64,
+    ) {
+        match err {
+            HpetEnableError::RejectedAfterVerifiedRestore { original_reason } => {
+                assert_eq!(original_reason, original);
+            }
+            other => panic!("expected RejectedAfterVerifiedRestore, got {other:?}"),
+        }
+        assert_eq!(state, HpetEnableState::PreInitRejectedRestored);
+        assert_eq!(hpet.store_trace().len(), 2, "exactly enable+restore stores");
+        assert_eq!(
+            hpet.store_trace()[0],
+            (REG_GENERAL_CONFIGURATION, config_before | CFG_ENABLE_CNF)
+        );
+        assert_eq!(
+            hpet.store_trace()[1],
+            (REG_GENERAL_CONFIGURATION, config_before)
+        );
+        assert_only_config_stores(hpet);
+        // No RestoreUnproven marker semantics in the error kind.
+        assert!(!matches!(err, HpetEnableError::RestoreUnproven { .. }));
+    }
+
+    fn assert_restore_unproven(
+        err: HpetEnableError,
+        hpet: &FakeHpetRegs,
+        state: HpetEnableState,
+        expect_enable_store: bool,
+    ) {
+        assert!(
+            matches!(err, HpetEnableError::RestoreUnproven { .. }),
+            "expected RestoreUnproven, got {err:?}"
+        );
+        assert_eq!(state, HpetEnableState::PreInitRejectedRestoreUnproven);
+        if expect_enable_store {
+            assert!(
+                hpet.store_trace()
+                    .iter()
+                    .any(|(o, v)| *o == REG_GENERAL_CONFIGURATION && (*v & CFG_ENABLE_CNF) != 0),
+                "enable store required"
+            );
+            // At most one restore store attempt (second element if present).
+            let restores = hpet
+                .store_trace()
+                .iter()
+                .filter(|(o, v)| *o == REG_GENERAL_CONFIGURATION && (*v & CFG_ENABLE_CNF) == 0)
+                .count();
+            assert!(restores <= 1, "no second restore store");
+        }
+        assert_only_config_stores(hpet);
+    }
+
+    #[test]
+    fn full_path_two_stores_only_on_config() {
+        let mut hpet = progressing_hpet(0);
         let mut pm = FakePmWatchdog::ready();
         let m = run_temp_enable_model(&mut hpet, &mut pm).unwrap();
         assert_eq!(m.state, HpetEnableState::Restored);
@@ -3205,18 +3282,14 @@ mod r02bi3af0e_temp_enable {
         assert_eq!(stores.len(), 2);
         assert_eq!(stores[0], (REG_GENERAL_CONFIGURATION, CFG_ENABLE_CNF));
         assert_eq!(stores[1], (REG_GENERAL_CONFIGURATION, 0));
-        // no stores to counter or timer cfgs
-        assert!(stores.iter().all(|(o, _)| *o == REG_GENERAL_CONFIGURATION));
+        assert_only_config_stores(&hpet);
     }
 
     #[test]
     fn rmw_preserves_reserved_bits() {
         let before = 0xA5A5_A5A4u64; // bit0 clear, bit1 clear, reserved set
-        let mut hpet = FakeHpetRegs::new_disabled(CounterWidth::Bits32, 2, before);
-        let mut seq = heapless::Vec::new();
-        let _ = seq.push(1);
-        let _ = seq.push(2);
-        hpet.counter_sequence = seq;
+        let mut hpet = progressing_hpet(before);
+        hpet.width = CounterWidth::Bits32;
         let mut pm = FakePmWatchdog::ready();
         run_temp_enable_model(&mut hpet, &mut pm).unwrap();
         assert_eq!(hpet.config, before);
@@ -3241,7 +3314,7 @@ mod r02bi3af0e_temp_enable {
     }
 
     #[test]
-    fn watchdog_unavailable_and_stall() {
+    fn watchdog_unavailable_rejects_without_store() {
         let mut hpet = FakeHpetRegs::new_disabled(CounterWidth::Bits64, 1, 0);
         let mut pm = FakePmWatchdog::unavailable();
         assert_eq!(
@@ -3249,18 +3322,189 @@ mod r02bi3af0e_temp_enable {
             HpetEnableError::WatchdogUnavailable
         );
         assert!(hpet.stores.is_empty());
+    }
 
+    #[test]
+    fn duration_conversion_fails_after_enable_verified_restore() {
+        let mut hpet = progressing_hpet(0x20);
+        let mut pm = FakePmWatchdog::ready();
+        pm.fail_duration_conversion = true;
+        // Same production transaction function used for host faults.
+        let err = run_temp_enable_model(&mut hpet, &mut pm).unwrap_err();
+        match err {
+            HpetEnableError::RejectedAfterVerifiedRestore { original_reason } => {
+                assert_eq!(original_reason, "deadline-conversion-failed");
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        assert_eq!(hpet.store_trace().len(), 2);
+        assert_eq!(
+            hpet.stores[0],
+            (REG_GENERAL_CONFIGURATION, 0x20 | CFG_ENABLE_CNF)
+        );
+        assert_eq!(hpet.stores[1], (REG_GENERAL_CONFIGURATION, 0x20));
+        assert_only_config_stores(&hpet);
+        assert_eq!(hpet.config, 0x20);
+    }
+
+    #[test]
+    fn deadline_creation_fails_after_enable_verified_restore() {
+        let mut hpet = progressing_hpet(0x40);
+        let mut pm = FakePmWatchdog::ready();
+        pm.fail_deadline_create = true;
+        let err = run_temp_enable_model(&mut hpet, &mut pm).unwrap_err();
+        match err {
+            HpetEnableError::RejectedAfterVerifiedRestore { original_reason } => {
+                assert_eq!(original_reason, "deadline-creation-failed");
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        assert_eq!(hpet.store_trace().len(), 2);
+        assert_eq!(
+            hpet.stores[0],
+            (REG_GENERAL_CONFIGURATION, 0x40 | CFG_ENABLE_CNF)
+        );
+        assert_eq!(hpet.stores[1], (REG_GENERAL_CONFIGURATION, 0x40));
+        assert_only_config_stores(&hpet);
+    }
+
+    #[test]
+    fn counter_backwards_after_enable_verified_restore() {
+        let mut hpet = progressing_hpet(0);
+        hpet.inject_counter_backwards = true;
+        let mut pm = FakePmWatchdog::ready();
+        let err = run_temp_enable_model(&mut hpet, &mut pm).unwrap_err();
+        match err {
+            HpetEnableError::RejectedAfterVerifiedRestore { original_reason } => {
+                assert_eq!(original_reason, "hpet-counter-inconsistent");
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        assert_eq!(hpet.store_trace().len(), 2);
+        assert_eq!(hpet.stores[0], (REG_GENERAL_CONFIGURATION, CFG_ENABLE_CNF));
+        assert_eq!(hpet.stores[1], (REG_GENERAL_CONFIGURATION, 0));
+        assert_only_config_stores(&hpet);
+    }
+
+    #[test]
+    fn counter_stalled_after_enable_verified_restore() {
         let mut hpet = FakeHpetRegs::new_disabled(CounterWidth::Bits32, 1, 0);
-        // constant counter sequence => stall
         let mut seq = heapless::Vec::new();
         let _ = seq.push(7u64);
         hpet.counter_sequence = seq;
         let mut pm = FakePmWatchdog::ready();
         pm.step = 10_000; // expire quickly
         let err = run_temp_enable_model(&mut hpet, &mut pm).unwrap_err();
-        assert_eq!(err, HpetEnableError::CounterStalled);
-        // enable + restore stores
-        assert!(hpet.stores.len() >= 1);
+        match err {
+            HpetEnableError::RejectedAfterVerifiedRestore { original_reason } => {
+                assert_eq!(original_reason, "hpet-counter-stalled");
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        assert_eq!(hpet.store_trace().len(), 2);
+        assert_eq!(hpet.stores[0], (REG_GENERAL_CONFIGURATION, CFG_ENABLE_CNF));
+        assert_eq!(hpet.stores[1], (REG_GENERAL_CONFIGURATION, 0));
+        assert_only_config_stores(&hpet);
+    }
+
+    #[test]
+    fn enable_readback_mismatch_verified_restore() {
+        let mut hpet = progressing_hpet(0x10);
+        hpet.force_enable_readback = Some(0x10); // not enabled value
+        let mut pm = FakePmWatchdog::ready();
+        let err = run_temp_enable_model(&mut hpet, &mut pm).unwrap_err();
+        match err {
+            HpetEnableError::RejectedAfterVerifiedRestore { original_reason } => {
+                assert_eq!(original_reason, "enable-readback-mismatch");
+            }
+            other => panic!("unexpected {other:?}"),
+        }
+        assert_eq!(hpet.store_trace().len(), 2);
+        assert_eq!(
+            hpet.stores[0],
+            (REG_GENERAL_CONFIGURATION, 0x10 | CFG_ENABLE_CNF)
+        );
+        assert_eq!(hpet.stores[1], (REG_GENERAL_CONFIGURATION, 0x10));
+        assert_only_config_stores(&hpet);
+        let _ = pm;
+    }
+
+    #[test]
+    fn operational_failure_with_verified_restore_helper() {
+        let mut hpet = progressing_hpet(0x08);
+        // Capture state via two-phase: enable then restore_once_on_fake.
+        let mut m = run_through_enable(&mut hpet, true).unwrap();
+        let err = m
+            .restore_once_on_fake(&mut hpet, false, HpetEnableError::CounterStalled)
+            .unwrap_err();
+        assert_verified_restore_rejection(
+            err,
+            &hpet,
+            m.state,
+            "hpet-counter-stalled",
+            0x08,
+        );
+        assert_eq!(hpet.config, 0x08);
+    }
+
+    #[test]
+    fn restore_write_ignored_unproven() {
+        let mut hpet = progressing_hpet(0);
+        hpet.ignore_restore_write = true;
+        let mut pm = FakePmWatchdog::ready();
+        let err = run_temp_enable_model(&mut hpet, &mut pm).unwrap_err();
+        assert!(matches!(
+            err,
+            HpetEnableError::RestoreUnproven {
+                restore_reason: "restore-readback-mismatch",
+                ..
+            }
+        ));
+        // enable + restore attempt recorded, but config remains enabled
+        assert_eq!(hpet.store_trace().len(), 2);
+        assert_eq!(hpet.config & CFG_ENABLE_CNF, CFG_ENABLE_CNF);
+        assert_only_config_stores(&hpet);
+    }
+
+    #[test]
+    fn restore_readback_mismatch_unproven() {
+        let mut hpet = progressing_hpet(0);
+        hpet.force_restore_readback = Some(0xFFFF_FFFF_FFFF_FFFF);
+        let mut pm = FakePmWatchdog::ready();
+        let err = run_temp_enable_model(&mut hpet, &mut pm).unwrap_err();
+        assert!(matches!(
+            err,
+            HpetEnableError::RestoreUnproven {
+                restore_reason: "restore-readback-mismatch",
+                ..
+            }
+        ));
+        assert_eq!(hpet.store_trace().len(), 2);
+        // Only one restore store value (second store).
+        assert_eq!(hpet.stores[1].0, REG_GENERAL_CONFIGURATION);
+        assert_only_config_stores(&hpet);
+    }
+
+    #[test]
+    fn restore_readback_forced_error_model_unproven() {
+        // Model "readback error" as forced unequal observation after restore store.
+        let mut hpet = progressing_hpet(0x4);
+        hpet.force_restore_readback = Some(0x4 | CFG_ENABLE_CNF);
+        let mut m = run_through_enable(&mut hpet, true).unwrap();
+        let err = m
+            .restore_once_on_fake(&mut hpet, false, HpetEnableError::CounterStalled)
+            .unwrap_err();
+        assert_restore_unproven(err, &hpet, m.state, true);
+    }
+
+    #[test]
+    fn second_restore_attempt_rejected_no_extra_store() {
+        let mut hpet = progressing_hpet(0);
+        let err = run_second_restore_rejected(&mut hpet);
+        assert_eq!(err, HpetEnableError::RestoreAlreadyAttempted);
+        // enable + single restore only
+        assert_eq!(hpet.store_trace().len(), 2);
+        assert_only_config_stores(&hpet);
     }
 
     #[test]
@@ -3274,6 +3518,15 @@ mod r02bi3af0e_temp_enable {
         assert!(m.check_legacy().is_ok());
         // cannot jump to enable without timers/watchdog
         assert!(m.mark_enable_written().is_err());
+        assert_eq!(HpetEnableState::PreInitRejectedNoWrite.as_str(), "PreInitRejectedNoWrite");
+        assert_eq!(
+            HpetEnableState::PreInitRejectedRestored.as_str(),
+            "PreInitRejectedRestored"
+        );
+        assert_eq!(
+            HpetEnableState::PreInitRejectedRestoreUnproven.as_str(),
+            "PreInitRejectedRestoreUnproven"
+        );
     }
 
     #[test]
@@ -3283,5 +3536,34 @@ mod r02bi3af0e_temp_enable {
         assert!(mapped_span_for_timers(3).unwrap() >= 0x148);
         assert_eq!(config_with_enable(0x10), 0x11);
         let _ = PmTimerWidth::Bits24;
+    }
+
+    /// Structural: production post-enable path has no bare `return Err` after enable store.
+    #[test]
+    fn structural_post_enable_returns_go_through_f0e_restore_once() {
+        let src = include_str!("../../../src/arch/x86_64/pre_if_hpet.rs");
+        let start = src
+            .find("pub fn run_temporary_enable_transaction")
+            .expect("transaction fn");
+        let body = &src[start..];
+        let after_enable = body
+            .split("HPET temporary enable written")
+            .nth(1)
+            .expect("enable marker");
+        assert!(
+            after_enable.contains("f0e_restore_once"),
+            "central restore helper must be used post-enable"
+        );
+        // No direct error returns after the enable store marker.
+        assert!(
+            !after_enable.contains("return Err("),
+            "post-enable must not return Err without restore_once"
+        );
+        // Model module must expose the centralized helper name.
+        let model_src = include_str!("../../../src/arch/x86_64/hpet_temp_enable.rs");
+        assert!(model_src.contains("fn restore_once_and_verify"));
+        assert!(model_src.contains("fn restore_once_on_fake"));
+        assert!(model_src.contains("PreInitRejectedRestored"));
+        assert!(model_src.contains("PreInitRejectedRestoreUnproven"));
     }
 }

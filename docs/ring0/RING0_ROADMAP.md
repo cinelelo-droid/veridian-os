@@ -251,4 +251,3 @@ before any F.0E temporary HPET enable. Contract:
 Feature `r02b-i3af0e-hpet-temp-enable` performs a BSP-only temporary ENABLE_CNF
 transaction under the F.0W PM Timer watchdog, then restores the exact config
 snapshot. No TSC frequency. Contract: `R0_2B_I3AF0E_HPET_TEMPORARY_ENABLE_CONTRACT.md`.
-
