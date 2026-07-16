@@ -472,18 +472,35 @@ impl Default for CalibrationModel {
 /// Transaction-level result for I.3A-F temporary-enable + calibration.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CalibrationTxnError {
+    /// Failure before any HPET enable store.
     PreEnable(&'static str),
+    /// Operational failure after enable; restore bit-equality proven.
     RejectedRestored(&'static str),
-    RestoreUnproven(&'static str),
+    /// Restore could not prove `config_before` (dominates any prior error).
+    RestoreUnproven {
+        original_reason: &'static str,
+        restore_reason: &'static str,
+    },
 }
 
 impl CalibrationTxnError {
     pub const fn reason(self) -> &'static str {
         match self {
-            Self::PreEnable(r) | Self::RejectedRestored(r) | Self::RestoreUnproven(r) => r,
+            Self::PreEnable(r) | Self::RejectedRestored(r) => r,
+            Self::RestoreUnproven { original_reason, .. } => original_reason,
         }
     }
+
+    pub const fn is_restore_unproven(self) -> bool {
+        matches!(self, Self::RestoreUnproven { .. })
+    }
+
+    pub const fn is_rejected_restored(self) -> bool {
+        matches!(self, Self::RejectedRestored(_))
+    }
 }
+
+
 
 /// Result of a successful HPET sample set (still provisional until restore).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

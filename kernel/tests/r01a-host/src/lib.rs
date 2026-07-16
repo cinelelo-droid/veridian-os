@@ -3541,6 +3541,80 @@ mod r02bi3af0e_temp_enable {
         let _ = PmTimerWidth::Bits24;
     }
 
+    #[test]
+    fn enable_readback_mismatch_plus_verified_restore_is_rejected_restored() {
+        let mut hpet = progressing_hpet(0x10);
+        hpet.force_enable_readback = Some(0x10); // mismatch vs enabled
+        let mut pm = FakePmWatchdog::ready();
+        let err = run_temp_enable_model(&mut hpet, &mut pm).unwrap_err();
+        match err {
+            HpetEnableError::RejectedAfterVerifiedRestore { original_reason } => {
+                assert_eq!(original_reason, "enable-readback-mismatch");
+            }
+            other => panic!("expected RejectedAfterVerifiedRestore, got {other:?}"),
+        }
+        assert_eq!(hpet.store_trace().len(), 2);
+        assert!(!matches!(err, HpetEnableError::RestoreUnproven { .. }));
+        assert_only_config_stores(&hpet);
+    }
+
+    #[test]
+    fn enable_readback_mismatch_plus_restore_failure_is_restore_unproven() {
+        // Same production model path: enable → operational → restore_once_on_fake.
+        let mut hpet = progressing_hpet(0x20);
+        hpet.force_enable_readback = Some(0x20);
+        // After enable store, force restore readback unequal.
+        hpet.force_restore_readback = Some(0xFFFF);
+        let mut m = run_through_enable(&mut hpet, true).unwrap();
+        // Simulate enable-readback mismatch as the operational error.
+        let op = HpetEnableError::EnableReadbackMismatch {
+            expected: 0x21,
+            observed: 0x20,
+        };
+        let restore = m.restore_once_on_fake(&mut hpet, false, op);
+        let classified = classify_post_enable_restore(restore, op);
+        assert!(matches!(
+            classified,
+            HpetEnableError::RestoreUnproven {
+                original_reason: "enable-readback-mismatch",
+                restore_reason: "restore-readback-mismatch",
+            }
+        ));
+        assert_eq!(m.state, HpetEnableState::PreInitRejectedRestoreUnproven);
+        // enable + single restore attempt
+        assert_eq!(hpet.store_trace().len(), 2);
+        assert_only_config_stores(&hpet);
+        // No second restore
+        assert!(matches!(
+            m.begin_restore_once().unwrap_err(),
+            HpetEnableError::RestoreAlreadyAttempted | HpetEnableError::AlreadyTerminal
+        ));
+        assert_eq!(hpet.store_trace().len(), 2);
+    }
+
+    #[test]
+    fn classify_never_promotes_unproven_to_rejected_restored() {
+        let op = HpetEnableError::CounterStalled;
+        let unproven = Err(HpetEnableError::RestoreUnproven {
+            original_reason: "ignored",
+            restore_reason: "restore-readback-mismatch",
+        });
+        let c = classify_post_enable_restore(unproven, op);
+        assert!(matches!(c, HpetEnableError::RestoreUnproven { .. }));
+        assert!(!matches!(c, HpetEnableError::RejectedAfterVerifiedRestore { .. }));
+
+        let verified = Err(HpetEnableError::RejectedAfterVerifiedRestore {
+            original_reason: "ignored",
+        });
+        let c = classify_post_enable_restore(verified, op);
+        assert!(matches!(
+            c,
+            HpetEnableError::RejectedAfterVerifiedRestore {
+                original_reason: "hpet-counter-stalled"
+            }
+        ));
+    }
+
     /// Structural: production post-enable path has no bare `return Err` after enable store.
     #[test]
     fn structural_post_enable_returns_go_through_f0e_restore_once() {
@@ -3573,6 +3647,19 @@ mod r02bi3af0e_temp_enable {
         assert!(model_src.contains("fn restore_once_on_fake"));
         assert!(model_src.contains("PreInitRejectedRestored"));
         assert!(model_src.contains("PreInitRejectedRestoreUnproven"));
+        assert!(model_src.contains("fn classify_post_enable_restore"));
+
+        // I.3A-F temporary-enable path must not discard restore with `let _ = f0e_restore_once`.
+        let i3af_src = include_str!("../../../src/arch/x86_64/pre_if_hpet.rs");
+        let i3af_start = i3af_src
+            .find("pub fn run_with_temporarily_enabled")
+            .expect("i3af txn");
+        let i3af_body = &i3af_src[i3af_start..];
+        assert!(
+            !i3af_body.contains("let _ = f0e_restore_once"),
+            "must not discard f0e_restore_once result"
+        );
+        assert!(i3af_body.contains("i3af_classify_restore"));
     }
 }
 

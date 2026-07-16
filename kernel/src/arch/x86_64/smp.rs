@@ -321,10 +321,14 @@ fn select_bootstrap_clock_hpet_fallback() -> Result<BootstrapClock, ClockError> 
             crate::serial_println!("[R02BI3AF] calibration protocol passed");
             Ok(BootstrapClock::from_selected(selected))
         }
-        Err(CalibrationTxnError::RestoreUnproven(r)) => {
+        Err(CalibrationTxnError::RestoreUnproven {
+            original_reason,
+            restore_reason,
+        }) => {
             crate::serial_println!(
-                "[R02BI3AF] calibration restore unproven reason={}; BSP-only before INIT",
-                r
+                "[R02BI3AF] calibration restore unproven original_reason={} restore_reason={}; BSP-only before INIT",
+                original_reason,
+                restore_reason
             );
             Err(ClockError::CalibrationFailed)
         }

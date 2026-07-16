@@ -640,6 +640,46 @@ impl TempEnableModel {
     }
 }
 
+/// Classify a single restore helper result after a post-enable operational failure.
+///
+/// Never discards the restore outcome:
+/// - verified restore → `RejectedAfterVerifiedRestore { original_reason }`
+/// - unproven restore → `RestoreUnproven` (dominates the operational error)
+pub fn classify_post_enable_restore(
+    restore: Result<(), HpetEnableError>,
+    original: HpetEnableError,
+) -> HpetEnableError {
+    let original_reason = original.reason();
+    match restore {
+        // Failure-path restore returns RejectedAfterVerifiedRestore when equality holds.
+        Ok(()) | Err(HpetEnableError::RejectedAfterVerifiedRestore { .. }) => {
+            HpetEnableError::RejectedAfterVerifiedRestore { original_reason }
+        }
+        Err(HpetEnableError::RestoreUnproven {
+            restore_reason, ..
+        }) => HpetEnableError::RestoreUnproven {
+            original_reason,
+            restore_reason,
+        },
+        Err(e) => HpetEnableError::RestoreUnproven {
+            original_reason,
+            restore_reason: e.reason(),
+        },
+    }
+}
+
+/// Host model of the I.3A-F post-enable failure path:
+/// enable store → operational error → single restore attempt → classified terminal.
+pub fn run_post_enable_op_then_restore(
+    hpet: &mut FakeHpetRegs,
+    operational: HpetEnableError,
+) -> (HpetEnableError, HpetEnableState, usize) {
+    let mut m = run_through_enable(hpet, true).expect("enable path");
+    let restore = m.restore_once_on_fake(hpet, false, operational);
+    let classified = classify_post_enable_restore(restore, operational);
+    (classified, m.state, hpet.store_trace().len())
+}
+
 /// Observe HPET progress under a fake PM deadline (host).
 pub fn observe_hpet_progress_under_pm_fake(
     hpet: &mut FakeHpetRegs,

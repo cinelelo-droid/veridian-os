@@ -1454,12 +1454,9 @@ where
 
     let after_enable = hpet.read_config_reg();
     if let Err(e) = model.check_enable_readback(after_enable) {
-        let _ = f0e_restore_once(&mut model, hpet, config_before, false, e);
-        crate::serial_println!(
-            "[R02BI3AF] calibration rejected reason={} restore=verified; BSP-only before INIT",
-            e.reason()
-        );
-        return Err(CalibrationTxnError::RejectedRestored(e.reason()));
+        // Must not discard restore: classify from the helper result only.
+        let restore = f0e_restore_once(&mut model, hpet, config_before, false, e);
+        return Err(i3af_classify_restore(restore, e.reason()));
     }
     crate::serial_println!("[R02BI3AF0E] HPET temporary enable readback passed");
 
@@ -1467,27 +1464,10 @@ where
     let provisional = match consumer(hpet, pm) {
         Ok(v) => v,
         Err(e) => {
-            // Preserve the calibration reason through restore; F.0E helper only
-            // needs a static reason string for RejectedAfterVerifiedRestore.
             let cal_reason = e.reason();
             let mapped = HpetEnableError::FaultInjected(cal_reason);
-            match f0e_restore_once(&mut model, hpet, config_before, false, mapped) {
-                Ok(())
-                | Err(HpetEnableError::RejectedAfterVerifiedRestore { .. }) => {
-                    crate::serial_println!(
-                        "[R02BI3AF] calibration rejected reason={} restore=verified; BSP-only before INIT",
-                        cal_reason
-                    );
-                    return Err(CalibrationTxnError::RejectedRestored(cal_reason));
-                }
-                Err(_) => {
-                    crate::serial_println!(
-                        "[R02BI3AF] calibration restore unproven reason={}; BSP-only before INIT",
-                        cal_reason
-                    );
-                    return Err(CalibrationTxnError::RestoreUnproven(cal_reason));
-                }
-            }
+            let restore = f0e_restore_once(&mut model, hpet, config_before, false, mapped);
+            return Err(i3af_classify_restore(restore, cal_reason));
         }
     };
 
@@ -1503,22 +1483,70 @@ where
             crate::serial_println!("[R02BI3AF] HPET configuration restore verified");
             Ok(provisional)
         }
-        Err(HpetEnableError::RestoreUnproven { .. }) | Err(_) => {
-            #[cfg(feature = "r02b-i3af-restore-unproven")]
-            {
-                crate::serial_println!(
-                    "[R02BI3AF] calibration restore unproven reason=restore-readback-mismatch; BSP-only before INIT"
-                );
-                return Err(CalibrationTxnError::RestoreUnproven(
-                    "restore-readback-mismatch",
-                ));
+        Err(HpetEnableError::RestoreUnproven {
+            original_reason,
+            restore_reason,
+        }) => {
+            crate::serial_println!(
+                "[R02BI3AF] calibration restore unproven reason={}; BSP-only before INIT",
+                restore_reason
+            );
+            Err(CalibrationTxnError::RestoreUnproven {
+                original_reason,
+                restore_reason,
+            })
+        }
+        Err(e) => {
+            crate::serial_println!(
+                "[R02BI3AF] calibration restore unproven reason={}; BSP-only before INIT",
+                e.reason()
+            );
+            Err(CalibrationTxnError::RestoreUnproven {
+                original_reason: "post-progress-restore",
+                restore_reason: e.reason(),
+            })
+        }
+    }
+}
+
+/// Map a single `f0e_restore_once` result after a post-enable operational error.
+/// `RestoreUnproven` always dominates; never claim verified restore without proof.
+#[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+fn i3af_classify_restore(
+    restore: Result<(), crate::arch::x86_64::hpet_temp_enable::HpetEnableError>,
+    original_reason: &'static str,
+) -> crate::arch::x86_64::tsc_hpet_calibration::CalibrationTxnError {
+    use crate::arch::x86_64::hpet_temp_enable::HpetEnableError;
+    use crate::arch::x86_64::tsc_hpet_calibration::CalibrationTxnError;
+
+    match restore {
+        Ok(()) | Err(HpetEnableError::RejectedAfterVerifiedRestore { .. }) => {
+            crate::serial_println!(
+                "[R02BI3AF] calibration rejected reason={} restore=verified; BSP-only before INIT",
+                original_reason
+            );
+            CalibrationTxnError::RejectedRestored(original_reason)
+        }
+        Err(HpetEnableError::RestoreUnproven {
+            restore_reason, ..
+        }) => {
+            crate::serial_println!(
+                "[R02BI3AF] calibration restore unproven reason={}; BSP-only before INIT",
+                restore_reason
+            );
+            CalibrationTxnError::RestoreUnproven {
+                original_reason,
+                restore_reason,
             }
-            #[cfg(not(feature = "r02b-i3af-restore-unproven"))]
-            {
-                crate::serial_println!(
-                    "[R02BI3AF] calibration restore unproven reason=restore-failed; BSP-only before INIT"
-                );
-                Err(CalibrationTxnError::RestoreUnproven("restore-failed"))
+        }
+        Err(e) => {
+            crate::serial_println!(
+                "[R02BI3AF] calibration restore unproven reason={}; BSP-only before INIT",
+                e.reason()
+            );
+            CalibrationTxnError::RestoreUnproven {
+                original_reason,
+                restore_reason: e.reason(),
             }
         }
     }
