@@ -238,3 +238,11 @@ and exposes a read-only calibration source candidate when firmware has already
 enabled the main counter. No TSC calibration, no HPET writes, no PIT, no INIT
 side effects. Contract: `R0_2B_I3AF0_HPET_PREREQUISITE_CONTRACT.md`.
 
+## R0.2B-I.3A-F.0W: ACPI PM Timer watchdog
+
+Feature `r02b-i3af0w-pm-timer` parses FADT, freezes a PM Timer descriptor
+(SystemIO or SystemMemory), and establishes a read-only pre-IF watchdog with
+architectural frequency 3 579 545 Hz and 24/32-bit modular deadlines. Required
+before any F.0E temporary HPET enable. Contract:
+`R0_2B_I3AF0W_PM_TIMER_WATCHDOG_CONTRACT.md`.
+

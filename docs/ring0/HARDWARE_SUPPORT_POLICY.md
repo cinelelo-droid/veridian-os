@@ -41,7 +41,7 @@ Definir suporte global como matriz de evidência, não como o computador de dese
 
 - Desenvolvimento: AMD Ryzen 5 7500F em Windows; SVM tem log histórico, não reprodução atual.
 - VMX não é testável nessa CPU AMD; hardware Intel é **Unknown**.
-- `kernel/src/acpi/mod.rs` implementa MADT e HPET (F.0 descriptor-only); FADT/SRAT ainda ausentes.
+- `kernel/src/acpi/mod.rs` implementa MADT, HPET (F.0) e FADT/PM Timer (F.0W); SRAT ainda ausente.
 - AP bootstrap assume CPUs 1–3 e trampoline `0x8000`: `kernel/src/arch/x86_64/smp.rs:250-347`.
 - x2APIC, MSI/MSI-X e interrupt remapping são Missing.
 - Boot sem IOMMU pode existir; passthrough continua desativado.
@@ -64,6 +64,8 @@ backend faults in OVMF before the kernel. PIT remains unsupported as a
 calibration source. HPET is a **read-only F.0 calibration prerequisite**
 (see `R0_2B_I3AF0_HPET_PREREQUISITE_CONTRACT.md`): discovery, narrow MMIO,
 firmware-enabled counter observation. It is not yet a TSC frequency claim.
+ACPI PM Timer is a **read-only F.0W watchdog** (`R0_2B_I3AF0W_PM_TIMER_WATCHDOG_CONTRACT.md`)
+with fixed frequency 3 579 545 Hz; required before any temporary HPET enable.
 
 External WSL/KVM evidence refines this boundary without changing it: KVM and
 guest-visible invtsc are usable with `-cpu host,migratable=off`, but the

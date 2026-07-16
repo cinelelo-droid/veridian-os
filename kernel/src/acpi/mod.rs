@@ -2,6 +2,7 @@
 
 #[cfg(feature = "iommu")]
 pub mod dmar;
+pub mod fadt;
 pub mod hpet;
 #[cfg(feature = "iommu")]
 pub mod ivrs;
@@ -13,6 +14,7 @@ pub mod sdt;
 use heapless::Vec;
 use veridian_shared::BootInfo;
 
+use self::fadt::PmTimerDescriptor;
 use self::hpet::HpetDescriptor;
 use self::mcfg::McfgTable;
 use self::rsdp::RsdpInfo;
@@ -30,6 +32,7 @@ pub enum AcpiError {
     InvalidDmar,
     InvalidIvrs,
     InvalidHpet,
+    InvalidFadt,
     MissingMcfg,
     Unsupported,
     AddressOverflow,
@@ -48,6 +51,8 @@ pub struct AcpiTables {
     /// Immutable HPET descriptor when the table is present and valid.
     /// `None` means absent or invalid; distinguished via probe logs.
     pub hpet: Option<HpetDescriptor>,
+    /// Immutable ACPI PM Timer descriptor from FADT when valid.
+    pub pm_timer: Option<PmTimerDescriptor>,
 }
 
 pub fn probe(boot_info: &'static BootInfo) -> Result<AcpiTables, AcpiError> {
@@ -73,6 +78,7 @@ pub fn probe(boot_info: &'static BootInfo) -> Result<AcpiTables, AcpiError> {
     let dmar = find_table(&entries, Signature::DMAR);
     let ivrs = find_table(&entries, Signature::IVRS);
     let hpet_desc = find_table(&entries, Signature::HPET);
+    let fadt_desc = find_table(&entries, Signature::FACP);
 
     let mcfg = match mcfg_desc {
         Some(desc) => {
@@ -89,6 +95,7 @@ pub fn probe(boot_info: &'static BootInfo) -> Result<AcpiTables, AcpiError> {
     log_table_presence("IVRS", ivrs);
     log_table_presence("APIC", madt);
     log_table_presence("HPET", hpet_desc);
+    log_table_presence("FACP", fadt_desc);
 
     // Parse HPET into an immutable descriptor. The parser never maps MMIO.
     // Invalid tables yield None plus a diagnostic; they do not abort ACPI probe.
@@ -111,6 +118,26 @@ pub fn probe(boot_info: &'static BootInfo) -> Result<AcpiTables, AcpiError> {
         None => None,
     };
 
+    // Parse FADT PM Timer block (read-only descriptor). No I/O / MMIO here.
+    let pm_timer = match fadt_desc {
+        Some(desc) => match parse_pm_timer_descriptor(desc) {
+            Ok(descriptor) => {
+                crate::serial_println!(
+                    "[ACPI] PM timer descriptor frozen space={:?} addr={:#x} width={}",
+                    descriptor.address_space,
+                    descriptor.address,
+                    descriptor.width.bits()
+                );
+                Some(descriptor)
+            }
+            Err(err) => {
+                crate::serial_println!("[ACPI] FADT/PM timer invalid: {:?}", err);
+                None
+            }
+        },
+        None => None,
+    };
+
     Ok(AcpiTables {
         rsdp,
         root,
@@ -120,6 +147,7 @@ pub fn probe(boot_info: &'static BootInfo) -> Result<AcpiTables, AcpiError> {
         dmar,
         ivrs,
         hpet,
+        pm_timer,
     })
 }
 
@@ -129,6 +157,17 @@ fn parse_hpet_descriptor(desc: SdtDescriptor) -> Result<HpetDescriptor, AcpiErro
     }
     let bytes = sdt::table_bytes(&desc).map_err(|_| AcpiError::InvalidHpet)?;
     hpet::parse_hpet_table(bytes).map_err(|_| AcpiError::InvalidHpet)
+}
+
+fn parse_pm_timer_descriptor(desc: SdtDescriptor) -> Result<PmTimerDescriptor, AcpiError> {
+    if desc.signature != Signature::FACP {
+        return Err(AcpiError::InvalidFadt);
+    }
+    let bytes = sdt::table_bytes(&desc).map_err(|_| AcpiError::InvalidFadt)?;
+    fadt::parse_fadt_pm_timer(bytes).map_err(|err| {
+        crate::serial_println!("[ACPI] FADT PM timer parse error: {:?}", err);
+        AcpiError::InvalidFadt
+    })
 }
 
 #[cfg(feature = "pci")]

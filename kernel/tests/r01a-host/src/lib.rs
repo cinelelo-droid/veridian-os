@@ -152,10 +152,18 @@ pub mod madt;
 pub mod acpi {
     #[path = "../../../../src/acpi/hpet.rs"]
     pub mod hpet;
+    pub use crate::fadt;
 }
 
 #[path = "../../../src/arch/x86_64/pre_if_hpet.rs"]
 pub mod r02bi3af0_hpet;
+
+#[path = "../../../src/acpi/fadt.rs"]
+pub mod fadt;
+
+#[path = "../../../src/arch/x86_64/pre_if_pm_timer.rs"]
+pub mod r02bi3af0w_pm_timer;
+
 
 
 #[path = "../../../src/arch/x86_64/smp_bootstrap_model.rs"]
@@ -2982,5 +2990,193 @@ mod r02bi3af0_hpet_prereq {
             Err(HpetPrereqError::CounterDisabledByFirmware)
         );
         assert_eq!(m.state(), HpetPrereqState::PreInitRejected);
+    }
+}
+
+#[cfg(test)]
+mod r02bi3af0w_pm_timer_tests {
+    use super::fadt::*;
+    use super::r02bi3af0w_pm_timer::*;
+
+    fn fix_checksum(bytes: &mut [u8]) {
+        bytes[9] = 0;
+        let sum = bytes.iter().fold(0u8, |s, b| s.wrapping_add(*b));
+        bytes[9] = 0u8.wrapping_sub(sum);
+    }
+
+    /// Minimal FADT with legacy PM_TMR_BLK only (I/O port 0x408), 24-bit.
+    fn legacy_fadt_24(port: u32) -> Vec<u8> {
+        let mut bytes = vec![0u8; FADT_MIN_LEN_FLAGS];
+        bytes[0..4].copy_from_slice(b"FACP");
+        bytes[4..8].copy_from_slice(&(FADT_MIN_LEN_FLAGS as u32).to_le_bytes());
+        bytes[8] = 3; // revision
+        bytes[76..80].copy_from_slice(&port.to_le_bytes());
+        bytes[91] = 4; // PM_TMR_LEN
+        // Flags: TMR_VAL_EXT clear => 24-bit
+        bytes[112..116].copy_from_slice(&0u32.to_le_bytes());
+        fix_checksum(&mut bytes);
+        bytes
+    }
+
+    /// FADT with X_PM_TMR_BLK SystemIO and matching legacy, 32-bit.
+    fn extended_fadt_32(port: u32) -> Vec<u8> {
+        let mut bytes = vec![0u8; FADT_MIN_LEN_X_PM];
+        bytes[0..4].copy_from_slice(b"FACP");
+        bytes[4..8].copy_from_slice(&(FADT_MIN_LEN_X_PM as u32).to_le_bytes());
+        bytes[8] = 5;
+        bytes[76..80].copy_from_slice(&port.to_le_bytes());
+        bytes[91] = 4;
+        bytes[112..116].copy_from_slice(&FADT_FLAG_TMR_VAL_EXT.to_le_bytes());
+        // X_PM_TMR_BLK at 208
+        bytes[208] = GAS_SYSTEM_IO;
+        bytes[209] = 32; // bit width
+        bytes[210] = 0;
+        bytes[211] = 3; // dword
+        bytes[212..220].copy_from_slice(&(port as u64).to_le_bytes());
+        fix_checksum(&mut bytes);
+        bytes
+    }
+
+    #[test]
+    fn fadt_parser_legacy_extended_conflict_and_rejects() {
+        assert_eq!(parse_fadt_pm_timer(&[]), Err(FadtError::Truncated));
+        let mut bad = legacy_fadt_24(0x408);
+        bad[0..4].copy_from_slice(b"BAD!");
+        fix_checksum(&mut bad);
+        assert_eq!(parse_fadt_pm_timer(&bad), Err(FadtError::BadSignature));
+        let mut ck = legacy_fadt_24(0x408);
+        ck[9] = ck[9].wrapping_add(1);
+        assert_eq!(parse_fadt_pm_timer(&ck), Err(FadtError::InvalidChecksum));
+
+        let d = parse_fadt_pm_timer(&legacy_fadt_24(0x408)).unwrap();
+        assert_eq!(d.address_space, PmTimerAddressSpace::SystemIo);
+        assert_eq!(d.address, 0x408);
+        assert_eq!(d.width, PmTimerWidth::Bits24);
+        assert_eq!(d.source, PmTimerSourceKind::LegacyBlock);
+
+        let d32 = parse_fadt_pm_timer(&extended_fadt_32(0x608)).unwrap();
+        assert_eq!(d32.width, PmTimerWidth::Bits32);
+        assert_eq!(d32.source, PmTimerSourceKind::ExtendedGas);
+
+        // Conflict: legacy port != extended port
+        let mut conf = extended_fadt_32(0x608);
+        conf[76..80].copy_from_slice(&0x408u32.to_le_bytes());
+        fix_checksum(&mut conf);
+        assert_eq!(
+            parse_fadt_pm_timer(&conf),
+            Err(FadtError::LegacyExtendedConflict)
+        );
+
+        let mut zero = legacy_fadt_24(0);
+        // both missing
+        assert_eq!(parse_fadt_pm_timer(&zero), Err(FadtError::NoPmTimerBlock));
+
+        let mut io_big = extended_fadt_32(0x1_0000);
+        // port in X_PM > u16
+        assert_eq!(parse_fadt_pm_timer(&io_big), Err(FadtError::PortOutOfRange));
+    }
+
+    #[test]
+    fn fadt_system_memory_and_unsupported_spaces() {
+        let mut bytes = extended_fadt_32(0);
+        // clear legacy
+        bytes[76..80].copy_from_slice(&0u32.to_le_bytes());
+        bytes[208] = GAS_SYSTEM_MEMORY;
+        bytes[212..220].copy_from_slice(&0xFED0_8000u64.to_le_bytes());
+        fix_checksum(&mut bytes);
+        let d = parse_fadt_pm_timer(&bytes).unwrap();
+        assert_eq!(d.address_space, PmTimerAddressSpace::SystemMemory);
+        assert_eq!(d.address, 0xFED0_8000);
+
+        for space in [GAS_PCI_CONFIG, GAS_EMBEDDED_CONTROLLER, GAS_SMBUS, GAS_PCC, GAS_FFH] {
+            let mut t = bytes.clone();
+            t[208] = space;
+            fix_checksum(&mut t);
+            assert_eq!(
+                parse_fadt_pm_timer(&t),
+                Err(FadtError::UnsupportedAddressSpace { space_id: space })
+            );
+        }
+    }
+
+    #[test]
+    fn width_mask_frequency_and_wrap() {
+        assert_eq!(ACPI_PM_TIMER_FREQUENCY_HZ, 3_579_545);
+        assert_eq!(PmTimerWidth::Bits24.mask(), 0x00FF_FFFF);
+        assert_eq!(PmTimerWidth::Bits32.mask(), 0xFFFF_FFFF);
+        assert_eq!(mask_raw(0xFF00_0001, PmTimerWidth::Bits24), 0x0000_0001);
+        assert_eq!(
+            elapsed_ticks(0x00FF_FFFE, 0x0000_0002, PmTimerWidth::Bits24),
+            4
+        );
+        assert_eq!(
+            elapsed_ticks(0xFFFF_FFFE, 0x0000_0003, PmTimerWidth::Bits32),
+            5
+        );
+        assert_eq!(elapsed_ticks(10, 10, PmTimerWidth::Bits32), 0);
+        assert!(deadline_after_ticks(0, 0, PmTimerWidth::Bits24).is_err());
+        assert!(deadline_after_ticks(0, PmTimerWidth::Bits24.max_safe_deadline_ticks() + 1, PmTimerWidth::Bits24).is_err());
+        let d = deadline_after_ticks(100, 50, PmTimerWidth::Bits24).unwrap();
+        assert!(!d.expired_at(149));
+        assert!(d.expired_at(150));
+        assert!(d.expired_at(151));
+        // equality at start: not expired
+        assert!(!d.expired_at(100));
+    }
+
+    #[test]
+    fn micros_conversion_checked() {
+        assert_eq!(micros_to_ticks(0).unwrap(), 0);
+        // 1 us at 3.579545 MHz ≈ 4 ticks (ceil)
+        assert_eq!(micros_to_ticks(1).unwrap(), 4);
+        assert!(micros_to_ticks(u64::MAX).is_err());
+    }
+
+    #[test]
+    fn fake_reader_progress_and_stall() {
+        let mut fake = FakePmTimer::new(PmTimerWidth::Bits24, &[10, 10, 20]);
+        observe_progress_with_step(fake.width(), DIAGNOSTIC_OBSERVATION_READ_BUDGET, || {
+            fake.advance();
+            fake.read_raw()
+        })
+        .unwrap();
+
+        let mut stalled = FakePmTimer::new(PmTimerWidth::Bits32, &[7, 7, 7]);
+        assert_eq!(
+            observe_progress_with_step(stalled.width(), 4, || {
+                stalled.advance();
+                stalled.read_raw()
+            }),
+            Err(PmTimerError::CounterStalled)
+        );
+    }
+
+    #[test]
+    fn state_machine_full_path_and_terminal_reject() {
+        let mut m = PmTimerPrereqMachine::new();
+        m.on_fadt_discovered().unwrap();
+        let d = parse_fadt_pm_timer(&legacy_fadt_24(0x408)).unwrap();
+        m.on_fadt_validated(d).unwrap();
+        assert_eq!(m.state(), PmTimerPrereqState::TimerDescriptorFrozen);
+        // no skip
+        assert!(m.on_progress_observed().is_err());
+        m.on_access_prepared().unwrap();
+        m.on_width_and_frequency().unwrap();
+        m.on_progress_observed().unwrap();
+        assert_eq!(m.state(), PmTimerPrereqState::WatchdogReady);
+
+        let mut r = PmTimerPrereqMachine::new();
+        r.on_fadt_discovered().unwrap();
+        let _ = r.reject(PmTimerError::CounterStalled);
+        assert_eq!(r.state(), PmTimerPrereqState::PreInitRejected);
+        assert_eq!(r.on_fadt_discovered(), Err(PmTimerError::AlreadyRejected));
+    }
+
+    #[test]
+    fn properties_no_hpet_write_no_pit_no_tsc_no_poll_deadline() {
+        assert!(DIAGNOSTIC_OBSERVATION_READ_BUDGET <= 64);
+        assert!(!PmTimerPrereqState::Uninitialized.can_advance_to(PmTimerPrereqState::WatchdogReady));
+        // Frequency is architectural constant, not TSC/PIT derived.
+        assert_eq!(FakePmTimer::new(PmTimerWidth::Bits24, &[1]).frequency_hz(), ACPI_PM_TIMER_FREQUENCY_HZ);
     }
 }

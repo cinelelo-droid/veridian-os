@@ -166,7 +166,7 @@ pub fn init(boot_info: &'static BootInfo) {
 ///
 /// `WRITABLE` is required by the current page-table mapper API only; the HPET
 /// F.0 path never writes. Supervisor-only (no USER), NX, UC+WT.
-#[cfg(feature = "r02b-i3af0-hpet")]
+#[cfg(any(feature = "r02b-i3af0-hpet", feature = "r02b-i3af0w-pm-timer"))]
 pub fn hpet_mmio_flags() -> vmm::PageFlags {
     vmm::PageFlags::PRESENT
         | vmm::PageFlags::WRITABLE
@@ -181,7 +181,7 @@ pub fn hpet_mmio_flags() -> vmm::PageFlags {
 /// - Does not create an identity map
 /// - Maps only the caller-specified page range
 /// - Leaves TLB flush to the caller (must flush before first MMIO read)
-#[cfg(feature = "r02b-i3af0-hpet")]
+#[cfg(any(feature = "r02b-i3af0-hpet", feature = "r02b-i3af0w-pm-timer"))]
 pub fn map_hpet_mmio_pages(page_start_phys: u64, page_count: u32) -> Result<(), ()> {
     use address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr, VirtAddr};
 
