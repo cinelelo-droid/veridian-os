@@ -3,6 +3,8 @@
 //! Contains all hardware-specific code for the x86_64 architecture,
 //! including descriptor tables, interrupt handling, and CPU control.
 
+pub mod bootstrap_deadline;
+pub mod bootstrap_slot;
 pub mod context;
 pub mod gdt;
 #[cfg(feature = "hypervisor-common")]
@@ -11,7 +13,11 @@ pub mod idt;
 pub mod interrupts;
 pub mod ioapic;
 pub mod pic;
+#[cfg(feature = "r02b-i3af0-hpet")]
+pub mod pre_if_hpet;
 pub mod smp;
+/// Pure R0.2B-T models; intentionally not wired to the live AP bootstrap.
+pub mod smp_bootstrap_model;
 #[cfg(feature = "hypervisor-svm")]
 pub mod svm;
 pub mod syscall;

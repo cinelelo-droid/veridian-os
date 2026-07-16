@@ -21,6 +21,9 @@ pub mod frame;
 // pub mod heap;
 pub mod pmm;
 pub mod tlb;
+pub mod tlb_protocol;
+pub mod tlb_targets;
+pub mod user_range;
 pub mod usercopy;
 pub mod vmm;
 
@@ -37,6 +40,17 @@ pub fn init(boot_info: &'static BootInfo) {
     {
         let mut vmm = vmm::VMM.lock();
         vmm.init_from_current();
+        #[cfg(feature = "r02b-i1-logical-topology")]
+        tlb::register_online_cpu(
+            crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::BSP,
+            vmm::active_pml4(),
+        )
+        .expect("BSP must fit the fixed TLB CPU topology");
+        #[cfg(feature = "r02b-i1-logical-topology")]
+        crate::serial_println!("[R02BI1] TLB logical targeting validated logical_id=0");
+        #[cfg(not(feature = "r02b-i1-logical-topology"))]
+        tlb::register_online_cpu(0, vmm::active_pml4())
+            .expect("BSP must fit the fixed TLB CPU topology");
     }
 
     // Step 2: Calculate total physical memory from the memory map
@@ -146,6 +160,49 @@ pub fn init(boot_info: &'static BootInfo) {
     vmm::self_test();
 
     crate::kprintln!("[KERN] Memory management initialized ✓");
+}
+
+/// Narrow HPET MMIO page flags used by R0.2B-I.3A-F.0.
+///
+/// `WRITABLE` is required by the current page-table mapper API only; the HPET
+/// F.0 path never writes. Supervisor-only (no USER), NX, UC+WT.
+#[cfg(feature = "r02b-i3af0-hpet")]
+pub fn hpet_mmio_flags() -> vmm::PageFlags {
+    vmm::PageFlags::PRESENT
+        | vmm::PageFlags::WRITABLE
+        | vmm::PageFlags::NO_CACHE
+        | vmm::PageFlags::WRITE_THROUGH
+        | vmm::PageFlags::NO_EXECUTE
+}
+
+/// Map a validated HPET physical register window into the direct-map window.
+///
+/// - Does not expand the RAM direct map size
+/// - Does not create an identity map
+/// - Maps only the caller-specified page range
+/// - Leaves TLB flush to the caller (must flush before first MMIO read)
+#[cfg(feature = "r02b-i3af0-hpet")]
+pub fn map_hpet_mmio_pages(page_start_phys: u64, page_count: u32) -> Result<(), ()> {
+    use address::{PhysAddr, VirtAddr, DIRECT_MAP_OFFSET, PAGE_SIZE};
+
+    if page_count == 0 || page_count > 2 {
+        return Err(());
+    }
+    if page_start_phys % PAGE_SIZE != 0 {
+        return Err(());
+    }
+    let flags = hpet_mmio_flags();
+    let mut vmm = vmm::VMM.lock();
+    for i in 0..page_count {
+        let phys_u = page_start_phys
+            .checked_add(i as u64 * PAGE_SIZE)
+            .ok_or(())?;
+        let virt_u = phys_u.checked_add(DIRECT_MAP_OFFSET).ok_or(())?;
+        // Reject non-representable addresses before forming pointers.
+        let _ = usize::try_from(virt_u).map_err(|_| ())?;
+        vmm.map_page_no_flush(VirtAddr::new(virt_u), PhysAddr::new(phys_u), flags);
+    }
+    Ok(())
 }
 
 /// Calculate the highest physical RAM address from the memory map.
