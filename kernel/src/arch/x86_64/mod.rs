@@ -19,6 +19,8 @@ pub mod pre_if_hpet;
 pub mod hpet_temp_enable;
 #[cfg(feature = "r02b-i3af0w-pm-timer")]
 pub mod pre_if_pm_timer;
+#[cfg(feature = "r02b-i3af-hpet-tsc-calibration")]
+pub mod tsc_hpet_calibration;
 pub mod smp;
 /// Pure R0.2B-T models; intentionally not wired to the live AP bootstrap.
 pub mod smp_bootstrap_model;

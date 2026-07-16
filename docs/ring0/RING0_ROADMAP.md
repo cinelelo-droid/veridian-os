@@ -251,3 +251,9 @@ before any F.0E temporary HPET enable. Contract:
 Feature `r02b-i3af0e-hpet-temp-enable` performs a BSP-only temporary ENABLE_CNF
 transaction under the F.0W PM Timer watchdog, then restores the exact config
 snapshot. No TSC frequency. Contract: `R0_2B_I3AF0E_HPET_TEMPORARY_ENABLE_CONTRACT.md`.
+
+## R0.2B-I.3A-F: HPET calibration of invariant TSC
+
+Feature `r02b-i3af-hpet-tsc-calibration` measures invariant-TSC frequency against
+a temporary HPET enable (F.0E) when CPUID 0x15/0x16 are absent. Final clock remains
+`BootstrapClock::InvariantTsc`. Contract: `R0_2B_I3AF_HPET_TSC_CALIBRATION_CONTRACT.md`.

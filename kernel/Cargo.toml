@@ -57,6 +57,20 @@ r02b-i3af0e-enable-readback-mismatch = ["r02b-i3af0e-hpet-temp-enable"]
 r02b-i3af0e-hpet-counter-stalled = ["r02b-i3af0e-hpet-temp-enable"]
 r02b-i3af0e-restore-write-ignored = ["r02b-i3af0e-hpet-temp-enable"]
 r02b-i3af0e-restore-readback-mismatch = ["r02b-i3af0e-hpet-temp-enable"]
+# R0.2B-I.3A-F: calibrate invariant TSC against temporary HPET enable.
+r02b-i3af-hpet-tsc-calibration = [
+    "r02b-i3a-bootstrap-deadline",
+    "r02b-i3af0e-hpet-temp-enable",
+]
+r02b-i3af-hpet-period-zero = ["r02b-i3af-hpet-tsc-calibration"]
+r02b-i3af-hpet-target-overflow = ["r02b-i3af-hpet-tsc-calibration"]
+r02b-i3af-tsc-nonmonotonic = ["r02b-i3af-hpet-tsc-calibration"]
+r02b-i3af-hpet-backwards = ["r02b-i3af-hpet-tsc-calibration"]
+r02b-i3af-calculation-overflow = ["r02b-i3af-hpet-tsc-calibration"]
+r02b-i3af-frequency-zero = ["r02b-i3af-hpet-tsc-calibration"]
+r02b-i3af-calibration-unstable = ["r02b-i3af-hpet-tsc-calibration"]
+r02b-i3af-watchdog-expired = ["r02b-i3af-hpet-tsc-calibration"]
+r02b-i3af-restore-unproven = ["r02b-i3af-hpet-tsc-calibration"]
 acpi = []
 pci = ["acpi"]
 gpu-discovery = ["pci"]

@@ -195,7 +195,7 @@ impl HpetEnableError {
             Self::EnableNotWritten => "enable-not-written",
             Self::DeadlineConversionFailed => "deadline-conversion-failed",
             Self::DeadlineCreationFailed => "deadline-creation-failed",
-            Self::FaultInjected(_) => "fault-injected",
+            Self::FaultInjected(s) => s,
             Self::NotBspExclusive => "not-bsp-exclusive",
             Self::InterruptsEnabled => "interrupts-enabled",
         }

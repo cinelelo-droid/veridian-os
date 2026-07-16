@@ -69,14 +69,51 @@ pub struct BootstrapDeadline {
     pub end: BootstrapInstant,
 }
 
+/// Architectural origin of the selected invariant-TSC frequency.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TscFrequencyOrigin {
+    Cpuid15,
+    Cpuid16,
+    HpetCalibrated,
+}
+
+impl TscFrequencyOrigin {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Cpuid15 => "cpuid-0x15",
+            Self::Cpuid16 => "cpuid-0x16",
+            Self::HpetCalibrated => "hpet-calibrated",
+        }
+    }
+}
+
+/// Frequency selection result prior to building [`BootstrapClock`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SelectedTscFrequency {
+    pub frequency_hz: u64,
+    pub origin: TscFrequencyOrigin,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TscClock {
     frequency_hz: u64,
+    origin: TscFrequencyOrigin,
 }
 
 impl TscClock {
+    pub const fn from_selected(selected: SelectedTscFrequency) -> Self {
+        Self {
+            frequency_hz: selected.frequency_hz,
+            origin: selected.origin,
+        }
+    }
+
     pub const fn frequency_hz(self) -> u64 {
         self.frequency_hz
+    }
+
+    pub const fn origin(self) -> TscFrequencyOrigin {
+        self.origin
     }
 
     fn ticks_for(self, duration: BootstrapDuration) -> Result<u64, ClockError> {
@@ -105,42 +142,15 @@ impl BootstrapClock {
         Self::detect(&HardwareCpuid)
     }
 
+    /// CPUID-only selection. Returns [`ClockError::MissingFrequency`] when both
+    /// frequency leaves are genuinely absent (HPET fallback may apply under I.3A-F).
     pub fn detect(source: &impl CpuidSource) -> Result<Self, ClockError> {
-        let basic = source.leaf(0).ok_or(ClockError::MissingTsc)?;
-        let tsc = source.leaf(1).ok_or(ClockError::MissingTsc)?;
-        if tsc.edx & (1 << 4) == 0 {
-            return Err(ClockError::MissingTsc);
-        }
-        let extended = source
-            .leaf(0x8000_0000)
-            .ok_or(ClockError::MissingInvariantTsc)?;
-        if extended.eax < 0x8000_0007
-            || source
-                .leaf(0x8000_0007)
-                .ok_or(ClockError::MissingInvariantTsc)?
-                .edx
-                & (1 << 8)
-                == 0
-        {
-            return Err(ClockError::MissingInvariantTsc);
-        }
+        let selected = select_cpuid_frequency(source)?;
+        Ok(Self::from_selected(selected))
+    }
 
-        let leaf15 = if basic.eax >= 0x15 {
-            source.leaf(0x15).map(frequency_from_leaf15).transpose()?
-        } else {
-            None
-        };
-        let leaf16 = if basic.eax >= 0x16 {
-            source.leaf(0x16).map(frequency_from_leaf16).transpose()?
-        } else {
-            None
-        };
-        let frequency_hz = match (leaf15, leaf16) {
-            (Some(a), Some(b)) if a != b => return Err(ClockError::InconsistentFrequency),
-            (Some(hz), _) | (_, Some(hz)) if hz != 0 => hz,
-            _ => return Err(ClockError::MissingFrequency),
-        };
-        Ok(Self::InvariantTsc(TscClock { frequency_hz }))
+    pub const fn from_selected(selected: SelectedTscFrequency) -> Self {
+        Self::InvariantTsc(TscClock::from_selected(selected))
     }
 
     pub fn kind(self) -> &'static str {
@@ -152,6 +162,12 @@ impl BootstrapClock {
     pub fn frequency_hz(self) -> u64 {
         match self {
             Self::InvariantTsc(clock) => clock.frequency_hz(),
+        }
+    }
+
+    pub fn origin(self) -> TscFrequencyOrigin {
+        match self {
+            Self::InvariantTsc(clock) => clock.origin(),
         }
     }
 
@@ -193,6 +209,61 @@ impl BootstrapClock {
     }
 }
 
+/// Validate TSC + invariant TSC, then probe CPUID 0x15 / 0x16.
+///
+/// Policy (immutable):
+/// - leaf present but malformed / zero / overflow → error (HPET must not repair)
+/// - both leaves valid but disagree → [`ClockError::InconsistentFrequency`]
+/// - both leaves genuinely absent → [`ClockError::MissingFrequency`] (HPET allowed)
+/// - 0x15 valid wins over 0x16; 0x16 used only when 0x15 is absent
+pub fn select_cpuid_frequency(source: &impl CpuidSource) -> Result<SelectedTscFrequency, ClockError> {
+    let basic = source.leaf(0).ok_or(ClockError::MissingTsc)?;
+    let tsc = source.leaf(1).ok_or(ClockError::MissingTsc)?;
+    if tsc.edx & (1 << 4) == 0 {
+        return Err(ClockError::MissingTsc);
+    }
+    let extended = source
+        .leaf(0x8000_0000)
+        .ok_or(ClockError::MissingInvariantTsc)?;
+    if extended.eax < 0x8000_0007
+        || source
+            .leaf(0x8000_0007)
+            .ok_or(ClockError::MissingInvariantTsc)?
+            .edx
+            & (1 << 8)
+            == 0
+    {
+        return Err(ClockError::MissingInvariantTsc);
+    }
+
+    // Present leaf: Some(Result). Absent leaf: None.
+    let leaf15 = if basic.eax >= 0x15 {
+        source.leaf(0x15).map(frequency_from_leaf15)
+    } else {
+        None
+    };
+    let leaf16 = if basic.eax >= 0x16 {
+        source.leaf(0x16).map(frequency_from_leaf16)
+    } else {
+        None
+    };
+
+    match (leaf15, leaf16) {
+        (Some(Ok(a)), Some(Ok(b))) if a != b => Err(ClockError::InconsistentFrequency),
+        (Some(Ok(hz)), _) => Ok(SelectedTscFrequency {
+            frequency_hz: hz,
+            origin: TscFrequencyOrigin::Cpuid15,
+        }),
+        (Some(Err(e)), _) => Err(e),
+        (None, Some(Ok(hz))) => Ok(SelectedTscFrequency {
+            frequency_hz: hz,
+            origin: TscFrequencyOrigin::Cpuid16,
+        }),
+        (None, Some(Err(e))) => Err(e),
+        (None, None) => Err(ClockError::MissingFrequency),
+    }
+}
+
 fn frequency_from_leaf15(leaf: CpuidLeaf) -> Result<u64, ClockError> {
     if leaf.eax == 0 {
         return Err(ClockError::ZeroDenominator);
@@ -230,10 +301,13 @@ pub enum ClockError {
     DurationTooShort,
     ConversionOverflow,
     DeadlineOverflow,
+    /// I.3A-F HPET calibration failed before INIT.
+    CalibrationFailed,
 }
 
+/// Ordered `lfence; rdtsc` used by deadlines and HPET-bracketed samples.
 #[inline]
-fn read_ordered_tsc() -> u64 {
+pub fn read_ordered_tsc() -> u64 {
     let low: u32;
     let high: u32;
     // LFENCE orders prior loads before RDTSC and prevents following loads
