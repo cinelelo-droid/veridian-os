@@ -2,7 +2,7 @@
 
 Status: **implemented in isolated branch `r02bi3af0w-pm-timer`**
 
-Authority: `R0_2B_I3AF0E_HPET_TEMPORARY_ENABLE_HANDOFF.md`  
+Authority: `R0_2B_I3AF0E_HPET_TEMPORARY_ENABLE_HANDOFF.md`
 Decision: **D — separate prerequisite F.0W before any HPET temporary enable (F.0E).**
 
 ## Goal
@@ -29,9 +29,9 @@ Architectural constant from the ACPI Power Management Timer specification
 
 Signature `FACP`. Validates length/checksum/revision, then selects:
 
-1. `X_PM_TMR_BLK` when present and valid  
-2. else legacy `PM_TMR_BLK`  
-3. both present ⇒ consistency check; conflict ⇒ typed error  
+1. `X_PM_TMR_BLK` when present and valid
+2. else legacy `PM_TMR_BLK`
+3. both present ⇒ consistency check; conflict ⇒ typed error
 
 Address spaces accepted: **SystemIO**, **SystemMemory** only.
 
@@ -50,10 +50,10 @@ mapper API limitation only).
 
 ## Deadlines and wrap
 
-- Mask: `0x00FF_FFFF` (24) or `0xFFFF_FFFF` (32)  
-- Modular `elapsed_ticks`  
-- Max safe deadline: half modulus − 1 (avoids ambiguity)  
-- Zero ticks / over-max / conversion overflow ⇒ error  
+- Mask: `0x00FF_FFFF` (24) or `0xFFFF_FFFF` (32)
+- Modular `elapsed_ticks`
+- Max safe deadline: half modulus − 1 (avoids ambiguity)
+- Zero ticks / over-max / conversion overflow ⇒ error
 
 After progress is observed, **normative** waits use PM Timer tick deltas only.
 

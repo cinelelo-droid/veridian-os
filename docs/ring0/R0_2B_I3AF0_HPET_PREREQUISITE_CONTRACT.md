@@ -2,7 +2,7 @@
 
 Status: **implemented in isolated worktree `r02bi3af0-hpet-prereq`**
 
-Decision authority: `R0_2B_I3A_F_PRE_IF_TSC_CALIBRATION_HANDOFF.md`  
+Decision authority: `R0_2B_I3A_F_PRE_IF_TSC_CALIBRATION_HANDOFF.md`
 Normative decision: **B — calibration requires a separate prerequisite phase.**
 
 ## Goal
@@ -67,12 +67,12 @@ parse. Geometry helpers compute page start/count with checked arithmetic
 
 `mm::map_hpet_mmio_pages` + `pre_if_hpet::map_hpet_mmio`:
 
-1. Receive validated physical address from ACPI only  
-2. Map minimal pages at `DIRECT_MAP_OFFSET + phys`  
-3. Flags: `PRESENT | WRITABLE | NO_CACHE | WRITE_THROUGH | NO_EXECUTE`  
-4. Supervisor-only (`USER` clear)  
-5. Explicit `invlpg` before first read  
-6. No RAM direct-map expansion, no identity map  
+1. Receive validated physical address from ACPI only
+2. Map minimal pages at `DIRECT_MAP_OFFSET + phys`
+3. Flags: `PRESENT | WRITABLE | NO_CACHE | WRITE_THROUGH | NO_EXECUTE`
+4. Supervisor-only (`USER` clear)
+5. Explicit `invlpg` before first read
+6. No RAM direct-map expansion, no identity map
 
 **Writable limitation:** the page-table mapper API currently cannot express
 read-only MMIO. F.0 sets `WRITABLE` solely for that API; **no HPET store is
@@ -99,23 +99,23 @@ From capabilities:
 
 From configuration:
 
-- `ENABLE_CNF` must be set by firmware  
-- Disabled counter → **reject**  
-- F.0 never writes to enable it  
+- `ENABLE_CNF` must be set by firmware
+- Disabled counter → **reject**
+- F.0 never writes to enable it
 
 ## Liveness contract (honest limits)
 
 F.0 has no independent calibrated time base (that is the purpose of I.3A-F).
 Therefore:
 
-1. Modular observation of ordered samples is defined and tested  
-   (`Progressed`, `Stalled`, `ValidWrap`, `Backwards` reserved)  
-2. Runtime uses a **diagnostic** read budget  
-   (`DIAGNOSTIC_OBSERVATION_READ_BUDGET`) only to prevent infinite spin  
+1. Modular observation of ordered samples is defined and tested
+   (`Progressed`, `Stalled`, `ValidWrap`, `Backwards` reserved)
+2. Runtime uses a **diagnostic** read budget
+   (`DIAGNOSTIC_OBSERVATION_READ_BUDGET`) only to prevent infinite spin
 3. That budget is **not** a normative hardware deadline and must not be cited
-   as architectural liveness proof  
-4. Observing progression is sufficient for `CandidateReady`  
-5. Persistent stall within the diagnostic bound → `PreInitRejected`  
+   as architectural liveness proof
+4. Observing progression is sufficient for `CandidateReady`
+5. Persistent stall within the diagnostic bound → `PreInitRejected`
 
 Future I.3A-F must measure windows in HPET ticks, not fixed poll counts.
 

@@ -13,7 +13,7 @@
 //! pure PM Timer tick deltas (modular, width-masked).
 
 use crate::acpi::fadt::{
-    FadtError, PmTimerAddressSpace, PmTimerDescriptor, PmTimerWidth, ACPI_PM_TIMER_FREQUENCY_HZ,
+    ACPI_PM_TIMER_FREQUENCY_HZ, FadtError, PmTimerAddressSpace, PmTimerDescriptor, PmTimerWidth,
 };
 use crate::mm::address::DIRECT_MAP_OFFSET;
 
@@ -671,7 +671,7 @@ mod runtime {
 
 #[cfg(target_os = "none")]
 #[allow(unused_imports)]
-pub use runtime::{current_state, establish_from_descriptor, PreIfPmTimer};
+pub use runtime::{PreIfPmTimer, current_state, establish_from_descriptor};
 
 pub fn validate_fadt_bytes(bytes: &[u8]) -> Result<PmTimerDescriptor, PmTimerError> {
     crate::acpi::fadt::parse_fadt_pm_timer(bytes).map_err(PmTimerError::Fadt)

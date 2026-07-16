@@ -17,7 +17,7 @@
 //! LAPIC/IOAPIC). F.0 sets that flag only because the API cannot express
 //! read-only MMIO. **No HPET write is performed by this module.**
 
-use crate::acpi::hpet::{HpetDescriptor, HpetTableError, HPET_REGISTER_SPAN};
+use crate::acpi::hpet::{HPET_REGISTER_SPAN, HpetDescriptor, HpetTableError};
 use crate::mm::address::DIRECT_MAP_OFFSET;
 
 /// Register offsets relative to the HPET base (IA-PC HPET specification).
@@ -872,7 +872,7 @@ mod runtime {
             observed = observe_counter_pair(prev, curr, caps.counter_bits);
             match observed {
                 CounterObservation::Progressed { .. } | CounterObservation::ValidWrap { .. } => {
-                    break
+                    break;
                 }
                 CounterObservation::Stalled => {
                     prev = curr;
@@ -935,7 +935,7 @@ mod runtime {
 
 #[cfg(target_os = "none")]
 #[allow(unused_imports)]
-pub use runtime::{current_state, establish_from_descriptor, map_hpet_mmio, PreIfHpet};
+pub use runtime::{PreIfHpet, current_state, establish_from_descriptor, map_hpet_mmio};
 
 /// Parse-only helper for ACPI table bytes → frozen descriptor.
 pub fn validate_table_bytes(bytes: &[u8]) -> Result<HpetDescriptor, HpetPrereqError> {
