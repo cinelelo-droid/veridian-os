@@ -1,6 +1,11 @@
 # R0.2B-I.3A-F — HPET temporary calibration of invariant TSC
 
-Status: **implemented** (feature `r02b-i3af-hpet-tsc-calibration`)
+Status: **CLOSED** (feature `r02b-i3af-hpet-tsc-calibration`)
+
+Closure is specific: I.3A is CLOSED via I.3A-F on the WSL/KVM backend. The
+isolated CPUID-only I.3A profile remains BLOCKED-EXTERNAL there because CPUID
+0x15/0x16 are absent. The separate historical `LegacyBootstrapDeadline` timeout
+is tracked by R0.2B-I.LD and is not evidence against this calibration contract.
 
 ## Goal
 

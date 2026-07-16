@@ -56,8 +56,10 @@ Definir perfis mínimos Intel/AMD antes de prometer suporte. Atualizar por run d
 
 ## R0.2B-I.3A pre-IF deadline evidence
 
-The only selected source is an invariant TSC with checked CPUID 0x15/0x16
-frequency. TCG in the local QEMU 10.2 build explicitly reports that it cannot
+The selected result remains an invariant TSC. CPUID 0x15/0x16 are preferred;
+where both leaves are absent, I.3A-F may calibrate that same invariant TSC
+against a temporary HPET enable and publish no HPET clock. TCG in the local
+QEMU 10.2 build explicitly reports that it cannot
 provide CPUID.80000007H.EDX.invtsc, so its `-smp 1/2/4` boots are evidence for
 the safe BSP-only preflight path, not an SMP promotion. The available WHPX
 backend faults in OVMF before the kernel. PIT remains unsupported as a
@@ -69,10 +71,14 @@ with fixed frequency 3 579 545 Hz; required before any temporary HPET enable
 F.0E may temporarily set ENABLE_CNF under that watchdog and must restore the
 exact configuration snapshot before INIT (`R0_2B_I3AF0E_HPET_TEMPORARY_ENABLE_CONTRACT.md`).
 
-External WSL/KVM evidence refines this boundary without changing it: KVM and
-guest-visible invtsc are usable with `-cpu host,migratable=off`, but the
-Microsoft Hyper-V guest exposes no CPUID 0x15/0x16 frequency leaves. That
-profile is therefore still pre-INIT BSP-only, not I.3A SMP-success evidence;
-see `R0_2B_I3A_KVM_EXTERNAL_VALIDATION.md`.
+External WSL/KVM evidence confirms KVM and guest-visible invtsc with
+`-cpu host,migratable=off`, while the Microsoft Hyper-V guest exposes no CPUID
+0x15/0x16 frequency leaves. The CPUID-only profile is therefore still
+**BLOCKED-EXTERNAL** on this backend. I.3A is nevertheless **CLOSED via
+I.3A-F on this backend**, because the accepted calibrated invariant-TSC path
+has separately passed its full close-out matrix. This does not reclassify the
+CPUID-only evidence or the independent historical legacy-deadline regression.
+See `R0_2B_I3A_KVM_EXTERNAL_VALIDATION.md`.
 ### R0.2B-I.3A-F
-Invariant TSC required. CPUID 0x15/0x16 preferred; HPET temporary enable only when both frequency leaves are absent. No HpetClock.
+**CLOSED.** Invariant TSC required. CPUID 0x15/0x16 preferred; HPET temporary
+enable only when both frequency leaves are absent. No HpetClock.

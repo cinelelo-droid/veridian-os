@@ -216,19 +216,17 @@ Feature `r02b-i2-bootstrap-slot` replaces the global AP-ready handshake with
 a versioned payload and monotonic attempt state. It does not change the legacy
 INIT/SIPI targets, compatibility gate, xAPIC mode or fixed four-CPU policy.
 
-## R0.2B-I.3A: pre-IF architectural deadlines (BLOCKED-EXTERNAL)
+## R0.2B-I.3A: pre-IF architectural deadlines (CLOSED via I.3A-F on this backend)
 
-Feature `r02b-i3a-bootstrap-deadline` replaces the retained port-80 waits with
-checked invariant-TSC deadlines before `STI`; CPUID absence or invalid
-frequency is BSP-only before INIT, while post-INIT expiry keeps the I.2
-terminal policy. Host tests and feature builds are green. External WSL/KVM
-validation confirms usable nested KVM and guest-visible invtsc only after
-`migratable=off`, but Hyper-V omits CPUID 0x15/0x16 and therefore blocks
-frequency validation before INIT. The persisted evidence is recorded in
-`R0_2B_I3A_KVM_EXTERNAL_VALIDATION.md`. This phase stays
-**BLOCKED-EXTERNAL** until one backend provides both invariant TSC and CPUID
-frequency leaves, then passes Success, post-INIT fault, and regression runs.
-I.3B is not part of this phase.
+The deadline state machine, pre-INIT BSP-only rejection, and post-INIT
+terminal policy are closed on this WSL/KVM backend through the calibrated
+invariant-TSC provider in I.3A-F. The isolated CPUID-only profile remains
+**BLOCKED-EXTERNAL** here: Hyper-V exposes invariant TSC with
+`-cpu host,migratable=off`, but omits CPUID 0x15/0x16. That limitation is a
+backend capability gap, not a failure of the closed I.3A-F path. The retained
+evidence is `R0_2B_I3A_KVM_EXTERNAL_VALIDATION.md`.
+
+I.3B is not part of I.3A and remains not authorized.
 
 ## R0.2B-I.3A-F.0: HPET prerequisite
 
@@ -252,8 +250,26 @@ Feature `r02b-i3af0e-hpet-temp-enable` performs a BSP-only temporary ENABLE_CNF
 transaction under the F.0W PM Timer watchdog, then restores the exact config
 snapshot. No TSC frequency. Contract: `R0_2B_I3AF0E_HPET_TEMPORARY_ENABLE_CONTRACT.md`.
 
-## R0.2B-I.3A-F: HPET calibration of invariant TSC
+## R0.2B-I.3A-F: HPET calibration of invariant TSC (CLOSED)
 
 Feature `r02b-i3af-hpet-tsc-calibration` measures invariant-TSC frequency against
 a temporary HPET enable (F.0E) when CPUID 0x15/0x16 are absent. Final clock remains
-`BootstrapClock::InvariantTsc`. Contract: `R0_2B_I3AF_HPET_TSC_CALIBRATION_CONTRACT.md`.
+`BootstrapClock::InvariantTsc`. The accepted close-out is host 167/167, synthetic
+verifier 14/14, three KVM Success runs each at `-smp 1/2/4`, nine pre-INIT
+faults, three I.3A post-INIT faults, and the specified R0.1C.2/R0.1D/R0.1E
+regressions. Contract: `R0_2B_I3AF_HPET_TSC_CALIBRATION_CONTRACT.md`.
+
+## R0.2B-I.LD: legacy bootstrap deadline observation corrective (NOT STARTED)
+
+The exact historical I.2/I.1/A.1 profiles retain their own bounded
+`LegacyBootstrapDeadline(100_000)` poll protocol. On WSL/KVM they can classify
+an AP timeout immediately before the AP publishes `Online`; this is distinct
+from CPUID frequency discovery and from I.3A-F. The scoped, no-clock handoff is
+`R0_2B_ILD_LEGACY_BOOTSTRAP_DEADLINE_CORRECTIVE_HANDOFF.md`. No implementation
+is authorized by this roadmap entry.
+
+## R0.2B-I.3B (NOT STARTED / not authorized)
+
+I.3B must not start until I.3A-F remains green on its accepted matrix and
+R0.2B-I.LD has independently closed the exact historical I.2/I.1/A.1 runtime
+matrix without enabling any I.3A-F feature.
