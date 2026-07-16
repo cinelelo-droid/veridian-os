@@ -249,10 +249,100 @@ fn select_bootstrap_clock() -> Result<BootstrapClock, ClockError> {
 #[cfg(all(
     feature = "r02b-i3a-bootstrap-deadline",
     not(feature = "r02b-i3a-fi-clock-unavailable"),
-    not(feature = "r02b-i3a-fi-invalid-frequency")
+    not(feature = "r02b-i3a-fi-invalid-frequency"),
+    not(feature = "r02b-i3af-hpet-tsc-calibration")
 ))]
 fn select_bootstrap_clock() -> Result<BootstrapClock, ClockError> {
     BootstrapClock::detect_hardware()
+}
+
+/// I.3A-F: CPUID first; HPET calibration only when both frequency leaves are absent.
+#[cfg(all(
+    feature = "r02b-i3af-hpet-tsc-calibration",
+    not(feature = "r02b-i3a-fi-clock-unavailable"),
+    not(feature = "r02b-i3a-fi-invalid-frequency")
+))]
+fn select_bootstrap_clock() -> Result<BootstrapClock, ClockError> {
+    use crate::arch::x86_64::bootstrap_deadline::select_cpuid_frequency;
+
+    match select_cpuid_frequency(&crate::arch::x86_64::bootstrap_deadline::HardwareCpuid) {
+        Ok(selected) => {
+            crate::serial_println!(
+                "[R02BI3AF] frequency source selected source={} frequency_hz={}",
+                selected.origin.as_str(),
+                selected.frequency_hz
+            );
+            crate::serial_println!("[R02BI3AF] calibration protocol passed");
+            Ok(BootstrapClock::from_selected(selected))
+        }
+        Err(ClockError::MissingFrequency) => select_bootstrap_clock_hpet_fallback(),
+        Err(e) => {
+            crate::serial_println!(
+                "[R02BI3AF] calibration rejected reason={:?} restore=none; BSP-only before INIT",
+                e
+            );
+            Err(e)
+        }
+    }
+}
+
+#[cfg(feature = "r02b-i3af-hpet-tsc-calibration")]
+fn select_bootstrap_clock_hpet_fallback() -> Result<BootstrapClock, ClockError> {
+    use crate::arch::x86_64::bootstrap_deadline::{
+        SelectedTscFrequency, TscFrequencyOrigin,
+    };
+    use crate::arch::x86_64::tsc_hpet_calibration::{
+        CalibrationTxnError, calibrate_invariant_tsc_against_hpet,
+    };
+
+    // SAFETY: BSP pre-IF single-threaded; candidates written once during ACPI probe.
+    let hpet = unsafe {
+        (*core::ptr::addr_of!(crate::PRE_IF_HPET_CANDIDATE))
+            .as_ref()
+            .ok_or(ClockError::CalibrationFailed)?
+    };
+    let pm = unsafe {
+        (*core::ptr::addr_of!(crate::PRE_IF_PM_TIMER_WATCHDOG))
+            .as_ref()
+            .ok_or(ClockError::CalibrationFailed)?
+    };
+
+    match calibrate_invariant_tsc_against_hpet(hpet, pm) {
+        Ok(hz) => {
+            let selected = SelectedTscFrequency {
+                frequency_hz: hz,
+                origin: TscFrequencyOrigin::HpetCalibrated,
+            };
+            crate::serial_println!(
+                "[R02BI3AF] frequency source selected source={} frequency_hz={}",
+                selected.origin.as_str(),
+                selected.frequency_hz
+            );
+            crate::serial_println!("[R02BI3AF] calibration protocol passed");
+            Ok(BootstrapClock::from_selected(selected))
+        }
+        Err(CalibrationTxnError::RestoreUnproven(r)) => {
+            crate::serial_println!(
+                "[R02BI3AF] calibration restore unproven reason={}; BSP-only before INIT",
+                r
+            );
+            Err(ClockError::CalibrationFailed)
+        }
+        Err(CalibrationTxnError::RejectedRestored(r)) => {
+            crate::serial_println!(
+                "[R02BI3AF] calibration rejected reason={} restore=verified; BSP-only before INIT",
+                r
+            );
+            Err(ClockError::CalibrationFailed)
+        }
+        Err(CalibrationTxnError::PreEnable(r)) => {
+            crate::serial_println!(
+                "[R02BI3AF] calibration rejected reason={} restore=none; BSP-only before INIT",
+                r
+            );
+            Err(ClockError::CalibrationFailed)
+        }
+    }
 }
 
 #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
