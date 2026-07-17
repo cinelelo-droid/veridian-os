@@ -261,3 +261,14 @@ ordered TSC and converts named INIT/SIPI and AP-progress windows to checked
 absolute deadlines. Missing clock capability is BSP-only before INIT; after
 INIT, expiry is terminal and quarantines the I.2 slot. No cross-core TSC
 synchronization, MADT selection, or online/TLB ownership is implied.
+
+## R0.2B-ILD legacy poll-observer invariant
+
+When `r02b-i3a-bootstrap-deadline` is absent, the BSP waits for AP completion
+with `LEGACY_POLL_BUDGET` observations without progress (base `100_000`, not
+wall time). The observer must: (1) Acquire-load the authoritative publication
+on every poll and on exactly one final observation after budget exhaustion;
+(2) renew the base budget only on strict monotonic legal AP progress, with a
+finite renewal cap bounded by the legal stage count; (3) treat only Online
+(I.2) or the ready flag (pre-I.2) as success — never Failed/Quarantined or an
+invented later-stage equivalence. A stalled AP remains terminal timeout.

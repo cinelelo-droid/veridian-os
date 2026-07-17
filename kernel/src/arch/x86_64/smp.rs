@@ -185,30 +185,26 @@ ap_trampoline_end:
 #[cfg(not(feature = "r02b-i2-bootstrap-slot"))]
 pub static AP_BOOT_READY: AtomicBool = AtomicBool::new(false);
 
-/// Bounded polling facade for the historical fixed-loop timeout.
+/// R0.2B-ILD: legacy progress-sensitive poll observer (no time source).
 ///
-/// I.3 may replace this implementation with an architectural deadline
-/// without changing the serial bootstrap protocol's call site.
+/// Replaces the historical fixed-count facade. Budget is observations without
+/// monotonic AP progress; base remains `LEGACY_POLL_BUDGET` (100_000).
 #[cfg(not(feature = "r02b-i3a-bootstrap-deadline"))]
-struct LegacyBootstrapDeadline {
-    remaining_polls: u64,
-}
-
-#[cfg(not(feature = "r02b-i3a-bootstrap-deadline"))]
-impl LegacyBootstrapDeadline {
-    const fn new(remaining_polls: u64) -> Self {
-        Self { remaining_polls }
-    }
-
-    fn pending(&self) -> bool {
-        self.remaining_polls != 0
-    }
-
-    fn wait_once(&mut self) {
-        core::hint::spin_loop();
-        self.remaining_polls = self.remaining_polls.saturating_sub(1);
-    }
-}
+use crate::arch::x86_64::legacy_bootstrap_deadline::{
+    LEGACY_POLL_BUDGET, LegacyWaitOutcome, ObserveStep,
+};
+#[cfg(all(
+    not(feature = "r02b-i3a-bootstrap-deadline"),
+    feature = "r02b-i2-bootstrap-slot"
+))]
+use crate::arch::x86_64::legacy_bootstrap_deadline::{LegacyApStage, LegacyProgressObserver};
+#[cfg(all(
+    not(feature = "r02b-i3a-bootstrap-deadline"),
+    not(feature = "r02b-i2-bootstrap-slot")
+))]
+use crate::arch::x86_64::legacy_bootstrap_deadline::{
+    LEGAL_A1_PROGRESS_STAGES, LegacyReadyObserver,
+};
 
 #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
 const INIT_ASSERT_DURATION: BootstrapDuration = BootstrapDuration::from_micros(10_000);
@@ -1021,34 +1017,10 @@ pub fn boot_aps() {
         };
 
         #[cfg(not(feature = "r02b-i3a-bootstrap-deadline"))]
-        // Legacy fallback for pre-I.3A feature profiles.
-        let mut deadline = LegacyBootstrapDeadline::new(100_000);
-        #[cfg(all(
-            feature = "r02b-i2-bootstrap-slot",
-            not(feature = "r02b-i3a-bootstrap-deadline")
-        ))]
-        while AP_BOOTSTRAP_CONTROL.state() != ApBootstrapState::Online && deadline.pending() {
-            deadline.wait_once();
-        }
-        #[cfg(all(
-            not(feature = "r02b-i2-bootstrap-slot"),
-            not(feature = "r02b-i3a-bootstrap-deadline")
-        ))]
-        while !AP_BOOT_READY.load(Ordering::SeqCst) && deadline.pending() {
-            deadline.wait_once();
-        }
-
-        #[cfg(all(
-            feature = "r02b-i2-bootstrap-slot",
-            not(feature = "r02b-i3a-bootstrap-deadline")
-        ))]
-        let timed_out =
-            AP_BOOTSTRAP_CONTROL.state() != ApBootstrapState::Online && !deadline.pending();
-        #[cfg(all(
-            not(feature = "r02b-i2-bootstrap-slot"),
-            not(feature = "r02b-i3a-bootstrap-deadline")
-        ))]
-        let timed_out = !AP_BOOT_READY.load(Ordering::SeqCst) && !deadline.pending();
+        let timed_out = {
+            // R0.2B-ILD legacy observer: A (final Acquire) + B (finite progress renewal).
+            legacy_wait_for_ap_online(cpu_id)
+        };
 
         if timed_out {
             #[cfg(feature = "r02b-i2-bootstrap-slot")]
@@ -1080,6 +1052,372 @@ pub fn boot_aps() {
                 AP_BOOTSTRAP_CONTROL.state()
             );
             crate::serial_println!("[SMP] AP Core {} booted successfully.", cpu_id);
+        }
+    }
+}
+
+/// R0.2B-ILD corrected legacy wait. Returns `true` if terminal timeout.
+///
+/// Uses Acquire loads of the authoritative AP publication (slot state or
+/// ready flag). Renews the poll budget only on strict monotonic legal progress.
+/// After budget exhaustion performs exactly one final Acquire before timeout.
+///
+/// `cpu_id` identifies the AP under observation (for A.1 stage progress only).
+#[cfg(not(feature = "r02b-i3a-bootstrap-deadline"))]
+fn legacy_wait_for_ap_online(cpu_id: usize) -> bool {
+    #[cfg(feature = "r02b-i2-bootstrap-slot")]
+    {
+        // Map ApBootstrapState → pure-model stage (identical raw values).
+        fn map_state(state: ApBootstrapState) -> LegacyApStage {
+            LegacyApStage::from_raw(state as u32).unwrap_or(LegacyApStage::Failed)
+        }
+
+        // Initial Acquire of the authoritative slot state.
+        let initial = map_state(AP_BOOTSTRAP_CONTROL.state());
+        crate::serial_println!(
+            "[R02BILD] legacy wait entered target=Online budget={} initial_stage={}",
+            LEGACY_POLL_BUDGET,
+            initial.as_raw()
+        );
+
+        let mut observer = match LegacyProgressObserver::start_online(initial) {
+            Ok(o) => o,
+            Err(LegacyWaitOutcome::Success) => {
+                crate::serial_println!("[R02BILD] legacy wait passed target=Online");
+                crate::serial_println!("[R02BILD] corrective protocol passed");
+                return false;
+            }
+            Err(LegacyWaitOutcome::TerminalFailure { observed }) => {
+                crate::serial_println!(
+                    "[R02BILD] wrong state target=Online previous={} observed={}",
+                    initial.as_raw(),
+                    observed
+                );
+                return true;
+            }
+            Err(LegacyWaitOutcome::BudgetConfigError) => {
+                crate::serial_println!(
+                    "[R02BILD] legacy timeout target=Online last_stage={} renewals=0",
+                    initial.as_raw()
+                );
+                return true;
+            }
+            Err(other) => {
+                crate::serial_println!(
+                    "[R02BILD] legacy timeout target=Online last_stage={} renewals=0 outcome={:?}",
+                    initial.as_raw(),
+                    other
+                );
+                return true;
+            }
+        };
+
+        loop {
+            while observer.remaining_budget() > 0 {
+                // One observation unit: pause + legacy ISA POST-port delay (same
+                // primitive as delay_us). Keeps LEGACY_POLL_BUDGET as a count of
+                // observations without progress, with non-zero host cost per unit
+                // so pure spin_loop cannot exhaust the budget in microseconds on
+                // modern KVM hosts. Not a clock source (no TSC/HPET/PIT/PM).
+                core::hint::spin_loop();
+                unsafe {
+                    core::arch::asm!(
+                        "out 0x80, al",
+                        in("al") 0u8,
+                        options(nomem, nostack, preserves_flags)
+                    );
+                }
+                // Acquire via ApBootstrapControl::state().
+                let observed = map_state(AP_BOOTSTRAP_CONTROL.state());
+                match observer.observe(observed.as_raw()) {
+                    ObserveStep::TargetReached => {
+                        crate::serial_println!(
+                            "[R02BILD] legacy wait passed target=Online"
+                        );
+                        crate::serial_println!("[R02BILD] corrective protocol passed");
+                        return false;
+                    }
+                    ObserveStep::ProgressRenewed {
+                        from,
+                        to,
+                        renewal,
+                        budget,
+                    } => {
+                        crate::serial_println!(
+                            "[R02BILD] AP progress observed from={} to={} renewal={} budget={}",
+                            from,
+                            to,
+                            renewal,
+                            budget
+                        );
+                    }
+                    ObserveStep::NoProgress { .. } => {}
+                    ObserveStep::TargetReachedAtFinal => {
+                        // Unreachable in normal loop; treat as success.
+                        crate::serial_println!(
+                            "[R02BILD] target observed at final Acquire"
+                        );
+                        crate::serial_println!(
+                            "[R02BILD] legacy wait passed target=Online"
+                        );
+                        crate::serial_println!("[R02BILD] corrective protocol passed");
+                        return false;
+                    }
+                    ObserveStep::Done(outcome) => {
+                        return legacy_emit_terminal(outcome);
+                    }
+                }
+            }
+
+            // Budget exhausted: mandatory single final Acquire observation.
+            let final_state = map_state(AP_BOOTSTRAP_CONTROL.state());
+            crate::serial_println!(
+                "[R02BILD] final Acquire observation target=Online observed={}",
+                final_state.as_raw()
+            );
+            match observer.final_observe(final_state.as_raw()) {
+                ObserveStep::TargetReached | ObserveStep::TargetReachedAtFinal => {
+                    crate::serial_println!("[R02BILD] target observed at final Acquire");
+                    crate::serial_println!("[R02BILD] legacy wait passed target=Online");
+                    crate::serial_println!("[R02BILD] corrective protocol passed");
+                    return false;
+                }
+                ObserveStep::ProgressRenewed {
+                    from,
+                    to,
+                    renewal,
+                    budget,
+                } => {
+                    crate::serial_println!(
+                        "[R02BILD] AP progress observed from={} to={} renewal={} budget={}",
+                        from,
+                        to,
+                        renewal,
+                        budget
+                    );
+                    // Continue normal loop with renewed budget; no second final
+                    // without consuming budget again.
+                    continue;
+                }
+                ObserveStep::NoProgress { .. } => {
+                    crate::serial_println!(
+                        "[R02BILD] legacy timeout target=Online last_stage={} renewals={}",
+                        observer.last_observed_stage().as_raw(),
+                        observer.progress_renewals()
+                    );
+                    return true;
+                }
+                ObserveStep::Done(outcome) => return legacy_emit_terminal(outcome),
+            }
+        }
+    }
+
+    #[cfg(not(feature = "r02b-i2-bootstrap-slot"))]
+    {
+        // Optional monotonic progress from A.1 stage atomics (Release stores)
+        // for this AP only — never the BSP's already-published OnlinePublished.
+        // Success remains solely AP_BOOT_READY; stages never substitute for ready.
+        #[cfg(feature = "r02a1-topology-reconcile")]
+        let read_progress = || -> u32 {
+            if cpu_id < R02A1_MAX_CPUS {
+                R02A1_STAGES[cpu_id].load(Ordering::Acquire) as u32
+            } else {
+                0
+            }
+        };
+        #[cfg(not(feature = "r02a1-topology-reconcile"))]
+        let read_progress = || -> u32 { 0 };
+
+        let initial_progress = read_progress();
+        crate::serial_println!(
+            "[R02BILD] legacy wait entered target=Ready budget={} progress={}",
+            LEGACY_POLL_BUDGET,
+            initial_progress
+        );
+        let mut observer = match LegacyReadyObserver::start_with_progress(
+            LEGACY_POLL_BUDGET,
+            initial_progress,
+            LEGAL_A1_PROGRESS_STAGES,
+        ) {
+            Ok(o) => o,
+            Err(_) => return true,
+        };
+
+        loop {
+            while observer.remaining_budget() > 0 {
+                core::hint::spin_loop();
+                unsafe {
+                    core::arch::asm!(
+                        "out 0x80, al",
+                        in("al") 0u8,
+                        options(nomem, nostack, preserves_flags)
+                    );
+                }
+                // SeqCst load matches the historical ready-flag publication.
+                let ready = AP_BOOT_READY.load(Ordering::SeqCst);
+                let progress = read_progress();
+                match observer.observe_ready(ready, progress) {
+                    ObserveStep::TargetReached => {
+                        crate::serial_println!("[R02BILD] legacy wait passed target=Ready");
+                        crate::serial_println!("[R02BILD] corrective protocol passed");
+                        return false;
+                    }
+                    ObserveStep::ProgressRenewed {
+                        from,
+                        to,
+                        renewal,
+                        budget,
+                    } => {
+                        crate::serial_println!(
+                            "[R02BILD] AP progress observed from={} to={} renewal={} budget={}",
+                            from,
+                            to,
+                            renewal,
+                            budget
+                        );
+                    }
+                    ObserveStep::NoProgress { .. } => {}
+                    ObserveStep::TargetReachedAtFinal => {
+                        crate::serial_println!("[R02BILD] target observed at final Acquire");
+                        crate::serial_println!("[R02BILD] legacy wait passed target=Ready");
+                        crate::serial_println!("[R02BILD] corrective protocol passed");
+                        return false;
+                    }
+                    ObserveStep::Done(outcome) => {
+                        return legacy_emit_ready_terminal(outcome);
+                    }
+                }
+            }
+
+            let ready = AP_BOOT_READY.load(Ordering::SeqCst);
+            let progress = read_progress();
+            crate::serial_println!(
+                "[R02BILD] final Acquire observation target=Ready observed={} progress={}",
+                ready as u32,
+                progress
+            );
+            match observer.final_observe_ready(ready, progress) {
+                ObserveStep::TargetReached | ObserveStep::TargetReachedAtFinal => {
+                    crate::serial_println!("[R02BILD] target observed at final Acquire");
+                    crate::serial_println!("[R02BILD] legacy wait passed target=Ready");
+                    crate::serial_println!("[R02BILD] corrective protocol passed");
+                    return false;
+                }
+                ObserveStep::ProgressRenewed {
+                    from,
+                    to,
+                    renewal,
+                    budget,
+                } => {
+                    crate::serial_println!(
+                        "[R02BILD] AP progress observed from={} to={} renewal={} budget={}",
+                        from,
+                        to,
+                        renewal,
+                        budget
+                    );
+                    continue;
+                }
+                ObserveStep::Done(outcome) => return legacy_emit_ready_terminal(outcome),
+                ObserveStep::NoProgress { .. } => {
+                    crate::serial_println!(
+                        "[R02BILD] legacy timeout target=Ready last_stage={} renewals={}",
+                        observer.last_progress(),
+                        observer.progress_renewals()
+                    );
+                    return true;
+                }
+            }
+        }
+    }
+}
+
+#[cfg(all(
+    not(feature = "r02b-i3a-bootstrap-deadline"),
+    not(feature = "r02b-i2-bootstrap-slot")
+))]
+fn legacy_emit_ready_terminal(outcome: LegacyWaitOutcome) -> bool {
+    match outcome {
+        LegacyWaitOutcome::Success | LegacyWaitOutcome::SuccessAtFinalObservation => false,
+        LegacyWaitOutcome::LegacyTimeout {
+            last_stage,
+            renewals,
+        } => {
+            crate::serial_println!(
+                "[R02BILD] legacy timeout target=Ready last_stage={} renewals={}",
+                last_stage,
+                renewals
+            );
+            true
+        }
+        LegacyWaitOutcome::WrongState {
+            previous,
+            observed,
+        } => {
+            crate::serial_println!(
+                "[R02BILD] wrong state target=Ready previous={} observed={}",
+                previous,
+                observed
+            );
+            true
+        }
+        LegacyWaitOutcome::TerminalFailure { observed } => {
+            crate::serial_println!(
+                "[R02BILD] wrong state target=Ready previous=? observed={}",
+                observed
+            );
+            true
+        }
+        LegacyWaitOutcome::BudgetConfigError => {
+            crate::serial_println!(
+                "[R02BILD] legacy timeout target=Ready last_stage=0 renewals=0"
+            );
+            true
+        }
+    }
+}
+
+#[cfg(all(
+    not(feature = "r02b-i3a-bootstrap-deadline"),
+    feature = "r02b-i2-bootstrap-slot"
+))]
+fn legacy_emit_terminal(outcome: LegacyWaitOutcome) -> bool {
+    match outcome {
+        LegacyWaitOutcome::Success | LegacyWaitOutcome::SuccessAtFinalObservation => false,
+        LegacyWaitOutcome::LegacyTimeout {
+            last_stage,
+            renewals,
+        } => {
+            crate::serial_println!(
+                "[R02BILD] legacy timeout target=Online last_stage={} renewals={}",
+                last_stage,
+                renewals
+            );
+            true
+        }
+        LegacyWaitOutcome::TerminalFailure { observed } => {
+            crate::serial_println!(
+                "[R02BILD] wrong state target=Online previous=? observed={}",
+                observed
+            );
+            true
+        }
+        LegacyWaitOutcome::WrongState {
+            previous,
+            observed,
+        } => {
+            crate::serial_println!(
+                "[R02BILD] wrong state target=Online previous={} observed={}",
+                previous,
+                observed
+            );
+            true
+        }
+        LegacyWaitOutcome::BudgetConfigError => {
+            crate::serial_println!(
+                "[R02BILD] legacy timeout target=Online last_stage=0 renewals=0"
+            );
+            true
         }
     }
 }

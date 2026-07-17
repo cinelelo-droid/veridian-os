@@ -179,6 +179,9 @@ pub mod r02bi2_slot;
 #[path = "../../../src/arch/x86_64/bootstrap_deadline.rs"]
 pub mod r02bi3a_deadline;
 
+#[path = "../../../src/arch/x86_64/legacy_bootstrap_deadline.rs"]
+pub mod r02b_ild_deadline;
+
 #[path = "../../../src/arch/x86_64/tsc_hpet_calibration.rs"]
 pub mod r02bi3af_calib;
 
@@ -4047,5 +4050,529 @@ mod r02bi3af_tsc_calibration {
         // FrequencyStable is not allow_init
         assert!(!m.state.allows_init());
         assert!(m.finalize_hpet_calibrated().is_err());
+    }
+}
+
+// ---------------------------------------------------------------------------
+// R0.2B-ILD: pure-model tests for the legacy progress-sensitive observer.
+// Injectable small budgets; production LEGACY_POLL_BUDGET remains 100_000.
+// ---------------------------------------------------------------------------
+#[cfg(test)]
+mod r02b_ild_legacy_deadline {
+    use super::r02b_ild_deadline::*;
+
+    const S: u32 = LegacyApStage::SipiSent as u32;
+    const T: u32 = LegacyApStage::TrampolineEntered as u32;
+    const R: u32 = LegacyApStage::RustEntered as u32;
+    const P: u32 = LegacyApStage::PerCpuInitialized as u32;
+    const SCH: u32 = LegacyApStage::SchedulerReady as u32;
+    const ON: u32 = LegacyApStage::Online as u32;
+    const FAIL: u32 = LegacyApStage::Failed as u32;
+    const QUAR: u32 = LegacyApStage::Quarantined as u32;
+
+    fn start(initial: LegacyApStage, budget: u64) -> LegacyProgressObserver {
+        LegacyProgressObserver::start(LegacyApStage::Online, initial, budget, 4).unwrap()
+    }
+
+    // --- Limits ---
+
+    #[test]
+    fn target_on_first_poll() {
+        let err = LegacyProgressObserver::start(
+            LegacyApStage::Online,
+            LegacyApStage::Online,
+            10,
+            4,
+        );
+        assert!(matches!(err, Err(LegacyWaitOutcome::Success)));
+    }
+
+    #[test]
+    fn target_before_last_poll() {
+        let o = start(LegacyApStage::SipiSent, 10);
+        // Several non-progress then Online well before exhaustion.
+        let seq = [S, S, S, ON];
+        assert_eq!(o.run_with_sequence(&seq), LegacyWaitOutcome::Success);
+    }
+
+    #[test]
+    fn target_exactly_on_last_poll() {
+        let o = start(LegacyApStage::SipiSent, 3);
+        // budget 3: observe S (no progress, rem=2), S (rem=1), S (rem=0) then final ON
+        // Actually first observe in run consumes from sequence while budget > 0.
+        let seq = [S, S, S, ON];
+        let out = o.run_with_sequence(&seq);
+        assert!(
+            matches!(
+                out,
+                LegacyWaitOutcome::Success | LegacyWaitOutcome::SuccessAtFinalObservation
+            ),
+            "got {:?}",
+            out
+        );
+    }
+
+    #[test]
+    fn target_between_last_poll_and_terminal_via_final_acquire() {
+        let o = start(LegacyApStage::SchedulerReady, 1);
+        // One no-progress burns budget; final sees Online.
+        let seq = [SCH, ON];
+        assert_eq!(
+            o.run_with_sequence(&seq),
+            LegacyWaitOutcome::SuccessAtFinalObservation
+        );
+    }
+
+    #[test]
+    fn target_after_final_observation_is_timeout() {
+        // Sequence never publishes Online; final Acquire still sees SchedulerReady.
+        let o = start(LegacyApStage::SchedulerReady, 2);
+        let seq = [SCH, SCH, SCH, SCH];
+        assert_eq!(
+            o.run_with_sequence(&seq),
+            LegacyWaitOutcome::LegacyTimeout {
+                last_stage: SCH,
+                renewals: 0
+            }
+        );
+    }
+
+    #[test]
+    fn no_progress_times_out() {
+        let o = start(LegacyApStage::SipiSent, 3);
+        let seq = [S, S, S, S, S];
+        assert_eq!(
+            o.run_with_sequence(&seq),
+            LegacyWaitOutcome::LegacyTimeout {
+                last_stage: S,
+                renewals: 0
+            }
+        );
+    }
+
+    #[test]
+    fn zero_initial_budget_rejected() {
+        let err = LegacyProgressObserver::start(
+            LegacyApStage::Online,
+            LegacyApStage::SipiSent,
+            0,
+            4,
+        );
+        assert!(matches!(err, Err(LegacyWaitOutcome::BudgetConfigError)));
+    }
+
+    #[test]
+    fn production_budget_constant_unchanged() {
+        assert_eq!(LEGACY_POLL_BUDGET, 100_000);
+        let o = LegacyProgressObserver::start_online(LegacyApStage::SipiSent).unwrap();
+        assert_eq!(o.base_budget(), LEGACY_POLL_BUDGET);
+        assert_eq!(o.remaining_budget(), LEGACY_POLL_BUDGET);
+    }
+
+    #[test]
+    fn renewal_counter_checked_no_overflow_path() {
+        // max renewals 4; fifth distinct advance cannot renew.
+        let o = LegacyProgressObserver::start(
+            LegacyApStage::Online,
+            LegacyApStage::SipiSent,
+            5,
+            4,
+        )
+        .unwrap();
+        let seq = [T, R, P, SCH, T]; // last T is regression after SCH
+        let out = o.run_with_sequence(&seq);
+        assert!(
+            matches!(out, LegacyWaitOutcome::WrongState { .. }),
+            "got {:?}",
+            out
+        );
+    }
+
+    // --- Progress ---
+
+    #[test]
+    fn one_monotonic_advance_renews() {
+        let o = start(LegacyApStage::SipiSent, 2);
+        // S burns 1; T renews to 2; hold T until... then Online
+        let seq = [S, T, T, ON];
+        let out = o.run_with_sequence(&seq);
+        assert!(
+            matches!(
+                out,
+                LegacyWaitOutcome::Success | LegacyWaitOutcome::SuccessAtFinalObservation
+            ),
+            "got {:?}",
+            out
+        );
+    }
+
+    #[test]
+    fn multiple_distinct_advances_renew_once_each() {
+        let mut o = start(LegacyApStage::SipiSent, 100);
+        assert!(matches!(
+            o.observe(T),
+            ObserveStep::ProgressRenewed { renewal: 1, .. }
+        ));
+        assert!(matches!(
+            o.observe(R),
+            ObserveStep::ProgressRenewed { renewal: 2, .. }
+        ));
+        assert!(matches!(
+            o.observe(P),
+            ObserveStep::ProgressRenewed { renewal: 3, .. }
+        ));
+        assert!(matches!(
+            o.observe(SCH),
+            ObserveStep::ProgressRenewed { renewal: 4, .. }
+        ));
+        assert_eq!(o.progress_renewals(), 4);
+        assert!(matches!(o.observe(ON), ObserveStep::TargetReached));
+    }
+
+    #[test]
+    fn repeated_state_does_not_renew() {
+        let mut o = start(LegacyApStage::TrampolineEntered, 10);
+        let before = o.remaining_budget();
+        assert!(matches!(o.observe(T), ObserveStep::NoProgress { .. }));
+        assert_eq!(o.progress_renewals(), 0);
+        assert_eq!(o.remaining_budget(), before - 1);
+    }
+
+    #[test]
+    fn regression_does_not_renew() {
+        let mut o = start(LegacyApStage::SchedulerReady, 10);
+        assert!(matches!(
+            o.observe(R),
+            ObserveStep::Done(LegacyWaitOutcome::WrongState { .. })
+        ));
+    }
+
+    #[test]
+    fn oscillation_does_not_loop() {
+        let o = start(LegacyApStage::SipiSent, 5);
+        // T renews; then R; then back to T -> WrongState
+        let seq = [T, R, T];
+        assert!(matches!(
+            o.run_with_sequence(&seq),
+            LegacyWaitOutcome::WrongState { .. }
+        ));
+    }
+
+    #[test]
+    fn max_renewals_equals_stage_count() {
+        let o = LegacyProgressObserver::start(
+            LegacyApStage::Online,
+            LegacyApStage::SipiSent,
+            10,
+            4,
+        )
+        .unwrap();
+        assert_eq!(o.max_progress_renewals(), 4);
+        assert_eq!(LEGAL_PROGRESS_STAGES_BEFORE_ONLINE, 4);
+    }
+
+    #[test]
+    fn extra_renewal_attempt_does_not_restore_budget() {
+        let mut o = LegacyProgressObserver::start(
+            LegacyApStage::Online,
+            LegacyApStage::SipiSent,
+            3,
+            1, // only one renewal allowed
+        )
+        .unwrap();
+        assert!(matches!(o.observe(T), ObserveStep::ProgressRenewed { .. }));
+        assert_eq!(o.remaining_budget(), 3);
+        // Second advance: no renewal credit left
+        let rem_before = o.remaining_budget();
+        match o.observe(R) {
+            ObserveStep::NoProgress { remaining } => {
+                assert_eq!(remaining, rem_before - 1);
+            }
+            other => panic!("expected no-progress without renewal, got {:?}", other),
+        }
+        assert_eq!(o.progress_renewals(), 1);
+    }
+
+    #[test]
+    fn final_acquire_progress_allows_single_renewal() {
+        let mut o = start(LegacyApStage::SipiSent, 1);
+        // Burn budget on S
+        assert!(matches!(o.observe(S), ObserveStep::NoProgress { remaining: 0 }));
+        // Final sees T -> renew
+        assert!(matches!(
+            o.final_observe(T),
+            ObserveStep::ProgressRenewed { renewal: 1, budget: 1, .. }
+        ));
+        assert_eq!(o.remaining_budget(), 1);
+        assert!(matches!(o.observe(ON), ObserveStep::TargetReached));
+    }
+
+    // --- States ---
+
+    #[test]
+    fn stages_trampoline_rust_scheduler_online() {
+        for (stage, raw) in [
+            (LegacyApStage::TrampolineEntered, T),
+            (LegacyApStage::RustEntered, R),
+            (LegacyApStage::SchedulerReady, SCH),
+            (LegacyApStage::Online, ON),
+        ] {
+            assert_eq!(stage as u32, raw);
+            assert_eq!(LegacyApStage::from_raw(raw), Some(stage));
+        }
+    }
+
+    #[test]
+    fn online_published_is_not_online_equivalence() {
+        // A.1 OnlinePublished (11) is Quarantined in the I.2 slot enum — not success.
+        assert_eq!(LegacyApStage::from_raw(11), Some(LegacyApStage::Quarantined));
+        let mut o = start(LegacyApStage::SchedulerReady, 5);
+        assert!(matches!(
+            o.observe(QUAR),
+            ObserveStep::Done(LegacyWaitOutcome::TerminalFailure { .. })
+        ));
+    }
+
+    #[test]
+    fn terminal_failed() {
+        let mut o = start(LegacyApStage::SipiSent, 5);
+        assert!(matches!(
+            o.observe(FAIL),
+            ObserveStep::Done(LegacyWaitOutcome::TerminalFailure { observed: FAIL })
+        ));
+    }
+
+    #[test]
+    fn terminal_quarantined() {
+        let mut o = start(LegacyApStage::RustEntered, 5);
+        assert!(matches!(
+            o.observe(QUAR),
+            ObserveStep::Done(LegacyWaitOutcome::TerminalFailure { observed: QUAR })
+        ));
+    }
+
+    #[test]
+    fn invalid_raw_value() {
+        let mut o = start(LegacyApStage::SipiSent, 5);
+        assert!(matches!(
+            o.observe(99),
+            ObserveStep::Done(LegacyWaitOutcome::WrongState {
+                observed: 99,
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn genuine_wrong_state_regression() {
+        let mut o = start(LegacyApStage::PerCpuInitialized, 5);
+        assert!(matches!(
+            o.observe(T),
+            ObserveStep::Done(LegacyWaitOutcome::WrongState {
+                previous: P,
+                observed: T
+            })
+        ));
+    }
+
+    // --- Classify ---
+
+    #[test]
+    fn classify_target_progress_none_terminal_regression_invalid() {
+        use ClassifyResult::*;
+        assert_eq!(
+            classify_observed_stage(
+                LegacyApStage::Online,
+                LegacyApStage::SchedulerReady,
+                LegacyApStage::Online
+            ),
+            TargetReached
+        );
+        assert_eq!(
+            classify_observed_stage(
+                LegacyApStage::Online,
+                LegacyApStage::SipiSent,
+                LegacyApStage::TrampolineEntered
+            ),
+            ValidProgress
+        );
+        assert_eq!(
+            classify_observed_stage(
+                LegacyApStage::Online,
+                LegacyApStage::RustEntered,
+                LegacyApStage::RustEntered
+            ),
+            NoProgress
+        );
+        assert_eq!(
+            classify_observed_stage(
+                LegacyApStage::Online,
+                LegacyApStage::RustEntered,
+                LegacyApStage::Failed
+            ),
+            TerminalFailure
+        );
+        assert_eq!(
+            classify_observed_stage(
+                LegacyApStage::Online,
+                LegacyApStage::SchedulerReady,
+                LegacyApStage::RustEntered
+            ),
+            Regression
+        );
+        assert_eq!(
+            classify_observed_stage(
+                LegacyApStage::Online,
+                LegacyApStage::SipiSent,
+                LegacyApStage::Empty
+            ),
+            Regression
+        );
+    }
+
+    #[test]
+    fn later_non_equivalent_failed_not_success() {
+        // Numerically Failed > Online but is terminal failure, not success.
+        assert_eq!(
+            classify_observed_stage(
+                LegacyApStage::Online,
+                LegacyApStage::SchedulerReady,
+                LegacyApStage::Failed
+            ),
+            ClassifyResult::TerminalFailure
+        );
+    }
+
+    // --- Concurrency model ---
+
+    #[test]
+    fn release_acquire_model_final_not_stale_snapshot() {
+        // Model: publisher Release-publishes Online after observer's last
+        // normal poll held a stale SchedulerReady snapshot. Final Acquire
+        // must re-read, not reuse the stale value.
+        let mut o = start(LegacyApStage::SchedulerReady, 1);
+        let stale = SCH;
+        assert!(matches!(
+            o.observe(stale),
+            ObserveStep::NoProgress { remaining: 0 }
+        ));
+        // Final observation is a fresh raw value (Acquire), not the stale binding.
+        let fresh = ON;
+        assert!(matches!(
+            o.final_observe(fresh),
+            ObserveStep::TargetReachedAtFinal
+        ));
+    }
+
+    #[test]
+    fn valid_skip_ahead_is_progress_not_automatic_success() {
+        // BSP may miss intermediate stages; jump SipiSent→SchedulerReady is progress.
+        let mut o = start(LegacyApStage::SipiSent, 5);
+        assert!(matches!(
+            o.observe(SCH),
+            ObserveStep::ProgressRenewed { to: SCH, .. }
+        ));
+        // Not yet Online.
+        assert!(matches!(o.observe(SCH), ObserveStep::NoProgress { .. }));
+    }
+
+    // --- Fault: stall at each stage ---
+
+    fn assert_stall_timeout(initial: LegacyApStage, held: u32) {
+        let o = LegacyProgressObserver::start(LegacyApStage::Online, initial, 3, 4).unwrap();
+        let seq = [held, held, held, held, held];
+        let out = o.run_with_sequence(&seq);
+        match out {
+            LegacyWaitOutcome::LegacyTimeout { last_stage, .. } => {
+                assert_eq!(last_stage, held);
+            }
+            other => panic!("expected timeout at {}, got {:?}", held, other),
+        }
+    }
+
+    #[test]
+    fn fault_stall_before_trampoline() {
+        assert_stall_timeout(LegacyApStage::SipiSent, S);
+    }
+
+    #[test]
+    fn fault_stall_before_rust() {
+        // Progress to trampoline once, then stall.
+        let mut o = start(LegacyApStage::SipiSent, 3);
+        assert!(matches!(o.observe(T), ObserveStep::ProgressRenewed { .. }));
+        let seq = [T, T, T, T];
+        // Rebuild: start at T with no further progress.
+        assert_stall_timeout(LegacyApStage::TrampolineEntered, T);
+        let _ = seq;
+    }
+
+    #[test]
+    fn fault_stall_before_scheduler() {
+        assert_stall_timeout(LegacyApStage::PerCpuInitialized, P);
+    }
+
+    #[test]
+    fn fault_stall_before_online() {
+        assert_stall_timeout(LegacyApStage::SchedulerReady, SCH);
+    }
+
+    #[test]
+    fn fault_publish_exactly_on_final_window_succeeds() {
+        let o = start(LegacyApStage::SchedulerReady, 1);
+        assert_eq!(
+            o.run_with_sequence(&[SCH, ON]),
+            LegacyWaitOutcome::SuccessAtFinalObservation
+        );
+    }
+
+    #[test]
+    fn stall_does_not_report_false_online() {
+        let o = start(LegacyApStage::RustEntered, 2);
+        let out = o.run_with_sequence(&[R, R, R]);
+        assert!(!matches!(
+            out,
+            LegacyWaitOutcome::Success | LegacyWaitOutcome::SuccessAtFinalObservation
+        ));
+    }
+
+    // --- Ready-flag path ---
+
+    #[test]
+    fn ready_path_success_and_timeout_and_progress() {
+        let mut o = LegacyReadyObserver::start(3).unwrap();
+        assert!(matches!(
+            o.observe_ready(false, 0),
+            ObserveStep::NoProgress { remaining: 2 }
+        ));
+        assert!(matches!(
+            o.observe_ready(false, 5),
+            ObserveStep::ProgressRenewed { to: 5, .. }
+        ));
+        assert!(matches!(o.observe_ready(true, 5), ObserveStep::TargetReached));
+
+        let mut o = LegacyReadyObserver::start(1).unwrap();
+        assert!(matches!(
+            o.observe_ready(false, 0),
+            ObserveStep::NoProgress { remaining: 0 }
+        ));
+        assert!(matches!(
+            o.final_observe_ready(false, 0),
+            ObserveStep::Done(LegacyWaitOutcome::LegacyTimeout { .. })
+        ));
+
+        let mut o = LegacyReadyObserver::start(1).unwrap();
+        let _ = o.observe_ready(false, 0);
+        assert!(matches!(
+            o.final_observe_ready(true, 0),
+            ObserveStep::TargetReachedAtFinal
+        ));
+    }
+
+    #[test]
+    fn ready_zero_budget_rejected() {
+        assert!(matches!(
+            LegacyReadyObserver::start(0),
+            Err(LegacyWaitOutcome::BudgetConfigError)
+        ));
     }
 }
