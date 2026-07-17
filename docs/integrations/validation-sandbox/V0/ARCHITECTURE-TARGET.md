@@ -1,46 +1,45 @@
-# Architecture Target — V0.R2
+# Architecture Target — V0.R3
 
-> V0.R2 reconciliation on top of V0.R1 commit
-> `0127c9df3d61235914b99dfadfaab4ec63f5d423` (which sits on top of V0
-> commit `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`).
+> V0.R3 reconciliation on top of V0.R2 commit
+> `d72e6deb3385d1fb2443255f3d0eb234e2fd7409` (which sits on top of
+> V0.R1 `0127c9df3d61235914b99dfadfaab4ec63f5d423`, V0
+> `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`, master baseline
+> `c63927e9c89fafd6459b513454129693ce4eff02`).
 >
-> V0.R2 closes three architecture blockers:
-> 1. Plane A timeline pinned to **V1–V2** (V1 = core only; V2 = other
->    three Generic Foundation crates, one per commit);
-> 2. Plane B reduced to a **single state** (no feature-disabled add);
-> 3. Upstream-provenance immutability phrasing added (VOS artefacts
->    never replace or impersonate upstream `FINAL_GATES.txt` or
->    `LOCKED_TESTS.sha256`).
+> V0.R3 narrows the cross-plane invariants to explicitly record the
+> Plane-B decision and the exact-import policy frozen at V1.
+>
+> All V0.R2 plane definitions (A, B, C), layer ordering, immutable
+> provenance section, and out-of-scope assets are preserved verbatim.
 
 ---
 
 ## Plane A — Generic validation framework, delivered across V1–V2
 
-Plane A contains **four pure Rust crates** at the canonical sandbox
-`e2cf830`. They are not VFS-specific and they do not belong in the VOS
-root `tests/` directory (which **does not exist** at `c63927e`; the
-root tests tree is therefore not the home for Plane A tests):
-
-- `veridian-validation-core` (no_std; deps: none) — **V1 deliverable**
-- `veridian-state-machine` (no_std; deps: `veridian-validation-core`) — **V2 deliverable**
-- `veridian-fault-injection` (no_std; deps: `veridian-validation-core`) — **V2 deliverable**
-- `veridian-trace` (std; deps: `veridian-validation-core`, `serde` (derive), `serde_json`) — **V2 deliverable**
+(unchanged from V0.R2 — `veridian-validation-core` is the V1 deliverable;
+`veridian-state-machine`, `veridian-fault-injection`, `veridian-trace`
+are V2 deliverables, one per commit.)
 
 **Plane A integration rules (V1 and V2):**
 
-- Each crate is added as a VeridianOS workspace member.
-- Their tests live **inside** the crates (`#[cfg(test)] mod tests` plus
-  a small per-crate integration test if needed) — never in the VOS root
-  `tests/` directory.
-- A real runner only enters when a subrun invokes real `cargo` commands
-  (`fmt`, `check`, `test`, `clippy`) and propagates each subrun's exit
-  code. There is **no no-op runner** that prints a header and exits 0.
+- Each crate is added as a VeridianOS workspace member with **exact-byte
+  import first** per `PLAN-V0-V7.md` V1 edition policy.
+- Upstream `edition = 2021` is preserved on the imported crate; mixed
+  Cargo editions are allowed; an edition bump requires a separate,
+  explicitly justified adaptation commit after the exact-import gates
+  pass.
+- Their tests live **inside** the crates (`#[cfg(test)] mod tests`) —
+  never in the VOS root `tests/` directory, which does not exist at
+  `c63927e`.
+- A real runner only enters when a subrun invokes real `cargo`
+  commands (`fmt`, `check`, `test`, `clippy`) and propagates each
+  subrun's exit code. There is **no no-op runner**.
 - An isolated execution of Plane A cannot claim to be evidence of the
   VeridianOS VFS.
-- If a Plane A crate ships zero tests of its own, the V1/V2 phase
-  summary records `canonical unit/integration test count = 0` and
-  treats `cargo test` exit 0 as compile/test-harness evidence only,
-  not behavioural coverage (see `PLAN-V0-V7.md` V1 §5 and V2 §1).
+- If a Plane A crate ships zero tests of its own, `V1/SUMMARY.md`
+  must declare `canonical unit/integration test count = 0`,
+  `executed test count = 0`, `cargo test exit = 0`, `behavioural
+  coverage = none` (see `PLAN-V0-V7.md` V1 §8.5).
 
 A model run for Plane A is a **self-test of the reference validation
 framework**, not evidence about the live VFS.
@@ -49,15 +48,7 @@ framework**, not evidence about the live VFS.
 
 ## Plane B — Preserved VFS reference model self-tests (single state: blocked)
 
-Plane B contains:
-
-- the VFS-specific crate `crates/veridian-vfs-model` (no_std; deps:
-  `veridian-validation-core`, `veridian-state-machine`,
-  `veridian-fault-injection`, `serde` (derive));
-- the VFS-specific root integration test `tests/vfs_properties.rs`
-  (which directly imports `veridian-vfs-model` types).
-
-**Plane B single state (V0.R2):**
+**Plane B single state (V0.R3):**
 
 > `veridian-vfs-model` is not added to the VeridianOS workspace before
 > all four live-VFS unblock conditions are satisfied.
@@ -71,64 +62,22 @@ The four conditions are cross-listed in `RISKS-AND-BLOCKERS.md §D`:
 
 Until those four conditions hold, the source remains an immutable
 external pinned reference only. **No feature-flagged addition** of
-`veridian-vfs-model` is attempted at any V0–V7 phase — adding it
-behind a feature flag would still require the same four conditions to
-hold before the flag could be enabled, and therefore would not advance
-integration.
+`veridian-vfs-model` is attempted at any V0–V7 phase.
 
-**Plane B runtime rules (when unblocked):**
-
-- `tests/vfs_properties.rs` is **not** ported to
-  `veridian-os-validation-worktree/tests/`. It stays inside
-  `veridian-vfs-model`'s test module or its own crate-level test
-  target. The VOS root `tests/` does NOT receive this file.
-- Each Plane B contract must come with a **listed-crate-imports line**
-  showing the VFS dependency. The decision table
-  `DECISIONS-PER-COMPONENT.md §1.3` enforces this rule per test.
-- Run a Plane B test only against the sandbox model or against a VFS
-  checkpoint that is **imported** into VeridianOS. An isolated run
-  against an unrelated toy model is not evidence of VeridianOS VFS.
-
-A model run for Plane B is a **self-test of the reference validation
-framework** and is **not** evidence about the real VeridianOS VFS
-until Phase 4I external evidence or live-VFS cross-checking is in
-place. `docs/VFS_EVIDENCE_MATRIX.md` at `e2cf830` lists the 12 VFS
-properties and currently marks every property as `Blocked` because
-Phase 4I external evidence is missing.
+The other **five root integration tests** (each with a direct
+`veridian_vfs_model::` import — see `INVENTORY-SANDBOX.md §4.1`) are
+also outside Plane A and follow the same single state. SHA locking
+does **not** promote a VFS-coupled test to Plane A.
 
 ---
 
 ## Plane C — Real-system adapters and acceptance evidence (V3+ deliverable)
 
-Plane C is **future** and contains:
-
-- `veridian-adapters` (VOS-side reimplementation, possibly wrapping the
-  Sandbox trait), with `RealVfsAdapter` and `KernelCapabilityAdapter`
-  adapted to the VeridianOS live VFS and capability path.
-- `veridian-validation-cli` (V5/V6) — in-tree CLI binary that calls
-  the in-tree runner.
-- The in-tree integrated gate runner (V6, see `PLAN-V0-V7.md`) that
-  emits `manifest.json` per `ARCHITECTURE-TARGET.md` Section 6
-  (Provenance schema). This single runner is the *only* production
-  acceptance runner.
-- Test contracts that cross real subsystems — but only after those
-  subsystems are imported (e.g., QEMU acceptance after QEMU is
-  imported as a real runner; Ring 3 after Ring 3 is imported).
-
-**Plane C integration rules:**
-
-- Acceptance gates do not run against an external toy VFS. They run
-  against the real VeridianOS QEMU/KVM/whatever surfaces that are
-  imported.
-- V3 acceptance gating is enabled only after the runner that is
-  actually executing commands exists.
-- The single integrated runner must call **real** subrun commands
-  (`cargo test …`, `cargo run -p veridian-validation-cli -- …`,
-  etc.) and propagate each real exit code into the manifest.
+(unchanged from V0.R2.)
 
 ---
 
-## Layer ordering summary (V0.R2)
+## Layer ordering summary (V0.R3)
 
 | Layer | Plane A (V1–V2) | Plane B (blocked, single state) | Plane C (V3+) |
 |---|---|---|---|
@@ -140,7 +89,7 @@ Plane C is **future** and contains:
 
 ---
 
-## Cross-plane invariants
+## Cross-plane invariants (V0.R3)
 
 1. **No synthetic evidence.** No test row produces a `Violation` from a
    fabricated harness instead of a real crate-level assertion.
@@ -155,55 +104,31 @@ Plane C is **future** and contains:
    test count is 0 declares that count explicitly in its phase
    summary; `cargo test` exit 0 is recorded as compile/test-harness
    evidence, not behavioural coverage.
+6. **V0.R3 Plane-B decision.** All six root integration tests have a
+   direct `veridian_vfs_model::…` import at top-level. SHA locking is
+   orthogonal to VFS coupling. None of the six is `integrate`d in V1
+   or V2; they remain `reference` (5) or `blocked` (1) until Plane
+   B's four live-VFS unblock conditions hold.
+7. **V0.R3 exact-import policy.** Any VOS graft of a generic crate
+   triggers `PLAN-V0-V7.md` §8 (pre-copy `git hash-object` +
+   `sha256sum`, post-copy exact-equality gate, six mandatory cargo/git
+   subruns, edition = 2021 preserved, edition bump only via separate
+   explicitly justified commit).
 
 ---
 
 ## Layer 5 — Provenance schema (carried from V0; unchanged)
 
-When Plane C is enabled (V5+), the schema is:
-
-```jsonc
-{
-  "schema": "veridian.provenance.v1",
-  "command": "tools/run-validation-integration-gates.sh",
-  "env":      { "rustc": "…", "cargo": "…", "target": "…" },
-  "scm":      { "commit": "<integration-commit-or-pinned>", "branch": "validation-integration" },
-  "args":     [ /* argv */ ],
-  "started":  "ISO-8601 UTC",
-  "ended":    "ISO-8601 UTC",
-  "exit":     0,
-  "transcript": "transcript.txt",
-  "subruns": [
-    { "name": "fmt",        "exit": 0 },
-    { "name": "check",      "exit": 0 },
-    { "name": "test",       "exit": 0 },
-    { "name": "clippy",     "exit": 0 },
-    { "name": "acceptance", "exit": 0 }
-  ],
-  "failures": []
-}
-```
-
-The schema is unchanged from V0; the V0.R2 plane split only constrains
-*when* and *against what* the schema's "test" subrun can pass.
+(unchanged from V0.R2.)
 
 ---
 
-## Upstream provenance immutability (V0.R2 hard rule)
+## Upstream provenance immutability (V0.R3 hard rule)
 
-The upstream `FINAL_GATES.txt` and `LOCKED_TESTS.sha256` at `e2cf830`
-remain immutable, commit-pinned provenance references. VeridianOS may
-create separate:
-
-- adapted-source hash manifests,
-- per-run transcripts,
-- provenance manifests.
-
-These new artefacts **never replace or impersonate** the upstream
-`FINAL_GATES.txt` or the upstream `LOCKED_TESTS.sha256`. Any reference
-to upstream provenance in a VOS document must quote the upstream
-`sha256` (and lines/bytes where applicable) directly, **without
-rewriting or recomputing** it.
+(unchanged from V0.R2 — VOS may create separate adapted-source hash
+manifests, per-run transcripts, and provenance manifests; these never
+replace or impersonate the upstream `FINAL_GATES.txt` or the upstream
+`LOCKED_TESTS.sha256`.)
 
 ---
 

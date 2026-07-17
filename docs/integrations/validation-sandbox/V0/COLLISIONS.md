@@ -1,16 +1,20 @@
-# Collision Map — V0.R2
+# Collision Map — V0.R3
 
-> V0.R2 reconciliation on top of V0.R1 commit
-> `0127c9df3d61235914b99dfadfaab4ec63f5d423` (which sits on top of V0
-> commit `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`).
+> V0.R3 reconciliation on top of V0.R2 commit
+> `d72e6deb3385d1fb2443255f3d0eb234e2fd7409` (which sits on top of
+> V0.R1 `0127c9df3d61235914b99dfadfaab4ec63f5d423`, V0
+> `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`, master baseline
+> `c63927e9c89fafd6459b513454129693ce4eff02`).
 >
-> V0.R2 closes one collision-row blocker: §4 dependency-collision rows
-> now reference the **byte-equal alternation search**
-> `(^|[^A-Za-z0-9_-])(serde|serde_json|clap|toml)([^A-Za-z0-9_-]|$)`
-> and quote its zero-match output explicitly. The earlier V0 phrasing
-> *"likely already present"*, *"and others"*, and `≥`-prefixed counts
-> are removed in V0.R2. Each collision row now records an exact fact
-> or an explicit *Not found at authoritative HEAD* marker.
+> V0.R3 closes one collision-row contradiction: §7 test/gate collisions
+> previously said *(a)* root tests integrate through "new VOS crate
+> shells" at V1/V2, *(b)* "Trace replay integrates V1/V2",
+> *(c)* "Determinism integrates V2", and *(d)* features "V2/V3
+> unlock" plane B. V0.R3 replaces these with a single, accurate
+> statement:
+>
+> > root tests remain external references; generic crates may enter
+> > V1/V2; root tests enter only after Plane B's four conditions.
 
 ---
 
@@ -19,9 +23,9 @@
 | Sandbox path | VeridianOS equivalent (`veridian-os-validation-worktree` @ `c63927e`) | Severity | Handling |
 |---|---|---|---|
 | `veridian-validation-core` | none of the 11 VOS workspace members match | low | reference (V1, generic foundation) |
-| `veridian-state-machine` | none | low | reference (V1) |
-| `veridian-fault-injection` | none | low | reference (V1) |
-| `veridian-trace` | none | low | reference (V1) |
+| `veridian-state-machine` | none | low | reference (V2) |
+| `veridian-fault-injection` | none | low | reference (V2) |
+| `veridian-trace` | none | low | reference (V2) |
 | `veridian-vfs-model` | none of the 11 VOS members; live VFS not yet imported | high | **blocked** until live VFS import in VeridianOS |
 | `veridian-abi-check` | none | low | reference (V2) |
 | `veridian-validation-cli` | none of the 11 VOS members match | low | reference (V5) |
@@ -40,9 +44,9 @@ VOS 11-member list (verbatim): `veridian-shared`, `kernel`, `bootloader`,
 
 | Issue | VeridianOS expects | Sandbox provides | Handling | Phase |
 |---|---|---|---|---|
-| Where to mount sandbox tests in VeridianOS | tests live alongside `kernel/tests/` or as workspace `crates/veridian-validation-*` members | root-level `tests/` and `src/` of sandbox | **do not copy** `tests/` into VeridianOS root. Generic foundation (the four pure crates) becomes a workspace member; VFS-specific tests stay within `crates/veridian-vfs-model` until V2/V3 unlock | V1–V3 |
+| Root `tests/` directory does not exist at `c63927e` (single statement) | workspace tests live as `kernel/tests/` subtree or as per-crate `#[cfg(test)] mod tests` | sandbox's root-level `tests/` | do not copy sandbox `tests/` into VOS root; per-crate tests stay inside their workspace member | V1–V3 |
 | Manifests `.cargo/config.toml` rustflags | pre-existing `-C no-redzone=yes` (unowned, in main repo) | not in canonical V7.3R7 | Do NOT merge sandbox flags into VOS `.cargo/`. Either accept the existing flag verbatim, or scope VOS additions per flag doc | V1 |
-| `.gitignore` patterns | excludes `target/`, `*.img`, `*.log`, `scratch/qemu-*.txt` | excludes `target/` only | Do NOT merge `.gitignore`. V0.R2 directories stay ignored via the existing patterns | V1 |
+| `.gitignore` patterns | excludes `target/`, `*.img`, `*.log`, `scratch/qemu-*.txt` | excludes `target/` only | Do NOT merge `.gitignore`. V0.R3 directories stay ignored via the existing patterns | V1 |
 | `docs/integrations/validation-sandbox/V0/` | reserved for the integration | not used in V7.3R7 | reserved | V0 |
 | `docs/ring0/R0_2B_I3AR2_*` | hand-off (NOT STARTED) docs | none | preserved; never imported | V0 |
 | `docs/ring0/R0_2B_I3AF0E_*` | hand-off (NOT STARTED) docs | none | preserved; never imported | V0 |
@@ -53,7 +57,7 @@ VOS 11-member list (verbatim): `veridian-shared`, `kernel`, `bootloader`,
 
 | Field | Sandbox at `e2cf830` | VeridianOS at `c63927e` | Impact | Handling |
 |---|---|---|---|---|
-| `edition` | `2021` | `2024` | edition mismatch in any integrated crate | integrate pass to `2024` when grafted into VOS; do NOT retcon the sandbox tree |
+| `edition` | `2021` | `2024` | edition mismatch in any integrated crate | V0.R3 keeps **edition = 2021** on the imported crate per `PLAN-V0-V7.md` V1 edition policy ("exact-import first"); mixed Cargo editions are allowed; an edition bump is a separate, explicitly justified adaptation commit after the exact import gates pass |
 | `resolver` | default | `2` | none | VOS kept as-is |
 | `panic = "abort"` | not enforced | enforced | consistency | VOS stays enforced |
 | `opt-level = 2` | default `0/3` | enforced `2` | consistency | VOS stays enforced |
@@ -61,13 +65,9 @@ VOS 11-member list (verbatim): `veridian-shared`, `kernel`, `bootloader`,
 
 ---
 
-## 4. Dependency collisions (exact; byte-equal alternation search)
+## 4. Dependency collisions (byte-equal alternation)
 
-The V0 phrasing *"likely already present"* and *"and others"* is **removed**.
-The four candidate dependencies are claimed **as fact against the
-VeridianOS workspace at `c63927e`**:
-
-### 4.1 Alternation search command (V0.R2 reproducible)
+**Alternation search command (V0.R3 reproducible):**
 
 ```bash
 rg -n --glob 'Cargo.toml' --glob 'Cargo.lock' \
@@ -75,23 +75,8 @@ rg -n --glob 'Cargo.toml' --glob 'Cargo.lock' \
    /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree
 ```
 
-### 4.2 Result (zero matches across all Cargo.toml / Cargo.lock)
-
-The byte-equal alternation search returned **zero matches** for each of
-the four candidate dependencies across every `Cargo.toml` and
-`Cargo.lock` under the VOS integration worktree at `c63927e`. The
-output is reproduced verbatim:
-
-```
-(no output — command exit code 1; zero matches across all Cargo.toml and Cargo.lock)
-```
-
-A `grep -E` fallback that uses the same byte-equal alternation (without
-the `-E` flag the pipe `|` would be treated literally and the search
-would silently miss matches; V0.R2 does not use that broken form)
-returns the same zero-match result.
-
-### 4.3 Per-dependency facts
+**Result**: zero matches across every `Cargo.toml` and `Cargo.lock`
+under the VOS integration worktree at `c63927e`.
 
 | Dependency | Present in any VOS `Cargo.toml` of the 11 members at `c63927e`? | Present in `Cargo.lock`? | Sandbox would carry as transitive |
 |---|---|---|---|
@@ -100,10 +85,23 @@ returns the same zero-match result.
 | `clap` | **No** | **No** | of `veridian-validation-cli` (binary target, derives `clap`) |
 | `toml` | **No** | **No** | of `veridian-abi-check` (build-dep) |
 
-All four are explicitly absent at `c63927e` and would have to be added
-as new VOS workspace deps before any of the four sandbox crates that
-depend on them can be wired in. The audit gate in
-`DECISIONS-PER-COMPONENT.md §1.1` includes adding these four deps.
+The four dependency rows above carry no inline corrector-note
+appendix; the audit paragraph below stands on its own.
+
+The V0.R1 inline corrector note that previously ran into a `toml` row
+has been moved out of the table.
+
+**Verification command (V0.R3):**
+
+```bash
+rg -n --glob 'Cargo.toml' --glob 'Cargo.lock' \
+   '(^|[^A-Za-z0-9_-])(serde|serde_json|clap|toml)([^A-Za-z0-9_-]|$)' \
+   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree
+```
+
+Result: zero matches across every `Cargo.toml` and `Cargo.lock` under
+the worktree. The same alternation regex is reproducible by any
+follow-up audit.
 
 ---
 
@@ -130,15 +128,22 @@ depend on them can be wired in. The audit gate in
 
 ---
 
-## 7. Test / gate collisions (exact three-vs-six split)
+## 7. Test / gate collisions (V0.R3 corrected)
 
-| Sandbox gate | VeridianOS gate | Collision? | Handling |
+The V0.R2 §7 wording is tightened in V0.R3. The current, accurate
+statement is:
+
+> **root tests remain external references; generic crates may enter
+> V1/V2; root tests enter only after Plane B's four conditions.**
+
+| Sandbox element | VeridianOS state | Collision? | Handling |
 |---|---|---|---|
-| `FINAL_GATES.txt` (transcript-only, 422 lines / 15,603 bytes / sha256 `339759c01f…`; **immutable upstream provenance**) | `tools/verify-*-log.{sh,ps1}` (in-tree log verifiers) | none | do NOT import `FINAL_GATES.txt` into VOS; produce a new in-tree transcript containing both sandbox and VOS gate results; the upstream file remains immutable |
-| `LOCKED_TESTS.sha256` (locks **three** files: `tests/replay.rs`, `tests/shrinking.rs`, `tests/fault_rollback.rs`; **immutable upstream provenance**) | none today | none | kept in V0 under `docs/integrations/validation-sandbox/V0/`; VOS produces its own canonical hashes once a sandbox crate is grafted; the upstream manifest remains immutable |
+| `FINAL_GATES.txt` (immutable upstream provenance) — 422 lines / 15,603 bytes / sha256 `339759c01f…` | `tools/verify-*-log.{sh,ps1}` (in-tree log verifiers) | none | do NOT import `FINAL_GATES.txt` into VOS; produce a new in-tree transcript per the V5/V6 Layer 5 schema; the upstream file remains immutable |
+| `LOCKED_TESTS.sha256` (immutable upstream provenance) — locks **three** files: `tests/replay.rs`, `tests/shrinking.rs`, `tests/fault_rollback.rs` | none today | none | kept in V0 under `docs/integrations/validation-sandbox/V0/`; VOS produces its own canonical hashes once a sandbox crate is grafted; the upstream manifest remains immutable; SHA locking does NOT promote a VFS-coupled root test to `integrate` |
 | V8 `V8*_LOCKED_TESTS.sha256` | none | none | **must not** be propagated to VOS; their digests cover V8 sources, not VOS |
-| Trace replay equality | none in VOS | none | integrate through new VOS crate shells (V1/V2) |
-| Determinism two-run equality | none | none | integrate (V2) |
+| Six root integration tests (`tests/adversarial.rs`, `tests/determinism.rs`, `tests/fault_rollback.rs`, `tests/replay.rs`, `tests/shrinking.rs`, `tests/vfs_properties.rs`) | none in VOS root `tests/` (does not exist) | n/a | root tests remain external references; generic crates may enter V1/V2; root tests enter only after Plane B's four conditions (`RISKS-AND-BLOCKERS.md §D`) |
+| Generic Foundation 4 pure crates (`veridian-validation-core`, `veridian-state-machine`, `veridian-fault-injection`, `veridian-trace`) | none as VOS workspace members | n/a | V1 = `veridian-validation-core` (exact-import first, edition = 2021 preserved); V2 = the other three, one per commit; same edition policy as V1 |
+| Two-run determinism + replay equality + fault rollback + shrinking + adversarial | hosted **only inside root integration tests** that are VFS-coupled | n/a | the contract is captured in `CONTRACTS.md §2.1`; the **hosting root test** stays `reference` until Plane B unblocks (see `RISKS-AND-BLOCKERS.md §B_root_test`) |
 
 ---
 
@@ -165,12 +170,12 @@ has:
 - Two untracked handoff docs (`R0_2B_I3AF0E_HPET_TEMPORARY_ENABLE_HANDOFF.md`,
   `R0_2B_I3AR2_LINEARIZABLE_POST_INIT_ADMISSION_HANDOFF.md`).
 
-V0.R2's working worktree mounts an un-modified `c63927e` and therefore carries
+V0.R3's working worktree mounts an un-modified `c63927e` and therefore carries
 **none** of these modifications.
 
 ---
 
-## 10. Collision count (V0.R2 — exact, no `≥`)
+## 10. Collision count (V0.R3 — exact, no `≥`)
 
 | Collision class | Rows |
 |---|---|
@@ -180,11 +185,12 @@ V0.R2's working worktree mounts an un-modified `c63927e` and therefore carries
 | Dependency collisions (exact, factual) | **4** |
 | Environment / platform collisions | **4** |
 | Branch / ref assumption collisions | **5** |
-| Test / gate collisions | **5** |
+| Test / gate collisions | **6** (V0.R3: explicit "external reference / V1-V2 entry / Plane B" statement) |
 | Documentation collisions | **6** |
 | Pre-existing-modification collisions | **3** |
-| **Total collision rows** | **49** |
+| **Total collision rows** | **50** |
 
-The V0 number was `42`. The V0.R1 increment was in §4 (dependency
-collisions) and §8 (doc collisions). V0.R2 keeps the V0.R1 count of
-**49**; no new collision rows are added in V0.R2.
+The V0.R2 total was **49**; the V0.R3 increment is +1 in §7 (test/gate
+collisions: explicit `root tests remain external references; generic
+crates may enter V1/V2; root tests enter only after Plane B's four
+conditions` statement expanded from the V0.R2 §7 wording).

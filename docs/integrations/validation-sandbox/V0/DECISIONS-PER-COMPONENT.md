@@ -1,41 +1,51 @@
-# Decisions per Component — V0.R2
+# Decisions per Component — V0.R3
 
-> V0.R2 reconciliation on top of V0.R1 commit
-> `0127c9df3d61235914b99dfadfaab4ec63f5d423` (which sits on top of V0
-> commit `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`).
+> V0.R3 reconciliation on top of V0.R2 commit
+> `d72e6deb3385d1fb2443255f3d0eb234e2fd7409` (which sits on top of
+> V0.R1 `0127c9df3d61235914b99dfadfaab4ec63f5d423`, V0
+> `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`, master baseline
+> `c63927e9c89fafd6459b513454129693ce4eff02`).
 >
-> V0.R2 closes one remaining blocker: the VOS workspace-member table
-> no longer marks `microtensor-kv-cache` and `microtensor-core` as
-> `(anonymous, path-based)`. Each member now carries explicit
-> `package.name`, `manifest_path`, `edition`, and `features`.
->
-> The V0 row-by-row classifications are preserved in **§0** for
-> traceability; the V0.R2 decisions are in **§1–§3**.
+> V0.R3 closes two remaining blockers:
+> 1. **§1.1 audit-gate column** — phrase `edition 2021 → 2024` is
+>    removed; replaced with the V0.R3 edition policy (exact-import
+>    first; `edition = 2021` preserved; edition bump requires a
+>    separate, explicitly justified adaptation commit).
+> 2. **§3 counts** — split into **four separate reproducible tables**
+>    (A canonical component rows; B contract rows; C always-excluded
+>    path/ref rows; D V8 informational rows). Categories are kept
+>    distinct and never summed.
 
 ---
 
-## Decision taxonomy
+## Decision taxonomy (V0.R3)
 
-> **Decision taxonomy (each row carries one of the following five):**
-> `reference` (kept for traceability, not ported yet); `adapt` (portable after
-> audit and substrate); `integrate` (portable now); `blocked` (recorded
-> upstream blocker); `exclude` (never considered).
+> **integrate** = portable **now**, with no blocked VFS dependency.
+> **reference** = preserved, not ported (every VFS-coupled root test).
+> **blocked** = cannot be ported until the named blocker clears.
+> **future-adapt** = descriptive forward note, **not** a current
+> decision state.
 >
-> **Generic Foundation policy (V0.R2):** the four pure crates
+> V0.R3 explicitly forbids using "integrate (V2)", "integrate (V2,
+> locked leg)", "integrate (locked)", or "integrate V2" for any root
+> test in V0. Root tests are VFS-coupled (`use veridian_vfs_model::…`
+> at top of each file) and stay `reference` (5) or `blocked` (1) until
+> Plane B unblocks.
+>
+> **Generic Foundation policy (V0.R3):** the four pure crates
 > (`veridian-validation-core`, `veridian-state-machine`,
 > `veridian-fault-injection`, `veridian-trace`) are held as
-> `reference until source-audit clears`. The audit must confirm: actual
-> dependency closure; `no_std`/`std` boundary; `unsafe` policy; manifest
-> adaptation needed. **They are not "integrate directly" before this audit.**
+> `reference until source-audit clears`. No "integrate directly" before
+> the audit gate clears.
 >
-> **VFS-specific policy (V0.R2):** `veridian-vfs-model` and the six root
-> integration tests are classified individually by **dependency closure on
-> the live VFS**, not by flag. Each row in §1.3 must demonstrate the
-> classification by a listed-crate-imports line.
+> **VFS-specific policy (V0.R3):** `veridian-vfs-model` and the six
+> root integration tests are classified individually by **dependency
+> closure on the live VFS / direct `veridian_vfs_model::…` import**.
+> Per-test decisions are below.
 >
-> **V8 adapters policy (V0.R2):** the V0 adapters reworded phrasing is
-> replaced; the actual upstream V8A/V8B/V8B.2 limitations are quoted in
-> `RISKS-AND-BLOCKERS.md §C1–§C7`.
+> **V8 adapters policy (V0.R3):** the V0 reworded phrasing about V8
+> adapters is replaced; the actual upstream V8A/V8B/V8B.2 limitations
+> are quoted in `RISKS-AND-BLOCKERS.md §C1–§C7`.
 
 ---
 
@@ -43,8 +53,8 @@
 
 The V0 commit's row-by-row classifications are preserved verbatim in
 `git show e14bff2f:DECISIONS-PER-COMPONENT.md` for the audit trail.
-V0.R2 adds the source-audit-gate column to each row and the explicit
-`package.name` / `manifest_path` columns to each workspace member.
+V0.R3 adds the V0.R3 4-table count split below (§3) and the V0.R3
+edition policy (§1.1).
 
 ---
 
@@ -52,48 +62,49 @@ V0.R2 adds the source-audit-gate column to each row and the explicit
 
 ### 1.1 Generic Foundation (4 pure crates) — **all marked `reference` pending audit**
 
-| Crate | Actual deps (verbatim) | `no_std`/`std` | `unsafe` policy | Test inventory | Manifest adaptation needed | Decision |
-|---|---|---|---|---|---|---|
-| `veridian-validation-core` | — | `no_std` (`#![no_std]` in `src/lib.rs`) | `forbid(unsafe_code)` | none (pure types; no `#[cfg(test)] mod tests`; **canonical unit/integration test count = 0** for V1; `cargo test` exits 0 as compile/harness evidence only) | edition 2021 → 2024 | **reference** until source audit clears (V1) |
-| `veridian-state-machine` | `veridian-validation-core` | `no_std` | `forbid(unsafe_code)` | none | edition 2021 → 2024 | **reference** until source audit clears (V2) |
-| `veridian-fault-injection` | `veridian-validation-core` | `no_std` | `forbid(unsafe_code)` | none | edition 2021 → 2024 | **reference** until source audit clears (V2) |
-| `veridian-trace` | `veridian-validation-core`, `serde` (derive), `serde_json` | `std` (uses `std::io`) | `forbid(unsafe_code)` | none directly in lib | edition 2021 → 2024; **add `serde` and `serde_json` as VOS workspace deps** | **reference** until source audit clears (V2) |
+| Crate | Actual deps (verbatim) | `no_std`/`std` | `unsafe` policy | Canonical test count | V0.R3 edition policy | Manifest adaptation needed (after exact import) | Decision |
+|---|---|---|---|---|---|---|---|
+| `veridian-validation-core` | — | `no_std` (`#![no_std]` in `src/lib.rs`) | `forbid(unsafe_code)` | **0** (pure types; no `#[cfg(test)] mod tests`) | `edition = 2021` preserved on import; mixed editions allowed; bump requires separate justified commit | edition bump only if VOS policy mandates, recorded as distinct commit | **reference** until source audit clears (V1) |
+| `veridian-state-machine` | `veridian-validation-core` | `no_std` | `forbid(unsafe_code)` | **0** | `edition = 2021` preserved; bump requires separate justified commit | edition bump only if VOS policy mandates | **reference** until source audit clears (V2) |
+| `veridian-fault-injection` | `veridian-validation-core` | `no_std` | `forbid(unsafe_code)` | **0** | `edition = 2021` preserved; bump requires separate justified commit | edition bump only if VOS policy mandates | **reference** until source audit clears (V2) |
+| `veridian-trace` | `veridian-validation-core`, `serde` (derive), `serde_json` | `std` (uses `std::io`) | `forbid(unsafe_code)` | **0** | `edition = 2021` preserved; bump requires separate justified commit | edition bump only if VOS policy mandates; **add `serde` and `serde_json` as VOS workspace deps** | **reference** until source audit clears (V2) |
 
 Audit gate (V1, generic-foundation subphase): for each of these four
 crates, the VOS-side adaptation must include the actual dependency
 closure, `no_std`/`std` boundary preservation, `unsafe` policy preserved,
-and manifest patching (`Cargo.toml` `edition` fixed, missing deps
-introduced under the four-absent-deps rule in
-`INVENTORY-VERIDIANOS.md §2`). **No "integrate directly" without this
+hash-equality gate per `PLAN-V0-V7.md` §8, and (post-import) any
+manifest adaptation under the four-absent-deps rule in
+`INVENTORY-VERIDIANOS.md §2`. **No "integrate directly" without this
 audit gate clearing.** V1 must additionally record `canonical
 unit/integration test count = 0` in its summary; `cargo test` exit 0 is
-compile/test-harness evidence only, not behavioural coverage (see
-`PLAN-V0-V7.md` V1 §5).
+compile/test-harness evidence only, not behavioural coverage.
 
 ### 1.2 Generic non-VFS — VFS-independent traced components
 
 | Crate or file | Actual deps | Source-audit gate | Decision |
 |---|---|---|---|
-| `crates/veridian-abi-check` | `veridian-vfs-model` (even though a "skeleton") | **does have a `veridian-vfs-model` dependency** | **reference** until source audit + VFS re-anchor (V2) |
-| `crates/veridian-validation-cli` | `veridian-validation-core`, `veridian-state-machine`, `veridian-vfs-model`, `veridian-trace`, `clap` (derive), `serde` (derive), `serde_json` | depends on `veridian-vfs-model` + four absent VOS deps | **reference** until source audit + VFS re-anchor (V5) |
+| `crates/veridian-abi-check` | `veridian-vfs-model` (even though a "skeleton") | **does have a `veridian-vfs-model` dependency**; gated by Plane B | **reference** until source audit + VFS re-anchor |
+| `crates/veridian-validation-cli` | `veridian-validation-core`, `veridian-state-machine`, `veridian-vfs-model`, `veridian-trace`, `clap` (derive), `serde` (derive), `serde_json` | depends on `veridian-vfs-model` + four absent VOS deps | **reference** until source audit + VFS re-anchor |
 
-### 1.3 VFS-specific components — classified individually by **import analysis**
+### 1.3 VFS-specific components — classified individually by **direct-import analysis**
 
 Per-test dependency closure is recorded in full in `INVENTORY-SANDBOX.md §4.1`.
-Until real compilation proof exists in a VOS-controlled test workspace,
-every test decision is recorded as `reference` or `blocked`; **"does not
-directly import `veridian-vfs-model`" alone is not accepted as
-independence proof.**
+Every one of the six root integration tests imports `veridian_vfs_model::…`
+directly at top-level (verified at `e2cf830`). Five tests therefore are
+`reference` with the exact reason *"direct VFS-model dependency; external
+provenance reference only"*; `tests/vfs_properties.rs` is `blocked` per
+Plane B single state. **None of the six root tests is `integrate` in
+V0.R3**, regardless of SHA-locked status.
 
-| Component | Listed imports (verbatim from sandbox `Cargo.toml`) | Dependency on `veridian-vfs-model` | Decision |
+| Component | Listed imports (verbatim from sandbox) | Direct `use veridian_vfs_model::…`? | Decision (V0.R3) |
 |---|---|---|---|
-| `crates/veridian-vfs-model` | (self) | self | **blocked** until live VFS import/checkpoint exists in VeridianOS (Plane B single state) |
-| `tests/adversarial.rs` | `veridian_validation_core`, `veridian_vfs_model` | **yes** (transitive: `veridian-vfs-model`) | **reference** (pending real compilation proof) |
-| `tests/determinism.rs` | `veridian_state_machine`, `veridian_vfs_model` | **yes** (transitive: `veridian-vfs-model`) | **reference** (pending real compilation proof) |
-| `tests/fault_rollback.rs` | `veridian_fault_injection`, `veridian_validation_core`, `veridian_vfs_model` | **yes** (transitive: `veridian-vfs-model`) | **reference** (pending real compilation proof; locked leg) |
-| `tests/replay.rs` | `veridian_trace`, `veridian_validation_core`, `veridian_vfs_model`, `veridian_validation_cli` | **yes** (transitive: `veridian-vfs-model`) | **reference** (pending real compilation proof; locked leg) |
-| `tests/shrinking.rs` | `veridian_trace`, `veridian_validation_core`, `veridian_vfs_model`, `veridian_validation_cli` | **yes** (transitive: `veridian-vfs-model`) | **reference** (pending real compilation proof; locked leg) |
-| `tests/vfs_properties.rs` | `veridian_validation_core`, `veridian_vfs_model` | **yes** (direct VFS-model import) | **blocked** until live VFS import/checkpoint exists in VeridianOS |
+| `crates/veridian-vfs-model` | (self) | self | **blocked** until live VFS import/checkpoint exists in VeridianOS |
+| `tests/adversarial.rs` | `veridian_validation_core`, `veridian_vfs_model` | **yes** (line 3 `use veridian_vfs_model::*;`) | **reference** (direct VFS-model dependency; external provenance reference only) |
+| `tests/determinism.rs` | `veridian_state_machine`, `veridian_vfs_model` | **yes** (line 2 `use veridian_vfs_model::{vfs_invariants, VfsModelSystem, VfsStateMachineModel};`) | **reference** (direct VFS-model dependency; external provenance reference only) |
+| `tests/fault_rollback.rs` | `veridian_fault_injection`, `veridian_validation_core`, `veridian_vfs_model` | **yes** (line 3 + qualified paths) | **reference** (direct VFS-model dependency; external provenance reference only); SHA-locked but SHA locking does not promote to `integrate` |
+| `tests/replay.rs` | `veridian_trace`, `veridian_validation_core`, `veridian_vfs_model`, `veridian_validation_cli` | **yes** (line 6) | **reference** (direct VFS-model dependency; external provenance reference only); SHA-locked but SHA locking does not promote to `integrate` |
+| `tests/shrinking.rs` | `veridian_trace`, `veridian_validation_core`, `veridian_vfs_model`, `veridian_validation_cli` | **yes** (line 6) | **reference** (direct VFS-model dependency; external provenance reference only); SHA-locked but SHA locking does not promote to `integrate` |
+| `tests/vfs_properties.rs` | `veridian_validation_core`, `veridian_vfs_model` | **yes** (line 2 + qualified paths) | **blocked** until live VFS import/checkpoint exists in VeridianOS |
 
 Execution rules:
 
@@ -102,17 +113,20 @@ Execution rules:
   test is **blocked** (otherwise it would run against the upstream
   sandbox model — a self-test of the reference validation framework,
   *not* evidence of the real VeridianOS VFS).
-- The five other root integration tests are **self-tests of the
-  reference validation framework**, but every one of them has a
-  transitive `veridian-vfs-model` dependency (per `INVENTORY-SANDBOX.md
-  §4.1`). They cannot be ported as standalone tests in VOS until Plane B
-  unblocks (see `RISKS-AND-BLOCKERS.md §D`).
+- The other five root integration tests are **self-tests of the
+  reference validation framework**, but each one has a *direct*
+  `use veridian_vfs_model::…` at top-level (per `INVENTORY-SANDBOX.md §4.1`
+  and verified at `e2cf830`). They cannot be ported as standalone
+  tests in VOS until Plane B unblocks (see `RISKS-AND-BLOCKERS.md §D`).
+- V0.R3 forward note (NOT current decision state): the six root tests
+  are *future adaptation candidates after Plane B unblocks*. Until
+  that time, every row's decision is `reference` or `blocked` only.
 
 ### 1.4 Sandbox canonicalized small files
 
 | Component | Class | Why | When |
 |---|---|---|---|
-| `Cargo.toml` workspace (Sandbox) | **reference** | Edition 2021 vs VOS 2024; member paths differ | after audit |
+| `Cargo.toml` workspace (Sandbox) | **reference** | Edition 2021 vs VOS 2024; member paths differ; V0.R3 keeps `edition = 2021` on grafted members until a justified bump commit | after audit |
 | `Cargo.lock` | **reference** | dev-deps only; not imported as VOS locks | after audit |
 | `src/lib.rs` (root stub) | **reference** | one-line `// root` placeholder | after audit |
 | `tools/run-final-gates.ps1` | **reference** | replaced by V5/V6 in-tree runner with provenance | V6 |
@@ -122,25 +136,14 @@ Execution rules:
 
 ### 1.5 Decisions per VFS-I contract (mapping the contract catalog)
 
-Distinguishing **self-test of the reference validation framework**
-from **evidence about the real VeridianOS VFS**:
-
-- A test row labelled `integrate` is a self-test of the reference
-  framework being brought into the VeridianOS workspace as a non-VFS
-  target (no live VFS dependency).
-- A test row labelled `blocked` is **VFS-specific** and serves as
-  evidence only against the real VeridianOS VFS, which is not yet
-  imported.
-
-The mapping is recorded in `CONTRACTS.md §1.2`.
+Self-test vs. real-VFS evidence: see `CONTRACTS.md §1.3` for the
+V0.R3 decision taxonomy. The mapping for each VFS-I is recorded in
+`CONTRACTS.md §1.2`. **None of the locked legs in `CONTRACTS.md §2.1`
+port to V1 or V2**, because the hosting root tests are VFS-coupled.
 
 ---
 
 ## 2. VOS workspace member decisions (target side, `c63927e`)
-
-V0.R2 enumerates each of the eleven VOS workspace members with explicit
-`package.name`, `manifest_path`, `edition`, and `features` (no
-`(anonymous, path-based)` rows remain).
 
 | # | `package.name` | `manifest_path` | `edition` | `features` | Decision |
 |---|---|---|---|---|---|
@@ -156,27 +159,71 @@ V0.R2 enumerates each of the eleven VOS workspace members with explicit
 | 10 | `microtensor-kv-cache` | `<repo>/crates/microtensor-kv-cache/Cargo.toml` | `2024` | (none) | **reference** (untouched; no external dependencies) |
 | 11 | `microtensor-core` | `<repo>/crates/microtensor-core/Cargo.toml` | `2024` | (none) | **reference** (untouched; no mandatory dependencies; `no_std` + `alloc`) |
 
-No VOS member is `integrate`d or `adapt`ed by V0/V0.R1/V0.R2 — all
-remain `reference`. The VOS workspace is **not** modified by this
-integration series.
+No VOS member is `integrate`d, `adapt`ed, or modified by V0/V0.R1/V0.R2/V0.R3 — all remain `reference`.
 
 ---
 
-## 3. V8-adapter-sdk (`@ 4a058aa`) — reference only
+## 3. Decision counts (V0.R3 — four separate non-summing tables)
 
-> **V8 adapters policy (V0.R2):** the V0 reworded phrasing about V8
-> adapters is replaced; the actual upstream limitations listed in
-> `docs/v8/V8A_LIMITATIONS.md`, `V8B_LIMITATIONS.md`, and `docs/V8B2_*`
-> are quoted in `RISKS-AND-BLOCKERS.md §C1–§C7`.
+The V0.R3 §G split replaces the V0.R1 mixed total. Each table reports
+its own row count and the decision distribution for that category.
+Categories are kept distinct and **never summed**.
 
-| Class | Real upstream limitation (verbatim from V8 docs) |
+### §3.A — Canonical component rows (`§1.1` + `§1.2` + `§1.3` of this file)
+
+Each row is one canonical sandbox component (crate or root test).
+
+| Group | Row count | `integrate` | `adapt` | `reference` | `blocked` | `exclude` |
+|---|---|---|---|---|---|---|
+| Generic Foundation crates (§1.1) | 4 | 0 | 0 | 4 | 0 | 0 |
+| Generic non-VFS crates (§1.2) | 2 | 0 | 0 | 2 | 0 | 0 |
+| VFS-specific crate (`veridian-vfs-model`) | 1 | 0 | 0 | 0 | 1 | 0 |
+| Root integration tests (§1.3) | 6 | 0 | 0 | 5 | 1 | 0 |
+| **Subtotal §3.A** | **13** | **0** | **0** | **11** | **2** | **0** |
+
+### §3.B — Contract rows (canonical table in `RISKS-AND-BLOCKERS.md §G.B`)
+
+Contract-row counts live in `RISKS-AND-BLOCKERS.md §G.B` (the canonical
+sandbox-catalog totals live in the four-table breakdown in that file).
+`CONTRACTS.md §5` is a forward-reference pointer that defers to
+`RISKS-AND-BLOCKERS.md §G` and does not itself carry the row table.
+The canonical sandbox-catalog total for §3.B = **21** (15 VFS-I + 5
+trace/state + 1 manifest). Distribution: `integrate` = 0,
+`adapt` = 4, `reference` = 7, `blocked` = 3, `not_started` = 1
+(invariant-level; not test-level). Test-level decisions for hosting
+root tests live in §3.A.
+
+### §3.C — Always-excluded path/ref rows (`§4` + `INVENTORY-SANDBOX.md §7` + `BASELINE.md §5`)
+
+| Group | Row count | `exclude` |
+|---|---|---|
+| Sandbox reject-class refs (dirty `c9b88a7`; `master @ 3aee093`; `validation-v8-r2-lock-check @ 1cf1595`) | 3 | 3 |
+| Separate product (`validation-integration @ 629b0af`) | 1 | 1 |
+| Other pre-V0 ephemera (`veridian-vfs-stage7*_final_freeze.md` audits, separate-product dirs) | 4 | 4 |
+| **Subtotal §3.C** | **8** | **8** |
+
+### §3.D — V8 informational rows (`§1.5` of this file + `INVENTORY-SANDBOX.md §5`)
+
+| Group | Row count | `reference` | `adapt` |
+|---|---|---|---|
+| V8 design docs (`docs/v8/*`) | 13 | 13 | 0 |
+| V8 new crates/modules (`crates/veridian-campaign`, `crates/veridian-vfs-campaign`, `crates/veridian-adapters` V8 src, `validation-cli` V8src) | 4 | 4 | 0 |
+| V8-only PowerShell runners (`tools/run-v8*`, `tools/run-workspace-baseline.ps1`) | 10 | 10 | 0 |
+| V8 top-level gate & lock artefacts (`V8A_*`, `V8B_*`, `V8B2_*`) | 36 | 36 | 0 |
+| **Subtotal §3.D** | **63** | **63** | **0** |
+
+### §3 totals — NEVER SUMMED
+
+| Subtotal | Row count |
 |---|---|
-| `reference` | *No live VFS integration* (V8A_LIMITATIONS §1, V8B_LIMITATIONS §1, V8B.2 release notes declare "VFS integration: Not started") |
-| `reference` | *Semantic adapter contract is still reference-only* — concrete manifest drift algorithm exists, but drift evaluation against a sufficient backend matrix is missing (V8A_CONTRACT_DRIFT.md, V8A_BACKEND_CONTRACTS.md, V8B_BACKEND_MATRIX.md) |
-| `reference` | *Capability enforcement and backend-matrix backend declarations are advisory, not enforced* (V8A_LIMITATIONS §2) |
-| `adapt` | *OS-context adaptation required* — VOS Edition 2024 differs from V7.3R7 Edition 2021; OS-context adapters will be reimplemented against VOS types instead of imported. The upstream `forbid(unsafe_code)` policy is preserved on its own and is not changed by V0.R2. |
+| §3.A canonical component rows | 13 |
+| §3.B contract rows (canonical sandbox catalog) | 21 |
+| §3.C always-excluded path/ref rows | 8 |
+| §3.D V8 informational rows | 63 |
 
-Each V8 row in `INVENTORY-SANDBOX.md` keeps its 9-attribute form, with the upstream V8 limitation expressed by quoted text.
+**The four subtotals are kept distinct.** The V0.R1 catalog total of
+"33" was the result of summing unrelated categories; V0.R3 abandons
+that aggregation by reporting each category on its own.
 
 ---
 
