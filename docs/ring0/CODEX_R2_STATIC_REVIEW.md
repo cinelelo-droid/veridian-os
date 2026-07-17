@@ -58,6 +58,12 @@ terminal errors.  The host regression
 `concurrent_helpers_treat_a_lost_effect_cas_as_already_helped` uses two scoped
 threads and a barrier to force the race.
 
+The compile-gate review also found that the R2 diagnostic terminal marker and
+the post-authorization helper had leaked into builds without
+`r02b-i2-bootstrap-slot`.  Those references are now fully cfg-gated.  This
+preserves the legacy `bringup-self-tests` profile without granting it R2
+authority or changing its historical ready-flag path.
+
 ## Structural checks
 
 The review searched the R2 implementation for `help_authority`, direct

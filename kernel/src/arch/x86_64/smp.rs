@@ -1348,7 +1348,11 @@ pub fn boot_aps() {
                     "[R02BI3AR2] BSP terminal arbitration won logical={} epoch={} previous={}",
                     logical.index(), attempt_epoch, previous
                 );
-            } else if let DeadlineArbitration::TimeoutWon { previous } = terminal {
+            }
+            #[cfg(feature = "r02b-i2-bootstrap-slot")]
+            if terminal_previous.is_none()
+                && let DeadlineArbitration::TimeoutWon { previous } = terminal
+            {
                 crate::serial_println!(
                     "[R02BI3AR2] BSP terminal arbitration won logical={} epoch={} previous={}",
                     logical.index(), attempt_epoch, previous.name()
@@ -1590,33 +1594,35 @@ pub extern "C" fn ap_start_64_rust() -> ! {
         core::hint::spin_loop();
     }
     #[cfg(feature = "r02b-i2-bootstrap-slot")]
-    match AP_BOOTSTRAP_CONTROL.advance_ap(
-        ApBootstrapState::SchedulerReady,
-        ApBootstrapState::OnlineAuthorized,
-    ) {
-        Ok(()) => {}
-        Err(crate::arch::x86_64::bootstrap_slot::SlotError::LateTransitionRejected) => {
-            crate::serial_println!(
-                "[R02BI3AR2] late AP transition rejected logical={} epoch={} observed=Quarantined",
-                logical_cpu.index(), attempt_epoch
-            );
-            loop { core::hint::spin_loop(); }
+    {
+        match AP_BOOTSTRAP_CONTROL.advance_ap(
+            ApBootstrapState::SchedulerReady,
+            ApBootstrapState::OnlineAuthorized,
+        ) {
+            Ok(()) => {}
+            Err(crate::arch::x86_64::bootstrap_slot::SlotError::LateTransitionRejected) => {
+                crate::serial_println!(
+                    "[R02BI3AR2] late AP transition rejected logical={} epoch={} observed=Quarantined",
+                    logical_cpu.index(), attempt_epoch
+                );
+                loop { core::hint::spin_loop(); }
+            }
+            Err(error) => panic!("AP OnlineAuthorized transition failed: {:?}", error),
         }
-        Err(error) => panic!("AP OnlineAuthorized transition failed: {:?}", error),
-    }
-    #[cfg(feature = "r02b-i3ar2-fi-pause-after-online-authorized")]
-    loop { core::hint::spin_loop(); }
-    let pml4 = crate::mm::vmm::active_pml4();
-    match r02bi3ar2_help_online_commit(attempt_epoch, logical_cpu, pml4, true) {
-        Ok(()) => {}
-        Err(crate::arch::x86_64::bootstrap_slot::SlotError::LateTransitionRejected) => {
-            crate::serial_println!(
-                "[R02BI3AR2] late AP transition rejected logical={} epoch={} observed=Quarantined",
-                logical_cpu.index(), attempt_epoch
-            );
-            loop { core::hint::spin_loop(); }
+        #[cfg(feature = "r02b-i3ar2-fi-pause-after-online-authorized")]
+        loop { core::hint::spin_loop(); }
+        let pml4 = crate::mm::vmm::active_pml4();
+        match r02bi3ar2_help_online_commit(attempt_epoch, logical_cpu, pml4, true) {
+            Ok(()) => {}
+            Err(crate::arch::x86_64::bootstrap_slot::SlotError::LateTransitionRejected) => {
+                crate::serial_println!(
+                    "[R02BI3AR2] late AP transition rejected logical={} epoch={} observed=Quarantined",
+                    logical_cpu.index(), attempt_epoch
+                );
+                loop { core::hint::spin_loop(); }
+            }
+            Err(error) => panic!("AP Online commit failed: {:?}", error),
         }
-        Err(error) => panic!("AP Online commit failed: {:?}", error),
     }
 
     // Enter core scheduler loop
