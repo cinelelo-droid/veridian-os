@@ -2397,6 +2397,7 @@ mod r02bi1_frozen_topology {
 
 #[cfg(test)]
 mod r02bi2_bootstrap_slot {
+    use core::cell::Cell;
     use core::mem::{align_of, offset_of, size_of, MaybeUninit};
 
     use super::r02b_model::LogicalCpuId;
@@ -2537,6 +2538,30 @@ mod r02bi2_bootstrap_slot {
         assert_ne!(ApBootstrapState::OnlineAuthorized, ApBootstrapState::Online);
         assert_ne!(ApBootstrapState::A1EffectsPublished, ApBootstrapState::Online);
         assert_ne!(ApBootstrapState::TlbEffectsPublished, ApBootstrapState::Online);
+    }
+
+    #[test]
+    fn online_commit_executes_effects_before_each_cas() {
+        let control = ApBootstrapControl::new();
+        let mut storage = MaybeUninit::<ApBootstrapPayload>::uninit();
+        unsafe { control.prepare_and_publish(storage.as_mut_ptr(), valid_payload(1)) }.unwrap();
+        control.advance_bsp(ApBootstrapState::Published, ApBootstrapState::InitSent).unwrap();
+        control.advance_bsp(ApBootstrapState::InitSent, ApBootstrapState::SipiSent).unwrap();
+        let payload = unsafe { storage.assume_init() };
+        control.observe_ap(&payload, LogicalCpuId::try_new(1).unwrap(), 1, payload.cr3, payload.per_cpu_ptr).unwrap();
+        control.advance_ap(ApBootstrapState::RustEntered, ApBootstrapState::PerCpuInitialized).unwrap();
+        control.advance_ap(ApBootstrapState::PerCpuInitialized, ApBootstrapState::SchedulerReady).unwrap();
+        control.advance_ap(ApBootstrapState::SchedulerReady, ApBootstrapState::OnlineAuthorized).unwrap();
+        let effects = Cell::new(0u8);
+        control.help_online_commit(
+            1,
+            || { assert_eq!(effects.get(), 0); effects.set(1); Ok(()) },
+            || { assert_eq!(effects.get(), 1); effects.set(2); Ok(()) },
+        ).unwrap();
+        assert_eq!(effects.get(), 2);
+        assert_eq!(control.state(), ApBootstrapState::Online);
+        assert!(control.is_online_committed());
+        assert_eq!(control.next_attempt_epoch(), Ok(2));
     }
 }
 

@@ -166,6 +166,47 @@ impl ApBootstrapControl {
         }
         DeadlineArbitration::WrongState { observed: self.load().map(|v| v.state).unwrap_or(ApAuthorityState::Quarantined) }
     }
+
+    /// Complete the Online transaction with real, caller-supplied effects.
+    ///
+    /// There is intentionally no authority-only helper: each effect-state CAS
+    /// follows the effect that it certifies. The finite loop has at most the
+    /// three remaining transitions and contains no clock, allocation or I/O.
+    pub(crate) fn help_online_commit<A, T>(
+        &self,
+        epoch: u64,
+        mut publish_a1: A,
+        mut publish_tlb: T,
+    ) -> Result<(), SlotError>
+    where
+        A: FnMut() -> Result<(), SlotError>,
+        T: FnMut() -> Result<(), SlotError>,
+    {
+        let expected_epoch = AttemptEpoch::new(epoch).map_err(map_authority_error)?;
+        for _ in 0..3 {
+            let observed = self.load()?;
+            if observed.epoch != Some(expected_epoch) {
+                return Err(SlotError::StaleEpoch);
+            }
+            match observed.state {
+                ApAuthorityState::OnlineCommitted => return Ok(()),
+                ApAuthorityState::OnlineAuthorized => {
+                    publish_a1()?;
+                    self.advance(TransitionOwner::Helper, ApAuthorityState::OnlineAuthorized, ApAuthorityState::A1EffectsPublished)?;
+                }
+                ApAuthorityState::A1EffectsPublished => {
+                    publish_tlb()?;
+                    self.advance(TransitionOwner::Helper, ApAuthorityState::A1EffectsPublished, ApAuthorityState::TlbEffectsPublished)?;
+                }
+                ApAuthorityState::TlbEffectsPublished => {
+                    self.advance(TransitionOwner::Helper, ApAuthorityState::TlbEffectsPublished, ApAuthorityState::OnlineCommitted)?;
+                }
+                state if state.is_terminal() => return Err(SlotError::LateTransitionRejected),
+                _ => return Err(SlotError::WrongState),
+            }
+        }
+        if self.is_online_committed() { Ok(()) } else { Err(SlotError::WrongState) }
+    }
 }
 pub static AP_BOOTSTRAP_CONTROL: ApBootstrapControl = ApBootstrapControl::new();
 

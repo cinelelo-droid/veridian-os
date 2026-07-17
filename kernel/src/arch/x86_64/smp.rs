@@ -657,6 +657,50 @@ pub fn r02a1_publish_scheduler_ready(apic_id: u32) {
     }
 }
 
+/// The only BSP-helpable A.1 effects.  Stage records, sequence increments and
+/// serial diagnostics are deliberately excluded: they are telemetry, not
+/// admission permission, and are not idempotent.
+#[cfg(feature = "r02a1-topology-reconcile")]
+fn r02a1_publish_online_effects(logical: u8) -> Result<(), crate::arch::x86_64::bootstrap_slot::SlotError> {
+    if logical as usize >= R02A1_MAX_CPUS {
+        return Err(crate::arch::x86_64::bootstrap_slot::SlotError::IdentityMismatch);
+    }
+    let bit = 1u64 << logical;
+    R02A1_READY_MASK.fetch_or(bit, Ordering::Release);
+    R02A1_ONLINE_MASK.fetch_or(bit, Ordering::Release);
+    Ok(())
+}
+
+#[cfg(not(feature = "r02a1-topology-reconcile"))]
+fn r02a1_publish_online_effects(_logical: u8) -> Result<(), crate::arch::x86_64::bootstrap_slot::SlotError> {
+    Ok(())
+}
+
+#[cfg(feature = "r02b-i2-bootstrap-slot")]
+fn r02bi3ar2_help_online_commit(
+    epoch: u64,
+    logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId,
+    pml4: crate::mm::address::PhysAddr,
+    pause_faults: bool,
+) -> Result<(), crate::arch::x86_64::bootstrap_slot::SlotError> {
+    AP_BOOTSTRAP_CONTROL.help_online_commit(
+        epoch,
+        || {
+            r02a1_publish_online_effects(logical.index() as u8)?;
+            #[cfg(feature = "r02b-i3ar2-fi-pause-after-a1-effects")]
+            if pause_faults { loop { core::hint::spin_loop(); } }
+            Ok(())
+        },
+        || {
+            crate::mm::tlb::register_online_cpu(logical, pml4)
+                .map_err(|_| crate::arch::x86_64::bootstrap_slot::SlotError::IdentityMismatch)?;
+            #[cfg(feature = "r02b-i3ar2-fi-pause-after-tlb-effects")]
+            if pause_faults { loop { core::hint::spin_loop(); } }
+            Ok(())
+        },
+    )
+}
+
 #[cfg(feature = "r02a1-topology-reconcile")]
 pub fn r02a1_masks() -> R02a1Masks {
     R02a1Masks {
@@ -1207,6 +1251,24 @@ pub fn boot_aps() {
         ))]
         let timed_out = !AP_BOOT_READY.load(Ordering::SeqCst) && !deadline.pending();
 
+        #[cfg(feature = "r02b-i2-bootstrap-slot")]
+        if !timed_out {
+            r02bi3ar2_help_online_commit(
+                attempt_epoch,
+                logical,
+                crate::mm::address::PhysAddr::new(pml4),
+                false,
+            )
+            .expect("BSP bounded Online helping must commit the authorized AP");
+            if !AP_BOOTSTRAP_CONTROL.is_online_committed() {
+                panic!("[R02BI3AR2] OnlineAuthorized without OnlineCommitted is not Online");
+            }
+            crate::serial_println!(
+                "[R02BI3AR2] Online commit completed logical={} epoch={}",
+                logical.index(), attempt_epoch
+            );
+        }
+
         if timed_out {
             #[cfg(feature = "r02b-i2-bootstrap-slot")]
             let terminal = AP_BOOTSTRAP_CONTROL
@@ -1369,14 +1431,8 @@ pub extern "C" fn ap_start_64_rust() -> ! {
 
     #[cfg(not(feature = "r02b-i1-logical-topology"))]
     let cpu_id = crate::mm::tlb::current_cpu_index();
-    #[cfg(feature = "r02a1-topology-reconcile")]
-    r02a1_note_ap_rust_entry(cpu_id as u32);
-    #[cfg(feature = "r02b-i1-logical-topology")]
-    crate::mm::tlb::register_online_cpu(logical_cpu, crate::mm::vmm::active_pml4())
-        .expect("AP logical ID exceeds the fixed four-CPU TLB topology");
-    #[cfg(not(feature = "r02b-i1-logical-topology"))]
-    crate::mm::tlb::register_online_cpu(cpu_id, crate::mm::vmm::active_pml4())
-        .expect("AP ID exceeds the fixed four-CPU TLB topology");
+    // TLB membership is deliberately deferred to the post-authorization
+    // transaction, where it is safe for the BSP to help idempotently.
 
     // Initialize PAT (Page Attribute Table) for this core
     crate::arch::x86_64::init_pat();
@@ -1398,8 +1454,6 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     // Load IDT for this core (reloads already populated IDT)
     crate::arch::x86_64::idt::load();
 
-    #[cfg(feature = "r02a1-topology-reconcile")]
-    r02a1_note_per_cpu_initialized(cpu_id as u32);
     #[cfg(feature = "r02b-i2-bootstrap-slot")]
     AP_BOOTSTRAP_CONTROL
         .advance_ap(
@@ -1418,14 +1472,9 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     // Configure core local APIC Timer using calibrated count
     setup_local_timer();
 
-    #[cfg(feature = "r02a1-topology-reconcile")]
-    r02a1_note_lapic_initialized(cpu_id as u32);
-
     // Initialize the core-local idle thread structure before enabling interrupts
     crate::sched::scheduler::init_ap_idle(cpu_id);
 
-    #[cfg(feature = "r02a1-topology-reconcile")]
-    r02a1_publish_scheduler_ready(cpu_id as u32);
     #[cfg(feature = "r02b-i2-bootstrap-slot")]
     {
         AP_BOOTSTRAP_CONTROL
@@ -1434,12 +1483,6 @@ pub extern "C" fn ap_start_64_rust() -> ! {
                 ApBootstrapState::SchedulerReady,
             )
             .expect("per-CPU AP must publish scheduler readiness once");
-        crate::serial_println!(
-            "[R02BI2] scheduler-ready published logical_id={} attempt_epoch={} state={:?}",
-            cpu_id,
-            attempt_epoch,
-            AP_BOOTSTRAP_CONTROL.state()
-        );
     }
 
     // Enable hardware interrupts locally
@@ -1457,9 +1500,34 @@ pub extern "C" fn ap_start_64_rust() -> ! {
         core::hint::spin_loop();
     }
     #[cfg(feature = "r02b-i2-bootstrap-slot")]
-    AP_BOOTSTRAP_CONTROL
-        .advance_ap(ApBootstrapState::SchedulerReady, ApBootstrapState::OnlineAuthorized)
-        .expect("scheduler-ready AP must be the only publisher of OnlineAuthorized");
+    match AP_BOOTSTRAP_CONTROL.advance_ap(
+        ApBootstrapState::SchedulerReady,
+        ApBootstrapState::OnlineAuthorized,
+    ) {
+        Ok(()) => {}
+        Err(crate::arch::x86_64::bootstrap_slot::SlotError::LateTransitionRejected) => {
+            crate::serial_println!(
+                "[R02BI3AR2] late AP transition rejected logical={} epoch={} observed=Quarantined",
+                logical_cpu.index(), attempt_epoch
+            );
+            loop { core::hint::spin_loop(); }
+        }
+        Err(error) => panic!("AP OnlineAuthorized transition failed: {:?}", error),
+    }
+    #[cfg(feature = "r02b-i3ar2-fi-pause-after-online-authorized")]
+    loop { core::hint::spin_loop(); }
+    let pml4 = crate::mm::vmm::active_pml4();
+    match r02bi3ar2_help_online_commit(attempt_epoch, logical_cpu, pml4, true) {
+        Ok(()) => {}
+        Err(crate::arch::x86_64::bootstrap_slot::SlotError::LateTransitionRejected) => {
+            crate::serial_println!(
+                "[R02BI3AR2] late AP transition rejected logical={} epoch={} observed=Quarantined",
+                logical_cpu.index(), attempt_epoch
+            );
+            loop { core::hint::spin_loop(); }
+        }
+        Err(error) => panic!("AP Online commit failed: {:?}", error),
+    }
 
     // Enter core scheduler loop
     crate::sched::scheduler::ap_idle_loop(cpu_id);
