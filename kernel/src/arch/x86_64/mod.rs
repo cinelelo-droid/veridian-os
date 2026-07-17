@@ -3,6 +3,7 @@
 //! Contains all hardware-specific code for the x86_64 architecture,
 //! including descriptor tables, interrupt handling, and CPU control.
 
+pub mod bootstrap_authority;
 pub mod bootstrap_deadline;
 pub mod bootstrap_slot;
 pub mod context;

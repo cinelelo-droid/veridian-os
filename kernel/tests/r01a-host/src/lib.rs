@@ -176,6 +176,9 @@ pub mod r02b_model;
 #[path = "../../../src/arch/x86_64/bootstrap_slot.rs"]
 pub mod r02bi2_slot;
 
+#[path = "../../../src/arch/x86_64/bootstrap_authority.rs"]
+pub mod r02b_i3ar2_authority;
+
 #[path = "../../../src/arch/x86_64/bootstrap_deadline.rs"]
 pub mod r02bi3a_deadline;
 
@@ -4257,5 +4260,224 @@ mod r02b_ilc_selected_targets {
         let t = selected_ap_targets(0xf, &dense_ids()).unwrap();
         assert_eq!(t.count(), 3);
         assert!(t.get(3).is_none());
+    }
+}
+
+#[cfg(test)]
+mod r02b_i3ar2_authority_tests {
+    use super::r02b_i3ar2_authority::*;
+
+    #[test]
+    fn round_trip_all_valid_states_none_cause() {
+        for bits in 0u8..15 {
+            let state = match ApAuthorityState::from_bits(bits) {
+                Ok(s) if !s.is_terminal() => s,
+                _ => continue,
+            };
+            let epoch = if matches!(state, ApAuthorityState::Empty) {
+                0
+            } else {
+                1
+            };
+            let w = encode_epoch_state(epoch, state, TerminalCause::None).unwrap();
+            let d = decode_epoch_state(w).unwrap();
+            assert_eq!(d.state, state);
+            assert_eq!(d.epoch, epoch);
+            assert_eq!(d.cause, TerminalCause::None);
+        }
+    }
+
+    #[test]
+    fn round_trip_terminal_causes() {
+        for cause_bits in 1u8..=7 {
+            let cause = TerminalCause::from_bits(cause_bits).unwrap();
+            let w = encode_epoch_state(42, ApAuthorityState::Quarantined, cause).unwrap();
+            let d = decode_epoch_state(w).unwrap();
+            assert_eq!(d.cause, cause);
+            assert_eq!(d.epoch, 42);
+            assert_eq!(d.state, ApAuthorityState::Quarantined);
+        }
+    }
+
+    #[test]
+    fn exhaustive_state_cause_matrix() {
+        let mut valid = 0u32;
+        let mut invalid = 0u32;
+        for state_bits in 0u8..16 {
+            for cause_bits in 0u8..16 {
+                let word = ((1u64) << EPOCH_SHIFT)
+                    | ((state_bits as u64) << STATE_SHIFT)
+                    | (cause_bits as u64);
+                match decode_epoch_state(word) {
+                    Ok(_) => valid += 1,
+                    Err(_) => invalid += 1,
+                }
+            }
+        }
+        assert_eq!(valid + invalid, 256);
+        // Only a small legal subset may decode.
+        assert!(valid < 40, "too many valid combos: {valid}");
+        assert!(invalid > 200);
+    }
+
+    #[test]
+    fn epoch_max_and_overflow() {
+        let w = encode_epoch_state(MAX_ATTEMPT_EPOCH, ApAuthorityState::Published, TerminalCause::None)
+            .unwrap();
+        assert_eq!(decode_epoch_state(w).unwrap().epoch, MAX_ATTEMPT_EPOCH);
+        assert!(encode_epoch_state(
+            MAX_ATTEMPT_EPOCH + 1,
+            ApAuthorityState::Published,
+            TerminalCause::None
+        )
+        .is_err());
+        let e = AttemptEpoch::try_new(MAX_ATTEMPT_EPOCH).unwrap();
+        assert_eq!(e.checked_next(), Err(AuthorityError::EpochExhausted));
+    }
+
+    #[test]
+    fn epoch_zero_rules() {
+        assert!(encode_epoch_state(0, ApAuthorityState::Empty, TerminalCause::None).is_ok());
+        assert!(encode_epoch_state(0, ApAuthorityState::Published, TerminalCause::None).is_err());
+        assert!(AttemptEpoch::try_new(0).is_err());
+    }
+
+    #[test]
+    fn noncanonical_cause_on_active() {
+        let word = (1u64 << EPOCH_SHIFT)
+            | ((ApAuthorityState::Published.bits() as u64) << STATE_SHIFT)
+            | (TerminalCause::Timeout.bits() as u64);
+        assert_eq!(decode_epoch_state(word), Err(AuthorityError::CauseOnActiveState));
+    }
+
+    #[test]
+    fn terminal_without_cause_rejected() {
+        assert_eq!(
+            encode_epoch_state(1, ApAuthorityState::Quarantined, TerminalCause::None),
+            Err(AuthorityError::TerminalWithoutCause)
+        );
+    }
+
+    #[test]
+    fn reserved_state_rejected() {
+        assert_eq!(
+            ApAuthorityState::from_bits(15),
+            Err(AuthorityError::ReservedState)
+        );
+    }
+
+    #[test]
+    fn legal_transitions_table() {
+        assert!(is_legal_transition(
+            TransitionOwner::Ap,
+            ApAuthorityState::SchedulerReady,
+            ApAuthorityState::OnlineAuthorized
+        ));
+        assert!(!is_legal_transition(
+            TransitionOwner::Ap,
+            ApAuthorityState::SchedulerReady,
+            ApAuthorityState::OnlineCommitted
+        ));
+        assert!(is_legal_transition(
+            TransitionOwner::Helper,
+            ApAuthorityState::OnlineAuthorized,
+            ApAuthorityState::A1EffectsPublished
+        ));
+        assert!(!is_legal_transition(
+            TransitionOwner::Bsp,
+            ApAuthorityState::SchedulerReady,
+            ApAuthorityState::OnlineAuthorized
+        ));
+    }
+
+    #[test]
+    fn model_cas_ap_wins_over_timeout() {
+        let mut m = AuthorityModel::new();
+        // Prepare attempt epoch 1 to SchedulerReady
+        m.advance(TransitionOwner::Bsp, 1, ApAuthorityState::Empty, ApAuthorityState::Prepared)
+            .ok();
+        // force word to SchedulerReady epoch 1
+        m.cas(
+            m.word(),
+            encode_epoch_state(1, ApAuthorityState::SchedulerReady, TerminalCause::None).unwrap(),
+        )
+        .unwrap();
+        // AP authorizes first
+        m.advance(
+            TransitionOwner::Ap,
+            1,
+            ApAuthorityState::SchedulerReady,
+            ApAuthorityState::OnlineAuthorized,
+        )
+        .unwrap();
+        // BSP timeout CAS must fail
+        let arb = m
+            .terminalize_timeout(1, ApAuthorityState::SchedulerReady)
+            .unwrap();
+        assert!(matches!(
+            arb,
+            DeadlineArbitration::WrongState {
+                observed: ApAuthorityState::OnlineAuthorized
+            } | DeadlineArbitration::TargetWon { .. }
+        ));
+        assert_eq!(
+            m.observe().unwrap().state,
+            ApAuthorityState::OnlineAuthorized
+        );
+    }
+
+    #[test]
+    fn model_timeout_wins_then_ap_fails() {
+        let mut m = AuthorityModel::new();
+        let ready = encode_epoch_state(1, ApAuthorityState::SchedulerReady, TerminalCause::None)
+            .unwrap();
+        m.cas(m.word(), ready).unwrap();
+        let arb = m.terminalize_timeout(1, ApAuthorityState::SchedulerReady).unwrap();
+        assert_eq!(
+            arb,
+            DeadlineArbitration::TimeoutWon {
+                previous: ApAuthorityState::SchedulerReady
+            }
+        );
+        // AP cannot authorize after terminal
+        assert!(m
+            .advance(
+                TransitionOwner::Ap,
+                1,
+                ApAuthorityState::SchedulerReady,
+                ApAuthorityState::OnlineAuthorized
+            )
+            .is_err());
+        assert!(m.observe().unwrap().state.is_terminal());
+    }
+
+    #[test]
+    fn helper_steps_bound() {
+        assert_eq!(helper_steps_remaining(ApAuthorityState::OnlineAuthorized), 3);
+        assert_eq!(helper_steps_remaining(ApAuthorityState::OnlineCommitted), 0);
+    }
+
+    #[test]
+    fn state_satisfies_target_monotonic() {
+        assert!(state_satisfies_target(
+            ApAuthorityState::PerCpuInitialized,
+            ApAuthorityState::SchedulerReady
+        ));
+        assert!(!state_satisfies_target(
+            ApAuthorityState::OnlineAuthorized,
+            ApAuthorityState::SchedulerReady
+        ));
+        assert!(!state_satisfies_target(
+            ApAuthorityState::OnlineAuthorized,
+            ApAuthorityState::Quarantined
+        ));
+    }
+
+    #[test]
+    fn pack_bits_layout() {
+        let w = encode_epoch_state(0xABC, ApAuthorityState::InitSent, TerminalCause::None).unwrap();
+        assert_eq!((w >> EPOCH_SHIFT) & EPOCH_MASK, 0xABC);
+        assert_eq!(((w >> STATE_SHIFT) & STATE_MASK) as u8, ApAuthorityState::InitSent.bits());
+        assert_eq!((w & CAUSE_MASK) as u8, 0);
     }
 }
