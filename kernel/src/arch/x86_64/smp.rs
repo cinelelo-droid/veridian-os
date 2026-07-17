@@ -29,6 +29,12 @@ use core::sync::atomic::{AtomicU32, Ordering};
 #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
 static BOOTSTRAP_DEADLINE_CLOCK_SELECTED: AtomicBool = AtomicBool::new(false);
 
+// Fault-only handoff: the BSP publishes this after it has won the sole
+// terminal CAS.  It never grants authority; the AP's ensuing CAS is still
+// required to observe the terminal packed word and reject itself.
+#[cfg(feature = "r02b-i3ar2-fi-late-ap-after-terminal")]
+static R02BI3AR2_LATE_AP_RELEASE: AtomicBool = AtomicBool::new(false);
+
 #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
 pub fn bootstrap_deadline_clock_selected() -> bool {
     BOOTSTRAP_DEADLINE_CLOCK_SELECTED.load(Ordering::Acquire)
@@ -368,11 +374,17 @@ fn state_reached(current: ApBootstrapState, expected: ApBootstrapState) -> bool 
 }
 
 #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
+enum StageWait {
+    Reached,
+    Terminal(DeadlineArbitration),
+}
+
+#[cfg(feature = "r02b-i3a-bootstrap-deadline")]
 fn wait_for_ap_stage(
     clock: BootstrapClock,
     expected: ApBootstrapState,
     duration: BootstrapDuration,
-) -> bool {
+) -> StageWait {
     let deadline = clock
         .deadline_after(duration)
         .expect("validated AP timeout must produce a deadline");
@@ -380,7 +392,7 @@ fn wait_for_ap_stage(
         core::hint::spin_loop();
     }
     if !clock.expired(deadline) {
-        return true;
+        return StageWait::Reached;
     }
     // Expiry is decided solely by the returned CAS arbitration result.  There
     // is intentionally no final independent Acquire acceptance load here.
@@ -388,12 +400,12 @@ fn wait_for_ap_stage(
         AP_BOOTSTRAP_CONTROL.published_epoch(),
         expected,
     ) {
-        DeadlineArbitration::TargetWon { .. } => true,
-        DeadlineArbitration::TimeoutWon { .. }
+        DeadlineArbitration::TargetWon { .. } => StageWait::Reached,
+        other @ (DeadlineArbitration::TimeoutWon { .. }
         | DeadlineArbitration::AlreadyTerminal { .. }
         | DeadlineArbitration::StaleEpoch
         | DeadlineArbitration::WrongState { .. }
-        | DeadlineArbitration::NonCanonical => false,
+        | DeadlineArbitration::NonCanonical) => StageWait::Terminal(other),
     }
 }
 
@@ -1009,6 +1021,14 @@ pub fn boot_aps() {
     }
     let boot_list = &boot_buf[..boot_n];
 
+    #[cfg(all(
+        feature = "r02b-i3a-bootstrap-deadline",
+        feature = "r02a1-topology-reconcile"
+    ))]
+    let r02bi3ar2_expected_online_mask = boot_list
+        .iter()
+        .fold(1u64, |mask, (logical, _)| mask | (1u64 << *logical));
+
     // The compatibility gate retains serial INIT/SIPI order; A.1-only iterates
     // only selected logical targets from the snapshot (I.LC).
     #[cfg(all(
@@ -1161,7 +1181,7 @@ pub fn boot_aps() {
         delay_us(1_000);
 
         #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
-        let timed_out = {
+        let (timed_out, terminal_previous) = {
             let stages = [
                 (
                     ApBootstrapState::TrampolineEntered,
@@ -1186,15 +1206,24 @@ pub fn boot_aps() {
                 (ApBootstrapState::OnlineAuthorized, AP_ONLINE_TIMEOUT, "OnlineAuthorized"),
             ];
             let mut failed = None;
+            let mut predecessor = None;
             for (state, duration, name) in stages {
                 #[cfg(feature = "r02b-i3a-fi-timeout-after-sipi")]
                 if matches!(state, ApBootstrapState::TrampolineEntered) {
                     failed = Some((name, duration));
                     break;
                 }
-                if !wait_for_ap_stage(bootstrap_clock, state, duration) {
-                    failed = Some((name, duration));
-                    break;
+                match wait_for_ap_stage(bootstrap_clock, state, duration) {
+                    StageWait::Reached => {}
+                    StageWait::Terminal(DeadlineArbitration::TimeoutWon { previous }) => {
+                        predecessor = Some(previous.name());
+                        failed = Some((name, duration));
+                        break;
+                    }
+                    StageWait::Terminal(_) => {
+                        failed = Some((name, duration));
+                        break;
+                    }
                 }
             }
             if let Some((stage, duration)) = failed {
@@ -1208,16 +1237,9 @@ pub fn boot_aps() {
                     duration.micros(),
                     duration.micros()
                 );
-                true
+                (true, predecessor)
             } else {
-                crate::serial_println!(
-                    "[R02BI3A] AP progress deadlines honored clock={} logical_id={} apic_id={} attempt_epoch={} stage=Online",
-                    bootstrap_clock.kind(),
-                    logical.index(),
-                    expected_apic_id,
-                    attempt_epoch
-                );
-                false
+                (false, None)
             }
         };
 
@@ -1245,11 +1267,15 @@ pub fn boot_aps() {
         ))]
         let timed_out =
             AP_BOOTSTRAP_CONTROL.state() != ApBootstrapState::Online && !deadline.pending();
+        #[cfg(not(feature = "r02b-i3a-bootstrap-deadline"))]
+        let terminal_previous: Option<&str> = None;
         #[cfg(all(
             not(feature = "r02b-i2-bootstrap-slot"),
             not(feature = "r02b-i3a-bootstrap-deadline")
         ))]
         let timed_out = !AP_BOOT_READY.load(Ordering::SeqCst) && !deadline.pending();
+        #[cfg(not(feature = "r02b-i3a-bootstrap-deadline"))]
+        let terminal_previous: Option<&str> = None;
 
         #[cfg(feature = "r02b-i2-bootstrap-slot")]
         if !timed_out {
@@ -1267,18 +1293,36 @@ pub fn boot_aps() {
                 "[R02BI3AR2] Online commit completed logical={} epoch={}",
                 logical.index(), attempt_epoch
             );
+            crate::serial_println!(
+                "[R02BI3AR2] AP Online commit logical={} epoch={}",
+                logical.index(), attempt_epoch
+            );
+            crate::serial_println!(
+                "[R02BI3A] AP progress deadlines honored clock={} logical_id={} apic_id={} attempt_epoch={} stage=Online",
+                bootstrap_clock.kind(),
+                logical.index(),
+                expected_apic_id,
+                attempt_epoch
+            );
         }
 
         if timed_out {
             #[cfg(feature = "r02b-i2-bootstrap-slot")]
             let terminal = AP_BOOTSTRAP_CONTROL
                 .terminalize_pre_authorization(attempt_epoch, TerminalCause::Timeout);
-            if let DeadlineArbitration::TimeoutWon { previous } = terminal {
+            if let Some(previous) = terminal_previous {
+                crate::serial_println!(
+                    "[R02BI3AR2] BSP terminal arbitration won logical={} epoch={} previous={}",
+                    logical.index(), attempt_epoch, previous
+                );
+            } else if let DeadlineArbitration::TimeoutWon { previous } = terminal {
                 crate::serial_println!(
                     "[R02BI3AR2] BSP terminal arbitration won logical={} epoch={} previous={}",
                     logical.index(), attempt_epoch, previous.name()
                 );
             }
+            #[cfg(feature = "r02b-i3ar2-fi-late-ap-after-terminal")]
+            R02BI3AR2_LATE_AP_RELEASE.store(true, Ordering::Release);
             let diag = unsafe { ((0x7000 + DIRECT_MAP_OFFSET) as *const u8).read_volatile() };
             crate::serial_println!(
                 "[SMP] ERROR: Timeout booting AP Core {}! Diagnostic flag: {}",
@@ -1307,6 +1351,25 @@ pub fn boot_aps() {
                 AP_BOOTSTRAP_CONTROL.state()
             );
             crate::serial_println!("[SMP] AP Core {} booted successfully.", cpu_id);
+        }
+    }
+
+    #[cfg(all(
+        feature = "r02b-i3a-bootstrap-deadline",
+        feature = "r02a1-topology-reconcile"
+    ))]
+    {
+        let online_mask = r02a1_masks().online;
+        crate::serial_println!(
+            "[R02BI3AR2] final online mask mask={:#x} expected_aps={}",
+            online_mask,
+            boot_list.len()
+        );
+        if online_mask != r02bi3ar2_expected_online_mask {
+            panic!(
+                "[R02BI3AR2] final online mask mismatch actual={:#x} expected={:#x}",
+                online_mask, r02bi3ar2_expected_online_mask
+            );
         }
     }
 
@@ -1493,10 +1556,17 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     // Signal the legacy BSP path only when the I.2 slot is disabled.
     #[cfg(not(feature = "r02b-i2-bootstrap-slot"))]
     AP_BOOT_READY.store(true, Ordering::SeqCst);
-    #[cfg(feature = "r02b-i3a-fi-timeout-before-online")]
+    #[cfg(all(
+        feature = "r02b-i3a-fi-timeout-before-online",
+        not(feature = "r02b-i3ar2-fi-late-ap-after-terminal")
+    ))]
     loop {
         // Keep SchedulerReady observable but forbid Online for this isolated
         // post-INIT terminal-deadline fixture.
+        core::hint::spin_loop();
+    }
+    #[cfg(feature = "r02b-i3ar2-fi-late-ap-after-terminal")]
+    while !R02BI3AR2_LATE_AP_RELEASE.load(Ordering::Acquire) {
         core::hint::spin_loop();
     }
     #[cfg(feature = "r02b-i2-bootstrap-slot")]
