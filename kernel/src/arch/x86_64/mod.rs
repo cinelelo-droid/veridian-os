@@ -4,6 +4,7 @@
 //! including descriptor tables, interrupt handling, and CPU control.
 
 pub mod bootstrap_deadline;
+pub mod bootstrap_authority;
 pub mod bootstrap_slot;
 pub mod context;
 pub mod gdt;

@@ -176,6 +176,9 @@ pub mod r02b_model;
 #[path = "../../../src/arch/x86_64/bootstrap_slot.rs"]
 pub mod r02bi2_slot;
 
+#[path = "../../../src/arch/x86_64/bootstrap_authority.rs"]
+pub mod r02bi3ar2_authority;
+
 #[path = "../../../src/arch/x86_64/bootstrap_deadline.rs"]
 pub mod r02bi3a_deadline;
 
@@ -4257,5 +4260,85 @@ mod r02b_ilc_selected_targets {
         let t = selected_ap_targets(0xf, &dense_ids()).unwrap();
         assert_eq!(t.count(), 3);
         assert!(t.get(3).is_none());
+    }
+}
+
+#[cfg(test)]
+mod r02bi3ar2_packed_authority {
+    use super::r02bi3ar2_authority::*;
+
+    #[test]
+    fn layout_and_empty_are_exact() {
+        assert_eq!(EpochStateWord::EMPTY.raw(), 0);
+        let epoch = AttemptEpoch::new(0x1234).unwrap();
+        let word = EpochStateWord::encode(
+            Some(epoch),
+            ApAuthorityState::SchedulerReady,
+            TerminalCause::None,
+        )
+        .unwrap();
+        assert_eq!(word.raw() >> EPOCH_SHIFT, 0x1234);
+        assert_eq!((word.raw() >> 4) & 0xf, 8);
+        assert_eq!(word.raw() & 0xf, 0);
+    }
+
+    #[test]
+    fn canonical_combinations_are_exhaustively_decoded() {
+        for epoch in [0u64, 1, MAX_ATTEMPT_EPOCH] {
+            for state in 0u8..16 {
+                for cause in 0u8..16 {
+                    let raw = (epoch << EPOCH_SHIFT) | ((state as u64) << 4) | cause as u64;
+                    let actual = EpochStateWord::from_raw(raw).decode();
+                    let canonical = match state {
+                        0 => epoch == 0 && cause == 0,
+                        1..=12 => epoch != 0 && cause == 0,
+                        13 | 14 => epoch != 0 && (1..=7).contains(&cause),
+                        _ => false,
+                    };
+                    assert_eq!(actual.is_ok(), canonical, "epoch={epoch} state={state} cause={cause}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn typed_canonical_rejections_are_not_normalized() {
+        let one = AttemptEpoch::new(1).unwrap();
+        assert_eq!(
+            EpochStateWord::encode(Some(one), ApAuthorityState::Empty, TerminalCause::None),
+            Err(AuthorityError::EmptyHasEpoch)
+        );
+        assert_eq!(
+            EpochStateWord::encode(None, ApAuthorityState::Quarantined, TerminalCause::Timeout),
+            Err(AuthorityError::TerminalHasZeroEpoch)
+        );
+        assert_eq!(
+            EpochStateWord::encode(Some(one), ApAuthorityState::RustEntered, TerminalCause::Timeout),
+            Err(AuthorityError::ActiveHasCause)
+        );
+    }
+
+    #[test]
+    fn ownership_table_is_exact() {
+        assert!(transition_allowed(
+            TransitionOwner::Bsp,
+            ApAuthorityState::Published,
+            ApAuthorityState::InitSent
+        ));
+        assert!(transition_allowed(
+            TransitionOwner::Ap,
+            ApAuthorityState::SchedulerReady,
+            ApAuthorityState::OnlineAuthorized
+        ));
+        assert!(transition_allowed(
+            TransitionOwner::Helper,
+            ApAuthorityState::TlbEffectsPublished,
+            ApAuthorityState::OnlineCommitted
+        ));
+        assert!(!transition_allowed(
+            TransitionOwner::Bsp,
+            ApAuthorityState::SchedulerReady,
+            ApAuthorityState::OnlineAuthorized
+        ));
     }
 }
