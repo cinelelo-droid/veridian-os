@@ -4,6 +4,8 @@
 //! epoch-tagged bootstrap slot; the atomic ready flag remains legacy-only.
 //! Calibrates the Local APIC Timer on each core using the PIT.
 
+#[cfg(feature = "r02b-i2-bootstrap-slot")]
+use crate::arch::x86_64::bootstrap_authority::ApAuthorityState;
 #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
 use crate::arch::x86_64::bootstrap_deadline::{BootstrapClock, BootstrapDuration, ClockError};
 #[cfg(feature = "r02b-i2-bootstrap-slot")]
@@ -15,6 +17,8 @@ use crate::arch::x86_64::smp_bootstrap_model::{
     LegacyBootstrapCompatibility, legacy_bootstrap_compatibility,
 };
 use crate::mm::address::DIRECT_MAP_OFFSET;
+#[cfg(feature = "r02b-i2-bootstrap-slot")]
+use crate::mm::address::PhysAddr;
 #[cfg(any(
     not(feature = "r02b-i2-bootstrap-slot"),
     feature = "r02b-i3a-bootstrap-deadline"
@@ -644,14 +648,229 @@ pub fn r02a1_note_lapic_initialized(apic_id: u32) {
 
 #[cfg(feature = "r02a1-topology-reconcile")]
 pub fn r02a1_publish_scheduler_ready(apic_id: u32) {
+    // Legacy combined publisher retained for non-I.2 paths. I.2/R2 splits
+    // stage diagnostics from normative mask publication (post-authorization).
     if let Some(logical) = r02a1_logical_for_apic(apic_id) {
-        let bit = 1u64 << logical;
-        r02a1_note(logical, apic_id, R02a1Stage::SchedulerReady);
-        // Required temporal contract: required AP setup happens-before this
-        // Release; the BSP barrier uses Acquire reads below.
-        R02A1_READY_MASK.fetch_or(bit, Ordering::Release);
-        R02A1_ONLINE_MASK.fetch_or(bit, Ordering::Release);
-        r02a1_note(logical, apic_id, R02a1Stage::OnlinePublished);
+        r02a1_note_scheduler_ready_stage(logical, apic_id);
+        let _ = publish_a1_online_effects(logical, apic_id);
+        r02a1_note_online_published(logical, apic_id);
+    }
+}
+
+/// Pre-authorization diagnostic only: SchedulerReady stage, no masks.
+#[cfg(feature = "r02a1-topology-reconcile")]
+fn r02a1_note_scheduler_ready_stage(logical: u8, apic_id: u32) {
+    r02a1_note(logical, apic_id, R02a1Stage::SchedulerReady);
+}
+
+/// Post-commit diagnostic only: OnlinePublished stage + serial (not normative).
+#[cfg(feature = "r02a1-topology-reconcile")]
+fn r02a1_note_online_published(logical: u8, apic_id: u32) {
+    r02a1_note(logical, apic_id, R02a1Stage::OnlinePublished);
+}
+
+/// Normative A.1 Online effects: idempotent ready/online mask `fetch_or` only.
+/// No sequence counter, no serial I/O, no discovery.
+#[cfg(feature = "r02a1-topology-reconcile")]
+fn publish_a1_online_effects(logical: u8, _apic_id: u32) -> Result<(), ()> {
+    if (logical as usize) >= R02A1_MAX_CPUS {
+        return Err(());
+    }
+    let bit = 1u64 << logical;
+    // Idempotent: repeating OR of the same bit yields the same mask.
+    R02A1_READY_MASK.fetch_or(bit, Ordering::Release);
+    R02A1_ONLINE_MASK.fetch_or(bit, Ordering::Release);
+    Ok(())
+}
+
+#[cfg(not(feature = "r02a1-topology-reconcile"))]
+fn publish_a1_online_effects(_logical: u8, _apic_id: u32) -> Result<(), ()> {
+    Ok(())
+}
+
+/// Normative TLB Online effect: prevalidated logical index + PML4 store/OR.
+/// Idempotent; no allocation, blocking, IPI, or CPU-local exclusive reads.
+#[cfg(feature = "r02b-i1-logical-topology")]
+fn publish_tlb_online_effects(
+    logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId,
+    pml4: PhysAddr,
+) -> Result<(), ()> {
+    crate::mm::tlb::register_online_cpu(logical, pml4).map_err(|_| ())
+}
+
+#[cfg(all(
+    feature = "r02b-i2-bootstrap-slot",
+    not(feature = "r02b-i1-logical-topology")
+))]
+fn publish_tlb_online_effects_index(cpu: usize, pml4: PhysAddr) -> Result<(), ()> {
+    crate::mm::tlb::register_online_cpu(cpu, pml4).map_err(|_| ())
+}
+
+/// Prevalidated inputs for the Online effect transaction (no rediscovery).
+#[cfg(feature = "r02b-i2-bootstrap-slot")]
+#[derive(Clone, Copy)]
+struct OnlineCommitArgs {
+    epoch: u64,
+    logical_index: u8,
+    apic_id: u32,
+    pml4: PhysAddr,
+}
+
+#[cfg(feature = "r02b-i2-bootstrap-slot")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum OnlineHelpResult {
+    Committed,
+    StaleEpoch,
+    Terminal,
+    WrongState,
+    Poisoned,
+}
+
+/// Publish A.1 effects then CAS OnlineAuthorized -> A1EffectsPublished.
+#[cfg(feature = "r02b-i2-bootstrap-slot")]
+fn publish_a1_effects_and_advance(args: OnlineCommitArgs) -> Result<(), OnlineHelpResult> {
+    if publish_a1_online_effects(args.logical_index, args.apic_id).is_err() {
+        let _ = AP_BOOTSTRAP_CONTROL.poison_commit(args.epoch);
+        return Err(OnlineHelpResult::Poisoned);
+    }
+    match AP_BOOTSTRAP_CONTROL.advance_helper(
+        args.epoch,
+        ApAuthorityState::OnlineAuthorized,
+        ApAuthorityState::A1EffectsPublished,
+    ) {
+        Ok(_) => Ok(()),
+        Err(crate::arch::x86_64::bootstrap_slot::AdvanceRejected::StaleEpoch { .. }) => {
+            Err(OnlineHelpResult::StaleEpoch)
+        }
+        Err(crate::arch::x86_64::bootstrap_slot::AdvanceRejected::Terminal { .. }) => {
+            Err(OnlineHelpResult::Terminal)
+        }
+        Err(crate::arch::x86_64::bootstrap_slot::AdvanceRejected::WrongState { observed })
+            if observed.state.is_post_authorization()
+                && !matches!(observed.state, ApAuthorityState::OnlineAuthorized) =>
+        {
+            // Concurrent helper already advanced past this step.
+            Ok(())
+        }
+        Err(_) => Err(OnlineHelpResult::WrongState),
+    }
+}
+
+/// Publish TLB effects then CAS A1EffectsPublished -> TlbEffectsPublished.
+#[cfg(feature = "r02b-i2-bootstrap-slot")]
+fn publish_tlb_effects_and_advance(args: OnlineCommitArgs) -> Result<(), OnlineHelpResult> {
+    #[cfg(feature = "r02b-i1-logical-topology")]
+    {
+        let logical =
+            crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(args.logical_index)
+                .map_err(|_| OnlineHelpResult::Poisoned)?;
+        if publish_tlb_online_effects(logical, args.pml4).is_err() {
+            let _ = AP_BOOTSTRAP_CONTROL.poison_commit(args.epoch);
+            return Err(OnlineHelpResult::Poisoned);
+        }
+    }
+    #[cfg(not(feature = "r02b-i1-logical-topology"))]
+    {
+        if publish_tlb_online_effects_index(args.logical_index as usize, args.pml4).is_err() {
+            let _ = AP_BOOTSTRAP_CONTROL.poison_commit(args.epoch);
+            return Err(OnlineHelpResult::Poisoned);
+        }
+    }
+    match AP_BOOTSTRAP_CONTROL.advance_helper(
+        args.epoch,
+        ApAuthorityState::A1EffectsPublished,
+        ApAuthorityState::TlbEffectsPublished,
+    ) {
+        Ok(_) => Ok(()),
+        Err(crate::arch::x86_64::bootstrap_slot::AdvanceRejected::StaleEpoch { .. }) => {
+            Err(OnlineHelpResult::StaleEpoch)
+        }
+        Err(crate::arch::x86_64::bootstrap_slot::AdvanceRejected::Terminal { .. }) => {
+            Err(OnlineHelpResult::Terminal)
+        }
+        Err(crate::arch::x86_64::bootstrap_slot::AdvanceRejected::WrongState { observed })
+            if observed.state.is_post_authorization()
+                && !matches!(
+                    observed.state,
+                    ApAuthorityState::OnlineAuthorized | ApAuthorityState::A1EffectsPublished
+                ) =>
+        {
+            Ok(())
+        }
+        Err(_) => Err(OnlineHelpResult::WrongState),
+    }
+}
+
+/// CAS TlbEffectsPublished -> OnlineCommitted (no extra effects).
+#[cfg(feature = "r02b-i2-bootstrap-slot")]
+fn complete_online_commit(args: OnlineCommitArgs) -> Result<(), OnlineHelpResult> {
+    match AP_BOOTSTRAP_CONTROL.advance_helper(
+        args.epoch,
+        ApAuthorityState::TlbEffectsPublished,
+        ApAuthorityState::OnlineCommitted,
+    ) {
+        Ok(_) => Ok(()),
+        Err(crate::arch::x86_64::bootstrap_slot::AdvanceRejected::StaleEpoch { .. }) => {
+            Err(OnlineHelpResult::StaleEpoch)
+        }
+        Err(crate::arch::x86_64::bootstrap_slot::AdvanceRejected::Terminal { .. }) => {
+            Err(OnlineHelpResult::Terminal)
+        }
+        Err(crate::arch::x86_64::bootstrap_slot::AdvanceRejected::WrongState { observed })
+            if matches!(observed.state, ApAuthorityState::OnlineCommitted) =>
+        {
+            Ok(())
+        }
+        Err(_) => Err(OnlineHelpResult::WrongState),
+    }
+}
+
+/// Bounded Online commit helper (≤3 effect transitions). AP or BSP may call.
+/// Executes only the effect matching the current authority state, then CAS.
+#[cfg(feature = "r02b-i2-bootstrap-slot")]
+fn help_online_commit(args: OnlineCommitArgs) -> OnlineHelpResult {
+    // Finite bound: OnlineAuthorized, A1EffectsPublished, TlbEffectsPublished.
+    for _ in 0u8..3 {
+        let obs = match AP_BOOTSTRAP_CONTROL.observe() {
+            Ok(o) => o,
+            Err(_) => return OnlineHelpResult::Poisoned,
+        };
+        if obs.epoch != args.epoch {
+            return OnlineHelpResult::StaleEpoch;
+        }
+        if matches!(obs.state, ApAuthorityState::CommitPoisoned) {
+            return OnlineHelpResult::Poisoned;
+        }
+        if obs.state.is_terminal() {
+            return OnlineHelpResult::Terminal;
+        }
+        match obs.state {
+            ApAuthorityState::OnlineCommitted => return OnlineHelpResult::Committed,
+            ApAuthorityState::OnlineAuthorized => {
+                if let Err(e) = publish_a1_effects_and_advance(args) {
+                    return e;
+                }
+            }
+            ApAuthorityState::A1EffectsPublished => {
+                if let Err(e) = publish_tlb_effects_and_advance(args) {
+                    return e;
+                }
+            }
+            ApAuthorityState::TlbEffectsPublished => {
+                if let Err(e) = complete_online_commit(args) {
+                    return e;
+                }
+            }
+            _ => return OnlineHelpResult::WrongState,
+        }
+    }
+    match AP_BOOTSTRAP_CONTROL.observe() {
+        Ok(o) if matches!(o.state, ApAuthorityState::OnlineCommitted) => {
+            OnlineHelpResult::Committed
+        }
+        Ok(o) if o.state.is_terminal() => OnlineHelpResult::Terminal,
+        Ok(_) => OnlineHelpResult::WrongState,
+        Err(_) => OnlineHelpResult::Poisoned,
     }
 }
 
@@ -1180,9 +1399,14 @@ pub fn boot_aps() {
         ))]
         while !AP_BOOTSTRAP_CONTROL.is_online_committed() && deadline.pending() {
             // Best-effort bounded helping if AP authorized but did not finish.
-            let epoch = AP_BOOTSTRAP_CONTROL.published_epoch();
             if AP_BOOTSTRAP_CONTROL.is_online_authorized_or_later() {
-                let _ = AP_BOOTSTRAP_CONTROL.help_authority_commit(epoch);
+                let args = OnlineCommitArgs {
+                    epoch: attempt_epoch,
+                    logical_index: logical.index() as u8,
+                    apic_id: expected_apic_id,
+                    pml4: PhysAddr::new(pml4),
+                };
+                let _ = help_online_commit(args);
             }
             deadline.wait_once();
         }
@@ -1241,16 +1465,30 @@ pub fn boot_aps() {
                     AP_BOOTSTRAP_CONTROL.fail_terminal(2);
                     panic!("[R02BI2] AP online acknowledgment used stale attempt epoch");
                 }
-                // If authorization won, complete remaining authority commit steps
-                // (effects are still early until commit C reorders them).
+                // Authorization won: complete remaining A.1/TLB/commit steps.
+                // No new deadline; bounded helping only.
                 if AP_BOOTSTRAP_CONTROL.is_online_authorized_or_later()
                     && !AP_BOOTSTRAP_CONTROL.is_online_committed()
                 {
-                    let _ = AP_BOOTSTRAP_CONTROL.help_authority_commit(attempt_epoch);
+                    let args = OnlineCommitArgs {
+                        epoch: attempt_epoch,
+                        logical_index: logical.index() as u8,
+                        apic_id: expected_apic_id,
+                        pml4: PhysAddr::new(pml4),
+                    };
+                    match help_online_commit(args) {
+                        OnlineHelpResult::Committed => {}
+                        other => panic!("[R02BI3AR2] BSP help_online_commit failed: {:?}", other),
+                    }
                 }
                 if !AP_BOOTSTRAP_CONTROL.is_online_committed() {
                     panic!("[R02BI3AR2] OnlineAuthorized without OnlineCommitted is not Online");
                 }
+                crate::serial_println!(
+                    "[R02BI3AR2] Online commit completed logical={} epoch={}",
+                    logical.index(),
+                    attempt_epoch
+                );
                 crate::serial_println!(
                     "[R02BI2] AP online acknowledged logical_id={} apic_id={} topology_epoch={} attempt_epoch={} state={:?}",
                     logical.index(),
@@ -1384,12 +1622,8 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     let cpu_id = crate::mm::tlb::current_cpu_index();
     #[cfg(feature = "r02a1-topology-reconcile")]
     r02a1_note_ap_rust_entry(cpu_id as u32);
-    #[cfg(feature = "r02b-i1-logical-topology")]
-    crate::mm::tlb::register_online_cpu(logical_cpu, crate::mm::vmm::active_pml4())
-        .expect("AP logical ID exceeds the fixed four-CPU TLB topology");
-    #[cfg(not(feature = "r02b-i1-logical-topology"))]
-    crate::mm::tlb::register_online_cpu(cpu_id, crate::mm::vmm::active_pml4())
-        .expect("AP ID exceeds the fixed four-CPU TLB topology");
+    // TLB online membership is a post-OnlineAuthorized commit effect (R2).
+    // Do not register before authorization.
 
     // Initialize PAT (Page Attribute Table) for this core
     crate::arch::x86_64::init_pat();
@@ -1437,7 +1671,19 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     // Initialize the core-local idle thread structure before enabling interrupts
     crate::sched::scheduler::init_ap_idle(cpu_id);
 
-    #[cfg(feature = "r02a1-topology-reconcile")]
+    // Pre-authorization: stage diagnostic only. A.1 ready/online masks are
+    // published after OnlineAuthorized by help_online_commit.
+    #[cfg(all(
+        feature = "r02a1-topology-reconcile",
+        feature = "r02b-i2-bootstrap-slot"
+    ))]
+    if let Some(logical) = r02a1_logical_for_apic(crate::mm::tlb::current_apic_id()) {
+        r02a1_note_scheduler_ready_stage(logical, crate::mm::tlb::current_apic_id());
+    }
+    #[cfg(all(
+        feature = "r02a1-topology-reconcile",
+        not(feature = "r02b-i2-bootstrap-slot")
+    ))]
     r02a1_publish_scheduler_ready(cpu_id as u32);
     #[cfg(feature = "r02b-i2-bootstrap-slot")]
     {
@@ -1455,7 +1701,8 @@ pub extern "C" fn ap_start_64_rust() -> ! {
         );
     }
 
-    // Enable hardware interrupts locally
+    // Enable hardware interrupts locally before OnlineAuthorized so BSP-helped
+    // TLB admission never admits a CPU unable to take a pending IPI.
     unsafe {
         core::arch::asm!("sti", options(nomem, nostack));
     }
@@ -1471,19 +1718,80 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     }
     #[cfg(feature = "r02b-i2-bootstrap-slot")]
     {
-        // Linearize OnlineAuthorized. Commit C will insert A.1/TLB effect
-        // publication between the three helper CAS steps; until then the
-        // authority-only helper completes OnlineCommitted so reuse/ack work.
+        // 1) CAS SchedulerReady -> OnlineAuthorized (AP-owned linearization).
         AP_BOOTSTRAP_CONTROL
             .advance_ap(ApBootstrapState::SchedulerReady, ApBootstrapState::Online)
             .expect("scheduler-ready AP must be the only publisher of OnlineAuthorized");
+        #[cfg(feature = "r02b-i3ar2-fi-pause-after-online-authorized")]
+        loop {
+            // BSP must observe authorization and complete remaining steps.
+            core::hint::spin_loop();
+        }
+
         let epoch = AP_BOOTSTRAP_CONTROL.published_epoch();
-        AP_BOOTSTRAP_CONTROL
-            .help_authority_commit(epoch)
-            .expect("bounded helper must reach OnlineCommitted");
+        let pml4 = crate::mm::vmm::active_pml4();
+        let apic_id = crate::mm::tlb::current_apic_id();
+        let args = OnlineCommitArgs {
+            epoch,
+            logical_index: cpu_id as u8,
+            apic_id,
+            pml4,
+        };
+
+        // 2) Stepwise bounded commit (≤3). Fault features pause after a step
+        // so the BSP helper completes OnlineCommitted without a new deadline.
+        for _ in 0u8..3 {
+            let state = AP_BOOTSTRAP_CONTROL
+                .observe()
+                .expect("authority must remain canonical after authorization")
+                .state;
+            match state {
+                ApAuthorityState::OnlineCommitted => break,
+                ApAuthorityState::OnlineAuthorized => {
+                    publish_a1_effects_and_advance(args)
+                        .expect("A.1 Online effects must be idempotent");
+                    #[cfg(feature = "r02b-i3ar2-fi-pause-after-a1-effects")]
+                    loop {
+                        core::hint::spin_loop();
+                    }
+                }
+                ApAuthorityState::A1EffectsPublished => {
+                    publish_tlb_effects_and_advance(args)
+                        .expect("TLB Online effects must be idempotent");
+                    #[cfg(feature = "r02b-i3ar2-fi-pause-after-tlb-effects")]
+                    loop {
+                        core::hint::spin_loop();
+                    }
+                }
+                ApAuthorityState::TlbEffectsPublished => {
+                    complete_online_commit(args).expect("OnlineCommitted CAS must succeed");
+                }
+                other if other.is_terminal() => {
+                    panic!("[R02BI3AR2] late AP saw terminal during Online commit");
+                }
+                _ => {
+                    // Concurrent BSP helper advanced; re-observe.
+                }
+            }
+        }
+        if !AP_BOOTSTRAP_CONTROL.is_online_committed() {
+            // BSP may finish; wait is not open-loop — bounded poll then help once more.
+            match help_online_commit(args) {
+                OnlineHelpResult::Committed => {}
+                other => panic!(
+                    "[R02BI3AR2] Online commit not completed after helping: {:?}",
+                    other
+                ),
+            }
+        }
+        // Post-commit diagnostics only (serial/sequence outside the transaction).
+        #[cfg(feature = "r02a1-topology-reconcile")]
+        if let Some(logical) = r02a1_logical_for_apic(apic_id) {
+            r02a1_note_online_published(logical, apic_id);
+        }
     }
 
-    // Enter core scheduler loop
+    // Enter core scheduler loop only after OnlineCommitted (or legacy path).
     crate::sched::scheduler::ap_idle_loop(cpu_id);
 }
 
