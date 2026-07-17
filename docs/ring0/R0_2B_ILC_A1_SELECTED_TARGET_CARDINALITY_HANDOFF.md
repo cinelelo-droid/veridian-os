@@ -1,6 +1,18 @@
 # R0.2B-I.LC - A.1 selected-target cardinality corrective
 
-Status: **IMPLEMENTED on branch `r02b-ilc-a1-cardinality` — target selection proven; full runtime close-out may depend on I.LD**
+Status: **CLOSED — integrated as `e6862461744715cab081943aabec8375d27933e8`**
+
+## Disposition
+
+This handoff is retained as the implementation record. Codex independently
+reproduced the host harness (187/187) and the synthetic verifier (15/15), then
+integrated the clean commit. The formal result is:
+
+```text
+R0.2B-I.LC implementation: CLOSED
+A.1 selected-target cardinality: CLOSED
+A.1 exact full runtime smp=4: pending I.LD disposition
+```
 
 ## Scope and diagnosis
 

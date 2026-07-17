@@ -259,16 +259,17 @@ verifier 14/14, three KVM Success runs each at `-smp 1/2/4`, nine pre-INIT
 faults, three I.3A post-INIT faults, and the specified R0.1C.2/R0.1D/R0.1E
 regressions. Contract: `R0_2B_I3AF_HPET_TSC_CALIBRATION_CONTRACT.md`.
 
-## R0.2B-I.LD: legacy bootstrap deadline observation corrective (NOT STARTED)
+## R0.2B-I.LD: legacy bootstrap deadline disposition (ARCHITECTURE CLOSED; no runtime implementation)
 
-The exact historical I.2/I.1/A.1 profiles retain their own bounded
-`LegacyBootstrapDeadline(100_000)` poll protocol. On WSL/KVM they can classify
-an AP timeout immediately before the AP publishes `Online`; this is distinct
-from CPUID frequency discovery and from I.3A-F. The scoped, no-clock handoff is
-`R0_2B_ILD_LEGACY_BOOTSTRAP_DEADLINE_CORRECTIVE_HANDOFF.md`. No implementation
-is authorized by this roadmap entry.
+The exact historical I.2/I.1/A.1 profiles retain their bounded
+`LegacyBootstrapDeadline(100_000)` poll protocol. Its budget is not physical
+time and cannot distinguish a stopped AP from a delayed vCPU on WSL/KVM. The
+rejected corrective must not be revived by adding I/O delay, fixed counts, or a
+clock to an exact legacy profile. Decision **C** is recorded in
+`R0_2B_ILD_LEGACY_RUNTIME_POLICY_HANDOFF.md`: historical exact-profile runs are
+validation-only and are not a production gate for the modern I.3A-F path.
 
-## R0.2B-I.LC: A.1 selected-target cardinality corrective (IMPLEMENTED)
+## R0.2B-I.LC: A.1 selected-target cardinality corrective (CLOSED)
 
 The exact R0.2A.1 profile derives AP boot targets from the immutable
 `r02a1_configure` selected-mask/APIC snapshot (bit test over logical IDs, never
@@ -277,8 +278,18 @@ logical 1; `-smp 4` logicals 1–3. Contract:
 `R0_2B_ILC_A1_SELECTED_TARGET_CARDINALITY_CONTRACT.md`. Handoff:
 `R0_2B_ILC_A1_SELECTED_TARGET_CARDINALITY_HANDOFF.md`.
 
+Formal status:
+
+```text
+R0.2B-I.LC implementation: CLOSED
+A.1 selected-target cardinality: CLOSED
+A.1 exact full runtime smp=4: pending I.LD disposition
+```
+
 ## R0.2B-I.3B (NOT STARTED / not authorized)
 
-I.3B must not start until I.3A-F remains green on its accepted matrix and
-R0.2B-I.LD has independently closed the exact historical I.2/I.1/A.1 runtime
-matrix without enabling any I.3A-F feature.
+I.3B must not start until I.3A-F remains green on its accepted matrix and the
+remaining production regression gate is explicitly reviewed. I.LD exact
+historical polling is not itself a production blocker under the approved
+validation-only policy; it remains separately recorded and must not be hidden
+by composing I.3A-F into a legacy feature set.

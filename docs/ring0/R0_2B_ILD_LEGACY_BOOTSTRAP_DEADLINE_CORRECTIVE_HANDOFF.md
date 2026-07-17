@@ -1,6 +1,12 @@
 # R0.2B-I.LD - legacy bootstrap deadline observation corrective
 
-Status: **NOT STARTED - handoff only**
+Status: **SUPERSEDED — do not implement this proposal**
+
+This exploratory A+B observer proposal is superseded by the architecture
+decision in `R0_2B_ILD_LEGACY_RUNTIME_POLICY_HANDOFF.md`. Its poll budget is
+not a temporal source; final Acquire and progress renewal do not solve delayed
+vCPU versus stopped-AP ambiguity. Do not implement any recommendation below,
+reuse `bd1a903`, add port-I/O pacing, or increase the poll count.
 
 ## Placement and scope
 

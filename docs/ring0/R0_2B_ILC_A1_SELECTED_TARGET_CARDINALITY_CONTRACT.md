@@ -1,6 +1,6 @@
 # R0.2B-I.LC — A.1 selected-target cardinality contract
 
-Status: **IMPLEMENTED (pending Codex review)**
+Status: **CLOSED**
 
 ## Scope
 
@@ -52,6 +52,21 @@ full A.1 runtime close-out pending I.LD
 ```
 
 never as a cardinality failure.
+
+## Accepted evidence
+
+Integrated commit: `e6862461744715cab081943aabec8375d27933e8`.
+
+The host invariant harness reproduced with **187/187** tests passing, including
+the I.LC selected-target cases; the synthetic I.LC verifier reproduced
+**15/15**. The clean KVM evidence proves the selected snapshots below. A fresh
+audit reproduced the `-smp 1` BSP-only Success path and confirmed that an
+`-smp 2` selected AP reaches `OnlinePublished` before the separate historical
+observer times out. Thus that timeout is not evidence against target selection.
+
+The closed scope is target cardinality only. The exact A.1 full runtime at
+`-smp 4` remains pending the independent I.LD disposition; it is not reopened
+by a historical observer timeout after a selected target has been published.
 
 ## Markers
 
