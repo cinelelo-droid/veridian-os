@@ -119,8 +119,15 @@ build_disk() {
     fi
     cargo "${kernel_args[@]}"
 
+    local init_args=(build -p init --target x86_64-unknown-none)
+    init_args+=("${release_args[@]}")
+    # R0.1C.2 has a deliberately paired init-side runtime fixture.  Keep the
+    # composed regression profile faithful to the canonical disk builder.
+    if [[ ",${features}," == *,r01c2-smp-migration,* ]]; then
+        init_args+=(--features r01c2-runtime)
+    fi
     with_rustflags "-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
-        cargo build -p init --target x86_64-unknown-none "${release_args[@]}"
+        cargo "${init_args[@]}"
 
     with_rustflags "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
         cargo build -p registry --target x86_64-unknown-none "${release_args[@]}"
