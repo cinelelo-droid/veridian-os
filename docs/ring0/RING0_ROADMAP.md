@@ -259,14 +259,15 @@ verifier 14/14, three KVM Success runs each at `-smp 1/2/4`, nine pre-INIT
 faults, three I.3A post-INIT faults, and the specified R0.1C.2/R0.1D/R0.1E
 regressions. Contract: `R0_2B_I3AF_HPET_TSC_CALIBRATION_CONTRACT.md`.
 
-## R0.2B-I.LD: legacy bootstrap deadline observation corrective (NOT STARTED)
+## R0.2B-I.LD: legacy bootstrap deadline observation corrective (IMPLEMENTED)
 
-The exact historical I.2/I.1/A.1 profiles retain their own bounded
-`LegacyBootstrapDeadline(100_000)` poll protocol. On WSL/KVM they can classify
-an AP timeout immediately before the AP publishes `Online`; this is distinct
-from CPUID frequency discovery and from I.3A-F. The scoped, no-clock handoff is
-`R0_2B_ILD_LEGACY_BOOTSTRAP_DEADLINE_CORRECTIVE_HANDOFF.md`. No implementation
-is authorized by this roadmap entry.
+The exact historical I.2/I.1/A.1 profiles retain a bounded poll protocol with
+base budget `LEGACY_POLL_BUDGET = 100_000` (observations without progress, not
+wall time). The R0.2B-ILD corrective adds a mandatory final Acquire after budget
+exhaustion and finite renewals on strict monotonic AP progress only. No modern
+time source is introduced. Contract:
+`R0_2B_ILD_LEGACY_BOOTSTRAP_DEADLINE_CONTRACT.md`. Handoff:
+`R0_2B_ILD_LEGACY_BOOTSTRAP_DEADLINE_CORRECTIVE_HANDOFF.md`.
 
 ## R0.2B-I.3B (NOT STARTED / not authorized)
 

@@ -7,6 +7,9 @@ pub mod bootstrap_deadline;
 pub mod bootstrap_slot;
 pub mod context;
 pub mod gdt;
+/// Pure R0.2B-ILD legacy poll-budget observer (no time source).
+#[cfg(not(feature = "r02b-i3a-bootstrap-deadline"))]
+pub mod legacy_bootstrap_deadline;
 #[cfg(feature = "hypervisor-common")]
 pub mod hypervisor;
 pub mod idt;

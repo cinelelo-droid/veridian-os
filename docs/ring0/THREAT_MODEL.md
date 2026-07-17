@@ -176,6 +176,15 @@ and 0x16 values cannot start an AP. After INIT, a late AP yields terminal
 quarantine rather than a retry or silent continuation. Ordered BSP reads give
 local deadline ordering only; they do not claim cross-core TSC synchronization.
 
+## R0.2B-ILD legacy observer boundary
+
+Historical profiles without I.3A must not convert a truly stalled AP into
+Online by inflating the poll budget or by treating log markers as completion.
+Progress renewal is allowed only for Acquire-observed monotonic legal stage
+advances under a finite cap. The final Acquire closes the publication race
+without relaxing terminal quarantine after a real timeout. No host time,
+scheduler sleep, or modern clock is admitted as proof of AP liveness.
+
 ## Limitações, decisões pendentes e atualização
 
 Faltam ownership de device, interrupt remapping, lifecycle vCPU e fault injection. Atualizar antes de cada capability privilegiada, device model ou alteração ABI.

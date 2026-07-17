@@ -1,6 +1,6 @@
 # R0.2B-I.LD - legacy bootstrap deadline observation corrective
 
-Status: **NOT STARTED - handoff only**
+Status: **IMPLEMENTED on branch `r02b-ild-legacy-deadline` (commit `2a97baa`) — observer closed for I.2/I.1/A.1@smp4; A.1 smp=1/2 still open due to pre-existing `legacy_boot_cpu_count=4`**
 
 ## Placement and scope
 

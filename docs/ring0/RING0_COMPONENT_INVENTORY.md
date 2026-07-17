@@ -13,7 +13,7 @@ Baseline inicial: nenhum componente recebeu A. Classes: A consolidado e usado; B
 | --- | ---: | --- | --- | --- | ---: | --- |
 | Boot/loader | B | main.rs, loader/* | Sim | nenhum | build | 20 | run reproduzível |
 | CPU/GDT/TSS/IDT | B | arch/x86_64/* | Sim | nenhum | build | alto | fault tests |
-| APIC/timer | B | smp.rs, timer.rs | Sim | nenhum | nenhum | 33 | topologia ACPI |
+| APIC/timer | B | smp.rs, timer.rs, legacy_bootstrap_deadline.rs | Sim | histórico I.2/I.1/A.1; ILD pure model | host ILD + KVM histórico | 33 | topologia ACPI |
 | PMM/VMM | B | mm/pmm.rs, vmm.rs | Sim | nenhum | build | 23 | stress MM |
 | TLB | C | mm/tlb.rs, mm/tlb_protocol.rs | Sim | `r01d-tlb-ack` | host + normal/timeout QEMU | 5 | concurrent repeats |
 | Scheduler/TCB | B | sched/* | Sim | nenhum | gated | 20 | stress SMP |
