@@ -2035,8 +2035,10 @@ fn r01c2_wait_for_barrier(endpoint_cptr: u64, label: u64, command: u64) -> bool 
 
 /// R0.1C.2 sender: all lifecycle requests go through existing Ring 3 syscalls.
 /// It first proves migration of a blocked TCB is rejected, then wakes exactly
-/// once, migrates the same legitimate TCB to AP3 and back, and waits for an
-/// endpoint acknowledgement produced only after each destination execution.
+/// once, migrates the same legitimate TCB to AP3 and back, and waits for the
+/// sequential endpoint acknowledgements.  The later concurrent handoff and
+/// its one-shot RX timeout stimulus are observed by the kernel ownership
+/// fixture, not by a fourth sender-side endpoint wait.
 #[cfg(feature = "r01c2-runtime")]
 fn r01c2_sender_loop(endpoint_cptr: u64) -> ! {
     if retype_notification(CPTR_NOTIFICATION) == u64::MAX {
