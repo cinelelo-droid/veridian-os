@@ -45,8 +45,8 @@ case "$mode" in
     no 'late AP transition rejected' || fail 'late AP rejection in success log'
     no 'bootstrap timeout classified' || fail 'timeout classification in success log'
     require_once '[R02BI3AR2] final online mask '
-    actual_final=$(awk '/\[R02BI3AR2\] final online mask / { for (i=1;i<=NF;i++) if ($i ~ /^mask=0x[0-9a-fA-F]+$/) { sub(/^mask=/,"",$i); print $i; exit } }' "$log")
-    actual_aps=$(awk '/\[R02BI3AR2\] final online mask / { for (i=1;i<=NF;i++) if ($i ~ /^expected_aps=[0-9]+$/) { sub(/^expected_aps=/,"",$i); print $i; exit } }' "$log")
+    actual_final=$(awk '{ sub(/\r$/, "") } /\[R02BI3AR2\] final online mask / { for (i=1;i<=NF;i++) if ($i ~ /^mask=0x[0-9a-fA-F]+$/) { sub(/^mask=/,"",$i); print $i; exit } }' "$log")
+    actual_aps=$(awk '{ sub(/\r$/, "") } /\[R02BI3AR2\] final online mask / { for (i=1;i<=NF;i++) if ($i ~ /^expected_aps=[0-9]+$/) { sub(/^expected_aps=/,"",$i); print $i; exit } }' "$log")
     [[ -n "$actual_final" && -n "$actual_aps" ]] || fail 'malformed final online marker'
     [[ "$(normalize_mask "$actual_final")" == "$(normalize_mask "$expected_mask")" ]] || fail "final mask $actual_final != $expected_mask"
     [[ "$actual_aps" == "$expected_aps" ]] || fail "final AP count $actual_aps != $expected_aps"
@@ -55,6 +55,7 @@ case "$mode" in
     # Each serial attempt is closed before the following INIT.  The same AP
     # must commit and then have its deadline marker emitted after commit.
     awk -v want="$expected_aps" '
+      { sub(/\r$/, "") }
       /\[R02BI3A\] INIT deadline honored/ {
         if (pending != "") { print "new INIT before previous attempt closed" > "/dev/stderr"; exit 1 }
         if (match($0,/logical_id=[0-9]+/)) { pending=substr($0,RSTART+11,RLENGTH-11) } else { exit 1 }

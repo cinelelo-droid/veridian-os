@@ -17,6 +17,8 @@ cat > "$good" <<'EOF'
 [R02BI3AR2] final online mask mask=0x7 expected_aps=2
 EOF
 "$verify" --log "$good" --mode Success --expected-aps 2 --expected-mask 0x7
+sed -i 's/$/\r/' "$good"
+"$verify" --log "$good" --mode Success --expected-aps 2 --expected-mask 0x7
 for mutation in duplicate-mask wrong-count overlap missing-commit; do
   cp "$good" "$tmp/$mutation.log"
   case "$mutation" in
