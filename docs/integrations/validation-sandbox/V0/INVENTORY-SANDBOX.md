@@ -1,9 +1,23 @@
-# Validation Sandbox — Inventory (V0.R1)
+# Validation Sandbox — Inventory (V0.R2)
 
-> V0.R1 reconciliation on top of V0 commit `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`.
-> Canonical upstream at `/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/` (read-only),
-> pinned at `validation-v7.3r7-final @ e2cf8307c5d952d06d2a2f751511cf4a827b1779`.
+> V0.R2 reconciliation on top of V0.R1 commit
+> `0127c9df3d61235914b99dfadfaab4ec63f5d423` (which sits on top of V0
+> commit `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`).
+>
+> Canonical upstream at `/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/`
+> (read-only), pinned at `validation-v7.3r7-final @
+> e2cf8307c5d952d06d2a2f751511cf4a827b1779`.
+>
 > V8 reference-only at `validation-v8-adapter-sdk @ 4a058aa`.
+>
+> V0.R2 adds an explicit **6-root-test dependency closure** table
+> (§4.1) recording for each test the direct use/extern imports, the
+> helper modules used, the SUT / model constructor, the transitive
+> closure, the `veridian-vfs-model` requirement, the locked status, and
+> the integration decision. Until a real compilation proof exists in a
+> VOS-controlled test workspace, every decision is recorded as
+> `reference` or `blocked`; "does not directly import `veridian-vfs-model`"
+> alone is not accepted as independence proof.
 
 Every V8-only component below records the nine attributes per locked decision D.
 None of the items below is **imported** in V0.
@@ -12,7 +26,7 @@ None of the items below is **imported** in V0.
 
 ## 1. Three-class provenance schema
 
-| Class | Ref | Status in V0.R1 |
+| Class | Ref | Status in V0.R2 |
 |---|---|---|
 | **canonical** | `validation-v7.3r7-final @ e2cf830` | frozen; sole authoritative pin |
 | **reference** | `validation-v8-adapter-sdk @ 4a058aa` | informational only; never imported |
@@ -30,8 +44,8 @@ INVARIANTS.md                           # 15 VFS-I001..VFS-I015 (verbatim in CON
 PHASE_STATUS.md                         # V7.3 marked CONCLUÍDO at e2cf830
 README.md
 RELEASE_NOTES.md
-FINAL_GATES.txt                         # 422 lines; 15,603 bytes; sha256 339759c01f6b17357e83df78069a549b039753625293dddfb9b3b9bc28932836 (§6.2)
-LOCKED_TESTS.sha256                     # locks exactly three of the six root integration tests (§6.1)
+FINAL_GATES.txt                         # 422 lines; 15,603 bytes; sha256 339759c01f6b17357e83df78069a549b039753625293dddfb9b3b9bc28932836 (§6.2); immutable upstream provenance
+LOCKED_TESTS.sha256                     # locks exactly three of the six root integration tests (§6.1); immutable upstream provenance
 src/lib.rs                              # root stub (one-line `// root`)
 tests/                                  # six root integration tests (adversarial, determinism, fault_rollback, replay, shrinking, vfs_properties)
 tools/run-final-gates.ps1               # self-checking gate runner PowerShell
@@ -68,14 +82,46 @@ All crates are workspace-version `0.1.0`.
 
 ## 4. Canonical — six root integration tests (verbatim from `tests/`)
 
-| File | Lines | Purpose | In `LOCKED_TESTS.sha256`? | Decision |
-|---|---|---|---|---|
-| `tests/adversarial.rs` | 321 | `DefectiveSut` adversarial scenarios (wrong errors, premature source removal, target-activation, rights escalation, leaked delivery, snapshot-only defect) | no | integrate (V2) |
-| `tests/determinism.rs` | 31 | Two-run equality on `StateMachineRunner` reports (`test_determinism`) | no | integrate (V2) |
-| `tests/fault_rollback.rs` | 304 | Fault-injected rollback scenarios (`setup_fault_base`, `fault_after_reservation_rolls_back`, `fault_after_target_insert_rolls_back`, `fault_after_move_source_mutation_rolls_back`, `after_commit_fault_vs_baseline`, `fault_controller_disabled_matches_normal_wrong_pid_real_did`) | **yes** | integrate (V2) |
-| `tests/replay.rs` | 734 | Replay equality, digest-based state comparison, invalid-algorithm rejection (`test_replay`, `replay_rejects_unknown_digest_algorithm`, `generated_trace_replays`, `valid_trace`, `replay_detects_*` family) | **yes** | integrate (V2) |
-| `tests/shrinking.rs` | 378 | Canonical shrink helpers + `DefectiveForTest` (`test_shrinking`, `strict_real_shrink_replay`) | **yes** | integrate (V2) |
-| `tests/vfs_properties.rs` | 824 | VFS property suite: copy/move semantics, claim delivery, capacity, security context, process cleanup (`test_copy_preserves_source`, `test_move_removes_source`, `test_rollback_move`, `test_claim_correct`, `test_double_claim`, `test_wrong_pid`, `test_capacity`, `test_security_context_busy`, `test_process_cleanup_cancels_deliveries`, etc.) | no | adapt (re-anchor to live VFS at V3+) |
+### 4.0 Test file summary
+
+| File | Lines | Purpose | In `LOCKED_TESTS.sha256`? |
+|---|---|---|---|
+| `tests/adversarial.rs` | 321 | `DefectiveSut` adversarial scenarios (wrong errors, premature source removal, target-activation, rights escalation, leaked delivery, snapshot-only defect) | no |
+| `tests/determinism.rs` | 31 | Two-run equality on `StateMachineRunner` reports (`test_determinism`) | no |
+| `tests/fault_rollback.rs` | 304 | Fault-injected rollback scenarios (`setup_fault_base`, `fault_after_reservation_rolls_back`, `fault_after_target_insert_rolls_back`, `fault_after_move_source_mutation_rolls_back`, `after_commit_fault_vs_baseline`, `fault_controller_disabled_matches_normal_wrong_pid_real_did`) | **yes** |
+| `tests/replay.rs` | 734 | Replay equality, digest-based state comparison, invalid-algorithm rejection (`test_replay`, `replay_rejects_unknown_digest_algorithm`, `generated_trace_replays`, `valid_trace`, `replay_detects_*` family) | **yes** |
+| `tests/shrinking.rs` | 378 | Canonical shrink helpers + `DefectiveForTest` (`test_shrinking`, `strict_real_shrink_replay`) | **yes** |
+| `tests/vfs_properties.rs` | 824 | VFS property suite: copy/move semantics, claim delivery, capacity, security context, process cleanup (`test_copy_preserves_source`, `test_move_removes_source`, `test_rollback_move`, `test_claim_correct`, `test_double_claim`, `test_wrong_pid`, `test_capacity`, `test_security_context_busy`, `test_process_cleanup_cancels_deliveries`, etc.) | no |
+
+### 4.1 Six-root-test dependency closure (V0.R2 — explicit, per-test)
+
+The table below records, for each root integration test, the
+dependency surface as it exists at canonical `e2cf830`. **Compiles-when-
+`veridian-vfs-model`-is-removed-from-workspace?** is recorded as
+`not proven` until a real compilation test exists in a VOS-controlled
+test workspace; **no test row is declared "integrate" on the strength
+of "does not directly import `veridian-vfs-model`" alone.**
+
+| Attribute | `tests/adversarial.rs` | `tests/determinism.rs` | `tests/fault_rollback.rs` | `tests/replay.rs` | `tests/shrinking.rs` | `tests/vfs_properties.rs` |
+|---|---|---|---|---|---|---|
+| Direct use / extern imports | `veridian_validation_core`, `veridian_vfs_model` | `veridian_state_machine`, `veridian_vfs_model` | `veridian_fault_injection`, `veridian_validation_core`, `veridian_vfs_model` | `veridian_trace`, `veridian_validation_core`, `veridian_vfs_model`, `veridian_validation_cli` | `veridian_trace`, `veridian_validation_core`, `veridian_vfs_model`, `veridian_validation_cli` | `veridian_validation_core`, `veridian_vfs_model` |
+| `path` modules (verbatim) | none | none | none | none | none | none |
+| Workspace packages referenced | `veridian-validation`, `veridian-vfs-model` (via `veridian_vfs_model`) | `veridian-validation`, `veridian-vfs-model` (via `veridian_vfs_model`) | `veridian-validation`, `veridian-fault-injection`, `veridian-vfs-model` (via `veridian_vfs_model`) | `veridian-validation`, `veridian-trace`, `veridian-vfs-model` (via `veridian_vfs_model`), `veridian-validation-cli` | `veridian-validation`, `veridian-trace`, `veridian-vfs-model` (via `veridian_vfs_model`), `veridian-validation-cli` | `veridian-validation`, `veridian-vfs-model` (via `veridian_vfs_model`) |
+| Helper modules / functions used | `DefectiveSut`, `check_defect`, adversarial scenario helpers | `StateMachineRunner`, `test_determinism` | `FaultPhase`, `InjectedFault`, `FaultPointId`, fault controller | `Trace` IO, `digest` computation, replay equality helpers | shrinking helpers, `DefectiveForTest` | `VfsModelSystem`, `vfs_invariants`, property-test fns |
+| SUT / model constructor used | `DefectiveSut` (constructed in-test) | `StateMachineRunner` | `veridian_vfs_model::VfsOperation`, `SecurityContextId`, `VfsOutcome` | `veridian_vfs_model` types + trace replay equality harness | `veridian_vfs_model` types + shrinking harness | `VfsModelSystem` and direct `vfs_invariants::*` calls |
+| Transitive dependency closure | `veridian-validation-core` ← `veridian-vfs-model` | `veridian-validation-core` ← `veridian-vfs-model`, `veridian-state-machine` | `veridian-validation-core` ← `veridian-vfs-model`, `veridian-fault-injection` | `veridian-validation-core` ← `veridian-vfs-model`, `veridian-trace`, `veridian-validation-cli` | `veridian-validation-core` ← `veridian-vfs-model`, `veridian-trace`, `veridian-validation-cli` | `veridian-validation-core` ← `veridian-vfs-model` |
+| Requires `veridian-vfs-model`? | **yes** | **yes** | **yes** | **yes** | **yes** | **yes** |
+| Compiles when `veridian-vfs-model` is removed from workspace? | **not proven** | **not proven** | **not proven** | **not proven** | **not proven** | **not proven** |
+| Locked? | no | no | **yes** | **yes** | **yes** | no |
+| Decision (V0.R2) | **reference** (pending real compilation proof; `veridian-vfs-model` dep makes it VFS-coupled) | **reference** (pending real compilation proof; `veridian-vfs-model` dep makes it VFS-coupled) | **reference** (locked, but `veridian-vfs-model` dep makes it VFS-coupled) | **reference** (locked, but `veridian-vfs-model` dep makes it VFS-coupled) | **reference** (locked, but `veridian-vfs-model` dep makes it VFS-coupled) | **blocked** (direct VFS-model import; Plane B single state) |
+
+### 4.2 Self-test vs real-VFS evidence
+
+The six tests are **self-tests of the reference validation framework**.
+They are not evidence that VeridianOS's live VFS implements the same
+invariants. The `veridian-vfs-model` transitive closure on every test
+means that even the unlocked tests are VFS-coupled and cannot be
+ported until Plane B unblocks (see `RISKS-AND-BLOCKERS.md §D`).
 
 ---
 
@@ -153,7 +199,7 @@ introducing commits listed in §5.4 rows.)
 
 ## 6. Canonical corpus & manifests
 
-### 6.1 Locked-tests manifest
+### 6.1 Locked-tests manifest (immutable upstream provenance)
 
 Upstream `LOCKED_TESTS.sha256` at `e2cf830` locks **exactly three**
 files of the six root integration tests. Cumulative file SHA-256 of the
@@ -179,7 +225,12 @@ by the canonical SHA-256 manifest.
 
 The authoritative source does not state the reason for the three-versus-six split.
 
-### 6.2 Final-gates transcript
+The upstream `LOCKED_TESTS.sha256` remains an immutable, commit-pinned
+provenance reference at `e2cf830`. VOS may create separate
+adapted-source hash manifests; these never replace or impersonate the
+upstream manifest.
+
+### 6.2 Final-gates transcript (immutable upstream provenance)
 
 Upstream `FINAL_GATES.txt` at `e2cf830` is a **422-line, 15,603-byte**
 transcript produced by `tools/run-final-gates.ps1`. Cumulative file
@@ -189,7 +240,7 @@ SHA-256 of the upstream file:
 339759c01f6b17357e83df78069a549b039753625293dddfb9b3b9bc28932836
 ```
 
-> Documentation Note (V0.R1 only). Earlier integration checklist text
+> Documentation Note (V0.R2 only). Earlier integration checklist text
 > listed the byte count as `15,665`. The authoritative measurement at
 > `e2cf830` yields **15,603 bytes**. The ground-truth value (15,603)
 > supersedes the prior list-of-watch-points; this is the value carried
@@ -252,6 +303,14 @@ FINAL RESULT: PASS
 
 `EXIT CODE: 1` from `rg-forbidden` and `rg-no-panic-in-crates` is the
 upstream-verified success signal (no forbidden pattern matched).
+
+The upstream `FINAL_GATES.txt` remains an immutable, commit-pinned
+provenance reference at `e2cf830`. VOS may create separate per-run
+transcripts; these never replace or impersonate the upstream file.
+A V0.R2-produced external copy exists at
+`/mnt/c/Users/leo1l/final-gates-e2cf830.bin` (422 lines, 15,603 bytes,
+sha256 `339759c01f6b17357e83df78069a549b039753625293dddfb9b3b9bc28932836`;
+binary-identical to the upstream file at `e2cf830:FINAL_GATES.txt`).
 
 ### 6.3 Phase status (verbatim from upstream `PHASE_STATUS.md` at `e2cf830`)
 

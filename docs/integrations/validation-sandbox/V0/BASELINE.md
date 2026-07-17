@@ -1,11 +1,17 @@
 # Validation Sandbox Integration — V0 Baseline
 
-> V0.R1 reconciliation on top of V0 commit `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`.
-> BASELINE.md is preserved against the V0 text except for three
-> **factual corrections** required by V0.R1:
-> (1) `crates/` (not `.crates/`) in §2 — preserves the typo fix from V0.R1;
-> (2) `FINAL_GATES.txt` measurements → 422 lines / 15,603 bytes — was 425-lines reduction at V0, which is the line-count drift; the byte count reconciliation is a documented note;
-> (3) the sandbox branches/heads are unchanged from V0.
+> V0.R2 reconciliation on top of V0.R1 commit
+> `0127c9df3d61235914b99dfadfaab4ec63f5d423` (which sits on top of V0
+> commit `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`).
+>
+> BASELINE.md is preserved against the V0 text except for V0.R2
+> **factual corrections**:
+> (1) the prohibited-paths list in §7 no longer carries the
+> `(? removed ".crates/" typo)` stray comment — only `crates/`
+> remains;
+> (2) §3 records that the root `tests/` directory **does not exist**
+> at `c63927e` (single statement, no contradiction);
+> (3) the upstream-provenance immutable phrasing is reflected in §7.
 
 V0 is strictly documentary. This file records the verified state of both
 repositories at the moment V0 integration analysis began.
@@ -29,6 +35,7 @@ Read-only artefacts produced at the start of Round 1:
 | **Source worktree (detached, read-only)** | `/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative` |
 | **Target integration worktree (sibling)** | `/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree` |
 | Target branch (created) | `validation-integration`, tip `c63927e9…` |
+| External FINAL_GATES transcript (V0.R2) | `/mnt/c/Users/leo1l/final-gates-e2cf830.bin` (422 lines, 15,603 bytes, sha256 `339759c01f6b17357e83df78069a549b039753625293dddfb9b3b9bc28932836`; binary-identical to upstream `e2cf830:FINAL_GATES.txt`) |
 
 ---
 
@@ -42,8 +49,8 @@ INVARIANTS.md                             # 15 VFS invariants VFS-I001..VFS-I015
 PHASE_STATUS.md                           # V7.3A–V7.3G CONCLUÍDO at e2cf830
 README.md
 RELEASE_NOTES.md
-FINAL_GATES.txt                           # 422 lines / 15,603 bytes / sha256 339759c01f6b17357e83df78069a549b039753625293dddfb9b3b9bc28932836 (§6.2 of INVENTORY-SANDBOX.md)
-LOCKED_TESTS.sha256                       # 3 sha256 digests (sha256 55517085ed9e4ff06f0e1eda41b48c38e07ab682f4cd75e803d2215aa5a1aeac)
+FINAL_GATES.txt                           # 422 lines / 15,603 bytes / sha256 339759c01f6b17357e83df78069a549b039753625293dddfb9b3b9bc28932836 (§6.2 of INVENTORY-SANDBOX.md); immutable upstream provenance
+LOCKED_TESTS.sha256                       # 3 sha256 digests (sha256 55517085ed9e4ff06f0e1eda41b48c38e07ab682f4cd75e803d2215aa5a1aeac); immutable upstream provenance
 src/lib.rs                                # one-line `// root`
 tests/                                    # 6 root integration tests
 tools/run-final-gates.ps1                 # self-checking gate runner
@@ -51,13 +58,13 @@ docs/                                     # 6 names: DESIGN_PRINCIPLES, FAULT_IN
 crates/                                   # 8 microcrates (verbatim names in INVENTORY-SANDBOX.md §3)
 ```
 
-V0 had a `crates/` listing with `.crates/` typo; V0.R1 corrects it.
-
 > Documentation Note. V0 §6.2 listed `FINAL_GATES.txt` as
 > `15,665` bytes. The authoritative measurement at `e2cf830`
 > (`git --git-dir=...show e2cf830:FINAL_GATES.txt > /tmp/...; wc -l -c`)
 > yields **15,603 bytes**. The ground-truth value (15,603) supersedes
-> the prior note; this §2 carries 15,603 forward.
+> the prior note; this §2 carries 15,603 forward. The upstream file
+> remains immutable; no byte count other than the upstream 15,603 is
+> canonical for this transcript.
 
 ---
 
@@ -105,7 +112,7 @@ Reference only; never imported.
 
 ## 5. Pre-existing modifications in the parent VeridianOS worktree (unchanged)
 
-These are unowned and **must not** be deleted, reset, or imported by V0 or V0.R1:
+These are unowned and **must not** be deleted, reset, or imported by V0 / V0.R1 / V0.R2:
 
 | Path | State | Reason preserved |
 |---|---|---|
@@ -127,12 +134,12 @@ immutably.
 | SMP / AP bootstrap | `r02b-i3a*`, `r02bi3af*` | paused, rejected |
 | HPET temporary enable | `r02b-i3af0e-hpet-temp-enable` | handoff only |
 | Linearizable post-init | `r02b-i3ar2-linearizable-admission` | handoff only |
-| Locked tests | `tests/{replay,shrinking,fault_rollback}.rs` (canonical V7.3R7) | preserved |
+| Locked tests | `tests/{replay,shrinking,fault_rollback}.rs` (canonical V7.3R7) | preserved; SHA-256 locked upstream |
 | Rejected branches | `r02bi3af0w-clean`, `r02bi3af-reviewed`, etc. | review only |
 
 ---
 
-## 7. Files NOT created by V0 or V0.R1 (prohibited paths)
+## 7. Files NOT created by V0 / V0.R1 / V0.R2 (prohibited paths)
 
 ```
 Cargo.toml
@@ -140,25 +147,30 @@ Cargo.lock
 .cargo/
 .github/
 src/
-crates/        (? removed ".crates/" typo)
+crates/
 kernel/
 bootloader/
 tools/
 scripts/
-tests/
+tests/        (does not exist at VOS root at c63927e)
 ci/
 .github/workflows/**
 *.toml (workspace)
 *_GATES.txt (added by V0 in transcripts only — not new)
-*_LOCKED_TESTS.sha256 (V0.R1 records verbatim from upstream; not new)
+*_LOCKED_TESTS.sha256 (V0.R2 records verbatim from upstream; not new)
 docs/ring0/**
 ```
 
-V0 and V0.R1 write only under `docs/integrations/validation-sandbox/V0/`.
+V0 / V0.R1 / V0.R2 write only under `docs/integrations/validation-sandbox/V0/`.
+
+The upstream `FINAL_GATES.txt` and `LOCKED_TESTS.sha256` at `e2cf830`
+remain immutable provenance references. VOS may create separate
+adapted-source hash manifests, per-run transcripts, and provenance
+manifests; these never replace or impersonate the upstream artefacts.
 
 ---
 
-## 8. Verification commands run in V0 and V0.R1
+## 8. Verification commands run in V0 / V0.R1 / V0.R2
 
 | Purpose | Command |
 |---|---|
@@ -172,6 +184,8 @@ V0 and V0.R1 write only under `docs/integrations/validation-sandbox/V0/`.
 | Verify doc scope | `git diff` over staged changes filtered to `docs/integrations/validation-sandbox/V0/` |
 | Pre-commit `git diff --check` | `git -C <wt> diff --check HEAD` (and `--cached --check`) |
 | Forbidden-phrase audit | `rg -n "<forbidden patterns>" docs/integrations/validation-sandbox/V0/`. Expected: empty |
+| Cargo inventory alternation (V0.R2) | `rg -n --glob 'Cargo.toml' --glob 'Cargo.lock' '(^\|[^A-Za-z0-9_-])(serde\|serde_json\|clap\|toml)([^A-Za-z0-9_-]\|$)' <wt>` |
+| External FINAL_GATES bin (V0.R2) | `git -C <vsandbox> show e2cf830:FINAL_GATES.txt > /mnt/c/Users/leo1l/final-gates-e2cf830.bin` |
 
-The full command set is recorded in the V0.R1 commit message and in
-this V0.R1 final response.
+The full command set is recorded in the V0.R2 commit message and in
+this V0.R2 final response.

@@ -1,10 +1,21 @@
-# Risks & Blockers — V0.R1
+# Risks & Blockers — V0.R2
 
-> V0.R1 reconciliation on top of V0 commit `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`.
-> V0 used "≥" prefixes to mask un-reconciled counts and incorrectly listed
-> `FINAL_GATES.txt` as 425 lines / 15,665 bytes. V0.R1 uses **exact counts
-> only**, and surfaces a 62-byte discrepancy (`15,665` vs the authoritative
-> `15,603`) in §B as a documentation note.
+> V0.R2 reconciliation on top of V0.R1 commit
+> `0127c9df3d61235914b99dfadfaab4ec63f5d423` (which sits on top of V0
+> commit `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`).
+>
+> V0.R1 used a contract total of `27` (= 15 + 6 + 6). V0.R2 reconciles
+> to a **total catalog of 33 entries**: **15 VFS-I + 6 sandbox
+> trace/state/manifest + 6 VeridianOS kernel invariant areas + 6 ring0
+> named contracts**. The decomposition is exact and reproducible:
+> `15 + 6 + 6 + 6 = 33`. No `≥`, no `likely`, no `and others`.
+>
+> V0.R2 also documents the immutable-provenance rule: the upstream
+> `FINAL_GATES.txt` and `LOCKED_TESTS.sha256` remain immutable,
+> commit-pinned provenance references at `e2cf830`. VOS may create
+> separate adapted-source hash manifests, per-run transcripts, and
+> provenance manifests; **these never replace or impersonate the
+> upstream artefacts**.
 
 ---
 
@@ -20,7 +31,7 @@ integration **must not** import commits from these branches.
 ### A2 — I.3B entry gate `REJECTED — NOT STARTED`
 
 `docs/ring0/R0_2B_I3B_ENTRY_GATE_REVIEW.md`. I.3B is review-only and
-remains `NOT STARTED`. I.1 debt declared to live in `smp.rs`. V0.R1
+remains `NOT STARTED`. I.1 debt declared to live in `smp.rs`. V0.R2
 references this and does not "fix" it via Sandbox contracts.
 
 ### A3 — Kernel ring0 invariants unproven in code
@@ -79,7 +90,7 @@ handles, SMP races are **pending**. Only host-side model tests in
 |---|---|
 | Total root integration tests | **6** (`tests/adversarial.rs`, `tests/determinism.rs`, `tests/fault_rollback.rs`, `tests/replay.rs`, `tests/shrinking.rs`, `tests/vfs_properties.rs`) |
 | Files locked in `LOCKED_TESTS.sha256@e2cf830` | **3** (`tests/replay.rs`, `tests/shrinking.rs`, `tests/fault_rollback.rs`) |
-| Reason the other 3 are not locked | **The authoritative source does not state the reason for the three-versus-six split.** V0.R1 does not invent a hypothesis. |
+| Reason the other 3 are not locked | **The authoritative source does not state the reason for the three-versus-six split.** V0.R2 does not invent a hypothesis. |
 
 ---
 
@@ -88,7 +99,7 @@ handles, SMP races are **pending**. Only host-side model tests in
 | Source | Lines | Bytes | Cumulative `sha256` |
 |---|---|---|---|
 | Ground-truth measurement: `git -C veridian-validation-v7.3r7-authoritative show e2cf830:FINAL_GATES.txt` | **422** | **15,603** | **`339759c01f6b17357e83df78069a549b039753625293dddfb9b3b9bc28932836`** |
-| Prior integration checklist note (V0.R1 only) | — | *listed as* `15,665` | — |
+| Prior integration checklist note (V0.R2 only) | — | *listed as* `15,665` | — |
 
 > Documentation Note. Earlier internal-integration text listed the
 > byte count as `15,665`. The authoritative measurement at `e2cf830`
@@ -97,8 +108,27 @@ handles, SMP races are **pending**. Only host-side model tests in
 > forward. No other byte count is canonical for this transcript.
 
 Cumulative `sha256(veridian-validation-v7.3r7-authoritative/LOCKED_TESTS.sha256)`:
-`55517085ed9e4ff06f0e1eda41b48c38e07ab682f4cd75e803d2215aa5a1aeac`. V0.R1
+`55517085ed9e4ff06f0e1eda41b48c38e07ab682f4cd75e803d2215aa5a1aeac`. V0.R2
 preserves this string verbatim.
+
+---
+
+## §B_immut — Upstream provenance is immutable (V0.R2 hard rule)
+
+The upstream `FINAL_GATES.txt` and `LOCKED_TESTS.sha256` remain
+**immutable, commit-pinned provenance references** at `e2cf830`. VOS may
+create separate:
+
+- adapted-source hash manifests,
+- per-run transcripts,
+- provenance manifests.
+
+These new VOS-side artefacts **never replace or impersonate** the
+upstream `FINAL_GATES.txt` or the upstream `LOCKED_TESTS.sha256`. They
+are produced and stored under a VOS-controlled namespace and have
+VOS-specific naming conventions. Any reference to upstream provenance
+in a VOS document must quote the upstream `sha256` (and lines/bytes
+where applicable) directly, **without rewriting or recomputing** it.
 
 ---
 
@@ -160,41 +190,50 @@ of the following items are satisfied:
 4. the ID mapping contract is defined.
 
 Until the four items above are met, `veridian-vfs-model` and
-`tests/vfs_properties.rs` (Plane B) **cannot be ported**.
+`tests/vfs_properties.rs` (Plane B) **cannot be ported** and are
+**not** added to the VOS workspace. The single state for Plane B is
+that the source remains an immutable external pinned reference only.
 
 ---
 
 ## §E — No no-op runner rule (recorded as a hard rule)
 
-V0.R1 states explicitly: a runner that prints a header and exits 0 is
+V0.R2 states explicitly: a runner that prints a header and exits 0 is
 not allowed at any point in V1..V7. The single in-tree acceptance
 runner `tools/run-validation-integration-gates.{sh,ps1}` (introduced
 at V6) must call **real** subrun commands and propagate each subrun's
 exit code to the manifest (`ARCHITECTURE-TARGET.md` Layer 5).
 
+No `tools/run-validation-integration-*` script exists at `c63927e`.
+V0.R2 states definitively: **No validation-integration runner exists.
+Existing QEMU/KVM runners remain authoritative and are enumerated in
+`INVENTORY-VERIDIANOS.md §5`.**
+
 ---
 
-## §F — Debt ledger (V0.R1 opens; updates as phases run)
+## §F — Debt ledger (V0.R2; supersedes V0.R1 debt entries)
 
 | # | Debt | Caused by | To clear at |
 |---|---|---|---|
 | F1 | The four absent VOS deps (`serde`, `serde_json`, `clap`, `toml`) are missing from any VOS Cargo.toml/Cargo.lock at `c63927e` | pre-existing VOS state; surfaced in §C and `INVENTORY-VERIDIANOS.md §2` | V1 if a dep is needed by the bringup; V2 / V5 if needed later |
-| F2 | V1 audit gate has not yet been published | V0.R1 introduces the rule | V1 |
+| F2 | V1 audit gate has not yet been published | V0.R1 introduced the rule; V0.R2 keeps it | V1 |
 | F3 | VFS model activation is blocked behind D1..D4 | upstream state | when all four conditions hold |
-| F4 | Generic-Foundation source audit on `veridian-validation-core` is not yet done | V0.R1 introduces the audit gate | V1 |
+| F4 | Generic-Foundation source audit on `veridian-validation-core` is not yet done | V0.R1 introduced the audit gate; V0.R2 keeps it | V1 |
 | F5 | Reconstructed cryptographic authenticity in VOS Layer 5 not yet designed | upstream V8B.2 limitation C7 | V5 |
+| F6 | V1 declared test count = 0 for `veridian-validation-core`; `cargo test` execution is compile/test-harness evidence, not behavioural | audit gate honesty | V1 produces either a real test or an explicit zero-test statement in `V1/SUMMARY.md` |
 
 ---
 
-## §G — Decision counts (V0.R1 — exact, no `≥`)
+## §G — Decision counts (V0.R2 — exact, no `≥`, total = 33)
 
 | Group | Count (exact) |
 |---|---|
-| VFS-I contracts | **15** |
-| Other sandbox canonical contracts (trace + state-machine + manifest) | **6** (5 trace/state + 1 manifest) |
-| VeridianOS kernel invariant areas covered | **6** (CAP, IPC, SCHED, MM, VIRT, DMA) |
-| Ring0 named contracts (linked from `INVENTORY-VERIDIANOS.md §4` and `CONTRACTS.md §4.2`) | **6** (ABI policy + SMP ownership + TLB shootdown + I.3A KVM external + I.3AF0E HPET contract + I.3B entry-gate review) |
-| Total named contracts in catalog | **33** (= 21 sandbox canonical + 6 VeridianOS kernel invariant areas + 6 ring0 named contracts; **no V8 reference contracts counted**) |
+| VFS-I invariants (VFS-I001..VFS-I015, canonical sandbox) | **15** |
+| Other sandbox canonical contracts (trace + state-machine + manifest) | **6** (5 trace/state + 1 manifest as canonical-locked surface) |
+| Sandbox canonical total (15 + 6) | **21** |
+| VeridianOS kernel invariant areas (CAP, IPC, SCHED, MM, VIRT, DMA) | **6** |
+| Ring0 named contracts (ABI policy + SMP ownership + TLB shootdown + I.3A KVM external + I.3AF0E HPET contract + I.3B entry-gate review) | **6** |
+| **Total named catalog entries** | **33** (= 21 sandbox canonical + 6 VeridianOS kernel invariant areas + 6 ring0 named contracts; **no V8 reference contracts counted**) |
 | Component decision rows (canonical `DECISIONS-PER-COMPONENT.md`) | `integrate` **3**; `adapt` **0**; `reference` **14**; `blocked` **3**; `exclude` **6** |
 | Generic Foundation pre-audit block | **4** crates (`reference` until audit) |
 | V8 limitations | **7** (§C1..C7) |
@@ -203,7 +242,10 @@ exit code to the manifest (`ARCHITECTURE-TARGET.md` Layer 5).
 | §B sandbox blockers | **4** (VFS-I012, faulted trace reinjection, actor authentication, Phase 4I external evidence) |
 | §B' lock split | 6 root tests / 3 locked |
 | §B'' FINAL_GATES transcript | 422 lines / 15,603 bytes / sha256 `339759c01f6b17357e83df78069a549b039753625293dddfb9b3b9bc28932836` (15,665 superseded by 15,603) |
+| §B_immut upstream-provenance immutability | hard rule V1..V7 inclusive |
 | §E no-op runner rule | enforced V1..V7 inclusive |
+| V1 expected test count for `veridian-validation-core` | **0** (compile/harness evidence only) |
 
-No `≥` pattern remains in this V0.R1 file. The 27 contract total is
-exact.
+The V0.R1 contract total of `27` is replaced by the V0.R2 total of
+**33**. The decomposition `15 + 6 + 6 + 6 = 33` is exact and
+reproducible. No `≥` pattern remains in this V0.R2 file.

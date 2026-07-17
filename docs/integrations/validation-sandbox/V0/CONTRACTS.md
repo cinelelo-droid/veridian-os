@@ -1,6 +1,13 @@
-# Contracts Catalog — V0.R1 (Reconciled)
+# Contracts Catalog — V0.R2 (Evidence and Plan Consistency Closure)
 
-> V0.R1 reconciliation commit on top of V0 commit `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`.
+> V0.R2 reconciliation on top of V0.R1 commit
+> `0127c9df3d61235914b99dfadfaab4ec63f5d423` (which sits on top of V0
+> commit `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`).
+>
+> V0.R2 closes one contract-table blocker: the **VFS-I011** row now
+> distinguishes the **unlocked** `test_rollback_move` from the
+> **separately locked** fault-evidence leg in `tests/fault_rollback.rs`.
+>
 > This file replaces the V0 VFS-I table that used invented names. The 15
 > invariants below are taken verbatim from upstream
 > `/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/INVARIANTS.md`
@@ -35,7 +42,7 @@
 | **VFS-I008** | Capacity bound | "Rejects new deliveries if the global maximum is exceeded." | `INVARIANTS.md` + `tests/vfs_properties.rs` | `test_capacity` in `tests/vfs_properties.rs` (unlocked) | Property test asserts that an offer beyond the configured maximum is rejected | configured capacity and a delivery that exceeds it | model-only; assumes configured capacity | Active | none (kernel/tests/r01a-host does not model delivery capacity) | adapt (unlocked property test) |
 | **VFS-I009** | Process cleanup | "Process cleanup cancels deliveries where it is source or target." | `INVARIANTS.md` + `tests/vfs_properties.rs` | `test_process_cleanup_cancels_deliveries` in `tests/vfs_properties.rs` (unlocked) | Property test asserts cleanup cancels the relevant deliveries | source/target-bound pending deliveries | model-only; assumes cleanup is triggered | Active | kernel ring0 has not yet integrated per-process delivery cancellation | reference |
 | **VFS-I010** | Security context liveness | "Delivery fails if source or target contexts are not active." | `INVARIANTS.md` + `tests/vfs_properties.rs` | `test_security_context_busy` in `tests/vfs_properties.rs` (unlocked) | Property test asserts a delivery with inactive source/target is rejected | mock security context marked inactive | model-only; assumes context liveness is observable | Active | kernel ring0 security-context live-state tracking is outside current evidence (per `KERNEL_INVARIANTS.md`) | blocked (out-of-scope for V0/V1) |
-| **VFS-I011** | Rollback restores observable state | "Failures during offer/claim trigger a full rollback of intermediate states." | `INVARIANTS.md` + `tests/vfs_properties.rs` + `tests/fault_rollback.rs` | `test_rollback_move` in `tests/vfs_properties.rs` (unlocked); **locked in `LOCKED_TESTS.sha256`** because fault controllers live in `tests/fault_rollback.rs`: `fault_after_reservation_rolls_back`, `fault_after_target_insert_rolls_back`, `fault_after_move_source_mutation_rolls_back` | Pre-fault snapshot equals post-fault snapshot after rollback | fault injected at documented point with canonical pre-fault digest | Locked sets cover the rollback *leg* via `fault_rollback.rs` only; the cleaner `test_rollback_move` is unlocked | Active (V7.3R7) | none | adapt (fault-anchor → live), preserve locked fault tests |
+| **VFS-I011** | Rollback restores observable state | "Failures during offer/claim trigger a full rollback of intermediate states." | `INVARIANTS.md` + `tests/vfs_properties.rs` + `tests/fault_rollback.rs` | `test_rollback_move` in `tests/vfs_properties.rs` (**unlocked**); `tests/fault_rollback.rs` is the **separately locked fault/rollback evidence leg** (locked symbols: `setup_fault_base`, `fault_after_reservation_rolls_back`, `fault_after_target_insert_rolls_back`, `fault_after_move_source_mutation_rolls_back`, `after_commit_fault_vs_baseline`, `fault_controller_disabled_matches_normal_wrong_pid_real_did`) | Pre-fault snapshot equals post-fault snapshot after rollback | fault injected at documented point with canonical pre-fault digest | Locked sets cover the rollback *leg* via `tests/fault_rollback.rs` only; the cleaner `test_rollback_move` is **unlocked** and not in `LOCKED_TESTS.sha256` | Active (V7.3R7) | none | adapt (fault-anchor → live), preserve locked fault tests |
 | **VFS-I012** | Stale handle rejection / generation observability | "Changes in context generation invalidate pending deliveries." (Blocked upstream) | `INVARIANTS.md` (VFS-I012 marked `Blocked`) | Not found at authoritative HEAD (VFS-I012 is blocked upstream; no test symbol exists in any `tests/*.rs`) | No gate — symbolic gate would be `Violation::StaleGeneration` after a generation-bump | a generation counter mounted in the model | upstream is explicit: minimal epoch support | **Blocked** | none (kernel ring0 generation counter is paused per `R0_2B_R0_2B_I3AR2_LINEARIZABLE_POST_INIT_ADMISSION_HANDOFF.md`) | blocked (carries forward into V3+) |
 | **VFS-I013** | Terminal delivery cleanup | "Cancelled or claimed deliveries have their record removed/cleaned up." | `INVARIANTS.md` (no direct test symbol) | Not found at authoritative HEAD | Symbolic gate: after `claim` or `cancel`, the delivery row must not appear in the post-state trace | model with a cancel/claim path | model-only | Active | none | reference |
 | **VFS-I014** | No cross-process aliasing without authority | "Handles cannot result in double aliasing of `OpenFileEntry` outside control." | `INVARIANTS.md` (no direct test symbol) | Not found at authoritative HEAD | Symbolic gate: cannot observe the same `OpenFileEntry` aliased into two distinct handles without an explicit handle derivation contract in evidence | constructed two-handle-aliasing scenario; `OpenFileEntry` identifier | model-only | Active | kernel has not yet mapped `OpenFileEntry` to a VeridianOS handle type | blocked |
@@ -55,7 +62,7 @@
 | VFS-I008 | yes (`test_capacity`) | no | **adapt** (unlocked property test) |
 | VFS-I009 | yes (`test_process_cleanup_cancels_deliveries`) | no | **reference** |
 | VFS-I010 | yes (`test_security_context_busy`) | no | **blocked** |
-| VFS-I011 | yes (locked fault family + unlocked `test_rollback_move`) | **yes** (fault-side locked) | **adapt** locked; **integrate** the locked leg |
+| VFS-I011 | yes — `test_rollback_move` **unlocked** in `tests/vfs_properties.rs`; locked leg in `tests/fault_rollback.rs` | **yes** (fault-side locked only; `test_rollback_move` is **not** in `LOCKED_TESTS.sha256`) | **adapt** locked leg; the **unlocked** `test_rollback_move` follows the same adapt rule as the other unlocked property tests |
 | VFS-I012 | no (Blocked upstream) | no | **blocked** (carries forward into V3+) |
 | VFS-I013 | no | no | **reference** |
 | VFS-I014 | no | no | **blocked** |
@@ -83,7 +90,7 @@
 | Shrinking reaches the canonical minimal witness | `test_shrinking`, `strict_real_shrink_replay` in `tests/shrinking.rs` | **yes** (`tests/shrinking.rs` locked) | min-length not reached | integrate (V2, locked leg) |
 | Adversarial scenario defect detection | `check_defect`, `test_adversarial_wrong_error`, `test_adversarial_source_removal_too_early`, `test_adversarial_target_activation_too_early`, `test_adversarial_rights_escalation`, `test_adversarial_leaked_delivery`, `reference_detects_snapshot_only_defect` in `tests/adversarial.rs` | no | no violation when expected | integrate (V2) |
 
-### 2.2 Locked-tests manifest contract
+### 2.2 Locked-tests manifest contract (immutable upstream provenance)
 
 The authoritative `LOCKED_TESTS.sha256` at `e2cf830` is a constraint surface, not
 a behaviour contract in itself.
@@ -96,12 +103,13 @@ a behaviour contract in itself.
 | Locked files (exactly three) | `tests/replay.rs`, `tests/shrinking.rs`, `tests/fault_rollback.rs` |
 | Unlocked among the six root integration tests | `tests/adversarial.rs`, `tests/determinism.rs`, `tests/vfs_properties.rs` |
 | **Reason for the three-versus-six split** | **The authoritative source does not state the reason for the three-versus-six split.** V0 did not invent a hypothesis. |
+| Immutability | The upstream `LOCKED_TESTS.sha256` remains an immutable, commit-pinned provenance reference at `e2cf830`. VOS may create separate adapted-source hash manifests; these never replace or impersonate the upstream manifest. |
 
 ---
 
 ## 3. Reference contracts — V8-adapter-sdk (reference-only)
 
-These are **informational**. Every entry below is blocked at least once. None are imported into the V0.R1 audit; their introducing commits and the 9 attributes live in `INVENTORY-SANDBOX.md §5`. They are not counted in the canonical contract total of §1 below.
+These are **informational**. Every entry below is blocked at least once. None are imported into the V0.R2 audit; their introducing commits and the 9 attributes live in `INVENTORY-SANDBOX.md §5`. They are not counted in the canonical contract total of §1 below.
 
 ---
 
@@ -132,7 +140,7 @@ None of these are touched by the validation integration.
 
 ---
 
-## 5. Counts (V0.R1 — exact, no `≥`)
+## 5. Counts (V0.R2 — exact, total = 33)
 
 | Group | Count |
 |---|---|
@@ -140,11 +148,17 @@ None of these are touched by the validation integration.
 | Sandbox trace + state-machine contracts (§2.1) | **5** |
 | Manifest contract (§2.2) | **1** (treated as a single contract due to its role as canonical-locked surface) |
 | V8 reference contracts | **0** (counted separately as informational/reference only) |
-| **Sandbox canonical total (§1 + §2)** | **21** |
+| **Sandbox canonical total (§1 + §2)** | **21** (= 15 + 5 + 1) |
 | VeridianOS kernel areas covered (CAP/IPC/SCHED/MM/VIRT/DMA) | **6** |
 | Ring0 named contracts (linked from §4.2) | **6** |
-| Total named contracts in this V0.R1 catalog | **33** (= 21 sandbox canonical + 6 VeridianOS kernel invariant areas + 6 ring0 named contracts) |
+| **Total named catalog entries** | **33** (= 21 sandbox canonical + 6 VeridianOS kernel invariant areas + 6 ring0 named contracts) |
 
-The five `≥`, `approximately`, `likely present` and `and others` patterns
-that the V0 commit carried are now conflict-resolved against the upstream
-content and updated to the exact counts above. No `≥` remains.
+Decomposition (exact, reproducible):
+
+```
+15 (VFS-I) + 6 (trace/state/manifest) + 6 (VOS kernel) + 6 (ring0) = 33
+```
+
+No `≥`, no `approximately`, no `likely present`, no `and others` patterns
+remain. The V0.R1 total of `27` (= 15 + 6 + 6) is replaced by the V0.R2
+total of `33` (= 15 + 6 + 6 + 6).

@@ -1,10 +1,23 @@
-# VeridianOS — Inventory (V0.R1)
+# VeridianOS — Inventory (V0.R2)
 
-> V0.R1 reconciliation on top of V0 commit `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`.
+> V0.R2 reconciliation on top of V0.R1 commit
+> `0127c9df3d61235914b99dfadfaab4ec63f5d423` (which sits on top of V0
+> commit `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`).
+>
 > Inspection target:
 > `/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree`
 > at `validation-integration @ c63927e`.
-> No path under this worktree is modified by V0.R1.
+> No path under this worktree is modified by V0.R2.
+>
+> V0.R2 closes three VOS-inventory blockers:
+> 1. §2 dependency-inventory table linebreak fix (corrector note
+>    separated from the `toml` row, no inline merge);
+> 2. §1 workspace-member table — each member carries explicit
+>    `package.name`, `manifest_path`, `edition`, and `features` (no
+>    `(anonymous, path-based)` rows);
+> 3. §5 runners — explicit statement: **No validation-integration
+>    runner exists. Existing QEMU/KVM runners remain authoritative and
+>    are enumerated.**
 
 ---
 
@@ -13,19 +26,19 @@
 The VeridianOS Cargo workspace declares **exactly eleven members** at
 `c63927e9c89fafd6459b513454129693ce4eff02`:
 
-| # | Member name | Path under repo | Edition | Features |
+| # | `package.name` | `manifest_path` | `edition` | `features` |
 |---|---|---|---|---|
-| 1 | `shared` | `shared` | 2024 | (no `features` table in `Cargo.toml` at this commit) |
-| 2 | `kernel` | `kernel` | 2024 | (no `features` table) |
-| 3 | `bootloader` | `bootloader` | 2024 | (no `features` table) |
-| 4 | `init` | `init` | 2024 | (no `features` table) |
-| 5 | `read_elf` | `read_elf` | 2024 | (no `features` table) |
-| 6 | `libveridian` | `libveridian` | 2024 | (no `features` table) |
-| 7 | `registry` | `registry` | 2024 | (no `features` table) |
-| 8 | `llm_agent` | `llm_agent` | 2024 | (no `features` table) |
-| 9 | `vision_agent` | `vision_agent` | 2024 | (no `features` table) |
-| 10 | (anonymous, path-based) | `crates/microtensor-kv-cache` | 2024 | (no `features` table) |
-| 11 | (anonymous, path-based) | `crates/microtensor-core` | 2024 | (no `features` table) |
+| 1 | `veridian-shared` | `<repo>/shared/Cargo.toml` | `2024` | (no `features` table in this `Cargo.toml`) |
+| 2 | `kernel` | `<repo>/kernel/Cargo.toml` | `2024` | (no `features` table) |
+| 3 | `bootloader` | `<repo>/bootloader/Cargo.toml` | `2024` | (no `features` table) |
+| 4 | `init` | `<repo>/init/Cargo.toml` | `2024` | (no `features` table) |
+| 5 | `read_elf` | `<repo>/read_elf/Cargo.toml` | `2024` | (no `features` table) |
+| 6 | `libveridian` | `<repo>/libveridian/Cargo.toml` | `2024` | (no `features` table) |
+| 7 | `registry` | `<repo>/registry/Cargo.toml` | `2024` | (no `features` table) |
+| 8 | `llm_agent` | `<repo>/llm_agent/Cargo.toml` | `2024` | (no `features` table) |
+| 9 | `vision_agent` | `<repo>/vision_agent/Cargo.toml` | `2024` | (no `features` table) |
+| 10 | `microtensor-kv-cache` | `<repo>/crates/microtensor-kv-cache/Cargo.toml` | `2024` | (no `features` table) |
+| 11 | `microtensor-core` | `<repo>/crates/microtensor-core/Cargo.toml` | `2024` | (no `features` table) |
 
 Total members: **11**.
 
@@ -36,20 +49,46 @@ Outside `[workspace]`, the VeridianOS root `Cargo.toml` declares
 The V0 commit carried a vague description
 ("Cargo workspace, members include kernel, bootloader, init, and
 additional crates under crates/"). That phrase is replaced here with the
-exact 11-member list above.
+explicit 11-member list above.
+
+---
 
 ## 2. Dependency inventory (verbatim absence at `c63927e`)
 
 A search of every `Cargo.toml` and `Cargo.lock` under
 `/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree`
-for the four candidate dependencies returns **zero matches**:
+for the four candidate dependencies — using the byte-equal alternation
+regex `(^|[^A-Za-z0-9_-])(serde|serde_json|clap|toml)([^A-Za-z0-9_-]|$)`
+— returns **zero matches** for each of the four dependencies:
 
 | Dependency | Present in any `Cargo.toml` of the workspace? | Present in `Cargo.lock`? | Decision implication |
 |---|---|---|---|
 | `serde` | **No** | **No** | To adopt it as a VOS dep, it has to be added as a new workspace dep. The sandbox at `e2cf830` would bring it as a transitive `deriving` requirement through `veridian-trace`, `veridian-vfs-model`, `veridian-abi-check`, and `veridian-validation-cli`. |
 | `serde_json` | **No** | **No** | Same; the sandbox would carry it as a transitive dep of `veridian-trace` and `veridian-validation-cli`. |
 | `clap` | **No** | **No** | Same; the sandbox would carry it as a transitive dep of `veridian-validation-cli`. |
-| `toml` | **No** | **No** | (build-dep only) The sandbox would carry it as a build-dep of `veridian-abi-check` only. |The V0 commit carried two ambiguous phrasings regarding dependencies that did not carry facts; both are removed in V0.R1 in favour of explicit absence claims. The above replacement is a factual absence claim, not a guess.
+| `toml` | **No** | **No** | (build-dep only) The sandbox would carry it as a build-dep of `veridian-abi-check` only. |
+
+The four dependency rows above carry **no inline corrector-note
+appendix**: each row stands on its own. The V0.R1 inline corrector note
+that previously ran into the `toml` row has been moved into the
+paragraph below.
+
+The V0 commit carried two ambiguous phrasings regarding dependencies
+that did not carry facts; both are removed in V0.R2 in favour of
+explicit absence claims. The above replacement is a factual absence
+claim, not a guess.
+
+**Verification command (V0.R2):**
+
+```bash
+rg -n --glob 'Cargo.toml' --glob 'Cargo.lock' \
+   '(^|[^A-Za-z0-9_-])(serde|serde_json|clap|toml)([^A-Za-z0-9_-]|$)' \
+   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree
+```
+
+Result: zero matches across every `Cargo.toml` and `Cargo.lock` under
+the worktree. The same alternation regex is reproducible by any
+follow-up audit; it is documented in `COLLISIONS.md §4`.
 
 ---
 
@@ -59,9 +98,14 @@ for the four candidate dependencies returns **zero matches**:
 |---|---|---|
 | `kernel/tests/` | workspace-level tests dir | contains a single subtree below |
 | `kernel/tests/r01a-host/` | host-side test crate (own `Cargo.toml`, `src/lib.rs`) | used by `KERNEL_INVARIANTS.md` for capability derivation / endpoint authorization host-side evidence |
-| root-level `tests/` | (legacy) | empty in current master |
+| VOS root `tests/` | (legacy) | **does not exist** at `c63927e` (single statement; not "exists empty") |
 
-No `tests/` directory in the workspace root. No `tools/run-*` test runner scripts.
+The root `tests/` directory does not exist; there is no second
+"exists empty" assertion. Plane A tests therefore live inside each
+crate's `#[cfg(test)] mod tests` (see `ARCHITECTURE-TARGET.md` Plane A
+and `PLAN-V0-V7.md` V2 §1).
+
+---
 
 ## 4. Ring0 documentation (`docs/ring0/`)
 
@@ -76,7 +120,12 @@ No `tests/` directory in the workspace root. No `tools/run-*` test runner script
 | Kernel invariants | `KERNEL_INVARIANTS.md` | CAP/IPC/SCHED/MM/VIRT/DMA covered; unproven areas explicit |
 | Payload / guest | `phase-11_5-linux-guest-payload.md` | preserved |
 
+---
+
 ## 5. Existing gates (`tools/`)
+
+**No validation-integration runner exists.** Existing QEMU/KVM runners
+remain authoritative and are enumerated below.
 
 | Path | Type | Purpose |
 |---|---|---|
@@ -87,7 +136,11 @@ No `tests/` directory in the workspace root. No `tools/run-*` test runner script
 | `tools/verify-r01c2-log.ps1`, `verify-r01d-log.ps1`, `verify-r01e-log.ps1`, `verify-r02a-log.ps1`, `verify-r02a1-log.ps1`, `verify-r02bi2-log.ps1`, `verify-r02bi3a-log.ps1` | pwsh | Round-0 / 1 / 2 log verifiers |
 | `tools/create-disk.ps1` | pwsh | Disk-image maintenance helper |
 
-V0.R1 does not modify or wrap any of these runners.
+V0.R2 does not modify or wrap any of these runners, and V0.R2 does not
+add a `tools/run-validation-integration-*` script. The new in-tree
+acceptance runner is introduced at V6 (`PLAN-V0-V7.md` V6 placeholder).
+
+---
 
 ## 6. Hardening / SMP state (verbatim at `c63927e`)
 
@@ -100,15 +153,19 @@ V0.R1 does not modify or wrap any of these runners.
 | I.1 compatibility debt | `smp.rs` (referenced from I.3B review) | per I.3B review, `smp.rs` carries I.1 debt |
 | Feature chain | ACPI → MADT shadow → topology → bootstrap slots → deadlines → TSC calibration | partly broken |
 
-The V0.R1 integration does NOT import any of these "fixed" branches.
+The V0.R2 integration does NOT import any of these "fixed" branches.
+
+---
 
 ## 7. CI / `.github`
 
-No authoritative `/.github/workflows/**` is referenced. V0.R1 does not create CI; CI wiring is deferred to V6.
+No authoritative `/.github/workflows/**` is referenced. V0.R2 does not create CI; CI wiring is deferred to V6.
+
+---
 
 ## 8. Carrier-file freeze list (unchanged from V0)
 
-V0.R1 writes only under `docs/integrations/validation-sandbox/V0/` (a sub-directory of the integration worktree). The V0 freeze list is repeated for traceability:
+V0.R2 writes only under `docs/integrations/validation-sandbox/V0/` (a sub-directory of the integration worktree). The V0 freeze list is repeated for traceability:
 
 ```
 Cargo.toml
@@ -121,15 +178,18 @@ kernel/
 bootloader/
 tools/
 scripts/
-tests/
+tests/        (does not exist at VOS root at c63927e)
 docs/ring0/**
 ```
 
+---
+
 ## 9. Existing-runner classification (unchanged from V0)
 
-| Class | In scope for V0.R1? | Reason |
+| Class | In scope for V0.R2? | Reason |
 |---|---|---|
 | Bash log verifiers | No (intact) | already authoritative |
 | PowerShell log verifiers | No (intact) | already authoritative |
 | QEMU / KVM runners | No (intact) | already authoritative |
 | Sandbox `tools/run-final-gates.ps1` | Catalog only | Recorded (not copied); see `INVENTORY-SANDBOX.md` §7. |
+| `tools/run-validation-integration-*` (proposed V6 in-tree runner) | **does not exist yet** | to be introduced at V6 per `PLAN-V0-V7.md` |
