@@ -334,6 +334,10 @@ name = "veridian-shared"
 version = "0.1.0"
 
 [[package]]
+name = "veridian-validation-core"
+version = "0.1.0"
+
+[[package]]
 name = "vision_agent"
 version = "0.1.0"
 dependencies = [

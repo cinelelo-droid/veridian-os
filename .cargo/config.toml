@@ -5,15 +5,13 @@
 # The bootloader overrides this in its own build command
 # target = "x86_64-unknown-none"
 
+# V1: build-std scoped to bare-metal target only to allow host-side
+# no_std + extern crate alloc crates to compile and test normally.
 [target.x86_64-unknown-none]
 rustflags = [
     "-C", "link-arg=-Tkernel/linker.ld",
     "-C", "code-model=kernel",
     "-C", "relocation-model=static",
 ]
-
-# Disable red zone for kernel code — interrupt handlers would corrupt
-# the red zone area below the stack pointer
-[unstable]
 build-std = ["core", "alloc", "compiler_builtins"]
 build-std-features = ["compiler-builtins-mem"]
