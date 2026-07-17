@@ -334,6 +334,13 @@ name = "veridian-shared"
 version = "0.1.0"
 
 [[package]]
+name = "veridian-state-machine"
+version = "0.1.0"
+dependencies = [
+ "veridian-validation-core",
+]
+
+[[package]]
 name = "veridian-validation-core"
 version = "0.1.0"
 

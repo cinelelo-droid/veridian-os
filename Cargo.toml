@@ -7,6 +7,7 @@ members = [
     "crates/microtensor-kv-cache",
     "crates/microtensor-core",
     "crates/veridian-validation-core",
+    "crates/veridian-state-machine",
 ]
 
 [workspace.package]
