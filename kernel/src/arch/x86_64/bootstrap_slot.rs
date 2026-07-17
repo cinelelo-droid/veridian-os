@@ -265,10 +265,21 @@ impl ApBootstrapControl {
 
     pub fn fail_terminal(&self, code: u32) {
         self.failure_code.store(code, Ordering::Release);
+        // Publish Failed then Quarantined with Release. AP advances use
+        // compare_exchange against expected live stages, so either terminal
+        // value rejects late SchedulerReady→Online (and all other AP CAS).
         self.state
             .store(ApBootstrapState::Failed as u32, Ordering::Release);
         self.state
             .store(ApBootstrapState::Quarantined as u32, Ordering::Release);
+    }
+
+    /// True when the slot is in a terminal failure/quarantine state.
+    pub fn is_terminal(&self) -> bool {
+        matches!(
+            self.state(),
+            ApBootstrapState::Failed | ApBootstrapState::Quarantined
+        )
     }
 }
 

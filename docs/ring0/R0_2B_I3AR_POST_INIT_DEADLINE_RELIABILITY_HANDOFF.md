@@ -1,6 +1,6 @@
 # R0.2B-I.3A-R — post-INIT architectural deadline reliability corrective
 
-Status: **NOT STARTED — handoff only**
+Status: **IMPLEMENTED — tracing (4cd4569) + Online transaction reorder (this chain)**
 
 ## Placement
 

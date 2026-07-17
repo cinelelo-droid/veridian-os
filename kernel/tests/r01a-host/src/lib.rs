@@ -4324,3 +4324,83 @@ mod r02b_i3ar_deadline_math {
         assert_eq!(e1 - s1, t);
     }
 }
+
+#[cfg(test)]
+mod r02b_i3ar_online_transaction {
+    /// Pure model of the I.3A-R Online publication transaction.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum Slot {
+        SchedulerReady,
+        Online,
+        Failed,
+        Quarantined,
+    }
+
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum TxnEvent {
+        OnlineAttempted,
+        OnlineCasAccepted,
+        OnlineCasRejected,
+        MaskUpdated,
+        TlbRegistered,
+        LateRejected,
+    }
+
+    fn attempt_online(slot: &mut Slot, terminal: bool) -> Vec<TxnEvent> {
+        let mut ev = vec![TxnEvent::OnlineAttempted];
+        if terminal || !matches!(*slot, Slot::SchedulerReady) {
+            ev.push(TxnEvent::OnlineCasRejected);
+            ev.push(TxnEvent::LateRejected);
+            return ev;
+        }
+        *slot = Slot::Online;
+        ev.push(TxnEvent::OnlineCasAccepted);
+        ev.push(TxnEvent::MaskUpdated);
+        ev.push(TxnEvent::TlbRegistered);
+        ev
+    }
+
+    #[test]
+    fn cas_success_orders_effects_after_accept() {
+        let mut s = Slot::SchedulerReady;
+        let ev = attempt_online(&mut s, false);
+        assert_eq!(s, Slot::Online);
+        assert_eq!(
+            ev,
+            vec![
+                TxnEvent::OnlineAttempted,
+                TxnEvent::OnlineCasAccepted,
+                TxnEvent::MaskUpdated,
+                TxnEvent::TlbRegistered,
+            ]
+        );
+        assert!(ev.iter().position(|e| *e == TxnEvent::OnlineCasAccepted)
+            < ev.iter().position(|e| *e == TxnEvent::MaskUpdated));
+    }
+
+    #[test]
+    fn terminal_before_cas_rejects_without_side_effects() {
+        let mut s = Slot::SchedulerReady;
+        let ev = attempt_online(&mut s, true);
+        assert_eq!(s, Slot::SchedulerReady);
+        assert!(ev.contains(&TxnEvent::OnlineCasRejected));
+        assert!(!ev.contains(&TxnEvent::MaskUpdated));
+        assert!(!ev.contains(&TxnEvent::TlbRegistered));
+        assert!(!ev.contains(&TxnEvent::OnlineCasAccepted));
+    }
+
+    #[test]
+    fn unexpected_state_rejects() {
+        let mut s = Slot::Failed;
+        let ev = attempt_online(&mut s, false);
+        assert_eq!(s, Slot::Failed);
+        assert!(ev.contains(&TxnEvent::LateRejected));
+    }
+
+    #[test]
+    fn duplicate_online_rejected() {
+        let mut s = Slot::Online;
+        let ev = attempt_online(&mut s, false);
+        assert!(ev.contains(&TxnEvent::OnlineCasRejected));
+    }
+}

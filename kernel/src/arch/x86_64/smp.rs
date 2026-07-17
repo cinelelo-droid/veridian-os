@@ -1526,10 +1526,18 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     let cpu_id = crate::mm::tlb::current_cpu_index();
     #[cfg(feature = "r02a1-topology-reconcile")]
     r02a1_note_ap_rust_entry(cpu_id as u32);
-    #[cfg(feature = "r02b-i1-logical-topology")]
+    // I.3A-R: defer TLB/CPU-online registration until after I.2 Online CAS when
+    // the bootstrap slot is active. Pre-I.2 paths retain early registration.
+    #[cfg(all(
+        feature = "r02b-i1-logical-topology",
+        not(feature = "r02b-i2-bootstrap-slot")
+    ))]
     crate::mm::tlb::register_online_cpu(logical_cpu, crate::mm::vmm::active_pml4())
         .expect("AP logical ID exceeds the fixed four-CPU TLB topology");
-    #[cfg(not(feature = "r02b-i1-logical-topology"))]
+    #[cfg(all(
+        not(feature = "r02b-i1-logical-topology"),
+        not(feature = "r02b-i2-bootstrap-slot")
+    ))]
     crate::mm::tlb::register_online_cpu(cpu_id, crate::mm::vmm::active_pml4())
         .expect("AP ID exceeds the fixed four-CPU TLB topology");
 
@@ -1592,49 +1600,11 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     #[cfg(feature = "r02a1-topology-reconcile")]
     r02a1_note_lapic_initialized(cpu_id as u32);
 
-    // Initialize the core-local idle thread structure before enabling interrupts
+    // Initialize the core-local idle thread structure before enabling interrupts.
+    // This is local structure setup, not Online admission.
     crate::sched::scheduler::init_ap_idle(cpu_id);
-    #[cfg(feature = "r02b-i3ar-deadline-trace")]
-    {
-        use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
-        use crate::arch::x86_64::i3ar_trace::{self, I3arTraceEvent};
-        i3ar_trace::record(
-            cpu_id as u8,
-            0,
-            attempt_epoch,
-            I3arTraceEvent::SchedulerAdmission,
-            0,
-            read_ordered_tsc(),
-            1, // init_ap_idle pre-Online (diagnostic Commit A)
-        );
-    }
 
-    // Commit A: observe existing order (A.1 masks may precede I.2 Online CAS).
-    #[cfg(feature = "r02a1-topology-reconcile")]
-    r02a1_publish_scheduler_ready(cpu_id as u32);
-    #[cfg(all(feature = "r02a1-topology-reconcile", feature = "r02b-i3ar-deadline-trace"))]
-    {
-        use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
-        use crate::arch::x86_64::i3ar_trace::{self, I3arTraceEvent};
-        i3ar_trace::record(
-            cpu_id as u8,
-            0,
-            attempt_epoch,
-            I3arTraceEvent::ReadyMaskUpdated,
-            R02a1Stage::SchedulerReady as u8,
-            read_ordered_tsc(),
-            0,
-        );
-        i3ar_trace::record(
-            cpu_id as u8,
-            0,
-            attempt_epoch,
-            I3arTraceEvent::OnlineMaskUpdated,
-            R02a1Stage::OnlinePublished as u8,
-            read_ordered_tsc(),
-            0,
-        );
-    }
+    // I.3A-R transaction: slot SchedulerReady before any Online-semantic masks.
     #[cfg(feature = "r02b-i2-bootstrap-slot")]
     {
         match AP_BOOTSTRAP_CONTROL.advance_ap(
@@ -1682,16 +1652,22 @@ pub extern "C" fn ap_start_64_rust() -> ! {
                         cpu_id,
                         AP_BOOTSTRAP_CONTROL.state()
                     );
+                    loop {
+                        core::hint::spin_loop();
+                    }
                 }
                 #[cfg(not(feature = "r02b-i3ar-deadline-trace"))]
                 panic!("per-CPU AP must publish scheduler readiness once");
-                #[cfg(feature = "r02b-i3ar-deadline-trace")]
-                loop {
-                    core::hint::spin_loop();
-                }
             }
         }
     }
+
+    // Pre-I.2 A.1 path still publishes ready at this point (no I.2 Online CAS).
+    #[cfg(all(
+        feature = "r02a1-topology-reconcile",
+        not(feature = "r02b-i2-bootstrap-slot")
+    ))]
+    r02a1_publish_scheduler_ready(cpu_id as u32);
 
     // Enable hardware interrupts locally
     unsafe {
@@ -1750,10 +1726,74 @@ pub extern "C" fn ap_start_64_rust() -> ! {
                         cpu_id,
                         attempt_epoch
                     );
-                    crate::serial_println!(
-                        "[R02BI3AR] AP transition accepted stage=Online logical={}",
-                        cpu_id
-                    );
+                }
+                // Only after Online CAS: A.1 ready/online masks + OnlinePublished.
+                #[cfg(feature = "r02a1-topology-reconcile")]
+                {
+                    r02a1_publish_scheduler_ready(cpu_id as u32);
+                    #[cfg(feature = "r02b-i3ar-deadline-trace")]
+                    {
+                        use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+                        use crate::arch::x86_64::i3ar_trace::{self, I3arTraceEvent};
+                        i3ar_trace::record(
+                            cpu_id as u8,
+                            0,
+                            attempt_epoch,
+                            I3arTraceEvent::ReadyMaskUpdated,
+                            R02a1Stage::SchedulerReady as u8,
+                            read_ordered_tsc(),
+                            0,
+                        );
+                        i3ar_trace::record(
+                            cpu_id as u8,
+                            0,
+                            attempt_epoch,
+                            I3arTraceEvent::OnlineMaskUpdated,
+                            R02a1Stage::OnlinePublished as u8,
+                            read_ordered_tsc(),
+                            0,
+                        );
+                        crate::serial_println!(
+                            "[R02BI3AR] online mask updated logical={}",
+                            cpu_id
+                        );
+                        crate::serial_println!(
+                            "[R02BI3AR] AP transition accepted stage=OnlinePublished logical={}",
+                            cpu_id
+                        );
+                    }
+                }
+                // TLB/CPU-online registration after accepted Online.
+                #[cfg(feature = "r02b-i1-logical-topology")]
+                {
+                    crate::mm::tlb::register_online_cpu(
+                        logical_cpu,
+                        crate::mm::vmm::active_pml4(),
+                    )
+                    .expect("AP logical ID exceeds the fixed four-CPU TLB topology");
+                    #[cfg(feature = "r02b-i3ar-deadline-trace")]
+                    {
+                        use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+                        use crate::arch::x86_64::i3ar_trace::{self, I3arTraceEvent};
+                        i3ar_trace::record(
+                            cpu_id as u8,
+                            0,
+                            attempt_epoch,
+                            I3arTraceEvent::TlbOnlineRegistration,
+                            ApBootstrapState::Online as u8,
+                            read_ordered_tsc(),
+                            0,
+                        );
+                        i3ar_trace::record(
+                            cpu_id as u8,
+                            0,
+                            attempt_epoch,
+                            I3arTraceEvent::SchedulerAdmission,
+                            ApBootstrapState::Online as u8,
+                            read_ordered_tsc(),
+                            0,
+                        );
+                    }
                 }
             }
             Err(_) => {
@@ -1789,13 +1829,12 @@ pub extern "C" fn ap_start_64_rust() -> ! {
                         cpu_id,
                         AP_BOOTSTRAP_CONTROL.state()
                     );
+                    loop {
+                        core::hint::spin_loop();
+                    }
                 }
                 #[cfg(not(feature = "r02b-i3ar-deadline-trace"))]
                 panic!("scheduler-ready AP must be the only publisher of Online");
-                #[cfg(feature = "r02b-i3ar-deadline-trace")]
-                loop {
-                    core::hint::spin_loop();
-                }
             }
         }
     }

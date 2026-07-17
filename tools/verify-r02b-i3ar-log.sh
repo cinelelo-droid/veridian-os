@@ -57,31 +57,33 @@ case "$mode" in
     contains 'late transition rejected' && die "late transition in Success"
     contains 'hpet-calibrated' || contains 'frequency source selected source=hpet-calibrated' \
       || die "missing hpet-calibrated source"
-    contains 'AP progress deadlines honored' || die "missing AP progress deadlines honored"
-
-    accepted="$(count_matches 'OnlineCasAccepted')"
-    attempted="$(count_matches 'OnlineAttempted')"
-    if [[ "$expected_aps" -gt 0 ]]; then
-      # When i3ar trace is enabled these are required in order per AP.
+    # Live markers: "[R02BI3AR] OnlineAttempted logical="; dump uses "event=OnlineAttempted".
+    accepted="$(count_matches '] OnlineCasAccepted logical=')"
+    attempted="$(count_matches '] OnlineAttempted logical=')"
+    if [[ "$expected_aps" -eq 0 ]]; then
+      [[ "$accepted" -eq 0 ]] || die "OnlineCasAccepted present with expected_aps=0"
+      contains 'bootstrap timeout classified' && die "timeout with expected_aps=0"
+    elif [[ "$expected_aps" -gt 0 ]]; then
+      contains 'AP progress deadlines honored' || die "missing AP progress deadlines honored"
       if contains '[R02BI3AR]'; then
         [[ "$attempted" -eq "$expected_aps" ]] \
           || die "OnlineAttempted count $attempted != expected $expected_aps"
         [[ "$accepted" -eq "$expected_aps" ]] \
           || die "OnlineCasAccepted count $accepted != expected $expected_aps"
-        # Ordering: each OnlineCasAccepted must appear after an OnlineAttempted.
-        # Simple check: first OnlineAttempted before first OnlineCasAccepted.
-        if contains 'OnlineCasAccepted' && contains 'OnlineAttempted'; then
-          pos_att="${log%%OnlineAttempted*}"
-          pos_acc="${log%%OnlineCasAccepted*}"
-          [[ ${#pos_att} -lt ${#pos_acc} ]] \
-            || die "OnlineCasAccepted must not precede first OnlineAttempted"
+        pos_att="${log%%] OnlineAttempted logical=*}"
+        pos_acc="${log%%] OnlineCasAccepted logical=*}"
+        [[ ${#pos_att} -lt ${#pos_acc} ]] \
+          || die "OnlineCasAccepted must not precede first OnlineAttempted"
+        if contains 'online mask updated logical='; then
+          pos_mask="${log%%online mask updated logical=*}"
+          [[ ${#pos_acc} -lt ${#pos_mask} ]] \
+            || die "online mask updated must follow OnlineCasAccepted"
         fi
       fi
       online_ack="$(count_matches 'AP online acknowledged')"
       [[ "$online_ack" -eq "$expected_aps" ]] \
         || die "AP online acknowledged $online_ack != $expected_aps"
     fi
-    # Broad stage=Online in timeout text is rejected via timeout check above.
     ;;
   TerminalBeforeOnline)
     contains 'bootstrap timeout classified' || die "missing timeout classification"

@@ -294,15 +294,11 @@ A.1 exact historical smp=4 runtime: VALIDATION-ENVIRONMENT-LIMITATION under
 I.LD.2; not a production blocker
 ```
 
-## R0.2B-I.3A-R: post-INIT architectural deadline reliability corrective (NOT STARTED)
+## R0.2B-I.3A-R: post-INIT architectural deadline reliability (IMPLEMENTED)
 
-The current production I.3A-F runtime is not stable at `-smp 2/4`: it can
-terminally time out at `PerCpuInitialized` and observe late AP Online
-publication. I.3A-R is the required diagnostic and containment corrective;
-it must establish deadline anchoring/observation, strict late-publication
-rejection, and a green modern regression matrix without increasing 250 ms to
-mask the backend. Handoff:
-`R0_2B_I3AR_POST_INIT_DEADLINE_RELIABILITY_HANDOFF.md`.
+Final Acquire after stage expiry; Online-semantic masks and TLB-online
+registration only after I.2 Online CAS. Feature `r02b-i3ar-deadline-trace`.
+Contract: `R0_2B_I3AR_POST_INIT_DEADLINE_RELIABILITY_CONTRACT.md`.
 
 ## R0.2B-I.3B (NOT STARTED / not authorized)
 
