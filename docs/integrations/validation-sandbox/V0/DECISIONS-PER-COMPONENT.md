@@ -50,10 +50,10 @@ before the audit gate clears.
 
 | Crate | `no_std`/`std` | `unsafe` policy | Canonical test count | Current decision | Future action |
 |---|---|---|---|---|---|
-| `veridian-validation-core` | `no_std` (`#![no_std]`) | `forbid(unsafe_code)` | **0** (pure types) | **reference** | `re-audit in V1` |
-| `veridian-state-machine` | `no_std` | `forbid(unsafe_code)` | **0** | **reference** | `re-audit in V2` |
-| `veridian-fault-injection` | `no_std` | `forbid(unsafe_code)` | **0** | **reference** | `re-audit in V2` |
-| `veridian-trace` | `std` (uses `std::io`) | `forbid(unsafe_code)` | **0** | **reference** | `re-audit in V2` |
+| `veridian-validation-core` | `no_std` (`#![no_std]`) | `forbid(unsafe_code)` | **1** (V1.R1 source audit: `test_core_abstractions` in `src/lib.rs`, 3 assertions) | **reference** | `re-audit in V1` |
+| `veridian-state-machine` | `no_std` | `forbid(unsafe_code)` | **0** (V0 plan; audit at import time) | **reference** | `re-audit in V2` |
+| `veridian-fault-injection` | `no_std` | `forbid(unsafe_code)` | **0** (V0 plan; audit at import time) | **reference** | `re-audit in V2` |
+| `veridian-trace` | `std` (uses `std::io`) | `forbid(unsafe_code)` | **0** (V0 plan; audit at import time) | **reference** | `re-audit in V2` |
 
 V0.R4 edition policy (carried from V0.R3, unchanged):
 - exact-byte import: preserve upstream `edition = 2021` on import

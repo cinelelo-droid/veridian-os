@@ -37,11 +37,16 @@ V1 NOT started.
 
 > The V1 implementation is described as a **real, compiling,
 > test-running** integration of `veridian-validation-core` into
-> VeridianOS (three `no_std` crates and one `std` trace crate form the
-> Generic Foundation; `veridian-validation-core` is a `no_std` pure
-> types crate shipping with canonical unit/integration test count = 0
-> by design). `cargo test` exits 0 as compile/test-harness evidence
-> only, not behavioural coverage.
+> VeridianOS. V1 imports the crate byte-exact from `e2cf830`.
+> **V1.R1 source audit fact:** the canonical crate at `e2cf830`
+> contains **1 real unit test** (`test_core_abstractions` in
+> `src/lib.rs`, 3 substantive assertions), not 0 as V0 planning
+> assumed. This test exercises all public abstractions and verifies
+> real invariant behaviour. `cargo test` exits 0 with 1 test
+> passed. Behavioural coverage is minimal, not comprehensive.
+>
+> V0.R4 stated `canonical unit/integration test count = 0`; this
+> was corrected by the V1 source audit.
 
 ### V1 edition policy (V0.R4 — carried from V0.R3, unchanged)
 
@@ -67,18 +72,23 @@ Mixed Cargo editions are allowed. Same default applies to V2.
 4. **Post-copy exact-equality gate (§8 below).**
 5. **Workspace register.**
 6. **Six mandatory subruns (§8.4 below).**
-7. **Test count declaration (V0.R4).** Record in `V1/SUMMARY.md`:
-   > canonical test count = 0; executed test count = 0;
-   > `cargo test` exit = 0; behavioural coverage = none.
+7. **Test count declaration (V1.R1 corrected).** Record in `V1/SUMMARY.md`:
+   > canonical test count = 1; executed test count = 1;
+   > `cargo test` exit = 0; 1 test passed; 3 assertions;
+   > behavioural coverage = minimal.
+   >
+   > V0 planning assumed 0 tests; V1 source audit discovered 1 real test.
 8. **Stop conditions.** Stop if any gate fails.
 
 ### V1 exit criterion
 
 > `veridian-validation-core` compiles **and** `cargo test -p
-> veridian-validation-core` exits 0 (compile/test-harness evidence
-> only); pre/post-copy hash equality verified; no source-byte
-> mutation; no edition bump in the bringup commit; no no-op runner;
-> the zero-test declaration is recorded in `V1/SUMMARY.md`.
+> veridian-validation-core` exits 0 with **1 real test passed**
+> (not 0 as V0 assumed); pre/post-copy hash equality verified;
+> no source-byte mutation; no edition bump in the bringup commit;
+> no no-op runner; the test count is recorded in `V1/SUMMARY.md`.
+>
+> V1.R1 source audit correction: canonical test count = 1 (not 0).
 
 ---
 
@@ -122,13 +132,16 @@ cargo check  --workspace
 git   diff   --check
 ```
 
-### 8.5 Mandatory reporting in `V1/SUMMARY.md`
+### 8.5 Mandatory reporting in `V1/SUMMARY.md` (V1.R1 corrected)
 
 ```text
-canonical test count      = 0
-executed test count       = 0
+canonical test count      = 1
+executed test count       = 1
 cargo test exit           = 0
-behavioural coverage      = none
+1 test passed; 3 assertions
+behavioural coverage      = minimal
+
+V0 planning assumed 0 tests; V1 source audit discovered 1 real test.
 ```
 
 ---

@@ -1,73 +1,67 @@
-# V1 Gates
+# V1.R1 Gates
 
-All gates executed from the target worktree at `/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree`.
+All targeted gates executed from a **neutral directory** (outside the
+repository tree) to avoid the repository-local `build-std` configuration.
+All workspace-level gates executed from within the worktree.
 
-## Gate Summary
+## Targeted Gate Summary (neutral directory)
 
-| # | Command | Exit | Result | What it proves |
+| # | Command | Exit | Result |
+|---|---|---|---|
+| T1 | `cargo fmt --manifest-path $WT/Cargo.toml -p veridian-validation-core -- --check` | 0 | PASS |
+| T2 | `cargo check --manifest-path $WT/Cargo.toml -p veridian-validation-core` | 0 | PASS |
+| T3 | `cargo test --manifest-path $WT/Cargo.toml -p veridian-validation-core` | 0 | PASS (1 test) |
+| T4 | `cargo clippy --manifest-path $WT/Cargo.toml -p veridian-validation-core --all-targets -- -D warnings` | 0 | PASS |
+
+## Test Results
+
+```
+running 1 test
+test tests::test_core_abstractions ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+
+Doc-tests veridian_validation_core
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+```
+
+Canonical test count = **1** (not 0 as V0 planning assumed).
+The canonical source at `e2cf830` contains one real test in
+`src/lib.rs` (`test_core_abstractions`, 3 substantive assertions).
+
+## Workspace Gate Summary (within worktree)
+
+| # | Command | Exit | Result | Classification |
 |---|---|---|---|---|
-| 1 | `cargo fmt --check` | 1 | FAIL (pre-existing kernel formatting) | V1 crate formatting is clean; kernel formatting issues are pre-existing |
-| 2 | `cargo check -p veridian-validation-core` | 0 | PASS | Crate compiles as library |
-| 3 | `cargo test -p veridian-validation-core` | 0 | PASS | 1 test passed, 0 failed. Crate compiles and tests execute in test harness |
-| 4 | `cargo clippy -p veridian-validation-core --all-targets -- -D warnings` | 0 | PASS | No clippy warnings at deny level |
-| 5 | `cargo check --workspace` | 101 | FAIL (pre-existing) | `font8x16.raw` missing from integration worktree; unrelated to V1 |
-| 6 | `cargo metadata --no-deps --format-version 1` | 0 | PASS | Workspace metadata resolves `veridian-validation-core` correctly |
-| 7 | `cargo tree -p veridian-validation-core` | 0 | PASS | Crate has zero dependencies |
-| 8 | `git diff --check` | 0 | PASS | No whitespace errors |
+| W1 | `cargo fmt --check` | 1 | FAIL | Pre-existing kernel formatting |
+| W2 | `cargo check --workspace` | 101 | FAIL | Pre-existing (E0152 in `scroll` crate) |
+| W3 | `cargo metadata --no-deps --format-version 1` | 0 | PASS | |
+| W4 | `cargo tree -p veridian-validation-core` | 0 | PASS | Zero dependencies |
+| W5 | `git diff --check` | 0 | PASS | No whitespace errors |
 
-## Gate 1: `cargo fmt --check`
+## Controlled Baseline Comparison
 
-- Exit: 1
-- All formatting diffs are in `kernel/src/` files (unchanged by V1).
-- The V1 crate (`crates/veridian-validation-core/`) has zero formatting diffs.
-- Classification: pre-existing workspace formatting issues.
+Two fresh disposable worktrees were created:
+- Baseline: V0.R4 @ `479c635beb440632be585aa197e2301365812575`
+- Candidate: V1C @ `4e22ba2c7b57a64bab226c83ca3ebc5e5d54c368`
 
-## Gate 2: `cargo check -p veridian-validation-core`
+| Gate | Baseline exit | Candidate exit | Signatures |
+|---|---|---|---|
+| `cargo fmt --check` | 1 | 1 | Identical (423 lines each) |
+| `cargo check --workspace` | 101 | 101 | Identical (`E0152` duplicate lang item in `scroll` crate) |
 
-- Exit: 0
-- Compiles successfully as a library.
-- Proves: the exact-imported crate compiles without modifications.
+Both workspace failures are **pre-existing and unchanged**. No new
+regression was introduced by V1.
 
-## Gate 3: `cargo test -p veridian-validation-core`
-
-- Exit: 0
-- Test results: `1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out`
-- Doc-tests: `0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out`
-- Proves: known-good test harness execution; 1 real test passes.
-
-## Gate 4: `cargo clippy -p veridian-validation-core --all-targets -- -D warnings`
-
-- Exit: 0
-- Zero warnings from clippy.
-- Proves: code quality passes strict linting.
-
-## Gate 5: `cargo check --workspace`
-
-- Exit: 101
-- Failure: `init` and `veridian-kernel` fail with "No such file or directory" for `font8x16.raw`.
-- The file `kernel/src/font8x16.raw` exists in the main worktree but not in the integration worktree (never committed).
-- Baseline check: workspace check also fails at V0.R4 HEAD (479c635b) with exit 101 (different error: `scroll` crate E0152 duplicate lang item).
-- Classification: pre-existing unrelated failure, not a V1 regression.
-
-## Gate 6: `cargo metadata --no-deps --format-version 1`
-
-- Exit: 0
-- Output captured in `cargo-metadata.json`.
-- Confirms `veridian-validation-core` resolves at `crates/veridian-validation-core/Cargo.toml`.
-
-## Gate 7: `cargo tree -p veridian-validation-core`
-
-- Exit: 0
-- Shows: `veridian-validation-core v0.1.0` with zero dependencies.
-
-## Gate 8: `git diff --check`
-
-- Exit: 0
-- No whitespace errors in the working tree.
+Normalized workspace-check logs (worktree paths replaced with `<WT>`)
+have identical SHA256 hashes.
 
 ## Post-Gate Source Integrity
 
 After all gates, re-verified:
 - `diff -ruN` canonical vs imported: exit 0 (identical)
-- All 8 SHA256 values match upstream
+- All 8 blob IDs match upstream
 - Edition remains `2021`
+- `.cargo/config.toml` blob ID = `cc81971` (matches V0.R4)

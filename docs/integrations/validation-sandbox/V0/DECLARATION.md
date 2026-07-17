@@ -137,3 +137,43 @@ No production code imported
 V1 not started
 Hardening state untouched
 ```
+
+---
+
+## V1.R1 factual addendum (this commit on top of V1C `4e22ba2c`)
+
+V1 source audit at canonical commit `e2cf830` discovered that
+`veridian-validation-core` contains **1 real unit test**
+(`test_core_abstractions` in `src/lib.rs`, 3 substantive assertions),
+not 0 as V0 planning assumed.
+
+### V0 documents corrected
+
+| File | Correction |
+|---|---|
+| `PLAN-V0-V7.md` | V1 canonical test count = 1 (not 0); V1 exit criterion updated; V1 reporting block updated |
+| `DECISIONS-PER-COMPONENT.md` §1.1 | `veridian-validation-core` canonical test count = 1 (not 0); remaining three V2 crates marked "V0 plan; audit at import time" |
+| `ARCHITECTURE-TARGET.md` §5 | Zero-test honesty invariant updated with V1 discovery note; future V2 crates must be audited |
+| `DECLARATION.md` (this file) | Appended V1.R1 factual addendum |
+
+### V1 commit chain (at V1.R1)
+
+```
+V1D       <this commit>                              docs(validation): reconcile V1 evidence and test inventory
+V1C       4e22ba2c7b57a64bab226c83ca3ebc5e5d54c368  fix(validation): restore kernel Cargo configuration
+V1B       e8b5c93342d66cc228b50bce59bf911373f34372  docs(validation): record V1 exact-import evidence
+V1A       28257680d567604588c4054c9638b54b20544d50  feat(validation): import canonical validation core
+V0.R4     479c635beb440632be585aa197e2301365812575  docs(validation): close V0 decision matrix and exact-import
+```
+
+### V1.R1 closing statement (literal)
+
+```
+V1 source audit complete
+Canonical test count = 1 (corrected from V0 assumption of 0)
+.cargo/config.toml restored to V0.R4 blob cc81971
+Host gates pass from neutral directory
+Controlled baseline comparison confirms pre-existing workspace failures
+V1 evidence reconciled
+V2 not started
+```
