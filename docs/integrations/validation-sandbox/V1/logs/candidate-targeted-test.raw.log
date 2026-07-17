@@ -1,0 +1,18 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/veridian-validation-v1-r2-candidate-audit/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/veridian-validation-v1-r2-candidate-audit/Cargo.toml
+   Compiling veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v1-r2-candidate-audit/crates/veridian-validation-core)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.15s
+     Running unittests src/lib.rs (/mnt/c/Users/leo1l/veridian-validation-v1-r2-candidate-audit/target/debug/deps/veridian_validation_core-07be03e2da591255)
+
+running 1 test
+test tests::test_core_abstractions ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests veridian_validation_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

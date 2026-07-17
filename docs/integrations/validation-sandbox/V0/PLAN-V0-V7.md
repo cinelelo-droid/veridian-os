@@ -172,9 +172,10 @@ For each of the three V2 crates (state-machine, fault-injection, trace):
    - If count > 0: record the test names, assertions/coverage limits and
      real execution count.
 4. run `cargo test -p <crate>` and record the real executed count
-5. classify `cargo test` exit 0 as compile/harness evidence only when
-   test count = 0; as behavioural evidence when count > 0
-6. record `behavioural coverage` as `none` (0 tests) or the real count
+5. classify `cargo test` exit 0 as:
+   - compile/harness evidence only, when canonical test count = 0
+   - behavioural evidence, when canonical test count > 0
+6. record `behavioural coverage` as `none` (0 tests) or the real count with test names
 
 Each V2 crate requires a **separate exact-import commit**. Any new
 test requires a later adaptation commit, a named contract row,
@@ -228,8 +229,8 @@ conditions hold. No root test enters V2.
 8. **Exact-import first, adaptation second.** Edition bump, `unsafe`
    change, or dependency introduction in a grafted crate requires a
    separate, explicitly justified adaptation commit.
-9. **V2 exact-import rule.** Each V2 crate's initial commit copies
-   canonical source bytes unchanged; canonical test count = 0;
-   `cargo test` exit 0 is compile/harness evidence only;
-   `behavioural coverage = none` recorded; any new test requires a
-   later adaptation commit with a named contract.
+9. **V2 exact-import rule (V1.R3).** Each V2 crate's initial commit copies
+   canonical source bytes unchanged; canonical test count is
+   source-audited (not assumed); `cargo test` exit 0 meaning depends
+   on discovered count; any new test requires a later adaptation
+   commit with a named contract.

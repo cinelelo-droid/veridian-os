@@ -61,6 +61,8 @@ Host-side targeted gates are executed from a **neutral directory**
 (outside the repository tree). This avoids the global `build-std`
 conflict without modifying any tracked repository file.
 
+# V1.R3 Provenance
+
 ## V1 Commits
 
 | Commit | Hash | Description |
@@ -68,4 +70,6 @@ conflict without modifying any tracked repository file.
 | V1A | `28257680d567604588c4054c9638b54b20544d50` | feat(validation): import canonical validation core |
 | V1B | `e8b5c93342d66cc228b50bce59bf911373f34372` | docs(validation): record V1 exact-import evidence |
 | V1C | `4e22ba2c7b57a64bab226c83ca3ebc5e5d54c368` | fix(validation): restore kernel Cargo configuration |
-| V1D | (this commit) | docs(validation): reconcile V1 evidence and test inventory |
+| V1D | `95934bcf1fb7b337e317cae1707a40f1717fb159` | docs(validation): reconcile V1 evidence and test inventory |
+| V1E | `6a5ee55dae75ce43b240e7d34b6f9704f424d587` | docs(validation): close V1 raw evidence and V2 audit policy |
+| V1F | (this commit) | docs(validation): commit V1 raw evidence and close package |

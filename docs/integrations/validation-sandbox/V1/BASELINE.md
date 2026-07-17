@@ -1,11 +1,10 @@
-# V1.R1 Baseline
+# V1.R3 Baseline
 
-> V1.R1 reconciliatory round on top of V1B commit
-> `e8b5c93342d66cc228b50bce59bf911373f34372`.
+> V1.R3 final closure round on top of V1E commit
+> `6a5ee55dae75ce43b240e7d34b6f9704f424d587`.
 >
-> V1.R1 restores the kernel Cargo configuration to V0.R4, runs host-side
-> targeted gates from a neutral directory, and corrects the canonical
-> test inventory discovered by the V1 source audit.
+> V1.R3 commits the raw gate evidence logs, makes the hash manifest
+> portable, removes transcript truncation, and closes the V1 package.
 
 ## Target
 

@@ -1,0 +1,38 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   <WT>/crates/microtensor-core/Cargo.toml
+workspace: <WT>/Cargo.toml
+   Compiling compiler_builtins v0.1.160 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling proc-macro2 v1.0.106
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.45
+   Compiling syn v1.0.109
+   Compiling heapless v0.8.0
+   Compiling libm v0.2.16
+   Compiling veridian-kernel v0.1.0 (<WT>/kernel)
+   Compiling syn v2.0.117
+   Compiling scroll_derive v0.12.1
+   Compiling ptr_meta_derive v0.2.0
+   Compiling uefi-macros v0.17.0
+   Compiling alloc v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+    Checking scopeguard v1.2.0
+    Checking veridian-shared v0.1.0 (<WT>/shared)
+    Checking log v0.4.29
+    Checking uguid v2.2.1
+    Checking byteorder v1.5.0
+    Checking bitflags v2.11.1
+    Checking bit_field v0.10.3
+    Checking ptr_meta v0.2.0
+    Checking cfg-if v1.0.4
+    Checking scroll v0.12.0
+    Checking plain v0.2.3
+    Checking stable_deref_trait v1.2.1
+error[E0152]: duplicate lang item in crate `core` (which `scroll` depends on): `sized`
+  |
+  = note: the lang item is first defined in crate `core` (which `std` depends on)
+  = note: first definition in `core` loaded from /home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcore-58aeee91aeb71c13.rmeta
+  = note: second definition in `core` loaded from <WT>/target/debug/deps/libcore-0c26ef2bd74962c1.rlib
+
+For more information about this error, try `rustc --explain E0152`.
+error: could not compile `scroll` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...

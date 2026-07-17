@@ -62,7 +62,7 @@ Total: 8 files. No symlinks.
 | Doctests | 0 |
 | Empty/fake tests | 0 |
 
-**V0 documentation discrepancy:** V0 stated `canonical unit/integration test count = 0`. The canonical source at `e2cf830` contains **1 real unit test** with substantive assertions. V0 docs will be updated in a subsequent documentation round.
+**V0 documentation discrepancy:** V0 stated `canonical unit/integration test count = 0`. The canonical source at `e2cf830` contains **1 real unit test** with substantive assertions. The V0 planning documents were corrected by V1.R1/V1.R2.
 
 ## Dependencies
 

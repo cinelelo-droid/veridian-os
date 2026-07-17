@@ -92,7 +92,7 @@ No V0 / V0.R1 / V0.R2 / V0.R3 block above is modified.
 Validation integration V0.R4 complete
 Current decisions and future actions are separated
 The 21-contract matrix is mathematically closed
-V2 preserves zero-test exact imports
+V2 preserves source-audited test counts (not assumed zero)
 All VFS-coupled tests remain behind Plane B
 No production code imported
 V1 not started
@@ -131,7 +131,7 @@ Hardening state untouched
 Validation integration V0.R4 complete
 Current decisions and future actions are separated
 The 21-contract matrix is mathematically closed
-V2 preserves zero-test exact imports
+V2 preserves source-audited test counts (not assumed zero)
 All VFS-coupled tests remain behind Plane B
 No production code imported
 V1 not started
