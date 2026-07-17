@@ -268,6 +268,16 @@ from CPUID frequency discovery and from I.3A-F. The scoped, no-clock handoff is
 `R0_2B_ILD_LEGACY_BOOTSTRAP_DEADLINE_CORRECTIVE_HANDOFF.md`. No implementation
 is authorized by this roadmap entry.
 
+## R0.2B-I.LC: A.1 selected-target cardinality corrective (NOT STARTED)
+
+The exact R0.2A.1 profile currently falls through to
+`legacy_boot_cpu_count = 4` and attempts APs that firmware did not select at
+`-smp 1/2`. This is separate from I.LD observation semantics. The authority
+must be the A.1 configured selected logical/APIC target snapshot, iterated by
+set bits rather than `count_ones()`. Contract handoff:
+`R0_2B_ILC_A1_SELECTED_TARGET_CARDINALITY_HANDOFF.md`. No implementation is
+authorized by this roadmap entry.
+
 ## R0.2B-I.3B (NOT STARTED / not authorized)
 
 I.3B must not start until I.3A-F remains green on its accepted matrix and
