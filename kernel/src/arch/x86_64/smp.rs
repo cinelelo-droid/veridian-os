@@ -288,9 +288,7 @@ fn select_bootstrap_clock() -> Result<BootstrapClock, ClockError> {
 
 #[cfg(feature = "r02b-i3af-hpet-tsc-calibration")]
 fn select_bootstrap_clock_hpet_fallback() -> Result<BootstrapClock, ClockError> {
-    use crate::arch::x86_64::bootstrap_deadline::{
-        SelectedTscFrequency, TscFrequencyOrigin,
-    };
+    use crate::arch::x86_64::bootstrap_deadline::{SelectedTscFrequency, TscFrequencyOrigin};
     use crate::arch::x86_64::tsc_hpet_calibration::{
         CalibrationTxnError, calibrate_invariant_tsc_against_hpet,
     };
@@ -361,6 +359,14 @@ fn wait_bootstrap_duration(clock: BootstrapClock, duration: BootstrapDuration) {
 
 #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
 fn state_reached(current: ApBootstrapState, expected: ApBootstrapState) -> bool {
+    // Terminal never satisfies a progress target. Online means any
+    // post-authorization authority state (OnlineAuthorized..OnlineCommitted).
+    if matches!(
+        current,
+        ApBootstrapState::Failed | ApBootstrapState::Quarantined
+    ) {
+        return false;
+    }
     current as u32 >= expected as u32 && current as u32 <= ApBootstrapState::Online as u32
 }
 
@@ -373,10 +379,24 @@ fn wait_for_ap_stage(
     let deadline = clock
         .deadline_after(duration)
         .expect("validated AP timeout must produce a deadline");
+    // No serial I/O in the wait. Poll authority with Acquire via state().
     while !state_reached(AP_BOOTSTRAP_CONTROL.state(), expected) && !clock.expired(deadline) {
         core::hint::spin_loop();
     }
-    state_reached(AP_BOOTSTRAP_CONTROL.state(), expected)
+    if state_reached(AP_BOOTSTRAP_CONTROL.state(), expected) {
+        return true;
+    }
+    // Expiry authorizes a CAS race — not an isolated final-Acquire win.
+    let epoch = AP_BOOTSTRAP_CONTROL.published_epoch();
+    use crate::arch::x86_64::bootstrap_authority::DeadlineArbitration;
+    match AP_BOOTSTRAP_CONTROL.arbitrate_deadline_expiry(epoch, expected) {
+        DeadlineArbitration::TargetWon { .. } => true,
+        DeadlineArbitration::TimeoutWon { .. }
+        | DeadlineArbitration::AlreadyTerminal { .. }
+        | DeadlineArbitration::StaleEpoch
+        | DeadlineArbitration::WrongState { .. }
+        | DeadlineArbitration::NonCanonical => false,
+    }
 }
 
 #[cfg(feature = "r02b-i1-logical-topology")]
@@ -536,9 +556,7 @@ struct R02a1SelectedTargetsSnapshot {
 impl R02a1SelectedTargetsSnapshot {
     /// Acquire-load selected mask, then selected APIC IDs; validate via pure model.
     fn load() -> Result<Self, crate::arch::x86_64::smp_bootstrap_model::SelectedTargetError> {
-        use crate::arch::x86_64::smp_bootstrap_model::{
-            MAX_CPUS, selected_ap_targets,
-        };
+        use crate::arch::x86_64::smp_bootstrap_model::{MAX_CPUS, selected_ap_targets};
         // Mask first (Acquire) — synchronizes-with the last Release of configure.
         let mask_u64 = R02A1_SELECTED_MASK.load(Ordering::Acquire);
         if mask_u64 > u8::MAX as u64 {
@@ -567,9 +585,7 @@ impl R02a1SelectedTargetsSnapshot {
         self.inner.is_empty()
     }
 
-    fn iter(
-        self,
-    ) -> crate::arch::x86_64::smp_bootstrap_model::SelectedApTargetIter {
+    fn iter(self) -> crate::arch::x86_64::smp_bootstrap_model::SelectedApTargetIter {
         self.inner.iter()
     }
 }
@@ -864,12 +880,8 @@ pub fn boot_aps() {
                 );
             }
             if snapshot.is_empty() {
-                crate::serial_println!(
-                    "[R02BILC] no AP targets selected; BSP-only topology"
-                );
-                crate::serial_println!(
-                    "[R02BILC] target iteration complete attempts=0"
-                );
+                crate::serial_println!("[R02BILC] no AP targets selected; BSP-only topology");
+                crate::serial_println!("[R02BILC] target iteration complete attempts=0");
                 crate::serial_println!("[R02BILC] selected-target protocol passed");
                 return;
             }
@@ -1166,7 +1178,12 @@ pub fn boot_aps() {
             feature = "r02b-i2-bootstrap-slot",
             not(feature = "r02b-i3a-bootstrap-deadline")
         ))]
-        while AP_BOOTSTRAP_CONTROL.state() != ApBootstrapState::Online && deadline.pending() {
+        while !AP_BOOTSTRAP_CONTROL.is_online_committed() && deadline.pending() {
+            // Best-effort bounded helping if AP authorized but did not finish.
+            let epoch = AP_BOOTSTRAP_CONTROL.published_epoch();
+            if AP_BOOTSTRAP_CONTROL.is_online_authorized_or_later() {
+                let _ = AP_BOOTSTRAP_CONTROL.help_authority_commit(epoch);
+            }
             deadline.wait_once();
         }
         #[cfg(all(
@@ -1181,8 +1198,7 @@ pub fn boot_aps() {
             feature = "r02b-i2-bootstrap-slot",
             not(feature = "r02b-i3a-bootstrap-deadline")
         ))]
-        let timed_out =
-            AP_BOOTSTRAP_CONTROL.state() != ApBootstrapState::Online && !deadline.pending();
+        let timed_out = !AP_BOOTSTRAP_CONTROL.is_online_committed() && !deadline.pending();
         #[cfg(all(
             not(feature = "r02b-i2-bootstrap-slot"),
             not(feature = "r02b-i3a-bootstrap-deadline")
@@ -1190,7 +1206,13 @@ pub fn boot_aps() {
         let timed_out = !AP_BOOT_READY.load(Ordering::SeqCst) && !deadline.pending();
 
         if timed_out {
-            #[cfg(feature = "r02b-i2-bootstrap-slot")]
+            // Terminalization already attempted via arbitrate_deadline_expiry in
+            // wait_for_ap_stage when the I.3A deadline feature is enabled. For
+            // legacy non-deadline profiles, CAS-terminalize once (no dual store).
+            #[cfg(all(
+                feature = "r02b-i2-bootstrap-slot",
+                not(feature = "r02b-i3a-bootstrap-deadline")
+            ))]
             AP_BOOTSTRAP_CONTROL.fail_terminal(1);
             let diag = unsafe { ((0x7000 + DIRECT_MAP_OFFSET) as *const u8).read_volatile() };
             crate::serial_println!(
@@ -1210,19 +1232,34 @@ pub fn boot_aps() {
             panic!("[SMP] post-INIT AP timeout is terminal");
         } else {
             #[cfg(feature = "r02b-i2-bootstrap-slot")]
-            if AP_BOOTSTRAP_CONTROL.observed_epoch() != attempt_epoch {
-                AP_BOOTSTRAP_CONTROL.fail_terminal(2);
-                panic!("[R02BI2] AP online acknowledgment used stale attempt epoch");
+            {
+                // observed_epoch is diagnostic; authority epoch is normative.
+                let auth_epoch = AP_BOOTSTRAP_CONTROL.published_epoch();
+                if auth_epoch != attempt_epoch
+                    || AP_BOOTSTRAP_CONTROL.observed_epoch() != attempt_epoch
+                {
+                    AP_BOOTSTRAP_CONTROL.fail_terminal(2);
+                    panic!("[R02BI2] AP online acknowledgment used stale attempt epoch");
+                }
+                // If authorization won, complete remaining authority commit steps
+                // (effects are still early until commit C reorders them).
+                if AP_BOOTSTRAP_CONTROL.is_online_authorized_or_later()
+                    && !AP_BOOTSTRAP_CONTROL.is_online_committed()
+                {
+                    let _ = AP_BOOTSTRAP_CONTROL.help_authority_commit(attempt_epoch);
+                }
+                if !AP_BOOTSTRAP_CONTROL.is_online_committed() {
+                    panic!("[R02BI3AR2] OnlineAuthorized without OnlineCommitted is not Online");
+                }
+                crate::serial_println!(
+                    "[R02BI2] AP online acknowledged logical_id={} apic_id={} topology_epoch={} attempt_epoch={} state={:?}",
+                    logical.index(),
+                    expected_apic_id,
+                    topology_epoch,
+                    attempt_epoch,
+                    AP_BOOTSTRAP_CONTROL.state()
+                );
             }
-            #[cfg(feature = "r02b-i2-bootstrap-slot")]
-            crate::serial_println!(
-                "[R02BI2] AP online acknowledged logical_id={} apic_id={} topology_epoch={} attempt_epoch={} state={:?}",
-                logical.index(),
-                expected_apic_id,
-                topology_epoch,
-                attempt_epoch,
-                AP_BOOTSTRAP_CONTROL.state()
-            );
             crate::serial_println!("[SMP] AP Core {} booted successfully.", cpu_id);
         }
     }
@@ -1433,9 +1470,18 @@ pub extern "C" fn ap_start_64_rust() -> ! {
         core::hint::spin_loop();
     }
     #[cfg(feature = "r02b-i2-bootstrap-slot")]
-    AP_BOOTSTRAP_CONTROL
-        .advance_ap(ApBootstrapState::SchedulerReady, ApBootstrapState::Online)
-        .expect("scheduler-ready AP must be the only publisher of Online");
+    {
+        // Linearize OnlineAuthorized. Commit C will insert A.1/TLB effect
+        // publication between the three helper CAS steps; until then the
+        // authority-only helper completes OnlineCommitted so reuse/ack work.
+        AP_BOOTSTRAP_CONTROL
+            .advance_ap(ApBootstrapState::SchedulerReady, ApBootstrapState::Online)
+            .expect("scheduler-ready AP must be the only publisher of OnlineAuthorized");
+        let epoch = AP_BOOTSTRAP_CONTROL.published_epoch();
+        AP_BOOTSTRAP_CONTROL
+            .help_authority_commit(epoch)
+            .expect("bounded helper must reach OnlineCommitted");
+    }
 
     // Enter core scheduler loop
     crate::sched::scheduler::ap_idle_loop(cpu_id);

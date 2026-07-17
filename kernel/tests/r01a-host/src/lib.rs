@@ -86,6 +86,10 @@ pub mod arch {
             pub use crate::r02b_model::*;
         }
 
+        pub mod bootstrap_authority {
+            pub use crate::r02b_i3ar2_authority::*;
+        }
+
         pub mod interrupts {
             pub fn without_interrupts<T>(f: impl FnOnce() -> T) -> T {
                 f()
@@ -2474,8 +2478,23 @@ mod r02bi2_bootstrap_slot {
         control.advance_ap(ApBootstrapState::RustEntered, ApBootstrapState::PerCpuInitialized).unwrap();
         control.advance_ap(ApBootstrapState::PerCpuInitialized, ApBootstrapState::SchedulerReady).unwrap();
         control.advance_ap(ApBootstrapState::SchedulerReady, ApBootstrapState::Online).unwrap();
+        // Online maps to OnlineAuthorized; reuse requires OnlineCommitted.
         assert_eq!(control.state(), ApBootstrapState::Online);
+        assert!(control.is_online_authorized_or_later());
+        assert!(!control.is_online_committed());
         assert_eq!(control.observed_epoch(), 1);
+        assert_eq!(control.next_attempt_epoch(), Err(SlotError::Busy));
+        // Authority-only helper chain (no smp effects) completes commit.
+        control
+            .advance_helper(1, super::r02b_i3ar2_authority::ApAuthorityState::OnlineAuthorized, super::r02b_i3ar2_authority::ApAuthorityState::A1EffectsPublished)
+            .unwrap();
+        control
+            .advance_helper(1, super::r02b_i3ar2_authority::ApAuthorityState::A1EffectsPublished, super::r02b_i3ar2_authority::ApAuthorityState::TlbEffectsPublished)
+            .unwrap();
+        control
+            .advance_helper(1, super::r02b_i3ar2_authority::ApAuthorityState::TlbEffectsPublished, super::r02b_i3ar2_authority::ApAuthorityState::OnlineCommitted)
+            .unwrap();
+        assert!(control.is_online_committed());
         assert_eq!(control.next_attempt_epoch(), Ok(2));
     }
 
