@@ -49,6 +49,15 @@ closures; a BSP helper can complete the same bounded transaction.  The
 fault-only late-AP release flag is not authority: it is written only after the
 BSP's terminal CAS and the AP must still lose its canonical CAS.
 
+The first `smp=2` runtime reproduction exposed a real AP/BSP helping race:
+after an idempotent effect, one helper could lose the certifying CAS because
+the other helper had already completed it.  The helper now treats that precise
+`WrongState` result as an already-helped transition and re-observes the packed
+word within the existing three-transition bound; all other errors remain
+terminal errors.  The host regression
+`concurrent_helpers_treat_a_lost_effect_cas_as_already_helped` uses two scoped
+threads and a barrier to force the race.
+
 ## Structural checks
 
 The review searched the R2 implementation for `help_authority`, direct

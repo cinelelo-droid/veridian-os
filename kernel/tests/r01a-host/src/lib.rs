@@ -2563,6 +2563,44 @@ mod r02bi2_bootstrap_slot {
         assert!(control.is_online_committed());
         assert_eq!(control.next_attempt_epoch(), Ok(2));
     }
+
+    #[test]
+    fn concurrent_helpers_treat_a_lost_effect_cas_as_already_helped() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::Barrier;
+
+        let control = ApBootstrapControl::new();
+        let mut storage = MaybeUninit::<ApBootstrapPayload>::uninit();
+        unsafe { control.prepare_and_publish(storage.as_mut_ptr(), valid_payload(1)) }.unwrap();
+        control.advance_bsp(ApBootstrapState::Published, ApBootstrapState::InitSent).unwrap();
+        control.advance_bsp(ApBootstrapState::InitSent, ApBootstrapState::SipiSent).unwrap();
+        let payload = unsafe { storage.assume_init() };
+        control.observe_ap(&payload, LogicalCpuId::try_new(1).unwrap(), 1, payload.cr3, payload.per_cpu_ptr).unwrap();
+        control.advance_ap(ApBootstrapState::RustEntered, ApBootstrapState::PerCpuInitialized).unwrap();
+        control.advance_ap(ApBootstrapState::PerCpuInitialized, ApBootstrapState::SchedulerReady).unwrap();
+        control.advance_ap(ApBootstrapState::SchedulerReady, ApBootstrapState::OnlineAuthorized).unwrap();
+
+        let gate = Barrier::new(2);
+        let a1_runs = AtomicUsize::new(0);
+        let tlb_runs = AtomicUsize::new(0);
+        std::thread::scope(|scope| {
+            let first = scope.spawn(|| control.help_online_commit(
+                1,
+                || { a1_runs.fetch_add(1, Ordering::SeqCst); gate.wait(); Ok(()) },
+                || { tlb_runs.fetch_add(1, Ordering::SeqCst); Ok(()) },
+            ));
+            let second = scope.spawn(|| control.help_online_commit(
+                1,
+                || { a1_runs.fetch_add(1, Ordering::SeqCst); gate.wait(); Ok(()) },
+                || { tlb_runs.fetch_add(1, Ordering::SeqCst); Ok(()) },
+            ));
+            assert_eq!(first.join().unwrap(), Ok(()));
+            assert_eq!(second.join().unwrap(), Ok(()));
+        });
+        assert_eq!(a1_runs.load(Ordering::SeqCst), 2);
+        assert!(tlb_runs.load(Ordering::SeqCst) >= 1);
+        assert!(control.is_online_committed());
+    }
 }
 
 #[cfg(test)]

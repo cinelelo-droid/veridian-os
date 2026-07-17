@@ -192,14 +192,23 @@ impl ApBootstrapControl {
                 ApAuthorityState::OnlineCommitted => return Ok(()),
                 ApAuthorityState::OnlineAuthorized => {
                     publish_a1()?;
-                    self.advance(TransitionOwner::Helper, ApAuthorityState::OnlineAuthorized, ApAuthorityState::A1EffectsPublished)?;
+                    match self.advance(TransitionOwner::Helper, ApAuthorityState::OnlineAuthorized, ApAuthorityState::A1EffectsPublished) {
+                        Ok(()) | Err(SlotError::WrongState) => {}
+                        Err(error) => return Err(error),
+                    }
                 }
                 ApAuthorityState::A1EffectsPublished => {
                     publish_tlb()?;
-                    self.advance(TransitionOwner::Helper, ApAuthorityState::A1EffectsPublished, ApAuthorityState::TlbEffectsPublished)?;
+                    match self.advance(TransitionOwner::Helper, ApAuthorityState::A1EffectsPublished, ApAuthorityState::TlbEffectsPublished) {
+                        Ok(()) | Err(SlotError::WrongState) => {}
+                        Err(error) => return Err(error),
+                    }
                 }
                 ApAuthorityState::TlbEffectsPublished => {
-                    self.advance(TransitionOwner::Helper, ApAuthorityState::TlbEffectsPublished, ApAuthorityState::OnlineCommitted)?;
+                    match self.advance(TransitionOwner::Helper, ApAuthorityState::TlbEffectsPublished, ApAuthorityState::OnlineCommitted) {
+                        Ok(()) | Err(SlotError::WrongState) => {}
+                        Err(error) => return Err(error),
+                    }
                 }
                 state if state.is_terminal() => return Err(SlotError::LateTransitionRejected),
                 _ => return Err(SlotError::WrongState),
