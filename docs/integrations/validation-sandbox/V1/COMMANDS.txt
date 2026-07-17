@@ -1,0 +1,71 @@
+# V1 Commands Executed
+
+## Pre-Edit Baseline
+```bash
+WT=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree
+SRC=/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative
+
+git -C "$WT" rev-parse --abbrev-ref HEAD   # validation-integration
+git -C "$WT" rev-parse HEAD                # 479c635beb440632be585aa197e2301365812575
+git -C "$WT" rev-parse HEAD^               # 43e55ed1e47502ca47fbc44735d18e9100636866
+git -C "$WT" status --short                # clean
+git -C "$SRC" rev-parse HEAD               # e2cf8307c5d952d06d2a2f751511cf4a827b1779
+
+test ! -e "$WT/crates/veridian-validation-core"  # no collision
+git -C "$WT" grep -n 'name *= *"veridian-validation-core"' -- '**/Cargo.toml'  # no name collision
+```
+
+## V0 Package Verification
+```bash
+sha256sum /mnt/c/Users/leo1l/validation-integration-v0-final-cumulative.patch
+# 90d8b4fe1ac76d1a6ee7603060865475e45f90dc941de940273ea058fcc3adde
+
+sha256sum /mnt/c/Users/leo1l/final-gates-e2cf830.bin
+# 339759c01f6b17357e83df78069a549b039753625293dddfb9b3b9bc28932836
+
+wc -l -c /mnt/c/Users/leo1l/final-gates-e2cf830.bin
+# 422 lines, 15603 bytes
+```
+
+## Upstream Provenance
+```bash
+find "$SRC/crates/veridian-validation-core" -type f -print0 | sort -z | xargs -0 sha256sum
+find "$SRC/crates/veridian-validation-core" -type f -print0 | sort -z | xargs -0 git hash-object
+# path-to-blob mapping generated
+```
+
+## Exact Copy
+```bash
+mkdir -p "$WT/crates/veridian-validation-core"
+cp -a "$SRC/crates/veridian-validation-core/." "$WT/crates/veridian-validation-core/"
+diff -ruN "$SRC/crates/veridian-validation-core" "$WT/crates/veridian-validation-core"
+# exit 0
+```
+
+## Workspace Integration
+```bash
+# Edit root Cargo.toml: add "crates/veridian-validation-core" to members list
+```
+
+## .cargo/config.toml Fix
+```bash
+# Moved build-std from [unstable] (global) to [target.x86_64-unknown-none] (bare-metal only)
+```
+
+## Gates
+```bash
+cargo fmt --check                                         # exit 1 (pre-existing kernel formatting)
+cargo check -p veridian-validation-core                   # exit 0
+cargo test -p veridian-validation-core                    # exit 0, 1 passed
+cargo clippy -p veridian-validation-core --all-targets -- -D warnings  # exit 0
+cargo check --workspace                                   # exit 101 (pre-existing font8x16.raw)
+cargo metadata --no-deps --format-version 1              # exit 0
+cargo tree -p veridian-validation-core                    # exit 0
+git diff --check                                          # exit 0
+```
+
+## Post-Gate Integrity
+```bash
+diff -ruN "$SRC/crates/veridian-validation-core" "$WT/crates/veridian-validation-core"  # exit 0
+grep edition "$WT/crates/veridian-validation-core/Cargo.toml"  # edition = "2021"
+```
