@@ -40,6 +40,28 @@ pub fn bootstrap_deadline_clock_selected() -> bool {
     BOOTSTRAP_DEADLINE_CLOCK_SELECTED.load(Ordering::Acquire)
 }
 
+/// Emit the sole R2 terminal topology marker after an attempt sequence has
+/// closed, including the valid BSP-only sequence.  This is deliberately not
+/// part of admission: it observes masks already published by the BSP/AP.
+#[cfg(all(
+    feature = "r02b-i3a-bootstrap-deadline",
+    feature = "r02a1-topology-reconcile"
+))]
+fn r02bi3ar2_assert_final_online_mask(expected_aps: usize, expected_mask: u64) {
+    let online_mask = r02a1_masks().online;
+    crate::serial_println!(
+        "[R02BI3AR2] final online mask mask={:#x} expected_aps={}",
+        online_mask,
+        expected_aps
+    );
+    if online_mask != expected_mask {
+        panic!(
+            "[R02BI3AR2] final online mask mismatch actual={:#x} expected={:#x}",
+            online_mask, expected_mask
+        );
+    }
+}
+
 unsafe extern "C" {
     fn ap_trampoline_start();
     fn ap_trampoline_end();
@@ -901,6 +923,17 @@ pub fn boot_aps() {
             crate::serial_println!("[R02BI1] runtime IPI boundary validated");
             topology.selected_count() as usize
         }
+        Ok(LegacyBootstrapCompatibility::BspOnly) => {
+            crate::serial_println!(
+                "[R02BI1] legacy bootstrap compatibility checked compatibility=BspOnly; BSP-only"
+            );
+            #[cfg(all(
+                feature = "r02b-i3a-bootstrap-deadline",
+                feature = "r02a1-topology-reconcile"
+            ))]
+            r02bi3ar2_assert_final_online_mask(0, 0x1);
+            return;
+        }
         Ok(compatibility) => {
             crate::serial_println!(
                 "[R02BI1] legacy bootstrap compatibility checked compatibility={:?}; BSP-only",
@@ -1358,20 +1391,7 @@ pub fn boot_aps() {
         feature = "r02b-i3a-bootstrap-deadline",
         feature = "r02a1-topology-reconcile"
     ))]
-    {
-        let online_mask = r02a1_masks().online;
-        crate::serial_println!(
-            "[R02BI3AR2] final online mask mask={:#x} expected_aps={}",
-            online_mask,
-            boot_list.len()
-        );
-        if online_mask != r02bi3ar2_expected_online_mask {
-            panic!(
-                "[R02BI3AR2] final online mask mismatch actual={:#x} expected={:#x}",
-                online_mask, r02bi3ar2_expected_online_mask
-            );
-        }
-    }
+    r02bi3ar2_assert_final_online_mask(boot_list.len(), r02bi3ar2_expected_online_mask);
 
     #[cfg(all(
         feature = "r02a1-topology-reconcile",
