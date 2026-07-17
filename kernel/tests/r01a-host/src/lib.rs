@@ -86,6 +86,10 @@ pub mod arch {
             pub use crate::r02b_model::*;
         }
 
+        pub mod bootstrap_authority {
+            pub use crate::r02bi3ar2_authority::*;
+        }
+
         pub mod interrupts {
             pub fn without_interrupts<T>(f: impl FnOnce() -> T) -> T {
                 f()
@@ -2455,7 +2459,7 @@ mod r02bi2_bootstrap_slot {
     }
 
     #[test]
-    fn attempt_epochs_states_and_online_ack_are_monotonic() {
+    fn attempt_epochs_and_authorization_are_monotonic() {
         let control = ApBootstrapControl::new();
         let mut storage = MaybeUninit::<ApBootstrapPayload>::uninit();
         assert_eq!(control.next_attempt_epoch(), Ok(1));
@@ -2473,10 +2477,11 @@ mod r02bi2_bootstrap_slot {
         ).unwrap();
         control.advance_ap(ApBootstrapState::RustEntered, ApBootstrapState::PerCpuInitialized).unwrap();
         control.advance_ap(ApBootstrapState::PerCpuInitialized, ApBootstrapState::SchedulerReady).unwrap();
-        control.advance_ap(ApBootstrapState::SchedulerReady, ApBootstrapState::Online).unwrap();
-        assert_eq!(control.state(), ApBootstrapState::Online);
+        control.advance_ap(ApBootstrapState::SchedulerReady, ApBootstrapState::OnlineAuthorized).unwrap();
+        assert_eq!(control.state(), ApBootstrapState::OnlineAuthorized);
+        assert!(!control.is_online_committed());
         assert_eq!(control.observed_epoch(), 1);
-        assert_eq!(control.next_attempt_epoch(), Ok(2));
+        assert_eq!(control.next_attempt_epoch(), Err(SlotError::Busy));
     }
 
     #[test]
@@ -2502,9 +2507,36 @@ mod r02bi2_bootstrap_slot {
         let mut storage = MaybeUninit::<ApBootstrapPayload>::uninit();
         unsafe { control.prepare_and_publish(storage.as_mut_ptr(), valid_payload(1)) }.unwrap();
         control.advance_bsp(ApBootstrapState::Published, ApBootstrapState::InitSent).unwrap();
-        control.fail_terminal(9);
+        assert_eq!(
+            control.terminalize_pre_authorization(1, super::r02bi3ar2_authority::TerminalCause::Timeout),
+            DeadlineArbitration::TimeoutWon { previous: super::r02bi3ar2_authority::ApAuthorityState::InitSent }
+        );
         assert_eq!(control.state(), ApBootstrapState::Quarantined);
         assert_eq!(unsafe { control.prepare_and_publish(storage.as_mut_ptr(), valid_payload(2)) }, Err(SlotError::Terminal));
+    }
+
+    #[test]
+    fn deadline_arbitration_preserves_predecessor_and_rejects_late_ap() {
+        let control = ApBootstrapControl::new();
+        let mut storage = MaybeUninit::<ApBootstrapPayload>::uninit();
+        unsafe { control.prepare_and_publish(storage.as_mut_ptr(), valid_payload(1)) }.unwrap();
+        control.advance_bsp(ApBootstrapState::Published, ApBootstrapState::InitSent).unwrap();
+        assert_eq!(
+            control.arbitrate_deadline_expiry(1, ApBootstrapState::RustEntered),
+            DeadlineArbitration::TimeoutWon { previous: super::r02bi3ar2_authority::ApAuthorityState::InitSent }
+        );
+        assert_eq!(control.state(), ApBootstrapState::Quarantined);
+        assert_eq!(
+            control.advance_ap(ApBootstrapState::SipiSent, ApBootstrapState::TrampolineEntered),
+            Err(SlotError::LateTransitionRejected)
+        );
+    }
+
+    #[test]
+    fn authorization_is_never_public_online() {
+        assert_ne!(ApBootstrapState::OnlineAuthorized, ApBootstrapState::Online);
+        assert_ne!(ApBootstrapState::A1EffectsPublished, ApBootstrapState::Online);
+        assert_ne!(ApBootstrapState::TlbEffectsPublished, ApBootstrapState::Online);
     }
 }
 

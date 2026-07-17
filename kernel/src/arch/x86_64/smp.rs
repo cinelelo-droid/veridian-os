@@ -7,7 +7,9 @@
 #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
 use crate::arch::x86_64::bootstrap_deadline::{BootstrapClock, BootstrapDuration, ClockError};
 #[cfg(feature = "r02b-i2-bootstrap-slot")]
-use crate::arch::x86_64::bootstrap_slot::{AP_BOOTSTRAP_CONTROL, ApBootstrapState};
+use crate::arch::x86_64::bootstrap_slot::{AP_BOOTSTRAP_CONTROL, ApBootstrapState, DeadlineArbitration};
+#[cfg(feature = "r02b-i2-bootstrap-slot")]
+use crate::arch::x86_64::bootstrap_authority::TerminalCause;
 #[cfg(feature = "r02b-i1-logical-topology")]
 use crate::arch::x86_64::smp_bootstrap_model::{FrozenCpuTopology, ModelError};
 #[cfg(feature = "r02b-i1-logical-topology")]
@@ -361,7 +363,8 @@ fn wait_bootstrap_duration(clock: BootstrapClock, duration: BootstrapDuration) {
 
 #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
 fn state_reached(current: ApBootstrapState, expected: ApBootstrapState) -> bool {
-    current as u32 >= expected as u32 && current as u32 <= ApBootstrapState::Online as u32
+    !matches!(current, ApBootstrapState::Quarantined | ApBootstrapState::CommitPoisoned)
+        && current.authority().nibble() >= expected.authority().nibble()
 }
 
 #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
@@ -376,7 +379,22 @@ fn wait_for_ap_stage(
     while !state_reached(AP_BOOTSTRAP_CONTROL.state(), expected) && !clock.expired(deadline) {
         core::hint::spin_loop();
     }
-    state_reached(AP_BOOTSTRAP_CONTROL.state(), expected)
+    if !clock.expired(deadline) {
+        return true;
+    }
+    // Expiry is decided solely by the returned CAS arbitration result.  There
+    // is intentionally no final independent Acquire acceptance load here.
+    match AP_BOOTSTRAP_CONTROL.arbitrate_deadline_expiry(
+        AP_BOOTSTRAP_CONTROL.published_epoch(),
+        expected,
+    ) {
+        DeadlineArbitration::TargetWon { .. } => true,
+        DeadlineArbitration::TimeoutWon { .. }
+        | DeadlineArbitration::AlreadyTerminal { .. }
+        | DeadlineArbitration::StaleEpoch
+        | DeadlineArbitration::WrongState { .. }
+        | DeadlineArbitration::NonCanonical => false,
+    }
 }
 
 #[cfg(feature = "r02b-i1-logical-topology")]
@@ -1121,7 +1139,7 @@ pub fn boot_aps() {
                     AP_SCHEDULER_TIMEOUT,
                     "SchedulerReady",
                 ),
-                (ApBootstrapState::Online, AP_ONLINE_TIMEOUT, "Online"),
+                (ApBootstrapState::OnlineAuthorized, AP_ONLINE_TIMEOUT, "OnlineAuthorized"),
             ];
             let mut failed = None;
             for (state, duration, name) in stages {
@@ -1191,7 +1209,14 @@ pub fn boot_aps() {
 
         if timed_out {
             #[cfg(feature = "r02b-i2-bootstrap-slot")]
-            AP_BOOTSTRAP_CONTROL.fail_terminal(1);
+            let terminal = AP_BOOTSTRAP_CONTROL
+                .terminalize_pre_authorization(attempt_epoch, TerminalCause::Timeout);
+            if let DeadlineArbitration::TimeoutWon { previous } = terminal {
+                crate::serial_println!(
+                    "[R02BI3AR2] BSP terminal arbitration won logical={} epoch={} previous={}",
+                    logical.index(), attempt_epoch, previous.name()
+                );
+            }
             let diag = unsafe { ((0x7000 + DIRECT_MAP_OFFSET) as *const u8).read_volatile() };
             crate::serial_println!(
                 "[SMP] ERROR: Timeout booting AP Core {}! Diagnostic flag: {}",
@@ -1210,10 +1235,6 @@ pub fn boot_aps() {
             panic!("[SMP] post-INIT AP timeout is terminal");
         } else {
             #[cfg(feature = "r02b-i2-bootstrap-slot")]
-            if AP_BOOTSTRAP_CONTROL.observed_epoch() != attempt_epoch {
-                AP_BOOTSTRAP_CONTROL.fail_terminal(2);
-                panic!("[R02BI2] AP online acknowledgment used stale attempt epoch");
-            }
             #[cfg(feature = "r02b-i2-bootstrap-slot")]
             crate::serial_println!(
                 "[R02BI2] AP online acknowledged logical_id={} apic_id={} topology_epoch={} attempt_epoch={} state={:?}",
@@ -1315,7 +1336,10 @@ pub extern "C" fn ap_start_64_rust() -> ! {
                 expected_per_cpu,
             )
             .unwrap_or_else(|error| {
-                AP_BOOTSTRAP_CONTROL.fail_terminal(3);
+                let _ = AP_BOOTSTRAP_CONTROL.terminalize_pre_authorization(
+                    AP_BOOTSTRAP_CONTROL.published_epoch(),
+                    TerminalCause::IdentityMismatch,
+                );
                 panic!(
                     "[R02BI2] AP bootstrap payload validation failed: {:?}",
                     error
@@ -1434,8 +1458,8 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     }
     #[cfg(feature = "r02b-i2-bootstrap-slot")]
     AP_BOOTSTRAP_CONTROL
-        .advance_ap(ApBootstrapState::SchedulerReady, ApBootstrapState::Online)
-        .expect("scheduler-ready AP must be the only publisher of Online");
+        .advance_ap(ApBootstrapState::SchedulerReady, ApBootstrapState::OnlineAuthorized)
+        .expect("scheduler-ready AP must be the only publisher of OnlineAuthorized");
 
     // Enter core scheduler loop
     crate::sched::scheduler::ap_idle_loop(cpu_id);
