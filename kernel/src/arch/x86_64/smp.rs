@@ -507,10 +507,70 @@ pub fn r02a1_configure(selected_cpus: &[(u8, u32)]) {
             continue;
         }
         let bit = 1u64 << logical;
+        // Publish APIC identity before the selected bit so an Acquire-load of
+        // the mask synchronizes-with this Release sequence and observes the ID.
         R02A1_APIC_IDS[logical as usize].store(apic_id, Ordering::Release);
         R02A1_SELECTED_MASK.fetch_or(bit, Ordering::Release);
         r02a1_note(logical, apic_id, R02a1Stage::Discovered);
         r02a1_note(logical, apic_id, R02a1Stage::Selected);
+    }
+}
+
+/// Immutable A.1 selected-target snapshot for the A.1-only boot path (no I.1).
+///
+/// Constructed with Acquire loads after `r02a1_configure` Release publication.
+/// Does not retain references to atomics after construction.
+#[cfg(all(
+    feature = "r02a1-topology-reconcile",
+    not(feature = "r02b-i1-logical-topology")
+))]
+#[derive(Clone, Copy, Debug)]
+struct R02a1SelectedTargetsSnapshot {
+    inner: crate::arch::x86_64::smp_bootstrap_model::SelectedApTargets,
+}
+
+#[cfg(all(
+    feature = "r02a1-topology-reconcile",
+    not(feature = "r02b-i1-logical-topology")
+))]
+impl R02a1SelectedTargetsSnapshot {
+    /// Acquire-load selected mask, then selected APIC IDs; validate via pure model.
+    fn load() -> Result<Self, crate::arch::x86_64::smp_bootstrap_model::SelectedTargetError> {
+        use crate::arch::x86_64::smp_bootstrap_model::{
+            MAX_CPUS, selected_ap_targets,
+        };
+        // Mask first (Acquire) — synchronizes-with the last Release of configure.
+        let mask_u64 = R02A1_SELECTED_MASK.load(Ordering::Acquire);
+        if mask_u64 > u8::MAX as u64 {
+            return Err(
+                crate::arch::x86_64::smp_bootstrap_model::SelectedTargetError::MaskOutOfRange,
+            );
+        }
+        let selected_mask = mask_u64 as u8;
+        let mut apic_ids = [u32::MAX; MAX_CPUS];
+        for i in 0..R02A1_MAX_CPUS {
+            apic_ids[i] = R02A1_APIC_IDS[i].load(Ordering::Acquire);
+        }
+        let inner = selected_ap_targets(selected_mask, &apic_ids)?;
+        Ok(Self { inner })
+    }
+
+    fn selected_mask(self) -> u8 {
+        self.inner.selected_mask()
+    }
+
+    fn count(self) -> usize {
+        self.inner.count()
+    }
+
+    fn is_empty(self) -> bool {
+        self.inner.is_empty()
+    }
+
+    fn iter(
+        self,
+    ) -> crate::arch::x86_64::smp_bootstrap_model::SelectedApTargetIter {
+        self.inner.iter()
     }
 }
 
@@ -783,7 +843,52 @@ pub fn boot_aps() {
         }
     };
 
-    #[cfg(not(feature = "r02b-i1-logical-topology"))]
+    // R0.2B-I.LC: A.1-only builds must not fall through to a literal count of 4.
+    // Authority is the immutable selected-target snapshot from r02a1_configure.
+    #[cfg(all(
+        feature = "r02a1-topology-reconcile",
+        not(feature = "r02b-i1-logical-topology")
+    ))]
+    let a1_selected_targets = match R02a1SelectedTargetsSnapshot::load() {
+        Ok(snapshot) => {
+            crate::serial_println!(
+                "[R02BILC] A.1 selected-target snapshot mask={:#x} target_count={}",
+                snapshot.selected_mask(),
+                snapshot.count()
+            );
+            for t in snapshot.iter() {
+                crate::serial_println!(
+                    "[R02BILC] selected AP target logical={} apic={}",
+                    t.logical_id.index(),
+                    t.apic_id
+                );
+            }
+            if snapshot.is_empty() {
+                crate::serial_println!(
+                    "[R02BILC] no AP targets selected; BSP-only topology"
+                );
+                crate::serial_println!(
+                    "[R02BILC] target iteration complete attempts=0"
+                );
+                crate::serial_println!("[R02BILC] selected-target protocol passed");
+                return;
+            }
+            snapshot
+        }
+        Err(reason) => {
+            crate::serial_println!(
+                "[R02BILC] selected-target snapshot rejected reason={:?}; BSP-only before AP attempt",
+                reason
+            );
+            return;
+        }
+    };
+
+    // Builds with neither A.1 nor I.1 retain the historical fixed count.
+    #[cfg(all(
+        not(feature = "r02a1-topology-reconcile"),
+        not(feature = "r02b-i1-logical-topology")
+    ))]
     let legacy_boot_cpu_count = 4;
 
     // 1. Copy the 16-bit trampoline to physical 0x8000
@@ -815,9 +920,43 @@ pub fn boot_aps() {
         core::arch::asm!("mov {}, cr3", out(reg) pml4, options(nomem, nostack));
     }
 
-    // The compatibility gate retains the legacy numeric destinations, but limits
-    // them to the frozen dense logical topology (APs 1..selected_count).
-    for cpu_id in 1..legacy_boot_cpu_count {
+    // Materialize the AP boot list: (logical_index, apic_id).
+    // I.1 / bare: dense 1..count with topology or identity mapping.
+    // A.1-only: exact selected snapshot entries (sparse-safe).
+    let mut boot_buf = [(0u8, 0u32); 4];
+    let mut boot_n = 0usize;
+    #[cfg(all(
+        feature = "r02a1-topology-reconcile",
+        not(feature = "r02b-i1-logical-topology")
+    ))]
+    {
+        for t in a1_selected_targets.iter() {
+            boot_buf[boot_n] = (t.logical_id.index() as u8, t.apic_id);
+            boot_n += 1;
+        }
+    }
+    #[cfg(not(all(
+        feature = "r02a1-topology-reconcile",
+        not(feature = "r02b-i1-logical-topology")
+    )))]
+    {
+        for cpu_id in 1..legacy_boot_cpu_count {
+            boot_buf[boot_n] = (cpu_id as u8, cpu_id as u32);
+            boot_n += 1;
+        }
+    }
+    let boot_list = &boot_buf[..boot_n];
+
+    // The compatibility gate retains serial INIT/SIPI order; A.1-only iterates
+    // only selected logical targets from the snapshot (I.LC).
+    #[cfg(all(
+        feature = "r02a1-topology-reconcile",
+        not(feature = "r02b-i1-logical-topology")
+    ))]
+    let a1_attempt_total = boot_list.len();
+
+    for &(cpu_id_u8, list_apic_id) in boot_list {
+        let cpu_id = cpu_id_u8 as usize;
         crate::serial_println!("[SMP] Booting AP Core {}...", cpu_id);
         #[cfg(not(feature = "r02b-i2-bootstrap-slot"))]
         AP_BOOT_READY.store(false, Ordering::SeqCst);
@@ -837,7 +976,7 @@ pub fn boot_aps() {
             )
         };
         #[cfg(not(feature = "r02b-i1-logical-topology"))]
-        let (expected_apic_id, topology_epoch) = (cpu_id as u32, 1u64);
+        let (expected_apic_id, topology_epoch) = (list_apic_id, 1u64);
 
         #[cfg(feature = "r02b-i2-bootstrap-slot")]
         let attempt_epoch = AP_BOOTSTRAP_CONTROL
@@ -895,7 +1034,7 @@ pub fn boot_aps() {
         }
 
         #[cfg(feature = "r02a1-topology-reconcile")]
-        r02a1_note_init_sent(cpu_id as u32);
+        r02a1_note_init_sent(expected_apic_id);
 
         #[cfg(feature = "r02b-i2-bootstrap-slot")]
         AP_BOOTSTRAP_CONTROL
@@ -904,9 +1043,9 @@ pub fn boot_aps() {
 
         unsafe {
             // Initialize diagnostic flag to 0, then retain the legacy xAPIC
-            // targets and ICR values exactly.
+            // ICR values exactly. Destination is the selected target APIC ID.
             ((0x7000 + DIRECT_MAP_OFFSET) as *mut u8).write_volatile(0);
-            lapic_write(0x310, (cpu_id as u32) << 24);
+            lapic_write(0x310, expected_apic_id << 24);
             lapic_write(0x300, 0x00004500);
         }
         #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
@@ -925,8 +1064,8 @@ pub fn boot_aps() {
         delay_us(10_000);
 
         unsafe {
-            // First SIPI remains the legacy vector 0x08 at the legacy target.
-            lapic_write(0x310, (cpu_id as u32) << 24);
+            // First SIPI remains the legacy vector 0x08 at the selected APIC.
+            lapic_write(0x310, expected_apic_id << 24);
             lapic_write(0x300, 0x00004600 | 0x08);
         }
         #[cfg(feature = "r02b-i2-bootstrap-slot")]
@@ -934,14 +1073,14 @@ pub fn boot_aps() {
             .advance_bsp(ApBootstrapState::InitSent, ApBootstrapState::SipiSent)
             .expect("INIT slot must advance to SIPI");
         #[cfg(feature = "r02a1-topology-reconcile")]
-        r02a1_note_sipi_sent(cpu_id as u32);
+        r02a1_note_sipi_sent(expected_apic_id);
         #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
         wait_bootstrap_duration(bootstrap_clock, INIT_TO_SIPI_DELAY);
         #[cfg(not(feature = "r02b-i3a-bootstrap-deadline"))]
         delay_us(200);
 
         unsafe {
-            lapic_write(0x310, (cpu_id as u32) << 24);
+            lapic_write(0x310, expected_apic_id << 24);
             lapic_write(0x300, 0x00004600 | 0x08);
         }
         #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
@@ -1062,8 +1201,13 @@ pub fn boot_aps() {
             #[cfg(feature = "r02b-i2-bootstrap-slot")]
             #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
             panic!("[R02BI3A] post-INIT deadline timeout is terminal; slot quarantined");
-            #[cfg(not(feature = "r02b-i3a-bootstrap-deadline"))]
+            #[cfg(all(
+                feature = "r02b-i2-bootstrap-slot",
+                not(feature = "r02b-i3a-bootstrap-deadline")
+            ))]
             panic!("[R02BI2] post-INIT AP timeout is terminal; slot quarantined");
+            #[cfg(not(feature = "r02b-i2-bootstrap-slot"))]
+            panic!("[SMP] post-INIT AP timeout is terminal");
         } else {
             #[cfg(feature = "r02b-i2-bootstrap-slot")]
             if AP_BOOTSTRAP_CONTROL.observed_epoch() != attempt_epoch {
@@ -1081,6 +1225,18 @@ pub fn boot_aps() {
             );
             crate::serial_println!("[SMP] AP Core {} booted successfully.", cpu_id);
         }
+    }
+
+    #[cfg(all(
+        feature = "r02a1-topology-reconcile",
+        not(feature = "r02b-i1-logical-topology")
+    ))]
+    {
+        crate::serial_println!(
+            "[R02BILC] target iteration complete attempts={}",
+            a1_attempt_total
+        );
+        crate::serial_println!("[R02BILC] selected-target protocol passed");
     }
 }
 

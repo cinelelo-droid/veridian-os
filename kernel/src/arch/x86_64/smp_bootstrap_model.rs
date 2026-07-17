@@ -929,3 +929,178 @@ pub enum ModelError {
     UnsupportedIcrTarget,
     LogicalIdAlreadyClaimed,
 }
+
+// ---------------------------------------------------------------------------
+// R0.2B-I.LC: pure A.1 selected-target cardinality model
+// ---------------------------------------------------------------------------
+
+/// Sentinel matching runtime `R02A1_APIC_IDS` unset value.
+pub const A1_APIC_SENTINEL: u32 = u32::MAX;
+
+/// xAPIC destination field is 8 bits (ICR high).
+pub const XAPIC_ID_MAX: u32 = 0xff;
+
+/// Errors while materializing an immutable A.1 selected-AP target list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SelectedTargetError {
+    SnapshotNotConfigured,
+    MissingBsp,
+    MaskOutOfRange,
+    MissingApicIdentity,
+    DuplicateApicIdentity,
+    UnsupportedApicId,
+    InvalidLogicalId,
+    TargetCapacityExceeded,
+}
+
+/// One selected AP target (never the BSP).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SelectedApTarget {
+    pub logical_id: LogicalCpuId,
+    pub apic_id: u32,
+}
+
+/// Immutable, bounded list of AP targets derived from a selected mask + APIC table.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SelectedApTargets {
+    selected_mask: u8,
+    /// AP targets only (logical 0 never included), ordered by ascending logical ID.
+    entries: [Option<SelectedApTarget>; MAX_CPUS],
+    count: usize,
+}
+
+impl SelectedApTargets {
+    pub const fn selected_mask(self) -> u8 {
+        self.selected_mask
+    }
+
+    pub const fn count(self) -> usize {
+        self.count
+    }
+
+    pub const fn is_empty(self) -> bool {
+        self.count == 0
+    }
+
+    pub fn get(self, index: usize) -> Option<SelectedApTarget> {
+        if index < self.count {
+            self.entries[index]
+        } else {
+            None
+        }
+    }
+
+    pub fn iter(self) -> SelectedApTargetIter {
+        SelectedApTargetIter {
+            targets: self,
+            index: 0,
+        }
+    }
+
+    /// Logical IDs of AP targets in ascending order.
+    pub fn logical_ids(self) -> [Option<u8>; MAX_CPUS] {
+        let mut out = [None; MAX_CPUS];
+        for i in 0..self.count {
+            if let Some(t) = self.entries[i] {
+                out[i] = Some(t.logical_id.index() as u8);
+            }
+        }
+        out
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SelectedApTargetIter {
+    targets: SelectedApTargets,
+    index: usize,
+}
+
+impl Iterator for SelectedApTargetIter {
+    type Item = SelectedApTarget;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let item = self.targets.get(self.index)?;
+        self.index += 1;
+        Some(item)
+    }
+}
+
+/// Pure construction of the A.1 AP target list from a selected mask and APIC IDs.
+///
+/// Iteration is by logical ID bit test over `0..MAX_CPUS`, never by
+/// `1..count_ones()`. Logical 0 is required as BSP and is never an AP target.
+/// Unselected APIC slots may contain garbage and are ignored.
+pub fn selected_ap_targets(
+    selected_mask: u8,
+    apic_ids: &[u32; MAX_CPUS],
+) -> Result<SelectedApTargets, SelectedTargetError> {
+    // Bits outside the four-CPU capacity are illegal.
+    let capacity_mask: u8 = (1u8 << MAX_CPUS) - 1;
+    if selected_mask & !capacity_mask != 0 {
+        return Err(SelectedTargetError::MaskOutOfRange);
+    }
+    if selected_mask == 0 {
+        return Err(SelectedTargetError::SnapshotNotConfigured);
+    }
+    // BSP logical 0 must be selected.
+    if selected_mask & LogicalCpuId::BSP.bit() == 0 {
+        return Err(SelectedTargetError::MissingBsp);
+    }
+
+    let bsp_apic = apic_ids[LogicalCpuId::BSP.index()];
+    if bsp_apic == A1_APIC_SENTINEL {
+        return Err(SelectedTargetError::MissingApicIdentity);
+    }
+    if bsp_apic > XAPIC_ID_MAX {
+        return Err(SelectedTargetError::UnsupportedApicId);
+    }
+
+    let mut entries = [None; MAX_CPUS];
+    let mut count = 0usize;
+    // Track APIC IDs already claimed (BSP first).
+    let mut seen_apics = [A1_APIC_SENTINEL; MAX_CPUS];
+    let mut seen_count = 0usize;
+    seen_apics[0] = bsp_apic;
+    seen_count = 1;
+
+    // Iterate all logical IDs; test selected bits. Cardinality must not bound the range.
+    for raw in 1..MAX_CPUS {
+        let bit = 1u8 << raw;
+        if selected_mask & bit == 0 {
+            // Unselected APIC slots may hold garbage; ignore them.
+            continue;
+        }
+        let logical = LogicalCpuId::try_new(raw as u8)
+            .map_err(|_| SelectedTargetError::InvalidLogicalId)?;
+        let apic = apic_ids[raw];
+        if apic == A1_APIC_SENTINEL {
+            return Err(SelectedTargetError::MissingApicIdentity);
+        }
+        if apic > XAPIC_ID_MAX {
+            return Err(SelectedTargetError::UnsupportedApicId);
+        }
+        // Duplicate APIC (including vs BSP).
+        for i in 0..seen_count {
+            if seen_apics[i] == apic {
+                return Err(SelectedTargetError::DuplicateApicIdentity);
+            }
+        }
+        // Max AP targets is MAX_CPUS - 1 (BSP reserved).
+        if count >= MAX_CPUS - 1 || seen_count >= MAX_CPUS {
+            return Err(SelectedTargetError::TargetCapacityExceeded);
+        }
+        seen_apics[seen_count] = apic;
+        seen_count += 1;
+        entries[count] = Some(SelectedApTarget {
+            logical_id: logical,
+            apic_id: apic,
+        });
+        count += 1;
+    }
+
+    Ok(SelectedApTargets {
+        selected_mask,
+        entries,
+        count,
+    })
+}

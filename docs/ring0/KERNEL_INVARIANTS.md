@@ -261,3 +261,13 @@ ordered TSC and converts named INIT/SIPI and AP-progress windows to checked
 absolute deadlines. Missing clock capability is BSP-only before INIT; after
 INIT, expiry is terminal and quarantines the I.2 slot. No cross-core TSC
 synchronization, MADT selection, or online/TLB ownership is implied.
+
+## R0.2B-I.LC A.1 selected-target invariant
+
+When `r02a1-topology-reconcile` is enabled and `r02b-i1-logical-topology` is
+not, AP boot targets are exactly the non-BSP logical IDs whose bits are set in
+the A.1 selected mask after `r02a1_configure`, each resolved to its published
+APIC ID. Iteration is by bit test over logical indices, never by
+`1..count_ones()`. Unselected logical CPUs must receive zero payload, INIT,
+SIPI, and attempt markers. An invalid snapshot is BSP-only before any AP
+attempt.

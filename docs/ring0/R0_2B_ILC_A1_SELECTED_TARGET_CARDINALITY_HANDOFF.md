@@ -1,6 +1,6 @@
 # R0.2B-I.LC - A.1 selected-target cardinality corrective
 
-Status: **NOT STARTED - handoff only**
+Status: **IMPLEMENTED on branch `r02b-ilc-a1-cardinality` — target selection proven; full runtime close-out may depend on I.LD**
 
 ## Scope and diagnosis
 

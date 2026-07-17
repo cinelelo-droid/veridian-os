@@ -176,6 +176,14 @@ and 0x16 values cannot start an AP. After INIT, a late AP yields terminal
 quarantine rather than a retry or silent continuation. Ordered BSP reads give
 local deadline ordering only; they do not claim cross-core TSC synchronization.
 
+## R0.2B-I.LC selected-target boundary
+
+An A.1-only build must not INIT/SIPI a logical CPU that firmware did not place
+in the selected mask. Target authority is the published A.1 snapshot, not a
+literal four-CPU range and not a population-count iteration. Unselected
+logicals never receive payload preparation or IPIs; a missing/inconsistent
+snapshot remains BSP-only before any AP attempt.
+
 ## Limitações, decisões pendentes e atualização
 
 Faltam ownership de device, interrupt remapping, lifecycle vCPU e fault injection. Atualizar antes de cada capability privilegiada, device model ou alteração ABI.

@@ -4049,3 +4049,213 @@ mod r02bi3af_tsc_calibration {
         assert!(m.finalize_hpet_calibrated().is_err());
     }
 }
+
+// ---------------------------------------------------------------------------
+// R0.2B-I.LC: pure A.1 selected-target cardinality tests
+// ---------------------------------------------------------------------------
+#[cfg(test)]
+mod r02b_ilc_selected_targets {
+    use super::r02b_model::*;
+
+    fn ids(a0: u32, a1: u32, a2: u32, a3: u32) -> [u32; MAX_CPUS] {
+        [a0, a1, a2, a3]
+    }
+
+    fn dense_ids() -> [u32; MAX_CPUS] {
+        ids(0, 1, 2, 3)
+    }
+
+    #[test]
+    fn mask_0x1_yields_empty_ap_list() {
+        let t = selected_ap_targets(0x1, &dense_ids()).unwrap();
+        assert_eq!(t.selected_mask(), 0x1);
+        assert_eq!(t.count(), 0);
+        assert!(t.is_empty());
+        assert_eq!(t.logical_ids(), [None, None, None, None]);
+    }
+
+    #[test]
+    fn mask_0x3_yields_logical_1_only() {
+        let t = selected_ap_targets(0x3, &dense_ids()).unwrap();
+        assert_eq!(t.count(), 1);
+        let ap = t.get(0).unwrap();
+        assert_eq!(ap.logical_id.index(), 1);
+        assert_eq!(ap.apic_id, 1);
+        assert_eq!(t.logical_ids()[0], Some(1));
+    }
+
+    #[test]
+    fn mask_0xf_yields_logical_1_2_3() {
+        let t = selected_ap_targets(0xf, &dense_ids()).unwrap();
+        assert_eq!(t.count(), 3);
+        assert_eq!(t.get(0).unwrap().logical_id.index(), 1);
+        assert_eq!(t.get(1).unwrap().logical_id.index(), 2);
+        assert_eq!(t.get(2).unwrap().logical_id.index(), 3);
+    }
+
+    #[test]
+    fn sparse_0x5_yields_logical_2_never_1() {
+        // bits 0 and 2: BSP + logical 2
+        let apic = ids(0, 99, 2, 99); // garbage in unselected 1 and 3
+        let t = selected_ap_targets(0x5, &apic).unwrap();
+        assert_eq!(t.count(), 1);
+        assert_eq!(t.get(0).unwrap().logical_id.index(), 2);
+        assert_eq!(t.get(0).unwrap().apic_id, 2);
+        // never logical 1
+        for ap in t.iter() {
+            assert_ne!(ap.logical_id.index(), 1);
+        }
+    }
+
+    #[test]
+    fn sparse_0x9_yields_logical_3() {
+        let apic = ids(0, 77, 88, 3);
+        let t = selected_ap_targets(0x9, &apic).unwrap();
+        assert_eq!(t.count(), 1);
+        assert_eq!(t.get(0).unwrap().logical_id.index(), 3);
+        assert_eq!(t.get(0).unwrap().apic_id, 3);
+    }
+
+    #[test]
+    fn missing_bsp_rejected() {
+        assert_eq!(
+            selected_ap_targets(0x2, &dense_ids()),
+            Err(SelectedTargetError::MissingBsp)
+        );
+    }
+
+    #[test]
+    fn mask_zero_rejected() {
+        assert_eq!(
+            selected_ap_targets(0x0, &dense_ids()),
+            Err(SelectedTargetError::SnapshotNotConfigured)
+        );
+    }
+
+    #[test]
+    fn bits_outside_four_cpus_rejected() {
+        assert_eq!(
+            selected_ap_targets(0x11, &dense_ids()), // bit 4 set
+            Err(SelectedTargetError::MaskOutOfRange)
+        );
+    }
+
+    #[test]
+    fn apic_sentinel_rejected() {
+        let apic = ids(0, A1_APIC_SENTINEL, 2, 3);
+        assert_eq!(
+            selected_ap_targets(0x3, &apic),
+            Err(SelectedTargetError::MissingApicIdentity)
+        );
+    }
+
+    #[test]
+    fn duplicate_apic_ids_rejected() {
+        let apic = ids(0, 1, 1, 3);
+        assert_eq!(
+            selected_ap_targets(0x7, &apic),
+            Err(SelectedTargetError::DuplicateApicIdentity)
+        );
+    }
+
+    #[test]
+    fn duplicate_with_bsp_rejected() {
+        let apic = ids(0, 0, 2, 3);
+        assert_eq!(
+            selected_ap_targets(0x3, &apic),
+            Err(SelectedTargetError::DuplicateApicIdentity)
+        );
+    }
+
+    #[test]
+    fn apic_above_xapic_rejected() {
+        let apic = ids(0, 0x100, 2, 3);
+        assert_eq!(
+            selected_ap_targets(0x3, &apic),
+            Err(SelectedTargetError::UnsupportedApicId)
+        );
+    }
+
+    #[test]
+    fn targets_ordered_by_ascending_logical_id() {
+        // sparse 0b1101 = bits 0,2,3
+        let apic = ids(10, 99, 20, 30);
+        let t = selected_ap_targets(0xd, &apic).unwrap();
+        assert_eq!(t.count(), 2);
+        assert_eq!(t.get(0).unwrap().logical_id.index(), 2);
+        assert_eq!(t.get(1).unwrap().logical_id.index(), 3);
+    }
+
+    #[test]
+    fn cardinality_does_not_determine_iteration_range() {
+        // count_ones()==2 for both 0x3 and 0x5, but targets differ.
+        let a = selected_ap_targets(0x3, &dense_ids()).unwrap();
+        let b = selected_ap_targets(0x5, &ids(0, 99, 2, 99)).unwrap();
+        assert_eq!(a.count(), 1);
+        assert_eq!(b.count(), 1);
+        assert_eq!(a.get(0).unwrap().logical_id.index(), 1);
+        assert_eq!(b.get(0).unwrap().logical_id.index(), 2);
+        // Must not use 1..count_ones() which would both yield logical 1.
+        assert_ne!(
+            a.get(0).unwrap().logical_id.index(),
+            b.get(0).unwrap().logical_id.index()
+        );
+    }
+
+    #[test]
+    fn unselected_apic_garbage_ignored() {
+        let apic = ids(0, 0xDEAD, 2, 0xBEEF);
+        let t = selected_ap_targets(0x5, &apic).unwrap(); // only 0 and 2
+        assert_eq!(t.count(), 1);
+        assert_eq!(t.get(0).unwrap().apic_id, 2);
+    }
+
+    #[test]
+    fn selected_target_with_absent_apic_rejected() {
+        let apic = ids(0, 1, A1_APIC_SENTINEL, 3);
+        assert_eq!(
+            selected_ap_targets(0x7, &apic), // bits 0,1,2 — 2 is sentinel
+            Err(SelectedTargetError::MissingApicIdentity)
+        );
+    }
+
+    #[test]
+    fn snapshot_immutable_after_construction() {
+        let mut apic = dense_ids();
+        let t = selected_ap_targets(0x3, &apic).unwrap();
+        // Mutate source table after construction — snapshot must not change.
+        apic[1] = 99;
+        assert_eq!(t.get(0).unwrap().apic_id, 1);
+        assert_eq!(t.count(), 1);
+    }
+
+    #[test]
+    fn publication_order_model_apic_before_mask_bit() {
+        // Model of configure: store APIC Release then OR mask Release.
+        // Snapshot: Acquire mask then Acquire APIC for selected bits.
+        // If mask bit is set, the corresponding APIC must already be valid.
+        let apic = dense_ids();
+        let mask = 0xf;
+        // Simulate incomplete publication: bit set but APIC still sentinel.
+        let incomplete = ids(0, 1, A1_APIC_SENTINEL, 3);
+        assert!(selected_ap_targets(mask, &incomplete).is_err());
+        // Complete publication: all selected IDs valid.
+        assert!(selected_ap_targets(mask, &apic).is_ok());
+    }
+
+    #[test]
+    fn bsp_apic_sentinel_rejected_even_if_mask_has_bsp() {
+        let apic = ids(A1_APIC_SENTINEL, 1, 2, 3);
+        assert_eq!(
+            selected_ap_targets(0x1, &apic),
+            Err(SelectedTargetError::MissingApicIdentity)
+        );
+    }
+
+    #[test]
+    fn capacity_max_three_aps() {
+        let t = selected_ap_targets(0xf, &dense_ids()).unwrap();
+        assert_eq!(t.count(), 3);
+        assert!(t.get(3).is_none());
+    }
+}
