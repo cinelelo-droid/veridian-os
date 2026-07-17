@@ -7,6 +7,9 @@ pub mod bootstrap_deadline;
 pub mod bootstrap_slot;
 pub mod context;
 pub mod gdt;
+/// R0.2B-I.3A-R bounded post-INIT deadline trace (feature-gated).
+#[cfg(feature = "r02b-i3ar-deadline-trace")]
+pub mod i3ar_trace;
 #[cfg(feature = "hypervisor-common")]
 pub mod hypervisor;
 pub mod idt;

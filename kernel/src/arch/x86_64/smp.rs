@@ -364,19 +364,132 @@ fn state_reached(current: ApBootstrapState, expected: ApBootstrapState) -> bool 
     current as u32 >= expected as u32 && current as u32 <= ApBootstrapState::Online as u32
 }
 
+/// Context for I.3A-R trace records during a single serial AP wait.
+#[cfg(all(
+    feature = "r02b-i3a-bootstrap-deadline",
+    feature = "r02b-i3ar-deadline-trace"
+))]
+#[derive(Clone, Copy)]
+struct I3arWaitCtx {
+    logical_id: u8,
+    apic_id: u32,
+    epoch: u64,
+}
+
 #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
 fn wait_for_ap_stage(
     clock: BootstrapClock,
     expected: ApBootstrapState,
     duration: BootstrapDuration,
+    #[cfg(feature = "r02b-i3ar-deadline-trace")] ctx: I3arWaitCtx,
 ) -> bool {
+    #[cfg(feature = "r02b-i3ar-deadline-trace")]
+    {
+        use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+        use crate::arch::x86_64::i3ar_trace::{self, I3arTraceEvent};
+        let t0 = read_ordered_tsc();
+        i3ar_trace::record(
+            ctx.logical_id,
+            ctx.apic_id,
+            ctx.epoch,
+            I3arTraceEvent::WaitEntered,
+            expected as u8,
+            t0,
+            duration.micros(),
+        );
+    }
     let deadline = clock
         .deadline_after(duration)
         .expect("validated AP timeout must produce a deadline");
+    #[cfg(feature = "r02b-i3ar-deadline-trace")]
+    {
+        use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+        use crate::arch::x86_64::i3ar_trace::{self, I3arTraceEvent};
+        i3ar_trace::record(
+            ctx.logical_id,
+            ctx.apic_id,
+            ctx.epoch,
+            I3arTraceEvent::DeadlineCreated,
+            expected as u8,
+            deadline.start.0,
+            deadline.end.0,
+        );
+        crate::serial_println!(
+            "[R02BI3AR] deadline created target={} duration_us={} start_tsc={} deadline_tsc={} frequency_hz={}",
+            expected as u32,
+            duration.micros(),
+            deadline.start.0,
+            deadline.end.0,
+            clock.frequency_hz()
+        );
+    }
+    let mut last_stage = AP_BOOTSTRAP_CONTROL.state() as u8;
     while !state_reached(AP_BOOTSTRAP_CONTROL.state(), expected) && !clock.expired(deadline) {
+        let cur = AP_BOOTSTRAP_CONTROL.state();
+        #[cfg(feature = "r02b-i3ar-deadline-trace")]
+        {
+            let s = cur as u8;
+            if s != last_stage {
+                use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+                use crate::arch::x86_64::i3ar_trace::{self, I3arTraceEvent};
+                i3ar_trace::record(
+                    ctx.logical_id,
+                    ctx.apic_id,
+                    ctx.epoch,
+                    I3arTraceEvent::StageObserved,
+                    s,
+                    read_ordered_tsc(),
+                    0,
+                );
+                last_stage = s;
+            }
+        }
+        let _ = cur;
         core::hint::spin_loop();
     }
-    state_reached(AP_BOOTSTRAP_CONTROL.state(), expected)
+    // Mandatory final Acquire classification after normal loop exit.
+    #[cfg(feature = "r02b-i3ar-deadline-trace")]
+    {
+        use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+        use crate::arch::x86_64::i3ar_trace::{self, I3arTraceEvent};
+        i3ar_trace::record(
+            ctx.logical_id,
+            ctx.apic_id,
+            ctx.epoch,
+            I3arTraceEvent::FinalAcquireStarted,
+            expected as u8,
+            read_ordered_tsc(),
+            0,
+        );
+    }
+    let final_state = AP_BOOTSTRAP_CONTROL.state();
+    let ok = state_reached(final_state, expected);
+    #[cfg(feature = "r02b-i3ar-deadline-trace")]
+    {
+        use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+        use crate::arch::x86_64::i3ar_trace::{self, I3arTraceEvent};
+        i3ar_trace::record(
+            ctx.logical_id,
+            ctx.apic_id,
+            ctx.epoch,
+            I3arTraceEvent::FinalAcquireObserved,
+            final_state as u8,
+            read_ordered_tsc(),
+            ok as u64,
+        );
+        if !ok {
+            i3ar_trace::record(
+                ctx.logical_id,
+                ctx.apic_id,
+                ctx.epoch,
+                I3arTraceEvent::DeadlineExpired,
+                expected as u8,
+                read_ordered_tsc(),
+                final_state as u64,
+            );
+        }
+    }
+    ok
 }
 
 #[cfg(feature = "r02b-i1-logical-topology")]
@@ -1124,13 +1237,23 @@ pub fn boot_aps() {
                 (ApBootstrapState::Online, AP_ONLINE_TIMEOUT, "Online"),
             ];
             let mut failed = None;
+            #[cfg(feature = "r02b-i3ar-deadline-trace")]
+            let wait_ctx = I3arWaitCtx {
+                logical_id: logical.index() as u8,
+                apic_id: expected_apic_id,
+                epoch: attempt_epoch,
+            };
             for (state, duration, name) in stages {
                 #[cfg(feature = "r02b-i3a-fi-timeout-after-sipi")]
                 if matches!(state, ApBootstrapState::TrampolineEntered) {
                     failed = Some((name, duration));
                     break;
                 }
-                if !wait_for_ap_stage(bootstrap_clock, state, duration) {
+                #[cfg(feature = "r02b-i3ar-deadline-trace")]
+                let stage_ok = wait_for_ap_stage(bootstrap_clock, state, duration, wait_ctx);
+                #[cfg(not(feature = "r02b-i3ar-deadline-trace"))]
+                let stage_ok = wait_for_ap_stage(bootstrap_clock, state, duration);
+                if !stage_ok {
                     failed = Some((name, duration));
                     break;
                 }
@@ -1146,6 +1269,20 @@ pub fn boot_aps() {
                     duration.micros(),
                     duration.micros()
                 );
+                #[cfg(feature = "r02b-i3ar-deadline-trace")]
+                {
+                    use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+                    use crate::arch::x86_64::i3ar_trace::{self, I3arTraceEvent};
+                    i3ar_trace::record(
+                        logical.index() as u8,
+                        expected_apic_id,
+                        attempt_epoch,
+                        I3arTraceEvent::TerminalPublicationStarted,
+                        0,
+                        read_ordered_tsc(),
+                        0,
+                    );
+                }
                 true
             } else {
                 crate::serial_println!(
@@ -1192,6 +1329,33 @@ pub fn boot_aps() {
         if timed_out {
             #[cfg(feature = "r02b-i2-bootstrap-slot")]
             AP_BOOTSTRAP_CONTROL.fail_terminal(1);
+            #[cfg(all(
+                feature = "r02b-i3a-bootstrap-deadline",
+                feature = "r02b-i3ar-deadline-trace"
+            ))]
+            {
+                use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+                use crate::arch::x86_64::i3ar_trace::{self, I3arTraceEvent};
+                i3ar_trace::record(
+                    logical.index() as u8,
+                    expected_apic_id,
+                    attempt_epoch,
+                    I3arTraceEvent::TerminalPublished,
+                    AP_BOOTSTRAP_CONTROL.state() as u8,
+                    read_ordered_tsc(),
+                    1,
+                );
+                i3ar_trace::record(
+                    logical.index() as u8,
+                    expected_apic_id,
+                    attempt_epoch,
+                    I3arTraceEvent::NextApSuppressed,
+                    0,
+                    read_ordered_tsc(),
+                    0,
+                );
+                i3ar_trace::dump_serial();
+            }
             let diag = unsafe { ((0x7000 + DIRECT_MAP_OFFSET) as *const u8).read_volatile() };
             crate::serial_println!(
                 "[SMP] ERROR: Timeout booting AP Core {}! Diagnostic flag: {}",
@@ -1224,7 +1388,22 @@ pub fn boot_aps() {
                 AP_BOOTSTRAP_CONTROL.state()
             );
             crate::serial_println!("[SMP] AP Core {} booted successfully.", cpu_id);
+            #[cfg(all(
+                feature = "r02b-i3a-bootstrap-deadline",
+                feature = "r02b-i3ar-deadline-trace"
+            ))]
+            {
+                // Dump only after the last serial attempt completes successfully.
+                // Intermediate APs keep accumulating; dump at end of boot_aps.
+            }
         }
+    }
+    #[cfg(all(
+        feature = "r02b-i3a-bootstrap-deadline",
+        feature = "r02b-i3ar-deadline-trace"
+    ))]
+    {
+        crate::arch::x86_64::i3ar_trace::dump_serial();
     }
 
     #[cfg(all(
@@ -1377,12 +1556,28 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     #[cfg(feature = "r02a1-topology-reconcile")]
     r02a1_note_per_cpu_initialized(cpu_id as u32);
     #[cfg(feature = "r02b-i2-bootstrap-slot")]
-    AP_BOOTSTRAP_CONTROL
-        .advance_ap(
-            ApBootstrapState::RustEntered,
-            ApBootstrapState::PerCpuInitialized,
-        )
-        .expect("validated AP must publish per-CPU initialization once");
+    {
+        #[cfg(feature = "r02b-i3ar-deadline-trace")]
+        {
+            use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+            use crate::arch::x86_64::i3ar_trace::{self, I3arTraceEvent};
+            i3ar_trace::record(
+                cpu_id as u8,
+                0,
+                attempt_epoch,
+                I3arTraceEvent::PerCpuInitialized,
+                ApBootstrapState::PerCpuInitialized as u8,
+                read_ordered_tsc(),
+                0,
+            );
+        }
+        AP_BOOTSTRAP_CONTROL
+            .advance_ap(
+                ApBootstrapState::RustEntered,
+                ApBootstrapState::PerCpuInitialized,
+            )
+            .expect("validated AP must publish per-CPU initialization once");
+    }
 
     // Enable Local APIC
     unsafe {
@@ -1399,23 +1594,103 @@ pub extern "C" fn ap_start_64_rust() -> ! {
 
     // Initialize the core-local idle thread structure before enabling interrupts
     crate::sched::scheduler::init_ap_idle(cpu_id);
+    #[cfg(feature = "r02b-i3ar-deadline-trace")]
+    {
+        use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+        use crate::arch::x86_64::i3ar_trace::{self, I3arTraceEvent};
+        i3ar_trace::record(
+            cpu_id as u8,
+            0,
+            attempt_epoch,
+            I3arTraceEvent::SchedulerAdmission,
+            0,
+            read_ordered_tsc(),
+            1, // init_ap_idle pre-Online (diagnostic Commit A)
+        );
+    }
 
+    // Commit A: observe existing order (A.1 masks may precede I.2 Online CAS).
     #[cfg(feature = "r02a1-topology-reconcile")]
     r02a1_publish_scheduler_ready(cpu_id as u32);
+    #[cfg(all(feature = "r02a1-topology-reconcile", feature = "r02b-i3ar-deadline-trace"))]
+    {
+        use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+        use crate::arch::x86_64::i3ar_trace::{self, I3arTraceEvent};
+        i3ar_trace::record(
+            cpu_id as u8,
+            0,
+            attempt_epoch,
+            I3arTraceEvent::ReadyMaskUpdated,
+            R02a1Stage::SchedulerReady as u8,
+            read_ordered_tsc(),
+            0,
+        );
+        i3ar_trace::record(
+            cpu_id as u8,
+            0,
+            attempt_epoch,
+            I3arTraceEvent::OnlineMaskUpdated,
+            R02a1Stage::OnlinePublished as u8,
+            read_ordered_tsc(),
+            0,
+        );
+    }
     #[cfg(feature = "r02b-i2-bootstrap-slot")]
     {
-        AP_BOOTSTRAP_CONTROL
-            .advance_ap(
-                ApBootstrapState::PerCpuInitialized,
-                ApBootstrapState::SchedulerReady,
-            )
-            .expect("per-CPU AP must publish scheduler readiness once");
-        crate::serial_println!(
-            "[R02BI2] scheduler-ready published logical_id={} attempt_epoch={} state={:?}",
-            cpu_id,
-            attempt_epoch,
-            AP_BOOTSTRAP_CONTROL.state()
-        );
+        match AP_BOOTSTRAP_CONTROL.advance_ap(
+            ApBootstrapState::PerCpuInitialized,
+            ApBootstrapState::SchedulerReady,
+        ) {
+            Ok(()) => {
+                #[cfg(feature = "r02b-i3ar-deadline-trace")]
+                {
+                    use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+                    use crate::arch::x86_64::i3ar_trace::{self, I3arTraceEvent};
+                    i3ar_trace::record(
+                        cpu_id as u8,
+                        0,
+                        attempt_epoch,
+                        I3arTraceEvent::SchedulerReady,
+                        ApBootstrapState::SchedulerReady as u8,
+                        read_ordered_tsc(),
+                        0,
+                    );
+                }
+                crate::serial_println!(
+                    "[R02BI2] scheduler-ready published logical_id={} attempt_epoch={} state={:?}",
+                    cpu_id,
+                    attempt_epoch,
+                    AP_BOOTSTRAP_CONTROL.state()
+                );
+            }
+            Err(_) => {
+                #[cfg(feature = "r02b-i3ar-deadline-trace")]
+                {
+                    use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+                    use crate::arch::x86_64::i3ar_trace::{self, I3arTraceEvent};
+                    i3ar_trace::record(
+                        cpu_id as u8,
+                        0,
+                        attempt_epoch,
+                        I3arTraceEvent::LateTransitionRejected,
+                        AP_BOOTSTRAP_CONTROL.state() as u8,
+                        read_ordered_tsc(),
+                        ApBootstrapState::SchedulerReady as u64,
+                    );
+                    crate::serial_println!(
+                        "[R02BI3AR] late transition rejected logical={} from=PerCpuInitialized to=SchedulerReady state={:?}",
+                        cpu_id,
+                        AP_BOOTSTRAP_CONTROL.state()
+                    );
+                }
+                #[cfg(not(feature = "r02b-i3ar-deadline-trace"))]
+                panic!("per-CPU AP must publish scheduler readiness once");
+                #[cfg(feature = "r02b-i3ar-deadline-trace")]
+                loop {
+                    core::hint::spin_loop();
+                }
+            }
+        }
     }
 
     // Enable hardware interrupts locally
@@ -1433,9 +1708,97 @@ pub extern "C" fn ap_start_64_rust() -> ! {
         core::hint::spin_loop();
     }
     #[cfg(feature = "r02b-i2-bootstrap-slot")]
-    AP_BOOTSTRAP_CONTROL
-        .advance_ap(ApBootstrapState::SchedulerReady, ApBootstrapState::Online)
-        .expect("scheduler-ready AP must be the only publisher of Online");
+    {
+        #[cfg(feature = "r02b-i3ar-deadline-trace")]
+        {
+            use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+            use crate::arch::x86_64::i3ar_trace::{self, I3arTraceEvent};
+            i3ar_trace::record(
+                cpu_id as u8,
+                0,
+                attempt_epoch,
+                I3arTraceEvent::OnlineAttempted,
+                ApBootstrapState::SchedulerReady as u8,
+                read_ordered_tsc(),
+                0,
+            );
+            crate::serial_println!(
+                "[R02BI3AR] OnlineAttempted logical={} epoch={}",
+                cpu_id,
+                attempt_epoch
+            );
+        }
+        match AP_BOOTSTRAP_CONTROL
+            .advance_ap(ApBootstrapState::SchedulerReady, ApBootstrapState::Online)
+        {
+            Ok(()) => {
+                #[cfg(feature = "r02b-i3ar-deadline-trace")]
+                {
+                    use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+                    use crate::arch::x86_64::i3ar_trace::{self, I3arTraceEvent};
+                    i3ar_trace::record(
+                        cpu_id as u8,
+                        0,
+                        attempt_epoch,
+                        I3arTraceEvent::OnlineCasAccepted,
+                        ApBootstrapState::Online as u8,
+                        read_ordered_tsc(),
+                        0,
+                    );
+                    crate::serial_println!(
+                        "[R02BI3AR] OnlineCasAccepted logical={} epoch={}",
+                        cpu_id,
+                        attempt_epoch
+                    );
+                    crate::serial_println!(
+                        "[R02BI3AR] AP transition accepted stage=Online logical={}",
+                        cpu_id
+                    );
+                }
+            }
+            Err(_) => {
+                #[cfg(feature = "r02b-i3ar-deadline-trace")]
+                {
+                    use crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc;
+                    use crate::arch::x86_64::i3ar_trace::{self, I3arTraceEvent};
+                    i3ar_trace::record(
+                        cpu_id as u8,
+                        0,
+                        attempt_epoch,
+                        I3arTraceEvent::OnlineCasRejected,
+                        AP_BOOTSTRAP_CONTROL.state() as u8,
+                        read_ordered_tsc(),
+                        0,
+                    );
+                    i3ar_trace::record(
+                        cpu_id as u8,
+                        0,
+                        attempt_epoch,
+                        I3arTraceEvent::LateTransitionRejected,
+                        AP_BOOTSTRAP_CONTROL.state() as u8,
+                        read_ordered_tsc(),
+                        ApBootstrapState::Online as u64,
+                    );
+                    crate::serial_println!(
+                        "[R02BI3AR] OnlineCasRejected logical={} state={:?}",
+                        cpu_id,
+                        AP_BOOTSTRAP_CONTROL.state()
+                    );
+                    crate::serial_println!(
+                        "[R02BI3AR] late transition rejected logical={} target=Online state={:?}",
+                        cpu_id,
+                        AP_BOOTSTRAP_CONTROL.state()
+                    );
+                }
+                #[cfg(not(feature = "r02b-i3ar-deadline-trace"))]
+                panic!("scheduler-ready AP must be the only publisher of Online");
+                #[cfg(feature = "r02b-i3ar-deadline-trace")]
+                loop {
+                    core::hint::spin_loop();
+                }
+            }
+        }
+    }
 
     // Enter core scheduler loop
     crate::sched::scheduler::ap_idle_loop(cpu_id);

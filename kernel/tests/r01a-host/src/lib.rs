@@ -4259,3 +4259,68 @@ mod r02b_ilc_selected_targets {
         assert!(t.get(3).is_none());
     }
 }
+
+#[cfg(test)]
+mod r02b_i3ar_deadline_math {
+    // Pure helpers mirrored from i3ar_trace (path-import avoids freestanding cfg).
+    fn ticks_for_duration_us(frequency_hz: u64, duration_us: u64) -> Option<u64> {
+        if frequency_hz == 0 || duration_us == 0 {
+            return None;
+        }
+        frequency_hz
+            .checked_mul(duration_us)?
+            .checked_div(1_000_000)
+            .filter(|t| *t != 0)
+    }
+    fn deadline_end_tsc(start_tsc: u64, ticks: u64) -> Option<u64> {
+        start_tsc.checked_add(ticks)
+    }
+    const fn expired_at(now_tsc: u64, end_tsc: u64) -> bool {
+        now_tsc >= end_tsc
+    }
+
+    #[test]
+    fn two_fifty_ms_at_3_7ghz() {
+        let t = ticks_for_duration_us(3_700_000_000, 250_000).unwrap();
+        assert_eq!(t, 3_700_000_000 / 4); // 250ms = 1/4 s
+    }
+
+    #[test]
+    fn before_at_after_limit() {
+        let start = 1000u64;
+        let ticks = 100u64;
+        let end = deadline_end_tsc(start, ticks).unwrap();
+        assert!(!expired_at(start + 99, end));
+        assert!(expired_at(end, end));
+        assert!(expired_at(end + 1, end));
+    }
+
+    #[test]
+    fn overflow_and_zero_ticks_rejected() {
+        assert!(ticks_for_duration_us(0, 250_000).is_none());
+        assert!(ticks_for_duration_us(1, 0).is_none());
+        // tiny duration at low freq may round to 0
+        assert!(ticks_for_duration_us(1, 1).is_none());
+        assert!(deadline_end_tsc(u64::MAX, 1).is_none());
+    }
+
+    #[test]
+    fn positive_duration_never_zero_ticks_when_freq_sufficient() {
+        let t = ticks_for_duration_us(1_000_000, 1).unwrap();
+        assert_eq!(t, 1);
+    }
+
+    #[test]
+    fn stage_windows_independent() {
+        // Each stage starts its own deadline; prior elapsed does not reduce next.
+        let f = 2_000_000_000u64;
+        let d = 250_000u64;
+        let t = ticks_for_duration_us(f, d).unwrap();
+        let s1 = 10_000u64;
+        let e1 = deadline_end_tsc(s1, t).unwrap();
+        let s2 = e1 + 5; // next stage starts after previous end
+        let e2 = deadline_end_tsc(s2, t).unwrap();
+        assert_eq!(e2 - s2, t);
+        assert_eq!(e1 - s1, t);
+    }
+}
