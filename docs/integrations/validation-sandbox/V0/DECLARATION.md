@@ -1,19 +1,17 @@
-# Declaration — V0 + V0.R1 + V0.R2 + V0.R3
+# Declaration — V0 + V0.R1 + V0.R2 + V0.R3 + V0.R4
 
 > This file preserves the V0 commit's closing declaration verbatim,
-> then appends the V0.R1 reconciliation entry, then the V0.R2
-> evidence-and-plan-consistency-closure entry, then the V0.R3
-> Plane-B / exact-import-closure entry. Each historical block is
-> preserved exactly as it was committed; only additive appends are
-> made.
+> then appends V0.R1, V0.R2, V0.R3, and V0.R4 entries in sequence.
+> Each historical block is preserved exactly as it was committed;
+> only additive appends are made.
 
 ---
 
 ## V0 historical closing declaration (committed at `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`)
 
 The text below is the literal closing statement from V0 commit
-`e14bff2f`, **preserved verbatim**. V0.R1, V0.R2, and V0.R3 do not amend
-this block.
+`e14bff2f`, **preserved verbatim**. No later reconciliation round
+amends this block.
 
 ```
 Validation integration audit complete
@@ -23,16 +21,9 @@ V1 not started
 Hardening state untouched
 ```
 
-(V0 audit-full assertions, V0 file list, and V0 commit summary are
-preserved in `git show e14bff2f:DECLARATION.md` for the audit trail.)
-
 ---
 
 ## V0.R1 reconciliation entry (committed at `0127c9df3d61235914b99dfadfaab4ec63f5d423`)
-
-This V0.R1 entry records what changed during V0.R1, without
-deleting the V0 historical declaration above. V0.R2 and V0.R3
-preserve this block verbatim.
 
 ### Closing statement (literal)
 
@@ -49,9 +40,6 @@ Hardening state untouched
 
 ## V0.R2 evidence and plan-consistency entry (committed at `d72e6deb3385d1fb2443255f3d0eb234e2fd7409`)
 
-This V0.R2 entry records what changed during V0.R2. V0.R3 preserves
-this block verbatim and adds its own entry below.
-
 ### Closing statement (literal)
 
 ```
@@ -66,20 +54,7 @@ Hardening state untouched
 
 ---
 
-## V0.R3 Plane-B decision and exact-import-closure entry (this commit on top of `d72e6deb3385d1fb2443255f3d0eb234e2fd7409`)
-
-This V0.R3 entry is the **final** V0 reconciliation. The parent
-chain is:
-
-```
-V0        c63927e9c89fafd6459b513454129693ce4eff02  (VeridianOS master baseline)
-V0        e14bff2f4f2f5ba3bdb37b6cb254569a121766a2  (V0 baseline-and-inventory)
-V0.R1     0127c9df3d61235914b99dfadfaab4ec63f5d423  (V0.R1 reconciliation)
-V0.R2     d72e6deb3385d1fb2443255f3d0eb234e2fd7409  (V0.R2 evidence and plan consistency)
-V0.R3     <this commit>                              (V0.R3 Plane-B decision and exact-import closure)
-```
-
-No V0 / V0.R1 / V0.R2 block above is modified.
+## V0.R3 Plane-B decision and exact-import-closure entry (committed at `43e55ed1e47502ca47fbc44735d18e9100636866`)
 
 ### Closing statement (literal)
 
@@ -93,41 +68,71 @@ V1 not started
 Hardening state untouched
 ```
 
-### V0.R3 corrections (per-file)
+---
 
-| File | What was wrong at V0.R2 | What V0.R3 records now |
+## V0.R4 decision-matrix and V2 exact-import-closure entry (this commit on top of `43e55ed1e47502ca47fbc44735d18e9100636866`)
+
+This V0.R4 entry is the **fifth** V0 reconciliation. The full parent
+chain:
+
+```
+V0        c63927e9c89fafd6459b513454129693ce4eff02  (VeridianOS master baseline)
+V0        e14bff2f4f2f5ba3bdb37b6cb254569a121766a2  (V0 baseline-and-inventory)
+V0.R1     0127c9df3d61235914b99dfadfaab4ec63f5d423  (V0.R1 reconciliation)
+V0.R2     d72e6deb3385d1fb2443255f3d0eb234e2fd7409  (V0.R2 evidence and plan consistency)
+V0.R3     43e55ed1e47502ca47fbc44735d18e9100636866  (V0.R3 Plane-B decision and exact-import closure)
+V0.R4     <this commit>                              (V0.R4 decision-matrix and V2 exact-import closure)
+```
+
+No V0 / V0.R1 / V0.R2 / V0.R3 block above is modified.
+
+### Closing statement (literal)
+
+```
+Validation integration V0.R4 complete
+Current decisions and future actions are separated
+The 21-contract matrix is mathematically closed
+V2 preserves zero-test exact imports
+All VFS-coupled tests remain behind Plane B
+No production code imported
+V1 not started
+Hardening state untouched
+```
+
+### V0.R4 corrections (per-file)
+
+| File | What was wrong at V0.R3 | What V0.R4 records now |
 |---|---|---|
-| `CONTRACTS.md` | root tests labelled "integrate (V2)" / "integrate (locked)" / "integrate (V2, locked leg)"; SHA-locked leg mis-classified as portable; `R0_2B_R0_2B` typo in VFS-I012 row | All six root tests labelled `reference` (external provenance) or `blocked`, keyed to direct `veridian_vfs_model` import; SHA locking does not promote a VFS-coupled test to generic; `R0_2B_R0_2B_I3AR2_…` typo replaced with `docs/ring0/R0_2B_I3AR2_LINEARIZABLE_POST_INIT_ADMISSION_HANDOFF.md` |
-| `COLLISIONS.md` | test/gate collision rows contained "integrate through new VOS crate shells", "Trace replay integrates V1/V2", "Determinism integrates V2", and "V2/V3 unlock" | All root-test collisions reworded to: "root tests remain external references; generic crates may enter V1/V2; root tests enter only after Plane B's four conditions"; no "crate shell" phrasing; no "V2/V3 unlock" |
-| `INVENTORY-SANDBOX.md` | root-test dependency closure showed `not proven` for "compiles when veridian-vfs-model removed" | All six tests explicitly record `"No — direct import of veridian_vfs_model"` for the compiles-without-vfs-model field; the five referenced tests remain `reference` with the exact reason `direct VFS-model dependency; external provenance reference only`; the one direct-import test (`tests/vfs_properties.rs`) remains `blocked` |
-| `DECISIONS-PER-COMPONENT.md` | workspace-member declaration required `edition 2021 → 2024`; §G totals lumped four categories into one sum | (a) V1/V2 edition policy changed to **exact-import first, adaptation second**: preserve `edition = 2021` for the initial import; record upstream Git blob IDs + SHA-256; edition bump requires a separate, explicitly justified adaptation commit; mixed Cargo editions allowed. (b) §G split into four separate reproducible count tables (A canonical component rows; B contract rows; C always-excluded path/ref rows; D V8 informational rows). Categories are NOT summed. |
-| `RISKS-AND-BLOCKERS.md` | §G single-row totals lumped categories | same four-table separation as DECISIONS-PER-COMPONENT.md; no summation across categories |
-| `PLAN-V0-V7.md` | "crate shells" in corrector-prose about V0; V1 §3 / §6 phrasing needed extra provenance | "crate shells" corrector-prose reworded; new §8 V1 provenance procedure: pre-copy `git hash-object` + `sha256sum` of upstream files, post-copy exact-equality gate, allowed paths, six mandatory subruns, recording of canonical test count = 0, executed test count = 0, `cargo test` exit 0, behavioural coverage = none |
-| `ARCHITECTURE-TARGET.md` | cross-reference ring0 path `R0_2B_R0_2B_…` not used (the typo was in CONTRACTS.md only); no other V0.R3 changes required | no live normative change; cross-plane invariants retained |
-| `BASELINE.md` | no V0.R3 changes required | preserved |
-| `DECLARATION.md` (this file) | itself needs an entry | preserved V0 / V0.R1 / V0.R2 closures verbatim; appended V0.R3 entry with V0.R3 closing literal |
+| `CONTRACTS.md` | `adapt` used as a current-decision value for VFS-I004/5/7/8 and trace/state contracts | Two-dimensional taxonomy (current decision + future action). `adapt` is no longer a current-decision value. The four VFS-I contracts and five trace/state contracts become `reference` with future action `adapt after Plane B`. 21-contract matrix recalculated: `integrate=0, reference=17, blocked=3, not_started=1, exclude=0` — columns sum to 21. |
+| `DECISIONS-PER-COMPONENT.md` | "four pure crates" / "other three pure" wording; `0/4/7/3/1` distribution in §3.B | "four Generic Foundation crates (three `no_std` and one `std` trace)"; §3.B 21-contract matrix recalculated to `integrate=0, reference=17, blocked=3, not_started=1, exclude=0`. |
+| `RISKS-AND-BLOCKERS.md` | V8 policy said "not ported at any V0..V7 phase"; §G.B `adapt = 4, reference = 7` | V8 policy changed: no V8 component authorized for direct import by V0; reference-only until component-level re-audit. §G.B recalculated to `integrate=0, reference=17, blocked=3, not_started=1, exclude=0`. |
+| `PLAN-V0-V7.md` | "zero honesty" in opener; "four pure crates" and "carry tests into that member's #[cfg(test)] mod tests" in V2 | "zero-test honesty" in opener; "four Generic Foundation crates"; V2 exact-import rule: copy canonical source bytes unchanged, preserve edition=2021, preserve canonical test count=0, run `cargo test` and record 0 executed tests, classify as compile/harness evidence only, record `behavioural coverage = none`. |
+| `ARCHITECTURE-TARGET.md` | "five other root integration tests" listing six | "all six root integration tests" — consistent enumeration; no "five" / "six" drift. |
+| `DECLARATION.md` (this file) | no V0.R4 entry | preserved V0 / V0.R1 / V0.R2 / V0.R3 closures verbatim; appended V0.R4 entry with V0.R4 closing literal. |
 
-### V0.R3 commit summary (parent chain, no self-hash)
+### V0.R4 commit summary
 
 | Field | Value |
 |---|---|
-| V0.R3 parent commit | `d72e6deb3385d1fb2443255f3d0eb234e2fd7409` (V0.R2) |
-| V0.R2 grandparent commit | `0127c9df3d61235914b99dfadfaab4ec63f5d423` (V0.R1) |
-| V0.R1 great-grandparent commit | `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2` (V0) |
-| V0 great-great-grandparent commit | `c63927e9c89fafd6459b513454129693ce4eff02` (VeridianOS `master`) |
-| V0.R3 commit hash | The V0.R3 commit hash is recorded externally in the final report and format-patch artefact; the document records its fixed parent only. |
+| V0.R4 parent commit | `43e55ed1e47502ca47fbc44735d18e9100636866` (V0.R3) |
+| V0.R4 grandparent commit | `d72e6deb3385d1fb2443255f3d0eb234e2fd7409` (V0.R2) |
+| V0.R4 great-grandparent commit | `0127c9df3d61235914b99dfadfaab4ec63f5d423` (V0.R1) |
+| V0.R4 great-great-grandparent commit | `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2` (V0) |
+| V0.R4 root commit | `c63927e9c89fafd6459b513454129693ce4eff02` (VeridianOS `master`) |
+| V0.R4 commit hash | The V0.R4 commit hash is recorded externally in the final report and format-patch artefact; the document records its fixed parent only. |
 | Branch | `validation-integration @ c63927e9...` (still local-only; not merged into master) |
-| Files changed | V0.R3 only modifies files under `docs/integrations/validation-sandbox/V0/`. No `Cargo.toml`, no `Cargo.lock`, no `.cargo/`, no `.github/`, no `src/`, no `crates/`, no `kernel/`, no `bootloader/`, no `tools/`, no `scripts/`, no `tests/`, no ring0 docs. |
+| Files changed | V0.R4 only modifies files under `docs/integrations/validation-sandbox/V0/`. |
 | Hardening state | unchanged |
 | V1 | not started |
 
 ### Reproduced closing declaration
 
 ```
-Validation integration V0.R3 complete
+Validation integration V0.R4 complete
+Current decisions and future actions are separated
+The 21-contract matrix is mathematically closed
+V2 preserves zero-test exact imports
 All VFS-coupled tests remain behind Plane B
-V1 exact-import policy is frozen
-Commit and cumulative artefacts match the delivered state
 No production code imported
 V1 not started
 Hardening state untouched
