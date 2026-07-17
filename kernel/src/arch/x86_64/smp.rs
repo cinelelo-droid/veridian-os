@@ -391,6 +391,8 @@ fn wait_for_ap_stage(
         return true;
     }
     // Expiry authorizes a CAS race — not an isolated final-Acquire win.
+    // Classification only here; post-decision serial markers are emitted by
+    // the BSP attempt owner after OnlineCommitted or terminal.
     let epoch = AP_BOOTSTRAP_CONTROL.published_epoch();
     use crate::arch::x86_64::bootstrap_authority::DeadlineArbitration;
     match AP_BOOTSTRAP_CONTROL.arbitrate_deadline_expiry(epoch, expected) {
@@ -1067,6 +1069,7 @@ pub fn boot_aps() {
                 "[R02BI1] legacy bootstrap compatibility checked compatibility={:?}; BSP-only",
                 compatibility
             );
+            r02bi3ar2_emit_final_online_mask();
             return;
         }
         Err(error) => {
@@ -1074,6 +1077,7 @@ pub fn boot_aps() {
                 "[R02BI1] frozen topology unavailable error={:?}; BSP-only",
                 error
             );
+            r02bi3ar2_emit_final_online_mask();
             return;
         }
     };
@@ -1438,6 +1442,19 @@ pub fn boot_aps() {
                 not(feature = "r02b-i3a-bootstrap-deadline")
             ))]
             AP_BOOTSTRAP_CONTROL.fail_terminal(1);
+            #[cfg(feature = "r02b-i2-bootstrap-slot")]
+            {
+                let previous = AP_BOOTSTRAP_CONTROL
+                    .observe()
+                    .map(|o| o.state.name())
+                    .unwrap_or("unknown");
+                crate::serial_println!(
+                    "[R02BI3AR2] BSP terminal arbitration won logical={} epoch={} previous={}",
+                    logical.index(),
+                    attempt_epoch,
+                    previous
+                );
+            }
             let diag = unsafe { ((0x7000 + DIRECT_MAP_OFFSET) as *const u8).read_volatile() };
             crate::serial_println!(
                 "[SMP] ERROR: Timeout booting AP Core {}! Diagnostic flag: {}",
@@ -1465,6 +1482,11 @@ pub fn boot_aps() {
                     AP_BOOTSTRAP_CONTROL.fail_terminal(2);
                     panic!("[R02BI2] AP online acknowledgment used stale attempt epoch");
                 }
+                crate::serial_println!(
+                    "[R02BI3AR2] AP Online arbitration won logical={} epoch={}",
+                    logical.index(),
+                    attempt_epoch
+                );
                 // Authorization won: complete remaining A.1/TLB/commit steps.
                 // No new deadline; bounded helping only.
                 if AP_BOOTSTRAP_CONTROL.is_online_authorized_or_later()
@@ -1486,6 +1508,21 @@ pub fn boot_aps() {
                 }
                 crate::serial_println!(
                     "[R02BI3AR2] Online commit completed logical={} epoch={}",
+                    logical.index(),
+                    attempt_epoch
+                );
+                #[cfg(feature = "r02a1-topology-reconcile")]
+                {
+                    let masks = r02a1_masks();
+                    crate::serial_println!(
+                        "[R02BI3AR2] online mask updated logical={} epoch={} mask={:#x}",
+                        logical.index(),
+                        attempt_epoch,
+                        masks.online
+                    );
+                }
+                crate::serial_println!(
+                    "[R02BI3AR2] AP deadline honored logical={} epoch={} target=OnlineAuthorized",
                     logical.index(),
                     attempt_epoch
                 );
@@ -1513,7 +1550,31 @@ pub fn boot_aps() {
         );
         crate::serial_println!("[R02BILC] selected-target protocol passed");
     }
+
+    r02bi3ar2_emit_final_online_mask();
 }
+
+/// Post-decision final online mask evidence (exactly one marker per boot).
+#[cfg(all(
+    feature = "r02b-i2-bootstrap-slot",
+    feature = "r02a1-topology-reconcile"
+))]
+fn r02bi3ar2_emit_final_online_mask() {
+    let masks = r02a1_masks();
+    let online = masks.online;
+    let expected_aps = online.count_ones().saturating_sub(1);
+    crate::serial_println!(
+        "[R02BI3AR2] final online mask mask={:#x} expected_aps={}",
+        online,
+        expected_aps
+    );
+}
+
+#[cfg(not(all(
+    feature = "r02b-i2-bootstrap-slot",
+    feature = "r02a1-topology-reconcile"
+)))]
+fn r02bi3ar2_emit_final_online_mask() {}
 
 #[cfg(feature = "r02b-i2-bootstrap-slot")]
 fn trampoline_payload_ptr() -> *const crate::arch::x86_64::bootstrap_slot::ApBootstrapPayload {
