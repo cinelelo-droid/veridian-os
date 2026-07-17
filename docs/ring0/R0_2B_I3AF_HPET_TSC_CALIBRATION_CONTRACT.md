@@ -7,6 +7,12 @@ isolated CPUID-only I.3A profile remains BLOCKED-EXTERNAL there because CPUID
 0x15/0x16 are absent. The separate historical `LegacyBootstrapDeadline` timeout
 is tracked by R0.2B-I.LD and is not evidence against this calibration contract.
 
+The later current-tip `PerCpuInitialized` production timeout is not a
+calibration-source regression: HPET calibration and restore complete first. It
+is owned by the separate I.3A-R post-INIT reliability corrective, which must
+revalidate terminal containment and production runtime evidence before I.3B;
+it does not reopen CPUID priority, HPET calibration arithmetic, or F.0E.
+
 ## Goal
 
 Publish `BootstrapClock::InvariantTsc` with a measured frequency when CPUID

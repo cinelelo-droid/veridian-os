@@ -229,6 +229,10 @@ invariant-TSC provider in I.3A-F. The isolated CPUID-only profile remains
 backend capability gap, not a failure of the closed I.3A-F path. The retained
 evidence is `R0_2B_I3A_KVM_EXTERNAL_VALIDATION.md`.
 
+Current production revalidation found a separate post-INIT reliability problem
+at `PerCpuInitialized`; it is owned by I.3A-R and does not reopen I.3A-F
+frequency-source selection or authorize I.3B.
+
 I.3B is not part of I.3A and remains not authorized.
 
 ## R0.2B-I.3A-F.0: HPET prerequisite
@@ -290,6 +294,16 @@ A.1 exact historical smp=4 runtime: VALIDATION-ENVIRONMENT-LIMITATION under
 I.LD.2; not a production blocker
 ```
 
+## R0.2B-I.3A-R: post-INIT architectural deadline reliability corrective (NOT STARTED)
+
+The current production I.3A-F runtime is not stable at `-smp 2/4`: it can
+terminally time out at `PerCpuInitialized` and observe late AP Online
+publication. I.3A-R is the required diagnostic and containment corrective;
+it must establish deadline anchoring/observation, strict late-publication
+rejection, and a green modern regression matrix without increasing 250 ms to
+mask the backend. Handoff:
+`R0_2B_I3AR_POST_INIT_DEADLINE_RELIABILITY_HANDOFF.md`.
+
 ## R0.2B-I.3B (NOT STARTED / not authorized)
 
 I.3B must not start until I.3A-F remains green on its accepted matrix and the
@@ -300,6 +314,7 @@ by composing I.3A-F into a legacy feature set.
 
 The current entry-gate review is **B — blocked**:
 `R0_2B_I3B_ENTRY_GATE_REVIEW.md` records reproducible modern I.3A-F
-post-INIT failures at `PerCpuInitialized` and the remaining dense
-`legacy_boot_cpu_count` target list in the modern branch. These are production
-gate failures, distinct from I.LD historical validation limitations.
+post-INIT failures at `PerCpuInitialized`. I.3A-R must close first. The dense
+`legacy_boot_cpu_count` list is intentional I.1 compatibility debt and the
+central implementation objective of I.3B, not a pre-I.3B blocker. This remains
+distinct from I.LD historical validation limitations.

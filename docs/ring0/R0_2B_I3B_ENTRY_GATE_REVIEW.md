@@ -45,12 +45,14 @@ This root supplies selected MADT topology, `LogicalCpuId`, slot/epoch,
 full-width payload, architectural deadlines, and calibrated invariant TSC. It
 selects the clock before an attempt and restores HPET before INIT.
 
-It nevertheless fails the entry condition. In `smp.rs`, the I.1 branch still
-computes `legacy_boot_cpu_count` and materializes a dense
+The current implementation intentionally retains I.1 compatibility debt. In
+`smp.rs`, the I.1 branch computes `legacy_boot_cpu_count` and materializes a dense
 `for cpu_id in 1..legacy_boot_cpu_count` list. APIC identity is only resolved
 from `FrozenCpuTopology` later at the payload/ICR boundary. Therefore the
-modern path still retains fixed logical targets `1,2,3`; I.LC does not affect
-it because I.LC is cfg-limited to A.1-only builds.
+modern path retains fixed logical targets `1,2,3`; I.LC does not affect it
+because I.LC is cfg-limited to A.1-only builds. This is the central intended
+implementation scope of I.3B, not an I.3B entry prerequisite and not a reason
+to create a separate target-list phase.
 
 ## 4. I.3A-F representative matrix
 
@@ -103,11 +105,12 @@ clean. No functional source code was changed.
 | Profile | Modern I.3A-F, `-smp 2` twice and `-smp 4` |
 | First divergent marker | `bootstrap timeout classified ... stage=PerCpuInitialized ... deadline_us=250000` |
 | Classification | Reproducible production bootstrap timeout, not an I.LD historical timeout. |
-| Independent failure | `boot_aps` retains `legacy_boot_cpu_count` and dense fixed logical targets. |
-| Required correction | Establish a topology-driven modern target list and stable production I.3A-F/fault matrix. Do not increase 250 ms to mask this result. |
+| Actual blocker | Reproducible modern I.3A-F post-INIT timeout and insufficient late-Online containment evidence. |
+| Corrective prerequisite | Close I.3A-R with stable production I.3A-F/fault matrix. Do not increase 250 ms to mask this result. |
 
 ## 12. I.3B handoff
 
 No I.3B handoff was created because decision A was not reached. A future review
-must pass I.3A-F `-smp 1/2/4`, a strict no-late-Online post-INIT fault,
-R0.1C.2/R0.1D/R0.1E production runs, and the frozen-topology target-list gate.
+must pass I.3A-R: I.3A-F `-smp 1/2/4`, strict no-late-Online post-INIT faults,
+and R0.1C.2/R0.1D/R0.1E production runs. The frozen-topology target list then
+becomes the implementation objective of I.3B rather than a pre-entry gate.
