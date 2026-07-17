@@ -1,345 +1,212 @@
-# V0–V7 Plan
+# Plan V0–V7 — V0.R1
 
-> Phase-by-phase roadmap for the Validation Sandbox integration into
-> VeridianOS. Each phase has its own gate, commit discipline, and exit
-> criterion. Phases are written **sequentially**, with smaller phases
-> allowed to roll up if and only if all of their gates pass. No phase is
-> allowed to exceed its declared scope.
+> V0.R1 reconciliation on top of V0 commit `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`.
+> V0 listed *"empty crate shells"*, *"src/lib.rs containing only a scaffold
+> comment"*, and *"runner that prints a header and exits 0"* for V1. V0
+> also declared a single collective import of the six root tests. V0.R1
+> removes all three phrasings and rephases V1 and V2 to be authentic
+> minimum slices, one component per commit.
 
-Each phase produces a single commit (or a small set of well-explained
-commits) and contributes to the running
-`docs/integrations/validation-sandbox/V[0-7]/` directory of the target
-worktree.
+---
 
-The locked decision set in force throughout:
+## Locked rules in force
 
-- Do not copy crates / scripts / runners / fixtures / tests in V0.
-- Do not modify `Cargo.toml`, `Cargo.lock`, `.cargo/`, `.github/`, `src/`,
+- Do NOT copy crates / scripts / runners / fixtures / tests as a single batch.
+- Do NOT modify `Cargo.toml`, `Cargo.lock`, `.cargo/`, `.github/`, `src/`,
   `crates/`, `kernel/`, `bootloader/`, `tools/`, `scripts/`, `tests/`, or
-  hardening docs in V0.
-- Do not run mutation campaigns in V0.
-- Do not start V1 before V0 is committed.
+  HM hardening docs outside `docs/integrations/validation-sandbox/V0/`.
+- Do NOT run mutation campaigns before V4.
+- Do NOT start the next phase until the current phase's exit criterion passes
+  on real workspace state, not on a synthetic "scaffold" placeholder.
 
 ---
 
-## Phase V0 — Baseline & inventory (CURRENT)
+## V0 — Baseline & inventory (committed at `e14bff2f`)
 
-### Purpose
-Frozen audit-only dump of the current state of both repositories,
-including the gates and contracts that may be inherited or supplanted.
+Status: ✅ committed; covered by `BASELINE.md`, `INVENTORY-SANDBOX.md`,
+`INVENTORY-VERIDIANOS.md`, `DECISIONS-PER-COMPONENT.md`, `CONTRACTS.md`,
+`COLLISIONS.md`, `ARCHITECTURE-TARGET.md`, `PLAN-V0-V7.md`,
+`RISKS-AND-BLOCKERS.md`, `DECLARATION.md`.
 
-### Allowed writes
-- `docs/integrations/validation-sandbox/V0/*.md` (10 documents)
-
-### Commits
-- One commit only: `docs(validation): record V0 baseline and integration audit`
-
-### Gates (must pass before commit)
-
-| Gate | Command | Pass criterion |
-|---|---|---|
-| `worktree-clean` | `git -C <wt> status --short` | empty output |
-| `scope-strict` | `git -C <wt> diff --name-only --cached` | only paths matching `docs/integrations/validation-sandbox/V0/.*\.md$` |
-| `syntaxish` | `git -C <wt> diff --check` | no whitespace / line-ending errors |
-| `no-source-leak` | manual review | no Rust source, `.rs`, `Cargo.toml`, `Cargo.lock` changes |
-
-### Exit criterion
-A single commit on `validation-integration` containing 10 docs with the
-file list summarized in `INVENTORY-SANDBOX.md` and decisions in
-`DECISIONS-PER-COMPONENT.md`.
+V0.R1 (this commit) is the V0 reconciliation step and is committed on
+top of `e14bff2f`. V1 NOT started.
 
 ---
 
-## Phase V1 — Structure base
+## V1 — Authentic minimum slice (NO empty artefacts)
 
-### Purpose
-Add a minimal **manifest-only** footprint: an empty workspace member
-declaration (`crates/veridian-validation-{core,state-machine,fault-injection,trace,vfs-model,abi-check,validation-cli,adapters}`)
-is **NOT** created in V1. V1 only adds the **directory layout** and a
-single shared manifest `Cargo.toml` **fragment** that is *not yet enabled*
-in the parent manifest. V1 also produces the runner template
-`tools/run-validation-integration-gates.{sh,ps1}` as a script that does
-nothing more than print a header and exit 0, so that V2+ can replace it
-without altering anyone else's runner.
+> V0.R1 closes the V0 loophole that V1 would "scaffold empty crate
+> shells" or "do nothing runner". V1 is described as a
+> **real, compiling, test-passing** integration of one sandbox crate
+> into VeridianOS.
 
-### Allowed writes
-- Empty crates under `crates/veridian-validation*/` (just `Cargo.toml`,
-  `src/lib.rs = "// scaffolded in V1, populated in V2+"`).
-- `tools/run-validation-integration-gates.{sh,ps1}` — empty template.
-- `docs/integrations/validation-sandbox/V1/` — a written record of what
-  V1 did.
+### What V1 integrates
 
-### Commits (suggested)
-- `chore(validation): V1 scaffold crates and runner template`
-- `docs(validation): record V1 scaffolding plan`
+- **`veridian-validation-core` ONLY** in V1.
 
-### Gates
+### Steps
 
-| Gate | Command | Pass criterion |
-|---|---|---|
-| `cargo check` | `cargo check --workspace --all-targets` | exit 0 |
-| `cargo check --all-features` | (same) | exit 0 |
-| `cargo fmt --check` | — | clean |
-| `cargo clippy -D warnings` | — | clean |
-| `run-validation-integration-gates.{sh,ps1}` | `LASTEXITCODE=$?` | exit 0 |
+1. **Source audit gate.** Before any cargo activity, complete the audit
+   fields listed in `DECISIONS-PER-COMPONENT.md §1.1` for
+   `veridian-validation-core`:
+   - actual dependency closure (verbatim from sandbox `Cargo.toml`);
+   - `no_std`/`std` boundary (`#![no_std]` literally in
+     `crates/veridian-validation-core/src/lib.rs`);
+   - `unsafe` policy (`forbid(unsafe_code)` literally in
+     `crates/veridian-validation-core/src/lib.rs`);
+   - manifest adaptation (edition `2021` → `2024`;
+     `Cargo.toml [workspace.members]` add
+     `crates/veridian-validation-core`; no other deps).
+2. **Adaptation.** Carry the source tree into the VeridianOS `crates/`
+   tree under a new `crates/veridian-validation-core/` subdirectory.
+   Apply the edition bump at this step.
+3. **Workspace register.** Edit the VOS root `Cargo.toml [workspace.members]`
+   to add `crates/veridian-validation-core`. **Four absent VOS deps:**
+   `serde`, `serde_json`, `clap`, `toml` — none of them are needed for
+   `veridian-validation-core` (verbatim from sandbox `Cargo.toml`); do
+   NOT add any of them in V1.
+4. **Run real gates.** `cargo fmt --check`, `cargo check --workspace`,
+   `cargo test -p veridian-validation-core`, `cargo clippy -p
+   veridian-validation-core --all-targets -- -D warnings`. Each gate's
+   exit code propagates; no gate is bypassed by a stub.
+5. **Stop conditions.** Stop V1 if the audit gate in step 1 fails; or
+   if any subrun of step 4 fails. Failure must be reported in
+   `RISKS-AND-BLOCKERS.md §F` (V0.R1 introduces this V1 debt ledger
+   section) before any V2 work.
 
-### Exit criterion
-The empty integrated workspace compiles. The template runner exits 0.
-No actual contract logic is added.
+### Truth table at V1 end
 
----
-
-## Phase V2 — Local tests and contracts
-
-### Purpose
-Integrate the four pure crates `veridian-validation-core`,
-`veridian-state-machine`, `veridian-fault-injection`, `veridian-trace`
-into the VOS workspace as real workspace members. Carry the
-canonical `LOCKED_TESTS.sha256` digest set for the six integration
-tests, and reproduce the VFS-I015 determinism test and the determinism
-test from V7.3R7 in the VOS workspace.
-
-### Allowed writes
-- Population of crates scaffolded in V1 with the relevant Sandbox
-  sources (one crate at a time, one commit each).
-- Drop-in of the six `tests/*.rs` files under VeridianOS `tests/`.
-- Re-anchor `veridian-vfs-model` to VeridianOS VFS stubs **only** where the
-  kernel side has a partial hook; otherwise the crate remains a model-only crate.
-
-### Commits (suggested)
-- `feat(validation): integrate veridian-validation-core`
-- `feat(validation): integrate veridian-state-machine`
-- `feat(validation): integrate veridian-fault-injection`
-- `feat(validation): integrate veridian-trace`
-- `feat(validation): integrate veridian-vfs-model (model-only adapter)`
-- `test(validation): port adversarial / determinism / fault_rollback / replay / shrinking`
-- `test(validation): port vfs_properties (VOS-anchored)`
-- `docs(validation): update LOCKED_TESTS.sha256 for VOS test paths`
-
-### Gates
-
-| Gate | Command | Pass criterion |
-|---|---|---|
-| `cargo test -p veridian-validation-core` | exit 0 |
-| `cargo test -p veridian-state-machine` | exit 0 |
-| `cargo test -p veridian-fault-injection` | exit 0 |
-| `cargo test -p veridian-trace` | exit 0 |
-| `cargo test -p veridian-vfs-model` | exit 0 |
-| `cargo test --test determinism` | exit 0 |
-| `cargo test --test adversarial` | exit 0 |
-| `cargo test --test fault_rollback` | exit 0 |
-| `cargo test --test replay` | exit 0 |
-| `cargo test --test shrinking` | exit 0 |
-| `cargo test --test vfs_properties --no-default-features` | exit 0 |
-| `cargo fmt --check` | clean |
-| `cargo clippy -D warnings` | clean |
-| `git diff --check` | clean |
-
-### Exit criterion
-The Sandbox "Layer 1" set of crates and tests passes locally inside the
-VOS workspace, with deterministic exit codes.
-
----
-
-## Phase V3 — Integration gates
-
-### Purpose
-Add Layer 2 / Layer 3 acceptance-style gates that span
-kernel ↔ userland (Ring 3), platform adapter ↔ drivers, VFS ↔ storage
-(when VFS becomes live), and IPC ↔ capabilities.
-
-### Allowed writes
-- A new workspace member per contract (one per row in `CONTRACTS.md` §1).
-- An updated `tools/run-validation-integration-gates.sh` that invokes
-  each new subrun, captures the exit code, and writes a `transcript.txt`.
-
-### Commits (suggested)
-- `feat(validation): add integration gate for VFS-I001`
-- `feat(validation): add integration gate for VFS-I005`
-- `feat(validation): add integration gate for capability derivation`
-- `feat(validation): extend runner for Layer 2/3 subruns`
-
-### Gates
-
-| Gate | Pass criterion |
+| State | Allowed? |
 |---|---|
-| `cargo test --workspace` | exit 0 |
-| `bash tools/run-validation-integration-gates.sh` | exit 0; each subrun exit collected |
-| `LASTEXITCODE` from `tools/run-validation-integration-gates.ps1` | exit 0 |
-| `git diff --check` | clean |
-| `cargo fmt --check` | clean |
-| `cargo clippy -D warnings` | clean |
-| exit-code audit: every subrun produces an explicit exit code | yes |
+| A new VOS-shipped `crates/veridian-validation-core/` directory exists with the adapted source tree | yes |
+| The VOS workspace compiles (`cargo check --workspace` exit 0) | yes |
+| The VOS workspace's `veridian-validation-core` test runs and passes (`cargo test -p veridian-validation-core` exit 0) | yes |
+| A document `docs/integrations/validation-sandbox/V1/SUMMARY.md` is added recording commits, gates, exit codes | yes |
+| Any of `crates/veridian-validation-core/src/lib.rs` containing only a comment | **no** — the file must contain the actual adapted source |
+| Any runner script under `tools/` that prints a header and exits 0 | **no** — every runner must call real commands |
+| Workspace crates whose only contents are placeholder comments | **no** |
+| An adapter for VFS, IPC, or platform | **no — out of V1 scope** |
 
-### Exit criterion
-Each cross-subsystem contract has a reproducer that fails when its
-assertion is broken, and succeeds when it is intact. The runner
-collects every exit code.
+### V1 exit criterion
 
-### Hard blocks
-- VFS-I012 (generation observability) is **still blocked**. V3 must
-  not fabricate it.
-- Anything that requires Ring 0 SMP fixes remains blocked.
+> The real imported `veridian-validation-core` compiles **and** its real
+> tests pass; no no-op runner exists; the audit gate cleared; no subrun
+> gate was bypassed.
 
 ---
 
-## Phase V4 — Campaigns and mutation
+## V2 — Generic Foundation: one component per commit
 
-### Purpose
-Introduce `crates/veridian-campaign/` and `crates/veridian-vfs-campaign/`
-adapted from V8-adapter-sdk (NOT imported; reimplemented against VOS
-types). Each campaign runs a deterministic differential session across
-the Layer 2/3 gates.
+V2's only job is to bring the **other three** pure crates of the Generic
+Foundation into the VeridianOS workspace, **one per commit**, each
+subject to the same V1 audit gate.
 
-### Allowed writes
-- New workspace members, with hard feature flags `campaign`, `campaign-vfs`.
-- A mutator binary at `crates/veridian-mutator` (reimplemented, not
-  imported) with explicit operator list.
+### Sequence (locked here; reordered only by audit findings)
 
-### Commits (suggested)
-- `feat(validation): reimplement campaign crate against VOS types`
-- `feat(validation): reimplement vfs-campaign crate gated by feature = campaign-vfs`
-- `feat(validation): add canonical mutator operators`
-- `test(validation): prove that gate failures are detected by mutators`
+1. **`veridian-state-machine`** (no_std; depends on `veridian-validation-core`)
+2. **`veridian-fault-injection`** (no_std; depends on `veridian-validation-core`)
+3. **`veridian-trace`** (std; depends on `veridian-validation-core`, `serde` (derive), `serde_json`)
 
-### Gates
+For each: apply the V1 audit gate (verbatim), add the workspace member,
+carry tests into that member's `#[cfg(test)] mod tests` (not into VOS
+root `tests/`), run `cargo fmt --check`, `cargo check --workspace`,
+`cargo test -p <crate>`, `cargo clippy -p <crate> --all-targets --
+-D warnings`. None of the four absent VOS deps is added before its
+specific first use.
 
-| Gate | Pass criterion |
-|---|---|
-| `cargo test -p veridian-campaign` | exit 0 |
-| `cargo test -p veridian-vfs-campaign` | exit 0 (under feature flag) |
-| mutation campaigns run on each Layer 2 contract | each mutation produces a `survivors.json` |
-| surviving mutations must be justified | yes (else regression) |
-| `cargo fmt --check`; `cargo clippy -D warnings` | clean |
+### VFS-specific subphase (explicitly BLOCKED here)
 
-### Exit criterion
-Each mutation operator applied to a contract provokes the contract's
-gate to fail in a deterministic, recorded way. Any survivor that is not
-justified is added to `RISKS-AND-BLOCKERS.md`.
+`veridian-vfs-model` (a VFS-specific crate) and the VFS-specific test
+`tests/vfs_properties.rs` are **not** ported in V2. They are blocked
+behind the **live VFS import/checkpoint** in VeridianOS:
 
-### Hard blocks
-- VFS-bound campaigns remain conditional on `feature = campaign-vfs`,
-  off by default, until live VFS binding is available.
+- final VFS import/checkpoint in main VeridianOS,
+- exact adapter contract for `RealVfsAdapter`,
+- normalised snapshot contract,
+- ID mapping contract.
 
----
+Each blocker has an unblock checklist item in `RISKS-AND-BLOCKERS.md §B`.
 
-## Phase V5 — Provenance and runners
+When the VFS checkpoint is ready (unblocked), `veridian-vfs-model`
+becomes a separate V3/V4 phase and each of the six root integration
+tests is **classified per test** by listed-crate-imports (see
+`DECISIONS-PER-COMPONENT.md §1.3`):
 
-### Purpose
-Replace `tools/run-final-gates.ps1`-style transcripts with a single
-provenance-emitting runner. Each subrun writes
-`<subrun>.transcript.txt` plus `<subrun>.provenance.json` with the
-schema defined in `ARCHITECTURE-TARGET.md` Layer 5.
+- the five tests that do not directly import `veridian-vfs-model`
+  (`tests/adversarial.rs`, `tests/determinism.rs`, `tests/fault_rollback.rs`,
+  `tests/replay.rs`, `tests/shrinking.rs`) become Plane A/V2 candidates
+  on a single per-test audit;
+- `tests/vfs_properties.rs` (which directly imports
+  `veridian-vfs-model`) is Plane B and stays inside
+  `veridian-vfs-model`'s own crate, not the VOS root `tests/`.
 
-### Allowed writes
-- `tools/run-validation-integration-gates.{sh,ps1}` extension.
-- A small `crates/veridian-provenance` workspace member for the
-  manifest schema and the single-write helper.
+V3 integration gates are **not activated** until each subrun's gating
+subsystem is actually imported into VeridianOS (QEMU not activated
+until a QEMU gate runner is wired into the in-tree runner; Ring 3 not
+activated until a Ring 3 bridge is wired; VFS not activated until the
+live VFS import lands; QEMU, Ring 3, VFS are not activated in
+isolation as part of V2).
 
-### Commits (suggested)
-- `feat(validation): provenance schema and writer`
-- `chore(validation): rewrite runner to emit per-subrun provenance`
-- `docs(validation): update provenance-and-evidence spec`
+### V2 exit criterion
 
-### Gates
-
-| Gate | Pass criterion |
-|---|---|
-| runner exits with the manifest schema populated | yes |
-| every subrun's exit code is in the manifest | yes |
-| manifest is round-trippable through `serde_json` | yes |
-| absence of secret-bearing env vars | yes |
-| `cargo fmt --check`; `cargo clippy -D warnings` | clean |
-| `git diff --check` | clean |
-
-### Exit criterion
-A single runner exists that produces audit-grade provenance for every
-gate result and every campaign run. The old `FINAL_GATES.txt` and
-`LOCKED_TESTS.sha256` are replaced by per-run artefacts.
+> All four pure Generic Foundation crates are present, adapted, and
+> pass their per-crate cargo test; the VFS subphase is documented as
+> blocked behind the four VFS-checkpoint unblock items; no premature
+> V3 gate is enabled.
 
 ---
 
-## Phase V6 — CI and documentation
+## V3 — Integration gates (placeholder only)
 
-### Purpose
-Add a single CI workflow that invokes the integrated runner and
-publishes the per-commit manifest as evidence.
+> V3 is **not** activated until V2 exit criterion passes. This section
+> is informational and will be expanded in V3 itself.
 
-### Allowed writes
-- A new `.github/workflows/validation.yml` that **only** invokes
-  `cargo` and `bash tools/run-validation-integration-gates.sh`, and
-  uploads the produced `manifest.json` as a workflow artefact.
+The acceptance gates from `INVENTORY-VERIDIANOS.md §5` (existing QEMU
+and log verifiers) **remain authoritative** throughout V3. A new
+in-tree `tools/run-validation-integration-gates.{sh,ps1}` is added at
+V6 and is the *only* additional acceptance vehicle. V3 does not
+introduce competing acceptance runners.
 
-### Commits (suggested)
-- `ci(validation): add validation-integration workflow`
-- `docs(validation): update Phase Status with runner location and
-  invocation pattern`
+## V4 — Campaigns (placeholder, depends on live VFS + capability enforcement)
 
-### Gates
+> V4 is blocked until VFS-import-checkpoint + capability enforcement
+> are present. `RISKS-AND-BLOCKERS.md §C` lists the upstream V8
+> limitations that justify this block.
 
-| Gate | Pass criterion |
-|---|---|
-| workflow dry-run on a test branch | exit 0 |
-| manifest artefact produced per run | yes |
-| `cargo fmt --check`; `cargo clippy -D warnings` | clean |
-| `git diff --check` | clean |
+## V5 — Provenance (placeholder, Layer 5 schema from `ARCHITECTURE-TARGET.md`)
 
-### Exit criterion
-CI runs the integrated runner and archives its provenance.
+> V5 brings the provenance-and-evidence layer, with the schema verbatim
+> from `ARCHITECTURE-TARGET.md`. Implementation of the schema script
+> happens at V5, not before.
 
-### Hard blocks
-V6 must not introduce competing runners; it must run **only** the
-existing integrated runner.
+## V6 — CI (placeholder)
 
----
+> V6 introduces the in-tree runner
+> `tools/run-validation-integration-gates.{sh,ps1}`. **No parallel
+> acceptance runner.** The runner writes per-subrun `transcript.txt`
+> and per-subrun provenance manifest.
 
-## Phase V7 — Final audit
+## V7 — Final audit (placeholder)
 
-### Purpose
-Diff the final integrated tree against the canonical V7.3R7 baseline
-(`e2cf830`) to record what was added, what was adapted, what was
-kept as reference, what was excluded, what is still blocked. This is
-the final lock-in.
-
-### Allowed writes
-- `docs/integrations/validation-sandbox/V7/` — final audit report.
-
-### Commits (suggested)
-- `docs(validation): V7 final audit report`
-
-### Gates
-
-| Gate | Pass criterion |
-|---|---|
-| `cargo test --workspace` | exit 0 |
-| `cargo fmt --check`; `cargo clippy -D warnings` | clean |
-| `git diff --check` | clean |
-| `bash tools/run-validation-integration-gates.sh` | exit 0 |
-| `LASTEXITCODE` from the pwsh runner | exit 0 |
-| `git diff <integration-hash>..<v7-tip>` | exactly the listed intended diffs |
-
-### Exit criterion
-The integration is locked. The branch may be merged only by an
-authorised user; the commit (`docs(validation): V7 final audit
-report`) is the merge marker.
+> V7 lists the final per-crate / per-test integration decisions, file
+> diffs between the integration worktree and `master`, the integration
+> commits per round, and the final lock surface.
 
 ---
 
-## 8. Cross-phase rules
+## Cross-phase rules
 
-These rules apply to every phase:
+These rules apply to every phase V1..V7:
 
-1. **No source mutation without a contract row.** A Rust file may be
-   edited only if the corresponding contract is recorded in
-   `CONTRACTS.md`. If the edit does not match a recorded contract, the
-   edit is recorded in `RISKS-AND-BLOCKERS.md` as a debt entry and
-   blocked until the contract is added.
-2. **No phase carries hidden tests.** Every gate that exists **must**
-   appear in this plan; tests added in a phase must be reported as part
-   of that phase's commit.
+1. **No source mutation without a contract row.** A Rust file may
+   be edited only if the corresponding gate is recorded in
+   `CONTRACTS.md`. New contract rows are recorded in V0.R1 or later.
+2. **No phase carries hidden tests.** Every gate that exists
+   **must** appear in this plan; tests added in a phase must be
+   reported as part of that phase's commit.
 3. **No phase rolls an upstream failure forward.** A gate failure in V2
    must be resolved in V2 before V3 starts.
 4. **No phase touches hardening.** SMP, HPET, linearizable, I.3B are
-   permanently out of scope for the validation integration.
+   permanently out of scope.
 5. **Each phase produces a docs update.** Every phase adds its own
    `V<n>/SUMMARY.md` so V7 can be compiled by stitching them together.

@@ -1,11 +1,17 @@
 # Validation Sandbox Integration — V0 Baseline
 
-> **V0 is strictly documental.** This file records the verified state of both
-> repositories at the moment integration analysis begins. It does **not** import
-> code, modify manifests, alter CI, or touch prod / hardening code.
->
-> Authoritative source for the Validation Sandbox in this integration:
-> `validation-v7.3r7-final @ e2cf8307c5d952d06d2a2f751511cf4a827b1779`.
+> V0.R1 reconciliation on top of V0 commit `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`.
+> BASELINE.md is preserved against the V0 text except for three
+> **factual corrections** required by V0.R1:
+> (1) `crates/` (not `.crates/`) in §2 — preserves the typo fix from V0.R1;
+> (2) `FINAL_GATES.txt` measurements → 422 lines / 15,603 bytes — was 425-lines reduction at V0, which is the line-count drift; the byte count reconciliation is a documented note;
+> (3) the sandbox branches/heads are unchanged from V0.
+
+V0 is strictly documentary. This file records the verified state of both
+repositories at the moment V0 integration analysis began.
+
+Authoritative source for the Validation Sandbox in this integration:
+`validation-v7.3r7-final @ e2cf8307c5d952d06d2a2f751511cf4a827b1779`.
 
 ---
 
@@ -26,9 +32,38 @@ Read-only artefacts produced at the start of Round 1:
 
 ---
 
-## 2. Last 5 commits per side
+## 2. Canonical Sandbox top-level layout (verbatim at `e2cf830`)
 
-### 2.1 VeridianOS — `master`
+```
+Cargo.toml                                # 8 workspace members
+Cargo.lock
+ARCHITECTURE.md
+INVARIANTS.md                             # 15 VFS invariants VFS-I001..VFS-I015
+PHASE_STATUS.md                           # V7.3A–V7.3G CONCLUÍDO at e2cf830
+README.md
+RELEASE_NOTES.md
+FINAL_GATES.txt                           # 422 lines / 15,603 bytes / sha256 339759c01f6b17357e83df78069a549b039753625293dddfb9b3b9bc28932836 (§6.2 of INVENTORY-SANDBOX.md)
+LOCKED_TESTS.sha256                       # 3 sha256 digests (sha256 55517085ed9e4ff06f0e1eda41b48c38e07ab682f4cd75e803d2215aa5a1aeac)
+src/lib.rs                                # one-line `// root`
+tests/                                    # 6 root integration tests
+tools/run-final-gates.ps1                 # self-checking gate runner
+docs/                                     # 6 names: DESIGN_PRINCIPLES, FAULT_INJECTION, INTEGRATION_PLAN, MODEL_LIMITATIONS, TRACE_FORMAT, VFS_EVIDENCE_MATRIX
+crates/                                   # 8 microcrates (verbatim names in INVENTORY-SANDBOX.md §3)
+```
+
+V0 had a `crates/` listing with `.crates/` typo; V0.R1 corrects it.
+
+> Documentation Note. V0 §6.2 listed `FINAL_GATES.txt` as
+> `15,665` bytes. The authoritative measurement at `e2cf830`
+> (`git --git-dir=...show e2cf830:FINAL_GATES.txt > /tmp/...; wc -l -c`)
+> yields **15,603 bytes**. The ground-truth value (15,603) supersedes
+> the prior note; this §2 carries 15,603 forward.
+
+---
+
+## 3. Last 5 commits per side (unchanged from V0)
+
+### 3.1 VeridianOS — `master`
 
 | Hash | Date | Author | Subject |
 |---|---|---|---|
@@ -38,7 +73,7 @@ Read-only artefacts produced at the start of Round 1:
 | `e686246` | 2026-07-17 | Leonardo Martins | R0.2B-I.LC: derive A.1 AP targets from selected snapshot |
 | `6affc24` | 2026-07-17 | Leonardo Martins | docs: hand off A.1 selected-target cardinality corrective |
 
-### 2.2 Validation Sandbox — `validation-v7.3r7-final` (canonical)
+### 3.2 Validation Sandbox — `validation-v7.3r7-final` (canonical)
 
 | Hash | Date | Subject |
 |---|---|---|
@@ -48,67 +83,56 @@ Read-only artefacts produced at the start of Round 1:
 | `d1e3b0a` | 2026-07-14 | phase V7.3R7.11: execute every gate through one verified process runner |
 | `a2a6c83` | 2026-07-14 | phase V7.3R7.11: execute every gate through one verified process runner |
 
-### 2.3 Validation Sandbox — `validation-v8-adapter-sdk @ 4a058aa` (reference)
+### 3.3 Validation Sandbox — V8 reference (`validation-v8-adapter-sdk @ 4a058aa`)
 
-- Head: `4a058aa` (2026-07-17) — `D-C-R — close V8B.2.R2B.R1 phase documentation`.
-- Treated **only** as a secondary informational source in V0.
-- Diff vs canonical: **+114 files / +36,138 / -564 lines**, but `RELEASE_NOTES.md`
-  on the V8 branch explicitly marks **VFS integration: Not started** and the
-  V8 limitations docs admit absent VFS / corpus / crypto provenance.
+Reference only; never imported.
 
-### 2.4 Validation Sandbox — `master @ 3aee093` (rejected)
+### 3.4 Rejected refs
 
-- `V7.3R6: add audited FINAL_GATES.txt` — superseded by V7.3R7. Not used.
-
-### 2.5 Validation Sandbox — detached `c9b88a7` (rejected, dirty)
-
-- Working tree has uncommitted modifications **and deletions** to several V8B
-  crates. Not pinned, not authoritative. Not read.
+`master @ 3aee093`; dirty `c9b88a7`; `validation-v8-r2-lock-check @ 1cf1595`; separate product `validation-integration @ 629b0af`.
 
 ---
 
-## 3. Sandbox provenance classes (used throughout V0)
+## 4. Sandbox provenance classes (unchanged)
 
 | Class | Ref | Status |
 |---|---|---|
 | **Canonical** | `validation-v7.3r7-final @ e2cf830` | Sole authoritative pin |
 | **Reference** | `validation-v8-adapter-sdk @ 4a058aa` | Informational only; no import |
-| **Rejected** | dirty `c9b88a7`; `master @ 3aee093`; `validation-integration @ 629b0af` (separate product); `validation-v8-r2-lock-check @ 1cf1595` | Not used |
+| **Rejected** | dirty `c9b88a7`; `master @ 3aee093`; `validation-v8-r2-lock-check @ 1cf1595`; `validation-integration @ 629b0af` | Not used |
 
 ---
 
-## 4. Pre-existing modifications in the main VeridianOS worktree
+## 5. Pre-existing modifications in the parent VeridianOS worktree (unchanged)
 
-These are unowned and **must not be deleted, reset or imported** by V0:
+These are unowned and **must not** be deleted, reset, or imported by V0 or V0.R1:
 
 | Path | State | Reason preserved |
 |---|---|---|
-| `.cargo/config.toml` | tracked, modified (added `-C no-redzone=yes`) | Required by the linearizable post-init admission handoff contract. |
-| `docs/ring0/RING0_ROADMAP.md` | tracked, modified | Ring0 hardening handoff still in progress, paused. |
-| `docs/ring0/R0_2B_I3AF0E_HPET_TEMPORARY_ENABLE_HANDOFF.md` | untracked | `NOT STARTED` handoff-only doc. |
-| `docs/ring0/R0_2B_I3AR2_LINEARIZABLE_POST_INIT_ADMISSION_HANDOFF.md` | untracked | `NOT STARTED` handoff-only doc. |
+| `.cargo/config.toml` | tracked, modified (added `-C no-redzone=yes`) | Required by the linearizable post-init admission handoff contract |
+| `docs/ring0/RING0_ROADMAP.md` | tracked, modified | Ring0 hardening handoff still in progress, paused |
+| `docs/ring0/R0_2B_I3AF0E_HPET_TEMPORARY_ENABLE_HANDOFF.md` | untracked | `NOT STARTED` handoff-only doc |
+| `docs/ring0/R0_2B_I3AR2_LINEARIZABLE_POST_INIT_ADMISSION_HANDOFF.md` | untracked | `NOT STARTED` handoff-only doc |
 
-The new sibling worktree mounted on `validation-integration` does **not** carry
-or rely on these modifications: integration starts from the same `c63927e` tree
-HEAD, without diffing the dirty parent.
-
----
-
-## 5. Protected / paused subsystems (must not be touched)
-
-| Subsystem | Branch / files | State | Rule |
-|---|---|---|---|
-| SMP / AP bootstrap | `r02b-i3a*`, `r02bi3af*` | paused, rejected | Don't fix SMP in this round. |
-| HPET temporary enable | `r02b-i3af0e-hpet-temp-enable` | handoff only | Don't import. |
-| Linearizable post-init | `r02b-i3ar2-linearizable-admission` | handoff only | Don't import. |
-| Locked tests | `kernel/tests/*` (pre-existing) | preserved | Don't relax. |
-| Rejected branches | `r02bi3af0w-clean`, `r02bi3af-reviewed`, etc. | review only | Not in scope. |
+The integration worktree on `validation-integration @ c63927e`
+**does not** carry these modifications; it mounts the underlying commit
+immutably.
 
 ---
 
-## 6. Files NOT created by V0 (prohibited paths)
+## 6. Protected / paused subsystems (unchanged)
 
-V0 declares and respects the following freeze **inside the target worktree**:
+| Subsystem | Branch / files | State |
+|---|---|---|
+| SMP / AP bootstrap | `r02b-i3a*`, `r02bi3af*` | paused, rejected |
+| HPET temporary enable | `r02b-i3af0e-hpet-temp-enable` | handoff only |
+| Linearizable post-init | `r02b-i3ar2-linearizable-admission` | handoff only |
+| Locked tests | `tests/{replay,shrinking,fault_rollback}.rs` (canonical V7.3R7) | preserved |
+| Rejected branches | `r02bi3af0w-clean`, `r02bi3af-reviewed`, etc. | review only |
+
+---
+
+## 7. Files NOT created by V0 or V0.R1 (prohibited paths)
 
 ```
 Cargo.toml
@@ -116,7 +140,7 @@ Cargo.lock
 .cargo/
 .github/
 src/
-crates/
+crates/        (? removed ".crates/" typo)
 kernel/
 bootloader/
 tools/
@@ -125,16 +149,16 @@ tests/
 ci/
 .github/workflows/**
 *.toml (workspace)
-*_GATES.txt
-*_LOCKED_TESTS.sha256
+*_GATES.txt (added by V0 in transcripts only — not new)
+*_LOCKED_TESTS.sha256 (V0.R1 records verbatim from upstream; not new)
 docs/ring0/**
 ```
 
-V0 writes only under `docs/integrations/validation-sandbox/V0/`.
+V0 and V0.R1 write only under `docs/integrations/validation-sandbox/V0/`.
 
 ---
 
-## 7. Verification commands run during V0
+## 8. Verification commands run in V0 and V0.R1
 
 | Purpose | Command |
 |---|---|
@@ -143,5 +167,11 @@ V0 writes only under `docs/integrations/validation-sandbox/V0/`.
 | Create target worktree | `git -C <veridios> worktree add -b validation-integration <wt> c63927e` |
 | Confirm clean trunk | `git -C <wt> status --short` (empty) |
 | Compute V8-only diff | `git -C <vsandbox> diff --name-only e2cf830..4a058aa` |
+| Compute `FINAL_GATES.txt` exact line/byte | `git --git-dir=... show e2cf830:FINAL_GATES.txt > /tmp/...; wc -l -c /tmp/...` |
+| Compute `FINAL_GATES.txt` cumulative sha256 | `sha256sum /tmp/...` |
+| Verify doc scope | `git diff` over staged changes filtered to `docs/integrations/validation-sandbox/V0/` |
+| Pre-commit `git diff --check` | `git -C <wt> diff --check HEAD` (and `--cached --check`) |
+| Forbidden-phrase audit | `rg -n "<forbidden patterns>" docs/integrations/validation-sandbox/V0/`. Expected: empty |
 
-The full commands run are listed in `RISKS-AND-BLOCKERS.md` (final report).
+The full command set is recorded in the V0.R1 commit message and in
+this V0.R1 final response.

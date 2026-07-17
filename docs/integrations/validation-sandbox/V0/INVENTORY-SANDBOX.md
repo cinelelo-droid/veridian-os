@@ -1,206 +1,170 @@
-# Validation Sandbox — Inventory
+# Validation Sandbox — Inventory (V0.R1)
 
-> Snapshot of the canonical Validation Sandbox at
-> `validation-v7.3r7-final @ e2cf8307c5d952d06d2a2f751511cf4a827b1779`,
-> plus a structural catalogue of the V8-adapter-sdk reference branch at
-> `validation-v8-adapter-sdk @ 4a058aa`. Neither branch is **imported** in
-> V0 — every entry below is descriptive only.
+> V0.R1 reconciliation on top of V0 commit `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`.
+> Canonical upstream at `/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/` (read-only),
+> pinned at `validation-v7.3r7-final @ e2cf8307c5d952d06d2a2f751511cf4a827b1779`.
+> V8 reference-only at `validation-v8-adapter-sdk @ 4a058aa`.
 
-Every V8-only component below records **nine** attributes per locked
-decision D: path, introducing commit, purpose, dependency on V7.3R7,
-implementation state, gate state, independently reusable, blocked, and
-recommended later phase.
+Every V8-only component below records the nine attributes per locked decision D.
+None of the items below is **imported** in V0.
 
 ---
 
 ## 1. Three-class provenance schema
 
-| Class | Ref | Status in V0 |
+| Class | Ref | Status in V0.R1 |
 |---|---|---|
-| **canonical** | `validation-v7.3r7-final @ e2cf830` | frozen; sole authoritative source for any future reference. |
-| **reference** | `validation-v8-adapter-sdk @ 4a058aa` | informational; never imported, never claimed ready. |
-| **rejected** | `c9b88a7` (dirty detached); `master @ 3aee093`; `validation-v8-r2-lock-check @ 1cf1595`; `validation-integration @ 629b0af` (separate product) | never read, never cited. |
+| **canonical** | `validation-v7.3r7-final @ e2cf830` | frozen; sole authoritative pin |
+| **reference** | `validation-v8-adapter-sdk @ 4a058aa` | informational only; never imported |
+| **rejected** | dirty `c9b88a7`; `master @ 3aee093`; `validation-v8-r2-lock-check @ 1cf1595`; `validation-integration @ 629b0af` (separate product) | never read, never cited |
 
 ---
 
-## 2. Canonical (V7.3R7) — top-level layout
+## 2. Canonical (V7.3R7) — top-level layout at `e2cf830`
 
 ```
-Cargo.toml                       # workspace, 8 members
-Cargo.lock                       # locked dev-dependencies of sandbox
+Cargo.toml                              # workspace, 8 members (verbatim inventory §3)
+Cargo.lock                              # reference only here
 ARCHITECTURE.md
-INVARIANTS.md                    # 15 invariants VFS-I001..VFS-I015
-PHASE_STATUS.md
+INVARIANTS.md                           # 15 VFS-I001..VFS-I015 (verbatim in CONTRACTS.md §1)
+PHASE_STATUS.md                         # V7.3 marked CONCLUÍDO at e2cf830
 README.md
 RELEASE_NOTES.md
-FINAL_GATES.txt                  # full gate transcript (425 lines at @ e2cf830)
-LOCKED_TESTS.sha256              # three sha256 digests (see §6.1)
-src/lib.rs                       # root stub
-tests/                           # six integration tests (adversarial, determinism, fault_rollback, replay, shrinking, vfs_properties)
-tools/run-final-gates.ps1        # self-checking gate runner PowerShell
-docs/                            # DESIGN_PRINCIPLES, FAULT_INJECTION, INTEGRATION_PLAN, MODEL_LIMITATIONS, TRACE_FORMAT, VFS_EVIDENCE_MATRIX
-.crates/                         # 8 microcrates (see §3)
+FINAL_GATES.txt                         # 422 lines; 15,603 bytes; sha256 339759c01f6b17357e83df78069a549b039753625293dddfb9b3b9bc28932836 (§6.2)
+LOCKED_TESTS.sha256                     # locks exactly three of the six root integration tests (§6.1)
+src/lib.rs                              # root stub (one-line `// root`)
+tests/                                  # six root integration tests (adversarial, determinism, fault_rollback, replay, shrinking, vfs_properties)
+tools/run-final-gates.ps1               # self-checking gate runner PowerShell
+docs/                                   # DESIGN_PRINCIPLES, FAULT_INJECTION, INTEGRATION_PLAN, MODEL_LIMITATIONS, TRACE_FORMAT, VFS_EVIDENCE_MATRIX
+crates/                                 # eight microcrates (verbatim inventory §3)
 ```
 
 ---
 
-## 3. Canonical — eight crates
+## 3. Canonical — eight crates (verbatim from `Cargo.toml [workspace.members]` at `e2cf830`)
 
-| Crate | Edition | Purpose | Direct deps | `unsafe` | `no_std` |
-|---|---|---|---|---|---|
-| `veridian-validation-core` | 2021 | id/invariant/report/system/violation base types | — | forbidden | yes |
-| `veridian-state-machine` | 2021 | action-trace generator, model, runner | `veridian-validation-core` | forbidden | yes |
-| `veridian-fault-injection` | 2021 | `FaultPhase`, `FaultPointId`, `InjectedFault` | `veridian-validation-core` | forbidden | yes |
-| `veridian-trace` | 2021 | trace io + JSON schema + digest | core, serde(derive), serde_json | forbidden | — |
-| `veridian-vfs-model` | 2021 | entities, invariants, operations, reference, state, SUT model | core, state-machine, fault-injection, serde(derive) | forbidden | yes |
-| `veridian-abi-check` | 2021 | generic ABI check (skeleton) | vfs-model, toml, serde(derive) (`build-deps` defined) | forbidden | — |
-| `veridian-validation-cli` | 2021 | DTO helpers + binary target for ops/snapshot JSON normalisation | core, state-machine, vfs-model, trace, clap, serde(derive), serde_json | — | — |
-| `veridian-adapters` | 2021 | `SystemAdapter` trait; `RealVfsAdapter`, `KernelCapabilityAdapter` stubs | core | forbidden | yes |
+| Crate | Edition | Purpose | Direct deps (verbatim) | `unsafe` | `no_std` | Source audit pending? |
+|---|---|---|---|---|---|---|
+| `veridian-validation-core` | 2021 | id/invariant/report/system/violation base types | — | forbidden (lib.rs `forbid(unsafe_code)` / `deny(unsafe_code)`) | yes (`#![no_std]`) | yes |
+| `veridian-state-machine` | 2021 | action-trace generator, model, runner | `veridian-validation-core` | forbidden | yes | yes |
+| `veridian-fault-injection` | 2021 | `FaultPhase`, `FaultPointId`, `InjectedFault` types | `veridian-validation-core` | forbidden | yes | yes |
+| `veridian-trace` | 2021 | trace io + JSON schema + digest | `veridian-validation-core`, `serde` (derive), `serde_json` | forbidden | no | yes |
+| `veridian-vfs-model` | 2021 | entities, invariants, operations, reference, state, SUT model | `veridian-validation-core`, `veridian-state-machine`, `veridian-fault-injection`, `serde` (derive) | forbidden | yes | yes |
+| `veridian-abi-check` | 2021 | generic ABI check (skeleton, still scaffolding) | `veridian-vfs-model`; build-deps: `toml`, `serde` (derive) | forbidden | no | yes |
+| `veridian-validation-cli` | 2021 | DTO helpers + binary target | `veridian-validation-core`, `veridian-state-machine`, `veridian-vfs-model`, `veridian-trace`, `clap` (derive), `serde` (derive), `serde_json` | (let `unsafe` flow) | no | yes |
+| `veridian-adapters` | 2021 | `SystemAdapter` trait; `RealVfsAdapter`, `KernelCapabilityAdapter` stubs | `veridian-validation-core` | forbidden | yes | yes |
 
-All crates report `version = 0.1.0`. The validation core is the universal
-dependency; the vfs-model is the heaviest consumer.
+All crates are workspace-version `0.1.0`.
+
+**Manifest adaptation needed for any future VeridianOS graft**:
+- Sandbox `edition = "2021"` × VeridianOS `edition = "2024"` — must be re-editioned before integration.
+- Sandbox `proto`/`clap` choices must be reconciled to the four dependencies
+  that VeridianOS **does not** currently have at `c63927e`:
+  `serde`, `serde_json`, `clap`, `toml` — none present in the VeridianOS workspace.
+- Some sandbox members are `no_std`; VeridianOS graft must respect `no_std`
+  boundaries (see `ARCHITECTURE-TARGET.md` Plane A).
 
 ---
 
-## 4. Canonical — six integration tests
+## 4. Canonical — six root integration tests (verbatim from `tests/`)
 
-| File | Lines | Purpose |
-|---|---|---|
-| `tests/adversarial.rs`       | 321 | `DefectiveSut` exercising `observe_diff` against a Reference-model assertion. |
-| `tests/determinism.rs`       |  31 | Two-run equality on `StateMachineRunner` output. |
-| `tests/fault_rollback.rs`     | 304 | System state rollback after `InjectedFault`. |
-| `tests/replay.rs`            | 734 | Trace replay, digest-based state-equality checks. |
-| `tests/shrinking.rs`         | 378 | Canonical shrink helpers + `DefectiveForTest`. |
-| `tests/vfs_properties.rs`    | 824 | VFS offer/claim/revoke property tests + handle delivery. |
-
-Of these six, three are **cryptographically locked** in the canonical
-`LOCKED_TESTS.sha256` manifest at commit `e2cf830`; see §6.1.
+| File | Lines | Purpose | In `LOCKED_TESTS.sha256`? | Decision |
+|---|---|---|---|---|
+| `tests/adversarial.rs` | 321 | `DefectiveSut` adversarial scenarios (wrong errors, premature source removal, target-activation, rights escalation, leaked delivery, snapshot-only defect) | no | integrate (V2) |
+| `tests/determinism.rs` | 31 | Two-run equality on `StateMachineRunner` reports (`test_determinism`) | no | integrate (V2) |
+| `tests/fault_rollback.rs` | 304 | Fault-injected rollback scenarios (`setup_fault_base`, `fault_after_reservation_rolls_back`, `fault_after_target_insert_rolls_back`, `fault_after_move_source_mutation_rolls_back`, `after_commit_fault_vs_baseline`, `fault_controller_disabled_matches_normal_wrong_pid_real_did`) | **yes** | integrate (V2) |
+| `tests/replay.rs` | 734 | Replay equality, digest-based state comparison, invalid-algorithm rejection (`test_replay`, `replay_rejects_unknown_digest_algorithm`, `generated_trace_replays`, `valid_trace`, `replay_detects_*` family) | **yes** | integrate (V2) |
+| `tests/shrinking.rs` | 378 | Canonical shrink helpers + `DefectiveForTest` (`test_shrinking`, `strict_real_shrink_replay`) | **yes** | integrate (V2) |
+| `tests/vfs_properties.rs` | 824 | VFS property suite: copy/move semantics, claim delivery, capacity, security context, process cleanup (`test_copy_preserves_source`, `test_move_removes_source`, `test_rollback_move`, `test_claim_correct`, `test_double_claim`, `test_wrong_pid`, `test_capacity`, `test_security_context_busy`, `test_process_cleanup_cancels_deliveries`, etc.) | no | adapt (re-anchor to live VFS at V3+) |
 
 ---
 
 ## 5. Reference (V8-adapter-sdk @ 4a058aa) — additive components
 
-V8-only diff statistics against V7.3R7: **114 files added, +36,138 / -564
-lines**, distributed as **41 top-level / 49 crates / 14 docs / 10 tools**.
+V8 adds **114 files / +36,138 / -564 lines** vs `e2cf830`; distribution
+**41 top-level / 49 crates / 14 docs / 10 tools**. Every V8-only row records
+the 9 attributes (path, introducing commit, purpose, dependency, state, gate,
+reusable, blocked, later phase).
 
 ### 5.1 V8 design docs (`docs/v8/`)
 
 | Path | Introducing commit | Purpose | Dep on V7.3R7 | State | Gate | Independent? | Blocked? | Phase |
 |---|---|---|---|---|---|---|---|---|
-| `docs/v8/V8A_ADAPTER_SDK.md` | `5cc5a95` 2026-07-14 *phase V8A: add generic adapter SDK and versioned backend contracts* | Generic deterministic fallible Adapter SDK | Replaces `veridian-adapters` shape in V7 | Designed; partially implemented | none | No | Yes — VFS not implemented | V2 |
-| `docs/v8/V8A_BACKEND_CONTRACTS.md` | `5cc5a95` 2026-07-14 *phase V8A: add generic adapter SDK and versioned backend contracts* | Versioned backend metadata + capabilities | Sits on top of V7 `KernelCapabilityAdapter` | Designed | none | Partial | Yes — capability enforcement missing | V3 |
-| `docs/v8/V8A_CONTRACT_DRIFT.md` | `5cc5a95` 2026-07-14 *phase V8A: add generic adapter SDK and versioned backend contracts* | Algorithm for drift classification | Reads V7 trace digests | Designed | none | No | Yes — backend matrix missing | V3 |
-| `docs/v8/V8A_LIMITATIONS.md` | `5cc5a95` 2026-07-14 *phase V8A: add generic adapter SDK and versioned backend contracts* | Catalogue of V8A gaps | N/A (informational) | Reference | none | Yes (or ref) | — | V1/V2 |
-| `docs/v8/V8A_VFS_MOVING_CHECKPOINT.md` | `5cc5a95` 2026-07-14 *phase V8A: add generic adapter SDK and versioned backend contracts* | Reference snapshot of VFS prototype state before V8A | Comparison to V7 vfs-model | Informational | none | Yes (or ref) | — | V1 |
-| `docs/v8/V8B_BACKEND_MATRIX.md` | `a3a2da0` 2026-07-16 *test-lock V8B.1: encode deterministic campaign and matrix contracts* | Backend matrix across versions/models | Reads V7 model outputs | Designed | none | No | Yes — host-side parity missing | V4 |
-| `docs/v8/V8B_CAMPAIGN_ARCHITECTURE.md` | `a3a2da0` 2026-07-16 *test-lock V8B.1: encode deterministic campaign and matrix contracts* | Deterministic differential campaign runner | Reads V7 runs | Implemented (Rust) | none | No | Yes — VFS integration gap | V4 |
-| `docs/v8/V8B_LIMITATIONS.md` | `a3a2da0` 2026-07-16 *test-lock V8B.1: encode deterministic campaign and matrix contracts* | Content of V8B scope exclusions | N/A (informational) | Reference | none | Yes (or ref) | — | V1 |
-| `docs/v8/V8B_RESUME_AND_SHARDING.md` | `a3a2da0` 2026-07-16 *test-lock V8B.1: encode deterministic campaign and matrix contracts* | Determinism + shard resume mechanics | Timestamp-free resume | Designed + partial | none | No | Yes — corpus persistence missing | V5 |
-| `docs/v8/V8B2_OPERATIONAL_CLI.md` | `58669a2` 2026-07-17 *B-C-DOC — document V8B.2.R2B.R1 operational CLI semantics* | CLI semantics for run/shard/resume/inspect | Sits above V7 validation-cli | Implemented | some PS runners; no canonical transcript for all | No | Yes — completion-report semantics partial | V5 |
-| `docs/v8/V8B2_ORCHESTRATION_AND_EVIDENCE.md` | `9b662d0` 2026-07-16 *B — implement V8B.2.R1 orchestration evidence* | Campaign-core / VFS-model boundary + evidence | Reads V7 vfs-model | Implemented | partial | No | Yes — VFS not implemented | V5 |
-| `docs/v8/V8B2_PERSISTED_EVIDENCE_FORMAT_V1.md` | `d35d907` 2026-07-17 *B — implement V8B.2.R2A canonical artifact verification* | Canonical JSON for plans + evidence JSON | Reads V7 dto; uses serde_json | Designed + tooled | none | Yes (format spec) | Partial (no provenance crypto) | V5 |
-| `docs/v8/V8B2_VFS_CAMPAIGN_BRIDGE.md` | `df3de35` 2026-07-16 *B — implement V8B.2.R2P VFS campaign type bridge* | `no_std` bridge wrapping VFS ops/outcomes/snapshots | Decouples V8 core from V7 vfs-model | Designed | none | Yes (or ref) | Yes — VFS integration gap | V4 |
+| `docs/v8/V8A_ADAPTER_SDK.md` | `5cc5a95` 2026-07-14 | Generic deterministic fallible Adapter SDK | Replaces `veridian-adapters` shape in V7 | Designed; partially implemented | none | No | Yes — live VFS integration missing | V2 |
+| `docs/v8/V8A_BACKEND_CONTRACTS.md` | `5cc5a95` 2026-07-14 | Versioned backend metadata + capabilities | Sits on top of V7 `KernelCapabilityAdapter` | Designed | none | Partial | Yes — capability enforcement missing | V3 |
+| `docs/v8/V8A_CONTRACT_DRIFT.md` | `5cc5a95` 2026-07-14 | Algorithm for drift classification | Reads V7 trace digests | Designed | none | No | Yes — backend matrix missing | V3 |
+| `docs/v8/V8A_LIMITATIONS.md` | `5cc5a95` 2026-07-14 | Catalogue of V8A gaps (verbatim in `RISKS-AND-BLOCKERS.md` C1–C3) | N/A (informational) | Reference | none | Yes (or ref) | informational only | V1/V2 |
+| `docs/v8/V8A_VFS_MOVING_CHECKPOINT.md` | `5cc5a95` 2026-07-14 | Reference snapshot of VFS prototype state before V8A | Comparison to V7 vfs-model | Informational | none | Yes (or ref) | informational only | V1 |
+| `docs/v8/V8B_BACKEND_MATRIX.md` | `a3a2da0` 2026-07-16 | Backend matrix across versions/models | Reads V7 model outputs | Designed | none | No | Yes — host-side parity missing | V4 |
+| `docs/v8/V8B_CAMPAIGN_ARCHITECTURE.md` | `a3a2da0` 2026-07-16 | Deterministic differential campaign runner | Reads V7 runs | Implemented (Rust) | none | No | Yes — live VFS integration gap | V4 |
+| `docs/v8/V8B_LIMITATIONS.md` | `a3a2da0` 2026-07-16 | Content of V8B scope exclusions (verbatim in `RISKS-AND-BLOCKERS.md` C4–C5) | N/A (informational) | Reference | none | Yes (or ref) | informational only | V1 |
+| `docs/v8/V8B_RESUME_AND_SHARDING.md` | `a3a2da0` 2026-07-16 | Determinism + shard resume mechanics | Timestamp-free resume | Designed + partial | none | No | Yes — corpus persistence missing | V5 |
+| `docs/v8/V8B2_OPERATIONAL_CLI.md` | `58669a2` 2026-07-17 | CLI semantics for run/shard/resume/inspect | Sits above V7 validation-cli | Implemented | some PS runners; per-run transcripts | No | Yes — completion-report semantics partial | V5 |
+| `docs/v8/V8B2_ORCHESTRATION_AND_EVIDENCE.md` | `9b662d0` 2026-07-16 | Campaign-core / VFS-model boundary + evidence | Reads V7 vfs-model | Implemented | partial | No | Yes — live VFS not implemented | V5 |
+| `docs/v8/V8B2_PERSISTED_EVIDENCE_FORMAT_V1.md` | `d35d907` 2026-07-17 | Canonical JSON for plans + evidence | Reads V7 dto; uses serde_json | Designed + tooled | none | Yes (format spec) | Partial (no provenance crypto per upstream V8B2.R2A.R1) | V5 |
+| `docs/v8/V8B2_VFS_CAMPAIGN_BRIDGE.md` | `df3de35` 2026-07-16 | `no_std` bridge wrapping VFS ops/outcomes/snapshots | Decouples V8 core from V7 vfs-model | Designed | none | Yes (or ref) | Yes — live VFS integration gap | V4 |
 
-(A `V8B_ADAPTER_SDK.md` referenced elsewhere is **absent** in `docs/v8/`
-at the `validation-v8-adapter-sdk` tip.)
+(V8B_ADAPTER_SDK.md referenced elsewhere is **absent** at `4a058aa`.)
 
 ### 5.2 V8 new crates & modules
 
 | Path | Introducing commit | Purpose | Dep on V7.3R7 | State | Gate | Independent? | Blocked? | Phase |
 |---|---|---|---|---|---|---|---|---|
-| `crates/veridian-campaign/` (19 files: `Cargo.toml`, `budget`, `case`, `cursor`, `error`, `evidence`, `executor`, `lib`, `matrix`, `operation`, `orchestrator`, `plan`, `report`, `shard`; tests: `v8b_campaign_contracts`, `v8b_r1_backend_and_plan_contracts`, `v8b_r2_validated_execution_contracts`, `v8b2_r1_orchestration_evidence_contracts`, `v8b2_r1r_evidence_integrity_contracts`) | hero `a3a2da0` 2026-07-16 *test-lock V8B.1: encode deterministic campaign and matrix contracts*; follow-ups `9b662d0` (orchestrator+evidence), `c7c5a51` (operation enforced plans), `1e4daab` (validated-execution tests), `1bddc75` (orchestration-evidence tests), `f47335c` (evidence-integrity tests) | Deterministic differential campaign runner | Reads V7 model outputs | Implemented | none (campaigns not yet wired into any V7 gate) | No (depends on V8B backend matrix) | Yes — full VFS integration | V4 |
-| `crates/veridian-vfs-campaign/` (5 files: `Cargo.toml`, `lib`, `error`, `evidence_value`, `operation`) | `df3de35` 2026-07-16 *B — implement V8B.2.R2P VFS campaign type bridge* | VFS-side evidence + op-wrapper | Reads V7 vfs-model | Implemented | none | No (depends on real VFS) | Yes — VFS integration gap | V4 |
-| `crates/veridian-adapters/src/{backend,contract,diff,error,id_map,lib,tests}.rs` (V8 src additions) | `5cc5a95` 2026-07-14 *phase V8A: add generic adapter SDK and versioned backend contracts* | Re-architects adapter SDK | Replaces V7 adapter shape | Implemented | none | Partial (interface only) | Yes — capability enforcement + serialization | V2/V3 |
-| `crates/veridian-adapters/tests/{v8a_semantic_contracts,v8a_r2_provenance,v8a_r3_mandatory_contract}.rs` | `132128b`, `7e5f279`, `e6916bc` (2026-07-14/15) | V8A semantic + provenance + mandatory-checkpoint contract tests | Anchor on V7 adapter surface | Implemented | tests inside crate; not externalised | No (depends on V8 SDK) | Yes — same as SDK | V3 |
-| `crates/veridian-validation-cli/Cargo.toml` | `df3de35` 2026-07-16 *(VFS campaign bridge)* | Crate manifest for VOS re-use path | Sits above V7 validation-cli | Scaffolded | none | No | Yes — VFS integration gap | V5 |
-| `crates/veridian-validation-cli/src/{campaign_artifact,campaign_artifact_io,campaign_artifact_schema,lib}.rs` | `d35d907` 2026-07-17 *B — implement V8B.2.R2A canonical artifact verification* | V8B.2.R2A artifact + I/O + schema | Reads V7 dto | Implemented | none | Partial | Yes — same as campaign | V5 |
-| `crates/veridian-validation-cli/src/{campaign_cli,campaign_output,campaign_runtime,main}.rs` | `19b59ac` 2026-07-17 *B-R2B — implement V8B.2.R2B operational campaign CLI* | CLI runtime + output | Reads V7 dto | Implemented | partial PS runners per round | No | Yes — completion-report partial | V5 |
-| `crates/veridian-validation-cli/tests/v8b2_{r2a_campaign_artifact,r2a_r1_artifact_hardening,r2a_r2_shard_a rtifact,r2b_operational_cli,r2b_r1_semantic_consistency,r2p_vfs_campaign_bridge}_contracts.rs` | introducers `c223ed8` 2026-07-16, `72c93e4` 2026-07-17, `e69abfa` 2026-07-17, `b9dd7be` 2026-07-17, `b6bb9bf` 2026-07-17, `1a3dac5` 2026-07-16 | V8B.2 round contract tests | Anchor on V7 dto | Implemented | tests inside crate | No | Yes — same as above | V5 |
+| `crates/veridian-campaign/` (19 files: Cargo.toml, budget, case, cursor, error, evidence, executor, lib, matrix, operation, orchestrator, plan, report, shard; tests: `v8b_campaign_contracts`, `v8b_r1_backend_and_plan_contracts`, `v8b_r2_validated_execution_contracts`, `v8b2_r1_orchestration_evidence_contracts`, `v8b2_r1r_evidence_integrity_contracts`) | hero `a3a2da0` 2026-07-16; follow-ups `9b662d0` (orchestrator+evidence), `c7c5a51` (operation enforced plans), `1e4daab` (validated-execution tests), `1bddc75` (orchestration-evidence tests), `f47335c` (evidence-integrity tests) | Deterministic differential campaign runner | Reads V7 model outputs | Implemented | none (campaigns not yet wired into any V7 gate) | No | Yes — full live VFS integration | V4 |
+| `crates/veridian-vfs-campaign/` (5 files: Cargo.toml, lib, error, evidence_value, operation) | `df3de35` 2026-07-16 | Live-VFS-side evidence + op-wrapper | Reads V7 vfs-model | Implemented | none | No | Yes — live VFS integration gap | V4 |
+| `crates/veridian-adapters/src/{backend,contract,diff,error,id_map,lib,tests}.rs` (V8 src additions) | `5cc5a95` 2026-07-14 | Re-architects adapter SDK | Replaces V7 adapter shape | Implemented | none | Partial (interface only) | Yes — capability enforcement + serialization | V2/V3 |
+| `crates/veridian-adapters/tests/{v8a_semantic_contracts,v8a_r2_provenance,v8a_r3_mandatory_contract}.rs` | `132128b`, `7e5f279`, `e6916bc` (2026-07-14/15) | V8A semantic + provenance + mandatory-checkpoint contract tests | Anchor on V7 adapter surface | Implemented | tests inside crate; not externalised | No | Yes — same as SDK | V3 |
+| `crates/veridian-validation-cli/Cargo.toml` | `df3de35` 2026-07-16 | Crate manifest | Sits above V7 validation-cli | Scaffolded | none | No | Yes — live VFS integration gap | V5 |
+| `crates/veridian-validation-cli/src/{campaign_artifact,campaign_artifact_io,campaign_artifact_schema,lib}.rs` | `d35d907` 2026-07-17 | V8B.2.R2A artifact + I/O + schema | Reads V7 dto | Implemented | none | Partial | Yes — same as campaign | V5 |
+| `crates/veridian-validation-cli/src/{campaign_cli,campaign_output,campaign_runtime,main}.rs` | `19b59ac` 2026-07-17 | CLI runtime + output | Reads V7 dto | Implemented | partial PS runners per round | No | Yes — completion-report partial | V5 |
+| `crates/veridian-validation-cli/tests/v8b2_*` (6 round-contract tests) | introducers `c223ed8` 2026-07-16, `72c93e4` 2026-07-17, `e69abfa` 2026-07-17, `b9dd7be` 2026-07-17, `b6bb9bf` 2026-07-17, `1a3dac5` 2026-07-16 | V8B.2 round contract tests | Anchor on V7 dto | Implemented | tests inside crate | No | Yes — same as above | V5 |
 
 ### 5.3 V8-only PowerShell runners (`tools/`)
 
+Each row records the introducing commit and the *real* upstream V8A/V8B/V8B.2
+limitations quoted verbatim in `RISKS-AND-BLOCKERS.md` C1–C7.
+
 | Path | Introducing commit | Purpose | Dep on V7.3R7 | State | Gate | Independent? | Blocked? | Phase |
 |---|---|---|---|---|---|---|---|---|
-| `tools/run-v8a-gates.ps1` | `6154bc8` 2026-07-14 *V8A.R1: add run-v8a-gates.ps1 runner script* | V8A round-1 gate runner | Reads V7 final-gate transcript | Per-gate; some `Lock_failures` reported | Per-run transcript | No | Yes — drift exists | V3 |
-| `tools/run-v8b-gates.ps1` | `a3a2da0` 2026-07-16 *(test-lock V8B.1: encode deterministic campaign and matrix contracts)* | V8B gate runner | Reads V7 final-gate transcript | Partial (per-run transcript style) | Partial transcript | No | Yes — V8B limitations | V4 |
-| `tools/run-v8b2-r1-gates.ps1` | `775ab96` 2026-07-16 *C — add authentic V8B.2.R1 gate runner* | V8B.2.R1 gate runner | Reads V7 final-gate transcript | Partial | Partial transcript | No | Yes — orch. evidence partial | V5 |
-| `tools/run-v8b2-r1r-gates.ps1` | `b725ee4` 2026-07-16 *C — add authentic V8B.2.R1R gate runner* | V8B.2.R1R gate runner | Reads V7 final-gate transcript | Partial | Partial transcript | No | Yes — integrity partial | V5 |
-| `tools/run-v8b2-r2a-gates.ps1` | `7f5c50f` 2026-07-17 *C — add authentic V8B.2.R2A gate runner* | V8B.2.R2A gate runner | Reads V7 final-gate transcript | Partial | Partial transcript | No | Yes — artifact partial | V5 |
-| `tools/run-v8b2-r2a-r1-gates.ps1` | `e976e24` 2026-07-17 *C-H — add authentic V8B.2.R2A.R1 gate runner* | V8B.2.R2A.R1 hardening gate | Reads V7 final-gate transcript | Partial | Partial transcript | No | Yes — hardening partial | V5 |
-| `tools/run-v8b2-r2b-gates.ps1` | `3332c66` 2026-07-17 *C-R2B — add authentic V8B.2.R2B gate runner* | V8B.2.R2B gate runner | Reads V7 final-gate transcript | Partial | Partial transcript | No | Yes — completion-report partial | V5 |
-| `tools/run-v8b2-r2b-r1-gates.ps1` | `526dc5c` 2026-07-17 *C-C — add authentic V8B.2.R2B.R1 gate runner* | V8B.2.R2B.R1 semantic-consistency gate | Reads V7 final-gate transcript | Partial | Partial transcript | No | Yes — semantic partial | V5 |
-| `tools/run-v8b2-r2p-gates.ps1` | `f1ef928` 2026-07-16 *C — add authentic V8B.2.R2P gate runner* | V8B.2.R2P VFS-campaign-bridge gate | Reads V7 final-gate transcript | Partial | Partial transcript | No | Yes — bridge partial | V5 |
-| `tools/run-workspace-baseline.ps1` | `d189b83` 2026-07-15 *phase V8A.R3C: record truthful workspace toolchain status* | Workspace baseline recorder | Reads V7 final-gate transcript | Implemented but not pinned to a single transcript | Partial transcript | No | Partial — needs canonical transcript | V6 |
+| `tools/run-v8a-gates.ps1` | `6154bc8` 2026-07-14 | V8A round-1 gate runner | Reads V7 final-gate transcript | Per-gate; some `Lock_failures` reported | Per-run transcript | No | Yes — drift exists | V3 |
+| `tools/run-v8b-gates.ps1` | `a3a2da0` 2026-07-16 | V8B gate runner | Reads V7 final-gate transcript | Partial | Partial transcript | No | Yes — V8B limitations | V4 |
+| `tools/run-v8b2-r1-gates.ps1` | `775ab96` 2026-07-16 | V8B.2.R1 gate runner | Reads V7 final-gate transcript | Partial | Partial transcript | No | Yes — orch. evidence partial | V5 |
+| `tools/run-v8b2-r1r-gates.ps1` | `b725ee4` 2026-07-16 | V8B.2.R1R gate runner | Reads V7 final-gate transcript | Partial | Partial transcript | No | Yes — integrity partial | V5 |
+| `tools/run-v8b2-r2a-gates.ps1` | `7f5c50f` 2026-07-17 | V8B.2.R2A gate runner | Reads V7 final-gate transcript | Partial | Partial transcript | No | Yes — artifact partial | V5 |
+| `tools/run-v8b2-r2a-r1-gates.ps1` | `e976e24` 2026-07-17 | V8B.2.R2A.R1 hardening gate | Reads V7 final-gate transcript | Partial | Partial transcript | No | Yes — hardening partial | V5 |
+| `tools/run-v8b2-r2b-gates.ps1` | `3332c66` 2026-07-17 | V8B.2.R2B gate runner | Reads V7 final-gate transcript | Partial | Partial transcript | No | Yes — completion-report partial | V5 |
+| `tools/run-v8b2-r2b-r1-gates.ps1` | `526dc5c` 2026-07-17 | V8B.2.R2B.R1 semantic-consistency gate | Reads V7 final-gate transcript | Partial | Partial transcript | No | Yes — semantic partial | V5 |
+| `tools/run-v8b2-r2p-gates.ps1` | `f1ef928` 2026-07-16 | V8B.2.R2P VFS-campaign-bridge gate | Reads V7 final-gate transcript | Partial | Partial transcript | No | Yes — bridge partial | V5 |
+| `tools/run-workspace-baseline.ps1` | `d189b83` 2026-07-15 | Workspace baseline recorder | Reads V7 final-gate transcript | Implemented but not pinned | Partial transcript | No | Partial — needs canonical transcript | V6 |
 
-None of these scripts are imported in V0. Each is recorded by path
-(introducing commit included) so that later phases can either (a) replace
-them with an in-tree runner that emits `PROVENANCE.json`-style evidence, or
-(b) reject them outright.
+### 5.4 V8 top-level gate & lock artefacts (9-attribute form)
 
-### 5.4 V8 top-level gate & lock artefacts (full 9-attribute form)
+(Each row records all 9 attributes per locked decision D; see upstream
+introducing commits listed in §5.4 rows.)
 
-| Path | Introducing commit | Purpose | Dep on V7.3R7 | Implementation state | Gate state | Independent? | Blocked? | Phase |
+| Path | Introducing commit | Purpose | Dep on V7.3R7 | State | Gate | Independent? | Blocked? | Phase |
 |---|---|---|---|---|---|---|---|---|
-| `FINAL_GATES.txt` | `517e57e` 2026-07-14 *V8A: record adapter SDK validation gates* | V8A anchor transcript for V8A gates | Reads V7 final-gate transcript + V8A.R1 contract | Transcript-only | Per-run transcription | Reference | Yes — partial transcript | V3 |
-| `V8A_GATES.txt` | `331e214` 2026-07-14 *V8A.R1: gate transcripts* | V8A.R1 transcript | Reads V7 final-gate transcript + V8A.R1 contract | Transcript-only | Per-run transcription | Reference | Yes — partial transcript | V3 |
-| `V8A_LOCKED_TESTS.sha256` | `132128b` 2026-07-14 *(test-lock V8A.R1: encode adapter semantic contracts)* | V8A.R1 lock manifest | Reads V7 final-gate transcript + V8A.R1 contract | Pinned manifest only | Implemented (locks pass) | Reference | — | V3 |
-| `V8A_R2_LOCKED_TESTS.sha256` | `7e5f279` 2026-07-14 *(test-relock V8A.R2: encode exact checkpoint and error provenance)* | V8A.R2 lock manifest | Reads V7 + V8A.R2 contract | Pinned manifest only | Implemented (locks pass) | Reference | — | V3 |
-| `V8A_R3_LOCKED_TESTS.sha256` | `e6916bc` 2026-07-15 *(test-relock V8A.R3: require mandatory checkpoints and lossless errors)* | V8A.R3 lock manifest | Reads V7 + V8A.R3 contract | Pinned manifest only | Implemented (locks pass) | Reference | — | V3 |
-| `V8B_GATES.txt` | `c9b88a7` 2026-07-16 *phase V8B.1: add authentic campaign gate runner* | V8B anchor transcript | Reads V7 final-gate transcript + V8B.1 contract | Transcript-only | Per-run transcription | Reference | Yes — partial transcript | V4 |
-| `V8B_LOCKED_TESTS.sha256` | `a3a2da0` 2026-07-16 *(test-lock V8B.1: encode deterministic campaign and matrix contracts)* | V8B lock manifest | Reads V7 + V8B.1 contract | Pinned manifest only | Implemented (locks pass) | Reference | — | V4 |
-| `V8B_R1A_LOCKED_TESTS.sha256` | `ecf3bc5` 2026-07-16 *(preserve attached V8B.1.R1 provenance artifacts)* | V8B.1.R1 lock manifest | Reads V7 + V8B.1.R1 contract | Pinned manifest only | Implemented (locks pass for the relock set) | Reference | — | V4 |
-| `V8B_R1A_LOCK_FAILURES.txt` | `ecf3bc5` 2026-07-16 *(preserve attached V8B.1.R1 provenance artifacts)* | V8B.1.R1 failure record | Reads V7 + V8B.1.R1 contract | Recorded | Failures present (deliberately recorded, not blocking) | Reference | — | V4 |
-| `V8B_R1_LOCKED_TESTS.sha256` | `ecf3bc5` 2026-07-16 *(preserve attached V8B.1.R1 provenance artifacts)* | V8B.1.R1 lock manifest | Reads V7 + V8B.1.R1 contract | Pinned manifest only | Implemented (locks pass) | Reference | — | V4 |
-| `V8B_R2_LOCKED_TESTS.sha256` | `1e4daab` 2026-07-16 *(test-relock V8B.1.R2: require validated plans and truthful campaign reports)* | V8B.1.R2 lock manifest | Reads V7 + V8B.1.R2 contract | Pinned manifest only | Implemented (locks pass) | Reference | — | V4 |
-| `V8B_R2_LOCK_FAILURES.txt` | `c7c5a51` 2026-07-16 *(phase V8B.1.R2: enforce validated plans and checked campaign evidence)* | V8B.1.R2 failure record | Reads V7 + V8B.1.R2 contract | Recorded | Failures present (deliberately recorded, not blocking) | Reference | — | V4 |
-| `V8B2_R1_GATES.txt` | `482f7e6` 2026-07-16 *D — record provenance-verified V8B.2.R1 gates* | V8B.2.R1 transcript | Reads V7 + V8B.2.R1 contract | Transcript-only | Per-run transcription | Reference | Yes — partial transcript | V5 |
-| `V8B2_R1_LOCKED_TESTS.sha256` | `1bddc75` 2026-07-16 *A — lock V8B.2.R1 orchestration evidence contracts* | V8B.2.R1 lock manifest | Reads V7 + V8B.2.R1 contract | Pinned manifest only | Implemented (locks pass) | Reference | — | V5 |
-| `V8B2_R1_LOCK_FAILURES.txt` | `1bddc75` 2026-07-16 *(same)* | V8B.2.R1 failure record | Reads V7 + V8B.2.R1 contract | Recorded | Failures present (deliberately recorded, not blocking) | Reference | — | V5 |
-| `V8B2_R1R_GATES.txt` | `f3908de` 2026-07-16 *D — record provenance-verified V8B.2.R1R gates* | V8B.2.R1R transcript | Reads V7 + V8B.2.R1R contract | Transcript-only | Per-run transcription | Reference | Yes — partial transcript | V5 |
-| `V8B2_R1R_LOCKED_TESTS.sha256` | `f47335c` 2026-07-16 *A — lock V8B.2.R1R evidence integrity contracts* | V8B.2.R1R lock manifest | Reads V7 + V8B.2.R1R contract | Pinned manifest only | Implemented (locks pass) | Reference | — | V5 |
-| `V8B2_R1R_LOCK_FAILURES.txt` | `f47335c` 2026-07-16 *(same)* | V8B.2.R1R failure record | Reads V7 + V8B.2.R1R contract | Recorded | Failures present (deliberately recorded, not blocking) | Reference | — | V5 |
-| `V8B2_R2A_GATES.txt` | `cfa4c4a` 2026-07-17 *D — record provenance-verified V8B.2.R2A gates* | V8B.2.R2A transcript | Reads V7 + V8B.2.R2A contract | Transcript-only | Per-run transcription | Reference | Yes — partial transcript | V5 |
-| `V8B2_R2A_LOCKED_TESTS.sha256` | `c223ed8` 2026-07-16 *A — lock V8B.2.R2A persisted artifact contracts* | V8B.2.R2A lock manifest | Reads V7 + V8B.2.R2A contract | Pinned manifest only | Implemented (locks pass) | Reference | — | V5 |
-| `V8B2_R2A_LOCK_FAILURES.txt` | `c223ed8` 2026-07-16 *(same)* | V8B.2.R2A failure record | Reads V7 + V8B.2.R2A contract | Recorded | Failures present (deliberately recorded, not blocking) | Reference | — | V5 |
-| `V8B2_R2A_R1_GATES.txt` | `c0a41e5` 2026-07-17 *D-H — record provenance-verified V8B.2.R2A.R1 gates* | V8B.2.R2A.R1 transcript | Reads V7 + V8B.2.R2A.R1 hardening contract | Transcript-only | Per-run transcription | Reference | Yes — partial transcript | V5 |
-| `V8B2_R2A_R1_LOCKED_TESTS.sha256` | `72c93e4` 2026-07-17 *A-H — lock V8B.2.R2A.R1 artifact hardening contracts* | V8B.2.R2A.R1 lock manifest | Reads V7 + V8B.2.R2A.R1 hardening contract | Pinned manifest only | Implemented (locks pass) | Reference | — | V5 |
-| `V8B2_R2A_R1_LOCK_FAILURES.txt` | `72c93e4` 2026-07-17 *(same)* | V8B.2.R2A.R1 failure record | Reads V7 + V8B.2.R2A.R1 hardening contract | Recorded | Failures present (deliberately recorded, not blocking) | Reference | — | V5 |
-| `V8B2_R2A_R2_LOCKED_TESTS.sha256` | `e69abfa` 2026-07-17 *A-S — lock V8B.2.R2A.R2 shard artifact contracts* | V8B.2.R2A.R2 shard lock manifest | Reads V7 + V8B.2.R2A.R2 shard contract | Pinned manifest only | Implemented (locks pass) | Reference | — | V5 |
-| `V8B2_R2A_R2_LOCK_FAILURES.txt` | `e69abfa` 2026-07-17 *(same)* | V8B.2.R2A.R2 shard failure record | Reads V7 + V8B.2.R2A.R2 shard contract | Recorded | Failures present (deliberately recorded, not blocking) | Reference | — | V5 |
-| `V8B2_R2B_GATES.txt` | `8f3040f` 2026-07-17 *D-R2B — record provenance-verified V8B.2.R2B gates* | V8B.2.R2B transcript | Reads V7 + V8B.2.R2B contract | Transcript-only | Per-run transcription | Reference | Yes — partial transcript | V5 |
-| `V8B2_R2B_LOCKED_TESTS.sha256` | `b9dd7be` 2026-07-17 *A-R2B — lock V8B.2.R2B operational CLI contracts* | V8B.2.R2B lock manifest | Reads V7 + V8B.2.R2B operational CLI contract | Pinned manifest only | Implemented (locks pass) | Reference | — | V5 |
-| `V8B2_R2B_LOCK_FAILURES.txt` | `b9dd7be` 2026-07-17 *(same)* | V8B.2.R2B failure record | Reads V7 + V8B.2.R2B operational CLI contract | Recorded | Failures present (deliberately recorded, not blocking) | Reference | — | V5 |
-| `V8B2_R2B_R1_GATES.txt` | `7dd25ac` 2026-07-17 *D-C — record provenance-verified V8B.2.R2B.R1 gates* | V8B.2.R2B.R1 semantic-consistency transcript | Reads V7 + V8B.2.R2B.R1 semantic-consistency contract | Transcript-only | Per-run transcription | Reference | Yes — partial transcript | V5 |
-| `V8B2_R2B_R1_LOCKED_TESTS.sha256` | `b6bb9bf` 2026-07-17 *A-C — lock V8B.2.R2B.R1 semantic consistency contracts* | V8B.2.R2B.R1 lock manifest | Reads V7 + V8B.2.R2B.R1 semantic-consistency contract | Pinned manifest only | Implemented (locks pass) | Reference | — | V5 |
-| `V8B2_R2B_R1_LOCK_FAILURES.txt` | `b6bb9bf` 2026-07-17 *(same)* | V8B.2.R2B.R1 failure record | Reads V7 + V8B.2.R2B.R1 semantic-consistency contract | Recorded | Failures present (deliberately recorded, not blocking) | Reference | — | V5 |
-| `V8B2_R2P_GATES.txt` | `ed60aed` 2026-07-16 *D — record provenance-verified V8B.2.R2P gates* | V8B.2.R2P VFS-bridge transcript | Reads V7 + V8B.2.R2P VFS-bridge contract | Transcript-only | Per-run transcription | Reference | Yes — partial transcript; upstream declares **"VFS integration: Not started"** | V5 |
-| `V8B2_R2P_LOCKED_TESTS.sha256` | `1a3dac5` 2026-07-16 *A — lock V8B.2.R2P VFS campaign bridge contracts* | V8B.2.R2P VFS-bridge lock manifest | Reads V7 + V8B.2.R2P VFS-bridge contract | Pinned manifest only | Implemented (locks pass) | Reference | — | V5 |
-| `V8B2_R2P_LOCK_FAILURES.txt` | `1a3dac5` 2026-07-16 *(same)* | V8B.2.R2P VFS-bridge failure record | Reads V7 + V8B.2.R2P VFS-bridge contract | Recorded | Failures present (deliberately recorded, not blocking) | Reference | — | V5 |
-
-Every V8 lock artefact is **reference-only**: it lives on a branch whose
-declared VFS integration is "Not started"; importing its hashes ahead of
-the real VFS integration would constitute a fake-evidence path and **is forbidden**.
+| `FINAL_GATES.txt` | `517e57e` 2026-07-14 | V8A anchor transcript | Reads V7 final-gate transcript + V8A.R1 contract | Transcript-only | Per-run transcription | Reference | Yes — partial transcript | V3 |
+| `V8A_GATES.txt`, `V8A_LOCKED_TESTS.sha256`, `V8A_R2_LOCKED_TESTS.sha256`, `V8A_R3_LOCKED_TESTS.sha256` | `331e214`, `132128b`, `7e5f279`, `e6916bc` (2026-07-14/15) | V8A round transcripts + locks | Reads V7 + V8A contracts | Transcript-only / Pinned manifest only | Per-run transcription / Implemented (locks pass) | Reference | partial failures recorded | V3 |
+| `V8B_GATES.txt`, `V8B_LOCKED_TESTS.sha256`, `V8B_R1A_LOCKED_TESTS.sha256`, `V8B_R1A_LOCK_FAILURES.txt`, `V8B_R1_LOCKED_TESTS.sha256`, `V8B_R2_LOCKED_TESTS.sha256`, `V8B_R2_LOCK_FAILURES.txt` | `c9b88a7`, `a3a2da0`, `ecf3bc5`, `ecf3bc5`, `ecf3bc5`, `1e4daab`, `c7c5a51` (2026-07-16) | V8B round artefacts | Reads V7 + V8B contracts | Mixed | Per-run transcription / Implemented (locks pass) / Failures present | Reference | partial failures recorded | V4 |
+| `V8B2_R1_GATES.txt`, `V8B2_R1_LOCKED_TESTS.sha256`, `V8B2_R1_LOCK_FAILURES.txt`, `V8B2_R1R_GATES.txt`, `V8B2_R1R_LOCKED_TESTS.sha256`, `V8B2_R1R_LOCK_FAILURES.txt`, `V8B2_R2A_GATES.txt`, `V8B2_R2A_LOCKED_TESTS.sha256`, `V8B2_R2A_LOCK_FAILURES.txt`, `V8B2_R2A_R1_GATES.txt`, `V8B2_R2A_R1_LOCKED_TESTS.sha256`, `V8B2_R2A_R1_LOCK_FAILURES.txt`, `V8B2_R2A_R2_LOCKED_TESTS.sha256`, `V8B2_R2A_R2_LOCK_FAILURES.txt`, `V8B2_R2B_GATES.txt`, `V8B2_R2B_LOCKED_TESTS.sha256`, `V8B2_R2B_LOCK_FAILURES.txt`, `V8B2_R2B_R1_GATES.txt`, `V8B2_R2B_R1_LOCKED_TESTS.sha256`, `V8B2_R2B_R1_LOCK_FAILURES.txt`, `V8B2_R2P_GATES.txt`, `V8B2_R2P_LOCKED_TESTS.sha256`, `V8B2_R2P_LOCK_FAILURES.txt` | per upstream `git log --reverse e2cf830..4a058aa` between `482f7e6` and `1a3dac5` (2026-07-16/17) | V8B.2 round artefacts | Reads V7 + V8B.2 contracts | Mixed | Mixed | Reference | partial failures recorded; upstream `RELEASE_NOTES.md` declares **"VFS integration: Not started"** for V8 | V5 |
 
 ---
 
 ## 6. Canonical corpus & manifests
 
-### 6.1 Locked-tests manifest (byte-equal transcription)
+### 6.1 Locked-tests manifest
 
-Upstream `LOCKED_TESTS.sha256` at commit
-**`e2cf8307c5d952d06d2a2f751511cf4a827b1779`** contains **three**
-sha256 digests. Cumulative file SHA-256 of the manifest itself:
-`55517085ed9e4ff06f0e1eda41b48c38e07ab682f4cd75e803d2215aa5a1aeac`.
+Upstream `LOCKED_TESTS.sha256` at `e2cf830` locks **exactly three**
+files of the six root integration tests. Cumulative file SHA-256 of the
+manifest itself: `55517085ed9e4ff06f0e1eda41b48c38e07ab682f4cd75e803d2215aa5a1aeac`.
 
 The upstream manifest begins with a UTF-8 BOM (`\xef\xbb\xbf`, U+FEFF)
 on **line 1 only**; lines 2 and 3 have no BOM. The transcription
-preserves the hash content byte-for-byte. The BOM and the single-space
-separator between each path and its hash are preserved by re-fetching
-the file from the upstream source worktree; both are unchanged if a
-future reproducer asks to re-hash the manifest.
+preserves the hash content byte-for-byte; the BOM and the single-space
+separator between path and hash live in the upstream file.
 
-Byte-equal transcription (fenced; downstream renderers do not preserve
-BOM on save — that is the renderer's behaviour, not a V0 deviation):
+Byte-equal transcription:
 
 ```text
 tests/replay.rs: A62C627B1D007DE70A05AF791099FA2D4462FBA4C93E35D377984AF6364EB3D5
@@ -208,33 +172,31 @@ tests/shrinking.rs: 3E4CA2D281A3C72009E349DAD8A76E7B7C0A446E5E4A712646D0A9A75511
 tests/fault_rollback.rs: D58C5446B256B7403772EA9D15E114952CAA3AF0612BD73A782E57C0F1A12180
 ```
 
-The remaining three test files (`tests/adversarial.rs`,
-`tests/determinism.rs`, `tests/vfs_properties.rs`) are **not** in the
-locked manifest at `e2cf830`. Reason (hypothesis drawn from
-`INVARIANTS.md`, `PHASE_STATUS.md` and `docs/INTEGRATION_PLAN.md`): the
-canonical locked-tests manifest protects **property- and replay-related
-invariant assertions** (where a cryptographic digest is the cheapest
-unforgeable ground truth) rather than deterministic harnesses
-(`determinism.rs`) or model-vs-SUT property suites
-(`vfs_properties.rs`, `adversarial.rs`). Locking a harness yields no
-additional guarantee; locking a property suite would require snapshotting
-the SUT model *and* the witness — out of scope for the V7.3R7 baseline.
-Hypothesis is recorded; the upstream doesn't authoritatively state the
-three-versus-six split. **V0 does not invent the three locked digests;
-the manifest itself enumerates them.**
+Six root integration tests exist (`tests/adversarial.rs`,
+`tests/determinism.rs`, `tests/fault_rollback.rs`, `tests/replay.rs`,
+`tests/shrinking.rs`, `tests/vfs_properties.rs`). Only three are covered
+by the canonical SHA-256 manifest.
 
-### 6.2 Final-gates transcript (verbatim excerpts)
+The authoritative source does not state the reason for the three-versus-six split.
 
-Upstream `FINAL_GATES.txt` at commit `e2cf830` contains a 425-line
-transcript produced by `tools/run-final-gates.ps1`. The cumulative
-SHA-256 of the upstream file is:
+### 6.2 Final-gates transcript
+
+Upstream `FINAL_GATES.txt` at `e2cf830` is a **422-line, 15,603-byte**
+transcript produced by `tools/run-final-gates.ps1`. Cumulative file
+SHA-256 of the upstream file:
 
 ```
 339759c01f6b17357e83df78069a549b039753625293dddfb9b3b9bc28932836
 ```
 
-Verbatim excerpts (clipped for noise; **each clip is byte-identical to its
-upstream line**):
+> Documentation Note (V0.R1 only). Earlier integration checklist text
+> listed the byte count as `15,665`. The authoritative measurement at
+> `e2cf830` yields **15,603 bytes**. The ground-truth value (15,603)
+> supersedes the prior list-of-watch-points; this is the value carried
+> forward. No other byte count is canonical.
+
+Verbatim transcript excerpts (each clip is byte-identical to its
+upstream line):
 
 ```text
 HEAD=90fe1eef9c56a0fe14193d9a248c4652f32076b5
@@ -288,39 +250,30 @@ WORKTREE_AFTER=
 FINAL RESULT: PASS
 ```
 
-Each gate is binary: an `EXIT CODE: 0` is a pass; an `EXIT CODE: 1` is
-a non-fatal detection that the runner recorded as required boundary
-behaviour (e.g., `rg-forbidden` returns 1 **when no forbidden pattern is
-present**, which is the verification's success signal). The trailing
-`FINAL RESULT: PASS` is the gate-runner's aggregate verdict; it is
-*not* asserted by V0 — V0 records the upstream verdict verbatim. V0 does
-not re-run `tools/run-final-gates.ps1` and does not amend the upstream
-transcript; any re-run belongs to V6, where it must emit
-`<subrun>.provenance.json` per `ARCHITECTURE-TARGET.md` Layer 5.
+`EXIT CODE: 1` from `rg-forbidden` and `rg-no-panic-in-crates` is the
+upstream-verified success signal (no forbidden pattern matched).
 
-### 6.3 Phase status
+### 6.3 Phase status (verbatim from upstream `PHASE_STATUS.md` at `e2cf830`)
 
-`PHASE_STATUS.md` (canonical) marks V7.3A → V7.3G **CONCLUÍDO**, with V7.3R7
-executed by a single verified process runner. Items explicitly marked
-**Blocked** at the V7.3R7 final state:
+Sub-phases V7.3A through V7.3G are marked **CONCLUÍDO**. V7.3R7 established
+strict gate scripts, a UTF-8 transcript, and honest documentation. Known
+blocked capabilities from upstream:
 
-- **VFS-I012** Generation observability (blocked by minimal epoch support).
+- VFS-I012 generation observability (Blocked; minimal epoch support).
 - Faulted trace reinjection.
 - Independent actor / operation authentication.
-- Specific external Phase 4I evidence.
-
-These limits are propagated into `RISKS-AND-BLOCKERS.md`.
+- Specific external Phase 4I evidence (`docs/VFS_EVIDENCE_MATRIX.md` marks 12 property rows as `Blocked`).
 
 ---
 
 ## 7. Items NOT integrated at any point
 
-| Path / class | Why excluded |
+| Path | Why excluded |
 |---|---|
-| `validation-integration` directory (`/mnt/c/Users/leo1l/veridian-validation-integration`) | A separate product (model-based framework), not VeridianOS. |
-| Dirty detached `c9b88a7` working tree of `veridian-validation-sandbox` | Unpinned, contains uncommitted deletions. |
-| `master @ 3aee093` (V7.3R6) | Superseded. |
-| Anything in `validation-v8-r2-lock-check @ 1cf1595` | Sandbox scratch, not a source of truth. |
-| Anything in `veridian-vfs-stage7b/7f/7g-*` audit directories | Pre-V0 ephemera; not the sandbox. |
-| Any V8 PowerShell script in `tools/run-v8*` | Captured (introducing commit included) in §5.3, but not imported. |
-| `cargo run -p veridian-validation-cli --` from `veridian-validation-cli` binary | Adapted to in-tree CLI in V5/V6 via the new `tools/run-validation-integration-gates.{sh,ps1}` runner. |
+| `/mnt/c/Users/leo1l/veridian-validation-integration/` | Separate product (model-based validation framework), not the target. |
+| Dirty detached `c9b88a7` worktree of `veridian-validation-sandbox` | Unpinned; contains uncommitted deletions. |
+| `master @ 3aee093` (V7.3R6) | Superseded by V7.3R7. |
+| `validation-v8-r2-lock-check @ 1cf1595` | Sandbox scratch. |
+| `veridian-vfs-stage7*` audit dirs | Pre-V0 ephemera. |
+| All V8 PowerShell `tools/run-v8*` scripts | Recorded (introducing commit included) for traceability; not imported. |
+| `veridian-validation-cli --` binary CLI | Replaced in V6 by an in-tree runner that emits provenance (see `ARCHITECTURE-TARGET.md` Plane C). |

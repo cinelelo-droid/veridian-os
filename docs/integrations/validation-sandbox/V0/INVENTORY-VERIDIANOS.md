@@ -1,74 +1,80 @@
-# VeridianOS — Inventory
+# VeridianOS — Inventory (V0.R1)
 
-> Snapshot of the VeridianOS integration target at the integration worktree's
-> initial HEAD `c63927e9c89fafd6459b513454129693ce4eff02` (i.e.
-> `master @ c63927e`). Describes pre-existing tests, gates, scripts, ring0
-> docs, and hardening handoff state **as observed**. No file in this tree is
-> modified by V0.
-
----
-
-## 1. Worktree-under-test scope
-
-```
-/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree
-├── Cargo.toml               (frozen; not edited by V0)
-├── Cargo.lock               (frozen)
-├── .cargo/config.toml       (frozen; carries pre-existing '-C no-redzone=yes' in main repo, untouched here)
-├── Relatorio-Sincronizacao-Contexto.md
-├── kernel/
-│   └── tests/r01a-host/    (existing unit-test subtree for the kernel — see §3)
-├── bootloader/
-├── libveridian/             (placeholder observed)
-├── crates/                  (frozen; workspace members not enumerated in V0)
-├── docs/                    (see §4)
-└── tools/                   (existing gates — see §5)
-```
-
-The worktree's git status at start was empty (`git status --short` — no
-output). It does **not** carry the parent's dirty `.cargo/config.toml` or
-untracked handoff docs because the new worktree mounts the underlying
-commit, not the parent's working tree.
+> V0.R1 reconciliation on top of V0 commit `e14bff2f4f2f5ba3bdb37b6cb254569a121766a2`.
+> Inspection target:
+> `/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree`
+> at `validation-integration @ c63927e`.
+> No path under this worktree is modified by V0.R1.
 
 ---
 
-## 2. Workspace shell
+## 1. Worktree-under-test scope (verbatim `Cargo.toml [workspace.members]` at `c63927e`)
 
-`Cargo.toml` uses `resolver = "2"`, `edition = "2024"`, `panic = "abort"`,
-`opt-level = 2`. Members (observed) include `kernel`, `bootloader`, `init`,
-and additional crates under `crates/`. V0 does **not** enumerate, import, or
-modify any of these.
+The VeridianOS Cargo workspace declares **exactly eleven members** at
+`c63927e9c89fafd6459b513454129693ce4eff02`:
+
+| # | Member name | Path under repo | Edition | Features |
+|---|---|---|---|---|
+| 1 | `shared` | `shared` | 2024 | (no `features` table in `Cargo.toml` at this commit) |
+| 2 | `kernel` | `kernel` | 2024 | (no `features` table) |
+| 3 | `bootloader` | `bootloader` | 2024 | (no `features` table) |
+| 4 | `init` | `init` | 2024 | (no `features` table) |
+| 5 | `read_elf` | `read_elf` | 2024 | (no `features` table) |
+| 6 | `libveridian` | `libveridian` | 2024 | (no `features` table) |
+| 7 | `registry` | `registry` | 2024 | (no `features` table) |
+| 8 | `llm_agent` | `llm_agent` | 2024 | (no `features` table) |
+| 9 | `vision_agent` | `vision_agent` | 2024 | (no `features` table) |
+| 10 | (anonymous, path-based) | `crates/microtensor-kv-cache` | 2024 | (no `features` table) |
+| 11 | (anonymous, path-based) | `crates/microtensor-core` | 2024 | (no `features` table) |
+
+Total members: **11**.
+
+Outside `[workspace]`, the VeridianOS root `Cargo.toml` declares
+`resolver = "2"`, `edition = "2024"`, `panic = "abort"`, `opt-level = 2`
+(observed at `c63927e`). No `features` tables in the workspace members at this commit.
+
+The V0 commit carried a vague description
+("Cargo workspace, members include kernel, bootloader, init, and
+additional crates under crates/"). That phrase is replaced here with the
+exact 11-member list above.
+
+## 2. Dependency inventory (verbatim absence at `c63927e`)
+
+A search of every `Cargo.toml` and `Cargo.lock` under
+`/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree`
+for the four candidate dependencies returns **zero matches**:
+
+| Dependency | Present in any `Cargo.toml` of the workspace? | Present in `Cargo.lock`? | Decision implication |
+|---|---|---|---|
+| `serde` | **No** | **No** | To adopt it as a VOS dep, it has to be added as a new workspace dep. The sandbox at `e2cf830` would bring it as a transitive `deriving` requirement through `veridian-trace`, `veridian-vfs-model`, `veridian-abi-check`, and `veridian-validation-cli`. |
+| `serde_json` | **No** | **No** | Same; the sandbox would carry it as a transitive dep of `veridian-trace` and `veridian-validation-cli`. |
+| `clap` | **No** | **No** | Same; the sandbox would carry it as a transitive dep of `veridian-validation-cli`. |
+| `toml` | **No** | **No** | (build-dep only) The sandbox would carry it as a build-dep of `veridian-abi-check` only. |The V0 commit carried two ambiguous phrasings regarding dependencies that did not carry facts; both are removed in V0.R1 in favour of explicit absence claims. The above replacement is a factual absence claim, not a guess.
 
 ---
 
-## 3. Existing test trees
+## 3. Existing test trees (verbatim at `c63927e`)
 
 | Path | Type | State |
 |---|---|---|
-| `kernel/tests/` | workspace-level tests dir | mostly empty |
-| `kernel/tests/r01a-host/` | host-side test crate (own `Cargo.toml`, `src/lib.rs`) | preserved; uses model tests for capability derivation and endpoint authorization, attested by `KERNEL_INVARIANTS.md`. |
-| top-level `tests/` | (legacy) | empty in current master |
+| `kernel/tests/` | workspace-level tests dir | contains a single subtree below |
+| `kernel/tests/r01a-host/` | host-side test crate (own `Cargo.toml`, `src/lib.rs`) | used by `KERNEL_INVARIANTS.md` for capability derivation / endpoint authorization host-side evidence |
+| root-level `tests/` | (legacy) | empty in current master |
 
-These existing tests are NOT replaced by V0. They remain the only kernel-side
-test path that has live evidence (R0.1A / R0.1B). V0 records that they exist
-so V1+ can compose with them.
+No `tests/` directory in the workspace root. No `tools/run-*` test runner scripts.
 
----
+## 4. Ring0 documentation (`docs/ring0/`)
 
-## 4. Existing ring0 documentation (`docs/ring0/`)
-
-| Purpose | Files | Notes |
+| Purpose | Files (verbatim names at `c63927e`) | State |
 |---|---|---|
 | Charter / scope | `RING0_CHARTER.md`, `RING0_SCOPE.md`, `ABI_POLICY.md`, `HARDWARE_SUPPORT_POLICY.md` | preserved |
-| Topology / inventory | `RING0_ROADMAP.md`, `RING0_COMPONENT_INVENTORY.md` | preserved |
-| Hardening contracts | `R0_1C_2_SMP_OWNERSHIP_CONTRACT.md`, `R0_1D_TLB_SHOOTDOWN_CONTRACT.md`, `R0_2B_I3A_KVM_EXTERNAL_VALIDATION.md`, `R0_2B_I3AF0E_HPET_TEMPORARY_ENABLE_CONTRACT.md`, etc. | preserved; some are paused |
-| Handoff (NOT STARTED) | `R0_2B_I3AF0E_HPET_TEMPORARY_ENABLE_HANDOFF.md` (untracked), `R0_2B_I3AR2_LINEARIZABLE_POST_INIT_ADMISSION_HANDOFF.md` (untracked) | unowned; preserved verbatim |
-| Entry gate review | `R0_2B_I3B_ENTRY_GATE_REVIEW.md` | I.3B currently `REJECTED — NOT STARTED` |
+| Roadmap / inventory | `RING0_ROADMAP.md`, `RING0_COMPONENT_INVENTORY.md` | preserved |
+| Hardening contracts | `R0_1C_2_SMP_OWNERSHIP_CONTRACT.md`, `R0_1D_TLB_SHOOTDOWN_CONTRACT.md`, `R0_2B_I3A_KVM_EXTERNAL_VALIDATION.md`, `R0_2B_I3AF0E_HPET_TEMPORARY_ENABLE_CONTRACT.md`, etc. | preserved; SMP and HPET are paused |
+| Handoff (NOT STARTED) | `R0_2B_I3AF0E_HPET_TEMPORARY_ENABLE_HANDOFF.md`, `R0_2B_I3AR2_LINEARIZABLE_POST_INIT_ADMISSION_HANDOFF.md` (untracked in main repo) | unowned; preserved verbatim |
+| Entry-gate review | `R0_2B_I3B_ENTRY_GATE_REVIEW.md` | I.3B currently `REJECTED — NOT STARTED` |
 | Safety / inventory | `UNSAFE_INVENTORY.md`, `THREAT_MODEL.md` | preserved |
-| Kernel invariants | `KERNEL_INVARIANTS.md` | lists `CAP / IPC / SCHED / MM / VIRT / DMA` contracts; explicitly notes **several areas still unproven in code** (generation-safe handles, SMP races, dynamic page-table reclamation). Recent evidence uses `kernel/tests/r01a-host`. |
+| Kernel invariants | `KERNEL_INVARIANTS.md` | CAP/IPC/SCHED/MM/VIRT/DMA covered; unproven areas explicit |
 | Payload / guest | `phase-11_5-linux-guest-payload.md` | preserved |
-
----
 
 ## 5. Existing gates (`tools/`)
 
@@ -77,43 +83,32 @@ so V1+ can compose with them.
 | `tools/run-qemu.ps1` | pwsh | Cross-platform QEMU runner |
 | `tools/run-qemu-linux-kvm.sh` | bash | Linux QEMU-KVM runner |
 | `tools/run-r02b-ilc-kvm.sh`, `run-r02bi3a-kvm.sh`, `run-r02bi3af-kvm.sh` | bash | R-specific KVM runners |
-| `tools/verify-r02b-ilc-log.sh`, `verify-r02bi3a-log.sh`, `verify-r02bi3af-log.sh`, `verify-r02bi3af0e-log.sh`, `verify-r02bi3af0w-log.sh`, `test-verify-r02b-ilc-log.sh`, `test-verify-r02bi3af-log.sh` | bash / pwsh | Log verifiers against contracts above |
-| `tools/verify-r01c2-log.ps1`, `verify-r01d-log.ps1`, `verify-r01e-log.ps1`, `verify-r02a-log.ps1`, `verify-r02a1-log.ps1`, `verify-r02bi2-log.ps1`, `verify-r02bi3a-log.ps1` | pwsh | Round-0 / round-1 / round-2 log verifiers |
-| `tools/create-disk.ps1` | pwsh | Disk image maintenance helper |
+| `tools/verify-r02b-ilc-log.sh`, `verify-r02bi3a-log.sh`, `verify-r02bi3af-log.sh`, `verify-r02bi3af0e-log.sh`, `verify-r02bi3af0w-log.sh`, `test-verify-r02b-ilc-log.sh`, `test-verify-r02bi3af-log.sh` | bash / pwsh | Log verifiers against the ring0 contracts above |
+| `tools/verify-r01c2-log.ps1`, `verify-r01d-log.ps1`, `verify-r01e-log.ps1`, `verify-r02a-log.ps1`, `verify-r02a1-log.ps1`, `verify-r02bi2-log.ps1`, `verify-r02bi3a-log.ps1` | pwsh | Round-0 / 1 / 2 log verifiers |
+| `tools/create-disk.ps1` | pwsh | Disk-image maintenance helper |
 
-These existing runners **remain authoritative for the systems they target**.
-V0 records their existence; it does not modify them, does not add wrappers
-around them, and does not introduce competing runners.
+V0.R1 does not modify or wrap any of these runners.
 
----
-
-## 6. Hardening / SMP state
+## 6. Hardening / SMP state (verbatim at `c63927e`)
 
 | Subsystem | Branch / file | State |
 |---|---|---|
-| SMP / AP bootstrap | `r02b-i3a*`, `r02bi3af*` | paused, rejected; not in scope for V0 |
+| SMP / AP bootstrap | `r02b-i3a*`, `r02bi3af*` | paused, rejected |
 | HPET temporary enable | `r02b-i3af0e-hpet-temp-enable` | handoff-only, NOT STARTED |
 | Linearizable post-init | `r02b-i3ar2-linearizable-admission` | handoff-only, NOT STARTED |
 | I.3B entry-gate review | `R0_2B_I3B_ENTRY_GATE_REVIEW.md` | `REJECTED — NOT STARTED` |
-| I.1 compatibility debt | referenced in `smp.rs` | per I.3B review, `smp.rs` carries I.1 debt |
-| Feature chain | `ACPI → MADT shadow → topology → bootstrap slots → deadlines → TSC calibration` | partly broken; integration blocked upstream |
+| I.1 compatibility debt | `smp.rs` (referenced from I.3B review) | per I.3B review, `smp.rs` carries I.1 debt |
+| Feature chain | ACPI → MADT shadow → topology → bootstrap slots → deadlines → TSC calibration | partly broken |
 
-V0 explicitly refuses to import any of these "fixed" branches.
+The V0.R1 integration does NOT import any of these "fixed" branches.
 
----
+## 7. CI / `.github`
 
-## 7. CI / .github
+No authoritative `/.github/workflows/**` is referenced. V0.R1 does not create CI; CI wiring is deferred to V6.
 
-Currently no `.github/workflows/**` is referenced as authoritative.
-V0 does **not** create any CI integration: CI wiring is deferred to V6 and
-must respect the locked rule "Do not modify CI configuration".
+## 8. Carrier-file freeze list (unchanged from V0)
 
----
-
-## 8. Carrier-file decisions (mirror of `BASELINE.md` §6)
-
-V0 writes only under `docs/integrations/validation-sandbox/V0/`. The freeze
-list is repeated here for traceability:
+V0.R1 writes only under `docs/integrations/validation-sandbox/V0/` (a sub-directory of the integration worktree). The V0 freeze list is repeated for traceability:
 
 ```
 Cargo.toml
@@ -127,16 +122,14 @@ bootloader/
 tools/
 scripts/
 tests/
-any docs/ring0/**
+docs/ring0/**
 ```
 
----
+## 9. Existing-runner classification (unchanged from V0)
 
-## 9. Existing-runner classification summary
-
-| Existing runner class | In scope for V0? | Reason |
+| Class | In scope for V0.R1? | Reason |
 |---|---|---|
-| Bash log verifiers | No (intact) | Already authoritative |
-| PowerShell log verifiers | No (intact) | Already authoritative |
-| QEMU / KVM runners | No (intact) | Already authoritative |
-| Validation-Sandbox `tools/run-final-gates.ps1` | Catalog only | Documented in `INVENTORY-SANDBOX.md`; not copied |
+| Bash log verifiers | No (intact) | already authoritative |
+| PowerShell log verifiers | No (intact) | already authoritative |
+| QEMU / KVM runners | No (intact) | already authoritative |
+| Sandbox `tools/run-final-gates.ps1` | Catalog only | Recorded (not copied); see `INVENTORY-SANDBOX.md` §7. |
