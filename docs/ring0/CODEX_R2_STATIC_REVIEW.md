@@ -64,6 +64,18 @@ the post-authorization helper had leaked into builds without
 preserves the legacy `bringup-self-tests` profile without granting it R2
 authority or changing its historical ready-flag path.
 
+## R0.1C.2 composed regression
+
+The F runner now builds `init` with `r01c2-runtime` whenever the kernel uses
+`r01c2-smp-migration`, matching the canonical disk builder.  Its old sender
+waited for a fourth endpoint round-trip after the bidirectional handoff;
+under the linearizable AP admission timing that wait could remain blocked even
+though the kernel had completed both legitimate migrations.  The opt-in RX
+fixture now issues its one-shot, existing AP3-to-AP2 held-message stimulus
+immediately after the verified contention handoff.  The scheduler continues
+to perform the real bounded rollback; neither the fixture nor R2 fabricates
+ownership, a marker, or a scheduler state.
+
 ## Structural checks
 
 The review searched the R2 implementation for `help_authority`, direct

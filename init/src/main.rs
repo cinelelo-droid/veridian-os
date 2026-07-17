@@ -67,6 +67,8 @@ static R01C2_WORKER_PHASE: AtomicU64 = AtomicU64::new(0);
 static R01C2_WORKER_COMMAND: AtomicU64 = AtomicU64::new(0);
 #[cfg(feature = "r01c2-runtime")]
 static R01C2_CONTENTION_ARMED: AtomicBool = AtomicBool::new(false);
+#[cfg(feature = "r01c2-runtime")]
+static R01C2_CONTENTION_TIMEOUT_ISSUED: AtomicBool = AtomicBool::new(false);
 
 fn cross_root_frame_worker() -> ! {
     loop {
@@ -1917,6 +1919,21 @@ fn r01c2_receiver_loop(endpoint_cptr: u64) -> ! {
                 }
                 // The request is consumed only at the normal scheduler handoff.
                 yield_now();
+                // During the independent contention case RX has now reached
+                // AP3.  Issue the feature-only AP3 -> AP2 timeout stimulus
+                // here, while that source placement is unambiguous, instead
+                // of relying on a fourth endpoint round-trip from TX.
+                if R01C2_CONTENTION_ARMED.load(Ordering::Acquire)
+                    && !R01C2_CONTENTION_TIMEOUT_ISSUED.swap(true, Ordering::AcqRel)
+                {
+                    if tcb_migrate(thread_id(), 2) == u64::MAX {
+                        print("[R01C2] receiver contention timeout migration failed\n");
+                        loop {
+                            yield_now();
+                        }
+                    }
+                    yield_now();
+                }
                 if send_words(endpoint_cptr, R01C2_AP3_BARRIER_LABEL, &[R01C2_COMMAND_AP3])
                     == u64::MAX
                 {
@@ -2077,26 +2094,6 @@ fn r01c2_sender_loop(endpoint_cptr: u64) -> ! {
     }
     R01C2_COMMAND.store(R01C2_COMMAND_AP3, Ordering::Release);
     R01C2_CONTENTION_ARMED.store(true, Ordering::Release);
-    if !r01c2_wait_for_barrier(endpoint_cptr, R01C2_AP3_BARRIER_LABEL, R01C2_COMMAND_AP3) {
-        print("[R01C2] contention AP3 endpoint barrier failed\n");
-        loop {
-            yield_now();
-        }
-    }
-    while R01C2_WORKER_PHASE.load(Ordering::Acquire) != 2 {
-        yield_now();
-    }
-    R01C2_COMMAND.store(R01C2_COMMAND_TIMEOUT, Ordering::Release);
-    if !r01c2_wait_for_barrier(
-        endpoint_cptr,
-        R01C2_TIMEOUT_BARRIER_LABEL,
-        R01C2_COMMAND_TIMEOUT,
-    ) {
-        print("[R01C2] timeout rollback endpoint barrier failed\n");
-        loop {
-            yield_now();
-        }
-    }
     print("[R01C2] independent contention requests issued\n");
     loop {
         yield_now();

@@ -70,18 +70,20 @@ adquirem o lock que volta a tocar no mesmo TCB.
 
 ## Estado da prova runtime
 
-A feature `r01c2-smp-migration` obtém exclusivamente os dois TCBs Ring 3
-criados pelo loader normal e valida o seu registo inicial. O boot temporário
-QEMU `-smp 4` chega a `[R01C2] fixture registered` sem `#UD`, page fault ou
-panic. Não produz os marcadores de conclusão desta fase.
+A feature `r01c2-smp-migration` usa exclusivamente os três TCBs Ring 3
+criados pelo loader normal. O respetivo `init` tem de ser construído com
+`r01c2-runtime`; `tools/create-disk.ps1` e o runner R0.2B-I.3A-F aplicam essa
+composição automaticamente.
 
-Uma tentativa de coordenar `Notification::wait`, `unblock_thread` e
-`set_affinity` a partir do interrupt handler de timer foi removida: o sistema
-deixou de progredir após o primeiro tick, sem panic. Esse caminho não é prova
-runtime e não fica no código. A fase requer um controlador não intrusivo que
-seja executado no protocolo de utilizador (ou um payload de teste legítimo),
-sem transformar o handler de timer num executor de lifecycle de TCB.
+No perfil composto R0.2B-I.3A-F, a RX chega legitimamente a AP3 durante a
+contenção e emite exatamente uma migração feature-only AP3→AP2. O kernel retém
+essa mensagem, executa o rollback bounded para a placement de origem e emite
+os marcadores de rollback. O estímulo não é executado por timer, IPI ou
+handler de bootstrap; é uma syscall normal da RX depois do handoff para AP3.
+`R01C2_CONTENTION_TIMEOUT_ISSUED` impede que uma retoma tardia do TCB crie uma
+segunda tentativa.
 
-Consequentemente R0.1C.2 permanece **bloqueada e não concluída**: faltam os
-wakeups runtime, as duas migrações observadas, contenção bidireccional e o
-rollback por timeout com acknowledgment. R0.1D permanece proibida.
+A evidência composta R2 `-smp 4` contém todos os sete marcadores obrigatórios
+e passa `tools/verify-r01c2-log.ps1`, sem `#PF`, `#UD` ou panic. R0.1C.2 está,
+portanto, fechada como regressão runtime; R0.1D não fica bloqueada por esta
+fase.
