@@ -1,0 +1,42 @@
+# V2A Commands
+
+## Pre-copy source audit
+```bash
+SRC=/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative
+find "$SRC/crates/veridian-state-machine" -maxdepth 5 -type f -printf '%P\n' | sort
+```
+
+## Pre-copy provenance
+```bash
+cd "$SRC"
+find crates/veridian-state-machine -type f -print0 | sort -z | xargs -0 sha256sum
+# path-to-blob mapping with git hash-object
+```
+
+## Exact copy
+```bash
+mkdir -p "$WT/crates/veridian-state-machine"
+cp -a "$SRC/crates/veridian-state-machine/." "$WT/crates/veridian-state-machine/"
+diff -ruN "$SRC/crates/veridian-state-machine" "$WT/crates/veridian-state-machine"
+```
+
+## Workspace integration
+```bash
+# Edit root Cargo.toml: members += "crates/veridian-state-machine"
+```
+
+## Targeted gates (neutral directory)
+```bash
+HOST_RUN=$(mktemp -d); cd "$HOST_RUN"
+cargo fmt --manifest-path "$WT/Cargo.toml" -p veridian-state-machine -- --check
+cargo check --manifest-path "$WT/Cargo.toml" -p veridian-state-machine
+cargo test --manifest-path "$WT/Cargo.toml" -p veridian-state-machine
+cargo clippy --manifest-path "$WT/Cargo.toml" -p veridian-state-machine --all-targets -- -D warnings
+cargo tree --manifest-path "$WT/Cargo.toml" -p veridian-state-machine
+rm -rf "$HOST_RUN"
+```
+
+## V2A-A commit
+```bash
+git -C "$WT" add Cargo.toml Cargo.lock crates/veridian-state-machine/
+```

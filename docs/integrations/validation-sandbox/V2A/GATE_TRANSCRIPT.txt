@@ -1,0 +1,57 @@
+# V2A Gate Transcript
+
+=== v2a-targeted-fmt ===
+exit code: 0
+--- raw output ---
+--- end ---
+
+=== v2a-targeted-check ===
+exit code: 0
+--- raw output ---
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/Cargo.toml
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.30s
+--- end ---
+
+=== v2a-targeted-test ===
+exit code: 0
+--- raw output ---
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/Cargo.toml
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.31s
+     Running unittests src/lib.rs (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/target/debug/deps/veridian_state_machine-7d702c6b1497bc23)
+
+running 1 test
+test tests::test_runner ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests veridian_state_machine
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+--- end ---
+
+=== v2a-targeted-clippy ===
+exit code: 0
+--- raw output ---
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/Cargo.toml
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.35s
+--- end ---
+
+=== v2a-tree ===
+exit code: 0
+--- raw output ---
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/Cargo.toml
+veridian-state-machine v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-state-machine)
+└── veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-validation-core)
+--- end ---
+
