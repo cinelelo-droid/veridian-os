@@ -177,3 +177,38 @@ Controlled baseline comparison confirms pre-existing workspace failures
 V1 evidence reconciled
 V2 not started
 ```
+
+---
+
+## V1.R2 raw evidence closure (this commit on top of V1D `95934bcf`)
+
+V1.R2 closes raw gate evidence with authenticated exit codes, fresh
+worktree captures, normalized log comparison, and V2 test-count policy
+correction.
+
+### Key corrections
+
+| File | Correction |
+|---|---|
+| `PLAN-V0-V7.md` | V2 crates: "unknown pending V2 source audit" replaces hardcoded 0 |
+| `DECISIONS-PER-COMPONENT.md` | Three V2 crates: "unknown pending V2 source audit" |
+| `ARCHITECTURE-TARGET.md` | Zero-test honesty updated to V1.R2 language |
+| V1 `GATES.md` / `GATE_TRANSCRIPT.txt` | Raw log references, neutral-directory captures |
+| V1 `BASELINE_COMPARISON.md` | Full raw/normalized hashes |
+| V1 `COMMANDS.txt` | Rewritten with V1.R2 workflow |
+| V1 `CLEAN_ROOM.md` | V1.R2 candidate paths |
+
+### V1.R2 closing statement (literal)
+
+```
+V1.R2 raw evidence closure complete
+Functional V1 state unchanged
+Raw gate evidence is complete and exit-code authentic
+Baseline and candidate comparisons are reproducible
+V2 test counts are no longer assumed
+Canonical validation core remains byte-exact
+No VFS-coupled test imported
+No V8 component imported
+Hardening state untouched
+V2 not started
+```

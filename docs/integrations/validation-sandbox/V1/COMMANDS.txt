@@ -1,71 +1,129 @@
-# V1 Commands Executed
+# V1.R2 Commands Executed
 
-## Pre-Edit Baseline
+## Baseline Verification
+
 ```bash
 WT=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree
-SRC=/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative
-
 git -C "$WT" rev-parse --abbrev-ref HEAD   # validation-integration
-git -C "$WT" rev-parse HEAD                # 479c635beb440632be585aa197e2301365812575
-git -C "$WT" rev-parse HEAD^               # 43e55ed1e47502ca47fbc44735d18e9100636866
+git -C "$WT" rev-parse HEAD                # 95934bcf (V1D)
 git -C "$WT" status --short                # clean
-git -C "$SRC" rev-parse HEAD               # e2cf8307c5d952d06d2a2f751511cf4a827b1779
-
-test ! -e "$WT/crates/veridian-validation-core"  # no collision
-git -C "$WT" grep -n 'name *= *"veridian-validation-core"' -- '**/Cargo.toml'  # no name collision
+# Source HEAD: e2cf8307c5d952d06d2a2f751511cf4a827b1779
 ```
 
-## V0 Package Verification
+## Functional State Reconfirmation
+
 ```bash
-sha256sum /mnt/c/Users/leo1l/validation-integration-v0-final-cumulative.patch
-# 90d8b4fe1ac76d1a6ee7603060865475e45f90dc941de940273ea058fcc3adde
+# .cargo/config.toml delta vs V0.R4: empty
+git -C "$WT" diff 479c635b..HEAD -- .cargo/config.toml
 
-sha256sum /mnt/c/Users/leo1l/final-gates-e2cf830.bin
-# 339759c01f6b17357e83df78069a549b039753625293dddfb9b3b9bc28932836
-
-wc -l -c /mnt/c/Users/leo1l/final-gates-e2cf830.bin
-# 422 lines, 15603 bytes
-```
-
-## Upstream Provenance
-```bash
-find "$SRC/crates/veridian-validation-core" -type f -print0 | sort -z | xargs -0 sha256sum
-find "$SRC/crates/veridian-validation-core" -type f -print0 | sort -z | xargs -0 git hash-object
-# path-to-blob mapping generated
-```
-
-## Exact Copy
-```bash
-mkdir -p "$WT/crates/veridian-validation-core"
-cp -a "$SRC/crates/veridian-validation-core/." "$WT/crates/veridian-validation-core/"
+# Crate bytes exact: diff exit 0
 diff -ruN "$SRC/crates/veridian-validation-core" "$WT/crates/veridian-validation-core"
-# exit 0
 ```
 
-## Workspace Integration
+## V1.R2 Fresh Worktrees
+
 ```bash
-# Edit root Cargo.toml: add "crates/veridian-validation-core" to members list
+rm -rf /mnt/c/Users/leo1l/veridian-validation-v1-r2-baseline-audit
+rm -rf /mnt/c/Users/leo1l/veridian-validation-v1-r2-candidate-audit
+
+git -C /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os \
+  worktree add --detach \
+  /mnt/c/Users/leo1l/veridian-validation-v1-r2-baseline-audit \
+  479c635beb440632be585aa197e2301365812575
+
+git -C /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os \
+  worktree add --detach \
+  /mnt/c/Users/leo1l/veridian-validation-v1-r2-candidate-audit \
+  95934bcf1fb7b337e317cae1707a40f1717fb159
 ```
 
-## .cargo/config.toml Fix
+## Raw Capture Helper
+
 ```bash
-# Moved build-std from [unstable] (global) to [target.x86_64-unknown-none] (bare-metal only)
+run_capture() {
+    name="$1"; shift
+    raw="$LOG_DIR/${name}.raw.log"
+    code="$LOG_DIR/${name}.exit"
+    set +e; "$@" >"$raw" 2>&1; rc=$?; set -e
+    printf '%s\n' "$rc" >"$code"
+    return 0
+}
 ```
 
-## Gates
+## Baseline Gates
+
 ```bash
-cargo fmt --check                                         # exit 1 (pre-existing kernel formatting)
-cargo check -p veridian-validation-core                   # exit 0
-cargo test -p veridian-validation-core                    # exit 0, 1 passed
-cargo clippy -p veridian-validation-core --all-targets -- -D warnings  # exit 0
-cargo check --workspace                                   # exit 101 (pre-existing font8x16.raw)
-cargo metadata --no-deps --format-version 1              # exit 0
-cargo tree -p veridian-validation-core                    # exit 0
-git diff --check                                          # exit 0
+cd /mnt/c/Users/leo1l/veridian-validation-v1-r2-baseline-audit
+run_capture baseline-fmt cargo fmt --check
+run_capture baseline-workspace-check cargo check --workspace
 ```
 
-## Post-Gate Integrity
+## Candidate Workspace Gates
+
 ```bash
-diff -ruN "$SRC/crates/veridian-validation-core" "$WT/crates/veridian-validation-core"  # exit 0
-grep edition "$WT/crates/veridian-validation-core/Cargo.toml"  # edition = "2021"
+cd /mnt/c/Users/leo1l/veridian-validation-v1-r2-candidate-audit
+run_capture candidate-fmt cargo fmt --check
+run_capture candidate-workspace-check cargo check --workspace
+run_capture candidate-diff-check git diff --check
+run_capture candidate-status git status --short
 ```
+
+## Candidate Targeted Gates (from neutral directory)
+
+```bash
+HOST_RUN=$(mktemp -d); cd "$HOST_RUN"
+CANDIDATE=/mnt/c/Users/leo1l/veridian-validation-v1-r2-candidate-audit
+
+run_capture candidate-targeted-fmt \
+  cargo fmt --manifest-path "$CANDIDATE/Cargo.toml" \
+  -p veridian-validation-core -- --check
+
+run_capture candidate-targeted-check \
+  cargo check --manifest-path "$CANDIDATE/Cargo.toml" \
+  -p veridian-validation-core
+
+run_capture candidate-targeted-test \
+  cargo test --manifest-path "$CANDIDATE/Cargo.toml" \
+  -p veridian-validation-core
+
+run_capture candidate-targeted-clippy \
+  cargo clippy --manifest-path "$CANDIDATE/Cargo.toml" \
+  -p veridian-validation-core --all-targets -- -D warnings
+
+run_capture candidate-metadata \
+  cargo metadata --manifest-path "$CANDIDATE/Cargo.toml" \
+  --no-deps --format-version 1
+
+run_capture candidate-tree \
+  cargo tree --manifest-path "$CANDIDATE/Cargo.toml" \
+  -p veridian-validation-core
+
+rm -rf "$HOST_RUN"
+```
+
+## Normalization
+
+```bash
+sed -e "s|$BASELINE|<WT>|g" -e 's/\x1b\[[0-9;]*m//g' \
+  "$LOG_DIR/baseline-fmt.raw.log" > "$LOG_DIR/baseline-fmt.normalized.log"
+
+sed -e "s|$CANDIDATE|<WT>|g" -e 's/\x1b\[[0-9;]*m//g' \
+  "$LOG_DIR/candidate-fmt.raw.log" > "$LOG_DIR/candidate-fmt.normalized.log"
+
+# Same pattern for workspace-check logs
+```
+
+## Hash Generation
+
+```bash
+sha256sum "$LOG_DIR"/*.raw.log "$LOG_DIR"/*.exit "$LOG_DIR"/*.normalized.log \
+  > "$LOG_DIR/LOG_HASHES.sha256"
+```
+
+## Rejected and Reversed Actions
+
+V1A introduced a `.cargo/config.toml` delta (build-std scoped to
+`x86_64-unknown-none`). This was reversed by V1C
+(`4e22ba2c7b57a64bab226c83ca3ebc5e5d54c368`) which restored the
+exact V0.R4 blob (`cc81971`). Host-side gates are now executed from
+a neutral directory.

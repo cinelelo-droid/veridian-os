@@ -37,6 +37,17 @@ c63927e9  VeridianOS master baseline
 | HEAD | `e2cf8307c5d952d06d2a2f751511cf4a827b1779` |
 | Crate path | `crates/veridian-validation-core` |
 
+## V1 Commit Chain (at V1.R2)
+
+```
+V1E       (this commit)                              docs(validation): close V1 raw evidence and V2 audit policy
+V1D       95934bcf1fb7b337e317cae1707a40f1717fb159  docs(validation): reconcile V1 evidence and test inventory
+V1C       4e22ba2c7b57a64bab226c83ca3ebc5e5d54c368  fix(validation): restore kernel Cargo configuration
+V1B       e8b5c93342d66cc228b50bce59bf911373f34372  docs(validation): record V1 exact-import evidence
+V1A       28257680d567604588c4054c9638b54b20544d50  feat(validation): import canonical validation core
+V0.R4     479c635beb440632be585aa197e2301365812575  docs(validation): close V0 decision matrix
+```
+
 ## V0 Package Artefacts
 
 | Artefact | SHA256 | Verified |

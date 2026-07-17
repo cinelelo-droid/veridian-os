@@ -84,14 +84,15 @@ until Plane B's four live-VFS unblock conditions hold.
    paths are out of every plane until ring0 opens them.
 4. **A model run is never VeridianOS VFS evidence.** A `veridian-vfs-model`
    run proves the reference framework only.
-5. **Zero-test honesty (V1.R1 corrected).** V0 planning assumed
-   `veridian-validation-core` had 0 canonical tests. V1 source audit
-   at `e2cf830` discovered **1 real test** (`test_core_abstractions`,
-   3 assertions). Future V2 crate test counts must be recalculated
-   from source — do not assume zero tests for V2 crates without
-   auditing them. Any Plane A crate whose canonical test count is 0
-   declares that count explicitly; `cargo test` exit 0 is
-   compile/test-harness evidence, not behavioural coverage.
+5. **Zero-test honesty (V1.R2 corrected).** V1 source audit at `e2cf830`
+   discovered `veridian-validation-core` contains **1 real test**
+   (`test_core_abstractions`, 3 assertions). V2 crates
+   (`veridian-state-machine`, `veridian-fault-injection`,
+   `veridian-trace`) carry **unknown pending V2 source audit** —
+   do not assume zero tests without auditing. Any Plane A crate whose
+   canonical test count is 0 declares that count explicitly; `cargo
+   test` exit 0 is compile/test-harness evidence, not behavioural
+   coverage.
 6. **V0.R4 Plane-B decision.** All six root integration tests have a
    direct `veridian_vfs_model::…` import. None is `integrate`d until
    Plane B's four conditions hold.

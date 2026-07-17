@@ -1,31 +1,29 @@
-# V1.R1 — Clean-Room Verification
+# V1.R2 — Clean-Room Verification
 
-Fresh detached audit worktree created at V1C HEAD
-(`4e22ba2c7b57a64bab226c83ca3ebc5e5d54c368`).
+Fresh detached audit worktree created at V1D HEAD
+(`95934bcf1fb7b337e317cae1707a40f1717fb159`).
 
-Worktree path: `/mnt/c/Users/leo1l/veridian-validation-integration-v1-final-audit`
+Worktree path: `/mnt/c/Users/leo1l/veridian-validation-v1-r2-candidate-audit`
 
 ## Neutral-Directory Targeted Gates
 
-All targeted gates executed from a temporary directory outside the
-repository tree:
-
-| Gate | Exit | Details |
+| Gate | Exit | Raw log |
 |---|---|---|
-| `cargo fmt --manifest-path ... -p veridian-validation-core -- --check` | 0 | PASS |
-| `cargo check --manifest-path ... -p veridian-validation-core` | 0 | PASS |
-| `cargo test --manifest-path ... -p veridian-validation-core` | 0 | PASS (1 test) |
-| `cargo clippy --manifest-path ... -p veridian-validation-core --all-targets -- -D warnings` | 0 | PASS |
+| `cargo fmt --check` (targeted) | 0 | `logs/candidate-targeted-fmt.raw.log` |
+| `cargo check` (targeted) | 0 | `logs/candidate-targeted-check.raw.log` |
+| `cargo test` (targeted) | 0 | `logs/candidate-targeted-test.raw.log` |
+| `cargo clippy -D warnings` (targeted) | 0 | `logs/candidate-targeted-clippy.raw.log` |
+| `cargo metadata` | 0 | `logs/candidate-metadata.raw.log` |
+| `cargo tree` | 0 | `logs/candidate-tree.raw.log` |
 
-## Workspace Gates (within worktree)
+## Workspace Gates
 
-| Gate | Exit | Classification |
-|---|---|---|
-| `cargo fmt --check` | 1 | Pre-existing kernel formatting |
-| `cargo check --workspace` | 101 | Pre-existing (`scroll` E0152) |
-| `cargo tree -p veridian-validation-core` | 0 | PASS |
-| `git diff --check` | 0 | PASS |
-| `git status --short` | clean | No Cargo-modified tracked files |
+| Gate | Exit | Raw log | Classification |
+|---|---|---|---|
+| `cargo fmt --check` | 1 | `logs/candidate-fmt.raw.log` | Pre-existing |
+| `cargo check --workspace` | 101 | `logs/candidate-workspace-check.raw.log` | Pre-existing (E0152 scroll) |
+| `git diff --check` | 0 | `logs/candidate-diff-check.raw.log` | PASS |
+| `git status --short` | 0 | `logs/candidate-status.raw.log` | Clean |
 
 ## Source Integrity
 
@@ -38,5 +36,5 @@ repository tree:
 
 ## Cleanliness
 
-Clean-room status is clean except for ignored `target/` content.
-No Cargo command modified any tracked file.
+Candidate worktree status is clean. No Cargo command modified any tracked file.
+All raw logs, exit files, and normalized logs committed.

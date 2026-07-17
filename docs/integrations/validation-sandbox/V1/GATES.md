@@ -1,67 +1,45 @@
-# V1.R1 Gates
+# V1.R2 Gates
 
-All targeted gates executed from a **neutral directory** (outside the
-repository tree) to avoid the repository-local `build-std` configuration.
-All workspace-level gates executed from within the worktree.
+All gates executed from V1.R2 fresh worktrees with raw capture.
+Targeted gates from a neutral directory.
 
-## Targeted Gate Summary (neutral directory)
+## Targeted Gate Summary (neutral directory, V1.R2 candidate)
 
-| # | Command | Exit | Result |
+| # | Command | Exit | Raw log |
 |---|---|---|---|
-| T1 | `cargo fmt --manifest-path $WT/Cargo.toml -p veridian-validation-core -- --check` | 0 | PASS |
-| T2 | `cargo check --manifest-path $WT/Cargo.toml -p veridian-validation-core` | 0 | PASS |
-| T3 | `cargo test --manifest-path $WT/Cargo.toml -p veridian-validation-core` | 0 | PASS (1 test) |
-| T4 | `cargo clippy --manifest-path $WT/Cargo.toml -p veridian-validation-core --all-targets -- -D warnings` | 0 | PASS |
+| T1 | `cargo fmt --manifest-path ... -p veridian-validation-core -- --check` | 0 | `logs/candidate-targeted-fmt.raw.log` |
+| T2 | `cargo check --manifest-path ... -p veridian-validation-core` | 0 | `logs/candidate-targeted-check.raw.log` |
+| T3 | `cargo test --manifest-path ... -p veridian-validation-core` | 0 | `logs/candidate-targeted-test.raw.log` |
+| T4 | `cargo clippy --manifest-path ... -p veridian-validation-core --all-targets -- -D warnings` | 0 | `logs/candidate-targeted-clippy.raw.log` |
 
-## Test Results
+## Test Results (from raw log)
 
-```
-running 1 test
-test tests::test_core_abstractions ... ok
+1 test passed, 0 failed, 0 ignored, 0 filtered out. 0 doctests.
 
-test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
+## Workspace Gate Summary (V1.R2 candidate worktree)
 
-Doc-tests veridian_validation_core
-running 0 tests
-
-test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out
-```
-
-Canonical test count = **1** (not 0 as V0 planning assumed).
-The canonical source at `e2cf830` contains one real test in
-`src/lib.rs` (`test_core_abstractions`, 3 substantive assertions).
-
-## Workspace Gate Summary (within worktree)
-
-| # | Command | Exit | Result | Classification |
+| # | Command | Exit | Raw log | Classification |
 |---|---|---|---|---|
-| W1 | `cargo fmt --check` | 1 | FAIL | Pre-existing kernel formatting |
-| W2 | `cargo check --workspace` | 101 | FAIL | Pre-existing (E0152 in `scroll` crate) |
-| W3 | `cargo metadata --no-deps --format-version 1` | 0 | PASS | |
-| W4 | `cargo tree -p veridian-validation-core` | 0 | PASS | Zero dependencies |
-| W5 | `git diff --check` | 0 | PASS | No whitespace errors |
+| W1 | `cargo fmt --check` | 1 | `logs/candidate-fmt.raw.log` | Pre-existing |
+| W2 | `cargo check --workspace` | 101 | `logs/candidate-workspace-check.raw.log` | Pre-existing (E0152 scroll) |
+| W3 | `cargo metadata --no-deps --format-version 1` | 0 | `logs/candidate-metadata.raw.log` | PASS |
+| W4 | `cargo tree -p veridian-validation-core` | 0 | `logs/candidate-tree.raw.log` | PASS |
+| W5 | `git diff --check` | 0 | `logs/candidate-diff-check.raw.log` | PASS |
+| W6 | `git status --short` | 0 | `logs/candidate-status.raw.log` | Clean |
 
 ## Controlled Baseline Comparison
 
-Two fresh disposable worktrees were created:
-- Baseline: V0.R4 @ `479c635beb440632be585aa197e2301365812575`
-- Candidate: V1C @ `4e22ba2c7b57a64bab226c83ca3ebc5e5d54c368`
+| Gate | Baseline exit | Candidate exit | Primary error | Normalized fmt identical? |
+|---|---|---|---|---|
+| `cargo fmt --check` | 1 | 1 | — | ✓ |
+| `cargo check --workspace` | 101 | 101 | E0152 scroll | Error text identical; Compiling order nondeterministic |
 
-| Gate | Baseline exit | Candidate exit | Signatures |
-|---|---|---|---|
-| `cargo fmt --check` | 1 | 1 | Identical (423 lines each) |
-| `cargo check --workspace` | 101 | 101 | Identical (`E0152` duplicate lang item in `scroll` crate) |
-
-Both workspace failures are **pre-existing and unchanged**. No new
-regression was introduced by V1.
-
-Normalized workspace-check logs (worktree paths replaced with `<WT>`)
-have identical SHA256 hashes.
+Raw logs, exit files, normalized logs, and `LOG_HASHES.sha256` committed
+under `docs/integrations/validation-sandbox/V1/logs/`.
 
 ## Post-Gate Source Integrity
 
-After all gates, re-verified:
-- `diff -ruN` canonical vs imported: exit 0 (identical)
+- `diff -ruN` canonical vs imported: exit 0
 - All 8 blob IDs match upstream
-- Edition remains `2021`
-- `.cargo/config.toml` blob ID = `cc81971` (matches V0.R4)
+- Edition `2021`
+- `.cargo/config.toml` blob `cc81971` (V0.R4)
