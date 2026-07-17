@@ -11,7 +11,8 @@ integrated the clean commit. The formal result is:
 ```text
 R0.2B-I.LC implementation: CLOSED
 A.1 selected-target cardinality: CLOSED
-A.1 exact full runtime smp=4: pending I.LD disposition
+A.1 exact historical smp=4 runtime: VALIDATION-ENVIRONMENT-LIMITATION under
+I.LD.2; not a production blocker
 ```
 
 ## Scope and diagnosis

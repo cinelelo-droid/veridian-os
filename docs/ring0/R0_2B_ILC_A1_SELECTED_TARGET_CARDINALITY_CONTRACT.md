@@ -64,9 +64,10 @@ audit reproduced the `-smp 1` BSP-only Success path and confirmed that an
 `-smp 2` selected AP reaches `OnlinePublished` before the separate historical
 observer times out. Thus that timeout is not evidence against target selection.
 
-The closed scope is target cardinality only. The exact A.1 full runtime at
-`-smp 4` remains pending the independent I.LD disposition; it is not reopened
-by a historical observer timeout after a selected target has been published.
+The closed scope is target cardinality only. The exact historical A.1 runtime
+at `-smp 4` is **VALIDATION-ENVIRONMENT-LIMITATION** under I.LD.2 when its
+legacy observer times out after legal progress; it is not a production blocker
+and does not reopen selected-target cardinality.
 
 ## Markers
 

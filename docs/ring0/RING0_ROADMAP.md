@@ -200,21 +200,24 @@ capability-only transfer rule and the missing decisions. No `Frame` to
 `SharedFrame` conversion, new right, syscall, or handle type is authorized by
 this roadmap update.
 
-## R0.2B-I.1: frozen logical-topology integration (in progress)
+## R0.2B-I.1: frozen logical-topology integration (CLOSED in the modern MADT/SMP path)
 
 Feature `r02b-i1-logical-topology` freezes the bounded selected identity map
 before `boot_aps`, validates AP identity at Rust entry, and moves scheduler and
-TLB IPI boundaries to `LogicalCpuId`. The unchanged fixed INIT/SIPI sequence is
-only allowed for the dense compatible subset, otherwise BSP-only. Host evidence
-and QEMU `-smp 1/2/4` are green. R0.1C.2, R0.1D normal and R0.1E runtime
-fixtures are green, and the separate R0.1D timeout fixture proves terminal
-no-reclaim behavior by its required controlled kernel panic.
+TLB IPI boundaries to `LogicalCpuId`. It is closed as part of the modern
+MADT/SMP path and its accepted I.3A-F evidence. The exact historical I.1
+runtime profile remains validation-only under I.LD.2: its poll budget is not a
+production temporal proof and may be classified
+`VALIDATION-ENVIRONMENT-LIMITATION` after legal AP progress.
 
-## R0.2B-I.2: serial bootstrap slot (in progress)
+## R0.2B-I.2: serial bootstrap slot (CLOSED in the modern serial bootstrap path)
 
 Feature `r02b-i2-bootstrap-slot` replaces the global AP-ready handshake with
-a versioned payload and monotonic attempt state. It does not change the legacy
-INIT/SIPI targets, compatibility gate, xAPIC mode or fixed four-CPU policy.
+a versioned payload and monotonic attempt state. It is closed in the modern
+serial bootstrap path through the accepted I.3A-F state, epoch, and terminal
+deadline evidence. The exact historical I.2 runtime profile remains
+validation-only under I.LD.2; it must not be silently composed with I.3A-F and
+its poll timeout is not a production gate.
 
 ## R0.2B-I.3A: pre-IF architectural deadlines (CLOSED via I.3A-F on this backend)
 
@@ -283,7 +286,8 @@ Formal status:
 ```text
 R0.2B-I.LC implementation: CLOSED
 A.1 selected-target cardinality: CLOSED
-A.1 exact full runtime smp=4: pending I.LD disposition
+A.1 exact historical smp=4 runtime: VALIDATION-ENVIRONMENT-LIMITATION under
+I.LD.2; not a production blocker
 ```
 
 ## R0.2B-I.3B (NOT STARTED / not authorized)
@@ -293,3 +297,9 @@ remaining production regression gate is explicitly reviewed. I.LD exact
 historical polling is not itself a production blocker under the approved
 validation-only policy; it remains separately recorded and must not be hidden
 by composing I.3A-F into a legacy feature set.
+
+The current entry-gate review is **B — blocked**:
+`R0_2B_I3B_ENTRY_GATE_REVIEW.md` records reproducible modern I.3A-F
+post-INIT failures at `PerCpuInitialized` and the remaining dense
+`legacy_boot_cpu_count` target list in the modern branch. These are production
+gate failures, distinct from I.LD historical validation limitations.
