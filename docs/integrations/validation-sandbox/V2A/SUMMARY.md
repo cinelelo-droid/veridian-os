@@ -1,4 +1,4 @@
-# V2A.R2 Summary
+# V2A.R3 Summary
 
 ## V2A Functional State
 
@@ -8,7 +8,8 @@
 | Import commit | V2A-A = `f498a96c158138bf54c8780375b3fa5bdca74d9f` |
 | Evidence commit | V2A-B = `a6e5d8676eba7fd659cc58fdca2d57614c8b5dbf` |
 | Evidence closure (R1) | V2A-C = `6a9ab14b3769f13962c88987266179c867380737` |
-| Deterministic closure (R2) | V2A-D = (this commit, hash external) |
+| Deterministic closure (R2) | V2A-D = `9044c5a2e9e81cad98a5761b33f7f68dc6c6d2ef` |
+| Clean-room evidence (R3) | V2A-E = (this commit, hash external) |
 | Crate | `veridian-state-machine` |
 | Edition | 2021 |
 | no_std | yes |
@@ -20,30 +21,19 @@
 | cargo test exit | 0 |
 | Behavioural coverage | Minimal, not comprehensive |
 
-## Targeted Gates (neutral directory, all PASS)
+## Clean-Room Gates (R3, V2A-D `9044c5a`)
 
-| Gate | Exit | Result |
-|---|---|---|
-| `cargo fmt --check` | 0 | PASS |
-| `cargo check` | 0 | PASS |
-| `cargo test` | 0 | PASS (1 test) |
-| `cargo clippy --all-targets -- -D warnings` | 0 | PASS |
-| `cargo metadata` | 0 | PASS |
-| `cargo tree` | 0 | PASS |
+All targeted gates PASS: fmt=0, check=0, test=0 (1 test), clippy=0, metadata=0, tree=0.
+Global gates: fmt=1 (pre-existing), workspace check=101 (pre-existing, matches R2 diagnostic set).
+Source integrity: both crates byte-identical to `e2cf830`, all blob IDs match, BOM preserved, edition 2021.
 
-## Global Gates (Deterministic R2 Comparison)
+## R2 Diagnostic Truth (Authoritative)
 
-| Gate | Baseline exit | Candidate exit | Candidate-only errors |
-|---|---|---|---|
-| `cargo fmt --check` | 1 | 1 | — (normalized identical) |
-| `cargo check --workspace --keep-going -j1` | 101 | 101 | **0** |
-
-All global failures are pre-existing and unchanged from V1F (ebda265d).
-
-## Clean-Room (V2A-C `6a9ab14b`)
-
-All targeted gates PASS. Source integrity verified (diff exit 0 vs e2cf830). BOM preserved. No tracked files changed.
+7 diagnostic occurrences per log (baseline and candidate).
+6 unique diagnostic records in each set.
+Baseline unique set equals candidate unique set.
+Candidate-only unique records: 0.
 
 ## Evidence
 
-46 log files tracked, 45 hash entries in LOG_HASHES.sha256, all relative paths, all verify. Diagnostic sets committed in JSON and text formats. R2 deterministic comparison supersedes R1.
+88 LOG_HASHES entries, 43 R3 clean-room files tracked. All raw logs, exit files, blob IDs, SHA-256 values, BOM, and edition proofs committed.

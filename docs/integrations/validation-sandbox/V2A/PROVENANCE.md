@@ -1,4 +1,4 @@
-# V2A.R2 Provenance
+# V2A.R3 Provenance
 
 ## V2A Commit Chain
 
@@ -7,13 +7,21 @@
 | V2A-A | `f498a96c158138bf54c8780375b3fa5bdca74d9f` | feat(validation): import canonical state machine |
 | V2A-B | `a6e5d8676eba7fd659cc58fdca2d57614c8b5dbf` | docs(validation): record V2A state-machine evidence |
 | V2A-C | `6a9ab14b3769f13962c88987266179c867380737` | docs(validation): close V2A raw evidence and clean-room |
-| V2A-D | (this commit, hash external) | docs(validation): close V2A deterministic comparison |
+| V2A-D | `9044c5a2e9e81cad98a5761b33f7f68dc6c6d2ef` | docs(validation): close V2A deterministic comparison |
+| V2A-E | (this commit, hash external) | docs(validation): commit V2A clean-room evidence |
+
+## R3 Clean-Room
+
+| Item | Value |
+|---|---|
+| Path | `/mnt/c/Users/leo1l/veridian-validation-v2a-r3-clean-room` |
+| Commit | `9044c5a2e9e81cad98a5761b33f7f68dc6c6d2ef` (V2A-D) |
+| Target dir | `/mnt/c/Users/leo1l/veridian-validation-v2a-r3-target-clean-room` (empty) |
 
 ## Canonical Source
 
 | Item | Value |
 |---|---|
-| Repository | `/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative` |
 | Commit | `e2cf8307c5d952d06d2a2f751511cf4a827b1779` |
 | Crate | `crates/veridian-state-machine` |
 
@@ -27,20 +35,5 @@
 | `src/model.rs` | `eab94175` |
 | `src/runner.rs` | `2afc0019` |
 
-All 5 blobs match `e2cf830`. All 8 validation-core blobs match `e2cf830`.
-
-## Toolchain
-
-| Item | Value |
-|---|---|
-| rustc | 1.98.0-nightly (c397dae80 2026-07-02) |
-| cargo | 1.98.0-nightly (a335d47ff 2026-06-26) |
-| host | x86_64-unknown-linux-gnu |
-
-## V1 Prerequisites (verified)
-
-- `.cargo/config.toml` delta vs V0.R4: empty
-- `veridian-validation-core` diff vs `e2cf830`: exit 0
-- V1 cumulative SHA256: `c112c895...`
-- V0 cumulative SHA256: `90d8b4fe...`
-- FINAL_GATES: `339759c0...` (422 lines, 15603 bytes)
+All 8 validation-core blobs and all 5 state-machine blobs match `e2cf830`.
+SHA-256 values committed in `r3-clean-room-*-sha256.txt`.

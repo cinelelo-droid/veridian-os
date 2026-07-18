@@ -1,21 +1,26 @@
-# V2A.R2 Deterministic Workspace Diagnostic Comparison
+# V2A.R2 Deterministic Workspace Diagnostic Comparison (Authoritative)
 
-## Summary
+## R2 Summary (Occurrence vs Unique Set)
 
-- Baseline diagnostics: 7
-- Candidate diagnostics: 7
-- Intersection: 6
-- Baseline-only: 0
-- Candidate-only: 0
+| Metric | Baseline | Candidate |
+|---|---|---|
+| Diagnostic occurrences per log | 7 | 7 |
+| Unique diagnostic records per set | 6 | 6 |
+| Common unique records | — | 6 |
+| Baseline-only unique records | 0 | — |
+| Candidate-only unique records | — | **0** |
+
+**Interpretation:** Each log contains 7 diagnostic occurrences (some errors appear on multiple lines or include context lines matched by the diagnostic parser). Both sets contain exactly 6 unique diagnostic records, and the 6 unique records are identical between baseline and candidate. There are 0 candidate-only unique records.
 
 ## Classification
 
-**PASS**: No candidate-only compile errors.
+**PASS**: No candidate-only unique compile errors detected. All workspace failures are pre-existing and unchanged from V1F (ebda265d).
 
-### Common errors (6):
-- E0152:error[E0152]: duplicate lang item in crate `core` (which `scroll` depends on): `sized`
-- none:error: could not compile `init` (bin "init") due to 2 previous errors; 1 warning emitted
-- none:error: could not compile `scroll` (lib) due to 1 previous error
-- none:error: could not compile `veridian-kernel` (bin "veridian-kernel") due to 1 previous error; 13 warnings emitted
-- none:error: couldn't read `init/src/../../kernel/src/font8x16.raw`: No such file or directory (os error 2)
-- none:error: couldn't read `kernel/src/font8x16.raw`: No such file or directory (os error 2)
+## Primary Common Errors
+
+- `E0152`: duplicate lang item in crate `core` (which `scroll` depends on): `sized`
+- File-not-found errors for `font8x16.raw` (kernel build dependency)
+
+## R1 Note (Historical, Superseded)
+
+V2A.R1 comparison is superseded. R1 used non-deterministic workspace check runs with different `CARGO_TARGET_DIR` sharing that produced different primary error surfaces (font8x16.raw in baseline, E0152 in candidate). R2 deterministic comparison is authoritative.

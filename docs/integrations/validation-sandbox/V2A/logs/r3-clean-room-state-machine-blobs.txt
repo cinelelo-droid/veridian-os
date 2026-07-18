@@ -1,0 +1,5 @@
+41afa4d9062b41367c74d4e2ab18c167e716d583  crates/veridian-state-machine/Cargo.toml
+f4a159ff7b25af5098c075622539eecb4ccd6597  crates/veridian-state-machine/src/generator.rs
+bb77c6a4c650e104ee331fb1c3869b9f90c96517  crates/veridian-state-machine/src/lib.rs
+eab941752c8f53ac006b2e494c8608cf447100f2  crates/veridian-state-machine/src/model.rs
+2afc0019bd0dd2b19e4ef7c448560a4b2892f593  crates/veridian-state-machine/src/runner.rs
