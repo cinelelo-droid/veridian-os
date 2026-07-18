@@ -1,42 +1,104 @@
-# V2A Commands
+# V2A.R1 Commands
 
-## Pre-copy source audit
+## Rejected and Reversed Actions
+
+None in V2A.R1. V2A.R1 is purely evidence closure on top of V2A-B.
+
+## V2A.R1 Actions
+
+### Force-add existing targeted raw logs
 ```bash
-SRC=/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative
-find "$SRC/crates/veridian-state-machine" -maxdepth 5 -type f -printf '%P\n' | sort
+git add -f V2A/logs/v2a-targeted-fmt.raw.log \
+         V2A/logs/v2a-targeted-check.raw.log \
+         V2A/logs/v2a-targeted-test.raw.log \
+         V2A/logs/v2a-targeted-clippy.raw.log \
+         V2A/logs/v2a-tree.raw.log
 ```
 
-## Pre-copy provenance
+### Capture cargo metadata
 ```bash
-cd "$SRC"
-find crates/veridian-state-machine -type f -print0 | sort -z | xargs -0 sha256sum
-# path-to-blob mapping with git hash-object
+cargo metadata --manifest-path $WT/Cargo.toml --no-deps --format-version 1
+# stdout → cargo-metadata.json and logs/v2a-metadata.raw.log
+# stderr → logs/v2a-metadata-stderr.raw.log
 ```
 
-## Exact copy
+### Create fresh baseline/candidate worktrees
 ```bash
-mkdir -p "$WT/crates/veridian-state-machine"
-cp -a "$SRC/crates/veridian-state-machine/." "$WT/crates/veridian-state-machine/"
-diff -ruN "$SRC/crates/veridian-state-machine" "$WT/crates/veridian-state-machine"
+git worktree add --detach /mnt/c/Users/leo1l/veridian-validation-v2a-r1-baseline ebda265d21d000971152a08c4569b7b6d3e8120e
+git worktree add --detach /mnt/c/Users/leo1l/veridian-validation-v2a-r1-candidate a6e5d8676eba7fd659cc58fdca2d57614c8b5dbf
 ```
 
-## Workspace integration
+### Raw capture helper
 ```bash
-# Edit root Cargo.toml: members += "crates/veridian-state-machine"
+run_capture() {
+    name="$1"; shift
+    raw="$LOG_DIR/${name}.raw.log"
+    code="$LOG_DIR/${name}.exit"
+    set +e
+    "$@" >"$raw" 2>&1
+    rc=$?
+    set -e
+    printf '%s\n' "$rc" >"$code"
+}
 ```
 
-## Targeted gates (neutral directory)
+### Global baseline/candidate gates
 ```bash
-HOST_RUN=$(mktemp -d); cd "$HOST_RUN"
-cargo fmt --manifest-path "$WT/Cargo.toml" -p veridian-state-machine -- --check
-cargo check --manifest-path "$WT/Cargo.toml" -p veridian-state-machine
-cargo test --manifest-path "$WT/Cargo.toml" -p veridian-state-machine
-cargo clippy --manifest-path "$WT/Cargo.toml" -p veridian-state-machine --all-targets -- -D warnings
-cargo tree --manifest-path "$WT/Cargo.toml" -p veridian-state-machine
-rm -rf "$HOST_RUN"
+# Baseline
+cd /mnt/c/Users/leo1l/veridian-validation-v2a-r1-baseline
+run_capture baseline-fmt cargo fmt --check
+run_capture baseline-workspace-check cargo check --workspace
+
+# Candidate
+cd /mnt/c/Users/leo1l/veridian-validation-v2a-r1-candidate
+run_capture candidate-fmt cargo fmt --check
+run_capture candidate-workspace-check cargo check --workspace
+run_capture candidate-diff-check git diff --check
+run_capture candidate-status git status --short
 ```
 
-## V2A-A commit
+### Normalization (Python script)
+Normalized by replacing absolute baseline/candidate paths with `<WT>`, stripping ANSI escape sequences, and converting CRLF to LF.
+
+### LOG_HASHES.sha256 generation
 ```bash
-git -C "$WT" add Cargo.toml Cargo.lock crates/veridian-state-machine/
+cd V2A/logs
+find . -maxdepth 1 -type f ! -name LOG_HASHES.sha256 -printf '%f\0' | \
+  sort -z | xargs -0 sha256sum > LOG_HASHES.sha256
+sha256sum -c LOG_HASHES.sha256
+```
+
+### Clean-room verification
+```bash
+git worktree add --detach /mnt/c/Users/leo1l/veridian-validation-v2a-r1-clean-room a6e5d867...
+# Targeted gates from neutral directory
+cargo fmt --check -p veridian-state-machine
+cargo check -p veridian-state-machine
+cargo test -p veridian-state-machine
+cargo clippy --all-targets -- -D warnings -p veridian-state-machine
+```
+
+### Force-add new logs
+```bash
+git add -f V2A/logs/baseline-* V2A/logs/candidate-* V2A/logs/v2a-metadata*
+```
+
+### Commit V2A-C
+```bash
+git add docs/integrations/validation-sandbox/V2A/
+git commit -m 'docs(validation): close V2A raw evidence and clean-room'
+```
+
+### Package staging
+```bash
+# ZIP with modes 0755 directories, 0644 files
+find $STAGE -type d -exec chmod 0755 {} +
+find $STAGE -type f -exec chmod 0644 {} +
+zip -r validation-integration-v2a-r1-final-audit.zip .
+```
+
+### Candidate clean status verification
+```bash
+git status --short     # clean
+git diff --check       # exit 0
 ```

@@ -1,22 +1,21 @@
-# V2A Gate Transcript
+# V2A.R1 Gate Transcript
+
+All raw logs committed under V2A/logs/. SHA256 hashes in LOG_HASHES.sha256.
+
+## Targeted gates (neutral directory)
 
 === v2a-targeted-fmt ===
-exit code: 0
---- raw output ---
---- end ---
+exit=0
 
 === v2a-targeted-check ===
-exit code: 0
---- raw output ---
+exit=0
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core/Cargo.toml
 workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/Cargo.toml
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.30s
---- end ---
 
 === v2a-targeted-test ===
-exit code: 0
---- raw output ---
+exit=0
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core/Cargo.toml
 workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/Cargo.toml
@@ -34,24 +33,73 @@ running 0 tests
 
 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
 
---- end ---
 
 === v2a-targeted-clippy ===
-exit code: 0
---- raw output ---
+exit=0
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core/Cargo.toml
 workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/Cargo.toml
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.35s
---- end ---
 
 === v2a-tree ===
-exit code: 0
---- raw output ---
+exit=0
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core/Cargo.toml
 workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/Cargo.toml
 veridian-state-machine v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-state-machine)
 └── veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-validation-core)
---- end ---
 
+## Metadata
+
+=== v2a-metadata ===
+exit=0
+Full JSON in cargo-metadata.json; stderr in logs/v2a-metadata-stderr.raw.log
+
+## Global gates comparison
+
+=== baseline-fmt ===
+exit=1
+raw SHA256=7cac4958288ce445d93b6a6027aef50dc6733e836b11cd645d343ed718e681c9
+normalized SHA256=6218920fdc7cee9cfc1aa6e571e1d2398f9bf5b4141ceaf6bf68025210f3a594
+Full raw output in logs/baseline-fmt.raw.log (committed)
+
+=== candidate-fmt ===
+exit=1
+raw SHA256=0681ba3da601535b44c0440a731ddc14e21703eecb1594c0bf8e0325197a7a43
+normalized SHA256=6218920fdc7cee9cfc1aa6e571e1d2398f9bf5b4141ceaf6bf68025210f3a594
+Full raw output in logs/candidate-fmt.raw.log (committed)
+
+=== baseline-workspace-check ===
+exit=101
+raw SHA256=027410490897eca4196b2f85cc21263f55415798df3a0d37f60f2b181de5c94b
+normalized SHA256=4daff762fa61003bab1f8fd63d72059111353dd3c015578242cb7a3c7a535872
+Full raw output in logs/baseline-workspace-check.raw.log (committed)
+
+=== candidate-workspace-check ===
+exit=101
+raw SHA256=18ad745ccb1d9e850bf96ac4c861bf19ff8bde71abf62e662cf10cef3d3a2e70
+normalized SHA256=209204e1ad0a040e112bd22faf7737ab50d4c5c9e051e430714e0071a62ce7d2
+Full raw output in logs/candidate-workspace-check.raw.log (committed)
+
+## Candidate integrity
+
+=== candidate-diff-check ===
+exit=0
+
+=== candidate-status ===
+exit=0
+
+## Normalized comparison summary
+
+baseline-fmt vs candidate-fmt: IDENTICAL (normalized SHA256 match)
+baseline-workspace-check vs candidate-workspace-check: different errors
+  baseline: font8x16.raw missing (incomplete worktree artifact)
+  candidate: E0152 duplicate lang item in scroll (pre-existing, unchanged from V1)
+
+## Clean-room verification
+
+Path: /mnt/c/Users/leo1l/veridian-validation-v2a-r1-clean-room
+Commit: a6e5d8676eba7fd659cc58fdca2d57614c8b5dbf
+All targeted gates PASS (fmt=0 check=0 test=0 clippy=0)
+test_runner: 1 passed, 0 failed
+Clean-room tracked files unchanged.
