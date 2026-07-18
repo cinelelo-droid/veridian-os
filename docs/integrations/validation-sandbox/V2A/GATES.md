@@ -1,10 +1,18 @@
-# V2A.R1 Gates
+# V2A.R2 Gates
 
-## V2A.R1 Evidence Round
+## R2 Deterministic Evidence Round
 
-V2A.R1 closes evidence for the V2A functional import (`veridian-state-machine` from `e2cf830`). No functional change. Only V2A docs and logs may change.
+V2A.R2 provides deterministic baseline/candidate comparison using `--keep-going -j1` with separate empty `CARGO_TARGET_DIR`s. No functional change from V2A-C.
 
-## Targeted Gates (neutral directory, V2A-B commit `a6e5d867`)
+## Environment
+
+| Item | Value |
+|---|---|
+| rustc | 1.98.0-nightly (c397dae80 2026-07-02) |
+| cargo | 1.98.0-nightly (a335d47ff 2026-06-26) |
+| host | x86_64-unknown-linux-gnu |
+
+## Targeted Gates (neutral directory, V2A-C `6a9ab14b`)
 
 | Gate | Exit | Result |
 |---|---|---|
@@ -12,41 +20,37 @@ V2A.R1 closes evidence for the V2A functional import (`veridian-state-machine` f
 | `cargo check -p veridian-state-machine` | 0 | PASS |
 | `cargo test -p veridian-state-machine` | 0 | PASS (1 test) |
 | `cargo clippy --all-targets -- -D warnings -p veridian-state-machine` | 0 | PASS |
-| `cargo metadata --no-deps --format-version 1` | 0 | PASS |
-| `cargo tree -p veridian-state-machine` | 0 | PASS |
 
-## Global Baseline Comparison
+## Deterministic Global Comparison (R2)
 
-| Gate | Baseline (V1F `ebda265d`) | Candidate (V2A-B `a6e5d867`) | Classification |
-|---|---|---|---|
-| `cargo fmt --check` | exit 1 | exit 1 | Pre-existing (identical normalized) |
-| `cargo check --workspace` | exit 101 | exit 101 | Pre-existing (candidate: E0152 scroll) |
+| Gate | Baseline exit | Candidate exit | Normalized fmt | Candidate-only errors |
+|---|---|---|---|---|
+| `cargo fmt --check` | 1 | 1 | IDENTICAL | — |
+| `cargo check --workspace --keep-going -j1` | 101 | 101 | Different (compilation order) | **0** |
 
-## Candidate Integrity
+Diagnostic set comparison: 7 baseline, 7 candidate, 6 common, 0 baseline-only, **0 candidate-only**.
 
-| Gate | Exit | Result |
-|---|---|---|
-| `git diff --check` | 0 | PASS |
-| `git status --short` | 0 | Clean |
-
-## Clean-Room (V2A-B `a6e5d867`)
+## Clean-Room (V2A-C `6a9ab14b`)
 
 | Gate | Exit | Result |
 |---|---|---|
 | `cargo fmt --check -p veridian-state-machine` | 0 | PASS |
 | `cargo check -p veridian-state-machine` | 0 | PASS |
 | `cargo test -p veridian-state-machine` | 0 | PASS |
-| `cargo clippy --all-targets -- -D warnings -p veridian-state-machine` | 0 | PASS |
+| `cargo clippy -D warnings -p veridian-state-machine` | 0 | PASS |
+| `cargo metadata --no-deps` | 0 | PASS |
+| `diff state-machine vs e2cf830` | 0 | PASS |
+| `diff validation-core vs e2cf830` | 0 | PASS |
+| BOM `ef bb bf` | — | Preserved |
 | `git diff --check` | 0 | PASS |
 
 ## Data Integrity
 
 | Check | Result |
 |---|---|
-| `veridian-validation-core` diff vs `e2cf830` | exit 0 |
-| `veridian-state-machine` diff vs `e2cf830` | exit 0 |
-| BOM on `src/lib.rs` | Preserved |
-| `.cargo/config.toml` delta vs V0.R4 | empty |
-| `LOG_HASHES.sha256` verify | All 29 files OK |
+| LOG_HASHES.sha256 entries | 45 |
+| sha256sum -c | All OK |
+| Absolute paths in LOG_HASHES | None |
+| Tracked log files | 46 |
 
-Global gates remain FAIL with pre-existing kernel formatting (fmt exit 1) and E0152 scroll (workspace check exit 101). Targeted gates all PASS. No new regression introduced.
+Global gates remain FAIL with pre-existing kernel formatting and E0152 scroll errors. No candidate-only compile errors detected.

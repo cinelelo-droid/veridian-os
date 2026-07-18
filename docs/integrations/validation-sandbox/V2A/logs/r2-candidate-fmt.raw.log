@@ -1,0 +1,423 @@
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/bootstrap_deadline.rs:216:
+ /// - both leaves valid but disagree → [`ClockError::InconsistentFrequency`]
+ /// - both leaves genuinely absent → [`ClockError::MissingFrequency`] (HPET allowed)
+ /// - 0x15 valid wins over 0x16; 0x16 used only when 0x15 is absent
+[31m-pub fn select_cpuid_frequency(source: &impl CpuidSource) -> Result<SelectedTscFrequency, ClockError> {
+(B[m[32m+pub fn select_cpuid_frequency(
+(B[m[32m+    source: &impl CpuidSource,
+(B[m[32m+) -> Result<SelectedTscFrequency, ClockError> {
+(B[m     let basic = source.leaf(0).ok_or(ClockError::MissingTsc)?;
+     let tsc = source.leaf(1).ok_or(ClockError::MissingTsc)?;
+     if tsc.edx & (1 << 4) == 0 {
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:6:
+ #[cfg(target_os = "none")]
+ use crate::acpi::fadt::PmTimerWidth;
+ #[cfg(target_os = "none")]
+[31m-use crate::arch::x86_64::pre_if_hpet::{
+(B[m[31m-    CounterObservation, CounterWidth, observe_counter_pair,
+(B[m[31m-};
+(B[m[32m+use crate::arch::x86_64::pre_if_hpet::{CounterObservation, CounterWidth, observe_counter_pair};
+(B[m #[cfg(target_os = "none")]
+ use crate::arch::x86_64::pre_if_pm_timer::{
+[31m-    deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks, PmDeadline,
+(B[m[32m+    PmDeadline, deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks,
+(B[m };
+ 
+ // Host harness path-includes this module alongside the F.0/F.0W pure modules.
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:21:
+ use crate::r02bi3af0_hpet::{CounterObservation, CounterWidth, observe_counter_pair};
+ #[cfg(not(target_os = "none"))]
+ use crate::r02bi3af0w_pm_timer::{
+[31m-    deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks, PmDeadline,
+(B[m[32m+    PmDeadline, deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks,
+(B[m };
+ 
+ /// General Configuration bit 0: main counter enable.
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:140:
+     },
+     AlreadyEnabledOutOfScope,
+     LegacyReplacementActive,
+[31m-    TimerInterruptEnabled { timer: u8 },
+(B[m[32m+    TimerInterruptEnabled {
+(B[m[32m+        timer: u8,
+(B[m[32m+    },
+(B[m     InvalidTimerCount,
+     TimerOffsetOverflow,
+     WatchdogUnavailable,
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:204:
+     pub const fn original_reason(self) -> &'static str {
+         match self {
+             Self::RejectedAfterVerifiedRestore { original_reason } => original_reason,
+[31m-            Self::RestoreUnproven { original_reason, .. } => original_reason,
+(B[m[32m+            Self::RestoreUnproven {
+(B[m[32m+                original_reason, ..
+(B[m[32m+            } => original_reason,
+(B[m             other => other.reason(),
+         }
+     }
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:221:
+ 
+ pub fn timer_config_offset(timer: u8) -> Result<u64, HpetEnableError> {
+     let off = REG_TIMER0_CONFIG
+[31m-        .checked_add((timer as u64).checked_mul(TIMER_CONFIG_STRIDE).ok_or(HpetEnableError::TimerOffsetOverflow)?)
+(B[m[32m+        .checked_add(
+(B[m[32m+            (timer as u64)
+(B[m[32m+                .checked_mul(TIMER_CONFIG_STRIDE)
+(B[m[32m+                .ok_or(HpetEnableError::TimerOffsetOverflow)?,
+(B[m[32m+        )
+(B[m         .ok_or(HpetEnableError::TimerOffsetOverflow)?;
+     Ok(off)
+ }
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:229:
+ /// Exclusive end offset needed to cover general regs + timer configs.
+ pub fn mapped_span_for_timers(timer_count: u8) -> Result<u64, HpetEnableError> {
+     let last = timer_config_offset(timer_count.saturating_sub(1))?;
+[31m-    last.checked_add(8).ok_or(HpetEnableError::TimerOffsetOverflow)
+(B[m[32m+    last.checked_add(8)
+(B[m[32m+        .ok_or(HpetEnableError::TimerOffsetOverflow)
+(B[m }
+ 
+ pub fn config_with_enable(config_before: u64) -> u64 {
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:386:
+         if self.fail_duration_conversion {
+             return Err(HpetEnableError::DeadlineConversionFailed);
+         }
+[31m-        let ticks = micros_to_ticks(micros).map_err(|_| HpetEnableError::DeadlineConversionFailed)?;
+(B[m[32m+        let ticks =
+(B[m[32m+            micros_to_ticks(micros).map_err(|_| HpetEnableError::DeadlineConversionFailed)?;
+(B[m         if ticks == 0 {
+             return Err(HpetEnableError::DeadlineConversionFailed);
+         }
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:491:
+         }
+         for (i, cfg) in timer_cfgs.iter().enumerate() {
+             if *cfg & TN_INT_ENB_CNF != 0 {
+[31m-                return Err(self.reject_no_write(HpetEnableError::TimerInterruptEnabled {
+(B[m[31m-                    timer: i as u8,
+(B[m[31m-                }));
+(B[m[32m+                return Err(
+(B[m[32m+                    self.reject_no_write(HpetEnableError::TimerInterruptEnabled { timer: i as u8 })
+(B[m[32m+                );
+(B[m             }
+         }
+         self.advance(HpetEnableState::TimersQuiescent)
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:516:
+                 to: HpetEnableState::EnableWritten,
+             });
+         }
+[31m-        let before = self.config_before.ok_or(HpetEnableError::InvalidTransition {
+(B[m[31m-            from: self.state,
+(B[m[31m-            to: HpetEnableState::EnableWritten,
+(B[m[31m-        })?;
+(B[m[32m+        let before = self
+(B[m[32m+            .config_before
+(B[m[32m+            .ok_or(HpetEnableError::InvalidTransition {
+(B[m[32m+                from: self.state,
+(B[m[32m+                to: HpetEnableState::EnableWritten,
+(B[m[32m+            })?;
+(B[m         self.config_enabled = Some(config_with_enable(before));
+         self.enable_store_done = true;
+         self.advance(HpetEnableState::EnableWritten)
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:551:
+         if !self.enable_store_done {
+             return Err(HpetEnableError::EnableNotWritten);
+         }
+[31m-        let before = self.config_before.ok_or(HpetEnableError::EnableNotWritten)?;
+(B[m[32m+        let before = self
+(B[m[32m+            .config_before
+(B[m[32m+            .ok_or(HpetEnableError::EnableNotWritten)?;
+(B[m         self.restore_attempted = true;
+         if self.state != HpetEnableState::RestoreWritten {
+             if self.state.can_advance_to(HpetEnableState::RestoreWritten)
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:585:
+         success_path: bool,
+         original: HpetEnableError,
+     ) -> Result<(), HpetEnableError> {
+[31m-        let before = self.config_before.ok_or(HpetEnableError::EnableNotWritten)?;
+(B[m[32m+        let before = self
+(B[m[32m+            .config_before
+(B[m[32m+            .ok_or(HpetEnableError::EnableNotWritten)?;
+(B[m         if observed != before {
+             self.state = HpetEnableState::PreInitRejectedRestoreUnproven;
+             let original_reason = if success_path {
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:655:
+         Ok(()) | Err(HpetEnableError::RejectedAfterVerifiedRestore { .. }) => {
+             HpetEnableError::RejectedAfterVerifiedRestore { original_reason }
+         }
+[31m-        Err(HpetEnableError::RestoreUnproven {
+(B[m[31m-            restore_reason, ..
+(B[m[31m-        }) => HpetEnableError::RestoreUnproven {
+(B[m[31m-            original_reason,
+(B[m[31m-            restore_reason,
+(B[m[31m-        },
+(B[m[32m+        Err(HpetEnableError::RestoreUnproven { restore_reason, .. }) => {
+(B[m[32m+            HpetEnableError::RestoreUnproven {
+(B[m[32m+                original_reason,
+(B[m[32m+                restore_reason,
+(B[m[32m+            }
+(B[m[32m+        }
+(B[m         Err(e) => HpetEnableError::RestoreUnproven {
+             original_reason,
+             restore_reason: e.reason(),
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:786:
+     ));
+     assert_eq!(m.state, HpetEnableState::PreInitRejectedRestored);
+     let stores_after_first = hpet.store_trace().len();
+[31m-    let second = m.begin_restore_once().expect_err("second restore must fail");
+(B[m[31m-    assert_eq!(hpet.store_trace().len(), stores_after_first, "no second restore store");
+(B[m[32m+    let second = m
+(B[m[32m+        .begin_restore_once()
+(B[m[32m+        .expect_err("second restore must fail");
+(B[m[32m+    assert_eq!(
+(B[m[32m+        hpet.store_trace().len(),
+(B[m[32m+        stores_after_first,
+(B[m[32m+        "no second restore store"
+(B[m[32m+    );
+(B[m     second
+ }
+ 
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/mod.rs:7:
+ pub mod bootstrap_slot;
+ pub mod context;
+ pub mod gdt;
+[32m+#[cfg(feature = "r02b-i3af0e-hpet-temp-enable")]
+(B[m[32m+pub mod hpet_temp_enable;
+(B[m #[cfg(feature = "hypervisor-common")]
+ pub mod hypervisor;
+ pub mod idt;
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/mod.rs:15:
+ pub mod pic;
+ #[cfg(feature = "r02b-i3af0-hpet")]
+ pub mod pre_if_hpet;
+[31m-#[cfg(feature = "r02b-i3af0e-hpet-temp-enable")]
+(B[m[31m-pub mod hpet_temp_enable;
+(B[m #[cfg(feature = "r02b-i3af0w-pm-timer")]
+ pub mod pre_if_pm_timer;
+[31m-#[cfg(feature = "r02b-i3af-hpet-tsc-calibration")]
+(B[m[31m-pub mod tsc_hpet_calibration;
+(B[m pub mod smp;
+ /// Pure R0.2B-T models; intentionally not wired to the live AP bootstrap.
+ pub mod smp_bootstrap_model;
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/mod.rs:28:
+ pub mod svm;
+ pub mod syscall;
+ pub mod timer;
+[32m+#[cfg(feature = "r02b-i3af-hpet-tsc-calibration")]
+(B[m[32m+pub mod tsc_hpet_calibration;
+(B[m pub mod tss;
+ #[cfg(feature = "hypervisor-vmx")]
+ pub mod vmx;
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/pre_if_hpet.rs:597:
+         /// - no mutable alias of the MMIO window exists in this phase
+         fn read_u64_reg(&self, offset: u64) -> u64 {
+             debug_assert!(offset % 8 == 0);
+[31m-            debug_assert!(offset.checked_add(8).map(|e| e <= self.mapped_span).unwrap_or(false));
+(B[m[32m+            debug_assert!(
+(B[m[32m+                offset
+(B[m[32m+                    .checked_add(8)
+(B[m[32m+                    .map(|e| e <= self.mapped_span)
+(B[m[32m+                    .unwrap_or(false)
+(B[m[32m+            );
+(B[m             let addr = unsafe { self.mapped_base.as_ptr().add(offset as usize) as *const u64 };
+             // SAFETY: see method contract; volatile prevents the compiler from
+             // eliding or reordering the MMIO load relative to surrounding code
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/pre_if_hpet.rs:609:
+         /// Volatile store of a 64-bit HPET register. F.0E only writes offset 0x10.
+         fn write_u64_reg(&self, offset: u64, value: u64) {
+             debug_assert!(offset % 8 == 0);
+[31m-            debug_assert!(offset.checked_add(8).map(|e| e <= self.mapped_span).unwrap_or(false));
+(B[m[32m+            debug_assert!(
+(B[m[32m+                offset
+(B[m[32m+                    .checked_add(8)
+(B[m[32m+                    .map(|e| e <= self.mapped_span)
+(B[m[32m+                    .unwrap_or(false)
+(B[m[32m+            );
+(B[m             let addr = unsafe { self.mapped_base.as_ptr().add(offset as usize) as *mut u64 };
+             // SAFETY: mapped_base is the F.0/F.0E HPET window; callers restrict
+             // stores to General Configuration (0x10); BSP pre-IF exclusive; no
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/pre_if_hpet.rs:1331:
+         while !pm.expired(deadline) {
+             let curr = hpet.read_main_counter_reg() & width.mask();
+             match observe_counter_pair(prev, curr, width) {
+[31m-                CounterObservation::Progressed { .. }
+(B[m[31m-                | CounterObservation::ValidWrap { .. } => {
+(B[m[32m+                CounterObservation::Progressed { .. } | CounterObservation::ValidWrap { .. } => {
+(B[m                     progressed = true;
+                     break;
+                 }
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/pre_if_hpet.rs:1429:
+         CalibrationTxnError::PreEnable(e.reason())
+     };
+ 
+[31m-    model
+(B[m[31m-        .enter_candidate_disabled()
+(B[m[31m-        .map_err(|e| pre(e))?;
+(B[m[31m-    model
+(B[m[31m-        .check_bsp_exclusive(true, false)
+(B[m[31m-        .map_err(|e| pre(e))?;
+(B[m[32m+    model.enter_candidate_disabled().map_err(|e| pre(e))?;
+(B[m[32m+    model.check_bsp_exclusive(true, false).map_err(|e| pre(e))?;
+(B[m 
+     let config_before = hpet.read_config_reg();
+[31m-    model
+(B[m[31m-        .snapshot_config(config_before)
+(B[m[31m-        .map_err(|e| pre(e))?;
+(B[m[32m+    model.snapshot_config(config_before).map_err(|e| pre(e))?;
+(B[m     model.check_legacy().map_err(|e| pre(e))?;
+ 
+     let timer_count = hpet.timer_count();
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/pre_if_hpet.rs:1454:
+         for i in 0..timer_count {
+             let _ = v.push(hpet.read_timer_config_reg(i));
+         }
+[31m-        model
+(B[m[31m-            .check_timers_quiescent(&v)
+(B[m[31m-            .map_err(|e| pre(e))?;
+(B[m[32m+        model.check_timers_quiescent(&v).map_err(|e| pre(e))?;
+(B[m     }
+     model.mark_watchdog_ready(true).map_err(|e| pre(e))?;
+ 
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/pre_if_hpet.rs:1540:
+             );
+             CalibrationTxnError::RejectedRestored(original_reason)
+         }
+[31m-        Err(HpetEnableError::RestoreUnproven {
+(B[m[31m-            restore_reason, ..
+(B[m[31m-        }) => {
+(B[m[32m+        Err(HpetEnableError::RestoreUnproven { restore_reason, .. }) => {
+(B[m             crate::serial_println!(
+                 "[R02BI3AF] calibration restore unproven reason={}; BSP-only before INIT",
+                 restore_reason
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/smp.rs:288:
+ 
+ #[cfg(feature = "r02b-i3af-hpet-tsc-calibration")]
+ fn select_bootstrap_clock_hpet_fallback() -> Result<BootstrapClock, ClockError> {
+[31m-    use crate::arch::x86_64::bootstrap_deadline::{
+(B[m[31m-        SelectedTscFrequency, TscFrequencyOrigin,
+(B[m[31m-    };
+(B[m[32m+    use crate::arch::x86_64::bootstrap_deadline::{SelectedTscFrequency, TscFrequencyOrigin};
+(B[m     use crate::arch::x86_64::tsc_hpet_calibration::{
+         CalibrationTxnError, calibrate_invariant_tsc_against_hpet,
+     };
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/smp.rs:536:
+ impl R02a1SelectedTargetsSnapshot {
+     /// Acquire-load selected mask, then selected APIC IDs; validate via pure model.
+     fn load() -> Result<Self, crate::arch::x86_64::smp_bootstrap_model::SelectedTargetError> {
+[31m-        use crate::arch::x86_64::smp_bootstrap_model::{
+(B[m[31m-            MAX_CPUS, selected_ap_targets,
+(B[m[31m-        };
+(B[m[32m+        use crate::arch::x86_64::smp_bootstrap_model::{MAX_CPUS, selected_ap_targets};
+(B[m         // Mask first (Acquire) — synchronizes-with the last Release of configure.
+         let mask_u64 = R02A1_SELECTED_MASK.load(Ordering::Acquire);
+         if mask_u64 > u8::MAX as u64 {
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/smp.rs:567:
+         self.inner.is_empty()
+     }
+ 
+[31m-    fn iter(
+(B[m[31m-        self,
+(B[m[31m-    ) -> crate::arch::x86_64::smp_bootstrap_model::SelectedApTargetIter {
+(B[m[32m+    fn iter(self) -> crate::arch::x86_64::smp_bootstrap_model::SelectedApTargetIter {
+(B[m         self.inner.iter()
+     }
+ }
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/smp.rs:864:
+                 );
+             }
+             if snapshot.is_empty() {
+[31m-                crate::serial_println!(
+(B[m[31m-                    "[R02BILC] no AP targets selected; BSP-only topology"
+(B[m[31m-                );
+(B[m[31m-                crate::serial_println!(
+(B[m[31m-                    "[R02BILC] target iteration complete attempts=0"
+(B[m[31m-                );
+(B[m[32m+                crate::serial_println!("[R02BILC] no AP targets selected; BSP-only topology");
+(B[m[32m+                crate::serial_println!("[R02BILC] target iteration complete attempts=0");
+(B[m                 crate::serial_println!("[R02BILC] selected-target protocol passed");
+                 return;
+             }
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/smp_bootstrap_model.rs:1070:
+             // Unselected APIC slots may hold garbage; ignore them.
+             continue;
+         }
+[31m-        let logical = LogicalCpuId::try_new(raw as u8)
+(B[m[31m-            .map_err(|_| SelectedTargetError::InvalidLogicalId)?;
+(B[m[32m+        let logical =
+(B[m[32m+            LogicalCpuId::try_new(raw as u8).map_err(|_| SelectedTargetError::InvalidLogicalId)?;
+(B[m         let apic = apic_ids[raw];
+         if apic == A1_APIC_SENTINEL {
+             return Err(SelectedTargetError::MissingApicIdentity);
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/tsc_hpet_calibration.rs:191:
+ }
+ 
+ /// Nearest-integer division with ties upward: (num + den/2) / den.
+[31m-pub fn div_round_nearest_ties_up(numerator: u128, denominator: u128) -> Result<u128, CalibrationError> {
+(B[m[32m+pub fn div_round_nearest_ties_up(
+(B[m[32m+    numerator: u128,
+(B[m[32m+    denominator: u128,
+(B[m[32m+) -> Result<u128, CalibrationError> {
+(B[m     if denominator == 0 {
+         return Err(CalibrationError::DenominatorZero);
+     }
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/tsc_hpet_calibration.rs:487:
+     pub const fn reason(self) -> &'static str {
+         match self {
+             Self::PreEnable(r) | Self::RejectedRestored(r) => r,
+[31m-            Self::RestoreUnproven { original_reason, .. } => original_reason,
+(B[m[32m+            Self::RestoreUnproven {
+(B[m[32m+                original_reason, ..
+(B[m[32m+            } => original_reason,
+(B[m         }
+     }
+ 
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/arch/x86_64/tsc_hpet_calibration.rs:499:
+         matches!(self, Self::RejectedRestored(_))
+     }
+ }
+[31m-
+(B[m[31m-
+(B[m 
+ /// Result of a successful HPET sample set (still provisional until restore).
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/main.rs:240:
+     }
+ }
+ 
+[31m-
+(B[m /// I.3A-F preparation: map disabled HPET for calibration at `boot_aps` time.
+ #[cfg(feature = "r02b-i3af-hpet-tsc-calibration")]
+ fn prepare_i3af_hpet_candidate(hpet_desc: Option<acpi::hpet::HpetDescriptor>) {
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/main.rs:247:
+     use arch::x86_64::pre_if_hpet;
+ 
+     let Some(hpet_desc) = hpet_desc else {
+[31m-        crate::serial_println!("[R02BI3AF] calibration rejected reason=hpet-absent restore=none; BSP-only before INIT");
+(B[m[32m+        crate::serial_println!(
+(B[m[32m+            "[R02BI3AF] calibration rejected reason=hpet-absent restore=none; BSP-only before INIT"
+(B[m[32m+        );
+(B[m         return;
+     };
+     match pre_if_hpet::establish_disabled_candidate(hpet_desc) {
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/main.rs:290:
+     let hpet = match pre_if_hpet::establish_disabled_candidate(hpet_desc) {
+         Ok(h) => h,
+         Err(err) => {
+[31m-            crate::serial_println!(
+(B[m[31m-                "[R02BI3AF0E] enable rejected reason={}",
+(B[m[31m-                err.reason()
+(B[m[31m-            );
+(B[m[32m+            crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", err.reason());
+(B[m             crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+             f0e_halt();
+             return;
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2a-r2-candidate/kernel/src/main.rs:305:
+     let pm_ptr = unsafe { core::ptr::addr_of!(PRE_IF_PM_TIMER_WATCHDOG) };
+     let pm = unsafe { (*pm_ptr).as_ref() };
+     let Some(pm) = pm else {
+[31m-        crate::serial_println!(
+(B[m[31m-            "[R02BI3AF0E] enable rejected reason=watchdog-unavailable"
+(B[m[31m-        );
+(B[m[32m+        crate::serial_println!("[R02BI3AF0E] enable rejected reason=watchdog-unavailable");
+(B[m         crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+         f0e_halt();
+         return;
