@@ -41,7 +41,6 @@ All raw logs, exit files, normalized logs, diagnostic JSON/text, and comparison 
 
 ## Remaining
 
-- V2C-C: clean-room verification and V2 closure
 
 ## V2C.R1 Reconciliation
 

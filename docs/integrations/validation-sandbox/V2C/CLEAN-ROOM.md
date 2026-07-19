@@ -52,3 +52,10 @@ All four crates: edition 2021
 |---|---|
 | diff --check | 0 |
 | status after | 0 (clean) |
+
+## BOM Inventory (Corrected)
+
+- veridian-validation-core: src/invariant.rs, src/lib.rs
+- veridian-state-machine: src/lib.rs, src/runner.rs
+- veridian-fault-injection: src/lib.rs
+- veridian-trace: src/schema.rs

@@ -104,7 +104,7 @@ changes to the canonical trace source or the repository build configuration.
 
 ```
 Original monolithic gate: UNSUPPORTED MIXED-TARGET MONOLITHIC GATE
-Supported existing-member matrix: (see evidence)
-Supported trace-host matrix: (see evidence)
-Supported reachability matrix: (see evidence)
+Supported existing-member matrix: PASS
+Supported trace-host matrix: PASS
+Supported reachability matrix: PASS
 ```

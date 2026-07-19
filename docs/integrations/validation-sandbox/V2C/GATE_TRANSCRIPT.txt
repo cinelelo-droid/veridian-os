@@ -897,3 +897,12 @@ All R1 evidence files are in logs/ with prefix r1-.
 - r1-baseline-workspace-packages.json / .txt
 - r1-candidate-workspace-packages.json / .txt
 - r1-diagnostics.json
+
+## V2C.R2 Deterministic Evidence Index
+
+File: logs/r2-evidence-index.tsv
+SHA256: f72b61e9b0231fcb72c87cf150dd20a8681b700a742c41babce159c90a50c74b
+Rows: 202
+
+This index contains relative path, SHA256, kind, paired exit file, and exit value
+for every R1/R2 evidence file in the logs directory.

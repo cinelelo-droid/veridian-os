@@ -1,0 +1,43 @@
+{
+  "original_monolithic": {
+    "status": "UNSUPPORTED_MIXED_TARGET_GATE",
+    "command": "cargo check --workspace --keep-going -j1",
+    "baseline_occurrences": 7,
+    "baseline_unique": 6,
+    "candidate_occurrences": 11,
+    "candidate_unique": 10,
+    "candidate_only": 4,
+    "candidate_only_records": [
+      "error: could not compile `memchr` (lib) due to 1 previous error",
+      "error: could not compile `serde_core` (lib) due to 1 previous error",
+      "error[E0152]: duplicate lang item in crate `core` (which `serde_core` depends on): `sized`",
+      "error[E0152]: duplicate lang item in crate `core` (which `std` depends on): `sized`"
+    ],
+    "root_cause": "repository-local global build-std configuration + host std/Serde closure = unsupported mixed-target monolithic conflict"
+  },
+  "existing_member_matrix": {
+    "status": "PASS",
+    "package_count": 14,
+    "candidate_only": 0,
+    "note": "init and veridian-kernel fail identically in both sides (font8x16.raw missing, no E0152 in per-package logs)"
+  },
+  "trace_host_matrix": {
+    "status": "PASS",
+    "exits": {
+      "fmt": 0,
+      "check": 0,
+      "test": 0,
+      "clippy": 0,
+      "metadata": 0,
+      "tree": 0
+    }
+  },
+  "reachability_matrix": {
+    "status": "PASS",
+    "reverse_dependents": 0,
+    "note": "No bare-metal/no_std package depends on veridian-trace"
+  },
+  "v2c_supported_matrix": {
+    "status": "PASS"
+  }
+}

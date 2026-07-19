@@ -1,0 +1,138 @@
+{
+  "side": "candidate",
+  "commit": "e9ad6a3b2982c1f3a579960719fb11bc8559aedd",
+  "packages": [
+    {
+      "package": "init",
+      "exit": 101,
+      "raw_log_sha256": "e9652359d3ec94635b7bb1c825e1903033a3e6fe8fefbff8612a222226ee8fc2",
+      "error_occurrences": 3,
+      "error_codes": [],
+      "has_e0152": false,
+      "unique_errors": [
+        "error: could not compile `init` (bin \"init\") due to 2 previous errors; 1 warning emitted",
+        "error: couldn't read `init/src/../../kernel/src/font8x16.raw`: No such file or directory (os error 2)"
+      ]
+    },
+    {
+      "package": "libveridian",
+      "exit": 0,
+      "raw_log_sha256": "71aafc4571e04bdfd2b9af3fdf144ae465e143020a0ef4a085059cf802711192",
+      "error_occurrences": 0,
+      "error_codes": [],
+      "has_e0152": false,
+      "unique_errors": []
+    },
+    {
+      "package": "llm_agent",
+      "exit": 0,
+      "raw_log_sha256": "3bfd1821fa76662b34d929708e8fde963455b9feebb8d1abaad416af30c0dc50",
+      "error_occurrences": 0,
+      "error_codes": [],
+      "has_e0152": false,
+      "unique_errors": []
+    },
+    {
+      "package": "microtensor-core",
+      "exit": 0,
+      "raw_log_sha256": "f8d01d39079c38d8d21ab2e299b5fa501a71447e2306249b595681d97454538a",
+      "error_occurrences": 0,
+      "error_codes": [],
+      "has_e0152": false,
+      "unique_errors": []
+    },
+    {
+      "package": "microtensor-kv-cache",
+      "exit": 0,
+      "raw_log_sha256": "39e3c630c199e6574dc3401fd0a19ada78ac6a0edc4b16835c1c286549ba6604",
+      "error_occurrences": 0,
+      "error_codes": [],
+      "has_e0152": false,
+      "unique_errors": []
+    },
+    {
+      "package": "read_elf",
+      "exit": 0,
+      "raw_log_sha256": "812f47db0590f8442e97a93ddaea51f30045115afc5837f9f5007f93be83170e",
+      "error_occurrences": 0,
+      "error_codes": [],
+      "has_e0152": false,
+      "unique_errors": []
+    },
+    {
+      "package": "registry",
+      "exit": 0,
+      "raw_log_sha256": "a8e0acf5d14974f3c86666630a097cbde6ad951b6db783d1214b14e717e93438",
+      "error_occurrences": 0,
+      "error_codes": [],
+      "has_e0152": false,
+      "unique_errors": []
+    },
+    {
+      "package": "veridian-bootloader",
+      "exit": 0,
+      "raw_log_sha256": "397c4c705a00bad509b3abe135de8b2747c31968afb3cd253199df0615398b18",
+      "error_occurrences": 0,
+      "error_codes": [],
+      "has_e0152": false,
+      "unique_errors": []
+    },
+    {
+      "package": "veridian-fault-injection",
+      "exit": 0,
+      "raw_log_sha256": "a21fb0425ecd313f019df16d361151e2a01592ac713ab01b78a6a4a8edaced75",
+      "error_occurrences": 0,
+      "error_codes": [],
+      "has_e0152": false,
+      "unique_errors": []
+    },
+    {
+      "package": "veridian-kernel",
+      "exit": 101,
+      "raw_log_sha256": "ab5881416d83ff274837c8edcd3f93004f8859dff77349ff8f1dbe642f8b89c5",
+      "error_occurrences": 2,
+      "error_codes": [],
+      "has_e0152": false,
+      "unique_errors": [
+        "error: could not compile `veridian-kernel` (bin \"veridian-kernel\") due to 1 previous error; 13 warnings emitted",
+        "error: couldn't read `kernel/src/font8x16.raw`: No such file or directory (os error 2)"
+      ]
+    },
+    {
+      "package": "veridian-shared",
+      "exit": 0,
+      "raw_log_sha256": "1e7ba3faea1afa6763e64f84e5b699eb59fbd64b139c7be2b664c92a3faa24f9",
+      "error_occurrences": 0,
+      "error_codes": [],
+      "has_e0152": false,
+      "unique_errors": []
+    },
+    {
+      "package": "veridian-state-machine",
+      "exit": 0,
+      "raw_log_sha256": "14e10dcf3030397eba67adf82a0beb905e8329f532fa72997ea81f4e80c818a3",
+      "error_occurrences": 0,
+      "error_codes": [],
+      "has_e0152": false,
+      "unique_errors": []
+    },
+    {
+      "package": "veridian-validation-core",
+      "exit": 0,
+      "raw_log_sha256": "ea70fb3291d6a171dd894d47b6f9d17cead365e50d249fd02fdfbdb300c54b7a",
+      "error_occurrences": 0,
+      "error_codes": [],
+      "has_e0152": false,
+      "unique_errors": []
+    },
+    {
+      "package": "vision_agent",
+      "exit": 0,
+      "raw_log_sha256": "0dcd8f13fdcaed105c3298ac7f7a2ede59228961e16a85e8d30fb03f133d2e67",
+      "error_occurrences": 0,
+      "error_codes": [],
+      "has_e0152": false,
+      "unique_errors": []
+    }
+  ]
+}

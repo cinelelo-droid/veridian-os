@@ -51,7 +51,7 @@ error[E0152]: duplicate lang item in crate `core` (which `serde_core` depends on
 error[E0152]: duplicate lang item in crate `core` (which `std` depends on): `sized`
 ```
 
-**Root cause:** The workspace has `panic = "abort"` profile and contains no_std kernel crates. When serde (a std crate) is added to the workspace, the kernel build attempts to compile serde dependencies in a no_std context, causing duplicate lang item conflicts.
+**Root cause:** The workspace has `repository-local global build-std configuration` profile and contains no_std kernel crates. When serde (a std crate) is added to the workspace, the kernel build attempts to compile serde dependencies in a no_std context, causing duplicate lang item conflicts.
 
 **Pre-existing baseline error of same type:**
 ```

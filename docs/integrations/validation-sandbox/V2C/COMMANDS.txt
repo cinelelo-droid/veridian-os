@@ -116,3 +116,27 @@ diff -ruN "$SRC/crates/veridian-state-machine" "$CLEAN_ROOM/crates/veridian-stat
 diff -ruN "$SRC/crates/veridian-fault-injection" "$CLEAN_ROOM/crates/veridian-fault-injection"
 diff -ruN "$SRC/crates/veridian-trace" "$CLEAN_ROOM/crates/veridian-trace"
 ```
+
+## V2C.R1/R2 Workflow
+
+Executor-recorded commands, corroborated by raw output and environment logs.
+
+### R1 Matrix A (per-package checks)
+```bash
+# For each package in r1-baseline-workspace-packages.txt:
+cargo check -p <PACKAGE> --manifest-path <worktree>/Cargo.toml --keep-going -j1
+```
+
+### R1 Matrix B (trace host context)
+```bash
+cargo fmt -p veridian-trace --manifest-path <candidate>/Cargo.toml -- --check
+cargo check -p veridian-trace --manifest-path <candidate>/Cargo.toml
+cargo test -p veridian-trace --manifest-path <candidate>/Cargo.toml
+cargo clippy -p veridian-trace --manifest-path <candidate>/Cargo.toml --all-targets -- -D warnings
+```
+
+### R2 Aggregate Regeneration
+```bash
+# Parsed from committed raw logs using deterministic Python parser
+# See r2-baseline-existing-member-matrix.json, r2-candidate-existing-member-matrix.json
+```
