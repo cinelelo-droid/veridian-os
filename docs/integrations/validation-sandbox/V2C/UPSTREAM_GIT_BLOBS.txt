@@ -1,0 +1,4 @@
+crates/veridian-trace/Cargo.toml 89388aa00382abe7f55d5e88c106e3fc125f9749
+crates/veridian-trace/src/io.rs 526decc5a9b9c5b5effd09d13552e2319499d3d7
+crates/veridian-trace/src/lib.rs 26a75c6d542af5f25435ff58616ea3fb2b4716ce
+crates/veridian-trace/src/schema.rs 328bd4d305d048cf720ef2fab7f810d7793013ea

@@ -1,0 +1,585 @@
+# V2C Gate Transcript
+
+This file contains the complete primary evidence transcript.
+All logs are stored in the logs/ directory with corresponding .exit files.
+
+## Primary Environment
+
+=== primary-head ===
+481accc533a89c6e8d85fd68f5cfbfa3f85a4120
+Exit: 0
+
+=== primary-status-before ===
+?? docs/integrations/validation-sandbox/V2C/
+Exit: 0
+
+=== primary-rustc-vv ===
+rustc 1.98.0-nightly (c397dae80 2026-07-02)
+binary: rustc
+commit-hash: c397dae808f70caebab1fc4e11b3edf7e59f58c7
+commit-date: 2026-07-02
+host: x86_64-unknown-linux-gnu
+release: 1.98.0-nightly
+LLVM version: 22.1.8
+Exit: 0
+
+=== primary-cargo-version ===
+cargo 1.98.0-nightly (a335d47ff 2026-06-26)
+Exit: 0
+
+=== primary-active-toolchain ===
+nightly-x86_64-unknown-linux-gnu (overridden by '/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/rust-toolchain.toml')
+Exit: 0
+
+=== primary-environment ===
+PWD=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree
+CARGO_TARGET_DIR=<not set>
+Exit: 0
+
+## Primary Targeted Gates
+
+=== primary-targeted-fmt ===
+Exit: 0
+
+=== primary-targeted-check ===
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/Cargo.toml
+   Compiling proc-macro2 v1.0.106
+   Compiling quote v1.0.45
+   Compiling unicode-ident v1.0.24
+   Compiling serde_core v1.0.229
+   Compiling zmij v1.0.23
+   Compiling serde v1.0.229
+   Compiling serde_json v1.0.150
+    Checking memchr v2.8.3
+    Checking itoa v1.0.18
+    Checking veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-validation-core)
+   Compiling syn v3.0.0
+   Compiling serde_derive v1.0.229
+    Checking veridian-trace v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-trace)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.13s
+Exit: 0
+
+=== primary-targeted-test ===
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/Cargo.toml
+   Compiling itoa v1.0.18
+   Compiling memchr v2.8.3
+   Compiling veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-validation-core)
+   Compiling serde_core v1.0.229
+   Compiling zmij v1.0.23
+   Compiling serde_json v1.0.150
+   Compiling serde v1.0.229
+   Compiling veridian-trace v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-trace)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.09s
+     Running unittests src/lib.rs (/tmp/v2c-target-primary/debug/deps/veridian_trace-94c91c56a154a02d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests veridian_trace
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+Exit: 0
+
+=== primary-targeted-clippy ===
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/Cargo.toml
+    Checking serde_core v1.0.229
+    Checking itoa v1.0.18
+    Checking memchr v2.8.3
+    Checking veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-validation-core)
+    Checking zmij v1.0.23
+    Checking veridian-trace v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-trace)
+    Checking serde v1.0.229
+    Checking serde_json v1.0.150
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.71s
+Exit: 0
+
+=== primary-metadata ===
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/Cargo.toml
+{"packages":[{"name":"veridian-shared","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/shared#veridian-shared@0.1.0","license":null,"license_file":null,"description":null,"source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"veridian_shared","src_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/shared/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/shared/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":null},{"name":"veridian-kernel","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel#veridian-kernel@0.1.0","license":null,"license_file":null,"description":null,"source":null,"dependencies":[{"name":"heapless","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.8","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null},{"name":"log","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.4","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"spin","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.9","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"veridian-shared","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/shared"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"veridian-kernel","src_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["custom-build"],"crate_types":["bin"],"name":"build-script-build","src_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/build.rs","edition":"2024","doc":false,"doctest":false,"test":false}],"features":{"acpi":[],"boot-trace":[],"bringup-self-tests":[],"default":[],"gpu-discovery":["pci"],"hypervisor":["hypervisor-vmx","hypervisor-svm"],"hypervisor-common":[],"hypervisor-linux-smoke":["hypervisor"],"hypervisor-smoke":["hypervisor"],"hypervisor-svm":["hypervisor-common"],"hypervisor-vmx":["hypervisor-common"],"iommu":["acpi","pci"],"iommu-program":["iommu-smoke"],"iommu-program-confirm":["iommu-program"],"iommu-smoke":["iommu","gpu-discovery"],"linux-guest-debug":["hypervisor-linux-smoke"],"linux-guest-embedded-payload":["hypervisor-linux-smoke"],"pci":["acpi"],"r01b-runtime-ipc":[],"r01c1-diagnose":[],"r01c1-runtime-mpmc":[],"r01c2-smp-migration":[],"r01d-tlb-ack":[],"r01d-tlb-ack-runtime":["r01d-tlb-ack"],"r01d-tlb-ack-timeout":["r01d-tlb-ack"],"r01e-tcb-pf-diagnostic":[],"r02a-madt-shadow":["acpi"],"r02a1-topology-reconcile":["r02a-madt-shadow"],"r02b-i1-logical-topology":["r02a1-topology-reconcile"],"r02b-i2-bootstrap-slot":["r02b-i1-logical-topology"],"r02b-i2-fi-apic-mismatch":["r02b-i2-bootstrap-slot"],"r02b-i2-fi-invalid-version":["r02b-i2-bootstrap-slot"],"r02b-i2-fi-stale-epoch":["r02b-i2-bootstrap-slot"],"r02b-i2-fi-timeout":["r02b-i2-bootstrap-slot"],"r02b-i3a-bootstrap-deadline":["r02b-i2-bootstrap-slot"],"r02b-i3a-fi-clock-unavailable":["r02b-i3a-bootstrap-deadline"],"r02b-i3a-fi-invalid-frequency":["r02b-i3a-bootstrap-deadline"],"r02b-i3a-fi-timeout-after-sipi":["r02b-i3a-bootstrap-deadline"],"r02b-i3a-fi-timeout-before-online":["r02b-i3a-bootstrap-deadline"],"r02b-i3a-fi-timeout-before-rust":["r02b-i3a-bootstrap-deadline"],"r02b-i3af-calculation-overflow":["r02b-i3af-hpet-tsc-calibration"],"r02b-i3af-calibration-unstable":["r02b-i3af-hpet-tsc-calibration"],"r02b-i3af-frequency-zero":["r02b-i3af-hpet-tsc-calibration"],"r02b-i3af-hpet-backwards":["r02b-i3af-hpet-tsc-calibration"],"r02b-i3af-hpet-period-zero":["r02b-i3af-hpet-tsc-calibration"],"r02b-i3af-hpet-target-overflow":["r02b-i3af-hpet-tsc-calibration"],"r02b-i3af-hpet-tsc-calibration":["r02b-i3a-bootstrap-deadline","r02b-i3af0e-hpet-temp-enable"],"r02b-i3af-restore-unproven":["r02b-i3af-hpet-tsc-calibration"],"r02b-i3af-tsc-nonmonotonic":["r02b-i3af-hpet-tsc-calibration"],"r02b-i3af-watchdog-expired":["r02b-i3af-hpet-tsc-calibration"],"r02b-i3af0-hpet":["acpi"],"r02b-i3af0-hpet-absent":["r02b-i3af0-hpet"],"r02b-i3af0-hpet-counter-stalled":["r02b-i3af0-hpet"],"r02b-i3af0-hpet-disabled":["r02b-i3af0-hpet"],"r02b-i3af0-hpet-mmio-map-failed":["r02b-i3af0-hpet"],"r02b-i3af0-hpet-period-zero":["r02b-i3af0-hpet"],"r02b-i3af0-hpet-table-invalid":["r02b-i3af0-hpet"],"r02b-i3af0e-comparator-enabled":["r02b-i3af0e-hpet-temp-enable"],"r02b-i3af0e-enable-readback-mismatch":["r02b-i3af0e-hpet-temp-enable"],"r02b-i3af0e-enable-write-ignored":["r02b-i3af0e-hpet-temp-enable"],"r02b-i3af0e-hpet-counter-stalled":["r02b-i3af0e-hpet-temp-enable"],"r02b-i3af0e-hpet-temp-enable":["r02b-i3af0-hpet","r02b-i3af0w-pm-timer"],"r02b-i3af0e-legacy-replacement-active":["r02b-i3af0e-hpet-temp-enable"],"r02b-i3af0e-restore-readback-mismatch":["r02b-i3af0e-hpet-temp-enable"],"r02b-i3af0e-restore-write-ignored":["r02b-i3af0e-hpet-temp-enable"],"r02b-i3af0e-watchdog-unavailable":["r02b-i3af0e-hpet-temp-enable"],"r02b-i3af0w-fadt-absent":["r02b-i3af0w-pm-timer"],"r02b-i3af0w-fadt-invalid":["r02b-i3af0w-pm-timer"],"r02b-i3af0w-pm-address-invalid":["r02b-i3af0w-pm-timer"],"r02b-i3af0w-pm-conflict":["r02b-i3af0w-pm-timer"],"r02b-i3af0w-pm-map-failed":["r02b-i3af0w-pm-timer"],"r02b-i3af0w-pm-stalled":["r02b-i3af0w-pm-timer"],"r02b-i3af0w-pm-timer":["acpi"],"r02b-i3af0w-pm-unsupported-space":["r02b-i3af0w-pm-timer"],"r02b-i3af0w-pm-width-invalid":["r02b-i3af0w-pm-timer"],"r02b-ilc-a1-selected-targets":["r02a1-topology-reconcile"],"r02b-ilc-duplicate-apic":["r02b-ilc-a1-selected-targets"],"r02b-ilc-mask-missing-bsp":["r02b-ilc-a1-selected-targets"],"r02b-ilc-mask-out-of-range":["r02b-ilc-a1-selected-targets"],"r02b-ilc-selected-apic-sentinel":["r02b-ilc-a1-selected-targets"],"r02b-ilc-sparse-targets":["r02b-ilc-a1-selected-targets"]},"manifest_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":null},{"name":"veridian-bootloader","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/bootloader#veridian-bootloader@0.1.0","license":null,"license_file":null,"description":null,"source":null,"dependencies":[{"name":"log","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.4","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"uefi","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.33","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":["alloc","global_allocator","panic_handler","logger"],"target":null,"registry":null},{"name":"uefi-raw","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.9","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"veridian-shared","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/shared"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"veridian-bootloader","src_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/bootloader/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/bootloader/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":null},{"name":"init","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/init#0.1.0","license":null,"license_file":null,"description":null,"source":null,"dependencies":[{"name":"libveridian","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/libveridian"},{"name":"veridian-shared","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/shared"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"init","src_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/init/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true}],"features":{"default":["experimental-multiprocess"],"experimental-multiprocess":[],"r01c2-runtime":[]},"manifest_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/init/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":null},{"name":"libveridian","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/libveridian#0.1.0","license":"MIT OR Apache-2.0","license_file":null,"description":null,"source":null,"dependencies":[{"name":"linked_list_allocator","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.10.5","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"veridian-shared","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/shared"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"libveridian","src_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/libveridian/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/libveridian/Cargo.toml","metadata":null,"publish":null,"authors":["VeridianOS Contributors"],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":null},{"name":"read_elf","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/read_elf#0.1.0","license":"MIT OR Apache-2.0","license_file":null,"description":null,"source":null,"dependencies":[{"name":"goblin","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.8","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"read_elf","src_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/read_elf/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/read_elf/Cargo.toml","metadata":null,"publish":null,"authors":["VeridianOS Contributors"],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":null},{"name":"registry","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/registry#0.1.0","license":"MIT OR Apache-2.0","license_file":null,"description":null,"source":null,"dependencies":[{"name":"libveridian","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/libveridian"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"registry","src_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/registry/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/registry/Cargo.toml","metadata":null,"publish":null,"authors":["VeridianOS Contributors"],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":null},{"name":"llm_agent","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/llm_agent#0.1.0","license":"MIT OR Apache-2.0","license_file":null,"description":null,"source":null,"dependencies":[{"name":"libm","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.2.8","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"libveridian","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/libveridian"},{"name":"microtensor-core","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["portable","int4","cache-tiling"],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core"},{"name":"microtensor-kv-cache","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-kv-cache"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"llm_agent","src_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/llm_agent/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/llm_agent/Cargo.toml","metadata":null,"publish":null,"authors":["VeridianOS Contributors"],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":null},{"name":"microtensor-core","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core#0.1.0","license":"MIT OR Apache-2.0","license_file":null,"description":"MicroTensor Core: scalar f32, int4 weight-only, cache tiling, grouped scales, dispatcher/backend policy. no_std + alloc. AVX2/FMA runtime-gated. AVX512/VNNI feature-gated, disabled-by-default.","source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"microtensor_core","src_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core/src/lib.rs","edition":"2021","doc":true,"doctest":true,"test":true}],"features":{"alloc":[],"avx2":[],"avx512-vnni":[],"cache-tiling":[],"default":["portable","int4","cache-tiling"],"int4":[],"portable":[],"std":[]},"manifest_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":["embedded","machine-learning","no-std"],"keywords":["ml","inference","int4","quantization","simd","avx2","avx512","no-std"],"readme":"README.md","repository":"https://github.com/veridianos/microtensor-core","homepage":null,"documentation":null,"edition":"2021","links":null,"default_run":null,"rust_version":null},{"name":"microtensor-kv-cache","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-kv-cache#0.1.0","license":"MIT OR Apache-2.0","license_file":null,"description":null,"source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"microtensor_kv_cache","src_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-kv-cache/src/lib.rs","edition":"2021","doc":true,"doctest":true,"test":true}],"features":{"default":[],"std":[]},"manifest_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-kv-cache/Cargo.toml","metadata":null,"publish":null,"authors":["VeridianOS Contributors"],"categories":[],"keywords":[],"readme":"README.md","repository":null,"homepage":null,"documentation":null,"edition":"2021","links":null,"default_run":null,"rust_version":null},{"name":"vision_agent","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/vision_agent#0.1.0","license":"MIT OR Apache-2.0","license_file":null,"description":null,"source":null,"dependencies":[{"name":"libveridian","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/libveridian"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"vision_agent","src_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/vision_agent/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/vision_agent/Cargo.toml","metadata":null,"publish":null,"authors":["VeridianOS Contributors"],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":null},{"name":"veridian-validation-core","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-validation-core#0.1.0","license":null,"license_file":null,"description":null,"source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"veridian_validation_core","src_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-validation-core/src/lib.rs","edition":"2021","doc":true,"doctest":true,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-validation-core/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2021","links":null,"default_run":null,"rust_version":null},{"name":"veridian-state-machine","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-state-machine#0.1.0","license":null,"license_file":null,"description":null,"source":null,"dependencies":[{"name":"veridian-validation-core","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-validation-core"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"veridian_state_machine","src_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-state-machine/src/lib.rs","edition":"2021","doc":true,"doctest":true,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-state-machine/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2021","links":null,"default_run":null,"rust_version":null},{"name":"veridian-fault-injection","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-fault-injection#0.1.0","license":null,"license_file":null,"description":null,"source":null,"dependencies":[{"name":"veridian-validation-core","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-validation-core"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"veridian_fault_injection","src_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-fault-injection/src/lib.rs","edition":"2021","doc":true,"doctest":true,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-fault-injection/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2021","links":null,"default_run":null,"rust_version":null},{"name":"veridian-trace","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-trace#0.1.0","license":null,"license_file":null,"description":null,"source":null,"dependencies":[{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":["derive"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"veridian-validation-core","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-validation-core"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"veridian_trace","src_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-trace/src/lib.rs","edition":"2021","doc":true,"doctest":true,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-trace/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2021","links":null,"default_run":null,"rust_version":null}],"workspace_members":["path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/shared#veridian-shared@0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel#veridian-kernel@0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/bootloader#veridian-bootloader@0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/init#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/libveridian#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/read_elf#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/registry#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/llm_agent#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-kv-cache#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/vision_agent#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-validation-core#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-state-machine#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-fault-injection#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-trace#0.1.0"],"workspace_default_members":["path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/shared#veridian-shared@0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel#veridian-kernel@0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/bootloader#veridian-bootloader@0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/init#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/libveridian#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/read_elf#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/registry#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/llm_agent#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-kv-cache#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/vision_agent#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-validation-core#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-state-machine#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-fault-injection#0.1.0","path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-trace#0.1.0"],"resolve":null,"target_directory":"/tmp/v2c-target-primary","build_directory":"/tmp/v2c-target-primary","version":1,"workspace_root":"/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree","metadata":null}
+Exit: 0
+
+=== primary-tree ===
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/Cargo.toml
+veridian-trace v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-trace)
+├── serde v1.0.229
+│   ├── serde_core v1.0.229
+│   └── serde_derive v1.0.229 (proc-macro)
+│       ├── proc-macro2 v1.0.106
+│       │   └── unicode-ident v1.0.24
+│       ├── quote v1.0.45
+│       │   └── proc-macro2 v1.0.106 (*)
+│       └── syn v3.0.0
+│           ├── proc-macro2 v1.0.106 (*)
+│           ├── quote v1.0.45 (*)
+│           └── unicode-ident v1.0.24
+├── serde_json v1.0.150
+│   ├── itoa v1.0.18
+│   ├── memchr v2.8.3
+│   ├── serde_core v1.0.229
+│   └── zmij v1.0.23
+└── veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-validation-core)
+Exit: 0
+
+=== primary-diff-check ===
+Exit: 0
+
+=== primary-status-after ===
+?? docs/integrations/validation-sandbox/V2C/
+Exit: 0
+
+## Global Comparison
+
+=== baseline-environment ===
+PWD=/mnt/c/Users/leo1l/veridian-validation-v2c-baseline
+CARGO_TARGET_DIR=/tmp/v2c-target-baseline
+rustc 1.98.0-nightly (c397dae80 2026-07-02)
+binary: rustc
+commit-hash: c397dae808f70caebab1fc4e11b3edf7e59f58c7
+commit-date: 2026-07-02
+host: x86_64-unknown-linux-gnu
+release: 1.98.0-nightly
+LLVM version: 22.1.8
+cargo 1.98.0-nightly (a335d47ff 2026-06-26)
+nightly-x86_64-unknown-linux-gnu (overridden by '/mnt/c/Users/leo1l/veridian-validation-v2c-baseline/rust-toolchain.toml')
+Exit: 0
+
+=== baseline-fmt ===
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-baseline/kernel/src/arch/x86_64/bootstrap_deadline.rs:216:
+ /// - both leaves valid but disagree → [`ClockError::InconsistentFrequency`]
+ /// - both leaves genuinely absent → [`ClockError::MissingFrequency`] (HPET allowed)
+ /// - 0x15 valid wins over 0x16; 0x16 used only when 0x15 is absent
+[31m-pub fn select_cpuid_frequency(source: &impl CpuidSource) -> Result<SelectedTscFrequency, ClockError> {
+(B[m[32m+pub fn select_cpuid_frequency(
+(B[m[32m+    source: &impl CpuidSource,
+(B[m[32m+) -> Result<SelectedTscFrequency, ClockError> {
+(B[m     let basic = source.leaf(0).ok_or(ClockError::MissingTsc)?;
+     let tsc = source.leaf(1).ok_or(ClockError::MissingTsc)?;
+     if tsc.edx & (1 << 4) == 0 {
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-baseline/kernel/src/arch/x86_64/hpet_temp_enable.rs:6:
+ #[cfg(target_os = "none")]
+ use crate::acpi::fadt::PmTimerWidth;
+ #[cfg(target_os = "none")]
+[31m-use crate::arch::x86_64::pre_if_hpet::{
+(B[m[31m-    CounterObservation, CounterWidth, observe_counter_pair,
+(B[m[31m-};
+(B[m[32m+use crate::arch::x86_64::pre_if_hpet::{CounterObservation, CounterWidth, observe_counter_pair};
+(B[m #[cfg(target_os = "none")]
+ use crate::arch::x86_64::pre_if_pm_timer::{
+[31m-    deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks, PmDeadline,
+(B[m[32m+    PmDeadline, deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks,
+(B[m };
+ 
+ // Host harness path-includes this module alongside the F.0/F.0W pure modules.
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-baseline/kernel/src/arch/x86_64/hpet_temp_enable.rs:21:
+ use crate::r02bi3af0_hpet::{CounterObservation, CounterWidth, observe_counter_pair};
+ #[cfg(not(target_os = "none"))]
+ use crate::r02bi3af0w_pm_timer::{
+[31m-    deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks, PmDeadline,
+(B[m[32m+    PmDeadline, deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks,
+(B[m };
+ 
+ /// General Configuration bit 0: main counter enable.
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-baseline/kernel/src/arch/x86_64/hpet_temp_enable.rs:140:
+     },
+     AlreadyEnabledOutOfScope,
+     LegacyReplacementActive,
+[31m-    TimerInterruptEnabled { timer: u8 },
+(B[m[32m+    TimerInterruptEnabled {
+(B[m[32m+        timer: u8,
+(B[m[32m+    },
+(B[m     InvalidTimerCount,
+     TimerOffsetOverflow,
+     WatchdogUnavailable,
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-baseline/kernel/src/arch/x86_64/hpet_temp_enable.rs:204:
+     pub const fn original_reason(self) -> &'static str {
+         match self {
+             Self::RejectedAfterVerifiedRestore { original_reason } => original_reason,
+[31m-            Self::RestoreUnproven { original_reason, .. } => original_reason,
+(B[m[32m+            Self::RestoreUnproven {
+(B[m[32m+                original_reason, ..
+(B[m[32m+            } => original_reason,
+(B[m             other => other.reason(),
+         }
+     }
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-baseline/kernel/src/arch/x86_64/hpet_temp_enable.rs:221:
+ 
+ pub fn timer_config_offset(timer: u8) -> Result<u64, HpetEnableError> {
+     let off = REG_TIMER0_CONFIG
+[31m-        .checked_add((timer as u64).checked_mul(TIMER_CONFIG_STRIDE).ok_or(HpetEnableError::TimerOffsetOverflow)?)
+(B[m[32m+        .checked_add(
+(B[m[32m+            (timer as u64)
+(B[m[32m+                .checked_mul(TIMER_CONFIG_STRIDE)
+(B[m[32m+                .ok_or(HpetEnableError::TimerOffsetOverflow)?,
+(B[m[32m+        )
+(B[m         .ok_or(HpetEnableError::TimerOffsetOverflow)?;
+     Ok(off)
+ }
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-baseline/kernel/src/arch/x86_64/hpet_temp_enable.rs:229:
+ /// Exclusive end offset needed to cover general regs + timer configs.
+ pub fn mapped_span_for_timers(timer_count: u8) -> Result<u64, HpetEnableError> {
+     let last = timer_config_offset(timer_count.saturating_sub(1))?;
+[31m-    last.checked_add(8).ok_or(HpetEnableError::TimerOffsetOverflow)
+(B[m[32m+    last.checked_add(8)
+(B[m[32m+        .ok_or(HpetEnableError::TimerOffsetOverflow)
+(B[m }
+ 
+ pub fn config_with_enable(config_before: u64) -> u64 {
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-baseline/kernel/src/arch/x86_64/hpet_temp_enable.rs:386:
+         if self.fail_duration_conversion {
+             return Err(HpetEnableError::DeadlineConversionFailed);
+         }
+[31m-        let ticks = micros_to_ticks(micros).map_err(|_| HpetEnableError::DeadlineConversionFailed)?;
+(B[m[32m+        let ticks =
+(B[m[32m+            micros_to_ticks(micros).map_err(|_| HpetEnableError::DeadlineConversionFailed)?;
+(B[m         if ticks == 0 {
+             return Err(HpetEnableError::DeadlineConversionFailed);
+         }
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-baseline/kernel/src/arch/x86_64/hpet_temp_enable.rs:491:
+         }
+         for (i, cfg) in timer_cfgs.iter().enumerate() {
+             if *cfg & TN_INT_ENB_CNF != 0 {
+[31m-                return Err(self.reject_no_write(HpetEnableError::TimerInterruptEnabled {
+(B[m[31m-                    timer: i as u8,
+(B[m[31m-                }));
+(B[m[32m+                return Err(
+(B[m[32m+                    self.reject_no_write(HpetEnableError::TimerInterruptEnabled { timer: i as u8 })
+(B[m[32m+                );
+Exit: 1
+
+=== baseline-workspace-check ===
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/veridian-validation-v2c-baseline/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/veridian-validation-v2c-baseline/Cargo.toml
+   Compiling compiler_builtins v0.1.160 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling alloc v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+   Compiling proc-macro2 v1.0.106
+   Compiling quote v1.0.45
+   Compiling unicode-ident v1.0.24
+    Checking scopeguard v1.2.0
+    Checking lock_api v0.4.14
+   Compiling syn v2.0.117
+    Checking veridian-shared v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-baseline/shared)
+   Compiling syn v1.0.109
+    Checking spinning_top v0.2.5
+    Checking linked_list_allocator v0.10.6
+    Checking log v0.4.29
+   Compiling ptr_meta_derive v0.2.0
+    Checking libveridian v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-baseline/libveridian)
+warning: unused variable: `window`
+   --> libveridian/src/syscalls.rs:192:5
+    |
+192 |     window: u64,
+    |     ^^^^^^ help: if this is intentional, prefix it with an underscore: `_window`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `libveridian` (lib) generated 1 warning (run `cargo fix --lib -p libveridian` to apply 1 suggestion)
+    Checking ptr_meta v0.2.0
+   Compiling scroll_derive v0.12.1
+    Checking bitflags v2.11.1
+    Checking uguid v2.2.1
+    Checking bit_field v0.10.3
+    Checking byteorder v1.5.0
+   Compiling heapless v0.8.0
+   Compiling libm v0.2.16
+    Checking hash32 v0.3.1
+    Checking ucs2 v0.3.3
+    Checking uefi-raw v0.9.0
+    Checking scroll v0.12.0
+error[E0152]: duplicate lang item in crate `core` (which `scroll` depends on): `sized`
+  |
+  = note: the lang item is first defined in crate `core` (which `std` depends on)
+  = note: first definition in `core` loaded from /home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcore-58aeee91aeb71c13.rmeta
+  = note: second definition in `core` loaded from /tmp/v2c-target-baseline/debug/deps/libcore-0c26ef2bd74962c1.rlib
+
+For more information about this error, try `rustc --explain E0152`.
+error: could not compile `scroll` (lib) due to 1 previous error
+   Compiling uefi-macros v0.17.0
+    Checking cfg-if v1.0.4
+    Checking veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-baseline/crates/veridian-validation-core)
+    Checking stable_deref_trait v1.2.1
+    Checking plain v0.2.3
+   Compiling veridian-kernel v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-baseline/kernel)
+    Checking uefi v0.33.0
+    Checking spin v0.9.8
+    Checking microtensor-kv-cache v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-baseline/crates/microtensor-kv-cache)
+    Checking microtensor-core v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-baseline/crates/microtensor-core)
+    Checking llm_agent v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-baseline/llm_agent)
+warning: methods `len` and `is_aligned_32` are never used
+  --> llm_agent/src/microtensor.rs:57:12
+   |
+17 | impl AlignedF32Buf {
+   | ------------------ methods in this implementation
+...
+57 |     pub fn len(&self) -> usize {
+   |            ^^^
+...
+61 |     pub fn is_aligned_32(&self) -> bool {
+   |            ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: multiple associated items are never used
+   --> llm_agent/src/microtensor.rs:214:12
+    |
+197 | impl<'a> Tensor<'a> {
+    | ------------------- associated items in this implementation
+...
+214 |     pub fn is_aligned_32(&self) -> bool {
+    |            ^^^^^^^^^^^^^
+...
+248 |     pub fn new(shape: Vec<usize>, data: Vec<f32>) -> Self {
+    |            ^^^
+...
+258 |     pub fn matmul(&self, other: &Self) -> Tensor<'static> {
+    |            ^^^^^^
+...
+328 |     pub fn add_bias(&mut self, bias: &Self) {
+    |            ^^^^^^^^
+...
+346 |     pub fn relu_mut(&mut self) {
+    |            ^^^^^^^^
+...
+354 |     pub fn sigmoid_mut(&mut self) {
+    |            ^^^^^^^^^^^
+...
+360 |     pub fn tanh_mut(&mut self) {
+    |            ^^^^^^^^
+
+Exit: 101
+
+=== candidate-environment ===
+PWD=/mnt/c/Users/leo1l/veridian-validation-v2c-candidate
+CARGO_TARGET_DIR=/tmp/v2c-target-candidate
+rustc 1.98.0-nightly (c397dae80 2026-07-02)
+binary: rustc
+commit-hash: c397dae808f70caebab1fc4e11b3edf7e59f58c7
+commit-date: 2026-07-02
+host: x86_64-unknown-linux-gnu
+release: 1.98.0-nightly
+LLVM version: 22.1.8
+cargo 1.98.0-nightly (a335d47ff 2026-06-26)
+nightly-x86_64-unknown-linux-gnu (overridden by '/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/rust-toolchain.toml')
+Exit: 0
+
+=== candidate-fmt ===
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-candidate/kernel/src/arch/x86_64/bootstrap_deadline.rs:216:
+ /// - both leaves valid but disagree → [`ClockError::InconsistentFrequency`]
+ /// - both leaves genuinely absent → [`ClockError::MissingFrequency`] (HPET allowed)
+ /// - 0x15 valid wins over 0x16; 0x16 used only when 0x15 is absent
+[31m-pub fn select_cpuid_frequency(source: &impl CpuidSource) -> Result<SelectedTscFrequency, ClockError> {
+(B[m[32m+pub fn select_cpuid_frequency(
+(B[m[32m+    source: &impl CpuidSource,
+(B[m[32m+) -> Result<SelectedTscFrequency, ClockError> {
+(B[m     let basic = source.leaf(0).ok_or(ClockError::MissingTsc)?;
+     let tsc = source.leaf(1).ok_or(ClockError::MissingTsc)?;
+     if tsc.edx & (1 << 4) == 0 {
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:6:
+ #[cfg(target_os = "none")]
+ use crate::acpi::fadt::PmTimerWidth;
+ #[cfg(target_os = "none")]
+[31m-use crate::arch::x86_64::pre_if_hpet::{
+(B[m[31m-    CounterObservation, CounterWidth, observe_counter_pair,
+(B[m[31m-};
+(B[m[32m+use crate::arch::x86_64::pre_if_hpet::{CounterObservation, CounterWidth, observe_counter_pair};
+(B[m #[cfg(target_os = "none")]
+ use crate::arch::x86_64::pre_if_pm_timer::{
+[31m-    deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks, PmDeadline,
+(B[m[32m+    PmDeadline, deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks,
+(B[m };
+ 
+ // Host harness path-includes this module alongside the F.0/F.0W pure modules.
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:21:
+ use crate::r02bi3af0_hpet::{CounterObservation, CounterWidth, observe_counter_pair};
+ #[cfg(not(target_os = "none"))]
+ use crate::r02bi3af0w_pm_timer::{
+[31m-    deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks, PmDeadline,
+(B[m[32m+    PmDeadline, deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks,
+(B[m };
+ 
+ /// General Configuration bit 0: main counter enable.
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:140:
+     },
+     AlreadyEnabledOutOfScope,
+     LegacyReplacementActive,
+[31m-    TimerInterruptEnabled { timer: u8 },
+(B[m[32m+    TimerInterruptEnabled {
+(B[m[32m+        timer: u8,
+(B[m[32m+    },
+(B[m     InvalidTimerCount,
+     TimerOffsetOverflow,
+     WatchdogUnavailable,
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:204:
+     pub const fn original_reason(self) -> &'static str {
+         match self {
+             Self::RejectedAfterVerifiedRestore { original_reason } => original_reason,
+[31m-            Self::RestoreUnproven { original_reason, .. } => original_reason,
+(B[m[32m+            Self::RestoreUnproven {
+(B[m[32m+                original_reason, ..
+(B[m[32m+            } => original_reason,
+(B[m             other => other.reason(),
+         }
+     }
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:221:
+ 
+ pub fn timer_config_offset(timer: u8) -> Result<u64, HpetEnableError> {
+     let off = REG_TIMER0_CONFIG
+[31m-        .checked_add((timer as u64).checked_mul(TIMER_CONFIG_STRIDE).ok_or(HpetEnableError::TimerOffsetOverflow)?)
+(B[m[32m+        .checked_add(
+(B[m[32m+            (timer as u64)
+(B[m[32m+                .checked_mul(TIMER_CONFIG_STRIDE)
+(B[m[32m+                .ok_or(HpetEnableError::TimerOffsetOverflow)?,
+(B[m[32m+        )
+(B[m         .ok_or(HpetEnableError::TimerOffsetOverflow)?;
+     Ok(off)
+ }
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:229:
+ /// Exclusive end offset needed to cover general regs + timer configs.
+ pub fn mapped_span_for_timers(timer_count: u8) -> Result<u64, HpetEnableError> {
+     let last = timer_config_offset(timer_count.saturating_sub(1))?;
+[31m-    last.checked_add(8).ok_or(HpetEnableError::TimerOffsetOverflow)
+(B[m[32m+    last.checked_add(8)
+(B[m[32m+        .ok_or(HpetEnableError::TimerOffsetOverflow)
+(B[m }
+ 
+ pub fn config_with_enable(config_before: u64) -> u64 {
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:386:
+         if self.fail_duration_conversion {
+             return Err(HpetEnableError::DeadlineConversionFailed);
+         }
+[31m-        let ticks = micros_to_ticks(micros).map_err(|_| HpetEnableError::DeadlineConversionFailed)?;
+(B[m[32m+        let ticks =
+(B[m[32m+            micros_to_ticks(micros).map_err(|_| HpetEnableError::DeadlineConversionFailed)?;
+(B[m         if ticks == 0 {
+             return Err(HpetEnableError::DeadlineConversionFailed);
+         }
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-candidate/kernel/src/arch/x86_64/hpet_temp_enable.rs:491:
+         }
+         for (i, cfg) in timer_cfgs.iter().enumerate() {
+             if *cfg & TN_INT_ENB_CNF != 0 {
+[31m-                return Err(self.reject_no_write(HpetEnableError::TimerInterruptEnabled {
+(B[m[31m-                    timer: i as u8,
+(B[m[31m-                }));
+(B[m[32m+                return Err(
+(B[m[32m+                    self.reject_no_write(HpetEnableError::TimerInterruptEnabled { timer: i as u8 })
+(B[m[32m+                );
+Exit: 1
+
+=== candidate-workspace-check ===
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/veridian-validation-v2c-candidate/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/veridian-validation-v2c-candidate/Cargo.toml
+   Compiling compiler_builtins v0.1.160 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling alloc v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+   Compiling proc-macro2 v1.0.106
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.45
+    Checking scopeguard v1.2.0
+    Checking lock_api v0.4.14
+   Compiling syn v2.0.117
+    Checking veridian-shared v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/shared)
+   Compiling syn v1.0.109
+    Checking spinning_top v0.2.5
+    Checking linked_list_allocator v0.10.6
+    Checking log v0.4.29
+   Compiling serde_core v1.0.229
+   Compiling ptr_meta_derive v0.2.0
+    Checking libveridian v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/libveridian)
+warning: unused variable: `window`
+   --> libveridian/src/syscalls.rs:192:5
+    |
+192 |     window: u64,
+    |     ^^^^^^ help: if this is intentional, prefix it with an underscore: `_window`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `libveridian` (lib) generated 1 warning (run `cargo fix --lib -p libveridian` to apply 1 suggestion)
+   Compiling zmij v1.0.23
+    Checking ptr_meta v0.2.0
+error[E0152]: duplicate lang item in crate `core` (which `serde_core` depends on): `sized`
+  |
+  = note: the lang item is first defined in crate `core` (which `std` depends on)
+  = note: first definition in `core` loaded from /home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcore-58aeee91aeb71c13.rmeta
+  = note: second definition in `core` loaded from /tmp/v2c-target-candidate/debug/deps/libcore-0c26ef2bd74962c1.rlib
+
+For more information about this error, try `rustc --explain E0152`.
+error: could not compile `serde_core` (lib) due to 1 previous error
+   Compiling scroll_derive v0.12.1
+   Compiling syn v3.0.0
+    Checking bitflags v2.11.1
+    Checking byteorder v1.5.0
+    Checking uguid v2.2.1
+    Checking veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/crates/veridian-validation-core)
+    Checking bit_field v0.10.3
+   Compiling serde_json v1.0.150
+   Compiling serde v1.0.229
+   Compiling heapless v0.8.0
+   Compiling libm v0.2.16
+    Checking ucs2 v0.3.3
+    Checking uefi-raw v0.9.0
+    Checking hash32 v0.3.1
+   Compiling serde_derive v1.0.229
+    Checking scroll v0.12.0
+error[E0152]: duplicate lang item in crate `core` (which `scroll` depends on): `sized`
+  |
+  = note: the lang item is first defined in crate `core` (which `std` depends on)
+  = note: first definition in `core` loaded from /home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcore-58aeee91aeb71c13.rmeta
+  = note: second definition in `core` loaded from /tmp/v2c-target-candidate/debug/deps/libcore-0c26ef2bd74962c1.rlib
+
+error: could not compile `scroll` (lib) due to 1 previous error
+   Compiling uefi-macros v0.17.0
+    Checking stable_deref_trait v1.2.1
+    Checking itoa v1.0.18
+    Checking memchr v2.8.3
+error[E0152]: duplicate lang item in crate `core` (which `std` depends on): `sized`
+  |
+  = note: the lang item is first defined in crate `core` (which `memchr` depends on)
+  = note: first definition in `core` loaded from /tmp/v2c-target-candidate/debug/deps/libcore-0c26ef2bd74962c1.rlib
+  = note: second definition in `core` loaded from /home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcore-58aeee91aeb71c13.rmeta
+
+error: could not compile `memchr` (lib) due to 1 previous error
+    Checking plain v0.2.3
+    Checking cfg-if v1.0.4
+   Compiling veridian-kernel v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/kernel)
+    Checking uefi v0.33.0
+    Checking spin v0.9.8
+    Checking microtensor-core v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/crates/microtensor-core)
+    Checking microtensor-kv-cache v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/crates/microtensor-kv-cache)
+    Checking llm_agent v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/llm_agent)
+warning: methods `len` and `is_aligned_32` are never used
+  --> llm_agent/src/microtensor.rs:57:12
+   |
+17 | impl AlignedF32Buf {
+   | ------------------ methods in this implementation
+...
+57 |     pub fn len(&self) -> usize {
+   |            ^^^
+...
+61 |     pub fn is_aligned_32(&self) -> bool {
+   |            ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: multiple associated items are never used
+   --> llm_agent/src/microtensor.rs:214:12
+    |
+197 | impl<'a> Tensor<'a> {
+    | ------------------- associated items in this implementation
+Exit: 101
+
