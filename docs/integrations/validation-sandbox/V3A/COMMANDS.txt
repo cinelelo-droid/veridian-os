@@ -1,0 +1,59 @@
+# V3A Commands
+
+## Baseline Verification
+
+```bash
+WT=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree
+SRC=/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative
+
+git -C "$WT" rev-parse --abbrev-ref HEAD
+git -C "$WT" rev-parse HEAD
+git -C "$WT" status --short
+git -C "$SRC" rev-parse HEAD
+```
+
+## V2 Prerequisite
+
+```bash
+git -C "$WT" diff 0abc8ba8..HEAD | sha256sum
+git -C "$WT" diff 479c635b..HEAD -- .cargo/config.toml
+diff -ruN "$SRC/crates/veridian-validation-core" "$WT/crates/veridian-validation-core"
+diff -ruN "$SRC/crates/veridian-state-machine" "$WT/crates/veridian-state-machine"
+diff -ruN "$SRC/crates/veridian-fault-injection" "$WT/crates/veridian-fault-injection"
+diff -ruN "$SRC/crates/veridian-trace" "$WT/crates/veridian-trace"
+```
+
+## D1 VFS Checkpoint Search
+
+```bash
+find "$WT" -maxdepth 5 -type f \( -iname '*vfs*' -o -iname '*delivery*' -o -iname '*handle*' \) -print
+grep -rn 'VfsServer|VfsClient|OfferHandle|ClaimHandle' "$WT" --include="*.rs"
+git -C "$WT" log --all --oneline -- '*vfs*' '*VFS*'
+```
+
+## D2-D4 Contract Search
+
+```bash
+grep -rn 'RealVfsAdapter|VfsAdapter|trait.*Adapter' "$WT" --include="*.rs"
+grep -rn 'NormalisedSnapshot|SnapshotDto' "$WT" --include="*.rs"
+grep -rn 'IdMapping|id.*mapping' "$WT" --include="*.rs"
+```
+
+## Canonical vfs-model Audit
+
+```bash
+find "$SRC/crates/veridian-vfs-model" -type f -printf '%P\n' | sort
+cat "$SRC/crates/veridian-vfs-model/Cargo.toml"
+git -C "$SRC" ls-tree -r HEAD -- crates/veridian-vfs-model
+```
+
+## Root Test Audit
+
+```bash
+ls -la "$SRC/tests/"
+for test in adversarial.rs determinism.rs fault_rollback.rs replay.rs shrinking.rs vfs_properties.rs; do
+    git -C "$SRC" ls-tree HEAD -- "tests/$test"
+    sha256sum "$SRC/tests/$test"
+    grep -E '^use ' "$SRC/tests/$test"
+done
+```

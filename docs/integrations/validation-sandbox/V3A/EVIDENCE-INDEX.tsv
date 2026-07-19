@@ -1,0 +1,9 @@
+path	sha256	kind	command	exit_file	exit_value	decision_condition
+v3a-head.raw.log	8328c60f063c0a1850fbe1f3840c07c055d5b3bb95c47e317650e266b035bb5b	raw_log	see COMMANDS.txt	v3a-head.exit	0	baseline
+v3a-root-tests.raw.log	1de6690db6415978e15d7bb9db39b76939b18c5b45a29cd7c8604708cee8ab57	raw_log	see COMMANDS.txt	v3a-root-tests.exit	0	baseline
+v3a-src-head.raw.log	6f096f92b3e0fd2aa10f181d7f52f76b7e21b7ed04dbb62a2fca089c2bea0b9d	raw_log	see COMMANDS.txt	v3a-src-head.exit	0	baseline
+v3a-status.raw.log	fd7a06dae0fad1a4bd9dff671ab475595371d6bf794c65faab70e2b7f2c1eee3	raw_log	see COMMANDS.txt	v3a-status.exit	0	baseline
+v3a-vfs-files.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	see COMMANDS.txt	v3a-vfs-files.exit	0	D1
+v3a-vfs-history.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	see COMMANDS.txt	v3a-vfs-history.exit	0	D1
+v3a-vfs-model-files.raw.log	ff7049153c10a5cbb23ff67ef8cc6ee47ef13c621493ff965a307163174a89e1	raw_log	see COMMANDS.txt	v3a-vfs-model-files.exit	0	baseline
+v3a-vfs-symbols.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	see COMMANDS.txt	v3a-vfs-symbols.exit	1	D1
