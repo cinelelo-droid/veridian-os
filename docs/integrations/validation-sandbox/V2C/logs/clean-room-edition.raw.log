@@ -1,0 +1,8 @@
+=== veridian-validation-core ===
+edition = "2021"
+=== veridian-state-machine ===
+edition = "2021"
+=== veridian-fault-injection ===
+edition = "2021"
+=== veridian-trace ===
+edition = "2021"

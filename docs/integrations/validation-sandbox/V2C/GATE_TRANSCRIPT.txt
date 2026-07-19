@@ -583,3 +583,281 @@ warning: multiple associated items are never used
     | ------------------- associated items in this implementation
 Exit: 101
 
+
+## Clean-Room Evidence
+
+=== clean-room-active-toolchain ===
+nightly-x86_64-unknown-linux-gnu (overridden by '/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/rust-toolchain.toml')
+Exit: 0
+
+=== clean-room-bom ===
+=== veridian-validation-core ===
+/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-validation-core/src/invariant.rs: utf8-bom
+/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-validation-core/src/lib.rs: utf8-bom
+=== veridian-state-machine ===
+/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-state-machine/src/lib.rs: utf8-bom
+/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-state-machine/src/runner.rs: utf8-bom
+=== veridian-fault-injection ===
+/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-fault-injection/src/lib.rs: utf8-bom
+=== veridian-trace ===
+/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-trace/src/schema.rs: utf8-bom
+Exit: 0
+
+=== clean-room-cargo-version ===
+cargo 1.98.0-nightly (a335d47ff 2026-06-26)
+Exit: 0
+
+=== clean-room-diff-check ===
+Exit: 0
+
+=== clean-room-diff-fault-injection ===
+Exit: 0
+
+=== clean-room-diff-state-machine ===
+Exit: 0
+
+=== clean-room-diff-trace ===
+Exit: 0
+
+=== clean-room-diff-validation-core ===
+Exit: 0
+
+=== clean-room-edition ===
+=== veridian-validation-core ===
+edition = "2021"
+=== veridian-state-machine ===
+edition = "2021"
+=== veridian-fault-injection ===
+edition = "2021"
+=== veridian-trace ===
+edition = "2021"
+Exit: 0
+
+=== clean-room-environment ===
+PWD=/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room
+CARGO_TARGET_DIR=/tmp/v2c-target-clean-room
+CARGO_TARGET_DIR=/tmp/v2c-target-clean-room
+Exit: 0
+
+=== clean-room-global-fmt ===
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/kernel/src/arch/x86_64/bootstrap_deadline.rs:216:
+ /// - both leaves valid but disagree → [`ClockError::InconsistentFrequency`]
+ /// - both leaves genuinely absent → [`ClockError::MissingFrequency`] (HPET allowed)
+ /// - 0x15 valid wins over 0x16; 0x16 used only when 0x15 is absent
+[31m-pub fn select_cpuid_frequency(source: &impl CpuidSource) -> Result<SelectedTscFrequency, ClockError> {
+(B[m[32m+pub fn select_cpuid_frequency(
+(B[m[32m+    source: &impl CpuidSource,
+(B[m[32m+) -> Result<SelectedTscFrequency, ClockError> {
+(B[m     let basic = source.leaf(0).ok_or(ClockError::MissingTsc)?;
+     let tsc = source.leaf(1).ok_or(ClockError::MissingTsc)?;
+     if tsc.edx & (1 << 4) == 0 {
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/kernel/src/arch/x86_64/hpet_temp_enable.rs:6:
+ #[cfg(target_os = "none")]
+ use crate::acpi::fadt::PmTimerWidth;
+ #[cfg(target_os = "none")]
+[31m-use crate::arch::x86_64::pre_if_hpet::{
+(B[m[31m-    CounterObservation, CounterWidth, observe_counter_pair,
+(B[m[31m-};
+(B[m[32m+use crate::arch::x86_64::pre_if_hpet::{CounterObservation, CounterWidth, observe_counter_pair};
+(B[m #[cfg(target_os = "none")]
+ use crate::arch::x86_64::pre_if_pm_timer::{
+[31m-    deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks, PmDeadline,
+(B[m[32m+    PmDeadline, deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks,
+(B[m };
+ 
+ // Host harness path-includes this module alongside the F.0/F.0W pure modules.
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/kernel/src/arch/x86_64/hpet_temp_enable.rs:21:
+ use crate::r02bi3af0_hpet::{CounterObservation, CounterWidth, observe_counter_pair};
+ #[cfg(not(target_os = "none"))]
+ use crate::r02bi3af0w_pm_timer::{
+[31m-    deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks, PmDeadline,
+(B[m[32m+    PmDeadline, deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks,
+(B[m };
+ 
+ /// General Configuration bit 0: main counter enable.
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/kernel/src/arch/x86_64/hpet_temp_enable.rs:140:
+     },
+     AlreadyEnabledOutOfScope,
+     LegacyReplacementActive,
+[31m-    TimerInterruptEnabled { timer: u8 },
+(B[m[32m+    TimerInterruptEnabled {
+(B[m[32m+        timer: u8,
+(B[m[32m+    },
+(B[m     InvalidTimerCount,
+     TimerOffsetOverflow,
+     WatchdogUnavailable,
+Diff in /mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/kernel/src/arch/x86_64/hpet_temp_enable.rs:204:
+     pub const fn original_reason(self) -> &'static str {
+         match self {
+             Self::RejectedAfterVerifiedRestore { original_reason } => original_reason,
+Exit: 1
+
+=== clean-room-global-workspace-check ===
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/Cargo.toml
+   Compiling proc-macro2 v1.0.106
+   Compiling quote v1.0.45
+    Checking scopeguard v1.2.0
+    Checking lock_api v0.4.14
+   Compiling syn v2.0.117
+    Checking veridian-shared v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/shared)
+   Compiling syn v1.0.109
+    Checking spinning_top v0.2.5
+    Checking linked_list_allocator v0.10.6
+    Checking log v0.4.29
+   Compiling ptr_meta_derive v0.2.0
+    Checking libveridian v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/libveridian)
+warning: unused variable: `window`
+   --> libveridian/src/syscalls.rs:192:5
+    |
+192 |     window: u64,
+    |     ^^^^^^ help: if this is intentional, prefix it with an underscore: `_window`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `libveridian` (lib) generated 1 warning (run `cargo fix --lib -p libveridian` to apply 1 suggestion)
+    Checking ptr_meta v0.2.0
+    Checking serde_core v1.0.229
+error[E0152]: duplicate lang item in crate `core` (which `serde_core` depends on): `sized`
+  |
+  = note: the lang item is first defined in crate `core` (which `std` depends on)
+  = note: first definition in `core` loaded from /home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcore-58aeee91aeb71c13.rmeta
+  = note: second definition in `core` loaded from /tmp/v2c-target-clean-room/debug/deps/libcore-0c26ef2bd74962c1.rlib
+
+For more information about this error, try `rustc --explain E0152`.
+error: could not compile `serde_core` (lib) due to 1 previous error
+   Compiling scroll_derive v0.12.1
+   Compiling syn v3.0.0
+    Checking bitflags v2.11.1
+    Checking uguid v2.2.1
+    Checking byteorder v1.5.0
+    Checking bit_field v0.10.3
+   Compiling heapless v0.8.0
+   Compiling libm v0.2.16
+    Checking ucs2 v0.3.3
+    Checking hash32 v0.3.1
+    Checking uefi-raw v0.9.0
+   Compiling serde_derive v1.0.229
+    Checking scroll v0.12.0
+error[E0152]: duplicate lang item in crate `core` (which `scroll` depends on): `sized`
+  |
+  = note: the lang item is first defined in crate `core` (which `std` depends on)
+Exit: 101
+
+=== clean-room-head ===
+b87943f8ab42159215b6ef5adad38b7e92154384
+Exit: 0
+
+=== clean-room-metadata ===
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/Cargo.toml
+{"packages":[{"name":"veridian-shared","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/shared#veridian-shared@0.1.0","license":null,"license_file":null,"description":null,"source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"veridian_shared","src_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/shared/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/shared/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":null},{"name":"veridian-kernel","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/kernel#veridian-kernel@0.1.0","license":null,"license_file":null,"description":null,"source":null,"dependencies":[{"name":"heapless","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.8","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null},{"name":"log","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.4","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"spin","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.9","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"veridian-shared","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/shared"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"veridian-kernel","src_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/kernel/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true},{"kind":["custom-build"],"crate_types":["bin"],"name":"build-script-build","src_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/kernel/build.rs","edition":"2024","doc":false,"doctest":false,"test":false}],"features":{"acpi":[],"boot-trace":[],"bringup-self-tests":[],"default":[],"gpu-discovery":["pci"],"hypervisor":["hypervisor-vmx","hypervisor-svm"],"hypervisor-common":[],"hypervisor-linux-smoke":["hypervisor"],"hypervisor-smoke":["hypervisor"],"hypervisor-svm":["hypervisor-common"],"hypervisor-vmx":["hypervisor-common"],"iommu":["acpi","pci"],"iommu-program":["iommu-smoke"],"iommu-program-confirm":["iommu-program"],"iommu-smoke":["iommu","gpu-discovery"],"linux-guest-debug":["hypervisor-linux-smoke"],"linux-guest-embedded-payload":["hypervisor-linux-smoke"],"pci":["acpi"],"r01b-runtime-ipc":[],"r01c1-diagnose":[],"r01c1-runtime-mpmc":[],"r01c2-smp-migration":[],"r01d-tlb-ack":[],"r01d-tlb-ack-runtime":["r01d-tlb-ack"],"r01d-tlb-ack-timeout":["r01d-tlb-ack"],"r01e-tcb-pf-diagnostic":[],"r02a-madt-shadow":["acpi"],"r02a1-topology-reconcile":["r02a-madt-shadow"],"r02b-i1-logical-topology":["r02a1-topology-reconcile"],"r02b-i2-bootstrap-slot":["r02b-i1-logical-topology"],"r02b-i2-fi-apic-mismatch":["r02b-i2-bootstrap-slot"],"r02b-i2-fi-invalid-version":["r02b-i2-bootstrap-slot"],"r02b-i2-fi-stale-epoch":["r02b-i2-bootstrap-slot"],"r02b-i2-fi-timeout":["r02b-i2-bootstrap-slot"],"r02b-i3a-bootstrap-deadline":["r02b-i2-bootstrap-slot"],"r02b-i3a-fi-clock-unavailable":["r02b-i3a-bootstrap-deadline"],"r02b-i3a-fi-invalid-frequency":["r02b-i3a-bootstrap-deadline"],"r02b-i3a-fi-timeout-after-sipi":["r02b-i3a-bootstrap-deadline"],"r02b-i3a-fi-timeout-before-online":["r02b-i3a-bootstrap-deadline"],"r02b-i3a-fi-timeout-before-rust":["r02b-i3a-bootstrap-deadline"],"r02b-i3af-calculation-overflow":["r02b-i3af-hpet-tsc-calibration"],"r02b-i3af-calibration-unstable":["r02b-i3af-hpet-tsc-calibration"],"r02b-i3af-frequency-zero":["r02b-i3af-hpet-tsc-calibration"],"r02b-i3af-hpet-backwards":["r02b-i3af-hpet-tsc-calibration"],"r02b-i3af-hpet-period-zero":["r02b-i3af-hpet-tsc-calibration"],"r02b-i3af-hpet-target-overflow":["r02b-i3af-hpet-tsc-calibration"],"r02b-i3af-hpet-tsc-calibration":["r02b-i3a-bootstrap-deadline","r02b-i3af0e-hpet-temp-enable"],"r02b-i3af-restore-unproven":["r02b-i3af-hpet-tsc-calibration"],"r02b-i3af-tsc-nonmonotonic":["r02b-i3af-hpet-tsc-calibration"],"r02b-i3af-watchdog-expired":["r02b-i3af-hpet-tsc-calibration"],"r02b-i3af0-hpet":["acpi"],"r02b-i3af0-hpet-absent":["r02b-i3af0-hpet"],"r02b-i3af0-hpet-counter-stalled":["r02b-i3af0-hpet"],"r02b-i3af0-hpet-disabled":["r02b-i3af0-hpet"],"r02b-i3af0-hpet-mmio-map-failed":["r02b-i3af0-hpet"],"r02b-i3af0-hpet-period-zero":["r02b-i3af0-hpet"],"r02b-i3af0-hpet-table-invalid":["r02b-i3af0-hpet"],"r02b-i3af0e-comparator-enabled":["r02b-i3af0e-hpet-temp-enable"],"r02b-i3af0e-enable-readback-mismatch":["r02b-i3af0e-hpet-temp-enable"],"r02b-i3af0e-enable-write-ignored":["r02b-i3af0e-hpet-temp-enable"],"r02b-i3af0e-hpet-counter-stalled":["r02b-i3af0e-hpet-temp-enable"],"r02b-i3af0e-hpet-temp-enable":["r02b-i3af0-hpet","r02b-i3af0w-pm-timer"],"r02b-i3af0e-legacy-replacement-active":["r02b-i3af0e-hpet-temp-enable"],"r02b-i3af0e-restore-readback-mismatch":["r02b-i3af0e-hpet-temp-enable"],"r02b-i3af0e-restore-write-ignored":["r02b-i3af0e-hpet-temp-enable"],"r02b-i3af0e-watchdog-unavailable":["r02b-i3af0e-hpet-temp-enable"],"r02b-i3af0w-fadt-absent":["r02b-i3af0w-pm-timer"],"r02b-i3af0w-fadt-invalid":["r02b-i3af0w-pm-timer"],"r02b-i3af0w-pm-address-invalid":["r02b-i3af0w-pm-timer"],"r02b-i3af0w-pm-conflict":["r02b-i3af0w-pm-timer"],"r02b-i3af0w-pm-map-failed":["r02b-i3af0w-pm-timer"],"r02b-i3af0w-pm-stalled":["r02b-i3af0w-pm-timer"],"r02b-i3af0w-pm-timer":["acpi"],"r02b-i3af0w-pm-unsupported-space":["r02b-i3af0w-pm-timer"],"r02b-i3af0w-pm-width-invalid":["r02b-i3af0w-pm-timer"],"r02b-ilc-a1-selected-targets":["r02a1-topology-reconcile"],"r02b-ilc-duplicate-apic":["r02b-ilc-a1-selected-targets"],"r02b-ilc-mask-missing-bsp":["r02b-ilc-a1-selected-targets"],"r02b-ilc-mask-out-of-range":["r02b-ilc-a1-selected-targets"],"r02b-ilc-selected-apic-sentinel":["r02b-ilc-a1-selected-targets"],"r02b-ilc-sparse-targets":["r02b-ilc-a1-selected-targets"]},"manifest_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/kernel/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":null},{"name":"veridian-bootloader","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/bootloader#veridian-bootloader@0.1.0","license":null,"license_file":null,"description":null,"source":null,"dependencies":[{"name":"log","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.4","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"uefi","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.33","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":["alloc","global_allocator","panic_handler","logger"],"target":null,"registry":null},{"name":"uefi-raw","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.9","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"veridian-shared","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/shared"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"veridian-bootloader","src_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/bootloader/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/bootloader/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":null},{"name":"init","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/init#0.1.0","license":null,"license_file":null,"description":null,"source":null,"dependencies":[{"name":"libveridian","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/libveridian"},{"name":"veridian-shared","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/shared"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"init","src_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/init/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true}],"features":{"default":["experimental-multiprocess"],"experimental-multiprocess":[],"r01c2-runtime":[]},"manifest_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/init/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":null},{"name":"libveridian","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/libveridian#0.1.0","license":"MIT OR Apache-2.0","license_file":null,"description":null,"source":null,"dependencies":[{"name":"linked_list_allocator","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.10.5","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"veridian-shared","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/shared"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"libveridian","src_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/libveridian/src/lib.rs","edition":"2024","doc":true,"doctest":true,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/libveridian/Cargo.toml","metadata":null,"publish":null,"authors":["VeridianOS Contributors"],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":null},{"name":"read_elf","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/read_elf#0.1.0","license":"MIT OR Apache-2.0","license_file":null,"description":null,"source":null,"dependencies":[{"name":"goblin","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.8","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"read_elf","src_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/read_elf/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/read_elf/Cargo.toml","metadata":null,"publish":null,"authors":["VeridianOS Contributors"],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":null},{"name":"registry","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/registry#0.1.0","license":"MIT OR Apache-2.0","license_file":null,"description":null,"source":null,"dependencies":[{"name":"libveridian","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/libveridian"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"registry","src_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/registry/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/registry/Cargo.toml","metadata":null,"publish":null,"authors":["VeridianOS Contributors"],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":null},{"name":"llm_agent","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/llm_agent#0.1.0","license":"MIT OR Apache-2.0","license_file":null,"description":null,"source":null,"dependencies":[{"name":"libm","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^0.2.8","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"libveridian","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/libveridian"},{"name":"microtensor-core","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":["portable","int4","cache-tiling"],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/microtensor-core"},{"name":"microtensor-kv-cache","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":false,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/microtensor-kv-cache"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"llm_agent","src_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/llm_agent/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/llm_agent/Cargo.toml","metadata":null,"publish":null,"authors":["VeridianOS Contributors"],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":null},{"name":"microtensor-core","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/microtensor-core#0.1.0","license":"MIT OR Apache-2.0","license_file":null,"description":"MicroTensor Core: scalar f32, int4 weight-only, cache tiling, grouped scales, dispatcher/backend policy. no_std + alloc. AVX2/FMA runtime-gated. AVX512/VNNI feature-gated, disabled-by-default.","source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"microtensor_core","src_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/microtensor-core/src/lib.rs","edition":"2021","doc":true,"doctest":true,"test":true}],"features":{"alloc":[],"avx2":[],"avx512-vnni":[],"cache-tiling":[],"default":["portable","int4","cache-tiling"],"int4":[],"portable":[],"std":[]},"manifest_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/microtensor-core/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":["embedded","machine-learning","no-std"],"keywords":["ml","inference","int4","quantization","simd","avx2","avx512","no-std"],"readme":"README.md","repository":"https://github.com/veridianos/microtensor-core","homepage":null,"documentation":null,"edition":"2021","links":null,"default_run":null,"rust_version":null},{"name":"microtensor-kv-cache","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/microtensor-kv-cache#0.1.0","license":"MIT OR Apache-2.0","license_file":null,"description":null,"source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"microtensor_kv_cache","src_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/microtensor-kv-cache/src/lib.rs","edition":"2021","doc":true,"doctest":true,"test":true}],"features":{"default":[],"std":[]},"manifest_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/microtensor-kv-cache/Cargo.toml","metadata":null,"publish":null,"authors":["VeridianOS Contributors"],"categories":[],"keywords":[],"readme":"README.md","repository":null,"homepage":null,"documentation":null,"edition":"2021","links":null,"default_run":null,"rust_version":null},{"name":"vision_agent","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/vision_agent#0.1.0","license":"MIT OR Apache-2.0","license_file":null,"description":null,"source":null,"dependencies":[{"name":"libveridian","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/libveridian"}],"targets":[{"kind":["bin"],"crate_types":["bin"],"name":"vision_agent","src_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/vision_agent/src/main.rs","edition":"2024","doc":true,"doctest":false,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/vision_agent/Cargo.toml","metadata":null,"publish":null,"authors":["VeridianOS Contributors"],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2024","links":null,"default_run":null,"rust_version":null},{"name":"veridian-validation-core","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-validation-core#0.1.0","license":null,"license_file":null,"description":null,"source":null,"dependencies":[],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"veridian_validation_core","src_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-validation-core/src/lib.rs","edition":"2021","doc":true,"doctest":true,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-validation-core/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2021","links":null,"default_run":null,"rust_version":null},{"name":"veridian-state-machine","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-state-machine#0.1.0","license":null,"license_file":null,"description":null,"source":null,"dependencies":[{"name":"veridian-validation-core","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-validation-core"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"veridian_state_machine","src_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-state-machine/src/lib.rs","edition":"2021","doc":true,"doctest":true,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-state-machine/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2021","links":null,"default_run":null,"rust_version":null},{"name":"veridian-fault-injection","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-fault-injection#0.1.0","license":null,"license_file":null,"description":null,"source":null,"dependencies":[{"name":"veridian-validation-core","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-validation-core"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"veridian_fault_injection","src_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-fault-injection/src/lib.rs","edition":"2021","doc":true,"doctest":true,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-fault-injection/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2021","links":null,"default_run":null,"rust_version":null},{"name":"veridian-trace","version":"0.1.0","id":"path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-trace#0.1.0","license":null,"license_file":null,"description":null,"source":null,"dependencies":[{"name":"serde","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":["derive"],"target":null,"registry":null},{"name":"serde_json","source":"registry+https://github.com/rust-lang/crates.io-index","req":"^1.0","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null},{"name":"veridian-validation-core","source":null,"req":"*","kind":null,"rename":null,"optional":false,"uses_default_features":true,"features":[],"target":null,"registry":null,"path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-validation-core"}],"targets":[{"kind":["lib"],"crate_types":["lib"],"name":"veridian_trace","src_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-trace/src/lib.rs","edition":"2021","doc":true,"doctest":true,"test":true}],"features":{},"manifest_path":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-trace/Cargo.toml","metadata":null,"publish":null,"authors":[],"categories":[],"keywords":[],"readme":null,"repository":null,"homepage":null,"documentation":null,"edition":"2021","links":null,"default_run":null,"rust_version":null}],"workspace_members":["path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/shared#veridian-shared@0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/kernel#veridian-kernel@0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/bootloader#veridian-bootloader@0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/init#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/libveridian#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/read_elf#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/registry#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/llm_agent#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/microtensor-core#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/microtensor-kv-cache#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/vision_agent#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-validation-core#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-state-machine#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-fault-injection#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-trace#0.1.0"],"workspace_default_members":["path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/shared#veridian-shared@0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/kernel#veridian-kernel@0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/bootloader#veridian-bootloader@0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/init#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/libveridian#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/read_elf#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/registry#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/llm_agent#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/microtensor-core#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/microtensor-kv-cache#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/vision_agent#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-validation-core#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-state-machine#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-fault-injection#0.1.0","path+file:///mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-trace#0.1.0"],"resolve":null,"target_directory":"/tmp/v2c-target-clean-room","build_directory":"/tmp/v2c-target-clean-room","version":1,"workspace_root":"/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room","metadata":null}
+Exit: 0
+
+=== clean-room-rustc-vv ===
+rustc 1.98.0-nightly (c397dae80 2026-07-02)
+binary: rustc
+commit-hash: c397dae808f70caebab1fc4e11b3edf7e59f58c7
+commit-date: 2026-07-02
+host: x86_64-unknown-linux-gnu
+release: 1.98.0-nightly
+LLVM version: 22.1.8
+Exit: 0
+
+=== clean-room-status-after ===
+Exit: 0
+
+=== clean-room-status-before ===
+Exit: 0
+
+=== clean-room-targeted-check ===
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/Cargo.toml
+   Compiling proc-macro2 v1.0.106
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.45
+   Compiling serde_core v1.0.229
+   Compiling zmij v1.0.23
+   Compiling serde v1.0.229
+   Compiling serde_json v1.0.150
+    Checking memchr v2.8.3
+    Checking itoa v1.0.18
+    Checking veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-validation-core)
+   Compiling syn v3.0.0
+   Compiling serde_derive v1.0.229
+    Checking veridian-trace v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-trace)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.76s
+Exit: 0
+
+=== clean-room-targeted-clippy ===
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/Cargo.toml
+    Checking serde_core v1.0.229
+    Checking memchr v2.8.3
+    Checking itoa v1.0.18
+    Checking veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-validation-core)
+    Checking zmij v1.0.23
+    Checking veridian-trace v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-trace)
+    Checking serde v1.0.229
+    Checking serde_json v1.0.150
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.10s
+Exit: 0
+
+=== clean-room-targeted-fmt ===
+Exit: 0
+
+=== clean-room-targeted-test ===
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/Cargo.toml
+   Compiling memchr v2.8.3
+   Compiling itoa v1.0.18
+   Compiling veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-validation-core)
+   Compiling serde_core v1.0.229
+   Compiling zmij v1.0.23
+   Compiling serde v1.0.229
+   Compiling serde_json v1.0.150
+   Compiling veridian-trace v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-trace)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.47s
+     Running unittests src/lib.rs (/tmp/v2c-target-clean-room/debug/deps/veridian_trace-94c91c56a154a02d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests veridian_trace
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+Exit: 0
+
+=== clean-room-tree ===
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/Cargo.toml
+veridian-trace v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-trace)
+├── serde v1.0.229
+│   ├── serde_core v1.0.229
+│   └── serde_derive v1.0.229 (proc-macro)
+│       ├── proc-macro2 v1.0.106
+│       │   └── unicode-ident v1.0.24
+│       ├── quote v1.0.45
+│       │   └── proc-macro2 v1.0.106 (*)
+│       └── syn v3.0.0
+│           ├── proc-macro2 v1.0.106 (*)
+│           ├── quote v1.0.45 (*)
+│           └── unicode-ident v1.0.24
+├── serde_json v1.0.150
+│   ├── itoa v1.0.18
+│   ├── memchr v2.8.3
+│   ├── serde_core v1.0.229
+│   └── zmij v1.0.23
+└── veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-validation-core)
+Exit: 0
+

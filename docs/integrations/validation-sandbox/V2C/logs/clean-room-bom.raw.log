@@ -1,0 +1,10 @@
+=== veridian-validation-core ===
+/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-validation-core/src/invariant.rs: utf8-bom
+/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-validation-core/src/lib.rs: utf8-bom
+=== veridian-state-machine ===
+/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-state-machine/src/lib.rs: utf8-bom
+/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-state-machine/src/runner.rs: utf8-bom
+=== veridian-fault-injection ===
+/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-fault-injection/src/lib.rs: utf8-bom
+=== veridian-trace ===
+/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-trace/src/schema.rs: utf8-bom

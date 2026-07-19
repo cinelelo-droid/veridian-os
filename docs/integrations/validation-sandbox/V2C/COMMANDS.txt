@@ -91,3 +91,28 @@ export CARGO_TARGET_DIR=/tmp/v2c-target-candidate
 cargo fmt --check
 cargo check --workspace --keep-going -j1
 ```
+
+## Clean-Room Verification
+
+```bash
+CLEAN_ROOM=/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room
+CLEAN_TARGET=/tmp/v2c-target-clean-room
+
+git -C "$WT" worktree add --detach "$CLEAN_ROOM" $V2C_B
+
+cd /tmp/v2c-neutral-cleanroom
+export CARGO_TARGET_DIR=$CLEAN_TARGET
+
+cargo fmt -p veridian-trace --manifest-path "$CLEAN_ROOM/Cargo.toml" -- --check
+cargo check -p veridian-trace --manifest-path "$CLEAN_ROOM/Cargo.toml"
+cargo test -p veridian-trace --manifest-path "$CLEAN_ROOM/Cargo.toml"
+cargo clippy -p veridian-trace --manifest-path "$CLEAN_ROOM/Cargo.toml" --all-targets -- -D warnings
+cargo metadata --no-deps --format-version 1 --manifest-path "$CLEAN_ROOM/Cargo.toml"
+cargo tree -p veridian-trace --manifest-path "$CLEAN_ROOM/Cargo.toml"
+
+# Four-crate source proof
+diff -ruN "$SRC/crates/veridian-validation-core" "$CLEAN_ROOM/crates/veridian-validation-core"
+diff -ruN "$SRC/crates/veridian-state-machine" "$CLEAN_ROOM/crates/veridian-state-machine"
+diff -ruN "$SRC/crates/veridian-fault-injection" "$CLEAN_ROOM/crates/veridian-fault-injection"
+diff -ruN "$SRC/crates/veridian-trace" "$CLEAN_ROOM/crates/veridian-trace"
+```

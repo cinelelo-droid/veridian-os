@@ -61,3 +61,22 @@ error[E0152]: duplicate lang item in crate `core` (which `scroll` depends on): `
 **veridian-trace targeted gates: ALL PASS** — the crate itself compiles, tests, and lints correctly.
 
 **Candidate-only compile errors in veridian-trace code: 0**
+
+## Clean-Room Targeted Gates (V2C-B HEAD)
+
+| Gate | Command | Exit | Classification |
+|---|---|---|---|
+| fmt | `cargo fmt -p veridian-trace -- --check` | 0 | PASS |
+| check | `cargo check -p veridian-trace` | 0 | PASS |
+| test | `cargo test -p veridian-trace` | 0 | PASS |
+| clippy | `cargo clippy -p veridian-trace --all-targets -- -D warnings` | 0 | PASS |
+| metadata | `cargo metadata --no-deps --format-version 1` | 0 | PASS |
+| tree | `cargo tree -p veridian-trace` | 0 | PASS |
+
+## Clean-Room Four-Crate Proof
+
+All four canonical crates remain byte-exact vs `e2cf830`:
+- veridian-validation-core: diff exit 0
+- veridian-state-machine: diff exit 0
+- veridian-fault-injection: diff exit 0
+- veridian-trace: diff exit 0

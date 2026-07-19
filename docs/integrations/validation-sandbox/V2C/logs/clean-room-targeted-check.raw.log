@@ -1,0 +1,17 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/Cargo.toml
+   Compiling proc-macro2 v1.0.106
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.45
+   Compiling serde_core v1.0.229
+   Compiling zmij v1.0.23
+   Compiling serde v1.0.229
+   Compiling serde_json v1.0.150
+    Checking memchr v2.8.3
+    Checking itoa v1.0.18
+    Checking veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-validation-core)
+   Compiling syn v3.0.0
+   Compiling serde_derive v1.0.229
+    Checking veridian-trace v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-trace)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.76s

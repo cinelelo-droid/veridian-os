@@ -1,0 +1,8 @@
+ea8c4bf7f35f6f77f75d92ad8ce8349f6e81ddba crates/veridian-validation-core/.gitignore
+9a24c1607819436879c751f1890725f08e6e67e2 crates/veridian-validation-core/Cargo.toml
+ef2e1ba2c4d30f5ef0a1a9e05cf9cd7a6d6574e5 crates/veridian-validation-core/src/id.rs
+10b64b6e9a7124857f6d11b1f63a31ba3c1b6f94 crates/veridian-validation-core/src/invariant.rs
+15520dc15fcb4e6a937cad64e77c96c24cc590f8 crates/veridian-validation-core/src/lib.rs
+d60920525982e3f6b39d6a1fc9ee4df5eab6b175 crates/veridian-validation-core/src/report.rs
+c607339c278d9ce4cb0e056d5988dd2bf8cb13c3 crates/veridian-validation-core/src/system.rs
+2e6d89aa98854ab88c87c8e9b5b1d198c858fd49 crates/veridian-validation-core/src/violation.rs
