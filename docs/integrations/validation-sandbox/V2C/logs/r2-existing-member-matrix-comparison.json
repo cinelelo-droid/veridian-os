@@ -1,0 +1,163 @@
+{
+  "baseline_commit": "0abc8ba8f6b83ae973f5988c55bdf650828baa21",
+  "candidate_commit": "e9ad6a3b2982c1f3a579960719fb11bc8559aedd",
+  "package_count": 14,
+  "pairs": [
+    {
+      "package": "init",
+      "baseline_exit": 101,
+      "candidate_exit": 101,
+      "exit_match": true,
+      "baseline_error_codes": [],
+      "candidate_error_codes": [],
+      "baseline_has_e0152": false,
+      "candidate_has_e0152": false,
+      "regression": false
+    },
+    {
+      "package": "libveridian",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_match": true,
+      "baseline_error_codes": [],
+      "candidate_error_codes": [],
+      "baseline_has_e0152": false,
+      "candidate_has_e0152": false,
+      "regression": false
+    },
+    {
+      "package": "llm_agent",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_match": true,
+      "baseline_error_codes": [],
+      "candidate_error_codes": [],
+      "baseline_has_e0152": false,
+      "candidate_has_e0152": false,
+      "regression": false
+    },
+    {
+      "package": "microtensor-core",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_match": true,
+      "baseline_error_codes": [],
+      "candidate_error_codes": [],
+      "baseline_has_e0152": false,
+      "candidate_has_e0152": false,
+      "regression": false
+    },
+    {
+      "package": "microtensor-kv-cache",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_match": true,
+      "baseline_error_codes": [],
+      "candidate_error_codes": [],
+      "baseline_has_e0152": false,
+      "candidate_has_e0152": false,
+      "regression": false
+    },
+    {
+      "package": "read_elf",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_match": true,
+      "baseline_error_codes": [],
+      "candidate_error_codes": [],
+      "baseline_has_e0152": false,
+      "candidate_has_e0152": false,
+      "regression": false
+    },
+    {
+      "package": "registry",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_match": true,
+      "baseline_error_codes": [],
+      "candidate_error_codes": [],
+      "baseline_has_e0152": false,
+      "candidate_has_e0152": false,
+      "regression": false
+    },
+    {
+      "package": "veridian-bootloader",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_match": true,
+      "baseline_error_codes": [],
+      "candidate_error_codes": [],
+      "baseline_has_e0152": false,
+      "candidate_has_e0152": false,
+      "regression": false
+    },
+    {
+      "package": "veridian-fault-injection",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_match": true,
+      "baseline_error_codes": [],
+      "candidate_error_codes": [],
+      "baseline_has_e0152": false,
+      "candidate_has_e0152": false,
+      "regression": false
+    },
+    {
+      "package": "veridian-kernel",
+      "baseline_exit": 101,
+      "candidate_exit": 101,
+      "exit_match": true,
+      "baseline_error_codes": [],
+      "candidate_error_codes": [],
+      "baseline_has_e0152": false,
+      "candidate_has_e0152": false,
+      "regression": false
+    },
+    {
+      "package": "veridian-shared",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_match": true,
+      "baseline_error_codes": [],
+      "candidate_error_codes": [],
+      "baseline_has_e0152": false,
+      "candidate_has_e0152": false,
+      "regression": false
+    },
+    {
+      "package": "veridian-state-machine",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_match": true,
+      "baseline_error_codes": [],
+      "candidate_error_codes": [],
+      "baseline_has_e0152": false,
+      "candidate_has_e0152": false,
+      "regression": false
+    },
+    {
+      "package": "veridian-validation-core",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_match": true,
+      "baseline_error_codes": [],
+      "candidate_error_codes": [],
+      "baseline_has_e0152": false,
+      "candidate_has_e0152": false,
+      "regression": false
+    },
+    {
+      "package": "vision_agent",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_match": true,
+      "baseline_error_codes": [],
+      "candidate_error_codes": [],
+      "baseline_has_e0152": false,
+      "candidate_has_e0152": false,
+      "regression": false
+    }
+  ],
+  "candidate_only_errors": 0,
+  "pass": true
+}

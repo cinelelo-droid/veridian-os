@@ -1,0 +1,42 @@
+{
+  "baseline_count": 14,
+  "candidate_count": 15,
+  "baseline_packages": [
+    "init",
+    "libveridian",
+    "llm_agent",
+    "microtensor-core",
+    "microtensor-kv-cache",
+    "read_elf",
+    "registry",
+    "veridian-bootloader",
+    "veridian-fault-injection",
+    "veridian-kernel",
+    "veridian-shared",
+    "veridian-state-machine",
+    "veridian-validation-core",
+    "vision_agent"
+  ],
+  "candidate_packages": [
+    "init",
+    "libveridian",
+    "llm_agent",
+    "microtensor-core",
+    "microtensor-kv-cache",
+    "read_elf",
+    "registry",
+    "veridian-bootloader",
+    "veridian-fault-injection",
+    "veridian-kernel",
+    "veridian-shared",
+    "veridian-state-machine",
+    "veridian-trace",
+    "veridian-validation-core",
+    "vision_agent"
+  ],
+  "candidate_only": [
+    "veridian-trace"
+  ],
+  "baseline_only": [],
+  "pass": true
+}
