@@ -1,1 +1,19 @@
-[]
+{
+  "note": "Superseded by r1-diagnostics.json for authoritative R1 analysis",
+  "side": "candidate",
+  "command": "cargo check --workspace --keep-going -j1",
+  "occurrence_count": 11,
+  "unique_record_count": 10,
+  "records": [
+    {"error_code": null, "crate": "init", "message": "could not compile `init` (bin \"init\") due to 2 previous errors; 1 warning emitted", "candidate_only": false},
+    {"error_code": null, "crate": "memchr", "message": "could not compile `memchr` (lib) due to 1 previous error", "candidate_only": true},
+    {"error_code": null, "crate": "scroll", "message": "could not compile `scroll` (lib) due to 1 previous error", "candidate_only": false},
+    {"error_code": null, "crate": "serde_core", "message": "could not compile `serde_core` (lib) due to 1 previous error", "candidate_only": true},
+    {"error_code": null, "crate": "veridian-kernel", "message": "could not compile `veridian-kernel` (bin \"veridian-kernel\") due to 1 previous error; 13 warnings emitted", "candidate_only": false},
+    {"error_code": null, "crate": "init", "message": "couldn't read `init/src/../../kernel/src/font8x16.raw`: No such file or directory (os error 2)", "candidate_only": false},
+    {"error_code": null, "crate": "kernel", "message": "couldn't read `kernel/src/font8x16.raw`: No such file or directory (os error 2)", "candidate_only": false},
+    {"error_code": "E0152", "crate": "scroll", "message": "duplicate lang item in crate `core` (which `scroll` depends on): `sized`", "candidate_only": false},
+    {"error_code": "E0152", "crate": "serde_core", "message": "duplicate lang item in crate `core` (which `serde_core` depends on): `sized`", "candidate_only": true},
+    {"error_code": "E0152", "crate": "std", "message": "duplicate lang item in crate `core` (which `std` depends on): `sized`", "candidate_only": true}
+  ]
+}

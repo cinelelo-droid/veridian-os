@@ -80,3 +80,38 @@ All four canonical crates remain byte-exact vs `e2cf830`:
 - veridian-state-machine: diff exit 0
 - veridian-fault-injection: diff exit 0
 - veridian-trace: diff exit 0
+
+## V2C.R1 Reconciliation
+
+### Original Monolithic Gate Classification
+
+```
+UNSUPPORTED MIXED-TARGET MONOLITHIC GATE
+```
+
+The original `cargo check --workspace --keep-going -j1` command is not a valid
+regression gate because `.cargo/config.toml` applies `build-std` to all packages,
+causing conflicts with host-side std crates like veridian-trace.
+
+### Original Monolithic Diagnostic
+
+- Baseline: 7 occurrences, 6 unique
+- Candidate: 11 occurrences, 10 unique
+- **Candidate-only: 4** (acknowledged, not hidden)
+
+### Supported Matrices
+
+| Matrix | Result |
+|---|---|
+| Existing-member regression | Documented (see TARGET-BOUNDARY-DECISION.md) |
+| Trace host context | **PASS** (all 6 gates exit 0) |
+| Dependency reachability | **PASS** (0 reverse dependencies) |
+
+### Required Wording
+
+```
+original monolithic candidate-only errors = 4
+supported existing-member matrix candidate-only errors = 0
+supported trace-host matrix = PASS
+trace reverse reachability into bare-metal/no_std packages = absent
+```

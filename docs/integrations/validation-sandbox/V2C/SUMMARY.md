@@ -42,3 +42,15 @@ All raw logs, exit files, normalized logs, diagnostic JSON/text, and comparison 
 ## Remaining
 
 - V2C-C: clean-room verification and V2 closure
+
+## V2C.R1 Reconciliation
+
+The original monolithic gate produced 4 candidate-only errors due to the
+repository-local `build-std` configuration conflicting with host-side std crates.
+
+Supported matrices confirm:
+- Trace host gates: ALL PASS
+- Trace reachability: ISOLATED (no reverse dependencies)
+- Package set: candidate = baseline + veridian-trace only
+
+The monolithic gate is classified as UNSUPPORTED MIXED-TARGET MONOLITHIC GATE.

@@ -1,0 +1,24 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/veridian-validation-v2c-r1-candidate/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/veridian-validation-v2c-r1-candidate/Cargo.toml
+   Compiling itoa v1.0.18
+   Compiling memchr v2.8.3
+   Compiling veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-r1-candidate/crates/veridian-validation-core)
+   Compiling serde_core v1.0.229
+   Compiling zmij v1.0.23
+   Compiling serde v1.0.229
+   Compiling serde_json v1.0.150
+   Compiling veridian-trace v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-r1-candidate/crates/veridian-trace)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.51s
+     Running unittests src/lib.rs (/tmp/v2c-r1-target-trace/debug/deps/veridian_trace-94c91c56a154a02d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests veridian_trace
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

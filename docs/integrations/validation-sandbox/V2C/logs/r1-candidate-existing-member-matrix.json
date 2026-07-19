@@ -1,0 +1,20 @@
+{
+  "side": "candidate",
+  "commit": "e9ad6a3b2982c1f3a579960719fb11bc8559aedd",
+  "packages": [
+    {"package": "init", "exit": 101, "error_codes": ["E0152"]},
+    {"package": "libveridian", "exit": 0, "error_codes": []},
+    {"package": "llm_agent", "exit": 0, "error_codes": []},
+    {"package": "microtensor-core", "exit": 0, "error_codes": []},
+    {"package": "microtensor-kv-cache", "exit": 0, "error_codes": []},
+    {"package": "read_elf", "exit": 0, "error_codes": []},
+    {"package": "registry", "exit": 0, "error_codes": []},
+    {"package": "veridian-bootloader", "exit": 0, "error_codes": []},
+    {"package": "veridian-fault-injection", "exit": 0, "error_codes": []},
+    {"package": "veridian-kernel", "exit": 101, "error_codes": ["E0152"]},
+    {"package": "veridian-shared", "exit": 0, "error_codes": []},
+    {"package": "veridian-state-machine", "exit": 0, "error_codes": []},
+    {"package": "veridian-validation-core", "exit": 0, "error_codes": []},
+    {"package": "vision_agent", "exit": 0, "error_codes": []}
+  ]
+}

@@ -861,3 +861,39 @@ veridian-trace v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/cra
 └── veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-clean-room/crates/veridian-validation-core)
 Exit: 0
 
+
+## V2C.R1 Evidence Index
+
+All R1 evidence files are in logs/ with prefix r1-.
+
+### Matrix A (existing-member regression)
+- r1-baseline-check-*.raw.log / .exit (14 packages)
+- r1-candidate-check-*.raw.log / .exit (14 packages)
+- r1-baseline-existing-member-matrix.json
+- r1-candidate-existing-member-matrix.json
+
+### Matrix B (trace host context)
+- r1-trace-host-fmt.raw.log / .exit
+- r1-trace-host-check.raw.log / .exit
+- r1-trace-host-test.raw.log / .exit
+- r1-trace-host-clippy.raw.log / .exit
+- r1-trace-host-metadata.raw.log / .exit
+- r1-trace-host-tree.raw.log / .exit
+
+### Matrix C (reachability)
+- r1-trace-reverse-deps.raw.log / .exit
+- r1-trace-forward-deps.raw.log / .exit
+
+### Configuration
+- r1-cargo-config.toml
+- r1-rust-toolchain.toml
+- r1-cargo-config.raw.log / .exit
+- r1-rust-toolchain.raw.log / .exit
+- r1-root-cargo.raw.log / .exit
+
+### Metadata
+- r1-baseline-metadata.raw.log / .exit
+- r1-candidate-metadata.raw.log / .exit
+- r1-baseline-workspace-packages.json / .txt
+- r1-candidate-workspace-packages.json / .txt
+- r1-diagnostics.json

@@ -6,7 +6,7 @@
 |---|---|---|
 | V2C-A | `481accc533a89c6e8d85fd68f5cfbfa3f85a4120` | feat(validation): import canonical trace |
 | V2C-B | `b87943f8ab42159215b6ef5adad38b7e92154384` | docs(validation): record V2C trace evidence |
-| V2C-C | (pending) | docs(validation): close V2C clean-room and V2 |
+| V2C-C | `e9ad6a3b2982c1f3a579960719fb11bc8559aedd` | docs(validation): close V2C clean-room and V2 |
 
 ## Canonical Source
 

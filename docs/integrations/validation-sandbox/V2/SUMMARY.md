@@ -7,20 +7,21 @@
 | V1 | (see V1 docs) | veridian-validation-core |
 | V2A | bed212b5 (V2A-E) | veridian-state-machine |
 | V2B | 0abc8ba8 (V2B-C) | veridian-fault-injection |
-| V2C-A | `481accc533a89c6e8d85fd68f5cfbfa3f85a4120` | feat(validation): import canonical trace |
-| V2C-B | `b87943f8ab42159215b6ef5adad38b7e92154384` | docs(validation): record V2C trace evidence |
-| V2C-C | (this commit) | docs(validation): close V2C clean-room and V2 |
+| V2C-A | 481accc5 | feat(validation): import canonical trace |
+| V2C-B | b87943f8 | docs(validation): record V2C trace evidence |
+| V2C-C | e9ad6a3b | docs(validation): close V2C clean-room and V2 |
+| V2C-D | (this commit) | docs(validation): reconcile V2C target matrix and package |
 
 ## Canonical Source Boundaries
 
 All four crates imported byte-exact from `e2cf8307c5d952d06d2a2f751511cf4a827b1779`:
 
-| Crate | Files | Edition | BOM | std/no_std |
+| Crate | Files | Edition | BOM Locations | std/no_std |
 |---|---|---|---|---|
-| veridian-validation-core | 2 | 2021 | ef bb bf | no_std |
-| veridian-state-machine | 2 | 2021 | ef bb bf | no_std |
-| veridian-fault-injection | 2 | 2021 | ef bb bf | no_std |
-| veridian-trace | 4 | 2021 | ef bb bf (schema.rs) | std (host) |
+| veridian-validation-core | 8 | 2021 | src/invariant.rs, src/lib.rs | no_std |
+| veridian-state-machine | 5 | 2021 | src/lib.rs, src/runner.rs | no_std |
+| veridian-fault-injection | 2 | 2021 | src/lib.rs | no_std |
+| veridian-trace | 4 | 2021 | src/schema.rs | std (host) |
 
 ## Test Counts (Discovered, Not Assumed)
 
@@ -37,6 +38,18 @@ All four crates imported byte-exact from `e2cf8307c5d952d06d2a2f751511cf4a827b17
 - veridian-state-machine: no_std (kernel-compatible)
 - veridian-fault-injection: no_std (kernel-compatible)
 - veridian-trace: **std (host-side)** — uses std::io, std::collections, serde, serde_json
+
+## V2C.R1 Target-Boundary Reconciliation
+
+The original monolithic `cargo check --workspace` produced 4 candidate-only errors
+due to `.cargo/config.toml` applying `build-std` to all packages.
+
+Supported matrices confirm:
+- Trace host gates: ALL PASS (exit 0)
+- Trace reachability: ISOLATED (0 reverse dependencies from bare-metal/no_std)
+- Package set: candidate = baseline + veridian-trace only
+
+Classification: UNSUPPORTED MIXED-TARGET MONOLITHIC GATE
 
 ## Remaining Plane-B Block
 
