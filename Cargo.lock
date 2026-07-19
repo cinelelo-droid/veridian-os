@@ -320,6 +320,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "veridian-fault-injection"
+version = "0.1.0"
+dependencies = [
+ "veridian-validation-core",
+]
+
+[[package]]
 name = "veridian-kernel"
 version = "0.1.0"
 dependencies = [
