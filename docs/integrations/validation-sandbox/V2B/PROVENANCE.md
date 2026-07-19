@@ -5,8 +5,8 @@
 | Role | Commit | Description |
 |---|---|---|
 | V2B-A | `7e089a5d60822f31a552013a60b85174fc47d7ad` | feat(validation): import canonical fault injection |
-| V2B-B | (this commit) | docs(validation): record V2B fault-injection evidence |
-| V2B-C | external | clean-room evidence (future) |
+| V2B-B | `b2028ec11e5ae876e20c026e2702c533b28efc8d` | docs(validation): record V2B fault-injection evidence |
+| V2B-C | external | docs(validation): close V2B clean-room evidence |
 
 ## Canonical Source
 

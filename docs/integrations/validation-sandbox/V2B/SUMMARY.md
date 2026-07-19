@@ -34,5 +34,4 @@ All raw logs, exit files, normalized logs, diagnostic JSON/text, and comparison 
 
 ## Remaining
 
-- V2B-C: Fresh clean-room verification and evidence closure
 - V2C: `veridian-trace` (not started)

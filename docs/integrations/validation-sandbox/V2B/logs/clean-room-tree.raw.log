@@ -1,0 +1,5 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/veridian-validation-v2b-clean-room/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/veridian-validation-v2b-clean-room/Cargo.toml
+veridian-fault-injection v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2b-clean-room/crates/veridian-fault-injection)
+└── veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2b-clean-room/crates/veridian-validation-core)
