@@ -1,0 +1,15 @@
+init
+libveridian
+llm_agent
+microtensor-core
+microtensor-kv-cache
+read_elf
+registry
+veridian-bootloader
+veridian-fault-injection
+veridian-kernel
+veridian-shared
+veridian-state-machine
+veridian-trace
+veridian-validation-core
+vision_agent

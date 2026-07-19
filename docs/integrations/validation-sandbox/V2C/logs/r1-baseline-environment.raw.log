@@ -1,0 +1,13 @@
+HEAD=0abc8ba8f6b83ae973f5988c55bdf650828baa21
+STATUS=
+PWD=/mnt/c/Users/leo1l/veridian-validation-v2c-r1-baseline
+CARGO_TARGET_DIR=/tmp/v2c-r1-target-baseline
+rustc 1.98.0-nightly (c397dae80 2026-07-02)
+binary: rustc
+commit-hash: c397dae808f70caebab1fc4e11b3edf7e59f58c7
+commit-date: 2026-07-02
+host: x86_64-unknown-linux-gnu
+release: 1.98.0-nightly
+LLVM version: 22.1.8
+cargo 1.98.0-nightly (a335d47ff 2026-06-26)
+nightly-x86_64-unknown-linux-gnu (overridden by '/mnt/c/Users/leo1l/veridian-validation-v2c-r1-baseline/rust-toolchain.toml')
