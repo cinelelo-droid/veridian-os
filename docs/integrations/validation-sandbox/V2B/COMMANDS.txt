@@ -1,0 +1,79 @@
+# V2B Commands
+
+## Capture Helper
+
+```bash
+run_capture() {
+    name="$1"; shift
+    raw="$LOG_DIR/${name}.raw.log"
+    code="$LOG_DIR/${name}.exit"
+    set +e; "$@" >"$raw" 2>&1; rc=$?; set -e
+    printf '%s\n' "$rc" >"$code"
+}
+```
+
+## V2B-A: Functional Import
+
+```bash
+# Copy byte-exact
+cp -a $SRC/crates/veridian-fault-injection/. $WT/crates/veridian-fault-injection/
+
+# Verify
+diff -ruN $SRC/crates/veridian-fault-injection $WT/crates/veridian-fault-injection
+
+# Edit root Cargo.toml: add "crates/veridian-fault-injection" to workspace members
+
+# Cargo check
+cargo check -p veridian-fault-injection
+```
+
+## V2B-B: Primary Evidence
+
+### Targeted Gates (neutral directory)
+
+```bash
+cargo fmt --manifest-path $WT/Cargo.toml -p veridian-fault-injection -- --check
+cargo check --manifest-path $WT/Cargo.toml -p veridian-fault-injection
+cargo test --manifest-path $WT/Cargo.toml -p veridian-fault-injection
+cargo clippy --manifest-path $WT/Cargo.toml -p veridian-fault-injection --all-targets -- -D warnings
+cargo metadata --manifest-path $WT/Cargo.toml --no-deps --format-version 1
+cargo tree --manifest-path $WT/Cargo.toml -p veridian-fault-injection
+```
+
+### Global Comparison (deterministic)
+
+```bash
+# Baseline: bed212b, Candidate: V2B-A
+# Separate empty CARGO_TARGET_DIRs
+
+cargo fmt --check
+cargo check --workspace --keep-going -j1
+```
+
+### Normalization
+
+```
+absolute worktree path → <WT>
+absolute target path → <TARGET>
+ANSI → removed
+CRLF → LF
+```
+
+### Diagnostic Extraction
+
+Python script extracts error codes, messages from workspace check raw logs.
+
+### LOG_HASHES
+
+```bash
+cd $LOGS
+find . -maxdepth 1 -type f ! -name LOG_HASHES.sha256 -printf '%f\n' | sort | xargs -d '\n' sha256sum > LOG_HASHES.sha256
+sha256sum -c LOG_HASHES.sha256
+```
+
+### Force-Add
+
+```bash
+git add -f docs/integrations/validation-sandbox/V2B/logs/*.raw.log
+git add -f docs/integrations/validation-sandbox/V2B/logs/*.normalized.log
+```

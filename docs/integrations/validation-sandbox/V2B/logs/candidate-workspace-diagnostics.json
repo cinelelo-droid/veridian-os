@@ -1,0 +1,44 @@
+[
+  {
+    "code": "E0152",
+    "message": "duplicate lang item in crate `core` (which `scroll` depends on): `sized`",
+    "source": "",
+    "line": "error[E0152]: duplicate lang item in crate `core` (which `scroll` depends on): `sized`"
+  },
+  {
+    "code": "none",
+    "message": "could not compile `scroll` (lib) due to 1 previous error",
+    "source": "",
+    "line": "error: could not compile `scroll` (lib) due to 1 previous error"
+  },
+  {
+    "code": "none",
+    "message": "couldn't read `kernel/src/font8x16.raw`: No such file or directory (os error 2)",
+    "source": "",
+    "line": "error: couldn't read `kernel/src/font8x16.raw`: No such file or directory (os error 2)"
+  },
+  {
+    "code": "none",
+    "message": "could not compile `veridian-kernel` (bin \"veridian-kernel\") due to 1 previous error; 13 warnings emitted",
+    "source": "",
+    "line": "error: could not compile `veridian-kernel` (bin \"veridian-kernel\") due to 1 previous error; 13 warnings emitted"
+  },
+  {
+    "code": "none",
+    "message": "couldn't read `init/src/../../kernel/src/font8x16.raw`: No such file or directory (os error 2)",
+    "source": "",
+    "line": "error: couldn't read `init/src/../../kernel/src/font8x16.raw`: No such file or directory (os error 2)"
+  },
+  {
+    "code": "none",
+    "message": "couldn't read `init/src/../../kernel/src/font8x16.raw`: No such file or directory (os error 2)",
+    "source": "",
+    "line": "error: couldn't read `init/src/../../kernel/src/font8x16.raw`: No such file or directory (os error 2)"
+  },
+  {
+    "code": "none",
+    "message": "could not compile `init` (bin \"init\") due to 2 previous errors; 1 warning emitted",
+    "source": "",
+    "line": "error: could not compile `init` (bin \"init\") due to 2 previous errors; 1 warning emitted"
+  }
+]

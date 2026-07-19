@@ -1,0 +1,57 @@
+[
+  {
+    "name": "veridian-fault-injection",
+    "version": "0.1.0",
+    "id": "path+file:///mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-fault-injection#0.1.0",
+    "license": null,
+    "license_file": null,
+    "description": null,
+    "source": null,
+    "dependencies": [
+      {
+        "name": "veridian-validation-core",
+        "source": null,
+        "req": "*",
+        "kind": null,
+        "rename": null,
+        "optional": false,
+        "uses_default_features": true,
+        "features": [],
+        "target": null,
+        "registry": null,
+        "path": "/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-validation-core"
+      }
+    ],
+    "targets": [
+      {
+        "kind": [
+          "lib"
+        ],
+        "crate_types": [
+          "lib"
+        ],
+        "name": "veridian_fault_injection",
+        "src_path": "/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-fault-injection/src/lib.rs",
+        "edition": "2021",
+        "doc": true,
+        "doctest": true,
+        "test": true
+      }
+    ],
+    "features": {},
+    "manifest_path": "/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-fault-injection/Cargo.toml",
+    "metadata": null,
+    "publish": null,
+    "authors": [],
+    "categories": [],
+    "keywords": [],
+    "readme": null,
+    "repository": null,
+    "homepage": null,
+    "documentation": null,
+    "edition": "2021",
+    "links": null,
+    "default_run": null,
+    "rust_version": null
+  }
+]
