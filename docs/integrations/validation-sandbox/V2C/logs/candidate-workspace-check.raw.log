@@ -1,0 +1,350 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/veridian-validation-v2c-candidate/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/veridian-validation-v2c-candidate/Cargo.toml
+   Compiling compiler_builtins v0.1.160 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling alloc v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+   Compiling proc-macro2 v1.0.106
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.45
+    Checking scopeguard v1.2.0
+    Checking lock_api v0.4.14
+   Compiling syn v2.0.117
+    Checking veridian-shared v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/shared)
+   Compiling syn v1.0.109
+    Checking spinning_top v0.2.5
+    Checking linked_list_allocator v0.10.6
+    Checking log v0.4.29
+   Compiling serde_core v1.0.229
+   Compiling ptr_meta_derive v0.2.0
+    Checking libveridian v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/libveridian)
+warning: unused variable: `window`
+   --> libveridian/src/syscalls.rs:192:5
+    |
+192 |     window: u64,
+    |     ^^^^^^ help: if this is intentional, prefix it with an underscore: `_window`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `libveridian` (lib) generated 1 warning (run `cargo fix --lib -p libveridian` to apply 1 suggestion)
+   Compiling zmij v1.0.23
+    Checking ptr_meta v0.2.0
+error[E0152]: duplicate lang item in crate `core` (which `serde_core` depends on): `sized`
+  |
+  = note: the lang item is first defined in crate `core` (which `std` depends on)
+  = note: first definition in `core` loaded from /home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcore-58aeee91aeb71c13.rmeta
+  = note: second definition in `core` loaded from /tmp/v2c-target-candidate/debug/deps/libcore-0c26ef2bd74962c1.rlib
+
+For more information about this error, try `rustc --explain E0152`.
+error: could not compile `serde_core` (lib) due to 1 previous error
+   Compiling scroll_derive v0.12.1
+   Compiling syn v3.0.0
+    Checking bitflags v2.11.1
+    Checking byteorder v1.5.0
+    Checking uguid v2.2.1
+    Checking veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/crates/veridian-validation-core)
+    Checking bit_field v0.10.3
+   Compiling serde_json v1.0.150
+   Compiling serde v1.0.229
+   Compiling heapless v0.8.0
+   Compiling libm v0.2.16
+    Checking ucs2 v0.3.3
+    Checking uefi-raw v0.9.0
+    Checking hash32 v0.3.1
+   Compiling serde_derive v1.0.229
+    Checking scroll v0.12.0
+error[E0152]: duplicate lang item in crate `core` (which `scroll` depends on): `sized`
+  |
+  = note: the lang item is first defined in crate `core` (which `std` depends on)
+  = note: first definition in `core` loaded from /home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcore-58aeee91aeb71c13.rmeta
+  = note: second definition in `core` loaded from /tmp/v2c-target-candidate/debug/deps/libcore-0c26ef2bd74962c1.rlib
+
+error: could not compile `scroll` (lib) due to 1 previous error
+   Compiling uefi-macros v0.17.0
+    Checking stable_deref_trait v1.2.1
+    Checking itoa v1.0.18
+    Checking memchr v2.8.3
+error[E0152]: duplicate lang item in crate `core` (which `std` depends on): `sized`
+  |
+  = note: the lang item is first defined in crate `core` (which `memchr` depends on)
+  = note: first definition in `core` loaded from /tmp/v2c-target-candidate/debug/deps/libcore-0c26ef2bd74962c1.rlib
+  = note: second definition in `core` loaded from /home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcore-58aeee91aeb71c13.rmeta
+
+error: could not compile `memchr` (lib) due to 1 previous error
+    Checking plain v0.2.3
+    Checking cfg-if v1.0.4
+   Compiling veridian-kernel v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/kernel)
+    Checking uefi v0.33.0
+    Checking spin v0.9.8
+    Checking microtensor-core v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/crates/microtensor-core)
+    Checking microtensor-kv-cache v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/crates/microtensor-kv-cache)
+    Checking llm_agent v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/llm_agent)
+warning: methods `len` and `is_aligned_32` are never used
+  --> llm_agent/src/microtensor.rs:57:12
+   |
+17 | impl AlignedF32Buf {
+   | ------------------ methods in this implementation
+...
+57 |     pub fn len(&self) -> usize {
+   |            ^^^
+...
+61 |     pub fn is_aligned_32(&self) -> bool {
+   |            ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: multiple associated items are never used
+   --> llm_agent/src/microtensor.rs:214:12
+    |
+197 | impl<'a> Tensor<'a> {
+    | ------------------- associated items in this implementation
+...
+214 |     pub fn is_aligned_32(&self) -> bool {
+    |            ^^^^^^^^^^^^^
+...
+248 |     pub fn new(shape: Vec<usize>, data: Vec<f32>) -> Self {
+    |            ^^^
+...
+258 |     pub fn matmul(&self, other: &Self) -> Tensor<'static> {
+    |            ^^^^^^
+...
+328 |     pub fn add_bias(&mut self, bias: &Self) {
+    |            ^^^^^^^^
+...
+346 |     pub fn relu_mut(&mut self) {
+    |            ^^^^^^^^
+...
+354 |     pub fn sigmoid_mut(&mut self) {
+    |            ^^^^^^^^^^^
+...
+360 |     pub fn tanh_mut(&mut self) {
+    |            ^^^^^^^^
+
+warning: function `matmul_rows_auto_into` is never used
+   --> llm_agent/src/microtensor.rs:383:8
+    |
+383 | pub fn matmul_rows_auto_into(
+    |        ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `matmul_int4_rows_auto_into` is never used
+   --> llm_agent/src/microtensor.rs:449:8
+    |
+449 | pub fn matmul_int4_rows_auto_into(
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `llm_agent` (bin "llm_agent") generated 4 warnings
+error: couldn't read `kernel/src/font8x16.raw`: No such file or directory (os error 2)
+  --> kernel/src/framebuffer.rs:35:35
+   |
+35 |     pub static FONT_DATA: &[u8] = include_bytes!("font8x16.raw");
+   |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/serial.rs:160:9
+    |
+160 |         unsafe {
+    |         ^^^^^^ unnecessary `unsafe` block
+    |
+   ::: kernel/src/arch/x86_64/smp.rs:709:5
+    |
+709 |     unsafe {
+    |     ------ because it's nested under this `unsafe` block
+...
+733 |         crate::serial_println!("[SMP] LAPIC Timer calibrated: {} ticks per 10ms", elapsed);
+    |         ---------------------------------------------------------------------------------- in this macro invocation
+    |
+    = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+    = note: this warning originates in the macro `$crate::serial_print` which comes from the expansion of the macro `crate::serial_println` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/serial.rs:165:13
+    |
+165 |             unsafe {
+    |             ^^^^^^ unnecessary `unsafe` block
+    |
+   ::: kernel/src/arch/x86_64/smp.rs:709:5
+    |
+709 |     unsafe {
+    |     ------ because it's nested under this `unsafe` block
+...
+733 |         crate::serial_println!("[SMP] LAPIC Timer calibrated: {} ticks per 10ms", elapsed);
+    |         ---------------------------------------------------------------------------------- in this macro invocation
+    |
+    = note: this warning originates in the macro `$crate::serial_print` which comes from the expansion of the macro `crate::serial_println` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/serial.rs:171:13
+    |
+171 |             unsafe {
+    |             ^^^^^^ unnecessary `unsafe` block
+    |
+   ::: kernel/src/arch/x86_64/smp.rs:709:5
+    |
+709 |     unsafe {
+    |     ------ because it's nested under this `unsafe` block
+...
+733 |         crate::serial_println!("[SMP] LAPIC Timer calibrated: {} ticks per 10ms", elapsed);
+    |         ---------------------------------------------------------------------------------- in this macro invocation
+    |
+    = note: this warning originates in the macro `$crate::serial_print` which comes from the expansion of the macro `crate::serial_println` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: value assigned to `seen_count` is never read
+    --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:1062:26
+     |
+1062 |     let mut seen_count = 0usize;
+     |                          ^^^^^^ this value is reassigned later and never used
+1063 |     seen_apics[0] = bsp_apic;
+1064 |     seen_count = 1;
+     |     -------------- `seen_count` is overwritten here before the previous value is read
+     |
+     = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/mm/pmm.rs:133:27
+    |
+133 |                 let res = unsafe { core::arch::x86_64::__cpuid_count(4, i) };
+    |                           ^^^^^^ unnecessary `unsafe` block
+
+warning: unused variable: `previous`
+   --> kernel/src/mm/tlb.rs:454:9
+    |
+454 |     let previous = ACKNOWLEDGED_MASK.fetch_or(bit, Ordering::AcqRel);
+    |         ^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_previous`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/serial.rs:160:9
+    |
+160 |           unsafe {
+    |           ^^^^^^ unnecessary `unsafe` block
+    |
+   ::: kernel/src/mm/vmm.rs:253:9
+    |
+253 |           unsafe {
+    |           ------ because it's nested under this `unsafe` block
+...
+322 | /             crate::serial_println!(
+323 | |                 "[VMM] Direct Physical Map: {} MiB mapped ({} PDPT entries)",
+324 | |                 phys_mapped / (1024 * 1024),
+325 | |                 pdpt_count
+326 | |             );
+    | |_____________- in this macro invocation
+    |
+    = note: this warning originates in the macro `$crate::serial_print` which comes from the expansion of the macro `crate::serial_println` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/serial.rs:165:13
+    |
+165 |               unsafe {
+    |               ^^^^^^ unnecessary `unsafe` block
+    |
+   ::: kernel/src/mm/vmm.rs:253:9
+    |
+253 |           unsafe {
+    |           ------ because it's nested under this `unsafe` block
+...
+322 | /             crate::serial_println!(
+323 | |                 "[VMM] Direct Physical Map: {} MiB mapped ({} PDPT entries)",
+324 | |                 phys_mapped / (1024 * 1024),
+325 | |                 pdpt_count
+326 | |             );
+    | |_____________- in this macro invocation
+    |
+    = note: this warning originates in the macro `$crate::serial_print` which comes from the expansion of the macro `crate::serial_println` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/serial.rs:171:13
+    |
+171 |               unsafe {
+    |               ^^^^^^ unnecessary `unsafe` block
+    |
+   ::: kernel/src/mm/vmm.rs:253:9
+    |
+253 |           unsafe {
+    |           ------ because it's nested under this `unsafe` block
+...
+322 | /             crate::serial_println!(
+323 | |                 "[VMM] Direct Physical Map: {} MiB mapped ({} PDPT entries)",
+324 | |                 phys_mapped / (1024 * 1024),
+325 | |                 pdpt_count
+326 | |             );
+    | |_____________- in this macro invocation
+    |
+    = note: this warning originates in the macro `$crate::serial_print` which comes from the expansion of the macro `crate::serial_println` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unnecessary `unsafe` block
+    --> kernel/src/sched/scheduler.rs:2756:9
+     |
+2707 |     unsafe {
+     |     ------ because it's nested under this `unsafe` block
+...
+2756 |         unsafe { crate::arch::Context::switch_to(old_ctx, new_ctx) };
+     |         ^^^^^^ unnecessary `unsafe` block
+
+warning: variable does not need to be mutable
+    --> kernel/src/syscall/mod.rs:1515:17
+     |
+1515 |             let mut r01e_llm_booted = false;
+     |                 ----^^^^^^^^^^^^^^^
+     |                 |
+     |                 help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> kernel/src/syscall/mod.rs:1516:17
+     |
+1516 |             let mut r01e_vision_booted = false;
+     |                 ----^^^^^^^^^^^^^^^^^^
+     |                 |
+     |                 help: remove this `mut`
+
+warning: unused variable: `caller_idx`
+    --> kernel/src/syscall/mod.rs:3418:5
+     |
+3418 |     caller_idx: usize,
+     |     ^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_caller_idx`
+
+warning: `veridian-kernel` (bin "veridian-kernel") generated 13 warnings
+error: could not compile `veridian-kernel` (bin "veridian-kernel") due to 1 previous error; 13 warnings emitted
+    Checking veridian-bootloader v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/bootloader)
+    Checking veridian-fault-injection v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/crates/veridian-fault-injection)
+    Checking veridian-state-machine v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/crates/veridian-state-machine)
+    Checking registry v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/registry)
+    Checking init v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/init)
+error: couldn't read `init/src/../../kernel/src/font8x16.raw`: No such file or directory (os error 2)
+    --> init/src/main.rs:4127:39
+     |
+4127 | static CONSOLE_FONT_DATA_RAW: &[u8] = include_bytes!("../../kernel/src/font8x16.raw");
+     |                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: couldn't read `init/src/../../kernel/src/font8x16.raw`: No such file or directory (os error 2)
+    --> init/src/main.rs:4149:51
+     |
+4149 | static CONSOLE_FONT_DATA_RAW_BYTES: [u8; 1520] = *include_bytes!("../../kernel/src/font8x16.raw");
+     |                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused variable: `shell_c2p`
+    --> init/src/main.rs:4908:9
+     |
+4908 |     let shell_c2p = unsafe { &raw mut (*shell_shmem).c2p as *mut ShmemQueue };
+     |         ^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_shell_c2p`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `init` (bin "init") generated 1 warning
+error: could not compile `init` (bin "init") due to 2 previous errors; 1 warning emitted
+    Checking vision_agent v0.1.0 (/mnt/c/Users/leo1l/veridian-validation-v2c-candidate/vision_agent)
+warning: value assigned to `llm_endpoint` is never read
+  --> vision_agent/src/main.rs:35:28
+   |
+35 |     let mut llm_endpoint = u64::MAX;
+   |                            ^^^^^^^^ this value is reassigned later and never used
+...
+56 |             llm_endpoint = out.cap_slots[0];
+   |             ------------------------------- `llm_endpoint` is overwritten here before the previous value is read
+   |
+   = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: `vision_agent` (bin "vision_agent") generated 1 warning

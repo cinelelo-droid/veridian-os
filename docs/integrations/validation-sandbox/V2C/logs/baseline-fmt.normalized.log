@@ -1,0 +1,423 @@
+(B[m[31m-
+(B[m[31m-                    "[R02BILC] no AP targets selected; BSP-only topology"
+(B[m[31m-                    "[R02BILC] target iteration complete attempts=0"
+(B[m[31m-                    timer: i as u8,
+(B[m[31m-                "[R02BI3AF0E] enable rejected reason={}",
+(B[m[31m-                );
+(B[m[31m-                );
+(B[m[31m-                crate::serial_println!(
+(B[m[31m-                err.reason()
+(B[m[31m-                | CounterObservation::ValidWrap { .. } => {
+(B[m[31m-                }));
+(B[m[31m-            "[R02BI3AF0E] enable rejected reason=watchdog-unavailable"
+(B[m[31m-            );
+(B[m[31m-            .check_timers_quiescent(&v)
+(B[m[31m-            .map_err(|_| SelectedTargetError::InvalidLogicalId)?;
+(B[m[31m-            .map_err(|e| pre(e))?;
+(B[m[31m-            MAX_CPUS, selected_ap_targets,
+(B[m[31m-            from: self.state,
+(B[m[31m-            original_reason,
+(B[m[31m-            restore_reason,
+(B[m[31m-            restore_reason, ..
+(B[m[31m-            restore_reason, ..
+(B[m[31m-            to: HpetEnableState::EnableWritten,
+(B[m[31m-        );
+(B[m[31m-        .check_bsp_exclusive(true, false)
+(B[m[31m-        .enter_candidate_disabled()
+(B[m[31m-        .map_err(|e| pre(e))?;
+(B[m[31m-        .map_err(|e| pre(e))?;
+(B[m[31m-        .map_err(|e| pre(e))?;
+(B[m[31m-        .snapshot_config(config_before)
+(B[m[31m-        SelectedTscFrequency, TscFrequencyOrigin,
+(B[m[31m-        self,
+(B[m[31m-        }) => HpetEnableError::RestoreUnproven {
+(B[m[31m-        }) => {
+(B[m[31m-        })?;
+(B[m[31m-        },
+(B[m[31m-        };
+(B[m[31m-    ) -> crate::arch::x86_64::smp_bootstrap_model::SelectedApTargetIter {
+(B[m[31m-    CounterObservation, CounterWidth, observe_counter_pair,
+(B[m[31m-    assert_eq!(hpet.store_trace().len(), stores_after_first, "no second restore store");
+(B[m[31m-    model
+(B[m[31m-    };
+(B[m[31m-pub mod hpet_temp_enable;
+(B[m[31m-pub mod tsc_hpet_calibration;
+(B[m[31m-};
+(B[m[32m+                    .checked_add(8)
+(B[m[32m+                    .checked_add(8)
+(B[m[32m+                    .map(|e| e <= self.mapped_span)
+(B[m[32m+                    .map(|e| e <= self.mapped_span)
+(B[m[32m+                    .unwrap_or(false)
+(B[m[32m+                    .unwrap_or(false)
+(B[m[32m+                    self.reject_no_write(HpetEnableError::TimerInterruptEnabled { timer: i as u8 })
+(B[m[32m+                );
+(B[m[32m+                .checked_mul(TIMER_CONFIG_STRIDE)
+(B[m[32m+                .ok_or(HpetEnableError::TimerOffsetOverflow)?,
+(B[m[32m+                CounterObservation::Progressed { .. } | CounterObservation::ValidWrap { .. } => {
+(B[m[32m+                crate::serial_println!("[R02BILC] no AP targets selected; BSP-only topology");
+(B[m[32m+                crate::serial_println!("[R02BILC] target iteration complete attempts=0");
+(B[m[32m+                from: self.state,
+(B[m[32m+                offset
+(B[m[32m+                offset
+(B[m[32m+                original_reason,
+(B[m[32m+                original_reason, ..
+(B[m[32m+                original_reason, ..
+(B[m[32m+                restore_reason,
+(B[m[32m+                return Err(
+(B[m[32m+                to: HpetEnableState::EnableWritten,
+(B[m[32m+            "[R02BI3AF] calibration rejected reason=hpet-absent restore=none; BSP-only before INIT"
+(B[m[32m+            (timer as u64)
+(B[m[32m+            );
+(B[m[32m+            );
+(B[m[32m+            .config_before
+(B[m[32m+            .config_before
+(B[m[32m+            .config_before
+(B[m[32m+            .ok_or(HpetEnableError::EnableNotWritten)?;
+(B[m[32m+            .ok_or(HpetEnableError::EnableNotWritten)?;
+(B[m[32m+            .ok_or(HpetEnableError::InvalidTransition {
+(B[m[32m+            HpetEnableError::RestoreUnproven {
+(B[m[32m+            LogicalCpuId::try_new(raw as u8).map_err(|_| SelectedTargetError::InvalidLogicalId)?;
+(B[m[32m+            Self::RestoreUnproven {
+(B[m[32m+            Self::RestoreUnproven {
+(B[m[32m+            crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", err.reason());
+(B[m[32m+            debug_assert!(
+(B[m[32m+            debug_assert!(
+(B[m[32m+            micros_to_ticks(micros).map_err(|_| HpetEnableError::DeadlineConversionFailed)?;
+(B[m[32m+            }
+(B[m[32m+            } => original_reason,
+(B[m[32m+            } => original_reason,
+(B[m[32m+            })?;
+(B[m[32m+        "no second restore store"
+(B[m[32m+        )
+(B[m[32m+        );
+(B[m[32m+        .begin_restore_once()
+(B[m[32m+        .checked_add(
+(B[m[32m+        .expect_err("second restore must fail");
+(B[m[32m+        .ok_or(HpetEnableError::TimerOffsetOverflow)
+(B[m[32m+        Err(HpetEnableError::RestoreUnproven { restore_reason, .. }) => {
+(B[m[32m+        Err(HpetEnableError::RestoreUnproven { restore_reason, .. }) => {
+(B[m[32m+        crate::serial_println!(
+(B[m[32m+        crate::serial_println!("[R02BI3AF0E] enable rejected reason=watchdog-unavailable");
+(B[m[32m+        hpet.store_trace().len(),
+(B[m[32m+        let before = self
+(B[m[32m+        let before = self
+(B[m[32m+        let before = self
+(B[m[32m+        let logical =
+(B[m[32m+        let ticks =
+(B[m[32m+        model.check_timers_quiescent(&v).map_err(|e| pre(e))?;
+(B[m[32m+        stores_after_first,
+(B[m[32m+        timer: u8,
+(B[m[32m+        use crate::arch::x86_64::smp_bootstrap_model::{MAX_CPUS, selected_ap_targets};
+(B[m[32m+        }
+(B[m[32m+    );
+(B[m[32m+    PmDeadline, deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks,
+(B[m[32m+    PmDeadline, deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks,
+(B[m[32m+    TimerInterruptEnabled {
+(B[m[32m+    assert_eq!(
+(B[m[32m+    denominator: u128,
+(B[m[32m+    fn iter(self) -> crate::arch::x86_64::smp_bootstrap_model::SelectedApTargetIter {
+(B[m[32m+    last.checked_add(8)
+(B[m[32m+    let second = m
+(B[m[32m+    model.check_bsp_exclusive(true, false).map_err(|e| pre(e))?;
+(B[m[32m+    model.enter_candidate_disabled().map_err(|e| pre(e))?;
+(B[m[32m+    model.snapshot_config(config_before).map_err(|e| pre(e))?;
+(B[m[32m+    numerator: u128,
+(B[m[32m+    source: &impl CpuidSource,
+(B[m[32m+    use crate::arch::x86_64::bootstrap_deadline::{SelectedTscFrequency, TscFrequencyOrigin};
+(B[m[32m+    },
+(B[m[32m+) -> Result<SelectedTscFrequency, ClockError> {
+(B[m[32m+) -> Result<u128, CalibrationError> {
+(B[m[32m+pub fn div_round_nearest_ties_up(
+(B[m[32m+pub fn select_cpuid_frequency(
+(B[m[32m+pub mod hpet_temp_enable;
+(B[m[32m+pub mod tsc_hpet_calibration;
+(B[m[32m+use crate::arch::x86_64::pre_if_hpet::{CounterObservation, CounterWidth, observe_counter_pair};
+(B[m 
+(B[m 
+(B[m                     progressed = true;
+(B[m                 crate::serial_println!("[R02BILC] selected-target protocol passed");
+(B[m             crate::serial_println!(
+(B[m             crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+(B[m             let addr = unsafe { self.mapped_base.as_ptr().add(offset as usize) as *const u64 };
+(B[m             let addr = unsafe { self.mapped_base.as_ptr().add(offset as usize) as *mut u64 };
+(B[m             other => other.reason(),
+(B[m             }
+(B[m         .ok_or(HpetEnableError::TimerOffsetOverflow)?;
+(B[m         // Mask first (Acquire) — synchronizes-with the last Release of configure.
+(B[m         Err(e) => HpetEnableError::RestoreUnproven {
+(B[m         crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
+(B[m         if observed != before {
+(B[m         if ticks == 0 {
+(B[m         let apic = apic_ids[raw];
+(B[m         return;
+(B[m         self.config_enabled = Some(config_with_enable(before));
+(B[m         self.inner.iter()
+(B[m         self.restore_attempted = true;
+(B[m         }
+(B[m     InvalidTimerCount,
+(B[m     if denominator == 0 {
+(B[m     let basic = source.leaf(0).ok_or(ClockError::MissingTsc)?;
+(B[m     model.check_legacy().map_err(|e| pre(e))?;
+(B[m     second
+(B[m     use crate::arch::x86_64::tsc_hpet_calibration::{
+(B[m     }
+(B[m #[cfg(feature = "hypervisor-common")]
+(B[m #[cfg(feature = "r02b-i3af0w-pm-timer")]
+(B[m #[cfg(target_os = "none")]
+(B[m /// I.3A-F preparation: map disabled HPET for calibration at `boot_aps` time.
+(B[m pub mod smp;
+(B[m pub mod tss;
+(B[m }
+(B[m };
+(B[m };
+[31m-
+[31m-
+[31m-                CounterObservation::Progressed { .. }
+[31m-                crate::serial_println!(
+[31m-                return Err(self.reject_no_write(HpetEnableError::TimerInterruptEnabled {
+[31m-            Self::RestoreUnproven { original_reason, .. } => original_reason,
+[31m-            Self::RestoreUnproven { original_reason, .. } => original_reason,
+[31m-            crate::serial_println!(
+[31m-            debug_assert!(offset.checked_add(8).map(|e| e <= self.mapped_span).unwrap_or(false));
+[31m-            debug_assert!(offset.checked_add(8).map(|e| e <= self.mapped_span).unwrap_or(false));
+[31m-        .checked_add((timer as u64).checked_mul(TIMER_CONFIG_STRIDE).ok_or(HpetEnableError::TimerOffsetOverflow)?)
+[31m-        Err(HpetEnableError::RestoreUnproven {
+[31m-        Err(HpetEnableError::RestoreUnproven {
+[31m-        crate::serial_println!(
+[31m-        crate::serial_println!("[R02BI3AF] calibration rejected reason=hpet-absent restore=none; BSP-only before INIT");
+[31m-        let before = self.config_before.ok_or(HpetEnableError::EnableNotWritten)?;
+[31m-        let before = self.config_before.ok_or(HpetEnableError::EnableNotWritten)?;
+[31m-        let before = self.config_before.ok_or(HpetEnableError::InvalidTransition {
+[31m-        let logical = LogicalCpuId::try_new(raw as u8)
+[31m-        let ticks = micros_to_ticks(micros).map_err(|_| HpetEnableError::DeadlineConversionFailed)?;
+[31m-        model
+[31m-        use crate::arch::x86_64::smp_bootstrap_model::{
+[31m-    TimerInterruptEnabled { timer: u8 },
+[31m-    deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks, PmDeadline,
+[31m-    deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks, PmDeadline,
+[31m-    fn iter(
+[31m-    last.checked_add(8).ok_or(HpetEnableError::TimerOffsetOverflow)
+[31m-    let second = m.begin_restore_once().expect_err("second restore must fail");
+[31m-    model
+[31m-    model
+[31m-    use crate::arch::x86_64::bootstrap_deadline::{
+[31m-#[cfg(feature = "r02b-i3af-hpet-tsc-calibration")]
+[31m-#[cfg(feature = "r02b-i3af0e-hpet-temp-enable")]
+[31m-pub fn div_round_nearest_ties_up(numerator: u128, denominator: u128) -> Result<u128, CalibrationError> {
+[31m-pub fn select_cpuid_frequency(source: &impl CpuidSource) -> Result<SelectedTscFrequency, ClockError> {
+[31m-use crate::arch::x86_64::pre_if_hpet::{
+[32m+#[cfg(feature = "r02b-i3af-hpet-tsc-calibration")]
+[32m+#[cfg(feature = "r02b-i3af0e-hpet-temp-enable")]
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+ 
+                     break;
+                 "[R02BI3AF] calibration restore unproven reason={}; BSP-only before INIT",
+                 );
+                 restore_reason
+                 return;
+                 to: HpetEnableState::EnableWritten,
+                 }
+             );
+             // SAFETY: mapped_base is the F.0/F.0E HPET window; callers restrict
+             // SAFETY: see method contract; volatile prevents the compiler from
+             // Unselected APIC slots may hold garbage; ignore them.
+             // eliding or reordering the MMIO load relative to surrounding code
+             // stores to General Configuration (0x10); BSP pre-IF exclusive; no
+             CalibrationTxnError::RejectedRestored(original_reason)
+             HpetEnableError::RejectedAfterVerifiedRestore { original_reason }
+             Self::PreEnable(r) | Self::RejectedRestored(r) => r,
+             Self::RejectedAfterVerifiedRestore { original_reason } => original_reason,
+             continue;
+             debug_assert!(offset % 8 == 0);
+             debug_assert!(offset % 8 == 0);
+             f0e_halt();
+             if *cfg & TN_INT_ENB_CNF != 0 {
+             if self.state.can_advance_to(HpetEnableState::RestoreWritten)
+             if snapshot.is_empty() {
+             let _ = v.push(hpet.read_timer_config_reg(i));
+             let curr = hpet.read_main_counter_reg() & width.mask();
+             let original_reason = if success_path {
+             match observe_counter_pair(prev, curr, width) {
+             original_reason,
+             restore_reason: e.reason(),
+             return Err(HpetEnableError::DeadlineConversionFailed);
+             return Err(HpetEnableError::DeadlineConversionFailed);
+             return Err(HpetEnableError::EnableNotWritten);
+             return Err(SelectedTargetError::MissingApicIdentity);
+             return;
+             self.state = HpetEnableState::PreInitRejectedRestoreUnproven;
+             }
+             }
+             });
+         /// - no mutable alias of the MMIO window exists in this phase
+         /// Volatile store of a 64-bit HPET register. F.0E only writes offset 0x10.
+         CalibrationTxnError, calibrate_invariant_tsc_against_hpet,
+         CalibrationTxnError::PreEnable(e.reason())
+         Err(err) => {
+         Ok(()) | Err(HpetEnableError::RejectedAfterVerifiedRestore { .. }) => {
+         Ok(h) => h,
+         f0e_halt();
+         fn read_u64_reg(&self, offset: u64) -> u64 {
+         fn write_u64_reg(&self, offset: u64, value: u64) {
+         for (i, cfg) in timer_cfgs.iter().enumerate() {
+         for i in 0..timer_count {
+         if !self.enable_store_done {
+         if apic == A1_APIC_SENTINEL {
+         if mask_u64 > u8::MAX as u64 {
+         if self.fail_duration_conversion {
+         if self.state != HpetEnableState::RestoreWritten {
+         let mask_u64 = R02A1_SELECTED_MASK.load(Ordering::Acquire);
+         match self {
+         match self {
+         matches!(self, Self::RejectedRestored(_))
+         original: HpetEnableError,
+         return Err(CalibrationError::DenominatorZero);
+         return;
+         self.advance(HpetEnableState::EnableWritten)
+         self.advance(HpetEnableState::TimersQuiescent)
+         self.enable_store_done = true;
+         self.inner.is_empty()
+         success_path: bool,
+         while !pm.expired(deadline) {
+         }
+         }
+         }
+         }
+         }
+         }
+         }
+         }
+         }
+         }
+         }
+     ) -> Result<(), HpetEnableError> {
+     ));
+     /// Acquire-load selected mask, then selected APIC IDs; validate via pure model.
+     AlreadyEnabledOutOfScope,
+     LegacyReplacementActive,
+     Ok(off)
+     TimerOffsetOverflow,
+     WatchdogUnavailable,
+     assert_eq!(m.state, HpetEnableState::PreInitRejectedRestored);
+     fn load() -> Result<Self, crate::arch::x86_64::smp_bootstrap_model::SelectedTargetError> {
+     if tsc.edx & (1 << 4) == 0 {
+     let Some(hpet_desc) = hpet_desc else {
+     let Some(pm) = pm else {
+     let config_before = hpet.read_config_reg();
+     let hpet = match pre_if_hpet::establish_disabled_candidate(hpet_desc) {
+     let last = timer_config_offset(timer_count.saturating_sub(1))?;
+     let off = REG_TIMER0_CONFIG
+     let pm = unsafe { (*pm_ptr).as_ref() };
+     let pm_ptr = unsafe { core::ptr::addr_of!(PRE_IF_PM_TIMER_WATCHDOG) };
+     let stores_after_first = hpet.store_trace().len();
+     let timer_count = hpet.timer_count();
+     let tsc = source.leaf(1).ok_or(ClockError::MissingTsc)?;
+     match pre_if_hpet::establish_disabled_candidate(hpet_desc) {
+     model.mark_watchdog_ready(true).map_err(|e| pre(e))?;
+     pub const fn original_reason(self) -> &'static str {
+     pub const fn reason(self) -> &'static str {
+     use arch::x86_64::pre_if_hpet;
+     }
+     }
+     }
+     }
+     }
+     }
+     }
+     },
+     };
+     };
+     };
+ #[cfg(feature = "hypervisor-vmx")]
+ #[cfg(feature = "r02b-i3af-hpet-tsc-calibration")]
+ #[cfg(feature = "r02b-i3af-hpet-tsc-calibration")]
+ #[cfg(feature = "r02b-i3af0-hpet")]
+ #[cfg(not(target_os = "none"))]
+ #[cfg(target_os = "none")]
+ #[cfg(target_os = "none")]
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+ // Host harness path-includes this module alongside the F.0/F.0W pure modules.
+ /// - 0x15 valid wins over 0x16; 0x16 used only when 0x15 is absent
+ /// - both leaves genuinely absent → [`ClockError::MissingFrequency`] (HPET allowed)
+ /// - both leaves valid but disagree → [`ClockError::InconsistentFrequency`]
+ /// Exclusive end offset needed to cover general regs + timer configs.
+ /// General Configuration bit 0: main counter enable.
+ /// Nearest-integer division with ties upward: (num + den/2) / den.
+ /// Pure R0.2B-T models; intentionally not wired to the live AP bootstrap.
+ /// Result of a successful HPET sample set (still provisional until restore).
+ fn prepare_i3af_hpet_candidate(hpet_desc: Option<acpi::hpet::HpetDescriptor>) {
+ fn select_bootstrap_clock_hpet_fallback() -> Result<BootstrapClock, ClockError> {
+ impl R02a1SelectedTargetsSnapshot {
+ pub fn config_with_enable(config_before: u64) -> u64 {
+ pub fn mapped_span_for_timers(timer_count: u8) -> Result<u64, HpetEnableError> {
+ pub fn timer_config_offset(timer: u8) -> Result<u64, HpetEnableError> {
+ pub mod bootstrap_slot;
+ pub mod context;
+ pub mod gdt;
+ pub mod hypervisor;
+ pub mod idt;
+ pub mod pic;
+ pub mod pre_if_hpet;
+ pub mod pre_if_pm_timer;
+ pub mod smp_bootstrap_model;
+ pub mod svm;
+ pub mod syscall;
+ pub mod timer;
+ pub mod vmx;
+ use crate::acpi::fadt::PmTimerWidth;
+ use crate::arch::x86_64::pre_if_pm_timer::{
+ use crate::r02bi3af0_hpet::{CounterObservation, CounterWidth, observe_counter_pair};
+ use crate::r02bi3af0w_pm_timer::{
+ }
+ }
+ }
+ }
+ }
+ }
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 
+Diff in 

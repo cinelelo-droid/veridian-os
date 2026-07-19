@@ -1,0 +1,21 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/Cargo.toml
+veridian-trace v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-trace)
+├── serde v1.0.229
+│   ├── serde_core v1.0.229
+│   └── serde_derive v1.0.229 (proc-macro)
+│       ├── proc-macro2 v1.0.106
+│       │   └── unicode-ident v1.0.24
+│       ├── quote v1.0.45
+│       │   └── proc-macro2 v1.0.106 (*)
+│       └── syn v3.0.0
+│           ├── proc-macro2 v1.0.106 (*)
+│           ├── quote v1.0.45 (*)
+│           └── unicode-ident v1.0.24
+├── serde_json v1.0.150
+│   ├── itoa v1.0.18
+│   ├── memchr v2.8.3
+│   ├── serde_core v1.0.229
+│   └── zmij v1.0.23
+└── veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/crates/veridian-validation-core)

@@ -1,0 +1,93 @@
+# V2C Commands
+
+## Baseline Verification
+
+```bash
+WT=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree
+SRC=/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative
+
+git -C "$WT" rev-parse --abbrev-ref HEAD
+git -C "$WT" rev-parse HEAD
+git -C "$WT" status --short
+git -C "$SRC" rev-parse HEAD
+```
+
+## Frozen Prerequisite Proof
+
+```bash
+git -C "$WT" diff bed212b5800c8b10eb475e8689cb7785dd3c7423..0abc8ba8f6b83ae973f5988c55bdf650828baa21 | sha256sum
+git -C "$WT" diff 479c635beb440632be585aa197e2301365812575..HEAD -- .cargo/config.toml
+diff -ruN "$SRC/crates/veridian-validation-core" "$WT/crates/veridian-validation-core"
+diff -ruN "$SRC/crates/veridian-state-machine" "$WT/crates/veridian-state-machine"
+diff -ruN "$SRC/crates/veridian-fault-injection" "$WT/crates/veridian-fault-injection"
+```
+
+## Source Audit
+
+```bash
+find "$SRC/crates/veridian-trace" -type f -printf '%P\n' | sort
+find "$SRC/crates/veridian-trace" -type l -printf '%P -> %l\n' | sort
+cat "$SRC/crates/veridian-trace/Cargo.toml"
+grep -rn -E '#\[test\]|#\[cfg\(test\)\]|assert!|assert_eq!|...' "$SRC/crates/veridian-trace"
+```
+
+## Exact Copy
+
+```bash
+test ! -e "$WT/crates/veridian-trace"
+mkdir -p "$WT/crates/veridian-trace"
+cp -a "$SRC/crates/veridian-trace/." "$WT/crates/veridian-trace/"
+diff -ruN "$SRC/crates/veridian-trace" "$WT/crates/veridian-trace"
+```
+
+## Workspace Integration
+
+```bash
+# Edit root Cargo.toml: add "crates/veridian-trace" to members
+cargo metadata --no-deps --format-version 1
+cargo tree -p veridian-trace
+```
+
+## V2C-A Staging and Commit
+
+```bash
+git add Cargo.toml Cargo.lock crates/veridian-trace/
+git diff --cached --check
+git diff --cached --name-only
+git commit -m "feat(validation): import canonical trace"
+```
+
+## Primary Targeted Gates
+
+```bash
+cd /tmp/v2c-neutral
+export CARGO_TARGET_DIR=/tmp/v2c-target-primary
+
+cargo fmt -p veridian-trace --manifest-path "$WT/Cargo.toml" -- --check
+cargo check -p veridian-trace --manifest-path "$WT/Cargo.toml"
+cargo test -p veridian-trace --manifest-path "$WT/Cargo.toml"
+cargo clippy -p veridian-trace --manifest-path "$WT/Cargo.toml" --all-targets -- -D warnings
+cargo metadata --no-deps --format-version 1 --manifest-path "$WT/Cargo.toml"
+cargo tree -p veridian-trace --manifest-path "$WT/Cargo.toml"
+git -C "$WT" diff --check
+git -C "$WT" status --short
+```
+
+## Global Comparison
+
+```bash
+git -C "$WT" worktree add --detach /mnt/c/Users/leo1l/veridian-validation-v2c-baseline 0abc8ba8
+git -C "$WT" worktree add --detach /mnt/c/Users/leo1l/veridian-validation-v2c-candidate 481accc5
+
+# Baseline
+cd /mnt/c/Users/leo1l/veridian-validation-v2c-baseline
+export CARGO_TARGET_DIR=/tmp/v2c-target-baseline
+cargo fmt --check
+cargo check --workspace --keep-going -j1
+
+# Candidate
+cd /mnt/c/Users/leo1l/veridian-validation-v2c-candidate
+export CARGO_TARGET_DIR=/tmp/v2c-target-candidate
+cargo fmt --check
+cargo check --workspace --keep-going -j1
+```
