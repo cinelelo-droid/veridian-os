@@ -1,60 +1,57 @@
-# V3A Summary (R1 Reconciled)
+# V3A Summary (R2 Final)
 
 ## Phase
 
-Plane-B Readiness Audit and VFS Activation Decision
+Plane-B Readiness Audit and VFS Activation Decision — authoritative blocked-readiness checkpoint.
 
-## Result
+## Final Decision
 
-**Plane B = BLOCKED**
-
-All four activation conditions (D1-D4) FAIL.
+```
+Plane B = BLOCKED
+V3 implementation = NOT AUTHORIZED
+```
 
 ## Decision Table
 
-| Condition | Result |
-|---|---|
-| D1: Final VFS checkpoint | FAIL |
-| D2: RealVfsAdapter contract | FAIL |
-| D3: Normalised snapshot contract | FAIL |
-| D4: ID mapping contract | FAIL |
+| Condition | Result | R2 Evidence |
+|---|---|---|
+| D1: Final VFS checkpoint | FAIL | r2-d1-*.raw.log |
+| D2: RealVfsAdapter contract | FAIL | r2-d2-*.raw.log |
+| D3: Normalised snapshot contract | FAIL | r2-d3-*.raw.log |
+| D4: ID mapping contract | FAIL | r2-d4-*.raw.log |
 
-## Key Findings (R1 Corrected)
+## Canonical vfs-model (R2 corrected)
 
-1. **No live VFS in main repo**: No VFS files, symbols, or history found. The external VFS mini-project (Stage 7G.R1) is complete but NOT integrated.
+- Boundary: `#![no_std]` + `extern crate alloc` — edition 2021
+- 8 files, all Git mode 100644
+- BOM: lib.rs, operations.rs, state.rs = utf8-bom; others = none
+- 1 unit test: `tests::test_vfs_model_runner` (2 assertion-expression sites)
+- Full provenance: VFS-MODEL-METADATA.tsv
 
-2. **Placeholder adapter**: `RealVfsAdapterContract` is a marker trait (blob 49ae52c8, SHA256 61b213da...).
+## Root Tests (R2 corrected)
 
-3. **Trace DTO only**: `SnapshotDto` (blob 328bd4d3, SHA256 130edff7...) is a serialization DTO, not a live VFS normalisation contract.
+- 6 root test files, all Git mode 100644
+- 52 root #[test] functions (exact names in ROOT-TEST-INVENTORY.tsv)
+- 3 locked tests: fault_rollback.rs, replay.rs, shrinking.rs
 
-4. **No ID mapping**: No model/live ID mapping contract exists.
+## Locked-Test Manifest (R2 verified)
 
-## Canonical vfs-model (CORRECTED)
+```
+path = LOCKED_TESTS.sha256
+Git blob = c93c2ab160c914e892f170723e99dad274d22420
+SHA256 = 55517085ed9e4ff06f0e1eda41b48c38e07ab682f4cd75e803d2215aa5a1aeac
+bytes = 260, LF lines = 3, Git mode = 100644, BOM = EF BB BF
+```
 
-- **Boundary: no_std + alloc** (NOT std)
-- 8 files audited (not imported)
-- 1 unit test: tests::test_vfs_model_runner
-- Dependencies: validation-core, state-machine, fault-injection, serde
-
-## Root Tests (CORRECTED)
-
-- **6 root test files**
-- **52 root #[test] functions**
-- 3 locked tests: fault_rollback, replay, shrinking
-- All import vfs-model; replay/shrinking also require validation-cli
-
-## External VFS Reference
-
-- Patch: FOUND (SHA256 8e7cbdc4... matches expected)
-- ZIP: NOT FOUND
+All three manifest rows verify against the canonical test bytes.
 
 ## Correct Prerequisite Sequence
 
-1. D1: Integrate live VFS Stage 7G.R1 into main repo
-2. D2: Define adapter contract against live API
-3. D3: Define normalized live snapshot contract
-4. D4: Define model/live ID mapping contract
-5. Then: V3 implementation/import
+1. D1 — Integrate live VFS Stage 7G.R1 into main VeridianOS
+2. D2 — Define adapter contract against live API
+3. D3 — Define normalized live snapshot contract
+4. D4 — Define model/live ID mapping contract
+5. Then — V3 implementation/import
 
 ## V3 Status
 
