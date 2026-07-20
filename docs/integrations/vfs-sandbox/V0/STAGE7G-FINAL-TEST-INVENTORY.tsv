@@ -1,0 +1,16 @@
+file	test_count	category
+src/client.rs	128	unit-test
+src/error.rs	6	unit-test
+src/fd_table.rs	38	unit-test
+src/fs_mock.rs	78	unit-test
+src/inprocess_transport.rs	87	unit-test
+src/ipc.rs	146	unit-test
+src/lib.rs	0	unit-test
+src/memory.rs	22	unit-test
+src/mock_transport.rs	41	unit-test
+src/mount.rs	19	unit-test
+src/namespace.rs	29	unit-test
+src/path.rs	34	unit-test
+src/security.rs	146	unit-test
+src/server.rs	367	unit-test
+src/types.rs	28	unit-test
