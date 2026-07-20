@@ -15,7 +15,7 @@ kernel/src/ipc           (kernel)   transport adapter — GATED, not authorized
 
 `src/security.rs` defines four handle-delivery items as `pub(crate)`
 (VFS_MAX_HANDLE_DELIVERIES, HandleDeliveryMode, HandleDeliveryState,
-HandleDeliveryRecord) that `src/server.rs` consumes at 115 sites. `pub(crate)`
+HandleDeliveryRecord) that `src/server.rs` consumes at 117 sites. `pub(crate)`
 cannot cross a crate boundary, so a separate `veridian-vfs-protocol` +
 `veridian-vfs-server` split would require EDITING the source to raise
 visibility — breaking byte-exactness. The byte-exact live source is therefore
