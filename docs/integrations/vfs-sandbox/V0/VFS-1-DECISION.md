@@ -1,49 +1,54 @@
-# VFS-1A Authorization Decision (V0.R2 — REPLACES V0.R1 decision)
+# VFS-1A Authorization Decision (V0.R3 — REPLACES V0.R2 decision)
 
-## Feasibility result: EXACT EXTRACTION FEASIBLE
+## Selected layout: Candidate B (staged same-crate)
 
-The proposed 3-file slice {ipc, types, error} is NOT closed (ipc.rs requires
-security.rs). The true dependency closure is the 4-file set
-{error, types, security, ipc}, which IS closed and compiles byte-exact.
+The byte-exact live source is ONE crate (the separate protocol/server split is
+REJECTED — see CRATE-BOUNDARY-AUDIT.md). Two candidates were fully gated:
 
-## Gate evidence (temporary crate /mnt/c/Users/leo1l/veridian-vfs-v1a-feasibility)
+- **Candidate A** (monolithic, all 15 src at once): byte-exact, all gates pass
+  (fmt/check/test/clippy/metadata/tree exit 0; 1169 + 1 doctest passed). Proven,
+  but imports everything in one step.
+- **Candidate B** (staged same-crate): SELECTED. Stage 1 imports the 4-file
+  first slice with a MODULE-scoped dead_code allowance (326 tests, clippy 0);
+  Stage 2 adds the rest to the SAME crate, REMOVES the allowance, server.rs
+  consumes the crate-private security items, byte-exactness preserved, 1169 +
+  doctest pass. This proves phased continuity with a narrow, self-retiring lint.
 
-```
-copied source files byte-identical to c04034e : YES (all 4)
-cargo fmt --check                             : exit 0
-cargo check                                   : exit 0
-cargo test                                    : exit 0 (326 passed, 0 failed)
-cargo clippy --all-targets -- -D warnings     : exit 0 (0 warnings)
-```
+Candidate C (semantic split via visibility edits) is NOT authorized.
 
-The generated module shell carries `#![allow(dead_code)]` because
-HandleDeliveryMode/HandleDeliveryState/HandleDeliveryRecord are
-forward-declared in security.rs and consumed by server.rs (a later slice).
-No byte-exact source file was edited; no state/server module was added.
+## Crate identity
 
-## Authorization checklist
+- directory: `crates/veridian-vfs-core`
+- package name: `veridian-vfs-proto` (byte-exact-mandated by the lib.rs doctest;
+  renaming the package broke the doctest — recorded as Candidate A rename
+  evidence, exit 101).
+- first slice (dependency-closed): {error, types, security, ipc}.
 
-```
-c04034e bundle delivered and verifies            = PASS (bundle ab8838c3, clone fsck clean)
-base + patch tree equals c04034e tree            = PASS (tree 3a350c5b both)
-reconstructed package verifies                   = PASS (23/23 bytes, new SHA f7b2d470)
-final semantic docs contain no contradictions    = PASS (18 opcodes; base doc labelled historical)
-target matrix has exact path/blob evidence       = PASS
-proposed extraction dependency closure complete  = PASS (4-file closure)
-temporary extracted crate compiles and tests     = PASS (326 tests)
-copied source files remain byte-exact            = PASS
-no kernel/hardening target path involved         = PASS
-```
-
-## Decision
+## Gate evidence
 
 ```
-VFS-1A = AUTHORIZED
+                          stage1(B)   stage2(B)   monolithic(A)
+cargo fmt --check         exit 0      exit 0      exit 0
+cargo check               exit 0      exit 0      exit 0
+cargo test                326 pass    1169 pass   1169 pass (+1 doctest)
+cargo clippy -D warnings  0 warnings  0 warnings  0 warnings
+cargo metadata            exit 0      —           exit 0
+cargo tree                exit 0      —           exit 0
 ```
 
-VFS-1A = byte-exact import of the 4-file closure
-{src/error.rs, src/types.rs, src/security.rs, src/ipc.rs} as a no_std
-protocol crate. This is the wire/identity/protocol + rights layer.
+The blanket `#![allow(dead_code)]` used in V0.R2 is REPLACED by a module-scoped
+`#[allow(dead_code)] pub mod security;` with an explicit exit (removed in stage
+2). This is NOT evidence of a valid cross-crate boundary; it only silences the
+"unused" lint while server.rs is temporarily absent from the same crate.
 
-Transport and kernel-sensitive phases remain SEPARATELY GATED and are NOT
-authorized here. kernel IPC modification = not authorized.
+## Target simulation
+
+Adding `crates/veridian-vfs-core` to the target workspace at base `84d3340e` is
+additive and non-regressing: +1 member line, +1 zero-dep Cargo.lock stanza,
+zero changes to kernel/libveridian/.cargo config, zero pre-existing-package
+regressions (veridian-shared identical). See TARGET-SIMULATION.md.
+
+## Decision: VFS-1A = AUTHORIZED (staged same-crate, no-kernel)
+
+Transport/kernel phases remain SEPARATELY GATED. Validation Plane B remains
+BLOCKED until the D1–D4 re-audit.

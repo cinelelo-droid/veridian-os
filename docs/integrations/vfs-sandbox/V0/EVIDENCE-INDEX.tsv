@@ -1,79 +1,51 @@
-path	sha256	kind	command	exit_file	exit_value	claim
-r1-final-patch-sha.command.txt	08672c8e853f5e9078ca08c2844a2ab3dc034853fa90b7731dce1d5859d3e835	command	(self: authoritative argv)	r1-final-patch-sha.exit	0	argv-authority
-r1-final-patch-sha.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r1-final-patch-sha.command.txt	-	0	exit-code
-r1-final-patch-sha.raw.log	8d19f650c82f68ac440304561d438fcc457eed3a63b674215d4d9aa514417a53	raw_log	r1-final-patch-sha.command.txt	r1-final-patch-sha.exit	0	source-authentication
-r1-patch-apply.command.txt	f9f5059f24c5a9b7a6cfbd71828f716f99666e51913136cacc8ef3fadbe79a5f	command	(self: authoritative argv)	r1-patch-apply.exit	0	argv-authority
-r1-patch-apply.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r1-patch-apply.command.txt	-	0	exit-code
-r1-patch-apply.raw.log	01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b	raw_log	r1-patch-apply.command.txt	r1-patch-apply.exit	0	source-authentication
-r2-bundle-clone.command.txt	49e43a67ace67f793df11e2decfb0b72043ae1801898208f8eed5a78345fed2e	command	(self: authoritative argv)	r2-bundle-clone.exit	0	argv-authority
-r2-bundle-clone.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-bundle-clone.command.txt	-	0	exit-code
-r2-bundle-clone.raw.log	508f2d311038a1efbaff6c468c315d61d44eed5f3170a9b0d5dd3a7593e13d56	raw_log	r2-bundle-clone.command.txt	r2-bundle-clone.exit	0	source-authentication
-r2-bundle-create.command.txt	ccc0cc3dd126f207b5ef9bf03256f57a4b4ba60c8581b87d3ceaa3481670ac7a	command	(self: authoritative argv)	r2-bundle-create.exit	0	argv-authority
-r2-bundle-create.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-bundle-create.command.txt	-	0	exit-code
-r2-bundle-create.raw.log	01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b	raw_log	r2-bundle-create.command.txt	r2-bundle-create.exit	0	source-authentication
-r2-bundle-listheads.command.txt	0f93829b81984deca5f770ec0113d7e2dddd8f5aa40dd6cecf7f76e4955eda5b	command	(self: authoritative argv)	r2-bundle-listheads.exit	0	argv-authority
-r2-bundle-listheads.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-bundle-listheads.command.txt	-	0	exit-code
-r2-bundle-listheads.raw.log	90dff8039feaed08c08c0f822728633eb4e933183109ccc2bbeb9f286b4be4b6	raw_log	r2-bundle-listheads.command.txt	r2-bundle-listheads.exit	0	source-authentication
-r2-bundle-verify.command.txt	2bbe497e8ebe90d1085caff6a0573eea018eadd162bebf85f4b50d3170c07bea	command	(self: authoritative argv)	r2-bundle-verify.exit	0	argv-authority
-r2-bundle-verify.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-bundle-verify.command.txt	-	0	exit-code
-r2-bundle-verify.raw.log	466a5d5d8afcf8f9cf7b8e93080e844559312839258264e5436c2b333c98d430	raw_log	r2-bundle-verify.command.txt	r2-bundle-verify.exit	0	source-authentication
-r2-clone-fsck.command.txt	5cbb1a1f7991ba658265eed680911a9c649b07adf3d395887a31be4ea14cf0c9	command	(self: authoritative argv)	r2-clone-fsck.exit	0	argv-authority
-r2-clone-fsck.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-clone-fsck.command.txt	-	0	exit-code
-r2-clone-fsck.raw.log	01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b	raw_log	r2-clone-fsck.command.txt	r2-clone-fsck.exit	0	source-authentication
-r2-clone-parent.command.txt	7a01cde86353f6233ff87d81ee8e96390ff4831273365f5f108aa67b66c1740a	command	(self: authoritative argv)	r2-clone-parent.exit	0	argv-authority
-r2-clone-parent.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-clone-parent.command.txt	-	0	exit-code
-r2-clone-parent.raw.log	ff553bed1360c5565eb25470c4ee57d8893a06f754fc0ef6138be6c9ab81617b	raw_log	r2-clone-parent.command.txt	r2-clone-parent.exit	0	source-authentication
-r2-clone-revparse.command.txt	0f2856f65cefec0e289d606e0e7a2dcf5144c19c5d9fa2f88df114970ac5a8a3	command	(self: authoritative argv)	r2-clone-revparse.exit	0	argv-authority
-r2-clone-revparse.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-clone-revparse.command.txt	-	0	exit-code
-r2-clone-revparse.raw.log	04559793829f17709fb5a0597b8992e684a8f4439b62442c76c98f20229c0dea	raw_log	r2-clone-revparse.command.txt	r2-clone-revparse.exit	0	source-authentication
-r2-feas-check.command.txt	eb8fe89de8159d7916eab9f326ac6ac0360fd23034320836ae89bf3e37959501	command	(self: authoritative argv)	r2-feas-check.exit	0	argv-authority
-r2-feas-check.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-feas-check.command.txt	-	0	exit-code
-r2-feas-check.raw.log	33817f53ec801b462a2950f6d0c79388d151d251ab42081e23baf711ff62f86e	raw_log	r2-feas-check.command.txt	r2-feas-check.exit	0	source-authentication
-r2-feas-clippy-raw.command.txt	5955c151a53ef6f6032d8a99f72724dab3a2daf9c099a20f30b555c8b9b76080	command	(self: authoritative argv)	r2-feas-clippy-raw.exit	101	argv-authority
-r2-feas-clippy-raw.exit	39b8dc3fc8b44765c8e6f1adee04c5b465e555ab791cc42d0d9e810d5b64297c	exit	r2-feas-clippy-raw.command.txt	-	101	exit-code
-r2-feas-clippy-raw.raw.log	519e000219bd4927d31b415700acfa9ab3a302b882333bc0c40e68ce50d41bec	raw_log	r2-feas-clippy-raw.command.txt	r2-feas-clippy-raw.exit	101	source-authentication
-r2-feas-clippy.command.txt	5955c151a53ef6f6032d8a99f72724dab3a2daf9c099a20f30b555c8b9b76080	command	(self: authoritative argv)	r2-feas-clippy.exit	0	argv-authority
-r2-feas-clippy.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-feas-clippy.command.txt	-	0	exit-code
-r2-feas-clippy.raw.log	f0588c727c77de78abf56470e8281031bf5fc20ed8a4a6267c129d3116abe517	raw_log	r2-feas-clippy.command.txt	r2-feas-clippy.exit	0	source-authentication
-r2-feas-fmt.command.txt	16d325ea49e3c0c4529c65190ab96b3451dcee35398186fd341ec3e334329fc3	command	(self: authoritative argv)	r2-feas-fmt.exit	0	argv-authority
-r2-feas-fmt.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-feas-fmt.command.txt	-	0	exit-code
-r2-feas-fmt.raw.log	01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b	raw_log	r2-feas-fmt.command.txt	r2-feas-fmt.exit	0	source-authentication
-r2-feas-test.command.txt	c88ed3f909ae3d47f05489451e18dda9932c402643b83e1408d51c4489f6b7ca	command	(self: authoritative argv)	r2-feas-test.exit	0	argv-authority
-r2-feas-test.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-feas-test.command.txt	-	0	exit-code
-r2-feas-test.raw.log	eefd5f30c86cff360c8520b99b202b67d12eef2c0e999625d84aceae3942a14e	raw_log	r2-feas-test.command.txt	r2-feas-test.exit	0	source-authentication
-r2-freeze-difftree.command.txt	071fbd3cb6b48de0c6597d0218b29faf2d8cefbb34cc1b4bbc7a47267169025a	command	(self: authoritative argv)	r2-freeze-difftree.exit	0	argv-authority
-r2-freeze-difftree.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-freeze-difftree.command.txt	-	0	exit-code
-r2-freeze-difftree.raw.log	2211412f9fa808f327be389a30df805d7c0b9bbf05fcba014c3103ff127a6333	raw_log	r2-freeze-difftree.command.txt	r2-freeze-difftree.exit	0	source-authentication
-r2-freeze-lstree.command.txt	6480d5ca086777b59a6761ef655d8b231d8bc1973cc0dd0013e6e4ae70694bfd	command	(self: authoritative argv)	r2-freeze-lstree.exit	0	argv-authority
-r2-freeze-lstree.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-freeze-lstree.command.txt	-	0	exit-code
-r2-freeze-lstree.raw.log	c62df5d27a0b1d5556df6fffb9d971bb94810a93eb185e75811bc1719f004f27	raw_log	r2-freeze-lstree.command.txt	r2-freeze-lstree.exit	0	source-authentication
-r2-freeze-parent.command.txt	80c74369b32d8561181c6f85492ad72516e91513433b44681efc24eb9891b3b9	command	(self: authoritative argv)	r2-freeze-parent.exit	0	argv-authority
-r2-freeze-parent.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-freeze-parent.command.txt	-	0	exit-code
-r2-freeze-parent.raw.log	ff553bed1360c5565eb25470c4ee57d8893a06f754fc0ef6138be6c9ab81617b	raw_log	r2-freeze-parent.command.txt	r2-freeze-parent.exit	0	source-authentication
-r2-freeze-revparse.command.txt	8fe1a184afbe7e704dec1628a913ab17cc1b0bb490361405c6bfc4d9bacf9789	command	(self: authoritative argv)	r2-freeze-revparse.exit	0	argv-authority
-r2-freeze-revparse.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-freeze-revparse.command.txt	-	0	exit-code
-r2-freeze-revparse.raw.log	04559793829f17709fb5a0597b8992e684a8f4439b62442c76c98f20229c0dea	raw_log	r2-freeze-revparse.command.txt	r2-freeze-revparse.exit	0	source-authentication
-r2-freeze-show.command.txt	bc529cf833f604e6745dce26686eda85b69d351d047cce8e35770b7273757a1e	command	(self: authoritative argv)	r2-freeze-show.exit	0	argv-authority
-r2-freeze-show.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-freeze-show.command.txt	-	0	exit-code
-r2-freeze-show.raw.log	86733e1251531e521a73b66aa95572d83e6011a172bd2f403655ee390c5ffa8a	raw_log	r2-freeze-show.command.txt	r2-freeze-show.exit	0	source-authentication
-r2-freeze-status.command.txt	30dd8d8c7db0eceaa39f57c80e4391f9c58c5250e84e9b9c5e80406ccf412e64	command	(self: authoritative argv)	r2-freeze-status.exit	0	argv-authority
-r2-freeze-status.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-freeze-status.command.txt	-	0	exit-code
-r2-freeze-status.raw.log	01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b	raw_log	r2-freeze-status.command.txt	r2-freeze-status.exit	0	source-authentication
-r2-slice-error-deps.command.txt	f928a53ff479d1591ab5db8d2e0bf1e6bf3d21985d3b958df601faff06d5e7ad	command	(self: authoritative argv)	r2-slice-error-deps.exit	0	argv-authority
-r2-slice-error-deps.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-slice-error-deps.command.txt	-	0	exit-code
-r2-slice-error-deps.raw.log	1c37db18d91276dd43af307567d8ee509b9ec6b3a3804bfd24c7cf539e66a529	raw_log	r2-slice-error-deps.command.txt	r2-slice-error-deps.exit	0	source-authentication
-r2-slice-ipc-deps.command.txt	7d8c04a8c6814b9ce9fb1caf868761a40aa563717e790a55e612e6a1f7e24fc5	command	(self: authoritative argv)	r2-slice-ipc-deps.exit	0	argv-authority
-r2-slice-ipc-deps.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-slice-ipc-deps.command.txt	-	0	exit-code
-r2-slice-ipc-deps.raw.log	b6c97b6317aec63fb67a510b3705cc64504cd36c01244768832b6ce215d42d95	raw_log	r2-slice-ipc-deps.command.txt	r2-slice-ipc-deps.exit	0	source-authentication
-r2-slice-mods.command.txt	1bea019118a9b69535d02dd694389d2d5049cf45f0de18c64309ce035181df50	command	(self: authoritative argv)	r2-slice-mods.exit	0	argv-authority
-r2-slice-mods.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-slice-mods.command.txt	-	0	exit-code
-r2-slice-mods.raw.log	47cf37359a630d0f0050ae9546fb619cba685235304ee7a91559690d0b137105	raw_log	r2-slice-mods.command.txt	r2-slice-mods.exit	0	source-authentication
-r2-slice-types-deps.command.txt	7cd97c738b049aba5ab740feff6afa6c8fc637a1057d7db8d503a3a136bc07ad	command	(self: authoritative argv)	r2-slice-types-deps.exit	0	argv-authority
-r2-slice-types-deps.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-slice-types-deps.command.txt	-	0	exit-code
-r2-slice-types-deps.raw.log	ba0fa43eca7771f3c19e68953b9f07235ebb5d16a1da45b0c37557d0e5a75b6c	raw_log	r2-slice-types-deps.command.txt	r2-slice-types-deps.exit	0	source-authentication
-r2-tree-equality.command.txt	8923962fa268aa6d849ce288c01f371a3fb53408879d554e18c60d0dbcd69a6b	command	(self: authoritative argv)	r2-tree-equality.exit	0	argv-authority
-r2-tree-equality.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r2-tree-equality.command.txt	-	0	exit-code
-r2-tree-equality.raw.log	d860a81d005d090ce9427455996bc1bf13fc8f573a9480245dd9ce012758d432	raw_log	r2-tree-equality.command.txt	r2-tree-equality.exit	0	source-authentication
-v0-patch-sha.command.txt	08672c8e853f5e9078ca08c2844a2ab3dc034853fa90b7731dce1d5859d3e835	command	(self: authoritative argv)	v0-patch-sha.exit	0	argv-authority
-v0-patch-sha.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	v0-patch-sha.command.txt	-	0	exit-code
-v0-patch-sha.raw.log	8d19f650c82f68ac440304561d438fcc457eed3a63b674215d4d9aa514417a53	raw_log	v0-patch-sha.command.txt	v0-patch-sha.exit	0	source-authentication
+id	exit	cwd	command	log
+r1-final-patch-sha	0	-	sha256sum /mnt/c/Users/leo1l/phase-4ic4-stage-7g-r1-documentation-reconciliation-v1-final.patch	logs/r1-final-patch-sha.raw.log
+r1-patch-apply	0	-	git apply --index /mnt/c/Users/leo1l/phase-4ic4-stage-7g-r1-documentation-reconciliation-v1-final.patch	logs/r1-patch-apply.raw.log
+r2-bundle-clone	0	-	git clone /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-source-freeze.bundle /tmp/v0r2-bundle-clone	logs/r2-bundle-clone.raw.log
+r2-bundle-create	0	-	git -C /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed bundle create /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-source-freeze.bundle vfs-stage7g-r1-source-freeze	logs/r2-bundle-create.raw.log
+r2-bundle-listheads	0	-	git -C /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed bundle list-heads /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-source-freeze.bundle	logs/r2-bundle-listheads.raw.log
+r2-bundle-verify	0	-	git -C /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed bundle verify /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-source-freeze.bundle	logs/r2-bundle-verify.raw.log
+r2-clone-fsck	0	-	git -C /tmp/v0r2-bundle-clone fsck --full	logs/r2-clone-fsck.raw.log
+r2-clone-parent	0	-	git -C /tmp/v0r2-bundle-clone rev-list --parents -n 1 c04034e238a4b1acb800988eaacff9fd91543059	logs/r2-clone-parent.raw.log
+r2-clone-revparse	0	-	git -C /tmp/v0r2-bundle-clone rev-parse c04034e238a4b1acb800988eaacff9fd91543059	logs/r2-clone-revparse.raw.log
+r2-feas-check	0	-	cargo check	logs/r2-feas-check.raw.log
+r2-feas-clippy	0	-	cargo clippy --all-targets -- -D warnings	logs/r2-feas-clippy.raw.log
+r2-feas-clippy-raw	101	-	cargo clippy --all-targets -- -D warnings	logs/r2-feas-clippy-raw.raw.log
+r2-feas-fmt	0	-	cargo fmt --check	logs/r2-feas-fmt.raw.log
+r2-feas-test	0	-	cargo test	logs/r2-feas-test.raw.log
+r2-freeze-difftree	0	-	git -C /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed diff-tree --root --name-status c04034e238a4b1acb800988eaacff9fd91543059	logs/r2-freeze-difftree.raw.log
+r2-freeze-lstree	0	-	git -C /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed ls-tree -r --full-tree c04034e238a4b1acb800988eaacff9fd91543059	logs/r2-freeze-lstree.raw.log
+r2-freeze-parent	0	-	git -C /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed rev-list --parents -n 1 c04034e238a4b1acb800988eaacff9fd91543059	logs/r2-freeze-parent.raw.log
+r2-freeze-revparse	0	-	git -C /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed rev-parse c04034e238a4b1acb800988eaacff9fd91543059	logs/r2-freeze-revparse.raw.log
+r2-freeze-show	0	-	git -C /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed show --no-patch --format=fuller c04034e238a4b1acb800988eaacff9fd91543059	logs/r2-freeze-show.raw.log
+r2-freeze-status	0	-	git -C /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed status --short	logs/r2-freeze-status.raw.log
+r2-slice-error-deps	0	-	grep -nE use\ crate::\|use\ super::\|crate::\|super:: /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed/src/error.rs	logs/r2-slice-error-deps.raw.log
+r2-slice-ipc-deps	0	-	grep -nE use\ crate::\|use\ super::\|crate::\|super:: /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed/src/ipc.rs	logs/r2-slice-ipc-deps.raw.log
+r2-slice-mods	0	-	grep -nE pub\ mod\|\^mod\ \|pub\ use /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed/src/lib.rs	logs/r2-slice-mods.raw.log
+r2-slice-types-deps	0	-	grep -nE use\ crate::\|use\ super::\|crate::\|super:: /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed/src/types.rs	logs/r2-slice-types-deps.raw.log
+r2-tree-equality	0	-	git write-tree (after git apply --index at 8babec) vs c04034e^{tree}	logs/r2-tree-equality.raw.log
+r3-a-check	0	/mnt/c/Users/leo1l/v0r3-work/candidate-a/veridian-vfs-core	cargo check	logs/r3-a-check.raw.log
+r3-a-clippy	0	/mnt/c/Users/leo1l/v0r3-work/candidate-a/veridian-vfs-core	cargo clippy --all-targets -- -D warnings	logs/r3-a-clippy.raw.log
+r3-a-fmt	0	/mnt/c/Users/leo1l/v0r3-work/candidate-a/veridian-vfs-core	cargo fmt --check	logs/r3-a-fmt.raw.log
+r3-a-metadata	0	/mnt/c/Users/leo1l/v0r3-work/candidate-a/veridian-vfs-core	cargo metadata --no-deps --format-version 1	logs/r3-a-metadata.raw.log
+r3-a-test	0	/mnt/c/Users/leo1l/v0r3-work/candidate-a/veridian-vfs-core	cargo test	logs/r3-a-test.raw.log
+r3-a-test-rename-broke-doctest	101	/mnt/c/Users/leo1l/v0r3-work/candidate-a/veridian-vfs-core	cargo test	logs/r3-a-test-rename-broke-doctest.raw.log
+r3-a-tree	0	/mnt/c/Users/leo1l/v0r3-work/candidate-a/veridian-vfs-core	cargo tree	logs/r3-a-tree.raw.log
+r3-b1-check	0	/mnt/c/Users/leo1l/v0r3-work/candidate-b-stage1/veridian-vfs-core	cargo check	logs/r3-b1-check.raw.log
+r3-b1-clippy	0	/mnt/c/Users/leo1l/v0r3-work/candidate-b-stage1/veridian-vfs-core	cargo clippy --all-targets -- -D warnings	logs/r3-b1-clippy.raw.log
+r3-b1-fmt	0	/mnt/c/Users/leo1l/v0r3-work/candidate-b-stage1/veridian-vfs-core	cargo fmt --check	logs/r3-b1-fmt.raw.log
+r3-b1-metadata	0	/mnt/c/Users/leo1l/v0r3-work/candidate-b-stage1/veridian-vfs-core	cargo metadata --no-deps --format-version 1	logs/r3-b1-metadata.raw.log
+r3-b1-test	0	/mnt/c/Users/leo1l/v0r3-work/candidate-b-stage1/veridian-vfs-core	cargo test	logs/r3-b1-test.raw.log
+r3-b1-tree	0	/mnt/c/Users/leo1l/v0r3-work/candidate-b-stage1/veridian-vfs-core	cargo tree	logs/r3-b1-tree.raw.log
+r3-b2-check	0	/mnt/c/Users/leo1l/v0r3-work/candidate-b-stage2/veridian-vfs-core	cargo check	logs/r3-b2-check.raw.log
+r3-b2-clippy	0	/mnt/c/Users/leo1l/v0r3-work/candidate-b-stage2/veridian-vfs-core	cargo clippy --all-targets -- -D warnings	logs/r3-b2-clippy.raw.log
+r3-b2-fmt	0	/mnt/c/Users/leo1l/v0r3-work/candidate-b-stage2/veridian-vfs-core	cargo fmt --check	logs/r3-b2-fmt.raw.log
+r3-b2-test	0	/mnt/c/Users/leo1l/v0r3-work/candidate-b-stage2/veridian-vfs-core	cargo test	logs/r3-b2-test.raw.log
+r3-ts-lock-cand	0	/mnt/c/Users/leo1l/v0r3-work/target-sim/candidate	cargo generate-lockfile	logs/r3-ts-lock-cand.raw.log
+r3-ts-meta-base	0	/mnt/c/Users/leo1l/v0r3-work/target-sim/baseline	cargo metadata --format-version 1	logs/r3-ts-meta-base.raw.log
+r3-ts-meta-cand	0	/mnt/c/Users/leo1l/v0r3-work/target-sim/candidate	cargo metadata --format-version 1	logs/r3-ts-meta-cand.raw.log
+r3-ts-shared-check-base	0	/mnt/c/Users/leo1l/v0r3-work/target-sim/baseline	cargo check -p veridian-shared --target x86_64-unknown-none	logs/r3-ts-shared-check-base.raw.log
+r3-ts-shared-check-cand	0	/mnt/c/Users/leo1l/v0r3-work/target-sim/candidate	cargo check -p veridian-shared --target x86_64-unknown-none	logs/r3-ts-shared-check-cand.raw.log
+r3-ts-vfs-check-baremetal	0	/mnt/c/Users/leo1l/v0r3-work/target-sim/candidate	cargo check -p veridian-vfs-proto --target x86_64-unknown-none	logs/r3-ts-vfs-check-baremetal.raw.log
+r3-ts-vfs-clippy-baremetal	0	/mnt/c/Users/leo1l/v0r3-work/target-sim/candidate	cargo clippy -p veridian-vfs-proto --target x86_64-unknown-none -- -D warnings	logs/r3-ts-vfs-clippy-baremetal.raw.log
+v0-patch-sha	0	-	sha256sum /mnt/c/Users/leo1l/phase-4ic4-stage-7g-r1-documentation-reconciliation-v1-final.patch	logs/v0-patch-sha.raw.log

@@ -1,18 +1,13 @@
-# Live/Model Semantic Compatibility (rebuilt)
+# Live ↔ Model Semantic Compatibility (V0.R3 — expanded per handle-delivery op)
 
-The correct question is no longer "does the live VFS have handle delivery?"
-—it does. The matrix now maps live operations/types to model operations/types.
+Each of the six live handle-delivery opcodes (13–18) is mapped to its model
+operation, with the live delivery ID (`HandleDeliveryId(u64)`) and the live
+delivery state transition (`HandleDeliveryState`: Pending → Claimed →
+Acknowledged / Cancelled). The bounded pending-delivery table
+(`HandleDeliveryRecord[VFS_MAX_HANDLE_DELIVERIES=128]`) is included as a row.
 
-Full matrix: LIVE-MODEL-SEMANTIC-COMPATIBILITY.tsv. Summary:
+All live↔model rows are `partial` (semantics correspond but IDs/snapshots need a
+bridge) except pure-model rows (ProcessId, SecurityContextId, SnapshotDto) which
+are `none` and require explicit mapping in the D-phase validation re-audit.
 
-- Live OfferHandle/ClaimHandle/CancelHandle/ObserveHandleMove/
-  AcknowledgeHandleMove/AcknowledgeHandleClaim correspond to the model's
-  COPY/MOVE offer, claim, cancel, ACK concepts (partial correspondence; exact
-  field-level mapping is D2/D3/D4 work).
-- Live IDs (ProcessId, SecurityContextId, handle/delivery IDs) are u64
-  newtypes; model IDs are separate newtypes — an explicit ID mapping (D4) is
-  required; they must not be conflated.
-- Live snapshots are not the model SnapshotDto — a normalized live snapshot
-  contract (D3) is required.
-- Fault/rollback: live has transactional rollback; model fault points need an
-  adapter seam.
+See LIVE-MODEL-SEMANTIC-COMPATIBILITY.tsv for the machine-readable table.
