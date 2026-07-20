@@ -1,0 +1,57 @@
+    Checking veridian-vfs-v1a-feasibility v0.0.0 (/mnt/c/Users/leo1l/veridian-vfs-v1a-feasibility)
+error: constant `VFS_MAX_HANDLE_DELIVERIES` is never used
+   --> src/security.rs:157:18
+    |
+157 | pub(crate) const VFS_MAX_HANDLE_DELIVERIES: usize = 128;
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `-D dead-code` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[expect(dead_code)]` or `#[allow(dead_code)]`
+
+error: enum `HandleDeliveryMode` is never used
+   --> src/security.rs:160:17
+    |
+160 | pub(crate) enum HandleDeliveryMode {
+    |                 ^^^^^^^^^^^^^^^^^^
+
+error: enum `HandleDeliveryState` is never used
+   --> src/security.rs:166:17
+    |
+166 | pub(crate) enum HandleDeliveryState {
+    |                 ^^^^^^^^^^^^^^^^^^^
+
+error: struct `HandleDeliveryRecord` is never constructed
+   --> src/security.rs:173:19
+    |
+173 | pub(crate) struct HandleDeliveryRecord {
+    |                   ^^^^^^^^^^^^^^^^^^^^
+
+error: could not compile `veridian-vfs-v1a-feasibility` (lib) due to 4 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: variant `Move` is never constructed
+   --> src/security.rs:162:5
+    |
+160 | pub(crate) enum HandleDeliveryMode {
+    |                 ------------------ variant in this enum
+161 |     Copy,
+162 |     Move,
+    |     ^^^^
+    |
+    = note: `HandleDeliveryMode` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+    = note: `-D dead-code` implied by `-D warnings`
+    = help: to override `-D warnings` add `#[expect(dead_code)]` or `#[allow(dead_code)]`
+
+error: variants `Claimed` and `Cancelled` are never constructed
+   --> src/security.rs:168:5
+    |
+166 | pub(crate) enum HandleDeliveryState {
+    |                 ------------------- variants in this enum
+167 |     Pending,
+168 |     Claimed,
+    |     ^^^^^^^
+169 |     Cancelled,
+    |     ^^^^^^^^^
+    |
+    = note: `HandleDeliveryState` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+
+error: could not compile `veridian-vfs-v1a-feasibility` (lib test) due to 2 previous errors

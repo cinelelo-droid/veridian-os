@@ -1,0 +1,9 @@
+symbol	kind	source_path	line	blob
+VfsOpcode	enum	src/ipc.rs	110	f955166ef62e35320463322f362f61f4542a3657
+HandleDeliveryMode	enum	src/security.rs	160	21345d99ab182af8c804b36804416e1386d5d837
+HandleDeliveryState	enum	src/security.rs	166	21345d99ab182af8c804b36804416e1386d5d837
+HandleDeliveryRecord	struct	src/security.rs	173	21345d99ab182af8c804b36804416e1386d5d837
+VfsRights	struct	src/security.rs	253	21345d99ab182af8c804b36804416e1386d5d837
+SecurityEpoch	struct	src/security.rs	86	21345d99ab182af8c804b36804416e1386d5d837
+VfsServer	struct	src/server.rs	2127	c89d35a66252a179202e4bed944a83c14c2ebdd2
+VfsClient	struct	src/client.rs	79	adf40f863b15b1f734ed11c8ad8895f2028e8275

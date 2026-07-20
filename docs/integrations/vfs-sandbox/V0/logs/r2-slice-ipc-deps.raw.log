@@ -1,0 +1,14 @@
+21:use crate::error::{VfsError, VfsResult, VfsResultCode};
+22:use crate::types::{
+1232:        crate::security::VfsRights::try_from_raw(self.requested_rights)?;
+1296:        let rights = crate::security::VfsRights::try_from_raw(self.granted_rights)?;
+1297:        crate::security::VfsRights::validate_delegable_rights(rights)?;
+1446:    use super::*;
+1447:    use crate::types::FileType;
+1781:        hdr.result = crate::error::VfsResultCode::new(-999);
+2974:            requested_rights: crate::security::VfsRights::READ_DATA.to_raw(),
+2985:        req3.requested_rights = crate::security::VfsRights::BYPASS_DAC.to_raw();
+3000:            requested_rights: crate::security::VfsRights::READ_DATA.to_raw(),
+3107:            granted_rights: crate::security::VfsRights::READ_DATA.to_raw(),
+3183:        r.granted_rights = crate::security::VfsRights::READ_DATA.to_raw();
+3217:            requested_rights: crate::security::VfsRights::READ_DATA.to_raw(),

@@ -1,3 +1,6 @@
+> HISTORICAL / NON-AUTHORITATIVE — describes the BASE (8babec, phase-4h) only.
+> Superseded by STAGE7G-FINAL-SEMANTIC-INVENTORY.md (18 opcodes, handle delivery).
+
 # Stage 7G.R1 Semantic Inventory
 
 Canonical source: `/mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-authoritative` @ `8babec25`.

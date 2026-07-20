@@ -1,0 +1,8 @@
+item	finding
+proposed slice (V0.R1)	src/ipc.rs src/types.rs src/error.rs
+actual dependency closure	src/error.rs src/types.rs src/security.rs src/ipc.rs
+reason ipc needs security	ipc.rs validate() calls crate::security::VfsRights::try_from_raw / validate_delegable_rights
+closure closed	yes (no member references the other 9 modules)
+byte-exact to c04034e	yes (all 4 files)
+module shell	generated lib.rs (#![no_std], #![allow(dead_code)], 4 mod decls)
+allow(dead_code) rationale	HandleDeliveryMode/State/Record are forward-declared in security.rs, consumed by server.rs (later slice)
