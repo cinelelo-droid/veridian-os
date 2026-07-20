@@ -1,31 +1,20 @@
-# Test & Evidence Inventory
+# Test & Evidence Inventory (FINAL source)
 
-## Mini-project host proof (recovered source)
+## Final unit-test count: 1169 (verified from reconstructed source)
 
-- 825 unit tests + 1 doc-test across 14 source files (all in `src/`, inline
-  `#[cfg(test)]` modules). Zero warnings, zero clippy lints (per README).
-- Test-bearing files: client, error, fd_table, fs_mock, inprocess_transport,
-  ipc, memory, mock_transport, mount, namespace, path, security, server, types.
-- These are HOST-side proofs of the mini-project. They are NOT proof that the
-  main VeridianOS repository integrates the feature.
+Per-file counts in STAGE7G-FINAL-TEST-INVENTORY.tsv. The older 825 figure was
+the BASE count and is superseded.
 
-## Main VeridianOS integration proof
+## Evidence classification of test claims
 
-- Does not exist yet. The target (`vfs-integration` @ 7f9bbbd0) contains no
-  live VFS (confirmed by V3A and re-confirmed here).
+- source-count evidence: the 1169 #[test] functions counted from final source.
+- executed gate evidence: NONE available here (no raw Cargo test output for the
+  final source in this phase).
+- documentation-only claim: mini-project README claims all tests pass.
 
-## Distinction
+We do NOT claim all 1169 tests passed; only the source count is evidenced.
 
-```
-mini-project host proof  !=  main VeridianOS integration proof
-```
+## Mini-project vs main-repo proof
 
-No mini-project test may be presented as proof that the main repository
-already integrates the feature.
-
-## Final evidence identities
-
-- Final patch: phase-4ic4-stage-7g-r1-documentation-reconciliation-v1-final.patch
-  SHA256 = 8e7cbdc4c127e184e83435c525853a293dc852f04bfefd340e95fd361cdc16cf (matches)
-- Final audit ZIP: NOT FOUND (recorded, not synthesized)
-- Canonical source: 8babec2548a9662358a0795f1be2ffddafffb9c9 (clean Git object)
+Mini-project host proof != main VeridianOS integration proof. The main
+repository (vfs-integration target) still contains no live VFS.

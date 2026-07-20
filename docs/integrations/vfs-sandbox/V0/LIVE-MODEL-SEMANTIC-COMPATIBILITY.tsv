@@ -1,0 +1,12 @@
+live_operation_or_type	model_operation_or_type	semantic_equality	correspondence	missing_model	missing_live	id_mismatch	snapshot_mismatch	fault_rollback_mismatch	adapter_work
+OfferHandle	COPY/MOVE offer	partial	yes	-	-	yes	yes	-	map offer semantics
+ClaimHandle	claim	partial	yes	-	-	yes	-	-	map claim semantics
+CancelHandle	cancel	partial	yes	-	-	yes	-	yes	map cancel semantics
+ObserveHandleMove	move observation	partial	yes	-	-	yes	yes	-	map observation
+AcknowledgeHandleMove	move ACK	partial	yes	-	-	yes	-	-	map ACK
+AcknowledgeHandleClaim	claim ACK	partial	yes	-	-	yes	-	-	map ACK
+PendingDelivery	pending delivery state	partial	yes	-	-	yes	yes	-	map state
+ProcessId(u64)	model ProcessId	none	-	-	-	yes	-	-	explicit ID mapping (D4)
+security context	model SecurityContextId	none	-	-	-	yes	-	-	explicit ID mapping (D4)
+live snapshot	model SnapshotDto	none	-	-	-	-	yes	-	normalized snapshot (D3)
+transactional rollback	model fault point	partial	yes	-	-	-	-	yes	adapter seam

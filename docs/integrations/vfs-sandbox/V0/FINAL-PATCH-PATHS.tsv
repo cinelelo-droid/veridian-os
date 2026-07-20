@@ -1,0 +1,12 @@
+path	kind	change
+src/client.rs	functional	modified
+src/fd_table.rs	functional	modified
+src/inprocess_transport.rs	functional	modified
+src/ipc.rs	functional	modified
+src/lib.rs	functional	modified
+src/mock_transport.rs	functional	modified
+src/security.rs	functional	modified
+src/server.rs	functional	modified
+PORT_MANIFEST.md	docs	modified
+README.md	docs	modified
+VFS_PROTO.md	docs	modified

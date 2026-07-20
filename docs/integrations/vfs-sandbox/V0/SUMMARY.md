@@ -1,33 +1,31 @@
-# VFS Integration V0 Summary
+# VFS Integration V0.R1 Summary (REPLACES V0)
 
 ## Outcome
 
-- Canonical Stage 7G.R1 source: AUTHENTICATED (Outcome A — exact clean Git
-  object/worktree at 8babec2548a9662358a0795f1be2ffddafffb9c9).
-- VFS-1: AUTHORIZED (implementation may begin after V0 closes).
-- Validation Plane B: remains BLOCKED (D2–D4 to be re-audited after D1 lands).
+- Final Stage 7G.R1 source: RECONSTRUCTED and AUTHENTICATED (base 8babec2 +
+  final patch 8e7cbdc4, byte-for-byte equal to recovered package content).
+- 8babec reclassified as BASE, not final.
+- VFS-1A (final wire/identity/protocol, no-kernel): AUTHORIZED.
+- Later transport/kernel phases: SEPARATELY GATED (not authorized).
+- Validation Plane B: remains BLOCKED (D2-D4 re-audit after D1).
 
-## Key facts
+## Key corrected facts
 
-| Item | Value |
-|---|---|
-| validation checkpoint | validation-integration @ 7f9bbbd0 (untouched, clean) |
-| new branch/worktree | vfs-integration @ 7f9bbbd0 (clean) |
-| canonical source | veridian-vfs-stage7g-r1-authoritative @ 8babec25 (clean) |
-| source style | POSIX-style capability VFS, no_std, 825 tests |
-| final patch | 8e7cbdc4… (matches expected) |
-| final audit ZIP | NOT FOUND (recorded, not synthesized) |
-| functional files | 15 src + Cargo.toml/Cargo.lock (VFS-SOURCE-METADATA.tsv) |
-| integration boundary | user-space crates + kernel IPC transport adapter |
-| first slice | shared wire/identity types (crates/veridian-vfs-protocol) |
+| Item | V0 (wrong) | V0.R1 (correct) |
+|---|---|---|
+| source | 8babec = final | 8babec = base; final = base+patch |
+| opcodes | 12 (POSIX-only) | 18 (incl. 6 handle-delivery) |
+| tests | 825 | 1169 |
+| handle delivery | absent | present |
+| modified files | - | 8 functional (client/fd_table/inprocess_transport/ipc/lib/mock_transport/security/server) |
+| source-freeze | - | c04034e2 (local provenance commit) |
 
-## Critical architectural finding
+## ZIP container caveat
 
-The live VFS is POSIX-style + capability-based; the validation model is
-handle-delivery (COPY/MOVE/claim/cancel/ACK). These differ; the bridge is the
-D2/D3/D4 work and must not be baked into production APIs.
+Exact ZIP (666cde20…) NOT FOUND; package CONTENT recovered and verified
+byte-for-byte (23/23). Source authenticity rests on that verification.
 
 ## No-go compliance
 
-No VFS source copied, no patch applied, no workspace members added, no API
-changes, no hardening changes, no validation/V8/root-test imports.
+No source copied to target, no Cargo/kernel/libveridian change, no
+validation-model/root-test/V8 import, VFS-1 not started.
