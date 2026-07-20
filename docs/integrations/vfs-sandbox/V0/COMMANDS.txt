@@ -1,6 +1,18 @@
-# VFS V0 Command Catalogue
+# VFS V0.R1 Command Catalogue
 
-Generated from the self-describing *.command.txt files in logs/.
+Generated from self-describing *.command.txt files in logs/.
+
+## r1-final-patch-sha
+```
+sha256sum /mnt/c/Users/leo1l/phase-4ic4-stage-7g-r1-documentation-reconciliation-v1-final.patch 
+```
+raw: logs/r1-final-patch-sha.raw.log | exit: logs/r1-final-patch-sha.exit = 0
+
+## r1-patch-apply
+```
+git apply --index /mnt/c/Users/leo1l/phase-4ic4-stage-7g-r1-documentation-reconciliation-v1-final.patch
+```
+raw: logs/r1-patch-apply.raw.log | exit: logs/r1-patch-apply.exit = 0
 
 ## v0-patch-sha
 ```

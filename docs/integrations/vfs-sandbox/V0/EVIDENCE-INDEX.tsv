@@ -1,4 +1,10 @@
 path	sha256	kind	command	exit_file	exit_value	claim
+r1-final-patch-sha.command.txt	08672c8e853f5e9078ca08c2844a2ab3dc034853fa90b7731dce1d5859d3e835	command	(self: authoritative argv)	r1-final-patch-sha.exit	0	argv-authority
+r1-final-patch-sha.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r1-final-patch-sha.command.txt	-	0	exit-code
+r1-final-patch-sha.raw.log	8d19f650c82f68ac440304561d438fcc457eed3a63b674215d4d9aa514417a53	raw_log	r1-final-patch-sha.command.txt	r1-final-patch-sha.exit	0	source-authentication
+r1-patch-apply.command.txt	f9f5059f24c5a9b7a6cfbd71828f716f99666e51913136cacc8ef3fadbe79a5f	command	(self: authoritative argv)	r1-patch-apply.exit	0	argv-authority
+r1-patch-apply.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r1-patch-apply.command.txt	-	0	exit-code
+r1-patch-apply.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	r1-patch-apply.command.txt	r1-patch-apply.exit	0	source-authentication
 v0-patch-sha.command.txt	08672c8e853f5e9078ca08c2844a2ab3dc034853fa90b7731dce1d5859d3e835	command	(self: authoritative argv)	v0-patch-sha.exit	0	argv-authority
 v0-patch-sha.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	v0-patch-sha.command.txt	-	0	exit-code
 v0-patch-sha.raw.log	8d19f650c82f68ac440304561d438fcc457eed3a63b674215d4d9aa514417a53	raw_log	v0-patch-sha.command.txt	v0-patch-sha.exit	0	source-authentication

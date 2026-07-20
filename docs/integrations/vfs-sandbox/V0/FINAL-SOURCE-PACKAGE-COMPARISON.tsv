@@ -1,0 +1,9 @@
+metric	value
+files_compared	23
+match	23
+byte_mismatches	0
+missing	0
+extra	0
+git_pointer_only_diff	.git
+zip_container_sha256_666cde20	NOT_FOUND
+package_content	recovered_and_verified
