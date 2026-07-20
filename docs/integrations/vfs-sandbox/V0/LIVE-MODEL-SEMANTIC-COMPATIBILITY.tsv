@@ -1,12 +1,12 @@
-live_operation_or_type	model_operation_or_type	semantic_equality	correspondence	missing_model	missing_live	id_mismatch	snapshot_mismatch	fault_rollback_mismatch	adapter_work
-OfferHandle	COPY/MOVE offer	partial	yes	-	-	yes	yes	-	map offer semantics
-ClaimHandle	claim	partial	yes	-	-	yes	-	-	map claim semantics
-CancelHandle	cancel	partial	yes	-	-	yes	-	yes	map cancel semantics
-ObserveHandleMove	move observation	partial	yes	-	-	yes	yes	-	map observation
-AcknowledgeHandleMove	move ACK	partial	yes	-	-	yes	-	-	map ACK
-AcknowledgeHandleClaim	claim ACK	partial	yes	-	-	yes	-	-	map ACK
-PendingDelivery	pending delivery state	partial	yes	-	-	yes	yes	-	map state
-ProcessId(u64)	model ProcessId	none	-	-	-	yes	-	-	explicit ID mapping (D4)
-security context	model SecurityContextId	none	-	-	-	yes	-	-	explicit ID mapping (D4)
-live snapshot	model SnapshotDto	none	-	-	-	-	yes	-	normalized snapshot (D3)
-transactional rollback	model fault point	partial	yes	-	-	-	-	yes	adapter seam
+live_op_opcode	live_type	model_operation	semantic_equality	delivery_id	delivery_state	id_mismatch	snapshot_mismatch	fault_rollback_mismatch	adapter_work
+OfferHandle=13	HandleDeliveryMode(Copy|Move)	COPY/MOVE offer	partial	HandleDeliveryId(u64)	Pending	yes	yes	-	map offer semantics + IDs
+ClaimHandle=14	HandleDeliveryRecord	claim	partial	HandleDeliveryId(u64)	Pending->Claimed	yes	-	-	map claim semantics
+CancelHandle=15	HandleDeliveryRecord	cancel	partial	HandleDeliveryId(u64)	Pending->Cancelled	yes	-	yes	map cancel + rollback seam
+ObserveHandleMove=16	HandleDeliveryState	move observation	partial	HandleDeliveryId(u64)	Claimed	yes	yes	-	map observation snapshot
+AcknowledgeHandleMove=17	HandleDeliveryState	move ACK	partial	HandleDeliveryId(u64)	Claimed->Acknowledged	yes	-	-	map move ACK
+AcknowledgeHandleClaim=18	HandleDeliveryState	claim ACK	partial	HandleDeliveryId(u64)	Claimed->Acknowledged	yes	-	-	map claim ACK
+PendingDelivery(state)	HandleDeliveryRecord[VFS_MAX_HANDLE_DELIVERIES=128]	pending delivery table	partial	HandleDeliveryId(u64)	Pending	yes	yes	-	map bounded delivery table
+ProcessId(u64)	ProcessId	model ProcessId	none	-	-	yes	-	-	explicit ID mapping (D4)
+security context	SecurityContextId(u64)	model SecurityContextId	none	-	-	yes	-	-	explicit ID mapping (D4)
+live snapshot	(no live snapshot hook)	model SnapshotDto	none	-	-	-	yes	-	normalized snapshot (D3)
+transactional rollback	(adapter seam)	model fault point	partial	-	-	-	-	yes	adapter seam (D2)

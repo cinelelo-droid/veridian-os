@@ -1,0 +1,5 @@
+symbol	kind	defined_in	def_line	visibility	consumed_by	consumer_sites	first_site	crossable_by_separate_crate
+VFS_MAX_HANDLE_DELIVERIES	const usize	src/security.rs	157	pub(crate)	src/server.rs	7	server.rs:1701	NO
+HandleDeliveryMode	enum	src/security.rs	160	pub(crate)	src/server.rs	28	server.rs:1752	NO
+HandleDeliveryState	enum	src/security.rs	166	pub(crate)	src/server.rs	56	server.rs:1749	NO
+HandleDeliveryRecord	struct	src/security.rs	173	pub(crate)	src/server.rs	26	server.rs:1701	NO

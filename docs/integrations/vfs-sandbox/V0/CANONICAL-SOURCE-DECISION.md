@@ -53,3 +53,12 @@ package content. The final Stage 7G.R1 source is therefore authenticated.
 The ZIP container itself (666cde20…) could not be located; only its extracted
 content is available. Source authenticity rests on base+patch reconstruction
 verified byte-for-byte against that recovered content, not on the container.
+
+## V0.R3 crate-boundary lock (addendum)
+
+The reconstructed byte-exact source is imported as ONE crate,
+`crates/veridian-vfs-core` (package name `veridian-vfs-proto`, byte-exact
+mandated by the lib.rs doctest). The separate protocol/server split is REJECTED
+because security.rs's four `pub(crate)` handle-delivery items cannot cross a
+crate boundary (see CRATE-BOUNDARY-AUDIT.md). No source byte is edited; crate
+naming and layout are the only V0.R3 decisions layered on this provenance.

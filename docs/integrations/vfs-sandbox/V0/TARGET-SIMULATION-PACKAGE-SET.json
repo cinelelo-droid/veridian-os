@@ -1,0 +1,24 @@
+{
+  "phase": "V0.R3",
+  "base_commit": "84d3340e1a4100eba31a16f28410c54aba06bc02",
+  "target_triple": "x86_64-unknown-none",
+  "host_build_note": "workspace .cargo/config.toml sets unstable build-std=[core,alloc,compiler_builtins] with no std; plain host builds fail E0152 duplicate lang item (pre-existing workspace property). In-workspace gates therefore target x86_64-unknown-none.",
+  "selected_package": {
+    "name": "veridian-vfs-proto",
+    "directory": "crates/veridian-vfs-core",
+    "kind": "no_std library",
+    "first_slice_modules": ["error", "types", "security", "ipc"],
+    "candidate": "B (staged same-crate)"
+  },
+  "package_matrix": [
+    {"name": "veridian-vfs-proto", "lane": "selected-new", "kind": "no_std lib", "gate_target": "x86_64-unknown-none"},
+    {"name": "veridian-shared",    "lane": "regression-probe", "kind": "no_std lib", "gate_target": "x86_64-unknown-none"},
+    {"name": "kernel",             "lane": "bare-metal-bin", "kind": "bin", "gate_target": "x86_64-unknown-none"},
+    {"name": "bootloader",         "lane": "bare-metal-bin", "kind": "bin", "gate_target": "x86_64-unknown-none"},
+    {"name": "init",               "lane": "bare-metal-bin", "kind": "bin", "gate_target": "x86_64-unknown-none"},
+    {"name": "libveridian",        "lane": "userland-lib", "kind": "no_std lib", "gate_target": "x86_64-unknown-none"},
+    {"name": "llm_agent",          "lane": "bare-metal-bin", "kind": "bin", "gate_target": "x86_64-unknown-none"},
+    {"name": "vision_agent",       "lane": "bare-metal-bin", "kind": "bin", "gate_target": "x86_64-unknown-none"},
+    {"name": "crates/veridian-trace", "lane": "host-lib", "kind": "lib", "gate_target": "x86_64-unknown-none"}
+  ]
+}
