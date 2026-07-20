@@ -1,0 +1,9 @@
+path	type	bytes	sha256	git_status	head_or_branch	stage7g_relationship
+/mnt/c/Users/leo1l/veridian-vfs-proto-sandbox	git-repository	-	-	clean-object;dirty-worktree	8babec2548a9662358a0795f1be2ffddafffb9c9 (phase-4h-complete, master)	canonical source repository (commit object clean; working tree dirty with 5 modified files)
+/mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-authoritative	git-worktree	-	-	clean	8babec2548a9662358a0795f1be2ffddafffb9c9 (detached)	fresh detached authoritative worktree created from clean commit object
+/mnt/c/Users/leo1l/veridian-vfs-stage7b-delivery-wire-transport-v2	directory	-	-	broken-gitlink	.git points to Windows path (unresolvable from WSL)	earlier delivery/wire/transport worktree; NOT authenticated as Git worktree
+/mnt/c/Users/leo1l/phase-4ic4-stage-7g-r1-documentation-reconciliation-v1-final.patch	patch	1147737	8e7cbdc4c127e184e83435c525853a293dc852f04bfefd340e95fd361cdc16cf	n/a	n/a	final docs-reconciliation + source-modification patch (SHA256 matches expected)
+/mnt/c/Users/leo1l/phase-4ic4-stage-7g-final-documentation-freeze-v1-final.patch	patch	-	-	n/a	n/a	earlier documentation-freeze patch
+/mnt/c/Users/leo1l/phase-4ic3-stage-7f-r1-revoked-copy-replay-v1-final.patch	patch	-	-	n/a	n/a	earlier phase 7F patch
+/mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-documentation-reconciliation-v1-final-audit	extracted-directory	-	-	has-git-file	-	extracted final audit tree (contains full source + target/)
+/mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-documentation-reconciliation-v1-final-audit.zip	zip	-	-	NOT FOUND	-	expected final audit ZIP not found at checked locations
