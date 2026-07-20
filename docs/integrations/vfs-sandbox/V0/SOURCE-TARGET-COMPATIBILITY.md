@@ -1,21 +1,19 @@
-# Source-to-Target Compatibility Matrix
+# Source ↔ Target Compatibility (V0.R3 — regenerated on 18-opcode live source)
 
-Full matrix: SOURCE-TARGET-COMPATIBILITY.tsv.
+Regenerated from the FINAL Stage 7G.R1 live source (c04034e). The live wire ABI
+has **18 opcodes** (`VfsOpcode` Open=1 … AcknowledgeHandleClaim=18), and the
+handle-delivery model is **present in the live source** (`HandleDeliveryId`,
+`HandleDeliveryMode`, `HandleDeliveryState`, `HandleDeliveryRecord`). No row
+states "12 opcodes" and no delivery concept is marked "absent from live source".
 
-## Summary
+- 18-opcode wire ABI: opcodes 1–12 are POSIX-style file ops; 13–18 are the live
+  handle-delivery ops (OfferHandle, ClaimHandle, CancelHandle, ObserveHandleMove,
+  AcknowledgeHandleMove, AcknowledgeHandleClaim).
+- `delivery ID` and each handle-delivery opcode are `live-present`, not `absent`.
+- Kernel/transport rows (transport, cleanup, IDs, epoch, errno) remain
+  `adapter-required` and are deferred to the SEPARATELY GATED transport phase.
+- Only the model-side bridge (SnapshotDto normalization) remains `absent`,
+  scoped to the D-phase validation re-audit.
 
-- **Compatible / low-risk**: rights bits, request correlation, wire opcode
-  adoption, bounded storage patterns, error mapping.
-- **Adapter-required / medium-risk**: process ID, security-context ID,
-  epoch, server/client transport (over kernel IPC), cleanup hooks.
-- **Absent / high-risk (introduce)**: VFS fd/handle table, VFS wire ABI in
-  target.
-- **Conflict / high-risk (bridge post-D1)**: the handle-delivery concepts
-  (COPY/MOVE/claim/cancel/ACK) and live snapshot hook exist only in the
-  validation model, not in the live POSIX-style source. These are exactly the
-  D2/D3/D4 prerequisites and must NOT be baked into production APIs.
-
-## Key principle
-
-No mapping is invented where the target type is absent. Handle-delivery
-concepts are recorded as `conflict`/`absent` and deferred to the D2–D4 bridge.
+See SOURCE-TARGET-COMPATIBILITY.tsv for the full machine-readable matrix and
+TARGET-VFS-SOURCE-REFERENCES.tsv for the exact target paths/blobs/symbols.

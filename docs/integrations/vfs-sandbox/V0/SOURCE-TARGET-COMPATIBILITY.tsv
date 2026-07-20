@@ -1,20 +1,21 @@
 source_concept	source_type_or_api	target_equivalent	status	ownership_boundary	required_conversion	risk	planned_phase
-process ID	ProcessId(u64)	kernel TCB pid	adapter-required	userland<->kernel	map model/live pid to kernel pid	medium	VFS-1
-security-context ID	SecurityContextId	kernel CapType/Capability	adapter-required	userland<->kernel	map VFS security ctx to kernel capability	medium	VFS-1
-rights/capability	CapRights(u32)+rights	kernel CapRights(u32)	compatible	shared	semantic alignment of rights bits	low	VFS-1
-handle ID	VfsHandle/DriverHandle/FD	absent (no VFS fd table)	absent	userland VFS server	introduce VFS fd/handle table	high	VFS-1
-delivery ID	absent (POSIX model)	absent	conflict	model-only	handle-delivery concept not in live source	high	post-D1 (D4)
-request ID	request_id u64 (ipc)	kernel IPC request correlation	compatible	wire protocol	correlate VFS request to IPC message	low	VFS-1
-generation/epoch	epoch (security)	kernel capability epoch	adapter-required	security	map VFS epoch to kernel epoch	medium	VFS-1
-server transport	VfsTransport (abstract)	kernel IPC endpoint	adapter-required	transport adapter	implement VfsTransport over kernel IPC	high	VFS-1
-client transport	VfsTransport (abstract)	kernel IPC endpoint	adapter-required	transport adapter	same as server transport	high	VFS-1
-wire opcode	VfsOpcode (12 ops)	absent	absent	wire protocol	adopt VfsOpcode as VFS wire ABI	low	VFS-1
-error type	VfsError/VfsResultCode	kernel error conventions	adapter-required	error mapping	map VfsError to kernel errno	low	VFS-1
-bounded storage	FsPool/bounded tables	kernel bounded collections	compatible	kernel/user	reuse bounded pool patterns	low	VFS-1
-cleanup	unbind_process/revoke	kernel process cleanup hook	adapter-required	kernel	hook VFS cleanup on process exit	medium	VFS-1
-COPY	absent (POSIX read/write)	model COPY offer	conflict	model<->live	bridge via adapter (D2/D4)	high	post-D1
-MOVE	absent (POSIX rename)	model MOVE offer	conflict	model<->live	bridge via adapter (D2/D4)	high	post-D1
-claim	absent	model claim	conflict	model<->live	bridge via adapter (D2/D4)	high	post-D1
-cancel	absent	model cancel	conflict	model<->live	bridge via adapter (D2/D4)	high	post-D1
-ACK	absent	model acknowledge	conflict	model<->live	bridge via adapter (D2/D4)	high	post-D1
+process ID	ProcessId(u64)	kernel TCB/CapabilitySpace (no dedicated ProcessId)	adapter-required	userland<->kernel	map VFS ProcessId to kernel identity	medium	transport (gated)
+security-context ID	SecurityContextId(u64)	kernel Capability/CapType	adapter-required	userland<->kernel	map VFS security ctx to capability	medium	transport (gated)
+rights/capability	VfsRights(u32)	kernel CapRights(u32)	compatible	shared	align rights bits	low	transport (gated)
+handle ID	VfsHandle/FD (userland)	VFS server fd/handle table (userland)	userland-owned	userland VFS server	in-crate handle table (already in source)	low	VFS-1A
+delivery ID	HandleDeliveryId(u64) — LIVE (security.rs:139)	userland VFS server state	live-present	userland VFS server	none; present in live source	low	VFS-1A
+request ID	request_id u64 (ipc)	kernel IPC correlation (MessageInfo)	compatible	wire protocol	correlate VFS request to IPC message	low	transport (gated)
+generation/epoch	SecurityEpoch(u64)	kernel capability epoch	adapter-required	security	map VFS epoch to kernel epoch	medium	transport (gated)
+server transport	VfsTransport (abstract)	kernel IPC endpoint (ipc/endpoint.rs)	adapter-required	transport adapter	implement VfsTransport over kernel IPC	high	transport (gated)
+client transport	VfsTransport (abstract)	libveridian IPC (libveridian/src/ipc.rs)	adapter-required	transport adapter	same as server transport	high	transport (gated)
+wire opcode	VfsOpcode (18 ops: Open=1..AcknowledgeHandleClaim=18)	absent (adopt as VFS wire ABI)	additive	wire protocol	adopt VfsOpcode 1..18 as VFS wire ABI	low	VFS-1A
+error type	VfsError/VfsResultCode	kernel error conventions	adapter-required	error mapping	map VfsError to kernel errno	low	transport (gated)
+bounded storage	FsPool/bounded tables ([Option<..>; N])	kernel bounded collections (cap/cdt.rs MAX_CDT_NODES)	compatible	kernel/user	reuse bounded pool patterns	low	VFS-1A
+cleanup	unbind_process/revoke	kernel revoke_cap_in_slot (cap/space.rs)	adapter-required	kernel	hook VFS cleanup on process exit	medium	transport (gated)
+OfferHandle (op 13)	live offer (HandleDeliveryMode Copy/Move)	model COPY/MOVE offer	live-present	userland VFS server	map live offer <-> model offer	medium	VFS-1A live / D-bridge
+ClaimHandle (op 14)	live claim	model claim	live-present	userland VFS server	map claim semantics	medium	VFS-1A live / D-bridge
+CancelHandle (op 15)	live cancel	model cancel	live-present	userland VFS server	map cancel semantics	medium	VFS-1A live / D-bridge
+ObserveHandleMove (op 16)	live move observation	model move observation	live-present	userland VFS server	map observation	medium	VFS-1A live / D-bridge
+AcknowledgeHandleMove (op 17)	live move ACK	model move ACK	live-present	userland VFS server	map ACK	medium	VFS-1A live / D-bridge
+AcknowledgeHandleClaim (op 18)	live claim ACK	model claim ACK	live-present	userland VFS server	map ACK	medium	VFS-1A live / D-bridge
 snapshot/observability	absent (no live snapshot hook)	validation SnapshotDto	absent	validation hook	add observability hook (D3)	high	post-D1
