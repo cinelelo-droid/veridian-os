@@ -1,0 +1,33 @@
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-trace/src/io.rs:103:    to_snapshot_dto: impl Fn(&Snap) -> SnapshotDto,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-trace/src/schema.rs:45:pub struct SnapshotDto {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-trace/src/schema.rs:55:    pub handles: std::collections::BTreeMap<u64, Vec<HandleSnapshotDto>>,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-trace/src/schema.rs:56:    pub deliveries: std::collections::BTreeMap<u64, DeliverySnapshotDto>,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-trace/src/schema.rs:60:pub struct HandleSnapshotDto {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-trace/src/schema.rs:70:pub struct DeliverySnapshotDto {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-trace/src/schema.rs:96:    pub snapshot: Option<SnapshotDto>,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/dto.rs:189:// Implement VfsSnapshotDto
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/dto.rs:191:pub struct VfsSnapshotDto {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/dto.rs:230:impl From<veridian_vfs_model::VfsSnapshot> for VfsSnapshotDto {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/dto.rs:300:pub fn snapshot_to_canonical_json(s: &VfsSnapshotDto) -> String {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/dto.rs:352:pub fn snapshot_to_trace_dto(v: &VfsSnapshotDto) -> veridian_trace::SnapshotDto {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/dto.rs:353:    veridian_trace::SnapshotDto {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/dto.rs:369:                        .map(|h| veridian_trace::HandleSnapshotDto {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/dto.rs:387:                    veridian_trace::DeliverySnapshotDto {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/lib.rs:7:    snapshot_to_trace_dto, VfsOperationDto, VfsOutcomeDto, VfsSnapshotDto,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/main.rs:5:    compute_digest, replay_and_compare, FailureSignature, NormalizedInput, SnapshotDto,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/main.rs:105:                let vfs_snap = dto::VfsSnapshotDto::from(step.after_snapshot.clone());
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/main.rs:125:                // Build full structured SnapshotDto for trace (Gate 1)
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/main.rs:126:                let trace_snapshot = veridian_trace::SnapshotDto {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/main.rs:142:                                    .map(|h| veridian_trace::HandleSnapshotDto {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/main.rs:160:                                veridian_trace::DeliverySnapshotDto {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/main.rs:331:                        let d = dto::VfsSnapshotDto::from(s.clone());
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/main.rs:379:                        let vfs_d = dto::VfsSnapshotDto::from(s.clone());
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/main.rs:380:                        SnapshotDto {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/main.rs:396:                                            .map(|h| veridian_trace::HandleSnapshotDto {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/main.rs:414:                                        veridian_trace::DeliverySnapshotDto {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/main.rs:576:                let snapshot_dto = dto::VfsSnapshotDto::from(after_snap.clone());
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/main.rs:634:                        let d = dto::VfsSnapshotDto::from(s.clone());
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/main.rs:679:                        let v = dto::VfsSnapshotDto::from(s.clone());
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/main.rs:680:                        SnapshotDto {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/main.rs:696:                                            .map(|h| veridian_trace::HandleSnapshotDto {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-validation-cli/src/main.rs:714:                                        veridian_trace::DeliverySnapshotDto {

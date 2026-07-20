@@ -1,42 +1,33 @@
-# D1 — Final VFS Import/Checkpoint Audit
+# D1 — Final VFS Import/Checkpoint Audit (R2)
 
 ## Result: FAIL
 
-## Evidence
+## R2 Valid Searches
 
-### Search in Target Worktree
+Exact commands (excluding audit docs and build output):
 
-```bash
-find "$WT" -maxdepth 5 -type f \( -iname '*vfs*' -o -iname '*delivery*' -o -iname '*handle*' \) -print
+```
+grep -rn -E 'VfsServer|VfsClient|OfferHandle|ClaimHandle|CancelHandle|ObserveHandleMove|AcknowledgeHandleMove|AcknowledgeHandleClaim|PendingDelivery|ClaimResolving' $WT --include=*.rs
+find $WT -prune .git/target/validation-sandbox -type f ( -iname '*vfs*' -o -iname '*delivery*' -o -iname '*handle*' ) -print
+git log --all --oneline --decorate -- ':(glob)**/*vfs*' ':(glob)**/*VFS*' ':(glob)**/*delivery*'
 ```
 
-Result: **No VFS-related files found**
+Evidence: r2-d1-symbols.raw.log, r2-d1-files.raw.log, r2-d1-history.raw.log, r2-d1-generation.raw.log
 
-### Symbol Search
+## Findings
 
-```bash
-grep -rn 'VfsServer|VfsClient|OfferHandle|ClaimHandle|CancelHandle|PendingDelivery' "$WT" --include="*.rs"
-```
-
-Result: **No VFS symbols found**
-
-### Git History
-
-```bash
-git -C "$WT" log --all --oneline -- '*vfs*' '*VFS*'
-```
-
-Result: **No VFS commits in history**
-
-### Workspace Members
-
-`veridian-vfs-model` is **NOT** in workspace members.
+- No live-VFS source symbols (VfsServer, VfsClient, OfferHandle, ClaimHandle, etc.) found in target source.
+- No committed live-VFS implementation/checkpoint was found.
+- Validation audit documentation matches are not live-VFS source.
+- `generation`/`epoch` matches in kernel/platform code are unrelated VFS evidence (classified separately).
 
 ## Conclusion
 
-The main VeridianOS repository does not contain the final VFS implementation/checkpoint.
-The external VFS mini-project (Stage 7G.R1) is complete but has NOT been integrated.
+```
+no committed live-VFS implementation/checkpoint was found;
+validation audit documentation matches are not live-VFS source.
+```
 
-An external completed sandbox alone is insufficient for D1.
+The external VFS mini-project (Stage 7G.R1) is complete but has NOT been integrated into the main repository. An external completed sandbox alone is insufficient for D1.
 
 ## D1 = FAIL

@@ -1,0 +1,107 @@
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:5://! `published_epoch` and the state with Acquire before consuming that immutable
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:25:    pub topology_epoch: u64,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:26:    pub attempt_epoch: u64,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:105:    published_epoch: AtomicU64,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:106:    observed_epoch: AtomicU64,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:114:            published_epoch: AtomicU64::new(0),
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:115:            observed_epoch: AtomicU64::new(0),
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:126:    pub fn published_epoch(&self) -> u64 {
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:127:        self.published_epoch.load(Ordering::Acquire)
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:130:    pub fn observed_epoch(&self) -> u64 {
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:131:        self.observed_epoch.load(Ordering::Acquire)
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:134:    pub fn next_attempt_epoch(&self) -> Result<u64, SlotError> {
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:135:        self.published_epoch
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:138:            .filter(|epoch| *epoch != 0)
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:170:        self.observed_epoch.store(0, Ordering::Relaxed);
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:171:        self.published_epoch
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:172:            .store(value.attempt_epoch, Ordering::Release);
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:243:        let published = self.published_epoch.load(Ordering::Acquire);
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:245:        if published == 0 || payload.attempt_epoch != published {
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:259:        self.observed_epoch.store(published, Ordering::Release);
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:278:    topology_epoch: u64,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:279:    attempt_epoch: u64,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:291:        topology_epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:292:        attempt_epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:310:    if value.topology_epoch == 0 || value.attempt_epoch == 0 {
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:340:        value.topology_epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/bootstrap_slot.rs:341:        value.attempt_epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:4://! epoch-tagged bootstrap slot; the atomic ready flag remains legacy-only.
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:170:    .quad 0 // topology epoch
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:171:    .quad 0 // attempt epoch
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:969:        let (expected_apic_id, topology_epoch) = {
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:975:                topology.epoch(),
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:979:        let (expected_apic_id, topology_epoch) = (list_apic_id, 1u64);
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:982:        let attempt_epoch = AP_BOOTSTRAP_CONTROL
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:983:            .next_attempt_epoch()
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:984:            .expect("attempt epoch overflow is terminal");
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:986:        let attempt_epoch = 1u64;
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:989:            topology_epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:990:            attempt_epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1011:            "[R02BI2] bootstrap payload validated logical_id={} apic_id={} topology_epoch={} attempt_epoch={} stack_top={:#x} state={:?}",
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1014:            topology_epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1015:            attempt_epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1021:            "[R02BI2] AP attempt published logical_id={} apic_id={} topology_epoch={} attempt_epoch={} state={:?}",
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1024:            topology_epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1025:            attempt_epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1055:                "[R02BI3A] INIT deadline honored clock={} duration_us={} logical_id={} apic_id={} attempt_epoch={} stage=InitSent",
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1060:                attempt_epoch
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1090:                "[R02BI3A] SIPI deadline honored clock={} duration_us={} logical_id={} apic_id={} attempt_epoch={} stage=SipiSent",
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1095:                attempt_epoch
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1140:                    "[R02BI3A] bootstrap timeout classified clock={} logical_id={} apic_id={} attempt_epoch={} stage={} elapsed_us={} deadline_us={}",
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1144:                    attempt_epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1152:                    "[R02BI3A] AP progress deadlines honored clock={} logical_id={} apic_id={} attempt_epoch={} stage=Online",
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1156:                    attempt_epoch
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1213:            if AP_BOOTSTRAP_CONTROL.observed_epoch() != attempt_epoch {
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1215:                panic!("[R02BI2] AP online acknowledgment used stale attempt epoch");
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1219:                "[R02BI2] AP online acknowledged logical_id={} apic_id={} topology_epoch={} attempt_epoch={} state={:?}",
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1222:                topology_epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1223:                attempt_epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1282:    let attempt_epoch = {
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1292:        #[cfg(feature = "r02b-i2-fi-stale-epoch")]
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1294:            payload.attempt_epoch = payload.attempt_epoch.saturating_sub(1);
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1325:            "[R02BI2] trampoline epoch observed logical_id={} apic_id={} attempt_epoch={} state={:?}",
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1328:            payload.attempt_epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1337:            "[R02BI2] AP identity and epoch validated logical_id={} apic_id={} topology_epoch={} attempt_epoch={}",
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1340:            payload.topology_epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1341:            payload.attempt_epoch
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1343:        payload.attempt_epoch
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1414:            "[R02BI2] scheduler-ready published logical_id={} attempt_epoch={} state={:?}",
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp.rs:1416:            attempt_epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:154:    pub topology_epoch: u64,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:258:        epoch: u64,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:266:            topology_epoch: epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:277:    epoch: u64,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:291:        if bsp.logical_id != LogicalCpuId::BSP || bsp.topology_epoch == 0 {
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:299:            if identity.logical_id != logical || identity.topology_epoch != bsp.topology_epoch {
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:304:            epoch: bsp.topology_epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:311:    pub const fn epoch(self) -> u64 {
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:312:        self.epoch
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:376:    topology_epoch: u64,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:381:    if !topology.is_valid() || topology_epoch == 0 || has_duplicate_apic_ids(topology) {
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:419:    plan.select(bsp, LogicalCpuId::BSP, CpuEligibility::Bsp, topology_epoch);
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:450:                topology_epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:536:    pub epoch: u64,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:573:    pub epoch: u64,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:584:        epoch: u64,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:586:        if epoch == 0 {
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:592:            epoch,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:644:    pub fn next_epoch(epoch: u64) -> Result<u64, ModelError> {
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:645:        epoch.checked_add(1).ok_or(ModelError::EpochOverflow)
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/arch/x86_64/smp_bootstrap_model.rs:655:        if ack.epoch != self.epoch {
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/main.rs:535:        "[R02BI1] topology plan validated selected_mask={:#x} topology_epoch={}",
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/main.rs:537:        frozen.epoch()
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/main.rs:542:            "[R02BI1] topology frozen logical_id=0 apic_id={} selected_mask={:#x} topology_epoch={} compatibility={:?}",
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/main.rs:547:            frozen.epoch(),
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/mm/tlb.rs:806:        "[R01D] {} sequence={} shootdown_id={} vspace_id={:#x} generation={} initiator_or_target_cpu={} target_mask={:#x} ack_mask={:#x} va={:#x} op={}",
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/mm/tlb_protocol.rs:34:    pub generation: u64,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/mm/tlb_protocol.rs:76:        generation: u64,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/mm/tlb_protocol.rs:102:            generation,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/sched/scheduler.rs:403:/// Monotonic scheduler epoch used only to bound an in-flight mailbox handoff.
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/sched/scheduler.rs:922:    entry.tcb.migration_generation = entry.tcb.migration_generation.wrapping_add(1);
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/sched/scheduler.rs:923:    let local_sequence = entry.tcb.migration_generation;
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/sched/scheduler.rs:1617:    let migration_epoch = MIGRATION_EPOCH
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/sched/scheduler.rs:1655:    rollback_expired_migrations(migration_epoch);
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/sched/tcb.rs:267:    /// Scheduler epoch by which an admitted remote handoff must be accepted.
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/sched/tcb.rs:272:    /// Monotonic per-TCB generation used to make a late mailbox message stale
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/sched/tcb.rs:274:    pub migration_generation: u64,
+/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-worktree/kernel/src/sched/tcb.rs:339:            migration_generation: 0,

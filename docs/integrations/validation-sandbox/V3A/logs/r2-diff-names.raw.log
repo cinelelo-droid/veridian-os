@@ -1,0 +1,13 @@
+docs/integrations/validation-sandbox/V3A/BASELINE.md
+docs/integrations/validation-sandbox/V3A/EVIDENCE-INDEX.tsv
+docs/integrations/validation-sandbox/V3A/ROOT-TEST-INVENTORY.tsv
+docs/integrations/validation-sandbox/V3A/SUMMARY.md
+docs/integrations/validation-sandbox/V3A/VFS-CHECKPOINT-AUDIT.md
+docs/integrations/validation-sandbox/V3A/VFS-MODEL-METADATA.tsv
+docs/integrations/validation-sandbox/V3A/logs/LOG_HASHES.sha256
+docs/integrations/validation-sandbox/V3A/logs/r1-diff-check-before.exit
+docs/integrations/validation-sandbox/V3A/logs/r1-diff-check-before.raw.log
+docs/integrations/validation-sandbox/V3A/logs/r1-status-before-commit.exit
+docs/integrations/validation-sandbox/V3A/logs/r1-status-before-commit.raw.log
+docs/integrations/validation-sandbox/V3A/logs/r1-v2-cumulative-hash.exit
+docs/integrations/validation-sandbox/V3A/logs/r1-v2-cumulative-hash.raw.log
