@@ -1,0 +1,6 @@
+module	non_test_dependencies	closure_member	note
+error.rs	(none)	yes	self-contained
+types.rs	error	yes	references crate::error
+security.rs	error, types	yes	rights + delivery state machine
+ipc.rs	error, types, security	yes	wire protocol; needs security::VfsRights
+client/server/fd_table/fs_mock/inprocess_transport/memory/mock_transport/mount/namespace/path	(various)	no	not in first slice

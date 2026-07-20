@@ -1,31 +1,34 @@
-# VFS Integration V0.R1 Summary (REPLACES V0)
+# VFS Integration V0.R2 Summary (REPLACES V0.R1)
 
 ## Outcome
 
-- Final Stage 7G.R1 source: RECONSTRUCTED and AUTHENTICATED (base 8babec2 +
-  final patch 8e7cbdc4, byte-for-byte equal to recovered package content).
-- 8babec reclassified as BASE, not final.
-- VFS-1A (final wire/identity/protocol, no-kernel): AUTHORIZED.
-- Later transport/kernel phases: SEPARATELY GATED (not authorized).
-- Validation Plane B: remains BLOCKED (D2-D4 re-audit after D1).
+- Final Stage 7G.R1 Git source is independently reproducible (bundle ab8838c3,
+  clone verifies, fsck clean; commit c04034e, parent 8babec).
+- base + final patch tree EQUALS the source-freeze tree (3a350c5b).
+- Canonical package: original 666cde20 ZIP NOT FOUND; a NEW reconstructed
+  package (f7b2d470) was produced from c04034e and verifies (23/23 bytes).
+- Obsolete 12-opcode docs removed/labelled historical; final docs state
+  18 opcodes + live handle delivery.
+- 1169-test inventory is reproducible (STAGE7G-FINAL-TEST-NAMES.tsv).
+- First-slice feasibility: EXACT EXTRACTION FEASIBLE (4-file closure
+  {error, types, security, ipc} compiles byte-exact; 326 tests pass).
+- VFS-1A = AUTHORIZED (no-kernel). Transport/kernel phases separately gated.
+- Validation Plane B remains BLOCKED until D1-D4 re-audit.
 
-## Key corrected facts
+## Key facts
 
-| Item | V0 (wrong) | V0.R1 (correct) |
-|---|---|---|
-| source | 8babec = final | 8babec = base; final = base+patch |
-| opcodes | 12 (POSIX-only) | 18 (incl. 6 handle-delivery) |
-| tests | 825 | 1169 |
-| handle delivery | absent | present |
-| modified files | - | 8 functional (client/fd_table/inprocess_transport/ipc/lib/mock_transport/security/server) |
-| source-freeze | - | c04034e2 (local provenance commit) |
-
-## ZIP container caveat
-
-Exact ZIP (666cde20…) NOT FOUND; package CONTENT recovered and verified
-byte-for-byte (23/23). Source authenticity rests on that verification.
+| Item | Value |
+|---|---|
+| source-freeze commit | c04034e238a4b1acb800988eaacff9fd91543059 (parent 8babec) |
+| source bundle | ab8838c3… (274,561 B, clone verifies) |
+| base+patch tree | 3a350c5b == c04034e tree |
+| reconstructed package | f7b2d470… (253,172 B, 23 files byte-exact) |
+| opcodes | 18 (incl. handle-delivery 13-18) |
+| tests | 1169 (326 in first-slice closure) |
+| first slice | error/types/security/ipc (byte-exact, compiles, 326 tests) |
+| VFS-1A | AUTHORIZED (no-kernel) |
 
 ## No-go compliance
 
-No source copied to target, no Cargo/kernel/libveridian change, no
-validation-model/root-test/V8 import, VFS-1 not started.
+No production source copied to target; no Cargo/kernel/libveridian/validation/
+V8/hardening change; VFS-1A not started.

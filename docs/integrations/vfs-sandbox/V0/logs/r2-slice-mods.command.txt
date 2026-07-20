@@ -1,0 +1,1 @@
+grep -nE pub\ mod\|\^mod\ \|pub\ use /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed/src/lib.rs
