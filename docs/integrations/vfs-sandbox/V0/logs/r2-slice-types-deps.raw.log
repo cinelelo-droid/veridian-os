@@ -1,0 +1,7 @@
+176:    pub fn validate(&self) -> crate::error::VfsResult<()> {
+178:            return Err(crate::error::VfsError::InvalidReservedField);
+246:    pub fn validate(&self) -> crate::error::VfsResult<()> {
+248:            return Err(crate::error::VfsError::InvalidReservedField);
+667:    pub fn validate(&self) -> crate::error::VfsResult<()> {
+669:            return Err(crate::error::VfsError::InvalidReservedField);
+691:    use super::*;

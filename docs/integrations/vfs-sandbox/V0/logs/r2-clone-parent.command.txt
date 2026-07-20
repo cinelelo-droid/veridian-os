@@ -1,0 +1,1 @@
+git -C /tmp/v0r2-bundle-clone rev-list --parents -n 1 c04034e238a4b1acb800988eaacff9fd91543059
