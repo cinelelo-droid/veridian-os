@@ -1,52 +1,55 @@
-# Canonical Source Decision
+# Canonical Source Decision (V0.R1 — SUPERSEDES V0)
 
-## Outcome: A — Exact clean Git source recovered
+## Outcome: A — Exact final Stage 7G.R1 source reconstructed and authenticated
 
-The expected Stage 7G.R1 final commit object exists and is clean:
-
-```
-path (authoritative worktree) =
-/mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-authoritative
-
-source repository =
-/mnt/c/Users/leo1l/veridian-vfs-proto-sandbox
-
-commit =
-8babec2548a9662358a0795f1be2ffddafffb9c9
-
-parent =
-d98681a1fe956576161b600a0df7943e6f6b8869 (phase-4g-complete)
-
-tag =
-phase-4h-complete
-
-subject =
-phase 4H: add attenuated capability delegation
-```
-
-## Authentication
-
-- The commit object `8babec25…` is present and its full hash matches the
-  expected value exactly.
-- The parent chain is intact (parent = d98681a1, phase-4g-complete).
-- The source repository working tree is DIRTY (5 modified files), so it was
-  NOT used as source. Instead a fresh detached authoritative worktree was
-  created from the clean commit object at
-  `/mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-authoritative`, which is CLEAN.
-- No rejected/dirty descendant is substituted.
-
-## Consequence
+## Base vs Final (critical correction)
 
 ```
-canonical source = exact Git object/worktree
-VFS-1 may be authorized after compatibility audit
+8babec = authenticated clean base
+8babec != final Stage 7G.R1 until the final functional patch is applied
 ```
 
-## Note on the final audit ZIP
+The V0 decision authenticated 8babec25 (phase-4h-complete) as the source. That
+was INCORRECT as the final source — it is only the base. The final Stage 7G.R1
+adds 8 functional source changes, 6 handle-delivery opcodes (12 -> 18), and
+344 tests (825 -> 1169).
 
-The expected final audit ZIP
-(`veridian-vfs-stage7g-r1-documentation-reconciliation-v1-final-audit.zip`,
-expected SHA256 `666cde20…`) was NOT FOUND at the checked locations. An
-extracted audit directory with the same name prefix exists. Because the exact
-Git source was recovered independently, the missing ZIP does not block V0; it
-is recorded as NOT FOUND and not synthesized.
+## Final source reconstruction
+
+```
+base commit            = 8babec2548a9662358a0795f1be2ffddafffb9c9 (phase-4h-complete)
+final patch            = 8e7cbdc4c127e184e83435c525853a293dc852f04bfefd340e95fd361cdc16cf
+patch type             = ordinary diff (no From/Subject), 11 paths, 8 functional
+application            = git apply --index (exit 0, clean)
+reconstruction worktree= /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed
+source-freeze commit   = c04034e238a4b1acb800988eaacff9fd91543059 (local provenance commit, parent 8babec2)
+```
+
+The source-freeze hash is a LOCAL provenance commit; it does not masquerade as
+an upstream historical commit.
+
+## Verification against the final audit package
+
+The exact ZIP container (expected SHA256 666cde20…) was NOT FOUND despite an
+exhaustive SHA256 search. However, the package CONTENT (the extracted audit
+tree at veridian-vfs-stage7g-r1-documentation-reconciliation-v1-final-audit)
+WAS recovered. A deterministic normalized mirror (CRLF->LF) was compared to the
+reconstructed Git tree:
+
+```
+source/build/docs files compared = 23
+match                            = 23
+byte mismatches                  = 0
+missing                          = 0
+extra (recon vs package)         = 0
+(.git worktree-pointer differs — metadata, not package content)
+```
+
+The reconstructed final source is byte-for-byte identical to the recovered
+package content. The final Stage 7G.R1 source is therefore authenticated.
+
+## ZIP container caveat (transparent)
+
+The ZIP container itself (666cde20…) could not be located; only its extracted
+content is available. Source authenticity rests on base+patch reconstruction
+verified byte-for-byte against that recovered content, not on the container.
