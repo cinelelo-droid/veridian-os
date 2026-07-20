@@ -1,0 +1,1 @@
+git -C /tmp/v0r2-bundle-clone fsck --full

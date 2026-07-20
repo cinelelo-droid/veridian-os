@@ -1,0 +1,1 @@
+git write-tree (after git apply --index at 8babec) vs c04034e^{tree}

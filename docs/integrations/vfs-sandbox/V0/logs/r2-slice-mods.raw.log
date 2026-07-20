@@ -1,0 +1,28 @@
+84:pub mod client;
+85:pub mod error;
+86:pub mod fd_table;
+87:pub mod fs_mock;
+88:pub mod inprocess_transport;
+89:pub mod ipc;
+90:pub mod memory;
+91:pub mod mock_transport;
+92:pub mod mount;
+93:pub mod namespace;
+94:pub mod path;
+95:pub mod security;
+96:pub use security::{
+100:pub mod server;
+101:pub mod types;
+107:pub use client::{ClaimedFileDescriptor, HandleMoveStatus, PendingHandleMove, VfsClient};
+108:pub use error::{VfsError, VfsResult, VfsResultCode};
+109:pub use fd_table::FdEntry;
+110:pub use fs_mock::{
+114:pub use inprocess_transport::InProcessVfsTransport;
+115:pub use ipc::{
+125:pub use memory::{MockUserMemory, VFS_MAX_MOCK_MEMORY_REGIONS, VFS_MAX_MOCK_REGION_SIZE};
+126:pub use mock_transport::{MockVfsTransport, VfsTransport};
+127:pub use mount::{FsDriverId, MountFlags, MountId, MountRegistry, MountTable};
+128:pub use namespace::{
+132:pub use path::{normalize_path_bytes, validate_path_ref_meta, NormalizedPath};
+133:pub use server::{
+139:pub use types::{

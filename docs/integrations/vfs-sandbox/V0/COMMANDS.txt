@@ -1,4 +1,4 @@
-# VFS V0.R1 Command Catalogue
+# VFS V0.R2 Command Catalogue
 
 Generated from self-describing *.command.txt files in logs/.
 
@@ -13,6 +13,144 @@ raw: logs/r1-final-patch-sha.raw.log | exit: logs/r1-final-patch-sha.exit = 0
 git apply --index /mnt/c/Users/leo1l/phase-4ic4-stage-7g-r1-documentation-reconciliation-v1-final.patch
 ```
 raw: logs/r1-patch-apply.raw.log | exit: logs/r1-patch-apply.exit = 0
+
+## r2-bundle-clone
+```
+git clone /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-source-freeze.bundle /tmp/v0r2-bundle-clone
+```
+raw: logs/r2-bundle-clone.raw.log | exit: logs/r2-bundle-clone.exit = 0
+
+## r2-bundle-create
+```
+git -C /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed bundle create /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-source-freeze.bundle vfs-stage7g-r1-source-freeze
+```
+raw: logs/r2-bundle-create.raw.log | exit: logs/r2-bundle-create.exit = 0
+
+## r2-bundle-listheads
+```
+git -C /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed bundle list-heads /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-source-freeze.bundle
+```
+raw: logs/r2-bundle-listheads.raw.log | exit: logs/r2-bundle-listheads.exit = 0
+
+## r2-bundle-verify
+```
+git -C /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed bundle verify /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-source-freeze.bundle
+```
+raw: logs/r2-bundle-verify.raw.log | exit: logs/r2-bundle-verify.exit = 0
+
+## r2-clone-fsck
+```
+git -C /tmp/v0r2-bundle-clone fsck --full
+```
+raw: logs/r2-clone-fsck.raw.log | exit: logs/r2-clone-fsck.exit = 0
+
+## r2-clone-parent
+```
+git -C /tmp/v0r2-bundle-clone rev-list --parents -n 1 c04034e238a4b1acb800988eaacff9fd91543059
+```
+raw: logs/r2-clone-parent.raw.log | exit: logs/r2-clone-parent.exit = 0
+
+## r2-clone-revparse
+```
+git -C /tmp/v0r2-bundle-clone rev-parse c04034e238a4b1acb800988eaacff9fd91543059
+```
+raw: logs/r2-clone-revparse.raw.log | exit: logs/r2-clone-revparse.exit = 0
+
+## r2-feas-check
+```
+cargo check
+```
+raw: logs/r2-feas-check.raw.log | exit: logs/r2-feas-check.exit = 0
+
+## r2-feas-clippy-raw
+```
+cargo clippy --all-targets -- -D warnings
+```
+raw: logs/r2-feas-clippy-raw.raw.log | exit: logs/r2-feas-clippy-raw.exit = 101
+
+## r2-feas-clippy
+```
+cargo clippy --all-targets -- -D warnings
+```
+raw: logs/r2-feas-clippy.raw.log | exit: logs/r2-feas-clippy.exit = 0
+
+## r2-feas-fmt
+```
+cargo fmt --check
+```
+raw: logs/r2-feas-fmt.raw.log | exit: logs/r2-feas-fmt.exit = 0
+
+## r2-feas-test
+```
+cargo test
+```
+raw: logs/r2-feas-test.raw.log | exit: logs/r2-feas-test.exit = 0
+
+## r2-freeze-difftree
+```
+git -C /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed diff-tree --root --name-status c04034e238a4b1acb800988eaacff9fd91543059
+```
+raw: logs/r2-freeze-difftree.raw.log | exit: logs/r2-freeze-difftree.exit = 0
+
+## r2-freeze-lstree
+```
+git -C /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed ls-tree -r --full-tree c04034e238a4b1acb800988eaacff9fd91543059
+```
+raw: logs/r2-freeze-lstree.raw.log | exit: logs/r2-freeze-lstree.exit = 0
+
+## r2-freeze-parent
+```
+git -C /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed rev-list --parents -n 1 c04034e238a4b1acb800988eaacff9fd91543059
+```
+raw: logs/r2-freeze-parent.raw.log | exit: logs/r2-freeze-parent.exit = 0
+
+## r2-freeze-revparse
+```
+git -C /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed rev-parse c04034e238a4b1acb800988eaacff9fd91543059
+```
+raw: logs/r2-freeze-revparse.raw.log | exit: logs/r2-freeze-revparse.exit = 0
+
+## r2-freeze-show
+```
+git -C /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed show --no-patch --format=fuller c04034e238a4b1acb800988eaacff9fd91543059
+```
+raw: logs/r2-freeze-show.raw.log | exit: logs/r2-freeze-show.exit = 0
+
+## r2-freeze-status
+```
+git -C /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed status --short
+```
+raw: logs/r2-freeze-status.raw.log | exit: logs/r2-freeze-status.exit = 0
+
+## r2-slice-error-deps
+```
+grep -nE use\ crate::\|use\ super::\|crate::\|super:: /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed/src/error.rs
+```
+raw: logs/r2-slice-error-deps.raw.log | exit: logs/r2-slice-error-deps.exit = 0
+
+## r2-slice-ipc-deps
+```
+grep -nE use\ crate::\|use\ super::\|crate::\|super:: /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed/src/ipc.rs
+```
+raw: logs/r2-slice-ipc-deps.raw.log | exit: logs/r2-slice-ipc-deps.exit = 0
+
+## r2-slice-mods
+```
+grep -nE pub\ mod\|\^mod\ \|pub\ use /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed/src/lib.rs
+```
+raw: logs/r2-slice-mods.raw.log | exit: logs/r2-slice-mods.exit = 0
+
+## r2-slice-types-deps
+```
+grep -nE use\ crate::\|use\ super::\|crate::\|super:: /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed/src/types.rs
+```
+raw: logs/r2-slice-types-deps.raw.log | exit: logs/r2-slice-types-deps.exit = 0
+
+## r2-tree-equality
+```
+git write-tree (after git apply --index at 8babec) vs c04034e^{tree}
+```
+raw: logs/r2-tree-equality.raw.log | exit: logs/r2-tree-equality.exit = 0
 
 ## v0-patch-sha
 ```

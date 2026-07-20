@@ -1,0 +1,1 @@
+git -C /mnt/c/Users/leo1l/veridian-vfs-stage7g-r1-reconstructed status --short
