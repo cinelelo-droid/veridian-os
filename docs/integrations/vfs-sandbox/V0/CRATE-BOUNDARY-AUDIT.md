@@ -39,7 +39,7 @@ crate-internal, only reachable from sibling modules in the same crate.
 | HandleDeliveryMode | 28 | server.rs:1752 |
 | HandleDeliveryState | 56 | server.rs:1749 |
 | HandleDeliveryRecord | 26 | server.rs:1701 |
-| **total** | **115** | — |
+| **total** | **117** | — |
 
 ## Why `#![allow(dead_code)]` is NOT evidence of a valid cross-crate boundary
 

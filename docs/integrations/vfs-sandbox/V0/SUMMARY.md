@@ -4,7 +4,7 @@
 
 - The byte-exact live source is ONE crate. The separate protocol/server split is
   REJECTED: security.rs defines 4 `pub(crate)` handle-delivery items consumed by
-  server.rs at 115 sites; `pub(crate)` cannot cross a crate boundary.
+  server.rs at 117 sites; `pub(crate)` cannot cross a crate boundary.
 - Canonical crate = `crates/veridian-vfs-core` (directory), package name
   `veridian-vfs-proto` (byte-exact-mandated by the lib.rs doctest).
 - Selected layout = Candidate B (staged same-crate). Candidate A (monolithic)
@@ -28,6 +28,6 @@
 | first slice | {error, types, security, ipc} (byte-exact, 326 tests) |
 | full crate | 1169 tests + 1 doctest |
 | opcodes | 18 (Open=1 … AcknowledgeHandleClaim=18) |
-| crate-private consumers | 115 server.rs sites over 4 pub(crate) items |
+| crate-private consumers | 117 server.rs sites over 4 pub(crate) items |
 | selected layout | Candidate B (staged same-crate) |
 | VFS-1A | AUTHORIZED (no-kernel) |
