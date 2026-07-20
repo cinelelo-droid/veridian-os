@@ -1,0 +1,20 @@
+source_concept	source_type_or_api	target_equivalent	status	ownership_boundary	required_conversion	risk	planned_phase
+process ID	ProcessId(u64)	kernel TCB pid	adapter-required	userland<->kernel	map model/live pid to kernel pid	medium	VFS-1
+security-context ID	SecurityContextId	kernel CapType/Capability	adapter-required	userland<->kernel	map VFS security ctx to kernel capability	medium	VFS-1
+rights/capability	CapRights(u32)+rights	kernel CapRights(u32)	compatible	shared	semantic alignment of rights bits	low	VFS-1
+handle ID	VfsHandle/DriverHandle/FD	absent (no VFS fd table)	absent	userland VFS server	introduce VFS fd/handle table	high	VFS-1
+delivery ID	absent (POSIX model)	absent	conflict	model-only	handle-delivery concept not in live source	high	post-D1 (D4)
+request ID	request_id u64 (ipc)	kernel IPC request correlation	compatible	wire protocol	correlate VFS request to IPC message	low	VFS-1
+generation/epoch	epoch (security)	kernel capability epoch	adapter-required	security	map VFS epoch to kernel epoch	medium	VFS-1
+server transport	VfsTransport (abstract)	kernel IPC endpoint	adapter-required	transport adapter	implement VfsTransport over kernel IPC	high	VFS-1
+client transport	VfsTransport (abstract)	kernel IPC endpoint	adapter-required	transport adapter	same as server transport	high	VFS-1
+wire opcode	VfsOpcode (12 ops)	absent	absent	wire protocol	adopt VfsOpcode as VFS wire ABI	low	VFS-1
+error type	VfsError/VfsResultCode	kernel error conventions	adapter-required	error mapping	map VfsError to kernel errno	low	VFS-1
+bounded storage	FsPool/bounded tables	kernel bounded collections	compatible	kernel/user	reuse bounded pool patterns	low	VFS-1
+cleanup	unbind_process/revoke	kernel process cleanup hook	adapter-required	kernel	hook VFS cleanup on process exit	medium	VFS-1
+COPY	absent (POSIX read/write)	model COPY offer	conflict	model<->live	bridge via adapter (D2/D4)	high	post-D1
+MOVE	absent (POSIX rename)	model MOVE offer	conflict	model<->live	bridge via adapter (D2/D4)	high	post-D1
+claim	absent	model claim	conflict	model<->live	bridge via adapter (D2/D4)	high	post-D1
+cancel	absent	model cancel	conflict	model<->live	bridge via adapter (D2/D4)	high	post-D1
+ACK	absent	model acknowledge	conflict	model<->live	bridge via adapter (D2/D4)	high	post-D1
+snapshot/observability	absent (no live snapshot hook)	validation SnapshotDto	absent	validation hook	add observability hook (D3)	high	post-D1
