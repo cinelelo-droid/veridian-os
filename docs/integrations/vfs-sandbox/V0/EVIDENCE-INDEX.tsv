@@ -1,0 +1,4 @@
+path	sha256	kind	command	exit_file	exit_value	claim
+v0-patch-sha.command.txt	4f45474cd4d9b4761bab678790691fb2a9042f9e012d37cfa3ea4a8dcb813baf	command	(self: authoritative argv)	v0-patch-sha.exit	0	argv-authority
+v0-patch-sha.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	v0-patch-sha.command.txt	-	0	exit-code
+v0-patch-sha.raw.log	8d19f650c82f68ac440304561d438fcc457eed3a63b674215d4d9aa514417a53	raw_log	v0-patch-sha.command.txt	v0-patch-sha.exit	0	patch-identity

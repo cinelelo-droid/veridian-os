@@ -1,0 +1,10 @@
+# VFS V0 Command Catalogue
+
+Generated from the self-describing *.command.txt files in logs/.
+
+## v0-patch-sha
+```
+sha256sum /mnt/c/Users/leo1l/phase-4ic4-stage-7g-r1-documentation-reconciliation-v1-final.patch 
+```
+raw: logs/v0-patch-sha.raw.log | exit: logs/v0-patch-sha.exit = 0
+
