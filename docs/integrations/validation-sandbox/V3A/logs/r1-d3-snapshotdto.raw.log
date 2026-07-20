@@ -1,0 +1,21 @@
+45:pub struct SnapshotDto {
+46-    pub processes: Vec<u64>,
+47-    pub contexts: Vec<u64>,
+48-    pub num_handles: usize,
+49-    pub num_deliveries: usize,
+50-    pub next_id: u64,
+51-    // Full VFS state for differential replay per Gate 1/2
+52-    pub process_contexts: std::collections::BTreeMap<u64, u64>,
+53-    pub context_epochs: std::collections::BTreeMap<u64, u64>,
+54-    pub process_creds: std::collections::BTreeMap<u64, u32>,
+55-    pub handles: std::collections::BTreeMap<u64, Vec<HandleSnapshotDto>>,
+56-    pub deliveries: std::collections::BTreeMap<u64, DeliverySnapshotDto>,
+57-}
+58-
+59-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
+60-pub struct HandleSnapshotDto {
+61-    pub handle: u64,
+62-    pub object_id: u64,
+63-    pub rights: u32,
+64-    pub activation: u32,
+65-    pub offset: u64,

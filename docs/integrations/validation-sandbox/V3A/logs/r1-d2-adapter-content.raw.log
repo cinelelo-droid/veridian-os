@@ -1,0 +1,424 @@
+﻿#![no_std]
+#![forbid(unsafe_code)]
+
+extern crate alloc;
+
+use alloc::vec::Vec;
+use core::fmt::Debug;
+use veridian_validation_core::{ActorId, SystemUnderTest};
+
+/// An adapter mapping an abstract `Operation` and `Outcome` to a Real System.
+pub trait SystemAdapter {
+    type ModelOp;
+    type ModelOutcome;
+    type ModelSnapshot;
+    type RealOp;
+    type RealOutcome;
+    type RealSnapshot;
+
+    fn map_operation(&self, op: &Self::ModelOp) -> Self::RealOp;
+    fn map_outcome(&self, real_outcome: Self::RealOutcome) -> Self::ModelOutcome;
+    fn map_snapshot(&self, real_snapshot: Self::RealSnapshot) -> Self::ModelSnapshot;
+    fn ignored_fields(&self) -> Vec<&'static str> {
+        Vec::new()
+    }
+}
+
+/// Adapter Contract: RealVfsAdapter
+///
+/// **Model operation type**: `veridian_vfs_model::VfsOperation`
+/// **Backend**: Interface blocked / not implemented in this sandbox.
+/// **Policy**: ID mapping and ignored fields are documented here only as spec for future adapters.
+/// Current implementation provides no concrete mapping to external systems.
+pub trait RealVfsAdapterContract: SystemAdapter {}
+
+/// Adapter Contract: KernelCapabilityAdapter
+///
+/// **Model operation type**: `AbstractCapabilityOp`
+/// **Backend**: Interface blocked. Documented for future integration only. No C calls or sockets assumed.
+pub trait KernelCapabilityAdapterContract: SystemAdapter {}
+
+/// Adapter Contract: KernelIpcAdapter
+///
+/// **Model operation type**: `AbstractIpcOp`
+/// **Backend**: Interface blocked. No assumptions on sockets or ABI.
+pub trait KernelIpcAdapterContract: SystemAdapter {}
+
+/// Adapter Contract: AllocatorAdapter
+///
+/// **Model operation type**: `AbstractAllocOp`
+/// **Backend**: Interface blocked / not defined here.
+pub trait AllocatorAdapterContract: SystemAdapter {}
+
+/// Adapter Contract: ProcessCleanupAdapter
+///
+/// **Model operation type**: `AbstractCleanupOp`
+/// **Backend**: Interface blocked. Only high-level model cleanup simulated.
+pub trait ProcessCleanupAdapterContract: SystemAdapter {}
+
+/// A diff-tester that runs operations against both a Model and a Real System (via an adapter)
+/// and compares the outcomes and states.
+pub struct DiffTester<Model, Real, Adapter> {
+    pub model: Model,
+    pub real_system: Real,
+    pub adapter: Adapter,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum DiffMismatch<ModelOutcome, ModelSnapshot> {
+    OutcomeMismatch {
+        step: u64,
+        actor: ActorId,
+        expected: ModelOutcome,
+        actual: ModelOutcome,
+    },
+    SnapshotMismatch {
+        step: u64,
+        actor: ActorId,
+        expected: ModelSnapshot,
+        actual: ModelSnapshot,
+    },
+}
+
+impl<Model, Real, Adapter> DiffTester<Model, Real, Adapter>
+where
+    Model: SystemUnderTest,
+    Model::Outcome: PartialEq + Debug,
+    Model::Snapshot: PartialEq + Debug,
+    Real: SystemUnderTest<
+        Operation = Adapter::RealOp,
+        Outcome = Adapter::RealOutcome,
+        Snapshot = Adapter::RealSnapshot,
+    >,
+    Adapter: SystemAdapter<
+        ModelOp = Model::Operation,
+        ModelOutcome = Model::Outcome,
+        ModelSnapshot = Model::Snapshot,
+    >,
+{
+    #[allow(clippy::type_complexity)]
+    pub fn execute_and_compare(
+        &mut self,
+        step: u64,
+        actor: ActorId,
+        operation: &Model::Operation,
+    ) -> Result<(), Vec<DiffMismatch<Model::Outcome, Model::Snapshot>>> {
+        let expected_outcome = self.model.apply(actor.clone(), operation);
+        let expected_snapshot = self.model.snapshot();
+
+        let real_op = self.adapter.map_operation(operation);
+        let real_outcome_raw = self.real_system.apply(actor.clone(), &real_op);
+        let actual_outcome = self.adapter.map_outcome(real_outcome_raw);
+        let real_snapshot_raw = self.real_system.snapshot();
+        let actual_snapshot = self.adapter.map_snapshot(real_snapshot_raw);
+
+        let mut mismatches = Vec::new();
+
+        if expected_outcome != actual_outcome {
+            mismatches.push(DiffMismatch::OutcomeMismatch {
+                step,
+                actor: actor.clone(),
+                expected: expected_outcome,
+                actual: actual_outcome,
+            });
+        }
+
+        if expected_snapshot != actual_snapshot {
+            mismatches.push(DiffMismatch::SnapshotMismatch {
+                step,
+                actor,
+                expected: expected_snapshot,
+                actual: actual_snapshot,
+            });
+        }
+
+        if mismatches.is_empty() {
+            Ok(())
+        } else {
+            Err(mismatches)
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Clone, PartialEq, Eq, Debug)]
+    struct MockOp(u32);
+    #[derive(Clone, PartialEq, Eq, Debug)]
+    struct MockOutcome(u32);
+    #[derive(Clone, PartialEq, Eq, Debug)]
+    struct MockSnapshot {
+        a: u32,
+        b: u32,
+    }
+
+    struct MockModel {
+        state: MockSnapshot,
+    }
+    impl SystemUnderTest for MockModel {
+        type Operation = MockOp;
+        type Outcome = MockOutcome;
+        type Snapshot = MockSnapshot;
+
+        fn is_success(_outcome: &Self::Outcome) -> bool {
+            true
+        }
+
+        fn apply(&mut self, _actor: ActorId, operation: &Self::Operation) -> Self::Outcome {
+            self.state.a += operation.0;
+            self.state.b += operation.0;
+            MockOutcome(operation.0)
+        }
+
+        fn snapshot(&self) -> Self::Snapshot {
+            self.state.clone()
+        }
+    }
+
+    struct MockReal {
+        real_a: u64,
+        real_b: u64,
+    }
+    impl SystemUnderTest for MockReal {
+        type Operation = u64;
+        type Outcome = u64;
+        type Snapshot = (u64, u64);
+
+        fn is_success(_outcome: &Self::Outcome) -> bool {
+            true
+        }
+
+        fn apply(&mut self, _actor: ActorId, op: &Self::Operation) -> Self::Outcome {
+            self.real_a += op;
+            self.real_b = self.real_a;
+            self.real_a
+        }
+
+        fn snapshot(&self) -> Self::Snapshot {
+            (self.real_a, self.real_b)
+        }
+    }
+
+    struct MockAdapter;
+    impl SystemAdapter for MockAdapter {
+        type ModelOp = MockOp;
+        type ModelOutcome = MockOutcome;
+        type ModelSnapshot = MockSnapshot;
+        type RealOp = u64;
+        type RealOutcome = u64;
+        type RealSnapshot = (u64, u64);
+
+        fn map_operation(&self, op: &Self::ModelOp) -> Self::RealOp {
+            op.0 as u64
+        }
+
+        fn map_outcome(&self, real_outcome: Self::RealOutcome) -> Self::ModelOutcome {
+            MockOutcome(real_outcome as u32)
+        }
+
+        fn map_snapshot(&self, real_snapshot: Self::RealSnapshot) -> Self::ModelSnapshot {
+            // ID normalization implicit here, map from u64 to u32
+            // Internal ordering is stable
+            MockSnapshot {
+                a: real_snapshot.0 as u32,
+                b: real_snapshot.1 as u32,
+            }
+        }
+    }
+
+    #[test]
+    fn test_diff_tester_success() {
+        let mut tester = DiffTester {
+            model: MockModel {
+                state: MockSnapshot { a: 0, b: 0 },
+            },
+            real_system: MockReal {
+                real_a: 0,
+                real_b: 0,
+            },
+            adapter: MockAdapter,
+        };
+
+        let op = MockOp(5);
+        let actor = ActorId(1);
+        let result = tester.execute_and_compare(1, actor, &op);
+        assert!(result.is_ok());
+    }
+
+    #[test]
+    fn test_diff_tester_pure_outcome_mismatch() {
+        let mut _tester = DiffTester {
+            model: MockModel {
+                state: MockSnapshot { a: 0, b: 0 },
+            },
+            // Pure outcome mismatch: state updates identically, but outcome differs
+            real_system: MockReal {
+                real_a: 0,
+                real_b: 0,
+            },
+            adapter: MockAdapter,
+        };
+
+        let op = MockOp(5);
+        let actor = ActorId(1);
+        // By changing map_outcome we fake pure outcome mismatch
+        struct BadOutcomeAdapter;
+        impl SystemAdapter for BadOutcomeAdapter {
+            type ModelOp = MockOp;
+            type ModelOutcome = MockOutcome;
+            type ModelSnapshot = MockSnapshot;
+            type RealOp = u64;
+            type RealOutcome = u64;
+            type RealSnapshot = (u64, u64);
+
+            fn map_operation(&self, op: &Self::ModelOp) -> Self::RealOp {
+                op.0 as u64
+            }
+            fn map_outcome(&self, real_outcome: Self::RealOutcome) -> Self::ModelOutcome {
+                MockOutcome(real_outcome as u32 + 10)
+            }
+            fn map_snapshot(&self, real_snapshot: Self::RealSnapshot) -> Self::ModelSnapshot {
+                MockSnapshot {
+                    a: real_snapshot.0 as u32,
+                    b: real_snapshot.1 as u32,
+                }
+            }
+        }
+
+        let mut tester = DiffTester {
+            model: MockModel {
+                state: MockSnapshot { a: 0, b: 0 },
+            },
+            real_system: MockReal {
+                real_a: 0,
+                real_b: 0,
+            },
+            adapter: BadOutcomeAdapter,
+        };
+
+        let result = tester.execute_and_compare(2, actor.clone(), &op);
+        let errs = result.unwrap_err();
+        assert_eq!(errs.len(), 1);
+        assert!(matches!(errs[0], DiffMismatch::OutcomeMismatch { .. }));
+    }
+
+    #[test]
+    fn test_diff_tester_pure_snapshot_mismatch() {
+        let op = MockOp(5);
+        let actor = ActorId(1);
+        // Fake pure snapshot mismatch
+        struct BadSnapshotAdapter;
+        impl SystemAdapter for BadSnapshotAdapter {
+            type ModelOp = MockOp;
+            type ModelOutcome = MockOutcome;
+            type ModelSnapshot = MockSnapshot;
+            type RealOp = u64;
+            type RealOutcome = u64;
+            type RealSnapshot = (u64, u64);
+
+            fn map_operation(&self, op: &Self::ModelOp) -> Self::RealOp {
+                op.0 as u64
+            }
+            fn map_outcome(&self, real_outcome: Self::RealOutcome) -> Self::ModelOutcome {
+                MockOutcome(real_outcome as u32)
+            }
+            fn map_snapshot(&self, real_snapshot: Self::RealSnapshot) -> Self::ModelSnapshot {
+                MockSnapshot {
+                    a: real_snapshot.0 as u32 + 10,
+                    b: real_snapshot.1 as u32,
+                }
+            }
+        }
+
+        let mut tester = DiffTester {
+            model: MockModel {
+                state: MockSnapshot { a: 0, b: 0 },
+            },
+            real_system: MockReal {
+                real_a: 0,
+                real_b: 0,
+            },
+            adapter: BadSnapshotAdapter,
+        };
+
+        let result = tester.execute_and_compare(2, actor.clone(), &op);
+        let errs = result.unwrap_err();
+        assert_eq!(errs.len(), 1);
+        assert!(matches!(errs[0], DiffMismatch::SnapshotMismatch { .. }));
+    }
+
+    #[test]
+    fn test_diff_tester_simultaneous_mismatch() {
+        let mut tester = DiffTester {
+            model: MockModel {
+                state: MockSnapshot { a: 0, b: 0 },
+            },
+            real_system: MockReal {
+                real_a: 1,
+                real_b: 0,
+            },
+            adapter: MockAdapter,
+        };
+
+        let op = MockOp(5);
+        let actor = ActorId(1);
+        let result = tester.execute_and_compare(2, actor.clone(), &op);
+        let errs = result.unwrap_err();
+        assert_eq!(errs.len(), 2); // Both outcome and snapshot will mismatch here
+
+        let mut has_outcome_mismatch = false;
+        let mut has_snapshot_mismatch = false;
+
+        for err in errs {
+            match err {
+                DiffMismatch::OutcomeMismatch {
+                    step,
+                    actor: a,
+                    expected,
+                    actual,
+                } => {
+                    assert_eq!(step, 2);
+                    assert_eq!(&a, &actor);
+                    assert_eq!(expected, MockOutcome(5));
+                    assert_eq!(actual, MockOutcome(6));
+                    has_outcome_mismatch = true;
+                }
+                DiffMismatch::SnapshotMismatch {
+                    step,
+                    actor: a,
+                    expected,
+                    actual,
+                } => {
+                    assert_eq!(step, 2);
+                    assert_eq!(&a, &actor);
+                    assert_eq!(expected, MockSnapshot { a: 5, b: 5 });
+                    assert_eq!(actual, MockSnapshot { a: 6, b: 6 });
+                    has_snapshot_mismatch = true;
+                }
+            }
+        }
+
+        assert!(
+            has_outcome_mismatch && has_snapshot_mismatch,
+            "Should report simultaneous mismatch"
+        );
+    }
+
+    #[test]
+    fn test_id_normalization_and_ignored_ordering() {
+        // Mapped types transparently tested in the trait implementation map_snapshot
+        let adapter = MockAdapter;
+        let mapped = adapter.map_snapshot((100, 200));
+        assert_eq!(mapped.a, 100);
+        assert_eq!(mapped.b, 200);
+        assert_eq!(adapter.ignored_fields().len(), 0);
+        // Testing canonical ordering concept
+        let mapped2 = adapter.map_snapshot((100, 200));
+        assert_eq!(
+            mapped, mapped2,
+            "Canonical ordering and normalization should be deterministic"
+        );
+    }
+}

@@ -1,0 +1,33 @@
+ M docs/integrations/validation-sandbox/V3A/EVIDENCE-INDEX.tsv
+ M docs/integrations/validation-sandbox/V3A/PLANE-B-DECISION.md
+ M docs/integrations/validation-sandbox/V3A/SOURCE-INVENTORY.md
+ M docs/integrations/validation-sandbox/V3A/SUMMARY.md
+ M docs/integrations/validation-sandbox/V3A/logs/LOG_HASHES.sha256
+?? docs/integrations/validation-sandbox/V3A/ROOT-TEST-INVENTORY.tsv
+?? docs/integrations/validation-sandbox/V3A/ROOT-TESTS-GIT-BLOBS.txt
+?? docs/integrations/validation-sandbox/V3A/ROOT-TESTS.sha256
+?? docs/integrations/validation-sandbox/V3A/VFS-MODEL-FILES.sha256
+?? docs/integrations/validation-sandbox/V3A/VFS-MODEL-GIT-BLOBS.txt
+?? docs/integrations/validation-sandbox/V3A/VFS-MODEL-METADATA.tsv
+?? docs/integrations/validation-sandbox/V3A/logs/r1-cargo-config-delta.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-d1-files.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-d1-history.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-d1-members.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-d1-symbols.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-d2-adapter-blob.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-d2-adapter-content.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-d2-adapter-hash.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-d3-schema-blob.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-d3-schema-hash.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-d3-snapshotdto.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-d4-idtypes.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-d4-mapping.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-diff-check-before.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-external-vfs-reference.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-fault-injection-diff.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-head.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-state-machine-diff.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-status-before.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-trace-diff.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-v2-cumulative-hash.exit
+?? docs/integrations/validation-sandbox/V3A/logs/r1-validation-core-diff.exit

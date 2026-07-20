@@ -1,4 +1,4 @@
-# V3A Summary
+# V3A Summary (R1 Reconciled)
 
 ## Phase
 
@@ -19,36 +19,42 @@ All four activation conditions (D1-D4) FAIL.
 | D3: Normalised snapshot contract | FAIL |
 | D4: ID mapping contract | FAIL |
 
-## Key Findings
+## Key Findings (R1 Corrected)
 
-1. **No VFS in main repo**: The completed external VFS mini-project (Stage 7G.R1) has NOT been integrated into the main VeridianOS repository.
+1. **No live VFS in main repo**: No VFS files, symbols, or history found. The external VFS mini-project (Stage 7G.R1) is complete but NOT integrated.
 
-2. **Placeholder adapter**: `RealVfsAdapterContract` is a marker trait with no method surface.
+2. **Placeholder adapter**: `RealVfsAdapterContract` is a marker trait (blob 49ae52c8, SHA256 61b213da...).
 
-3. **Trace DTO only**: `SnapshotDto` is a trace serialization DTO, not a live VFS normalisation contract.
+3. **Trace DTO only**: `SnapshotDto` (blob 328bd4d3, SHA256 130edff7...) is a serialization DTO, not a live VFS normalisation contract.
 
-4. **No ID mapping**: No contract exists for mapping validation-model IDs to live VFS IDs.
+4. **No ID mapping**: No model/live ID mapping contract exists.
 
-## Canonical vfs-model
+## Canonical vfs-model (CORRECTED)
 
+- **Boundary: no_std + alloc** (NOT std)
 - 8 files audited (not imported)
+- 1 unit test: tests::test_vfs_model_runner
 - Dependencies: validation-core, state-machine, fault-injection, serde
-- std crate (uses serde derive)
 
-## Root Tests
+## Root Tests (CORRECTED)
 
-- 6 tests audited (not imported)
-- All import veridian_vfs_model
-- 2 tests (replay, shrinking) also require veridian_validation_cli
+- **6 root test files**
+- **52 root #[test] functions**
 - 3 locked tests: fault_rollback, replay, shrinking
+- All import vfs-model; replay/shrinking also require validation-cli
 
-## Next Steps
+## External VFS Reference
 
-V3 implementation is NOT authorized. Prerequisite work required:
-1. Integrate VFS mini-project into main repo (D1)
-2. Define exact RealVfsAdapter contract (D2)
-3. Define normalised snapshot contract (D3)
-4. Define ID mapping contract (D4)
+- Patch: FOUND (SHA256 8e7cbdc4... matches expected)
+- ZIP: NOT FOUND
+
+## Correct Prerequisite Sequence
+
+1. D1: Integrate live VFS Stage 7G.R1 into main repo
+2. D2: Define adapter contract against live API
+3. D3: Define normalized live snapshot contract
+4. D4: Define model/live ID mapping contract
+5. Then: V3 implementation/import
 
 ## V3 Status
 

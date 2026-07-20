@@ -1,9 +1,59 @@
 path	sha256	kind	command	exit_file	exit_value	decision_condition
+r1-cargo-config-delta.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	
+r1-cargo-config-delta.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	V2 prerequisite	r1-cargo-config-delta.exit	0	baseline
+r1-d1-files.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	baseline
+r1-d1-files.raw.log	6787e41ce983611f9c8c170c2e9b99dbf3d2d0efe9f21314f606832fb8141396	raw_log	D1 search (see COMMANDS.txt)	r1-d1-files.exit	0	D1
+r1-d1-history.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	D1
+r1-d1-history.raw.log	bee3d2d838a6196b9f7b1dd09463ed0a00234874e755a488b4c9320d00621f75	raw_log	D1 search (see COMMANDS.txt)	r1-d1-history.exit	0	D1
+r1-d1-members.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	D1
+r1-d1-members.raw.log	88cc1227c9fc1b949be8da12a608c2d5c145090f0fa56a20086d429fcd5b6121	raw_log	D1 search (see COMMANDS.txt)	r1-d1-members.exit	0	D1
+r1-d1-symbols.exit	4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865	exit			1	D1
+r1-d1-symbols.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	D1 search (see COMMANDS.txt)	r1-d1-symbols.exit	1	D1
+r1-d2-adapter-blob.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	D1
+r1-d2-adapter-blob.raw.log	f5469f586944e0b445f275e92f31dc8dce473cff25ed6236f67593d2e40a0438	raw_log	D2 provenance capture	r1-d2-adapter-blob.exit	0	D2
+r1-d2-adapter-content.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	D2
+r1-d2-adapter-content.raw.log	61b213da9b4a910cf209cef9e3a1e399f30bb9490355b71b6f26a85cfbc4bb58	raw_log	D2 provenance capture	r1-d2-adapter-content.exit	0	D2
+r1-d2-adapter-hash.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	D2
+r1-d2-adapter-hash.raw.log	9e947b7a21046195283b050bcb8097b8bbce26606707fcb8520b2f6a16add634	raw_log	D2 provenance capture	r1-d2-adapter-hash.exit	0	D2
+r1-d3-schema-blob.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	D2
+r1-d3-schema-blob.raw.log	c9240238e92f81d1e3e1ced9ba58d9443ae2e0b6669c0763873b0bb643bd8e3b	raw_log	D3 provenance capture	r1-d3-schema-blob.exit	0	D3
+r1-d3-schema-hash.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	D3
+r1-d3-schema-hash.raw.log	fb22cc18b8e632fb681151c181f98024488f915c1fafd295996c783bf59b7d36	raw_log	D3 provenance capture	r1-d3-schema-hash.exit	0	D3
+r1-d3-snapshotdto.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	D3
+r1-d3-snapshotdto.raw.log	c64a7585d682a01e049d83284c5a431fadb9e598f818fff8b3eb0d6ff226b2cc	raw_log	D3 provenance capture	r1-d3-snapshotdto.exit	0	D3
+r1-d4-idtypes.exit	4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865	exit			1	D3
+r1-d4-idtypes.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	D4 search	r1-d4-idtypes.exit	1	D4
+r1-d4-mapping.exit	4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865	exit			1	D4
+r1-d4-mapping.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	D4 search	r1-d4-mapping.exit	1	D4
+r1-external-vfs-reference.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	D4
+r1-external-vfs-reference.raw.log	a3198f3c8e464f9d1268affdffa704421021fe0a6243fc4a04b9f5ed47e331ca	raw_log	external reference check	r1-external-vfs-reference.exit	0	D1
+r1-fault-injection-diff.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	D1
+r1-fault-injection-diff.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	V2 prerequisite	r1-fault-injection-diff.exit	0	baseline
+r1-head.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	baseline
+r1-head.raw.log	4ac3117bdb51e6915da7e6c1627aba33d4d06975c646ce8a3d9d62c821919791	raw_log	baseline capture	r1-head.exit	0	baseline
+r1-state-machine-diff.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	baseline
+r1-state-machine-diff.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	V2 prerequisite	r1-state-machine-diff.exit	0	baseline
+r1-status-before.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	baseline
+r1-status-before.raw.log	0138b4a4b8b658c1d3ef569b761a5f73319d16c4ac266009dc980e10e3115e4b	raw_log	baseline capture	r1-status-before.exit	0	baseline
+r1-trace-diff.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	baseline
+r1-trace-diff.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	V2 prerequisite	r1-trace-diff.exit	0	baseline
+r1-v2-cumulative-hash.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	baseline
+r1-v2-cumulative-hash.raw.log	39a8f9ef0e9ded01cc08e391d21f1328704b69da1e98c9d943efbc88e4c3eb0f	raw_log	V2 prerequisite	r1-v2-cumulative-hash.exit	0	baseline
+r1-validation-core-diff.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	baseline
+r1-validation-core-diff.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	V2 prerequisite	r1-validation-core-diff.exit	0	baseline
+v3a-head.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	baseline
 v3a-head.raw.log	8328c60f063c0a1850fbe1f3840c07c055d5b3bb95c47e317650e266b035bb5b	raw_log	see COMMANDS.txt	v3a-head.exit	0	baseline
+v3a-root-tests.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	baseline
 v3a-root-tests.raw.log	1de6690db6415978e15d7bb9db39b76939b18c5b45a29cd7c8604708cee8ab57	raw_log	see COMMANDS.txt	v3a-root-tests.exit	0	baseline
+v3a-src-head.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	baseline
 v3a-src-head.raw.log	6f096f92b3e0fd2aa10f181d7f52f76b7e21b7ed04dbb62a2fca089c2bea0b9d	raw_log	see COMMANDS.txt	v3a-src-head.exit	0	baseline
+v3a-status.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	baseline
 v3a-status.raw.log	fd7a06dae0fad1a4bd9dff671ab475595371d6bf794c65faab70e2b7f2c1eee3	raw_log	see COMMANDS.txt	v3a-status.exit	0	baseline
-v3a-vfs-files.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	see COMMANDS.txt	v3a-vfs-files.exit	0	D1
-v3a-vfs-history.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	see COMMANDS.txt	v3a-vfs-history.exit	0	D1
+v3a-vfs-files.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	baseline
+v3a-vfs-files.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	see COMMANDS.txt	v3a-vfs-files.exit	0	baseline
+v3a-vfs-history.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	baseline
+v3a-vfs-history.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	see COMMANDS.txt	v3a-vfs-history.exit	0	baseline
+v3a-vfs-model-files.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit			0	baseline
 v3a-vfs-model-files.raw.log	ff7049153c10a5cbb23ff67ef8cc6ee47ef13c621493ff965a307163174a89e1	raw_log	see COMMANDS.txt	v3a-vfs-model-files.exit	0	baseline
-v3a-vfs-symbols.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	see COMMANDS.txt	v3a-vfs-symbols.exit	1	D1
+v3a-vfs-symbols.exit	4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865	exit			1	baseline
+v3a-vfs-symbols.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	see COMMANDS.txt	v3a-vfs-symbols.exit	1	baseline
