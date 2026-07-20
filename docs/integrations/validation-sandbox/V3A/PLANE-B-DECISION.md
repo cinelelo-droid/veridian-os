@@ -1,48 +1,39 @@
-# Plane-B Activation Decision
+# Plane-B Activation Decision (R3 Final)
 
-## Decision Table
+## Decision Table (cites R3 evidence)
 
-| Condition | Result | Evidence | Remaining Gap | Owner/Next Phase |
-|---|---|---|---|---|
-| D1: Final VFS checkpoint | **FAIL** | VFS-CHECKPOINT-AUDIT.md, r1-d1-*.raw.log | Live VFS not integrated into main repo | VFS integration phase |
-| D2: RealVfsAdapter contract | **FAIL** | REAL-VFS-ADAPTER-CONTRACT.md, r1-d2-*.raw.log | Marker trait only, no live-VFS semantics | Contract definition (after D1) |
-| D3: Normalised snapshot contract | **FAIL** | NORMALISED-SNAPSHOT-CONTRACT.md, r1-d3-*.raw.log | SnapshotDto is serialization DTO, not live contract | Contract definition (after D1) |
-| D4: ID mapping contract | **FAIL** | ID-MAPPING-CONTRACT.md, r1-d4-*.raw.log | No model/live mapping contract | Contract definition (after D1) |
+| Condition | Result | R3 Evidence |
+|---|---|---|
+| D1: Final VFS checkpoint | **FAIL** | D1-RESULTS.tsv, logs/r3-d1-*.command.txt/.raw.log/.exit |
+| D2: RealVfsAdapter contract | **FAIL** | logs/r3-d2-*.command.txt/.raw.log/.exit |
+| D3: Normalised snapshot contract | **FAIL** | logs/r3-d3-*.command.txt/.raw.log/.exit |
+| D4: ID mapping contract | **FAIL** | D4-RESULTS.tsv, logs/r3-d4-*.command.txt/.raw.log/.exit |
 
 ## Final Decision
 
 ```
+D1 = FAIL
+D2 = FAIL
+D3 = FAIL
+D4 = FAIL
+
 Plane B = BLOCKED
-V3 implementation not authorized
+V3 implementation = NOT AUTHORIZED
 ```
 
-## Prerequisite Handoff (Corrected)
+## Correct Prerequisite Order
 
-The correct sequence to unblock Plane B:
+```
+integrate live VFS Stage 7G.R1
+define adapter contract
+define normalized live snapshot
+define ID mapping
+then begin V3 implementation
+```
 
-1. **D1 — Live VFS Integration**
-   - Integrate the completed live VFS Stage 7G.R1 implementation into a main VeridianOS integration branch
-   - Preserve server/client/wire/handle-delivery behavior
-   - Establish a committed checkpoint
-
-2. **D2 — Adapter Contract Against Live API**
-   - Define exact RealVfsAdapter contract against the live VFS API
-   - Cover all 12 semantic surface elements
-
-3. **D3 — Normalized Live Snapshot Contract**
-   - Define normalized snapshot contract for live VFS state
-   - Distinguish from serialization DTO and model snapshot
-
-4. **D4 — Model/Live ID Mapping Contract**
-   - Define ID mapping contract between validation-model and live VFS
-   - Cover all 9 ID classes with explicit rules
-
-5. **Then: V3 Implementation/Import**
-   - Only after D1-D4 all pass
-
-## Important Correction
-
-D1 refers to **live VFS integration** (server/client/wire/handle-delivery), NOT to importing veridian-vfs-model. The vfs-model is a validation model, not the live VFS implementation.
+D1 is satisfied only by integrating the live VFS Stage 7G.R1 implementation
+into a main VeridianOS integration branch. Importing `veridian-vfs-model`
+does NOT satisfy D1.
 
 ## V3 Implementation Status
 

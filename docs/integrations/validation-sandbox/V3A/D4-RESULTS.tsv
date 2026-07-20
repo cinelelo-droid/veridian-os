@@ -1,0 +1,5 @@
+evidence_path	match_path	symbol_or_excerpt	classification	live_mapping_contract	reason
+logs/r3-d4-target.raw.log	(no matches; exit 1)	-	none	NO	No IdMapping/IdMap/map_*_id/model_to_real/real_to_model/normalize_id/canonical_id in target source
+logs/r3-d4-canonical.raw.log	crates/veridian-vfs-model/src/entities.rs	ProcessId(pub u64)	model-internal typed ID	NO	Newtype wrapper inside the model; no mapping to a live VFS ID
+logs/r3-d4-canonical.raw.log	crates/veridian-vfs-model/src/entities.rs	SecurityContextId(pub u64)	model-internal typed ID	NO	Newtype wrapper inside the model; no mapping to a live VFS ID
+logs/r3-d4-canonical.raw.log	crates/veridian-vfs-model/src/entities.rs	HandleDeliveryId(pub u64)	model-internal typed ID	NO	Newtype wrapper inside the model; no mapping to a live VFS ID

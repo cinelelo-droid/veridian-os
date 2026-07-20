@@ -1,47 +1,29 @@
-# D4 — ID Mapping Contract Audit
+# D4 — ID Mapping Contract Audit (R3 Final)
 
 ## Result: FAIL
 
-## Evidence
+## R3 Evidence (self-describing command triplets)
 
-### Search Results
+| Evidence | Command file | Raw log | Exit |
+|---|---|---|---|
+| Target search | logs/r3-d4-target.command.txt | logs/r3-d4-target.raw.log | 1 (no matches) |
+| Canonical search | logs/r3-d4-canonical.command.txt | logs/r3-d4-canonical.raw.log | 0 |
 
-```bash
-grep -rn 'IdMapping|id.*mapping|map.*id' "$WT" --include="*.rs"
-```
+Classification: D4-RESULTS.tsv
 
-Result: Only unrelated memory mapping code found (bootloader paging, init frame mapping).
+## Findings
 
-**No validation-model to live-VFS ID mapping contract found.**
-
-### Required ID Classes (Missing)
-
-- [ ] process/actor IDs
-- [ ] security-context IDs
-- [ ] file/object IDs
-- [ ] open-file-description IDs
-- [ ] handle/descriptor IDs
-- [ ] delivery IDs
-- [ ] request IDs
-- [ ] generation/epoch IDs
-- [ ] fault-point IDs
-
-### Required Per-Class Rules (Missing)
-
-- [ ] source domain
-- [ ] target domain
-- [ ] creation/allocation rule
-- [ ] lifetime
-- [ ] reuse rule
-- [ ] generation/stale protection
-- [ ] collision rule
-- [ ] canonical serialization
-- [ ] error on missing/stale mapping
+- No IdMapping/IdMap/map_*_id/model_to_real/real_to_model/normalize_id/
+  canonical_id symbols in the target source.
+- The canonical veridian-vfs-model defines model-internal typed IDs
+  (ProcessId, SecurityContextId, HandleDeliveryId) as newtype wrappers.
+- No mapping between model IDs and live VFS IDs exists.
 
 ## Conclusion
 
-No ID mapping contract exists between validation-model IDs and live VFS IDs.
-
-An ad-hoc cast or positional index assumption is insufficient for D4.
+```
+model-internal ID types exist;
+no complete deterministic model/live mapping contract exists.
+```
 
 ## D4 = FAIL

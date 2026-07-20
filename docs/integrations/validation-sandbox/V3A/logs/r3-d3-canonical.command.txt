@@ -1,0 +1,1 @@
+grep -rn -e SnapshotDto -e HandleSnapshotDto -e DeliverySnapshotDto -e NormalisedSnapshot -e NormalizedSnapshot --include=\*.rs /mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates

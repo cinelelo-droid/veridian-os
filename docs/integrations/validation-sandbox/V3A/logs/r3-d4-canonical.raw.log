@@ -1,0 +1,73 @@
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/entities.rs:5:pub struct ProcessId(pub u64);
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/entities.rs:11:pub struct SecurityContextId(pub u64);
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/entities.rs:27:pub struct HandleDeliveryId(pub u64);
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/entities.rs:97:    pub delivery_id: HandleDeliveryId,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/entities.rs:100:    pub source_pid: ProcessId,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/entities.rs:101:    pub target_pid: ProcessId,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/entities.rs:104:    pub source_context_id: SecurityContextId,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/entities.rs:106:    pub target_context_id: SecurityContextId,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/invariants.rs:308:                if d.source_context_id != SecurityContextId(0)
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/invariants.rs:319:                if d.target_context_id != SecurityContextId(0)
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/operations.rs:5:    SetupProcess(ProcessId),
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/operations.rs:6:    CleanupProcess(ProcessId),
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/operations.rs:7:    SetupSecurityContext(SecurityContextId),
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/operations.rs:8:    RemoveSecurityContext(SecurityContextId),
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/operations.rs:11:        process: ProcessId,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/operations.rs:17:        source: ProcessId,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/operations.rs:18:        target: ProcessId,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/operations.rs:23:        source: ProcessId,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/operations.rs:24:        target: ProcessId,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/operations.rs:29:        process: ProcessId,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/operations.rs:30:        delivery_id: HandleDeliveryId,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/operations.rs:33:        process: ProcessId,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/operations.rs:34:        delivery_id: HandleDeliveryId,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/operations.rs:38:        process: ProcessId,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/operations.rs:39:        context: SecurityContextId,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/operations.rs:42:        process: ProcessId,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/operations.rs:46:        context: SecurityContextId,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/operations.rs:53:    DeliveryCreated(HandleDeliveryId),
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/reference.rs:25:                    let default_ctx = SecurityContextId(0);
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/reference.rs:123:            let did = HandleDeliveryId(state.next_delivery_id);
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/reference.rs:150:                .unwrap_or(SecurityContextId(0));
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/reference.rs:155:                .unwrap_or(SecurityContextId(0));
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/reference.rs:244:            let did = HandleDeliveryId(state.next_delivery_id);
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/reference.rs:270:                .unwrap_or(SecurityContextId(0));
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/reference.rs:275:                .unwrap_or(SecurityContextId(0));
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/reference.rs:446:                    *c = SecurityContextId(0); // or mark revoked
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/reference.rs:512:        let p1 = ProcessId(1);
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/reference.rs:513:        let p2 = ProcessId(2);
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/reference.rs:519:        let sc1 = SecurityContextId(1);
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/reference.rs:522:        if sc1 != SecurityContextId(0)
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/state.rs:9:    pub processes: Vec<ProcessId>,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/state.rs:10:    pub contexts: Vec<SecurityContextId>,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/state.rs:11:    pub process_handles: BTreeMap<ProcessId, Vec<HandleEntry>>,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/state.rs:12:    pub deliveries: BTreeMap<HandleDeliveryId, HandleDeliveryRecord>,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/state.rs:15:    pub process_contexts: BTreeMap<ProcessId, SecurityContextId>,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/state.rs:16:    pub context_epochs: BTreeMap<SecurityContextId, SecurityEpoch>,
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/state.rs:17:    pub process_creds: BTreeMap<ProcessId, VfsRights>, // includes DELEGATE/RECEIVE flags for processes
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:20:                    let default_ctx = SecurityContextId(0);
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:109:            let did = HandleDeliveryId(state.next_delivery_id);
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:134:                .unwrap_or(SecurityContextId(0));
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:139:                .unwrap_or(SecurityContextId(0));
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:227:            let did = HandleDeliveryId(state.next_delivery_id);
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:252:                .unwrap_or(SecurityContextId(0));
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:257:                .unwrap_or(SecurityContextId(0));
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:419:                    *c = SecurityContextId(0);
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:493:                if fault_ctrl.check(veridian_fault_injection::FaultPointId::pre_commit($name))
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:503:                if fault_ctrl.check(veridian_fault_injection::FaultPointId::post_commit($name))
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:562:                let did = HandleDeliveryId(state.next_delivery_id);
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:565:                if fault_ctrl.check(veridian_fault_injection::FaultPointId::pre_commit(
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:572:                if fault_ctrl.check(veridian_fault_injection::FaultPointId::pre_commit(
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:598:                if fault_ctrl.check(veridian_fault_injection::FaultPointId::pre_commit(
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:608:                if fault_ctrl.check(veridian_fault_injection::FaultPointId::pre_commit(
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:623:                    .unwrap_or(SecurityContextId(0));
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:628:                    .unwrap_or(SecurityContextId(0));
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:722:                let did = HandleDeliveryId(state.next_delivery_id);
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:725:                if fault_ctrl.check(veridian_fault_injection::FaultPointId::pre_commit(
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:732:                if fault_ctrl.check(veridian_fault_injection::FaultPointId::pre_commit(
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:758:                if fault_ctrl.check(veridian_fault_injection::FaultPointId::pre_commit(
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:768:                if fault_ctrl.check(veridian_fault_injection::FaultPointId::pre_commit(
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:783:                    .unwrap_or(SecurityContextId(0));
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:788:                    .unwrap_or(SecurityContextId(0));
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:858:                if fault_ctrl.check(veridian_fault_injection::FaultPointId::pre_commit(
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-vfs-model/src/sut_model.rs:870:                if fault_ctrl.check(veridian_fault_injection::FaultPointId::pre_commit(

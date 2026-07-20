@@ -1,33 +1,33 @@
-# D1 — Final VFS Import/Checkpoint Audit (R2)
+# D1 — Final VFS Import/Checkpoint Audit (R3 Final)
 
 ## Result: FAIL
 
-## R2 Valid Searches
+## R3 Evidence (self-describing command triplets)
 
-Exact commands (excluding audit docs and build output):
+| Evidence | Command file | Raw log | Exit |
+|---|---|---|---|
+| Source symbols | logs/r3-d1-symbols.command.txt | logs/r3-d1-symbols.raw.log | 1 (no matches) |
+| File inventory | logs/r3-d1-files.command.txt | logs/r3-d1-files.raw.log | 0 (empty) |
+| History | logs/r3-d1-history.command.txt | logs/r3-d1-history.raw.log | 0 |
+| generation/epoch | logs/r3-d1-generation.command.txt | logs/r3-d1-generation.raw.log | 0 |
 
-```
-grep -rn -E 'VfsServer|VfsClient|OfferHandle|ClaimHandle|CancelHandle|ObserveHandleMove|AcknowledgeHandleMove|AcknowledgeHandleClaim|PendingDelivery|ClaimResolving' $WT --include=*.rs
-find $WT -prune .git/target/validation-sandbox -type f ( -iname '*vfs*' -o -iname '*delivery*' -o -iname '*handle*' ) -print
-git log --all --oneline --decorate -- ':(glob)**/*vfs*' ':(glob)**/*VFS*' ':(glob)**/*delivery*'
-```
-
-Evidence: r2-d1-symbols.raw.log, r2-d1-files.raw.log, r2-d1-history.raw.log, r2-d1-generation.raw.log
+Classification: D1-RESULTS.tsv
 
 ## Findings
 
-- No live-VFS source symbols (VfsServer, VfsClient, OfferHandle, ClaimHandle, etc.) found in target source.
-- No committed live-VFS implementation/checkpoint was found.
-- Validation audit documentation matches are not live-VFS source.
-- `generation`/`epoch` matches in kernel/platform code are unrelated VFS evidence (classified separately).
+- No VfsServer/VfsClient/OfferHandle/ClaimHandle/CancelHandle/ObserveHandleMove/
+  AcknowledgeHandleMove/AcknowledgeHandleClaim/PendingDelivery/ClaimResolving
+  symbols in kernel/, bootloader/, init/, shared/, libveridian/, crates/.
+- No files named *vfs*/*delivery*/*handle* outside .git, target, and the
+  validation-sandbox audit docs.
+- Path history matches only the three V3A audit commits (documentation-only).
+- Broad generation/epoch matches in kernel/platform code are unrelated to VFS.
 
 ## Conclusion
 
 ```
-no committed live-VFS implementation/checkpoint was found;
-validation audit documentation matches are not live-VFS source.
+no committed live-VFS implementation source or checkpoint was found;
+documentation-only matches are not live-VFS implementation evidence.
 ```
-
-The external VFS mini-project (Stage 7G.R1) is complete but has NOT been integrated into the main repository. An external completed sandbox alone is insufficient for D1.
 
 ## D1 = FAIL

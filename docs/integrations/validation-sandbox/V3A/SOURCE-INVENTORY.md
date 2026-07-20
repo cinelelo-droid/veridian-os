@@ -1,82 +1,67 @@
-# V3A Source Inventory (R1 Corrected)
+# V3A Source Inventory (R3 Final)
 
 ## Canonical veridian-vfs-model (audited, not imported)
 
-### Boundary Classification (CORRECTED)
+### Boundary
 
 ```
 #![no_std]
 extern crate alloc
 edition 2021
-serde dependency with derive and canonical default-feature behavior
 ```
 
-**veridian-vfs-model is a no_std + alloc crate, NOT a std crate.**
+### Files, BOMs and modes
 
-### Files (8)
+| File | Git Blob | BOM | Git Mode |
+|---|---|---|---|
+| Cargo.toml | e50de2520ecfeb7231853c17449eb940084e0999 | none | 100644 |
+| src/entities.rs | 44873691c86a524936c9f83774b63c50fe5b47bf | none | 100644 |
+| src/invariants.rs | 5a3850f45ee0b867496d63e447453ee29e3d5ed9 | none | 100644 |
+| src/lib.rs | e2559197289e48f161687738cb34565a8c04490e | utf8-bom | 100644 |
+| src/operations.rs | e0ab5d25538f42895c9041be61788c293bb8c340 | utf8-bom | 100644 |
+| src/reference.rs | 3c72c4704112e1ef1fae0b70697fa5fa744ae323 | none | 100644 |
+| src/state.rs | fe9ea799a28b20506281093c473ca354e29c324f | utf8-bom | 100644 |
+| src/sut_model.rs | 0fb0881f7251f9a9d6b2d862eefa2b944e20a353 | none | 100644 |
 
-| File | Git Blob | SHA256 | Bytes | Lines | BOM |
-|---|---|---|---|---|---|
-| Cargo.toml | e50de252 | (see VFS-MODEL-METADATA.tsv) | - | - | none |
-| src/entities.rs | 44873691 | (see VFS-MODEL-METADATA.tsv) | - | - | none |
-| src/invariants.rs | 5a3850f4 | (see VFS-MODEL-METADATA.tsv) | - | - | none |
-| src/lib.rs | e2559197 | (see VFS-MODEL-METADATA.tsv) | - | - | utf8-bom |
-| src/operations.rs | e0ab5d25 | (see VFS-MODEL-METADATA.tsv) | - | - | none |
-| src/reference.rs | 3c72c470 | (see VFS-MODEL-METADATA.tsv) | - | - | none |
-| src/state.rs | fe9ea799 | (see VFS-MODEL-METADATA.tsv) | - | - | none |
-| src/sut_model.rs | 0fb0881f | (see VFS-MODEL-METADATA.tsv) | - | - | none |
+BOM locations: src/lib.rs, src/operations.rs, src/state.rs (three files).
 
-Full provenance: VFS-MODEL-FILES.sha256, VFS-MODEL-GIT-BLOBS.txt, VFS-MODEL-METADATA.tsv
-
-### Test Truth
+### Test truth
 
 ```
-unit test count = 1
-test = tests::test_vfs_model_runner
-assertion-expression sites = 2
+1 unit test
+tests::test_vfs_model_runner
+2 assertion-expression sites
 ```
 
-### Dependencies
+## Locked tests
 
-```toml
-veridian-validation-core = { path = "../veridian-validation-core" }
-veridian-state-machine = { path = "../veridian-state-machine" }
-veridian-fault-injection = { path = "../veridian-fault-injection" }
-serde = { version = "1.0", features = ["derive"] }
-```
-
-## Root Tests (audited, not imported)
-
-### Summary (CORRECTED)
+Canonical locked-test manifest:
 
 ```
-6 root test files
-52 root #[test] functions
+LOCKED_TESTS.sha256
+
+Git blob =
+c93c2ab160c914e892f170723e99dad274d22420
+
+SHA256 =
+55517085ed9e4ff06f0e1eda41b48c38e07ab682f4cd75e803d2215aa5a1aeac
 ```
 
-### Inventory
+This SHA256 is the hash of the canonical manifest bytes; all three manifest
+rows verify against the canonical test files.
 
-| File | Git Blob | Locked | #[test] Count | Imports |
-|---|---|---|---|---|
-| adversarial.rs | b59155c9 | No | 6 | vfs-model, validation-core |
-| determinism.rs | 50e3e7a0 | No | 1 | vfs-model, state-machine |
-| fault_rollback.rs | b79c2868 | **Yes** | 5 | vfs-model, fault-injection, validation-core |
-| replay.rs | d897d94a | **Yes** | 15 | vfs-model, trace, validation-cli |
-| shrinking.rs | 76bde165 | **Yes** | 2 | vfs-model, trace, validation-cli |
-| vfs_properties.rs | 64d25ca8 | No | 23 | vfs-model, validation-core |
+Locked files: fault_rollback.rs, replay.rs, shrinking.rs.
 
-**Total: 6 files, 52 #[test] functions**
+## Root tests (6 files / 52 #[test] functions)
 
-Full provenance: ROOT-TESTS.sha256, ROOT-TESTS-GIT-BLOBS.txt, ROOT-TEST-INVENTORY.tsv
+| File | Git Blob | Locked | #[test] |
+|---|---|---|---|
+| adversarial.rs | b59155c9b14cf29de5b7b291daffb92814d9c372 | No | 6 |
+| determinism.rs | 50e3e7a0fa9c6eb4247c11417e1e4061fbdec52e | No | 1 |
+| fault_rollback.rs | b79c2868a85a40280d004eb64d55c09c31d4561e | Yes | 5 |
+| replay.rs | d897d94af025d36ec8a2f981acbf6aea838a7625 | Yes | 15 |
+| shrinking.rs | 76bde16533080982a47049178a8a5a6cfdcabce8 | Yes | 2 |
+| vfs_properties.rs | 64d25ca807e0609d5c52f68141baa683c0ee4e63 | No | 23 |
 
-### Locked Tests (immutable provenance references)
-
-- fault_rollback.rs
-- replay.rs
-- shrinking.rs
-
-Locked-test cumulative SHA256 (concatenated): 6c5122cfafcbe5d6a6ea640e0c034695c6291a34e9b1e2bcf0b5ae66dca61d5d
-
-### Additional Dependencies Required by Root Tests
-
-- `veridian_validation_cli` (replay.rs, shrinking.rs) — not yet imported
+Full provenance: VFS-MODEL-METADATA.tsv, ROOT-TEST-INVENTORY.tsv,
+LOCKED-TESTS-MANIFEST-METADATA.tsv.

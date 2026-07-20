@@ -1,0 +1,5 @@
+evidence_path	match_path_or_commit	classification	live_vfs_relevant	reason
+logs/r3-d1-symbols.raw.log	(no matches; exit 1)	source-symbol search	NO	No VfsServer/VfsClient/OfferHandle/ClaimHandle/CancelHandle/ObserveHandleMove/AcknowledgeHandleMove/AcknowledgeHandleClaim/PendingDelivery/ClaimResolving symbols in kernel/bootloader/init/shared/libveridian/crates
+logs/r3-d1-files.raw.log	(no matches; exit 0)	file-inventory search	NO	No files named *vfs*/*delivery*/*handle* outside .git, target, and validation-sandbox audit docs
+logs/r3-d1-history.raw.log	a7de76b;8e15f5a;6385b84	documentation-only commit	NO	Only V3A audit commits match *vfs*/*VFS*/*delivery* path history; these are audit docs, not live-VFS source
+logs/r3-d1-generation.raw.log	(kernel/crates matches)	unrelated generation/epoch	NO	Broad generation/epoch fields in kernel/platform code are not live-VFS evidence

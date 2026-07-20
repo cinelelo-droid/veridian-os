@@ -1,44 +1,42 @@
-# D2 — RealVfsAdapter Contract Audit
+# D2 — RealVfsAdapter Contract Audit (R3 Final)
 
 ## Result: FAIL
 
-## Evidence
+## R3 Evidence (self-describing command triplets)
 
-### Search Results
+| Evidence | Command file | Raw log | Exit |
+|---|---|---|---|
+| Target search | logs/r3-d2-target.command.txt | logs/r3-d2-target.raw.log | 1 (no matches) |
+| Canonical search | logs/r3-d2-canonical.command.txt | logs/r3-d2-canonical.raw.log | 0 |
+| Adapter blob | logs/r3-d2-adapter-blob.command.txt | logs/r3-d2-adapter-blob.raw.log | 0 |
+| Adapter SHA256 | logs/r3-d2-adapter-sha.command.txt | logs/r3-d2-adapter-sha.raw.log | 0 |
 
-Found in canonical `veridian-adapters` crate:
+## Canonical adapter identity
 
-```rust
-/// Adapter Contract: RealVfsAdapter
-pub trait RealVfsAdapterContract: SystemAdapter {}
+```
+path =
+crates/veridian-adapters/src/lib.rs
+
+Git blob =
+49ae52c84d87a3acea5ce63d4123a7026cdb80f8
+
+SHA256 =
+61b213da9b4a910cf209cef9e3a1e399f30bb9490355b71b6f26a85cfbc4bb58
 ```
 
-This is a **marker trait** with no method surface.
+## Findings
 
-### Required Semantic Surface (Missing)
-
-- [ ] operation input model
-- [ ] actor/security context input
-- [ ] rights/capability input
-- [ ] delivery COPY/MOVE operations
-- [ ] claim/cancel/ACK operations
-- [ ] observable result/output
-- [ ] fault injection points
-- [ ] rollback boundary
-- [ ] snapshot access
-- [ ] generation/epoch access
-- [ ] error mapping
-- [ ] determinism requirements
+- The canonical source defines a generic `SystemAdapter` trait with
+  `map_operation`, `map_outcome`, `map_snapshot`, `ignored_fields`.
+- `RealVfsAdapterContract` is declared as `pub trait RealVfsAdapterContract:
+  SystemAdapter {}` — a marker trait with no VFS-specific surface.
+- The target worktree contains no adapter (veridian-adapters is not imported).
 
 ## Conclusion
 
-The existing `RealVfsAdapterContract` is a placeholder marker trait.
-It does not define the exact semantic surface required for implementation.
-
-A type name or placeholder trait is insufficient for D2.
+```
+RealVfsAdapterContract is a marker trait;
+the exact live-VFS semantic contract does not exist.
+```
 
 ## D2 = FAIL
-
-## PROPOSED — NOT YET AUTHORITATIVE
-
-A future contract would need to define all 12 semantic surface elements above.

@@ -1,0 +1,32 @@
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:11:pub trait SystemAdapter {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:19:    fn map_operation(&self, op: &Self::ModelOp) -> Self::RealOp;
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:20:    fn map_outcome(&self, real_outcome: Self::RealOutcome) -> Self::ModelOutcome;
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:21:    fn map_snapshot(&self, real_snapshot: Self::RealSnapshot) -> Self::ModelSnapshot;
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:22:    fn ignored_fields(&self) -> Vec<&'static str> {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:27:/// Adapter Contract: RealVfsAdapter
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:33:pub trait RealVfsAdapterContract: SystemAdapter {}
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:39:pub trait KernelCapabilityAdapterContract: SystemAdapter {}
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:45:pub trait KernelIpcAdapterContract: SystemAdapter {}
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:51:pub trait AllocatorAdapterContract: SystemAdapter {}
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:57:pub trait ProcessCleanupAdapterContract: SystemAdapter {}
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:93:    Adapter: SystemAdapter<
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:109:        let real_op = self.adapter.map_operation(operation);
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:111:        let actual_outcome = self.adapter.map_outcome(real_outcome_raw);
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:113:        let actual_snapshot = self.adapter.map_snapshot(real_snapshot_raw);
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:205:    impl SystemAdapter for MockAdapter {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:213:        fn map_operation(&self, op: &Self::ModelOp) -> Self::RealOp {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:217:        fn map_outcome(&self, real_outcome: Self::RealOutcome) -> Self::ModelOutcome {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:221:        fn map_snapshot(&self, real_snapshot: Self::RealSnapshot) -> Self::ModelSnapshot {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:266:        // By changing map_outcome we fake pure outcome mismatch
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:268:        impl SystemAdapter for BadOutcomeAdapter {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:276:            fn map_operation(&self, op: &Self::ModelOp) -> Self::RealOp {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:279:            fn map_outcome(&self, real_outcome: Self::RealOutcome) -> Self::ModelOutcome {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:282:            fn map_snapshot(&self, real_snapshot: Self::RealSnapshot) -> Self::ModelSnapshot {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:313:        impl SystemAdapter for BadSnapshotAdapter {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:321:            fn map_operation(&self, op: &Self::ModelOp) -> Self::RealOp {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:324:            fn map_outcome(&self, real_outcome: Self::RealOutcome) -> Self::ModelOutcome {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:327:            fn map_snapshot(&self, real_snapshot: Self::RealSnapshot) -> Self::ModelSnapshot {
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:411:        // Mapped types transparently tested in the trait implementation map_snapshot
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:413:        let mapped = adapter.map_snapshot((100, 200));
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:416:        assert_eq!(adapter.ignored_fields().len(), 0);
+/mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates/veridian-adapters/src/lib.rs:418:        let mapped2 = adapter.map_snapshot((100, 200));

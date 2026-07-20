@@ -2,31 +2,31 @@ path	sha256	kind	command	exit_file	exit_value	decision_condition
 r1-cargo-config-delta.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
 r1-cargo-config-delta.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	R1 evidence (see SUPERSEDED-EVIDENCE.md)	r1-cargo-config-delta.exit	0	baseline
 r1-d1-files.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r1-d1-files.raw.log	6787e41ce983611f9c8c170c2e9b99dbf3d2d0efe9f21314f606832fb8141396	raw_log	D1 search (R1)	r1-d1-files.exit	0	D1
+r1-d1-files.raw.log	6787e41ce983611f9c8c170c2e9b99dbf3d2d0efe9f21314f606832fb8141396	raw_log	R1 evidence (see SUPERSEDED-EVIDENCE.md)	r1-d1-files.exit	0	baseline
 r1-d1-history.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r1-d1-history.raw.log	bee3d2d838a6196b9f7b1dd09463ed0a00234874e755a488b4c9320d00621f75	raw_log	D1 search (R1)	r1-d1-history.exit	0	D1
+r1-d1-history.raw.log	bee3d2d838a6196b9f7b1dd09463ed0a00234874e755a488b4c9320d00621f75	raw_log	R1 evidence (see SUPERSEDED-EVIDENCE.md)	r1-d1-history.exit	0	baseline
 r1-d1-members.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r1-d1-members.raw.log	317e106b9c9904f3dd9994efa6bb55884d8258e490237eaa5658a3efb0d5e4fb	raw_log	D1 search (R1)	r1-d1-members.exit	0	D1
+r1-d1-members.raw.log	317e106b9c9904f3dd9994efa6bb55884d8258e490237eaa5658a3efb0d5e4fb	raw_log	R1 evidence (see SUPERSEDED-EVIDENCE.md)	r1-d1-members.exit	0	baseline
 r1-d1-symbols.exit	4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865	exit	exit-code capture	-	1	baseline
-r1-d1-symbols.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	D1 search (R1)	r1-d1-symbols.exit	1	D1
+r1-d1-symbols.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	R1 evidence (see SUPERSEDED-EVIDENCE.md)	r1-d1-symbols.exit	1	baseline
 r1-d2-adapter-blob.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r1-d2-adapter-blob.raw.log	f5469f586944e0b445f275e92f31dc8dce473cff25ed6236f67593d2e40a0438	raw_log	D2 provenance (R1)	r1-d2-adapter-blob.exit	0	D2
+r1-d2-adapter-blob.raw.log	f5469f586944e0b445f275e92f31dc8dce473cff25ed6236f67593d2e40a0438	raw_log	R1 evidence (see SUPERSEDED-EVIDENCE.md)	r1-d2-adapter-blob.exit	0	baseline
 r1-d2-adapter-content.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r1-d2-adapter-content.raw.log	61b213da9b4a910cf209cef9e3a1e399f30bb9490355b71b6f26a85cfbc4bb58	raw_log	D2 provenance (R1)	r1-d2-adapter-content.exit	0	D2
+r1-d2-adapter-content.raw.log	61b213da9b4a910cf209cef9e3a1e399f30bb9490355b71b6f26a85cfbc4bb58	raw_log	R1 evidence (see SUPERSEDED-EVIDENCE.md)	r1-d2-adapter-content.exit	0	baseline
 r1-d2-adapter-hash.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r1-d2-adapter-hash.raw.log	9e947b7a21046195283b050bcb8097b8bbce26606707fcb8520b2f6a16add634	raw_log	D2 provenance (R1)	r1-d2-adapter-hash.exit	0	D2
+r1-d2-adapter-hash.raw.log	9e947b7a21046195283b050bcb8097b8bbce26606707fcb8520b2f6a16add634	raw_log	R1 evidence (see SUPERSEDED-EVIDENCE.md)	r1-d2-adapter-hash.exit	0	baseline
 r1-d3-schema-blob.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r1-d3-schema-blob.raw.log	c9240238e92f81d1e3e1ced9ba58d9443ae2e0b6669c0763873b0bb643bd8e3b	raw_log	D3 provenance (R1)	r1-d3-schema-blob.exit	0	D3
+r1-d3-schema-blob.raw.log	c9240238e92f81d1e3e1ced9ba58d9443ae2e0b6669c0763873b0bb643bd8e3b	raw_log	R1 evidence (see SUPERSEDED-EVIDENCE.md)	r1-d3-schema-blob.exit	0	baseline
 r1-d3-schema-hash.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r1-d3-schema-hash.raw.log	fb22cc18b8e632fb681151c181f98024488f915c1fafd295996c783bf59b7d36	raw_log	D3 provenance (R1)	r1-d3-schema-hash.exit	0	D3
+r1-d3-schema-hash.raw.log	fb22cc18b8e632fb681151c181f98024488f915c1fafd295996c783bf59b7d36	raw_log	R1 evidence (see SUPERSEDED-EVIDENCE.md)	r1-d3-schema-hash.exit	0	baseline
 r1-d3-snapshotdto.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r1-d3-snapshotdto.raw.log	c64a7585d682a01e049d83284c5a431fadb9e598f818fff8b3eb0d6ff226b2cc	raw_log	D3 provenance (R1)	r1-d3-snapshotdto.exit	0	D3
+r1-d3-snapshotdto.raw.log	c64a7585d682a01e049d83284c5a431fadb9e598f818fff8b3eb0d6ff226b2cc	raw_log	R1 evidence (see SUPERSEDED-EVIDENCE.md)	r1-d3-snapshotdto.exit	0	baseline
 r1-d4-idtypes.exit	4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865	exit	exit-code capture	-	1	baseline
-r1-d4-idtypes.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	D4 search (R1)	r1-d4-idtypes.exit	1	D4
+r1-d4-idtypes.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	R1 evidence (see SUPERSEDED-EVIDENCE.md)	r1-d4-idtypes.exit	1	baseline
 r1-d4-mapping.exit	4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865	exit	exit-code capture	-	1	baseline
-r1-d4-mapping.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	D4 search (R1)	r1-d4-mapping.exit	1	D4
+r1-d4-mapping.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	R1 evidence (see SUPERSEDED-EVIDENCE.md)	r1-d4-mapping.exit	1	baseline
 r1-external-vfs-reference.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r1-external-vfs-reference.raw.log	a3198f3c8e464f9d1268affdffa704421021fe0a6243fc4a04b9f5ed47e331ca	raw_log	external VFS reference check (R1)	r1-external-vfs-reference.exit	0	D1
+r1-external-vfs-reference.raw.log	a3198f3c8e464f9d1268affdffa704421021fe0a6243fc4a04b9f5ed47e331ca	raw_log	R1 evidence (see SUPERSEDED-EVIDENCE.md)	r1-external-vfs-reference.exit	0	baseline
 r1-fault-injection-diff.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
 r1-fault-injection-diff.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	R1 evidence (see SUPERSEDED-EVIDENCE.md)	r1-fault-injection-diff.exit	0	baseline
 r1-head.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
@@ -40,56 +40,104 @@ r1-trace-diff.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b78
 r1-validation-core-diff.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
 r1-validation-core-diff.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	R1 evidence (see SUPERSEDED-EVIDENCE.md)	r1-validation-core-diff.exit	0	baseline
 r2-cached-check.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-cached-check.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	git diff --cached --check (pre-commit)	r2-cached-check.exit	0	quality
+r2-cached-check.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	pre-commit quality capture	r2-cached-check.exit	0	quality
 r2-cargo-config-delta.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-cargo-config-delta.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	git diff 479c635b..HEAD -- .cargo/config.toml	r2-cargo-config-delta.exit	0	baseline
+r2-cargo-config-delta.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	baseline state capture	r2-cargo-config-delta.exit	0	baseline
 r2-d1-files.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-d1-files.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	find WT prune git/target/audit-docs -iname *vfs*|*delivery*|*handle*	r2-d1-files.exit	0	D1
+r2-d1-files.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	r2 D1 search (superseded by r3-d1)	r2-d1-files.exit	0	D1
 r2-d1-generation.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-d1-generation.raw.log	d59b502fe191acecfc7007c778e23dcdf9152d32862ae514cde5e84fc19476dc	raw_log	grep -rn -E generation|epoch WT/kernel/src --include=*.rs	r2-d1-generation.exit	0	D1
+r2-d1-generation.raw.log	d59b502fe191acecfc7007c778e23dcdf9152d32862ae514cde5e84fc19476dc	raw_log	r2 D1 search (superseded by r3-d1)	r2-d1-generation.exit	0	D1
 r2-d1-history.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-d1-history.raw.log	d96d584b9d92b99ab11393be25471b6e192376666a7a3e4bb6c474b353eb0b6c	raw_log	git log --all --oneline --decorate -- glob vfs/VFS/delivery	r2-d1-history.exit	0	D1
+r2-d1-history.raw.log	d96d584b9d92b99ab11393be25471b6e192376666a7a3e4bb6c474b353eb0b6c	raw_log	r2 D1 search (superseded by r3-d1)	r2-d1-history.exit	0	D1
 r2-d1-symbols.exit	4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865	exit	exit-code capture	-	1	baseline
-r2-d1-symbols.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	grep -rn -E VfsServer|VfsClient|OfferHandle|ClaimHandle|... WT --include=*.rs	r2-d1-symbols.exit	1	D1
+r2-d1-symbols.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	r2 D1 search (superseded by r3-d1)	r2-d1-symbols.exit	1	D1
 r2-d2-adapter-meta.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-d2-adapter-meta.raw.log	accc37fe0480245031e441d8dd0bad5baa8749524715d278752c9a0ce1b408e9	raw_log	git ls-tree+sha256sum+stat crates/veridian-adapters/src/lib.rs	r2-d2-adapter-meta.exit	0	D2
+r2-d2-adapter-meta.raw.log	accc37fe0480245031e441d8dd0bad5baa8749524715d278752c9a0ce1b408e9	raw_log	r2 D2 search (superseded by r3-d2)	r2-d2-adapter-meta.exit	0	D2
 r2-d2-canonical.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-d2-canonical.raw.log	1623ae42e693c9500d979e316e48a507d8eb4c98409962be3c56d52740561c56	raw_log	grep -rn -E RealVfsAdapterContract|SystemAdapter|... SRC/crates --include=*.rs	r2-d2-canonical.exit	0	D2
+r2-d2-canonical.raw.log	1623ae42e693c9500d979e316e48a507d8eb4c98409962be3c56d52740561c56	raw_log	r2 D2 search (superseded by r3-d2)	r2-d2-canonical.exit	0	D2
 r2-d2-target.exit	4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865	exit	exit-code capture	-	1	baseline
-r2-d2-target.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	grep -rn -E RealVfsAdapterContract|SystemAdapter|map_operation|... WT --include=*.rs	r2-d2-target.exit	1	D2
+r2-d2-target.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	r2 D2 search (superseded by r3-d2)	r2-d2-target.exit	1	D2
 r2-d3-canonical.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-d3-canonical.raw.log	8a34d4f6efb46f7e0a162402edaf8936935d156e23ef3ac2a2052e03aaf6e9d5	raw_log	grep -rn -E SnapshotDto|HandleSnapshotDto|... SRC/crates --include=*.rs	r2-d3-canonical.exit	0	D3
+r2-d3-canonical.raw.log	8a34d4f6efb46f7e0a162402edaf8936935d156e23ef3ac2a2052e03aaf6e9d5	raw_log	r2 D3 search (superseded by r3-d3)	r2-d3-canonical.exit	0	D3
 r2-d3-target.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-d3-target.raw.log	cc3b0cdb5fe0fdd5b73d7e0d882236e8c44768269b5f4941d4b8344e8d73e969	raw_log	grep -rn -E SnapshotDto|HandleSnapshotDto|DeliverySnapshotDto|... WT --include=*.rs	r2-d3-target.exit	0	D3
+r2-d3-target.raw.log	cc3b0cdb5fe0fdd5b73d7e0d882236e8c44768269b5f4941d4b8344e8d73e969	raw_log	r2 D3 search (superseded by r3-d3)	r2-d3-target.exit	0	D3
 r2-d4-idtypes.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-d4-idtypes.raw.log	f6c642958210f012d5b692846cd94e599807c0623aba93a3aa2b5544dbda0e56	raw_log	grep -rn -E ProcessId|SecurityContextId|DeliveryId|RequestId|FaultPointId SRC/crates/veridian-vfs-model	r2-d4-idtypes.exit	0	D4
+r2-d4-idtypes.raw.log	f6c642958210f012d5b692846cd94e599807c0623aba93a3aa2b5544dbda0e56	raw_log	r2 D4 search (superseded by r3-d4)	r2-d4-idtypes.exit	0	D4
 r2-d4-target.exit	4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865	exit	exit-code capture	-	1	baseline
-r2-d4-target.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	grep -rn -E IdMapping|IdMap|map_process_id|model_to_real|... WT --include=*.rs	r2-d4-target.exit	1	D4
+r2-d4-target.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	r2 D4 search (superseded by r3-d4)	r2-d4-target.exit	1	D4
 r2-diff-check.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-diff-check.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	git diff --check (pre-commit)	r2-diff-check.exit	0	quality
-r2-diff-names.raw.log	0bd2b052608b16a3236b410dede7b9076171c5a19c3d245d4ccc9665264c2b75	raw_log	git diff --name-only (pre-commit)	r2-diff-names.exit	-	quality
+r2-diff-check.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	pre-commit quality capture	r2-diff-check.exit	0	quality
+r2-diff-names.raw.log	0bd2b052608b16a3236b410dede7b9076171c5a19c3d245d4ccc9665264c2b75	raw_log	pre-commit quality capture	r2-diff-names.exit	-	quality
 r2-fault-injection-diff.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-fault-injection-diff.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	diff -ruN SRC/crates/<crate> WT/crates/<crate>	r2-fault-injection-diff.exit	0	baseline
+r2-fault-injection-diff.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	canonical crate diff	r2-fault-injection-diff.exit	0	baseline
 r2-head.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-head.raw.log	62b919bbe0513b3d0b3fc8578e773a66973b110d393da9227b1b2dc19a3ee893	raw_log	git rev-parse HEAD / git status --short	r2-head.exit	0	baseline
+r2-head.raw.log	62b919bbe0513b3d0b3fc8578e773a66973b110d393da9227b1b2dc19a3ee893	raw_log	baseline state capture	r2-head.exit	0	baseline
 r2-locked-manifest-blob.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-locked-manifest-blob.raw.log	8fd7f9640e411c96d07607628107069e433ac28f0e70531942a589ec5afd90af	raw_log	sha256sum/git ls-tree LOCKED_TESTS.sha256	r2-locked-manifest-blob.exit	0	locked-tests
+r2-locked-manifest-blob.raw.log	8fd7f9640e411c96d07607628107069e433ac28f0e70531942a589ec5afd90af	raw_log	LOCKED_TESTS.sha256 manifest capture	r2-locked-manifest-blob.exit	0	locked-tests
 r2-locked-manifest-content.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-locked-manifest-content.raw.log	55517085ed9e4ff06f0e1eda41b48c38e07ab682f4cd75e803d2215aa5a1aeac	raw_log	sha256sum/git ls-tree LOCKED_TESTS.sha256	r2-locked-manifest-content.exit	0	locked-tests
+r2-locked-manifest-content.raw.log	55517085ed9e4ff06f0e1eda41b48c38e07ab682f4cd75e803d2215aa5a1aeac	raw_log	LOCKED_TESTS.sha256 manifest capture	r2-locked-manifest-content.exit	0	locked-tests
 r2-locked-manifest-hash.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-locked-manifest-hash.raw.log	7ceb362384c6cbeed099461f7a9ec7decad7a23761823af2ad9d4af86a60c3aa	raw_log	sha256sum/git ls-tree LOCKED_TESTS.sha256	r2-locked-manifest-hash.exit	0	locked-tests
+r2-locked-manifest-hash.raw.log	7ceb362384c6cbeed099461f7a9ec7decad7a23761823af2ad9d4af86a60c3aa	raw_log	LOCKED_TESTS.sha256 manifest capture	r2-locked-manifest-hash.exit	0	locked-tests
 r2-locked-manifest-verify.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-locked-manifest-verify.raw.log	a6d3035a95c710dbbe904167674a85495d0e4885195f1ac746e973e7c29a3d03	raw_log	sha256sum/git ls-tree LOCKED_TESTS.sha256	r2-locked-manifest-verify.exit	0	locked-tests
+r2-locked-manifest-verify.raw.log	a6d3035a95c710dbbe904167674a85495d0e4885195f1ac746e973e7c29a3d03	raw_log	LOCKED_TESTS.sha256 manifest capture	r2-locked-manifest-verify.exit	0	locked-tests
 r2-state-machine-diff.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-state-machine-diff.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	diff -ruN SRC/crates/<crate> WT/crates/<crate>	r2-state-machine-diff.exit	0	baseline
+r2-state-machine-diff.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	canonical crate diff	r2-state-machine-diff.exit	0	baseline
 r2-status-before.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-status-before.raw.log	746c452c05d53fe5619a32572448b4871c3a0c2c265e87e38843f6a2b988eedb	raw_log	git rev-parse HEAD / git status --short	r2-status-before.exit	0	baseline
+r2-status-before.raw.log	746c452c05d53fe5619a32572448b4871c3a0c2c265e87e38843f6a2b988eedb	raw_log	baseline state capture	r2-status-before.exit	0	baseline
 r2-trace-diff.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-trace-diff.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	diff -ruN SRC/crates/<crate> WT/crates/<crate>	r2-trace-diff.exit	0	baseline
+r2-trace-diff.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	canonical crate diff	r2-trace-diff.exit	0	baseline
 r2-v2-cumulative-hash.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-v2-cumulative-hash.raw.log	d9223d2f60b8924e9c7492663cccfc88f7ab63ac684ea8e3f3ef5cdef4435250	raw_log	sha256sum validation-integration-v2c-r2-final-cumulative.patch	r2-v2-cumulative-hash.exit	0	baseline
+r2-v2-cumulative-hash.raw.log	d9223d2f60b8924e9c7492663cccfc88f7ab63ac684ea8e3f3ef5cdef4435250	raw_log	sha256sum of V2C.R2 cumulative patch	r2-v2-cumulative-hash.exit	0	baseline
 r2-validation-core-diff.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
-r2-validation-core-diff.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	diff -ruN SRC/crates/<crate> WT/crates/<crate>	r2-validation-core-diff.exit	0	baseline
+r2-validation-core-diff.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	canonical crate diff	r2-validation-core-diff.exit	0	baseline
+r3-d1-files.command.txt	07cd16ef7b4572e9c204a421a17a27289563247ca4232ce9cadcfb3b2750ae9b	command	(self: authoritative argv)	r3-d1-files.exit	0	D1
+r3-d1-files.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r3-d1-files.command.txt	-	0	D1
+r3-d1-files.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	r3-d1-files.command.txt	r3-d1-files.exit	0	D1
+r3-d1-generation.command.txt	47787bb9cbe1e2a511bbfcc7dac07338c6c2439ea48acf0569a402f5e9d885bc	command	(self: authoritative argv)	r3-d1-generation.exit	0	D1
+r3-d1-generation.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r3-d1-generation.command.txt	-	0	D1
+r3-d1-generation.raw.log	179415d05ad8693e34958d0067c434465c1671c1f54403c0d150b34c495b29b1	raw_log	r3-d1-generation.command.txt	r3-d1-generation.exit	0	D1
+r3-d1-history.command.txt	09bc6b2c2b7cca431484ed4ca53820bc9625790c95d106b34cc4fd3984575541	command	(self: authoritative argv)	r3-d1-history.exit	0	D1
+r3-d1-history.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r3-d1-history.command.txt	-	0	D1
+r3-d1-history.raw.log	dbc9a45934192d177b5fac1ec51709d625a4a1ee8b65ec0df1dbeef6d7a3fca2	raw_log	r3-d1-history.command.txt	r3-d1-history.exit	0	D1
+r3-d1-symbols.command.txt	be9dbea5803d3bb78e7a61c9d71ed52d8845796fd9a2beb8cd6b6ad509fe905a	command	(self: authoritative argv)	r3-d1-symbols.exit	1	D1
+r3-d1-symbols.exit	4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865	exit	r3-d1-symbols.command.txt	-	1	D1
+r3-d1-symbols.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	r3-d1-symbols.command.txt	r3-d1-symbols.exit	1	D1
+r3-d2-adapter-blob.command.txt	5e43f89d00b04ebb385a1e705894d4c2eed8424c4a1369411cc5e53c6af6ef67	command	(self: authoritative argv)	r3-d2-adapter-blob.exit	0	D2
+r3-d2-adapter-blob.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r3-d2-adapter-blob.command.txt	-	0	D2
+r3-d2-adapter-blob.raw.log	f5469f586944e0b445f275e92f31dc8dce473cff25ed6236f67593d2e40a0438	raw_log	r3-d2-adapter-blob.command.txt	r3-d2-adapter-blob.exit	0	D2
+r3-d2-adapter-sha.command.txt	dd25afb05ba6a718dee17f2fd5a782eb2d5cd5e3e03776e79bd6f98547f78565	command	(self: authoritative argv)	r3-d2-adapter-sha.exit	0	D2
+r3-d2-adapter-sha.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r3-d2-adapter-sha.command.txt	-	0	D2
+r3-d2-adapter-sha.raw.log	9e947b7a21046195283b050bcb8097b8bbce26606707fcb8520b2f6a16add634	raw_log	r3-d2-adapter-sha.command.txt	r3-d2-adapter-sha.exit	0	D2
+r3-d2-canonical.command.txt	06f035a15cb0ed99504184360276a23d2a52e0b4e80d7e58f05c0c87a18e0c43	command	(self: authoritative argv)	r3-d2-canonical.exit	0	D2
+r3-d2-canonical.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r3-d2-canonical.command.txt	-	0	D2
+r3-d2-canonical.raw.log	1623ae42e693c9500d979e316e48a507d8eb4c98409962be3c56d52740561c56	raw_log	r3-d2-canonical.command.txt	r3-d2-canonical.exit	0	D2
+r3-d2-target.command.txt	1000a259a48eaba4de78b1bec1edafd22b2533b837c5eb2320b750cf5872c457	command	(self: authoritative argv)	r3-d2-target.exit	1	D2
+r3-d2-target.exit	4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865	exit	r3-d2-target.command.txt	-	1	D2
+r3-d2-target.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	r3-d2-target.command.txt	r3-d2-target.exit	1	D2
+r3-d3-canonical.command.txt	a2ec29d7463d9aef4dc0c76bf43b5c71ef090506830861e17b0482603b854ec7	command	(self: authoritative argv)	r3-d3-canonical.exit	0	D3
+r3-d3-canonical.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r3-d3-canonical.command.txt	-	0	D3
+r3-d3-canonical.raw.log	8a34d4f6efb46f7e0a162402edaf8936935d156e23ef3ac2a2052e03aaf6e9d5	raw_log	r3-d3-canonical.command.txt	r3-d3-canonical.exit	0	D3
+r3-d3-schema-blob.command.txt	9a39d86e750f0da22d0eec8eba5606704bbe9569158d63541e61fff2f331a34d	command	(self: authoritative argv)	r3-d3-schema-blob.exit	0	D3
+r3-d3-schema-blob.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r3-d3-schema-blob.command.txt	-	0	D3
+r3-d3-schema-blob.raw.log	c9240238e92f81d1e3e1ced9ba58d9443ae2e0b6669c0763873b0bb643bd8e3b	raw_log	r3-d3-schema-blob.command.txt	r3-d3-schema-blob.exit	0	D3
+r3-d3-schema-sha.command.txt	a7e74f43b2e42baae0440fb44547a19bc795cd58b49600829271666d484a0a0e	command	(self: authoritative argv)	r3-d3-schema-sha.exit	0	D3
+r3-d3-schema-sha.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r3-d3-schema-sha.command.txt	-	0	D3
+r3-d3-schema-sha.raw.log	fb22cc18b8e632fb681151c181f98024488f915c1fafd295996c783bf59b7d36	raw_log	r3-d3-schema-sha.command.txt	r3-d3-schema-sha.exit	0	D3
+r3-d3-target.command.txt	9c5f7562e8cba43fd7f11caedb5c3067968a5b4b6e2e4426f47d77e98f890c89	command	(self: authoritative argv)	r3-d3-target.exit	0	D3
+r3-d3-target.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r3-d3-target.command.txt	-	0	D3
+r3-d3-target.raw.log	cc3b0cdb5fe0fdd5b73d7e0d882236e8c44768269b5f4941d4b8344e8d73e969	raw_log	r3-d3-target.command.txt	r3-d3-target.exit	0	D3
+r3-d4-canonical.command.txt	acde10b499b97412e63bef595c3a3ddcabf81a944586a974dbcac25f9beca35a	command	(self: authoritative argv)	r3-d4-canonical.exit	0	D4
+r3-d4-canonical.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r3-d4-canonical.command.txt	-	0	D4
+r3-d4-canonical.raw.log	f6c642958210f012d5b692846cd94e599807c0623aba93a3aa2b5544dbda0e56	raw_log	r3-d4-canonical.command.txt	r3-d4-canonical.exit	0	D4
+r3-d4-target.command.txt	d0bead3b3d646aa1c0dc9b1398c51c1cdeee51e2c915a50b983851bb4bd178dc	command	(self: authoritative argv)	r3-d4-target.exit	1	D4
+r3-d4-target.exit	4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865	exit	r3-d4-target.command.txt	-	1	D4
+r3-d4-target.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	r3-d4-target.command.txt	r3-d4-target.exit	1	D4
+r3-preflight-branch.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r3-preflight-branch.command.txt	-	0	baseline
+r3-preflight-branch.raw.log	92ec0168dfa0a5426169920b098c481c41679eb9550831880a70697c0eb99c9e	raw_log	r3-preflight-branch.command.txt	r3-preflight-branch.exit	0	baseline
+r3-preflight-head.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r3-preflight-head.command.txt	-	0	baseline
+r3-preflight-head.raw.log	802b418dd650c246ab6b76892e8f0769b0e0158f57b6e04d8f40770f32e116d3	raw_log	r3-preflight-head.command.txt	r3-preflight-head.exit	0	baseline
+r3-preflight-status.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	r3-preflight-status.command.txt	-	0	baseline
+r3-preflight-status.raw.log	e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855	raw_log	r3-preflight-status.command.txt	r3-preflight-status.exit	0	baseline
 v3a-head.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline
 v3a-head.raw.log	8328c60f063c0a1850fbe1f3840c07c055d5b3bb95c47e317650e266b035bb5b	raw_log	V3A initial capture	v3a-head.exit	0	baseline
 v3a-root-tests.exit	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa	exit	exit-code capture	-	0	baseline

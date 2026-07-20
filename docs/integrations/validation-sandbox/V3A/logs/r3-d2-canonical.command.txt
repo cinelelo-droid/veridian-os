@@ -1,0 +1,1 @@
+grep -rn -e RealVfsAdapterContract -e SystemAdapter -e map_operation -e map_outcome -e map_snapshot -e ignored_fields -e VfsAdapter --include=\*.rs /mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative/crates

@@ -1,48 +1,38 @@
-# D3 — Normalised Snapshot Contract Audit
+# D3 — Normalised Snapshot Contract Audit (R3 Final)
 
 ## Result: FAIL
 
-## Evidence
+## R3 Evidence (self-describing command triplets)
 
-### Existing SnapshotDto
+| Evidence | Command file | Raw log | Exit |
+|---|---|---|---|
+| Target search | logs/r3-d3-target.command.txt | logs/r3-d3-target.raw.log | 0 |
+| Canonical search | logs/r3-d3-canonical.command.txt | logs/r3-d3-canonical.raw.log | 0 |
+| Schema blob | logs/r3-d3-schema-blob.command.txt | logs/r3-d3-schema-blob.raw.log | 0 |
+| Schema SHA256 | logs/r3-d3-schema-sha.command.txt | logs/r3-d3-schema-sha.raw.log | 0 |
 
-Found in `veridian-trace/src/schema.rs`:
+## Canonical trace schema identity
 
-```rust
-pub struct SnapshotDto {
-    pub processes: Vec<u64>,
-    pub contexts: Vec<u64>,
-    pub num_handles: usize,
-    pub num_deliveries: usize,
-    pub next_id: u64,
-    pub process_contexts: BTreeMap<u64, u64>,
-    pub context_epochs: BTreeMap<u64, u64>,
-    pub process_creds: BTreeMap<u64, u32>,
-    pub handles: BTreeMap<u64, Vec<HandleSnapshotDto>>,
-    pub deliveries: BTreeMap<u64, DeliverySnapshotDto>,
-}
+```
+trace schema blob =
+328bd4d305d048cf720ef2fab7f810d7793013ea
+
+SHA256 =
+130edff7192dd0b426a3c52e015e4b9fa512bbb053beffd22d4b8f0dc1a12a16
 ```
 
-### Missing Contract Elements
+## Match classification
 
-- [ ] included state definition
-- [ ] excluded/non-observable state definition
-- [ ] ordering rules
-- [ ] canonical encoding specification
-- [ ] process/actor scope rules
-- [ ] handle/open-file identity representation rules
-- [ ] rights representation rules
-- [ ] delivery state representation rules
-- [ ] generation/epoch representation rules
-- [ ] error/terminal-state representation
-- [ ] nondeterministic field treatment
-- [ ] digest/version semantics
+- `SnapshotDto`, `HandleSnapshotDto`, `DeliverySnapshotDto` = trace
+  serialization DTOs (veridian-trace/src/schema.rs).
+- Model snapshot types exist only inside veridian-vfs-model.
+- No live-VFS normalized snapshot contract exists.
 
 ## Conclusion
 
-`SnapshotDto` is a trace serialization DTO, not a live VFS normalisation contract.
-It does not define how two semantically equivalent live-VFS states map to the same canonical snapshot.
-
-A debug dump or model-only snapshot is insufficient for D3.
+```
+SnapshotDto is a serialization DTO;
+no authoritative normalized live-VFS snapshot contract exists.
+```
 
 ## D3 = FAIL
