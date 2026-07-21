@@ -1,4 +1,22 @@
 {
+  "phase": "V0.R4 (authoritative set from cargo metadata; V0.R3 manually shortened list retained below for history)",
+  "base_commit": "84d3340e1a4100eba31a16f28410c54aba06bc02",
+  "V0_R4_package_set": {
+    "source": "cargo metadata --no-deps in fresh detached worktrees (r4-meta-base / r4-meta-cand)",
+    "artefacts": ["R4-BASELINE-PACKAGES.json", "R4-CANDIDATE-PACKAGES.json", "R4-PACKAGE-SET-COMPARISON.json"],
+    "baseline_members": 15,
+    "candidate_members": 16,
+    "candidate_equals_baseline_plus_veridian-vfs-proto": true,
+    "baseline_only": [],
+    "other_candidate_only": [],
+    "lane_assignment": {
+      "bare-metal_x86_64-unknown-none": ["veridian-shared", "veridian-validation-core", "microtensor-core", "microtensor-kv-cache", "veridian-state-machine", "veridian-fault-injection", "libveridian", "init", "registry", "llm_agent", "vision_agent", "veridian-kernel"],
+      "boot-uefi_x86_64-unknown-uefi": ["veridian-bootloader"],
+      "host-only": ["read_elf", "veridian-trace"],
+      "selected-new_x86_64-unknown-none": ["veridian-vfs-proto"]
+    }
+  },
+  "V0_R3_shortened_record": {
   "phase": "V0.R3",
   "base_commit": "84d3340e1a4100eba31a16f28410c54aba06bc02",
   "target_triple": "x86_64-unknown-none",
@@ -21,4 +39,5 @@
     {"name": "vision_agent",       "lane": "bare-metal-bin", "kind": "bin", "gate_target": "x86_64-unknown-none"},
     {"name": "crates/veridian-trace", "lane": "host-lib", "kind": "lib", "gate_target": "x86_64-unknown-none"}
   ]
+}
 }

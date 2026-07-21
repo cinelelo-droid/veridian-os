@@ -1,0 +1,1 @@
+cargo tree -p veridian-vfs-proto

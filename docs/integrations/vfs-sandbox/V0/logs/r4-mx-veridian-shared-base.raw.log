@@ -1,0 +1,4 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/leo1l/v0r4-work/sim-baseline/crates/microtensor-core/Cargo.toml
+workspace: /home/leo1l/v0r4-work/sim-baseline/Cargo.toml
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.04s

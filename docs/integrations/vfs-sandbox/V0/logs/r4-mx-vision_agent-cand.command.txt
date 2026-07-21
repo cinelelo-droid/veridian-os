@@ -1,0 +1,1 @@
+cargo check -p vision_agent --target x86_64-unknown-none

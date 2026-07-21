@@ -1,0 +1,13 @@
+{
+  "phase": "V0.R4",
+  "base_commit": "84d3340e1a4100eba31a16f28410c54aba06bc02",
+  "baseline_member_count": 15,
+  "candidate_member_count": 16,
+  "candidate_equals_baseline_plus_selected": true,
+  "selected_package_added": [
+    "veridian-vfs-proto"
+  ],
+  "baseline_only": [],
+  "other_candidate_only": [],
+  "required_relationship_holds": true
+}

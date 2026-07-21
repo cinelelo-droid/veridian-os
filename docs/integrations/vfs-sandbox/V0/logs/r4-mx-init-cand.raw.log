@@ -1,0 +1,35 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/leo1l/v0r4-work/sim-candidate/crates/microtensor-core/Cargo.toml
+workspace: /home/leo1l/v0r4-work/sim-candidate/Cargo.toml
+warning: unused variable: `window`
+   --> libveridian/src/syscalls.rs:192:5
+    |
+192 |     window: u64,
+    |     ^^^^^^ help: if this is intentional, prefix it with an underscore: `_window`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `libveridian` (lib) generated 1 warning (run `cargo fix --lib -p libveridian` to apply 1 suggestion)
+    Checking init v0.1.0 (/home/leo1l/v0r4-work/sim-candidate/init)
+error: couldn't read `init/src/../../kernel/src/font8x16.raw`: No such file or directory (os error 2)
+    --> init/src/main.rs:4127:39
+     |
+4127 | static CONSOLE_FONT_DATA_RAW: &[u8] = include_bytes!("../../kernel/src/font8x16.raw");
+     |                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+error: couldn't read `init/src/../../kernel/src/font8x16.raw`: No such file or directory (os error 2)
+    --> init/src/main.rs:4149:51
+     |
+4149 | static CONSOLE_FONT_DATA_RAW_BYTES: [u8; 1520] = *include_bytes!("../../kernel/src/font8x16.raw");
+     |                                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused variable: `shell_c2p`
+    --> init/src/main.rs:4908:9
+     |
+4908 |     let shell_c2p = unsafe { &raw mut (*shell_shmem).c2p as *mut ShmemQueue };
+     |         ^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_shell_c2p`
+     |
+     = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `init` (bin "init") generated 1 warning
+error: could not compile `init` (bin "init") due to 2 previous errors; 1 warning emitted

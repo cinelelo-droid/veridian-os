@@ -1,0 +1,42 @@
+[invariant] root Cargo.toml delta
+diff --git a/Cargo.toml b/Cargo.toml
+index 959a82d..fc625b1 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -10,6 +10,7 @@ members = [
+     "crates/veridian-state-machine",
+     "crates/veridian-fault-injection",
+     "crates/veridian-trace",
++    "crates/veridian-vfs-core",
+ ]
+ 
+ [workspace.package]
+[invariant] Cargo.lock delta after all candidate runs
+diff --git a/Cargo.lock b/Cargo.lock
+index 802fc68..54dae31 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -426,6 +426,10 @@ dependencies = [
+ name = "veridian-validation-core"
+ version = "0.1.0"
+ 
++[[package]]
++name = "veridian-vfs-proto"
++version = "0.1.0"
++
+ [[package]]
+ name = "vision_agent"
+ version = "0.1.0"
+[invariant] .cargo/config.toml blob (candidate vs baseline@84d3340)
+candidate=cc81971122b39d0e44dd8a8be0c94c81865952b9
+baseline=cc81971122b39d0e44dd8a8be0c94c81865952b9
+[invariant] kernel/ libveridian/ .cargo/ diff vs HEAD
+kernel-libveridian-cargo-diff-bytes=0
+[invariant] full status
+ M Cargo.lock
+ M Cargo.toml
+?? crates/veridian-vfs-core/
+[invariant] tracked-file diff stat
+ Cargo.lock | 4 ++++
+ Cargo.toml | 1 +
+ 2 files changed, 5 insertions(+)

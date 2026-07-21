@@ -1,4 +1,22 @@
 {
+  "phase": "V0.R4 (supersedes V0.R3 probe section below)",
+  "base_commit": "84d3340e1a4100eba31a16f28410c54aba06bc02",
+  "V0_R4_full_matrix": {
+    "result": "FULL-WORKSPACE-MATRIX RESULT: not merely the veridian-shared probe",
+    "artefacts": ["FULL-WORKSPACE-MATRIX.md", "R4-BASELINE-WORKSPACE-MATRIX.json", "R4-CANDIDATE-WORKSPACE-MATRIX.json", "R4-WORKSPACE-MATRIX-COMPARISON.json"],
+    "baseline_packages": 15,
+    "candidate_packages": 16,
+    "candidate_only_compile_errors": 0,
+    "worse_exit_classification": 0,
+    "verdict": "PASS",
+    "selected_package_gates": {"check_x86_64-unknown-none": 0, "clippy_-D_warnings": 0, "metadata_no-deps": 0, "tree": 0},
+    "target_source_reference_provenance": "verified at 84d3340e (R4-TARGET-SOURCE-REFERENCE-VERIFICATION.md)",
+    "selected_layout": "Candidate B (staged same-crate)",
+    "kernel_transport": "separately gated",
+    "plane_B": "blocked until D1-D4 re-audit",
+    "vfs_1a": "authorized (full matrix passed)"
+  },
+  "V0_R3_probe_record": {
   "phase": "V0.R3",
   "base_commit": "84d3340e1a4100eba31a16f28410c54aba06bc02",
   "worktrees": {
@@ -23,4 +41,5 @@
     "metadata_member_delta": "only veridian-vfs-proto added; no member removed",
     "pre_existing_regressions": "none (veridian-shared identical baseline vs candidate, both exit 0)"
   }
+}
 }

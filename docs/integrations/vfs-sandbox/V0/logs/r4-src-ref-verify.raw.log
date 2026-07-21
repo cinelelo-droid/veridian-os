@@ -1,0 +1,29 @@
+--- blob checks (path exists at 84d3340e1a4100eba31a16f28410c54aba06bc02; git hash-object; git rev-parse BASE:path; TSV blob) ---
+Cargo.toml BLOB-OK hash_object=959a82dbc45e8b2cc1cf4840957c3402e9abc3de rev_parse_at_base=959a82dbc45e8b2cc1cf4840957c3402e9abc3de tsv_blob=959a82dbc45e8b2cc1cf4840957c3402e9abc3de
+kernel/src/ipc/endpoint.rs BLOB-OK hash_object=e8812497f76d2513fd90df538970bbb4c1b22b96 rev_parse_at_base=e8812497f76d2513fd90df538970bbb4c1b22b96 tsv_blob=e8812497f76d2513fd90df538970bbb4c1b22b96
+kernel/src/ipc/message.rs BLOB-OK hash_object=5728034d3fabd6a6d5ed771f3e7c860b0210b207 rev_parse_at_base=5728034d3fabd6a6d5ed771f3e7c860b0210b207 tsv_blob=5728034d3fabd6a6d5ed771f3e7c860b0210b207
+libveridian/src/ipc.rs BLOB-OK hash_object=181ceb52e1bfac68c55f85ff041544e3cf8f6785 rev_parse_at_base=181ceb52e1bfac68c55f85ff041544e3cf8f6785 tsv_blob=181ceb52e1bfac68c55f85ff041544e3cf8f6785
+libveridian/src/syscalls.rs BLOB-OK hash_object=74b7a8fba9dbe64eb74b524c31f4619a3ca7ff7e rev_parse_at_base=74b7a8fba9dbe64eb74b524c31f4619a3ca7ff7e tsv_blob=74b7a8fba9dbe64eb74b524c31f4619a3ca7ff7e
+kernel/src/cap/capability.rs BLOB-OK hash_object=835b46358e99151c7b7cda32754bcecdb5dcdfbf rev_parse_at_base=835b46358e99151c7b7cda32754bcecdb5dcdfbf tsv_blob=835b46358e99151c7b7cda32754bcecdb5dcdfbf
+kernel/src/cap/space.rs BLOB-OK hash_object=b00772384500f32174f81d5ff508865e56619a68 rev_parse_at_base=b00772384500f32174f81d5ff508865e56619a68 tsv_blob=b00772384500f32174f81d5ff508865e56619a68
+init/src/loader.rs BLOB-OK hash_object=376427ac3fc197913032d1da2b346b7a3aca100a rev_parse_at_base=376427ac3fc197913032d1da2b346b7a3aca100a tsv_blob=376427ac3fc197913032d1da2b346b7a3aca100a
+kernel/src/cap/cdt.rs BLOB-OK hash_object=8e11e9a5152fe9bd9217bf9360655bc3cff04a0e rev_parse_at_base=8e11e9a5152fe9bd9217bf9360655bc3cff04a0e tsv_blob=8e11e9a5152fe9bd9217bf9360655bc3cff04a0e
+--- symbol checks ---
+SYMBOL-OK CapRights(u32) (kernel/src/cap/capability.rs:18): pub struct CapRights(u32);
+SYMBOL-OK CapType (kernel/src/cap/capability.rs:113): pub enum CapType {
+SYMBOL-OK Capability (kernel/src/cap/capability.rs:171): pub struct Capability {
+SYMBOL-OK CapabilitySpace (kernel/src/cap/space.rs:156): pub struct CapabilitySpace {
+SYMBOL-OK revoke_cap_in_slot (kernel/src/cap/space.rs:1272): pub fn revoke_cap_in_slot(root_cnode_id: u64, target_cptr: u64) -> Result<(), &'static str> {
+SYMBOL-OK spawn_agent (init/src/loader.rs:38): pub fn spawn_agent(
+SYMBOL-OK MAX_CDT_NODES=2048 (kernel/src/cap/cdt.rs:21): pub const MAX_CDT_NODES: usize = 2048;
+SYMBOL-OK [CdtEntry; MAX_CDT_NODES] (kernel/src/cap/cdt.rs:52):     nodes: [CdtEntry; MAX_CDT_NODES],
+SYMBOL-OK Endpoint::recv_head (kernel/src/ipc/endpoint.rs:240):     pub fn recv_head(&self) -> Option<usize> {
+SYMBOL-OK Endpoint::send (kernel/src/ipc/endpoint.rs:271):     pub fn send(&mut self, sender_idx: usize, msg: MessageRegisters, badge: u64) -> SendResult {
+SYMBOL-OK MessageInfo (kernel/src/ipc/message.rs:14): pub struct MessageInfo {
+SYMBOL-OK MessageRegisters (kernel/src/ipc/message.rs:52): pub struct MessageRegisters {
+SYMBOL-OK syscall shim (libveridian/src/syscalls.rs:8): pub unsafe fn syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg5: u64) -> u64 {
+SYMBOL-OK libveridian ipc_send (libveridian/src/syscalls.rs:62): pub fn ipc_send(endpoint: u64, msg: &MessageRegisters) {
+SYMBOL-OK libveridian ipc_receive (libveridian/src/syscalls.rs:90): pub fn ipc_receive(endpoint: u64, out: &mut RecvOutput) -> u64 {
+SYMBOL-OK libveridian IPC client ServiceName (libveridian/src/ipc.rs:10): pub struct ServiceName(pub [u8; 32]);
+3:members = [
+--- done ---
