@@ -1,0 +1,27 @@
+BYTE-MATCH r3-a-check.raw.log
+BYTE-MATCH r3-a-clippy.raw.log
+BYTE-MATCH r3-a-fmt.raw.log
+BYTE-MATCH r3-a-metadata.raw.log
+BYTE-MATCH r3-a-test-rename-broke-doctest.raw.log
+BYTE-MATCH r3-a-test.raw.log
+BYTE-MATCH r3-a-tree.raw.log
+BYTE-MATCH r3-b1-check.raw.log
+BYTE-MATCH r3-b1-clippy.raw.log
+BYTE-MATCH r3-b1-fmt.raw.log
+BYTE-MATCH r3-b1-metadata.raw.log
+BYTE-MATCH r3-b1-test.raw.log
+BYTE-MATCH r3-b1-tree.raw.log
+BYTE-MATCH r3-b2-check.raw.log
+BYTE-MATCH r3-b2-clippy.raw.log
+BYTE-MATCH r3-b2-fmt.raw.log
+BYTE-MATCH r3-b2-test.raw.log
+BYTE-MATCH r3-ts-lock-cand.raw.log
+BYTE-MATCH r3-ts-meta-base.raw.log
+BYTE-MATCH r3-ts-meta-cand.raw.log
+BYTE-MATCH r3-ts-shared-check-base.raw.log
+BYTE-MATCH r3-ts-shared-check-cand.raw.log
+BYTE-MATCH r3-ts-vfs-check-baremetal.raw.log
+BYTE-MATCH r3-ts-vfs-clippy-baremetal.raw.log
+compared=24 differing=0
+r3-rows-not-ok=0
+staged-raw-logs=24

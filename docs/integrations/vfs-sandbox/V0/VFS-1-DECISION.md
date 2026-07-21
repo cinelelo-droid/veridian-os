@@ -1,4 +1,18 @@
-# VFS-1A Authorization Decision (V0.R3 — REPLACES V0.R2 decision)
+# VFS-1A Authorization Decision (V0.R4 — RECONFIRMS V0.R3 decision)
+
+## V0.R4 reconfirmation
+
+The FULL PRE-EXISTING WORKSPACE PACKAGE MATRIX passed (all 15 baseline-metadata
+members gated baseline vs candidate in fresh detached simulations; candidate-only
+compile errors = 0; no package has a worse candidate exit classification;
+normalized diagnostics identical — see FULL-WORKSPACE-MATRIX.md and
+R4-WORKSPACE-MATRIX-COMPARISON.json). This replaces the R3 veridian-shared-only
+probe as the regression gate. Target source-reference provenance verified at
+84d3340e (R4-TARGET-SOURCE-REFERENCE-VERIFICATION.md). Candidate B remains
+SELECTED. Kernel/transport remains SEPARATELY GATED. Validation Plane B remains
+BLOCKED until the D1–D4 re-audit. Because the full matrix passes, **VFS-1A =
+AUTHORIZED** (staged same-crate, no-kernel first slice
+{error,types,security,ipc}).
 
 ## Selected layout: Candidate B (staged same-crate)
 

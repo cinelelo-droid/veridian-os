@@ -1,12 +1,12 @@
-live_op_opcode	live_type	model_operation	semantic_equality	delivery_id	delivery_state	id_mismatch	snapshot_mismatch	fault_rollback_mismatch	adapter_work
-OfferHandle=13	HandleDeliveryMode(Copy|Move)	COPY/MOVE offer	partial	HandleDeliveryId(u64)	Pending	yes	yes	-	map offer semantics + IDs
-ClaimHandle=14	HandleDeliveryRecord	claim	partial	HandleDeliveryId(u64)	Pending->Claimed	yes	-	-	map claim semantics
-CancelHandle=15	HandleDeliveryRecord	cancel	partial	HandleDeliveryId(u64)	Pending->Cancelled	yes	-	yes	map cancel + rollback seam
-ObserveHandleMove=16	HandleDeliveryState	move observation	partial	HandleDeliveryId(u64)	Claimed	yes	yes	-	map observation snapshot
-AcknowledgeHandleMove=17	HandleDeliveryState	move ACK	partial	HandleDeliveryId(u64)	Claimed->Acknowledged	yes	-	-	map move ACK
-AcknowledgeHandleClaim=18	HandleDeliveryState	claim ACK	partial	HandleDeliveryId(u64)	Claimed->Acknowledged	yes	-	-	map claim ACK
-PendingDelivery(state)	HandleDeliveryRecord[VFS_MAX_HANDLE_DELIVERIES=128]	pending delivery table	partial	HandleDeliveryId(u64)	Pending	yes	yes	-	map bounded delivery table
-ProcessId(u64)	ProcessId	model ProcessId	none	-	-	yes	-	-	explicit ID mapping (D4)
-security context	SecurityContextId(u64)	model SecurityContextId	none	-	-	yes	-	-	explicit ID mapping (D4)
-live snapshot	(no live snapshot hook)	model SnapshotDto	none	-	-	-	yes	-	normalized snapshot (D3)
-transactional rollback	(adapter seam)	model fault point	partial	-	-	-	-	yes	adapter seam (D2)
+live_op_opcode	live_type	model_operation	semantic_equality	delivery_id	delivery_state	id_mismatch	snapshot_mismatch	fault_rollback_mismatch	adapter_work	field_matrix_ref
+OfferHandle=13	HandleDeliveryMode(Copy|Move)	COPY/MOVE offer	partial	HandleDeliveryId(u64)	Pending	yes	yes	-	map offer semantics + IDs	LIVE-MODEL-FIELD-COMPATIBILITY.tsv#OfferHandle=13
+ClaimHandle=14	HandleDeliveryRecord	claim	partial	HandleDeliveryId(u64)	Pending->Claimed	yes	-	-	map claim semantics	LIVE-MODEL-FIELD-COMPATIBILITY.tsv#ClaimHandle=14
+CancelHandle=15	HandleDeliveryRecord	cancel	partial	HandleDeliveryId(u64)	Pending->Cancelled	yes	-	yes	map cancel + rollback seam	LIVE-MODEL-FIELD-COMPATIBILITY.tsv#CancelHandle=15
+ObserveHandleMove=16	HandleDeliveryState	move observation	partial	HandleDeliveryId(u64)	Claimed	yes	yes	-	map observation snapshot	LIVE-MODEL-FIELD-COMPATIBILITY.tsv#ObserveHandleMove=16
+AcknowledgeHandleMove=17	HandleDeliveryState	move ACK	partial	HandleDeliveryId(u64)	Claimed->Acknowledged	yes	-	-	map move ACK	LIVE-MODEL-FIELD-COMPATIBILITY.tsv#AcknowledgeHandleMove=17
+AcknowledgeHandleClaim=18	HandleDeliveryState	claim ACK	partial	HandleDeliveryId(u64)	Claimed->Acknowledged	yes	-	-	map claim ACK	LIVE-MODEL-FIELD-COMPATIBILITY.tsv#AcknowledgeHandleClaim=18
+PendingDelivery(state)	HandleDeliveryRecord[VFS_MAX_HANDLE_DELIVERIES=128]	pending delivery table	partial	HandleDeliveryId(u64)	Pending	yes	yes	-	map bounded delivery table	LIVE-MODEL-FIELD-COMPATIBILITY.tsv#PendingDelivery table
+ProcessId(u64)	ProcessId	model ProcessId	none	-	-	yes	-	-	explicit ID mapping (D4)	LIVE-MODEL-FIELD-COMPATIBILITY.tsv#ProcessId(u64)
+security context	SecurityContextId(u64)	model SecurityContextId	none	-	-	yes	-	-	explicit ID mapping (D4)	LIVE-MODEL-FIELD-COMPATIBILITY.tsv#security context
+live snapshot	(no live snapshot hook)	model SnapshotDto	none	-	-	-	yes	-	normalized snapshot (D3)	LIVE-MODEL-FIELD-COMPATIBILITY.tsv#live snapshot
+transactional rollback	(adapter seam)	model fault point	partial	-	-	-	-	yes	adapter seam (D2)	LIVE-MODEL-FIELD-COMPATIBILITY.tsv#transactional rollback

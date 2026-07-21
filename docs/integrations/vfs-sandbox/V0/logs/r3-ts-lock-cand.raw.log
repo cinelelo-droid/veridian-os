@@ -1,0 +1,10 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/v0r3-work/target-sim/candidate/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/v0r3-work/target-sim/candidate/Cargo.toml
+    Updating crates.io index
+     Locking 38 packages to latest compatible versions
+      Adding goblin v0.8.2 (available: v0.10.7)
+      Adding heapless v0.8.0 (available: v0.9.3)
+      Adding spin v0.9.9 (available: v0.12.2)
+      Adding uefi v0.33.0 (available: v0.39.0)
+      Adding uefi-raw v0.9.0 (available: v0.15.1)

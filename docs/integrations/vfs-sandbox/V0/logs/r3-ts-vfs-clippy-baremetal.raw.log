@@ -1,0 +1,7 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/v0r3-work/target-sim/candidate/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/v0r3-work/target-sim/candidate/Cargo.toml
+   Compiling compiler_builtins v0.1.160 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling alloc v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+    Checking veridian-vfs-proto v0.1.0 (/mnt/c/Users/leo1l/v0r3-work/target-sim/candidate/crates/veridian-vfs-core)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.27s

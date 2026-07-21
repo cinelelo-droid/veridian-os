@@ -1,0 +1,185 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/leo1l/v0r4-work/sim-candidate/crates/microtensor-core/Cargo.toml
+workspace: /home/leo1l/v0r4-work/sim-candidate/Cargo.toml
+   Compiling heapless v0.8.0
+   Compiling veridian-kernel v0.1.0 (/home/leo1l/v0r4-work/sim-candidate/kernel)
+    Checking byteorder v1.5.0
+    Checking stable_deref_trait v1.2.1
+    Checking log v0.4.29
+    Checking spin v0.9.8
+    Checking hash32 v0.3.1
+error: couldn't read `kernel/src/font8x16.raw`: No such file or directory (os error 2)
+  --> kernel/src/framebuffer.rs:35:35
+   |
+35 |     pub static FONT_DATA: &[u8] = include_bytes!("font8x16.raw");
+   |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/serial.rs:160:9
+    |
+160 |         unsafe {
+    |         ^^^^^^ unnecessary `unsafe` block
+    |
+   ::: kernel/src/arch/x86_64/smp.rs:709:5
+    |
+709 |     unsafe {
+    |     ------ because it's nested under this `unsafe` block
+...
+733 |         crate::serial_println!("[SMP] LAPIC Timer calibrated: {} ticks per 10ms", elapsed);
+    |         ---------------------------------------------------------------------------------- in this macro invocation
+    |
+    = note: `#[warn(unused_unsafe)]` (part of `#[warn(unused)]`) on by default
+    = note: this warning originates in the macro `$crate::serial_print` which comes from the expansion of the macro `crate::serial_println` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/serial.rs:165:13
+    |
+165 |             unsafe {
+    |             ^^^^^^ unnecessary `unsafe` block
+    |
+   ::: kernel/src/arch/x86_64/smp.rs:709:5
+    |
+709 |     unsafe {
+    |     ------ because it's nested under this `unsafe` block
+...
+733 |         crate::serial_println!("[SMP] LAPIC Timer calibrated: {} ticks per 10ms", elapsed);
+    |         ---------------------------------------------------------------------------------- in this macro invocation
+    |
+    = note: this warning originates in the macro `$crate::serial_print` which comes from the expansion of the macro `crate::serial_println` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/serial.rs:171:13
+    |
+171 |             unsafe {
+    |             ^^^^^^ unnecessary `unsafe` block
+    |
+   ::: kernel/src/arch/x86_64/smp.rs:709:5
+    |
+709 |     unsafe {
+    |     ------ because it's nested under this `unsafe` block
+...
+733 |         crate::serial_println!("[SMP] LAPIC Timer calibrated: {} ticks per 10ms", elapsed);
+    |         ---------------------------------------------------------------------------------- in this macro invocation
+    |
+    = note: this warning originates in the macro `$crate::serial_print` which comes from the expansion of the macro `crate::serial_println` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: value assigned to `seen_count` is never read
+    --> kernel/src/arch/x86_64/smp_bootstrap_model.rs:1062:26
+     |
+1062 |     let mut seen_count = 0usize;
+     |                          ^^^^^^ this value is reassigned later and never used
+1063 |     seen_apics[0] = bsp_apic;
+1064 |     seen_count = 1;
+     |     -------------- `seen_count` is overwritten here before the previous value is read
+     |
+     = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/mm/pmm.rs:133:27
+    |
+133 |                 let res = unsafe { core::arch::x86_64::__cpuid_count(4, i) };
+    |                           ^^^^^^ unnecessary `unsafe` block
+
+warning: unused variable: `previous`
+   --> kernel/src/mm/tlb.rs:454:9
+    |
+454 |     let previous = ACKNOWLEDGED_MASK.fetch_or(bit, Ordering::AcqRel);
+    |         ^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_previous`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/serial.rs:160:9
+    |
+160 |           unsafe {
+    |           ^^^^^^ unnecessary `unsafe` block
+    |
+   ::: kernel/src/mm/vmm.rs:253:9
+    |
+253 |           unsafe {
+    |           ------ because it's nested under this `unsafe` block
+...
+322 | /             crate::serial_println!(
+323 | |                 "[VMM] Direct Physical Map: {} MiB mapped ({} PDPT entries)",
+324 | |                 phys_mapped / (1024 * 1024),
+325 | |                 pdpt_count
+326 | |             );
+    | |_____________- in this macro invocation
+    |
+    = note: this warning originates in the macro `$crate::serial_print` which comes from the expansion of the macro `crate::serial_println` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/serial.rs:165:13
+    |
+165 |               unsafe {
+    |               ^^^^^^ unnecessary `unsafe` block
+    |
+   ::: kernel/src/mm/vmm.rs:253:9
+    |
+253 |           unsafe {
+    |           ------ because it's nested under this `unsafe` block
+...
+322 | /             crate::serial_println!(
+323 | |                 "[VMM] Direct Physical Map: {} MiB mapped ({} PDPT entries)",
+324 | |                 phys_mapped / (1024 * 1024),
+325 | |                 pdpt_count
+326 | |             );
+    | |_____________- in this macro invocation
+    |
+    = note: this warning originates in the macro `$crate::serial_print` which comes from the expansion of the macro `crate::serial_println` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unnecessary `unsafe` block
+   --> kernel/src/serial.rs:171:13
+    |
+171 |               unsafe {
+    |               ^^^^^^ unnecessary `unsafe` block
+    |
+   ::: kernel/src/mm/vmm.rs:253:9
+    |
+253 |           unsafe {
+    |           ------ because it's nested under this `unsafe` block
+...
+322 | /             crate::serial_println!(
+323 | |                 "[VMM] Direct Physical Map: {} MiB mapped ({} PDPT entries)",
+324 | |                 phys_mapped / (1024 * 1024),
+325 | |                 pdpt_count
+326 | |             );
+    | |_____________- in this macro invocation
+    |
+    = note: this warning originates in the macro `$crate::serial_print` which comes from the expansion of the macro `crate::serial_println` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+warning: unnecessary `unsafe` block
+    --> kernel/src/sched/scheduler.rs:2756:9
+     |
+2707 |     unsafe {
+     |     ------ because it's nested under this `unsafe` block
+...
+2756 |         unsafe { crate::arch::Context::switch_to(old_ctx, new_ctx) };
+     |         ^^^^^^ unnecessary `unsafe` block
+
+warning: variable does not need to be mutable
+    --> kernel/src/syscall/mod.rs:1515:17
+     |
+1515 |             let mut r01e_llm_booted = false;
+     |                 ----^^^^^^^^^^^^^^^
+     |                 |
+     |                 help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> kernel/src/syscall/mod.rs:1516:17
+     |
+1516 |             let mut r01e_vision_booted = false;
+     |                 ----^^^^^^^^^^^^^^^^^^
+     |                 |
+     |                 help: remove this `mut`
+
+warning: unused variable: `caller_idx`
+    --> kernel/src/syscall/mod.rs:3418:5
+     |
+3418 |     caller_idx: usize,
+     |     ^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_caller_idx`
+
+warning: `veridian-kernel` (bin "veridian-kernel") generated 13 warnings
+error: could not compile `veridian-kernel` (bin "veridian-kernel") due to 1 previous error; 13 warnings emitted

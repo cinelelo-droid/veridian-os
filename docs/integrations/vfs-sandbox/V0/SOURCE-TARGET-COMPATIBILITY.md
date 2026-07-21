@@ -1,3 +1,14 @@
+# Source ↔ Target Compatibility (V0.R4 — provenance verified; V0.R3 content below)
+
+V0.R4: every row now cites a VERIFIED target source-reference row
+(`R4-TARGET-SOURCE-REFERENCES.tsv`): all 9 paths re-verified by
+`git hash-object` + `git rev-parse 84d3340e:<path>` (blob equality) and all 16
+symbols re-located at cited lines with visibility confirmed
+(`R4-TARGET-SOURCE-REFERENCE-VERIFICATION.md`, log `r4-src-ref-verify`).
+The FULL PRE-EXISTING WORKSPACE PACKAGE MATRIX passed (not merely the
+veridian-shared probe). Candidate B remains selected; kernel/transport remains
+SEPARATELY GATED; validation Plane B remains BLOCKED until D1–D4 re-audit.
+
 # Source ↔ Target Compatibility (V0.R3 — regenerated on 18-opcode live source)
 
 Regenerated from the FINAL Stage 7G.R1 live source (c04034e). The live wire ABI

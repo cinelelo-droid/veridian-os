@@ -1,12 +1,12 @@
-concept	target_path	git_blob	symbol	visibility	user_space_available	limitation
-root manifest	Cargo.toml	959a82dbc45e8b2cc1cf4840957c3402e9abc3de	[workspace] members	n/a	yes	edition 2024; adding member is additive only
-syscall/IPC API (kernel)	kernel/src/ipc/endpoint.rs	e8812497f76d2513fd90df538970bbb4c1b22b96	Endpoint::send/recv_head	pub	via syscall only	kernel-side; not directly callable from userland crate
-IPC message/register API	kernel/src/ipc/message.rs	5728034d3fabd6a6d5ed771f3e7c860b0210b207	MessageInfo, MessageRegisters	pub	via libveridian	fixed-size register ABI; VfsTransport must marshal into it
-IPC client API (userland)	libveridian/src/ipc.rs	181ceb52e1bfac68c55f85ff041544e3cf8f6785	libveridian ipc send/recv	pub	yes	userland transport binding target (gated phase)
-syscall shims (userland)	libveridian/src/syscalls.rs	74b7a8fba9dbe64eb74b524c31f4619a3ca7ff7e	syscall wrappers	pub	yes	userland syscall surface for transport
-capability rights	kernel/src/cap/capability.rs	835b46358e99151c7b7cda32754bcecdb5dcdfbf	CapRights(u32) @18	pub	via cap syscalls	u32 rights bitset; align with VfsRights(u32)
-security context	kernel/src/cap/capability.rs	835b46358e99151c7b7cda32754bcecdb5dcdfbf	Capability @171, CapType @113	pub	via cap syscalls	no 1:1 SecurityContextId; adapter maps to Capability
-process ID	kernel/src/cap/space.rs	b00772384500f32174f81d5ff508865e56619a68	CapabilitySpace @156	pub	via syscall	no dedicated ProcessId type; identity via TCB/CapabilitySpace
-component startup	init/src/loader.rs	376427ac3fc197913032d1da2b346b7a3aca100a	spawn_agent @38	pub	userland (init)	user-space component launch; VFS server would be spawned like an agent
-bounded storage	kernel/src/cap/cdt.rs	8e11e9a5152fe9bd9217bf9360655bc3cff04a0e	MAX_CDT_NODES=2048, [CdtEntry; N]	pub const	pattern reusable	fixed-capacity array pattern; matches VFS FsPool bounded tables
-cleanup hooks	kernel/src/cap/space.rs	b00772384500f32174f81d5ff508865e56619a68	revoke_cap_in_slot @1272	pub	via cap syscalls	capability revoke exists; VFS process-exit cleanup hook is a gated transport concern
+concept	target_path	git_blob	symbol	visibility	user_space_available	limitation	verification_status	r4_verified_ref
+root manifest	Cargo.toml	959a82dbc45e8b2cc1cf4840957c3402e9abc3de	[workspace] members	n/a	yes	edition 2024; adding member is additive only	R4-verified@84d3340e	R4-TARGET-SOURCE-REFERENCES.tsv
+syscall/IPC API (kernel)	kernel/src/ipc/endpoint.rs	e8812497f76d2513fd90df538970bbb4c1b22b96	Endpoint::send/recv_head	pub	via syscall only	kernel-side; not directly callable from userland crate	R4-verified@84d3340e	R4-TARGET-SOURCE-REFERENCES.tsv
+IPC message/register API	kernel/src/ipc/message.rs	5728034d3fabd6a6d5ed771f3e7c860b0210b207	MessageInfo, MessageRegisters	pub	via libveridian	fixed-size register ABI; VfsTransport must marshal into it	R4-verified@84d3340e	R4-TARGET-SOURCE-REFERENCES.tsv
+IPC client API (userland)	libveridian/src/ipc.rs	181ceb52e1bfac68c55f85ff041544e3cf8f6785	libveridian ipc send/recv	pub	yes	userland transport binding target (gated phase)	R4-verified@84d3340e	R4-TARGET-SOURCE-REFERENCES.tsv
+syscall shims (userland)	libveridian/src/syscalls.rs	74b7a8fba9dbe64eb74b524c31f4619a3ca7ff7e	syscall wrappers	pub	yes	userland syscall surface for transport	R4-verified@84d3340e	R4-TARGET-SOURCE-REFERENCES.tsv
+capability rights	kernel/src/cap/capability.rs	835b46358e99151c7b7cda32754bcecdb5dcdfbf	CapRights(u32) @18	pub	via cap syscalls	u32 rights bitset; align with VfsRights(u32)	R4-verified@84d3340e	R4-TARGET-SOURCE-REFERENCES.tsv
+security context	kernel/src/cap/capability.rs	835b46358e99151c7b7cda32754bcecdb5dcdfbf	Capability @171, CapType @113	pub	via cap syscalls	no 1:1 SecurityContextId; adapter maps to Capability	R4-verified@84d3340e	R4-TARGET-SOURCE-REFERENCES.tsv
+process ID	kernel/src/cap/space.rs	b00772384500f32174f81d5ff508865e56619a68	CapabilitySpace @156	pub	via syscall	no dedicated ProcessId type; identity via TCB/CapabilitySpace	R4-verified@84d3340e	R4-TARGET-SOURCE-REFERENCES.tsv
+component startup	init/src/loader.rs	376427ac3fc197913032d1da2b346b7a3aca100a	spawn_agent @38	pub	userland (init)	user-space component launch; VFS server would be spawned like an agent	R4-verified@84d3340e	R4-TARGET-SOURCE-REFERENCES.tsv
+bounded storage	kernel/src/cap/cdt.rs	8e11e9a5152fe9bd9217bf9360655bc3cff04a0e	MAX_CDT_NODES=2048, [CdtEntry; N]	pub const	pattern reusable	fixed-capacity array pattern; matches VFS FsPool bounded tables	R4-verified@84d3340e	R4-TARGET-SOURCE-REFERENCES.tsv
+cleanup hooks	kernel/src/cap/space.rs	b00772384500f32174f81d5ff508865e56619a68	revoke_cap_in_slot @1272	pub	via cap syscalls	capability revoke exists; VFS process-exit cleanup hook is a gated transport concern	R4-verified@84d3340e	R4-TARGET-SOURCE-REFERENCES.tsv

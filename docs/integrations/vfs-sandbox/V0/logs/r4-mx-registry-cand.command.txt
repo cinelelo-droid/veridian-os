@@ -1,0 +1,1 @@
+cargo check -p registry --target x86_64-unknown-none
