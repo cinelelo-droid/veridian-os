@@ -1,4 +1,31 @@
-# Target-Repository Simulation (V0.R3)
+# Target-Repository Simulation (V0.R4 — extends V0.R3)
+
+## V0.R4: full pre-existing workspace matrix (replaces the shared-only probe)
+
+Fresh detached baseline (`/home/leo1l/v0r4-work/sim-baseline`) and candidate
+(`/home/leo1l/v0r4-work/sim-candidate`) simulations at base `84d3340e`, with
+SEPARATE EMPTY target directories. Every one of the 15 baseline-metadata
+workspace members was gated with the same supported command on both trees
+(FULL-WORKSPACE-MATRIX RESULT, not merely the veridian-shared probe):
+
+- candidate-only compile errors = 0 for every pre-existing package;
+- no package has a worse candidate exit classification;
+- normalized diagnostics identical baseline vs candidate for all 15 packages;
+- pre-existing failures (init/veridian-kernel: untracked `font8x16.raw`;
+  read_elf/veridian-trace: host E0152 from the workspace build-std config)
+  are equal on both trees and fully recorded.
+
+Selected-package gates reconfirmed in the candidate simulation (all exit 0):
+`cargo check -p veridian-vfs-proto --target x86_64-unknown-none`,
+`cargo clippy -p veridian-vfs-proto --target x86_64-unknown-none -- -D warnings`,
+`cargo metadata --no-deps --format-version 1`, `cargo tree -p veridian-vfs-proto`.
+Boundary reconfirmed (log r4-cand-invariants): root Cargo.toml +1 member line
+only; Cargo.lock +1 zero-dep stanza only even after all runs; .cargo/config.toml
+blob identical; kernel/, libveridian/, .cargo/ diffs = 0 bytes. Target
+source-reference provenance verified at 84d3340e
+(R4-TARGET-SOURCE-REFERENCE-VERIFICATION.md).
+
+## V0.R3 record
 
 The selected layout (Candidate B stage-1 first slice) was placed into a
 **disposable detached worktree** of the veridian-os target repository at base

@@ -1,0 +1,11 @@
+bash -c "
+echo \"[invariant] root Cargo.toml delta\"; /usr/bin/git diff -- Cargo.toml
+echo \"[invariant] Cargo.lock delta after all candidate runs\"; /usr/bin/git diff -- Cargo.lock
+echo \"[invariant] .cargo/config.toml blob (candidate vs baseline@84d3340)\";
+echo candidate=\$(/usr/bin/git hash-object .cargo/config.toml);
+echo baseline=\$(/usr/bin/git rev-parse 84d3340e1a4100eba31a16f28410c54aba06bc02:.cargo/config.toml);
+echo \"[invariant] kernel/ libveridian/ .cargo/ diff vs HEAD\";
+/usr/bin/git diff --stat -- kernel libveridian .cargo; echo kernel-libveridian-cargo-diff-bytes=\$(/usr/bin/git diff -- kernel libveridian .cargo | wc -c);
+echo \"[invariant] full status\"; /usr/bin/git status --porcelain
+echo \"[invariant] tracked-file diff stat\"; /usr/bin/git diff --stat
+"

@@ -1,0 +1,5 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/leo1l/v0r4-work/sim-candidate/crates/microtensor-core/Cargo.toml
+workspace: /home/leo1l/v0r4-work/sim-candidate/Cargo.toml
+    Checking veridian-vfs-proto v0.1.0 (/home/leo1l/v0r4-work/sim-candidate/crates/veridian-vfs-core)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.27s

@@ -1,21 +1,21 @@
-source_concept	source_type_or_api	target_equivalent	status	ownership_boundary	required_conversion	risk	planned_phase
-process ID	ProcessId(u64)	kernel TCB/CapabilitySpace (no dedicated ProcessId)	adapter-required	userland<->kernel	map VFS ProcessId to kernel identity	medium	transport (gated)
-security-context ID	SecurityContextId(u64)	kernel Capability/CapType	adapter-required	userland<->kernel	map VFS security ctx to capability	medium	transport (gated)
-rights/capability	VfsRights(u32)	kernel CapRights(u32)	compatible	shared	align rights bits	low	transport (gated)
-handle ID	VfsHandle/FD (userland)	VFS server fd/handle table (userland)	userland-owned	userland VFS server	in-crate handle table (already in source)	low	VFS-1A
-delivery ID	HandleDeliveryId(u64) — LIVE (security.rs:139)	userland VFS server state	live-present	userland VFS server	none; present in live source	low	VFS-1A
-request ID	request_id u64 (ipc)	kernel IPC correlation (MessageInfo)	compatible	wire protocol	correlate VFS request to IPC message	low	transport (gated)
-generation/epoch	SecurityEpoch(u64)	kernel capability epoch	adapter-required	security	map VFS epoch to kernel epoch	medium	transport (gated)
-server transport	VfsTransport (abstract)	kernel IPC endpoint (ipc/endpoint.rs)	adapter-required	transport adapter	implement VfsTransport over kernel IPC	high	transport (gated)
-client transport	VfsTransport (abstract)	libveridian IPC (libveridian/src/ipc.rs)	adapter-required	transport adapter	same as server transport	high	transport (gated)
-wire opcode	VfsOpcode (18 ops: Open=1..AcknowledgeHandleClaim=18)	absent (adopt as VFS wire ABI)	additive	wire protocol	adopt VfsOpcode 1..18 as VFS wire ABI	low	VFS-1A
-error type	VfsError/VfsResultCode	kernel error conventions	adapter-required	error mapping	map VfsError to kernel errno	low	transport (gated)
-bounded storage	FsPool/bounded tables ([Option<..>; N])	kernel bounded collections (cap/cdt.rs MAX_CDT_NODES)	compatible	kernel/user	reuse bounded pool patterns	low	VFS-1A
-cleanup	unbind_process/revoke	kernel revoke_cap_in_slot (cap/space.rs)	adapter-required	kernel	hook VFS cleanup on process exit	medium	transport (gated)
-OfferHandle (op 13)	live offer (HandleDeliveryMode Copy/Move)	model COPY/MOVE offer	live-present	userland VFS server	map live offer <-> model offer	medium	VFS-1A live / D-bridge
-ClaimHandle (op 14)	live claim	model claim	live-present	userland VFS server	map claim semantics	medium	VFS-1A live / D-bridge
-CancelHandle (op 15)	live cancel	model cancel	live-present	userland VFS server	map cancel semantics	medium	VFS-1A live / D-bridge
-ObserveHandleMove (op 16)	live move observation	model move observation	live-present	userland VFS server	map observation	medium	VFS-1A live / D-bridge
-AcknowledgeHandleMove (op 17)	live move ACK	model move ACK	live-present	userland VFS server	map ACK	medium	VFS-1A live / D-bridge
-AcknowledgeHandleClaim (op 18)	live claim ACK	model claim ACK	live-present	userland VFS server	map ACK	medium	VFS-1A live / D-bridge
-snapshot/observability	absent (no live snapshot hook)	validation SnapshotDto	absent	validation hook	add observability hook (D3)	high	post-D1
+source_concept	source_type_or_api	target_equivalent	status	ownership_boundary	required_conversion	risk	planned_phase	target_source_ref	r4_verification
+process ID	ProcessId(u64)	kernel TCB/CapabilitySpace (no dedicated ProcessId)	adapter-required	userland<->kernel	map VFS ProcessId to kernel identity	medium	transport (gated)	process / capability-space identity (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK
+security-context ID	SecurityContextId(u64)	kernel Capability/CapType	adapter-required	userland<->kernel	map VFS security ctx to capability	medium	transport (gated)	security context / capability type (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK
+rights/capability	VfsRights(u32)	kernel CapRights(u32)	compatible	shared	align rights bits	low	transport (gated)	capability rights (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK
+handle ID	VfsHandle/FD (userland)	VFS server fd/handle table (userland)	userland-owned	userland VFS server	in-crate handle table (already in source)	low	VFS-1A	kernel endpoint (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK
+delivery ID	HandleDeliveryId(u64) — LIVE (security.rs:139)	userland VFS server state	live-present	userland VFS server	none; present in live source	low	VFS-1A	kernel message/register API (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK
+request ID	request_id u64 (ipc)	kernel IPC correlation (MessageInfo)	compatible	wire protocol	correlate VFS request to IPC message	low	transport (gated)	kernel message/register API (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK
+generation/epoch	SecurityEpoch(u64)	kernel capability epoch	adapter-required	security	map VFS epoch to kernel epoch	medium	transport (gated)	security context / capability type (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK
+server transport	VfsTransport (abstract)	kernel IPC endpoint (ipc/endpoint.rs)	adapter-required	transport adapter	implement VfsTransport over kernel IPC	high	transport (gated)	kernel endpoint (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK
+client transport	VfsTransport (abstract)	libveridian IPC (libveridian/src/ipc.rs)	adapter-required	transport adapter	same as server transport	high	transport (gated)	libveridian IPC (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK
+wire opcode	VfsOpcode (18 ops: Open=1..AcknowledgeHandleClaim=18)	absent (adopt as VFS wire ABI)	additive	wire protocol	adopt VfsOpcode 1..18 as VFS wire ABI	low	VFS-1A	root workspace manifest (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK
+error type	VfsError/VfsResultCode	kernel error conventions	adapter-required	error mapping	map VfsError to kernel errno	low	transport (gated)	libveridian syscalls (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK
+bounded storage	FsPool/bounded tables ([Option<..>; N])	kernel bounded collections (cap/cdt.rs MAX_CDT_NODES)	compatible	kernel/user	reuse bounded pool patterns	low	VFS-1A	bounded storage (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK
+cleanup	unbind_process/revoke	kernel revoke_cap_in_slot (cap/space.rs)	adapter-required	kernel	hook VFS cleanup on process exit	medium	transport (gated)	cleanup / revoke hook (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK
+OfferHandle (op 13)	live offer (HandleDeliveryMode Copy/Move)	model COPY/MOVE offer	live-present	userland VFS server	map live offer <-> model offer	medium	VFS-1A live / D-bridge	kernel endpoint (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK
+ClaimHandle (op 14)	live claim	model claim	live-present	userland VFS server	map claim semantics	medium	VFS-1A live / D-bridge	kernel endpoint (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK
+CancelHandle (op 15)	live cancel	model cancel	live-present	userland VFS server	map cancel semantics	medium	VFS-1A live / D-bridge	kernel endpoint (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK
+ObserveHandleMove (op 16)	live move observation	model move observation	live-present	userland VFS server	map observation	medium	VFS-1A live / D-bridge	kernel endpoint (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK
+AcknowledgeHandleMove (op 17)	live move ACK	model move ACK	live-present	userland VFS server	map ACK	medium	VFS-1A live / D-bridge	kernel endpoint (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK
+AcknowledgeHandleClaim (op 18)	live claim ACK	model claim ACK	live-present	userland VFS server	map ACK	medium	VFS-1A live / D-bridge	kernel endpoint (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK
+snapshot/observability	absent (no live snapshot hook)	validation SnapshotDto	absent	validation hook	add observability hook (D3)	high	post-D1	cleanup / revoke hook (R4-TARGET-SOURCE-REFERENCES.tsv)	verified@84d3340e: blob+symbol OK

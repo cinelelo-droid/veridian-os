@@ -1,0 +1,13 @@
+bash -c "
+cd /tmp/r3bundle-check/docs/integrations/vfs-sandbox/V0/logs
+WT=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-vfs-integration-worktree/docs/integrations/vfs-sandbox/V0/logs
+n=0; bad=0
+for f in r3-a-check.raw.log r3-a-clippy.raw.log r3-a-fmt.raw.log r3-a-metadata.raw.log r3-a-test-rename-broke-doctest.raw.log r3-a-test.raw.log r3-a-tree.raw.log r3-b1-check.raw.log r3-b1-clippy.raw.log r3-b1-fmt.raw.log r3-b1-metadata.raw.log r3-b1-test.raw.log r3-b1-tree.raw.log r3-b2-check.raw.log r3-b2-clippy.raw.log r3-b2-fmt.raw.log r3-b2-test.raw.log r3-ts-lock-cand.raw.log r3-ts-meta-base.raw.log r3-ts-meta-cand.raw.log r3-ts-shared-check-base.raw.log r3-ts-shared-check-cand.raw.log r3-ts-vfs-check-baremetal.raw.log r3-ts-vfs-clippy-baremetal.raw.log; do
+  n=\$((n+1))
+  cmp -s \"\$f\" \"\$WT/\$f\" && echo \"BYTE-MATCH \$f\" || { echo \"BYTE-DIFFER \$f\"; bad=\$((bad+1)); }
+done
+echo \"compared=\$n differing=\$bad\"
+cd \$WT
+sha256sum -c LOG_HASHES.sha256 2>/dev/null | grep -E \"^r3-.*raw.log\" | grep -cv \": OK\$\" | sed \"s/^/r3-rows-not-ok=/\"
+/usr/bin/git -C /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-vfs-integration-worktree diff --cached --name-only | grep -c \"raw.log\$\" | sed \"s/^/staged-raw-logs=/\"
+"
