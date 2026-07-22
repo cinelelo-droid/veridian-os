@@ -10,6 +10,7 @@ members = [
     "crates/veridian-state-machine",
     "crates/veridian-fault-injection",
     "crates/veridian-trace",
+    "crates/veridian-vfs-core",
 ]
 
 [workspace.package]

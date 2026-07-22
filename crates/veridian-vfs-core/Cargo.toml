@@ -1,0 +1,14 @@
+[package]
+name = "veridian-vfs-proto"
+version = "0.1.0"
+edition = "2021"
+description = "Userland VFS protocol foundation for VeridianOS — Phase 0/1"
+authors = ["VeridianOS Contributors"]
+license = "MIT"
+repository = "https://github.com/veridian-os/veridian-vfs-proto"
+
+[lib]
+test = true
+
+[features]
+default = []
