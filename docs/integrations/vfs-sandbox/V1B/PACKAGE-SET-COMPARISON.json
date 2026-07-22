@@ -1,0 +1,13 @@
+{
+  "phase": "VFS-1B",
+  "baseline_commit": "f560b7acdf6a3417456d6e76ad03be668c26b3b6",
+  "candidate_commit": "34184060afb347f9ffee77ca9bfb4436b1d63dcc",
+  "baseline_member_count": 16,
+  "candidate_member_count": 16,
+  "member_sets_identical": true,
+  "baseline_only": [],
+  "candidate_only": [],
+  "manifest_or_lock_delta_permitted": false,
+  "manifest_or_lock_delta_observed": false,
+  "required_relationship_holds": true
+}

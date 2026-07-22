@@ -1,0 +1,23 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/leo1l/v1b-work/sim-candidate/crates/microtensor-core/Cargo.toml
+workspace: /home/leo1l/v1b-work/sim-candidate/Cargo.toml
+   Compiling compiler_builtins v0.1.160 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling proc-macro2 v1.0.106
+   Compiling unicode-ident v1.0.24
+   Compiling quote v1.0.45
+   Compiling core v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling syn v2.0.117
+   Compiling scroll_derive v0.12.1
+   Compiling alloc v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+    Checking plain v0.2.3
+    Checking log v0.4.29
+    Checking scroll v0.12.0
+error[E0152]: duplicate lang item in crate `core` (which `scroll` depends on): `sized`
+  |
+  = note: the lang item is first defined in crate `core` (which `std` depends on)
+  = note: first definition in `core` loaded from /home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/x86_64-unknown-linux-gnu/lib/libcore-58aeee91aeb71c13.rmeta
+  = note: second definition in `core` loaded from /home/leo1l/v1b-work/target-v1b-cand/debug/deps/libcore-0c26ef2bd74962c1.rlib
+
+For more information about this error, try `rustc --explain E0152`.
+error: could not compile `scroll` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...

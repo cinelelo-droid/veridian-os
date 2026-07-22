@@ -1,0 +1,1 @@
+cargo clippy -p veridian-vfs-proto --target x86_64-unknown-none -- -D warnings

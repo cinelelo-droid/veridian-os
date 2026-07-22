@@ -1,0 +1,15 @@
+bash -c "
+A=34184060afb347f9ffee77ca9bfb4436b1d63dcc; B=f560b7acdf6a3417456d6e76ad03be668c26b3b6
+echo \"[A] functional diff B..A\"; /usr/bin/git diff --stat \$B \$A
+echo \"[B] functional paths outside the seven allowed\"
+/usr/bin/git diff --name-only \$B \$A | grep -cvE \"^crates/veridian-vfs-core/src/(lib|fd_table|path|memory|mount|namespace|fs_mock)\\.rs\$\" || echo outside-scope=0
+echo \"[C] root Cargo.toml/lock unchanged\"; echo root-toml-base=\$(/usr/bin/git rev-parse \$B:Cargo.toml) root-toml-new=\$(/usr/bin/git rev-parse \$A:Cargo.toml); echo root-lock-base=\$(/usr/bin/git rev-parse \$B:Cargo.lock) root-lock-new=\$(/usr/bin/git rev-parse \$A:Cargo.lock)
+echo \"[D] crate Cargo.toml unchanged\"; echo crate-toml-base=\$(/usr/bin/git rev-parse \$B:crates/veridian-vfs-core/Cargo.toml) crate-toml-new=\$(/usr/bin/git rev-parse \$A:crates/veridian-vfs-core/Cargo.toml)
+echo \"[E] four V1A source files unchanged\"
+for f in error.rs types.rs security.rs ipc.rs; do echo \$f base=\$(/usr/bin/git rev-parse \$B:crates/veridian-vfs-core/src/\$f) new=\$(/usr/bin/git rev-parse \$A:crates/veridian-vfs-core/src/\$f); done
+echo \"[F] protected paths diff bytes (must be 0)\"
+/usr/bin/git diff \$B \$A -- .cargo kernel bootloader init shared libveridian registry llm_agent vision_agent read_elf tools tests scripts .github docs/ring0 docs/integrations/validation-sandbox docs/integrations/vfs-sandbox/V0 docs/integrations/vfs-sandbox/V1A crates/microtensor-core crates/microtensor-kv-cache crates/veridian-validation-core crates/veridian-state-machine crates/veridian-fault-injection crates/veridian-trace | wc -c | sed \"s/^/protected-diff-bytes=/\"
+echo \"[G] V8 paths changed\"; /usr/bin/git diff --name-only \$B \$A | grep -icE \"(^|/)v8\" || echo v8-changed=0
+echo \"[H] server/client/transport not imported\"
+for f in server.rs client.rs inprocess_transport.rs mock_transport.rs; do /usr/bin/git cat-file -e \$A:crates/veridian-vfs-core/src/\$f 2>/dev/null && echo \"PRESENT \$f\" || echo \"absent \$f\"; done
+"

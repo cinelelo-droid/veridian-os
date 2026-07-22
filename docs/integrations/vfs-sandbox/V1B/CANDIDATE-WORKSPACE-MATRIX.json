@@ -1,0 +1,115 @@
+{
+  "phase": "VFS-1B",
+  "kind": "candidate",
+  "candidate_commit": "34184060afb347f9ffee77ca9bfb4436b1d63dcc (VFS-1B-A)",
+  "worktree": "/home/leo1l/v1b-work/sim-candidate (fresh detached @ VFS-1B-A)",
+  "target_dir": "/home/leo1l/v1b-work/target-v1b-cand (empty at start)",
+  "selected_package_gated_separately": "veridian-vfs-proto (logs v1b-tg-*)",
+  "packages": [
+    {
+      "package": "veridian-shared",
+      "lane": "bare-metal",
+      "command": "cargo check -p veridian-shared --target x86_64-unknown-none",
+      "exit": 0,
+      "log": "logs/v1b-mx-veridian-shared-cand.raw.log"
+    },
+    {
+      "package": "veridian-validation-core",
+      "lane": "bare-metal",
+      "command": "cargo check -p veridian-validation-core --target x86_64-unknown-none",
+      "exit": 0,
+      "log": "logs/v1b-mx-veridian-validation-core-cand.raw.log"
+    },
+    {
+      "package": "microtensor-core",
+      "lane": "bare-metal",
+      "command": "cargo check -p microtensor-core --target x86_64-unknown-none",
+      "exit": 0,
+      "log": "logs/v1b-mx-microtensor-core-cand.raw.log"
+    },
+    {
+      "package": "microtensor-kv-cache",
+      "lane": "bare-metal",
+      "command": "cargo check -p microtensor-kv-cache --target x86_64-unknown-none",
+      "exit": 0,
+      "log": "logs/v1b-mx-microtensor-kv-cache-cand.raw.log"
+    },
+    {
+      "package": "veridian-state-machine",
+      "lane": "bare-metal",
+      "command": "cargo check -p veridian-state-machine --target x86_64-unknown-none",
+      "exit": 0,
+      "log": "logs/v1b-mx-veridian-state-machine-cand.raw.log"
+    },
+    {
+      "package": "veridian-fault-injection",
+      "lane": "bare-metal",
+      "command": "cargo check -p veridian-fault-injection --target x86_64-unknown-none",
+      "exit": 0,
+      "log": "logs/v1b-mx-veridian-fault-injection-cand.raw.log"
+    },
+    {
+      "package": "libveridian",
+      "lane": "bare-metal",
+      "command": "cargo check -p libveridian --target x86_64-unknown-none",
+      "exit": 0,
+      "log": "logs/v1b-mx-libveridian-cand.raw.log"
+    },
+    {
+      "package": "init",
+      "lane": "bare-metal",
+      "command": "cargo check -p init --target x86_64-unknown-none",
+      "exit": 101,
+      "log": "logs/v1b-mx-init-cand.raw.log"
+    },
+    {
+      "package": "registry",
+      "lane": "bare-metal",
+      "command": "cargo check -p registry --target x86_64-unknown-none",
+      "exit": 0,
+      "log": "logs/v1b-mx-registry-cand.raw.log"
+    },
+    {
+      "package": "llm_agent",
+      "lane": "bare-metal",
+      "command": "cargo check -p llm_agent --target x86_64-unknown-none",
+      "exit": 0,
+      "log": "logs/v1b-mx-llm_agent-cand.raw.log"
+    },
+    {
+      "package": "vision_agent",
+      "lane": "bare-metal",
+      "command": "cargo check -p vision_agent --target x86_64-unknown-none",
+      "exit": 0,
+      "log": "logs/v1b-mx-vision_agent-cand.raw.log"
+    },
+    {
+      "package": "veridian-kernel",
+      "lane": "bare-metal",
+      "command": "cargo check -p veridian-kernel --target x86_64-unknown-none",
+      "exit": 101,
+      "log": "logs/v1b-mx-veridian-kernel-cand.raw.log"
+    },
+    {
+      "package": "veridian-bootloader",
+      "lane": "boot-uefi",
+      "command": "cargo check -p veridian-bootloader --target x86_64-unknown-uefi",
+      "exit": 0,
+      "log": "logs/v1b-mx-veridian-bootloader-cand.raw.log"
+    },
+    {
+      "package": "read_elf",
+      "lane": "host-only",
+      "command": "cargo check -p read_elf",
+      "exit": 101,
+      "log": "logs/v1b-mx-read_elf-cand.raw.log"
+    },
+    {
+      "package": "veridian-trace",
+      "lane": "host-only",
+      "command": "cargo check -p veridian-trace",
+      "exit": 101,
+      "log": "logs/v1b-mx-veridian-trace-cand.raw.log"
+    }
+  ]
+}

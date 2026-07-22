@@ -1,0 +1,5 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/leo1l/v1b-work/sim-baseline/crates/microtensor-core/Cargo.toml
+workspace: /home/leo1l/v1b-work/sim-baseline/Cargo.toml
+    Checking veridian-state-machine v0.1.0 (/home/leo1l/v1b-work/sim-baseline/crates/veridian-state-machine)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.21s

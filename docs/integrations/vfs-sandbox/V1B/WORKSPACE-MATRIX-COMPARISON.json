@@ -1,0 +1,279 @@
+{
+  "phase": "VFS-1B",
+  "baseline_commit": "f560b7acdf6a3417456d6e76ad03be668c26b3b6",
+  "candidate_commit": "34184060afb347f9ffee77ca9bfb4436b1d63dcc",
+  "normalization": "progress lines dropped; sim tree -> <TREE>; target dirs -> <TARGET>; integration worktree path -> <WORKTREE>",
+  "package_count": 15,
+  "candidate_only_compile_errors_total": 0,
+  "all_exit_classifications_equal": true,
+  "no_package_worse_on_candidate": true,
+  "all_normalized_diagnostics_identical": false,
+  "verdict": "PASS",
+  "known_pre_existing_failures_equal_both_sides": [
+    "init",
+    "veridian-kernel",
+    "read_elf",
+    "veridian-trace"
+  ],
+  "rows": [
+    {
+      "package": "veridian-shared",
+      "lane": "bare-metal",
+      "command": "cargo check -p veridian-shared --target x86_64-unknown-none",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_classification_equal": true,
+      "candidate_only_compile_errors": 0,
+      "candidate_only_normalized_records": [],
+      "baseline_only_normalized_records": [],
+      "normalized_diagnostics_identical": true,
+      "pre_existing_failure": false,
+      "logs": {
+        "baseline": "logs/v1b-mx-veridian-shared-base.raw.log",
+        "candidate": "logs/v1b-mx-veridian-shared-cand.raw.log"
+      }
+    },
+    {
+      "package": "veridian-validation-core",
+      "lane": "bare-metal",
+      "command": "cargo check -p veridian-validation-core --target x86_64-unknown-none",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_classification_equal": true,
+      "candidate_only_compile_errors": 0,
+      "candidate_only_normalized_records": [],
+      "baseline_only_normalized_records": [],
+      "normalized_diagnostics_identical": true,
+      "pre_existing_failure": false,
+      "logs": {
+        "baseline": "logs/v1b-mx-veridian-validation-core-base.raw.log",
+        "candidate": "logs/v1b-mx-veridian-validation-core-cand.raw.log"
+      }
+    },
+    {
+      "package": "microtensor-core",
+      "lane": "bare-metal",
+      "command": "cargo check -p microtensor-core --target x86_64-unknown-none",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_classification_equal": true,
+      "candidate_only_compile_errors": 0,
+      "candidate_only_normalized_records": [],
+      "baseline_only_normalized_records": [],
+      "normalized_diagnostics_identical": true,
+      "pre_existing_failure": false,
+      "logs": {
+        "baseline": "logs/v1b-mx-microtensor-core-base.raw.log",
+        "candidate": "logs/v1b-mx-microtensor-core-cand.raw.log"
+      }
+    },
+    {
+      "package": "microtensor-kv-cache",
+      "lane": "bare-metal",
+      "command": "cargo check -p microtensor-kv-cache --target x86_64-unknown-none",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_classification_equal": true,
+      "candidate_only_compile_errors": 0,
+      "candidate_only_normalized_records": [],
+      "baseline_only_normalized_records": [],
+      "normalized_diagnostics_identical": true,
+      "pre_existing_failure": false,
+      "logs": {
+        "baseline": "logs/v1b-mx-microtensor-kv-cache-base.raw.log",
+        "candidate": "logs/v1b-mx-microtensor-kv-cache-cand.raw.log"
+      }
+    },
+    {
+      "package": "veridian-state-machine",
+      "lane": "bare-metal",
+      "command": "cargo check -p veridian-state-machine --target x86_64-unknown-none",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_classification_equal": true,
+      "candidate_only_compile_errors": 0,
+      "candidate_only_normalized_records": [],
+      "baseline_only_normalized_records": [],
+      "normalized_diagnostics_identical": true,
+      "pre_existing_failure": false,
+      "logs": {
+        "baseline": "logs/v1b-mx-veridian-state-machine-base.raw.log",
+        "candidate": "logs/v1b-mx-veridian-state-machine-cand.raw.log"
+      }
+    },
+    {
+      "package": "veridian-fault-injection",
+      "lane": "bare-metal",
+      "command": "cargo check -p veridian-fault-injection --target x86_64-unknown-none",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_classification_equal": true,
+      "candidate_only_compile_errors": 0,
+      "candidate_only_normalized_records": [],
+      "baseline_only_normalized_records": [],
+      "normalized_diagnostics_identical": true,
+      "pre_existing_failure": false,
+      "logs": {
+        "baseline": "logs/v1b-mx-veridian-fault-injection-base.raw.log",
+        "candidate": "logs/v1b-mx-veridian-fault-injection-cand.raw.log"
+      }
+    },
+    {
+      "package": "libveridian",
+      "lane": "bare-metal",
+      "command": "cargo check -p libveridian --target x86_64-unknown-none",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_classification_equal": true,
+      "candidate_only_compile_errors": 0,
+      "candidate_only_normalized_records": [],
+      "baseline_only_normalized_records": [],
+      "normalized_diagnostics_identical": true,
+      "pre_existing_failure": false,
+      "logs": {
+        "baseline": "logs/v1b-mx-libveridian-base.raw.log",
+        "candidate": "logs/v1b-mx-libveridian-cand.raw.log"
+      }
+    },
+    {
+      "package": "init",
+      "lane": "bare-metal",
+      "command": "cargo check -p init --target x86_64-unknown-none",
+      "baseline_exit": 101,
+      "candidate_exit": 101,
+      "exit_classification_equal": true,
+      "candidate_only_compile_errors": 0,
+      "candidate_only_normalized_records": [],
+      "baseline_only_normalized_records": [],
+      "normalized_diagnostics_identical": true,
+      "pre_existing_failure": true,
+      "logs": {
+        "baseline": "logs/v1b-mx-init-base.raw.log",
+        "candidate": "logs/v1b-mx-init-cand.raw.log"
+      }
+    },
+    {
+      "package": "registry",
+      "lane": "bare-metal",
+      "command": "cargo check -p registry --target x86_64-unknown-none",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_classification_equal": true,
+      "candidate_only_compile_errors": 0,
+      "candidate_only_normalized_records": [],
+      "baseline_only_normalized_records": [],
+      "normalized_diagnostics_identical": true,
+      "pre_existing_failure": false,
+      "logs": {
+        "baseline": "logs/v1b-mx-registry-base.raw.log",
+        "candidate": "logs/v1b-mx-registry-cand.raw.log"
+      }
+    },
+    {
+      "package": "llm_agent",
+      "lane": "bare-metal",
+      "command": "cargo check -p llm_agent --target x86_64-unknown-none",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_classification_equal": true,
+      "candidate_only_compile_errors": 0,
+      "candidate_only_normalized_records": [],
+      "baseline_only_normalized_records": [],
+      "normalized_diagnostics_identical": true,
+      "pre_existing_failure": false,
+      "logs": {
+        "baseline": "logs/v1b-mx-llm_agent-base.raw.log",
+        "candidate": "logs/v1b-mx-llm_agent-cand.raw.log"
+      }
+    },
+    {
+      "package": "vision_agent",
+      "lane": "bare-metal",
+      "command": "cargo check -p vision_agent --target x86_64-unknown-none",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_classification_equal": true,
+      "candidate_only_compile_errors": 0,
+      "candidate_only_normalized_records": [
+        "    Blocking waiting for file lock on package cache"
+      ],
+      "baseline_only_normalized_records": [],
+      "normalized_diagnostics_identical": false,
+      "pre_existing_failure": false,
+      "logs": {
+        "baseline": "logs/v1b-mx-vision_agent-base.raw.log",
+        "candidate": "logs/v1b-mx-vision_agent-cand.raw.log"
+      }
+    },
+    {
+      "package": "veridian-kernel",
+      "lane": "bare-metal",
+      "command": "cargo check -p veridian-kernel --target x86_64-unknown-none",
+      "baseline_exit": 101,
+      "candidate_exit": 101,
+      "exit_classification_equal": true,
+      "candidate_only_compile_errors": 0,
+      "candidate_only_normalized_records": [],
+      "baseline_only_normalized_records": [],
+      "normalized_diagnostics_identical": true,
+      "pre_existing_failure": true,
+      "logs": {
+        "baseline": "logs/v1b-mx-veridian-kernel-base.raw.log",
+        "candidate": "logs/v1b-mx-veridian-kernel-cand.raw.log"
+      }
+    },
+    {
+      "package": "veridian-bootloader",
+      "lane": "boot-uefi",
+      "command": "cargo check -p veridian-bootloader --target x86_64-unknown-uefi",
+      "baseline_exit": 0,
+      "candidate_exit": 0,
+      "exit_classification_equal": true,
+      "candidate_only_compile_errors": 0,
+      "candidate_only_normalized_records": [],
+      "baseline_only_normalized_records": [
+        "    Blocking waiting for file lock on package cache"
+      ],
+      "normalized_diagnostics_identical": false,
+      "pre_existing_failure": false,
+      "logs": {
+        "baseline": "logs/v1b-mx-veridian-bootloader-base.raw.log",
+        "candidate": "logs/v1b-mx-veridian-bootloader-cand.raw.log"
+      }
+    },
+    {
+      "package": "read_elf",
+      "lane": "host-only",
+      "command": "cargo check -p read_elf",
+      "baseline_exit": 101,
+      "candidate_exit": 101,
+      "exit_classification_equal": true,
+      "candidate_only_compile_errors": 0,
+      "candidate_only_normalized_records": [],
+      "baseline_only_normalized_records": [],
+      "normalized_diagnostics_identical": true,
+      "pre_existing_failure": true,
+      "logs": {
+        "baseline": "logs/v1b-mx-read_elf-base.raw.log",
+        "candidate": "logs/v1b-mx-read_elf-cand.raw.log"
+      }
+    },
+    {
+      "package": "veridian-trace",
+      "lane": "host-only",
+      "command": "cargo check -p veridian-trace",
+      "baseline_exit": 101,
+      "candidate_exit": 101,
+      "exit_classification_equal": true,
+      "candidate_only_compile_errors": 0,
+      "candidate_only_normalized_records": [],
+      "baseline_only_normalized_records": [],
+      "normalized_diagnostics_identical": true,
+      "pre_existing_failure": true,
+      "logs": {
+        "baseline": "logs/v1b-mx-veridian-trace-base.raw.log",
+        "candidate": "logs/v1b-mx-veridian-trace-cand.raw.log"
+      }
+    }
+  ]
+}
