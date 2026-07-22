@@ -66,5 +66,21 @@ With the corrected shell, all mandated gates pass (clean-room clippy
 `--all-targets -- -D warnings` exit 0; target clippy
 `x86_64-unknown-none -- -D warnings` exit 0).
 
+## VFS-1B.R1 exact conflict evidence
+
+The conflict is now backed by reproducible indexed evidence (no functional
+source touched): `ORIGINAL-SHELL-CONFLICT.md` + `ORIGINAL-SHELL-MANIFEST.tsv`
+and logs `v1b-r1-conflict-setup.*` (disposable clean-room at
+`/mnt/c/Users/leo1l/veridian-vfs-v1b-r1-original-shell` with the exact
+`ac8cefc0…` shell — 515 B, 17 LF — plus the ten canonical files
+byte-identical to the target crate) and `v1b-r1-conflict-clippy.*`
+(`cargo clippy --all-targets -- -D warnings` exit **101**; dead-code groups:
+FdSlot move variants @60, PreparedFdMove @95, PreparedFdOfferRecovery @103,
+nine FileDescriptorTable prepare/commit/lookup/restore methods @157-299 — all
+in fd_table.rs; zero errors reference any other module). The corrected shell
+(`23006a9d…`) is re-verified by `v1b-r1-corrected-verify.*` from the
+committed gate logs (both clippy exits 0), not rerun. Both module-scoped
+allowances (security and fd_table) retire together in VFS-1C.
+
 The canonical full `src/lib.rs` (freeze blob `c9b06a32…`) remains NOT
 imported.

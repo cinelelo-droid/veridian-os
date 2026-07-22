@@ -1,0 +1,19 @@
+[original shell identity]
+ac8cefc046d5e903de62e912238fbd9a47eaef11f82f7b46f9d91628f0783750  /mnt/c/Users/leo1l/veridian-vfs-v1b-r1-original-shell/src/lib.rs
+bytes=515 lf_lines=17
+required sha256=ac8cefc046d5e903de62e912238fbd9a47eaef11f82f7b46f9d91628f0783750 bytes=515 lf_lines=17
+[ten canonical files: disposable clean-room vs actual target crate]
+IDENTICAL Cargo.toml 867a36c6fd357955cfa895966ab7305560b56f10faea8944f1c0fd867dfe87c6
+IDENTICAL src/error.rs 6e26f18a8c1f18e98eaea9582e64012daef333b1dc4391340dadabb606a2cd75
+IDENTICAL src/types.rs 03d2edf91d2fb2019504c64a42efbf22db720d9d0c3d5f87f72b843667319975
+IDENTICAL src/security.rs b357c6c7d2cbce9930472de9d11fed891c1d114e0c14fb2deeb9a9ee4ed2b871
+IDENTICAL src/ipc.rs a0dff2f58e316858e6cb85dd9d2db8917147417a74722940889a34192b74ba73
+IDENTICAL src/fd_table.rs 8d05be0ef95c5ff14da95a89e01b0507b7909a61dd890ba4a35dad8bc48a94a7
+IDENTICAL src/path.rs 64b192ad7cf3ad54a6bc2c47a65636241e075cb19f5eae074b1cfa3747723091
+IDENTICAL src/memory.rs c820583673adf6926c12d01a8fe0f5cf6bcedd2e91ef87c1274ff6b446d96028
+IDENTICAL src/mount.rs bf6e1d04961c6e40fe0e82d4e6b6de49dd4287a3bf366dd920cda6967a6a1f2a
+IDENTICAL src/namespace.rs 768d79eb3d90542d1c358987dc1e9503dd75edfebcef12ee054085f39b3b1d1b
+IDENTICAL src/fs_mock.rs 66dfac582a31a4b0e63e6911c4cd86dc43e0f755518b69b021aae9ecc3af5b47
+identical=11/11 (Cargo.toml + 10 canonical sources)
+[target crate lib.rs is the FINAL shell, untouched here]
+23006a9d403a05b6cb02466f2ccd86fa8e99d5a90a66b631674d97a56d2da9d1  /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-vfs-integration-worktree/crates/veridian-vfs-core/src/lib.rs

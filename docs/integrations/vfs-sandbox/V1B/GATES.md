@@ -3,6 +3,19 @@
 All gates: fresh target directories, self-describing captures
 (`logs/<id>.{command,cwd,environment,raw.log,exit}`).
 
+## VFS-1B.R1 shell-exception evidence (indexed)
+
+- ORIGINAL shell conflict: `logs/v1b-r1-conflict-setup.*` (disposable
+  clean-room byte-proof; shell ac8cefc0…, 515 B, 17 LF) and
+  `logs/v1b-r1-conflict-clippy.*` (`cargo clippy --all-targets
+  -- -D warnings` exit **101**, all failures from fd_table.rs) — see
+  ORIGINAL-SHELL-CONFLICT.md.
+- CORRECTED shell verification (committed logs referenced, not rerun):
+  `logs/v1b-r1-corrected-verify.*` — `v1b-cr-clippy.exit` = 0,
+  `v1b-tg-clippy.exit` = 0, final shell sha256 `23006a9d…` (649 B), blob
+  identical at HEAD and at VFS-1B-A, crate-level allowance absent.
+- Matrix normalization regeneration: `logs/v1b-r1-normalize.*` (exit 0).
+
 ## Clean-room host gates (Section 11)
 
 Clean-room: `/mnt/c/Users/leo1l/veridian-vfs-v1b-clean-room` — crate

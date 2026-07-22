@@ -1,5 +1,27 @@
 # VFS Integration VFS-1B Summary
 
+## VFS-1B.R1 reconciliation (closes VFS-1B; no functional change)
+
+- Original-shell conflict reproduced byte-exact in a disposable clean-room:
+  shell `ac8cefc0…` (515 B, 17 LF) + 10 canonical files byte-identical to
+  the target crate; `cargo clippy --all-targets -- -D warnings` exit **101**
+  with all failures from fd_table.rs pub(crate) items consumed by the
+  not-yet-imported server.rs (ORIGINAL-SHELL-CONFLICT.md,
+  ORIGINAL-SHELL-MANIFEST.tsv; logs `v1b-r1-conflict-setup`,
+  `v1b-r1-conflict-clippy`).
+- Corrected-shell proof preserved (committed logs referenced, not rerun):
+  clean-room clippy exit 0 (`v1b-cr-clippy`), target clippy exit 0
+  (`v1b-tg-clippy`); final target shell unchanged: `23006a9d…`
+  (`v1b-r1-corrected-verify`).
+- Matrix normalization corrected: transient `Blocking waiting for file lock
+  on …` lines (3 occurrences) excluded by rule `^\s*Blocking waiting for
+  file lock on .+$`; regenerated comparison from existing raw logs:
+  15 packages, candidate-only compile errors 0, all normalized diagnostics
+  identical on every row, verdict PASS. JSON and this Markdown now agree.
+- Functional delta of R1 = 0 (docs/integrations/vfs-sandbox/V1B/** only).
+- Both module-scoped allowances (security, fd_table) remain until VFS-1C.
+  VFS-1C NOT STARTED.
+
 ## Outcome
 
 The bounded, transport-independent canonical state substrate is integrated

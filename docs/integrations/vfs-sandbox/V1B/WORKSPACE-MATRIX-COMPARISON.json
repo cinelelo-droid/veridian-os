@@ -1,13 +1,14 @@
 {
-  "phase": "VFS-1B",
+  "phase": "VFS-1B.R1",
   "baseline_commit": "f560b7acdf6a3417456d6e76ad03be668c26b3b6",
   "candidate_commit": "34184060afb347f9ffee77ca9bfb4436b1d63dcc",
-  "normalization": "progress lines dropped; sim tree -> <TREE>; target dirs -> <TARGET>; integration worktree path -> <WORKTREE>",
+  "normalization": "progress lines dropped; VFS-1B.R1 extension drops transient cargo cache-lock coordination lines matching ^\\s*Blocking waiting for file lock on .+$ (NOT compiler diagnostics); sim tree -> <TREE>; target dirs -> <TARGET>; integration worktree path -> <WORKTREE>. Never dropped: error:/warning: lines, package compilation failures, rustc/linker diagnostics, missing-file errors.",
+  "transient_filelock_lines_excluded": 3,
   "package_count": 15,
   "candidate_only_compile_errors_total": 0,
   "all_exit_classifications_equal": true,
   "no_package_worse_on_candidate": true,
-  "all_normalized_diagnostics_identical": false,
+  "all_normalized_diagnostics_identical": true,
   "verdict": "PASS",
   "known_pre_existing_failures_equal_both_sides": [
     "init",
@@ -194,11 +195,9 @@
       "candidate_exit": 0,
       "exit_classification_equal": true,
       "candidate_only_compile_errors": 0,
-      "candidate_only_normalized_records": [
-        "    Blocking waiting for file lock on package cache"
-      ],
+      "candidate_only_normalized_records": [],
       "baseline_only_normalized_records": [],
-      "normalized_diagnostics_identical": false,
+      "normalized_diagnostics_identical": true,
       "pre_existing_failure": false,
       "logs": {
         "baseline": "logs/v1b-mx-vision_agent-base.raw.log",
@@ -231,10 +230,8 @@
       "exit_classification_equal": true,
       "candidate_only_compile_errors": 0,
       "candidate_only_normalized_records": [],
-      "baseline_only_normalized_records": [
-        "    Blocking waiting for file lock on package cache"
-      ],
-      "normalized_diagnostics_identical": false,
+      "baseline_only_normalized_records": [],
+      "normalized_diagnostics_identical": true,
       "pre_existing_failure": false,
       "logs": {
         "baseline": "logs/v1b-mx-veridian-bootloader-base.raw.log",

@@ -1,0 +1,12 @@
+[corrected-shell committed clippy exits (referenced, not rerun)]
+v1b-cr-clippy.exit=0 (clean-room, cargo clippy --all-targets -- -D warnings)
+v1b-tg-clippy.exit=0 (target, cargo clippy -p veridian-vfs-proto --target x86_64-unknown-none -- -D warnings)
+[final committed shell identity at HEAD]
+23006a9d403a05b6cb02466f2ccd86fa8e99d5a90a66b631674d97a56d2da9d1  /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-vfs-integration-worktree/crates/veridian-vfs-core/src/lib.rs
+bytes=649
+git blob at HEAD: 988a8273b0f939d068cf84354739e7adb91bf207
+git blob at VFS-1B-A 3418406: 988a8273b0f939d068cf84354739e7adb91bf207
+required final sha256=23006a9d403a05b6cb02466f2ccd86fa8e99d5a90a66b631674d97a56d2da9d1
+[crate-level allowance absent]
+0
+crate-level-allow-count=0

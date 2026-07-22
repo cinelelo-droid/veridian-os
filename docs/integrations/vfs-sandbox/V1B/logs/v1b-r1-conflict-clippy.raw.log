@@ -1,0 +1,153 @@
+    Checking veridian-vfs-proto v0.1.0 (/mnt/c/Users/leo1l/veridian-vfs-v1b-r1-original-shell)
+error: variants `CopyOfferUncertain`, `MoveOfferUncertain`, `MovePending`, `MoveResolving`, and `ClaimResolving` are never constructed
+  --> src/fd_table.rs:60:5
+   |
+56 | enum FdSlot {
+   |      ------ variants in this enum
+...
+60 |     CopyOfferUncertain {
+   |     ^^^^^^^^^^^^^^^^^^
+...
+66 |     MoveOfferUncertain {
+   |     ^^^^^^^^^^^^^^^^^^
+...
+72 |     MovePending {
+   |     ^^^^^^^^^^^
+...
+76 |     MoveResolving {
+   |     ^^^^^^^^^^^^^
+...
+81 |     ClaimResolving {
+   |     ^^^^^^^^^^^^^^
+   |
+   = note: `FdSlot` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+   = note: `-D dead-code` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[expect(dead_code)]` or `#[allow(dead_code)]`
+
+error: struct `PreparedFdMove` is never constructed
+  --> src/fd_table.rs:95:19
+   |
+95 | pub(crate) struct PreparedFdMove {
+   |                   ^^^^^^^^^^^^^^
+
+error: struct `PreparedFdOfferRecovery` is never constructed
+   --> src/fd_table.rs:103:19
+    |
+103 | pub(crate) struct PreparedFdOfferRecovery {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^
+
+error: multiple methods are never used
+   --> src/fd_table.rs:157:19
+    |
+122 | impl FileDescriptorTable {
+    | ------------------------ methods in this implementation
+...
+157 |     pub(crate) fn prepare_move_pending(&self, fd: FileDescriptor) -> VfsResult<PreparedFdMove> {
+    |                   ^^^^^^^^^^^^^^^^^^^^
+...
+190 |     pub(crate) fn commit_move_offer_uncertain(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+206 |     pub(crate) fn commit_copy_offer_uncertain(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+222 |     pub(crate) fn lookup_copy_offer_uncertain(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+245 |     pub(crate) fn restore_copy_uncertain_open(&mut self, prepared: PreparedFdOfferRecovery) {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+253 |     pub(crate) fn lookup_move_offer_uncertain(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+276 |     pub(crate) fn commit_uncertain_pending(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^
+...
+291 |     pub(crate) fn restore_uncertain_open(&mut self, prepared: PreparedFdOfferRecovery) {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^
+...
+299 |     pub(crate) fn lookup_move_pending(
+    |                   ^^^^^^^^^^^^^^^^^^^
+...
+323 |     pub(crate) fn commit_move_claimed(&mut self, prepared: PreparedFdMove) {
+    |                   ^^^^^^^^^^^^^^^^^^^
+...
+331 |     pub(crate) fn commit_move_cancelled(&mut self, prepared: PreparedFdMove) {
+    |                   ^^^^^^^^^^^^^^^^^^^^^
+...
+339 |     pub(crate) fn commit_move_resolving(&mut self, prepared: PreparedFdMove, status: u16) {
+    |                   ^^^^^^^^^^^^^^^^^^^^^
+...
+351 |     pub(crate) fn commit_prepared_claim_resolving(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+373 |     pub(crate) fn lookup_claim_resolving(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^
+...
+401 |     pub(crate) fn commit_claim_resolving_open(&mut self, prepared: PreparedFdMove) {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+413 |     pub(crate) fn lookup_move_resolving(
+    |                   ^^^^^^^^^^^^^^^^^^^^^
+...
+443 |     pub(crate) fn is_move_busy(&self, fd: FileDescriptor) -> bool {
+    |                   ^^^^^^^^^^^^
+...
+456 |     pub(crate) fn is_copy_offer_uncertain(&self, fd: FileDescriptor) -> bool {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^
+...
+461 |     pub(crate) fn is_claim_resolving(&self, fd: FileDescriptor) -> bool {
+    |                   ^^^^^^^^^^^^^^^^^^
+
+error: could not compile `veridian-vfs-proto` (lib) due to 4 previous errors
+warning: build failed, waiting for other jobs to finish...
+error: variants `MoveOfferUncertain` and `MoveResolving` are never constructed
+  --> src/fd_table.rs:66:5
+   |
+56 | enum FdSlot {
+   |      ------ variants in this enum
+...
+66 |     MoveOfferUncertain {
+   |     ^^^^^^^^^^^^^^^^^^
+...
+76 |     MoveResolving {
+   |     ^^^^^^^^^^^^^
+   |
+   = note: `FdSlot` has derived impls for the traits `Clone` and `Debug`, but these are intentionally ignored during dead code analysis
+   = note: `-D dead-code` implied by `-D warnings`
+   = help: to override `-D warnings` add `#[expect(dead_code)]` or `#[allow(dead_code)]`
+
+error: multiple methods are never used
+   --> src/fd_table.rs:190:19
+    |
+122 | impl FileDescriptorTable {
+    | ------------------------ methods in this implementation
+...
+190 |     pub(crate) fn commit_move_offer_uncertain(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+253 |     pub(crate) fn lookup_move_offer_uncertain(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+276 |     pub(crate) fn commit_uncertain_pending(
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^
+...
+291 |     pub(crate) fn restore_uncertain_open(&mut self, prepared: PreparedFdOfferRecovery) {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^
+...
+339 |     pub(crate) fn commit_move_resolving(&mut self, prepared: PreparedFdMove, status: u16) {
+    |                   ^^^^^^^^^^^^^^^^^^^^^
+...
+413 |     pub(crate) fn lookup_move_resolving(
+    |                   ^^^^^^^^^^^^^^^^^^^^^
+...
+443 |     pub(crate) fn is_move_busy(&self, fd: FileDescriptor) -> bool {
+    |                   ^^^^^^^^^^^^
+...
+456 |     pub(crate) fn is_copy_offer_uncertain(&self, fd: FileDescriptor) -> bool {
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^
+...
+461 |     pub(crate) fn is_claim_resolving(&self, fd: FileDescriptor) -> bool {
+    |                   ^^^^^^^^^^^^^^^^^^
+
+error: could not compile `veridian-vfs-proto` (lib test) due to 2 previous errors

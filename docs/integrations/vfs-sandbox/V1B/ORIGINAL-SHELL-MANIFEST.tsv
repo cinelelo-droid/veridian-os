@@ -1,0 +1,27 @@
+item	value	source
+original_shell_sha256	ac8cefc046d5e903de62e912238fbd9a47eaef11f82f7b46f9d91628f0783750	reproduced in disposable clean-room; logs/v1b-r1-conflict-setup.raw.log
+original_shell_bytes	515	logs/v1b-r1-conflict-setup.raw.log
+original_shell_lf_lines	17	logs/v1b-r1-conflict-setup.raw.log
+disposable_clean_room	/mnt/c/Users/leo1l/veridian-vfs-v1b-r1-original-shell	never replaced the actual target crate
+copy_Cargo.toml	867a36c6fd357955cfa895966ab7305560b56f10faea8944f1c0fd867dfe87c6	byte-identical to target crate
+copy_src/error.rs	6e26f18a8c1f18e98eaea9582e64012daef333b1dc4391340dadabb606a2cd75	byte-identical to target crate
+copy_src/types.rs	03d2edf91d2fb2019504c64a42efbf22db720d9d0c3d5f87f72b843667319975	byte-identical to target crate
+copy_src/security.rs	b357c6c7d2cbce9930472de9d11fed891c1d114e0c14fb2deeb9a9ee4ed2b871	byte-identical to target crate
+copy_src/ipc.rs	a0dff2f58e316858e6cb85dd9d2db8917147417a74722940889a34192b74ba73	byte-identical to target crate
+copy_src/fd_table.rs	8d05be0ef95c5ff14da95a89e01b0507b7909a61dd890ba4a35dad8bc48a94a7	byte-identical to target crate
+copy_src/path.rs	64b192ad7cf3ad54a6bc2c47a65636241e075cb19f5eae074b1cfa3747723091	byte-identical to target crate
+copy_src/memory.rs	c820583673adf6926c12d01a8fe0f5cf6bcedd2e91ef87c1274ff6b446d96028	byte-identical to target crate
+copy_src/mount.rs	bf6e1d04961c6e40fe0e82d4e6b6de49dd4287a3bf366dd920cda6967a6a1f2a	byte-identical to target crate
+copy_src/namespace.rs	768d79eb3d90542d1c358987dc1e9503dd75edfebcef12ee054085f39b3b1d1b	byte-identical to target crate
+copy_src/fs_mock.rs	66dfac582a31a4b0e63e6911c4cd86dc43e0f755518b69b021aae9ecc3af5b47	byte-identical to target crate
+original_shell_clippy_exit	101	logs/v1b-r1-conflict-clippy.exit; command: cargo clippy --all-targets -- -D warnings
+dead_code_group_1	FdSlot variants CopyOfferUncertain/MoveOfferUncertain/MovePending/MoveResolving/ClaimResolving (fd_table.rs @60)	lib error; lib-test error subset MoveOfferUncertain/MoveResolving
+dead_code_group_2	struct PreparedFdMove (fd_table.rs @95)	lib error
+dead_code_group_3	struct PreparedFdOfferRecovery (fd_table.rs @103)	lib error
+dead_code_group_4	FileDescriptorTable methods prepare_move_pending/commit_move_offer_uncertain/commit_copy_offer_uncertain/lookup_copy_offer_uncertain/restore_copy_uncertain_open/lookup_move_offer_uncertain/commit_uncertain_pending/restore_uncertain_open/lookup_move_pending (fd_table.rs @157-299)	lib error; lib-test error subset
+conflict_origin	all errors in fd_table.rs; zero errors reference any other module; cause: server.rs (the pub(crate) consumer) not imported until VFS-1C	logs/v1b-r1-conflict-clippy.raw.log
+user_approved_resolution	extend module-scoped #[allow(dead_code)] to pub mod fd_table (same pattern as security)	VFS-1B AskUserQuestion decision
+final_shell_sha256	23006a9d403a05b6cb02466f2ccd86fa8e99d5a90a66b631674d97a56d2da9d1	committed VFS-1B-A; unchanged; logs/v1b-r1-corrected-verify.raw.log
+corrected_clean_room_clippy_exit	0	logs/v1b-cr-clippy.exit (committed, referenced not rerun)
+corrected_target_clippy_exit	0	logs/v1b-tg-clippy.exit (committed, referenced not rerun)
+allowance_retirement	both module-scoped allowances (security, fd_table) removed in VFS-1C	GENERATED-SHELL-CONTRACT.md

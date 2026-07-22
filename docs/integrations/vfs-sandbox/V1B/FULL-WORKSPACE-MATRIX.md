@@ -1,5 +1,42 @@
 # VFS-1B Full Pre-Existing Workspace Regression Matrix
 
+## VFS-1B.R1 normalization correction
+
+The VFS-1B comparison was regenerated from the EXISTING committed raw logs
+(matrix NOT rerun) with an extended normalization rule that drops transient
+Cargo package-cache lock coordination records:
+
+```
+^\s*Blocking waiting for file lock on .+$
+```
+
+These lines (3 occurrences across `v1b-mx-veridian-bootloader-base` and
+`v1b-mx-vision_agent-cand` raw logs) are cargo coordination output, NOT
+compiler diagnostics. The VFS-1B normalizer had left them in, which made the
+`vision_agent` row's normalized diagnostics differ baseline vs candidate by
+exactly one transient line. With the rule added, the regenerated
+`WORKSPACE-MATRIX-COMPARISON.json` reports, and this document confirms:
+
+- package_count = 15
+- candidate_only_compile_errors_total = 0
+- all_exit_classifications_equal = true
+- no_package_worse_on_candidate = true
+- **all_normalized_diagnostics_identical = true** — every package row:
+  `normalized_diagnostics_identical = true`,
+  `candidate_only_normalized_records = []`,
+  `baseline_only_normalized_records = []`
+- verdict = PASS
+- transient_filelock_lines_excluded = 3
+
+Never dropped by the rule: `error:`/`warning:` lines, package compilation
+failures, rustc/linker diagnostics, missing-file errors. Self-describing
+capture: `logs/v1b-r1-normalize.*` (exit 0; normalizer script
+`/home/leo1l/v1b-r1-work/normalize-matrix.py`, sha256
+`67b67487492ba0210993878b84badb1eca437ecffc0d65a43679ae03dab0803c`).
+Exit codes, test counts and package-set results are unchanged by R1.
+
+## VFS-1B record
+
 The selected package (`veridian-vfs-proto`) is gated SEPARATELY (logs
 `v1b-tg-*`, see GATES.md). The other 15 workspace members were gated in BOTH
 a fresh detached baseline worktree (`/home/leo1l/v1b-work/sim-baseline`

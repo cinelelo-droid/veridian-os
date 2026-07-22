@@ -1,0 +1,13 @@
+[normalizer script identity]
+67b67487492ba0210993878b84badb1eca437ecffc0d65a43679ae03dab0803c  /home/leo1l/v1b-r1-work/normalize-matrix.py
+[input logs: existing committed v1b-mx-* raw logs; matrix NOT rerun]
+input-raw-logs=30
+[run]
+package_count: 15
+candidate_only_compile_errors_total: 0
+all_exit_classifications_equal: True
+no_package_worse_on_candidate: True
+all_normalized_diagnostics_identical: True
+transient_filelock_lines_excluded: 3
+verdict: PASS
+per-row assertions: all rows normalized_diagnostics_identical=true, candidate_only=[], baseline_only=[]

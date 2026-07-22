@@ -1,0 +1,8 @@
+RUSTC=/home/leo1l/.cargo/bin/rustc
+CARGO=/home/leo1l/.cargo/bin/cargo
+RUSTFLAGS=
+CARGO_TARGET_DIR=/home/leo1l/v1b-r1-work/target-conflict
+RUST_MIN_STACK=16777216
+toolchain=nightly-x86_64-unknown-linux-gnu (default)
+lane=host-original-shell
+target=host
