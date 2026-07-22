@@ -1,0 +1,48 @@
+[A] full functional diff 60e1376..9812fd3
+ Cargo.lock                               |    4 +
+ Cargo.toml                               |    1 +
+ crates/veridian-vfs-core/Cargo.toml      |   14 +
+ crates/veridian-vfs-core/src/error.rs    |  431 ++++
+ crates/veridian-vfs-core/src/ipc.rs      | 3500 ++++++++++++++++++++++++++++++
+ crates/veridian-vfs-core/src/lib.rs      |   11 +
+ crates/veridian-vfs-core/src/security.rs | 2988 +++++++++++++++++++++++++
+ crates/veridian-vfs-core/src/types.rs    |  976 +++++++++
+ 8 files changed, 7925 insertions(+)
+[B] root Cargo.toml delta
+diff --git a/Cargo.toml b/Cargo.toml
+index 959a82d..fc625b1 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -10,6 +10,7 @@ members = [
+     "crates/veridian-state-machine",
+     "crates/veridian-fault-injection",
+     "crates/veridian-trace",
++    "crates/veridian-vfs-core",
+ ]
+ 
+ [workspace.package]
+[C] root Cargo.lock delta
+diff --git a/Cargo.lock b/Cargo.lock
+index 802fc68..54dae31 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -426,6 +426,10 @@ dependencies = [
+ name = "veridian-validation-core"
+ version = "0.1.0"
+ 
++[[package]]
++name = "veridian-vfs-proto"
++version = "0.1.0"
++
+ [[package]]
+ name = "vision_agent"
+ version = "0.1.0"
+[D] protected paths diff bytes (must be 0)
+protected-diff-bytes=0
+[E] any path containing v8/V8 changed
+0
+v8-changed=0
+[F] .cargo/config.toml blob unchanged
+base=cc81971122b39d0e44dd8a8be0c94c81865952b9 new=cc81971122b39d0e44dd8a8be0c94c81865952b9
+[G] V0 evidence unchanged
+v0-diff-bytes=0

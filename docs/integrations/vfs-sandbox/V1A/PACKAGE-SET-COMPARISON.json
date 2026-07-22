@@ -1,0 +1,14 @@
+{
+  "phase": "VFS-1A",
+  "baseline_commit": "60e137633c5b1b203d2f6bfb34a2fdfc35d87ac0",
+  "candidate_commit": "9812fd3e339c3b8cffbfe93188bb7d4c43c6fefa",
+  "baseline_member_count": 15,
+  "candidate_member_count": 16,
+  "candidate_equals_baseline_plus_selected": true,
+  "selected_package_added": [
+    "veridian-vfs-proto"
+  ],
+  "baseline_only": [],
+  "other_candidate_only": [],
+  "required_relationship_holds": true
+}

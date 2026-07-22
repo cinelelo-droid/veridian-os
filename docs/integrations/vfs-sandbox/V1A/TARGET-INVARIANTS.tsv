@@ -1,0 +1,15 @@
+invariant	proof	result	evidence
+root Cargo.toml delta = exactly one member line	git diff 60e1376..9812fd3 -- Cargo.toml	PASS (+1: "crates/veridian-vfs-core",)	logs/v1a-invariants.raw.log [B]
+root Cargo.lock delta = exactly one zero-dependency stanza	git diff 60e1376..9812fd3 -- Cargo.lock	PASS (+4 lines: [[package]] veridian-vfs-proto 0.1.0, no dependencies)	logs/v1a-invariants.raw.log [C]
+lock churn check under plain cargo check -p veridian-vfs-proto --target x86_64-unknown-none	pre- and post-check git diff of Cargo.lock	PASS (stanza only; no memchr/log/serde/serde_json/syn movement)	V1A-A pre-commit verification (fresh target dir)
+.cargo/config.toml unchanged	blob equality 60e1376 vs 9812fd3	PASS (cc81971122b39d0e44dd8a8be0c94c81865952b9 both)	logs/v1a-invariants.raw.log [F]
+kernel/ unchanged	diff bytes 60e1376..9812fd3 -- kernel	PASS (0 bytes)	logs/v1a-invariants.raw.log [D]
+bootloader/ init/ shared/ libveridian/ registry/ llm_agent/ vision_agent/ read_elf/ unchanged	diff bytes 60e1376..9812fd3	PASS (0 bytes, combined in [D])	logs/v1a-invariants.raw.log [D]
+all other crates/ unchanged (microtensor-*, veridian-validation-core, veridian-state-machine, veridian-fault-injection, veridian-trace)	diff bytes 60e1376..9812fd3	PASS (0 bytes, combined in [D])	logs/v1a-invariants.raw.log [D]
+tools/ tests/ scripts/ .github/ unchanged	diff bytes 60e1376..9812fd3	PASS (0 bytes, combined in [D])	logs/v1a-invariants.raw.log [D]
+validation paths unchanged (docs/integrations/validation-sandbox/**)	diff bytes 60e1376..9812fd3	PASS (0 bytes, combined in [D])	logs/v1a-invariants.raw.log [D]
+docs/ring0/ unchanged	diff bytes 60e1376..9812fd3	PASS (0 bytes, combined in [D])	logs/v1a-invariants.raw.log [D]
+V8 paths unchanged	changed-path scan for v8/V8	PASS (0; V8 is not present in this repository and nothing V8-related changed)	logs/v1a-invariants.raw.log [E]
+hardening paths unchanged	included in protected-path diff	PASS (0 bytes)	logs/v1a-invariants.raw.log [D]
+V0 evidence unchanged	diff bytes 60e1376..9812fd3 -- docs/integrations/vfs-sandbox/V0	PASS (0 bytes)	logs/v1a-invariants.raw.log [G]
+functional scope = exactly the 8 allowed paths	git diff --name-only 60e1376..9812fd3 filtered	PASS (8 paths; 0 outside scope)	logs/v1a-invariants.raw.log [A]

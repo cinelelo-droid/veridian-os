@@ -1,0 +1,10 @@
+bash -c "
+echo \"[A] full functional diff 60e1376..9812fd3\"; /usr/bin/git diff --stat 60e137633c5b1b203d2f6bfb34a2fdfc35d87ac0 9812fd3e339c3b8cffbfe93188bb7d4c43c6fefa
+echo \"[B] root Cargo.toml delta\"; /usr/bin/git diff 60e137633c5b1b203d2f6bfb34a2fdfc35d87ac0 9812fd3e339c3b8cffbfe93188bb7d4c43c6fefa -- Cargo.toml
+echo \"[C] root Cargo.lock delta\"; /usr/bin/git diff 60e137633c5b1b203d2f6bfb34a2fdfc35d87ac0 9812fd3e339c3b8cffbfe93188bb7d4c43c6fefa -- Cargo.lock
+echo \"[D] protected paths diff bytes (must be 0)\"
+/usr/bin/git diff 60e137633c5b1b203d2f6bfb34a2fdfc35d87ac0 9812fd3e339c3b8cffbfe93188bb7d4c43c6fefa -- .cargo kernel bootloader init shared libveridian registry llm_agent vision_agent read_elf tools tests scripts .github docs/ring0 docs/integrations/validation-sandbox crates/microtensor-core crates/microtensor-kv-cache crates/veridian-validation-core crates/veridian-state-machine crates/veridian-fault-injection crates/veridian-trace | wc -c | sed \"s/^/protected-diff-bytes=/\"
+echo \"[E] any path containing v8/V8 changed\"; /usr/bin/git diff --name-only 60e137633c5b1b203d2f6bfb34a2fdfc35d87ac0 9812fd3e339c3b8cffbfe93188bb7d4c43c6fefa | grep -icE \"(^|/)v8\" || echo v8-changed=0
+echo \"[F] .cargo/config.toml blob unchanged\"; echo base=\$(/usr/bin/git rev-parse 60e137633c5b1b203d2f6bfb34a2fdfc35d87ac0:.cargo/config.toml) new=\$(/usr/bin/git rev-parse 9812fd3e339c3b8cffbfe93188bb7d4c43c6fefa:.cargo/config.toml)
+echo \"[G] V0 evidence unchanged\"; /usr/bin/git diff 60e137633c5b1b203d2f6bfb34a2fdfc35d87ac0 9812fd3e339c3b8cffbfe93188bb7d4c43c6fefa -- docs/integrations/vfs-sandbox/V0 | wc -c | sed \"s/^/v0-diff-bytes=/\"
+"
