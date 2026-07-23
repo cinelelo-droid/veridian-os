@@ -1,0 +1,8 @@
+live opcodes: 18
+live errors: 40
+live client methods: 24
+model operations: 12
+model outcomes: 12
+adapter contracts: ['RealVfsAdapterContract', 'KernelCapabilityAdapterContract', 'KernelIpcAdapterContract', 'AllocatorAdapterContract', 'ProcessCleanupAdapterContract']
+adapters integrated in target: False
+concrete adapter impls in adapters crate: 3

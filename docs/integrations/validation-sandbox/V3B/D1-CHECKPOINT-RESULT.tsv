@@ -1,0 +1,17 @@
+requirement_id	requirement	evidence	status
+D1-01	VFS-1D final commit exists and is the re-audit base; functional parent exact	target HEAD = 7d459be6b6fc12d21cf55dab697d3dff1cd805b2; parent = a7da5b579e62968cfdafbd7d48bc24e7f9c8a210 (VFS-1D-A a7da5b5…; base of branch validation-plane-b-readiness)	PASS
+D1-02	root workspace includes crates/veridian-vfs-core	root Cargo.toml contains 'crates/veridian-vfs-core': True	PASS
+D1-03	Cargo.lock contains veridian-vfs-proto	root Cargo.lock contains name = veridian-vfs-proto: True	PASS
+D1-04	source-freeze identities exact	source-freeze commit c04034e238a4b1acb800988eaacff9fd91543059, tree 3a350c5bd48b3025d849ce2c6793c30bebeafbb3 (expected 3a350c5bd48b3025d849ce2c6793c30bebeafbb3)	PASS
+D1-05	production crate contains exactly the canonical 17-file set	tracked crate paths = 17; 17 canonical present; extra = []	PASS
+D1-06	all 17 files match source-freeze (blob-equal, mode 100644)	D1-SOURCE-INVENTORY.tsv: 17/17 match = True	PASS
+D1-07	canonical lib.rs declares all modules including inprocess_transport	declared modules missing: []; dead_code allowances: 0	PASS
+D1-08	VfsServer and VfsClient exist	pub struct VfsServer @ server.rs:2127; pub struct VfsClient @ client.rs:79	PASS
+D1-09	VfsOpcode contains exactly 18 variants	variants = 18; values = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18] (contiguous 1..=18: True)	PASS
+D1-10	the six delivery opcodes exist	present = ['AcknowledgeHandleClaim', 'AcknowledgeHandleMove', 'CancelHandle', 'ClaimHandle', 'ObserveHandleMove', 'OfferHandle']; missing = []	PASS
+D1-11	claim/cancel/observe/move-ACK/claim-ACK exist	missing among ['AcknowledgeHandleClaim', 'AcknowledgeHandleMove', 'CancelHandle', 'ClaimHandle', 'ObserveHandleMove']: []	PASS
+D1-12	COPY and MOVE lifecycles exist	HandleDeliveryMode variants @ security.rs:160: ['Copy', 'Move']	PASS
+D1-13	HandleDeliveryId and delivery states exist	HandleDeliveryId @ security.rs:139; HandleDeliveryState @ security.rs:166: ['Pending', 'Claimed', 'Cancelled']	PASS
+D1-14	committed VFS-1D evidence records 1169 passing tests and one doctest	v1d-cr-test.raw.log contains '1169 passed; 0 failed; 0 ignored': True; doctest '1 passed; 0 failed': True	PASS
+D1-15	the in-process transport exists	pub struct InProcessVfsTransport @ inprocess_transport.rs:50	PASS
+D1-16	real/kernel transport remains absent (boundary)	forbidden file names: []; forbidden symbols: []	BOUNDARY

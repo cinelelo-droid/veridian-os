@@ -1,0 +1,18 @@
+aspect	live_state_available	model_or_dto_coverage	classification	authoritative_normalised_contract	gap
+included observable state	VfsServer pub getters: 16 accessors (namespace_table, mount_registry, process_namespaces, driver_registry, open_files, fs_pool, process_security, delegation_table...)	model VfsSnapshot 8 fields (state.rs:8): processes;contexts;process_handles;deliveries;next_delivery_id;process_contexts;context_epochs;process_creds	model-only state	ABSENT	model snapshot excludes objects/files/open-files/mounts/namespaces/drivers; no live->model normalizer
+excluded implementation state	live internals: FsPool, InMemoryMockFs, OpenFileTable, DelegationTable internals partly pub(crate)	not represented	implementation detail	ABSENT	no policy defining which implementation fields are excluded vs mapped
+ordering	BTreeMap in model snapshot gives key ordering; live tables unordered iteration not contracted	model-side only	model-only	ABSENT	no canonical ordering contract for live-extracted state
+canonical encoding	live types are repr-friendly Copy structs; no canonical byte encoding defined for a snapshot	trace SnapshotDto is serde JSON (schema.rs:45)	trace-DTO	ABSENT	no canonical deterministic encoding for snapshots
+actor/process scope	live per-process: ProcessNamespaceMap, ProcessSecurityMap, per-process fd tables	model process_handles/process_contexts/process_creds keyed by ProcessId	model-only state	ABSENT	no scoping contract binding live per-process state to model keys
+objects/files	live InMemoryMockFs file trees (fs_mock.rs)	ABSENT in model snapshot	uncovered	ABSENT	model has no object/file representation at all
+open-file descriptions	live OpenFileTable (server.rs) with per-open rights-at-open	ABSENT in model snapshot	uncovered	ABSENT	no open-file description in any snapshot contract
+handles/descriptors	live VfsHandle(u64)/FileDescriptor(i32)/DriverHandle(u64)	model VfsHandle only; HandleSnapshotDto in trace	trace-DTO + model-only	ABSENT	fd/driver-handle classes unmapped (see D4)
+rights	live VfsRights + granted_rights in HandleDeliveryRecord (security.rs:186)	model process_creds + HandleEntry rights	rights-at-open snapshot (internal)	ABSENT	rights snapshot is an implementation field, not a normalized contract
+mount/namespace state	live MountRegistry/MountTable/NamespaceTable via getters	ABSENT in model snapshot	uncovered	ABSENT	mount/namespace state has no model or snapshot representation
+delivery state	live HandleDeliveryRecord (security.rs:173, 15 fields incl. mode/state/epochs/ack flags)	model deliveries: BTreeMap<HandleDeliveryId, HandleDeliveryRecord> + DeliverySnapshotDto	model-only state + trace-DTO	ABSENT	live record fields vs model record fields not field-mapped by any contract
+COPY/MOVE phase	live HandleDeliveryMode {Copy, Move} (security.rs:160)	model OfferCopy/OfferMove operations	model operations	ABSENT	phase progression not represented in any snapshot contract
+generation/epoch	live SecurityEpoch + bump_epoch/current_epoch (security.rs:86/623/646)	model context_epochs: BTreeMap<SecurityContextId, SecurityEpoch>	model-only state	ABSENT	epoch correspondence rules (when live bump == model increment) undefined
+terminal/error state	live HandleDeliveryState {Pending, Claimed, Cancelled} (security.rs:166); VfsError 40 variants	model outcomes + delivery states	model-only state	ABSENT	no terminal-state normalization incl. error classification
+nondeterministic fields	live offer_request_id/request_id client-driven (set_next_request_id client.rs:925)	not represented	uncovered	ABSENT	no policy listing nondeterministic fields to ignore or pin
+snapshot version	none	none	n/a	ABSENT	no snapshot schema version exists
+digest semantics	none	none	n/a	ABSENT	no snapshot digest/hash semantics defined
