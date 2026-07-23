@@ -1,0 +1,8 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/leo1l/v1c-work/sim-baseline/crates/microtensor-core/Cargo.toml
+workspace: /home/leo1l/v1c-work/sim-baseline/Cargo.toml
+   Compiling compiler_builtins v0.1.160 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling alloc v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+    Checking veridian-shared v0.1.0 (/home/leo1l/v1c-work/sim-baseline/shared)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 11.21s

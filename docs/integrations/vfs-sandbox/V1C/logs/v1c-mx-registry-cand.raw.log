@@ -1,0 +1,14 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /home/leo1l/v1c-work/sim-candidate/crates/microtensor-core/Cargo.toml
+workspace: /home/leo1l/v1c-work/sim-candidate/Cargo.toml
+warning: unused variable: `window`
+   --> libveridian/src/syscalls.rs:192:5
+    |
+192 |     window: u64,
+    |     ^^^^^^ help: if this is intentional, prefix it with an underscore: `_window`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `libveridian` (lib) generated 1 warning (run `cargo fix --lib -p libveridian` to apply 1 suggestion)
+    Checking registry v0.1.0 (/home/leo1l/v1c-work/sim-candidate/registry)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.07s

@@ -1,0 +1,8 @@
+RUSTC=/home/leo1l/.cargo/bin/rustc
+CARGO=/home/leo1l/.cargo/bin/cargo
+RUSTFLAGS=
+CARGO_TARGET_DIR=/home/leo1l/v1c-work/target-cleanroom
+RUST_MIN_STACK=16777216
+toolchain=nightly-x86_64-unknown-linux-gnu (default)
+lane=host-cleanroom
+target=host

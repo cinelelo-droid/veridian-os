@@ -1,0 +1,33 @@
+[A] functional diff B..A
+ crates/veridian-vfs-core/src/client.rs         |  3274 ++++
+ crates/veridian-vfs-core/src/lib.rs            |    11 +-
+ crates/veridian-vfs-core/src/mock_transport.rs |  2089 +++
+ crates/veridian-vfs-core/src/server.rs         | 19195 +++++++++++++++++++++++
+ 4 files changed, 24561 insertions(+), 8 deletions(-)
+[B] paths outside the four allowed
+0
+outside-scope=0
+[C] root manifests blob-identical
+toml base=fc625b1df97c230e636a7b965b0162555427d534 new=fc625b1df97c230e636a7b965b0162555427d534
+lock base=54dae31676b8e133fde74936aba3961cc71d41b1 new=54dae31676b8e133fde74936aba3961cc71d41b1
+[D] crate Cargo.toml blob-identical
+base=e4f0606b76ee9ceafc80027311c5221d0857f273 new=e4f0606b76ee9ceafc80027311c5221d0857f273
+[E] ten prior canonical files blob-identical
+error.rs base=761edf6937f9f3c4f43ffda19c3c3afd229b40a7 new=761edf6937f9f3c4f43ffda19c3c3afd229b40a7
+types.rs base=b230fc12b6f52ca753f48e3b914dde54ae6d7895 new=b230fc12b6f52ca753f48e3b914dde54ae6d7895
+security.rs base=21345d99ab182af8c804b36804416e1386d5d837 new=21345d99ab182af8c804b36804416e1386d5d837
+ipc.rs base=f955166ef62e35320463322f362f61f4542a3657 new=f955166ef62e35320463322f362f61f4542a3657
+fd_table.rs base=bf7ecff1912b6b4c0205443ca743dc140e8f063f new=bf7ecff1912b6b4c0205443ca743dc140e8f063f
+path.rs base=fb15a75001cf43a8a01d240cd87ed7e28e42de1f new=fb15a75001cf43a8a01d240cd87ed7e28e42de1f
+memory.rs base=9407bdd421ebff1510ebf9582972f1038cd7f72d new=9407bdd421ebff1510ebf9582972f1038cd7f72d
+mount.rs base=2aea224e1ff8ac5c2f3806d908927a73907defff new=2aea224e1ff8ac5c2f3806d908927a73907defff
+namespace.rs base=e9966047101d7ab357ade65de90a966da6ebc6d6 new=e9966047101d7ab357ade65de90a966da6ebc6d6
+fs_mock.rs base=8076882b6265d480c122b8061af1329be88475a5 new=8076882b6265d480c122b8061af1329be88475a5
+[F] protected paths diff bytes (must be 0)
+protected-diff-bytes=0
+[G] V8 paths changed
+0
+v8-changed=0
+[H] prohibited files absent at A
+absent inprocess_transport.rs
+real-transport-impl-files=0

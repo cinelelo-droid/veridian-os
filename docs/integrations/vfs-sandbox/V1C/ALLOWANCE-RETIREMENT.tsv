@@ -1,0 +1,12 @@
+item	proof	result	evidence
+VFS-1B shell allowance count	#[allow(dead_code)] at lines 4 and 18 of git show 90c3523:crates/veridian-vfs-core/src/lib.rs	2 (fd_table, security)	logs/v1c-invariants.raw.log; V1B/ORIGINAL-SHELL-CONFLICT.md
+VFS-1C shell allowance count	grep -c allow(dead_code) crates/veridian-vfs-core/src/lib.rs at VFS-1C-A	0	VFS-1C-A tree
+crate-wide allowance scan	grep -rn allow(dead_code) crates/veridian-vfs-core/src/ at VFS-1C-A	0 occurrences	VFS-1C-A tree
+crate-level allowance scan	grep #![allow(dead_code)]	0	VFS-1C-A tree
+security consumption	server.rs crate::security:: references	188	crates/veridian-vfs-core/src/server.rs
+security items consumed	HandleDeliveryId/HandleDeliveryRecord/VFS_MAX_HANDLE_DELIVERIES/SecurityEpoch/SecurityContextId/VfsRights	server.rs @1277 @1297 @1363 @1402 @1488 @1701 @1714 @1721 etc.	server.rs
+fd_table consumption	server.rs FileDescriptorTable API calls	open_count x62, next_handle x30, get x24, get_mut x7, entries x5, close x4, prepare_delivery_activation x3, has_any_handle_for_context x3, allocate x3, prepare_allocation x2, prepare_pending_delivery_removal x1, + impl FileDescriptorTable extensions over FdSlot state	server.rs
+clippy clean-room exit	cargo clippy --all-targets -- -D warnings	0	logs/v1c-cr-clippy.exit
+clippy target exit	cargo clippy -p veridian-vfs-proto --target x86_64-unknown-none -- -D warnings	0	logs/v1c-tg-clippy.exit
+lint weakening check	no -A / --cap-lints / [lints] / RUSTFLAGS lint flags added	none	VFS-1C captures' environment records
+original-shell conflict reference	original ac8cefc0 shell clippy exit 101 on fd_table dead_code	superseded by consumption	V1B/ORIGINAL-SHELL-CONFLICT.md

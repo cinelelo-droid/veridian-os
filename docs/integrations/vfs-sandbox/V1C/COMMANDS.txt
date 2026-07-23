@@ -1,0 +1,45 @@
+# VFS-1C authoritative commands (self-describing captures in logs/)
+v1c-cr-check	exit=0	cwd=/mnt/c/Users/leo1l/veridian-vfs-v1c-clean-room	cargo check
+v1c-cr-clippy	exit=0	cwd=/mnt/c/Users/leo1l/veridian-vfs-v1c-clean-room	cargo clippy --all-targets -- -D warnings
+v1c-cr-fmt	exit=0	cwd=/mnt/c/Users/leo1l/veridian-vfs-v1c-clean-room	cargo fmt --check
+v1c-cr-metadata	exit=0	cwd=/mnt/c/Users/leo1l/veridian-vfs-v1c-clean-room	cargo metadata --no-deps --format-version 1
+v1c-cr-test	exit=0	cwd=/mnt/c/Users/leo1l/veridian-vfs-v1c-clean-room	cargo test
+v1c-cr-tree	exit=0	cwd=/mnt/c/Users/leo1l/veridian-vfs-v1c-clean-room	cargo tree
+v1c-invariants	exit=0	cwd=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-vfs-integration-worktree	bash -c " A=5077710dd7701cc60efd1788a3257be0a58a5b64; B=90c3523e6da94e0e2c25109ed8790df9540932e7 echo \"[A] functional diff B..A\"; /usr/bin/git diff --stat \$B \$A echo \"[B] paths outside the four allowed\" /usr/bin/git diff --name-only \$B \$A | grep -cvE \"^crates/veridian-vfs-core/src/(lib|server|client|mock_transport)\\.rs\$\" || echo outside-scope=0 echo \"[C] root manifests blob-identical\"; echo toml base=\$(/usr/bin/git rev-parse \$B:Cargo.toml) new=\$(/usr/bin/git rev-parse \$A:Cargo.toml); echo lock base=\$(/usr/bin/git rev-parse \$B:Cargo.lock) new=\$(/usr/bin/git rev-parse \$A:Cargo.lock) echo \"[D] crate Cargo.toml blob-identical\"; echo base=\$(/usr/bin/git rev-parse \$B:crates/veridian-vfs-core/Cargo.toml) new=\$(/usr/bin/git rev-parse \$A:crates/veridian-vfs-core/Cargo.toml) echo \"[E] ten prior canonical files blob-identical\" for f in error.rs types.rs security.rs ipc.rs fd_table.rs path.rs memory.rs mount.rs namespace.rs fs_mock.rs; do echo \$f base=\$(/usr/bin/git rev-parse \$B:crates/veridian-vfs-core/src/\$f) new=\$(/usr/bin/git rev-parse \$A:crates/veridian-vfs-core/src/\$f); done echo \"[F] protected paths diff bytes (must be 0)\" /usr/bin/git diff \$B \$A -- .cargo kernel bootloader init shared libveridian registry llm_agent vision_agent read_elf tools tests scripts .github docs/ring0 docs/integrations/validation-sandbox docs/integrations/vfs-sandbox/V0 docs/integrations/vfs-sandbox/V1A docs/integrations/vfs-sandbox/V1B crates/microtensor-core crates/microtensor-kv-cache crates/veridian-validation-core crates/veridian-state-machine crates/veridian-fault-injection crates/veridian-trace | wc -c | sed \"s/^/protected-diff-bytes=/\" echo \"[G] V8 paths changed\"; /usr/bin/git diff --name-only \$B \$A | grep -icE \"(^|/)v8\" || echo v8-changed=0 echo \"[H] prohibited files absent at A\" for f in inprocess_transport.rs; do /usr/bin/git cat-file -e \$A:crates/veridian-vfs-core/src/\$f 2>/dev/null && echo \"PRESENT \$f\" || echo \"absent \$f\"; done /usr/bin/git grep -l -E \"kernel.*ipc.*adapter|VeridianOsTransport|RealTransport\" \$A -- crates/veridian-vfs-core 2>/dev/null | wc -l | sed \"s/^/real-transport-impl-files=/\" "
+v1c-meta-base	exit=0	cwd=/home/leo1l/v1c-work/sim-baseline	cargo metadata --no-deps --format-version 1
+v1c-meta-cand	exit=0	cwd=/home/leo1l/v1c-work/sim-candidate	cargo metadata --no-deps --format-version 1
+v1c-mx-init-base	exit=101	cwd=/home/leo1l/v1c-work/sim-baseline	cargo check -p init --target x86_64-unknown-none
+v1c-mx-init-cand	exit=101	cwd=/home/leo1l/v1c-work/sim-candidate	cargo check -p init --target x86_64-unknown-none
+v1c-mx-libveridian-base	exit=0	cwd=/home/leo1l/v1c-work/sim-baseline	cargo check -p libveridian --target x86_64-unknown-none
+v1c-mx-libveridian-cand	exit=0	cwd=/home/leo1l/v1c-work/sim-candidate	cargo check -p libveridian --target x86_64-unknown-none
+v1c-mx-llm_agent-base	exit=0	cwd=/home/leo1l/v1c-work/sim-baseline	cargo check -p llm_agent --target x86_64-unknown-none
+v1c-mx-llm_agent-cand	exit=0	cwd=/home/leo1l/v1c-work/sim-candidate	cargo check -p llm_agent --target x86_64-unknown-none
+v1c-mx-microtensor-core-base	exit=0	cwd=/home/leo1l/v1c-work/sim-baseline	cargo check -p microtensor-core --target x86_64-unknown-none
+v1c-mx-microtensor-core-cand	exit=0	cwd=/home/leo1l/v1c-work/sim-candidate	cargo check -p microtensor-core --target x86_64-unknown-none
+v1c-mx-microtensor-kv-cache-base	exit=0	cwd=/home/leo1l/v1c-work/sim-baseline	cargo check -p microtensor-kv-cache --target x86_64-unknown-none
+v1c-mx-microtensor-kv-cache-cand	exit=0	cwd=/home/leo1l/v1c-work/sim-candidate	cargo check -p microtensor-kv-cache --target x86_64-unknown-none
+v1c-mx-read_elf-base	exit=101	cwd=/home/leo1l/v1c-work/sim-baseline	cargo check -p read_elf
+v1c-mx-read_elf-cand	exit=101	cwd=/home/leo1l/v1c-work/sim-candidate	cargo check -p read_elf
+v1c-mx-registry-base	exit=0	cwd=/home/leo1l/v1c-work/sim-baseline	cargo check -p registry --target x86_64-unknown-none
+v1c-mx-registry-cand	exit=0	cwd=/home/leo1l/v1c-work/sim-candidate	cargo check -p registry --target x86_64-unknown-none
+v1c-mx-veridian-bootloader-base	exit=0	cwd=/home/leo1l/v1c-work/sim-baseline	cargo check -p veridian-bootloader --target x86_64-unknown-uefi
+v1c-mx-veridian-bootloader-cand	exit=0	cwd=/home/leo1l/v1c-work/sim-candidate	cargo check -p veridian-bootloader --target x86_64-unknown-uefi
+v1c-mx-veridian-fault-injection-base	exit=0	cwd=/home/leo1l/v1c-work/sim-baseline	cargo check -p veridian-fault-injection --target x86_64-unknown-none
+v1c-mx-veridian-fault-injection-cand	exit=0	cwd=/home/leo1l/v1c-work/sim-candidate	cargo check -p veridian-fault-injection --target x86_64-unknown-none
+v1c-mx-veridian-kernel-base	exit=101	cwd=/home/leo1l/v1c-work/sim-baseline	cargo check -p veridian-kernel --target x86_64-unknown-none
+v1c-mx-veridian-kernel-cand	exit=101	cwd=/home/leo1l/v1c-work/sim-candidate	cargo check -p veridian-kernel --target x86_64-unknown-none
+v1c-mx-veridian-shared-base	exit=0	cwd=/home/leo1l/v1c-work/sim-baseline	cargo check -p veridian-shared --target x86_64-unknown-none
+v1c-mx-veridian-shared-cand	exit=0	cwd=/home/leo1l/v1c-work/sim-candidate	cargo check -p veridian-shared --target x86_64-unknown-none
+v1c-mx-veridian-state-machine-base	exit=0	cwd=/home/leo1l/v1c-work/sim-baseline	cargo check -p veridian-state-machine --target x86_64-unknown-none
+v1c-mx-veridian-state-machine-cand	exit=0	cwd=/home/leo1l/v1c-work/sim-candidate	cargo check -p veridian-state-machine --target x86_64-unknown-none
+v1c-mx-veridian-trace-base	exit=101	cwd=/home/leo1l/v1c-work/sim-baseline	cargo check -p veridian-trace
+v1c-mx-veridian-trace-cand	exit=101	cwd=/home/leo1l/v1c-work/sim-candidate	cargo check -p veridian-trace
+v1c-mx-veridian-validation-core-base	exit=0	cwd=/home/leo1l/v1c-work/sim-baseline	cargo check -p veridian-validation-core --target x86_64-unknown-none
+v1c-mx-veridian-validation-core-cand	exit=0	cwd=/home/leo1l/v1c-work/sim-candidate	cargo check -p veridian-validation-core --target x86_64-unknown-none
+v1c-mx-vision_agent-base	exit=0	cwd=/home/leo1l/v1c-work/sim-baseline	cargo check -p vision_agent --target x86_64-unknown-none
+v1c-mx-vision_agent-cand	exit=0	cwd=/home/leo1l/v1c-work/sim-candidate	cargo check -p vision_agent --target x86_64-unknown-none
+v1c-normalize	exit=0	cwd=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-vfs-integration-worktree/docs/integrations/vfs-sandbox/V1C	bash -c " echo \"[committed normalizer identity]\" sha256sum /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-vfs-integration-worktree/docs/integrations/vfs-sandbox/V1C/tools/normalize-matrix.py echo \"[input: existing v1c-mx-* raw logs; matrix not rerun]\" ls /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-vfs-integration-worktree/docs/integrations/vfs-sandbox/V1C/logs/v1c-mx-*.raw.log | wc -l | sed \"s/^/input-raw-logs=/\" python3 /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-vfs-integration-worktree/docs/integrations/vfs-sandbox/V1C/tools/normalize-matrix.py "
+v1c-tg-check	exit=0	cwd=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-vfs-integration-worktree	cargo check -p veridian-vfs-proto --target x86_64-unknown-none
+v1c-tg-clippy	exit=0	cwd=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-vfs-integration-worktree	cargo clippy -p veridian-vfs-proto --target x86_64-unknown-none -- -D warnings
+v1c-tg-metadata	exit=0	cwd=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-vfs-integration-worktree	cargo metadata --no-deps --format-version 1
+v1c-tg-tree	exit=0	cwd=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-vfs-integration-worktree	cargo tree -p veridian-vfs-proto

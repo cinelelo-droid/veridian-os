@@ -1,0 +1,1 @@
+cargo check -p veridian-kernel --target x86_64-unknown-none

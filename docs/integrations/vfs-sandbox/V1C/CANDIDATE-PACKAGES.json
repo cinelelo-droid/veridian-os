@@ -1,0 +1,320 @@
+{
+  "phase": "VFS-1C",
+  "candidate_commit": "5077710dd7701cc60efd1788a3257be0a58a5b64 (VFS-1C-A)",
+  "source": "cargo metadata --no-deps --format-version 1 (log v1c-meta-cand)",
+  "member_count": 16,
+  "members": [
+    {
+      "name": "init",
+      "version": "0.1.0",
+      "manifest": "init/Cargo.toml",
+      "edition": "2024",
+      "target_kinds": [
+        "bin"
+      ],
+      "workspace_deps": [
+        "libveridian",
+        "veridian-shared"
+      ],
+      "features": [
+        "default",
+        "experimental-multiprocess",
+        "r01c2-runtime"
+      ]
+    },
+    {
+      "name": "libveridian",
+      "version": "0.1.0",
+      "manifest": "libveridian/Cargo.toml",
+      "edition": "2024",
+      "target_kinds": [
+        "lib"
+      ],
+      "workspace_deps": [
+        "linked_list_allocator",
+        "veridian-shared"
+      ],
+      "features": []
+    },
+    {
+      "name": "llm_agent",
+      "version": "0.1.0",
+      "manifest": "llm_agent/Cargo.toml",
+      "edition": "2024",
+      "target_kinds": [
+        "bin"
+      ],
+      "workspace_deps": [
+        "libm",
+        "libveridian",
+        "microtensor-core",
+        "microtensor-kv-cache"
+      ],
+      "features": []
+    },
+    {
+      "name": "microtensor-core",
+      "version": "0.1.0",
+      "manifest": "crates/microtensor-core/Cargo.toml",
+      "edition": "2021",
+      "target_kinds": [
+        "lib"
+      ],
+      "workspace_deps": [],
+      "features": [
+        "alloc",
+        "avx2",
+        "avx512-vnni",
+        "cache-tiling",
+        "default",
+        "int4",
+        "portable",
+        "std"
+      ]
+    },
+    {
+      "name": "microtensor-kv-cache",
+      "version": "0.1.0",
+      "manifest": "crates/microtensor-kv-cache/Cargo.toml",
+      "edition": "2021",
+      "target_kinds": [
+        "lib"
+      ],
+      "workspace_deps": [],
+      "features": [
+        "default",
+        "std"
+      ]
+    },
+    {
+      "name": "read_elf",
+      "version": "0.1.0",
+      "manifest": "read_elf/Cargo.toml",
+      "edition": "2024",
+      "target_kinds": [
+        "bin"
+      ],
+      "workspace_deps": [
+        "goblin"
+      ],
+      "features": []
+    },
+    {
+      "name": "registry",
+      "version": "0.1.0",
+      "manifest": "registry/Cargo.toml",
+      "edition": "2024",
+      "target_kinds": [
+        "bin"
+      ],
+      "workspace_deps": [
+        "libveridian"
+      ],
+      "features": []
+    },
+    {
+      "name": "veridian-bootloader",
+      "version": "0.1.0",
+      "manifest": "bootloader/Cargo.toml",
+      "edition": "2024",
+      "target_kinds": [
+        "bin"
+      ],
+      "workspace_deps": [
+        "log",
+        "uefi",
+        "uefi-raw",
+        "veridian-shared"
+      ],
+      "features": []
+    },
+    {
+      "name": "veridian-fault-injection",
+      "version": "0.1.0",
+      "manifest": "crates/veridian-fault-injection/Cargo.toml",
+      "edition": "2021",
+      "target_kinds": [
+        "lib"
+      ],
+      "workspace_deps": [
+        "veridian-validation-core"
+      ],
+      "features": []
+    },
+    {
+      "name": "veridian-kernel",
+      "version": "0.1.0",
+      "manifest": "kernel/Cargo.toml",
+      "edition": "2024",
+      "target_kinds": [
+        "bin",
+        "custom-build"
+      ],
+      "workspace_deps": [
+        "heapless",
+        "log",
+        "spin",
+        "veridian-shared"
+      ],
+      "features": [
+        "acpi",
+        "boot-trace",
+        "bringup-self-tests",
+        "default",
+        "gpu-discovery",
+        "hypervisor",
+        "hypervisor-common",
+        "hypervisor-linux-smoke",
+        "hypervisor-smoke",
+        "hypervisor-svm",
+        "hypervisor-vmx",
+        "iommu",
+        "iommu-program",
+        "iommu-program-confirm",
+        "iommu-smoke",
+        "linux-guest-debug",
+        "linux-guest-embedded-payload",
+        "pci",
+        "r01b-runtime-ipc",
+        "r01c1-diagnose",
+        "r01c1-runtime-mpmc",
+        "r01c2-smp-migration",
+        "r01d-tlb-ack",
+        "r01d-tlb-ack-runtime",
+        "r01d-tlb-ack-timeout",
+        "r01e-tcb-pf-diagnostic",
+        "r02a-madt-shadow",
+        "r02a1-topology-reconcile",
+        "r02b-i1-logical-topology",
+        "r02b-i2-bootstrap-slot",
+        "r02b-i2-fi-apic-mismatch",
+        "r02b-i2-fi-invalid-version",
+        "r02b-i2-fi-stale-epoch",
+        "r02b-i2-fi-timeout",
+        "r02b-i3a-bootstrap-deadline",
+        "r02b-i3a-fi-clock-unavailable",
+        "r02b-i3a-fi-invalid-frequency",
+        "r02b-i3a-fi-timeout-after-sipi",
+        "r02b-i3a-fi-timeout-before-online",
+        "r02b-i3a-fi-timeout-before-rust",
+        "r02b-i3af-calculation-overflow",
+        "r02b-i3af-calibration-unstable",
+        "r02b-i3af-frequency-zero",
+        "r02b-i3af-hpet-backwards",
+        "r02b-i3af-hpet-period-zero",
+        "r02b-i3af-hpet-target-overflow",
+        "r02b-i3af-hpet-tsc-calibration",
+        "r02b-i3af-restore-unproven",
+        "r02b-i3af-tsc-nonmonotonic",
+        "r02b-i3af-watchdog-expired",
+        "r02b-i3af0-hpet",
+        "r02b-i3af0-hpet-absent",
+        "r02b-i3af0-hpet-counter-stalled",
+        "r02b-i3af0-hpet-disabled",
+        "r02b-i3af0-hpet-mmio-map-failed",
+        "r02b-i3af0-hpet-period-zero",
+        "r02b-i3af0-hpet-table-invalid",
+        "r02b-i3af0e-comparator-enabled",
+        "r02b-i3af0e-enable-readback-mismatch",
+        "r02b-i3af0e-enable-write-ignored",
+        "r02b-i3af0e-hpet-counter-stalled",
+        "r02b-i3af0e-hpet-temp-enable",
+        "r02b-i3af0e-legacy-replacement-active",
+        "r02b-i3af0e-restore-readback-mismatch",
+        "r02b-i3af0e-restore-write-ignored",
+        "r02b-i3af0e-watchdog-unavailable",
+        "r02b-i3af0w-fadt-absent",
+        "r02b-i3af0w-fadt-invalid",
+        "r02b-i3af0w-pm-address-invalid",
+        "r02b-i3af0w-pm-conflict",
+        "r02b-i3af0w-pm-map-failed",
+        "r02b-i3af0w-pm-stalled",
+        "r02b-i3af0w-pm-timer",
+        "r02b-i3af0w-pm-unsupported-space",
+        "r02b-i3af0w-pm-width-invalid",
+        "r02b-ilc-a1-selected-targets",
+        "r02b-ilc-duplicate-apic",
+        "r02b-ilc-mask-missing-bsp",
+        "r02b-ilc-mask-out-of-range",
+        "r02b-ilc-selected-apic-sentinel",
+        "r02b-ilc-sparse-targets"
+      ]
+    },
+    {
+      "name": "veridian-shared",
+      "version": "0.1.0",
+      "manifest": "shared/Cargo.toml",
+      "edition": "2024",
+      "target_kinds": [
+        "lib"
+      ],
+      "workspace_deps": [],
+      "features": []
+    },
+    {
+      "name": "veridian-state-machine",
+      "version": "0.1.0",
+      "manifest": "crates/veridian-state-machine/Cargo.toml",
+      "edition": "2021",
+      "target_kinds": [
+        "lib"
+      ],
+      "workspace_deps": [
+        "veridian-validation-core"
+      ],
+      "features": []
+    },
+    {
+      "name": "veridian-trace",
+      "version": "0.1.0",
+      "manifest": "crates/veridian-trace/Cargo.toml",
+      "edition": "2021",
+      "target_kinds": [
+        "lib"
+      ],
+      "workspace_deps": [
+        "serde",
+        "serde_json",
+        "veridian-validation-core"
+      ],
+      "features": []
+    },
+    {
+      "name": "veridian-validation-core",
+      "version": "0.1.0",
+      "manifest": "crates/veridian-validation-core/Cargo.toml",
+      "edition": "2021",
+      "target_kinds": [
+        "lib"
+      ],
+      "workspace_deps": [],
+      "features": []
+    },
+    {
+      "name": "veridian-vfs-proto",
+      "version": "0.1.0",
+      "manifest": "crates/veridian-vfs-core/Cargo.toml",
+      "edition": "2021",
+      "target_kinds": [
+        "lib"
+      ],
+      "workspace_deps": [],
+      "features": [
+        "default"
+      ]
+    },
+    {
+      "name": "vision_agent",
+      "version": "0.1.0",
+      "manifest": "vision_agent/Cargo.toml",
+      "edition": "2024",
+      "target_kinds": [
+        "bin"
+      ],
+      "workspace_deps": [
+        "libveridian"
+      ],
+      "features": []
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+cargo check -p microtensor-core --target x86_64-unknown-none
