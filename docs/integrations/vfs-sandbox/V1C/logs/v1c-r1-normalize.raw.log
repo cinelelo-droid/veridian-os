@@ -1,0 +1,16 @@
+[tool identity]
+3266256568ba30f9aeb8c35b99a2a43473f1def9185f8031f29f09b2352d3490  tools/normalize-matrix.py
+[path-independence check: no absolute paths in tool]
+0
+hardcoded-abs-paths=0
+[run from evidence dir with relative args]
+package_count: 15
+candidate_only_compile_errors_total: 0
+all_exit_classifications_equal: True
+no_package_worse_on_candidate: True
+all_normalized_diagnostics_identical: True
+verdict: PASS
+per-row assertions: all rows normalized_diagnostics_identical=true, candidate_only=[], baseline_only=[]
+[negative control: wrong commit arg must be rejected]
+commit argument for baseline (0000000000000000000000000000000000000000) does not match provenance (90c3523e6da94e0e2c25109ed8790df9540932e7)
+rejected-with-exit=1

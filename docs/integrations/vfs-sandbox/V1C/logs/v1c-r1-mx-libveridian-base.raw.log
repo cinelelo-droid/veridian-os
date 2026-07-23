@@ -1,0 +1,18 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/veridian-vfs-v1c-r1-matrix-baseline/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/veridian-vfs-v1c-r1-matrix-baseline/Cargo.toml
+    Checking scopeguard v1.2.0
+    Checking lock_api v0.4.14
+    Checking spinning_top v0.2.5
+    Checking linked_list_allocator v0.10.6
+    Checking libveridian v0.1.0 (/mnt/c/Users/leo1l/veridian-vfs-v1c-r1-matrix-baseline/libveridian)
+warning: unused variable: `window`
+   --> libveridian/src/syscalls.rs:192:5
+    |
+192 |     window: u64,
+    |     ^^^^^^ help: if this is intentional, prefix it with an underscore: `_window`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `libveridian` (lib) generated 1 warning (run `cargo fix --lib -p libveridian` to apply 1 suggestion)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.59s

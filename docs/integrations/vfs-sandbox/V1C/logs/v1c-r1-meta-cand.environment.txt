@@ -1,0 +1,8 @@
+RUSTC=/home/leo1l/.cargo/bin/rustc
+CARGO=/home/leo1l/.cargo/bin/cargo
+RUSTFLAGS=
+CARGO_TARGET_DIR=/home/leo1l/v1c-r1-work/targets/candidate
+RUST_MIN_STACK=16777216
+toolchain=nightly-x86_64-unknown-linux-gnu (overridden by '/mnt/c/Users/leo1l/veridian-vfs-v1c-r1-matrix-candidate/rust-toolchain.toml')
+lane=host-meta
+target=host

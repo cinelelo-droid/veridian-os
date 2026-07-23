@@ -1,7 +1,8 @@
 {
-  "phase": "VFS-1C",
+  "phase": "VFS-1C.R1",
   "baseline_commit": "90c3523e6da94e0e2c25109ed8790df9540932e7",
-  "source": "cargo metadata --no-deps --format-version 1 (log v1c-meta-base)",
+  "worktree": "/mnt/c/Users/leo1l/veridian-vfs-v1c-r1-matrix-baseline (fresh detached, provenance MATRIX-WORKTREE-PROVENANCE.tsv)",
+  "source": "cargo metadata --no-deps --format-version 1 (log v1c-r1-meta-base)",
   "member_count": 16,
   "members": [
     {

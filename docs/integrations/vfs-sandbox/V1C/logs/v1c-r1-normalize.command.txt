@@ -1,0 +1,10 @@
+bash -c "
+cd /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-vfs-integration-worktree/docs/integrations/vfs-sandbox/V1C
+echo \"[tool identity]\"; sha256sum tools/normalize-matrix.py
+echo \"[path-independence check: no absolute paths in tool]\"
+grep -c \"/mnt/c\\|/home/leo1l\" tools/normalize-matrix.py || echo hardcoded-abs-paths=0
+echo \"[run from evidence dir with relative args]\"
+python3 tools/normalize-matrix.py --logs logs --provenance MATRIX-WORKTREE-PROVENANCE.tsv --packages-json BASELINE-PACKAGES.json --baseline-commit 90c3523e6da94e0e2c25109ed8790df9540932e7 --candidate-commit 5077710dd7701cc60efd1788a3257be0a58a5b64 --prefix v1c-r1-mx --baseline-output BASELINE-WORKSPACE-MATRIX.json --candidate-output CANDIDATE-WORKSPACE-MATRIX.json --comparison-output WORKSPACE-MATRIX-COMPARISON.json
+echo \"[negative control: wrong commit arg must be rejected]\"
+python3 tools/normalize-matrix.py --logs logs --provenance MATRIX-WORKTREE-PROVENANCE.tsv --packages-json BASELINE-PACKAGES.json --baseline-commit 0000000000000000000000000000000000000000 --candidate-commit 5077710dd7701cc60efd1788a3257be0a58a5b64 --prefix v1c-r1-mx --baseline-output /tmp/x.json --candidate-output /tmp/y.json --comparison-output /tmp/z.json; echo rejected-with-exit=\$?
+"

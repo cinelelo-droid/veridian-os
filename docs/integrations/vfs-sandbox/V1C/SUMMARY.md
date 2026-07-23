@@ -1,5 +1,29 @@
 # VFS Integration VFS-1C Summary
 
+## VFS-1C.R1 reconciliation (closes VFS-1C; no functional change)
+
+- Full workspace matrix BOUND to the exact VFS-1C commits: fresh
+  authenticated worktrees at baseline `90c3523…` (tree `29683e6c…`, shell
+  blob `988a8273…`) and candidate `5077710…` (tree `303147fe…`, shell blob
+  `a73792dc…`), both clean, root manifests equal
+  (MATRIX-WORKTREE-PROVENANCE.tsv, `v1c-r1-provenance-*`).
+- Matrix RERUN on those worktrees with fresh target dirs (`v1c-r1-mx-*`,
+  `v1c-r1-meta-*`); per-side JSONs generated with the required schema
+  (BASELINE/CANDIDATE-WORKSPACE-MATRIX.json, side/commit/tree/package_count
+  15/rows); comparison names 90c3523/5077710: candidate-only compile errors
+  0, all classifications equal, all normalized diagnostics identical,
+  verdict PASS.
+- Normalizer replaced by a reproducible path-independent CLI tool
+  (sha256 `32662565…`, TOOLS_HASHES; validates commits vs provenance;
+  negative control rejects wrong commits).
+- Original matrix explicitly SUPERSEDED (it mislabeled commits as
+  f560b7a→3418406 and lacked worktree HEAD authentication) — retained as
+  superseded history, not deleted (SUPERSEDED-MATRIX-EVIDENCE.md).
+- 1,082-test result and all source identities remain unchanged
+  (v1c-cr/v1c-tg gates are the standing gate evidence).
+- Functional delta of R1 = 0 (docs/integrations/vfs-sandbox/V1C/** only).
+  VFS-1D NOT STARTED.
+
 ## Outcome
 
 The canonical Stage 7G.R1 server, client and mock-transport core is

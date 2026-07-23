@@ -1,0 +1,71 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/veridian-vfs-v1c-r1-matrix-candidate/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/veridian-vfs-v1c-r1-matrix-candidate/Cargo.toml
+   Compiling libm v0.2.16
+    Checking microtensor-core v0.1.0 (/mnt/c/Users/leo1l/veridian-vfs-v1c-r1-matrix-candidate/crates/microtensor-core)
+    Checking microtensor-kv-cache v0.1.0 (/mnt/c/Users/leo1l/veridian-vfs-v1c-r1-matrix-candidate/crates/microtensor-kv-cache)
+warning: unused variable: `window`
+   --> libveridian/src/syscalls.rs:192:5
+    |
+192 |     window: u64,
+    |     ^^^^^^ help: if this is intentional, prefix it with an underscore: `_window`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `libveridian` (lib) generated 1 warning (run `cargo fix --lib -p libveridian` to apply 1 suggestion)
+    Checking llm_agent v0.1.0 (/mnt/c/Users/leo1l/veridian-vfs-v1c-r1-matrix-candidate/llm_agent)
+warning: methods `len` and `is_aligned_32` are never used
+  --> llm_agent/src/microtensor.rs:57:12
+   |
+17 | impl AlignedF32Buf {
+   | ------------------ methods in this implementation
+...
+57 |     pub fn len(&self) -> usize {
+   |            ^^^
+...
+61 |     pub fn is_aligned_32(&self) -> bool {
+   |            ^^^^^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: multiple associated items are never used
+   --> llm_agent/src/microtensor.rs:214:12
+    |
+197 | impl<'a> Tensor<'a> {
+    | ------------------- associated items in this implementation
+...
+214 |     pub fn is_aligned_32(&self) -> bool {
+    |            ^^^^^^^^^^^^^
+...
+248 |     pub fn new(shape: Vec<usize>, data: Vec<f32>) -> Self {
+    |            ^^^
+...
+258 |     pub fn matmul(&self, other: &Self) -> Tensor<'static> {
+    |            ^^^^^^
+...
+328 |     pub fn add_bias(&mut self, bias: &Self) {
+    |            ^^^^^^^^
+...
+346 |     pub fn relu_mut(&mut self) {
+    |            ^^^^^^^^
+...
+354 |     pub fn sigmoid_mut(&mut self) {
+    |            ^^^^^^^^^^^
+...
+360 |     pub fn tanh_mut(&mut self) {
+    |            ^^^^^^^^
+
+warning: function `matmul_rows_auto_into` is never used
+   --> llm_agent/src/microtensor.rs:383:8
+    |
+383 | pub fn matmul_rows_auto_into(
+    |        ^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `matmul_int4_rows_auto_into` is never used
+   --> llm_agent/src/microtensor.rs:449:8
+    |
+449 | pub fn matmul_int4_rows_auto_into(
+    |        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `llm_agent` (bin "llm_agent") generated 4 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.03s

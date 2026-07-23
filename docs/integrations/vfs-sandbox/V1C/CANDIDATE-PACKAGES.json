@@ -1,7 +1,8 @@
 {
-  "phase": "VFS-1C",
-  "candidate_commit": "5077710dd7701cc60efd1788a3257be0a58a5b64 (VFS-1C-A)",
-  "source": "cargo metadata --no-deps --format-version 1 (log v1c-meta-cand)",
+  "phase": "VFS-1C.R1",
+  "candidate_commit": "5077710dd7701cc60efd1788a3257be0a58a5b64",
+  "worktree": "/mnt/c/Users/leo1l/veridian-vfs-v1c-r1-matrix-candidate (fresh detached, provenance MATRIX-WORKTREE-PROVENANCE.tsv)",
+  "source": "cargo metadata --no-deps --format-version 1 (log v1c-r1-meta-cand)",
   "member_count": 16,
   "members": [
     {

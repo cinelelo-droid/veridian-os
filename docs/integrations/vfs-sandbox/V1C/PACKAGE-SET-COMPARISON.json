@@ -1,7 +1,8 @@
 {
-  "phase": "VFS-1C",
+  "phase": "VFS-1C.R1",
   "baseline_commit": "90c3523e6da94e0e2c25109ed8790df9540932e7",
   "candidate_commit": "5077710dd7701cc60efd1788a3257be0a58a5b64",
+  "provenance": "MATRIX-WORKTREE-PROVENANCE.tsv",
   "baseline_member_count": 16,
   "candidate_member_count": 16,
   "member_sets_identical": true,
@@ -11,5 +12,6 @@
   "manifest_delta_observed": false,
   "lockfile_delta_permitted": false,
   "lockfile_delta_observed": false,
-  "required_relationship_holds": true
+  "required_relationship_holds": true,
+  "supersedes": "VFS-1C original PACKAGE-SET-COMPARISON (SUPERSEDED-MATRIX-EVIDENCE.md)"
 }

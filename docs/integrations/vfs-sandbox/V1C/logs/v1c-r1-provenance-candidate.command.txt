@@ -1,0 +1,10 @@
+bash -c "
+echo HEAD=\$(/usr/bin/git rev-parse HEAD)
+echo TREE=\$(/usr/bin/git rev-parse HEAD^{tree})
+echo STATUS_BYTES=\$(/usr/bin/git status --short | wc -c)
+echo DIFF_CHECK_LINES=\$(/usr/bin/git diff --check | wc -l)
+echo CARGO_TOML_BLOB=\$(/usr/bin/git rev-parse HEAD:Cargo.toml)
+echo CARGO_LOCK_BLOB=\$(/usr/bin/git rev-parse HEAD:Cargo.lock)
+echo SHELL_BLOB=\$(/usr/bin/git rev-parse HEAD:crates/veridian-vfs-core/src/lib.rs)
+echo SHELL_SHA256=\$(sha256sum crates/veridian-vfs-core/src/lib.rs | cut -d\" \" -f1)
+"

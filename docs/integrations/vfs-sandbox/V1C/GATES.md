@@ -42,8 +42,17 @@ From the actual target workspace at VFS-1C-A; target dir
 | metadata | cargo metadata --no-deps --format-version 1 | 0 | logs/v1c-tg-metadata.* |
 | tree | cargo tree -p veridian-vfs-proto | 0 — dependency tree = selected package ONLY | logs/v1c-tg-tree.* |
 
-## Matrix normalization
+## Matrix normalization (VFS-1C.R1 — authoritative)
 
-Committed normalizer `tools/normalize-matrix.py` (sha256 recorded in
-`logs/v1c-normalize.raw.log`); regeneration captured in `logs/v1c-normalize.*`
-(exit 0). See FULL-WORKSPACE-MATRIX.md.
+Committed PATH-INDEPENDENT normalizer `tools/normalize-matrix.py` (sha256
+`3266256568ba30f9aeb8c35b99a2a43473f1def9185f8031f29f09b2352d3490`,
+TOOLS_HASHES.sha256; CLI: `--logs --provenance --packages-json
+--baseline-commit --candidate-commit --prefix --baseline-output
+--candidate-output --comparison-output`; validates commits against
+MATRIX-WORKTREE-PROVENANCE.tsv; wrong commits rejected, exit 1 — negative
+control in `logs/v1c-r1-normalize.raw.log`). Regeneration captured in
+`logs/v1c-r1-normalize.*` (exit 0). The matrix itself was rerun on fresh
+authenticated worktrees at 90c3523/5077710 (logs `v1c-r1-mx-*`,
+`v1c-r1-provenance-*`). The ORIGINAL matrix logs (`v1c-mx-*`, `v1c-meta-*`,
+`v1c-normalize`) are SUPERSEDED history (SUPERSEDED-MATRIX-EVIDENCE.md).
+See FULL-WORKSPACE-MATRIX.md.
