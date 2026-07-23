@@ -1,0 +1,4 @@
+a9739e774d6df84360c11056c25cf314806ed6c06c0ec92943f50ccdb027f702  tools/compare-packages.py
+3cb82602e1a85e32a0ef82de7903f5ad4e81989c6f25c61c98f51e09c4284f5b  tools/matrix-plan.py
+ea65cdbd694a1b72c6aeff6177a55fbfaf37c3b6bb5628de00ed058c86eb44cf  tools/normalize-matrix.py
+6572846af6ad4283707ffbefef02873fb58e2b0465ce86aebf157de7e217d977  tools/packages-json.py

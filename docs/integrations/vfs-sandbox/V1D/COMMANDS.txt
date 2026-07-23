@@ -1,0 +1,67 @@
+# VFS-1D captured commands (self-describing tuples in logs/<id>.{command,cwd,environment,raw.log,exit})
+# id	exit	command
+v1d-cr-check	0	/home/leo1l/.cargo/bin/cargo check --all-targets
+v1d-cr-clippy	0	/home/leo1l/.cargo/bin/cargo clippy --all-targets -- -D warnings
+v1d-cr-example	0	/home/leo1l/.cargo/bin/cargo run --example sizes
+v1d-cr-fmt	0	/home/leo1l/.cargo/bin/cargo fmt --check
+v1d-cr-metadata	0	/home/leo1l/.cargo/bin/cargo metadata --no-deps --format-version 1
+v1d-cr-test	0	/home/leo1l/.cargo/bin/cargo test
+v1d-cr-tree	0	/home/leo1l/.cargo/bin/cargo tree
+v1d-fn-commit	0	/usr/bin/git rev-parse HEAD
+v1d-fn-diffstat	0	/usr/bin/git show --stat --format= HEAD
+v1d-fn-parent	0	/usr/bin/git rev-parse HEAD^
+v1d-fn-status	0	/usr/bin/git status --porcelain
+v1d-meta-base	0	/home/leo1l/.cargo/bin/cargo metadata --no-deps --format-version 1
+v1d-meta-cand	0	/home/leo1l/.cargo/bin/cargo metadata --no-deps --format-version 1
+v1d-mx-init-base	101	/home/leo1l/.cargo/bin/cargo check -p init --target x86_64-unknown-none
+v1d-mx-init-cand	101	/home/leo1l/.cargo/bin/cargo check -p init --target x86_64-unknown-none
+v1d-mx-libveridian-base	0	/home/leo1l/.cargo/bin/cargo check -p libveridian --target x86_64-unknown-none
+v1d-mx-libveridian-cand	0	/home/leo1l/.cargo/bin/cargo check -p libveridian --target x86_64-unknown-none
+v1d-mx-llm_agent-base	0	/home/leo1l/.cargo/bin/cargo check -p llm_agent --target x86_64-unknown-none
+v1d-mx-llm_agent-cand	0	/home/leo1l/.cargo/bin/cargo check -p llm_agent --target x86_64-unknown-none
+v1d-mx-microtensor-core-base	0	/home/leo1l/.cargo/bin/cargo check -p microtensor-core --target x86_64-unknown-none
+v1d-mx-microtensor-core-cand	0	/home/leo1l/.cargo/bin/cargo check -p microtensor-core --target x86_64-unknown-none
+v1d-mx-microtensor-kv-cache-base	0	/home/leo1l/.cargo/bin/cargo check -p microtensor-kv-cache --target x86_64-unknown-none
+v1d-mx-microtensor-kv-cache-cand	0	/home/leo1l/.cargo/bin/cargo check -p microtensor-kv-cache --target x86_64-unknown-none
+v1d-mx-read_elf-base	101	/home/leo1l/.cargo/bin/cargo check -p read_elf
+v1d-mx-read_elf-cand	101	/home/leo1l/.cargo/bin/cargo check -p read_elf
+v1d-mx-registry-base	0	/home/leo1l/.cargo/bin/cargo check -p registry --target x86_64-unknown-none
+v1d-mx-registry-cand	0	/home/leo1l/.cargo/bin/cargo check -p registry --target x86_64-unknown-none
+v1d-mx-veridian-bootloader-base	0	/home/leo1l/.cargo/bin/cargo check -p veridian-bootloader --target x86_64-unknown-uefi
+v1d-mx-veridian-bootloader-cand	0	/home/leo1l/.cargo/bin/cargo check -p veridian-bootloader --target x86_64-unknown-uefi
+v1d-mx-veridian-fault-injection-base	0	/home/leo1l/.cargo/bin/cargo check -p veridian-fault-injection --target x86_64-unknown-none
+v1d-mx-veridian-fault-injection-cand	0	/home/leo1l/.cargo/bin/cargo check -p veridian-fault-injection --target x86_64-unknown-none
+v1d-mx-veridian-kernel-base	101	/home/leo1l/.cargo/bin/cargo check -p veridian-kernel --target x86_64-unknown-none
+v1d-mx-veridian-kernel-cand	101	/home/leo1l/.cargo/bin/cargo check -p veridian-kernel --target x86_64-unknown-none
+v1d-mx-veridian-shared-base	0	/home/leo1l/.cargo/bin/cargo check -p veridian-shared --target x86_64-unknown-none
+v1d-mx-veridian-shared-cand	0	/home/leo1l/.cargo/bin/cargo check -p veridian-shared --target x86_64-unknown-none
+v1d-mx-veridian-state-machine-base	0	/home/leo1l/.cargo/bin/cargo check -p veridian-state-machine --target x86_64-unknown-none
+v1d-mx-veridian-state-machine-cand	0	/home/leo1l/.cargo/bin/cargo check -p veridian-state-machine --target x86_64-unknown-none
+v1d-mx-veridian-trace-base	101	/home/leo1l/.cargo/bin/cargo check -p veridian-trace
+v1d-mx-veridian-trace-cand	101	/home/leo1l/.cargo/bin/cargo check -p veridian-trace
+v1d-mx-veridian-validation-core-base	0	/home/leo1l/.cargo/bin/cargo check -p veridian-validation-core --target x86_64-unknown-none
+v1d-mx-veridian-validation-core-cand	0	/home/leo1l/.cargo/bin/cargo check -p veridian-validation-core --target x86_64-unknown-none
+v1d-mx-vision_agent-base	0	/home/leo1l/.cargo/bin/cargo check -p vision_agent --target x86_64-unknown-none
+v1d-mx-vision_agent-cand	0	/home/leo1l/.cargo/bin/cargo check -p vision_agent --target x86_64-unknown-none
+v1d-normalize-negative	1	python3 tools/normalize-matrix.py --logs logs --provenance MATRIX-WORKTREE-PROVENANCE.tsv --packages-json BASELINE-PACKAGES.json --baseline-commit 90c3523e6da94e0e2c25109ed8790df9540932e7 --candidate-commit a7da5b579e62968cfdafbd7d48bc24e7f9c8a210 --phase VFS-1D --prefix v1d-mx --baseline-output /tmp/nc-b.json --candidate-output /tmp/nc-c.json --comparison-output /tmp/nc-x.json
+v1d-normalize	0	python3 tools/normalize-matrix.py --logs logs --provenance MATRIX-WORKTREE-PROVENANCE.tsv --packages-json BASELINE-PACKAGES.json --baseline-commit f2c7e7b009d6bb0a9089a386dd197b6aa684cec8 --candidate-commit a7da5b579e62968cfdafbd7d48bc24e7f9c8a210 --phase VFS-1D --prefix v1d-mx --baseline-output BASELINE-WORKSPACE-MATRIX.json --candidate-output CANDIDATE-WORKSPACE-MATRIX.json --comparison-output WORKSPACE-MATRIX-COMPARISON.json
+v1d-provenance-baseline-cratetoml	0	/usr/bin/git rev-parse HEAD:crates/veridian-vfs-core/Cargo.toml
+v1d-provenance-baseline-diffcheck	0	/usr/bin/git diff --check
+v1d-provenance-baseline-head	0	/usr/bin/git rev-parse HEAD
+v1d-provenance-baseline-lib	0	/usr/bin/git rev-parse HEAD:crates/veridian-vfs-core/src/lib.rs
+v1d-provenance-baseline-rootlock	0	/usr/bin/git rev-parse HEAD:Cargo.lock
+v1d-provenance-baseline-roottoml	0	/usr/bin/git rev-parse HEAD:Cargo.toml
+v1d-provenance-baseline-status	0	/usr/bin/git status --porcelain
+v1d-provenance-baseline-tree	0	/usr/bin/git rev-parse HEAD^{tree}
+v1d-provenance-candidate-cratetoml	0	/usr/bin/git rev-parse HEAD:crates/veridian-vfs-core/Cargo.toml
+v1d-provenance-candidate-diffcheck	0	/usr/bin/git diff --check
+v1d-provenance-candidate-head	0	/usr/bin/git rev-parse HEAD
+v1d-provenance-candidate-lib	0	/usr/bin/git rev-parse HEAD:crates/veridian-vfs-core/src/lib.rs
+v1d-provenance-candidate-rootlock	0	/usr/bin/git rev-parse HEAD:Cargo.lock
+v1d-provenance-candidate-roottoml	0	/usr/bin/git rev-parse HEAD:Cargo.toml
+v1d-provenance-candidate-status	0	/usr/bin/git status --porcelain
+v1d-provenance-candidate-tree	0	/usr/bin/git rev-parse HEAD^{tree}
+v1d-tg-check	0	/home/leo1l/.cargo/bin/cargo check -p veridian-vfs-proto --lib --target x86_64-unknown-none
+v1d-tg-clippy	0	/home/leo1l/.cargo/bin/cargo clippy -p veridian-vfs-proto --lib --target x86_64-unknown-none -- -D warnings
+v1d-tg-metadata	0	/home/leo1l/.cargo/bin/cargo metadata --no-deps --format-version 1
+v1d-tg-tree	0	/home/leo1l/.cargo/bin/cargo tree -p veridian-vfs-proto

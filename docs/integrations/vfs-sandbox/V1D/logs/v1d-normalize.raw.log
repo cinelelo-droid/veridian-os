@@ -1,0 +1,7 @@
+package_count: 15
+candidate_only_compile_errors_total: 0
+all_exit_classifications_equal: True
+no_package_worse_on_candidate: True
+all_normalized_diagnostics_identical: True
+verdict: PASS
+per-row assertions: all rows normalized_diagnostics_identical=true, candidate_only=[], baseline_only=[]

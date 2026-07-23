@@ -1,0 +1,1 @@
+/home/leo1l/.cargo/bin/cargo check -p libveridian --target x86_64-unknown-none

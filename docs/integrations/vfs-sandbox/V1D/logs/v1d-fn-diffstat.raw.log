@@ -1,0 +1,5 @@
+ crates/veridian-vfs-core/Cargo.toml                |    6 +
+ crates/veridian-vfs-core/examples/sizes.rs         |    3 +
+ .../veridian-vfs-core/src/inprocess_transport.rs   | 4584 ++++++++++++++++++++
+ crates/veridian-vfs-core/src/lib.rs                |  127 +
+ 4 files changed, 4720 insertions(+)

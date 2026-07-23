@@ -1,0 +1,36 @@
+path	kind	baseline_identity	candidate_identity	diff_bytes_f2c7e7b..a7da5b5	status
+Cargo.toml	file	blob fc625b1df97c230e636a7b965b0162555427d534	blob fc625b1df97c230e636a7b965b0162555427d534	0	unchanged
+Cargo.lock	file	blob 54dae31676b8e133fde74936aba3961cc71d41b1	blob 54dae31676b8e133fde74936aba3961cc71d41b1	0	unchanged
+.cargo/config.toml	file	blob cc81971122b39d0e44dd8a8be0c94c81865952b9	blob cc81971122b39d0e44dd8a8be0c94c81865952b9	0	unchanged
+crates/veridian-vfs-core/src/client.rs	prior-canonical-module	blob adf40f863b15b1f734ed11c8ad8895f2028e8275	blob adf40f863b15b1f734ed11c8ad8895f2028e8275	0	unchanged
+crates/veridian-vfs-core/src/error.rs	prior-canonical-module	blob 761edf6937f9f3c4f43ffda19c3c3afd229b40a7	blob 761edf6937f9f3c4f43ffda19c3c3afd229b40a7	0	unchanged
+crates/veridian-vfs-core/src/fd_table.rs	prior-canonical-module	blob bf7ecff1912b6b4c0205443ca743dc140e8f063f	blob bf7ecff1912b6b4c0205443ca743dc140e8f063f	0	unchanged
+crates/veridian-vfs-core/src/fs_mock.rs	prior-canonical-module	blob 8076882b6265d480c122b8061af1329be88475a5	blob 8076882b6265d480c122b8061af1329be88475a5	0	unchanged
+crates/veridian-vfs-core/src/ipc.rs	prior-canonical-module	blob f955166ef62e35320463322f362f61f4542a3657	blob f955166ef62e35320463322f362f61f4542a3657	0	unchanged
+crates/veridian-vfs-core/src/memory.rs	prior-canonical-module	blob 9407bdd421ebff1510ebf9582972f1038cd7f72d	blob 9407bdd421ebff1510ebf9582972f1038cd7f72d	0	unchanged
+crates/veridian-vfs-core/src/mock_transport.rs	prior-canonical-module	blob 77fe99d961ce5cb6c3e3e1b41b3a78147d377c28	blob 77fe99d961ce5cb6c3e3e1b41b3a78147d377c28	0	unchanged
+crates/veridian-vfs-core/src/mount.rs	prior-canonical-module	blob 2aea224e1ff8ac5c2f3806d908927a73907defff	blob 2aea224e1ff8ac5c2f3806d908927a73907defff	0	unchanged
+crates/veridian-vfs-core/src/namespace.rs	prior-canonical-module	blob e9966047101d7ab357ade65de90a966da6ebc6d6	blob e9966047101d7ab357ade65de90a966da6ebc6d6	0	unchanged
+crates/veridian-vfs-core/src/path.rs	prior-canonical-module	blob fb15a75001cf43a8a01d240cd87ed7e28e42de1f	blob fb15a75001cf43a8a01d240cd87ed7e28e42de1f	0	unchanged
+crates/veridian-vfs-core/src/security.rs	prior-canonical-module	blob 21345d99ab182af8c804b36804416e1386d5d837	blob 21345d99ab182af8c804b36804416e1386d5d837	0	unchanged
+crates/veridian-vfs-core/src/server.rs	prior-canonical-module	blob c89d35a66252a179202e4bed944a83c14c2ebdd2	blob c89d35a66252a179202e4bed944a83c14c2ebdd2	0	unchanged
+crates/veridian-vfs-core/src/types.rs	prior-canonical-module	blob b230fc12b6f52ca753f48e3b914dde54ae6d7895	blob b230fc12b6f52ca753f48e3b914dde54ae6d7895	0	unchanged
+kernel/	tree	tree-identical	tree-identical	0	unchanged
+bootloader/	tree	tree-identical	tree-identical	0	unchanged
+init/	tree	tree-identical	tree-identical	0	unchanged
+shared/	tree	tree-identical	tree-identical	0	unchanged
+libveridian/	tree	tree-identical	tree-identical	0	unchanged
+tests/	tree	tree-identical	tree-identical	0	unchanged
+scripts/	tree	tree-identical	tree-identical	0	unchanged
+.github/	tree	tree-identical	tree-identical	0	unchanged
+docs/ring0/	tree	tree-identical	tree-identical	0	unchanged
+docs/integrations/validation-sandbox/	tree	tree-identical	tree-identical	0	unchanged
+docs/integrations/vfs-sandbox/V0/	tree	tree-identical	tree-identical	0	unchanged
+docs/integrations/vfs-sandbox/V1A/	tree	tree-identical	tree-identical	0	unchanged
+docs/integrations/vfs-sandbox/V1B/	tree	tree-identical	tree-identical	0	unchanged
+docs/integrations/vfs-sandbox/V1C/	tree	tree-identical	tree-identical	0	unchanged
+crates/veridian-vfs-core/src/real_transport.rs	absent-proof	N/A	N/A	N/A	absent
+crates/veridian-vfs-core/src/kernel_adapter.rs	absent-proof	N/A	N/A	N/A	absent
+crates/veridian-vfs-core/src/kernel_ipc.rs	absent-proof	N/A	N/A	N/A	absent
+crates/veridian-vfs-core/src/service.rs	absent-proof	N/A	N/A	N/A	absent
+crates/veridian-vfs-core/src/libveridian_adapter.rs	absent-proof	N/A	N/A	N/A	absent

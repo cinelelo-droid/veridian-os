@@ -1,0 +1,1 @@
+/usr/bin/git rev-parse HEAD:crates/veridian-vfs-core/Cargo.toml

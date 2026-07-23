@@ -1,0 +1,8 @@
+RUSTC=cargo 1.98.0-nightly (a335d47ff 2026-06-26)
+rustc 1.98.0-nightly (c397dae80 2026-07-02)
+CARGO=/home/leo1l/.cargo/bin/cargo cargo 1.98.0-nightly (a335d47ff 2026-06-26)
+RUSTFLAGS=
+CARGO_TARGET_DIR=/home/leo1l/v1d-work/target-actual
+RUST_MIN_STACK=
+TOOLCHAIN=nightly-x86_64-unknown-linux-gnu (default)
+LANE=bare-metal x86_64-unknown-none (--lib) + host metadata/tree, actual workspace at VFS-1D-A

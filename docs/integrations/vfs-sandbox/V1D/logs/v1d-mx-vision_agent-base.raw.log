@@ -1,0 +1,26 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/veridian-vfs-v1d-matrix-baseline/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/veridian-vfs-v1d-matrix-baseline/Cargo.toml
+warning: unused variable: `window`
+   --> libveridian/src/syscalls.rs:192:5
+    |
+192 |     window: u64,
+    |     ^^^^^^ help: if this is intentional, prefix it with an underscore: `_window`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: `libveridian` (lib) generated 1 warning (run `cargo fix --lib -p libveridian` to apply 1 suggestion)
+    Checking vision_agent v0.1.0 (/mnt/c/Users/leo1l/veridian-vfs-v1d-matrix-baseline/vision_agent)
+warning: value assigned to `llm_endpoint` is never read
+  --> vision_agent/src/main.rs:35:28
+   |
+35 |     let mut llm_endpoint = u64::MAX;
+   |                            ^^^^^^^^ this value is reassigned later and never used
+...
+56 |             llm_endpoint = out.cap_slots[0];
+   |             ------------------------------- `llm_endpoint` is overwritten here before the previous value is read
+   |
+   = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: `vision_agent` (bin "vision_agent") generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.34s

@@ -1,0 +1,36 @@
+{
+  "phase": "VFS-1D",
+  "baseline_commit": "f2c7e7b009d6bb0a9089a386dd197b6aa684cec8",
+  "candidate_commit": "a7da5b579e62968cfdafbd7d48bc24e7f9c8a210",
+  "provenance": "MATRIX-WORKTREE-PROVENANCE.tsv",
+  "baseline_member_count": 16,
+  "candidate_member_count": 16,
+  "member_sets_identical": true,
+  "members_only_baseline": [],
+  "members_only_candidate": [],
+  "unexpected_member_deltas": [],
+  "root_manifest_delta": "none",
+  "root_lockfile_delta": "none",
+  "root_manifest_blob": "fc625b1df97c230e636a7b965b0162555427d534",
+  "root_lockfile_blob": "54dae31676b8e133fde74936aba3961cc71d41b1",
+  "selected_package": "veridian-vfs-proto",
+  "selected_package_deps_empty_both_sides": true,
+  "selected_package_target_inventory": {
+    "baseline": [
+      "veridian_vfs_proto"
+    ],
+    "candidate": [
+      "sizes",
+      "veridian_vfs_proto"
+    ]
+  },
+  "expected_target_inventory_gains": {
+    "veridian-vfs-proto": {
+      "gained": [
+        "sizes"
+      ],
+      "removed": []
+    }
+  },
+  "verdict": "PASS"
+}
