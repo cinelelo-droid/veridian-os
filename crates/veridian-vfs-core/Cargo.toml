@@ -8,7 +8,13 @@ license = "MIT"
 repository = "https://github.com/veridian-os/veridian-vfs-proto"
 
 [lib]
+# no_std-compatible: this crate never allocates
+# "std" feature is off by default; enable it for test-friendly extras
+# (e.g. the Display impl that uses core::fmt, which is always available).
 test = true
 
 [features]
 default = []
+
+[[example]]
+name = "sizes"
