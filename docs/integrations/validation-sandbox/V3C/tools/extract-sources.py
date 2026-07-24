@@ -177,7 +177,48 @@ def main():
     names = re.findall(r"^\s*([A-Za-z0-9_]+)\s*(?:\(|\{|,)", body, re.M)
     out["model_operations"] = sorted(set(names))
 
-    json.dump(out, open(args.out, "w"), indent=2)
+    # ---- trace SnapshotDto (foundation crate, byte-identical both trees) ----
+    trace = {}
+    for side, repo, commit in (("target", T, TC), ("source", S, SC)):
+        sch = show(repo, commit, "crates/veridian-trace/src/schema.rs")
+        sch_lines = sch.splitlines()
+        dto_line = next(i for i, ln in enumerate(sch_lines, 1)
+                        if re.match(r"pub struct SnapshotDto", ln))
+        st, fields = struct_at(sch, dto_line)
+        trace[f"SnapshotDto_{side}"] = {"line": st, "fields": fields}
+    out["trace"] = trace
+
+    # ---- canonical fault-controller surface (foundation crate, == e2cf8307) ----
+    fij = show(T, TC, "crates/veridian-fault-injection/src/lib.rs")
+    fij_lines = fij.splitlines()
+    def enum_variants(name_regex):
+        m = re.search(name_regex + r"\s*\{(.*?)\n\}", fij, re.S)
+        if not m:
+            return None, []
+        st = fij[:m.start()].count("\n") + 1
+        return st, re.findall(r"^\s*([A-Za-z0-9_]+)\s*,", m.group(1), re.M)
+    ph_line, phases = enum_variants(r"pub enum FaultPhase")
+    dec_line, decisions = enum_variants(r"pub enum FaultDecision")
+    fault = {
+        "FaultPhase": {"line": ph_line, "variants": phases},
+        "FaultDecision": {"line": dec_line, "variants": decisions},
+        "FaultPointId_fields": [f[0] for f in struct_at(fij, next(
+            i for i, ln in enumerate(fij_lines, 1) if ln.startswith("pub struct FaultPointId")))[1]],
+        "InjectedFault_fields": [f[0] for f in struct_at(fij, next(
+            i for i, ln in enumerate(fij_lines, 1) if ln.startswith("pub struct InjectedFault")))[1]],
+        "FaultController_check_line": next(
+            i for i, ln in enumerate(fij_lines, 1) if re.match(r"\s+pub fn check\(", ln)),
+        "RollbackCheck_line": next(
+            i for i, ln in enumerate(fij_lines, 1) if ln.startswith("pub trait RollbackCheck")),
+        "CampaignReport_fields": [f[0] for f in struct_at(fij, next(
+            i for i, ln in enumerate(fij_lines, 1) if ln.startswith("pub struct CampaignReport")))[1]],
+    }
+    out["fault_controller"] = fault
+    out["cleanup_report_field_count"] = len(out["cleanup_report"]["fields"])
+    out["snapshot_dto_field_count"] = len(out["trace"]["SnapshotDto_target"]["fields"])
+
+    json.dump(out, open(args.out, "w"), indent=2, sort_keys=True)
+    open(args.out, "a").write("\n")
     print("errors:", len(errors))
     print("ipc structs:", len(structs))
     print("opcodes:", len(out["opcodes"]))

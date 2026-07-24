@@ -24,7 +24,13 @@ exact live entry point at checkpoint `7d459be…`. Machine-readable twin:
    (`security.rs:506`; shared/private wrappers :532/:541). The live
    monotonic allocation (`next_id`, `security.rs:512-520`) is recorded
    under the model fixture label via D4-IF-002. Commit: paired slot+counter
-   (C3) with rollback = slot release + counter restore. Snapshot:
+   (C3). **Rollback: the current public API exposes NO slot/counter
+   rollback** — the V3C claim that the adapter rolls back because the call
+   is synchronous was invalid and is removed; FP-VFS-003 rollback is
+   REQUIRES-INSTRUMENTATION (future transactional `create_context` or
+   checkpoint/restore at `security.rs:512-520`); the adapter MUST NOT
+   access or restore `SecurityContextMap` internals; until the
+   instrumentation exists this fault point is not testable. Snapshot:
    D3-IF-003. Faults: FP-VFS-001/003/005.
 
 4. **RemoveSecurityContext** (RAC-OP-04) —

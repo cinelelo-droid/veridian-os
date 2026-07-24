@@ -1,0 +1,1528 @@
+{
+  "admin_entry_points": {
+    "bind_process": 110,
+    "bind_process_credentials": 2231,
+    "cleanup_process": 3671,
+    "client::cancel_handle": 588,
+    "client::claim_handle": 494,
+    "client::observe_handle_move": 618,
+    "client::offer_handle": 328,
+    "client::offer_handle_move": 408,
+    "client::recover_handle_move_offer": 443,
+    "client::register_handle_as_fd": 940,
+    "client::set_next_request_id": 925,
+    "remove_security_context": 2408,
+    "resolve_credentials": 2267,
+    "resolve_security_context": 2272,
+    "revoke_process_context": 2457,
+    "revoke_security_context": 2386,
+    "security::bind_process_context": 694,
+    "security::bump_epoch": 623,
+    "security::create_context": 506,
+    "security::create_private_context": 541,
+    "security::create_shared_context": 532,
+    "security::current_epoch": 646,
+    "security::rebind_process_context": 716,
+    "security::resolve_context": 577,
+    "security::resolve_process_context": 750,
+    "security::unbind_process_context": 735,
+    "security::update_context": 555,
+    "unbind_process": 135,
+    "unbind_process_credentials": 2252,
+    "update_process_credentials": 2240
+  },
+  "cleanup_report": {
+    "fields": [
+      [
+        "closed_handles",
+        "u16",
+        995
+      ],
+      [
+        "revoked_delegations",
+        "u16",
+        996
+      ],
+      [
+        "removed_delegations",
+        "u16",
+        997
+      ],
+      [
+        "cancelled_deliveries",
+        "u16",
+        998
+      ],
+      [
+        "failed_delivery_cancellations",
+        "u16",
+        999
+      ],
+      [
+        "namespace_unbound",
+        "bool",
+        1000
+      ],
+      [
+        "security_unbound",
+        "bool",
+        1001
+      ]
+    ],
+    "line": 994
+  },
+  "cleanup_report_field_count": 7,
+  "errors": [
+    {
+      "line": 68,
+      "name": "NotFound",
+      "value": -1
+    },
+    {
+      "line": 70,
+      "name": "PermissionDenied",
+      "value": -2
+    },
+    {
+      "line": 72,
+      "name": "AlreadyExists",
+      "value": -3
+    },
+    {
+      "line": 74,
+      "name": "NotDirectory",
+      "value": -4
+    },
+    {
+      "line": 76,
+      "name": "IsDirectory",
+      "value": -5
+    },
+    {
+      "line": 78,
+      "name": "InvalidInput",
+      "value": -6
+    },
+    {
+      "line": 80,
+      "name": "IoError",
+      "value": -7
+    },
+    {
+      "line": 82,
+      "name": "Unsupported",
+      "value": -8
+    },
+    {
+      "line": 84,
+      "name": "FileTooLarge",
+      "value": -9
+    },
+    {
+      "line": 86,
+      "name": "NoSpace",
+      "value": -10
+    },
+    {
+      "line": 88,
+      "name": "ReadOnly",
+      "value": -11
+    },
+    {
+      "line": 90,
+      "name": "BrokenPipe",
+      "value": -12
+    },
+    {
+      "line": 92,
+      "name": "Interrupted",
+      "value": -13
+    },
+    {
+      "line": 94,
+      "name": "WouldBlock",
+      "value": -14
+    },
+    {
+      "line": 96,
+      "name": "InvalidFd",
+      "value": -15
+    },
+    {
+      "line": 98,
+      "name": "TooManyOpenFiles",
+      "value": -16
+    },
+    {
+      "line": 100,
+      "name": "BadHandle",
+      "value": -17
+    },
+    {
+      "line": 102,
+      "name": "InvalidPath",
+      "value": -18
+    },
+    {
+      "line": 104,
+      "name": "InvalidBuffer",
+      "value": -19
+    },
+    {
+      "line": 106,
+      "name": "InvalidOpcode",
+      "value": -20
+    },
+    {
+      "line": 108,
+      "name": "InvalidMessageSize",
+      "value": -21
+    },
+    {
+      "line": 110,
+      "name": "InvalidAbiVersion",
+      "value": -22
+    },
+    {
+      "line": 112,
+      "name": "InvalidResultCode",
+      "value": -23
+    },
+    {
+      "line": 114,
+      "name": "InvalidReservedField",
+      "value": -24
+    },
+    {
+      "line": 116,
+      "name": "InvalidFlags",
+      "value": -25
+    },
+    {
+      "line": 118,
+      "name": "TooManyMounts",
+      "value": -30
+    },
+    {
+      "line": 120,
+      "name": "MountNotFound",
+      "value": -31
+    },
+    {
+      "line": 122,
+      "name": "InvalidMount",
+      "value": -32
+    },
+    {
+      "line": 124,
+      "name": "TooManyNamespaces",
+      "value": -33
+    },
+    {
+      "line": 126,
+      "name": "NamespaceNotFound",
+      "value": -34
+    },
+    {
+      "line": 128,
+      "name": "InvalidNamespace",
+      "value": -35
+    },
+    {
+      "line": 130,
+      "name": "TooManyDrivers",
+      "value": -36
+    },
+    {
+      "line": 132,
+      "name": "DriverNotFound",
+      "value": -37
+    },
+    {
+      "line": 134,
+      "name": "TooManyOpenFilesGlobal",
+      "value": -38
+    },
+    {
+      "line": 136,
+      "name": "ProcessNotBound",
+      "value": -39
+    },
+    {
+      "line": 138,
+      "name": "CrossDevice",
+      "value": -40
+    },
+    {
+      "line": 140,
+      "name": "DirectoryNotEmpty",
+      "value": -41
+    },
+    {
+      "line": 142,
+      "name": "Busy",
+      "value": -42
+    },
+    {
+      "line": 144,
+      "name": "Revoked",
+      "value": -43
+    },
+    {
+      "line": 146,
+      "name": "InternalError",
+      "value": -99
+    }
+  ],
+  "fault_controller": {
+    "CampaignReport_fields": [
+      "total_points_observed",
+      "successful_rollbacks",
+      "violations",
+      "final_state",
+      "injected_faults",
+      "outcomes"
+    ],
+    "FaultController_check_line": 80,
+    "FaultDecision": {
+      "line": 48,
+      "variants": [
+        "Continue",
+        "Fail"
+      ]
+    },
+    "FaultPhase": {
+      "line": 13,
+      "variants": [
+        "PreCommitRollbackRequired",
+        "PostCommitStateCommitted"
+      ]
+    },
+    "FaultPointId_fields": [
+      "name",
+      "phase"
+    ],
+    "InjectedFault_fields": [
+      "point",
+      "occurrence",
+      "phase"
+    ],
+    "RollbackCheck_line": 107
+  },
+  "handler_errors": {
+    "handle_acknowledge_handle_claim": [
+      "AlreadyExists",
+      "BadHandle",
+      "Busy",
+      "DirectoryNotEmpty",
+      "DriverNotFound",
+      "InternalError",
+      "InvalidInput",
+      "InvalidMessageSize",
+      "IsDirectory",
+      "NotDirectory",
+      "NotFound",
+      "PermissionDenied",
+      "ProcessNotBound",
+      "Revoked",
+      "TooManyDrivers",
+      "TooManyNamespaces",
+      "TooManyOpenFilesGlobal"
+    ],
+    "handle_acknowledge_handle_move": [],
+    "handle_cancel_handle": [],
+    "handle_claim_handle": [],
+    "handle_close": [
+      "Busy"
+    ],
+    "handle_create": [
+      "InvalidPath"
+    ],
+    "handle_mkdir": [
+      "InvalidPath"
+    ],
+    "handle_observe_handle_move": [],
+    "handle_offer_handle": [
+      "Unsupported"
+    ],
+    "handle_open": [
+      "InvalidPath",
+      "NotFound"
+    ],
+    "handle_read": [
+      "PermissionDenied"
+    ],
+    "handle_readdir": [
+      "NotDirectory",
+      "PermissionDenied"
+    ],
+    "handle_rename": [
+      "CrossDevice",
+      "InvalidPath"
+    ],
+    "handle_rmdir": [
+      "Busy",
+      "InvalidPath"
+    ],
+    "handle_seek": [],
+    "handle_stat": [
+      "PermissionDenied"
+    ],
+    "handle_unlink": [],
+    "handle_write": [
+      "PermissionDenied"
+    ]
+  },
+  "handlers": {
+    "handle_acknowledge_handle_claim": {
+      "line": 5068,
+      "signature": "pub fn handle_acknowledge_handle_claim( &mut self, req: &crate::ipc::AcknowledgeHandleClaimRequest, ) -> crate::ipc::AcknowledgeHandleClaimResponse {"
+    },
+    "handle_acknowledge_handle_move": {
+      "line": 5043,
+      "signature": "pub fn handle_acknowledge_handle_move( &mut self, req: &crate::ipc::AcknowledgeHandleMoveRequest, ) -> crate::ipc::AcknowledgeHandleMoveResponse {"
+    },
+    "handle_cancel_handle": {
+      "line": 4984,
+      "signature": "pub fn handle_cancel_handle( &mut self, req: &crate::ipc::CancelHandleRequest, ) -> crate::ipc::CancelHandleResponse {"
+    },
+    "handle_claim_handle": {
+      "line": 4958,
+      "signature": "pub fn handle_claim_handle( &mut self, req: &crate::ipc::ClaimHandleRequest, ) -> crate::ipc::ClaimHandleResponse {"
+    },
+    "handle_close": {
+      "line": 4002,
+      "signature": "pub fn handle_close(&mut self, req: &CloseRequest) -> CloseResponse {"
+    },
+    "handle_create": {
+      "line": 4289,
+      "signature": "pub fn handle_create( &mut self, req: &crate::ipc::CreateRequest, path_bytes: &[u8], ) -> crate::ipc::CreateResponse {"
+    },
+    "handle_mkdir": {
+      "line": 4396,
+      "signature": "pub fn handle_mkdir( &mut self, req: &crate::ipc::MkdirRequest, path_bytes: &[u8], ) -> crate::ipc::MkdirResponse {"
+    },
+    "handle_observe_handle_move": {
+      "line": 5007,
+      "signature": "pub fn handle_observe_handle_move( &self, req: &crate::ipc::ObserveHandleMoveRequest, ) -> crate::ipc::ObserveHandleMoveResponse {"
+    },
+    "handle_offer_handle": {
+      "line": 4915,
+      "signature": "pub fn handle_offer_handle( &mut self, req: &crate::ipc::OfferHandleRequest, ) -> crate::ipc::OfferHandleResponse {"
+    },
+    "handle_open": {
+      "line": 3847,
+      "signature": "pub fn handle_open(&mut self, req: &OpenRequest, path_bytes: &[u8]) -> OpenResponse {"
+    },
+    "handle_read": {
+      "line": 4048,
+      "signature": "pub fn handle_read(&mut self, req: &ReadRequest, dest: &mut [u8]) -> ReadResponse {"
+    },
+    "handle_readdir": {
+      "line": 4217,
+      "signature": "pub fn handle_readdir(&mut self, req: &ReadDirRequest) -> ReadDirResponse {"
+    },
+    "handle_rename": {
+      "line": 4636,
+      "signature": "pub fn handle_rename( &mut self, req: &crate::ipc::RenameRequest, old_path_bytes: &[u8], new_path_bytes: &[u8], ) -> crate::ipc::RenameResponse {"
+    },
+    "handle_rmdir": {
+      "line": 4555,
+      "signature": "pub fn handle_rmdir( &mut self, req: &crate::ipc::RmdirRequest, path_bytes: &[u8], ) -> crate::ipc::RmdirResponse {"
+    },
+    "handle_seek": {
+      "line": 4139,
+      "signature": "pub fn handle_seek(&mut self, req: &SeekRequest) -> SeekResponse {"
+    },
+    "handle_stat": {
+      "line": 4174,
+      "signature": "pub fn handle_stat(&mut self, req: &StatRequest) -> StatResponse {"
+    },
+    "handle_unlink": {
+      "line": 4469,
+      "signature": "pub fn handle_unlink( &mut self, req: &crate::ipc::UnlinkRequest, path_bytes: &[u8], ) -> crate::ipc::UnlinkResponse {"
+    },
+    "handle_write": {
+      "line": 4096,
+      "signature": "pub fn handle_write(&mut self, req: &WriteRequest, src: &[u8]) -> WriteResponse {"
+    }
+  },
+  "ipc_structs": {
+    "AcknowledgeHandleClaimRequest": {
+      "fields": [
+        [
+          "header",
+          "VfsMessageHeader",
+          1191
+        ],
+        [
+          "delivery_id",
+          "u64",
+          1192
+        ],
+        [
+          "target_handle",
+          "u64",
+          1193
+        ]
+      ],
+      "line": 1190
+    },
+    "AcknowledgeHandleClaimResponse": {
+      "fields": [
+        [
+          "header",
+          "VfsReplyHeader",
+          1199
+        ]
+      ],
+      "line": 1198
+    },
+    "AcknowledgeHandleMoveRequest": {
+      "fields": [
+        [
+          "header",
+          "VfsMessageHeader",
+          1174
+        ],
+        [
+          "delivery_id",
+          "u64",
+          1175
+        ],
+        [
+          "source_handle",
+          "u64",
+          1176
+        ],
+        [
+          "status",
+          "u16",
+          1177
+        ],
+        [
+          "reserved0",
+          "u16",
+          1178
+        ],
+        [
+          "reserved1",
+          "u32",
+          1179
+        ]
+      ],
+      "line": 1173
+    },
+    "AcknowledgeHandleMoveResponse": {
+      "fields": [
+        [
+          "header",
+          "VfsReplyHeader",
+          1185
+        ]
+      ],
+      "line": 1184
+    },
+    "CancelHandleRequest": {
+      "fields": [
+        [
+          "header",
+          "VfsMessageHeader",
+          1142
+        ],
+        [
+          "delivery_id",
+          "u64",
+          1143
+        ]
+      ],
+      "line": 1141
+    },
+    "CancelHandleResponse": {
+      "fields": [
+        [
+          "header",
+          "VfsReplyHeader",
+          1149
+        ]
+      ],
+      "line": 1148
+    },
+    "ClaimHandleRequest": {
+      "fields": [
+        [
+          "header",
+          "VfsMessageHeader",
+          1124
+        ],
+        [
+          "delivery_id",
+          "u64",
+          1125
+        ]
+      ],
+      "line": 1123
+    },
+    "ClaimHandleResponse": {
+      "fields": [
+        [
+          "header",
+          "VfsReplyHeader",
+          1131
+        ],
+        [
+          "handle",
+          "VfsHandle",
+          1132
+        ],
+        [
+          "flags",
+          "u32",
+          1133
+        ],
+        [
+          "granted_rights",
+          "u32",
+          1134
+        ],
+        [
+          "mode",
+          "u16",
+          1135
+        ],
+        [
+          "reserved",
+          "[u8; 6]",
+          1136
+        ]
+      ],
+      "line": 1130
+    },
+    "CloseRequest": {
+      "fields": [
+        [
+          "header",
+          "VfsMessageHeader",
+          384
+        ],
+        [
+          "handle",
+          "VfsHandle",
+          385
+        ]
+      ],
+      "line": 383
+    },
+    "CloseResponse": {
+      "fields": [
+        [
+          "header",
+          "VfsReplyHeader",
+          647
+        ]
+      ],
+      "line": 646
+    },
+    "CreateRequest": {
+      "fields": [
+        [
+          "header",
+          "VfsMessageHeader",
+          544
+        ],
+        [
+          "path",
+          "PathRef",
+          545
+        ],
+        [
+          "flags",
+          "OpenFlags",
+          546
+        ],
+        [
+          "mode",
+          "FileMode",
+          547
+        ],
+        [
+          "reserved",
+          "u16",
+          548
+        ]
+      ],
+      "line": 543
+    },
+    "CreateResponse": {
+      "fields": [
+        [
+          "header",
+          "VfsReplyHeader",
+          554
+        ],
+        [
+          "handle",
+          "VfsHandle",
+          555
+        ]
+      ],
+      "line": 553
+    },
+    "MkdirRequest": {
+      "fields": [
+        [
+          "header",
+          "VfsMessageHeader",
+          563
+        ],
+        [
+          "path",
+          "PathRef",
+          564
+        ],
+        [
+          "mode",
+          "FileMode",
+          565
+        ],
+        [
+          "reserved",
+          "u16",
+          566
+        ],
+        [
+          "_pad",
+          "[u8; 4]",
+          567
+        ]
+      ],
+      "line": 562
+    },
+    "MkdirResponse": {
+      "fields": [
+        [
+          "header",
+          "VfsReplyHeader",
+          573
+        ]
+      ],
+      "line": 572
+    },
+    "ObserveHandleMoveRequest": {
+      "fields": [
+        [
+          "header",
+          "VfsMessageHeader",
+          1155
+        ],
+        [
+          "delivery_id",
+          "u64",
+          1156
+        ],
+        [
+          "source_handle",
+          "u64",
+          1157
+        ]
+      ],
+      "line": 1154
+    },
+    "ObserveHandleMoveResponse": {
+      "fields": [
+        [
+          "header",
+          "VfsReplyHeader",
+          1163
+        ],
+        [
+          "delivery_id",
+          "u64",
+          1164
+        ],
+        [
+          "source_handle",
+          "u64",
+          1165
+        ],
+        [
+          "status",
+          "u16",
+          1166
+        ],
+        [
+          "reserved0",
+          "u16",
+          1167
+        ],
+        [
+          "reserved1",
+          "u32",
+          1168
+        ]
+      ],
+      "line": 1162
+    },
+    "OfferHandleRequest": {
+      "fields": [
+        [
+          "header",
+          "VfsMessageHeader",
+          1106
+        ],
+        [
+          "source_handle",
+          "VfsHandle",
+          1107
+        ],
+        [
+          "target_pid",
+          "ProcessId",
+          1108
+        ],
+        [
+          "requested_rights",
+          "u32",
+          1109
+        ],
+        [
+          "delivery_mode",
+          "u16",
+          1110
+        ],
+        [
+          "reserved",
+          "u16",
+          1111
+        ]
+      ],
+      "line": 1105
+    },
+    "OfferHandleResponse": {
+      "fields": [
+        [
+          "header",
+          "VfsReplyHeader",
+          1117
+        ],
+        [
+          "delivery_id",
+          "u64",
+          1118
+        ]
+      ],
+      "line": 1116
+    },
+    "OpenRequest": {
+      "fields": [
+        [
+          "header",
+          "VfsMessageHeader",
+          372
+        ],
+        [
+          "path",
+          "PathRef",
+          373
+        ],
+        [
+          "flags",
+          "OpenFlags",
+          374
+        ],
+        [
+          "mode",
+          "FileMode",
+          375
+        ],
+        [
+          "_pad",
+          "[u8; 2]",
+          376
+        ]
+      ],
+      "line": 371
+    },
+    "OpenResponse": {
+      "fields": [
+        [
+          "header",
+          "VfsReplyHeader",
+          637
+        ],
+        [
+          "handle",
+          "VfsHandle",
+          638
+        ]
+      ],
+      "line": 636
+    },
+    "ReadDirRequest": {
+      "fields": [
+        [
+          "header",
+          "VfsMessageHeader",
+          525
+        ],
+        [
+          "handle",
+          "VfsHandle",
+          526
+        ]
+      ],
+      "line": 524
+    },
+    "ReadDirResponse": {
+      "fields": [
+        [
+          "header",
+          "VfsReplyHeader",
+          532
+        ],
+        [
+          "entry",
+          "VfsDirEntry",
+          533
+        ],
+        [
+          "has_entry",
+          "u8",
+          534
+        ],
+        [
+          "end_of_dir",
+          "u8",
+          535
+        ],
+        [
+          "reserved",
+          "u16",
+          536
+        ]
+      ],
+      "line": 531
+    },
+    "ReadRequest": {
+      "fields": [
+        [
+          "header",
+          "VfsMessageHeader",
+          393
+        ],
+        [
+          "handle",
+          "VfsHandle",
+          394
+        ],
+        [
+          "buf",
+          "BufferRef",
+          395
+        ]
+      ],
+      "line": 392
+    },
+    "ReadResponse": {
+      "fields": [
+        [
+          "header",
+          "VfsReplyHeader",
+          655
+        ],
+        [
+          "bytes",
+          "u64",
+          656
+        ]
+      ],
+      "line": 654
+    },
+    "RenameRequest": {
+      "fields": [
+        [
+          "header",
+          "VfsMessageHeader",
+          615
+        ],
+        [
+          "old_path",
+          "PathRef",
+          616
+        ],
+        [
+          "new_path",
+          "PathRef",
+          617
+        ],
+        [
+          "flags",
+          "u32",
+          618
+        ],
+        [
+          "_pad",
+          "[u8; 4]",
+          619
+        ]
+      ],
+      "line": 614
+    },
+    "RenameResponse": {
+      "fields": [
+        [
+          "header",
+          "VfsReplyHeader",
+          625
+        ]
+      ],
+      "line": 624
+    },
+    "RmdirRequest": {
+      "fields": [
+        [
+          "header",
+          "VfsMessageHeader",
+          598
+        ],
+        [
+          "path",
+          "PathRef",
+          599
+        ],
+        [
+          "flags",
+          "u32",
+          600
+        ],
+        [
+          "_pad",
+          "[u8; 4]",
+          601
+        ]
+      ],
+      "line": 597
+    },
+    "RmdirResponse": {
+      "fields": [
+        [
+          "header",
+          "VfsReplyHeader",
+          607
+        ]
+      ],
+      "line": 606
+    },
+    "SeekRequest": {
+      "fields": [
+        [
+          "header",
+          "VfsMessageHeader",
+          413
+        ],
+        [
+          "handle",
+          "VfsHandle",
+          414
+        ],
+        [
+          "offset",
+          "i64",
+          415
+        ],
+        [
+          "whence",
+          "SeekWhence",
+          416
+        ],
+        [
+          "_pad",
+          "[u8; 7]",
+          417
+        ]
+      ],
+      "line": 412
+    },
+    "SeekResponse": {
+      "fields": [
+        [
+          "header",
+          "VfsReplyHeader",
+          673
+        ],
+        [
+          "offset",
+          "i64",
+          674
+        ]
+      ],
+      "line": 672
+    },
+    "StatRequest": {
+      "fields": [
+        [
+          "header",
+          "VfsMessageHeader",
+          425
+        ],
+        [
+          "handle",
+          "VfsHandle",
+          426
+        ]
+      ],
+      "line": 424
+    },
+    "StatResponse": {
+      "fields": [
+        [
+          "header",
+          "VfsReplyHeader",
+          682
+        ],
+        [
+          "stat",
+          "FileStat",
+          683
+        ]
+      ],
+      "line": 681
+    },
+    "UnlinkRequest": {
+      "fields": [
+        [
+          "header",
+          "VfsMessageHeader",
+          581
+        ],
+        [
+          "path",
+          "PathRef",
+          582
+        ],
+        [
+          "flags",
+          "u32",
+          583
+        ],
+        [
+          "_pad",
+          "[u8; 4]",
+          584
+        ]
+      ],
+      "line": 580
+    },
+    "UnlinkResponse": {
+      "fields": [
+        [
+          "header",
+          "VfsReplyHeader",
+          590
+        ]
+      ],
+      "line": 589
+    },
+    "VfsMessageHeader": {
+      "fields": [
+        [
+          "abi_version",
+          "u16",
+          186
+        ],
+        [
+          "header_size",
+          "u16",
+          187
+        ],
+        [
+          "opcode",
+          "u16",
+          188
+        ],
+        [
+          "flags",
+          "u32",
+          190
+        ],
+        [
+          "request_id",
+          "u64",
+          192
+        ],
+        [
+          "pid",
+          "ProcessId",
+          193
+        ],
+        [
+          "payload_size",
+          "u32",
+          194
+        ],
+        [
+          "reserved",
+          "u32",
+          195
+        ]
+      ],
+      "line": 185
+    },
+    "VfsReplyHeader": {
+      "fields": [
+        [
+          "abi_version",
+          "u16",
+          276
+        ],
+        [
+          "header_size",
+          "u16",
+          277
+        ],
+        [
+          "opcode",
+          "u16",
+          278
+        ],
+        [
+          "flags",
+          "u32",
+          280
+        ],
+        [
+          "request_id",
+          "u64",
+          282
+        ],
+        [
+          "pid",
+          "ProcessId",
+          283
+        ],
+        [
+          "result",
+          "VfsResultCode",
+          284
+        ],
+        [
+          "payload_size",
+          "u32",
+          285
+        ],
+        [
+          "reserved",
+          "u32",
+          286
+        ]
+      ],
+      "line": 275
+    },
+    "WriteRequest": {
+      "fields": [
+        [
+          "header",
+          "VfsMessageHeader",
+          403
+        ],
+        [
+          "handle",
+          "VfsHandle",
+          404
+        ],
+        [
+          "buf",
+          "BufferRef",
+          405
+        ]
+      ],
+      "line": 402
+    },
+    "WriteResponse": {
+      "fields": [
+        [
+          "header",
+          "VfsReplyHeader",
+          664
+        ],
+        [
+          "bytes",
+          "u64",
+          665
+        ]
+      ],
+      "line": 663
+    }
+  },
+  "model_arms": {
+    "BindProcessContext": {
+      "end": 464,
+      "outcomes": [
+        "NotFound",
+        "Success"
+      ],
+      "start": 451
+    },
+    "CancelDelivery": {
+      "end": 405,
+      "outcomes": [
+        "NotFound",
+        "PermissionDenied",
+        "Success"
+      ],
+      "start": 380
+    },
+    "ClaimDelivery": {
+      "end": 379,
+      "outcomes": [
+        "HandleClaimed",
+        "NotFound",
+        "PermissionDenied",
+        "Revoked"
+      ],
+      "start": 308
+    },
+    "CleanupProcess": {
+      "end": 428,
+      "outcomes": [
+        "Success"
+      ],
+      "start": 406
+    },
+    "InsertHandle": {
+      "end": 68,
+      "outcomes": [
+        "AlreadyExists",
+        "NotFound",
+        "Success"
+      ],
+      "start": 42
+    },
+    "OfferCopy": {
+      "end": 187,
+      "outcomes": [
+        "BadHandle",
+        "DeliveryCreated",
+        "InternalError",
+        "NotFound",
+        "PermissionDenied",
+        "TooManyOpenFilesGlobal"
+      ],
+      "start": 69
+    },
+    "OfferMove": {
+      "end": 307,
+      "outcomes": [
+        "AlreadyExists",
+        "BadHandle",
+        "DeliveryCreated",
+        "InternalError",
+        "NotFound",
+        "PermissionDenied",
+        "TooManyOpenFilesGlobal"
+      ],
+      "start": 188
+    },
+    "RemoveSecurityContext": {
+      "end": 450,
+      "outcomes": [
+        "Busy",
+        "Success"
+      ],
+      "start": 429
+    },
+    "RevokeContextEpoch": {
+      "end": 484,
+      "outcomes": [
+        "NotFound",
+        "Success"
+      ],
+      "start": 473
+    },
+    "SetProcessCreds": {
+      "end": 472,
+      "outcomes": [
+        "NotFound",
+        "Success"
+      ],
+      "start": 465
+    },
+    "SetupProcess": {
+      "end": 34,
+      "outcomes": [
+        "Success"
+      ],
+      "start": 11
+    },
+    "SetupSecurityContext": {
+      "end": 41,
+      "outcomes": [
+        "Success"
+      ],
+      "start": 35
+    }
+  },
+  "model_operations": [
+    "BindProcessContext",
+    "CancelDelivery",
+    "ClaimDelivery",
+    "CleanupProcess",
+    "InsertHandle",
+    "OfferCopy",
+    "OfferMove",
+    "RemoveSecurityContext",
+    "RevokeContextEpoch",
+    "SetProcessCreds",
+    "SetupProcess",
+    "SetupSecurityContext"
+  ],
+  "model_outcomes": [
+    "Success",
+    "DeliveryCreated",
+    "HandleClaimed",
+    "NotFound",
+    "PermissionDenied",
+    "Revoked",
+    "AlreadyExists",
+    "InternalError",
+    "TooManyOpenFilesGlobal",
+    "BadHandle",
+    "Unsupported",
+    "Busy"
+  ],
+  "opcodes": {
+    "AcknowledgeHandleClaim": 18,
+    "AcknowledgeHandleMove": 17,
+    "CancelHandle": 15,
+    "ClaimHandle": 14,
+    "Close": 2,
+    "Create": 8,
+    "Mkdir": 9,
+    "ObserveHandleMove": 16,
+    "OfferHandle": 13,
+    "Open": 1,
+    "Read": 3,
+    "ReadDir": 7,
+    "Rename": 11,
+    "Rmdir": 12,
+    "Seek": 5,
+    "Stat": 6,
+    "Unlink": 10,
+    "Write": 4
+  },
+  "snapshot_dto_field_count": 10,
+  "source_commit": "e2cf8307c5d952d06d2a2f751511cf4a827b1779",
+  "target_commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+  "trace": {
+    "SnapshotDto_source": {
+      "fields": [
+        [
+          "processes",
+          "Vec<u64>",
+          46
+        ],
+        [
+          "contexts",
+          "Vec<u64>",
+          47
+        ],
+        [
+          "num_handles",
+          "usize",
+          48
+        ],
+        [
+          "num_deliveries",
+          "usize",
+          49
+        ],
+        [
+          "next_id",
+          "u64",
+          50
+        ],
+        [
+          "process_contexts",
+          "std::collections::BTreeMap<u64, u64>",
+          52
+        ],
+        [
+          "context_epochs",
+          "std::collections::BTreeMap<u64, u64>",
+          53
+        ],
+        [
+          "process_creds",
+          "std::collections::BTreeMap<u64, u32>",
+          54
+        ],
+        [
+          "handles",
+          "std::collections::BTreeMap<u64, Vec<HandleSnapshotDto>>",
+          55
+        ],
+        [
+          "deliveries",
+          "std::collections::BTreeMap<u64, DeliverySnapshotDto>",
+          56
+        ]
+      ],
+      "line": "SnapshotDto"
+    },
+    "SnapshotDto_target": {
+      "fields": [
+        [
+          "processes",
+          "Vec<u64>",
+          46
+        ],
+        [
+          "contexts",
+          "Vec<u64>",
+          47
+        ],
+        [
+          "num_handles",
+          "usize",
+          48
+        ],
+        [
+          "num_deliveries",
+          "usize",
+          49
+        ],
+        [
+          "next_id",
+          "u64",
+          50
+        ],
+        [
+          "process_contexts",
+          "std::collections::BTreeMap<u64, u64>",
+          52
+        ],
+        [
+          "context_epochs",
+          "std::collections::BTreeMap<u64, u64>",
+          53
+        ],
+        [
+          "process_creds",
+          "std::collections::BTreeMap<u64, u32>",
+          54
+        ],
+        [
+          "handles",
+          "std::collections::BTreeMap<u64, Vec<HandleSnapshotDto>>",
+          55
+        ],
+        [
+          "deliveries",
+          "std::collections::BTreeMap<u64, DeliverySnapshotDto>",
+          56
+        ]
+      ],
+      "line": "SnapshotDto"
+    }
+  }
+}

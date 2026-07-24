@@ -40,7 +40,7 @@ effects and ID dependencies:
 
 - **RAC-OP-01** SetupProcess → `ProcessNamespaceMap::bind_process` (administrative, idempotent).
 - **RAC-OP-02** CleanupProcess → `VfsServer::cleanup_process` (ProcessNotBound normalizes to Success).
-- **RAC-OP-03** SetupSecurityContext → `security::create_context` (live-allocated id recorded via D4-IF-002).
+- **RAC-OP-03** SetupSecurityContext → `security::create_context` (live-allocated id recorded via D4-IF-002; the public API exposes NO slot/counter rollback — FP-VFS-003 rollback is REQUIRES-INSTRUMENTATION; the adapter MUST NOT access SecurityContextMap internals).
 - **RAC-OP-04** RemoveSecurityContext → `VfsServer::remove_security_context` (Busy is a model outcome here).
 - **RAC-OP-05** InsertHandle → `VfsClient::register_handle_as_fd` (fixture injection; object field D4-IF-010-blocked).
 - **RAC-OP-06** OfferCopy → `offer_handle` → `OfferHandle` (delivery_mode Copy).
@@ -96,14 +96,28 @@ exact dependency (InsertHandle/object → D4-IF-010).
   REQUIRES-INSTRUMENTATION: no live hook exists today; the future
   integration surface is named per point; they MUST NOT be claimed
   testable until that surface exists. FP-VFS-001 and FP-VFS-005 are
-  implementable at the adapter layer.
+  implementable at the adapter layer. FP-VFS-002 is grounded in the
+  canonical fault controller: an injection there is `FaultDecision::Fail`
+  at a `PreCommitRollbackRequired` `FaultPointId` with zero mutations —
+  the classification **INJECTED-FAULT-NO-MUTATION**, compared as
+  `InjectedFault` metadata (veridian-fault-injection/src/lib.rs:13/25/48),
+  never as a `VfsOutcome`.
+- **RAC-FLT-03** — after-admission invariant (verifier C16): an injection
+  at FP-VFS-002 (after admission genuinely PASSED, before mutation) MUST
+  NOT be represented as a natural admission failure. No `VfsOutcome` of
+  `NotFound`, `PermissionDenied` or `Revoked` may be produced or compared
+  for such an injection; the model action is unapplied and the pre-state
+  is unchanged. Natural semantic rejections belong to BEFORE-admission
+  paths only.
 
 ## 6. Rollback and commit-point rules (see ROLLBACK-CONTRACT.md, ROLLBACK-COMMIT-POINTS.tsv)
 
 - **RAC-RB-01** — Every model operation has a commit classification
   (C1 single-mutation atomic / C2 multi-mutation commit-at-return /
   C3 paired-mutation with pre-commit rollback) with all ten required
-  properties defined.
+  properties defined. Rollback authority exists ONLY where the live API
+  or a named future instrumented surface provides it — synchronous
+  execution alone grants NO authority over live internals.
 - **RAC-RB-02** — The contract distinguishes the five failure categories:
   semantic rejection before mutation; partial mutation requiring
   rollback; committed mutation with lost response; transport failure
@@ -149,8 +163,11 @@ exact dependency (InsertHandle/object → D4-IF-010).
 
 ## 10. Ignored-field rules (see IGNORED-FIELDS.md/.tsv)
 
-- **RAC-IGN-01** — The exclusion set is exactly IGNORED-FIELDS.tsv; the
-  default set is empty; every IGNORE-WITH-PROOF row carries rationale,
+- **RAC-IGN-01** — The exclusion set is exactly IGNORED-FIELDS.tsv: 16
+  grouped rows, 32 atomic fields (per-row `atomic_field_count`; two counts
+  derived from SOURCE-SURFACE.json — CleanupReport 7, SnapshotDto 10), 17
+  distinct IF-NN verification obligations; the default set is empty;
+  every IGNORE-WITH-PROOF row carries rationale,
   cannot-affect-later-behavior proof, verification obligation and source
   evidence; D3/D4-DEPENDENT rows resolve only through named interface ids.
 - **RAC-IGN-02** — Reserved wire fields are zero-filled and COMPAREd as

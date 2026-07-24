@@ -1,59 +1,82 @@
-# D2 Contract Decision
+# D2 Contract Decision (regenerated at V3C.R1)
 
 **D2 contract definition: CONTRACT-COMPLETE.**
 **D2 implementation: NOT COMPLETE and NOT AUTHORIZED.**
 
 The distinction is mandatory: a complete, authoritative, internally
-consistent contract with no implementation choice left to invent is not
-the same as an implemented adapter. V3C achieved the former and
-deliberately did not attempt the latter.
+consistent, schema-valid contract with no implementation choice left to
+invent is not the same as an implemented adapter. V3C defined the
+contract; V3C.R1 corrected its normative tables, resolved the two
+semantic contradictions, and made schema integrity a verifier gate.
+
+## What V3C.R1 repaired
+
+- ACTOR-RIGHTS-CONTRACT.tsv: the three short rows now have exactly 11
+  cells with separate fallback_policy / id_dependency /
+  verification_obligation fields (FORBIDDEN fallback policies; D4-IF-001/
+  002/003; ACT-01..ACT-06 obligations all present).
+- VFS-FAULT-POINTS.tsv: the three short rows now have exactly 12 cells;
+  FP-VFS-002/003/004 name exact future hooks, pure operation-name
+  applicability lists, state (not rollback) in the mutation-state field,
+  explicit YES/NO rollback rules, outcome/classification (not snapshot)
+  in expected_model_outcome, state in expected_snapshot, defined retry,
+  and terminal classifications from the exact enum.
+- FP-VFS-002 semantics: Resolution A — INJECTED-FAULT-NO-MUTATION,
+  grounded in the canonical fault controller (FaultDecision::Fail at a
+  PreCommitRollbackRequired FaultPointId with zero mutations; compared as
+  InjectedFault metadata; exact retry under FailAtOccurrence). The
+  contradiction (after-admission injection pretending a natural admission
+  failure) is removed and verifier-enforced as invariant C16/RAC-FLT-03.
+- ROLLBACK-COMMIT-POINTS.tsv: SetProcessCreds now has exactly 12 fields
+  with the contracted values and C1-SINGLE-MUTATION-ATOMIC.
+- SetupSecurityContext rollback authority: the invalid claim that
+  synchronous execution grants the adapter slot/counter rollback is
+  removed across OPERATION-MAPPING, ROLLBACK-COMMIT-POINTS,
+  VFS-FAULT-POINTS/CONTRACT and the contract rules; the contract now
+  states NO public rollback API, REQUIRES-INSTRUMENTATION with the named
+  future transactional/checkpoint surface, and MUST-NOT-access-internals.
+- IGNORED-FIELDS: three distinct verifier-checked counts (16 grouped
+  rows / 32 atomic fields / 17 verification obligations) replace the
+  unsupported "17 fields" claim; atomic counts are a committed column,
+  two derived from SOURCE-SURFACE.json.
+- SOURCE-SURFACE.json + SOURCE-SURFACE.sha256 committed at the pinned
+  commits (deterministic formatting; verified from Git reconstruction and
+  audit ZIP extraction); the verifier consumes the committed file (C15).
+- CONTRACT-SCHEMAS.json defines exact headers, required cells, unique
+  columns and enum domains for all 12 normative TSVs; the verifier parses
+  strictly (no silent dict(zip) acceptance of malformed rows).
 
 ## Evidence of contract completion
 
-- Normative contract `REAL-VFS-ADAPTER-CONTRACT.md/.tsv` — 41 rules with
-  stable unique IDs (RAC-SCOPE/OP/OUT/ACT/FLT/RB/DET/D3/D4/IGN/STA),
-  each with source rationale, affected operations, required behavior and
-  verification obligation.
-- All 12 model operations mapped exactly (`OPERATION-MAPPING.tsv`, no
-  placeholders; blocked rows name exact D3/D4 dependencies).
-- All 18 live opcodes classified (`LIVE-ONLY-OPCODE-POLICY.tsv`: 15
-  live-only policies + 3 mapped; six delivery opcodes each individual).
-- All 40 `VfsError` variants mapped exactly once and all 12 model
-  outcomes covered (`OUTCOME-ERROR-MAPPING.tsv`).
-- Actor/rights, fault-point, rollback/commit-point, determinism and
-  ignored-field contracts complete (companion TSVs/MDs).
-- D3/D4 dependency interfaces fully specified
-  (`D3-REQUIRED-SNAPSHOT-INTERFACE.tsv` 10 interfaces;
-  `D4-REQUIRED-ID-INTERFACE.tsv` 10 interfaces) with the hard gate: D2
-  implementation cannot begin until D3/D4 supply their interfaces
-  authoritatively.
-- Verifier: positive run PASS 11/11 (`logs/v3c-verify-positive`, exit 0);
-  seven negative controls each reject with the expected check
-  (missing operation → C1; missing opcode → C2; missing error → C3;
-  duplicate rule id → C6; unresolved D3 dep → C8; unresolved D4 dep → C9;
-  forbidden TBD → C7).
+- Strict verifier: positive PASS 16/16 (C1–C16), exit 0.
+- Sixteen negative controls each reject with the expected check:
+  missing operation (C1), missing opcode (C2), missing error (C3),
+  duplicate rule id (C12), unresolved D3 dep (C8), unresolved D4 dep (C9),
+  forbidden TBD (C12), short actor row (C12), long rollback row (C12),
+  short/shifted fault row (C12), blank verification obligation (C12),
+  invalid commit classification (C13), unknown operation in fault
+  applicability (C14), missing terminal classification (C12), incorrect
+  SOURCE-SURFACE commit (C15), after-admission semantic contradiction
+  (C16).
+- 42 contract rules (incl. RAC-FLT-03 after-admission invariant); 12/12
+  operations; 18/18 opcodes; 40/40 errors exactly once; 12/12 outcomes;
+  5 fault points; 12/12 rollback classifications; 10 D3-IF + 10 D4-IF
+  interfaces.
 
 ## What remains blocked and why
 
-- **D3 = FAIL.** The contract specifies the snapshot interface it
-  requires (fields, ordering, terminal/delivery/epoch visibility, digest,
-  version) but the authoritative normalized snapshot itself does not
-  exist. A test helper, debug dump or trace DTO is insufficient (V3B D3
-  audit). RAC-D3-01 is BLOCKED-ON-D3.
-- **D4 = FAIL.** The contract specifies the ID-mapping interface it
-  requires per class (lookup direction, scope, creation/retirement,
-  stale behavior, generation, serialization, collision, error) but the
-  authoritative deterministic mapping does not exist; the model object-id
-  class question (D4-IF-010) is unresolved. Equal widths/casts are
-  insufficient (V3B D4 audit). RAC-D4-01/02 are BLOCKED-ON-D4.
-- **Plane B = BLOCKED** (requires D1 PASS ∧ D2 PASS ∧ D3 PASS ∧ D4 PASS;
-  D2's implementation pass is itself gated on D3/D4).
+- **D3 = FAIL** — the required snapshot interface (D3-IF-001..010) is
+  specified, but no authoritative normalized snapshot contract exists;
+  test helpers, debug dumps and trace DTOs are insufficient.
+- **D4 = FAIL** — the required ID-mapping interface (D4-IF-001..010) is
+  specified, but no authoritative deterministic mapping exists; equal
+  widths/casts are insufficient; D4-IF-010 (object-id class) unresolved.
+- **Plane B = BLOCKED** (requires all four PASS).
 - **Validation V3 implementation = NOT AUTHORIZED.**
 
-## Authorization boundary after V3C
+## Authorization boundary after V3C.R1
 
-Next authorized phase: **D3 normalized snapshot contract definition**
-(the next item of the D2–D4 contract-definition sequence authorized by
-V3B). Explicitly NOT authorized: RealVfsAdapter implementation, model
-import, root tests, validation CLI, ABI checker, V8, real/kernel
-transport, marking Plane B passed.
+Next authorized phase: **D3 normalized snapshot contract definition**.
+Explicitly NOT authorized: RealVfsAdapter implementation, model import,
+root tests, validation CLI, ABI checker, V8, real/kernel transport,
+marking Plane B passed, beginning D3 implementation.

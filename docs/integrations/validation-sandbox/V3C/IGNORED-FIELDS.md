@@ -1,9 +1,28 @@
 # Ignored-Field Policy (normative companion to IGNORED-FIELDS.tsv)
 
 Governing rules: RAC-IGN-01, RAC-IGN-02. Machine-readable twin:
-`IGNORED-FIELDS.tsv` (17 classified fields). An empty default list is the
-starting state; this contracted list is exhaustive — any unlisted
-exclusion is a contract violation (verifier check C9 logic in RAC-IGN-01).
+`IGNORED-FIELDS.tsv`. An empty default list is the starting state; this
+contracted list is exhaustive — any unlisted exclusion is a contract
+violation (RAC-IGN-01).
+
+## Counts (three distinct, deterministic, verifier-checked numbers)
+
+- **Grouped TSV rows: 16** — the data rows of IGNORED-FIELDS.tsv
+  (verifier C12 row count).
+- **Atomic live/model fields represented: 32** — the sum of the
+  `atomic_field_count` column. Counting method (deterministic): each row
+  counts the explicitly named struct/wire fields it covers, with
+  multi-field rows expanded — `reserved0/reserved1` pairs count as 2
+  each; the CleanupReport row counts the 7 report fields
+  (SOURCE-SURFACE.json `cleanup_report_field_count`); the SnapshotDto row
+  counts the 10 DTO fields (SOURCE-SURFACE.json
+  `snapshot_dto_field_count`); the wall-clock/timestamp row counts 0
+  (the class has no existing fields); comparison-rule rows
+  (raw VfsHandle/ProcessId equality) count the single compared value.
+  The verifier re-derives the two SOURCE-SURFACE-derived counts and
+  checks the column sum.
+- **Verification obligations: 17** — the distinct `IF-NN` obligation
+  identifiers referenced in the table's verification cells (IF-01..IF-17).
 
 ## Classifications (six)
 
