@@ -1,92 +1,582 @@
 {
-  "schema_version": "V3C.R1-1",
+  "schema_version": "V3C.R2-1",
   "notes": "Exact schemas for the V3C D2 normative TSVs. 'required' cells must be non-empty. 'unique' columns must have no duplicates. Enum kind 'exact' = cell equals one of the values; kind 'base' = the cell's base token (text before the first ' (' annotation) equals one of the values, so dependency annotations such as (D4-IF-010) are validated separately from the base enum.",
   "tables": {
     "REAL-VFS-ADAPTER-CONTRACT.tsv": {
-      "header": ["rule_id", "category", "model_surface", "live_surface", "normative_requirement", "error_or_outcome", "fault_boundary", "rollback_boundary", "snapshot_dependency", "id_dependency", "verification_obligation", "status"],
-      "required": ["rule_id", "category", "normative_requirement", "verification_obligation", "status"],
-      "unique": ["rule_id"],
+      "header": [
+        "rule_id",
+        "category",
+        "model_surface",
+        "live_surface",
+        "normative_requirement",
+        "error_or_outcome",
+        "fault_boundary",
+        "rollback_boundary",
+        "snapshot_dependency",
+        "id_dependency",
+        "verification_obligation",
+        "status"
+      ],
+      "required": [
+        "rule_id",
+        "category",
+        "normative_requirement",
+        "verification_obligation",
+        "status"
+      ],
+      "unique": [
+        "rule_id"
+      ],
       "enums": {
-        "status": {"kind": "exact", "values": ["ACTIVE", "BLOCKED-ON-D3", "BLOCKED-ON-D4"]}
+        "status": {
+          "kind": "exact",
+          "values": [
+            "ACTIVE",
+            "BLOCKED-ON-D3",
+            "BLOCKED-ON-D4"
+          ]
+        }
       }
     },
     "OPERATION-MAPPING.tsv": {
-      "header": ["model_operation", "live_entry_point", "wire_or_admin_path", "request_struct", "request_fields", "actor_source", "rights_precondition", "epoch_precondition", "server_client_methods", "success_result", "error_classes", "model_outcome_mapping", "idempotency_replay", "commit_point", "rollback_boundary", "fault_points", "snapshot_observable_effects", "id_dependencies", "source_refs"],
-      "required": ["model_operation", "live_entry_point", "wire_or_admin_path", "success_result", "model_outcome_mapping", "idempotency_replay", "commit_point", "rollback_boundary", "fault_points", "snapshot_observable_effects"],
-      "unique": ["model_operation"],
+      "header": [
+        "model_operation",
+        "live_entry_point",
+        "wire_or_admin_path",
+        "request_struct",
+        "request_fields",
+        "actor_source",
+        "rights_precondition",
+        "epoch_precondition",
+        "server_client_methods",
+        "success_result",
+        "error_classes",
+        "model_outcome_mapping",
+        "idempotency_replay",
+        "commit_point",
+        "rollback_boundary",
+        "fault_points",
+        "snapshot_observable_effects",
+        "id_dependencies",
+        "source_refs"
+      ],
+      "required": [
+        "model_operation",
+        "live_entry_point",
+        "wire_or_admin_path",
+        "success_result",
+        "model_outcome_mapping",
+        "idempotency_replay",
+        "commit_point",
+        "rollback_boundary",
+        "fault_points",
+        "snapshot_observable_effects"
+      ],
+      "unique": [
+        "model_operation"
+      ],
       "enums": {}
     },
     "LIVE-ONLY-OPCODE-POLICY.tsv": {
-      "header": ["opcode", "numeric_value", "live_request_type", "policy", "justification", "state_effect", "snapshot_effect", "ID_effect", "fault_behavior", "verification_obligation"],
-      "required": ["opcode", "numeric_value", "live_request_type", "policy", "justification", "state_effect", "snapshot_effect", "ID_effect", "fault_behavior", "verification_obligation"],
-      "unique": ["opcode"],
+      "header": [
+        "opcode",
+        "numeric_value",
+        "live_request_type",
+        "policy",
+        "justification",
+        "state_effect",
+        "snapshot_effect",
+        "ID_effect",
+        "fault_behavior",
+        "verification_obligation"
+      ],
+      "required": [
+        "opcode",
+        "numeric_value",
+        "live_request_type",
+        "policy",
+        "justification",
+        "state_effect",
+        "snapshot_effect",
+        "ID_effect",
+        "fault_behavior",
+        "verification_obligation"
+      ],
+      "unique": [
+        "opcode"
+      ],
       "enums": {
-        "policy": {"kind": "exact", "values": ["MODEL-EXTENSION-REQUIRED", "ADAPTER-INTERNAL", "ADMINISTRATIVE-SETUP", "OBSERVATION-ONLY", "EXPLICITLY-OUT-OF-SCOPE", "FORBIDDEN-DURING-DIFFERENTIAL-RUN"]}
+        "policy": {
+          "kind": "exact",
+          "values": [
+            "MODEL-EXTENSION-REQUIRED",
+            "ADAPTER-INTERNAL",
+            "ADMINISTRATIVE-SETUP",
+            "OBSERVATION-ONLY",
+            "EXPLICITLY-OUT-OF-SCOPE",
+            "FORBIDDEN-DURING-DIFFERENTIAL-RUN"
+          ]
+        }
       }
     },
     "OUTCOME-ERROR-MAPPING.tsv": {
-      "header": ["live_result_or_error", "source_path", "source_line", "model_outcome", "classification", "operation_scope", "deterministic", "snapshot_effect", "retry_policy", "verification_obligation"],
-      "required": ["live_result_or_error", "source_path", "source_line", "model_outcome", "classification", "operation_scope", "verification_obligation"],
-      "unique": ["live_result_or_error"],
+      "header": [
+        "live_result_or_error",
+        "source_path",
+        "source_line",
+        "model_outcome",
+        "classification",
+        "operation_scope",
+        "deterministic",
+        "snapshot_effect",
+        "retry_policy",
+        "verification_obligation"
+      ],
+      "required": [
+        "live_result_or_error",
+        "source_path",
+        "source_line",
+        "model_outcome",
+        "classification",
+        "operation_scope",
+        "verification_obligation"
+      ],
+      "unique": [
+        "live_result_or_error"
+      ],
       "enums": {
-        "classification": {"kind": "base", "values": ["MODEL-OUTCOME", "CONTRACT-VIOLATION", "IGNORED-NONDETERMINISTIC-TRANSPORT", "UNREACHABLE", "FATAL-INFRASTRUCTURE"]}
+        "classification": {
+          "kind": "base",
+          "values": [
+            "MODEL-OUTCOME",
+            "CONTRACT-VIOLATION",
+            "IGNORED-NONDETERMINISTIC-TRANSPORT",
+            "UNREACHABLE",
+            "FATAL-INFRASTRUCTURE"
+          ]
+        }
       }
     },
     "ACTOR-RIGHTS-CONTRACT.tsv": {
-      "header": ["aspect", "normative_requirement", "lookup_operation", "failure_semantics", "lookup_timing", "snapshot_values_rule", "epoch_handling", "rights_comparison", "fallback_policy", "id_dependency", "verification_obligation"],
-      "required": ["aspect", "normative_requirement", "lookup_operation", "failure_semantics", "lookup_timing", "snapshot_values_rule", "epoch_handling", "rights_comparison", "fallback_policy", "id_dependency", "verification_obligation"],
-      "unique": ["aspect"],
+      "header": [
+        "aspect",
+        "normative_requirement",
+        "lookup_operation",
+        "failure_semantics",
+        "lookup_timing",
+        "snapshot_values_rule",
+        "epoch_handling",
+        "rights_comparison",
+        "fallback_policy",
+        "id_dependency",
+        "verification_obligation"
+      ],
+      "required": [
+        "aspect",
+        "normative_requirement",
+        "lookup_operation",
+        "failure_semantics",
+        "lookup_timing",
+        "snapshot_values_rule",
+        "epoch_handling",
+        "rights_comparison",
+        "fallback_policy",
+        "id_dependency",
+        "verification_obligation"
+      ],
+      "unique": [
+        "aspect"
+      ],
       "enums": {}
     },
     "VFS-FAULT-POINTS.tsv": {
-      "header": ["fault_point_id", "canonical_point", "definition", "implementable", "live_hook_surface", "operations_applicable", "live_mutation_state_at_point", "rollback_required", "expected_model_outcome", "expected_snapshot", "retry_replay", "terminal_classification"],
-      "required": ["fault_point_id", "canonical_point", "definition", "implementable", "live_hook_surface", "operations_applicable", "live_mutation_state_at_point", "rollback_required", "expected_model_outcome", "expected_snapshot", "retry_replay", "terminal_classification"],
-      "unique": ["fault_point_id"],
+      "header": [
+        "fault_point_id",
+        "canonical_point",
+        "definition",
+        "implementable",
+        "live_hook_surface",
+        "operations_applicable",
+        "live_mutation_state_at_point",
+        "rollback_required",
+        "expected_model_outcome",
+        "expected_snapshot",
+        "retry_replay",
+        "terminal_classification"
+      ],
+      "required": [
+        "fault_point_id",
+        "canonical_point",
+        "definition",
+        "implementable",
+        "live_hook_surface",
+        "operations_applicable",
+        "live_mutation_state_at_point",
+        "rollback_required",
+        "expected_model_outcome",
+        "expected_snapshot",
+        "retry_replay",
+        "terminal_classification"
+      ],
+      "unique": [
+        "fault_point_id"
+      ],
       "enums": {
-        "implementable": {"kind": "base", "values": ["YES", "REQUIRES-INSTRUMENTATION"]},
-        "terminal_classification": {"kind": "exact", "values": ["non-terminal", "terminal", "terminal-observation", "infrastructure-terminal"]}
+        "implementable": {
+          "kind": "base",
+          "values": [
+            "YES",
+            "REQUIRES-INSTRUMENTATION"
+          ]
+        },
+        "terminal_classification": {
+          "kind": "exact",
+          "values": [
+            "non-terminal",
+            "terminal",
+            "terminal-observation",
+            "infrastructure-terminal"
+          ]
+        }
       }
     },
     "ROLLBACK-COMMIT-POINTS.tsv": {
-      "header": ["model_operation", "pre_mutation_state", "first_mutation", "commit_point", "post_commit_state", "rollback_scope", "irreversible_effects", "terminal_records", "response_timing", "snapshot_timing", "replay_behavior_after_interruption", "commit_classification"],
-      "required": ["model_operation", "pre_mutation_state", "first_mutation", "commit_point", "post_commit_state", "rollback_scope", "irreversible_effects", "terminal_records", "response_timing", "snapshot_timing", "replay_behavior_after_interruption", "commit_classification"],
-      "unique": ["model_operation"],
+      "header": [
+        "model_operation",
+        "pre_mutation_state",
+        "first_mutation",
+        "commit_point",
+        "post_commit_state",
+        "rollback_scope",
+        "irreversible_effects",
+        "terminal_records",
+        "response_timing",
+        "snapshot_timing",
+        "replay_behavior_after_interruption",
+        "commit_classification"
+      ],
+      "required": [
+        "model_operation",
+        "pre_mutation_state",
+        "first_mutation",
+        "commit_point",
+        "post_commit_state",
+        "rollback_scope",
+        "irreversible_effects",
+        "terminal_records",
+        "response_timing",
+        "snapshot_timing",
+        "replay_behavior_after_interruption",
+        "commit_classification"
+      ],
+      "unique": [
+        "model_operation"
+      ],
       "enums": {
-        "commit_classification": {"kind": "base", "values": ["C1-SINGLE-MUTATION-ATOMIC", "C2-MULTI-MUTATION-COMMIT-AT-RETURN", "C3-PAIRED-MUTATION-WITH-ROLLBACK"]}
+        "commit_classification": {
+          "kind": "base",
+          "values": [
+            "C1-SINGLE-MUTATION-ATOMIC",
+            "C2-MULTI-MUTATION-COMMIT-AT-RETURN",
+            "C3-PAIRED-MUTATION-WITH-ROLLBACK"
+          ]
+        }
       }
     },
     "ADAPTER-DETERMINISM.tsv": {
-      "header": ["aspect", "normative_requirement", "mechanism", "d3_dependency", "d4_dependency", "verification_obligation"],
-      "required": ["aspect", "normative_requirement", "mechanism", "verification_obligation"],
-      "unique": ["aspect"],
+      "header": [
+        "aspect",
+        "normative_requirement",
+        "mechanism",
+        "d3_dependency",
+        "d4_dependency",
+        "verification_obligation"
+      ],
+      "required": [
+        "aspect",
+        "normative_requirement",
+        "mechanism",
+        "verification_obligation"
+      ],
+      "unique": [
+        "aspect"
+      ],
       "enums": {}
     },
     "D3-REQUIRED-SNAPSHOT-INTERFACE.tsv": {
-      "header": ["interface_id", "adapter_operation", "pre_op_fields_required", "post_op_fields_required", "ordering_requirement", "terminal_state_visibility", "delivery_state_visibility", "generation_epoch_visibility", "error_state_visibility", "digest_requirement", "reason"],
-      "required": ["interface_id", "adapter_operation", "pre_op_fields_required", "post_op_fields_required", "reason"],
-      "unique": ["interface_id"],
+      "header": [
+        "interface_id",
+        "adapter_operation",
+        "pre_op_fields_required",
+        "post_op_fields_required",
+        "ordering_requirement",
+        "terminal_state_visibility",
+        "delivery_state_visibility",
+        "generation_epoch_visibility",
+        "error_state_visibility",
+        "digest_requirement",
+        "reason"
+      ],
+      "required": [
+        "interface_id",
+        "adapter_operation",
+        "pre_op_fields_required",
+        "post_op_fields_required",
+        "reason"
+      ],
+      "unique": [
+        "interface_id"
+      ],
       "enums": {}
     },
     "D4-REQUIRED-ID-INTERFACE.tsv": {
-      "header": ["interface_id", "id_class", "lookup_direction", "scope", "creation_event", "retirement_event", "stale_behavior", "generation_requirement", "serialization_requirement", "collision_requirement", "error_returned_to_adapter"],
-      "required": ["interface_id", "id_class", "lookup_direction", "scope", "creation_event", "retirement_event", "error_returned_to_adapter"],
-      "unique": ["interface_id"],
+      "header": [
+        "interface_id",
+        "id_class",
+        "lookup_direction",
+        "scope",
+        "creation_event",
+        "retirement_event",
+        "stale_behavior",
+        "generation_requirement",
+        "serialization_requirement",
+        "collision_requirement",
+        "error_returned_to_adapter"
+      ],
+      "required": [
+        "interface_id",
+        "id_class",
+        "lookup_direction",
+        "scope",
+        "creation_event",
+        "retirement_event",
+        "error_returned_to_adapter"
+      ],
+      "unique": [
+        "interface_id"
+      ],
       "enums": {}
     },
     "IGNORED-FIELDS.tsv": {
-      "header": ["field", "location", "classification", "atomic_field_count", "rationale", "cannot_affect_later_behavior_proof", "verification_obligation", "source_evidence"],
-      "required": ["field", "location", "classification", "atomic_field_count", "rationale", "cannot_affect_later_behavior_proof", "verification_obligation", "source_evidence"],
-      "unique": ["field"],
+      "header": [
+        "field",
+        "location",
+        "classification",
+        "atomic_field_count",
+        "rationale",
+        "cannot_affect_later_behavior_proof",
+        "verification_obligation",
+        "source_evidence"
+      ],
+      "required": [
+        "field",
+        "location",
+        "classification",
+        "atomic_field_count",
+        "rationale",
+        "cannot_affect_later_behavior_proof",
+        "verification_obligation",
+        "source_evidence"
+      ],
+      "unique": [
+        "field"
+      ],
       "enums": {
-        "classification": {"kind": "base", "values": ["COMPARE", "NORMALIZE", "IGNORE-WITH-PROOF", "FORBIDDEN", "D3-DEPENDENT", "D4-DEPENDENT"]},
-        "atomic_field_count": {"kind": "non_negative_integer"}
+        "classification": {
+          "kind": "base",
+          "values": [
+            "COMPARE",
+            "NORMALIZE",
+            "IGNORE-WITH-PROOF",
+            "FORBIDDEN",
+            "D3-DEPENDENT",
+            "D4-DEPENDENT"
+          ]
+        },
+        "atomic_field_count": {
+          "kind": "non_negative_integer"
+        }
       }
     },
     "D2-CONTRACT-DECISION.tsv": {
-      "header": ["condition", "status", "rule_applied", "key_evidence"],
-      "required": ["condition", "status", "rule_applied", "key_evidence"],
-      "unique": ["condition"],
+      "header": [
+        "condition",
+        "status",
+        "rule_applied",
+        "key_evidence"
+      ],
+      "required": [
+        "condition",
+        "status",
+        "rule_applied",
+        "key_evidence"
+      ],
+      "unique": [
+        "condition"
+      ],
+      "enums": {}
+    },
+    "LIVE-ENTRY-POINT-SURFACE.tsv": {
+      "header": [
+        "model_operation",
+        "live_symbol",
+        "source_path",
+        "source_lines",
+        "visibility",
+        "cfg_predicate",
+        "production_available",
+        "exact_signature",
+        "actual_success_forms",
+        "actual_error_forms",
+        "live_state_established",
+        "missing_state",
+        "implementation_dependency",
+        "verification_obligation"
+      ],
+      "required": [
+        "model_operation",
+        "live_symbol",
+        "source_path",
+        "source_lines",
+        "visibility",
+        "cfg_predicate",
+        "production_available",
+        "exact_signature",
+        "actual_success_forms",
+        "actual_error_forms",
+        "live_state_established",
+        "missing_state",
+        "implementation_dependency",
+        "verification_obligation"
+      ],
+      "unique": [
+        "model_operation"
+      ],
+      "enums": {
+        "production_available": {
+          "kind": "exact",
+          "values": [
+            "true",
+            "false"
+          ]
+        },
+        "implementation_dependency": {
+          "kind": "exact",
+          "values": [
+            "AVAILABLE",
+            "BLOCKED-ON-LIVE-SURFACE"
+          ]
+        }
+      }
+    },
+    "OPERATION-FAULT-BINDING.tsv": {
+      "header": [
+        "model_operation",
+        "FP-VFS-001",
+        "FP-VFS-002",
+        "FP-VFS-003",
+        "FP-VFS-004",
+        "FP-VFS-005",
+        "source_rationale"
+      ],
+      "required": [
+        "model_operation",
+        "FP-VFS-001",
+        "FP-VFS-002",
+        "FP-VFS-003",
+        "FP-VFS-004",
+        "FP-VFS-005",
+        "source_rationale"
+      ],
+      "unique": [
+        "model_operation"
+      ],
+      "enums": {
+        "FP-VFS-001": {
+          "kind": "exact",
+          "values": [
+            "APPLICABLE",
+            "NOT-APPLICABLE",
+            "REQUIRES-INSTRUMENTATION",
+            "COLLAPSES-INTO-OTHER-POINT"
+          ]
+        },
+        "FP-VFS-002": {
+          "kind": "exact",
+          "values": [
+            "APPLICABLE",
+            "NOT-APPLICABLE",
+            "REQUIRES-INSTRUMENTATION",
+            "COLLAPSES-INTO-OTHER-POINT"
+          ]
+        },
+        "FP-VFS-003": {
+          "kind": "exact",
+          "values": [
+            "APPLICABLE",
+            "NOT-APPLICABLE",
+            "REQUIRES-INSTRUMENTATION",
+            "COLLAPSES-INTO-OTHER-POINT"
+          ]
+        },
+        "FP-VFS-004": {
+          "kind": "exact",
+          "values": [
+            "APPLICABLE",
+            "NOT-APPLICABLE",
+            "REQUIRES-INSTRUMENTATION",
+            "COLLAPSES-INTO-OTHER-POINT"
+          ]
+        },
+        "FP-VFS-005": {
+          "kind": "exact",
+          "values": [
+            "APPLICABLE",
+            "NOT-APPLICABLE",
+            "REQUIRES-INSTRUMENTATION",
+            "COLLAPSES-INTO-OTHER-POINT"
+          ]
+        }
+      }
+    },
+    "OPERATION-TRANSACTION-SURFACE.tsv": {
+      "header": [
+        "operation_path",
+        "admission_checks",
+        "prepare_steps",
+        "ordered_write_1",
+        "ordered_write_2",
+        "ordered_write_3",
+        "ordered_write_4",
+        "ordered_write_5",
+        "commit_point",
+        "partial_states",
+        "rollback_surface",
+        "post_commit_reconciliation",
+        "replay_behavior",
+        "source_refs"
+      ],
+      "required": [
+        "operation_path",
+        "admission_checks",
+        "ordered_write_1",
+        "commit_point",
+        "partial_states",
+        "rollback_surface",
+        "replay_behavior",
+        "source_refs"
+      ],
+      "unique": [
+        "operation_path"
+      ],
       "enums": {}
     }
+  },
+  "canonical_fault_labels": {
+    "FP-VFS-001": "BEFORE_REQUEST",
+    "FP-VFS-002": "AFTER_ADMISSION_BEFORE_MUTATION",
+    "FP-VFS-003": "AFTER_FIRST_MUTATION_BEFORE_COMMIT",
+    "FP-VFS-004": "AFTER_COMMIT_BEFORE_RESPONSE",
+    "FP-VFS-005": "AFTER_RESPONSE_BEFORE_SNAPSHOT"
   }
 }

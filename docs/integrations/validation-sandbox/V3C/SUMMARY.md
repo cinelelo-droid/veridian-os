@@ -11,7 +11,7 @@ implementation, no import, functional delta = 0.
 |---|---|
 | base / branch | 2b15e90576b383626441c52978f412403e3c3a60 / validation-plane-b-readiness |
 | V3C commit | docs(validation): define authoritative RealVfsAdapter contract — V3C/** only |
-| contract rules (original count line) | 42 unique stable RAC-* rules in REAL-VFS-ADAPTER-CONTRACT.tsv (see verifier row above) |
+| contract rules | 46 unique stable RAC-* rules in REAL-VFS-ADAPTER-CONTRACT.tsv (incl. RAC-LIVE-01, RAC-REPLAY-01, RAC-TX-01, RAC-CLN-01) |
 | model operation coverage | 12/12 exactly mapped (OPERATION-MAPPING.tsv) |
 | live opcode coverage | 18/18 (3 mapped + 15 policy; six delivery opcodes individual) |
 | error/outcome coverage | 40/40 VfsError variants exactly once; 12/12 model outcomes covered |
@@ -19,19 +19,19 @@ implementation, no import, functional delta = 0.
 | rollback/commit coverage | 12/12 operations classified (C1/C2/C3); five failure categories distinguished |
 | D3 dependency interfaces | 10 (D3-IF-001..010) — required snapshot interface; D3 still FAIL |
 | D4 dependency interfaces | 10 (D4-IF-001..010) — required ID-mapping interface; D4 still FAIL |
-| ignored-field policy | 16 grouped rows / 32 atomic fields / 17 verification obligations (COMPARE/NORMALIZE/IGNORE-WITH-PROOF/FORBIDDEN/D3-DEPENDENT/D4-DEPENDENT; counts deterministic and verifier-checked) |
-| verifier (V3C.R1 strict) | positive PASS 16/16 (C1–C16: strict schemas, domains, cross-table integrity, pinned SOURCE-SURFACE provenance, after-admission invariant); 16/16 negative controls reject with expected checks |
-| contract rules | 42 unique stable RAC-* rules (incl. RAC-FLT-03 after-admission invariant) |
+| ignored-field policy | 19 grouped rows / 32 atomic fields / 20 verification obligations (CleanupReport split per RAC-CLN-01; counts deterministic and verifier-checked) |
+| verifier (V3C.R2 strict) | positive PASS 22/22 (C1–C22: strict schemas for all 15 normative TSVs, domains, exact fault-binding equality across four surfaces with canonical labels, live entry-point availability from SOURCE-SURFACE, source-backed replay rules, transaction classifications vs ordered writes, cleanup semantics, source-reference span identity); 29/29 negative controls reject with expected checks |
 | SOURCE-SURFACE | SOURCE-SURFACE.json + SOURCE-SURFACE.sha256 committed at pinned commits (7d459be / e2cf8307); deterministic; verified from Git reconstruction and audit ZIP |
-| schemas | CONTRACT-SCHEMAS.json — exact headers/required cells/unique columns/enum domains for all 12 normative TSVs |
-| **D2 contract decision** | **CONTRACT-COMPLETE** (implementation NOT authorized) |
+| schemas | CONTRACT-SCHEMAS.json (V3C.R2-1) — exact headers/required cells/unique columns/enum domains for all 15 normative TSVs + canonical fault labels |
+| **D2 contract decision** | **CONTRACT-COMPLETE** at V3C.R2 (implementation NOT authorized — BLOCKED-ON-D3 + BLOCKED-ON-D4 + BLOCKED-ON-LIVE-SURFACE/INSTRUMENTATION) |
 | D3 / D4 | FAIL / FAIL |
 | Plane B | **BLOCKED** |
 | next authorized phase | D3 normalized snapshot contract definition |
 
 ## Material tools committed (TOOLS_HASHES.sha256)
 
-- `tools/extract-sources.py` — pinned-commit fact extractor (sources.json)
+- `tools/extract-sources.py` — pinned-commit fact extractor with marker-validated entry points
+- `tools/entry-points-data.py` — curated live entry-point facts (validated at the pinned commit)
 - `tools/verify-d2-contract.py` — contract completeness verifier with
   mutation-based negative controls
 

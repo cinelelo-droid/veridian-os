@@ -31,12 +31,24 @@ Governing rules: RAC-DET-01..RAC-DET-05. Machine-readable twin:
 - **Hash/digest input ordering** — canonical key/field ordering per
   D3-IF-010; ad-hoc serialization orders are FORBIDDEN (test DET-14).
 
-## request_id source (RAC-DET-02, D4-IF-007)
+## request_id source (RAC-DET-02, D4-IF-007, corrected in V3C.R2)
 
-One monotonic per-client counter seeded via `set_next_request_id`
-(client.rs:925); reuse FORBIDDEN; overflow FORBIDDEN within a scenario —
-the exact live overflow error class and maximum-scenario-length rule are
-the named D4-IF-007 requirement (tests DET-02/DET-03).
+The adapter SHALL own request_id allocation through the D4-IF-007
+production-visible FUTURE interface (adapter/transport constructor
+configuration). `VfsClient::set_next_request_id` (client.rs:925-927) is
+`#[cfg(test)]` and MUST NOT be described as the implementable live
+interface. Contracted rules: the adapter owns allocation; the initial
+seed enters via the future production-visible configuration at adapter
+construction (frozen requirement; BLOCKED-ON-LIVE-SURFACE until it
+exists); same-request transport replay preserves the EXACT request_id
+(find_offer dedup keys on (source_pid, offer_request_id)); a new model
+operation obtains a new request_id via strictly monotonic advance (live
+`next_rid`, client.rs:955-962); overflow is FORBIDDEN within a scenario
+(the live guard returns InternalError at u64::MAX and the scenario
+generator MUST stay below the bound); a replay with the same request_id
+but a different payload is InternalError / CONTRACT-VIOLATION; a
+mismatched echoed request_id in a reply is FATAL-INFRASTRUCTURE
+(RAC-REPLAY-01; tests DET-02/DET-03).
 
 ## Forbidden dependencies (RAC-DET-01)
 

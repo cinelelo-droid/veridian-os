@@ -217,6 +217,93 @@ def main():
     out["cleanup_report_field_count"] = len(out["cleanup_report"]["fields"])
     out["snapshot_dto_field_count"] = len(out["trace"]["SnapshotDto_target"]["fields"])
 
+    # ---- curated live entry points, validated at the pinned commit ----
+    import importlib.util, os
+    spec = importlib.util.spec_from_file_location(
+        "entry_points_data",
+        os.path.join(os.path.dirname(os.path.abspath(__file__)), "entry-points-data.py"))
+    epd = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(epd)
+
+    def brace_end(lines, start_idx):
+        depth = 0
+        seen = False
+        for i in range(start_idx, len(lines)):
+            for ch in lines[i]:
+                if ch == "{":
+                    depth += 1; seen = True
+                elif ch == "}":
+                    depth -= 1
+                    if seen and depth == 0:
+                        return i + 1  # 1-based inclusive
+        return None
+
+    file_cache = {}
+    blob_cache = {}
+    def file_at(path):
+        if path not in file_cache:
+            r = subprocess.run(["/usr/bin/git", "-C", T, "show", f"{TC}:{path}"],
+                               capture_output=True, check=True)
+            file_cache[path] = r.stdout.decode("utf-8", "replace")
+            blob_cache[path] = subprocess.run(
+                ["/usr/bin/git", "-C", T, "rev-parse", f"{TC}:{path}"],
+                capture_output=True, check=True).stdout.decode().strip()
+        return file_cache[path]
+
+    entries_out = []
+    ep_errors = []
+    for e in epd.ENTRY_POINTS:
+        text = file_at(e["path"])
+        lines = text.splitlines()
+        m = re.search(e["name_regex"], text, re.M | re.S)
+        if not m:
+            ep_errors.append(f"{e['symbol']}: name_regex not found in {e['path']}")
+            continue
+        start = text[:m.start()].count("\n") + 1
+        end = brace_end(lines, start - 1)
+        body = "\n".join(lines[start - 1:end]) if end else ""
+        for marker in e["body_markers"]:
+            if not re.search(marker, body, re.S):
+                ep_errors.append(f"{e['symbol']}: body marker missing: {marker}")
+        # cfg attribute must appear on the 1-3 lines preceding the signature
+        pre = "\n".join(lines[max(0, start - 4):start - 1])
+        cfg_actual = "test" if "#[cfg(test)]" in pre else None
+        if cfg_actual != e["cfg"]:
+            ep_errors.append(f"{e['symbol']}: cfg expected {e['cfg']!r}, found {cfg_actual!r}")
+        if e.get("cfg_marker_before") and e["cfg_marker_before"] not in pre:
+            ep_errors.append(f"{e['symbol']}: cfg_marker_before missing")
+        # write-order assertions
+        for wo in e.get("write_order_assert", []):
+            first, second = wo.split(" BEFORE ")
+            p1, p2 = body.find(first), body.find(second)
+            if p1 < 0 or p2 < 0 or p1 > p2:
+                ep_errors.append(f"{e['symbol']}: write order violated: {wo}")
+        # production_available consistency
+        if e["production_available"] and cfg_actual == "test":
+            ep_errors.append(f"{e['symbol']}: marked production_available but is #[cfg(test)]")
+        entries_out.append({
+            "symbol": e["symbol"],
+            "path": e["path"],
+            "blob": blob_cache[e["path"]],
+            "start_line": start,
+            "end_line": end,
+            "visibility": e["visibility"],
+            "cfg": cfg_actual,
+            "production_available": e["production_available"],
+            "params": e["params"],
+            "returns": e["returns"],
+            "success_forms": e["success_forms"],
+            "error_exits": e["error_exits"],
+            "state_reads": e["state_reads"],
+            "ordered_writes": e["ordered_writes"],
+            "replay_branches": e["replay_branches"],
+            "model_operations": e["model_operations"],
+            "production_note": e.get("production_note"),
+        })
+    if ep_errors:
+        raise SystemExit("entry-point validation failed:\n  " + "\n  ".join(ep_errors))
+    out["entry_points"] = entries_out
+
     json.dump(out, open(args.out, "w"), indent=2, sort_keys=True)
     open(args.out, "a").write("\n")
     print("errors:", len(errors))

@@ -1,82 +1,90 @@
-# D2 Contract Decision (regenerated at V3C.R1)
+# D2 Contract Decision (regenerated at V3C.R2)
 
 **D2 contract definition: CONTRACT-COMPLETE.**
-**D2 implementation: NOT COMPLETE and NOT AUTHORIZED.**
+**D2 implementation: NOT AUTHORIZED** — BLOCKED-ON-D3 + BLOCKED-ON-D4 +
+BLOCKED-ON-LIVE-SURFACE/INSTRUMENTATION.
 
-The distinction is mandatory: a complete, authoritative, internally
-consistent, schema-valid contract with no implementation choice left to
-invent is not the same as an implemented adapter. V3C defined the
-contract; V3C.R1 corrected its normative tables, resolved the two
-semantic contradictions, and made schema integrity a verifier gate.
+## Why the contract is now complete
 
-## What V3C.R1 repaired
+V3C.R2 repaired every semantic defect in the V3C contract and bound it to
+the canonical live source at `7d459be…`:
 
-- ACTOR-RIGHTS-CONTRACT.tsv: the three short rows now have exactly 11
-  cells with separate fallback_policy / id_dependency /
-  verification_obligation fields (FORBIDDEN fallback policies; D4-IF-001/
-  002/003; ACT-01..ACT-06 obligations all present).
-- VFS-FAULT-POINTS.tsv: the three short rows now have exactly 12 cells;
-  FP-VFS-002/003/004 name exact future hooks, pure operation-name
-  applicability lists, state (not rollback) in the mutation-state field,
-  explicit YES/NO rollback rules, outcome/classification (not snapshot)
-  in expected_model_outcome, state in expected_snapshot, defined retry,
-  and terminal classifications from the exact enum.
-- FP-VFS-002 semantics: Resolution A — INJECTED-FAULT-NO-MUTATION,
-  grounded in the canonical fault controller (FaultDecision::Fail at a
-  PreCommitRollbackRequired FaultPointId with zero mutations; compared as
-  InjectedFault metadata; exact retry under FailAtOccurrence). The
-  contradiction (after-admission injection pretending a natural admission
-  failure) is removed and verifier-enforced as invariant C16/RAC-FLT-03.
-- ROLLBACK-COMMIT-POINTS.tsv: SetProcessCreds now has exactly 12 fields
-  with the contracted values and C1-SINGLE-MUTATION-ATOMIC.
-- SetupSecurityContext rollback authority: the invalid claim that
-  synchronous execution grants the adapter slot/counter rollback is
-  removed across OPERATION-MAPPING, ROLLBACK-COMMIT-POINTS,
-  VFS-FAULT-POINTS/CONTRACT and the contract rules; the contract now
-  states NO public rollback API, REQUIRES-INSTRUMENTATION with the named
-  future transactional/checkpoint surface, and MUST-NOT-access-internals.
-- IGNORED-FIELDS: three distinct verifier-checked counts (16 grouped
-  rows / 32 atomic fields / 17 verification obligations) replace the
-  unsupported "17 fields" claim; atomic counts are a committed column,
-  two derived from SOURCE-SURFACE.json.
-- SOURCE-SURFACE.json + SOURCE-SURFACE.sha256 committed at the pinned
-  commits (deterministic formatting; verified from Git reconstruction and
-  audit ZIP extraction); the verifier consumes the committed file (C15).
-- CONTRACT-SCHEMAS.json defines exact headers, required cells, unique
-  columns and enum domains for all 12 normative TSVs; the verifier parses
-  strictly (no silent dict(zip) acceptance of malformed rows).
+- **All 12 model operations** map to exact live entry points verified
+  from the committed `SOURCE-SURFACE.json` (27 marker-validated entry
+  points: path/lines/visibility/cfg/signature/success/error forms/ordered
+  writes/replay branches/blob) — LIVE-ENTRY-POINT-SURFACE.tsv.
+- **No test-only surface is a production API**: `register_handle_as_fd`
+  and `set_next_request_id` are `#[cfg(test)]` with
+  `production_available = false`, verifier-enforced (C18).
+- **InsertHandle**: frozen future production fixture transaction
+  `install_validation_fixture` (Option A), `implementation_dependency =
+  BLOCKED-ON-LIVE-SURFACE`; the test-only client FD method is forbidden
+  as the complete operation.
+- **Request-ID**: D4-IF-007 freezes the production-visible future
+  interface (adapter-owned allocation, constructor/transport
+  configuration seeding, exact transport-replay preservation, monotonic
+  advance, overflow guard); the `#[cfg(test)]` setter is explicitly NOT
+  that interface.
+- **Fault sets agree exactly** across all four normative surfaces
+  (OPERATION-FAULT-BINDING.tsv, VFS-FAULT-POINTS.tsv operations_applicable,
+  OPERATION-MAPPING.tsv fault_points, REAL contract RAC-OP fault_boundary)
+  — C17; canonical labels exact (FP-VFS-001..005) — the mislabels are
+  gone; FP-VFS-002 semantics resolved (INJECTED-FAULT-NO-MUTATION,
+  grounded in the canonical fault controller; invariant RAC-FLT-03/C16);
+  FP-VFS-004 applicability follows one source-backed rule (wire opcodes
+  only; synchronous admin collapses into FP-VFS-005).
+- **Replay rules match live code**: find_offer dedup (server.rs:2675-2683
+  Copy / 2858-2866 Move — identical payload → existing delivery_id, no
+  second mutation; mismatched payload → InternalError/CONTRACT-VIOLATION;
+  new request_id → new operation); idempotent terminal claim replay
+  (replay_claimed_handle, server.rs:3295-3366 — NOT a violation);
+  second cancel → NotFound-class natural outcome — C19.
+- **Transaction classifications match ordered writes**: C1 rows have one
+  commit resource; ClaimDelivery and CancelDelivery are C3 for BOTH modes
+  (Copy/Move rows separate; CancelDelivery Copy = 4 commits
+  server.rs:3062-3157, Move = 3 commits server.rs:3198-3264); multi-
+  resource rows are never C1; rollback authority is never inferred from a
+  synchronous call; delivery allocation cited as
+  `commit_prepared_allocation` (server.rs:1870-1880), NOT
+  security.rs:512-520 — C20.
+- **CleanupProcess is source-exact** (server.rs:3671-3778): always
+  Ok(CleanupReport); no ProcessNotBound/InternalError returns; failure
+  barrier with per-delivery commits; complete-success precondition;
+  CleanupReport fields classified separately (failed_delivery_cancellations
+  COMPARE==0; namespace_unbound/security_unbound COMPARE; success counts
+  NORMALIZE) — C21.
+- **Critical source references** verified by symbol/span identity from
+  SOURCE-SURFACE — C22.
 
-## Evidence of contract completion
+## Verification evidence
 
-- Strict verifier: positive PASS 16/16 (C1–C16), exit 0.
-- Sixteen negative controls each reject with the expected check:
-  missing operation (C1), missing opcode (C2), missing error (C3),
-  duplicate rule id (C12), unresolved D3 dep (C8), unresolved D4 dep (C9),
-  forbidden TBD (C12), short actor row (C12), long rollback row (C12),
-  short/shifted fault row (C12), blank verification obligation (C12),
-  invalid commit classification (C13), unknown operation in fault
-  applicability (C14), missing terminal classification (C12), incorrect
-  SOURCE-SURFACE commit (C15), after-admission semantic contradiction
-  (C16).
-- 42 contract rules (incl. RAC-FLT-03 after-admission invariant); 12/12
-  operations; 18/18 opcodes; 40/40 errors exactly once; 12/12 outcomes;
-  5 fault points; 12/12 rollback classifications; 10 D3-IF + 10 D4-IF
-  interfaces.
+- Strict verifier: **positive PASS 22/22** (C1–C22),
+  `logs/v3c-r2-verify-positive`, exit 0.
+- **29/29 negative controls reject** (16 retained from V3C.R1 + 13 new):
+  FP-VFS-004↔005 label swap → C17; FP-VFS-003↔004 label swap → C17;
+  missing catalogue fault → C17; extra fault → C17;
+  register_handle_as_fd marked production → C18; test-only setter as
+  production interface → C19; OfferCopy non-idempotent → C19; claim
+  replay as violation → C19; CancelDelivery.Copy → C1 → C20;
+  CancelDelivery.Move writes gutted → C20; CleanupProcess
+  ProcessNotBound → C21; failed_delivery_cancellations
+  IGNORE-WITH-PROOF → C21; stale security.rs:512-520 reference → C22
+  (plus the 16 original controls → C1/C2/C3/C8/C9/C12/C13/C14/C15/C16).
 
 ## What remains blocked and why
 
-- **D3 = FAIL** — the required snapshot interface (D3-IF-001..010) is
-  specified, but no authoritative normalized snapshot contract exists;
-  test helpers, debug dumps and trace DTOs are insufficient.
-- **D4 = FAIL** — the required ID-mapping interface (D4-IF-001..010) is
-  specified, but no authoritative deterministic mapping exists; equal
+- **D3 = FAIL** — D3-IF-001..010 specify the required interface; no
+  authoritative normalized snapshot contract exists; test helpers, debug
+  dumps and trace DTOs are insufficient.
+- **D4 = FAIL** — D4-IF-001..010 specify the required interface; no
+  authoritative deterministic ID-mapping contract exists; equal
   widths/casts are insufficient; D4-IF-010 (object-id class) unresolved.
 - **Plane B = BLOCKED** (requires all four PASS).
 - **Validation V3 implementation = NOT AUTHORIZED.**
 
-## Authorization boundary after V3C.R1
+## Authorization boundary after V3C.R2
 
 Next authorized phase: **D3 normalized snapshot contract definition**.
 Explicitly NOT authorized: RealVfsAdapter implementation, model import,
 root tests, validation CLI, ABI checker, V8, real/kernel transport,
-marking Plane B passed, beginning D3 implementation.
+marking Plane B passed, beginning D3 implementation within V3C.R2.

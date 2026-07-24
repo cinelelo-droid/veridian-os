@@ -39,14 +39,28 @@ idempotency, commit point, rollback boundary, fault points, snapshot
 effects and ID dependencies:
 
 - **RAC-OP-01** SetupProcess → `ProcessNamespaceMap::bind_process` (administrative, idempotent).
-- **RAC-OP-02** CleanupProcess → `VfsServer::cleanup_process` (ProcessNotBound normalizes to Success).
-- **RAC-OP-03** SetupSecurityContext → `security::create_context` (live-allocated id recorded via D4-IF-002; the public API exposes NO slot/counter rollback — FP-VFS-003 rollback is REQUIRES-INSTRUMENTATION; the adapter MUST NOT access SecurityContextMap internals).
+- **RAC-OP-02** CleanupProcess → `VfsServer::cleanup_process` (server.rs:3671-3778; the body
+  returns Ok(CleanupReport) and produces NO ProcessNotBound/InternalError; complete-success
+  precondition, RAC-CLN-01).
+- **RAC-OP-03** SetupSecurityContext → `security::create_context`
+  (security.rs:506-526; live-allocated id recorded via D4-IF-002;
+  verified write order next_id THEN entries; the public API exposes NO
+  slot/counter rollback — FP-VFS-003 rollback is
+  REQUIRES-INSTRUMENTATION; the adapter MUST NOT access
+  SecurityContextMap internals).
+- **RAC-OP-05** InsertHandle → FROZEN FUTURE SURFACE
+  `install_validation_fixture` (BLOCKED-ON-LIVE-SURFACE); the
+  `#[cfg(test)]` `register_handle_as_fd` MUST NOT be used as the
+  complete live operation (RAC-LIVE-01).
+- **RAC-OP-08, RAC-OP-09** ClaimDelivery/CancelDelivery are C3 for BOTH modes
+  with separate Copy/Move transaction rows; ClaimDelivery terminal
+  replay is idempotent (not a violation); second CancelDelivery
+  surfaces NotFound-class as a natural outcome.
 - **RAC-OP-04** RemoveSecurityContext → `VfsServer::remove_security_context` (Busy is a model outcome here).
-- **RAC-OP-05** InsertHandle → `VfsClient::register_handle_as_fd` (fixture injection; object field D4-IF-010-blocked).
-- **RAC-OP-06** OfferCopy → `offer_handle` → `OfferHandle` (delivery_mode Copy).
-- **RAC-OP-07** OfferMove → `offer_handle_move` → `OfferHandle` (delivery_mode Move).
-- **RAC-OP-08** ClaimDelivery → `claim_handle` → `ClaimHandle`.
-- **RAC-OP-09** CancelDelivery → `cancel_handle` → `CancelHandle`.
+- **RAC-OP-06** OfferCopy → `handle_offer_handle` (COPY) → `offer_delegated_handle_with_request`
+  (find_offer replay dedup; three commits; RAC-REPLAY-01, RAC-TX-01).
+- **RAC-OP-07** OfferMove → `handle_offer_handle` (MOVE) → `offer_moved_handle_with_request`
+  (`has_pending_move_source → AlreadyExists`; two commits).
 - **RAC-OP-10** BindProcessContext → `security::bind_process_context`.
 - **RAC-OP-11** SetProcessCreds → `VfsServer::update_process_credentials` (idempotent overwrite).
 - **RAC-OP-12** RevokeContextEpoch → `security::bump_epoch`.
@@ -172,6 +186,41 @@ exact dependency (InsertHandle/object → D4-IF-010).
   evidence; D3/D4-DEPENDENT rows resolve only through named interface ids.
 - **RAC-IGN-02** — Reserved wire fields are zero-filled and COMPAREd as
   zero; they are never ignored on the wire.
+
+## 10b. Live-surface, replay, transaction and cleanup rules (V3C.R2)
+
+- **RAC-LIVE-01** — every model operation maps to exactly one
+  authoritative live entry point verified from SOURCE-SURFACE.json
+  (path/lines/visibility/cfg/signature); no `#[cfg(test)]` method
+  (`register_handle_as_fd`, `set_next_request_id`) may be presented as a
+  production-available adapter surface; InsertHandle is frozen as a
+  future production-compiled fixture transaction
+  (implementation_dependency = BLOCKED-ON-LIVE-SURFACE). Verifier C18.
+- **RAC-REPLAY-01** — transport replay vs semantic re-execution is
+  distinguished exactly: offer same `(source_pid, request_id, identical
+  payload)` → existing `delivery_id`, no second mutation (find_offer);
+  same request_id + different payload → InternalError/CONTRACT-VIOLATION;
+  new request_id → new operation; terminal Claimed replay by the correct
+  target → existing `ClaimedHandleInfo` (idempotent, NOT a violation);
+  wrong target → NotFound; inconsistent cross-links →
+  InternalError/FATAL-INFRASTRUCTURE; request_id allocation follows
+  D4-IF-007's production-visible future interface (the `#[cfg(test)]`
+  setter is not that interface). Verifier C19.
+- **RAC-TX-01** — transaction classifications follow ordered writes:
+  C1 rows have exactly one commit resource; multi-resource operations are
+  C3 (CleanupProcess C2); mode-specific rows where the mode changes the
+  write sequence; CancelDelivery C3 for both modes (never C1 without a
+  source-backed future atomic primitive, itself REQUIRES-INSTRUMENTATION);
+  rollback authority is never inferred from a synchronous call; delivery
+  allocation is cited as `commit_prepared_allocation` (server.rs:1870-1880),
+  NOT security.rs:512-520. Verifier C20.
+- **RAC-CLN-01** — CleanupProcess records the actual live behavior
+  (server.rs:3671-3778): always `Ok(CleanupReport)`; no
+  ProcessNotBound/InternalError returns; cancellations before unbind;
+  per-delivery commits before the failure barrier; unbind failures as
+  report booleans; complete-success precondition with nonzero
+  `failed_delivery_cancellations` as FATAL-INFRASTRUCTURE; CleanupReport
+  fields classified separately (NOT wholly IGNORE-WITH-PROOF). Verifier C21.
 
 ## 11. Status
 

@@ -1,0 +1,23 @@
+FAIL C12 1 schema violations: ['VFS-FAULT-POINTS.tsv: row 3 (FP-VFS-002): 11 cells, expected 12']
+PASS C13 0 domain violations: []
+PASS C1 model=12 mapped=12 missing=[] extra=[]
+PASS C2 union=18 missing=[] disjoint=True delivery_individual=True
+PASS C3 src_errors=40 rows=40 dupes=[] missing=[]
+PASS C4 outcomes=12 covered=12 missing=[]
+PASS C5 rollback_exact_enum=12 fault_covered=12 op_fault_cells_ok=True
+PASS C6 rules=46 bad_pattern=[] dupes=[]
+PASS C7 placeholder_hits=[] total=0
+PASS C8 d3_refs=10 defined=10 unresolved=[]
+PASS C9 d4_refs=10 defined=10 unresolved=[]
+PASS C10 md_missing_rules=[] md_missing_ops=[]
+PASS C11 checked=43 bad=[] total_bad=0
+FAIL C14 6 cross-table violations: ['operation RemoveSecurityContext: references unknown fault point FP-VFS-002', 'operation InsertHandle: references unknown fault point FP-VFS-002', 'operation OfferCopy: references unknown fault point FP-VFS-002', 'operation OfferMove: references unknown fault point FP-VFS-002']
+PASS C15 0 provenance violations: []
+FAIL C16 1 after-admission violations: ['FP-VFS-002 row missing']
+FAIL C17 6 fault-binding violations: ["CancelDelivery: fault set fault-points ['FP-VFS-001', 'FP-VFS-003', 'FP-VFS-004', 'FP-VFS-005'] != binding ['FP-VFS-001', 'FP-VFS-002', 'FP-VFS-003', 'FP-VFS-004', 'FP-VFS-005']", "ClaimDelivery: fault set fault-points ['FP-VFS-001', 'FP-VFS-003', 'FP-VFS-004', 'FP-VFS-005'] != binding ['FP-VFS-001', 'FP-VFS-002', 'FP-VFS-003', 'FP-VFS-004', 'FP-VFS-005']", "InsertHandle: fault set fault-points ['FP-VFS-001', 'FP-VFS-003', 'FP-VFS-005'] != binding ['FP-VFS-001', 'FP-VFS-002', 'FP-VFS-003', 'FP-VFS-005']", "OfferCopy: fault set fault-points ['FP-VFS-001', 'FP-VFS-003', 'FP-VFS-004', 'FP-VFS-005'] != binding ['FP-VFS-001', 'FP-VFS-002', 'FP-VFS-003', 'FP-VFS-004', 'FP-VFS-005']"]
+PASS C18 0 entry-point violations: []
+PASS C19 0 replay violations: []
+PASS C20 0 transaction violations: []
+PASS C21 0 cleanup violations: []
+PASS C22 0 source-reference violations: []
+verdict: FAIL (18/22 checks) [mutation=short-fault-row]

@@ -72,6 +72,1041 @@
     "line": 994
   },
   "cleanup_report_field_count": 7,
+  "entry_points": [
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 128,
+      "error_exits": [
+        "TooManyNamespaces \u2014 no free binding slot"
+      ],
+      "model_operations": [
+        "SetupProcess"
+      ],
+      "ordered_writes": [
+        "bindings[idx] = Some((pid, ns_id)) \u2014 single slot write (in-place update when pid already present)"
+      ],
+      "params": [
+        "&mut self",
+        "pid: ProcessId",
+        "ns_id: NamespaceId"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "same pid again: existing slot updated to the (possibly new) ns_id, Ok(())"
+      ],
+      "returns": "VfsResult<()>",
+      "start_line": 110,
+      "state_reads": [
+        "ProcessNamespaceMap.bindings"
+      ],
+      "success_forms": [
+        "Ok(()) \u2014 new binding, or existing slot updated when pid is already bound (idempotent rebind)"
+      ],
+      "symbol": "ProcessNamespaceMap::bind_process",
+      "visibility": "pub"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 3779,
+      "error_exits": [
+        "(none) \u2014 no ProcessNotBound and no InternalError is returned by the current body"
+      ],
+      "model_operations": [
+        "CleanupProcess"
+      ],
+      "ordered_writes": [
+        "phase 0B: per pending delivery cancel_handle_delivery(source_pid, delivery_id) \u2014 each success commits independently (cancelled_deliveries++), each failure counts failed_delivery_cancellations",
+        "phase 0C: early return Ok(report) if failed_delivery_cancellations != 0 (partial commit is possible before the barrier)",
+        "cleanup_terminal_receipts(pid)",
+        "phase 1: revoke delegations by source pid (revoked_delegations++)",
+        "phase 2: remove delegations by target pid (removed_delegations++)",
+        "phase 3: open_files.close per handle + driver.close (closed_handles++)",
+        "process_namespaces.unbind_process(pid) -> report.namespace_unbound",
+        "process_security.unbind(pid) -> report.security_unbound",
+        "try_reclaim_context for an unreferenced private context"
+      ],
+      "params": [
+        "&mut self",
+        "pid: ProcessId"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "cleanup of an unknown pid: zero-count report, namespace_unbound=false, security_unbound=false, Ok"
+      ],
+      "returns": "VfsResult<CleanupReport>",
+      "start_line": 3671,
+      "state_reads": [
+        "delivery_table (collect_pending_by_process, cleanup_terminal_receipts)",
+        "delegation_table (collect_by_source_pid, collect_by_target_pid)",
+        "open_files (collect_active_handles_by_pid, has_any_handle_for_context)",
+        "process_namespaces",
+        "process_security binding/context tables"
+      ],
+      "success_forms": [
+        "Ok(CleanupReport) ALWAYS \u2014 the body contains no other return; unbind failures become report booleans, failed cancellations become failed_delivery_cancellations with an early Ok(report)"
+      ],
+      "symbol": "VfsServer::cleanup_process",
+      "visibility": "pub"
+    },
+    {
+      "blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "cfg": null,
+      "end_line": 526,
+      "error_exits": [
+        "InternalError \u2014 table full (no free slot) or next_id overflow (checked_add)"
+      ],
+      "model_operations": [
+        "SetupSecurityContext"
+      ],
+      "ordered_writes": [
+        "WRITE 1: self.next_id = next (counter advance FIRST)",
+        "WRITE 2: self.entries[idx] = Some(SecurityContextEntry::new[_private](id, credentials)) (slot insertion SECOND)"
+      ],
+      "params": [
+        "&mut self",
+        "credentials: VfsCredentials",
+        "privately_owned: bool"
+      ],
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "none \u2014 every call allocates a fresh id; replays produce distinct contexts"
+      ],
+      "returns": "VfsResult<SecurityContextId>",
+      "start_line": 506,
+      "state_reads": [
+        "SecurityContextTable.next_id",
+        "SecurityContextTable.entries (free-slot scan)"
+      ],
+      "success_forms": [
+        "Ok(SecurityContextId) \u2014 freshly allocated id"
+      ],
+      "symbol": "SecurityContextTable::create_context",
+      "visibility": "pub"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 2438,
+      "error_exits": [
+        "Busy \u2014 any remaining binding, open handle, delegation record or pending delivery references the context",
+        "NotFound \u2014 context does not exist (from remove_context_unchecked)"
+      ],
+      "model_operations": [
+        "RemoveSecurityContext"
+      ],
+      "ordered_writes": [
+        "remove_context_unchecked(context_id) \u2014 single context-table removal after admission"
+      ],
+      "params": [
+        "&mut self",
+        "context_id: SecurityContextId"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "second removal: NotFound (context gone)"
+      ],
+      "returns": "VfsResult<()>",
+      "start_line": 2408,
+      "state_reads": [
+        "binding_table.any_binding_for_context",
+        "open_files.has_any_handle_for_context",
+        "delegation_table.has_context_reference",
+        "delivery_table.has_pending_context"
+      ],
+      "success_forms": [
+        "Ok(()) \u2014 context removed after all reference checks pass"
+      ],
+      "symbol": "VfsServer::remove_security_context",
+      "visibility": "pub"
+    },
+    {
+      "blob": "adf40f863b15b1f734ed11c8ad8895f2028e8275",
+      "cfg": "test",
+      "end_line": 951,
+      "error_exits": [
+        "InvalidFd \u2014 fd table full or index out of range (allocate returns None)"
+      ],
+      "model_operations": [
+        "InsertHandle"
+      ],
+      "ordered_writes": [
+        "fd_table.allocate(handle, flags, mode) \u2014 CLIENT-SIDE FD entry only; NO server OpenFileEntry, NO driver state, NO delegation, NO pid/rights/object parameters"
+      ],
+      "params": [
+        "&mut self",
+        "handle: VfsHandle",
+        "flags: OpenFlags",
+        "mode: FileMode"
+      ],
+      "path": "crates/veridian-vfs-core/src/client.rs",
+      "production_available": false,
+      "production_note": "TEST-ONLY: not a production adapter surface; the InsertHandle contract is BLOCKED-ON-LIVE-SURFACE (frozen future fixture transaction), see LIVE-ENTRY-POINT-SURFACE.tsv",
+      "replay_branches": [
+        "occupied slot behavior is inside fd_table.allocate (test-only)"
+      ],
+      "returns": "VfsResult<FileDescriptor>",
+      "start_line": 940,
+      "state_reads": [
+        "VfsClient.fd_table"
+      ],
+      "success_forms": [
+        "Ok(FileDescriptor) \u2014 client-side FD allocated over the pre-existing handle"
+      ],
+      "symbol": "VfsClient::register_handle_as_fd",
+      "visibility": "pub"
+    },
+    {
+      "blob": "adf40f863b15b1f734ed11c8ad8895f2028e8275",
+      "cfg": "test",
+      "end_line": 927,
+      "error_exits": [
+        "(none)"
+      ],
+      "model_operations": [],
+      "ordered_writes": [
+        "self.next_request_id = rid \u2014 single field write"
+      ],
+      "params": [
+        "&mut self",
+        "rid: u64"
+      ],
+      "path": "crates/veridian-vfs-core/src/client.rs",
+      "production_available": false,
+      "production_note": "TEST-ONLY: not a production request-ID interface; D4-IF-007 freezes the production-visible future interface (adapter-owned deterministic replay transport / constructor configuration)",
+      "replay_branches": [
+        "n/a"
+      ],
+      "returns": "()",
+      "start_line": 925,
+      "state_reads": [],
+      "success_forms": [
+        "() \u2014 next_request_id overwritten"
+      ],
+      "symbol": "VfsClient::set_next_request_id",
+      "visibility": "pub"
+    },
+    {
+      "blob": "adf40f863b15b1f734ed11c8ad8895f2028e8275",
+      "cfg": null,
+      "end_line": 962,
+      "error_exits": [
+        "InternalError \u2014 next_request_id == u64::MAX (overflow guard)"
+      ],
+      "model_operations": [],
+      "ordered_writes": [
+        "self.next_request_id = rid + 1"
+      ],
+      "params": [
+        "&mut self"
+      ],
+      "path": "crates/veridian-vfs-core/src/client.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "strictly monotonic; no reuse; overflow is an error, never a wrap"
+      ],
+      "returns": "VfsResult<u64>",
+      "start_line": 955,
+      "state_reads": [
+        "VfsClient.next_request_id"
+      ],
+      "success_forms": [
+        "Ok(rid) \u2014 current value returned, counter advanced"
+      ],
+      "symbol": "VfsClient::next_rid",
+      "visibility": "private"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 2823,
+      "error_exits": [
+        "InternalError \u2014 replay with SAME (source_pid, request_id) but DIFFERENT payload (mode/handle/target/rights mismatch)",
+        "PermissionDenied \u2014 rights not delegable / source lacks DELEGATE_HANDLE / target lacks RECEIVE_HANDLE / source handle is delegated / requested rights not subset of granted",
+        "NotFound/BadHandle-class via lookup_handle",
+        "TooManyOpenFilesGlobal-class via prepare_allocation failures",
+        "InternalError \u2014 driver registry failure at duplicate_handle"
+      ],
+      "model_operations": [
+        "OfferCopy"
+      ],
+      "ordered_writes": [
+        "PREPARE (fallible, side-effect-free): open_files.prepare_allocation; delegation_table.prepare_allocation; delivery_table.prepare_allocation",
+        "LAST FALLIBLE: driver.duplicate_handle(src_driver_handle, fs, requested_rights)",
+        "COMMIT 1: open_files.commit_prepared_allocation (target OpenFileEntry, PendingDelivery, delegation_id=Some)",
+        "COMMIT 2: delegation_table.commit_prepared_allocation (DelegationRecord Active)",
+        "COMMIT 3: delivery_table.commit_prepared_allocation (HandleDeliveryRecord Pending Copy)"
+      ],
+      "params": [
+        "&mut self",
+        "source_pid: ProcessId",
+        "source_handle: VfsHandle",
+        "target_pid: ProcessId",
+        "requested_rights: VfsRights",
+        "offer_request_id: u64"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "find_offer exact match -> Ok(existing id), no mutation",
+        "find_offer payload mismatch -> InternalError",
+        "new request_id -> new operation"
+      ],
+      "returns": "VfsResult<HandleDeliveryId>",
+      "start_line": 2660,
+      "state_reads": [
+        "delivery_table.find_offer",
+        "process_security.resolve (source+target creds)",
+        "open_files via lookup_handle",
+        "resolve_security_context(target)"
+      ],
+      "success_forms": [
+        "Ok(delivery_id) \u2014 new Copy delivery (record source_terminal_acknowledged=true)",
+        "Ok(existing.delivery_id) \u2014 transport replay: find_offer(source_pid, offer_request_id) found an identical Copy offer (mode+source_handle+target_pid+granted_rights all equal); NO second mutation"
+      ],
+      "symbol": "VfsServer::offer_delegated_handle_with_request",
+      "visibility": "private"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 2959,
+      "error_exits": [
+        "AlreadyExists \u2014 has_pending_move_source(source_pid, source_handle): a pending Move already exists for this source handle",
+        "InternalError \u2014 replay payload mismatch",
+        "PermissionDenied \u2014 delegability/DELEGATE_HANDLE/RECEIVE_HANDLE/delegated-source/rights-subset",
+        "prepare_allocation failures; driver duplicate failures"
+      ],
+      "model_operations": [
+        "OfferMove"
+      ],
+      "ordered_writes": [
+        "PREPARE: open_files.prepare_allocation; delivery_table.prepare_allocation (NO delegation table for Move)",
+        "LAST FALLIBLE: driver.duplicate_handle",
+        "COMMIT 1: open_files.commit_prepared_allocation (target entry PendingDelivery, delegation_id=None)",
+        "COMMIT 2: delivery_table.commit_prepared_allocation (record Pending Move)"
+      ],
+      "params": [
+        "&mut self",
+        "source_pid: ProcessId",
+        "source_handle: VfsHandle",
+        "target_pid: ProcessId",
+        "requested_rights: VfsRights",
+        "offer_request_id: u64"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "find_offer exact match -> Ok(existing id), no mutation",
+        "find_offer payload mismatch -> InternalError",
+        "pending-move conflict for same source handle -> AlreadyExists"
+      ],
+      "returns": "VfsResult<HandleDeliveryId>",
+      "start_line": 2848,
+      "state_reads": [
+        "delivery_table.find_offer",
+        "delivery_table.has_pending_move_source",
+        "process_security.resolve",
+        "lookup_handle",
+        "resolve_security_context(target)"
+      ],
+      "success_forms": [
+        "Ok(delivery_id) \u2014 new Move delivery (both ack flags false; no delegation)",
+        "Ok(existing.delivery_id) \u2014 transport replay: identical Move offer found by find_offer; NO second mutation"
+      ],
+      "symbol": "VfsServer::offer_moved_handle_with_request",
+      "visibility": "private"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 3293,
+      "error_exits": [
+        "NotFound \u2014 unknown delivery_id, wrong target_pid, or Cancelled record",
+        "PermissionDenied \u2014 target lacks RECEIVE_HANDLE or no bound context",
+        "Revoked \u2014 target context/epoch mismatch or source epoch advanced or delegation revoked",
+        "InternalError \u2014 cross-link inconsistency (replay or claim)"
+      ],
+      "model_operations": [
+        "ClaimDelivery"
+      ],
+      "ordered_writes": [
+        "dispatches: Claimed -> replay_claimed_handle (read-only); Pending Copy -> claim_copied_handle; Pending Move -> claim_moved_handle"
+      ],
+      "params": [
+        "&mut self",
+        "target_pid: ProcessId",
+        "delivery_id: HandleDeliveryId"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "terminal Claimed record: idempotent replay returns the existing ClaimedHandleInfo (NOT a contract violation)",
+        "wrong target: NotFound",
+        "inconsistent terminal cross-links: InternalError"
+      ],
+      "returns": "VfsResult<ClaimedHandleInfo>",
+      "start_line": 3266,
+      "state_reads": [
+        "delivery_table.resolve",
+        "record.state/mode"
+      ],
+      "success_forms": [
+        "Ok(ClaimedHandleInfo{delivery_id, handle, flags, mode, granted_rights}) \u2014 new claim via claim_copied_handle/claim_moved_handle, OR idempotent terminal replay via replay_claimed_handle when the record is already Claimed and cross-links are valid"
+      ],
+      "symbol": "VfsServer::claim_handle_delivery",
+      "visibility": "pub(crate)"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 3366,
+      "error_exits": [
+        "NotFound \u2014 record missing, wrong target, or not Claimed",
+        "InternalError \u2014 target entry / driver state / delegation cross-link inconsistency"
+      ],
+      "model_operations": [
+        "ClaimDelivery"
+      ],
+      "ordered_writes": [
+        "NONE \u2014 read-only idempotent replay"
+      ],
+      "params": [
+        "&self",
+        "target_pid: ProcessId",
+        "delivery_id: HandleDeliveryId"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "valid cross-links -> existing info; inconsistent -> InternalError"
+      ],
+      "returns": "VfsResult<ClaimedHandleInfo>",
+      "start_line": 3295,
+      "state_reads": [
+        "delivery_table.resolve",
+        "open_files.get(target_handle)",
+        "driver.state(driver_handle)",
+        "delegation_table.resolve (Copy mode)"
+      ],
+      "success_forms": [
+        "Ok(ClaimedHandleInfo) rebuilt from the target open-file entry after full cross-link validation (read-only, &self)"
+      ],
+      "symbol": "VfsServer::replay_claimed_handle",
+      "visibility": "private"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 3490,
+      "error_exits": [
+        "PermissionDenied \u2014 target context unbound or lacks RECEIVE_HANDLE",
+        "Revoked \u2014 target context/epoch mismatch, source epoch mismatch, delegation not Active",
+        "InternalError \u2014 cross-link failures, driver state missing"
+      ],
+      "model_operations": [
+        "ClaimDelivery.Copy"
+      ],
+      "ordered_writes": [
+        "COMMIT 1: open_files.commit_prepared_activation (target entry -> Active, delivery_id cleared)",
+        "COMMIT 2: delivery_table.commit_prepared_claim (record -> Claimed)"
+      ],
+      "params": [
+        "&mut self",
+        "target_pid: ProcessId",
+        "delivery_id: HandleDeliveryId"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "n/a (Pending path only)"
+      ],
+      "returns": "VfsResult<ClaimedHandleInfo>",
+      "start_line": 3368,
+      "state_reads": [
+        "delivery_table.prepare_copy_claim",
+        "process_security binding/context tables",
+        "open_files.prepare_delivery_activation",
+        "delegation_table.resolve",
+        "driver.state (LAST_FALLIBLE_OPERATION)"
+      ],
+      "success_forms": [
+        "Ok(ClaimedHandleInfo) \u2014 target activated, delivery Claimed"
+      ],
+      "symbol": "VfsServer::claim_copied_handle",
+      "visibility": "private"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 3610,
+      "error_exits": [
+        "PermissionDenied \u2014 target context/rights",
+        "Revoked \u2014 epoch mismatches",
+        "InternalError \u2014 cross-link / driver failures"
+      ],
+      "model_operations": [
+        "ClaimDelivery.Move"
+      ],
+      "ordered_writes": [
+        "COMMIT 1: driver.commit_prepared_close (source driver handle)",
+        "COMMIT 2: open_files.commit_prepared_removal (source entry)",
+        "COMMIT 3: open_files.commit_prepared_activation (target entry -> Active)",
+        "COMMIT 4: delivery_table.commit_move_terminal (record -> Claimed)"
+      ],
+      "params": [
+        "&mut self",
+        "target_pid: ProcessId",
+        "delivery_id: HandleDeliveryId"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "n/a (Pending path only)"
+      ],
+      "returns": "VfsResult<ClaimedHandleInfo>",
+      "start_line": 3492,
+      "state_reads": [
+        "delivery_table.prepare_move_claim",
+        "process_security tables",
+        "open_files.prepare_delivery_activation + prepare_active_move_source_removal",
+        "validate_move_driver_cross_links",
+        "driver.prepare_close (final fallible)"
+      ],
+      "success_forms": [
+        "Ok(ClaimedHandleInfo) \u2014 source closed+removed, target activated, delivery terminal Claimed"
+      ],
+      "symbol": "VfsServer::claim_moved_handle",
+      "visibility": "private"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 3157,
+      "error_exits": [
+        "NotFound \u2014 unknown delivery or failed copy-cancellation prepare (wrong owner/state)",
+        "InternalError \u2014 cross-link inconsistencies, driver registry failures, missing delegation"
+      ],
+      "model_operations": [
+        "CancelDelivery.Copy"
+      ],
+      "ordered_writes": [
+        "Copy COMMIT 1: driver.commit_prepared_close (target duplicated driver handle)",
+        "Copy COMMIT 2: open_files.commit_prepared_removal (target entry)",
+        "Copy COMMIT 3: delegation_table.commit_prepared_delivery_removal (delegation)",
+        "Copy COMMIT 4: delivery_table.commit_prepared_cancellation (record -> Cancelled)"
+      ],
+      "params": [
+        "&mut self",
+        "source_pid: ProcessId",
+        "delivery_id: HandleDeliveryId"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "second cancel of the same delivery: NotFound (record terminal/removed)"
+      ],
+      "returns": "VfsResult<()>",
+      "start_line": 3062,
+      "state_reads": [
+        "delivery_table.resolve (mode dispatch)",
+        "prepare_copy_cancellation",
+        "open_files.prepare_pending_delivery_removal",
+        "delegation_table.prepare_exact_removal",
+        "driver.prepare_close"
+      ],
+      "success_forms": [
+        "Ok(()) \u2014 Copy cancellation committed, or dispatch to cancel_moved_handle for Move"
+      ],
+      "symbol": "VfsServer::cancel_handle_delivery",
+      "visibility": "pub(crate)"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 3264,
+      "error_exits": [
+        "NotFound-class via prepare_move_cancellation (unknown/not-owner/not-pending)",
+        "InternalError \u2014 cross-link/driver failures, unexpected delegation_id"
+      ],
+      "model_operations": [
+        "CancelDelivery.Move"
+      ],
+      "ordered_writes": [
+        "Move COMMIT 1: driver.commit_prepared_close (target duplicated driver handle)",
+        "Move COMMIT 2: open_files.commit_prepared_removal (pending target entry)",
+        "Move COMMIT 3: delivery_table.commit_move_cancelled (record -> terminal Cancelled)"
+      ],
+      "params": [
+        "&mut self",
+        "source_pid: ProcessId",
+        "delivery_id: HandleDeliveryId"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "second cancel: NotFound-class (record terminal)"
+      ],
+      "returns": "VfsResult<()>",
+      "start_line": 3198,
+      "state_reads": [
+        "prepare_move_cancellation",
+        "open_files.prepare_move_pending_delivery_removal",
+        "prepare_active_move_source_validation",
+        "validate_move_driver_cross_links",
+        "driver.prepare_close"
+      ],
+      "success_forms": [
+        "Ok(()) \u2014 Move cancellation committed; source handle restored active by removing the pending target entry and terminating the delivery"
+      ],
+      "symbol": "VfsServer::cancel_moved_handle",
+      "visibility": "private"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 2237,
+      "error_exits": [
+        "errors surfaced from ProcessSecurityBindingTable::bind (table capacity / existing-binding policy)"
+      ],
+      "model_operations": [
+        "BindProcessContext"
+      ],
+      "ordered_writes": [
+        "process_security.bind(pid, credentials) \u2014 single binding write"
+      ],
+      "params": [
+        "&mut self",
+        "pid: ProcessId",
+        "credentials: VfsCredentials"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "rebinding policy is defined by ProcessSecurityBindingTable::bind"
+      ],
+      "returns": "VfsResult<()>",
+      "start_line": 2231,
+      "state_reads": [
+        "process_security binding table"
+      ],
+      "success_forms": [
+        "Ok(()) \u2014 credentials bound via process_security.bind"
+      ],
+      "symbol": "VfsServer::bind_process_credentials",
+      "visibility": "pub"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 2246,
+      "error_exits": [
+        "errors surfaced from ProcessSecurityBindingTable::update (e.g. unbound pid)"
+      ],
+      "model_operations": [
+        "SetProcessCreds"
+      ],
+      "ordered_writes": [
+        "process_security.update(pid, credentials) \u2014 single overwrite"
+      ],
+      "params": [
+        "&mut self",
+        "pid: ProcessId",
+        "credentials: VfsCredentials"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "identical update twice: observationally identical (idempotent overwrite)"
+      ],
+      "returns": "VfsResult<()>",
+      "start_line": 2240,
+      "state_reads": [
+        "process_security binding table"
+      ],
+      "success_forms": [
+        "Ok(()) \u2014 credentials overwritten via process_security.update"
+      ],
+      "symbol": "VfsServer::update_process_credentials",
+      "visibility": "pub"
+    },
+    {
+      "blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "cfg": null,
+      "end_line": 639,
+      "error_exits": [
+        "NotFound \u2014 context does not exist",
+        "InternalError \u2014 epoch overflow (checked_add)"
+      ],
+      "model_operations": [
+        "RevokeContextEpoch"
+      ],
+      "ordered_writes": [
+        "entry.epoch = SecurityEpoch(new_epoch_value) \u2014 single counter write"
+      ],
+      "params": [
+        "&mut self",
+        "context_id: SecurityContextId"
+      ],
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "second bump increments again (not idempotent)"
+      ],
+      "returns": "VfsResult<SecurityEpoch>",
+      "start_line": 623,
+      "state_reads": [
+        "SecurityContextTable.entries (context lookup)"
+      ],
+      "success_forms": [
+        "Ok(new_epoch) \u2014 epoch incremented and returned"
+      ],
+      "symbol": "SecurityContextTable::bump_epoch",
+      "visibility": "pub"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 2393,
+      "error_exits": [
+        "NotFound / InternalError via bump_epoch"
+      ],
+      "model_operations": [
+        "RevokeContextEpoch"
+      ],
+      "ordered_writes": [
+        "bump_epoch(context_id) \u2014 single delegated counter write"
+      ],
+      "params": [
+        "&mut self",
+        "context_id: SecurityContextId"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "same as bump_epoch"
+      ],
+      "returns": "VfsResult<SecurityEpoch>",
+      "start_line": 2386,
+      "state_reads": [
+        "context table"
+      ],
+      "success_forms": [
+        "Ok(new_epoch) \u2014 delegates to bump_epoch"
+      ],
+      "symbol": "VfsServer::revoke_security_context",
+      "visibility": "pub"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 1880,
+      "error_exits": [
+        "(none \u2014 infallible; debug_assert only)"
+      ],
+      "model_operations": [
+        "OfferCopy",
+        "OfferMove"
+      ],
+      "ordered_writes": [
+        "WRITE 1: self.records[prepared.idx] = Some(record) (record insertion FIRST)",
+        "WRITE 2: self.next_id = prepared.next_id_after (delivery counter advance SECOND)"
+      ],
+      "params": [
+        "&mut self",
+        "prepared: PreparedDeliveryAllocation",
+        "record: HandleDeliveryRecord"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "n/a \u2014 commit stage"
+      ],
+      "returns": "()",
+      "start_line": 1870,
+      "state_reads": [],
+      "success_forms": [
+        "() \u2014 infallible commit of a prepared delivery allocation"
+      ],
+      "symbol": "HandleDeliveryTable::commit_prepared_allocation",
+      "visibility": "private"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 1967,
+      "error_exits": [
+        "(none)"
+      ],
+      "model_operations": [
+        "OfferCopy",
+        "OfferMove"
+      ],
+      "ordered_writes": [
+        "NONE \u2014 read-only lookup"
+      ],
+      "params": [
+        "&self",
+        "source_pid: ProcessId",
+        "offer_request_id: u64"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "basis of the offer replay dedup in offer_*_handle_with_request"
+      ],
+      "returns": "Option<HandleDeliveryRecord> (copy)",
+      "start_line": 1955,
+      "state_reads": [
+        "delivery_table.records"
+      ],
+      "success_forms": [
+        "Some(record) \u2014 a delivery with this (source_pid, offer_request_id) exists",
+        "None \u2014 no such offer"
+      ],
+      "symbol": "HandleDeliveryTable::find_offer",
+      "visibility": "private"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 4956,
+      "error_exits": [
+        "request validation errors (mk_err_offer_handle)",
+        "VfsRights::try_from_raw failures",
+        "Unsupported \u2014 unknown delivery_mode",
+        "all errors from offer_*_handle_with_request"
+      ],
+      "model_operations": [
+        "OfferCopy",
+        "OfferMove"
+      ],
+      "ordered_writes": [
+        "dispatches to offer_delegated_handle_with_request (COPY) or offer_moved_handle_with_request (MOVE)"
+      ],
+      "params": [
+        "&mut self",
+        "req: &OfferHandleRequest"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "replay carried by request_id into the dispatched function (find_offer dedup)"
+      ],
+      "returns": "OfferHandleResponse",
+      "start_line": 4915,
+      "state_reads": [
+        "req fields"
+      ],
+      "success_forms": [
+        "OfferHandleResponse{header: ok, delivery_id} \u2014 Copy or Move dispatched by req.delivery_mode with req.header.request_id as offer_request_id"
+      ],
+      "symbol": "VfsServer::handle_offer_handle",
+      "visibility": "pub"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 4982,
+      "error_exits": [
+        "request validation errors; all claim_handle_delivery errors"
+      ],
+      "model_operations": [
+        "ClaimDelivery"
+      ],
+      "ordered_writes": [
+        "dispatches to claim_handle_delivery(req.header.pid, delivery_id)"
+      ],
+      "params": [
+        "&mut self",
+        "req: &ClaimHandleRequest"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "terminal replay handled inside claim_handle_delivery"
+      ],
+      "returns": "ClaimHandleResponse",
+      "start_line": 4958,
+      "state_reads": [
+        "req fields"
+      ],
+      "success_forms": [
+        "ClaimHandleResponse{header: ok, handle, flags, granted_rights, mode, reserved: [0; 6]}"
+      ],
+      "symbol": "VfsServer::handle_claim_handle",
+      "visibility": "pub"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 5005,
+      "error_exits": [
+        "request validation errors; all cancel_handle_delivery errors"
+      ],
+      "model_operations": [
+        "CancelDelivery"
+      ],
+      "ordered_writes": [
+        "dispatches to cancel_handle_delivery(req.header.pid, delivery_id)"
+      ],
+      "params": [
+        "&mut self",
+        "req: &CancelHandleRequest"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "second cancel surfaces NotFound-class from the dispatch"
+      ],
+      "returns": "CancelHandleResponse",
+      "start_line": 4984,
+      "state_reads": [
+        "req fields"
+      ],
+      "success_forms": [
+        "CancelHandleResponse{header: ok}"
+      ],
+      "symbol": "VfsServer::handle_cancel_handle",
+      "visibility": "pub"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 3047,
+      "error_exits": [
+        "InvalidInput \u2014 terminal_status not CLAIMED/CANCELLED",
+        "errors from delivery_table.acknowledge_source_move"
+      ],
+      "model_operations": [],
+      "ordered_writes": [
+        "delivery_table.acknowledge_source_move(delivery_id, source_pid, source_handle, state)"
+      ],
+      "params": [
+        "&mut self",
+        "source_pid: ProcessId",
+        "delivery_id: HandleDeliveryId",
+        "source_handle: VfsHandle",
+        "terminal_status: u16"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "missing record -> Ok(()) idempotent"
+      ],
+      "returns": "VfsResult<()>",
+      "start_line": 3026,
+      "state_reads": [
+        "delivery_table.resolve"
+      ],
+      "success_forms": [
+        "Ok(()) \u2014 source terminal acknowledged (state set to Claimed/Cancelled per status); Ok(()) also when the delivery no longer resolves (idempotent on missing record)"
+      ],
+      "symbol": "VfsServer::acknowledge_moved_handle",
+      "visibility": "pub(crate)"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 3060,
+      "error_exits": [
+        "errors from delivery_table.acknowledge_target_claim"
+      ],
+      "model_operations": [],
+      "ordered_writes": [
+        "delivery_table.acknowledge_target_claim(delivery_id, target_pid, target_handle)"
+      ],
+      "params": [
+        "&mut self",
+        "target_pid: ProcessId",
+        "delivery_id: HandleDeliveryId",
+        "target_handle: VfsHandle"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "missing record -> Ok(()) idempotent"
+      ],
+      "returns": "VfsResult<()>",
+      "start_line": 3049,
+      "state_reads": [
+        "delivery_table.resolve"
+      ],
+      "success_forms": [
+        "Ok(()) \u2014 target claim acknowledged; Ok(()) when the delivery no longer resolves (idempotent on missing record)"
+      ],
+      "symbol": "VfsServer::acknowledge_handle_claim",
+      "visibility": "pub(crate)"
+    },
+    {
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "cfg": null,
+      "end_line": 3024,
+      "error_exits": [
+        "NotFound \u2014 bad ids, wrong source/handle/mode",
+        "InternalError \u2014 cross-link inconsistency, source still present after Claimed"
+      ],
+      "model_operations": [],
+      "ordered_writes": [
+        "NONE \u2014 read-only observation"
+      ],
+      "params": [
+        "&mut self",
+        "source_pid: ProcessId",
+        "delivery_id: HandleDeliveryId",
+        "source_handle: VfsHandle"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "pure query; no state change"
+      ],
+      "returns": "VfsResult<HandleMoveObservation>",
+      "start_line": 2962,
+      "state_reads": [
+        "delivery_table.resolve",
+        "open_files.get(source_handle)",
+        "prepare_active_move_source_validation",
+        "prepare_delivery_activation",
+        "validate_move_driver_cross_links"
+      ],
+      "success_forms": [
+        "HandleMoveObservation::Claimed / Cancelled / Pending"
+      ],
+      "symbol": "VfsServer::observe_moved_handle",
+      "visibility": "pub(crate)"
+    }
+  ],
   "errors": [
     {
       "line": 68,

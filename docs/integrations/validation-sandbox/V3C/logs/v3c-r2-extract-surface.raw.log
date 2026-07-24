@@ -1,0 +1,4 @@
+entry-point validation failed:
+  VfsClient::register_handle_as_fd: body marker missing: #\[cfg\(test\)\]
+  VfsClient::set_next_request_id: body marker missing: #\[cfg\(test\)\]
+  VfsServer::claim_handle_delivery: body marker missing: HandleDeliveryState::Cancelled\) => return Err\(VfsError::NotFound\)

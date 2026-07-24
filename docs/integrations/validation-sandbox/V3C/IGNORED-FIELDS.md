@@ -1,14 +1,16 @@
 # Ignored-Field Policy (normative companion to IGNORED-FIELDS.tsv)
 
 Governing rules: RAC-IGN-01, RAC-IGN-02. Machine-readable twin:
-`IGNORED-FIELDS.tsv`. An empty default list is the starting state; this
+`IGNORED-FIELDS.tsv` (19 classified rows / 32 atomic fields / 20
+verification obligations). An empty default list is the starting state; this
 contracted list is exhaustive — any unlisted exclusion is a contract
 violation (RAC-IGN-01).
 
 ## Counts (three distinct, deterministic, verifier-checked numbers)
 
-- **Grouped TSV rows: 16** — the data rows of IGNORED-FIELDS.tsv
-  (verifier C12 row count).
+- **Grouped TSV rows: 19** — the data rows of IGNORED-FIELDS.tsv
+  (verifier C12 row count); the former single CleanupReport row is split
+  into four separately classified rows (RAC-CLN-01).
 - **Atomic live/model fields represented: 32** — the sum of the
   `atomic_field_count` column. Counting method (deterministic): each row
   counts the explicitly named struct/wire fields it covers, with
@@ -21,8 +23,9 @@ violation (RAC-IGN-01).
   (raw VfsHandle/ProcessId equality) count the single compared value.
   The verifier re-derives the two SOURCE-SURFACE-derived counts and
   checks the column sum.
-- **Verification obligations: 17** — the distinct `IF-NN` obligation
-  identifiers referenced in the table's verification cells (IF-01..IF-17).
+- **Verification obligations: 20** — the distinct `IF-NN` obligation
+  identifiers referenced in the table's verification cells (IF-01..IF-20;
+  IF-18/IF-19/IF-20 added by the CleanupReport split).
 
 ## Classifications (six)
 
@@ -57,14 +60,16 @@ expectation (D4-IF-007), not against a prior live value.
 
 ## IGNORE-WITH-PROOF (each with proof + verification)
 
-- **CleanupReport counts** (server.rs:994) — semantically redundant:
-  every count equals a pre/post snapshot delta already compared via
-  D3-IF-002; pure return value consumed by no later transition;
-  cross-check obligation IF-11.
+- (none at present) — the former CleanupReport row was reclassified in
+  V3C.R2 (RAC-CLN-01): CleanupReport MUST NOT remain wholly
+  IGNORE-WITH-PROOF. Its four field groups are now classified separately
+  in the TSV: failed_delivery_cancellations COMPARE (IF-11),
+  namespace_unbound COMPARE (IF-18), security_unbound COMPARE (IF-19),
+  successful removal counts NORMALIZE vs the snapshot delta (IF-20).
 
 ## FORBIDDEN
 
-- **SecurityContextMap.next_id** internal counter (security.rs:512) —
+- **SecurityContextMap.next_id** internal counter (SecurityContextTable, security.rs) —
   observable effects fully covered by D4-IF-002/005 mappings; direct
   inspection couples the adapter to live internals.
 - **fd-table slot indices** — positional indexing prohibited; only

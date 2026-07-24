@@ -1,36 +1,36 @@
 # VFS Fault-Point Catalogue (normative companion to VFS-FAULT-POINTS.tsv)
 
-Governing rules: RAC-FLT-01, RAC-FLT-02, RAC-FLT-03. Machine-readable
-twin: `VFS-FAULT-POINTS.tsv` (five rows × twelve cells, verifier-checked
-against CONTRACT-SCHEMAS.json). The V3B audit found NO VFS-specific fault
-points; this catalogue defines them authoritatively at adapter level
-WITHOUT implementing them.
+Governing rules: RAC-FLT-01, RAC-FLT-02, RAC-FLT-03, RAC-TX-01.
+Machine-readable twins: `VFS-FAULT-POINTS.tsv` (five rows × twelve cells)
+and `OPERATION-FAULT-BINDING.tsv` (twelve operations × five points). The
+V3B audit found NO VFS-specific fault points; this catalogue defines them
+authoritatively at adapter level WITHOUT implementing them.
 
-## The five canonical points (exhaustive — RAC-FLT-01)
+## Canonical labels (exact — verifier C17)
 
-| ID | point | implementable today? | terminal class |
-|---|---|---|---|
-| FP-VFS-001 | BEFORE_REQUEST | YES — adapter layer | non-terminal |
-| FP-VFS-002 | AFTER_ADMISSION_BEFORE_MUTATION | REQUIRES-INSTRUMENTATION | non-terminal |
-| FP-VFS-003 | AFTER_FIRST_MUTATION_BEFORE_COMMIT | REQUIRES-INSTRUMENTATION | non-terminal |
-| FP-VFS-004 | AFTER_COMMIT_BEFORE_RESPONSE | REQUIRES-INSTRUMENTATION (collapses into FP-VFS-005 for single-mutation administrative ops) | terminal |
-| FP-VFS-005 | AFTER_RESPONSE_BEFORE_SNAPSHOT | YES — adapter layer | terminal-observation |
+| ID | canonical point |
+|---|---|
+| FP-VFS-001 | BEFORE_REQUEST |
+| FP-VFS-002 | AFTER_ADMISSION_BEFORE_MUTATION |
+| FP-VFS-003 | AFTER_FIRST_MUTATION_BEFORE_COMMIT |
+| FP-VFS-004 | AFTER_COMMIT_BEFORE_RESPONSE |
+| FP-VFS-005 | AFTER_RESPONSE_BEFORE_SNAPSHOT |
 
-Every model operation names zero or more of exactly these five points
-(verifier checks C5/C14; no sixth point exists and none may be added
-without updating all rules, operation rows, verifier counts, negative
-controls and the exhaustive-catalogue claim).
+Every occurrence of a fault ID with a textual point name in any normative
+document matches this table exactly. (The V3C draft's mislabels —
+"FP-VFS-004 AFTER_RESPONSE_BEFORE_SNAPSHOT" and "FP-VFS-003
+AFTER_COMMIT_BEFORE_RESPONSE" — are removed.)
 
 ## FP-VFS-002 semantics — Resolution A (INJECTED-FAULT-NO-MUTATION)
 
 The V3C draft contradicted itself: the point was defined as
 after-admission but expected the natural admission-failure outcomes
 (NotFound/PermissionDenied/Revoked), pretending a completed admission
-check had failed. That is forbidden (invariant RAC-FLT-03, verifier C16).
+check had failed. Forbidden (invariant RAC-FLT-03, verifier C16).
 
-V3C.R1 adopts Resolution A, grounded in the canonical fault controller
+V3C.R2 adopts Resolution A, grounded in the canonical fault controller
 (foundation crate `veridian-fault-injection`, byte-identical to
-`e2cf8307`; facts pinned in SOURCE-SURFACE.json):
+`e2cf8307`; pinned in SOURCE-SURFACE.json):
 
 - `FaultDecision {Continue, Fail}` (lib.rs:48) — the canonical
   fault-controller result;
@@ -39,55 +39,82 @@ V3C.R1 adopts Resolution A, grounded in the canonical fault controller
 - `InjectedFault {point, occurrence, phase}` recorded in
   `FaultController.injected_faults` (lib.rs:25-31) — fault-controller
   metadata;
-- `RollbackCheck::assert_rollback(state_before, state_after)` (lib.rs:107)
-  — the canonical rollback assertion, vacuously true at a pre-mutation
-  point;
+- `RollbackCheck::assert_rollback(before, after)` (lib.rs:107) — vacuously
+  true at a pre-mutation point;
 - `FaultConfig::FailAtOccurrence` (lib.rs:54-63) — the deterministic
-  schedule semantics driving the exact retry.
+  schedule driving the exact retry.
 
-**INJECTED-FAULT-NO-MUTATION** means, exactly:
+**INJECTED-FAULT-NO-MUTATION** means exactly: (1) no `VfsOutcome` is
+fabricated; (2) the model action is not applied; (3) the live pre-state
+remains unchanged (`assert_rollback` true); (4) the fault event is
+compared as fault-controller metadata; (5) the retry is exact — re-issue
+once with identical inputs, observing `occurrence+1`. Natural
+NotFound/PermissionDenied/Revoked require a distinct before/during-
+admission condition, never this point.
 
-1. no `VfsOutcome` is fabricated (the action produces no semantic result);
-2. the model action is not applied;
-3. the live pre-state remains unchanged (`assert_rollback` true);
-4. the fault event is compared as fault-controller metadata
-   (`InjectedFault` + `observed_points`);
-5. retry is exact: the action is re-issued once with identical inputs and
-   observes `occurrence+1` at the same point, proceeding.
+## FP-VFS-004 applicability — one exact rule (V3C.R2)
 
-A natural NotFound/PermissionDenied/Revoked requires a distinct
-before/during-admission condition, never this point.
+FP-VFS-004 is a distinct future hook between the final commit write and
+the wire-response construction of the WIRE opcode handlers
+(`handle_offer_handle`/`handle_claim_handle`/`handle_cancel_handle`,
+server.rs:4915-5005; response construction at ipc.rs:275+). Synchronous
+administrative calls have NO observable commit-to-response window because
+commit coincides with the synchronous return — for them FP-VFS-004
+COLLAPSES into FP-VFS-005. One source-backed rule applied consistently to
+ALL synchronous administrative operations (never chosen per operation):
+FP-VFS-004 `operations_applicable` = OfferCopy; OfferMove; ClaimDelivery;
+CancelDelivery only.
+
+## Exact fault-binding matrix (OPERATION-FAULT-BINDING.tsv)
+
+Inclusion = APPLICABLE or REQUIRES-INSTRUMENTATION; exclusion =
+NOT-APPLICABLE or COLLAPSES-INTO-OTHER-POINT. The four normative surfaces
+(this TSV's `operations_applicable`, OPERATION-FAULT-BINDING.tsv,
+OPERATION-MAPPING.tsv `fault_points`, REAL-VFS-ADAPTER-CONTRACT.tsv
+RAC-OP-* `fault_boundary`) agree exactly (verifier C17):
+
+| operation | 001 | 002 | 003 | 004 | 005 |
+|---|---|---|---|---|---|
+| SetupProcess | A | – | – | C→005 | A |
+| CleanupProcess | A | – | R-I | C→005 | A |
+| SetupSecurityContext | A | – | R-I | C→005 | A |
+| RemoveSecurityContext | A | R-I | – | C→005 | A |
+| InsertHandle (frozen surface) | A | R-I | R-I | C→005 | A |
+| OfferCopy | A | R-I | R-I | R-I | A |
+| OfferMove | A | R-I | R-I | R-I | A |
+| ClaimDelivery | A | R-I | R-I | R-I | A |
+| CancelDelivery | A | R-I | R-I | R-I | A |
+| BindProcessContext | A | – | – | C→005 | A |
+| SetProcessCreds | A | – | – | C→005 | A |
+| RevokeContextEpoch | A | – | – | C→005 | A |
+
+(A = APPLICABLE; R-I = REQUIRES-INSTRUMENTATION; – = NOT-APPLICABLE;
+C→005 = COLLAPSES-INTO-OTHER-POINT into FP-VFS-005.)
 
 ## Instrumentation gaps (RAC-FLT-02)
 
 The live typed handlers (`server.rs:3847-5068`) and allocation routines
-(`security.rs:506-623`) expose NO hook between admission and mutation,
+(`security.rs:506-639`) expose NO hook between admission and mutation,
 between first mutation and commit, or between commit and response:
 
-- **FP-VFS-002** future surface: a per-handler checkpoint in
-  `crates/veridian-vfs-core/src/server.rs` handlers invoked after all
-  admission checks return success and immediately before the first state
-  write. Until it exists the point is not testable.
+- **FP-VFS-002** future surface: a per-handler checkpoint invoked after
+  all admission checks return success and immediately before the first
+  state write (server.rs handlers; administrative checks in
+  security.rs:506-694).
 - **FP-VFS-003** future surface: checkpoints between the paired writes
-  named per operation in `ROLLBACK-COMMIT-POINTS.tsv` (delivery-record
-  insert vs id advance at security.rs:512-520; record insert vs
-  source-handle mark; state transition vs handle installation at
-  server.rs:4958; state transition vs Move restore at server.rs:1799-1813).
-  Rollback is MANDATORY (`FaultPhase::PreCommitRollbackRequired`) and
-  verified by `RollbackCheck::assert_rollback`; an incomplete rollback is
-  an infrastructure-terminal Violation. The adapter MUST NOT reach into
-  the internals itself.
-- **FP-VFS-004** future surface: response-assembly checkpoints after the
-  commit; handling = committed-mutation-with-lost-response per
-  ROLLBACK-CONTRACT.md category C3.
+  named in ROLLBACK-COMMIT-POINTS.tsv / OPERATION-TRANSACTION-SURFACE.tsv
+  — delivery-record insert vs delivery next-id advance
+  (`HandleDeliveryTable::commit_prepared_allocation`,
+  **server.rs:1870-1880**); context counter vs slot
+  (`create_context`, **security.rs:506-526**); offer prepare/duplicate/
+  commit stages (server.rs:2660-2823, 2848-2959); claim commits
+  (server.rs:3368-3490, 3492-3610); cancel commit sequences
+  (server.rs:3062-3157, 3198-3264). `security.rs:512-520` is NOT used as
+  the delivery-record allocation reference.
+- **FP-VFS-004** future surface: response-assembly checkpoints inside the
+  wire handlers after the commit writes (ipc.rs:275+).
 
 These points MUST NOT be claimed implementable or testable until the
-named surfaces exist.
-
-## Rollback authority principle
-
-Rollback authority exists ONLY where the live public API or a named
-future instrumented surface provides it. Synchronous execution alone
-grants NO authority over live internals — in particular the adapter has
-no slot/counter rollback for `create_context` (see SetupSecurityContext
-in OPERATION-MAPPING.md and ROLLBACK-COMMIT-POINTS.tsv).
+named surfaces exist. Rollback authority exists only where the live API
+or a named future instrumented surface provides it — never inferred from
+a synchronous call; the adapter MUST NOT reach into the internals.

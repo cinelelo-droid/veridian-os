@@ -278,19 +278,9 @@ def main():
         for t in toks:
             if t not in model_ops:
                 c14.append(f"fault {r['fault_point_id']}: applicability token {t!r} is not a model operation")
-    # FP-VFS-003 only where a partial-mutation window is defined
-    partial_ops = set()
-    for r in rb:
-        text = " ".join([r.get("rollback_scope", ""), r.get("first_mutation", ""),
-                         r.get("commit_point", ""), r.get("irreversible_effects", "")]).lower()
-        if any(tok in text for tok in PARTIAL_WINDOW_TOKENS):
-            partial_ops.add(r["model_operation"])
-    fp003 = next((r for r in fp if r["fault_point_id"] == "FP-VFS-003"), None)
-    if fp003:
-        applied = {t.strip() for t in fp003["operations_applicable"].split(";") if t.strip()}
-        stray = applied - partial_ops
-        if stray:
-            c14.append(f"FP-VFS-003 applied to {sorted(stray)} with no partial-mutation window in ROLLBACK-COMMIT-POINTS")
+    # FP-VFS-003 partial-window agreement is enforced by C20 against the
+    # transaction surface (OPERATION-TRANSACTION-SURFACE partial_states is
+    # authoritative; rollback-row token matching is not used here)
     # REQUIRES-INSTRUMENTATION must name a future surface
     for r in fp:
         if base_enum(r.get("implementable", "")) == "REQUIRES-INSTRUMENTATION":
@@ -334,6 +324,233 @@ def main():
     if "RAC-FLT-03" not in set(ids):
         c16.append("invariant rule RAC-FLT-03 missing from REAL-VFS-ADAPTER-CONTRACT.tsv")
     check("C16", not c16, f"{len(c16)} after-admission violations: {c16[:4]}")
+
+    # ---------- C17 exact fault binding ----------
+    c17 = []
+    schemas_json = json.loads(raw(f"{v3c}/CONTRACT-SCHEMAS.json"))
+    canon = schemas_json.get("canonical_fault_labels", {})
+    binding, _ = load(v3c, "OPERATION-FAULT-BINDING.tsv", schemas, mut)
+    trans, _ = load(v3c, "OPERATION-TRANSACTION-SURFACE.tsv", schemas, mut)
+    live, _ = load(v3c, "LIVE-ENTRY-POINT-SURFACE.tsv", schemas, mut)
+    fp_ids = ["FP-VFS-001", "FP-VFS-002", "FP-VFS-003", "FP-VFS-004", "FP-VFS-005"]
+    # (a) canonical labels in VFS-FAULT-POINTS
+    for r in fp:
+        want = canon.get(r["fault_point_id"])
+        if want and r.get("canonical_point", "") != want:
+            c17.append(f"{r['fault_point_id']}: canonical_point {r.get('canonical_point')!r} != {want!r}")
+    # (b) set equality across the four surfaces
+    INC = {"APPLICABLE", "REQUIRES-INSTRUMENTATION"}
+    binding_sets = {r["model_operation"]: {c for c in fp_ids
+                    if base_enum(r.get(c, "")) in INC} for r in binding}
+    fp_applicable = {}
+    for r in fp:
+        toks = {t.strip() for t in r.get("operations_applicable", "").split(";") if t.strip()}
+        bad = toks - model_ops
+        if bad:
+            c17.append(f"{r['fault_point_id']}: non-operation applicability tokens {sorted(bad)}")
+        fp_applicable[r["fault_point_id"]] = toks & model_ops
+    fp_sets = {op: {fid for fid in fp_ids if op in fp_applicable.get(fid, set())} for op in model_ops}
+    def included_fps(cell):
+        # a segment naming a collapse is an exclusion, not an inclusion
+        inc = set()
+        for seg in cell.split(";"):
+            tok = re.findall(r"FP-VFS-\d+", seg)
+            if tok and "collapses" not in seg.lower():
+                inc.update(tok)
+        return inc
+    mapping_sets = {r["model_operation"]: included_fps(r.get("fault_points", "")) for r in op}
+    rac_sets = {}
+    for r in rc:
+        ms = r.get("model_surface", "")
+        for o in sorted(model_ops):
+            if re.search(rf"\b{o}\b", ms):
+                rac_sets.setdefault(o, set()).update(included_fps(r.get("fault_boundary", "")))
+    for o in sorted(model_ops):
+        sets = {"binding": binding_sets.get(o, set()), "fault-points": fp_sets.get(o, set()),
+                "operation-mapping": mapping_sets.get(o, set()),
+                "contract-rules": rac_sets.get(o, set())}
+        ref = sets["binding"]
+        for name, s in sets.items():
+            if s != ref:
+                c17.append(f"{o}: fault set {name} {sorted(s)} != binding {sorted(ref)}")
+    check("C17", not c17, f"{len(c17)} fault-binding violations: {c17[:4]}")
+
+    # ---------- C18 live entry-point availability ----------
+    c18 = []
+    eps = surface.get("entry_points", []) if not surface_errs else []
+    by_sym = {e["symbol"]: e for e in eps}
+    for name, want_cfg, want_prod in [
+            ("VfsClient::register_handle_as_fd", "test", False),
+            ("VfsClient::set_next_request_id", "test", False)]:
+        e = by_sym.get(name)
+        if e is None:
+            c18.append(f"{name}: missing from SOURCE-SURFACE entry_points")
+        else:
+            if e.get("cfg") != want_cfg:
+                c18.append(f"{name}: cfg {e.get('cfg')!r} != {want_cfg!r}")
+            if e.get("production_available") != want_prod:
+                c18.append(f"{name}: production_available {e.get('production_available')} != {want_prod}")
+    for r in live:
+        pa = r.get("production_available", "")
+        dep = base_enum(r.get("implementation_dependency", ""))
+        if pa == "true" and r.get("cfg_predicate", "") != "none":
+            c18.append(f"{r['model_operation']}: production row with cfg_predicate {r.get('cfg_predicate')!r}")
+        if dep == "AVAILABLE" and pa != "true":
+            c18.append(f"{r['model_operation']}: AVAILABLE but production_available={pa!r}")
+        if dep == "BLOCKED-ON-LIVE-SURFACE" and pa != "false":
+            c18.append(f"{r['model_operation']}: BLOCKED-ON-LIVE-SURFACE but production_available={pa!r}")
+        # production rows must map to a production entry in SOURCE-SURFACE when a direct symbol exists
+        sym = r.get("live_symbol", "")
+        m = re.match(r"^([A-Za-z]+::[A-Za-z_]+)", sym)
+        if pa == "true" and m:
+            key = m.group(1)
+            matches = [e for s, e in by_sym.items() if s.endswith(key.split("::")[1])]
+            if matches and all(e.get("production_available") is False for e in matches):
+                c18.append(f"{r['model_operation']}: live_symbol {key} resolves to test-only entries")
+    check("C18", not c18, f"{len(c18)} entry-point violations: {c18[:4]}")
+
+    # ---------- C19 replay semantics ----------
+    c19 = []
+    op_by = {r["model_operation"]: r for r in op}
+    markers = ("existing delivery_id", "NO second mutation", "find_offer",
+               "CONTRACT-VIOLATION", "new request_id")
+    offercopy_txt = op_by.get("OfferCopy", {}).get("idempotency_replay", "")
+    for o in ("OfferCopy", "OfferMove"):
+        txt = op_by.get(o, {}).get("idempotency_replay", "")
+        if o == "OfferMove" and "identical to OfferCopy" in txt:
+            if "find_offer" not in txt or any(mk not in offercopy_txt for mk in markers):
+                c19.append("OfferMove replay: cross-references OfferCopy but the referenced "
+                           "markers are incomplete")
+        else:
+            for marker in markers:
+                if marker not in txt:
+                    c19.append(f"{o} replay: marker missing: {marker!r}")
+        if "non-idempotent" in txt.lower():
+            c19.append(f"{o} replay: marked non-idempotent (same request_id must dedup)")
+    claim_txt = op_by.get("ClaimDelivery", {}).get("idempotency_replay", "")
+    for marker in ("IDEMPOTENT TERMINAL REPLAY", "NOT a contract violation",
+                   "NotFound", "InternalError"):
+        if marker not in claim_txt:
+            c19.append(f"ClaimDelivery replay: marker missing: {marker!r}")
+    if re.search(r"second claim[^.]*contract violation", claim_txt, re.I) and "NOT a contract violation" not in claim_txt:
+        c19.append("ClaimDelivery replay: second claim asserted as violation")
+    d4_rows, _ = load(v3c, "D4-REQUIRED-ID-INTERFACE.tsv", schemas, mut)
+    d4_007 = next((r for r in d4_rows if r["interface_id"] == "D4-IF-007"), None)
+    if d4_007 is None:
+        c19.append("D4-IF-007 row missing")
+    else:
+        blob = " ".join(d4_007.values())
+        if "#[cfg(test)]" not in blob or "MUST NOT" not in blob:
+            c19.append("D4-IF-007: test-only setter not flagged (must state #[cfg(test)] and MUST NOT)")
+    check("C19", not c19, f"{len(c19)} replay violations: {c19[:4]}")
+
+    # ---------- C20 transaction classification ----------
+    c20 = []
+    rb_by = {r["model_operation"]: r for r in rb}
+    tx_by = {r["operation_path"]: r for r in trans}
+    def is_empty_write(cell):
+        return cell.strip().lower().startswith("(none")
+    mode_rows = ["ClaimDelivery.Copy", "ClaimDelivery.Move",
+                 "CancelDelivery.Copy", "CancelDelivery.Move"]
+    for mr in mode_rows:
+        if mr not in tx_by:
+            c20.append(f"required mode row missing: {mr}")
+        elif is_empty_write(tx_by[mr].get("ordered_write_2", "")):
+            c20.append(f"mode row {mr}: ordered_write_2 empty (mode must have real writes)")
+    for key, r in tx_by.items():
+        base_op = key.split(".")[0]
+        cls = base_enum(rb_by.get(base_op, {}).get("commit_classification", ""))
+        if not is_empty_write(r.get("ordered_write_2", "")) and cls == "C1-SINGLE-MUTATION-ATOMIC":
+            c20.append(f"{key}: multi-resource (ordered_write_2 non-empty) but {base_op} is C1")
+    for o in ("CancelDelivery", "ClaimDelivery"):
+        cls = base_enum(rb_by.get(o, {}).get("commit_classification", ""))
+        if cls == "C1-SINGLE-MUTATION-ATOMIC":
+            c20.append(f"{o}: classified C1 (must be C3 without a source-backed future atomic primitive)")
+    # FP-VFS-003 applicability agrees with partial-state windows
+    fp003_ops = fp_applicable.get("FP-VFS-003", set())
+    for o in fp003_ops:
+        rows = [r for k, r in tx_by.items() if k.split(".")[0] == o]
+        if not rows:
+            c20.append(f"FP-VFS-003 applicable to {o} but no transaction row")
+            continue
+        if all(r.get("partial_states", "").strip().lower().startswith("c1: none") for r in rows):
+            c20.append(f"FP-VFS-003 applicable to {o} but transaction rows declare no partial window")
+    check("C20", not c20, f"{len(c20)} transaction violations: {c20[:4]}")
+
+    # ---------- C21 cleanup semantics ----------
+    c21 = []
+    cl = op_by.get("CleanupProcess", {})
+    mom = cl.get("model_outcome_mapping", "")
+    ec = cl.get("error_classes", "")
+    if "ProcessNotBound" in mom:
+        c21.append("CleanupProcess: ProcessNotBound present in model_outcome_mapping")
+    if "ProcessNotBound" in ec and "(none)" not in ec and "no ProcessNotBound" not in ec:
+        c21.append("CleanupProcess: ProcessNotBound listed as a live error class")
+    if "InternalError" in ec and "no InternalError" not in ec and "(none)" not in ec:
+        c21.append("CleanupProcess: InternalError listed as a live error class")
+    ign, _ = load(v3c, "IGNORED-FIELDS.tsv", schemas, mut)
+    fdc = next((r for r in ign if "failed_delivery_cancellations" in r["field"]), None)
+    if fdc is None:
+        c21.append("IGNORED-FIELDS: failed_delivery_cancellations row missing")
+    elif base_enum(fdc.get("classification", "")) == "IGNORE-WITH-PROOF":
+        c21.append("failed_delivery_cancellations classified IGNORE-WITH-PROOF (must be COMPARE)")
+    for marker in ("complete-success precondition", "FATAL-INFRASTRUCTURE", "early"):
+        if marker not in mom + " " + cl.get("idempotency_replay", ""):
+            c21.append(f"CleanupProcess policy: marker missing: {marker!r}")
+    cl_tx = tx_by.get("CleanupProcess", {})
+    cl_rb = rb_by.get("CleanupProcess", {})
+    if "early" not in (cl_tx.get("commit_point", "") + cl_tx.get("ordered_write_2", "")
+                       + cl_rb.get("first_mutation", "") + cl_rb.get("commit_point", "")):
+        c21.append("CleanupProcess early-return barrier not covered in transaction/rollback rows")
+    check("C21", not c21, f"{len(c21)} cleanup violations: {c21[:4]}")
+
+    # ---------- C22 source-reference symbol identity ----------
+    c22 = []
+    critical = {
+        "register_handle_as_fd": None, "set_next_request_id": None,
+        "cleanup_process": None, "find_offer": None,
+        "replay_claimed_handle": None, "commit_prepared_allocation": None,
+        "cancel_handle_delivery": None, "cancel_moved_handle": None,
+    }
+    for e in eps:
+        for k in critical:
+            if e["symbol"].endswith("::" + k) or (" " + k) in e["symbol"] or e["symbol"].endswith(k):
+                if e["start_line"] and e["end_line"] and e.get("blob"):
+                    critical[k] = e
+    for k, e in critical.items():
+        if e is None:
+            c22.append(f"critical symbol {k}: not span-verified in SOURCE-SURFACE entry_points")
+    # span containment for cited ranges
+    def span_of(sym):
+        e = critical.get(sym)
+        return (e["start_line"], e["end_line"]) if e else None
+    ranges = [
+        ("commit_prepared_allocation", 1870, 1880),
+        ("replay_claimed_handle", 3295, 3366),
+        ("cleanup_process", 3671, 3778),
+        ("cancel_handle_delivery", 3062, 3157),
+        ("cancel_moved_handle", 3198, 3264),
+        ("register_handle_as_fd", 940, 951),
+        ("set_next_request_id", 925, 927),
+    ]
+    for sym, a, b in ranges:
+        sp = span_of(sym)
+        if sp and not (sp[0] <= a and b <= sp[1]):
+            c22.append(f"{sym}: cited {a}-{b} outside verified span {sp[0]}-{sp[1]}")
+    # find_offer dedup ranges inside the offer transactions
+    od = span_of("find_offer")
+    for a, b, host in [(2675, 2683, "offer_delegated_handle_with_request"),
+                       (2858, 2866, "offer_moved_handle_with_request")]:
+        he = next((e for s, e in by_sym.items() if s.endswith(host)), None)
+        if he and not (he["start_line"] <= a and b <= he["end_line"]):
+            c22.append(f"find_offer dedup {a}-{b} outside {host} span {he['start_line']}-{he['end_line']}")
+    # stale delivery-allocation reference forbidden
+    for name in ["OPERATION-TRANSACTION-SURFACE.tsv", "ROLLBACK-COMMIT-POINTS.tsv",
+                 "VFS-FAULT-POINTS.tsv", "OPERATION-MAPPING.tsv"]:
+        text = mut[name] if (mut and name in mut) else raw(f"{v3c}/{name}")
+        if "512-520" in text:
+            c22.append(f"{name}: stale delivery-allocation reference security.rs:512-520")
+    check("C22", not c22, f"{len(c22)} source-reference violations: {c22[:4]}")
 
     failed = [r for r in results if not r[1]]
     for cid, ok, detail in results:
@@ -468,6 +685,127 @@ def build_mutation(kind, v3c, schemas):
                              "NotFound, PermissionDenied or Revoked as if admission failed")
                 lines[i] = "\t".join(cells)
         files["VFS-FAULT-POINTS.tsv"] = "\n".join(lines)
+    elif kind == "fp004-labeled-005":
+        files["VFS-FAULT-POINTS.tsv"] = files["VFS-FAULT-POINTS.tsv"].replace(
+            "FP-VFS-004\tAFTER_COMMIT_BEFORE_RESPONSE",
+            "FP-VFS-004\tAFTER_RESPONSE_BEFORE_SNAPSHOT", 1)
+    elif kind == "fp003-labeled-004":
+        files["VFS-FAULT-POINTS.tsv"] = files["VFS-FAULT-POINTS.tsv"].replace(
+            "FP-VFS-003\tAFTER_FIRST_MUTATION_BEFORE_COMMIT",
+            "FP-VFS-003\tAFTER_COMMIT_BEFORE_RESPONSE", 1)
+    elif kind == "missing-catalogue-fault":
+        # remove FP-VFS-003 from OfferCopy's binding set -> set mismatch (C17)
+        lines = files["OPERATION-FAULT-BINDING.tsv"].splitlines()
+        out = [lines[0]]
+        for ln in lines[1:]:
+            c = ln.split("\t")
+            if c[0] == "OfferCopy":
+                c[3] = "NOT-APPLICABLE"
+            out.append("\t".join(c))
+        files["OPERATION-FAULT-BINDING.tsv"] = "\n".join(out)
+    elif kind == "extra-fault":
+        # add FP-VFS-002 to SetupProcess -> extra fault (C17)
+        lines = files["OPERATION-FAULT-BINDING.tsv"].splitlines()
+        out = [lines[0]]
+        for ln in lines[1:]:
+            c = ln.split("\t")
+            if c[0] == "SetupProcess":
+                c[2] = "APPLICABLE"
+            out.append("\t".join(c))
+        files["OPERATION-FAULT-BINDING.tsv"] = "\n".join(out)
+    elif kind == "register-production":
+        lines = files["LIVE-ENTRY-POINT-SURFACE.tsv"].splitlines()
+        hdr = lines[0].split("\t")
+        pi = hdr.index("production_available")
+        out = [lines[0]]
+        for ln in lines[1:]:
+            c = ln.split("\t")
+            if c[0] == "InsertHandle":
+                c[pi] = "true"
+            out.append("\t".join(c))
+        files["LIVE-ENTRY-POINT-SURFACE.tsv"] = "\n".join(out)
+    elif kind == "test-setter-production":
+        files["D4-REQUIRED-ID-INTERFACE.tsv"] = files["D4-REQUIRED-ID-INTERFACE.tsv"].replace(
+            "MUST NOT be described as the implementable live",
+            "IS the implementable live", 1)
+    elif kind == "offer-non-idempotent":
+        lines = files["OPERATION-MAPPING.tsv"].splitlines()
+        hdr = lines[0].split("\t")
+        ii = hdr.index("idempotency_replay")
+        out = [lines[0]]
+        for ln in lines[1:]:
+            c = ln.split("\t")
+            if c[0] == "OfferCopy":
+                c[ii] = ("NON-IDEMPOTENT: every call allocates a new delivery even for the same "
+                         "(source_pid, request_id, identical payload); no dedup")
+            out.append("\t".join(c))
+        files["OPERATION-MAPPING.tsv"] = "\n".join(out)
+    elif kind == "claim-replay-violation":
+        lines = files["OPERATION-MAPPING.tsv"].splitlines()
+        hdr = lines[0].split("\t")
+        ii = hdr.index("idempotency_replay")
+        out = [lines[0]]
+        for ln in lines[1:]:
+            c = ln.split("\t")
+            if c[0] == "ClaimDelivery":
+                c[ii] = ("every second claim of the same delivery is always a contract "
+                         "violation; terminal records cannot be replayed; wrong target is a "
+                         "violation too; InternalError on cross-links")
+            out.append("\t".join(c))
+        files["OPERATION-MAPPING.tsv"] = "\n".join(out)
+    elif kind == "cancel-copy-c1":
+        lines = files["ROLLBACK-COMMIT-POINTS.tsv"].splitlines()
+        hdr = lines[0].split("\t")
+        ci = hdr.index("commit_classification")
+        out = [lines[0]]
+        for ln in lines[1:]:
+            c = ln.split("\t")
+            if c[0] == "CancelDelivery":
+                c[ci] = "C1-SINGLE-MUTATION-ATOMIC"
+            out.append("\t".join(c))
+        files["ROLLBACK-COMMIT-POINTS.tsv"] = "\n".join(out)
+    elif kind == "cancel-move-c1":
+        # gut the CancelDelivery.Move mode row writes (mode row must have real writes)
+        lines = files["OPERATION-TRANSACTION-SURFACE.tsv"].splitlines()
+        out = [lines[0]]
+        for ln in lines[1:]:
+            c = ln.split("\t")
+            if c[0] == "CancelDelivery.Move":
+                for i in (3, 4, 5, 6, 7):
+                    c[i] = "(none)"
+            out.append("\t".join(c))
+        files["OPERATION-TRANSACTION-SURFACE.tsv"] = "\n".join(out)
+    elif kind == "cleanup-pnb":
+        lines = files["OPERATION-MAPPING.tsv"].splitlines()
+        hdr = lines[0].split("\t")
+        mi = hdr.index("model_outcome_mapping")
+        out = [lines[0]]
+        for ln in lines[1:]:
+            c = ln.split("\t")
+            if c[0] == "CleanupProcess":
+                c[mi] = c[mi] + " ProcessNotBound -> Success (idempotent cleanup)"
+            out.append("\t".join(c))
+        files["OPERATION-MAPPING.tsv"] = "\n".join(out)
+    elif kind == "cleanup-ignore":
+        lines = files["IGNORED-FIELDS.tsv"].splitlines()
+        hdr = lines[0].split("\t")
+        ci = hdr.index("classification")
+        out = [lines[0]]
+        for ln in lines[1:]:
+            c = ln.split("\t")
+            if "failed_delivery_cancellations" in c[0]:
+                c[ci] = "IGNORE-WITH-PROOF"
+            out.append("\t".join(c))
+        files["IGNORED-FIELDS.tsv"] = "\n".join(out)
+    elif kind == "stale-delivery-ref":
+        lines = files["OPERATION-TRANSACTION-SURFACE.tsv"].splitlines()
+        out = [lines[0]]
+        for ln in lines[1:]:
+            c = ln.split("\t")
+            if c[0] == "OfferCopy":
+                c[-1] = c[-1] + "; allocation at security.rs:512-520"
+            out.append("\t".join(c))
+        files["OPERATION-TRANSACTION-SURFACE.tsv"] = "\n".join(out)
     else:
         raise SystemExit(f"unknown mutation {kind}")
     return files

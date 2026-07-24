@@ -1,106 +1,143 @@
-# Operation Mapping — Model ↔ Live (normative companion to OPERATION-MAPPING.tsv)
+# Operation Mapping — Model ↔ Live (normative companion to OPERATION-MAPPING.tsv, corrected in V3C.R2)
 
 Every canonical model operation from
 `veridian-vfs-model/src/operations.rs` (12 operations) is contracted to an
-exact live entry point at checkpoint `7d459be…`. Machine-readable twin:
-`OPERATION-MAPPING.tsv`; governing rules RAC-OP-01..RAC-OP-12.
+exact live entry point at checkpoint `7d459be…`, verified from the
+committed `SOURCE-SURFACE.json` entry points. Machine-readable twins:
+`OPERATION-MAPPING.tsv`, `LIVE-ENTRY-POINT-SURFACE.tsv`,
+`OPERATION-FAULT-BINDING.tsv`, `OPERATION-TRANSACTION-SURFACE.tsv`.
 
-1. **SetupProcess** (RAC-OP-01) — administrative call to
-   `ProcessNamespaceMap::bind_process` (`server.rs:110`) with the mapped
-   ProcessId (D4-IF-001) and the deterministic fixture NamespaceId
-   (D4-IF-008). Idempotent rebind matches the model arm returning only
-   `Success`. Capacity exhaustion (`TooManyNamespaces`) is
-   FATAL-INFRASTRUCTURE with a scenario-bound obligation. Commit: single
-   slot write (C1). Snapshot: D3-IF-001. Faults: FP-VFS-001, FP-VFS-005.
+1. **SetupProcess** (RAC-OP-01) — `ProcessNamespaceMap::bind_process`
+   (server.rs:110-128). Idempotent rebind (existing slot updated) matches
+   the model arm returning only `Success`. Only error: `TooManyNamespaces`
+   (scenario-bound). C1 single slot write. Faults: 001, 005 (004
+   collapses into 005).
 
-2. **CleanupProcess** (RAC-OP-02) — `VfsServer::cleanup_process`
-   (`server.rs:3671`) returning `CleanupReport` (`server.rs:994`).
-   `ProcessNotBound` normalizes to `Success` (idempotent cleanup, per the
-   model arm). Irreversible terminal records for cancelled deliveries
-   stay snapshot-visible (D3-IF-002/007). Commit: multi-mutation at return
-   (C2); intra-cleanup rollback REQUIRES-INSTRUMENTATION (FP-VFS-003).
+2. **CleanupProcess** (RAC-OP-02, RAC-CLN-01) — `VfsServer::cleanup_process`
+   (server.rs:3671-3778). The body returns `Ok(CleanupReport)` and produces
+   **NO `ProcessNotBound` and NO `InternalError` returns** (the V3C draft
+   mapping is removed). Delivery cancellations commit per-delivery in
+   phase 0B before the failure barrier; `failed_delivery_cancellations
+   != 0` → early `Ok(report)` (partial state). Frozen policy:
+   complete-success precondition — nonzero failure counts are
+   FATAL-INFRASTRUCTURE; cleanup of an unknown pid is a no-op Success with
+   a zero-count report (unbound flags false). Report fields classified
+   per IGNORED-FIELDS (COMPARE/NORMALIZE, not wholly ignored). C2
+   multi-mutation. Faults: 001, 003 (R-I, failure-barrier window), 005
+   (004 collapses into 005).
 
 3. **SetupSecurityContext** (RAC-OP-03) — `security::create_context`
-   (`security.rs:506`; shared/private wrappers :532/:541). The live
-   monotonic allocation (`next_id`, `security.rs:512-520`) is recorded
-   under the model fixture label via D4-IF-002. Commit: paired slot+counter
-   (C3). **Rollback: the current public API exposes NO slot/counter
+   (security.rs:506-526; wrappers :532/:541) via
+   `VfsServer::process_security_mut -> context_table_mut`. Verified write
+   order: `next_id` advance FIRST, `entries[idx]` insertion SECOND. The
+   live monotonic allocation is recorded under the model fixture label via
+   D4-IF-002. **Rollback: the current public API exposes NO slot/counter
    rollback** — the V3C claim that the adapter rolls back because the call
    is synchronous was invalid and is removed; FP-VFS-003 rollback is
    REQUIRES-INSTRUMENTATION (future transactional `create_context` or
-   checkpoint/restore at `security.rs:512-520`); the adapter MUST NOT
-   access or restore `SecurityContextMap` internals; until the
-   instrumentation exists this fault point is not testable. Snapshot:
-   D3-IF-003. Faults: FP-VFS-001/003/005.
+   checkpoint/restore at security.rs:506-526); the adapter MUST NOT access
+   or restore `SecurityContextMap` internals; until the instrumentation
+   exists this fault point is not testable. C3 paired mutation. Snapshot:
+   D3-IF-003. Faults: 001, 003 (R-I), 005 (004 collapses into 005).
 
 4. **RemoveSecurityContext** (RAC-OP-04) —
-   `VfsServer::remove_security_context`. `Busy` is a model outcome here
-   (live deliveries referencing the context); `NotFound` on replay is a
-   CONTRACT-VIOLATION (model ordering). Snapshot: D3-IF-003/005. Faults:
-   FP-VFS-001/002/005.
+   `VfsServer::remove_security_context` (server.rs:2408-2438). Genuine
+   reference-check admission (bindings, open handles, delegations,
+   pending deliveries → `Busy`); `NotFound` from `remove_context_unchecked`.
+   `Busy` is the model outcome when references remain. Faults: 001, 002
+   (R-I), 005 (004 collapses into 005).
 
-5. **InsertHandle** (RAC-OP-05) — fixture injection via
-   `VfsClient::register_handle_as_fd` (`client.rs:940`). Model outcomes
-   `AlreadyExists`, `NotFound`, `Success`. The model `object: u64` field
-   has no live counterpart and is ignored under IF-OBJECT **blocked on
-   D4-IF-010** (exact named dependency). fd allocation is deterministic
-   per D4-IF-006. Snapshot: D3-IF-004.
+5. **InsertHandle** (RAC-OP-05, RAC-LIVE-01) — **BLOCKED-ON-LIVE-SURFACE**.
+   The V3C mapping to `VfsClient::register_handle_as_fd` was invalid and
+   is removed: that method is `#[cfg(test)]` (client.rs:940-951), takes
+   `(handle, flags, mode)` — NO pid/rights/object — creates ONLY a
+   client-side FD, establishes NO server/open-file/driver state, and
+   returns `InvalidFd`/`AlreadyExists` only. The contract freezes exactly
+   one future production-compiled fixture transaction,
+   `VfsServer::install_validation_fixture(pid, object_ref, rights, flags,
+   mode) -> VfsResult<ValidationFixtureInstall { handle, client_fd }>`
+   (full specification in LIVE-ENTRY-POINT-SURFACE.md): atomically
+   establishes server OpenFileEntry + driver state + ownership + rights +
+   client FD + D4 registrations; errors NotFound / AlreadyExists
+   (replay-sensitive, matches the model arm) / TooManyOpenFilesGlobal /
+   InternalError; four-stage ordered writes; REQUIRES-INSTRUMENTATION
+   rollback; C3 multi-resource. Using `register_handle_as_fd` or any
+   `#[cfg(test)]` item as this operation is FORBIDDEN. Faults: 001, 002
+   (R-I), 003 (R-I), 005 (004 collapses into 005).
 
-6. **OfferCopy** (RAC-OP-06) — `VfsClient::offer_handle` (`client.rs:328`)
-   → wire opcode `OfferHandle` (=13) with `OfferHandleRequest`
-   (`ipc.rs:1105`: header, source_handle, target_pid, requested_rights,
-   delivery_mode=Copy, reserved) → `VfsServer::handle_offer_handle`
-   (`server.rs:4915`) → `OfferHandleResponse{delivery_id}` mapped to
-   `DeliveryCreated`. Live error mapping: NotFound/PermissionDenied/
-   BadHandle/TooManyOpenFilesGlobal/InternalError → same-name outcomes
-   (the model arm's exact set); Busy/Unsupported/InvalidInput →
-   CONTRACT-VIOLATION. Commit: server record insertion + id advance (C3);
-   client two-phase pre-commit rollback only. Snapshot: D3-IF-005. IDs:
-   D4-IF-004/005/007/003.
+6. **OfferCopy** (RAC-OP-06, RAC-REPLAY-01, RAC-TX-01) —
+   `handle_offer_handle` (COPY) → `offer_delegated_handle_with_request`
+   (server.rs:2660-2823; handler 4915-4956). Admission: delegability,
+   `find_offer` replay dedup, DELEGATE_HANDLE/RECEIVE_HANDLE,
+   `lookup_handle`, no re-delegation, rights subset, target context/epoch.
+   Transaction: three prepare previews → `driver.duplicate_handle` (LAST
+   FALLIBLE) → three infallible commits (open_files + delegation +
+   delivery record; `commit_prepared_allocation` server.rs:1870-1880:
+   `records[idx]` THEN `next_id`). **Replay:** same `(source_pid,
+   request_id, identical payload)` → existing `delivery_id`, NO second
+   mutation (find_offer, server.rs:2675-2683); same request_id with
+   different payload → `InternalError`/CONTRACT-VIOLATION; new request_id
+   → new operation. Outcomes per the model arm set (NotFound,
+   PermissionDenied, BadHandle-class, TooManyOpenFilesGlobal,
+   InternalError, DeliveryCreated). C3. Faults: 001, 002 (R-I), 003 (R-I),
+   004 (R-I, distinct future wire-response hook), 005.
 
-7. **OfferMove** (RAC-OP-07) — `VfsClient::offer_handle_move`
-   (`client.rs:408`; recovery path `recover_handle_move_offer`
-   `client.rs:443`) → `OfferHandle` with delivery_mode=Move. Adds the
-   model `AlreadyExists` outcome for conflicting pending moves. Source
-   handle activation becomes pending-move (snapshot D3-IF-006).
-   Otherwise as OfferCopy.
+7. **OfferMove** (RAC-OP-07) — `offer_moved_handle_with_request`
+   (server.rs:2848-2959). As OfferCopy plus
+   `has_pending_move_source → AlreadyExists` (model arm outcome) and NO
+   delegation table; two commits. Replay rules identical (find_offer,
+   server.rs:2858-2866). C3. Faults as OfferCopy.
 
-8. **ClaimDelivery** (RAC-OP-08) — `VfsClient::claim_handle`
-   (`client.rs:494`) → `ClaimHandleRequest{delivery_id}` (`ipc.rs:1123`)
-   → `handle_claim_handle` (`server.rs:4958`) →
-   `ClaimHandleResponse{handle, flags, granted_rights, mode}` mapped to
-   `HandleClaimed`. `Revoked` covers stale-epoch claims (RAC-OUT-04,
-   D4-IF-003). BadHandle/Busy → CONTRACT-VIOLATION. Terminal record
-   visibility D3-IF-007.
+8. **ClaimDelivery** (RAC-OP-08, RAC-REPLAY-01) — `handle_claim_handle` →
+   `claim_handle_delivery` (server.rs:3266-3293) → `replay_claimed_handle`
+   (3295-3366) / `claim_copied_handle` (3368-3490, 2 commits) /
+   `claim_moved_handle` (3492-3610, 4 commits). **Replay:** a terminal
+   Claimed record claimed again by the correct target returns the existing
+   `ClaimedHandleInfo` (read-only, cross-links validated) — **NOT a
+   contract violation** (the V3C claim that every second claim is a
+   violation is removed); wrong target → NotFound; inconsistent terminal
+   cross-links → InternalError/FATAL-INFRASTRUCTURE. Outcomes:
+   HandleClaimed / NotFound / PermissionDenied / Revoked. **C3 for both
+   modes** (NOT C1). Faults: 001, 002 (R-I), 003 (R-I), 004 (R-I), 005.
 
-9. **CancelDelivery** (RAC-OP-09) — `VfsClient::cancel_handle`
-   (`client.rs:588`) → `CancelHandleRequest{delivery_id}` (`ipc.rs:1141`)
-   → `handle_cancel_handle` (`server.rs:4984`; state transitions
-   `server.rs:1799/1813`). Terminal `Cancelled` record persists;
-   Move-mode source handle activation restored. Snapshot D3-IF-005/006/007.
+9. **CancelDelivery** (RAC-OP-09, RAC-TX-01) — `handle_cancel_handle` →
+   `cancel_handle_delivery` (Copy path server.rs:3062-3157) →
+   `cancel_moved_handle` (Move path server.rs:3198-3264). **Separate
+   transaction rows:** Copy = driver close + target open-file removal +
+   delegation removal + delivery cancellation (4 commits); Move = driver
+   close + target open-file removal + terminal delivery transition
+   (3 commits). **C3 for BOTH modes** — NOT C1 (multiple independent live
+   resources; no source-backed atomicity primitive exists; a future
+   primitive would itself be marked REQUIRES-INSTRUMENTATION). Second
+   cancel surfaces NotFound-class as a natural outcome, not a violation.
+   Faults: 001, 002 (R-I), 003 (R-I), 004 (R-I), 005.
 
-10. **BindProcessContext** (RAC-OP-10) — `security::bind_process_context`
-    (`security.rs:694`; rebind `security.rs:716`). `NotFound` is a model
-    outcome; duplicate bind (`AlreadyExists`) is CONTRACT-VIOLATION —
-    rebinding uses the explicit rebind path. Snapshot D3-IF-008.
+10. **BindProcessContext** (RAC-OP-10) — `ProcessSecurityMap::bind_process_context`
+    (security.rs:694-715; rebind :716-734). `NotFound`-class for unknown
+    context; duplicate bind is CONTRACT-VIOLATION (model binds once). C1.
+    Faults: 001, 005 (004 collapses into 005).
 
-11. **SetProcessCreds** (RAC-OP-11) —
-    `VfsServer::update_process_credentials`. Idempotent overwrite:
-    repeated identical sets compare equal (model arm returns
-    NotFound/Success). Snapshot D3-IF-008.
+11. **SetProcessCreds** (RAC-OP-11) — `VfsServer::update_process_credentials`
+    (server.rs:2240-2246; bind :2231-2237 when establishing). Idempotent
+    overwrite. C1. Faults: 001, 005 (004 collapses into 005).
 
-12. **RevokeContextEpoch** (RAC-OP-12) — `security::bump_epoch`
-    (`security.rs:623`; read via `current_epoch` `security.rs:646`).
-    Post-revoke live epoch MUST equal the model `context_epochs` value
-    (D3-IF-009). Non-idempotent: replay increments again →
-    CONTRACT-VIOLATION. Stale-holder observation follows RAC-ACT-04 /
-    D4-IF-003 (catalogue named, not invented).
+12. **RevokeContextEpoch** (RAC-OP-12) — `VfsServer::revoke_security_context`
+    (server.rs:2386-2393) → `bump_epoch` (security.rs:623-639; read via
+    :646). Post-revoke epoch MUST equal the model value (D4-IF-003; stale
+    catalogue BLOCKED-ON-D4). Not idempotent (replay → CONTRACT-VIOLATION).
+    C1; no epoch restore in the public API (REQUIRES-INSTRUMENTATION).
+    Faults: 001, 005 (004 collapses into 005).
 
 ## Structural guarantees (verifier-checked)
 
-- all 12 model operations present, none extra (check C1);
-- the three mapped opcodes (OfferHandle, ClaimHandle, CancelHandle) plus
-  the 15 policy-table opcodes cover all 18 live opcodes exactly (C2);
-- every row carries commit/rollback and fault classifications (C5);
-- every snapshot/id dependency resolves to a D3-IF/D4-IF interface row
-  (C8/C9); all cited source paths/lines exist at the pinned commits (C11).
+- all 12 operations present, none extra (C1); 12/12 live entry points
+  exact from SOURCE-SURFACE (C18); no `#[cfg(test)]` method presented as
+  production (C18);
+- 18/18 opcodes covered (C2); 40/40 errors exactly once (C3); 12/12
+  outcomes covered (C4);
+- fault sets equal across all four surfaces (C17); canonical labels exact
+  (C17); replay markers source-backed and consistently classified (C19);
+- transaction classifications match ordered writes, mode rows present,
+  multi-resource rows never C1 (C20);
+- cleanup semantics source-exact (C21); critical symbol references
+  verified by span identity from SOURCE-SURFACE (C22).

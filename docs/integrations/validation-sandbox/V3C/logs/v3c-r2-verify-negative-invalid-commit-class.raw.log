@@ -1,0 +1,23 @@
+PASS C12 0 schema violations: []
+FAIL C13 1 domain violations: ["ROLLBACK-COMMIT-POINTS.tsv SetProcessCreds: base of commit_classification='C4-BOGUS-CLASS' not in ['C1-SINGLE-MUTATION-ATOMIC', 'C2-MULTI-MUTATION-COMMIT-AT-RETURN', 'C3-PAIRED-MUTATION-WITH-ROLLBACK']"]
+PASS C1 model=12 mapped=12 missing=[] extra=[]
+PASS C2 union=18 missing=[] disjoint=True delivery_individual=True
+PASS C3 src_errors=40 rows=40 dupes=[] missing=[]
+PASS C4 outcomes=12 covered=12 missing=[]
+FAIL C5 rollback_exact_enum=11 fault_covered=12 op_fault_cells_ok=True
+PASS C6 rules=46 bad_pattern=[] dupes=[]
+PASS C7 placeholder_hits=[] total=0
+PASS C8 d3_refs=10 defined=10 unresolved=[]
+PASS C9 d4_refs=10 defined=10 unresolved=[]
+PASS C10 md_missing_rules=[] md_missing_ops=[]
+PASS C11 checked=43 bad=[] total_bad=0
+PASS C14 0 cross-table violations: []
+PASS C15 0 provenance violations: []
+PASS C16 0 after-admission violations: []
+PASS C17 0 fault-binding violations: []
+PASS C18 0 entry-point violations: []
+PASS C19 0 replay violations: []
+PASS C20 0 transaction violations: []
+PASS C21 0 cleanup violations: []
+PASS C22 0 source-reference violations: []
+verdict: FAIL (20/22 checks) [mutation=invalid-commit-class]

@@ -66,11 +66,34 @@ classifications above.
 `PermissionDenied`. The two are never conflated; the full stale-error
 catalogue for other scopes is the named D4 requirement D4-IF-003.
 
-## Replay/idempotency errors (RAC-OUT-05)
+## Replay/idempotency errors (RAC-OUT-05, corrected in V3C.R2)
 
 `AlreadyExists` and `Busy` carry explicit per-scope replay semantics
 (legitimate model outcome where the model arm admits it; CONTRACT-
-VIOLATION where a serialized model schedule cannot produce the collision).
+VIOLATION where a serialized model schedule cannot produce the
+collision). Transport replay vs semantic re-execution is distinguished
+exactly (RAC-REPLAY-01): offer with same (source_pid, request_id,
+identical payload) returns the existing delivery_id with no second
+mutation (find_offer, server.rs:2675-2683 Copy / 2858-2866 Move); same
+request_id with a different payload is InternalError / CONTRACT-VIOLATION;
+a new request_id is a new operation. A terminal Claimed record replayed
+by the correct target returns the existing ClaimedHandleInfo via
+replay_claimed_handle (server.rs:3295-3366) — IDEMPOTENT, NOT a contract
+violation; wrong target → NotFound; inconsistent terminal cross-links →
+InternalError / FATAL-INFRASTRUCTURE. A second CancelDelivery surfaces
+NotFound-class as a natural live outcome, not a violation.
+
+## CleanupProcess mapping (RAC-CLN-01)
+
+The live body (server.rs:3671-3778) returns Ok(CleanupReport) and
+produces NO ProcessNotBound and NO InternalError returns. Frozen policy:
+complete-success precondition — failed_delivery_cancellations MUST be 0
+under conforming model state (nonzero → FATAL-INFRASTRUCTURE via the
+early-return barrier); cleanup of an unknown pid is a no-op Success with
+a zero-count report and unbound flags false. CleanupReport fields are
+NOT wholly ignored: failed_delivery_cancellations COMPARE==0,
+namespace_unbound/security_unbound COMPARE vs the model expectation,
+successful removal counts NORMALIZE vs the pre/post snapshot delta.
 
 Verifier check C3 asserts all 40 variants exactly once; C4 asserts all 12
 model outcomes covered.

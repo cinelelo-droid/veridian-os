@@ -1,0 +1,1 @@
+python3 tools/extract-sources.py --target-repo /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-worktree --target-commit 7d459be6b6fc12d21cf55dab697d3dff1cd805b2 --source-repo /mnt/c/Users/leo1l/veridian-validation-v7.3r7-authoritative --source-commit e2cf8307c5d952d06d2a2f751511cf4a827b1779 --out SOURCE-SURFACE.json
