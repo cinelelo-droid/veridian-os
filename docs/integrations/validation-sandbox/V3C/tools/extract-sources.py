@@ -1,0 +1,193 @@
+#!/usr/bin/env python3
+"""V3C source fact extractor.
+
+Extracts the exact live-VFS and model surfaces the D2 contract must cover,
+at pinned commits (via git show). Emits sources.json consumed when authoring
+the contract tables and by tools/verify-d2-contract.py (for the
+source-path/line existence checks). No paths/commits hardcoded.
+
+Extracts:
+  * all 40 VfsError variants (name, value, line)
+  * all per-opcode request/response structs with every pub field
+  * all 18 VfsServer handle_* entry points (name, line, signature)
+  * the 12 model VfsOperation reference arms with the VfsOutcome set each
+    arm can return
+  * administrative live entry points (cleanup_process, create_context*,
+    bind/update/unbind_process_credentials, revoke_security_context,
+    bump_epoch, register_handle_as_fd, bind_process/unbind_process)
+"""
+import argparse, json, re, subprocess, sys
+
+def show(cwd, commit, path):
+    r = subprocess.run(["/usr/bin/git", "-C", cwd, "show", f"{commit}:{path}"],
+                       capture_output=True, check=True)
+    return r.stdout.decode("utf-8", "replace")
+
+def struct_at(text, line_no):
+    """Return (name, fields[(name,type,line)]) for the struct starting near line_no."""
+    lines = text.splitlines()
+    i = line_no - 1
+    m = re.match(r"pub struct ([A-Za-z0-9_]+)", lines[i])
+    if not m:
+        return None, []
+    name = m.group(1)
+    fields = []
+    j = i + 1
+    while j < len(lines) and not lines[j].startswith("}"):
+        fm = re.match(r"\s*pub(?:\(crate\))?\s+([A-Za-z0-9_]+)\s*:\s*(.+?),?\s*$", lines[j])
+        if fm:
+            fields.append([fm.group(1), fm.group(2).strip(), j + 1])
+        j += 1
+    return name, fields
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--target-repo", required=True)
+    ap.add_argument("--target-commit", required=True)
+    ap.add_argument("--source-repo", required=True)
+    ap.add_argument("--source-commit", required=True)
+    ap.add_argument("--out", required=True)
+    args = ap.parse_args()
+    T, S = args.target_repo, args.source_repo
+    TC, SC = args.target_commit, args.source_commit
+    VP = "crates/veridian-vfs-core/src"
+    MV = "crates/veridian-vfs-model/src"
+    out = {"target_commit": TC, "source_commit": SC}
+
+    # ---- errors ----
+    err = show(T, TC, f"{VP}/error.rs")
+    elines = err.splitlines()
+    m = re.search(r"pub enum VfsError \{", err)
+    start = err[:m.start()].count("\n") + 1
+    errors = []
+    for i in range(start, len(elines)):
+        em = re.match(r"\s+([A-Za-z0-9_]+) = (-?\d+),", elines[i])
+        if em:
+            errors.append({"name": em.group(1), "value": int(em.group(2)), "line": i + 1})
+        if elines[i].startswith("}"):
+            break
+    out["errors"] = errors
+
+    # ---- ipc structs ----
+    ipc = show(T, TC, f"{VP}/ipc.rs")
+    ipc_lines = ipc.splitlines()
+    structs = {}
+    for i, ln in enumerate(ipc_lines, 1):
+        sm = re.match(r"pub struct ([A-Za-z0-9_]+(Request|Response|Header))", ln)
+        if sm:
+            name, fields = struct_at(ipc, i)
+            structs[name] = {"line": i, "fields": fields}
+    out["ipc_structs"] = structs
+
+    # ---- opcodes ----
+    m = re.search(r"pub enum VfsOpcode \{(.*?)\n\}", ipc, re.S)
+    opc = dict(re.findall(r"([A-Za-z0-9_]+)\s*=\s*(\d+),", m.group(1)))
+    out["opcodes"] = {k: int(v) for k, v in opc.items()}
+
+    # ---- server handlers ----
+    srv = show(T, TC, f"{VP}/server.rs")
+    srv_lines = srv.splitlines()
+    handlers = {}
+    for i, ln in enumerate(srv_lines, 1):
+        hm = re.match(r"\s+pub fn (handle_[a-z_]+)\((.*)$", ln)
+        if hm:
+            sig = ln.strip()
+            j = i
+            while "->" not in sig and j < len(srv_lines):
+                sig += " " + srv_lines[j].strip(); j += 1
+            handlers[hm.group(1)] = {"line": i, "signature": re.sub(r"\s+", " ", sig)}
+    out["handlers"] = handlers
+    # per-handler VfsError usage (body = handler line .. next top-level item)
+    handler_errors = {}
+    hlines = sorted(h["line"] for h in handlers.values())
+    for name, h in handlers.items():
+        st = h["line"]
+        nxt = min([x for x in hlines if x > st] + [len(srv_lines) + 1])
+        body = "\n".join(srv_lines[st - 1:nxt - 1])
+        handler_errors[name] = sorted(set(re.findall(r"VfsError::([A-Za-z0-9_]+)", body)))
+    out["handler_errors"] = handler_errors
+    admin = {}
+    for pat in ["cleanup_process", "bind_process_credentials", "update_process_credentials",
+                "unbind_process_credentials", "resolve_credentials", "resolve_security_context",
+                "revoke_security_context", "remove_security_context", "revoke_process_context",
+                "bind_process", "unbind_process"]:
+        for i, ln in enumerate(srv_lines, 1):
+            if re.match(rf"\s+pub fn {pat}\(", ln):
+                admin[pat] = i
+                break
+    sec = show(T, TC, f"{VP}/security.rs")
+    sec_lines = sec.splitlines()
+    for pat in ["create_context", "create_shared_context", "create_private_context",
+                "update_context", "resolve_context", "bump_epoch", "current_epoch",
+                "bind_process_context", "rebind_process_context", "unbind_process_context",
+                "resolve_process_context"]:
+        for i, ln in enumerate(sec_lines, 1):
+            if re.match(rf"\s+pub fn {pat}\(", ln):
+                admin[f"security::{pat}"] = i
+                break
+    client = show(T, TC, f"{VP}/client.rs")
+    client_lines = client.splitlines()
+    for pat in ["register_handle_as_fd", "offer_handle", "offer_handle_move",
+                "recover_handle_move_offer", "claim_handle", "cancel_handle",
+                "observe_handle_move", "set_next_request_id"]:
+        for i, ln in enumerate(client_lines, 1):
+            if re.match(rf"\s+pub fn {pat}\(", ln) and pat not in ("offer_handle",) or \
+               (pat == "offer_handle" and re.match(r"\s+pub fn offer_handle\(", ln)):
+                admin[f"client::{pat}"] = i
+                break
+    out["admin_entry_points"] = admin
+    cr_line = None
+    for i, ln in enumerate(srv_lines, 1):
+        if re.match(r"pub struct CleanupReport", ln):
+            cr_line = i
+            break
+    out["cleanup_report"] = {"line": cr_line, "fields": struct_at(srv, cr_line)[1] if cr_line else []}
+
+    # ---- model reference arms (inside reference_transition only) ----
+    ref = show(S, SC, f"{MV}/reference.rs")
+    ref_lines = ref.splitlines()
+    fn_start = next(i for i, ln in enumerate(ref_lines, 1)
+                    if ln.startswith("pub fn reference_transition"))
+    fn_end = next((i for i, ln in enumerate(ref_lines[fn_start:], fn_start + 1)
+                   if ln.startswith("pub fn ") or ln.startswith("#[cfg(test)]")
+                   or ln.startswith("impl ") or ln.startswith("pub struct ")),
+                  len(ref_lines))
+    arms = {}
+    arm_starts = []
+    seen_names = set()
+    for i, ln in enumerate(ref_lines, 1):
+        if fn_start <= i < fn_end:
+            am = re.match(r"\s+VfsOperation::([A-Za-z0-9_]+)", ln)
+            if am and am.group(1) not in seen_names:
+                arm_starts.append((am.group(1), i))
+                seen_names.add(am.group(1))
+    for idx, (name, st) in enumerate(arm_starts):
+        en = arm_starts[idx + 1][1] - 1 if idx + 1 < len(arm_starts) else fn_end
+        body = "\n".join(ref_lines[st - 1:en])
+        outcomes = sorted(set(re.findall(r"VfsOutcome::([A-Za-z0-9_]+)", body)))
+        arms[name] = {"start": st, "end": en, "outcomes": outcomes}
+    out["model_arms"] = arms
+
+    # ---- model outcomes / operations lists ----
+    ops = show(S, SC, f"{MV}/operations.rs")
+    m = re.search(r"pub enum VfsOutcome \{(.*?)\n\}", ops, re.S)
+    out["model_outcomes"] = re.findall(r"^\s*([A-Za-z0-9_]+)", m.group(1), re.M)
+    m = re.search(r"pub enum VfsOperation \{(.*?)\n\}", ops, re.S)
+    body = m.group(1)
+    names = re.findall(r"^\s*([A-Za-z0-9_]+)\s*(?:\(|\{|,)", body, re.M)
+    out["model_operations"] = sorted(set(names))
+
+    json.dump(out, open(args.out, "w"), indent=2)
+    print("errors:", len(errors))
+    print("ipc structs:", len(structs))
+    print("opcodes:", len(out["opcodes"]))
+    print("handlers:", len(handlers))
+    print("admin entry points:", len(admin))
+    print("model arms:", len(arms))
+    print("model outcomes:", len(out["model_outcomes"]))
+    print("model operations:", len(out["model_operations"]))
+    for name, a in sorted(arms.items()):
+        print(f"  {name}: {a['outcomes']}")
+
+if __name__ == "__main__":
+    main()

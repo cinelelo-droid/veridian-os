@@ -1,0 +1,66 @@
+# Ignored-Field Policy (normative companion to IGNORED-FIELDS.tsv)
+
+Governing rules: RAC-IGN-01, RAC-IGN-02. Machine-readable twin:
+`IGNORED-FIELDS.tsv` (17 classified fields). An empty default list is the
+starting state; this contracted list is exhaustive — any unlisted
+exclusion is a contract violation (verifier check C9 logic in RAC-IGN-01).
+
+## Classifications (six)
+
+- **COMPARE** — field is compared (possibly against a deterministic
+  expectation); never excluded.
+- **NORMALIZE** — field is compared after deterministic normalization
+  (e.g. request_id against the seeded sequence).
+- **IGNORE-WITH-PROOF** — excluded with mandatory rationale,
+  cannot-affect-later-behavior proof, verification obligation and source
+  evidence.
+- **FORBIDDEN** — the field/internal MUST NOT be inspected or used as a
+  comparison medium at all.
+- **D3-DEPENDENT** — resolvable only through a named D3-IF interface.
+- **D4-DEPENDENT** — resolvable only through a named D4-IF interface.
+
+## COMPARE-zero reserved fields (RAC-IGN-02)
+
+Reserved wire fields are zero-filled and compared as zero; they are never
+ignored on the wire because the live side validates them
+(`InvalidReservedField`, error.rs:114): `OfferHandleRequest.reserved`
+(ipc.rs:1110), `ClaimHandleResponse.reserved` (ipc.rs:1136),
+`ObserveHandleMoveResponse.reserved0/1` (ipc.rs:1167-1168),
+`AcknowledgeHandleMoveRequest.reserved0/1` (ipc.rs:1178-1179). Also
+COMPARE: `ClaimHandleResponse.flags` (mode-derived constant),
+`VfsMessageHeader.payload_size` (type constant),
+`HandleDeliveryRecord.offer_request_id` (deterministic echo).
+
+## NORMALIZE
+
+`VfsMessageHeader.request_id` — compared against the seeded deterministic
+expectation (D4-IF-007), not against a prior live value.
+
+## IGNORE-WITH-PROOF (each with proof + verification)
+
+- **CleanupReport counts** (server.rs:994) — semantically redundant:
+  every count equals a pre/post snapshot delta already compared via
+  D3-IF-002; pure return value consumed by no later transition;
+  cross-check obligation IF-11.
+
+## FORBIDDEN
+
+- **SecurityContextMap.next_id** internal counter (security.rs:512) —
+  observable effects fully covered by D4-IF-002/005 mappings; direct
+  inspection couples the adapter to live internals.
+- **fd-table slot indices** — positional indexing prohibited; only
+  D4-IF-006 FileDescriptor values exist in adapter state.
+- **wall-clock/timestamp fields** — none exist (no_std, empty dependency
+  set); future timestamps forbidden by RAC-DET-01.
+- **trace SnapshotDto fields** (schema.rs:45) — a generic trace DTO, NOT
+  a normalized snapshot (V3B D3 audit); forbidden as a comparison medium.
+
+## D4-DEPENDENT (named, not invented)
+
+- **model InsertHandle.object (u64)** — D4-IF-010 (no live counterpart
+  class); ignored with proof that no live entry point consumes it
+  (register_handle_as_fd takes no object parameter) until D4 resolves the
+  class.
+- **raw VfsHandle u64 cross-side equality** — via D4-IF-004 mapping,
+  never raw equality (no-cast rule).
+- **raw ProcessId u64 cross-side equality** — via D4-IF-001 mapping.
