@@ -1,0 +1,3 @@
+field	fresh_output	authority_basis	authority_class	current_status	classification	decision
+live_operation_symbols	absent	not direct source fact; deterministic aggregate of operation-binding live_symbols plus source spans	contract-derived catalogue	hand-authored in daaf26f JSON; current extractor emits no field	MISSING-EXTRACTOR-FEATURE	RB1 may define a deterministic source-bound derivation; RB0 must not add it
+schema_version	absent	not source-derived	schema metadata	hand-authored schema marker in committed JSON	SCHEMA-METADATA	RB1 may version the generator format explicitly; RB0 must not add it

@@ -1,0 +1,1 @@
+git diff --check; git add V3C-RB0; git diff --cached --check; git commit

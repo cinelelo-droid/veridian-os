@@ -1,0 +1,6 @@
+git worktree add -b validation-plane-b-rb0 <rb0-worktree> daaf26f0ff964c9b1fd6b979a09123d849dbddf9
+python3 tools/rb0_audit.py --target-repo <7d459> --source-repo <e2cf> --vfs-repo <c040>
+git diff --check
+git diff --cached --check
+git commit -m "docs(validation): decide V3C source re-baseline"
+git diff --binary --full-index daaf26f0ff964c9b1fd6b979a09123d849dbddf9 HEAD

@@ -1,0 +1,1 @@
+semantic keyed JSON diff of committed and regenerated SOURCE-SURFACE

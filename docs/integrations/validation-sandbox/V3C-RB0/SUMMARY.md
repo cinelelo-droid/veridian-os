@@ -1,0 +1,3 @@
+# V3C-RB0 summary
+
+V3C-RB0 independently reproduced the divergence from the exact pinned checkpoints. The fresh output SHA is `6137d06f8ed3728604cab19c606142d61200fb75a567c28850ae63627aa753b8`; committed SHA is `8d060b6cf55a5b3667b54a3beb0b086466e2e76d2941906a31dc96a281e9aaf6`. Independent counts are committed entry_points=27, regenerated entry_points=39; the initial brief direction was reversed by the files. Twelve regenerated-only source-backed helper rows are catalogued separately from the 27 transaction entry points. Twelve live-symbol anchors differ: 6 line drift and 6 wrong-checkpoint signatures. Decision: **REBASELINE-REQUIRED**. No V3C contract or source code was changed; only V3C-RB1 source-bound contract rewrite is authorized next.

@@ -1,0 +1,19 @@
+scope_item	reason	phase	rb0_action
+SOURCE-SURFACE.json	rewrite source-bound fields and split entry-point roles	V3C-RB1	LISTED-ONLY; NOT MODIFIED IN RB0
+SOURCE-SURFACE.sha256	recompute after source surface rewrite	V3C-RB1	LISTED-ONLY; NOT MODIFIED IN RB0
+tools/extract-sources.py	define deterministic live-symbol/schema emission	V3C-RB1	LISTED-ONLY; NOT MODIFIED IN RB0
+tools/entry-points-data.py	encode source/contract role metadata	V3C-RB1	LISTED-ONLY; NOT MODIFIED IN RB0
+LIVE-ENTRY-POINT-SURFACE.md/tsv	re-anchor live and transaction rows	V3C-RB1	LISTED-ONLY; NOT MODIFIED IN RB0
+COMPOSED-OPERATION-SURFACE.md/tsv	revisit composed helper membership	V3C-RB1	LISTED-ONLY; NOT MODIFIED IN RB0
+OPERATION-MAPPING.md/tsv	reconcile operation-to-source mapping	V3C-RB1	LISTED-ONLY; NOT MODIFIED IN RB0
+REAL-VFS-ADAPTER-CONTRACT.md/tsv	revalidate normative live surface	V3C-RB1	LISTED-ONLY; NOT MODIFIED IN RB0
+OUTCOME-ERROR-MAPPING.md/tsv	revalidate outcome/error ownership	V3C-RB1	LISTED-ONLY; NOT MODIFIED IN RB0
+OPERATION-FAULT-BINDING.md/tsv	revalidate fault cells	V3C-RB1	LISTED-ONLY; NOT MODIFIED IN RB0
+OPERATION-TRANSACTION-SURFACE.md/tsv	revalidate ordered writes and commit resources	V3C-RB1	LISTED-ONLY; NOT MODIFIED IN RB0
+REPLAY-CLASSIFICATION.md/tsv	revalidate replay signatures and branches	V3C-RB1	LISTED-ONLY; NOT MODIFIED IN RB0
+D3 required interfaces	recompute D3 dependencies from source-bound contract	V3C-RB1	LISTED-ONLY; NOT MODIFIED IN RB0
+D4 required interfaces	recompute D4 dependencies from source-bound contract	V3C-RB1	LISTED-ONLY; NOT MODIFIED IN RB0
+CONTRACT-SCHEMAS.json	revalidate schema and field authority	V3C-RB1	LISTED-ONLY; NOT MODIFIED IN RB0
+tools/verify-d2-contract.py	update integrity checks only after contract rewrite	V3C-RB1	LISTED-ONLY; NOT MODIFIED IN RB0
+negative controls	rebuild controls for new source tree and roles	V3C-RB1	LISTED-ONLY; NOT MODIFIED IN RB0
+D2-CONTRACT-DECISION.md/tsv and SUMMARY.md	update decision after RB1	V3C-RB1	LISTED-ONLY; NOT MODIFIED IN RB0
