@@ -6,44 +6,44 @@ Governing rules: RAC-OUT-01..RAC-OUT-05. Machine-readable twin:
 
 ## Classification vocabulary (exactly five)
 
-1. **MODEL-OUTCOME** — maps to exactly one model `VfsOutcome` variant in
+1. **MODEL-OUTCOME** â€” maps to exactly one model `VfsOutcome` variant in
    the stated operation scope.
-2. **CONTRACT-VIOLATION** — cannot be produced by a conforming model
+2. **CONTRACT-VIOLATION** â€” cannot be produced by a conforming model
    sequence; occurrence fails the differential run as an adapter/
    sequencing defect.
-3. **IGNORED-NONDETERMINISTIC-TRANSPORT** — transport-level class excluded
+3. **IGNORED-NONDETERMINISTIC-TRANSPORT** â€” transport-level class excluded
    from semantic comparison; asserted never to occur under the contracted
    in-process transport (a future real-transport phase must reclassify).
-4. **UNREACHABLE** — impossible under stated preconditions (e.g. forbidden
+4. **UNREACHABLE** â€” impossible under stated preconditions (e.g. forbidden
    file opcodes); asserted never to appear.
-5. **FATAL-INFRASTRUCTURE** — SUT-internal or scenario-bound failure that
+5. **FATAL-INFRASTRUCTURE** â€” SUT-internal or scenario-bound failure that
    aborts the run without being compared as a semantic result.
 
 No catch-all "other" classification exists (RAC-OUT-01).
 
 ## MODEL-OUTCOME rows (scope-qualified)
 
-- `NotFound` (−1) → NotFound in the eight model arms that return it
+- `NotFound` (âˆ’1) â†’ NotFound in the eight model arms that return it
   (InsertHandle, OfferCopy/Move, ClaimDelivery, CancelDelivery,
   BindProcessContext, SetProcessCreds, RevokeContextEpoch).
-- `PermissionDenied` (−2) → PermissionDenied (rights/ownership scopes).
-- `AlreadyExists` (−3) → AlreadyExists at InsertHandle and OfferMove;
+- `PermissionDenied` (âˆ’2) â†’ PermissionDenied (rights/ownership scopes).
+- `AlreadyExists` (âˆ’3) â†’ AlreadyExists at InsertHandle and OfferMove;
   CONTRACT-VIOLATION elsewhere.
-- `BadHandle` (−17) → BadHandle at offer scopes; CONTRACT-VIOLATION at
+- `BadHandle` (âˆ’17) â†’ BadHandle at offer scopes; CONTRACT-VIOLATION at
   claim scope.
-- `TooManyOpenFilesGlobal` (−38) → TooManyOpenFilesGlobal (both sides
+- `TooManyOpenFilesGlobal` (âˆ’38) â†’ TooManyOpenFilesGlobal (both sides
   share the VFS_MAX_HANDLE_DELIVERIES = 128 boundary).
-- `InternalError` (−99) → InternalError at offer scopes (model arms
+- `InternalError` (âˆ’99) â†’ InternalError at offer scopes (model arms
   include it); FATAL-INFRASTRUCTURE elsewhere.
-- `Busy` (−42) → Busy at RemoveSecurityContext; CONTRACT-VIOLATION at
+- `Busy` (âˆ’42) â†’ Busy at RemoveSecurityContext; CONTRACT-VIOLATION at
   delivery two-phase collisions (RAC-OUT-05).
-- `ProcessNotBound` (−39) → Success at CleanupProcess (idempotent
+- `ProcessNotBound` (âˆ’39) â†’ Success at CleanupProcess (idempotent
   cleanup); NotFound in process-requiring operation scopes.
-- `Revoked` (−43) → Revoked at ClaimDelivery after RevokeContextEpoch
+- `Revoked` (âˆ’43) â†’ Revoked at ClaimDelivery after RevokeContextEpoch
   (RAC-OUT-04: distinguished from PermissionDenied).
-- Success forms: header-only ok → Success; `OfferHandleResponse` →
-  DeliveryCreated; `ClaimHandleResponse` → HandleClaimed; administrative
-  Ok payloads → Success; file-operation responses → UNREACHABLE.
+- Success forms: header-only ok â†’ Success; `OfferHandleResponse` â†’
+  DeliveryCreated; `ClaimHandleResponse` â†’ HandleClaimed; administrative
+  Ok payloads â†’ Success; file-operation responses â†’ UNREACHABLE.
 
 ## Unused model outcome
 
@@ -66,7 +66,7 @@ classifications above.
 `PermissionDenied`. The two are never conflated; the full stale-error
 catalogue for other scopes is the named D4 requirement D4-IF-003.
 
-## Replay/idempotency errors (RAC-OUT-05, corrected in V3C.R2)
+## Replay/idempotency errors (RAC-OUT-05, corrected in V3C.R3)
 
 `AlreadyExists` and `Busy` carry explicit per-scope replay semantics
 (legitimate model outcome where the model arm admits it; CONTRACT-
@@ -78,8 +78,8 @@ mutation (find_offer, server.rs:2675-2683 Copy / 2858-2866 Move); same
 request_id with a different payload is InternalError / CONTRACT-VIOLATION;
 a new request_id is a new operation. A terminal Claimed record replayed
 by the correct target returns the existing ClaimedHandleInfo via
-replay_claimed_handle (server.rs:3295-3366) — IDEMPOTENT, NOT a contract
-violation; wrong target → NotFound; inconsistent terminal cross-links →
+replay_claimed_handle (server.rs:3295-3366) â€” IDEMPOTENT, NOT a contract
+violation; wrong target â†’ NotFound; inconsistent terminal cross-links â†’
 InternalError / FATAL-INFRASTRUCTURE. A second CancelDelivery surfaces
 NotFound-class as a natural live outcome, not a violation.
 
@@ -87,8 +87,8 @@ NotFound-class as a natural live outcome, not a violation.
 
 The live body (server.rs:3671-3778) returns Ok(CleanupReport) and
 produces NO ProcessNotBound and NO InternalError returns. Frozen policy:
-complete-success precondition — failed_delivery_cancellations MUST be 0
-under conforming model state (nonzero → FATAL-INFRASTRUCTURE via the
+complete-success precondition â€” failed_delivery_cancellations MUST be 0
+under conforming model state (nonero â†’ FATAL-INFRASTRUCTURE via the
 early-return barrier); cleanup of an unknown pid is a no-op Success with
 a zero-count report and unbound flags false. CleanupReport fields are
 NOT wholly ignored: failed_delivery_cancellations COMPARE==0,

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""V3C D2 contract completeness verifier (V3C.R1 strict edition).
+"""V3C D2 contract completeness verifier (V3C.R3 strict edition).
 
 Schema-driven strict verification of the frozen V3C contract tables.
 Consumes CONTRACT-SCHEMAS.json and the committed SOURCE-SURFACE.json
@@ -32,12 +32,19 @@ Checks:
       match the expected pinned surfaces
   C16 after-admission fault semantics: FP-VFS-002 expected outcome is
       INJECTED-FAULT-NO-MUTATION and names no natural admission failure
+  C23-C32 exact R3 operation bindings, lifecycle, replay, cancellation,
+      D3/D4 observation, and source-catalogue integrity
 
-Negative controls (--mutate, 16): missing-op, missing-opcode,
+Negative controls (--mutate, 32): missing-op, missing-opcode,
 missing-error, dup-rule, bad-d3-dep, bad-d4-dep, forbidden-tbd,
 short-actor-row, long-rollback-row, short-fault-row, blank-verification,
 invalid-commit-class, unknown-op-in-fault, missing-terminal-class,
-bad-surface-commit, fp002-contradiction.
+bad-surface-commit, fp002-contradiction, fake-bind-symbol,
+direct-bind-notfound, missing-private-mode, shared-perpid-creds,
+server-only-insert, object-ignored-conflict, request-id-setter-production,
+move-cancel-cleanup-persist, claim-omits-copy-delete,
+move-ack-omits-dual-delete, cancel-permission-denied, empty-source-match,
+signature-ellipsis.
 """
 import argparse, hashlib, json, re, subprocess, sys
 
@@ -305,6 +312,14 @@ def main():
                 c15.append(f"{key} count {len(surface.get(key, []))} != {want}")
         if not surface.get("admin_entry_points"):
             c15.append("admin_entry_points empty")
+        for label, repo, commit in (("target", args.target_repo, args.target_commit),
+                                    ("source", args.source_repo, args.source_commit),
+                                    ("canonical source-freeze", args.source_repo,
+                                     "c04034e238a4b1acb800988eaacff9fd91543059")):
+            chk = subprocess.run(["/usr/bin/git", "-C", repo, "cat-file", "-e", f"{commit}^{{commit}}"],
+                                 capture_output=True)
+            if chk.returncode != 0:
+                c15.append(f"{label} commit object missing: {commit}")
     check("C15", not c15, f"{len(c15)} provenance violations: {c15[:4]}")
 
     # ---------- C16 after-admission fault semantics ----------
@@ -551,6 +566,230 @@ def main():
         if "512-520" in text:
             c22.append(f"{name}: stale delivery-allocation reference security.rs:512-520")
     check("C22", not c22, f"{len(c22)} source-reference violations: {c22[:4]}")
+
+    # ---------- C23 exact model-operation/source binding ----------
+    c23 = []
+    bindings = surface.get("operation_bindings", []) if not surface_errs else []
+    catalog = {e.get("symbol"): e for e in surface.get("live_operation_symbols", [])}
+    if len(bindings) != 12:
+        c23.append(f"operation_bindings count {len(bindings)} != 12")
+    bnames = [b.get("model_operation") for b in bindings]
+    if set(bnames) != model_ops or len(bnames) != len(set(bnames)):
+        c23.append(f"binding operation set mismatch: missing={sorted(model_ops-set(bnames))} extra={sorted(set(bnames)-model_ops)}")
+    for b in bindings:
+        kind = b.get("mapping_kind")
+        sig = b.get("signature", "")
+        syms = b.get("live_symbols", [])
+        if kind not in {"DIRECT", "COMPOSED", "FUTURE"}:
+            c23.append(f"{b.get('model_operation')}: invalid mapping_kind {kind!r}")
+        if "..." in sig or "VfsResult<...>" in sig:
+            c23.append(f"{b.get('model_operation')}: signature contains placeholder")
+        if kind == "DIRECT" and not syms:
+            c23.append(f"{b.get('model_operation')}: direct binding has no live symbol")
+        if kind == "COMPOSED" and not syms:
+            c23.append(f"{b.get('model_operation')}: composed binding has no live symbols")
+        if kind == "FUTURE" and (syms or not b.get("future_surface")):
+            c23.append(f"{b.get('model_operation')}: future binding has live symbols or no future surface")
+        for sym in syms:
+            if sym not in catalog:
+                c23.append(f"{b.get('model_operation')}: source symbol {sym} has no exact catalog entry")
+        if kind == "DIRECT" and syms and syms[0] in catalog:
+            if sig != catalog[syms[0]].get("signature"):
+                c23.append(f"{b.get('model_operation')}: direct signature does not equal catalog signature")
+    check("C23", not c23, f"{len(c23)} operation/source binding violations: {c23[:4]}")
+
+    # ---------- C24 BindProcessContext composed semantics ----------
+    c24 = []
+    bind_b = next((b for b in bindings if b.get("model_operation") == "BindProcessContext"), None)
+    bind_steps = [r for r in tables["COMPOSED-OPERATION-SURFACE.tsv"]
+                  if r.get("model_operation") == "BindProcessContext"]
+    bind_op = op_by.get("BindProcessContext", {})
+    if not bind_b or bind_b.get("mapping_kind") != "COMPOSED":
+        c24.append("BindProcessContext is not exactly one COMPOSED binding")
+    if [int(r["step_ordinal"]) for r in bind_steps] != list(range(1, 8)):
+        c24.append("BindProcessContext composed steps are not ordered 1..7")
+    required_bind_symbols = {
+        "VfsServer::process_namespaces", "ProcessNamespaceMap::contains_process",
+        "VfsServer::process_security", "ProcessSecurityMap::context_table",
+        "SecurityContextTable::resolve_context", "ProcessSecurityBindingTable::resolve_process_context",
+        "VfsServer::process_security_mut", "ProcessSecurityMap::binding_table_mut",
+        "ProcessSecurityBindingTable::bind_process_context"}
+    if not required_bind_symbols.issubset(set(bind_b.get("live_symbols", []))):
+        c24.append("BindProcessContext source symbol composition is incomplete")
+    step_text = " ".join(" ".join(r.values()) for r in bind_steps)
+    for marker in ("contains_process", "resolve_context", "resolve_process_context", "bind_process_context", "precheck", "duplicate"):
+        if marker.lower() not in step_text.lower():
+            c24.append(f"BindProcessContext composed surface lacks {marker}")
+    if "AlreadyExists" not in bind_op.get("error_classes", "") or "InternalError" not in bind_op.get("error_classes", ""):
+        c24.append("BindProcessContext direct error set lacks AlreadyExists/InternalError")
+    if "NotFound" not in bind_op.get("error_classes", ""):
+        c24.append("BindProcessContext composed precheck errors do not include NotFound")
+    if "ProcessSecurityBindingTable::bind_process_context" not in bind_op.get("server_client_methods", ""):
+        c24.append("BindProcessContext operation mapping does not name the actual direct binder")
+    if "VfsServer::bind_process_context" in " ".join(bind_op.values()):
+        c24.append("BindProcessContext contains forbidden fake VfsServer binder")
+    check("C24", not c24, f"{len(c24)} BindProcessContext violations: {c24[:4]}")
+
+    # ---------- C25 shared security-context lifecycle ----------
+    c25 = []
+    sec_rows = tables["SECURITY-CONTEXT-LIFECYCLE.tsv"]
+    if len(sec_rows) != 1:
+        c25.append(f"security lifecycle rows={len(sec_rows)}; expected one authoritative row")
+    else:
+        sr = sec_rows[0]
+        if sr.get("context_kind") != "SHARED" or sr.get("privately_owned") != "false":
+            c25.append("lifecycle is not SHARED with privately_owned=false")
+        blob = " ".join(sr.values())
+        for marker in ("multiple pids", "CleanupProcess", "RemoveSecurityContext", "context-scoped"):
+            if marker.lower() not in blob.lower():
+                c25.append(f"shared lifecycle lacks {marker}")
+        if "auto-reclaim" not in blob.lower() or "explicit" not in blob.lower():
+            c25.append("shared lifecycle does not state cleanup/explicit retirement distinction")
+    setup_live = next((r for r in live if r.get("model_operation") == "SetupSecurityContext"), {})
+    if "create_shared_context" not in setup_live.get("live_symbol", ""):
+        c25.append("SetupSecurityContext does not use create_shared_context")
+    if "context-scoped" not in op_by.get("SetProcessCreds", {}).get("wire_or_admin_path", "") + " " + op_by.get("SetProcessCreds", {}).get("snapshot_observable_effects", ""):
+        c25.append("SetProcessCreds is not documented as context-scoped")
+    if not any("affected pid" in " ".join(r.values()).lower() for r in tables["D3-REQUIRED-SNAPSHOT-INTERFACE.tsv"]):
+        c25.append("D3 snapshot contract lacks affected pid propagation")
+    if "process_creds[pid]" in raw(f"{v3c}/OPERATION-MAPPING.tsv") and "no isolated process_creds" not in raw(f"{v3c}/OPERATION-MAPPING.tsv"):
+        c25.append("operation mapping retains isolated process_creds semantics")
+    check("C25", not c25, f"{len(c25)} security-context lifecycle violations: {c25[:4]}")
+
+    # ---------- C26 future InsertHandle surface ----------
+    c26 = []
+    ins = tables["INSERT-HANDLE-FUTURE-SURFACE.tsv"]
+    if len(ins) != 1:
+        c26.append(f"InsertHandle future rows={len(ins)}; expected one")
+    else:
+        ir = ins[0]
+        iblob = " ".join(ir.values())
+        exact_sig = "pub fn install_handle<T: VfsTransport>(&mut self, server: &mut VfsServer, client: &mut VfsClient<T>, ids: &mut dyn ValidationVfsIdRegistry, pid: ProcessId, model_object: ModelObjectId, rights: VfsRights, flags: OpenFlags, mode: FileMode) -> VfsResult<ValidationFixtureInstall>"
+        if ir.get("exact_signature") != exact_sig:
+            c26.append("InsertHandle future signature is not exact")
+        for marker in ("ValidationVfsFixtureHarness", "&mut VfsServer", "&mut VfsClient<T>", "&mut dyn ValidationVfsIdRegistry", "model_object", "driver", "server", "client", "D4", "close driver handle", "BLOCKED-ON-LIVE-SURFACE"):
+            if marker.lower() not in iblob.lower():
+                c26.append(f"InsertHandle future surface lacks {marker}")
+        if "duplicate" not in iblob.lower() or "pid, model_object" not in iblob:
+            c26.append("InsertHandle future surface lacks duplicate-key semantics")
+    if "VfsServer-only" in " ".join(" ".join(r.values()) for r in ins):
+        c26.append("InsertHandle future surface is server-only")
+    if "ValidationVfsIdRegistry" not in op_by.get("InsertHandle", {}).get("server_client_methods", ""):
+        c26.append("InsertHandle operation mapping lacks harness owner")
+    check("C26", not c26, f"{len(c26)} InsertHandle future-surface violations: {c26[:4]}")
+
+    # ---------- C27 D4 object identity and request-id ownership ----------
+    c27 = []
+    ign_rows = tables["IGNORED-FIELDS.tsv"]
+    req = next((r for r in ign_rows if r.get("field", "").startswith("VfsMessageHeader.request_id")), None)
+    obj = next((r for r in ign_rows if r.get("field", "").startswith("ModelObjectId") or "object" in r.get("field", "").lower()), None)
+    if req is None or "D4-IF-007" not in req.get("classification", ""):
+        c27.append("request_id is not D4-IF-007 dependent")
+    else:
+        rb = " ".join(req.values())
+        for marker in ("#[cfg(test)]", "MUST NOT", "production"):
+            if marker.lower() not in rb.lower():
+                c27.append(f"request_id evidence lacks {marker}")
+    d4_007 = next((r for r in tables["D4-REQUIRED-ID-INTERFACE.tsv"] if r.get("interface_id") == "D4-IF-007"), {})
+    d4_010 = next((r for r in tables["D4-REQUIRED-ID-INTERFACE.tsv"] if r.get("interface_id") == "D4-IF-010"), {})
+    if "D4-IF-007" not in " ".join(d4_007.values()) or "set_next_request_id" not in " ".join(d4_007.values()):
+        c27.append("D4-IF-007 allocator/setter boundary is incomplete")
+    if "model_object" not in " ".join(d4_010.values()) + " " + " ".join(" ".join(r.values()) for r in ins):
+        c27.append("D4-IF-010 does not normalize model_object")
+    if "ignored" in d4_010.get("stale_behavior", "").lower() and "not ignored" not in d4_010.get("stale_behavior", "").lower():
+        c27.append("D4-IF-010 incorrectly ignores object identity")
+    check("C27", not c27, f"{len(c27)} D4 identity/request-id violations: {c27[:4]}")
+
+    # ---------- C28 delivery receipt lifecycle ----------
+    c28 = []
+    life = tables["DELIVERY-RECEIPT-LIFECYCLE.tsv"]
+    expected_life = [("Copy", "Pending", "true", "false"), ("Copy", "Claimed", "true", "false"),
+                     ("Copy", "Claimed", "true", "true"), ("Copy", "Cancelled", "true", "false"),
+                     ("Move", "Pending", "false", "false"), ("Move", "Claimed", "false", "false"),
+                     ("Move", "Claimed", "false", "true"), ("Move", "Claimed", "true", "false"),
+                     ("Move", "Cancelled", "false", "true"), ("Move", "Cancelled", "false", "true")]
+    present = {(r.get("mode"), r.get("state"), r.get("source_ack"), r.get("target_ack")) for r in life}
+    for key in expected_life:
+        need = 2 if key == ("Move", "Cancelled", "false", "true") else 1
+        if sum(1 for r in life if (r.get("mode"), r.get("state"), r.get("source_ack"), r.get("target_ack")) == key) < need:
+            c28.append(f"missing receipt lifecycle tuple {key}")
+    life_txt = " ".join(" ".join(r.values()) for r in life).lower()
+    for marker in ("deletes every copy", "both ack", "source cleanup", "absent"):
+        if marker not in life_txt:
+            c28.append(f"receipt lifecycle lacks {marker}")
+    cleanup_life = [r for r in life if "source cleanup" in r.get("trigger", "").lower()]
+    if not cleanup_life or not any("absent" in r.get("record_after_trigger", "").lower() for r in cleanup_life):
+        c28.append("Move Cancelled source cleanup does not prove receipt absence")
+    if not any("deletes the receipt when the other ack is already true" in r.get("record_after_trigger", "").lower() for r in life):
+        c28.append("Move dual-ACK deletion rule is missing")
+    for iid in ("D3-IF-005", "D3-IF-007"):
+        if iid not in " ".join(" ".join(r.values()) for r in tables["D3-REQUIRED-SNAPSHOT-INTERFACE.tsv"]):
+            c28.append(f"receipt lifecycle dependency {iid} missing")
+    check("C28", not c28, f"{len(c28)} receipt-lifecycle violations: {c28[:4]}")
+
+    # ---------- C29 replay classification ----------
+    c29 = []
+    allowed_replay = {"TRANSPORT-IDEMPOTENT-SAME-REQUEST", "TERMINAL-IDEMPOTENT",
+                      "SEMANTIC-REEXECUTION-NEW-ID", "PAYLOAD-MISMATCH-CONTRACT-VIOLATION",
+                      "NONREPLAYABLE", "SNAPSHOT-RECONCILE-ONLY"}
+    replay = tables["REPLAY-CLASSIFICATION.tsv"]
+    for r in replay:
+        if r.get("replay_class") not in allowed_replay:
+            c29.append(f"{r.get('surface')} {r.get('operation')}: invalid replay class")
+    replay_blob = " ".join(" ".join(r.values()) for r in replay)
+    for marker in ("OfferCopy", "OfferMove", "ClaimDelivery", "AcknowledgeHandleMove", "AcknowledgeHandleClaim", "PAYLOAD-MISMATCH-CONTRACT-VIOLATION", "NO second mutation"):
+        if marker not in replay_blob and marker not in " ".join(op_by.get("OfferCopy", {}).values()):
+            c29.append(f"replay catalogue lacks {marker}")
+    if len({r.get("operation_or_opcode") for r in replay if r.get("surface") == "MODEL"} & model_ops) != 12:
+        c29.append("replay catalogue does not cover all model operations")
+    check("C29", not c29, f"{len(c29)} replay-classification violations: {c29[:4]}")
+
+    # ---------- C30 cancel error branches ----------
+    c30 = []
+    cancel = tables["CANCEL-ERROR-BRANCHES.tsv"]
+    if not cancel:
+        c30.append("cancel error branch table is empty")
+    cancel_blob = " ".join(" ".join(r.values()) for r in cancel)
+    for mode in ("Copy", "Move"):
+        if not any(r.get("mode") == mode and "wire" in r.get("precondition", "") for r in cancel):
+            c30.append(f"{mode}: wire validation branch missing")
+    if "PermissionDenied" in " ".join(r.get("live_error", "") for r in cancel):
+        c30.append("PermissionDenied appears as a direct live cancel error")
+    for marker in ("NotFound", "Unsupported", "InternalError", "InvalidOpcode", "InvalidMessageSize"):
+        if marker not in cancel_blob:
+            c30.append(f"cancel branch lacks {marker}")
+    if "adapter-side ownership" not in cancel_blob:
+        c30.append("cancel table lacks named adapter-side ownership precheck")
+    check("C30", not c30, f"{len(c30)} cancel-branch violations: {c30[:4]}")
+
+    # ---------- C31 pre-delete D3 observation contract ----------
+    c31 = []
+    d3_blob = " ".join(" ".join(r.values()) for r in tables["D3-REQUIRED-SNAPSHOT-INTERFACE.tsv"])
+    if "pre-cleanup receipt hook" not in d3_blob or "MUST NOT require a cancelled record after source cleanup" not in d3_blob:
+        c31.append("D3 cleanup row lacks pre-delete/absent receipt observation semantics")
+    if "D3-IF-005" not in d3_blob or "pre-delete" not in d3_blob.lower():
+        c31.append("D3-IF-005 does not name pre-delete terminal visibility")
+    if "pre-delete" not in " ".join(" ".join(r.values()) for r in tables["DELIVERY-RECEIPT-LIFECYCLE.tsv"]).lower():
+        c31.append("receipt lifecycle lacks pre-delete observation point")
+    check("C31", not c31, f"{len(c31)} D3 observation violations: {c31[:4]}")
+
+    # ---------- C32 source symbol/catalogue integrity ----------
+    c32 = []
+    for sym, ce in catalog.items():
+        if not re.fullmatch(r"[A-Za-z0-9_]+::[A-Za-z0-9_]+", sym or ""):
+            c32.append(f"invalid source symbol spelling {sym!r}")
+        path = ce.get("path", "")
+        if not path.startswith("crates/") or not path.endswith(".rs"):
+            c32.append(f"{sym}: invalid source path {path!r}")
+        if not isinstance(ce.get("line"), int) or ce.get("line", 0) <= 0:
+            c32.append(f"{sym}: invalid source line")
+        if "..." in ce.get("signature", ""):
+            c32.append(f"{sym}: source signature contains ellipsis")
+    for b in bindings:
+        for sym in b.get("live_symbols", []):
+            if sym not in catalog:
+                c32.append(f"{b.get('model_operation')}: unmatched live symbol {sym}")
+    check("C32", not c32, f"{len(c32)} source-catalogue violations: {c32[:4]}")
 
     failed = [r for r in results if not r[1]]
     for cid, ok, detail in results:
@@ -806,6 +1045,52 @@ def build_mutation(kind, v3c, schemas):
                 c[-1] = c[-1] + "; allocation at security.rs:512-520"
             out.append("\t".join(c))
         files["OPERATION-TRANSACTION-SURFACE.tsv"] = "\n".join(out)
+    elif kind == "fake-bind-symbol":
+        files["COMPOSED-OPERATION-SURFACE.tsv"] = files["COMPOSED-OPERATION-SURFACE.tsv"].replace(
+            "ProcessSecurityBindingTable::bind_process_context", "VfsServer::bind_process_context", 1)
+    elif kind == "direct-bind-notfound":
+        files["COMPOSED-OPERATION-SURFACE.tsv"] = files["COMPOSED-OPERATION-SURFACE.tsv"].replace(
+            "AlreadyExists; InternalError", "NotFound; InternalError", 1)
+    elif kind == "missing-private-mode":
+        files["SECURITY-CONTEXT-LIFECYCLE.tsv"] = files["SECURITY-CONTEXT-LIFECYCLE.tsv"].replace(
+            "SHARED\tSecurityContextTable::create_shared_context", "SHARED\tSecurityContextTable::create_shared_context", 1).replace(
+            "\tfalse\tmultiple pids", "\tmultiple pids", 1)
+    elif kind in ("shared-perpid-creds", "set-creds-isolated"):
+        files["OPERATION-MAPPING.tsv"] = files["OPERATION-MAPPING.tsv"].replace(
+            "context-scoped credential update", "isolated process_creds[pid] update", 1).replace(
+            "no isolated process_creds overwrite", "process_creds[pid] isolated overwrite", 1)
+    elif kind == "server-only-insert":
+        files["INSERT-HANDLE-FUTURE-SURFACE.tsv"] = files["INSERT-HANDLE-FUTURE-SURFACE.tsv"].replace(
+            "ValidationVfsFixtureHarness", "VfsServer", 1)
+    elif kind == "object-ignored-conflict":
+        files["D4-REQUIRED-ID-INTERFACE.tsv"] = files["D4-REQUIRED-ID-INTERFACE.tsv"].replace(
+            "object field is not ignored", "object field is ignored", 1)
+    elif kind == "request-id-setter-production":
+        files["IGNORED-FIELDS.tsv"] = files["IGNORED-FIELDS.tsv"].replace(
+            "MUST NOT be production proof", "is production proof", 1)
+    elif kind == "move-cancel-cleanup-persist":
+        files["DELIVERY-RECEIPT-LIFECYCLE.tsv"] = files["DELIVERY-RECEIPT-LIFECYCLE.tsv"].replace(
+            "absent: source-owned Cancelled receipt is deleted", "present: source-owned Cancelled receipt persists", 1)
+    elif kind == "claim-omits-copy-delete":
+        files["DELIVERY-RECEIPT-LIFECYCLE.tsv"] = files["DELIVERY-RECEIPT-LIFECYCLE.tsv"].replace(
+            "deletes every Copy Claimed receipt", "does not delete every Copy Claimed receipt", 1)
+    elif kind == "move-ack-omits-dual-delete":
+        files["DELIVERY-RECEIPT-LIFECYCLE.tsv"] = files["DELIVERY-RECEIPT-LIFECYCLE.tsv"].replace(
+            "deletes the receipt when the other ACK is already true", "does not delete the receipt when the other ACK is already true", 1)
+    elif kind == "cancel-permission-denied":
+        lines = files["CANCEL-ERROR-BRANCHES.tsv"].splitlines()
+        hdr = lines[0].split("\t")
+        li = hdr.index("live_error")
+        cells = lines[1].split("\t")
+        cells[li] += "; PermissionDenied"
+        lines[1] = "\t".join(cells)
+        files["CANCEL-ERROR-BRANCHES.tsv"] = "\n".join(lines)
+    elif kind == "empty-source-match":
+        files["COMPOSED-OPERATION-SURFACE.tsv"] = files["COMPOSED-OPERATION-SURFACE.tsv"].replace(
+            "ProcessSecurityBindingTable::bind_process_context", "MissingSymbol::bind_process_context", 1)
+    elif kind == "signature-ellipsis":
+        files["INSERT-HANDLE-FUTURE-SURFACE.tsv"] = files["INSERT-HANDLE-FUTURE-SURFACE.tsv"].replace(
+            "VfsResult<ValidationFixtureInstall>", "VfsResult<...>", 1)
     else:
         raise SystemExit(f"unknown mutation {kind}")
     return files

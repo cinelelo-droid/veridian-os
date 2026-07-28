@@ -1,5 +1,5 @@
 {
-  "schema_version": "V3C.R2-1",
+  "schema_version": "V3C.R3-1",
   "notes": "Exact schemas for the V3C D2 normative TSVs. 'required' cells must be non-empty. 'unique' columns must have no duplicates. Enum kind 'exact' = cell equals one of the values; kind 'base' = the cell's base token (text before the first ' (' annotation) equals one of the values, so dependency annotations such as (D4-IF-010) are validated separately from the base enum.",
   "tables": {
     "REAL-VFS-ADAPTER-CONTRACT.tsv": {
@@ -468,6 +468,215 @@
           ]
         }
       }
+    },
+    "COMPOSED-OPERATION-SURFACE.tsv": {
+      "header": [
+        "model_operation",
+        "composition_id",
+        "step_ordinal",
+        "owner_type",
+        "live_symbol",
+        "exact_signature",
+        "precondition",
+        "success_value",
+        "error_value",
+        "state_effect",
+        "rollback_or_compensation",
+        "source_ref"
+      ],
+      "required": [
+        "model_operation",
+        "composition_id",
+        "step_ordinal",
+        "owner_type",
+        "live_symbol",
+        "exact_signature",
+        "precondition",
+        "success_value",
+        "error_value",
+        "state_effect",
+        "rollback_or_compensation",
+        "source_ref"
+      ],
+      "unique": [],
+      "enums": {
+        "step_ordinal": {
+          "kind": "non_negative_integer"
+        }
+      }
+    },
+    "SECURITY-CONTEXT-LIFECYCLE.tsv": {
+      "header": [
+        "context_kind",
+        "creation_surface",
+        "privately_owned",
+        "allowed_binding_count",
+        "credential_aliasing",
+        "cleanup_reclamation",
+        "explicit_removal",
+        "epoch_lifetime",
+        "model_invariant",
+        "verification_obligation"
+      ],
+      "required": [
+        "context_kind",
+        "creation_surface",
+        "privately_owned",
+        "allowed_binding_count",
+        "credential_aliasing",
+        "cleanup_reclamation",
+        "explicit_removal",
+        "epoch_lifetime",
+        "model_invariant",
+        "verification_obligation"
+      ],
+      "unique": ["context_kind"],
+      "enums": {}
+    },
+    "INSERT-HANDLE-FUTURE-SURFACE.tsv": {
+      "header": [
+        "surface_id",
+        "receiver_and_participants",
+        "exact_signature",
+        "object_resolution",
+        "server_write",
+        "driver_write",
+        "client_fd_write",
+        "d4_registration",
+        "prepare_phase",
+        "last_fallible_step",
+        "ordered_commits",
+        "compensation",
+        "duplicate_replay",
+        "returned_ids",
+        "snapshot_effects",
+        "threading_assumption",
+        "status"
+      ],
+      "required": [
+        "surface_id",
+        "receiver_and_participants",
+        "exact_signature",
+        "object_resolution",
+        "server_write",
+        "driver_write",
+        "client_fd_write",
+        "d4_registration",
+        "prepare_phase",
+        "last_fallible_step",
+        "ordered_commits",
+        "compensation",
+        "duplicate_replay",
+        "returned_ids",
+        "snapshot_effects",
+        "threading_assumption",
+        "status"
+      ],
+      "unique": ["surface_id"],
+      "enums": {
+        "status": {
+          "kind": "exact",
+          "values": ["BLOCKED-ON-LIVE-SURFACE"]
+        }
+      }
+    },
+    "DELIVERY-RECEIPT-LIFECYCLE.tsv": {
+      "header": [
+        "mode",
+        "state",
+        "source_ack",
+        "target_ack",
+        "trigger",
+        "record_after_trigger",
+        "id_retired",
+        "source_effect",
+        "target_effect",
+        "D3_observation_point",
+        "source_ref",
+        "verification_obligation"
+      ],
+      "required": [
+        "mode",
+        "state",
+        "source_ack",
+        "target_ack",
+        "trigger",
+        "record_after_trigger",
+        "id_retired",
+        "source_effect",
+        "target_effect",
+        "D3_observation_point",
+        "source_ref",
+        "verification_obligation"
+      ],
+      "unique": [],
+      "enums": {}
+    },
+    "REPLAY-CLASSIFICATION.tsv": {
+      "header": [
+        "surface",
+        "operation_or_opcode",
+        "trigger",
+        "request_id_relation",
+        "payload_relation",
+        "replay_class",
+        "state_effect",
+        "reconciliation",
+        "source_ref",
+        "verification_obligation"
+      ],
+      "required": [
+        "surface",
+        "operation_or_opcode",
+        "trigger",
+        "request_id_relation",
+        "payload_relation",
+        "replay_class",
+        "state_effect",
+        "reconciliation",
+        "source_ref",
+        "verification_obligation"
+      ],
+      "unique": [],
+      "enums": {
+        "replay_class": {
+          "kind": "exact",
+          "values": [
+            "TRANSPORT-IDEMPOTENT-SAME-REQUEST",
+            "TERMINAL-IDEMPOTENT",
+            "SEMANTIC-REEXECUTION-NEW-ID",
+            "PAYLOAD-MISMATCH-CONTRACT-VIOLATION",
+            "NONREPLAYABLE",
+            "SNAPSHOT-RECONCILE-ONLY"
+          ]
+        }
+      }
+    },
+    "CANCEL-ERROR-BRANCHES.tsv": {
+      "header": [
+        "mode",
+        "precondition",
+        "live_branch",
+        "live_error",
+        "model_arm_or_contract_class",
+        "adapter_precheck",
+        "state_effect",
+        "source_ref",
+        "verification_obligation"
+      ],
+      "required": [
+        "mode",
+        "precondition",
+        "live_branch",
+        "live_error",
+        "model_arm_or_contract_class",
+        "adapter_precheck",
+        "state_effect",
+        "source_ref",
+        "verification_obligation"
+      ],
+      "unique": [],
+      "enums": {}
     },
     "OPERATION-FAULT-BINDING.tsv": {
       "header": [

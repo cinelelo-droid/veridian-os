@@ -1,0 +1,3 @@
+verifier=V3C.R3 C1-C32
+mutation_count=42
+expected=each mutation exits nonzero and identifies a violated R3 check

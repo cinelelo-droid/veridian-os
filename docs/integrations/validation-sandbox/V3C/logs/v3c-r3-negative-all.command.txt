@@ -1,0 +1,1 @@
+verify-d2-contract.py --v3c-dir V3C --mutate <all 42 retained and new mutation names, one invocation per name>

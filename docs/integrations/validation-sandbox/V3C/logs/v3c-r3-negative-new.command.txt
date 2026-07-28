@@ -1,0 +1,1 @@
+verify-d2-contract.py --v3c-dir V3C --mutate fake-bind-symbol direct-bind-notfound missing-private-mode shared-perpid-creds server-only-insert object-ignored-conflict request-id-setter-production move-cancel-cleanup-persist claim-omits-copy-delete move-ack-omits-dual-delete cancel-permission-denied empty-source-match signature-ellipsis

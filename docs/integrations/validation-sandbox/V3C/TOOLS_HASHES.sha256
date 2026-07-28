@@ -1,3 +1,3 @@
-0e711f26d797f7e87bfb47aadf1b6094da70599899e9f19a9c41015187e72a15  tools/entry-points-data.py
-fc76a5f8b1bfd52a91c4e5a443a9aeaff33d3915f8b473ea56587a87f405d48e  tools/extract-sources.py
-053c622cbd47e5023ff7ff5e2a90a03255f946da04aab2299cd87cf566fac7ec  tools/verify-d2-contract.py
+bbfaf01dcda3bfde9a44ed6d64ff722b0ee9d75d5bbe073a611857b8be127197  tools/entry-points-data.py
+a870a0cc7f035784d0e0c05a1c3e391fde84cf16b3327501764cccb5ee5020ea  tools/extract-sources.py
+c3c0f002ab5f180f3d326361809804ce2973ba48791778da82cf23aae42ae643  tools/verify-d2-contract.py

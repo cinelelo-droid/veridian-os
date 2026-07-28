@@ -1,0 +1,4 @@
+PASS C1-C10; PASS C12-C14; C16-C32
+FAIL C11: 13 source path/file checks cannot resolve because the canonical foundation/model source files are absent from the supplied target/source worktrees
+FAIL C15: missing source commit object e2cf8307c5d952d06d2a2f751511cf4a827b1779 and canonical source-freeze object c04034e238a4b1acb800988eaacff9fd91543059
+verdict: FAIL (30/32 checks)

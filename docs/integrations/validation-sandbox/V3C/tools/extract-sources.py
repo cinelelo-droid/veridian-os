@@ -304,6 +304,18 @@ def main():
         raise SystemExit("entry-point validation failed:\n  " + "\n  ".join(ep_errors))
     out["entry_points"] = entries_out
 
+    # ---- exact model-operation bindings (V3C.R3) ----
+    # This is deliberately separate from the live symbol catalogue: one
+    # model operation may be a fully ordered composition of several public
+    # live calls, or a frozen future surface with explicit state owners.
+    bindings = []
+    for binding in getattr(epd, "MODEL_BINDINGS", []):
+        text_binding = json.dumps(binding, sort_keys=True)
+        if "..." in binding.get("signature", "") or "VfsResult<...>" in text_binding:
+            raise SystemExit(f"model binding contains an unspecified signature: {binding.get('model_operation')}")
+        bindings.append(binding)
+    out["operation_bindings"] = bindings
+
     json.dump(out, open(args.out, "w"), indent=2, sort_keys=True)
     open(args.out, "a").write("\n")
     print("errors:", len(errors))

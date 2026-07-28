@@ -55,8 +55,9 @@ COMPARE: `ClaimHandleResponse.flags` (mode-derived constant),
 
 ## NORMALIZE
 
-`VfsMessageHeader.request_id` — compared against the seeded deterministic
-expectation (D4-IF-007), not against a prior live value.
+`VfsMessageHeader.request_id` — D4-DEPENDENT and compared against the exact
+adapter-owned D4-IF-007 sequence. The `#[cfg(test)]` setter is source evidence
+only and is not the production allocator.
 
 ## IGNORE-WITH-PROOF (each with proof + verification)
 
@@ -81,10 +82,10 @@ expectation (D4-IF-007), not against a prior live value.
 
 ## D4-DEPENDENT (named, not invented)
 
-- **model InsertHandle.object (u64)** — D4-IF-010 (no live counterpart
-  class); ignored with proof that no live entry point consumes it
-  (register_handle_as_fd takes no object parameter) until D4 resolves the
-  class.
+- **model InsertHandle.object (u64)** — D4-IF-010 maps the model object to a
+  fixture/node identity in the future InsertHandle surface. It is consumed by
+  the frozen future signature, participates in duplicate detection, and is
+  exposed through D3 normalized object identity. It is not an ignored field.
 - **raw VfsHandle u64 cross-side equality** — via D4-IF-004 mapping,
   never raw equality (no-cast rule).
 - **raw ProcessId u64 cross-side equality** — via D4-IF-001 mapping.
