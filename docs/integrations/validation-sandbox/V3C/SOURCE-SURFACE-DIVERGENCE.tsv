@@ -1,0 +1,5 @@
+difference_id	field	committed_value	regenerated_value	impact	action
+DIVERGE-001	entry_points.count	27	39	12 additional administrative source entries are emitted by the current extractor; committed contract surface is not reproduced	STOP; do not rewrite SOURCE-SURFACE.json automatically
+DIVERGE-002	live_operation_symbols	29 entries present	field absent	current extractor does not emit the committed V3C.R3 live-symbol catalogue	STOP; reconcile extractor/source-fact generation explicitly
+DIVERGE-003	schema_version	V3C.R3-source-surface-1	field absent	current extractor does not emit the committed V3C.R3 schema marker	STOP; reconcile generator format explicitly
+DIVERGE-004	SOURCE-SURFACE.json SHA256	8d060b6cf55a5b3667b54a3beb0b086466e2e76d2941906a31dc96a281e9aaf6	6137d06f8ed3728604cab19c606142d61200fb75a567c28850ae63627aa753b8	regenerated source facts are not byte-identical to the committed contract source surface	SOURCE-SURFACE-DIVERGENCE; no automatic contract rewrite

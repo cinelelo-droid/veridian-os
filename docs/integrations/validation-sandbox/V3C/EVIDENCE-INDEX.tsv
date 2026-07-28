@@ -1,15 +1,15 @@
 path	sha256	kind	command_id	paired_command	paired_exit	exit_value	phase/claim
 logs/v3c-r3-verify-positive.command.txt	9ad2725a06ba6a48915179f46505a1f197be18528e474f8654e777656040eb88	command	v3c-r3-verify-positive	verifier C1-C32	1	1	V3C.R3: C11/C15 provenance blocker
 logs/v3c-r3-verify-positive.raw.log	7cc4b532df7f907a0e2cc001fd56379305632da553ed87271b5da595ed3042d7	raw-log	v3c-r3-verify-positive	verifier C1-C32	1	1	V3C.R3: 30/32 checks pass
-logs/v3c-r3-provenance-audit.command.txt	1c2190c9ae025f64bf7d72a1b0300654a1bd8fa4716c85d4e3f5078ba78f317a	command	v3c-r3-provenance-audit	Git object audit	1	1	V3C.R3: canonical c040/e2 objects missing
-logs/v3c-r3-provenance-audit.raw.log	08ecaa810346bb57a0157d99ff8c29dd806dc767488d3348b0a7f25e8889fd85	raw-log	v3c-r3-provenance-audit	Git object audit	1	1	V3C.R3: no canonical source restore
+logs/v3c-r3-provenance-audit.command.txt	8c1222be44c704e5ff68b65297e9bd703d5aba85504edda9cdd22d98459125cd	command	v3c-r3-provenance-audit	Restoration validation and positive verifier	1	1	V3C.R3 restored objects, C11/C15 pass, source-surface divergence recorded
+logs/v3c-r3-provenance-audit.raw.log	986bf705daaf98bebac8baf09fefed01ba0d7acaffa729336dc6e0f8bed08db8	raw-log	v3c-r3-provenance-audit	Restoration validation and positive verifier	1	1	V3C.R3 verifier 32/32; source surface divergent
 logs/v3c-r3-negative-new.raw.log	1771bedc950cd1dc32cd2242d8ad53159e022a6cfe6779fabcdb06493d006557	raw-log	v3c-r3-negative-new	13 R3 mutation controls	1	1	V3C.R3: all new controls reject
 logs/v3c-r3-verify-positive.cwd.txt	bb8194c3928f9555b3caeb0bb65e1156ca747efed6ee73aa0eb3e7ecf4ccf9fa	cwd	v3c-r3-verify-positive	verifier C1-C32	1	1	V3C.R3 command capture cwd
 logs/v3c-r3-verify-positive.environment.txt	f0d30f9a25c3baf6a4b8a8856ca15856b89c8702635659c40afb09c7c013d139	environment	v3c-r3-verify-positive	verifier C1-C32	1	1	V3C.R3 pinned repositories and commits
 logs/v3c-r3-verify-positive.exit	4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865	exit	v3c-r3-verify-positive	verifier C1-C32	1	1	V3C.R3 provenance-blocked exit
-logs/v3c-r3-provenance-audit.cwd.txt	cfedb5164c6c6dfd3a6567595440ca1efc9b7dfd3fa45618badeeee23279605d	cwd	v3c-r3-provenance-audit	Git object audit	1	1	V3C.R3 provenance audit cwd
-logs/v3c-r3-provenance-audit.environment.txt	d5f307cf0d940ecd5bead0dec0bbd3bd21ca00bfc354f2e995c34a48ad2c439d	environment	v3c-r3-provenance-audit	Git object audit	1	1	V3C.R3 required hashes
-logs/v3c-r3-provenance-audit.exit	4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865	exit	v3c-r3-provenance-audit	Git object audit	1	1	V3C.R3 missing-object exit
+logs/v3c-r3-provenance-audit.cwd.txt	abeddd21fa69ba96e8db9485c7042f17b43916605ca2f0fe0add9b55dec0c7f2	cwd	v3c-r3-provenance-audit	Restoration validation and positive verifier	1	1	V3C.R3 provenance audit cwd
+logs/v3c-r3-provenance-audit.environment.txt	32be57b2f607e6772789cbeb4c175936eb53835bc512e3539528cf725ce7a328	environment	v3c-r3-provenance-audit	Restoration validation and positive verifier	1	1	V3C.R3 pinned commits and expected divergence
+logs/v3c-r3-provenance-audit.exit	4355a46b19d348dc2f57c046f8ef63d4538ebb936000f3c9ee954a27460dd865	exit	v3c-r3-provenance-audit	Restoration validation and positive verifier	1	1	V3C.R3 expected divergence exit
 logs/v3c-r3-negative-new.command.txt	c489df562cfb1bbd88ed2f7080981a099a32547a0899d845a3e84a6c7b15f18d	command	v3c-r3-negative-new	13 R3 mutation controls	1	1	V3C.R3 new negative control invocation
 logs/v3c-r3-negative-new.cwd.txt	bb8194c3928f9555b3caeb0bb65e1156ca747efed6ee73aa0eb3e7ecf4ccf9fa	cwd	v3c-r3-negative-new	13 R3 mutation controls	1	1	V3C.R3 negative control cwd
 logs/v3c-r3-negative-new.environment.txt	1ba3ccd97ccd3aaf5e907a0afa5571263b51e1a19d94470aa559a0d1210e9a0c	environment	v3c-r3-negative-new	13 R3 mutation controls	1	1	V3C.R3 mutation count and expected exit

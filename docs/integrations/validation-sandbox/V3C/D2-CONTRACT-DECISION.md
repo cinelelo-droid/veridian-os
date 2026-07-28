@@ -32,14 +32,15 @@ implementation.
 
 ## Gate status
 
-The local baseline and live VFS checkpoint are exact and clean. Full R3
-closure remains gated by the missing canonical Git objects
-`c04034e238a4b1acb800988eaacff9fd91543059` and
-`e2cf8307c5d952d06d2a2f751511cf4a827b1779`; without those objects the source
-extractor cannot honestly prove the canonical model/source spans.
+The local baseline and live VFS checkpoint are exact and clean. The exact
+canonical Git objects are now restored and C11/C15 pass against the external
+provenance stores. Full R3 closure remains gated by the recorded
+`SOURCE-SURFACE-DIVERGENCE.tsv`: the current extractor output is not
+byte-identical to the committed V3C.R3 source surface.
 
-Until C1-C32, retained controls, new controls, evidence hashes, patches and
-package reconstruction pass against the restored provenance, D2 remains
-**BLOCKED-ON-PROVENANCE**, implementation remains **NOT AUTHORIZED**, D3/D4
-remain blocked, Plane B remains blocked, and only the D3 normalized snapshot
-contract-definition phase is authorized next.
+Although the positive verifier is `PASS (32/32)` against restored provenance,
+the source-fact divergence prevents an honest closure claim. D2 remains
+**BLOCKED-ON-SOURCE-SURFACE-DIVERGENCE**, implementation remains **NOT
+AUTHORIZED**, D3/D4 remain blocked, Plane B remains blocked, and only the D3
+normalized snapshot contract-definition phase is authorized next after an
+independent V3C.R3 closure.
