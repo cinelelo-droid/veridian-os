@@ -1,0 +1,10 @@
+PASS index-exit-consistency
+PASS original-failed-capture-preserved
+PASS fresh-base-proof-recorded
+PASS preflight-read-before-write-order
+PASS preflight-exit-gate-includes-head-status-diff
+EXPECTED_REJECT move_recovery_mkdir_before_status
+EXPECTED_REJECT restore_original_index_exit_to_zero
+EXPECTED_REJECT blank_fresh_base_status_proof
+EXPECTED_REJECT change_fresh_base_head
+PASS negative-controls-rejected

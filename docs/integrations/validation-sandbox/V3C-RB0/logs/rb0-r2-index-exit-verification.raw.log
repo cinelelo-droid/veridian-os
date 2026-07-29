@@ -1,0 +1,3 @@
+PASS index-exit-consistency
+PASS original-failed-capture-preserved
+PASS fresh-base-proof-recorded

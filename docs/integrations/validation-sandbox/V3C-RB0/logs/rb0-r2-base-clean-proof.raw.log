@@ -1,0 +1,10 @@
+HEAD=daaf26f0ff964c9b1fd6b979a09123d849dbddf9
+TREE=aba2c4ca6aaa9b4dc85e70009e357e4bf46e1215
+STATUS_EMPTY=True
+DIFF_CHECK_EMPTY=True
+CACHED_DIFF_CHECK_EMPTY=True
+OBJECTS=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os/.git/objects
+GRAFTS_PATH=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os/.git/info/grafts
+GRAFTS_EXISTS=False
+REPLACE_EMPTY=True
+DETACHED=True

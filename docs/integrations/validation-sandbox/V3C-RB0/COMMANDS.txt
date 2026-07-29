@@ -4,3 +4,15 @@ git diff --check
 git diff --cached --check
 git commit -m "docs(validation): decide V3C source re-baseline"
 git diff --binary --full-index daaf26f0ff964c9b1fd6b979a09123d849dbddf9 HEAD
+git -C /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb0-worktree branch --show-current
+git -C /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb0-worktree rev-parse HEAD
+git -C /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb0-worktree status --short
+git -C /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb0-worktree diff --check
+git -C /mnt/c/Users/leo1l/veridian-validation-rb0-r2-base-proof rev-parse HEAD
+git -C /mnt/c/Users/leo1l/veridian-validation-rb0-r2-base-proof rev-parse HEAD^{tree}
+git -C /mnt/c/Users/leo1l/veridian-validation-rb0-r2-base-proof status --short; git -C /mnt/c/Users/leo1l/veridian-validation-rb0-r2-base-proof diff --check; git -C /mnt/c/Users/leo1l/veridian-validation-rb0-r2-base-proof diff --cached --check
+python3 tools/verify-rb0-preflight.py --rb0-dir /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb0-worktree/docs/integrations/validation-sandbox/V3C-RB0 --audit-tool /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb0-worktree/docs/integrations/validation-sandbox/V3C-RB0/tools/rb0_audit.py --check index
+python3 tools/verify-rb0-preflight.py --rb0-dir /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb0-worktree/docs/integrations/validation-sandbox/V3C-RB0 --audit-tool /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb0-worktree/docs/integrations/validation-sandbox/V3C-RB0/tools/rb0_audit.py --check order
+python3 tools/verify-rb0-preflight.py --rb0-dir /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb0-worktree/docs/integrations/validation-sandbox/V3C-RB0 --audit-tool /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb0-worktree/docs/integrations/validation-sandbox/V3C-RB0/tools/rb0_audit.py --check negative
+python3 tools/verify-rb0-preflight.py --rb0-dir /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb0-worktree/docs/integrations/validation-sandbox/V3C-RB0 --audit-tool /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb0-worktree/docs/integrations/validation-sandbox/V3C-RB0/tools/rb0_audit.py --check all
+git commit -m "docs(validation): reconcile V3C-RB0 preflight evidence"

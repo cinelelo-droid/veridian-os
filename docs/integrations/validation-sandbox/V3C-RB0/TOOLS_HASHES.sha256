@@ -1,2 +1,3 @@
-2e792d4150b129dc5eebbc59e0d98033307cccfa2f6f1801c3d15e230bb4b11c  tools/rb0_audit.py
+74a030cb32d142e89f922f7ae0a739cd6c80744f6ba1abba76097bfbc35bdaa9  tools/rb0_audit.py
 a02b667a533d14be0f10278d798615658abaae974c3255cc549d46d88923492a  tools/rb0_finalize.py
+b6983b341934c42d81fafbfc895128e2dee00552af07ff620c22fca793051e03  tools/verify-rb0-preflight.py

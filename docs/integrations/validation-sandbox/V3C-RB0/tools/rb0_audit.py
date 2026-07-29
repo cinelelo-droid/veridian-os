@@ -450,19 +450,24 @@ def main():
     target, source, vfs = Path(args.target_repo), Path(args.source_repo), Path(args.vfs_repo)
     logs = rb0 / "logs"
     recovery = rb0 / "recovery"
-    recovery.mkdir(parents=True, exist_ok=True)
     committed_path = v3c / "SOURCE-SURFACE.json"
     committed_bytes = committed_path.read_bytes()
     committed_sha = sha256_bytes(committed_bytes)
     committed = json.loads(committed_bytes)
 
-    # Preflight is captured before any RB0 tracked file is created.
+    # Preflight reads and its exit are resolved before any RB0 phase output
+    # directory, recovery file or log file is created.
     root = run(["git", "-C", str(rb0), "rev-parse", "--show-toplevel"])[1].strip()
     head = run(["git", "-C", str(rb0), "rev-parse", "HEAD"])[1].strip()
     branch = run(["git", "-C", str(rb0), "branch", "--show-current"])[1].strip()
     status = run(["git", "-C", str(rb0), "status", "--short"])[1]
-    preflight = f"root={root}\nbranch={branch}\nhead={head}\nstatus={status!r}\nrequired_head=daaf26f0ff964c9b1fd6b979a09123d849dbddf9\n"
-    evidence_logs(logs, "rb0-preflight", "git status/rev-parse/branch checkpoint", root, preflight, 0 if not status and head == "daaf26f0ff964c9b1fd6b979a09123d849dbddf9" else 1)
+    diff_check = run(["git", "-C", str(rb0), "diff", "--check"])[1]
+    cached_diff_check = run(["git", "-C", str(rb0), "diff", "--cached", "--check"])[1]
+    preflight = f"root={root}\nbranch={branch}\nhead={head}\nstatus={status!r}\ndiff_check={diff_check!r}\ncached_diff_check={cached_diff_check!r}\nrequired_head=daaf26f0ff964c9b1fd6b979a09123d849dbddf9\n"
+    preflight_exit = 0 if not status and head == "daaf26f0ff964c9b1fd6b979a09123d849dbddf9" and not diff_check and not cached_diff_check else 1
+    logs.mkdir(parents=True, exist_ok=True)
+    recovery.mkdir(parents=True, exist_ok=True)
+    evidence_logs(logs, "rb0-preflight", "git status/rev-parse/branch checkpoint", root, preflight, preflight_exit)
 
     # Fresh regeneration from the restored authoritative Git repositories.
     regenerated_path = recovery / "SOURCE-SURFACE-regenerated.json"

@@ -1,0 +1,25 @@
+field	value
+original_worktree_preflight	FAILED
+original_exit	1
+original_status	?? ./
+root_cause	rb0_audit.py created recovery/ before git status
+base_commit_fresh_worktree_proof	PASS
+base_head	daaf26f0ff964c9b1fd6b979a09123d849dbddf9
+base_tree	aba2c4ca6aaa9b4dc85e70009e357e4bf46e1215
+base_status	empty
+base_diff_check	empty
+base_cached_diff_check	empty
+base_replace_refs	none
+base_grafts	none
+base_detached	YES
+current_final_worktree_proof	PASS
+current_head	0b09e504d29022503e3f382339ce6e92d58ad32a
+current_status	empty
+current_diff_check	empty
+substantive_RB0_decision_affected	NO
+evidence_index_corrected	YES
+historical_manifest_log_count	40
+RB0_R1_tracked_log_count	45
+R2_new_command_tuple_count	6
+R2_final_tracked_log_count	75
+classification	VALID FAILED CAPTURE - SUPERSEDED FOR BASE-COMMIT CLEANLINESS BY FRESH DETACHED WORKTREE PROOF
