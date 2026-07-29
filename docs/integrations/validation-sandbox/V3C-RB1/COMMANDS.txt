@@ -2,3 +2,7 @@ python3 docs/integrations/validation-sandbox/V3C/tools/generate-contract-derived
 python3 docs/integrations/validation-sandbox/V3C-RB1/tools/build-rb1-source-evidence.py
 sha256sum -c docs/integrations/validation-sandbox/V3C/SOURCE-SURFACE.sha256
 sha256sum -c docs/integrations/validation-sandbox/V3C/CONTRACT-DERIVED-SURFACE.sha256
+python3 docs/integrations/validation-sandbox/V3C-RB1/tools/rewrite-v3c-contract.py
+python3 docs/integrations/validation-sandbox/V3C-RB1/tools/run-rb1-negative-controls.py --all-required-and-retained
+python3 docs/integrations/validation-sandbox/V3C/tools/verify-d2-contract.py --read-only --pinned-target-source-freeze-arguments
+python3 docs/integrations/validation-sandbox/V3C-RB1/tools/build-rb1-closeout.py --base 4991c6943a2ba44c094924352b29ec0d39933318 --head 6a9d228
