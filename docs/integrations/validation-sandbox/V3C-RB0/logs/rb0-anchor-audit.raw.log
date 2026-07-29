@@ -1,0 +1,2 @@
+anchors=12
+classifications={"LINE-DRIFT-SAME-SYMBOL": 6, "WRONG-CHECKPOINT": 6}

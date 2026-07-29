@@ -1,0 +1,20 @@
+errors: 40
+ipc structs: 38
+opcodes: 18
+handlers: 18
+admin entry points: 30
+model arms: 12
+model outcomes: 12
+model operations: 12
+  BindProcessContext: ['NotFound', 'Success']
+  CancelDelivery: ['NotFound', 'PermissionDenied', 'Success']
+  ClaimDelivery: ['HandleClaimed', 'NotFound', 'PermissionDenied', 'Revoked']
+  CleanupProcess: ['Success']
+  InsertHandle: ['AlreadyExists', 'NotFound', 'Success']
+  OfferCopy: ['BadHandle', 'DeliveryCreated', 'InternalError', 'NotFound', 'PermissionDenied', 'TooManyOpenFilesGlobal']
+  OfferMove: ['AlreadyExists', 'BadHandle', 'DeliveryCreated', 'InternalError', 'NotFound', 'PermissionDenied', 'TooManyOpenFilesGlobal']
+  RemoveSecurityContext: ['Busy', 'Success']
+  RevokeContextEpoch: ['NotFound', 'Success']
+  SetProcessCreds: ['NotFound', 'Success']
+  SetupProcess: ['Success']
+  SetupSecurityContext: ['Success']

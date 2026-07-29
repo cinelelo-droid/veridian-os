@@ -1,0 +1,5 @@
+decision=REBASELINE-REQUIRED
+normative_behavioral=1
+invalidates_contract=1
+d3=dormant
+d4=dormant

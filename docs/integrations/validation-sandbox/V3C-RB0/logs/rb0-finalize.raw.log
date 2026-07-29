@@ -1,0 +1,10 @@
+RB0 pre-commit validation passed
+base=daaf26f0ff964c9b1fd6b979a09123d849dbddf9
+scope=docs/integrations/validation-sandbox/V3C-RB0/**
+functional_delta=0
+committed_source_surface=8d060b6cf55a5b3667b54a3beb0b086466e2e76d2941906a31dc96a281e9aaf6
+regenerated_source_surface=6137d06f8ed3728604cab19c606142d61200fb75a567c28850ae63627aa753b8
+decision=REBASELINE-REQUIRED
+git_diff_check=0
+commit_message=docs(validation): decide V3C source re-baseline
+package_generation=planned-after-commit
