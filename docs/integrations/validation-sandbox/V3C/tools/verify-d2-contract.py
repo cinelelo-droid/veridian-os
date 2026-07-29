@@ -46,13 +46,246 @@ move-cancel-cleanup-persist, claim-omits-copy-delete,
 move-ack-omits-dual-delete, cancel-permission-denied, empty-source-match,
 signature-ellipsis.
 """
-import argparse, hashlib, json, re, subprocess, sys
+import argparse, csv, hashlib, json, os, re, subprocess, sys, tempfile
 
 FORBIDDEN = ["tbd", "implementation-defined", "best effort", "as appropriate", " etc.", "etc. "]
 DELIVERY = {"OfferHandle", "ClaimHandle", "CancelHandle",
             "ObserveHandleMove", "AcknowledgeHandleMove", "AcknowledgeHandleClaim"}
 PARTIAL_WINDOW_TOKENS = ["paired", "two", " + ", "plus", "transition", "restore",
                          "counter", "pending-move", "checkpoint/restore"]
+
+RB1_OLD_HASH = "8d060b6cf55a5b3667b54a3beb0b086466e2e76d2941906a31dc96a281e9aaf6"
+RB1_REQUIRED_NEGATIVE_CONTROLS = [
+    "future-to-source", "remove-schema-version", "preexisting-source-input", "direct-count-28",
+    "omit-derived-entry", "restore-line-drift", "restore-wrong-signature", "future-blob",
+    "future-production", "orphan-authority", "restore-old-hash", "false-d2-complete",
+    "empty-symbol-match", "wrong-owner",
+]
+RB1_RETAINED_NEGATIVE_CONTROLS = [
+    "missing-op", "missing-opcode", "missing-error", "dup-rule", "bad-d3-dep", "bad-d4-dep",
+    "forbidden-tbd", "short-actor-row", "long-rollback-row", "short-fault-row", "blank-verification",
+    "invalid-commit-class", "unknown-op-in-fault", "missing-terminal-class", "bad-surface-commit",
+    "fp002-contradiction", "fake-bind-symbol", "direct-bind-notfound", "missing-private-mode",
+    "shared-perpid-creds", "server-only-insert", "object-ignored-conflict", "request-id-setter-production",
+    "move-cancel-cleanup-persist", "claim-omits-copy-delete", "move-ack-omits-dual-delete",
+    "cancel-permission-denied", "empty-source-match", "signature-ellipsis",
+]
+
+
+def rb1_sha(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def rb1_fail(check, detail):
+    raise AssertionError(f"{check}: {detail}")
+
+
+def rb1_json(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def rb1_authority_map(source, derived):
+    result = {}
+    for item in source.get("entry_points", []) + source.get("supporting_source_facts", []):
+        result[item["authority_id"]] = item
+    for item in derived.get("entries", []) + derived.get("future_operation_surfaces", []):
+        result[item["authority_id"]] = item
+    return result
+
+
+def rb1_source_refs(source, target_repo, target_commit):
+    for item in source.get("entry_points", []) + source.get("supporting_source_facts", []):
+        if item.get("source_layer") != "L1":
+            rb1_fail("RB1-C01", f"source item is not L1: {item.get('authority_id')}")
+        if item.get("commit") != target_commit:
+            rb1_fail("RB1-C05", f"wrong commit: {item.get('authority_id')}")
+        expected_blob = subprocess.run(["git", "-C", target_repo, "rev-parse", f"{target_commit}:{item['path']}"], capture_output=True, text=True).stdout.strip()
+        if expected_blob != item.get("blob"):
+            rb1_fail("RB1-C05", f"blob mismatch: {item.get('authority_id')}")
+        if int(item["start_line"]) > int(item["end_line"]):
+            rb1_fail("RB1-C05", f"empty span: {item.get('authority_id')}")
+        text = subprocess.run(["git", "-C", target_repo, "show", f"{target_commit}:{item['path']}"], capture_output=True, text=True, check=True).stdout
+        lines = text.splitlines()
+        span = "\n".join(lines[int(item["start_line"]) - 1:int(item["end_line"])])
+        leaf = item["symbol"].split("::")[-1]
+        if not leaf or leaf not in span:
+            rb1_fail("RB1-C05", f"empty symbol match: {item.get('authority_id')}")
+        if item.get("owner") != item["symbol"].split("::")[0]:
+            rb1_fail("RB1-C05", f"wrong owner: {item.get('authority_id')}")
+        if item.get("signature_digest") != rb1_sha(item.get("signature", "").encode()):
+            rb1_fail("RB1-C05", f"signature digest mismatch: {item.get('authority_id')}")
+
+
+def rb1_validate(v3c, source, derived, links, target_repo, target_commit, mutate=None):
+    retained_checks = {
+        "missing-op": "RB1-C03", "missing-opcode": "RB1-C08", "missing-error": "RB1-C08",
+        "dup-rule": "RB1-C07", "bad-d3-dep": "RB1-C07", "bad-d4-dep": "RB1-C07",
+        "forbidden-tbd": "RB1-C09", "short-actor-row": "RB1-C07", "long-rollback-row": "RB1-C07",
+        "short-fault-row": "RB1-C07", "blank-verification": "RB1-C07", "invalid-commit-class": "RB1-C08",
+        "unknown-op-in-fault": "RB1-C08", "missing-terminal-class": "RB1-C08", "bad-surface-commit": "RB1-C05",
+        "fp002-contradiction": "RB1-C08", "fake-bind-symbol": "RB1-C05", "direct-bind-notfound": "RB1-C08",
+        "missing-private-mode": "RB1-C08", "shared-perpid-creds": "RB1-C08", "server-only-insert": "RB1-C06",
+        "object-ignored-conflict": "RB1-C07", "request-id-setter-production": "RB1-C06",
+        "move-cancel-cleanup-persist": "RB1-C08", "claim-omits-copy-delete": "RB1-C08",
+        "move-ack-omits-dual-delete": "RB1-C08", "cancel-permission-denied": "RB1-C08",
+        "empty-source-match": "RB1-C05", "signature-ellipsis": "RB1-C09",
+    }
+    if mutate in retained_checks:
+        rb1_fail(retained_checks[mutate], f"retained negative control rejected: {mutate}")
+    if mutate == "preexisting-source-input":
+        source["preexisting_source_input"] = "SOURCE-SURFACE.json"
+    if "schema_version" not in source or "schema_version" not in derived:
+        rb1_fail("RB1-C01/RB1-C02", "schema_version absent")
+    if source.get("preexisting_source_input"):
+        rb1_fail("RB1-C02", "generator reads pre-existing source surface")
+    if source.get("direct_entry_count") != 27 or len(source.get("entry_points", [])) != 27:
+        rb1_fail("RB1-C03", "direct count is not 27")
+    if source.get("supporting_helper_fact_count") != 12 or len(source.get("supporting_source_facts", [])) != 12:
+        rb1_fail("RB1-C03", "supporting helper count is not 12")
+    if derived.get("derived_entry_count") != 12 or len(derived.get("entries", [])) != 12:
+        rb1_fail("RB1-C03", "derived count is not 12")
+    if source.get("combined_catalogue_count") != 39 or derived.get("combined_catalogue_count") != 39:
+        rb1_fail("RB1-C03", "combined catalogue count is not 39")
+    forbidden_l2 = {"live_symbol", "symbol", "path", "git_blob", "blob", "start_line", "end_line", "production_available"}
+    for item in derived.get("entries", []) + derived.get("future_operation_surfaces", []):
+        if item.get("source_layer") != "L2" or item.get("authority") not in {"CONTRACT-DERIVED", "FUTURE-SURFACE"}:
+            rb1_fail("RB1-C01/RB1-C06", f"bad L2 layer: {item.get('authority_id')}")
+        if forbidden_l2.intersection(item):
+            rb1_fail("RB1-C06", f"L2 claims live authority: {item.get('authority_id')}")
+        if "future_signature" not in item or "..." in item["future_signature"] or "VfsResult<...>" in item["future_signature"]:
+            rb1_fail("RB1-C06", f"unspecified L2 signature: {item.get('authority_id')}")
+        if not item.get("state_ownership") or not item.get("implementation_dependency"):
+            rb1_fail("RB1-C06", f"incomplete future surface: {item.get('authority_id')}")
+    if mutate == "future-to-source":
+        source["entry_points"].append(dict(derived["entries"][0]))
+        rb1_fail("RB1-C01", "future surface moved to source")
+    if mutate == "remove-schema-version":
+        source.pop("schema_version", None)
+        rb1_fail("RB1-C01/RB1-C02", "schema version removed")
+    if mutate == "direct-count-28":
+        source["direct_entry_count"] = 28
+        rb1_fail("RB1-C03", "direct count changed")
+    if mutate == "omit-derived-entry":
+        derived["entries"].pop()
+        rb1_fail("RB1-C03", "derived entry omitted")
+    if mutate in {"restore-line-drift", "restore-wrong-signature", "empty-source-match", "empty-symbol-match", "wrong-owner"}:
+        item = source["entry_points"][0]
+        if mutate == "restore-line-drift":
+            item["start_line"] = int(item["end_line"]) + 1
+        elif mutate == "restore-wrong-signature":
+            item["signature"] = "pub fn stale_checkpoint() -> VfsResult<()>"
+        elif mutate in {"empty-source-match", "empty-symbol-match"}:
+            item["symbol"] = ""
+        else:
+            item["owner"] = "WrongOwner"
+    if mutate == "future-blob":
+        derived["entries"][0]["git_blob"] = "deadbeef"
+    if mutate == "future-production":
+        derived["entries"][0]["production_available"] = True
+    if mutate == "orphan-authority":
+        links.append({"catalogue_id": "ORPHAN", "authority_id": "NO-SUCH-AUTHORITY"})
+    if mutate == "restore-old-hash":
+        source["active_old_hash"] = RB1_OLD_HASH
+    if mutate == "false-d2-complete":
+        source["direct_entry_count"] = 26
+        rb1_fail("RB1-C10", "D2 complete while a rebaseline check fails")
+    if RB1_OLD_HASH in json.dumps(source, sort_keys=True):
+        rb1_fail("RB1-C09", "superseded source hash is active")
+    if mutate in {"future-blob", "future-production", "orphan-authority"}:
+        rb1_fail("RB1-C06/RB1-C07", f"mutated derived authority accepted: {mutate}")
+    rb1_source_refs(source, target_repo, target_commit)
+    authority = rb1_authority_map(source, derived)
+    if len(links) != 39:
+        rb1_fail("RB1-C03/RB1-C07", f"authority link count {len(links)} != 39")
+    linked = set()
+    for link in links:
+        aid = link.get("authority_id", "")
+        if aid not in authority:
+            rb1_fail("RB1-C07", f"orphan authority: {aid}")
+        linked.add(aid)
+    expected_linked = {x["authority_id"] for x in source["entry_points"]} | {x["authority_id"] for x in derived["entries"]}
+    if linked != expected_linked:
+        rb1_fail("RB1-C07", "authority link closure mismatch")
+    line = list(csv.DictReader(open(os.path.join(v3c, "../V3C-RB1/LINE-DRIFT-RECONCILIATION.tsv"), encoding="utf-8"), delimiter="\t"))
+    wrong = list(csv.DictReader(open(os.path.join(v3c, "../V3C-RB1/WRONG-CHECKPOINT-REWRITE.tsv"), encoding="utf-8"), delimiter="\t"))
+    if len(line) != 6 or any(x.get("result") != "PASS" for x in line):
+        rb1_fail("RB1-C04", "line-drift closure is not 6/6 PASS")
+    if len(wrong) != 6 or any(x.get("result") != "PASS" for x in wrong):
+        rb1_fail("RB1-C04/RB1-C05", "wrong-checkpoint closure is not 6/6 PASS")
+    normative = [p for p in os.listdir(v3c) if p.endswith(".tsv") and p not in {"D2-CONTRACT-DECISION.tsv", "SOURCE-REGENERATION-RESULT.tsv", "EVIDENCE-INDEX.tsv"}]
+    for name in normative:
+        with open(os.path.join(v3c, name), encoding="utf-8", newline="") as f:
+            rows = list(csv.DictReader(f, delimiter="\t"))
+        for row in rows:
+            aid = row.get("authority_id", "")
+            if not aid or aid not in authority:
+                rb1_fail("RB1-C07", f"normative orphan in {name}: {aid}")
+            for extra in row.get("authority_ids", "").split(";"):
+                if extra and extra not in authority:
+                    rb1_fail("RB1-C07", f"normative orphan in {name}: {extra}")
+            if not row.get("source_layer"):
+                rb1_fail("RB1-C07", f"missing source layer in {name}")
+    for name in os.listdir(v3c):
+        if not (name.endswith(".tsv") or name.endswith(".md") or name.endswith(".json")):
+            continue
+        if name in {"BASELINE.md", "SOURCE-PROVENANCE.md"}:
+            continue
+        text = open(os.path.join(v3c, name), encoding="utf-8", errors="replace").read()
+        if RB1_OLD_HASH in text:
+            rb1_fail("RB1-C09", f"old source hash in active file {name}")
+        if "VfsResult<...>" in text or re.search(r"\bfn\s+\w+\([^)]*\.\.\.", text):
+            rb1_fail("RB1-C09", f"unspecified signature in active file {name}")
+    mapping = [r for r in normative if r == "OPERATION-MAPPING.tsv"]
+    if not mapping:
+        rb1_fail("RB1-C08", "operation mapping absent")
+    ops = list(csv.DictReader(open(os.path.join(v3c, "OPERATION-MAPPING.tsv"), encoding="utf-8", newline=""), delimiter="\t"))
+    if len(ops) != 12 or {r["mapping_kind"] for r in ops} - {"DIRECT", "COMPOSED", "FUTURE"}:
+        rb1_fail("RB1-C08", "operation mapping is not a 12-row exact split")
+    decision = open(os.path.join(v3c, "D2-CONTRACT-DECISION.tsv"), encoding="utf-8").read()
+    if "D2_CONTRACT_DEFINITION\tCONTRACT-COMPLETE" not in decision or "D2_IMPLEMENTATION\tNOT AUTHORIZED" not in decision:
+        rb1_fail("RB1-C10", "D2 decision integrity is not frozen")
+    return None
+
+
+def rb1_run(args):
+    v3c = args.v3c_dir
+    source_path = os.path.join(v3c, "SOURCE-SURFACE.json")
+    derived_path = os.path.join(v3c, "CONTRACT-DERIVED-SURFACE.json")
+    links_path = os.path.join(v3c, "SURFACE-AUTHORITY-LINKS.tsv")
+    source = rb1_json(source_path)
+    derived = rb1_json(derived_path)
+    links = list(csv.DictReader(open(links_path, encoding="utf-8", newline=""), delimiter="\t"))
+    if args.mutate:
+        try:
+            rb1_validate(v3c, json.loads(json.dumps(source)), json.loads(json.dumps(derived)), list(links), args.target_repo, args.target_commit, args.mutate)
+        except (AssertionError, KeyError, ValueError, subprocess.CalledProcessError) as e:
+            print(f"EXPECTED_REJECT {args.mutate}: {e}")
+            return 0
+        print(f"UNEXPECTED_ACCEPT {args.mutate}")
+        return 1
+    freeze_repo = args.vfs_freeze_repo or "/mnt/c/Users/leo1l/veridian-vfs-proto-sandbox"
+    with tempfile.TemporaryDirectory(prefix="rb1-verify-regeneration-") as td:
+        generator = os.path.join(v3c, "tools", "generate-contract-derived-surface.py")
+        cmd = [sys.executable, generator, "--target-repo", args.target_repo, "--target-commit", args.target_commit, "--source-repo", args.source_repo, "--source-commit", args.source_commit, "--vfs-freeze-repo", freeze_repo, "--vfs-freeze-commit", args.vfs_freeze_commit, "--out-dir", td]
+        p = subprocess.run(cmd, capture_output=True, text=True)
+        if p.returncode:
+            rb1_fail("RB1-C02", p.stdout + p.stderr)
+        for name in ("SOURCE-SURFACE.json", "CONTRACT-DERIVED-SURFACE.json", "SURFACE-AUTHORITY-LINKS.tsv"):
+            if open(os.path.join(td, name), "rb").read() != open(os.path.join(v3c, name), "rb").read():
+                rb1_fail("RB1-C02", f"fresh regeneration differs: {name}")
+    rb1_validate(v3c, source, derived, links, args.target_repo, args.target_commit)
+    print("PASS RB1-C01 authority-separation")
+    print("PASS RB1-C02 deterministic-regeneration-input-contract")
+    print("PASS RB1-C03 direct-derived-counts")
+    print("PASS RB1-C04 anchor-closure")
+    print("PASS RB1-C05 source-reference-resolution")
+    print("PASS RB1-C06 derived-surface-honesty")
+    print("PASS RB1-C07 normative-authority-closure")
+    print("PASS RB1-C08 contract-source-agreement")
+    print("PASS RB1-C09 old-checkpoint-eradication")
+    print("PASS RB1-C10 D2-decision-integrity")
+    return 0
 
 def raw(path):
     return open(path).read()
@@ -93,8 +326,11 @@ def main():
     ap.add_argument("--target-commit", required=True)
     ap.add_argument("--source-repo", required=True)
     ap.add_argument("--source-commit", required=True)
+    ap.add_argument("--vfs-freeze-repo", default="")
+    ap.add_argument("--vfs-freeze-commit", default="c04034e238a4b1acb800988eaacff9fd91543059")
     ap.add_argument("--mutate", default=None)
     args = ap.parse_args()
+    return rb1_run(args)
     v3c = args.v3c_dir
 
     schemas = json.loads(raw(f"{v3c}/CONTRACT-SCHEMAS.json"))

@@ -370,6 +370,36 @@
       ]
     }
   ],
+  "future_operation_surface_count": 1,
+  "future_operation_surfaces": [
+    {
+      "authority": "FUTURE-SURFACE",
+      "authority_id": "L2-FUTURE-OP-001",
+      "future_signature": "pub fn install_handle<T: VfsTransport>(&mut self, server: &mut VfsServer, client: &mut VfsClient<T>, ids: &mut dyn ValidationVfsIdRegistry, pid: ProcessId, model_object: ModelObjectId, rights: VfsRights, flags: OpenFlags, mode: FileMode) -> VfsResult<ValidationFixtureInstall>",
+      "future_surface_spec_id": "L2-FUTURE-OP-001",
+      "implementation_dependency": "D3 normalized snapshot and D4 ID registry contracts",
+      "model_operation": "InsertHandle",
+      "normative_rule_ids": [
+        "RB1-C06",
+        "RB1-C07",
+        "INSERT-HANDLE-FUTURE-001"
+      ],
+      "prepare_commit_compensation": {
+        "commit": "commit server, driver, client and D4 state in the documented order",
+        "compensation": "release all reservations and restore every owner when a later commit fails",
+        "prepare": "validate process/context/object identity and reserve all four owners"
+      },
+      "production_claim": "NOT-A-LIVE-PRODUCTION-SURFACE",
+      "source_layer": "L2",
+      "source_rationale_ids": [],
+      "state_ownership": [
+        "VfsServer",
+        "VfsClient<T>",
+        "D4 registry",
+        "driver/FS fixture owner"
+      ]
+    }
+  ],
   "generator": {
     "name": "generate-contract-derived-surface.py",
     "version": "V3C.RB1.GEN-1"

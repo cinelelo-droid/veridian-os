@@ -9,6 +9,6 @@ RB1 starts from the externally captured clean RB0.R2 checkpoint `4991c6943a2ba44
 - Prohibited functional paths: Cargo, crates, kernel, bootloader, init, shared, libveridian, tests, VFS/V8/hardening and RB0 evidence.
 - Superseded source snapshot hash: `8d060b6cf55a5b3667b54a3beb0b086466e2e76d2941906a31dc96a281e9aaf6`.
 - Fresh source-bound RB1 surface hash: `36bcc756cb60811b647060e2f74b12b4cbc7503ed9f556a39886b0c97f0c7b82`.
-- Fresh derived surface hash: `3f6d70ebfe4a9cf28be48df63c1aace6d4d3385d0e323b0620fd0fe4c2583694`.
+- Fresh derived surface hash: `6e615a091140caea8ae19c824c1480fd97c97ce379d5590c4793c269155c2108`.
 
 RB1 does not implement `RealVfsAdapter`, D3, D4, a validation-model import, tests, fault instrumentation, mutation campaigns, CLI, ABI checks, V8, kernel, transport or hardening.

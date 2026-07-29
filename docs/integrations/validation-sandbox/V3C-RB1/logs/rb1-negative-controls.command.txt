@@ -1,0 +1,1 @@
+python3 V3C-RB1/tools/run-rb1-negative-controls.py --verifier V3C/tools/verify-d2-contract.py --all-required-and-retained

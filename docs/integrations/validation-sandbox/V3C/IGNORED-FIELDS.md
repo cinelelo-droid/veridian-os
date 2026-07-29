@@ -1,91 +1,18 @@
-# Ignored-Field Policy (normative companion to IGNORED-FIELDS.tsv)
+# RB1 ignored fields
 
-Governing rules: RAC-IGN-01, RAC-IGN-02. Machine-readable twin:
-`IGNORED-FIELDS.tsv` (19 classified rows / 32 atomic fields / 20
-verification obligations). An empty default list is the starting state; this
-contracted list is exhaustive — any unlisted exclusion is a contract
-violation (RAC-IGN-01).
+Generated from the pinned source/derived authority model; no stale source anchor is normative.
 
-## Counts (three distinct, deterministic, verifier-checked numbers)
-
-- **Grouped TSV rows: 19** — the data rows of IGNORED-FIELDS.tsv
-  (verifier C12 row count); the former single CleanupReport row is split
-  into four separately classified rows (RAC-CLN-01).
-- **Atomic live/model fields represented: 32** — the sum of the
-  `atomic_field_count` column. Counting method (deterministic): each row
-  counts the explicitly named struct/wire fields it covers, with
-  multi-field rows expanded — `reserved0/reserved1` pairs count as 2
-  each; the CleanupReport row counts the 7 report fields
-  (SOURCE-SURFACE.json `cleanup_report_field_count`); the SnapshotDto row
-  counts the 10 DTO fields (SOURCE-SURFACE.json
-  `snapshot_dto_field_count`); the wall-clock/timestamp row counts 0
-  (the class has no existing fields); comparison-rule rows
-  (raw VfsHandle/ProcessId equality) count the single compared value.
-  The verifier re-derives the two SOURCE-SURFACE-derived counts and
-  checks the column sum.
-- **Verification obligations: 20** — the distinct `IF-NN` obligation
-  identifiers referenced in the table's verification cells (IF-01..IF-20;
-  IF-18/IF-19/IF-20 added by the CleanupReport split).
-
-## Classifications (six)
-
-- **COMPARE** — field is compared (possibly against a deterministic
-  expectation); never excluded.
-- **NORMALIZE** — field is compared after deterministic normalization
-  (e.g. request_id against the seeded sequence).
-- **IGNORE-WITH-PROOF** — excluded with mandatory rationale,
-  cannot-affect-later-behavior proof, verification obligation and source
-  evidence.
-- **FORBIDDEN** — the field/internal MUST NOT be inspected or used as a
-  comparison medium at all.
-- **D3-DEPENDENT** — resolvable only through a named D3-IF interface.
-- **D4-DEPENDENT** — resolvable only through a named D4-IF interface.
-
-## COMPARE-zero reserved fields (RAC-IGN-02)
-
-Reserved wire fields are zero-filled and compared as zero; they are never
-ignored on the wire because the live side validates them
-(`InvalidReservedField`, error.rs:114): `OfferHandleRequest.reserved`
-(ipc.rs:1110), `ClaimHandleResponse.reserved` (ipc.rs:1136),
-`ObserveHandleMoveResponse.reserved0/1` (ipc.rs:1167-1168),
-`AcknowledgeHandleMoveRequest.reserved0/1` (ipc.rs:1178-1179). Also
-COMPARE: `ClaimHandleResponse.flags` (mode-derived constant),
-`VfsMessageHeader.payload_size` (type constant),
-`HandleDeliveryRecord.offer_request_id` (deterministic echo).
-
-## NORMALIZE
-
-`VfsMessageHeader.request_id` — D4-DEPENDENT and compared against the exact
-adapter-owned D4-IF-007 sequence. The `#[cfg(test)]` setter is source evidence
-only and is not the production allocator.
-
-## IGNORE-WITH-PROOF (each with proof + verification)
-
-- (none at present) — the former CleanupReport row was reclassified in
-  V3C.R2 (RAC-CLN-01): CleanupReport MUST NOT remain wholly
-  IGNORE-WITH-PROOF. Its four field groups are now classified separately
-  in the TSV: failed_delivery_cancellations COMPARE (IF-11),
-  namespace_unbound COMPARE (IF-18), security_unbound COMPARE (IF-19),
-  successful removal counts NORMALIZE vs the snapshot delta (IF-20).
-
-## FORBIDDEN
-
-- **SecurityContextMap.next_id** internal counter (SecurityContextTable, security.rs) —
-  observable effects fully covered by D4-IF-002/005 mappings; direct
-  inspection couples the adapter to live internals.
-- **fd-table slot indices** — positional indexing prohibited; only
-  D4-IF-006 FileDescriptor values exist in adapter state.
-- **wall-clock/timestamp fields** — none exist (no_std, empty dependency
-  set); future timestamps forbidden by RAC-DET-01.
-- **trace SnapshotDto fields** (schema.rs:45) — a generic trace DTO, NOT
-  a normalized snapshot (V3B D3 audit); forbidden as a comparison medium.
-
-## D4-DEPENDENT (named, not invented)
-
-- **model InsertHandle.object (u64)** — D4-IF-010 maps the model object to a
-  fixture/node identity in the future InsertHandle surface. It is consumed by
-  the frozen future signature, participates in duplicate detection, and is
-  exposed through D3 normalized object identity. It is not an ignored field.
-- **raw VfsHandle u64 cross-side equality** — via D4-IF-004 mapping,
-  never raw equality (no-cast rule).
-- **raw ProcessId u64 cross-side equality** — via D4-IF-001 mapping.
+| authority_id | authority_ids | source_layer | commit | git_blob | path | owner | symbol | start_line | end_line | signature_digest | snippet_digest | model_operation | mapping_kind | rule_id | source_rationale_ids | normative_rule_ids | contract_fact | status |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| L1-DIRECT-001 | L1-DIRECT-001 | L1 | 7d459be6b6fc12d21cf55dab697d3dff1cd805b2 | c89d35a66252a179202e4bed944a83c14c2ebdd2 | crates/veridian-vfs-core/src/server.rs | ProcessNamespaceMap | ProcessNamespaceMap::bind_process | 110 | 128 | c00efbfd57a88ef74e485260fbc9010c021786978989015584c0e52fb42f055a | 7eb1d13393039065333a8766ff4802712bfb3f9e3b349629f07cdf185f9bafba | SetupProcess | DIRECT | RB1-MAP-SETUPPROCESS | L0-TARGET-c89d35a66252 | RB1-C05;RB1-C06;RB1-C07 | DIRECT exact live authority for SetupProcess: pub fn bind_process(&mut self, pid: ProcessId, ns_id: NamespaceId) -> VfsResult<()>; errors=TooManyNamespaces; rights=operation-specific owner authority | ACTIVE |
+| L1-DIRECT-002 | L1-DIRECT-002 | L1 | 7d459be6b6fc12d21cf55dab697d3dff1cd805b2 | c89d35a66252a179202e4bed944a83c14c2ebdd2 | crates/veridian-vfs-core/src/server.rs | VfsServer | VfsServer::cleanup_process | 3671 | 3779 | 4d5c77d3da2e08f06190b86cf35ec491a5a28961b9a8589f4cab2401721b14d6 | 471443430df3785c1afdb5b8e8e268a80fc268859814380f88a9d3ea0c4c4fca | CleanupProcess | DIRECT | RB1-MAP-CLEANUPPROCESS | L0-TARGET-c89d35a66252 | RB1-C05;RB1-C06;RB1-C07 | DIRECT exact live authority for CleanupProcess: pub fn cleanup_process(&mut self, pid: ProcessId) -> VfsResult<CleanupReport>; errors=none in the production body; failures are report fields; rights=operation-specific owner authority | ACTIVE |
+| L1-HELPER-012 | L1-HELPER-012 | L1 | 7d459be6b6fc12d21cf55dab697d3dff1cd805b2 | 21345d99ab182af8c804b36804416e1386d5d837 | crates/veridian-vfs-core/src/security.rs | SecurityContextTable | SecurityContextTable::create_shared_context | 532 | 537 | 23d84ea23db90046066f839068c1234823245975d3c5c3d1feb4b881c8cbaab6 | fb8ab7368281459b5c4331ab0869a82ef803a4ba8f2ad7f9fa3522e358fd890a | SetupSecurityContext | DIRECT | RB1-MAP-SETUPSECURITYCONTEXT | L0-TARGET-21345d99ab18 | RB1-C05;RB1-C06;RB1-C07 | DIRECT exact live authority for SetupSecurityContext: pub fn create_shared_context(&mut self, credentials: VfsCredentials) -> VfsResult<SecurityContextId>; errors=InternalError (table capacity or checked ID overflow); rights=operation-specific owner authority | ACTIVE |
+| L1-DIRECT-004 | L1-DIRECT-004 | L1 | 7d459be6b6fc12d21cf55dab697d3dff1cd805b2 | c89d35a66252a179202e4bed944a83c14c2ebdd2 | crates/veridian-vfs-core/src/server.rs | VfsServer | VfsServer::remove_security_context | 2408 | 2438 | 0d0b6c4d90746e16bedacc76e78c4ff4fe27d3e30dcaed19324366b6124fcfad | 4c081d56734e9ecd459d5d245695570fe501f38d9932233aeb2de1ae22c219ac | RemoveSecurityContext | DIRECT | RB1-MAP-REMOVESECURITYCONTEXT | L0-TARGET-c89d35a66252 | RB1-C05;RB1-C06;RB1-C07 | DIRECT exact live authority for RemoveSecurityContext: pub fn remove_security_context(&mut self, context_id: SecurityContextId) -> VfsResult<()>; errors=Busy; NotFound; rights=operation-specific owner authority | ACTIVE |
+| L2-FUTURE-OP-001 | L2-FUTURE-OP-001 | L2 |  |  |  |  |  |  |  |  |  | InsertHandle | FUTURE | RB1-MAP-INSERTHANDLE |  | RB1-C06;RB1-C07;INSERT-HANDLE-FUTURE-001 | FUTURE-SURFACE: four-owner transaction; no live symbol or production implementation claim; errors=NotFound; AlreadyExists; TooManyOpenFilesGlobal; InternalError; rights=operation-specific owner authority | ACTIVE |
+| L1-DIRECT-023 | L1-DIRECT-023;L1-DIRECT-008 | L1 | 7d459be6b6fc12d21cf55dab697d3dff1cd805b2 | c89d35a66252a179202e4bed944a83c14c2ebdd2 | crates/veridian-vfs-core/src/server.rs | VfsServer | VfsServer::handle_offer_handle;VfsServer::offer_delegated_handle_with_request | 4915 | 4956 | 863f79d09dc3647d0cce4c60851cdf8975a7b8fa75140fc01726452a8aa6c96c | 6c14f9224b4d903f347203cee0a636ff34224d94a2aaa5b377118fddadd01394 | OfferCopy | COMPOSED | RB1-MAP-OFFERCOPY | L0-TARGET-c89d35a66252;L0-TARGET-c89d35a66252 | RB1-C05;RB1-C06;RB1-C07 | COMPOSED ordered steps: VfsServer::handle_offer_handle -> VfsServer::offer_delegated_handle_with_request; last fallible step precedes the contract commit boundary; errors=InternalError; PermissionDenied; NotFound/BadHandle; TooManyOpenFilesGlobal; rights=source DELEGATE_HANDLE; target RECEIVE_HANDLE; requested rights subset | ACTIVE |
+| L1-DIRECT-023 | L1-DIRECT-023;L1-DIRECT-009 | L1 | 7d459be6b6fc12d21cf55dab697d3dff1cd805b2 | c89d35a66252a179202e4bed944a83c14c2ebdd2 | crates/veridian-vfs-core/src/server.rs | VfsServer | VfsServer::handle_offer_handle;VfsServer::offer_moved_handle_with_request | 4915 | 4956 | 863f79d09dc3647d0cce4c60851cdf8975a7b8fa75140fc01726452a8aa6c96c | 6c14f9224b4d903f347203cee0a636ff34224d94a2aaa5b377118fddadd01394 | OfferMove | COMPOSED | RB1-MAP-OFFERMOVE | L0-TARGET-c89d35a66252;L0-TARGET-c89d35a66252 | RB1-C05;RB1-C06;RB1-C07 | COMPOSED ordered steps: VfsServer::handle_offer_handle -> VfsServer::offer_moved_handle_with_request; last fallible step precedes the contract commit boundary; errors=AlreadyExists; InternalError; PermissionDenied; NotFound/BadHandle; TooManyOpenFilesGlobal; rights=source DELEGATE_HANDLE; target RECEIVE_HANDLE; requested rights subset | ACTIVE |
+| L1-DIRECT-024 | L1-DIRECT-024;L1-DIRECT-010;L1-DIRECT-011;L1-DIRECT-012;L1-DIRECT-013 | L1 | 7d459be6b6fc12d21cf55dab697d3dff1cd805b2 | c89d35a66252a179202e4bed944a83c14c2ebdd2 | crates/veridian-vfs-core/src/server.rs | VfsServer | VfsServer::handle_claim_handle;VfsServer::claim_handle_delivery;VfsServer::replay_claimed_handle;VfsServer::claim_copied_handle;VfsServer::claim_moved_handle | 4958 | 4982 | 4e1ffb48013bf7764500a49eef9bc4b5b6e3fcd948db4c81bd59f0f32a3799d6 | ab519b81206509e804014a78c9a6e526b1e4d14b8b779e3fa2444e72a130ec24 | ClaimDelivery | COMPOSED | RB1-MAP-CLAIMDELIVERY | L0-TARGET-c89d35a66252;L0-TARGET-c89d35a66252;L0-TARGET-c89d35a66252;L0-TARGET-c89d35a66252;L0-TARGET-c89d35a66252 | RB1-C05;RB1-C06;RB1-C07 | COMPOSED ordered steps: VfsServer::handle_claim_handle -> VfsServer::claim_handle_delivery -> VfsServer::replay_claimed_handle -> VfsServer::claim_copied_handle -> VfsServer::claim_moved_handle; last fallible step precedes the contract commit boundary; errors=NotFound; PermissionDenied; Revoked; InternalError; rights=target RECEIVE_HANDLE and valid target context/epoch | ACTIVE |
+| L1-DIRECT-025 | L1-DIRECT-025;L1-DIRECT-014;L1-DIRECT-015 | L1 | 7d459be6b6fc12d21cf55dab697d3dff1cd805b2 | c89d35a66252a179202e4bed944a83c14c2ebdd2 | crates/veridian-vfs-core/src/server.rs | VfsServer | VfsServer::handle_cancel_handle;VfsServer::cancel_handle_delivery;VfsServer::cancel_moved_handle | 4984 | 5005 | 0328d7f1fd3185145d3514247bc127b98b48cb6fb60540e147f6f2c0a4574873 | d10745495fc81724bda0cce96e1d53a2ce0c66d3734c557f6b44a1cd4805e15e | CancelDelivery | COMPOSED | RB1-MAP-CANCELDELIVERY | L0-TARGET-c89d35a66252;L0-TARGET-c89d35a66252;L0-TARGET-c89d35a66252 | RB1-C05;RB1-C06;RB1-C07 | COMPOSED ordered steps: VfsServer::handle_cancel_handle -> VfsServer::cancel_handle_delivery -> VfsServer::cancel_moved_handle; last fallible step precedes the contract commit boundary; errors=NotFound-class; InternalError; rights=source ownership of the pending delivery | ACTIVE |
+| L1-HELPER-002 | L1-HELPER-002;L1-HELPER-003;L1-HELPER-004;L1-HELPER-006;L1-HELPER-009;L1-HELPER-011;L1-HELPER-005;L1-HELPER-007;L1-DIRECT-017 | L1 | 7d459be6b6fc12d21cf55dab697d3dff1cd805b2 | c89d35a66252a179202e4bed944a83c14c2ebdd2 | crates/veridian-vfs-core/src/server.rs | VfsServer | VfsServer::process_namespaces;ProcessNamespaceMap::contains_process;VfsServer::process_security;ProcessSecurityMap::context_table;SecurityContextTable::resolve_context;ProcessSecurityBindingTable::resolve_process_context;VfsServer::process_security_mut;ProcessSecurityMap::binding_table_mut;ProcessSecurityBindingTable::bind_process_context | 2188 | 2190 | 2de19b10d6e3a8fa0f429f5f7ba245db1c08202435db35b58678bf5a84f9918a | 9b39deff8430e259e0b1fdeedf201d8390eca56287c658fd76a6437a4ebf797f | BindProcessContext | COMPOSED | RB1-MAP-BINDPROCESSCONTEXT | L0-TARGET-c89d35a66252;L0-TARGET-c89d35a66252;L0-TARGET-c89d35a66252;L0-TARGET-21345d99ab18;L0-TARGET-21345d99ab18;L0-TARGET-21345d99ab18;L0-TARGET-c89d35a66252;L0-TARGET-21345d99ab18;L0-TARGET-21345d99ab18 | RB1-C05;RB1-C06;RB1-C07 | COMPOSED ordered steps: VfsServer::process_namespaces -> ProcessNamespaceMap::contains_process -> VfsServer::process_security -> ProcessSecurityMap::context_table -> SecurityContextTable::resolve_context -> ProcessSecurityBindingTable::resolve_process_context -> VfsServer::process_security_mut -> ProcessSecurityMap::binding_table_mut -> ProcessSecurityBindingTable::bind_process_context; last fallible step precedes the contract commit boundary; errors=AlreadyExists; InternalError; NotFound only through named namespace/context precheck; rights=security-context authority plus process binding ownership | ACTIVE |
+| L1-DIRECT-018 | L1-DIRECT-018;L1-HELPER-008;L1-HELPER-011;L1-HELPER-010 | L1 | 7d459be6b6fc12d21cf55dab697d3dff1cd805b2 | c89d35a66252a179202e4bed944a83c14c2ebdd2 | crates/veridian-vfs-core/src/server.rs | VfsServer | VfsServer::update_process_credentials;ProcessSecurityMap::update;ProcessSecurityBindingTable::resolve_process_context;SecurityContextTable::update_context | 2240 | 2246 | 1ce648aba2f7bf96d174795469a3c293ab6d50cc3d4f9b69822d4c039311d741 | d01b0e63de52c8c726214b561ff5b99936929eca2ee1ed87c2c7afc803e7d6db | SetProcessCreds | COMPOSED | RB1-MAP-SETPROCESSCREDS | L0-TARGET-c89d35a66252;L0-TARGET-21345d99ab18;L0-TARGET-21345d99ab18;L0-TARGET-21345d99ab18 | RB1-C05;RB1-C06;RB1-C07 | COMPOSED ordered steps: VfsServer::update_process_credentials -> ProcessSecurityMap::update -> ProcessSecurityBindingTable::resolve_process_context -> SecurityContextTable::update_context; last fallible step precedes the contract commit boundary; errors=NotFound through bound-context resolution; no isolated process-credential slot; rights=bound-context owner only | ACTIVE |
+| L1-DIRECT-020 | L1-DIRECT-020;L1-DIRECT-019 | L1 | 7d459be6b6fc12d21cf55dab697d3dff1cd805b2 | c89d35a66252a179202e4bed944a83c14c2ebdd2 | crates/veridian-vfs-core/src/server.rs | VfsServer | VfsServer::revoke_security_context;SecurityContextTable::bump_epoch | 2386 | 2393 | 6bfff7c72a98c9a538caf8a6ba36be9a9cc51329506dd8bd955e55873be44fc0 | 997ad0aaf3fb99d83a775a0052966fc84e0b1e3cc65d5593579016110cdc1b92 | RevokeContextEpoch | DIRECT | RB1-MAP-REVOKECONTEXTEPOCH | L0-TARGET-c89d35a66252;L0-TARGET-21345d99ab18 | RB1-C05;RB1-C06;RB1-C07 | DIRECT exact live authority for RevokeContextEpoch: pub fn revoke_security_context(&mut self, context_id: SecurityContextId) -> VfsResult<SecurityEpoch>; errors=NotFound; InternalError on epoch overflow; rights=operation-specific owner authority | ACTIVE |

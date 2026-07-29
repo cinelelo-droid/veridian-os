@@ -1,0 +1,1 @@
+python3 V3C/tools/verify-d2-contract.py --pinned-target-source-freeze-arguments

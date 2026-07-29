@@ -10,6 +10,7 @@
     "end_line",
     "production_available"
   ],
+  "future_operation_surface_count": 1,
   "required_entry_fields": [
     "authority_id",
     "source_layer",

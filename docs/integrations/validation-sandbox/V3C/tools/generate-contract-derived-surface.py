@@ -181,6 +181,26 @@ def main() -> int:
     direct = [enrich(x, args.target_commit, "L1", f"L1-DIRECT-{i:03d}", "DIRECT-SOURCE-ENTRY") for i, x in enumerate(direct_raw, 1)]
     helpers = [enrich(x, args.target_commit, "L1", f"L1-HELPER-{i:03d}", "SUPPORTING-SOURCE-FACT") for i, x in enumerate(helper_raw, 1)]
     derived = [make_future(x, i) for i, x in enumerate(helpers, 1)]
+    future_operations = []
+    for index, binding in enumerate((x for x in generated.get("operation_bindings", []) if x.get("mapping_kind") == "FUTURE"), 1):
+        future_operations.append({
+            "authority_id": f"L2-FUTURE-OP-{index:03d}",
+            "source_layer": "L2",
+            "authority": "FUTURE-SURFACE",
+            "future_surface_spec_id": f"L2-FUTURE-OP-{index:03d}",
+            "model_operation": binding["model_operation"],
+            "future_signature": binding["signature"],
+            "state_ownership": ["VfsServer", "VfsClient<T>", "D4 registry", "driver/FS fixture owner"],
+            "prepare_commit_compensation": {
+                "prepare": "validate process/context/object identity and reserve all four owners",
+                "commit": "commit server, driver, client and D4 state in the documented order",
+                "compensation": "release all reservations and restore every owner when a later commit fails",
+            },
+            "implementation_dependency": "D3 normalized snapshot and D4 ID registry contracts",
+            "source_rationale_ids": [],
+            "normative_rule_ids": ["RB1-C06", "RB1-C07", "INSERT-HANDLE-FUTURE-001"],
+            "production_claim": "NOT-A-LIVE-PRODUCTION-SURFACE",
+        })
 
     l0_facts = []
     for index, entry in enumerate(direct + helpers, 1):
@@ -235,8 +255,10 @@ def main() -> int:
             "production_availability_claims": False,
         },
         "derived_entry_count": len(derived),
+        "future_operation_surface_count": len(future_operations),
         "combined_catalogue_count": len(direct) + len(derived),
         "entries": derived,
+        "future_operation_surfaces": future_operations,
     }
 
     links = [[
@@ -261,6 +283,7 @@ def main() -> int:
         "schema_version": "V3C.RB1-derived-schema-1",
         "authority_layer": "L2",
         "required_entry_fields": ["authority_id", "source_layer", "authority", "future_surface_spec_id", "future_signature", "state_ownership", "prepare_commit_compensation", "implementation_dependency", "source_rationale_ids", "normative_rule_ids"],
+        "future_operation_surface_count": 1,
         "forbidden_entry_fields": ["live_symbol", "symbol", "path", "git_blob", "blob", "start_line", "end_line", "production_available"],
     }
 
