@@ -1,0 +1,26 @@
+{
+  "authority_layer": "L2",
+  "forbidden_entry_fields": [
+    "live_symbol",
+    "symbol",
+    "path",
+    "git_blob",
+    "blob",
+    "start_line",
+    "end_line",
+    "production_available"
+  ],
+  "required_entry_fields": [
+    "authority_id",
+    "source_layer",
+    "authority",
+    "future_surface_spec_id",
+    "future_signature",
+    "state_ownership",
+    "prepare_commit_compensation",
+    "implementation_dependency",
+    "source_rationale_ids",
+    "normative_rule_ids"
+  ],
+  "schema_version": "V3C.RB1-derived-schema-1"
+}

@@ -1,0 +1,378 @@
+{
+  "authority_model": {
+    "authority": "CONTRACT-DERIVED or FUTURE-SURFACE",
+    "fabricated_source_spans": false,
+    "live_symbol_claims": false,
+    "production_availability_claims": false,
+    "source_layer": "L2"
+  },
+  "combined_catalogue_count": 39,
+  "derived_entry_count": 12,
+  "entries": [
+    {
+      "authority": "CONTRACT-DERIVED",
+      "authority_id": "L2-FUTURE-001",
+      "future_signature": "pub fn future_vfsserver_observe_moved_handle(input: FutureSurfaceInput) -> AdapterResult<FutureSurfaceOutput>",
+      "future_surface_spec_id": "L2-FUTURE-001",
+      "implementation_dependency": "D3 normalized snapshot contract and D4 ID registry contract must be authoritative before implementation",
+      "model_operation": "FutureSurface::vfsserver_observe_moved_handle",
+      "normative_rule_ids": [
+        "RB1-C06",
+        "RB1-C07",
+        "L2-FUTURE-001"
+      ],
+      "prepare_commit_compensation": {
+        "commit": "publish the ordered adapter-visible result only after every fallible participant succeeds",
+        "compensation": "release reservations and preserve the pre-operation state on failure",
+        "prepare": "validate authority IDs and reserve the named state owners without mutation"
+      },
+      "production_claim": "NOT-A-LIVE-PRODUCTION-SURFACE",
+      "source_layer": "L2",
+      "source_rationale": "Helper fact L1-HELPER-001 is an exact pinned-source rationale only; it is not a live L2 symbol authority.",
+      "source_rationale_ids": [
+        "L1-HELPER-001"
+      ],
+      "state_ownership": [
+        "VfsServer",
+        "adapter-owned contract state",
+        "D3 normalized snapshot",
+        "D4 ID registry"
+      ]
+    },
+    {
+      "authority": "CONTRACT-DERIVED",
+      "authority_id": "L2-FUTURE-002",
+      "future_signature": "pub fn future_vfsserver_process_namespaces(input: FutureSurfaceInput) -> AdapterResult<FutureSurfaceOutput>",
+      "future_surface_spec_id": "L2-FUTURE-002",
+      "implementation_dependency": "D3 normalized snapshot contract and D4 ID registry contract must be authoritative before implementation",
+      "model_operation": "FutureSurface::vfsserver_process_namespaces",
+      "normative_rule_ids": [
+        "RB1-C06",
+        "RB1-C07",
+        "L2-FUTURE-002"
+      ],
+      "prepare_commit_compensation": {
+        "commit": "publish the ordered adapter-visible result only after every fallible participant succeeds",
+        "compensation": "release reservations and preserve the pre-operation state on failure",
+        "prepare": "validate authority IDs and reserve the named state owners without mutation"
+      },
+      "production_claim": "NOT-A-LIVE-PRODUCTION-SURFACE",
+      "source_layer": "L2",
+      "source_rationale": "Helper fact L1-HELPER-002 is an exact pinned-source rationale only; it is not a live L2 symbol authority.",
+      "source_rationale_ids": [
+        "L1-HELPER-002"
+      ],
+      "state_ownership": [
+        "VfsServer",
+        "adapter-owned contract state",
+        "D3 normalized snapshot",
+        "D4 ID registry"
+      ]
+    },
+    {
+      "authority": "CONTRACT-DERIVED",
+      "authority_id": "L2-FUTURE-003",
+      "future_signature": "pub fn future_processnamespacemap_contains_process(input: FutureSurfaceInput) -> AdapterResult<FutureSurfaceOutput>",
+      "future_surface_spec_id": "L2-FUTURE-003",
+      "implementation_dependency": "D3 normalized snapshot contract and D4 ID registry contract must be authoritative before implementation",
+      "model_operation": "FutureSurface::processnamespacemap_contains_process",
+      "normative_rule_ids": [
+        "RB1-C06",
+        "RB1-C07",
+        "L2-FUTURE-003"
+      ],
+      "prepare_commit_compensation": {
+        "commit": "publish the ordered adapter-visible result only after every fallible participant succeeds",
+        "compensation": "release reservations and preserve the pre-operation state on failure",
+        "prepare": "validate authority IDs and reserve the named state owners without mutation"
+      },
+      "production_claim": "NOT-A-LIVE-PRODUCTION-SURFACE",
+      "source_layer": "L2",
+      "source_rationale": "Helper fact L1-HELPER-003 is an exact pinned-source rationale only; it is not a live L2 symbol authority.",
+      "source_rationale_ids": [
+        "L1-HELPER-003"
+      ],
+      "state_ownership": [
+        "ProcessNamespaceMap",
+        "adapter-owned contract state",
+        "D3 normalized snapshot",
+        "D4 ID registry"
+      ]
+    },
+    {
+      "authority": "CONTRACT-DERIVED",
+      "authority_id": "L2-FUTURE-004",
+      "future_signature": "pub fn future_vfsserver_process_security(input: FutureSurfaceInput) -> AdapterResult<FutureSurfaceOutput>",
+      "future_surface_spec_id": "L2-FUTURE-004",
+      "implementation_dependency": "D3 normalized snapshot contract and D4 ID registry contract must be authoritative before implementation",
+      "model_operation": "FutureSurface::vfsserver_process_security",
+      "normative_rule_ids": [
+        "RB1-C06",
+        "RB1-C07",
+        "L2-FUTURE-004"
+      ],
+      "prepare_commit_compensation": {
+        "commit": "publish the ordered adapter-visible result only after every fallible participant succeeds",
+        "compensation": "release reservations and preserve the pre-operation state on failure",
+        "prepare": "validate authority IDs and reserve the named state owners without mutation"
+      },
+      "production_claim": "NOT-A-LIVE-PRODUCTION-SURFACE",
+      "source_layer": "L2",
+      "source_rationale": "Helper fact L1-HELPER-004 is an exact pinned-source rationale only; it is not a live L2 symbol authority.",
+      "source_rationale_ids": [
+        "L1-HELPER-004"
+      ],
+      "state_ownership": [
+        "VfsServer",
+        "adapter-owned contract state",
+        "D3 normalized snapshot",
+        "D4 ID registry"
+      ]
+    },
+    {
+      "authority": "CONTRACT-DERIVED",
+      "authority_id": "L2-FUTURE-005",
+      "future_signature": "pub fn future_vfsserver_process_security_mut(input: FutureSurfaceInput) -> AdapterResult<FutureSurfaceOutput>",
+      "future_surface_spec_id": "L2-FUTURE-005",
+      "implementation_dependency": "D3 normalized snapshot contract and D4 ID registry contract must be authoritative before implementation",
+      "model_operation": "FutureSurface::vfsserver_process_security_mut",
+      "normative_rule_ids": [
+        "RB1-C06",
+        "RB1-C07",
+        "L2-FUTURE-005"
+      ],
+      "prepare_commit_compensation": {
+        "commit": "publish the ordered adapter-visible result only after every fallible participant succeeds",
+        "compensation": "release reservations and preserve the pre-operation state on failure",
+        "prepare": "validate authority IDs and reserve the named state owners without mutation"
+      },
+      "production_claim": "NOT-A-LIVE-PRODUCTION-SURFACE",
+      "source_layer": "L2",
+      "source_rationale": "Helper fact L1-HELPER-005 is an exact pinned-source rationale only; it is not a live L2 symbol authority.",
+      "source_rationale_ids": [
+        "L1-HELPER-005"
+      ],
+      "state_ownership": [
+        "VfsServer",
+        "adapter-owned contract state",
+        "D3 normalized snapshot",
+        "D4 ID registry"
+      ]
+    },
+    {
+      "authority": "CONTRACT-DERIVED",
+      "authority_id": "L2-FUTURE-006",
+      "future_signature": "pub fn future_processsecuritymap_context_table(input: FutureSurfaceInput) -> AdapterResult<FutureSurfaceOutput>",
+      "future_surface_spec_id": "L2-FUTURE-006",
+      "implementation_dependency": "D3 normalized snapshot contract and D4 ID registry contract must be authoritative before implementation",
+      "model_operation": "FutureSurface::processsecuritymap_context_table",
+      "normative_rule_ids": [
+        "RB1-C06",
+        "RB1-C07",
+        "L2-FUTURE-006"
+      ],
+      "prepare_commit_compensation": {
+        "commit": "publish the ordered adapter-visible result only after every fallible participant succeeds",
+        "compensation": "release reservations and preserve the pre-operation state on failure",
+        "prepare": "validate authority IDs and reserve the named state owners without mutation"
+      },
+      "production_claim": "NOT-A-LIVE-PRODUCTION-SURFACE",
+      "source_layer": "L2",
+      "source_rationale": "Helper fact L1-HELPER-006 is an exact pinned-source rationale only; it is not a live L2 symbol authority.",
+      "source_rationale_ids": [
+        "L1-HELPER-006"
+      ],
+      "state_ownership": [
+        "ProcessSecurityMap",
+        "adapter-owned contract state",
+        "D3 normalized snapshot",
+        "D4 ID registry"
+      ]
+    },
+    {
+      "authority": "CONTRACT-DERIVED",
+      "authority_id": "L2-FUTURE-007",
+      "future_signature": "pub fn future_processsecuritymap_binding_table_mut(input: FutureSurfaceInput) -> AdapterResult<FutureSurfaceOutput>",
+      "future_surface_spec_id": "L2-FUTURE-007",
+      "implementation_dependency": "D3 normalized snapshot contract and D4 ID registry contract must be authoritative before implementation",
+      "model_operation": "FutureSurface::processsecuritymap_binding_table_mut",
+      "normative_rule_ids": [
+        "RB1-C06",
+        "RB1-C07",
+        "L2-FUTURE-007"
+      ],
+      "prepare_commit_compensation": {
+        "commit": "publish the ordered adapter-visible result only after every fallible participant succeeds",
+        "compensation": "release reservations and preserve the pre-operation state on failure",
+        "prepare": "validate authority IDs and reserve the named state owners without mutation"
+      },
+      "production_claim": "NOT-A-LIVE-PRODUCTION-SURFACE",
+      "source_layer": "L2",
+      "source_rationale": "Helper fact L1-HELPER-007 is an exact pinned-source rationale only; it is not a live L2 symbol authority.",
+      "source_rationale_ids": [
+        "L1-HELPER-007"
+      ],
+      "state_ownership": [
+        "ProcessSecurityMap",
+        "adapter-owned contract state",
+        "D3 normalized snapshot",
+        "D4 ID registry"
+      ]
+    },
+    {
+      "authority": "CONTRACT-DERIVED",
+      "authority_id": "L2-FUTURE-008",
+      "future_signature": "pub fn future_processsecuritymap_update(input: FutureSurfaceInput) -> AdapterResult<FutureSurfaceOutput>",
+      "future_surface_spec_id": "L2-FUTURE-008",
+      "implementation_dependency": "D3 normalized snapshot contract and D4 ID registry contract must be authoritative before implementation",
+      "model_operation": "FutureSurface::processsecuritymap_update",
+      "normative_rule_ids": [
+        "RB1-C06",
+        "RB1-C07",
+        "L2-FUTURE-008"
+      ],
+      "prepare_commit_compensation": {
+        "commit": "publish the ordered adapter-visible result only after every fallible participant succeeds",
+        "compensation": "release reservations and preserve the pre-operation state on failure",
+        "prepare": "validate authority IDs and reserve the named state owners without mutation"
+      },
+      "production_claim": "NOT-A-LIVE-PRODUCTION-SURFACE",
+      "source_layer": "L2",
+      "source_rationale": "Helper fact L1-HELPER-008 is an exact pinned-source rationale only; it is not a live L2 symbol authority.",
+      "source_rationale_ids": [
+        "L1-HELPER-008"
+      ],
+      "state_ownership": [
+        "ProcessSecurityMap",
+        "adapter-owned contract state",
+        "D3 normalized snapshot",
+        "D4 ID registry"
+      ]
+    },
+    {
+      "authority": "CONTRACT-DERIVED",
+      "authority_id": "L2-FUTURE-009",
+      "future_signature": "pub fn future_securitycontexttable_resolve_context(input: FutureSurfaceInput) -> AdapterResult<FutureSurfaceOutput>",
+      "future_surface_spec_id": "L2-FUTURE-009",
+      "implementation_dependency": "D3 normalized snapshot contract and D4 ID registry contract must be authoritative before implementation",
+      "model_operation": "FutureSurface::securitycontexttable_resolve_context",
+      "normative_rule_ids": [
+        "RB1-C06",
+        "RB1-C07",
+        "L2-FUTURE-009"
+      ],
+      "prepare_commit_compensation": {
+        "commit": "publish the ordered adapter-visible result only after every fallible participant succeeds",
+        "compensation": "release reservations and preserve the pre-operation state on failure",
+        "prepare": "validate authority IDs and reserve the named state owners without mutation"
+      },
+      "production_claim": "NOT-A-LIVE-PRODUCTION-SURFACE",
+      "source_layer": "L2",
+      "source_rationale": "Helper fact L1-HELPER-009 is an exact pinned-source rationale only; it is not a live L2 symbol authority.",
+      "source_rationale_ids": [
+        "L1-HELPER-009"
+      ],
+      "state_ownership": [
+        "SecurityContextTable",
+        "adapter-owned contract state",
+        "D3 normalized snapshot",
+        "D4 ID registry"
+      ]
+    },
+    {
+      "authority": "CONTRACT-DERIVED",
+      "authority_id": "L2-FUTURE-010",
+      "future_signature": "pub fn future_securitycontexttable_update_context(input: FutureSurfaceInput) -> AdapterResult<FutureSurfaceOutput>",
+      "future_surface_spec_id": "L2-FUTURE-010",
+      "implementation_dependency": "D3 normalized snapshot contract and D4 ID registry contract must be authoritative before implementation",
+      "model_operation": "FutureSurface::securitycontexttable_update_context",
+      "normative_rule_ids": [
+        "RB1-C06",
+        "RB1-C07",
+        "L2-FUTURE-010"
+      ],
+      "prepare_commit_compensation": {
+        "commit": "publish the ordered adapter-visible result only after every fallible participant succeeds",
+        "compensation": "release reservations and preserve the pre-operation state on failure",
+        "prepare": "validate authority IDs and reserve the named state owners without mutation"
+      },
+      "production_claim": "NOT-A-LIVE-PRODUCTION-SURFACE",
+      "source_layer": "L2",
+      "source_rationale": "Helper fact L1-HELPER-010 is an exact pinned-source rationale only; it is not a live L2 symbol authority.",
+      "source_rationale_ids": [
+        "L1-HELPER-010"
+      ],
+      "state_ownership": [
+        "SecurityContextTable",
+        "adapter-owned contract state",
+        "D3 normalized snapshot",
+        "D4 ID registry"
+      ]
+    },
+    {
+      "authority": "CONTRACT-DERIVED",
+      "authority_id": "L2-FUTURE-011",
+      "future_signature": "pub fn future_processsecuritybindingtable_resolve_process_context(input: FutureSurfaceInput) -> AdapterResult<FutureSurfaceOutput>",
+      "future_surface_spec_id": "L2-FUTURE-011",
+      "implementation_dependency": "D3 normalized snapshot contract and D4 ID registry contract must be authoritative before implementation",
+      "model_operation": "FutureSurface::processsecuritybindingtable_resolve_process_context",
+      "normative_rule_ids": [
+        "RB1-C06",
+        "RB1-C07",
+        "L2-FUTURE-011"
+      ],
+      "prepare_commit_compensation": {
+        "commit": "publish the ordered adapter-visible result only after every fallible participant succeeds",
+        "compensation": "release reservations and preserve the pre-operation state on failure",
+        "prepare": "validate authority IDs and reserve the named state owners without mutation"
+      },
+      "production_claim": "NOT-A-LIVE-PRODUCTION-SURFACE",
+      "source_layer": "L2",
+      "source_rationale": "Helper fact L1-HELPER-011 is an exact pinned-source rationale only; it is not a live L2 symbol authority.",
+      "source_rationale_ids": [
+        "L1-HELPER-011"
+      ],
+      "state_ownership": [
+        "ProcessSecurityBindingTable",
+        "adapter-owned contract state",
+        "D3 normalized snapshot",
+        "D4 ID registry"
+      ]
+    },
+    {
+      "authority": "CONTRACT-DERIVED",
+      "authority_id": "L2-FUTURE-012",
+      "future_signature": "pub fn future_securitycontexttable_create_shared_context(input: FutureSurfaceInput) -> AdapterResult<FutureSurfaceOutput>",
+      "future_surface_spec_id": "L2-FUTURE-012",
+      "implementation_dependency": "D3 normalized snapshot contract and D4 ID registry contract must be authoritative before implementation",
+      "model_operation": "FutureSurface::securitycontexttable_create_shared_context",
+      "normative_rule_ids": [
+        "RB1-C06",
+        "RB1-C07",
+        "L2-FUTURE-012"
+      ],
+      "prepare_commit_compensation": {
+        "commit": "publish the ordered adapter-visible result only after every fallible participant succeeds",
+        "compensation": "release reservations and preserve the pre-operation state on failure",
+        "prepare": "validate authority IDs and reserve the named state owners without mutation"
+      },
+      "production_claim": "NOT-A-LIVE-PRODUCTION-SURFACE",
+      "source_layer": "L2",
+      "source_rationale": "Helper fact L1-HELPER-012 is an exact pinned-source rationale only; it is not a live L2 symbol authority.",
+      "source_rationale_ids": [
+        "L1-HELPER-012"
+      ],
+      "state_ownership": [
+        "SecurityContextTable",
+        "adapter-owned contract state",
+        "D3 normalized snapshot",
+        "D4 ID registry"
+      ]
+    }
+  ],
+  "generator": {
+    "name": "generate-contract-derived-surface.py",
+    "version": "V3C.RB1.GEN-1"
+  },
+  "schema_version": "V3C.RB1-contract-derived-surface-1"
+}

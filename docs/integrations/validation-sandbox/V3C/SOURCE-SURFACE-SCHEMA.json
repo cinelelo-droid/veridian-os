@@ -1,0 +1,25 @@
+{
+  "authority_layers": {
+    "L0": "exact Git facts",
+    "L1": "deterministic derivations"
+  },
+  "entry_point_count": 27,
+  "forbidden_in_L2": [
+    "live_symbol",
+    "path",
+    "git_blob",
+    "start_line",
+    "end_line",
+    "production_available"
+  ],
+  "helper_fact_count": 12,
+  "required_top_level": [
+    "schema_version",
+    "generator",
+    "authority_model",
+    "entry_points",
+    "supporting_source_facts",
+    "l0_facts"
+  ],
+  "schema_version": "V3C.RB1-source-schema-1"
+}

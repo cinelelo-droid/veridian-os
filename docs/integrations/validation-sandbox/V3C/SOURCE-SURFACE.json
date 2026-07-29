@@ -31,52 +31,12 @@
     "unbind_process_credentials": 2252,
     "update_process_credentials": 2240
   },
-  "schema_version": "V3C.R3-source-surface-1",
-  "operation_bindings": [
-    {"model_operation":"SetupProcess","model_source_arm":"VfsOperation::SetupProcess","mapping_kind":"DIRECT","live_symbols":["ProcessNamespaceMap::bind_process"],"owner_type":"ProcessNamespaceMap","signature":"pub fn bind_process(&mut self, pid: ProcessId, ns_id: NamespaceId) -> VfsResult<()>"},
-    {"model_operation":"CleanupProcess","model_source_arm":"VfsOperation::CleanupProcess","mapping_kind":"DIRECT","live_symbols":["VfsServer::cleanup_process"],"owner_type":"VfsServer","signature":"pub fn cleanup_process(&mut self, pid: ProcessId) -> VfsResult<CleanupReport>"},
-    {"model_operation":"SetupSecurityContext","model_source_arm":"VfsOperation::SetupSecurityContext","mapping_kind":"DIRECT","live_symbols":["SecurityContextTable::create_shared_context"],"owner_type":"SecurityContextTable","signature":"pub fn create_shared_context(&mut self, credentials: VfsCredentials) -> VfsResult<SecurityContextId>"},
-    {"model_operation":"RemoveSecurityContext","model_source_arm":"VfsOperation::RemoveSecurityContext","mapping_kind":"DIRECT","live_symbols":["VfsServer::remove_security_context"],"owner_type":"VfsServer","signature":"pub fn remove_security_context(&mut self, context_id: SecurityContextId) -> VfsResult<()>"},
-    {"model_operation":"InsertHandle","model_source_arm":"VfsOperation::InsertHandle","mapping_kind":"FUTURE","live_symbols":[],"owner_type":"ValidationVfsFixtureHarness","signature":"pub fn install_handle<T: VfsTransport>(&mut self, server: &mut VfsServer, client: &mut VfsClient<T>, ids: &mut dyn ValidationVfsIdRegistry, pid: ProcessId, model_object: ModelObjectId, rights: VfsRights, flags: OpenFlags, mode: FileMode) -> VfsResult<ValidationFixtureInstall>","future_surface":"INSERT-HANDLE-FUTURE-SURFACE.tsv"},
-    {"model_operation":"OfferCopy","model_source_arm":"VfsOperation::OfferCopy","mapping_kind":"COMPOSED","live_symbols":["VfsServer::handle_offer_handle","VfsServer::offer_delegated_handle_with_request"],"owner_type":"VfsServer","signature":"pub fn handle_offer_handle(&mut self, req: &OfferHandleRequest) -> OfferHandleResponse","composition_id":"OFFER-COPY-001"},
-    {"model_operation":"OfferMove","model_source_arm":"VfsOperation::OfferMove","mapping_kind":"COMPOSED","live_symbols":["VfsServer::handle_offer_handle","VfsServer::offer_moved_handle_with_request"],"owner_type":"VfsServer","signature":"pub fn handle_offer_handle(&mut self, req: &OfferHandleRequest) -> OfferHandleResponse","composition_id":"OFFER-MOVE-001"},
-    {"model_operation":"ClaimDelivery","model_source_arm":"VfsOperation::ClaimDelivery","mapping_kind":"COMPOSED","live_symbols":["VfsServer::handle_claim_handle","VfsServer::claim_handle_delivery","VfsServer::replay_claimed_handle","VfsServer::claim_copied_handle","VfsServer::claim_moved_handle"],"owner_type":"VfsServer","signature":"pub fn handle_claim_handle(&mut self, req: &ClaimHandleRequest) -> ClaimHandleResponse","composition_id":"CLAIM-DELIVERY-001"},
-    {"model_operation":"CancelDelivery","model_source_arm":"VfsOperation::CancelDelivery","mapping_kind":"COMPOSED","live_symbols":["VfsServer::handle_cancel_handle","VfsServer::cancel_handle_delivery","VfsServer::cancel_moved_handle"],"owner_type":"VfsServer","signature":"pub fn handle_cancel_handle(&mut self, req: &CancelHandleRequest) -> CancelHandleResponse","composition_id":"CANCEL-DELIVERY-001"},
-    {"model_operation":"BindProcessContext","model_source_arm":"VfsOperation::BindProcessContext","mapping_kind":"COMPOSED","live_symbols":["VfsServer::process_namespaces","ProcessNamespaceMap::contains_process","VfsServer::process_security","ProcessSecurityMap::context_table","SecurityContextTable::resolve_context","ProcessSecurityBindingTable::resolve_process_context","VfsServer::process_security_mut","ProcessSecurityMap::binding_table_mut","ProcessSecurityBindingTable::bind_process_context"],"owner_type":"VfsServer + ProcessNamespaceMap + SecurityContextTable + ProcessSecurityBindingTable","signature":"pub fn bind_process_context(&mut self, pid: ProcessId, context_id: SecurityContextId) -> VfsResult<()>","composition_id":"BIND-PROCESS-CONTEXT-001"},
-    {"model_operation":"SetProcessCreds","model_source_arm":"VfsOperation::SetProcessCreds","mapping_kind":"COMPOSED","live_symbols":["VfsServer::update_process_credentials","ProcessSecurityMap::update","ProcessSecurityBindingTable::resolve_process_context","SecurityContextTable::update_context"],"owner_type":"VfsServer + ProcessSecurityBindingTable + SecurityContextTable","signature":"pub fn update_process_credentials(&mut self, pid: ProcessId, credentials: VfsCredentials) -> VfsResult<()>"},
-    {"model_operation":"RevokeContextEpoch","model_source_arm":"VfsOperation::RevokeContextEpoch","mapping_kind":"DIRECT","live_symbols":["VfsServer::revoke_security_context","SecurityContextTable::bump_epoch"],"owner_type":"VfsServer + SecurityContextTable","signature":"pub fn revoke_security_context(&mut self, context_id: SecurityContextId) -> VfsResult<SecurityEpoch>"}
-  ],
-  "live_operation_symbols": [
-    {"symbol":"ProcessNamespaceMap::bind_process","path":"crates/veridian-vfs-core/src/server.rs","line":110,"signature":"pub fn bind_process(&mut self, pid: ProcessId, ns_id: NamespaceId) -> VfsResult<()>"},
-    {"symbol":"VfsServer::cleanup_process","path":"crates/veridian-vfs-core/src/server.rs","line":3671,"signature":"pub fn cleanup_process(&mut self, pid: ProcessId) -> VfsResult<CleanupReport>"},
-    {"symbol":"SecurityContextTable::create_shared_context","path":"crates/veridian-vfs-core/src/security.rs","line":532,"signature":"pub fn create_shared_context(&mut self, credentials: VfsCredentials) -> VfsResult<SecurityContextId>"},
-    {"symbol":"VfsServer::remove_security_context","path":"crates/veridian-vfs-core/src/server.rs","line":2408,"signature":"pub fn remove_security_context(&mut self, context_id: SecurityContextId) -> VfsResult<()>"},
-    {"symbol":"VfsServer::handle_offer_handle","path":"crates/veridian-vfs-core/src/server.rs","line":4750,"signature":"pub fn handle_offer_handle(&mut self, req: &OfferHandleRequest) -> OfferHandleResponse"},
-    {"symbol":"VfsServer::offer_delegated_handle_with_request","path":"crates/veridian-vfs-core/src/server.rs","line":1690,"signature":"pub fn offer_delegated_handle_with_request(&mut self, req: OfferHandleRequest) -> VfsResult<OfferHandleResponse>"},
-    {"symbol":"VfsServer::offer_moved_handle_with_request","path":"crates/veridian-vfs-core/src/server.rs","line":1690,"signature":"pub fn offer_moved_handle_with_request(&mut self, req: OfferHandleRequest) -> VfsResult<OfferHandleResponse>"},
-    {"symbol":"VfsServer::handle_claim_handle","path":"crates/veridian-vfs-core/src/server.rs","line":4830,"signature":"pub fn handle_claim_handle(&mut self, req: &ClaimHandleRequest) -> ClaimHandleResponse"},
-    {"symbol":"VfsServer::claim_handle_delivery","path":"crates/veridian-vfs-core/src/server.rs","line":1901,"signature":"pub fn claim_handle_delivery(&mut self, req: &ClaimHandleRequest) -> VfsResult<ClaimHandleResult>"},
-    {"symbol":"VfsServer::replay_claimed_handle","path":"crates/veridian-vfs-core/src/server.rs","line":1850,"signature":"pub fn replay_claimed_handle(&self, req: &ClaimHandleRequest) -> VfsResult<ClaimHandleResult>"},
-    {"symbol":"VfsServer::claim_copied_handle","path":"crates/veridian-vfs-core/src/server.rs","line":1901,"signature":"pub fn claim_copied_handle(&mut self, req: &ClaimHandleRequest) -> VfsResult<ClaimHandleResult>"},
-    {"symbol":"VfsServer::claim_moved_handle","path":"crates/veridian-vfs-core/src/server.rs","line":1901,"signature":"pub fn claim_moved_handle(&mut self, req: &ClaimHandleRequest) -> VfsResult<ClaimHandleResult>"},
-    {"symbol":"VfsServer::handle_cancel_handle","path":"crates/veridian-vfs-core/src/server.rs","line":4984,"signature":"pub fn handle_cancel_handle(&mut self, req: &CancelHandleRequest) -> CancelHandleResponse"},
-    {"symbol":"VfsServer::cancel_handle_delivery","path":"crates/veridian-vfs-core/src/server.rs","line":3062,"signature":"pub fn cancel_handle_delivery(&mut self, req: &CancelHandleRequest) -> VfsResult<()>"},
-    {"symbol":"VfsServer::cancel_moved_handle","path":"crates/veridian-vfs-core/src/server.rs","line":3198,"signature":"pub fn cancel_moved_handle(&mut self, req: &CancelHandleRequest) -> VfsResult<()>"},
-    {"symbol":"VfsServer::process_namespaces","path":"crates/veridian-vfs-core/src/server.rs","line":2188,"signature":"pub fn process_namespaces(&self) -> &ProcessNamespaceMap"},
-    {"symbol":"ProcessNamespaceMap::contains_process","path":"crates/veridian-vfs-core/src/server.rs","line":158,"signature":"pub fn contains_process(&self, pid: ProcessId) -> bool"},
-    {"symbol":"VfsServer::process_security","path":"crates/veridian-vfs-core/src/server.rs","line":2192,"signature":"pub fn process_security(&self) -> &ProcessSecurityMap"},
-    {"symbol":"ProcessSecurityMap::context_table","path":"crates/veridian-vfs-core/src/security.rs","line":862,"signature":"pub fn context_table(&self) -> &SecurityContextTable"},
-    {"symbol":"SecurityContextTable::resolve_context","path":"crates/veridian-vfs-core/src/security.rs","line":577,"signature":"pub fn resolve_context(&self, context_id: SecurityContextId) -> VfsResult<&SecurityContextEntry>"},
-    {"symbol":"ProcessSecurityBindingTable::resolve_process_context","path":"crates/veridian-vfs-core/src/security.rs","line":750,"signature":"pub fn resolve_process_context(&self, pid: crate::types::ProcessId) -> VfsResult<SecurityContextId>"},
-    {"symbol":"VfsServer::process_security_mut","path":"crates/veridian-vfs-core/src/server.rs","line":2196,"signature":"pub fn process_security_mut(&mut self) -> &mut ProcessSecurityMap"},
-    {"symbol":"ProcessSecurityMap::binding_table_mut","path":"crates/veridian-vfs-core/src/security.rs","line":868,"signature":"pub fn binding_table_mut(&mut self) -> &mut ProcessSecurityBindingTable"},
-    {"symbol":"ProcessSecurityBindingTable::bind_process_context","path":"crates/veridian-vfs-core/src/security.rs","line":694,"signature":"pub fn bind_process_context(&mut self, pid: crate::types::ProcessId, context_id: SecurityContextId) -> VfsResult<()>"},
-    {"symbol":"VfsServer::update_process_credentials","path":"crates/veridian-vfs-core/src/server.rs","line":2240,"signature":"pub fn update_process_credentials(&mut self, pid: ProcessId, credentials: VfsCredentials) -> VfsResult<()>"},
-    {"symbol":"ProcessSecurityMap::update","path":"crates/veridian-vfs-core/src/security.rs","line":882,"signature":"pub fn update(&mut self, pid: ProcessId, credentials: VfsCredentials) -> VfsResult<()>"},
-    {"symbol":"SecurityContextTable::update_context","path":"crates/veridian-vfs-core/src/security.rs","line":555,"signature":"pub fn update_context(&mut self, context_id: SecurityContextId, credentials: VfsCredentials) -> VfsResult<()>"},
-    {"symbol":"VfsServer::revoke_security_context","path":"crates/veridian-vfs-core/src/server.rs","line":2386,"signature":"pub fn revoke_security_context(&mut self, context_id: SecurityContextId) -> VfsResult<SecurityEpoch>"},
-    {"symbol":"SecurityContextTable::bump_epoch","path":"crates/veridian-vfs-core/src/security.rs","line":623,"signature":"pub fn bump_epoch(&mut self, context_id: SecurityContextId) -> VfsResult<SecurityEpoch>"}
-  ],
+  "authority_model": {
+    "L0": "exact Git facts from pinned objects",
+    "L1": "deterministic source-derived direct entries and supporting helper facts",
+    "L2": "emitted only in CONTRACT-DERIVED-SURFACE.json",
+    "schema_metadata_is_not_source_fact": true
+  },
   "cleanup_report": {
     "fields": [
       [
@@ -118,20 +78,40 @@
     "line": 994
   },
   "cleanup_report_field_count": 7,
+  "combined_catalogue_count": 39,
+  "direct_entry_count": 27,
   "entry_points": [
     {
+      "authority_id": "L1-DIRECT-001",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "for slot in &mut self\\.bindings",
+        "TooManyNamespaces",
+        "self\\.bindings\\[idx\\] = Some\\(\\(pid, ns_id\\)\\)"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 128,
       "error_exits": [
-        "TooManyNamespaces \u2014 no free binding slot"
+        "TooManyNamespaces — no free binding slot"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "bind_process",
+      "line_span": {
+        "end": 128,
+        "start": 110
+      },
       "model_operations": [
         "SetupProcess"
       ],
       "ordered_writes": [
-        "bindings[idx] = Some((pid, ns_id)) \u2014 single slot write (in-place update when pid already present)"
+        "bindings[idx] = Some((pid, ns_id)) — single slot write (in-place update when pid already present)"
       ],
+      "owner": "ProcessNamespaceMap",
       "params": [
         "&mut self",
         "pid: ProcessId",
@@ -144,28 +124,52 @@
         "same pid again: existing slot updated to the (possibly new) ns_id, Ok(())"
       ],
       "returns": "VfsResult<()>",
+      "signature": "pub fn bind_process(&mut self, pid: ProcessId, ns_id: NamespaceId) -> VfsResult<()>",
+      "signature_digest": "c00efbfd57a88ef74e485260fbc9010c021786978989015584c0e52fb42f055a",
+      "snippet_digest": "7eb1d13393039065333a8766ff4802712bfb3f9e3b349629f07cdf185f9bafba",
+      "source_layer": "L1",
       "start_line": 110,
       "state_reads": [
         "ProcessNamespaceMap.bindings"
       ],
       "success_forms": [
-        "Ok(()) \u2014 new binding, or existing slot updated when pid is already bound (idempotent rebind)"
+        "Ok(()) — new binding, or existing slot updated when pid is already bound (idempotent rebind)"
       ],
       "symbol": "ProcessNamespaceMap::bind_process",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "pub"
     },
     {
+      "authority_id": "L1-DIRECT-002",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "report\\.failed_delivery_cancellations",
+        "if report\\.failed_delivery_cancellations != 0 \\{\\s*return Ok\\(report\\);",
+        "report\\.namespace_unbound = true",
+        "report\\.security_unbound = true",
+        "Ok\\(report\\)"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 3779,
       "error_exits": [
-        "(none) \u2014 no ProcessNotBound and no InternalError is returned by the current body"
+        "(none) — no ProcessNotBound and no InternalError is returned by the current body"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "cleanup_process",
+      "line_span": {
+        "end": 3779,
+        "start": 3671
+      },
       "model_operations": [
         "CleanupProcess"
       ],
       "ordered_writes": [
-        "phase 0B: per pending delivery cancel_handle_delivery(source_pid, delivery_id) \u2014 each success commits independently (cancelled_deliveries++), each failure counts failed_delivery_cancellations",
+        "phase 0B: per pending delivery cancel_handle_delivery(source_pid, delivery_id) — each success commits independently (cancelled_deliveries++), each failure counts failed_delivery_cancellations",
         "phase 0C: early return Ok(report) if failed_delivery_cancellations != 0 (partial commit is possible before the barrier)",
         "cleanup_terminal_receipts(pid)",
         "phase 1: revoke delegations by source pid (revoked_delegations++)",
@@ -175,6 +179,7 @@
         "process_security.unbind(pid) -> report.security_unbound",
         "try_reclaim_context for an unreferenced private context"
       ],
+      "owner": "VfsServer",
       "params": [
         "&mut self",
         "pid: ProcessId"
@@ -186,6 +191,10 @@
         "cleanup of an unknown pid: zero-count report, namespace_unbound=false, security_unbound=false, Ok"
       ],
       "returns": "VfsResult<CleanupReport>",
+      "signature": "pub fn cleanup_process(&mut self, pid: ProcessId) -> VfsResult<CleanupReport>",
+      "signature_digest": "4d5c77d3da2e08f06190b86cf35ec491a5a28961b9a8589f4cab2401721b14d6",
+      "snippet_digest": "471443430df3785c1afdb5b8e8e268a80fc268859814380f88a9d3ea0c4c4fca",
+      "source_layer": "L1",
       "start_line": 3671,
       "state_reads": [
         "delivery_table (collect_pending_by_process, cleanup_terminal_receipts)",
@@ -195,18 +204,36 @@
         "process_security binding/context tables"
       ],
       "success_forms": [
-        "Ok(CleanupReport) ALWAYS \u2014 the body contains no other return; unbind failures become report booleans, failed cancellations become failed_delivery_cancellations with an early Ok(report)"
+        "Ok(CleanupReport) ALWAYS — the body contains no other return; unbind failures become report booleans, failed cancellations become failed_delivery_cancellations with an early Ok(report)"
       ],
       "symbol": "VfsServer::cleanup_process",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "pub"
     },
     {
+      "authority_id": "L1-DIRECT-003",
       "blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "body_markers": [
+        "self\\.next_id = next;",
+        "self\\.entries\\[idx\\] = Some\\(",
+        "checked_add\\(1\\)\\.ok_or\\(VfsError::InternalError\\)"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 526,
       "error_exits": [
-        "InternalError \u2014 table full (no free slot) or next_id overflow (checked_add)"
+        "InternalError — table full (no free slot) or next_id overflow (checked_add)"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-21345d99ab18"
+      ],
+      "leaf_name": "create_context",
+      "line_span": {
+        "end": 526,
+        "start": 506
+      },
       "model_operations": [
         "SetupSecurityContext"
       ],
@@ -214,6 +241,7 @@
         "WRITE 1: self.next_id = next (counter advance FIRST)",
         "WRITE 2: self.entries[idx] = Some(SecurityContextEntry::new[_private](id, credentials)) (slot insertion SECOND)"
       ],
+      "owner": "SecurityContextTable",
       "params": [
         "&mut self",
         "credentials: VfsCredentials",
@@ -223,34 +251,57 @@
       "production_available": true,
       "production_note": null,
       "replay_branches": [
-        "none \u2014 every call allocates a fresh id; replays produce distinct contexts"
+        "none — every call allocates a fresh id; replays produce distinct contexts"
       ],
       "returns": "VfsResult<SecurityContextId>",
+      "signature": "pub fn create_context( &mut self, credentials: VfsCredentials, privately_owned: bool, ) -> VfsResult<SecurityContextId>",
+      "signature_digest": "d4a782fbe5db1abfccb111ecdf470b85506701b9829c3b18a2511ece51a2dd94",
+      "snippet_digest": "5b2f87c2260b2a81765c5bd176839215f506f52cb307cdd88a73058dedb1fa5b",
+      "source_layer": "L1",
       "start_line": 506,
       "state_reads": [
         "SecurityContextTable.next_id",
         "SecurityContextTable.entries (free-slot scan)"
       ],
       "success_forms": [
-        "Ok(SecurityContextId) \u2014 freshly allocated id"
+        "Ok(SecurityContextId) — freshly allocated id"
       ],
       "symbol": "SecurityContextTable::create_context",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "pub"
     },
     {
+      "authority_id": "L1-DIRECT-004",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "VfsError::Busy",
+        "has_pending_context",
+        "remove_context_unchecked"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 2438,
       "error_exits": [
-        "Busy \u2014 any remaining binding, open handle, delegation record or pending delivery references the context",
-        "NotFound \u2014 context does not exist (from remove_context_unchecked)"
+        "Busy — any remaining binding, open handle, delegation record or pending delivery references the context",
+        "NotFound — context does not exist (from remove_context_unchecked)"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "remove_security_context",
+      "line_span": {
+        "end": 2438,
+        "start": 2408
+      },
       "model_operations": [
         "RemoveSecurityContext"
       ],
       "ordered_writes": [
-        "remove_context_unchecked(context_id) \u2014 single context-table removal after admission"
+        "remove_context_unchecked(context_id) — single context-table removal after admission"
       ],
+      "owner": "VfsServer",
       "params": [
         "&mut self",
         "context_id: SecurityContextId"
@@ -262,6 +313,10 @@
         "second removal: NotFound (context gone)"
       ],
       "returns": "VfsResult<()>",
+      "signature": "pub fn remove_security_context(&mut self, context_id: SecurityContextId) -> VfsResult<()>",
+      "signature_digest": "0d0b6c4d90746e16bedacc76e78c4ff4fe27d3e30dcaed19324366b6124fcfad",
+      "snippet_digest": "4c081d56734e9ecd459d5d245695570fe501f38d9932233aeb2de1ae22c219ac",
+      "source_layer": "L1",
       "start_line": 2408,
       "state_reads": [
         "binding_table.any_binding_for_context",
@@ -270,24 +325,42 @@
         "delivery_table.has_pending_context"
       ],
       "success_forms": [
-        "Ok(()) \u2014 context removed after all reference checks pass"
+        "Ok(()) — context removed after all reference checks pass"
       ],
       "symbol": "VfsServer::remove_security_context",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "pub"
     },
     {
+      "authority_id": "L1-DIRECT-005",
       "blob": "adf40f863b15b1f734ed11c8ad8895f2028e8275",
+      "body_markers": [
+        "\\.allocate\\(handle, flags, mode\\)",
+        "VfsError::InvalidFd"
+      ],
       "cfg": "test",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 951,
       "error_exits": [
-        "InvalidFd \u2014 fd table full or index out of range (allocate returns None)"
+        "InvalidFd — fd table full or index out of range (allocate returns None)"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-adf40f863b15"
+      ],
+      "leaf_name": "register_handle_as_fd",
+      "line_span": {
+        "end": 951,
+        "start": 940
+      },
       "model_operations": [
         "InsertHandle"
       ],
       "ordered_writes": [
-        "fd_table.allocate(handle, flags, mode) \u2014 CLIENT-SIDE FD entry only; NO server OpenFileEntry, NO driver state, NO delegation, NO pid/rights/object parameters"
+        "fd_table.allocate(handle, flags, mode) — CLIENT-SIDE FD entry only; NO server OpenFileEntry, NO driver state, NO delegation, NO pid/rights/object parameters"
       ],
+      "owner": "VfsClient",
       "params": [
         "&mut self",
         "handle: VfsHandle",
@@ -301,27 +374,48 @@
         "occupied slot behavior is inside fd_table.allocate (test-only)"
       ],
       "returns": "VfsResult<FileDescriptor>",
+      "signature": "pub fn register_handle_as_fd( &mut self, handle: crate::types::VfsHandle, flags: crate::types::OpenFlags, mode: crate::types::FileMode, ) -> crate::error::VfsResult<crate::types::FileDescriptor>",
+      "signature_digest": "ab8e9f080f4d0f49229e33431df94324b7c3a4c0f76c64b70265873b5c90d0cb",
+      "snippet_digest": "2486e02b1b0467de4e40bc76d306617b9a782a3af411ffa6ccdc302961bcaa27",
+      "source_layer": "L1",
       "start_line": 940,
       "state_reads": [
         "VfsClient.fd_table"
       ],
       "success_forms": [
-        "Ok(FileDescriptor) \u2014 client-side FD allocated over the pre-existing handle"
+        "Ok(FileDescriptor) — client-side FD allocated over the pre-existing handle"
       ],
       "symbol": "VfsClient::register_handle_as_fd",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "pub"
     },
     {
+      "authority_id": "L1-DIRECT-006",
       "blob": "adf40f863b15b1f734ed11c8ad8895f2028e8275",
+      "body_markers": [
+        "self\\.next_request_id = rid"
+      ],
       "cfg": "test",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 927,
       "error_exits": [
         "(none)"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-adf40f863b15"
+      ],
+      "leaf_name": "set_next_request_id",
+      "line_span": {
+        "end": 927,
+        "start": 925
+      },
       "model_operations": [],
       "ordered_writes": [
-        "self.next_request_id = rid \u2014 single field write"
+        "self.next_request_id = rid — single field write"
       ],
+      "owner": "VfsClient",
       "params": [
         "&mut self",
         "rid: u64"
@@ -333,25 +427,48 @@
         "n/a"
       ],
       "returns": "()",
+      "signature": "pub fn set_next_request_id(&mut self, rid: u64)",
+      "signature_digest": "0b4f16eb880dd149d326ba1407c03bbb4b5321bf5889c6770c0c165e16ad0e67",
+      "snippet_digest": "8f5e85fa77389fa3dcecc40157b2d46e677c6c8ebf18db5fd9e8108edee1516a",
+      "source_layer": "L1",
       "start_line": 925,
       "state_reads": [],
       "success_forms": [
-        "() \u2014 next_request_id overwritten"
+        "() — next_request_id overwritten"
       ],
       "symbol": "VfsClient::set_next_request_id",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "pub"
     },
     {
+      "authority_id": "L1-DIRECT-007",
       "blob": "adf40f863b15b1f734ed11c8ad8895f2028e8275",
+      "body_markers": [
+        "rid == u64::MAX",
+        "VfsError::InternalError",
+        "self\\.next_request_id = rid \\+ 1"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 962,
       "error_exits": [
-        "InternalError \u2014 next_request_id == u64::MAX (overflow guard)"
+        "InternalError — next_request_id == u64::MAX (overflow guard)"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-adf40f863b15"
+      ],
+      "leaf_name": "next_rid",
+      "line_span": {
+        "end": 962,
+        "start": 955
+      },
       "model_operations": [],
       "ordered_writes": [
         "self.next_request_id = rid + 1"
       ],
+      "owner": "VfsClient",
       "params": [
         "&mut self"
       ],
@@ -362,27 +479,51 @@
         "strictly monotonic; no reuse; overflow is an error, never a wrap"
       ],
       "returns": "VfsResult<u64>",
+      "signature": "fn next_rid(&mut self) -> VfsResult<u64>",
+      "signature_digest": "0dedf5966580623dfa26d8ab86580761ea1f651629145cdfa60643bf3048860f",
+      "snippet_digest": "fd285febbbfcacd72ac61dd5b24226053bb4c12d7a1aca8e41304d7d2222c2d0",
+      "source_layer": "L1",
       "start_line": 955,
       "state_reads": [
         "VfsClient.next_request_id"
       ],
       "success_forms": [
-        "Ok(rid) \u2014 current value returned, counter advanced"
+        "Ok(rid) — current value returned, counter advanced"
       ],
       "symbol": "VfsClient::next_rid",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "private"
     },
     {
+      "authority_id": "L1-DIRECT-008",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "find_offer\\(source_pid, offer_request_id\\)",
+        "return Ok\\(existing\\.delivery_id\\);",
+        "return Err\\(VfsError::InternalError\\);",
+        "LAST_FALLIBLE_OPERATION",
+        "commit_prepared_allocation\\(prepared_delivery, delivery_record\\)"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 2823,
       "error_exits": [
-        "InternalError \u2014 replay with SAME (source_pid, request_id) but DIFFERENT payload (mode/handle/target/rights mismatch)",
-        "PermissionDenied \u2014 rights not delegable / source lacks DELEGATE_HANDLE / target lacks RECEIVE_HANDLE / source handle is delegated / requested rights not subset of granted",
+        "InternalError — replay with SAME (source_pid, request_id) but DIFFERENT payload (mode/handle/target/rights mismatch)",
+        "PermissionDenied — rights not delegable / source lacks DELEGATE_HANDLE / target lacks RECEIVE_HANDLE / source handle is delegated / requested rights not subset of granted",
         "NotFound/BadHandle-class via lookup_handle",
         "TooManyOpenFilesGlobal-class via prepare_allocation failures",
-        "InternalError \u2014 driver registry failure at duplicate_handle"
+        "InternalError — driver registry failure at duplicate_handle"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "offer_delegated_handle_with_request",
+      "line_span": {
+        "end": 2823,
+        "start": 2660
+      },
       "model_operations": [
         "OfferCopy"
       ],
@@ -393,6 +534,7 @@
         "COMMIT 2: delegation_table.commit_prepared_allocation (DelegationRecord Active)",
         "COMMIT 3: delivery_table.commit_prepared_allocation (HandleDeliveryRecord Pending Copy)"
       ],
+      "owner": "VfsServer",
       "params": [
         "&mut self",
         "source_pid: ProcessId",
@@ -410,6 +552,10 @@
         "new request_id -> new operation"
       ],
       "returns": "VfsResult<HandleDeliveryId>",
+      "signature": "fn offer_delegated_handle_with_request( &mut self, source_pid: ProcessId, source_handle: VfsHandle, target_pid: ProcessId, requested_rights: VfsRights, offer_request_id: u64, ) -> VfsResult<crate::security::HandleDeliveryId>",
+      "signature_digest": "debe8bfb3250be366eed219c478691c67b6156f4eaeed7762a3117b3e3b6f4cd",
+      "snippet_digest": "5e449858cff144b4578f44e92ce22445404e41dbe3751dd74a888b098d79e8cf",
+      "source_layer": "L1",
       "start_line": 2660,
       "state_reads": [
         "delivery_table.find_offer",
@@ -418,22 +564,41 @@
         "resolve_security_context(target)"
       ],
       "success_forms": [
-        "Ok(delivery_id) \u2014 new Copy delivery (record source_terminal_acknowledged=true)",
-        "Ok(existing.delivery_id) \u2014 transport replay: find_offer(source_pid, offer_request_id) found an identical Copy offer (mode+source_handle+target_pid+granted_rights all equal); NO second mutation"
+        "Ok(delivery_id) — new Copy delivery (record source_terminal_acknowledged=true)",
+        "Ok(existing.delivery_id) — transport replay: find_offer(source_pid, offer_request_id) found an identical Copy offer (mode+source_handle+target_pid+granted_rights all equal); NO second mutation"
       ],
       "symbol": "VfsServer::offer_delegated_handle_with_request",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "private"
     },
     {
+      "authority_id": "L1-DIRECT-009",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "has_pending_move_source\\(source_pid, source_handle\\)",
+        "VfsError::AlreadyExists",
+        "find_offer\\(source_pid, offer_request_id\\)",
+        "commit_prepared_allocation\\(prepared_delivery, delivery_record\\)"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 2959,
       "error_exits": [
-        "AlreadyExists \u2014 has_pending_move_source(source_pid, source_handle): a pending Move already exists for this source handle",
-        "InternalError \u2014 replay payload mismatch",
-        "PermissionDenied \u2014 delegability/DELEGATE_HANDLE/RECEIVE_HANDLE/delegated-source/rights-subset",
+        "AlreadyExists — has_pending_move_source(source_pid, source_handle): a pending Move already exists for this source handle",
+        "InternalError — replay payload mismatch",
+        "PermissionDenied — delegability/DELEGATE_HANDLE/RECEIVE_HANDLE/delegated-source/rights-subset",
         "prepare_allocation failures; driver duplicate failures"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "offer_moved_handle_with_request",
+      "line_span": {
+        "end": 2959,
+        "start": 2848
+      },
       "model_operations": [
         "OfferMove"
       ],
@@ -443,6 +608,7 @@
         "COMMIT 1: open_files.commit_prepared_allocation (target entry PendingDelivery, delegation_id=None)",
         "COMMIT 2: delivery_table.commit_prepared_allocation (record Pending Move)"
       ],
+      "owner": "VfsServer",
       "params": [
         "&mut self",
         "source_pid: ProcessId",
@@ -460,6 +626,10 @@
         "pending-move conflict for same source handle -> AlreadyExists"
       ],
       "returns": "VfsResult<HandleDeliveryId>",
+      "signature": "fn offer_moved_handle_with_request( &mut self, source_pid: ProcessId, source_handle: VfsHandle, target_pid: ProcessId, requested_rights: VfsRights, offer_request_id: u64, ) -> VfsResult<crate::security::HandleDeliveryId>",
+      "signature_digest": "963a8a4e20a0dff1392f20a8f7280caabd05709f6aeddfa89293bd63b519e54b",
+      "snippet_digest": "32035aa08c43dfb10d6382fd6db02e3bf73fc944ad119ac1a04022a6dd57dab2",
+      "source_layer": "L1",
       "start_line": 2848,
       "state_reads": [
         "delivery_table.find_offer",
@@ -469,28 +639,48 @@
         "resolve_security_context(target)"
       ],
       "success_forms": [
-        "Ok(delivery_id) \u2014 new Move delivery (both ack flags false; no delegation)",
-        "Ok(existing.delivery_id) \u2014 transport replay: identical Move offer found by find_offer; NO second mutation"
+        "Ok(delivery_id) — new Move delivery (both ack flags false; no delegation)",
+        "Ok(existing.delivery_id) — transport replay: identical Move offer found by find_offer; NO second mutation"
       ],
       "symbol": "VfsServer::offer_moved_handle_with_request",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "private"
     },
     {
+      "authority_id": "L1-DIRECT-010",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "return self\\.replay_claimed_handle\\(target_pid, delivery_id\\);",
+        "HandleDeliveryState::Cancelled => return Err\\(VfsError::NotFound\\)",
+        "claim_copied_handle\\(target_pid, delivery_id\\)",
+        "claim_moved_handle\\(target_pid, delivery_id\\)"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 3293,
       "error_exits": [
-        "NotFound \u2014 unknown delivery_id, wrong target_pid, or Cancelled record",
-        "PermissionDenied \u2014 target lacks RECEIVE_HANDLE or no bound context",
-        "Revoked \u2014 target context/epoch mismatch or source epoch advanced or delegation revoked",
-        "InternalError \u2014 cross-link inconsistency (replay or claim)"
+        "NotFound — unknown delivery_id, wrong target_pid, or Cancelled record",
+        "PermissionDenied — target lacks RECEIVE_HANDLE or no bound context",
+        "Revoked — target context/epoch mismatch or source epoch advanced or delegation revoked",
+        "InternalError — cross-link inconsistency (replay or claim)"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "claim_handle_delivery",
+      "line_span": {
+        "end": 3293,
+        "start": 3266
+      },
       "model_operations": [
         "ClaimDelivery"
       ],
       "ordered_writes": [
         "dispatches: Claimed -> replay_claimed_handle (read-only); Pending Copy -> claim_copied_handle; Pending Move -> claim_moved_handle"
       ],
+      "owner": "VfsServer",
       "params": [
         "&mut self",
         "target_pid: ProcessId",
@@ -505,31 +695,55 @@
         "inconsistent terminal cross-links: InternalError"
       ],
       "returns": "VfsResult<ClaimedHandleInfo>",
+      "signature": "pub(crate) fn claim_handle_delivery( &mut self, target_pid: ProcessId, delivery_id: crate::security::HandleDeliveryId, ) -> VfsResult<ClaimedHandleInfo>",
+      "signature_digest": "291ed630aaa11ecc8ca3f600666a71035ccf5b2dc78e7d526eebcd62b01e8f96",
+      "snippet_digest": "17c98d17aac86b5f2caba16df87e6cbee975bc8c748873c3c2123dd8ba5d6f9b",
+      "source_layer": "L1",
       "start_line": 3266,
       "state_reads": [
         "delivery_table.resolve",
         "record.state/mode"
       ],
       "success_forms": [
-        "Ok(ClaimedHandleInfo{delivery_id, handle, flags, mode, granted_rights}) \u2014 new claim via claim_copied_handle/claim_moved_handle, OR idempotent terminal replay via replay_claimed_handle when the record is already Claimed and cross-links are valid"
+        "Ok(ClaimedHandleInfo{delivery_id, handle, flags, mode, granted_rights}) — new claim via claim_copied_handle/claim_moved_handle, OR idempotent terminal replay via replay_claimed_handle when the record is already Claimed and cross-links are valid"
       ],
       "symbol": "VfsServer::claim_handle_delivery",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "pub(crate)"
     },
     {
+      "authority_id": "L1-DIRECT-011",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "&self",
+        "open_files\\s*\\n?\\s*\\.get\\(delivery\\.target_handle\\)",
+        "VfsError::InternalError",
+        "Ok\\(ClaimedHandleInfo"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 3366,
       "error_exits": [
-        "NotFound \u2014 record missing, wrong target, or not Claimed",
-        "InternalError \u2014 target entry / driver state / delegation cross-link inconsistency"
+        "NotFound — record missing, wrong target, or not Claimed",
+        "InternalError — target entry / driver state / delegation cross-link inconsistency"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "replay_claimed_handle",
+      "line_span": {
+        "end": 3366,
+        "start": 3295
+      },
       "model_operations": [
         "ClaimDelivery"
       ],
       "ordered_writes": [
-        "NONE \u2014 read-only idempotent replay"
+        "NONE — read-only idempotent replay"
       ],
+      "owner": "VfsServer",
       "params": [
         "&self",
         "target_pid: ProcessId",
@@ -542,6 +756,10 @@
         "valid cross-links -> existing info; inconsistent -> InternalError"
       ],
       "returns": "VfsResult<ClaimedHandleInfo>",
+      "signature": "fn replay_claimed_handle( &self, target_pid: ProcessId, delivery_id: crate::security::HandleDeliveryId, ) -> VfsResult<ClaimedHandleInfo>",
+      "signature_digest": "b58180da7c08f22ccdc34db3b99671b586d102e45a4da3b4e04836cf1b0c3080",
+      "snippet_digest": "28d5d1dca85cdcf978b6614fdf640402b70b64a120f29888a39457579e0da964",
+      "source_layer": "L1",
       "start_line": 3295,
       "state_reads": [
         "delivery_table.resolve",
@@ -553,17 +771,36 @@
         "Ok(ClaimedHandleInfo) rebuilt from the target open-file entry after full cross-link validation (read-only, &self)"
       ],
       "symbol": "VfsServer::replay_claimed_handle",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "private"
     },
     {
+      "authority_id": "L1-DIRECT-012",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "prepare_copy_claim\\(delivery_id, target_pid\\)",
+        "VfsError::Revoked",
+        "commit_prepared_activation\\(prepared_activation\\)",
+        "commit_prepared_claim\\(prepared_claim\\)"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 3490,
       "error_exits": [
-        "PermissionDenied \u2014 target context unbound or lacks RECEIVE_HANDLE",
-        "Revoked \u2014 target context/epoch mismatch, source epoch mismatch, delegation not Active",
-        "InternalError \u2014 cross-link failures, driver state missing"
+        "PermissionDenied — target context unbound or lacks RECEIVE_HANDLE",
+        "Revoked — target context/epoch mismatch, source epoch mismatch, delegation not Active",
+        "InternalError — cross-link failures, driver state missing"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "claim_copied_handle",
+      "line_span": {
+        "end": 3490,
+        "start": 3368
+      },
       "model_operations": [
         "ClaimDelivery.Copy"
       ],
@@ -571,6 +808,7 @@
         "COMMIT 1: open_files.commit_prepared_activation (target entry -> Active, delivery_id cleared)",
         "COMMIT 2: delivery_table.commit_prepared_claim (record -> Claimed)"
       ],
+      "owner": "VfsServer",
       "params": [
         "&mut self",
         "target_pid: ProcessId",
@@ -583,6 +821,10 @@
         "n/a (Pending path only)"
       ],
       "returns": "VfsResult<ClaimedHandleInfo>",
+      "signature": "fn claim_copied_handle( &mut self, target_pid: ProcessId, delivery_id: crate::security::HandleDeliveryId, ) -> VfsResult<ClaimedHandleInfo>",
+      "signature_digest": "a5369e4ead298f17fd7b774138f363f927d6f21d462f98889f45c85a8be4d224",
+      "snippet_digest": "d3643a37ad8e94701e20c8c953348cd52a632f7493d5c41c9a9819c2bd5afb9d",
+      "source_layer": "L1",
       "start_line": 3368,
       "state_reads": [
         "delivery_table.prepare_copy_claim",
@@ -592,20 +834,39 @@
         "driver.state (LAST_FALLIBLE_OPERATION)"
       ],
       "success_forms": [
-        "Ok(ClaimedHandleInfo) \u2014 target activated, delivery Claimed"
+        "Ok(ClaimedHandleInfo) — target activated, delivery Claimed"
       ],
       "symbol": "VfsServer::claim_copied_handle",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "private"
     },
     {
+      "authority_id": "L1-DIRECT-013",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "prepare_move_claim\\(delivery_id, target_pid\\)",
+        "commit_prepared_close\\(prepared_source_close, fs\\)",
+        "commit_prepared_removal\\(prepared_source_removal\\)",
+        "commit_move_terminal\\("
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 3610,
       "error_exits": [
-        "PermissionDenied \u2014 target context/rights",
-        "Revoked \u2014 epoch mismatches",
-        "InternalError \u2014 cross-link / driver failures"
+        "PermissionDenied — target context/rights",
+        "Revoked — epoch mismatches",
+        "InternalError — cross-link / driver failures"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "claim_moved_handle",
+      "line_span": {
+        "end": 3610,
+        "start": 3492
+      },
       "model_operations": [
         "ClaimDelivery.Move"
       ],
@@ -615,6 +876,7 @@
         "COMMIT 3: open_files.commit_prepared_activation (target entry -> Active)",
         "COMMIT 4: delivery_table.commit_move_terminal (record -> Claimed)"
       ],
+      "owner": "VfsServer",
       "params": [
         "&mut self",
         "target_pid: ProcessId",
@@ -627,6 +889,10 @@
         "n/a (Pending path only)"
       ],
       "returns": "VfsResult<ClaimedHandleInfo>",
+      "signature": "fn claim_moved_handle( &mut self, target_pid: ProcessId, delivery_id: crate::security::HandleDeliveryId, ) -> VfsResult<ClaimedHandleInfo>",
+      "signature_digest": "cca607ca62c1bbc8fedf85602a39bf020d10527ef34ba61fd670b4ad6287f23a",
+      "snippet_digest": "47226fdb8c141254cf91c0f03d4fef909d53661f676fede6169cb6aaa61811d6",
+      "source_layer": "L1",
       "start_line": 3492,
       "state_reads": [
         "delivery_table.prepare_move_claim",
@@ -636,19 +902,38 @@
         "driver.prepare_close (final fallible)"
       ],
       "success_forms": [
-        "Ok(ClaimedHandleInfo) \u2014 source closed+removed, target activated, delivery terminal Claimed"
+        "Ok(ClaimedHandleInfo) — source closed+removed, target activated, delivery terminal Claimed"
       ],
       "symbol": "VfsServer::claim_moved_handle",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "private"
     },
     {
+      "authority_id": "L1-DIRECT-014",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "prepare_copy_cancellation\\(delivery_id, source_pid\\)",
+        "commit_prepared_close\\(prepared_driver_close, fs\\)",
+        "commit_prepared_delivery_removal\\(prepared_delegation_removal\\)",
+        "commit_prepared_cancellation\\(prepared_cancellation\\)"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 3157,
       "error_exits": [
-        "NotFound \u2014 unknown delivery or failed copy-cancellation prepare (wrong owner/state)",
-        "InternalError \u2014 cross-link inconsistencies, driver registry failures, missing delegation"
+        "NotFound — unknown delivery or failed copy-cancellation prepare (wrong owner/state)",
+        "InternalError — cross-link inconsistencies, driver registry failures, missing delegation"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "cancel_handle_delivery",
+      "line_span": {
+        "end": 3157,
+        "start": 3062
+      },
       "model_operations": [
         "CancelDelivery.Copy"
       ],
@@ -658,6 +943,7 @@
         "Copy COMMIT 3: delegation_table.commit_prepared_delivery_removal (delegation)",
         "Copy COMMIT 4: delivery_table.commit_prepared_cancellation (record -> Cancelled)"
       ],
+      "owner": "VfsServer",
       "params": [
         "&mut self",
         "source_pid: ProcessId",
@@ -670,6 +956,10 @@
         "second cancel of the same delivery: NotFound (record terminal/removed)"
       ],
       "returns": "VfsResult<()>",
+      "signature": "pub(crate) fn cancel_handle_delivery( &mut self, source_pid: crate::types::ProcessId, delivery_id: crate::security::HandleDeliveryId, ) -> crate::error::VfsResult<()>",
+      "signature_digest": "160a5981919a3696aa6c72fa96aac3639ffe7b43d7fe3e87aa338ace615fbde6",
+      "snippet_digest": "ce2203c57efbe24bc865be2e2ca88dd6a750b4802e3d55e715152b1d2464a7e3",
+      "source_layer": "L1",
       "start_line": 3062,
       "state_reads": [
         "delivery_table.resolve (mode dispatch)",
@@ -679,19 +969,37 @@
         "driver.prepare_close"
       ],
       "success_forms": [
-        "Ok(()) \u2014 Copy cancellation committed, or dispatch to cancel_moved_handle for Move"
+        "Ok(()) — Copy cancellation committed, or dispatch to cancel_moved_handle for Move"
       ],
       "symbol": "VfsServer::cancel_handle_delivery",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "pub(crate)"
     },
     {
+      "authority_id": "L1-DIRECT-015",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "prepare_move_cancellation\\(delivery_id, source_pid\\)",
+        "commit_prepared_removal\\(prepared_target_removal\\)",
+        "commit_move_cancelled\\(prepared_cancellation\\)"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 3264,
       "error_exits": [
         "NotFound-class via prepare_move_cancellation (unknown/not-owner/not-pending)",
-        "InternalError \u2014 cross-link/driver failures, unexpected delegation_id"
+        "InternalError — cross-link/driver failures, unexpected delegation_id"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "cancel_moved_handle",
+      "line_span": {
+        "end": 3264,
+        "start": 3198
+      },
       "model_operations": [
         "CancelDelivery.Move"
       ],
@@ -700,6 +1008,7 @@
         "Move COMMIT 2: open_files.commit_prepared_removal (pending target entry)",
         "Move COMMIT 3: delivery_table.commit_move_cancelled (record -> terminal Cancelled)"
       ],
+      "owner": "VfsServer",
       "params": [
         "&mut self",
         "source_pid: ProcessId",
@@ -712,6 +1021,10 @@
         "second cancel: NotFound-class (record terminal)"
       ],
       "returns": "VfsResult<()>",
+      "signature": "fn cancel_moved_handle( &mut self, source_pid: ProcessId, delivery_id: crate::security::HandleDeliveryId, ) -> VfsResult<()>",
+      "signature_digest": "31d7b1f3e6fc832f38d6e41f2acaa61ed6487af2da878111fee46bc8a0d43c3e",
+      "snippet_digest": "a9587e0ee06cd79d9a560734f40d0a7743e65c7abdf43e44a3d000e612bd60ec",
+      "source_layer": "L1",
       "start_line": 3198,
       "state_reads": [
         "prepare_move_cancellation",
@@ -721,24 +1034,39 @@
         "driver.prepare_close"
       ],
       "success_forms": [
-        "Ok(()) \u2014 Move cancellation committed; source handle restored active by removing the pending target entry and terminating the delivery"
+        "Ok(()) — Move cancellation committed; source handle restored active by removing the pending target entry and terminating the delivery"
       ],
       "symbol": "VfsServer::cancel_moved_handle",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "private"
     },
     {
+      "authority_id": "L1-DIRECT-016",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "self\\.process_security\\.bind\\(pid, credentials\\)"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 2237,
       "error_exits": [
         "errors surfaced from ProcessSecurityBindingTable::bind (table capacity / existing-binding policy)"
       ],
-      "model_operations": [
-        "BindProcessContext"
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
       ],
+      "leaf_name": "bind_process_credentials",
+      "line_span": {
+        "end": 2237,
+        "start": 2231
+      },
+      "model_operations": [],
       "ordered_writes": [
-        "process_security.bind(pid, credentials) \u2014 single binding write"
+        "process_security.bind(pid, credentials) — single binding write"
       ],
+      "owner": "VfsServer",
       "params": [
         "&mut self",
         "pid: ProcessId",
@@ -751,29 +1079,108 @@
         "rebinding policy is defined by ProcessSecurityBindingTable::bind"
       ],
       "returns": "VfsResult<()>",
+      "signature": "pub fn bind_process_credentials( &mut self, pid: ProcessId, credentials: VfsCredentials, ) -> VfsResult<()>",
+      "signature_digest": "d242a52e355c927c58100049feadb12c63be9de928dc5993160532c7ad38df1a",
+      "snippet_digest": "18fd0e167854dc76b27309040e652b1df46bd37bd9fc628c1b84ae3008f45fba",
+      "source_layer": "L1",
       "start_line": 2231,
       "state_reads": [
         "process_security binding table"
       ],
       "success_forms": [
-        "Ok(()) \u2014 credentials bound via process_security.bind"
+        "Ok(()) — credentials bound via process_security.bind"
       ],
       "symbol": "VfsServer::bind_process_credentials",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "pub"
     },
     {
-      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "authority_id": "L1-DIRECT-017",
+      "blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "body_markers": [
+        "resolve_process_context\\(pid\\)",
+        "VfsError::AlreadyExists",
+        "\\*slot = Some\\(\\(pid, context_id\\)\\)",
+        "VfsError::InternalError"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
+      "end_line": 709,
+      "error_exits": [
+        "AlreadyExists — resolve_process_context(pid) succeeds",
+        "InternalError — no free binding slot"
+      ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-21345d99ab18"
+      ],
+      "leaf_name": "bind_process_context",
+      "line_span": {
+        "end": 709,
+        "start": 694
+      },
+      "model_operations": [],
+      "ordered_writes": [
+        "bindings[idx] = Some((pid, context_id)) — single binding-table slot write"
+      ],
+      "owner": "ProcessSecurityBindingTable",
+      "params": [
+        "&mut self",
+        "pid: crate::types::ProcessId",
+        "context_id: SecurityContextId"
+      ],
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "duplicate pid returns AlreadyExists without mutation; this method does not validate namespace or context existence"
+      ],
+      "returns": "VfsResult<()>",
+      "signature": "pub fn bind_process_context( &mut self, pid: crate::types::ProcessId, context_id: SecurityContextId, ) -> VfsResult<()>",
+      "signature_digest": "f8d6bcf4934abd0e5584fe0b1c7bdbd4bd6de4b340cbbfb7a3ee8db132bb57e7",
+      "snippet_digest": "dd4bcd1226c044202e361b37d8b1f0a2f4ccb90d81be1c2ce09b61792a18ff16",
+      "source_layer": "L1",
+      "start_line": 694,
+      "state_reads": [
+        "ProcessSecurityBindingTable.bindings via resolve_process_context(pid)"
+      ],
+      "success_forms": [
+        "Ok(()) — first free binding slot receives (pid, context_id)"
+      ],
+      "symbol": "ProcessSecurityBindingTable::bind_process_context",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
+      "visibility": "pub"
+    },
+    {
+      "authority_id": "L1-DIRECT-018",
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "self\\.process_security\\.update\\(pid, credentials\\)"
+      ],
+      "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 2246,
       "error_exits": [
         "errors surfaced from ProcessSecurityBindingTable::update (e.g. unbound pid)"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "update_process_credentials",
+      "line_span": {
+        "end": 2246,
+        "start": 2240
+      },
       "model_operations": [
         "SetProcessCreds"
       ],
       "ordered_writes": [
-        "process_security.update(pid, credentials) \u2014 single overwrite"
+        "process_security.update(pid, credentials) — single overwrite"
       ],
+      "owner": "VfsServer",
       "params": [
         "&mut self",
         "pid: ProcessId",
@@ -786,30 +1193,53 @@
         "identical update twice: observationally identical (idempotent overwrite)"
       ],
       "returns": "VfsResult<()>",
+      "signature": "pub fn update_process_credentials( &mut self, pid: ProcessId, credentials: VfsCredentials, ) -> VfsResult<()>",
+      "signature_digest": "1ce648aba2f7bf96d174795469a3c293ab6d50cc3d4f9b69822d4c039311d741",
+      "snippet_digest": "d01b0e63de52c8c726214b561ff5b99936929eca2ee1ed87c2c7afc803e7d6db",
+      "source_layer": "L1",
       "start_line": 2240,
       "state_reads": [
         "process_security binding table"
       ],
       "success_forms": [
-        "Ok(()) \u2014 credentials overwritten via process_security.update"
+        "Ok(()) — credentials overwritten via process_security.update"
       ],
       "symbol": "VfsServer::update_process_credentials",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "pub"
     },
     {
+      "authority_id": "L1-DIRECT-019",
       "blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "body_markers": [
+        "checked_add\\(1\\)",
+        "entry\\.epoch = SecurityEpoch\\(new_epoch_value\\)",
+        "VfsError::NotFound"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 639,
       "error_exits": [
-        "NotFound \u2014 context does not exist",
-        "InternalError \u2014 epoch overflow (checked_add)"
+        "NotFound — context does not exist",
+        "InternalError — epoch overflow (checked_add)"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-21345d99ab18"
+      ],
+      "leaf_name": "bump_epoch",
+      "line_span": {
+        "end": 639,
+        "start": 623
+      },
       "model_operations": [
         "RevokeContextEpoch"
       ],
       "ordered_writes": [
-        "entry.epoch = SecurityEpoch(new_epoch_value) \u2014 single counter write"
+        "entry.epoch = SecurityEpoch(new_epoch_value) — single counter write"
       ],
+      "owner": "SecurityContextTable",
       "params": [
         "&mut self",
         "context_id: SecurityContextId"
@@ -821,29 +1251,50 @@
         "second bump increments again (not idempotent)"
       ],
       "returns": "VfsResult<SecurityEpoch>",
+      "signature": "pub fn bump_epoch(&mut self, context_id: SecurityContextId) -> VfsResult<SecurityEpoch>",
+      "signature_digest": "6e7e1437c66df2cb5b89074d5e0c355495785f2eaff062cbd6c5ddebe2a7bb28",
+      "snippet_digest": "545d6663d9463fec9e5ff8cc1714dab5fdd3a66592b0425f3df4a95c1587fc1d",
+      "source_layer": "L1",
       "start_line": 623,
       "state_reads": [
         "SecurityContextTable.entries (context lookup)"
       ],
       "success_forms": [
-        "Ok(new_epoch) \u2014 epoch incremented and returned"
+        "Ok(new_epoch) — epoch incremented and returned"
       ],
       "symbol": "SecurityContextTable::bump_epoch",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "pub"
     },
     {
+      "authority_id": "L1-DIRECT-020",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "bump_epoch\\(context_id\\)"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 2393,
       "error_exits": [
         "NotFound / InternalError via bump_epoch"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "revoke_security_context",
+      "line_span": {
+        "end": 2393,
+        "start": 2386
+      },
       "model_operations": [
         "RevokeContextEpoch"
       ],
       "ordered_writes": [
-        "bump_epoch(context_id) \u2014 single delegated counter write"
+        "bump_epoch(context_id) — single delegated counter write"
       ],
+      "owner": "VfsServer",
       "params": [
         "&mut self",
         "context_id: SecurityContextId"
@@ -855,23 +1306,44 @@
         "same as bump_epoch"
       ],
       "returns": "VfsResult<SecurityEpoch>",
+      "signature": "pub fn revoke_security_context( &mut self, context_id: SecurityContextId, ) -> VfsResult<SecurityEpoch>",
+      "signature_digest": "6bfff7c72a98c9a538caf8a6ba36be9a9cc51329506dd8bd955e55873be44fc0",
+      "snippet_digest": "997ad0aaf3fb99d83a775a0052966fc84e0b1e3cc65d5593579016110cdc1b92",
+      "source_layer": "L1",
       "start_line": 2386,
       "state_reads": [
         "context table"
       ],
       "success_forms": [
-        "Ok(new_epoch) \u2014 delegates to bump_epoch"
+        "Ok(new_epoch) — delegates to bump_epoch"
       ],
       "symbol": "VfsServer::revoke_security_context",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "pub"
     },
     {
+      "authority_id": "L1-DIRECT-021",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "self\\.records\\[prepared\\.idx\\] = Some\\(record\\);",
+        "self\\.next_id = prepared\\.next_id_after;"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 1880,
       "error_exits": [
-        "(none \u2014 infallible; debug_assert only)"
+        "(none — infallible; debug_assert only)"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "commit_prepared_allocation",
+      "line_span": {
+        "end": 1880,
+        "start": 1870
+      },
       "model_operations": [
         "OfferCopy",
         "OfferMove"
@@ -880,6 +1352,7 @@
         "WRITE 1: self.records[prepared.idx] = Some(record) (record insertion FIRST)",
         "WRITE 2: self.next_id = prepared.next_id_after (delivery counter advance SECOND)"
       ],
+      "owner": "HandleDeliveryTable",
       "params": [
         "&mut self",
         "prepared: PreparedDeliveryAllocation",
@@ -889,31 +1362,52 @@
       "production_available": true,
       "production_note": null,
       "replay_branches": [
-        "n/a \u2014 commit stage"
+        "n/a — commit stage"
       ],
       "returns": "()",
+      "signature": "fn commit_prepared_allocation( &mut self, prepared: PreparedDeliveryAllocation, record: crate::security::HandleDeliveryRecord, )",
+      "signature_digest": "f6f23ad3d466f6ff70be36eaaa24953f809586eb83e931ecdff3c83b73eef8e8",
+      "snippet_digest": "c13633897ce6dae3123b4b5bb42d4daeee6a92b477b931447a981d71e9af76a8",
+      "source_layer": "L1",
       "start_line": 1870,
       "state_reads": [],
       "success_forms": [
-        "() \u2014 infallible commit of a prepared delivery allocation"
+        "() — infallible commit of a prepared delivery allocation"
       ],
       "symbol": "HandleDeliveryTable::commit_prepared_allocation",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "private"
     },
     {
+      "authority_id": "L1-DIRECT-022",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "offer_request_id"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 1967,
       "error_exits": [
         "(none)"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "find_offer",
+      "line_span": {
+        "end": 1967,
+        "start": 1955
+      },
       "model_operations": [
         "OfferCopy",
         "OfferMove"
       ],
       "ordered_writes": [
-        "NONE \u2014 read-only lookup"
+        "NONE — read-only lookup"
       ],
+      "owner": "HandleDeliveryTable",
       "params": [
         "&self",
         "source_pid: ProcessId",
@@ -926,27 +1420,49 @@
         "basis of the offer replay dedup in offer_*_handle_with_request"
       ],
       "returns": "Option<HandleDeliveryRecord> (copy)",
+      "signature": "fn find_offer( &self, source_pid: ProcessId, offer_request_id: u64, ) -> Option<crate::security::HandleDeliveryRecord>",
+      "signature_digest": "1775c0295a8f5dc7f2fb756c671ab8048b353ab731c8672351a2cb99045dfd55",
+      "snippet_digest": "55128e69721d9ee796825850db71c63fef6b2215fe5981807d0029ec95936100",
+      "source_layer": "L1",
       "start_line": 1955,
       "state_reads": [
         "delivery_table.records"
       ],
       "success_forms": [
-        "Some(record) \u2014 a delivery with this (source_pid, offer_request_id) exists",
-        "None \u2014 no such offer"
+        "Some(record) — a delivery with this (source_pid, offer_request_id) exists",
+        "None — no such offer"
       ],
       "symbol": "HandleDeliveryTable::find_offer",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "private"
     },
     {
+      "authority_id": "L1-DIRECT-023",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "VFS_HANDLE_DELIVERY_MODE_COPY => self\\.offer_delegated_handle_with_request\\(",
+        "VFS_HANDLE_DELIVERY_MODE_MOVE => self\\.offer_moved_handle_with_request\\(",
+        "VfsError::Unsupported"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 4956,
       "error_exits": [
         "request validation errors (mk_err_offer_handle)",
         "VfsRights::try_from_raw failures",
-        "Unsupported \u2014 unknown delivery_mode",
+        "Unsupported — unknown delivery_mode",
         "all errors from offer_*_handle_with_request"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "handle_offer_handle",
+      "line_span": {
+        "end": 4956,
+        "start": 4915
+      },
       "model_operations": [
         "OfferCopy",
         "OfferMove"
@@ -954,6 +1470,7 @@
       "ordered_writes": [
         "dispatches to offer_delegated_handle_with_request (COPY) or offer_moved_handle_with_request (MOVE)"
       ],
+      "owner": "VfsServer",
       "params": [
         "&mut self",
         "req: &OfferHandleRequest"
@@ -965,29 +1482,51 @@
         "replay carried by request_id into the dispatched function (find_offer dedup)"
       ],
       "returns": "OfferHandleResponse",
+      "signature": "pub fn handle_offer_handle( &mut self, req: &crate::ipc::OfferHandleRequest, ) -> crate::ipc::OfferHandleResponse",
+      "signature_digest": "863f79d09dc3647d0cce4c60851cdf8975a7b8fa75140fc01726452a8aa6c96c",
+      "snippet_digest": "6c14f9224b4d903f347203cee0a636ff34224d94a2aaa5b377118fddadd01394",
+      "source_layer": "L1",
       "start_line": 4915,
       "state_reads": [
         "req fields"
       ],
       "success_forms": [
-        "OfferHandleResponse{header: ok, delivery_id} \u2014 Copy or Move dispatched by req.delivery_mode with req.header.request_id as offer_request_id"
+        "OfferHandleResponse{header: ok, delivery_id} — Copy or Move dispatched by req.delivery_mode with req.header.request_id as offer_request_id"
       ],
       "symbol": "VfsServer::handle_offer_handle",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "pub"
     },
     {
+      "authority_id": "L1-DIRECT-024",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "self\\.claim_handle_delivery\\(req\\.header\\.pid, delivery_id\\)",
+        "reserved: \\[0; 6\\]"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 4982,
       "error_exits": [
         "request validation errors; all claim_handle_delivery errors"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "handle_claim_handle",
+      "line_span": {
+        "end": 4982,
+        "start": 4958
+      },
       "model_operations": [
         "ClaimDelivery"
       ],
       "ordered_writes": [
         "dispatches to claim_handle_delivery(req.header.pid, delivery_id)"
       ],
+      "owner": "VfsServer",
       "params": [
         "&mut self",
         "req: &ClaimHandleRequest"
@@ -999,6 +1538,10 @@
         "terminal replay handled inside claim_handle_delivery"
       ],
       "returns": "ClaimHandleResponse",
+      "signature": "pub fn handle_claim_handle( &mut self, req: &crate::ipc::ClaimHandleRequest, ) -> crate::ipc::ClaimHandleResponse",
+      "signature_digest": "4e1ffb48013bf7764500a49eef9bc4b5b6e3fcd948db4c81bd59f0f32a3799d6",
+      "snippet_digest": "ab519b81206509e804014a78c9a6e526b1e4d14b8b779e3fa2444e72a130ec24",
+      "source_layer": "L1",
       "start_line": 4958,
       "state_reads": [
         "req fields"
@@ -1007,21 +1550,38 @@
         "ClaimHandleResponse{header: ok, handle, flags, granted_rights, mode, reserved: [0; 6]}"
       ],
       "symbol": "VfsServer::handle_claim_handle",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "pub"
     },
     {
+      "authority_id": "L1-DIRECT-025",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "self\\.cancel_handle_delivery\\("
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 5005,
       "error_exits": [
         "request validation errors; all cancel_handle_delivery errors"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "handle_cancel_handle",
+      "line_span": {
+        "end": 5005,
+        "start": 4984
+      },
       "model_operations": [
         "CancelDelivery"
       ],
       "ordered_writes": [
         "dispatches to cancel_handle_delivery(req.header.pid, delivery_id)"
       ],
+      "owner": "VfsServer",
       "params": [
         "&mut self",
         "req: &CancelHandleRequest"
@@ -1033,6 +1593,10 @@
         "second cancel surfaces NotFound-class from the dispatch"
       ],
       "returns": "CancelHandleResponse",
+      "signature": "pub fn handle_cancel_handle( &mut self, req: &crate::ipc::CancelHandleRequest, ) -> crate::ipc::CancelHandleResponse",
+      "signature_digest": "0328d7f1fd3185145d3514247bc127b98b48cb6fb60540e147f6f2c0a4574873",
+      "snippet_digest": "d10745495fc81724bda0cce96e1d53a2ce0c66d3734c557f6b44a1cd4805e15e",
+      "source_layer": "L1",
       "start_line": 4984,
       "state_reads": [
         "req fields"
@@ -1041,20 +1605,39 @@
         "CancelHandleResponse{header: ok}"
       ],
       "symbol": "VfsServer::handle_cancel_handle",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "pub"
     },
     {
+      "authority_id": "L1-DIRECT-026",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "VFS_HANDLE_MOVE_STATUS_CLAIMED",
+        "VfsError::InvalidInput",
+        "acknowledge_source_move"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 3047,
       "error_exits": [
-        "InvalidInput \u2014 terminal_status not CLAIMED/CANCELLED",
+        "InvalidInput — terminal_status not CLAIMED/CANCELLED",
         "errors from delivery_table.acknowledge_source_move"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "acknowledge_moved_handle",
+      "line_span": {
+        "end": 3047,
+        "start": 3026
+      },
       "model_operations": [],
       "ordered_writes": [
         "delivery_table.acknowledge_source_move(delivery_id, source_pid, source_handle, state)"
       ],
+      "owner": "VfsServer",
       "params": [
         "&mut self",
         "source_pid: ProcessId",
@@ -1069,27 +1652,48 @@
         "missing record -> Ok(()) idempotent"
       ],
       "returns": "VfsResult<()>",
+      "signature": "pub(crate) fn acknowledge_moved_handle( &mut self, source_pid: ProcessId, delivery_id: crate::security::HandleDeliveryId, source_handle: VfsHandle, terminal_status: u16, ) -> VfsResult<()>",
+      "signature_digest": "80984622cb0bd740159920e4bf0c647fa20edfcfce1e67394e7be866b70f2510",
+      "snippet_digest": "7f44949025c5a4100bf7eb373dd698d03c0a65bc1dcfa250a0a1fc3c68dde376",
+      "source_layer": "L1",
       "start_line": 3026,
       "state_reads": [
         "delivery_table.resolve"
       ],
       "success_forms": [
-        "Ok(()) \u2014 source terminal acknowledged (state set to Claimed/Cancelled per status); Ok(()) also when the delivery no longer resolves (idempotent on missing record)"
+        "Ok(()) — source terminal acknowledged (state set to Claimed/Cancelled per status); Ok(()) also when the delivery no longer resolves (idempotent on missing record)"
       ],
       "symbol": "VfsServer::acknowledge_moved_handle",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "pub(crate)"
     },
     {
+      "authority_id": "L1-DIRECT-027",
       "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "acknowledge_target_claim"
+      ],
       "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
       "end_line": 3060,
       "error_exits": [
         "errors from delivery_table.acknowledge_target_claim"
       ],
+      "fact_kind": "DIRECT-SOURCE-ENTRY",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "acknowledge_handle_claim",
+      "line_span": {
+        "end": 3060,
+        "start": 3049
+      },
       "model_operations": [],
       "ordered_writes": [
         "delivery_table.acknowledge_target_claim(delivery_id, target_pid, target_handle)"
       ],
+      "owner": "VfsServer",
       "params": [
         "&mut self",
         "target_pid: ProcessId",
@@ -1103,53 +1707,19 @@
         "missing record -> Ok(()) idempotent"
       ],
       "returns": "VfsResult<()>",
+      "signature": "pub(crate) fn acknowledge_handle_claim( &mut self, target_pid: ProcessId, delivery_id: crate::security::HandleDeliveryId, target_handle: VfsHandle, ) -> VfsResult<()>",
+      "signature_digest": "cf1f6520aae833cf64cc63b2af8613ecc938a6202ac47bb8f81a05d6adc2730b",
+      "snippet_digest": "286858e7ad792a1f8e2733edd14d048b08c4bb00d34db571e257a117feefbb7a",
+      "source_layer": "L1",
       "start_line": 3049,
       "state_reads": [
         "delivery_table.resolve"
       ],
       "success_forms": [
-        "Ok(()) \u2014 target claim acknowledged; Ok(()) when the delivery no longer resolves (idempotent on missing record)"
+        "Ok(()) — target claim acknowledged; Ok(()) when the delivery no longer resolves (idempotent on missing record)"
       ],
       "symbol": "VfsServer::acknowledge_handle_claim",
-      "visibility": "pub(crate)"
-    },
-    {
-      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
-      "cfg": null,
-      "end_line": 3024,
-      "error_exits": [
-        "NotFound \u2014 bad ids, wrong source/handle/mode",
-        "InternalError \u2014 cross-link inconsistency, source still present after Claimed"
-      ],
-      "model_operations": [],
-      "ordered_writes": [
-        "NONE \u2014 read-only observation"
-      ],
-      "params": [
-        "&mut self",
-        "source_pid: ProcessId",
-        "delivery_id: HandleDeliveryId",
-        "source_handle: VfsHandle"
-      ],
-      "path": "crates/veridian-vfs-core/src/server.rs",
-      "production_available": true,
-      "production_note": null,
-      "replay_branches": [
-        "pure query; no state change"
-      ],
-      "returns": "VfsResult<HandleMoveObservation>",
-      "start_line": 2962,
-      "state_reads": [
-        "delivery_table.resolve",
-        "open_files.get(source_handle)",
-        "prepare_active_move_source_validation",
-        "prepare_delivery_activation",
-        "validate_move_driver_cross_links"
-      ],
-      "success_forms": [
-        "HandleMoveObservation::Claimed / Cancelled / Pending"
-      ],
-      "symbol": "VfsServer::observe_moved_handle",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
       "visibility": "pub(crate)"
     }
   ],
@@ -1389,6 +1959,10 @@
       "phase"
     ],
     "RollbackCheck_line": 107
+  },
+  "generator": {
+    "name": "generate-contract-derived-surface.py",
+    "version": "V3C.RB1.GEN-1"
   },
   "handler_errors": {
     "handle_acknowledge_handle_claim": [
@@ -2335,6 +2909,632 @@
       "line": 663
     }
   },
+  "l0_facts": [
+    {
+      "authority_id": "L0-TARGET-21345d99ab18",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 709,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "owner": "ProcessSecurityBindingTable",
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "signature": "pub fn bind_process_context( &mut self, pid: crate::types::ProcessId, context_id: SecurityContextId, ) -> VfsResult<()>",
+      "signature_digest": "f8d6bcf4934abd0e5584fe0b1c7bdbd4bd6de4b340cbbfb7a3ee8db132bb57e7",
+      "snippet_digest": "dd4bcd1226c044202e361b37d8b1f0a2f4ccb90d81be1c2ce09b61792a18ff16",
+      "source_layer": "L0",
+      "start_line": 694,
+      "symbol": "ProcessSecurityBindingTable::bind_process_context",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-21345d99ab18",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 758,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "owner": "ProcessSecurityBindingTable",
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "signature": "pub fn resolve_process_context( &self, pid: crate::types::ProcessId, ) -> VfsResult<SecurityContextId>",
+      "signature_digest": "69cd5619c11d11e73d15ce245eb7dc6c24710ba286b55d35b3aadca04bcb84cc",
+      "snippet_digest": "e83c3ac898b0c1e8bcc04818b42f7f0c3f4ff3c83c88a7d76e762c0fea6bda26",
+      "source_layer": "L0",
+      "start_line": 750,
+      "symbol": "ProcessSecurityBindingTable::resolve_process_context",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-21345d99ab18",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 919,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "owner": "ProcessSecurityMap",
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "signature": "pub fn binding_table_mut(&mut self) -> &mut ProcessSecurityBindingTable",
+      "signature_digest": "8818cb2639d5dd6cd5f8885383def3219ae498fbe2aae51c85dfd57518ab18da",
+      "snippet_digest": "65d52846145e15937587c82b432f6891d99fddf72ea2f48a61fbff8563b6db24",
+      "source_layer": "L0",
+      "start_line": 917,
+      "symbol": "ProcessSecurityMap::binding_table_mut",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-21345d99ab18",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 907,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "owner": "ProcessSecurityMap",
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "signature": "pub fn context_table(&self) -> &SecurityContextTable",
+      "signature_digest": "ca136cb71002a0caa3a093ed132eb86b3bcc86112b38a60da43c613ef2e52c3d",
+      "snippet_digest": "5bdec9a1f2f0a9f03d6cdc413bcee7df379d9a34843669ebfa8513599fc5c55c",
+      "source_layer": "L0",
+      "start_line": 905,
+      "symbol": "ProcessSecurityMap::context_table",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-21345d99ab18",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 889,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "owner": "ProcessSecurityMap",
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "signature": "pub fn update( &mut self, pid: crate::types::ProcessId, credentials: VfsCredentials, ) -> VfsResult<()>",
+      "signature_digest": "ce399f2cf1d48ace1b6cbde95bbb88d62ed1f437437440a5fc2ae9bdcba3276b",
+      "snippet_digest": "dba2071d4629608bf5072d32f2301d1cededa84241f8d09a3079066086c2fd63",
+      "source_layer": "L0",
+      "start_line": 882,
+      "symbol": "ProcessSecurityMap::update",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-21345d99ab18",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 639,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "owner": "SecurityContextTable",
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "signature": "pub fn bump_epoch(&mut self, context_id: SecurityContextId) -> VfsResult<SecurityEpoch>",
+      "signature_digest": "6e7e1437c66df2cb5b89074d5e0c355495785f2eaff062cbd6c5ddebe2a7bb28",
+      "snippet_digest": "545d6663d9463fec9e5ff8cc1714dab5fdd3a66592b0425f3df4a95c1587fc1d",
+      "source_layer": "L0",
+      "start_line": 623,
+      "symbol": "SecurityContextTable::bump_epoch",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-21345d99ab18",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 526,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "owner": "SecurityContextTable",
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "signature": "pub fn create_context( &mut self, credentials: VfsCredentials, privately_owned: bool, ) -> VfsResult<SecurityContextId>",
+      "signature_digest": "d4a782fbe5db1abfccb111ecdf470b85506701b9829c3b18a2511ece51a2dd94",
+      "snippet_digest": "5b2f87c2260b2a81765c5bd176839215f506f52cb307cdd88a73058dedb1fa5b",
+      "source_layer": "L0",
+      "start_line": 506,
+      "symbol": "SecurityContextTable::create_context",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-21345d99ab18",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 537,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "owner": "SecurityContextTable",
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "signature": "pub fn create_shared_context( &mut self, credentials: VfsCredentials, ) -> VfsResult<SecurityContextId>",
+      "signature_digest": "23d84ea23db90046066f839068c1234823245975d3c5c3d1feb4b881c8cbaab6",
+      "snippet_digest": "fb8ab7368281459b5c4331ab0869a82ef803a4ba8f2ad7f9fa3522e358fd890a",
+      "source_layer": "L0",
+      "start_line": 532,
+      "symbol": "SecurityContextTable::create_shared_context",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-21345d99ab18",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 588,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "owner": "SecurityContextTable",
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "signature": "pub fn resolve_context( &self, context_id: SecurityContextId, ) -> VfsResult<&SecurityContextEntry>",
+      "signature_digest": "86bf0b4233ed8aa2d54751c94763171da57a36a841061f38e5c2ab7770d6ef4e",
+      "snippet_digest": "922b3a9b11a78df89c71a14df753ec5966a9398ebcd3ae003b3dac68ea3a2259",
+      "source_layer": "L0",
+      "start_line": 577,
+      "symbol": "SecurityContextTable::resolve_context",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-21345d99ab18",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 570,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "owner": "SecurityContextTable",
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "signature": "pub fn update_context( &mut self, context_id: SecurityContextId, credentials: VfsCredentials, ) -> VfsResult<()>",
+      "signature_digest": "1137dd0183da911b6b59b2d0bc96fa2f03df602ac4db343cbabdde656dd39ece",
+      "snippet_digest": "463e65f7ceb9be3ab3914cd46483fee335c091b0424673cf756d6e875c1b9dcc",
+      "source_layer": "L0",
+      "start_line": 555,
+      "symbol": "SecurityContextTable::update_context",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-adf40f863b15",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 962,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "adf40f863b15b1f734ed11c8ad8895f2028e8275",
+      "owner": "VfsClient",
+      "path": "crates/veridian-vfs-core/src/client.rs",
+      "signature": "fn next_rid(&mut self) -> VfsResult<u64>",
+      "signature_digest": "0dedf5966580623dfa26d8ab86580761ea1f651629145cdfa60643bf3048860f",
+      "snippet_digest": "fd285febbbfcacd72ac61dd5b24226053bb4c12d7a1aca8e41304d7d2222c2d0",
+      "source_layer": "L0",
+      "start_line": 955,
+      "symbol": "VfsClient::next_rid",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-adf40f863b15",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 951,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "adf40f863b15b1f734ed11c8ad8895f2028e8275",
+      "owner": "VfsClient",
+      "path": "crates/veridian-vfs-core/src/client.rs",
+      "signature": "pub fn register_handle_as_fd( &mut self, handle: crate::types::VfsHandle, flags: crate::types::OpenFlags, mode: crate::types::FileMode, ) -> crate::error::VfsResult<crate::types::FileDescriptor>",
+      "signature_digest": "ab8e9f080f4d0f49229e33431df94324b7c3a4c0f76c64b70265873b5c90d0cb",
+      "snippet_digest": "2486e02b1b0467de4e40bc76d306617b9a782a3af411ffa6ccdc302961bcaa27",
+      "source_layer": "L0",
+      "start_line": 940,
+      "symbol": "VfsClient::register_handle_as_fd",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-adf40f863b15",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 927,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "adf40f863b15b1f734ed11c8ad8895f2028e8275",
+      "owner": "VfsClient",
+      "path": "crates/veridian-vfs-core/src/client.rs",
+      "signature": "pub fn set_next_request_id(&mut self, rid: u64)",
+      "signature_digest": "0b4f16eb880dd149d326ba1407c03bbb4b5321bf5889c6770c0c165e16ad0e67",
+      "snippet_digest": "8f5e85fa77389fa3dcecc40157b2d46e677c6c8ebf18db5fd9e8108edee1516a",
+      "source_layer": "L0",
+      "start_line": 925,
+      "symbol": "VfsClient::set_next_request_id",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 1880,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "HandleDeliveryTable",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "fn commit_prepared_allocation( &mut self, prepared: PreparedDeliveryAllocation, record: crate::security::HandleDeliveryRecord, )",
+      "signature_digest": "f6f23ad3d466f6ff70be36eaaa24953f809586eb83e931ecdff3c83b73eef8e8",
+      "snippet_digest": "c13633897ce6dae3123b4b5bb42d4daeee6a92b477b931447a981d71e9af76a8",
+      "source_layer": "L0",
+      "start_line": 1870,
+      "symbol": "HandleDeliveryTable::commit_prepared_allocation",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 1967,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "HandleDeliveryTable",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "fn find_offer( &self, source_pid: ProcessId, offer_request_id: u64, ) -> Option<crate::security::HandleDeliveryRecord>",
+      "signature_digest": "1775c0295a8f5dc7f2fb756c671ab8048b353ab731c8672351a2cb99045dfd55",
+      "snippet_digest": "55128e69721d9ee796825850db71c63fef6b2215fe5981807d0029ec95936100",
+      "source_layer": "L0",
+      "start_line": 1955,
+      "symbol": "HandleDeliveryTable::find_offer",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 128,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "ProcessNamespaceMap",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "pub fn bind_process(&mut self, pid: ProcessId, ns_id: NamespaceId) -> VfsResult<()>",
+      "signature_digest": "c00efbfd57a88ef74e485260fbc9010c021786978989015584c0e52fb42f055a",
+      "snippet_digest": "7eb1d13393039065333a8766ff4802712bfb3f9e3b349629f07cdf185f9bafba",
+      "source_layer": "L0",
+      "start_line": 110,
+      "symbol": "ProcessNamespaceMap::bind_process",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 162,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "ProcessNamespaceMap",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "pub fn contains_process(&self, pid: ProcessId) -> bool",
+      "signature_digest": "9bdf74f824274ed5c9f763632a8a36646d3ee5c762baaf1053ea56239e3442a9",
+      "snippet_digest": "e120de6fc30225a094a92478e03c7ff3b79574f794bbe02d3ba91b237092e6bb",
+      "source_layer": "L0",
+      "start_line": 158,
+      "symbol": "ProcessNamespaceMap::contains_process",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 3060,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "pub(crate) fn acknowledge_handle_claim( &mut self, target_pid: ProcessId, delivery_id: crate::security::HandleDeliveryId, target_handle: VfsHandle, ) -> VfsResult<()>",
+      "signature_digest": "cf1f6520aae833cf64cc63b2af8613ecc938a6202ac47bb8f81a05d6adc2730b",
+      "snippet_digest": "286858e7ad792a1f8e2733edd14d048b08c4bb00d34db571e257a117feefbb7a",
+      "source_layer": "L0",
+      "start_line": 3049,
+      "symbol": "VfsServer::acknowledge_handle_claim",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 3047,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "pub(crate) fn acknowledge_moved_handle( &mut self, source_pid: ProcessId, delivery_id: crate::security::HandleDeliveryId, source_handle: VfsHandle, terminal_status: u16, ) -> VfsResult<()>",
+      "signature_digest": "80984622cb0bd740159920e4bf0c647fa20edfcfce1e67394e7be866b70f2510",
+      "snippet_digest": "7f44949025c5a4100bf7eb373dd698d03c0a65bc1dcfa250a0a1fc3c68dde376",
+      "source_layer": "L0",
+      "start_line": 3026,
+      "symbol": "VfsServer::acknowledge_moved_handle",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 2237,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "pub fn bind_process_credentials( &mut self, pid: ProcessId, credentials: VfsCredentials, ) -> VfsResult<()>",
+      "signature_digest": "d242a52e355c927c58100049feadb12c63be9de928dc5993160532c7ad38df1a",
+      "snippet_digest": "18fd0e167854dc76b27309040e652b1df46bd37bd9fc628c1b84ae3008f45fba",
+      "source_layer": "L0",
+      "start_line": 2231,
+      "symbol": "VfsServer::bind_process_credentials",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 3157,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "pub(crate) fn cancel_handle_delivery( &mut self, source_pid: crate::types::ProcessId, delivery_id: crate::security::HandleDeliveryId, ) -> crate::error::VfsResult<()>",
+      "signature_digest": "160a5981919a3696aa6c72fa96aac3639ffe7b43d7fe3e87aa338ace615fbde6",
+      "snippet_digest": "ce2203c57efbe24bc865be2e2ca88dd6a750b4802e3d55e715152b1d2464a7e3",
+      "source_layer": "L0",
+      "start_line": 3062,
+      "symbol": "VfsServer::cancel_handle_delivery",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 3264,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "fn cancel_moved_handle( &mut self, source_pid: ProcessId, delivery_id: crate::security::HandleDeliveryId, ) -> VfsResult<()>",
+      "signature_digest": "31d7b1f3e6fc832f38d6e41f2acaa61ed6487af2da878111fee46bc8a0d43c3e",
+      "snippet_digest": "a9587e0ee06cd79d9a560734f40d0a7743e65c7abdf43e44a3d000e612bd60ec",
+      "source_layer": "L0",
+      "start_line": 3198,
+      "symbol": "VfsServer::cancel_moved_handle",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 3490,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "fn claim_copied_handle( &mut self, target_pid: ProcessId, delivery_id: crate::security::HandleDeliveryId, ) -> VfsResult<ClaimedHandleInfo>",
+      "signature_digest": "a5369e4ead298f17fd7b774138f363f927d6f21d462f98889f45c85a8be4d224",
+      "snippet_digest": "d3643a37ad8e94701e20c8c953348cd52a632f7493d5c41c9a9819c2bd5afb9d",
+      "source_layer": "L0",
+      "start_line": 3368,
+      "symbol": "VfsServer::claim_copied_handle",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 3293,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "pub(crate) fn claim_handle_delivery( &mut self, target_pid: ProcessId, delivery_id: crate::security::HandleDeliveryId, ) -> VfsResult<ClaimedHandleInfo>",
+      "signature_digest": "291ed630aaa11ecc8ca3f600666a71035ccf5b2dc78e7d526eebcd62b01e8f96",
+      "snippet_digest": "17c98d17aac86b5f2caba16df87e6cbee975bc8c748873c3c2123dd8ba5d6f9b",
+      "source_layer": "L0",
+      "start_line": 3266,
+      "symbol": "VfsServer::claim_handle_delivery",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 3610,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "fn claim_moved_handle( &mut self, target_pid: ProcessId, delivery_id: crate::security::HandleDeliveryId, ) -> VfsResult<ClaimedHandleInfo>",
+      "signature_digest": "cca607ca62c1bbc8fedf85602a39bf020d10527ef34ba61fd670b4ad6287f23a",
+      "snippet_digest": "47226fdb8c141254cf91c0f03d4fef909d53661f676fede6169cb6aaa61811d6",
+      "source_layer": "L0",
+      "start_line": 3492,
+      "symbol": "VfsServer::claim_moved_handle",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 3779,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "pub fn cleanup_process(&mut self, pid: ProcessId) -> VfsResult<CleanupReport>",
+      "signature_digest": "4d5c77d3da2e08f06190b86cf35ec491a5a28961b9a8589f4cab2401721b14d6",
+      "snippet_digest": "471443430df3785c1afdb5b8e8e268a80fc268859814380f88a9d3ea0c4c4fca",
+      "source_layer": "L0",
+      "start_line": 3671,
+      "symbol": "VfsServer::cleanup_process",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 5005,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "pub fn handle_cancel_handle( &mut self, req: &crate::ipc::CancelHandleRequest, ) -> crate::ipc::CancelHandleResponse",
+      "signature_digest": "0328d7f1fd3185145d3514247bc127b98b48cb6fb60540e147f6f2c0a4574873",
+      "snippet_digest": "d10745495fc81724bda0cce96e1d53a2ce0c66d3734c557f6b44a1cd4805e15e",
+      "source_layer": "L0",
+      "start_line": 4984,
+      "symbol": "VfsServer::handle_cancel_handle",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 4982,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "pub fn handle_claim_handle( &mut self, req: &crate::ipc::ClaimHandleRequest, ) -> crate::ipc::ClaimHandleResponse",
+      "signature_digest": "4e1ffb48013bf7764500a49eef9bc4b5b6e3fcd948db4c81bd59f0f32a3799d6",
+      "snippet_digest": "ab519b81206509e804014a78c9a6e526b1e4d14b8b779e3fa2444e72a130ec24",
+      "source_layer": "L0",
+      "start_line": 4958,
+      "symbol": "VfsServer::handle_claim_handle",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 4956,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "pub fn handle_offer_handle( &mut self, req: &crate::ipc::OfferHandleRequest, ) -> crate::ipc::OfferHandleResponse",
+      "signature_digest": "863f79d09dc3647d0cce4c60851cdf8975a7b8fa75140fc01726452a8aa6c96c",
+      "snippet_digest": "6c14f9224b4d903f347203cee0a636ff34224d94a2aaa5b377118fddadd01394",
+      "source_layer": "L0",
+      "start_line": 4915,
+      "symbol": "VfsServer::handle_offer_handle",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 3024,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "pub(crate) fn observe_moved_handle( &self, source_pid: ProcessId, delivery_id: crate::security::HandleDeliveryId, source_handle: VfsHandle, ) -> VfsResult<HandleMoveObservation>",
+      "signature_digest": "facf425019329c5d8338121b5c5817c99af0ef68c7a7ad848553270a6347c735",
+      "snippet_digest": "5b9058d5a7d40ac69a4285d05902eddb97ca04933805ca2b129dfff325914f26",
+      "source_layer": "L0",
+      "start_line": 2962,
+      "symbol": "VfsServer::observe_moved_handle",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 2823,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "fn offer_delegated_handle_with_request( &mut self, source_pid: ProcessId, source_handle: VfsHandle, target_pid: ProcessId, requested_rights: VfsRights, offer_request_id: u64, ) -> VfsResult<crate::security::HandleDeliveryId>",
+      "signature_digest": "debe8bfb3250be366eed219c478691c67b6156f4eaeed7762a3117b3e3b6f4cd",
+      "snippet_digest": "5e449858cff144b4578f44e92ce22445404e41dbe3751dd74a888b098d79e8cf",
+      "source_layer": "L0",
+      "start_line": 2660,
+      "symbol": "VfsServer::offer_delegated_handle_with_request",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 2959,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "fn offer_moved_handle_with_request( &mut self, source_pid: ProcessId, source_handle: VfsHandle, target_pid: ProcessId, requested_rights: VfsRights, offer_request_id: u64, ) -> VfsResult<crate::security::HandleDeliveryId>",
+      "signature_digest": "963a8a4e20a0dff1392f20a8f7280caabd05709f6aeddfa89293bd63b519e54b",
+      "snippet_digest": "32035aa08c43dfb10d6382fd6db02e3bf73fc944ad119ac1a04022a6dd57dab2",
+      "source_layer": "L0",
+      "start_line": 2848,
+      "symbol": "VfsServer::offer_moved_handle_with_request",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 2190,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "pub fn process_namespaces(&self) -> &ProcessNamespaceMap",
+      "signature_digest": "2de19b10d6e3a8fa0f429f5f7ba245db1c08202435db35b58678bf5a84f9918a",
+      "snippet_digest": "9b39deff8430e259e0b1fdeedf201d8390eca56287c658fd76a6437a4ebf797f",
+      "source_layer": "L0",
+      "start_line": 2188,
+      "symbol": "VfsServer::process_namespaces",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 2222,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "pub fn process_security(&self) -> &ProcessSecurityMap",
+      "signature_digest": "405b7409e32c42ef30f0349bc054b24a245a7e14b534f34619ad7ee65c21d3ef",
+      "snippet_digest": "a4084a91d791b577fae2bba608b97be7d6cd784a926a13f0a15c392ea08259f2",
+      "source_layer": "L0",
+      "start_line": 2220,
+      "symbol": "VfsServer::process_security",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 2226,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "pub fn process_security_mut(&mut self) -> &mut ProcessSecurityMap",
+      "signature_digest": "0d4481d6feb4c9a83b9334c705bea782a938830bf0c6737584bad27fa9003dfd",
+      "snippet_digest": "765410ae76fd7ab81893a5a8ad62faa11aef6482174514ff2b4a8d960b61082c",
+      "source_layer": "L0",
+      "start_line": 2224,
+      "symbol": "VfsServer::process_security_mut",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 2438,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "pub fn remove_security_context(&mut self, context_id: SecurityContextId) -> VfsResult<()>",
+      "signature_digest": "0d0b6c4d90746e16bedacc76e78c4ff4fe27d3e30dcaed19324366b6124fcfad",
+      "snippet_digest": "4c081d56734e9ecd459d5d245695570fe501f38d9932233aeb2de1ae22c219ac",
+      "source_layer": "L0",
+      "start_line": 2408,
+      "symbol": "VfsServer::remove_security_context",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 3366,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "fn replay_claimed_handle( &self, target_pid: ProcessId, delivery_id: crate::security::HandleDeliveryId, ) -> VfsResult<ClaimedHandleInfo>",
+      "signature_digest": "b58180da7c08f22ccdc34db3b99671b586d102e45a4da3b4e04836cf1b0c3080",
+      "snippet_digest": "28d5d1dca85cdcf978b6614fdf640402b70b64a120f29888a39457579e0da964",
+      "source_layer": "L0",
+      "start_line": 3295,
+      "symbol": "VfsServer::replay_claimed_handle",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 2393,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "pub fn revoke_security_context( &mut self, context_id: SecurityContextId, ) -> VfsResult<SecurityEpoch>",
+      "signature_digest": "6bfff7c72a98c9a538caf8a6ba36be9a9cc51329506dd8bd955e55873be44fc0",
+      "snippet_digest": "997ad0aaf3fb99d83a775a0052966fc84e0b1e3cc65d5593579016110cdc1b92",
+      "source_layer": "L0",
+      "start_line": 2386,
+      "symbol": "VfsServer::revoke_security_context",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    },
+    {
+      "authority_id": "L0-TARGET-c89d35a66252",
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "end_line": 2246,
+      "fact_kind": "EXACT-GIT-SOURCE-FACT",
+      "git_blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "owner": "VfsServer",
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "signature": "pub fn update_process_credentials( &mut self, pid: ProcessId, credentials: VfsCredentials, ) -> VfsResult<()>",
+      "signature_digest": "1ce648aba2f7bf96d174795469a3c293ab6d50cc3d4f9b69822d4c039311d741",
+      "snippet_digest": "d01b0e63de52c8c726214b561ff5b99936929eca2ee1ed87c2c7afc803e7d6db",
+      "source_layer": "L0",
+      "start_line": 2240,
+      "symbol": "VfsServer::update_process_credentials",
+      "tree": "20c84b899021a1fe411042448a983d9cd7c53382"
+    }
+  ],
   "model_arms": {
     "BindProcessContext": {
       "end": 464,
@@ -2491,9 +3691,805 @@
     "Unlink": 10,
     "Write": 4
   },
+  "operation_bindings": [
+    {
+      "live_symbols": [
+        "ProcessNamespaceMap::bind_process"
+      ],
+      "mapping_kind": "DIRECT",
+      "model_operation": "SetupProcess",
+      "model_source_arm": "VfsOperation::SetupProcess",
+      "owner_type": "ProcessNamespaceMap",
+      "signature": "pub fn bind_process(&mut self, pid: ProcessId, ns_id: NamespaceId) -> VfsResult<()>"
+    },
+    {
+      "live_symbols": [
+        "VfsServer::cleanup_process"
+      ],
+      "mapping_kind": "DIRECT",
+      "model_operation": "CleanupProcess",
+      "model_source_arm": "VfsOperation::CleanupProcess",
+      "owner_type": "VfsServer",
+      "signature": "pub fn cleanup_process(&mut self, pid: ProcessId) -> VfsResult<CleanupReport>"
+    },
+    {
+      "live_symbols": [
+        "SecurityContextTable::create_shared_context"
+      ],
+      "mapping_kind": "DIRECT",
+      "model_operation": "SetupSecurityContext",
+      "model_source_arm": "VfsOperation::SetupSecurityContext",
+      "owner_type": "SecurityContextTable",
+      "signature": "pub fn create_shared_context(&mut self, credentials: VfsCredentials) -> VfsResult<SecurityContextId>"
+    },
+    {
+      "live_symbols": [
+        "VfsServer::remove_security_context"
+      ],
+      "mapping_kind": "DIRECT",
+      "model_operation": "RemoveSecurityContext",
+      "model_source_arm": "VfsOperation::RemoveSecurityContext",
+      "owner_type": "VfsServer",
+      "signature": "pub fn remove_security_context(&mut self, context_id: SecurityContextId) -> VfsResult<()>"
+    },
+    {
+      "future_surface": "INSERT-HANDLE-FUTURE-SURFACE.tsv",
+      "live_symbols": [],
+      "mapping_kind": "FUTURE",
+      "model_operation": "InsertHandle",
+      "model_source_arm": "VfsOperation::InsertHandle",
+      "owner_type": "ValidationVfsFixtureHarness",
+      "signature": "pub fn install_handle<T: VfsTransport>(&mut self, server: &mut VfsServer, client: &mut VfsClient<T>, ids: &mut dyn ValidationVfsIdRegistry, pid: ProcessId, model_object: ModelObjectId, rights: VfsRights, flags: OpenFlags, mode: FileMode) -> VfsResult<ValidationFixtureInstall>"
+    },
+    {
+      "composition_id": "OFFER-COPY-001",
+      "live_symbols": [
+        "VfsServer::handle_offer_handle",
+        "VfsServer::offer_delegated_handle_with_request"
+      ],
+      "mapping_kind": "COMPOSED",
+      "model_operation": "OfferCopy",
+      "model_source_arm": "VfsOperation::OfferCopy",
+      "owner_type": "VfsServer",
+      "signature": "pub fn handle_offer_handle(&mut self, req: &OfferHandleRequest) -> OfferHandleResponse"
+    },
+    {
+      "composition_id": "OFFER-MOVE-001",
+      "live_symbols": [
+        "VfsServer::handle_offer_handle",
+        "VfsServer::offer_moved_handle_with_request"
+      ],
+      "mapping_kind": "COMPOSED",
+      "model_operation": "OfferMove",
+      "model_source_arm": "VfsOperation::OfferMove",
+      "owner_type": "VfsServer",
+      "signature": "pub fn handle_offer_handle(&mut self, req: &OfferHandleRequest) -> OfferHandleResponse"
+    },
+    {
+      "composition_id": "CLAIM-DELIVERY-001",
+      "live_symbols": [
+        "VfsServer::handle_claim_handle",
+        "VfsServer::claim_handle_delivery",
+        "VfsServer::replay_claimed_handle",
+        "VfsServer::claim_copied_handle",
+        "VfsServer::claim_moved_handle"
+      ],
+      "mapping_kind": "COMPOSED",
+      "model_operation": "ClaimDelivery",
+      "model_source_arm": "VfsOperation::ClaimDelivery",
+      "owner_type": "VfsServer",
+      "signature": "pub fn handle_claim_handle(&mut self, req: &ClaimHandleRequest) -> ClaimHandleResponse"
+    },
+    {
+      "composition_id": "CANCEL-DELIVERY-001",
+      "live_symbols": [
+        "VfsServer::handle_cancel_handle",
+        "VfsServer::cancel_handle_delivery",
+        "VfsServer::cancel_moved_handle"
+      ],
+      "mapping_kind": "COMPOSED",
+      "model_operation": "CancelDelivery",
+      "model_source_arm": "VfsOperation::CancelDelivery",
+      "owner_type": "VfsServer",
+      "signature": "pub fn handle_cancel_handle(&mut self, req: &CancelHandleRequest) -> CancelHandleResponse"
+    },
+    {
+      "composition_id": "BIND-PROCESS-CONTEXT-001",
+      "live_symbols": [
+        "VfsServer::process_namespaces",
+        "ProcessNamespaceMap::contains_process",
+        "VfsServer::process_security",
+        "ProcessSecurityMap::context_table",
+        "SecurityContextTable::resolve_context",
+        "ProcessSecurityBindingTable::resolve_process_context",
+        "VfsServer::process_security_mut",
+        "ProcessSecurityMap::binding_table_mut",
+        "ProcessSecurityBindingTable::bind_process_context"
+      ],
+      "mapping_kind": "COMPOSED",
+      "model_operation": "BindProcessContext",
+      "model_source_arm": "VfsOperation::BindProcessContext",
+      "owner_type": "VfsServer + ProcessNamespaceMap + SecurityContextTable + ProcessSecurityBindingTable",
+      "signature": "pub fn bind_process_context(&mut self, pid: ProcessId, context_id: SecurityContextId) -> VfsResult<()>"
+    },
+    {
+      "live_symbols": [
+        "VfsServer::update_process_credentials",
+        "ProcessSecurityMap::update",
+        "ProcessSecurityBindingTable::resolve_process_context",
+        "SecurityContextTable::update_context"
+      ],
+      "mapping_kind": "COMPOSED",
+      "model_operation": "SetProcessCreds",
+      "model_source_arm": "VfsOperation::SetProcessCreds",
+      "owner_type": "VfsServer + ProcessSecurityBindingTable + SecurityContextTable",
+      "signature": "pub fn update_process_credentials(&mut self, pid: ProcessId, credentials: VfsCredentials) -> VfsResult<()>"
+    },
+    {
+      "live_symbols": [
+        "VfsServer::revoke_security_context",
+        "SecurityContextTable::bump_epoch"
+      ],
+      "mapping_kind": "DIRECT",
+      "model_operation": "RevokeContextEpoch",
+      "model_source_arm": "VfsOperation::RevokeContextEpoch",
+      "owner_type": "VfsServer + SecurityContextTable",
+      "signature": "pub fn revoke_security_context(&mut self, context_id: SecurityContextId) -> VfsResult<SecurityEpoch>"
+    }
+  ],
+  "schema_version": "V3C.RB1-source-authority-1",
   "snapshot_dto_field_count": 10,
   "source_commit": "e2cf8307c5d952d06d2a2f751511cf4a827b1779",
+  "source_tree": "bee39ea1090e8a99272ee48f8da1ff1030185b54",
+  "supporting_helper_fact_count": 12,
+  "supporting_source_facts": [
+    {
+      "authority_id": "L1-HELPER-001",
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "HandleMoveObservation::Claimed",
+        "HandleMoveObservation::Pending"
+      ],
+      "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
+      "end_line": 3024,
+      "error_exits": [
+        "NotFound — bad ids, wrong source/handle/mode",
+        "InternalError — cross-link inconsistency, source still present after Claimed"
+      ],
+      "fact_kind": "SUPPORTING-SOURCE-FACT",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "observe_moved_handle",
+      "line_span": {
+        "end": 3024,
+        "start": 2962
+      },
+      "model_operations": [],
+      "ordered_writes": [
+        "NONE — read-only observation"
+      ],
+      "owner": "VfsServer",
+      "params": [
+        "&mut self",
+        "source_pid: ProcessId",
+        "delivery_id: HandleDeliveryId",
+        "source_handle: VfsHandle"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "pure query; no state change"
+      ],
+      "returns": "VfsResult<HandleMoveObservation>",
+      "signature": "pub(crate) fn observe_moved_handle( &self, source_pid: ProcessId, delivery_id: crate::security::HandleDeliveryId, source_handle: VfsHandle, ) -> VfsResult<HandleMoveObservation>",
+      "signature_digest": "facf425019329c5d8338121b5c5817c99af0ef68c7a7ad848553270a6347c735",
+      "snippet_digest": "5b9058d5a7d40ac69a4285d05902eddb97ca04933805ca2b129dfff325914f26",
+      "source_layer": "L1",
+      "start_line": 2962,
+      "state_reads": [
+        "delivery_table.resolve",
+        "open_files.get(source_handle)",
+        "prepare_active_move_source_validation",
+        "prepare_delivery_activation",
+        "validate_move_driver_cross_links"
+      ],
+      "success_forms": [
+        "HandleMoveObservation::Claimed / Cancelled / Pending"
+      ],
+      "symbol": "VfsServer::observe_moved_handle",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
+      "visibility": "pub(crate)"
+    },
+    {
+      "authority_id": "L1-HELPER-002",
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "&self\\.process_namespaces"
+      ],
+      "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
+      "end_line": 2190,
+      "error_exits": [
+        "(none)"
+      ],
+      "fact_kind": "SUPPORTING-SOURCE-FACT",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "process_namespaces",
+      "line_span": {
+        "end": 2190,
+        "start": 2188
+      },
+      "model_operations": [],
+      "ordered_writes": [
+        "none"
+      ],
+      "owner": "VfsServer",
+      "params": [
+        "&self"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "read-only accessor"
+      ],
+      "returns": "&ProcessNamespaceMap",
+      "signature": "pub fn process_namespaces(&self) -> &ProcessNamespaceMap",
+      "signature_digest": "2de19b10d6e3a8fa0f429f5f7ba245db1c08202435db35b58678bf5a84f9918a",
+      "snippet_digest": "9b39deff8430e259e0b1fdeedf201d8390eca56287c658fd76a6437a4ebf797f",
+      "source_layer": "L1",
+      "start_line": 2188,
+      "state_reads": [
+        "VfsServer.process_namespaces"
+      ],
+      "success_forms": [
+        "borrow of the process namespace map"
+      ],
+      "symbol": "VfsServer::process_namespaces",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
+      "visibility": "pub"
+    },
+    {
+      "authority_id": "L1-HELPER-003",
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "self\\.bindings",
+        "any\\("
+      ],
+      "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
+      "end_line": 162,
+      "error_exits": [
+        "(none)"
+      ],
+      "fact_kind": "SUPPORTING-SOURCE-FACT",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "contains_process",
+      "line_span": {
+        "end": 162,
+        "start": 158
+      },
+      "model_operations": [],
+      "ordered_writes": [
+        "none"
+      ],
+      "owner": "ProcessNamespaceMap",
+      "params": [
+        "&self",
+        "pid: ProcessId"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "read-only predicate"
+      ],
+      "returns": "bool",
+      "signature": "pub fn contains_process(&self, pid: ProcessId) -> bool",
+      "signature_digest": "9bdf74f824274ed5c9f763632a8a36646d3ee5c762baaf1053ea56239e3442a9",
+      "snippet_digest": "e120de6fc30225a094a92478e03c7ff3b79574f794bbe02d3ba91b237092e6bb",
+      "source_layer": "L1",
+      "start_line": 158,
+      "state_reads": [
+        "ProcessNamespaceMap.bindings"
+      ],
+      "success_forms": [
+        "true when any namespace binding has pid; false otherwise"
+      ],
+      "symbol": "ProcessNamespaceMap::contains_process",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
+      "visibility": "pub"
+    },
+    {
+      "authority_id": "L1-HELPER-004",
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "&self\\.process_security"
+      ],
+      "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
+      "end_line": 2222,
+      "error_exits": [
+        "(none)"
+      ],
+      "fact_kind": "SUPPORTING-SOURCE-FACT",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "process_security",
+      "line_span": {
+        "end": 2222,
+        "start": 2220
+      },
+      "model_operations": [],
+      "ordered_writes": [
+        "none"
+      ],
+      "owner": "VfsServer",
+      "params": [
+        "&self"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "read-only accessor"
+      ],
+      "returns": "&ProcessSecurityMap",
+      "signature": "pub fn process_security(&self) -> &ProcessSecurityMap",
+      "signature_digest": "405b7409e32c42ef30f0349bc054b24a245a7e14b534f34619ad7ee65c21d3ef",
+      "snippet_digest": "a4084a91d791b577fae2bba608b97be7d6cd784a926a13f0a15c392ea08259f2",
+      "source_layer": "L1",
+      "start_line": 2220,
+      "state_reads": [
+        "VfsServer.process_security"
+      ],
+      "success_forms": [
+        "borrow of the process-security facade"
+      ],
+      "symbol": "VfsServer::process_security",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
+      "visibility": "pub"
+    },
+    {
+      "authority_id": "L1-HELPER-005",
+      "blob": "c89d35a66252a179202e4bed944a83c14c2ebdd2",
+      "body_markers": [
+        "&mut self\\.process_security"
+      ],
+      "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
+      "end_line": 2226,
+      "error_exits": [
+        "(none)"
+      ],
+      "fact_kind": "SUPPORTING-SOURCE-FACT",
+      "input_l0_ids": [
+        "L0-TARGET-c89d35a66252"
+      ],
+      "leaf_name": "process_security_mut",
+      "line_span": {
+        "end": 2226,
+        "start": 2224
+      },
+      "model_operations": [],
+      "ordered_writes": [
+        "none until a mutating table method is called"
+      ],
+      "owner": "VfsServer",
+      "params": [
+        "&mut self"
+      ],
+      "path": "crates/veridian-vfs-core/src/server.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "accessor itself is read-only with respect to state"
+      ],
+      "returns": "&mut ProcessSecurityMap",
+      "signature": "pub fn process_security_mut(&mut self) -> &mut ProcessSecurityMap",
+      "signature_digest": "0d4481d6feb4c9a83b9334c705bea782a938830bf0c6737584bad27fa9003dfd",
+      "snippet_digest": "765410ae76fd7ab81893a5a8ad62faa11aef6482174514ff2b4a8d960b61082c",
+      "source_layer": "L1",
+      "start_line": 2224,
+      "state_reads": [
+        "VfsServer.process_security"
+      ],
+      "success_forms": [
+        "mutable borrow of the process-security facade"
+      ],
+      "symbol": "VfsServer::process_security_mut",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
+      "visibility": "pub"
+    },
+    {
+      "authority_id": "L1-HELPER-006",
+      "blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "body_markers": [
+        "&self\\.context_table"
+      ],
+      "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
+      "end_line": 907,
+      "error_exits": [
+        "(none)"
+      ],
+      "fact_kind": "SUPPORTING-SOURCE-FACT",
+      "input_l0_ids": [
+        "L0-TARGET-21345d99ab18"
+      ],
+      "leaf_name": "context_table",
+      "line_span": {
+        "end": 907,
+        "start": 905
+      },
+      "model_operations": [],
+      "ordered_writes": [
+        "none"
+      ],
+      "owner": "ProcessSecurityMap",
+      "params": [
+        "&self"
+      ],
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "read-only accessor"
+      ],
+      "returns": "&SecurityContextTable",
+      "signature": "pub fn context_table(&self) -> &SecurityContextTable",
+      "signature_digest": "ca136cb71002a0caa3a093ed132eb86b3bcc86112b38a60da43c613ef2e52c3d",
+      "snippet_digest": "5bdec9a1f2f0a9f03d6cdc413bcee7df379d9a34843669ebfa8513599fc5c55c",
+      "source_layer": "L1",
+      "start_line": 905,
+      "state_reads": [
+        "ProcessSecurityMap.context_table"
+      ],
+      "success_forms": [
+        "borrow of the context table"
+      ],
+      "symbol": "ProcessSecurityMap::context_table",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
+      "visibility": "pub"
+    },
+    {
+      "authority_id": "L1-HELPER-007",
+      "blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "body_markers": [
+        "&mut self\\.binding_table"
+      ],
+      "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
+      "end_line": 919,
+      "error_exits": [
+        "(none)"
+      ],
+      "fact_kind": "SUPPORTING-SOURCE-FACT",
+      "input_l0_ids": [
+        "L0-TARGET-21345d99ab18"
+      ],
+      "leaf_name": "binding_table_mut",
+      "line_span": {
+        "end": 919,
+        "start": 917
+      },
+      "model_operations": [],
+      "ordered_writes": [
+        "none until a mutating table method is called"
+      ],
+      "owner": "ProcessSecurityMap",
+      "params": [
+        "&mut self"
+      ],
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "accessor itself is read-only with respect to state"
+      ],
+      "returns": "&mut ProcessSecurityBindingTable",
+      "signature": "pub fn binding_table_mut(&mut self) -> &mut ProcessSecurityBindingTable",
+      "signature_digest": "8818cb2639d5dd6cd5f8885383def3219ae498fbe2aae51c85dfd57518ab18da",
+      "snippet_digest": "65d52846145e15937587c82b432f6891d99fddf72ea2f48a61fbff8563b6db24",
+      "source_layer": "L1",
+      "start_line": 917,
+      "state_reads": [
+        "ProcessSecurityMap.binding_table"
+      ],
+      "success_forms": [
+        "mutable borrow of the binding table"
+      ],
+      "symbol": "ProcessSecurityMap::binding_table_mut",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
+      "visibility": "pub"
+    },
+    {
+      "authority_id": "L1-HELPER-008",
+      "blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "body_markers": [
+        "resolve_process_context\\(pid\\)",
+        "update_context\\(ctx_id, credentials\\)"
+      ],
+      "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
+      "end_line": 889,
+      "error_exits": [
+        "NotFound from binding-table resolution or context-table update"
+      ],
+      "fact_kind": "SUPPORTING-SOURCE-FACT",
+      "input_l0_ids": [
+        "L0-TARGET-21345d99ab18"
+      ],
+      "leaf_name": "update",
+      "line_span": {
+        "end": 889,
+        "start": 882
+      },
+      "model_operations": [],
+      "ordered_writes": [
+        "context_table.update_context(context_id, credentials)"
+      ],
+      "owner": "ProcessSecurityMap",
+      "params": [
+        "&mut self",
+        "pid: crate::types::ProcessId",
+        "credentials: VfsCredentials"
+      ],
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "same credentials overwrite is observationally idempotent"
+      ],
+      "returns": "VfsResult<()>",
+      "signature": "pub fn update( &mut self, pid: crate::types::ProcessId, credentials: VfsCredentials, ) -> VfsResult<()>",
+      "signature_digest": "ce399f2cf1d48ace1b6cbde95bbb88d62ed1f437437440a5fc2ae9bdcba3276b",
+      "snippet_digest": "dba2071d4629608bf5072d32f2301d1cededa84241f8d09a3079066086c2fd63",
+      "source_layer": "L1",
+      "start_line": 882,
+      "state_reads": [
+        "binding_table.resolve_process_context(pid)"
+      ],
+      "success_forms": [
+        "Ok(()) from SecurityContextTable::update_context"
+      ],
+      "symbol": "ProcessSecurityMap::update",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
+      "visibility": "pub"
+    },
+    {
+      "authority_id": "L1-HELPER-009",
+      "blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "body_markers": [
+        "ok_or\\(VfsError::NotFound\\)"
+      ],
+      "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
+      "end_line": 588,
+      "error_exits": [
+        "NotFound when context_id is absent"
+      ],
+      "fact_kind": "SUPPORTING-SOURCE-FACT",
+      "input_l0_ids": [
+        "L0-TARGET-21345d99ab18"
+      ],
+      "leaf_name": "resolve_context",
+      "line_span": {
+        "end": 588,
+        "start": 577
+      },
+      "model_operations": [],
+      "ordered_writes": [
+        "none"
+      ],
+      "owner": "SecurityContextTable",
+      "params": [
+        "&self",
+        "context_id: SecurityContextId"
+      ],
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "read-only lookup"
+      ],
+      "returns": "VfsResult<&SecurityContextEntry>",
+      "signature": "pub fn resolve_context( &self, context_id: SecurityContextId, ) -> VfsResult<&SecurityContextEntry>",
+      "signature_digest": "86bf0b4233ed8aa2d54751c94763171da57a36a841061f38e5c2ab7770d6ef4e",
+      "snippet_digest": "922b3a9b11a78df89c71a14df753ec5966a9398ebcd3ae003b3dac68ea3a2259",
+      "source_layer": "L1",
+      "start_line": 577,
+      "state_reads": [
+        "SecurityContextTable.entries"
+      ],
+      "success_forms": [
+        "borrow of the matching context entry"
+      ],
+      "symbol": "SecurityContextTable::resolve_context",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
+      "visibility": "pub"
+    },
+    {
+      "authority_id": "L1-HELPER-010",
+      "blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "body_markers": [
+        "entry\\.credentials = credentials",
+        "ok_or\\(VfsError::NotFound\\)"
+      ],
+      "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
+      "end_line": 570,
+      "error_exits": [
+        "NotFound when context_id is absent"
+      ],
+      "fact_kind": "SUPPORTING-SOURCE-FACT",
+      "input_l0_ids": [
+        "L0-TARGET-21345d99ab18"
+      ],
+      "leaf_name": "update_context",
+      "line_span": {
+        "end": 570,
+        "start": 555
+      },
+      "model_operations": [],
+      "ordered_writes": [
+        "entry.credentials = credentials"
+      ],
+      "owner": "SecurityContextTable",
+      "params": [
+        "&mut self",
+        "context_id: SecurityContextId",
+        "credentials: VfsCredentials"
+      ],
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "same credentials overwrite is observationally idempotent"
+      ],
+      "returns": "VfsResult<()>",
+      "signature": "pub fn update_context( &mut self, context_id: SecurityContextId, credentials: VfsCredentials, ) -> VfsResult<()>",
+      "signature_digest": "1137dd0183da911b6b59b2d0bc96fa2f03df602ac4db343cbabdde656dd39ece",
+      "snippet_digest": "463e65f7ceb9be3ab3914cd46483fee335c091b0424673cf756d6e875c1b9dcc",
+      "source_layer": "L1",
+      "start_line": 555,
+      "state_reads": [
+        "SecurityContextTable.entries"
+      ],
+      "success_forms": [
+        "Ok(()) after replacing the context-scoped credentials"
+      ],
+      "symbol": "SecurityContextTable::update_context",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
+      "visibility": "pub"
+    },
+    {
+      "authority_id": "L1-HELPER-011",
+      "blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "body_markers": [
+        "ok_or\\(VfsError::NotFound\\)"
+      ],
+      "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
+      "end_line": 758,
+      "error_exits": [
+        "NotFound when pid is not bound"
+      ],
+      "fact_kind": "SUPPORTING-SOURCE-FACT",
+      "input_l0_ids": [
+        "L0-TARGET-21345d99ab18"
+      ],
+      "leaf_name": "resolve_process_context",
+      "line_span": {
+        "end": 758,
+        "start": 750
+      },
+      "model_operations": [],
+      "ordered_writes": [
+        "none"
+      ],
+      "owner": "ProcessSecurityBindingTable",
+      "params": [
+        "&self",
+        "pid: crate::types::ProcessId"
+      ],
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "read-only lookup"
+      ],
+      "returns": "VfsResult<SecurityContextId>",
+      "signature": "pub fn resolve_process_context( &self, pid: crate::types::ProcessId, ) -> VfsResult<SecurityContextId>",
+      "signature_digest": "69cd5619c11d11e73d15ce245eb7dc6c24710ba286b55d35b3aadca04bcb84cc",
+      "snippet_digest": "e83c3ac898b0c1e8bcc04818b42f7f0c3f4ff3c83c88a7d76e762c0fea6bda26",
+      "source_layer": "L1",
+      "start_line": 750,
+      "state_reads": [
+        "ProcessSecurityBindingTable.bindings"
+      ],
+      "success_forms": [
+        "bound SecurityContextId"
+      ],
+      "symbol": "ProcessSecurityBindingTable::resolve_process_context",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
+      "visibility": "pub"
+    },
+    {
+      "authority_id": "L1-HELPER-012",
+      "blob": "21345d99ab182af8c804b36804416e1386d5d837",
+      "body_markers": [
+        "self\\.create_context\\(credentials, false\\)"
+      ],
+      "cfg": null,
+      "commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+      "derivation_rule_id": "RB1-DERIVE-SOURCE-ENTRY",
+      "end_line": 537,
+      "error_exits": [
+        "InternalError propagated from create_context"
+      ],
+      "fact_kind": "SUPPORTING-SOURCE-FACT",
+      "input_l0_ids": [
+        "L0-TARGET-21345d99ab18"
+      ],
+      "leaf_name": "create_shared_context",
+      "line_span": {
+        "end": 537,
+        "start": 532
+      },
+      "model_operations": [],
+      "ordered_writes": [
+        "delegates to create_context(credentials, false)"
+      ],
+      "owner": "SecurityContextTable",
+      "params": [
+        "&mut self",
+        "credentials: VfsCredentials"
+      ],
+      "path": "crates/veridian-vfs-core/src/security.rs",
+      "production_available": true,
+      "production_note": null,
+      "replay_branches": [
+        "fresh id per call; mapping replay reuses the recorded id"
+      ],
+      "returns": "VfsResult<SecurityContextId>",
+      "signature": "pub fn create_shared_context( &mut self, credentials: VfsCredentials, ) -> VfsResult<SecurityContextId>",
+      "signature_digest": "23d84ea23db90046066f839068c1234823245975d3c5c3d1feb4b881c8cbaab6",
+      "snippet_digest": "fb8ab7368281459b5c4331ab0869a82ef803a4ba8f2ad7f9fa3522e358fd890a",
+      "source_layer": "L1",
+      "start_line": 532,
+      "state_reads": [
+        "SecurityContextTable"
+      ],
+      "success_forms": [
+        "fresh SecurityContextId with privately_owned=false"
+      ],
+      "symbol": "SecurityContextTable::create_shared_context",
+      "verification_obligation": "RB1-C05 exact owner, signature, blob and non-empty source span",
+      "visibility": "pub"
+    }
+  ],
   "target_commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+  "target_tree": "20c84b899021a1fe411042448a983d9cd7c53382",
   "trace": {
     "SnapshotDto_source": {
       "fields": [

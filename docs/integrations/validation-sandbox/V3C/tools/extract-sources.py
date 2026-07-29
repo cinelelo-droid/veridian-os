@@ -250,9 +250,11 @@ def main():
                 capture_output=True, check=True).stdout.decode().strip()
         return file_cache[path]
 
+    curated_entries = list(epd.ENTRY_POINTS) + list(epd.HELPER_SOURCE_FACTS)
+    direct_entry_count = len(epd.ENTRY_POINTS)
     entries_out = []
     ep_errors = []
-    for e in epd.ENTRY_POINTS:
+    for e in curated_entries:
         text = file_at(e["path"])
         lines = text.splitlines()
         m = re.search(e["name_regex"], text, re.M | re.S)
@@ -281,12 +283,24 @@ def main():
         # production_available consistency
         if e["production_available"] and cfg_actual == "test":
             ep_errors.append(f"{e['symbol']}: marked production_available but is #[cfg(test)]")
+        signature = lines[start - 1].strip()
+        j = start
+        while "{" not in signature and j < len(lines):
+            signature += " " + lines[j].strip()
+            j += 1
+        signature = re.sub(r"\s+", " ", signature.split("{", 1)[0].strip())
+        snippet_digest = __import__("hashlib").sha256(
+            "\n".join(lines[start - 1:end]).encode("utf-8")
+        ).hexdigest()
         entries_out.append({
             "symbol": e["symbol"],
             "path": e["path"],
             "blob": blob_cache[e["path"]],
             "start_line": start,
             "end_line": end,
+            "signature": signature,
+            "snippet_digest": snippet_digest,
+            "body_markers": e["body_markers"],
             "visibility": e["visibility"],
             "cfg": cfg_actual,
             "production_available": e["production_available"],
@@ -302,7 +316,15 @@ def main():
         })
     if ep_errors:
         raise SystemExit("entry-point validation failed:\n  " + "\n  ".join(ep_errors))
-    out["entry_points"] = entries_out
+    out["schema_version"] = "V3C.RB1-source-authority-1"
+    out["authority_model"] = {
+        "source_layer": "L0/L1",
+        "direct_entry_count": direct_entry_count,
+        "helper_source_fact_count": len(entries_out) - direct_entry_count,
+        "derived_surface_is_external": True,
+    }
+    out["entry_points"] = entries_out[:direct_entry_count]
+    out["supporting_source_facts"] = entries_out[direct_entry_count:]
 
     # ---- exact model-operation bindings (V3C.R3) ----
     # This is deliberately separate from the live symbol catalogue: one

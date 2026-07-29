@@ -728,6 +728,15 @@ ENTRY_POINTS = [
 ]
 
 
+# RB1 authority split.  The first 27 rows are the direct/source-derived
+# catalogue inherited from the RB0 transaction surface.  The remaining rows
+# are exact source-backed helper facts used as rationale for L2 future
+# surfaces; they are never emitted as live contract entry points.
+DIRECT_ENTRY_COUNT = 27
+HELPER_SOURCE_FACTS = ENTRY_POINTS[DIRECT_ENTRY_COUNT:]
+ENTRY_POINTS = ENTRY_POINTS[:DIRECT_ENTRY_COUNT]
+
+
 # One authoritative binding per model operation.  These rows are consumed by
 # the source extractor and are intentionally explicit: a binding is either a
 # direct production symbol, an ordered composition, or a frozen future
