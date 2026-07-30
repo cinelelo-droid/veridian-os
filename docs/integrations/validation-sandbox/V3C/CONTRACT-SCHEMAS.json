@@ -1,24 +1,30 @@
 {
-  "authority_reference_required": [
+  "authority_reference_fields": [
     "authority_id",
+    "authority_ids",
     "source_layer",
-    "commit",
-    "git_blob",
-    "path",
-    "owner",
-    "symbol",
-    "start_line",
-    "end_line",
+    "source_commit",
+    "source_blob",
+    "source_path",
+    "source_owner",
+    "source_symbol",
+    "source_start_line",
+    "source_end_line",
     "signature_digest",
     "snippet_digest"
   ],
-  "d2_implementation": "NOT AUTHORIZED",
-  "d2_status": "CONTRACT-COMPLETE",
+  "canonical_fault_labels": {
+    "FP-VFS-001": "BEFORE_REQUEST",
+    "FP-VFS-002": "AFTER_ADMISSION_BEFORE_MUTATION",
+    "FP-VFS-003": "AFTER_FIRST_MUTATION_BEFORE_COMMIT",
+    "FP-VFS-004": "AFTER_COMMIT_BEFORE_RESPONSE",
+    "FP-VFS-005": "AFTER_RESPONSE_BEFORE_SNAPSHOT"
+  },
   "derived_surface_schema": "V3C.RB1-derived-schema-1",
-  "future_reference_required": [
+  "future_reference_fields": [
     "authority_id",
+    "authority_ids",
     "source_layer",
-    "future_surface_spec_id",
     "normative_rule_ids",
     "source_rationale_ids"
   ],
@@ -27,6 +33,1444 @@
     "COMPOSED",
     "FUTURE-SURFACE"
   ],
-  "schema_version": "V3C.RB1-contract-schemas-1",
-  "source_surface_schema": "V3C.RB1-source-schema-1"
+  "schema_version": "V3C.RB1.R1-domain-contract-schemas-1",
+  "source_surface_schema": "V3C.RB1-source-schema-1",
+  "tables": {
+    "ACTOR-RIGHTS-CONTRACT.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_path",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_path",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": []
+      },
+      "enums": {},
+      "expected_rows": 6,
+      "header": [
+        "aspect",
+        "normative_requirement",
+        "lookup_operation",
+        "failure_semantics",
+        "lookup_timing",
+        "snapshot_values_rule",
+        "epoch_handling",
+        "rights_comparison",
+        "fallback_policy",
+        "id_dependency",
+        "verification_obligation",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_path",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "actor-rights-aspect-vocabulary",
+      "required": [
+        "aspect",
+        "authority_id",
+        "source_layer",
+        "verification_obligation"
+      ],
+      "semantic_domain": "6 actor/security/rights rows",
+      "unique": [
+        "aspect"
+      ]
+    },
+    "ADAPTER-DETERMINISM.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_path",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_path",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": []
+      },
+      "enums": {},
+      "expected_rows": 11,
+      "header": [
+        "aspect",
+        "normative_requirement",
+        "mechanism",
+        "d3_dependency",
+        "d4_dependency",
+        "verification_obligation",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_path",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "determinism-aspect-vocabulary",
+      "required": [
+        "aspect",
+        "authority_id",
+        "source_layer",
+        "verification_obligation"
+      ],
+      "semantic_domain": "deterministic ordering/request/fault/snapshot rules",
+      "unique": [
+        "aspect"
+      ]
+    },
+    "CANCEL-ERROR-BRANCHES.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_path",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_path",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": []
+      },
+      "enums": {},
+      "expected_rows": 10,
+      "header": [
+        "mode",
+        "precondition",
+        "live_branch",
+        "live_error",
+        "model_arm_or_contract_class",
+        "adapter_precheck",
+        "state_effect",
+        "source_ref",
+        "verification_obligation",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_path",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "^(Copy|Move)$",
+      "required": [
+        "mode",
+        "authority_id",
+        "source_layer",
+        "verification_obligation"
+      ],
+      "semantic_domain": "source-backed Copy/Move cancellation branches",
+      "unique": [
+        "mode",
+        "precondition",
+        "live_branch"
+      ]
+    },
+    "COMPOSED-OPERATION-SURFACE.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_path",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_path",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": []
+      },
+      "enums": {},
+      "expected_rows": 25,
+      "header": [
+        "model_operation",
+        "composition_id",
+        "step_ordinal",
+        "owner_type",
+        "live_symbol",
+        "exact_signature",
+        "precondition",
+        "success_value",
+        "error_value",
+        "state_effect",
+        "rollback_or_compensation",
+        "source_ref",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_path",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "model-operation-vocabulary",
+      "required": [
+        "model_operation",
+        "authority_id",
+        "source_layer"
+      ],
+      "semantic_domain": "25 composed-operation step rows (BindProcessContext 1..7, SetProcessCreds, CancelDelivery)",
+      "unique": [
+        "model_operation",
+        "step_ordinal"
+      ]
+    },
+    "D2-CONTRACT-DECISION.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_path",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_path",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": []
+      },
+      "enums": {},
+      "expected_rows": 7,
+      "header": [
+        "condition",
+        "status",
+        "rule_applied",
+        "key_evidence",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_path",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "decision-condition-vocabulary",
+      "required": [
+        "condition",
+        "authority_id",
+        "source_layer"
+      ],
+      "semantic_domain": "D2 decision output table (verifier output, never a schema input)",
+      "unique": [
+        "condition"
+      ]
+    },
+    "D3-REQUIRED-SNAPSHOT-INTERFACE.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_path",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_path",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": []
+      },
+      "enums": {},
+      "expected_rows": 10,
+      "header": [
+        "interface_id",
+        "adapter_operation",
+        "pre_op_fields_required",
+        "post_op_fields_required",
+        "ordering_requirement",
+        "terminal_state_visibility",
+        "delivery_state_visibility",
+        "generation_epoch_visibility",
+        "error_state_visibility",
+        "digest_requirement",
+        "reason",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_path",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "^D3-IF-\\d{3}$",
+      "required": [
+        "interface_id",
+        "authority_id",
+        "source_layer"
+      ],
+      "semantic_domain": "D3-IF-001..010 normalized snapshot interface requirements",
+      "unique": [
+        "interface_id"
+      ]
+    },
+    "D4-REQUIRED-ID-INTERFACE.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_path",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_path",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": []
+      },
+      "enums": {},
+      "expected_rows": 10,
+      "header": [
+        "interface_id",
+        "id_class",
+        "lookup_direction",
+        "scope",
+        "creation_event",
+        "retirement_event",
+        "stale_behavior",
+        "generation_requirement",
+        "serialization_requirement",
+        "collision_requirement",
+        "error_returned_to_adapter",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_path",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "^D4-IF-\\d{3}$",
+      "required": [
+        "interface_id",
+        "authority_id",
+        "source_layer"
+      ],
+      "semantic_domain": "D4-IF-001..010 deterministic ID interface requirements",
+      "unique": [
+        "interface_id"
+      ]
+    },
+    "DELIVERY-RECEIPT-LIFECYCLE.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_path",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_path",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": []
+      },
+      "enums": {},
+      "expected_rows": 11,
+      "header": [
+        "mode",
+        "state",
+        "source_ack",
+        "target_ack",
+        "trigger",
+        "record_after_trigger",
+        "id_retired",
+        "source_effect",
+        "target_effect",
+        "D3_observation_point",
+        "source_ref",
+        "verification_obligation",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_path",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "receipt-lifecycle-vocabulary",
+      "required": [
+        "mode",
+        "authority_id",
+        "source_layer",
+        "verification_obligation"
+      ],
+      "semantic_domain": "11 mode/state/ACK/cleanup retention rows",
+      "unique": [
+        "mode",
+        "state",
+        "source_ack",
+        "target_ack",
+        "trigger"
+      ]
+    },
+    "IGNORED-FIELDS.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_path",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_path",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": []
+      },
+      "enums": {},
+      "expected_rows": 19,
+      "header": [
+        "field",
+        "location",
+        "classification",
+        "atomic_field_count",
+        "rationale",
+        "cannot_affect_later_behavior_proof",
+        "verification_obligation",
+        "source_evidence",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_path",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "ignored-field-path-vocabulary",
+      "required": [
+        "field",
+        "authority_id",
+        "source_layer",
+        "verification_obligation"
+      ],
+      "semantic_domain": "19 ignored-field classifications with proofs",
+      "unique": [
+        "field"
+      ]
+    },
+    "INSERT-HANDLE-FUTURE-SURFACE.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_path",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_path",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": []
+      },
+      "enums": {},
+      "expected_rows": 1,
+      "header": [
+        "surface_id",
+        "receiver_and_participants",
+        "exact_signature",
+        "object_resolution",
+        "server_write",
+        "driver_write",
+        "client_fd_write",
+        "d4_registration",
+        "prepare_phase",
+        "last_fallible_step",
+        "ordered_commits",
+        "compensation",
+        "duplicate_replay",
+        "returned_ids",
+        "snapshot_effects",
+        "threading_assumption",
+        "status",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_path",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "^INSERT-HANDLE-\\d{3}$",
+      "required": [
+        "surface_id",
+        "authority_id",
+        "source_layer"
+      ],
+      "semantic_domain": "one ownership-coherent L2 future transaction row",
+      "unique": [
+        "surface_id"
+      ]
+    },
+    "LIVE-ENTRY-POINT-SURFACE.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": [
+          "source_path"
+        ]
+      },
+      "enums": {},
+      "expected_rows": 12,
+      "header": [
+        "model_operation",
+        "live_symbol",
+        "source_path",
+        "source_lines",
+        "visibility",
+        "cfg_predicate",
+        "production_available",
+        "exact_signature",
+        "actual_success_forms",
+        "actual_error_forms",
+        "live_state_established",
+        "missing_state",
+        "implementation_dependency",
+        "verification_obligation",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "model-operation-vocabulary",
+      "required": [
+        "model_operation",
+        "authority_id",
+        "source_layer",
+        "verification_obligation"
+      ],
+      "semantic_domain": "live entry-point availability per model operation",
+      "unique": [
+        "model_operation"
+      ]
+    },
+    "LIVE-ONLY-OPCODE-POLICY.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_path",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_path",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": []
+      },
+      "enums": {},
+      "expected_rows": 15,
+      "header": [
+        "opcode",
+        "numeric_value",
+        "live_request_type",
+        "policy",
+        "justification",
+        "state_effect",
+        "snapshot_effect",
+        "ID_effect",
+        "fault_behavior",
+        "verification_obligation",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_path",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "opcode-vocabulary",
+      "required": [
+        "opcode",
+        "authority_id",
+        "source_layer",
+        "verification_obligation"
+      ],
+      "semantic_domain": "15 live-only opcode policy rows (18-opcode mapped/policy union)",
+      "unique": [
+        "opcode"
+      ]
+    },
+    "OPERATION-FAULT-BINDING.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_path",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_path",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": []
+      },
+      "enums": {},
+      "expected_rows": 12,
+      "header": [
+        "model_operation",
+        "FP-VFS-001",
+        "FP-VFS-002",
+        "FP-VFS-003",
+        "FP-VFS-004",
+        "FP-VFS-005",
+        "source_rationale",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_path",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "model-operation-vocabulary",
+      "required": [
+        "model_operation",
+        "authority_id",
+        "source_layer"
+      ],
+      "semantic_domain": "12 operation rows x FP-VFS-001..005 exact binding",
+      "unique": [
+        "model_operation"
+      ]
+    },
+    "OPERATION-MAPPING.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_path",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_path",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": []
+      },
+      "enums": {},
+      "expected_rows": 12,
+      "header": [
+        "model_operation",
+        "live_entry_point",
+        "wire_or_admin_path",
+        "request_struct",
+        "request_fields",
+        "actor_source",
+        "rights_precondition",
+        "epoch_precondition",
+        "server_client_methods",
+        "success_result",
+        "error_classes",
+        "model_outcome_mapping",
+        "idempotency_replay",
+        "commit_point",
+        "rollback_boundary",
+        "fault_points",
+        "snapshot_observable_effects",
+        "id_dependencies",
+        "source_refs",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_path",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "model-operation-vocabulary",
+      "required": [
+        "model_operation",
+        "authority_id",
+        "source_layer"
+      ],
+      "semantic_domain": "12 model-operation to live/future source bindings",
+      "unique": [
+        "model_operation"
+      ]
+    },
+    "OPERATION-TRANSACTION-SURFACE.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_path",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_path",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": []
+      },
+      "enums": {},
+      "expected_rows": 14,
+      "header": [
+        "operation_path",
+        "admission_checks",
+        "prepare_steps",
+        "ordered_write_1",
+        "ordered_write_2",
+        "ordered_write_3",
+        "ordered_write_4",
+        "ordered_write_5",
+        "commit_point",
+        "partial_states",
+        "rollback_surface",
+        "post_commit_reconciliation",
+        "replay_behavior",
+        "source_refs",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_path",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "^[A-Za-z]+(\\.(Copy|Move))?$",
+      "required": [
+        "operation_path",
+        "authority_id",
+        "source_layer"
+      ],
+      "semantic_domain": "14 mode-specific transaction rows (C1/C2/C3 write orders)",
+      "unique": [
+        "operation_path"
+      ]
+    },
+    "OUTCOME-ERROR-MAPPING.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": [
+          "source_path"
+        ]
+      },
+      "enums": {},
+      "expected_rows": 46,
+      "header": [
+        "live_result_or_error",
+        "source_path",
+        "source_line",
+        "model_outcome",
+        "classification",
+        "operation_scope",
+        "deterministic",
+        "snapshot_effect",
+        "retry_policy",
+        "verification_obligation",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "outcome-error-vocabulary",
+      "required": [
+        "live_result_or_error",
+        "authority_id",
+        "source_layer",
+        "verification_obligation"
+      ],
+      "semantic_domain": "40 VfsError variants exactly once plus success/outcome rows",
+      "unique": [
+        "live_result_or_error"
+      ]
+    },
+    "REAL-VFS-ADAPTER-CONTRACT.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_path",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_path",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": []
+      },
+      "enums": {},
+      "expected_rows": 46,
+      "header": [
+        "rule_id",
+        "category",
+        "model_surface",
+        "live_surface",
+        "normative_requirement",
+        "error_or_outcome",
+        "fault_boundary",
+        "rollback_boundary",
+        "snapshot_dependency",
+        "id_dependency",
+        "verification_obligation",
+        "status",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_path",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "^RAC-[A-Z0-9]+-\\d+$",
+      "required": [
+        "rule_id",
+        "authority_id",
+        "source_layer",
+        "verification_obligation"
+      ],
+      "semantic_domain": "authoritative adapter rule catalogue (RAC rules)",
+      "unique": [
+        "rule_id"
+      ]
+    },
+    "REPLAY-CLASSIFICATION.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_path",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_path",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": []
+      },
+      "enums": {},
+      "expected_rows": 18,
+      "header": [
+        "surface",
+        "operation_or_opcode",
+        "trigger",
+        "request_id_relation",
+        "payload_relation",
+        "replay_class",
+        "state_effect",
+        "reconciliation",
+        "source_ref",
+        "verification_obligation",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_path",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "replay-class-vocabulary",
+      "required": [
+        "surface",
+        "authority_id",
+        "source_layer",
+        "verification_obligation"
+      ],
+      "semantic_domain": "18 model and delivery replay classes",
+      "unique": [
+        "surface",
+        "operation_or_opcode",
+        "trigger",
+        "request_id_relation",
+        "payload_relation"
+      ]
+    },
+    "ROLLBACK-COMMIT-POINTS.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_path",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_path",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": []
+      },
+      "enums": {
+        "commit_classification": {
+          "kind": "base",
+          "values": [
+            "C1-SINGLE-MUTATION-ATOMIC",
+            "C2-MULTI-MUTATION-COMMIT-AT-RETURN",
+            "C3-PAIRED-MUTATION-WITH-ROLLBACK"
+          ]
+        }
+      },
+      "expected_rows": 12,
+      "header": [
+        "model_operation",
+        "pre_mutation_state",
+        "first_mutation",
+        "commit_point",
+        "post_commit_state",
+        "rollback_scope",
+        "irreversible_effects",
+        "terminal_records",
+        "response_timing",
+        "snapshot_timing",
+        "replay_behavior_after_interruption",
+        "commit_classification",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_path",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "model-operation-vocabulary",
+      "required": [
+        "model_operation",
+        "authority_id",
+        "source_layer"
+      ],
+      "semantic_domain": "12 operation rows with exact C1/C2/C3 commit classifications",
+      "unique": [
+        "model_operation"
+      ]
+    },
+    "SECURITY-CONTEXT-LIFECYCLE.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_path",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_path",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": []
+      },
+      "enums": {
+        "context_kind": {
+          "kind": "exact",
+          "values": [
+            "SHARED"
+          ]
+        },
+        "privately_owned": {
+          "kind": "exact",
+          "values": [
+            "false"
+          ]
+        }
+      },
+      "expected_rows": 1,
+      "header": [
+        "context_kind",
+        "creation_surface",
+        "privately_owned",
+        "allowed_binding_count",
+        "credential_aliasing",
+        "cleanup_reclamation",
+        "explicit_removal",
+        "epoch_lifetime",
+        "model_invariant",
+        "verification_obligation",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_path",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "^SHARED$",
+      "required": [
+        "context_kind",
+        "authority_id",
+        "source_layer",
+        "verification_obligation"
+      ],
+      "semantic_domain": "frozen SHARED/PRIVATE policy row",
+      "unique": [
+        "context_kind"
+      ]
+    },
+    "VFS-FAULT-POINTS.tsv": {
+      "authority_reference_rules": {
+        "L1": [
+          "source_commit",
+          "source_blob",
+          "source_path",
+          "source_owner",
+          "source_symbol",
+          "source_start_line",
+          "source_end_line",
+          "signature_digest",
+          "snippet_digest"
+        ],
+        "L2": {
+          "forbidden_nonempty": [
+            "source_commit",
+            "source_blob",
+            "source_path",
+            "source_owner",
+            "source_symbol",
+            "source_start_line",
+            "source_end_line",
+            "signature_digest",
+            "snippet_digest"
+          ]
+        },
+        "semantic_column_collisions": []
+      },
+      "enums": {
+        "implementable": {
+          "kind": "base",
+          "values": [
+            "YES",
+            "REQUIRES-INSTRUMENTATION"
+          ]
+        }
+      },
+      "expected_rows": 5,
+      "header": [
+        "fault_point_id",
+        "canonical_point",
+        "definition",
+        "implementable",
+        "live_hook_surface",
+        "operations_applicable",
+        "live_mutation_state_at_point",
+        "rollback_required",
+        "expected_model_outcome",
+        "expected_snapshot",
+        "retry_replay",
+        "terminal_classification",
+        "authority_id",
+        "authority_ids",
+        "source_layer",
+        "source_commit",
+        "source_blob",
+        "source_path",
+        "source_owner",
+        "source_symbol",
+        "source_start_line",
+        "source_end_line",
+        "signature_digest",
+        "snippet_digest"
+      ],
+      "key_pattern": "^FP-VFS-00[1-5]$",
+      "required": [
+        "fault_point_id",
+        "authority_id",
+        "source_layer"
+      ],
+      "semantic_domain": "exactly 5 canonical fault points FP-VFS-001..005",
+      "unique": [
+        "fault_point_id"
+      ]
+    }
+  }
 }

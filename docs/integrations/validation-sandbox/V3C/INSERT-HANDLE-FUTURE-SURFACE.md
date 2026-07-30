@@ -1,7 +1,31 @@
 # InsertHandle future surface
 
-This is L2 only: it has no live symbol, Git blob or fabricated source span. It is not an implementable production dependency.
+`InsertHandle` remains `BLOCKED-ON-LIVE-SURFACE`. The old
+`VfsServer::ValidationVfsFixtureHarness::install_handle(&mut self, ...)` design is retired: a
+server-only receiver cannot own `VfsClient.fd_table`, transport/request state,
+or D4 registries.
 
-| authority_id | authority_ids | source_layer | commit | git_blob | path | owner | symbol | start_line | end_line | signature_digest | snippet_digest | model_operation | mapping_kind | rule_id | source_rationale_ids | normative_rule_ids | contract_fact | status |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| L2-FUTURE-OP-001 | L2-FUTURE-OP-001 | L2 |  |  |  |  |  |  |  |  |  | InsertHandle | FUTURE | INSERT-HANDLE-FUTURE-001 |  | RB1-C06;RB1-C07;INSERT-HANDLE-FUTURE-001 | state owners=VfsServer,VfsClient<T>,D4 registry,driver/FS fixture owner; pub fn install_handle<T: VfsTransport>(&mut self, server: &mut VfsServer, client: &mut VfsClient<T>, ids: &mut dyn ValidationVfsIdRegistry, pid: ProcessId, model_object: ModelObjectId, rights: VfsRights, flags: OpenFlags, mode: FileMode) -> VfsResult<ValidationFixtureInstall> | BLOCKED-UNTIL-D3-D4 |
+The frozen ownership-coherent surface is:
+
+```rust
+pub fn install_handle<T: VfsTransport>(
+    &mut self,
+    server: &mut VfsServer,
+    client: &mut VfsClient<T>,
+    ids: &mut dyn ValidationVfsIdRegistry,
+    pid: ProcessId,
+    model_object: ModelObjectId,
+    rights: VfsRights,
+    flags: OpenFlags,
+    mode: FileMode,
+) -> VfsResult<ValidationFixtureInstall>
+```
+
+The harness resolves `model_object` to a fixture node before mutation,
+reserves all resources, opens the driver fixture, commits server state, then
+allocates the client FD and commits D4 registrations. The last fallible step
+is client-FD allocation; all partial states have named reverse compensation.
+The `(pid, model_object)` pair is the duplicate key. The returned value
+contains the normalized object identity as well as the live handle and client
+FD. The future surface is exclusive and single-threaded, and implementation
+is unauthorized until the live API exists.
