@@ -1,0 +1,1 @@
+/usr/bin/python3 docs/integrations/validation-sandbox/V3C-RB1/tools/rewrite-v3c-contract.py

@@ -1,0 +1,1 @@
+git rev-parse --abbrev-ref HEAD; git rev-parse HEAD; git log --format=%H -5; git status --short; git diff --check; git diff --cached --check

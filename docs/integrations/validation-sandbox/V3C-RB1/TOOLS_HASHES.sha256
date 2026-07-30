@@ -1,0 +1,13 @@
+35f643bbb3d6b9acdf6cdd30f97423053342f7eafbd4bd92f393bafa33c40bea  tools/build-r1-closeout.py
+87a5ff7c2d328410aa70e135480eeee3f6c407ade60447583cc7760181ab27c5  tools/build-r1-manifests.py
+44905010b6959c8d67a3ce871dc12d877dafe519786c9070c52e9130932122e8  tools/build-rb1-closeout.py
+cf9a4b1aad39564c08aa7540a0f2df1624357e88de17fba62ac38e62d9e13010  tools/build-rb1-source-evidence.py
+9527b668e13e1bfd22a17415036187ff23431092ae8fb2ddcc638a76c74501d2  tools/record-evidence.py
+6f0794c2c92ec628c7a42aaa87a6507ab04da213c00735acf2a26058001243fb  tools/restore-verifier-r1.py
+0ed24b7f7151d7658e94bd2d477ffc8cacebc4c220975d3c625282b785cdc26c  tools/rewrite-v3c-contract.py
+3fd86bdc2a0f8f1193cdf77493599a3dfed12b08b5575754b464aeb05ecc7191  tools/run-rb1-negative-controls.py
+b5bd79b6d252cc3ce3f9be38c5eb10547da3d0b1af390f93190c5f96f8b341c4  tools/verify-r1-schemas.py
+c6a772e30c979a2d9602a1653aa28b0aa6b0138fc8111a349ec8a73f3a386a04  ../V3C/tools/entry-points-data.py
+130c683214b32ea73759f6587ed95b50257a170d18391df79a39f17c7f449994  ../V3C/tools/extract-sources.py
+5bec7051ee6b14ca326bc9c627bba39cf605393b00c01cf8304e50513dc1e227  ../V3C/tools/generate-contract-derived-surface.py
+76c85adcae2561848dc87e34c4d514085c5c55a29ce88f2d6334fa1f10d08df1  ../V3C/tools/verify-d2-contract.py

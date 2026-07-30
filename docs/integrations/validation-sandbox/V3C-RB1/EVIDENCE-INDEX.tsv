@@ -1,7 +1,62 @@
-evidence_id	tuple_files	command_scope	exit	result
-rb1-pinned-object-audit	logs/rb1-pinned-object-audit.command.txt;logs/rb1-pinned-object-audit.cwd.txt;logs/rb1-pinned-object-audit.environment.txt;logs/rb1-pinned-object-audit.raw.log;logs/rb1-pinned-object-audit.exit	exact target/source/freeze Git object audit	0	PASS
-rb1-source-generation	logs/rb1-source-generation.command.txt;logs/rb1-source-generation.cwd.txt;logs/rb1-source-generation.environment.txt;logs/rb1-source-generation.raw.log;logs/rb1-source-generation.exit	fresh source extraction and 27/12/12/39 counts	0	PASS
-rb1-anchor-reconciliation	logs/rb1-anchor-reconciliation.command.txt;logs/rb1-anchor-reconciliation.cwd.txt;logs/rb1-anchor-reconciliation.environment.txt;logs/rb1-anchor-reconciliation.raw.log;logs/rb1-anchor-reconciliation.exit	6/6 line drift and 6/6 wrong checkpoint	0	PASS
-rb1-surface-hash-verification	logs/rb1-surface-hash-verification.command.txt;logs/rb1-surface-hash-verification.cwd.txt;logs/rb1-surface-hash-verification.environment.txt;logs/rb1-surface-hash-verification.raw.log;logs/rb1-surface-hash-verification.exit	byte/hash verification	0	PASS
-rb1-negative-controls	logs/rb1-negative-controls.command.txt;logs/rb1-negative-controls.cwd.txt;logs/rb1-negative-controls.environment.txt;logs/rb1-negative-controls.raw.log;logs/rb1-negative-controls.exit	14 required + 29 retained mutation matrix	0	PASS
-rb1-verifier-positive	logs/rb1-verifier-positive.command.txt;logs/rb1-verifier-positive.cwd.txt;logs/rb1-verifier-positive.environment.txt;logs/rb1-verifier-positive.raw.log;logs/rb1-verifier-positive.exit	read-only RB1-C01..C10 verifier	0	PASS
+path	kind	tuple_id	bytes	sha256
+logs/rb1-anchor-reconciliation.command.txt	command.txt	rb1-anchor-reconciliation	51	57725bf29da54228d52bb90dee1c7ca287a8d83a8aecc5c54868e4d51be53842
+logs/rb1-anchor-reconciliation.cwd.txt	cwd.txt	rb1-anchor-reconciliation	91	18ef4e75e24cf24ab15c3f72d2d46e01c16c27856aae1f6072b8a1045e539d66
+logs/rb1-anchor-reconciliation.environment.txt	environment.txt	rb1-anchor-reconciliation	263	284f1efe05ca542110834886e09b2a430eea416a2627a131391af0aaefbdafb0
+logs/rb1-anchor-reconciliation.exit	exit	rb1-anchor-reconciliation	2	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa
+logs/rb1-anchor-reconciliation.raw.log	raw.log	rb1-anchor-reconciliation	44	263fd813e3e503d5691b587e7702a949af4f5fc13ed7a34946e41dd784eee11a
+logs/rb1-negative-controls.command.txt	command.txt	rb1-negative-controls	122	49dae152905a62efb8a27eec8edf519a7291eda1a69b35e88aa654064fb3bf3d
+logs/rb1-negative-controls.cwd.txt	cwd.txt	rb1-negative-controls	91	18ef4e75e24cf24ab15c3f72d2d46e01c16c27856aae1f6072b8a1045e539d66
+logs/rb1-negative-controls.environment.txt	environment.txt	rb1-negative-controls	263	7867cb37f94ccd2f72ecc4666aebf147b12bb36c41b3c42c2aebf9b2acc6045d
+logs/rb1-negative-controls.exit	exit	rb1-negative-controls	2	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa
+logs/rb1-negative-controls.raw.log	raw.log	rb1-negative-controls	5449	046aa47872279bf641df2fb3796682731be89e73345c3aa759864bbcd3dd9a9d
+logs/rb1-pinned-object-audit.command.txt	command.txt	rb1-pinned-object-audit	79	f5da1bae330837321f53a77fd86985857d3e4142bd240cf212f21a0abbbec814
+logs/rb1-pinned-object-audit.cwd.txt	cwd.txt	rb1-pinned-object-audit	91	18ef4e75e24cf24ab15c3f72d2d46e01c16c27856aae1f6072b8a1045e539d66
+logs/rb1-pinned-object-audit.environment.txt	environment.txt	rb1-pinned-object-audit	263	92232484521b1e508913f4dc3f57b6cefd801adcdf60efef9e2b4310ce9cc7f4
+logs/rb1-pinned-object-audit.exit	exit	rb1-pinned-object-audit	2	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa
+logs/rb1-pinned-object-audit.raw.log	raw.log	rb1-pinned-object-audit	353	a512e8e5e11a643f064962550dfd345274bc0de08206294827ebdcbad1f8fa6e
+logs/rb1-r1-contract-restoration.command.txt	command.txt	rb1-r1-contract-restoration	92	07ba95a17b7704d5f4bf0b281461346af67c14d7042c994b1e942623ac8f44c6
+logs/rb1-r1-contract-restoration.cwd.txt	cwd.txt	rb1-r1-contract-restoration	91	18ef4e75e24cf24ab15c3f72d2d46e01c16c27856aae1f6072b8a1045e539d66
+logs/rb1-r1-contract-restoration.environment.txt	environment.txt	rb1-r1-contract-restoration	263	ae464aa44dd10a1fc0f5e6551c0b5cf49492414b508226b425bee44a3d2af6b6
+logs/rb1-r1-contract-restoration.exit	exit	rb1-r1-contract-restoration	2	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa
+logs/rb1-r1-contract-restoration.raw.log	raw.log	rb1-r1-contract-restoration	69	215bec6e79f9343a6f4b875bbee2f7d2e675dbf48ed18aa888a408c90c762f85
+logs/rb1-r1-negative-controls.command.txt	command.txt	rb1-r1-negative-controls	774	5466aaeb440fea4b77ec79c928857f9c4d55791b0bfed2663b7ab1c6836bef9a
+logs/rb1-r1-negative-controls.cwd.txt	cwd.txt	rb1-r1-negative-controls	91	18ef4e75e24cf24ab15c3f72d2d46e01c16c27856aae1f6072b8a1045e539d66
+logs/rb1-r1-negative-controls.environment.txt	environment.txt	rb1-r1-negative-controls	263	77f02f7fff85b3e613bd1afaecdc9fdf0910aa228fec33888f779b851fe6bdd1
+logs/rb1-r1-negative-controls.exit	exit	rb1-r1-negative-controls	2	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa
+logs/rb1-r1-negative-controls.raw.log	raw.log	rb1-r1-negative-controls	24771	68f379aea5dd20b70a9b4c868467cf575a6c31d4f62b2ca0793e5cb3fdf77cf4
+logs/rb1-r1-negative-controls.result.tsv	result.tsv	rb1-r1-negative-controls	12421	5d1acb71ccdebc19afd5b68da6c581c7bc6f5fa9c9752c482cfddb6715d73af1
+logs/rb1-r1-positive-full-verifier.command.txt	command.txt	rb1-r1-positive-full-verifier	588	0b2f2dca9325d52f059b6c8fbd8517cfe90ab9ba063ba3458c09d33618c6803f
+logs/rb1-r1-positive-full-verifier.cwd.txt	cwd.txt	rb1-r1-positive-full-verifier	91	18ef4e75e24cf24ab15c3f72d2d46e01c16c27856aae1f6072b8a1045e539d66
+logs/rb1-r1-positive-full-verifier.environment.txt	environment.txt	rb1-r1-positive-full-verifier	263	8441116e451b10d18dae013ac732d812e9f4a8f1a422c105a72217c5767cd956
+logs/rb1-r1-positive-full-verifier.exit	exit	rb1-r1-positive-full-verifier	2	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa
+logs/rb1-r1-positive-full-verifier.raw.log	raw.log	rb1-r1-positive-full-verifier	2113	b6f7bf64471cc2b78426fa37858e4220d22a22c7dad9d160c385c5b4b1c514f5
+logs/rb1-r1-preflight.command.txt	command.txt	rb1-r1-preflight	141	7f334cb3f2ec23b95e96241acd6b86eca5dbb9391af5b87569539273c7e177d5
+logs/rb1-r1-preflight.cwd.txt	cwd.txt	rb1-r1-preflight	91	18ef4e75e24cf24ab15c3f72d2d46e01c16c27856aae1f6072b8a1045e539d66
+logs/rb1-r1-preflight.environment.txt	environment.txt	rb1-r1-preflight	263	746e461a03517418f11a90efca864519d3faebcd7f45e75c057c962c7ebba1cf
+logs/rb1-r1-preflight.exit	exit	rb1-r1-preflight	2	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa
+logs/rb1-r1-preflight.raw.log	raw.log	rb1-r1-preflight	137622	dc8bd1c73aff265af8a2f53ffcd05e3e65619c1e52de20dd39a1eb4b2dc1c2c1
+logs/rb1-r1-schema-verification.command.txt	command.txt	rb1-r1-schema-verification	89	941ab05bc7a59de5782c872dc8afbb5bbf9fd339ef670d128deb23fc69142ab1
+logs/rb1-r1-schema-verification.cwd.txt	cwd.txt	rb1-r1-schema-verification	91	18ef4e75e24cf24ab15c3f72d2d46e01c16c27856aae1f6072b8a1045e539d66
+logs/rb1-r1-schema-verification.environment.txt	environment.txt	rb1-r1-schema-verification	263	1b3c0bab134a6f7e925ca4a02334a6bfcdc6797ed4995eb636e7dff107ea001e
+logs/rb1-r1-schema-verification.exit	exit	rb1-r1-schema-verification	2	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa
+logs/rb1-r1-schema-verification.raw.log	raw.log	rb1-r1-schema-verification	37	2987aa637b3d0824bee1dcd9b75c94d054678c1a7e551285d12b6b21fbe3a14a
+logs/rb1-r1-source-authority-freeze.command.txt	command.txt	rb1-r1-source-authority-freeze	1380	2cc2a12fa902dabf8a2dbaa40f8bbef15c58bbd6cf843c61e36a3a438a178edd
+logs/rb1-r1-source-authority-freeze.cwd.txt	cwd.txt	rb1-r1-source-authority-freeze	91	18ef4e75e24cf24ab15c3f72d2d46e01c16c27856aae1f6072b8a1045e539d66
+logs/rb1-r1-source-authority-freeze.environment.txt	environment.txt	rb1-r1-source-authority-freeze	263	de12254486503c79cd0c3affa771fcb06824c7da1c55b267ce03673b20d77464
+logs/rb1-r1-source-authority-freeze.exit	exit	rb1-r1-source-authority-freeze	2	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa
+logs/rb1-r1-source-authority-freeze.raw.log	raw.log	rb1-r1-source-authority-freeze	1938	a93880ac2fb1615d0070eda4bf85e7d87744c4e22ff9474e6de6966376ad24f4
+logs/rb1-source-generation.command.txt	command.txt	rb1-source-generation	230	c18feb5ec4a14e9b84fb10dc9573fc248466384a15a0d675b7be4f743e8165d0
+logs/rb1-source-generation.cwd.txt	cwd.txt	rb1-source-generation	91	18ef4e75e24cf24ab15c3f72d2d46e01c16c27856aae1f6072b8a1045e539d66
+logs/rb1-source-generation.environment.txt	environment.txt	rb1-source-generation	263	a5bf356a23f9706785f82adfa0a8d46936dc334089ae53f006af2664ab30d2ae
+logs/rb1-source-generation.exit	exit	rb1-source-generation	2	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa
+logs/rb1-source-generation.raw.log	raw.log	rb1-source-generation	287	fed6d5634a146ea2c7c9ed5b97d67336d5cfa2f8e886770793ef0e210d97fe9d
+logs/rb1-surface-hash-verification.command.txt	command.txt	rb1-surface-hash-verification	89	001cb2d5b0ef8584864c322b19b2fa1d379a3aba707e71887e6756908a215b1f
+logs/rb1-surface-hash-verification.cwd.txt	cwd.txt	rb1-surface-hash-verification	91	18ef4e75e24cf24ab15c3f72d2d46e01c16c27856aae1f6072b8a1045e539d66
+logs/rb1-surface-hash-verification.environment.txt	environment.txt	rb1-surface-hash-verification	263	7bd977c711a67015f0b0c0cc51a490ed127418f25e5937c6ea9bb4a0a45206c6
+logs/rb1-surface-hash-verification.exit	exit	rb1-surface-hash-verification	2	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa
+logs/rb1-surface-hash-verification.raw.log	raw.log	rb1-surface-hash-verification	59	8a4751f1b096ac5dfdb0d81b43e1cc5f7b493bbdce9a87f2464e233598f3bd38
+logs/rb1-verifier-positive.command.txt	command.txt	rb1-verifier-positive	80	339ac8d27799db6992fb776056fb4e3a146af7ca401ec1cf0298e48dd0cb2e38
+logs/rb1-verifier-positive.cwd.txt	cwd.txt	rb1-verifier-positive	91	18ef4e75e24cf24ab15c3f72d2d46e01c16c27856aae1f6072b8a1045e539d66
+logs/rb1-verifier-positive.environment.txt	environment.txt	rb1-verifier-positive	263	2e9ee127e75a2bdd6cf0bb7bf3abd0839ce689e57273204706bff8c57845438f
+logs/rb1-verifier-positive.exit	exit	rb1-verifier-positive	2	9a271f2a916b0b6ee6cecb2426f0b3206ef074578be55d9bc94f6f3fe3ab86aa
+logs/rb1-verifier-positive.raw.log	raw.log	rb1-verifier-positive	385	afeef44f0df96ffc4f46bb18f375b853367bec817be334c7210f6b56919e556a
