@@ -1,0 +1,1 @@
+PYTHONDONTWRITEBYTECODE=1 python3 V3D/tools/build-d3-closeout.py && PYTHONDONTWRITEBYTECODE=1 python3 V3D/tools/build-d3-manifests.py

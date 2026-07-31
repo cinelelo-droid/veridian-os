@@ -1,0 +1,26 @@
+PASS swap-header-column: expected V3D-C02 exit=1 failed=V3D-C02;V3D-C03;V3D-C05
+PASS blank-required-field: expected V3D-C03 exit=1 failed=V3D-C03;V3D-C17
+PASS duplicate-component-key: expected V3D-C04 exit=1 failed=V3D-C04;V3D-C07;V3D-C08
+PASS outside-enum-domain: expected V3D-C05 exit=1 failed=V3D-C05
+PASS broken-key-pattern: expected V3D-C06 exit=1 failed=V3D-C06
+PASS ghost-row-addition: expected V3D-C07 exit=1 failed=V3D-C07;V3D-C14
+PASS rule-row-removal: expected V3D-C07 exit=1 failed=V3D-C07;V3D-C12
+PASS canonical-order-broken: expected V3D-C08 exit=1 failed=V3D-C08
+PASS schema-corruption: expected V3D-C01 exit=1 failed=V3D-C01;V3D-C02;V3D-C03;V3D-C04;V3D-C05;V3D-C06;V3D-C07;V3D-C08;V3D-C09;V3D-C10;V3D-C11;V3D-C12;V3D-C13;V3D-C14;V3D-C15;V3D-C16;V3D-C17;V3D-C19
+PASS schema-noncanonical-bytes: expected V3D-C09 exit=1 failed=V3D-C09
+PASS drop-file-coverage: expected V3D-C10 exit=1 failed=V3D-C07;V3D-C10
+PASS host-pointer-leak: expected V3D-C11 exit=1 failed=V3D-C11
+PASS volatile-without-scrub: expected V3D-C11 exit=1 failed=V3D-C11
+PASS dangling-snr-component: expected V3D-C12 exit=1 failed=V3D-C12
+PASS remove-snr-sdr-dependency: expected V3D-C12 exit=1 failed=V3D-C07;V3D-C12
+PASS inv035-whole-deleted-required: expected V3D-C13 exit=1 failed=V3D-C13
+PASS inv035-unobserved-deletion: expected V3D-C13 exit=1 failed=V3D-C13
+PASS sdr-section-gap: expected V3D-C14 exit=1 failed=V3D-C05;V3D-C14
+PASS interface-v3c-misalignment: expected V3D-C15 exit=1 failed=V3D-C15
+PASS fake-l1-authority: expected V3D-C16 exit=1 failed=V3D-C16
+PASS l2-live-span-claim: expected V3D-C16 exit=1 failed=V3D-C16
+PASS nondeterministic-counterpart: expected V3D-C17 exit=1 failed=V3D-C17
+PASS implementation-injection: expected V3D-C18 exit=1 failed=V3D-C18
+PASS pycache-injection: expected V3D-C19 exit=1 failed=V3D-C19
+PASS premature-d3-complete: expected V3D-C20 exit=1 failed=V3D-C20
+NEGATIVE-CONTROL RESULT: 25/25 rejected-as-expected, failures=0

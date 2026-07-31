@@ -1,0 +1,53 @@
+ece20006c2762341cab85dbf13b13978052b697c
+c64c4f9a13fcca95a151d569c609b5b745741ff8
+BASELINE-CHAIN-AND-CLEAN
+36bcc756cb60811b647060e2f74b12b4cbc7503ed9f556a39886b0c97f0c7b82  V3C/SOURCE-SURFACE.json
+6e615a091140caea8ae19c824c1480fd97c97ce379d5590c4793c269155c2108  V3C/CONTRACT-DERIVED-SURFACE.json
+46de3fd74be14970ebef0791ed899f0bb026df2d54b4cc8d40a598f27c17308e  V3C/SURFACE-AUTHORITY-LINKS.tsv
+c0671c0a8289d36a26f4429ef8e0482a531470da52a7dbacaa0a8603a4ad0aed  V3C/CONTRACT-SCHEMAS.json
+PASS C12 0 schema violations: []
+PASS C13 0 domain violations: []
+PASS C1 model=12 mapped=12 missing=[] extra=[]
+PASS C2 union=18 missing=[] disjoint=True delivery_individual=True
+PASS C3 src_errors=40 rows=40 dupes=[] missing=[]
+PASS C4 outcomes=12 covered=12 missing=[]
+PASS C5 rollback_exact_enum=12 fault_covered=12 op_fault_cells_ok=True
+PASS C6 rules=46 bad_pattern=[] dupes=[]
+PASS C7 placeholder_hits=[] total=0
+PASS C8 d3_refs=10 defined=10 unresolved=[]
+PASS C9 d4_refs=10 defined=10 unresolved=[]
+PASS C10 md_missing_rules=[] md_missing_ops=[]
+PASS C11 checked=10 bad=[] total_bad=0
+PASS C14 0 cross-table violations: []
+PASS C15 0 provenance violations: []
+PASS C16 0 after-admission violations: []
+PASS C17 0 fault-binding violations: []
+PASS C18 0 entry-point violations: []
+PASS C19 0 replay violations: []
+PASS C20 0 transaction violations: []
+PASS C21 0 cleanup violations: []
+PASS C22 0 source-reference violations: []
+PASS C23 0 operation/source binding violations: []
+PASS C24 0 BindProcessContext violations: []
+PASS C25 0 security-context lifecycle violations: []
+PASS C26 0 InsertHandle future-surface violations: []
+PASS C27 0 D4 identity/request-id violations: []
+PASS C28 0 receipt-lifecycle violations: []
+PASS C29 0 replay-classification violations: []
+PASS C30 0 cancel-branch violations: []
+PASS C31 0 D3 observation violations: []
+PASS C32 0 source-catalogue violations: []
+PASS RB1-C01 authority bytes stable
+PASS RB1-C02 fresh regeneration byte-identical
+PASS RB1-C03 27 direct + 12 helper + 12 derived + 39 links
+PASS RB1-C04 line-drift 6/6; wrong-checkpoint 6/6
+PASS RB1-C05 exact L1 authority rows resolved
+PASS RB1-C06 L2 honesty PASS
+PASS RB1-C07 normative authority closure PASS
+PASS RB1-C08 12 operation rows and source bindings agree
+PASS RB1-C09 stale checkpoint and unspecified signatures absent
+PASS RB1-C10 D2 decision output status=CONTRACT-COMPLETE
+PASS RB1-R1-C11 distinct normative TSV hashes and headers
+PASS RB1-R1-C12 domain inventory closed
+PASS RB1-R1-C13 semantic suite reachable: 32/32; authority gates: 12/12; bypass=False
+verdict: PASS (45/45 checks)
