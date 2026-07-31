@@ -1,0 +1,696 @@
+{
+  "absence_discipline_rules": [
+    "SNR-018",
+    "SNR-019"
+  ],
+  "application_stages": [
+    "diff-time",
+    "observation-point",
+    "post-rollback",
+    "pre-digest",
+    "pre-encoding",
+    "response-domain"
+  ],
+  "authority_reference_rules": {
+    "L1_citations_must_resolve_to": "V3C/SOURCE-SURFACE.json authority ids, SURFACE-KEY-FAULT_CONTROLLER, or V3D-SURVEY-<blob8> ids from surfaces/V3D-SOURCE-INVENTORY.tsv",
+    "L2_rows_forbid_live_symbol_spans": true,
+    "semantic_column_collisions": []
+  },
+  "base_commit": "c64c4f9a13fcca95a151d569c609b5b745741ff8",
+  "canonical_json_rule": "json.dumps(obj, indent=2, sort_keys=True, ensure_ascii=True) plus trailing newline",
+  "d3_interfaces": [
+    "D3-IF-001",
+    "D3-IF-002",
+    "D3-IF-003",
+    "D3-IF-004",
+    "D3-IF-005",
+    "D3-IF-006",
+    "D3-IF-007",
+    "D3-IF-008",
+    "D3-IF-009",
+    "D3-IF-010"
+  ],
+  "decision_prohibition": "this schema must not embed a D3 completion decision; gate status is verifier output only",
+  "deletion_event_rule": "every SNAPSHOT-STATE-COMPONENTS deletion_event token must belong to this closed vocabulary (verifier V3D-C13); ghost events fail",
+  "deletion_events": [
+    "ACK-DELETE",
+    "CANCEL-COMMIT-DELETE",
+    "CANCEL-DELIVERY-REMOVE",
+    "CANCEL-REMOVE-PENDING",
+    "CLAIM-ACTIVATE",
+    "CLEANUP-NAMESPACE-UNBIND",
+    "CLEANUP-REVOKE-DELEGATIONS",
+    "CLEANUP-SECURITY-UNBIND",
+    "CLEANUP-TERMINAL-RECEIPTS",
+    "CLOSE-ENTRY-REMOVAL",
+    "CLOSE-FD-RELEASE",
+    "MOVE-ACK-COMPLETE",
+    "REMOVE-CONTEXT-ENTRY",
+    "RETIRE-ON-CONTEXT-REMOVE"
+  ],
+  "fault_points": [
+    "FP-VFS-001",
+    "FP-VFS-002",
+    "FP-VFS-003",
+    "FP-VFS-004",
+    "FP-VFS-005"
+  ],
+  "gate": "D3 authoritative normalized live-VFS snapshot contract",
+  "interface_kinds": [
+    "dto-section-contract",
+    "framework-protocol",
+    "visibility-obligation"
+  ],
+  "mandated_owner_aliases": {
+    "FdTable": "FileDescriptorTable",
+    "InProcessVfsTransport": "InProcessVfsTransport",
+    "MountTable": "MountTable",
+    "NamespaceTable": "NamespaceTable",
+    "PathResolver": "NormalizedPath",
+    "VfsClient": "VfsClient",
+    "VfsServer": "VfsServer"
+  },
+  "mandated_owner_note": "no type literally named PathResolver or FdTable exists at the pinned commit; the aliases map mandate names to the live structures (path.rs normalization domain; FileDescriptorTable)",
+  "mismatch_tokens": [
+    "activation",
+    "content",
+    "deletion",
+    "encoding",
+    "framing",
+    "identity",
+    "ordering",
+    "presence",
+    "structure",
+    "volatility-leak"
+  ],
+  "normalization_actions": [
+    "absence-after-deletion",
+    "assert-absence",
+    "assert-constant",
+    "assert-empty-at-observation",
+    "assert-zero",
+    "canonical-sort",
+    "compare-exact",
+    "d4-renumber",
+    "derived-value-assert",
+    "encoding-canonicalize",
+    "exclude-as-medium",
+    "exclude-from-snapshot",
+    "normalize-return-domain",
+    "rollback-state-equivalence"
+  ],
+  "phase": "V3D",
+  "pinned_target_commit": "7d459be6b6fc12d21cf55dab697d3dff1cd805b2",
+  "predicate_kinds": [
+    "absence-equality",
+    "d4-mapped-equality",
+    "digest-determinism",
+    "exact-map-equality",
+    "sorted-sequence-equality",
+    "zero-constant-equality"
+  ],
+  "schema_version": "V3D-d3-contract-schemas-1",
+  "snapshot_sections": [
+    "context_epochs",
+    "contexts",
+    "delegations",
+    "deliveries",
+    "digest_framework",
+    "excluded_volatile",
+    "framing_reserved",
+    "handles",
+    "mount_topology",
+    "namespace_bindings",
+    "namespace_topology",
+    "process_contexts",
+    "process_creds",
+    "processes"
+  ],
+  "state_classifications": [
+    "crate-root",
+    "error-domain",
+    "example",
+    "ipc-framing",
+    "manifest",
+    "memory-fixture",
+    "path-normalization",
+    "state-owner-core",
+    "state-owner-fd",
+    "state-owner-mount",
+    "state-owner-namespace",
+    "state-owner-security",
+    "test-fixture-driver",
+    "transport-ephemeral",
+    "types-domain"
+  ],
+  "state_kinds": [
+    "btreemap",
+    "counter",
+    "derived-view",
+    "manifest",
+    "queue",
+    "slot-table",
+    "static-domain",
+    "value-type",
+    "vec"
+  ],
+  "tables": {
+    "contracts/D3-SNAPSHOT-INTERFACE-SPEC.tsv": {
+      "canonical_sort_key": "interface_id",
+      "enums": {
+        "authority_level": {
+          "kind": "exact",
+          "values": [
+            "L0",
+            "L1",
+            "L2"
+          ]
+        },
+        "interface_kind": {
+          "kind": "exact",
+          "values": [
+            "dto-section-contract",
+            "framework-protocol",
+            "visibility-obligation"
+          ]
+        }
+      },
+      "expected_rows": 10,
+      "header": [
+        "interface_id",
+        "interface_kind",
+        "interface_name",
+        "owner",
+        "signature_contract",
+        "pre_state_obligation",
+        "post_state_obligation",
+        "ordering_contract",
+        "terminal_visibility_contract",
+        "digest_contract",
+        "adapter_operation",
+        "v3c_basis",
+        "authority_level"
+      ],
+      "key_pattern": "^D3-IF-\\d{3}$",
+      "required": [
+        "interface_id",
+        "interface_kind",
+        "interface_name",
+        "owner",
+        "signature_contract",
+        "pre_state_obligation",
+        "post_state_obligation",
+        "ordering_contract",
+        "terminal_visibility_contract",
+        "digest_contract",
+        "adapter_operation",
+        "v3c_basis",
+        "authority_level"
+      ],
+      "semantic_domain": "formal trait and DTO interface contract RealVfsAdapter must implement to expose normalized snapshots",
+      "unique": [
+        "interface_id"
+      ]
+    },
+    "contracts/SNAPSHOT-DIFFERENTIAL-RULES.tsv": {
+      "canonical_sort_key": "rule_id",
+      "enums": {
+        "authority_level": {
+          "kind": "exact",
+          "values": [
+            "L0",
+            "L1",
+            "L2"
+          ]
+        },
+        "mismatch_classification": {
+          "kind": "token",
+          "values": [
+            "activation",
+            "content",
+            "deletion",
+            "encoding",
+            "framing",
+            "identity",
+            "ordering",
+            "presence",
+            "structure",
+            "volatility-leak"
+          ]
+        },
+        "predicate_kind": {
+          "kind": "exact",
+          "values": [
+            "absence-equality",
+            "d4-mapped-equality",
+            "digest-determinism",
+            "exact-map-equality",
+            "sorted-sequence-equality",
+            "zero-constant-equality"
+          ]
+        },
+        "severity": {
+          "kind": "exact",
+          "values": [
+            "fatal"
+          ]
+        },
+        "snapshot_section": {
+          "kind": "exact",
+          "values": [
+            "context_epochs",
+            "contexts",
+            "delegations",
+            "deliveries",
+            "digest_framework",
+            "excluded_volatile",
+            "framing_reserved",
+            "handles",
+            "mount_topology",
+            "namespace_bindings",
+            "namespace_topology",
+            "process_contexts",
+            "process_creds",
+            "processes"
+          ]
+        }
+      },
+      "expected_rows": 14,
+      "header": [
+        "rule_id",
+        "rule_name",
+        "snapshot_section",
+        "predicate_kind",
+        "model_projection",
+        "live_projection",
+        "normalization_dependencies",
+        "mismatch_classification",
+        "severity",
+        "authority_level",
+        "notes"
+      ],
+      "key_pattern": "^SDR-\\d{3}$",
+      "required": [
+        "rule_id",
+        "rule_name",
+        "snapshot_section",
+        "predicate_kind",
+        "model_projection",
+        "live_projection",
+        "normalization_dependencies",
+        "mismatch_classification",
+        "severity",
+        "authority_level",
+        "notes"
+      ],
+      "semantic_domain": "equivalence predicates comparing model-generated snapshots against live-normalized snapshots",
+      "unique": [
+        "rule_id"
+      ]
+    },
+    "contracts/SNAPSHOT-NORMALIZATION-RULES.tsv": {
+      "canonical_sort_key": "rule_id",
+      "enums": {
+        "application_stage": {
+          "kind": "exact",
+          "values": [
+            "diff-time",
+            "observation-point",
+            "post-rollback",
+            "pre-digest",
+            "pre-encoding",
+            "response-domain"
+          ]
+        },
+        "authority_level": {
+          "kind": "exact",
+          "values": [
+            "L0",
+            "L1",
+            "L2"
+          ]
+        },
+        "normalization_action": {
+          "kind": "exact",
+          "values": [
+            "absence-after-deletion",
+            "assert-absence",
+            "assert-constant",
+            "assert-empty-at-observation",
+            "assert-zero",
+            "canonical-sort",
+            "compare-exact",
+            "d4-renumber",
+            "derived-value-assert",
+            "encoding-canonicalize",
+            "exclude-as-medium",
+            "exclude-from-snapshot",
+            "normalize-return-domain",
+            "rollback-state-equivalence"
+          ]
+        },
+        "volatile_class": {
+          "kind": "exact",
+          "values": [
+            "comparison-medium",
+            "cross-side-identity",
+            "deleted-record",
+            "derived-cache",
+            "derived-counter",
+            "encoding",
+            "epoch-value",
+            "framing-field",
+            "harness-state",
+            "host-pointer",
+            "in-flight-message",
+            "internal-counter",
+            "list-ordering",
+            "map-ordering",
+            "partial-mutation",
+            "positional-index",
+            "reserved-bytes",
+            "sequence-number",
+            "timestamp"
+          ]
+        }
+      },
+      "expected_rows": 24,
+      "header": [
+        "rule_id",
+        "rule_name",
+        "volatile_class",
+        "applies_to_components",
+        "applies_to_fields",
+        "normalization_action",
+        "deterministic_substitute",
+        "application_stage",
+        "verification_predicate",
+        "ignored_field_basis",
+        "authority_level"
+      ],
+      "key_pattern": "^SNR-\\d{3}$",
+      "required": [
+        "rule_id",
+        "rule_name",
+        "volatile_class",
+        "applies_to_components",
+        "applies_to_fields",
+        "normalization_action",
+        "deterministic_substitute",
+        "application_stage",
+        "verification_predicate",
+        "ignored_field_basis",
+        "authority_level"
+      ],
+      "semantic_domain": "deterministic scrubbing and canonicalization rules for volatile runtime data",
+      "unique": [
+        "rule_id"
+      ]
+    },
+    "contracts/SNAPSHOT-OBSERVATION-POINTS.tsv": {
+      "canonical_sort_key": "point_id",
+      "enums": {
+        "authority_level": {
+          "kind": "exact",
+          "values": [
+            "L0",
+            "L1",
+            "L2"
+          ]
+        },
+        "trigger_kind": {
+          "kind": "exact",
+          "values": [
+            "barrier-post-cleanup",
+            "fault-point-aligned",
+            "lifecycle-post-delete",
+            "lifecycle-pre-delete",
+            "reconcile-only"
+          ]
+        }
+      },
+      "expected_rows": 10,
+      "fault_point_values": [
+        "FP-VFS-001",
+        "FP-VFS-002",
+        "FP-VFS-003",
+        "FP-VFS-004",
+        "FP-VFS-005"
+      ],
+      "header": [
+        "point_id",
+        "point_name",
+        "trigger_kind",
+        "trigger_source",
+        "preconditions",
+        "required_state",
+        "forbidden_state",
+        "deleted_before_point",
+        "rollback_obligation",
+        "quiescence_predicate",
+        "d3_interfaces",
+        "fault_point_basis",
+        "authority_level",
+        "notes"
+      ],
+      "key_pattern": "^SOP-\\d{3}$",
+      "required": [
+        "point_id",
+        "point_name",
+        "trigger_kind",
+        "trigger_source",
+        "preconditions",
+        "forbidden_state",
+        "rollback_obligation",
+        "quiescence_predicate",
+        "d3_interfaces",
+        "fault_point_basis",
+        "authority_level",
+        "notes"
+      ],
+      "semantic_domain": "consistency observation boundaries where normalized snapshots may be captured",
+      "unique": [
+        "point_id"
+      ]
+    },
+    "contracts/SNAPSHOT-STATE-COMPONENTS.tsv": {
+      "authority_pattern": "^(L1-(DIRECT|HELPER)-\\d{3}|V3D-SURVEY-[0-9a-f]{8}|SURFACE-KEY-[A-Z0-9_]+|L2-IGNORED_FIELDS-[A-Z0-9_]+-\\d{3})$",
+      "canonical_sort_key": "component_id",
+      "enums": {
+        "authority_level": {
+          "kind": "exact",
+          "values": [
+            "L0",
+            "L1",
+            "L2"
+          ]
+        },
+        "d3_interface": {
+          "kind": "exact",
+          "values": [
+            "D3-IF-001",
+            "D3-IF-002",
+            "D3-IF-003",
+            "D3-IF-004",
+            "D3-IF-005",
+            "D3-IF-006",
+            "D3-IF-007",
+            "D3-IF-008",
+            "D3-IF-009",
+            "D3-IF-010"
+          ]
+        },
+        "snapshot_section": {
+          "kind": "exact",
+          "values": [
+            "context_epochs",
+            "contexts",
+            "delegations",
+            "deliveries",
+            "digest_framework",
+            "excluded_volatile",
+            "framing_reserved",
+            "handles",
+            "mount_topology",
+            "namespace_bindings",
+            "namespace_topology",
+            "process_contexts",
+            "process_creds",
+            "processes"
+          ]
+        },
+        "state_kind": {
+          "kind": "exact",
+          "values": [
+            "btreemap",
+            "counter",
+            "derived-view",
+            "manifest",
+            "queue",
+            "slot-table",
+            "static-domain",
+            "value-type",
+            "vec"
+          ]
+        },
+        "volatility_class": {
+          "kind": "exact",
+          "values": [
+            "d4-dependent",
+            "derived",
+            "durable",
+            "ephemeral",
+            "forbidden-internal",
+            "harness-runtime",
+            "static"
+          ]
+        }
+      },
+      "expected_rows": 38,
+      "header": [
+        "component_id",
+        "component_name",
+        "source_file",
+        "source_owner",
+        "state_kind",
+        "key_type",
+        "value_type",
+        "volatility_class",
+        "lifecycle_behavior",
+        "model_counterpart",
+        "snapshot_section",
+        "ordering_rule",
+        "d3_interface",
+        "deletion_event",
+        "source_authority",
+        "authority_level"
+      ],
+      "key_pattern": "^SSC-\\d{3}$",
+      "required": [
+        "component_id",
+        "component_name",
+        "source_file",
+        "source_owner",
+        "state_kind",
+        "key_type",
+        "value_type",
+        "volatility_class",
+        "lifecycle_behavior",
+        "model_counterpart",
+        "snapshot_section",
+        "ordering_rule",
+        "d3_interface",
+        "source_authority",
+        "authority_level"
+      ],
+      "semantic_domain": "live VFS state components mapped to deterministic model counterparts and normalized snapshot sections",
+      "unique": [
+        "component_id"
+      ]
+    },
+    "surfaces/V3D-SOURCE-INVENTORY.tsv": {
+      "canonical_sort_key": "file_path",
+      "enums": {
+        "authority_levels": {
+          "kind": "exact",
+          "values": [
+            "L0",
+            "L0;L1"
+          ]
+        },
+        "state_classification": {
+          "kind": "exact",
+          "values": [
+            "crate-root",
+            "error-domain",
+            "example",
+            "ipc-framing",
+            "manifest",
+            "memory-fixture",
+            "path-normalization",
+            "state-owner-core",
+            "state-owner-fd",
+            "state-owner-mount",
+            "state-owner-namespace",
+            "state-owner-security",
+            "test-fixture-driver",
+            "transport-ephemeral",
+            "types-domain"
+          ]
+        }
+      },
+      "expected_rows": 17,
+      "header": [
+        "file_path",
+        "git_blob",
+        "bytes",
+        "public_types",
+        "private_types",
+        "type_aliases",
+        "impl_owners",
+        "state_owner_symbols",
+        "state_classification",
+        "classification_basis",
+        "authority_levels"
+      ],
+      "key_pattern": "^crates/veridian-vfs-core/[A-Za-z0-9_.][A-Za-z0-9_./-]*$",
+      "optional_empty_when_typeless": [
+        "public_types",
+        "private_types",
+        "type_aliases",
+        "impl_owners"
+      ],
+      "required": [
+        "file_path",
+        "git_blob",
+        "bytes",
+        "state_owner_symbols",
+        "state_classification",
+        "classification_basis",
+        "authority_levels"
+      ],
+      "semantic_domain": "pinned-commit L0/L1 file set and deterministic type inventory of the live VFS crate",
+      "unique": [
+        "file_path"
+      ]
+    }
+  },
+  "trigger_kinds": [
+    "barrier-post-cleanup",
+    "fault-point-aligned",
+    "lifecycle-post-delete",
+    "lifecycle-pre-delete",
+    "reconcile-only"
+  ],
+  "volatile_classes": [
+    "comparison-medium",
+    "cross-side-identity",
+    "deleted-record",
+    "derived-cache",
+    "derived-counter",
+    "encoding",
+    "epoch-value",
+    "framing-field",
+    "harness-state",
+    "host-pointer",
+    "in-flight-message",
+    "internal-counter",
+    "list-ordering",
+    "map-ordering",
+    "partial-mutation",
+    "positional-index",
+    "reserved-bytes",
+    "sequence-number",
+    "timestamp"
+  ],
+  "volatile_pointer_prohibition": "no normalized snapshot field may contain a host memory address, raw pointer literal, allocation order, timestamp, or ephemeral sequence number; verifier V3D-C11 scans all normative text",
+  "volatility_classes": [
+    "d4-dependent",
+    "derived",
+    "durable",
+    "ephemeral",
+    "forbidden-internal",
+    "harness-runtime",
+    "static"
+  ]
+}

@@ -1,0 +1,6 @@
+decision_id	decision	value	status	basis
+D3-contract-definition	D3 snapshot contract definition	INCOMPLETE	PENDING	positive and negative gate evidence pending in V3D-B
+D3-implementation	D3 snapshot capture implementation	NOT AUTHORIZED	PASS	this phase defines the contract only; no Rust snapshot code
+D4	D4 deterministic model/live id-mapping contract	BLOCKED	BLOCKED	D4 contract-definition phase not started
+Plane-B	Validation Plane B	BLOCKED	BLOCKED	VAL-INV-005: Plane B unblocks only on D1+D2+D3+D4 PASS
+V3-implementation	Validation V3 implementation	NOT AUTHORIZED	PASS	no implementation is authorized by contract definition
