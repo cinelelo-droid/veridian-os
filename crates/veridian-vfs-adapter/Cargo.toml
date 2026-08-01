@@ -1,0 +1,13 @@
+[package]
+name = "veridian-vfs-adapter"
+version = "0.1.0"
+edition = "2021"
+description = "RealVfsAdapter foundation: D3 snapshot provider and D4 id-mapping scaffolding (Validation V3 Implementation Phase 1)"
+authors = ["VeridianOS Contributors"]
+license = "MIT OR Apache-2.0"
+
+# Phase 1 (interface skeleton) has no external dependencies: the adapter is
+# no_std + alloc and wires only into the frozen canonical crates.
+[dependencies]
+veridian-validation-core = { path = "../veridian-validation-core" }
+veridian-vfs-proto = { path = "../veridian-vfs-core" }

@@ -1,0 +1,10 @@
+837a0ae7a9951c5055f28ae5307e221992c14679
+---status---
+ M Cargo.lock
+ M Cargo.toml
+?? crates/veridian-vfs-adapter/
+---branch---
+validation-v3-impl-stage1
+---toolchain---
+cargo 1.98.0-nightly (a335d47ff 2026-06-26)
+rustc 1.98.0-nightly (c397dae80 2026-07-02)

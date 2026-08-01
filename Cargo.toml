@@ -11,6 +11,7 @@ members = [
     "crates/veridian-fault-injection",
     "crates/veridian-trace",
     "crates/veridian-vfs-core",
+    "crates/veridian-vfs-adapter",
 ]
 
 [workspace.package]

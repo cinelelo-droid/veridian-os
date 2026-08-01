@@ -1,0 +1,1 @@
+git rev-parse HEAD; git status --short; git branch --show-current; cargo --version; rustc --version

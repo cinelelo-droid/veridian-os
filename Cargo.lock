@@ -427,6 +427,14 @@ name = "veridian-validation-core"
 version = "0.1.0"
 
 [[package]]
+name = "veridian-vfs-adapter"
+version = "0.1.0"
+dependencies = [
+ "veridian-validation-core",
+ "veridian-vfs-proto",
+]
+
+[[package]]
 name = "veridian-vfs-proto"
 version = "0.1.0"
 
