@@ -6,8 +6,13 @@ description = "RealVfsAdapter foundation: D3 snapshot provider and D4 id-mapping
 authors = ["VeridianOS Contributors"]
 license = "MIT OR Apache-2.0"
 
-# Phase 1 (interface skeleton) has no external dependencies: the adapter is
-# no_std + alloc and wires only into the frozen canonical crates.
+# Phase 2 (operational wiring) dependencies: the adapter drives the
+# canonical VFS through its in-process transport with the `validation`
+# instrumentation feature enabled (SOP-001..010 / FP-VFS-001..005 hook
+# surface), and plugs into the canonical fault machinery. The adapter is
+# itself a validation artifact: production binaries never link it, so the
+# canonical VFS production build remains feature-less (VAL-INV-010).
 [dependencies]
 veridian-validation-core = { path = "../veridian-validation-core" }
-veridian-vfs-proto = { path = "../veridian-vfs-core" }
+veridian-vfs-proto = { path = "../veridian-vfs-core", features = ["validation"] }
+veridian-fault-injection = { path = "../veridian-fault-injection" }

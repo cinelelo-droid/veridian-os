@@ -385,6 +385,25 @@ impl MockFsDriver {
     }
 }
 
+#[cfg(feature = "validation")]
+impl MockFsDriver {
+    /// FP-VFS-003 rollback primitive: restore a driver handle that was
+    /// closed by `commit_prepared_close`. Re-increments the node's
+    /// open count (balancing the close) and re-installs the captured
+    /// handle state. Validation feature only; production code never
+    /// un-closes a committed handle.
+    fn validation_unclose(
+        &mut self,
+        state: DriverHandleState,
+        fs: &mut crate::fs_mock::InMemoryMockFs,
+    ) {
+        let _ = fs.open_node(state.node_id);
+        if let Some(slot) = self.handles.iter_mut().find(|slot| slot.is_none()) {
+            *slot = Some(state);
+        }
+    }
+}
+
 impl MockFsDriver {
     #[cfg(test)]
     fn remove_for_test(&mut self, handle: DriverHandle) -> DriverHandleState {
@@ -1288,6 +1307,38 @@ pub(crate) enum HandleMoveObservation {
     Cancelled,
 }
 
+#[cfg(feature = "validation")]
+impl DelegationTable {
+    /// FP-VFS-003 rollback primitive: remove a delegation record inserted
+    /// by a rolled-back commit sequence.
+    fn validation_remove_entry(&mut self, delegation_id: DelegationId) -> bool {
+        if let Some(slot) = self
+            .records
+            .iter_mut()
+            .find(|slot| slot.map(|record| record.delegation_id) == Some(delegation_id))
+        {
+            *slot = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// FP-VFS-003 rollback primitive: restore a captured delegation
+    /// record removed by a rolled-back commit sequence.
+    fn validation_restore_record(&mut self, record: DelegationRecord) {
+        if let Some(slot) = self
+            .records
+            .iter_mut()
+            .find(|slot| slot.map(|r| r.delegation_id) == Some(record.delegation_id))
+        {
+            *slot = Some(record);
+        } else if let Some(slot) = self.records.iter_mut().find(|slot| slot.is_none()) {
+            *slot = Some(record);
+        }
+    }
+}
+
 /// A server-side open file record.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct OpenFileEntry {
@@ -1628,6 +1679,38 @@ impl OpenFileTable {
         })
     }
 
+    /// FP-VFS-003 rollback primitive: remove the entry for a handle that
+    /// a rolled-back commit sequence had inserted.
+    #[cfg(feature = "validation")]
+    fn validation_remove_entry(&mut self, handle: VfsHandle) -> bool {
+        if let Some(slot) = self
+            .entries
+            .iter_mut()
+            .find(|slot| slot.map(|entry| entry.handle) == Some(handle))
+        {
+            *slot = None;
+            true
+        } else {
+            false
+        }
+    }
+
+    /// FP-VFS-003 rollback primitive: restore a captured entry (replaces
+    /// the current entry for the same handle, or occupies the first free
+    /// slot when the entry was removed).
+    #[cfg(feature = "validation")]
+    fn validation_restore_entry(&mut self, entry: OpenFileEntry) {
+        if let Some(slot) = self
+            .entries
+            .iter_mut()
+            .find(|slot| slot.map(|e| e.handle) == Some(entry.handle))
+        {
+            *slot = Some(entry);
+        } else if let Some(slot) = self.entries.iter_mut().find(|slot| slot.is_none()) {
+            *slot = Some(entry);
+        }
+    }
+
     /// Mutably look up an entry by handle.
     pub fn get_mut(&mut self, handle: VfsHandle) -> Option<&mut OpenFileEntry> {
         if !handle.is_valid() {
@@ -1700,6 +1783,10 @@ pub struct HandleDeliveryTable {
     records:
         [Option<crate::security::HandleDeliveryRecord>; crate::security::VFS_MAX_HANDLE_DELIVERIES],
     next_id: u64,
+    #[cfg(feature = "validation")]
+    validation_hooks: crate::validation::ValidationHookSlot,
+    #[cfg(feature = "validation")]
+    validation_aborted: bool,
 }
 
 impl Default for HandleDeliveryTable {
@@ -1826,6 +1913,10 @@ impl HandleDeliveryTable {
         Self {
             records: [NONE; crate::security::VFS_MAX_HANDLE_DELIVERIES],
             next_id: 1,
+            #[cfg(feature = "validation")]
+            validation_hooks: None,
+            #[cfg(feature = "validation")]
+            validation_aborted: false,
         }
     }
 
@@ -1875,8 +1966,53 @@ impl HandleDeliveryTable {
         debug_assert!(self.records[prepared.idx].is_none());
         debug_assert_eq!(record.delivery_id, prepared.delivery_id);
 
+        // FP-VFS-003 (ROLLBACK-COMMIT-POINTS: the paired writes are the
+        // delivery-record insertion and the next-id advance): checkpoint
+        // BETWEEN the paired writes. On injection the record write is
+        // undone, the id is NOT consumed (the counter stays), and the
+        // caller unwinds the preceding commits before surfacing the
+        // fault (SOP-003 / SOP-008).
+        #[cfg(feature = "validation")]
+        let validation_point_tag = match record.mode {
+            crate::security::HandleDeliveryMode::Copy => crate::validation::OperationTag::OfferCopy,
+            crate::security::HandleDeliveryMode::Move => crate::validation::OperationTag::OfferMove,
+        };
         self.records[prepared.idx] = Some(record);
+        #[cfg(feature = "validation")]
+        if crate::validation::checkpoint_slot(
+            &self.validation_hooks,
+            crate::validation::HookPoint::Fp003AfterFirstMutation(validation_point_tag),
+        ) == crate::validation::HookDirective::FailPreCommitRollback
+        {
+            self.records[prepared.idx] = None;
+            self.validation_aborted = true;
+            return;
+        }
         self.next_id = prepared.next_id_after;
+    }
+
+    /// FP-VFS-003: consume the aborted-commit flag raised by a checkpoint
+    /// inside `commit_prepared_allocation`.
+    #[cfg(feature = "validation")]
+    fn validation_take_aborted(&mut self) -> bool {
+        let aborted = self.validation_aborted;
+        self.validation_aborted = false;
+        aborted
+    }
+
+    /// FP-VFS-003 rollback primitive (cleanup rewind): restore a captured
+    /// delivery record to its slot.
+    #[cfg(feature = "validation")]
+    fn validation_restore_record(&mut self, record: crate::security::HandleDeliveryRecord) {
+        if let Some(slot) = self
+            .records
+            .iter_mut()
+            .find(|slot| slot.map(|r| r.delivery_id) == Some(record.delivery_id))
+        {
+            *slot = Some(record);
+        } else if let Some(slot) = self.records.iter_mut().find(|slot| slot.is_none()) {
+            *slot = Some(record);
+        }
     }
 
     fn prepare_copy_claim(
@@ -2039,7 +2175,28 @@ impl HandleDeliveryTable {
         }
         record.source_terminal_acknowledged = true;
         if record.target_claim_acknowledged {
+            // SOP-006: the receipt is fully visible (both acknowledgement
+            // flags set) immediately before its deletion.
+            #[cfg(feature = "validation")]
+            crate::validation::observe_slot(
+                &self.validation_hooks,
+                crate::validation::HookPoint::Sop006PreDeleteTerminalReceipt,
+                crate::validation::ObservationPayload::TerminalReceipt(
+                    crate::validation::TerminalReceiptView {
+                        delivery_id,
+                        source_terminal_acknowledged: true,
+                        target_claim_acknowledged: true,
+                    },
+                ),
+            );
             self.records[idx] = None;
+            // SOP-007: the acknowledged deletion has completed.
+            #[cfg(feature = "validation")]
+            crate::validation::observe_slot(
+                &self.validation_hooks,
+                crate::validation::HookPoint::Sop007PostAckDeletion,
+                crate::validation::ObservationPayload::None,
+            );
         } else {
             self.records[idx] = Some(record);
         }
@@ -2074,7 +2231,28 @@ impl HandleDeliveryTable {
         if record.mode == crate::security::HandleDeliveryMode::Copy
             || record.source_terminal_acknowledged
         {
+            // SOP-006: the receipt is fully visible (both acknowledgement
+            // flags set) immediately before its deletion.
+            #[cfg(feature = "validation")]
+            crate::validation::observe_slot(
+                &self.validation_hooks,
+                crate::validation::HookPoint::Sop006PreDeleteTerminalReceipt,
+                crate::validation::ObservationPayload::TerminalReceipt(
+                    crate::validation::TerminalReceiptView {
+                        delivery_id,
+                        source_terminal_acknowledged: record.source_terminal_acknowledged,
+                        target_claim_acknowledged: true,
+                    },
+                ),
+            );
             self.records[idx] = None;
+            // SOP-007: the acknowledged deletion has completed.
+            #[cfg(feature = "validation")]
+            crate::validation::observe_slot(
+                &self.validation_hooks,
+                crate::validation::HookPoint::Sop007PostAckDeletion,
+                crate::validation::ObservationPayload::None,
+            );
         } else {
             self.records[idx] = Some(record);
         }
@@ -2082,6 +2260,61 @@ impl HandleDeliveryTable {
     }
 
     fn cleanup_terminal_receipts(&mut self, pid: ProcessId) {
+        // SOP-006 (D3-IF-007 / VAL-INV-035 anchor): every terminal
+        // receipt this call is about to delete is exposed fully visible
+        // (both acknowledgement flags materialized) BEFORE the deletion
+        // runs. The matching SOP-007 observations follow the loop once
+        // the deletions have completed; record absence is then the
+        // deterministic expectation.
+        #[cfg(feature = "validation")]
+        let validation_deleted: alloc::vec::Vec<crate::security::HandleDeliveryId> = {
+            let mut pending: alloc::vec::Vec<crate::security::HandleDeliveryId> =
+                alloc::vec::Vec::new();
+            for record in self.records.iter().flatten() {
+                let deleted = match (record.mode, record.state) {
+                    (
+                        crate::security::HandleDeliveryMode::Copy,
+                        crate::security::HandleDeliveryState::Claimed,
+                    ) => record.target_pid == pid,
+                    (
+                        crate::security::HandleDeliveryMode::Move,
+                        crate::security::HandleDeliveryState::Claimed,
+                    ) => {
+                        let source_ack =
+                            record.source_terminal_acknowledged || record.source_pid == pid;
+                        let target_ack =
+                            record.target_claim_acknowledged || record.target_pid == pid;
+                        (record.source_pid == pid || record.target_pid == pid)
+                            && source_ack
+                            && target_ack
+                    }
+                    (
+                        crate::security::HandleDeliveryMode::Move,
+                        crate::security::HandleDeliveryState::Cancelled,
+                    ) => record.source_pid == pid,
+                    _ => false,
+                };
+                if deleted {
+                    crate::validation::observe_slot(
+                        &self.validation_hooks,
+                        crate::validation::HookPoint::Sop006PreDeleteTerminalReceipt,
+                        crate::validation::ObservationPayload::TerminalReceipt(
+                            crate::validation::TerminalReceiptView {
+                                delivery_id: record.delivery_id,
+                                source_terminal_acknowledged: record.source_terminal_acknowledged
+                                    || (record.mode == crate::security::HandleDeliveryMode::Move
+                                        && record.source_pid == pid),
+                                target_claim_acknowledged: record.target_claim_acknowledged
+                                    || (record.mode == crate::security::HandleDeliveryMode::Move
+                                        && record.target_pid == pid),
+                            },
+                        ),
+                    );
+                    pending.push(record.delivery_id);
+                }
+            }
+            pending
+        };
         for slot in &mut self.records {
             let Some(mut record) = *slot else {
                 continue;
@@ -2114,6 +2347,74 @@ impl HandleDeliveryTable {
                 _ => {}
             }
         }
+        #[cfg(feature = "validation")]
+        for _deleted in validation_deleted {
+            crate::validation::observe_slot(
+                &self.validation_hooks,
+                crate::validation::HookPoint::Sop007PostAckDeletion,
+                crate::validation::ObservationPayload::None,
+            );
+        }
+    }
+}
+
+// FP-VFS-003 (CleanupProcess): the phase 0B cancellation window commits
+// per delivery; an injected fault rewinds every committed cancellation
+// (driver handle, target entry, delegation, delivery record) so the
+// pre-cleanup state — and therefore the pre-operation snapshot — is
+// restored exactly (SOP-008).
+#[cfg(feature = "validation")]
+#[derive(Clone, Copy)]
+struct ValidationCleanupUndo {
+    record: crate::security::HandleDeliveryRecord,
+    target_entry: OpenFileEntry,
+    delegation: Option<DelegationRecord>,
+    driver_id: FsDriverId,
+    driver_state: DriverHandleState,
+}
+
+#[cfg(feature = "validation")]
+impl VfsServer {
+    /// Capture the full pre-cancellation footprint of one pending
+    /// delivery (everything a committed cancellation will consume).
+    fn validation_capture_cleanup_undo(
+        &self,
+        delivery_id: crate::security::HandleDeliveryId,
+    ) -> Option<ValidationCleanupUndo> {
+        let record = *self.delivery_table.resolve(delivery_id)?;
+        let target_entry = *self.open_files.get(record.target_handle)?;
+        let (driver, _fs) = self
+            .driver_registry
+            .get_driver_and_fs(target_entry.driver_id, &self.fs_pool)
+            .ok()?;
+        let driver_state = *driver.state(target_entry.driver_handle)?;
+        let delegation = target_entry
+            .delegation_id
+            .and_then(|delegation_id| self.delegation_table.resolve(delegation_id).ok().copied());
+        Some(ValidationCleanupUndo {
+            record,
+            target_entry,
+            delegation,
+            driver_id: target_entry.driver_id,
+            driver_state,
+        })
+    }
+
+    /// Rewind committed cancellations in reverse order.
+    fn validation_rewind_cleanup(&mut self, undo: &[ValidationCleanupUndo]) {
+        for entry in undo.iter().rev() {
+            if let Ok((driver, fs)) = self
+                .driver_registry
+                .get_driver_mut_and_fs_mut(entry.driver_id, &mut self.fs_pool)
+            {
+                driver.validation_unclose(entry.driver_state, fs);
+            }
+            self.open_files.validation_restore_entry(entry.target_entry);
+            if let Some(delegation) = entry.delegation {
+                self.delegation_table.validation_restore_record(delegation);
+            }
+            self.delivery_table.validation_restore_record(entry.record);
+        }
     }
 }
 
@@ -2135,6 +2436,8 @@ pub struct VfsServer {
     process_security: ProcessSecurityMap,
     delegation_table: DelegationTable,
     delivery_table: HandleDeliveryTable,
+    #[cfg(feature = "validation")]
+    validation_hooks: crate::validation::ValidationHookSlot,
 }
 
 impl fmt::Debug for VfsServer {
@@ -2164,6 +2467,8 @@ impl VfsServer {
             process_security: ProcessSecurityMap::new(),
             delegation_table: DelegationTable::new(),
             delivery_table: HandleDeliveryTable::new(),
+            #[cfg(feature = "validation")]
+            validation_hooks: None,
         }
     }
 
@@ -2223,6 +2528,76 @@ impl VfsServer {
 
     pub fn process_security_mut(&mut self) -> &mut ProcessSecurityMap {
         &mut self.process_security
+    }
+
+    // -- validation instrumentation (feature = "validation") ---------------
+    //
+    // Everything below is compiled only under the `validation` feature.
+    // It adds NO functional behavior to the canonical VFS: checkpoints
+    // resolve to `Proceed` unless an external fault controller (owned by
+    // the validation adapter) injects a fault, and the rollback pathways
+    // restore the exact pre-operation state (SOP-008 equivalence).
+
+    /// Install the shared validation hook carrier (SOP-*/FP-VFS-* surface).
+    ///
+    /// The carrier is propagated to the nested owners of contract-mandated
+    /// paired-write checkpoints ([`HandleDeliveryTable`] delivery-record
+    /// insertion vs next-id advance; `SecurityContextTable` next-id advance
+    /// vs slot insertion).
+    #[cfg(feature = "validation")]
+    pub fn set_validation_hooks(&mut self, hooks: crate::validation::ValidationHookSlot) {
+        self.validation_hooks = hooks.clone();
+        self.delivery_table.validation_hooks = hooks.clone();
+        self.process_security
+            .context_table_mut()
+            .set_validation_hooks(hooks);
+    }
+
+    /// The server-level hook carrier (inspection).
+    #[cfg(feature = "validation")]
+    pub fn validation_hooks(&self) -> &crate::validation::ValidationHookSlot {
+        &self.validation_hooks
+    }
+
+    /// FP-VFS-004 reconciliation (OUTCOME-ERROR-MAPPING transport-loss
+    /// rows): read the committed delivery record for a deterministic
+    /// offer request id so the adapter can infer the committed outcome
+    /// of an operation whose response was dropped after commit.
+    #[cfg(feature = "validation")]
+    pub fn validation_find_offer(
+        &self,
+        source_pid: crate::types::ProcessId,
+        offer_request_id: u64,
+    ) -> Option<crate::validation::ValidationDeliveryView> {
+        self.delivery_table
+            .find_offer(source_pid, offer_request_id)
+            .map(crate::validation::validation_delivery_view_of)
+    }
+
+    /// FP-VFS-004 reconciliation for claim/cancel: current delivery view.
+    #[cfg(feature = "validation")]
+    pub fn validation_delivery_view(
+        &self,
+        delivery_id: crate::security::HandleDeliveryId,
+    ) -> Option<crate::validation::ValidationDeliveryView> {
+        self.delivery_table
+            .resolve(delivery_id)
+            .map(|record| crate::validation::validation_delivery_view_of(*record))
+    }
+
+    /// FP-VFS-004 reconciliation for claim: committed target entry view.
+    #[cfg(feature = "validation")]
+    pub fn validation_open_file_view(
+        &self,
+        handle: crate::types::VfsHandle,
+    ) -> Option<crate::validation::ValidationOpenFileView> {
+        self.open_files
+            .get(handle)
+            .map(|entry| crate::validation::ValidationOpenFileView {
+                handle: entry.handle,
+                pid: entry.pid,
+                granted_rights: entry.granted_rights,
+            })
     }
 
     // -- credential management -----------------------------------------------
@@ -2428,6 +2803,19 @@ impl VfsServer {
 
         if self.delivery_table.has_pending_context(context_id) {
             return Err(VfsError::Busy);
+        }
+
+        // FP-VFS-002 (SOP-002 aligned): all admission reference checks
+        // have passed; the single removal write has not occurred.
+        #[cfg(feature = "validation")]
+        if crate::validation::checkpoint_slot(
+            &self.validation_hooks,
+            crate::validation::HookPoint::Fp002AfterAdmission(
+                crate::validation::OperationTag::RemoveSecurityContext,
+            ),
+        ) == crate::validation::HookDirective::FailBeforeMutation
+        {
+            return Err(VfsError::InternalError);
         }
 
         // Safe to remove - no references remain
@@ -2729,6 +3117,20 @@ impl VfsServer {
         let src_ctx_id = source_entry.security_context_id;
         let src_epoch = source_entry.security_epoch;
 
+        // FP-VFS-002 (SOP-002 aligned): every admission check has passed
+        // and no mutation has occurred. An injection here fails with zero
+        // mutations; the rollback obligation is vacuous.
+        #[cfg(feature = "validation")]
+        if crate::validation::checkpoint_slot(
+            &self.validation_hooks,
+            crate::validation::HookPoint::Fp002AfterAdmission(
+                crate::validation::OperationTag::OfferCopy,
+            ),
+        ) == crate::validation::HookDirective::FailBeforeMutation
+        {
+            return Err(VfsError::InternalError);
+        }
+
         // ----------------------------------------------------------------
         // 2. PREPARE — three side-effect-free allocation previews
         // ----------------------------------------------------------------
@@ -2810,6 +3212,11 @@ impl VfsServer {
         debug_assert!(prepared_oft.handle != VfsHandle::INVALID);
         debug_assert!(duplicated_driver_handle != src_driver_handle);
 
+        #[cfg(feature = "validation")]
+        let validation_oft_handle = prepared_oft.handle;
+        #[cfg(feature = "validation")]
+        let validation_delegation_id = prepared_delegation.delegation_id;
+
         self.open_files
             .commit_prepared_allocation(prepared_oft, target_entry);
 
@@ -2818,6 +3225,34 @@ impl VfsServer {
 
         self.delivery_table
             .commit_prepared_allocation(prepared_delivery, delivery_record);
+
+        // FP-VFS-003: the delivery table checkpoint fired between the
+        // record insertion and the next-id advance. The record write was
+        // undone there; unwind the preceding commits (open-file entry,
+        // delegation record, duplicated driver handle) so the live state
+        // equals the pre-operation snapshot (SOP-008), then surface the
+        // fault.
+        #[cfg(feature = "validation")]
+        if self.delivery_table.validation_take_aborted() {
+            if let Ok((driver, fs)) = self
+                .driver_registry
+                .get_driver_mut_and_fs_mut(src_driver_id, &mut self.fs_pool)
+            {
+                let _ = driver.close(duplicated_driver_handle, fs);
+            }
+            self.open_files
+                .validation_remove_entry(validation_oft_handle);
+            self.delegation_table
+                .validation_remove_entry(validation_delegation_id);
+            crate::validation::observe_slot(
+                &self.validation_hooks,
+                crate::validation::HookPoint::Sop008PostTransactionRollback(
+                    crate::validation::OperationTag::OfferCopy,
+                ),
+                crate::validation::ObservationPayload::None,
+            );
+            return Err(VfsError::InternalError);
+        }
 
         Ok(delivery_id)
     }
@@ -2904,6 +3339,18 @@ impl VfsServer {
         let src_ctx_id = source_entry.security_context_id;
         let src_epoch = source_entry.security_epoch;
 
+        // FP-VFS-002 (SOP-002 aligned): admission passed, zero mutations.
+        #[cfg(feature = "validation")]
+        if crate::validation::checkpoint_slot(
+            &self.validation_hooks,
+            crate::validation::HookPoint::Fp002AfterAdmission(
+                crate::validation::OperationTag::OfferMove,
+            ),
+        ) == crate::validation::HookDirective::FailBeforeMutation
+        {
+            return Err(VfsError::InternalError);
+        }
+
         let prepared_oft = self.open_files.prepare_allocation()?;
         let prepared_delivery = self.delivery_table.prepare_allocation()?;
         let delivery_id = prepared_delivery.delivery_id;
@@ -2950,10 +3397,35 @@ impl VfsServer {
         };
 
         debug_assert!(duplicated_driver_handle != src_driver_handle);
+        #[cfg(feature = "validation")]
+        let validation_oft_handle = prepared_oft.handle;
         self.open_files
             .commit_prepared_allocation(prepared_oft, target_entry);
         self.delivery_table
             .commit_prepared_allocation(prepared_delivery, delivery_record);
+
+        // FP-VFS-003: delivery-table checkpoint fired between the paired
+        // writes; unwind the open-file commit and the duplicated driver
+        // handle so the pre-operation state is restored (SOP-008).
+        #[cfg(feature = "validation")]
+        if self.delivery_table.validation_take_aborted() {
+            if let Ok((driver, fs)) = self
+                .driver_registry
+                .get_driver_mut_and_fs_mut(src_driver_id, &mut self.fs_pool)
+            {
+                let _ = driver.close(duplicated_driver_handle, fs);
+            }
+            self.open_files
+                .validation_remove_entry(validation_oft_handle);
+            crate::validation::observe_slot(
+                &self.validation_hooks,
+                crate::validation::HookPoint::Sop008PostTransactionRollback(
+                    crate::validation::OperationTag::OfferMove,
+                ),
+                crate::validation::ObservationPayload::None,
+            );
+            return Err(VfsError::InternalError);
+        }
 
         Ok(delivery_id)
     }
@@ -3137,18 +3609,109 @@ impl VfsServer {
             return Err(crate::error::VfsError::InternalError);
         }
 
+        // FP-VFS-002 (SOP-002 aligned): all prepare-stage cancellation
+        // checks (admission) have passed; no mutation has occurred.
+        #[cfg(feature = "validation")]
+        if crate::validation::checkpoint_slot(
+            &self.validation_hooks,
+            crate::validation::HookPoint::Fp002AfterAdmission(
+                crate::validation::OperationTag::CancelCopy,
+            ),
+        ) == crate::validation::HookDirective::FailBeforeMutation
+        {
+            return Err(VfsError::InternalError);
+        }
+
         let (driver, fs) = self
             .driver_registry
             .get_driver_mut_and_fs_mut(target_entry.driver_id, &mut self.fs_pool)
             .map_err(|_| crate::error::VfsError::InternalError)?;
 
         let _closed_driver_state = driver.commit_prepared_close(prepared_driver_close, fs);
+        // FP-VFS-003 checkpoint 1: after the driver close, before the
+        // open-file removal. Rollback = reopen the closed driver handle.
+        #[cfg(feature = "validation")]
+        if crate::validation::checkpoint_slot(
+            &self.validation_hooks,
+            crate::validation::HookPoint::Fp003AfterFirstMutation(
+                crate::validation::OperationTag::CancelCopy,
+            ),
+        ) == crate::validation::HookDirective::FailPreCommitRollback
+        {
+            if let Ok((driver, fs)) = self
+                .driver_registry
+                .get_driver_mut_and_fs_mut(target_entry.driver_id, &mut self.fs_pool)
+            {
+                driver.validation_unclose(_closed_driver_state, fs);
+            }
+            crate::validation::observe_slot(
+                &self.validation_hooks,
+                crate::validation::HookPoint::Sop008PostTransactionRollback(
+                    crate::validation::OperationTag::CancelCopy,
+                ),
+                crate::validation::ObservationPayload::None,
+            );
+            return Err(VfsError::InternalError);
+        }
         let _removed_target = self
             .open_files
             .commit_prepared_removal(prepared_target_removal);
+        // FP-VFS-003 checkpoint 2: after the target entry removal.
+        // Rollback = reopen driver handle + restore the target entry.
+        #[cfg(feature = "validation")]
+        if crate::validation::checkpoint_slot(
+            &self.validation_hooks,
+            crate::validation::HookPoint::Fp003AfterFirstMutation(
+                crate::validation::OperationTag::CancelCopy,
+            ),
+        ) == crate::validation::HookDirective::FailPreCommitRollback
+        {
+            if let Ok((driver, fs)) = self
+                .driver_registry
+                .get_driver_mut_and_fs_mut(target_entry.driver_id, &mut self.fs_pool)
+            {
+                driver.validation_unclose(_closed_driver_state, fs);
+            }
+            self.open_files.validation_restore_entry(target_entry);
+            crate::validation::observe_slot(
+                &self.validation_hooks,
+                crate::validation::HookPoint::Sop008PostTransactionRollback(
+                    crate::validation::OperationTag::CancelCopy,
+                ),
+                crate::validation::ObservationPayload::None,
+            );
+            return Err(VfsError::InternalError);
+        }
         let _removed_delegation = self
             .delegation_table
             .commit_prepared_delivery_removal(prepared_delegation_removal);
+        // FP-VFS-003 checkpoint 3: after the delegation removal.
+        // Rollback = reopen driver handle + restore entry + delegation.
+        #[cfg(feature = "validation")]
+        if crate::validation::checkpoint_slot(
+            &self.validation_hooks,
+            crate::validation::HookPoint::Fp003AfterFirstMutation(
+                crate::validation::OperationTag::CancelCopy,
+            ),
+        ) == crate::validation::HookDirective::FailPreCommitRollback
+        {
+            if let Ok((driver, fs)) = self
+                .driver_registry
+                .get_driver_mut_and_fs_mut(target_entry.driver_id, &mut self.fs_pool)
+            {
+                driver.validation_unclose(_closed_driver_state, fs);
+            }
+            self.open_files.validation_restore_entry(target_entry);
+            self.delegation_table.validation_restore_record(delegation);
+            crate::validation::observe_slot(
+                &self.validation_hooks,
+                crate::validation::HookPoint::Sop008PostTransactionRollback(
+                    crate::validation::OperationTag::CancelCopy,
+                ),
+                crate::validation::ObservationPayload::None,
+            );
+            return Err(VfsError::InternalError);
+        }
         let _cancelled_delivery = self
             .delivery_table
             .commit_prepared_cancellation(prepared_cancellation);
@@ -3247,6 +3810,18 @@ impl VfsServer {
                 .map_err(|_| VfsError::InternalError)?;
             driver.prepare_close(target_entry.driver_handle, fs)?
         };
+        // FP-VFS-002 (SOP-002 aligned): admission passed, zero mutations.
+        #[cfg(feature = "validation")]
+        if crate::validation::checkpoint_slot(
+            &self.validation_hooks,
+            crate::validation::HookPoint::Fp002AfterAdmission(
+                crate::validation::OperationTag::CancelMove,
+            ),
+        ) == crate::validation::HookDirective::FailBeforeMutation
+        {
+            return Err(VfsError::InternalError);
+        }
+
         // This is the final registry reacquisition; it occurs before all
         // commits, so failure remains non-consuming.
         let (driver, fs) = self
@@ -3254,9 +3829,59 @@ impl VfsServer {
             .get_driver_mut_and_fs_mut(target_entry.driver_id, &mut self.fs_pool)
             .map_err(|_| VfsError::InternalError)?;
         let _closed_driver_state = driver.commit_prepared_close(prepared_driver_close, fs);
+        // FP-VFS-003 checkpoint 1: rollback = reopen the driver handle.
+        #[cfg(feature = "validation")]
+        if crate::validation::checkpoint_slot(
+            &self.validation_hooks,
+            crate::validation::HookPoint::Fp003AfterFirstMutation(
+                crate::validation::OperationTag::CancelMove,
+            ),
+        ) == crate::validation::HookDirective::FailPreCommitRollback
+        {
+            if let Ok((driver, fs)) = self
+                .driver_registry
+                .get_driver_mut_and_fs_mut(target_entry.driver_id, &mut self.fs_pool)
+            {
+                driver.validation_unclose(_closed_driver_state, fs);
+            }
+            crate::validation::observe_slot(
+                &self.validation_hooks,
+                crate::validation::HookPoint::Sop008PostTransactionRollback(
+                    crate::validation::OperationTag::CancelMove,
+                ),
+                crate::validation::ObservationPayload::None,
+            );
+            return Err(VfsError::InternalError);
+        }
         let _removed_target = self
             .open_files
             .commit_prepared_removal(prepared_target_removal);
+        // FP-VFS-003 checkpoint 2: rollback = reopen + restore the
+        // pending target entry.
+        #[cfg(feature = "validation")]
+        if crate::validation::checkpoint_slot(
+            &self.validation_hooks,
+            crate::validation::HookPoint::Fp003AfterFirstMutation(
+                crate::validation::OperationTag::CancelMove,
+            ),
+        ) == crate::validation::HookDirective::FailPreCommitRollback
+        {
+            if let Ok((driver, fs)) = self
+                .driver_registry
+                .get_driver_mut_and_fs_mut(target_entry.driver_id, &mut self.fs_pool)
+            {
+                driver.validation_unclose(_closed_driver_state, fs);
+            }
+            self.open_files.validation_restore_entry(target_entry);
+            crate::validation::observe_slot(
+                &self.validation_hooks,
+                crate::validation::HookPoint::Sop008PostTransactionRollback(
+                    crate::validation::OperationTag::CancelMove,
+                ),
+                crate::validation::ObservationPayload::None,
+            );
+            return Err(VfsError::InternalError);
+        }
         let _cancelled_delivery = self
             .delivery_table
             .commit_move_cancelled(prepared_cancellation);
@@ -3472,9 +4097,44 @@ impl VfsServer {
             .state(target_entry.driver_handle)
             .ok_or(VfsError::InternalError)?;
 
+        // FP-VFS-002 (SOP-002 aligned): every claim admission check
+        // (epoch, rights, delegation, cross-links) has passed; no
+        // mutation has occurred.
+        #[cfg(feature = "validation")]
+        if crate::validation::checkpoint_slot(
+            &self.validation_hooks,
+            crate::validation::HookPoint::Fp002AfterAdmission(
+                crate::validation::OperationTag::ClaimCopy,
+            ),
+        ) == crate::validation::HookDirective::FailBeforeMutation
+        {
+            return Err(VfsError::InternalError);
+        }
+
         let active_entry = self
             .open_files
             .commit_prepared_activation(prepared_activation);
+
+        // FP-VFS-003: between the activation commit and the delivery
+        // claim commit. Rollback = restore the pre-activation entry.
+        #[cfg(feature = "validation")]
+        if crate::validation::checkpoint_slot(
+            &self.validation_hooks,
+            crate::validation::HookPoint::Fp003AfterFirstMutation(
+                crate::validation::OperationTag::ClaimCopy,
+            ),
+        ) == crate::validation::HookDirective::FailPreCommitRollback
+        {
+            self.open_files.validation_restore_entry(target_entry);
+            crate::validation::observe_slot(
+                &self.validation_hooks,
+                crate::validation::HookPoint::Sop008PostTransactionRollback(
+                    crate::validation::OperationTag::ClaimCopy,
+                ),
+                crate::validation::ObservationPayload::None,
+            );
+            return Err(VfsError::InternalError);
+        }
 
         let claimed_delivery = self.delivery_table.commit_prepared_claim(prepared_claim);
 
@@ -3588,6 +4248,18 @@ impl VfsServer {
             granted_rights: target_entry.granted_rights,
         };
 
+        // FP-VFS-002 (SOP-002 aligned): admission passed, zero mutations.
+        #[cfg(feature = "validation")]
+        if crate::validation::checkpoint_slot(
+            &self.validation_hooks,
+            crate::validation::HookPoint::Fp002AfterAdmission(
+                crate::validation::OperationTag::ClaimMove,
+            ),
+        ) == crate::validation::HookDirective::FailBeforeMutation
+        {
+            return Err(VfsError::InternalError);
+        }
+
         // This is the final registry reacquisition; it occurs before all
         // commits, so failure remains non-consuming.
         let (driver, fs) = self
@@ -3595,12 +4267,90 @@ impl VfsServer {
             .get_driver_mut_and_fs_mut(source_entry.driver_id, &mut self.fs_pool)
             .map_err(|_| VfsError::InternalError)?;
         let _closed_source = driver.commit_prepared_close(prepared_source_close, fs);
+        // FP-VFS-003 checkpoint 1: after the source driver close.
+        // Rollback = reopen the source driver handle.
+        #[cfg(feature = "validation")]
+        if crate::validation::checkpoint_slot(
+            &self.validation_hooks,
+            crate::validation::HookPoint::Fp003AfterFirstMutation(
+                crate::validation::OperationTag::ClaimMove,
+            ),
+        ) == crate::validation::HookDirective::FailPreCommitRollback
+        {
+            if let Ok((driver, fs)) = self
+                .driver_registry
+                .get_driver_mut_and_fs_mut(source_entry.driver_id, &mut self.fs_pool)
+            {
+                driver.validation_unclose(_closed_source, fs);
+            }
+            crate::validation::observe_slot(
+                &self.validation_hooks,
+                crate::validation::HookPoint::Sop008PostTransactionRollback(
+                    crate::validation::OperationTag::ClaimMove,
+                ),
+                crate::validation::ObservationPayload::None,
+            );
+            return Err(VfsError::InternalError);
+        }
         let _removed_source = self
             .open_files
             .commit_prepared_removal(prepared_source_removal);
+        // FP-VFS-003 checkpoint 2: after the source entry removal.
+        // Rollback = reopen driver handle + restore the source entry.
+        #[cfg(feature = "validation")]
+        if crate::validation::checkpoint_slot(
+            &self.validation_hooks,
+            crate::validation::HookPoint::Fp003AfterFirstMutation(
+                crate::validation::OperationTag::ClaimMove,
+            ),
+        ) == crate::validation::HookDirective::FailPreCommitRollback
+        {
+            if let Ok((driver, fs)) = self
+                .driver_registry
+                .get_driver_mut_and_fs_mut(source_entry.driver_id, &mut self.fs_pool)
+            {
+                driver.validation_unclose(_closed_source, fs);
+            }
+            self.open_files.validation_restore_entry(source_entry);
+            crate::validation::observe_slot(
+                &self.validation_hooks,
+                crate::validation::HookPoint::Sop008PostTransactionRollback(
+                    crate::validation::OperationTag::ClaimMove,
+                ),
+                crate::validation::ObservationPayload::None,
+            );
+            return Err(VfsError::InternalError);
+        }
         let _activated_target = self
             .open_files
             .commit_prepared_activation(prepared_target_activation);
+        // FP-VFS-003 checkpoint 3: after the target activation.
+        // Rollback = reopen driver handle + restore both entries.
+        #[cfg(feature = "validation")]
+        if crate::validation::checkpoint_slot(
+            &self.validation_hooks,
+            crate::validation::HookPoint::Fp003AfterFirstMutation(
+                crate::validation::OperationTag::ClaimMove,
+            ),
+        ) == crate::validation::HookDirective::FailPreCommitRollback
+        {
+            if let Ok((driver, fs)) = self
+                .driver_registry
+                .get_driver_mut_and_fs_mut(source_entry.driver_id, &mut self.fs_pool)
+            {
+                driver.validation_unclose(_closed_source, fs);
+            }
+            self.open_files.validation_restore_entry(source_entry);
+            self.open_files.validation_restore_entry(target_entry);
+            crate::validation::observe_slot(
+                &self.validation_hooks,
+                crate::validation::HookPoint::Sop008PostTransactionRollback(
+                    crate::validation::OperationTag::ClaimMove,
+                ),
+                crate::validation::ObservationPayload::None,
+            );
+            return Err(VfsError::InternalError);
+        }
         let _claimed_delivery = self.delivery_table.commit_move_terminal(
             prepared_claim,
             crate::security::HandleDeliveryState::Claimed,
@@ -3683,12 +4433,43 @@ impl VfsServer {
         );
 
         // Phase 0B: transactional cancellation.
+        #[cfg(feature = "validation")]
+        let mut validation_undo_log: alloc::vec::Vec<ValidationCleanupUndo> =
+            alloc::vec::Vec::new();
         for index in 0..pending_delivery_count {
             let delivery_id = pending_delivery_ids[index];
             let stored_source_pid = pending_source_pids[index];
 
+            #[cfg(feature = "validation")]
+            let validation_pre = self.validation_capture_cleanup_undo(delivery_id);
+
             match self.cancel_handle_delivery(stored_source_pid, delivery_id) {
                 Ok(()) => {
+                    // FP-VFS-003 (CleanupProcess): checkpoint after each
+                    // committed cancellation. On injection, rewind every
+                    // cancellation committed so far (SOP-008 restores the
+                    // pre-operation state) and return the zero report.
+                    #[cfg(feature = "validation")]
+                    if let Some(undo_entry) = validation_pre {
+                        validation_undo_log.push(undo_entry);
+                        if crate::validation::checkpoint_slot(
+                            &self.validation_hooks,
+                            crate::validation::HookPoint::Fp003AfterFirstMutation(
+                                crate::validation::OperationTag::Cleanup,
+                            ),
+                        ) == crate::validation::HookDirective::FailPreCommitRollback
+                        {
+                            self.validation_rewind_cleanup(&validation_undo_log);
+                            crate::validation::observe_slot(
+                                &self.validation_hooks,
+                                crate::validation::HookPoint::Sop008PostTransactionRollback(
+                                    crate::validation::OperationTag::Cleanup,
+                                ),
+                                crate::validation::ObservationPayload::None,
+                            );
+                            return Ok(CleanupReport::new());
+                        }
+                    }
                     report.cancelled_deliveries = report.cancelled_deliveries.saturating_add(1);
                 }
                 Err(_) => {
@@ -3774,6 +4555,25 @@ impl VfsServer {
                 let _ = self.process_security.try_reclaim_context(ctx_id);
             }
         }
+
+        // SOP-009 (post-cleanup barrier): cleanup committed at return;
+        // expose the report counters and unbind booleans for
+        // response-domain comparison.
+        #[cfg(feature = "validation")]
+        crate::validation::observe_slot(
+            &self.validation_hooks,
+            crate::validation::HookPoint::Sop009PostCleanupBarrier,
+            crate::validation::ObservationPayload::CleanupBarrier(
+                crate::validation::CleanupBarrierView {
+                    closed_handles: report.closed_handles,
+                    revoked_delegations: report.revoked_delegations,
+                    removed_delegations: report.removed_delegations,
+                    cancelled_deliveries: report.cancelled_deliveries,
+                    namespace_unbound: report.namespace_unbound,
+                    security_unbound: report.security_unbound,
+                },
+            ),
+        );
 
         Ok(report)
     }
@@ -4941,6 +5741,25 @@ impl VfsServer {
             ),
             _ => Err(VfsError::Unsupported),
         };
+        // FP-VFS-004 (SOP-004 aligned): on Ok the offer commits are
+        // durable before this point. An injection drops the response
+        // (transport-loss class); the committed operation stands and the
+        // adapter reconciles via the post-commit snapshot observation
+        // (OUTCOME-ERROR-MAPPING IGNORED-NONDETERMINISTIC-TRANSPORT rows).
+        #[cfg(feature = "validation")]
+        if offer_result.is_ok()
+            && crate::validation::checkpoint_slot(
+                &self.validation_hooks,
+                crate::validation::HookPoint::Fp004AfterCommit(match req.delivery_mode {
+                    crate::ipc::VFS_HANDLE_DELIVERY_MODE_MOVE => {
+                        crate::validation::OperationTag::OfferMove
+                    }
+                    _ => crate::validation::OperationTag::OfferCopy,
+                }),
+            ) == crate::validation::HookDirective::DropResponse
+        {
+            return self.mk_err_offer_handle(req, VfsError::Interrupted);
+        }
         match offer_result {
             Ok(delivery_id) => crate::ipc::OfferHandleResponse {
                 header: crate::ipc::VfsReplyHeader::ok(
@@ -4963,20 +5782,48 @@ impl VfsServer {
             return self.mk_err_claim_handle(req, error);
         }
         let delivery_id = crate::security::HandleDeliveryId::new(req.delivery_id);
+        #[cfg(feature = "validation")]
+        let validation_claim_tag = self
+            .delivery_table
+            .resolve(crate::security::HandleDeliveryId::new(req.delivery_id))
+            .map(|record| match record.mode {
+                crate::security::HandleDeliveryMode::Copy => {
+                    crate::validation::OperationTag::ClaimCopy
+                }
+                crate::security::HandleDeliveryMode::Move => {
+                    crate::validation::OperationTag::ClaimMove
+                }
+            });
         match self.claim_handle_delivery(req.header.pid, delivery_id) {
-            Ok(info) => crate::ipc::ClaimHandleResponse {
-                header: crate::ipc::VfsReplyHeader::ok(
-                    crate::ipc::VfsOpcode::ClaimHandle,
-                    req.header.request_id,
-                    req.header.pid,
-                    crate::ipc::ClaimHandleResponse::payload_size(),
-                ),
-                handle: info.handle,
-                flags: info.flags.raw(),
-                granted_rights: info.granted_rights.to_raw(),
-                mode: info.mode.raw(),
-                reserved: [0; 6],
-            },
+            Ok(info) => {
+                // FP-VFS-004 (SOP-004 aligned): the claim commits are
+                // durable; an injection drops the response. The committed
+                // claim stands; the adapter reconciles via the Claimed
+                // record observation (D3-IF-005/007).
+                #[cfg(feature = "validation")]
+                if crate::validation::checkpoint_slot(
+                    &self.validation_hooks,
+                    crate::validation::HookPoint::Fp004AfterCommit(
+                        validation_claim_tag.unwrap_or(crate::validation::OperationTag::ClaimCopy),
+                    ),
+                ) == crate::validation::HookDirective::DropResponse
+                {
+                    return self.mk_err_claim_handle(req, VfsError::Interrupted);
+                }
+                crate::ipc::ClaimHandleResponse {
+                    header: crate::ipc::VfsReplyHeader::ok(
+                        crate::ipc::VfsOpcode::ClaimHandle,
+                        req.header.request_id,
+                        req.header.pid,
+                        crate::ipc::ClaimHandleResponse::payload_size(),
+                    ),
+                    handle: info.handle,
+                    flags: info.flags.raw(),
+                    granted_rights: info.granted_rights.to_raw(),
+                    mode: info.mode.raw(),
+                    reserved: [0; 6],
+                }
+            }
             Err(error) => self.mk_err_claim_handle(req, error),
         }
     }
@@ -4988,18 +5835,45 @@ impl VfsServer {
         if let Err(error) = req.validate() {
             return self.mk_err_cancel_handle(req, error);
         }
+        #[cfg(feature = "validation")]
+        let validation_cancel_tag = self
+            .delivery_table
+            .resolve(crate::security::HandleDeliveryId::new(req.delivery_id))
+            .map(|record| match record.mode {
+                crate::security::HandleDeliveryMode::Copy => {
+                    crate::validation::OperationTag::CancelCopy
+                }
+                crate::security::HandleDeliveryMode::Move => {
+                    crate::validation::OperationTag::CancelMove
+                }
+            });
         match self.cancel_handle_delivery(
             req.header.pid,
             crate::security::HandleDeliveryId::new(req.delivery_id),
         ) {
-            Ok(_) => crate::ipc::CancelHandleResponse {
-                header: crate::ipc::VfsReplyHeader::ok(
-                    crate::ipc::VfsOpcode::CancelHandle,
-                    req.header.request_id,
-                    req.header.pid,
-                    crate::ipc::CancelHandleResponse::payload_size(),
-                ),
-            },
+            Ok(_) => {
+                // FP-VFS-004 (SOP-004 aligned): the cancellation commits
+                // are durable; an injection drops the response.
+                #[cfg(feature = "validation")]
+                if crate::validation::checkpoint_slot(
+                    &self.validation_hooks,
+                    crate::validation::HookPoint::Fp004AfterCommit(
+                        validation_cancel_tag
+                            .unwrap_or(crate::validation::OperationTag::CancelCopy),
+                    ),
+                ) == crate::validation::HookDirective::DropResponse
+                {
+                    return self.mk_err_cancel_handle(req, VfsError::Interrupted);
+                }
+                crate::ipc::CancelHandleResponse {
+                    header: crate::ipc::VfsReplyHeader::ok(
+                        crate::ipc::VfsOpcode::CancelHandle,
+                        req.header.request_id,
+                        req.header.pid,
+                        crate::ipc::CancelHandleResponse::payload_size(),
+                    ),
+                }
+            }
             Err(error) => self.mk_err_cancel_handle(req, error),
         }
     }

@@ -15,6 +15,11 @@ test = true
 
 [features]
 default = []
+# Validation instrumentation (SOP-001..010 / FP-VFS-001..005 hook surface).
+# Off by default: production builds contain no hook fields, checkpoints or
+# observation points and are identical to the un-instrumented canonical VFS
+# (VAL-INV-010 zero-overhead policy). Dependency-free by construction.
+validation = []
 
 [[example]]
 name = "sizes"

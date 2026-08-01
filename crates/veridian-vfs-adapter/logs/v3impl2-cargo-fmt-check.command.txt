@@ -1,0 +1,1 @@
+cargo fmt -p veridian-vfs-proto -p veridian-vfs-adapter --check

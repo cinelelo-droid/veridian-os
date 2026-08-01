@@ -47,6 +47,7 @@
 extern crate alloc;
 
 pub mod adapter;
+pub mod bridge;
 pub mod error;
 pub mod fault;
 pub mod identity;
@@ -56,6 +57,7 @@ pub mod snapshot;
 pub mod stale;
 
 pub use adapter::{AdapterConfiguration, RealVfsAdapter, TransportBinding, VfsScenarioHarness};
+pub use bridge::{shared_bridge, HookBridge, HookEvent, SharedHookBridge};
 pub use error::{
     ContractViolation, ContractViolationKind, FatalInfrastructure, FatalInfrastructureKind,
     MapError,

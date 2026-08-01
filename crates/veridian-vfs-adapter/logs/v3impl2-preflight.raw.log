@@ -1,0 +1,16 @@
+ M Cargo.lock
+ M crates/veridian-vfs-adapter/Cargo.toml
+ M crates/veridian-vfs-adapter/src/adapter.rs
+ M crates/veridian-vfs-adapter/src/ids.rs
+ M crates/veridian-vfs-adapter/src/lib.rs
+ M crates/veridian-vfs-core/Cargo.toml
+ M crates/veridian-vfs-core/src/lib.rs
+ M crates/veridian-vfs-core/src/security.rs
+ M crates/veridian-vfs-core/src/server.rs
+?? crates/veridian-vfs-adapter/src/bridge.rs
+?? crates/veridian-vfs-adapter/tests/operational.rs
+?? crates/veridian-vfs-core/src/validation.rs
+d3d616134b0df1248a509e0463971f3606a384b8
+validation-v3-impl-stage2
+d3d6161 feat(validation): implement RealVfsAdapter D3/D4 interface skeleton
+837a0ae docs(validation): close V3E id-mapping contract evidence and verifiers

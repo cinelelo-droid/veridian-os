@@ -81,6 +81,13 @@
 
 #![no_std]
 
+// The validation instrumentation surface (feature-gated; off by default)
+// is the only part of this crate that allocates (`Rc`/`RefCell` hook
+// carriers and one cfg-gated undo buffer). Production builds allocate
+// nothing, exactly as before.
+#[cfg(feature = "validation")]
+extern crate alloc;
+
 pub mod client;
 pub mod error;
 pub mod fd_table;
@@ -99,6 +106,8 @@ pub use security::{
 };
 pub mod server;
 pub mod types;
+#[cfg(feature = "validation")]
+pub mod validation;
 
 // ---------------------------------------------------------------------------
 // Re-exports for convenience

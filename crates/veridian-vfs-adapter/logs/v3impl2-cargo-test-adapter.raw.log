@@ -1,0 +1,100 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-worktree/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-worktree/Cargo.toml
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.92s
+     Running unittests src/lib.rs (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-target-v3impl1/x86_64-unknown-linux-gnu/debug/deps/veridian_vfs_adapter-60a3df3efe2baf9d)
+
+running 51 tests
+test bridge::tests::adapter_points_map_to_canonical_names ... ok
+test bridge::tests::disabled_bridge_always_proceeds ... ok
+test bridge::tests::shared_bridge_unifies_counting_across_carriers ... ok
+test bridge::tests::fail_at_occurrence_drives_directives ... ok
+test fault::tests::catalogue_has_exactly_five_points ... ok
+test fault::tests::fp_vfs_002_is_never_a_natural_admission_failure ... ok
+test error::tests::map_error_shm_citations ... ok
+test error::tests::fatal_kinds_cite_shm_rows ... ok
+test adapter::tests::generic_foundation_bridge_types ... ok
+test adapter::tests::determinism_witness_identical_construction_identical_digest ... ok
+test adapter::tests::pid_registration_flows_through_the_adapter_registry ... ok
+test adapter::tests::snapshot_provider_digest_requirements ... ok
+test adapter::tests::scenario_reseed_reestablishes_fixture_topology ... ok
+test adapter::tests::adapter_instantiates_with_fixture_constants ... ok
+test adapter::tests::context_epochs_derive_from_the_epoch_tracker ... ok
+test adapter::tests::cleanup_exposes_pre_cleanup_receipts_before_deletion ... ok
+test fault::tests::phases_and_terminal_classes ... ok
+test identity::tests::distinct_model_id_types_are_not_interchangeable ... ok
+test fault::tests::rollback_is_mandatory_only_at_fp_vfs_003 ... ok
+test fault::tests::implementability_follows_the_frozen_table ... ok
+test identity::tests::epoch_initial_matches_live ... ok
+test ids::tests::fd_lowest_free_determinism ... ok
+test ids::tests::epoch_tracker_stale_verdicts ... ok
+test ids::tests::context_record_resolve_retire ... ok
+test identity::tests::model_ids_order_ascending ... ok
+test ids::tests::fixture_identities_are_constant_views ... ok
+test ids::tests::epoch_advance_overflow_is_internal_error ... ok
+test ids::tests::handle_fixture_partition_is_disjoint ... ok
+test ids::tests::delivery_lockstep_recording ... ok
+test ids::tests::fd_exhaustion_at_capacity ... ok
+test ids::tests::object_registry_duplicate_and_unknown ... ok
+test ids::tests::pid_injectivity_is_enforced ... ok
+test ids::tests::pid_register_resolve_rebind_retire ... ok
+test operations::tests::classification_covers_40_variants_exactly_once ... ok
+test ids::tests::request_ids_are_strictly_monotonic_with_guard ... ok
+test ids::tests::scenario_reseed_discards_all_registrations ... ok
+test operations::tests::unsupported_is_contractually_never_produced ... ok
+test operations::tests::commit_classes_follow_rollback_commit_points ... ok
+test operations::tests::every_operation_cites_a_rac_rule ... ok
+test snapshot::tests::canonical_encoding_carries_the_schema_version ... ok
+test snapshot::tests::digest_is_independent_of_insertion_order ... ok
+test snapshot::tests::delivery_terminal_visibility_flag ... ok
+test operations::tests::model_outcome_rows_match_the_frozen_mapping ... ok
+test stale::tests::contract_violation_and_fatal_rows ... ok
+test snapshot::tests::digest_is_sensitive_to_every_section ... ok
+test snapshot::tests::model_object_id_is_present_in_the_identity_domain ... ok
+test snapshot::tests::digest_is_stable_across_captures ... ok
+test stale::tests::fixture_defect_rows_have_no_model_outcome ... ok
+test stale::tests::catalogue_covers_all_22_rows_exactly_once ... ok
+test stale::tests::stale_epoch_scope_dispatch_is_the_complete_catalogue ... ok
+test stale::tests::vfs_error_rows_carry_frozen_discriminants_and_outcomes ... ok
+
+test result: ok. 51 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/operational.rs (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-target-v3impl1/x86_64-unknown-linux-gnu/debug/deps/operational-ae5707e023dd6d1a)
+
+running 12 tests
+test fp_vfs_001_aborts_before_any_live_mutation ... ok
+test fp_vfs_004_drops_the_response_and_reconciles_from_the_committed_snapshot ... ok
+test stale_pid_and_delivery_references_map_through_the_catalogue ... ok
+test fp_vfs_002_is_injected_fault_no_mutation_never_a_natural_admission_failure ... ok
+test fp_vfs_003_offer_copy_rollback_restores_the_pre_operation_snapshot ... ok
+test harness_apply_and_fault_injectable_surface_remain_operational ... ok
+test fp_vfs_003_cleanup_process_rollback_restores_state_and_zero_reports ... ok
+test twelve_operation_round_trip_through_the_live_transport ... ok
+test live_wiring_is_deterministic_across_identical_runs ... ok
+test fp_vfs_005_may_postpone_but_never_alter_the_digest ... ok
+test sop_006_exposes_terminal_receipts_before_their_deletion ... ok
+test fault_campaign_matrix_over_offer_copy_is_violation_free ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/skeleton.rs (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-target-v3impl1/x86_64-unknown-linux-gnu/debug/deps/skeleton-38af56e982cf74aa)
+
+running 10 tests
+test stale_catalogue_size_is_22_rows ... ok
+test commit_classes_are_total_over_12_operations ... ok
+test live_error_classification_is_total_over_40_variants ... ok
+test registry_reseed_via_configuration_seed ... ok
+test object_registry_unknown_and_duplicate_via_public_api ... ok
+test transport_binding_is_in_process_only ... ok
+test retired_mappings_never_resurrect ... ok
+test end_to_end_id_mapping_workflow ... ok
+test harness_snapshot_is_operational_and_deterministic ... ok
+test fd_capacity_boundary_via_public_api ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+   Doc-tests veridian_vfs_adapter
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s

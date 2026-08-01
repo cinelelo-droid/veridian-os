@@ -430,6 +430,7 @@ version = "0.1.0"
 name = "veridian-vfs-adapter"
 version = "0.1.0"
 dependencies = [
+ "veridian-fault-injection",
  "veridian-validation-core",
  "veridian-vfs-proto",
 ]

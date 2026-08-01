@@ -336,6 +336,34 @@ impl D4IdsRegistry {
         Ok(live)
     }
 
+    /// D4-IF-004 reverse resolution used by idempotent terminal replay
+    /// (ClaimDelivery replay path): locate the model handle key currently
+    /// bound to a live handle value, when one exists. The lookup is an
+    /// authoritative registry scan between distinct newtypes (VAL-INV-036);
+    /// ascending key order makes it deterministic.
+    pub fn resolve_handle_key(&self, live: VfsHandle) -> Option<ModelHandleKey> {
+        self.handles
+            .iter()
+            .find_map(|(key, value)| (*value == live).then_some(*key))
+    }
+
+    /// The first model handle key not currently bound anywhere in the
+    /// registry (deterministic ascending scan from 1). Handle keys are
+    /// registry-global identities; claim allocation uses this to bind the
+    /// freshly claimed live handle under a fresh key.
+    pub fn first_free_handle_key(&self) -> ModelHandleKey {
+        let mut raw = 1u64;
+        loop {
+            let candidate = ModelHandleKey::new(raw);
+            if !self.handles.contains_key(&candidate) {
+                return candidate;
+            }
+            raw = raw
+                .checked_add(1)
+                .expect("model handle key space exhausted (scenario-bound)");
+        }
+    }
+
     /// CleanupProcess handle retirement: removes every handle owned by the
     /// pid and retires the pid's fixture reservations (D4-IF-004 retirement
     /// obligation). Retired fixture values are tombstoned for the rest of

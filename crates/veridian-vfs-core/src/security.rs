@@ -475,6 +475,8 @@ impl SecurityContextEntry {
 pub struct SecurityContextTable {
     entries: [Option<SecurityContextEntry>; VFS_MAX_SECURITY_CONTEXTS],
     next_id: u64,
+    #[cfg(feature = "validation")]
+    validation_hooks: crate::validation::ValidationHookSlot,
 }
 
 impl Default for SecurityContextTable {
@@ -489,6 +491,8 @@ impl SecurityContextTable {
         Self {
             entries: [NONE; VFS_MAX_SECURITY_CONTEXTS],
             next_id: 1,
+            #[cfg(feature = "validation")]
+            validation_hooks: None,
         }
     }
 
@@ -517,6 +521,29 @@ impl SecurityContextTable {
             .ok_or(VfsError::InternalError)?;
         let next = self.next_id.checked_add(1).ok_or(VfsError::InternalError)?;
         self.next_id = next;
+        // FP-VFS-003 (ROLLBACK-COMMIT-POINTS: the paired writes are the
+        // next-id counter advance and the slot insertion): checkpoint
+        // BETWEEN the paired writes. On injection the counter advance is
+        // undone (the id is not consumed) and the fault is surfaced
+        // before any slot write (SOP-003 / SOP-008).
+        #[cfg(feature = "validation")]
+        if crate::validation::checkpoint_slot(
+            &self.validation_hooks,
+            crate::validation::HookPoint::Fp003AfterFirstMutation(
+                crate::validation::OperationTag::SetupSecurityContext,
+            ),
+        ) == crate::validation::HookDirective::FailPreCommitRollback
+        {
+            self.next_id = id.to_raw();
+            crate::validation::observe_slot(
+                &self.validation_hooks,
+                crate::validation::HookPoint::Sop008PostTransactionRollback(
+                    crate::validation::OperationTag::SetupSecurityContext,
+                ),
+                crate::validation::ObservationPayload::None,
+            );
+            return Err(VfsError::InternalError);
+        }
         if privately_owned {
             self.entries[idx] = Some(SecurityContextEntry::new_private(id, credentials));
         } else {
@@ -543,6 +570,13 @@ impl SecurityContextTable {
         credentials: VfsCredentials,
     ) -> VfsResult<SecurityContextId> {
         self.create_context(credentials, true)
+    }
+
+    /// Install the validation hook carrier (feature-gated; propagated by
+    /// `VfsServer::set_validation_hooks`).
+    #[cfg(feature = "validation")]
+    pub fn set_validation_hooks(&mut self, hooks: crate::validation::ValidationHookSlot) {
+        self.validation_hooks = hooks;
     }
 
     /// Update the credentials of an existing context.
