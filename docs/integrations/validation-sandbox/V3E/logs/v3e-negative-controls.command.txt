@@ -1,0 +1,1 @@
+PYTHONDONTWRITEBYTECODE=1 python3 tools/run-d4-negative-controls.py

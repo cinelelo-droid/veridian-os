@@ -1,0 +1,26 @@
+PASS swap-header-column: expected V3E-C02 exit=1 failed=V3E-C02;V3E-C03;V3E-C05;V3E-C13
+PASS blank-required-field: expected V3E-C03 exit=1 failed=V3E-C03;V3E-C17
+PASS duplicate-mapping-key: expected V3E-C04 exit=1 failed=V3E-C04;V3E-C07;V3E-C08
+PASS outside-enum-domain: expected V3E-C05 exit=1 failed=V3E-C05
+PASS broken-key-pattern: expected V3E-C06 exit=1 failed=V3E-C06;V3E-C08;V3E-C12
+PASS ghost-row-addition: expected V3E-C07 exit=1 failed=V3E-C07;V3E-C10;V3E-C12
+PASS rule-row-removal: expected V3E-C07 exit=1 failed=V3E-C07
+PASS canonical-order-broken: expected V3E-C08 exit=1 failed=V3E-C08
+PASS schema-corruption: expected V3E-C01 exit=1 failed=V3E-C01;V3E-C02;V3E-C03;V3E-C04;V3E-C05;V3E-C06;V3E-C07;V3E-C08;V3E-C09;V3E-C10;V3E-C11;V3E-C13;V3E-C14;V3E-C15;V3E-C16
+PASS schema-noncanonical-bytes: expected V3E-C09 exit=1 failed=V3E-C09
+PASS drop-coverage-row: expected V3E-C10 exit=1 failed=V3E-C07;V3E-C10;V3E-C12
+PASS numeric-cast-injection: expected V3E-C11 exit=1 failed=V3E-C11
+PASS positional-index-substitution: expected V3E-C11 exit=1 failed=V3E-C11
+PASS dangling-agr-ref: expected V3E-C12 exit=1 failed=V3E-C05;V3E-C11;V3E-C12
+PASS orphan-shm-row: expected V3E-C12 exit=1 failed=V3E-C12
+PASS fake-error-discriminant: expected V3E-C13 exit=1 failed=V3E-C13
+PASS ghost-error-variant: expected V3E-C13 exit=1 failed=V3E-C05;V3E-C13
+PASS counter-without-agr: expected V3E-C14 exit=1 failed=V3E-C10;V3E-C14
+PASS interface-v3c-misalignment: expected V3E-C15 exit=1 failed=V3E-C15
+PASS fake-l1-authority: expected V3E-C16 exit=1 failed=V3E-C16
+PASS l2-live-span-claim: expected V3E-C16 exit=1 failed=V3E-C16
+PASS nondeterministic-token: expected V3E-C17 exit=1 failed=V3E-C17
+PASS implementation-injection: expected V3E-C18 exit=1 failed=V3E-C18
+PASS pycache-injection: expected V3E-C19 exit=1 failed=V3E-C19
+PASS premature-d4-complete: expected V3E-C20 exit=1 failed=V3E-C19;V3E-C20
+NEGATIVE-CONTROL RESULT: 25/25 rejected-as-expected, failures=0

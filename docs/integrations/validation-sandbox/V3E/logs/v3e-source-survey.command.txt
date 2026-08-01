@@ -1,0 +1,1 @@
+PYTHONDONTWRITEBYTECODE=1 python3 tools/survey-d4-sources.py

@@ -1,0 +1,3 @@
+SURVEY PASS files=17 id_types=15 counters=9 capacities=10 error_variants=40
+  pinned commit: 7d459be6b6fc12d21cf55dab697d3dff1cd805b2
+  id types: DelegationId;DriverHandle;FileDescriptor;FsDriverId;GroupId;HandleDeliveryId;MountId;NamespaceId;PathId;PrincipalId;ProcessId;SecurityContextId;SecurityEpoch;VfsHandle;request_id

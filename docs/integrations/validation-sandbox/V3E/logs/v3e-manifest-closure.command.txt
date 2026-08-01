@@ -1,0 +1,1 @@
+PYTHONDONTWRITEBYTECODE=1 python3 tools/build-d4-closeout.py && PYTHONDONTWRITEBYTECODE=1 python3 tools/verify-d4-contract.py && PYTHONDONTWRITEBYTECODE=1 python3 tools/build-d4-manifests.py

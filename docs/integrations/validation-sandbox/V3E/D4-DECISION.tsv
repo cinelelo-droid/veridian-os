@@ -1,5 +1,5 @@
 decision_id	decision	value	status	basis
-D4-contract-definition	D4 deterministic model/live id-mapping contract	INCOMPLETE	PENDING	awaiting verifier-gated closeout evidence
+D4-contract-definition	D4 deterministic model/live id-mapping contract	CONTRACT-COMPLETE	PASS	V3E complete positive verifier 20/20 PASS (V3E-C01..C20 in one invocation); authentic negative matrix 25/25 rejected with expected gates; all 16 ID classes across the 5 named live source files covered; V3C D4-REQUIRED-ID-INTERFACE alignment byte-verbatim; VAL-INV-036 cast and positional-index prohibition enforced
 D4-implementation	D4 id-mapping implementation	NOT AUTHORIZED	PASS	this phase defines the contract only; no Rust id-mapping code
 Plane-B	Validation Plane B	BLOCKED	BLOCKED	VAL-INV-005: Plane B unblocks only on D1+D2+D3+D4 PASS
 V3-implementation	Validation V3 implementation	NOT AUTHORIZED	PASS	no implementation is authorized by contract definition
