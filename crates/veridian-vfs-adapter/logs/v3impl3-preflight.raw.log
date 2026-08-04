@@ -1,0 +1,7 @@
+ M Cargo.lock
+ M crates/veridian-vfs-adapter/Cargo.toml
+?? crates/veridian-vfs-adapter/tests/differential.rs
+238fa22ed280ae7bddeff6fe9f539432f932dce4
+validation-v3-impl-stage3
+238fa22 feat(validation): wire RealVfsAdapter operational dispatch and VFS instrumentation hooks
+d3d6161 feat(validation): implement RealVfsAdapter D3/D4 interface skeleton

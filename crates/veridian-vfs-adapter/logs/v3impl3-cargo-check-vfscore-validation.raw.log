@@ -1,0 +1,4 @@
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-worktree/crates/microtensor-core/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-worktree/Cargo.toml
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.96s

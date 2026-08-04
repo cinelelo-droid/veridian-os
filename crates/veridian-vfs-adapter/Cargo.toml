@@ -16,3 +16,12 @@ license = "MIT OR Apache-2.0"
 veridian-validation-core = { path = "../veridian-validation-core" }
 veridian-vfs-proto = { path = "../veridian-vfs-core", features = ["validation"] }
 veridian-fault-injection = { path = "../veridian-fault-injection" }
+
+# Phase 3 (live model generation & metamorphic suites) test-only
+# dependencies. Dev-dependency scope only: the canonical VFS core crate
+# never inherits them in production builds (VAL-INV-010), and the adapter
+# library surface remains `no_std` + `forbid(unsafe_code)` — these are
+# linked exclusively into the integration test binaries.
+[dev-dependencies]
+veridian-state-machine = { path = "../veridian-state-machine" }
+proptest = "1"

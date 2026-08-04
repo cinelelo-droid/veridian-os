@@ -1,0 +1,11 @@
+{
+  "cargo": "cargo 1.99.0-nightly (7c83d4cc0 2026-07-29)",
+  "environment_keys": [
+    "PATH"
+  ],
+  "git": "git version 2.53.0",
+  "platform": "Linux-6.18.33.2-microsoft-standard-WSL2-x86_64-with-glibc2.43",
+  "python": "3.14.4 (main, Jun 18 2026, 14:25:02) [GCC 15.2.0]",
+  "rustc": "rustc 1.99.0-nightly (11177f223 2026-08-02)",
+  "utc": "2026-08-04T20:07:21.180484+00:00"
+}
