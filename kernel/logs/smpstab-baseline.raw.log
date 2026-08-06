@@ -1,0 +1,25 @@
+=== git status ===
+?? .claude/
+?? PLAN.md
+?? REVIEW.md
+?? kernel/logs/v3impl4-baseline-smp-timeout.kernel.bin
+=== HEAD ===
+8ed0042bb2236f4f323026173c574d2a62dbdcc2
+=== branch ===
+validation-v3-kernel-integration
+=== git log -3 ===
+8ed0042 test(kernel): integrate RealVfsAdapter harness into Ring 0 test suite
+163ae45 test(kernel): evidence feature-gated compile and scoped fmt checks
+5a20c12 test(kernel): add feature-gated Ring 0 RealVfsAdapter smoke module
+=== rustc ===
+rustc 1.99.0-nightly (11177f223 2026-08-02)
+=== cargo ===
+cargo 1.99.0-nightly (7c83d4cc0 2026-07-29)
+=== qemu ===
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.1)
+=== kvm ===
+660 root:kvm
+=== cpu virt ===
+     12 svm
+=== cargo fuzz ===
+cargo-fuzz 0.13.2
