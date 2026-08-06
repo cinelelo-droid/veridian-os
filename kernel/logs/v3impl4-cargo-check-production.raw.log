@@ -1,19 +1,7 @@
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-worktree/crates/microtensor-core/Cargo.toml
 workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-worktree/Cargo.toml
-   Compiling compiler_builtins v0.1.160 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
-   Compiling core v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
-   Compiling heapless v0.8.0
-   Compiling veridian-kernel v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-worktree/kernel)
-   Compiling alloc v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
-    Checking scopeguard v1.2.0
-    Checking byteorder v1.5.0
-    Checking stable_deref_trait v1.2.1
-    Checking log v0.4.29
-    Checking veridian-shared v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-worktree/shared)
-    Checking lock_api v0.4.14
-    Checking hash32 v0.3.1
-    Checking spin v0.9.8
+    Checking veridian-kernel v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-worktree/kernel)
 warning: unnecessary `unsafe` block
    --> kernel/src/serial.rs:160:9
     |
@@ -182,17 +170,17 @@ warning: unused variable: `caller_idx`
      |     ^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_caller_idx`
 
 warning: function `ipc_self_test` is never used
-   --> kernel/src/main.rs:992:4
-    |
-992 | fn ipc_self_test() {
-    |    ^^^^^^^^^^^^^
-    |
-    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+    --> kernel/src/main.rs:1001:4
+     |
+1001 | fn ipc_self_test() {
+     |    ^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 warning: function `timer_verification` is never used
-    --> kernel/src/main.rs:1122:4
+    --> kernel/src/main.rs:1131:4
      |
-1122 | fn timer_verification() {}
+1131 | fn timer_verification() {}
      |    ^^^^^^^^^^^^^^^^^^
 
 warning: type alias `IntCtrl` is never used
@@ -1443,4 +1431,4 @@ warning: method `configure_kernel` is never used
     |            ^^^^^^^^^^^^^^^^
 
 warning: `veridian-kernel` (bin "veridian-kernel") generated 153 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 4 suggestions)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 15.10s
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.45s

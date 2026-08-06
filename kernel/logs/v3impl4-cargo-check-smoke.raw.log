@@ -1,22 +1,27 @@
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
 package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-worktree/crates/microtensor-core/Cargo.toml
 workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-worktree/Cargo.toml
-   Compiling compiler_builtins v0.1.160 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
-   Compiling veridian-kernel v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-worktree/kernel)
-   Compiling heapless v0.8.0
-   Compiling alloc v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
-    Checking byteorder v1.5.0
-    Checking veridian-validation-core v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-worktree/crates/veridian-validation-core)
-    Checking scopeguard v1.2.0
-    Checking stable_deref_trait v1.2.1
-    Checking veridian-vfs-proto v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-worktree/crates/veridian-vfs-core)
-    Checking log v0.4.29
-    Checking veridian-shared v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-worktree/shared)
-    Checking lock_api v0.4.14
-    Checking hash32 v0.3.1
-    Checking veridian-fault-injection v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-worktree/crates/veridian-fault-injection)
-    Checking spin v0.9.8
-    Checking veridian-vfs-adapter v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-worktree/crates/veridian-vfs-adapter)
+warning: unreachable statement
+   --> kernel/src/framebuffer.rs:327:23
+    |
+327 |       ($($arg:tt)*) => {{
+    |  _______________________^
+328 | |         $crate::serial_print!($($arg)*);
+329 | |         $crate::fb_print!($($arg)*);
+330 | |     }};
+    | |_____^ unreachable statement
+    |
+   ::: kernel/src/main.rs:769:9
+    |
+769 |           arch::x86_64::interrupts::halt_loop();
+    |           ------------------------------------- any code following this expression is unreachable
+...
+773 |       kprintln!("[KERN] Testing breakpoint exception (int3)...");
+    |       ---------------------------------------------------------- in this macro invocation
+    |
+    = note: `#[warn(unreachable_code)]` (part of `#[warn(unused)]`) on by default
+    = note: this warning originates in the macro `$crate::kprint` which comes from the expansion of the macro `kprintln` (in Nightly builds, run with -Z macro-backtrace for more info)
+
 warning: unnecessary `unsafe` block
    --> kernel/src/serial.rs:160:9
     |
@@ -185,17 +190,17 @@ warning: unused variable: `caller_idx`
      |     ^^^^^^^^^^ help: if this is intentional, prefix it with an underscore: `_caller_idx`
 
 warning: function `ipc_self_test` is never used
-   --> kernel/src/main.rs:992:4
-    |
-992 | fn ipc_self_test() {
-    |    ^^^^^^^^^^^^^
-    |
-    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+    --> kernel/src/main.rs:1001:4
+     |
+1001 | fn ipc_self_test() {
+     |    ^^^^^^^^^^^^^
+     |
+     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 warning: function `timer_verification` is never used
-    --> kernel/src/main.rs:1122:4
+    --> kernel/src/main.rs:1131:4
      |
-1122 | fn timer_verification() {}
+1131 | fn timer_verification() {}
      |    ^^^^^^^^^^^^^^^^^^
 
 warning: type alias `IntCtrl` is never used
@@ -1445,5 +1450,5 @@ warning: method `configure_kernel` is never used
 358 |     pub fn configure_kernel(&mut self, entry: u64, stack_top: u64, vspace: PhysAddr) {
     |            ^^^^^^^^^^^^^^^^
 
-warning: `veridian-kernel` (bin "veridian-kernel") generated 153 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 4 suggestions)
-    Finished `dev` profile [unoptimized + debuginfo] target(s) in 8.63s
+warning: `veridian-kernel` (bin "veridian-kernel") generated 154 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 4 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.56s

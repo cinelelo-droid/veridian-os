@@ -754,6 +754,21 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
     kprintln!("[KERN] Initializing architecture layer...");
     <crate::arch::CurrentArch as crate::arch::ArchLayer>::init_bsp();
 
+    // ── Validation V3 Phase 4: Ring 0 VFS validation harness ─────────
+    // Validation boot mode: at the earliest pre-SMP init point (after
+    // architecture init, so the serial console, panic handler and the
+    // feature-gated bump allocator are all ready) runs the Ring 0
+    // RealVfsAdapter smoke test. On PASS it prints a deterministic
+    // marker and halts, so the serial log ends cleanly. Compiled ONLY
+    // under `vfs-validation-smoke`; production kernels contain none of
+    // this path (VAL-INV-010 zero-overhead).
+    #[cfg(feature = "vfs-validation-smoke")]
+    {
+        validation::kernel_vfs_validation_smoke_test();
+        crate::serial_println!("[VALIDATION-V3] validation smoke suite complete; halting kernel");
+        arch::x86_64::interrupts::halt_loop();
+    }
+
     // ── Phase 6: Verify interrupt handling with int3 ───────────────────
     kprintln!("[KERN] Testing breakpoint exception (int3)...");
     unsafe {
@@ -896,12 +911,6 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
 
     // ── Phase 12: IPC Self-Test ──────────────────────────────────────
     run_bringup_self_tests();
-
-    // ── Validation V3 Phase 4: Ring 0 VFS validation harness ─────────
-    // Compiled only under `vfs-validation-smoke`; the production boot
-    // path contains none of this code (VAL-INV-010 zero-overhead).
-    #[cfg(feature = "vfs-validation-smoke")]
-    validation::kernel_vfs_validation_smoke_test();
 
     // ── Boot complete ─────────────────────────────────────────────────
     kprintln!();

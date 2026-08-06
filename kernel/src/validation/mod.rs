@@ -269,7 +269,7 @@ extern "C" fn smoke_body() {
         VALIDATION_ALLOCATOR.high_water(),
         VALIDATION_HEAP_BYTES
     );
-    crate::serial_println!("[VALIDATION] kernel_vfs_validation_smoke_test PASS");
+    crate::serial_println!("[VALIDATION-V3] kernel_vfs_validation_smoke_test: PASS");
 }
 
 /// Ring 0 entry point (invoked from the boot path; compiled only under

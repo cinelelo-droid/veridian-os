@@ -1,0 +1,2 @@
+CARGO_TARGET_DIR=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-target-v3impl4 bash tools/run-r02bi3af-kvm.sh --features vfs-validation-smoke --run-root /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-run-v3impl4 --log /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-worktree/kernel/logs/v3impl4-qemu-boot.serial.log --timeout 120 --smp 1 --skip-build
+# expected exit 124 (timeout after validation-mode halt); semantic gate is v3impl4-log-verify

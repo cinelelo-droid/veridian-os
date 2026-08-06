@@ -1,0 +1,9 @@
+timestamp_start=2026-08-06T16:56:43+01:00
+features=vfs-validation-smoke
+smp=1
+timeout_s=120
+command=qemu-system-x86_64 -accel kvm -cpu host,migratable=off -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-run-v3impl4/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-validation-plane-b-rb1-run-v3impl4/ovmf/OVMF_VARS-r02bi3af.fd -display none
+timestamp_end=2026-08-06T16:58:43+01:00
+exit_status=124
+timeout_status=timed_out
+log_sha256=eacd17fa1c5811f73f4ead959c2784102058d4c5a4fc2d05a89f040fce05a875

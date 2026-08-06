@@ -1,0 +1,98 @@
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;042;160t[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001HBdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+[ INFO]: bootloader/src/main.rs@044: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader/src/main.rs@047: [BOOT] Loading kernel...
+[ INFO]: bootloader/src/main.rs@050: [BOOT] Kernel loaded: 5168640 bytes
+[ INFO]: bootloader/src/main.rs@057: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader/src/main.rs@062: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader/src/main.rs@072: [BOOT] Loading initrd...
+[ INFO]: bootloader/src/main.rs@083: [BOOT] Initrd loaded: 4892792 bytes at phys 0xd1c9000
+[ INFO]: bootloader/src/main.rs@091: [BOOT] Loading initramfs...
+[ INFO]: bootloader/src/main.rs@102: [BOOT] Initramfs loaded: 15841280 bytes at phys 0xafd2000
+[ INFO]: bootloader/src/main.rs@116: [BOOT] ACPI RSDP found at 0xfb7e000
+[ INFO]: bootloader/src/main.rs@126: [BOOT] Kernel stack: 0xc26d000-0xc2ad000
+[ INFO]: bootloader/src/main.rs@129: [BOOT] Setting up page tables...
+[ INFO]: bootloader/src/main.rs@132: [BOOT] PML4 at 0xea6f000
+[ INFO]: bootloader/src/main.rs@159: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1280x800 @ 0x80000000 (stride=1280, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 129 entries
+[KERN] Total usable RAM: 163 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff80001d57
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0xea6f000
+[MM] Total physical address space: 1024 MiB
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] kernel start phys: 0x200000, end phys: 0x2731000
+[PMM init] region: 0x0 - 0x87000
+[PMM init] region: 0x88000 - 0xa0000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x814000
+[PMM init] region: 0x1780000 - 0xafd2000
+[PMM init] region: 0xbf0e000 - 0xc26d000
+[PMM init] region: 0xe045000 - 0xe06b000
+[PMM init] region: 0xfe00000 - 0xfe6f000
+[PMM init] region: 0xfec5000 - 0xfec6000
+[KERN] PMM: 36246 frames available (141 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 36246 frames (141 MiB)
+[PMM]   Free:  36238 frames (141 MiB)
+[PMM]   Used:  8 frames (32 KiB)
+[PMM]   Color 0 Order 1: 5 blocks × 8 KiB = 40 KiB
+[PMM]   Color 0 Order 2: 3 blocks × 16 KiB = 48 KiB
+[PMM]   Color 0 Order 3: 5 blocks × 32 KiB = 160 KiB
+[PMM]   Color 0 Order 4: 3 blocks × 64 KiB = 192 KiB
+[PMM]   Color 0 Order 5: 3 blocks × 128 KiB = 384 KiB
+[PMM]   Color 0 Order 6: 5 blocks × 256 KiB = 1280 KiB
+[PMM]   Color 0 Order 7: 3 blocks × 512 KiB = 1536 KiB
+[PMM]   Color 0 Order 8: 2 blocks × 1024 KiB = 2048 KiB
+[PMM]   Color 0 Order 9: 2 blocks × 2048 KiB = 4096 KiB
+[PMM]   Color 0 Order 10: 33 blocks × 4096 KiB = 135168 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0xafc0000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x200000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0x2732000
+[CAP] Initializing capability system...
+[CAP] CDT initialized (2048 slots)
+[SCHED] Initializing scheduler...
+[SCHED] Initialized heapless scheduler on BSP
+[SCHED] Scheduler initialized with boot/idle thread
+[KERN] Legacy 8259 PIC disabled
+[TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
+[SMP] LAPIC Timer calibrated: 626228 ticks per 10ms
+[KERN] Local APIC Timer configured on BSP
+[KERN] I/O APIC IRQ routing configured
+[SMP] Booting AP Core 1...
+[SMP] ERROR: Timeout booting AP Core 1! Diagnostic flag: 0
+
+╔══════════════════════════════════════════════════╗
+║            KERNEL PANIC                          ║
+╠══════════════════════════════════════════════════╣
+║ Location: kernel/src/arch/x86_64/smp.rs:1210: 13
+║ Message:  [SMP] post-INIT AP timeout is terminal
+╚══════════════════════════════════════════════════╝
+
+[FATAL] System halted. Reset required.

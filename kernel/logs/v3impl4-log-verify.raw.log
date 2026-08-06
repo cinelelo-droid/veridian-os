@@ -1,0 +1,7 @@
+[VALIDATION] VFS validation smoke (vfs-validation-smoke feature)
+[VALIDATION] kernel_vfs_validation_smoke_test: begin
+[VALIDATION] RealVfsAdapter footprint: 596648 bytes; VfsScenarioHarness footprint: 596648 bytes
+[VALIDATION] deterministic lifecycle (6 steps) completed without panic
+[VALIDATION] heap high-water mark: 147168 / 16777216 bytes
+[VALIDATION-V3] kernel_vfs_validation_smoke_test: PASS
+VERIFY_OK
