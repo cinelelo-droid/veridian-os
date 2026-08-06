@@ -627,6 +627,9 @@ dependencies = [
  "log",
  "spin",
  "veridian-shared",
+ "veridian-validation-core",
+ "veridian-vfs-adapter",
+ "veridian-vfs-proto",
 ]
 
 [[package]]

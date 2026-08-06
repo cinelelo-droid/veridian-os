@@ -1,0 +1,29 @@
+ M Cargo.lock
+ M kernel/Cargo.toml
+ M kernel/src/main.rs
+?? .claude/
+?? PLAN.md
+?? REVIEW.md
+?? kernel/logs/
+?? kernel/src/validation/
+66d6a51c190bfeab125bba29ad5474634e443915
+validation-v3-kernel-integration
+66d6a51 test(validation): implement V3 live model state machine and metamorphic test suites
+238fa22 feat(validation): wire RealVfsAdapter operational dispatch and VFS instrumentation hooks
+ Cargo.lock         |  3 +++
+ kernel/Cargo.toml  | 18 ++++++++++++++++++
+ kernel/src/main.rs | 25 ++++++++++++++++---------
+ 3 files changed, 37 insertions(+), 9 deletions(-)
+96d1ae20e2b4e4ad1f061628efc5617e699545da9887fb6aee5016c16368af95  kernel/src/validation/mod.rs
+7cdc879e4ae8292dc7ce04cde0b7577109e455b26b57678a0192bd88656c5895  kernel/Cargo.toml
+33426861917fce7280da97d8f576a0c6b361f98a3be4a0a55a2ad716bcea4c3b  kernel/src/main.rs
+c98e848f141102b62a8200c40815869a9d8e21b33ec74149e1f8bf9719916a3a  Cargo.lock
+rustc 1.99.0-nightly (11177f223 2026-08-02)
+cargo 1.99.0-nightly (7c83d4cc0 2026-07-29)
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.1)
+660 root:kvm
+     12 svm
+thumbv7em-none-eabi
+x86_64-unknown-linux-gnu
+x86_64-unknown-none
+x86_64-unknown-uefi

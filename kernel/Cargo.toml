@@ -94,9 +94,27 @@ hypervisor-smoke = ["hypervisor"]
 hypervisor-linux-smoke = ["hypervisor"]
 linux-guest-debug = ["hypervisor-linux-smoke"]
 linux-guest-embedded-payload = ["hypervisor-linux-smoke"]
+# Validation V3 Phase 4 (VAL-INV-010): Ring 0 smoke deployment of the
+# fully instrumented RealVfsAdapter harness. Off by default: a
+# production kernel selects no validation features, never links the
+# validation adapter, and keeps the canonical VFS feature-less — zero
+# code or memory overhead outside the explicit validation test mode.
+vfs-validation-smoke = [
+    "dep:veridian-vfs-adapter",
+    "dep:veridian-validation-core",
+    "dep:veridian-vfs-proto",
+]
 
 [dependencies]
 veridian-shared = { path = "../shared" }
 spin = "0.9"
 log = "0.4"
 heapless = { version = "0.8", default-features = false }
+# Validation V3 Phase 4: optional Ring 0 test-harness wiring, enabled
+# exclusively by the `vfs-validation-smoke` feature (VAL-INV-010).
+# `veridian-vfs-adapter` carries the harness; the two type-provider
+# crates name the Generic Foundation SUT trait and the deterministic
+# identity types the harness contract requires.
+veridian-vfs-adapter = { path = "../crates/veridian-vfs-adapter", optional = true }
+veridian-validation-core = { path = "../crates/veridian-validation-core", optional = true }
+veridian-vfs-proto = { path = "../crates/veridian-vfs-core", optional = true }
