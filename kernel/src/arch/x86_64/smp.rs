@@ -8,6 +8,10 @@
 use crate::arch::x86_64::bootstrap_deadline::{BootstrapClock, BootstrapDuration, ClockError};
 #[cfg(feature = "r02b-i2-bootstrap-slot")]
 use crate::arch::x86_64::bootstrap_slot::{AP_BOOTSTRAP_CONTROL, ApBootstrapState};
+#[cfg(feature = "r02b-i3ar2-linearizable")]
+use crate::arch::x86_64::bootstrap_slot::{
+    AP_BOOTSTRAP_CONTROL_R2, ApBootState, DeadlineArbitration, OnlineCommitOutcome,
+};
 #[cfg(feature = "r02b-i1-logical-topology")]
 use crate::arch::x86_64::smp_bootstrap_model::{FrozenCpuTopology, ModelError};
 #[cfg(feature = "r02b-i1-logical-topology")]
@@ -226,6 +230,9 @@ const AP_PER_CPU_TIMEOUT: BootstrapDuration = BootstrapDuration::from_micros(250
 const AP_SCHEDULER_TIMEOUT: BootstrapDuration = BootstrapDuration::from_micros(250_000);
 #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
 const AP_ONLINE_TIMEOUT: BootstrapDuration = BootstrapDuration::from_micros(250_000);
+// R2 final target is OnlineAuthorized; duration is unchanged (250 ms, no increase).
+#[cfg(feature = "r02b-i3ar2-linearizable")]
+const AP_AUTHORIZE_TIMEOUT: BootstrapDuration = BootstrapDuration::from_micros(250_000);
 
 // Clock selection is only linked when I.3A deadlines are enabled. Gating these
 // stubs keeps F.0-only feature builds free of BootstrapClock references.
@@ -785,6 +792,10 @@ pub fn lapic_set_oneshot(micros: u64) {
 }
 
 /// Send Init and Startup IPIs to boot secondary cores sequentially.
+/// Legacy (non-R2) BSP AP boot path. Under the R2 feature this twin is compiled
+/// out and the R2 `boot_aps` (the linearizable epoch-state CAS path) runs
+/// instead. This function is byte-identical to the pre-R2 code.
+#[cfg(not(feature = "r02b-i3ar2-linearizable"))]
 pub fn boot_aps() {
     #[cfg(feature = "r02b-i3a-bootstrap-deadline")]
     let bootstrap_clock = match select_bootstrap_clock() {
@@ -1238,6 +1249,489 @@ pub fn boot_aps() {
         );
         crate::serial_println!("[R02BILC] selected-target protocol passed");
     }
+}
+
+// ---------------------------------------------------------------------------
+// R0.2B-I.3A-R2: linearizable BSP AP boot path.
+//
+// The R2 authority is `AP_BOOTSTRAP_CONTROL_R2` (single epoch-state CAS word).
+// The dense legacy compatibility list is retained — I.3B is out of scope; R2
+// only makes post-INIT admission linearizable. All effective work (polling,
+// deadline arithmetic, arbitration, CAS, effects) is serial-free; every
+// `serial_println!` below is post-decision.
+// ---------------------------------------------------------------------------
+
+/// Per-attempt fixed-size BSP diagnostic. Populated with zero serial I/O and
+/// printed only after `OnlineCommitted` or terminal.
+#[cfg(feature = "r02b-i3ar2-linearizable")]
+#[derive(Clone, Copy)]
+struct R2AttemptDiag {
+    frequency_hz: u64,
+    attempt_epoch: u64,
+    logical_id: u8,
+    apic_id: u32,
+    stages: [R2DiagStage; 5],
+    last_word: u64,
+    arbitration: R2DiagArbitration,
+    final_progress: ApBootState,
+}
+
+#[cfg(feature = "r02b-i3ar2-linearizable")]
+#[derive(Clone, Copy)]
+struct R2DiagStage {
+    name: &'static str,
+    start_tsc: u64,
+    deadline_tsc: u64,
+    final_tsc: u64,
+    duration_us: u64,
+    reached: bool,
+}
+
+#[cfg(feature = "r02b-i3ar2-linearizable")]
+#[derive(Clone, Copy, Debug)]
+enum R2DiagArbitration {
+    None,
+    TargetWon { observed: ApBootState },
+    TimeoutWon { previous: ApBootState },
+    AlreadyTerminal { state: ApBootState },
+    StaleEpoch,
+    WrongState { observed: ApBootState },
+}
+
+#[cfg(feature = "r02b-i3ar2-linearizable")]
+impl R2DiagArbitration {
+    fn from_deadline(arbitration: DeadlineArbitration) -> Self {
+        match arbitration {
+            DeadlineArbitration::TargetWon { observed } => Self::TargetWon { observed },
+            DeadlineArbitration::TimeoutWon { previous } => Self::TimeoutWon { previous },
+            DeadlineArbitration::AlreadyTerminal { state } => Self::AlreadyTerminal { state },
+            DeadlineArbitration::StaleEpoch => Self::StaleEpoch,
+            DeadlineArbitration::WrongState { observed } => Self::WrongState { observed },
+        }
+    }
+}
+
+#[cfg(feature = "r02b-i3ar2-linearizable")]
+impl R2AttemptDiag {
+    fn new(frequency_hz: u64, attempt_epoch: u64, logical_id: u8, apic_id: u32) -> Self {
+        const EMPTY: R2DiagStage = R2DiagStage {
+            name: "",
+            start_tsc: 0,
+            deadline_tsc: 0,
+            final_tsc: 0,
+            duration_us: 0,
+            reached: false,
+        };
+        Self {
+            frequency_hz,
+            attempt_epoch,
+            logical_id,
+            apic_id,
+            stages: [EMPTY; 5],
+            last_word: 0,
+            arbitration: R2DiagArbitration::None,
+            final_progress: ApBootState::Empty,
+        }
+    }
+
+    fn begin_stage(
+        &mut self,
+        index: usize,
+        name: &'static str,
+        start_tsc: u64,
+        deadline_tsc: u64,
+        duration_us: u64,
+    ) {
+        self.stages[index] = R2DiagStage {
+            name,
+            start_tsc,
+            deadline_tsc,
+            final_tsc: 0,
+            duration_us,
+            reached: false,
+        };
+    }
+
+    fn end_stage(&mut self, index: usize, final_tsc: u64) {
+        self.stages[index].final_tsc = final_tsc;
+    }
+
+    fn print(&self) {
+        crate::serial_println!(
+            "[R02BI3AR2] attempt diag frequency_hz={} logical_id={} apic_id={} attempt_epoch={} last_word={:#018x} final_progress={:?} arbitration={:?}",
+            self.frequency_hz,
+            self.logical_id,
+            self.apic_id,
+            self.attempt_epoch,
+            self.last_word,
+            self.final_progress,
+            self.arbitration
+        );
+        for stage in &self.stages {
+            crate::serial_println!(
+                "[R02BI3AR2] attempt diag stage={} start_tsc={} deadline_tsc={} final_tsc={} duration_us={} reached={}",
+                stage.name,
+                stage.start_tsc,
+                stage.deadline_tsc,
+                stage.final_tsc,
+                stage.duration_us,
+                stage.reached
+            );
+        }
+    }
+}
+
+/// R2 (r02b-i3ar2-linearizable) BSP AP boot path. Uses [`AP_BOOTSTRAP_CONTROL_R2`]
+/// (prepare/advance/observe/reuse) and the same five stage durations as the
+/// legacy path, with the final target changed from `Online` to `OnlineAuthorized`
+/// (no duration is increased). Stage waits are pure `spin_loop` polling on
+/// Acquire word loads until expired or `>= target`; on expiry the BSP calls
+/// `arbitrate_deadline_expiry` and acts on the typed result. After the final
+/// stage the BSP runs the bounded commit chain as a helper.
+#[cfg(feature = "r02b-i3ar2-linearizable")]
+pub fn boot_aps() {
+    // R2 transitively enables r02b-i3a-bootstrap-deadline, so the clock is
+    // always available on this path.
+    let bootstrap_clock = match select_bootstrap_clock() {
+        Ok(clock) => {
+            BOOTSTRAP_DEADLINE_CLOCK_SELECTED.store(true, Ordering::Release);
+            crate::serial_println!(
+                "[R02BI3AR2] bootstrap clock selected clock={} frequency_hz={}",
+                clock.kind(),
+                clock.frequency_hz()
+            );
+            clock
+        }
+        Err(error) => {
+            crate::serial_println!(
+                "[R02BI3AR2] bootstrap clock unavailable error={:?}; BSP-only before INIT",
+                error
+            );
+            return;
+        }
+    };
+
+    // Dense 1..count compatibility list (never materialized from topology).
+    let legacy_boot_cpu_count = match r02bi1_legacy_compatibility() {
+        Ok(LegacyBootstrapCompatibility::Compatible) => {
+            let topology = r02bi1_topology()
+                .expect("compatible legacy bootstrap requires a frozen topology");
+            crate::serial_println!(
+                "[R02BI3AR2] legacy bootstrap compatibility checked compatibility=Compatible selected_mask={:#x}",
+                topology.selected_mask().bits()
+            );
+            crate::serial_println!(
+                "[R02BI3AR2] scheduler logical indexing validated selected_count={}",
+                topology.selected_count()
+            );
+            topology.selected_count() as usize
+        }
+        Ok(compatibility) => {
+            crate::serial_println!(
+                "[R02BI3AR2] legacy bootstrap compatibility checked compatibility={:?}; BSP-only",
+                compatibility
+            );
+            return;
+        }
+        Err(error) => {
+            crate::serial_println!(
+                "[R02BI3AR2] frozen topology unavailable error={:?}; BSP-only",
+                error
+            );
+            return;
+        }
+    };
+
+    // 1. Copy the 16-bit trampoline to physical 0x8000
+    let trampoline_start = ap_trampoline_start as *const ();
+    let trampoline_end = ap_trampoline_end as *const ();
+    let trampoline_src = unsafe {
+        core::slice::from_raw_parts(
+            trampoline_start.cast::<u8>(),
+            trampoline_end as usize - trampoline_start as usize,
+        )
+    };
+    let trampoline_dest = (0x8000 + DIRECT_MAP_OFFSET) as *mut u8;
+    unsafe {
+        core::ptr::copy_nonoverlapping(
+            trampoline_src.as_ptr(),
+            trampoline_dest,
+            trampoline_src.len(),
+        );
+    }
+    let payload_offset = (&raw const ap_bootstrap_payload) as usize - trampoline_start as usize;
+    let pml4: u64;
+    unsafe {
+        core::arch::asm!("mov {}, cr3", out(reg) pml4, options(nomem, nostack));
+    }
+
+    // Dense 1..count boot list (R2 never materializes targets from topology).
+    let mut boot_buf = [(0u8, 0u32); 4];
+    let mut boot_n = 0usize;
+    for cpu_id in 1..legacy_boot_cpu_count {
+        boot_buf[boot_n] = (cpu_id as u8, cpu_id as u32);
+        boot_n += 1;
+    }
+    let boot_list = &boot_buf[..boot_n];
+
+    for &(cpu_id_u8, _list_apic_id) in boot_list {
+        let cpu_id = cpu_id_u8 as usize;
+        crate::serial_println!("[SMP] Booting AP Core {}...", cpu_id);
+
+        let stack_base = unsafe { crate::sched::scheduler::get_kernel_stack_ptr(cpu_id) };
+        let stack_top = stack_base + crate::sched::scheduler::STACK_SIZE as u64;
+        let logical = crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(cpu_id as u8)
+            .expect("R2 AP slot must fit the four-CPU logical topology");
+        let topology = r02bi1_topology().expect("R2 AP boot requires frozen topology");
+        let (expected_apic_id, topology_epoch) = (
+            topology
+                .logical_to_apic(logical)
+                .expect("compatible logical AP must resolve to APIC"),
+            topology.epoch(),
+        );
+
+        // Placeholder epoch 1 is only for pre-publication validation;
+        // `prepare_and_publish` overwrites attempt_epoch with the real
+        // successor epoch before the payload is written to memory.
+        let payload = crate::arch::x86_64::bootstrap_slot::make_payload(
+            topology_epoch,
+            1,
+            logical,
+            expected_apic_id,
+            pml4,
+            stack_top,
+            ap_start_64_rust as *const () as u64,
+            stack_base,
+        );
+        let payload_ptr = (0x8000 + payload_offset + DIRECT_MAP_OFFSET as usize)
+            as *mut crate::arch::x86_64::bootstrap_slot::ApBootstrapPayload;
+
+        unsafe {
+            // SAFETY: sole serial BSP writer prior to INIT; prepare_and_publish
+            // Release-publishes the immutable payload.
+            AP_BOOTSTRAP_CONTROL_R2
+                .prepare_and_publish(payload_ptr, payload)
+                .expect("R2 bootstrap payload preflight must succeed");
+        }
+        let attempt_epoch = AP_BOOTSTRAP_CONTROL_R2.published_epoch();
+
+        let mut diag = R2AttemptDiag::new(
+            bootstrap_clock.frequency_hz(),
+            attempt_epoch.get(),
+            logical.index() as u8,
+            expected_apic_id,
+        );
+
+        // A.1 started-mask update with zero serial I/O (per-stage serial notes
+        // are suppressed in R2 hot paths; legacy keeps the note publisher).
+        #[cfg(feature = "r02a1-topology-reconcile")]
+        R02A1_STARTED_MASK.fetch_or(1u64 << logical.index(), Ordering::Release);
+
+        AP_BOOTSTRAP_CONTROL_R2
+            .advance_bsp(attempt_epoch, ApBootState::Published, ApBootState::InitSent)
+            .expect("published R2 slot must advance to INIT");
+
+        unsafe {
+            // Initialize diagnostic flag to 0, then the legacy xAPIC INIT.
+            ((0x7000 + DIRECT_MAP_OFFSET) as *mut u8).write_volatile(0);
+            lapic_write(0x310, expected_apic_id << 24);
+            lapic_write(0x300, 0x00004500);
+        }
+        wait_bootstrap_duration(bootstrap_clock, INIT_ASSERT_DURATION);
+
+        unsafe {
+            lapic_write(0x310, expected_apic_id << 24);
+            lapic_write(0x300, 0x00004600 | 0x08);
+        }
+        AP_BOOTSTRAP_CONTROL_R2
+            .advance_bsp(attempt_epoch, ApBootState::InitSent, ApBootState::SipiSent)
+            .expect("INIT R2 slot must advance to SIPI");
+        wait_bootstrap_duration(bootstrap_clock, INIT_TO_SIPI_DELAY);
+
+        unsafe {
+            lapic_write(0x310, expected_apic_id << 24);
+            lapic_write(0x300, 0x00004600 | 0x08);
+        }
+        wait_bootstrap_duration(bootstrap_clock, SIPI_TO_SECOND_SIPI_DELAY);
+
+        // Five stage waits: pure spin_loop polling on Acquire word loads until
+        // expired or >= target; on expiry arbitrate. No serial I/O in poll/CAS.
+        // Final target is OnlineAuthorized (not Online); durations unchanged.
+        let stages = [
+            (
+                ApBootState::TrampolineEntered,
+                AP_TRAMPOLINE_TIMEOUT,
+                "TrampolineEntered",
+            ),
+            (ApBootState::RustEntered, AP_RUST_ENTRY_TIMEOUT, "RustEntered"),
+            (
+                ApBootState::PerCpuInitialized,
+                AP_PER_CPU_TIMEOUT,
+                "PerCpuInitialized",
+            ),
+            (ApBootState::SchedulerReady, AP_SCHEDULER_TIMEOUT, "SchedulerReady"),
+            (
+                ApBootState::OnlineAuthorized,
+                AP_AUTHORIZE_TIMEOUT,
+                "OnlineAuthorized",
+            ),
+        ];
+
+        let mut final_target_reached = false;
+        for (stage_index, &(target, duration, name)) in stages.iter().enumerate() {
+            let deadline = bootstrap_clock
+                .deadline_after(duration)
+                .expect("validated R2 timeout must produce a deadline");
+            diag.begin_stage(
+                stage_index,
+                name,
+                deadline.start.0,
+                deadline.end.0,
+                duration.micros(),
+            );
+
+            // Pure spin_loop poll; no serial I/O in this loop.
+            let mut reached = false;
+            loop {
+                let state = AP_BOOTSTRAP_CONTROL_R2.state();
+                if state.is_terminal() {
+                    break;
+                }
+                if state.is_at_or_past(target) {
+                    reached = true;
+                    break;
+                }
+                if bootstrap_clock.expired(deadline) {
+                    break;
+                }
+                core::hint::spin_loop();
+            }
+            diag.end_stage(stage_index, bootstrap_clock.now().0);
+            diag.last_word = AP_BOOTSTRAP_CONTROL_R2.state_word().get();
+
+            if reached {
+                diag.stages[stage_index].reached = true;
+                if target == ApBootState::OnlineAuthorized {
+                    final_target_reached = true;
+                }
+                continue;
+            }
+
+            // Deadline expired (or terminal observed) before target: arbitrate.
+            let arbitration =
+                AP_BOOTSTRAP_CONTROL_R2.arbitrate_deadline_expiry(attempt_epoch, target);
+            diag.arbitration = R2DiagArbitration::from_deadline(arbitration);
+            match arbitration {
+                DeadlineArbitration::TargetWon { observed: _ } => {
+                    // The exact CAS observed the target just now; the AP won the
+                    // race against expiry. Proceed (or commit after final stage).
+                    if target == ApBootState::OnlineAuthorized {
+                        final_target_reached = true;
+                    }
+                    continue;
+                }
+                DeadlineArbitration::TimeoutWon { previous }
+                | DeadlineArbitration::AlreadyTerminal { state: previous }
+                | DeadlineArbitration::WrongState { observed: previous } => {
+                    crate::serial_println!(
+                        "[R02BI3AR2] BSP terminal arbitration won clock={} logical_id={} apic_id={} attempt_epoch={} stage={} previous={:?}",
+                        bootstrap_clock.kind(),
+                        logical.index(),
+                        expected_apic_id,
+                        attempt_epoch.get(),
+                        name,
+                        previous
+                    );
+                    diag.final_progress = AP_BOOTSTRAP_CONTROL_R2.state();
+                    diag.print();
+                    panic!("[R02BI3AR2] post-INIT deadline timeout is terminal; slot quarantined");
+                }
+                DeadlineArbitration::StaleEpoch => {
+                    crate::serial_println!(
+                        "[R02BI3AR2] BSP terminal arbitration won clock={} logical_id={} apic_id={} attempt_epoch={} stage={} prior=stale-epoch",
+                        bootstrap_clock.kind(),
+                        logical.index(),
+                        expected_apic_id,
+                        attempt_epoch.get(),
+                        name
+                    );
+                    diag.final_progress = AP_BOOTSTRAP_CONTROL_R2.state();
+                    diag.print();
+                    panic!("[R02BI3AR2] post-INIT deadline timeout is terminal; slot quarantined");
+                }
+            }
+        }
+
+        debug_assert!(final_target_reached, "R2 stage loop must end at the final target");
+
+        // Post-final-stage marks: the AP won arbitration. Complete the bounded
+        // commit chain as the BSP helper (A.1 ready+online publisher + TLB
+        // effect). No serial I/O inside the effect closures.
+        crate::serial_println!(
+            "[R02BI3AR2] AP Online arbitration won clock={} logical_id={} apic_id={} attempt_epoch={}",
+            bootstrap_clock.kind(),
+            logical.index(),
+            expected_apic_id,
+            attempt_epoch.get()
+        );
+        let publish_a1 = || {
+            #[cfg(feature = "r02a1-topology-reconcile")]
+            {
+                let bit = 1u64 << logical.index();
+                R02A1_READY_MASK.fetch_or(bit, Ordering::Release);
+                R02A1_ONLINE_MASK.fetch_or(bit, Ordering::Release);
+            }
+        };
+        let publish_tlb = || {
+            crate::mm::tlb::register_online_cpu(logical, crate::mm::vmm::active_pml4())
+                .expect("R2 AP logical ID exceeds the fixed four-CPU TLB topology");
+        };
+        let outcome = AP_BOOTSTRAP_CONTROL_R2.help_commit_chain(attempt_epoch, publish_a1, publish_tlb);
+        match outcome {
+            Ok(OnlineCommitOutcome::Committed { epoch }) => {
+                debug_assert_eq!(epoch, attempt_epoch);
+            }
+            Err(_rejected) => {
+                // A concurrent AP helper is completing the chain; the effects are
+                // idempotent, so wait for the committed word (never a terminal
+                // state here: the BSP already observed OnlineAuthorized).
+                while AP_BOOTSTRAP_CONTROL_R2.state() != ApBootState::OnlineCommitted {
+                    core::hint::spin_loop();
+                }
+            }
+        }
+        crate::serial_println!(
+            "[R02BI3AR2] Online commit completed clock={} logical_id={} apic_id={} attempt_epoch={}",
+            bootstrap_clock.kind(),
+            logical.index(),
+            expected_apic_id,
+            attempt_epoch.get()
+        );
+        crate::serial_println!(
+            "[R02BI3AR2] online mask updated clock={} logical_id={} apic_id={} attempt_epoch={}",
+            bootstrap_clock.kind(),
+            logical.index(),
+            expected_apic_id,
+            attempt_epoch.get()
+        );
+        crate::serial_println!(
+            "[R02BI3AR2] AP deadline honored clock={} logical_id={} apic_id={} attempt_epoch={} target=OnlineAuthorized",
+            bootstrap_clock.kind(),
+            logical.index(),
+            expected_apic_id,
+            attempt_epoch.get()
+        );
+        crate::serial_println!("[SMP] AP Core {} booted successfully.", cpu_id);
+        diag.final_progress = ApBootState::OnlineCommitted;
+    }
+
+    // Final online mask (success path only).
+    #[cfg(feature = "r02a1-topology-reconcile")]
+    crate::serial_println!(
+        "[R02BI3AR2] final online mask mask={:#x} expected_aps={}",
+        r02a1_masks().online,
+        boot_list.len()
+    );
 }
 
 #[cfg(feature = "r02b-i2-bootstrap-slot")]
