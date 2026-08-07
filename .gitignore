@@ -8,3 +8,6 @@ disk.img
 scratch/qemu-*.txt
 qemu_out.txt
 run_temp.ps1
+target-r2/
+# R2 evidence serial logs are tracked (they are the classification evidence).
+!kernel/logs/r02bi3ar2/**/*.log

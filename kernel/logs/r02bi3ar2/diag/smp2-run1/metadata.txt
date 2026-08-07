@@ -1,0 +1,7 @@
+backend=WSL2-KVM
+host=Linux Computador 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 GNU/Linux
+cpu_model=AMD Ryzen 5 7500F 6-Core Processor
+load_avg=0.80 0.72 0.47 1/283 10623
+smp=2
+run=1
+classification_notes=AP reaches PerCpuInitialized(diag=5) then SchedulerReady then Online; BSP 250ms deadline fires first; fail_terminal unconditional store overwrites AP Online (confirm.smp=2
