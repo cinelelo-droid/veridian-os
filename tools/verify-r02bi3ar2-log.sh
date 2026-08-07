@@ -122,7 +122,7 @@ extract_final_aps() {
 # Prints exactly one line per violation; exits 0 (no violations) or 1.
 verify_quadruple_order() {
   awk '
-    BEGIN { fail=0; expected_epoch=""; global_commit=0; n_aps=0; }
+    BEGIN { fail=0; won_count=0; commit_count=0; n_aps=0; }
     /\[R02BI3AR2\] AP Online arbitration won/ {
       id = match_id(); ep = match_epoch();
       if (id == "") { print "missing logical_id in won marker"; fail=1; next; }
@@ -130,9 +130,11 @@ verify_quadruple_order() {
       epoch_set[ep]=1;
       if (won_seen[id]) { print "duplicate/overlap won for logical_id " id; fail=1; }
       won_seen[id]=1;
-      # commit-before-next-attempt: this won must be after the previous commit
-      if (global_commit && NR < global_commit) { print "commit after next attempt (logical_id " id ")"; fail=1; }
+      # commit-before-next-attempt: before this new attempt, every prior won AP
+      # (won_count) must already have committed (commit_count).
+      if (commit_count < won_count) { print "commit after next attempt (logical_id " id ")"; fail=1; }
       next_expected[id]="commit";
+      won_count++;
       n_aps++;
     }
     /\[R02BI3AR2\] Online commit completed/ {
@@ -142,7 +144,7 @@ verify_quadruple_order() {
       if (!won_seen[id]) { print "commit without authorization (logical_id " id ")"; fail=1; }
       else if (next_expected[id] != "commit") { print "out-of-order commit (logical_id " id ")"; fail=1; }
       next_expected[id]="mask";
-      global_commit = NR;
+      commit_count++;
     }
     /\[R02BI3AR2\] online mask updated/ {
       id = match_id(); ep = match_epoch();
