@@ -1,0 +1,17 @@
+R0.2B-I.3A-R2 baseline verification at c63927e9c89fafd6459b513454129693ce4eff02
+Date: 2026-08-07T15:42:59+01:00
+
+## Toolchain
+rustc: rustc 1.99.0-nightly (11177f223 2026-08-02)
+cargo: cargo 1.99.0-nightly (7c83d4cc0 2026-07-29)
+qemu: QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.1)
+
+## Invocations (all exit 0)
+1. CARGO_TARGET_DIR=$WT/target-r2 cargo build -p veridian-kernel --target x86_64-unknown-none
+   => EXIT 0 (153 warnings, pre-existing)
+2. CARGO_TARGET_DIR=$WT/target-r2 cargo build -p veridian-kernel --target x86_64-unknown-none --features r02b-i3af-hpet-tsc-calibration
+   => EXIT 0 (174 warnings, pre-existing)
+3. (I.3A) cargo build ... --features r02b-i3a-bootstrap-deadline
+3. cargo build ... --features r02b-i3a-bootstrap-deadline => EXIT 0
+4. bash tools/test-verify-r02bi3af-log.sh => 14 passed, 0 failed
+5. host harness (r01a-host) => 187 passed; 0 failed
