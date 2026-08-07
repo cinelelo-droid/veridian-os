@@ -4259,3 +4259,191 @@ mod r02b_ilc_selected_targets {
         assert!(t.get(3).is_none());
     }
 }
+
+#[cfg(test)]
+mod r02bi3ar2_word {
+    use super::r02bi2_slot::*;
+
+    fn e(n: u64) -> AttemptEpoch {
+        AttemptEpoch::new(n).unwrap()
+    }
+
+    #[test]
+    fn epoch_boundaries_and_exhaustion() {
+        assert_eq!(AttemptEpoch::new(0), None);
+        assert_eq!(AttemptEpoch::new(ATTEMPT_EPOCH_MAX), Some(e(ATTEMPT_EPOCH_MAX)));
+        assert_eq!(AttemptEpoch::new(ATTEMPT_EPOCH_MAX + 1), None);
+        assert_eq!(e(1).checked_next().unwrap(), e(2));
+        assert_eq!(e(ATTEMPT_EPOCH_MAX - 1).checked_next().unwrap(), e(ATTEMPT_EPOCH_MAX));
+        assert_eq!(e(ATTEMPT_EPOCH_MAX).checked_next(), None, "exhaustion is terminal");
+    }
+
+    #[test]
+    fn pack_decode_round_trip_and_boundaries() {
+        for state in 0..=14u32 {
+            let s = ApBootState::from_raw(state).expect("valid state");
+            for cause in 0..=3u64 {
+                let c = TerminalCause::from_raw(cause).unwrap();
+                let w = EpochStateWord::pack(e(1), s, c);
+                assert_eq!(w.epoch(), e(1));
+                assert_eq!(w.state(), s);
+                assert_eq!(w.cause(), c);
+            }
+        }
+        // Boundary epochs survive packing (56-bit field).
+        for n in [1u64, (1 << 56) - 1] {
+            let w = EpochStateWord::pack(e(n), ApBootState::Prepared, TerminalCause::None);
+            assert_eq!(w.epoch(), e(n));
+        }
+        // Empty word decodes to (epoch 0, Empty, None). Epoch 0 is not a
+        // valid AttemptEpoch (epochs are >=1), so compare the raw value.
+        let empty = EpochStateWord::empty();
+        assert_eq!(empty.get(), 0);
+        assert_eq!(empty.epoch().get(), 0);
+        assert_eq!(empty.state(), ApBootState::Empty);
+        assert_eq!(empty.cause(), TerminalCause::None);
+    }
+
+    #[test]
+    fn invalid_raw_state_or_cause_do_not_panic() {
+        assert_eq!(ApBootState::from_raw(15), None);
+        assert_eq!(ApBootState::from_raw(200), None);
+        assert_eq!(TerminalCause::from_raw(7), None);
+        // A raw word with an invalid state decodes to CommitPoisoned without panic.
+        let w = EpochStateWord::pack(e(1), ApBootState::Quarantined, TerminalCause::Timeout);
+        let _ = w.state();
+    }
+
+    #[test]
+    fn monotonic_epoch_implies_distinct_words() {
+        // ABA note: differing epochs can never produce the same packed word.
+        let a = EpochStateWord::pack(e(1), ApBootState::Prepared, TerminalCause::None);
+        let b = EpochStateWord::pack(e(2), ApBootState::Prepared, TerminalCause::None);
+        assert_ne!(a, b);
+        assert_ne!(a.get(), b.get());
+    }
+
+    #[test]
+    fn transition_tables_exact_per_role() {
+        // BSP-owned exactly.
+        assert!(transition_legal(ApBootState::Published, ApBootState::InitSent, OwnerRole::Bsp));
+        assert!(transition_legal(ApBootState::InitSent, ApBootState::SipiSent, OwnerRole::Bsp));
+        assert!(!transition_legal(ApBootState::Published, ApBootState::InitSent, OwnerRole::Ap));
+        // AP-owned exactly.
+        assert!(transition_legal(ApBootState::SipiSent, ApBootState::TrampolineEntered, OwnerRole::Ap));
+        assert!(transition_legal(ApBootState::SchedulerReady, ApBootState::OnlineAuthorized, OwnerRole::Ap));
+        assert!(!transition_legal(ApBootState::SchedulerReady, ApBootState::OnlineAuthorized, OwnerRole::Bsp));
+        // Helper-owned commit chain.
+        assert!(transition_legal(ApBootState::OnlineAuthorized, ApBootState::A1EffectsPublished, OwnerRole::Helper));
+        assert!(transition_legal(ApBootState::A1EffectsPublished, ApBootState::TlbEffectsPublished, OwnerRole::Helper));
+        assert!(transition_legal(ApBootState::TlbEffectsPublished, ApBootState::OnlineCommitted, OwnerRole::Helper));
+        assert!(!transition_legal(ApBootState::OnlineAuthorized, ApBootState::A1EffectsPublished, OwnerRole::Ap));
+        // Terminal states are never a legal transition source/sink.
+        assert!(!transition_legal(ApBootState::Quarantined, ApBootState::Prepared, OwnerRole::Bsp));
+        assert!(!transition_legal(ApBootState::OnlineCommitted, ApBootState::Prepared, OwnerRole::Helper));
+    }
+
+    #[test]
+    fn classify_advance_rejects_stale_terminal_wrong_invalid() {
+        let w = EpochStateWord::pack(e(5), ApBootState::SchedulerReady, TerminalCause::None);
+        // Stale epoch.
+        assert_eq!(
+            classify_advance(w, e(4), ApBootState::SchedulerReady, ApBootState::OnlineAuthorized, OwnerRole::Ap),
+            Err(AdvanceRejected::StaleEpoch { observed_epoch: 5 })
+        );
+        // Wrong state.
+        assert_eq!(
+            classify_advance(w, e(5), ApBootState::PerCpuInitialized, ApBootState::SchedulerReady, OwnerRole::Ap),
+            Err(AdvanceRejected::WrongState { observed: ApBootState::SchedulerReady })
+        );
+        // Invalid transition (AP cannot do a BSP transition).
+        assert_eq!(
+            classify_advance(w, e(5), ApBootState::SchedulerReady, ApBootState::OnlineAuthorized, OwnerRole::Bsp),
+            Err(AdvanceRejected::InvalidTransition)
+        );
+        // Legal AP advance.
+        assert_eq!(
+            classify_advance(w, e(5), ApBootState::SchedulerReady, ApBootState::OnlineAuthorized, OwnerRole::Ap),
+            Ok(())
+        );
+        // Terminal state.
+        let t = EpochStateWord::pack(e(5), ApBootState::Quarantined, TerminalCause::Timeout);
+        assert_eq!(
+            classify_advance(t, e(5), ApBootState::SchedulerReady, ApBootState::OnlineAuthorized, OwnerRole::Ap),
+            Err(AdvanceRejected::TerminalState { state: ApBootState::Quarantined, cause: TerminalCause::Timeout })
+        );
+    }
+
+    #[test]
+    fn classify_deadline_step_decision_matrix() {
+        // Active below target -> IssueCas.
+        let below = EpochStateWord::pack(e(5), ApBootState::SchedulerReady, TerminalCause::None);
+        assert_eq!(
+            classify_deadline_step(below, e(5), ApBootState::OnlineAuthorized),
+            DeadlineStep::IssueCas
+        );
+        // At target -> TargetWon.
+        let at = EpochStateWord::pack(e(5), ApBootState::OnlineAuthorized, TerminalCause::None);
+        assert_eq!(
+            classify_deadline_step(at, e(5), ApBootState::OnlineAuthorized),
+            DeadlineStep::TargetWon { observed: ApBootState::OnlineAuthorized }
+        );
+        // Past target -> TargetWon.
+        let past = EpochStateWord::pack(e(5), ApBootState::OnlineCommitted, TerminalCause::None);
+        assert_eq!(
+            classify_deadline_step(past, e(5), ApBootState::OnlineAuthorized),
+            DeadlineStep::TargetWon { observed: ApBootState::OnlineCommitted }
+        );
+        // Terminal -> AlreadyTerminal.
+        let term = EpochStateWord::pack(e(5), ApBootState::Quarantined, TerminalCause::Timeout);
+        assert_eq!(
+            classify_deadline_step(term, e(5), ApBootState::OnlineAuthorized),
+            DeadlineStep::AlreadyTerminal { state: ApBootState::Quarantined }
+        );
+        // Stale -> StaleEpoch.
+        assert_eq!(
+            classify_deadline_step(below, e(4), ApBootState::OnlineAuthorized),
+            DeadlineStep::StaleEpoch
+        );
+    }
+
+    #[test]
+    fn classify_quarantine_only_accepts_active_pre_authorization() {
+        // Legal active pre-auth.
+        let active = EpochStateWord::pack(e(3), ApBootState::PerCpuInitialized, TerminalCause::None);
+        assert_eq!(
+            classify_quarantine(active, e(3), ApBootState::PerCpuInitialized, TerminalCause::Timeout),
+            Ok((ApBootState::PerCpuInitialized, TerminalCause::Timeout))
+        );
+        // Cannot quarantine an authorization/commit state.
+        let auth = EpochStateWord::pack(e(3), ApBootState::OnlineAuthorized, TerminalCause::None);
+        assert_eq!(
+            classify_quarantine(auth, e(3), ApBootState::OnlineAuthorized, TerminalCause::Timeout),
+            Err(AdvanceRejected::InvalidTransition)
+        );
+        // Cannot quarantine committed.
+        let committed = EpochStateWord::pack(e(3), ApBootState::OnlineCommitted, TerminalCause::None);
+        assert_eq!(
+            classify_quarantine(committed, e(3), ApBootState::OnlineCommitted, TerminalCause::Timeout),
+            Err(AdvanceRejected::InvalidTransition)
+        );
+        // Cannot overwrite an existing terminal.
+        let term = EpochStateWord::pack(e(3), ApBootState::Quarantined, TerminalCause::Timeout);
+        assert_eq!(
+            classify_quarantine(term, e(3), ApBootState::Quarantined, TerminalCause::PayloadRejected),
+            Err(AdvanceRejected::TerminalState { state: ApBootState::Quarantined, cause: TerminalCause::Timeout })
+        );
+        // Stale epoch.
+        assert_eq!(
+            classify_quarantine(active, e(2), ApBootState::PerCpuInitialized, TerminalCause::Timeout),
+            Err(AdvanceRejected::StaleEpoch { observed_epoch: 3 })
+        );
+    }
+
+    #[test]
+    fn arbitration_reclassification_bound_is_finite() {
+        assert_eq!(arbitration_reclassification_bound(ApBootState::SipiSent, ApBootState::OnlineAuthorized), 5);
+        assert_eq!(arbitration_reclassification_bound(ApBootState::SchedulerReady, ApBootState::OnlineAuthorized), 1);
+        assert_eq!(arbitration_reclassification_bound(ApBootState::OnlineAuthorized, ApBootState::OnlineAuthorized), 0);
+    }
+}

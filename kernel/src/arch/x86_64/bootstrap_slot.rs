@@ -358,3 +358,342 @@ const fn is_canonical(value: u64) -> bool {
     let high = value >> 48;
     (sign == 0 && high == 0) || (sign == 1 && high == 0xffff)
 }
+
+// ===========================================================================
+// R0.2B-I.3A-R2: linearizable post-INIT admission.
+//
+// ADDITIVE ONLY. Nothing above is modified. `Failed` does not exist as a
+// transient state; a terminal cause is a typed field inside the same packed
+// epoch-state-cause word. The packed word is the SOLE attempt authority.
+// ===========================================================================
+
+/// Monotonic attempt epoch. Non-zero u64, 56-bit capacity, never wraps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct AttemptEpoch(pub u64);
+
+pub const ATTEMPT_EPOCH_MAX: u64 = (1u64 << 56) - 1;
+
+impl AttemptEpoch {
+    pub const fn new(value: u64) -> Option<Self> {
+        if value >= 1 && value <= ATTEMPT_EPOCH_MAX {
+            Some(Self(value))
+        } else {
+            None
+        }
+    }
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+    /// Strictly monotonic successor; exhaustion is terminal (fail-closed).
+    pub const fn checked_next(self) -> Option<Self> {
+        match self.0.checked_add(1) {
+            Some(v) if v <= ATTEMPT_EPOCH_MAX => Some(Self(v)),
+            _ => None,
+        }
+    }
+}
+
+/// R2 AP bootstrap states. `Failed` intentionally does not exist.
+#[repr(u32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ApBootState {
+    Empty = 0,
+    Prepared = 1,
+    Published = 2,
+    InitSent = 3,
+    SipiSent = 4,
+    TrampolineEntered = 5,
+    RustEntered = 6,
+    PerCpuInitialized = 7,
+    SchedulerReady = 8,
+    OnlineAuthorized = 9,
+    A1EffectsPublished = 10,
+    TlbEffectsPublished = 11,
+    OnlineCommitted = 12,
+    Quarantined = 13,    // terminal
+    CommitPoisoned = 14, // terminal; reserved; unreachable in a valid build
+}
+
+impl ApBootState {
+    pub const fn from_raw(value: u32) -> Option<Self> {
+        match value {
+            0 => Some(Self::Empty),
+            1 => Some(Self::Prepared),
+            2 => Some(Self::Published),
+            3 => Some(Self::InitSent),
+            4 => Some(Self::SipiSent),
+            5 => Some(Self::TrampolineEntered),
+            6 => Some(Self::RustEntered),
+            7 => Some(Self::PerCpuInitialized),
+            8 => Some(Self::SchedulerReady),
+            9 => Some(Self::OnlineAuthorized),
+            10 => Some(Self::A1EffectsPublished),
+            11 => Some(Self::TlbEffectsPublished),
+            12 => Some(Self::OnlineCommitted),
+            13 => Some(Self::Quarantined),
+            14 => Some(Self::CommitPoisoned),
+            _ => None,
+        }
+    }
+    pub const fn is_terminal(self) -> bool {
+        matches!(self, Self::Quarantined | Self::CommitPoisoned)
+    }
+    /// True when `self` is at or past `target` in the linear progress order.
+    /// Terminal states are never a target; they are handled before this.
+    pub const fn is_at_or_past(self, target: Self) -> bool {
+        (self as u32) >= (target as u32)
+    }
+}
+
+/// Typed terminal cause, meaningful only when the state is terminal.
+#[repr(u32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TerminalCause {
+    None = 0,
+    Timeout = 1,
+    PayloadRejected = 2,
+    InvariantPoison = 3,
+}
+
+impl TerminalCause {
+    pub const fn from_raw(value: u64) -> Option<Self> {
+        match value {
+            0 => Some(Self::None),
+            1 => Some(Self::Timeout),
+            2 => Some(Self::PayloadRejected),
+            3 => Some(Self::InvariantPoison),
+            _ => None,
+        }
+    }
+}
+
+/// The packed epoch-state-cause word. `word == 0` is exactly
+/// `(epoch 0, Empty, cause None)`.
+///
+/// Layout:
+///   bits  0..56  AttemptEpoch (56-bit, non-zero, monotonic)
+///   bits 56..60  ApBootState  (4 bits)
+///   bits 60..64  TerminalCause (4 bits)
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EpochStateWord(pub u64);
+
+impl EpochStateWord {
+    pub const fn empty() -> Self {
+        Self(0)
+    }
+
+    pub const fn pack(epoch: AttemptEpoch, state: ApBootState, cause: TerminalCause) -> Self {
+        Self(
+            (epoch.get() & 0x00ff_ffff_ffff_ffff)
+                | (((state as u64) & 0xf) << 56)
+                | (((cause as u64) & 0xf) << 60),
+        )
+    }
+
+    pub const fn epoch(self) -> AttemptEpoch {
+        // Decoding a zero epoch is a caller obligation (fail-closed); the
+        // pure layer returns the raw low bits and lets callers classify.
+        match AttemptEpoch::new(self.0 & 0x00ff_ffff_ffff_ffff) {
+            Some(e) => e,
+            None => AttemptEpoch(0),
+        }
+    }
+
+    pub const fn state(self) -> ApBootState {
+        match ApBootState::from_raw(((self.0 >> 56) & 0xf) as u32) {
+            Some(s) => s,
+            None => ApBootState::CommitPoisoned,
+        }
+    }
+
+    pub const fn cause(self) -> TerminalCause {
+        match TerminalCause::from_raw((self.0 >> 60) & 0xf) {
+            Some(c) => c,
+            None => TerminalCause::InvariantPoison,
+        }
+    }
+
+    pub const fn is_terminal(self) -> bool {
+        self.state().is_terminal()
+    }
+
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
+
+/// Who may perform a transition.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnerRole {
+    Bsp,
+    Ap,
+    Helper, // authorized by AP or BSP (commit chain)
+}
+
+/// Why an advance was rejected. Typed, returned before any side effect.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum AdvanceRejected {
+    InvalidTransition,
+    StaleEpoch { observed_epoch: u64 },
+    TerminalState {
+        state: ApBootState,
+        cause: TerminalCause,
+    },
+    WrongState { observed: ApBootState },
+}
+
+/// Bounded result of deadline expiry arbitration (the CAS is the decision).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeadlineArbitration {
+    TargetWon { observed: ApBootState },
+    TimeoutWon { previous: ApBootState },
+    AlreadyTerminal { state: ApBootState },
+    StaleEpoch,
+    WrongState { observed: ApBootState },
+}
+
+/// Accepted advance result (currently unit; future-proof typed extension).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AdvanceAccepted;
+
+/// Is `(predecessor, successor)` a legal transition for `role`?
+pub const fn transition_legal(
+    predecessor: ApBootState,
+    successor: ApBootState,
+    role: OwnerRole,
+) -> bool {
+    match (predecessor, successor) {
+        // BSP-owned INIT phase.
+        (ApBootState::Published, ApBootState::InitSent) => matches!(role, OwnerRole::Bsp),
+        (ApBootState::InitSent, ApBootState::SipiSent) => matches!(role, OwnerRole::Bsp),
+        // AP-owned post-INIT progress.
+        (ApBootState::SipiSent, ApBootState::TrampolineEntered) => matches!(role, OwnerRole::Ap),
+        (ApBootState::TrampolineEntered, ApBootState::RustEntered) => matches!(role, OwnerRole::Ap),
+        (ApBootState::RustEntered, ApBootState::PerCpuInitialized) => matches!(role, OwnerRole::Ap),
+        (ApBootState::PerCpuInitialized, ApBootState::SchedulerReady) => {
+            matches!(role, OwnerRole::Ap)
+        }
+        (ApBootState::SchedulerReady, ApBootState::OnlineAuthorized) => {
+            matches!(role, OwnerRole::Ap)
+        }
+        // Helpable commit chain (AP or BSP).
+        (ApBootState::OnlineAuthorized, ApBootState::A1EffectsPublished) => {
+            matches!(role, OwnerRole::Helper)
+        }
+        (ApBootState::A1EffectsPublished, ApBootState::TlbEffectsPublished) => {
+            matches!(role, OwnerRole::Helper)
+        }
+        (ApBootState::TlbEffectsPublished, ApBootState::OnlineCommitted) => {
+            matches!(role, OwnerRole::Helper)
+        }
+        _ => false,
+    }
+}
+
+/// Pure advance classifier shared by the atomic control and host models.
+/// Returns `Ok(())` only if epoch matches, the predecessor matches the word's
+/// current state, the transition is legal for `role`, and the attempt is
+/// active (non-terminal). NO side effect is authorized by this function.
+pub fn classify_advance(
+    word: EpochStateWord,
+    expected_epoch: AttemptEpoch,
+    predecessor: ApBootState,
+    successor: ApBootState,
+    role: OwnerRole,
+) -> Result<(), AdvanceRejected> {
+    if word.epoch() != expected_epoch {
+        return Err(AdvanceRejected::StaleEpoch {
+            observed_epoch: word.epoch().get(),
+        });
+    }
+    if word.is_terminal() {
+        return Err(AdvanceRejected::TerminalState {
+            state: word.state(),
+            cause: word.cause(),
+        });
+    }
+    if word.state() != predecessor {
+        return Err(AdvanceRejected::WrongState {
+            observed: word.state(),
+        });
+    }
+    if !transition_legal(predecessor, successor, role) {
+        return Err(AdvanceRejected::InvalidTransition);
+    }
+    Ok(())
+}
+
+/// Finite transition bound for reclassification in deadline arbitration.
+/// Differs only by the number of linear states strictly below `target`.
+pub const fn arbitration_reclassification_bound(from: ApBootState, target: ApBootState) -> usize {
+    let low = from as u32;
+    let high = target as u32;
+    if high > low {
+        (high - low) as usize
+    } else {
+        0
+    }
+}
+
+/// Pure one-step deadline arbitration classification. The caller issues the
+/// CAS only when the decision is `IssuedCas`; this function never creates a
+/// deadline, restarts it, sends INIT/SIPI, or prepares a new attempt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DeadlineStep {
+    IssueCas,
+    TargetWon { observed: ApBootState },
+    AlreadyTerminal { state: ApBootState },
+    StaleEpoch,
+    WrongState { observed: ApBootState },
+}
+
+pub fn classify_deadline_step(
+    word: EpochStateWord,
+    expected_epoch: AttemptEpoch,
+    target: ApBootState,
+) -> DeadlineStep {
+    if word.epoch() != expected_epoch {
+        return DeadlineStep::StaleEpoch;
+    }
+    if word.is_terminal() {
+        return DeadlineStep::AlreadyTerminal { state: word.state() };
+    }
+    if word.state() >= target {
+        return DeadlineStep::TargetWon { observed: word.state() };
+    }
+    DeadlineStep::IssueCas
+}
+
+/// The terminal CAS is a single exact CAS from an active pre-authorization
+/// state to `Quarantined` with the given cause. Returns the typed result.
+pub fn classify_quarantine(
+    word: EpochStateWord,
+    expected_epoch: AttemptEpoch,
+    observed_active: ApBootState,
+    cause: TerminalCause,
+) -> Result<(ApBootState, TerminalCause), AdvanceRejected> {
+    if word.epoch() != expected_epoch {
+        return Err(AdvanceRejected::StaleEpoch {
+            observed_epoch: word.epoch().get(),
+        });
+    }
+    if word.is_terminal() {
+        return Err(AdvanceRejected::TerminalState {
+            state: word.state(),
+            cause: word.cause(),
+        });
+    }
+    if word.state() != observed_active {
+        return Err(AdvanceRejected::WrongState {
+            observed: word.state(),
+        });
+    }
+    if observed_active.is_terminal()
+        || observed_active >= ApBootState::OnlineAuthorized
+        || cause == TerminalCause::None
+    {
+        return Err(AdvanceRejected::InvalidTransition);
+    }
+    Ok((observed_active, cause))
+}
+
