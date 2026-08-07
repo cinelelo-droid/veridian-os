@@ -10,7 +10,7 @@ use crate::arch::x86_64::bootstrap_deadline::{BootstrapClock, BootstrapDuration,
 use crate::arch::x86_64::bootstrap_slot::{AP_BOOTSTRAP_CONTROL, ApBootstrapState};
 #[cfg(feature = "r02b-i3ar2-linearizable")]
 use crate::arch::x86_64::bootstrap_slot::{
-    AP_BOOTSTRAP_CONTROL_R2, ApBootState, DeadlineArbitration, OnlineCommitOutcome,
+    AP_BOOTSTRAP_CONTROL_R2, ApBootState, AttemptEpoch, DeadlineArbitration, OnlineCommitOutcome,
 };
 #[cfg(feature = "r02b-i1-logical-topology")]
 use crate::arch::x86_64::smp_bootstrap_model::{FrozenCpuTopology, ModelError};
@@ -233,6 +233,10 @@ const AP_ONLINE_TIMEOUT: BootstrapDuration = BootstrapDuration::from_micros(250_
 // R2 final target is OnlineAuthorized; duration is unchanged (250 ms, no increase).
 #[cfg(feature = "r02b-i3ar2-linearizable")]
 const AP_AUTHORIZE_TIMEOUT: BootstrapDuration = BootstrapDuration::from_micros(250_000);
+// fi-only: ~2 s worth of invariant-TSC ticks (assumes >=1 GHz host TSC) so a
+// late AP's payload validation fires after the BSP's 50 ms first-stage deadline.
+#[cfg(feature = "r02b-i3ar2-fi-late-ap-after-terminal")]
+const R2_LATE_AP_DELAY_TICKS: u64 = 2_000_000_000;
 
 // Clock selection is only linked when I.3A deadlines are enabled. Gating these
 // stubs keeps F.0-only feature builds free of BootstrapClock references.
@@ -1743,6 +1747,11 @@ fn trampoline_payload_ptr() -> *const crate::arch::x86_64::bootstrap_slot::ApBoo
 }
 
 /// Assembly-called Rust entry point for APs.
+/// Legacy (non-R2) AP path. Under the R2 feature this twin is compiled out and
+/// the R2 `ap_start_64_rust` (linearizable authorization transaction + bounded
+/// commit helping) runs instead. This function is byte-identical to the pre-R2
+/// code.
+#[cfg(not(feature = "r02b-i3ar2-linearizable"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn ap_start_64_rust() -> ! {
     // Set diagnostic flag to 5 (reached Rust entry point)
@@ -1932,6 +1941,288 @@ pub extern "C" fn ap_start_64_rust() -> ! {
         .expect("scheduler-ready AP must be the only publisher of Online");
 
     // Enter core scheduler loop
+    crate::sched::scheduler::ap_idle_loop(cpu_id);
+}
+
+// ---------------------------------------------------------------------------
+// R0.2B-I.3A-R2: AP authorization transaction and bounded commit helping.
+//
+// Reads and validates the payload and identity against `AP_BOOTSTRAP_CONTROL_R2`,
+// completes the AP-owned post-INIT authorization CASes, then (unless a
+// fault-injection pause stops it) helps the bounded commit chain. On any
+// rejection the AP emits one `late AP transition rejected` marker and quiet
+// halts — no panic, no terminal store, no effects.
+// ---------------------------------------------------------------------------
+
+/// Emit exactly one `late AP transition rejected` marker then quiet halt.
+/// No panic, no terminal store, no effects.
+#[cfg(feature = "r02b-i3ar2-linearizable")]
+fn r2_ap_late_reject(logical_index: usize, apic_id: u32, state: ApBootState) -> ! {
+    crate::serial_println!(
+        "[R02BI3AR2] late AP transition rejected logical_id={} apic_id={} observed={:?}",
+        logical_index,
+        apic_id,
+        state
+    );
+    loop {
+        core::hint::spin_loop();
+    }
+}
+
+/// R2 (r02b-i3ar2-linearizable) AP Rust entry.
+#[cfg(feature = "r02b-i3ar2-linearizable")]
+#[unsafe(no_mangle)]
+pub extern "C" fn ap_start_64_rust() -> ! {
+    // Set diagnostic flag to 5 (reached Rust entry point)
+    unsafe {
+        ((0x7000 + DIRECT_MAP_OFFSET) as *mut u8).write_volatile(5);
+    }
+
+    let logical_cpu = crate::mm::tlb::current_logical_cpu_id()
+        .expect("AP APIC identity must be present in the frozen logical topology");
+    let cpu_id = logical_cpu.index();
+
+    // fi: late AP after terminal — delay ~2 s worth of TSC before payload
+    // validation so the BSP's 50 ms first-stage deadline terminalizes first;
+    // the AP's later CAS is then rejected and emits exactly one marker.
+    #[cfg(feature = "r02b-i3ar2-fi-late-ap-after-terminal")]
+    {
+        let start = crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc();
+        let end = start.wrapping_add(R2_LATE_AP_DELAY_TICKS);
+        while crate::arch::x86_64::bootstrap_deadline::read_ordered_tsc() < end {
+            core::hint::spin_loop();
+        }
+    }
+
+    // SAFETY: the BSP copied the trampoline then Release-published this
+    // immutable payload before INIT; AP consumption occurs only after SIPI.
+    let payload = unsafe { trampoline_payload_ptr().read_volatile() };
+
+    // fi: timeout-after-sipi — spin BEFORE the SipiSent->TrampolineEntered CAS.
+    #[cfg(feature = "r02b-i3a-fi-timeout-after-sipi")]
+    loop {
+        core::hint::spin_loop();
+    }
+
+    // Validate payload + identity against the R2 authority. Mirrors `observe_ap`
+    // but splits the two AP CASes so fault-injection spins can slot between.
+    let mut observed_cr3: u64;
+    unsafe {
+        core::arch::asm!("mov {}, cr3", out(reg) observed_cr3, options(nomem, nostack));
+    }
+    let expected_per_cpu = unsafe { crate::sched::scheduler::get_kernel_stack_ptr(cpu_id) };
+    let observed_apic = crate::mm::tlb::current_apic_id();
+    let published = AP_BOOTSTRAP_CONTROL_R2.published_epoch();
+    let validated = crate::arch::x86_64::bootstrap_slot::validate_payload(&payload).is_ok()
+        && published.get() != 0
+        && payload.attempt_epoch == published.get()
+        && payload.logical_id == logical_cpu.index() as u32
+        && payload.expected_apic_id == observed_apic
+        && payload.per_cpu_ptr == expected_per_cpu
+        && payload.cr3 == observed_cr3;
+    if !validated {
+        r2_ap_late_reject(logical_cpu.index(), observed_apic, AP_BOOTSTRAP_CONTROL_R2.state());
+    }
+    let attempt_epoch = AttemptEpoch::new(payload.attempt_epoch)
+        .expect("validated payload epoch must be in range");
+
+    // AP-owned post-INIT progress: SipiSent -> TrampolineEntered.
+    if AP_BOOTSTRAP_CONTROL_R2
+        .advance_ap(
+            attempt_epoch,
+            ApBootState::SipiSent,
+            ApBootState::TrampolineEntered,
+        )
+        .is_err()
+    {
+        r2_ap_late_reject(logical_cpu.index(), observed_apic, AP_BOOTSTRAP_CONTROL_R2.state());
+    }
+
+    // fi: timeout-before-rust — spin AFTER the TrampolineEntered CAS, BEFORE
+    // the TrampolineEntered->RustEntered CAS.
+    #[cfg(feature = "r02b-i3a-fi-timeout-before-rust")]
+    loop {
+        core::hint::spin_loop();
+    }
+
+    if AP_BOOTSTRAP_CONTROL_R2
+        .advance_ap(
+            attempt_epoch,
+            ApBootState::TrampolineEntered,
+            ApBootState::RustEntered,
+        )
+        .is_err()
+    {
+        r2_ap_late_reject(logical_cpu.index(), observed_apic, AP_BOOTSTRAP_CONTROL_R2.state());
+    }
+
+    // AP local private preparation BEFORE authorization; publishes nothing global.
+    crate::arch::x86_64::init_pat();
+    unsafe {
+        crate::arch::x86_64::context::init_fpu();
+    }
+    crate::arch::x86_64::syscall::init_core(cpu_id);
+    crate::arch::x86_64::tss::init_core(cpu_id);
+    crate::arch::x86_64::gdt::init_core(cpu_id);
+    crate::arch::x86_64::idt::load();
+
+    if AP_BOOTSTRAP_CONTROL_R2
+        .advance_ap(
+            attempt_epoch,
+            ApBootState::RustEntered,
+            ApBootState::PerCpuInitialized,
+        )
+        .is_err()
+    {
+        r2_ap_late_reject(logical_cpu.index(), observed_apic, AP_BOOTSTRAP_CONTROL_R2.state());
+    }
+
+    // Enable Local APIC + timer.
+    unsafe {
+        let spurious = lapic_read(0xF0);
+        lapic_write(0xF0, spurious | (1 << 8) | 0xFF);
+    }
+    setup_local_timer();
+    crate::sched::scheduler::init_ap_idle(cpu_id);
+
+    if AP_BOOTSTRAP_CONTROL_R2
+        .advance_ap(
+            attempt_epoch,
+            ApBootState::PerCpuInitialized,
+            ApBootState::SchedulerReady,
+        )
+        .is_err()
+    {
+        r2_ap_late_reject(logical_cpu.index(), observed_apic, AP_BOOTSTRAP_CONTROL_R2.state());
+    }
+
+    // Enable hardware interrupts locally (interrupt-capable before authorization).
+    unsafe {
+        core::arch::asm!("sti", options(nomem, nostack));
+    }
+
+    // fi: timeout-before-online — spin AFTER SchedulerReady + sti, BEFORE the
+    // SchedulerReady->OnlineAuthorized CAS.
+    #[cfg(feature = "r02b-i3a-fi-timeout-before-online")]
+    loop {
+        core::hint::spin_loop();
+    }
+
+    // Authorization transaction: SchedulerReady -> OnlineAuthorized.
+    if AP_BOOTSTRAP_CONTROL_R2
+        .advance_ap(
+            attempt_epoch,
+            ApBootState::SchedulerReady,
+            ApBootState::OnlineAuthorized,
+        )
+        .is_err()
+    {
+        r2_ap_late_reject(logical_cpu.index(), observed_apic, AP_BOOTSTRAP_CONTROL_R2.state());
+    }
+
+    // fi: pause immediately after the successful OnlineAuthorized CAS.
+    #[cfg(feature = "r02b-i3ar2-fi-ap-pause-after-authorization")]
+    loop {
+        core::hint::spin_loop();
+    }
+
+    // Idempotency audit (commit-chain effect publishers):
+    //  - A.1 ready+online `fetch_or` is idempotent (a bit is set at most once).
+    //  - TLB `register_online_cpu` is idempotent given a pre-validated logical ID
+    //    and PML4 (ACTIVE_VSPACES store / PENDING_VSPACES clear / ONLINE_TLB_CPUS or).
+    // Therefore the chain is BSP-helpable; duplicate concurrent execution is safe.
+    // Any future non-idempotent effect stops for architecture review — no
+    // improvised rollback/wait/terminal.
+    let publish_a1 = || {
+        #[cfg(feature = "r02a1-topology-reconcile")]
+        {
+            let bit = 1u64 << logical_cpu.index();
+            R02A1_READY_MASK.fetch_or(bit, Ordering::Release);
+            R02A1_ONLINE_MASK.fetch_or(bit, Ordering::Release);
+        }
+    };
+    let publish_tlb = || {
+        crate::mm::tlb::register_online_cpu(logical_cpu, crate::mm::vmm::active_pml4())
+            .expect("R2 AP logical ID exceeds the fixed four-CPU TLB topology");
+    };
+
+    // AP instance of the bounded commit chain. Under the fi-pause-after-* fixtures
+    // we run a partial chain and stop so the BSP helper proves mid-chain helping.
+    #[cfg(not(any(
+        feature = "r02b-i3ar2-fi-ap-pause-after-a1-effects",
+        feature = "r02b-i3ar2-fi-ap-pause-after-tlb-effects"
+    )))]
+    {
+        let outcome = AP_BOOTSTRAP_CONTROL_R2
+            .help_commit_chain(attempt_epoch, publish_a1, publish_tlb);
+        match outcome {
+            Ok(OnlineCommitOutcome::Committed { epoch }) => {
+                debug_assert_eq!(epoch, attempt_epoch);
+            }
+            Err(_) => {
+                // A concurrent BSP helper is completing the chain; the effects are
+                // idempotent, so wait for the committed word below.
+            }
+        }
+        // Observe OnlineCommitted (Acquire) then idle.
+        while AP_BOOTSTRAP_CONTROL_R2.state() != ApBootState::OnlineCommitted {
+            core::hint::spin_loop();
+        }
+    }
+
+    #[cfg(all(
+        feature = "r02b-i3ar2-fi-ap-pause-after-a1-effects",
+        not(feature = "r02b-i3ar2-fi-ap-pause-after-tlb-effects")
+    ))]
+    {
+        publish_a1();
+        if AP_BOOTSTRAP_CONTROL_R2
+            .advance_helper(
+                attempt_epoch,
+                ApBootState::OnlineAuthorized,
+                ApBootState::A1EffectsPublished,
+            )
+            .is_err()
+        {
+            r2_ap_late_reject(logical_cpu.index(), observed_apic, AP_BOOTSTRAP_CONTROL_R2.state());
+        }
+        // Pause: the BSP helper completes TlbEffectsPublished -> OnlineCommitted.
+        loop {
+            core::hint::spin_loop();
+        }
+    }
+
+    #[cfg(feature = "r02b-i3ar2-fi-ap-pause-after-tlb-effects")]
+    {
+        publish_a1();
+        if AP_BOOTSTRAP_CONTROL_R2
+            .advance_helper(
+                attempt_epoch,
+                ApBootState::OnlineAuthorized,
+                ApBootState::A1EffectsPublished,
+            )
+            .is_err()
+        {
+            r2_ap_late_reject(logical_cpu.index(), observed_apic, AP_BOOTSTRAP_CONTROL_R2.state());
+        }
+        publish_tlb();
+        if AP_BOOTSTRAP_CONTROL_R2
+            .advance_helper(
+                attempt_epoch,
+                ApBootState::A1EffectsPublished,
+                ApBootState::TlbEffectsPublished,
+            )
+            .is_err()
+        {
+            r2_ap_late_reject(logical_cpu.index(), observed_apic, AP_BOOTSTRAP_CONTROL_R2.state());
+        }
+        // Pause: the BSP helper completes TlbEffectsPublished -> OnlineCommitted.
+        loop {
+            core::hint::spin_loop();
+        }
+    }
+
+    // Enter core scheduler loop (normal path only; fi pauses diverge above).
     crate::sched::scheduler::ap_idle_loop(cpu_id);
 }
 
