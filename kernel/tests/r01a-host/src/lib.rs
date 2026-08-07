@@ -4447,3 +4447,469 @@ mod r02bi3ar2_word {
         assert_eq!(arbitration_reclassification_bound(ApBootState::OnlineAuthorized, ApBootState::OnlineAuthorized), 0);
     }
 }
+
+mod r02bi3ar2_model {
+    use super::r02bi2_slot::*;
+    use crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId;
+    use core::sync::atomic::{AtomicU32, Ordering};
+
+    fn e(n: u64) -> AttemptEpoch {
+        AttemptEpoch::new(n).unwrap()
+    }
+
+    fn to_state(w: &ApBootstrapControlR2) -> ApBootState {
+        w.state()
+    }
+
+    // Simulate an AP that has progressed to a given state within the attempt,
+    // by driving the atomic authority directly (the CAS is the decision).
+    fn drive_to(ctl: &ApBootstrapControlR2, epoch: AttemptEpoch, target: ApBootState) {
+        // BSP phase: publish -> ... -> SipiSent
+        assert!(ctl
+            .advance_bsp(epoch, ApBootState::Published, ApBootState::InitSent)
+            .is_ok());
+        assert!(ctl
+            .advance_bsp(epoch, ApBootState::InitSent, ApBootState::SipiSent)
+            .is_ok());
+        // AP progress chain up to target.
+        let mut cur = ApBootState::SipiSent;
+        while cur < target && !cur.is_terminal() {
+            let nxt = match cur {
+                ApBootState::SipiSent => ApBootState::TrampolineEntered,
+                ApBootState::TrampolineEntered => ApBootState::RustEntered,
+                ApBootState::RustEntered => ApBootState::PerCpuInitialized,
+                ApBootState::PerCpuInitialized => ApBootState::SchedulerReady,
+                ApBootState::SchedulerReady => ApBootState::OnlineAuthorized,
+                _ => break,
+            };
+            assert!(ctl.advance_ap(epoch, cur, nxt).is_ok());
+            cur = nxt;
+        }
+        assert_eq!(to_state(ctl), target);
+    }
+
+    fn publish_first(ctl: &ApBootstrapControlR2) -> AttemptEpoch {
+        let payload = make_payload(1, 999, LogicalCpuId::try_new(1).unwrap(), 1, 0x1000, 0x2000, 0x3000, 0x4000);
+        // SAFETY: test-only; payload points to a stack copy not owned by the
+        // trampoline; prepare_and_publish writes it before publishing.
+        let raw = core::ptr::addr_of!(payload) as *mut ApBootstrapPayload;
+        unsafe { ctl.prepare_and_publish(raw, payload) }.expect("first publish ok");
+        e(1)
+    }
+
+    #[test]
+    fn s01_first_attempt_is_linear_and_single_cas() {
+        let ctl = ApBootstrapControlR2::new();
+        assert_eq!(to_state(&ctl), ApBootState::Empty);
+        assert_eq!(ctl.published_epoch().get(), 0);
+        let epoch = publish_first(&ctl);
+        assert_eq!(epoch.get(), 1);
+        assert_eq!(to_state(&ctl), ApBootState::Published);
+        assert_eq!(ctl.published_epoch(), e(1));
+    }
+
+    #[test]
+    fn s02_busy_slot_rejects_concurrent_first_publish() {
+        // A control already Published cannot be re-published for the same epoch.
+        let ctl = ApBootstrapControlR2::new();
+        publish_first(&ctl);
+        let payload = make_payload(1, 999, LogicalCpuId::try_new(1).unwrap(), 1, 0x1000, 0x2000, 0x3000, 0x4000);
+        let raw = core::ptr::addr_of!(payload) as *mut ApBootstrapPayload;
+        let r = unsafe { ctl.prepare_and_publish(raw, payload) };
+        assert!(r.is_err(), "busy state must reject a second first-attempt publish");
+    }
+
+    #[test]
+    fn s03_reuse_requires_committed_and_advances_epoch() {
+        let ctl = ApBootstrapControlR2::new();
+        let epoch = publish_first(&ctl);
+        drive_to(&ctl, epoch, ApBootState::OnlineAuthorized);
+        // Commit the chain.
+        let a1 = AtomicU32::new(0);
+        let tlb = AtomicU32::new(0);
+        let out = ctl
+            .help_commit_chain(
+                epoch,
+                || { a1.fetch_add(1, Ordering::Relaxed); },
+                || { tlb.fetch_add(1, Ordering::Relaxed); },
+            )
+            .expect("commit ok");
+        assert_eq!(out, OnlineCommitOutcome::Committed { epoch });
+        assert_eq!(to_state(&ctl), ApBootState::OnlineCommitted);
+        // Reuse from OnlineCommitted -> next epoch Prepared.
+        let payload = make_payload(1, 999, LogicalCpuId::try_new(2).unwrap(), 2, 0x1000, 0x2000, 0x3000, 0x5000);
+        let raw = core::ptr::addr_of!(payload) as *mut ApBootstrapPayload;
+        unsafe { ctl.prepare_and_publish(raw, payload) }.expect("reuse ok");
+        assert_eq!(ctl.published_epoch(), e(2), "epoch must advance to 2");
+        assert_eq!(to_state(&ctl), ApBootState::Published);
+    }
+
+    #[test]
+    fn s04_reuse_rejected_from_active_or_terminal() {
+        let ctl = ApBootstrapControlR2::new();
+        let epoch = publish_first(&ctl);
+        drive_to(&ctl, epoch, ApBootState::SchedulerReady);
+        let payload = make_payload(1, 999, LogicalCpuId::try_new(1).unwrap(), 1, 0x1000, 0x2000, 0x3000, 0x4000);
+        let raw = core::ptr::addr_of!(payload) as *mut ApBootstrapPayload;
+        // Active (not committed) -> Busy.
+        assert!(unsafe { ctl.prepare_and_publish(raw, payload) }.is_err());
+        // Quarantined (terminal) -> Terminal.
+        ctl.quarantine_active(epoch, ApBootState::SchedulerReady, TerminalCause::Timeout)
+            .expect("quarantine ok");
+        assert!(unsafe { ctl.prepare_and_publish(raw, payload) }.is_err());
+    }
+
+    #[test]
+    fn s05_bsp_init_phase_cas_chain() {
+        let ctl = ApBootstrapControlR2::new();
+        let epoch = publish_first(&ctl);
+        assert!(ctl.advance_bsp(epoch, ApBootState::Published, ApBootState::InitSent).is_ok());
+        assert_eq!(to_state(&ctl), ApBootState::InitSent);
+        assert!(ctl.advance_bsp(epoch, ApBootState::InitSent, ApBootState::SipiSent).is_ok());
+        assert_eq!(to_state(&ctl), ApBootState::SipiSent);
+        // AP cannot perform a BSP transition.
+        let r = ctl.advance_ap(epoch, ApBootState::Published, ApBootState::InitSent);
+        // State is now SipiSent, so this is WrongState (not InvalidTransition).
+        assert!(matches!(r, Err(AdvanceRejected::WrongState { .. })));
+    }
+
+    #[test]
+    fn s06_ap_progress_chain_is_linear() {
+        let ctl = ApBootstrapControlR2::new();
+        let epoch = publish_first(&ctl);
+        drive_to(&ctl, epoch, ApBootState::OnlineAuthorized);
+        assert_eq!(to_state(&ctl), ApBootState::OnlineAuthorized);
+    }
+
+    #[test]
+    fn s07_ap_cannot_skip_states() {
+        let ctl = ApBootstrapControlR2::new();
+        let epoch = publish_first(&ctl);
+        // Reach RustEntered, then attempt to skip PerCpuInitialized.
+        drive_to(&ctl, epoch, ApBootState::RustEntered);
+        let r = ctl.advance_ap(epoch, ApBootState::RustEntered, ApBootState::SchedulerReady);
+        assert!(matches!(r, Err(AdvanceRejected::InvalidTransition)));
+        // BSP cannot perform AP post-INIT transitions: drive a fresh control to
+        // InitSent (BSP-owned), then attempt BSP->TrampolineEntered (AP-only).
+        let ctl2 = ApBootstrapControlR2::new();
+        let epoch2 = publish_first(&ctl2);
+        assert!(ctl2.advance_bsp(epoch2, ApBootState::Published, ApBootState::InitSent).is_ok());
+        let r = ctl2.advance_bsp(epoch2, ApBootState::InitSent, ApBootState::TrampolineEntered);
+        assert!(matches!(r, Err(AdvanceRejected::InvalidTransition)));
+    }
+
+    #[test]
+    fn s08_deadline_arbitration_ap_wins_if_at_target() {
+        let ctl = ApBootstrapControlR2::new();
+        let epoch = publish_first(&ctl);
+        drive_to(&ctl, epoch, ApBootState::OnlineAuthorized);
+        // Deadline fires but the AP already reached the SchedulerReady target.
+        let r = ctl.arbitrate_deadline_expiry(epoch, ApBootState::SchedulerReady);
+        assert!(matches!(r, DeadlineArbitration::TargetWon { observed } if observed == ApBootState::OnlineAuthorized));
+        // No terminal was written.
+        assert_eq!(to_state(&ctl), ApBootState::OnlineAuthorized);
+    }
+
+    #[test]
+    fn s09_deadline_arbitration_timeout_wins_on_active_pre_auth() {
+        let ctl = ApBootstrapControlR2::new();
+        let epoch = publish_first(&ctl);
+        drive_to(&ctl, epoch, ApBootState::SchedulerReady);
+        // Deadline fires while AP is still at SchedulerReady (target OnlineAuthorized).
+        let r = ctl.arbitrate_deadline_expiry(epoch, ApBootState::OnlineAuthorized);
+        assert!(matches!(r, DeadlineArbitration::TimeoutWon { previous: ApBootState::SchedulerReady }));
+        assert_eq!(to_state(&ctl), ApBootState::Quarantined);
+        assert_eq!(ctl.terminal_cause(), TerminalCause::Timeout);
+    }
+
+    #[test]
+    fn s10_deadline_arbitration_already_terminal_and_stale() {
+        let ctl = ApBootstrapControlR2::new();
+        let epoch = publish_first(&ctl);
+        drive_to(&ctl, epoch, ApBootState::SchedulerReady);
+        ctl.quarantine_active(epoch, ApBootState::SchedulerReady, TerminalCause::Timeout)
+            .expect("quarantine ok");
+        // Already terminal.
+        let r = ctl.arbitrate_deadline_expiry(epoch, ApBootState::OnlineAuthorized);
+        assert!(matches!(r, DeadlineArbitration::AlreadyTerminal { state: ApBootState::Quarantined }));
+        // Stale epoch.
+        let ctl2 = ApBootstrapControlR2::new();
+        let epoch2 = publish_first(&ctl2);
+        drive_to(&ctl2, epoch2, ApBootState::SchedulerReady);
+        let r = ctl2.arbitrate_deadline_expiry(e(epoch2.get() + 1), ApBootState::OnlineAuthorized);
+        assert_eq!(r, DeadlineArbitration::StaleEpoch);
+    }
+
+    #[test]
+    fn s11_quarantine_legal_from_active_pre_auth() {
+        let ctl = ApBootstrapControlR2::new();
+        let epoch = publish_first(&ctl);
+        drive_to(&ctl, epoch, ApBootState::PerCpuInitialized);
+        let r = ctl.quarantine_active(epoch, ApBootState::PerCpuInitialized, TerminalCause::PayloadRejected);
+        assert_eq!(r, Ok(ApBootState::Quarantined));
+        assert_eq!(ctl.terminal_cause(), TerminalCause::PayloadRejected);
+    }
+
+    #[test]
+    fn s12_quarantine_rejects_authorization_and_commit() {
+        let ctl = ApBootstrapControlR2::new();
+        let epoch = publish_first(&ctl);
+        drive_to(&ctl, epoch, ApBootState::OnlineAuthorized);
+        // Cannot quarantine an authorization state.
+        let r = ctl.quarantine_active(epoch, ApBootState::OnlineAuthorized, TerminalCause::Timeout);
+        assert!(matches!(r, Err(AdvanceRejected::InvalidTransition)));
+        // Commit the chain, then cannot quarantine committed.
+        let a1 = AtomicU32::new(0);
+        let tlb = AtomicU32::new(0);
+        ctl.help_commit_chain(epoch, || { a1.fetch_add(1, Ordering::Relaxed); }, || { tlb.fetch_add(1, Ordering::Relaxed); })
+            .expect("commit ok");
+        let r = ctl.quarantine_active(epoch, ApBootState::OnlineCommitted, TerminalCause::Timeout);
+        assert!(matches!(r, Err(AdvanceRejected::InvalidTransition)));
+    }
+
+    #[test]
+    fn s13_commit_helping_is_bounded_idempotent_and_linear() {
+        let ctl = ApBootstrapControlR2::new();
+        let epoch = publish_first(&ctl);
+        drive_to(&ctl, epoch, ApBootState::OnlineAuthorized);
+        let a1 = AtomicU32::new(0);
+        let tlb = AtomicU32::new(0);
+        let out = ctl
+            .help_commit_chain(
+                epoch,
+                || { a1.fetch_add(1, Ordering::Relaxed); },
+                || { tlb.fetch_add(1, Ordering::Relaxed); },
+            )
+            .expect("commit ok");
+        assert_eq!(out, OnlineCommitOutcome::Committed { epoch });
+        assert_eq!(to_state(&ctl), ApBootState::OnlineCommitted);
+        assert_eq!(a1.load(Ordering::Relaxed), 1, "a1 published exactly once");
+        assert_eq!(tlb.load(Ordering::Relaxed), 1, "tlb published exactly once");
+        // Idempotent: a second helper sees Committed and does not re-run effects.
+        let out2 = ctl
+            .help_commit_chain(epoch, || { a1.fetch_add(1, Ordering::Relaxed); }, || { tlb.fetch_add(1, Ordering::Relaxed); })
+            .expect("second commit ok");
+        assert_eq!(out2, OnlineCommitOutcome::Committed { epoch });
+        assert_eq!(a1.load(Ordering::Relaxed), 1, "effects stayed idempotent");
+        assert_eq!(tlb.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
+    fn s14_commit_helping_detects_quarantined_and_wrong_state() {
+        let ctl = ApBootstrapControlR2::new();
+        let epoch = publish_first(&ctl);
+        drive_to(&ctl, epoch, ApBootState::SchedulerReady);
+        // Terminate before commit -> Quarantined must be detected.
+        ctl.quarantine_active(epoch, ApBootState::SchedulerReady, TerminalCause::InvariantPoison)
+            .expect("quarantine ok");
+        let a1 = AtomicU32::new(0);
+        let tlb = AtomicU32::new(0);
+        let r = ctl.help_commit_chain(epoch, || { a1.fetch_add(1, Ordering::Relaxed); }, || { tlb.fetch_add(1, Ordering::Relaxed); });
+        assert!(matches!(r, Err(AdvanceRejected::TerminalState { state: ApBootState::Quarantined, cause: TerminalCause::InvariantPoison })));
+        // A fresh control at SchedulerReady (not authorized) -> WrongState.
+        let ctl2 = ApBootstrapControlR2::new();
+        let epoch2 = publish_first(&ctl2);
+        drive_to(&ctl2, epoch2, ApBootState::SchedulerReady);
+        let r = ctl2.help_commit_chain(epoch2, || {}, || {});
+        assert!(matches!(r, Err(AdvanceRejected::WrongState { observed: ApBootState::SchedulerReady })));
+    }
+
+    #[test]
+    fn r2_failed_does_not_exist_and_advance_never_creates_terminal() {
+        // Exhaustive: the R2 state set is exactly the 15 variants; the terminal
+        // set is precisely {Quarantined, CommitPoisoned}. No legacy "Failed"
+        // variant exists, and no raw value decodes to one.
+        for raw in 0..=14u32 {
+            let s = ApBootState::from_raw(raw).expect("valid R2 state");
+            let expected_terminal = matches!(s, ApBootState::Quarantined | ApBootState::CommitPoisoned);
+            assert_eq!(s.is_terminal(), expected_terminal, "is_terminal matches exact terminal set");
+        }
+        assert_eq!(ApBootState::from_raw(15), None, "no phantom 15/ Failed variant");
+        // The legacy raw values for Failed(=10) and Quarantined(=11) now decode to
+        // active A1EffectsPublished / TlbEffectsPublished — never a legacy Failed.
+        let failed_raw = ApBootState::from_raw(10).unwrap();
+        let quar_raw = ApBootState::from_raw(11).unwrap();
+        assert!(!matches!(failed_raw, ApBootState::Quarantined | ApBootState::CommitPoisoned));
+        assert!(!matches!(quar_raw, ApBootState::Quarantined | ApBootState::CommitPoisoned));
+    }
+
+    #[test]
+    fn r2_no_terminal_word_without_successful_cas() {
+        // Behavioral: on a live control, ordinary advance paths never produce a
+        // terminal word. Quarantined is reachable ONLY via quarantine_active or
+        // arbitrate_deadline_expiry (both exact CASes). A normal AP advance to
+        // SchedulerReady must leave the word active with cause None.
+        let ctl = ApBootstrapControlR2::new();
+        let epoch = publish_first(&ctl);
+        drive_to(&ctl, epoch, ApBootState::PerCpuInitialized);
+        let r = ctl.advance_ap(epoch, ApBootState::PerCpuInitialized, ApBootState::SchedulerReady);
+        assert_eq!(r, Ok(AdvanceAccepted));
+        assert_eq!(to_state(&ctl), ApBootState::SchedulerReady);
+        assert!(!to_state(&ctl).is_terminal(), "ordinary advance never terminal");
+        assert_eq!(ctl.terminal_cause(), TerminalCause::None);
+        // The commit chain also never writes a terminal word while progressing.
+        let a1 = AtomicU32::new(0);
+        let tlb = AtomicU32::new(0);
+        ctl.advance_ap(epoch, ApBootState::SchedulerReady, ApBootState::OnlineAuthorized)
+            .expect("authorize ok");
+        let out = ctl
+            .help_commit_chain(epoch, || { a1.fetch_add(1, Ordering::Relaxed); }, || { tlb.fetch_add(1, Ordering::Relaxed); })
+            .expect("commit ok");
+        assert_eq!(out, OnlineCommitOutcome::Committed { epoch });
+        assert_eq!(to_state(&ctl), ApBootState::OnlineCommitted);
+        assert_eq!(ctl.terminal_cause(), TerminalCause::None);
+    }
+
+    #[test]
+    fn r2_success_predicate_requires_onlinecommitted() {
+        // The model's success predicate: an attempt is Success IFF it reached
+        // OnlineCommitted. OnlineAuthorized alone is NOT Success (scenario 13).
+        fn is_success(s: ApBootState) -> bool {
+            s == ApBootState::OnlineCommitted
+        }
+        assert!(!is_success(ApBootState::OnlineAuthorized), "authorization alone is not Success");
+        assert!(!is_success(ApBootState::A1EffectsPublished));
+        assert!(!is_success(ApBootState::TlbEffectsPublished));
+        assert!(is_success(ApBootState::OnlineCommitted));
+        assert!(!is_success(ApBootState::Quarantined));
+        assert!(!is_success(ApBootState::CommitPoisoned));
+    }
+
+    #[test]
+    fn threaded_commit_duplicate_effects_advance_once() {
+        // Scenario 12: two helpers race the commit chain from OnlineAuthorized.
+        // Each effect closure may run once per helper (duplicate execution is
+        // safe/idempotent), but the word advances exactly once per CAS and ends
+        // at OnlineCommitted. No terminal word is ever produced.
+        let ctl = ApBootstrapControlR2::new();
+        let epoch = publish_first(&ctl);
+        drive_to(&ctl, epoch, ApBootState::OnlineAuthorized);
+        let a1 = AtomicU32::new(0);
+        let tlb = AtomicU32::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..2 {
+                let ctl_ref = &ctl;
+                let a1_ref = &a1;
+                let tlb_ref = &tlb;
+                s.spawn(move || {
+                    let out = ctl_ref
+                        .help_commit_chain(
+                            epoch,
+                            || { a1_ref.fetch_add(1, Ordering::Relaxed); },
+                            || { tlb_ref.fetch_add(1, Ordering::Relaxed); },
+                        )
+                        .expect("commit failed");
+                    assert_eq!(out, OnlineCommitOutcome::Committed { epoch });
+                });
+            }
+        });
+        assert_eq!(to_state(&ctl), ApBootState::OnlineCommitted);
+        assert!(!to_state(&ctl).is_terminal());
+        // Effects ran at least once and at most twice (one per helper) — never
+        // more, and the word advanced exactly once per CAS to OnlineCommitted.
+        let a1c = a1.load(Ordering::Relaxed);
+        let t1c = tlb.load(Ordering::Relaxed);
+        assert!(a1c >= 1 && a1c <= 2, "a1 effect ran once per helper, got {a1c}");
+        assert!(t1c >= 1 && t1c <= 2, "tlb effect ran once per helper, got {t1c}");
+    }
+
+    // --- Real two-threaded races (scenarios 1, 2, 5) ------------------------
+
+    fn thread_payload(logical: u8) -> ApBootstrapPayload {
+        make_payload(
+            1,
+            999,
+            LogicalCpuId::try_new(logical).unwrap(),
+            logical as u32,
+            0x1000,
+            0x2000,
+            0x3000,
+            0x4000,
+        )
+    }
+
+    #[test]
+    fn threaded_s01_concurrent_first_publish_single_winner() {
+        // N threads race the FIRST publish on a fresh control. Exactly one must
+        // win the Empty->Prepared CAS and then complete Prepared->Published; all
+        // others must get Busy. The final word is (epoch 1, Published, None) —
+        // the winner's CAS — and stays that way: no losing thread can observe or
+        // manufacture a different intervening word.
+        let ctl = ApBootstrapControlR2::new();
+        let n = 8;
+        let wins = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for i in 0..n {
+                let ctl_ref = &ctl;
+                let wins_ref = &wins;
+                s.spawn(move || {
+                    let payload = thread_payload((i % 3) as u8 + 1);
+                    let raw = core::ptr::addr_of!(payload) as *mut ApBootstrapPayload;
+                    // SAFETY: test-only; each thread owns its payload copy.
+                    let r = unsafe { ctl_ref.prepare_and_publish(raw, payload) };
+                    if r.is_ok() {
+                        wins_ref.fetch_add(1, Ordering::Relaxed);
+                    }
+                });
+            }
+        });
+        assert_eq!(wins.load(Ordering::Relaxed), 1, "exactly one thread wins the first publish CAS");
+        assert_eq!(to_state(&ctl), ApBootState::Published);
+        assert_eq!(ctl.published_epoch().get(), 1);
+    }
+
+    #[test]
+    fn threaded_s02_busy_slot_rejects_all_concurrent_republish() {
+        // A control already in Published/active must reject every concurrent
+        // re-publish attempt for the same attempt (Busy), never advancing epoch.
+        let ctl = ApBootstrapControlR2::new();
+        let epoch = publish_first(&ctl);
+        assert_eq!(to_state(&ctl), ApBootState::Published);
+        let n = 8;
+        let rejected = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..n {
+                let ctl_ref = &ctl;
+                let rej_ref = &rejected;
+                s.spawn(move || {
+                    let payload = thread_payload(1);
+                    let raw = core::ptr::addr_of!(payload) as *mut ApBootstrapPayload;
+                    // SAFETY: test-only; each thread owns its payload copy.
+                    let r = unsafe { ctl_ref.prepare_and_publish(raw, payload) };
+                    if r.is_err() {
+                        rej_ref.fetch_add(1, Ordering::Relaxed);
+                    }
+                });
+            }
+        });
+        assert_eq!(rejected.load(Ordering::Relaxed), n, "busy Published slot rejects every re-publish");
+        assert_eq!(ctl.published_epoch(), epoch, "epoch must not advance under contention");
+        assert_eq!(to_state(&ctl), ApBootState::Published);
+    }
+
+    #[test]
+    fn threaded_s05_bsp_advance_single_cas_winner() {
+        // Two BSP threads race Published->InitSent. Exactly one CAS wins; the
+        // loser reclassifies to WrongState (state already InitSent). The word
+        // ends at InitSent with the winning epoch, never a torn value.
+        let ctl = ApBootstrapControlR2::new();
+        let epoch = publish_first(&ctl);
+        let n = 8;
+        let wins = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..n {
+                let ctl_ref = &ctl;
+                let wins_ref = &wins;
+                s.spawn(move || {
+                    let r = ctl_ref.advance_bsp(epoch, ApBootState::Published, ApBootState::InitSent);
+                    if r.is_ok() {
+                        wins_ref.fetch_add(1, Ordering::Relaxed);
+                    }
+                });
+            }
+        });
+        assert_eq!(wins.load(Ordering::Relaxed), 1, "exactly one BSP advance CAS wins");
+        assert_eq!(to_state(&ctl), ApBootState::InitSent);
+        assert_eq!(ctl.published_epoch(), epoch);
+    }
+}

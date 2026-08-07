@@ -697,3 +697,397 @@ pub fn classify_quarantine(
     Ok((observed_active, cause))
 }
 
+// ===========================================================================
+// R0.2B-I.3A-R2: single epoch-state CAS authority.
+//
+// ADDITIVE ONLY. `ApBootstrapControlR2` is the sole attempt authority for the
+// R2 profile. It replaces the four separate atomics with one `AtomicU64`
+// packed word. There is NO `fail_terminal` on this type and no unconditional
+// terminal store anywhere in R2.
+// ===========================================================================
+
+/// The R2 attempt authority: one atomic packed epoch-state-cause word plus a
+/// diagnostic-only observed epoch (never a progression permission).
+pub struct ApBootstrapControlR2 {
+    word: AtomicU64,
+    observed_epoch: AtomicU64,
+}
+
+impl ApBootstrapControlR2 {
+    pub const fn new() -> Self {
+        Self {
+            word: AtomicU64::new(0),
+            observed_epoch: AtomicU64::new(0),
+        }
+    }
+
+    pub fn state_word(&self) -> EpochStateWord {
+        EpochStateWord(self.word.load(Ordering::Acquire))
+    }
+
+    pub fn state(&self) -> ApBootState {
+        self.state_word().state()
+    }
+
+    pub fn published_epoch(&self) -> AttemptEpoch {
+        self.state_word().epoch()
+    }
+
+    pub fn terminal_cause(&self) -> TerminalCause {
+        self.state_word().cause()
+    }
+
+    pub fn observed_epoch(&self) -> u64 {
+        self.observed_epoch.load(Ordering::Acquire)
+    }
+
+    /// Prepare and publish an attempt. Slot reuse is a single exact CAS:
+    /// `(0, Empty, 0)|(e, OnlineCommitted, 0) -> (e+1, Prepared, 0)`.
+    ///
+    /// SAFETY: `payload` points to the payload bytes inside the copied 0x8000
+    /// trampoline. The caller owns that memory until this method publishes it.
+    pub unsafe fn prepare_and_publish(
+        &self,
+        payload: *mut ApBootstrapPayload,
+        mut value: ApBootstrapPayload,
+    ) -> Result<(), SlotError> {
+        let current = self.state_word();
+        // Determine the successor epoch and the exact predecessor word.
+        let (expected_word, new_epoch) = if current.epoch().get() == 0 {
+            // First attempt: epoch 1.
+            if !matches!(current.state(), ApBootState::Empty) {
+                return Err(SlotError::Busy);
+            }
+            (current, AttemptEpoch::new(1).unwrap())
+        } else {
+            // Reuse only from a committed attempt.
+            if !matches!(
+                (current.state(), current.cause()),
+                (ApBootState::OnlineCommitted, TerminalCause::None)
+            ) {
+                return Err(if current.is_terminal() {
+                    SlotError::Terminal
+                } else {
+                    SlotError::Busy
+                });
+            }
+            let next = current
+                .epoch()
+                .checked_next()
+                .ok_or(SlotError::EpochOverflow)?;
+            (current, next)
+        };
+
+        validate_payload(&value)?;
+        value.attempt_epoch = new_epoch.get();
+        value.payload_checksum = payload_checksum(&value);
+
+        let prepared = EpochStateWord::pack(new_epoch, ApBootState::Prepared, TerminalCause::None);
+        // CAS (old_epoch_word or committed_word) -> (new_epoch, Prepared, 0).
+        self.word
+            .compare_exchange(
+                expected_word.get(),
+                prepared.get(),
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .map_err(|_| SlotError::Busy)?;
+
+        // SAFETY: the CAS won; the slot is now Prepared for this epoch and the
+        // caller owns the payload memory until it is published.
+        unsafe { payload.write_volatile(value) };
+        self.observed_epoch.store(new_epoch.get(), Ordering::Relaxed);
+
+        let published =
+            EpochStateWord::pack(new_epoch, ApBootState::Published, TerminalCause::None);
+        self.word
+            .compare_exchange(
+                prepared.get(),
+                published.get(),
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .map(|_| ())
+            .map_err(|_| SlotError::WrongState)
+    }
+
+    /// BSP-owned INIT-phase advance. Owner-table validated before the CAS.
+    pub fn advance_bsp(
+        &self,
+        expected_epoch: AttemptEpoch,
+        predecessor: ApBootState,
+        successor: ApBootState,
+    ) -> Result<AdvanceAccepted, AdvanceRejected> {
+        self.advance(expected_epoch, predecessor, successor, OwnerRole::Bsp)
+    }
+
+    /// AP-owned post-INIT advance.
+    pub fn advance_ap(
+        &self,
+        expected_epoch: AttemptEpoch,
+        predecessor: ApBootState,
+        successor: ApBootState,
+    ) -> Result<AdvanceAccepted, AdvanceRejected> {
+        self.advance(expected_epoch, predecessor, successor, OwnerRole::Ap)
+    }
+
+    /// Helper (AP or BSP) commit-chain advance.
+    pub fn advance_helper(
+        &self,
+        expected_epoch: AttemptEpoch,
+        predecessor: ApBootState,
+        successor: ApBootState,
+    ) -> Result<AdvanceAccepted, AdvanceRejected> {
+        self.advance(expected_epoch, predecessor, successor, OwnerRole::Helper)
+    }
+
+    fn advance(
+        &self,
+        expected_epoch: AttemptEpoch,
+        predecessor: ApBootState,
+        successor: ApBootState,
+        role: OwnerRole,
+    ) -> Result<AdvanceAccepted, AdvanceRejected> {
+        let current = self.state_word();
+        classify_advance(current, expected_epoch, predecessor, successor, role)?;
+        let next_word = EpochStateWord::pack(expected_epoch, successor, TerminalCause::None);
+        self.word
+            .compare_exchange(
+                current.get(),
+                next_word.get(),
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .map(|_| AdvanceAccepted)
+            .map_err(|observed| classify_advance(
+                EpochStateWord(observed),
+                expected_epoch,
+                predecessor,
+                successor,
+                role,
+            )
+            .unwrap_err())
+    }
+
+    /// AP payload + identity prevalidation, then the two AP-owned CASes
+    /// (`SipiSent -> TrampolineEntered`, `TrampolineEntered -> RustEntered`).
+    pub fn observe_ap(
+        &self,
+        payload: &ApBootstrapPayload,
+        logical: LogicalCpuId,
+        observed_apic: u32,
+        observed_cr3: u64,
+        expected_per_cpu: u64,
+    ) -> Result<AttemptEpoch, AdvanceRejected> {
+        let published = self.published_epoch();
+        validate_payload(payload).map_err(|_| AdvanceRejected::InvalidTransition)?;
+        if published.get() == 0 || payload.attempt_epoch != published.get() {
+            return Err(AdvanceRejected::StaleEpoch {
+                observed_epoch: published.get(),
+            });
+        }
+        if payload.logical_id != logical.index() as u32
+            || payload.expected_apic_id != observed_apic
+            || payload.per_cpu_ptr != expected_per_cpu
+            || payload.cr3 != observed_cr3
+        {
+            return Err(AdvanceRejected::InvalidTransition);
+        }
+        let epoch = AttemptEpoch::new(payload.attempt_epoch)
+            .ok_or(AdvanceRejected::StaleEpoch { observed_epoch: 0 })?;
+        self.advance_ap(epoch, ApBootState::SipiSent, ApBootState::TrampolineEntered)?;
+        self.observed_epoch.store(payload.attempt_epoch, Ordering::Release);
+        self.advance_ap(epoch, ApBootState::TrampolineEntered, ApBootState::RustEntered)?;
+        Ok(epoch)
+    }
+
+    /// Terminal policy A: single exact CAS from an active pre-authorization
+    /// state to `Quarantined` with the given cause. Never overwrites
+    /// authorization/commit/another epoch/an existing terminal.
+    pub fn quarantine_active(
+        &self,
+        expected_epoch: AttemptEpoch,
+        observed_active: ApBootState,
+        cause: TerminalCause,
+    ) -> Result<ApBootState, AdvanceRejected> {
+        let current = self.state_word();
+        classify_quarantine(current, expected_epoch, observed_active, cause)?;
+        let terminal =
+            EpochStateWord::pack(expected_epoch, ApBootState::Quarantined, cause);
+        self.word
+            .compare_exchange(
+                current.get(),
+                terminal.get(),
+                Ordering::AcqRel,
+                Ordering::Acquire,
+            )
+            .map(|_| ApBootState::Quarantined)
+            .map_err(|observed| classify_quarantine(
+                EpochStateWord(observed),
+                expected_epoch,
+                observed_active,
+                cause,
+            )
+            .unwrap_err())
+    }
+
+    /// Linearizable deadline expiry arbitration. The initial load is only a
+    /// classifier; the exact terminal CAS is the decision. Reclassification is
+    /// bounded by the finite monotonic transitions below `target`.
+    pub fn arbitrate_deadline_expiry(
+        &self,
+        expected_epoch: AttemptEpoch,
+        target: ApBootState,
+    ) -> DeadlineArbitration {
+        let mut word = self.state_word();
+        let bound = arbitration_reclassification_bound(ApBootState::SipiSent, target);
+        for _ in 0..=bound {
+            match classify_deadline_step(word, expected_epoch, target) {
+                DeadlineStep::IssueCas => {
+                    let previous = word.state();
+                    let terminal = EpochStateWord::pack(
+                        expected_epoch,
+                        ApBootState::Quarantined,
+                        TerminalCause::Timeout,
+                    );
+                    match self.word.compare_exchange(
+                        word.get(),
+                        terminal.get(),
+                        Ordering::AcqRel,
+                        Ordering::Acquire,
+                    ) {
+                        Ok(_) => return DeadlineArbitration::TimeoutWon { previous },
+                        Err(observed) => word = EpochStateWord(observed),
+                    }
+                }
+                DeadlineStep::TargetWon { observed } => {
+                    return DeadlineArbitration::TargetWon { observed };
+                }
+                DeadlineStep::AlreadyTerminal { state } => {
+                    return DeadlineArbitration::AlreadyTerminal { state };
+                }
+                DeadlineStep::StaleEpoch => return DeadlineArbitration::StaleEpoch,
+                DeadlineStep::WrongState { observed } => {
+                    return DeadlineArbitration::WrongState { observed };
+                }
+            }
+        }
+        // Bounded: the loop must have terminated above. End in a terminal
+        // classification to keep the return type total.
+        DeadlineArbitration::AlreadyTerminal {
+            state: self.state_word().state(),
+        }
+    }
+
+    /// Bounded, wait-free, idempotent commit-helping. Completes the A.1 + TLB
+    /// effect chain from the current word up to `OnlineCommitted`. Each effect
+    /// closure runs before its effect-state CAS; duplicate concurrent execution
+    /// is safe. At most 6 iterations; exceeding it panics (proving
+    /// `CommitPoisoned` unreachable in a valid build).
+    ///
+    /// SAFETY/REQUIRES: `publish_a1` and `publish_tlb` are idempotent, no-I/O,
+    /// no-allocation effect publishers with fully pre-validated inputs (the
+    /// caller validated logical ID and PML4 before authorization).
+    pub fn help_commit_chain(
+        &self,
+        expected_epoch: AttemptEpoch,
+        publish_a1: impl Fn(),
+        publish_tlb: impl Fn(),
+    ) -> Result<OnlineCommitOutcome, AdvanceRejected> {
+        let mut word = self.state_word();
+        for _ in 0..6 {
+            match word.state() {
+                ApBootState::OnlineAuthorized => {
+                    publish_a1();
+                    word = self.cas_or_classify_progress(
+                        expected_epoch,
+                        ApBootState::OnlineAuthorized,
+                        ApBootState::A1EffectsPublished,
+                    )?;
+                }
+                ApBootState::A1EffectsPublished => {
+                    publish_tlb();
+                    word = self.cas_or_classify_progress(
+                        expected_epoch,
+                        ApBootState::A1EffectsPublished,
+                        ApBootState::TlbEffectsPublished,
+                    )?;
+                }
+                ApBootState::TlbEffectsPublished => {
+                    word = self.cas_or_classify_progress(
+                        expected_epoch,
+                        ApBootState::TlbEffectsPublished,
+                        ApBootState::OnlineCommitted,
+                    )?;
+                }
+                ApBootState::OnlineCommitted => {
+                    return Ok(OnlineCommitOutcome::Committed {
+                        epoch: expected_epoch,
+                    });
+                }
+                ApBootState::Quarantined => {
+                    return Err(AdvanceRejected::TerminalState {
+                        state: ApBootState::Quarantined,
+                        cause: word.cause(),
+                    });
+                }
+                _ => {
+                    return Err(AdvanceRejected::WrongState { observed: word.state() });
+                }
+            }
+        }
+        // Exhausted the bounded helping budget while still not committed.
+        // This proves CommitPoisoned is unreachable in a valid build: reaching
+        // it here is a fatal invariant break.
+        panic!("R2 commit helping exceeded bounded budget; CommitPoisoned must be unreachable");
+    }
+}
+
+/// Outcome of commit helping.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OnlineCommitOutcome {
+    Committed { epoch: AttemptEpoch },
+}
+
+/// Public static R2 authority.
+pub static AP_BOOTSTRAP_CONTROL_R2: ApBootstrapControlR2 = ApBootstrapControlR2::new();
+
+impl ApBootstrapControlR2 {
+    /// Internal helper: classify, then attempt the exact CAS; on failure
+    /// reclassify the exact word returned by the CAS.
+    fn cas_or_classify_progress(
+        &self,
+        expected_epoch: AttemptEpoch,
+        predecessor: ApBootState,
+        successor: ApBootState,
+    ) -> Result<EpochStateWord, AdvanceRejected> {
+        let current = self.state_word();
+        classify_advance(
+            current,
+            expected_epoch,
+            predecessor,
+            successor,
+            OwnerRole::Helper,
+        )?;
+        let next_word = EpochStateWord::pack(expected_epoch, successor, TerminalCause::None);
+        match self.word.compare_exchange(
+            current.get(),
+            next_word.get(),
+            Ordering::AcqRel,
+            Ordering::Acquire,
+        ) {
+            Ok(_) => Ok(next_word),
+            Err(observed) => {
+                let observed_word = EpochStateWord(observed);
+                classify_advance(
+                    observed_word,
+                    expected_epoch,
+                    predecessor,
+                    successor,
+                    OwnerRole::Helper,
+                )?;
+                Ok(observed_word)
+            }
+        }
+    }
+}
