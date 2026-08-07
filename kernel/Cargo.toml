@@ -95,6 +95,18 @@ hypervisor-linux-smoke = ["hypervisor"]
 linux-guest-debug = ["hypervisor-linux-smoke"]
 linux-guest-embedded-payload = ["hypervisor-linux-smoke"]
 
+# R0.2B-I.3A-R2: linearizable post-INIT admission and terminalization.
+# The normative R2 profile IS the I.3A-F profile, so it depends on
+# r02b-i3af-hpet-tsc-calibration (transitively r02b-i3a-bootstrap-deadline ->
+# r02b-i2-bootstrap-slot -> r02b-i1-logical-topology -> r02a1-topology-reconcile
+# -> r02a-madt-shadow -> acpi).
+r02b-i3ar2-linearizable = ["r02b-i3af-hpet-tsc-calibration"]
+# R2 fault-injection sub-features (post-authorization helping pauses, late AP).
+r02b-i3ar2-fi-ap-pause-after-authorization = ["r02b-i3ar2-linearizable"]
+r02b-i3ar2-fi-ap-pause-after-a1-effects    = ["r02b-i3ar2-linearizable"]
+r02b-i3ar2-fi-ap-pause-after-tlb-effects   = ["r02b-i3ar2-linearizable"]
+r02b-i3ar2-fi-late-ap-after-terminal       = ["r02b-i3ar2-linearizable"]
+
 [dependencies]
 veridian-shared = { path = "../shared" }
 spin = "0.9"
