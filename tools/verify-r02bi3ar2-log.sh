@@ -14,7 +14,9 @@
 #       AP deadline honored
 #   with the current AP committing before the next attempt, exact AP count,
 #   exact final mask, calibrated source, HPET restore before first INIT,
-#   matching epoch, and no duplicate logical/epoch or AP overlap.
+#   per-AP matching epoch (each AP's quadruple shares one attempt_epoch; APs are
+#   separate serialized attempts, so epochs differ across APs by design), and no
+#   duplicate logical/epoch or AP overlap.
 #
 # Modes:
 #   Success           requires --expect-aps N --expect-mask 0xH
@@ -118,16 +120,22 @@ extract_final_aps() {
 #   won < commit < mask-updated < deadline-honored  (strictly increasing lines)
 #   commit-before-next-attempt (global monotonicity across APs)
 #   no duplicate `won` per logical_id (AP overlap / duplicate logical rejection)
-#   all attempt_epoch values identical (epoch consistency)
+#   per-AP epoch consistency: each AP's own quadruple uses ONE attempt_epoch
+#     (distinct APs are separate serialized attempts, so epochs legitimately
+#     differ across APs; the BSP re-publishes a fresh epoch per AP)
 # Prints exactly one line per violation; exits 0 (no violations) or 1.
 verify_quadruple_order() {
   awk '
     BEGIN { fail=0; won_count=0; commit_count=0; n_aps=0; }
+    function ep_ok(id, ep) {
+      if (ep == "") { print "missing attempt_epoch"; fail=1; return; }
+      if (first_epoch[id] == "") { first_epoch[id]=ep; }
+      else if (first_epoch[id] != ep) { print "inconsistent attempt_epoch for logical_id " id; fail=1; }
+    }
     /\[R02BI3AR2\] AP Online arbitration won/ {
       id = match_id(); ep = match_epoch();
       if (id == "") { print "missing logical_id in won marker"; fail=1; next; }
-      if (ep == "") { print "missing attempt_epoch in won marker"; fail=1; }
-      epoch_set[ep]=1;
+      ep_ok(id, ep);
       if (won_seen[id]) { print "duplicate/overlap won for logical_id " id; fail=1; }
       won_seen[id]=1;
       # commit-before-next-attempt: before this new attempt, every prior won AP
@@ -140,7 +148,7 @@ verify_quadruple_order() {
     /\[R02BI3AR2\] Online commit completed/ {
       id = match_id(); ep = match_epoch();
       if (id == "") { print "missing logical_id in commit marker"; fail=1; next; }
-      epoch_set[ep]=1;
+      ep_ok(id, ep);
       if (!won_seen[id]) { print "commit without authorization (logical_id " id ")"; fail=1; }
       else if (next_expected[id] != "commit") { print "out-of-order commit (logical_id " id ")"; fail=1; }
       next_expected[id]="mask";
@@ -149,16 +157,15 @@ verify_quadruple_order() {
     /\[R02BI3AR2\] online mask updated/ {
       id = match_id(); ep = match_epoch();
       if (id == "") { print "missing logical_id in mask marker"; fail=1; next; }
-      epoch_set[ep]=1;
+      ep_ok(id, ep);
       if (next_expected[id] != "mask") { print "effect/mask before commit (logical_id " id ")"; fail=1; }
       next_expected[id]="honor";
     }
     /\[R02BI3AR2\] AP deadline honored/ {
       id = match_id(); ep = match_epoch();
       if (id == "") { print "missing logical_id in honored marker"; fail=1; next; }
-      epoch_set[ep]=1;
+      ep_ok(id, ep);
       if (next_expected[id] != "honor") { print "out-of-order deadline honored (logical_id " id ")"; fail=1; }
-      honored[id]=1;
       next_expected[id]="done";
     }
     END {
@@ -168,9 +175,6 @@ verify_quadruple_order() {
       for (id in won_seen) {
         if (next_expected[id] != "done") { print "authorization without commit (logical_id " id ")"; fail=1; }
       }
-      # epoch consistency: every seen epoch must be identical
-      count=0; for (e in epoch_set) { count++; }
-      if (count > 1) { print "inconsistent attempt_epoch across APs"; exit 1; }
       if (fail) exit 1;
     }
     function match_id() {
