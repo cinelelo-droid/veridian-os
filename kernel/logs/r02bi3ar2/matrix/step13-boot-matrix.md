@@ -46,8 +46,15 @@ before first INIT, and calibrated frequency source.
 smp=1 is classified as **BspOnly** (external outcome, not a Success fixture):
 `legacy_bootstrap_compatibility()` returns `BspOnly` when `selected_count()==1`
 and the R2 `boot_aps` returns early before the final-mask marker. This matches the
-Step 10 classification and the plan's GATE C requirement (smp=2/4 only). Each smp=1
-log shows `[R02BI3AF0] BSP-only before INIT` and zero AP/terminal/panic markers.
+Step 10 classification and the external-classification alternative of closure
+criterion 10 (smp=2/4 Success fixtures; smp=1 classified externally). NOTE: the
+earlier draft cited a "plan GATE C" for why smp=1 is excluded from Success mode;
+no such gate exists in PLAN.md, the handoff, or any step evidence, and the
+reference has been corrected. The true basis is the pre-existing I.LC/I.1
+compatibility gate: the R2 `boot_aps` BspOnly early-return is a byte-faithful
+replica of the legacy gate at the recorded baseline (selected_count()==1), and
+with zero APs the admission machinery is vacuous. Each smp=1 log shows
+`[R02BI3AF0] BSP-only before INIT` and zero AP/terminal/panic markers.
 
 ## Acceptance
 

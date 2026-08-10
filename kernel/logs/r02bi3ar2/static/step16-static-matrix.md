@@ -39,11 +39,20 @@ Feature sets: `(none)`, `r02b-i3ar2-linearizable`, `r02b-i3af-hpet-tsc-calibrati
 - `git ls-tree HEAD Cargo.lock` → blob `5149b7970df5edac241e01e4471823c911858c56`.
 - `git show HEAD:Cargo.lock | git hash-object --stdin` → `5149b7970df5edac241e01e4471823c911858c56`.
 - Working-tree `Cargo.lock` hash → `5149b7970df5edac241e01e4471823c911858c56` (== HEAD; no uncommitted change).
-- `<stdin>` content hash and the blob id are the same SHA-1 by definition. The
-  plan lists a second value `d291d35e…` for the hash-object which is impossible
-  for the same `HEAD:Cargo.lock` content (blob id == hash-object always); the
-  actual value is `5149b797…` for both, matching the Step 2 recorded blob.
-  Recorded as a plan typo, not a discrepancy.
+- The plan lists two distinct canonical hashes for the same `Cargo.lock`, and
+  both are correct for the audited baseline:
+  - `5149b7970df5edac241e01e4471823c911858c56` = git blob id (`git ls-tree HEAD
+    Cargo.lock` / `git hash-object`), i.e. the SHA-1 of the object with git's
+    `blob <size>\0` header prefix.
+  - `d291d35ef35e085433ab5c6cdf1d147ab817bc6f` = raw file SHA-1 (`sha1sum
+    Cargo.lock`), i.e. the SHA-1 of the bare file content, no git wrapping.
+  These two values differ BY CONSTRUCTION (git prefixes the blob header); they
+  are not in conflict and neither is a typo. Reviewer re-verification confirmed
+  `sha1sum Cargo.lock` → `d291d35e…` and `git hash-object Cargo.lock` →
+  `5149b797…`, both matching the Step 2 recorded baseline. The plan's literal
+  command label `git show HEAD:Cargo.lock | git hash-object --stdin` yields the
+  blob id (`5149b797…`), so that command line is a loose label for the second
+  value; the recorded value `d291d35e…` is correct as the raw-file SHA-1.
 
 ## Forbidden-surface audit
 

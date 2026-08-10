@@ -72,8 +72,12 @@ R2 step commits (oldest -> newest), matching PLAN.md steps:
 
 10. no-trace smp=1/2/4 x3 passes or proved external classification
     -> Step 13: smp=2 x3 PASS (aps=1 mask=0x3), smp=4 x3 PASS (aps=3 mask=0xf);
-       smp=1 x3 clean BspOnly (external classification, per Step 3/10 GATE C:
-       smp=2/4 only).
+       smp=1 x3 clean BspOnly (external classification, per the Step 3/10
+       classification + closure criterion 10's external-classification
+       alternative; true basis = pre-existing I.LC/I.1 compatibility gate at
+       selected_count()==1, R2 BspOnly early-return is a byte-faithful replica.
+       No "GATE C" exists in any authoritative document; earlier citation
+       corrected).
 
 11. terminal faults produce no late effect, reuse, or next AP
     -> Step 14: three timeout terminal runs (zero Online effects), late-ap
