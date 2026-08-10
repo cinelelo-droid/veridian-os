@@ -1,0 +1,97 @@
+R0.2B-I.3A-R2 — Final audit and closure-criteria evidence index
+================================================================
+Date: 2026-08-10
+Branch: r02b-i3ar2-linearizable
+Worktree: clean (git status --short empty)
+
+## 1. Worktree clean; branch commit list
+
+$ git status --short  => (empty)
+$ git branch --show-current => r02b-i3ar2-linearizable
+
+R2 step commits (oldest -> newest), matching PLAN.md steps:
+  a8e8285  handoff committed (pre-step)
+  33f70e5  baseline c63927e recorded (Step 2)
+  9d9a58a  no-trace smp=2/4 x5 diagnosis evidence (Step 3)
+  3f93675  packed epoch-state-cause word + pure CAS classifiers (Step 4)
+  dbfda0a  single epoch-state CAS authority, linearizable expiry (Step 5)
+  89d84dc  declare r02b-i3ar2-linearizable feature tree (Step 6)
+  c8fc3d9  BSP linearizable stage arbitration + post-decision markers (Step 7)
+  ae916db  AP authorization transaction + bounded commit helping (Step 8)
+  cbb009f  R2 KVM runner with evidence metadata (Step 9)
+  94b8c6d  strict serial-log verifier (Step 10)
+  c1e3ca9  synthetic verifier suite (Step 11)
+  02e31a3  libfuzzer harness for packed epoch-state CAS classifier (Step 12)
+  fd30773  normative no-trace smp=1/2/4 x3 boot evidence (Step 13)
+  b7eed7a  post-INIT terminal / helping / late-AP fault evidence (Step 14)
+  2e3ed31  production regression marker evidence (Step 15)
+  5b9630c  compile and static matrix evidence (Step 16)
+  5dec113  state-only doc updates (Step 17)
+  (this)   final audit + closure-criteria evidence index (Step 18)
+
+## 2. Closure criteria 1-13 (handoff section -> evidence)
+
+ 1. timeout and AP progress arbitrate on one epoch-state CAS authority
+    -> Steps 4/5: EpochStateWord(u64) single CAS + arbitrate_deadline_expiry
+       (commits 3f93675, dbfda0a); BSP path c8fc3d9.
+       Evidence: smp.rs R2 boot_aps; Step 14 timeout-after-* terminal runs.
+
+ 2. no unconditional terminal store overwrites progress
+    -> Step 5: no fail_terminal on R2 control; model tests (r01a-host 217/217,
+       Step 16). Step 14 terminal runs show quarantine, not overwrite.
+
+ 3. terminal and Online authorization linearizable
+    -> Steps 5/7: single-CAS decision; host scenarios (r01a-host suite).
+       Step 13 smp=2/4 x3 Success each with full ordered quadruple.
+
+ 4. Online unambiguously OnlineCommitted
+    -> Steps 7/8 transaction; R2 verifier Success contract (whole-token
+       final mask, per-AP ordered won->commit->mask->honor). Step 13.
+
+ 5. no global Online effect precedes authorization
+    -> Step 8 ordering + idempotency audit; synthetic fixture 10
+       ("effect before authorization" rejected). Step 11 (16/16).
+
+ 6. partial commit completed by bounded idempotent helping
+    -> Step 8 help_commit_chain (cap 6); Step 14 ap-pause-after-{authorization,
+       a1-effects, tlb-effects} Success runs (BSP helper completes the
+       ordered quadruple without deadline renewal). Step 14 (8/8).
+
+ 7. trace absent from normative Success
+    -> Step 3 (no-trace diagnosis only); Step 13 normative feature
+       r02b-i3ar2-linearizable contains no trace (R2 gate set).
+
+ 8. critical paths contain zero serial I/O
+    -> Steps 7/8 inspection checklists (R2 CAS/commit paths emit markers
+       only; no serial I/O in the arbitration critical path).
+
+ 9. verifier validates exact AP count and final mask
+    -> Steps 10/11: verify-r02bi3ar2-log.sh Success requires --expect-aps and
+       whole-token --expect-mask; 16 synthetic fixtures. Step 13 smp=4
+       expect-aps=3 mask=0xf, smp=2 expect-aps=1 mask=0x3.
+
+10. no-trace smp=1/2/4 x3 passes or proved external classification
+    -> Step 13: smp=2 x3 PASS (aps=1 mask=0x3), smp=4 x3 PASS (aps=3 mask=0xf);
+       smp=1 x3 clean BspOnly (external classification, per Step 3/10 GATE C:
+       smp=2/4 only).
+
+11. terminal faults produce no late effect, reuse, or next AP
+    -> Step 14: three timeout terminal runs (zero Online effects), late-ap
+       run (exactly one late-rejection, zero Online/mask/next-AP/slot-reuse).
+       Step 14 (8/8, PostInitTerminal verifier rejects any Online after terminal).
+
+12. production regressions reach their own exact markers
+    -> Step 15: r01d-tlb-ack-runtime PASS, r01d-tlb-ack-timeout PASS,
+       r01e-tcb-pf-diagnostic PASS (smp=4); r01c2 documented blocked external
+       classification (contract: fixture-registered only). 4/4 PASS.
+
+13. canonical lock and forbidden surface unchanged
+    -> Steps 2/6/16: Cargo.lock HEAD blob 5149b797... unchanged; Cargo.lock/.cargo
+       diff vs c63927e empty; forbidden files (tlb.rs, sched/**, smp_bootstrap_
+       model.rs, bootstrap_deadline.rs) empty diff; smp.rs 785 insertions,
+       0 deletions, all cfg-gated. Step 16.
+
+## 3. Reviewer handoff
+
+.claude/APPROVED is ABSENT -> reviewer agent must be invoked with "ultrathink".
+REVIEW.md output; fix and repeat until approved.
