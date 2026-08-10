@@ -1,6 +1,6 @@
 # R0.2B-I.3A-R2 — linearizable post-INIT admission and terminalization
 
-Status: **NOT STARTED — handoff only**
+Status: **IMPLEMENTED — review pending**
 
 This is the architectural handoff for a future implementation in a separate
 worktree. It implements no runtime code and does not authorize I.3B.
@@ -9,7 +9,7 @@ worktree. It implements no runtime code and does not authorize I.3B.
 
 ```text
 R0.2B-I.3A-R:  REJECTED
-R0.2B-I.3A-R2: NOT STARTED — handoff only
+R0.2B-I.3A-R2: IMPLEMENTED — review pending
 R0.2B-I.3A-F:  IMPLEMENTED — formal close-out pending
 R0.2B-I.3A:    NOT CLOSED
 R0.2B-I.3B:    NOT STARTED / blocked

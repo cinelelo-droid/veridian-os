@@ -294,15 +294,34 @@ A.1 exact historical smp=4 runtime: VALIDATION-ENVIRONMENT-LIMITATION under
 I.LD.2; not a production blocker
 ```
 
-## R0.2B-I.3A-R: post-INIT architectural deadline reliability corrective (NOT STARTED)
+## R0.2B-I.3A-R: post-INIT architectural deadline reliability corrective (superseded by R2)
 
 The current production I.3A-F runtime is not stable at `-smp 2/4`: it can
 terminally time out at `PerCpuInitialized` and observe late AP Online
-publication. I.3A-R is the required diagnostic and containment corrective;
-it must establish deadline anchoring/observation, strict late-publication
-rejection, and a green modern regression matrix without increasing 250 ms to
-mask the backend. Handoff:
-`R0_2B_I3AR_POST_INIT_DEADLINE_RELIABILITY_HANDOFF.md`.
+publication. I.3A-R described the required diagnostic and containment
+corrective; **R0.2B-I.3A-R2** implements the linearizable form of that
+corrective (single epoch-state CAS authority with deadline arbitration).
+Handoff: `R0_2B_I3AR_POST_INIT_DEADLINE_RELIABILITY_HANDOFF.md`.
+
+## R0.2B-I.3A-R2: linearizable post-INIT admission (IMPLEMENTED — formal close-out pending review)
+
+Feature `r02b-i3ar2-linearizable` makes post-INIT admission linearizable via a
+single packed `EpochStateWord` CAS authority (56-bit AttemptEpoch + 4-bit
+ApBootState + 4-bit TerminalCause). Each AP's Online admission is a separate
+serialized attempt; the BSP arbitrates deadline expiry and quarantines the slot
+as terminal. The 250 ms deadline is unchanged. Accepted evidence: host
+invariants (217/217), synthetic verifier 16/16, normative boot matrix
+smp=2/4 ×3, fault matrix 8/8 (terminal / helping / late-AP / calibration),
+production regressions (r01d-runtime, r01d-timeout, r01e; r01c2 documented
+blocked), and the compile/static forbidden-surface audit. Handoff:
+`R0_2B_I3AR2_LINEARIZABLE_POST_INIT_ADMISSION_HANDOFF.md`.
+
+Formal status:
+
+```text
+R0.2B-I.3A-R2 implementation: IMPLEMENTED — formal close-out pending review
+R0.2B-I.3A post-INIT linearizable admission: IMPLEMENTED — formal close-out pending review
+```
 
 ## R0.2B-I.3B (NOT STARTED / not authorized)
 
