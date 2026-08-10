@@ -21,3 +21,4 @@ kernel/logs/r02bi3ar2/**/ovmf/
 kernel/logs/r02bi3ar2/matrix/**/build_boot*.log
 target-faults/
 target-faults*
+target-prod*/

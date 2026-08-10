@@ -1,0 +1,16 @@
+timestamp_start=2026-08-10T15:44:39+01:00
+features=r01e-tcb-pf-diagnostic
+smp=4
+timeout_s=90
+repeat=1
+backend=WSL2-KVM
+host=Linux Computador 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 GNU/Linux
+cpu_model=AMD Ryzen 5 7500F 6-Core Processor
+load_avg= 15:44:39 up  1:12,  1 user,  load average: 0.64, 1.28, 1.67
+command=qemu-system-x86_64 -accel kvm -cpu host,migratable=off -machine q35 -m 256M -smp 4 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:kernel/logs/r02bi3ar2/production/r01e-base-boot/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/r02bi3ar2/production/r01e-base-boot/ovmf/OVMF_VARS-r02bi3ar2.fd -display none
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_log_sha256=99a5aede1f41c1aba61948d153befd6f97ac7b16e92f653aad388ee4e4e78291
+timestamp_end=2026-08-10T15:46:10+01:00
+exit_status=124
+timeout_status=timed_out

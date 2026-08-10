@@ -1,0 +1,134 @@
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;042;160t[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001HBdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+[ INFO]: bootloader/src/main.rs@044: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader/src/main.rs@047: [BOOT] Loading kernel...
+[ INFO]: bootloader/src/main.rs@050: [BOOT] Kernel loaded: 5176832 bytes
+[ INFO]: bootloader/src/main.rs@057: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader/src/main.rs@062: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader/src/main.rs@072: [BOOT] Loading initrd...
+[ INFO]: bootloader/src/main.rs@083: [BOOT] Initrd loaded: 4892768 bytes at phys 0xd1b2000
+[ INFO]: bootloader/src/main.rs@091: [BOOT] Loading initramfs...
+[ INFO]: bootloader/src/main.rs@102: [BOOT] Initramfs loaded: 15841280 bytes at phys 0xafa2000
+[ INFO]: bootloader/src/main.rs@116: [BOOT] ACPI RSDP found at 0xfb7e000
+[ INFO]: bootloader/src/main.rs@126: [BOOT] Kernel stack: 0xc256000-0xc296000
+[ INFO]: bootloader/src/main.rs@129: [BOOT] Setting up page tables...
+[ INFO]: bootloader/src/main.rs@132: [BOOT] PML4 at 0xe05f000
+[ INFO]: bootloader/src/main.rs@159: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1280x800 @ 0x80000000 (stride=1280, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 141 entries
+[KERN] Total usable RAM: 163 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff80001d57
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0xe05f000
+[MM] Total physical address space: 1024 MiB
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] kernel start phys: 0x200000, end phys: 0x2733000
+[PMM init] region: 0x0 - 0x87000
+[PMM init] region: 0x88000 - 0xa0000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x814000
+[PMM init] region: 0x1780000 - 0xafa2000
+[PMM init] region: 0xbede000 - 0xc256000
+[PMM init] region: 0xe030000 - 0xe053000
+[PMM init] region: 0xfe00000 - 0xfe3c000
+[PMM init] region: 0xfe95000 - 0xfe96000
+[KERN] PMM: 36167 frames available (141 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 36167 frames (141 MiB)
+[PMM]   Free:  36159 frames (141 MiB)
+[PMM]   Used:  8 frames (32 KiB)
+[PMM]   Color 0 Order 0: 1 blocks × 4 KiB = 4 KiB
+[PMM]   Color 0 Order 1: 1 blocks × 8 KiB = 8 KiB
+[PMM]   Color 0 Order 2: 3 blocks × 16 KiB = 48 KiB
+[PMM]   Color 0 Order 3: 2 blocks × 32 KiB = 64 KiB
+[PMM]   Color 0 Order 4: 4 blocks × 64 KiB = 256 KiB
+[PMM]   Color 0 Order 5: 3 blocks × 128 KiB = 384 KiB
+[PMM]   Color 0 Order 6: 2 blocks × 256 KiB = 512 KiB
+[PMM]   Color 0 Order 7: 2 blocks × 512 KiB = 1024 KiB
+[PMM]   Color 0 Order 8: 3 blocks × 1024 KiB = 3072 KiB
+[PMM]   Color 0 Order 9: 2 blocks × 2048 KiB = 4096 KiB
+[PMM]   Color 0 Order 10: 33 blocks × 4096 KiB = 135168 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0xc240000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x200000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0xbedf000
+[CAP] Initializing capability system...
+[CAP] CDT initialized (2048 slots)
+[SCHED] Initializing scheduler...
+[SCHED] Initialized heapless scheduler on BSP
+[SCHED] Scheduler initialized with boot/idle thread
+[KERN] Legacy 8259 PIC disabled
+[TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
+[SMP] LAPIC Timer calibrated: 625278 ticks per 10ms
+[KERN] Local APIC Timer configured on BSP
+[KERN] I/O APIC IRQ routing configured
+[SMP] Booting AP Core 1...
+[SCHED] AP Core 1 scheduler idle loop started
+[SMP] AP Core 1 booted successfully.
+[SMP] Booting AP Core 2...
+[SCHED] AP Core 2 scheduler idle loop started
+[SMP] AP Core 2 booted successfully.
+[SMP] Booting AP Core 3...
+[SCHED] AP Core 3 scheduler idle loop started
+[SMP] AP Core 3 booted successfully.
+[KERN] Interrupts enabled (STI)
+[R01D] TLB_PUBLISH sequence=1003 shootdown_id=1003 vspace_id=0xe05f000 generation=1003 initiator_or_target_cpu=0 target_mask=0xf ack_mask=0xf va=0xffffff0040000000 op=1
+[R01D] TLB_IPI_SEND sequence=1003 shootdown_id=1003 vspace_id=0xe05f000 generation=1003 initiator_or_target_cpu=1 target_mask=0xf ack_mask=0xf va=0xffffff0040000000 op=1
+[R01D] TLB_IPI_SEND sequence=1003 shootdown_id=1003 vspace_id=0xe05f000 generation=1003 initiator_or_target_cpu=2 target_mask=0xf ack_mask=0xf va=0xffffff0040000000 op=1
+[R01D] TLB_IPI_SEND sequence=1003 shootdown_id=1003 vspace_id=0xe05f000 generation=1003 initiator_or_target_cpu=3 target_mask=0xf ack_mask=0xf va=0xffffff0040000000 op=1
+[R01D] TLB_LOCAL_INVALIDATE sequence=1003 shootdown_id=1003 vspace_id=0xe05f000 generation=1003 initiator_or_target_cpu=0 target_mask=0xf ack_mask=0x7 va=0xffffff0040000000 op=1
+[R01D] TLB_COMPLETE sequence=1003 shootdown_id=1003 vspace_id=0xe05f000 generation=1003 initiator_or_target_cpu=0 target_mask=0xf ack_mask=0xf va=0xffffff0040000000 op=1
+[R01D] local shootdown passed
+[R01D] two-cpu acknowledged shootdown passed
+[R01D] TLB_PUBLISH sequence=1004 shootdown_id=1004 vspace_id=0xe05f000 generation=1004 initiator_or_target_cpu=0 target_mask=0xf ack_mask=0xf va=0xffffff0040000000 op=1
+[R01D] TLB_IPI_SEND sequence=1004 shootdown_id=1004 vspace_id=0xe05f000 generation=1004 initiator_or_target_cpu=1 target_mask=0xf ack_mask=0xf va=0xffffff0040000000 op=1
+[R01D] TLB_IPI_SEND sequence=1004 shootdown_id=1004 vspace_id=0xe05f000 generation=1004 initiator_or_target_cpu=2 target_mask=0xf ack_mask=0xf va=0xffffff0040000000 op=1
+[R01D] TLB_IPI_SEND sequence=1004 shootdown_id=1004 vspace_id=0xe05f000 generation=1004 initiator_or_target_cpu=3 target_mask=0xf ack_mask=0xf va=0xffffff0040000000 op=1
+[R01D] TLB_LOCAL_INVALIDATE sequence=1004 shootdown_id=1004 vspace_id=0xe05f000 generation=1004 initiator_or_target_cpu=0 target_mask=0xf ack_mask=0x7 va=0xffffff0040000000 op=1
+[R01D] TLB_COMPLETE sequence=1004 shootdown_id=1004 vspace_id=0xe05f000 generation=1004 initiator_or_target_cpu=0 target_mask=0xf ack_mask=0xf va=0xffffff0040000000 op=1
+[R01D] stale translation eliminated
+[R01D] TLB_PUBLISH sequence=1005 shootdown_id=1005 vspace_id=0xe05f000 generation=1005 initiator_or_target_cpu=0 target_mask=0xf ack_mask=0xf va=0xffffff0040000000 op=1
+[R01D] TLB_IPI_SEND sequence=1005 shootdown_id=1005 vspace_id=0xe05f000 generation=1005 initiator_or_target_cpu=1 target_mask=0xf ack_mask=0xf va=0xffffff0040000000 op=1
+[R01D] TLB_IPI_SEND sequence=1005 shootdown_id=1005 vspace_id=0xe05f000 generation=1005 initiator_or_target_cpu=2 target_mask=0xf ack_mask=0xf va=0xffffff0040000000 op=1
+[R01D] TLB_IPI_SEND sequence=1005 shootdown_id=1005 vspace_id=0xe05f000 generation=1005 initiator_or_target_cpu=3 target_mask=0xf ack_mask=0xf va=0xffffff0040000000 op=1
+[R01D] TLB_LOCAL_INVALIDATE sequence=1005 shootdown_id=1005 vspace_id=0xe05f000 generation=1005 initiator_or_target_cpu=0 target_mask=0xf ack_mask=0x7 va=0xffffff0040000000 op=1
+[R01D] TLB_COMPLETE sequence=1005 shootdown_id=1005 vspace_id=0xe05f000 generation=1005 initiator_or_target_cpu=0 target_mask=0xf ack_mask=0xf va=0xffffff0040000000 op=1
+[R01D] duplicate and stale acknowledgments contained
+[R01D] fixture reclaim occurred after acknowledged completion root=0xe05f000
+[R01D] concurrent requests serialized safely
+[R01D] all TLB acknowledgment tests passed
+[R01D] timeout prevented unsafe reclamation
+
+╔══════════════════════════════════════════════════╗
+║            KERNEL PANIC                          ║
+╠══════════════════════════════════════════════════╣
+║ Location: kernel/src/mm/tlb.rs:794: 13
+║ Message:  [R01D] controlled timeout leaves reclamation forbidden; halting by contract
+╚══════════════════════════════════════════════════╝
+
+[FATAL] System halted. Reset required.
+qemu-system-x86_64: terminating on signal 15 from pid 38410 (timeout)
