@@ -22,3 +22,4 @@ kernel/logs/r02bi3ar2/matrix/**/build_boot*.log
 target-faults/
 target-faults*
 target-prod*/
+target-static-*/

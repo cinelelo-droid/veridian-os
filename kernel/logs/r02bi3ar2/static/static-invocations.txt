@@ -1,0 +1,43 @@
+R0.2B-I.3A-R2 Step 16 — compile/static matrix invocations
+Date: 2026-08-10
+Toolchain: nightly; target x86_64-unknown-none; CARGO_TARGET_DIR=target-static-kernel
+
+## Host + synthetic suites (all exit 0)
+
+1. host invariants (r01a-host): CARGO_TARGET_DIR=target-static-host
+     cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml -- --test-threads=1
+   => 217 passed; 0 failed
+   NOTE: worktree .cargo/config.toml build-std moved aside during this run
+   (std host crate would otherwise hit duplicate-core E0152); restored after.
+2. bash tools/test-verify-r02bi3ar2-log.sh  => 16 passed, 0 failed
+3. bash tools/test-verify-r02bi3af-log.sh    => 14 passed, 0 failed
+
+## Kernel build matrix (debug + release, all exit 0)
+
+No features               debug OK  release OK
+r02b-i3ar2-linearizable   debug OK  release OK
+r02b-i3af-hpet-tsc-calibration debug OK  release OK
+r02b-i3a-bootstrap-deadline debug OK  release OK
+r02b-ilc-a1-selected-targets debug OK  release OK
+bringup-self-tests        debug OK  release OK
+hypervisor-vmx            debug OK  release OK
+hypervisor-svm            debug OK  release OK
+iommu-smoke               debug OK  release OK
+
+## Git hygiene + Cargo.lock
+
+git diff --check                                          => clean
+git ls-tree HEAD Cargo.lock                                => 5149b7970df5edac241e01e4471823c911858c56
+git show HEAD:Cargo.lock | git hash-object --stdin          => 5149b7970df5edac241e01e4471823c911858c56
+git hash-object Cargo.lock (working tree)                  => 5149b7970df5edac241e01e4471823c911858c56
+  (blob id == content hash by construction; plan's d291d35e… second value is a typo)
+
+## Forbidden-surface audit
+
+git diff c63927e --name-only -- Cargo.lock .cargo          => (empty)
+git diff 33f70e5..HEAD --name-only -- kernel/src/mm/tlb.rs
+  'kernel/src/sched/**' kernel/src/arch/x86_64/smp_bootstrap_model.rs
+  kernel/src/arch/x86_64/bootstrap_deadline.rs              => (empty)
+git diff 33f70e5..HEAD --stat -- kernel/src/arch/x86_64/smp.rs
+  => 1 file changed, 785 insertions(+), 0 deletions(-)
+  (all additions cfg-gated: 21 added cfg(feature=…) gate lines; 0 ungated)
