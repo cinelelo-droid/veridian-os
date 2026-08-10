@@ -1,0 +1,12 @@
+[package]
+name = "r02bi3ar2-fuzz"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Keep this harness outside VeridianOS' freestanding workspace so it does not
+# inherit the build-std configuration. It is a host-only crate that includes
+# the production R2 classifier modules by path (no_no_std-free, core-only).
+[workspace]
+
+[dependencies]

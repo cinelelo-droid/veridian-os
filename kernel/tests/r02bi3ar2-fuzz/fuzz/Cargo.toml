@@ -1,0 +1,27 @@
+[package]
+name = "r02bi3ar2-fuzz-harness"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.13"
+r02bi3ar2-fuzz = { path = ".." }
+
+# Prevent this from being used as a dependency of the freestanding workspace.
+[workspace]
+
+[[bin]]
+name = "word_classifier"
+path = "fuzz_targets/word_classifier.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "op_sequence"
+path = "fuzz_targets/op_sequence.rs"
+test = false
+doc = false
