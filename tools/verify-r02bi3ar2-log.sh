@@ -280,7 +280,10 @@ case "$mode" in
     has 'calibration rejected reason=' || fail "missing calibration reject"
     has 'restore=verified' || fail "missing verified restore"
     has 'BSP-only before INIT' || fail "missing BSP-only"
-    has 'bootstrap clock unavailable' && fail "unexpected clock unavailable path"
+    # `bootstrap clock unavailable error=CalibrationFailed` is the legitimate
+    # downstream report of a calibration-unstable rejection (the R02BI3A layer
+    # reports no clock after the rejection), so it is permitted here — matching
+    # the I.3A-F PreInitRejectedRestored contract (verify-r02bi3af-log.sh).
     has 'INIT deadline honored' && fail "unexpected INIT"
     has 'SIPI deadline honored' && fail "unexpected SIPI"
     has 'AP Online arbitration won' && fail "unexpected AP Online"

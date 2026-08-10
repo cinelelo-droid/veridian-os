@@ -19,3 +19,5 @@ kernel/logs/r02bi3ar2/**/ovmf/
 
 # Build artifacts under the R2 matrix (serial logs are the evidence).
 kernel/logs/r02bi3ar2/matrix/**/build_boot*.log
+target-faults/
+target-faults*

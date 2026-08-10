@@ -1,0 +1,16 @@
+timestamp_start=2026-08-10T15:29:47+01:00
+features=r02b-i3ar2-fi-late-ap-after-terminal
+smp=2
+timeout_s=90
+repeat=1
+backend=WSL2-KVM
+host=Linux Computador 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 GNU/Linux
+cpu_model=AMD Ryzen 5 7500F 6-Core Processor
+load_avg= 15:29:47 up 57 min,  1 user,  load average: 7.19, 3.75, 2.22
+command=qemu-system-x86_64 -accel kvm -cpu host,migratable=off -machine q35 -m 256M -smp 2 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:kernel/logs/r02bi3ar2/faults/late-ap-after-terminal/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/r02bi3ar2/faults/late-ap-after-terminal/ovmf/OVMF_VARS-r02bi3ar2.fd -display none
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_log_sha256=4281d35a7b1d2ef41d23fe41e0c86ec4c248060405aee4b6502b967af3d0c336
+timestamp_end=2026-08-10T15:31:18+01:00
+exit_status=124
+timeout_status=timed_out
