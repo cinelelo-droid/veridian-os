@@ -1,0 +1,5 @@
+[QEMU] Command: qemu-system-x86_64 -accel kvm -cpu host,migratable=off -machine q35 -m 256M -smp 4 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/mnt/c/Users/leo1l/.gemini/antigravity/scratch/ws4-runroot/smp4/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/ws4-runroot/smp4/ovmf/OVMF_VARS-r02bi3ar2.fd -display none
+[QEMU] log=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/ws4-runroot/smp4/logs/run05.log timeout=90s features=r02b-i3ar2-linearizable smp=4 repeat=1
+[QEMU] iteration 1/1 log=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/ws4-runroot/smp4/logs/run05.log
+[QEMU] iteration 1 exit=124 log_sha256=34161969c54426509f84aee98bc53eee2fc61c9a5ef903b12dcef78a16af1e74
+[QEMU] overall exit=124
