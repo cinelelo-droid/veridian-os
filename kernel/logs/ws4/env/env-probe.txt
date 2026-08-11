@@ -1,0 +1,11 @@
+QEMU emulator version 10.2.1 (Debian 1:10.2.1+ds-1ubuntu3.1)
+Linux Computador 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 GNU/Linux
+AMD Ryzen 5 7500F 6-Core Processor
+svm
+svm present
+crw-rw---- 1 root kvm 10, 232 Aug 11 13:46 /dev/kvm
+a5708766c49ee39db0f4e7e53d73376e2dbc0d45bf12501c0977c48412bf8902  /usr/share/OVMF/OVMF_CODE_4M.fd
+5d2ac383371b408398accee7ec27c8c09ea5b74a0de0ceea6513388b15be5d1e  /usr/share/OVMF/OVMF_VARS_4M.fd
+12
+ 16:00:41 up  5:53,  1 user,  load average: 0.13, 0.36, 0.37
+2026-08-11T15:00:41Z
