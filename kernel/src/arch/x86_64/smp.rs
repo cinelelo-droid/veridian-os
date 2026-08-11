@@ -826,32 +826,25 @@ pub fn boot_aps() {
         }
     };
 
+    // I.3B: firmware-derived AP targets from the frozen MADT topology. The
+    // legacy compatibility gate and dense 1..count list are removed.
     #[cfg(feature = "r02b-i1-logical-topology")]
-    let legacy_boot_cpu_count = match r02bi1_legacy_compatibility() {
-        Ok(LegacyBootstrapCompatibility::Compatible) => {
-            let topology =
-                r02bi1_topology().expect("compatible legacy bootstrap requires a frozen topology");
-            crate::serial_println!(
-                "[R02BI1] legacy bootstrap compatibility checked compatibility=Compatible selected_mask={:#x}",
-                topology.selected_mask().bits()
-            );
-            crate::serial_println!(
-                "[R02BI1] scheduler logical indexing validated selected_count={}",
-                topology.selected_count()
-            );
-            crate::serial_println!("[R02BI1] runtime IPI boundary validated");
-            topology.selected_count() as usize
-        }
-        Ok(compatibility) => {
-            crate::serial_println!(
-                "[R02BI1] legacy bootstrap compatibility checked compatibility={:?}; BSP-only",
-                compatibility
-            );
-            return;
+    let ap_targets = match r02bi1_topology() {
+        Ok(topology) => {
+            match crate::arch::x86_64::smp_bootstrap_model::frozen_ap_targets(topology) {
+                Ok(targets) => targets,
+                Err(error) => {
+                    crate::serial_println!(
+                        "[R02BI3B] AP target materialization rejected error={:?}; BSP-only",
+                        error
+                    );
+                    return;
+                }
+            }
         }
         Err(error) => {
             crate::serial_println!(
-                "[R02BI1] frozen topology unavailable error={:?}; BSP-only",
+                "[R02BI3B] frozen topology unavailable error={:?}; BSP-only",
                 error
             );
             return;
@@ -899,12 +892,19 @@ pub fn boot_aps() {
         }
     };
 
-    // Builds with neither A.1 nor I.1 retain the historical fixed count.
+    // I.3B: builds with no topology source (neither A.1 nor I.1) never assume
+    // fixed targets; they are BSP-only. The historical fixed 1..4 list is
+    // removed.
     #[cfg(all(
         not(feature = "r02a1-topology-reconcile"),
         not(feature = "r02b-i1-logical-topology")
     ))]
-    let legacy_boot_cpu_count = 4;
+    {
+        crate::serial_println!(
+            "[R02BI3B] no topology source in build profile; BSP-only (fixed AP list removed)"
+        );
+        return;
+    }
 
     // 1. Copy the 16-bit trampoline to physical 0x8000
     let trampoline_start = ap_trampoline_start as *const ();
@@ -950,13 +950,10 @@ pub fn boot_aps() {
             boot_n += 1;
         }
     }
-    #[cfg(not(all(
-        feature = "r02a1-topology-reconcile",
-        not(feature = "r02b-i1-logical-topology")
-    )))]
+    #[cfg(feature = "r02b-i1-logical-topology")]
     {
-        for cpu_id in 1..legacy_boot_cpu_count {
-            boot_buf[boot_n] = (cpu_id as u8, cpu_id as u32);
+        for target in ap_targets.iter() {
+            boot_buf[boot_n] = (target.logical_id.index() as u8, target.apic_id);
             boot_n += 1;
         }
     }
@@ -1415,36 +1412,41 @@ pub fn boot_aps() {
         }
     };
 
-    // Dense 1..count compatibility list (never materialized from topology).
-    let legacy_boot_cpu_count = match r02bi1_legacy_compatibility() {
-        Ok(LegacyBootstrapCompatibility::Compatible) => {
-            let topology = r02bi1_topology()
-                .expect("compatible legacy bootstrap requires a frozen topology");
-            crate::serial_println!(
-                "[R02BI3AR2] legacy bootstrap compatibility checked compatibility=Compatible selected_mask={:#x}",
-                topology.selected_mask().bits()
-            );
-            crate::serial_println!(
-                "[R02BI3AR2] scheduler logical indexing validated selected_count={}",
-                topology.selected_count()
-            );
-            topology.selected_count() as usize
-        }
-        Ok(compatibility) => {
-            crate::serial_println!(
-                "[R02BI3AR2] legacy bootstrap compatibility checked compatibility={:?}; BSP-only",
-                compatibility
-            );
-            return;
-        }
+    // I.3B: firmware-derived AP targets from the frozen MADT topology. The
+    // legacy compatibility gate and dense 1..count list are removed; logical
+    // identity and APIC destination both come from `FrozenCpuTopology`.
+    let frozen_topology = match r02bi1_topology() {
+        Ok(topology) => topology,
         Err(error) => {
             crate::serial_println!(
-                "[R02BI3AR2] frozen topology unavailable error={:?}; BSP-only",
+                "[R02BI3B] frozen topology unavailable error={:?}; BSP-only",
                 error
             );
             return;
         }
     };
+    let ap_targets =
+        match crate::arch::x86_64::smp_bootstrap_model::frozen_ap_targets(frozen_topology) {
+            Ok(targets) => targets,
+            Err(error) => {
+                crate::serial_println!(
+                    "[R02BI3B] AP target materialization rejected error={:?}; BSP-only",
+                    error
+                );
+                return;
+            }
+        };
+    crate::serial_println!(
+        "[R02BI3B] AP targets materialized from frozen topology mask={:#x} target_count={} epoch={}",
+        frozen_topology.selected_mask().bits(),
+        ap_targets.count(),
+        frozen_topology.epoch()
+    );
+    if ap_targets.is_empty() {
+        crate::serial_println!("[R02BI3B] smp=1 semantics BspOnly mask=0x1 zero AP targets");
+        crate::serial_println!("[R02BI3B] AP target iteration complete attempts=0");
+        return;
+    }
 
     // 1. Copy the 16-bit trampoline to physical 0x8000
     let trampoline_start = ap_trampoline_start as *const ();
@@ -1469,11 +1471,12 @@ pub fn boot_aps() {
         core::arch::asm!("mov {}, cr3", out(reg) pml4, options(nomem, nostack));
     }
 
-    // Dense 1..count boot list (R2 never materializes targets from topology).
+    // I.3B: boot list materialized from the firmware-derived AP targets; the
+    // fixed `(cpu_id, cpu_id)` APIC assumption is gone.
     let mut boot_buf = [(0u8, 0u32); 4];
     let mut boot_n = 0usize;
-    for cpu_id in 1..legacy_boot_cpu_count {
-        boot_buf[boot_n] = (cpu_id as u8, cpu_id as u32);
+    for target in ap_targets.iter() {
+        boot_buf[boot_n] = (target.logical_id.index() as u8, target.apic_id);
         boot_n += 1;
     }
     let boot_list = &boot_buf[..boot_n];
@@ -1809,6 +1812,19 @@ pub extern "C" fn ap_start_64_rust() -> ! {
         let observed_apic = crate::mm::tlb::current_apic_id();
         #[cfg(feature = "r02b-i2-fi-apic-mismatch")]
         let observed_apic = observed_apic.wrapping_add(1);
+        // I.3B: strict topology-epoch validation on the AP bootstrap CAS
+        // observation for the I.1 modern path.
+        #[cfg(feature = "r02b-i1-logical-topology")]
+        {
+            let frozen = r02bi1_topology().expect("legacy AP boot requires frozen topology");
+            if !crate::arch::x86_64::smp_bootstrap_model::ap_cas_topology_epoch_valid(
+                payload.topology_epoch,
+                frozen,
+            ) {
+                AP_BOOTSTRAP_CONTROL.fail_terminal(4);
+                panic!("[R02BI3B] AP bootstrap payload topology-epoch validation failed");
+            }
+        }
         AP_BOOTSTRAP_CONTROL
             .observe_ap(
                 &payload,
@@ -2012,6 +2028,18 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     }
     let expected_per_cpu = unsafe { crate::sched::scheduler::get_kernel_stack_ptr(cpu_id) };
     let observed_apic = crate::mm::tlb::current_apic_id();
+    // I.3B: strict topology-epoch validation on the AP bootstrap CAS
+    // observation. The payload must carry the current frozen topology epoch;
+    // a stale or absent topology invalidates the observation (fail-closed,
+    // exactly one `late AP transition rejected` marker, no effects).
+    let frozen_topology = match r02bi1_topology() {
+        Ok(topology) => topology,
+        Err(_) => r2_ap_late_reject(
+            logical_cpu.index(),
+            observed_apic,
+            AP_BOOTSTRAP_CONTROL_R2.state(),
+        ),
+    };
     let published = AP_BOOTSTRAP_CONTROL_R2.published_epoch();
     let validated = crate::arch::x86_64::bootstrap_slot::validate_payload(&payload).is_ok()
         && published.get() != 0
@@ -2019,7 +2047,11 @@ pub extern "C" fn ap_start_64_rust() -> ! {
         && payload.logical_id == logical_cpu.index() as u32
         && payload.expected_apic_id == observed_apic
         && payload.per_cpu_ptr == expected_per_cpu
-        && payload.cr3 == observed_cr3;
+        && payload.cr3 == observed_cr3
+        && crate::arch::x86_64::smp_bootstrap_model::ap_cas_topology_epoch_valid(
+            payload.topology_epoch,
+            frozen_topology,
+        );
     if !validated {
         r2_ap_late_reject(logical_cpu.index(), observed_apic, AP_BOOTSTRAP_CONTROL_R2.state());
     }
