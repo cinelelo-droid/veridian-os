@@ -1,0 +1,22 @@
+R0.2B-I.3B forbidden fixed-target scan
+======================================
+Date: 2026-08-11
+Target: kernel/src/arch/x86_64/smp.rs
+Baseline: 552c5e7dcd6f4e88de99d3313360ad5a4e56df1f (sealed R2)
+Branch: r02b-i3b-logical-topology
+
+Pattern                                    hits
+-----------------------------------------  ----
+legacy_boot_cpu_count                       0
+for cpu_id in 1.. / 1..legacy_boot_cpu     0
+(cpu_id as u8, cpu_id as u32)              0
+[1, 2, 3] / [1,2,3] bootstrap lists        0
+
+Result: PASS — no fixed logical/APIC bootstrap-target references remain in
+the modern path or anywhere in smp.rs. The historical fixed 1..4 list and the
+legacy compatibility gate were removed (see MANIFEST.md section "Deliberate
+fail-closed behavior changes").
+
+Re-run command:
+  grep -c 'legacy_boot_cpu_count\|1\.\.legacy\|(cpu_id as u8, cpu_id as u32)' kernel/src/arch/x86_64/smp.rs
+  -> 0

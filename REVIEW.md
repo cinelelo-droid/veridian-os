@@ -259,3 +259,39 @@ only. It does not modify kernel logic, timeout constants, `Cargo.lock`, `.cargo/
 record is: the first value is the raw file SHA-1; the second value is the git blob
 object ID. They differ by git's "blob <size>\0" prefix and are both canonical in
 their respective domains.
+
+---
+
+# R0.2B-I.3B review record (2026-08-11)
+
+Scope: `r02b-i3b-logical-topology` (commits ad8789e..aa3a19c + C5), diff vs
+sealed `552c5e7`. Reviewer: ultrathink deepseek-flash.
+
+## Outcome: APPROVED (code-level) — no bugs found
+
+- R2 `boot_aps`: gate replaced by `frozen_ap_targets` materialization; boot
+  list bounded (<=3 targets, `boot_buf[4]` cannot overflow); smp=1 early
+  return with explicit semantics marker.
+- Non-R2 modern path converted; bare profile -> BSP-only (deliberate
+  fail-closed change, mandated by fixed-target removal).
+- AP topology-epoch validation placed before the first AP CAS in both paths;
+  `r02bi1_topology()` AP read is safe (immutable post-freeze; comment added).
+- `freeze_with_cardinality` semantics correct (`selected_count ==
+  min(cardinality, MAX_CPUS)`); stricter-than-baseline cases documented in
+  MANIFEST.md section 2 (deliberate).
+- MADT `InconsistentCpuEntry` rejection deterministic and fail-closed.
+- Host coverage: 8 model tests + 1 madt inline test (smp=1 semantics,
+  firmware IDs, dense regression anchor, cardinality match/mismatch/cap,
+  epoch validation, inconsistent rejection).
+- Scheduler/TLB ordering contract preserved: `help_commit_chain`
+  (OnlineAuthorized -> A1EffectsPublished -> TlbEffectsPublished ->
+  OnlineCommitted) and publish closures untouched. Deadlines unchanged.
+
+## Reviewer follow-ups (all addressed)
+
+1. Non-R2 modern path now emits the explicit smp=1 BspOnly log + early return
+   (consistency with R2 path) — fixed in C5.
+2. Deliberate behavior changes documented in MANIFEST.md section 2.
+3. `r02bi1_legacy_compatibility` retained as public API (model/diagnostic)
+   — noted in MANIFEST.md.
+4. AP-side lock-free guarantee comment added in C5.

@@ -850,6 +850,14 @@ pub fn boot_aps() {
             return;
         }
     };
+    // I.3B: explicit smp=1 semantics on the modern path — BspOnly, mask 0x1,
+    // zero AP targets, no trampoline/IPI work.
+    #[cfg(feature = "r02b-i1-logical-topology")]
+    if ap_targets.is_empty() {
+        crate::serial_println!("[R02BI3B] smp=1 semantics BspOnly mask=0x1 zero AP targets");
+        crate::serial_println!("[R02BI3B] AP target iteration complete attempts=0");
+        return;
+    }
 
     // R0.2B-I.LC: A.1-only builds must not fall through to a literal count of 4.
     // Authority is the immutable selected-target snapshot from r02a1_configure.
@@ -2031,7 +2039,10 @@ pub extern "C" fn ap_start_64_rust() -> ! {
     // I.3B: strict topology-epoch validation on the AP bootstrap CAS
     // observation. The payload must carry the current frozen topology epoch;
     // a stale or absent topology invalidates the observation (fail-closed,
-    // exactly one `late AP transition rejected` marker, no effects).
+    // exactly one `late AP transition rejected` marker, no effects). The
+    // frozen topology is immutable after publication (BSP is the sole writer,
+    // pre-INIT), so this short AP-side lock cannot contend with any progress
+    // wait and cannot deadlock.
     let frozen_topology = match r02bi1_topology() {
         Ok(topology) => topology,
         Err(_) => r2_ap_late_reject(
