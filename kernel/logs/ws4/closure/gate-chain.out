@@ -1,0 +1,29 @@
+== worktree HEAD ==
+32e541feef76bc8be07027dba84db8928cf58b06
+== gate objects ==
+commit 7a5230747049f353358a3bba05cba24b377db30d
+commit 34822ca454b3580b170f0b48ac2f96b642e0e175
+commit 1a91ceb104c8c0b7506672f744ea8ccfd12910dc
+== gate chain parentage (HEAD-3) ==
+32e541feef76bc8be07027dba84db8928cf58b06 1a91ceb104c8c0b7506672f744ea8ccfd12910dc
+1a91ceb104c8c0b7506672f744ea8ccfd12910dc 34822ca454b3580b170f0b48ac2f96b642e0e175
+34822ca454b3580b170f0b48ac2f96b642e0e175 7a5230747049f353358a3bba05cba24b377db30d
+== seals (authoritative) ==
+4d69764b517be78eac1305c93c4fa8737abf8f5a
+552c5e7dcd6f4e88de99d3313360ad5a4e56df1f
+== ancestry ==
+WS1-ANCESTOR-OK
+== ws1 commit subject ==
+8e96d70965fce7d410e2374197d2fafe3a9fec34 build: resolve font8x16.raw provenance (WS1 Option B deterministic generator)
+== ws2 commit subject ==
+4012f127f63cf0aad95e8c4c58bcb26426a676de diag: WS2 bounded triage evidence at sealed baseline 552c5e7 (build causality, 13-run boot matrix, 6-variant env sweep, root-cause classification)
+== provenance ==
+af52bd24b47554603c3e59e50838ce81fcea67911dea642fb54c6e7b2ed89673  /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-phase1-integration/tools/gen-font8x16.py
+5b28d741221ef28317783e4129834ed0246d0d3a6814128dbf1ee70a232d943f  /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-phase1-integration/kernel/src/font8x16.raw
+== font size ==
+1520
+== MAIN HEAD ==
+c63927e9c89fafd6459b513454129693ce4eff02
+== WS2 ancestry (honest note) ==
+WS2-NOT-ANCESTOR-OF-HEAD (lives on r02b-i3ar2-linearizable; recorded as hash-chain identifier in FINAL-SEAL.md, not as I3B ancestor)
++ r02b-i3ar2-linearizable
