@@ -42,6 +42,7 @@ pub enum MadtError {
     ConflictingLapicOverride,
     BspMissing { apic_id: u32 },
     BspNotBootCandidate { apic_id: u32 },
+    InconsistentCpuEntry { apic_id: u32 },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -320,6 +321,15 @@ pub fn parse(bytes: &[u8]) -> Result<Madt, MadtError> {
 /// selected first, then remaining enabled CPUs in ascending APIC-ID order.
 pub fn normalize(madt: &Madt, bsp_apic_id: u32) -> Result<PlatformTopology, MadtError> {
     validate_uniqueness(madt)?;
+    // I.3B: inconsistent CPU entries (undefined MADT flag bits) are rejected
+    // before selection — they must never be silently dropped or downgraded.
+    for cpu in madt.cpus.iter() {
+        if cpu.availability == CpuAvailability::Inconsistent {
+            return Err(MadtError::InconsistentCpuEntry {
+                apic_id: cpu.apic_id,
+            });
+        }
+    }
     let mut local_apic_address = madt.local_apic_address as u64;
     if let Some(first) = madt.lapic_address_overrides.first().copied() {
         for address in madt.lapic_address_overrides.iter().copied() {
@@ -749,6 +759,17 @@ mod tests {
         assert_eq!(
             topology.cpus[2].availability,
             CpuAvailability::OnlineCapable
+        );
+    }
+    #[test]
+    fn inconsistent_cpu_entry_is_rejected() {
+        // Undefined flag bits (outside 0b11) classify as Inconsistent and must
+        // fail normalization instead of being silently excluded.
+        let a = lapic(0, 0, 1);
+        let bad = lapic(1, 1, 0x10);
+        assert_eq!(
+            normalize(&parse(&table(&[&a, &bad])).unwrap(), 0),
+            Err(MadtError::InconsistentCpuEntry { apic_id: 1 })
         );
     }
     #[test]
