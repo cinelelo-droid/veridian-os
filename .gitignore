@@ -4,6 +4,7 @@ __pycache__/
 disk.img
 *.img
 *.raw
+!kernel/src/font8x16.raw
 *.log
 scratch/qemu-*.txt
 qemu_out.txt
