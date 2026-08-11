@@ -1,0 +1,37 @@
+# WS2 diagnostic log SHA-256 manifest (sealed baseline 552c5e7, 2026-08-11)
+# Profile: r02b-i3af-hpet-tsc-calibration (pre-R2 admission). All runs: unsealed-asset context.
+
+# Build causality
+7a3c74f0ffcf00c6523b0a9e364cc31a0c039a9947b7daf2de64e2ccabd821a0  build-no-font.log
+869fc9fce291d9e5ad2d1f1e4936cff9951275e5dda8f1900fa45ae88200bdc2  build-with-font.log
+
+# Boot matrix
+3d5e451448a47de0acfd25c154ad3a84e7caf31c5dbe3c67f2d608017cc919b2  smp1-run1/logs/r02bi3af-smp1.log
+354c80aa817cd3a5b39a6029b74e557ffb3f334758c07425f448c070cbba4158  smp1-run2/logs/r02bi3af-smp1.log
+ae095d4b94a314ae40d011f58dc5fa95a3ba887df693a7becaf1f7f2eb09c48e  smp1-run3/logs/r02bi3af-smp1.log
+266011f395ebfc6bc8315e0a9b1dfdabfdcb231ca256f00237cdcc2b31e6d0db  smp2-run1/logs/r02bi3af-smp2.log
+c907b63abda593e5e34f4ff33350470e5928fcfa753dc4461e64e6c6b2db530a  smp2-run2/logs/r02bi3af-smp2.log
+c63b16337daa9149bc6571971ee9723f391108824c54dbd2c21f0ccd6813270f  smp2-run3/logs/r02bi3af-smp2.log
+1cd9dd9e1f98cc9e775f450566a52e360950f789377fc97e1062bef49b3fdf44  smp2-run4/logs/r02bi3af-smp2.log
+fe9f452f9d2c57e81d4632d9f35e1c5d88612ebe7b44e416af949f5df26df483  smp2-run5/logs/r02bi3af-smp2.log
+e8bf8986fc2b184dc4bd9c3361f4e65fc4bf0dc96fcbda69b9c65067eae3675b  smp4-run1/logs/r02bi3af-smp4.log
+4a3ed30169a97a9f9c60ef29bf334cc0c04e3aa3fb625a03cfa77cbebc2d6516  smp4-run2/logs/r02bi3af-smp4.log
+f73e506baa52b54846bcf2b8fc35fc69cf107de3fda3583fcb4ba504bedcbda8  smp4-run3/logs/r02bi3af-smp4.log
+c38c78d2eb0bb8c401105b13f35442a2f05f57d1f5035636eca9359db8fccaaa  smp4-run4/logs/r02bi3af-smp4.log
+796966dc2a5be084edefc4db9badffc23846fd2ebb64fe885c4fbc06c48bd324  smp4-run5/logs/r02bi3af-smp4.log
+
+# Environment sweep (smp=2)
+4d451585559cdae5837ad327f628db92f474838c92e897b5e36dbdb07490c34a  env-control/logs/r02bi3af-smp2.log
+1bc3c09a98ca218f5053a7472a19c27070de7c5aa873635e2baa80dfe141fd49  env-tcg/logs/r02bi3af-smp2.log
+b8f3b280faf43acd15437f96ba4f21aaa4e720d0215e9d2e9dff199a319cb882  env-pc/logs/r02bi3af-smp2.log
+676e18b4c9feb7aa30a2b61401cc5bd5526a8adb2b6084c9ab1ccceef968c0fb  env-qemu64/logs/r02bi3af-smp2.log
+188b494ede0e894e88f7c2e8892e259becd89340cf51ee093143ba43991ed92f  env-hostplain/logs/r02bi3af-smp2.log
+46df87ce95caa6432b72f4e295708e2a345dcff7b6e0d871177ee01fe9b1a926  env-shortto/logs/r02bi3af-smp2.log
+
+# Committed R2 success reference (sealed 552c5e7; feature r02b-i3ar2-linearizable)
+14874882808d1c95d09b2c7d954ef0583a98c8f2e0cd44b8ceb8a6a7b28a9c29  ref/r02bi3ar2-smp2.r1.log
+b08d6dfc89b2567b94cd95795f34f28c56fa2c70c811841bb506f6a30587082c  ref/r02bi3ar2-smp2.r2.log
+bade02f6461d9c9f0d2da3e129a8039d195a6bcfa3a5b4930f0995e122a06fa6  ref/r02bi3ar2-smp2.r3.log
+47a571508ab1e03852640c7507b11ae0e55334951cc16c554cd3190959f37c64  ref/r02bi3ar2-smp4.r1.log
+c983338104dc37ef99e1c1a0bf6be202a34222519681b88833db54dd88027eb4  ref/r02bi3ar2-smp4.r2.log
+5fd6fbb97d844120554df563312a85007d16b45dbede755bbef6a4067df770b0  ref/r02bi3ar2-smp4.r3.log

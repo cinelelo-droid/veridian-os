@@ -1,0 +1,192 @@
+[2J[001;001H[=3h[2J[001;001H[2J[001;001H[8;042;160t[2J[001;001H[2J[001;001H[8;056;240t[2J[001;001HBdsDxe: loading Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+BdsDxe: starting Boot0002 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+[ INFO]: bootloader/src/main.rs@044: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader/src/main.rs@047: [BOOT] Loading kernel...
+[ INFO]: bootloader/src/main.rs@050: [BOOT] Kernel loaded: 5504768 bytes
+[ INFO]: bootloader/src/main.rs@057: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader/src/main.rs@062: [BOOT] Framebuffer: 1280x800 @ 0x80000000
+[ INFO]: bootloader/src/main.rs@072: [BOOT] Loading initrd...
+[ INFO]: bootloader/src/main.rs@083: [BOOT] Initrd loaded: 4892768 bytes at phys 0xd15b000
+[ INFO]: bootloader/src/main.rs@091: [BOOT] Loading initramfs...
+[ INFO]: bootloader/src/main.rs@102: [BOOT] Initramfs loaded: 15841280 bytes at phys 0xafa2000
+[ INFO]: bootloader/src/main.rs@116: [BOOT] ACPI RSDP found at 0xfb7e000
+[ INFO]: bootloader/src/main.rs@126: [BOOT] Kernel stack: 0xc1ff000-0xc23f000
+[ INFO]: bootloader/src/main.rs@129: [BOOT] Setting up page tables...
+[ INFO]: bootloader/src/main.rs@132: [BOOT] PML4 at 0xea57000
+[ INFO]: bootloader/src/main.rs@159: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1280x800 @ 0x80000000 (stride=1280, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 145 entries
+[KERN] Total usable RAM: 163 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff80001d57
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0xea57000
+[R02BI1] TLB logical targeting validated logical_id=0
+[MM] Total physical address space: 1024 MiB
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] kernel start phys: 0x200000, end phys: 0x2783000
+[PMM init] region: 0x0 - 0x87000
+[PMM init] region: 0x88000 - 0xa0000
+[PMM init] region: 0x100000 - 0x800000
+[PMM init] region: 0x808000 - 0x80b000
+[PMM init] region: 0x80c000 - 0x814000
+[PMM init] region: 0x1780000 - 0xafa2000
+[PMM init] region: 0xbede000 - 0xc1ff000
+[PMM init] region: 0xe029000 - 0xe050000
+[PMM init] region: 0xfe00000 - 0xfe3c000
+[PMM init] region: 0xfe95000 - 0xfe96000
+[KERN] PMM: 36004 frames available (140 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 36004 frames (140 MiB)
+[PMM]   Free:  35996 frames (140 MiB)
+[PMM]   Used:  8 frames (32 KiB)
+[PMM]   Color 0 Order 1: 2 blocks × 8 KiB = 16 KiB
+[PMM]   Color 0 Order 2: 4 blocks × 16 KiB = 64 KiB
+[PMM]   Color 0 Order 3: 3 blocks × 32 KiB = 96 KiB
+[PMM]   Color 0 Order 4: 5 blocks × 64 KiB = 320 KiB
+[PMM]   Color 0 Order 5: 5 blocks × 128 KiB = 640 KiB
+[PMM]   Color 0 Order 6: 2 blocks × 256 KiB = 512 KiB
+[PMM]   Color 0 Order 7: 2 blocks × 512 KiB = 1024 KiB
+[PMM]   Color 0 Order 8: 4 blocks × 1024 KiB = 4096 KiB
+[PMM]   Color 0 Order 9: 1 blocks × 2048 KiB = 2048 KiB
+[PMM]   Color 0 Order 10: 33 blocks × 4096 KiB = 135168 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0xc1e0000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x200000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0xafa0000
+[ACPI] RSDP found phys=0xfb7e000 revision=0 rsdt=0xfb7d000 xsdt=0x0
+[ACPI] table FACP found phys=0xfb79000 length=244
+[ACPI] table APIC found phys=0xfb78000 length=144
+[ACPI] table HPET found phys=0xfb77000 length=56
+[ACPI] table MCFG found phys=0xfb76000 length=60
+[ACPI] table WAET found phys=0xfb75000 length=40
+[ACPI] table BGRT found phys=0xfb74000 length=56
+[ACPI] RSDT found phys=0xfb7d000 tables=6
+[ACPI] table MCFG found phys=0xfb76000
+[ACPI] table DMAR missing
+[ACPI] table IVRS missing
+[ACPI] table APIC found phys=0xfb78000 length=144
+[ACPI] table HPET found phys=0xfb77000 length=56
+[ACPI] table FACP found phys=0xfb79000 length=244
+[ACPI] HPET descriptor frozen phys=0xfed00000 vendor=0x8086 rev=1
+[ACPI] PM timer descriptor frozen space=SystemIo addr=0x608 width=24
+[ACPI] probe complete root=RSDT tables=6 mcfg=false madt=true dmar=false ivrs=false hpet=true pm_timer=true
+[R02BI3AF0W] FADT validated
+[R02BI3AF0W] PM timer descriptor validated address_space=SystemIO width=24 frequency_hz=3579545 state=TimerDescriptorFrozen
+[R02BI3AF0W] PM timer access prepared
+[R02BI3AF0W] PM timer width validated
+[R02BI3AF0W] PM timer progress observed
+[R02BI3AF0W] PM timer watchdog ready address_space=SystemIO width=24 frequency_hz=3579545 state=WatchdogReady
+[R02BI3AF0W] prerequisite protocol passed
+[R02BI3AF0W] PM timer address=0x608
+[R02BI3AF0] HPET table discovered
+[R02BI3AF0] HPET descriptor validated
+[R02BI3AF0] HPET MMIO mapped
+[R02BI3AF0] HPET regcaps period_fs=10000000 bits=64 vendor=0x8086 rev=1 config=0x0 enable=0
+[R02BI3AF0] HPET prerequisite rejected reason=hpet-disabled
+[R02BI3AF0] BSP-only before INIT
+[R02BI3AF0E] disabled HPET candidate mapped counter_bits=64 timers=3
+[R02A1] stage sequence=1 logical_cpu_id=0 apic_id=0 stage=Discovered online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02A1] stage sequence=2 logical_cpu_id=0 apic_id=0 stage=Selected online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02A1] stage sequence=3 logical_cpu_id=1 apic_id=1 stage=Discovered online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02A1] stage sequence=4 logical_cpu_id=1 apic_id=1 stage=Selected online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02A1] stage sequence=5 logical_cpu_id=2 apic_id=2 stage=Discovered online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02A1] stage sequence=6 logical_cpu_id=2 apic_id=2 stage=Selected online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02A1] stage sequence=7 logical_cpu_id=3 apic_id=3 stage=Discovered online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02A1] stage sequence=8 logical_cpu_id=3 apic_id=3 stage=Selected online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02BI1] topology plan validated selected_mask=0xf topology_epoch=1
+[R02BI1] topology frozen logical_id=0 apic_id=0 selected_mask=0xf topology_epoch=1 compatibility=Compatible
+[R02A1] OBSERVE_BEFORE_SMP pre-SMP topology observed selected_mask=0xf tlb_online_mask=0x1 reconcile_online_mask=0x0
+[CAP] Initializing capability system...
+[CAP] CDT initialized (2048 slots)
+[SCHED] Initializing scheduler...
+[SCHED] Initialized heapless scheduler on BSP
+[SCHED] Scheduler initialized with boot/idle thread
+[R02A1] stage sequence=9 logical_cpu_id=0 apic_id=0 stage=SchedulerReady online_mask=0x0 started_mask=0x1 ready_mask=0x0
+[R02A1] stage sequence=10 logical_cpu_id=0 apic_id=0 stage=OnlinePublished online_mask=0x1 started_mask=0x1 ready_mask=0x1
+[KERN] Legacy 8259 PIC disabled
+[TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
+[SMP] LAPIC Timer calibrated: 626258 ticks per 10ms
+[KERN] Local APIC Timer configured on BSP
+[KERN] I/O APIC IRQ routing configured
+[R02BI3AF] HPET calibration required
+[R02BI3AF] temporary HPET calibration transaction entered
+[R02BI3AF0E] HPET temporary enable written
+[R02BI3AF0E] HPET temporary enable readback passed
+[R02BI3AF] calibration sample index=0 frequency_hz=3703320309
+[R02BI3AF] calibration sample index=1 frequency_hz=3702900335
+[R02BI3AF] calibration sample index=2 frequency_hz=3703654419
+[R02BI3AF] calibration sample index=3 frequency_hz=3702965607
+[R02BI3AF] calibration sample index=4 frequency_hz=3702920979
+[R02BI3AF] calibration samples stable samples=5 median_hz=3702965607 max_deviation_ppm=186
+[R02BI3AF0E] HPET original configuration restored
+[R02BI3AF0E] HPET restore readback passed
+[R02BI3AF] HPET configuration restore verified
+[R02BI3AF] frequency source selected source=hpet-calibrated frequency_hz=3702965607
+[R02BI3AF] calibration protocol passed
+[R02BI3A] bootstrap clock selected clock=invariant-tsc frequency_hz=3702965607
+[R02BI3A] clock frequency validated clock=invariant-tsc frequency_hz=3702965607
+[R02BI1] legacy bootstrap compatibility checked compatibility=Compatible selected_mask=0xf
+[R02BI1] scheduler logical indexing validated selected_count=4
+[R02BI1] runtime IPI boundary validated
+[SMP] Booting AP Core 1...
+[R02BI2] bootstrap payload validated logical_id=1 apic_id=1 topology_epoch=1 attempt_epoch=1 stack_top=0xffffffff805c2520 state=Published
+[R02BI2] AP attempt published logical_id=1 apic_id=1 topology_epoch=1 attempt_epoch=1 state=Published
+[R02A1] stage sequence=11 logical_cpu_id=1 apic_id=1 stage=InitSent online_mask=0x1 started_mask=0x3 ready_mask=0x1
+[R02BI3A] INIT deadline honored clock=invariant-tsc duration_us=10000 logical_id=1 apic_id=1 attempt_epoch=1 stage=InitSent
+[R02A1] stage sequence=12 logical_cpu_id=1 apic_id=1 stage=SipiSent online_mask=0x1 started_mask=0x3 ready_mask=0x1
+[R02BI1] APIC to logical identity validated logical_id=1 apic_id=1
+[R02BI3A] SIPI deadline honored clock=invariant-tsc duration_us=1000 logical_id=1 apic_id=1 attempt_epoch=1 stage=SipiSent
+[R02BI2] trampoline epoch observed logical_id=1 apic_id=1 attempt_epoch=1 state=RustEntered
+[R02BI2] integral CR3 validated logical_id=1 cr3=0xea57000
+[R02BI2] AP identity and epoch validated logical_id=1 apic_id=1 topology_epoch=1 attempt_epoch=1
+[R02A1] stage sequence=13 logical_cpu_id=1 apic_id=1 stage=TrampolineEntered online_mask=0x1 started_mask=0x3 ready_mask=0x1
+[R02A1] stage sequence=14 logical_cpu_id=1 apic_id=1 stage=LongModeEntered online_mask=0x1 started_mask=0x3 ready_mask=0x1
+[R02A1] stage sequence=15 logical_cpu_id=1 apic_id=1 stage=RustEntry online_mask=0x1 started_mask=0x3 ready_mask=0x1
+[R02A1] stage sequence=16 logical_cpu_id=1 apic_id=1 stage=PerCpuInitialized online_mask=0x1 started_mask=0x3 ready_mask=0x1
+[R02BI3A] bootstrap timeout classified clock=invariant-tsc logical_id=1 apic_id=1 attempt_epoch=1 stage=PerCpuInitialized elapsed_us=250000 deadline_us=250000
+[R02A1] stage sequence=17 logical_cpu_id=1 apic_id=1 stage=LapicInitialized online_mask=0x1 started_mask=0x3 ready_mask=0x1
+[SMP] ERROR: Timeout booting AP Core 1! Diagnostic flag: 5
+[R02A1] stage sequence=18 logical_cpu_id=1 apic_id=1 stage=SchedulerReady online_mask=0x1 started_mask=0x3 ready_mask=0x1
+
+[R02A1] stage sequence=19 logical_cpu_id=1 apic_id=1 stage=OnlinePublished online_mask=0x3 started_mask=0x3 ready_mask=0x3
+╔══════════════════════════════════════════════════╗
+║            KERNEL PANIC                          ║
+╠══════════════════════════════════════════════════╣
+
+║ Location: kernel/src/arch/x86_64/smp.rs:1218: 13
+╔══════════════════════════════════════════════════╗
+║            KERNEL PANIC                          ║
+╠══════════════════════════════════════════════════╣
+║ Message:  [R02BI3A] post-INIT deadline timeout is terminal; slot quarantined
+╚══════════════════════════════════════════════════╝
+║ Location: kernel/src/arch/x86_64/smp.rs:1915: 14
+
+[FATAL] System halted. Reset required.
+║ Message:  per-CPU AP must publish scheduler readiness once: WrongState
+╚══════════════════════════════════════════════════╝
+
+[FATAL] System halted. Reset required.
+qemu-system-x86_64: terminating on signal 15 from pid 26251 (timeout)

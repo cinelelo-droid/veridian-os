@@ -1,0 +1,3 @@
+variant=tcg
+command=qemu-system-x86_64 -accel tcg -cpu max,migratable=off -machine q35 256M -smp 2 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt/kernel/logs/r02bi3ar2/ws2/smp2-run1/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt/kernel/logs/r02bi3ar2/ws2/env-tcg/ovmf-vars.fd -display none
+timeout_s=90
