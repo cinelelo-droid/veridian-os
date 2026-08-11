@@ -527,10 +527,28 @@ fn r02bi1_freeze_topology(topology: &acpi::madt::PlatformTopology) {
         model::MAX_CPUS,
         1,
     );
-    let Ok(frozen) = model::FrozenCpuTopology::freeze(&plan) else {
-        crate::serial_println!("[R02BI1] topology plan rejected; BSP-only");
+    // I.3B: the MADT boot-candidate cardinality is part of the freeze
+    // decision; any firmware boot candidate that could not be selected
+    // rejects freezing (fail-closed to BSP-only).
+    let Ok(frozen) =
+        model::FrozenCpuTopology::freeze_with_cardinality(&plan, topology.boot_candidate_count)
+    else {
+        crate::serial_println!(
+            "[R02BI3B] topology plan rejected boot_candidate_count={} selected_count={}; BSP-only",
+            topology.boot_candidate_count,
+            plan.selected_count()
+        );
         return;
     };
+    if frozen.is_bsp_only() {
+        crate::serial_println!("[R02BI3B] smp=1 semantics BspOnly mask=0x1 zero AP targets");
+    }
+    crate::serial_println!(
+        "[R02BI3B] topology freeze boot_candidate_count={} selected_mask={:#x} topology_epoch={}",
+        topology.boot_candidate_count,
+        frozen.selected_mask().bits(),
+        frozen.epoch()
+    );
     crate::serial_println!(
         "[R02BI1] topology plan validated selected_mask={:#x} topology_epoch={}",
         frozen.selected_mask().bits(),
