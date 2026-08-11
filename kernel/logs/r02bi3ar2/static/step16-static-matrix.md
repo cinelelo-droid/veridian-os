@@ -46,8 +46,7 @@ Feature sets: `(none)`, `r02b-i3ar2-linearizable`, `r02b-i3af-hpet-tsc-calibrati
     `blob <size>\0` header prefix.
   - `d291d35ef35e085433ab5c6cdf1d147ab817bc6f` = raw file SHA-1 (`sha1sum
     Cargo.lock`), i.e. the SHA-1 of the bare file content, no git wrapping.
-  These two values differ BY CONSTRUCTION (git prefixes the blob header); they
-  are not in conflict and neither is a typo. Reviewer re-verification confirmed
+  The first value is the raw file SHA-1; the second value is the git blob object ID. They differ by construction and are both canonical in their respective domains. Reviewer re-verification confirmed
   `sha1sum Cargo.lock` → `d291d35e…` and `git hash-object Cargo.lock` →
   `5149b797…`, both matching the Step 2 recorded baseline. The plan's literal
   command label `git show HEAD:Cargo.lock | git hash-object --stdin` yields the

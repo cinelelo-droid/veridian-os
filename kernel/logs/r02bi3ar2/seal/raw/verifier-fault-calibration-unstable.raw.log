@@ -1,0 +1,6 @@
+command: bash tools/verify-r02bi3ar2-log.sh --log kernel/logs/r02bi3ar2/faults/calibration-unstable/logs/r02bi3ar2-smp1.log --mode PreInitRejectedRestored
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: R2 PreInitRejectedRestored
+
+exit_code: 0

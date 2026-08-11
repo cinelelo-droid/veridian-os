@@ -30,7 +30,7 @@ git diff --check                                          => clean
 git ls-tree HEAD Cargo.lock                                => 5149b7970df5edac241e01e4471823c911858c56
 git show HEAD:Cargo.lock | git hash-object --stdin          => 5149b7970df5edac241e01e4471823c911858c56
 git hash-object Cargo.lock (working tree)                  => 5149b7970df5edac241e01e4471823c911858c56
-  (blob id == content hash by construction; plan's d291d35e… second value is a typo)
+  The first value is the raw file SHA-1; the second value is the git blob object ID. They differ by construction and are both canonical in their respective domains.
 
 ## Forbidden-surface audit
 

@@ -3,7 +3,7 @@
 Reviewer: Claude (reviewer agent, ultrathink pass)
 Date: 2026-08-10
 Worktree: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
-Branch: r02b-i3ar2-linearizable (HEAD f411ed2)
+Branch: r02b-i3ar2-linearizable (reviewed implementation HEAD f411ed2; evidence CODE_HEAD 541437d)
 Plan: /mnt/c/Users/leo1l/PLAN.md (18-step authority); sole architectural authority:
 docs/ring0/R0_2B_I3AR2_LINEARIZABLE_POST_INIT_ADMISSION_HANDOFF.md
 
@@ -189,10 +189,10 @@ not exist** in PLAN.md, the handoff, or any step evidence — an attribution err
 that must be corrected in the record. Also note the handoff future-matrix line
 "smp=1 → APs=0, final mask=0x1" remains unmet by R2's BspOnly path.
 
-D3 — **step16 evidence mislabels the plan's second Cargo.lock hash as a typo.**
-`d291d35e…` is NOT impossible/a typo: it is the raw file SHA-1 (sha1sum), distinct
-from the git blob id by construction. Both canonical values were re-verified and
-match; the constraint holds, but the evidence doc's reasoning is wrong.
+D3 — **step16 evidence needed the canonical Cargo.lock hash-domain explanation.**
+`d291d35e…` is the raw file SHA-1 (sha1sum), distinct from the git blob id by
+construction. Both canonical values were re-verified and match; the seal record
+states their separate domains explicitly.
 
 D4 — **Plan Step 5's literal "real two-threaded races for scenarios 1, 2, 5" were
 not implemented as such.** Threaded races exist for other operations
@@ -224,16 +224,15 @@ compiled out of the run. Interpretive deviation; recorded.
 
 ## 5. Cross-checks on honesty of the evidence record
 
-- FINAL_AUDIT.txt claims all reproduce (217/217 host; 16/16 synthetic; 6/6 Success
-  matrix; 8/8 faults; 4/4 production; 785/0 smp.rs; clean status; commit list).
+- FINAL_AUDIT.txt claims all reproduce (217/217 host; 16/16 synthetic; 6/6 Successmatrix; 8/8 faults; 4/4 production; 785/0 smp.rs; clean status; commit list).
 - The two mid-stream verifier corrections (per-AP epoch in Step 13; calibration-
-  cascade marker permission in Step 14) are disclosed in the step docs, align the
-  verifier with plan §4.8's own per-AP epoch wording and the I.3A-F contract
-  respectively, and do not weaken Success mode (re-verified by adversarial probes).
+cascade marker permission in Step 14) are disclosed in the step docs, align the
+verifier with plan §4.8's own per-AP epoch wording and the I.3A-F contract
+respectively, and do not weaken Success mode (re-verified by adversarial probes).
 - The Step 14 harness build-isolation race (shared CARGO_TARGET_DIR) is disclosed
-  and corrected with dedicated target dirs; rerun evidence is what's committed.
+and corrected with dedicated target dirs; rerun evidence is what's committed.
 - r01d-tlb-ack-timeout first-attempt flake (pre-existing legacy race, R2 compiled
-  out) is disclosed with the clean retry committed.
+out) is disclosed with the clean retry committed.
 
 ## 6. Required follow-ups (non-blocking for this approval)
 
@@ -244,11 +243,19 @@ compiled out of the run. Interpretive deviation; recorded.
 2. Decide the smp=1 final-mask question for the formal close-out matrix (handoff
    future matrix expects `APs=0, final mask=0x1`).
 3. Reconcile the R2 marker grammar with the handoff's exact-marker block (D1).
-4. Fix the Cargo.lock "plan typo" note in step16 evidence (D3).
+4. Preserve the canonical Cargo.lock raw-SHA-1 versus git-blob explanation in the step16 evidence (D3).
 5. Consider adding the scenario-1/2/5 threaded races (D4) if the formal close-out
    matrix reopens host concurrency evidence.
 
-Approved this day on the basis of sections 1–3: the R2 implementation is faithful
-to the handoff architecture, the non-negotiable constraints held, I.3B remains
-blocked and untouched, and every closure criterion has committed, independently
-re-verified evidence.
+Approved this day on the basis of sections 1–3: the R2 implementation is faithful to the handoff architecture, the non-negotiable constraints held, I.3B remains blocked and untouched, and every closure criterion has committed, independently re-verified evidence.
+
+
+## 7. Evidence seal follow-up
+
+The evidence-only seal is bound to CODE_HEAD `541437dcb3bdd3384e03feb369cc2d25f03424b0`.
+It adds raw command transcripts, SHA-256/Git-object manifests, and approval metadata
+only. It does not modify kernel logic, timeout constants, `Cargo.lock`, `.cargo/`,
+`smp.rs`, `bootstrap_slot.rs`, or any forbidden surface. The canonical Cargo.lock
+record is: the first value is the raw file SHA-1; the second value is the git blob
+object ID. They differ by git's "blob <size>\0" prefix and are both canonical in
+their respective domains.

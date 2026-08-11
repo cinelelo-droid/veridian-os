@@ -1,0 +1,21 @@
+command: bash tools/test-verify-r02bi3af-log.sh
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+OK  success smp1
+OK  success smp2
+OK  success smp4
+OK  ap count low
+OK  ap count high
+OK  mask missing
+OK  mask wrong
+OK  mask contradictory
+OK  ap marker absent
+OK  missing expect-aps
+OK  missing expect-mask
+OK  missing log
+OK  restore unproven on success
+OK  partial mask
+
+verifier self-tests: 14 passed, 0 failed
+
+exit_code: 0

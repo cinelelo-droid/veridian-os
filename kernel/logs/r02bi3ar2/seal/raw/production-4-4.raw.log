@@ -1,0 +1,24 @@
+command: bash tools/verify-r02bi3ar2-production.sh --log kernel/logs/r02bi3ar2/production/r01c2-smp-migration/logs/r02bi3ar2-smp4.log --profile r01c2-smp-migration
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: production r01c2-smp-migration (documented blocked external classification: fixture-registered only)
+
+exit_code: 0
+command: bash tools/verify-r02bi3ar2-production.sh --log kernel/logs/r02bi3ar2/production/r01d-tlb-ack-runtime/logs/r02bi3ar2-smp4.log --profile r01d-tlb-ack-runtime
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: production r01d-tlb-ack-runtime
+
+exit_code: 0
+command: bash tools/verify-r02bi3ar2-production.sh --log kernel/logs/r02bi3ar2/production/r01d-tlb-ack-timeout/logs/r02bi3ar2-smp4.log --profile r01d-tlb-ack-timeout
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: production r01d-tlb-ack-timeout
+
+exit_code: 0
+command: bash tools/verify-r02bi3ar2-production.sh --log kernel/logs/r02bi3ar2/production/r01e-base-boot/logs/r02bi3ar2-smp4.log --profile r01e-tcb-pf-diagnostic
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: production r01e-tcb-pf-diagnostic
+
+exit_code: 0

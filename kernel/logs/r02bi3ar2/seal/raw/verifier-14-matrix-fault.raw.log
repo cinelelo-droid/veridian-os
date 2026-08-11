@@ -1,0 +1,84 @@
+command: bash tools/verify-r02bi3ar2-log.sh --log kernel/logs/r02bi3ar2/matrix/smp2/logs/r02bi3ar2-smp2.r1.log --mode Success --expect-aps 1 --expect-mask 0x3
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: R2 Success aps=1 mask=0x3
+
+exit_code: 0
+command: bash tools/verify-r02bi3ar2-log.sh --log kernel/logs/r02bi3ar2/matrix/smp2/logs/r02bi3ar2-smp2.r2.log --mode Success --expect-aps 1 --expect-mask 0x3
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: R2 Success aps=1 mask=0x3
+
+exit_code: 0
+command: bash tools/verify-r02bi3ar2-log.sh --log kernel/logs/r02bi3ar2/matrix/smp2/logs/r02bi3ar2-smp2.r3.log --mode Success --expect-aps 1 --expect-mask 0x3
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: R2 Success aps=1 mask=0x3
+
+exit_code: 0
+command: bash tools/verify-r02bi3ar2-log.sh --log kernel/logs/r02bi3ar2/matrix/smp4/logs/r02bi3ar2-smp4.r1.log --mode Success --expect-aps 3 --expect-mask 0xf
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: R2 Success aps=3 mask=0xf
+
+exit_code: 0
+command: bash tools/verify-r02bi3ar2-log.sh --log kernel/logs/r02bi3ar2/matrix/smp4/logs/r02bi3ar2-smp4.r2.log --mode Success --expect-aps 3 --expect-mask 0xf
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: R2 Success aps=3 mask=0xf
+
+exit_code: 0
+command: bash tools/verify-r02bi3ar2-log.sh --log kernel/logs/r02bi3ar2/matrix/smp4/logs/r02bi3ar2-smp4.r3.log --mode Success --expect-aps 3 --expect-mask 0xf
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: R2 Success aps=3 mask=0xf
+
+exit_code: 0
+command: bash tools/verify-r02bi3ar2-log.sh --log kernel/logs/r02bi3ar2/faults/timeout-after-sipi/logs/r02bi3ar2-smp2.log --mode PostInitTerminal --expect-previous SipiSent
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: R2 PostInitTerminal previous=SipiSent
+
+exit_code: 0
+command: bash tools/verify-r02bi3ar2-log.sh --log kernel/logs/r02bi3ar2/faults/timeout-before-rust/logs/r02bi3ar2-smp2.log --mode PostInitTerminal --expect-previous TrampolineEntered
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: R2 PostInitTerminal previous=TrampolineEntered
+
+exit_code: 0
+command: bash tools/verify-r02bi3ar2-log.sh --log kernel/logs/r02bi3ar2/faults/timeout-before-online/logs/r02bi3ar2-smp2.log --mode PostInitTerminal --expect-previous SchedulerReady
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: R2 PostInitTerminal previous=SchedulerReady
+
+exit_code: 0
+command: bash tools/verify-r02bi3ar2-log.sh --log kernel/logs/r02bi3ar2/faults/ap-pause-after-authorization/logs/r02bi3ar2-smp2.log --mode Success --expect-aps 1 --expect-mask 0x3
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: R2 Success aps=1 mask=0x3
+
+exit_code: 0
+command: bash tools/verify-r02bi3ar2-log.sh --log kernel/logs/r02bi3ar2/faults/ap-pause-after-a1-effects/logs/r02bi3ar2-smp2.log --mode Success --expect-aps 1 --expect-mask 0x3
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: R2 Success aps=1 mask=0x3
+
+exit_code: 0
+command: bash tools/verify-r02bi3ar2-log.sh --log kernel/logs/r02bi3ar2/faults/ap-pause-after-tlb-effects/logs/r02bi3ar2-smp2.log --mode Success --expect-aps 1 --expect-mask 0x3
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: R2 Success aps=1 mask=0x3
+
+exit_code: 0
+command: bash tools/verify-r02bi3ar2-log.sh --log kernel/logs/r02bi3ar2/faults/late-ap-after-terminal/logs/r02bi3ar2-smp2.log --mode PostInitTerminal
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: R2 PostInitTerminal
+
+exit_code: 0
+command: bash tools/verify-r02bi3ar2-log.sh --log kernel/logs/r02bi3ar2/faults/calibration-unstable/logs/r02bi3ar2-smp1.log --mode PreInitRejectedRestored
+working_directory: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-i3ar2-wt
+stdout+stderr:
+PASS: R2 PreInitRejectedRestored
+
+exit_code: 0
