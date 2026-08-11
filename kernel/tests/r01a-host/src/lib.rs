@@ -4261,6 +4261,134 @@ mod r02b_ilc_selected_targets {
 }
 
 #[cfg(test)]
+mod r02bi3b_logical_targets {
+    use super::r02b_model::*;
+    use super::r02b_test_support::*;
+
+    fn freeze(cpus: &[NormalizedMadtCpu], bsp: u32, capacity: usize) -> FrozenCpuTopology {
+        FrozenCpuTopology::freeze(&plan(cpus, bsp, capacity)).unwrap()
+    }
+
+    fn freeze_card(
+        cpus: &[NormalizedMadtCpu],
+        bsp: u32,
+        capacity: usize,
+        cardinality: usize,
+    ) -> Result<FrozenCpuTopology, ModelError> {
+        FrozenCpuTopology::freeze_with_cardinality(&plan(cpus, bsp, capacity), cardinality)
+    }
+
+    #[test]
+    fn smp1_semantics_bsp_only_mask_0x1_zero_ap_targets() {
+        let plan = plan(&[xapic(0, 0)], 0, 4);
+        assert!(plan.is_bsp_only());
+        let frozen = freeze(&[xapic(0, 0)], 0, 4);
+        assert!(frozen.is_bsp_only());
+        assert_eq!(frozen.selected_mask().bits(), 0x1);
+        assert_eq!(frozen.selected_count(), 1);
+        let targets = frozen_ap_targets(frozen).unwrap();
+        assert!(targets.is_empty());
+        assert_eq!(targets.count(), 0);
+    }
+
+    #[test]
+    fn frozen_ap_targets_use_firmware_apic_ids_not_fixed_indices() {
+        // Firmware: BSP apic 8, APs 15 and 23 -> logical 1 -> 15, logical 2 -> 23.
+        let frozen = freeze(&[xapic(17, 8), xapic(23, 15), xapic(29, 23)], 8, 4);
+        let targets = frozen_ap_targets(frozen).unwrap();
+        assert_eq!(targets.count(), 2);
+        assert_eq!(targets.get(0).unwrap().logical_id.index(), 1);
+        assert_eq!(targets.get(0).unwrap().apic_id, 15);
+        assert_eq!(targets.get(1).unwrap().logical_id.index(), 2);
+        assert_eq!(targets.get(1).unwrap().apic_id, 23);
+    }
+
+    #[test]
+    fn dense_topology_targets_match_legacy_layout() {
+        // -smp 4 equivalence: logical 1/2/3 -> apic 1/2/3 preserves the
+        // historical dense boot list exactly (regression anchor).
+        let frozen = freeze(&[xapic(0, 0), xapic(1, 1), xapic(2, 2), xapic(3, 3)], 0, 4);
+        let targets = frozen_ap_targets(frozen).unwrap();
+        assert_eq!(targets.count(), 3);
+        for (index, target) in targets.iter().enumerate() {
+            assert_eq!(target.logical_id.index(), index + 1);
+            assert_eq!(target.apic_id, (index + 1) as u32);
+        }
+    }
+
+    #[test]
+    fn freeze_cardinality_matches_boot_candidate_count() {
+        // -smp 2 equivalence: two MADT boot candidates.
+        let two = freeze_card(&[xapic(0, 0), xapic(1, 1)], 0, 4, 2).unwrap();
+        assert_eq!(two.selected_count(), 2);
+        assert!(!two.is_bsp_only());
+        // -smp 1 equivalence: one boot candidate freezes as BspOnly.
+        let one = freeze_card(&[xapic(0, 0)], 0, 4, 1).unwrap();
+        assert!(one.is_bsp_only());
+        assert_eq!(one.selected_mask().bits(), 0x1);
+    }
+
+    #[test]
+    fn freeze_cardinality_mismatch_is_rejected() {
+        // Firmware says 4 candidates but only 2 were selectable -> reject.
+        assert_eq!(
+            freeze_card(&[xapic(0, 0), xapic(1, 1)], 0, 4, 4),
+            Err(ModelError::CardinalityMismatch)
+        );
+        // Zero cardinality is invalid: the BSP is always a boot candidate.
+        assert_eq!(
+            freeze_card(&[xapic(0, 0)], 0, 4, 0),
+            Err(ModelError::CardinalityMismatch)
+        );
+    }
+
+    #[test]
+    fn freeze_cardinality_caps_at_max_cpus() {
+        // Firmware declares 6 candidates; selection caps at MAX_CPUS (4).
+        let cpus = [
+            xapic(0, 0),
+            xapic(1, 1),
+            xapic(2, 2),
+            xapic(3, 3),
+            xapic(4, 4),
+            xapic(5, 5),
+        ];
+        let frozen = freeze_card(&cpus, 0, 4, 6).unwrap();
+        assert_eq!(frozen.selected_count(), 4);
+        assert_eq!(frozen.selected_mask().bits(), 0xf);
+    }
+
+    #[test]
+    fn ap_cas_topology_epoch_validation() {
+        let frozen = freeze(&[xapic(0, 0), xapic(1, 1)], 0, 4);
+        assert!(ap_cas_topology_epoch_valid(frozen.epoch(), frozen));
+        assert!(!ap_cas_topology_epoch_valid(0, frozen));
+        assert!(!ap_cas_topology_epoch_valid(frozen.epoch() + 1, frozen));
+    }
+
+    #[test]
+    fn inconsistent_madt_entries_reject_selection_fail_closed() {
+        let bad = cpu(
+            3,
+            3,
+            MadtCpuKind::LocalApic,
+            MadtCpuAvailability::Inconsistent,
+        );
+        let rejected = plan(&[xapic(0, 0), xapic(1, 1), bad], 0, 4);
+        assert_eq!(
+            rejected.disposition,
+            BootstrapDisposition::FallbackBspOnly(FallbackReason::InvalidTopology)
+        );
+        // The BSP-only case must not silently drop the inconsistent entry.
+        let bsp_rejected = plan(&[xapic(0, 0), bad], 0, 4);
+        assert_eq!(
+            bsp_rejected.disposition,
+            BootstrapDisposition::FallbackBspOnly(FallbackReason::InvalidTopology)
+        );
+    }
+}
+
+#[cfg(test)]
 mod r02bi3ar2_word {
     use super::r02bi2_slot::*;
 

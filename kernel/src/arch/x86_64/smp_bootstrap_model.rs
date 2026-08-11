@@ -235,6 +235,11 @@ impl BootstrapTopologyPlan {
         self.selected_mask.contains(logical)
     }
 
+    /// I.3B: explicit smp=1 semantics — BSP only, mask 0x1, zero AP targets.
+    pub const fn is_bsp_only(&self) -> bool {
+        self.selected_count == 1 && self.selected_mask.bits() == LogicalCpuId::BSP.bit()
+    }
+
     pub const fn unselected(&self, index: usize) -> Option<UnselectedCpu> {
         if index < self.unselected_count {
             self.unselected[index]
@@ -308,6 +313,31 @@ impl FrozenCpuTopology {
         })
     }
 
+    /// I.3B: freeze only when the plan's selected count exactly matches the
+    /// MADT boot-candidate cardinality (bounded by the fixed CPU capacity).
+    /// Fail-closed: any firmware boot candidate that could not be selected
+    /// rejects freezing, so the frozen topology always accounts for every
+    /// firmware-visible boot candidate.
+    pub fn freeze_with_cardinality(
+        plan: &BootstrapTopologyPlan,
+        boot_candidate_cardinality: usize,
+    ) -> Result<Self, ModelError> {
+        let frozen = Self::freeze(plan)?;
+        if boot_candidate_cardinality == 0 {
+            return Err(ModelError::CardinalityMismatch);
+        }
+        let expected = core::cmp::min(boot_candidate_cardinality, MAX_CPUS);
+        if frozen.selected_count() as usize != expected {
+            return Err(ModelError::CardinalityMismatch);
+        }
+        Ok(frozen)
+    }
+
+    /// I.3B: explicit smp=1 semantics — BspOnly, mask 0x1, zero AP targets.
+    pub const fn is_bsp_only(self) -> bool {
+        self.selected_count() == 1 && self.selected_mask().bits() == LogicalCpuId::BSP.bit()
+    }
+
     pub const fn epoch(self) -> u64 {
         self.epoch
     }
@@ -378,7 +408,11 @@ pub fn select_bootstrap_topology(
     let Some(topology) = topology else {
         return BootstrapTopologyPlan::fallback(FallbackReason::MadtAbsent);
     };
-    if !topology.is_valid() || topology_epoch == 0 || has_duplicate_apic_ids(topology) {
+    if !topology.is_valid()
+        || topology_epoch == 0
+        || has_duplicate_apic_ids(topology)
+        || has_inconsistent_entries(topology)
+    {
         return BootstrapTopologyPlan::fallback(FallbackReason::InvalidTopology);
     }
     if maximum_cpus == 0 {
@@ -484,6 +518,16 @@ fn has_duplicate_apic_ids(topology: &NormalizedMadtTopology) -> bool {
         }
     }
     false
+}
+
+/// I.3B: inconsistent MADT CPU entries (undefined flag bits) are rejected up
+/// front — they must never be silently dropped, downgraded, or selected.
+fn has_inconsistent_entries(topology: &NormalizedMadtTopology) -> bool {
+    topology
+        .cpus()
+        .iter()
+        .flatten()
+        .any(|cpu| cpu.availability == MadtCpuAvailability::Inconsistent)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -903,6 +947,7 @@ pub enum ModelError {
     EmptyTopology,
     MissingBsp,
     InvalidFrozenTopology,
+    CardinalityMismatch,
     InvalidLogicalId,
     UnknownLogicalId,
     UnknownApicId,
@@ -1103,4 +1148,31 @@ pub fn selected_ap_targets(
         entries,
         count,
     })
+}
+
+/// I.3B: materialize the AP-target list from a frozen topology. Iteration is
+/// by selected-mask bit over logical IDs, never by cardinality; APIC IDs are
+/// the firmware-derived identities. smp=1 (BspOnly, mask 0x1) yields zero AP
+/// targets. Unselected slots are sentinel-filled and ignored.
+pub fn frozen_ap_targets(
+    topology: FrozenCpuTopology,
+) -> Result<SelectedApTargets, SelectedTargetError> {
+    let mut apic_ids = [A1_APIC_SENTINEL; MAX_CPUS];
+    for raw in 0..MAX_CPUS {
+        let logical =
+            LogicalCpuId::try_new(raw as u8).map_err(|_| SelectedTargetError::InvalidLogicalId)?;
+        if let Some(identity) = topology.identity(logical) {
+            apic_ids[raw] = identity.apic_id;
+        }
+    }
+    selected_ap_targets(topology.selected_mask().bits(), &apic_ids)
+}
+
+/// I.3B: strict topology-epoch validation for an AP bootstrap CAS observation.
+/// The payload epoch must be non-zero and equal to the current frozen epoch.
+pub const fn ap_cas_topology_epoch_valid(
+    payload_topology_epoch: u64,
+    frozen: FrozenCpuTopology,
+) -> bool {
+    payload_topology_epoch != 0 && payload_topology_epoch == frozen.epoch()
 }
