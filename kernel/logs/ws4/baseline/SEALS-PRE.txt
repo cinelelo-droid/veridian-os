@@ -1,0 +1,9 @@
+# WS4 baseline seal state — planner-verified 2026-08-11T14:51:43Z
+worktree=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-phase1-integration
+branch=phase1-integration
+HEAD=4d69764b517be78eac1305c93c4fa8737abf8f5a  # required: 4d69764b517be78eac1305c93c4fa8737abf8f5a
+refs/seals/r02b-i3b-head=4d69764b517be78eac1305c93c4fa8737abf8f5a
+refs/seals/r02b-i3ar2-evidence=552c5e7dcd6f4e88de99d3313360ad5a4e56df1f
+master=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os HEAD=c63927e9c89fafd6459b513454129693ce4eff02 porcelain_count=22
+merge-target=8e96d70965fce7d410e2374197d2fafe3a9fec34
+merge-tree-dry-run=79cd4e5322cb2a02d1c6cab471027b4c0da91be4 exit=0 conflicts=none
