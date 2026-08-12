@@ -1,0 +1,23 @@
+== sealed production sidecar envelope ==
+prod.timeout_s=timeout_s=90
+prod.iter1_exit_status=iter1_exit_status=124
+prod.exit_status=exit_status=124
+prod.timeout_status=timeout_status=timed_out
+prod.backend=backend=WSL2-KVM
+prod.features=features=r01e-tcb-pf-diagnostic
+== WS4 matrix sidecar envelope (smp4/run01) ==
+ws4.iter1_exit_status=iter1_exit_status=124
+ws4.iter1_timeout_status=iter1_timeout_status=timed_out
+ws4.timeout_status=timeout_status=timed_out
+ws4.backend=backend=WSL2-KVM
+ws4.features=features=r02b-i3ar2-linearizable
+== env layout tokens (production) ==
+-machine q35
+OVMF_CODE_4M
+accel kvm
+migratable=off
+== env layout tokens (WS4) ==
+accel=kvm
+cpu=host,migratable=off
+machine=q35
+ovmf=4M
