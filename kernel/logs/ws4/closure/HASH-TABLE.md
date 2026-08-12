@@ -21,7 +21,7 @@ in `gate-chain.out`.
 | Regenerated font `kernel/src/font8x16.raw` (SHA-256) | `5b28d741221ef28317783e4129834ed0246d0d3a6814128dbf1ee70a232d943f` | `5b28d741221ef28317783e4129834ed0246d0d3a6814128dbf1ee70a232d943f` (size 1520 B) | ✅ |
 | SeaBIOS source ref (`vgasrc/vgafonts.c`) | `81ec9ec0bcf45df11fb7f98339ec9036b546fca0` | recorded in `kernel/src/font8x16.PROVENANCE.md` (documentation row — upstream commit, not a local git object) | ✅ |
 | MAIN HEAD (master) | `c63927e9c89fafd6459b513454129693ce4eff02` | `c63927e9c89fafd6459b513454129693ce4eff02` | ✅ |
-| `kernel/logs/ws4/MANIFEST.sha256` | 105 entries, all verify | appended in S4 (`manifest-check.out`) | ✅ |
+| `kernel/logs/ws4/MANIFEST.sha256` | 105 entries, all verify | **105/105 OK, 0 FAILED** (`manifest-check.out`) | ✅ |
 
 **WS2 note (`*`):** `4012f127f63cf0aad95e8c4c58bcb26426a676de`
 ("diag: WS2 bounded triage evidence at sealed baseline 552c5e7 …") exists in
