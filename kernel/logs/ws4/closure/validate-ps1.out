@@ -1,0 +1,13 @@
+VERIDIANOS PHASE 1 CLOSURE VALIDATOR
+CHECK-1a sealed refs resolve: PASS
+CHECK-1b gate-chain objects present: PASS
+CHECK-2 manifest entries verified 105/105: PASS
+CHECK-3a matrix run counts smp1=3 smp2=10 smp4=10: PASS
+CHECK-3b smp1 BspOnly semantics 3/3: PASS
+CHECK-3c smp2 Success aps=1 mask=0x3 10/10: PASS
+CHECK-3d smp4 Success aps=3 mask=0xf 10/10: PASS
+CHECK-3e sidecars exit124+env WS4-CANON-1 23/23: PASS
+CHECK-3f verifier artifacts PASS 23/23: PASS
+CHECK-4 worktree porcelain clean: FAIL
+VERDICT: NARROW CORRECTION
+EXIT: 1

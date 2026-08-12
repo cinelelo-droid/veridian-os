@@ -1,0 +1,4 @@
+﻿VERIDIANOS PHASE 1 CLOSURE VALIDATOR TRANSCRIPT
+PowerShell: 5.1.26100.8894
+Invoked: 2026-08-12T09:07:22.2249654+01:00
+-- stdout follows (byte-identical to sh) --
