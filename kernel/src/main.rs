@@ -896,6 +896,10 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
     // ── Phase 12: IPC Self-Test ──────────────────────────────────────
     run_bringup_self_tests();
 
+    // ── Phase 12a: Audit regression self-tests (V-001..V-006 patch) ──
+    #[cfg(feature = "audit-tests")]
+    syscall::audit_tests::run_audit_tests();
+
     // ── Boot complete ─────────────────────────────────────────────────
     kprintln!();
     kprintln!("═══════════════════════════════════════════════════");

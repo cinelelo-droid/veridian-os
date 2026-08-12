@@ -1,0 +1,1 @@
+This directory must exist for rustc to resolve the nested #[path] attributes of the inline `ipc` module (see lib.rs). Do not remove.

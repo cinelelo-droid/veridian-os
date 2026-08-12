@@ -243,6 +243,13 @@ pub struct Tcb {
 
     /// Pointer/address of the saved SyscallFrame on the thread's kernel stack while blocked.
     pub syscall_frame: u64,
+    /// Monotonic per-TCB generation, bumped at every syscall entry. A stored
+    /// `syscall_frame` pointer becomes stale as soon as this changes.
+    pub syscall_generation: u64,
+    /// Generation captured when `syscall_frame` was last stored. INV-013: a
+    /// stored frame pointer is dereferenced only while
+    /// `syscall_frame_gen == syscall_generation`, under the owning TCB lock.
+    pub syscall_frame_gen: u64,
 
     /// Thread index of a client thread blocked on SYS_CALL expecting a reply from this server thread.
     pub reply_thread: Option<usize>,
@@ -323,6 +330,8 @@ impl Tcb {
             provisioned_user_stack_va: 0,
             allowed_io_ranges: [(0, 0); 4],
             syscall_frame: 0,
+            syscall_generation: 0,
+            syscall_frame_gen: 0,
             reply_thread: None,
             prev_ready: None,
             next_ready: None,

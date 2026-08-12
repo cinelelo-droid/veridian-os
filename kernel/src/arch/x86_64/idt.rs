@@ -142,7 +142,16 @@ extern "C" fn isr_common_stub() {
     );
 }
 
-extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
+extern "C" fn interrupt_dispatch(frame: *mut super::interrupts::InterruptFrame) {
+    // SAFETY: The interrupt stub passes the address of the `InterruptFrame` it
+    // just pushed on this CPU's interrupted stack (or on the dedicated IST
+    // stacks for #DF/#NMI/#MC). The frame is exclusive to this CPU and no
+    // other reference to it exists during handler execution: interrupts are
+    // disabled from the interrupt gate until `iretq`, so no nested handler on
+    // this CPU can observe or mutate it, and the frame lives on a stack that
+    // only this CPU owns. The stub constructs it exactly once per interrupt,
+    // so creating `&mut` here is sound for the handler's lifetime.
+    let frame = unsafe { &mut *frame };
     use super::interrupts::*;
     match frame.vector {
         0 => divide_error_handler(frame),

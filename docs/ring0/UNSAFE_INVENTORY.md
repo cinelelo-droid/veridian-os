@@ -44,7 +44,7 @@ Fornecer um inventário inicial auditável de operações unsafe e o método par
 | UNSAFE-HPET-003 | pre_if_hpet.rs write_u64_reg (0x10 only) | Medium | volatile MMIO store | F.0E transaction; ENABLE/RESTORE only; BSP pre-IF | none | host MMIO trace + KVM F.0E | F.0E |
 | UNSAFE-PMT-003 | pre_if_pm_timer.rs map_pm_mmio invlpg | Medium | invlpg after map | pages just mapped | BSP-only | geometry host tests | F.0W |
 | UNSAFE-MM-001 | vmm.rs:202 table_at | High | cast page-table | direct map válido | TLB/lifetime | build | por auditar |
-| UNSAFE-SYSCALL-001 | syscall/mod.rs:77-85 | High | user pointer copy | usercopy validado | processo morre | nenhum | por auditar |
+| UNSAFE-SYSCALL-001 | syscall/mod.rs (dispatch entry / usercopy recovery) | High | user pointer copy | usercopy validado; recovery frame exclusivo por CPU (V-001) | processo morre | host 187 + runtime audit tests | RESOLVED |
 | UNSAFE-IOMMU-001 | intel_vtd.rs:220 write_root_entry | High | tabela DMA | ownership/domain | device concorrente | nenhum | por auditar |
 
 ## Método, limitações e atualização
@@ -57,3 +57,28 @@ I.3A-F is CLOSED; its HPET/PM Timer ownership boundary is unchanged. The
 not-started R0.2B-I.LD handoff may alter only the legacy BSP observation of
 already-published AP state. It must add no MMIO, timer, IRQ, scheduler, slot,
 epoch, INIT/SIPI, or TLB unsafe surface.
+
+## UNSAFE-SYSCALL-001 — RESOLVED
+
+UNSAFE-SYSCALL-001 covered the raw user-pointer copy and its fault-recovery
+path in the syscall dispatcher. It is now RESOLVED by the V-001/V-002/V-003
+patch:
+
+- **V-001**: the interrupt dispatch boundary now hands the frame to Rust as
+  `*mut InterruptFrame`, converted to `&mut` exactly once (`idt.rs`
+  `interrupt_dispatch`). The `#GP`/`#PF` usercopy-recovery handlers assign
+  `frame.rip` directly instead of casting `&InterruptFrame` to `*mut` and
+  dereferencing it, removing the aliasing UB in the recovery path. Grep
+  proof: `rg "as \*const InterruptFrame as \*mut"` returns nothing.
+- **V-002**: a stored `syscall_frame` pointer is dereferenced only under the
+  owning TCB lock with INV-013 generation equality verified, eliminating the
+  stale-frame dereference class.
+- **V-003**: the result handoff slot (`frame.rax`) is now Release-stored by
+  wake paths and Acquire-loaded by resuming threads via
+  `AtomicU64::from_ptr`, making the result handoff formally synchronized.
+
+Establishing sites: `kernel/src/arch/x86_64/idt.rs` (interrupt_dispatch),
+`kernel/src/arch/x86_64/interrupts.rs` (`general_protection_handler`,
+`page_fault_handler`), `kernel/src/arch/x86_64/syscall.rs`
+(`try_fastpath_lookup`), `kernel/src/syscall/mod.rs` (`dispatch`, helper
+`load_syscall_result`/`store_syscall_result`).

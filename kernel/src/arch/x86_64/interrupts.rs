@@ -52,7 +52,7 @@ pub struct InterruptFrame {
 // ─── Exception Handlers ─────────────────────────────────────────────────
 
 /// Division Error (#DE, vector 0)
-pub extern "C" fn divide_error_handler(frame: &InterruptFrame) {
+pub extern "C" fn divide_error_handler(frame: &mut InterruptFrame) {
     if handle_user_fault(frame, 0) {
         return;
     }
@@ -62,29 +62,29 @@ pub extern "C" fn divide_error_handler(frame: &InterruptFrame) {
 }
 
 /// Debug Exception (#DB, vector 1)
-pub extern "C" fn debug_handler(frame: &InterruptFrame) {
+pub extern "C" fn debug_handler(frame: &mut InterruptFrame) {
     crate::serial_println!("[EXCEPTION] #DB Debug at RIP={:#018x}", frame.rip);
 }
 
 /// Non-Maskable Interrupt (NMI, vector 2)
-pub extern "C" fn nmi_handler(frame: &InterruptFrame) {
+pub extern "C" fn nmi_handler(frame: &mut InterruptFrame) {
     crate::serial_println!("[EXCEPTION] NMI at RIP={:#018x}", frame.rip);
     // NMI can indicate hardware failure — log but continue
 }
 
 /// Breakpoint (#BP, vector 3)
-pub extern "C" fn breakpoint_handler(frame: &InterruptFrame) {
+pub extern "C" fn breakpoint_handler(frame: &mut InterruptFrame) {
     crate::serial_println!("[EXCEPTION] #BP Breakpoint at RIP={:#018x}", frame.rip);
     // Breakpoints are non-fatal — used for debugging
 }
 
 /// Overflow (#OF, vector 4)
-pub extern "C" fn overflow_handler(frame: &InterruptFrame) {
+pub extern "C" fn overflow_handler(frame: &mut InterruptFrame) {
     crate::serial_println!("[EXCEPTION] #OF Overflow at RIP={:#018x}", frame.rip);
 }
 
 /// Bound Range Exceeded (#BR, vector 5)
-pub extern "C" fn bound_range_handler(frame: &InterruptFrame) {
+pub extern "C" fn bound_range_handler(frame: &mut InterruptFrame) {
     crate::serial_println!(
         "[EXCEPTION] #BR Bound Range Exceeded at RIP={:#018x}",
         frame.rip
@@ -93,7 +93,7 @@ pub extern "C" fn bound_range_handler(frame: &InterruptFrame) {
 }
 
 /// Invalid Opcode (#UD, vector 6)
-pub extern "C" fn invalid_opcode_handler(frame: &InterruptFrame) {
+pub extern "C" fn invalid_opcode_handler(frame: &mut InterruptFrame) {
     if handle_user_fault(frame, 0) {
         return;
     }
@@ -120,21 +120,29 @@ pub extern "C" fn invalid_opcode_handler(frame: &InterruptFrame) {
     crate::serial_println!("║ R15:    {:#018x}             ║", frame.r15);
     crate::serial_println!("╚══════════════════════════════════════════╝");
 
-    crate::serial_println!("[DEBUG] Stack dump from RSP:");
-    let rsp_aligned = frame.rsp & !7;
-    for i in -8i64..24i64 {
-        let addr = rsp_aligned.wrapping_add((i * 8) as u64);
-        if addr >= 0xffff_8000_0000_0000 {
-            let val = unsafe { *(addr as *const u64) };
-            let marker = if addr == frame.rsp { "=>" } else { "  " };
-            crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
+    // V-006: raw stack dumps are diagnostic-only, gated behind `diag` (default off).
+    #[cfg(feature = "diag")]
+    {
+        crate::serial_println!("[DEBUG] Stack dump from RSP:");
+        let rsp_aligned = frame.rsp & !7;
+        for i in -8i64..24i64 {
+            let addr = rsp_aligned.wrapping_add((i * 8) as u64);
+            if addr >= 0xffff_8000_0000_0000 {
+                // SAFETY: `diag` (default off) gates this best-effort read of
+                // raw supervisor memory for diagnostics; the address is
+                // constrained to the direct-mapped kernel half and the read is
+                // allowed to fault, which a diagnostic-only dump accepts.
+                let val = unsafe { *(addr as *const u64) };
+                let marker = if addr == frame.rsp { "=>" } else { "  " };
+                crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
+            }
         }
     }
     halt_loop();
 }
 
 /// Device Not Available (#NM, vector 7)
-pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
+pub extern "C" fn device_not_available_handler(_frame: &mut InterruptFrame) {
     // 1. Clear CR0.TS so FPU instructions can execute
     crate::arch::x86_64::context::clear_ts();
 
@@ -182,7 +190,7 @@ pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
 }
 
 /// Double Fault (#DF, vector 8) — ALWAYS uses IST to guarantee clean stack
-pub extern "C" fn double_fault_handler(frame: &InterruptFrame) {
+pub extern "C" fn double_fault_handler(frame: &mut InterruptFrame) {
     crate::serial_println!("╔══════════════════════════════════════════╗");
     crate::serial_println!("║         DOUBLE FAULT EXCEPTION           ║");
     crate::serial_println!("╠══════════════════════════════════════════╣");
@@ -197,7 +205,7 @@ pub extern "C" fn double_fault_handler(frame: &InterruptFrame) {
 }
 
 /// Invalid TSS (#TS, vector 10)
-pub extern "C" fn invalid_tss_handler(frame: &InterruptFrame) {
+pub extern "C" fn invalid_tss_handler(frame: &mut InterruptFrame) {
     crate::serial_println!(
         "[EXCEPTION] #TS Invalid TSS at RIP={:#018x}, error={:#x}",
         frame.rip,
@@ -207,7 +215,7 @@ pub extern "C" fn invalid_tss_handler(frame: &InterruptFrame) {
 }
 
 /// Segment Not Present (#NP, vector 11)
-pub extern "C" fn segment_not_present_handler(frame: &InterruptFrame) {
+pub extern "C" fn segment_not_present_handler(frame: &mut InterruptFrame) {
     crate::serial_println!(
         "[EXCEPTION] #NP Segment Not Present at RIP={:#018x}, selector={:#x}",
         frame.rip,
@@ -217,7 +225,7 @@ pub extern "C" fn segment_not_present_handler(frame: &InterruptFrame) {
 }
 
 /// Stack-Segment Fault (#SS, vector 12)
-pub extern "C" fn stack_segment_handler(frame: &InterruptFrame) {
+pub extern "C" fn stack_segment_handler(frame: &mut InterruptFrame) {
     crate::serial_println!(
         "[EXCEPTION] #SS Stack Fault at RIP={:#018x}, error={:#x}",
         frame.rip,
@@ -227,7 +235,7 @@ pub extern "C" fn stack_segment_handler(frame: &InterruptFrame) {
 }
 
 /// General Protection Fault (#GP, vector 13)
-pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
+pub extern "C" fn general_protection_handler(frame: &mut InterruptFrame) {
     // DEBUG: Unconditional print to catch ALL #GP faults
     crate::serial_println!(
         "[#GP DEBUG] RIP={:#x} CS={:#x} err={:#x} RSP={:#x}",
@@ -238,14 +246,17 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
     );
     // Intercept kernel GP faults during usercopy and recover gracefully
     if frame.cs & 3 != 3 {
-        unsafe {
-            let cpu = crate::mm::tlb::current_cpu_index();
-            let recover_rip = crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip;
-            if recover_rip != 0 {
-                let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
-                (*mutable_frame).rip = recover_rip;
-                return;
-            }
+        let cpu = crate::mm::tlb::current_cpu_index();
+        // SAFETY: `usercopy_recover_rip` is a per-CPU slot (`CPU_LOCAL[cpu]`)
+        // written only by this CPU's own `copy_from_user`/`copy_to_user`
+        // immediately before `rep movsb`, and cleared in its fault/ok tails;
+        // no other CPU aliases this slot. With `frame: &mut InterruptFrame`
+        // (C1/V-001), writing `frame.rip` below is a plain safe assignment.
+        let recover_rip =
+            unsafe { crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip };
+        if recover_rip != 0 {
+            frame.rip = recover_rip;
+            return;
         }
     }
 
@@ -265,14 +276,22 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
     crate::serial_println!("║ RDX:    {:#018x}             ║", frame.rdx);
     crate::serial_println!("╚══════════════════════════════════════════╝");
 
-    crate::serial_println!("[DEBUG] Stack dump from RSP:");
-    let rsp_aligned = frame.rsp & !7;
-    for i in -8..24 {
-        let addr = rsp_aligned.wrapping_add((i * 8) as u64);
-        if addr >= 0xffff_8000_0000_0000 {
-            let val = unsafe { *(addr as *const u64) };
-            let marker = if addr == frame.rsp { "=>" } else { "  " };
-            crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
+    // V-006: raw stack dumps are diagnostic-only, gated behind `diag` (default off).
+    #[cfg(feature = "diag")]
+    {
+        crate::serial_println!("[DEBUG] Stack dump from RSP:");
+        let rsp_aligned = frame.rsp & !7;
+        for i in -8..24 {
+            let addr = rsp_aligned.wrapping_add((i * 8) as u64);
+            if addr >= 0xffff_8000_0000_0000 {
+                // SAFETY: `diag` (default off) gates this best-effort read of
+                // raw supervisor memory for diagnostics; the address is
+                // constrained to the direct-mapped kernel half and the read is
+                // allowed to fault, which a diagnostic-only dump accepts.
+                let val = unsafe { *(addr as *const u64) };
+                let marker = if addr == frame.rsp { "=>" } else { "  " };
+                crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
+            }
         }
     }
 
@@ -280,7 +299,7 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
 }
 
 /// Page Fault (#PF, vector 14)
-pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
+pub extern "C" fn page_fault_handler(frame: &mut InterruptFrame) {
     // CR2 contains the faulting virtual address
     let faulting_address: u64;
     unsafe {
@@ -302,15 +321,18 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
 
     // Intercept kernel page faults during usercopy and recover gracefully
     if frame.cs & 3 != 3 {
-        unsafe {
-            let cpu = crate::mm::tlb::current_cpu_index();
-            let recover_rip = crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip;
-            if recover_rip != 0 {
-                let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
-                (*mutable_frame).rip = recover_rip;
-                crate::syscall::record_page_fault();
-                return;
-            }
+        let cpu = crate::mm::tlb::current_cpu_index();
+        // SAFETY: `usercopy_recover_rip` is a per-CPU slot (`CPU_LOCAL[cpu]`)
+        // written only by this CPU's own `copy_from_user`/`copy_to_user`
+        // immediately before `rep movsb`, and cleared in its fault/ok tails;
+        // no other CPU aliases this slot. With `frame: &mut InterruptFrame`
+        // (C1/V-001), writing `frame.rip` below is a plain safe assignment.
+        let recover_rip =
+            unsafe { crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip };
+        if recover_rip != 0 {
+            frame.rip = recover_rip;
+            crate::syscall::record_page_fault();
+            return;
         }
     }
 
@@ -353,14 +375,22 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
     crate::serial_println!("║ RSP:     {:#018x}             ║", frame.rsp);
     crate::serial_println!("╚══════════════════════════════════════════╝");
 
-    crate::serial_println!("[DEBUG] Stack dump from RSP:");
-    let rsp_aligned = frame.rsp & !7;
-    for i in -8..24 {
-        let addr = rsp_aligned.wrapping_add((i * 8) as u64);
-        if addr >= 0xffff_8000_0000_0000 {
-            let val = unsafe { *(addr as *const u64) };
-            let marker = if addr == frame.rsp { "=>" } else { "  " };
-            crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
+    // V-006: raw stack dumps are diagnostic-only, gated behind `diag` (default off).
+    #[cfg(feature = "diag")]
+    {
+        crate::serial_println!("[DEBUG] Stack dump from RSP:");
+        let rsp_aligned = frame.rsp & !7;
+        for i in -8..24 {
+            let addr = rsp_aligned.wrapping_add((i * 8) as u64);
+            if addr >= 0xffff_8000_0000_0000 {
+                // SAFETY: `diag` (default off) gates this best-effort read of
+                // raw supervisor memory for diagnostics; the address is
+                // constrained to the direct-mapped kernel half and the read is
+                // allowed to fault, which a diagnostic-only dump accepts.
+                let val = unsafe { *(addr as *const u64) };
+                let marker = if addr == frame.rsp { "=>" } else { "  " };
+                crate::serial_println!("{} {:#018x}: {:#018x}", marker, addr, val);
+            }
         }
     }
 
@@ -368,13 +398,13 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
 }
 
 /// x87 FPU Error (#MF, vector 16)
-pub extern "C" fn x87_fpu_handler(frame: &InterruptFrame) {
+pub extern "C" fn x87_fpu_handler(frame: &mut InterruptFrame) {
     crate::serial_println!("[EXCEPTION] #MF x87 FPU Error at RIP={:#018x}", frame.rip);
     halt_loop();
 }
 
 /// Alignment Check (#AC, vector 17)
-pub extern "C" fn alignment_check_handler(frame: &InterruptFrame) {
+pub extern "C" fn alignment_check_handler(frame: &mut InterruptFrame) {
     crate::serial_println!(
         "[EXCEPTION] #AC Alignment Check at RIP={:#018x}, error={:#x}",
         frame.rip,
@@ -384,14 +414,14 @@ pub extern "C" fn alignment_check_handler(frame: &InterruptFrame) {
 }
 
 /// Machine Check (#MC, vector 18)
-pub extern "C" fn machine_check_handler(frame: &InterruptFrame) {
+pub extern "C" fn machine_check_handler(frame: &mut InterruptFrame) {
     crate::serial_println!("[EXCEPTION] #MC Machine Check at RIP={:#018x}", frame.rip);
     crate::serial_println!("[FATAL] Machine Check — possible hardware failure. Halting.");
     halt_loop();
 }
 
 /// SIMD Floating-Point (#XM/#XF, vector 19)
-pub extern "C" fn simd_fp_handler(frame: &InterruptFrame) {
+pub extern "C" fn simd_fp_handler(frame: &mut InterruptFrame) {
     crate::serial_println!(
         "[EXCEPTION] #XM SIMD Floating-Point at RIP={:#018x}",
         frame.rip
@@ -400,13 +430,13 @@ pub extern "C" fn simd_fp_handler(frame: &InterruptFrame) {
 }
 
 /// Virtualization Exception (#VE, vector 20)
-pub extern "C" fn virtualization_handler(frame: &InterruptFrame) {
+pub extern "C" fn virtualization_handler(frame: &mut InterruptFrame) {
     crate::serial_println!("[EXCEPTION] #VE Virtualization at RIP={:#018x}", frame.rip);
     halt_loop();
 }
 
 /// Default handler for unregistered/reserved interrupt vectors.
-pub extern "C" fn unhandled_interrupt(frame: &InterruptFrame) {
+pub extern "C" fn unhandled_interrupt(frame: &mut InterruptFrame) {
     crate::serial_println!(
         "[INT] Unhandled interrupt vector {} at RIP={:#018x}",
         frame.vector,

@@ -219,18 +219,17 @@ deadline evidence. The exact historical I.2 runtime profile remains
 validation-only under I.LD.2; it must not be silently composed with I.3A-F and
 its poll timeout is not a production gate.
 
-## R0.2B-I.3A: pre-IF architectural deadlines (CLOSED via I.3A-F on this backend)
+## R0.2B-I.3A: pre-IF architectural deadlines (NOT CLOSED)
 
-The deadline state machine, pre-INIT BSP-only rejection, and post-INIT
-terminal policy are closed on this WSL/KVM backend through the calibrated
-invariant-TSC provider in I.3A-F. The isolated CPUID-only profile remains
+The calibrated invariant-TSC provider is implemented, but the post-INIT
+admission/terminal policy is not closed. The isolated CPUID-only profile remains
 **BLOCKED-EXTERNAL** here: Hyper-V exposes invariant TSC with
 `-cpu host,migratable=off`, but omits CPUID 0x15/0x16. That limitation is a
-backend capability gap, not a failure of the closed I.3A-F path. The retained
+backend capability gap, not a failure of I.3A-F frequency selection. The retained
 evidence is `R0_2B_I3A_KVM_EXTERNAL_VALIDATION.md`.
 
 Current production revalidation found a separate post-INIT reliability problem
-at `PerCpuInitialized`; it is owned by I.3A-R and does not reopen I.3A-F
+at `PerCpuInitialized`; it is now owned by I.3A-R2 and does not reopen I.3A-F
 frequency-source selection or authorize I.3B.
 
 I.3B is not part of I.3A and remains not authorized.
@@ -257,14 +256,14 @@ Feature `r02b-i3af0e-hpet-temp-enable` performs a BSP-only temporary ENABLE_CNF
 transaction under the F.0W PM Timer watchdog, then restores the exact config
 snapshot. No TSC frequency. Contract: `R0_2B_I3AF0E_HPET_TEMPORARY_ENABLE_CONTRACT.md`.
 
-## R0.2B-I.3A-F: HPET calibration of invariant TSC (CLOSED)
+## R0.2B-I.3A-F: HPET calibration of invariant TSC (IMPLEMENTED — formal close-out pending)
 
 Feature `r02b-i3af-hpet-tsc-calibration` measures invariant-TSC frequency against
 a temporary HPET enable (F.0E) when CPUID 0x15/0x16 are absent. Final clock remains
-`BootstrapClock::InvariantTsc`. The accepted close-out is host 167/167, synthetic
-verifier 14/14, three KVM Success runs each at `-smp 1/2/4`, nine pre-INIT
-faults, three I.3A post-INIT faults, and the specified R0.1C.2/R0.1D/R0.1E
-regressions. Contract: `R0_2B_I3AF_HPET_TSC_CALIBRATION_CONTRACT.md`.
+`BootstrapClock::InvariantTsc`. Its implementation and frequency-selection
+evidence remain preserved, but formal close-out is pending the R2 post-INIT
+admission/terminal correction. Contract:
+`R0_2B_I3AF_HPET_TSC_CALIBRATION_CONTRACT.md`.
 
 ## R0.2B-I.LD: legacy bootstrap deadline disposition (ARCHITECTURE CLOSED; no runtime implementation)
 
@@ -294,27 +293,31 @@ A.1 exact historical smp=4 runtime: VALIDATION-ENVIRONMENT-LIMITATION under
 I.LD.2; not a production blocker
 ```
 
-## R0.2B-I.3A-R: post-INIT architectural deadline reliability corrective (NOT STARTED)
+## R0.2B-I.3A-R: post-INIT architectural deadline reliability corrective (REJECTED)
 
-The current production I.3A-F runtime is not stable at `-smp 2/4`: it can
-terminally time out at `PerCpuInitialized` and observe late AP Online
-publication. I.3A-R is the required diagnostic and containment corrective;
-it must establish deadline anchoring/observation, strict late-publication
-rejection, and a green modern regression matrix without increasing 250 ms to
-mask the backend. Handoff:
-`R0_2B_I3AR_POST_INIT_DEADLINE_RELIABILITY_HANDOFF.md`.
+Commits `4cd4569` and `0e85ec0` were rejected: their final load was not a
+linearizable deadline decision, terminal stores could overwrite Online, and
+runtime behavior depended on trace. They are negative evidence only.
 
-## R0.2B-I.3B (NOT STARTED / not authorized)
+## R0.2B-I.3A-R2: linearizable post-INIT admission and terminalization (NOT STARTED — handoff only)
 
-I.3B must not start until I.3A-F remains green on its accepted matrix and the
-remaining production regression gate is explicitly reviewed. I.LD exact
+R2 requires epoch-state CAS arbitration between timeout and AP progress,
+unambiguous Online commit semantics, bounded containment of Online effects,
+no critical-path serial I/O, and a strict AP-count/mask verifier. Handoff:
+`R0_2B_I3AR2_LINEARIZABLE_POST_INIT_ADMISSION_HANDOFF.md`.
+
+## R0.2B-I.3B (NOT STARTED / blocked)
+
+I.3B must not start until R2 and the I.3A-F formal close-out matrix are accepted.
+I.LD exact
 historical polling is not itself a production blocker under the approved
 validation-only policy; it remains separately recorded and must not be hidden
 by composing I.3A-F into a legacy feature set.
 
 The current entry-gate review is **B — blocked**:
 `R0_2B_I3B_ENTRY_GATE_REVIEW.md` records reproducible modern I.3A-F
-post-INIT failures at `PerCpuInitialized`. I.3A-R must close first. The dense
+post-INIT failures at `PerCpuInitialized`. I.3A-R is rejected and R2 must close
+first. The dense
 `legacy_boot_cpu_count` list is intentional I.1 compatibility debt and the
 central implementation objective of I.3B, not a pre-I.3B blocker. This remains
 distinct from I.LD historical validation limitations.

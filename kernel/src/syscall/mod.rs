@@ -3,6 +3,8 @@
 //! Handles system calls from user mode and routes them to the appropriate subsystem.
 
 mod abi;
+#[cfg(feature = "audit-tests")]
+pub(crate) mod audit_tests;
 mod helpers;
 #[cfg(feature = "r01b-runtime-ipc")]
 pub(crate) mod r01b3_trace;
@@ -23,6 +25,67 @@ use crate::mm::vmm::{PageFlags, PageTableManager};
 use crate::sched::scheduler;
 use crate::sched::tcb::{PendingIpc, ThreadState};
 
+/// INV-014: Acquire-load the syscall result slot (`frame.rax`) of the current
+/// thread's live SyscallFrame. A wake path publishes the result with a Release
+/// store before resuming the owner, so this Acquire load pairs with it and
+/// observes every prior write to that frame.
+///
+/// # Safety
+/// `frame` must point to the current thread's own live `SyscallFrame` on its
+/// kernel stack (the one passed to `dispatch`), reached only after the owner
+/// has been resumed. No other thread writes this slot concurrently: Release
+/// stores complete before the owner is scheduled again (proved by the
+/// scheduler wake/switch protocol, which only resumes a thread after its
+/// blocked syscall was fully answered).
+#[inline]
+pub(crate) unsafe fn load_syscall_result(frame: *mut SyscallFrame) -> u64 {
+    // SAFETY: preconditions documented on this function — `frame` is the
+    // current thread's own live SyscallFrame reached only after resume, and no
+    // other thread accesses the slot concurrently at that point.
+    unsafe {
+        core::sync::atomic::AtomicU64::from_ptr(core::ptr::addr_of_mut!((*frame).rax))
+            .load(core::sync::atomic::Ordering::Acquire)
+    }
+}
+
+/// INV-013 diagnostic counter: number of times a stored-frame generation check
+/// rejected a stale `syscall_frame` (frame != 0 but
+/// `syscall_frame_gen != syscall_generation`). Must be 0 in normal operation;
+/// the audit T-IPC-STRESS asserts this and then forces exactly one rejection.
+pub(crate) static SYSCALL_FRAME_GEN_MISMATCHES: core::sync::atomic::AtomicU64 =
+    core::sync::atomic::AtomicU64::new(0);
+
+/// Record a rejected stale stored frame (INV-013 diagnostic).
+#[inline]
+pub(crate) fn record_syscall_frame_gen_mismatch() {
+    SYSCALL_FRAME_GEN_MISMATCHES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// Read the INV-013 stale-frame rejection counter (audit diagnostic).
+pub(crate) fn syscall_frame_gen_mismatches() -> u64 {
+    SYSCALL_FRAME_GEN_MISMATCHES.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// INV-014: Release-store `value` into the syscall result slot (`frame.rax`)
+/// of a blocked thread's frame, publishing all prior writes to that frame
+/// before its owner is unblocked/resumed.
+///
+/// # Safety
+/// `frame` must be a live `SyscallFrame` whose ownership was verified under
+/// the owning TCB lock (INV-013); the owner is blocked and is not dereferencing
+/// the slot, and will only Acquire-load it after the scheduler resumes it.
+#[inline]
+pub(crate) unsafe fn store_syscall_result(frame: *mut SyscallFrame, value: u64) {
+    // SAFETY: preconditions documented on this function — `frame` is a live
+    // SyscallFrame verified under the owning TCB lock (INV-013), its owner is
+    // blocked and not accessing the slot, and the Release store pairs with the
+    // owner's Acquire load after the scheduler resumes it.
+    unsafe {
+        core::sync::atomic::AtomicU64::from_ptr(core::ptr::addr_of_mut!((*frame).rax))
+            .store(value, core::sync::atomic::Ordering::Release);
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
     record_syscall();
@@ -31,8 +94,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
     let current_idx = scheduler::current_thread_idx();
     if let Some(idx) = current_idx {
         let frame_ptr = frame as *mut SyscallFrame as u64;
+        // INV-013/C2: every syscall entry bumps the generation and stores the
+        // new frame pointer with the captured generation, so a frame stored by
+        // an earlier entry is now provably stale.
         scheduler::with_tcb_mut(idx, |tcb| {
+            tcb.syscall_generation = tcb.syscall_generation.wrapping_add(1);
             tcb.syscall_frame = frame_ptr;
+            tcb.syscall_frame_gen = tcb.syscall_generation;
         });
         scheduler::r01e_note_user_entry(idx);
     }
@@ -347,11 +415,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             }
                         };
                     let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                        // INV-013/C2: deref only while generation matches;
+                        // a stale frame is treated as "not SYS_CALL" (slowpath).
                         let f_addr = tcb.syscall_frame;
-                        if f_addr != 0 {
+                        if f_addr != 0 && tcb.syscall_frame_gen == tcb.syscall_generation {
+                            // SAFETY: generation equality verified above under the
+                            // owning TCB lock (this with_tcb_mut closure); the
+                            // frame lives on that thread's exclusive kernel stack.
                             let f = unsafe { &*(f_addr as *const SyscallFrame) };
                             f.rax == SYS_CALL
                         } else {
+                            if f_addr != 0 {
+                                record_syscall_frame_gen_mismatch();
+                            }
                             false
                         }
                     })
@@ -437,15 +513,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     let Some(pending) = pending else {
                         // Woken up without pending IPC. Might be fastpath direct copy
                         // or other valid wake up. Preserve the frame.
-                        return unsafe { core::ptr::read_volatile(&frame.rax) };
+                        return unsafe { load_syscall_result(frame) };
                     };
 
                     let is_syscall = scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
+                        // INV-013/C2: deref only while generation matches;
+                        // a stale frame is treated as "not SYS_CALL" (slowpath).
                         let f_addr = tcb.syscall_frame;
-                        if f_addr != 0 {
+                        if f_addr != 0 && tcb.syscall_frame_gen == tcb.syscall_generation {
+                            // SAFETY: generation equality verified above under the
+                            // owning TCB lock (this with_tcb_mut closure); the
+                            // frame lives on that thread's exclusive kernel stack.
                             let f = unsafe { &*(f_addr as *const SyscallFrame) };
                             f.rax == SYS_CALL
                         } else {
+                            if f_addr != 0 {
+                                record_syscall_frame_gen_mismatch();
+                            }
                             false
                         }
                     })
@@ -2434,16 +2518,30 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         ep.push_recv(rx_idx);
                     });
                     scheduler::block_current(ThreadState::BlockedOnSend);
-                    return unsafe { core::ptr::read_volatile(&frame.rax) };
+                    return unsafe { load_syscall_result(frame) };
                 }
 
                 let rx_frame_addr = scheduler::with_tcb_mut(rx_idx, |tcb| {
                     tcb.reply_thread = Some(sender_idx);
-                    tcb.syscall_frame
+                    // INV-013/C2: verify generation equality under the target
+                    // TCB lock before returning the stored frame pointer.
+                    if tcb.syscall_frame != 0
+                        && tcb.syscall_frame_gen == tcb.syscall_generation
+                    {
+                        Some(tcb.syscall_frame)
+                    } else {
+                        if tcb.syscall_frame != 0 {
+                            record_syscall_frame_gen_mismatch();
+                        }
+                        None
+                    }
                 })
-                .unwrap_or(0);
+                .flatten();
 
-                if rx_frame_addr != 0 {
+                if let Some(rx_frame_addr) = rx_frame_addr {
+                    // SAFETY: INV-013 — generation equality verified above under
+                    // rx_idx's TCB lock; the frame lives on the receiver's
+                    // exclusive kernel stack and is not concurrently replaced.
                     let rx_frame = unsafe { &mut *(rx_frame_addr as *mut SyscallFrame) };
                     if rx_frame.rax == SYS_RECV {
                         // For SYS_RECV, we must deliver via pending_ipc because SYS_RECV resumption path
@@ -2474,7 +2572,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         });
                         scheduler::unblock_thread(rx_idx);
                         scheduler::block_current(ThreadState::BlockedOnReceive);
-                        unsafe { core::ptr::read_volatile(&frame.rax) }
+                        unsafe { load_syscall_result(frame) }
                     } else if rx_frame.rax == SYS_REPLY_RECV {
                         // Fastpath direct copy for SYS_REPLY_RECV
                         let sender_tid =
@@ -2521,7 +2619,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         rx_frame.rdx = frame.rdx;
                         rx_frame.rsi = sender_tid;
                         rx_frame.rdi = endpoint_cap.badge;
-                        rx_frame.rax = frame.rsi;
+                        // INV-014/C3: publish the result slot with a Release
+                        // store so the owner's Acquire load (after resume)
+                        // observes it and every prior write.
+                        // SAFETY: `rx_frame` is a live frame (INV-013 verified
+                        // under rx_idx's TCB lock above) whose owner is blocked
+                        // and is not accessing the slot until resumed.
+                        unsafe { store_syscall_result(rx_frame, frame.rsi) };
 
                         rx_frame.r8 = frame.r8;
                         rx_frame.r9 = cap_count as u64;
@@ -2536,7 +2640,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                         scheduler::unblock_thread(rx_idx);
                         scheduler::block_current(ThreadState::BlockedOnReceive);
-                        unsafe { core::ptr::read_volatile(&frame.rax) }
+                        unsafe { load_syscall_result(frame) }
                     } else {
                         crate::serial_println!(
                             "[SYSCALL] SYS_CALL: stale receiver frame rx={} rax={:#x} rip={:#x} rsp={:#x}",
@@ -2559,7 +2663,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             return u64::MAX;
                         }
                         scheduler::block_current(ThreadState::BlockedOnSend);
-                        unsafe { core::ptr::read_volatile(&frame.rax) }
+                        unsafe { load_syscall_result(frame) }
                     }
                 } else {
                     crate::serial_println!(
@@ -2580,7 +2684,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
                     scheduler::block_current(ThreadState::BlockedOnSend);
-                    unsafe { core::ptr::read_volatile(&frame.rax) }
+                    unsafe { load_syscall_result(frame) }
                 }
             } else {
                 let result = crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
@@ -2589,7 +2693,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 match result {
                     Some(SendResult::Blocked) => {
                         scheduler::block_current(ThreadState::BlockedOnSend);
-                        unsafe { core::ptr::read_volatile(&frame.rax) }
+                        unsafe { load_syscall_result(frame) }
                     }
                     _ => {
                         crate::serial_println!("[SYSCALL] SYS_CALL: send failed");
@@ -2694,7 +2798,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         tcb.reply_thread = Some(tx_idx);
                     });
                     scheduler::block_current(ThreadState::BlockedOnReceive);
-                    return unsafe { core::ptr::read_volatile(&frame.rax) };
+                    return unsafe { load_syscall_result(frame) };
                 }
 
                 let is_blocked = scheduler::with_tcb_mut(tx_idx, |tcb| {
@@ -2703,9 +2807,25 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 .unwrap_or(false);
 
                 if is_blocked {
-                    let tx_frame_addr =
-                        scheduler::with_tcb_mut(tx_idx, |tcb| tcb.syscall_frame).unwrap_or(0);
-                    if tx_frame_addr != 0 {
+                    let tx_frame_addr = scheduler::with_tcb_mut(tx_idx, |tcb| {
+                        // INV-013/C2: verify generation equality under the
+                        // target TCB lock before returning the stored frame.
+                        if tcb.syscall_frame != 0
+                            && tcb.syscall_frame_gen == tcb.syscall_generation
+                        {
+                            Some(tcb.syscall_frame)
+                        } else {
+                            if tcb.syscall_frame != 0 {
+                                record_syscall_frame_gen_mismatch();
+                            }
+                            None
+                        }
+                    })
+                    .flatten();
+                    if let Some(tx_frame_addr) = tx_frame_addr {
+                        // SAFETY: INV-013 — generation equality verified above
+                        // under tx_idx's TCB lock; the frame lives on the
+                        // client's exclusive kernel stack and is not replaced.
                         let tx_frame = unsafe { &mut *(tx_frame_addr as *mut SyscallFrame) };
                         let (cap_slots, cap_count) = match try_deposit_received_caps(
                             current_idx.unwrap(),
@@ -2757,7 +2877,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         }
 
                         tx_frame.rdx = frame.rdx;
-                        tx_frame.rax = frame.rsi;
+                        // INV-014/C3: publish the result slot with a Release
+                        // store so the owner's Acquire load (after resume)
+                        // observes it and every prior write.
+                        // SAFETY: `tx_frame` is a live frame (INV-013 verified
+                        // under tx_idx's TCB lock above) whose owner is blocked
+                        // and is not accessing the slot until resumed.
+                        unsafe { store_syscall_result(tx_frame, frame.rsi) };
                         tx_frame.r8 = frame.r8;
                         tx_frame.r10 = frame.r10;
                         tx_frame.r13 = frame.r13;
@@ -2771,12 +2897,28 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         .flatten();
 
                     if let Some(next_idx) = next_client_idx {
-                        let next_frame_addr =
-                            scheduler::with_tcb_mut(next_idx, |tcb| tcb.syscall_frame).unwrap_or(0);
+                        let next_frame_addr = scheduler::with_tcb_mut(next_idx, |tcb| {
+                            // INV-013/C2: verify generation equality under the
+                            // target TCB lock before returning the stored frame.
+                            if tcb.syscall_frame != 0
+                                && tcb.syscall_frame_gen == tcb.syscall_generation
+                            {
+                                Some(tcb.syscall_frame)
+                            } else {
+                                if tcb.syscall_frame != 0 {
+                                    record_syscall_frame_gen_mismatch();
+                                }
+                                None
+                            }
+                        })
+                        .flatten();
                         let next_tid =
                             scheduler::with_tcb_mut(next_idx, |tcb| tcb.tid).unwrap_or(0);
 
-                        if next_frame_addr != 0 {
+                        if let Some(next_frame_addr) = next_frame_addr {
+                            // SAFETY: INV-013 — generation equality verified
+                            // above under next_idx's TCB lock; the frame lives
+                            // on that client's exclusive kernel stack.
                             let next_frame =
                                 unsafe { &mut *(next_frame_addr as *mut SyscallFrame) };
                             let msg = MessageRegisters::one_word(next_frame.rdx, next_frame.rsi);
@@ -2829,7 +2971,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                         scheduler::unblock_thread(tx_idx);
                         scheduler::block_current(ThreadState::BlockedOnReceive);
-                        unsafe { core::ptr::read_volatile(&frame.rax) }
+                        unsafe { load_syscall_result(frame) }
                     }
                 } else {
                     let result =
@@ -2855,11 +2997,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 return u64::MAX;
                             }
                             let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                // INV-013/C2: deref only while generation matches;
+                                // a stale frame is treated as "not SYS_CALL" (slowpath).
                                 let f_addr = tcb.syscall_frame;
-                                if f_addr != 0 {
+                                if f_addr != 0
+                                    && tcb.syscall_frame_gen == tcb.syscall_generation
+                                {
+                                    // SAFETY: generation equality verified above
+                                    // under the owning TCB lock (this with_tcb_mut
+                                    // closure); the frame lives on that thread's
+                                    // exclusive kernel stack.
                                     let f = unsafe { &*(f_addr as *const SyscallFrame) };
                                     f.rax == SYS_CALL
                                 } else {
+                                    if f_addr != 0 {
+                                        record_syscall_frame_gen_mismatch();
+                                    }
                                     false
                                 }
                             })
@@ -2890,11 +3043,24 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             if let Some(pending) = pending {
                                 let is_syscall =
                                     scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
+                                        // INV-013/C2: deref only while generation
+                                        // matches; stale frame → "not SYS_CALL".
                                         let f_addr = tcb.syscall_frame;
-                                        if f_addr != 0 {
-                                            let f = unsafe { &*(f_addr as *const SyscallFrame) };
+                                        if f_addr != 0
+                                            && tcb.syscall_frame_gen
+                                                == tcb.syscall_generation
+                                        {
+                                            // SAFETY: generation equality verified
+                                            // above under the owning TCB lock (this
+                                            // with_tcb_mut closure); the frame lives
+                                            // on that thread's exclusive kernel stack.
+                                            let f =
+                                                unsafe { &*(f_addr as *const SyscallFrame) };
                                             f.rax == SYS_CALL
                                         } else {
+                                            if f_addr != 0 {
+                                                record_syscall_frame_gen_mismatch();
+                                            }
                                             false
                                         }
                                     })
@@ -2951,10 +3117,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                                 pending.message.words[0]
                             } else {
-                                unsafe { core::ptr::read_volatile(&frame.rax) }
+                                unsafe { load_syscall_result(frame) }
                             }
                         }
-                        None => unsafe { core::ptr::read_volatile(&frame.rax) },
+                        None => unsafe { load_syscall_result(frame) },
                     }
                 }
             } else {
@@ -2983,11 +3149,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             }
                         };
                         let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                            // INV-013/C2: deref only while generation matches;
+                            // a stale frame is treated as "not SYS_CALL" (slowpath).
                             let f_addr = tcb.syscall_frame;
-                            if f_addr != 0 {
+                            if f_addr != 0 && tcb.syscall_frame_gen == tcb.syscall_generation {
+                                // SAFETY: generation equality verified above under
+                                // the owning TCB lock (this with_tcb_mut closure);
+                                // the frame lives on that thread's exclusive kernel stack.
                                 let f = unsafe { &*(f_addr as *const SyscallFrame) };
                                 f.rax == SYS_CALL
                             } else {
+                                if f_addr != 0 {
+                                    record_syscall_frame_gen_mismatch();
+                                }
                                 false
                             }
                         })
@@ -3041,11 +3215,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 .flatten();
                         if let Some(pending) = pending {
                             let is_syscall = scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
+                                // INV-013/C2: deref only while generation matches;
+                                // a stale frame is treated as "not SYS_CALL" (slowpath).
                                 let f_addr = tcb.syscall_frame;
-                                if f_addr != 0 {
+                                if f_addr != 0
+                                    && tcb.syscall_frame_gen == tcb.syscall_generation
+                                {
+                                    // SAFETY: generation equality verified above
+                                    // under the owning TCB lock (this with_tcb_mut
+                                    // closure); the frame lives on that thread's
+                                    // exclusive kernel stack.
                                     let f = unsafe { &*(f_addr as *const SyscallFrame) };
                                     f.rax == SYS_CALL
                                 } else {
+                                    if f_addr != 0 {
+                                        record_syscall_frame_gen_mismatch();
+                                    }
                                     false
                                 }
                             })
@@ -3270,10 +3455,15 @@ pub(crate) fn cspace_dispatch_self_test() {
     const ROOT_RADIX_BITS: u64 = 12;
 
     let current_idx = scheduler::current_thread_idx().expect("BSP idle TCB is current");
-    let (previous_root, previous_frame) = scheduler::with_tcb_mut(current_idx, |tcb| {
-        (tcb.cspace_root.clone(), tcb.syscall_frame)
-    })
-    .expect("BSP idle TCB exists");
+    let (previous_root, previous_frame, previous_frame_gen) =
+        scheduler::with_tcb_mut(current_idx, |tcb| {
+            (
+                tcb.cspace_root.clone(),
+                tcb.syscall_frame,
+                tcb.syscall_frame_gen,
+            )
+        })
+        .expect("BSP idle TCB exists");
 
     let root =
         crate::cap::space::create_process_root_cspace().expect("self-test CSpace root allocation");
@@ -3378,6 +3568,7 @@ pub(crate) fn cspace_dispatch_self_test() {
     scheduler::with_tcb_mut(current_idx, |tcb| {
         tcb.cspace_root = previous_root;
         tcb.syscall_frame = previous_frame;
+        tcb.syscall_frame_gen = previous_frame_gen;
     })
     .expect("restore BSP idle TCB");
     crate::serial_println!("[SYSCALL] CSpace dispatcher self-test passed");

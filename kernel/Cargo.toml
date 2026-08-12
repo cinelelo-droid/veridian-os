@@ -5,6 +5,10 @@ edition.workspace = true
 
 [features]
 default = []
+# V-006: diagnostic-only raw stack dumps (default off).
+diag = []
+# Audit regression self-tests (V-001..V-006 patch); default off.
+audit-tests = []
 boot-trace = []
 bringup-self-tests = []
 r01b-runtime-ipc = []

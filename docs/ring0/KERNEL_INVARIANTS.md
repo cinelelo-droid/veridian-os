@@ -271,3 +271,10 @@ APIC ID. Iteration is by bit test over logical indices, never by
 `1..count_ones()`. Unselected logical CPUs must receive zero payload, INIT,
 SIPI, and attempt markers. An invalid snapshot is BSP-only before any AP
 attempt.
+
+## INV-013 / INV-014 (V-002 / V-003 patch)
+
+| ID | Invariante | Estabelece | Preserva | Teste |
+| --- | --- | --- | --- | --- |
+| INV-013 | A stored `SyscallFrame` pointer is dereferenced only while the target TCB's `syscall_generation` equals the generation captured at store time (`syscall_frame_gen`); access occurs under the owning TCB lock. | `sched/tcb.rs` fields `syscall_generation`/`syscall_frame_gen`; generation bumped at every syscall entry: `syscall/mod.rs` `dispatch` entry and `arch/x86_64/syscall.rs` `try_fastpath_lookup` entry. | Every stored-frame deref checks equality under the owning lock: `syscall/mod.rs` (is_syscall closures, SYS_CALL/SYS_REPLY_RECV frame reads), `arch/x86_64/syscall.rs` (rx/tx/next frame reads); store sites pair the store with `syscall_frame_gen = syscall_generation`. | host harness 187 tests; `audit-tests` T-IPC-STRESS generation-check counter; artificial fallback exercise. |
+| INV-014 | The syscall result handoff (`frame.rax`) uses Release stores by wake/fastpath-direct-copy writers and Acquire loads by resuming readers; struct layout unchanged (`repr(C)` asm offsets preserved). | `syscall/mod.rs` `store_syscall_result`/`load_syscall_result` via `AtomicU64::from_ptr(addr_of_mut!((*frame).rax))`. | Writers: `syscall/mod.rs` SYS_CALL->SYS_REPLY_RECV copy and SYS_REPLY_RECV tx copy, `arch/x86_64/syscall.rs` fastpath reply copy. Readers: the 11 `load_syscall_result(frame)` call sites that replaced `read_volatile(&frame.rax)` in `syscall/mod.rs`. | host harness; `audit-tests` T-IPC-STRESS ping-pong sequence integrity; grep proof: no `read_volatile` remains on any `SyscallFrame` field. |

@@ -271,6 +271,10 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         None => return 0,
     };
 
+    // INV-013/C2: every syscall entry (fastpath included) bumps the generation
+    // so any `syscall_frame` stored by an earlier entry becomes stale.
+    current_entry.tcb.syscall_generation = current_entry.tcb.syscall_generation.wrapping_add(1);
+
     if current_entry.sched_ctx.remaining == 0 {
         return 0;
     }
@@ -332,9 +336,19 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         }
 
         let rx_frame_addr = receiver_entry.tcb.syscall_frame;
-        if rx_frame_addr == 0 {
+        // INV-013/C2: deref only while generation matches; stale → slowpath.
+        if rx_frame_addr == 0
+            || receiver_entry.tcb.syscall_frame_gen != receiver_entry.tcb.syscall_generation
+        {
+            if rx_frame_addr != 0 {
+                crate::syscall::record_syscall_frame_gen_mismatch();
+            }
             return 0;
         }
+        // SAFETY: INV-013 — generation equality verified above under the
+        // receiver TCB lock; the frame lives on the receiver's exclusive
+        // kernel stack and no other writer can replace it while this lock is
+        // held, so the `&mut` is exclusive for the block below.
         let rx_frame = unsafe { &mut *(rx_frame_addr as *mut crate::syscall::SyscallFrame) };
         if rx_frame.rax != 34 {
             // SYS_REPLY_RECV
@@ -367,6 +381,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
 
         let frame_addr = frame as *mut crate::syscall::SyscallFrame as u64;
         current_entry.tcb.syscall_frame = frame_addr;
+        current_entry.tcb.syscall_frame_gen = current_entry.tcb.syscall_generation;
 
         // Populate switch_ctx for slowpath resume
         current_entry.switch_ctx.rsp = frame_addr - 56;
@@ -453,14 +468,25 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         }
 
         let tx_frame_addr = client_entry.tcb.syscall_frame;
-        if tx_frame_addr == 0 {
+        // INV-013/C2: deref only while generation matches; stale → slowpath.
+        if tx_frame_addr == 0
+            || client_entry.tcb.syscall_frame_gen != client_entry.tcb.syscall_generation
+        {
+            if tx_frame_addr != 0 {
+                crate::syscall::record_syscall_frame_gen_mismatch();
+            }
             drop(client_lock);
             current_entry.tcb.reply_thread = Some(reply_idx);
             return 0;
         }
+        // SAFETY: INV-013 — generation equality verified above under the
+        // client TCB lock; the frame lives on the client's exclusive kernel
+        // stack and no other writer can replace it while this lock is held, so
+        // the `&mut` is exclusive for the block below.
         let tx_frame = unsafe { &mut *(tx_frame_addr as *mut crate::syscall::SyscallFrame) };
 
         current_entry.tcb.syscall_frame = frame as *mut crate::syscall::SyscallFrame as u64;
+        current_entry.tcb.syscall_frame_gen = current_entry.tcb.syscall_generation;
 
         // Perform reply usercopy if client is not in SYS_CALL (which uses registers)
         if tx_frame.rax != 33 {
@@ -537,6 +563,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 // Populate switch_ctx for slowpath resume
                 let frame_addr = frame as *mut crate::syscall::SyscallFrame as u64;
                 current_entry.tcb.syscall_frame = frame_addr;
+                current_entry.tcb.syscall_frame_gen = current_entry.tcb.syscall_generation;
                 current_entry.switch_ctx.rsp = frame_addr - 56;
 
                 client_entry.tcb.state = ThreadState::Running;
@@ -608,12 +635,23 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         }
 
         let next_frame_addr = next_client_entry.tcb.syscall_frame;
-        if next_frame_addr == 0 {
+        // INV-013/C2: deref only while generation matches; stale → slowpath.
+        if next_frame_addr == 0
+            || next_client_entry.tcb.syscall_frame_gen
+                != next_client_entry.tcb.syscall_generation
+        {
+            if next_frame_addr != 0 {
+                crate::syscall::record_syscall_frame_gen_mismatch();
+            }
             drop(next_client_lock);
             drop(client_lock);
             current_entry.tcb.reply_thread = Some(reply_idx);
             return 0;
         }
+        // SAFETY: INV-013 — generation equality verified above under the
+        // next-client TCB lock; the frame lives on that client's exclusive
+        // kernel stack and no other writer can replace it while this lock is
+        // held, so the `&mut` is exclusive for the block below.
         let next_frame = unsafe { &mut *(next_frame_addr as *mut crate::syscall::SyscallFrame) };
 
         let mut q = match crate::sched::scheduler::CORE_QUEUES[cpu as usize].try_lock() {
@@ -637,7 +675,12 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         }
 
         // Update old client's reply registers in its SyscallFrame
-        tx_frame.rax = frame.rsi;
+        // INV-014/C3: publish the result slot with a Release store so the
+        // owner's Acquire load (after resume) observes it and prior writes.
+        // SAFETY: `tx_frame` is a live frame (INV-013 verified under
+        // client_lock above) whose owner is blocked and is not accessing the
+        // slot until resumed.
+        unsafe { crate::syscall::store_syscall_result(tx_frame, frame.rsi) };
         tx_frame.rsi = 0;
         tx_frame.rdi = 0;
         tx_frame.rdx = frame.rdx;
