@@ -46,6 +46,6 @@ documented as not-applicable rather than claimed.
 
 | Item | Value |
 | --- | --- |
-| `frozen/phase4-inflight` WIP commit | recorded in `freeze-verify.out` (S3) |
+| `frozen/phase4-inflight` WIP commit | `0956f7229b19813e8000e05fa6ece3698e1814a3` (exact msg: "wip: preserve pre-closure Phase 4 in-flight work (unreviewed, frozen)") |
 | MAIN porcelain after freeze | 0 (S3) |
 | MAIN HEAD after freeze | `c63927e9c89fafd6459b513454129693ce4eff02` (unchanged) |
