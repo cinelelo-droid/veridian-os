@@ -1,0 +1,122 @@
+== fuzz madt_normalize (max 60s) ==
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 2582125597
+INFO: Loaded 1 modules   (31781 inline 8-bit counters): 31781 [0x56771feaf9e0, 0x56771feb7605), 
+INFO: Loaded 1 PC tables (31781 PCs): 31781 [0x56771feb7608,0x56771ff33858), 
+INFO:        3 files found in /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-phase1-integration/kernel/tests/r02bi3ar2-fuzz/fuzz/corpus/madt_normalize
+INFO: -max_len is not provided; libFuzzer will not generate inputs larger than 4096 bytes
+INFO: seed corpus: files: 3 min: 52b max: 76b total: 180b rss: 34Mb
+#4	INITED cov: 25 ft: 26 corp: 1/52b exec/s: 0 rss: 35Mb
+#9	NEW    cov: 27 ft: 28 corp: 2/88b lim: 52 exec/s: 0 rss: 35Mb L: 36/52 MS: 5 CrossOver-ChangeByte-ShuffleBytes-ChangeByte-EraseBytes-
+#18	REDUCE cov: 27 ft: 28 corp: 2/86b lim: 52 exec/s: 0 rss: 35Mb L: 50/50 MS: 4 EraseBytes-ShuffleBytes-InsertRepeatedBytes-CrossOver-
+#25	REDUCE cov: 27 ft: 28 corp: 2/82b lim: 52 exec/s: 0 rss: 35Mb L: 32/50 MS: 2 ChangeByte-CrossOver-
+#46	REDUCE cov: 27 ft: 28 corp: 2/81b lim: 52 exec/s: 0 rss: 36Mb L: 31/50 MS: 1 CrossOver-
+#54	REDUCE cov: 27 ft: 28 corp: 2/67b lim: 52 exec/s: 0 rss: 36Mb L: 17/50 MS: 3 InsertByte-CrossOver-EraseBytes-
+#57	REDUCE cov: 27 ft: 28 corp: 2/63b lim: 52 exec/s: 0 rss: 36Mb L: 13/50 MS: 3 ChangeBinInt-ChangeBit-EraseBytes-
+#166	REDUCE cov: 27 ft: 28 corp: 2/61b lim: 52 exec/s: 0 rss: 36Mb L: 11/50 MS: 4 CMP-CrossOver-ChangeByte-EraseBytes- DE: "\000\000\000\000\000\000\000\021"-
+#175	REDUCE cov: 27 ft: 28 corp: 2/60b lim: 52 exec/s: 0 rss: 36Mb L: 49/49 MS: 4 CopyPart-CrossOver-ChangeByte-CopyPart-
+#217	REDUCE cov: 27 ft: 28 corp: 2/55b lim: 52 exec/s: 0 rss: 36Mb L: 6/49 MS: 2 ShuffleBytes-EraseBytes-
+#235	REDUCE cov: 27 ft: 28 corp: 2/54b lim: 52 exec/s: 0 rss: 37Mb L: 5/49 MS: 3 CMP-ChangeBit-EraseBytes- DE: "\377\377"-
+#269	REDUCE cov: 27 ft: 28 corp: 2/53b lim: 52 exec/s: 0 rss: 37Mb L: 48/48 MS: 4 EraseBytes-InsertRepeatedBytes-InsertRepeatedBytes-InsertByte-
+#320	REDUCE cov: 27 ft: 28 corp: 2/51b lim: 52 exec/s: 0 rss: 37Mb L: 3/48 MS: 1 EraseBytes-
+#517	REDUCE cov: 27 ft: 28 corp: 2/50b lim: 52 exec/s: 0 rss: 37Mb L: 2/48 MS: 2 ShuffleBytes-EraseBytes-
+#539	REDUCE cov: 27 ft: 28 corp: 2/49b lim: 52 exec/s: 0 rss: 37Mb L: 1/48 MS: 2 ChangeByte-EraseBytes-
+#759	REDUCE cov: 32 ft: 33 corp: 3/98b lim: 52 exec/s: 0 rss: 38Mb L: 49/49 MS: 5 InsertByte-ChangeByte-ShuffleBytes-ChangeBit-CMP- DE: "APIC"-
+#917	NEW    cov: 33 ft: 34 corp: 4/146b lim: 52 exec/s: 0 rss: 38Mb L: 48/49 MS: 3 CopyPart-EraseBytes-CrossOver-
+#1007	REDUCE cov: 33 ft: 34 corp: 4/145b lim: 52 exec/s: 0 rss: 38Mb L: 48/48 MS: 5 EraseBytes-ChangeASCIIInt-InsertRepeatedBytes-ChangeByte-EraseBytes-
+#15553	REDUCE cov: 43 ft: 44 corp: 5/193b lim: 196 exec/s: 0 rss: 41Mb L: 48/48 MS: 1 CMP- DE: ",\000\000\000"-
+	NEW_FUNC[1/2]: 0x56771fcab970 in core::ptr::drop_glue::<r02bi3ar2_fuzz::acpi_madt::Madt> /home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:847
+	NEW_FUNC[2/2]: 0x56771fcd5c60 in r02bi3ar2_fuzz::acpi_madt::normalize /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-phase1-integration/kernel/tests/r02bi3ar2-fuzz/src/../../../src/acpi/madt.rs:322
+#16255	NEW    cov: 64 ft: 65 corp: 6/241b lim: 196 exec/s: 0 rss: 41Mb L: 48/48 MS: 2 ChangeByte-ChangeBinInt-
+#22618	NEW    cov: 67 ft: 68 corp: 7/290b lim: 259 exec/s: 0 rss: 42Mb L: 49/49 MS: 3 CopyPart-ChangeBit-InsertByte-
+	NEW_FUNC[1/1]: 0x56771fcb15b0 in core::ptr::drop_glue::<r02bi3ar2_fuzz::acpi_madt::Madt> /home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/ptr/mod.rs:847
+#47262	NEW    cov: 73 ft: 75 corp: 8/339b lim: 499 exec/s: 0 rss: 45Mb L: 49/49 MS: 4 ChangeByte-ChangeByte-ChangeBinInt-ChangeBit-
+#52036	NEW    cov: 74 ft: 77 corp: 9/390b lim: 542 exec/s: 0 rss: 46Mb L: 51/51 MS: 4 PersAutoDict-ShuffleBytes-CrossOver-ChangeBit- DE: "\377\377"-
+#64827	NEW    cov: 76 ft: 79 corp: 10/441b lim: 668 exec/s: 0 rss: 48Mb L: 51/51 MS: 1 ChangeBit-
+#83823	NEW    cov: 78 ft: 81 corp: 11/492b lim: 848 exec/s: 0 rss: 50Mb L: 51/51 MS: 1 ShuffleBytes-
+#112963	NEW    cov: 80 ft: 84 corp: 12/547b lim: 1128 exec/s: 0 rss: 54Mb L: 55/55 MS: 5 ChangeBinInt-PersAutoDict-ShuffleBytes-CMP-PersAutoDict- DE: "\000\000\000\000\000\000\000\021"-"\275\000\000\000"-",\000\000\000"-
+#132015	NEW    cov: 80 ft: 87 corp: 13/603b lim: 1308 exec/s: 0 rss: 57Mb L: 56/56 MS: 2 ChangeASCIIInt-InsertByte-
+#173507	NEW    cov: 80 ft: 89 corp: 14/657b lim: 1718 exec/s: 0 rss: 63Mb L: 54/56 MS: 2 EraseBytes-ChangeASCIIInt-
+#182029	NEW    cov: 82 ft: 91 corp: 15/713b lim: 1798 exec/s: 0 rss: 64Mb L: 56/56 MS: 2 CMP-CopyPart- DE: "\031\000\000\000\000\000\000\000"-
+#358807	REDUCE cov: 82 ft: 91 corp: 15/711b lim: 3555 exec/s: 358807 rss: 89Mb L: 53/56 MS: 3 EraseBytes-PersAutoDict-ChangeByte- DE: "\377\377"-
+#402641	REDUCE cov: 82 ft: 91 corp: 15/710b lim: 3984 exec/s: 402641 rss: 95Mb L: 52/56 MS: 4 ShuffleBytes-ChangeByte-ChangeASCIIInt-EraseBytes-
+#444621	NEW    cov: 83 ft: 96 corp: 16/871b lim: 4096 exec/s: 444621 rss: 101Mb L: 161/161 MS: 5 InsertRepeatedBytes-PersAutoDict-ChangeByte-ChangeBinInt-PersAutoDict- DE: "APIC"-",\000\000\000"-
+#474619	NEW    cov: 94 ft: 109 corp: 17/1032b lim: 4096 exec/s: 474619 rss: 106Mb L: 161/161 MS: 3 ChangeBinInt-PersAutoDict-PersAutoDict- DE: "\000\000\000\000\000\000\000\021"-"\275\000\000\000"-
+#559910	NEW    cov: 95 ft: 110 corp: 18/1193b lim: 4096 exec/s: 559910 rss: 120Mb L: 161/161 MS: 1 ShuffleBytes-
+	NEW_FUNC[1/1]: 0x56771fcb9060 in <heapless::vec::Vec<r02bi3ar2_fuzz::acpi_madt::UnknownEntry, 32>>::push_unchecked /home/leo1l/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/heapless-0.8.0/src/vec.rs:268
+#592796	NEW    cov: 100 ft: 115 corp: 19/1354b lim: 4096 exec/s: 592796 rss: 125Mb L: 161/161 MS: 1 ShuffleBytes-
+#635287	NEW    cov: 100 ft: 127 corp: 20/1515b lim: 4096 exec/s: 317643 rss: 133Mb L: 161/161 MS: 1 ShuffleBytes-
+#658890	REDUCE cov: 102 ft: 133 corp: 21/1584b lim: 4096 exec/s: 329445 rss: 138Mb L: 69/161 MS: 3 ChangeBinInt-CrossOver-PersAutoDict- DE: "APIC"-
+#666131	NEW    cov: 102 ft: 134 corp: 22/1745b lim: 4096 exec/s: 333065 rss: 140Mb L: 161/161 MS: 1 ShuffleBytes-
+#684377	NEW    cov: 102 ft: 139 corp: 23/1906b lim: 4096 exec/s: 342188 rss: 143Mb L: 161/161 MS: 1 ShuffleBytes-
+#699643	NEW    cov: 104 ft: 141 corp: 24/2067b lim: 4096 exec/s: 349821 rss: 147Mb L: 161/161 MS: 1 ShuffleBytes-
+#704544	NEW    cov: 104 ft: 142 corp: 25/2228b lim: 4096 exec/s: 352272 rss: 148Mb L: 161/161 MS: 1 ShuffleBytes-
+#777440	NEW    cov: 104 ft: 154 corp: 26/2389b lim: 4096 exec/s: 388720 rss: 166Mb L: 161/161 MS: 1 ShuffleBytes-
+#816356	NEW    cov: 109 ft: 159 corp: 27/2550b lim: 4096 exec/s: 408178 rss: 177Mb L: 161/161 MS: 1 ShuffleBytes-
+#818979	NEW    cov: 109 ft: 160 corp: 28/2711b lim: 4096 exec/s: 409489 rss: 178Mb L: 161/161 MS: 3 ChangeBit-ChangeBit-CopyPart-
+#885379	NEW    cov: 109 ft: 161 corp: 29/2930b lim: 4096 exec/s: 442689 rss: 196Mb L: 219/219 MS: 5 CrossOver-ShuffleBytes-ChangeBinInt-ShuffleBytes-CMP- DE: "\310\377\377\377"-
+#1048576	pulse  cov: 109 ft: 161 corp: 29/2930b lim: 4096 exec/s: 349525 rss: 241Mb
+#1110293	NEW    cov: 109 ft: 166 corp: 30/3056b lim: 4096 exec/s: 370097 rss: 258Mb L: 126/219 MS: 4 EraseBytes-CopyPart-ChangeByte-InsertRepeatedBytes-
+	NEW_FUNC[1/1]: 0x56771fcd1f70 in r02bi3ar2_fuzz::acpi_madt::decode_interrupt_flags /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os-phase1-integration/kernel/tests/r02bi3ar2-fuzz/src/../../../src/acpi/madt.rs:609
+#1238352	NEW    cov: 120 ft: 177 corp: 31/3217b lim: 4096 exec/s: 309588 rss: 294Mb L: 161/219 MS: 4 ChangeBinInt-PersAutoDict-ChangeBit-ChangeBit- DE: "\377\377"-
+#1249678	NEW    cov: 127 ft: 184 corp: 32/3378b lim: 4096 exec/s: 312419 rss: 297Mb L: 161/219 MS: 1 ShuffleBytes-
+#1253995	NEW    cov: 128 ft: 185 corp: 33/3539b lim: 4096 exec/s: 313498 rss: 298Mb L: 161/219 MS: 2 CopyPart-ChangeBinInt-
+#1331226	NEW    cov: 129 ft: 186 corp: 34/3700b lim: 4096 exec/s: 332806 rss: 322Mb L: 161/219 MS: 1 ShuffleBytes-
+#1374183	NEW    cov: 130 ft: 187 corp: 35/3861b lim: 4096 exec/s: 343545 rss: 335Mb L: 161/219 MS: 2 ChangeBinInt-ChangeBinInt-
+#1458837	NEW    cov: 130 ft: 190 corp: 36/4067b lim: 4096 exec/s: 364709 rss: 361Mb L: 206/219 MS: 4 InsertRepeatedBytes-CMP-CopyPart-PersAutoDict- DE: "\312\000\000\000\000\000\000\000"-"APIC"-
+#1552528	NEW    cov: 137 ft: 197 corp: 37/4228b lim: 4096 exec/s: 310505 rss: 390Mb L: 161/219 MS: 1 ShuffleBytes-
+#2097152	pulse  cov: 137 ft: 197 corp: 37/4228b lim: 4096 exec/s: 349525 rss: 506Mb
+#2208974	NEW    cov: 137 ft: 198 corp: 38/4389b lim: 4096 exec/s: 315567 rss: 513Mb L: 161/219 MS: 1 PersAutoDict- DE: "\000\000\000\000\000\000\000\021"-
+#2355896	NEW    cov: 138 ft: 199 corp: 39/4550b lim: 4096 exec/s: 336556 rss: 515Mb L: 161/219 MS: 2 ChangeBit-ChangeBit-
+#3299025	NEW    cov: 139 ft: 201 corp: 40/4650b lim: 4096 exec/s: 366558 rss: 522Mb L: 100/219 MS: 4 CrossOver-ChangeBit-ChangeBinInt-PersAutoDict- DE: ",\000\000\000"-
+#3905344	NEW    cov: 140 ft: 202 corp: 41/4811b lim: 4096 exec/s: 355031 rss: 522Mb L: 161/219 MS: 4 CMP-CrossOver-CrossOver-ChangeByte- DE: "\307\306\306\306"-
+#4097965	NEW    cov: 141 ft: 203 corp: 42/4972b lim: 4096 exec/s: 341497 rss: 522Mb L: 161/219 MS: 1 PersAutoDict- DE: "\031\000\000\000\000\000\000\000"-
+#4194304	pulse  cov: 141 ft: 203 corp: 42/4972b lim: 4096 exec/s: 349525 rss: 522Mb
+#4693324	NEW    cov: 141 ft: 208 corp: 43/5307b lim: 4096 exec/s: 361024 rss: 522Mb L: 335/335 MS: 4 InsertRepeatedBytes-ChangeBinInt-CopyPart-CMP- DE: "K\001\000\000\000\000\000\000"-
+#4833697	NEW    cov: 143 ft: 210 corp: 44/5468b lim: 4096 exec/s: 345264 rss: 522Mb L: 161/335 MS: 3 ChangeBinInt-ChangeBit-CopyPart-
+#5174672	REDUCE cov: 143 ft: 210 corp: 44/5467b lim: 4096 exec/s: 344978 rss: 522Mb L: 334/334 MS: 5 InsertByte-ChangeByte-ChangeBinInt-ChangeBit-EraseBytes-
+#6861987	NEW    cov: 143 ft: 221 corp: 45/5628b lim: 4096 exec/s: 361157 rss: 522Mb L: 161/334 MS: 5 ChangeBinInt-ChangeBit-ChangeBinInt-ShuffleBytes-ChangeBit-
+#6920916	REDUCE cov: 143 ft: 221 corp: 45/5627b lim: 4096 exec/s: 364258 rss: 522Mb L: 333/333 MS: 4 EraseBytes-InsertRepeatedBytes-InsertByte-CMP- DE: "I\001\000\000\000\000\000\000"-
+#7153177	NEW    cov: 145 ft: 223 corp: 46/5788b lim: 4096 exec/s: 357658 rss: 522Mb L: 161/333 MS: 1 ShuffleBytes-
+#7830735	NEW    cov: 147 ft: 225 corp: 47/5949b lim: 4096 exec/s: 355942 rss: 522Mb L: 161/333 MS: 3 ChangeBinInt-ChangeBit-ChangeByte-
+#8196486	NEW    cov: 149 ft: 227 corp: 48/6110b lim: 4096 exec/s: 356368 rss: 522Mb L: 161/333 MS: 1 ShuffleBytes-
+#8388608	pulse  cov: 149 ft: 227 corp: 48/6110b lim: 4096 exec/s: 349525 rss: 522Mb
+#9999743	NEW    cov: 155 ft: 233 corp: 49/6271b lim: 4096 exec/s: 370360 rss: 522Mb L: 161/333 MS: 2 ChangeBinInt-ChangeBinInt-
+#10291995	NEW    cov: 167 ft: 245 corp: 50/6432b lim: 4096 exec/s: 367571 rss: 522Mb L: 161/333 MS: 2 ChangeBinInt-ChangeBinInt-
+#10296626	NEW    cov: 168 ft: 246 corp: 51/6593b lim: 4096 exec/s: 367736 rss: 522Mb L: 161/333 MS: 1 ShuffleBytes-
+	NEW_FUNC[1/1]: 0x56771fcd9300 in <core::slice::iter::Iter<r02bi3ar2_fuzz::acpi_madt::RawCpu> as core::iter::traits::iterator::Iterator>::nth /home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core/src/slice/iter/macros.rs:224
+#10432334	NEW    cov: 181 ft: 260 corp: 52/6754b lim: 4096 exec/s: 359735 rss: 522Mb L: 161/333 MS: 3 ChangeByte-ChangeBit-CopyPart-
+#10439874	NEW    cov: 188 ft: 267 corp: 53/6915b lim: 4096 exec/s: 359995 rss: 522Mb L: 161/333 MS: 5 ChangeBinInt-ShuffleBytes-ShuffleBytes-ShuffleBytes-ChangeASCIIInt-
+#10475000	NEW    cov: 190 ft: 269 corp: 54/7076b lim: 4096 exec/s: 361206 rss: 522Mb L: 161/333 MS: 1 ShuffleBytes-
+#10522231	NEW    cov: 193 ft: 272 corp: 55/7237b lim: 4096 exec/s: 362835 rss: 522Mb L: 161/333 MS: 1 ShuffleBytes-
+#10665392	NEW    cov: 197 ft: 276 corp: 56/7398b lim: 4096 exec/s: 367772 rss: 522Mb L: 161/333 MS: 1 ShuffleBytes-
+#10840498	NEW    cov: 200 ft: 279 corp: 57/7559b lim: 4096 exec/s: 361349 rss: 522Mb L: 161/333 MS: 1 ShuffleBytes-
+#10975261	NEW    cov: 203 ft: 284 corp: 58/7720b lim: 4096 exec/s: 365842 rss: 522Mb L: 161/333 MS: 3 ChangeBinInt-ChangeBinInt-CMP- DE: "\001\012"-
+#10994597	NEW    cov: 204 ft: 285 corp: 59/7881b lim: 4096 exec/s: 366486 rss: 522Mb L: 161/333 MS: 1 ShuffleBytes-
+#11896194	NEW    cov: 205 ft: 286 corp: 60/8042b lim: 4096 exec/s: 360490 rss: 522Mb L: 161/333 MS: 2 CopyPart-ShuffleBytes-
+#15137748	NEW    cov: 208 ft: 289 corp: 61/8203b lim: 4096 exec/s: 378443 rss: 522Mb L: 161/333 MS: 4 ChangeBinInt-ChangeBinInt-ChangeBit-ChangeBinInt-
+#16777216	pulse  cov: 208 ft: 289 corp: 61/8203b lim: 4096 exec/s: 381300 rss: 522Mb
+#16822079	NEW    cov: 209 ft: 290 corp: 62/8364b lim: 4096 exec/s: 373823 rss: 522Mb L: 161/333 MS: 1 ChangeBinInt-
+#19751215	NEW    cov: 209 ft: 295 corp: 63/8525b lim: 4096 exec/s: 379831 rss: 522Mb L: 161/333 MS: 1 ShuffleBytes-
+#19938953	NEW    cov: 209 ft: 306 corp: 64/8686b lim: 4096 exec/s: 383441 rss: 522Mb L: 161/333 MS: 3 ChangeBit-ShuffleBytes-ChangeBit-
+#23182138	DONE   cov: 209 ft: 306 corp: 64/8686b lim: 4096 exec/s: 380035 rss: 522Mb
+###### Recommended dictionary. ######
+"\000\000\000\000\000\000\000\021" # Uses: 209160
+"\377\377" # Uses: 209168
+"APIC" # Uses: 208977
+",\000\000\000" # Uses: 208693
+"\275\000\000\000" # Uses: 206733
+"\031\000\000\000\000\000\000\000" # Uses: 205743
+"\310\377\377\377" # Uses: 194433
+"\312\000\000\000\000\000\000\000" # Uses: 187286
+"\307\306\306\306" # Uses: 158266
+"K\001\000\000\000\000\000\000" # Uses: 150356
+"I\001\000\000\000\000\000\000" # Uses: 128615
+"\001\012" # Uses: 94396
+###### End of recommended dictionary. ######
+Done 23182138 runs in 61 second(s)
+stat::number_of_executed_units: 23182138
+stat::average_exec_per_sec:     380035
+stat::new_units_added:          81
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              522

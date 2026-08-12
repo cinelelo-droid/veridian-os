@@ -10,3 +10,6 @@ publish = false
 [workspace]
 
 [dependencies]
+# Pin identical to the kernel (kernel/Cargo.toml): madt.rs depends only on
+# heapless::Vec. default-features=false keeps it no_std-compatible.
+heapless = { version = "0.8", default-features = false }

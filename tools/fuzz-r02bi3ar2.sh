@@ -13,7 +13,11 @@
 #
 # Usage:
 #   tools/fuzz-r02bi3ar2.sh [target] [max_total_time_s] [artifact_dir]
-#     target: word_classifier | op_sequence | all   (default: all)
+#     target: word_classifier | op_sequence | madt_normalize | all   (default: all)
+#   `all` runs the two original R2 targets (word_classifier, op_sequence) and
+#   does NOT include madt_normalize (added for the Phase 1 closure bundle;
+#   its artifacts go to the closure dir, keeping the sealed R2 evidence paths
+#   untouched).
 #     max_total_time_s: seconds per target run         (default: 600)
 #     artifact_dir: where crashes/timeouts are written (default: fuzz/ dir)
 set -euo pipefail

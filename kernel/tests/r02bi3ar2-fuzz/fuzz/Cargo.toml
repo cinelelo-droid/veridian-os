@@ -25,3 +25,9 @@ name = "op_sequence"
 path = "fuzz_targets/op_sequence.rs"
 test = false
 doc = false
+
+[[bin]]
+name = "madt_normalize"
+path = "fuzz_targets/madt_normalize.rs"
+test = false
+doc = false

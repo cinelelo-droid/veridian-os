@@ -24,3 +24,9 @@ pub mod r02b_model;
 // Production R2 packed-word CAS authority (single atomic word, no_std core-only).
 #[path = "../../../src/arch/x86_64/bootstrap_slot.rs"]
 pub mod r02bi2_slot;
+
+// Production ACPI MADT parser/normalizer (core + heapless only, no crate:: refs)
+// and the frozen-topology model it feeds (smp_bootstrap_model.rs). Included by
+// path so the fuzz target exercises the exact production sources, not a copy.
+#[path = "../../../src/acpi/madt.rs"]
+pub mod acpi_madt;
