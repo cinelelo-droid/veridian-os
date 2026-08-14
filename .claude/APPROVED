@@ -1,20 +1,36 @@
-APPROVED — WS4: INTEGRATION AND BOOT GATE (VeridianOS Phase 1)
-Date: 2026-08-11
-Reviewer: Claude (reviewer agent, ultrathink — mandatory workflow step 3)
-Verdict: APPROVED — every gate independently re-verified; no FORBIDDEN violations.
+APPROVED — VERIDIANOS PHASE 1 CLOSURE
+Date: 2026-08-14
+Reviewer: Claude (ultrathink reviewer agent — mandatory CLAUDE.md workflow step 3)
+Verdict: APPROVED — VERDICT: PHASE 1 CLOSED. Every directive A–H independently
+re-verified against the committed evidence; no directive failed.
 
-Branch: phase1-integration
-Gate HEAD (C6): 7a5230747049f353358a3bba05cba24b377db30d
-Seal commit (C7): 34822ca454b3580b170f0b48ac2f96b642e0e175
+Bundle: PLAN-CLOSURE.md closure steps 0–11 on branch phase1-integration.
+Review gate HEAD (pre-closure): 1a91ceb104c8c0b7506672f744ea8ccfd12910dc
+Gate chain: C6 7a5230747049f353358a3bba05cba24b377db30d -> C7
+34822ca454b3580b170f0b48ac2f96b642e0e175 -> REVIEW 1a91ceb (parentage verified).
+Seals: refs/seals/r02b-i3b-head = 4d69764b517be78eac1305c93c4fa8737abf8f5a;
+refs/seals/r02b-i3ar2-evidence = 552c5e7dcd6f4e88de99d3313360ad5a4e56df1f
+(both resolve unchanged in worktree and MAIN; no rewrite).
+MAIN: master untouched at c63927e9c89fafd6459b513454129693ce4eff02, porcelain 0;
+Phase 4 in-flight work preserved on frozen/phase4-inflight
+(0956f7229b19813e8000e05fa6ece3698e1814a3, exactly one WIP commit, 22/22
+manifest-verified, freeze rules in force until Phase 4 authorization).
 
-Matrix result summary (WS4-CANON-1, modern profile r02b-i3ar2-linearizable,
--accel kvm -cpu host,migratable=off -machine q35, OVMF 4M, timeout 90s):
-  smp=1: 3/3 clean BspOnly
-  smp=2: 10/10 PASS: R2 Success aps=1 mask=0x3
-  smp=4: 10/10 PASS: R2 Success aps=3 mask=0xf
-  All 23 runs exit 124 (EXPECTED idle-boot terminal); identical WS4-CANON-1 env
-  string in all 23 sidecars; log SHA-256 hashes independently re-verified;
-  no PerCpuInitialized timeout, no forbidden markers; MANIFEST.sha256 (105
-  entries) verifies; sealed refs byte-identical; MAIN untouched (master
-  c63927e, porcelain 22) except directed opaque-font quarantine (cef40873...);
-  WS5 correctly not triggered. Full evidence: REVIEW.md at worktree root.
+Evidence highlights:
+- Boot matrix 23/23 (smp1 3/3 BspOnly mask=0x1 aps=0; smp2 10/10 Success
+  aps=1 mask=0x3; smp4 10/10 Success aps=3 mask=0xf), all exit 124 (EXPECTED
+  idle-boot terminal per PLAN.md:242), WS4-CANON-1 env string on every sidecar.
+- MANIFEST.sha256 105/105 OK; font/generator/SeaBIOS provenance hashes match.
+- MADT parse->normalize->freeze fuzz: 242,089,684 runs / 601 s, cov 229 / ft
+  391, 0 crashes; harness includes production sources by #[path].
+- Cross-platform validators (bash + PowerShell 5.1) re-run by the reviewer on
+  the clean final tree: BYTE-IDENTICAL outputs, all 10 checks PASS, exit 0,
+  VERDICT: PHASE 1 CLOSED on both platforms.
+- LEDGER.md: 7/7 follow-ups disposed, all non-blocking.
+
+Full independent verification: kernel/logs/ws4/closure/REVIEW-CLOSURE.md.
+
+Provenance of prior approvals (kept on record; superseded by this closure):
+- .claude/APPROVED (previous contents, 2026-08-11): "APPROVED — WS4:
+  INTEGRATION AND BOOT GATE" (WS4 integration gate, 23/23 clean).
+- .claude/APPROVED-I3B (2026-08-11): R0.2B-I.3B logical-topology approval.

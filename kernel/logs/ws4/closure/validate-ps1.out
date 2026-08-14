@@ -8,6 +8,6 @@ CHECK-3c smp2 Success aps=1 mask=0x3 10/10: PASS
 CHECK-3d smp4 Success aps=3 mask=0xf 10/10: PASS
 CHECK-3e sidecars exit124+env WS4-CANON-1 23/23: PASS
 CHECK-3f verifier artifacts PASS 23/23: PASS
-CHECK-4 worktree porcelain clean: FAIL
-VERDICT: NARROW CORRECTION
-EXIT: 1
+CHECK-4 worktree porcelain clean: PASS
+VERDICT: PHASE 1 CLOSED
+EXIT: 0
