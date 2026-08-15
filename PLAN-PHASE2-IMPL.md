@@ -99,7 +99,46 @@ D2 deliverable: `kernel/docs/phase2/MERGE-MAP.md` committing the table above wit
 | S14 | Ultrathink reviewer → `REVIEW-PHASE2-IMPL.md`; refresh `.claude/APPROVED` with **explicit Phase 2 content + date** (current file is Phase 1-only, sha `81706ff5c70c52857170c2a2d46c62b0cdd61084b121508fdc60ce716a9607f8`) | reviewer loop until APPROVED; stop-hook satisfied by content, not cwd tricks | PC-14 (2.3, 2.4) |
 | S15 | Submit for architect acceptance — **campaign may not self-close**; `PHASE2_VERIFIED` required from architect | architect verdict recorded | directive §6 |
 
-## 5. Risks / mitigations
+## 5a. Operator conditions C-1..C-6 (binding, issued 2026-08-15 after S1)
+
+- **C-1 (S3 GATE)** — after the fmt hygiene commit, BEFORE S4 begins:
+  re-record `smp.rs` sha256 in the evidence manifest; verify `AP_ONLINE_TIMEOUT = 250_000`
+  unchanged; run a WS4-CANON-1 boot spot-check 1×smp1 + 1×smp2 + 1×smp4, all green,
+  logs + hashes committed. Any red run: stop, investigate, no rerun shopping.
+- **C-2 (S6 GATE)** — in addition to typestate/Drop-bomb tests: token scan of the Phase 2
+  diff for `write_volatile`, `unsafe`, and `iommu-program` gating changes must be clean;
+  the ignored Device Broker sandbox test must be justified in TEST-ACCOUNTING.md
+  (reason + risk) or un-ignored and fixed.
+- **C-3 (S9 GATE)** — the 226-baseline comparison must use the SAME test invocation as the
+  sealed Phase 1 baseline run; accounting table: baseline 226 + N new, zero deletions,
+  zero renames without justification.
+- **C-4 (S11 GATE)** — record run counts per retargeted harness; any 90 s session with
+  < 1M runs is extended to 300 s or until ≥ 1M runs, whichever first;
+  FUZZ-STATS-PHASE2.md commits runs, exec/s, corpus, crashes (0 required).
+- **C-5 (S14 GATE)** — before refreshing `.claude/APPROVED`, snapshot the current Phase 1
+  file (sha256 `81706ff5c70c52857170c2a2d46c62b0cdd61084b121508fdc60ce716a9607f8`) to
+  `kernel/logs/phase2/APPROVED-PHASE1-SNAPSHOT.txt` and include it in MANIFEST.sha256.
+- **C-6 (ANY STEP)** — if Cargo.lock changes (e.g. heapless): declare each new package
+  name/version/checksum, prove no unrelated drift, record justification in MERGE-MAP.md.
+  Root Cargo.lock drift beyond declared additions ⇒ step FAIL.
+
+**Enforcement:** every step-commit message cites its gate results and condition compliance;
+any condition violation ⇒ stop and report, no self-waiver; S15 remains architect-gated —
+`PHASE2_VERIFIED` only from that authority.
+
+## 5b. Step table gate amendments
+
+- S3 acceptance gains: C-1 (smp.rs sha re-record, AP_ONLINE_TIMEOUT check, 3-run boot
+  spot-check with committed logs+hashes; red ⇒ stop).
+- S6 acceptance gains: C-2 (diff token scan clean; ignored-test disposition recorded).
+- S9 acceptance gains: C-3 (identical invocation as sealed baseline; zero deletions/renames
+  unless justified in the accounting table).
+- S11 acceptance gains: C-4 (per-harness run counts; < 1M runs @ 90 s ⇒ extend to 300 s
+  cap or 1M runs, whichever first).
+- S14 ordering gains: C-5 snapshot committed and manifested BEFORE the APPROVED refresh.
+- Every step gains: C-6 Cargo.lock drift check (declare or FAIL).
+
+## 6. Risks / mitigations
 
 - **WSL↔Windows path duality** (worktree `.git` WSL-registered): all git/build/QEMU/fuzz runs from WSL; Windows used only for file editing.
 - **Broker cross-sandbox deps**: M5 restricts to type-level adapters; if a dep leaks behavior, stop and record a divergence for architect decision rather than porting DMA/VirtIO early.
@@ -107,7 +146,7 @@ D2 deliverable: `kernel/docs/phase2/MERGE-MAP.md` committing the table above wit
 - **Boot flakiness**: 23-run matrix with per-run exit codes/wall-times; any red run → investigate before rerun; no timeout/env shopping (HUNT-6 discipline: `timeout_s=90`, `WS4-CANON-1` string, `AP_ONLINE_TIMEOUT` untouched).
 - **QEMU/KVM availability drift**: verified present 2026-08-15 (QEMU 10.2.1); matrix aborts if KVM device missing — record, do not fall back to TCG silently.
 
-## 6. FORBIDDEN (carried from intake §0 and verdict)
+## 7. FORBIDDEN (carried from intake §0 and verdict)
 
 Rebasing Phase 2 onto `629b0af` or any seal-less commit · recreating/renaming commits · proceeding
 on memory-derived hashes alone · mutating seals or `frozen/phase4-inflight` · editing sealed Phase 1
