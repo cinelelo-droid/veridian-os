@@ -1115,8 +1115,8 @@ pub fn selected_ap_targets(
             // Unselected APIC slots may hold garbage; ignore them.
             continue;
         }
-        let logical = LogicalCpuId::try_new(raw as u8)
-            .map_err(|_| SelectedTargetError::InvalidLogicalId)?;
+        let logical =
+            LogicalCpuId::try_new(raw as u8).map_err(|_| SelectedTargetError::InvalidLogicalId)?;
         let apic = apic_ids[raw];
         if apic == A1_APIC_SENTINEL {
             return Err(SelectedTargetError::MissingApicIdentity);

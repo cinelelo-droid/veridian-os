@@ -299,9 +299,7 @@ fn select_bootstrap_clock() -> Result<BootstrapClock, ClockError> {
 
 #[cfg(feature = "r02b-i3af-hpet-tsc-calibration")]
 fn select_bootstrap_clock_hpet_fallback() -> Result<BootstrapClock, ClockError> {
-    use crate::arch::x86_64::bootstrap_deadline::{
-        SelectedTscFrequency, TscFrequencyOrigin,
-    };
+    use crate::arch::x86_64::bootstrap_deadline::{SelectedTscFrequency, TscFrequencyOrigin};
     use crate::arch::x86_64::tsc_hpet_calibration::{
         CalibrationTxnError, calibrate_invariant_tsc_against_hpet,
     };
@@ -547,9 +545,7 @@ struct R02a1SelectedTargetsSnapshot {
 impl R02a1SelectedTargetsSnapshot {
     /// Acquire-load selected mask, then selected APIC IDs; validate via pure model.
     fn load() -> Result<Self, crate::arch::x86_64::smp_bootstrap_model::SelectedTargetError> {
-        use crate::arch::x86_64::smp_bootstrap_model::{
-            MAX_CPUS, selected_ap_targets,
-        };
+        use crate::arch::x86_64::smp_bootstrap_model::{MAX_CPUS, selected_ap_targets};
         // Mask first (Acquire) — synchronizes-with the last Release of configure.
         let mask_u64 = R02A1_SELECTED_MASK.load(Ordering::Acquire);
         if mask_u64 > u8::MAX as u64 {
@@ -578,9 +574,7 @@ impl R02a1SelectedTargetsSnapshot {
         self.inner.is_empty()
     }
 
-    fn iter(
-        self,
-    ) -> crate::arch::x86_64::smp_bootstrap_model::SelectedApTargetIter {
+    fn iter(self) -> crate::arch::x86_64::smp_bootstrap_model::SelectedApTargetIter {
         self.inner.iter()
     }
 }
@@ -880,12 +874,8 @@ pub fn boot_aps() {
                 );
             }
             if snapshot.is_empty() {
-                crate::serial_println!(
-                    "[R02BILC] no AP targets selected; BSP-only topology"
-                );
-                crate::serial_println!(
-                    "[R02BILC] target iteration complete attempts=0"
-                );
+                crate::serial_println!("[R02BILC] no AP targets selected; BSP-only topology");
+                crate::serial_println!("[R02BILC] target iteration complete attempts=0");
                 crate::serial_println!("[R02BILC] selected-target protocol passed");
                 return;
             }
@@ -1578,13 +1568,21 @@ pub fn boot_aps() {
                 AP_TRAMPOLINE_TIMEOUT,
                 "TrampolineEntered",
             ),
-            (ApBootState::RustEntered, AP_RUST_ENTRY_TIMEOUT, "RustEntered"),
+            (
+                ApBootState::RustEntered,
+                AP_RUST_ENTRY_TIMEOUT,
+                "RustEntered",
+            ),
             (
                 ApBootState::PerCpuInitialized,
                 AP_PER_CPU_TIMEOUT,
                 "PerCpuInitialized",
             ),
-            (ApBootState::SchedulerReady, AP_SCHEDULER_TIMEOUT, "SchedulerReady"),
+            (
+                ApBootState::SchedulerReady,
+                AP_SCHEDULER_TIMEOUT,
+                "SchedulerReady",
+            ),
             (
                 ApBootState::OnlineAuthorized,
                 AP_AUTHORIZE_TIMEOUT,
@@ -1677,7 +1675,10 @@ pub fn boot_aps() {
             }
         }
 
-        debug_assert!(final_target_reached, "R2 stage loop must end at the final target");
+        debug_assert!(
+            final_target_reached,
+            "R2 stage loop must end at the final target"
+        );
 
         // Post-final-stage marks: the AP won arbitration. Complete the bounded
         // commit chain as the BSP helper (A.1 ready+online publisher + TLB
@@ -1701,7 +1702,8 @@ pub fn boot_aps() {
             crate::mm::tlb::register_online_cpu(logical, crate::mm::vmm::active_pml4())
                 .expect("R2 AP logical ID exceeds the fixed four-CPU TLB topology");
         };
-        let outcome = AP_BOOTSTRAP_CONTROL_R2.help_commit_chain(attempt_epoch, publish_a1, publish_tlb);
+        let outcome =
+            AP_BOOTSTRAP_CONTROL_R2.help_commit_chain(attempt_epoch, publish_a1, publish_tlb);
         match outcome {
             Ok(OnlineCommitOutcome::Committed { epoch }) => {
                 debug_assert_eq!(epoch, attempt_epoch);
@@ -2064,10 +2066,14 @@ pub extern "C" fn ap_start_64_rust() -> ! {
             frozen_topology,
         );
     if !validated {
-        r2_ap_late_reject(logical_cpu.index(), observed_apic, AP_BOOTSTRAP_CONTROL_R2.state());
+        r2_ap_late_reject(
+            logical_cpu.index(),
+            observed_apic,
+            AP_BOOTSTRAP_CONTROL_R2.state(),
+        );
     }
-    let attempt_epoch = AttemptEpoch::new(payload.attempt_epoch)
-        .expect("validated payload epoch must be in range");
+    let attempt_epoch =
+        AttemptEpoch::new(payload.attempt_epoch).expect("validated payload epoch must be in range");
 
     // AP-owned post-INIT progress: SipiSent -> TrampolineEntered.
     if AP_BOOTSTRAP_CONTROL_R2
@@ -2078,7 +2084,11 @@ pub extern "C" fn ap_start_64_rust() -> ! {
         )
         .is_err()
     {
-        r2_ap_late_reject(logical_cpu.index(), observed_apic, AP_BOOTSTRAP_CONTROL_R2.state());
+        r2_ap_late_reject(
+            logical_cpu.index(),
+            observed_apic,
+            AP_BOOTSTRAP_CONTROL_R2.state(),
+        );
     }
 
     // fi: timeout-before-rust — spin AFTER the TrampolineEntered CAS, BEFORE
@@ -2096,7 +2106,11 @@ pub extern "C" fn ap_start_64_rust() -> ! {
         )
         .is_err()
     {
-        r2_ap_late_reject(logical_cpu.index(), observed_apic, AP_BOOTSTRAP_CONTROL_R2.state());
+        r2_ap_late_reject(
+            logical_cpu.index(),
+            observed_apic,
+            AP_BOOTSTRAP_CONTROL_R2.state(),
+        );
     }
 
     // AP local private preparation BEFORE authorization; publishes nothing global.
@@ -2117,7 +2131,11 @@ pub extern "C" fn ap_start_64_rust() -> ! {
         )
         .is_err()
     {
-        r2_ap_late_reject(logical_cpu.index(), observed_apic, AP_BOOTSTRAP_CONTROL_R2.state());
+        r2_ap_late_reject(
+            logical_cpu.index(),
+            observed_apic,
+            AP_BOOTSTRAP_CONTROL_R2.state(),
+        );
     }
 
     // Enable Local APIC + timer.
@@ -2136,7 +2154,11 @@ pub extern "C" fn ap_start_64_rust() -> ! {
         )
         .is_err()
     {
-        r2_ap_late_reject(logical_cpu.index(), observed_apic, AP_BOOTSTRAP_CONTROL_R2.state());
+        r2_ap_late_reject(
+            logical_cpu.index(),
+            observed_apic,
+            AP_BOOTSTRAP_CONTROL_R2.state(),
+        );
     }
 
     // Enable hardware interrupts locally (interrupt-capable before authorization).
@@ -2160,7 +2182,11 @@ pub extern "C" fn ap_start_64_rust() -> ! {
         )
         .is_err()
     {
-        r2_ap_late_reject(logical_cpu.index(), observed_apic, AP_BOOTSTRAP_CONTROL_R2.state());
+        r2_ap_late_reject(
+            logical_cpu.index(),
+            observed_apic,
+            AP_BOOTSTRAP_CONTROL_R2.state(),
+        );
     }
 
     // fi: pause immediately after the successful OnlineAuthorized CAS.
@@ -2196,8 +2222,8 @@ pub extern "C" fn ap_start_64_rust() -> ! {
         feature = "r02b-i3ar2-fi-ap-pause-after-tlb-effects"
     )))]
     {
-        let outcome = AP_BOOTSTRAP_CONTROL_R2
-            .help_commit_chain(attempt_epoch, publish_a1, publish_tlb);
+        let outcome =
+            AP_BOOTSTRAP_CONTROL_R2.help_commit_chain(attempt_epoch, publish_a1, publish_tlb);
         match outcome {
             Ok(OnlineCommitOutcome::Committed { epoch }) => {
                 debug_assert_eq!(epoch, attempt_epoch);
@@ -2227,7 +2253,11 @@ pub extern "C" fn ap_start_64_rust() -> ! {
             )
             .is_err()
         {
-            r2_ap_late_reject(logical_cpu.index(), observed_apic, AP_BOOTSTRAP_CONTROL_R2.state());
+            r2_ap_late_reject(
+                logical_cpu.index(),
+                observed_apic,
+                AP_BOOTSTRAP_CONTROL_R2.state(),
+            );
         }
         // Pause: the BSP helper completes TlbEffectsPublished -> OnlineCommitted.
         loop {
@@ -2246,7 +2276,11 @@ pub extern "C" fn ap_start_64_rust() -> ! {
             )
             .is_err()
         {
-            r2_ap_late_reject(logical_cpu.index(), observed_apic, AP_BOOTSTRAP_CONTROL_R2.state());
+            r2_ap_late_reject(
+                logical_cpu.index(),
+                observed_apic,
+                AP_BOOTSTRAP_CONTROL_R2.state(),
+            );
         }
         publish_tlb();
         if AP_BOOTSTRAP_CONTROL_R2
@@ -2257,7 +2291,11 @@ pub extern "C" fn ap_start_64_rust() -> ! {
             )
             .is_err()
         {
-            r2_ap_late_reject(logical_cpu.index(), observed_apic, AP_BOOTSTRAP_CONTROL_R2.state());
+            r2_ap_late_reject(
+                logical_cpu.index(),
+                observed_apic,
+                AP_BOOTSTRAP_CONTROL_R2.state(),
+            );
         }
         // Pause: the BSP helper completes TlbEffectsPublished -> OnlineCommitted.
         loop {

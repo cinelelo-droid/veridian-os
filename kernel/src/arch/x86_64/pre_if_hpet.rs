@@ -597,7 +597,12 @@ mod runtime {
         /// - no mutable alias of the MMIO window exists in this phase
         fn read_u64_reg(&self, offset: u64) -> u64 {
             debug_assert!(offset % 8 == 0);
-            debug_assert!(offset.checked_add(8).map(|e| e <= self.mapped_span).unwrap_or(false));
+            debug_assert!(
+                offset
+                    .checked_add(8)
+                    .map(|e| e <= self.mapped_span)
+                    .unwrap_or(false)
+            );
             let addr = unsafe { self.mapped_base.as_ptr().add(offset as usize) as *const u64 };
             // SAFETY: see method contract; volatile prevents the compiler from
             // eliding or reordering the MMIO load relative to surrounding code
@@ -609,7 +614,12 @@ mod runtime {
         /// Volatile store of a 64-bit HPET register. F.0E only writes offset 0x10.
         fn write_u64_reg(&self, offset: u64, value: u64) {
             debug_assert!(offset % 8 == 0);
-            debug_assert!(offset.checked_add(8).map(|e| e <= self.mapped_span).unwrap_or(false));
+            debug_assert!(
+                offset
+                    .checked_add(8)
+                    .map(|e| e <= self.mapped_span)
+                    .unwrap_or(false)
+            );
             let addr = unsafe { self.mapped_base.as_ptr().add(offset as usize) as *mut u64 };
             // SAFETY: mapped_base is the F.0/F.0E HPET window; callers restrict
             // stores to General Configuration (0x10); BSP pre-IF exclusive; no
@@ -1331,8 +1341,7 @@ pub fn run_temporary_enable_transaction(
         while !pm.expired(deadline) {
             let curr = hpet.read_main_counter_reg() & width.mask();
             match observe_counter_pair(prev, curr, width) {
-                CounterObservation::Progressed { .. }
-                | CounterObservation::ValidWrap { .. } => {
+                CounterObservation::Progressed { .. } | CounterObservation::ValidWrap { .. } => {
                     progressed = true;
                     break;
                 }
@@ -1429,17 +1438,11 @@ where
         CalibrationTxnError::PreEnable(e.reason())
     };
 
-    model
-        .enter_candidate_disabled()
-        .map_err(|e| pre(e))?;
-    model
-        .check_bsp_exclusive(true, false)
-        .map_err(|e| pre(e))?;
+    model.enter_candidate_disabled().map_err(|e| pre(e))?;
+    model.check_bsp_exclusive(true, false).map_err(|e| pre(e))?;
 
     let config_before = hpet.read_config_reg();
-    model
-        .snapshot_config(config_before)
-        .map_err(|e| pre(e))?;
+    model.snapshot_config(config_before).map_err(|e| pre(e))?;
     model.check_legacy().map_err(|e| pre(e))?;
 
     let timer_count = hpet.timer_count();
@@ -1454,9 +1457,7 @@ where
         for i in 0..timer_count {
             let _ = v.push(hpet.read_timer_config_reg(i));
         }
-        model
-            .check_timers_quiescent(&v)
-            .map_err(|e| pre(e))?;
+        model.check_timers_quiescent(&v).map_err(|e| pre(e))?;
     }
     model.mark_watchdog_ready(true).map_err(|e| pre(e))?;
 
@@ -1540,9 +1541,7 @@ fn i3af_classify_restore(
             );
             CalibrationTxnError::RejectedRestored(original_reason)
         }
-        Err(HpetEnableError::RestoreUnproven {
-            restore_reason, ..
-        }) => {
+        Err(HpetEnableError::RestoreUnproven { restore_reason, .. }) => {
             crate::serial_println!(
                 "[R02BI3AF] calibration restore unproven reason={}; BSP-only before INIT",
                 restore_reason

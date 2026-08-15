@@ -7,6 +7,8 @@ pub mod bootstrap_deadline;
 pub mod bootstrap_slot;
 pub mod context;
 pub mod gdt;
+#[cfg(feature = "r02b-i3af0e-hpet-temp-enable")]
+pub mod hpet_temp_enable;
 #[cfg(feature = "hypervisor-common")]
 pub mod hypervisor;
 pub mod idt;
@@ -15,12 +17,8 @@ pub mod ioapic;
 pub mod pic;
 #[cfg(feature = "r02b-i3af0-hpet")]
 pub mod pre_if_hpet;
-#[cfg(feature = "r02b-i3af0e-hpet-temp-enable")]
-pub mod hpet_temp_enable;
 #[cfg(feature = "r02b-i3af0w-pm-timer")]
 pub mod pre_if_pm_timer;
-#[cfg(feature = "r02b-i3af-hpet-tsc-calibration")]
-pub mod tsc_hpet_calibration;
 pub mod smp;
 /// Pure R0.2B-T models; intentionally not wired to the live AP bootstrap.
 pub mod smp_bootstrap_model;
@@ -28,6 +26,8 @@ pub mod smp_bootstrap_model;
 pub mod svm;
 pub mod syscall;
 pub mod timer;
+#[cfg(feature = "r02b-i3af-hpet-tsc-calibration")]
+pub mod tsc_hpet_calibration;
 pub mod tss;
 #[cfg(feature = "hypervisor-vmx")]
 pub mod vmx;

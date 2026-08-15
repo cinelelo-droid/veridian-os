@@ -191,7 +191,10 @@ pub fn target_hpet_ticks(window_us: u64, period_fs: u32) -> Result<u64, Calibrat
 }
 
 /// Nearest-integer division with ties upward: (num + den/2) / den.
-pub fn div_round_nearest_ties_up(numerator: u128, denominator: u128) -> Result<u128, CalibrationError> {
+pub fn div_round_nearest_ties_up(
+    numerator: u128,
+    denominator: u128,
+) -> Result<u128, CalibrationError> {
     if denominator == 0 {
         return Err(CalibrationError::DenominatorZero);
     }
@@ -487,7 +490,9 @@ impl CalibrationTxnError {
     pub const fn reason(self) -> &'static str {
         match self {
             Self::PreEnable(r) | Self::RejectedRestored(r) => r,
-            Self::RestoreUnproven { original_reason, .. } => original_reason,
+            Self::RestoreUnproven {
+                original_reason, ..
+            } => original_reason,
         }
     }
 
@@ -499,8 +504,6 @@ impl CalibrationTxnError {
         matches!(self, Self::RejectedRestored(_))
     }
 }
-
-
 
 /// Result of a successful HPET sample set (still provisional until restore).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

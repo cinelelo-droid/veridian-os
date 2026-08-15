@@ -240,14 +240,15 @@ fn run_r02bi3af0w_pm_timer_prereq(descriptor: Option<acpi::fadt::PmTimerDescript
     }
 }
 
-
 /// I.3A-F preparation: map disabled HPET for calibration at `boot_aps` time.
 #[cfg(feature = "r02b-i3af-hpet-tsc-calibration")]
 fn prepare_i3af_hpet_candidate(hpet_desc: Option<acpi::hpet::HpetDescriptor>) {
     use arch::x86_64::pre_if_hpet;
 
     let Some(hpet_desc) = hpet_desc else {
-        crate::serial_println!("[R02BI3AF] calibration rejected reason=hpet-absent restore=none; BSP-only before INIT");
+        crate::serial_println!(
+            "[R02BI3AF] calibration rejected reason=hpet-absent restore=none; BSP-only before INIT"
+        );
         return;
     };
     match pre_if_hpet::establish_disabled_candidate(hpet_desc) {
@@ -290,10 +291,7 @@ fn run_r02bi3af0e_temp_enable(
     let hpet = match pre_if_hpet::establish_disabled_candidate(hpet_desc) {
         Ok(h) => h,
         Err(err) => {
-            crate::serial_println!(
-                "[R02BI3AF0E] enable rejected reason={}",
-                err.reason()
-            );
+            crate::serial_println!("[R02BI3AF0E] enable rejected reason={}", err.reason());
             crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
             f0e_halt();
             return;
@@ -305,9 +303,7 @@ fn run_r02bi3af0e_temp_enable(
     let pm_ptr = unsafe { core::ptr::addr_of!(PRE_IF_PM_TIMER_WATCHDOG) };
     let pm = unsafe { (*pm_ptr).as_ref() };
     let Some(pm) = pm else {
-        crate::serial_println!(
-            "[R02BI3AF0E] enable rejected reason=watchdog-unavailable"
-        );
+        crate::serial_println!("[R02BI3AF0E] enable rejected reason=watchdog-unavailable");
         crate::serial_println!("[R02BI3AF0E] BSP-only before INIT");
         f0e_halt();
         return;

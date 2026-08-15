@@ -6,12 +6,10 @@
 #[cfg(target_os = "none")]
 use crate::acpi::fadt::PmTimerWidth;
 #[cfg(target_os = "none")]
-use crate::arch::x86_64::pre_if_hpet::{
-    CounterObservation, CounterWidth, observe_counter_pair,
-};
+use crate::arch::x86_64::pre_if_hpet::{CounterObservation, CounterWidth, observe_counter_pair};
 #[cfg(target_os = "none")]
 use crate::arch::x86_64::pre_if_pm_timer::{
-    deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks, PmDeadline,
+    PmDeadline, deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks,
 };
 
 // Host harness path-includes this module alongside the F.0/F.0W pure modules.
@@ -21,7 +19,7 @@ use crate::fadt::PmTimerWidth;
 use crate::r02bi3af0_hpet::{CounterObservation, CounterWidth, observe_counter_pair};
 #[cfg(not(target_os = "none"))]
 use crate::r02bi3af0w_pm_timer::{
-    deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks, PmDeadline,
+    PmDeadline, deadline_after_ticks, elapsed_ticks, mask_raw, micros_to_ticks,
 };
 
 /// General Configuration bit 0: main counter enable.
@@ -140,7 +138,9 @@ pub enum HpetEnableError {
     },
     AlreadyEnabledOutOfScope,
     LegacyReplacementActive,
-    TimerInterruptEnabled { timer: u8 },
+    TimerInterruptEnabled {
+        timer: u8,
+    },
     InvalidTimerCount,
     TimerOffsetOverflow,
     WatchdogUnavailable,
@@ -204,7 +204,9 @@ impl HpetEnableError {
     pub const fn original_reason(self) -> &'static str {
         match self {
             Self::RejectedAfterVerifiedRestore { original_reason } => original_reason,
-            Self::RestoreUnproven { original_reason, .. } => original_reason,
+            Self::RestoreUnproven {
+                original_reason, ..
+            } => original_reason,
             other => other.reason(),
         }
     }
@@ -221,7 +223,11 @@ pub fn timer_count_from_num_tim_cap(num_tim_cap: u8) -> Result<u8, HpetEnableErr
 
 pub fn timer_config_offset(timer: u8) -> Result<u64, HpetEnableError> {
     let off = REG_TIMER0_CONFIG
-        .checked_add((timer as u64).checked_mul(TIMER_CONFIG_STRIDE).ok_or(HpetEnableError::TimerOffsetOverflow)?)
+        .checked_add(
+            (timer as u64)
+                .checked_mul(TIMER_CONFIG_STRIDE)
+                .ok_or(HpetEnableError::TimerOffsetOverflow)?,
+        )
         .ok_or(HpetEnableError::TimerOffsetOverflow)?;
     Ok(off)
 }
@@ -229,7 +235,8 @@ pub fn timer_config_offset(timer: u8) -> Result<u64, HpetEnableError> {
 /// Exclusive end offset needed to cover general regs + timer configs.
 pub fn mapped_span_for_timers(timer_count: u8) -> Result<u64, HpetEnableError> {
     let last = timer_config_offset(timer_count.saturating_sub(1))?;
-    last.checked_add(8).ok_or(HpetEnableError::TimerOffsetOverflow)
+    last.checked_add(8)
+        .ok_or(HpetEnableError::TimerOffsetOverflow)
 }
 
 pub fn config_with_enable(config_before: u64) -> u64 {
@@ -386,7 +393,8 @@ impl FakePmWatchdog {
         if self.fail_duration_conversion {
             return Err(HpetEnableError::DeadlineConversionFailed);
         }
-        let ticks = micros_to_ticks(micros).map_err(|_| HpetEnableError::DeadlineConversionFailed)?;
+        let ticks =
+            micros_to_ticks(micros).map_err(|_| HpetEnableError::DeadlineConversionFailed)?;
         if ticks == 0 {
             return Err(HpetEnableError::DeadlineConversionFailed);
         }
@@ -491,9 +499,9 @@ impl TempEnableModel {
         }
         for (i, cfg) in timer_cfgs.iter().enumerate() {
             if *cfg & TN_INT_ENB_CNF != 0 {
-                return Err(self.reject_no_write(HpetEnableError::TimerInterruptEnabled {
-                    timer: i as u8,
-                }));
+                return Err(
+                    self.reject_no_write(HpetEnableError::TimerInterruptEnabled { timer: i as u8 })
+                );
             }
         }
         self.advance(HpetEnableState::TimersQuiescent)
@@ -516,10 +524,12 @@ impl TempEnableModel {
                 to: HpetEnableState::EnableWritten,
             });
         }
-        let before = self.config_before.ok_or(HpetEnableError::InvalidTransition {
-            from: self.state,
-            to: HpetEnableState::EnableWritten,
-        })?;
+        let before = self
+            .config_before
+            .ok_or(HpetEnableError::InvalidTransition {
+                from: self.state,
+                to: HpetEnableState::EnableWritten,
+            })?;
         self.config_enabled = Some(config_with_enable(before));
         self.enable_store_done = true;
         self.advance(HpetEnableState::EnableWritten)
@@ -551,7 +561,9 @@ impl TempEnableModel {
         if !self.enable_store_done {
             return Err(HpetEnableError::EnableNotWritten);
         }
-        let before = self.config_before.ok_or(HpetEnableError::EnableNotWritten)?;
+        let before = self
+            .config_before
+            .ok_or(HpetEnableError::EnableNotWritten)?;
         self.restore_attempted = true;
         if self.state != HpetEnableState::RestoreWritten {
             if self.state.can_advance_to(HpetEnableState::RestoreWritten)
@@ -585,7 +597,9 @@ impl TempEnableModel {
         success_path: bool,
         original: HpetEnableError,
     ) -> Result<(), HpetEnableError> {
-        let before = self.config_before.ok_or(HpetEnableError::EnableNotWritten)?;
+        let before = self
+            .config_before
+            .ok_or(HpetEnableError::EnableNotWritten)?;
         if observed != before {
             self.state = HpetEnableState::PreInitRejectedRestoreUnproven;
             let original_reason = if success_path {
@@ -655,12 +669,12 @@ pub fn classify_post_enable_restore(
         Ok(()) | Err(HpetEnableError::RejectedAfterVerifiedRestore { .. }) => {
             HpetEnableError::RejectedAfterVerifiedRestore { original_reason }
         }
-        Err(HpetEnableError::RestoreUnproven {
-            restore_reason, ..
-        }) => HpetEnableError::RestoreUnproven {
-            original_reason,
-            restore_reason,
-        },
+        Err(HpetEnableError::RestoreUnproven { restore_reason, .. }) => {
+            HpetEnableError::RestoreUnproven {
+                original_reason,
+                restore_reason,
+            }
+        }
         Err(e) => HpetEnableError::RestoreUnproven {
             original_reason,
             restore_reason: e.reason(),
@@ -786,8 +800,14 @@ pub fn run_second_restore_rejected(hpet: &mut FakeHpetRegs) -> HpetEnableError {
     ));
     assert_eq!(m.state, HpetEnableState::PreInitRejectedRestored);
     let stores_after_first = hpet.store_trace().len();
-    let second = m.begin_restore_once().expect_err("second restore must fail");
-    assert_eq!(hpet.store_trace().len(), stores_after_first, "no second restore store");
+    let second = m
+        .begin_restore_once()
+        .expect_err("second restore must fail");
+    assert_eq!(
+        hpet.store_trace().len(),
+        stores_after_first,
+        "no second restore store"
+    );
     second
 }
 

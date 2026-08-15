@@ -534,12 +534,16 @@ pub enum OwnerRole {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AdvanceRejected {
     InvalidTransition,
-    StaleEpoch { observed_epoch: u64 },
+    StaleEpoch {
+        observed_epoch: u64,
+    },
     TerminalState {
         state: ApBootState,
         cause: TerminalCause,
     },
-    WrongState { observed: ApBootState },
+    WrongState {
+        observed: ApBootState,
+    },
 }
 
 /// Bounded result of deadline expiry arbitration (the CAS is the decision).
@@ -628,11 +632,7 @@ pub fn classify_advance(
 pub const fn arbitration_reclassification_bound(from: ApBootState, target: ApBootState) -> usize {
     let low = from as u32;
     let high = target as u32;
-    if high > low {
-        (high - low) as usize
-    } else {
-        0
-    }
+    if high > low { (high - low) as usize } else { 0 }
 }
 
 /// Pure one-step deadline arbitration classification. The caller issues the
@@ -656,10 +656,14 @@ pub fn classify_deadline_step(
         return DeadlineStep::StaleEpoch;
     }
     if word.is_terminal() {
-        return DeadlineStep::AlreadyTerminal { state: word.state() };
+        return DeadlineStep::AlreadyTerminal {
+            state: word.state(),
+        };
     }
     if word.state() >= target {
-        return DeadlineStep::TargetWon { observed: word.state() };
+        return DeadlineStep::TargetWon {
+            observed: word.state(),
+        };
     }
     DeadlineStep::IssueCas
 }
@@ -796,7 +800,8 @@ impl ApBootstrapControlR2 {
         // SAFETY: the CAS won; the slot is now Prepared for this epoch and the
         // caller owns the payload memory until it is published.
         unsafe { payload.write_volatile(value) };
-        self.observed_epoch.store(new_epoch.get(), Ordering::Relaxed);
+        self.observed_epoch
+            .store(new_epoch.get(), Ordering::Relaxed);
 
         let published =
             EpochStateWord::pack(new_epoch, ApBootState::Published, TerminalCause::None);
@@ -859,14 +864,16 @@ impl ApBootstrapControlR2 {
                 Ordering::Acquire,
             )
             .map(|_| AdvanceAccepted)
-            .map_err(|observed| classify_advance(
-                EpochStateWord(observed),
-                expected_epoch,
-                predecessor,
-                successor,
-                role,
-            )
-            .unwrap_err())
+            .map_err(|observed| {
+                classify_advance(
+                    EpochStateWord(observed),
+                    expected_epoch,
+                    predecessor,
+                    successor,
+                    role,
+                )
+                .unwrap_err()
+            })
     }
 
     /// AP payload + identity prevalidation, then the two AP-owned CASes
@@ -896,8 +903,13 @@ impl ApBootstrapControlR2 {
         let epoch = AttemptEpoch::new(payload.attempt_epoch)
             .ok_or(AdvanceRejected::StaleEpoch { observed_epoch: 0 })?;
         self.advance_ap(epoch, ApBootState::SipiSent, ApBootState::TrampolineEntered)?;
-        self.observed_epoch.store(payload.attempt_epoch, Ordering::Release);
-        self.advance_ap(epoch, ApBootState::TrampolineEntered, ApBootState::RustEntered)?;
+        self.observed_epoch
+            .store(payload.attempt_epoch, Ordering::Release);
+        self.advance_ap(
+            epoch,
+            ApBootState::TrampolineEntered,
+            ApBootState::RustEntered,
+        )?;
         Ok(epoch)
     }
 
@@ -912,8 +924,7 @@ impl ApBootstrapControlR2 {
     ) -> Result<ApBootState, AdvanceRejected> {
         let current = self.state_word();
         classify_quarantine(current, expected_epoch, observed_active, cause)?;
-        let terminal =
-            EpochStateWord::pack(expected_epoch, ApBootState::Quarantined, cause);
+        let terminal = EpochStateWord::pack(expected_epoch, ApBootState::Quarantined, cause);
         self.word
             .compare_exchange(
                 current.get(),
@@ -922,13 +933,15 @@ impl ApBootstrapControlR2 {
                 Ordering::Acquire,
             )
             .map(|_| ApBootState::Quarantined)
-            .map_err(|observed| classify_quarantine(
-                EpochStateWord(observed),
-                expected_epoch,
-                observed_active,
-                cause,
-            )
-            .unwrap_err())
+            .map_err(|observed| {
+                classify_quarantine(
+                    EpochStateWord(observed),
+                    expected_epoch,
+                    observed_active,
+                    cause,
+                )
+                .unwrap_err()
+            })
     }
 
     /// Linearizable deadline expiry arbitration. The initial load is only a
@@ -1032,7 +1045,9 @@ impl ApBootstrapControlR2 {
                     });
                 }
                 _ => {
-                    return Err(AdvanceRejected::WrongState { observed: word.state() });
+                    return Err(AdvanceRejected::WrongState {
+                        observed: word.state(),
+                    });
                 }
             }
         }

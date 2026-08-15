@@ -216,7 +216,9 @@ impl BootstrapClock {
 /// - both leaves valid but disagree → [`ClockError::InconsistentFrequency`]
 /// - both leaves genuinely absent → [`ClockError::MissingFrequency`] (HPET allowed)
 /// - 0x15 valid wins over 0x16; 0x16 used only when 0x15 is absent
-pub fn select_cpuid_frequency(source: &impl CpuidSource) -> Result<SelectedTscFrequency, ClockError> {
+pub fn select_cpuid_frequency(
+    source: &impl CpuidSource,
+) -> Result<SelectedTscFrequency, ClockError> {
     let basic = source.leaf(0).ok_or(ClockError::MissingTsc)?;
     let tsc = source.leaf(1).ok_or(ClockError::MissingTsc)?;
     if tsc.edx & (1 << 4) == 0 {
