@@ -1,0 +1,98 @@
+# MERGE-MAP — Phase 2 sandbox → kernel (Path A: adapt, do not rewrite)
+
+Step-commit S2. Sources are the sealed `PHASE2_SANDBOX_BASELINE` (see
+`PHASE2-SANDBOX-PROVENANCE.md`). Every non-mechanical adaptation decision is justified
+inline. Per-file adaptation diffs (`diff -u sandbox kernel`) are appended to
+`kernel/logs/phase2/adaptation-diffs/` by S4/S6 as each port lands.
+
+## 1. Platform Model (`veridian-platform-model` @ 9ebc6700944e100526195cfb71a94268105a908d)
+
+Destination: `kernel/src/platform/` (new module tree under the kernel bin crate).
+
+| Sandbox file (lines) | Kernel destination | Adaptation |
+|---|---|---|
+| `src/error.rs` (195) | `kernel/src/platform/error.rs` | mechanical: `crate::` → `crate::platform::` |
+| `src/id.rs` (223) | `kernel/src/platform/id.rs` | mechanical |
+| `src/node.rs` (739) | `kernel/src/platform/node.rs` | mechanical |
+| `src/attributes.rs` (348) | `kernel/src/platform/attributes.rs` | mechanical |
+| `src/graph.rs` (454) | `kernel/src/platform/graph.rs` | mechanical |
+| `src/relation.rs` (412) | `kernel/src/platform/relation.rs` | mechanical |
+| `src/builder.rs` (256) | `kernel/src/platform/builder.rs` | mechanical |
+| `src/canonical.rs` (729) | `kernel/src/platform/canonical.rs` | mechanical; re-export surface becomes `PlatformManifest` (see §4) |
+| `src/device_tree.rs` (418) | `kernel/src/platform/device_tree.rs` | mechanical |
+| `src/interrupt.rs` (233) | `kernel/src/platform/interrupt.rs` | mechanical |
+| `src/memory.rs` (582) | `kernel/src/platform/memory.rs` | mechanical |
+| `src/topology.rs` (91) | `kernel/src/platform/topology.rs` | mechanical |
+| `src/query.rs` (987) | `kernel/src/platform/query.rs` | mechanical |
+| `src/validation.rs` (1248) | `kernel/src/platform/validation.rs` | mechanical |
+| `src/provenance.rs` (134) | `kernel/src/platform/provenance.rs` | mechanical |
+| `src/lib.rs` (87) | `kernel/src/platform/mod.rs` | crate attrs adapted: keep `#![no_std]` semantics (kernel already no_std) and `forbid(unsafe_code)` as **module-level** inner attribute; drop crate-only `#![deny(missing_docs)]` (kernel does not deny missing docs); `pub use` surface preserved verbatim |
+| `src/synthetic/{mod,fixtures,acpi_like,device_tree_like}.rs` | `kernel/tests/r01a-host/src/platform_synth/` | **test-only**: host harness imports by `#[path]`, never compiled into the kernel image (same discipline as existing r01a-host `#[path]` imports) |
+| `tests/*.rs` (21 files) | `kernel/tests/r01a-host/src/platform/` (host test modules, wired into `src/lib.rs`) | imports change from `veridian_platform_model::…` to the local `#[path]`-included modules; **test bodies unchanged** |
+| `crates/platform-fuzz/fuzz_targets/pm4_manifest_fuzz.rs` | `kernel/tests/phase2-fuzz/fuzz/fuzz_targets/platform_manifest_fuzz.rs` | retargeted `use` paths only (C-4 harness) |
+
+Zero external dependencies in the sandbox crate (`[dependencies]` empty) ⇒ the port adds
+**no new packages**; C-6 expectation for S4: root `Cargo.lock` unchanged (kernel already
+depends on `heapless 0.8` — unused here, the model is dependency-free by spec).
+
+## 2. Device Broker (`device-broker-core` @ 143fb827235bb1b897205ffa5b93385bcb2f25f7)
+
+Destination: `kernel/src/platform/broker/` (split of the single-file crate for kernel file
+conventions; **no semantic edits** — split boundaries follow the type groupings).
+
+| Sandbox symbol (lib.rs:line) | Kernel destination | Adaptation |
+|---|---|---|
+| `BrokerError` (:15), `DeviceLifecycle` (:25) | `broker/error.rs`, `broker/lifecycle.rs` | mechanical |
+| `ResourceBundle<N>` (:36), `HardwareSignature` (:58) | `broker/resource.rs` | mechanical |
+| `DropBomb` + `impl Drop` (:94) | `broker/session.rs` | mechanical; Drop-bomb semantics preserved verbatim |
+| typestates `Unprovisioned/Provisioned/Bound/Active/Failed/RevokedState` (:104–114) | `broker/lifecycle.rs` | mechanical |
+| `DriverSession<N,S,D>` (:118) | `broker/session.rs` | mechanical |
+| `DriverRegistry<'a,N,D>` (:148) | `broker/registry.rs` | mechanical |
+| `DeviceBroker<'a>` (:208) | `broker/mod.rs` | mechanical |
+| `dma_domain_types::{DeviceAttachmentGeneration, DeviceAttachmentId, DeviceAttachmentToken, DeviceIdentity, DmaDomainGeneration, DmaDomainId, DmaDomainToken}` (imports :4-9) | `broker/authority.rs` — kernel-native newtypes | **type-level adapter**: ids/tokens/generations are plain typed integers in the sandbox; kernel defines identical-shape types locally. No dma-domain crate port, no behavior |
+| `veridian_virtio_dma_integration::DmaDomainAuthority` (:12) | `broker/authority.rs` — authority enum | **type-level adapter** mirroring sealed Phase 1 `iommu::DmaDomainState` fail-closed semantics (Blocked/ReadOnlyProbe/GuestCandidate deny). No VirtIO port, no hardware paths |
+| `virtio_core::MemoryDomainId` (:13) | `broker/authority.rs` — newtype | type-level only |
+| `veridian_platform_model::device_tree::{…}`, `interrupt::Route` | `crate::platform::…` | the S4 port itself |
+| sandbox `#[cfg(test)]` tests + `tests/` | `kernel/tests/r01a-host/src/broker/` | test bodies unchanged; `MockDriver`/`FailingDriver`/factories remain test-only |
+| `crates/device-broker-fuzz/fuzz_targets/db{1,2,3}_*.rs` | `kernel/tests/phase2-fuzz/fuzz/fuzz_targets/broker_{provisioning,lifecycle,registry}_fuzz.rs` | retargeted `use` paths only (C-4 harnesses) |
+
+C-6 expectation for S6: `Cargo.lock` unchanged (adapter types are local; no new deps).
+
+## 3. Wiring (new code, not a port)
+
+`kernel/src/main.rs` — extend the sealed Phase 1 call graph by **addition**:
+
+```
+main → acpi::madt::parse (:378) → normalize (:397)
+     → r02bi1_freeze_topology (:482/:493)          [unchanged behavior]
+       → model::select_bootstrap_topology (:523)   [unchanged behavior]
+       → NEW: platform::builder from PlatformTopology → PlatformGraph
+              → canonical freeze → PlatformManifest (by value, immutable)
+     → NEW: platform::broker init from manifest + PCI device inventory
+            (ownership established BEFORE user-space launch; fail-closed)
+```
+
+Golden vectors: sealed Phase 1 topology masks `smp1=0x1`, `smp2=0x3`, `smp4=0xf`
+(`s05-spotcheck-markers`). Negative: duplicate APIC ids, malformed MADT entries,
+missing MADT → construction fails closed, kernel keeps Phase 1 behavior.
+
+## 4. `PlatformManifest` naming and immutability contract
+
+The sandbox's canonical snapshot (canonical.rs) is a builder-consumed, deterministic,
+validated canonical form. In the kernel it is exposed as `PlatformManifest`:
+
+- constructed only by `PlatformGraphBuilder` **consuming self by value** at freeze;
+- all fields private; no `&mut` accessors; no setters; no `Default`;
+- typestate proof recorded in `kernel/tests/r01a-host/src/platform/manifest_immutability.rs`
+  (API-surface audit: grep-clean for mutators + compile-time consumption test).
+
+## 5. C-6 register (Cargo.lock drift ledger)
+
+| Step | Declared additions | Observed |
+|---|---|---|
+| S2 | none | (record at commit) |
+| S4 | none expected | TBD |
+| S6 | none expected | TBD |
+| S11 | none expected (libfuzzer-sys `=0.4.13` already pinned in fuzz workspace) | TBD |
+
+Any undeclared root `Cargo.lock` change ⇒ step FAIL (stop, report).
