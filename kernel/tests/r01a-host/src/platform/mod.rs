@@ -74,3 +74,6 @@ pub const SANDBOX_PROVENANCE: &str =
 pub const DEFAULT_MAX_NODES: usize = 512;
 /// Default compile-time relation capacity (see kernel/src/platform/mod.rs).
 pub const DEFAULT_MAX_RELATIONS: usize = 2048;
+
+/// Device broker mirror (production sources by #[path]; sandbox tests mounted as child).
+pub mod broker;

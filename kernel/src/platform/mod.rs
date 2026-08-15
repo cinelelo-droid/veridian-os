@@ -86,3 +86,6 @@ pub const DEFAULT_MAX_NODES: usize = 512;
 
 /// Default compile-time relation capacity used in documentation, examples, and fixtures.
 pub const DEFAULT_MAX_RELATIONS: usize = 2048;
+
+// Phase 2 S6: device broker (sandbox port)
+pub mod broker;

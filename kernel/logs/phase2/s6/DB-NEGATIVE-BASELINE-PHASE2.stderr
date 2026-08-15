@@ -1,0 +1,352 @@
+warning: unexpected `cfg` condition value: `r02b-i3af0e-hpet-temp-enable`
+    --> src/../../../src/arch/x86_64/pre_if_hpet.rs:1083:31
+     |
+1083 | #[cfg(all(target_os = "none", feature = "r02b-i3af0e-hpet-temp-enable"))]
+     |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: expected values for `feature` are: `r01b-runtime-ipc`
+     = help: consider adding `r02b-i3af0e-hpet-temp-enable` as a feature in `Cargo.toml`
+     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+     = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: unexpected `cfg` condition value: `r02b-i3af0e-hpet-temp-enable`
+    --> src/../../../src/arch/x86_64/pre_if_hpet.rs:1193:31
+     |
+1193 | #[cfg(all(target_os = "none", feature = "r02b-i3af0e-hpet-temp-enable"))]
+     |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: expected values for `feature` are: `r01b-runtime-ipc`
+     = help: consider adding `r02b-i3af0e-hpet-temp-enable` as a feature in `Cargo.toml`
+     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-tsc-calibration`
+    --> src/../../../src/arch/x86_64/pre_if_hpet.rs:1393:31
+     |
+1393 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+     |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: expected values for `feature` are: `r01b-runtime-ipc`
+     = help: consider adding `r02b-i3af-hpet-tsc-calibration` as a feature in `Cargo.toml`
+     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-tsc-calibration`
+    --> src/../../../src/arch/x86_64/pre_if_hpet.rs:1528:31
+     |
+1528 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+     |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: expected values for `feature` are: `r01b-runtime-ipc`
+     = help: consider adding `r02b-i3af-hpet-tsc-calibration` as a feature in `Cargo.toml`
+     = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unused import: `PmTimerAddressSpace`
+  --> src/../../../src/arch/x86_64/pre_if_pm_timer.rs:16:44
+   |
+16 |     ACPI_PM_TIMER_FREQUENCY_HZ, FadtError, PmTimerAddressSpace, PmTimerDescriptor, PmTimerWidth,
+   |                                            ^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `crate::mm::address::DIRECT_MAP_OFFSET`
+  --> src/../../../src/arch/x86_64/pre_if_pm_timer.rs:18:5
+   |
+18 | use crate::mm::address::DIRECT_MAP_OFFSET;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-tsc-calibration`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:661:31
+    |
+661 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+    |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-hpet-tsc-calibration` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-tsc-calibration`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:754:31
+    |
+754 | #[cfg(all(target_os = "none", feature = "r02b-i3af-hpet-tsc-calibration"))]
+    |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-hpet-tsc-calibration` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-period-zero`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:537:11
+    |
+537 |     #[cfg(feature = "r02b-i3af-hpet-period-zero")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-hpet-period-zero` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-calculation-overflow`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:542:11
+    |
+542 |     #[cfg(feature = "r02b-i3af-calculation-overflow")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-calculation-overflow` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-frequency-zero`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:547:11
+    |
+547 |     #[cfg(feature = "r02b-i3af-frequency-zero")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-frequency-zero` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-period-zero`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:554:15
+    |
+554 |     #[cfg(not(feature = "r02b-i3af-hpet-period-zero"))]
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-hpet-period-zero` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-target-overflow`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:560:11
+    |
+560 |     #[cfg(feature = "r02b-i3af-hpet-target-overflow")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-hpet-target-overflow` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-calibration-unstable`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:573:11
+    |
+573 |     #[cfg(feature = "r02b-i3af-calibration-unstable")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-calibration-unstable` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-watchdog-expired`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:598:11
+    |
+598 |     #[cfg(feature = "r02b-i3af-watchdog-expired")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-watchdog-expired` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-tsc-nonmonotonic`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:607:11
+    |
+607 |     #[cfg(feature = "r02b-i3af-tsc-nonmonotonic")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-tsc-nonmonotonic` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `r02b-i3af-hpet-backwards`
+   --> src/../../../src/arch/x86_64/tsc_hpet_calibration.rs:622:15
+    |
+622 |         #[cfg(feature = "r02b-i3af-hpet-backwards")]
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: expected values for `feature` are: `r01b-runtime-ipc`
+    = help: consider adding `r02b-i3af-hpet-backwards` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unused variable: `err`
+   --> src/cap/../../../../src/cap/space.rs:692:21
+    |
+692 |                 Err(err) => {
+    |                     ^^^ help: if this is intentional, prefix it with an underscore: `_err`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: unreachable pattern
+   --> src/../../../src/arch/x86_64/hpet_temp_enable.rs:103:19
+    |
+ 97 |                 | (Self::CounterProgressObserved, Self::RestoreWritten)
+    |                   ----------------------------------------------------- matches all the relevant values
+...
+103 |                 | (Self::CounterProgressObserved, Self::RestoreWritten)
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ no value can reach this
+    |
+    = note: `#[warn(unreachable_patterns)]` (part of `#[warn(unused)]`) on by default
+
+warning: value assigned to `seen_count` is never read
+    --> src/../../../src/arch/x86_64/smp_bootstrap_model.rs:1107:26
+     |
+1107 |     let mut seen_count = 0usize;
+     |                          ^^^^^^ this value is reassigned later and never used
+1108 |     seen_apics[0] = bsp_apic;
+1109 |     seen_count = 1;
+     |     -------------- `seen_count` is overwritten here before the previous value is read
+     |
+     = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> src/lib.rs:3077:13
+     |
+3077 |         let mut zero = legacy_fadt_24(0);
+     |             ----^^^^
+     |             |
+     |             help: remove this `mut`
+     |
+     = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: variable does not need to be mutable
+    --> src/lib.rs:3081:13
+     |
+3081 |         let mut io_big = extended_fadt_32(0x1_0000);
+     |             ----^^^^^^
+     |             |
+     |             help: remove this `mut`
+
+warning: value assigned to `apic` is never read
+    --> src/lib.rs:4227:9
+     |
+4227 |         apic[1] = 99;
+     |         ^^^^^^^^^^^^
+     |
+     = help: maybe it is overwritten before being read?
+
+warning: fields `phys_base`, `size_bits`, and `mappings` are never read
+  --> src/cap/../../../../src/cap/space.rs:54:5
+   |
+53 | pub struct FrameObject {
+   |            ----------- fields in this struct
+54 |     phys_base: PhysAddr,
+   |     ^^^^^^^^^
+55 |     size_bits: u8,
+   |     ^^^^^^^^^
+56 |     owner_cspace_root: u64,
+57 |     mappings: [Option<FrameMapping>; MAX_MAPPINGS],
+   |     ^^^^^^^^
+   |
+   = note: `FrameObject` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: methods `phys_base`, `size_bits`, `mappings`, `add_mapping`, `remove_mapping_exact`, and `update_mapping_flags` are never used
+   --> src/cap/../../../../src/cap/space.rs:61:19
+    |
+ 60 | impl FrameObject {
+    | ---------------- methods in this implementation
+ 61 |     pub(crate) fn phys_base(&self) -> PhysAddr {
+    |                   ^^^^^^^^^
+...
+ 65 |     pub(crate) fn size_bits(&self) -> u8 {
+    |                   ^^^^^^^^^
+...
+ 73 |     pub(crate) fn mappings(&self) -> &[Option<FrameMapping>; MAX_MAPPINGS] {
+    |                   ^^^^^^^^
+...
+ 77 |     pub(crate) fn add_mapping(
+    |                   ^^^^^^^^^^^
+...
+ 98 |     pub(crate) fn remove_mapping_exact(&mut self, mapping: FrameMapping) -> bool {
+    |                   ^^^^^^^^^^^^^^^^^^^^
+...
+110 |     pub(crate) fn update_mapping_flags(&mut self, mapping: FrameMapping, new_flags: u64) -> bool {
+    |                   ^^^^^^^^^^^^^^^^^^^^
+
+warning: field `priority` is never read
+   --> src/cap/../../../../src/cap/space.rs:127:5
+    |
+124 | pub(crate) struct TcbObject {
+    |                   --------- field in this struct
+...
+127 |     priority: u8,
+    |     ^^^^^^^^
+    |
+    = note: `TcbObject` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: methods `priority`, `set_priority`, `bind_thread`, and `unbind_thread` are never used
+   --> src/cap/../../../../src/cap/space.rs:132:19
+    |
+131 | impl TcbObject {
+    | -------------- methods in this implementation
+132 |     pub(crate) fn priority(&self) -> u8 {
+    |                   ^^^^^^^^
+...
+136 |     pub(crate) fn set_priority(&mut self, priority: u8) {
+    |                   ^^^^^^^^^^^^
+...
+144 |     pub(crate) fn bind_thread(&mut self, idx: usize) {
+    |                   ^^^^^^^^^^^
+...
+148 |     pub(crate) fn unbind_thread(&mut self) {
+    |                   ^^^^^^^^^^^^^
+
+warning: methods `tcb_mut` and `remove_thread_from_ipc_queues` are never used
+    --> src/cap/../../../../src/cap/space.rs:253:8
+     |
+ 165 | impl CapabilitySpace {
+     | -------------------- methods in this implementation
+...
+ 253 |     fn tcb_mut(&mut self, id: u64) -> Option<&mut TcbObject> {
+     |        ^^^^^^^
+...
+1170 |     fn remove_thread_from_ipc_queues(&mut self, thread_idx: usize) {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `remove_thread_from_ipc_queues` is never used
+    --> src/cap/../../../../src/cap/space.rs:1210:15
+     |
+1210 | pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
+     |               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `with_tcb_object_mut` is never used
+    --> src/cap/../../../../src/cap/space.rs:1287:15
+     |
+1287 | pub(crate) fn with_tcb_object_mut<F, R>(tcb_id: u64, f: F) -> Option<R>
+     |               ^^^^^^^^^^^^^^^^^^^
+
+warning: constant `REG_GENERAL_CAPABILITIES` is never used
+  --> src/../../../src/arch/x86_64/pre_if_hpet.rs:24:7
+   |
+24 | const REG_GENERAL_CAPABILITIES: u64 = 0x00;
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `REG_GENERAL_CONFIGURATION` is never used
+  --> src/../../../src/arch/x86_64/pre_if_hpet.rs:25:7
+   |
+25 | const REG_GENERAL_CONFIGURATION: u64 = 0x10;
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: constant `REG_MAIN_COUNTER` is never used
+  --> src/../../../src/arch/x86_64/pre_if_hpet.rs:26:7
+   |
+26 | const REG_MAIN_COUNTER: u64 = 0xF0;
+   |       ^^^^^^^^^^^^^^^^
+
+warning: `r01a-host-invariants` (lib test) generated 33 warnings (run `cargo fix --lib -p r01a-host-invariants --tests` to apply 5 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.53s
+     Running unittests src/lib.rs (p2-s6-host/debug/build/r01a-host-invariants/4684e3196545ebeb/out/r01a_host_invariants-4684e3196545ebeb)
+
+running 1 test
+test phase2_tests::broker_negative_baseline::dropping_unrevoked_session_panics ... FAILED
+
+failures:
+
+---- phase2_tests::broker_negative_baseline::dropping_unrevoked_session_panics stdout ----
+
+thread 'phase2_tests::broker_negative_baseline::dropping_unrevoked_session_panics' (33908) panicked at src/platform/broker/../../../../../src/platform/broker/session.rs:41:13:
+DriverSession dropped without being revoked by the broker (lifecycle leak)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    phase2_tests::broker_negative_baseline::dropping_unrevoked_session_panics
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 502 filtered out; finished in 0.00s
+
+error: test failed, to rerun pass `--lib`
