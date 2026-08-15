@@ -125,6 +125,22 @@ impl BuddyAllocator {
     /// Scans the memory map for usable regions and adds them to the
     /// appropriate free lists, creating the largest possible blocks.
     pub fn init(&mut self, memory_map: &veridian_shared::boot_info::MemoryMap) {
+        self.init_with_reservations(memory_map, &[]);
+    }
+
+    /// Initialize free lists, excluding the kernel image AND any extra
+    /// reserved physical ranges (the bootloader-allocated boot stack).
+    ///
+    /// Phase 2 fix (S7 root-cause): UEFI may report the boot-stack pages as
+    /// Usable (observed: stack 0xc1e5000-0xc225000 vs Usable region ending
+    /// 0xc1ee000), so PMM previously handed those frames to the VMM for page
+    /// tables; deep boot-stack usage then clobbered live PTEs. The stack range
+    /// is now reserved explicitly.
+    pub fn init_with_reservations(
+        &mut self,
+        memory_map: &veridian_shared::boot_info::MemoryMap,
+        extra_reserved: &[(u64, u64)],
+    ) {
         #[cfg(target_arch = "x86_64")]
         {
             let mut num_colors = 1;
@@ -207,7 +223,15 @@ impl BuddyAllocator {
                 continue;
             }
 
-            // Exclude the kernel's physical memory region if it overlaps
+            let mut ranges = [(kernel_start_phys, kernel_end_phys); 4];
+            let mut range_count = 1usize;
+            for (res_start, res_end) in extra_reserved {
+                if range_count < ranges.len() {
+                    ranges[range_count] = (*res_start, *res_end);
+                    range_count += 1;
+                }
+            }
+            // Exclude the kernel physical memory region if it overlaps
             if start < kernel_end_phys && end > kernel_start_phys {
                 if start < kernel_start_phys && end > kernel_end_phys {
                     let first_start = start;
@@ -235,6 +259,26 @@ impl BuddyAllocator {
                 }
             }
 
+            for i in 0..range_count {
+                let (res_start, res_end) = ranges[i];
+                if start < res_end && end > res_start {
+                    if start >= res_start && end <= res_end {
+                        start = end; // fully reserved; nothing to add
+                    } else if start < res_start && end > res_end {
+                        let num_frames = ((res_start - start) / PAGE_SIZE) as usize;
+                        self.total_frames += num_frames;
+                        self.add_region(start, res_start);
+                        start = res_end;
+                    } else if end > res_end {
+                        start = res_end;
+                    } else {
+                        end = res_start;
+                    }
+                }
+            }
+            if start >= end {
+                continue;
+            }
             let num_frames = ((end - start) / PAGE_SIZE) as usize;
             self.total_frames += num_frames;
 

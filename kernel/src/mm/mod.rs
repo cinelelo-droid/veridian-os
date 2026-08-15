@@ -65,7 +65,12 @@ pub fn init(boot_info: &'static BootInfo) {
     // (first 4 GiB mapped by bootloader)
     {
         let mut pmm = pmm::PMM.lock();
-        pmm.init(&boot_info.memory_map);
+        // Phase 2 fix (S7): reserve the bootloader-allocated boot stack;
+        // UEFI may report it Usable, and PMM must never hand those frames out.
+        let stack_top = boot_info.kernel_stack_top;
+        let stack_size = boot_info.kernel_stack_size;
+        let stack_base = stack_top.saturating_sub(stack_size);
+        pmm.init_with_reservations(&boot_info.memory_map, &[(stack_base, stack_top)]);
         crate::kprintln!(
             "[KERN] PMM: {} frames available ({} MiB usable)",
             pmm.free_frames(),

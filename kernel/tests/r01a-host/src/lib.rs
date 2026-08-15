@@ -153,6 +153,8 @@ pub mod acpi {
     #[path = "../../../../src/acpi/hpet.rs"]
     pub mod hpet;
     pub use crate::fadt;
+    // Phase 2 S7: satisfy wiring.rs crate::acpi::madt path in this harness.
+    pub use crate::madt;
 }
 
 #[path = "../../../src/arch/x86_64/pre_if_hpet.rs"]

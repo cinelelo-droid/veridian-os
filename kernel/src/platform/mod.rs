@@ -89,3 +89,7 @@ pub const DEFAULT_MAX_RELATIONS: usize = 2048;
 
 // Phase 2 S6: device broker (sandbox port)
 pub mod broker;
+
+// Phase 2 S7: real ACPI/MADT wiring (new code, MERGE-MAP M3/M7).
+#[cfg(feature = "r02b-i1-logical-topology")]
+pub mod wiring;

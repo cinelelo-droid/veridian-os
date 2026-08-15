@@ -1,0 +1,183 @@
+//! Phase 2 wiring: real ACPI/MADT -> PlatformGraphBuilder -> PlatformManifest
+//! (PLAN-PHASE2-IMPL S7 / MERGE-MAP M7; new code, not a sandbox port — the
+//! construction sequence mirrors the sandbox `synthetic::acpi_like` adapter,
+//! fed with real `acpi::madt::PlatformTopology` data instead of fixtures).
+//!
+//! Fail-closed: any rejection returns `Err` and installs NO state — the kernel
+//! continues with the sealed Phase 1 behavior. No heap, fixed capacities,
+//! `forbid(unsafe_code)` (module root).
+
+use crate::acpi::madt::{ApicInterface, CpuAvailability, CpuDescriptor, PlatformTopology};
+use crate::platform::PlatformManifest;
+use crate::platform::attributes::{
+    ArchitectureClass, DeviceCapabilities, EnabledState, InterruptDomainClass,
+};
+use crate::platform::broker::PlatformManifest as BrokerManifest;
+use crate::platform::builder::PlatformGraphBuilder;
+use crate::platform::canonical::CanonicalSnapshot;
+use crate::platform::device_tree::{DeviceTree, DeviceType, PlatformDevice};
+use crate::platform::error::Result;
+use crate::platform::interrupt::InterruptSource;
+use crate::platform::node::{CpuNode, InterruptDomainNode, PlatformNode};
+use crate::platform::provenance::{FirmwareSource, Provenance};
+
+/// Manifest capacity: 64 MADT CPUs + interrupt domains + slack.
+pub const PHASE2_MAX_NODES: usize = 80;
+/// Relation capacity (MADT wiring is sparse; slack for later phases).
+pub const PHASE2_MAX_RELATIONS: usize = 80;
+
+/// Frozen Phase 2 platform state installed exactly once at boot.
+pub struct Phase2PlatformState {
+    /// Immutable canonical manifest (see manifest_immutability proof, S5).
+    pub manifest: PlatformManifest<PHASE2_MAX_NODES, PHASE2_MAX_RELATIONS>,
+    /// Device inventory handed to the DeviceBroker (S8: ownership before
+    /// user-space).
+    pub device_tree: BrokerManifest,
+    /// apic ids of the manifest CPU nodes, in canonical order (diagnostics).
+    pub cpu_apic_ids: [u32; 64],
+    /// Total CPU nodes described by the MADT (enabled + disabled).
+    pub cpu_count: usize,
+    /// Whether each canonical CPU slot is enabled (mask bits).
+    pub cpu_enabled: [bool; 64],
+}
+
+impl Phase2PlatformState {
+    /// Online mask derived from ENABLED CPU nodes (logical-index bits) —
+    /// golden-vector semantics: smp=1 -> 0x1, smp=2 -> 0x3, smp=4 -> 0xf.
+    pub fn online_mask(&self) -> u64 {
+        let mut mask = 0u64;
+        for i in 0..self.cpu_count.min(64) {
+            if self.cpu_enabled[i] {
+                mask |= 1u64 << i;
+            }
+        }
+        mask
+    }
+}
+
+fn real_madt_provenance(source_object: u64) -> Provenance {
+    Provenance {
+        source: FirmwareSource::Acpi,
+        source_instance: 0,
+        source_object,
+    }
+}
+
+/// Build the platform graph from real MADT topology and freeze it into the
+/// immutable manifest + broker device tree.
+///
+/// Golden vector contract (S7 tests): for QEMU q35 smp=1/2/4 the manifest
+/// carries exactly the apic id set {0} / {0,1} / {0,1,2,3} with BSP apic 0,
+/// and `online_mask()` equals the sealed Phase 1 masks 0x1 / 0x3 / 0xf.
+pub fn freeze_from_madt(topology: &PlatformTopology) -> Result<Phase2PlatformState> {
+    if topology.cpus.is_empty() {
+        return Err(crate::platform::error::PlatformError::InvalidProperty);
+    }
+
+    let mut b = PlatformGraphBuilder::<PHASE2_MAX_NODES, PHASE2_MAX_RELATIONS>::try_new(
+        crate::platform::GraphId::new(1),
+    )?;
+
+    let mut cpu_apic_ids = [0u32; 64];
+    let mut cpu_enabled = [false; 64];
+    let mut cpu_count = 0usize;
+    let mut bsp_count = 0usize;
+
+    for (index, cpu) in topology.cpus.iter().enumerate() {
+        // Real-MADT constraint: apic ids are unique hardware identities.
+        // Duplicate ids describe a malformed table (negative vector).
+        if cpu_apic_ids[..cpu_count.min(64)].contains(&cpu.apic_id) {
+            return Err(crate::platform::error::PlatformError::DuplicateNode);
+        }
+        let CpuDescriptor {
+            firmware_uid,
+            apic_id,
+            availability,
+            is_bsp,
+            ..
+        } = *cpu;
+
+        let enabled = match availability {
+            CpuAvailability::Enabled | CpuAvailability::OnlineCapable => EnabledState::Enabled,
+            CpuAvailability::Disabled | CpuAvailability::Inconsistent => EnabledState::Disabled,
+        };
+        if is_bsp {
+            bsp_count += 1;
+        }
+        if cpu_count < cpu_apic_ids.len() {
+            cpu_apic_ids[cpu_count] = apic_id;
+            cpu_enabled[cpu_count] = matches!(enabled, EnabledState::Enabled);
+        }
+        cpu_count += 1;
+
+        // source_object: firmware uid of the MADT entry (opaque, stable).
+        let provenance = real_madt_provenance(firmware_uid as u64);
+        b.add_node(PlatformNode::Cpu(CpuNode::new(
+            index as u32,
+            apic_id as u64,
+            enabled,
+            is_bsp,
+            ArchitectureClass::X86_64,
+            provenance,
+        )))?;
+    }
+
+    if bsp_count != 1 {
+        return Err(crate::platform::error::PlatformError::InvalidProperty);
+    }
+
+    // Interrupt domains: one per IOAPIC (global system interrupts).
+    let mut device_tree = DeviceTree::<512>::new();
+    for ioapic in topology.io_apics.iter() {
+        b.add_node(PlatformNode::InterruptDomain(InterruptDomainNode {
+            domain_id: ioapic.gsi_base,
+            class: InterruptDomainClass::Global,
+            supports_edge: true,
+            supports_level: true,
+            supports_active_high: true,
+            supports_active_low: true,
+            msi_capable: false,
+            provenance: real_madt_provenance(ioapic.id as u64),
+        }))?;
+        // The broker owns the interrupt controller hardware itself.
+        device_tree.register_device(PlatformDevice::new(
+            crate::platform::device_tree::DeviceId::platform(0, ioapic.gsi_base as u64),
+            DeviceType::Generic(0x1), // documented tag: interrupt controller
+            DeviceCapabilities::from_bits(DeviceCapabilities::INTERRUPT),
+            InterruptSource::LegacyIsaLine { line: 0 },
+        ))?;
+    }
+
+    b.validate_structural()?;
+    let graph = b.finalize()?;
+    let manifest = CanonicalSnapshot::from_graph(&graph)?;
+
+    Ok(Phase2PlatformState {
+        manifest,
+        device_tree,
+        cpu_apic_ids,
+        cpu_count,
+        cpu_enabled,
+    })
+}
+
+// The unused-interface warning for ApicInterface is intentional: interface
+// kind (xAPIC/x2APIC) is part of the descriptor we read but carries no
+// platform-model semantics yet; it is recorded for the next phase.
+#[allow(unused_imports)]
+use ApicInterface as _ApicInterfaceKindRecorded;
+
+/// Boot-time Phase 2 state (installed exactly once by the S7 boot hook,
+/// consumed by the DeviceBroker at S8 init — ownership established before
+/// user-space). `spin::Mutex` (kernel dependency) — safe code only.
+pub static PHASE2_STATE: spin::Mutex<Option<Phase2PlatformState>> = spin::Mutex::new(None);
+
+/// Install the frozen state; returns false if state already existed.
+pub fn install(state: Phase2PlatformState) -> bool {
+    let mut guard = PHASE2_STATE.lock();
+    if guard.is_some() {
+        return false;
+    }
+    *guard = Some(state);
+    true
+}

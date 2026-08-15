@@ -77,3 +77,7 @@ pub const DEFAULT_MAX_RELATIONS: usize = 2048;
 
 /// Device broker mirror (production sources by #[path]; sandbox tests mounted as child).
 pub mod broker;
+
+/// Phase 2 S7: real-MADT wiring (production sources by #[path]).
+#[path = "../../../../src/platform/wiring.rs"]
+pub mod wiring;
