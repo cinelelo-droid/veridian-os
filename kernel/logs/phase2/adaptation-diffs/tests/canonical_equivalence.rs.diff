@@ -1,0 +1,38 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/tests/canonical_equivalence.rs	2026-07-15 13:35:59.468555400 +0100
++++ kernel/tests/r01a-host/src/pm_tests/canonical_equivalence.rs	2026-08-15 16:50:36.086330300 +0100
+@@ -1,19 +1,19 @@
+ //! Positive canonicalization evidence: order-, GraphId-, capacity- and
+ //! provenance-independent complete snapshots.
+ 
+-use veridian_platform_model::attributes::{
++use crate::platform::attributes::{
+     ArchitectureClass, BusClass, DeviceCapabilities, DeviceClass, DeviceLocator, EnabledState,
+     InterruptDomainClass, MemoryAttributes, MemoryKind,
+ };
+-use veridian_platform_model::canonical::CanonicalSnapshot;
+-use veridian_platform_model::node::{
++use crate::platform::canonical::CanonicalSnapshot;
++use crate::platform::node::{
+     BusNode, CpuNode, DeviceNode, FirmwareNode, InterruptDomainNode, IommuUnitNode,
+     MemoryRegionNode, NumaNode, PlatformNode, TimerSourceNode,
+ };
+-use veridian_platform_model::provenance::{FirmwareSource, Provenance};
+-use veridian_platform_model::relation::{Relation, RelationKind};
+-use veridian_platform_model::synthetic::{acpi_like, device_tree_like};
+-use veridian_platform_model::{GraphId, PlatformGraphBuilder};
++use crate::platform::provenance::{FirmwareSource, Provenance};
++use crate::platform::relation::{Relation, RelationKind};
++use crate::platform::synthetic::{acpi_like, device_tree_like};
++use crate::platform::{GraphId, PlatformGraphBuilder};
+ 
+ #[test]
+ fn acpi_like_and_dt_like_produce_identical_canonical_snapshot() {
+@@ -52,7 +52,7 @@
+     graph_id: u32,
+     node_order: &str,
+     rel_order: &str,
+-) -> veridian_platform_model::PlatformGraph<16, 32> {
++) -> crate::platform::PlatformGraph<16, 32> {
+     let mut b = PlatformGraphBuilder::<16, 32>::try_new(GraphId::new(graph_id)).unwrap();
+     let p = Provenance::synthetic(1, graph_id as u64);
+ 

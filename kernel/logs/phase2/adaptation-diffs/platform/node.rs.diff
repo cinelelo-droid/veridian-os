@@ -1,0 +1,43 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/src/node.rs	2026-07-15 14:14:34.762390400 +0100
++++ kernel/src/platform/node.rs	2026-08-15 16:48:12.197045900 +0100
+@@ -3,11 +3,11 @@
+ //! All nodes are `Copy + Clone + Eq + PartialEq`.
+ //! No heap, no trait objects, no dynamic strings.
+ 
+-use crate::attributes::{
++use crate::platform::attributes::{
+     ArchitectureClass, BusClass, DeviceCapabilities, DeviceClass, DeviceLocator, EnabledState,
+     InterruptDomainClass, MemoryAttributes, MemoryKind,
+ };
+-use crate::provenance::{FirmwareSource, Provenance};
++use crate::platform::provenance::{FirmwareSource, Provenance};
+ use core::fmt;
+ 
+ /// Classification of platform node types.
+@@ -186,7 +186,7 @@
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub struct FirmwareNode {
+     /// Firmware source kind that produced this object.
+-    pub source: crate::provenance::FirmwareSource,
++    pub source: crate::platform::provenance::FirmwareSource,
+     /// Instance discriminator for multiple sources of the same kind.
+     pub source_instance: u32,
+     /// Opaque object id from the source (table index, phandle, …).
+@@ -596,7 +596,7 @@
+     /// Firmware key: source identity triple (not diagnostic provenance).
+     Firmware {
+         /// Firmware source kind.
+-        source: crate::provenance::FirmwareSource,
++        source: crate::platform::provenance::FirmwareSource,
+         /// Source instance.
+         source_instance: u32,
+         /// Source object id.
+@@ -702,7 +702,7 @@
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+-    use crate::provenance::Provenance;
++    use crate::platform::provenance::Provenance;
+ 
+     #[test]
+     fn nodes_are_copy_and_eq() {

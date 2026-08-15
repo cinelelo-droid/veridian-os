@@ -1,0 +1,40 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/tests/public_api.rs	2026-07-15 13:35:59.500291500 +0100
++++ kernel/tests/r01a-host/src/pm_tests/public_api.rs	2026-08-15 16:51:24.832310500 +0100
+@@ -1,13 +1,13 @@
+ //! Public API surface tests (ensure we don't accidentally export too much).
+ 
+-use veridian_platform_model as m;
+-use veridian_platform_model::attributes::{
++use crate::platform as m;
++use crate::platform::attributes::{
+     ArchitectureClass, BusClass, DeviceCapabilities, DeviceClass, DeviceLocator, EnabledState,
+ };
+-use veridian_platform_model::node::{BusNode, CpuNode, DeviceNode, PlatformNode};
+-use veridian_platform_model::provenance::Provenance;
+-use veridian_platform_model::relation::{Relation, RelationKind};
+-use veridian_platform_model::{
++use crate::platform::node::{BusNode, CpuNode, DeviceNode, PlatformNode};
++use crate::platform::provenance::Provenance;
++use crate::platform::relation::{Relation, RelationKind};
++use crate::platform::{
+     FinalizedGraphView, GraphId, NodeId, NodeIter, PlatformError, PlatformGraphBuilder,
+     RelationIter,
+ };
+@@ -41,7 +41,7 @@
+         .unwrap();
+     let numa = b
+         .add_node(PlatformNode::Numa(
+-            veridian_platform_model::node::NumaNode {
++            crate::platform::node::NumaNode {
+                 domain_id: 0,
+                 enabled: EnabledState::Enabled,
+                 provenance: p,
+@@ -71,7 +71,7 @@
+         .unwrap();
+     let iommu = b
+         .add_node(PlatformNode::Iommu(
+-            veridian_platform_model::node::IommuUnitNode {
++            crate::platform::node::IommuUnitNode {
+                 unit_id: 0,
+                 input_address_width: 48,
+                 output_address_width: 48,

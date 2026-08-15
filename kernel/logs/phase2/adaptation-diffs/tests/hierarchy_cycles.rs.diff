@@ -1,0 +1,21 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/tests/hierarchy_cycles.rs	2026-07-15 13:35:59.483653000 +0100
++++ kernel/tests/r01a-host/src/pm_tests/hierarchy_cycles.rs	2026-08-15 16:50:36.181127600 +0100
+@@ -11,13 +11,13 @@
+ //! - atomicity: detection does not mutate counts or state
+ //! - no silent truncation of children or depth
+ 
+-use veridian_platform_model::attributes::{
++use crate::platform::attributes::{
+     ArchitectureClass, BusClass, DeviceCapabilities, DeviceClass, DeviceLocator, EnabledState,
+ };
+-use veridian_platform_model::node::{BusNode, CpuNode, DeviceNode, NumaNode};
+-use veridian_platform_model::provenance::Provenance;
+-use veridian_platform_model::relation::{Relation, RelationKind};
+-use veridian_platform_model::{GraphId, PlatformError, PlatformGraphBuilder, PlatformNode};
++use crate::platform::node::{BusNode, CpuNode, DeviceNode, NumaNode};
++use crate::platform::provenance::Provenance;
++use crate::platform::relation::{Relation, RelationKind};
++use crate::platform::{GraphId, PlatformError, PlatformGraphBuilder, PlatformNode};
+ 
+ fn syn(instance: u32) -> Provenance {
+     Provenance::synthetic(instance, 0)

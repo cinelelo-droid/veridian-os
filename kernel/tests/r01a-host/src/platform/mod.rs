@@ -1,0 +1,76 @@
+//! Host-test mirror of the kernel Platform Model port (Phase 2, S4).
+//!
+//! Includes the PRODUCTION kernel sources by `#[path]` (same discipline as the
+//! existing cap/acpi includes in this harness) so host tests exercise the exact
+//! code compiled into the kernel image. The kernel module root
+//! (`kernel/src/platform/mod.rs`) keeps `#![forbid(unsafe_code)]`; that
+//! attribute is restated here so the constraint binds in this compilation too.
+//!
+//! The sandbox `synthetic` adapters are test-only and therefore live HERE (not
+//! in the kernel image): `synthetic/` below is the sed-adapted copy of the
+//! sealed sandbox `src/synthetic/` @ 9ebc6700944e100526195cfb71a94268105a908d.
+
+#![forbid(unsafe_code)]
+#![allow(dead_code)]
+
+#[path = "../../../../src/platform/attributes.rs"]
+pub mod attributes;
+#[path = "../../../../src/platform/builder.rs"]
+pub mod builder;
+#[path = "../../../../src/platform/canonical.rs"]
+pub mod canonical;
+#[path = "../../../../src/platform/device_tree.rs"]
+pub mod device_tree;
+#[path = "../../../../src/platform/error.rs"]
+pub mod error;
+#[path = "../../../../src/platform/graph.rs"]
+pub mod graph;
+#[path = "../../../../src/platform/id.rs"]
+pub mod id;
+#[path = "../../../../src/platform/interrupt.rs"]
+pub mod interrupt;
+#[path = "../../../../src/platform/memory.rs"]
+pub mod memory;
+#[path = "../../../../src/platform/node.rs"]
+pub mod node;
+#[path = "../../../../src/platform/provenance.rs"]
+pub mod provenance;
+#[path = "../../../../src/platform/query.rs"]
+pub mod query;
+#[path = "../../../../src/platform/relation.rs"]
+pub mod relation;
+#[path = "../../../../src/platform/topology.rs"]
+pub mod topology;
+#[path = "../../../../src/platform/validation.rs"]
+pub mod validation;
+/// Sandbox synthetic adapters (test-only; not part of the kernel image).
+pub mod synthetic;
+
+// Re-export surface identical to kernel/src/platform/mod.rs
+pub use builder::PlatformGraphBuilder;
+pub use canonical::{CanonicalNode, CanonicalRelation, CanonicalRelationKind, CanonicalSnapshot};
+pub use device_tree::{
+    DeviceId, DeviceScope, DeviceTree, DeviceType, IommuUnit, IommuUnitId, PlatformDevice,
+};
+pub use error::{PlatformError, Result};
+pub use graph::{NodeIter, PlatformGraph, RelationIter};
+pub use id::{node_capacity_is_representable, GraphId, NodeId, MAX_REPRESENTABLE_NODE_SLOTS};
+pub use interrupt::{InterruptRouter, InterruptSource, PciBdf, Route, Vector};
+pub use node::{NodeKind, PlatformNode, SemanticKey, SemanticNode};
+pub use provenance::{FirmwareSource, Provenance};
+pub use query::FinalizedGraphView;
+pub use relation::{Relation, RelationKind};
+pub use topology::{CpuTopology, LogicalProcessor};
+
+/// See kernel/src/platform/mod.rs (same alias).
+pub type PlatformManifest<const MAX_NODES: usize, const MAX_RELATIONS: usize> =
+    CanonicalSnapshot<MAX_NODES, MAX_RELATIONS>;
+
+/// Same values as kernel/src/platform/mod.rs ( consts live in the kernel module
+/// root, which is not itself path-included here).
+pub const SANDBOX_PROVENANCE: &str =
+    "veridian-platform-model@9ebc6700944e100526195cfb71a94268105a908d";
+/// Default compile-time node capacity (see kernel/src/platform/mod.rs).
+pub const DEFAULT_MAX_NODES: usize = 512;
+/// Default compile-time relation capacity (see kernel/src/platform/mod.rs).
+pub const DEFAULT_MAX_RELATIONS: usize = 2048;

@@ -19,9 +19,11 @@ mod ipc;
 mod loader;
 mod mm;
 mod object;
+// Phase 2: platform model + device broker (PLAN-PHASE2-IMPL S4/S6)
 mod panic;
 #[cfg(feature = "pci")]
 mod pci;
+mod platform;
 mod sched;
 mod serial;
 mod syscall;

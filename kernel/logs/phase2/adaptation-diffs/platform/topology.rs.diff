@@ -1,0 +1,11 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/src/topology.rs	2026-08-03 12:13:43.032210100 +0100
++++ kernel/src/platform/topology.rs	2026-08-15 16:48:12.208161400 +0100
+@@ -4,7 +4,7 @@
+ //! other hardware mechanisms. It records only the logical processor identities
+ //! that the active platform description permits policy to target.
+ 
+-use crate::error::{PlatformError, Result};
++use crate::platform::error::{PlatformError, Result};
+ 
+ /// A stable logical-processor identity used by platform policy.
+ ///

@@ -5041,3 +5041,7 @@ mod r02bi3ar2_model {
         assert_eq!(ctl.published_epoch(), epoch);
     }
 }
+
+// Phase 2 S4: platform model mirror + sandbox test suite (see src/platform/mod.rs, src/pm_tests.rs)
+pub mod platform;
+pub mod pm_tests;

@@ -1,0 +1,39 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/src/relation.rs	2026-07-15 14:13:49.302556900 +0100
++++ kernel/src/platform/relation.rs	2026-08-15 16:48:12.205160400 +0100
+@@ -4,8 +4,8 @@
+ //! both in node fields and in relations unless performance demands it
+ //! (not the case in P0/P1).
+ 
+-use crate::id::NodeId;
+-use crate::node::NodeKind;
++use crate::platform::id::NodeId;
++use crate::platform::node::NodeKind;
+ use core::fmt;
+ 
+ /// Kinds of relations in the platform graph.
+@@ -353,7 +353,7 @@
+ 
+     #[test]
+     fn self_edge_detection() {
+-        let id = crate::id::NodeId::new(crate::GraphId::new(0), 1, 1);
++        let id = crate::platform::id::NodeId::new(crate::platform::GraphId::new(0), 1, 1);
+         let r = Relation::new(RelationKind::AliasOf, id, id);
+         assert!(r.is_self_edge());
+     }
+@@ -375,11 +375,11 @@
+ 
+     #[test]
+     fn hierarchical_edge_normalizes_directions() {
+-        let g = crate::GraphId::new(1);
+-        let p = crate::id::NodeId::new(g, 0, 1);
+-        let c = crate::id::NodeId::new(g, 1, 1);
+-        let bus = crate::id::NodeId::new(g, 2, 1);
+-        let dev = crate::id::NodeId::new(g, 3, 1);
++        let g = crate::platform::GraphId::new(1);
++        let p = crate::platform::id::NodeId::new(g, 0, 1);
++        let c = crate::platform::id::NodeId::new(g, 1, 1);
++        let bus = crate::platform::id::NodeId::new(g, 2, 1);
++        let dev = crate::platform::id::NodeId::new(g, 3, 1);
+ 
+         // Contains: source parent -> target child
+         let r1 = Relation::new(RelationKind::Contains, p, c);

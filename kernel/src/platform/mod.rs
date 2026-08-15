@@ -1,0 +1,88 @@
+//! # Platform Model (kernel port)
+//!
+//! Canonical, architecture-independent Platform Model for VeridianOS.
+//!
+//! Ported by adaptation (Path A) from the sealed sandbox crate
+//! `veridian-platform-model` @ 9ebc6700944e100526195cfb71a94268105a908d
+//! (PHASE2_SANDBOX_BASELINE). Per-file adaptation diffs live in
+//! `kernel/logs/phase2/adaptation-diffs/`.
+//!
+//! ## Key properties (non-negotiable, preserved from the sandbox)
+//!
+//! - `#![forbid(unsafe_code)]` at this module root (kernel crate is no_std)
+//! - Zero heap usage in production
+//! - Fixed capacity at compile time
+//! - Fully deterministic canonicalization
+//! - Explicit error types, no panics on normal paths
+//! - Portable identifiers (no `usize` in public data model)
+//! - Typed handles (`NodeId`) with generation for stale detection
+//!
+//! The model is independent of ACPI, Device Tree, PCI, APIC/GIC, etc.
+//! Adapters feed it. The sandbox `synthetic` adapters are test-only and are
+//! NOT part of the kernel image (host harness mirrors them via `#[path]`).
+
+#![forbid(unsafe_code)]
+
+/// Capability bitflags and local property types (architecture class, device capabilities).
+pub mod attributes;
+/// Incremental construction of a validated [`PlatformGraph`].
+pub mod builder;
+/// Deterministic canonical snapshot of a finalized graph (semantic form, stable order).
+pub mod canonical;
+/// Strongly typed devices, IOMMU scopes, and the bounded static device tree.
+pub mod device_tree;
+/// Explicit error types for construction, validation, and query failures.
+pub mod error;
+/// Fixed-capacity platform graph storage and ownership of [`NodeId`]s.
+pub mod graph;
+/// Portable identifiers: [`GraphId`], [`NodeId`], and representable capacity bounds.
+pub mod id;
+/// Strongly typed interrupt sources, routes, and the bounded interrupt router.
+pub mod interrupt;
+mod memory;
+/// Typed platform nodes (CPU, memory, device, interrupt controller) and semantic keys.
+pub mod node;
+/// Provenance metadata attached to nodes (firmware source, not part of semantic form).
+pub mod provenance;
+/// Read-only query view over a finalized graph.
+pub mod query;
+/// Typed relations between nodes and the compatibility matrix.
+pub mod relation;
+/// Fixed-capacity logical processor topology used by platform routing policy.
+pub mod topology;
+/// Structural validation, cycles, cardinality, memory overlap, and local properties.
+pub mod validation;
+
+// Re-exports for the public API (keep deliberately small)
+pub use builder::PlatformGraphBuilder;
+pub use canonical::{CanonicalNode, CanonicalRelation, CanonicalRelationKind, CanonicalSnapshot};
+pub use device_tree::{
+    DeviceId, DeviceScope, DeviceTree, DeviceType, IommuUnit, IommuUnitId, PlatformDevice,
+};
+pub use error::{PlatformError, Result};
+pub use graph::{NodeIter, PlatformGraph, RelationIter};
+pub use id::{GraphId, MAX_REPRESENTABLE_NODE_SLOTS, NodeId, node_capacity_is_representable};
+pub use interrupt::{InterruptRouter, InterruptSource, PciBdf, Route, Vector};
+pub use node::NodeKind;
+pub use node::PlatformNode;
+pub use node::SemanticKey;
+pub use node::SemanticNode;
+pub use provenance::{FirmwareSource, Provenance};
+pub use query::FinalizedGraphView;
+pub use relation::{Relation, RelationKind};
+pub use topology::{CpuTopology, LogicalProcessor};
+
+/// Kernel-facing alias: the deterministic, immutable canonical form produced by
+/// consuming a finalized [`PlatformGraphBuilder`]. Phase 2 manifest type.
+pub type PlatformManifest<const MAX_NODES: usize, const MAX_RELATIONS: usize> =
+    CanonicalSnapshot<MAX_NODES, MAX_RELATIONS>;
+
+/// Sandbox provenance for diagnostics (not part of model identity).
+pub const SANDBOX_PROVENANCE: &str =
+    "veridian-platform-model@9ebc6700944e100526195cfb71a94268105a908d";
+
+/// Default compile-time node capacity used in documentation, examples, and fixtures.
+pub const DEFAULT_MAX_NODES: usize = 512;
+
+/// Default compile-time relation capacity used in documentation, examples, and fixtures.
+pub const DEFAULT_MAX_RELATIONS: usize = 2048;

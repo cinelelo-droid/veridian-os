@@ -1,0 +1,73 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/tests/query_api.rs	2026-07-15 13:35:59.506831300 +0100
++++ kernel/tests/r01a-host/src/pm_tests/query_api.rs	2026-08-15 16:50:36.278983600 +0100
+@@ -1,17 +1,17 @@
+ //! Integration tests for the finalized graph query API and iterator contracts.
+ 
+-use veridian_platform_model::attributes::{
++use crate::platform::attributes::{
+     ArchitectureClass, BusClass, DeviceCapabilities, DeviceClass, DeviceLocator, EnabledState,
+     InterruptDomainClass, MemoryAttributes, MemoryKind,
+ };
+-use veridian_platform_model::error::PlatformError;
+-use veridian_platform_model::node::{
++use crate::platform::error::PlatformError;
++use crate::platform::node::{
+     BusNode, CpuNode, DeviceNode, FirmwareNode, InterruptDomainNode, IommuUnitNode,
+     MemoryRegionNode, NodeKind, NumaNode, PlatformNode, SemanticKey,
+ };
+-use veridian_platform_model::provenance::{FirmwareSource, Provenance};
+-use veridian_platform_model::relation::{Relation, RelationKind};
+-use veridian_platform_model::{
++use crate::platform::provenance::{FirmwareSource, Provenance};
++use crate::platform::relation::{Relation, RelationKind};
++use crate::platform::{
+     FinalizedGraphView, GraphId, NodeId, NodeIter, PlatformGraphBuilder, RelationIter,
+ };
+ 
+@@ -23,7 +23,7 @@
+ // -----------------------------------------------------------------------------
+ 
+ struct QueryFixture {
+-    graph: veridian_platform_model::PlatformGraph<N, R>,
++    graph: crate::platform::PlatformGraph<N, R>,
+     cpu0: NodeId,
+     cpu1: NodeId,
+     numa: NodeId,
+@@ -303,8 +303,8 @@
+         )))
+         .unwrap();
+     // Not finalized path: use raw graph via incomplete finalize
+-    let g_open: veridian_platform_model::PlatformGraph<4, 4> =
+-        veridian_platform_model::PlatformGraph::try_new(GraphId::new(2)).unwrap();
++    let g_open: crate::platform::PlatformGraph<4, 4> =
++        crate::platform::PlatformGraph::try_new(GraphId::new(2)).unwrap();
+     assert_eq!(g_open.query_view().err(), Some(PlatformError::NotFinalized));
+ 
+     let fx = build_query_fixture();
+@@ -571,7 +571,7 @@
+ fn device_on_bus_graph(
+     kind: RelationKind,
+ ) -> (
+-    veridian_platform_model::PlatformGraph<8, 8>,
++    crate::platform::PlatformGraph<8, 8>,
+     NodeId,
+     PlatformNode,
+ ) {
+@@ -705,7 +705,7 @@
+ // cpus_in_numa cross-syntax (§33)
+ // -----------------------------------------------------------------------------
+ 
+-fn cpu_in_numa_graph(kind: RelationKind) -> (veridian_platform_model::PlatformGraph<8, 8>, NodeId) {
++fn cpu_in_numa_graph(kind: RelationKind) -> (crate::platform::PlatformGraph<8, 8>, NodeId) {
+     let mut b: PlatformGraphBuilder<8, 8> =
+         PlatformGraphBuilder::try_new(GraphId::new(match kind {
+             RelationKind::BelongsToNuma => 401,
+@@ -951,7 +951,7 @@
+     fn nodes_of_kind_count_via_iter(&self, kind: NodeKind) -> usize;
+ }
+ 
+-impl CountKind for veridian_platform_model::PlatformGraph<N, R> {
++impl CountKind for crate::platform::PlatformGraph<N, R> {
+     fn nodes_of_kind_count_via_iter(&self, kind: NodeKind) -> usize {
+         self.iter_nodes().filter(|(_, n)| n.kind() == kind).count()
+     }

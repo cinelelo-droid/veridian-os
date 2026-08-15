@@ -96,3 +96,31 @@ validated canonical form. In the kernel it is exposed as `PlatformManifest`:
 | S11 | none expected (libfuzzer-sys `=0.4.13` already pinned in fuzz workspace) | TBD |
 
 Any undeclared root `Cargo.lock` change ⇒ step FAIL (stop, report).
+
+## 6. S4 adaptation record (as-executed, 2026-08-15)
+
+Mechanical rewrites applied to the 15 ported modules (proof: per-file diffs under
+`kernel/logs/phase2/adaptation-diffs/platform/`):
+
+1. `crate::` -> `crate::platform::` (module re-rooting; doc links included).
+2. Edition 2021 -> 2024 (kernel workspace): local `gen` identifiers renamed
+   `generation` in `graph.rs` (4 sites; `gen` is reserved in edition 2024).
+3. `lib.rs` -> `mod.rs`: crate attrs adapted — kept `#![forbid(unsafe_code)]`
+   as module inner attribute; dropped `#![no_std]` (kernel crate root already
+   no_std), `#![warn(clippy::all)]`, `#![deny(missing_docs)]` (not kernel
+   conventions); `pub mod synthetic` EXCLUDED from the kernel image (test-only,
+   lives in the host harness mirror); `VERSION` (env!-dependent) replaced by
+   fixed `SANDBOX_PROVENANCE` string; added `PlatformManifest<N,R>` alias for
+   `CanonicalSnapshot<N,R>`.
+4. Host harness (`kernel/tests/r01a-host`): new `src/platform/mod.rs` mirror
+   (#[path]-includes the production kernel sources; restates forbid(unsafe_code);
+   duplicates the three mod-root consts); `src/platform/synthetic/` = sed-adapted
+   sandbox synthetic adapters (test-only); `src/pm_tests/` = 21 sandbox test
+   files with imports rewritten `veridian_platform_model::` -> `crate::platform::`
+   (bodies byte-identical — diff proof shows import-only changes); aggregate
+   `src/pm_tests.rs`.
+
+Host-suite result: **494 passed / 0 failed** (baseline 226 + 268 sandbox tests,
+zero deletions/renames — C-3 accounting table lands at S9).
+
+C-6: root Cargo.lock unchanged (port adds no packages — model is dependency-free).

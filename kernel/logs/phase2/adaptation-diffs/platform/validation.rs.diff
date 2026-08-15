@@ -1,0 +1,778 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/src/validation.rs	2026-07-15 13:35:59.463983200 +0100
++++ kernel/src/platform/validation.rs	2026-08-15 16:49:24.465620100 +0100
+@@ -6,10 +6,10 @@
+     clippy::needless_return
+ )]
+ 
+-use crate::error::{PlatformError, Result};
+-use crate::graph::PlatformGraph;
+-use crate::node::{NodeKind, PlatformNode};
+-use crate::relation::{hierarchical_edge, Relation};
++use crate::platform::error::{PlatformError, Result};
++use crate::platform::graph::PlatformGraph;
++use crate::platform::node::{NodeKind, PlatformNode};
++use crate::platform::relation::{Relation, hierarchical_edge};
+ 
+ /// Validate a single node in isolation.
+ /// This is the single authority for per-node local property rules that do not
+@@ -25,41 +25,43 @@
+ }
+ 
+ /// Internal authority for DeviceLocator properties (MMIO interval, PCI BDF).
+-fn validate_device_locator(locator: crate::attributes::DeviceLocator) -> Result<()> {
++fn validate_device_locator(locator: crate::platform::attributes::DeviceLocator) -> Result<()> {
+     match locator {
+-        crate::attributes::DeviceLocator::Pci {
++        crate::platform::attributes::DeviceLocator::Pci {
+             segment,
+             bus,
+             device,
+             function,
+         } => {
+-            if !crate::attributes::DeviceLocator::validate_pci(segment, bus, device, function) {
++            if !crate::platform::attributes::DeviceLocator::validate_pci(
++                segment, bus, device, function,
++            ) {
+                 return Err(PlatformError::InvalidPciBdf);
+             }
+         }
+-        crate::attributes::DeviceLocator::Mmio { base, length } => {
++        crate::platform::attributes::DeviceLocator::Mmio { base, length } => {
+             // Use the canonical physical interval authority (covers length==0 and overflow).
+-            let _ = crate::memory::PhysicalInterval::try_new(base, length)?;
++            let _ = crate::platform::memory::PhysicalInterval::try_new(base, length)?;
+         }
+-        crate::attributes::DeviceLocator::Platform { .. }
+-        | crate::attributes::DeviceLocator::Virtual { .. }
+-        | crate::attributes::DeviceLocator::Unknown => {
++        crate::platform::attributes::DeviceLocator::Platform { .. }
++        | crate::platform::attributes::DeviceLocator::Virtual { .. }
++        | crate::platform::attributes::DeviceLocator::Unknown => {
+             // No additional restrictions in P1.
+         }
+     }
+     Ok(())
+ }
+ 
+-fn validate_memory_region(m: &crate::node::MemoryRegionNode) -> Result<()> {
+-    let _ = crate::memory::PhysicalInterval::try_new(m.base, m.length)?;
++fn validate_memory_region(m: &crate::platform::node::MemoryRegionNode) -> Result<()> {
++    let _ = crate::platform::memory::PhysicalInterval::try_new(m.base, m.length)?;
+     Ok(())
+ }
+ 
+-fn validate_device(d: &crate::node::DeviceNode) -> Result<()> {
++fn validate_device(d: &crate::platform::node::DeviceNode) -> Result<()> {
+     validate_device_locator(d.locator)
+ }
+ 
+-fn validate_timer(timer: &crate::node::TimerSourceNode) -> Result<()> {
++fn validate_timer(timer: &crate::platform::node::TimerSourceNode) -> Result<()> {
+     if let Some(0) = timer.frequency_hz {
+         return Err(PlatformError::InvalidProperty);
+     }
+@@ -67,7 +69,7 @@
+     Ok(())
+ }
+ 
+-fn validate_iommu(iommu: &crate::node::IommuUnitNode) -> Result<()> {
++fn validate_iommu(iommu: &crate::platform::node::IommuUnitNode) -> Result<()> {
+     // Order matters for precedence in mixed-invalid cases: widths before mask.
+     if !(1..=64).contains(&iommu.input_address_width) {
+         return Err(PlatformError::InvalidProperty);
+@@ -110,7 +112,7 @@
+     validate_all_nodes_locally(graph)?;
+ 
+     // 2. Memory region identity (dups/conflicts) + overlap policy
+-    crate::memory::validate_all_memory_regions(graph)?;
++    crate::platform::memory::validate_all_memory_regions(graph)?;
+ 
+     // All relations must point at live nodes. Propagate the original error
+     // (ForeignNodeId, StaleNodeHandle, InvalidNodeId, NodeNotFound) instead of
+@@ -135,7 +137,11 @@
+         }
+ 
+         // Re-validate compatibility using the central typed matrix.
+-        if !crate::relation::is_relation_compatible(rel.kind, src_node.kind(), tgt_node.kind()) {
++        if !crate::platform::relation::is_relation_compatible(
++            rel.kind,
++            src_node.kind(),
++            tgt_node.kind(),
++        ) {
+             return Err(PlatformError::IncompatibleRelation);
+         }
+ 
+@@ -287,11 +293,14 @@
+     source_kind: NodeKind,
+     target_kind: NodeKind,
+ ) -> Result<()> {
+-    if let Some(bind) = crate::relation::singular_binding(candidate, source_kind, target_kind) {
++    if let Some(bind) =
++        crate::platform::relation::singular_binding(candidate, source_kind, target_kind)
++    {
+         for ex in graph.iter_relations() {
+             let es = graph.get_node(ex.source)?;
+             let et = graph.get_node(ex.target)?;
+-            if let Some(eb) = crate::relation::singular_binding(ex, es.kind(), et.kind()) {
++            if let Some(eb) = crate::platform::relation::singular_binding(ex, es.kind(), et.kind())
++            {
+                 if eb.family == bind.family && eb.subject == bind.subject {
+                     if eb.authority == bind.authority {
+                         return Err(PlatformError::DuplicateRelation);
+@@ -325,11 +334,13 @@
+     for ra in graph.iter_relations() {
+         let sa = graph.get_node(ra.source)?;
+         let ta = graph.get_node(ra.target)?;
+-        if let Some(ba) = crate::relation::singular_binding(ra, sa.kind(), ta.kind()) {
++        if let Some(ba) = crate::platform::relation::singular_binding(ra, sa.kind(), ta.kind()) {
+             for rb in graph.iter_relations() {
+                 let sb = graph.get_node(rb.source)?;
+                 let tb = graph.get_node(rb.target)?;
+-                if let Some(bb) = crate::relation::singular_binding(rb, sb.kind(), tb.kind()) {
++                if let Some(bb) =
++                    crate::platform::relation::singular_binding(rb, sb.kind(), tb.kind())
++                {
+                     if ba.family == bb.family
+                         && ba.subject == bb.subject
+                         && ba.authority == bb.authority
+@@ -349,11 +360,13 @@
+     for ra in graph.iter_relations() {
+         let sa = graph.get_node(ra.source)?;
+         let ta = graph.get_node(ra.target)?;
+-        if let Some(ba) = crate::relation::singular_binding(ra, sa.kind(), ta.kind()) {
++        if let Some(ba) = crate::platform::relation::singular_binding(ra, sa.kind(), ta.kind()) {
+             for rb in graph.iter_relations() {
+                 let sb = graph.get_node(rb.source)?;
+                 let tb = graph.get_node(rb.target)?;
+-                if let Some(bb) = crate::relation::singular_binding(rb, sb.kind(), tb.kind()) {
++                if let Some(bb) =
++                    crate::platform::relation::singular_binding(rb, sb.kind(), tb.kind())
++                {
+                     if ba.family == bb.family
+                         && ba.subject == bb.subject
+                         && ba.authority != bb.authority
+@@ -383,20 +396,20 @@
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+-    use crate::attributes::{ArchitectureClass, EnabledState};
+-    use crate::builder::PlatformGraphBuilder;
+-    use crate::node::CpuNode;
+-    use crate::provenance::Provenance;
+-    use crate::relation::Relation;
++    use crate::platform::attributes::{ArchitectureClass, EnabledState};
++    use crate::platform::builder::PlatformGraphBuilder;
++    use crate::platform::node::CpuNode;
++    use crate::platform::provenance::Provenance;
++    use crate::platform::relation::Relation;
+ 
+     #[test]
+     fn local_validation_catches_empty_memory() {
+         let p = Provenance::synthetic(0, 0);
+-        let bad = PlatformNode::MemoryRegion(crate::node::MemoryRegionNode::new(
++        let bad = PlatformNode::MemoryRegion(crate::platform::node::MemoryRegionNode::new(
+             0x1000,
+             0,
+-            crate::attributes::MemoryKind::Usable,
+-            crate::attributes::MemoryAttributes::empty(),
++            crate::platform::attributes::MemoryKind::Usable,
++            crate::platform::attributes::MemoryAttributes::empty(),
+             p,
+         ));
+         assert_eq!(validate_local(&bad), Err(PlatformError::EmptyInterval));
+@@ -405,7 +418,7 @@
+     #[test]
+     fn structural_detects_incompatible_relation() {
+         let mut b: PlatformGraphBuilder<16, 32> =
+-            PlatformGraphBuilder::try_new(crate::GraphId::new(42)).unwrap();
++            PlatformGraphBuilder::try_new(crate::platform::GraphId::new(42)).unwrap();
+         let p = Provenance::synthetic(0, 0);
+         let cpu = b
+             .add_node(PlatformNode::Cpu(CpuNode::new(
+@@ -419,18 +432,22 @@
+             .unwrap();
+         let mem = b
+             .add_node(PlatformNode::MemoryRegion(
+-                crate::node::MemoryRegionNode::new(
++                crate::platform::node::MemoryRegionNode::new(
+                     0,
+                     0x1000,
+-                    crate::attributes::MemoryKind::Usable,
+-                    crate::attributes::MemoryAttributes::empty(),
++                    crate::platform::attributes::MemoryKind::Usable,
++                    crate::platform::attributes::MemoryAttributes::empty(),
+                     p,
+                 ),
+             ))
+             .unwrap();
+ 
+         // Invalid: Memory attached to CPU or wrong way
+-        let bad = Relation::new(crate::relation::RelationKind::AttachedToBus, mem, cpu);
++        let bad = Relation::new(
++            crate::platform::relation::RelationKind::AttachedToBus,
++            mem,
++            cpu,
++        );
+         // We add via builder so it also checks
+         assert!(b.add_relation(bad).is_err());
+     }
+@@ -440,8 +457,9 @@
+     /// Prove that validate_structural independently enforces SelfRelationForbidden.
+     #[test]
+     fn structural_validation_rejects_self_relation_independently() {
+-        let mut g: crate::graph::PlatformGraph<4, 4> =
+-            crate::graph::PlatformGraph::try_new(crate::GraphId::new(777)).unwrap();
++        let mut g: crate::platform::graph::PlatformGraph<4, 4> =
++            crate::platform::graph::PlatformGraph::try_new(crate::platform::GraphId::new(777))
++                .unwrap();
+         let p = Provenance::synthetic(0, 0);
+ 
+         // One CPU node (AliasOf is allowed by matrix for Cpu -> Cpu)
+@@ -457,7 +475,7 @@
+ 
+         // Inject self-edge directly (bypasses builder's early self check and insert checks).
+         // This relation is kind-compatible per matrix, so only the structural self check should catch it.
+-        let self_rel = Relation::new(crate::relation::RelationKind::AliasOf, id, id);
++        let self_rel = Relation::new(crate::platform::relation::RelationKind::AliasOf, id, id);
+         // Low-level insert must succeed (no self check inside insert_relation).
+         g.insert_relation(self_rel)
+             .expect("low-level self insert must succeed");
+@@ -473,9 +491,9 @@
+     // Section 13 internal (pub(crate)) cardinality / duplicate injection tests
+     // -------------------------------------------------------------------------
+ 
+-    use crate::graph::PlatformGraph;
+-    use crate::node::NumaNode;
+-    use crate::relation::RelationKind;
++    use crate::platform::graph::PlatformGraph;
++    use crate::platform::node::NumaNode;
++    use crate::platform::relation::RelationKind;
+ 
+     fn make_test_cpu(id: u64) -> PlatformNode {
+         let p = Provenance::synthetic(0, 0);
+@@ -500,7 +518,8 @@
+ 
+     #[test]
+     fn injected_multiple_parents_detected_by_structural() {
+-        let mut g: PlatformGraph<4, 8> = PlatformGraph::try_new(crate::GraphId::new(9001)).unwrap();
++        let mut g: PlatformGraph<4, 8> =
++            PlatformGraph::try_new(crate::platform::GraphId::new(9001)).unwrap();
+         let cpu = make_test_cpu(1);
+         let numa1 = make_test_numa(1);
+         let numa2 = make_test_numa(2);
+@@ -526,7 +545,8 @@
+ 
+     #[test]
+     fn injected_semantic_duplicate_detected_by_structural() {
+-        let mut g: PlatformGraph<4, 8> = PlatformGraph::try_new(crate::GraphId::new(9002)).unwrap();
++        let mut g: PlatformGraph<4, 8> =
++            PlatformGraph::try_new(crate::platform::GraphId::new(9002)).unwrap();
+         let cpu = make_test_cpu(2);
+         let numa = make_test_numa(3);
+ 
+@@ -548,11 +568,12 @@
+ 
+     #[test]
+     fn injected_exact_duplicate_non_singular_detected() {
+-        let mut g: PlatformGraph<4, 8> = PlatformGraph::try_new(crate::GraphId::new(9003)).unwrap();
++        let mut g: PlatformGraph<4, 8> =
++            PlatformGraph::try_new(crate::platform::GraphId::new(9003)).unwrap();
+         let _dev1 = make_test_cpu(10); // unused; kept for documentation of intent in comment
+-                                       // For non-sing use two devices for AliasOf
+-                                       // Simpler: use ServedBy but needs InterruptDomain. Use AliasOf on two distinct Cpu? Alias is allowed multi? No wait, Alias is between two.
+-                                       // For exact dupe test use two same AliasOf between same pair.
++        // For non-sing use two devices for AliasOf
++        // Simpler: use ServedBy but needs InterruptDomain. Use AliasOf on two distinct Cpu? Alias is allowed multi? No wait, Alias is between two.
++        // For exact dupe test use two same AliasOf between same pair.
+         let c1 = g.insert_node(make_test_cpu(100)).unwrap();
+         let c2 = g.insert_node(make_test_cpu(101)).unwrap();
+ 
+@@ -588,7 +609,7 @@
+ 
+         // Order 1: orig, dupe, second-parent
+         let mut g1: PlatformGraph<4, 8> =
+-            PlatformGraph::try_new(crate::GraphId::new(9110)).unwrap();
++            PlatformGraph::try_new(crate::platform::GraphId::new(9110)).unwrap();
+         let cpu1 = g1.insert_node(make_test_cpu(11)).unwrap();
+         let n11 = g1.insert_node(make_test_numa(11)).unwrap();
+         let n12 = g1.insert_node(make_test_numa(12)).unwrap();
+@@ -605,7 +626,7 @@
+ 
+         // Order 2: orig, second-parent, dupe
+         let mut g2: PlatformGraph<4, 8> =
+-            PlatformGraph::try_new(crate::GraphId::new(9111)).unwrap();
++            PlatformGraph::try_new(crate::platform::GraphId::new(9111)).unwrap();
+         let cpu2 = g2.insert_node(make_test_cpu(21)).unwrap();
+         let n21 = g2.insert_node(make_test_numa(21)).unwrap();
+         let n22 = g2.insert_node(make_test_numa(22)).unwrap();
+@@ -622,7 +643,7 @@
+ 
+         // Pure multi-parent (no dupe) still gives Multiple
+         let mut g3: PlatformGraph<4, 8> =
+-            PlatformGraph::try_new(crate::GraphId::new(9112)).unwrap();
++            PlatformGraph::try_new(crate::platform::GraphId::new(9112)).unwrap();
+         let cpu3 = g3.insert_node(make_test_cpu(31)).unwrap();
+         let n31 = g3.insert_node(make_test_numa(31)).unwrap();
+         let n32 = g3.insert_node(make_test_numa(32)).unwrap();
+@@ -641,8 +662,9 @@
+         // Autonomy test: validate_structural must detect ForeignNodeId on injected bad endpoint
+         // without going through insert_relation (which would reject early).
+         let mut g_a: PlatformGraph<2, 2> =
+-            PlatformGraph::try_new(crate::GraphId::new(101)).unwrap();
+-        let g_b: PlatformGraph<2, 2> = PlatformGraph::try_new(crate::GraphId::new(201)).unwrap();
++            PlatformGraph::try_new(crate::platform::GraphId::new(101)).unwrap();
++        let g_b: PlatformGraph<2, 2> =
++            PlatformGraph::try_new(crate::platform::GraphId::new(201)).unwrap();
+ 
+         let cpu = make_test_cpu(42);
+         let id_from_a = g_a.insert_node(cpu).unwrap();
+@@ -674,11 +696,15 @@
+     // P1-R2C memory autonomy tests (bypass builder via insert_node + raw)
+     // -------------------------------------------------------------------------
+ 
+-    use crate::attributes::MemoryAttributes;
+-    use crate::node::MemoryRegionNode;
++    use crate::platform::attributes::MemoryAttributes;
++    use crate::platform::node::MemoryRegionNode;
+ 
+-    fn make_test_mem(base: u64, length: u64, kind: crate::attributes::MemoryKind) -> PlatformNode {
+-        let p = crate::provenance::Provenance::synthetic(0, 0);
++    fn make_test_mem(
++        base: u64,
++        length: u64,
++        kind: crate::platform::attributes::MemoryKind,
++    ) -> PlatformNode {
++        let p = crate::platform::provenance::Provenance::synthetic(0, 0);
+         PlatformNode::MemoryRegion(MemoryRegionNode::new(
+             base,
+             length,
+@@ -690,22 +716,23 @@
+ 
+     #[test]
+     fn structural_detects_memory_empty_and_overflow_autonomously() {
+-        let mut g: PlatformGraph<8, 8> = PlatformGraph::try_new(crate::GraphId::new(7001)).unwrap();
++        let mut g: PlatformGraph<8, 8> =
++            PlatformGraph::try_new(crate::platform::GraphId::new(7001)).unwrap();
+         // Empty
+         let _ = g.insert_node(make_test_mem(
+             0x1000,
+             0,
+-            crate::attributes::MemoryKind::Usable,
++            crate::platform::attributes::MemoryKind::Usable,
+         ));
+         assert_eq!(validate_structural(&g), Err(PlatformError::EmptyInterval));
+ 
+         // Fresh graph for overflow
+         let mut g2: PlatformGraph<8, 8> =
+-            PlatformGraph::try_new(crate::GraphId::new(7002)).unwrap();
++            PlatformGraph::try_new(crate::platform::GraphId::new(7002)).unwrap();
+         let _ = g2.insert_node(make_test_mem(
+             u64::MAX,
+             1,
+-            crate::attributes::MemoryKind::Usable,
++            crate::platform::attributes::MemoryKind::Usable,
+         ));
+         assert_eq!(
+             validate_structural(&g2),
+@@ -716,25 +743,38 @@
+     #[test]
+     fn structural_detects_memory_duplicate_and_conflict_and_overlap() {
+         // Duplicate (same payload ignoring prov)
+-        let mut g: PlatformGraph<8, 8> = PlatformGraph::try_new(crate::GraphId::new(7003)).unwrap();
+-        let m1 = make_test_mem(0x1000, 0x1000, crate::attributes::MemoryKind::Usable);
+-        let m2 = make_test_mem(0x1000, 0x1000, crate::attributes::MemoryKind::Usable);
++        let mut g: PlatformGraph<8, 8> =
++            PlatformGraph::try_new(crate::platform::GraphId::new(7003)).unwrap();
++        let m1 = make_test_mem(
++            0x1000,
++            0x1000,
++            crate::platform::attributes::MemoryKind::Usable,
++        );
++        let m2 = make_test_mem(
++            0x1000,
++            0x1000,
++            crate::platform::attributes::MemoryKind::Usable,
++        );
+         let _ = g.insert_node(m1);
+         let _ = g.insert_node(m2);
+         assert_eq!(validate_structural(&g), Err(PlatformError::DuplicateNode));
+ 
+         // Conflict (same span+kind, different attrs)
+         let mut g2: PlatformGraph<8, 8> =
+-            PlatformGraph::try_new(crate::GraphId::new(7004)).unwrap();
+-        let c1 = make_test_mem(0x2000, 0x1000, crate::attributes::MemoryKind::Reserved);
++            PlatformGraph::try_new(crate::platform::GraphId::new(7004)).unwrap();
++        let c1 = make_test_mem(
++            0x2000,
++            0x1000,
++            crate::platform::attributes::MemoryKind::Reserved,
++        );
+         let mut attrs2 = MemoryAttributes::empty();
+         attrs2.insert(MemoryAttributes::READABLE);
+         let c2 = PlatformNode::MemoryRegion(MemoryRegionNode::new(
+             0x2000,
+             0x1000,
+-            crate::attributes::MemoryKind::Reserved,
++            crate::platform::attributes::MemoryKind::Reserved,
+             attrs2,
+-            crate::provenance::Provenance::synthetic(9, 9),
++            crate::platform::provenance::Provenance::synthetic(9, 9),
+         ));
+         let _ = g2.insert_node(c1);
+         let _ = g2.insert_node(c2);
+@@ -745,9 +785,17 @@
+ 
+         // Partial overlap
+         let mut g3: PlatformGraph<8, 8> =
+-            PlatformGraph::try_new(crate::GraphId::new(7005)).unwrap();
+-        let o1 = make_test_mem(0x1000, 0x2000, crate::attributes::MemoryKind::Usable);
+-        let o2 = make_test_mem(0x1800, 0x1000, crate::attributes::MemoryKind::Mmio);
++            PlatformGraph::try_new(crate::platform::GraphId::new(7005)).unwrap();
++        let o1 = make_test_mem(
++            0x1000,
++            0x2000,
++            crate::platform::attributes::MemoryKind::Usable,
++        );
++        let o2 = make_test_mem(
++            0x1800,
++            0x1000,
++            crate::platform::attributes::MemoryKind::Mmio,
++        );
+         let _ = g3.insert_node(o1);
+         let _ = g3.insert_node(o2);
+         assert_eq!(
+@@ -758,9 +806,18 @@
+ 
+     #[test]
+     fn structural_accepts_allowed_memory_containment_and_rejects_bad() {
+-        let mut g: PlatformGraph<8, 8> = PlatformGraph::try_new(crate::GraphId::new(7006)).unwrap();
+-        let outer = make_test_mem(0x0000, 0x8000, crate::attributes::MemoryKind::Usable);
+-        let inner = make_test_mem(0x1000, 0x1000, crate::attributes::MemoryKind::KernelImage);
++        let mut g: PlatformGraph<8, 8> =
++            PlatformGraph::try_new(crate::platform::GraphId::new(7006)).unwrap();
++        let outer = make_test_mem(
++            0x0000,
++            0x8000,
++            crate::platform::attributes::MemoryKind::Usable,
++        );
++        let inner = make_test_mem(
++            0x1000,
++            0x1000,
++            crate::platform::attributes::MemoryKind::KernelImage,
++        );
+         let _ = g.insert_node(outer);
+         let _ = g.insert_node(inner);
+         assert_eq!(validate_structural(&g), Ok(()));
+@@ -773,19 +830,19 @@
+     fn make_mem_with_attrs(
+         base: u64,
+         length: u64,
+-        kind: crate::attributes::MemoryKind,
+-        attrs: crate::attributes::MemoryAttributes,
++        kind: crate::platform::attributes::MemoryKind,
++        attrs: crate::platform::attributes::MemoryAttributes,
+     ) -> PlatformNode {
+-        let p = crate::provenance::Provenance::synthetic(0, 0);
+-        PlatformNode::MemoryRegion(crate::node::MemoryRegionNode::new(
++        let p = crate::platform::provenance::Provenance::synthetic(0, 0);
++        PlatformNode::MemoryRegion(crate::platform::node::MemoryRegionNode::new(
+             base, length, kind, attrs, p,
+         ))
+     }
+ 
+     #[test]
+     fn memory_duplicate_precedes_conflict_independent_of_slot_order() {
+-        use crate::attributes::MemoryAttributes;
+-        let kind = crate::attributes::MemoryKind::Usable;
++        use crate::platform::attributes::MemoryAttributes;
++        let kind = crate::platform::attributes::MemoryKind::Usable;
+         let base = 0x1000u64;
+         let len = 0x1000u64;
+ 
+@@ -811,7 +868,7 @@
+ 
+         for (i, nodes) in orders_three.iter().enumerate() {
+             let mut g: PlatformGraph<8, 8> =
+-                PlatformGraph::try_new(crate::GraphId::new(7100 + i as u32)).unwrap();
++                PlatformGraph::try_new(crate::platform::GraphId::new(7100 + i as u32)).unwrap();
+             for n in nodes.iter() {
+                 let _ = g.insert_node(*n);
+             }
+@@ -827,7 +884,7 @@
+ 
+         for (i, nodes) in orders_conflict.iter().enumerate() {
+             let mut g: PlatformGraph<8, 8> =
+-                PlatformGraph::try_new(crate::GraphId::new(7120 + i as u32)).unwrap();
++                PlatformGraph::try_new(crate::platform::GraphId::new(7120 + i as u32)).unwrap();
+             for n in nodes.iter() {
+                 let _ = g.insert_node(*n);
+             }
+@@ -845,8 +902,8 @@
+ 
+     #[test]
+     fn memory_duplicate_precedes_overlap_independent_of_slot_order() {
+-        use crate::attributes::MemoryAttributes;
+-        let kind = crate::attributes::MemoryKind::Usable;
++        use crate::platform::attributes::MemoryAttributes;
++        let kind = crate::platform::attributes::MemoryKind::Usable;
+         let base = 0x2000u64;
+         let len = 0x1000u64;
+ 
+@@ -862,7 +919,7 @@
+ 
+         for (i, nodes) in orders.iter().enumerate() {
+             let mut g: PlatformGraph<8, 8> =
+-                PlatformGraph::try_new(crate::GraphId::new(7200 + i as u32)).unwrap();
++                PlatformGraph::try_new(crate::platform::GraphId::new(7200 + i as u32)).unwrap();
+             for n in nodes.iter() {
+                 let _ = g.insert_node(*n);
+             }
+@@ -876,8 +933,8 @@
+ 
+     #[test]
+     fn memory_conflict_precedes_overlap_independent_of_slot_order() {
+-        use crate::attributes::MemoryAttributes;
+-        let kind = crate::attributes::MemoryKind::Reserved;
++        use crate::platform::attributes::MemoryAttributes;
++        let kind = crate::platform::attributes::MemoryKind::Reserved;
+         let base = 0x4000u64;
+         let len = 0x2000u64;
+ 
+@@ -895,7 +952,7 @@
+ 
+         for (i, nodes) in orders.iter().enumerate() {
+             let mut g: PlatformGraph<8, 8> =
+-                PlatformGraph::try_new(crate::GraphId::new(7220 + i as u32)).unwrap();
++                PlatformGraph::try_new(crate::platform::GraphId::new(7220 + i as u32)).unwrap();
+             for n in nodes.iter() {
+                 let _ = g.insert_node(*n);
+             }
+@@ -911,13 +968,15 @@
+     // P1-R2D: node local property autonomy (bypass builder via insert_node)
+     // -------------------------------------------------------------------------
+ 
+-    use crate::attributes::{BusClass, DeviceCapabilities, DeviceClass, DeviceLocator, MemoryKind};
+-    use crate::node::{BusNode, DeviceNode, IommuUnitNode, TimerSourceNode};
++    use crate::platform::attributes::{
++        BusClass, DeviceCapabilities, DeviceClass, DeviceLocator, MemoryKind,
++    };
++    use crate::platform::node::{BusNode, DeviceNode, IommuUnitNode, TimerSourceNode};
+ 
+     fn make_bad_mmio_empty() -> PlatformNode {
+-        let p = crate::provenance::Provenance::synthetic(0, 0);
++        let p = crate::platform::provenance::Provenance::synthetic(0, 0);
+         PlatformNode::Device(DeviceNode::new(
+-            crate::attributes::DeviceClass::Platform,
++            crate::platform::attributes::DeviceClass::Platform,
+             DeviceLocator::Mmio {
+                 base: 0x1000,
+                 length: 0,
+@@ -928,9 +987,9 @@
+     }
+ 
+     fn make_bad_mmio_overflow() -> PlatformNode {
+-        let p = crate::provenance::Provenance::synthetic(0, 0);
++        let p = crate::platform::provenance::Provenance::synthetic(0, 0);
+         PlatformNode::Device(DeviceNode::new(
+-            crate::attributes::DeviceClass::Platform,
++            crate::platform::attributes::DeviceClass::Platform,
+             DeviceLocator::Mmio {
+                 base: u64::MAX,
+                 length: 1,
+@@ -941,7 +1000,7 @@
+     }
+ 
+     fn make_bad_timer_zero() -> PlatformNode {
+-        let p = crate::provenance::Provenance::synthetic(0, 0);
++        let p = crate::platform::provenance::Provenance::synthetic(0, 0);
+         PlatformNode::Timer(TimerSourceNode {
+             timer_id: 1,
+             scope: 0,
+@@ -954,7 +1013,7 @@
+     }
+ 
+     fn make_bad_iommu_width() -> PlatformNode {
+-        let p = crate::provenance::Provenance::synthetic(0, 0);
++        let p = crate::platform::provenance::Provenance::synthetic(0, 0);
+         PlatformNode::Iommu(IommuUnitNode {
+             unit_id: 1,
+             input_address_width: 0,
+@@ -967,7 +1026,7 @@
+     }
+ 
+     fn make_bad_iommu_mask() -> PlatformNode {
+-        let p = crate::provenance::Provenance::synthetic(0, 0);
++        let p = crate::platform::provenance::Provenance::synthetic(0, 0);
+         PlatformNode::Iommu(IommuUnitNode {
+             unit_id: 2,
+             input_address_width: 48,
+@@ -981,42 +1040,47 @@
+ 
+     #[test]
+     fn structural_detects_mmio_empty_autonomously() {
+-        let mut g: PlatformGraph<4, 4> = PlatformGraph::try_new(crate::GraphId::new(8001)).unwrap();
++        let mut g: PlatformGraph<4, 4> =
++            PlatformGraph::try_new(crate::platform::GraphId::new(8001)).unwrap();
+         let _ = g.insert_node(make_bad_mmio_empty());
+         assert_eq!(validate_structural(&g), Err(PlatformError::EmptyInterval));
+     }
+ 
+     #[test]
+     fn structural_detects_mmio_overflow_autonomously() {
+-        let mut g: PlatformGraph<4, 4> = PlatformGraph::try_new(crate::GraphId::new(8002)).unwrap();
++        let mut g: PlatformGraph<4, 4> =
++            PlatformGraph::try_new(crate::platform::GraphId::new(8002)).unwrap();
+         let _ = g.insert_node(make_bad_mmio_overflow());
+         assert_eq!(validate_structural(&g), Err(PlatformError::AddressOverflow));
+     }
+ 
+     #[test]
+     fn structural_detects_timer_zero_autonomously() {
+-        let mut g: PlatformGraph<4, 4> = PlatformGraph::try_new(crate::GraphId::new(8003)).unwrap();
++        let mut g: PlatformGraph<4, 4> =
++            PlatformGraph::try_new(crate::platform::GraphId::new(8003)).unwrap();
+         let _ = g.insert_node(make_bad_timer_zero());
+         assert_eq!(validate_structural(&g), Err(PlatformError::InvalidProperty));
+     }
+ 
+     #[test]
+     fn structural_detects_iommu_width_zero_autonomously() {
+-        let mut g: PlatformGraph<4, 4> = PlatformGraph::try_new(crate::GraphId::new(8004)).unwrap();
++        let mut g: PlatformGraph<4, 4> =
++            PlatformGraph::try_new(crate::platform::GraphId::new(8004)).unwrap();
+         let _ = g.insert_node(make_bad_iommu_width());
+         assert_eq!(validate_structural(&g), Err(PlatformError::InvalidProperty));
+     }
+ 
+     #[test]
+     fn structural_detects_iommu_mask_zero_autonomously() {
+-        let mut g: PlatformGraph<4, 4> = PlatformGraph::try_new(crate::GraphId::new(8005)).unwrap();
++        let mut g: PlatformGraph<4, 4> =
++            PlatformGraph::try_new(crate::platform::GraphId::new(8005)).unwrap();
+         let _ = g.insert_node(make_bad_iommu_mask());
+         assert_eq!(validate_structural(&g), Err(PlatformError::InvalidBitmask));
+     }
+ 
+     // Additional structural autonomy for IOMMU per P1-R2D (direct insert_node)
+     fn make_bad_iommu_input_65() -> PlatformNode {
+-        let p = crate::provenance::Provenance::synthetic(0, 0);
++        let p = crate::platform::provenance::Provenance::synthetic(0, 0);
+         PlatformNode::Iommu(IommuUnitNode {
+             unit_id: 10,
+             input_address_width: 65,
+@@ -1029,7 +1093,7 @@
+     }
+ 
+     fn make_bad_iommu_output_zero() -> PlatformNode {
+-        let p = crate::provenance::Provenance::synthetic(0, 0);
++        let p = crate::platform::provenance::Provenance::synthetic(0, 0);
+         PlatformNode::Iommu(IommuUnitNode {
+             unit_id: 11,
+             input_address_width: 48,
+@@ -1042,7 +1106,7 @@
+     }
+ 
+     fn make_bad_iommu_output_65() -> PlatformNode {
+-        let p = crate::provenance::Provenance::synthetic(0, 0);
++        let p = crate::platform::provenance::Provenance::synthetic(0, 0);
+         PlatformNode::Iommu(IommuUnitNode {
+             unit_id: 12,
+             input_address_width: 48,
+@@ -1056,21 +1120,24 @@
+ 
+     #[test]
+     fn structural_detects_iommu_input_width_65_autonomously() {
+-        let mut g: PlatformGraph<4, 4> = PlatformGraph::try_new(crate::GraphId::new(8006)).unwrap();
++        let mut g: PlatformGraph<4, 4> =
++            PlatformGraph::try_new(crate::platform::GraphId::new(8006)).unwrap();
+         let _ = g.insert_node(make_bad_iommu_input_65());
+         assert_eq!(validate_structural(&g), Err(PlatformError::InvalidProperty));
+     }
+ 
+     #[test]
+     fn structural_detects_iommu_output_width_zero_autonomously() {
+-        let mut g: PlatformGraph<4, 4> = PlatformGraph::try_new(crate::GraphId::new(8007)).unwrap();
++        let mut g: PlatformGraph<4, 4> =
++            PlatformGraph::try_new(crate::platform::GraphId::new(8007)).unwrap();
+         let _ = g.insert_node(make_bad_iommu_output_zero());
+         assert_eq!(validate_structural(&g), Err(PlatformError::InvalidProperty));
+     }
+ 
+     #[test]
+     fn structural_detects_iommu_output_width_65_autonomously() {
+-        let mut g: PlatformGraph<4, 4> = PlatformGraph::try_new(crate::GraphId::new(8008)).unwrap();
++        let mut g: PlatformGraph<4, 4> =
++            PlatformGraph::try_new(crate::platform::GraphId::new(8008)).unwrap();
+         let _ = g.insert_node(make_bad_iommu_output_65());
+         assert_eq!(validate_structural(&g), Err(PlatformError::InvalidProperty));
+     }
+@@ -1078,8 +1145,9 @@
+     #[test]
+     fn structural_iommu_precedence_width_before_mask() {
+         // widths invalid (0) + mask=0 must be InvalidProperty (widths first)
+-        let mut g: PlatformGraph<4, 4> = PlatformGraph::try_new(crate::GraphId::new(8009)).unwrap();
+-        let p = crate::provenance::Provenance::synthetic(0, 0);
++        let mut g: PlatformGraph<4, 4> =
++            PlatformGraph::try_new(crate::platform::GraphId::new(8009)).unwrap();
++        let p = crate::platform::provenance::Provenance::synthetic(0, 0);
+         let bad = PlatformNode::Iommu(IommuUnitNode {
+             unit_id: 20,
+             input_address_width: 0,
+@@ -1094,7 +1162,7 @@
+ 
+         // valid widths + mask=0 -> InvalidBitmask
+         let mut g2: PlatformGraph<4, 4> =
+-            PlatformGraph::try_new(crate::GraphId::new(8010)).unwrap();
++            PlatformGraph::try_new(crate::platform::GraphId::new(8010)).unwrap();
+         let bad2 = PlatformNode::Iommu(IommuUnitNode {
+             unit_id: 21,
+             input_address_width: 48,
+@@ -1112,10 +1180,14 @@
+     // P1-R2D: relation flags autonomy (bypass builder via insert_relation)
+     // -------------------------------------------------------------------------
+ 
+-    fn make_two_nodes_for_relation() -> (PlatformGraph<4, 4>, crate::id::NodeId, crate::id::NodeId)
+-    {
+-        let mut g: PlatformGraph<4, 4> = PlatformGraph::try_new(crate::GraphId::new(8100)).unwrap();
+-        let p = crate::provenance::Provenance::synthetic(0, 0);
++    fn make_two_nodes_for_relation() -> (
++        PlatformGraph<4, 4>,
++        crate::platform::id::NodeId,
++        crate::platform::id::NodeId,
++    ) {
++        let mut g: PlatformGraph<4, 4> =
++            PlatformGraph::try_new(crate::platform::GraphId::new(8100)).unwrap();
++        let p = crate::platform::provenance::Provenance::synthetic(0, 0);
+         let dev = PlatformNode::Device(DeviceNode::new(
+             DeviceClass::Platform,
+             DeviceLocator::Virtual {
+@@ -1155,8 +1227,9 @@
+ 
+     #[test]
+     fn structural_relation_flags_precedence_foreign() {
+-        let mut g: PlatformGraph<2, 2> = PlatformGraph::try_new(crate::GraphId::new(8101)).unwrap();
+-        let p = crate::provenance::Provenance::synthetic(0, 0);
++        let mut g: PlatformGraph<2, 2> =
++            PlatformGraph::try_new(crate::platform::GraphId::new(8101)).unwrap();
++        let p = crate::platform::provenance::Provenance::synthetic(0, 0);
+         let dev = PlatformNode::Device(DeviceNode::new(
+             DeviceClass::Platform,
+             DeviceLocator::Virtual {
+@@ -1167,7 +1240,7 @@
+             p,
+         ));
+         let d = g.insert_node(dev).unwrap();
+-        let foreign = crate::id::NodeId::new(crate::GraphId::new(999), 0, 1);
++        let foreign = crate::platform::id::NodeId::new(crate::platform::GraphId::new(999), 0, 1);
+ 
+         let bad = Relation {
+             kind: RelationKind::AttachedToBus,
+@@ -1214,7 +1287,7 @@
+             0x1000,
+             MemoryKind::Usable,
+             MemoryAttributes::empty(),
+-            crate::provenance::Provenance::synthetic(0, 0),
++            crate::platform::provenance::Provenance::synthetic(0, 0),
+         ));
+         let m = g.insert_node(mem_node).unwrap();
+         let bad = Relation {

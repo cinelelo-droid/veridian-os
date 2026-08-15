@@ -1,0 +1,50 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/tests/graph_validation.rs	2026-07-15 13:35:59.480653900 +0100
++++ kernel/tests/r01a-host/src/pm_tests/graph_validation.rs	2026-08-15 16:50:36.170062900 +0100
+@@ -1,16 +1,16 @@
+ //! Structural, local and final validation tests.
+ 
+-use veridian_platform_model::attributes::{MemoryAttributes, MemoryKind};
+-use veridian_platform_model::error::PlatformError;
+-use veridian_platform_model::node::MemoryRegionNode;
+-use veridian_platform_model::provenance::Provenance;
+-use veridian_platform_model::PlatformGraphBuilder;
+-use veridian_platform_model::PlatformNode;
++use crate::platform::attributes::{MemoryAttributes, MemoryKind};
++use crate::platform::error::PlatformError;
++use crate::platform::node::MemoryRegionNode;
++use crate::platform::provenance::Provenance;
++use crate::platform::PlatformGraphBuilder;
++use crate::platform::PlatformNode;
+ 
+ #[test]
+ fn empty_memory_rejected() {
+     let mut b: PlatformGraphBuilder<4, 4> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(20)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(20)).unwrap();
+     let p = Provenance::synthetic(0, 0);
+     let bad_mem = PlatformNode::MemoryRegion(MemoryRegionNode::new(
+         0x1000,
+@@ -26,7 +26,7 @@
+ #[test]
+ fn overflow_memory_rejected() {
+     let mut b: PlatformGraphBuilder<4, 4> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(20)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(20)).unwrap();
+     let p = Provenance::synthetic(0, 0);
+     let bad = PlatformNode::MemoryRegion(MemoryRegionNode::new(
+         u64::MAX - 100,
+@@ -40,11 +40,11 @@
+ 
+ #[test]
+ fn invalid_pci_bdf_rejected() {
+-    use veridian_platform_model::attributes::{DeviceCapabilities, DeviceClass, DeviceLocator};
++    use crate::platform::attributes::{DeviceCapabilities, DeviceClass, DeviceLocator};
+     let mut b: PlatformGraphBuilder<4, 4> =
+-        PlatformGraphBuilder::try_new(veridian_platform_model::GraphId::new(20)).unwrap();
++        PlatformGraphBuilder::try_new(crate::platform::GraphId::new(20)).unwrap();
+     let p = Provenance::synthetic(0, 0);
+-    let bad_dev = PlatformNode::Device(veridian_platform_model::node::DeviceNode::new(
++    let bad_dev = PlatformNode::Device(crate::platform::node::DeviceNode::new(
+         DeviceClass::Storage,
+         DeviceLocator::Pci {
+             segment: 0,

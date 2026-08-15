@@ -1,0 +1,27 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/tests/canonical_relations.rs	2026-07-15 13:35:59.475557300 +0100
++++ kernel/tests/r01a-host/src/pm_tests/canonical_relations.rs	2026-08-15 16:50:36.109809600 +0100
+@@ -3,18 +3,18 @@
+ //! Cross-syntax singular relations must collapse. AliasOf preserves direction.
+ //! Endpoint identity uses the full semantic form, not incomplete keys.
+ 
+-use veridian_platform_model::attributes::{
++use crate::platform::attributes::{
+     ArchitectureClass, BusClass, DeviceCapabilities, DeviceClass, DeviceLocator, EnabledState,
+     InterruptDomainClass, MemoryAttributes, MemoryKind,
+ };
+-use veridian_platform_model::canonical::{CanonicalRelationKind, CanonicalSnapshot};
+-use veridian_platform_model::node::{
++use crate::platform::canonical::{CanonicalRelationKind, CanonicalSnapshot};
++use crate::platform::node::{
+     BusNode, CpuNode, DeviceNode, FirmwareNode, InterruptDomainNode, MemoryRegionNode, NumaNode,
+     PlatformNode,
+ };
+-use veridian_platform_model::provenance::{FirmwareSource, Provenance};
+-use veridian_platform_model::relation::{Relation, RelationKind};
+-use veridian_platform_model::{GraphId, PlatformGraphBuilder};
++use crate::platform::provenance::{FirmwareSource, Provenance};
++use crate::platform::relation::{Relation, RelationKind};
++use crate::platform::{GraphId, PlatformGraphBuilder};
+ 
+ fn cpu(hw: u64) -> PlatformNode {
+     PlatformNode::Cpu(CpuNode::new(

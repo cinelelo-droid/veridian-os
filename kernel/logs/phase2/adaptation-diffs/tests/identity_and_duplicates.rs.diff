@@ -1,0 +1,24 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/tests/identity_and_duplicates.rs	2026-07-15 13:35:59.488159200 +0100
++++ kernel/tests/r01a-host/src/pm_tests/identity_and_duplicates.rs	2026-08-15 16:50:36.191641600 +0100
+@@ -3,16 +3,16 @@
+ //! These tests ensure that NodeIds are bound to their originating graph and that
+ //! cross-graph references are rejected with ForeignNodeId.
+ 
+-use veridian_platform_model::attributes::{
++use crate::platform::attributes::{
+     ArchitectureClass, DeviceCapabilities, DeviceClass, DeviceLocator, EnabledState,
+     MemoryAttributes, MemoryKind,
+ };
+-use veridian_platform_model::node::{
++use crate::platform::node::{
+     CpuNode, DeviceNode, FirmwareNode, IommuUnitNode, MemoryRegionNode, NumaNode,
+ };
+-use veridian_platform_model::provenance::{FirmwareSource, Provenance};
+-use veridian_platform_model::relation::{Relation, RelationKind};
+-use veridian_platform_model::{GraphId, PlatformError, PlatformGraphBuilder, PlatformNode};
++use crate::platform::provenance::{FirmwareSource, Provenance};
++use crate::platform::relation::{Relation, RelationKind};
++use crate::platform::{GraphId, PlatformError, PlatformGraphBuilder, PlatformNode};
+ 
+ fn synthetic_p(instance: u32, object: u64) -> Provenance {
+     Provenance::synthetic(instance, object)

@@ -1,0 +1,63 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/src/query.rs	2026-07-15 14:14:34.762390400 +0100
++++ kernel/src/platform/query.rs	2026-08-15 16:49:24.457528200 +0100
+@@ -21,12 +21,12 @@
+ //! `PlatformNode::provenance().source` (diagnostic discovery origin),
+ //! **not** by `FirmwareNode.source` (semantic firmware-object identity).
+ 
+-use crate::error::{PlatformError, Result};
+-use crate::graph::{NodeIter, PlatformGraph, RelationIter};
+-use crate::id::{GraphId, NodeId};
+-use crate::node::{CpuNode, DeviceNode, NodeKind, PlatformNode, SemanticKey};
+-use crate::provenance::FirmwareSource;
+-use crate::relation::{singular_binding, Relation, RelationKind, SingularRelationFamily};
++use crate::platform::error::{PlatformError, Result};
++use crate::platform::graph::{NodeIter, PlatformGraph, RelationIter};
++use crate::platform::id::{GraphId, NodeId};
++use crate::platform::node::{CpuNode, DeviceNode, NodeKind, PlatformNode, SemanticKey};
++use crate::platform::provenance::FirmwareSource;
++use crate::platform::relation::{Relation, RelationKind, SingularRelationFamily, singular_binding};
+ use core::iter::FusedIterator;
+ 
+ /// Validated, read-only view of a finalized platform graph for operational queries.
+@@ -583,19 +583,19 @@
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+-    use crate::attributes::{
++    use crate::platform::attributes::{
+         ArchitectureClass, BusClass, DeviceCapabilities, DeviceClass, DeviceLocator, EnabledState,
+         InterruptDomainClass, MemoryAttributes, MemoryKind,
+     };
+-    use crate::builder::PlatformGraphBuilder;
+-    use crate::canonical::CanonicalSnapshot;
+-    use crate::graph::NodeSlot;
+-    use crate::node::{
++    use crate::platform::builder::PlatformGraphBuilder;
++    use crate::platform::canonical::CanonicalSnapshot;
++    use crate::platform::graph::NodeSlot;
++    use crate::platform::node::{
+         BusNode, CpuNode, DeviceNode, FirmwareNode, InterruptDomainNode, IommuUnitNode,
+         MemoryRegionNode, NumaNode, TimerSourceNode,
+     };
+-    use crate::provenance::Provenance;
+-    use crate::relation::{Relation, RelationKind};
++    use crate::platform::provenance::Provenance;
++    use crate::platform::relation::{Relation, RelationKind};
+     use core::fmt::Write;
+ 
+     const N: usize = 16;
+@@ -979,9 +979,10 @@
+             let found = view.find_by_semantic_key(&key).unwrap().unwrap();
+             assert_eq!(found.0, id);
+         }
+-        assert!(view
+-            .find_by_semantic_key(&SemanticKey::Numa { domain_id: 99 })
+-            .unwrap()
+-            .is_none());
++        assert!(
++            view.find_by_semantic_key(&SemanticKey::Numa { domain_id: 99 })
++                .unwrap()
++                .is_none()
++        );
+     }
+ }

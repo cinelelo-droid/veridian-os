@@ -1,0 +1,34 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/tests/capacity_contract.rs	2026-07-15 14:19:27.372250700 +0100
++++ kernel/tests/r01a-host/src/pm_tests/capacity_contract.rs	2026-08-15 16:50:36.119917000 +0100
+@@ -5,7 +5,7 @@
+ //! a multi-tens-of-thousands-node graph on the host stack (which would risk
+ //! stack overflow and is not required to prove the contract).
+ 
+-use veridian_platform_model::{
++use crate::platform::{
+     node_capacity_is_representable, GraphId, PlatformError, PlatformGraph, PlatformGraphBuilder,
+     MAX_REPRESENTABLE_NODE_SLOTS,
+ };
+@@ -54,17 +54,17 @@
+     assert_eq!(view.iter_nodes().count(), 0);
+     assert_eq!(view.iter_relations().count(), 0);
+ 
+-    let snap = veridian_platform_model::CanonicalSnapshot::from_graph(&g).unwrap();
++    let snap = crate::platform::CanonicalSnapshot::from_graph(&g).unwrap();
+     assert_eq!(snap.node_count(), 0);
+     assert_eq!(snap.relation_count(), 0);
+ }
+ 
+ #[test]
+ fn zero_capacity_rejects_add_node() {
+-    use veridian_platform_model::attributes::{ArchitectureClass, EnabledState};
+-    use veridian_platform_model::node::CpuNode;
+-    use veridian_platform_model::provenance::Provenance;
+-    use veridian_platform_model::PlatformNode;
++    use crate::platform::attributes::{ArchitectureClass, EnabledState};
++    use crate::platform::node::CpuNode;
++    use crate::platform::provenance::Provenance;
++    use crate::platform::PlatformNode;
+ 
+     let mut b = PlatformGraphBuilder::<0, 0>::try_new(GraphId::new(43)).unwrap();
+     let err = b

@@ -1,0 +1,15 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/src/device_tree.rs	2026-08-03 12:28:42.292113500 +0100
++++ kernel/src/platform/device_tree.rs	2026-08-15 16:48:12.180946400 +0100
+@@ -4,9 +4,9 @@
+ //! PCI configuration space, touch I/O ports, discover hardware, or program an
+ //! IOMMU. All storage is bounded by compile-time array capacities.
+ 
+-use crate::attributes::DeviceCapabilities;
+-use crate::error::{PlatformError, Result};
+-use crate::interrupt::{InterruptSource, PciBdf};
++use crate::platform::attributes::DeviceCapabilities;
++use crate::platform::error::{PlatformError, Result};
++use crate::platform::interrupt::{InterruptSource, PciBdf};
+ 
+ /// A strongly typed platform-device identity.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

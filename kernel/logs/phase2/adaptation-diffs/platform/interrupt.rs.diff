@@ -1,0 +1,13 @@
+--- /mnt/c/Users/leo1l/veridian-platform-model-sandbox/src/interrupt.rs	2026-08-03 12:13:43.015912900 +0100
++++ kernel/src/platform/interrupt.rs	2026-08-15 16:48:12.192037800 +0100
+@@ -4,8 +4,8 @@
+ //! controller, write an MSI payload, access an APIC/GIC register, or perform
+ //! any real hardware operation.
+ 
+-use crate::error::{PlatformError, Result};
+-use crate::topology::{CpuTopology, LogicalProcessor};
++use crate::platform::error::{PlatformError, Result};
++use crate::platform::topology::{CpuTopology, LogicalProcessor};
+ 
+ /// A validated PCI bus/device/function identity.
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
