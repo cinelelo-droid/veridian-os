@@ -5045,3 +5045,6 @@ mod r02bi3ar2_model {
 // Phase 2 S4: platform model mirror + sandbox test suite (see src/platform/mod.rs, src/pm_tests.rs)
 pub mod platform;
 pub mod pm_tests;
+
+// Phase 2 S5+: new-test aggregate
+pub mod phase2_tests;

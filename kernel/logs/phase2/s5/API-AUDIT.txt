@@ -1,0 +1,37 @@
+# S5 API-AUDIT — PlatformManifest (= CanonicalSnapshot<N,R>) immutability surface
+date: 2026-08-15; scope: kernel/src/platform/canonical.rs (+ builder consumption path)
+
+## CanonicalSnapshot pub fn inventory (canonical.rs)
+94:    pub fn from_graph(graph: &PlatformGraph<N, R>) -> Result<Self> {
+174:    pub fn iter_nodes(&self) -> impl Iterator<Item = &CanonicalNode> {
+181:    pub fn iter_relations(&self) -> impl Iterator<Item = &CanonicalRelation> {
+188:    pub fn node_at(&self, index: usize) -> Option<&CanonicalNode> {
+197:    pub fn relation_at(&self, index: usize) -> Option<&CanonicalRelation> {
+209:    pub fn semantically_eq<const OTHER_N: usize, const OTHER_R: usize>(
+
+## &mut self occurrences in canonical.rs (all must be inside #[cfg(test)])
+709:            fn write_str(&mut self, _s: &str) -> core::fmt::Result {
+line 709 context:
+        assert_eq!(enabled.semantic_key(), disabled.semantic_key());
+        assert_ne!(enabled.semantic_form(), disabled.semantic_form());
+        assert!(!enabled.semantic_eq_ignoring_provenance(&disabled));
+    }
+
+    #[test]
+    fn snapshot_debug_and_read_api_cover_empty_prefix_only() {
+        struct Sink;
+        impl core::fmt::Write for Sink {
+            fn write_str(&mut self, _s: &str) -> core::fmt::Result {
+                Ok(())
+            }
+        }
+
+## setter/Default scan on CanonicalSnapshot
+NONE
+
+## consumption path
+168:    pub fn finalize(mut self) -> Result<PlatformGraph<N, R>> {
+94:    pub fn from_graph(graph: &PlatformGraph<N, R>) -> Result<Self> {
+
+## runtime proof
+5 tests in kernel/tests/r01a-host/src/phase2_tests/manifest_immutability.rs — all ok; suite 499 passed / 0 failed (494 + 5).
