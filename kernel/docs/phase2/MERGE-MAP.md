@@ -124,3 +124,28 @@ Host-suite result: **494 passed / 0 failed** (baseline 226 + 268 sandbox tests,
 zero deletions/renames — C-3 accounting table lands at S9).
 
 C-6: root Cargo.lock unchanged (port adds no packages — model is dependency-free).
+
+## 7. S6 adaptation record (as-executed, 2026-08-15)
+
+- Split of the single-file crate (619 lines) into kernel modules —
+  error/lifecycle/resource/session/registry/broker — with bodies verbatim;
+  only changes: import re-rooting, `pub(super)` on the fields/methods the
+  sandbox inline tests reached via `use super::*` (`states`, `find_index`,
+  session fields, resource fields, `DropBomb`), and `use core::marker::
+  PhantomData` spelled fully at construction sites. Evidence:
+  `kernel/logs/phase2/adaptation-diffs/broker/lib-split.rs.diff`.
+- `authority.rs` (NEW, M5): type-level port of the exact sealed shapes —
+  `non_zero_id!`/`generation!` semantics (new() rejects zero; get()),
+  `DeviceAttachmentToken` grouping, `DmaDomainAuthority::new` fail-closed
+  domain-mismatch check, `MemoryDomainId::allocate` non-wrapping atomic
+  counter from 1 — from dma-domain-types @ 82cea549,
+  veridian-virtio-dma-integration @ 82cea549, virtio-core @ 11b09fe3.
+  Reduction: sealed `AuthorityRange { GuestMemoryRange, DmaPermissions,
+  DmaBufferKind }` replaced by local `{iova, len, writable}` value type —
+  the broker never populates/reads ranges; capacity shape preserved;
+  no behavior, no hardware paths.
+- Tests: sandbox inline suite mounted as child of the mirrored broker module
+  (preserves pub(super) visibility arrangement); negative baseline ported
+  with #[ignore] preserved + authentic --ignored abort captured
+  (kernel/logs/phase2/s6/; disposition in TEST-ACCOUNTING.md).
+- C-6: Cargo.lock unchanged.
