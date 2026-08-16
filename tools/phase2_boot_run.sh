@@ -73,8 +73,16 @@ append_sidecar() {
         # /usr/bin/time -f wall=%e => centisecond precision; ms = %e*1000
         wall_ms="$(awk -F= '/^wall=/{printf "%d", $2*1000}' "$time_file")"
         wall_ns=$((wall_ms * 1000000))
-    else
+    elif [[ -n "${start_ns:-}" ]]; then
         wall_ns="$(($(date +%s%N) - start_ns))"
+        wall_ms=$((wall_ns / 1000000))
+    else
+        # finalize mode without a time file: derive from the sidecar's own
+        # recorded start/end timestamps (second precision, documented).
+        local ts_start ts_end
+        ts_start="$(grep -m1 '^timestamp_start=' "$sidecar" | cut -d= -f2)"
+        ts_end="$(grep -m1 '^timestamp_end=' "$sidecar" | cut -d= -f2)"
+        wall_ns="$(( ($(date -d "$ts_end" +%s%N) - $(date -d "$ts_start" +%s%N)) ))"
         wall_ms=$((wall_ns / 1000000))
     fi
     [[ -n "$runner_rc" ]] || runner_rc=124

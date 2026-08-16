@@ -1,0 +1,13 @@
+2bcbf506180766e4e2130ef7fd97ae3221d40e8c359edfb029d045dc6aebc3bf  ./GATES.md
+4d07af1d5f5e6dd3e640f9353ed979c18ad94035c7cfca921c6ba45b27de5913  ./MANIFEST.sha256
+783ee98d21359542b8f217f4d8f25745066f432e439822d6d0677ae5581ce60d  ./boot-g34/smp1/run01.cmd.txt
+708ede77cf755201843704dd0bcc451c524bf7db7c0c59eaec3cb51240044834  ./boot-g34/smp1/run01.log
+e6d5d30b76a326ecb9ea32fa9c35367effb963af7bbb97f1f7463bb4954bf16b  ./boot-g34/smp1/smp1-s7afix.classify.txt
+0677a2760e2b9b1fccaf9a68998df4f1f047664c6584028e3aacfbf0c1b11a3e  ./boot-g34/smp2-s7afix.verify.txt
+cd45b92e45525e69c07799cbfa0f1569496736a3e4f34fc893cbdf387d0fe097  ./boot-g34/smp2/run01.cmd.txt
+05423a81f50d07281c0ca57a4e6864cb1e08cbc3f741b47a45de881622304e36  ./boot-g34/smp2/run01.log
+0677a2760e2b9b1fccaf9a68998df4f1f047664c6584028e3aacfbf0c1b11a3e  ./boot-g34/smp2/smp2-s7afix.verify.txt
+0a44477d2de2bed354d4744a7afb11a718fb8c4736e45503dfa3b0829bc74092  ./boot-g34/smp4-s7afix.verify.txt
+6cfa745e9ce926b91685ffa6a6d4e576d995f0cc4f75db7631f5d117a42c0cb4  ./boot-g34/smp4/run01.cmd.txt
+ebade06393cd5d8660d63afdc9f2e6d9c352fda10ebdabde55d1a8a7dec81765  ./boot-g34/smp4/run01.log
+0a44477d2de2bed354d4744a7afb11a718fb8c4736e45503dfa3b0829bc74092  ./boot-g34/smp4/smp4-s7afix.verify.txt

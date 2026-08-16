@@ -572,20 +572,13 @@ fn r02bi1_freeze_topology(topology: &acpi::madt::PlatformTopology) {
     // from the same MADT topology and install it for the DeviceBroker.
     // Fail-closed: rejection installs no state; sealed Phase 1 behavior is
     // untouched either way.
-    match crate::platform::wiring::freeze_from_madt(topology) {
-        Ok(state) => {
-            let (cpus, mask) = (state.cpu_count, state.online_mask());
-            let nodes = state.manifest.iter_nodes().count();
-            let installed = crate::platform::wiring::install(state);
-            crate::serial_println!(
-                "[PHASE2] platform manifest frozen nodes={} cpus={} ioapics={} mask={:#x} installed={}",
-                nodes,
-                cpus,
-                topology.io_apics.len(),
-                mask,
-                installed
-            );
-        }
+    match crate::platform::wiring::install_from_madt(topology) {
+        Ok(true) => crate::serial_println!(
+            "[PHASE2] platform manifest frozen ioapics={} mask={:#x} installed=true",
+            topology.io_apics.len(),
+            crate::platform::wiring::installed_mask().unwrap_or(0)
+        ),
+        Ok(false) => crate::serial_println!("[PHASE2] platform manifest already installed"),
         Err(e) => crate::serial_println!("[PHASE2] platform manifest rejected error={:?}", e),
     }
 }

@@ -172,6 +172,23 @@ use ApicInterface as _ApicInterfaceKindRecorded;
 /// user-space). `spin::Mutex` (kernel dependency) — safe code only.
 pub static PHASE2_STATE: spin::Mutex<Option<Phase2PlatformState>> = spin::Mutex::new(None);
 
+/// Freeze from the MADT topology and install in one step (S7a-5: avoids the
+/// extra by-value staging copy that doubled peak boot-stack usage — the
+/// 256 KiB BSP stack overflowed with the naive hook; see S7-BLOCKER.md and
+/// kernel/logs/phase2/s7a/). Ok(true) = installed; Ok(false) = already
+/// present; Err = fail-closed rejection (no state installed).
+pub fn install_from_madt(
+    topology: &crate::acpi::madt::PlatformTopology,
+) -> core::result::Result<bool, crate::platform::error::PlatformError> {
+    let mut guard = PHASE2_STATE.lock();
+    if guard.is_some() {
+        return Ok(false);
+    }
+    let state = freeze_from_madt(topology)?;
+    *guard = Some(state);
+    Ok(true)
+}
+
 /// Install the frozen state; returns false if state already existed.
 pub fn install(state: Phase2PlatformState) -> bool {
     let mut guard = PHASE2_STATE.lock();
@@ -180,4 +197,10 @@ pub fn install(state: Phase2PlatformState) -> bool {
     }
     *guard = Some(state);
     true
+}
+
+/// Diagnostics helper: the installed manifest online mask (if any).
+pub fn installed_mask() -> Option<u64> {
+    let guard = PHASE2_STATE.lock();
+    guard.as_ref().map(|s| s.online_mask())
 }
