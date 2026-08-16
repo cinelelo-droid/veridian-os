@@ -149,3 +149,19 @@ C-6: root Cargo.lock unchanged (port adds no packages — model is dependency-fr
   with #[ignore] preserved + authentic --ignored abort captured
   (kernel/logs/phase2/s6/; disposition in TEST-ACCOUNTING.md).
 - C-6: Cargo.lock unchanged.
+
+## 8. S8 adaptation record (as-executed, 2026-08-16)
+
+- `DeviceBroker::lifecycle_of(id) -> Option<DeviceLifecycle>` ADDED
+  (kernel/src/platform/broker/broker.rs): read-only lifecycle query, the
+  kernel-facing surface for ownership proofs. Additive only — no mutation
+  surface; typestate transitions remain exclusively the sandbox methods.
+- `platform::wiring`: PHASE2_STATE moved from Mutex<Option<T>> to
+  spin::Once<T> (yields the &\x27static the borrowing DeviceBroker design
+  requires — sandbox semantics untouched); install()/install_from_madt()
+  keep one-shot semantics via get()-check (single-threaded pre-SMP context,
+  documented); PHASE2_BROKER: Mutex<Option<DeviceBroker<\x27static>>> +
+  idempotent broker_init(). Harness facade gained a matching Once (host
+  tests only; Box::leak-backed, real \x27static).
+- Host proofs: phase2_tests/ownership.rs (4 tests: deterministic ownership,
+  double-provision, unknown-device, revoke-then-reprovision).

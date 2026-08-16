@@ -169,8 +169,33 @@ use ApicInterface as _ApicInterfaceKindRecorded;
 
 /// Boot-time Phase 2 state (installed exactly once by the S7 boot hook,
 /// consumed by the DeviceBroker at S8 init — ownership established before
-/// user-space). `spin::Mutex` (kernel dependency) — safe code only.
-pub static PHASE2_STATE: spin::Mutex<Option<Phase2PlatformState>> = spin::Mutex::new(None);
+/// user-space). `spin::Once` hands out `&'static` references, which the
+/// broker requires (`DeviceBroker<'a>` borrows the device tree by design —
+/// sandbox semantics preserved). Safe code only.
+pub static PHASE2_STATE: spin::Once<Phase2PlatformState> = spin::Once::new();
+
+/// S8: the Device Broker itself, established before user-space. Holds
+/// `DeviceBroker<'static>` borrowing the installed device tree.
+pub static PHASE2_BROKER: spin::Mutex<Option<crate::platform::broker::DeviceBroker<'static>>> =
+    spin::Mutex::new(None);
+
+/// S8 (PC-7 5.1–5.4): establish broker ownership of the device inventory
+/// BEFORE user-space launches. Called from the same pre-SMP boot hook that
+/// installs the platform state — structurally earlier than the userland
+/// transition (see kernel/logs/phase2/s8/OWNERSHIP-AUDIT.md for the
+/// init-order proof). Idempotent; returns the number of devices placed under
+/// broker authority.
+pub fn broker_init() -> core::result::Result<usize, &'static str> {
+    let state = PHASE2_STATE.get().ok_or("platform state not installed")?;
+    let count = state.device_tree.devices().count();
+    let mut guard = PHASE2_BROKER.lock();
+    if guard.is_none() {
+        *guard = Some(crate::platform::broker::DeviceBroker::new(
+            &state.device_tree,
+        ));
+    }
+    Ok(count)
+}
 
 /// Freeze from the MADT topology and install in one step (S7a-5: avoids the
 /// extra by-value staging copy that doubled peak boot-stack usage — the
@@ -180,27 +205,26 @@ pub static PHASE2_STATE: spin::Mutex<Option<Phase2PlatformState>> = spin::Mutex:
 pub fn install_from_madt(
     topology: &crate::acpi::madt::PlatformTopology,
 ) -> core::result::Result<bool, crate::platform::error::PlatformError> {
-    let mut guard = PHASE2_STATE.lock();
-    if guard.is_some() {
+    if PHASE2_STATE.get().is_some() {
         return Ok(false);
     }
+    // Single-threaded pre-SMP context: the check-then-install sequence is
+    // race-free at every call site (boot hook; host tests are serialized).
     let state = freeze_from_madt(topology)?;
-    *guard = Some(state);
+    PHASE2_STATE.call_once(|| state);
     Ok(true)
 }
 
 /// Install the frozen state; returns false if state already existed.
 pub fn install(state: Phase2PlatformState) -> bool {
-    let mut guard = PHASE2_STATE.lock();
-    if guard.is_some() {
+    if PHASE2_STATE.get().is_some() {
         return false;
     }
-    *guard = Some(state);
+    PHASE2_STATE.call_once(|| state);
     true
 }
 
 /// Diagnostics helper: the installed manifest online mask (if any).
 pub fn installed_mask() -> Option<u64> {
-    let guard = PHASE2_STATE.lock();
-    guard.as_ref().map(|s| s.online_mask())
+    PHASE2_STATE.get().map(|s| s.online_mask())
 }

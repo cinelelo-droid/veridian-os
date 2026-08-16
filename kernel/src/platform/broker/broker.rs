@@ -26,6 +26,14 @@ impl<'a> DeviceBroker<'a> {
         }
     }
 
+    /// S8 addition (kernel-facing, read-only; MERGE-MAP section 8): query the
+    /// lifecycle state of a device under broker custody. No mutation surface
+    /// — the typestate machinery remains the only way to transition.
+    pub fn lifecycle_of(&self, id: DeviceId) -> Option<DeviceLifecycle> {
+        let index = self.find_index(id).ok()?;
+        Some(self.states[index])
+    }
+
     pub(super) fn find_index(&self, id: DeviceId) -> Result<usize, BrokerError> {
         for (i, dev) in self.manifest.devices().enumerate() {
             if dev.id() == id {

@@ -7,7 +7,7 @@
 //! QEMU q35 apic id sets {0} / {0,1} / {0,1,2,3} and BSP apic 0.
 
 use crate::acpi::madt::{ApicInterface, CpuAvailability, CpuDescriptor, PlatformTopology};
-use crate::platform::wiring::{freeze_from_madt, Phase2PlatformState, PHASE2_STATE};
+use crate::platform::wiring::{freeze_from_madt, Phase2PlatformState};
 
 fn topology(cpus: &[(u32, bool)]) -> PlatformTopology {
     let mut t = PlatformTopology {
@@ -171,16 +171,11 @@ fn negative_disabled_cpus_excluded_from_mask() {
 
 #[test]
 fn install_is_one_shot() {
-    {
-        let mut guard = PHASE2_STATE.lock();
-        *guard = None; // reset for test isolation
-    }
+    // spin::Once cannot be reset: this test is the ONLY installer and runs
+    // serialized (--test-threads=1); nothing else reads PHASE2_STATE except
+    // installed_mask()/broker_init(), which tolerate any installed state.
     let a = ok(&topology(&[(0, true)]));
     assert!(crate::platform::wiring::install(a));
     let b = ok(&topology(&[(0, true), (1, true)]));
     assert!(!crate::platform::wiring::install(b)); // second install rejected
-    {
-        let mut guard = PHASE2_STATE.lock();
-        *guard = None; // leave clean for other tests
-    }
 }

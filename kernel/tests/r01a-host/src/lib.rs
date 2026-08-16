@@ -100,6 +100,27 @@ impl<T> Mutex<T> {
 
 pub struct MutexGuard<'a, T>(std::sync::MutexGuard<'a, T>);
 
+/// Facade for spin::Once: hands out genuine &'static references on host
+/// by leaking the stored value (host tests may use std). The inner slot is
+/// Option<&'static T> (Copy), so get() copies the reference out of the guard.
+pub struct Once<T: 'static>(Mutex<Option<&'static T>>);
+impl<T: 'static> Once<T> {
+    pub const fn new() -> Self {
+        Once(Mutex::new(None))
+    }
+    pub fn call_once(&self, f: impl FnOnce() -> T) -> &'static T {
+        let mut guard = self.0.lock();
+        if guard.is_none() {
+            let leaked: &'static T = Box::leak(Box::new(f()));
+            *guard = Some(leaked);
+        }
+        guard.unwrap()
+    }
+    pub fn get(&self) -> Option<&'static T> {
+        *self.0.lock()
+    }
+}
+
 impl<T> Deref for MutexGuard<'_, T> {
     type Target = T;
 
