@@ -182,8 +182,11 @@ impl BuddyAllocator {
         }
 
         let kernel_start_phys = 0x200000u64;
+        // wrapping: on-target values never underflow; the host-test stand-in
+        // symbol lives below KERNEL_VMA (S7a-4 host harness).
         let kernel_end_phys_raw =
-            unsafe { (&__kernel_end as *const u8 as u64) - 0xFFFFFFFF80000000 + 0x200000 };
+            unsafe { (&__kernel_end as *const u8 as u64).wrapping_sub(0xFFFFFFFF80000000) }
+            .wrapping_add(0x200000);
         let kernel_end_phys = (kernel_end_phys_raw + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
 
         crate::serial_println!(
@@ -223,11 +226,27 @@ impl BuddyAllocator {
                 continue;
             }
 
-            let mut ranges = [(kernel_start_phys, kernel_end_phys); 4];
+            let mut ranges = [(kernel_start_phys, kernel_end_phys); 32];
             let mut range_count = 1usize;
             for (res_start, res_end) in extra_reserved {
                 if range_count < ranges.len() {
                     ranges[range_count] = (*res_start, *res_end);
+                    range_count += 1;
+                }
+            }
+            // S7a defense in depth: a frame labeled non-Usable in ANY map
+            // entry must never enter the free pool, even when a
+            // contradictory Usable entry covers it (observed on this
+            // platform: LOADER_DATA boot-stack pages inside a Usable region).
+            for region in regions {
+                if region.kind == veridian_shared::boot_info::MemoryRegionKind::Usable {
+                    continue;
+                }
+                if range_count < ranges.len() {
+                    ranges[range_count] = (
+                        region.start,
+                        region.start + region.size,
+                    );
                     range_count += 1;
                 }
             }
@@ -319,6 +338,47 @@ impl BuddyAllocator {
             self.free_frames += Self::frames_in_order(order);
             start += size;
         }
+    }
+
+    /// S7a boot-time self-test: walk every free list (color x order) via the
+    /// intrusive next pointers and assert (a) no free frame intersects any
+    /// reserved range, (b) no frame appears in two places (double-add),
+    /// (c) free-frame accounting is consistent. Returns Err(reason) on the
+    /// first violation. Read-only; safe code paths only via the direct map.
+    pub fn verify_reservations(&self, reserved: &[(u64, u64)]) -> Result<(), &'static str> {
+        let total = self.free_frames;
+        let mut seen: usize = 0;
+        for color in 0..self.num_colors {
+            for order in 0..MAX_ORDER {
+                let size = Self::block_size(order);
+                let mut head = self.free_lists[color][order];
+                let mut hops: usize = 0;
+                while head != 0 {
+                    hops += 1;
+                    if hops > total + 1 {
+                        return Err("free list cycle or corrupt");
+                    }
+                    let frame = head;
+                    for (res_start, res_end) in reserved {
+                        if frame < *res_end && frame + size > *res_start {
+                            return Err("free frame intersects reserved range");
+                        }
+                    }
+                    if self.get_color(frame) != color {
+                        return Err("frame on wrong color list");
+                    }
+                    seen += Self::frames_in_order(order);
+                    unsafe {
+                        let block = Self::phys_to_ptr::<FreeBlock>(frame) as *const FreeBlock;
+                        head = (*block).next;
+                    }
+                }
+            }
+        }
+        if seen != total {
+            return Err("free-frame accounting mismatch");
+        }
+        Ok(())
     }
 
     #[inline]

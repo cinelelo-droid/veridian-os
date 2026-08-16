@@ -18,6 +18,40 @@ pub mod boot_info {
     pub enum MemoryRegionKind {
         Usable,
         Reserved,
+        AcpiReclaimable,
+        LoaderData,
+        BootServices,
+        RuntimeServices,
+    }
+    #[derive(Clone, Copy)]
+    pub struct MemoryRegion {
+        pub start: u64,
+        pub size: u64,
+        pub kind: MemoryRegionKind,
+    }
+    pub const MAX_MEMORY_MAP_ENTRIES: usize = 256;
+    pub struct MemoryMap {
+        pub entry_count: u32,
+        _padding: u32,
+        pub entries: [MemoryRegion; MAX_MEMORY_MAP_ENTRIES],
+    }
+    impl MemoryMap {
+        pub const fn empty() -> Self {
+            Self {
+                entry_count: 0,
+                _padding: 0,
+                entries: [MemoryRegion { start: 0, size: 0, kind: MemoryRegionKind::Reserved }; MAX_MEMORY_MAP_ENTRIES],
+            }
+        }
+        pub fn regions(&self) -> &[MemoryRegion] {
+            &self.entries[..self.entry_count as usize]
+        }
+        pub fn add_region(&mut self, region: MemoryRegion) {
+            let idx = self.entry_count as usize;
+            assert!(idx < MAX_MEMORY_MAP_ENTRIES, "Memory map overflow");
+            self.entries[idx] = region;
+            self.entry_count += 1;
+        }
     }
 }
 
@@ -5050,3 +5084,10 @@ pub mod pm_tests;
 
 // Phase 2 S5+: new-test aggregate
 pub mod phase2_tests;
+
+/// S7a-4: production PMM by #[path] (identity mode on host).
+pub mod mm_s7a;
+
+// S7a-4: stand-in for the kernel linker symbol consumed by the included PMM.
+#[unsafe(no_mangle)]
+pub static __kernel_end: u8 = 0;

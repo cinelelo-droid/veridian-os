@@ -65,12 +65,37 @@ pub fn init(boot_info: &'static BootInfo) {
     // (first 4 GiB mapped by bootloader)
     {
         let mut pmm = pmm::PMM.lock();
-        // Phase 2 fix (S7): reserve the bootloader-allocated boot stack;
-        // UEFI may report it Usable, and PMM must never hand those frames out.
+        // S7a: reserve EVERY bootloader allocation — explicit BootInfo
+        // reserved ranges (boot PTs, BootInfo frame, exit-map buffer, stack,
+        // initrd, initramfs) plus the stack/initrd/initramfs fields. The PMM
+        // additionally subtracts all non-Usable map labels (defense in depth)
+        // and self-verifies its free lists against every reserved range.
         let stack_top = boot_info.kernel_stack_top;
         let stack_size = boot_info.kernel_stack_size;
+        let mut reserved: [(u64, u64); 32] = [(0, 0); 32];
+        let mut rc = 0usize;
         let stack_base = stack_top.saturating_sub(stack_size);
-        pmm.init_with_reservations(&boot_info.memory_map, &[(stack_base, stack_top)]);
+        reserved[rc] = (stack_base, stack_top);
+        rc += 1;
+        if let (Some(s), Some(sz)) = (boot_info.initrd_start, boot_info.initrd_size) {
+            reserved[rc] = (s, s + sz);
+            rc += 1;
+        }
+        if let (Some(s), Some(sz)) = (boot_info.initramfs_start, boot_info.initramfs_size) {
+            reserved[rc] = (s, s + sz);
+            rc += 1;
+        }
+        for i in 0..boot_info.reserved_count as usize {
+            if rc < reserved.len() {
+                reserved[rc] = boot_info.reserved_ranges[i];
+                rc += 1;
+            }
+        }
+        pmm.init_with_reservations(&boot_info.memory_map, &reserved[..rc]);
+        match pmm.verify_reservations(&reserved[..rc]) {
+            Ok(()) => crate::serial_println!("[PMM] reservation self-test passed ({} ranges)", rc),
+            Err(reason) => crate::serial_println!("[PMM] RESERVATION SELF-TEST FAILED: {}", reason),
+        }
         crate::kprintln!(
             "[KERN] PMM: {} frames available ({} MiB usable)",
             pmm.free_frames(),

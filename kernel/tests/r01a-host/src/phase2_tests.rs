@@ -2,3 +2,4 @@
 pub mod manifest_immutability;
 pub mod broker_negative_baseline;
 pub mod golden_madt;
+pub mod pmm_reservation;
