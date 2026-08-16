@@ -181,7 +181,10 @@ fn main() -> Status {
         for i in 0..(*base).len() {
             let slot = &raw const (*base)[i];
             if (*slot).1 > (*slot).0 {
-                boot_info.add_reserved((*slot).0, (*slot).1);
+                assert!(
+                    boot_info.add_reserved((*slot).0, (*slot).1),
+                    "[BOOT] reserved_ranges capacity exceeded — refusing to boot (C-7 fail-closed)"
+                );
             }
         }
     }
@@ -211,7 +214,10 @@ fn main() -> Status {
         let len = buf.len() as u64;
         let start = first.saturating_sub(4096) & !0xFFFu64;
         let end = (first + len + 4096 + 0xFFF) & !0xFFFu64;
-        boot_info.add_reserved(start, end);
+        assert!(
+            boot_info.add_reserved(start, end),
+            "[BOOT] reserved_ranges capacity exceeded for exit-map buffer (C-7 fail-closed)"
+        );
     }
 
     // Convert UEFI memory map to our format

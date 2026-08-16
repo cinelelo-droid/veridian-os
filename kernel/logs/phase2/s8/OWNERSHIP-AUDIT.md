@@ -45,3 +45,40 @@ Boot-log evidence (WS4-CANON-1 smp2, kernel/logs/phase2/s8/boot/):
 `[PHASE2] device broker initialized devices=N ownership-before-userland=true`
 appear BEFORE `[R02A1] OBSERVE_BEFORE_USERLAND ...` and the userland banner.
 The full 23-run matrix at S10 re-proves this ordering in every run.
+
+---
+
+# C-8 ADDENDUM (S9, 2026-08-16)
+
+## Phase 2 IOMMU-unit ownership semantics
+
+- **The hardware IOMMU unit set is EMPTY at Phase 2**: no DMAR/IVRS tables
+  are parsed into the platform model or the broker device tree in this phase
+  (IOMMU remains dry-run per invariant; the wiring registers only MADT IOAPIC
+  interrupt-controller devices). Consequently directive 5.1 "all IOMMU
+  units" is satisfied **vacuously** at Phase 2: there are no units to own,
+  and none are claimed.
+- **Broker authority over DMA domains is expressed type-level**: the
+  fail-closed `platform/broker/authority.rs` adapters (DmaDomainAuthority
+  binding with domain-mismatch rejection; non-zero id/generation validation)
+  are the ONLY DMA-authority surface. No hardware realization, no
+  iommu-program exposure, no write paths (C-2 token scan evidence).
+- **Phase 3 obligation**: before any IOMMU realization (DMAR/IVRS parsing,
+  unit registration into the device tree), Phase 3 MUST re-prove 5.1 with
+  real units — deterministic ownership over the actual unit set — and re-run
+  the negative access tests against them. Recorded also in LEDGER-PHASE2.md.
+
+## spin::Once one-shot install semantics (S9/S13 record)
+
+- `PHASE2_STATE` is `spin::Once<Phase2PlatformState>`; the two `call_once`
+  sites (wiring.rs:214 install, wiring.rs:223 install_from_madt) are the
+  ONLY writers. Both are reached exclusively from the single boot hook at
+  kernel/src/main.rs:575 (`install_from_madt` inside
+  `r02bi1_freeze_topology`, itself inside `r02a1_observe_before_smp`) —
+  executed on the BSP BEFORE AP bringup: single-threaded by construction,
+  so the check-then-install sequence is race-free (no concurrent caller
+  exists at that point; SMP starts later).
+- **Post-init usage is read-only**: after installation, every consumer uses
+  `PHASE2_STATE.get()` (wiring.rs:189 broker_init, :208/:220 one-shot
+  guards, :229 installed_mask) — grep evidence shows no other access path
+  and no call_once outside the pre-SMP hook. Once::get never mutates.

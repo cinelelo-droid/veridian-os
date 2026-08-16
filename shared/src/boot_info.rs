@@ -156,11 +156,16 @@ pub struct BootInfo {
 
 impl BootInfo {
     /// Record an explicit reserved physical range (bootloader allocations).
-    /// Silently drops beyond capacity — callers must keep the budget honest.
-    pub fn add_reserved(&mut self, start: u64, end: u64) {
+    /// Returns false when the bounded array is full (C-7: callers must treat
+    /// a false return as a boot-stopping fault — dropping a live range is
+    /// NOT fail-closed).
+    pub fn add_reserved(&mut self, start: u64, end: u64) -> bool {
         if (self.reserved_count as usize) < self.reserved_ranges.len() && end > start {
             self.reserved_ranges[self.reserved_count as usize] = (start, end);
             self.reserved_count += 1;
+            true
+        } else {
+            false
         }
     }
 }

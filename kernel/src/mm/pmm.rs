@@ -226,57 +226,29 @@ impl BuddyAllocator {
                 continue;
             }
 
-            let mut ranges = [(kernel_start_phys, kernel_end_phys); 32];
-            let mut range_count = 1usize;
-            for (res_start, res_end) in extra_reserved {
-                if range_count < ranges.len() {
-                    ranges[range_count] = (*res_start, *res_end);
-                    range_count += 1;
-                }
-            }
-            // S7a defense in depth: a frame labeled non-Usable in ANY map
-            // entry must never enter the free pool, even when a
-            // contradictory Usable entry covers it (observed on this
-            // platform: LOADER_DATA boot-stack pages inside a Usable region).
-            for region in regions {
-                if region.kind == veridian_shared::boot_info::MemoryRegionKind::Usable {
-                    continue;
-                }
-                if range_count < ranges.len() {
-                    ranges[range_count] = (region.start, region.start + region.size);
-                    range_count += 1;
-                }
-            }
-            // Exclude the kernel physical memory region if it overlaps
-            if start < kernel_end_phys && end > kernel_start_phys {
-                if start < kernel_start_phys && end > kernel_end_phys {
-                    let first_start = start;
-                    let first_end = kernel_start_phys;
-                    let second_start = kernel_end_phys;
-                    let second_end = end;
-
-                    if first_start < first_end {
-                        let num_frames = ((first_end - first_start) / PAGE_SIZE) as usize;
-                        self.total_frames += num_frames;
-                        self.add_region(first_start, first_end);
-                    }
-                    if second_start < second_end {
-                        let num_frames = ((second_end - second_start) / PAGE_SIZE) as usize;
-                        self.total_frames += num_frames;
-                        self.add_region(second_start, second_end);
-                    }
-                    continue;
-                } else if end > kernel_end_phys {
-                    start = kernel_end_phys;
-                } else if start < kernel_start_phys {
-                    end = kernel_start_phys;
-                } else {
-                    continue;
-                }
-            }
-
-            for i in 0..range_count {
-                let (res_start, res_end) = ranges[i];
+            // Unified reservation clipping (C-7 fail-closed): EVERY
+            // reservation is processed — kernel image, caller-supplied
+            // explicit ranges, and ALL non-Usable map labels — through a
+            // chained iterator with NO fixed capacity, so no range can be
+            // silently dropped regardless of memory-map entry count.
+            let mut range_iter = core::iter::once((kernel_start_phys, kernel_end_phys))
+                .chain(extra_reserved.iter().copied())
+                .chain(
+                    regions
+                        .iter()
+                        .filter(|r| {
+                            r.kind != veridian_shared::boot_info::MemoryRegionKind::Usable
+                        })
+                        .map(|r| (r.start, r.start + r.size)),
+                );
+            while let Some((raw_start, raw_end)) = range_iter.next() {
+                // C-7: clamp every reservation to whole pages (reserve
+                // conservatively outward). Unaligned bounds would otherwise
+                // propagate misaligned free-block bases into the intrusive
+                // free lists (misaligned u64 deref — caught by the C-7 host
+                // tests).
+                let res_start = raw_start & !(PAGE_SIZE - 1);
+                let res_end = (raw_end + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
                 if start < res_end && end > res_start {
                     if start >= res_start && end <= res_end {
                         start = end; // fully reserved; nothing to add

@@ -113,3 +113,112 @@ fn pmm_reservations_and_no_double_allocation() {
     unsafe { std::alloc::dealloc(ptr, std::alloc::Layout::from_size_align(512 * PAGE as usize, PAGE as usize).unwrap()) };
     let _ = total_span;
 }
+
+// ---- C-7: reserved-ranges fail-closed tests ----
+
+#[test]
+fn c7_fully_reserved_region_yields_no_frames() {
+    let (ptr, base, end) = aligned_span(64);
+    let _ = end;
+    let mut map = MemoryMap::empty();
+    map.add_region(region(base, 64 * PAGE, MemoryRegionKind::Usable));
+    let mut pmm = BuddyAllocator::new();
+    pmm.init_with_reservations(&map, &[(base, base + 64 * PAGE)]);
+    assert_eq!(pmm.free_frames(), 0, "fully reserved region must yield nothing");
+    assert!(pmm.allocate_with_color(0, None).is_none());
+    unsafe {
+        std::alloc::dealloc(
+            ptr,
+            std::alloc::Layout::from_size_align(64 * PAGE as usize, PAGE as usize).unwrap(),
+        )
+    };
+}
+
+#[test]
+fn c7_multiple_adjacent_and_overlapping_reservations_all_excluded() {
+    let (ptr, base, _end) = aligned_span(256);
+    let mut map = MemoryMap::empty();
+    map.add_region(region(base, 256 * PAGE, MemoryRegionKind::Usable));
+    // adjacent pair + overlapping pair + zero-width no-op + inverted no-op
+    let reserved: [(u64, u64); 5] = [
+        (base + 16 * PAGE, base + 32 * PAGE), // A
+        (base + 32 * PAGE, base + 48 * PAGE), // adjacent to A
+        (base + 100 * PAGE, base + 116 * PAGE), // B
+        (base + 110 * PAGE, base + 126 * PAGE), // overlaps B
+        (base + 200 * PAGE, base + 200 * PAGE), // zero-width: ignored
+    ];
+    let mut pmm = BuddyAllocator::new();
+    pmm.init_with_reservations(&map, &reserved);
+    pmm.verify_reservations(&reserved).expect("self-test");
+    let mut seen = std::collections::HashSet::new();
+    let mut allocated: u64 = 0;
+    let free0 = pmm.free_frames() as u64;
+    while let Some(addr) = pmm.allocate_with_color(0, None) {
+        let a = addr.as_u64();
+        assert!(seen.insert(a), "duplicate frame");
+        for (rs, re) in reserved.iter() {
+            assert!(!(a < *re && a + PAGE > *rs), "reserved frame allocated");
+        }
+        allocated += 1;
+    }
+    // 48 pages (A+adjacent) + 26 pages (B union overlap) excluded
+    assert_eq!(free0, 256 - 32 - 26, "union of reservations must be excluded");
+    assert_eq!(allocated, free0, "conservation");
+    unsafe {
+        std::alloc::dealloc(
+            ptr,
+            std::alloc::Layout::from_size_align(256 * PAGE as usize, PAGE as usize).unwrap(),
+        )
+    };
+}
+
+#[test]
+fn c7_unaligned_reservation_clamps_to_whole_pages() {
+    let (ptr, base, _end) = aligned_span(64);
+    let mut map = MemoryMap::empty();
+    map.add_region(region(base, 64 * PAGE, MemoryRegionKind::Usable));
+    // reservation misaligned by +100 into the first page and -100 from the end
+    let res = (base + 100, base + 16 * PAGE - 100);
+    let mut pmm = BuddyAllocator::new();
+    pmm.init_with_reservations(&map, &[res]);
+    // whole touched pages must be excluded: pages 0..16
+    assert_eq!(pmm.free_frames(), 64 - 16, "page-clamped exclusion");
+    while let Some(addr) = pmm.allocate_with_color(0, None) {
+        let a = addr.as_u64();
+        assert!(a >= base + 16 * PAGE, "unaligned reservation leaked a frame");
+    }
+    unsafe {
+        std::alloc::dealloc(
+            ptr,
+            std::alloc::Layout::from_size_align(64 * PAGE as usize, PAGE as usize).unwrap(),
+        )
+    };
+}
+
+#[test]
+fn c7_many_nonusable_labels_beyond_any_fixed_cap_are_all_applied() {
+    let (ptr, base, _end) = aligned_span(512);
+    let mut map = MemoryMap::empty();
+    map.add_region(region(base, 512 * PAGE, MemoryRegionKind::Usable));
+    // 40 non-Usable labels — exceeds the previous fixed cap of 32
+    for i in 0..40u64 {
+        map.add_region(region(
+            base + (i * 8 + 4) * PAGE,
+            PAGE,
+            MemoryRegionKind::Reserved,
+        ));
+    }
+    let mut pmm = BuddyAllocator::new();
+    pmm.init_with_reservations(&map, &[]);
+    assert_eq!(
+        pmm.free_frames(),
+        512 - 40,
+        "every non-Usable label must be subtracted (no silent drop)"
+    );
+    unsafe {
+        std::alloc::dealloc(
+            ptr,
+            std::alloc::Layout::from_size_align(512 * PAGE as usize, PAGE as usize).unwrap(),
+        )
+    };
+}

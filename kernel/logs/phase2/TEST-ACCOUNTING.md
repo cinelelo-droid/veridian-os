@@ -30,3 +30,35 @@ panics: run with --ignored to capture the negative baseline").
   sandbox DB-NEGATIVE-BASELINE.stderr semantics).
 
 Zero deletions, zero renames of any baseline test (C-3; re-proven at S9).
+
+## S9 final accounting (C-3 + C-7 + C-8)
+
+Invocation (identical to sealed Phase 1 baseline): CWD outside the worktree,
+`cargo test --manifest-path <WT>/kernel/tests/r01a-host/Cargo.toml -- --test-threads=1`.
+
+| Suite state | passed | failed | ignored |
+|---|---|---|---|
+| Phase 1 sealed baseline | 226 | 0 | 0 |
+| + S4 sandbox PM suite | 494 | 0 | 0 |
+| + S5 immutability proofs (5) | 499 | 0 | 0 |
+| + S6 broker suite (3 run) | 502 | 0 | 1 |
+| + S7 golden/negative (12) | 514 | 0 | 1 |
+| + S7a-4 PMM reservation synthetic (1) | 515 | 0 | 1 |
+| + S8 ownership proofs (4) | 519 | 0 | 1 |
+| + S9 C-7 reserved-ranges fail-closed (4) | **523** | **0** | **1** |
+
+**523 = 226 baseline + 297 new; zero deletions, zero renames** (import-only
+rewrites on ported sandbox tests, diff-proven in adaptation-diffs/).
+The single ignored test is the intentionally-aborting broker negative
+baseline (C-2 disposition above; authentic --ignored abort captured at
+kernel/logs/phase2/s6/).
+
+### C-8 records (mirrored in s8/OWNERSHIP-AUDIT.md)
+
+- IOMMU units: hardware unit set EMPTY at Phase 2 (no DMAR/IVRS parsing);
+  directive 5.1 satisfied vacuously + type-level authority via fail-closed
+  authority.rs adapters; Phase 3 MUST re-prove 5.1 with real units before
+  any realization.
+- spin::Once one-shot install: single-threaded pre-SMP justification
+  (install callers exist only in the BSP boot hook before AP bringup);
+  post-init usage is get()-only (grep-proven; no call_once path after init).
