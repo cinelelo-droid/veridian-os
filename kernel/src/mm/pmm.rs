@@ -186,7 +186,7 @@ impl BuddyAllocator {
         // symbol lives below KERNEL_VMA (S7a-4 host harness).
         let kernel_end_phys_raw =
             unsafe { (&__kernel_end as *const u8 as u64).wrapping_sub(0xFFFFFFFF80000000) }
-            .wrapping_add(0x200000);
+                .wrapping_add(0x200000);
         let kernel_end_phys = (kernel_end_phys_raw + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
 
         crate::serial_println!(
@@ -243,10 +243,7 @@ impl BuddyAllocator {
                     continue;
                 }
                 if range_count < ranges.len() {
-                    ranges[range_count] = (
-                        region.start,
-                        region.start + region.size,
-                    );
+                    ranges[range_count] = (region.start, region.start + region.size);
                     range_count += 1;
                 }
             }
