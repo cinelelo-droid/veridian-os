@@ -236,9 +236,7 @@ impl BuddyAllocator {
                 .chain(
                     regions
                         .iter()
-                        .filter(|r| {
-                            r.kind != veridian_shared::boot_info::MemoryRegionKind::Usable
-                        })
+                        .filter(|r| r.kind != veridian_shared::boot_info::MemoryRegionKind::Usable)
                         .map(|r| (r.start, r.start + r.size)),
                 );
             while let Some((raw_start, raw_end)) = range_iter.next() {
