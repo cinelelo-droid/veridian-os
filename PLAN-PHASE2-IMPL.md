@@ -155,3 +155,79 @@ realization · rewriting (instead of adapting) the sealed sandbox sources · clo
 architect `PHASE2_VERIFIED`.
 
 --- _Planner record ends. First code commit may follow only after S1 lands. _
+
+---
+
+# S7a — PMM/VMM BOOTLOADER-RESERVATION CORRECTION (operator-authorized dedicated step)
+
+Authorized 2026-08-16 per operator directive (Option A). Completes the fault
+class root-caused in kernel/logs/phase2/s7/S7-BLOCKER.md; Option B (footprint
+reduction) is FORBIDDEN as resolution. This section is the planner record and
+precedes all S7a code commits.
+
+## S7a-0 — Evidence obligation resolution
+
+Directive: commit all session-local bisect RED logs (/tmp/p2-rr/logs/**).
+Finding at S7a start: WSL tmpfs recycled between sessions — ALL /tmp artifacts
+(boot logs, sidecars, target dirs) are gone. Canonical surviving evidence:
+- kernel/logs/phase2/s7/investigation/RED-lapic-storm.log (+ .cmd.txt) — the
+  instrumented RED run with in-log PTE diagnostics (committed in 4810d92).
+- S7-BLOCKER.md bisect ledger — per-run outcomes, fault addresses, RIPs,
+  PTE-walk values (the full diagnostic dataset, recorded at run time).
+- kernel/logs/phase2/s3/** — pre-S7 GREEN spot-checks (3 boots).
+Recorded as EVIDENCE-LOSS-1 (unavoidable session recycle; no fabrication).
+G3/G4 fresh runs below re-establish live reproducibility of the fixed state.
+
+## S7a-1 — Scope decomposition (three logical commits + gates commit)
+
+### A. BootInfo explicit reservation ranges (bootloader + shared)
+- BootInfo gains `reserved_ranges: [(u64 start, u64 end); N]` + count
+  (bounded const, no heap), populated by the bootloader with EVERY physical
+  allocation it makes or hands off: kernel file buffer pages, boot stack,
+  BootInfo frame, memory-map copy, initrd/initramfs copies, framebuffer
+  storage (if allocated), and every frame produced by the boot page-table
+  allocator (recorded at allocation site).
+- Bootloader records at each allocate_pages/alloc_page_table call site.
+
+### B. Kernel PMM defense in depth (mm/pmm.rs)
+- init_with_reservations gains two independent subtraction passes:
+  1. Explicit ranges (existing extra_reserved parameter — now fed with ALL
+     BootInfo reserved ranges + stack + initrd + initramfs + kernel image).
+  2. Map-label subtraction: every Usable region is clipped against EVERY
+     non-Usable region in the UEFI map (overlap holes removed), so a frame
+     labeled LoaderData/BootServices/RuntimeServices/Reserved/ACPI/NVS in ANY
+     map entry can never enter the free pool regardless of a contradictory
+     Usable entry covering it. O(regions^2), bounded (~dozens), deterministic,
+     no heap — guardrail-compliant.
+- Boot-time self-test `pmm::verify_reservations()` after free-list build:
+  assert no free-list frame intersects any reserved range; assert no frame
+  appears in two free blocks (double-add check). Fails loud at boot.
+  (Canary-writes into reserved frames are deliberately NOT used: the stack/
+  BootInfo/memory-map frames are LIVE at check time — writing canaries into
+  them would corrupt the running kernel. The structural check plus the host
+  synthetic test below prove the same invariant without the hazard; deviation
+  recorded here per no-self-waive discipline.)
+
+### C. Double-allocation audit + host synthetic test
+- Audit every PMM alloc path (allocate_with_color and friends) for
+  double-hand-out; document findings in ADDENDUM-PHASE1-MEM.md.
+- Host test (r01a-host, #[path]-included pmms harness if compilable, else a
+  faithful model): synthetic map reproducing the observed failure shape —
+  Usable region 0xbefe000-0xc1ee000 overlapping live stack 0xc1e5000-0xc225000
+  and a non-Usable enclave — then: exhaustive allocation of the pool asserts
+  (a) zero duplicate frames, (b) zero frames from any reserved range,
+  (c) free-list conservation (allocated + free == total).
+
+## Guardrails (restated binding)
+No AP_ONLINE_TIMEOUT / seals / frozen-branch / sealed-evidence changes. PMM
+determinism + no heap. BUNDLE-DEV-1: the initial defensive stack-reservation
+hunk lives inside S7 WIP commit 4810d92 (halt-state preservation, justified);
+S7a-1B completes the class and cross-references it — no history surgery.
+
+## Gates (stop-on-red)
+G1 host suite >= 514 + new PMM/reservation tests, 0 failed, C-3 invocation.
+G2 both no_std builds rc=0; fmt clean. G3 S3-style spot-check smp1/2/4 GREEN,
+verifier PASS, no #PF, logs+hashes committed. G4 S7 e2e boot with genuine
+install(): GREEN, [PHASE2] marker, Phase 1 masks intact, verifier PASS.
+Only then S8; S10 matrix doubles as post-fix Phase 1 regression re-proof.
+Any red run: stop, investigate, report.
