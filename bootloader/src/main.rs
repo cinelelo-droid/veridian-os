@@ -37,6 +37,26 @@ const KERNEL_VIRT_BASE: u64 = 0xFFFF_FFFF_8000_0000;
 
 const KERNEL_STACK_SIZE: u64 = 256 * 1024;
 
+/// S7a: physical ranges the bootloader allocates and must reserve for the
+/// kernel (bounded stash; drained into BootInfo.reserved_ranges before exit).
+/// Single-threaded UEFI pre-exit context only.
+static mut PENDING_RESERVED: [(u64, u64); 24] = [(0, 0); 24];
+struct PendingReservedSink;
+impl PendingReservedSink {
+    fn push(start: u64, end: u64) {
+        unsafe {
+            let base = &raw mut PENDING_RESERVED;
+            for i in 0..(*base).len() {
+                let slot = &raw mut (*base)[i];
+                if (*slot).1 <= (*slot).0 {
+                    *slot = (start, end);
+                    return;
+                }
+            }
+        }
+    }
+}
+
 #[entry]
 fn main() -> Status {
     uefi::helpers::init().unwrap();
@@ -81,6 +101,7 @@ fn main() -> Status {
             core::ptr::copy_nonoverlapping(data.as_ptr(), phys as *mut u8, data.len());
         }
         log::info!("[BOOT] Initrd loaded: {} bytes at phys {:#x}", size, phys);
+        PendingReservedSink::push(phys, phys + pages as u64 * 4096);
         (Some(phys), Some(size))
     } else {
         log::warn!("[BOOT] No initrd found!");
@@ -104,6 +125,7 @@ fn main() -> Status {
             size,
             phys
         );
+        PendingReservedSink::push(phys, phys + pages as u64 * 4096);
         (Some(phys), Some(size))
     } else {
         log::warn!("[BOOT] No initramfs found!");
@@ -124,6 +146,7 @@ fn main() -> Status {
             .as_ptr() as u64;
     let stack_top = stack_phys + KERNEL_STACK_SIZE;
     log::info!("[BOOT] Kernel stack: {:#x}-{:#x}", stack_phys, stack_top);
+    PendingReservedSink::push(stack_phys, stack_top);
 
     // ── Step 5: Set up page tables ─────────────────────────────────────
     log::info!("[BOOT] Setting up page tables...");
@@ -142,6 +165,27 @@ fn main() -> Status {
     .as_ptr() as u64;
 
     let boot_info = unsafe { &mut *(boot_info_phys as *mut BootInfo) };
+    // S7a: seed the explicit reservation list with the BootInfo frame itself
+    // and everything recorded so far (initrd, initramfs, stack, boot PTs).
+    let boot_info_end = boot_info_phys + boot_info_pages as u64 * 4096;
+    PendingReservedSink::push(boot_info_phys, boot_info_end);
+    unsafe {
+        for i in 0..crate::paging::PT_FRAME_COUNT {
+            let f = crate::paging::PT_FRAMES[i];
+            PendingReservedSink::push(f, f + 4096);
+        }
+    }
+    boot_info.reserved_count = 0;
+    unsafe {
+        let base = &raw const PENDING_RESERVED;
+        for i in 0..(*base).len() {
+            let slot = &raw const (*base)[i];
+            if (*slot).1 > (*slot).0 {
+                boot_info.add_reserved((*slot).0, (*slot).1);
+            }
+        }
+    }
+    log::info!("[BOOT] Reserved ranges recorded: {}", boot_info.reserved_count);
     boot_info.magic = BootInfo::MAGIC;
     boot_info.memory_map = MemoryMap::empty();
     boot_info.framebuffer = framebuffer_info;
@@ -160,6 +204,15 @@ fn main() -> Status {
 
     // ── Step 7: Exit Boot Services ─────────────────────────────────────
     let memory_map = unsafe { boot::exit_boot_services(MemoryType::LOADER_DATA) };
+    // S7a: the exit map lives in a UEFI pool buffer that persists post-exit.
+    {
+        let buf = MemoryMapTrait::buffer(&memory_map);
+        let first = buf.as_ptr() as u64;
+        let len = buf.len() as u64;
+        let start = first.saturating_sub(4096) & !0xFFFu64;
+        let end = (first + len + 4096 + 0xFFF) & !0xFFFu64;
+        boot_info.add_reserved(start, end);
+    }
 
     // Convert UEFI memory map to our format
     for desc in memory_map.entries() {

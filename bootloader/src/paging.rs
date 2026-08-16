@@ -11,10 +11,23 @@ const HUGE_PAGE: u64 = 1 << 7;
 
 const KERNEL_VIRT_BASE: u64 = 0xFFFF_FFFF_8000_0000;
 
+/// S7a: boot page-table frames, stashed for the kernel reservation list.
+/// Single-threaded UEFI pre-exit context only; drained exactly once by main.
+pub static mut PT_FRAMES: [u64; 24] = [0; 24];
+pub static mut PT_FRAME_COUNT: usize = 0;
+
 fn alloc_page_table() -> u64 {
     let addr = boot::allocate_pages(AllocateType::AnyPages, MemoryType::LOADER_DATA, 1)
         .expect("[BOOT] Failed to allocate page table page");
     let phys = addr.as_ptr() as u64;
+    unsafe {
+        let frames = &raw mut PT_FRAMES;
+        let count = &raw mut PT_FRAME_COUNT;
+        if *count < (*frames).len() {
+            (*frames)[*count] = phys;
+            *count += 1;
+        }
+    }
     unsafe {
         core::ptr::write_bytes(phys as *mut u8, 0, 4096);
     }

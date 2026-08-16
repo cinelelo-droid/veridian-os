@@ -145,6 +145,24 @@ pub struct BootInfo {
     pub initramfs_start: Option<u64>,
     /// Size of the additional tar archive in bytes.
     pub initramfs_size: Option<u64>,
+    /// Explicit physical ranges the kernel must NEVER allocate from
+    /// (S7a fix: bootloader allocations — boot page tables, BootInfo frame,
+    /// exit-boot memory-map buffer, stack, initrd, initramfs — recorded at
+    /// allocation time; count of valid entries in `reserved_ranges`).
+    pub reserved_count: u32,
+    /// Explicit reserved physical ranges `[start, end)` — bounded, no heap.
+    pub reserved_ranges: [(u64, u64); 24],
+}
+
+impl BootInfo {
+    /// Record an explicit reserved physical range (bootloader allocations).
+    /// Silently drops beyond capacity — callers must keep the budget honest.
+    pub fn add_reserved(&mut self, start: u64, end: u64) {
+        if (self.reserved_count as usize) < self.reserved_ranges.len() && end > start {
+            self.reserved_ranges[self.reserved_count as usize] = (start, end);
+            self.reserved_count += 1;
+        }
+    }
 }
 
 impl BootInfo {
