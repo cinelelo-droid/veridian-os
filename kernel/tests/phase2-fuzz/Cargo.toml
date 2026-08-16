@@ -1,0 +1,12 @@
+[package]
+name = "phase2-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+# Standalone (like kernel/tests/r01a-host and r02bi3ar2-fuzz): keeps the
+# freestanding workspace build-std config out and hosts the production
+# Phase 2 platform/broker sources by #[path] for the fuzz targets.
+[workspace]
+
+[dependencies]

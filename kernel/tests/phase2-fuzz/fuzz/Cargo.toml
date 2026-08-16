@@ -1,0 +1,34 @@
+[package]
+name = "phase2-fuzz-harness"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.13"
+arbitrary = "=1.4.2"
+phase2-fuzz = { path = ".." }
+
+# Prevent this from being used as a dependency of the freestanding workspace.
+[workspace]
+
+[[bin]]
+name = "platform_manifest_fuzz"
+path = "fuzz_targets/platform_manifest_fuzz.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "broker_provisioning_fuzz"
+path = "fuzz_targets/broker_provisioning_fuzz.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "broker_lifecycle_fuzz"
+path = "fuzz_targets/broker_lifecycle_fuzz.rs"
+test = false
+doc = false
