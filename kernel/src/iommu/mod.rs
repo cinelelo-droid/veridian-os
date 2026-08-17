@@ -336,13 +336,20 @@ impl IommuManager {
             let domain = self.domain(domain)?;
             domain.second_level_root.ok_or(IommuError::DomainNotFound)?
         };
-        if self
+        let has_intel = self
             .units
             .iter()
-            .any(|unit| unit.backend == IommuBackendKind::IntelVtd)
-        {
+            .any(|unit| unit.backend == IommuBackendKind::IntelVtd);
+        let has_amd = self
+            .units
+            .iter()
+            .any(|unit| unit.backend == IommuBackendKind::AmdVi);
+        if has_intel {
             intel_vtd::map_domain_range(self, root, iova, hpa, len, perms)?;
             intel_vtd::flush_domain(self)?;
+        } else if has_amd {
+            amd_vi::map_domain_range(self, root, iova, hpa, len, perms)?;
+            amd_vi::flush_domain(self)?;
         }
 
         // Record the mapping in-memory (bounded).
@@ -379,13 +386,20 @@ impl IommuManager {
             let domain = self.domain(domain)?;
             domain.second_level_root.ok_or(IommuError::DomainNotFound)?
         };
-        if self
+        let has_intel = self
             .units
             .iter()
-            .any(|unit| unit.backend == IommuBackendKind::IntelVtd)
-        {
+            .any(|unit| unit.backend == IommuBackendKind::IntelVtd);
+        let has_amd = self
+            .units
+            .iter()
+            .any(|unit| unit.backend == IommuBackendKind::AmdVi);
+        if has_intel {
             intel_vtd::unmap_domain_range(self, root, iova, len)?;
             intel_vtd::flush_domain(self)?;
+        } else if has_amd {
+            amd_vi::unmap_domain_range(self, root, iova, len)?;
+            amd_vi::flush_domain(self)?;
         }
 
         // Remove the in-memory record when present.
@@ -424,6 +438,7 @@ impl IommuManager {
     pub fn flush_iotlb(&self) -> Result<(), IommuError> {
         crate::serial_println!("[IOMMU] flush_iotlb: issuing hardware invalidation");
         intel_vtd::flush_domain(self)?;
+        amd_vi::flush_domain(self)?;
         Ok(())
     }
 
