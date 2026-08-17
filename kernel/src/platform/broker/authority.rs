@@ -226,17 +226,84 @@ impl MemoryDomainId {
 pub enum IntegrationError {
     /// The device attachment does not belong to the supplied domain token.
     AuthorityDomainMismatch,
+    /// A requested range has zero length.
+    EmptyDescriptor,
+    /// An address/length addition overflowed.
+    RangeOverflow,
+    /// A requested range is outside every authority range.
+    RangeNotAuthorized,
+    /// A requested range asks for broader access than its range grants.
+    PermissionDenied,
+    /// An authority range overlaps an existing authority range.
+    AuthorityRangeOverlap,
+    /// The authority range table is full.
+    RangeCapacityExhausted,
 }
 
-/// Kernel-local guest-memory range triad placeholder (see module docs).
+/// The backing class selected by the DMA authority for a range.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum DmaBufferKind {
+    /// Directly pinned guest pages.
+    Pinned,
+    /// A bounded bounce allocation selected by the authority.
+    Bounce,
+}
+
+/// Device-facing permission set (mirrors `dma_domain_types::DmaPermissions`).
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct DmaPermissions {
+    /// Device-readable.
+    pub read: bool,
+    /// Device-writable.
+    pub write: bool,
+}
+
+impl DmaPermissions {
+    /// No access.
+    pub const PROHIBITED: Self = Self { read: false, write: false };
+    /// Read-only device access.
+    pub const DEVICE_READ: Self = Self { read: true, write: false };
+    /// Write-only device access.
+    pub const DEVICE_WRITE: Self = Self { read: false, write: true };
+
+    /// Whether `self` grants at least the access requested by `other`.
+    pub const fn contains(self, other: Self) -> bool {
+        (!other.read || self.read) && (!other.write || self.write)
+    }
+}
+
+/// One approved guest-memory range (mirrors the sealed `AuthorityRange`).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct AuthorityRange {
     /// Guest physical start.
     pub iova: u64,
     /// Range length in bytes.
     pub len: u64,
-    /// Whether the range is writable.
-    pub writable: bool,
+    /// Permissions granted to the device on this range.
+    pub permissions: DmaPermissions,
+    /// Backing class (pinned or bounce).
+    pub kind: DmaBufferKind,
+}
+
+impl AuthorityRange {
+    /// Exclusive end address; overflow is a typed error, never a wrap.
+    pub fn end(self) -> Result<u64, IntegrationError> {
+        self.iova.checked_add(self.len).ok_or(IntegrationError::RangeOverflow)
+    }
+
+    /// Whether `[iova, iova + len)` is fully contained in this range.
+    pub fn contains(self, iova: u64, len: u64) -> Result<bool, IntegrationError> {
+        let end = iova.checked_add(len).ok_or(IntegrationError::RangeOverflow)?;
+        let self_end = self.end()?;
+        Ok(self.iova <= iova && end <= self_end)
+    }
+
+    /// Whether `[iova, iova + len)` overlaps this range.
+    pub fn overlaps(self, iova: u64, len: u64) -> Result<bool, IntegrationError> {
+        let end = iova.checked_add(len).ok_or(IntegrationError::RangeOverflow)?;
+        let self_end = self.end()?;
+        Ok(iova < self_end && self.iova < end)
+    }
 }
 
 /// A copyable authority binding for one DMA domain and one device attachment.
@@ -283,5 +350,74 @@ impl<const MAX_RANGES: usize> DmaDomainAuthority<MAX_RANGES> {
             attachment,
             ranges: [None; MAX_RANGES],
         })
+    }
+
+    /// Add one non-overlapping, permission-bounded approved range.
+    ///
+    /// Rejects empty ranges, prohibited permissions, overlap with a prior
+    /// range, and a full table (all fail-closed, as sealed).
+    pub fn add_range(
+        &mut self,
+        iova: u64,
+        len: u64,
+        permissions: DmaPermissions,
+        kind: DmaBufferKind,
+    ) -> Result<(), IntegrationError> {
+        if len == 0 {
+            return Err(IntegrationError::EmptyDescriptor);
+        }
+        if permissions == DmaPermissions::PROHIBITED {
+            return Err(IntegrationError::PermissionDenied);
+        }
+        iova.checked_add(len).ok_or(IntegrationError::RangeOverflow)?;
+        for prior in self.ranges.iter().flatten() {
+            if prior.overlaps(iova, len)? {
+                return Err(IntegrationError::AuthorityRangeOverlap);
+            }
+        }
+        let slot = self
+            .ranges
+            .iter_mut()
+            .find(|entry| entry.is_none())
+            .ok_or(IntegrationError::RangeCapacityExhausted)?;
+        *slot = Some(AuthorityRange {
+            iova,
+            len,
+            permissions,
+            kind,
+        });
+        Ok(())
+    }
+
+    /// Authorize a request range against the approved ranges.
+    ///
+    /// Returns the backing kind (pinned or bounce) for a request that is
+    /// contained in an approved range with sufficient permissions, or a typed
+    /// rejection (`RangeNotAuthorized` when no range contains it;
+    /// `PermissionDenied` when contained but the permissions are insufficient).
+    pub fn authorize(
+        &self,
+        iova: u64,
+        len: u64,
+        permissions: DmaPermissions,
+    ) -> Result<DmaBufferKind, IntegrationError> {
+        if len == 0 {
+            return Err(IntegrationError::EmptyDescriptor);
+        }
+        iova.checked_add(len).ok_or(IntegrationError::RangeOverflow)?;
+        let mut matched = false;
+        for allowed in self.ranges.iter().flatten() {
+            if allowed.contains(iova, len)? {
+                matched = true;
+                if allowed.permissions.contains(permissions) {
+                    return Ok(allowed.kind);
+                }
+            }
+        }
+        if matched {
+            Err(IntegrationError::PermissionDenied)
+        } else {
+            Err(IntegrationError::RangeNotAuthorized)
+        }
     }
 }
