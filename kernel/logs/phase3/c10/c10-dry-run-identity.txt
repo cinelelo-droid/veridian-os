@@ -1,0 +1,36 @@
+C-10.1 — DRY-RUN IDENTITY, COMPILE-LEVEL PROOF
+================================================
+Date:     2026-08-17
+Branch:   phase3-iommu-realization
+Base:     017977a9f4bf851b96d36b3323e2471c6a7ec2a8 (PHASE2_CLOSURE_HEAD)
+Toolchain: rustc 1.99.0-nightly (11177f223 2026-08-02), cargo 1.99.0-nightly
+
+Claim: the DEFAULT (dry-run) kernel profile contains NO iommu-program code
+paths. Proof method: source-level cfg-split audit + symbol-table comparison
+between the default and iommu-program builds (see tools/audit_iommu_cfg_split.sh).
+
+Result: VERDICT: C-10.1 PASS (exit code 0). Full deterministic output in
+c10-audit-run.txt (committed beside this file).
+
+Artifact hashes (dev profile, x86_64-unknown-none):
+  default:        a5ccc6b8d18d74800692ff30049042be2ab52287fdee34c5bd7223c5f61c5dc8
+  iommu-program:  f4971a06479dd6dd749fefe52096680a69aad3f952485b4e51e1b8d56516400f
+
+Summary of the proof:
+- CHECK-1 (source): in intel_vtd.rs and amd_vi.rs the ONLY non-gated `pub fn`
+  is `discover_units` (read-only discovery); every MMIO accessor (register
+  read/write, SLPT/page-table/command-buffer write, invalidation, polling) is
+  inside `#[cfg(feature = "iommu-program")]`. domain.rs/fault.rs/tables.rs are
+  free of MMIO accessors.
+- CHECK-2 (symbols): the hardware-programming symbols (`iommu::program`,
+  `program_blocked_unit`, `VtdRegs::{read32,read64,write32,write64}`,
+  `write_blocked_root_table`, `write_root_entry`, `context_global_invalidate`,
+  `iotlb_global_invalidate`, `clear_faults`, `poll_status32/64`, `AmdRegs`
+  accessors) are all ABSENT from the default binary; the reachable anchors are
+  PRESENT in the iommu-program binary.
+- CHECK-3 (dry-run): map_iova/unmap_iova/flush_iotlb dry-run stubs are
+  `#[cfg(not(feature = "iommu-program"))]` (default-only) in iommu/mod.rs.
+
+Divergence policy (C-10.3): none observed — no stop condition triggered.
+Behavior-level proof (C-10.2, WS4-CANON-1 boot marker equivalence) is due at
+Step 9/12 and recorded separately.

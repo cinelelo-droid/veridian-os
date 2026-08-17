@@ -28,3 +28,5 @@ target-static-*/
 # WS4 integration evidence logs are tracked (classification evidence).
 !kernel/logs/ws4/**/*.log
 target-phase3/
+target-phase3-*/
+target-phase3-*.nm
