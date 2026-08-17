@@ -29,6 +29,8 @@ pub mod graph;
 pub mod id;
 #[path = "../../../../src/platform/interrupt.rs"]
 pub mod interrupt;
+#[path = "../../../../src/platform/iommu_wiring.rs"]
+pub mod iommu_wiring;
 #[path = "../../../../src/platform/memory.rs"]
 pub mod memory;
 #[path = "../../../../src/platform/node.rs"]
