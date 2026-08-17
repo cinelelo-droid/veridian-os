@@ -1,0 +1,5 @@
+=== invocation 1: default dry-run build ===
+
+warning: `veridian-kernel` (bin "veridian-kernel") generated 371 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 26 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 17.56s
+rc=0
