@@ -1,6 +1,6 @@
 40a7625cecb56fbb92b5ba84a85e4b3b78edab81e4cedc911666a0a0ae76299b  ./ADDENDUM-PHASE1-MEM.md
 81706ff5c70c52857170c2a2d46c62b0cdd61084b121508fdc60ce716a9607f8  ./APPROVED-PHASE1-SNAPSHOT.txt
-9a7a2c3bda2147f2f20e5b977eb9c1ac2ba99d4253b510d3e5e30f4ea8ee19a3  ./LEDGER-PHASE2.md
+7c6a351c7bf9e7705bb8ab87cb067f6a572353b405c2a0ff7ef41ea9accd7f58  ./LEDGER-PHASE2.md
 32033fc97fad8f69a5b13d4063fc811cf78ea70680f4aabb781b4c0e3569985d  ./TEST-ACCOUNTING.md
 ce1cbfc5a52471e2db4745bc6f1485479cc548a8f50f473263554104e988e0ed  ./adaptation-diffs/broker/lib-split.rs.diff
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./adaptation-diffs/platform/attributes.rs.diff
@@ -151,8 +151,8 @@ da69596a7ef189e5e47d8768c4e211b8c8bf5341a32b85ed9c672d11f3b8739a  ./s3/build-mod
 b916c29e022bccb5dcc6a91b156a2e0bb033a11d247c9773fdd6d454fda2ced0  ./s7/S7-BLOCKER.md
 4b3aad3a59c45fb4136645eb9c19f5f2b3d736a9e71a19feb704c9a215146fef  ./s7/investigation/RED-lapic-storm.cmd.txt
 dc90d4e6f3ce0e972845390c94e3c5291cf76e2fbb06428dba7aa8a37c7ea042  ./s7/investigation/RED-lapic-storm.log
-2bcbf506180766e4e2130ef7fd97ae3221d40e8c359edfb029d045dc6aebc3bf  ./s7a/GATES.md
-4a6dff6c21b23538ca9a3d2f0bf019fd30d530d89f59603bb89709ac2b707a10  ./s7a/MANIFEST.sha256
+fad1d7ecca7f2cf5cb73ff41fd0b3b9c775f2ac547244f1ffc2d55f663284b8c  ./s7a/GATES.md
+93a53ebc09a337133f9edab57dee7d26ce454ba2b892d9de0717ab376e1b3d0b  ./s7a/MANIFEST.sha256
 783ee98d21359542b8f217f4d8f25745066f432e439822d6d0677ae5581ce60d  ./s7a/boot-g34/smp1/run01.cmd.txt
 708ede77cf755201843704dd0bcc451c524bf7db7c0c59eaec3cb51240044834  ./s7a/boot-g34/smp1/run01.log
 e6d5d30b76a326ecb9ea32fa9c35367effb963af7bbb97f1f7463bb4954bf16b  ./s7a/boot-g34/smp1/smp1-s7afix.classify.txt
