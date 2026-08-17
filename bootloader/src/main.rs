@@ -188,7 +188,10 @@ fn main() -> Status {
             }
         }
     }
-    log::info!("[BOOT] Reserved ranges recorded: {}", boot_info.reserved_count);
+    log::info!(
+        "[BOOT] Reserved ranges recorded: {}",
+        boot_info.reserved_count
+    );
     boot_info.magic = BootInfo::MAGIC;
     boot_info.memory_map = MemoryMap::empty();
     boot_info.framebuffer = framebuffer_info;
