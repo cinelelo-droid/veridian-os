@@ -210,6 +210,101 @@ pub mod acpi {
     pub use crate::fadt;
     // Phase 2 S7: satisfy wiring.rs crate::acpi::madt path in this harness.
     pub use crate::madt;
+
+    // Phase 3: DMAR/IVRS golden + negative tests exercise the PRODUCTION
+    // sdt/dmar/ivrs parsers (included by #[path]); only the physical-memory
+    // accessor phys_slice is shimmed to a process-local byte pool. The sealed
+    // harness invocation runs with --test-threads=1, so the static mut pool is
+    // never concurrently accessed.
+    pub mod rsdp {
+        #[derive(Debug, Clone, Copy)]
+        pub struct RsdpInfo {
+            pub rsdt_address: u32,
+            pub xsdt_address: Option<u64>,
+        }
+    }
+    #[path = "../../../../src/acpi/sdt.rs"]
+    pub mod sdt;
+    #[path = "../../../../src/acpi/dmar.rs"]
+    pub mod dmar;
+    #[path = "../../../../src/acpi/ivrs.rs"]
+    pub mod ivrs;
+
+    pub const MAX_SDT_TABLES: usize = 48;
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum AcpiError {
+        MissingRsdp,
+        InvalidRsdp,
+        InvalidChecksum,
+        InvalidSdt,
+        InvalidMcfg,
+        InvalidDmar,
+        InvalidIvrs,
+        InvalidHpet,
+        InvalidFadt,
+        MissingMcfg,
+        Unsupported,
+        AddressOverflow,
+        TableListFull,
+    }
+
+    pub fn read_u16(bytes: &[u8], offset: usize) -> Option<u16> {
+        let raw = bytes.get(offset..offset + 2)?;
+        Some(u16::from_le_bytes([raw[0], raw[1]]))
+    }
+
+    pub fn read_u32(bytes: &[u8], offset: usize) -> Option<u32> {
+        let raw = bytes.get(offset..offset + 4)?;
+        Some(u32::from_le_bytes([raw[0], raw[1], raw[2], raw[3]]))
+    }
+
+    pub fn read_u64(bytes: &[u8], offset: usize) -> Option<u64> {
+        let raw = bytes.get(offset..offset + 8)?;
+        Some(u64::from_le_bytes([
+            raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7],
+        ]))
+    }
+
+    pub fn checksum_ok(bytes: &[u8]) -> bool {
+        bytes.iter().fold(0u8, |sum, byte| sum.wrapping_add(*byte)) == 0
+    }
+
+    /// Test-only physical map: the installed table lives at TEST_TABLE_PHYS.
+    pub const TEST_TABLE_PHYS: u64 = 0xBEEF_0000;
+
+    // The pool holds a leaked `&'static [u8]` (same leak pattern as the
+    // harness `Once` facade); tests run single-threaded (--test-threads=1).
+    static TABLE_POOL: std::sync::Mutex<Option<&'static [u8]>> = std::sync::Mutex::new(None);
+
+    pub fn phys_to_virt(phys: u64) -> Result<usize, AcpiError> {
+        Ok(phys as usize)
+    }
+
+    pub fn phys_slice<'a>(phys: u64, len: usize) -> Result<&'a [u8], AcpiError> {
+        let guard = TABLE_POOL.lock().expect("host pool poisoned");
+        let pool: &'static [u8] = *guard.as_ref().ok_or(AcpiError::InvalidSdt)?;
+        if phys != TEST_TABLE_PHYS || len > pool.len() {
+            return Err(AcpiError::InvalidSdt);
+        }
+        Ok(&pool[..len])
+    }
+
+    /// Install a test table into the host pool and return its descriptor.
+    pub fn set_table(bytes: &[u8], signature: sdt::Signature) -> sdt::SdtDescriptor {
+        assert!(
+            bytes.len() <= 1024 * 1024,
+            "phase3 test table exceeds pool sanity cap"
+        );
+        let leaked: &'static [u8] = Box::leak(bytes.to_vec().into_boxed_slice());
+        *TABLE_POOL.lock().expect("host pool poisoned") = Some(leaked);
+        sdt::SdtDescriptor {
+            signature,
+            phys: TEST_TABLE_PHYS,
+            length: bytes.len() as u32,
+            revision: 1,
+        }
+    }
 }
 
 #[path = "../../../src/arch/x86_64/pre_if_hpet.rs"]
@@ -5105,6 +5200,9 @@ pub mod pm_tests;
 
 // Phase 2 S5+: new-test aggregate
 pub mod phase2_tests;
+
+// Phase 3: DMAR/IVRS golden + negative parser tests
+pub mod phase3_tests;
 
 /// S7a-4: production PMM by #[path] (identity mode on host).
 pub mod mm_s7a;

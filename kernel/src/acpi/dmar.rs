@@ -177,6 +177,10 @@ fn parse_drhd(bytes: &[u8]) -> Result<Drhd, AcpiError> {
         return Err(AcpiError::InvalidDmar);
     }
     let flags = *bytes.get(4).ok_or(AcpiError::InvalidDmar)?;
+    // Fail closed on reserved DRHD flag bits (spec: only bit 0 INCLUDE_ALL).
+    if flags & 0xFE != 0 {
+        return Err(AcpiError::InvalidDmar);
+    }
     let segment = read_u16(bytes, 6).ok_or(AcpiError::InvalidDmar)?;
     let register_base = read_u64(bytes, 8).ok_or(AcpiError::InvalidDmar)?;
     let scopes = parse_device_scopes(bytes, 16)?;

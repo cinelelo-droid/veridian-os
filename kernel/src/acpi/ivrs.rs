@@ -164,6 +164,12 @@ fn parse_ivhd(bytes: &[u8]) -> Result<IvhdBlock, AcpiError> {
     }
 
     let block_type = bytes[0];
+    // IVHD type 0x40 extends the header to 32 bytes (EFR image); device
+    // entries begin after it. Types 0x10/0x11 keep the 24-byte header.
+    let entries_start = if block_type == IVHD_40H { 32 } else { 24 };
+    if bytes.len() < entries_start {
+        return Err(AcpiError::InvalidIvrs);
+    }
     let flags = bytes[1];
     let device_id_base = read_u16(bytes, 4).ok_or(AcpiError::InvalidIvrs)?;
     let capability_offset = read_u16(bytes, 6).ok_or(AcpiError::InvalidIvrs)?;
@@ -171,7 +177,7 @@ fn parse_ivhd(bytes: &[u8]) -> Result<IvhdBlock, AcpiError> {
     let pci_segment_group = read_u16(bytes, 16).ok_or(AcpiError::InvalidIvrs)?;
     let iommu_info = read_u16(bytes, 18).ok_or(AcpiError::InvalidIvrs)?;
     let feature_info = read_u32(bytes, 20).ok_or(AcpiError::InvalidIvrs)?;
-    let device_entries = parse_ivhd_device_entries(bytes, 24)?;
+    let device_entries = parse_ivhd_device_entries(bytes, entries_start)?;
 
     Ok(IvhdBlock {
         block_type,
