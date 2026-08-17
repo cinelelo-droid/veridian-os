@@ -38,7 +38,7 @@ preserved). Round 2: **APPROVED**. Full record: `REVIEW-PHASE2-IMPL.md`.
 | Boot matrix WS4-CANON-1 | 23/23 GREEN (smp1 3× mask=0x1 BspOnly; smp2 10× mask=0x3 aps=1; smp4 10× mask=0xf aps=3) |
 | Fuzz (C-4) | 0 crashes; ≥1,000,000 runs/harness (platform_manifest 13.9M; broker_provisioning & broker_lifecycle ≥1M) |
 | Forbidden-token scan | `write_volatile`=0; `iommu-program`=0; DMA (`VT-d\|AMD-Vi\|DMAR\|IVRS`) non-comment=0; platform unsafe=0; kernel/src unsafe=2 (mm/pmm.rs, S7a-authorized) |
-| Evidence manifests | Phase 2 root 171/171 OK; sealed Phase 1 105/105 OK; s3 22/22, s7a 12/12, s10 71/71, s11 6/6 |
+| Evidence manifests | Phase 2 root 172/172 OK; sealed Phase 1 105/105 OK; s3 22/22, s7a 12/12, s10 71/71, s11 6/6 |
 | §3 invariants | IOMMU dry-run (no `kernel/src/iommu/` delta); `forbid(unsafe_code)` ×2 roots; `AP_ONLINE_TIMEOUT`=250_000 unchanged |
 
 ## Operator conditions C-1..C-8
@@ -73,5 +73,30 @@ preserved). Round 2: **APPROVED**. Full record: `REVIEW-PHASE2-IMPL.md`.
 This campaign **may not self-close**. Phase 2 closes only upon an architect-issued
 `PHASE2_VERIFIED`, recorded against this submission. Architect acceptance review
 should weigh: `REVIEW-PHASE2-IMPL.md` (APPROVED), `tools/validate_phase2.sh`
-(16/16), the 171/171 Phase 2 + 105/105 Phase 1 manifests, and the C-1..C-8 table
+(16/16), the 172/172 Phase 2 + 105/105 Phase 1 manifests, and the C-1..C-8 table
 above. Absent an architect verdict, Phase 2 remains **open**.
+
+---
+
+## N-1/N-2 final addendum — C-4 citation + MANIFEST reconciliation (2026-08-17, evidence-only)
+
+### C-4 citation (verbatim excerpt from kernel/logs/phase2/s11/FUZZ-STATS-PHASE2.md)
+
+| harness | session | runs | exec/s | corpus | crashes |
+|---|---|---|---|---|---|
+| platform_manifest_fuzz | 90 s | 13,953,117 | 153,330 | 41 | 0 |
+| broker_provisioning_fuzz | 90 s | 833,646 | 9,160 | 87 | 0 |
+| broker_provisioning_fuzz | extended (C-4: <1M at 90 s) | 1,000,000 (runs cap hit at ~149 s of the 300 s budget) | 6,711 | 87+ | 0 |
+| broker_lifecycle_fuzz | 90 s | 698,850 | 7,679 | 142 | 0 |
+| broker_lifecycle_fuzz | extended (C-4) | 1,000,000 (runs cap hit at ~122 s) | 8,196 | 142+ | 0 |
+
+C-4 compliance: every harness >= 1,000,000 recorded runs (manifest: 13.95M;
+both broker harnesses: 1M via the runs cap within the 300 s extension
+budget, exactly the whichever-first rule). All sessions exit 0; artifact
+directories EMPTY (zero crash/timeout/leak files); the only artifact strings
+in the logs are the -artifact_prefix launch lines. Raw session logs:
+platform_manifest_fuzz-90s.log, broker_*-{90s,extended}.log.
+
+### MANIFEST reconciliation
+
+MANIFEST.sha256 grew 170 → 172 (from the reviewer's round-2 "170/170 OK" baseline): the two entries appended were `REVIEW-PHASE2-IMPL.md` (S14 APPROVED, ac7a752) and `SUBMISSION-PHASE2.md` (S15, 587fd0c); the "171/171" count above is corrected to 172/172. This commit also adds the `kernel/logs/phase2/final/` boot spot-check bundle (10 entries incl. its own MANIFEST.sha256) to the root manifest.

@@ -2,7 +2,7 @@
 81706ff5c70c52857170c2a2d46c62b0cdd61084b121508fdc60ce716a9607f8  ./APPROVED-PHASE1-SNAPSHOT.txt
 7c6a351c7bf9e7705bb8ab87cb067f6a572353b405c2a0ff7ef41ea9accd7f58  ./LEDGER-PHASE2.md
 d0113eeb4c77090b3b9e6d92f317dfb7a278f031d7317ea7f4a9d4070b32e7f4  ./REVIEW-PHASE2-IMPL.md
-dd01f39783ec37bd7a9639b156334b1fb5914fb54d013bb164b9e2db851bb65c  ./SUBMISSION-PHASE2.md
+90a729a84331261f5fa4cbeb2a379cd63ac2a664e0ed93c2e477cab1d67a69ce  ./SUBMISSION-PHASE2.md
 32033fc97fad8f69a5b13d4063fc811cf78ea70680f4aabb781b4c0e3569985d  ./TEST-ACCOUNTING.md
 ce1cbfc5a52471e2db4745bc6f1485479cc548a8f50f473263554104e988e0ed  ./adaptation-diffs/broker/lib-split.rs.diff
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  ./adaptation-diffs/platform/attributes.rs.diff
@@ -41,6 +41,16 @@ d6ee882ebdd0c42a5f0a553983ddbcc4e5eef293779f75077dce3c3c57fcef1b  ./adaptation-d
 4fec813c19f2516605c981c6200d0b67f7c4d1ea598cfbc970fc91522bbfa824  ./adaptation-diffs/tests/query_api.rs.diff
 3802bb780af9480913a3dd832fe9d3524bd6571bf2da9ae25badeadafd24429c  ./adaptation-diffs/tests/relation_cardinality.rs.diff
 4d12a00d55517b598b17dcd3cad4576af88620e21ae98c4b570b9d8b897b35ce  ./adaptation-diffs/tests/relation_matrix.rs.diff
+68e1c0a81b5c911ab1302faeb4e8bd37ef17b0f3642a074bdc5d24fbc08894a7  ./final/MANIFEST.sha256
+d2f8c38287fa6bd085914acb692d97920ebe7c7f50ad62847f31bcc6a2b91677  ./final/smp1/run01.cmd.txt
+bd0f1e4e51e2437e95b3a915b3c3a81f857f5d5f15df6bbd76f51da4e458c3b6  ./final/smp1/run01.log
+e6d5d30b76a326ecb9ea32fa9c35367effb963af7bbb97f1f7463bb4954bf16b  ./final/smp1/smp1-fin.classify.txt
+49fc7831eef36d8725e537206891f00e370f147f750c0f83afec551f6221262d  ./final/smp2/run01.cmd.txt
+db7282929e325127440bf3ac1f536755ca0971997b63320ab3451523828af1b1  ./final/smp2/run01.log
+0677a2760e2b9b1fccaf9a68998df4f1f047664c6584028e3aacfbf0c1b11a3e  ./final/smp2/smp2-fin.verify.txt
+ad0840d86c82b25378c3fde92e5d0c3eb4072d5f2a8082c121beb193fc2d838e  ./final/smp4/run01.cmd.txt
+d53c18ea6fb7b7b5bc2de181c07d232194e90c2864dfbbb21b74eedea48315c0  ./final/smp4/run01.log
+0a44477d2de2bed354d4744a7afb11a718fb8c4736e45503dfa3b0829bc74092  ./final/smp4/smp4-fin.verify.txt
 1c9db2a59d33b1b38b69d062eee032a0ea54c18487c34cd8415f5b4a24a16b2e  ./provenance/db-full.sha256
 ef4810118c47bf86f00281a409c7679df9bdb3514d4d923a4c8ac282f4f6a616  ./provenance/pm-scope.sha256
 2f677e67448e1d198e9bb5e433c7bc0c42d49a0467016e00d6bcef29a1fbae29  ./s10/MANIFEST.sha256
