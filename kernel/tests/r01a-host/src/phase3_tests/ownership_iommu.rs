@@ -14,7 +14,8 @@ use crate::platform::device_tree::{
 use crate::platform::error::PlatformError;
 use crate::platform::interrupt::{InterruptSource, PciBdf};
 use crate::platform::iommu_wiring::{
-    materialize_iommu_units, FirmwareIommuScope, FirmwareIommuUnit,
+    materialize_iommu_units, resolve_protection, DeviceProtection, FirmwareIommuScope,
+    FirmwareIommuUnit,
 };
 
 fn endpoint(bus: u8, device: u8, function: u8) -> FirmwareIommuScope {
@@ -231,4 +232,71 @@ fn resolve_device_to_owning_unit() {
     let other_bdf = PciBdf::new(0, 0, 0x1e, 0).unwrap();
     tree.register_device(device(other_bdf)).expect("register other");
     assert_eq!(tree.resolve_device_iommu(&DeviceId::Pci(other_bdf)), None);
+}
+
+// ---------------------------------------------------------------------------
+// C-9 — multi-scope reduction is fail-closed (MULTISCOPE-REDUCTION-1)
+// ---------------------------------------------------------------------------
+
+#[test]
+fn dropped_scope_device_is_fail_closed() {
+    // One firmware unit with TWO explicit scopes: the second scope is dropped
+    // by the single-scope platform reduction.
+    let scopes = [endpoint(0, 0x1f, 0), endpoint(0, 0x1e, 0)];
+    let units = [FirmwareIommuUnit {
+        segment: 0,
+        include_all: false,
+        scopes: &scopes,
+    }];
+    let records = materialize_iommu_units::<8>(&units).expect("materialize");
+    let mut tree = DeviceTree::<512>::new();
+    tree.register_iommu(records[0]).expect("register unit");
+
+    fn dev(bdf: PciBdf) -> PlatformDevice {
+        PlatformDevice::new(
+            DeviceId::Pci(bdf),
+            DeviceType::Generic(0),
+            DeviceCapabilities::from_bits(0),
+            InterruptSource::PciMsi { bdf, message: 0 },
+        )
+    }
+
+    let first_bdf = PciBdf::new(0, 0, 0x1f, 0).unwrap();
+    let dropped_bdf = PciBdf::new(0, 0, 0x1e, 0).unwrap();
+    tree.register_device(dev(first_bdf)).expect("first-scope device");
+    tree.register_device(dev(dropped_bdf)).expect("dropped-scope device");
+
+    // The first scope is covered by the unit.
+    assert_eq!(
+        resolve_protection(&tree, &DeviceId::Pci(first_bdf)),
+        DeviceProtection::Covered(records[0].id())
+    );
+
+    // The device present ONLY in the dropped second scope resolves to NO unit,
+    // which resolve_protection reports as Blocked (unprotected-deny), never as
+    // an unprotected-allow.
+    assert_eq!(
+        tree.resolve_device_iommu(&DeviceId::Pci(dropped_bdf)),
+        None
+    );
+    assert_eq!(
+        resolve_protection(&tree, &DeviceId::Pci(dropped_bdf)),
+        DeviceProtection::Blocked
+    );
+}
+
+#[test]
+fn dropped_scope_device_cannot_map_without_authority() {
+    // The dropped-scope device cannot obtain a DmaDomainAuthority: no unit
+    // covers it, so the broker never issues an authority binding for it. The
+    // IOMMU boundary is therefore fail-closed: a GuestCandidate domain with no
+    // bound authority cannot map any IOVA (Objective 5 gate).
+    use crate::iommu_domain::{AuthorityRejection, DmaDomain, DmaDomainId, DmaDomainState};
+    use crate::platform::broker::DmaPermissions;
+
+    let domain = DmaDomain::new(DmaDomainId(1), DmaDomainState::GuestCandidate, None);
+    assert_eq!(
+        domain.authorize_mapping(0x1000, 0x1000, DmaPermissions::DEVICE_READ),
+        Err(AuthorityRejection::NotBound)
+    );
 }

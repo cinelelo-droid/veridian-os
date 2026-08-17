@@ -11,10 +11,20 @@
 //! per-device coverage remains in the IOMMU hardware discovery model
 //! (`kernel/src/iommu/`). This reduction does not affect the ownership proof,
 //! which concerns the unit set itself (ownership set == unit set).
+//!
+//! # Fail-closed reduction (C-9 / MULTISCOPE-REDUCTION-1)
+//!
+//! A device that appears ONLY in a dropped additional scope resolves to
+//! **no** platform IOMMU unit. [`resolve_protection`] maps that case to
+//! [`DeviceProtection::Blocked`] (unprotected-deny), never to an
+//! unprotected-allow. No `DmaDomainAuthority` is bindable for such a device,
+//! so no mapping may be programmed for it.
 
 use heapless::Vec;
 
-use crate::platform::device_tree::{DeviceId, DeviceScope, IommuUnit, IommuUnitId};
+use crate::platform::device_tree::{
+    DeviceId, DeviceScope, DeviceTree, IommuUnit, IommuUnitId,
+};
 use crate::platform::error::{PlatformError, Result};
 use crate::platform::interrupt::PciBdf;
 
@@ -76,6 +86,12 @@ fn unit_scope(unit: &FirmwareIommuUnit<'_>) -> Result<DeviceScope> {
 /// deterministic (DMAR/IVRS structure order), so re-discovery over identical
 /// tables yields identical ids. Every input unit yields exactly one record,
 /// so the registered ownership set equals the hardware unit set.
+///
+/// **Multi-scope reduction:** a firmware unit with multiple explicit scopes is
+/// reduced to its FIRST scope; additional scopes are dropped (full multi-scope
+/// support is deferred — MULTISCOPE-REDUCTION-1). Devices present only in a
+/// dropped scope are NOT silently treated as covered: they resolve to
+/// [`DeviceProtection::Blocked`] via [`resolve_protection`].
 pub fn materialize_iommu_units<const N: usize>(
     units: &[FirmwareIommuUnit<'_>],
 ) -> Result<Vec<IommuUnit, N>> {
@@ -87,4 +103,29 @@ pub fn materialize_iommu_units<const N: usize>(
             .map_err(|_| PlatformError::IommuCapacityExceeded)?;
     }
     Ok(out)
+}
+
+/// Fail-closed device-protection outcome at the IOMMU boundary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceProtection {
+    /// The device resolves to exactly one IOMMU unit.
+    Covered(IommuUnitId),
+    /// No unit covers this device (including a device present only in a dropped
+    /// additional scope): unprotected-deny, never unprotected-allow.
+    Blocked,
+}
+
+/// Resolve a device's protection state against the broker-owned unit set.
+///
+/// `None` from [`DeviceTree::resolve_device_iommu`] is translated to
+/// [`DeviceProtection::Blocked`] so a device covered by no unit (or by a
+/// dropped scope only) is fail-closed, never passed through.
+pub fn resolve_protection<const N: usize>(
+    tree: &DeviceTree<N>,
+    device: &DeviceId,
+) -> DeviceProtection {
+    match tree.resolve_device_iommu(device) {
+        Some(id) => DeviceProtection::Covered(id),
+        None => DeviceProtection::Blocked,
+    }
 }

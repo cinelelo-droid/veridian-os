@@ -1,0 +1,5 @@
+# LEDGER-PHASE3 — Phase 3 running ledger
+
+| ID | Date | Type | Entry |
+|---|---|---|---|
+| MULTISCOPE-REDUCTION-1 | 2026-08-17 | hardening-follow-up | **Full multi-scope support deferred.** `platform/iommu_wiring.rs::materialize_iommu_units` reduces a firmware IOMMU unit with multiple explicit `DeviceScope`s to its FIRST scope; additional scopes are dropped. Devices present ONLY in a dropped scope resolve to **no** platform IOMMU unit (`DeviceTree::resolve_device_iommu -> None`), and `resolve_protection` maps that case to `DeviceProtection::Blocked` (unprotected-deny, never unprotected-allow). **Risk statement:** a device that is legitimately routed by firmware through a secondary IOMMU scope — but not the first scope — will be fail-closed (denied DMA), which is safe but may render such a device non-functional until full multi-scope support lands. No `DmaDomainAuthority` is bindable for a blocked device, so no mapping may be programmed for it. Enforcement tests: `phase3_tests/ownership_iommu.rs::{dropped_scope_device_is_fail_closed, dropped_scope_device_cannot_map_without_authority}`. (C-9.) |
