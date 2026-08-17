@@ -15,8 +15,13 @@ use crate::mm::pmm::PMM;
 use crate::pci::device::Bdf;
 use crate::pci::topology::PciTopology;
 
-pub use self::domain::{DmaDomain, DmaDomainId, DmaDomainState, DmaPerms, Hpa, Iova};
+pub use self::domain::{
+    AuthorityRejection, DmaDomain, DmaDomainId, DmaDomainState, DmaMapping, DmaPerms, Hpa, Iova,
+    MAX_AUTHORITY_RANGES,
+};
 use self::tables::IommuUnitTables;
+#[cfg(feature = "iommu-program")]
+use crate::platform::broker::authority::{DmaDomainAuthority, DmaPermissions};
 
 pub const MAX_IOMMU_UNITS: usize = 8;
 pub const MAX_IOMMU_UNIT_SCOPES: usize = 32;
@@ -248,6 +253,8 @@ impl IommuManager {
         self.assign_device(domain, bdf, state)
     }
 
+    /// Dry-run `map_iova`: identical to Phase 2 (never programs hardware).
+    #[cfg(not(feature = "iommu-program"))]
     pub fn map_iova(
         &mut self,
         domain: DmaDomainId,
@@ -271,6 +278,8 @@ impl IommuManager {
         }
     }
 
+    /// Dry-run `unmap_iova`: identical to Phase 2 (never programs hardware).
+    #[cfg(not(feature = "iommu-program"))]
     pub fn unmap_iova(
         &mut self,
         domain: DmaDomainId,
@@ -282,6 +291,98 @@ impl IommuManager {
             return Err(IommuError::AddressOverflow);
         }
         Err(IommuError::UnsupportedMapping)
+    }
+
+    /// Authority-enforced `map_iova` (Objective 5): a `GuestCandidate` domain
+    /// may map only when a bound authority authorizes the exact range +
+    /// permissions, checked BEFORE any hardware side effect.
+    #[cfg(feature = "iommu-program")]
+    pub fn map_iova(
+        &mut self,
+        domain: DmaDomainId,
+        iova: Iova,
+        hpa: Hpa,
+        len: u64,
+        perms: DmaPerms,
+    ) -> Result<(), IommuError> {
+        if !is_page_aligned(iova.0) || !is_page_aligned(hpa.0) || len == 0 || !is_page_aligned(len)
+        {
+            return Err(IommuError::AddressOverflow);
+        }
+        let _end = hpa.0.checked_add(len).ok_or(IommuError::AddressOverflow)?;
+
+        // State gate (fail-closed). Blocked/ReadOnlyProbe reject exactly as
+        // dry-run; only GuestCandidate may proceed to the authority gate.
+        match self.domain(domain)?.state {
+            DmaDomainState::Blocked => return Err(IommuError::PermissionDenied),
+            DmaDomainState::ReadOnlyProbe => return Err(IommuError::UnsupportedMapping),
+            DmaDomainState::GuestCandidate => {}
+        }
+
+        // Authority gate: deterministic rejection without a bound, matching
+        // authority (range + permissions), before any MMIO/hardware effect.
+        let permissions = DmaPermissions {
+            read: perms.read,
+            write: perms.write,
+        };
+        match self.domain(domain)?.authorize_mapping(iova.0, len, permissions) {
+            Ok(_kind) => {}
+            Err(AuthorityRejection::NotBound) => return Err(IommuError::PermissionDenied),
+            Err(AuthorityRejection::Rejected(_)) => return Err(IommuError::PermissionDenied),
+        }
+
+        // Step 7 wires the VT-d/AMD-Vi MMIO programming here. Until then the
+        // mapping is recorded in-memory (bounded).
+        let domain = self.domain_mut(domain)?;
+        domain
+            .mappings
+            .push(DmaMapping { iova, hpa, len, perms })
+            .map_err(|_| IommuError::CapacityFull)?;
+        Ok(())
+    }
+
+    /// Authority-enforced `unmap_iova` (Objective 5).
+    #[cfg(feature = "iommu-program")]
+    pub fn unmap_iova(
+        &mut self,
+        domain: DmaDomainId,
+        iova: Iova,
+        len: u64,
+    ) -> Result<(), IommuError> {
+        if !is_page_aligned(iova.0) || len == 0 || !is_page_aligned(len) {
+            return Err(IommuError::AddressOverflow);
+        }
+        match self.domain(domain)?.state {
+            DmaDomainState::Blocked => return Err(IommuError::PermissionDenied),
+            DmaDomainState::ReadOnlyProbe => return Err(IommuError::UnsupportedMapping),
+            DmaDomainState::GuestCandidate => {}
+        }
+        // Unmapping also requires the bound authority (fail-closed).
+        if self.domain(domain)?.authority.is_none() {
+            return Err(IommuError::PermissionDenied);
+        }
+        // Step 7 wires the hardware unmap/invalidation here. Remove the
+        // in-memory record when present.
+        let domain = self.domain_mut(domain)?;
+        if let Some(index) = domain
+            .mappings
+            .iter()
+            .position(|mapping| mapping.iova == iova && mapping.len == len)
+        {
+            domain.mappings.remove(index);
+        }
+        Ok(())
+    }
+
+    /// Bind a broker-issued authority to an existing domain.
+    #[cfg(feature = "iommu-program")]
+    pub fn bind_domain_authority(
+        &mut self,
+        domain: DmaDomainId,
+        authority: DmaDomainAuthority<MAX_AUTHORITY_RANGES>,
+    ) -> Result<(), IommuError> {
+        self.domain_mut(domain)?.bind_authority(authority);
+        Ok(())
     }
 
     pub fn flush_iotlb(&self) -> Result<(), IommuError> {
@@ -475,6 +576,14 @@ impl IommuManager {
     fn domain(&self, id: DmaDomainId) -> Result<&DmaDomain, IommuError> {
         self.domains
             .iter()
+            .find(|domain| domain.id == id)
+            .ok_or(IommuError::DomainNotFound)
+    }
+
+    #[cfg(feature = "iommu-program")]
+    fn domain_mut(&mut self, id: DmaDomainId) -> Result<&mut DmaDomain, IommuError> {
+        self.domains
+            .iter_mut()
             .find(|domain| domain.id == id)
             .ok_or(IommuError::DomainNotFound)
     }

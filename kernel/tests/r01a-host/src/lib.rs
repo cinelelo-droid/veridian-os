@@ -5207,6 +5207,11 @@ pub mod phase3_tests;
 /// S7a-4: production PMM by #[path] (identity mode on host).
 pub mod mm_s7a;
 
+// Phase 3: production DMA-domain model (authority gate) by #[path] (top-level,
+// same depth as the madt include; avoids needing a harness src/iommu/ dir).
+#[path = "../../../src/iommu/domain.rs"]
+pub mod iommu_domain;
+
 // S7a-4: stand-in for the kernel linker symbol consumed by the included PMM.
 #[unsafe(no_mangle)]
 pub static __kernel_end: u8 = 0;
