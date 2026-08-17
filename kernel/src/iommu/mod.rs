@@ -331,8 +331,21 @@ impl IommuManager {
             Err(AuthorityRejection::Rejected(_)) => return Err(IommuError::PermissionDenied),
         }
 
-        // Step 7 wires the VT-d/AMD-Vi MMIO programming here. Until then the
-        // mapping is recorded in-memory (bounded).
+        // Program the second-level tables (Intel VT-d; AMD-Vi in Step 8).
+        let root = {
+            let domain = self.domain(domain)?;
+            domain.second_level_root.ok_or(IommuError::DomainNotFound)?
+        };
+        if self
+            .units
+            .iter()
+            .any(|unit| unit.backend == IommuBackendKind::IntelVtd)
+        {
+            intel_vtd::map_domain_range(self, root, iova, hpa, len, perms)?;
+            intel_vtd::flush_domain(self)?;
+        }
+
+        // Record the mapping in-memory (bounded).
         let domain = self.domain_mut(domain)?;
         domain
             .mappings
@@ -361,8 +374,21 @@ impl IommuManager {
         if self.domain(domain)?.authority.is_none() {
             return Err(IommuError::PermissionDenied);
         }
-        // Step 7 wires the hardware unmap/invalidation here. Remove the
-        // in-memory record when present.
+        // Clear the second-level tables (Intel VT-d; AMD-Vi in Step 8).
+        let root = {
+            let domain = self.domain(domain)?;
+            domain.second_level_root.ok_or(IommuError::DomainNotFound)?
+        };
+        if self
+            .units
+            .iter()
+            .any(|unit| unit.backend == IommuBackendKind::IntelVtd)
+        {
+            intel_vtd::unmap_domain_range(self, root, iova, len)?;
+            intel_vtd::flush_domain(self)?;
+        }
+
+        // Remove the in-memory record when present.
         let domain = self.domain_mut(domain)?;
         if let Some(index) = domain
             .mappings
@@ -385,9 +411,41 @@ impl IommuManager {
         Ok(())
     }
 
+    /// Dry-run `flush_iotlb`: identical to Phase 2 (no hardware command).
+    #[cfg(not(feature = "iommu-program"))]
     pub fn flush_iotlb(&self) -> Result<(), IommuError> {
         crate::serial_println!("[IOMMU] flush_iotlb stub: no hardware invalidation command issued");
         Ok(())
+    }
+
+    /// Real `flush_iotlb`: issue IOTLB + context-cache invalidation across
+    /// every unit (Intel VT-d in Step 7; AMD-Vi in Step 8).
+    #[cfg(feature = "iommu-program")]
+    pub fn flush_iotlb(&self) -> Result<(), IommuError> {
+        crate::serial_println!("[IOMMU] flush_iotlb: issuing hardware invalidation");
+        intel_vtd::flush_domain(self)?;
+        Ok(())
+    }
+
+    /// Create a `GuestCandidate` domain bound to a broker-issued authority.
+    #[cfg(feature = "iommu-program")]
+    pub fn create_authorized_domain(
+        &mut self,
+        authority: DmaDomainAuthority<MAX_AUTHORITY_RANGES>,
+    ) -> Result<DmaDomainId, IommuError> {
+        let id = DmaDomainId(self.domains.len() as u16);
+        let root = self.allocate_domain_root(DmaDomainState::GuestCandidate)?;
+        let mut domain = DmaDomain::new(id, DmaDomainState::GuestCandidate, Some(root));
+        domain.bind_authority(authority);
+        self.domains
+            .push(domain)
+            .map_err(|_| IommuError::CapacityFull)?;
+        crate::serial_println!(
+            "[IOMMU] authorized guest-candidate domain id={} root={:#x}",
+            id.0,
+            root.as_u64()
+        );
+        Ok(id)
     }
 
     #[cfg(feature = "iommu-program")]

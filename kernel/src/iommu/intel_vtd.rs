@@ -15,6 +15,8 @@ use crate::pci::topology::PciTopology;
 #[cfg(feature = "iommu-program")]
 use super::IommuProgramOptions;
 use super::{IommuBackendKind, IommuError, IommuManager, IommuTableKind, IommuUnit};
+#[cfg(feature = "iommu-program")]
+use super::{DmaPerms, Hpa, Iova};
 
 #[cfg(feature = "iommu-program")]
 const VT_D_CAP_REG: u64 = 0x08;
@@ -256,6 +258,123 @@ fn clear_faults(regs: &VtdRegs) {
     if fsts != 0 {
         regs.write32(VT_D_FSTS_REG, fsts);
     }
+}
+
+// --- Second-level page table (SLPT) programming (Objective 1) ----------------
+// 4-level IA-32e-style walk (PML4 -> PDPT -> PD -> PT), 4 KiB leaf pages.
+
+#[cfg(feature = "iommu-program")]
+const SLPT_PRESENT: u64 = 1 << 0;
+#[cfg(feature = "iommu-program")]
+const SLPT_RW: u64 = 1 << 1;
+#[cfg(feature = "iommu-program")]
+const SLPT_48BIT_MASK: u64 = 0x0000_FFFF_FFFF_FFFF;
+#[cfg(feature = "iommu-program")]
+const SLPT_ADDR_MASK: u64 = 0x000F_FFFF_FFFF_F000;
+
+/// Walk (and allocate) the second-level table rooted at `root` down to the
+/// leaf PTE for `iova`. Fail-closed on address overflow or allocation failure.
+/// (Inside the sealed `iommu-program` exception surface.)
+#[cfg(feature = "iommu-program")]
+unsafe fn slpt_leaf(
+    manager: &mut IommuManager,
+    root: PhysAddr,
+    iova: u64,
+) -> Result<*mut u64, IommuError> {
+    if iova > SLPT_48BIT_MASK {
+        return Err(IommuError::AddressOverflow);
+    }
+    let mut table = root.as_u64() + DIRECT_MAP_OFFSET;
+    for level in (1..=3usize).rev() {
+        let shift = 12 + 9 * level;
+        let index = ((iova >> shift) & 0x1FF) as usize;
+        let entry_ptr = (table as *mut u64).add(index);
+        let entry = core::ptr::read_volatile(entry_ptr);
+        if entry & SLPT_PRESENT == 0 {
+            let next = manager.allocate_table_page(IommuTableKind::IntelSecondLevelRoot)?;
+            core::ptr::write_volatile(entry_ptr, next.as_u64() | SLPT_PRESENT | SLPT_RW);
+            table = next.as_u64() + DIRECT_MAP_OFFSET;
+        } else {
+            table = (entry & SLPT_ADDR_MASK) + DIRECT_MAP_OFFSET;
+        }
+    }
+    let index = ((iova >> 12) & 0x1FF) as usize;
+    Ok((table as *mut u64).add(index))
+}
+
+/// Program one 4 KiB second-level mapping (leaf PTE).
+#[cfg(feature = "iommu-program")]
+fn map_domain_page(
+    manager: &mut IommuManager,
+    root: PhysAddr,
+    iova: Iova,
+    hpa: Hpa,
+    perms: DmaPerms,
+) -> Result<(), IommuError> {
+    let leaf = unsafe { slpt_leaf(manager, root, iova.0)? };
+    let mut flags = SLPT_PRESENT;
+    if perms.write {
+        flags |= SLPT_RW;
+    }
+    unsafe { core::ptr::write_volatile(leaf, hpa.0 | flags) };
+    Ok(())
+}
+
+/// Map a page-aligned IOVA range into the domain's second-level tables.
+/// The caller (IommuManager::map_iova) has already validated alignment +
+/// overflow; `len` is a non-zero multiple of the page size.
+#[cfg(feature = "iommu-program")]
+pub fn map_domain_range(
+    manager: &mut IommuManager,
+    root: PhysAddr,
+    iova: Iova,
+    hpa: Hpa,
+    len: u64,
+    perms: DmaPerms,
+) -> Result<(), IommuError> {
+    let pages = len / PAGE_SIZE;
+    for page in 0..pages {
+        map_domain_page(
+            manager,
+            root,
+            Iova(iova.0 + page * PAGE_SIZE),
+            Hpa(hpa.0 + page * PAGE_SIZE),
+            perms,
+        )?;
+    }
+    Ok(())
+}
+
+/// Unmap a page-aligned IOVA range (clear leaf PTEs).
+#[cfg(feature = "iommu-program")]
+pub fn unmap_domain_range(
+    manager: &mut IommuManager,
+    root: PhysAddr,
+    iova: Iova,
+    len: u64,
+) -> Result<(), IommuError> {
+    let pages = len / PAGE_SIZE;
+    for page in 0..pages {
+        let leaf = unsafe { slpt_leaf(manager, root, iova.0 + page * PAGE_SIZE)? };
+        unsafe { core::ptr::write_volatile(leaf, 0) };
+    }
+    Ok(())
+}
+
+/// Flush the IOTLB + context cache across every Intel unit (global
+/// invalidation is the fail-closed safe choice until per-domain ids are wired).
+#[cfg(feature = "iommu-program")]
+pub fn flush_domain(manager: &IommuManager) -> Result<(), IommuError> {
+    for unit in manager.units.iter() {
+        if unit.backend != IommuBackendKind::IntelVtd {
+            continue;
+        }
+        let regs = VtdRegs::map(unit.register_base)?;
+        let ecap = regs.read64(VT_D_ECAP_REG);
+        context_global_invalidate(&regs)?;
+        iotlb_global_invalidate(&regs, ecap)?;
+    }
+    Ok(())
 }
 
 #[cfg(feature = "iommu-program")]
