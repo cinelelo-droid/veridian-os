@@ -809,3 +809,24 @@ pub fn program(acpi_tables: &AcpiTables, pci_topology: &PciTopology) {
 fn is_page_aligned(value: u64) -> bool {
     value & (PAGE_SIZE - 1) == 0
 }
+
+/// Thread-safe wrapper for mapping an IOVA range in a DMA domain.
+pub fn map_domain_iova(
+    domain: DmaDomainId,
+    iova: Iova,
+    hpa: Hpa,
+    len: u64,
+    perms: DmaPerms,
+) -> Result<(), IommuError> {
+    SMOKE_MANAGER.lock().map_iova(domain, iova, hpa, len, perms)
+}
+
+/// Thread-safe wrapper for unmapping an IOVA range in a DMA domain.
+pub fn unmap_domain_iova(domain: DmaDomainId, iova: Iova, len: u64) -> Result<(), IommuError> {
+    SMOKE_MANAGER.lock().unmap_iova(domain, iova, len)
+}
+
+/// Thread-safe wrapper for flushing IOMMU IOTLB cache.
+pub fn flush_domain_iotlb() -> Result<(), IommuError> {
+    SMOKE_MANAGER.lock().flush_iotlb()
+}

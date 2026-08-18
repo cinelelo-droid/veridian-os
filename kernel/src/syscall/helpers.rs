@@ -65,6 +65,8 @@ pub(super) fn parse_cap_type(raw: u64) -> Option<CapType> {
         9 => Some(CapType::Interrupt),
         10 => Some(CapType::Policy),
         11 => Some(CapType::IoMem),
+        12 => Some(CapType::SharedFrame),
+        13 => Some(CapType::VirtioDevice),
         _ => None,
     }
 }

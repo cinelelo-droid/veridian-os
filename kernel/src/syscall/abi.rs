@@ -41,6 +41,13 @@ pub const SYS_IRQ_ACK: u64 = 36;
 pub const SYS_TCB_MIGRATE: u64 = 37;
 pub const SYS_SET_AFFINITY: u64 = 38;
 pub const SYS_VSPACE_MAP_ANON: u64 = 39;
+pub const SYS_VIRTIO_SETUP_QUEUE: u64 = 40;
+pub const SYS_VIRTIO_NOTIFY: u64 = 41;
+pub const SYS_VIRTIO_READ_ISR: u64 = 42;
+pub const SYS_VIRTIO_GET_STATUS: u64 = 43;
+pub const SYS_VIRTIO_SET_STATUS: u64 = 44;
+pub const SYS_VIRTIO_DMA_MAP: u64 = 45;
+pub const SYS_VIRTIO_DMA_UNMAP: u64 = 46;
 
 pub(crate) const FRAME_MAP_WRITE: u64 = 1 << 0;
 pub(crate) const FRAME_MAP_EXEC: u64 = 1 << 1;

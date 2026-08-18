@@ -16,5 +16,6 @@
 
 pub mod core;
 pub mod device;
+pub mod handoff;
 pub mod queue;
 pub mod transport;

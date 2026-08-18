@@ -3227,6 +3227,222 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
             0
         }
+        #[cfg(feature = "virtio")]
+        SYS_VIRTIO_SETUP_QUEUE => {
+            let cap = match lookup_typed_cptr(frame.rdi, CapType::VirtioDevice, CapRights::WRITE) {
+                Ok(c) => c,
+                Err(_) => return u64::MAX,
+            };
+            let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
+            let idx = cap.object_ref as usize;
+            if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
+                return u64::MAX;
+            }
+            let entry = match table[idx].as_ref() {
+                Some(e) if e.active => e,
+                _ => return u64::MAX,
+            };
+            #[cfg(feature = "pci-program")]
+            {
+                if let Some(common) = entry.device.common_cfg {
+                    let notify_off = crate::virtio::transport::mmio::setup_queue(
+                        entry.bar_phys,
+                        common.offset,
+                        frame.rsi as u16,
+                        frame.rdx as u16,
+                        frame.r10,
+                        frame.r8,
+                        frame.r9,
+                    );
+                    return notify_off as u64;
+                }
+            }
+            0
+        }
+        #[cfg(feature = "virtio")]
+        SYS_VIRTIO_NOTIFY => {
+            let cap = match lookup_typed_cptr(frame.rdi, CapType::VirtioDevice, CapRights::WRITE) {
+                Ok(c) => c,
+                Err(_) => return u64::MAX,
+            };
+            let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
+            let idx = cap.object_ref as usize;
+            if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
+                return u64::MAX;
+            }
+            let entry = match table[idx].as_ref() {
+                Some(e) if e.active => e,
+                _ => return u64::MAX,
+            };
+            #[cfg(feature = "pci-program")]
+            {
+                if let Ok((_bar, off)) = entry.device.compute_notify_offset(frame.rsi as u16) {
+                    crate::virtio::transport::mmio::notify_queue(
+                        entry.bar_phys,
+                        off,
+                        frame.rsi as u16,
+                    );
+                    return 0;
+                }
+            }
+            0
+        }
+        #[cfg(feature = "virtio")]
+        SYS_VIRTIO_READ_ISR => {
+            let cap = match lookup_typed_cptr(frame.rdi, CapType::VirtioDevice, CapRights::READ) {
+                Ok(c) => c,
+                Err(_) => return u64::MAX,
+            };
+            let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
+            let idx = cap.object_ref as usize;
+            if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
+                return u64::MAX;
+            }
+            let entry = match table[idx].as_ref() {
+                Some(e) if e.active => e,
+                _ => return u64::MAX,
+            };
+            #[cfg(feature = "pci-program")]
+            {
+                if let Some(isr) = entry.device.isr_cfg {
+                    return crate::virtio::transport::mmio::read_isr_status(
+                        entry.bar_phys,
+                        isr.offset,
+                    ) as u64;
+                }
+            }
+            0
+        }
+        #[cfg(feature = "virtio")]
+        SYS_VIRTIO_GET_STATUS => {
+            let cap = match lookup_typed_cptr(frame.rdi, CapType::VirtioDevice, CapRights::READ) {
+                Ok(c) => c,
+                Err(_) => return u64::MAX,
+            };
+            let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
+            let idx = cap.object_ref as usize;
+            if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
+                return u64::MAX;
+            }
+            let entry = match table[idx].as_ref() {
+                Some(e) if e.active => e,
+                _ => return u64::MAX,
+            };
+            #[cfg(feature = "pci-program")]
+            {
+                if let Some(common) = entry.device.common_cfg {
+                    return crate::virtio::transport::mmio::get_device_status(
+                        entry.bar_phys,
+                        common.offset,
+                    ) as u64;
+                }
+            }
+            0
+        }
+        #[cfg(feature = "virtio")]
+        SYS_VIRTIO_SET_STATUS => {
+            let cap = match lookup_typed_cptr(frame.rdi, CapType::VirtioDevice, CapRights::WRITE) {
+                Ok(c) => c,
+                Err(_) => return u64::MAX,
+            };
+            let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
+            let idx = cap.object_ref as usize;
+            if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
+                return u64::MAX;
+            }
+            let entry = match table[idx].as_ref() {
+                Some(e) if e.active => e,
+                _ => return u64::MAX,
+            };
+            #[cfg(feature = "pci-program")]
+            {
+                if let Some(common) = entry.device.common_cfg {
+                    crate::virtio::transport::mmio::set_device_status(
+                        entry.bar_phys,
+                        common.offset,
+                        frame.rsi as u8,
+                    );
+                    return 0;
+                }
+            }
+            0
+        }
+        #[cfg(feature = "virtio")]
+        SYS_VIRTIO_DMA_MAP => {
+            let cap = match lookup_typed_cptr(frame.rdi, CapType::VirtioDevice, CapRights::WRITE) {
+                Ok(c) => c,
+                Err(_) => return u64::MAX,
+            };
+            let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
+            let idx = cap.object_ref as usize;
+            if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
+                return u64::MAX;
+            }
+            let entry = match table[idx].as_ref() {
+                Some(e) if e.active => e,
+                _ => return u64::MAX,
+            };
+            let vaddr = frame.rsi;
+            let len = frame.rdx;
+            let perms_raw = frame.r10;
+            let perms = crate::platform::broker::DmaPermissions {
+                read: (perms_raw & 1) != 0,
+                write: (perms_raw & 2) != 0,
+            };
+            if entry.authority.authorize(vaddr, len, perms).is_err() {
+                return u64::MAX;
+            }
+            // Translate vaddr in caller's address space
+            let vspace_root = match current_vspace_root() {
+                Ok(r) => r,
+                Err(_) => return u64::MAX,
+            };
+            let vmm = PageTableManager::new_for_process(vspace_root);
+            let phys = match vmm.translate(VirtAddr::new(vaddr)) {
+                Some(p) => p,
+                None => return u64::MAX,
+            };
+            let iommu_perms = crate::iommu::DmaPerms {
+                read: perms.read,
+                write: perms.write,
+            };
+            let _ = crate::iommu::map_domain_iova(
+                crate::iommu::DmaDomainId(0),
+                crate::iommu::Iova(vaddr),
+                crate::iommu::Hpa(phys.as_u64()),
+                len,
+                iommu_perms,
+            );
+            vaddr
+        }
+        #[cfg(feature = "virtio")]
+        SYS_VIRTIO_DMA_UNMAP => {
+            let cap = match lookup_typed_cptr(frame.rdi, CapType::VirtioDevice, CapRights::WRITE) {
+                Ok(c) => c,
+                Err(_) => return u64::MAX,
+            };
+            let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
+            let idx = cap.object_ref as usize;
+            if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
+                return u64::MAX;
+            }
+            let entry = match table[idx].as_ref() {
+                Some(e) if e.active => e,
+                _ => return u64::MAX,
+            };
+            if !entry.active {
+                return u64::MAX;
+            }
+            let iova = frame.rsi;
+            let len = frame.rdx;
+            let _ = crate::iommu::unmap_domain_iova(
+                crate::iommu::DmaDomainId(0),
+                crate::iommu::Iova(iova),
+                len,
+            );
+            let _ = crate::iommu::flush_domain_iotlb();
+            0
+        }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
             u64::MAX // -1

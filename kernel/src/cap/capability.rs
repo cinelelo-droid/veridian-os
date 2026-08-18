@@ -137,6 +137,8 @@ pub enum CapType {
     IoMem = 11,
     /// Zero-Copy IPC Shared/Transferred Frame.
     SharedFrame = 12,
+    /// VirtIO Device capability bound to Broker-authorized DmaDomain.
+    VirtioDevice = 13,
 }
 
 impl fmt::Display for CapType {
@@ -155,6 +157,7 @@ impl fmt::Display for CapType {
             Self::Policy => write!(f, "Policy"),
             Self::IoMem => write!(f, "IoMem"),
             Self::SharedFrame => write!(f, "SharedFrame"),
+            Self::VirtioDevice => write!(f, "VirtioDevice"),
         }
     }
 }
