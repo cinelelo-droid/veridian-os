@@ -6,8 +6,9 @@ Date: 2026-08-18. Branch: `phase3-iommu-realization`.
 
 - **Base (PHASE2_CLOSURE_HEAD):** `017977a9f4bf851b96d36b3323e2471c6a7ec2a8`
   (`017977a docs(phase2): N-1 final-tree boot spot-check + N-2 C-4 citation ...`)
-- **Head:** `a100cdd` (`phase3(step12): full validator run evidence ...`)
-- **Commits:** 18, **merges:** 0 (linear first-parent chain).
+- **Head:** closure commit on `phase3-iommu-realization` — full lineage via
+  `git log --first-parent 017977a..HEAD`.
+- **Commits:** 19, **merges:** 0 (linear first-parent chain).
 
 | # | commit | step / gate |
 |---|---|---|
@@ -29,6 +30,7 @@ Date: 2026-08-18. Branch: `phase3-iommu-realization`.
 | 16 | `6f8d3ac` | Step 11: validate_phase3.sh/.ps1 byte-identical twin validators (G4) |
 | 17 | `98b3ab3` | Step 12: G6 manifest + full lineage + reviewer APPROVED |
 | 18 | `a100cdd` | Step 12: full validator run evidence (13/13 PASS, exit 0) |
+| 19 | `74b982a` | Step 12: record final lineage in manifest |
 
 ## Seals / frozen (immutable, re-verified)
 
