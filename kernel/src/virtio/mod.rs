@@ -14,6 +14,7 @@
 #![allow(dead_code)]
 #![allow(unused_imports)]
 
+pub mod boot_selftest;
 pub mod core;
 pub mod device;
 pub mod handoff;

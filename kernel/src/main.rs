@@ -204,6 +204,8 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
                         iommu::program(&tables, &topology);
                     }
                 }
+                #[cfg(feature = "pci-program")]
+                virtio::boot_selftest::run_boot_test(&topology);
             }
         }
         Err(err) => {

@@ -1,0 +1,18 @@
+timestamp_start=2026-08-18T17:46:45+01:00
+features=pci-program,iommu-program
+iommu=intel
+virtio_blk=1
+smp=1
+timeout_s=25
+repeat=1
+backend=WSL2-KVM
+host=Linux Computador 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 GNU/Linux
+cpu_model=AMD Ryzen 5 7500F 6-Core Processor
+load_avg= 17:46:45 up  7:11,  1 user,  load average: 3.82, 3.00, 2.27
+command=qemu-system-x86_64 -accel kvm -cpu host,migratable=off -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:target-phase4/esp-g3 -device intel-iommu,dma-translation=on -drive file=target-phase4/disks/test_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/OVMF_VARS-phase4.ZbBSBR.fd -display none
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_log_sha256=3305b10bbb6d15fdd43ca104d98150b2e1c1ccc38de2815289a564e88d5e6639
+timestamp_end=2026-08-18T17:47:11+01:00
+exit_status=124
+timeout_status=timed_out
