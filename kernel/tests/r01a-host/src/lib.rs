@@ -5212,6 +5212,10 @@ pub mod mm_s7a;
 #[path = "../../../src/iommu/domain.rs"]
 pub mod iommu_domain;
 
+// Phase 3: pure AMD-Vi table/command encoders (bit-exact golden vectors).
+#[path = "../../../src/iommu/amd_encoding.rs"]
+pub mod amd_encoding;
+
 // S7a-4: stand-in for the kernel linker symbol consumed by the included PMM.
 #[unsafe(no_mangle)]
 pub static __kernel_end: u8 = 0;

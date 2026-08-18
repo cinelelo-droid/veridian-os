@@ -65,8 +65,9 @@ check_src_file() {
 check_src_file "$KERNEL/src/iommu/intel_vtd.rs"
 check_src_file "$KERNEL/src/iommu/amd_vi.rs"
 
-# No MMIO accessor may live in the ungated iommu modules (domain/fault/tables).
-for f in domain.rs fault.rs tables.rs; do
+# No MMIO accessor may live in the ungated iommu modules (domain/fault/tables/
+# amd_encoding). amd_encoding.rs is pure (bit encoders only).
+for f in domain.rs fault.rs tables.rs amd_encoding.rs; do
   if grep -qE "write_volatile|read_volatile|write_bytes" "$KERNEL/src/iommu/$f"; then
     emit 1c "iommu/$f is free of MMIO accessors" "$F"
     fail=1

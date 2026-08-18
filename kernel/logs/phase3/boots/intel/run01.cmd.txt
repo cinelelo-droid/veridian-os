@@ -1,0 +1,17 @@
+timestamp_start=2026-08-18T13:10:11+01:00
+features=iommu-program-confirm
+iommu=intel
+smp=1
+timeout_s=90
+repeat=1
+backend=WSL2-KVM
+host=Linux Computador 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 GNU/Linux
+cpu_model=AMD Ryzen 5 7500F 6-Core Processor
+load_avg= 13:10:11 up  2:34,  1 user,  load average: 3.01, 2.32, 2.35
+command=qemu-system-x86_64 -accel kvm -cpu host,migratable=off -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -drive format=raw,file=fat:rw:/mnt/c/Users/leo1l/.gemini/antigravity/scratch/p3-runroot-intel/esp -device intel-iommu,dma-translation=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/mnt/c/Users/leo1l/.gemini/antigravity/scratch/p3-runroot-intel/ovmf/OVMF_VARS-iommu.fd -display none
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_log_sha256=1285b37ea449bdbd8f74da1d23e7c4b388282b6998ec42fcd0ca5af9fb989626
+timestamp_end=2026-08-18T13:11:42+01:00
+exit_status=124
+timeout_status=timed_out

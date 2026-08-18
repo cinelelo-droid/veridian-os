@@ -1,5 +1,6 @@
 //! Read-only IOMMU discovery and default-deny DMA domain model.
 
+pub mod amd_encoding;
 pub mod amd_vi;
 pub mod domain;
 pub mod fault;
@@ -85,6 +86,10 @@ pub struct IommuUnit {
     pub scope_devices: Vec<Bdf, MAX_IOMMU_UNIT_SCOPES>,
     pub tables: IommuUnitTables,
     pub translation_enabled: bool,
+    /// AMD-Vi command-buffer ring tail cursor (byte offset, 16-byte aligned).
+    /// Advanced by `amd_vi::flush_domain` so successive flushes never land on
+    /// the same ring slot; read only in the iommu-program path.
+    pub cmd_tail: u64,
 }
 
 impl IommuUnit {
@@ -102,6 +107,7 @@ impl IommuUnit {
             scope_devices: Vec::new(),
             tables: IommuUnitTables::empty(),
             translation_enabled: false,
+            cmd_tail: 0,
         }
     }
 
@@ -445,7 +451,7 @@ impl IommuManager {
     /// Real `flush_iotlb`: issue IOTLB + context-cache invalidation across
     /// every unit (Intel VT-d in Step 7; AMD-Vi in Step 8).
     #[cfg(feature = "iommu-program")]
-    pub fn flush_iotlb(&self) -> Result<(), IommuError> {
+    pub fn flush_iotlb(&mut self) -> Result<(), IommuError> {
         crate::serial_println!("[IOMMU] flush_iotlb: issuing hardware invalidation");
         intel_vtd::flush_domain(self)?;
         amd_vi::flush_domain(self)?;
@@ -566,24 +572,40 @@ impl IommuManager {
         self.units.push(unit).map_err(|_| IommuError::CapacityFull)
     }
 
+    /// Allocate a single zeroed 4 KiB table page.
     pub(crate) fn allocate_table_page(
         &mut self,
         kind: IommuTableKind,
     ) -> Result<PhysAddr, IommuError> {
+        self.allocate_table_block(kind, 0)
+    }
+
+    /// Allocate `2^order` CONTIGUOUS zeroed pages (the buddy PMM guarantees
+    /// contiguity for order > 0). Used for the AMD-Vi device table, which
+    /// needs 2 pages (256 entries) to cover every q35 device ID.
+    pub(crate) fn allocate_table_block(
+        &mut self,
+        kind: IommuTableKind,
+        order: usize,
+    ) -> Result<PhysAddr, IommuError> {
         let phys = {
             let mut pmm = PMM.lock();
-            pmm.allocate(0).ok_or(IommuError::OutOfMemory)?
+            pmm.allocate(order).ok_or(IommuError::OutOfMemory)?
         };
         if !phys.is_aligned() {
             return Err(IommuError::AddressOverflow);
         }
+        let pages = 1usize << order;
         unsafe {
             let ptr = (phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
-            core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
+            core::ptr::write_bytes(ptr, 0, pages * PAGE_SIZE as usize);
         }
-        self.table_pages
-            .push(PreparedTablePage { phys, kind })
-            .map_err(|_| IommuError::CapacityFull)?;
+        for offset in 0..pages {
+            let page = PhysAddr::new(phys.as_u64() + offset as u64 * PAGE_SIZE);
+            self.table_pages
+                .push(PreparedTablePage { phys: page, kind })
+                .map_err(|_| IommuError::CapacityFull)?;
+        }
         Ok(phys)
     }
 

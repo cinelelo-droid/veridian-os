@@ -38,6 +38,9 @@ use crate::platform::broker::authority::{
     DmaDomainToken, DmaPermissions, MemoryDomainId,
 };
 
+/// Physical-address field shared by both backends' leaf PTEs (bits [51:12]).
+const LEAF_ADDR_MASK: u64 = 0x000F_FFFF_FFFF_F000;
+
 /// Run the bounded self-test against the programmed manager. Emits
 /// `[PHASE3] iommu roundtrip PASS` and `[PHASE3] iommu fault-path PASS`
 /// (or `SKIP reason=...` when no translation is enabled).
@@ -105,7 +108,10 @@ fn run_roundtrip(manager: &mut IommuManager) -> Result<(), IommuError> {
         if leaf & 1 == 0 {
             return Err(IommuError::ProgramGuardFailed);
         }
-        if leaf & !0xFFF != hpa.as_u64() + page * PAGE_SIZE {
+        // Physical-address field is bits [51:12] for BOTH backends; the
+        // present/RW/Next-Level flags live outside it (Intel: bits 0-1; AMD:
+        // bit 0 + perms at bits 61-62), so compare against the shared mask.
+        if leaf & LEAF_ADDR_MASK != hpa.as_u64() + page * PAGE_SIZE {
             return Err(IommuError::ProgramGuardFailed);
         }
     }
