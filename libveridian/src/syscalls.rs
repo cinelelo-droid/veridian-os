@@ -352,3 +352,82 @@ pub fn print(s: &str) {
         syscall(SYS_PRINT, s.as_ptr() as u64, s.len() as u64, 0, 0, 0);
     }
 }
+
+/// Setup VirtIO queue parameters via VirtioDevice capability.
+#[inline(always)]
+pub fn virtio_setup_queue(
+    cap_cptr: u64,
+    queue_idx: u16,
+    queue_size: u16,
+    desc_iova: u64,
+    avail_iova: u64,
+    used_iova: u64,
+) -> Result<u16, ()> {
+    let ret = unsafe {
+        syscall7(
+            SYS_VIRTIO_SETUP_QUEUE,
+            cap_cptr,
+            queue_idx as u64,
+            queue_size as u64,
+            desc_iova,
+            avail_iova,
+            used_iova,
+            0,
+        )
+    };
+    if ret == u64::MAX {
+        Err(())
+    } else {
+        Ok(ret as u16)
+    }
+}
+
+/// Notify VirtIO device queue.
+#[inline(always)]
+pub fn virtio_notify(cap_cptr: u64, queue_idx: u16) -> Result<(), ()> {
+    let ret = unsafe { syscall(SYS_VIRTIO_NOTIFY, cap_cptr, queue_idx as u64, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(()) }
+}
+
+/// Read ISR status byte.
+#[inline(always)]
+pub fn virtio_read_isr(cap_cptr: u64) -> Result<u8, ()> {
+    let ret = unsafe { syscall(SYS_VIRTIO_READ_ISR, cap_cptr, 0, 0, 0, 0) };
+    if ret == u64::MAX {
+        Err(())
+    } else {
+        Ok(ret as u8)
+    }
+}
+
+/// Get VirtIO device status.
+#[inline(always)]
+pub fn virtio_get_status(cap_cptr: u64) -> Result<u8, ()> {
+    let ret = unsafe { syscall(SYS_VIRTIO_GET_STATUS, cap_cptr, 0, 0, 0, 0) };
+    if ret == u64::MAX {
+        Err(())
+    } else {
+        Ok(ret as u8)
+    }
+}
+
+/// Set VirtIO device status.
+#[inline(always)]
+pub fn virtio_set_status(cap_cptr: u64, status: u8) -> Result<(), ()> {
+    let ret = unsafe { syscall(SYS_VIRTIO_SET_STATUS, cap_cptr, status as u64, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(()) }
+}
+
+/// Map an authorized DMA buffer range via VirtioDevice capability.
+#[inline(always)]
+pub fn virtio_dma_map(cap_cptr: u64, vaddr: u64, len: u64, perms: u64) -> Result<u64, ()> {
+    let ret = unsafe { syscall(SYS_VIRTIO_DMA_MAP, cap_cptr, vaddr, len, perms, 0) };
+    if ret == u64::MAX { Err(()) } else { Ok(ret) }
+}
+
+/// Unmap an authorized DMA buffer range via VirtioDevice capability.
+#[inline(always)]
+pub fn virtio_dma_unmap(cap_cptr: u64, iova: u64, len: u64) -> Result<(), ()> {
+    let ret = unsafe { syscall(SYS_VIRTIO_DMA_UNMAP, cap_cptr, iova, len, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(()) }
+}

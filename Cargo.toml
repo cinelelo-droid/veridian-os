@@ -6,6 +6,7 @@ members = [
     "bootloader", "init", "read_elf", "libveridian", "registry", "llm_agent", "vision_agent",
     "crates/microtensor-kv-cache",
     "crates/microtensor-core",
+    "crates/virtio-blk-driver",
 ]
 
 [workspace.package]

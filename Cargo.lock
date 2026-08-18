@@ -334,6 +334,14 @@ name = "veridian-shared"
 version = "0.1.0"
 
 [[package]]
+name = "virtio-blk-driver"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "veridian-shared",
+]
+
+[[package]]
 name = "vision_agent"
 version = "0.1.0"
 dependencies = [

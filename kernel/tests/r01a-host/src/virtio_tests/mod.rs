@@ -5,6 +5,7 @@
 //! in `kernel/logs/phase4/adaptation-diffs/`).
 
 pub mod core;
+pub mod driver_simulation;
 pub mod handoff;
 pub mod queue;
 pub mod transport;
