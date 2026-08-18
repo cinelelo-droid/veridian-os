@@ -1,40 +1,39 @@
-APPROVED — VERIDIANOS PHASE 2: PLATFORM & BROKER MERGE (IMPLEMENTATION REVIEW)
-Date: 2026-08-17
+APPROVED — VERIDIANOS PHASE 3: IOMMU REALIZATION (IMPLEMENTATION REVIEW)
+Date: 2026-08-18
 Reviewer: Claude (ultrathink reviewer agent — mandatory CLAUDE.md workflow step 3)
-Verdict: APPROVED — the Phase 2 implementation (steps S1–S14, + operator-authorized
-S7a) passed independent review; zero blocking findings remain. NOTE: this is the
-implementation-review approval, NOT campaign closure — Phase 2 closes only on
-architect PHASE2_VERIFIED (S15 remains architect-gated; this campaign does not
-self-close).
+Verdict: APPROVED — the Phase 3 implementation (Steps 3–11 + operator-authorized
+AMD-EN) passed independent review; zero blocking findings remain. NOTE: this is
+the implementation-review approval, NOT campaign closure — Phase 3 closes only
+on architect PHASE3_VERIFIED (this campaign does not self-close).
 
-Scope: PLAN-PHASE2-IMPL.md steps S1–S14 on branch phase2-platform-broker,
-closure 8fcb32fcbda877603ff27b4bbd9a9cc8e3c00157.
-Review HEAD (implementation): b9a22e47ca5a22823d3d62e05e88001f81a27cde
-(26-commit delta, 0 merges).
-Reviewer loop (CLAUDE.md step 3): round-1 REJECTED on two narrow findings
-(F-1 fmt/G2 gate recorded green while red; F-2 sub-manifest self-reference)
-→ corrected at f78183b (fmt) / b9a22e4 (evidence) → round-2 APPROVED.
-Full independent verification: kernel/logs/phase2/REVIEW-PHASE2-IMPL.md.
+Scope: PLAN-PHASE3-IMPL.md objectives 1–5 on branch phase3-iommu-realization,
+base (PHASE2_CLOSURE_HEAD) 017977a9f4bf851b96d36b3323e2471c6a7ec2a8.
+Review HEAD (implementation): 6f8d3ac (16-commit delta, 0 merges).
+Reviewer loop (CLAUDE.md step 3): round-1 no blocking findings → round-2
+APPROVED. Full independent verification: kernel/logs/phase3/REVIEW-PHASE3-IMPL.md.
 
 Evidence highlights:
-- Cross-platform validators (tools/validate_phase2.sh + .ps1): 16/16 CHECK
-  PASS, byte-identical bash vs PowerShell 5.1, exit 0.
-- Both no_std builds rc=0 (default + r02b-i3ar2-linearizable); bootloader
-  x86_64-unknown-uefi rc=0; cargo fmt --check rc=0 tree-wide (S7a G2 re-asserted).
-- Host suite 523 = 226 baseline + 297 new; 0 failed; 1 ignored (justified
-  broker negative baseline); zero deletions/renames (C-3 identical invocation,
-  name-subset proof).
-- Boot matrix 23/23 GREEN (smp1 3× mask=0x1 BspOnly aps=0; smp2 10× mask=0x3
-  aps=1; smp4 10× mask=0xf aps=3); fuzz 0 crashes, ≥1,000,000 runs/harness (C-4).
-- Forbidden-token scan clean: write_volatile=0, iommu-program=0, DMA=0,
-  platform unsafe=0, kernel/src unsafe=2 (mm/pmm.rs, S7a-authorized).
-- Sealed Phase 1 manifest 105/105 OK; Phase 2 manifest 170/170 OK.
-- C-5: prior Phase 1 approval snapshotted before this refresh →
-  kernel/logs/phase2/APPROVED-PHASE1-SNAPSHOT.txt (sha
-  81706ff5c70c52857170c2a2d46c62b0cdd61084b121508fdc60ce716a9607f8).
+- Host suite 598 = 523 baseline + 75 new Phase 3 tests; 0 failed; 1 ignored
+  (justified broker negative baseline); C-3 identical invocation re-run by
+  reviewer (neutral CWD), 598/0/1 confirmed.
+- validate_phase3.sh/.ps1: 13/13 CHECK PASS, byte-identical labels, exit 0;
+  seals (4d69764b…/552c5e7d…), frozen/phase4-inflight, AP_ONLINE_TIMEOUT=250_000,
+  C-10.1 cfg-split audit, forbidden-token scan (MMIO only in iommu-program-gated
+  intel_vtd.rs/amd_vi.rs; platform forbid(unsafe_code) 2/2) all re-verified.
+- IOMMU boots: Intel VT-d + AMD-Vi roundtrip PASS, fault-path PASS (AMD event-log
+  unit-level substitution documented — no silent substitution), te_enabled_units=1,
+  zero #PF. WS4-CANON-1 boot matrix 23/23 GREEN.
+- Fuzz (G3): dmar_ivrs_fuzz 51.8M runs, domain_authority_fuzz 54.3M runs, 300 s
+  each, 0 crashes/timeouts/leaks; manifest re-verified.
+- Dry-run identity (G5): C-10.1 compile-level split + C-10.2 marker equivalence
+  vs Phase 2 closure; Phase 3 markers strictly additive.
+- Ledger: MULTISCOPE-REDUCTION-1 (open hardening follow-up, risk stated),
+  AMD-ENABLE-STUB-1 (closed).
 
 Provenance of prior approvals (kept on record; superseded by this approval):
-- .claude/APPROVED (previous contents, 2026-08-14): "APPROVED — VERIDIANOS
-  PHASE 1 CLOSURE" — preserved verbatim at
-  kernel/logs/phase2/APPROVED-PHASE1-SNAPSHOT.txt (sha 81706ff5…).
-- .claude/APPROVED-I3B (2026-08-11): R0.2B-I.3B logical-topology approval.
+- .claude/APPROVED (previous contents, 2026-08-17): "APPROVED — VERIDIANOS
+  PHASE 2: PLATFORM & BROKER MERGE" — preserved verbatim at
+  kernel/logs/phase3/APPROVED-PHASE2-SNAPSHOT.txt
+  (sha 6c4cb3e2cfb1344d4d1123fd1a47172a1299d345e93f3076877a8924e5b37305).
+- .claude/APPROVED-I3B (2026-08-11): R0.2B-I.3B logical-topology approval
+  (unchanged).
