@@ -8,7 +8,9 @@ Date: 2026-08-18. Branch: `phase3-iommu-realization`.
   (`017977a docs(phase2): N-1 final-tree boot spot-check + N-2 C-4 citation ...`)
 - **Head:** closure commit on `phase3-iommu-realization` — full lineage via
   `git log --first-parent 017977a..HEAD`.
-- **Commits:** 20, **merges:** 0 (linear first-parent chain).
+- **Merges:** 0 (linear first-parent chain). The table below lists the
+  implementation and Step 12 evidence commits; the final entry is this
+  manifest's last content commit.
 
 | # | commit | step / gate |
 |---|---|---|
