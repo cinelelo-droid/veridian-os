@@ -76,6 +76,17 @@ for f in domain.rs fault.rs tables.rs amd_encoding.rs; do
   fi
 done
 
+# VirtIO Core is pure (no MMIO accessors outside pci-program gated transport mmio module)
+if [ -d "$KERNEL/src/virtio" ]; then
+  for f in "$KERNEL"/src/virtio/core/*.rs "$KERNEL"/src/virtio/queue/*.rs "$KERNEL"/src/virtio/device/*.rs; do
+    if [ -f "$f" ] && grep -qE "write_volatile|read_volatile" "$f"; then
+      emit 1d "virtio $(basename "$f") is free of MMIO accessors" "$F"
+      fail=1
+    fi
+  done
+  emit 1d "virtio core/queue/device is free of MMIO accessors" "$P"
+fi
+
 # --- CHECK-2: symbol-table comparison ----------------------------------------
 emit 2 build "building default + iommu-program profiles..."
 CARGO_TARGET_DIR="$DEFAULT_TARGET" cargo build -p veridian-kernel --target x86_64-unknown-none >/dev/null 2>&1 \
@@ -107,6 +118,17 @@ DENYLIST=(
   'veridian_kernel::iommu::intel_vtd::poll_status64'
   'veridian_kernel::iommu::amd_vi::AmdRegs>::write32'
   'veridian_kernel::iommu::amd_vi::AmdRegs>::write64'
+  'veridian_kernel::virtio::transport::mmio::write_bar8'
+  'veridian_kernel::virtio::transport::mmio::write_bar16'
+  'veridian_kernel::virtio::transport::mmio::write_bar32'
+  'veridian_kernel::virtio::transport::mmio::write_bar64'
+  'veridian_kernel::virtio::transport::mmio::read_bar8'
+  'veridian_kernel::virtio::transport::mmio::read_bar16'
+  'veridian_kernel::virtio::transport::mmio::read_bar32'
+  'veridian_kernel::virtio::transport::mmio::read_bar64'
+  'veridian_kernel::virtio::transport::mmio::setup_queue'
+  'veridian_kernel::virtio::transport::mmio::notify_queue'
+  'veridian_kernel::virtio::transport::mmio::read_isr_status'
 )
 
 # Core C-10.1 claim: none of these hardware-programming symbols may exist in

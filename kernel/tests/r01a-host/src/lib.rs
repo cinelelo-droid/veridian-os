@@ -5216,6 +5216,13 @@ pub mod iommu_domain;
 #[path = "../../../src/iommu/amd_encoding.rs"]
 pub mod amd_encoding;
 
+// Phase 4 S2: PCI model types by #[path]
+#[path = "../../../src/pci/device.rs"]
+pub mod pci_device;
+pub mod pci {
+    pub use crate::pci_device as device;
+}
+
 // Phase 4 S1: transport-neutral VirtIO core/queue/device-model port by #[path]
 // (production sources; C-13 authority-parametric core, forbid(unsafe_code)).
 #[path = "../../../src/virtio/mod.rs"]
