@@ -1,0 +1,14 @@
+[package]
+name = "phase3-fuzz"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Standalone (like kernel/tests/phase2-fuzz and r02bi3ar2-fuzz): keeps the
+# freestanding workspace build-std config out and hosts the production
+# Phase 3 DMAR/IVRS parsers + DMA-domain authority by #[path] for the
+# libFuzzer targets. The acpi parser needs only heapless::Vec (core-only).
+[workspace]
+
+[dependencies]
+heapless = { version = "0.8", default-features = false }

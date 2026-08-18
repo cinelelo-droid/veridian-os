@@ -1,0 +1,28 @@
+[package]
+name = "phase3-fuzz-harness"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.13"
+arbitrary = "=1.4.2"
+phase3-fuzz = { path = ".." }
+
+# Prevent this from being used as a dependency of the freestanding workspace.
+[workspace]
+
+[[bin]]
+name = "dmar_ivrs_fuzz"
+path = "fuzz_targets/dmar_ivrs_fuzz.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "domain_authority_fuzz"
+path = "fuzz_targets/domain_authority_fuzz.rs"
+test = false
+doc = false

@@ -1,0 +1,4 @@
+b9c141d07803e2bc067d3efcffc446ca92ffea3c114d30af22c94b2e3624ed45  ./FUZZ-STATS-PHASE3.md
+01e30117e788b0e169df14fb28ef466a0fcb9dbb43b11cb52ee5684d7ff549e9  ../../../../tools/fuzz-phase3.sh
+ac4b6a904ed322181a8d9344d4fd74c86ef37d8c0e075c0179452e5d2fd71e5a  ../../../../kernel/tests/phase3-fuzz/fuzz/fuzz_targets/dmar_ivrs_fuzz.rs
+bf8d2d99224868c2af8996a78f127fffba439e7675ba840bf5036a23351ec3f1  ../../../../kernel/tests/phase3-fuzz/fuzz/fuzz_targets/domain_authority_fuzz.rs
