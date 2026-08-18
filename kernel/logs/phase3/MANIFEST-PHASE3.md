@@ -6,8 +6,8 @@ Date: 2026-08-18. Branch: `phase3-iommu-realization`.
 
 - **Base (PHASE2_CLOSURE_HEAD):** `017977a9f4bf851b96d36b3323e2471c6a7ec2a8`
   (`017977a docs(phase2): N-1 final-tree boot spot-check + N-2 C-4 citation ...`)
-- **Head:** `6f8d3ac` (`phase3(step11): validate_phase3.sh/.ps1 ...`)
-- **Commits:** 16, **merges:** 0 (linear first-parent chain).
+- **Head:** `a100cdd` (`phase3(step12): full validator run evidence ...`)
+- **Commits:** 18, **merges:** 0 (linear first-parent chain).
 
 | # | commit | step / gate |
 |---|---|---|
@@ -27,6 +27,8 @@ Date: 2026-08-18. Branch: `phase3-iommu-realization`.
 | 14 | `0597efe` | Step 9 BOOTS: B1(b) C-10.2 + B1(c) 23/23 matrix + B2 evidence |
 | 15 | `88ba3fb` | Step 10: DMAR/IVRS + domain-authority libFuzzer harnesses (G3) |
 | 16 | `6f8d3ac` | Step 11: validate_phase3.sh/.ps1 byte-identical twin validators (G4) |
+| 17 | `98b3ab3` | Step 12: G6 manifest + full lineage + reviewer APPROVED |
+| 18 | `a100cdd` | Step 12: full validator run evidence (13/13 PASS, exit 0) |
 
 ## Seals / frozen (immutable, re-verified)
 
