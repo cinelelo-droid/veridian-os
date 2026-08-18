@@ -1,19 +1,19 @@
 //! AMD-Vi backend discovery from IVRS.
 
 use crate::acpi::ivrs::IvrsTable;
-use crate::pci::device::Bdf;
 #[cfg(feature = "iommu-program")]
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr, VirtAddr};
 #[cfg(feature = "iommu-program")]
 use crate::mm::vmm::{PageFlags, VMM};
+use crate::pci::device::Bdf;
 #[cfg(feature = "iommu-program")]
 use crate::pci::topology::PciTopology;
 
 #[cfg(feature = "iommu-program")]
 use super::IommuProgramOptions;
-use super::{IommuBackendKind, IommuError, IommuManager, IommuTableKind, IommuUnit};
 #[cfg(feature = "iommu-program")]
 use super::{DmaPerms, Hpa, Iova};
+use super::{IommuBackendKind, IommuError, IommuManager, IommuTableKind, IommuUnit};
 
 pub fn discover_units(ivrs: &IvrsTable, manager: &mut IommuManager) -> Result<(), IommuError> {
     for ivhd in ivrs.ivhds.iter() {
@@ -182,6 +182,39 @@ pub fn unmap_domain_range(
     Ok(())
 }
 
+/// Read-only walk of the AMD page table: return the leaf PTE value for
+/// `iova`, or 0 when any level is not present. No allocation, no MMIO writes.
+/// Used by the boot-time self-test to verify map/unmap read-back.
+#[cfg(feature = "iommu-program")]
+pub fn read_leaf_pte(root: PhysAddr, iova: u64) -> Result<u64, IommuError> {
+    if iova > AMD_PT_48BIT_MASK {
+        return Err(IommuError::AddressOverflow);
+    }
+    let mut table = root.as_u64() + DIRECT_MAP_OFFSET;
+    for level in (1..=3usize).rev() {
+        let shift = 12 + 9 * level;
+        let index = ((iova >> shift) & 0x1FF) as usize;
+        let entry = unsafe { core::ptr::read_volatile((table as *const u64).add(index)) };
+        if entry & AMD_PT_PRESENT == 0 {
+            return Ok(0);
+        }
+        table = (entry & AMD_PT_ADDR_MASK) + DIRECT_MAP_OFFSET;
+    }
+    let index = ((iova >> 12) & 0x1FF) as usize;
+    Ok(unsafe { core::ptr::read_volatile((table as *const u64).add(index)) })
+}
+
+/// Read-only snapshot of the AMD-Vi event status register (MMIO offset 0x28)
+/// for the fault-path proof. No MMIO writes.
+#[cfg(feature = "iommu-program")]
+const AMD_EVT_STATUS_REG: u64 = 0x28;
+
+#[cfg(feature = "iommu-program")]
+pub fn read_event_status(base: u64) -> Result<u64, IommuError> {
+    let regs = AmdRegs::map(base)?;
+    Ok(regs.read32(AMD_EVT_STATUS_REG) as u64)
+}
+
 /// Flush AMD-Vi translation caches: issue INVALIDATE_IOMMU_PAGES + a
 /// COMPLETION_WAIT command, ring the tail pointer, and poll the head pointer
 /// until the completion store is written (bounded, fail-closed on timeout).
@@ -191,7 +224,10 @@ pub fn flush_domain(manager: &IommuManager) -> Result<(), IommuError> {
         if unit.backend != IommuBackendKind::AmdVi {
             continue;
         }
-        let command = unit.tables.amd_command.ok_or(IommuError::ProgramGuardFailed)?;
+        let command = unit
+            .tables
+            .amd_command
+            .ok_or(IommuError::ProgramGuardFailed)?;
         let regs = AmdRegs::map(unit.register_base)?;
         let mut slot = 0u64;
         unsafe {

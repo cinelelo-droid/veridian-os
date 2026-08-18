@@ -22,9 +22,7 @@
 
 use heapless::Vec;
 
-use crate::platform::device_tree::{
-    DeviceId, DeviceScope, DeviceTree, IommuUnit, IommuUnitId,
-};
+use crate::platform::device_tree::{DeviceId, DeviceScope, DeviceTree, IommuUnit, IommuUnitId};
 use crate::platform::error::{PlatformError, Result};
 use crate::platform::interrupt::PciBdf;
 

@@ -14,9 +14,9 @@ use crate::pci::topology::PciTopology;
 
 #[cfg(feature = "iommu-program")]
 use super::IommuProgramOptions;
-use super::{IommuBackendKind, IommuError, IommuManager, IommuTableKind, IommuUnit};
 #[cfg(feature = "iommu-program")]
 use super::{DmaPerms, Hpa, Iova};
+use super::{IommuBackendKind, IommuError, IommuManager, IommuTableKind, IommuUnit};
 
 #[cfg(feature = "iommu-program")]
 const VT_D_CAP_REG: u64 = 0x08;
@@ -359,6 +359,40 @@ pub fn unmap_domain_range(
         unsafe { core::ptr::write_volatile(leaf, 0) };
     }
     Ok(())
+}
+
+/// Read-only walk of the second-level table: return the leaf PTE value for
+/// `iova`, or 0 when any level is not present. No allocation, no MMIO writes.
+/// Used by the boot-time self-test to verify map/unmap read-back.
+#[cfg(feature = "iommu-program")]
+pub fn read_leaf_pte(root: PhysAddr, iova: u64) -> Result<u64, IommuError> {
+    if iova > SLPT_48BIT_MASK {
+        return Err(IommuError::AddressOverflow);
+    }
+    let mut table = root.as_u64() + DIRECT_MAP_OFFSET;
+    for level in (1..=3usize).rev() {
+        let shift = 12 + 9 * level;
+        let index = ((iova >> shift) & 0x1FF) as usize;
+        let entry = unsafe { core::ptr::read_volatile((table as *const u64).add(index)) };
+        if entry & SLPT_PRESENT == 0 {
+            return Ok(0);
+        }
+        table = (entry & SLPT_ADDR_MASK) + DIRECT_MAP_OFFSET;
+    }
+    let index = ((iova >> 12) & 0x1FF) as usize;
+    Ok(unsafe { core::ptr::read_volatile((table as *const u64).add(index)) })
+}
+
+/// Read-only snapshot of the VT-d fault status registers (FSTS + FRCD) for
+/// the fault-path proof. No MMIO writes.
+#[cfg(feature = "iommu-program")]
+pub fn read_fault_regs(base: u64) -> Result<(u32, u64, u64), IommuError> {
+    let regs = VtdRegs::map(base)?;
+    Ok((
+        regs.read32(VT_D_FSTS_REG),
+        regs.read64(VT_D_FRCD_LOW_REG),
+        regs.read64(VT_D_FRCD_HIGH_REG),
+    ))
 }
 
 /// Flush the IOTLB + context cache across every Intel unit (global

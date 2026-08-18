@@ -2,7 +2,7 @@
 
 use heapless::Vec;
 
-use crate::mm::address::PhysAddr;
+use crate::mm::address::{PAGE_SIZE, PhysAddr};
 use crate::platform::broker::authority::{
     DmaBufferKind, DmaDomainAuthority, DmaPermissions, IntegrationError,
 };
@@ -10,6 +10,16 @@ use crate::platform::broker::authority::{
 pub const MAX_DMA_MAPPINGS: usize = 4;
 /// Maximum approved authority ranges per domain (mirrors the broker authority).
 pub const MAX_AUTHORITY_RANGES: usize = 8;
+
+/// Fixed, bounded IOVA test window for the boot-time IOMMU self-test
+/// (Step 9 PREP). Chosen high in the 48-bit IOVA space (≈1 TiB), far above
+/// the low 4 GiB window real devices DMA within, and unreachable by any real
+/// device because the self-test domain is never attached to a device. Bounded
+/// to `SELFTEST_IOVA_PAGES` pages. Shared by the gated boot self-test and the
+/// host mirror tests so the window can never drift.
+pub const SELFTEST_IOVA_BASE: u64 = 0x0000_00F0_0000_0000;
+pub const SELFTEST_IOVA_PAGES: u64 = 4;
+pub const SELFTEST_IOVA_LEN: u64 = SELFTEST_IOVA_PAGES * PAGE_SIZE;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct DmaDomainId(pub u16);
@@ -93,7 +103,10 @@ impl DmaDomain {
         len: u64,
         permissions: DmaPermissions,
     ) -> Result<DmaBufferKind, AuthorityRejection> {
-        let authority = self.authority.as_ref().ok_or(AuthorityRejection::NotBound)?;
+        let authority = self
+            .authority
+            .as_ref()
+            .ok_or(AuthorityRejection::NotBound)?;
         authority
             .authorize(iova, len, permissions)
             .map_err(AuthorityRejection::Rejected)

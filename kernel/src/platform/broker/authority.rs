@@ -260,11 +260,20 @@ pub struct DmaPermissions {
 
 impl DmaPermissions {
     /// No access.
-    pub const PROHIBITED: Self = Self { read: false, write: false };
+    pub const PROHIBITED: Self = Self {
+        read: false,
+        write: false,
+    };
     /// Read-only device access.
-    pub const DEVICE_READ: Self = Self { read: true, write: false };
+    pub const DEVICE_READ: Self = Self {
+        read: true,
+        write: false,
+    };
     /// Write-only device access.
-    pub const DEVICE_WRITE: Self = Self { read: false, write: true };
+    pub const DEVICE_WRITE: Self = Self {
+        read: false,
+        write: true,
+    };
 
     /// Whether `self` grants at least the access requested by `other`.
     pub const fn contains(self, other: Self) -> bool {
@@ -288,19 +297,25 @@ pub struct AuthorityRange {
 impl AuthorityRange {
     /// Exclusive end address; overflow is a typed error, never a wrap.
     pub fn end(self) -> Result<u64, IntegrationError> {
-        self.iova.checked_add(self.len).ok_or(IntegrationError::RangeOverflow)
+        self.iova
+            .checked_add(self.len)
+            .ok_or(IntegrationError::RangeOverflow)
     }
 
     /// Whether `[iova, iova + len)` is fully contained in this range.
     pub fn contains(self, iova: u64, len: u64) -> Result<bool, IntegrationError> {
-        let end = iova.checked_add(len).ok_or(IntegrationError::RangeOverflow)?;
+        let end = iova
+            .checked_add(len)
+            .ok_or(IntegrationError::RangeOverflow)?;
         let self_end = self.end()?;
         Ok(self.iova <= iova && end <= self_end)
     }
 
     /// Whether `[iova, iova + len)` overlaps this range.
     pub fn overlaps(self, iova: u64, len: u64) -> Result<bool, IntegrationError> {
-        let end = iova.checked_add(len).ok_or(IntegrationError::RangeOverflow)?;
+        let end = iova
+            .checked_add(len)
+            .ok_or(IntegrationError::RangeOverflow)?;
         let self_end = self.end()?;
         Ok(iova < self_end && self.iova < end)
     }
@@ -369,7 +384,8 @@ impl<const MAX_RANGES: usize> DmaDomainAuthority<MAX_RANGES> {
         if permissions == DmaPermissions::PROHIBITED {
             return Err(IntegrationError::PermissionDenied);
         }
-        iova.checked_add(len).ok_or(IntegrationError::RangeOverflow)?;
+        iova.checked_add(len)
+            .ok_or(IntegrationError::RangeOverflow)?;
         for prior in self.ranges.iter().flatten() {
             if prior.overlaps(iova, len)? {
                 return Err(IntegrationError::AuthorityRangeOverlap);
@@ -404,7 +420,8 @@ impl<const MAX_RANGES: usize> DmaDomainAuthority<MAX_RANGES> {
         if len == 0 {
             return Err(IntegrationError::EmptyDescriptor);
         }
-        iova.checked_add(len).ok_or(IntegrationError::RangeOverflow)?;
+        iova.checked_add(len)
+            .ok_or(IntegrationError::RangeOverflow)?;
         let mut matched = false;
         for allowed in self.ranges.iter().flatten() {
             if allowed.contains(iova, len)? {

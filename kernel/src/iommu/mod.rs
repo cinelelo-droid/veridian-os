@@ -4,6 +4,8 @@ pub mod amd_vi;
 pub mod domain;
 pub mod fault;
 pub mod intel_vtd;
+#[cfg(feature = "iommu-program")]
+pub mod selftest;
 pub mod tables;
 
 use heapless::Vec;
@@ -325,7 +327,10 @@ impl IommuManager {
             read: perms.read,
             write: perms.write,
         };
-        match self.domain(domain)?.authorize_mapping(iova.0, len, permissions) {
+        match self
+            .domain(domain)?
+            .authorize_mapping(iova.0, len, permissions)
+        {
             Ok(_kind) => {}
             Err(AuthorityRejection::NotBound) => return Err(IommuError::PermissionDenied),
             Err(AuthorityRejection::Rejected(_)) => return Err(IommuError::PermissionDenied),
@@ -356,7 +361,12 @@ impl IommuManager {
         let domain = self.domain_mut(domain)?;
         domain
             .mappings
-            .push(DmaMapping { iova, hpa, len, perms })
+            .push(DmaMapping {
+                iova,
+                hpa,
+                len,
+                perms,
+            })
             .map_err(|_| IommuError::CapacityFull)?;
         Ok(())
     }
@@ -755,6 +765,9 @@ pub fn program(acpi_tables: &AcpiTables, pci_topology: &PciTopology) {
                     report.dry_run,
                     report.te_enabled_units
                 );
+                // Step 9 PREP: bounded map/unmap/flush round-trip + fault-path
+                // self-test, after broker ownership and before user-space.
+                selftest::run_selftest(&mut manager);
             }
             Err(err) => {
                 crate::serial_println!("[IOMMU] program failed closed: {:?}", err);
