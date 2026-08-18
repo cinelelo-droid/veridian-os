@@ -67,15 +67,30 @@ Evidence pack, merge map + frozen declaration, this plan. No code.
 **Gates:** branch == base `00bc98d`; porcelain 0 after commit.
 
 ### S1 — VirtIO Core port (Obj 1)
-Port `virtio-core` → `virtio/core/`, `virtio-queue` → `virtio/queue/`,
-`virtio-device-model` → `virtio/device/` per `MERGE-MAP-PHASE4.md` §1; mount the 569
-sandbox tests into `r01a-host` test-only.
+Port `virtio-core` → `virtio/core/`, `virtio-queue` → `virtio/queue/` (split **and** packed;
+the packed ring is allocation-free and `forbid(unsafe_code)`, so the full crate ports with
+zero exclusions), `virtio-device-model` → `virtio/device/` per `MERGE-MAP-PHASE4.md` §1;
+mount the 569 sandbox tests into `r01a-host` test-only.
+
+**C-12 (S1 test accounting):** the 569 mounted tests are accounted as mounted-and-passing
+vs excluded, with per-test/per-group justification (reason + risk) for every exclusion.
+No silent drops; exclusions without justification ⇒ step FAIL. Accounting table committed;
+host invocation is the sealed C-3 form (neutral CWD); `598 + mounted N` reconciles exactly.
+
+**C-13 (authority-parametric core):** ported core/queue/device-model remain
+transport-neutral + authority-parametric (accept a domain/authority handle; never perform
+concrete DMA or physical-address programming). Concrete DMA binding (IOVA alloc, IOMMU map,
+BAR/config MMIO) lives only in the C-11 gated layers (S2 transport + S3 handoff).
+`forbid(unsafe_code)` holds across `kernel/src/virtio/` core modules; forbidden-token scan
+(no ungated MMIO/unsafe) at the S1 gate.
 
 **Gates:**
-- Builds: `default`, `iommu-program`, `iommu-program-confirm` rc=0.
+- Builds: `default`, `iommu-program`, `iommu-program-confirm` rc=0 (virtio gated so default
+  binary stays Phase-3-identical).
 - `cargo fmt --all` clean.
-- Host suite ≥ 598 + new VirtIO tests (C-3: neutral CWD).
-- No MMIO / no `unsafe` introduced (pure port); Cargo.lock unchanged (core is dependency-free).
+- Host suite ≥ 598 + mounted N (C-3: neutral CWD); C-12 table reconciles exactly.
+- C-13: zero `unsafe` / zero MMIO in `kernel/src/virtio/`; forbidden-token scan clean.
+- Cargo.lock unchanged (core is dependency-free).
 
 ### S2 — PCI-virtio transport, gated `pci-program` (Obj 3 + C-11)
 New transport module: ECAM enumeration of a virtio-blk device, BAR mapping, common-config

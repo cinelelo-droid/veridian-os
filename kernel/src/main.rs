@@ -27,6 +27,8 @@ mod platform;
 mod sched;
 mod serial;
 mod syscall;
+#[cfg(feature = "virtio")]
+mod virtio;
 
 use veridian_shared::BootInfo;
 

@@ -5216,6 +5216,16 @@ pub mod iommu_domain;
 #[path = "../../../src/iommu/amd_encoding.rs"]
 pub mod amd_encoding;
 
+// Phase 4 S1: transport-neutral VirtIO core/queue/device-model port by #[path]
+// (production sources; C-13 authority-parametric core, forbid(unsafe_code)).
+#[path = "../../../src/virtio/mod.rs"]
+pub mod virtio;
+
+// Phase 4 S1: test-only VirtIO helpers (sandbox virtio-test-support) + the
+// mounted core/queue integration test suites.
+pub mod virtio_test_support;
+pub mod virtio_tests;
+
 // S7a-4: stand-in for the kernel linker symbol consumed by the included PMM.
 #[unsafe(no_mangle)]
 pub static __kernel_end: u8 = 0;

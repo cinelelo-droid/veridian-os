@@ -31,4 +31,6 @@ target-static-*/
 !kernel/logs/phase3/**/*.log
 target-phase3/
 target-phase3-*/
+target-phase4/
+target-phase4-*/
 target-phase3-*.nm
