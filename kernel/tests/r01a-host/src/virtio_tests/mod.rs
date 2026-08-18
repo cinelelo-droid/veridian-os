@@ -7,5 +7,6 @@
 pub mod core;
 pub mod driver_simulation;
 pub mod handoff;
+pub mod iommu_integration;
 pub mod queue;
 pub mod transport;
