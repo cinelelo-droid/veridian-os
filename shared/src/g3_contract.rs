@@ -1,0 +1,84 @@
+//! G3 canonical runtime contract (PHASE4-G3-CANON).
+//!
+//! Single source of truth for the constants shared by the ring-3
+//! `virtio-blk-driver` user process and the kernel-side broker/IOMMU/round-trip
+//! verification paths. The linker script `agent.ld` pins the driver's `.g3_dma`
+//! output section at [`G3_DMA_VADDR_BASE`] with length [`G3_DMA_WINDOW_LEN`];
+//! both sides must agree byte-for-byte. Marker texts here are consumed by the
+//! twin validators and the boot matrix greps.
+
+/// Fixed virtual address of the driver's DMA window (must equal `agent.ld`
+/// `.g3_dma` VMA). Chosen above every agent image segment base (0x400000) so a
+/// few pages of code/data can never collide with it.
+pub const G3_DMA_VADDR_BASE: u64 = 0x4002_0000;
+
+/// Length of the pinned DMA window (one 4 KiB page; one split queue + request
+/// header + 512-byte data buffer + status byte fit comfortably).
+pub const G3_DMA_WINDOW_LEN: u64 = 0x1000;
+
+/// Split queue size programmed by both sides.
+pub const G3_QUEUE_SIZE: u16 = 8;
+
+// ── Window layout (offsets inside the single 4 KiB DMA page) ────────────────
+
+pub const OFF_DESC: u64 = 0x000; // 8 × 16 B SplitDesc
+pub const DESC_COUNT: u64 = 8;
+pub const OFF_AVAIL: u64 = 0x100; // flags(2)+idx(2)+ring[8](2 each)+used_event(2)
+pub const AVAIL_RING_BYTES: u64 = 2 + 2 + (DESC_COUNT * 2) + 2;
+pub const OFF_USED: u64 = 0x180; // flags(2)+idx(2)+elem{ id(4), len(4) }[8]
+pub const USED_RING_BYTES: u64 = 4 + (DESC_COUNT * 8);
+pub const OFF_REQ_HDR: u64 = 0x200; // req_type(4)+reserved(4)+sector(8) = 16 B
+pub const REQ_HDR_BYTES: u64 = 16;
+pub const OFF_DATA: u64 = 0x300; // 512 B data buffer (device-written on read)
+pub const DATA_LEN: u64 = 512;
+pub const OFF_STATUS: u64 = 0x500; // 1 B status written back by device
+pub const STATUS_LEN: u64 = 1;
+
+/// VirtIO block opcodes/status.
+pub const VIRTIO_BLK_T_IN: u32 = 0;
+pub const VIRTIO_BLK_S_OK: u8 = 0;
+/// Sector read by the deterministic round-trip.
+pub const G3_SECTOR: u64 = 0;
+
+/// First 16 bytes of LBA0 as written by the host runner into `test_blk.img`
+/// (`printf 'VERIDIAN-G3-DMA:' | dd bs=1 seek=0 conv=notrunc`). Both the kernel
+/// cross-checker and the driver verify against these exact bytes.
+pub const EXPECTED_SECTOR_FIRST_16: [u8; 16] = *b"VERIDIAN-G3-DMA:";
+
+/// Descriptor chain geometry for the single verified read request:
+/// desc0 header (dev-reads), desc1 data (dev-writes), desc2 status (dev-writes).
+pub const CHAIN_HEAD: u16 = 0;
+pub const DESC_HEADER_IDX: u16 = 0;
+pub const DESC_DATA_IDX: u16 = 1;
+pub const DESC_STATUS_IDX: u16 = 2;
+
+pub const VRING_DESC_F_NEXT: u16 = 1;
+pub const VRING_DESC_F_WRITE: u16 = 2;
+
+// ── Driver verdict codes (SYS_VIRTIO_ROUNDTRIP_RESULT) ─────────────────────
+
+/// Local verification passed (used.idx advanced, elem id/len sane, status OK,
+/// data equals expected pattern). The kernel independently re-verifies before
+/// emitting any PASS marker.
+pub const G3_VERDICT_OK: u64 = 1;
+/// Local verification failed at the given stage (diagnostic marker only).
+pub const G3_VERDICT_FAIL: u64 = 2;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_layout_fits_in_one_page() {
+        assert!(OFF_STATUS + STATUS_LEN <= G3_DMA_WINDOW_LEN);
+        assert!(OFF_USED + USED_RING_BYTES <= OFF_REQ_HDR);
+        assert!(OFF_DATA + DATA_LEN <= OFF_STATUS);
+        assert_eq!(EXPECTED_SECTOR_FIRST_16.len(), 16);
+    }
+
+    #[test]
+    fn iova_and_dma_vaddr_distinct_from_plausible_hpa() {
+        // User VA chosen far above any low PMM frame so IOVA != HPA holds.
+        assert!(G3_DMA_VADDR_BASE > 0x1000_0000);
+    }
+}

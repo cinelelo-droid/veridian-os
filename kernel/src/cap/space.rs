@@ -23,6 +23,8 @@ const ROOT_IOPORT_SLOT: usize = 2;
 const ROOT_INTERRUPT_SLOT: usize = 3;
 const ROOT_FRAME_UNTYPED_SLOT: usize = 23;
 const ROOT_POLICY_SLOT: usize = 30;
+// 4 MiB pools: PMM fragmentation at INIT bootstrap time cannot guarantee an
+// order-11 (8 MiB) buddy block, so orders stay at the buddy-safe maximum.
 const BOOTSTRAP_UNTYPED_ORDER: usize = 10; // 4 MiB
 const FRAME_UNTYPED_ORDER: usize = 10; // 4 MiB
 const ENDPOINT_OBJECT_SIZE_BITS: u8 = 6; // 64 bytes logical object size
@@ -832,6 +834,27 @@ impl CapabilitySpace {
         child.cdt_node = Self::derive_cdt_node(source_cap.cdt_node)?;
 
         self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, child)
+    }
+
+    /// Broker-mediated VirtIO capability delivery (Phase 4 G3): constructs the
+    /// capability through the broker handoff table (mint-once, authorization
+    /// enforced there) and inserts it at `(dest_cnode, slot)`.
+    #[cfg(feature = "virtio")]
+    pub fn bind_virtio_to_cnode_slot(
+        &mut self,
+        root_cnode_id: u64,
+        dest_cnode_cptr: u64,
+        dest_slot: usize,
+        device_handle: u64,
+        rights: CapRights,
+    ) -> Result<(), &'static str> {
+        let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;
+        self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)?;
+        let cnode = self
+            .cnode_mut(dest_cnode_cap.object_ref)
+            .ok_or("destination CNode object does not exist")?;
+        crate::virtio::handoff::mint_device_capability(cnode, dest_slot, device_handle, rights)
+            .map_err(|_| "broker handoff rejected capability bind")
     }
 
     fn move_cap_between_slots(

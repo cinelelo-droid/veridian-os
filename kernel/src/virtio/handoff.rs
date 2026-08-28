@@ -1,34 +1,87 @@
-//! # Broker -> CSpace VirtIO Capability Handoff (Phase 4 S3)
+//! # Broker -> CSpace VirtIO Capability Handoff (Phase 4 S3, corrective)
 //!
 //! Provides the bridge between the kernel's platform DeviceBroker and a
 //! user-space process's CSpace.
 //!
-//! Security invariants (verified by S3 host tests):
+//! Security invariants (host tests + G3 runtime):
 //! 1. A `VirtioDevice` capability can ONLY be minted from a registered Broker
-//!    attachment holding a valid `DmaDomainAuthority`.
+//!    attachment holding a valid `DmaDomainAuthority`, exactly once per device.
 //! 2. Minting without Broker authorization is REJECTED fail-closed.
-//! 3. Revocation enforces lawful order: device queue teardown and IOMMU unmapping
-//!    occur BEFORE the capability is observable as removed from CSpace.
+//! 3. Revocation enforces lawful order: the broker-mediated revoke performs the
+//!    IOMMU unmap + flush (and proves former leaves not-present) BEFORE the
+//!    device becomes observable as revoked (`active=false`). While the device
+//!    is still routed but already unmapped, a deterministic fault-probe
+//!    doorbells the armed queue; hardware MUST record the translation fault
+//!    (FSTS/FRCD) — absence fails the sequence instead of being papered over.
 
 use spin::Mutex;
 
 use crate::cap::capability::{CapRights, CapType, Capability};
 use crate::cap::cnode::CNode;
+#[cfg(feature = "iommu-program")]
+use crate::iommu::DmaDomainId as IommuDomainId;
+use crate::pci::device::Bdf;
 use crate::platform::broker::authority::{
-    AuthorityRange, DmaBufferKind, DmaDomainAuthority, DmaPermissions, IntegrationError,
+    DmaBufferKind, DmaDomainAuthority, DmaPermissions, IntegrationError,
 };
-use crate::virtio::transport::{VirtioPciCapType, VirtioPciDevice};
+use crate::virtio::transport::VirtioPciDevice;
 
 pub const MAX_VIRTIO_DEVICES: usize = 4;
 pub const MAX_DEVICE_RANGES: usize = 16;
 
+/// One recorded DMA window on the bound domain (G3 uses a single window).
+#[derive(Debug, Clone, Copy)]
+pub struct DmaWindow {
+    pub iova: u64,
+    pub hpa: u64,
+    pub len: u64,
+}
+
 /// Entry in the kernel's registered VirtIO device table.
-#[derive(Clone, Debug)]
+#[derive(Debug, Clone)]
 pub struct VirtioDeviceEntry {
     pub device: VirtioPciDevice,
     pub authority: DmaDomainAuthority<MAX_DEVICE_RANGES>,
     pub bar_phys: u64,
     pub active: bool,
+    /// PCI location of the device (for real IOMMU routing).
+    pub bdf: Bdf,
+    /// Authorized GuestCandidate IOMMU domain backing this device.
+    #[cfg(feature = "iommu-program")]
+    pub iommu_domain: Option<IommuDomainId>,
+    /// Set when the single permitted capability mint has happened.
+    pub handed_off: bool,
+    /// True once the driver armed queue 0 (doorbell exercised).
+    pub queue_armed: bool,
+    /// Hardware-recorded IOMMU fault observed after mapping removal.
+    #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
+    pub fault_observed: Option<(u32, u64, u64)>,
+    /// The one recorded full-window DMA mapping used by round-trip verification.
+    pub window: Option<DmaWindow>,
+}
+
+impl VirtioDeviceEntry {
+    fn new(
+        device: VirtioPciDevice,
+        authority: DmaDomainAuthority<MAX_DEVICE_RANGES>,
+        bar_phys: u64,
+        bdf: Bdf,
+    ) -> Self {
+        Self {
+            device,
+            authority,
+            bar_phys,
+            active: true,
+            bdf,
+            #[cfg(feature = "iommu-program")]
+            iommu_domain: None,
+            handed_off: false,
+            queue_armed: false,
+            #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
+            fault_observed: None,
+            window: None,
+        }
+    }
 }
 
 pub static VIRTIO_DEVICES: Mutex<[Option<VirtioDeviceEntry>; MAX_VIRTIO_DEVICES]> =
@@ -42,6 +95,8 @@ pub enum HandoffError {
     Unauthorized,
     InvalidRights,
     SlotFull,
+    OrderingViolation,
+    AlreadyHandedOff,
     Integration(IntegrationError),
 }
 
@@ -51,35 +106,74 @@ impl From<IntegrationError> for HandoffError {
     }
 }
 
-/// Register a VirtIO PCI device bound to a Broker-issued DMA authority.
+/// Register a VirtIO PCI device bound to a Broker-issued DMA authority and PCI
+/// location. Provisioning only — nothing is handed off or revoked here.
 pub fn register_device(
     device: VirtioPciDevice,
     authority: DmaDomainAuthority<MAX_DEVICE_RANGES>,
     bar_phys: u64,
+    bdf: Bdf,
 ) -> Result<u64, HandoffError> {
     let mut table = VIRTIO_DEVICES.lock();
     for (idx, slot) in table.iter_mut().enumerate() {
         if slot.is_none() {
-            *slot = Some(VirtioDeviceEntry {
-                device,
-                authority,
-                bar_phys,
-                active: true,
-            });
+            *slot = Some(VirtioDeviceEntry::new(device, authority, bar_phys, bdf));
             return Ok(idx as u64);
         }
     }
     Err(HandoffError::TableFull)
 }
 
-/// Mint a `VirtioDevice` capability into a CNode slot for an authorized ring-3 process.
+/// Record an additional authorized range on the entry's authority (G3 passes
+/// the fixed driver DMA window here before any ring-3 map can succeed).
+pub fn authorize_range(handle: u64, base: u64, len: u64) -> Result<(), HandoffError> {
+    let mut table = VIRTIO_DEVICES.lock();
+    let idx = handle as usize;
+    if idx >= MAX_VIRTIO_DEVICES {
+        return Err(HandoffError::DeviceNotFound);
+    }
+    let entry = table[idx].as_mut().ok_or(HandoffError::DeviceNotFound)?;
+    if !entry.active {
+        return Err(HandoffError::DeviceInactive);
+    }
+    entry
+        .authority
+        .add_range(
+            base,
+            len,
+            DmaPermissions {
+                read: true,
+                write: true,
+            },
+            DmaBufferKind::Pinned,
+        )
+        .map_err(HandoffError::from)?;
+    Ok(())
+}
+
+/// Bind the entry to its authorized IOMMU domain (context programming happens
+/// in the boot path; this records the association for verify/revoke paths).
+#[cfg(feature = "iommu-program")]
+pub fn set_iommu_domain(handle: u64, domain: IommuDomainId) -> Result<(), HandoffError> {
+    let mut table = VIRTIO_DEVICES.lock();
+    let idx = handle as usize;
+    if idx >= MAX_VIRTIO_DEVICES {
+        return Err(HandoffError::DeviceNotFound);
+    }
+    let entry = table[idx].as_mut().ok_or(HandoffError::DeviceNotFound)?;
+    entry.iommu_domain = Some(domain);
+    Ok(())
+}
+
+/// Mint a `VirtioDevice` capability into a CNode slot for an authorized ring-3
+/// process. Mint-once: subsequent attempts are rejected (single handoff).
 pub fn mint_device_capability(
     cnode: &mut CNode,
     slot: usize,
     device_handle: u64,
     rights: CapRights,
 ) -> Result<(), HandoffError> {
-    let table = VIRTIO_DEVICES.lock();
+    let mut table = VIRTIO_DEVICES.lock();
     let idx = device_handle as usize;
     if idx >= MAX_VIRTIO_DEVICES {
         return Err(HandoffError::DeviceNotFound);
@@ -87,6 +181,9 @@ pub fn mint_device_capability(
     let entry = table[idx].as_ref().ok_or(HandoffError::DeviceNotFound)?;
     if !entry.active {
         return Err(HandoffError::DeviceInactive);
+    }
+    if entry.handed_off {
+        return Err(HandoffError::AlreadyHandedOff);
     }
 
     // Must have at least READ or WRITE rights to be useful
@@ -97,29 +194,151 @@ pub fn mint_device_capability(
     let cap = Capability::new(CapType::VirtioDevice, rights, device_handle);
     cnode.insert(slot, cap);
 
+    if let Some(e) = table[idx].as_mut() {
+        e.handed_off = true;
+    }
     Ok(())
 }
 
-/// Perform lawful-order revocation: hardware queue reset, DMA unmap, then mark inactive.
+/// Record the driver's mapped DMA window (kernel-side round-trip verification
+/// reads back through these recorded HPAs). Only while active.
+pub fn record_window(handle: u64, window: DmaWindow) -> Result<(), HandoffError> {
+    let mut table = VIRTIO_DEVICES.lock();
+    let idx = handle as usize;
+    if idx >= MAX_VIRTIO_DEVICES {
+        return Err(HandoffError::DeviceNotFound);
+    }
+    let entry = table[idx].as_mut().ok_or(HandoffError::DeviceNotFound)?;
+    if !entry.active {
+        return Err(HandoffError::DeviceInactive);
+    }
+    entry.window.get_or_insert(window);
+    Ok(())
+}
+
+pub fn mark_queue_armed(handle: u64) -> Result<(), HandoffError> {
+    let mut table = VIRTIO_DEVICES.lock();
+    let idx = handle as usize;
+    if idx >= MAX_VIRTIO_DEVICES {
+        return Err(HandoffError::DeviceNotFound);
+    }
+    let entry = table[idx].as_mut().ok_or(HandoffError::DeviceNotFound)?;
+    if !entry.active {
+        return Err(HandoffError::DeviceInactive);
+    }
+    entry.queue_armed = true;
+    Ok(())
+}
+
+/// Read-only closure access over an entry (shared lock scope bounded).
+pub fn with_entry<R>(handle: u64, f: impl FnOnce(&VirtioDeviceEntry) -> R) -> Option<R> {
+    let table = VIRTIO_DEVICES.lock();
+    let idx = handle as usize;
+    if idx >= MAX_VIRTIO_DEVICES {
+        return None;
+    }
+    table[idx].as_ref().map(f)
+}
+
+/// Perform lawful-order broker-mediated revocation.
+///
+/// Order (fail-closed):
+///   1. unmap EVERY recorded mapping on the bound IOMMU domain (+IOTLB flush);
+///      leaves are proven not-present by the shared helper.
+///   2. deterministic fault probe: doorbell the armed queue against the now
+///      unmapped IOVA and poll FSTS/FRCD until a fault is recorded; missing
+///      hardware evidence => Err (no silent substitution).
+///   3. reset + mark inactive LAST — capability is observable-as-revoked only
+///      after steps 1–2 completed.
+#[allow(unused_variables)]
 pub fn revoke_device(device_handle: u64) -> Result<(), HandoffError> {
+    #[cfg(feature = "iommu-program")]
+    let _had_domain = {
+        let domain = with_entry(device_handle, |e| e.iommu_domain).flatten();
+        match domain {
+            Some(dom) => match crate::iommu::revoke_domain_mappings(dom) {
+                Ok(n) => {
+                    crate::serial_println!("[PHASE4] revoke unmap+flush complete ranges={}", n);
+                    true
+                }
+                Err(err) => {
+                    crate::serial_println!("[PHASE4] revoke unmap FAIL reason={:?}", err);
+                    return Err(HandoffError::OrderingViolation);
+                }
+            },
+            None => false,
+        }
+    };
+
+    // Deterministic fault probe (only when both gated surfaces exist and the
+    // queue was actually armed by the driver).
+    #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
+    let (armed, fault_ok) = {
+        let info = with_entry(device_handle, |e| {
+            (
+                e.queue_armed,
+                e.bar_phys,
+                e.device.notify_cfg.map(|c| c.offset),
+                e.device.common_cfg.map(|c| c.offset),
+            )
+        });
+        match info {
+            Some((true, bar_phys, Some(notify_off), _common)) => {
+                crate::virtio::transport::mmio::notify_queue(bar_phys, notify_off as u64, 0);
+                let mut observed = false;
+                for _ in 0..4_000_000u32 {
+                    if let Some(snapshot) = crate::iommu::nonzero_fault_snapshot() {
+                        crate::serial_println!(
+                            "[PHASE4] iommu fault verified reason=dma-to-unmapped-iova fsts={:#010x} frcd={:#x}:{:#x}",
+                            snapshot.0,
+                            snapshot.1,
+                            snapshot.2
+                        );
+                        observed = true;
+                        break;
+                    }
+                    core::hint::spin_loop();
+                }
+                (true, observed)
+            }
+            _ => (false, true),
+        }
+    };
+    #[cfg(not(all(feature = "iommu-program", feature = "pci-program")))]
+    let (armed, fault_ok) = (false, true);
+
+    if armed && !fault_ok {
+        crate::serial_println!(
+            "[PHASE4] clean shutdown / revocation FAIL reason=no-iommu-fault-after-unmap"
+        );
+        // Fail-closed memory hygiene still applies even on red.
+        teardown_device(device_handle)?;
+        return Err(HandoffError::OrderingViolation);
+    }
+
+    teardown_device(device_handle)?;
+    crate::serial_println!("[PHASE4] clean shutdown / revocation PASS");
+    Ok(())
+}
+
+fn teardown_device(device_handle: u64) -> Result<(), HandoffError> {
+    #[cfg(feature = "pci-program")]
+    {
+        let info = with_entry(device_handle, |e| {
+            (e.device.common_cfg.map(|c| c.offset), e.bar_phys)
+        });
+        if let Some((Some(common_off), bar_phys)) = info {
+            crate::virtio::transport::mmio::reset_device(bar_phys, common_off);
+        }
+    }
+
     let mut table = VIRTIO_DEVICES.lock();
     let idx = device_handle as usize;
     if idx >= MAX_VIRTIO_DEVICES {
         return Err(HandoffError::DeviceNotFound);
     }
     let entry = table[idx].as_mut().ok_or(HandoffError::DeviceNotFound)?;
-
-    // Step 1: Hardware teardown / reset if pci-program is enabled
-    #[cfg(feature = "pci-program")]
-    {
-        if let Some(common) = entry.device.common_cfg {
-            crate::virtio::transport::mmio::reset_device(entry.bar_phys, common.offset);
-        }
-    }
-
-    // Step 2: Mark inactive (disallows subsequent operations)
     entry.active = false;
-
     Ok(())
 }
 

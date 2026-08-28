@@ -48,6 +48,8 @@ pub const SYS_VIRTIO_GET_STATUS: u64 = 43;
 pub const SYS_VIRTIO_SET_STATUS: u64 = 44;
 pub const SYS_VIRTIO_DMA_MAP: u64 = 45;
 pub const SYS_VIRTIO_DMA_UNMAP: u64 = 46;
+pub const SYS_VIRTIO_BIND: u64 = 47;
+pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
 
 pub(crate) const FRAME_MAP_WRITE: u64 = 1 << 0;
 pub(crate) const FRAME_MAP_EXEC: u64 = 1 << 1;

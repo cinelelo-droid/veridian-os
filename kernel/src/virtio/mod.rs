@@ -14,6 +14,10 @@
 #![allow(dead_code)]
 #![allow(unused_imports)]
 
+/// One-shot latch ensuring only a single round-trip verdict is ever accepted.
+pub static ROUNDTRIP_LATCHED: ::core::sync::atomic::AtomicBool =
+    ::core::sync::atomic::AtomicBool::new(false);
+
 pub mod boot_selftest;
 pub mod core;
 pub mod device;

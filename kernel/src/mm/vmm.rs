@@ -164,6 +164,27 @@ impl PageTable {
 /// Global page table manager.
 pub static VMM: Mutex<PageTableManager> = Mutex::new(PageTableManager::empty());
 
+/// Back the direct-map aliases of a physical MMIO region with present 4 KiB
+/// pages (UC/WT, non-executable). The direct map is only populated for RAM at
+/// bootstrap, so device BARs above the RAM top (e.g. the q35 64-bit PCI hole)
+/// must be wired up on demand before any gated MMIO accessor touches them.
+pub fn map_mmio_region(phys: u64, len: u64) {
+    let first = phys & !(PAGE_SIZE as u64 - 1);
+    let last = (phys + len).next_multiple_of(PAGE_SIZE as u64);
+    let mut vmm = VMM.lock();
+    let mut page = first;
+    while page < last {
+        let virt = VirtAddr::new(page + DIRECT_MAP_OFFSET);
+        let flags = PageFlags::PRESENT
+            | PageFlags::WRITABLE
+            | PageFlags::NO_CACHE
+            | PageFlags::WRITE_THROUGH
+            | PageFlags::NO_EXECUTE;
+        vmm.map_page_no_flush(virt, PhysAddr::new(page), flags);
+        page += PAGE_SIZE as u64;
+    }
+}
+
 /// Serializes edits to page-table memory shared by independently constructed
 /// `PageTableManager`s.  The lock spans PTE mutation and acknowledged
 /// shootdown, so a second unmap cannot publish/reclaim around the first one.

@@ -830,3 +830,183 @@ pub fn unmap_domain_iova(domain: DmaDomainId, iova: Iova, len: u64) -> Result<()
 pub fn flush_domain_iotlb() -> Result<(), IommuError> {
     SMOKE_MANAGER.lock().flush_iotlb()
 }
+
+/// G3 debug: read-only VT-d fault register snapshot (FSTS, FRCD lo/hi) from
+/// the first Intel unit, for the bounded ISR-poll diagnostics.
+#[cfg(feature = "iommu-program")]
+pub fn intel_fault_snapshot() -> Option<(u32, u64, u64)> {
+    let base = SMOKE_MANAGER
+        .lock()
+        .units
+        .iter()
+        .find(|u| u.backend == IommuBackendKind::IntelVtd)
+        .map(|u| u.register_base)?;
+    intel_vtd::read_fault_regs(base).ok()
+}
+
+// ── G3 (Phase 4) runtime helpers ────────────────────────────────────────────
+
+/// Top-level open of an authorized GuestCandidate domain bound to `authority`
+/// (thread-safe wrapper over SMOKE_MANAGER).
+#[cfg(feature = "iommu-program")]
+pub fn open_authorized_domain(
+    authority: DmaDomainAuthority<MAX_AUTHORITY_RANGES>,
+) -> Result<DmaDomainId, IommuError> {
+    SMOKE_MANAGER.lock().create_authorized_domain(authority)
+}
+
+/// Attach `bdf` to `domain` and program the real Root→Context routing so the
+/// device's DMA requests are translated through the authorized domain's
+/// second-level tables. Replaces the Phase-3 memory-only assignment.
+#[cfg(feature = "iommu-program")]
+pub fn attach_and_program_device(
+    domain: DmaDomainId,
+    bdf: crate::pci::device::Bdf,
+) -> Result<(), IommuError> {
+    let mut manager = SMOKE_MANAGER.lock();
+    let second_level_root = {
+        let d = manager.domain(domain)?;
+        d.second_level_root.ok_or(IommuError::DomainNotFound)?
+    };
+    manager.attach_device(domain, bdf)?;
+    // Prefer the Intel backend when present (q35 + intel-iommu); AMD-Vi falls
+    // back to the same call once its per-device context writer lands.
+    if manager
+        .units
+        .iter()
+        .any(|u| u.backend == IommuBackendKind::IntelVtd)
+    {
+        intel_vtd::program_device_context(&mut manager, domain, bdf, second_level_root)
+    } else {
+        Ok(())
+    }
+}
+
+/// Phase-3-style readback over every mapped page of `domain`: leaf PTE must be
+/// present, address-match the recorded HPA, and differ from the IOVA
+/// (IOVA != HPA is itself an enforced property of this contract).
+#[cfg(feature = "iommu-program")]
+pub fn verify_domain_translation(domain: DmaDomainId) -> Result<(), IommuError> {
+    let has_intel = SMOKE_MANAGER
+        .lock()
+        .units
+        .iter()
+        .any(|u| u.backend == IommuBackendKind::IntelVtd);
+    let walk = |root: PhysAddr, iova: u64| -> Result<u64, IommuError> {
+        if has_intel {
+            intel_vtd::read_leaf_pte(root, iova)
+        } else {
+            amd_vi::read_leaf_pte(root, iova)
+        }
+    };
+    let mut manager = SMOKE_MANAGER.lock();
+    let root = manager
+        .domain(domain)?
+        .second_level_root
+        .ok_or(IommuError::DomainNotFound)?;
+    let mappings: heapless::Vec<(u64, u64, u64), 8> = manager
+        .domain(domain)?
+        .mappings
+        .iter()
+        .map(|m| (m.iova.0, m.hpa.0, m.len))
+        .collect();
+    for (iova_base, hpa_base, len) in mappings.iter() {
+        let pages = len / PAGE_SIZE;
+        for page in 0..pages {
+            let iova_page = iova_base + page * PAGE_SIZE;
+            let expect = hpa_base + page * PAGE_SIZE;
+            let leaf = walk(root, iova_page)?;
+            if leaf & 1 == 0 {
+                crate::serial_println!("[IOMMU] readback absent iova={:#x}", iova_page);
+                return Err(IommuError::ProgramGuardFailed);
+            }
+            if leaf & 0x000F_FFFF_FFFF_F000 != expect & 0x000F_FFFF_FFFF_F000 {
+                crate::serial_println!(
+                    "[IOMMU] readback mismatch iova={:#x} pte={:#x}",
+                    iova_page,
+                    leaf
+                );
+                return Err(IommuError::ProgramGuardFailed);
+            }
+            if iova_page == expect {
+                crate::serial_println!("[IOMMU] readback iova==hpa iova={:#x}", iova_page);
+                return Err(IommuError::ProgramGuardFailed);
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Broker-mediated revocation half: unmap EVERY mapping recorded on `domain`
+/// (each unmap invalidates), final flush, then prove every former leaf is
+/// not-present. Returns the number of ranges unmapped. The caller must NOT
+/// mark anything revoked before this returns Ok.
+#[cfg(feature = "iommu-program")]
+pub fn revoke_domain_mappings(domain: DmaDomainId) -> Result<usize, IommuError> {
+    let has_intel = SMOKE_MANAGER
+        .lock()
+        .units
+        .iter()
+        .any(|u| u.backend == IommuBackendKind::IntelVtd);
+    let walk = |root: PhysAddr, iova: u64| -> Result<u64, IommuError> {
+        if has_intel {
+            intel_vtd::read_leaf_pte(root, iova)
+        } else {
+            amd_vi::read_leaf_pte(root, iova)
+        }
+    };
+
+    let snapshot: heapless::Vec<(u64, u64), 8> = {
+        let manager = SMOKE_MANAGER.lock();
+        manager
+            .domain(domain)?
+            .mappings
+            .iter()
+            .map(|m| (m.iova.0, m.len))
+            .collect()
+    };
+    if snapshot.is_empty() {
+        return Err(IommuError::DomainNotFound);
+    }
+    for &(iova, len) in snapshot.iter() {
+        let mut manager = SMOKE_MANAGER.lock();
+        manager.unmap_iova(domain, Iova(iova), len)?;
+        manager.flush_iotlb()?;
+    }
+
+    // Post-unmap fail-closed proof: no former leaf may still be present.
+    let root = SMOKE_MANAGER
+        .lock()
+        .domain(domain)?
+        .second_level_root
+        .ok_or(IommuError::DomainNotFound)?;
+    for &(iova, len) in snapshot.iter() {
+        for page in 0..(len / PAGE_SIZE) {
+            if walk(root, iova + page * PAGE_SIZE)? & 1 != 0 {
+                crate::serial_println!("[IOMMU] revoke leak iova={:#x}", iova + page * PAGE_SIZE);
+                return Err(IommuError::ProgramGuardFailed);
+            }
+        }
+    }
+    Ok(snapshot.len())
+}
+
+/// Snapshot of any nonzero VT-d fault state across units (FSTS or FRCD).
+#[cfg(all(feature = "iommu-program", feature = "pci-program"))]
+pub fn nonzero_fault_snapshot() -> Option<(u32, u64, u64)> {
+    let units: heapless::Vec<u64, 4> = SMOKE_MANAGER
+        .lock()
+        .units
+        .iter()
+        .filter(|u| u.backend == IommuBackendKind::IntelVtd)
+        .map(|u| u.register_base)
+        .collect();
+    for base in units.iter() {
+        if let Ok((fsts, lo, hi)) = intel_vtd::read_fault_regs(*base) {
+            if fsts != 0 || lo != 0 || hi != 0 {
+                return Some((fsts, lo, hi));
+            }
+        }
+    }
+    None
+}

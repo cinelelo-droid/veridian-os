@@ -204,8 +204,16 @@ fn run_phase11a_probe(boot_info: &'static BootInfo) {
                         iommu::program(&tables, &topology);
                     }
                 }
-                #[cfg(feature = "pci-program")]
-                virtio::boot_selftest::run_boot_test(&topology);
+                #[cfg(all(feature = "pci-program", feature = "iommu-program"))]
+                {
+                    let empty_mcfg: [crate::acpi::mcfg::McfgEntry; 0] = [];
+                    let mcfg_entries: &[crate::acpi::mcfg::McfgEntry] = tables
+                        .mcfg
+                        .as_ref()
+                        .map(|t| t.entries.as_slice())
+                        .unwrap_or(&empty_mcfg);
+                    virtio::boot_selftest::run_boot_test(mcfg_entries, &topology);
+                }
             }
         }
         Err(err) => {

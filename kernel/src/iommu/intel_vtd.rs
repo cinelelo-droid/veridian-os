@@ -169,7 +169,11 @@ pub fn program_blocked_unit(
     crate::serial_println!("[IOMMU][VT-d] faults cleared");
 
     let gcmd = regs.read32(VT_D_GCMD_REG) | GCMD_TE;
-    regs.write32(VT_D_GCMD_REG, gcmd);
+    // QEMU (10.2) reads GCMD as 0 (write-through register), so a blind
+    // read-modify-write here would clear SRTP; re-assert both bits — SRTP is
+    // idempotent once RTPS is set and TE is the bit we intend to change.
+    let _ = gcmd;
+    regs.write32(VT_D_GCMD_REG, GCMD_SRTP | GCMD_TE);
     crate::serial_println!("[IOMMU][VT-d] translation enable requested");
     poll_status32(&regs, VT_D_GSTS_REG, GSTS_TES, GSTS_TES)?;
     manager.units[unit_index].translation_enabled = true;
@@ -381,6 +385,100 @@ pub fn read_leaf_pte(root: PhysAddr, iova: u64) -> Result<u64, IommuError> {
     }
     let index = ((iova >> 12) & 0x1FF) as usize;
     Ok(unsafe { core::ptr::read_volatile((table as *const u64).add(index)) })
+}
+
+/// Program a Root Entry (bus) -> Context Entry (device/function) pair routing
+/// `bdf` DMA requests through the authorized domain's second-level root.
+/// Writes only this device's slots; every other context entry stays zeroed
+/// (blocked). Re-validates tables via SRTP and invalidates context-cache and
+/// IOTLB afterwards so live translation observes the new routing immediately.
+#[cfg(feature = "iommu-program")]
+pub fn program_device_context(
+    manager: &mut IommuManager,
+    domain_id: super::DmaDomainId,
+    bdf: Bdf,
+    second_level_root: PhysAddr,
+) -> Result<(), IommuError> {
+    let unit_index = {
+        let mut found = None;
+        for (index, unit) in manager.units.iter().enumerate() {
+            if unit.backend != IommuBackendKind::IntelVtd {
+                continue;
+            }
+            if unit.segment != bdf.segment && !unit.include_all {
+                continue;
+            }
+            found = Some(index);
+            break;
+        }
+        found.ok_or(IommuError::UnsupportedIommu)?
+    };
+    let (root, context) = {
+        let unit = &manager.units[unit_index];
+        (
+            unit.tables
+                .intel_root
+                .ok_or(IommuError::ProgramGuardFailed)?,
+            unit.tables
+                .intel_context
+                .ok_or(IommuError::ProgramGuardFailed)?,
+        )
+    };
+    if !root.is_aligned() || !context.is_aligned() || !second_level_root.is_aligned() {
+        return Err(IommuError::ProgramGuardFailed);
+    }
+
+    unsafe {
+        // Root Table Entry (16 B): lower qword bit0 Present + CTP bits [51:12].
+        let root_entries = (root.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
+        let re_index = (bdf.bus as usize) * 2;
+        let re_low = core::ptr::read_volatile(root_entries.add(re_index));
+        if re_low & 1 == 0 || (re_low & !0xF_u64) != (context.as_u64() & !0xF_u64) {
+            core::ptr::write_volatile(root_entries.add(re_index), context.as_u64() | 1);
+            core::ptr::write_volatile(root_entries.add(re_index + 1), 0);
+        }
+
+        // Context Table Entry (16 B), legacy mode: qword 0 contains
+        // SLPTPTR + P; qword 1 contains DID[23:8] and AW[2:0].  The prior
+        // implementation reversed these qwords, which QEMU correctly treated
+        // as an invalid/unmapped context and prevented device DMA completion.
+        let ce_base = (context.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
+        let ce_offset = ((bdf.device as usize) << 3 | bdf.function as usize) * 2;
+        let did = domain_id.0 as u64;
+        let ce_low: u64 = second_level_root.as_u64() | 1;
+        // Legacy context AW encoding is level-minus-2: AW=2 selects the
+        // four-level/48-bit SLPT (the QEMU VT-d model decodes level as
+        // 2 + AW). AW=4 is invalid context programming, despite the
+        // capability's SAGAW bit numbering also containing a value 4.
+        let ce_high: u64 = (did << 8) | 2;
+        crate::serial_println!(
+            "[IOMMU][VT-d] context programmed bdf={} did={} slpt={:#x} ce@{:#x}",
+            bdf,
+            did,
+            ce_high,
+            context.as_u64() + ((ce_offset * 8) as u64)
+        );
+        core::ptr::write_volatile(ce_base.add(ce_offset), ce_low);
+        core::ptr::write_volatile(ce_base.add(ce_offset + 1), ce_high);
+    }
+
+    let regs = VtdRegs::map(manager.units[unit_index].register_base)?;
+    validate_enable_guards(root, context)?;
+    // The root table is unchanged (the context entry lives inside the already
+    // SRTP'd table), so no GCMD write belongs here: QEMU (10.2) reads GCMD as
+    // 0, and an SRTP-only read-modify-write observed in QEMU traces clobbered
+    // the TE bit and silently disabled translation for all device DMA.
+    // Fail-closed repair: verify translation is still enabled via GSTS (a
+    // reliable readback) and re-assert SRTP|TE only if it is not.
+    if regs.read32(VT_D_GSTS_REG) & GSTS_TES == 0 {
+        regs.write32(VT_D_GCMD_REG, GCMD_SRTP | GCMD_TE);
+        poll_status32(&regs, VT_D_GSTS_REG, GSTS_TES, GSTS_TES)?;
+    }
+    context_global_invalidate(&regs)?;
+    let ecap = regs.read64(VT_D_ECAP_REG);
+    iotlb_global_invalidate(&regs, ecap)?;
+    clear_faults(&regs);
+    Ok(())
 }
 
 /// Read-only snapshot of the VT-d fault status registers (FSTS + FRCD) for

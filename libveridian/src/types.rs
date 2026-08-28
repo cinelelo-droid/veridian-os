@@ -19,6 +19,9 @@ pub const CHILD_CSPACE_SELF_SLOT: u64 = 0;
 pub const CHILD_CSPACE_REGISTRY_SLOT: u64 = 1;
 pub const CHILD_CSPACE_SCRATCH_FRAME_SLOT: u64 = 2;
 pub const CHILD_CSPACE_SELF_ENDPOINT_SLOT: u64 = 3;
+/// Slot where the broker-minted VirtioDevice capability lands in the
+/// ring-3 virtio-blk driver's CSpace (G3 contract).
+pub const CHILD_CSPACE_VIRTIO_DEVICE_SLOT: u64 = 320;
 pub const CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT: u64 = 256;
 pub const CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT: u64 = 272;
 pub const CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT: u64 = 288;

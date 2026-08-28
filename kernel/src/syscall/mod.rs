@@ -3254,7 +3254,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         frame.r8,
                         frame.r9,
                     );
-                    return notify_off as u64;
+                    drop(table);
+                    return setup_queue_epilogue(cap.object_ref, notify_off as u64);
                 }
             }
             0
@@ -3293,23 +3294,25 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(c) => c,
                 Err(_) => return u64::MAX,
             };
-            let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
-            let idx = cap.object_ref as usize;
-            if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
+            if cap.object_ref as usize >= crate::virtio::handoff::MAX_VIRTIO_DEVICES {
                 return u64::MAX;
             }
-            let entry = match table[idx].as_ref() {
-                Some(e) if e.active => e,
-                _ => return u64::MAX,
+            // Copy the hardware facts out under the table lock and release it
+            // before accessing the handoff table again; the spin mutex is
+            // non-reentrant.
+            let (bar_phys, isr_off) = {
+                let table = crate::virtio::handoff::VIRTIO_DEVICES.lock();
+                match table[cap.object_ref as usize].as_ref() {
+                    Some(e) if e.active => match e.device.isr_cfg {
+                        Some(isr) => (e.bar_phys, isr.offset),
+                        _ => return 0,
+                    },
+                    _ => return u64::MAX,
+                }
             };
             #[cfg(feature = "pci-program")]
             {
-                if let Some(isr) = entry.device.isr_cfg {
-                    return crate::virtio::transport::mmio::read_isr_status(
-                        entry.bar_phys,
-                        isr.offset,
-                    ) as u64;
-                }
+                return crate::virtio::transport::mmio::read_isr_status(bar_phys, isr_off) as u64;
             }
             0
         }
@@ -3357,10 +3360,36 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             #[cfg(feature = "pci-program")]
             {
                 if let Some(common) = entry.device.common_cfg {
+                    // Feature negotiation must precede DRIVER_OK: a modern
+                    // (disable-legacy) device refuses to process queues until
+                    // VIRTIO_F_VERSION_1 is acknowledged, and behind the
+                    // intel-iommu the device also advertises
+                    // VIRTIO_F_IOMMU_PLATFORM, which the driver must accept
+                    // for its DMA to be translated. Mirroring the advertised
+                    // feature set covers both; FEATURES_OK is added on the
+                    // same write so the device validates the negotiation.
+                    let status = frame.rsi as u8;
+                    if status & 0x04 != 0 {
+                        let feats = crate::virtio::transport::mmio::read_device_features(
+                            entry.bar_phys,
+                            common.offset,
+                        );
+                        crate::virtio::transport::mmio::write_driver_features(
+                            entry.bar_phys,
+                            common.offset,
+                            feats,
+                        );
+                        crate::virtio::transport::mmio::set_device_status(
+                            entry.bar_phys,
+                            common.offset,
+                            status | 0x08,
+                        );
+                        return 0;
+                    }
                     crate::virtio::transport::mmio::set_device_status(
                         entry.bar_phys,
                         common.offset,
-                        frame.rsi as u8,
+                        status,
                     );
                     return 0;
                 }
@@ -3406,14 +3435,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 read: perms.read,
                 write: perms.write,
             };
-            let _ = crate::iommu::map_domain_iova(
-                crate::iommu::DmaDomainId(0),
-                crate::iommu::Iova(vaddr),
-                crate::iommu::Hpa(phys.as_u64()),
-                len,
-                iommu_perms,
-            );
-            vaddr
+            drop(table);
+            dma_map_and_record(cap.object_ref, vaddr, phys.as_u64(), len, iommu_perms)
         }
         #[cfg(feature = "virtio")]
         SYS_VIRTIO_DMA_UNMAP => {
@@ -3435,20 +3458,272 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
             let iova = frame.rsi;
             let len = frame.rdx;
-            let _ = crate::iommu::unmap_domain_iova(
-                crate::iommu::DmaDomainId(0),
-                crate::iommu::Iova(iova),
-                len,
-            );
-            let _ = crate::iommu::flush_domain_iotlb();
+            #[cfg(feature = "iommu-program")]
+            {
+                match table[idx].as_ref().and_then(|e| e.iommu_domain) {
+                    Some(domain) => {
+                        if crate::iommu::unmap_domain_iova(domain, crate::iommu::Iova(iova), len)
+                            .is_err()
+                        {
+                            return u64::MAX;
+                        }
+                        if crate::iommu::flush_domain_iotlb().is_err() {
+                            return u64::MAX;
+                        }
+                    }
+                    None => return u64::MAX,
+                }
+            }
             0
         }
+        #[cfg(feature = "virtio")]
+        crate::syscall::abi::SYS_VIRTIO_BIND => {
+            // RDI = destination CNode CPtr (caller-owned), RSI = slot,
+            // R10 = device handle. Rights are fixed by policy (RW+GRANT+REVOKE).
+            let dest_slot = match usize::try_from(frame.rsi) {
+                Ok(s) => s,
+                Err(_) => return u64::MAX,
+            };
+            let root = match current_cspace_root() {
+                Ok(r) => r,
+                Err(_) => return u64::MAX,
+            };
+            if lookup_typed_cptr(frame.rdi, CapType::CNode, CapRights::WRITE).is_err() {
+                return u64::MAX;
+            }
+            let rights = CapRights::READ | CapRights::WRITE | CapRights::GRANT | CapRights::REVOKE;
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            let outcome = space.bind_virtio_to_cnode_slot(
+                root.object_ref,
+                frame.rdi,
+                dest_slot,
+                frame.r10,
+                rights,
+            );
+            drop(space);
+            match outcome {
+                Ok(()) => {
+                    crate::serial_println!("[PHASE4] capability handoff complete");
+                    0
+                }
+                Err(err) => {
+                    crate::serial_println!("[PHASE4] capability handoff FAIL reason={}", err);
+                    u64::MAX
+                }
+            }
+        }
+        #[cfg(all(feature = "virtio", feature = "pci-program"))]
+        crate::syscall::abi::SYS_VIRTIO_ROUNDTRIP_RESULT => virtio_roundtrip_result(frame),
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
             u64::MAX // -1
         }
     };
     ret
+}
+
+#[cfg(feature = "virtio")]
+#[allow(dead_code)]
+fn idx_of(handle: u64) -> u64 {
+    handle
+}
+
+/// G3 DMA map: strict error propagation + window recording for the brokered
+/// domain. Returns the IOVA on success (identity-VA contract).
+#[cfg(all(feature = "virtio", feature = "iommu-program"))]
+fn dma_map_and_record(
+    handle: u64,
+    vaddr: u64,
+    hpa: u64,
+    len: u64,
+    perms: crate::iommu::DmaPerms,
+) -> u64 {
+    use crate::virtio::handoff::{DmaWindow, record_window};
+    let domain = match crate::virtio::handoff::with_entry(handle, |e| e.iommu_domain) {
+        Some(Some(d)) => d,
+        _ => return u64::MAX,
+    };
+    if crate::iommu::map_domain_iova(
+        domain,
+        crate::iommu::Iova(vaddr),
+        crate::iommu::Hpa(hpa),
+        len,
+        perms,
+    )
+    .is_err()
+    {
+        return u64::MAX;
+    }
+    let _ = record_window(
+        handle,
+        DmaWindow {
+            iova: vaddr,
+            hpa,
+            len,
+        },
+    );
+    vaddr
+}
+
+#[cfg(all(feature = "virtio", not(feature = "iommu-program")))]
+fn dma_map_and_record(_handle: u64, _v: u64, _h: u64, _l: u64, _p: crate::iommu::DmaPerms) -> u64 {
+    u64::MAX
+}
+
+/// SETUP_QUEUE epilogue: arm the queue, then prove translation readback over
+/// every recorded mapping (Phase-3-style leaf walk) exactly once per boot.
+/// The "dma translation verified" marker prints ONLY on hardware-readback
+/// success; failures print FAIL markers and reject the setup.
+#[cfg(all(feature = "virtio", feature = "pci-program"))]
+fn setup_queue_epilogue(handle: u64, notify_off: u64) -> u64 {
+    use core::sync::atomic::Ordering;
+    let _ = crate::virtio::handoff::mark_queue_armed(handle);
+
+    if crate::virtio::boot_selftest::TRANSLATION_LOGGED.load(Ordering::Acquire) {
+        return notify_off;
+    }
+    #[cfg(feature = "iommu-program")]
+    {
+        let domain = crate::virtio::handoff::with_entry(handle, |e| e.iommu_domain).flatten();
+        match domain {
+            Some(dom) => match crate::iommu::verify_domain_translation(dom) {
+                Ok(()) => {
+                    crate::virtio::boot_selftest::TRANSLATION_LOGGED.store(true, Ordering::Release);
+                    crate::serial_println!("[PHASE4] dma translation verified (IOVA != HPA)");
+                    notify_off
+                }
+                Err(err) => {
+                    crate::serial_println!(
+                        "[PHASE4] dma translation FAIL reason=hardware-readback {:?}",
+                        err
+                    );
+                    u64::MAX
+                }
+            },
+            None => {
+                crate::serial_println!("[PHASE4] dma translation FAIL reason=no-domain-bound");
+                u64::MAX
+            }
+        }
+    }
+    #[cfg(not(feature = "iommu-program"))]
+    {
+        crate::serial_println!("[PHASE4] dma translation FAIL reason=iommu-gate-absent");
+        u64::MAX
+    }
+}
+
+/// Round-trip verdict handling: driver reports its local verification; the
+/// kernel independently re-verifies device-visible memory through the
+/// recorded HPAs before emitting the single PASS marker, then drives the
+/// broker-mediated revocation sequence.
+#[cfg(all(feature = "virtio", feature = "pci-program", feature = "iommu-program"))]
+fn virtio_roundtrip_result(frame: &SyscallFrame) -> u64 {
+    use veridian_shared::g3_contract as g3;
+
+    let cap = match lookup_typed_cptr(frame.rdi, CapType::VirtioDevice, CapRights::WRITE) {
+        Ok(c) => c,
+        Err(_) => return u64::MAX,
+    };
+    let idx = cap.object_ref as usize;
+    if idx >= crate::virtio::handoff::MAX_VIRTIO_DEVICES
+        || !crate::virtio::handoff::is_device_active(idx as u64)
+    {
+        return u64::MAX;
+    }
+
+    let result = crate::virtio::ROUNDTRIP_LATCHED.compare_exchange(
+        false,
+        true,
+        core::sync::atomic::Ordering::AcqRel,
+        core::sync::atomic::Ordering::Acquire,
+    );
+    if result.is_err() {
+        crate::serial_println!("[PHASE4] round-trip FAIL reason=duplicate-result-report");
+        return u64::MAX;
+    }
+
+    if frame.rsi != g3::G3_VERDICT_OK {
+        crate::serial_println!(
+            "[PHASE4] single round-trip FAIL reason=driver-verdict-code={:#x}",
+            frame.rsi
+        );
+        return u64::MAX;
+    }
+
+    // Independent kernel-side verification against device-visible memory.
+    let window = crate::virtio::handoff::with_entry(idx as u64, |e| e.window).flatten();
+    let Some(win) = window else {
+        crate::serial_println!("[PHASE4] single round-trip FAIL reason=no-recorded-window");
+        return u64::MAX;
+    };
+    if win.len < g3::G3_DMA_WINDOW_LEN {
+        crate::serial_println!("[PHASE4] single round-trip FAIL reason=window-too-small");
+        return u64::MAX;
+    }
+
+    let base = win.hpa + crate::mm::address::DIRECT_MAP_OFFSET;
+    let read16 = |off: u64| unsafe { core::ptr::read_volatile((base + off) as *const u16) };
+    let read32 = |off: u64| unsafe { core::ptr::read_volatile((base + off) as *const u32) };
+    let read8 = |off: u64| unsafe { core::ptr::read_volatile((base + off) as *const u8) };
+
+    let used_idx = read16(g3::OFF_USED + 2);
+    let elem_id = read32(g3::OFF_USED + 4);
+    let elem_len = read32(g3::OFF_USED + 8);
+    let status = read8(g3::OFF_STATUS);
+
+    if used_idx != 1 {
+        crate::serial_println!(
+            "[PHASE4] single round-trip FAIL reason=used-idx={}",
+            used_idx
+        );
+        return u64::MAX;
+    }
+    if elem_id != 0 {
+        crate::serial_println!(
+            "[PHASE4] single round-trip FAIL reason=used-elem-id={}",
+            elem_id
+        );
+        return u64::MAX;
+    }
+    if elem_len != (g3::DATA_LEN + g3::STATUS_LEN) as u32 {
+        crate::serial_println!(
+            "[PHASE4] single round-trip FAIL reason=used-len={}",
+            elem_len
+        );
+        return u64::MAX;
+    }
+    if status != g3::VIRTIO_BLK_S_OK {
+        crate::serial_println!(
+            "[PHASE4] single round-trip FAIL reason=device-status={}",
+            status
+        );
+        return u64::MAX;
+    }
+
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for i in 0..g3::DATA_LEN {
+        hash ^= read8(g3::OFF_DATA + i) as u64;
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    if hash != frame.r10 {
+        crate::serial_println!(
+            "[PHASE4] single round-trip FAIL reason=checksum kernel={:#x} driver={:#x}",
+            hash,
+            frame.r10
+        );
+        return u64::MAX;
+    }
+
+    crate::serial_println!("[PHASE4] single round-trip PASS");
+
+    // Broker-mediated revocation: unmap+flush precede revocation observability;
+    // deterministic fault probe proves hardware enforcement of the removal.
+    if let Err(err) = crate::virtio::handoff::revoke_device(idx as u64) {
+        crate::serial_println!("[PHASE4] post-revoke cleanup FAIL reason={:?}", err);
+        return u64::MAX;
+    }
+    0
 }
 
 /// Exercise the CNode syscalls through the production dispatcher.

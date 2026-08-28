@@ -6,6 +6,7 @@
 #![no_std]
 
 pub mod boot_info;
+pub mod g3_contract;
 pub mod syscall_abi;
 
 pub use boot_info::BootInfo;

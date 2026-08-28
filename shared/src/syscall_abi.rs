@@ -57,6 +57,8 @@
 //! | `SYS_TCB_SET_FAULT_HANDLER` | tcb_cptr | ep_cptr | — | — | — | — | — | 0 / MAX |
 //! | `SYS_TCB_FAULT_REPLY` | tcb_cptr | action | (varies) | (varies) | (varies) | (varies) | (varies) | 0 / MAX |
 //! | `SYS_TCB_FAULT_GET_SNAPSHOT` | tcb_cptr | out_ptr | — | — | — | — | — | 0 / MAX |
+//! | `SYS_VIRTIO_BIND` | cnode_cptr | slot | rights | handle | — | — | — | 0 / MAX |
+//! | `SYS_VIRTIO_ROUNDTRIP_RESULT` | cap_cptr | verdict | used_idx | checksum | — | — | — | 0 / MAX |
 //!
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!
@@ -123,6 +125,8 @@ pub const SYS_VIRTIO_GET_STATUS: u64 = 43;
 pub const SYS_VIRTIO_SET_STATUS: u64 = 44;
 pub const SYS_VIRTIO_DMA_MAP: u64 = 45;
 pub const SYS_VIRTIO_DMA_UNMAP: u64 = 46;
+pub const SYS_VIRTIO_BIND: u64 = 47;
+pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
 
 // ── Fault Reply Actions ────────────────────────────────────────────
 

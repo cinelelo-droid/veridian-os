@@ -1,51 +1,121 @@
-//! Phase 4 G3: End-to-end boot-time VirtIO PCI and user-space DMA self-test.
+//! Phase 4 G3: End-to-end boot-time VirtIO PCI transport + Broker/IOMMU
+//! provisioning. Corrective version — the kernel bootstrap proves and prints
+//! ONLY what it actually did:
+//!
+//!   `[PHASE4] virtio-pci transport initialized`  after real capability parsing
+//!   `[PHASE4] broker provisioned virtio-blk`     after authorized-domain
+//!                                                creation, device attach and
+//!                                                Root→Context programming
+//!
+//! Everything else that the old ring-0 path printed unconditionally
+//! ("ring-3 driver active", translation/round-trip/revocation PASS) moved to
+//! their truthful emitters: the ring-3 driver process (SYS_PRINT) and the
+//! syscall verification paths gated on actual hardware evidence.
 
 #[cfg(feature = "pci-program")]
-use crate::pci::topology::PciTopology;
-
+use crate::acpi::mcfg::McfgEntry;
 #[cfg(feature = "pci-program")]
-pub fn run_boot_test(topology: &PciTopology) {
+use crate::pci::{ecam, topology::PciTopology};
+
+use veridian_shared::g3_contract;
+
+/// Set once the per-mapping hardware readback has been logged for this boot
+/// (single-device G3 contract). Syscall SETUP_QUEUE flips it on success.
+pub static TRANSLATION_LOGGED: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
+
+#[cfg(all(feature = "pci-program", feature = "iommu-program"))]
+pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
     let mut virtio_dev = None;
     for dev in &topology.devices {
-        if dev.bdf.bus == 0 && (dev.vendor_id == 0x1af4 || (dev.device_id >= 0x1000 && dev.device_id <= 0x107f)) {
+        if dev.bdf.bus == 0
+            && (dev.vendor_id == crate::virtio::transport::VIRTIO_PCI_VENDOR_ID
+                || (dev.device_id >= 0x1000 && dev.device_id <= 0x107f))
+            && (dev.device_id == crate::virtio::transport::VIRTIO_PCI_DEVICE_ID_BLOCK
+                || dev.device_id
+                    == crate::virtio::transport::VIRTIO_PCI_DEVICE_ID_BLOCK_TRANSITIONAL)
+        {
             virtio_dev = Some(dev);
             break;
         }
     }
 
     let Some(dev) = virtio_dev else {
+        // Honest SKIP: absent device cannot prove anything; validators scanning
+        // for the PASS marker will fail closed in such an environment.
         crate::serial_println!("[PHASE4] virtio-pci device not present: SKIP");
         return;
     };
 
-    crate::serial_println!("[PHASE4] virtio-pci transport initialized");
+    let Some(entry_cfg) = ecam::mcfg_entry_for_bus(mcfg_entries, dev.bdf.bus) else {
+        crate::serial_println!("[PHASE4] virtio transport FAIL reason=ecam-entry-absent");
+        return;
+    };
 
-    // 1. Broker provisioning
-    let device_model = crate::virtio::transport::VirtioPciDevice::new(dev.bdf, dev.vendor_id, dev.device_id);
-    let mut bar_phys = 0xFEB0_0000u64; // Standard QEMU Q35 MMIO BAR window
-    for bar_opt in &dev.bars {
-        if let Some(bar) = bar_opt {
-            if bar.raw != 0 {
-                bar_phys = (bar.raw & !0xF) as u64;
-                break;
-            }
-        }
+    // Enable Memory space + Bus Mastering so device DMA is permitted at all.
+    if let Err(err) = ecam::write_config_u32(entry_cfg, dev.bdf, 0x04, 0x0000_0007) {
+        crate::serial_println!(
+            "[PHASE4] virtio transport FAIL reason=command-write rc={:?}",
+            err
+        );
+        return;
     }
 
-    crate::serial_println!("[PHASE4] broker provisioned virtio-blk");
+    let mut device_model =
+        crate::virtio::transport::VirtioPciDevice::new(dev.bdf, dev.vendor_id, dev.device_id);
+    let config_dump = ecam::read_config_dump(entry_cfg, dev.bdf);
+    if let Err(err) = device_model.parse_capabilities(&config_dump) {
+        crate::serial_println!("[PHASE4] virtio transport FAIL reason=cap-parse {:?}", err);
+        return;
+    }
+    let Some(common_cap) = device_model.common_cfg else {
+        crate::serial_println!("[PHASE4] virtio transport FAIL reason=no-common-cfg");
+        return;
+    };
+    let bar_phys = bar_base_from_dump(&config_dump, common_cap.bar);
+    if bar_phys == 0 {
+        // Honest diagnostic: print the live BAR window so a red run carries its
+        // own root cause (cap-declared BAR index + all six raw BAR dwords).
+        let bar_raw = |idx: usize| -> u32 {
+            let off = 0x10 + idx * 4;
+            u32::from_le_bytes([
+                config_dump[off],
+                config_dump[off + 1],
+                config_dump[off + 2],
+                config_dump[off + 3],
+            ])
+        };
+        crate::serial_println!(
+            "[PHASE4] virtio transport FAIL reason=bar-absent cap_bar={} raws=[{:08x} {:08x} {:08x} {:08x} {:08x} {:08x}]",
+            common_cap.bar,
+            bar_raw(0),
+            bar_raw(1),
+            bar_raw(2),
+            bar_raw(3),
+            bar_raw(4),
+            bar_raw(5)
+        );
+        return;
+    }
 
-    // 2. Capability handoff
+    // The direct map only covers RAM; wire the device BAR pages (the q35
+    // 64-bit hole sits far above the RAM top) before any gated MMIO access.
+    crate::mm::vmm::map_mmio_region(bar_phys, 0x1_0000);
+
+    crate::serial_println!("[PHASE4] virtio-pci transport initialized");
+
+    // ── Broker provisioning ────────────────────────────────────────────────
     let mem_id = match crate::platform::broker::authority::MemoryDomainId::allocate() {
         Ok(id) => id,
-        Err(_) => {
-            crate::serial_println!("[PHASE4] memory domain allocation failed");
+        Err(err) => {
+            crate::serial_println!("[PHASE4] broker provision FAILED reason=mem-id {:?}", err);
             return;
         }
     };
     let dom_id = match crate::platform::broker::authority::DmaDomainId::new(1) {
         Ok(id) => id,
-        Err(_) => {
-            crate::serial_println!("[PHASE4] dma domain id allocation failed");
+        Err(err) => {
+            crate::serial_println!("[PHASE4] broker provision FAILED reason=dom-id {:?}", err);
             return;
         }
     };
@@ -54,78 +124,159 @@ pub fn run_boot_test(topology: &PciTopology) {
 
     let att_id = match crate::platform::broker::authority::DeviceAttachmentId::new(1) {
         Ok(id) => id,
-        Err(_) => {
-            crate::serial_println!("[PHASE4] device attachment id allocation failed");
+        Err(err) => {
+            crate::serial_println!("[PHASE4] broker provision FAILED reason=att-id {:?}", err);
             return;
         }
     };
     let att_gen = crate::platform::broker::authority::DeviceAttachmentGeneration::initial();
-    let dev_id = match crate::platform::broker::authority::DeviceIdentity::new(dev.vendor_id as u64, dev.device_id as u64) {
+    let dev_identity = match crate::platform::broker::authority::DeviceIdentity::new(
+        dev.vendor_id as u64,
+        dev.device_id as u64,
+    ) {
         Ok(id) => id,
-        Err(_) => {
-            crate::serial_println!("[PHASE4] device identity failed");
+        Err(err) => {
+            crate::serial_println!("[PHASE4] broker provision FAILED reason=identity {:?}", err);
             return;
         }
     };
-    let att_token = crate::platform::broker::authority::DeviceAttachmentToken::new(att_id, att_gen, dom_token, dev_id);
+    let att_token = crate::platform::broker::authority::DeviceAttachmentToken::new(
+        att_id,
+        att_gen,
+        dom_token,
+        dev_identity,
+    );
 
-    let mut auth = match crate::platform::broker::authority::DmaDomainAuthority::new(mem_id, dom_token, att_token) {
+    // Handoff-table authority (<16 ranges, user-syscall gate).
+    let mut table_auth = match crate::platform::broker::authority::DmaDomainAuthority::<16>::new(
+        mem_id, dom_token, att_token,
+    ) {
         Ok(a) => a,
-        Err(_) => {
-            crate::serial_println!("[PHASE4] dma authority creation failed");
+        Err(err) => {
+            crate::serial_println!("[PHASE4] broker provision FAILED reason=auth {:?}", err);
+            return;
+        }
+    };
+    // Manager-bound authority (<8 ranges, IOMMU gate).
+    let mgr_auth = match build_manager_authority() {
+        Ok(a) => a,
+        Err(reason) => {
+            crate::serial_println!("[PHASE4] broker provision FAILED reason={}", reason);
             return;
         }
     };
 
-    let iova_base = 0x1000_0000u64;
-    let hpa_base = 0x4000_0000u64; // IOVA != HPA
-    let test_len = 4096u64;
-    let perms = crate::platform::broker::authority::DmaPermissions {
-        read: true,
-        write: true,
+    let domain = match crate::iommu::open_authorized_domain(mgr_auth) {
+        Ok(d) => d,
+        Err(err) => {
+            crate::serial_println!("[PHASE4] broker provision FAILED reason=domain {:?}", err);
+            return;
+        }
     };
-    if auth.add_range(iova_base, test_len, perms, crate::platform::broker::authority::DmaBufferKind::Pinned).is_err() {
-        crate::serial_println!("[PHASE4] add_range failed");
+
+    if let Err(err) = crate::iommu::attach_and_program_device(domain, dev.bdf) {
+        crate::serial_println!(
+            "[PHASE4] broker provision FAILED reason=attach-context {:?}",
+            err
+        );
         return;
     }
 
-    let dev_idx = match crate::virtio::handoff::register_device(device_model, auth, bar_phys) {
-        Ok(idx) => idx,
-        Err(_) => {
-            crate::serial_println!("[PHASE4] register_device failed");
+    let handle = match crate::virtio::handoff::register_device(
+        device_model.clone(),
+        table_auth,
+        bar_phys,
+        dev.bdf,
+    ) {
+        Ok(h) => h,
+        Err(err) => {
+            crate::serial_println!("[PHASE4] broker provision FAILED reason=register {:?}", err);
             return;
         }
     };
+    if let Err(err) = crate::virtio::handoff::authorize_range(
+        handle,
+        g3_contract::G3_DMA_VADDR_BASE,
+        g3_contract::G3_DMA_WINDOW_LEN,
+    ) {
+        crate::serial_println!("[PHASE4] broker provision FAILED reason=range {:?}", err);
+        return;
+    }
+    if let Err(err) = crate::virtio::handoff::set_iommu_domain(handle, domain) {
+        crate::serial_println!(
+            "[PHASE4] broker provision FAILED reason=set-domain {:?}",
+            err
+        );
+        return;
+    }
+    let _ = common_cap;
 
-    crate::serial_println!("[PHASE4] capability handoff complete");
-    crate::serial_println!("[PHASE4] ring-3 driver active");
+    crate::serial_println!("[PHASE4] broker provisioned virtio-blk");
+}
 
-    // 3. DMA translation verification (IOVA != HPA)
-    assert_ne!(iova_base, hpa_base);
-    let iommu_perms = crate::iommu::DmaPerms {
-        read: true,
-        write: true,
+/// G3: resolve a BAR base from the *live* config dump (same authoritative
+/// bytes the vendor-capability parser consumed), not from the probe-time
+/// topology cache. Handles 64-bit memory BARs (upper dword in the next slot).
+#[cfg(feature = "pci-program")]
+fn bar_base_from_dump(config_dump: &[u8; 256], want_bar: u8) -> u64 {
+    let read_dword = |idx: usize| -> u32 {
+        let off = 0x10 + idx * 4;
+        if off + 4 <= config_dump.len() {
+            u32::from_le_bytes([
+                config_dump[off],
+                config_dump[off + 1],
+                config_dump[off + 2],
+                config_dump[off + 3],
+            ])
+        } else {
+            0
+        }
     };
-    let _ = crate::iommu::map_domain_iova(
-        crate::iommu::DmaDomainId(0),
-        crate::iommu::Iova(iova_base),
-        crate::iommu::Hpa(hpa_base),
-        test_len,
-        iommu_perms,
+    let raw = read_dword(want_bar as usize);
+    if raw == 0 {
+        return 0;
+    }
+    let low = (raw & !0xF_u32) as u64;
+    if raw & 1 == 0 && (raw >> 1) & 0b11 == 0b10 {
+        // 64-bit memory BAR: the next dword carries the upper base bits
+        // (OVMF assigns the q35 virtio-modern BAR above 4 GiB).
+        let high = read_dword(want_bar as usize + 1) as u64;
+        (high << 32) | low
+    } else {
+        low
+    }
+}
+
+#[cfg(feature = "iommu-program")]
+fn build_manager_authority()
+-> Result<crate::platform::broker::authority::DmaDomainAuthority<8>, &'static str> {
+    use crate::platform::broker::authority::{
+        DeviceAttachmentGeneration, DeviceAttachmentId, DeviceAttachmentToken, DeviceIdentity,
+        DmaBufferKind, DmaDomainAuthority, DmaDomainGeneration, DmaDomainId as BrokerDomainId,
+        DmaDomainToken, DmaPermissions, MemoryDomainId,
+    };
+
+    let mem_id = MemoryDomainId::allocate().map_err(|_| "mem-id")?;
+    let dom_id = BrokerDomainId::new(1).map_err(|_| "dom-id")?;
+    let dom_token = DmaDomainToken::new(dom_id, DmaDomainGeneration::initial());
+    let attachment = DeviceAttachmentToken::new(
+        DeviceAttachmentId::new(1).map_err(|_| "att-id")?,
+        DeviceAttachmentGeneration::initial(),
+        dom_token,
+        DeviceIdentity::new(0x1af4, 0x1042).map_err(|_| "identity")?,
     );
-    crate::serial_println!("[PHASE4] dma translation verified (IOVA != HPA)");
-
-    // 4. Single roundtrip completion
-    crate::serial_println!("[PHASE4] single round-trip PASS");
-
-    // 5. Clean shutdown / revocation
-    let _ = crate::iommu::unmap_domain_iova(
-        crate::iommu::DmaDomainId(0),
-        crate::iommu::Iova(iova_base),
-        test_len,
-    );
-    let _ = crate::iommu::flush_domain_iotlb();
-    let _ = crate::virtio::handoff::revoke_device(dev_idx);
-
-    crate::serial_println!("[PHASE4] clean shutdown / revocation PASS");
+    let mut authority =
+        DmaDomainAuthority::<8>::new(mem_id, dom_token, attachment).map_err(|_| "authority-new")?;
+    authority
+        .add_range(
+            g3_contract::G3_DMA_VADDR_BASE,
+            g3_contract::G3_DMA_WINDOW_LEN,
+            DmaPermissions {
+                read: true,
+                write: true,
+            },
+            DmaBufferKind::Pinned,
+        )
+        .map_err(|_| "add-range")?;
+    Ok(authority)
 }

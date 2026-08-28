@@ -3,24 +3,13 @@
 
 use core::panic::PanicInfo;
 use libveridian::syscalls::{
-    print, virtio_dma_map, virtio_dma_unmap, virtio_notify, virtio_read_isr, virtio_set_status,
-    virtio_setup_queue, yield_now,
+    print, virtio_dma_map, virtio_get_status, virtio_notify, virtio_read_isr,
+    virtio_roundtrip_result, virtio_set_status, virtio_setup_queue, yield_now,
 };
+use libveridian::types::CHILD_CSPACE_VIRTIO_DEVICE_SLOT;
+use veridian_shared::g3_contract as g3;
 
-/// VirtIO Block Request header (spec §5.2.6).
-#[repr(C)]
-#[derive(Debug, Clone, Copy)]
-pub struct VirtioBlkReqHeader {
-    pub req_type: u32,
-    pub reserved: u32,
-    pub sector: u64,
-}
-
-pub const VIRTIO_BLK_T_IN: u32 = 0;
-pub const VIRTIO_BLK_T_OUT: u32 = 1;
-pub const VIRTIO_BLK_S_OK: u8 = 0;
-
-/// Standard VirtIO Split Descriptor (spec §2.6.5).
+/// VirtIO Split Descriptor (spec §2.6.5).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SplitDesc {
@@ -33,175 +22,225 @@ pub struct SplitDesc {
 pub const VRING_DESC_F_NEXT: u16 = 1;
 pub const VRING_DESC_F_WRITE: u16 = 2;
 
-/// Standard VirtIO Avail Ring.
-#[repr(C)]
-pub struct AvailRing {
-    pub flags: u16,
-    pub idx: u16,
-    pub ring: [u16; 8],
-    pub used_event: u16,
-}
-
-/// Standard VirtIO Used Ring Element.
-#[repr(C)]
-#[derive(Debug, Clone, Copy, Default)]
-pub struct UsedElem {
-    pub id: u32,
-    pub len: u32,
-}
-
-/// Standard VirtIO Used Ring.
-#[repr(C)]
-pub struct UsedRing {
-    pub flags: u16,
-    pub idx: u16,
-    pub ring: [UsedElem; 8],
-    pub avail_event: u16,
-}
-
-// Bounded DMA buffers in user memory (4096-byte aligned)
+/// Fixed-layout DMA window matching `shared::g3_contract` byte-for-byte.
+/// Placed by `agent.ld` at `.g3_dma` == G3_DMA_VADDR_BASE (NOLOAD, zeroed).
 #[repr(C, align(4096))]
-struct DmaArea {
-    descriptors: [SplitDesc; 8],
-    avail: AvailRing,
-    used: UsedRing,
-    req_header: VirtioBlkReqHeader,
-    data_buffer: [u8; 512],
-    status_byte: u8,
-    _pad: [u8; 3000],
+struct DmaWindow {
+    descs: [SplitDesc; 8], // OFF_DESC .. OFF_DESC+128
+    _pad_a: [u8; (g3::OFF_AVAIL - g3::OFF_DESC) as usize - 128],
+    avail_flags: u16,
+    avail_idx: u16,
+    avail_ring: [u16; 8],
+    used_event: u16,
+    // avail section = flags(2)+idx(2)+ring(16)+used_event(2) = 22 bytes.
+    _pad_b: [u8; (g3::OFF_USED - g3::OFF_AVAIL - 22) as usize],
+    used_flags: u16,
+    used_idx: u16,
+    used_ring: [UsedElem; 8],
+    _pad_c: [u8; (g3::OFF_REQ_HDR - g3::OFF_USED - 68) as usize],
+    req_type: u32,
+    reserved: u32,
+    sector: u64,
+    _pad_d: [u8; (g3::OFF_DATA - g3::OFF_REQ_HDR - 16) as usize],
+    data: [u8; 512],
+    status: [u8; 1],
 }
 
-static mut DMA_AREA: DmaArea = DmaArea {
-    descriptors: [SplitDesc {
+#[derive(Debug, Clone, Copy, Default)]
+#[repr(C)]
+struct UsedElem {
+    id: u32,
+    len: u32,
+}
+
+const fn window_size_ok() -> bool {
+    core::mem::size_of::<DmaWindow>() <= g3::G3_DMA_WINDOW_LEN as usize
+}
+const _: () = assert!(window_size_ok());
+
+// The window layout IS the wire contract with the device: every field must
+// land exactly on its contract offset, or the device and the driver disagree
+// about where the rings live.
+const _: () = assert!(core::mem::offset_of!(DmaWindow, avail_flags) as u64 == g3::OFF_AVAIL);
+const _: () = assert!(core::mem::offset_of!(DmaWindow, avail_idx) as u64 == g3::OFF_AVAIL + 2);
+const _: () = assert!(core::mem::offset_of!(DmaWindow, avail_ring) as u64 == g3::OFF_AVAIL + 4);
+const _: () = assert!(core::mem::offset_of!(DmaWindow, used_flags) as u64 == g3::OFF_USED);
+const _: () = assert!(core::mem::offset_of!(DmaWindow, used_idx) as u64 == g3::OFF_USED + 2);
+const _: () = assert!(core::mem::offset_of!(DmaWindow, used_ring) as u64 == g3::OFF_USED + 4);
+const _: () = assert!(core::mem::offset_of!(DmaWindow, req_type) as u64 == g3::OFF_REQ_HDR);
+const _: () = assert!(core::mem::offset_of!(DmaWindow, sector) as u64 == g3::OFF_REQ_HDR + 8);
+const _: () = assert!(core::mem::offset_of!(DmaWindow, data) as u64 == g3::OFF_DATA);
+const _: () = assert!(core::mem::offset_of!(DmaWindow, status) as u64 == g3::OFF_STATUS);
+
+#[used]
+#[unsafe(link_section = ".g3_dma")]
+static mut WINDOW: DmaWindow = DmaWindow {
+    descs: [SplitDesc {
         addr: 0,
         len: 0,
         flags: 0,
         next: 0,
     }; 8],
-    avail: AvailRing {
-        flags: 0,
-        idx: 0,
-        ring: [0; 8],
-        used_event: 0,
-    },
-    used: UsedRing {
-        flags: 0,
-        idx: 0,
-        ring: [UsedElem { id: 0, len: 0 }; 8],
-        avail_event: 0,
-    },
-    req_header: VirtioBlkReqHeader {
-        req_type: VIRTIO_BLK_T_IN,
-        reserved: 0,
-        sector: 0,
-    },
-    data_buffer: [0u8; 512],
-    status_byte: 0xFF,
-    _pad: [0u8; 3000],
+    _pad_a: [0; (g3::OFF_AVAIL - g3::OFF_DESC) as usize - 128],
+    avail_flags: 0,
+    avail_idx: 0,
+    avail_ring: [0; 8],
+    used_event: 0,
+    _pad_b: [0; (g3::OFF_USED - g3::OFF_AVAIL - 22) as usize],
+    used_flags: 0,
+    used_idx: 0,
+    used_ring: [UsedElem { id: 0, len: 0 }; 8],
+    _pad_c: [0; (g3::OFF_REQ_HDR - g3::OFF_USED - 68) as usize],
+    req_type: 0,
+    reserved: 0,
+    sector: 0,
+    _pad_d: [0; (g3::OFF_DATA - g3::OFF_REQ_HDR - 16) as usize],
+    data: [0; 512],
+    status: [0xFF],
 };
 
-#[unsafe(no_mangle)]
-pub extern "C" fn _start(cap_cptr: u64, _arg1: u64) -> ! {
-    print("[PHASE4] ring-3 virtio-blk synthetic driver start\n");
+fn fail_and_park(msg: &str) -> ! {
+    print(msg);
+    loop {
+        yield_now();
+    }
+}
 
-    // 1. Device status initialization: ACKNOWLEDGE (1) | DRIVER (2) | DRIVER_OK (4) = 7
-    if virtio_set_status(cap_cptr, 7).is_err() {
-        print("[PHASE4] virtio_set_status FAILED\n");
+fn drv_ptr() -> *mut DmaWindow {
+    // The section is placed at the contract base by agent.ld; assert at runtime.
+    let p = core::ptr::addr_of_mut!(WINDOW);
+    if p as u64 != g3::G3_DMA_VADDR_BASE {
+        return core::ptr::null_mut();
+    }
+    p
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn _start(_arg0: u64, _arg1: u64) -> ! {
+    let cap_cptr = CHILD_CSPACE_VIRTIO_DEVICE_SLOT;
+    let w = drv_ptr();
+    if w.is_null() {
+        fail_and_park("[PHASE4] ring-3 driver FAIL reason=dma-window-linker-mismatch\n");
+    }
+    // SAFETY: the pointer points at the linker-pinned static; single-threaded
+    // G3 driver scope and all accesses stay inside this function.
+    let w: &mut DmaWindow = unsafe { &mut *w };
+
+    // 1. Probe: device must already be broker-provisioned; a silent exit keeps
+    //    non-G3 profiles marker-free even if the ELF were ever staged.
+    if virtio_get_status(cap_cptr).is_err() {
         loop {
             yield_now();
         }
     }
+    print("[PHASE4] ring-3 driver active\n");
 
-    let dma_ptr = core::ptr::addr_of_mut!(DMA_AREA);
-    let dma_vaddr = dma_ptr as u64;
+    // 2. Status chain: ACKNOWLEDGE | DRIVER | DRIVER_OK
+    if virtio_set_status(cap_cptr, 7).is_err() {
+        fail_and_park("[PHASE4] virtio_set_status FAILED\n");
+    }
 
-    // 2. Map DMA buffer range through Broker-authorized DmaDomain
-    let dma_iova = match virtio_dma_map(cap_cptr, dma_vaddr, 4096, 3) {
+    // 3. Map the whole DMA window through the broker-authorized domain.
+    let dma_iova = match virtio_dma_map(cap_cptr, g3::G3_DMA_VADDR_BASE, g3::G3_DMA_WINDOW_LEN, 3) {
         Ok(iova) => iova,
-        Err(_) => {
-            print("[PHASE4] virtio_dma_map FAILED\n");
-            loop {
-                yield_now();
-            }
-        }
+        Err(_) => fail_and_park("[PHASE4] virtio_dma_map FAILED\n"),
     };
+    if dma_iova != g3::G3_DMA_VADDR_BASE {
+        fail_and_park("[PHASE4] virtio_dma_map FAILED reason=unexpected-iova\n");
+    }
 
     unsafe {
-        let area = &mut *dma_ptr;
-        let base_iova = dma_iova;
-
-        let desc_offset = core::ptr::addr_of!(area.descriptors) as u64 - dma_vaddr;
-        let avail_offset = core::ptr::addr_of!(area.avail) as u64 - dma_vaddr;
-        let used_offset = core::ptr::addr_of!(area.used) as u64 - dma_vaddr;
-        let req_offset = core::ptr::addr_of!(area.req_header) as u64 - dma_vaddr;
-        let buf_offset = core::ptr::addr_of!(area.data_buffer) as u64 - dma_vaddr;
-        let status_offset = core::ptr::addr_of!(area.status_byte) as u64 - dma_vaddr;
-
-        // 3. Setup SplitQueue descriptors for 1 Block Read request (3-descriptor chain)
-        // Desc 0: Header (Read-only for device)
-        area.descriptors[0] = SplitDesc {
-            addr: base_iova + req_offset,
-            len: core::mem::size_of::<VirtioBlkReqHeader>() as u32,
+        // 4. Descriptor chain: header(dev-reads) -> data(dev-writes) -> status.
+        w.descs[0] = SplitDesc {
+            addr: dma_iova + g3::OFF_REQ_HDR,
+            len: 16,
             flags: VRING_DESC_F_NEXT,
-            next: 1,
+            next: g3::DESC_DATA_IDX,
         };
-        // Desc 1: Data Buffer (Write-only for device)
-        area.descriptors[1] = SplitDesc {
-            addr: base_iova + buf_offset,
-            len: 512,
+        w.descs[1] = SplitDesc {
+            addr: dma_iova + g3::OFF_DATA,
+            len: g3::DATA_LEN as u32,
             flags: VRING_DESC_F_NEXT | VRING_DESC_F_WRITE,
-            next: 2,
+            next: g3::DESC_STATUS_IDX,
         };
-        // Desc 2: Status Byte (Write-only for device)
-        area.descriptors[2] = SplitDesc {
-            addr: base_iova + status_offset,
+        w.descs[2] = SplitDesc {
+            addr: dma_iova + g3::OFF_STATUS,
             len: 1,
             flags: VRING_DESC_F_WRITE,
             next: 0,
         };
 
-        // Put head descriptor 0 on Avail Ring
-        area.avail.ring[0] = 0;
-        area.avail.idx = 1;
+        // Request header: read LBA G3_SECTOR into data buffer.
+        w.req_type = g3::VIRTIO_BLK_T_IN;
+        w.reserved = 0;
+        w.sector = g3::G3_SECTOR;
 
-        // 4. Program Queue in Hardware / Kernel
+        // Publish the chain.
+        w.avail_ring[0] = g3::CHAIN_HEAD;
+        core::ptr::write_volatile(&raw mut w.avail_idx as *mut u16, 1);
+        w.status[0] = 0xFF;
+
+        // 5. Program queue 0 in hardware.
         if virtio_setup_queue(
             cap_cptr,
             0,
-            8,
-            base_iova + desc_offset,
-            base_iova + avail_offset,
-            base_iova + used_offset,
+            g3::G3_QUEUE_SIZE,
+            dma_iova + g3::OFF_DESC,
+            dma_iova + g3::OFF_AVAIL,
+            dma_iova + g3::OFF_USED,
         )
         .is_err()
         {
-            print("[PHASE4] virtio_setup_queue FAILED\n");
-            loop {
-                yield_now();
-            }
+            fail_and_park("[PHASE4] virtio_setup_queue FAILED\n");
         }
 
-        // 5. Doorbell: Notify queue 0
+        // 6. Doorbell.
         if virtio_notify(cap_cptr, 0).is_err() {
-            print("[PHASE4] virtio_notify FAILED\n");
-            loop {
-                yield_now();
-            }
+            fail_and_park("[PHASE4] virtio_notify FAILED\n");
         }
 
-        // 6. Polling for completion
-        let mut spins = 0;
-        while core::ptr::read_volatile(&area.status_byte) == 0xFF && spins < 1_000_000 {
+        // 7. Bounded completion polling: ISR reads plus memory observation.
+        let mut spins = 0u64;
+        while core::ptr::read_volatile(&raw const w.used_idx) == 0 && spins < 1_000_000 {
             spins += 1;
             let _ = virtio_read_isr(cap_cptr);
             yield_now();
         }
+        // 8. Local verification.
+        let used_idx = core::ptr::read_volatile(&raw const w.used_idx);
+        let elem_id = w.used_ring[0].id;
+        let elem_len = w.used_ring[0].len;
+        let status_byte = w.status[0];
+        let mut ok =
+            used_idx == 1 && elem_id == 0 && elem_len == (g3::DATA_LEN + g3::STATUS_LEN) as u32;
+        for i in 0..16 {
+            ok &= w.data[i] == g3::EXPECTED_SECTOR_FIRST_16[i];
+        }
+        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+        for b in w.data.iter() {
+            hash ^= (*b) as u64;
+            hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        ok &= status_byte == g3::VIRTIO_BLK_S_OK;
 
-        // 7. Cleanup DMA mappings
-        let _ = virtio_dma_unmap(cap_cptr, base_iova, 4096);
+        // Do not unmap here: the broker-mediated revoke path owns unmap + IOTLB
+        // flush and must complete it before making revocation observable. The
+        // capability remains live until the kernel accepts/rejects this result.
+
+        if !ok {
+            let r = virtio_roundtrip_result(cap_cptr, g3::G3_VERDICT_FAIL, used_idx as u64, hash);
+            let _ = r;
+            fail_and_park("[PHASE4] ring-3 roundtrip local verification FAILED\n");
+        }
+        match virtio_roundtrip_result(cap_cptr, g3::G3_VERDICT_OK, used_idx as u64, hash) {
+            Ok(()) => {}
+            Err(_) => {
+                // Kernel-side cross-check refused to bless the result; no PASS
+                // text may be printed here or anywhere else in this process.
+                fail_and_park("[PHASE4] ring-3 driver done reason=kernel-rejected-verdict\n");
+            }
+        }
     }
-
-    print("[PHASE4] ring-3 virtio-blk roundtrip PASS\n");
 
     loop {
         yield_now();
@@ -210,8 +249,5 @@ pub extern "C" fn _start(cap_cptr: u64, _arg1: u64) -> ! {
 
 #[panic_handler]
 fn panic(_info: &PanicInfo) -> ! {
-    print("[PHASE4] driver panic\n");
-    loop {
-        yield_now();
-    }
+    fail_and_park("[PHASE4] driver panic\n")
 }

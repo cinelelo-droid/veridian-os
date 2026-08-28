@@ -431,3 +431,34 @@ pub fn virtio_dma_unmap(cap_cptr: u64, iova: u64, len: u64) -> Result<(), ()> {
     let ret = unsafe { syscall(SYS_VIRTIO_DMA_UNMAP, cap_cptr, iova, len, 0, 0) };
     if ret == 0 { Ok(()) } else { Err(()) }
 }
+
+/// Ask the broker handoff table to mint the VirtioDevice capability for
+/// `device_handle` into `slot` of the CNode addressed by `cnode_cptr`.
+#[inline(always)]
+pub fn virtio_bind(cnode_cptr: u64, slot: u64, device_handle: u64) -> Result<(), ()> {
+    let ret = unsafe { syscall(SYS_VIRTIO_BIND, cnode_cptr, slot, 0, device_handle, 0) };
+    if ret == 0 { Ok(()) } else { Err(()) }
+}
+
+/// Report the driver's local round-trip verdict to the kernel. `checksum`
+/// must be FNV-1a over the full 512-byte data buffer; the kernel re-computes
+/// it before accepting any PASS.
+#[inline(always)]
+pub fn virtio_roundtrip_result(
+    cap_cptr: u64,
+    verdict: u64,
+    used_idx: u64,
+    checksum: u64,
+) -> Result<(), ()> {
+    let ret = unsafe {
+        syscall(
+            SYS_VIRTIO_ROUNDTRIP_RESULT,
+            cap_cptr,
+            verdict,
+            used_idx,
+            checksum,
+            0,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(()) }
+}

@@ -97,7 +97,7 @@ fn mint_without_broker_authorization_rejected() {
 fn broker_handoff_and_cspace_rights_confinement() {
     let auth = create_mock_authority();
     let dev = create_mock_device();
-    let handle = register_device(dev, auth, 0xFEB0_0000).expect("registration ok");
+    let handle = register_device(dev, auth, 0xFEB0_0000, Bdf { segment: 0, bus: 0, device: 4, function: 0 }).expect("registration ok");
 
     let mut cnode = CNode::new(4, 0, 0).unwrap();
     // Mint with full RW + GRANT rights
@@ -166,7 +166,7 @@ fn dma_domain_authority_boundary_enforcement() {
 fn revocation_lawful_order_enforced() {
     let auth = create_mock_authority();
     let dev = create_mock_device();
-    let handle = register_device(dev, auth, 0xFEB0_0000).expect("registration ok");
+    let handle = register_device(dev, auth, 0xFEB0_0000, Bdf { segment: 0, bus: 0, device: 4, function: 0 }).expect("registration ok");
 
     assert!(is_device_active(handle));
 

@@ -17,6 +17,7 @@ log_path=""
 esp_dir=""
 run_root="${RUN_ROOT:-}"
 skip_build=0
+with_virtio_driver=0
 
 usage() {
     cat <<'USAGE'
@@ -36,6 +37,9 @@ Options:
   --run-root DIR        Artifact root; defaults log/esp/ovmf under it
   --skip-build          Reuse already-built ESP contents
   --release             Release build
+  --with-virtio-driver  Build crates/virtio-blk-driver, stage virtio_blk_driver.elf
+                        into the initramfs and pre-fill LBA0 of the test disk with
+                        the G3 data-verification pattern (PHASE4-G3-CANON runs)
 USAGE
 }
 
@@ -55,6 +59,7 @@ while [[ $# -gt 0 ]]; do
         --esp) esp_dir="${2:?}"; shift 2 ;;
         --run-root) run_root="${2:?}"; shift 2 ;;
         --skip-build) skip_build=1; shift ;;
+        --with-virtio-driver) with_virtio_driver=1; shift ;;
         --release) build_mode="release"; shift ;;
         -h|--help) usage; exit 0 ;;
         *) die "unknown argument: $1" ;;
@@ -132,6 +137,17 @@ build_disk() {
     with_rustflags "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
         cargo build --bin vision_agent --manifest-path vision_agent/Cargo.toml --target x86_64-unknown-none "${release_args[@]}"
 
+    if [[ "$with_virtio_driver" -eq 1 ]]; then
+        # Built in release mode regardless of the kernel build mode: the
+        # driver is loaded by init's loader, which retypes one 4 KiB frame
+        # per ELF page from init's bootstrap Untyped pool. The dev-profile
+        # ELF (~1.1 MB text across driver + libveridian + veridian-shared)
+        # exceeds the pool headroom left by the initramfs agents; the
+        # release build fits with room to spare.
+        with_rustflags "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
+            cargo build --bin virtio-blk-driver --manifest-path crates/virtio-blk-driver/Cargo.toml --target x86_64-unknown-none --release
+    fi
+
     python3 tools/generate_dummy.py
 
     local target_dir="$cargo_target/x86_64-unknown-none/${build_mode}"
@@ -142,12 +158,18 @@ build_disk() {
     cp "${target_dir}/llm_agent" "$stage/llm_agent.elf"
     cp "${target_dir}/registry" "$stage/registry.elf"
     cp "${target_dir}/vision_agent" "$stage/vision_agent.elf"
+    tar_entries=(registry.elf llm_agent.elf vision_agent.elf dummy.safetensors)
+    if [[ "$with_virtio_driver" -eq 1 ]]; then
+        # The driver is always built in release mode (see build step above).
+        cp "$cargo_target/x86_64-unknown-none/release/virtio-blk-driver" "$stage/virtio_blk_driver.elf"
+        tar_entries+=(virtio_blk_driver.elf)
+    fi
     if [[ -f target/dummy.safetensors ]]; then
         cp target/dummy.safetensors "$stage/dummy.safetensors"
     elif [[ -f "$cargo_target/dummy.safetensors" ]]; then
         cp "$cargo_target/dummy.safetensors" "$stage/dummy.safetensors"
     fi
-    (cd "$stage" && tar --format=ustar -cf initramfs.tar registry.elf llm_agent.elf vision_agent.elf dummy.safetensors)
+    (cd "$stage" && tar --format=ustar -cf initramfs.tar "${tar_entries[@]}")
 
     local kernel_elf="${target_dir}/veridian-kernel"
     local kernel_bin="${target_dir}/veridian-kernel.bin"
@@ -209,7 +231,18 @@ if [[ "$virtio_blk" -eq 1 ]]; then
     if [[ ! -f "$blk_disk" ]]; then
         dd if=/dev/zero of="$blk_disk" bs=1M count=1 status=none
     fi
-    blk_img_args=(-drive "file=$blk_disk,if=none,id=testdrv,format=raw" -device "virtio-blk-pci,drive=testdrv,disable-legacy=on")
+    if [[ "$with_virtio_driver" -eq 1 ]]; then
+        # Deterministic data pattern for the verified round-trip (shared::g3_contract).
+        printf 'VERIDIAN-G3-DMA:' | dd of="$blk_disk" bs=1 seek=0 conv=notrunc status=none
+    fi
+    # QEMU keeps virtio's dma_as on address_space_memory unless the device
+    # property is explicitly enabled. Negotiating VIRTIO_F_IOMMU_PLATFORM
+    # alone is insufficient for VT-d translation/fault evidence.
+    virtio_iommu_prop=""
+    if [[ "$iommu_kind" != "none" ]]; then
+        virtio_iommu_prop=",iommu_platform=on"
+    fi
+    blk_img_args=(-drive "file=$blk_disk,if=none,id=testdrv,format=raw" -device "virtio-blk-pci,drive=testdrv,disable-legacy=on${virtio_iommu_prop}")
 fi
 
 qemu_args=(
@@ -223,6 +256,9 @@ qemu_args=(
     -no-shutdown
     -drive "format=raw,file=fat:rw:$esp_dir"
 )
+if [[ -n "${QEMU_TRACE_FLAGS:-}" ]]; then
+    qemu_args+=(${QEMU_TRACE_FLAGS})
+fi
 case "$iommu_kind" in
     intel) qemu_args+=(-device intel-iommu,dma-translation=on) ;;
     amd)   qemu_args+=(-device amd-iommu) ;;

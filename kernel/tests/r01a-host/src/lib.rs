@@ -6,6 +6,9 @@
 extern crate self as spin;
 extern crate self as veridian_shared;
 
+#[path = "../../../../shared/src/g3_contract.rs"]
+pub mod g3_contract;
+
 use core::ops::{Deref, DerefMut};
 
 #[macro_export]

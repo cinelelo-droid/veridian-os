@@ -190,6 +190,44 @@ fn map_ecam_page(phys: u64) {
         .map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(page_phys), flags);
 }
 
+/// G3 helper: pick the MCFG entry whose bus range covers `bus`.
+pub fn mcfg_entry_for_bus(entries: &[McfgEntry], bus: u8) -> Option<&McfgEntry> {
+    entries
+        .iter()
+        .find(|e| bus >= e.start_bus && bus <= e.end_bus)
+}
+
+/// Read a contiguous little-endian config-space dump of up to 256 bytes for
+/// `bdf` through the ECAM window (used by VirtIO vendor-capability parsing).
+pub fn read_config_dump(entry: &McfgEntry, bdf: Bdf) -> [u8; 256] {
+    let mut dump = [0u8; 256];
+    for dword in 0..64u16 {
+        let offset = dword * 4;
+        let value = match read_config_u32(entry, bdf, offset) {
+            Ok(v) => v,
+            Err(_) => continue,
+        };
+        dump[(offset as usize)..(offset as usize + 4)].copy_from_slice(&value.to_le_bytes());
+    }
+    dump
+}
+/// Write one aligned config-space dword (G3: enabling Memory + Bus Master on
+/// the virtio-blk endpoint so device DMA is permitted before translation).
+pub fn write_config_u32(
+    entry: &McfgEntry,
+    bdf: Bdf,
+    offset: u16,
+    value: u32,
+) -> Result<(), PciError> {
+    let phys = config_phys(entry, bdf, offset)?;
+    map_ecam_page(phys);
+    let virt = phys
+        .checked_add(DIRECT_MAP_OFFSET)
+        .ok_or(PciError::EcamOverflow)?;
+    unsafe { core::ptr::write_volatile(virt as *mut u32, value) };
+    Ok(())
+}
+
 fn log_device(device: &PciDevice) {
     crate::serial_println!(
         "[PCI] device bdf={} vendor={:04x} device={:04x} class={:02x} subclass={:02x} prog_if={:02x} rev={:02x} header={:02x} command={:04x} status={:04x}",
