@@ -91,6 +91,9 @@ iommu-program-confirm = ["iommu-program"]
 virtio = ["pci", "iommu"]
 pci-program = ["pci", "virtio", "iommu-program"]
 hypervisor-common = []
+# Phase 5: Guest Control Protocol no_std port (wire + state). Dependency-free;
+# transport + inprocess remain userland. Sealed source: b82993ae.
+guest-control = []
 hypervisor-vmx = ["hypervisor-common"]
 hypervisor-svm = ["hypervisor-common"]
 hypervisor = ["hypervisor-vmx", "hypervisor-svm"]

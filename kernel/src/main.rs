@@ -29,6 +29,10 @@ mod serial;
 mod syscall;
 #[cfg(feature = "virtio")]
 mod virtio;
+// Phase 5: Guest Control Protocol no_std port (wire + state) from sealed
+// veridian-guest-control-proto-sandbox @ b82993ae. Feature-gated; dependency-free.
+#[cfg(feature = "guest-control")]
+mod guest_control;
 
 use veridian_shared::BootInfo;
 
