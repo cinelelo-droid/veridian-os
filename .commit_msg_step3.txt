@@ -1,0 +1,16 @@
+phase5(c4-step3): mount 649 host tests for component-manifest (all pass)
+
+Host test harness at kernel/tests/phase5-component-manifest/ re-exports
+kernel component modules under original sandbox crate names so 141 sandbox
+test files + 196 inline unit tests run unmodified.
+
+- Standalone workspace (edition 2021) with neutral CWD to avoid build-std
+- test_support crate ported as top-level std module
+- Corpus (610 files) and golden vectors copied from sandbox
+- Fixed #[path] resolution for nested tests.rs (2-level deep)
+- Fixed CARGO_MANIFEST_DIR paths for corpus/goldens at crate root
+- 649 tests pass: 196 inline + 453 integration, 0 failures
+
+Generated with [Devin](https://devin.ai)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>

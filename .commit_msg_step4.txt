@@ -1,0 +1,13 @@
+phase5(c4-step4): add libfuzzer harnesses for parse + validate (panic-free)
+
+Two libfuzzer harnesses at kernel/tests/phase5-component-manifest/fuzz/:
+- fuzz_parse: feeds arbitrary bytes to parse_manifest_document_default,
+  forwards successful parses to V2/V3 validators
+- fuzz_validate: full parse→validate→canonicalize→fingerprint pipeline
+
+Both verified panic-free over 50k runs with sandbox corpus seed.
+Standalone workspace with libfuzzer-sys dependency.
+
+Generated with [Devin](https://devin.ai)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>
