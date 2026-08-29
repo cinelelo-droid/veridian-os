@@ -42,3 +42,5 @@ pub mod canonical;
 pub mod policy;
 pub mod lifecycle;
 pub mod update_assessment;
+pub mod validator;
+pub mod consumer;
