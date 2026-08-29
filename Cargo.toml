@@ -7,6 +7,7 @@ members = [
     "crates/microtensor-kv-cache",
     "crates/microtensor-core",
     "crates/virtio-blk-driver",
+    "crates/veridian-vfs-core",
 ]
 
 [workspace.package]

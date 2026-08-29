@@ -34,8 +34,8 @@ fuzz harness >=1M/300s 0 crashes; C-6 unchanged except authorized crate entry).
 
 | Step | Commit | Gates | Evidence |
 |---|---|---|---|
-| 0 | (pending) | drift classified CODE; IMPORT-MANIFEST 17/17 OK | `kernel/logs/phase5/vfs/step0/*`, `kernel/docs/phase5/vfs/SANDBOX-DRIFT-1.md` |
-| 1 | (pending) | (pending) | (pending) |
+| 0 | `657748c` | drift classified CODE; IMPORT-MANIFEST 17/17 OK | `kernel/logs/phase5/vfs/step0/*`, `kernel/docs/phase5/vfs/SANDBOX-DRIFT-1.md` |
+| 1 | (pending) | 1169 `#[test]` host-only PASS; bare-metal check rc=0; C-6 Cargo.lock diff = only `veridian-vfs-proto 0.1.0`; 17/17 byte-identical port | `kernel/logs/phase5/vfs/step1/*`, `kernel/docs/phase5/vfs/PROVENANCE-PER-FILE.tsv` |
 | 2 | (pending) | (pending) | (pending) |
 | 3 | (pending) | (pending) | (pending) |
 | 4 | (pending) | (pending) | (pending) |

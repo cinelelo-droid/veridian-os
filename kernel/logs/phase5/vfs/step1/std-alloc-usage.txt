@@ -1,0 +1,18 @@
+=== std::/alloc:: usage in crate src ===
+crates/veridian-vfs-core/src/path.rs:431:    use std::vec::Vec;
+=== count per file ===
+crates/veridian-vfs-core/src/client.rs:0
+crates/veridian-vfs-core/src/error.rs:0
+crates/veridian-vfs-core/src/fd_table.rs:0
+crates/veridian-vfs-core/src/fs_mock.rs:0
+crates/veridian-vfs-core/src/inprocess_transport.rs:0
+crates/veridian-vfs-core/src/ipc.rs:0
+crates/veridian-vfs-core/src/lib.rs:0
+crates/veridian-vfs-core/src/memory.rs:0
+crates/veridian-vfs-core/src/mock_transport.rs:0
+crates/veridian-vfs-core/src/mount.rs:0
+crates/veridian-vfs-core/src/namespace.rs:0
+crates/veridian-vfs-core/src/path.rs:1
+crates/veridian-vfs-core/src/security.rs:0
+crates/veridian-vfs-core/src/server.rs:0
+crates/veridian-vfs-core/src/types.rs:0
