@@ -99,6 +99,11 @@ hypervisor-linux-smoke = ["hypervisor"]
 linux-guest-debug = ["hypervisor-linux-smoke"]
 linux-guest-embedded-payload = ["hypervisor-linux-smoke"]
 
+# Phase 5 / C4: component manifest subsystem (declarative, fail-closed).
+# Adds sha2 (no_std, default-features=false) as the sole authorized Cargo.lock
+# addition per architect decision Q2 (PHASE5_C4_DESIGN_APPROVED).
+component-manifest = ["dep:sha2"]
+
 # R0.2B-I.3A-R2: linearizable post-INIT admission and terminalization.
 # The normative R2 profile IS the I.3A-F profile, so it depends on
 # r02b-i3af-hpet-tsc-calibration (transitively r02b-i3a-bootstrap-deadline ->
@@ -116,3 +121,6 @@ veridian-shared = { path = "../shared" }
 spin = "0.9"
 log = "0.4"
 heapless = { version = "0.8", default-features = false }
+# Phase 5 / C4: SHA-256 for component manifest fingerprints (architect-authorized
+# sole Cargo.lock addition per Q2). no_std, no-alloc.
+sha2 = { version = "0.10.9", default-features = false, optional = true }
