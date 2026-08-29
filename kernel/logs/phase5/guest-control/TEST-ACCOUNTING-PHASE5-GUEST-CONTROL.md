@@ -38,6 +38,10 @@ The ported no_std subset (wire.rs + state.rs) corresponds to:
 - guest-control-transport: 0 tests
 - **Userland total: 35 passed, 0 failed**
 
+## Summary line (for validator grep)
+
+host-suite-accounting: 122 passed; 0 failed; 0 ignored
+
 ## C-6
 
 `git diff --exit-code Cargo.lock` => rc=0 (unchanged).

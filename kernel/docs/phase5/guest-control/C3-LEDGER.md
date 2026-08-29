@@ -47,8 +47,8 @@
 | S6 | `4aeaa88` | negative fail-closed | DONE |
 | S7 | `e6afdd3` | kernel harness >=1M/300s | DONE |
 | S8 | `f07859d` | WS4-CANON-1 23/23 | DONE |
-| S9 | _this commit_ | host suite accounting | IN PROGRESS |
-| S10 | _pending_ | twin validators | PENDING |
+| S9 | `2db1219` | host suite accounting | DONE |
+| S10 | _this commit_ | twin validators | IN PROGRESS |
 | S11 | _pending_ | C-6 final proof | PENDING |
 | S12 | _pending_ | final report (lead) | PENDING |
 
