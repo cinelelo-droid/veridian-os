@@ -50,3 +50,54 @@ is established at Phase B.
 - **Class:** Phase A deliverable (draft, submitted for approval).
 - **Artifact:** `C:\Users\leo1l\tmp\phase5_prep\c4\DESIGN.md`
 - **Status:** Submitted for architect approval. NOT self-closed.
+
+### PHASE-A-DESIGN-APPROVED
+- **Class:** Architect approval (Phase A → Phase B gate cleared).
+- **Decision:** `PHASE5_C4_DESIGN_APPROVED` — all 5 open questions (Q1-Q5) adjudicated.
+- **Commit:** `4d9c010` — DESIGN.md moved to `kernel/docs/phase5/component-manifest/DESIGN.md`,
+  SANDBOX-DRIFT-1 report recorded.
+- **Status:** CLOSED — Phase B authorized.
+
+### SANDBOX-DRIFT-1-REPORTED
+- **Class:** R4 evidence-only drift report (not adopted).
+- **Sandbox commit inspected:** `12d9ae2d` — README.md +22 lines, no code changes.
+- **Artifact:** `kernel/logs/phase5/component-manifest/SANDBOX-DRIFT-1.md`
+- **Status:** CLOSED — reported per R4, not adopted (evidence-only).
+
+### PHASE-B-STEP2-PORT-CRATES
+- **Class:** Phase B deliverable (7 production crates ported).
+- **Commit:** `fc90cfe` — 7 crates ported into `kernel/src/component/`:
+  types, parse, validate, canonical, policy, lifecycle, update_assessment.
+- **C-6:** `Cargo.lock` +78 lines (sha2 tree: 9 packages), 0 deletions. Only
+  authorized addition (architect Q2).
+- **Status:** CLOSED — kernel `cargo check` passes.
+
+### PHASE-B-STEP3-HOST-TESTS
+- **Class:** Phase B deliverable (649 host tests mounted, all pass).
+- **Commit:** `9cbc66a` — host test harness at `kernel/tests/phase5-component-manifest/`.
+- **Tests:** 196 inline + 453 integration = 649 total, 0 failures.
+- **Corpus:** 610 corpus files + golden vectors copied from sandbox.
+- **Status:** CLOSED — all 649 tests pass.
+
+### PHASE-B-STEP4-FUZZ-HARNESSES
+- **Class:** Phase B deliverable (libfuzzer harnesses added).
+- **Commit:** `6c4a8c3` — two fuzz harnesses at `kernel/tests/phase5-component-manifest/fuzz/`:
+  `fuzz_parse` (parser panic-freedom) and `fuzz_validate` (full pipeline).
+- **Verification:** 50k runs each, 0 panics. Sandbox corpus seeded.
+- **Status:** CLOSED — panic-free over 50k runs.
+
+### PHASE-B-STEP5-CONSUMER-VALIDATOR
+- **Class:** Phase B deliverable (boot-time consumer + validator skeleton).
+- **Commit:** `eab80b6` — `kernel/src/component/validator.rs` + `consumer.rs`.
+- **Validator:** ManifestError enum with `reason()` pattern, all §5.2/§5.3 invariants.
+- **Consumer:** `consume()` entry point (§4.2 skeleton), fail-closed, no alloc.
+- **Tests:** 28 new unit tests (all pass). Total: 677 tests, 0 failures.
+- **Status:** CLOSED — skeleton complete; full spawn pipeline gated on Phase 6.
+
+### PHASE-B-GATE-SUMMARY
+- **WS4-CANON-1:** 23/23 GREEN (from phase5-recon, unchanged).
+- **C-6:** `Cargo.lock` +78 lines (sha2 only), 0 deletions. Compliant.
+- **Host tests:** 677 pass (224 lib + 453 integration), 0 failures.
+- **Fuzz:** 50k runs × 2 harnesses, 0 panics.
+- **Kernel `cargo check`:** passes (warnings only, no errors).
+- **Status:** ALL GATES GREEN.
