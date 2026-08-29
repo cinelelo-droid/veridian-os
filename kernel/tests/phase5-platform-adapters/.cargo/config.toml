@@ -1,0 +1,5 @@
+# Override the workspace build-std config for host tests.
+# This test crate uses std (host tests), so we must NOT build core/alloc
+# from source — that would conflict with std's bundled core.
+[build]
+target = "x86_64-unknown-linux-gnu"
