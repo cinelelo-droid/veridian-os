@@ -26,8 +26,10 @@ export CARGO_TERM_COLOR=never
 
 DEFAULT_TARGET="$WT/target-phase3-default"
 PROGRAM_TARGET="$WT/target-phase3-program"
+PCI_TARGET="$WT/target-phase4-pci-program"
 DEFAULT_BIN="$DEFAULT_TARGET/x86_64-unknown-none/debug/veridian-kernel"
 PROGRAM_BIN="$PROGRAM_TARGET/x86_64-unknown-none/debug/veridian-kernel"
+PCI_BIN="$PCI_TARGET/x86_64-unknown-none/debug/veridian-kernel"
 
 fail=0
 emit() { printf 'CHECK-%s %s: %s\n' "$1" "$2" "$3"; }
@@ -167,6 +169,36 @@ for sym in "${ANCHORS[@]}"; do
   fi
 done
 
+# --- CHECK-2b: C-11 both-sided PCI MMIO symbol audit -------------------------
+# Build the pci-program profile and verify PCI MMIO transport symbols are
+# PRESENT in the pci-program binary (mirrors C-10.1's both-sided pattern:
+# absent-from-default + present-in-pci-program).
+emit 2b build "building pci-program profile..."
+CARGO_TARGET_DIR="$PCI_TARGET" cargo build -p veridian-kernel --target x86_64-unknown-none --features pci-program >/dev/null 2>&1 \
+  || { emit 2b build "pci-program build failed" "$F"; fail=1; }
+
+PCI_NM="$WT/target-phase4-pci-program.nm"
+llvm-nm --demangle "$PCI_BIN" 2>/dev/null | awk '{print $3}' | sort -u > "$PCI_NM"
+
+# PCI MMIO transport symbols that MUST be present in the pci-program build
+# (proves the absent-from-default denylist reflects real gated code, not
+# empty-string matches — the C-10.1 both-sided pattern applied to C-11).
+PCI_ANCHORS=(
+  'veridian_kernel::virtio::transport::mmio::write_bar32'
+  'veridian_kernel::virtio::transport::mmio::read_bar32'
+  'veridian_kernel::virtio::transport::mmio::setup_queue'
+  'veridian_kernel::virtio::transport::mmio::notify_queue'
+)
+for sym in "${PCI_ANCHORS[@]}"; do
+  p=$(grep -Fc "$sym" "$PCI_NM")
+  if [ "$p" -ge 1 ]; then
+    emit 2b "present-in-pci-program $sym (pci=$p)" "$P"
+  else
+    emit 2b "present-in-pci-program $sym (pci=$p, want >=1)" "$F"
+    fail=1
+  fi
+done
+
 # --- CHECK-3: dry-run stubs are default-only --------------------------------
 for fn in map_iova unmap_iova flush_iotlb; do
   if grep -q "#\[cfg(not(feature = \"iommu-program\"))\]" "$KERNEL/src/iommu/mod.rs" \
@@ -183,7 +215,8 @@ done
 echo
 if [ "$fail" -eq 0 ]; then
   echo "VERDICT: C-10.1 PASS — default profile contains no iommu-program code paths"
+  echo "VERDICT: C-11 PASS — PCI MMIO symbols absent from default, present in pci-program"
 else
-  echo "VERDICT: C-10.1 FAIL"
+  echo "VERDICT: C-10.1/C-11 FAIL"
 fi
 exit "$fail"
