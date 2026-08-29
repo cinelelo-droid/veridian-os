@@ -15,3 +15,6 @@
 
 pub mod wire;
 pub mod state;
+
+#[cfg(test)]
+mod fuzz_harness;
