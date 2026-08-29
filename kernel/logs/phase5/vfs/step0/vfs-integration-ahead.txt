@@ -1,0 +1,44 @@
+7d459be docs(vfs): close VFS-1D canonical crate evidence
+a7da5b5 feat(vfs): complete canonical VFS crate with in-process transport
+f2c7e7b docs(vfs): bind VFS-1C matrix to exact commits
+fde527d docs(vfs): close VFS-1C server-client evidence
+5077710 feat(vfs): import canonical VFS server and client core
+90c3523 docs(vfs): reconcile VFS-1B matrix and shell exception evidence
+2253f70 docs(vfs): close VFS-1B exact state evidence
+3418406 feat(vfs): import bounded VFS state substrate
+f560b7a docs(vfs): close VFS-1A exact import evidence
+9812fd3 feat(vfs): import staged canonical VFS foundation
+60e1376 docs(vfs): close V0 evidence and full target regression gate
+ad7a791 docs(vfs): correct crate-private consumer total to 117 (7+28+56+26)
+afd20f7 docs(vfs): lock canonical crate boundary and VFS-1A target gate
+84d3340 docs(vfs): close final source provenance and VFS-1A feasibility
+bf3a24e docs(vfs): reconcile final Stage 7G.R1 source and VFS-1 gate
+47b1a7d docs(vfs): audit Stage 7G.R1 integration readiness
+7f9bbbd docs(validation): finalize V3A authoritative blocked checkpoint
+a7de76b docs(validation): close V3A blocked readiness evidence
+8e15f5a docs(validation): reconcile V3A readiness evidence
+6385b84 docs(validation): audit V3 Plane-B readiness
+bece5be docs(validation): close V2C matrix and package exactness
+bf3d74f docs(validation): reconcile V2C target matrix and package
+e9ad6a3 docs(validation): close V2C clean-room and V2
+b87943f docs(validation): record V2C trace evidence
+481accc feat(validation): import canonical trace
+0abc8ba docs(validation): close V2B clean-room evidence
+b2028ec docs(validation): record V2B fault-injection evidence
+7e089a5 feat(validation): import canonical fault injection
+bed212b docs(validation): commit V2A clean-room evidence
+9044c5a docs(validation): close V2A deterministic comparison
+6a9ab14 docs(validation): close V2A raw evidence and clean-room
+a6e5d86 docs(validation): record V2A state-machine evidence
+f498a96 feat(validation): import canonical state machine
+ebda265 docs(validation): commit V1 raw evidence and close package
+6a5ee55 docs(validation): close V1 raw evidence and V2 audit policy
+95934bc docs(validation): reconcile V1 evidence and test inventory
+4e22ba2 fix(validation): restore kernel Cargo configuration
+e8b5c93 docs(validation): record V1 exact-import evidence
+2825768 feat(validation): import canonical validation core
+479c635 docs(validation): close V0 decision matrix and exact-import plan
+43e55ed docs(validation): finalize V0 Plane-B and import decisions
+d72e6de docs(validation): close V0 evidence and plan consistency
+0127c9d docs(validation): reconcile V0 contracts and phase plan
+e14bff2 docs(validation): record V0 baseline and integration audit

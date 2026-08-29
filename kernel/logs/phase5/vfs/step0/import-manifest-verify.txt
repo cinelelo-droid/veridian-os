@@ -1,0 +1,20 @@
+OK   crates/veridian-vfs-core/src/inprocess_transport.rs
+OK   crates/veridian-vfs-core/src/lib.rs
+OK   crates/veridian-vfs-core/Cargo.toml
+OK   crates/veridian-vfs-core/examples/sizes.rs
+OK   crates/veridian-vfs-core/src/client.rs
+OK   crates/veridian-vfs-core/src/error.rs
+OK   crates/veridian-vfs-core/src/fd_table.rs
+OK   crates/veridian-vfs-core/src/fs_mock.rs
+OK   crates/veridian-vfs-core/src/ipc.rs
+OK   crates/veridian-vfs-core/src/memory.rs
+OK   crates/veridian-vfs-core/src/mock_transport.rs
+OK   crates/veridian-vfs-core/src/mount.rs
+OK   crates/veridian-vfs-core/src/namespace.rs
+OK   crates/veridian-vfs-core/src/path.rs
+OK   crates/veridian-vfs-core/src/security.rs
+OK   crates/veridian-vfs-core/src/server.rs
+OK   crates/veridian-vfs-core/src/types.rs
+---
+verified=17  failures=0
+exit=0

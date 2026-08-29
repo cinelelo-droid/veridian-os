@@ -1,0 +1,55 @@
+# RECONCILIATION.md — C2-VFS Campaign Ledger
+
+Date: 2026-08-29
+Worktree: `veridian-c2-vfs-wt`
+Branch: `phase5-vfs` (forked from `phase5-reconciled` @ `bfe2b2f`)
+Campaign artifacts root: `kernel/docs/phase5/vfs/` + `kernel/logs/phase5/vfs/`
+
+## 1. Objective
+
+Integrate the VFS prototype as workspace crate `crates/veridian-vfs-core/`
+onto `phase5-reconciled`, reconcile the existing `vfs-integration` branch
+content (`7d459be6`) as the starting point, wire kernel syscall/capability
+surface to expose VFS to userland, and satisfy all campaign gates
+(1169 `#[test]` host-only; WS4-CANON-1 23/23; capability negative tests;
+fuzz harness >=1M/300s 0 crashes; C-6 unchanged except authorized crate entry).
+
+## 2. Inputs (verified pre-port)
+
+| Item | Value |
+|---|---|
+| `phase5-reconciled` HEAD (fork point) | `bfe2b2fdf6348e8d8e1b21070d2c550bedf4182d` |
+| `vfs-integration` HEAD (starting point) | `7d459be6b6fc12d21cf55dab697d3dff1cd805b2` |
+| merge-base(phase5-reconciled, vfs-integration) | `c63927e9c89fafd6459b513454129693ce4eff02` |
+| Sealed sandbox commit | `8babec2548a9662358a0795f1be2ffddafffb9c9` (`phase-4h-complete`) |
+| Sandbox drift +1 commit | `c04034e238a4b1acb800988eaacff9fd91543059` (CODE) |
+| `#[test]` count @ seal | 825 |
+| `#[test]` count @ drift / vfs-integration | 1169 |
+| Cargo.lock SHA-256 (pre-port, == phase5-reconciled) | `e7d0116162460d97e0943e3f30e567c2053d4685a8d3dbac61ec80349b99a5af` |
+| Cargo.lock `veridian-vfs` entries (pre-port) | 0 |
+| IMPORT-MANIFEST.tsv independent verification | 17/17 byte-identical, 0 failures |
+| Existing crates (pre-port) | `microtensor-core`, `microtensor-kv-cache`, `virtio-blk-driver` |
+
+## 3. Step ledger
+
+| Step | Commit | Gates | Evidence |
+|---|---|---|---|
+| 0 | (pending) | drift classified CODE; IMPORT-MANIFEST 17/17 OK | `kernel/logs/phase5/vfs/step0/*`, `kernel/docs/phase5/vfs/SANDBOX-DRIFT-1.md` |
+| 1 | (pending) | (pending) | (pending) |
+| 2 | (pending) | (pending) | (pending) |
+| 3 | (pending) | (pending) | (pending) |
+| 4 | (pending) | (pending) | (pending) |
+| 5 | (pending) | (pending) | (pending) |
+
+## 4. Condition compliance (R1–R13)
+
+To be filled per step. See `PLAN.md` §5 for the binding rules.
+
+## 5. Deviations
+
+(none yet)
+
+## 6. Self-close status
+
+**Did NOT self-close.** No `PHASE5_2_VERIFIED` declared. Final report
+(Step-5) will explicitly request `PHASE5_2_VERIFIED`; architect decides.
