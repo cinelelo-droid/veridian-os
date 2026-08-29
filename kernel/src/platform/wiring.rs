@@ -33,6 +33,18 @@ use crate::platform::adapters::fragment::{AdapterFragmentBuilder, FragmentId};
 #[cfg(feature = "pci-program")]
 use crate::platform::adapters::merge::merge_fragment;
 
+/// Maps an `AdapterError` to `PlatformError` for the adapter-based
+/// `freeze_from_madt` path. `AdapterError::Model(pe)` unwraps to the inner
+/// `PlatformError`; all other adapter-specific errors map to
+/// `InvalidProperty` (the adapter rejected the input — fail-closed).
+#[cfg(feature = "pci-program")]
+fn map_adapter_error(e: crate::platform::adapters::error::AdapterError) -> crate::platform::error::PlatformError {
+    match e {
+        crate::platform::adapters::error::AdapterError::Model(pe) => pe,
+        _ => crate::platform::error::PlatformError::InvalidProperty,
+    }
+}
+
 /// Manifest capacity: 64 MADT CPUs + interrupt domains + slack.
 pub const PHASE2_MAX_NODES: usize = 80;
 /// Relation capacity (MADT wiring is sparse; slack for later phases).
@@ -199,7 +211,8 @@ pub fn freeze_from_madt(topology: &PlatformTopology) -> Result<Phase2PlatformSta
         FragmentId::new(1),
         FirmwareSource::Acpi,
         0,
-    )?;
+    )
+    .map_err(map_adapter_error)?;
 
     let mut cpu_apic_ids = [0u32; 64];
     let mut cpu_enabled = [false; 64];
@@ -242,7 +255,8 @@ pub fn freeze_from_madt(topology: &PlatformTopology) -> Result<Phase2PlatformSta
             is_bsp,
             ArchitectureClass::X86_64,
             provenance,
-        )))?;
+        )))
+        .map_err(map_adapter_error)?;
     }
 
     if bsp_count != 1 {
@@ -261,7 +275,8 @@ pub fn freeze_from_madt(topology: &PlatformTopology) -> Result<Phase2PlatformSta
             supports_active_low: true,
             msi_capable: false,
             provenance: real_madt_provenance(ioapic.id as u64),
-        }))?;
+        }))
+        .map_err(map_adapter_error)?;
         // The broker owns the interrupt controller hardware itself.
         device_tree.register_device(PlatformDevice::new(
             crate::platform::device_tree::DeviceId::platform(0, ioapic.gsi_base as u64),
@@ -271,7 +286,7 @@ pub fn freeze_from_madt(topology: &PlatformTopology) -> Result<Phase2PlatformSta
         ))?;
     }
 
-    let fragment = frag.finalize()?;
+    let fragment = frag.finalize().map_err(map_adapter_error)?;
 
     // --- Merge the fragment into an empty base graph -----------------------
     // The base is an empty finalized graph with GraphId(0); the merged output
@@ -282,7 +297,8 @@ pub fn freeze_from_madt(topology: &PlatformTopology) -> Result<Phase2PlatformSta
         &base,
         &fragment,
         crate::platform::GraphId::new(1),
-    )?;
+    )
+    .map_err(map_adapter_error)?;
     let manifest = CanonicalSnapshot::from_graph(merged.graph())?;
 
     Ok(Phase2PlatformState {
