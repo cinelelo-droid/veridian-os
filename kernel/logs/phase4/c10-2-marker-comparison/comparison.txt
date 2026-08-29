@@ -1,0 +1,33 @@
+=== C-10.2 Default-Profile Marker Equivalence Comparison ===
+Date: 2026-08-29T08:02:37Z
+
+Baselines:
+  smp1: Phase 3 c102/run01.log + Phase 3 matrix/smp1/run01.log
+  smp2: Phase 3 matrix/smp2/run01.log
+  smp4: Phase 3 matrix/smp4/run01.log
+
+=== smp1 comparison ===
+Phase 3 baseline markers: 169
+Phase 4 markers: 169
+PASS: all Phase 3 baseline markers present in Phase 4 smp1
+INFO: no new markers (identical to baseline)
+
+=== smp2 comparison ===
+Phase 3 baseline markers: 174
+Phase 4 markers: 175
+PASS: all Phase 3 baseline markers present in Phase 4 smp2
+INFO: additive markers (OK): 1 new
+  [SYSCALL] SYS_CALL: capability has unexpected type
+
+=== smp4 comparison ===
+Phase 3 baseline markers: 175
+Phase 4 markers: 175
+PASS: all Phase 3 baseline markers present in Phase 4 smp4
+INFO: no new markers (identical to baseline)
+
+=== Key invariant marker check ===
+PASS: smp1 all key invariant markers present
+PASS: smp2 all key invariant markers present
+PASS: smp4 all key invariant markers present
+
+VERDICT: C-10.2 PASS — all Phase 3 baseline markers present, Phase 4 strictly additive
