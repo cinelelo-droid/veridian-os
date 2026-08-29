@@ -6,6 +6,7 @@
 | MULTISCOPE-REDUCTION-1 | 2026-08-17 | hardening-follow-up | **Carried from Phase 3.** Multi-scope reduction fail-closed to first scope remains in effect. Devices in secondary scopes resolve to `DeviceProtection::Blocked` (unprotected-deny). |
 | VIRTIO-RING3-DMA-CONFINEMENT-1 | 2026-08-18 | claim-downgraded-per-EVIDENCE-INTEGRITY-1 | Previously typed `verified-invariant`. Downgraded: the confinement property was proven at host-test level only (`iommu_ring3_dma_*` host mirror tests); no runtime verification existed when the `verified-invariant` type was recorded. Runtime proof is re-established only by the corrective G3 run referenced in PHASE4-EVIDENCE-INTEGRITY-1. |
 | PHASE4-EVIDENCE-INTEGRITY-1 | 2026-08-27 | honesty-correction | Every known false claim of the previous Phase 4 submission is listed under §PHASE4-EVIDENCE-INTEGRITY-1 below. Original commit messages remain untouched (no history surgery); this row plus the corrective commits that follow are the corrections. |
+| INVOCATION-RED-1 | 2026-08-28 | process-note | The initial host-suite red was an invocation/environment error: running from the worktree reused an incompatible build-std/core target. The sealed C-3 invocation was rerun from neutral cwd `/mnt/c/Users/leo1l` with the absolute manifest path and `-- --test-threads=1`; it passed **913/0/20**, versus the sealed 892/0/19 baseline (**+21 passed, +1 ignored**, C-12 accounting delta). Graphify was unavailable in this environment (`graphify: command not found`); no graphify output is used or claimed. |
 
 ## PHASE4-EVIDENCE-INTEGRITY-1 — False-claim register (2026-08-27)
 
@@ -55,6 +56,21 @@ authoritative correction of record.
    5 s walls against `-max_total_time=300` campaigns; no raw campaign logs were committed to
    support either number.
 
-Corrective sequence following this row: R-1 real-proof code set → R-2 canonical matrix →
-R-3 control comparison → R-4 evidence hygiene → R-5 validator/base fixes → R-7 C-11 anchors
-→ R-8 fuzz re-run → fresh reviewer pass verifying runtime evidence against the repo.
+Corrective sequence following this row (commit hashes in full form):
+
+| R-item | Commit | Description |
+|---|---|---|
+| R-1 | `3b3fac773fa56fcee5e675ac958e8d74d26f10e5` | Real ring-3 VirtIO DMA lifecycle proof (code set + G3 boot) |
+| R-2 | `5d36c49af7d001f1b850fd0d44c82b70a132b5e7` | WS4-CANON-1 23/23 GREEN canonical matrix |
+| R-3 | `f55368cec03c24c442368248b543f22e8602b2d3` | C-10.2 default-profile marker equivalence PASS |
+| R-7 | `fab82a7edd98bcb7b993db6ca9b7337d0693b464` | C-11 audit strengthened (both-sided PCI MMIO anchors) |
+| R-8 | `9b12a16c692dbb4991082a78fd39387675004464` | Fuzz campaigns with raw libFuzzer logs (-max_total_time=300) |
+| R-6 | (this commit) | LEDGER-PHASE4.md PHASE4-EVIDENCE-INTEGRITY-1 full claim list |
+| R-4 | pending | Evidence hygiene (.gitignore, MANIFEST full hashes, dead refs) |
+| R-5 | pending | Base correction 017977a→00bc98d + both validators native execution |
+| Reviewer | pending | Fresh reviewer pass verifying runtime evidence against the repo |
+| Submission | pending | SUBMISSION-PHASE4.md → architect review |
+
+Root cause: markers were decoupled from runtime outcomes; the same process
+generated and approved evidence without independent verification. All corrections
+are new commits — no history surgery. Original commit messages preserved.
