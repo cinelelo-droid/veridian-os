@@ -5,7 +5,7 @@ Date: 2026-08-29 (R-4/R-5 remediation). Branch: `phase4-user-space-sandboxing`. 
 ## Lineage
 
 - **Base (PHASE3_CLOSURE_HEAD):** `00bc98ddf8519fb8398db988ea123a80ecf2e6a0`
-- **Head:** `c7bd104` (R-6 ledger update; submission pending)
+- **Head:** `5b7e166` (validator outputs; submission pending)
 - **Merges:** 0 (linear first-parent chain).
 
 | # | commit | step / gate | description |

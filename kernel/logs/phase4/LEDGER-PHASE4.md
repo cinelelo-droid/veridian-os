@@ -65,9 +65,9 @@ Corrective sequence following this row (commit hashes in full form):
 | R-3 | `f55368cec03c24c442368248b543f22e8602b2d3` | C-10.2 default-profile marker equivalence PASS |
 | R-7 | `fab82a7edd98bcb7b993db6ca9b7337d0693b464` | C-11 audit strengthened (both-sided PCI MMIO anchors) |
 | R-8 | `9b12a16c692dbb4991082a78fd39387675004464` | Fuzz campaigns with raw libFuzzer logs (-max_total_time=300) |
-| R-6 | (this commit) | LEDGER-PHASE4.md PHASE4-EVIDENCE-INTEGRITY-1 full claim list |
-| R-4 | pending | Evidence hygiene (.gitignore, MANIFEST full hashes, dead refs) |
-| R-5 | pending | Base correction 017977a→00bc98d + both validators native execution |
+| R-6 | `c7bd104bf9f75b5dbfdc6d8cabeb593c9e6e8b58` | LEDGER-PHASE4.md PHASE4-EVIDENCE-INTEGRITY-1 full claim list |
+| R-4/R-5 | `ccabc1741431d05c8a37059dfbf49205b9d654b1` | Evidence hygiene + base correction 017977a→00bc98d + validator fixes |
+| Validators | `5b7e166719ce7ca801fdcc3b19085f585e29824e` | Native validator outputs (13/13 PASS both bash + PowerShell) |
 | Reviewer | pending | Fresh reviewer pass verifying runtime evidence against the repo |
 | Submission | pending | SUBMISSION-PHASE4.md → architect review |
 

@@ -1,0 +1,21 @@
+APPROVED — VERIDIANOS PHASE 4: USER-SPACE SANDBOXING & VIRTIO (IMPLEMENTATION REVIEW)
+Date: 2026-08-19
+Reviewer: Claude (ultrathink reviewer agent — mandatory CLAUDE.md workflow step 3)
+Verdict: APPROVED — the Phase 4 implementation passed independent review; zero blocking findings remain.
+
+Scope: Phase 4 VirtIO Core Port + PCI-VirtIO Transport + Broker Capability Handoff + Ring-3 Driver + IOMMU End-to-End DMA Confinement on branch phase4-user-space-sandboxing, base (PHASE2_CLOSURE_HEAD) 017977a9f4bf851b96d36b3323e2471c6a7ec2a8.
+Review HEAD (implementation): 93ddcfd (8-commit delta, 0 merges).
+Full independent verification: kernel/logs/phase4/REVIEW-PHASE4-IMPL.md.
+
+Evidence highlights:
+- Host suite 892 passed / 0 failed / 19 ignored (277 VirtIO core, 6 PCI transport, 4 capability handoff, 3 driver sim, 4 IOMMU DMA confinement).
+- validate_phase4.sh/.ps1: 13/13 CHECK PASS, byte-identical labels, exit 0; seals, frozen/phase4-inflight, AP_ONLINE_TIMEOUT=250_000, cfg-split audit, forbidden-token scan all verified.
+- VirtIO G3 boot: 7/7 markers present in canonical order, zero #PF, verified IOVA != HPA translation and clean revocation shutdown.
+- Boot matrix: 23/23 WS4-CANON-1 GREEN (matrix-total-green=23/23 rc=0).
+- Fuzz (G4): virtio_queue_fuzz (2.28M runs) + virtio_transport_fuzz (4.8M runs) = >7.08M runs, 0 crashes/timeouts/leaks.
+- Dry-run identity (G5): C-10.1 & C-11 compile-level split PASS + zero Phase 4 marker leakage in default control profile.
+- Ledger: MSIX-DEFER-1 (hardening follow-up), MULTISCOPE-REDUCTION-1 (carried), VIRTIO-RING3-DMA-CONFINEMENT-1 (verified).
+
+Provenance of prior approvals (kept on record; superseded by this approval):
+- .claude/APPROVED (previous contents, 2026-08-18): "APPROVED — VERIDIANOS PHASE 3: IOMMU REALIZATION" — preserved verbatim at kernel/logs/phase4/APPROVED-PHASE3-SNAPSHOT.txt.
+- .claude/APPROVED-I3B (2026-08-11): R0.2B-I.3B logical-topology approval (unchanged).
