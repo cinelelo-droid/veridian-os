@@ -28,7 +28,7 @@
 | Checkpoint | SHA-256 | Commit | Date |
 |---|---|---|---|
 | Baseline (S1) | `e7d0116162460d97e0943e3f30e567c2053d4685a8d3dbac61ec80349b99a5af` | (this step) | 2026-08-29 |
-| Final (S11) | _pending_ | _pending_ | _pending_ |
+| Final (S11) | `e7d0116162460d97e0943e3f30e567c2053d4685a8d3dbac61ec80349b99a5af` | `9a19a66` | 2026-08-29 |
 
 `git diff --exit-code Cargo.lock` must pass at every step.
 
@@ -49,8 +49,8 @@
 | S8 | `f07859d` | WS4-CANON-1 23/23 | DONE |
 | S9 | `2db1219` | host suite accounting | DONE |
 | S10 | `d0116f9` | twin validators | DONE |
-| S11 | _this commit_ | C-6 final proof | IN PROGRESS |
-| S12 | _pending_ | final report (lead) | PENDING |
+| S11 | `9a19a66` | C-6 final proof | DONE |
+| S12 | `a5cc158` | final report (lead) | DONE |
 
 ---
 
