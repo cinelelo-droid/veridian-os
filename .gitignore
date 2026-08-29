@@ -34,3 +34,10 @@ target-phase3-*/
 target-phase4/
 target-phase4-*/
 target-phase3-*.nm
+# Phase 4 evidence serial logs are tracked (boot matrix + IOMMU/virtio evidence).
+!kernel/logs/phase4/**/*.log
+# Phase 4 matrix run staging (build outputs, not evidence).
+kernel/logs/phase4/matrix/**/build-stage/
+kernel/logs/phase4/matrix/**/esp/
+kernel/logs/phase4/matrix/**/ovmf/
+kernel/logs/phase4/matrix/**/disks/
