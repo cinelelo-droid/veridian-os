@@ -43,8 +43,8 @@
 | S2 | `503390a` | no_std wire | DONE |
 | S3 | `5dc6a92` | no_std core | DONE |
 | S4 | `aff5795` | build default + guest-control | DONE |
-| S5 | _this commit_ | fuzz REPLAY 10 harnesses | IN PROGRESS |
-| S6 | _pending_ | negative fail-closed | PENDING |
+| S5 | `abeb678` | fuzz REPLAY 10 harnesses | DONE |
+| S6 | _this commit_ | negative fail-closed | IN PROGRESS |
 | S7 | _pending_ | kernel harness >=1M/300s | PENDING |
 | S8 | _pending_ | WS4-CANON-1 23/23 | PENDING |
 | S9 | _pending_ | host suite accounting | PENDING |

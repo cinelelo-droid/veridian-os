@@ -1,0 +1,149 @@
+   Compiling cfg-if v1.0.4
+   Compiling libc v0.2.186
+   Compiling version_check v0.9.5
+   Compiling getrandom v0.3.4
+   Compiling typenum v1.20.1
+   Compiling zerocopy v0.8.54
+   Compiling rustix v1.1.4
+   Compiling getrandom v0.4.3
+   Compiling bitflags v2.13.1
+   Compiling linux-raw-sys v0.12.1
+   Compiling autocfg v1.5.1
+   Compiling once_cell v1.21.4
+   Compiling fastrand v2.5.0
+   Compiling guest-control-wire v0.1.0 (/mnt/c/Users/leo1l/veridian-guest-control-proto-sandbox/crates/guest-control-wire)
+   Compiling generic-array v0.14.7
+   Compiling fnv v1.0.7
+   Compiling bit-vec v0.8.0
+   Compiling cpufeatures v0.2.17
+   Compiling quick-error v1.2.3
+   Compiling unarray v0.1.4
+   Compiling num-traits v0.2.19
+   Compiling regex-syntax v0.8.11
+   Compiling bit-set v0.8.0
+   Compiling guest-control-core v0.1.0 (/mnt/c/Users/leo1l/veridian-guest-control-proto-sandbox/crates/guest-control-core)
+   Compiling block-buffer v0.10.4
+   Compiling crypto-common v0.1.7
+   Compiling digest v0.10.7
+   Compiling sha2 v0.10.9
+   Compiling wait-timeout v0.2.1
+   Compiling rand_core v0.9.5
+   Compiling rand v0.9.5
+   Compiling rand_xorshift v0.4.0
+   Compiling tempfile v3.27.0
+   Compiling rusty-fork v0.3.1
+   Compiling ppv-lite86 v0.2.21
+   Compiling rand_chacha v0.9.0
+   Compiling proptest v1.11.0
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8.63s
+     Running unittests src/lib.rs (/home/leo1l/phase5-guestctl-sandbox-tests/debug/build/guest-control-core/23117d774dd60deb/out/guest_control_core-23117d774dd60deb)
+
+running 67 tests
+test tests::component_reconciliation_reports_unknown_and_observed_outcomes ... ok
+test tests::closed_is_terminal_and_requires_a_new_handshake_context ... ok
+test tests::component_registry_has_explicit_start_stop_commit_and_reconciliation ... ok
+test tests::disconnect_after_reset_commit_is_still_indeterminate_until_new_hello ... ok
+test tests::disconnect_during_reset_is_indeterminate_and_cannot_reconnect_normally ... ok
+test tests::duplicate_shutdown_is_checked_before_shutdown_state_gating ... ok
+test tests::event_order_and_advance_order_have_the_same_liveness_decision ... ok
+test tests::first_crash_is_retained_and_new_crash_cannot_replace_it ... ok
+test tests::gcp5_request_namespaces_are_direction_scoped_and_feature_gated ... ok
+test tests::grant_receiver_accepts_unordered_ids_but_allocator_remains_monotonic ... ok
+test tests::grant_rights_are_selected_explicitly_and_completion_requires_commit ... ok
+test tests::coordinators_commit_ledger_and_registry_atomically_for_gcp5_and_gcp6 ... ok
+test tests::guest_tick_is_global_across_health_heartbeat_and_crash_streams ... ok
+test tests::grantee_mirror_preserves_terminality_and_requires_provenance ... ok
+test tests::handshake_is_complete_and_duplicate_hello_is_idempotent_only_when_identical ... ok
+test tests::handshake_rejects_orphan_response_and_renegotiation ... ok
+test tests::health_is_separate_from_liveness_and_crash_is_terminal_per_epoch ... ok
+test tests::heartbeat_sequence_ticks_duplicates_stale_and_reordering_are_deterministic ... ok
+test tests::hello_progress_requires_both_local_and_remote_hello ... ok
+test tests::inactive_effective_status_does_not_promote_retained_health ... ok
+test tests::inbound_completion_requires_commit_and_never_executes_prepared_work ... ok
+test tests::inbound_pre_cancel_tombstone_blocks_target_execution_and_duplicates_cache ... ok
+test tests::inbound_self_cancel_is_rejected_without_mutation ... ok
+test tests::inbound_shutdown_commit_point_rejects_cancel_and_new_requests_after_commit ... ok
+test tests::lifecycle_callbacks_are_explicit_and_epoch_ordered ... ok
+test tests::liveness_uses_logical_thresholds_and_requires_explicit_recovery ... ok
+test tests::malformed_duplicate_and_late_responses_are_rejected_before_retention ... ok
+test tests::outbound_cancel_races_have_separate_cancel_and_target_outcomes ... ok
+test tests::late_revoke_ack_resolves_indeterminate_cleanup_without_restoring_authority ... ok
+test tests::outbound_request_response_duplicates_late_and_orphan_are_deterministic ... ok
+test tests::outbound_capacity_is_exact_and_terminal_slots_are_not_evicted ... ok
+test tests::outbound_timeout_distinguishes_not_sent_attempted_and_unknown_outcomes ... ok
+test tests::pre_cancel_tombstone_conflicts_do_not_become_duplicate_successes ... ok
+test tests::prepare_cancel_covers_each_pre_cancel_delivery_state_and_feature_gate ... ok
+test tests::pre_revoke_tombstones_cancel_arrival_without_exposing_a_terminal_token ... ok
+test tests::reboot_epoch_is_rejected_by_old_context_but_works_in_new_context ... ok
+test tests::precommit_rejection_is_canonical_replayable_and_blocks_commit ... ok
+test tests::reconnect_preserves_sequence_floors_but_new_epoch_resets_streams ... ok
+test tests::reconnect_requires_fresh_hello_and_rejects_stale_or_future_epochs ... ok
+test tests::repeated_advance_does_not_renew_budget_and_tick_change_does ... ok
+test tests::prepared_rejection_and_zero_rights_are_protocol_responses ... ok
+test tests::request_id_allocator_is_monotonic_epoch_scoped_and_bounded ... ok
+test tests::request_ledgers_preserve_same_epoch_records_and_clear_on_new_epoch ... ok
+test tests::reset_has_no_dual_epoch_and_requires_new_hello ... ok
+test tests::request_roles_and_registry_manifest_are_aligned ... ok
+test tests::reset_timeout_fails_closed_and_invalid_transition_is_atomic ... ok
+test tests::response_status_domains_reject_cross_operation_statuses ... ok
+test tests::response_admission_is_lifecycle_safe_and_atomic ... ok
+test tests::revoke_authority_cleanup_and_terminal_failure_are_distinct ... ok
+test tests::same_epoch_reconnect_requires_the_exact_operational_binding ... ok
+test tests::selection_validation_rejects_each_received_binding_boundary ... ok
+test tests::service_pre_cancel_tombstone_checks_kind_and_fingerprint ... ok
+test tests::service_registry_capacity_and_new_epoch_invalidate_ids ... ok
+test tests::service_registry_has_commit_idempotence_cancellation_and_revalidation ... ok
+test tests::shutdown_commit_and_completion_reject_combined_invalid_inputs ... ok
+test tests::shutdown_response_status_domain_and_echo_are_operation_specific ... ok
+test tests::stale_and_identical_duplicate_admissions_consume_budget_but_conflicts_do_not ... ok
+test tests::supervisor_descriptor_allocation_and_pre_send_timeout_are_authoritative ... ok
+test tests::supervisor_disconnect_distinguishes_unsent_and_uncertain_grants ... ok
+test tests::telemetry_requires_operational_guest_events_and_exact_headers ... ok
+test tests::telemetry_same_epoch_resume_uses_the_shared_binding ... ok
+test tests::telemetry_work_is_bounded_per_logical_tick ... ok
+test tests::version_selection_is_highest_common_and_rejects_downgrade_constraints ... ok
+test tests::rights_selection_exercises_registry_policy ... ok
+test tests::allocator_reserve_is_strictly_monotonic ... ok
+test tests::arbitrary_frame_bytes_are_rejected_without_panicking ... ok
+test tests::reconciliation_outcomes_never_restore_rights_after_revoke ... ok
+
+test result: ok. 67 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running unittests src/lib.rs (/home/leo1l/phase5-guestctl-sandbox-tests/debug/build/guest-control-wire/3bc2656161c2ed3d/out/guest_control_wire-3bc2656161c2ed3d)
+
+running 20 tests
+test tests::cancel_request_and_response_roundtrip_as_complete_frames ... ok
+test tests::crash_scope_and_kind_must_describe_the_same_boundary ... ok
+test tests::canonical_registry_matches_wire_constants_and_message_numbers ... ok
+test tests::encode_frame_checks_extension_and_output_boundaries ... ok
+test tests::gcp4_payloads_have_stable_golden_vectors_and_exact_validation ... ok
+test tests::crash_report_is_borrowed_bounded_and_digest_checked ... ok
+test tests::gcp4_payloads_reject_targets_reserved_values_and_truncation ... ok
+test tests::gcp5_payloads_roundtrip_and_service_frames_are_golden ... ok
+test tests::gcp6_resource_payloads_are_fixed_width_bounded_and_roundtrip ... ok
+test tests::golden_header_is_little_endian ... ok
+test tests::header_and_frame_roundtrip ... ok
+test tests::hello_roundtrip_and_golden_fields_are_stable ... ok
+test tests::invalid_hello_values_fail_closed ... ok
+test tests::malformed_lengths_are_rejected_without_panicking ... ok
+test tests::message_kind_flags_are_checked ... ok
+test tests::negotiation_and_reset_payloads_roundtrip ... ok
+test tests::payload_truncation_and_reserved_fields_are_rejected ... ok
+test tests::reserved_bytes_are_rejected ... ok
+test tests::telemetry_payloads_are_bounded_and_golden ... ok
+test tests::unknown_type_requires_extension_flag ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests guest_control_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests guest_control_wire
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
