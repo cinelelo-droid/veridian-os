@@ -39,11 +39,11 @@
 | Step | Commit | Gates | Status |
 |---|---|---|---|
 | S0 | `dc375b9` | none (planning) | DONE |
-| S1 | _this commit_ | C-6 baseline | IN PROGRESS |
-| S2 | _pending_ | no_std wire | PENDING |
-| S3 | _pending_ | no_std core | PENDING |
-| S4 | _pending_ | build default + guest-control | PENDING |
-| S5 | _pending_ | fuzz REPLAY 10 harnesses | PENDING |
+| S1 | `d38527e` | C-6 baseline | DONE |
+| S2 | `503390a` | no_std wire | DONE |
+| S3 | `5dc6a92` | no_std core | DONE |
+| S4 | `aff5795` | build default + guest-control | DONE |
+| S5 | _this commit_ | fuzz REPLAY 10 harnesses | IN PROGRESS |
 | S6 | _pending_ | negative fail-closed | PENDING |
 | S7 | _pending_ | kernel harness >=1M/300s | PENDING |
 | S8 | _pending_ | WS4-CANON-1 23/23 | PENDING |
