@@ -45,8 +45,8 @@
 | S4 | `aff5795` | build default + guest-control | DONE |
 | S5 | `abeb678` | fuzz REPLAY 10 harnesses | DONE |
 | S6 | `4aeaa88` | negative fail-closed | DONE |
-| S7 | _this commit_ | kernel harness >=1M/300s | IN PROGRESS |
-| S8 | _pending_ | WS4-CANON-1 23/23 | PENDING |
+| S7 | `e6afdd3` | kernel harness >=1M/300s | DONE |
+| S8 | _this commit_ | WS4-CANON-1 23/23 | IN PROGRESS |
 | S9 | _pending_ | host suite accounting | PENDING |
 | S10 | _pending_ | twin validators | PENDING |
 | S11 | _pending_ | C-6 final proof | PENDING |
