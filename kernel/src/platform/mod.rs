@@ -95,3 +95,10 @@ pub mod broker;
 // Phase 2 S7: real ACPI/MADT wiring (new code, MERGE-MAP M3/M7).
 #[cfg(feature = "r02b-i1-logical-topology")]
 pub mod wiring;
+
+// Phase 5 C1: platform adapter framework — firmware/discovery adapter boundaries
+// (AdapterFragment -> merge_fragment -> compose_fragments -> PlatformGraphBuilder).
+// Gated behind pci-program per C-11 (PCI symbols absent from default build).
+// See kernel/docs/phase5/platform-adapters/PLAN.md for the gating rationale.
+#[cfg(feature = "pci-program")]
+pub mod adapters;
