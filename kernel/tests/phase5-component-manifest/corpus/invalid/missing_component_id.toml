@@ -1,0 +1,7 @@
+manifest_version = "1.0"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+[entrypoint]
+kind = "native_symbol"
+target = "main"

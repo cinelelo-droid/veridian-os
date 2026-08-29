@@ -1,7 +1,7 @@
 //! Unit tests for the CM-4A declaration model (types crate).
 
 use super::*;
-use super::id::ComponentId;
+use super::super::id::ComponentId;
 
 fn svc(s: &str) -> ServiceId {
     ServiceId::new(s).unwrap()

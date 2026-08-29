@@ -130,8 +130,8 @@ impl SourceManifest {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::entrypoint::{LinuxGuestExecutable, NativeSymbol, SourceEntrypoint};
-    use super::{Architecture, ComponentId, ComponentVersion, ExecutionBackend, ManifestVersion};
+    use super::super::entrypoint::{LinuxGuestExecutable, NativeSymbol, SourceEntrypoint};
+    use super::super::{Architecture, ComponentId, ComponentVersion, ExecutionBackend, ManifestVersion};
 
     fn valid_parts() -> SourceManifestParts {
         SourceManifestParts {

@@ -1,5 +1,5 @@
 use super::*;
-use super::validate_service_dependencies;
+use super::super::validate_service_dependencies;
 use crate::component::types::{
     CapabilityRequestBuildError, ComponentId, ComputeCapabilityRequest, DeviceCapabilityRequest,
     FilesystemCapabilityRequest, NetworkCapabilityRequest, NetworkProtocol, NetworkScope,

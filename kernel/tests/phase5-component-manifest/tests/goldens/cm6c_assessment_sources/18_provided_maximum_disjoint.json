@@ -1,0 +1,33 @@
+{
+  "name": "18_provided_maximum_disjoint",
+  "before": {
+      "component_id": "org.example.cm6c.golden",
+      "component_version": [1, 0, 0, null],
+      "display_name": null,
+      "architecture": "x86_64",
+      "execution_backend": "native",
+      "entrypoint_kind": "native_symbol",
+      "entrypoint_target": "cm6c_entry",
+      "memory": null,
+      "cpu": null,
+      "storage": null,
+      "provided": ["org.example.cm6c.prov.a0", "org.example.cm6c.prov.a1", "org.example.cm6c.prov.a2", "org.example.cm6c.prov.a3", "org.example.cm6c.prov.a4", "org.example.cm6c.prov.a5", "org.example.cm6c.prov.a6", "org.example.cm6c.prov.a7", "org.example.cm6c.prov.a8", "org.example.cm6c.prov.a9", "org.example.cm6c.prov.a10", "org.example.cm6c.prov.a11", "org.example.cm6c.prov.a12", "org.example.cm6c.prov.a13", "org.example.cm6c.prov.a14", "org.example.cm6c.prov.a15"],
+      "required": [],
+      "capabilities": []
+    },
+  "after": {
+      "component_id": "org.example.cm6c.golden",
+      "component_version": [1, 0, 0, null],
+      "display_name": null,
+      "architecture": "x86_64",
+      "execution_backend": "native",
+      "entrypoint_kind": "native_symbol",
+      "entrypoint_target": "cm6c_entry",
+      "memory": null,
+      "cpu": null,
+      "storage": null,
+      "provided": ["org.example.cm6c.prov.b0", "org.example.cm6c.prov.b1", "org.example.cm6c.prov.b2", "org.example.cm6c.prov.b3", "org.example.cm6c.prov.b4", "org.example.cm6c.prov.b5", "org.example.cm6c.prov.b6", "org.example.cm6c.prov.b7", "org.example.cm6c.prov.b8", "org.example.cm6c.prov.b9", "org.example.cm6c.prov.b10", "org.example.cm6c.prov.b11", "org.example.cm6c.prov.b12", "org.example.cm6c.prov.b13", "org.example.cm6c.prov.b14", "org.example.cm6c.prov.b15"],
+      "required": [],
+      "capabilities": []
+    }
+}

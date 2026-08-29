@@ -1,0 +1,27 @@
+manifest_version = "2.0"
+component_id = "org.example.app"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+provided_services = [
+    "org.example.s00",
+    "org.example.s01",
+    "org.example.s02",
+    "org.example.s03",
+    "org.example.s04",
+    "org.example.s05",
+    "org.example.s06",
+    "org.example.s07",
+    "org.example.s08",
+    "org.example.s09",
+    "org.example.s10",
+    "org.example.s11",
+    "org.example.s12",
+    "org.example.s13",
+    "org.example.s14",
+    "org.example.s15",
+]
+required_dependencies = []
+[entrypoint]
+kind = "native_symbol"
+target = "main"

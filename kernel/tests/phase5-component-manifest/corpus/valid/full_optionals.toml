@@ -1,0 +1,14 @@
+# comment
+manifest_version = "1.0"
+component_id = "org.example.full"
+display_name = "Full Example #1"
+component_version = "2.0.0-rc.1"
+architecture = "aarch64"
+execution_backend = "native"
+memory_limit_bytes = 67108864
+cpu_limit_millicores = 500
+storage_limit_bytes = 268435456
+
+[entrypoint]
+kind = "native_symbol"
+target = "AudioServiceMain"

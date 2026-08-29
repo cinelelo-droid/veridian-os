@@ -1,5 +1,5 @@
 use super::*;
-use super::{
+use super::super::{
     Architecture, CapabilityRequest, CapabilityRequestDeclarations, ComponentId, ComponentVersion,
     ComputeAccess, ComputeCapabilityRequest, ExecutionBackend, FilesystemAccess,
     FilesystemCapabilityRequest, FilesystemScope, ManifestVersion, NativeSymbol, OptionalLimit,
@@ -19,8 +19,8 @@ fn base(version: ManifestVersion) -> SourceManifestV3Parts {
         cpu_limit: OptionalLimit::Unspecified,
         storage_limit: OptionalLimit::Unspecified,
         service_dependencies: ServiceDependencyDeclarations::new(
-            super::ProvidedServiceDeclarations::try_from_slice(&[]).unwrap(),
-            super::RequiredDependencyDeclarations::try_from_slice(&[]).unwrap(),
+            super::super::ProvidedServiceDeclarations::try_from_slice(&[]).unwrap(),
+            super::super::RequiredDependencyDeclarations::try_from_slice(&[]).unwrap(),
         ),
         capability_requests: CapabilityRequestDeclarations::try_from_slice(&[]).unwrap(),
     }
@@ -44,13 +44,13 @@ fn minimal_and_full_v3_are_structural_only() {
     let mut parts = base(ManifestVersion::new(3, 0).unwrap());
     parts.capability_requests = CapabilityRequestDeclarations::try_from_slice(&[
         request,
-        CapabilityRequest::Service(super::ServiceCapabilityRequest::new(
+        CapabilityRequest::Service(super::super::ServiceCapabilityRequest::new(
             service,
             ServiceOperation::Invoke,
         )),
         request,
         CapabilityRequest::Compute(ComputeCapabilityRequest::new(
-            super::AcceleratorClass::Gpu,
+            super::super::AcceleratorClass::Gpu,
             ComputeAccess::Shared,
         )),
     ])

@@ -1,0 +1,43 @@
+manifest_version = "2.0"
+component_id = "org.example.app"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+provided_services = []
+required_dependencies = [
+    "service:org.example.r00",
+    "service:org.example.r01",
+    "service:org.example.r02",
+    "service:org.example.r03",
+    "service:org.example.r04",
+    "service:org.example.r05",
+    "service:org.example.r06",
+    "service:org.example.r07",
+    "service:org.example.r08",
+    "service:org.example.r09",
+    "service:org.example.r10",
+    "service:org.example.r11",
+    "service:org.example.r12",
+    "service:org.example.r13",
+    "service:org.example.r14",
+    "service:org.example.r15",
+    "service:org.example.r16",
+    "service:org.example.r17",
+    "service:org.example.r18",
+    "service:org.example.r19",
+    "service:org.example.r20",
+    "service:org.example.r21",
+    "service:org.example.r22",
+    "service:org.example.r23",
+    "service:org.example.r24",
+    "service:org.example.r25",
+    "service:org.example.r26",
+    "service:org.example.r27",
+    "service:org.example.r28",
+    "service:org.example.r29",
+    "service:org.example.r30",
+    "service:org.example.r31",
+]
+[entrypoint]
+kind = "native_symbol"
+target = "main"

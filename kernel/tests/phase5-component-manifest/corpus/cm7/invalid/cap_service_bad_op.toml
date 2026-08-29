@@ -1,0 +1,9 @@
+manifest_version = "3.0"
+component_id = "org.example.cm7.invalid"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+capability_requests = ["service:org.example.x:destroy"]
+[entrypoint]
+kind = "native_symbol"
+target = "cm7_entry"

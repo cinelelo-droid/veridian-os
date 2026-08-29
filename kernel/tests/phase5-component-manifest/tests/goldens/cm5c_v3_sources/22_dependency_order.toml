@@ -1,0 +1,17 @@
+manifest_version = "3.0"
+component_id = "org.example.cm5c.case-22-dependency-order"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+provided_services = [
+    "org.example.service.zeta",
+    "org.example.service.alpha",
+]
+required_dependencies = [
+    "component:org.example.component.zeta",
+    "service:org.example.service.zeta",
+    "service:org.example.service.alpha",
+]
+[entrypoint]
+kind = "native_symbol"
+target = "main"

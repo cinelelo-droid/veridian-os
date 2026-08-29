@@ -1,12 +1,12 @@
 //! Unit tests for the Schema V2 source model (CM-4B).
 
 use super::*;
-use super::entrypoint::{LinuxGuestExecutable, NativeSymbol};
-use super::service_dependency::{
+use super::super::entrypoint::{LinuxGuestExecutable, NativeSymbol};
+use super::super::service_dependency::{
     ProvidedServiceDeclarations, RequiredDependencyDeclarations, ServiceDependencyBuildError,
     MAX_PROVIDED_SERVICES, MAX_REQUIRED_DEPENDENCIES,
 };
-use super::{DependencyId, ServiceId, MAX_ID_LEN};
+use super::super::{DependencyId, ServiceId, MAX_ID_LEN};
 
 fn svc(s: &str) -> ServiceId {
     ServiceId::new(s).unwrap()

@@ -1,0 +1,8 @@
+manifest_version = "3.0"
+component_id = "org.example.cm7.invalid"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+[entrypoint]
+kind = "linux_executable"
+target = "/usr/bin/cm7"

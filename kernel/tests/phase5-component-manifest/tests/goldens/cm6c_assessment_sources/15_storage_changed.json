@@ -1,0 +1,33 @@
+{
+  "name": "15_storage_changed",
+  "before": {
+      "component_id": "org.example.cm6c.golden",
+      "component_version": [1, 0, 0, null],
+      "display_name": null,
+      "architecture": "x86_64",
+      "execution_backend": "native",
+      "entrypoint_kind": "native_symbol",
+      "entrypoint_target": "cm6c_entry",
+      "memory": null,
+      "cpu": null,
+      "storage": 4096,
+      "provided": [],
+      "required": [],
+      "capabilities": []
+    },
+  "after": {
+      "component_id": "org.example.cm6c.golden",
+      "component_version": [1, 0, 0, null],
+      "display_name": null,
+      "architecture": "x86_64",
+      "execution_backend": "native",
+      "entrypoint_kind": "native_symbol",
+      "entrypoint_target": "cm6c_entry",
+      "memory": null,
+      "cpu": null,
+      "storage": 8192,
+      "provided": [],
+      "required": [],
+      "capabilities": []
+    }
+}

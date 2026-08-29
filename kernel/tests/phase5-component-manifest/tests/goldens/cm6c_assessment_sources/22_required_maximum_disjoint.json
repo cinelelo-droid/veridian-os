@@ -1,0 +1,33 @@
+{
+  "name": "22_required_maximum_disjoint",
+  "before": {
+      "component_id": "org.example.cm6c.golden",
+      "component_version": [1, 0, 0, null],
+      "display_name": null,
+      "architecture": "x86_64",
+      "execution_backend": "native",
+      "entrypoint_kind": "native_symbol",
+      "entrypoint_target": "cm6c_entry",
+      "memory": null,
+      "cpu": null,
+      "storage": null,
+      "provided": [],
+      "required": [["service", "org.example.cm6c.req.a0"], ["service", "org.example.cm6c.req.a1"], ["service", "org.example.cm6c.req.a2"], ["service", "org.example.cm6c.req.a3"], ["service", "org.example.cm6c.req.a4"], ["service", "org.example.cm6c.req.a5"], ["service", "org.example.cm6c.req.a6"], ["service", "org.example.cm6c.req.a7"], ["service", "org.example.cm6c.req.a8"], ["service", "org.example.cm6c.req.a9"], ["service", "org.example.cm6c.req.a10"], ["service", "org.example.cm6c.req.a11"], ["service", "org.example.cm6c.req.a12"], ["service", "org.example.cm6c.req.a13"], ["service", "org.example.cm6c.req.a14"], ["service", "org.example.cm6c.req.a15"], ["component", "org.example.cm6c.req.a16"], ["component", "org.example.cm6c.req.a17"], ["component", "org.example.cm6c.req.a18"], ["component", "org.example.cm6c.req.a19"], ["component", "org.example.cm6c.req.a20"], ["component", "org.example.cm6c.req.a21"], ["component", "org.example.cm6c.req.a22"], ["component", "org.example.cm6c.req.a23"], ["component", "org.example.cm6c.req.a24"], ["component", "org.example.cm6c.req.a25"], ["component", "org.example.cm6c.req.a26"], ["component", "org.example.cm6c.req.a27"], ["component", "org.example.cm6c.req.a28"], ["component", "org.example.cm6c.req.a29"], ["component", "org.example.cm6c.req.a30"], ["component", "org.example.cm6c.req.a31"]],
+      "capabilities": []
+    },
+  "after": {
+      "component_id": "org.example.cm6c.golden",
+      "component_version": [1, 0, 0, null],
+      "display_name": null,
+      "architecture": "x86_64",
+      "execution_backend": "native",
+      "entrypoint_kind": "native_symbol",
+      "entrypoint_target": "cm6c_entry",
+      "memory": null,
+      "cpu": null,
+      "storage": null,
+      "provided": [],
+      "required": [["service", "org.example.cm6c.req.b0"], ["service", "org.example.cm6c.req.b1"], ["service", "org.example.cm6c.req.b2"], ["service", "org.example.cm6c.req.b3"], ["service", "org.example.cm6c.req.b4"], ["service", "org.example.cm6c.req.b5"], ["service", "org.example.cm6c.req.b6"], ["service", "org.example.cm6c.req.b7"], ["service", "org.example.cm6c.req.b8"], ["service", "org.example.cm6c.req.b9"], ["service", "org.example.cm6c.req.b10"], ["service", "org.example.cm6c.req.b11"], ["service", "org.example.cm6c.req.b12"], ["service", "org.example.cm6c.req.b13"], ["service", "org.example.cm6c.req.b14"], ["service", "org.example.cm6c.req.b15"], ["component", "org.example.cm6c.req.b16"], ["component", "org.example.cm6c.req.b17"], ["component", "org.example.cm6c.req.b18"], ["component", "org.example.cm6c.req.b19"], ["component", "org.example.cm6c.req.b20"], ["component", "org.example.cm6c.req.b21"], ["component", "org.example.cm6c.req.b22"], ["component", "org.example.cm6c.req.b23"], ["component", "org.example.cm6c.req.b24"], ["component", "org.example.cm6c.req.b25"], ["component", "org.example.cm6c.req.b26"], ["component", "org.example.cm6c.req.b27"], ["component", "org.example.cm6c.req.b28"], ["component", "org.example.cm6c.req.b29"], ["component", "org.example.cm6c.req.b30"], ["component", "org.example.cm6c.req.b31"]],
+      "capabilities": []
+    }
+}

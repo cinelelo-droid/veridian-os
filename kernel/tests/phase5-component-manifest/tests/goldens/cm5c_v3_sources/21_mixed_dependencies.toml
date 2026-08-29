@@ -1,0 +1,16 @@
+manifest_version = "3.0"
+component_id = "org.example.cm5c.case-21-mixed-dependencies"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+provided_services = [
+    "org.example.service.zeta",
+    "org.example.service.alpha",
+]
+required_dependencies = [
+    "component:org.example.component.alpha",
+    "service:org.example.service.beta",
+]
+[entrypoint]
+kind = "native_symbol"
+target = "main"

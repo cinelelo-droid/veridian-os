@@ -1,5 +1,5 @@
 use super::*;
-use super::ServiceId;
+use super::super::ServiceId;
 
 fn service(value: &str) -> ServiceId {
     ServiceId::new(value).unwrap()

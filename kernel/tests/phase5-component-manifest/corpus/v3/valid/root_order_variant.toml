@@ -1,0 +1,13 @@
+manifest_version = "3.0"
+component_id = "org.example.rootorder"
+component_version = "1.0.0"
+architecture = "x86_64"
+capability_requests = ["compute:gpu:shared"]
+display_name = "Root order"
+storage_limit_bytes = 1
+execution_backend = "native"
+memory_limit_bytes = 2
+cpu_limit_millicores = 3
+[entrypoint]
+target = "main"
+kind = "native_symbol"

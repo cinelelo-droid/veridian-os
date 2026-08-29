@@ -65,7 +65,7 @@ impl ExecutionBackend {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use super::ComponentId;
+    use super::super::ComponentId;
 
     #[test]
     fn known_backends() {
