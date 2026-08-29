@@ -1,0 +1,33 @@
+[package]
+name = "phase5-fuzz-harness"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.13"
+arbitrary = "=1.4.2"
+phase5-fuzz = { path = ".." }
+
+[workspace]
+
+[[bin]]
+name = "acpi_rsdp_fuzz"
+path = "fuzz_targets/acpi_rsdp_fuzz.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "dtb_envelope_fuzz"
+path = "fuzz_targets/dtb_envelope_fuzz.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "pci_config_fuzz"
+path = "fuzz_targets/pci_config_fuzz.rs"
+test = false
+doc = false

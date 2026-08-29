@@ -129,3 +129,5 @@ mod semantic_reconciliation;
 mod semantic_source_objects;
 #[path = "../../tests_src/golden_vector_g3.rs"]
 mod golden_vector_g3;
+#[path = "../../tests_src/fail_closed_negatives.rs"]
+mod fail_closed_negatives;
