@@ -1,0 +1,53 @@
+CHECK-1a /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/src/iommu/intel_vtd.rs (only discover_units non-gated): PASS
+CHECK-1b /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/src/iommu/intel_vtd.rs (discover_units is read-only): PASS
+CHECK-1a /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/src/iommu/amd_vi.rs (only discover_units non-gated): PASS
+CHECK-1b /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/src/iommu/amd_vi.rs (discover_units is read-only): PASS
+CHECK-1c iommu/domain.rs is free of MMIO accessors: PASS
+CHECK-1c iommu/fault.rs is free of MMIO accessors: PASS
+CHECK-1c iommu/tables.rs is free of MMIO accessors: PASS
+CHECK-1c iommu/amd_encoding.rs is free of MMIO accessors: PASS
+CHECK-1d virtio core/queue/device is free of MMIO accessors: PASS
+CHECK-2 build: building default + iommu-program profiles...
+CHECK-2 absent-from-default veridian_kernel::iommu::program (default=0 program=1): PASS
+CHECK-2 absent-from-default veridian_kernel::iommu::intel_vtd::program_blocked_unit (default=0 program=1): PASS
+CHECK-2 absent-from-default veridian_kernel::iommu::amd_vi::program_blocked_unit (default=0 program=1): PASS
+CHECK-2 absent-from-default veridian_kernel::iommu::intel_vtd::VtdRegs>::write32 (default=0 program=1): PASS
+CHECK-2 absent-from-default veridian_kernel::iommu::intel_vtd::VtdRegs>::write64 (default=0 program=1): PASS
+CHECK-2 absent-from-default veridian_kernel::iommu::intel_vtd::VtdRegs>::read32 (default=0 program=1): PASS
+CHECK-2 absent-from-default veridian_kernel::iommu::intel_vtd::VtdRegs>::read64 (default=0 program=1): PASS
+CHECK-2 absent-from-default veridian_kernel::iommu::intel_vtd::write_blocked_root_table (default=0 program=1): PASS
+CHECK-2 absent-from-default veridian_kernel::iommu::intel_vtd::write_root_entry (default=0 program=1): PASS
+CHECK-2 absent-from-default veridian_kernel::iommu::intel_vtd::context_global_invalidate (default=0 program=1): PASS
+CHECK-2 absent-from-default veridian_kernel::iommu::intel_vtd::iotlb_global_invalidate (default=0 program=1): PASS
+CHECK-2 absent-from-default veridian_kernel::iommu::intel_vtd::clear_faults (default=0 program=1): PASS
+CHECK-2 absent-from-default veridian_kernel::iommu::intel_vtd::poll_status32 (default=0 program=1): PASS
+CHECK-2 absent-from-default veridian_kernel::iommu::intel_vtd::poll_status64 (default=0 program=1): PASS
+CHECK-2 absent-from-default veridian_kernel::iommu::amd_vi::AmdRegs>::write32 (default=0 program=0): PASS
+CHECK-2 absent-from-default veridian_kernel::iommu::amd_vi::AmdRegs>::write64 (default=0 program=1): PASS
+CHECK-2 absent-from-default veridian_kernel::virtio::transport::mmio::write_bar8 (default=0 program=0): PASS
+CHECK-2 absent-from-default veridian_kernel::virtio::transport::mmio::write_bar16 (default=0 program=0): PASS
+CHECK-2 absent-from-default veridian_kernel::virtio::transport::mmio::write_bar32 (default=0 program=0): PASS
+CHECK-2 absent-from-default veridian_kernel::virtio::transport::mmio::write_bar64 (default=0 program=0): PASS
+CHECK-2 absent-from-default veridian_kernel::virtio::transport::mmio::read_bar8 (default=0 program=0): PASS
+CHECK-2 absent-from-default veridian_kernel::virtio::transport::mmio::read_bar16 (default=0 program=0): PASS
+CHECK-2 absent-from-default veridian_kernel::virtio::transport::mmio::read_bar32 (default=0 program=0): PASS
+CHECK-2 absent-from-default veridian_kernel::virtio::transport::mmio::read_bar64 (default=0 program=0): PASS
+CHECK-2 absent-from-default veridian_kernel::virtio::transport::mmio::setup_queue (default=0 program=0): PASS
+CHECK-2 absent-from-default veridian_kernel::virtio::transport::mmio::notify_queue (default=0 program=0): PASS
+CHECK-2 absent-from-default veridian_kernel::virtio::transport::mmio::read_isr_status (default=0 program=0): PASS
+CHECK-2 present-in-program veridian_kernel::iommu::program (program=1): PASS
+CHECK-2 present-in-program veridian_kernel::iommu::intel_vtd::program_blocked_unit (program=1): PASS
+CHECK-2 present-in-program veridian_kernel::iommu::amd_vi::program_blocked_unit (program=1): PASS
+CHECK-2 present-in-program veridian_kernel::iommu::intel_vtd::VtdRegs>::write32 (program=1): PASS
+CHECK-2 present-in-program veridian_kernel::iommu::intel_vtd::VtdRegs>::write64 (program=1): PASS
+CHECK-2b build: building pci-program profile...
+CHECK-2b present-in-pci-program veridian_kernel::virtio::transport::mmio::write_bar32 (pci=1): PASS
+CHECK-2b present-in-pci-program veridian_kernel::virtio::transport::mmio::read_bar32 (pci=1): PASS
+CHECK-2b present-in-pci-program veridian_kernel::virtio::transport::mmio::setup_queue (pci=1): PASS
+CHECK-2b present-in-pci-program veridian_kernel::virtio::transport::mmio::notify_queue (pci=1): PASS
+CHECK-3 dry-run map_iova default-gated (cfg(not(iommu-program))): PASS
+CHECK-3 dry-run unmap_iova default-gated (cfg(not(iommu-program))): PASS
+CHECK-3 dry-run flush_iotlb default-gated (cfg(not(iommu-program))): PASS
+
+VERDICT: C-10.1 PASS — default profile contains no iommu-program code paths
+VERDICT: C-11 PASS — PCI MMIO symbols absent from default, present in pci-program

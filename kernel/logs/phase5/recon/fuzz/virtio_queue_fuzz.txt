@@ -1,0 +1,23 @@
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 3304090926
+INFO: Loaded 1 modules   (28199 inline 8-bit counters): 28199 [0x5a660e07dfa0, 0x5a660e084dc7), 
+INFO: Loaded 1 PC tables (28199 PCs): 28199 [0x5a660e084dc8,0x5a660e0f3038), 
+INFO:       55 files found in /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/fuzz/corpus/virtio_queue_fuzz
+INFO: -max_len is not provided; libFuzzer will not generate inputs larger than 4096 bytes
+INFO: seed corpus: files: 55 min: 1b max: 128b total: 4169b rss: 34Mb
+#56	INITED cov: 75 ft: 76 corp: 25/1681b exec/s: 0 rss: 35Mb
+#1048576	pulse  cov: 75 ft: 76 corp: 25/1681b lim: 4096 exec/s: 349525 rss: 228Mb
+#1248300	REDUCE cov: 75 ft: 76 corp: 25/1665b lim: 4096 exec/s: 416100 rss: 264Mb L: 96/128 MS: 4 ChangeByte-InsertRepeatedBytes-EraseBytes-CrossOver-
+#2097152	pulse  cov: 75 ft: 76 corp: 25/1665b lim: 4096 exec/s: 419430 rss: 419Mb
+#4194304	pulse  cov: 75 ft: 76 corp: 25/1665b lim: 4096 exec/s: 419430 rss: 470Mb
+#8388608	pulse  cov: 75 ft: 76 corp: 25/1665b lim: 4096 exec/s: 441505 rss: 471Mb
+#16777216	pulse  cov: 75 ft: 76 corp: 25/1665b lim: 4096 exec/s: 441505 rss: 471Mb
+#20700806	REDUCE cov: 75 ft: 76 corp: 25/1652b lim: 4096 exec/s: 450017 rss: 471Mb L: 67/128 MS: 5 ShuffleBytes-ChangeASCIIInt-ChangeBinInt-InsertRepeatedBytes-EraseBytes-
+#20747127	REDUCE cov: 75 ft: 76 corp: 25/1649b lim: 4096 exec/s: 451024 rss: 471Mb L: 64/128 MS: 1 EraseBytes-
+#27163708	DONE   cov: 75 ft: 76 corp: 25/1649b lim: 4096 exec/s: 445306 rss: 473Mb
+Done 27163708 runs in 61 second(s)
+stat::number_of_executed_units: 27163708
+stat::average_exec_per_sec:     445306
+stat::new_units_added:          3
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              473

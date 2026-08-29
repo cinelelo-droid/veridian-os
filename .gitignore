@@ -42,3 +42,5 @@ kernel/logs/phase4/matrix/**/build-stage/
 kernel/logs/phase4/matrix/**/esp/
 kernel/logs/phase4/matrix/**/ovmf/
 kernel/logs/phase4/matrix/**/disks/
+target-phase5/
+kernel/tests/phase4-fuzz/fuzz/corpus/

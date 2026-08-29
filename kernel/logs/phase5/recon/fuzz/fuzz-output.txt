@@ -1,0 +1,272 @@
+== building virtio_queue_fuzz ==
+   Compiling compiler_builtins v0.1.160 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
+   Compiling core v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+   Compiling libc v0.2.189
+   Compiling object v0.39.1
+   Compiling std v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/std)
+   Compiling find-msvc-tools v0.1.11
+   Compiling shlex v2.0.1
+   Compiling heapless v0.8.0
+   Compiling jobserver v0.1.35
+   Compiling cc v1.4.3
+   Compiling libfuzzer-sys v0.4.13
+   Compiling rustc-std-workspace-core v1.99.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/rustc-std-workspace-core)
+   Compiling alloc v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
+   Compiling memchr v2.8.3
+   Compiling adler2 v2.0.1
+   Compiling rustc-demangle v0.1.28
+   Compiling cfg-if v1.0.4
+   Compiling panic_abort v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/panic_abort)
+   Compiling rustc-literal-escaper v0.0.8
+   Compiling unwind v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/unwind)
+   Compiling rustc-std-workspace-alloc v1.99.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/rustc-std-workspace-alloc)
+   Compiling panic_unwind v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/panic_unwind)
+   Compiling gimli v0.34.0
+   Compiling std_detect v0.1.5 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/std_detect)
+   Compiling hashbrown v0.17.1
+   Compiling miniz_oxide v0.9.1
+   Compiling addr2line v0.27.1
+   Compiling proc_macro v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/proc_macro)
+   Compiling scopeguard v1.2.0
+   Compiling byteorder v1.5.0
+   Compiling stable_deref_trait v1.2.1
+   Compiling arbitrary v1.4.2
+   Compiling lock_api v0.4.14
+   Compiling hash32 v0.3.1
+   Compiling spin v0.9.9
+   Compiling phase4-fuzz v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz)
+error[E0432]: unresolved import `veridian_shared`
+  --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/boot_selftest.rs:20:5
+   |
+20 | use veridian_shared::g3_contract;
+   |     ^^^^^^^^^^^^^^^ use of unresolved module or unlinked crate `veridian_shared`
+   |
+   = help: if you wanted to use a crate named `veridian_shared`, use `cargo add veridian_shared` to add it to your `Cargo.toml`
+
+warning: unexpected `cfg` condition value: `pci-program`
+  --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/boot_selftest.rs:15:7
+   |
+15 | #[cfg(feature = "pci-program")]
+   |       ^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+   |
+   = note: no expected values for `feature`
+   = help: consider adding `pci-program` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+   = note: `#[warn(unexpected_cfgs)]` on by default
+
+warning: unexpected `cfg` condition value: `pci-program`
+  --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/boot_selftest.rs:17:7
+   |
+17 | #[cfg(feature = "pci-program")]
+   |       ^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+   |
+   = note: no expected values for `feature`
+   = help: consider adding `pci-program` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `pci-program`
+  --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/boot_selftest.rs:27:11
+   |
+27 | #[cfg(all(feature = "pci-program", feature = "iommu-program"))]
+   |           ^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+   |
+   = note: no expected values for `feature`
+   = help: consider adding `pci-program` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+  --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/boot_selftest.rs:27:36
+   |
+27 | #[cfg(all(feature = "pci-program", feature = "iommu-program"))]
+   |                                    ^^^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+   |
+   = note: no expected values for `feature`
+   = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `pci-program`
+   --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/boot_selftest.rs:220:7
+    |
+220 | #[cfg(feature = "pci-program")]
+    |       ^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+    |
+    = note: no expected values for `feature`
+    = help: consider adding `pci-program` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+   --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/boot_selftest.rs:250:7
+    |
+250 | #[cfg(feature = "iommu-program")]
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+    |
+    = note: no expected values for `feature`
+    = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `alloc`
+  --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/core/mod.rs:97:11
+   |
+97 |     !cfg!(feature = "alloc")
+   |           ^^^^^^^^^^^^^^^^^ help: remove the condition
+   |
+   = note: no expected values for `feature`
+   = help: consider adding `alloc` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+  --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/handoff.rs:21:7
+   |
+21 | #[cfg(feature = "iommu-program")]
+   |       ^^^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+   |
+   = note: no expected values for `feature`
+   = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+   --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/handoff.rs:156:7
+    |
+156 | #[cfg(feature = "iommu-program")]
+    |       ^^^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+    |
+    = note: no expected values for `feature`
+    = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+  --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/handoff.rs:50:11
+   |
+50 |     #[cfg(feature = "iommu-program")]
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+   |
+   = note: no expected values for `feature`
+   = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+  --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/handoff.rs:57:15
+   |
+57 |     #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
+   |               ^^^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+   |
+   = note: no expected values for `feature`
+   = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `pci-program`
+  --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/handoff.rs:57:42
+   |
+57 |     #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
+   |                                          ^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+   |
+   = note: no expected values for `feature`
+   = help: consider adding `pci-program` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+  --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/handoff.rs:76:19
+   |
+76 |             #[cfg(feature = "iommu-program")]
+   |                   ^^^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+   |
+   = note: no expected values for `feature`
+   = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+  --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/handoff.rs:80:23
+   |
+80 |             #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
+   |                       ^^^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+   |
+   = note: no expected values for `feature`
+   = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `pci-program`
+  --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/handoff.rs:80:50
+   |
+80 |             #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
+   |                                                  ^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+   |
+   = note: no expected values for `feature`
+   = help: consider adding `pci-program` as a feature in `Cargo.toml`
+   = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+   --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/handoff.rs:255:11
+    |
+255 |     #[cfg(feature = "iommu-program")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+    |
+    = note: no expected values for `feature`
+    = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+   --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/handoff.rs:275:15
+    |
+275 |     #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
+    |               ^^^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+    |
+    = note: no expected values for `feature`
+    = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `pci-program`
+   --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/handoff.rs:275:42
+    |
+275 |     #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
+    |                                          ^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+    |
+    = note: no expected values for `feature`
+    = help: consider adding `pci-program` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `iommu-program`
+   --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/handoff.rs:307:19
+    |
+307 |     #[cfg(not(all(feature = "iommu-program", feature = "pci-program")))]
+    |                   ^^^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+    |
+    = note: no expected values for `feature`
+    = help: consider adding `iommu-program` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `pci-program`
+   --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/handoff.rs:307:46
+    |
+307 |     #[cfg(not(all(feature = "iommu-program", feature = "pci-program")))]
+    |                                              ^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+    |
+    = note: no expected values for `feature`
+    = help: consider adding `pci-program` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `pci-program`
+   --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/handoff.rs:325:11
+    |
+325 |     #[cfg(feature = "pci-program")]
+    |           ^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+    |
+    = note: no expected values for `feature`
+    = help: consider adding `pci-program` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+warning: unexpected `cfg` condition value: `pci-program`
+   --> /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/src/../../../src/virtio/transport.rs:211:7
+    |
+211 | #[cfg(feature = "pci-program")]
+    |       ^^^^^^^^^^^^^^^^^^^^^^^ help: remove the condition
+    |
+    = note: no expected values for `feature`
+    = help: consider adding `pci-program` as a feature in `Cargo.toml`
+    = note: see <https://doc.rust-lang.org/nightly/rustc/check-cfg/cargo-specifics.html> for more information about checking conditional configuration
+
+For more information about this error, try `rustc --explain E0432`.
+warning: `phase4-fuzz` (lib) generated 22 warnings
+error: could not compile `phase4-fuzz` (lib) due to 1 previous error; 22 warnings emitted
+warning: build failed, waiting for other jobs to finish...
+== fuzz virtio_queue_fuzz (max 60s) ==
+tools/fuzz-phase4.sh: line 42: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/target-phase4-fuzz/x86_64-unknown-linux-gnu/release/virtio_queue_fuzz: No such file or directory

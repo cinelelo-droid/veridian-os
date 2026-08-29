@@ -1,0 +1,20 @@
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 106712333
+INFO: Loaded 1 modules   (28082 inline 8-bit counters): 28082 [0x58d05890ff20, 0x58d058916cd2), 
+INFO: Loaded 1 PC tables (28082 PCs): 28082 [0x58d058916cd8,0x58d0589847f8), 
+INFO:       35 files found in /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-r0-recon-wt/kernel/tests/phase4-fuzz/fuzz/corpus/virtio_transport_fuzz
+INFO: -max_len is not provided; libFuzzer will not generate inputs larger than 4096 bytes
+INFO: seed corpus: files: 35 min: 1b max: 257b total: 2883b rss: 34Mb
+#36	INITED cov: 24 ft: 36 corp: 13/867b exec/s: 0 rss: 35Mb
+#1048576	pulse  cov: 24 ft: 36 corp: 13/867b lim: 4096 exec/s: 524288 rss: 222Mb
+#2097152	pulse  cov: 24 ft: 36 corp: 13/867b lim: 4096 exec/s: 524288 rss: 408Mb
+#4194304	pulse  cov: 24 ft: 36 corp: 13/867b lim: 4096 exec/s: 524288 rss: 473Mb
+#8388608	pulse  cov: 24 ft: 36 corp: 13/867b lim: 4096 exec/s: 524288 rss: 474Mb
+#16777216	pulse  cov: 24 ft: 36 corp: 13/867b lim: 4096 exec/s: 524288 rss: 474Mb
+#32413391	DONE   cov: 24 ft: 36 corp: 13/867b lim: 4096 exec/s: 531367 rss: 474Mb
+Done 32413391 runs in 61 second(s)
+stat::number_of_executed_units: 32413391
+stat::average_exec_per_sec:     531367
+stat::new_units_added:          0
+stat::slowest_unit_time_sec:    0
+stat::peak_rss_mb:              474
