@@ -91,9 +91,9 @@ fi
 
 # --- CHECK-2: symbol-table comparison ----------------------------------------
 emit 2 build "building default + iommu-program profiles..."
-CARGO_TARGET_DIR="$DEFAULT_TARGET" cargo build -p veridian-kernel --target x86_64-unknown-none >/dev/null 2>&1 \
+( cd "$WT" && CARGO_TARGET_DIR="$DEFAULT_TARGET" cargo build -p veridian-kernel --target x86_64-unknown-none >/dev/null 2>&1 ) \
   || { emit 2 build "default build failed" "$F"; fail=1; }
-CARGO_TARGET_DIR="$PROGRAM_TARGET" cargo build -p veridian-kernel --target x86_64-unknown-none --features iommu-program >/dev/null 2>&1 \
+( cd "$WT" && CARGO_TARGET_DIR="$PROGRAM_TARGET" cargo build -p veridian-kernel --target x86_64-unknown-none --features iommu-program >/dev/null 2>&1 ) \
   || { emit 2 build "iommu-program build failed" "$F"; fail=1; }
 
 DEFAULT_NM="$WT/target-phase3-default.nm"
@@ -174,7 +174,7 @@ done
 # PRESENT in the pci-program binary (mirrors C-10.1's both-sided pattern:
 # absent-from-default + present-in-pci-program).
 emit 2b build "building pci-program profile..."
-CARGO_TARGET_DIR="$PCI_TARGET" cargo build -p veridian-kernel --target x86_64-unknown-none --features pci-program >/dev/null 2>&1 \
+( cd "$WT" && CARGO_TARGET_DIR="$PCI_TARGET" cargo build -p veridian-kernel --target x86_64-unknown-none --features pci-program >/dev/null 2>&1 ) \
   || { emit 2b build "pci-program build failed" "$F"; fail=1; }
 
 PCI_NM="$WT/target-phase4-pci-program.nm"

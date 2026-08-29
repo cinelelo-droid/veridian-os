@@ -7,7 +7,7 @@ Invocation: `(cd /mnt/c/Users/leo1l && CARGO_TARGET_DIR=/mnt/c/Users/leo1l/.gemi
 
 | Step | Milestone | Passed | Failed | Ignored | Total |
 |---|---|---|---|---|---|
-| S0 | Baseline (Phase 3 closure 017977a) | 598 | 0 | 1 | 599 |
+| S0 | Baseline (Phase 3 closure 00bc98d) | 598 | 0 | 1 | 599 |
 | S1 | VirtIO Core + Queue port | 875 (+277) | 0 | 19 (+18) | 894 |
 | S2 | PCI-VirtIO Transport (C-11) | 881 (+6) | 0 | 19 | 900 |
 | S3 | Broker Handoff & Syscall Routing | 885 (+4) | 0 | 19 | 904 |

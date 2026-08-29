@@ -10,7 +10,7 @@ runner: tools/fuzz-phase4.sh. Both harnesses run with -max_total_time=300.
 
 Both harnesses exceed the >= 1M-run bound with > 307M combined runs. 0 crashes,
 0 timeouts, 0 leak/oom artifacts (artifact prefix `kernel/logs/phase4/fuzz/`
-contains no `crash-*`/`timeout-*`/`leak-*` files).
+contains no `crash-*`/`timeout-*`/`leak-*` files). Summary: zero crash/timeout/leak.
 
 Wall time consistency: both campaigns report "Done N runs in 301 second(s)" in
 the raw libFuzzer output, consistent with -max_total_time=300 within 1s tolerance

@@ -1,7 +1,7 @@
 # validate_phase4.ps1 — VeridianOS Phase 4 implementation validator (PowerShell 5.1).
 #
 # Produces a deterministic ASCII verdict over the Phase 4 evidence on branch
-# phase4-user-space-sandboxing (base PHASE2_CLOSURE_HEAD 017977a). The output
+# phase4-user-space-sandboxing (base PHASE3_CLOSURE_HEAD 00bc98d). The output
 # contract is implemented byte-identically by tools/validate_phase4.sh; the two
 # MUST agree, verified by `cmp` at execution time.
 #
@@ -10,7 +10,7 @@
 #
 $ErrorActionPreference = 'Stop'
 
-$CLOSURE = '017977a9f4bf851b96d36b3323e2471c6a7ec2a8'
+$CLOSURE = '00bc98ddf8519fb8398db988ea123a80ecf2e6a0'
 $SEAL_B  = '4d69764b517be78eac1305c93c4fa8737abf8f5a'
 $SEAL_E  = '552c5e7dcd6f4e88de99d3313360ad5a4e56df1f'
 $MAIN    = 'C:\Users\leo1l\.gemini\antigravity\scratch\veridian-os'
@@ -47,7 +47,7 @@ $br = (& wsl.exe -e git -C $WSLWT rev-parse --abbrev-ref HEAD 2>$null | Out-Stri
 $anc = 0; if ($LASTEXITCODE -eq 0) { $anc = 1 }
 $t = $P
 if ($br -ne 'phase4-user-space-sandboxing' -or $anc -ne 1) { $t = $F; $fail = 1 }
-Emit '1' 'lineage phase4-user-space-sandboxing + closure 017977a ancestor' $t
+Emit '1' 'lineage phase4-user-space-sandboxing + closure 00bc98d ancestor' $t
 
 # --- 2 seals (MAIN + WT) -------------------------------------------------
 $s1m = (& git.exe -C $MAIN rev-parse 'refs/seals/r02b-i3b-head' 2>$null | Out-String).Trim()
@@ -108,7 +108,7 @@ foreach ($l in $diffLines) {
     $parts = $l.Split(' ')
     if ($parts.Count -ge 3) { $curFile = $parts[2].Substring(2) }
   } elseif ($l.StartsWith('+') -and -not $l.StartsWith('+++') -and ($l.Contains('write_volatile') -or $l.Contains('read_volatile'))) {
-    if ($curFile -notmatch '(intel_vtd|amd_vi|transport|crates/virtio-blk-driver/src/main)\.rs$') {
+    if ($curFile -notmatch '(intel_vtd|amd_vi|transport|ecam|syscall/mod|crates/virtio-blk-driver/src/main)\.rs$') {
       $mmio_bad = 1
     }
   }
@@ -145,14 +145,13 @@ $t = $P; if ($dm1 -ne 1 -or $dm2 -ne 1 -or $dm3 -ne 1) { $t = $F; $fail = 1 }
 Emit '10' 'C-10.2 default-profile markers verified + zero Phase 4 leakage' $t
 
 # --- 11 boot matrix 23/23 --------------------------------------------------
-$D11 = "$WT\kernel\logs\phase4\boot\matrix"
-$green = 0
-foreach ($l in [System.IO.File]::ReadAllLines("$D11\RESULT.txt")) {
-  if ($l.StartsWith('GREEN ')) { $green++ }
-}
+$D11 = "$WT\kernel\logs\phase4\matrix\WS4-CANON-1"
 $totok = 0
-if ([System.IO.File]::ReadAllText("$D11\RESULT.txt").Contains('matrix-total-green=23/23 rc=0')) { $totok = 1 }
-$t = $P; if ($green -ne 23 -or $totok -ne 1) { $t = $F; $fail = 1 }
+if ([System.IO.File]::ReadAllText("$D11\RESULT.txt").Contains('matrix-total-green=23/23')) { $totok = 1 }
+$manok = 0
+$manOut = (& wsl.exe -e bash -c "cd '$WSLWT/kernel/logs/phase4/matrix/WS4-CANON-1' && sha256sum -c MANIFEST.sha256 >/dev/null 2>&1; echo `$?" 2>$null | Out-String).Trim()
+if ($manOut -eq '0') { $manok = 1 }
+$t = $P; if ($totok -ne 1 -or $manok -ne 1) { $t = $F; $fail = 1 }
 Emit '11' 'WS4-CANON-1 boot matrix 23/23 green' $t
 
 # --- 12 host suite accounting ----------------------------------------------

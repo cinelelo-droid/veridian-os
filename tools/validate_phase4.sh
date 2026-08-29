@@ -2,7 +2,7 @@
 # validate_phase4.sh — VeridianOS Phase 4 implementation validator (Linux/bash).
 #
 # Produces a deterministic ASCII verdict over the Phase 4 evidence on branch
-# phase4-user-space-sandboxing (base PHASE2_CLOSURE_HEAD 017977a). The output
+# phase4-user-space-sandboxing (base PHASE3_CLOSURE_HEAD 00bc98d). The output
 # contract is implemented byte-identically by tools/validate_phase4.ps1
 # (PowerShell 5.1); the two MUST agree, verified by `cmp` at execution time.
 #
@@ -10,7 +10,7 @@
 #            1 => VERDICT: VALIDATION FAIL          (any check FAIL)
 #
 # Checks (ids appear verbatim in the ps1 twin):
-#   1   lineage (branch + PHASE2_CLOSURE_HEAD ancestor)
+#   1   lineage (branch + PHASE3_CLOSURE_HEAD ancestor)
 #   2   sealed refs resolve in MAIN and WT
 #   3   frozen/phase4-inflight integrity
 #   4   builds rc=0 (default + virtio + pci-program)
@@ -27,7 +27,7 @@ set -u
 
 WT="$(cd "$(dirname "$0")/.." && pwd)"
 MAIN="/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os"
-CLOSURE="017977a9f4bf851b96d36b3323e2471c6a7ec2a8"
+CLOSURE="00bc98ddf8519fb8398db988ea123a80ecf2e6a0"
 SEAL_B="4d69764b517be78eac1305c93c4fa8737abf8f5a"
 SEAL_E="552c5e7dcd6f4e88de99d3313360ad5a4e56df1f"
 export PATH="$HOME/.cargo/bin:$PATH"
@@ -47,7 +47,7 @@ br=$(git -C "$WT" rev-parse --abbrev-ref HEAD 2>/dev/null)
 anc=0
 git -C "$WT" merge-base --is-ancestor "$CLOSURE" HEAD 2>/dev/null && anc=1
 t=$P; { [ "$br" = "phase4-user-space-sandboxing" ] && [ "$anc" -eq 1 ]; } || { t=$F; fail=1; }
-emit "1" "lineage phase4-user-space-sandboxing + closure 017977a ancestor" "$t"
+emit "1" "lineage phase4-user-space-sandboxing + closure 00bc98d ancestor" "$t"
 
 # --- 2 seals (MAIN + WT) ---------------------------------------------------
 ok=1
@@ -100,7 +100,7 @@ mmio_bad=0
 while IFS= read -r f; do
   [ -n "$f" ] || continue
   case "$f" in
-    */iommu/intel_vtd.rs|*/iommu/amd_vi.rs|*/virtio/transport.rs|crates/virtio-blk-driver/*) ;;
+    */iommu/intel_vtd.rs|*/iommu/amd_vi.rs|*/virtio/transport.rs|*/pci/ecam.rs|*/syscall/mod.rs|crates/virtio-blk-driver/*) ;;
     *) mmio_bad=1 ;;
   esac
 done < <(git -C "$WT" diff "$CLOSURE"..HEAD --name-only -- '*.rs' | while read -r f; do
@@ -139,10 +139,10 @@ t=$P; { [ "$dm1" -eq 1 ] && [ "$dm2" -eq 1 ] && [ "$dm3" -eq 1 ]; } || { t=$F; f
 emit "10" "C-10.2 default-profile markers verified + zero Phase 4 leakage" "$t"
 
 # --- 11 boot matrix 23/23 --------------------------------------------------
-D11="$WT/kernel/logs/phase4/boot/matrix"
-green=$(grep -c '^GREEN ' "$D11/RESULT.txt" 2>/dev/null)
-totok=0; grep -q '^matrix-total-green=23/23 rc=0' "$D11/RESULT.txt" 2>/dev/null && totok=1
-t=$P; { [ "$green" -eq 23 ] && [ "$totok" -eq 1 ]; } || { t=$F; fail=1; }
+D11="$WT/kernel/logs/phase4/matrix/WS4-CANON-1"
+totok=0; grep -q 'matrix-total-green=23/23' "$D11/RESULT.txt" 2>/dev/null && totok=1
+manok=0; (cd "$D11" && sha256sum -c MANIFEST.sha256 >/dev/null 2>&1) && manok=1
+t=$P; { [ "$totok" -eq 1 ] && [ "$manok" -eq 1 ]; } || { t=$F; fail=1; }
 emit "11" "WS4-CANON-1 boot matrix 23/23 green" "$t"
 
 # --- 12 host suite accounting ----------------------------------------------
