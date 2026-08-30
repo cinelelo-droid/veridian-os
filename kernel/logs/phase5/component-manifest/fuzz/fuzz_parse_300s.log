@@ -1,0 +1,43 @@
+   Compiling version_check v0.9.5
+   Compiling libc v0.2.189
+   Compiling typenum v1.20.1
+   Compiling shlex v2.0.1
+   Compiling find-msvc-tools v0.1.11
+   Compiling byteorder v1.5.0
+   Compiling heapless v0.8.0
+   Compiling cpufeatures v0.2.17
+   Compiling cfg-if v1.0.4
+   Compiling stable_deref_trait v1.2.1
+   Compiling arbitrary v1.4.2
+   Compiling hash32 v0.3.1
+   Compiling generic-array v0.14.7
+   Compiling crypto-common v0.1.7
+   Compiling block-buffer v0.10.4
+   Compiling digest v0.10.7
+   Compiling jobserver v0.1.35
+   Compiling sha2 v0.10.9
+   Compiling cc v1.4.4
+   Compiling phase5-component-manifest-host-tests v0.1.0 (/mnt/c/Users/leo1l/veridian-c4-compman-wt/kernel/tests/phase5-component-manifest)
+   Compiling libfuzzer-sys v0.4.13
+   Compiling phase5-component-manifest-fuzz v0.1.0 (/mnt/c/Users/leo1l/veridian-c4-compman-wt/kernel/tests/phase5-component-manifest/fuzz)
+    Finished `release` profile [optimized] target(s) in 7.48s
+     Running `phase5-c4-fuzz/release/fuzz_parse -max_total_time=300 -max_len=4096 /mnt/c/Users/leo1l/veridian-c4-compman-wt/kernel/tests/phase5-component-manifest/corpus/valid/`
+WARNING: Failed to find function "__sanitizer_acquire_crash_state".
+WARNING: Failed to find function "__sanitizer_print_stack_trace".
+WARNING: Failed to find function "__sanitizer_set_death_callback".
+INFO: Running with entropic power schedule (0xFF, 100).
+INFO: Seed: 3737627112
+INFO:       10 files found in /mnt/c/Users/leo1l/veridian-c4-compman-wt/kernel/tests/phase5-component-manifest/corpus/valid/
+INFO: seed corpus: files: 10 min: 193b max: 385b total: 2685b rss: 27Mb
+#11	INITED exec/s: 0 rss: 27Mb
+WARNING: no interesting inputs were found so far. Is the code instrumented for coverage?
+This may also happen if the target rejected all inputs we tried so far
+#8388608	pulse  corp: 1/1b lim: 4096 exec/s: 4194304 rss: 28Mb
+#16777216	pulse  corp: 1/1b lim: 4096 exec/s: 3355443 rss: 28Mb
+#33554432	pulse  corp: 1/1b lim: 4096 exec/s: 3050402 rss: 28Mb
+#67108864	pulse  corp: 1/1b lim: 4096 exec/s: 3050402 rss: 28Mb
+#134217728	pulse  corp: 1/1b lim: 4096 exec/s: 3121342 rss: 28Mb
+#268435456	pulse  corp: 1/1b lim: 4096 exec/s: 3050402 rss: 28Mb
+#536870912	pulse  corp: 1/1b lim: 4096 exec/s: 3033168 rss: 28Mb
+#907238401	DONE   corp: 1/1b lim: 4096 exec/s: 3014081 rss: 28Mb
+Done 907238401 runs in 301 second(s)

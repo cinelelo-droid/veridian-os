@@ -268,6 +268,26 @@ pub fn validate_memory_quota(
     Ok(())
 }
 
+/// Validate IPC allowlist consistency (DESIGN.md §5.2 invariant #7).
+///
+/// Each `ipc_allowlist` endpoint id must correspond to an endpoint granted
+/// (or derived) in the same `CapGrantSet`. Returns `DanglingGrant` if any
+/// allowlist entry references an endpoint id not present in the granted set.
+///
+/// `allowlist` is the per-component IPC allowlist (endpoint ids).
+/// `granted_endpoints` is the set of endpoint ids granted to this component.
+pub fn validate_ipc_allowlist_consistency(
+    allowlist: &[u32],
+    granted_endpoints: &[u32],
+) -> Result<(), ManifestError> {
+    for &allowed in allowlist.iter() {
+        if !granted_endpoints.contains(&allowed) {
+            return Err(ManifestError::DanglingGrant);
+        }
+    }
+    Ok(())
+}
+
 /// Verify a SHA-256 hash match in constant time.
 ///
 /// Returns `HashMismatch` if the computed hash does not match the expected hash.
@@ -470,6 +490,28 @@ mod tests {
         assert_eq!(
             validate_memory_quota(&[500, 600], 1000),
             Err(ManifestError::MemoryQuotaOverCommit)
+        );
+    }
+
+    #[test]
+    fn validate_ipc_allowlist_accepts_subset() {
+        assert!(validate_ipc_allowlist_consistency(&[1, 3], &[1, 2, 3, 4]).is_ok());
+        assert!(validate_ipc_allowlist_consistency(&[], &[1, 2]).is_ok());
+    }
+
+    #[test]
+    fn validate_ipc_allowlist_rejects_dangling() {
+        assert_eq!(
+            validate_ipc_allowlist_consistency(&[1, 5], &[1, 2, 3]),
+            Err(ManifestError::DanglingGrant)
+        );
+    }
+
+    #[test]
+    fn validate_ipc_allowlist_rejects_empty_granted_set() {
+        assert_eq!(
+            validate_ipc_allowlist_consistency(&[1], &[]),
+            Err(ManifestError::DanglingGrant)
         );
     }
 }

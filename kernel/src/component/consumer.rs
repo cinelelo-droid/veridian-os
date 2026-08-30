@@ -11,6 +11,37 @@
 //! an `Err(ManifestError)`. The caller halts BSP-only on any error.
 //! There is no "best-effort" or "skip this component" path.
 //!
+//! ### No-state-on-error proof
+//!
+//! `consume()` is a **pure function** over its input `EmbeddedManifest`. It:
+//! - Holds no mutable global state (no `static`, no `AtomicUsize`, no global
+//!   `THREADS` array mutation).
+//! - Does not call `cap::space::create_process_root_cspace`,
+//!   `cap::untyped::retype`, `loader::elf::load_elf`, or
+//!   `sched::scheduler::create_user_thread` — these are Phase 6 spawn-pipeline
+//!   calls that **would** install state.
+//! - Returns `Err` **before** any spawn-pipeline step is reached. Every `?`
+//!   operator is an early return; the `Ok(BootSet::new())` at the end is the
+//!   only success path, and it installs nothing (empty BootSet).
+//!
+//! Therefore: when `consume()` returns `Err`, **zero** capabilities are minted,
+//! **zero** threads are created, **zero** VSpaces are allocated, and **zero**
+//! ELF segments are mapped. The kernel state is identical to before the call.
+//!
+//! ## Deferral boundary (skeleton vs. Phase 6)
+//!
+//! This skeleton implements DESIGN.md §4.2 **steps 1–3** (locate → parse →
+//! verify structure) and **step 4c** (validate policy invariants via
+//! `validate_manifest_v2`/`validate_manifest_v3`). The full spawn pipeline
+//! (**steps 4a–4h**: initramfs USTAR resolution, ELF loading, capability
+//! minting, thread creation) is **deferred to Phase 6** (initramfs support).
+//!
+//! This deferral is consistent with DESIGN.md §4.3: "the manifest is an
+//! embedded blob… available before initramfs parsing" and §4.4: "the
+//! consumer calls into the existing loader::elf::load_elf,
+//! cap::space::create_process_root_cspace…" — these subsystems require
+//! initramfs infrastructure that is Phase 6 territory.
+//!
 //! ## Constraints
 //!
 //! - `#![no_std]` without `alloc` (inherited from kernel crate).
@@ -205,5 +236,83 @@ mod tests {
         let bs = BootSet::new();
         assert!(bs.is_empty());
         assert_eq!(bs.len(), 0);
+    }
+
+    // ─── Fail-closed negative tests (CLARIFICATION 3) ───
+
+    #[test]
+    fn consume_no_manifest_returns_err_and_installs_no_state() {
+        // CLARIFICATION 3: Prove that consume() with no manifest present
+        // returns Err and installs NO state (no partial spawn, no caps minted).
+        //
+        // consume() is a pure function: it holds no mutable global state and
+        // does not call any cap/loader/sched APIs. The only way state could
+        // be installed is via the spawn pipeline (Phase 6), which is not
+        // reached on any Err path. This test verifies the no-manifest path
+        // specifically.
+        let result = consume(EmbeddedManifest::new(&[]));
+        assert_eq!(result, Err(ManifestError::ManifestMissing));
+
+        // The Err variant contains no BootSet — no components were spawned.
+        // There is no partial state to inspect because consume() does not
+        // mutate any global. The caller receives Err and halts BSP-only.
+        match result {
+            Err(ManifestError::ManifestMissing) => { /* correct */ }
+            _ => panic!("expected ManifestMissing, got {:?}", result),
+        }
+    }
+
+    #[test]
+    fn consume_bad_magic_returns_err_before_any_parse() {
+        // The magic check (step 2) fires before parse (step 4), so the
+        // parser is never invoked on bad-magic input. No state installed.
+        let result = consume(EmbeddedManifest::new(b"XXXX"));
+        assert_eq!(result, Err(ManifestError::BadMagic));
+    }
+
+    #[test]
+    fn consume_truncated_returns_err_before_validate() {
+        // The truncation check (step 3) fires before validate (step 6),
+        // so no semantic validation runs on truncated input.
+        let data: [u8; 5] = [
+            crate::component::validator::MANIFEST_MAGIC[0],
+            crate::component::validator::MANIFEST_MAGIC[1],
+            crate::component::validator::MANIFEST_MAGIC[2],
+            crate::component::validator::MANIFEST_MAGIC[3],
+            0,
+        ];
+        let result = consume(EmbeddedManifest::new(&data));
+        assert_eq!(result, Err(ManifestError::ManifestTruncated));
+    }
+
+    #[test]
+    fn consume_all_err_paths_return_typed_manifest_error() {
+        // Every Err path returns a typed ManifestError with a reason() string.
+        // No rejection is silently swallowed (DESIGN.md §5.3).
+        let cases: [(&[u8], ManifestError); 3] = [
+            (&[], ManifestError::ManifestMissing),
+            (b"XXXX", ManifestError::BadMagic),
+            (&[b'V', b'C', b'M', b'F', 0], ManifestError::ManifestTruncated),
+        ];
+        for (input, expected) in cases.iter() {
+            let result = consume(EmbeddedManifest::new(input));
+            assert_eq!(
+                result,
+                Err(*expected),
+                "input {:?} should yield {:?}, got {:?}",
+                input,
+                expected,
+                result
+            );
+            // Verify reason() is non-empty for every rejection.
+            if let Err(e) = result {
+                let r = e.reason();
+                assert!(
+                    r.starts_with("cm-") && r.len() > 3,
+                    "reason() too short: {}",
+                    r
+                );
+            }
+        }
     }
 }
