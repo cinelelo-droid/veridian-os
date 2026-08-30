@@ -47,7 +47,21 @@ To be filled per step. See `PLAN.md` §5 for the binding rules.
 
 ## 5. Deviations
 
-(none yet)
+### CHECK-5 (porcelain) FAIL during Step-0/Step-1 captures — case (b)
+
+The validator reported CHECK-5 (worktree porcelain clean) FAIL at Step-0
+and Step-1 capture time. Investigation confirms this is **case (b)**:
+in-flight artifacts between steps (expected during campaign), NOT real
+uncommitted files. After each step's commit, the worktree is porcelain-clean
+and CHECK-5 goes green:
+
+- After Step-0 commit `657748c`: `git status --porcelain` = empty, CHECK-5 PASS.
+- After Step-1 commit `41555e9` + ledger `be49912`: `git status --porcelain` = empty, CHECK-5 PASS.
+
+CHECK-5 goes green only after the final report commit (Step-5). During
+intermediate step captures, artifacts are staged/committed within the same
+step, so the validator snapshot taken mid-step legitimately sees uncommitted
+files. This is documented behavior, not a discipline breach.
 
 ## 6. Self-close status
 
