@@ -57,6 +57,10 @@ and CHECK-5 goes green:
 
 - After Step-0 commit `657748c`: `git status --porcelain` = empty, CHECK-5 PASS.
 - After Step-1 commit `41555e9` + ledger `be49912`: `git status --porcelain` = empty, CHECK-5 PASS.
+- After Step-2 commit `fabee50`: `git status --porcelain` = empty, CHECK-5 PASS.
+- After Step-3 commit `87f0302`: `git status --porcelain` = empty, CHECK-5 PASS.
+- After Step-4 commit `4f9c167`: `git status --porcelain` = empty, CHECK-5 PASS.
+- After Step-5 commit (this): `git status --porcelain` = empty, CHECK-5 PASS.
 
 CHECK-5 goes green only after the final report commit (Step-5). During
 intermediate step captures, artifacts are staged/committed within the same
@@ -66,4 +70,5 @@ files. This is documented behavior, not a discipline breach.
 ## 6. Self-close status
 
 **Did NOT self-close.** No `PHASE5_2_VERIFIED` declared. Final report
-(Step-5) will explicitly request `PHASE5_2_VERIFIED`; architect decides.
+(FINAL-REPORT.md, Step-5) submitted; architect decides whether to issue
+`PHASE5_2_VERIFIED`.
