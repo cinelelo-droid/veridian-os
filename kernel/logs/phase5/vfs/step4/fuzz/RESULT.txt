@@ -1,0 +1,4 @@
+GREEN: fuzz path_fuzz 0 crashes (rc=0)
+GREEN: fuzz mount_fuzz 0 crashes (rc=0)
+GREEN: fuzz fd_table_fuzz 0 crashes (rc=0)
+fuzz-total-green=3/3 0 crashes

@@ -1,0 +1,142 @@
+//! # Veridian VFS Protocol — Foundation
+//!
+//! This crate defines the **userland Virtual File System protocol** for
+//! VeridianOS.  It is the contract between every userland process and
+//! the VFS server: the types, error codes, IPC messages, and the client
+//! library that ties them together.
+//!
+//! ## Design principles
+//!
+//! - **no_std first** — no heap allocation, no `String`, no `Vec`,
+//!   no `PathBuf`.  The crate works in a freestanding environment.
+//! - **All types are small (`Copy`, `Clone`, `repr(C)` where needed)**
+//!   so they can be passed in registers, embedded in IPC messages,
+//!   or stored in fixed-size kernel tables.
+//! - **Explicit over clever** — every field, variant, and constant
+//!   is named and documented.  No magic numbers.
+//! - **Portable to libveridian** — the same types will appear in
+//!   the C/C++ side of the VFS server with identical layout.
+//!
+//! ## Module layout
+//!
+//! | Module             | Contents                                                 |
+//! |--------------------|----------------------------------------------------------|
+//! | `types`            | Base types, `PathRef`, `BufferRef`, `FileStat`           |
+//! | `error`            | `VfsError`, `VfsResultCode`, `VfsResult<T>`              |
+//! | `ipc`              | Request/reply message structs, `VfsOpcode`, `PathId`     |
+//! | `fd_table`         | `FdEntry`, `FileDescriptorTable` (fixed-size, no alloc)  |
+//! | `mock_transport`   | `VfsTransport` trait, `MockVfsTransport`                 |
+//! | `client`           | `VfsClient<T>` — userland VFS API                        |
+//! | `mount`            | `MountTable`, `MountRegistry`, `MountId`, `FsDriverId`   |
+//! | `namespace`        | `NamespaceTable`, `NamespaceView`, `NamespaceId`         |
+//! | `path`             | `NormalizedPath`, `normalize_path_bytes`, path validation|
+//! | `server`           | `VfsServer`, `ProcessNamespaceMap`, `DriverRegistry`,    |
+//! |                    | `MockFsDriver`, `OpenFileTable` (Fase 3D skeleton)       |
+//! | `memory`           | `MockUserMemory` (mock process memory, Fase 3F)          |
+//! | `inprocess_transport`| `InProcessVfsTransport` (in-process transport, Fase 3F)  |
+//!
+//! ## Status
+//!
+//! - Phase 0: crate skeleton, build system, documentation ✓
+//! - Phase 1: base types, error codes, IPC messages, FD table ✓
+//! - Phase 2A: wire-level consolidation — `PathRef`, `BufferRef`,
+//!   `FileStat`, all request/response structs, hardened errors ✓
+//! - Phase 2B: client library — `VfsClient`, `VfsTransport` trait,
+//!   `MockVfsTransport` for testing ✓
+//! - Phase 2C: contract hardening — introspection, local permissions,
+//!   seek-negative validation, transport_mut gating ✓
+//! - Phase 2D: ABI versioning + message envelope — `VfsMessageHeader`,
+//!   `VfsReplyHeader`, request_id generation, reply validation ✓
+//! - Phase 2E: payload validation — `payload_size` checks, per-struct
+//!   `validate()`, result code hardening, `InvalidResponseKind` mock injectors ✓
+//! - Phase 2F: ABI compatibility — `is_supported_abi_version`, reserved field
+//!   checks, flags validation, opcode 0 hardening, request ID overflow policy,
+//!   layout stability tests, `InvalidReservedField` / `InvalidFlags` errors ✓
+//! - Phase 3A: path normalisation — `NormalizedPath`, `normalize_path_bytes`,
+//!   `validate_path_ref_meta`, fixed-buffer path normalisation without
+//!   filesystem, mount table, or symlinks ✓
+//! - Phase 3B: mount table mock — `MountTable`, `MountEntry`, longest-prefix
+//!   path resolution, `MountId`, `FsDriverId`, `MountFlags` ✓
+//! - Phase 3C: namespace view mock — `NamespaceTable`, `NamespaceView`,
+//!   `NamespaceId`, `NamespaceFlags`, namespace isolation ✓
+//! - Phase 3C.1: memory footprint hardening — `MountRegistry` introduced,
+//!   `NamespaceView` uses lightweight `[Option<MountId>; 32]`, footprint
+//!   reduced from ~2.1 MB to ~72 KB ✓
+//! - Phase 3D: VFS server skeleton mock — `VfsServer`, `ProcessNamespaceMap`,
+//!   `DriverRegistry`, `MockFsDriver`, `OpenFileTable` ✓
+//! - Phase 3F: in-process transport + mock user memory — `MockUserMemory`,
+//!   `InProcessVfsTransport`, end-to-end client → transport → server flow,
+//!   memory validation tests ✓
+//!
+//! ## Usage
+//!
+//! ```rust
+//! use veridian_vfs_proto::types::*;
+//! use veridian_vfs_proto::error::*;
+//!
+//! let pid = ProcessId::new(1);
+//! let flags = OpenFlags::RDWR | OpenFlags::CREATE;
+//! assert!(flags.contains(OpenFlags::READ));
+//! ```
+
+#![no_std]
+
+pub mod client;
+pub mod error;
+pub mod fd_table;
+pub mod fs_mock;
+pub mod inprocess_transport;
+pub mod ipc;
+pub mod memory;
+pub mod mock_transport;
+pub mod mount;
+pub mod namespace;
+pub mod path;
+pub mod security;
+pub use security::{
+    DelegationId, HandleDeliveryId, SecurityContextId, SecurityEpoch, VfsRights,
+    VFS_MAX_DELEGATIONS,
+};
+pub mod server;
+pub mod types;
+
+// ---------------------------------------------------------------------------
+// Re-exports for convenience
+// ---------------------------------------------------------------------------
+
+pub use client::{ClaimedFileDescriptor, HandleMoveStatus, PendingHandleMove, VfsClient};
+pub use error::{VfsError, VfsResult, VfsResultCode};
+pub use fd_table::FdEntry;
+pub use fs_mock::{
+    InMemoryMockFs, MockNodeId, MockNodeKind, VFS_MOCK_MAX_DIR_ENTRIES, VFS_MOCK_MAX_FILE_DATA,
+    VFS_MOCK_MAX_FILE_SIZE, VFS_MOCK_MAX_NAME_LEN, VFS_MOCK_MAX_NODES, VFS_MOCK_MAX_OPEN_FILES,
+};
+pub use inprocess_transport::InProcessVfsTransport;
+pub use ipc::{
+    AcknowledgeHandleClaimRequest, AcknowledgeHandleClaimResponse, AcknowledgeHandleMoveRequest,
+    AcknowledgeHandleMoveResponse, CancelHandleRequest, CancelHandleResponse, ClaimHandleRequest,
+    ClaimHandleResponse, CreateRequest, CreateResponse, MkdirRequest, MkdirResponse,
+    ObserveHandleMoveRequest, ObserveHandleMoveResponse, OfferHandleRequest, OfferHandleResponse,
+    ReadDirRequest, ReadDirResponse, RenameRequest, RenameResponse, UnlinkRequest, UnlinkResponse,
+    VfsDirEntry, VFS_DIRENT_NAME_MAX, VFS_HANDLE_DELIVERY_MODE_COPY, VFS_HANDLE_DELIVERY_MODE_MOVE,
+    VFS_HANDLE_MOVE_STATUS_CANCELLED, VFS_HANDLE_MOVE_STATUS_CLAIMED,
+    VFS_HANDLE_MOVE_STATUS_PENDING,
+};
+pub use memory::{MockUserMemory, VFS_MAX_MOCK_MEMORY_REGIONS, VFS_MAX_MOCK_REGION_SIZE};
+pub use mock_transport::{MockVfsTransport, VfsTransport};
+pub use mount::{FsDriverId, MountFlags, MountId, MountRegistry, MountTable};
+pub use namespace::{
+    NamespaceFlags, NamespaceId, NamespaceResolution, NamespaceTable, NamespaceView,
+    VFS_MAX_NAMESPACES, VFS_MAX_NAMESPACE_MOUNTS,
+};
+pub use path::{normalize_path_bytes, validate_path_ref_meta, NormalizedPath};
+pub use server::{
+    CleanupReport, DelegatedHandleInfo, DelegationRecord, DelegationState, DelegationTable,
+    DriverHandle, DriverRegistry, MockFsDriver, OpenFileEntry, OpenFileTable, ProcessNamespaceMap,
+    VfsServer, VFS_MAX_DRIVERS, VFS_MAX_DRIVER_HANDLES, VFS_MAX_OPEN_FILES,
+    VFS_MAX_PROCESS_NAMESPACES,
+};
+pub use types::{
+    BufferRef, FileDescriptor, FileMode, FileStat, FileType, OpenFlags, PathRef, ProcessId,
+    SeekWhence, VfsHandle,
+};

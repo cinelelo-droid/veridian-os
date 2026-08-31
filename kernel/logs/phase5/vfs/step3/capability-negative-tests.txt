@@ -1,0 +1,46 @@
+=== C2-VFS Capability-based Access Negative Tests ===
+Date: 2026-08-30T19:05:53Z
+Crate: veridian-vfs-proto (clean-room: /mnt/c/Users/leo1l/phase5-vfs-runroot/clean-room)
+RUST_MIN_STACK=16777216
+Tests selected: 14 (>=5 required)
+Categories: unauthorized fd, mount, path, namespace access
+Expected: ALL PASS (negative scenarios correctly REJECTED, fail-closed)
+
+Running: server::tests::test_server_stale_handle_rejected
+  PASS: server::tests::test_server_stale_handle_rejected (unauthorized access REJECTED, fail-closed)
+Running: server::tests::test_server_auth_wrong_pid_on_read_rejected
+  PASS: server::tests::test_server_auth_wrong_pid_on_read_rejected (unauthorized access REJECTED, fail-closed)
+Running: server::tests::test_server_invalid_handle_fails
+  PASS: server::tests::test_server_invalid_handle_fails (unauthorized access REJECTED, fail-closed)
+Running: server::tests::test_server_open_no_root_mount_fails
+  PASS: server::tests::test_server_open_no_root_mount_fails (unauthorized access REJECTED, fail-closed)
+Running: server::tests::test_server_rmdir_no_mount_fails
+  PASS: server::tests::test_server_rmdir_no_mount_fails (unauthorized access REJECTED, fail-closed)
+Running: server::tests::test_server_rmdir_mount_point_busy
+  PASS: server::tests::test_server_rmdir_mount_point_busy (unauthorized access REJECTED, fail-closed)
+Running: server::tests::test_server_auth_path_traversal_blocked_at_intermediate
+  PASS: server::tests::test_server_auth_path_traversal_blocked_at_intermediate (unauthorized access REJECTED, fail-closed)
+Running: server::tests::test_server_auth_create_missing_capability_denied
+  PASS: server::tests::test_server_auth_create_missing_capability_denied (unauthorized access REJECTED, fail-closed)
+Running: server::tests::test_server_auth_unlink_requires_remove_file
+  PASS: server::tests::test_server_auth_unlink_requires_remove_file (unauthorized access REJECTED, fail-closed)
+Running: server::tests::test_server_open_no_namespace_fails
+  PASS: server::tests::test_server_open_no_namespace_fails (unauthorized access REJECTED, fail-closed)
+Running: server::tests::test_server_auth_bypass_dac_does_not_cross_namespace
+  PASS: server::tests::test_server_auth_bypass_dac_does_not_cross_namespace (unauthorized access REJECTED, fail-closed)
+Running: server::tests::test_server_auth_unbind_blocks_path_ops
+  PASS: server::tests::test_server_auth_unbind_blocks_path_ops (unauthorized access REJECTED, fail-closed)
+Running: server::tests::test_server_auth_no_credentials_denied
+  PASS: server::tests::test_server_auth_no_credentials_denied (unauthorized access REJECTED, fail-closed)
+Running: server::tests::test_server_auth_system_principal_no_rights_denied
+  PASS: server::tests::test_server_auth_system_principal_no_rights_denied (unauthorized access REJECTED, fail-closed)
+
+=== Summary ===
+total=14 passed=14 failed=0
+
+=== Category coverage ===
+unauthorized fd rejected: YES (3 tests PASS: stale_handle, wrong_pid_read, invalid_handle)
+unauthorized mount rejected: YES (3 tests PASS: no_root_mount, rmdir_no_mount, mount_point_busy)
+unauthorized path rejected: YES (3 tests PASS: traversal_blocked, create_missing_cap, unlink_requires_remove)
+unauthorized namespace rejected: YES (3 tests PASS: open_no_namespace, bypass_dac_no_cross_ns, unbind_blocks_path)
+no credentials rejected: YES (2 tests PASS: no_credentials_denied, system_principal_no_rights)

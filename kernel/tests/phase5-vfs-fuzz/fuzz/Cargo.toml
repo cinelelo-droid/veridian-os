@@ -1,0 +1,34 @@
+[package]
+name = "phase5-vfs-fuzz-harness"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "=0.4.13"
+arbitrary = "=1.4.2"
+phase5-vfs-fuzz = { path = ".." }
+veridian-vfs-proto = { path = "../../../../crates/veridian-vfs-core" }
+
+[workspace]
+
+[[bin]]
+name = "path_fuzz"
+path = "fuzz_targets/path_fuzz.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "mount_fuzz"
+path = "fuzz_targets/mount_fuzz.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "fd_table_fuzz"
+path = "fuzz_targets/fd_table_fuzz.rs"
+test = false
+doc = false

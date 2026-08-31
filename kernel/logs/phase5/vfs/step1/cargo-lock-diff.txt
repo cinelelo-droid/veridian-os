@@ -1,0 +1,15 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 43a41ba..63d8a8d 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -333,6 +333,10 @@ dependencies = [
+ name = "veridian-shared"
+ version = "0.1.0"
+ 
++[[package]]
++name = "veridian-vfs-proto"
++version = "0.1.0"
++
+ [[package]]
+ name = "virtio-blk-driver"
+ version = "0.1.0"

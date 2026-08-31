@@ -1,0 +1,17 @@
+VERIDIANOS PHASE 5 C2-VFS CAMPAIGN VALIDATOR
+CHECK-1 lineage phase5-vfs + phase5-reconciled bfe2b2f ancestor: PASS
+CHECK-2 SANDBOX-DRIFT-1.md present + CODE classification: PASS
+CHECK-3 IMPORT-MANIFEST.tsv independent verification 17/17 byte-identical: PASS
+CHECK-4 PLAN.md + RECONCILIATION.md present: PASS
+CHECK-5 worktree porcelain clean: FAIL
+CHECK-6 C-6 Cargo.lock only veridian-vfs-proto 0.1.0 added zero external deps: PASS
+CHECK-7 crate present at crates/veridian-vfs-core/ 17 canonical files: PASS
+CHECK-8 crate is workspace member: PASS
+CHECK-9 no_std discipline (#![no_std] in lib.rs): PASS
+CHECK-10 host #[test] accounting 1169 passed; 0 failed: PASS
+CHECK-11 WS4-CANON-1 23/23 PASS: PASS
+CHECK-12 capability-based access negative tests (unauthorized fd/mount rejected): PASS
+CHECK-13 fuzz harness path/mount/fd_table >=1M/300s 0 crashes: FAIL
+VERDICT: VALIDATION FAIL
+EXIT: 1
+bash exit=1

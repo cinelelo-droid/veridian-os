@@ -334,6 +334,10 @@ name = "veridian-shared"
 version = "0.1.0"
 
 [[package]]
+name = "veridian-vfs-proto"
+version = "0.1.0"
+
+[[package]]
 name = "virtio-blk-driver"
 version = "0.1.0"
 dependencies = [

@@ -1,0 +1,10 @@
+[package]
+name = "phase5-vfs-fuzz"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+veridian-vfs-proto = { path = "../../../crates/veridian-vfs-core" }
