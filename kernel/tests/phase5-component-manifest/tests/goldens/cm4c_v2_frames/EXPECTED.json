@@ -1,0 +1,194 @@
+[
+  {
+    "name": "01_native_minimal",
+    "length": 57,
+    "frame_sha256": "8945441dfd0ffb19c845d69abdb23204d5d84191f110429af4e2fdf146b4fdeb",
+    "fingerprint_v2": "ccfaaa24f149e645fbdf0ac9a95aeb3c6e9f8e377289d638a6544f144e1e5bba"
+  },
+  {
+    "name": "02_linux_minimal",
+    "length": 61,
+    "frame_sha256": "ee8b04d41b9417baeaffb7ffb2e752f96f9ad3d5c007a55801de872492176210",
+    "fingerprint_v2": "100910064a4c1ee3aba7ac981782b486478ff78d77659cdf60791b67aac5d043"
+  },
+  {
+    "name": "03_arch_aarch64",
+    "length": 57,
+    "frame_sha256": "170054dc9c1e580cf5fef74113638548f823a6d931f560d680fd4c4bb29acc03",
+    "fingerprint_v2": "3ea4bb98aeb2c953809d6d4c8d78c664930b4bc08f44016be254c07fae265720"
+  },
+  {
+    "name": "04_arch_independent",
+    "length": 57,
+    "frame_sha256": "b1648c9ed627492d03817d10a06cc7b0d6009fd0f23415c5ffb7e5323d74f227",
+    "fingerprint_v2": "068012e31d513df6e38ff394847037447c11c3026dafcc1ef21c906c242ac20b"
+  },
+  {
+    "name": "05_release_version",
+    "length": 57,
+    "frame_sha256": "7029927d8cb2462fb4af10ec891e2e5a6865793a6f964aa71141ed632c77d1de",
+    "fingerprint_v2": "92212887be50e0624e2d56db472e665ca99675a19584f248de663af60535d8db"
+  },
+  {
+    "name": "06_prerelease_version",
+    "length": 64,
+    "frame_sha256": "a32fbfbf32cf2c4cd63c885d7c4d837180c0767a3e350976f0fa7e5b7de6da24",
+    "fingerprint_v2": "16357b5ccf5ea1a4eb0379712318329c9f6a774264f6a976448c1a837b5e2578"
+  },
+  {
+    "name": "07_display_ascii",
+    "length": 70,
+    "frame_sha256": "3f497223f4a2fbb7d3b22e6a367245261c16199d0ca5383594d760649e67b1fc",
+    "fingerprint_v2": "6f555b08c196c689465985477048fb5594920bdf044a6818deebcfe949ce7225"
+  },
+  {
+    "name": "08_display_utf8",
+    "length": 84,
+    "frame_sha256": "cc4e65b4bc07aeca9abdea4e785b8ea05477cb719bcd4a91c490ab21a6d7faf7",
+    "fingerprint_v2": "fa2404b5ff13af12b8840de64ad7da9c450a3b96f8bda88da990ffdc61d65945"
+  },
+  {
+    "name": "09_memory_only",
+    "length": 65,
+    "frame_sha256": "7e75fffbe0fd85e1331d873b172684835d6a7f504ffbc786a53f6b1e6f4795bd",
+    "fingerprint_v2": "74a70b599d8efc12da744822d427071235eece0095873fdccb005d16283730ad"
+  },
+  {
+    "name": "10_cpu_only",
+    "length": 61,
+    "frame_sha256": "e3aea57e7410b231a6b23b85813a45d306bbe144457366b415ec9d58ca4d6276",
+    "fingerprint_v2": "e94c66517f573b9cc82f6cef699ba7223152ecc2b75c79deda0317af47de3490"
+  },
+  {
+    "name": "11_storage_only",
+    "length": 65,
+    "frame_sha256": "a21e526afc39bcbe987554b26094a545e26effc53195278fee434e6cd2512be7",
+    "fingerprint_v2": "327ecbeada597bdd6bf8120dfc820c4bd2f0405a36bd4e79729eb48a10e6f116"
+  },
+  {
+    "name": "12_all_resources",
+    "length": 77,
+    "frame_sha256": "2778bdf765d3a6824238d43435eefa8f205eb4a5164b4f0f0e5c43d2e74efeda",
+    "fingerprint_v2": "ce151eed42be5a44f2cab74315378c8302bce56356ad30c7d22223838ae35be3"
+  },
+  {
+    "name": "13_native_long_target",
+    "length": 117,
+    "frame_sha256": "a6949054f87cff5424bec22bc7f16e130b51158638e3b35553f73f0a93d4a6f4",
+    "fingerprint_v2": "63852676eb8704db933a5514a38bc5fc33488dd296dec88a6a17eb909d45dba4"
+  },
+  {
+    "name": "14_component_id_variant",
+    "length": 59,
+    "frame_sha256": "4dd24f79c90aa260573aef64d09d25917a1d2f3d6d41259cec53f4d317c69a98",
+    "fingerprint_v2": "9eb1540e492567fe87975f068d5c6f4687902a3b3ff0fc0ce3447df916748c8f"
+  },
+  {
+    "name": "15_one_provided",
+    "length": 84,
+    "frame_sha256": "719e31b5cdf996506c3fbd07a04621850aa905d776b068924ac60a90bf9d9e16",
+    "fingerprint_v2": "9f8758c4b08346d92685061b4da26808f04ecbe1c7081e4d88948f503b5716d5"
+  },
+  {
+    "name": "16_provided_sorted",
+    "length": 103,
+    "frame_sha256": "2e269c73a74864c286ba739e7147aad9556e46021129e3c636f497ee8513f890",
+    "fingerprint_v2": "99eb685abe327af617593a9cb94b5ca4eaf6811c4a55ca0be7690b60e6a13a10"
+  },
+  {
+    "name": "17_required_service",
+    "length": 85,
+    "frame_sha256": "bb02b5230b74ee564fb0e2bc26dd48030c795711b64414974656ab6789de97f5",
+    "fingerprint_v2": "cd609f500dcb7e63b9185a0e04334587aecb3795ae25d7b2d716671d461c5dab"
+  },
+  {
+    "name": "18_required_component",
+    "length": 78,
+    "frame_sha256": "54be93d79fd4091e171592c4d4d296c9d32b40d64b26ca43dbcade2f9b944186",
+    "fingerprint_v2": "9a167c0d1552ac80284c08421c5060c751cd29cb384980f9f435400a034162a9"
+  },
+  {
+    "name": "19_both_dependency_kinds",
+    "length": 106,
+    "frame_sha256": "6dfcb4434dfe4543e6fb3951341386cfe17d9acc16a7312e3eb8ad72a1d11024",
+    "fingerprint_v2": "72f05465f6c7a173932dc14cb7621316c75d2b56686f4ec3740566b5719bf3a0"
+  },
+  {
+    "name": "20_required_sorted",
+    "length": 99,
+    "frame_sha256": "55cc472f242faf1be11980c02f8e44c83dbbad2544e819711054cdd05681e759",
+    "fingerprint_v2": "ca152111fed5bb690d8f36d3d597ff9f1b4d7854580ed8c552d402d85ff545f8"
+  },
+  {
+    "name": "21_mixed_sets",
+    "length": 152,
+    "frame_sha256": "b8f597495cb04fda03b03b505215e15238eb4f4cc4d9aaa42d13c71e86c8a194",
+    "fingerprint_v2": "7edde5bc8793171b6f144124ce518866bfa2136c14c1aaa8a44ab636794d98e6"
+  },
+  {
+    "name": "22_linux_long_target",
+    "length": 245,
+    "frame_sha256": "6391865c3f179f700a1b1112bf64e901b3be63ab931a9c3f9c4279109a31de40",
+    "fingerprint_v2": "2fcdf3841c172c8932b8579a821c30c8cf84568b4d15ca9be3e23e4ba965d4e3"
+  },
+  {
+    "name": "23_display_near_max",
+    "length": 155,
+    "frame_sha256": "c8a9c2bd1d5f799f57dde595e8282d4ae6f365c6b7da87615a5667ef50d453e3",
+    "fingerprint_v2": "520d4a7f9e5dd0ecd146500b3cf816491df19e8acca9bc43db57b627e6899299"
+  },
+  {
+    "name": "24_prerelease_near_max",
+    "length": 89,
+    "frame_sha256": "1ab4bea362d2c79b135b0c02d2e8071cdb76d3ef7c228228f284412d462dfd2c",
+    "fingerprint_v2": "8bf3f82630037466c692968b1fc1784994bf43082d8a0e295ee8b8755c82265a"
+  },
+  {
+    "name": "25_four_provided",
+    "length": 149,
+    "frame_sha256": "3d7bd29ed5369c00ef0480f357c194b0e878088691203455c20b6b64424f71f7",
+    "fingerprint_v2": "4c9c74417cb6d9e3103837029befd39d8b53f1759acfc99ff2feeb28b589619c"
+  },
+  {
+    "name": "26_eight_required",
+    "length": 249,
+    "frame_sha256": "a0b3f9754e8aefbbe1b58a4bdaf43499b5b40deea054ed42924b5d46b77a0965",
+    "fingerprint_v2": "e3525e13a4df064e7d9073497de7ccff4c39b7991f986e3cea8c3b43e202c961"
+  },
+  {
+    "name": "27_sixteen_provided",
+    "length": 2137,
+    "frame_sha256": "c735ffc43d9590627949e94cd2abb1f36db50ad73f9987a406a6e61dc113abd9",
+    "fingerprint_v2": "f61c0bea2346a98a9cc540551283ac604eb8381a2744e6406b465b0e4955b34e"
+  },
+  {
+    "name": "28_eight_service_eight_component",
+    "length": 2153,
+    "frame_sha256": "1b75a3982636f4df4c1fd641bc1e903586ef9bf1acd8a561f2a04bd063ef4b99",
+    "fingerprint_v2": "b7e0c325dc1aecd51aa52fe2ba11e29a7689cda3afb37589807643e6159181e9"
+  },
+  {
+    "name": "29_max_frame",
+    "length": 6780,
+    "frame_sha256": "379e96e19f8d04abae40324ccc2afe15f48d46041c382d9728388d48c4baa84c",
+    "fingerprint_v2": "77c93c3478b32fc3961385df4b2935249f8df88acd4371221197101ab46f707f"
+  },
+  {
+    "name": "30_max_fields_no_dependencies",
+    "length": 380,
+    "frame_sha256": "531911652a17cc3e21a8b1215c8a0dc8d6f705ce474e1816851a455033c8c9a2",
+    "fingerprint_v2": "731e32f71139c00119ed6c694d5c46e33cc716470b0cad924ff845cb97634e18"
+  },
+  {
+    "name": "31_component_order_after_services",
+    "length": 135,
+    "frame_sha256": "12f817d7945a77509cd5c0be0589ffab07ca6a5058055ba9fe557a990870c811",
+    "fingerprint_v2": "69754eaebad01001f1d1a5ce35ddc2ecbae3b834c0ff15f72ed0f5d7b4ce620f"
+  },
+  {
+    "name": "32_full_linux_semantics",
+    "length": 209,
+    "frame_sha256": "656b980503367e66058c4e272ee868e5d736dfa84e1ff70b7ea237d80cf35046",
+    "fingerprint_v2": "b78565523b2790e5a74e337e9f55ff883ff9400eedf5ee381d7823cbb384db59"
+  }
+]

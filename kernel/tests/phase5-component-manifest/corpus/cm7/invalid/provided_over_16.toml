@@ -1,0 +1,9 @@
+manifest_version = "3.0"
+component_id = "org.example.cm7.invalid"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+provided_services = ["org.example.cm7.p00", "org.example.cm7.p01", "org.example.cm7.p02", "org.example.cm7.p03", "org.example.cm7.p04", "org.example.cm7.p05", "org.example.cm7.p06", "org.example.cm7.p07", "org.example.cm7.p08", "org.example.cm7.p09", "org.example.cm7.p10", "org.example.cm7.p11", "org.example.cm7.p12", "org.example.cm7.p13", "org.example.cm7.p14", "org.example.cm7.p15", "org.example.cm7.p16"]
+[entrypoint]
+kind = "native_symbol"
+target = "cm7_entry"

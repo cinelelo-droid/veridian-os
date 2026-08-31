@@ -1,0 +1,27 @@
+phase5(c4-clarifications): resolve 3 architect clarifications, resubmit
+
+CLARIFICATION 1 (missing Etapa 6): Numbering error (c). Step 6 work
+(gate execution) was done but folded into Step 7 commit without a
+separate Step 6 commit. Documented in LEDGER as PHASE-B-STEP6-GATE-EXECUTION.
+
+CLARIFICATION 2 (fuzz below minimum): Extended both harnesses to gate
+(>=1M runs OR 300s per harness). Results:
+- fuzz_parse: 907,238,401 runs in 301s, 0 panics
+- fuzz_validate: 867,037,356 runs in 301s, 0 panics
+Raw libfuzzer logs + FUZZ-STATS.md committed.
+
+CLARIFICATION 3 (consume() fail-closed semantics):
+- Added IPC allowlist consistency validator (invariant #7 was missing)
+- Added 4 fail-closed negative tests for no-manifest/bad-magic/truncated paths
+- Documented no-state-on-error proof in consumer.rs (pure function, no
+  global mutation, no cap/loader/sched calls on Err path)
+- Created INVARIANT-MAP.md mapping all 8 policy invariants to enforcement
+  functions + deferral boundary (skeleton: locate→parse→verify→validate;
+  full spawn: Phase 6 initramfs)
+
+Tests: 684 pass (231 lib + 453 integration), 0 failures.
+Kernel cargo check: passes (warnings only).
+
+Generated with [Devin](https://devin.ai)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>

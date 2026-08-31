@@ -1,0 +1,22 @@
+manifest_version = "3.0"
+component_id = "org.example.cm5c.case-24-network-qualifiers"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+capability_requests = [
+    "network:loopback:tcp:connect",
+    "network:loopback:tcp:listen",
+    "network:loopback:udp:connect",
+    "network:loopback:udp:listen",
+    "network:local-network:tcp:connect",
+    "network:local-network:tcp:listen",
+    "network:local-network:udp:connect",
+    "network:local-network:udp:listen",
+    "network:internet:tcp:connect",
+    "network:internet:tcp:listen",
+    "network:internet:udp:connect",
+    "network:internet:udp:listen",
+]
+[entrypoint]
+kind = "native_symbol"
+target = "main"

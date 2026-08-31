@@ -12,6 +12,9 @@ use crate::arch::InterruptController;
 #[cfg(feature = "acpi")]
 mod acpi;
 mod cap;
+// Phase 5 / C4: component manifest subsystem (declarative, fail-closed).
+#[cfg(feature = "component-manifest")]
+mod component;
 mod framebuffer;
 #[cfg(feature = "iommu")]
 mod iommu;

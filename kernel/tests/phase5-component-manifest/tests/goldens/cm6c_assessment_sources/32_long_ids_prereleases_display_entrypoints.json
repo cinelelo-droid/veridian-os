@@ -1,0 +1,33 @@
+{
+  "name": "32_long_ids_prereleases_display_entrypoints",
+  "before": {
+      "component_id": "org.cm6c-longcase-000007mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm.s00000007nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+      "component_version": [3, 1, 4, "pre.longb.000007rrrrrrrrrrrrrrrr"],
+      "display_name": "CM6C Display longb 000007DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
+      "architecture": "x86_64",
+      "execution_backend": "linux_guest",
+      "entrypoint_kind": "linux_executable",
+      "entrypoint_target": "/opt/cm6c/longb/exec000007pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+      "memory": null,
+      "cpu": null,
+      "storage": null,
+      "provided": ["org.cm6c-longprov-000000mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm.s00000000nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn", "org.cm6c-longprov-000001mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm.s00000001nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn", "org.cm6c-longprov-000002mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm.s00000002nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn", "org.cm6c-longprov-000003mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm.s00000003nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"],
+      "required": [],
+      "capabilities": []
+    },
+  "after": {
+      "component_id": "org.cm6c-longcase-000007mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm.s00000007nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn",
+      "component_version": [3, 2, 4, "pre.longa.000007rrrrrrrrrrrrrrrr"],
+      "display_name": "CM6C Display longa 000007DDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDDD",
+      "architecture": "x86_64",
+      "execution_backend": "linux_guest",
+      "entrypoint_kind": "linux_executable",
+      "entrypoint_target": "/opt/cm6c/longa/exec000007pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp",
+      "memory": null,
+      "cpu": null,
+      "storage": null,
+      "provided": ["org.cm6c-longprov-000004mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm.s00000004nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn", "org.cm6c-longprov-000005mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm.s00000005nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn", "org.cm6c-longprov-000006mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm.s00000006nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn", "org.cm6c-longprov-000007mmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmm.s00000007nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn"],
+      "required": [],
+      "capabilities": []
+    }
+}

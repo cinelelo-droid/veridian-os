@@ -1,0 +1,42 @@
+manifest_version = "3.0"
+component_id = "org.example.maxrequests"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+capability_requests = [
+    "compute:gpu:shared",
+    "compute:npu:shared",
+    "compute:dsp:shared",
+    "network:loopback:tcp:connect",
+    "network:loopback:udp:listen",
+    "network:local-network:tcp:connect",
+    "network:local-network:udp:listen",
+    "network:internet:tcp:connect",
+    "network:internet:udp:listen",
+    "filesystem:component-data:read-only",
+    "filesystem:component-cache:read-only",
+    "filesystem:temporary:read-only",
+    "filesystem:shared-data:read-only",
+    "device:display:shared",
+    "device:human-input:shared",
+    "device:audio-input:shared",
+    "device:audio-output:shared",
+    "device:camera:shared",
+    "device:removable-storage:shared",
+    "compute:gpu:exclusive",
+    "compute:npu:exclusive",
+    "compute:dsp:exclusive",
+    "device:display:exclusive",
+    "device:human-input:exclusive",
+    "device:audio-input:exclusive",
+    "device:audio-output:exclusive",
+    "device:camera:exclusive",
+    "device:removable-storage:exclusive",
+    "service:org.example.logging:invoke",
+    "service:org.example.events:subscribe",
+    "filesystem:component-data:read-write",
+    "filesystem:shared-data:read-write",
+]
+[entrypoint]
+kind = "native_symbol"
+target = "main"

@@ -1,0 +1,15 @@
+manifest_version = "3.0"
+component_id = "org.example.cm5c.case-38-display-only-baseline"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+display_name = "Policy-independent display A"
+required_dependencies = [
+    "service:org.example.display",
+]
+capability_requests = [
+    "service:org.example.display:invoke",
+]
+[entrypoint]
+kind = "native_symbol"
+target = "main"

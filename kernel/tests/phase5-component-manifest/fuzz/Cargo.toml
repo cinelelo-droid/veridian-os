@@ -1,0 +1,19 @@
+[package]
+name = "phase5-component-manifest-fuzz"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace]
+
+[dependencies]
+phase5-component-manifest-host-tests = { path = ".." }
+libfuzzer-sys = "0.4"
+
+[[bin]]
+name = "fuzz_parse"
+path = "src/fuzz_parse.rs"
+
+[[bin]]
+name = "fuzz_validate"
+path = "src/fuzz_validate.rs"

@@ -1,0 +1,31 @@
+phase5(c4-step7): final report — all gates GREEN, 677 tests pass
+
+Phase B complete. Component-manifest subsystem ported from sandbox
+@ 5d3c1a46 into kernel/src/component/ with boot-time consumer skeleton.
+
+## Commits
+- 4d9c010: DESIGN.md approved + SANDBOX-DRIFT-1 report + ledger
+- fc90cfe: port 7 sandbox crates + sha2 dep (C-6: +78 lines, 0 deletions)
+- 9cbc66a: mount 649 host tests (196 inline + 453 integration, all pass)
+- 6c4a8c3: libfuzzer harnesses (fuzz_parse + fuzz_validate, 50k runs panic-free)
+- eab80b6: boot-time consumer + fail-closed validator skeleton (28 new tests)
+- this commit: LEDGER update with Phase B entries + gate summary
+
+## Gate summary
+- WS4-CANON-1: 23/23 GREEN (from phase5-recon, unchanged)
+- C-6: Cargo.lock +78 lines (sha2 only), 0 deletions — compliant
+- Host tests: 677 pass (224 lib + 453 integration), 0 failures
+- Fuzz: 50k runs × 2 harnesses, 0 panics
+- Kernel cargo check: passes (warnings only, no errors)
+
+## What was built
+- 7 production crates ported as kernel/src/component/ modules (no_std, no alloc)
+- Host test harness re-exports kernel modules under sandbox crate names
+- 610 corpus files + golden vectors from sandbox
+- 2 libfuzzer harnesses (parse + validate pipeline)
+- ManifestError enum with reason() pattern (mirrors HpetPrereqError)
+- consume() entry point (skeleton; full spawn gated on Phase 6 initramfs)
+
+Generated with [Devin](https://devin.ai)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>

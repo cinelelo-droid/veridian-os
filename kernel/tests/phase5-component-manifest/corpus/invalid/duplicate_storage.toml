@@ -1,0 +1,10 @@
+manifest_version = "1.0"
+component_id = "org.example.a"
+component_version = "1.0.0"
+architecture = "x86_64"
+execution_backend = "native"
+storage_limit_bytes = 1
+storage_limit_bytes = 2
+[entrypoint]
+kind = "native_symbol"
+target = "main"
