@@ -1,0 +1,84 @@
+//! Adapters module (always compiled in test harness — no feature gate).
+#![forbid(unsafe_code)]
+#![allow(dead_code)]
+#![allow(unused_imports)]
+#![allow(clippy::all)]
+
+#[path = "../../../../../src/platform/adapters/acpi.rs"]
+pub mod acpi;
+#[path = "../../../../../src/platform/adapters/acpi_pci_device_routing.rs"]
+pub mod acpi_pci_device_routing;
+#[path = "../../../../../src/platform/adapters/acpi_pci_dma.rs"]
+pub mod acpi_pci_dma;
+#[path = "../../../../../src/platform/adapters/acpi_pci_msi.rs"]
+pub mod acpi_pci_msi;
+#[path = "../../../../../src/platform/adapters/acpi_semantic.rs"]
+pub mod acpi_semantic;
+#[path = "../../../../../src/platform/adapters/address_space.rs"]
+pub mod address_space;
+#[path = "../../../../../src/platform/adapters/composition.rs"]
+pub mod composition;
+#[path = "../../../../../src/platform/adapters/contract.rs"]
+pub mod contract;
+#[path = "../../../../../src/platform/adapters/cursor.rs"]
+pub mod cursor;
+#[path = "../../../../../src/platform/adapters/dtb.rs"]
+pub mod dtb;
+#[path = "../../../../../src/platform/adapters/dtb_pci_device_routing.rs"]
+pub mod dtb_pci_device_routing;
+#[path = "../../../../../src/platform/adapters/dtb_pci_dma.rs"]
+pub mod dtb_pci_dma;
+#[path = "../../../../../src/platform/adapters/dtb_pci_msi.rs"]
+pub mod dtb_pci_msi;
+#[path = "../../../../../src/platform/adapters/dtb_semantic.rs"]
+pub mod dtb_semantic;
+#[path = "../../../../../src/platform/adapters/error.rs"]
+pub mod error;
+#[path = "../../../../../src/platform/adapters/fragment.rs"]
+pub mod fragment;
+#[path = "../../../../../src/platform/adapters/input.rs"]
+pub mod input;
+#[path = "../../../../../src/platform/adapters/merge.rs"]
+pub mod merge;
+#[path = "../../../../../src/platform/adapters/pci_config.rs"]
+pub mod pci_config;
+#[path = "../../../../../src/platform/adapters/pci_device_routing.rs"]
+pub mod pci_device_routing;
+#[path = "../../../../../src/platform/adapters/pci_dma.rs"]
+pub mod pci_dma;
+#[path = "../../../../../src/platform/adapters/pci_enumeration.rs"]
+pub mod pci_enumeration;
+#[path = "../../../../../src/platform/adapters/pci_extended_capabilities.rs"]
+pub mod pci_extended_capabilities;
+#[path = "../../../../../src/platform/adapters/pci_msi.rs"]
+pub mod pci_msi;
+#[path = "../../../../../src/platform/adapters/semantic.rs"]
+pub mod semantic;
+#[path = "../../../../../src/platform/adapters/demo.rs"]
+pub mod demo;
+
+pub use crate::platform::adapters::acpi::*;
+pub use crate::platform::adapters::acpi_pci_device_routing::*;
+pub use crate::platform::adapters::acpi_pci_dma::*;
+pub use crate::platform::adapters::acpi_pci_msi::*;
+pub use crate::platform::adapters::acpi_semantic::*;
+pub use crate::platform::adapters::address_space::*;
+pub use crate::platform::adapters::composition::*;
+pub use crate::platform::adapters::contract::*;
+pub use crate::platform::adapters::cursor::*;
+pub use crate::platform::adapters::dtb::*;
+pub use crate::platform::adapters::dtb_pci_device_routing::*;
+pub use crate::platform::adapters::dtb_pci_dma::*;
+pub use crate::platform::adapters::dtb_pci_msi::*;
+pub use crate::platform::adapters::dtb_semantic::*;
+pub use crate::platform::adapters::error::*;
+pub use crate::platform::adapters::fragment::*;
+pub use crate::platform::adapters::input::*;
+pub use crate::platform::adapters::merge::*;
+pub use crate::platform::adapters::pci_config::*;
+pub use crate::platform::adapters::pci_device_routing::*;
+pub use crate::platform::adapters::pci_dma::*;
+pub use crate::platform::adapters::pci_enumeration::*;
+pub use crate::platform::adapters::pci_extended_capabilities::*;
+pub use crate::platform::adapters::pci_msi::*;
+pub use crate::platform::adapters::semantic::*;

@@ -1,0 +1,10 @@
+[package]
+name = "phase5-platform-adapters-tests"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+heapless = { version = "0.8", default-features = false }

@@ -3,6 +3,13 @@
 //! construction sequence mirrors the sandbox `synthetic::acpi_like` adapter,
 //! fed with real `acpi::madt::PlatformTopology` data instead of fixtures).
 //!
+//! Phase 5 C1: when the `pci-program` feature is enabled, `freeze_from_madt`
+//! consumes the P2 adapter framework (AdapterFragment -> merge_fragment ->
+//! PlatformGraphBuilder) instead of constructing the graph directly. The
+//! golden-vector contract (G3) guarantees byte-identical `PlatformManifest`
+//! output between the two paths. See
+//! `kernel/docs/phase5/platform-adapters/PLAN.md` for details.
+//!
 //! Fail-closed: any rejection returns `Err` and installs NO state — the kernel
 //! continues with the sealed Phase 1 behavior. No heap, fixed capacities,
 //! `forbid(unsafe_code)` (module root).
@@ -20,6 +27,23 @@ use crate::platform::error::Result;
 use crate::platform::interrupt::InterruptSource;
 use crate::platform::node::{CpuNode, InterruptDomainNode, PlatformNode};
 use crate::platform::provenance::{FirmwareSource, Provenance};
+// Phase 5 C1: adapter framework imports (only when pci-program is enabled).
+#[cfg(feature = "pci-program")]
+use crate::platform::adapters::fragment::{AdapterFragmentBuilder, FragmentId};
+#[cfg(feature = "pci-program")]
+use crate::platform::adapters::merge::merge_fragment;
+
+/// Maps an `AdapterError` to `PlatformError` for the adapter-based
+/// `freeze_from_madt` path. `AdapterError::Model(pe)` unwraps to the inner
+/// `PlatformError`; all other adapter-specific errors map to
+/// `InvalidProperty` (the adapter rejected the input — fail-closed).
+#[cfg(feature = "pci-program")]
+fn map_adapter_error(e: crate::platform::adapters::error::AdapterError) -> crate::platform::error::PlatformError {
+    match e {
+        crate::platform::adapters::error::AdapterError::Model(pe) => pe,
+        _ => crate::platform::error::PlatformError::InvalidProperty,
+    }
+}
 
 /// Manifest capacity: 64 MADT CPUs + interrupt domains + slack.
 pub const PHASE2_MAX_NODES: usize = 80;
@@ -69,6 +93,13 @@ fn real_madt_provenance(source_object: u64) -> Provenance {
 /// Golden vector contract (S7 tests): for QEMU q35 smp=1/2/4 the manifest
 /// carries exactly the apic id set {0} / {0,1} / {0,1,2,3} with BSP apic 0,
 /// and `online_mask()` equals the sealed Phase 1 masks 0x1 / 0x3 / 0xf.
+///
+/// Phase 5 C1: when `pci-program` is enabled, this function consumes the P2
+/// adapter framework (AdapterFragment -> merge_fragment). The direct
+/// construction path is preserved for non-`pci-program` builds (zero
+/// regressions). Both paths produce a byte-identical `PlatformManifest`
+/// (golden-vector G3).
+#[cfg(not(feature = "pci-program"))]
 pub fn freeze_from_madt(topology: &PlatformTopology) -> Result<Phase2PlatformState> {
     if topology.cpus.is_empty() {
         return Err(crate::platform::error::PlatformError::InvalidProperty);
@@ -151,6 +182,124 @@ pub fn freeze_from_madt(topology: &PlatformTopology) -> Result<Phase2PlatformSta
     b.validate_structural()?;
     let graph = b.finalize()?;
     let manifest = CanonicalSnapshot::from_graph(&graph)?;
+
+    Ok(Phase2PlatformState {
+        manifest,
+        device_tree,
+        cpu_apic_ids,
+        cpu_count,
+        cpu_enabled,
+    })
+}
+
+/// Adapter-based `freeze_from_madt` (Phase 5 C1, `pci-program` path).
+///
+/// Consumes the P2 adapter framework: builds an `AdapterFragment` from the
+/// MADT topology, merges it into an empty base graph via `merge_fragment`,
+/// and freezes the result into the immutable manifest. The device-tree
+/// registration logic is identical to the direct path. Golden-vector G3
+/// verifies byte-identical `PlatformManifest` output.
+#[cfg(feature = "pci-program")]
+pub fn freeze_from_madt(topology: &PlatformTopology) -> Result<Phase2PlatformState> {
+    if topology.cpus.is_empty() {
+        return Err(crate::platform::error::PlatformError::InvalidProperty);
+    }
+
+    // --- Build an AdapterFragment from the MADT topology -------------------
+    // Fragment source matches the node provenance (FirmwareSource::Acpi, 0).
+    let mut frag = AdapterFragmentBuilder::<PHASE2_MAX_NODES, PHASE2_MAX_RELATIONS>::try_new(
+        FragmentId::new(1),
+        FirmwareSource::Acpi,
+        0,
+    )
+    .map_err(map_adapter_error)?;
+
+    let mut cpu_apic_ids = [0u32; 64];
+    let mut cpu_enabled = [false; 64];
+    let mut cpu_count = 0usize;
+    let mut bsp_count = 0usize;
+
+    for (index, cpu) in topology.cpus.iter().enumerate() {
+        // Real-MADT constraint: apic ids are unique hardware identities.
+        // Duplicate ids describe a malformed table (negative vector).
+        if cpu_apic_ids[..cpu_count.min(64)].contains(&cpu.apic_id) {
+            return Err(crate::platform::error::PlatformError::DuplicateNode);
+        }
+        let CpuDescriptor {
+            firmware_uid,
+            apic_id,
+            availability,
+            is_bsp,
+            ..
+        } = *cpu;
+
+        let enabled = match availability {
+            CpuAvailability::Enabled | CpuAvailability::OnlineCapable => EnabledState::Enabled,
+            CpuAvailability::Disabled | CpuAvailability::Inconsistent => EnabledState::Disabled,
+        };
+        if is_bsp {
+            bsp_count += 1;
+        }
+        if cpu_count < cpu_apic_ids.len() {
+            cpu_apic_ids[cpu_count] = apic_id;
+            cpu_enabled[cpu_count] = matches!(enabled, EnabledState::Enabled);
+        }
+        cpu_count += 1;
+
+        // source_object: firmware uid of the MADT entry (opaque, stable).
+        let provenance = real_madt_provenance(firmware_uid as u64);
+        frag.add_node(PlatformNode::Cpu(CpuNode::new(
+            index as u32,
+            apic_id as u64,
+            enabled,
+            is_bsp,
+            ArchitectureClass::X86_64,
+            provenance,
+        )))
+        .map_err(map_adapter_error)?;
+    }
+
+    if bsp_count != 1 {
+        return Err(crate::platform::error::PlatformError::InvalidProperty);
+    }
+
+    // Interrupt domains: one per IOAPIC (global system interrupts).
+    let mut device_tree = DeviceTree::<512>::new();
+    for ioapic in topology.io_apics.iter() {
+        frag.add_node(PlatformNode::InterruptDomain(InterruptDomainNode {
+            domain_id: ioapic.gsi_base,
+            class: InterruptDomainClass::Global,
+            supports_edge: true,
+            supports_level: true,
+            supports_active_high: true,
+            supports_active_low: true,
+            msi_capable: false,
+            provenance: real_madt_provenance(ioapic.id as u64),
+        }))
+        .map_err(map_adapter_error)?;
+        // The broker owns the interrupt controller hardware itself.
+        device_tree.register_device(PlatformDevice::new(
+            crate::platform::device_tree::DeviceId::platform(0, ioapic.gsi_base as u64),
+            DeviceType::Generic(0x1), // documented tag: interrupt controller
+            DeviceCapabilities::from_bits(DeviceCapabilities::INTERRUPT),
+            InterruptSource::LegacyIsaLine { line: 0 },
+        ))?;
+    }
+
+    let fragment = frag.finalize().map_err(map_adapter_error)?;
+
+    // --- Merge the fragment into an empty base graph -----------------------
+    // The base is an empty finalized graph with GraphId(0); the merged output
+    // gets GraphId(1) — matching the direct path's GraphId::new(1).
+    let base = PlatformGraphBuilder::<1, 1>::try_new(crate::platform::GraphId::new(0))?
+        .finalize()?;
+    let merged = merge_fragment::<1, 1, PHASE2_MAX_NODES, PHASE2_MAX_RELATIONS, PHASE2_MAX_NODES, PHASE2_MAX_RELATIONS>(
+        &base,
+        &fragment,
+        crate::platform::GraphId::new(1),
+    )
+    .map_err(map_adapter_error)?;
+    let manifest = CanonicalSnapshot::from_graph(merged.graph())?;
 
     Ok(Phase2PlatformState {
         manifest,
