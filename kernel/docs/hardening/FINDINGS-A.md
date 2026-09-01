@@ -51,9 +51,9 @@ Escopo: NÚCLEO DO KERNEL
 - **Evidência:** capability.rs:237: `if child_start >= parent_start && child_end <= parent_end {`
 - **Impacto:** Range invertido é consumido em syscall/mod.rs:2269 como `for port in start..=end` (range vazio em Rust quando start>end) → self-DoS (zero portas habilitadas), sem escalada de privilégios. `badge` é controlável pelo utilizador via SYS_MINT (space.rs:832 `mint_cap_to_cnode_slot`).
 - **Correção proposta:** Adicionar `child_start <= child_end` à guarda em capability.rs:237.
-- **Estado:** ABERTO
-- **Commit de fix:** —
-- **Teste adicionado:** — (a escrever)
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 753bc3f
+- **Teste adicionado:** kernel/src/cap/capability.rs `cap::capability::tests::mint_rejects_inverted_ioport_subrange` (+ `mint_accepts_valid_ioport_subrange`, `mint_without_grant_is_rejected`)
 - **Imprescindível para Phase 6:** não
 
 ## Finding #3
@@ -66,9 +66,9 @@ Escopo: NÚCLEO DO KERNEL
 - **Evidência:** untyped.rs:125-126: `let object_size = 1u64 << object_size_bits; let total_size = object_size * count as u64;`
 - **Impacto:** Atualmente NÃO alcançável via syscall: `validate_retype_request` (space.rs:469) força `count == 1` para todos os tipos suportados por SYS_RETYPE. Bug latente — `retype` é `pub` e pode ser chamado internamente com count>1 (ex: self_test chama count=4). Defensivo.
 - **Correção proposta:** Usar `object_size.checked_mul(count as u64).ok_or(RetypeError::InsufficientMemory)?`.
-- **Estado:** ABERTO
-- **Commit de fix:** —
-- **Teste adicionado:** — (a escrever)
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 9b10405
+- **Teste adicionado:** kernel/src/cap/untyped.rs `cap::untyped::tests::retype_rejects_overflowing_count`
 - **Imprescindível para Phase 6:** não
 
 ## Finding #4
@@ -96,9 +96,9 @@ Escopo: NÚCLEO DO KERNEL
 - **Evidência:** cdt.rs:74: `for i in 0..(actual_cap - 1) {` e cdt.rs:77: `self.nodes[actual_cap - 1].next_sibling = CDT_NONE;`
 - **Impacto:** Não alcançável atualmente (apenas `cap::init()` chama `cdt.init(2048)`). Defensivo.
 - **Correção proposta:** Guarda `if actual_cap == 0 { self.free_head = CDT_NONE; return; }` no topo de `init`.
-- **Estado:** ABERTO
-- **Commit de fix:** —
-- **Teste adicionado:** — (a escrever)
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 5277378
+- **Teste adicionado:** kernel/src/cap/cdt.rs `cap::cdt::tests::init_zero_capacity_does_not_panic` (+ `init_normal_capacity_works`)
 - **Imprescindível para Phase 6:** não
 
 ## Finding #6
@@ -126,8 +126,8 @@ Escopo: NÚCLEO DO KERNEL
 - **Evidência:** cnode.rs:131: `let num_slots = 1usize << radix_bits;`
 - **Impacto:** Não alcançável via syscall: `validate_retype_request` (space.rs:497) limita `object_size_bits` a `[4..12]` para CNode. `CNode::new` é `pub` e chamado internamente com constantes. Defensivo.
 - **Correção proposta:** Validar `radix_bits` (ex: `if radix_bits > 20 { return None; }`) ou usar `checked_shl`.
-- **Estado:** ABERTO
-- **Commit de fix:** —
-- **Teste adicionado:** — (a escrever)
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 7f27064
+- **Teste adicionado:** kernel/src/cap/cnode.rs `cap::cnode::tests::new_rejects_overflowing_radix_bits`
 - **Imprescindível para Phase 6:** não
 
