@@ -53,6 +53,22 @@
 
 use crate::component::validator::{ManifestError, MAX_COMPONENTS};
 
+/// Translate a Schema V3 validation rejection into a typed `ManifestError`.
+///
+/// F-17a: these are *expected* policy rejections, not internal invariant
+/// violations. The `match` is deliberately exhaustive and wildcard-free so
+/// that any new variant of `ManifestV3ValidationError` forces a review here
+/// instead of collapsing silently.
+fn map_v3_rejection(
+    err: crate::component::validate::ManifestV3ValidationError,
+) -> ManifestError {
+    use crate::component::validate::ManifestV3ValidationError as E;
+    match err {
+        E::ServiceDependencies(_) => ManifestError::ServiceDependencyRejected,
+        E::CapabilityRequests(_) => ManifestError::CapabilityRequestRejected,
+    }
+}
+
 use heapless::Vec as HVec;
 
 /// A successfully spawned component recorded in the [`BootSet`].
@@ -164,11 +180,11 @@ pub fn consume(manifest: EmbeddedManifest) -> Result<BootSet, ManifestError> {
         }
         crate::component::types::ParsedSourceManifest::V2(v2) => {
             crate::component::validate::validate_manifest_v2(v2)
-                .map_err(|_| ManifestError::InternalInvariant)?;
+                .map_err(|_| ManifestError::ServiceDependencyRejected)?;
         }
         crate::component::types::ParsedSourceManifest::V3(v3) => {
             crate::component::validate::validate_manifest_v3(v3)
-                .map_err(|_| ManifestError::InternalInvariant)?;
+                .map_err(map_v3_rejection)?;
         }
     }
 

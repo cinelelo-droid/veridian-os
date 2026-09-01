@@ -115,9 +115,13 @@ is established at Phase B.
 - **Host tests:** 684 pass (231 lib + 453 integration), 0 failures.
 - **Fuzz (CLARIFICATION 2):** 907M + 867M runs (301s each), 0 panics. Gate: >=1M OR 300s.
 - **Kernel `cargo check`:** passes (warnings only, no errors).
-- **Policy invariants (CLARIFICATION 3):** all 8 enforced; see INVARIANT-MAP.md.
+- **Policy invariants (CLARIFICATION 3):** all 8 mapped to validator
+  functions and unit-tested; only invariant 8 (boundedness) is on an
+  executable path. Invariants 1, 3, 4, 6, 7 are not constructible from
+  parser output in Phase 5; 2 and 5 are implemented-not-wired.
+  See INVARIANT-MAP.md.
 - **consume() fail-closed (CLARIFICATION 3):** proven pure, no state on Err; see INVARIANT-MAP.md.
-- **Status:** ALL GATES GREEN.
+- **Status:** ALL PHASE-B GATES GREEN (build, host tests, fuzz, `x86_64-unknown-none` check). These gates do **not** cover policy-invariant enforcement: `validator.rs` is implemented and unit-tested but is not on the `consume()` path. See *Deferment debt - Phase 5 / C4* at the end of this file and the Status column of `INVARIANT-MAP.md`.
 
 ### CLARIFICATION-RESOLUTION
 - **CLARIFICATION 1 (missing Etapa 6):** Numbering error (c). Step 6 work (gate
@@ -128,3 +132,75 @@ is established at Phase B.
   (invariant #7), 4 fail-closed negative tests, no-state-on-error proof in
   consumer.rs docs, INVARIANT-MAP.md with full 8-invariant mapping + deferral
   boundary documentation.
+
+
+## Deferment debt - Phase 5 / C4 (Option B, decided 2026-09-01)
+
+Scope decision: `kernel/docs/phase5/component-manifest/PHASE5-C4-SCOPE-DECISION.md`.
+State vocabulary: see the *State vocabulary* note in `INVARIANT-MAP.md`.
+The 8 policy invariants of `DESIGN.md` §5.2 are **not** applied by Phase 5;
+`validator.rs` is implemented and unit-tested but is not on the `consume()` path.
+
+| Inv | State (2026-09-01) | Phase 6 trigger |
+|-----|--------------------|-----------------|
+| 1 | NOT YET CONSTRUCTIBLE (see `INVARIANT-MAP.md` row 1) | multi-component model of `DESIGN.md` §3 (Identity, CapGrantSet, BootSet aggregation) |
+| 2 | IMPLEMENTED - NOT WIRED (ELF image hash) | Phase 6 initramfs: ELF image available for hashing; then call from `consume()` |
+| 3 | NOT YET CONSTRUCTIBLE (see row 3) | multi-component model, §3 |
+| 4 | NOT YET CONSTRUCTIBLE (see row 4) | multi-component model, §3 |
+| 5 | IMPLEMENTED - NOT WIRED (rights closure at spawn) | Phase 6 spawn path; **F-16 must be resolved first** (mint mask vs `validate_rights_subset` reject) |
+| 6 | NOT YET CONSTRUCTIBLE (see row 6) | multi-component model, §3 |
+| 7 | NOT YET CONSTRUCTIBLE (see row 7) | multi-component model, §3 |
+| 8 | APPLIED | none - inherent to bounded parsing, already on the `consume()` path |
+
+Additional Phase 6 prerequisites carried from the C4 audit:
+
+- **F-16** - `Capability::mint` masks rights while `validate_rights_subset` rejects them.
+  Divergent semantics; final semantics deferred to Phase 6. Analysis in the scope-decision document.
+- **F-17a** - `consumer.rs:167,171` **previously** mapped every semantic rejection of `validate_manifest_v2/v3`
+  to `ManifestError::InternalInvariant`, a variant documented at `validator.rs:74` as
+  "should never happen". **REPAIRED 2026-09-01 (shard REP08):** `consumer.rs` now maps Schema V2
+  rejection to `ManifestError::ServiceDependencyRejected` and Schema V3 rejection via
+  `map_v3_rejection` (wildcard-free exhaustive `match`). `InternalInvariant` is no longer
+  produced by `consumer.rs`; its only producer is `validator.rs:173`, where the
+  "should never happen" doc comment is again accurate.
+- **F-15/3b** - SHA-256 recomputation over the manifest body remains DEFERRED;
+  Phase 5 verifies framing (magic + version) only.
+
+Provenance: audit shards P02, P03, T5, REP01-REP05; raw captures in `phase5-audit-out/`.
+
+
+### Follow-up residues after REP08 (recorded 2026-09-01)
+
+- **F-17c** - `consumer.rs` collapses every `ParseError` from
+  `parse_manifest_document_default` into `ManifestError::ManifestTruncated`,
+  discarding `ParseErrorKind`/`SourceLocation`. Repairable; requires the
+  `ParseErrorKind` taxonomy (`parse/error.rs:77`) to be mapped explicitly.
+  Outside closure condition 2. **Phase 6 prerequisite.**
+- **F-19b** - the reproduction procedure is documented in `TC/src/lib.rs:15-20`
+  as "standalone workspace + neutral CWD": the test crate has its own
+  `[workspace]` and tests run from a neutral CWD to avoid inheriting
+  `.cargo/config.toml`'s `build-std` setting. This is correct and sufficient.
+  The earlier finding mischaracterised the docs as "neutral CWD + build-std"
+  and is **withdrawn**. The operative discriminator (manifest path, not CWD
+  alone) was confirmed in REP08/Z4.2: `cargo test --manifest-path
+  kernel/Cargo.toml` fails with `error[E0152] duplicate lang item
+  panic_impl`, while `cargo test --manifest-path
+  kernel/tests/phase5-component-manifest/Cargo.toml` passes (232 + 453 = 685,
+  0 failures).
+- **R-15** - the Schema V2 mapping uses a total-collapse closure
+  (`map_err(|_| ...)`) and therefore has no compiler-enforced exhaustiveness,
+  unlike V3. `ServiceDependencyValidationError` **is** publicly re-exported
+  (`validate/mod.rs:44`), so a symmetric exhaustive `match` is available and
+  cheap. Optional repair, does not block closure.
+- **R-14** - no end-to-end proof that a real V3 rejection reaches the new
+  variant: that requires a manifest fixture and a caller for `consume()`,
+  neither of which exists before Phase 6.
+- **R-13** - the per-variant producer census (shard REP07/Y2) is incomplete:
+  the negative filter matched only the `mod tests` declaration line and the
+  listing was truncated. Counts are not citable; the enum text is.
+- **D-5** - cosmetic: `map_v3_rejection` sits between two `use` statements in
+  `consumer.rs`. Compiles and passes; reposition when convenient.
+
+Battery after REP08: 232 lib + 453 integration = 685 host tests, 0 failures
+(verbatim `test result:` lines in `phase5-audit-out/REP09-battery.txt`).
+Bare-metal `cargo check --target x86_64-unknown-none`: clean, 0 errors.
