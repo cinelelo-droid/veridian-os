@@ -18,7 +18,116 @@ Escopo: NÚCLEO DO KERNEL
   bootloader/
 
 ## Imprescindíveis acumulados para Phase 6
-(vazio — atualizar à medida que findings são classificados)
+- Finding #1 (host test harness PMM portabilidade — bloqueia verificação PMM em Windows) — talvez (depende do OS de validação de Phase 6)
 
 ## Findings
+
+## Finding #1
+- **Data:** 2026-09-01
+- **Ficheiro:** kernel/src/mm/pmm.rs:184-196 (interage com kernel/tests/r01a-host/src/lib.rs:5241 stand-in `__kernel_end`)
+- **Escopo:** tests (cross-boundary: produção pmm.rs é Agente A, harness é Agente B)
+- **Severidade:** ALTO
+- **Categoria:** inconsistência / teste-faltante (portabilidade OS do harness)
+- **Descrição:** A bateria host `r01a-host` tem 4 falhas pré-existentes em phase5-reconciled quando corrida em Windows nativo (em WSL/Linux passam).
+- **Evidência:**
+  - pmm.rs:184-190:
+    `let kernel_end_phys_raw = unsafe { (&__kernel_end as *const u8 as u64).wrapping_sub(0xFFFFFFFF80000000) }.wrapping_add(0x200000);`
+  - harness lib.rs:5241: `#[unsafe(no_mangle)] pub static __kernel_end: u8 = 0;`
+  - host-test.log: `test result: FAILED. 890 passed; 4 failed` — todas em `phase2_tests::pmm_reservation::*` com `left: 0` (free_frames == 0).
+- **Impacto:** No host Windows, `__kernel_end` reside num endereço baixo; `wrapping_sub(0xFFFFFFFF80000000)` ≈ `addr + 0x80000000`, logo `kernel_end_phys` ≈ 2 GiB. A reserva da imagem do kernel `(0x200000, kernel_end_phys)` cobre toda a alocação heap do teste (`aligned_span` 2 MiB fica abaixo de ~2 GiB em Windows), reservando 100% das frames → 0 livres. Em WSL/Linux o alocador coloca o buffer acima de ~2 GiB e os testes passam. Isto bloqueia a verificação host de qualquer alteração ao PMM em Windows. NÃO é bug de produção (on-target `__kernel_end` é o símbolo real em KERNEL_VMA e o wrapping produz o phys correto).
+- **Correção proposta:** Responsabilidade do Agente B / arquiteto: tornar o stand-in `__kernel_end` do harness determinístico e independente do sítio de alocação (ex: override do cálculo de `kernel_end_phys` em modo host, ou alocar o buffer de teste acima de `kernel_end_phys`, ou usar `cfg` para saltar a reserva da imagem do kernel em modo host). Agente A não modifica kernel/tests/.
+- **Estado:** ABERTO (cross-boundary — reportado ao arquiteto)
+- **Commit de fix:** —
+- **Teste adicionado:** — (teste existente `phase2_tests::pmm_reservation::*` já demonstra a falha)
+- **Imprescindível para Phase 6:** talvez (se a validação de Phase 6 correr em Windows nativo; se correr em WSL/Linux, não)
+
+## Finding #2
+- **Data:** 2026-09-01
+- **Ficheiro:** kernel/src/cap/capability.rs:230-243
+- **Escopo:** núcleo (cap)
+- **Severidade:** BAIXO
+- **Categoria:** lógica / segurança
+- **Descrição:** `mint()` para IoPort/Interrupt valida que o sub-range filho está dentro do range pai (`child_start >= parent_start && child_end <= parent_end`) mas NÃO valida `child_start <= child_end`, permitindo mintar um capability com range invertido (ex: start=0x100, end=0x10).
+- **Evidência:** capability.rs:237: `if child_start >= parent_start && child_end <= parent_end {`
+- **Impacto:** Range invertido é consumido em syscall/mod.rs:2269 como `for port in start..=end` (range vazio em Rust quando start>end) → self-DoS (zero portas habilitadas), sem escalada de privilégios. `badge` é controlável pelo utilizador via SYS_MINT (space.rs:832 `mint_cap_to_cnode_slot`).
+- **Correção proposta:** Adicionar `child_start <= child_end` à guarda em capability.rs:237.
+- **Estado:** ABERTO
+- **Commit de fix:** —
+- **Teste adicionado:** — (a escrever)
+- **Imprescindível para Phase 6:** não
+
+## Finding #3
+- **Data:** 2026-09-01
+- **Ficheiro:** kernel/src/cap/untyped.rs:125-126
+- **Escopo:** núcleo (cap)
+- **Severidade:** MÉDIO
+- **Categoria:** memory-safety / lógica (integer overflow latente)
+- **Descrição:** `retype` calcula `total_size = object_size * count as u64` sem verificação de overflow. Para `count` grande, `total_size` faz wrap em u64, podendo passar o check `aligned_watermark + total_size > self.size()` e avançar a watermark por um valor incorreto, quebrando o invariante de contabilidade.
+- **Evidência:** untyped.rs:125-126: `let object_size = 1u64 << object_size_bits; let total_size = object_size * count as u64;`
+- **Impacto:** Atualmente NÃO alcançável via syscall: `validate_retype_request` (space.rs:469) força `count == 1` para todos os tipos suportados por SYS_RETYPE. Bug latente — `retype` é `pub` e pode ser chamado internamente com count>1 (ex: self_test chama count=4). Defensivo.
+- **Correção proposta:** Usar `object_size.checked_mul(count as u64).ok_or(RetypeError::InsufficientMemory)?`.
+- **Estado:** ABERTO
+- **Commit de fix:** —
+- **Teste adicionado:** — (a escrever)
+- **Imprescindível para Phase 6:** não
+
+## Finding #4
+- **Data:** 2026-09-01
+- **Ficheiro:** kernel/src/cap/space.rs:674
+- **Escopo:** núcleo (cap)
+- **Severidade:** MÉDIO
+- **Categoria:** memory-safety / lógica (integer overflow latente, duplicado do #3)
+- **Descrição:** `retype_into_slot` recalcula `total_size = (1u64 << object_size_bits) * count as u64` independentemente (para `is_address_in_usable_ram`) com o mesmo padrão de overflow do #3.
+- **Evidência:** space.rs:674: `let total_size = (1u64 << object_size_bits) * count as u64;`
+- **Impacto:** Mesmo do #3: não alcançável via syscall (count=1), latente.
+- **Correção proposta:** `checked_mul` e propagar erro.
+- **Estado:** ABERTO
+- **Commit de fix:** —
+- **Teste adicionado:** —
+- **Imprescindível para Phase 6:** não
+
+## Finding #5
+- **Data:** 2026-09-01
+- **Ficheiro:** kernel/src/cap/cdt.rs:68-80
+- **Escopo:** núcleo (cap)
+- **Severidade:** BAIXO
+- **Categoria:** lógica (panic/DoS)
+- **Descrição:** `init(capacity)` com `capacity == 0` causa underflow/panic: `for i in 0..(actual_cap - 1)` e `self.nodes[actual_cap - 1]` com `actual_cap == 0`.
+- **Evidência:** cdt.rs:74: `for i in 0..(actual_cap - 1) {` e cdt.rs:77: `self.nodes[actual_cap - 1].next_sibling = CDT_NONE;`
+- **Impacto:** Não alcançável atualmente (apenas `cap::init()` chama `cdt.init(2048)`). Defensivo.
+- **Correção proposta:** Guarda `if actual_cap == 0 { self.free_head = CDT_NONE; return; }` no topo de `init`.
+- **Estado:** ABERTO
+- **Commit de fix:** —
+- **Teste adicionado:** — (a escrever)
+- **Imprescindível para Phase 6:** não
+
+## Finding #6
+- **Data:** 2026-09-01
+- **Ficheiro:** kernel/src/cap/cdt.rs:144-155
+- **Escopo:** núcleo (cap)
+- **Severidade:** BAIXO
+- **Categoria:** memory-safety (defensivo, index out of bounds)
+- **Descrição:** Em `revoke`, o traversal de siblings faz `child = self.nodes[child_idx].next_sibling` FORA da guarda `if child_idx < MAX_CDT_NODES`. Se um `child` corrompido/inválido (>= MAX_CDT_NODES) aparecer, indexa fora do array → panic.
+- **Evidência:** cdt.rs:154: `child = self.nodes[child_idx].next_sibling;` (executa mesmo quando `child_idx >= MAX_CDT_NODES` na linha 148)
+- **Impacto:** Inalcançável em prática (ids vêm de `alloc_node` que retorna ids < MAX_CDT_NODES e `next_sibling` só contém ids válidos ou CDT_NONE). Defensivo.
+- **Correção proposta:** Mover a leitura de `next_sibling` para dentro da guarda, ou fazer `break` se `child_idx >= MAX_CDT_NODES`.
+- **Estado:** ABERTO
+- **Commit de fix:** —
+- **Teste adicionado:** —
+- **Imprescindível para Phase 6:** não
+
+## Finding #7
+- **Data:** 2026-09-01
+- **Ficheiro:** kernel/src/cap/cnode.rs:130-131
+- **Escopo:** núcleo (cap)
+- **Severidade:** BAIXO
+- **Categoria:** lógica (shift overflow / panic)
+- **Descrição:** `CNode::new(radix_bits, ...)` calcula `1usize << radix_bits` sem validar `radix_bits`. Para `radix_bits >= 64` (u8), shift overflow → panic em debug / comportamento definido-em-mascara em release.
+- **Evidência:** cnode.rs:131: `let num_slots = 1usize << radix_bits;`
+- **Impacto:** Não alcançável via syscall: `validate_retype_request` (space.rs:497) limita `object_size_bits` a `[4..12]` para CNode. `CNode::new` é `pub` e chamado internamente com constantes. Defensivo.
+- **Correção proposta:** Validar `radix_bits` (ex: `if radix_bits > 20 { return None; }`) ou usar `checked_shl`.
+- **Estado:** ABERTO
+- **Commit de fix:** —
+- **Teste adicionado:** — (a escrever)
+- **Imprescindível para Phase 6:** não
 
