@@ -82,7 +82,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Mesmo do #3: não alcançável via syscall (count=1), latente.
 - **Correção proposta:** `checked_mul` e propagar erro.
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** 14276a8
 - **Teste adicionado:** não (latente, count=1 via syscall)
 - **Imprescindível para Phase 6:** não
 
@@ -112,7 +112,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Inalcançável em prática (ids vêm de `alloc_node` que retorna ids < MAX_CDT_NODES e `next_sibling` só contém ids válidos ou CDT_NONE). Defensivo.
 - **Correção proposta:** Mover a leitura de `next_sibling` para dentro da guarda, ou fazer `break` se `child_idx >= MAX_CDT_NODES`.
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** 14276a8
 - **Teste adicionado:** não (inalcançável sem corrupção prévia)
 - **Imprescindível para Phase 6:** não
 
