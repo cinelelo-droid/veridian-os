@@ -164,6 +164,21 @@ Escopo: NÚCLEO DO KERNEL
 - **Teste adicionado:** estrutural (checked_add em compile-time; não host-testable por depender de raw pointer ELF parsing no kernel)
 - **Imprescindível para Phase 6:** sim (se init ELF vier de fonte externa)
 
+## Finding #11
+- **Data:** 2026-09-01
+- **Ficheiro:** kernel/src/main.rs:999
+- **Escopo:** núcleo (boot)
+- **Severidade:** BAIXO
+- **Categoria:** integer-overflow (boot-time)
+- **Descrição:** `initrd_start + mm::address::DIRECT_MAP_OFFSET` era uma adição u64 não-verificada. Se `initrd_start` (vindo de BootInfo) fosse próximo de u64::MAX, o endereço virtual wrap-around causaria um slice apontando para um endereço inválido → crash/corruption no boot.
+- **Evidência:** main.rs:999 `initrd_start + mm::address::DIRECT_MAP_OFFSET` (sem checked_add).
+- **Impacto:** Baixo — `initrd_start` é um endereço físico tipicamente < 4GB, validado pelo bootloader. Mas defensivamente deve usar checked_add.
+- **Correção proposta:** Usar `checked_add` e panicar se overflow (boot-time, não user-reachable).
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** não (boot-time path, não host-testable)
+- **Imprescindível para Phase 6:** não
+
 ## Finding #7
 - **Data:** 2026-09-01
 - **Ficheiro:** kernel/src/cap/cnode.rs:130-131

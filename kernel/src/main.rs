@@ -996,7 +996,12 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
 
         // Since we are still running in the identity-mapped lower half (or using direct map),
         // we can access the physical memory using the direct map offset.
-        let direct_ptr = (initrd_start + mm::address::DIRECT_MAP_OFFSET) as *mut u8;
+        let direct_ptr = match (initrd_start as u64).checked_add(mm::address::DIRECT_MAP_OFFSET) {
+            Some(vaddr) => vaddr as *mut u8,
+            None => {
+                panic!("[KERN] initrd physical address overflow with direct map offset");
+            }
+        };
         let initrd_data = unsafe { core::slice::from_raw_parts(direct_ptr, initrd_size as usize) };
 
         let init_threads = loader::spawn_user_process(initrd_data, None, initramfs_info);
