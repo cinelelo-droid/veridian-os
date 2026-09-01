@@ -175,7 +175,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Baixo — `initrd_start` é um endereço físico tipicamente < 4GB, validado pelo bootloader. Mas defensivamente deve usar checked_add.
 - **Correção proposta:** Usar `checked_add` e panicar se overflow (boot-time, não user-reachable).
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** 482db0a
 - **Teste adicionado:** não (boot-time path, não host-testable)
 - **Imprescindível para Phase 6:** não
 
