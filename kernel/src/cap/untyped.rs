@@ -123,11 +123,19 @@ impl UntypedMemory {
         }
 
         let object_size = 1u64 << object_size_bits;
-        let total_size = object_size * count as u64;
+        // Checked multiply: a `count` whose total size overflows u64 must be
+        // rejected rather than wrapping past the space check and corrupting
+        // the watermark invariant.
+        let total_size = object_size
+            .checked_mul(count as u64)
+            .ok_or(RetypeError::InsufficientMemory)?;
 
         // Align watermark up to object alignment
         let aligned_watermark = (self.watermark + object_size - 1) & !(object_size - 1);
-        if aligned_watermark + total_size > self.size() {
+        if aligned_watermark
+            .checked_add(total_size)
+            .map_or(true, |end| end > self.size())
+        {
             return Err(RetypeError::InsufficientMemory);
         }
 
@@ -146,5 +154,30 @@ impl UntypedMemory {
     /// All previously retyped objects become invalid.
     pub fn reset(&mut self) {
         self.watermark = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mm::address::PhysAddr;
+
+    /// Finding #3: `retype` must reject a `count` whose `object_size * count`
+    /// overflows u64. Without a checked multiply, the wrapped `total_size`
+    /// can slip past the space check and corrupt the watermark invariant.
+    /// In debug builds the unchecked multiply panics on overflow, which also
+    /// fails this test (the operation must return an error, never panic).
+    #[test]
+    fn retype_rejects_overflowing_count() {
+        let mut ut = UntypedMemory::new(PhysAddr::new(0x10_0000), 20); // 1 MiB
+        // 2^62 objects of 4 KiB => 2^74 bytes, overflows u64.
+        let overflowing_count: usize = 0x4000_0000_0000_0000;
+        let res = ut.retype(CapType::Frame, 12, overflowing_count);
+        assert!(
+            res.is_err(),
+            "retype must reject a count whose total size overflows u64"
+        );
+        // Watermark must be untouched on rejection.
+        assert_eq!(ut.watermark, 0);
     }
 }
