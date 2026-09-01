@@ -142,7 +142,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Em hardware com APIC IDs não-contíguos (comum em sistemas modernos), o kernel acede OOB a `CPU_LOCAL`/`CORE_QUEUES` → corrupção de memória ou panic. Não é user-exploitável (depende da configuração de hardware/firmware), mas causa crash do kernel em hardware comum. A feature `r02b-i1-logical-topology` resolve o mapeamento APIC→logical mas não é default.
 - **Correção proposta:** (1) Defensivo imediato: adicionar bounds check `if cpu >= 4 { return/0; }` em todos os sítios que indexam arrays per-CPU sem guarda (consistente com `tss::init_core`). (2) Correção estrutural (para o arquiteto): tornar `r02b-i1-logical-topology` default OU adicionar fallback APIC→logical mapping em `current_cpu_index()` quando a feature está desativada.
 - **Estado:** CORRIGIDO (defensivo — bounds checks adicionados)
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** 7ad39b6
 - **Teste adicionado:** estrutural (bounds checks em compile-time; não host-testable por depender de APIC ID hardware)
 - **Imprescindível para Phase 6:** talvez (se Phase 6 correr em hardware com APIC IDs não-contíguos sem a feature de topology)
 
