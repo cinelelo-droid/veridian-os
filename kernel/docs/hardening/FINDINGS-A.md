@@ -126,9 +126,9 @@ Escopo: NÚCLEO DO KERNEL
 - **Evidência:** vmm.rs:630 `.expect("[VMM] Out of memory for page table")`; syscall/mod.rs:3226 `vmm.map_page(...)` em loop sem catch.
 - **Impacto:** DoS — kernel panic por utilizador não privilegiado via syscall válido (só precisa de cap VSpace do próprio processo). Não há escalada de privilégios nem corrupção de memória; é um crash determinístico.
 - **Correção proposta:** `alloc_zeroed_table` → `Option<PhysAddr>`; `map_page_no_flush` e `map_page` → `Result<(), &'static str>`; syscall callers propagam (retornam u64::MAX / Err); callers boot/test mantêm `.expect()` (não user-triggered).
-- **Estado:** ABERTO (a corrigir)
-- **Commit de fix:** —
-- **Teste adicionado:** — (VMM usa raw pointers via direct map; não host-testable. Teste estrutural: compiler enforce Result propagation + PMM OOM já coberto por testes existentes)
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 2c02b7f
+- **Teste adicionado:** estrutural (compiler-enforced Result propagation em todos os callers; PMM OOM já coberto por testes host existentes). VMM não é host-testable (raw pointers via direct map).
 - **Imprescindível para Phase 6:** sim (DoS por syscall)
 
 ## Finding #7
