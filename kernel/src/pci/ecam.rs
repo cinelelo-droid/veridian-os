@@ -187,7 +187,8 @@ fn map_ecam_page(phys: u64) {
         | PageFlags::WRITE_THROUGH
         | PageFlags::NO_EXECUTE;
     VMM.lock()
-        .map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(page_phys), flags);
+        .map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(page_phys), flags)
+        .expect("[ECAM] page table OOM during MMIO mapping");
 }
 
 /// G3 helper: pick the MCFG entry whose bus range covers `bus`.

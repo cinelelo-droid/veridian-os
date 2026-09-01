@@ -195,7 +195,9 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
                     let existing = loaded_pages[idx].as_mut().unwrap();
                     let merged_flags = merge_page_flags(existing.flags, seg_flags)?;
                     if merged_flags.bits() != existing.flags.bits() {
-                        vspace.map_page(vaddr, existing.phys, merged_flags);
+                        vspace
+                            .map_page(vaddr, existing.phys, merged_flags)
+                            .expect("Failed to remap ELF segment page");
                         existing.flags = merged_flags;
                     }
                     existing.phys
@@ -211,7 +213,9 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
                         core::ptr::write_bytes(direct_ptr, 0, PAGE_SIZE as usize);
                     }
 
-                    vspace.map_page(vaddr, frame, seg_flags);
+                    vspace
+                        .map_page(vaddr, frame, seg_flags)
+                        .expect("Failed to map ELF segment page");
                     if loaded_pages_count >= MAX_LOADED_PAGES {
                         panic!(
                             "Failed to load ELF: loaded_pages array capacity exceeded (max 512 pages)"

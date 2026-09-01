@@ -549,7 +549,8 @@ impl VtdRegs {
             | PageFlags::WRITE_THROUGH
             | PageFlags::NO_EXECUTE;
         VMM.lock()
-            .map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(page_phys), flags);
+            .map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(page_phys), flags)
+            .expect("[VT-d] MMIO mapping: page table OOM during init");
         Ok(Self { base })
     }
 

@@ -180,7 +180,8 @@ pub fn map_mmio_region(phys: u64, len: u64) {
             | PageFlags::NO_CACHE
             | PageFlags::WRITE_THROUGH
             | PageFlags::NO_EXECUTE;
-        vmm.map_page_no_flush(virt, PhysAddr::new(page), flags);
+        vmm.map_page_no_flush(virt, PhysAddr::new(page), flags)
+            .expect("[VMM] setup_direct_map: page table OOM during boot");
         page += PAGE_SIZE as u64;
     }
 }
@@ -355,7 +356,12 @@ impl PageTableManager {
     ///
     /// This is useful during early boot before the Local APIC direct-map
     /// mapping exists, because the normal shootdown path reads the LAPIC ID.
-    pub fn map_page_no_flush(&mut self, virt: VirtAddr, phys: PhysAddr, flags: PageFlags) {
+    pub fn map_page_no_flush(
+        &mut self,
+        virt: VirtAddr,
+        phys: PhysAddr,
+        flags: PageFlags,
+    ) -> Result<(), &'static str> {
         // W^X enforcement
         if flags.contains(PageFlags::WRITABLE) && !flags.contains(PageFlags::NO_EXECUTE) {
             panic!(
@@ -374,14 +380,14 @@ impl PageTableManager {
 
             // Walk/create PDPT
             if !PageTable::pte_present(pml4.entries[pml4_idx]) {
-                let frame = self.alloc_zeroed_table();
+                let frame = self.alloc_zeroed_table().ok_or("page table OOM")?;
                 pml4.entries[pml4_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
             }
             let pdpt = Self::table_at(PageTable::pte_addr(pml4.entries[pml4_idx]));
 
             // Walk/create PD
             if !PageTable::pte_present(pdpt.entries[pdpt_idx]) {
-                let frame = self.alloc_zeroed_table();
+                let frame = self.alloc_zeroed_table().ok_or("page table OOM")?;
                 pdpt.entries[pdpt_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
             }
             let pd = Self::table_at(PageTable::pte_addr(pdpt.entries[pdpt_idx]));
@@ -392,14 +398,14 @@ impl PageTableManager {
                 // Split 2 MiB huge page into 512 × 4 KiB PTEs
                 let huge_phys = PageTable::pte_addr(pd.entries[pd_idx]).as_u64();
                 let huge_flags = pd.entries[pd_idx] & !PTE_ADDR_MASK & !PageFlags::HUGE_PAGE.0;
-                let new_pt_frame = self.alloc_zeroed_table();
+                let new_pt_frame = self.alloc_zeroed_table().ok_or("page table OOM")?;
                 let new_pt = Self::table_at(new_pt_frame);
                 for i in 0..512u64 {
                     new_pt.entries[i as usize] = (huge_phys + i * PAGE_SIZE) | huge_flags;
                 }
                 pd.entries[pd_idx] = new_pt_frame.as_u64() | PageFlags::TABLE_FLAGS.0;
             } else if !PageTable::pte_present(pd.entries[pd_idx]) {
-                let frame = self.alloc_zeroed_table();
+                let frame = self.alloc_zeroed_table().ok_or("page table OOM")?;
                 pd.entries[pd_idx] = frame.as_u64() | PageFlags::TABLE_FLAGS.0;
             }
             let pt = Self::table_at(PageTable::pte_addr(pd.entries[pd_idx]));
@@ -407,15 +413,16 @@ impl PageTableManager {
             // Set the final PTE
             pt.entries[pt_idx] = phys.as_u64() | flags.bits();
         }
+        Ok(())
     }
 
     /// Map a single 4 KiB page.
     ///
     /// Creates intermediate page tables as needed (allocating from PMM).
     /// Enforces W^X: panics if both WRITABLE and executable (no NO_EXECUTE).
-    pub fn map_page(&mut self, virt: VirtAddr, phys: PhysAddr, flags: PageFlags) {
+    pub fn map_page(&mut self, virt: VirtAddr, phys: PhysAddr, flags: PageFlags) -> Result<(), &'static str> {
         let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
-        self.map_page_no_flush(virt, phys, flags);
+        self.map_page_no_flush(virt, phys, flags)?;
 
         // Invalidate TLB for this page coherently across cores.
         super::tlb::flush_vspace_invalidations_batched(
@@ -429,6 +436,7 @@ impl PageTableManager {
                 error
             )
         });
+        Ok(())
     }
 
     /// Unmap a single 4 KiB page without flushing the TLB or marking stale.
@@ -623,18 +631,20 @@ impl PageTableManager {
     }
 
     /// Allocate a zeroed page for use as a page table.
-    fn alloc_zeroed_table(&self) -> PhysAddr {
+    /// Returns `None` when the PMM is exhausted (no panic) so that
+    /// `map_page` can propagate the error to syscall callers instead of
+    /// crashing the kernel (Finding #8: DoS via page-table OOM panic).
+    fn alloc_zeroed_table(&self) -> Option<PhysAddr> {
         let frame = {
             let mut pmm = PMM.lock();
-            pmm.allocate_with_color(0, self.cache_color)
-                .expect("[VMM] Out of memory for page table")
+            pmm.allocate_with_color(0, self.cache_color)?
         };
         unsafe {
             // Zero via direct map
             let ptr = (frame.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
             core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
         }
-        frame
+        Some(frame)
     }
 
     /// Invalidate a single TLB entry.
@@ -685,11 +695,13 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<PhysAddr> {
             let mut vspace_mgr = PageTableManager::new_for_process(new_pml4_phys).with_color(color);
             let telemetry_user_va = 0x7FFF_FF00_0000u64;
             let pte_flags = PageFlags::PRESENT | PageFlags::USER;
-            vspace_mgr.map_page(
-                VirtAddr(telemetry_user_va),
-                crate::mm::address::PhysAddr::new(telemetry_phys),
-                pte_flags,
-            );
+            vspace_mgr
+                .map_page(
+                    VirtAddr(telemetry_user_va),
+                    crate::mm::address::PhysAddr::new(telemetry_phys),
+                    pte_flags,
+                )
+                .expect("[VMM] telemetry mapping: page table OOM during boot");
         }
     }
 
@@ -764,7 +776,8 @@ pub fn self_test() {
         // Map it
         {
             let mut vmm = VMM.lock();
-            vmm.map_page(test_virt, test_phys, PageFlags::KERNEL_DATA);
+            vmm.map_page(test_virt, test_phys, PageFlags::KERNEL_DATA)
+                .expect("[VMM] Self-test: map_page failed");
         }
 
         // Write through the mapping

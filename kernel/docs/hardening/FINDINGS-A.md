@@ -116,6 +116,21 @@ Escopo: NÚCLEO DO KERNEL
 - **Teste adicionado:** —
 - **Imprescindível para Phase 6:** não
 
+## Finding #8
+- **Data:** 2026-09-01
+- **Ficheiro:** kernel/src/mm/vmm.rs:626-631 (alloc_zeroed_table); kernel/src/syscall/mod.rs:3226 (SYS_VSPACE_MAP_ANON), 647, 800, 1368, 2175
+- **Escopo:** núcleo (mm + syscall cross-boundary dentro do escopo A)
+- **Severidade:** MÉDIO-ALTO
+- **Categoria:** DoS (kernel panic via syscall)
+- **Descrição:** `alloc_zeroed_table` faz `.expect("Out of memory for page table")` → panic. É chamado por `map_page_no_flush`/`map_page` para alocar PDPT/PD/PT intermediárias. Vários syscalls user-reachable chamam `map_page` em loop: `SYS_VSPACE_MAP_ANON` (mod.rs:3226), `SYS_FRAME_MAP` (647), re-map (800), spawn stack (1368), map-com-flags (2175). O data-frame OOM é tratado (mod.rs:3219-3224 retorna u64::MAX), mas o page-table OOM NÃO — panic. Um user mapeando páginas esparsas em muitas regiões 2MiB distintas (cada uma força nova PT = 1 frame) exaure o PMM via page-tables e panic o kernel.
+- **Evidência:** vmm.rs:630 `.expect("[VMM] Out of memory for page table")`; syscall/mod.rs:3226 `vmm.map_page(...)` em loop sem catch.
+- **Impacto:** DoS — kernel panic por utilizador não privilegiado via syscall válido (só precisa de cap VSpace do próprio processo). Não há escalada de privilégios nem corrupção de memória; é um crash determinístico.
+- **Correção proposta:** `alloc_zeroed_table` → `Option<PhysAddr>`; `map_page_no_flush` e `map_page` → `Result<(), &'static str>`; syscall callers propagam (retornam u64::MAX / Err); callers boot/test mantêm `.expect()` (não user-triggered).
+- **Estado:** ABERTO (a corrigir)
+- **Commit de fix:** —
+- **Teste adicionado:** — (VMM usa raw pointers via direct map; não host-testable. Teste estrutural: compiler enforce Result propagation + PMM OOM já coberto por testes existentes)
+- **Imprescindível para Phase 6:** sim (DoS por syscall)
+
 ## Finding #7
 - **Data:** 2026-09-01
 - **Ficheiro:** kernel/src/cap/cnode.rs:130-131

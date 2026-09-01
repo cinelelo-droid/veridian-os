@@ -33,7 +33,9 @@ fn map_user_stack(
             core::ptr::write_bytes(frame_ptr, 0, PAGE_SIZE as usize);
         }
 
-        vspace.map_page(page_vaddr, frame, stack_flags);
+        vspace
+            .map_page(page_vaddr, frame, stack_flags)
+            .expect("Failed to map user stack page");
     }
 }
 
@@ -94,11 +96,13 @@ pub fn spawn_user_process(
     let telemetry_phys = unsafe { crate::syscall::TELEMETRY_PHYS_FRAME };
     let telemetry_user_va = 0x7FFF_FF00_0000u64;
     let pte_flags = PageFlags::PRESENT | PageFlags::USER;
-    vspace.map_page(
-        VirtAddr(telemetry_user_va),
-        crate::mm::address::PhysAddr::new(telemetry_phys),
-        pte_flags,
-    );
+    vspace
+        .map_page(
+            VirtAddr(telemetry_user_va),
+            crate::mm::address::PhysAddr::new(telemetry_phys),
+            pte_flags,
+        )
+        .expect("Failed to map telemetry page");
     serial_println!(
         "[LOADER] Telemetry page mapped at virtual {:#x}",
         telemetry_user_va
@@ -131,11 +135,13 @@ pub fn spawn_user_process(
         let tar_flags = PageFlags::PRESENT | PageFlags::USER;
 
         for _ in 0..pages {
-            vspace.map_page(
-                VirtAddr(current_va),
-                crate::mm::address::PhysAddr::new(current_phys),
-                tar_flags,
-            );
+            vspace
+                .map_page(
+                    VirtAddr(current_va),
+                    crate::mm::address::PhysAddr::new(current_phys),
+                    tar_flags,
+                )
+                .expect("Failed to map initramfs page");
             current_phys += PAGE_SIZE;
             current_va += PAGE_SIZE;
         }
