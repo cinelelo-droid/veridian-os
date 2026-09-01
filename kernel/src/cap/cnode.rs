@@ -128,7 +128,9 @@ pub struct CNode {
 impl CNode {
     /// Create a new CNode with 2^radix_bits slots.
     pub fn new(radix_bits: u8, guard: u64, guard_bits: u8) -> Option<Self> {
-        let num_slots = 1usize << radix_bits;
+        // `checked_shl` returns `None` when `radix_bits >= usize::BITS`,
+        // avoiding a shift-overflow panic on out-of-range `radix_bits`.
+        let num_slots = 1usize.checked_shl(radix_bits as u32)?;
         let pool_index = alloc_slots(num_slots)?;
 
         Some(Self {
@@ -200,5 +202,22 @@ impl CNode {
 impl Drop for CNode {
     fn drop(&mut self) {
         free_slots(self.pool_index);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Finding #7: `CNode::new` must reject a `radix_bits` that would cause
+    /// `1usize << radix_bits` to overflow (radix_bits >= usize bit width).
+    /// In debug the unchecked shift panics; the fix must return `None` instead.
+    #[test]
+    fn new_rejects_overflowing_radix_bits() {
+        // 64 bits: shift by 64 is out-of-range for usize on 64-bit targets.
+        assert!(
+            CNode::new(64, 0, 0).is_none(),
+            "CNode::new must reject radix_bits >= usize bit width"
+        );
     }
 }
