@@ -671,7 +671,9 @@ impl CapabilitySpace {
             let aligned_watermark = (untyped.watermark + object_size - 1) & !(object_size - 1);
             untyped.base.as_u64() + aligned_watermark
         };
-        let total_size = (1u64 << object_size_bits) * count as u64;
+        let total_size = (1u64 << object_size_bits)
+            .checked_mul(count as u64)
+            .ok_or("retype size overflow")?;
 
         let in_usable = is_address_in_usable_ram(target_phys, total_size);
         if object_type == CapType::IoMem {

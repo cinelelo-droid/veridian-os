@@ -152,7 +152,10 @@ impl CapDerivationTree {
             let mut child = self.nodes[cur_idx].first_child;
             while child != CDT_NONE {
                 let child_idx = child as usize;
-                if child_idx < MAX_CDT_NODES && self.nodes[child_idx].allocated {
+                if child_idx >= MAX_CDT_NODES {
+                    break;
+                }
+                if self.nodes[child_idx].allocated {
                     if to_visit_count < MAX_CDT_NODES {
                         to_visit[to_visit_count] = child;
                         to_visit_count += 1;

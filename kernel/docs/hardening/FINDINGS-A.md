@@ -81,9 +81,9 @@ Escopo: NÚCLEO DO KERNEL
 - **Evidência:** space.rs:674: `let total_size = (1u64 << object_size_bits) * count as u64;`
 - **Impacto:** Mesmo do #3: não alcançável via syscall (count=1), latente.
 - **Correção proposta:** `checked_mul` e propagar erro.
-- **Estado:** ABERTO
-- **Commit de fix:** —
-- **Teste adicionado:** —
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** não (latente, count=1 via syscall)
 - **Imprescindível para Phase 6:** não
 
 ## Finding #5
@@ -111,9 +111,9 @@ Escopo: NÚCLEO DO KERNEL
 - **Evidência:** cdt.rs:154: `child = self.nodes[child_idx].next_sibling;` (executa mesmo quando `child_idx >= MAX_CDT_NODES` na linha 148)
 - **Impacto:** Inalcançável em prática (ids vêm de `alloc_node` que retorna ids < MAX_CDT_NODES e `next_sibling` só contém ids válidos ou CDT_NONE). Defensivo.
 - **Correção proposta:** Mover a leitura de `next_sibling` para dentro da guarda, ou fazer `break` se `child_idx >= MAX_CDT_NODES`.
-- **Estado:** ABERTO
-- **Commit de fix:** —
-- **Teste adicionado:** —
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** não (inalcançável sem corrupção prévia)
 - **Imprescindível para Phase 6:** não
 
 ## Finding #8
