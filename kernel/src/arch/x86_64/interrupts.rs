@@ -240,11 +240,13 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
     if frame.cs & 3 != 3 {
         unsafe {
             let cpu = crate::mm::tlb::current_cpu_index();
-            let recover_rip = crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip;
-            if recover_rip != 0 {
-                let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
-                (*mutable_frame).rip = recover_rip;
-                return;
+            if cpu < 4 {
+                let recover_rip = crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip;
+                if recover_rip != 0 {
+                    let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
+                    (*mutable_frame).rip = recover_rip;
+                    return;
+                }
             }
         }
     }
@@ -304,12 +306,14 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
     if frame.cs & 3 != 3 {
         unsafe {
             let cpu = crate::mm::tlb::current_cpu_index();
-            let recover_rip = crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip;
-            if recover_rip != 0 {
-                let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
-                (*mutable_frame).rip = recover_rip;
-                crate::syscall::record_page_fault();
-                return;
+            if cpu < 4 {
+                let recover_rip = crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip;
+                if recover_rip != 0 {
+                    let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
+                    (*mutable_frame).rip = recover_rip;
+                    crate::syscall::record_page_fault();
+                    return;
+                }
             }
         }
     }

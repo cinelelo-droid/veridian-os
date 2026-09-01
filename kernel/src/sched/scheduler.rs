@@ -2704,6 +2704,11 @@ fn execute_switch(pending: PendingSwitch) {
         crate::arch::x86_64::tss::set_rsp0(pending.new_kernel_stack);
         crate::arch::x86_64::syscall::set_kernel_stack(pending.new_kernel_stack);
     }
+    if cpu >= 4 {
+        // Defensive: without r02b-i1-logical-topology, cpu may be a raw
+        // APIC ID > 3. Skip GS_BASE update rather than OOB-accessing.
+        return;
+    }
     unsafe {
         let gs_base = &raw mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu] as usize as u64;
         core::arch::asm!(

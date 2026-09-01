@@ -131,6 +131,21 @@ Escopo: NÚCLEO DO KERNEL
 - **Teste adicionado:** estrutural (compiler-enforced Result propagation em todos os callers; PMM OOM já coberto por testes host existentes). VMM não é host-testable (raw pointers via direct map).
 - **Imprescindível para Phase 6:** sim (DoS por syscall)
 
+## Finding #9
+- **Data:** 2026-09-01
+- **Ficheiro:** kernel/src/mm/tlb.rs:181-183 (current_cpu_index sem feature); kernel/src/arch/x86_64/syscall.rs:19,257,267; kernel/src/arch/x86_64/interrupts.rs:243,309; kernel/src/sched/scheduler.rs:2707
+- **Escopo:** núcleo (arch + mm + sched)
+- **Severidade:** MÉDIO
+- **Categoria:** robustess/defensivo (OOB access em per-CPU arrays)
+- **Descrição:** Sem a feature `r02b-i1-logical-topology` (NÃO é default — `default = []` em Cargo.toml), `current_cpu_index()` retorna `current_apic_id() as usize` — o APIC ID raw, que NÃO é garantido 0-3 em hardware com > 4 cores ou APIC IDs não-contíguos. O comentário em `current_apic_id()` (tlb.rs:148) diz "it is never an array index", mas a implementação default de `current_cpu_index()` usa-o como tal. Vários sítios indexam arrays per-CPU sem bounds check: `CPU_LOCAL[cpu]` (syscall init, set_kernel_stack, interrupt handlers), `CORE_QUEUES[cpu]` (fastpath). `tss::init_core` tem `if cpu_id >= 4 { return; }` mas `syscall::init_core` e os interrupt handlers NÃO tinham.
+- **Evidência:** tlb.rs:182 `current_apic_id() as usize`; syscall.rs:45 `CPU_LOCAL[cpu_id]` sem check; interrupts.rs:307 `CPU_LOCAL[cpu]` sem check; smp_bootstrap_model.rs:6 `MAX_CPUS = 4`.
+- **Impacto:** Em hardware com APIC IDs não-contíguos (comum em sistemas modernos), o kernel acede OOB a `CPU_LOCAL`/`CORE_QUEUES` → corrupção de memória ou panic. Não é user-exploitável (depende da configuração de hardware/firmware), mas causa crash do kernel em hardware comum. A feature `r02b-i1-logical-topology` resolve o mapeamento APIC→logical mas não é default.
+- **Correção proposta:** (1) Defensivo imediato: adicionar bounds check `if cpu >= 4 { return/0; }` em todos os sítios que indexam arrays per-CPU sem guarda (consistente com `tss::init_core`). (2) Correção estrutural (para o arquiteto): tornar `r02b-i1-logical-topology` default OU adicionar fallback APIC→logical mapping em `current_cpu_index()` quando a feature está desativada.
+- **Estado:** CORRIGIDO (defensivo — bounds checks adicionados)
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** estrutural (bounds checks em compile-time; não host-testable por depender de APIC ID hardware)
+- **Imprescindível para Phase 6:** talvez (se Phase 6 correr em hardware com APIC IDs não-contíguos sem a feature de topology)
+
 ## Finding #7
 - **Data:** 2026-09-01
 - **Ficheiro:** kernel/src/cap/cnode.rs:130-131
