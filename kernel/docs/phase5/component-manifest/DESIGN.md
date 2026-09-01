@@ -326,9 +326,23 @@ Per the campaign brief:
    it is evidence-only (README.md +22 lines, no code); **not adopted**.
 2. Add libfuzzer harnesses for `parse` (parser) and `validate` (validator) as gates
    — none exist in the sandbox today (`fuzz/` dir is empty).
-3. Gates: 154 test files mounted with accounting; fail-closed validation negatives;
+3. Gates: sandbox test files mounted with accounting (see Test-file accounting below); fail-closed validation negatives;
    WS4-CANON-1 23/23; C-6 unchanged (only `sha2` added).
 4. Out of scope: update-assessment UI; other campaigns.
+
+#### Test-file accounting (Phase 5 closure)
+
+| Category | Count | Source |
+|---|---|---|
+| `.rs` files under sandbox `tests/` | 141 | audit T5/U3 |
+| of which support modules (`tests/common/*`, declared via `pub mod`) | 14 | audit T5/U3 |
+| autonomous test files | 127 | derived |
+| `#[path]` entries in `all_tests.rs` | 129 | audit P02/S1 |
+| host tests executed | 684 (231 lib + 453 integration), 0 failures | audit P02/S2 |
+
+The 127 figure is derived by subtraction; exact path-level reconciliation
+against the 129 `#[path]` entries was not performed. No autonomous sandbox
+test file is excluded from the battery.
 
 ---
 
@@ -428,8 +442,9 @@ kernel-specific code not present in the sandbox.
 
 The 7 production crates port as kernel modules under `kernel/src/component/`. The
 `test-support` crate (std-only) is not ported into the kernel; its test helpers are
-adapted into `#[cfg(test)]` host-test modules. The sandbox's integration tests (154
-files total across all crates) are mounted as host tests with accounting. The new
+adapted into `#[cfg(test)]` host-test modules. The sandbox's integration tests (141 `.rs`
+files across all crates, of which 127 are autonomous test files; see
+Test-file accounting in §7.3) are mounted as host tests with accounting. The new
 `consumer.rs` and `validator.rs` are kernel-specific code written per this design.
 
 ---

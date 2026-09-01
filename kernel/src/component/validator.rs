@@ -71,6 +71,10 @@ pub enum ManifestError {
     RightsNotSubset,
     /// Bounded array overflow (e.g. `MAX_CAPS_PER_COMPONENT`, `MAX_DEPS`).
     ArrayOverflow,
+    /// Schema V2 service/dependency validation rejected the manifest.
+    ServiceDependencyRejected,
+    /// Schema V3 capability-request validation rejected the manifest.
+    CapabilityRequestRejected,
     /// An internal invariant was violated (should never happen).
     InternalInvariant,
 }
@@ -101,6 +105,8 @@ impl ManifestError {
             Self::InvalidComponentName => "cm-invalid-component-name",
             Self::RightsNotSubset => "cm-rights-not-subset",
             Self::ArrayOverflow => "cm-array-overflow",
+            Self::ServiceDependencyRejected => "cm-service-dependency-rejected",
+            Self::CapabilityRequestRejected => "cm-capability-request-rejected",
             Self::InternalInvariant => "cm-internal-invariant",
         }
     }
@@ -322,6 +328,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn rejection_variants_are_distinct_from_internal_invariant() {
+        // F-17a: semantic rejection of V2/V3 must NOT surface as the
+        // 'should never happen' sentinel. See PHASE5-C4-SCOPE-DECISION.md.
+        assert_ne!(
+            ManifestError::ServiceDependencyRejected,
+            ManifestError::InternalInvariant
+        );
+        assert_ne!(
+            ManifestError::CapabilityRequestRejected,
+            ManifestError::InternalInvariant
+        );
+        assert_eq!(
+            ManifestError::ServiceDependencyRejected.reason(),
+            "cm-service-dependency-rejected"
+        );
+        assert_eq!(
+            ManifestError::CapabilityRequestRejected.reason(),
+            "cm-capability-request-rejected"
+        );
+    }
+
+    #[test]
     fn reason_strings_are_nonempty() {
         let errors = [
             ManifestError::ManifestMissing,
@@ -343,6 +371,8 @@ mod tests {
             ManifestError::InvalidComponentName,
             ManifestError::RightsNotSubset,
             ManifestError::ArrayOverflow,
+            ManifestError::ServiceDependencyRejected,
+            ManifestError::CapabilityRequestRejected,
             ManifestError::InternalInvariant,
         ];
         for e in &errors {
