@@ -146,6 +146,24 @@ Escopo: NÚCLEO DO KERNEL
 - **Teste adicionado:** estrutural (bounds checks em compile-time; não host-testable por depender de APIC ID hardware)
 - **Imprescindível para Phase 6:** talvez (se Phase 6 correr em hardware com APIC IDs não-contíguos sem a feature de topology)
 
+## Finding #10
+- **Data:** 2026-09-01
+- **Ficheiro:** kernel/src/loader/elf.rs:163,167,235,237,94,146,279
+- **Escopo:** núcleo (loader)
+- **Severidade:** MÉDIO
+- **Categoria:** memory-safety + integer-overflow + address-space-validation
+- **Descrição:** O parser ELF tinha múltiplas vulnerabilidades:
+  1. **Integer overflow não-verificado** em `start_vaddr + phdr.p_memsz` (linha 163), `end_vaddr + PAGE_SIZE - 1` (linha 167), `file_start + PAGE_SIZE` (linha 235), `phdr.p_vaddr + phdr.p_filesz` (linha 237), e `phdr.p_offset + (copy_start - segment_file_start)` (linha 258). Um ELF malicioso com `p_vaddr` ou `p_memsz` próximos de u64::MAX causaria wrap-around, levando a `num_pages` enorme → PMM exhaustion/crash, ou a cópia de dados para offsets inválidos.
+  2. **Sem validação de address space**: `p_vaddr` e `e_entry` não eram validados como estando no espaço de usuário (lower half). Um ELF malicioso poderia mapear segmentos no espaço do kernel (upper half), sobrepondo mapeamentos do kernel.
+  3. **Unaligned read UB**: `&*header_ptr` e `&*phdr_ptr` assumiam alinhamento de 8 bytes, mas `&[u8]` tem alinhamento 1. Isto é UB se os dados ELF não estiverem alinhados.
+- **Evidência:** elf.rs:163 `start_vaddr + phdr.p_memsz` (sem checked_add); elf.rs:94 `&*header_ptr` (sem read_unaligned); sem check de USER_SPACE_LIMIT.
+- **Impacto:** O ELF do init é tipicamente embarcado no kernel (não user-supplied), mas o parser deve ser defensivo. Em hardware onde o init ELF vem de fonte externa (e.g., initrd), um ELF malicioso poderia causar crash do kernel ou mapear código no espaço do kernel.
+- **Correção proposta:** (1) Usar `checked_add` em toda aritmética de endereços ELF. (2) Validar `p_vaddr`, `end_vaddr`, e `e_entry` < `USER_SPACE_LIMIT` (0x8000_0000_0000_0000). (3) Usar `core::ptr::read_unaligned` para ler o header e program headers.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** estrutural (checked_add em compile-time; não host-testable por depender de raw pointer ELF parsing no kernel)
+- **Imprescindível para Phase 6:** sim (se init ELF vier de fonte externa)
+
 ## Finding #7
 - **Data:** 2026-09-01
 - **Ficheiro:** kernel/src/cap/cnode.rs:130-131
