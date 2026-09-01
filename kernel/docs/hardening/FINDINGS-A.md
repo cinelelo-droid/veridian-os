@@ -160,7 +160,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** O ELF do init é tipicamente embarcado no kernel (não user-supplied), mas o parser deve ser defensivo. Em hardware onde o init ELF vem de fonte externa (e.g., initrd), um ELF malicioso poderia causar crash do kernel ou mapear código no espaço do kernel.
 - **Correção proposta:** (1) Usar `checked_add` em toda aritmética de endereços ELF. (2) Validar `p_vaddr`, `end_vaddr`, e `e_entry` < `USER_SPACE_LIMIT` (0x8000_0000_0000_0000). (3) Usar `core::ptr::read_unaligned` para ler o header e program headers.
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** 7ec9a6c
 - **Teste adicionado:** estrutural (checked_add em compile-time; não host-testable por depender de raw pointer ELF parsing no kernel)
 - **Imprescindível para Phase 6:** sim (se init ELF vier de fonte externa)
 
