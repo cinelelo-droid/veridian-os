@@ -232,7 +232,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Baixo — o modelo de topologia (`smp_bootstrap_model`) valida `logical < R02A1_MAX_CPUS=4` em `r02a1_configure`, e `frozen_ap_targets` é limitado pela topologia congelada. Mas defense-in-depth: se o modelo for alterado ou um bug corromper a topologia, OOB → corrupção de stack.
 - **Correção proposta:** Adicionar `if boot_n >= 4 { break; }` antes de cada `boot_buf[boot_n]` nos três loops (legacy A.1, legacy I.1, R2).
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** d19a85d
 - **Teste adicionado:** estrutural (bounds check em compile-time; não host-testable por ser feature-gated e depender de topologia/hardware)
 - **Imprescindível para Phase 6:** não
 
@@ -247,7 +247,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Baixo — os callers atuais (`schedule_next_timer`, fallbacks) passam valores tipicamente < 10ms. Mas `schedule_next_timer` pode passar `entry.sched_ctx.remaining` ou `evt.deadline - q.local_ticks` que são u64 e teoricamente grandes. O overflow produz um timer incorreto, não crash.
 - **Correção proposta:** Extrair a fórmula para `lapic_oneshot_count(micros, ticks_per_10ms)` usando `checked_mul`. Em overflow, retornar `u64::MAX` que é depois clamped pelo caller ao máximo 32-bit do registo APIC (0xFFFFFFFF).
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** d19a85d
 - **Teste adicionado:** `lapic_oneshot_count_no_overflow` no harness host (r01a-host/src/lib.rs) — testa a fórmula com valores normais e overflow.
 - **Imprescindível para Phase 6:** não
 
