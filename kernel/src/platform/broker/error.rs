@@ -9,4 +9,5 @@ pub enum BrokerError {
     DriverActivationFailed,
     DriverInstantiationFailed,
     MemoryDomainExhausted,
+    DeviceCapacityExceeded,
 }

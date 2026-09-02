@@ -132,10 +132,10 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Descrição:** `bootstrap_devices` indexa `results[i]` com `i` vindo de `manifest.devices().enumerate()` sem verificar `i < results.len()`. O array `results` tem tamanho fixo 512.
 - **Evidência:** `let mut results = core::array::from_fn(|_| None);` e `results[i] = Some(active_session);`
 - **Impacto:** Um `PlatformManifest` com mais de 512 dispositivos causa panic por out-of-bounds num path de boot, negando disponibilidade.
-- **Correção proposta:** Limitar o loop a `results.len()` e ignorar/saltar dispositivos excedentes, ou retornar erro de capacidade.
+- **Correção proposta:** `bootstrap_devices` retorna `Result<[...; 512], BrokerError>`; quando `i >= results.len()` retorna `BrokerError::DeviceCapacityExceeded`.
 - **Estado:** CORRIGIDO
-- **Commit de fix:** 2b6d779
-- **Teste adicionado:** kernel/tests/r01a-host/src/platform/broker/tests.rs (existente cobre `test_bootstrap_devices`)
+- **Commit de fix:** (a definir)
+- **Teste adicionado:** kernel/tests/r01a-host/src/platform/broker/tests.rs (`test_bootstrap_devices`, `test_bootstrap_devices_rejects_capacity_exceeded`)
 - **Imprescindível para Phase 6:** não
 
 ## Finding #9

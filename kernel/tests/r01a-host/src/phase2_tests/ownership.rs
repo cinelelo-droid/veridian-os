@@ -65,10 +65,14 @@ fn ownership_assignment_is_deterministic() {
     let tree_a = tree();
     let tree_b = tree();
     let mut broker_a = DeviceBroker::new(&tree_a);
-    let sessions_a = broker_a.bootstrap_devices(&registry);
+    let sessions_a = broker_a
+        .bootstrap_devices(&registry)
+        .expect("bootstrap_a should succeed");
 
     let mut broker_b = DeviceBroker::new(&tree_b);
-    let sessions_b = broker_b.bootstrap_devices(&registry);
+    let sessions_b = broker_b
+        .bootstrap_devices(&registry)
+        .expect("bootstrap_b should succeed");
 
     for i in 0..3 {
         assert_eq!(
