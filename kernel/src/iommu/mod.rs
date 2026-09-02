@@ -917,8 +917,8 @@ pub fn verify_domain_translation(domain: DmaDomainId) -> Result<(), IommuError> 
     for (iova_base, hpa_base, len) in mappings.iter() {
         let pages = len / PAGE_SIZE;
         for page in 0..pages {
-            let iova_page = iova_base + page * PAGE_SIZE;
-            let expect = hpa_base + page * PAGE_SIZE;
+            let iova_page = self::bounds::page_address(*iova_base, page, PAGE_SIZE)?;
+            let expect = self::bounds::page_address(*hpa_base, page, PAGE_SIZE)?;
             let leaf = walk(root, iova_page)?;
             if leaf & 1 == 0 {
                 crate::serial_println!("[IOMMU] readback absent iova={:#x}", iova_page);
@@ -986,8 +986,9 @@ pub fn revoke_domain_mappings(domain: DmaDomainId) -> Result<usize, IommuError> 
         .ok_or(IommuError::DomainNotFound)?;
     for &(iova, len) in snapshot.iter() {
         for page in 0..(len / PAGE_SIZE) {
-            if walk(root, iova + page * PAGE_SIZE)? & 1 != 0 {
-                crate::serial_println!("[IOMMU] revoke leak iova={:#x}", iova + page * PAGE_SIZE);
+            let iova_page = self::bounds::page_address(iova, page, PAGE_SIZE)?;
+            if walk(root, iova_page)? & 1 != 0 {
+                crate::serial_println!("[IOMMU] revoke leak iova={:#x}", iova_page);
                 return Err(IommuError::ProgramGuardFailed);
             }
         }

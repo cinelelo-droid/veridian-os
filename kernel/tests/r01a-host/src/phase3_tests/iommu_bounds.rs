@@ -5,7 +5,10 @@
 //! fail if the production code skips overflow checks or accepts nonsensical
 //! orders.
 
-use crate::iommu_bounds::{allocate_table_byte_count, validate_map_range, validate_unmap_range, BoundsError, MAX_TABLE_ORDER};
+use crate::iommu_bounds::{
+    allocate_table_byte_count, page_address, validate_map_range, validate_unmap_range,
+    BoundsError, MAX_TABLE_ORDER,
+};
 
 const PAGE_SIZE: u64 = 4096;
 
@@ -96,5 +99,25 @@ fn table_byte_count_oversized_order_rejected() {
     assert_eq!(
         allocate_table_byte_count(MAX_TABLE_ORDER + 1, PAGE_SIZE),
         Err(BoundsError::AllocationTooLarge)
+    );
+}
+
+#[test]
+fn page_address_ok() {
+    assert_eq!(page_address(0x1000, 0, PAGE_SIZE), Ok(0x1000));
+    assert_eq!(page_address(0x1000, 3, PAGE_SIZE), Ok(0x1000 + 3 * PAGE_SIZE));
+}
+
+#[test]
+fn page_address_wrap_rejected() {
+    let base = u64::MAX - PAGE_SIZE + 1; // page-aligned, but base + PAGE_SIZE wraps
+    assert_eq!(page_address(base, 1, PAGE_SIZE), Err(BoundsError::AddressOverflow));
+}
+
+#[test]
+fn page_address_page_multiplication_overflow_rejected() {
+    assert_eq!(
+        page_address(0x1000, u64::MAX, PAGE_SIZE),
+        Err(BoundsError::AddressOverflow)
     );
 }

@@ -77,6 +77,15 @@ pub fn allocate_table_byte_count(order: usize, page_size: u64) -> Result<usize, 
     bytes.try_into().map_err(|_| BoundsError::AddressOverflow)
 }
 
+/// Compute the IOVA/HPA of `page` (0-indexed) within a range that starts at
+/// `base`. Fails closed on multiplication or addition overflow.
+pub fn page_address(base: u64, page: u64, page_size: u64) -> Result<u64, BoundsError> {
+    let offset = page
+        .checked_mul(page_size)
+        .ok_or(BoundsError::AddressOverflow)?;
+    base.checked_add(offset).ok_or(BoundsError::AddressOverflow)
+}
+
 fn is_page_aligned(value: u64, page_size: u64) -> bool {
     value & (page_size - 1) == 0
 }

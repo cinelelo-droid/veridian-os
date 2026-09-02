@@ -7,8 +7,9 @@
 //! non-gated `pub fn` is `discover_units` (read-only discovery).
 
 use crate::acpi::ivrs::IvrsTable;
+use crate::mm::address::PAGE_SIZE;
 #[cfg(feature = "iommu-program")]
-use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr, VirtAddr};
+use crate::mm::address::{DIRECT_MAP_OFFSET, PhysAddr, VirtAddr};
 #[cfg(feature = "iommu-program")]
 use crate::mm::vmm::{PageFlags, VMM};
 use crate::pci::device::Bdf;
@@ -45,6 +46,13 @@ const AMD_POLL_LIMIT: usize = 1_000_000;
 
 pub fn discover_units(ivrs: &IvrsTable, manager: &mut IommuManager) -> Result<(), IommuError> {
     for ivhd in ivrs.ivhds.iter() {
+        if ivhd.iommu_base & (PAGE_SIZE - 1) != 0 {
+            crate::serial_println!(
+                "[IOMMU][AMD-Vi] IVHD iommu_base {:#x} not 4 KiB aligned; reject",
+                ivhd.iommu_base
+            );
+            return Err(IommuError::AddressOverflow);
+        }
         // QEMU emits TWO IVHD blocks for one IOMMU (type 0x10 basic + type
         // 0x11 extended) with the SAME base address. Deduplicate by
         // (segment, base): merge their device scopes into a single unit, so we
@@ -432,6 +440,10 @@ struct AmdRegs {
 #[cfg(feature = "iommu-program")]
 impl AmdRegs {
     fn map(base: u64) -> Result<Self, IommuError> {
+        debug_assert!(
+            base & (PAGE_SIZE - 1) == 0,
+            "AMD-Vi register base must be 4 KiB aligned"
+        );
         let page_phys = base & !(PAGE_SIZE - 1);
         let flags = PageFlags::PRESENT
             | PageFlags::WRITABLE
@@ -456,6 +468,10 @@ impl AmdRegs {
     }
 
     fn ptr<T>(&self, offset: u64) -> *mut T {
+        debug_assert!(
+            self.base & (PAGE_SIZE - 1) == 0,
+            "AMD-Vi register base must be 4 KiB aligned"
+        );
         (self.base + offset + DIRECT_MAP_OFFSET) as *mut T
     }
 

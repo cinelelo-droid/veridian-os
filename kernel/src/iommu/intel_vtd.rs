@@ -4,8 +4,9 @@
 use core::sync::atomic::{Ordering, fence};
 
 use crate::acpi::dmar::{DeviceScope, DmarTable};
+use crate::mm::address::PAGE_SIZE;
 #[cfg(feature = "iommu-program")]
-use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr, VirtAddr};
+use crate::mm::address::{DIRECT_MAP_OFFSET, PhysAddr, VirtAddr};
 #[cfg(feature = "iommu-program")]
 use crate::mm::vmm::{PageFlags, VMM};
 use crate::pci::device::Bdf;
@@ -60,6 +61,13 @@ const POLL_LIMIT: usize = 1_000_000;
 
 pub fn discover_units(dmar: &DmarTable, manager: &mut IommuManager) -> Result<(), IommuError> {
     for drhd in dmar.drhds.iter() {
+        if drhd.register_base & (PAGE_SIZE - 1) != 0 {
+            crate::serial_println!(
+                "[IOMMU][VT-d] DRHD register_base {:#x} not 4 KiB aligned; reject",
+                drhd.register_base
+            );
+            return Err(IommuError::AddressOverflow);
+        }
         let mut unit = IommuUnit::new(
             IommuBackendKind::IntelVtd,
             drhd.segment,
@@ -539,6 +547,10 @@ struct VtdRegs {
 #[cfg(feature = "iommu-program")]
 impl VtdRegs {
     fn map(base: u64) -> Result<Self, IommuError> {
+        debug_assert!(
+            base & (PAGE_SIZE - 1) == 0,
+            "VT-d register base must be 4 KiB aligned"
+        );
         let page_phys = base & !(PAGE_SIZE - 1);
         let virt = page_phys
             .checked_add(DIRECT_MAP_OFFSET)
@@ -554,6 +566,10 @@ impl VtdRegs {
     }
 
     fn ptr<T>(&self, offset: u64) -> *mut T {
+        debug_assert!(
+            self.base & (PAGE_SIZE - 1) == 0,
+            "VT-d register base must be 4 KiB aligned"
+        );
         (self.base + offset + DIRECT_MAP_OFFSET) as *mut T
     }
 
