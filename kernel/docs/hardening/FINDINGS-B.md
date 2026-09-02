@@ -6,7 +6,15 @@ Branch: hardening-B
 Base: 09b9c914e08496c3efd773bd0519f7246d955074
 
 ## Imprescindíveis acumulados para Phase 6
-(vazio — atualizar à medida que findings são classificados)
+- Finding #1 — `map_iova` IOVA/HPA overflow
+- Finding #2 — `unmap_iova` IOVA overflow
+- Finding #3 — `allocate_table_block` order/bytes overflow
+
+## Notas de ambiente (ENV-NOTE)
+- Testes `r01a-host` só compilam no Windows se `.cargo/config.toml` global do
+  worktree não ativar `build-std` (o crate usa `std`). Durante a sessão o
+  config é temporariamente esvaziado, depois restaurado. NUNCA terminar sessão
+  com `.cargo/config.toml` modificado.
 
 ## Findings
 
@@ -65,9 +73,9 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Evidência:** `let page_phys = base & !(PAGE_SIZE - 1);` ... `fn ptr<T>(&self, offset: u64) -> *mut T { (self.base + offset + DIRECT_MAP_OFFSET) as *mut T }`
 - **Impacto:** Acesso a memória fora do mapeamento direto do IOMMU, potencialmente a outro frame físico, causando corrupção ou leitura/escrita errada.
 - **Correção proposta:** Exigir `base` 4 KiB alinhado em `VtdRegs::map` (retornar `AddressOverflow` se não) e/ou usar `page_phys + offset` nos acessos.
-- **Estado:** ABERTO
-- **Commit de fix:** n/a
-- **Teste adicionado:** (a definir)
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 80b51e9
+- **Teste adicionado:** kernel/tests/r01a-host/src/phase3_tests/iommu_bounds.rs (`page_address_ok`, `page_address_wrap_rejected`, `page_address_page_multiplication_overflow_rejected`)
 - **Imprescindível para Phase 6:** não
 
 ## Finding #5
@@ -80,9 +88,9 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Evidência:** `let iova_page = iova_base + page * PAGE_SIZE;` e `let expect = hpa_base + page * PAGE_SIZE;` dentro do loop.
 - **Impacto:** Comparação contra endereço errado em caso de overflow; falso `ProgramGuardFailed` ou pior, aprovação de mapeamento corrompido.
 - **Correção proposta:** Usar `checked_add` e propagar `AddressGuardFailed`/`AddressOverflow`.
-- **Estado:** ABERTO
-- **Commit de fix:** n/a
-- **Teste adicionado:** (a definir)
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 80b51e9
+- **Teste adicionado:** kernel/tests/r01a-host/src/phase3_tests/iommu_bounds.rs (`page_address_ok`, `page_address_wrap_rejected`)
 - **Imprescindível para Phase 6:** não
 
 ## Finding #6
@@ -95,7 +103,7 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Evidência:** `if walk(root, iova + page * PAGE_SIZE)? & 1 != 0`.
 - **Impacto:** Wrap do IOVA durante revogação pode não detetar entradas que ainda estão presentes, deixando mapeamentos activos após revoke.
 - **Correção proposta:** Usar `checked_add` ou reutilizar função helper segura para calcular endereços de página.
-- **Estado:** ABERTO
-- **Commit de fix:** n/a
-- **Teste adicionado:** (a definir)
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 80b51e9
+- **Teste adicionado:** kernel/tests/r01a-host/src/phase3_tests/iommu_bounds.rs (`page_address_wrap_rejected`, `page_address_page_multiplication_overflow_rejected`)
 - **Imprescindível para Phase 6:** não
