@@ -164,6 +164,6 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Impacto:** Uso de frame_size 0 pode levar a divisões por zero ou a alocações sem sentido nas paths de mapeamento de memória.
 - **Correção proposta:** Validar `size_bits < 64` e rejeitar (retornar `Option<Self>` ou `Result`).
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a definir)
+- **Commit de fix:** 5f2df5a
 - **Teste adicionado:** nenhum (módulo não tem harness host; validado por compilação)
 - **Imprescindível para Phase 6:** não
