@@ -137,3 +137,33 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Commit de fix:** 2b6d779
 - **Teste adicionado:** kernel/tests/r01a-host/src/platform/broker/tests.rs (existente cobre `test_bootstrap_devices`)
 - **Imprescindível para Phase 6:** não
+
+## Finding #9
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/virtio/transport.rs:218-333
+- **Escopo:** virtio
+- **Severidade:** ALTO
+- **Categoria:** memory-safety
+- **Descrição:** Os acessores `mmio` (`read_bar8/16/32/64`, `write_bar8/16/32/64`, `notify_queue`, etc.) calculam o endereço virtual com `bar_base_phys + offset + DIRECT_MAP_OFFSET` sem `checked_add`. Se `bar_base_phys` for alto ou `offset` for grande, a soma faz wrap-around e o acesso `read_volatile`/`write_volatile` atinge um endereço virtual errado.
+- **Evidência:** `let virt = (bar_base_phys + offset as u64 + DIRECT_MAP_OFFSET) as *const u8;` e variações.
+- **Impacto:** Acesso a MMIO em endereço virtual incorreto, possivelmente corrompendo memória do kernel ou outro dispositivo. O dispositivo PCI/magic pode fornecer `bar_base` malicioso.
+- **Correção proposta:** Mudar funções `pub` para retornar `Result`/`Option` com `checked_add`, e propagar nos callers (`handoff.rs`); ou adicionar `checked_add` interno e `panic!` com mensagem clara (defesa-em-profundidade).
+- **Estado:** ABERTO
+- **Commit de fix:** n/a
+- **Teste adicionado:** (a definir)
+- **Imprescindível para Phase 6:** não
+
+## Finding #10
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/object/kernel_object.rs:123
+- **Escopo:** object
+- **Severidade:** MÉDIO
+- **Categoria:** memory-safety
+- **Descrição:** `FrameObject::new` aceita `size_bits` arbitrário e calcula `frame_size = 1u64 << size_bits`. Se `size_bits >= 64`, o shift é indefinido/panica em debug e wrapa em release, produzindo um `frame_size` de 0.
+- **Evidência:** `frame_size: 1u64 << size_bits` sem validação.
+- **Impacto:** Uso de frame_size 0 pode levar a divisões por zero ou a alocações sem sentido nas paths de mapeamento de memória.
+- **Correção proposta:** Validar `size_bits < 64` e rejeitar (retornar `Option<Self>` ou `Result`).
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a definir)
+- **Teste adicionado:** nenhum (módulo não tem harness host; validado por compilação)
+- **Imprescindível para Phase 6:** não

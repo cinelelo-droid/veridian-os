@@ -120,8 +120,11 @@ pub struct FrameObject {
 
 #[allow(dead_code)]
 impl FrameObject {
-    pub fn new(id: u64, phys_addr: PhysAddr, size_bits: u8) -> Self {
-        Self {
+    pub fn new(id: u64, phys_addr: PhysAddr, size_bits: u8) -> Option<Self> {
+        if size_bits >= 64 {
+            return None;
+        }
+        Some(Self {
             header: ObjectHeader {
                 object_type: CapType::Frame,
                 size_bits,
@@ -130,7 +133,7 @@ impl FrameObject {
             phys_addr,
             frame_size: 1u64 << size_bits,
             mapped: false,
-        }
+        })
     }
 }
 
