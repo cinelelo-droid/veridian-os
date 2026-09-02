@@ -296,3 +296,18 @@ Escopo: NÚCLEO DO KERNEL
 - **Teste adicionado:** `memory_map_regions_clamps_oversized_entry_count` no harness host — verifica que valores normais e overflow (>256, u32::MAX) são clamped corretamente.
 - **Imprescindível para Phase 6:** não
 
+## Finding #18
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/arch/x86_64/vmx.rs:1024 (`Ept::map_range_4k`), 1188 (`direct_ptr_for_gpa`)
+- **Escopo:** núcleo (arch/vmx, feature-gated)
+- **Severidade:** BAIXO
+- **Categoria:** integer-overflow (address arithmetic)
+- **Descrição:** `Ept::map_range_4k` calculava `gpa + offset` e `hpa.as_u64() + offset` sem `checked_add`, ao contrário de svm.rs (`Npt::map_range_4k`) que já usa `checked_add`. Para mapeamentos grandes com gpa/hpa near u64::MAX, o overflow causa wrap-around → mapeamento EPT incorreto → falha de guest ou corrupção de memória host. `direct_ptr_for_gpa` tinha o mesmo issue com `gpa_start + len` e `hpa_start.as_u64() + offset + DIRECT_MAP_OFFSET`.
+- **Evidência:** vmx.rs:1024: `gpa + offset` (sem checked_add); svm.rs:535-537: `checked_add` (o padrão correto); vmx.rs:1188: `region.gpa_start + region.len` (sem checked_add).
+- **Impacto:** Baixo — feature-gated (`hypervisor`), valores kernel-controlled (não guest-controlled) no smoke test atual. Mas defense-in-depth: se o guest RAM for mapeado em endereços altos, overflow → EPT incorreto.
+- **Correção proposta:** Usar `checked_add` em ambas as funções, retornando `GuestMemoryOutOfRange` / `None` em overflow, consistente com svm.rs.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** estrutural (compile-time com features hypervisor; não host-testable por depender de VMX hardware)
+- **Imprescindível para Phase 6:** não
+

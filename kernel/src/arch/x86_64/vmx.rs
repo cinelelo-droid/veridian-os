@@ -1021,7 +1021,15 @@ impl Ept {
         }
         let mut offset = 0;
         while offset < len {
-            self.map_4k(gpa + offset, PhysAddr::new(hpa.as_u64() + offset), perms)?;
+            let gpa_off = gpa
+                .checked_add(offset)
+                .ok_or(VmxError::GuestMemoryOutOfRange)?;
+            let hpa_off = PhysAddr::new(
+                hpa.as_u64()
+                    .checked_add(offset)
+                    .ok_or(VmxError::GuestMemoryOutOfRange)?,
+            );
+            self.map_4k(gpa_off, hpa_off, perms)?;
             offset += PAGE_SIZE;
         }
         Ok(())
@@ -1177,10 +1185,15 @@ impl GuestMemory {
 
     fn direct_ptr_for_gpa(&self, gpa: u64) -> Option<*mut u8> {
         for region in self.regions.iter() {
-            let end = region.gpa_start + region.len;
+            let end = region.gpa_start.checked_add(region.len)?;
             if gpa >= region.gpa_start && gpa < end {
                 let offset = gpa - region.gpa_start;
-                return Some((region.hpa_start.as_u64() + offset + DIRECT_MAP_OFFSET) as *mut u8);
+                let virt = region
+                    .hpa_start
+                    .as_u64()
+                    .checked_add(offset)?
+                    .checked_add(DIRECT_MAP_OFFSET)?;
+                return Some(virt as *mut u8);
             }
         }
         None
