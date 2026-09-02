@@ -36,7 +36,8 @@ Escopo: NÚCLEO DO KERNEL
   - host-test.log: `test result: FAILED. 890 passed; 4 failed` — todas em `phase2_tests::pmm_reservation::*` com `left: 0` (free_frames == 0).
 - **Impacto:** No host Windows, `__kernel_end` reside num endereço baixo; `wrapping_sub(0xFFFFFFFF80000000)` ≈ `addr + 0x80000000`, logo `kernel_end_phys` ≈ 2 GiB. A reserva da imagem do kernel `(0x200000, kernel_end_phys)` cobre toda a alocação heap do teste (`aligned_span` 2 MiB fica abaixo de ~2 GiB em Windows), reservando 100% das frames → 0 livres. Em WSL/Linux o alocador coloca o buffer acima de ~2 GiB e os testes passam. Isto bloqueia a verificação host de qualquer alteração ao PMM em Windows. NÃO é bug de produção (on-target `__kernel_end` é o símbolo real em KERNEL_VMA e o wrapping produz o phys correto).
 - **Correção proposta:** Responsabilidade do Agente B / arquiteto: tornar o stand-in `__kernel_end` do harness determinístico e independente do sítio de alocação (ex: override do cálculo de `kernel_end_phys` em modo host, ou alocar o buffer de teste acima de `kernel_end_phys`, ou usar `cfg` para saltar a reserva da imagem do kernel em modo host). Agente A não modifica kernel/tests/.
-- **Estado:** ABERTO (cross-boundary — reportado ao arquiteto)
+- **Diretiva do arquiteto (2026-09-02):** Após fechar iommu, Agente B tria: se for bug real de kernel → novo finding com fix+teste; se for só harness/Windows → corrige o harness ou documenta no ledger com disposição. NÃO é waiver.
+- **Estado:** ABERTO (cross-boundary — triagem delegada ao Agente B pós-iommu)
 - **Commit de fix:** —
 - **Teste adicionado:** — (teste existente `phase2_tests::pmm_reservation::*` já demonstra a falha)
 - **Imprescindível para Phase 6:** talvez (se a validação de Phase 6 correr em Windows nativo; se correr em WSL/Linux, não)
@@ -140,7 +141,8 @@ Escopo: NÚCLEO DO KERNEL
 - **Descrição:** Sem a feature `r02b-i1-logical-topology` (NÃO é default — `default = []` em Cargo.toml), `current_cpu_index()` retorna `current_apic_id() as usize` — o APIC ID raw, que NÃO é garantido 0-3 em hardware com > 4 cores ou APIC IDs não-contíguos. O comentário em `current_apic_id()` (tlb.rs:148) diz "it is never an array index", mas a implementação default de `current_cpu_index()` usa-o como tal. Vários sítios indexam arrays per-CPU sem bounds check: `CPU_LOCAL[cpu]` (syscall init, set_kernel_stack, interrupt handlers), `CORE_QUEUES[cpu]` (fastpath). `tss::init_core` tem `if cpu_id >= 4 { return; }` mas `syscall::init_core` e os interrupt handlers NÃO tinham.
 - **Evidência:** tlb.rs:182 `current_apic_id() as usize`; syscall.rs:45 `CPU_LOCAL[cpu_id]` sem check; interrupts.rs:307 `CPU_LOCAL[cpu]` sem check; smp_bootstrap_model.rs:6 `MAX_CPUS = 4`.
 - **Impacto:** Em hardware com APIC IDs não-contíguos (comum em sistemas modernos), o kernel acede OOB a `CPU_LOCAL`/`CORE_QUEUES` → corrupção de memória ou panic. Não é user-exploitável (depende da configuração de hardware/firmware), mas causa crash do kernel em hardware comum. A feature `r02b-i1-logical-topology` resolve o mapeamento APIC→logical mas não é default.
-- **Correção proposta:** (1) Defensivo imediato: adicionar bounds check `if cpu >= 4 { return/0; }` em todos os sítios que indexam arrays per-CPU sem guarda (consistente com `tss::init_core`). (2) Correção estrutural (para o arquiteto): tornar `r02b-i1-logical-topology` default OU adicionar fallback APIC→logical mapping em `current_cpu_index()` quando a feature está desativada.
+- **Correção proposta:** (1) Defensivo imediato: adicionar bounds check `if cpu >= 4 { return/0; }` em todos os sítios que indexam arrays per-CPU sem guarda (consistente com `tss::init_core`). (2) ~~Correção estrutural: tornar `r02b-i1-logical-topology` default~~ — **REJEITADO pelo arquiteto (ARCH-NOTE-9)**: o default permanece mínimo; o bounds-check é a correção correta. Qualquer fallback APIC→lógico, se feito, vive dentro da feature non-default.
+- **Estado:** CORRIGIDO (defensivo — bounds checks adicionados; correção estrutural rejeitada por ARCH-NOTE-9)
 - **Estado:** CORRIGIDO (defensivo — bounds checks adicionados)
 - **Commit de fix:** 7ad39b6
 - **Teste adicionado:** estrutural (bounds checks em compile-time; não host-testable por depender de APIC ID hardware)
@@ -193,4 +195,14 @@ Escopo: NÚCLEO DO KERNEL
 - **Commit de fix:** 7f27064
 - **Teste adicionado:** kernel/src/cap/cnode.rs `cap::cnode::tests::new_rejects_overflowing_radix_bits`
 - **Imprescindível para Phase 6:** não
+
+---
+
+## Notas de Arquitetura
+
+### ARCH-NOTE-9 (2026-09-02) — Default binário permanece mínimo; bounds-check é a correção para #9
+- **Decisão:** NÃO tornar `r02b-i1-logical-topology` default. Mudar o default altera o binário default e quebra as provas de identidade C-10/C-11 e o cfg-split.
+- **Correção correta:** O bounds-check defensivo que o Agente A adicionou (commit `7ad39b6`) é a correção correta para o binário default. Segurança sob topologia non-default é garantida pelo bounds-check.
+- **Fallback APIC→lógico:** Se for implementado, vive dentro da feature `r02b-i1-logical-topology` (non-default). Não deve alterar o comportamento do binário default.
+- **Aplica-se a:** Finding #9.
 
