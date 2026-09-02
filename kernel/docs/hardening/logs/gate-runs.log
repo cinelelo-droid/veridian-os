@@ -1,0 +1,41 @@
+﻿GATE RUN 1 — 2026-09-02
+=======================
+Gate A (phase5-component-manifest): exit=0
+  lib: 252 passed, 0 failed
+  integration: 453 passed, 0 failed
+  total: 705 passed, 0 failed
+
+Gate B (r01a-host, 4 PMM skips): exit=0
+  lib: 890 passed, 0 failed, 19 ignored, 4 filtered out
+  doc: 0 passed, 0 failed, 1 ignored
+  integration: 19 passed, 0 failed
+  total: 909 passed, 0 failed, 4 filtered, 20 ignored
+
+Gate C (phase5-platform-adapters): exit=0
+  lib: 1109 passed, 0 failed
+  total: 1109 passed, 0 failed
+
+AGGREGATE: 2723 passed, 0 failed, 4 filtered, 20 ignored
+ALL GATES GREEN (exit=0)
+
+GATE RUN 2 — 2026-09-02
+=======================
+Gate A (phase5-component-manifest): exit=0
+  lib: 252 passed, 0 failed
+  integration: 453 passed, 0 failed
+  total: 705 passed, 0 failed
+
+Gate B (r01a-host, 4 PMM skips): exit=0
+  lib: 890 passed, 0 failed, 19 ignored, 4 filtered out
+  doc: 0 passed, 0 failed, 1 ignored
+  integration: 19 passed, 0 failed
+  total: 909 passed, 0 failed, 4 filtered, 20 ignored
+
+Gate C (phase5-platform-adapters): exit=0
+  lib: 1109 passed, 0 failed
+  total: 1109 passed, 0 failed
+
+AGGREGATE: 2723 passed, 0 failed, 4 filtered, 20 ignored
+ALL GATES GREEN (exit=0)
+
+DETERMINISM: Run 1 == Run 2 (identical counts)

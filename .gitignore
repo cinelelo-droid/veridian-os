@@ -6,6 +6,8 @@ disk.img
 *.raw
 !kernel/src/font8x16.raw
 *.log
+# Hardening gate evidence logs are tracked (gate proof).
+!kernel/docs/hardening/logs/**/*.log
 scratch/qemu-*.txt
 qemu_out.txt
 run_temp.ps1
