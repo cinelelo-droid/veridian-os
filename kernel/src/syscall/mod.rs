@@ -3245,7 +3245,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             #[cfg(feature = "pci-program")]
             {
                 if let Some(common) = entry.device.common_cfg {
-                    let notify_off = crate::virtio::transport::mmio::setup_queue(
+                    let notify_off = match crate::virtio::transport::mmio::setup_queue(
                         entry.bar_phys,
                         common.offset,
                         frame.rsi as u16,
@@ -3253,7 +3253,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         frame.r10,
                         frame.r8,
                         frame.r9,
-                    );
+                    ) {
+                        Ok(off) => off,
+                        Err(_) => return u64::MAX,
+                    };
                     drop(table);
                     return setup_queue_epilogue(cap.object_ref, notify_off as u64);
                 }
@@ -3278,12 +3281,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             #[cfg(feature = "pci-program")]
             {
                 if let Ok((_bar, off)) = entry.device.compute_notify_offset(frame.rsi as u16) {
-                    crate::virtio::transport::mmio::notify_queue(
+                    if crate::virtio::transport::mmio::notify_queue(
                         entry.bar_phys,
                         off,
                         frame.rsi as u16,
-                    );
-                    return 0;
+                    )
+                    .is_ok()
+                    {
+                        return 0;
+                    }
+                    return u64::MAX;
                 }
             }
             0
@@ -3312,7 +3319,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
             #[cfg(feature = "pci-program")]
             {
-                return crate::virtio::transport::mmio::read_isr_status(bar_phys, isr_off) as u64;
+                return match crate::virtio::transport::mmio::read_isr_status(bar_phys, isr_off) {
+                    Ok(v) => v as u64,
+                    Err(_) => u64::MAX,
+                };
             }
             0
         }
@@ -3334,10 +3344,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             #[cfg(feature = "pci-program")]
             {
                 if let Some(common) = entry.device.common_cfg {
-                    return crate::virtio::transport::mmio::get_device_status(
+                    return match crate::virtio::transport::mmio::get_device_status(
                         entry.bar_phys,
                         common.offset,
-                    ) as u64;
+                    ) {
+                        Ok(v) => v as u64,
+                        Err(_) => u64::MAX,
+                    };
                 }
             }
             0
@@ -3370,27 +3383,42 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // same write so the device validates the negotiation.
                     let status = frame.rsi as u8;
                     if status & 0x04 != 0 {
-                        let feats = crate::virtio::transport::mmio::read_device_features(
+                        let feats = match crate::virtio::transport::mmio::read_device_features(
                             entry.bar_phys,
                             common.offset,
-                        );
-                        crate::virtio::transport::mmio::write_driver_features(
+                        ) {
+                            Ok(v) => v,
+                            Err(_) => return u64::MAX,
+                        };
+                        if crate::virtio::transport::mmio::write_driver_features(
                             entry.bar_phys,
                             common.offset,
                             feats,
-                        );
-                        crate::virtio::transport::mmio::set_device_status(
+                        )
+                        .is_err()
+                        {
+                            return u64::MAX;
+                        }
+                        if crate::virtio::transport::mmio::set_device_status(
                             entry.bar_phys,
                             common.offset,
                             status | 0x08,
-                        );
+                        )
+                        .is_err()
+                        {
+                            return u64::MAX;
+                        }
                         return 0;
                     }
-                    crate::virtio::transport::mmio::set_device_status(
+                    if crate::virtio::transport::mmio::set_device_status(
                         entry.bar_phys,
                         common.offset,
                         status,
-                    );
+                    )
+                    .is_err()
+                    {
+                        return u64::MAX;
+                    }
                     return 0;
                 }
             }

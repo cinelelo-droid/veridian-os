@@ -24,7 +24,7 @@ use crate::pci::device::Bdf;
 use crate::platform::broker::authority::{
     DmaBufferKind, DmaDomainAuthority, DmaPermissions, IntegrationError,
 };
-use crate::virtio::transport::VirtioPciDevice;
+use crate::virtio::transport::{TransportError, VirtioPciDevice};
 
 pub const MAX_VIRTIO_DEVICES: usize = 4;
 pub const MAX_DEVICE_RANGES: usize = 16;
@@ -98,11 +98,19 @@ pub enum HandoffError {
     OrderingViolation,
     AlreadyHandedOff,
     Integration(IntegrationError),
+    /// VirtIO transport-level BAR/MMIO operation failed (e.g. address overflow).
+    Transport(TransportError),
 }
 
 impl From<IntegrationError> for HandoffError {
     fn from(err: IntegrationError) -> Self {
         Self::Integration(err)
+    }
+}
+
+impl From<TransportError> for HandoffError {
+    fn from(err: TransportError) -> Self {
+        Self::Transport(err)
     }
 }
 
@@ -284,7 +292,7 @@ pub fn revoke_device(device_handle: u64) -> Result<(), HandoffError> {
         });
         match info {
             Some((true, bar_phys, Some(notify_off), _common)) => {
-                crate::virtio::transport::mmio::notify_queue(bar_phys, notify_off as u64, 0);
+                crate::virtio::transport::mmio::notify_queue(bar_phys, notify_off as u64, 0)?;
                 let mut observed = false;
                 for _ in 0..4_000_000u32 {
                     if let Some(snapshot) = crate::iommu::nonzero_fault_snapshot() {
@@ -328,7 +336,7 @@ fn teardown_device(device_handle: u64) -> Result<(), HandoffError> {
             (e.device.common_cfg.map(|c| c.offset), e.bar_phys)
         });
         if let Some((Some(common_off), bar_phys)) = info {
-            crate::virtio::transport::mmio::reset_device(bar_phys, common_off);
+            crate::virtio::transport::mmio::reset_device(bar_phys, common_off)?;
         }
     }
 

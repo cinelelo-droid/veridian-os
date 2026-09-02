@@ -147,10 +147,10 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Descrição:** Os acessores `mmio` (`read_bar8/16/32/64`, `write_bar8/16/32/64`, `notify_queue`, etc.) calculam o endereço virtual com `bar_base_phys + offset + DIRECT_MAP_OFFSET` sem `checked_add`. Se `bar_base_phys` for alto ou `offset` for grande, a soma faz wrap-around e o acesso `read_volatile`/`write_volatile` atinge um endereço virtual errado.
 - **Evidência:** `let virt = (bar_base_phys + offset as u64 + DIRECT_MAP_OFFSET) as *const u8;` e variações.
 - **Impacto:** Acesso a MMIO em endereço virtual incorreto, possivelmente corrompendo memória do kernel ou outro dispositivo. O dispositivo PCI/magic pode fornecer `bar_base` malicioso.
-- **Correção proposta:** Mudar funções `pub` para retornar `Result`/`Option` com `checked_add`, e propagar nos callers (`handoff.rs`); ou adicionar `checked_add` interno e `panic!` com mensagem clara (defesa-em-profundidade).
-- **Estado:** ABERTO
-- **Commit de fix:** n/a
-- **Teste adicionado:** (a definir)
+- **Correção proposta:** Mudar funções `pub` para retornar `Result<T, TransportError>` com `checked_add`; propagar nos callers (`handoff.rs`, `syscall/mod.rs`); adicionar `TransportError::AddressOverflow` e teste de wrap.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a definir)
+- **Teste adicionado:** `kernel/src/virtio/transport.rs` (`checked_mmio_addr_detects_overflow`, `checked_mmio_addr_accepts_in_range`)
 - **Imprescindível para Phase 6:** não
 
 ## Finding #10
