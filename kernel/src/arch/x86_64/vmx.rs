@@ -916,7 +916,10 @@ impl VmxRegion {
         if !phys.is_aligned() {
             return Err(VmxError::OutOfMemory(kind));
         }
-        let virt = phys.as_u64() + DIRECT_MAP_OFFSET;
+        let virt = phys
+            .as_u64()
+            .checked_add(DIRECT_MAP_OFFSET)
+            .ok_or(VmxError::OutOfMemory(kind))?;
         unsafe {
             core::ptr::write_bytes(virt as *mut u8, 0, PAGE_SIZE as usize);
         }
@@ -1030,7 +1033,9 @@ impl Ept {
                     .ok_or(VmxError::GuestMemoryOutOfRange)?,
             );
             self.map_4k(gpa_off, hpa_off, perms)?;
-            offset += PAGE_SIZE;
+            offset = offset
+                .checked_add(PAGE_SIZE)
+                .ok_or(VmxError::GuestMemoryOutOfRange)?;
         }
         Ok(())
     }
@@ -1126,9 +1131,13 @@ impl GuestMemory {
                     .ok_or(VmxError::OutOfMemory("linux-guest-ram"))?
             };
             crate::serial_println!("[SVM DEBUG] chunk {} hpa = {:#x}", index, hpa.as_u64());
+            let virt = hpa
+                .as_u64()
+                .checked_add(DIRECT_MAP_OFFSET)
+                .ok_or(VmxError::OutOfMemory("linux-guest-ram"))?;
             unsafe {
                 core::ptr::write_bytes(
-                    (hpa.as_u64() + DIRECT_MAP_OFFSET) as *mut u8,
+                    virt as *mut u8,
                     0,
                     LINUX_GUEST_CHUNK_SIZE as usize,
                 );
@@ -3436,7 +3445,11 @@ fn alloc_zeroed_page(kind: &'static str) -> Result<PhysAddr, VmxError> {
 }
 
 unsafe fn table_mut(phys: PhysAddr) -> &'static mut [u64; 512] {
-    unsafe { &mut *((phys.as_u64() + DIRECT_MAP_OFFSET) as *mut [u64; 512]) }
+    let virt = phys
+        .as_u64()
+        .checked_add(DIRECT_MAP_OFFSET)
+        .expect("table_mut: phys + DIRECT_MAP_OFFSET overflow");
+    unsafe { &mut *(virt as *mut [u64; 512]) }
 }
 
 fn read_u16(bytes: &[u8], offset: usize) -> u16 {

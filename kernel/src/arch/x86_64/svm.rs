@@ -415,7 +415,10 @@ impl SvmPage {
             return Err(SvmError::BadAlignment(kind));
         }
 
-        let virt = phys.as_u64() + DIRECT_MAP_OFFSET;
+        let virt = phys
+            .as_u64()
+            .checked_add(DIRECT_MAP_OFFSET)
+            .ok_or(SvmError::BadAlignment(kind))?;
         let bytes = (PAGE_SIZE as usize)
             .checked_shl(order as u32)
             .ok_or(SvmError::OutOfMemory(kind))?;
@@ -542,7 +545,9 @@ impl Npt {
                     .ok_or(NptError::AddressOverflow)?,
             );
             self.map_4k_inner(gpa, hpa, perms, false)?;
-            offset += PAGE_SIZE;
+            offset = offset
+                .checked_add(PAGE_SIZE)
+                .ok_or(NptError::AddressOverflow)?;
         }
         crate::serial_println!(
             "[SVM] NPT map range gpa={:#x} hpa={:#x} len={:#x} perms={:#x}",
@@ -666,9 +671,13 @@ fn npt_alloc_zeroed_page(kind: &'static str) -> Result<PhysAddr, NptError> {
         PMM.lock().free(phys, 0);
         return Err(NptError::BadAlignment);
     }
+    let virt = phys
+        .as_u64()
+        .checked_add(DIRECT_MAP_OFFSET)
+        .ok_or(NptError::BadAlignment)?;
     unsafe {
         core::ptr::write_bytes(
-            (phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8,
+            virt as *mut u8,
             0,
             PAGE_SIZE as usize,
         );
@@ -677,7 +686,11 @@ fn npt_alloc_zeroed_page(kind: &'static str) -> Result<PhysAddr, NptError> {
 }
 
 unsafe fn npt_table_mut(phys: PhysAddr) -> &'static mut [u64; 512] {
-    unsafe { &mut *((phys.as_u64() + DIRECT_MAP_OFFSET) as *mut [u64; 512]) }
+    let virt = phys
+        .as_u64()
+        .checked_add(DIRECT_MAP_OFFSET)
+        .expect("npt_table_mut: phys + DIRECT_MAP_OFFSET overflow");
+    unsafe { &mut *(virt as *mut [u64; 512]) }
 }
 
 struct SvmSmokeGuest {
@@ -1853,7 +1866,9 @@ impl SvmLinuxPioState {
     }
 
     fn is_acpi_pm_port(&self, port: u16) -> Option<(u16, u16)> {
-        if port >= self.acpi_pm_base && port <= self.acpi_pm_base + 0x0b {
+        let base = self.acpi_pm_base as u32;
+        let end = base.checked_add(0x0b)?;
+        if (port as u32) >= base && (port as u32) <= end {
             return Some((self.acpi_pm_base, port - self.acpi_pm_base));
         }
         let base = port & 0xff00;

@@ -311,3 +311,78 @@ Escopo: NÚCLEO DO KERNEL
 - **Teste adicionado:** estrutural (compile-time com features hypervisor; não host-testable por depender de VMX hardware)
 - **Imprescindível para Phase 6:** não
 
+## Finding #19
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/arch/x86_64/svm.rs:545 (`Npt::map_range_4k`), kernel/src/arch/x86_64/vmx.rs:1033 (`Ept::map_range_4k`)
+- **Escopo:** núcleo (arch/vmx + arch/svm, feature-gated)
+- **Severidade:** MÉDIO
+- **Categoria:** integer-overflow (loop counter)
+- **Descrição:** `map_range_4k` usava `offset += PAGE_SIZE` sem `checked_add`. Embora `gpa`/`hpa` usassem `checked_add` para cada iteração, o contador do loop `offset` (u64) não tinha proteção. Para `len` próximo de `u64::MAX & !0xfff`, `offset` faz wrap-around → loop infinito em release mode, remapeando as mesmas entradas repetidamente.
+- **Evidência:** svm.rs:545: `offset += PAGE_SIZE;` (sem checked_add); vmx.rs:1033: mesmo padrão.
+- **Impacto:** Médio — feature-gated (`hypervisor`), mas `len` é passado pelo caller e poderia ser malicioso em cenários futuros. Loop infinito = DoS do kernel host.
+- **Correção proposta:** Substituir `offset += PAGE_SIZE` por `offset = offset.checked_add(PAGE_SIZE).ok_or(...)?` em ambos os ficheiros.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** estrutural (compile-time com features hypervisor)
+- **Imprescindível para Phase 6:** não
+
+## Finding #20
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/arch/x86_64/svm.rs:1856 (`is_acpi_pm_port`)
+- **Escopo:** núcleo (arch/svm, feature-gated)
+- **Severidade:** BAIXO
+- **Categoria:** integer-overflow (u16 arithmetic)
+- **Descrição:** `is_acpi_pm_port` calculava `self.acpi_pm_base + 0x0b` com aritmética u16. Se `acpi_pm_base` ≥ 0xFFF5, a soma faz wrap-around modulo 2^16, e a comparação de range torna-se incorreta — o guest pode programar um ACPI PM base alto e a porta nunca é reconhecida como ACPI PM.
+- **Evidência:** svm.rs:1856: `port <= self.acpi_pm_base + 0x0b` (u16 + u16 = u16 wrap).
+- **Impacto:** Baixo — feature-gated (`hypervisor-linux-smoke`), afeta apenas reconhecimento de portas ACPI PM em smoke test de guest Linux.
+- **Correção proposta:** Promover aritmética para u32 com `checked_add`, retornando `None` em overflow.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** nenhum (smoke-test code, não host-testable)
+- **Imprescindível para Phase 6:** não
+
+## Finding #21
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/arch/x86_64/svm.rs:418,674,683; kernel/src/arch/x86_64/vmx.rs:919,1134,3442
+- **Escopo:** núcleo (arch/vmx + arch/svm, feature-gated)
+- **Severidade:** MÉDIO
+- **Categoria:** integer-overflow (direct-map address calculation)
+- **Descrição:** Conversão de phys→virt para direct map usava `phys.as_u64() + DIRECT_MAP_OFFSET` sem `checked_add`. `DIRECT_MAP_OFFSET = 0xFFFF_8000_0000_0000`; para phys ≥ 2^47 (endereços físicos altos suportados por x86_64 de 52 bits), a soma u64 faz wrap-around → ponteiro virtual incorreto → corrupção de memória ou fault. Afeta `SvmPage::new_zeroed_order`, `npt_alloc_zeroed_page`, `npt_table_mut` (svm.rs), e `EptPage::new_zeroed`, chunk zeroing, `table_mut` (vmx.rs).
+- **Evidência:** svm.rs:418: `phys.as_u64() + DIRECT_MAP_OFFSET` (sem checked_add); mesmo padrão em 5 outras localizações. Nota: `PhysAddr::to_virt()` em address.rs tem o mesmo issue sistémico, mas está fora do escopo do Lote 3.
+- **Impacto:** Médio — feature-gated (`hypervisor`), PMM tipicamente aloca memória baixa (< 4GB), mas defense-in-depth: se PMM alocar de região alta, overflow → write em endereço errado.
+- **Correção proposta:** Usar `checked_add(DIRECT_MAP_OFFSET)` em todas as 6 localizações. Funções que retornam `Result` retornam erro; `npt_table_mut`/`table_mut` usam `expect` (panic em overflow, preferível a silently corrupt).
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** estrutural (compile-time com features hypervisor)
+- **Imprescindível para Phase 6:** não
+
+## Finding #22 (INFORMATIONAL)
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/arch/x86_64/svm.rs:538-543 (`Npt::map_range_4k`); kernel/src/mm/address.rs:35 (`PhysAddr::new`)
+- **Escopo:** núcleo (arch/svm + mm/address)
+- **Severidade:** BAIXO (informational)
+- **Categoria:** integer-overflow (52-bit phys addr truncation)
+- **Descrição:** `PhysAddr::new` trunca silenciosamente para 52 bits (`addr & 0x000F_FFFF_FFFF_FFFF`). Em `Npt::map_range_4k`, `checked_add` detecta overflow u64 mas não overflow do espaço de 52 bits. Se `hpa_start + offset` exceder 2^52, `PhysAddr::new` trunca os bits altos e o check `hpa.as_u64() & !NPT_ADDR_MASK != 0` em `map_4k_inner` é inefetivo (bits já limpos pela máscara de PhysAddr::new). Resultado: HPA trunca para frame físico baixo (possivelmente frame 0).
+- **Evidência:** address.rs:36: `Self(addr & 0x000F_FFFF_FFFF_FFFF)`; svm.rs:538: `PhysAddr::new(hpa_start.as_u64().checked_add(offset)?)` — se resultado > 2^52, truncado silenciosamente.
+- **Impacto:** Baixo — requer hpa > 2^52 (4 PB), impossível em hardware atual. Defense-in-depth.
+- **Correção proposta:** Validar `hpa_start.as_u64() + offset` contra `0x000F_FFFF_FFFF_FFFF` ANTES de chamar `PhysAddr::new`, ou adicionar método `PhysAddr::new_checked` que retorna erro em truncamento.
+- **Estado:** DOCUMENTADO (não corrigido — risco prático nulo, requires hardware não existente)
+- **Commit de fix:** N/A
+- **Teste adicionado:** N/A
+- **Imprescindível para Phase 6:** não
+
+## Finding #23 (INFORMATIONAL)
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/arch/x86_64/svm.rs:396-448 (`SvmPage`), 894-903 (`VmcbPage`)
+- **Escopo:** núcleo (arch/svm, feature-gated)
+- **Severidade:** BAIXO (informational)
+- **Categoria:** resource leak (missing Drop)
+- **Descrição:** `SvmPage` e `VmcbPage` são `Copy` e não implementam `Drop`. Páginas PMM alocadas para `SvmSmokeGuest` (code/stack/iopm/msrpm) e `SvmLinuxGuest` (iopm/msrpm) são leaked quando os objetos saem de scope. O único `Drop` no módulo é para `Npt`. Em execuções repetidas de SVM, isto pode exaurir a PMM.
+- **Evidência:** svm.rs:396: `#[derive(Debug, Clone, Copy)] struct SvmPage` — sem Drop; svm.rs:894: `#[derive(Debug, Clone, Copy)] pub struct VmcbPage` — sem Drop.
+- **Impacto:** Baixo — feature-gated (`hypervisor`), smoke-test code (não produção). Resource leak, não vulnerability de segurança.
+- **Correção proposta:** Remover `Copy` de `SvmPage`/`VmcbPage`, implementar `Drop` que chama `PMM.lock().free(self.phys, self.order)`. Adicionar `Drop` a `SvmSmokeGuest`/`SvmLinuxGuest` conforme necessário.
+- **Estado:** DOCUMENTADO (não corrigido — smoke-test code, não path de produção; fix requer refactor de ownership que está fora do escopo de hardening)
+- **Commit de fix:** N/A
+- **Teste adicionado:** N/A
+- **Imprescindível para Phase 6:** não
+
