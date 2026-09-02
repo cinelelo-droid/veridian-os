@@ -54,3 +54,48 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Commit de fix:** de66bbe
 - **Teste adicionado:** kernel/tests/r01a-host/src/phase3_tests/iommu_bounds.rs (`table_byte_count_oversized_order_rejected`, `table_byte_count_small_orders_ok`)
 - **Imprescindível para Phase 6:** sim
+
+## Finding #4
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/iommu/intel_vtd.rs:541-553
+- **Escopo:** iommu
+- **Severidade:** ALTO
+- **Categoria:** memory-safety
+- **Descrição:** `VtdRegs::map` mapeia uma única página a partir de `page_phys = base & !0xFFF`, mas `VtdRegs::ptr` acede `(self.base + offset + DIRECT_MAP_OFFSET)`. Se `register_base` tiver offset dentro da página, offsets de registo como `0x48` podem ultrapassar a página mapeada.
+- **Evidência:** `let page_phys = base & !(PAGE_SIZE - 1);` ... `fn ptr<T>(&self, offset: u64) -> *mut T { (self.base + offset + DIRECT_MAP_OFFSET) as *mut T }`
+- **Impacto:** Acesso a memória fora do mapeamento direto do IOMMU, potencialmente a outro frame físico, causando corrupção ou leitura/escrita errada.
+- **Correção proposta:** Exigir `base` 4 KiB alinhado em `VtdRegs::map` (retornar `AddressOverflow` se não) e/ou usar `page_phys + offset` nos acessos.
+- **Estado:** ABERTO
+- **Commit de fix:** n/a
+- **Teste adicionado:** (a definir)
+- **Imprescindível para Phase 6:** não
+
+## Finding #5
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/iommu/mod.rs:913-917
+- **Escopo:** iommu
+- **Severidade:** MÉDIO
+- **Categoria:** memory-safety
+- **Descrição:** `verify_domain_translation` calcula `iova_base + page * PAGE_SIZE` e `hpa_base + page * PAGE_SIZE` sem `checked_add`. Embora os mapeamentos tenham sido validados, a leitura de volta pode sofrer wrap se os limites forem relaxados no futuro.
+- **Evidência:** `let iova_page = iova_base + page * PAGE_SIZE;` e `let expect = hpa_base + page * PAGE_SIZE;` dentro do loop.
+- **Impacto:** Comparação contra endereço errado em caso de overflow; falso `ProgramGuardFailed` ou pior, aprovação de mapeamento corrompido.
+- **Correção proposta:** Usar `checked_add` e propagar `AddressGuardFailed`/`AddressOverflow`.
+- **Estado:** ABERTO
+- **Commit de fix:** n/a
+- **Teste adicionado:** (a definir)
+- **Imprescindível para Phase 6:** não
+
+## Finding #6
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/iommu/mod.rs:983-985
+- **Escopo:** iommu
+- **Severidade:** MÉDIO
+- **Categoria:** memory-safety
+- **Descrição:** `revoke_domain_mappings` invoca `walk(root, iova + page * PAGE_SIZE)` sem `checked_add`. O snapshot vem de mappings validados, mas a dependência implícita é frágil.
+- **Evidência:** `if walk(root, iova + page * PAGE_SIZE)? & 1 != 0`.
+- **Impacto:** Wrap do IOVA durante revogação pode não detetar entradas que ainda estão presentes, deixando mapeamentos activos após revoke.
+- **Correção proposta:** Usar `checked_add` ou reutilizar função helper segura para calcular endereços de página.
+- **Estado:** ABERTO
+- **Commit de fix:** n/a
+- **Teste adicionado:** (a definir)
+- **Imprescindível para Phase 6:** não
