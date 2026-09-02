@@ -221,3 +221,33 @@ Escopo: NÚCLEO DO KERNEL
 - **Teste adicionado:** `cap::untyped::tests::size_does_not_panic_on_invalid_size_bits` — cria `UntypedMemory` com `size_bits=64`, verifica `size()=0` e `retype` retorna erro (sem panic).
 - **Imprescindível para Phase 6:** não
 
+## Finding #13
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/arch/x86_64/smp.rs:939-957 (legacy), 1474-1480 (R2)
+- **Escopo:** núcleo (arch/smp)
+- **Severidade:** BAIXO
+- **Categoria:** memory-safety (OOB access em boot_buf)
+- **Descrição:** `boot_buf` é `[(u8, u32); 4]` e `boot_n` incrementa sem bounds check em três loops que populam a lista de APs a bootar. Se o iterador da topologia (`ap_targets.iter()` ou `a1_selected_targets.iter()`) retornar mais de 4 alvos, `boot_buf[boot_n]` acede OOB. O modelo de topologia limita a `MAX_CPUS=4`, mas não há guarda explícita no loop.
+- **Evidência:** smp.rs:947 `boot_buf[boot_n] = ...; boot_n += 1;` sem check `boot_n < 4`; smp.rs:1477 igual.
+- **Impacto:** Baixo — o modelo de topologia (`smp_bootstrap_model`) valida `logical < R02A1_MAX_CPUS=4` em `r02a1_configure`, e `frozen_ap_targets` é limitado pela topologia congelada. Mas defense-in-depth: se o modelo for alterado ou um bug corromper a topologia, OOB → corrupção de stack.
+- **Correção proposta:** Adicionar `if boot_n >= 4 { break; }` antes de cada `boot_buf[boot_n]` nos três loops (legacy A.1, legacy I.1, R2).
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** estrutural (bounds check em compile-time; não host-testable por ser feature-gated e depender de topologia/hardware)
+- **Imprescindível para Phase 6:** não
+
+## Finding #14
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/arch/x86_64/smp.rs:775 (`lapic_set_oneshot`)
+- **Escopo:** núcleo (arch/smp)
+- **Severidade:** BAIXO
+- **Categoria:** integer-overflow (timer correctness)
+- **Descrição:** `lapic_set_oneshot` calculava `initial_count = (micros * ticks_per_10ms) / 10000` sem `checked_mul`. Para valores muito grandes de `micros` (e.g., timeout de scheduler com deadline distante), o produto `micros * ticks_per_10ms` pode exceder `u64::MAX`, causando wrap-around para um valor pequeno → o timer LAPIC dispara imediatamente em vez de após o delay pretendido. Isto não causa crash, mas interrompe a corretude do scheduler.
+- **Evidência:** smp.rs:775: `(micros * ticks_per_10ms) / 10000` (sem checked_mul).
+- **Impacto:** Baixo — os callers atuais (`schedule_next_timer`, fallbacks) passam valores tipicamente < 10ms. Mas `schedule_next_timer` pode passar `entry.sched_ctx.remaining` ou `evt.deadline - q.local_ticks` que são u64 e teoricamente grandes. O overflow produz um timer incorreto, não crash.
+- **Correção proposta:** Extrair a fórmula para `lapic_oneshot_count(micros, ticks_per_10ms)` usando `checked_mul`. Em overflow, retornar `u64::MAX` que é depois clamped pelo caller ao máximo 32-bit do registo APIC (0xFFFFFFFF).
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** `lapic_oneshot_count_no_overflow` no harness host (r01a-host/src/lib.rs) — testa a fórmula com valores normais e overflow.
+- **Imprescindível para Phase 6:** não
+

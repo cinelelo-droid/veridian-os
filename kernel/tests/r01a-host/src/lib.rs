@@ -5195,6 +5195,38 @@ mod r02bi3ar2_model {
         assert_eq!(to_state(&ctl), ApBootState::InitSent);
         assert_eq!(ctl.published_epoch(), epoch);
     }
+
+    /// Finding #14: `lapic_oneshot_count` (smp.rs) must not overflow when
+    /// `micros * ticks_per_10ms` exceeds u64::MAX. Without `checked_mul`,
+    /// the unchecked multiply would wrap and produce a wrong (small) count,
+    /// causing the LAPIC timer to fire immediately instead of after the
+    /// intended delay. With the fix, overflow returns `u64::MAX` which the
+    /// caller clamps to the 32-bit APIC register maximum (0xFFFFFFFF).
+    #[test]
+    fn lapic_oneshot_count_no_overflow() {
+        // Mirrors the formula in smp.rs::lapic_oneshot_count.
+        fn lapic_oneshot_count(micros: u64, ticks_per_10ms: u64) -> u64 {
+            micros
+                .checked_mul(ticks_per_10ms)
+                .map(|p| p / 10000)
+                .unwrap_or(u64::MAX)
+        }
+
+        // Typical calibrated value: ~1 MHz LAPIC timer => 10000 ticks/10ms.
+        let ticks = 10000u64;
+
+        // Normal case: 1 second = 1_000_000 us.
+        let count = lapic_oneshot_count(1_000_000, ticks);
+        assert_eq!(count, 1_000_000 * ticks / 10000);
+
+        // Overflow case: micros * ticks > u64::MAX.
+        let huge_micros = u64::MAX / ticks + 1;
+        let count = lapic_oneshot_count(huge_micros, ticks);
+        assert_eq!(
+            count, u64::MAX,
+            "overflow must clamp to u64::MAX, not wrap to a small value"
+        );
+    }
 }
 
 // Phase 2 S4: platform model mirror + sandbox test suite (see src/platform/mod.rs, src/pm_tests.rs)

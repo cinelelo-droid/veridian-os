@@ -771,8 +771,9 @@ pub fn lapic_set_oneshot(micros: u64) {
 
     // Ticks per microsecond = ticks_per_10ms / 10000
     // To avoid precision loss: initial_count = (micros * ticks_per_10ms) / 10000
-    // Prevent overflow by doing it carefully if micros is huge, but typical timeouts are small.
-    let initial_count = (micros * ticks_per_10ms) / 10000;
+    // Use checked_mul: if the product overflows u64 (very large timeouts),
+    // clamp to u64::MAX which is then clamped to the 32-bit APIC max below.
+    let initial_count = lapic_oneshot_count(micros, ticks_per_10ms);
 
     unsafe {
         lapic_write(0x3E0, 0x03); // Divide by 16
@@ -944,6 +945,12 @@ pub fn boot_aps() {
     ))]
     {
         for t in a1_selected_targets.iter() {
+            // Defensive: boot_buf is sized for MAX_CPUS=4. The topology
+            // model enforces this, but a bounds check prevents OOB if
+            // the iterator ever yields more than 4 targets.
+            if boot_n >= 4 {
+                break;
+            }
             boot_buf[boot_n] = (t.logical_id.index() as u8, t.apic_id);
             boot_n += 1;
         }
@@ -951,6 +958,9 @@ pub fn boot_aps() {
     #[cfg(feature = "r02b-i1-logical-topology")]
     {
         for target in ap_targets.iter() {
+            if boot_n >= 4 {
+                break;
+            }
             boot_buf[boot_n] = (target.logical_id.index() as u8, target.apic_id);
             boot_n += 1;
         }
@@ -1474,6 +1484,9 @@ pub fn boot_aps() {
     let mut boot_buf = [(0u8, 0u32); 4];
     let mut boot_n = 0usize;
     for target in ap_targets.iter() {
+        if boot_n >= 4 {
+            break;
+        }
         boot_buf[boot_n] = (target.logical_id.index() as u8, target.apic_id);
         boot_n += 1;
     }
@@ -2387,5 +2400,46 @@ fn delay_us(us: u64) {
         unsafe {
             core::arch::asm!("out 0x80, al", in("al") 0u8, options(nomem, nostack, preserves_flags));
         }
+    }
+}
+
+/// Compute the LAPIC one-shot initial count from a microsecond timeout and
+/// the calibrated ticks-per-10ms value. Uses `checked_mul` to avoid u64
+/// overflow on very large timeouts; on overflow, returns `u64::MAX` which
+/// the caller clamps to the 32-bit APIC register maximum.
+fn lapic_oneshot_count(micros: u64, ticks_per_10ms: u64) -> u64 {
+    micros
+        .checked_mul(ticks_per_10ms)
+        .map(|p| p / 10000)
+        .unwrap_or(u64::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Finding #14: `lapic_oneshot_count` must not overflow when
+    /// `micros * ticks_per_10ms` exceeds u64::MAX. Without `checked_mul`,
+    /// the unchecked multiply would wrap and produce a wrong (small) count,
+    /// causing the timer to fire immediately instead of after the intended
+    /// delay. With the fix, overflow returns `u64::MAX` which the caller
+    /// clamps to the 32-bit APIC max (0xFFFFFFFF).
+    #[test]
+    fn lapic_oneshot_count_no_overflow() {
+        // Typical calibrated value: ~1 MHz LAPIC timer => 10000 ticks/10ms.
+        let ticks = 10000u64;
+
+        // Normal case: 1 second = 1_000_000 us.
+        let count = lapic_oneshot_count(1_000_000, ticks);
+        assert_eq!(count, 1_000_000 * ticks / 10000);
+
+        // Overflow case: micros * ticks > u64::MAX.
+        // With ticks=10000, micros=u64::MAX/10000+1 overflows.
+        let huge_micros = u64::MAX / ticks + 1;
+        let count = lapic_oneshot_count(huge_micros, ticks);
+        assert_eq!(
+            count, u64::MAX,
+            "overflow must clamp to u64::MAX, not wrap to a small value"
+        );
     }
 }
