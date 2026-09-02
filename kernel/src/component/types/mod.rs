@@ -20,6 +20,7 @@ mod architecture;
 mod backend;
 mod capability;
 mod capability_request;
+mod component_model;
 mod dependency;
 mod display_name;
 mod entrypoint;
@@ -68,6 +69,12 @@ pub use source_manifest_v3::{SourceManifestV3, SourceManifestV3Error, SourceMani
 pub use version::{
     ComponentVersion, ManifestVersion, MAX_MANIFEST_VERSION_TEXT_LEN, MAX_PRERELEASE_LEN,
     MAX_VERSION_COMPONENT, MAX_VERSION_TEXT_LEN,
+};
+
+// Phase 6 §3: multi-component model types.
+pub use component_model::{
+    BootSpec, CapGrant, CapGrantSet, ComponentEntry, Identity, IrqBinding, IsolationPolicy,
+    MmioRegion, RuntimeSpec, MAX_IDENTITY_NAME, MAX_IRQS_PER_COMPONENT, MAX_MMIO_PER_COMPONENT,
 };
 
 #[cfg(test)]

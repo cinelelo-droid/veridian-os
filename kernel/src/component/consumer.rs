@@ -273,19 +273,47 @@ pub fn consume(manifest: EmbeddedManifest) -> Result<BootSet, ManifestError> {
     // Capability::mint separately masks at delegation (defense-in-depth).
     validate_declared_grants(&parsed, RIGHTS_ALL)?;
 
-    // Step 8: Build the BootSet (skeleton — no actual spawning yet).
+    // Step 8: Aggregate into BootSpec and validate the real component count.
+    //
+    // S2: the parser is single-component-only, so the BootSpec holds exactly
+    // one component entry derived from the singular parsed manifest. The
+    // multi-component parser rewire is S3. The count is validated here
+    // (replacing the previous implicit hardcoded count of 1).
+    let mut boot_spec = crate::component::types::BootSpec::new();
+    let component_id = match &parsed {
+        crate::component::types::ParsedSourceManifest::V1(m) => m.component_id(),
+        crate::component::types::ParsedSourceManifest::V2(m) => m.component_id(),
+        crate::component::types::ParsedSourceManifest::V3(m) => m.component_id(),
+    };
+    let identity =
+        crate::component::types::Identity::try_from_name(component_id.as_str(), component_id)
+            .map_err(|_| ManifestError::InvalidComponentName)?;
+    let entry = crate::component::types::ComponentEntry {
+        identity,
+        grants: crate::component::types::CapGrantSet::new(),
+        runtime: crate::component::types::RuntimeSpec::default(),
+        isolation: crate::component::types::IsolationPolicy::new(0),
+    };
+    boot_spec
+        .push(entry)
+        .map_err(|_| ManifestError::CountOverflow)?;
+
+    // Validate the real component count (replaces the implicit hardcoded 1).
+    crate::component::validator::validate_component_count(boot_spec.len())?;
+
+    // Step 9: Build the BootSet (skeleton — no actual spawning yet).
     //
     // The full spawn pipeline (§4.2 steps 4a-4h) requires:
-    // - Initramfs USTAR parsing (Phase 6)
+    // - Initramfs USTAR parsing (S3)
     // - ELF loading via loader::elf::load_elf
     // - Capability minting via cap::space + cap::untyped
     // - Thread creation via sched::scheduler::create_user_thread
     //
-    // These are gated on Phase 6 initramfs support. For now, we return
-    // an empty BootSet to indicate the manifest was accepted.
+    // These are gated on S3 wiring. For now, we return an empty BootSet
+    // to indicate the manifest was accepted.
     //
     // The caller checks `boot_set.is_empty()` and proceeds to the scheduler
-    // with the existing single-process boot path until Phase 6.
+    // with the existing single-process boot path until S3.
     Ok(BootSet::new())
 }
 
