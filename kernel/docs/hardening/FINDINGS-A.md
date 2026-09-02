@@ -322,7 +322,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Médio — feature-gated (`hypervisor`), mas `len` é passado pelo caller e poderia ser malicioso em cenários futuros. Loop infinito = DoS do kernel host.
 - **Correção proposta:** Substituir `offset += PAGE_SIZE` por `offset = offset.checked_add(PAGE_SIZE).ok_or(...)?` em ambos os ficheiros.
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** 22f7b67
 - **Teste adicionado:** estrutural (compile-time com features hypervisor)
 - **Imprescindível para Phase 6:** não
 
@@ -337,7 +337,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Baixo — feature-gated (`hypervisor-linux-smoke`), afeta apenas reconhecimento de portas ACPI PM em smoke test de guest Linux.
 - **Correção proposta:** Promover aritmética para u32 com `checked_add`, retornando `None` em overflow.
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** 22f7b67
 - **Teste adicionado:** nenhum (smoke-test code, não host-testable)
 - **Imprescindível para Phase 6:** não
 
@@ -352,7 +352,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Médio — feature-gated (`hypervisor`), PMM tipicamente aloca memória baixa (< 4GB), mas defense-in-depth: se PMM alocar de região alta, overflow → write em endereço errado.
 - **Correção proposta:** Usar `checked_add(DIRECT_MAP_OFFSET)` em todas as 6 localizações. Funções que retornam `Result` retornam erro; `npt_table_mut`/`table_mut` usam `expect` (panic em overflow, preferível a silently corrupt).
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** 22f7b67
 - **Teste adicionado:** estrutural (compile-time com features hypervisor)
 - **Imprescindível para Phase 6:** não
 
