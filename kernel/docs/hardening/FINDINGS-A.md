@@ -307,7 +307,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Baixo — feature-gated (`hypervisor`), valores kernel-controlled (não guest-controlled) no smoke test atual. Mas defense-in-depth: se o guest RAM for mapeado em endereços altos, overflow → EPT incorreto.
 - **Correção proposta:** Usar `checked_add` em ambas as funções, retornando `GuestMemoryOutOfRange` / `None` em overflow, consistente com svm.rs.
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** a7d791b
 - **Teste adicionado:** estrutural (compile-time com features hypervisor; não host-testable por depender de VMX hardware)
 - **Imprescindível para Phase 6:** não
 
