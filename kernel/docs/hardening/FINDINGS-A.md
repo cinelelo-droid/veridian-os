@@ -206,3 +206,18 @@ Escopo: NÚCLEO DO KERNEL
 - **Fallback APIC→lógico:** Se for implementado, vive dentro da feature `r02b-i1-logical-topology` (non-default). Não deve alterar o comportamento do binário default.
 - **Aplica-se a:** Finding #9.
 
+## Finding #12
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/cap/untyped.rs:77-79 (`size()`)
+- **Escopo:** núcleo (cap)
+- **Severidade:** BAIXO
+- **Categoria:** memory-safety (shift overflow / UB)
+- **Descrição:** `size()` calcula `1u64 << self.size_bits` sem validar `size_bits`. Como `size_bits` é `u8` (0–255), valores ≥ 64 causam shift-overflow — undefined behaviour em Rust (shift por ≥ bit width). Em debug mode panica ("shift left by N is too large"); em release é UB. `UntypedMemory::new()` é `pub` e não valida `size_bits`. Todos os callers atuais usam valores ≤ 30, mas qualquer código futuro que passe `size_bits ≥ 64` invoca UB.
+- **Evidência:** untyped.rs:78: `1u64 << self.size_bits` (sem checked_shl); untyped.rs:67: `pub fn new(base, size_bits: u8)` sem validação.
+- **Impacto:** Baixo — não alcançável via syscall (callers internos usam constantes ≤ 30). Defensivo.
+- **Correção proposta:** Usar `1u64.checked_shl(self.size_bits as u32).unwrap_or(0)` em `size()`. Para `size_bits ≥ 64`, retorna 0 → `retype` falha com `InsufficientMemory` (space check `aligned_watermark + total_size <= 0`), `is_exhausted()` retorna true, `free_space()` retorna 0. Comportamento seguro.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** `cap::untyped::tests::size_does_not_panic_on_invalid_size_bits` — cria `UntypedMemory` com `size_bits=64`, verifica `size()=0` e `retype` retorna erro (sem panic).
+- **Imprescindível para Phase 6:** não
+

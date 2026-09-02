@@ -73,9 +73,14 @@ impl UntypedMemory {
     }
 
     /// Total size of this untyped region in bytes.
+    ///
+    /// Uses `checked_shl` so that an invalid `size_bits >= 64` returns 0
+    /// instead of invoking undefined behaviour (shift by full bit width).
+    /// All current callers use `size_bits <= 30`, but `new()` is `pub` and
+    /// does not validate, so this is defense-in-depth.
     #[inline]
     pub fn size(&self) -> u64 {
-        1u64 << self.size_bits
+        1u64.checked_shl(self.size_bits as u32).unwrap_or(0)
     }
 
     /// Remaining free space in bytes.
@@ -176,6 +181,25 @@ mod tests {
         assert!(
             res.is_err(),
             "retype must reject a count whose total size overflows u64"
+        );
+        // Watermark must be untouched on rejection.
+        assert_eq!(ut.watermark, 0);
+    }
+
+    /// Finding #12: `size()` must not invoke UB when `size_bits >= 64`.
+    /// Without `checked_shl`, `1u64 << 64` is undefined behaviour (shift by
+    /// full bit width) and panics in debug mode. With the fix, `size()`
+    /// returns 0, and `retype` fails safely with `InsufficientMemory`.
+    #[test]
+    fn size_does_not_panic_on_invalid_size_bits() {
+        let mut ut = UntypedMemory::new(PhysAddr::new(0), 64);
+        // Without checked_shl, this line panics in debug mode.
+        assert_eq!(ut.size(), 0, "size() must return 0 for invalid size_bits");
+        // retype must fail, not panic.
+        let res = ut.retype(CapType::Frame, 12, 1);
+        assert!(
+            res.is_err(),
+            "retype must reject when size() is 0 (invalid size_bits)"
         );
         // Watermark must be untouched on rejection.
         assert_eq!(ut.watermark, 0);
