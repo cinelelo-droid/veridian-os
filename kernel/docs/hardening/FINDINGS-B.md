@@ -134,7 +134,7 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Impacto:** Um `PlatformManifest` com mais de 512 dispositivos causa panic por out-of-bounds num path de boot, negando disponibilidade.
 - **Correção proposta:** `bootstrap_devices` retorna `Result<[...; 512], BrokerError>`; quando `i >= results.len()` retorna `BrokerError::DeviceCapacityExceeded`.
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a definir)
+- **Commit de fix:** 89394b3
 - **Teste adicionado:** kernel/tests/r01a-host/src/platform/broker/tests.rs (`test_bootstrap_devices`, `test_bootstrap_devices_rejects_capacity_exceeded`)
 - **Imprescindível para Phase 6:** não
 
