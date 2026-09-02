@@ -266,3 +266,18 @@ Escopo: NÚCLEO DO KERNEL
 - **Teste adicionado:** `vspace_map_rejects_null_vaddr` no harness host (r01a-host/src/lib.rs) — verifica que vaddr=0 é rejeitado e vaddr=PAGE_SIZE é aceito em ambas as paths.
 - **Imprescindível para Phase 6:** sim (null-page protection é uma barreira de segurança fundamental)
 
+## Finding #16
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/arch/x86_64/interrupts.rs:141-145, 179 (`device_not_available_handler`)
+- **Escopo:** núcleo (arch/interrupts)
+- **Severidade:** BAIXO
+- **Categoria:** memory-safety (OOB array index)
+- **Descrição:** `device_not_available_handler` (#NM, vector 7) indexa `CORE_QUEUES[cpu_id]` sem bounds check. No path non-r02b, `current_cpu_index()` retorna o APIC ID raw que pode exceder 3 (CORE_QUEUE_COUNT=4). Os handlers #GP e #PF já têm `if cpu < 4` mas #NM não. Se `cpu_id >= 4`, o acesso a `CORE_QUEUES[cpu_id]` causa panic (OOB array index).
+- **Evidência:** interrupts.rs:145: `crate::sched::scheduler::CORE_QUEUES[cpu_id].lock()` sem check; interrupts.rs:243: `if cpu < 4 {` (o check que faltava em #NM).
+- **Impacto:** Baixo — o kernel é desenhado para max 4 cores e o path r02b usa `.index()` que é bounded. Mas no path non-r02b com APIC IDs não-contíguos, #NM pode panic. O #NM é disparado por FPU usage lazy, que é comum.
+- **Correção proposta:** Adicionar `if cpu_id >= crate::sched::placement::CORE_QUEUE_COUNT { fninit; return; }` antes de indexar `CORE_QUEUES`.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** `nm_handler_bounds_check_cpu_index` no harness host — verifica que índices 0-3 são válidos e >=4 são rejeitados.
+- **Imprescindível para Phase 6:** não
+

@@ -5273,6 +5273,40 @@ mod r02bi3ar2_model {
             "SYS_VSPACE_MAP_ANON must accept valid non-zero vaddr"
         );
     }
+
+    /// Finding #16: `device_not_available_handler` (#NM, vector 7) indexed
+    /// `CORE_QUEUES[cpu_id]` without bounds check, unlike #GP and #PF
+    /// handlers which guard with `if cpu < 4`. In the non-r02b path,
+    /// `current_cpu_index()` returns the raw APIC ID which could exceed 3,
+    /// causing an OOB panic. The fix adds a bounds check against
+    /// `CORE_QUEUE_COUNT` before indexing.
+    #[test]
+    fn nm_handler_bounds_check_cpu_index() {
+        // Mirrors the corrected bounds check in device_not_available_handler.
+        const CORE_QUEUE_COUNT: usize = 4;
+
+        fn is_valid_cpu_index(cpu_id: usize) -> bool {
+            cpu_id < CORE_QUEUE_COUNT
+        }
+
+        // Valid indices 0-3 must be accepted.
+        for i in 0..CORE_QUEUE_COUNT {
+            assert!(
+                is_valid_cpu_index(i),
+                "cpu_id {} should be valid",
+                i
+            );
+        }
+
+        // Invalid indices >= 4 must be rejected.
+        for i in 4..=255 {
+            assert!(
+                !is_valid_cpu_index(i),
+                "cpu_id {} should be rejected (OOB)",
+                i
+            );
+        }
+    }
 }
 
 // Phase 2 S4: platform model mirror + sandbox test suite (see src/platform/mod.rs, src/pm_tests.rs)

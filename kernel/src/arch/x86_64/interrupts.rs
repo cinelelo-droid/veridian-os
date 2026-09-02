@@ -141,6 +141,20 @@ pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
     let cpu_id = crate::mm::tlb::current_cpu_index();
     let current_thread = crate::sched::scheduler::current_thread_idx();
 
+    // Defensive: CORE_QUEUES is sized for 4 cores. In the non-r02b path,
+    // current_cpu_index() returns the raw APIC ID which could exceed 3.
+    // The #GP and #PF handlers already guard with `if cpu < 4`; apply the
+    // same guard here to prevent OOB panic in the #NM handler.
+    if cpu_id >= crate::sched::placement::CORE_QUEUE_COUNT {
+        // Cannot determine the core-local queue — just clear FPU state
+        // and return. This is safe because no thread ownership tracking
+        // can be done without a valid core index.
+        unsafe {
+            core::arch::asm!("fninit", options(nomem, nostack));
+        }
+        return;
+    }
+
     if let Some(current_idx) = current_thread {
         let mut q = crate::sched::scheduler::CORE_QUEUES[cpu_id].lock();
         let last_owner = q.fpu_owner;
