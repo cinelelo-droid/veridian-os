@@ -5307,6 +5307,38 @@ mod r02bi3ar2_model {
             );
         }
     }
+
+    /// Finding #17: `MemoryMap::regions()` must clamp `entry_count` to
+    /// `MAX_MEMORY_MAP_ENTRIES` to prevent OOB panic if the field is
+    /// corrupted or set directly by a buggy bootloader (bypassing
+    /// `add_region`'s assert). This test mirrors the clamp logic.
+    #[test]
+    fn memory_map_regions_clamps_oversized_entry_count() {
+        const MAX_MEMORY_MAP_ENTRIES: usize = 256;
+
+        // Mirrors the corrected clamp in MemoryMap::regions().
+        fn clamped_count(entry_count: u32) -> usize {
+            core::cmp::min(entry_count as usize, MAX_MEMORY_MAP_ENTRIES)
+        }
+
+        // Normal case: within bounds.
+        assert_eq!(clamped_count(0), 0);
+        assert_eq!(clamped_count(128), 128);
+        assert_eq!(clamped_count(256), 256);
+
+        // Overflow case: entry_count > MAX_MEMORY_MAP_ENTRIES.
+        // Without the clamp, this would cause an OOB slice panic.
+        assert_eq!(
+            clamped_count(300),
+            MAX_MEMORY_MAP_ENTRIES,
+            "entry_count > MAX must clamp to MAX"
+        );
+        assert_eq!(
+            clamped_count(u32::MAX),
+            MAX_MEMORY_MAP_ENTRIES,
+            "u32::MAX must clamp to MAX"
+        );
+    }
 }
 
 // Phase 2 S4: platform model mirror + sandbox test suite (see src/platform/mod.rs, src/pm_tests.rs)

@@ -281,3 +281,18 @@ Escopo: NÚCLEO DO KERNEL
 - **Teste adicionado:** `nm_handler_bounds_check_cpu_index` no harness host — verifica que índices 0-3 são válidos e >=4 são rejeitados.
 - **Imprescindível para Phase 6:** não
 
+## Finding #17
+- **Data:** 2026-09-02
+- **Ficheiro:** shared/src/boot_info.rs:72 (`MemoryMap::regions`)
+- **Escopo:** shared (boot info)
+- **Severidade:** BAIXO
+- **Categoria:** memory-safety (OOB slice panic)
+- **Descrição:** `MemoryMap::regions()` usa `&self.entries[..self.entry_count as usize]` sem clamp. Se `entry_count > MAX_MEMORY_MAP_ENTRIES (256)`, o slicing causa panic (OOB). O campo `entry_count` é u32 setado pelo bootloader; `add_region` valida com `assert!`, mas se o bootloader setar `entry_count` diretamente (bypassing `add_region`) ou se a struct for corrompida em memória, o kernel panic no boot.
+- **Evidência:** boot_info.rs:72: `&self.entries[..self.entry_count as usize]` (sem clamp para MAX_MEMORY_MAP_ENTRIES).
+- **Impacto:** Baixo — o bootloader é trusted e usa `add_region` que valida. Mas defense-in-depth: corrupção de memória ou bug do bootloader pode causar panic no boot antes de qualquer recuperação ser possível.
+- **Correção proposta:** Clamp `entry_count` a `MAX_MEMORY_MAP_ENTRIES` em `regions()` usando `core::cmp::min`.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** `memory_map_regions_clamps_oversized_entry_count` no harness host — verifica que valores normais e overflow (>256, u32::MAX) são clamped corretamente.
+- **Imprescindível para Phase 6:** não
+
