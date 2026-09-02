@@ -1834,7 +1834,7 @@ fn decode_first_marker(value: u64) -> u64 {
 
 fn record_first_marker(marker: &AtomicU64, value: u64) {
     if marker.load(Ordering::Acquire) == LINUX_FIRST_UNSUPPORTED_NONE {
-        marker.store(value + 1, Ordering::Release);
+        marker.store(value.saturating_add(1), Ordering::Release);
     }
 }
 
@@ -2904,7 +2904,9 @@ pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
     let ctx = VmExitContext::read();
     let active_guest = { BSP_HOST.lock().active_guest };
     if active_guest == GuestKind::Linux {
-        let exit_count = LINUX_VMEXIT_COUNT.fetch_add(1, Ordering::AcqRel) + 1;
+        let exit_count = LINUX_VMEXIT_COUNT
+            .fetch_add(1, Ordering::AcqRel)
+            .saturating_add(1);
         LINUX_LAST_EXIT_REASON.store(ctx.basic_reason, Ordering::Release);
         record_linux_exit_kind(ctx.basic_reason);
         if LINUX_GUEST_DEBUG {
@@ -3414,7 +3416,10 @@ fn advance_guest_rip_by(rip: u64, len: u64) -> Result<(), VmxError> {
             error: 0,
         });
     }
-    unsafe { vmwrite_checked(VMCS_GUEST_RIP, rip + len, "guest_rip_advance") }
+    let new_rip = rip
+        .checked_add(len)
+        .ok_or(VmxError::GuestMemoryOutOfRange)?;
+    unsafe { vmwrite_checked(VMCS_GUEST_RIP, new_rip, "guest_rip_advance") }
 }
 
 fn control_msr(caps: VmxCapabilities, true_msr: u32, legacy_msr: u32) -> u32 {

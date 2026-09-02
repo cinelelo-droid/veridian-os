@@ -386,3 +386,63 @@ Escopo: NÚCLEO DO KERNEL
 - **Teste adicionado:** N/A
 - **Imprescindível para Phase 6:** não
 
+## Finding #24
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/arch/x86_64/vmx.rs:3417 (`advance_guest_rip_by`)
+- **Escopo:** núcleo (arch/vmx, feature-gated)
+- **Severidade:** BAIXO
+- **Categoria:** integer-overflow (guest RIP advancement)
+- **Descrição:** `advance_guest_rip_by` calculava `rip + len` sem `checked_add`. `rip` é lido de `VMCS_GUEST_RIP` (guest-controlled) e `len` é o VM-exit instruction length. Para `rip` próximo de `u64::MAX`, a soma faz wrap-around → RIP não-canónico escrito de volta ao VMCS → guest resumido no endereço errado.
+- **Evidência:** vmx.rs:3417: `vmwrite_checked(VMCS_GUEST_RIP, rip + len, ...)` (sem checked_add).
+- **Impacto:** Baixo — feature-gated (`hypervisor`), guest-controlled, mas resultado é crash do guest (não do host).
+- **Correção proposta:** Usar `rip.checked_add(len).ok_or(VmxError::GuestMemoryOutOfRange)?` antes de `vmwrite_checked`.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** estrutural (compile-time com features hypervisor)
+- **Imprescindível para Phase 6:** não
+
+## Finding #25
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/arch/x86_64/vmx.rs:1837 (`record_first_marker`)
+- **Escopo:** núcleo (arch/vmx, feature-gated)
+- **Severidade:** BAIXO
+- **Categoria:** integer-overflow (marker encoding)
+- **Descrição:** `record_first_marker` armazenava `value + 1` (encoding: 0 = sentinel "none", value N → stored N+1). Se `value == u64::MAX`, `value + 1` faz wrap para `0` = `LINUX_FIRST_UNSUPPORTED_NONE` (sentinel), e o marker é perdido. O guest pode programar `guest_physical_address = u64::MAX` num unsupported exit e o marker colide com "none".
+- **Evidência:** vmx.rs:1837: `marker.store(value + 1, ...)` (sem checked_add); sentinel = 0.
+- **Impacto:** Baixo — feature-gated (`hypervisor-linux-smoke`), afeta apenas diagnóstico de smoke test.
+- **Correção proposta:** Usar `value.saturating_add(1)` — `u64::MAX` codifica como `u64::MAX` (decodifica como `u64::MAX - 1`, imprecisão aceitável para diagnóstico).
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** nenhum (smoke-test code, não host-testable)
+- **Imprescindível para Phase 6:** não
+
+## Finding #26
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/arch/x86_64/vmx.rs:2907 (`handle_vmexit`)
+- **Escopo:** núcleo (arch/vmx, feature-gated)
+- **Severidade:** BAIXO
+- **Categoria:** integer-overflow (safety counter)
+- **Descrição:** `LINUX_VMEXIT_COUNT.fetch_add(1, ...) + 1` podia fazer wrap após 2^64 exits. O valor wrapped (`0`) faz `exit_count > LINUX_MAX_EXITS` ser falso, desativando o safety check de runaway guest. Embora impraticável atingir 2^64 exits, é um guest-triggered overflow que desativa um limite de segurança.
+- **Evidência:** vmx.rs:2907: `fetch_add(1, ...) + 1` (sem saturating_add/checked_add).
+- **Impacto:** Baixo — feature-gated (`hypervisor`), impraticável de atingir, mas defense-in-depth.
+- **Correção proposta:** Usar `fetch_add(1, ...).saturating_add(1)` — em saturação, `exit_count = u64::MAX > LINUX_MAX_EXITS`, mantendo o safety check ativo.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** estrutural (compile-time com features hypervisor)
+- **Imprescindível para Phase 6:** não
+
+## Finding #27 (INFORMATIONAL)
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/arch/x86_64/vmx.rs:379-392 (`VmxRegion`), 864-869 (`Vmcs`), 904-918 (`VmxRegion::new`/`new_zeroed`), 930-954 (`GuestPage`), 3363-3380 (`vmxoff_bsp`), 3444-3446 (`alloc_zeroed_page`)
+- **Escopo:** núcleo (arch/vmx, feature-gated)
+- **Severidade:** BAIXO (informational)
+- **Categoria:** resource leak (missing Drop + error path leaks)
+- **Descrição:** `VmxRegion`, `Vmcs`, e `GuestPage` são `Copy` sem `Drop`. `vmxoff_bsp` limpa `state.ept`/`state.linux_guest` (que têm Drop) mas não liberta VMXON/VMCS/VMX-stack/guest-code pages nem os seta a `None`. Cada `launch_smoke_guest`/`launch_linux_guest_smoke` sobrescreve estes `Option` `Copy` com novas páginas, leaking as antigas. Adicionalmente, `VmxRegion::new_zeroed` tem 2 error paths (alignment fail, direct-map overflow) onde `phys` é leaked antes de `Self` ser construído. Em lançamentos repetidos/falhados, PMM pode ser exaurida.
+- **Evidência:** vmx.rs:379: `#[derive(Debug, Clone, Copy)] pub struct VmxRegion` — sem Drop; vmx.rs:3363: `vmxoff_bsp` não seta `state.vmcs`/`state.vmx_stack`/`state.guest_code` a None; vmx.rs:916: error path sem `PMM.lock().free(phys, 0)`.
+- **Impacto:** Baixo — feature-gated (`hypervisor`), smoke-test code. Resource leak (DoS por exaustão de PMM), não vulnerability de segurança direta. Fix requer refactor de ownership (remover `Copy`, implementar `Drop`, atualizar `alloc_zeroed_page` para evitar UAF).
+- **Correção proposta:** Remover `Copy` de `VmxRegion`/`Vmcs`/`GuestPage`, implementar `Drop` que chama `PMM.lock().free(phys, 0)`. Em `vmxoff_bsp`, setar `state.vmxon`/`state.vmcs`/`state.vmx_stack`/`state.guest_code` a `None`. Em `VmxRegion::new_zeroed`, chamar `PMM.lock().free(phys, 0)` antes de retornar `Err`. Atualizar `alloc_zeroed_page` para usar `ManuallyDrop`/`forget` ou alocação raw.
+- **Estado:** DOCUMENTADO (não corrigido — smoke-test code, fix requer refactor de ownership fora do escopo de hardening; mesma classe que #23)
+- **Commit de fix:** N/A
+- **Teste adicionado:** N/A
+- **Imprescindível para Phase 6:** não
+
