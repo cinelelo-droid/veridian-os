@@ -382,7 +382,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Médio — feature-gated (`hypervisor`), mas D9 classifica convention-owned resource como defect. DoS por exaustão de PMM em lançamentos repetidos.
 - **Correção proposta:** Remover `Copy`/`Clone` de `SvmPage`/`VmcbPage`, implementar `Drop` que chama `PMM.lock().free(self.phys, self.order)`. Fixar `ensure_hsave`/`ensure_vmcb` para retornar `&mut`. Fixar callers que copiavam `VmcbPage` out of `MutexGuard` para usar `Option::take()` + restore.
 - **Estado:** CORRIGIDO (T7)
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** 6bc114d
 - **Teste adicionado:** E0184 compile-time guard (Drop impede Copy); verificado temporariamente adicionando `#[derive(Copy)]` → `error[E0184]: the trait Copy cannot be implemented for this type; the type has a destructor`
 - **Imprescindível para Phase 6:** não
 - **Commit de fix:** N/A
@@ -415,7 +415,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Baixo — feature-gated (`hypervisor-linux-smoke`), afeta apenas diagnóstico de smoke test.
 - **Correção proposta:** Usar `value.checked_add(1)` — em overflow, o marker não é armazenado (permanece sentinel "none"). D10: overflow rejeita, nunca clampa.
 - **Estado:** CORRIGIDO (re-corrigido D10: saturating_add → checked_add+reject)
-- **Commit de fix:** 47b4d87 (saturating_add), (a commitar) (checked_add)
+- **Commit de fix:** 47b4d87 (saturating_add), 6bc114d (checked_add)
 - **Teste adicionado:** nenhum (smoke-test code, não host-testable)
 - **Imprescindível para Phase 6:** não
 
@@ -430,7 +430,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Baixo — feature-gated (`hypervisor`), impraticável de atingir, mas defense-in-depth.
 - **Correção proposta:** Usar `fetch_add(1, ...).checked_add(1).unwrap_or(u64::MAX)` — em overflow, `exit_count = u64::MAX > LINUX_MAX_EXITS`, mantendo o safety check ativo. D10: overflow rejeita (tratado como limit reached), nunca clampa.
 - **Estado:** CORRIGIDO (re-corrigido D10: saturating_add → checked_add+unwrap_or(MAX))
-- **Commit de fix:** 47b4d87 (saturating_add), (a commitar) (checked_add)
+- **Commit de fix:** 47b4d87 (saturating_add), 6bc114d (checked_add)
 - **Teste adicionado:** estrutural (compile-time com features hypervisor)
 - **Imprescindível para Phase 6:** não
 
@@ -445,7 +445,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Médio — feature-gated (`hypervisor`), mas D9 classifica convention-owned resource como defect. DoS por exaustão de PMM em lançamentos repetidos/falhados.
 - **Correção proposta:** Remover `Copy`/`Clone` de `VmxRegion`/`Vmcs`/`GuestPage`, implementar `Drop` que chama `PMM.lock().free(phys, 0)`. Em `vmxoff_bsp`, setar `state.vmxon`/`state.vmcs`/`state.vmx_stack` a `None`. Em `VmxRegion::new_zeroed`, chamar `PMM.lock().free(phys, 0)` antes de retornar `Err`. Reescrever `alloc_zeroed_page` para alocar diretamente (não via `VmxRegion`). Usar `core::mem::forget` em `GuestPage::new_smoke_code` para transferir ownership sem Drop. Fixar `configure_vmcs_host_state` para tomar `&VmxRegion`. Fixar `init_bsp_vmxon` para usar `as_ref()` em vez de `expect()` out of MutexGuard.
 - **Estado:** CORRIGIDO (T7)
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** 6bc114d
 - **Teste adicionado:** E0184 compile-time guard (Drop impede Copy); verificado temporariamente adicionando `#[derive(Copy)]` → `error[E0184]: the trait Copy cannot be implemented for this type; the type has a destructor`
 - **Imprescindível para Phase 6:** não
 
@@ -460,7 +460,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Baixo — HOST-DERIVED offsets (constantes VMCB < 4096, PAGE_SIZE = 4096), mas D10 requer overflow rejects. Se virt for near u64::MAX (phys ≥ 2^47), wrap → write em endereço errado.
 - **Correção proposta:** Extrair `field_ptr()` helper com `checked_add` em VMCB accessors. Usar `checked_add` em `configure_vmcs_host_state` e `verify_instruction`.
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** 6bc114d
 - **Teste adicionado:** estrutural (compile-time com features hypervisor)
 - **Imprescindível para Phase 6:** não
 
