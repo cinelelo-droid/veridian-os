@@ -397,7 +397,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Baixo — feature-gated (`hypervisor`), guest-controlled, mas resultado é crash do guest (não do host).
 - **Correção proposta:** Usar `rip.checked_add(len).ok_or(VmxError::GuestMemoryOutOfRange)?` antes de `vmwrite_checked`.
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** 47b4d87
 - **Teste adicionado:** estrutural (compile-time com features hypervisor)
 - **Imprescindível para Phase 6:** não
 
@@ -412,7 +412,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Baixo — feature-gated (`hypervisor-linux-smoke`), afeta apenas diagnóstico de smoke test.
 - **Correção proposta:** Usar `value.saturating_add(1)` — `u64::MAX` codifica como `u64::MAX` (decodifica como `u64::MAX - 1`, imprecisão aceitável para diagnóstico).
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** 47b4d87
 - **Teste adicionado:** nenhum (smoke-test code, não host-testable)
 - **Imprescindível para Phase 6:** não
 
@@ -427,7 +427,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Baixo — feature-gated (`hypervisor`), impraticável de atingir, mas defense-in-depth.
 - **Correção proposta:** Usar `fetch_add(1, ...).saturating_add(1)` — em saturação, `exit_count = u64::MAX > LINUX_MAX_EXITS`, mantendo o safety check ativo.
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** 47b4d87
 - **Teste adicionado:** estrutural (compile-time com features hypervisor)
 - **Imprescindível para Phase 6:** não
 
