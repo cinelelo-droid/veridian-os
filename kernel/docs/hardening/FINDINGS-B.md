@@ -9,3 +9,48 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 (vazio — atualizar à medida que findings são classificados)
 
 ## Findings
+
+## Finding #1
+- **Data:** 2026-09-01
+- **Ficheiro:** kernel/src/iommu/mod.rs:316-323
+- **Escopo:** iommu
+- **Severidade:** CRÍTICO
+- **Categoria:** memory-safety
+- **Descrição:** `map_iova` (iommu-program) verifica `hpa.0.checked_add(len)` mas não `iova.0.checked_add(len)` antes de mapear.
+- **Evidência:** `let _end = hpa.0.checked_add(len).ok_or(IommuError::AddressOverflow)?;` seguido de `Iova(iova.0 + page * PAGE_SIZE)` em `map_domain_range`.
+- **Impacto:** IOVA + page*PAGE_SIZE pode overflow silencioso em release; o slpt_leaf apenas rejeita se o valor for > 48 bits. Um iova como `u64::MAX - PAGE_SIZE + 1` faz wrap para baixo e pode mapear uma IOVA abaixo da janela autorizada, bypassando a authority gate.
+- **Correção proposta:** Adicionar `iova.0.checked_add(len).ok_or(IommuError::AddressOverflow)?;` antes do loop de mapeamento (tanto Intel como AMD).
+- **Estado:** CORRIGIDO
+- **Commit de fix:** de66bbe
+- **Teste adicionado:** kernel/tests/r01a-host/src/phase3_tests/iommu_bounds.rs (`map_range_iova_overflow_rejected`, `map_range_hpa_overflow_rejected`)
+- **Imprescindível para Phase 6:** sim
+
+## Finding #2
+- **Data:** 2026-09-01
+- **Ficheiro:** kernel/src/iommu/mod.rs:388-390
+- **Escopo:** iommu
+- **Severidade:** CRÍTICO
+- **Categoria:** memory-safety
+- **Descrição:** `unmap_iova` (iommu-program) não valida overflow de `iova.0 + len` antes de iterar, podendo desmapear uma janela errada.
+- **Evidência:** `if !is_page_aligned(iova.0) || len == 0 || !is_page_aligned(len)` sem `iova.0.checked_add(len)`.
+- **Impacto:** IOVA que estoure pode levar a remoção de um mapeamento autorizado numa IOVA baixa, interrompendo DMA legítimo ou causando estado inconsistente.
+- **Correção proposta:** Adicionar `iova.0.checked_add(len).ok_or(IommuError::AddressOverflow)?;` e no loop de `unmap_domain_range` usar `iova.0.checked_add(page * PAGE_SIZE)` ou passar pares (iova,hpa) verificados.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** de66bbe
+- **Teste adicionado:** kernel/tests/r01a-host/src/phase3_tests/iommu_bounds.rs (`unmap_range_iova_overflow_rejected`)
+- **Imprescindível para Phase 6:** sim
+
+## Finding #3
+- **Data:** 2026-09-01
+- **Ficheiro:** kernel/src/iommu/mod.rs:590-602
+- **Escopo:** iommu
+- **Severidade:** CRÍTICO
+- **Categoria:** memory-safety
+- **Descrição:** `allocate_table_block` não valida `order`, permitindo `1usize << order` overflow e `pages * PAGE_SIZE` overflow antes de `core::ptr::write_bytes`.
+- **Evidência:** `let pages = 1usize << order;` e `core::ptr::write_bytes(ptr, 0, pages * PAGE_SIZE as usize);` sem limites em `order`.
+- **Impacto:** Se `order >= usize::BITS` o shift panic/wrap; se `order` for grande, o count de bytes pode truncar e o IOMMU preparar uma tabela parcial ou escrever fora do buffer. IOMMU tables são memória do kernel.
+- **Correção proposta:** Limitar `order` (e.g. `<= 9` ou `MAX_TABLE_PAGES` relacionado) e verificar `pages.checked_mul(PAGE_SIZE as usize).ok_or(AddressOverflow)?` antes de escrever.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** de66bbe
+- **Teste adicionado:** kernel/tests/r01a-host/src/phase3_tests/iommu_bounds.rs (`table_byte_count_oversized_order_rejected`, `table_byte_count_small_orders_ok`)
+- **Imprescindível para Phase 6:** sim
