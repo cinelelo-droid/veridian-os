@@ -149,7 +149,7 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Impacto:** Acesso a MMIO em endereço virtual incorreto, possivelmente corrompendo memória do kernel ou outro dispositivo. O dispositivo PCI/magic pode fornecer `bar_base` malicioso.
 - **Correção proposta:** Mudar funções `pub` para retornar `Result<T, TransportError>` com `checked_add`; propagar nos callers (`handoff.rs`, `syscall/mod.rs`); adicionar `TransportError::AddressOverflow` e teste de wrap.
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a definir)
+- **Commit de fix:** caae639
 - **Teste adicionado:** `kernel/src/virtio/transport.rs` (`checked_mmio_addr_detects_overflow`, `checked_mmio_addr_accepts_in_range`)
 - **Imprescindível para Phase 6:** não
 
