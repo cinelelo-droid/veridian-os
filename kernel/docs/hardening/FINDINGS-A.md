@@ -262,7 +262,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Médio — um processo com capability de Frame/IoMem e VSpace pode mapear em vaddr=0, contornando a null-page protection que SYS_FRAME_MAP impõe. Isto é uma inconsistência de segurança entre paths de mapeamento equivalentes.
 - **Correção proposta:** Adicionar `user_vaddr == 0` às condições de rejeição em ambos os syscalls, consistente com `validate_user_page_vaddr`.
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** e872ea6
 - **Teste adicionado:** `vspace_map_rejects_null_vaddr` no harness host (r01a-host/src/lib.rs) — verifica que vaddr=0 é rejeitado e vaddr=PAGE_SIZE é aceito em ambas as paths.
 - **Imprescindível para Phase 6:** sim (null-page protection é uma barreira de segurança fundamental)
 
