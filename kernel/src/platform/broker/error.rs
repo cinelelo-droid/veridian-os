@@ -8,4 +8,5 @@ pub enum BrokerError {
     InvalidStateTransition,
     DriverActivationFailed,
     DriverInstantiationFailed,
+    MemoryDomainExhausted,
 }

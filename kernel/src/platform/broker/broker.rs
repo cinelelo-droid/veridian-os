@@ -78,7 +78,7 @@ impl<'a> DeviceBroker<'a> {
             device_identity,
         );
 
-        let memory_domain = MemoryDomainId::allocate().unwrap();
+        let memory_domain = MemoryDomainId::allocate().map_err(|_| BrokerError::MemoryDomainExhausted)?;
         let dma_authority =
             DmaDomainAuthority::new(memory_domain, domain_token, attachment_token).unwrap();
 
@@ -212,6 +212,9 @@ impl<'a> DeviceBroker<'a> {
         let mut results = core::array::from_fn(|_| None);
 
         for (i, device) in self.manifest.devices().enumerate() {
+            if i >= results.len() {
+                break;
+            }
             if let Some(factory) = registry.find_match(device) {
                 if let Ok(prov_session) = self.provision_device::<MAX_RANGES>(device.id()) {
                     match factory.instantiate(device) {
