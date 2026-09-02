@@ -292,7 +292,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Baixo — o bootloader é trusted e usa `add_region` que valida. Mas defense-in-depth: corrupção de memória ou bug do bootloader pode causar panic no boot antes de qualquer recuperação ser possível.
 - **Correção proposta:** Clamp `entry_count` a `MAX_MEMORY_MAP_ENTRIES` em `regions()` usando `core::cmp::min`.
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** efff533
 - **Teste adicionado:** `memory_map_regions_clamps_oversized_entry_count` no harness host — verifica que valores normais e overflow (>256, u32::MAX) são clamped corretamente.
 - **Imprescindível para Phase 6:** não
 
