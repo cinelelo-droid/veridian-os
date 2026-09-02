@@ -277,7 +277,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Baixo — o kernel é desenhado para max 4 cores e o path r02b usa `.index()` que é bounded. Mas no path non-r02b com APIC IDs não-contíguos, #NM pode panic. O #NM é disparado por FPU usage lazy, que é comum.
 - **Correção proposta:** Adicionar `if cpu_id >= crate::sched::placement::CORE_QUEUE_COUNT { fninit; return; }` antes de indexar `CORE_QUEUES`.
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** 91001d5
 - **Teste adicionado:** `nm_handler_bounds_check_cpu_index` no harness host — verifica que índices 0-3 são válidos e >=4 são rejeitados.
 - **Imprescindível para Phase 6:** não
 
