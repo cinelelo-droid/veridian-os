@@ -375,13 +375,16 @@ Escopo: NÚCLEO DO KERNEL
 - **Data:** 2026-09-02
 - **Ficheiro:** kernel/src/arch/x86_64/svm.rs:396-448 (`SvmPage`), 894-903 (`VmcbPage`)
 - **Escopo:** núcleo (arch/svm, feature-gated)
-- **Severidade:** BAIXO (informational)
-- **Categoria:** resource leak (missing Drop)
+- **Severidade:** MÉDIO
+- **Categoria:** resource leak (missing Drop) — D9/I6 violation
 - **Descrição:** `SvmPage` e `VmcbPage` são `Copy` e não implementam `Drop`. Páginas PMM alocadas para `SvmSmokeGuest` (code/stack/iopm/msrpm) e `SvmLinuxGuest` (iopm/msrpm) são leaked quando os objetos saem de scope. O único `Drop` no módulo é para `Npt`. Em execuções repetidas de SVM, isto pode exaurir a PMM.
 - **Evidência:** svm.rs:396: `#[derive(Debug, Clone, Copy)] struct SvmPage` — sem Drop; svm.rs:894: `#[derive(Debug, Clone, Copy)] pub struct VmcbPage` — sem Drop.
-- **Impacto:** Baixo — feature-gated (`hypervisor`), smoke-test code (não produção). Resource leak, não vulnerability de segurança.
-- **Correção proposta:** Remover `Copy` de `SvmPage`/`VmcbPage`, implementar `Drop` que chama `PMM.lock().free(self.phys, self.order)`. Adicionar `Drop` a `SvmSmokeGuest`/`SvmLinuxGuest` conforme necessário.
-- **Estado:** DOCUMENTADO (não corrigido — smoke-test code, não path de produção; fix requer refactor de ownership que está fora do escopo de hardening)
+- **Impacto:** Médio — feature-gated (`hypervisor`), mas D9 classifica convention-owned resource como defect. DoS por exaustão de PMM em lançamentos repetidos.
+- **Correção proposta:** Remover `Copy`/`Clone` de `SvmPage`/`VmcbPage`, implementar `Drop` que chama `PMM.lock().free(self.phys, self.order)`. Fixar `ensure_hsave`/`ensure_vmcb` para retornar `&mut`. Fixar callers que copiavam `VmcbPage` out of `MutexGuard` para usar `Option::take()` + restore.
+- **Estado:** CORRIGIDO (T7)
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** E0184 compile-time guard (Drop impede Copy); verificado temporariamente adicionando `#[derive(Copy)]` → `error[E0184]: the trait Copy cannot be implemented for this type; the type has a destructor`
+- **Imprescindível para Phase 6:** não
 - **Commit de fix:** N/A
 - **Teste adicionado:** N/A
 - **Imprescindível para Phase 6:** não
@@ -410,9 +413,9 @@ Escopo: NÚCLEO DO KERNEL
 - **Descrição:** `record_first_marker` armazenava `value + 1` (encoding: 0 = sentinel "none", value N → stored N+1). Se `value == u64::MAX`, `value + 1` faz wrap para `0` = `LINUX_FIRST_UNSUPPORTED_NONE` (sentinel), e o marker é perdido. O guest pode programar `guest_physical_address = u64::MAX` num unsupported exit e o marker colide com "none".
 - **Evidência:** vmx.rs:1837: `marker.store(value + 1, ...)` (sem checked_add); sentinel = 0.
 - **Impacto:** Baixo — feature-gated (`hypervisor-linux-smoke`), afeta apenas diagnóstico de smoke test.
-- **Correção proposta:** Usar `value.saturating_add(1)` — `u64::MAX` codifica como `u64::MAX` (decodifica como `u64::MAX - 1`, imprecisão aceitável para diagnóstico).
-- **Estado:** CORRIGIDO
-- **Commit de fix:** 47b4d87
+- **Correção proposta:** Usar `value.checked_add(1)` — em overflow, o marker não é armazenado (permanece sentinel "none"). D10: overflow rejeita, nunca clampa.
+- **Estado:** CORRIGIDO (re-corrigido D10: saturating_add → checked_add+reject)
+- **Commit de fix:** 47b4d87 (saturating_add), (a commitar) (checked_add)
 - **Teste adicionado:** nenhum (smoke-test code, não host-testable)
 - **Imprescindível para Phase 6:** não
 
@@ -425,24 +428,39 @@ Escopo: NÚCLEO DO KERNEL
 - **Descrição:** `LINUX_VMEXIT_COUNT.fetch_add(1, ...) + 1` podia fazer wrap após 2^64 exits. O valor wrapped (`0`) faz `exit_count > LINUX_MAX_EXITS` ser falso, desativando o safety check de runaway guest. Embora impraticável atingir 2^64 exits, é um guest-triggered overflow que desativa um limite de segurança.
 - **Evidência:** vmx.rs:2907: `fetch_add(1, ...) + 1` (sem saturating_add/checked_add).
 - **Impacto:** Baixo — feature-gated (`hypervisor`), impraticável de atingir, mas defense-in-depth.
-- **Correção proposta:** Usar `fetch_add(1, ...).saturating_add(1)` — em saturação, `exit_count = u64::MAX > LINUX_MAX_EXITS`, mantendo o safety check ativo.
-- **Estado:** CORRIGIDO
-- **Commit de fix:** 47b4d87
+- **Correção proposta:** Usar `fetch_add(1, ...).checked_add(1).unwrap_or(u64::MAX)` — em overflow, `exit_count = u64::MAX > LINUX_MAX_EXITS`, mantendo o safety check ativo. D10: overflow rejeita (tratado como limit reached), nunca clampa.
+- **Estado:** CORRIGIDO (re-corrigido D10: saturating_add → checked_add+unwrap_or(MAX))
+- **Commit de fix:** 47b4d87 (saturating_add), (a commitar) (checked_add)
 - **Teste adicionado:** estrutural (compile-time com features hypervisor)
 - **Imprescindível para Phase 6:** não
 
-## Finding #27 (INFORMATIONAL)
+## Finding #27
 - **Data:** 2026-09-02
 - **Ficheiro:** kernel/src/arch/x86_64/vmx.rs:379-392 (`VmxRegion`), 864-869 (`Vmcs`), 904-918 (`VmxRegion::new`/`new_zeroed`), 930-954 (`GuestPage`), 3363-3380 (`vmxoff_bsp`), 3444-3446 (`alloc_zeroed_page`)
 - **Escopo:** núcleo (arch/vmx, feature-gated)
-- **Severidade:** BAIXO (informational)
-- **Categoria:** resource leak (missing Drop + error path leaks)
+- **Severidade:** MÉDIO
+- **Categoria:** resource leak (missing Drop + error path leaks) — D9/I6 violation
 - **Descrição:** `VmxRegion`, `Vmcs`, e `GuestPage` são `Copy` sem `Drop`. `vmxoff_bsp` limpa `state.ept`/`state.linux_guest` (que têm Drop) mas não liberta VMXON/VMCS/VMX-stack/guest-code pages nem os seta a `None`. Cada `launch_smoke_guest`/`launch_linux_guest_smoke` sobrescreve estes `Option` `Copy` com novas páginas, leaking as antigas. Adicionalmente, `VmxRegion::new_zeroed` tem 2 error paths (alignment fail, direct-map overflow) onde `phys` é leaked antes de `Self` ser construído. Em lançamentos repetidos/falhados, PMM pode ser exaurida.
 - **Evidência:** vmx.rs:379: `#[derive(Debug, Clone, Copy)] pub struct VmxRegion` — sem Drop; vmx.rs:3363: `vmxoff_bsp` não seta `state.vmcs`/`state.vmx_stack`/`state.guest_code` a None; vmx.rs:916: error path sem `PMM.lock().free(phys, 0)`.
-- **Impacto:** Baixo — feature-gated (`hypervisor`), smoke-test code. Resource leak (DoS por exaustão de PMM), não vulnerability de segurança direta. Fix requer refactor de ownership (remover `Copy`, implementar `Drop`, atualizar `alloc_zeroed_page` para evitar UAF).
-- **Correção proposta:** Remover `Copy` de `VmxRegion`/`Vmcs`/`GuestPage`, implementar `Drop` que chama `PMM.lock().free(phys, 0)`. Em `vmxoff_bsp`, setar `state.vmxon`/`state.vmcs`/`state.vmx_stack`/`state.guest_code` a `None`. Em `VmxRegion::new_zeroed`, chamar `PMM.lock().free(phys, 0)` antes de retornar `Err`. Atualizar `alloc_zeroed_page` para usar `ManuallyDrop`/`forget` ou alocação raw.
-- **Estado:** DOCUMENTADO (não corrigido — smoke-test code, fix requer refactor de ownership fora do escopo de hardening; mesma classe que #23)
-- **Commit de fix:** N/A
-- **Teste adicionado:** N/A
+- **Impacto:** Médio — feature-gated (`hypervisor`), mas D9 classifica convention-owned resource como defect. DoS por exaustão de PMM em lançamentos repetidos/falhados.
+- **Correção proposta:** Remover `Copy`/`Clone` de `VmxRegion`/`Vmcs`/`GuestPage`, implementar `Drop` que chama `PMM.lock().free(phys, 0)`. Em `vmxoff_bsp`, setar `state.vmxon`/`state.vmcs`/`state.vmx_stack` a `None`. Em `VmxRegion::new_zeroed`, chamar `PMM.lock().free(phys, 0)` antes de retornar `Err`. Reescrever `alloc_zeroed_page` para alocar diretamente (não via `VmxRegion`). Usar `core::mem::forget` em `GuestPage::new_smoke_code` para transferir ownership sem Drop. Fixar `configure_vmcs_host_state` para tomar `&VmxRegion`. Fixar `init_bsp_vmxon` para usar `as_ref()` em vez de `expect()` out of MutexGuard.
+- **Estado:** CORRIGIDO (T7)
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** E0184 compile-time guard (Drop impede Copy); verificado temporariamente adicionando `#[derive(Copy)]` → `error[E0184]: the trait Copy cannot be implemented for this type; the type has a destructor`
+- **Imprescindível para Phase 6:** não
+
+## Finding #28 (A3 cross-check)
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/arch/x86_64/svm.rs:954-993 (`VmcbPage` read/write accessors), 815 (`SvmSmokeGuest::verify_instruction`); kernel/src/arch/x86_64/vmx.rs:2668 (`configure_vmcs_host_state`)
+- **Escopo:** núcleo (arch/svm + arch/vmx, feature-gated)
+- **Severidade:** BAIXO
+- **Categoria:** integer-overflow (base + offset in VMCB/VMCS field math) — A3 cross-check
+- **Descrição:** VMCB field accessors (`write_u8/16/32/64`, `read_u8/16/32/64`) calculavam `self.virt() + offset as u64` sem `checked_add`. `check_offset` valida `offset + len <= PAGE_SIZE` mas não protege contra overflow do endereço virtual (virt + offset). Mesma classe que B-009 (virtio/transport.rs mmio wrap). Adicionalmente, `configure_vmcs_host_state` tinha `stack.virt + PAGE_SIZE` sem checked_add, e `verify_instruction` tinha `self.code.virt + (offset + i) as u64` sem checked_add.
+- **Evidência:** svm.rs:954: `(self.virt() + offset as u64) as *mut u8` (sem checked_add); vmx.rs:2668: `(stack.virt + PAGE_SIZE) & !0xf` (sem checked_add); svm.rs:815: `self.code.virt + (offset + i) as u64` (sem checked_add).
+- **Impacto:** Baixo — HOST-DERIVED offsets (constantes VMCB < 4096, PAGE_SIZE = 4096), mas D10 requer overflow rejects. Se virt for near u64::MAX (phys ≥ 2^47), wrap → write em endereço errado.
+- **Correção proposta:** Extrair `field_ptr()` helper com `checked_add` em VMCB accessors. Usar `checked_add` em `configure_vmcs_host_state` e `verify_instruction`.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** estrutural (compile-time com features hypervisor)
 - **Imprescindível para Phase 6:** não
 
