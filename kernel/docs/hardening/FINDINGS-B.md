@@ -107,3 +107,33 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Commit de fix:** 80b51e9
 - **Teste adicionado:** kernel/tests/r01a-host/src/phase3_tests/iommu_bounds.rs (`page_address_wrap_rejected`, `page_address_page_multiplication_overflow_rejected`)
 - **Imprescindível para Phase 6:** não
+
+## Finding #7
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/platform/broker/broker.rs:81
+- **Escopo:** platform/broker
+- **Severidade:** ALTO
+- **Categoria:** lógica
+- **Descrição:** `MemoryDomainId::allocate().unwrap()` em `provision_device` converte esgotamento do allocator de `MemoryDomainExhausted` em panic. Em teoria `u64` nunca esgota, mas a chamada é irrecuperável.
+- **Evidência:** `let memory_domain = MemoryDomainId::allocate().unwrap();`
+- **Impacto:** Se alguma vez o allocator falhar (overflow controlado ou corrupção), o kernel panic em vez de propagar `BrokerError`.
+- **Correção proposta:** Adicionar `BrokerError::MemoryDomainExhausted` e propagar o `Result`.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 2b6d779
+- **Teste adicionado:** kernel/tests/r01a-host/src/platform/broker/tests.rs (existente cobre `test_lifecycle_success` sem panic)
+- **Imprescindível para Phase 6:** não
+
+## Finding #8
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/platform/broker/broker.rs:210-223
+- **Escopo:** platform/broker
+- **Severidade:** ALTO
+- **Categoria:** memory-safety
+- **Descrição:** `bootstrap_devices` indexa `results[i]` com `i` vindo de `manifest.devices().enumerate()` sem verificar `i < results.len()`. O array `results` tem tamanho fixo 512.
+- **Evidência:** `let mut results = core::array::from_fn(|_| None);` e `results[i] = Some(active_session);`
+- **Impacto:** Um `PlatformManifest` com mais de 512 dispositivos causa panic por out-of-bounds num path de boot, negando disponibilidade.
+- **Correção proposta:** Limitar o loop a `results.len()` e ignorar/saltar dispositivos excedentes, ou retornar erro de capacidade.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 2b6d779
+- **Teste adicionado:** kernel/tests/r01a-host/src/platform/broker/tests.rs (existente cobre `test_bootstrap_devices`)
+- **Imprescindível para Phase 6:** não
