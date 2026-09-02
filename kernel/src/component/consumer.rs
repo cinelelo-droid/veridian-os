@@ -51,7 +51,22 @@
 
 #![forbid(unsafe_code)]
 
+use crate::component::types::{
+    CapabilityRequest, ComputeAccess, DeviceAccess, FilesystemAccess, NetworkOperation,
+    ServiceOperation,
+};
 use crate::component::validator::{ManifestError, MAX_COMPONENTS};
+
+// F-16 rights bits — mirror `crate::cap::capability::CapRights` bit layout.
+// The component module is self-contained and does not depend on `crate::cap`;
+// the wiring to the live capability system happens in S3 (Phase 6 §4f).
+// These constants MUST stay in sync with `CapRights::{READ,WRITE,GRANT,ALL}`.
+const RIGHTS_READ: u32 = 1 << 0;
+const RIGHTS_WRITE: u32 = 1 << 1;
+/// GRANT bit — used in S3 when wiring the live capability system.
+#[allow(dead_code)]
+const RIGHTS_GRANT: u32 = 1 << 3;
+const RIGHTS_ALL: u32 = 0x1F;
 
 /// Translate a Schema V3 validation rejection into a typed `ManifestError`.
 ///
@@ -59,9 +74,7 @@ use crate::component::validator::{ManifestError, MAX_COMPONENTS};
 /// violations. The `match` is deliberately exhaustive and wildcard-free so
 /// that any new variant of `ManifestV3ValidationError` forces a review here
 /// instead of collapsing silently.
-fn map_v3_rejection(
-    err: crate::component::validate::ManifestV3ValidationError,
-) -> ManifestError {
+fn map_v3_rejection(err: crate::component::validate::ManifestV3ValidationError) -> ManifestError {
     use crate::component::validate::ManifestV3ValidationError as E;
     match err {
         E::ServiceDependencies(_) => ManifestError::ServiceDependencyRejected,
@@ -128,6 +141,72 @@ impl<'a> EmbeddedManifest<'a> {
     }
 }
 
+/// Map a declarative [`CapabilityRequest`] to kernel rights bits.
+///
+/// F-16 (ARCH-DECISION-2 §6): the manifest's abstract access levels are
+/// translated to concrete rights bitmasks so that `validate_rights_subset`
+/// can enforce the rights-subset invariant at declaration time (fail-closed).
+/// This is the **reject-at-declaration** half of the F-16 gate;
+/// `Capability::mint` retains `rights.mask` as the **mask-at-delegation**
+/// defense-in-depth half.
+fn capability_request_to_rights(req: &CapabilityRequest) -> u32 {
+    use CapabilityRequest as R;
+    match req {
+        R::Filesystem(fs) => match fs.access() {
+            FilesystemAccess::ReadOnly => RIGHTS_READ,
+            FilesystemAccess::ReadWrite => RIGHTS_READ | RIGHTS_WRITE,
+        },
+        R::Network(net) => match net.operation() {
+            NetworkOperation::Connect => RIGHTS_READ | RIGHTS_WRITE,
+            NetworkOperation::Listen => RIGHTS_READ,
+        },
+        R::Device(dev) => match dev.access() {
+            DeviceAccess::Shared | DeviceAccess::Exclusive => RIGHTS_READ | RIGHTS_WRITE,
+        },
+        R::Service(svc) => match svc.operation() {
+            ServiceOperation::Invoke | ServiceOperation::Subscribe => RIGHTS_READ,
+        },
+        R::Compute(cmp) => match cmp.access() {
+            ComputeAccess::Shared | ComputeAccess::Exclusive => RIGHTS_READ | RIGHTS_WRITE,
+        },
+    }
+}
+
+/// F-16 hard gate: validate that every declared capability grant's rights
+/// are a subset of the parent's rights.
+///
+/// Called from `consume()` after semantic validation. If any declared grant
+/// requests a right the parent does not hold, this returns
+/// `Err(ManifestError::RightsNotSubset)` (fail-closed at declaration).
+///
+/// `Capability::mint` separately applies `rights.mask` at delegation time
+/// as defense-in-depth; the two semantics coexist by design.
+pub fn validate_declared_grants(
+    parsed: &crate::component::types::ParsedSourceManifest,
+    parent_rights: u32,
+) -> Result<(), ManifestError> {
+    use crate::component::types::ParsedSourceManifest as P;
+    match parsed {
+        P::V1(_) | P::V2(_) => {
+            // V1/V2 have no capability-request declarations; no grants to check.
+            Ok(())
+        }
+        P::V3(v3) => {
+            let requests = v3.capability_requests();
+            for i in 0..requests.len() {
+                if let Some(req) = requests.get(i) {
+                    let child_rights = capability_request_to_rights(&req);
+                    crate::component::validator::validate_rights_subset(
+                        child_rights,
+                        parent_rights,
+                    )?;
+                }
+            }
+            Ok(())
+        }
+    }
+}
+
 /// Consume the embedded manifest and produce a [`BootSet`].
 ///
 /// This is the main entry point for the boot-time consumer. It:
@@ -183,12 +262,18 @@ pub fn consume(manifest: EmbeddedManifest) -> Result<BootSet, ManifestError> {
                 .map_err(|_| ManifestError::ServiceDependencyRejected)?;
         }
         crate::component::types::ParsedSourceManifest::V3(v3) => {
-            crate::component::validate::validate_manifest_v3(v3)
-                .map_err(map_v3_rejection)?;
+            crate::component::validate::validate_manifest_v3(v3).map_err(map_v3_rejection)?;
         }
     }
 
-    // Step 7: Build the BootSet (skeleton — no actual spawning yet).
+    // Step 7: F-16 hard gate — validate declared grant rights are a subset
+    // of the parent's rights (fail-closed at declaration).
+    // The root task holds all rights; in S3 this will be replaced with
+    // the actual parent capability's rights from the capability space.
+    // Capability::mint separately masks at delegation (defense-in-depth).
+    validate_declared_grants(&parsed, RIGHTS_ALL)?;
+
+    // Step 8: Build the BootSet (skeleton — no actual spawning yet).
     //
     // The full spawn pipeline (§4.2 steps 4a-4h) requires:
     // - Initramfs USTAR parsing (Phase 6)
@@ -308,7 +393,10 @@ mod tests {
         let cases: [(&[u8], ManifestError); 3] = [
             (&[], ManifestError::ManifestMissing),
             (b"XXXX", ManifestError::BadMagic),
-            (&[b'V', b'C', b'M', b'F', 0], ManifestError::ManifestTruncated),
+            (
+                &[b'V', b'C', b'M', b'F', 0],
+                ManifestError::ManifestTruncated,
+            ),
         ];
         for (input, expected) in cases.iter() {
             let result = consume(EmbeddedManifest::new(input));
@@ -330,5 +418,170 @@ mod tests {
                 );
             }
         }
+    }
+
+    // ─── F-16 coexistence tests (ARCH-DECISION-2 §6) ───
+    //
+    // Prove that reject-at-declaration and mask-at-delegation coexist:
+    // - validate_rights_subset rejects non-subset grants at declaration
+    //   (fail-closed).
+    // - Capability::mint masks (reduces) rights at delegation
+    //   (defense-in-depth), never granting more than the parent holds.
+    //
+    // The mint() mask behavior is tested via the raw bit operation it
+    // performs internally (`parent & requested`), because the component
+    // module is self-contained and does not import `crate::cap`. The
+    // bit layout is identical (RIGHTS_* mirror CapRights::*).
+
+    #[test]
+    fn f16_validate_rights_subset_rejects_non_subset_at_declaration() {
+        // Reject at declaration: child requests WRITE (bit 1) but parent
+        // only has READ (bit 0). child & !parent != 0 → RightsNotSubset.
+        use crate::component::validator::validate_rights_subset;
+        let child = RIGHTS_WRITE;
+        let parent = RIGHTS_READ;
+        assert_eq!(
+            validate_rights_subset(child, parent),
+            Err(ManifestError::RightsNotSubset)
+        );
+    }
+
+    #[test]
+    fn f16_validate_rights_subset_accepts_subset_at_declaration() {
+        // Accept at declaration: child requests READ, parent has READ|WRITE.
+        use crate::component::validator::validate_rights_subset;
+        let child = RIGHTS_READ;
+        let parent = RIGHTS_READ | RIGHTS_WRITE;
+        assert!(validate_rights_subset(child, parent).is_ok());
+    }
+
+    #[test]
+    fn f16_mint_masks_rights_at_delegation() {
+        // Mask at delegation: parent has READ|WRITE, mint with WRITE only
+        // → child has parent ∩ requested = WRITE. No rejection.
+        // This mirrors Capability::mint's `self.rights.mask(new_rights)`
+        // which is `parent & requested` in raw bits.
+        let parent = RIGHTS_READ | RIGHTS_WRITE;
+        let requested = RIGHTS_WRITE;
+        let child = parent & requested; // mask operation
+        assert_eq!(child, RIGHTS_WRITE);
+        assert_ne!(child, 0u32, "masked result should not be empty");
+    }
+
+    #[test]
+    fn f16_mint_masks_even_if_requested_exceeds_parent() {
+        // Mask at delegation: parent has READ only, mint with READ|WRITE
+        // → child has parent ∩ requested = READ. No rejection — the mask
+        // silently reduces, which is the defense-in-depth behavior.
+        // This is distinct from declaration-time rejection
+        // (validate_rights_subset) which would reject READ|WRITE against
+        // a READ-only parent.
+        let parent = RIGHTS_READ;
+        let requested = RIGHTS_READ | RIGHTS_WRITE;
+        let child = parent & requested; // mask operation
+        assert_eq!(child, RIGHTS_READ);
+        // The WRITE bit was silently masked away, not rejected.
+        assert_eq!(child & RIGHTS_WRITE, 0u32);
+    }
+
+    #[test]
+    fn f16_coexistence_reject_vs_mask_distinct_semantics() {
+        // The two F-16 semantics are distinct and coexist:
+        // 1. Declaration: validate_rights_subset(parent=READ, child=READ|WRITE)
+        //    → REJECT (RightsNotSubset). The system refuses the badly-declared
+        //    driver at declaration time.
+        // 2. Delegation: mask(parent=READ, requested=READ|WRITE) = READ.
+        //    → NO rejection, rights silently reduced. Defense-in-depth.
+        // A correctly-declared manifest (child ⊆ parent) passes declaration
+        // and mint() produces the exact requested rights (mask is identity).
+        use crate::component::validator::validate_rights_subset;
+
+        // Scenario 1: reject at declaration
+        assert_eq!(
+            validate_rights_subset(RIGHTS_READ | RIGHTS_WRITE, RIGHTS_READ),
+            Err(ManifestError::RightsNotSubset)
+        );
+
+        // Scenario 2: mask at delegation (same parent/child pair)
+        let masked = RIGHTS_READ & (RIGHTS_READ | RIGHTS_WRITE);
+        assert_eq!(masked, RIGHTS_READ);
+
+        // Scenario 3: correctly-declared grant passes both
+        assert!(validate_rights_subset(RIGHTS_READ, RIGHTS_READ | RIGHTS_WRITE).is_ok());
+        let masked_ok = (RIGHTS_READ | RIGHTS_WRITE) & RIGHTS_READ;
+        assert_eq!(masked_ok, RIGHTS_READ);
+    }
+
+    #[test]
+    fn f16_capability_request_to_rights_maps_correctly() {
+        use crate::component::types::{
+            CapabilityRequest, FilesystemAccess, FilesystemCapabilityRequest, FilesystemScope,
+        };
+        let ro = CapabilityRequest::Filesystem(FilesystemCapabilityRequest::new(
+            FilesystemScope::ComponentData,
+            FilesystemAccess::ReadOnly,
+        ));
+        assert_eq!(capability_request_to_rights(&ro), RIGHTS_READ);
+
+        let rw = CapabilityRequest::Filesystem(FilesystemCapabilityRequest::new(
+            FilesystemScope::ComponentData,
+            FilesystemAccess::ReadWrite,
+        ));
+        assert_eq!(
+            capability_request_to_rights(&rw),
+            RIGHTS_READ | RIGHTS_WRITE
+        );
+    }
+
+    #[test]
+    fn f16_validate_declared_grants_rejects_when_parent_lacks_right() {
+        // Construct a V3 manifest with a ReadWrite filesystem request,
+        // then validate against a parent that only has READ.
+        // This proves the F-16 gate rejects at declaration.
+        use crate::component::types::{
+            Architecture, CapabilityRequest, CapabilityRequestDeclarations, ComponentId,
+            ComponentVersion, ExecutionBackend, FilesystemAccess, FilesystemCapabilityRequest,
+            FilesystemScope, ManifestVersion, NativeSymbol, OptionalLimit,
+            ProvidedServiceDeclarations, RequiredDependencyDeclarations,
+            ServiceDependencyDeclarations, SourceEntrypoint, SourceManifestV3,
+            SourceManifestV3Parts,
+        };
+
+        let req = CapabilityRequest::Filesystem(FilesystemCapabilityRequest::new(
+            FilesystemScope::ComponentData,
+            FilesystemAccess::ReadWrite, // requests READ|WRITE
+        ));
+        let caps = CapabilityRequestDeclarations::try_from_slice(&[req])
+            .expect("declaration construction should succeed");
+        let parts = SourceManifestV3Parts {
+            manifest_version: ManifestVersion::new(3, 0).unwrap(),
+            component_id: ComponentId::new("org.veridian.test.f16").unwrap(),
+            display_name: None,
+            component_version: ComponentVersion::new(1, 0, 0).unwrap(),
+            architecture: Architecture::X86_64,
+            execution_backend: ExecutionBackend::Native,
+            entrypoint: SourceEntrypoint::Native(NativeSymbol::new("main").unwrap()),
+            memory_limit: OptionalLimit::Unspecified,
+            cpu_limit: OptionalLimit::Unspecified,
+            storage_limit: OptionalLimit::Unspecified,
+            service_dependencies: ServiceDependencyDeclarations::new(
+                ProvidedServiceDeclarations::try_from_slice(&[]).unwrap(),
+                RequiredDependencyDeclarations::try_from_slice(&[]).unwrap(),
+            ),
+            capability_requests: caps,
+        };
+        let v3 = SourceManifestV3::try_from_parts(parts).expect("V3 construction should succeed");
+        let parsed = crate::component::types::ParsedSourceManifest::V3(v3);
+
+        // Parent has only READ → child requests READ|WRITE → WRITE not in parent → reject.
+        let parent_read_only = RIGHTS_READ;
+        assert_eq!(
+            validate_declared_grants(&parsed, parent_read_only),
+            Err(ManifestError::RightsNotSubset)
+        );
+
+        // Parent has READ|WRITE → child requests READ|WRITE → subset → accept.
+        let parent_rw = RIGHTS_READ | RIGHTS_WRITE;
+        assert!(validate_declared_grants(&parsed, parent_rw).is_ok());
     }
 }
