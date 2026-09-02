@@ -217,7 +217,7 @@ Escopo: NÚCLEO DO KERNEL
 - **Impacto:** Baixo — não alcançável via syscall (callers internos usam constantes ≤ 30). Defensivo.
 - **Correção proposta:** Usar `1u64.checked_shl(self.size_bits as u32).unwrap_or(0)` em `size()`. Para `size_bits ≥ 64`, retorna 0 → `retype` falha com `InsufficientMemory` (space check `aligned_watermark + total_size <= 0`), `is_exhausted()` retorna true, `free_space()` retorna 0. Comportamento seguro.
 - **Estado:** CORRIGIDO
-- **Commit de fix:** (a commitar)
+- **Commit de fix:** f7420f8
 - **Teste adicionado:** `cap::untyped::tests::size_does_not_panic_on_invalid_size_bits` — cria `UntypedMemory` com `size_bits=64`, verifica `size()=0` e `retype` retorna erro (sem panic).
 - **Imprescindível para Phase 6:** não
 
