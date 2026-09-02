@@ -5215,6 +5215,10 @@ pub mod mm_s7a;
 #[path = "../../../src/iommu/domain.rs"]
 pub mod iommu_domain;
 
+// Phase 3: pure IOMMU bounds/overflow validation (host-testable).
+#[path = "../../../src/iommu/bounds.rs"]
+pub mod iommu_bounds;
+
 // Phase 3: pure AMD-Vi table/command encoders (bit-exact golden vectors).
 #[path = "../../../src/iommu/amd_encoding.rs"]
 pub mod amd_encoding;
