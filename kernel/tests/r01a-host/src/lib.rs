@@ -5227,6 +5227,52 @@ mod r02bi3ar2_model {
             "overflow must clamp to u64::MAX, not wrap to a small value"
         );
     }
+
+    /// Finding #15: `SYS_VSPACE_MAP_FRAME` and `SYS_VSPACE_MAP_ANON` must
+    /// reject mapping at virtual address 0 (null-page protection).
+    /// `SYS_FRAME_MAP` already rejects vaddr=0 via `validate_user_page_vaddr`,
+    /// but these two syscalls had inline validation that missed the null check.
+    /// This test mirrors the corrected validation logic.
+    #[test]
+    fn vspace_map_rejects_null_vaddr() {
+        const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;
+        const DIRECT_MAP_OFFSET: u64 = 0xFFFF_8000_0000_0000;
+        const PAGE_SIZE: u64 = 4096;
+
+        // Mirrors the corrected check in SYS_VSPACE_MAP_FRAME.
+        fn validate_vspace_map_frame_vaddr(user_vaddr: u64) -> bool {
+            !(user_vaddr == 0
+                || user_vaddr > USER_CANONICAL_TOP
+                || user_vaddr >= DIRECT_MAP_OFFSET)
+        }
+
+        // Mirrors the corrected check in SYS_VSPACE_MAP_ANON.
+        fn validate_vspace_map_anon_vaddr(user_vaddr: u64) -> bool {
+            !(user_vaddr == 0
+                || user_vaddr % PAGE_SIZE != 0
+                || user_vaddr > USER_CANONICAL_TOP)
+        }
+
+        // Null address must be rejected by both.
+        assert!(
+            !validate_vspace_map_frame_vaddr(0),
+            "SYS_VSPACE_MAP_FRAME must reject vaddr=0"
+        );
+        assert!(
+            !validate_vspace_map_anon_vaddr(0),
+            "SYS_VSPACE_MAP_ANON must reject vaddr=0"
+        );
+
+        // Valid page-aligned non-zero address must be accepted.
+        assert!(
+            validate_vspace_map_frame_vaddr(PAGE_SIZE),
+            "SYS_VSPACE_MAP_FRAME must accept valid non-zero vaddr"
+        );
+        assert!(
+            validate_vspace_map_anon_vaddr(PAGE_SIZE),
+            "SYS_VSPACE_MAP_ANON must accept valid non-zero vaddr"
+        );
+    }
 }
 
 // Phase 2 S4: platform model mirror + sandbox test suite (see src/platform/mod.rs, src/pm_tests.rs)

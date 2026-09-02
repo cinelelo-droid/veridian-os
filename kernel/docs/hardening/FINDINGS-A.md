@@ -251,3 +251,18 @@ Escopo: NÚCLEO DO KERNEL
 - **Teste adicionado:** `lapic_oneshot_count_no_overflow` no harness host (r01a-host/src/lib.rs) — testa a fórmula com valores normais e overflow.
 - **Imprescindível para Phase 6:** não
 
+## Finding #15
+- **Data:** 2026-09-02
+- **Ficheiro:** kernel/src/syscall/mod.rs:2104 (SYS_VSPACE_MAP_FRAME), 3196 (SYS_VSPACE_MAP_ANON)
+- **Escopo:** núcleo (syscall)
+- **Severidade:** MÉDIO
+- **Categoria:** security (null-page mapping)
+- **Descrição:** `SYS_VSPACE_MAP_FRAME` e `SYS_VSPACE_MAP_ANON` validavam o endereço virtual do utilizador inline, mas não rejeitavam `vaddr=0`. O syscall `SYS_FRAME_MAP` usa `validate_user_page_vaddr` que rejeita vaddr=0 (linha 75-77 de helpers.rs), mas estas duas paths tinham validação inline inconsistente que omitia o check de null. Mapear uma página em vaddr=0 permite ataques de null pointer dereference: um processo malicioso pode mapear código executável em vaddr=0 e depois desreferenciar um function pointer nulo para executar código arbitrário.
+- **Evidência:** mod.rs:2104: `if user_vaddr > USER_CANONICAL_TOP || user_vaddr >= DIRECT_MAP_OFFSET` (sem check `== 0`); mod.rs:3196: `if user_vaddr % PAGE_SIZE != 0 || user_vaddr > USER_CANONICAL_TOP` (sem check `== 0`); helpers.rs:75: `if raw_vaddr == 0 { return Err(...) }` (o check que faltava).
+- **Impacto:** Médio — um processo com capability de Frame/IoMem e VSpace pode mapear em vaddr=0, contornando a null-page protection que SYS_FRAME_MAP impõe. Isto é uma inconsistência de segurança entre paths de mapeamento equivalentes.
+- **Correção proposta:** Adicionar `user_vaddr == 0` às condições de rejeição em ambos os syscalls, consistente com `validate_user_page_vaddr`.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** (a commitar)
+- **Teste adicionado:** `vspace_map_rejects_null_vaddr` no harness host (r01a-host/src/lib.rs) — verifica que vaddr=0 é rejeitado e vaddr=PAGE_SIZE é aceito em ambas as paths.
+- **Imprescindível para Phase 6:** sim (null-page protection é uma barreira de segurança fundamental)
+

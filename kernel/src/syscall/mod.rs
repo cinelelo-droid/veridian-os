@@ -2101,7 +2101,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let user_vaddr = frame.rdx;
-            if user_vaddr > USER_CANONICAL_TOP || user_vaddr >= DIRECT_MAP_OFFSET {
+            if user_vaddr == 0 || user_vaddr > USER_CANONICAL_TOP || user_vaddr >= DIRECT_MAP_OFFSET {
                 crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: vaddr outside user range");
                 return u64::MAX;
             }
@@ -3193,7 +3193,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: invalid size");
                 return u64::MAX;
             }
-            if user_vaddr % PAGE_SIZE != 0 || user_vaddr > USER_CANONICAL_TOP {
+            if user_vaddr == 0 || user_vaddr % PAGE_SIZE != 0 || user_vaddr > USER_CANONICAL_TOP {
                 crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: invalid vaddr");
                 return u64::MAX;
             }
