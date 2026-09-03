@@ -1,0 +1,10 @@
+swe17(T8a): SYS_VSPACE_MAP_ANON feature-gated
+
+Add a `vspace-map-anon` Cargo feature and make `SYS_VSPACE_MAP_ANON`
+return -1 unless the feature is enabled. When enabled, the existing
+anonymous mapping implementation is compiled in unchanged; when disabled,
+the syscall is compiled out and any caller gets a feature-disabled error.
+
+Generated with [Devin](https://devin.ai)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>

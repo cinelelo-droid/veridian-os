@@ -909,11 +909,35 @@ impl CapabilitySpace {
         Ok(())
     }
 
+    /// Compute the first four (start, end) I/O port ranges encoded in all
+    /// IoPort capabilities present in the given CNode. Used to rebuild a
+    /// thread's `allowed_io_ranges` after an IoPort cap is revoked.
+    pub(crate) fn ioport_ranges_for_root(&self, root_cnode_id: u64) -> [(u16, u16); 4] {
+        let mut ranges = [(0, 0); 4];
+        if let Some(cnode) = self.cnode(root_cnode_id) {
+            for slot_idx in 0..cnode.num_slots() {
+                if let Some(cap) = cnode.get(slot_idx) {
+                    if cap.cap_type == CapType::IoPort {
+                        let start = (cap.object_ref & 0xFFFF) as u16;
+                        let end = ((cap.object_ref >> 16) & 0xFFFF) as u16;
+                        for i in 0..4 {
+                            if ranges[i] == (0, 0) {
+                                ranges[i] = (start, end);
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        ranges
+    }
+
     fn revoke_cap_in_slot(
         &mut self,
         root_cnode_id: u64,
         target_cptr: u64,
-    ) -> Result<(), &'static str> {
+    ) -> Result<bool, &'static str> {
         let target_slot = usize::try_from(target_cptr).map_err(|_| "invalid target cptr")?;
         let cdt_node = {
             let Some(root_cnode) = self.cnode(root_cnode_id) else {
@@ -933,6 +957,7 @@ impl CapabilitySpace {
 
         CDT.lock().revoke(cdt_node);
 
+        let mut removed_ioport = false;
         let cdt = CDT.lock();
         for cnode_opt in self.cnodes.iter_mut() {
             let Some(cnode) = cnode_opt.as_mut() else {
@@ -941,6 +966,9 @@ impl CapabilitySpace {
             for slot_idx in 0..cnode.num_slots() {
                 if let Some(slot_cap) = cnode.get(slot_idx) {
                     if slot_cap.cdt_node != CDT_NODE_NONE && !cdt.is_valid(slot_cap.cdt_node) {
+                        if slot_cap.cap_type == CapType::IoPort {
+                            removed_ioport = true;
+                        }
                         cnode.remove(slot_idx);
                     }
                 }
@@ -948,7 +976,7 @@ impl CapabilitySpace {
         }
         drop(cdt);
 
-        Ok(())
+        Ok(removed_ioport)
     }
 
     /// Atomically derive and deposit up to three IPC capabilities.
@@ -1294,7 +1322,7 @@ pub fn move_cap_between_slots(
         .move_cap_between_slots(root_cnode_id, source_cptr, dest_cnode_cptr, dest_slot)
 }
 
-pub fn revoke_cap_in_slot(root_cnode_id: u64, target_cptr: u64) -> Result<(), &'static str> {
+pub fn revoke_cap_in_slot(root_cnode_id: u64, target_cptr: u64) -> Result<bool, &'static str> {
     CAP_SPACE
         .lock()
         .revoke_cap_in_slot(root_cnode_id, target_cptr)

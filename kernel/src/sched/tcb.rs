@@ -197,6 +197,9 @@ pub struct Tcb {
     /// Thread state.
     pub state: ThreadState,
 
+    /// Thread is being deleted and must not be re-enqueued in any IPC queue.
+    pub dying: bool,
+
     /// Thread priority (0 = lowest, 255 = highest).
     pub priority: u8,
 
@@ -272,6 +275,9 @@ pub struct Tcb {
     /// Monotonic per-TCB generation used to make a late mailbox message stale
     /// after a rollback or a later migration request.
     pub migration_generation: u64,
+    /// Monotonic per-slot generation used to detect thread-slot reuse between
+    /// IPC queue pop and later frame/cap access.
+    pub generation: u64,
     /// A self-requested destination consumed only at the next scheduler
     /// handoff.  It never changes ownership while this context is running.
     pub pending_migration_target: Option<u8>,
@@ -293,9 +299,46 @@ pub struct Tcb {
 /// Next thread ID counter.
 static NEXT_TID: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(1);
 
+/// Per-TCB generation counter for rendezvous revalidation.
+/// Zero is reserved for placeholders; real TCBs start at 1.
+static NEXT_GENERATION: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(1);
+
 impl Tcb {
+    /// Placeholder TID sentinel. Real thread IDs are allocated from `NEXT_TID`
+    /// which starts at 1, so 0 can never collide with a real TCB. A reserved
+    /// slot with this TID is invisible to `thread_idx_by_tid` and to any scan
+    /// that only searches for a matching positive TID.
+    pub const PLACEHOLDER_TID: u64 = 0;
+
+    /// Create a placeholder TCB that does not touch the PMM.
+    ///
+    /// Used by `alloc_slot` to atomically claim a thread slot without
+    /// initializing heavy per-thread state or accessing uninitialized
+    /// subsystems. The real creator will overwrite the placeholder.
+    /// The placeholder TID is fixed to `PLACEHOLDER_TID` (0) so that it is
+    /// never addressable as a real thread by TID.
+    pub fn reserved_placeholder() -> Self {
+        let mut tcb = Self::new_internal("reserved", Some(None));
+        tcb.tid = Self::PLACEHOLDER_TID;
+        tcb
+    }
+
     /// Create a new inactive TCB.
+    ///
+    /// The new TCB receives a fresh, monotonically increasing `generation`.
     pub fn new(name: &str) -> Self {
+        let mut tcb = Self::new_internal(name, None);
+        tcb.generation = NEXT_GENERATION.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        tcb
+    }
+
+    /// Create a new inactive TCB with an explicit cache color override.
+    ///
+    /// `cache_color` controls the `cache_color` field directly:
+    /// - `None`          → compute the color from `PMM` (normal creation).
+    /// - `Some(None)`    → leave the field `None` (placeholder, no PMM touch).
+    /// - `Some(Some(c))` → use the provided color.
+    fn new_internal(name: &str, cache_color: Option<Option<usize>>) -> Self {
         let tid = NEXT_TID.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
 
         let mut name_buf = [0u8; 32];
@@ -308,6 +351,7 @@ impl Tcb {
             cspace_root: None,
             vspace_root: PhysAddr::ZERO,
             state: ThreadState::Inactive,
+            dying: false,
             priority: 128, // Default: middle priority
             fault_handler: None,
             tid,
@@ -337,15 +381,16 @@ impl Tcb {
             migration_deadline: 0,
             migration_destination: None,
             migration_generation: 0,
+            generation: 0,
             pending_migration_target: None,
             active_on_cpu: None,
             fpu_state: FpuState::new(),
             fpu_init: false,
             affinity_mask: u64::MAX, // Allow running on any CPU by default
             ipc_receive_window: None,
-            cache_color: Some(
-                (tid % (crate::mm::pmm::PMM.lock().get_num_colors() as u64).max(1)) as usize,
-            ),
+            cache_color: cache_color.unwrap_or_else(|| {
+                Some((tid % (crate::mm::pmm::PMM.lock().get_num_colors() as u64).max(1)) as usize)
+            }),
         }
     }
 

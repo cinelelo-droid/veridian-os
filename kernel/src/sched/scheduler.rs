@@ -9,7 +9,7 @@ use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
-use super::placement::{self, CORE_QUEUE_COUNT, ThreadPlacement};
+use super::placement::{self, ThreadPlacement, CORE_QUEUE_COUNT};
 use super::sc::SchedContext;
 use super::tcb::{Tcb, ThreadState};
 use crate::arch::CpuContext;
@@ -825,10 +825,36 @@ pub fn run_r01c1_remote_mailbox_smoke() {
     crate::serial_println!("[R01C1] runtime saturation passed");
 }
 
-fn alloc_slot() -> Option<usize> {
-    // Scan threads starting from slot 4 (slots 0-3 are reserved for core idle threads)
+/// Atomically claim a free thread slot.
+///
+/// Protocol:
+/// 1. Scan for an empty slot (4..MAX_THREADS).
+/// 2. Lock the empty slot.
+/// 3. Install a placeholder `ThreadEntry` with state `Inactive` and a
+///    placeholder `Tcb` named "reserved" and `tid == Tcb::PLACEHOLDER_TID`.
+/// 4. Return the reserved index.
+/// 5. The creator (`create_user_thread` or `create_managed_user_thread`) later
+///    overwrites the placeholder with the real `ThreadEntry`.
+///
+/// Reservation audit (T1):
+/// - If `alloc_slot` returns `Some(idx)`, the slot is reserved and the caller
+///   MUST either overwrite it or explicitly release it.
+/// - The current callers (`create_user_thread`, `create_managed_user_thread`)
+///   have no failure paths between `alloc_slot` and the final overwrite. If any
+///   future path is added that can return between those points, it must release
+///   the reservation by writing `*THREADS[idx].lock() = None`.
+pub fn alloc_slot() -> Option<usize> {
+    // Scan threads starting from slot 4 (slots 0-3 are reserved for core idle threads).
     for i in 4..MAX_THREADS {
-        if THREADS[i].lock().is_none() {
+        let mut slot = THREADS[i].lock();
+        if slot.is_none() {
+            let mut tcb = Tcb::reserved_placeholder();
+            tcb.state = ThreadState::Inactive;
+            *slot = Some(ThreadEntry {
+                tcb,
+                switch_ctx: crate::arch::Context::zero(),
+                sched_ctx: SchedContext::default(),
+            });
             return Some(i);
         }
     }
@@ -1350,10 +1376,16 @@ where
 }
 
 /// Retrieve thread index by TID.
+///
+/// Placeholder/reserved slots (tid == Tcb::PLACEHOLDER_TID) are never
+/// returned; they are not addressable as real threads.
 pub fn thread_idx_by_tid(tid: u64) -> Option<usize> {
+    if tid == Tcb::PLACEHOLDER_TID {
+        return None;
+    }
     for idx in 0..MAX_THREADS {
         if let Some(entry) = &*THREADS[idx].lock() {
-            if entry.tcb.tid == tid {
+            if entry.tcb.tid == tid && entry.tcb.tid != Tcb::PLACEHOLDER_TID {
                 return Some(idx);
             }
         }
@@ -2018,6 +2050,10 @@ pub fn set_affinity(thread_idx: usize, affinity_mask: u64) -> Result<(), &'stati
     if affinity_mask == 0 {
         return Err("affinity mask cannot be zero");
     }
+    let online_mask = crate::mm::tlb::ONLINE_TLB_CPUS.load(Ordering::Acquire);
+    if affinity_mask & online_mask == 0 {
+        return Err("affinity mask has no online CPU");
+    }
 
     let current_cpu: usize;
     let my_cpu = crate::mm::tlb::current_cpu_index();
@@ -2428,6 +2464,20 @@ pub fn fault_reply_thread(
 
 /// Delete a thread.
 pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
+    // T2: mark the TCB as dying before any queue access. Once this bit is
+    // visible, no endpoint queue can re-enqueue this thread, and the slot
+    // cannot be reused until delete_thread finishes and the slot is erased.
+    {
+        let mut thread = THREADS[thread_idx].lock();
+        let entry = thread.as_mut().ok_or("thread not found")?;
+        entry.tcb.dying = true;
+    }
+
+    // Purge the thread from every IPC/notification queue while holding NO
+    // scheduler lock (CAP_SPACE must never be taken under a THREADS/CORE_QUEUES
+    // lock). This is called unconditionally; the inner backstop below is kept.
+    crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
+
     loop {
         let (cpu, state) = {
             let thread = THREADS[thread_idx].lock();

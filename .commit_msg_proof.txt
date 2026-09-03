@@ -1,0 +1,14 @@
+swe17(T7/T8a): proof-debt fixes for SET_AFFINITY isolation and vspace-map-anon
+
+- SYS_SET_AFFINITY now enforces ensure_tcb_target_isolation between the
+  caller's CSpace root and the target's CSpace root, closing the
+  cross-root negative case.
+- scheduler::set_affinity now rejects affinity masks that do not include
+  at least one currently online CPU (using ONLINE_TLB_CPUS).
+- Add the required ADR wording comment at the `vspace-map-anon` feature
+  declaration: development-only concession, default-off, not a
+  production capability.
+
+Generated with [Devin](https://devin.ai)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>

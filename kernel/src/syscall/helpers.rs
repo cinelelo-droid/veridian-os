@@ -1,7 +1,7 @@
 use super::abi::*;
 use crate::cap::capability::{CapRights, CapType, Capability};
 use crate::ipc::message::MessageRegisters;
-use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr, VirtAddr};
+use crate::mm::address::{PhysAddr, VirtAddr, DIRECT_MAP_OFFSET, PAGE_SIZE};
 use crate::mm::vmm::{PageFlags, PageTableManager};
 use crate::sched::scheduler;
 use veridian_shared::syscall_abi::FaultSnapshotAbi;

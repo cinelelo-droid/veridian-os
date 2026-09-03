@@ -5,6 +5,8 @@ edition.workspace = true
 
 [features]
 default = []
+# development-only concession pending the untyped-debit design; not a production capability
+vspace-map-anon = []
 boot-trace = []
 bringup-self-tests = []
 r01b-runtime-ipc = []

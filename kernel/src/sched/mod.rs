@@ -31,6 +31,7 @@ pub fn self_test() {
 
     test_tcb_creation();
     test_sched_context();
+    test_slot_reservation_sequential();
 
     crate::serial_println!("[SCHED] All self-tests passed ✓");
 }
@@ -75,4 +76,32 @@ fn test_sched_context() {
     assert_eq!(sc.remaining, 5);
 
     crate::serial_println!("[SCHED]   ✓ SchedContext budget/period OK");
+}
+
+/// T1: single-CPU sequential proof that alloc_slot returns distinct slots
+/// and never returns the same slot twice. Multi-AP storm is deferred to the
+/// architect's QEMU bringup phase.
+fn test_slot_reservation_sequential() {
+    const CLAIMS: usize = 8;
+    let mut slots = [0usize; CLAIMS];
+
+    for i in 0..CLAIMS {
+        let slot =
+            scheduler::alloc_slot().expect("alloc_slot should succeed in bringup self-test");
+        assert!(slot >= 4, "reserved idle range 0-3 must not be returned");
+        assert!(slot < scheduler::MAX_THREADS, "slot index must be in bounds");
+        for j in 0..i {
+            assert_ne!(
+                slots[j], slot,
+                "alloc_slot returned the same slot ({}) twice",
+                slot
+            );
+        }
+        slots[i] = slot;
+    }
+
+    crate::serial_println!(
+        "[SCHED]   ✓ alloc_slot {} sequential claims are distinct and in bounds",
+        CLAIMS
+    );
 }

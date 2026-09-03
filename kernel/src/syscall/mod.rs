@@ -18,7 +18,7 @@ use veridian_shared::syscall_abi::PolicyRules;
 use crate::cap::capability::{CapRights, CapType};
 use crate::ipc::endpoint::{ReceiveResult, SendResult};
 use crate::ipc::message::MessageRegisters;
-use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr, VirtAddr};
+use crate::mm::address::{PhysAddr, VirtAddr, DIRECT_MAP_OFFSET, PAGE_SIZE};
 use crate::mm::vmm::{PageFlags, PageTableManager};
 use crate::sched::scheduler;
 use crate::sched::tcb::{PendingIpc, ThreadState};
@@ -141,40 +141,67 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
 
-            let result = match crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
-                ep.send(sender_idx, msg, endpoint_cap.badge)
-            }) {
-                Some(result) => result,
-                None => {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_SEND: invalid endpoint object {}",
-                        endpoint_cap.object_ref
-                    );
-                    return u64::MAX;
-                }
-            };
+            let (result, delivered) =
+                match crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                    let result = ep.send(sender_idx, msg, endpoint_cap.badge);
+                    let delivered = ep.take_last_delivered();
+                    (result, delivered)
+                }) {
+                    Some(pair) => pair,
+                    None => {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_SEND: invalid endpoint object {}",
+                            endpoint_cap.object_ref
+                        );
+                        return u64::MAX;
+                    }
+                };
 
             match result {
                 SendResult::Delivered {
                     receiver_idx,
                     delivered_msg,
                 } => {
+                    let Some(receiver) = delivered else {
+                        crate::serial_println!("[SYSCALL] SYS_SEND: lost popped peer");
+                        return u64::MAX;
+                    };
+                    if receiver.idx != receiver_idx {
+                        crate::serial_println!("[SYSCALL] SYS_SEND: popped peer index mismatch");
+                        return u64::MAX;
+                    }
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "ENDPOINT_MATCH",
                         endpoint_cap.object_ref,
                         Some(sender_idx),
-                        Some(receiver_idx),
+                        Some(receiver.idx),
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "TRANSFER_PREPARE",
                         endpoint_cap.object_ref,
                         Some(sender_idx),
-                        Some(receiver_idx),
+                        Some(receiver.idx),
                     );
+
+                    // T4c.1: revalidate the popped receiver before any deposit or
+                    // state write. If the slot was reused, do not touch the new TCB.
+                    let revalidated =
+                        scheduler::with_tcb_mut(receiver.idx, |tcb| (tcb.generation, tcb.state));
+                    if !matches!(
+                        revalidated,
+                        Some((g, ThreadState::BlockedOnReceive)) if g == receiver.generation
+                    ) {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_SEND: receiver slot {} reused before delivery",
+                            receiver.idx
+                        );
+                        return u64::MAX;
+                    }
+
                     let (cap_slots, cap_count) =
-                        match try_deposit_received_caps(sender_idx, receiver_idx, &delivered_msg) {
+                        match try_deposit_received_caps(sender_idx, receiver.idx, &delivered_msg) {
                             Ok(result) => result,
                             Err(err) => {
                                 crate::serial_println!(
@@ -183,7 +210,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 );
                                 let _ = crate::cap::space::with_endpoint_mut(
                                     endpoint_cap.object_ref,
-                                    |ep| ep.push_recv(receiver_idx),
+                                    |ep| ep.push_recv(receiver.idx),
                                 );
                                 return u64::MAX;
                             }
@@ -193,16 +220,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         "TRANSFER_COMMIT",
                         endpoint_cap.object_ref,
                         Some(sender_idx),
-                        Some(receiver_idx),
+                        Some(receiver.idx),
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "PENDING_BEFORE_SET",
                         endpoint_cap.object_ref,
                         Some(sender_idx),
-                        Some(receiver_idx),
+                        Some(receiver.idx),
                     );
-                    let stored = scheduler::with_tcb_mut(receiver_idx, |tcb| {
+                    let stored = scheduler::with_tcb_mut(receiver.idx, |tcb| {
                         tcb.set_pending_ipc(PendingIpc {
                             sender_idx,
                             message: delivered_msg,
@@ -213,7 +240,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     if stored.is_none() {
                         crate::serial_println!(
                             "[SYSCALL] SYS_SEND: receiver TCB {} not found",
-                            receiver_idx
+                            receiver.idx
                         );
                         return u64::MAX;
                     }
@@ -222,22 +249,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         "PENDING_AFTER_SET",
                         endpoint_cap.object_ref,
                         Some(sender_idx),
-                        Some(receiver_idx),
+                        Some(receiver.idx),
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECEIVER_BEFORE_WAKE",
                         endpoint_cap.object_ref,
                         Some(sender_idx),
-                        Some(receiver_idx),
+                        Some(receiver.idx),
                     );
-                    scheduler::unblock_thread(receiver_idx);
+                    scheduler::unblock_thread(receiver.idx);
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECEIVER_AFTER_WAKE",
                         endpoint_cap.object_ref,
                         Some(sender_idx),
-                        Some(receiver_idx),
+                        Some(receiver.idx),
                     );
                     0
                 }
@@ -306,24 +333,51 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 };
             });
 
-            let result = match crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
-                ep.receive(receiver_idx)
-            }) {
-                Some(result) => result,
-                None => {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_RECV: invalid endpoint object {}",
-                        endpoint_cap.object_ref
-                    );
-                    return u64::MAX;
-                }
-            };
+            let (result, sender) =
+                match crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                    let result = ep.receive(receiver_idx);
+                    let sender = ep.take_last_received();
+                    (result, sender)
+                }) {
+                    Some(pair) => pair,
+                    None => {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_RECV: invalid endpoint object {}",
+                            endpoint_cap.object_ref
+                        );
+                        return u64::MAX;
+                    }
+                };
 
             match result {
                 ReceiveResult::Received {
                     sender_idx,
                     message,
                 } => {
+                    let Some(sender) = sender else {
+                        crate::serial_println!("[SYSCALL] SYS_RECV: lost popped sender");
+                        return u64::MAX;
+                    };
+                    if sender.idx != sender_idx {
+                        crate::serial_println!("[SYSCALL] SYS_RECV: popped sender index mismatch");
+                        return u64::MAX;
+                    }
+
+                    // T4c.4: revalidate the popped sender before any deposit or
+                    // state write.
+                    let revalidated = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                        tcb.generation == sender.generation
+                            && tcb.state == ThreadState::BlockedOnSend
+                    })
+                    .unwrap_or(false);
+                    if !revalidated {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_RECV: sender slot {} reused before delivery",
+                            sender_idx
+                        );
+                        return u64::MAX;
+                    }
+
                     let (cap_slots, cap_count) =
                         match try_deposit_received_caps(sender_idx, receiver_idx, &message) {
                             Ok(result) => result,
@@ -1202,6 +1256,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
+            // T3: cancel any in-flight blocking IPC before the thread is
+            // suspended. This is safe because no THREADS/CORE_QUEUES lock is
+            // held here (lock order: CAP_SPACE -> THREADS).
+            crate::cap::space::remove_thread_from_ipc_queues(target_idx);
+
             match scheduler::suspend_thread(target_idx) {
                 Ok(()) => 0,
                 Err(err) => {
@@ -1639,7 +1698,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             match crate::cap::space::revoke_cap_in_slot(root.object_ref, frame.rdi) {
-                Ok(()) => 0,
+                Ok(removed_ioport) => {
+                    if removed_ioport {
+                        recompute_ioport_ranges();
+                    }
+                    0
+                }
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_CNODE_REVOKE: {}", err);
                     u64::MAX
@@ -2432,13 +2496,36 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
 
-            let receiver_idx =
+            let receiver =
                 crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| ep.pop_recv())
                     .flatten();
 
-            if let Some(rx_idx) = receiver_idx {
-                let rx_migrating =
-                    scheduler::with_tcb_mut(rx_idx, |tcb| tcb.is_migrating).unwrap_or(false);
+            if let Some(crate::ipc::endpoint::PoppedPeer {
+                idx: rx_idx,
+                generation: rx_gen,
+            }) = receiver
+            {
+                // T4c.2: revalidate the popped receiver before setting reply_thread
+                // or accessing its saved SyscallFrame.
+                let tcb_snapshot = scheduler::with_tcb_mut(rx_idx, |tcb| {
+                    (tcb.is_migrating, tcb.generation, tcb.state)
+                });
+                let revalidated = match tcb_snapshot {
+                    Some((_, g, ThreadState::BlockedOnReceive)) if g == rx_gen => true,
+                    _ => false,
+                };
+                if !revalidated {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_CALL: receiver slot {} reused before reply setup",
+                        rx_idx
+                    );
+                    return u64::MAX;
+                }
+
+                let rx_migrating = match tcb_snapshot {
+                    Some((mig, _, _)) => mig,
+                    None => false,
+                };
                 if rx_migrating {
                     crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
                         ep.push_recv(rx_idx);
@@ -2506,12 +2593,32 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 }
                             };
 
-                        let rx_out_ptr = rx_frame.r14;
-                        if rx_out_ptr != 0 {
-                            match scheduler::with_tcb_mut(rx_idx, |tcb| tcb.vspace_root) {
-                                Some(rx_vspace) if rx_vspace != PhysAddr::ZERO => {
+                        // T5: all peer SyscallFrame writes and the user copy must run
+                        // while we hold the peer's THREADS lock.
+                        let frame_result = scheduler::with_tcb_mut(rx_idx, |tcb| {
+                            if tcb.generation != rx_gen {
+                                return None;
+                            }
+                            if tcb.syscall_frame != rx_frame_addr || tcb.syscall_frame == 0 {
+                                tcb.reply_thread = None;
+                                return Some(false);
+                            }
+                            let rx_frame =
+                                unsafe { &mut *(tcb.syscall_frame as *mut SyscallFrame) };
+                            if rx_frame.rax != SYS_REPLY_RECV {
+                                tcb.reply_thread = None;
+                                return Some(false);
+                            }
+                            let rx_vspace = tcb.vspace_root;
+                            let rx_out_ptr = rx_frame.r14;
+                            if rx_out_ptr != 0 {
+                                if rx_vspace != PhysAddr::ZERO {
                                     if let Err(err) = write_recv_output_to_vspace(
-                                        rx_vspace, rx_out_ptr, sender_tid, &msg, &cap_slots,
+                                        rx_vspace,
+                                        rx_out_ptr,
+                                        sender_tid,
+                                        &msg,
+                                        &cap_slots,
                                         cap_count,
                                     ) {
                                         crate::serial_println!(
@@ -2519,34 +2626,97 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             err
                                         );
                                     }
-                                }
-                                _ => {
+                                } else {
                                     crate::serial_println!(
                                         "[SYSCALL] SYS_CALL copy_to_user failed: receiver has no VSpace"
                                     );
                                 }
                             }
+
+                            rx_frame.rdx = frame.rdx;
+                            rx_frame.rsi = sender_tid;
+                            rx_frame.rdi = endpoint_cap.badge;
+                            rx_frame.rax = frame.rsi;
+
+                            rx_frame.r8 = frame.r8;
+                            rx_frame.r9 = cap_count as u64;
+                            rx_frame.r10 = frame.r10;
+                            if cap_count > 0 {
+                                rx_frame.r12 = cap_slots[0];
+                            } else {
+                                rx_frame.r12 = 0;
+                            }
+                            rx_frame.r13 = frame.r13;
+                            rx_frame.r14 = frame.r14;
+
+                            Some(true)
+                        });
+
+                        match frame_result {
+                            Some(Some(true)) => {
+                                scheduler::unblock_thread(rx_idx);
+                                scheduler::block_current(ThreadState::BlockedOnReceive);
+                                unsafe { core::ptr::read_volatile(&frame.rax) }
+                            }
+                            Some(Some(false)) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_CALL: receiver frame stale before write, requeueing"
+                                );
+                                if crate::cap::space::with_endpoint_mut(
+                                    endpoint_cap.object_ref,
+                                    |ep| ep.push_recv(rx_idx),
+                                )
+                                .is_none()
+                                {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_CALL: failed to requeue receiver"
+                                    );
+                                    return u64::MAX;
+                                }
+                                scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                    tcb.ipc_message = msg.clone();
+                                    tcb.ipc_badge = endpoint_cap.badge;
+                                    tcb.state = ThreadState::BlockedOnSend;
+                                });
+                                if crate::cap::space::with_endpoint_mut(
+                                    endpoint_cap.object_ref,
+                                    |ep| ep.push_send(sender_idx),
+                                )
+                                .is_none()
+                                {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_CALL: failed to requeue sender"
+                                    );
+                                    return u64::MAX;
+                                }
+                                scheduler::block_current(ThreadState::BlockedOnSend);
+                                unsafe { core::ptr::read_volatile(&frame.rax) }
+                            }
+                            _ => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_CALL: receiver slot {} reused before frame write",
+                                    rx_idx
+                                );
+                                scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                    tcb.ipc_message = msg.clone();
+                                    tcb.ipc_badge = endpoint_cap.badge;
+                                    tcb.state = ThreadState::BlockedOnSend;
+                                });
+                                if crate::cap::space::with_endpoint_mut(
+                                    endpoint_cap.object_ref,
+                                    |ep| ep.push_send(sender_idx),
+                                )
+                                .is_none()
+                                {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_CALL: failed to requeue sender"
+                                    );
+                                    return u64::MAX;
+                                }
+                                scheduler::block_current(ThreadState::BlockedOnSend);
+                                unsafe { core::ptr::read_volatile(&frame.rax) }
+                            }
                         }
-
-                        rx_frame.rdx = frame.rdx;
-                        rx_frame.rsi = sender_tid;
-                        rx_frame.rdi = endpoint_cap.badge;
-                        rx_frame.rax = frame.rsi;
-
-                        rx_frame.r8 = frame.r8;
-                        rx_frame.r9 = cap_count as u64;
-                        rx_frame.r10 = frame.r10;
-                        if cap_count > 0 {
-                            rx_frame.r12 = cap_slots[0];
-                        } else {
-                            rx_frame.r12 = 0;
-                        }
-                        rx_frame.r13 = frame.r13;
-                        rx_frame.r14 = frame.r14;
-
-                        scheduler::unblock_thread(rx_idx);
-                        scheduler::block_current(ThreadState::BlockedOnReceive);
-                        unsafe { core::ptr::read_volatile(&frame.rax) }
                     } else {
                         crate::serial_println!(
                             "[SYSCALL] SYS_CALL: stale receiver frame rx={} rax={:#x} rip={:#x} rsp={:#x}",
@@ -2555,6 +2725,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             rx_frame.user_rip,
                             rx_frame.user_rsp
                         );
+                        // T4d: requeue the popped receiver before requeuing the sender.
+                        scheduler::with_tcb_mut(rx_idx, |tcb| {
+                            tcb.reply_thread = None;
+                        });
+                        let _ =
+                            crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                                ep.push_recv(rx_idx)
+                            });
                         scheduler::with_tcb_mut(sender_idx, |tcb| {
                             tcb.ipc_message = msg.clone();
                             tcb.ipc_badge = endpoint_cap.badge;
@@ -2576,6 +2754,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         "[SYSCALL] SYS_CALL: receiver {} has no saved syscall frame",
                         rx_idx
                     );
+                    // T4d: requeue the popped receiver before requeuing the sender.
+                    scheduler::with_tcb_mut(rx_idx, |tcb| {
+                        tcb.reply_thread = None;
+                    });
+                    let _ = crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                        ep.push_recv(rx_idx)
+                    });
                     scheduler::with_tcb_mut(sender_idx, |tcb| {
                         tcb.ipc_message = msg.clone();
                         tcb.ipc_badge = endpoint_cap.badge;
@@ -2649,8 +2834,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             });
 
             let extra_words = frame.r10 as usize;
-            if extra_words > 7 {
-                crate::serial_println!("[SYSCALL] SYS_REPLY_RECV: extra_words must be <= 7");
+            if extra_words > 0 {
+                crate::serial_println!("[SYSCALL] SYS_REPLY_RECV: reply extra words unsupported");
                 return u64::MAX;
             }
 
@@ -2697,8 +2882,34 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 scheduler::with_tcb_mut(server_idx, |tcb| tcb.reply_thread.take()).flatten();
 
             if let Some(tx_idx) = reply_idx {
-                let tx_migrating =
-                    scheduler::with_tcb_mut(tx_idx, |tcb| tcb.is_migrating).unwrap_or(false);
+                // T4c.3: revalidate the reply target before any deposit or
+                // frame access. `reply_thread == Some(server_idx)` proves the
+                // client is still waiting for this server; `generation` is
+                // captured now and re-checked before the frame is touched.
+                let (tx_migrating, tx_gen, tx_ok) = match scheduler::with_tcb_mut(tx_idx, |tcb| {
+                    if tcb.state == ThreadState::BlockedOnReceive
+                        && tcb.reply_thread == Some(server_idx)
+                    {
+                        Some((tcb.is_migrating, tcb.generation))
+                    } else {
+                        None
+                    }
+                }) {
+                    Some(Some((m, g))) => (m, g, true),
+                    _ => (false, 0, false),
+                };
+
+                if !tx_ok {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_REPLY_RECV: reply target {} not waiting for server",
+                        tx_idx
+                    );
+                    scheduler::with_tcb_mut(server_idx, |tcb| {
+                        tcb.reply_thread = Some(tx_idx);
+                    });
+                    return u64::MAX;
+                }
+
                 if tx_migrating {
                     scheduler::with_tcb_mut(server_idx, |tcb| {
                         tcb.reply_thread = Some(tx_idx);
@@ -2707,128 +2918,220 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return unsafe { core::ptr::read_volatile(&frame.rax) };
                 }
 
-                let is_blocked = scheduler::with_tcb_mut(tx_idx, |tcb| {
-                    tcb.state == ThreadState::BlockedOnReceive
+                let tx_frame_addr = scheduler::with_tcb_mut(tx_idx, |tcb| {
+                    if tcb.generation == tx_gen && tcb.state == ThreadState::BlockedOnReceive {
+                        tcb.syscall_frame
+                    } else {
+                        0
+                    }
                 })
-                .unwrap_or(false);
+                .unwrap_or(0);
 
-                if is_blocked {
+                if tx_frame_addr != 0 {
                     let tx_frame_addr =
                         scheduler::with_tcb_mut(tx_idx, |tcb| tcb.syscall_frame).unwrap_or(0);
                     if tx_frame_addr != 0 {
-                        let tx_frame = unsafe { &mut *(tx_frame_addr as *mut SyscallFrame) };
-                        let (cap_slots, cap_count) = match try_deposit_received_caps(
-                            current_idx.unwrap(),
-                            tx_idx,
-                            &msg,
-                        ) {
-                            Ok(result) => result,
-                            Err(err) => {
-                                crate::serial_println!(
-                                    "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
-                                    err
-                                );
-                                scheduler::with_tcb_mut(server_idx, |tcb| {
-                                    tcb.reply_thread = Some(tx_idx)
-                                });
-                                return u64::MAX;
+                        let (cap_slots, cap_count) =
+                            match try_deposit_received_caps(current_idx.unwrap(), tx_idx, &msg) {
+                                Ok(result) => result,
+                                Err(err) => {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
+                                        err
+                                    );
+                                    scheduler::with_tcb_mut(server_idx, |tcb| {
+                                        tcb.reply_thread = Some(tx_idx)
+                                    });
+                                    return u64::MAX;
+                                }
+                            };
+
+                        // T5: the peer SyscallFrame writes and user copy must run while
+                        // we hold the peer's THREADS lock. `try_deposit` is already done;
+                        // re-verify the slot before touching the frame.
+                        let frame_result = scheduler::with_tcb_mut(tx_idx, |tcb| {
+                            if tcb.generation != tx_gen {
+                                return None;
                             }
-                        };
-                        if tx_frame.rax != SYS_CALL {
-                            let tx_out_ptr = tx_frame.rsi;
-                            if tx_out_ptr != 0 {
-                                match scheduler::with_tcb_mut(tx_idx, |tcb| tcb.vspace_root) {
-                                    Some(tx_vspace) if tx_vspace != PhysAddr::ZERO => {
+                            if tcb.syscall_frame != tx_frame_addr || tcb.syscall_frame == 0 {
+                                return Some(false);
+                            }
+                            let tx_frame =
+                                unsafe { &mut *(tcb.syscall_frame as *mut SyscallFrame) };
+                            let tx_vspace = tcb.vspace_root;
+                            if tx_frame.rax != SYS_CALL {
+                                let tx_out_ptr = tx_frame.rsi;
+                                if tx_out_ptr != 0 {
+                                    if tx_vspace != PhysAddr::ZERO {
                                         if let Err(err) = write_recv_output_to_vspace(
-                                            tx_vspace, tx_out_ptr, 0, &msg, &cap_slots, cap_count,
+                                            tx_vspace,
+                                            tx_out_ptr,
+                                            0,
+                                            &msg,
+                                            &cap_slots,
+                                            cap_count,
                                         ) {
                                             crate::serial_println!(
                                                 "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
                                                 err
                                             );
                                         }
-                                    }
-                                    _ => {
+                                    } else {
                                         crate::serial_println!(
                                             "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: target has no VSpace"
                                         );
                                     }
                                 }
-                            }
-                            tx_frame.r9 = frame.r9;
-                            tx_frame.r12 = frame.r12;
-                        } else {
-                            tx_frame.r9 = cap_count as u64;
-                            if cap_count > 0 {
-                                tx_frame.r12 = cap_slots[0];
+                                tx_frame.r9 = frame.r9;
+                                tx_frame.r12 = frame.r12;
                             } else {
-                                tx_frame.r12 = 0;
+                                tx_frame.r9 = cap_count as u64;
+                                if cap_count > 0 {
+                                    tx_frame.r12 = cap_slots[0];
+                                } else {
+                                    tx_frame.r12 = 0;
+                                }
                             }
-                        }
 
-                        tx_frame.rdx = frame.rdx;
-                        tx_frame.rax = frame.rsi;
-                        tx_frame.r8 = frame.r8;
-                        tx_frame.r10 = frame.r10;
-                        tx_frame.r13 = frame.r13;
-                        tx_frame.r14 = frame.r14;
+                            tx_frame.rdx = frame.rdx;
+                            tx_frame.rax = frame.rsi;
+                            tx_frame.r8 = frame.r8;
+                            tx_frame.r10 = frame.r10;
+                            tx_frame.r13 = frame.r13;
+                            tx_frame.r14 = frame.r14;
+
+                            Some(true)
+                        });
+
+                        if !frame_result.flatten().unwrap_or(false) {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_REPLY_RECV: reply target {} reused before frame write",
+                                tx_idx
+                            );
+                            scheduler::with_tcb_mut(server_idx, |tcb| {
+                                tcb.reply_thread = Some(tx_idx)
+                            });
+                            return u64::MAX;
+                        }
                     }
 
-                    let next_client_idx =
+                    let next_client =
                         crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
                             ep.pop_send()
                         })
                         .flatten();
 
-                    if let Some(next_idx) = next_client_idx {
-                        let next_frame_addr =
-                            scheduler::with_tcb_mut(next_idx, |tcb| tcb.syscall_frame).unwrap_or(0);
-                        let next_tid =
-                            scheduler::with_tcb_mut(next_idx, |tcb| tcb.tid).unwrap_or(0);
+                    // T4c.3: revalidate the popped next client before touching it.
+                    // If it is no longer the same TCB or not still BlockedOnSend,
+                    // drop it and continue as if no next client were waiting.
+                    let next_client = next_client.filter(|peer| {
+                        scheduler::with_tcb_mut(peer.idx, |tcb| {
+                            tcb.generation == peer.generation
+                                && tcb.state == ThreadState::BlockedOnSend
+                        })
+                        .unwrap_or(false)
+                    });
 
-                        if next_frame_addr != 0 {
-                            let next_frame =
-                                unsafe { &mut *(next_frame_addr as *mut SyscallFrame) };
-                            let msg = MessageRegisters::one_word(next_frame.rdx, next_frame.rsi);
-                            let (cap_slots, cap_count) = ([0; 3], 0);
-
-                            let rx_out_ptr = frame.r14;
-                            if rx_out_ptr != 0 {
-                                if let Err(err) = write_recv_output(
-                                    rx_out_ptr, next_tid, &msg, &cap_slots, cap_count,
-                                ) {
-                                    crate::serial_println!(
-                                        "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
-                                        err
-                                    );
-                                }
+                    if let Some(crate::ipc::endpoint::PoppedPeer {
+                        idx: next_idx,
+                        generation: next_gen,
+                    }) = next_client
+                    {
+                        // T9: read the popped client's queued message under its
+                        // THREADS lock, then deposit and deliver it like any other
+                        // received message.
+                        let next_data = scheduler::with_tcb_mut(next_idx, |tcb| {
+                            if tcb.generation != next_gen {
+                                return None;
                             }
-
-                            frame.rdx = next_frame.rdx;
-                            frame.rsi = next_tid;
-                            frame.rdi = endpoint_cap.badge;
-                            frame.rax = next_frame.rsi;
-
-                            frame.r8 = next_frame.r8;
-                            frame.r9 = cap_count as u64;
-                            frame.r10 = next_frame.r10;
-                            if cap_count > 0 {
-                                frame.r12 = cap_slots[0];
+                            let is_syscall = if tcb.syscall_frame != 0 {
+                                let f =
+                                    unsafe { &*(tcb.syscall_frame as *const SyscallFrame) };
+                                f.rax == SYS_CALL
                             } else {
-                                frame.r12 = 0;
-                            }
-                            frame.r13 = next_frame.r13;
-                            frame.r14 = next_frame.r14;
-                        }
+                                false
+                            };
+                            Some((
+                                tcb.tid,
+                                MessageRegisters {
+                                    info: tcb.ipc_message.info,
+                                    words: tcb.ipc_message.words,
+                                    badge: tcb.ipc_message.badge,
+                                    cap_transfer: [
+                                        tcb.ipc_message.cap_transfer[0].clone(),
+                                        tcb.ipc_message.cap_transfer[1].clone(),
+                                        tcb.ipc_message.cap_transfer[2].clone(),
+                                    ],
+                                },
+                                is_syscall,
+                            ))
+                        })
+                        .flatten();
 
-                        scheduler::with_tcb_mut(server_idx, |tcb| {
-                            tcb.reply_thread = Some(next_idx)
-                        });
-                        scheduler::with_tcb_mut(next_idx, |tcb| {
-                            tcb.state = ThreadState::BlockedOnReceive
-                        });
-                        scheduler::unblock_thread(tx_idx);
-                        frame.rsi
+                        match next_data {
+                            Some((next_tid, msg, is_syscall)) => {
+                                let (cap_slots, cap_count) =
+                                    match try_deposit_received_caps(next_idx, server_idx, &msg) {
+                                        Ok(result) => result,
+                                        Err(err) => {
+                                            crate::serial_println!(
+                                                "[SYSCALL] SYS_REPLY_RECV: chained cap deposit rejected: {}",
+                                                err
+                                            );
+                                            let _ = crate::cap::space::with_endpoint_mut(
+                                                endpoint_cap.object_ref,
+                                                |ep| ep.push_send(next_idx),
+                                            );
+                                            scheduler::unblock_thread(tx_idx);
+                                            return u64::MAX;
+                                        }
+                                    };
+
+                                let rx_out_ptr = frame.r14;
+                                if rx_out_ptr != 0 {
+                                    if let Err(err) = write_recv_output(
+                                        rx_out_ptr, next_tid, &msg, &cap_slots, cap_count,
+                                    ) {
+                                        crate::serial_println!(
+                                            "[SYSCALL] SYS_REPLY_RECV chained copy_to_user failed: {}",
+                                            err
+                                        );
+                                    }
+                                }
+
+                                frame.rdx = msg.info.label;
+                                frame.rsi = next_tid;
+                                frame.rdi = msg.badge;
+                                frame.r8 = if msg.info.length > 1 { 1 } else { 0 };
+                                frame.r9 = cap_count as u64;
+                                if cap_count > 0 {
+                                    frame.r12 = cap_slots[0];
+                                } else {
+                                    frame.r12 = 0;
+                                }
+
+                                if is_syscall {
+                                    scheduler::with_tcb_mut(server_idx, |tcb| {
+                                        tcb.reply_thread = Some(next_idx)
+                                    });
+                                    scheduler::with_tcb_mut(next_idx, |tcb| {
+                                        tcb.state = ThreadState::BlockedOnReceive
+                                    });
+                                } else {
+                                    scheduler::unblock_thread(next_idx);
+                                }
+                                scheduler::unblock_thread(tx_idx);
+                                msg.words[0]
+                            }
+                            None => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: chained client {} has no frame; dropping chain",
+                                    next_idx
+                                );
+                                scheduler::unblock_thread(tx_idx);
+                                u64::MAX
+                            }
+                        }
                     } else {
                         scheduler::with_tcb_mut(server_idx, |tcb| {
                             tcb.state = ThreadState::BlockedOnReceive;
@@ -2976,22 +3279,21 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         sender_idx,
                         message,
                     }) => {
-                        let (cap_slots, cap_count) = match try_deposit_received_caps(
-                            sender_idx, server_idx, &message,
-                        ) {
-                            Ok(result) => result,
-                            Err(err) => {
-                                crate::serial_println!(
+                        let (cap_slots, cap_count) =
+                            match try_deposit_received_caps(sender_idx, server_idx, &message) {
+                                Ok(result) => result,
+                                Err(err) => {
+                                    crate::serial_println!(
                                     "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
                                     err
                                 );
-                                let _ = crate::cap::space::with_endpoint_mut(
-                                    endpoint_cap.object_ref,
-                                    |ep| ep.push_send(sender_idx),
-                                );
-                                return u64::MAX;
-                            }
-                        };
+                                    let _ = crate::cap::space::with_endpoint_mut(
+                                        endpoint_cap.object_ref,
+                                        |ep| ep.push_send(sender_idx),
+                                    );
+                                    return u64::MAX;
+                                }
+                            };
                         let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
                             let f_addr = tcb.syscall_frame;
                             if f_addr != 0 {
@@ -3161,18 +3463,41 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
         }
         SYS_SET_AFFINITY => {
-            let target_tid = frame.rdi;
-            let affinity_mask = frame.rsi;
-            let target_idx = match scheduler::thread_idx_by_tid(target_tid) {
-                Some(idx) => idx,
-                None => {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_SET_AFFINITY: Target thread not found for TID {}",
-                        target_tid
-                    );
+            // T7: require a Write-right TCB capability to the target thread.
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_SET_AFFINITY: {}", err);
                     return u64::MAX;
                 }
             };
+            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(idx) => idx,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_SET_AFFINITY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_ref,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_SET_AFFINITY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_root = match thread_cspace_root_id(target_idx) {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_SET_AFFINITY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if let Err(err) = ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap) {
+                crate::serial_println!("[SYSCALL] SYS_SET_AFFINITY: {}", err);
+                return u64::MAX;
+            }
+
+            let affinity_mask = frame.rsi;
             match scheduler::set_affinity(target_idx, affinity_mask) {
                 Ok(()) => 0,
                 Err(err) => {
@@ -3182,6 +3507,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
         }
         SYS_VSPACE_MAP_ANON => {
+            #[cfg(feature = "vspace-map-anon")]
+            {
             // RDI = user virtual address
             // RSI = size in bytes (must be page aligned)
             // RDX = map flags (e.g. FRAME_MAP_WRITE)
@@ -3243,7 +3570,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             }
-            0
+                0
+            }
+            #[cfg(not(feature = "vspace-map-anon"))]
+            {
+                crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: feature disabled");
+                u64::MAX
+            }
         }
         #[cfg(feature = "virtio")]
         SYS_VIRTIO_SETUP_QUEUE => {
@@ -3467,16 +3800,57 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             if entry.authority.authorize(vaddr, len, perms).is_err() {
                 return u64::MAX;
             }
-            // Translate vaddr in caller's address space
+            // T6: validate alignment, translate every page in the caller's VSpace,
+            // and reject if the physical backing is not a contiguous, mapped range.
+            if vaddr % PAGE_SIZE != 0 || len == 0 || len % PAGE_SIZE != 0 {
+                crate::serial_println!(
+                    "[SYSCALL] DMA_MAP: vaddr {:#x} or len {:#x} not page-aligned",
+                    vaddr,
+                    len
+                );
+                return u64::MAX;
+            }
             let vspace_root = match current_vspace_root() {
                 Ok(r) => r,
                 Err(_) => return u64::MAX,
             };
             let vmm = PageTableManager::new_for_process(vspace_root);
-            let phys = match vmm.translate(VirtAddr::new(vaddr)) {
+            let mut first_phys: Option<u64> = None;
+            let mut next_phys: Option<u64> = None;
+            let mut offset = 0u64;
+            while offset < len {
+                let va = VirtAddr::new(vaddr + offset);
+                let pa = match vmm.translate(va) {
+                    Some(p) => p.as_u64(),
+                    None => {
+                        crate::serial_println!(
+                            "[SYSCALL] DMA_MAP: unmapped virtual page at {:#x}",
+                            va.as_u64()
+                        );
+                        return u64::MAX;
+                    }
+                };
+                if offset == 0 {
+                    first_phys = Some(pa);
+                    next_phys = pa.checked_add(PAGE_SIZE);
+                } else if Some(pa) != next_phys {
+                    crate::serial_println!(
+                        "[SYSCALL] DMA_MAP: non-contiguous physical backing at offset {:#x} (got {:#x}, expected {:#x})",
+                        offset,
+                        pa,
+                        next_phys.unwrap_or(0)
+                    );
+                    return u64::MAX;
+                } else {
+                    next_phys = pa.checked_add(PAGE_SIZE);
+                }
+                offset += PAGE_SIZE;
+            }
+            let first_phys = match first_phys {
                 Some(p) => p,
                 None => return u64::MAX,
             };
+            let phys = PhysAddr::new(first_phys);
             let iommu_perms = crate::iommu::DmaPerms {
                 read: perms.read,
                 write: perms.write,
@@ -3574,6 +3948,65 @@ fn idx_of(handle: u64) -> u64 {
     handle
 }
 
+/// T8b: after an IoPort capability is revoked, recompute the allowed I/O
+/// port ranges for every thread whose CSpace root was affected. The
+/// three-phase sweep keeps the lock order: THREADS -> CAP_SPACE -> THREADS.
+fn recompute_ioport_ranges() {
+    // Phase 1: under THREADS locks only, collect the cspace root of every
+    // occupied thread slot.
+    let mut thread_roots = [(0usize, 0u64); scheduler::MAX_THREADS];
+    let mut thread_count = 0;
+    for idx in 0..scheduler::MAX_THREADS {
+        if let Some(root_id) =
+            scheduler::with_tcb_mut(idx, |tcb| tcb.cspace_root.as_ref().map(|cap| cap.object_ref))
+                .flatten()
+        {
+            thread_roots[thread_count] = (idx, root_id);
+            thread_count += 1;
+        }
+    }
+    if thread_count == 0 {
+        return;
+    }
+
+    // Phase 2: under CAP_SPACE only, compute the remaining IoPort ranges for
+    // each distinct cspace root.
+    let mut distinct = [(0u64, [(0u16, 0u16); 4]); scheduler::MAX_THREADS];
+    let mut distinct_count = 0;
+    {
+        let space = crate::cap::space::CAP_SPACE.lock();
+        for i in 0..thread_count {
+            let root = thread_roots[i].1;
+            let mut found = false;
+            for j in 0..distinct_count {
+                if distinct[j].0 == root {
+                    found = true;
+                    break;
+                }
+            }
+            if !found {
+                distinct[distinct_count].0 = root;
+                distinct[distinct_count].1 = space.ioport_ranges_for_root(root);
+                distinct_count += 1;
+            }
+        }
+    }
+
+    // Phase 3: under THREADS locks only, rewrite allowed_io_ranges for each
+    // thread whose root lost or changed caps.
+    for i in 0..thread_count {
+        let (idx, root) = thread_roots[i];
+        let mut ranges = [(0, 0); 4];
+        for j in 0..distinct_count {
+            if distinct[j].0 == root {
+                ranges = distinct[j].1;
+                break;
+            }
+        }
+        let _ = scheduler::with_tcb_mut(idx, |tcb| tcb.allowed_io_ranges = ranges);
+    }
+}
+
 /// G3 DMA map: strict error propagation + window recording for the brokered
 /// domain. Returns the IOVA on success (identity-VA contract).
 #[cfg(all(feature = "virtio", feature = "iommu-program"))]
@@ -3584,7 +4017,7 @@ fn dma_map_and_record(
     len: u64,
     perms: crate::iommu::DmaPerms,
 ) -> u64 {
-    use crate::virtio::handoff::{DmaWindow, record_window};
+    use crate::virtio::handoff::{record_window, DmaWindow};
     let domain = match crate::virtio::handoff::with_entry(handle, |e| e.iommu_domain) {
         Some(Some(d)) => d,
         _ => return u64::MAX,
