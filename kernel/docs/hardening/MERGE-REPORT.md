@@ -220,3 +220,42 @@ above.
 Next hypervisor pass (scoped): svm.rs full exit surface (NPF, exitintinfo
 injection), EPT/NPT setup + huge-page split paths, and the vmexit asm
 stub frame handling.
+
+---
+
+## Hypervisor audit — second pass: SVM exits, stubs, EPT/NPT (2026-09-03)
+
+Scope: the three areas left open by the first pass.
+
+**Verdict: CLEAN — no defects found.**
+
+- **SVM exit surface**: same discipline as VMX, stricter in places. The
+  smoke loop verifies every exit RIP against the exact expected
+  instruction address; `SvmIoioExit::decode` validates size codes and
+  rejects string/REP; the Linux MSR path is fully emulated state with a
+  fail-closed unsupported-MSR stop; Linux NPF is ALWAYS terminal (the
+  `npt.translate` call is diagnostic only); RIP advance uses validated
+  nRIP with no byte-length fallback (`nrip == 0 || nrip == rip` rejected).
+  The HLT path's eventinj injection targets the guest itself with
+  u8-bounded vectors from emulated PIC state — correct virtual-PIC
+  behaviour, not a host surface.
+- **Asm stubs**: both verified at source level. `vmexit_stub` (VMX) is in
+  lock-step with `VmExitFrame` (struct declares r15 FIRST because the last
+  push lands lowest — now documented as an invariant); the Stop path
+  resets rsp to the saved launcher stack and VMRESUME failure is
+  fail-closed. `svm_vmrun_stub` performs the correct
+  VMSAVE(host)/VMLOAD(guest)/VMRUN/VMSAVE(guest)/VMLOAD(host)/STGI dance
+  with manual `[rsp+N]` slot arithmetic that is internally consistent —
+  now documented as an invariant so future edits keep the 9-push block
+  and the post-exit `push rdi` rebase in sync.
+- **EPT/NPT setup**: guest physical addresses flow only from the
+  validated Linux layout (range + overlap validation), never from the
+  running guest; track A's checked arithmetic covers the table walks.
+
+Notes (no defects): the stubs' manual offset arithmetic is the one
+brittle spot — both now carry invariant comments (the only code change
+of this pass, comment-only).
+
+Hypervisor audit status: both backends' guest->host surfaces are clean.
+Remaining unaudited hypervisor area: the launch/configure paths for guest
+segment/descriptor state (setup-time, host-authored) — low priority.

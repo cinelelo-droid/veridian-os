@@ -3271,6 +3271,10 @@ fn record_exit_advance_failure(active_guest: GuestKind) {
 
 #[unsafe(naked)]
 pub unsafe extern "C" fn vmexit_stub() {
+    // INVARIANT: the push block below must stay in lock-step with the
+    // VmExitFrame field order — the LAST push (r15) lands at the lowest
+    // address, so the struct declares r15 first. The handler receives the
+    // block as `rdi = rsp`.
     core::arch::naked_asm!(
         "push rax",
         "push rbx",

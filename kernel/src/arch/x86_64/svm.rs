@@ -3587,6 +3587,11 @@ fn write_vm_hsave_pa(phys: u64) -> Result<u64, SvmError> {
 /// VM_HSAVE_PA during explicit SVM init.
 unsafe fn svm_vmrun_stub(vmcb_pa: u64, host_save_pa: u64, frame: *mut SvmExitFrame) -> u64 {
     let status: u64;
+    // INVARIANT: the manual slot arithmetic below reads the 9-push block
+    // as [rsp]=rdx(host_save_pa), [rsp+8]=rsi(frame), [rsp+16]=rdi(vmcb_pa)
+    // — VMSAVE host from [rsp], VMLOAD/VMRUN/VMSAVE guest with [rsp+16],
+    // VMLOAD host from [rsp] again after the exit. Keep the push order and
+    // the post-exit `push rdi` rebase in sync with these offsets.
     unsafe {
         asm!(
             "push rbx",
