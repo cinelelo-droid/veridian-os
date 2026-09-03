@@ -2627,6 +2627,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             rx_frame.user_rip,
                             rx_frame.user_rsp
                         );
+                        // T4d: requeue the popped receiver before requeuing the sender.
+                        scheduler::with_tcb_mut(rx_idx, |tcb| {
+                            tcb.reply_thread = None;
+                        });
+                        let _ =
+                            crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                                ep.push_recv(rx_idx)
+                            });
                         scheduler::with_tcb_mut(sender_idx, |tcb| {
                             tcb.ipc_message = msg.clone();
                             tcb.ipc_badge = endpoint_cap.badge;
@@ -2648,6 +2656,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         "[SYSCALL] SYS_CALL: receiver {} has no saved syscall frame",
                         rx_idx
                     );
+                    // T4d: requeue the popped receiver before requeuing the sender.
+                    scheduler::with_tcb_mut(rx_idx, |tcb| {
+                        tcb.reply_thread = None;
+                    });
+                    let _ = crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                        ep.push_recv(rx_idx)
+                    });
                     scheduler::with_tcb_mut(sender_idx, |tcb| {
                         tcb.ipc_message = msg.clone();
                         tcb.ipc_badge = endpoint_cap.badge;
