@@ -1,0 +1,133 @@
+# PLAN-PHASE7.md — Continuation: memory lifecycle, Phase-6 completion, IPC robustness, first driver domain
+
+Planner: architect-of-record (solo) · Base: `8128bb3` (`hoplite/dreros-c9da3b78`, = hardening-integration + solo audit phase)
+Status: RATIFIED by author · Convention: every step lands with its own commit, gate, and evidence artifact; no step starts before its predecessor's exit gate.
+
+## 0. Baseline and state ledger
+
+| Item | Value | Evidence |
+|---|---|---|
+| Base commit | `8128bb3cb228a44839bcde5b1266cf3818a8fc7b` | 13 solo commits over hardening-integration `d77a604` |
+| Audit engagement | kernel-core (syscall/IPC, revocation, TLB, bootstrap), service layer (ABI/rights/registry), hypervisor (VMX+SVM exits, stubs, EPT/NPT) — all CLEAN or fixed | MERGE-REPORT.md solo sections; FINDINGS-B |
+| Gates at base | builds ×4 profiles, clippy ×2, host 920/0/19/4 (canonical 4 PMM skips, `RUST_MIN_STACK=16777216`), boot smokes with full payload function | kernel/logs/solo-integration/*.cmd.txt |
+| Toolchain | pinned `nightly-2026-09-02` | rust-toolchain.toml |
+| MAP_ANON | eliminated from canonical payloads (memory grants); feature dev-only | ADR-0005 + memgrant2-boot |
+
+**Known-open ledger** (each verified, none invented):
+1. G2 page-ownership API: 4 REAL PMM reservation defects — conservation violated; adjacent/overlapping union bug; fixed cap of 32 drops labels; unaligned clamping. Blocks Phase-6 S3. (phase2_tests::pmm_reservation, currently skipped by name.)
+2. No teardown exists anywhere in-tree (verified: no unmap_all/destroy_vspace/reclaim path) — VSpaces, CSpaces, and process memory are permanent; loader grants are permanent by design comment.
+3. IPC timeouts + priority inheritance — explicit threat-model gap ("timeouts e PI").
+4. Slot-constants centralization into veridian-shared (ADR-0005 follow-up).
+5. Loader worker-provisioning gated on safetensors presence (brittle implicit agent-kind test).
+6. I.3B entry gate REJECTED on a pre-R2 baseline; R2 is now implemented — re-review due.
+7. T1 multi-AP storm verdict — KVM-only (TCG lacks invtsc; three chains verified fail-safe).
+8. Hypervisor launch/configure guest-descriptor audit — one low-priority pass remaining.
+
+## Principles (carried from the audit engagement; not negotiable per step)
+
+1. Evidence-first: kernel-side steps end with a gate run AND a QEMU boot artifact.
+2. Fail-closed; no panic on syscall-reachable paths (TLB-1 rule).
+3. Least-privilege by default; authority only by explicit, revocable grant (ADR-0005).
+4. No ABI/wire change without a policy note in `shared` (pre-R0.12 discipline).
+5. Lock order is law: CAP_SPACE→CDT; CAP_SPACE→THREADS; never hold THREADS/CORE_QUEUES across VMM edits (TLB-2 rule).
+6. Reclaim strictly after acknowledged TLB shootdown (R0.1D).
+
+## Track A — Memory & process lifecycle (the architectural frontier)
+
+**A0 — PMM page-ownership API (G2). Unblocks Phase-6 S3.**
+What: replace region-clip-only reservation logic with per-frame ownership
+(frame → owning claim: kernel / reservation / free), making reservations
+exact, conservation assertable, and the cap-32 label drop impossible.
+Exit gate: the four pmm_reservation tests green WITHOUT --skip flags;
+full host suite 913+/0/0-crashed; default boot smoke unchanged.
+
+**A1 — VSpace teardown.**
+What: `destroy_vspace(root)`: full PML4 walk, batched unmaps with
+acknowledged shootdowns (R0.1D), leaf frames + intermediate table frames
+returned to the PMM, CREATED_VSPACES entry released; loader-granted child
+frames reclaimed through the frame registry.
+Exit gate: bringup test — create vspace, map N frames, destroy, assert PMM
+free-count conservation (N + tables returned); QEMU boot.
+
+**A2 — CSpace teardown.**
+What: revoke-all + free CNodes/untypeds/endpoints/notifications/TCB
+objects from their registries (bounded loops, CAP_SPACE held per phase).
+Exit gate: bringup test with registry-count conservation (objects_in ==
+objects_out after destroy).
+
+**A3 — Process exit.**
+What: SYS_PROCESS_EXIT (self) — suspend/delete own threads, destroy own
+CSpace, destroy own VSpace, reclaim granted frames; loader/registry
+service deregistration path.
+Exit gate: spawn → run → exit cycle in QEMU with PMM/CDT/registry counts
+returning to pre-spawn values; boot smoke marker.
+
+## Track B — Phase 6 completion (component wiring, as ratified 2026-09-02)
+
+Agent-C's S3–S7 on the integrated line, with both architect corrections
+standing: default binary keeps cfg-split identity (zero new symbols
+without `component-manifest`); the WS4-CANON-1 23/23 QEMU gate is
+mandatory — no waiver, STOP-and-report if QEMU is absent.
+S3 unblocks after A0. consumer.rs must actually call the existing
+validators (rights subset, component count, hash match) before any boot
+set is produced.
+
+## Track C — IPC robustness (threat-model gap: "timeouts e PI")
+
+**C1 — Bounded IPC timeouts** (SEND/CALL/RECV/REPLY_RECV): deadline →
+fail-closed typed-error wake (no ambiguous success); preserve the
+one-shot sender-error semantics already in place.
+**C2 — Priority inheritance: DESIGN DOC FIRST** (interaction with
+SchedContext budgets and the 4-queue topology); implementation only after
+ratification.
+**C3 — Copyout-after-commit policy**: define and test the recovery (or
+explicit loss contract) when write_recv_output fails after cap deposit.
+
+## Track D — First driver domain (R0.8 direction): storage
+
+**D1 — virtio-blk end-to-end on real blocks**: broker device grant (exists)
+→ queue setup + T6-hardened DMA windows (exist) → REAL block requests
+against a QEMU disk image (today only the roundtrip fixture) →
+veridian-vfs-core block backend + mount (client/fd_table/transport exist).
+Exit gate: a userspace process reads a file from a virtio-blk-backed VFS
+mount in QEMU.
+
+## Track E — Platform / virtualization (per RING0_ROADMAP)
+
+**E1 — I.3B entry-gate re-review** on the R2 baseline (the rejection
+predates R2): re-run the I.3A-F matrix + regression gates; decide
+start/hold with evidence. **E2 — R0.5 common-virtualization ABI: design
+doc only** (VM/vCPU/memory unified across VMX/SVM). **E3 — hypervisor
+launch/configure descriptor-state audit** (last low-priority pass).
+
+## Track F — Consolidation (continuous)
+
+F1 slot-constants → veridian-shared; F2 loader agent-kind parameter
+(replaces safetensors-presence gating); F3 gate-definitions doc
+(canonical commands incl. `RUST_MIN_STACK` amendment + pinned toolchain;
+T1 storm KVM run); F4 ADR hygiene (ADR-0006 memory-grant, ADR-0007 gate
+amendments — consolidate MERGE-REPORT decisions into
+docs/ring0/decisions/); F5 threat-model refresh (verified boundaries in,
+remaining gaps updated).
+
+## Sequencing
+
+```
+7.0  A0  (G2 PMM page-ownership)          ← FIRST; unblocks Phase 6
+7.1  B   (Phase-6 S3–S7)
+7.2  A1+A2 (vspace/cspace teardown)
+7.3  A3  (process exit)
+7.4  C1+C3 (IPC timeouts + copyout policy)
+7.5  D1  (storage end-to-end)
+7.6  E1  (I.3B re-review) + E2 doc
+F    runs continuously, folded into each step's commit where adjacent
+```
+
+## Forbidden before the corresponding exits
+
+- No ABI/wire changes outside a policy note in `shared` (pre-R0.12).
+- No Tier-1 security claims; no passthrough or active-IOMMU expansion
+  without the R0.6/R0.7 gates.
+- No PI implementation before C2's design ratification.
+- No weakening of any existing test; the four PMM skips are removed by
+  A0's fix, never by editing the tests.
