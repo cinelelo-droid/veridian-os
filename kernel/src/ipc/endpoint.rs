@@ -12,6 +12,7 @@ use crate::sched::tcb::ThreadState;
 
 /// Popped peer descriptor carrying the slot index and the generation that was
 /// current at the moment the peer was removed from the queue.
+#[derive(Debug, Clone, Copy)]
 pub struct PoppedPeer {
     pub idx: usize,
     pub generation: u64,
@@ -23,6 +24,9 @@ pub struct IpcEndpoint {
     send_tail: Option<usize>,
     recv_head: Option<usize>,
     recv_tail: Option<usize>,
+    /// Last peer popped by `send()`. Consumed by `take_last_delivered()` so
+    /// callers (e.g. `SYS_SEND`) can revalidate the slot before touching it.
+    last_delivered: Option<PoppedPeer>,
 }
 
 impl IpcEndpoint {
@@ -33,6 +37,7 @@ impl IpcEndpoint {
             send_tail: None,
             recv_head: None,
             recv_tail: None,
+            last_delivered: None,
         }
     }
 
@@ -400,16 +405,21 @@ impl IpcEndpoint {
     ///
     /// If a receiver is already waiting, deliver immediately and unblock it.
     /// Otherwise, queue the sender and block it.
+    /// Consume the last peer popped by `send()`. Returns `None` if the last
+    /// call did not match a receiver.
+    pub fn take_last_delivered(&mut self) -> Option<PoppedPeer> {
+        self.last_delivered.take()
+    }
+
     pub fn send(&mut self, sender_idx: usize, msg: MessageRegisters, badge: u64) -> SendResult {
-        if let Some(PoppedPeer {
-            idx: receiver_idx, ..
-        }) = self.pop_recv()
-        {
+        self.last_delivered = None;
+        if let Some(receiver) = self.pop_recv() {
             // Receiver is waiting — deliver directly
             let mut delivered_msg = msg;
             delivered_msg.badge = badge;
+            self.last_delivered = Some(receiver);
             SendResult::Delivered {
-                receiver_idx,
+                receiver_idx: receiver.idx,
                 delivered_msg,
             }
         } else {

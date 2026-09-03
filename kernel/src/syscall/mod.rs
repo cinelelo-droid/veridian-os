@@ -141,40 +141,67 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
 
-            let result = match crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
-                ep.send(sender_idx, msg, endpoint_cap.badge)
-            }) {
-                Some(result) => result,
-                None => {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_SEND: invalid endpoint object {}",
-                        endpoint_cap.object_ref
-                    );
-                    return u64::MAX;
-                }
-            };
+            let (result, delivered) =
+                match crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                    let result = ep.send(sender_idx, msg, endpoint_cap.badge);
+                    let delivered = ep.take_last_delivered();
+                    (result, delivered)
+                }) {
+                    Some(pair) => pair,
+                    None => {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_SEND: invalid endpoint object {}",
+                            endpoint_cap.object_ref
+                        );
+                        return u64::MAX;
+                    }
+                };
 
             match result {
                 SendResult::Delivered {
                     receiver_idx,
                     delivered_msg,
                 } => {
+                    let Some(receiver) = delivered else {
+                        crate::serial_println!("[SYSCALL] SYS_SEND: lost popped peer");
+                        return u64::MAX;
+                    };
+                    if receiver.idx != receiver_idx {
+                        crate::serial_println!("[SYSCALL] SYS_SEND: popped peer index mismatch");
+                        return u64::MAX;
+                    }
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "ENDPOINT_MATCH",
                         endpoint_cap.object_ref,
                         Some(sender_idx),
-                        Some(receiver_idx),
+                        Some(receiver.idx),
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "TRANSFER_PREPARE",
                         endpoint_cap.object_ref,
                         Some(sender_idx),
-                        Some(receiver_idx),
+                        Some(receiver.idx),
                     );
+
+                    // T4c.1: revalidate the popped receiver before any deposit or
+                    // state write. If the slot was reused, do not touch the new TCB.
+                    let revalidated =
+                        scheduler::with_tcb_mut(receiver.idx, |tcb| (tcb.generation, tcb.state));
+                    if !matches!(
+                        revalidated,
+                        Some((g, ThreadState::BlockedOnReceive)) if g == receiver.generation
+                    ) {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_SEND: receiver slot {} reused before delivery",
+                            receiver.idx
+                        );
+                        return u64::MAX;
+                    }
+
                     let (cap_slots, cap_count) =
-                        match try_deposit_received_caps(sender_idx, receiver_idx, &delivered_msg) {
+                        match try_deposit_received_caps(sender_idx, receiver.idx, &delivered_msg) {
                             Ok(result) => result,
                             Err(err) => {
                                 crate::serial_println!(
@@ -183,7 +210,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 );
                                 let _ = crate::cap::space::with_endpoint_mut(
                                     endpoint_cap.object_ref,
-                                    |ep| ep.push_recv(receiver_idx),
+                                    |ep| ep.push_recv(receiver.idx),
                                 );
                                 return u64::MAX;
                             }
@@ -193,16 +220,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         "TRANSFER_COMMIT",
                         endpoint_cap.object_ref,
                         Some(sender_idx),
-                        Some(receiver_idx),
+                        Some(receiver.idx),
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "PENDING_BEFORE_SET",
                         endpoint_cap.object_ref,
                         Some(sender_idx),
-                        Some(receiver_idx),
+                        Some(receiver.idx),
                     );
-                    let stored = scheduler::with_tcb_mut(receiver_idx, |tcb| {
+                    let stored = scheduler::with_tcb_mut(receiver.idx, |tcb| {
                         tcb.set_pending_ipc(PendingIpc {
                             sender_idx,
                             message: delivered_msg,
@@ -213,7 +240,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     if stored.is_none() {
                         crate::serial_println!(
                             "[SYSCALL] SYS_SEND: receiver TCB {} not found",
-                            receiver_idx
+                            receiver.idx
                         );
                         return u64::MAX;
                     }
@@ -222,22 +249,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         "PENDING_AFTER_SET",
                         endpoint_cap.object_ref,
                         Some(sender_idx),
-                        Some(receiver_idx),
+                        Some(receiver.idx),
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECEIVER_BEFORE_WAKE",
                         endpoint_cap.object_ref,
                         Some(sender_idx),
-                        Some(receiver_idx),
+                        Some(receiver.idx),
                     );
-                    scheduler::unblock_thread(receiver_idx);
+                    scheduler::unblock_thread(receiver.idx);
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECEIVER_AFTER_WAKE",
                         endpoint_cap.object_ref,
                         Some(sender_idx),
-                        Some(receiver_idx),
+                        Some(receiver.idx),
                     );
                     0
                 }
