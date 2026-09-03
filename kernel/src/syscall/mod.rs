@@ -3428,6 +3428,25 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root.object_ref,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_SET_AFFINITY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let target_root = match thread_cspace_root_id(target_idx) {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_SET_AFFINITY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            if let Err(err) = ensure_tcb_target_isolation(caller_root, target_root, &tcb_cap) {
+                crate::serial_println!("[SYSCALL] SYS_SET_AFFINITY: {}", err);
+                return u64::MAX;
+            }
+
             let affinity_mask = frame.rsi;
             match scheduler::set_affinity(target_idx, affinity_mask) {
                 Ok(()) => 0,

@@ -2050,6 +2050,10 @@ pub fn set_affinity(thread_idx: usize, affinity_mask: u64) -> Result<(), &'stati
     if affinity_mask == 0 {
         return Err("affinity mask cannot be zero");
     }
+    let online_mask = crate::mm::tlb::ONLINE_TLB_CPUS.load(Ordering::Acquire);
+    if affinity_mask & online_mask == 0 {
+        return Err("affinity mask has no online CPU");
+    }
 
     let current_cpu: usize;
     let my_cpu = crate::mm::tlb::current_cpu_index();
