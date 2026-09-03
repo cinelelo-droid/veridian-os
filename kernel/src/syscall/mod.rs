@@ -762,8 +762,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 for mapping in selected.iter().copied().take(sel_count).flatten() {
                     let mapped_virt = VirtAddr::new(mapping.user_vaddr);
                     let mut vmm = PageTableManager::new_for_process(mapping.vspace_root);
-                    let Some(unmapped_phys) = vmm.unmap_page(mapped_virt) else {
-                        return Err("frame mapping missing in page tables");
+                    let unmapped_phys = match vmm.unmap_page(mapped_virt) {
+                        Ok(phys) => phys,
+                        Err(crate::mm::vmm::UnmapError::NotMapped) => {
+                            return Err("frame mapping missing in page tables");
+                        }
+                        Err(crate::mm::vmm::UnmapError::ShootdownFailed(err)) => {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_FRAME_UNMAP: TLB shootdown failed ({:?}); frame not reclaimed",
+                                err
+                            );
+                            return Err("TLB shootdown failed; frame not reclaimed");
+                        }
                     };
                     if unmapped_phys != frame_obj.phys_base() {
                         return Err("unmapped physical frame does not match capability");
@@ -845,8 +855,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 for mapping in selected.iter().copied().take(sel_count).flatten() {
                     let mapped_virt = VirtAddr::new(mapping.user_vaddr);
                     let mut vmm = PageTableManager::new_for_process(mapping.vspace_root);
-                    let Some(unmapped_phys) = vmm.unmap_page(mapped_virt) else {
-                        return Err("frame mapping missing in page tables");
+                    let unmapped_phys = match vmm.unmap_page(mapped_virt) {
+                        Ok(phys) => phys,
+                        Err(crate::mm::vmm::UnmapError::NotMapped) => {
+                            return Err("frame mapping missing in page tables");
+                        }
+                        Err(crate::mm::vmm::UnmapError::ShootdownFailed(err)) => {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_FRAME_PROTECT: TLB shootdown failed ({:?}); page left unmapped until re-map",
+                                err
+                            );
+                            return Err("TLB shootdown failed; page not re-mapped");
+                        }
                     };
                     if unmapped_phys != frame_obj.phys_base() {
                         return Err("unmapped physical frame does not match capability");
@@ -4118,7 +4138,7 @@ fn test_dma_window_validation() {
     // Cleanup: unmap test VAs (returning their frames) and free strays.
     let mut pmm = PMM.lock();
     for i in 0..4u64 {
-        if let Some(phys) = vmm.unmap_page(VirtAddr::new(VA_BASE + i * PAGE_SIZE)) {
+        if let Ok(phys) = vmm.unmap_page(VirtAddr::new(VA_BASE + i * PAGE_SIZE)) {
             pmm.free(phys, 0);
         }
     }

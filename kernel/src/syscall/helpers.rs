@@ -249,11 +249,23 @@ pub(super) fn release_provisioned_user_stack(
 ) {
     if vspace_root != PhysAddr::ZERO && stack_va != 0 {
         let mut vmm = PageTableManager::new_for_process(vspace_root);
-        if vmm.unmap_page(VirtAddr::new(stack_va)).is_none() {
-            crate::serial_println!(
-                "[SYSCALL] release_provisioned_user_stack: stack VA {:#x} was not mapped",
-                stack_va
-            );
+        match vmm.unmap_page(VirtAddr::new(stack_va)) {
+            Ok(_) => {}
+            Err(crate::mm::vmm::UnmapError::NotMapped) => {
+                crate::serial_println!(
+                    "[SYSCALL] release_provisioned_user_stack: stack VA {:#x} was not mapped",
+                    stack_va
+                );
+            }
+            Err(err) => {
+                // Shootdown unproven: the PTE is gone but stale translations
+                // may persist on another CPU — the frame must not be reused.
+                crate::serial_println!(
+                    "[SYSCALL] release_provisioned_user_stack: shootdown failed ({:?}); frame NOT reclaimed",
+                    err
+                );
+                return;
+            }
         }
     }
 

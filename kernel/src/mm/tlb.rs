@@ -103,6 +103,12 @@ static REQUEST_INITIATOR: AtomicU64 = AtomicU64::new(0);
 static REQUEST_TARGET_MASK: AtomicU64 = AtomicU64::new(0);
 static REQUEST_OPERATION: AtomicU8 = AtomicU8::new(0);
 static ACKNOWLEDGED_MASK: AtomicU64 = AtomicU64::new(0);
+/// Identity of the request the current ACKNOWLEDGED_MASK bits were set
+/// for. A handler delayed past a previous request's timeout must not be
+/// able to satisfy a NEW request's mask: completion additionally requires
+/// this to equal the current request id; otherwise the coordinator keeps
+/// waiting and eventually times out fail-closed.
+static ACK_FOR_ID: AtomicU64 = AtomicU64::new(0);
 static REQUEST_STATE: AtomicU8 = AtomicU8::new(ShootdownState::Idle as u8);
 #[cfg(feature = "r01e-tcb-pf-diagnostic")]
 static R01E_TLB_HANDLER_STAGE: [AtomicU8; MAX_ONLINE_TLB_CPUS] = [
@@ -361,7 +367,12 @@ pub fn flush_vspace_invalidations_batched(
 
     for _ in 0..TLB_ACK_SPIN_LIMIT {
         let acknowledged = ACKNOWLEDGED_MASK.load(Ordering::Acquire);
-        if acknowledged == target_mask {
+        if acknowledged == target_mask && ACK_FOR_ID.load(Ordering::Acquire) == id {
+            // Release the coordinator BEFORE the THREADS sweep: a concurrent
+            // delete_thread holds a THREADS lock while unmapping (THREADS ->
+            // TLB_COORDINATOR); taking THREADS under the coordinator would
+            // close an AB-BA cycle and deadlock both CPUs.
+            drop(_serial);
             REQUEST_STATE.store(ShootdownState::Completed as u8, Ordering::Release);
             r01d_trace("TLB_COMPLETE", id, pml4, initiator, acknowledged);
             mark_inactive_threads_stale(pml4);
@@ -458,6 +469,9 @@ fn acknowledge_local(id: u64, cpu: usize, target_mask: u64) {
         return;
     }
     let previous = ACKNOWLEDGED_MASK.fetch_or(bit, Ordering::AcqRel);
+    // Tag the mask with the request this ack belongs to, so a stale handler
+    // cannot let a newer request complete without its own invalidations.
+    ACK_FOR_ID.store(id, Ordering::Release);
     #[cfg(feature = "r01d-tlb-ack")]
     if previous & bit != 0 {
         R01D_TEST_DUPLICATE_MASK.fetch_or(bit, Ordering::Release);

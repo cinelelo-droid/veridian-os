@@ -2645,16 +2645,40 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             )
         });
 
+        // Free the slot and release BOTH scheduler locks before any VMM
+        // edit: unmap_page takes the page-table edit lock and the TLB
+        // coordinator, and holding THREADS/CORE_QUEUES across that edit
+        // closes an AB-BA cycle with the shootdown completion path.
+        *thread = None;
+        drop(thread);
+        drop(q);
+
         if let Some((vspace_root, stack_phys, stack_va)) = provisioned_stack {
             if vspace_root != PhysAddr::ZERO && stack_va != 0 {
                 let mut vmm = PageTableManager::new_for_process(vspace_root);
-                vmm.unmap_page(VirtAddr::new(stack_va))
-                    .expect("thread stack mapping disappeared before acknowledged TLB shootdown");
+                match vmm.unmap_page(VirtAddr::new(stack_va)) {
+                    Ok(_) => {}
+                    Err(crate::mm::vmm::UnmapError::NotMapped) => {
+                        crate::serial_println!(
+                            "[SCHED] delete_thread: stack VA {:#x} was not mapped",
+                            stack_va
+                        );
+                    }
+                    Err(err) => {
+                        // PTE removed but the shootdown is unproven on some
+                        // CPU: the R0.1D contract forbids reclaiming the
+                        // frame. Leak it rather than risk reuse.
+                        crate::serial_println!(
+                            "[SCHED] delete_thread: stack shootdown failed ({:?}); stack frame NOT reclaimed",
+                            err
+                        );
+                        return Ok(());
+                    }
+                }
             }
             crate::mm::pmm::PMM.lock().free(stack_phys, 0);
         }
 
-        *thread = None;
         return Ok(());
     }
 }

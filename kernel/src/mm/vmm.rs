@@ -226,6 +226,15 @@ pub struct PageTableManager {
     initialized: bool,
 }
 
+/// Outcome of an unmap. `NotMapped` changed nothing; `ShootdownFailed`
+/// removed the PTE but the acknowledged shootdown did not complete, so
+/// the R0.1D contract forbids reclaiming the frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnmapError {
+    NotMapped,
+    ShootdownFailed(crate::mm::tlb::TlbShootdownError),
+}
+
 impl PageTableManager {
     /// Create an uninitialized manager.
     pub const fn empty() -> Self {
@@ -537,23 +546,21 @@ impl PageTableManager {
     ///
     /// Clears the PTE and invalidates the TLB entry.
     /// Returns the physical address that was mapped, if any.
-    pub fn unmap_page(&mut self, virt: VirtAddr) -> Option<PhysAddr> {
+    pub fn unmap_page(&mut self, virt: VirtAddr) -> Result<PhysAddr, UnmapError> {
         crate::mm::tlb::r01d_vmm_edit_attempt(virt);
         let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
         crate::mm::tlb::r01d_vmm_edit_locked(virt);
-        let phys = self.unmap_page_no_flush(virt)?;
+        let phys = self.unmap_page_no_flush(virt).ok_or(UnmapError::NotMapped)?;
+        // A timed-out shootdown forbids reclaim: propagate instead of
+        // panicking — this path is reachable from syscalls and from
+        // delete_thread, which must not take the kernel down.
         super::tlb::flush_vspace_invalidations_batched(
             self.pml4_phys,
             &[virt],
             super::tlb_protocol::ShootdownOperation::Unmap,
         )
-        .unwrap_or_else(|error| {
-            panic!(
-                "[TLB] unmap shootdown failed; physical frame must not be reclaimed: {:?}",
-                error
-            )
-        });
-        Some(phys)
+        .map_err(UnmapError::ShootdownFailed)?;
+        Ok(phys)
     }
 
     /// Translate a virtual address to a physical address.
