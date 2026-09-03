@@ -256,3 +256,16 @@ pub struct PolicyRules {
     pub new_period: u64,
     pub priority_cap: u8,
 }
+
+/// ADR-0005 memory-grant ABI: dedicated SystemManager untypeds (one 4 MiB
+/// buddy-safe block each) from which the loader pre-provisions child heaps
+/// and worker stacks, so children never need the uncapped anon-mapping
+/// concession. Children get mapped memory, not caps — they cannot unmap,
+/// share, or grow the grant.
+pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
+pub const AGENT_HEAP_BASE: u64 = 0x5000_0000_0000;
+pub const LLM_HEAP_SIZE: u64 = 16 * 1024 * 1024;
+pub const VISION_HEAP_SIZE: u64 = 2 * 1024 * 1024;
+pub const LLM_WORKER_STACK_BASE: u64 = 0x5200_0000_0000;
+pub const LLM_WORKER_STACK_STRIDE: u64 = 0x10000;
+pub const LLM_WORKER_STACK_SIZE: u64 = 0x4000;

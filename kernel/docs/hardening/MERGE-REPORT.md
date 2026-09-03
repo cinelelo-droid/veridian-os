@@ -157,3 +157,30 @@ identical to the merge gate.
 
 Residual open item: `x86_softfloat_sse` / toolchain pin (see above), and
 the T1 storm verdict on KVM.
+
+---
+
+## ADR-0005 follow-up closed: child memory-grant channel (2026-09-03)
+
+The design gap recorded above ("children are mint-limited with NO
+memory-grant channel") is closed. The SystemManager bootstrap profile now
+carries five dedicated 4 MiB untypeds (slots 24-28, ABI constants in
+`veridian-shared`); init's loader pre-provisions each agent's heap (and
+the llm worker stacks) zeroed and RW into the child VSpace — per page:
+retype, scratch-zero, child map, then revoke to recycle the grant slot.
+Children hold mapped memory, not caps. No canonical payload calls
+SYS_VSPACE_MAP_ANON anymore; the feature remains default-off and dev-only.
+
+Supporting changes: MAX_REGISTRY_FRAMES 4096 -> 12288 (the frames registry
+was the binding capacity wall; +~1.9 MiB kernel BSS); loader provisioning
+failure is fatal to the spawn (no agent runs on a partial heap);
+libveridian gains cnode_revoke.
+
+**Gate B amendment**: the r01a-host pinned gate now runs with
+`RUST_MIN_STACK=16777216` — the 3x-grown frames registry makes
+CapabilitySpace ~1.9 MiB and the debug `Box::new` construction overflows
+default test-thread stacks (same class as ledger #15). Deterministic on
+Windows and Linux.
+
+Evidence: `kernel/logs/solo-integration/memgrant2-boot.cmd.txt` (full
+agent function restored with zero anon-mapping calls).

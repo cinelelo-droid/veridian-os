@@ -19,18 +19,16 @@ use alloc::{string::String, vec::Vec};
 pub extern "C" fn _start() -> ! {
     print("[vision_agent] Booting...\n");
 
-    let heap_size = 2 * 1024 * 1024; // 2MB
-    let heap_start = 0x5000_0000_0000;
-    if libveridian::syscalls::request_heap(heap_start, heap_size, FRAME_MAP_WRITE) != u64::MAX {
-        libveridian::allocator::init_heap(heap_start as usize, heap_size as usize);
-        print("[vision_agent] Heap initialized dynamically!\n");
-        let mut v: Vec<u8> = Vec::new();
-        v.push(99);
-        let s = String::from("Vision Matrix Ready\n");
-        print(&s);
-    } else {
-        print("[vision_agent] Failed to allocate heap!\n");
-    }
+    // ADR-0005: the loader pre-provisions this heap (zeroed, RW) from the
+    // system manager's dedicated untypeds — no anon-mapping concession.
+    let heap_size = libveridian::types::VISION_HEAP_SIZE;
+    let heap_start = libveridian::types::AGENT_HEAP_BASE;
+    libveridian::allocator::init_heap(heap_start as usize, heap_size as usize);
+    print("[vision_agent] Heap initialized (pre-provisioned)!\n");
+    let mut v: Vec<u8> = Vec::new();
+    v.push(99);
+    let s = String::from("Vision Matrix Ready\n");
+    print(&s);
 
     let mut llm_endpoint = u64::MAX;
 

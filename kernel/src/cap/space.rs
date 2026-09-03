@@ -55,7 +55,7 @@ const MAX_REGISTRY_UNTYPEDS: usize = 256;
 const MAX_REGISTRY_ENDPOINTS: usize = 256;
 const MAX_REGISTRY_NOTIFICATIONS: usize = 256;
 const MAX_REGISTRY_TCBS: usize = 256;
-const MAX_REGISTRY_FRAMES: usize = 4096;
+const MAX_REGISTRY_FRAMES: usize = 12288;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct FrameMapping {
@@ -579,10 +579,23 @@ impl CapabilitySpace {
             .allocate(FRAME_UNTYPED_ORDER)
             .ok_or("failed to allocate frame untyped memory")?;
         let frame_ut_size_bits = (12 + FRAME_UNTYPED_ORDER) as u8;
-        let frame_ut_id =
-            self.alloc_untyped(UntypedMemory::new(frame_ut_base, frame_ut_size_bits))?;
+        let frame_ut_id = self
+            .alloc_untyped(UntypedMemory::new(frame_ut_base, frame_ut_size_bits))?;
         let frame_ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, frame_ut_id);
         self.insert_cap_slot(root_cnode_id, ROOT_FRAME_UNTYPED_SLOT, frame_ut_cap)?;
+
+        // ADR-0005 memory-grant pool: five buddy-safe 4 MiB untypeds the
+        // loader uses to pre-provision child heaps and worker stacks, so
+        // children never need the uncapped anon-mapping concession.
+        for &slot in veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.iter() {
+            let base = crate::mm::pmm::PMM
+                .lock()
+                .allocate(FRAME_UNTYPED_ORDER)
+                .ok_or("failed to allocate agent-memory untyped")?;
+            let id = self.alloc_untyped(UntypedMemory::new(base, frame_ut_size_bits))?;
+            let cap = Capability::new(CapType::Untyped, CapRights::ALL, id);
+            self.insert_cap_slot(root_cnode_id, slot as usize, cap)?;
+        }
 
         // Insert global IoPort capability (allows ports 0..65535)
         let ioport_cap = Capability::new(CapType::IoPort, CapRights::ALL, 0xFFFF0000u64);

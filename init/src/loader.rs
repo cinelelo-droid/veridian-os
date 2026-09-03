@@ -34,6 +34,7 @@ struct Elf64_Phdr {
 const AGENT_CNODE_SLOT: u64 = 200;
 const AGENT_TCB_SLOT: u64 = 201;
 const FRAME_ALLOC_START: u64 = 500;
+const AGENT_MEM_GRANT_SLOT: u64 = 490;
 /// Dedicated resource slots for the virtio-blk driver agent.
 ///
 /// The init root CNode has 2^12 slots, so the driver cannot reuse the
@@ -205,6 +206,60 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
         return;
     }
     print("[loader] virtio-blk driver spawned successfully!\n");
+}
+
+/// ADR-0005 memory grant: pre-provision a zeroed RW region in the child
+/// VSpace from the dedicated agent-memory untypeds. Per page: retype,
+/// zero through the scratch mapping, map into the child, then revoke the
+/// frame cap so the CNode slot is recycled — the mapping lives in the
+/// child's page tables and the FrameObject registry, and the child holds
+/// mapped memory, not caps.
+fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u64) -> bool {
+    const SCRATCH: u64 = 0x7000_0000_0000;
+    let pages = size / 4096;
+    for p in 0..pages {
+        let page_vaddr = base + p * 4096;
+        let mut placed = false;
+        for src in veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS {
+            if crate::runtime::retype_frame_4k_from_into(src, frame_slot) != u64::MAX {
+                placed = true;
+                break;
+            }
+        }
+        if !placed {
+            print("[loader] agent-memory untypeds exhausted\n");
+            return false;
+        }
+        if frame_map(
+            frame_slot,
+            SCRATCH,
+            veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+        ) == u64::MAX
+        {
+            print("[loader] failed scratch map for agent memory\n");
+            return false;
+        }
+        unsafe { core::ptr::write_bytes(SCRATCH as *mut u8, 0, 4096) };
+        if frame_unmap(frame_slot) == u64::MAX {
+            print("[loader] failed scratch unmap for agent memory\n");
+            return false;
+        }
+        if vspace_map_frame(
+            frame_slot,
+            vspace_phys,
+            page_vaddr,
+            veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+        ) == u64::MAX
+        {
+            print("[loader] failed to map agent memory into child vspace\n");
+            return false;
+        }
+        if libveridian::syscalls::cnode_revoke(frame_slot) == u64::MAX {
+            print("[loader] failed to recycle agent-memory grant slot\n");
+            return false;
+        }
+    }
+    true
 }
 
 pub fn spawn_agent(
@@ -523,6 +578,38 @@ pub fn spawn_agent(
         }
         current_frame_slot += 1;
     }
+    // ADR-0005 memory grant: pre-provision the child's heap (and the llm
+    // worker stacks) from the dedicated agent-memory untypeds. Failure is
+    // fatal to the spawn — an agent must never run on a partial heap.
+    if !is_registry {
+        let heap_size = if agent_idx == 1 {
+            libveridian::types::LLM_HEAP_SIZE
+        } else {
+            libveridian::types::VISION_HEAP_SIZE
+        };
+        if !provision_zeroed_region(
+            vspace_phys,
+            libveridian::types::AGENT_HEAP_BASE,
+            heap_size,
+            AGENT_MEM_GRANT_SLOT,
+        ) {
+            return;
+        }
+        if agent_idx == 1 {
+            for worker in 0..libveridian::types::LLM_WORKER_COUNT as u64 {
+                if !provision_zeroed_region(
+                    vspace_phys,
+                    libveridian::types::LLM_WORKER_STACK_BASE
+                        + worker * libveridian::types::LLM_WORKER_STACK_STRIDE,
+                    libveridian::types::LLM_WORKER_STACK_SIZE,
+                    AGENT_MEM_GRANT_SLOT,
+                ) {
+                    return;
+                }
+            }
+        }
+    }
+
     // Bind thread
     if tcb_create(tcb_slot, agent_idx) == u64::MAX {
         print("[loader] failed to create TCB thread\n");

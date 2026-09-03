@@ -332,6 +332,14 @@ pub fn request_heap(vaddr: u64, size: u64, map_flags: u64) -> u64 {
     unsafe { syscall(SYS_VSPACE_MAP_ANON, vaddr, size, map_flags, 0, 0) }
 }
 
+/// Revoke the capability at `cptr` (root CNode slot) — removes it and every
+/// derivation from all CSpaces. Used by the loader to recycle grant slots
+/// after mappings are installed.
+#[inline(always)]
+pub fn cnode_revoke(cptr: u64) -> u64 {
+    unsafe { syscall(SYS_CNODE_REVOKE, cptr, 0, 0, 0, 0) }
+}
+
 /// Request anonymous physical frames mapped contiguously into the caller's VSpace.
 #[inline(always)]
 pub fn vspace_map_anon(vaddr: u64, size: u64, map_flags: u64) -> u64 {

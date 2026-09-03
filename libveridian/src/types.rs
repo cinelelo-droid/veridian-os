@@ -136,3 +136,8 @@ impl RecvOutput {
         }
     }
 }
+
+pub use veridian_shared::syscall_abi::{
+    AGENT_HEAP_BASE, AGENT_MEM_UNTYPED_SLOTS, LLM_HEAP_SIZE, LLM_WORKER_STACK_BASE,
+    LLM_WORKER_STACK_SIZE, LLM_WORKER_STACK_STRIDE, VISION_HEAP_SIZE,
+};

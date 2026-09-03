@@ -10,7 +10,7 @@ use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering, fence};
 use libveridian::ipc::{OP_PROCESS, OP_REGISTER, RegisterRequest, ServiceName};
 use libveridian::syscalls::{
     ipc_call, ipc_receive, print, set_affinity, signal, tcb_configure, tcb_create, tcb_start,
-    thread_arg0, vspace_map_anon, vspace_map_frame, wait, yield_now,
+    thread_arg0, vspace_map_frame, wait, yield_now,
 };
 use libveridian::types::{
     CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT, CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT,
@@ -28,9 +28,6 @@ mod microtensor_core_smoke;
 const WEIGHTS_VADDR: u64 = 0x6000_0000_0000;
 const SHARED_VADDR: u64 = 0x6100_0000_0000;
 const FRAME_MAP_WRITE: u64 = 1;
-const WORKER_STACK_BASE: u64 = 0x5200_0000_0000;
-const WORKER_STACK_STRIDE: u64 = 0x10000;
-const WORKER_STACK_SIZE: u64 = 0x4000;
 const JOB_KIND_F32: usize = 1;
 const JOB_KIND_INT4: usize = 2;
 const SCALE_PER_TENSOR: usize = 0;
@@ -65,23 +62,21 @@ static JOB_DONE_BITS: AtomicU64 = AtomicU64::new(0);
 pub extern "C" fn _start() -> ! {
     print("[llm_agent] Booting...\n");
 
-    let heap_size = 16 * 1024 * 1024;
-    let heap_start = 0x5000_0000_0000;
-    if libveridian::syscalls::request_heap(heap_start, heap_size, FRAME_MAP_WRITE) != u64::MAX {
-        libveridian::allocator::init_heap(heap_start as usize, heap_size as usize);
-        print("[llm_agent] Heap initialized dynamically!\n");
+    // ADR-0005: the loader pre-provisions this heap (zeroed, RW) from the
+    // system manager's dedicated untypeds — no anon-mapping concession.
+    let heap_size = libveridian::types::LLM_HEAP_SIZE;
+    let heap_start = libveridian::types::AGENT_HEAP_BASE;
+    libveridian::allocator::init_heap(heap_start as usize, heap_size as usize);
+    print("[llm_agent] Heap initialized (pre-provisioned)!\n");
 
-        let workers = init_smp_workers();
-        print("[llm_agent] SMP workers online: ");
-        print_u64(workers as u64);
-        print("\n");
+    let workers = init_smp_workers();
+    print("[llm_agent] SMP workers online: ");
+    print_u64(workers as u64);
+    print("\n");
 
-        kv_cache_smoke::run_kv_cache_smoke();
-        microtensor_core_smoke::run_microtensor_core_smoke();
-        run_microtensor_validation();
-    } else {
-        print("[llm_agent] Failed to allocate heap!\n");
-    }
+    kv_cache_smoke::run_kv_cache_smoke();
+    microtensor_core_smoke::run_microtensor_core_smoke();
+    run_microtensor_validation();
 
     register_with_naming_server();
     wait_for_vision_agent();
@@ -247,13 +242,10 @@ fn init_smp_workers() -> usize {
             break;
         }
 
-        let stack_base = WORKER_STACK_BASE + worker as u64 * WORKER_STACK_STRIDE;
-        if vspace_map_anon(stack_base, WORKER_STACK_SIZE, FRAME_MAP_WRITE) == u64::MAX {
-            print("[llm_agent] worker stack map failed\n");
-            break;
-        }
-
-        let stack_top = stack_base + WORKER_STACK_SIZE;
+        // ADR-0005: worker stacks are pre-provisioned by the loader.
+        let stack_base = libveridian::types::LLM_WORKER_STACK_BASE
+            + worker as u64 * libveridian::types::LLM_WORKER_STACK_STRIDE;
+        let stack_top = stack_base + libveridian::types::LLM_WORKER_STACK_SIZE;
         if tcb_configure(
             tcb_slot,
             microtensor_worker_entry as *const () as u64,

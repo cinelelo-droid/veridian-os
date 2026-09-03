@@ -9,6 +9,13 @@ extern crate self as veridian_shared;
 #[path = "../../../../shared/src/g3_contract.rs"]
 pub mod g3_contract;
 
+/// Host facade: the syscall-ABI surface referenced by included kernel
+/// sources. Source of truth is shared/src/syscall_abi.rs — keep in sync
+/// (the host crate aliases itself as `veridian_shared`).
+pub mod syscall_abi {
+    pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
+}
+
 use core::ops::{Deref, DerefMut};
 
 #[macro_export]
@@ -556,7 +563,12 @@ mod tests {
 
     fn fresh_cap_space() -> (Box<CapabilitySpace>, u64, u64) {
         CDT.lock().init(2048);
-        let mut space = Box::new(CapabilitySpace::new());
+        // `Box::new(CapabilitySpace::new())` builds a ~1.9 MiB stack
+        // temporary before the move (MAX_REGISTRY_FRAMES grew for the
+        // ADR-0005 memory grants) and overflows test threads. Materialize
+        // from a const instead: codegen copies straight into the heap.
+        const EMPTY: CapabilitySpace = CapabilitySpace::new();
+        let mut space = Box::new(EMPTY);
         let root = space.test_create_cnode(6).expect("root CNode");
         let destination = space.test_create_cnode(5).expect("destination CNode");
         space
