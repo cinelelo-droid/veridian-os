@@ -364,6 +364,8 @@ pub mod sched {
             pub ipc_badge: u64,
             pub state: ThreadState,
             pub vspace_root: crate::mm::address::PhysAddr,
+            pub dying: bool,
+            pub generation: u64,
         }
 
         impl TestTcb {
@@ -375,6 +377,8 @@ pub mod sched {
                     ipc_badge: 0,
                     state: ThreadState::Ready,
                     vspace_root: crate::mm::address::PhysAddr::ZERO,
+                    dying: false,
+                    generation: 0,
                 }
             }
         }

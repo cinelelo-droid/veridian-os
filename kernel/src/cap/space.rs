@@ -1184,7 +1184,7 @@ impl CapabilitySpace {
         root_cnode_id: u64,
         target_cptr: u64,
     ) -> Result<(), &'static str> {
-        self.revoke_cap_in_slot(root_cnode_id, target_cptr)
+        self.revoke_cap_in_slot(root_cnode_id, target_cptr).map(|_| ())
     }
 
     pub(crate) fn tcb(&self, id: u64) -> Option<&TcbObject> {
