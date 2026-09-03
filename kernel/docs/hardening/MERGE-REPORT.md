@@ -92,3 +92,29 @@ Note: Gate B was run with `--test-threads=1` because the ACPI table test pool is
 > Boot smoke deferred to architect solo phase (no QEMU on merge host); hardening-integration quarantined until pass.
 
 This branch must remain isolated from `main`, `master`, `phase6-component-wiring`, or any release/tag until the architect completes a successful default-profile QEMU boot smoke and removes this quarantine notice.
+
+---
+
+## Architect acceptance — boot smoke (2026-09-03)
+
+Verdict: **PASS.** Default-profile QEMU boot smoke of `hardening-integration`
+@ `d77a604` (+ `6cedfb6`, llm_agent lint allow) on the architect sandbox:
+TCG, q35, 256M, smp=1, OVMF 4M, timeout 180s, exit 124 (expected kill with
+kernel alive). Evidence: `kernel/logs/solo-integration/solo-smoke.log` +
+sidecar `solo-smoke.cmd.txt` (sha256 recorded).
+
+Pass criteria met: full boot chain (bootloader -> kernel -> BootInfo
+validated -> PMM -> scheduler) and userspace reached (registry served
+42215 IPC calls; llm_agent/vision_agent active); zero
+`[FATAL]`/panics/halts/double-faults.
+
+**Quarantine LIFTED** by this section. The deferred-proof items (1)-(5)
+above remain open and owned by the architect's solo phase; they do not
+block promotion of this branch, but must be tracked to closure.
+
+Toolchain follow-up recorded: current nightly denies
+`#[target_feature(enable="avx2,fma")]` on `x86_64-unknown-none`
+(rust#117938). Fixed mechanically by a crate-level
+`#![allow(x86_softfloat_sse)]` in `llm_agent` (`6cedfb6`); the repo should
+pin a toolchain date in `rust-toolchain.toml` or rework the kernelsim
+avx2 path — tracked as an open item.
