@@ -2460,6 +2460,20 @@ pub fn fault_reply_thread(
 
 /// Delete a thread.
 pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
+    // T2: mark the TCB as dying before any queue access. Once this bit is
+    // visible, no endpoint queue can re-enqueue this thread, and the slot
+    // cannot be reused until delete_thread finishes and the slot is erased.
+    {
+        let mut thread = THREADS[thread_idx].lock();
+        let entry = thread.as_mut().ok_or("thread not found")?;
+        entry.tcb.dying = true;
+    }
+
+    // Purge the thread from every IPC/notification queue while holding NO
+    // scheduler lock (CAP_SPACE must never be taken under a THREADS/CORE_QUEUES
+    // lock). This is called unconditionally; the inner backstop below is kept.
+    crate::cap::space::remove_thread_from_ipc_queues(thread_idx);
+
     loop {
         let (cpu, state) = {
             let thread = THREADS[thread_idx].lock();

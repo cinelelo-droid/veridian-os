@@ -197,6 +197,9 @@ pub struct Tcb {
     /// Thread state.
     pub state: ThreadState,
 
+    /// Thread is being deleted and must not be re-enqueued in any IPC queue.
+    pub dying: bool,
+
     /// Thread priority (0 = lowest, 255 = highest).
     pub priority: u8,
 
@@ -337,6 +340,7 @@ impl Tcb {
             cspace_root: None,
             vspace_root: PhysAddr::ZERO,
             state: ThreadState::Inactive,
+            dying: false,
             priority: 128, // Default: middle priority
             fault_handler: None,
             tid,

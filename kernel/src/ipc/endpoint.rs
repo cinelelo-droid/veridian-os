@@ -7,7 +7,7 @@
 //! Uses zero-dynamic-allocation intrusive list queue.
 
 use super::message::MessageRegisters;
-use crate::sched::scheduler::{MAX_THREADS, THREADS, ThreadEntry};
+use crate::sched::scheduler::{ThreadEntry, MAX_THREADS, THREADS};
 use crate::sched::tcb::ThreadState;
 
 /// Synchronous IPC endpoint.
@@ -30,6 +30,21 @@ impl IpcEndpoint {
     }
 
     pub fn push_send(&mut self, thread_idx: usize) {
+        // T2: a dying thread must never be re-enqueued. Clear its intrusive
+        // links and return, treating it as absent. Callers tolerate refusal.
+        {
+            let mut guard = THREADS[thread_idx].lock();
+            if let Some(ref mut entry) = *guard {
+                if entry.tcb.dying {
+                    entry.tcb.prev_blocked = None;
+                    entry.tcb.next_blocked = None;
+                    return;
+                }
+            } else {
+                return;
+            }
+        }
+
         if let Some(tail_idx) = self.send_tail {
             if let Some(ref mut entry) = *THREADS[tail_idx].lock() {
                 entry.tcb.next_blocked = Some(thread_idx);
@@ -50,33 +65,71 @@ impl IpcEndpoint {
     }
 
     pub fn pop_send(&mut self) -> Option<usize> {
-        let idx = self.send_head?;
+        // T2: skip any dying thread at the head. Remove it from the queue and
+        // continue to the next candidate. A dying peer is treated as absent.
+        loop {
+            let idx = self.send_head?;
 
-        let next = if let Some(ref entry) = *THREADS[idx].lock() {
-            entry.tcb.next_blocked
-        } else {
-            None
-        };
+            let (next, is_dying) = if let Some(ref entry) = *THREADS[idx].lock() {
+                (entry.tcb.next_blocked, entry.tcb.dying)
+            } else {
+                self.send_head = None;
+                self.send_tail = None;
+                return None;
+            };
 
-        if let Some(next_idx) = next {
-            if let Some(ref mut entry) = *THREADS[next_idx].lock() {
-                entry.tcb.prev_blocked = None;
+            if is_dying {
+                if let Some(next_idx) = next {
+                    if let Some(ref mut entry) = *THREADS[next_idx].lock() {
+                        entry.tcb.prev_blocked = None;
+                    }
+                    self.send_head = Some(next_idx);
+                } else {
+                    self.send_head = None;
+                    self.send_tail = None;
+                }
+                if let Some(ref mut entry) = *THREADS[idx].lock() {
+                    entry.tcb.prev_blocked = None;
+                    entry.tcb.next_blocked = None;
+                }
+                continue;
             }
-            self.send_head = Some(next_idx);
-        } else {
-            self.send_head = None;
-            self.send_tail = None;
-        }
 
-        if let Some(ref mut entry) = *THREADS[idx].lock() {
-            entry.tcb.prev_blocked = None;
-            entry.tcb.next_blocked = None;
-        }
+            if let Some(next_idx) = next {
+                if let Some(ref mut entry) = *THREADS[next_idx].lock() {
+                    entry.tcb.prev_blocked = None;
+                }
+                self.send_head = Some(next_idx);
+            } else {
+                self.send_head = None;
+                self.send_tail = None;
+            }
 
-        Some(idx)
+            if let Some(ref mut entry) = *THREADS[idx].lock() {
+                entry.tcb.prev_blocked = None;
+                entry.tcb.next_blocked = None;
+            }
+
+            return Some(idx);
+        }
     }
 
     pub fn push_recv(&mut self, thread_idx: usize) {
+        // T2: a dying thread must never be re-enqueued. Clear its intrusive
+        // links and return, treating it as absent. Callers tolerate refusal.
+        {
+            let mut guard = THREADS[thread_idx].lock();
+            if let Some(ref mut entry) = *guard {
+                if entry.tcb.dying {
+                    entry.tcb.prev_blocked = None;
+                    entry.tcb.next_blocked = None;
+                    return;
+                }
+            } else {
+                return;
+            }
+        }
+
         if let Some(tail_idx) = self.recv_tail {
             if let Some(ref mut entry) = *THREADS[tail_idx].lock() {
                 entry.tcb.next_blocked = Some(thread_idx);
@@ -97,30 +150,53 @@ impl IpcEndpoint {
     }
 
     pub fn pop_recv(&mut self) -> Option<usize> {
-        let idx = self.recv_head?;
+        // T2: skip any dying thread at the head. Remove it from the queue and
+        // continue to the next candidate. A dying peer is treated as absent.
+        loop {
+            let idx = self.recv_head?;
 
-        let next = if let Some(ref entry) = *THREADS[idx].lock() {
-            entry.tcb.next_blocked
-        } else {
-            None
-        };
+            let (next, is_dying) = if let Some(ref entry) = *THREADS[idx].lock() {
+                (entry.tcb.next_blocked, entry.tcb.dying)
+            } else {
+                self.recv_head = None;
+                self.recv_tail = None;
+                return None;
+            };
 
-        if let Some(next_idx) = next {
-            if let Some(ref mut entry) = *THREADS[next_idx].lock() {
-                entry.tcb.prev_blocked = None;
+            if is_dying {
+                if let Some(next_idx) = next {
+                    if let Some(ref mut entry) = *THREADS[next_idx].lock() {
+                        entry.tcb.prev_blocked = None;
+                    }
+                    self.recv_head = Some(next_idx);
+                } else {
+                    self.recv_head = None;
+                    self.recv_tail = None;
+                }
+                if let Some(ref mut entry) = *THREADS[idx].lock() {
+                    entry.tcb.prev_blocked = None;
+                    entry.tcb.next_blocked = None;
+                }
+                continue;
             }
-            self.recv_head = Some(next_idx);
-        } else {
-            self.recv_head = None;
-            self.recv_tail = None;
-        }
 
-        if let Some(ref mut entry) = *THREADS[idx].lock() {
-            entry.tcb.prev_blocked = None;
-            entry.tcb.next_blocked = None;
-        }
+            if let Some(next_idx) = next {
+                if let Some(ref mut entry) = *THREADS[next_idx].lock() {
+                    entry.tcb.prev_blocked = None;
+                }
+                self.recv_head = Some(next_idx);
+            } else {
+                self.recv_head = None;
+                self.recv_tail = None;
+            }
 
-        Some(idx)
+            if let Some(ref mut entry) = *THREADS[idx].lock() {
+                entry.tcb.prev_blocked = None;
+                entry.tcb.next_blocked = None;
+            }
+
+            return Some(idx);
+        }
     }
 
     pub fn pop_recv_already_locked(
@@ -129,6 +205,24 @@ impl IpcEndpoint {
         entry: &mut ThreadEntry,
     ) -> Option<usize> {
         let next = entry.tcb.next_blocked;
+
+        // T2: if the peer we popped is being deleted, drop it from the queue and
+        // return None as if no peer were ready.
+        if entry.tcb.dying {
+            if let Some(next_idx) = next {
+                let mut next_guard = THREADS[next_idx].try_lock()?;
+                if let Some(ref mut next_entry) = *next_guard {
+                    next_entry.tcb.prev_blocked = None;
+                }
+                self.recv_head = Some(next_idx);
+            } else {
+                self.recv_head = None;
+                self.recv_tail = None;
+            }
+            entry.tcb.prev_blocked = None;
+            entry.tcb.next_blocked = None;
+            return None;
+        }
 
         if let Some(next_idx) = next {
             let mut next_guard = THREADS[next_idx].try_lock()?;
@@ -153,6 +247,25 @@ impl IpcEndpoint {
         entry: &mut ThreadEntry,
     ) -> Option<usize> {
         let next = entry.tcb.next_blocked;
+
+        // T2: if the peer we popped is being deleted, drop it from the queue and
+        // return None as if no peer were ready. The next pop will see the new
+        // head (or the same one if try_lock below failed).
+        if entry.tcb.dying {
+            if let Some(next_idx) = next {
+                let mut next_guard = THREADS[next_idx].try_lock()?;
+                if let Some(ref mut next_entry) = *next_guard {
+                    next_entry.tcb.prev_blocked = None;
+                }
+                self.send_head = Some(next_idx);
+            } else {
+                self.send_head = None;
+                self.send_tail = None;
+            }
+            entry.tcb.prev_blocked = None;
+            entry.tcb.next_blocked = None;
+            return None;
+        }
 
         if let Some(next_idx) = next {
             let mut next_guard = THREADS[next_idx].try_lock()?;
