@@ -2819,8 +2819,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             });
 
             let extra_words = frame.r10 as usize;
-            if extra_words > 7 {
-                crate::serial_println!("[SYSCALL] SYS_REPLY_RECV: extra_words must be <= 7");
+            if extra_words > 0 {
+                crate::serial_println!("[SYSCALL] SYS_REPLY_RECV: reply extra words unsupported");
                 return u64::MAX;
             }
 
@@ -3022,66 +3022,101 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         generation: next_gen,
                     }) = next_client
                     {
-                        // T5: read the next client's saved SyscallFrame under its
-                        // THREADS lock before using any of its fields.
+                        // T9: read the popped client's queued message under its
+                        // THREADS lock, then deposit and deliver it like any other
+                        // received message.
                         let next_data = scheduler::with_tcb_mut(next_idx, |tcb| {
                             if tcb.generation != next_gen {
                                 return None;
                             }
-                            let f_addr = tcb.syscall_frame;
-                            if f_addr == 0 {
-                                return None;
-                            }
-                            let next_frame = unsafe { &*(f_addr as *const SyscallFrame) };
+                            let is_syscall = if tcb.syscall_frame != 0 {
+                                let f =
+                                    unsafe { &*(tcb.syscall_frame as *const SyscallFrame) };
+                                f.rax == SYS_CALL
+                            } else {
+                                false
+                            };
                             Some((
                                 tcb.tid,
-                                MessageRegisters::one_word(next_frame.rdx, next_frame.rsi),
-                                next_frame.rdx,
-                                next_frame.rsi,
-                                next_frame.r8,
-                                next_frame.r10,
-                                next_frame.r13,
-                                next_frame.r14,
+                                MessageRegisters {
+                                    info: tcb.ipc_message.info,
+                                    words: tcb.ipc_message.words,
+                                    badge: tcb.ipc_message.badge,
+                                    cap_transfer: [
+                                        tcb.ipc_message.cap_transfer[0].clone(),
+                                        tcb.ipc_message.cap_transfer[1].clone(),
+                                        tcb.ipc_message.cap_transfer[2].clone(),
+                                    ],
+                                },
+                                is_syscall,
                             ))
                         })
                         .flatten();
 
-                        if let Some((next_tid, msg, ndx, nsi, n8, n10, n13, n14)) = next_data {
-                            let (cap_slots, cap_count) = ([0; 3], 0);
+                        match next_data {
+                            Some((next_tid, msg, is_syscall)) => {
+                                let (cap_slots, cap_count) =
+                                    match try_deposit_received_caps(next_idx, server_idx, &msg) {
+                                        Ok(result) => result,
+                                        Err(err) => {
+                                            crate::serial_println!(
+                                                "[SYSCALL] SYS_REPLY_RECV: chained cap deposit rejected: {}",
+                                                err
+                                            );
+                                            let _ = crate::cap::space::with_endpoint_mut(
+                                                endpoint_cap.object_ref,
+                                                |ep| ep.push_send(next_idx),
+                                            );
+                                            scheduler::unblock_thread(tx_idx);
+                                            return u64::MAX;
+                                        }
+                                    };
 
-                            let rx_out_ptr = frame.r14;
-                            if rx_out_ptr != 0 {
-                                if let Err(err) = write_recv_output(
-                                    rx_out_ptr, next_tid, &msg, &cap_slots, cap_count,
-                                ) {
-                                    crate::serial_println!(
-                                        "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
-                                        err
-                                    );
+                                let rx_out_ptr = frame.r14;
+                                if rx_out_ptr != 0 {
+                                    if let Err(err) = write_recv_output(
+                                        rx_out_ptr, next_tid, &msg, &cap_slots, cap_count,
+                                    ) {
+                                        crate::serial_println!(
+                                            "[SYSCALL] SYS_REPLY_RECV chained copy_to_user failed: {}",
+                                            err
+                                        );
+                                    }
                                 }
+
+                                frame.rdx = msg.info.label;
+                                frame.rsi = next_tid;
+                                frame.rdi = msg.badge;
+                                frame.r8 = if msg.info.length > 1 { 1 } else { 0 };
+                                frame.r9 = cap_count as u64;
+                                if cap_count > 0 {
+                                    frame.r12 = cap_slots[0];
+                                } else {
+                                    frame.r12 = 0;
+                                }
+
+                                if is_syscall {
+                                    scheduler::with_tcb_mut(server_idx, |tcb| {
+                                        tcb.reply_thread = Some(next_idx)
+                                    });
+                                    scheduler::with_tcb_mut(next_idx, |tcb| {
+                                        tcb.state = ThreadState::BlockedOnReceive
+                                    });
+                                } else {
+                                    scheduler::unblock_thread(next_idx);
+                                }
+                                scheduler::unblock_thread(tx_idx);
+                                msg.words[0]
                             }
-
-                            frame.rdx = ndx;
-                            frame.rsi = next_tid;
-                            frame.rdi = endpoint_cap.badge;
-                            frame.rax = nsi;
-
-                            frame.r8 = n8;
-                            frame.r9 = cap_count as u64;
-                            frame.r10 = n10;
-                            frame.r12 = 0;
-                            frame.r13 = n13;
-                            frame.r14 = n14;
+                            None => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: chained client {} has no frame; dropping chain",
+                                    next_idx
+                                );
+                                scheduler::unblock_thread(tx_idx);
+                                u64::MAX
+                            }
                         }
-
-                        scheduler::with_tcb_mut(server_idx, |tcb| {
-                            tcb.reply_thread = Some(next_idx)
-                        });
-                        scheduler::with_tcb_mut(next_idx, |tcb| {
-                            tcb.state = ThreadState::BlockedOnReceive
-                        });
-                        scheduler::unblock_thread(tx_idx);
-                        frame.rsi
                     } else {
                         scheduler::with_tcb_mut(server_idx, |tcb| {
                             tcb.state = ThreadState::BlockedOnReceive;
