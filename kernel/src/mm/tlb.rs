@@ -32,10 +32,16 @@ impl CpuMask {
         Self(AtomicU64::new(val))
     }
     pub fn set(&self, cpu: usize) {
-        self.0.fetch_or(1 << cpu, Ordering::SeqCst);
+        // Reject out-of-range bits to avoid undefined `u64` shift
+        // (D10/D14: `1u64 << cpu` is UB when `cpu >= 64`).
+        if cpu < 64 {
+            self.0.fetch_or(1u64 << cpu, Ordering::SeqCst);
+        }
     }
     pub fn clear(&self, cpu: usize) {
-        self.0.fetch_and(!(1 << cpu), Ordering::SeqCst);
+        if cpu < 64 {
+            self.0.fetch_and(!(1u64 << cpu), Ordering::SeqCst);
+        }
     }
     pub fn load(&self) -> u64 {
         self.0.load(Ordering::SeqCst)
