@@ -240,5 +240,5 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Correcao proposta:** (1) Adicionar a `PhysAddr`/`VirtAddr` metodos const `checked_to_virt`, `checked_to_phys`, `checked_add`, `checked_sub` que rejeitam overflow. (2) Em `vmm.rs`: `map_mmio_region` agora valida `phys.checked_add(len)`, arredonda para cima com `checked_add(PAGE_SIZE-1)`, rejeita enderecos fisicos que excedam 52 bits e usa `PhysAddr::checked_to_virt`; `setup_direct_map` usa `checked_add`/`checked_mul`/`checked_add` para todos os calculos de endereco e indice PML4; `table_at`/`alloc_zeroed_table`/`create_new_vspace` usam `checked_add(DIRECT_MAP_OFFSET)`; `translate`/`inspect_page` usam `base.as_u64().checked_add(offset).map(PhysAddr::new)`.
 - **Estado:** CORRIGIDO
 - **Commit de fix:** 9ac2f52
-- **Teste adicionado:** teste existente `r01a-host-invariants::tests::user_range_rejects_noncanonical_crossing_and_overflow_windows`; gates de build/clippy/test passam.
+- **Teste adicionado:** `r01a-host-invariants::tests::address_checked_methods_reject_overflow_and_accept_in_range` (B-012a, 6f7bdc0); teste existente `r01a-host-invariants::tests::user_range_rejects_noncanonical_crossing_and_overflow_windows`; gates de build/clippy/test passam.
 - **Imprescindivel para Phase 6:** sim
