@@ -843,7 +843,7 @@ pub fn run_r01c1_remote_mailbox_smoke() {
 ///   have no failure paths between `alloc_slot` and the final overwrite. If any
 ///   future path is added that can return between those points, it must release
 ///   the reservation by writing `*THREADS[idx].lock() = None`.
-fn alloc_slot() -> Option<usize> {
+pub fn alloc_slot() -> Option<usize> {
     // Scan threads starting from slot 4 (slots 0-3 are reserved for core idle threads).
     for i in 4..MAX_THREADS {
         let mut slot = THREADS[i].lock();
