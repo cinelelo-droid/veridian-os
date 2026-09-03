@@ -242,3 +242,18 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Commit de fix:** 9ac2f52
 - **Teste adicionado:** `r01a-host-invariants::tests::address_checked_methods_reject_overflow_and_accept_in_range` (B-012a, 6f7bdc0); teste existente `r01a-host-invariants::tests::user_range_rejects_noncanonical_crossing_and_overflow_windows`; gates de build/clippy/test passam.
 - **Imprescindivel para Phase 6:** sim
+
+## Finding #13 (Modulo 3 — CORRIGIDO)
+- **Data:** 2026-09-03
+- **Ficheiro:** kernel/src/mm/tlb.rs
+- **Escopo:** mm
+- **Severidade:** CRITICO
+- **Categoria:** memory-safety
+- **Descricao:** `CpuMask::set` e `CpuMask::clear` em `tlb.rs` efetuavam `1u64 << cpu` sem validar `cpu < 64`. Se o indice fornecido (p.e. de um apic_id > 63, ou valor corrompido) fosse `>= 64`, o deslocamento torna-se um comportamento indefinido (UB) em Rust, nao apenas um wrap — efeito D10/D14. Isto afecta directamente o `VSpaceRecord.affinity` usado por `vmm::update_vspace_affinity`.
+- **Evidencia:** `kernel/src/mm/tlb.rs:34-39` implementacao de `set`/`clear`; `kernel/src/mm/vmm.rs:917-920` `update_vspace_affinity` invoca `affinity.set(cpu)`/`affinity.clear(cpu)` com `cpu` proveniente de `current_cpu_index()`.
+- **Impacto:** UB por shift descontrolado pode corromper a mascara de afinidade e levar a target_mask incorrecto em shootdowns TLB, omissao de invalidacao ou, em cenarios adversos, panico/controlado.
+- **Correcao proposta:** Adicionar guarda `if cpu < 64` em `CpuMask::set` e `CpuMask::clear`; nos casos fora de gama a operacao e silenciosamente ignorada (fail-closed para a mascara de afinidade). As chamadas internas ja validam limites antes de indexar arrays de 8 CPUs.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 98f551f
+- **Teste adicionado:** gates build (default + features iommu-program,pci-program), clippy e teste host existente passam.
+- **Imprescindivel para Phase 6:** sim
