@@ -1200,6 +1200,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
+            // T3: cancel any in-flight blocking IPC before the thread is
+            // suspended. This is safe because no THREADS/CORE_QUEUES lock is
+            // held here (lock order: CAP_SPACE -> THREADS).
+            crate::cap::space::remove_thread_from_ipc_queues(target_idx);
+
             match scheduler::suspend_thread(target_idx) {
                 Ok(()) => 0,
                 Err(err) => {
