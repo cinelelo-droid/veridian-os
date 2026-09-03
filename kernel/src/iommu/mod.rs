@@ -2,6 +2,7 @@
 
 pub mod amd_encoding;
 pub mod amd_vi;
+pub mod bounds;
 pub mod domain;
 pub mod fault;
 pub mod intel_vtd;
@@ -18,6 +19,7 @@ use crate::mm::pmm::PMM;
 use crate::pci::device::Bdf;
 use crate::pci::topology::PciTopology;
 
+use self::bounds::BoundsError;
 pub use self::domain::{
     AuthorityRejection, DmaDomain, DmaDomainId, DmaDomainState, DmaMapping, DmaPerms, Hpa, Iova,
     MAX_AUTHORITY_RANGES,
@@ -45,6 +47,15 @@ pub enum IommuError {
     ProgramGuardFailed,
     HardwareTimeout,
     UnsafeToEnable,
+}
+
+impl From<BoundsError> for IommuError {
+    fn from(err: BoundsError) -> Self {
+        match err {
+            BoundsError::AddressOverflow => IommuError::AddressOverflow,
+            BoundsError::AllocationTooLarge => IommuError::OutOfMemory,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -272,11 +283,7 @@ impl IommuManager {
         _perms: DmaPerms,
     ) -> Result<(), IommuError> {
         let domain_ref = self.domain(domain)?;
-        if !is_page_aligned(iova.0) || !is_page_aligned(hpa.0) || len == 0 || !is_page_aligned(len)
-        {
-            return Err(IommuError::AddressOverflow);
-        }
-        let _end = hpa.0.checked_add(len).ok_or(IommuError::AddressOverflow)?;
+        self::bounds::validate_map_range(iova.0, hpa.0, len, PAGE_SIZE)?;
 
         match domain_ref.state {
             DmaDomainState::Blocked => Err(IommuError::PermissionDenied),
@@ -295,9 +302,7 @@ impl IommuManager {
         len: u64,
     ) -> Result<(), IommuError> {
         let _ = self.domain(domain)?;
-        if !is_page_aligned(iova.0) || len == 0 || !is_page_aligned(len) {
-            return Err(IommuError::AddressOverflow);
-        }
+        self::bounds::validate_unmap_range(iova.0, len, PAGE_SIZE)?;
         Err(IommuError::UnsupportedMapping)
     }
 
@@ -313,11 +318,7 @@ impl IommuManager {
         len: u64,
         perms: DmaPerms,
     ) -> Result<(), IommuError> {
-        if !is_page_aligned(iova.0) || !is_page_aligned(hpa.0) || len == 0 || !is_page_aligned(len)
-        {
-            return Err(IommuError::AddressOverflow);
-        }
-        let _end = hpa.0.checked_add(len).ok_or(IommuError::AddressOverflow)?;
+        self::bounds::validate_map_range(iova.0, hpa.0, len, PAGE_SIZE)?;
 
         // State gate (fail-closed). Blocked/ReadOnlyProbe reject exactly as
         // dry-run; only GuestCandidate may proceed to the authority gate.
@@ -385,9 +386,7 @@ impl IommuManager {
         iova: Iova,
         len: u64,
     ) -> Result<(), IommuError> {
-        if !is_page_aligned(iova.0) || len == 0 || !is_page_aligned(len) {
-            return Err(IommuError::AddressOverflow);
-        }
+        self::bounds::validate_unmap_range(iova.0, len, PAGE_SIZE)?;
         match self.domain(domain)?.state {
             DmaDomainState::Blocked => return Err(IommuError::PermissionDenied),
             DmaDomainState::ReadOnlyProbe => return Err(IommuError::UnsupportedMapping),
@@ -588,6 +587,7 @@ impl IommuManager {
         kind: IommuTableKind,
         order: usize,
     ) -> Result<PhysAddr, IommuError> {
+        let bytes = self::bounds::allocate_table_byte_count(order, PAGE_SIZE)?;
         let phys = {
             let mut pmm = PMM.lock();
             pmm.allocate(order).ok_or(IommuError::OutOfMemory)?
@@ -595,13 +595,17 @@ impl IommuManager {
         if !phys.is_aligned() {
             return Err(IommuError::AddressOverflow);
         }
-        let pages = 1usize << order;
+        let pages = bytes / PAGE_SIZE as usize;
         unsafe {
             let ptr = (phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
-            core::ptr::write_bytes(ptr, 0, pages * PAGE_SIZE as usize);
+            core::ptr::write_bytes(ptr, 0, bytes);
         }
         for offset in 0..pages {
-            let page = PhysAddr::new(phys.as_u64() + offset as u64 * PAGE_SIZE);
+            let page = PhysAddr::new(
+                phys.as_u64()
+                    .checked_add(offset as u64 * PAGE_SIZE)
+                    .ok_or(IommuError::AddressOverflow)?,
+            );
             self.table_pages
                 .push(PreparedTablePage { phys: page, kind })
                 .map_err(|_| IommuError::CapacityFull)?;
@@ -913,8 +917,8 @@ pub fn verify_domain_translation(domain: DmaDomainId) -> Result<(), IommuError> 
     for (iova_base, hpa_base, len) in mappings.iter() {
         let pages = len / PAGE_SIZE;
         for page in 0..pages {
-            let iova_page = iova_base + page * PAGE_SIZE;
-            let expect = hpa_base + page * PAGE_SIZE;
+            let iova_page = self::bounds::page_address(*iova_base, page, PAGE_SIZE)?;
+            let expect = self::bounds::page_address(*hpa_base, page, PAGE_SIZE)?;
             let leaf = walk(root, iova_page)?;
             if leaf & 1 == 0 {
                 crate::serial_println!("[IOMMU] readback absent iova={:#x}", iova_page);
@@ -982,8 +986,9 @@ pub fn revoke_domain_mappings(domain: DmaDomainId) -> Result<usize, IommuError> 
         .ok_or(IommuError::DomainNotFound)?;
     for &(iova, len) in snapshot.iter() {
         for page in 0..(len / PAGE_SIZE) {
-            if walk(root, iova + page * PAGE_SIZE)? & 1 != 0 {
-                crate::serial_println!("[IOMMU] revoke leak iova={:#x}", iova + page * PAGE_SIZE);
+            let iova_page = self::bounds::page_address(iova, page, PAGE_SIZE)?;
+            if walk(root, iova_page)? & 1 != 0 {
+                crate::serial_println!("[IOMMU] revoke leak iova={:#x}", iova_page);
                 return Err(IommuError::ProgramGuardFailed);
             }
         }

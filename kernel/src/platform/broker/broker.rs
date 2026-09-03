@@ -78,7 +78,7 @@ impl<'a> DeviceBroker<'a> {
             device_identity,
         );
 
-        let memory_domain = MemoryDomainId::allocate().unwrap();
+        let memory_domain = MemoryDomainId::allocate().map_err(|_| BrokerError::MemoryDomainExhausted)?;
         let dma_authority =
             DmaDomainAuthority::new(memory_domain, domain_token, attachment_token).unwrap();
 
@@ -207,11 +207,16 @@ impl<'a> DeviceBroker<'a> {
     pub fn bootstrap_devices<'f, const MAX_RANGES: usize, const MAX_DRIVERS: usize>(
         &mut self,
         registry: &'f DriverRegistry<'f, MAX_RANGES, MAX_DRIVERS>,
-    ) -> [Option<DriverSession<MAX_RANGES, ActiveState, &'f dyn DriverFactory<MAX_RANGES>>>; 512]
-    {
+    ) -> Result<
+        [Option<DriverSession<MAX_RANGES, ActiveState, &'f dyn DriverFactory<MAX_RANGES>>>; 512],
+        BrokerError,
+    > {
         let mut results = core::array::from_fn(|_| None);
 
         for (i, device) in self.manifest.devices().enumerate() {
+            if i >= results.len() {
+                return Err(BrokerError::DeviceCapacityExceeded);
+            }
             if let Some(factory) = registry.find_match(device) {
                 if let Ok(prov_session) = self.provision_device::<MAX_RANGES>(device.id()) {
                     match factory.instantiate(device) {
@@ -238,6 +243,6 @@ impl<'a> DeviceBroker<'a> {
             }
         }
 
-        results
+        Ok(results)
     }
 }

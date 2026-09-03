@@ -58,6 +58,20 @@ pub struct VirtioPciCap {
     pub notify_off_multiplier: Option<u32>,
 }
 
+use crate::mm::address::DIRECT_MAP_OFFSET;
+
+/// Compute a direct-mapped MMIO virtual address, failing closed on overflow.
+///
+/// This is exposed outside the `#[cfg(feature = "pci-program")]` `mmio` module
+/// so the overflow check can be unit-tested on the host without bringing in
+/// the gated PCI transport surface.
+pub fn checked_mmio_addr(bar_base_phys: u64, offset: u64) -> Result<u64, TransportError> {
+    bar_base_phys
+        .checked_add(offset)
+        .and_then(|v| v.checked_add(DIRECT_MAP_OFFSET))
+        .ok_or(TransportError::AddressOverflow)
+}
+
 /// Errors occurring during VirtIO PCI transport discovery and operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TransportError {
@@ -70,6 +84,8 @@ pub enum TransportError {
     BarNotMapped(u8),
     QueueIndexOutOfBounds { index: u16, max: u16 },
     QueueSizeInvalid(u16),
+    /// BAR base + offset + direct-map offset would wrap around the address space.
+    AddressOverflow,
     DeviceError,
 }
 
@@ -211,100 +227,111 @@ impl VirtioPciDevice {
 #[cfg(feature = "pci-program")]
 pub mod mmio {
     use super::*;
-    use crate::mm::address::DIRECT_MAP_OFFSET;
 
     /// Read an 8-bit value from a mapped BAR register.
     #[inline]
-    pub fn read_bar8(bar_base_phys: u64, offset: u32) -> u8 {
-        let virt = (bar_base_phys + offset as u64 + DIRECT_MAP_OFFSET) as *const u8;
-        unsafe { core::ptr::read_volatile(virt) }
+    pub fn read_bar8(bar_base_phys: u64, offset: u32) -> Result<u8, TransportError> {
+        let virt = checked_mmio_addr(bar_base_phys, offset as u64)? as *const u8;
+        Ok(unsafe { core::ptr::read_volatile(virt) })
     }
 
     /// Write an 8-bit value to a mapped BAR register.
     #[inline]
-    pub fn write_bar8(bar_base_phys: u64, offset: u32, val: u8) {
-        let virt = (bar_base_phys + offset as u64 + DIRECT_MAP_OFFSET) as *mut u8;
-        unsafe { core::ptr::write_volatile(virt, val) }
+    pub fn write_bar8(bar_base_phys: u64, offset: u32, val: u8) -> Result<(), TransportError> {
+        let virt = checked_mmio_addr(bar_base_phys, offset as u64)? as *mut u8;
+        unsafe { core::ptr::write_volatile(virt, val) };
+        Ok(())
     }
 
     /// Read a 16-bit value from a mapped BAR register.
     #[inline]
-    pub fn read_bar16(bar_base_phys: u64, offset: u32) -> u16 {
-        let virt = (bar_base_phys + offset as u64 + DIRECT_MAP_OFFSET) as *const u16;
-        unsafe { core::ptr::read_volatile(virt) }
+    pub fn read_bar16(bar_base_phys: u64, offset: u32) -> Result<u16, TransportError> {
+        let virt = checked_mmio_addr(bar_base_phys, offset as u64)? as *const u16;
+        Ok(unsafe { core::ptr::read_volatile(virt) })
     }
 
     /// Write a 16-bit value to a mapped BAR register.
     #[inline]
-    pub fn write_bar16(bar_base_phys: u64, offset: u32, val: u16) {
-        let virt = (bar_base_phys + offset as u64 + DIRECT_MAP_OFFSET) as *mut u16;
-        unsafe { core::ptr::write_volatile(virt, val) }
+    pub fn write_bar16(bar_base_phys: u64, offset: u32, val: u16) -> Result<(), TransportError> {
+        let virt = checked_mmio_addr(bar_base_phys, offset as u64)? as *mut u16;
+        unsafe { core::ptr::write_volatile(virt, val) };
+        Ok(())
     }
 
     /// Read a 32-bit value from a mapped BAR register.
     #[inline]
-    pub fn read_bar32(bar_base_phys: u64, offset: u32) -> u32 {
-        let virt = (bar_base_phys + offset as u64 + DIRECT_MAP_OFFSET) as *const u32;
-        unsafe { core::ptr::read_volatile(virt) }
+    pub fn read_bar32(bar_base_phys: u64, offset: u32) -> Result<u32, TransportError> {
+        let virt = checked_mmio_addr(bar_base_phys, offset as u64)? as *const u32;
+        Ok(unsafe { core::ptr::read_volatile(virt) })
     }
 
     /// Write a 32-bit value to a mapped BAR register.
     #[inline]
-    pub fn write_bar32(bar_base_phys: u64, offset: u32, val: u32) {
-        let virt = (bar_base_phys + offset as u64 + DIRECT_MAP_OFFSET) as *mut u32;
-        unsafe { core::ptr::write_volatile(virt, val) }
+    pub fn write_bar32(bar_base_phys: u64, offset: u32, val: u32) -> Result<(), TransportError> {
+        let virt = checked_mmio_addr(bar_base_phys, offset as u64)? as *mut u32;
+        unsafe { core::ptr::write_volatile(virt, val) };
+        Ok(())
     }
 
     /// Read a 64-bit value from a mapped BAR register (two 32-bit reads).
     #[inline]
-    pub fn read_bar64(bar_base_phys: u64, offset: u32) -> u64 {
-        let low = read_bar32(bar_base_phys, offset);
-        let high = read_bar32(bar_base_phys, offset + 4);
-        (low as u64) | ((high as u64) << 32)
+    pub fn read_bar64(bar_base_phys: u64, offset: u32) -> Result<u64, TransportError> {
+        let low = read_bar32(bar_base_phys, offset)? as u64;
+        let high = read_bar32(
+            bar_base_phys,
+            offset.checked_add(4).ok_or(TransportError::AddressOverflow)?,
+        )? as u64;
+        Ok(low | (high << 32))
     }
 
     /// Write a 64-bit value to a mapped BAR register (two 32-bit writes).
     #[inline]
-    pub fn write_bar64(bar_base_phys: u64, offset: u32, val: u64) {
-        write_bar32(bar_base_phys, offset, val as u32);
-        write_bar32(bar_base_phys, offset + 4, (val >> 32) as u32);
+    pub fn write_bar64(bar_base_phys: u64, offset: u32, val: u64) -> Result<(), TransportError> {
+        write_bar32(bar_base_phys, offset, val as u32)?;
+        write_bar32(
+            bar_base_phys,
+            offset.checked_add(4).ok_or(TransportError::AddressOverflow)?,
+            (val >> 32) as u32,
+        )?;
+        Ok(())
     }
 
     /// Read device status register from common config.
-    pub fn get_device_status(bar_base: u64, common_offset: u32) -> u8 {
+    pub fn get_device_status(bar_base: u64, common_offset: u32) -> Result<u8, TransportError> {
         read_bar8(bar_base, common_offset + 20)
     }
 
     /// Write device status register to common config.
-    pub fn set_device_status(bar_base: u64, common_offset: u32, status: u8) {
-        write_bar8(bar_base, common_offset + 20, status);
+    pub fn set_device_status(bar_base: u64, common_offset: u32, status: u8) -> Result<(), TransportError> {
+        write_bar8(bar_base, common_offset + 20, status)
     }
 
     /// Reset the VirtIO device (write status = 0).
-    pub fn reset_device(bar_base: u64, common_offset: u32) {
-        set_device_status(bar_base, common_offset, 0);
+    pub fn reset_device(bar_base: u64, common_offset: u32) -> Result<(), TransportError> {
+        set_device_status(bar_base, common_offset, 0)
     }
 
     /// Read 64-bit device feature bits.
-    pub fn read_device_features(bar_base: u64, common_offset: u32) -> u64 {
-        write_bar32(bar_base, common_offset, 0); // select low 32 bits
-        let low = read_bar32(bar_base, common_offset + 4);
-        write_bar32(bar_base, common_offset, 1); // select high 32 bits
-        let high = read_bar32(bar_base, common_offset + 4);
-        (low as u64) | ((high as u64) << 32)
+    pub fn read_device_features(bar_base: u64, common_offset: u32) -> Result<u64, TransportError> {
+        write_bar32(bar_base, common_offset, 0)?; // select low 32 bits
+        let low = read_bar32(bar_base, common_offset + 4)?;
+        write_bar32(bar_base, common_offset, 1)?; // select high 32 bits
+        let high = read_bar32(bar_base, common_offset + 4)?;
+        Ok((low as u64) | ((high as u64) << 32))
     }
 
     /// Write 64-bit driver feature bits.
-    pub fn write_driver_features(bar_base: u64, common_offset: u32, features: u64) {
-        write_bar32(bar_base, common_offset + 8, 0); // select low 32 bits
-        write_bar32(bar_base, common_offset + 12, features as u32);
-        write_bar32(bar_base, common_offset + 8, 1); // select high 32 bits
-        write_bar32(bar_base, common_offset + 12, (features >> 32) as u32);
+    pub fn write_driver_features(bar_base: u64, common_offset: u32, features: u64) -> Result<(), TransportError> {
+        write_bar32(bar_base, common_offset + 8, 0)?; // select low 32 bits
+        write_bar32(bar_base, common_offset + 12, features as u32)?;
+        write_bar32(bar_base, common_offset + 8, 1)?; // select high 32 bits
+        write_bar32(bar_base, common_offset + 12, (features >> 32) as u32)?;
+        Ok(())
     }
 
     /// Select queue index and read its maximum size.
-    pub fn select_queue(bar_base: u64, common_offset: u32, queue_idx: u16) -> u16 {
-        write_bar16(bar_base, common_offset + 22, queue_idx);
+    pub fn select_queue(bar_base: u64, common_offset: u32, queue_idx: u16) -> Result<u16, TransportError> {
+        write_bar16(bar_base, common_offset + 22, queue_idx)?;
         read_bar16(bar_base, common_offset + 24)
     }
 
@@ -317,24 +344,53 @@ pub mod mmio {
         desc_iova: u64,
         avail_iova: u64,
         used_iova: u64,
-    ) -> u16 {
-        write_bar16(bar_base, common_offset + 22, queue_idx);
-        write_bar16(bar_base, common_offset + 24, queue_size);
-        write_bar64(bar_base, common_offset + 32, desc_iova);
-        write_bar64(bar_base, common_offset + 40, avail_iova);
-        write_bar64(bar_base, common_offset + 48, used_iova);
-        write_bar16(bar_base, common_offset + 28, 1); // enable queue
+    ) -> Result<u16, TransportError> {
+        write_bar16(bar_base, common_offset + 22, queue_idx)?;
+        write_bar16(bar_base, common_offset + 24, queue_size)?;
+        write_bar64(bar_base, common_offset + 32, desc_iova)?;
+        write_bar64(bar_base, common_offset + 40, avail_iova)?;
+        write_bar64(bar_base, common_offset + 48, used_iova)?;
+        write_bar16(bar_base, common_offset + 28, 1)?; // enable queue
         read_bar16(bar_base, common_offset + 30) // return queue_notify_off
     }
 
     /// Notify device that queue `queue_idx` has new available descriptors.
-    pub fn notify_queue(notify_bar_base: u64, notify_offset: u64, queue_idx: u16) {
-        let virt = (notify_bar_base + notify_offset + DIRECT_MAP_OFFSET) as *mut u16;
-        unsafe { core::ptr::write_volatile(virt, queue_idx) }
+    pub fn notify_queue(notify_bar_base: u64, notify_offset: u64, queue_idx: u16) -> Result<(), TransportError> {
+        let virt = checked_mmio_addr(notify_bar_base, notify_offset)? as *mut u16;
+        unsafe { core::ptr::write_volatile(virt, queue_idx) };
+        Ok(())
     }
 
     /// Read and acknowledge ISR status (INTx/polling).
-    pub fn read_isr_status(isr_bar_base: u64, isr_offset: u32) -> u8 {
+    pub fn read_isr_status(isr_bar_base: u64, isr_offset: u32) -> Result<u8, TransportError> {
         read_bar8(isr_bar_base, isr_offset)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checked_mmio_addr_detects_overflow() {
+        // A base at the top of the address space plus any non-zero offset
+        // must fail closed without dereferencing an invalid pointer.
+        assert_eq!(
+            checked_mmio_addr(u64::MAX, 1),
+            Err(TransportError::AddressOverflow)
+        );
+        assert_eq!(
+            checked_mmio_addr(u64::MAX - DIRECT_MAP_OFFSET, 1),
+            Err(TransportError::AddressOverflow)
+        );
+        assert_eq!(
+            checked_mmio_addr(u64::MAX, 0),
+            Err(TransportError::AddressOverflow)
+        );
+    }
+
+    #[test]
+    fn checked_mmio_addr_accepts_in_range() {
+        assert!(checked_mmio_addr(0x1000, 0x100).is_ok());
     }
 }

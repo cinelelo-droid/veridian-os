@@ -169,20 +169,45 @@ pub static VMM: Mutex<PageTableManager> = Mutex::new(PageTableManager::empty());
 /// bootstrap, so device BARs above the RAM top (e.g. the q35 64-bit PCI hole)
 /// must be wired up on demand before any gated MMIO accessor touches them.
 pub fn map_mmio_region(phys: u64, len: u64) {
+    // Reject empty or overflowed regions.  MMIO BARs are device-influenced,
+    // so an overflow is a D10 violation, not a panic condition.
+    if len == 0 {
+        return;
+    }
+    let end = match phys.checked_add(len) {
+        Some(e) => e,
+        None => return,
+    };
     let first = phys & !(PAGE_SIZE as u64 - 1);
-    let last = (phys + len).next_multiple_of(PAGE_SIZE as u64);
+    // Compute the exclusive end rounded up to a page boundary, guarding
+    // `end + PAGE_SIZE - 1` against u64 overflow.
+    let last = match end.checked_add(PAGE_SIZE as u64 - 1) {
+        Some(s) => (s / PAGE_SIZE as u64) * PAGE_SIZE as u64,
+        None => return,
+    };
+
     let mut vmm = VMM.lock();
     let mut page = first;
     while page < last {
-        let virt = VirtAddr::new(page + DIRECT_MAP_OFFSET);
+        // Direct map can only represent 52-bit physical addresses; reject
+        // anything that would be silently truncated.
+        let p = PhysAddr::new(page);
+        if p.as_u64() != page {
+            return;
+        }
+        let Some(virt) = p.checked_to_virt() else {
+            return;
+        };
         let flags = PageFlags::PRESENT
             | PageFlags::WRITABLE
             | PageFlags::NO_CACHE
             | PageFlags::WRITE_THROUGH
             | PageFlags::NO_EXECUTE;
-        vmm.map_page_no_flush(virt, PhysAddr::new(page), flags)
-            .expect("[VMM] setup_direct_map: page table OOM during boot");
-        page += PAGE_SIZE as u64;
+        vmm.map_page_no_flush(virt, p, flags)
+            .expect("[VMM] map_mmio_region: page table OOM");
+        page = page
+            .checked_add(PAGE_SIZE as u64)
+            .expect("[VMM] map_mmio_region: physical address overflow");
     }
 }
 
@@ -241,7 +266,13 @@ impl PageTableManager {
     /// via the Direct Physical Map.
     #[inline]
     unsafe fn table_at(phys: PhysAddr) -> &'static mut PageTable {
-        let virt = phys.as_u64() + DIRECT_MAP_OFFSET;
+        // phys is at most 52 bits, but we still compute the direct-map
+        // address with `checked_add` so a malformed/unchecked PhysAddr does
+        // not wrap into a random kernel pointer.
+        let virt = phys
+            .as_u64()
+            .checked_add(DIRECT_MAP_OFFSET)
+            .expect("[VMM] Direct map overflow for page table");
         unsafe { &mut *(virt as *mut PageTable) }
     }
 
@@ -263,8 +294,13 @@ impl PageTableManager {
         let direct_map_virt = VirtAddr::new(DIRECT_MAP_OFFSET);
         let pml4_idx_start = direct_map_virt.pml4_index();
 
-        // How many GiB to map (round up)
-        let gib_to_map = ((total_physical_memory + (1 << 30) - 1) >> 30).max(1);
+        // How many GiB to map (round up), guarding the addition against
+        // overflow.  The bootloader value is trusted but a malformed map
+        // must not wrap and corrupt the page tables.
+        let gib_to_map = total_physical_memory
+            .checked_add((1 << 30) - 1)
+            .map(|v| (v >> 30).max(1))
+            .unwrap_or(1);
 
         crate::serial_println!(
             "[VMM] Setting up Direct Physical Map: {} GiB at {:#x}",
@@ -281,7 +317,10 @@ impl PageTableManager {
             let mut pdpt_count = 0;
 
             for gib_idx in 0..gib_to_map {
-                let pml4_idx = pml4_idx_start + (gib_idx as usize >> 9);
+                let pml4_idx = match pml4_idx_start.checked_add((gib_idx as usize) >> 9) {
+                    Some(idx) => idx,
+                    None => break,
+                };
                 let pdpt_idx = (gib_idx as usize) & 0x1FF;
 
                 if pml4_idx >= 512 {
@@ -322,7 +361,18 @@ impl PageTableManager {
 
                 // Map 512 × 2 MiB huge pages = 1 GiB
                 for pd_idx in 0..512u64 {
-                    let phys_addr = gib_idx * (1 << 30) + pd_idx * HUGE_PAGE_SIZE;
+                    let gib_base = match gib_idx.checked_mul(1 << 30) {
+                        Some(v) => v,
+                        None => break,
+                    };
+                    let hpd = match pd_idx.checked_mul(HUGE_PAGE_SIZE) {
+                        Some(v) => v,
+                        None => break,
+                    };
+                    let phys_addr = match gib_base.checked_add(hpd) {
+                        Some(v) => v,
+                        None => break,
+                    };
                     if phys_addr >= total_physical_memory {
                         break;
                     }
@@ -401,7 +451,15 @@ impl PageTableManager {
                 let new_pt_frame = self.alloc_zeroed_table().ok_or("page table OOM")?;
                 let new_pt = Self::table_at(new_pt_frame);
                 for i in 0..512u64 {
-                    new_pt.entries[i as usize] = (huge_phys + i * PAGE_SIZE) | huge_flags;
+                    let offset = match i.checked_mul(PAGE_SIZE as u64) {
+                        Some(v) => v,
+                        None => continue,
+                    };
+                    let entry = match huge_phys.checked_add(offset) {
+                        Some(v) => v | huge_flags,
+                        None => continue,
+                    };
+                    new_pt.entries[i as usize] = entry;
                 }
                 pd.entries[pd_idx] = new_pt_frame.as_u64() | PageFlags::TABLE_FLAGS.0;
             } else if !PageTable::pte_present(pd.entries[pd_idx]) {
@@ -500,8 +558,9 @@ impl PageTableManager {
 
     /// Translate a virtual address to a physical address.
     ///
-    /// Walks the page tables and returns the physical address,
-    /// or None if the page is not mapped.
+    /// Walks the page tables and returns the physical address, or `None` if
+    /// the page is not mapped or if the base + offset computation overflows.
+    /// `None` is therefore fail-closed and not exclusively "not mapped".
     pub fn translate(&self, virt: VirtAddr) -> Option<PhysAddr> {
         let pml4_idx = virt.pml4_index();
         let pdpt_idx = virt.pdpt_index();
@@ -523,7 +582,7 @@ impl PageTableManager {
             if PageTable::pte_huge(pdpt.entries[pdpt_idx]) {
                 let base = PageTable::pte_addr(pdpt.entries[pdpt_idx]);
                 let offset = virt.as_u64() & 0x3FFFFFFF; // 30-bit offset
-                return Some(PhysAddr::new(base.as_u64() + offset));
+                return base.as_u64().checked_add(offset).map(PhysAddr::new);
             }
 
             let pd = Self::table_at(PageTable::pte_addr(pdpt.entries[pdpt_idx]));
@@ -535,7 +594,7 @@ impl PageTableManager {
             if PageTable::pte_huge(pd.entries[pd_idx]) {
                 let base = PageTable::pte_addr(pd.entries[pd_idx]);
                 let offset = virt.as_u64() & 0x1FFFFF; // 21-bit offset
-                return Some(PhysAddr::new(base.as_u64() + offset));
+                return base.as_u64().checked_add(offset).map(PhysAddr::new);
             }
 
             let pt = Self::table_at(PageTable::pte_addr(pd.entries[pd_idx]));
@@ -544,12 +603,16 @@ impl PageTableManager {
             }
 
             let base = PageTable::pte_addr(pt.entries[pt_idx]);
-            Some(PhysAddr::new(base.as_u64() + virt.page_offset()))
+            base.as_u64().checked_add(virt.page_offset()).map(PhysAddr::new)
         }
     }
 
     /// Snapshot all available translation levels for `virt` without modifying
     /// the address space.  This is intended for pre-entry diagnostics.
+    ///
+    /// `physical` is `None` if the leaf is not present or if the physical
+    /// address computation overflows, so `None` is fail-closed and not
+    /// exclusively "not mapped".
     pub fn inspect_page(&self, virt: VirtAddr) -> PageTableInspection {
         let pml4_idx = virt.pml4_index();
         let pdpt_idx = virt.pdpt_index();
@@ -581,15 +644,17 @@ impl PageTableManager {
                 };
             }
             if PageTable::pte_huge(pdpte) {
+                let physical = PageTable::pte_addr(pdpte)
+                    .as_u64()
+                    .checked_add(virt.as_u64() & 0x3fff_ffff)
+                    .map(PhysAddr::new);
                 return PageTableInspection {
                     pml4e,
                     pdpte: Some(pdpte),
                     pde: None,
                     pte: None,
                     leaf: Some(pdpte),
-                    physical: Some(PhysAddr::new(
-                        PageTable::pte_addr(pdpte).as_u64() + (virt.as_u64() & 0x3fff_ffff),
-                    )),
+                    physical,
                 };
             }
 
@@ -605,27 +670,32 @@ impl PageTableManager {
                 };
             }
             if PageTable::pte_huge(pde) {
+                let physical = PageTable::pte_addr(pde)
+                    .as_u64()
+                    .checked_add(virt.as_u64() & 0x1f_ffff)
+                    .map(PhysAddr::new);
                 return PageTableInspection {
                     pml4e,
                     pdpte: Some(pdpte),
                     pde: Some(pde),
                     pte: None,
                     leaf: Some(pde),
-                    physical: Some(PhysAddr::new(
-                        PageTable::pte_addr(pde).as_u64() + (virt.as_u64() & 0x1f_ffff),
-                    )),
+                    physical,
                 };
             }
 
             let pte = Self::table_at(PageTable::pte_addr(pde)).entries[pt_idx];
+            let physical = PageTable::pte_addr(pte)
+                .as_u64()
+                .checked_add(virt.page_offset())
+                .map(PhysAddr::new);
             PageTableInspection {
                 pml4e,
                 pdpte: Some(pdpte),
                 pde: Some(pde),
                 pte: Some(pte),
                 leaf: PageTable::pte_present(pte).then_some(pte),
-                physical: PageTable::pte_present(pte)
-                    .then(|| PhysAddr::new(PageTable::pte_addr(pte).as_u64() + virt.page_offset())),
+                physical: PageTable::pte_present(pte).then(|| physical).flatten(),
             }
         }
     }
@@ -640,8 +710,12 @@ impl PageTableManager {
             pmm.allocate_with_color(0, self.cache_color)?
         };
         unsafe {
-            // Zero via direct map
-            let ptr = (frame.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
+            // Zero via direct map, guarding the 52-bit + offset addition.
+            let virt = frame
+                .as_u64()
+                .checked_add(DIRECT_MAP_OFFSET)
+                .expect("[VMM] Direct map overflow while zeroing page table");
+            let ptr = virt as *mut u8;
             core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
         }
         Some(frame)
@@ -673,15 +747,27 @@ pub fn create_new_vspace(color: Option<usize>) -> Option<PhysAddr> {
 
     // Zero the new PML4 via direct map.
     unsafe {
-        let ptr = (new_pml4_phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
+        let virt = new_pml4_phys
+            .as_u64()
+            .checked_add(DIRECT_MAP_OFFSET)
+            .expect("[VMM] Direct map overflow for new PML4");
+        let ptr = virt as *mut u8;
         core::ptr::write_bytes(ptr, 0, PAGE_SIZE as usize);
     }
 
     // Copy kernel upper-half entries (indices 256..512) from the current kernel PML4.
     let kernel_pml4_phys = active_pml4();
     unsafe {
-        let kernel_pml4 = &*((kernel_pml4_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
-        let new_pml4 = &mut *((new_pml4_phys.as_u64() + DIRECT_MAP_OFFSET) as *mut PageTable);
+        let kvirt = kernel_pml4_phys
+            .as_u64()
+            .checked_add(DIRECT_MAP_OFFSET)
+            .expect("[VMM] Direct map overflow for kernel PML4");
+        let nvirt = new_pml4_phys
+            .as_u64()
+            .checked_add(DIRECT_MAP_OFFSET)
+            .expect("[VMM] Direct map overflow for new PML4");
+        let kernel_pml4 = &*(kvirt as *const PageTable);
+        let new_pml4 = &mut *(nvirt as *mut PageTable);
 
         // Copy upper-half (kernel) entries — these are shared between all VSpaces.
         for i in 256..512 {

@@ -97,6 +97,35 @@ impl PhysAddr {
         VirtAddr::new_unchecked(self.0 + DIRECT_MAP_OFFSET)
     }
 
+    /// Same as `to_virt`, but rejects addresses that would overflow the
+    /// canonical range.  This is the D10-safe form for code that handles
+    /// guest/device-influenced physical addresses.
+    #[inline]
+    pub const fn checked_to_virt(self) -> Option<VirtAddr> {
+        match self.0.checked_add(DIRECT_MAP_OFFSET) {
+            Some(v) => Some(VirtAddr::new_unchecked(v)),
+            None => None,
+        }
+    }
+
+    /// Checked addition that preserves the 52-bit physical-address invariant.
+    #[inline]
+    pub const fn checked_add(self, rhs: u64) -> Option<Self> {
+        match self.0.checked_add(rhs) {
+            Some(v) if v <= 0x000F_FFFF_FFFF_FFFF => Some(Self(v)),
+            _ => None,
+        }
+    }
+
+    /// Checked subtraction.
+    #[inline]
+    pub const fn checked_sub(self, rhs: u64) -> Option<Self> {
+        match self.0.checked_sub(rhs) {
+            Some(v) => Some(Self(v)),
+            None => None,
+        }
+    }
+
     /// Zero address.
     pub const ZERO: Self = Self(0);
 }
@@ -250,6 +279,34 @@ impl VirtAddr {
     #[inline]
     pub const fn to_phys(self) -> PhysAddr {
         PhysAddr::new(self.0 - DIRECT_MAP_OFFSET)
+    }
+
+    /// Same as `to_phys`, but returns `None` instead of panicking.  Useful
+    /// for recovering from malformed Direct Map addresses without `unwrap`.
+    #[inline]
+    pub const fn checked_to_phys(self) -> Option<PhysAddr> {
+        match self.0.checked_sub(DIRECT_MAP_OFFSET) {
+            Some(v) => Some(PhysAddr::new(v)),
+            None => None,
+        }
+    }
+
+    /// Checked addition in the virtual address space.
+    #[inline]
+    pub const fn checked_add(self, rhs: u64) -> Option<Self> {
+        match self.0.checked_add(rhs) {
+            Some(v) => Some(Self::new(v)),
+            None => None,
+        }
+    }
+
+    /// Checked subtraction.
+    #[inline]
+    pub const fn checked_sub(self, rhs: u64) -> Option<Self> {
+        match self.0.checked_sub(rhs) {
+            Some(v) => Some(Self::new(v)),
+            None => None,
+        }
     }
 
     /// Zero address.

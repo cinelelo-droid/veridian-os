@@ -193,6 +193,8 @@ pub struct CpuLocal {
     pub target_rdi: u64,           // offset 72
     pub target_rdx: u64,           // offset 80
     pub target_kframe: u64,        // offset 88
+    pub usercopy_start_rip: u64,   // offset 96
+    pub usercopy_end_rip: u64,     // offset 104
 }
 
 pub static mut CPU_LOCAL: [CpuLocal; 4] = [
@@ -209,6 +211,8 @@ pub static mut CPU_LOCAL: [CpuLocal; 4] = [
         target_rdi: 0,
         target_rdx: 0,
         target_kframe: 0,
+        usercopy_start_rip: 0,
+        usercopy_end_rip: 0,
     },
     CpuLocal {
         user_rsp: 0,
@@ -223,6 +227,8 @@ pub static mut CPU_LOCAL: [CpuLocal; 4] = [
         target_rdi: 0,
         target_rdx: 0,
         target_kframe: 0,
+        usercopy_start_rip: 0,
+        usercopy_end_rip: 0,
     },
     CpuLocal {
         user_rsp: 0,
@@ -237,6 +243,8 @@ pub static mut CPU_LOCAL: [CpuLocal; 4] = [
         target_rdi: 0,
         target_rdx: 0,
         target_kframe: 0,
+        usercopy_start_rip: 0,
+        usercopy_end_rip: 0,
     },
     CpuLocal {
         user_rsp: 0,
@@ -251,6 +259,8 @@ pub static mut CPU_LOCAL: [CpuLocal; 4] = [
         target_rdi: 0,
         target_rdx: 0,
         target_kframe: 0,
+        usercopy_start_rip: 0,
+        usercopy_end_rip: 0,
     },
 ];
 

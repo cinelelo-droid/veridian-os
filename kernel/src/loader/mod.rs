@@ -22,13 +22,23 @@ fn map_user_stack(
 
     for page_idx in 0..stack_pages {
         // Stack grows downward: if top is X, first mapped page is X - PAGE_SIZE.
-        let page_vaddr = stack_top - ((page_idx as u64 + 1) * PAGE_SIZE);
+        let offset = (page_idx as u64)
+            .checked_add(1)
+            .and_then(|v| v.checked_mul(PAGE_SIZE as u64))
+            .expect("[LOADER] user stack offset overflow");
+        let page_vaddr = stack_top
+            .checked_sub(offset)
+            .expect("[LOADER] user stack vaddr underflow");
         let frame = crate::mm::pmm::PMM
             .lock()
             .allocate_with_color(0, cache_color)
             .expect("Failed to allocate user stack frame");
 
-        let frame_ptr = (frame.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
+        let frame_ptr = frame
+            .as_u64()
+            .checked_add(DIRECT_MAP_OFFSET)
+            .expect("[LOADER] user stack frame direct-map overflow")
+            as *mut u8;
         unsafe {
             core::ptr::write_bytes(frame_ptr, 0, PAGE_SIZE as usize);
         }
@@ -61,15 +71,22 @@ pub fn spawn_user_process(
         .expect("Failed to allocate PML4 for new process");
 
     // Zero the PML4
-    let direct_pml4 = (pml4_frame.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u8;
+    let direct_pml4 = pml4_frame
+        .as_u64()
+        .checked_add(crate::mm::address::DIRECT_MAP_OFFSET)
+        .expect("[LOADER] PML4 direct-map overflow")
+        as *mut u8;
     unsafe {
         core::ptr::write_bytes(direct_pml4, 0, PAGE_SIZE as usize);
     }
 
     // Initialize VSpace by mapping the kernel half (upper 256 entries) from the kernel's PML4
     let current_pml4 = crate::mm::vmm::active_pml4();
-    let current_pml4_direct =
-        (current_pml4.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u8;
+    let current_pml4_direct = current_pml4
+        .as_u64()
+        .checked_add(crate::mm::address::DIRECT_MAP_OFFSET)
+        .expect("[LOADER] current PML4 direct-map overflow")
+        as *mut u8;
 
     // Copy the top half of the PML4 (entries 256-511)
     #[cfg(feature = "r01c1-diagnose")]
@@ -142,8 +159,12 @@ pub fn spawn_user_process(
                     tar_flags,
                 )
                 .expect("Failed to map initramfs page");
-            current_phys += PAGE_SIZE;
-            current_va += PAGE_SIZE;
+            current_phys = current_phys
+                .checked_add(PAGE_SIZE)
+                .expect("[LOADER] initramfs physical address overflow");
+            current_va = current_va
+                .checked_add(PAGE_SIZE)
+                .expect("[LOADER] initramfs virtual address overflow");
         }
         serial_println!(
             "[LOADER] Initramfs mapped at virtual {:#x} ({} bytes)",
