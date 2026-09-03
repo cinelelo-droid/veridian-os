@@ -9,7 +9,7 @@ use core::sync::atomic::AtomicUsize;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
-use super::placement::{self, CORE_QUEUE_COUNT, ThreadPlacement};
+use super::placement::{self, ThreadPlacement, CORE_QUEUE_COUNT};
 use super::sc::SchedContext;
 use super::tcb::{Tcb, ThreadState};
 use crate::arch::CpuContext;
@@ -826,9 +826,21 @@ pub fn run_r01c1_remote_mailbox_smoke() {
 }
 
 fn alloc_slot() -> Option<usize> {
-    // Scan threads starting from slot 4 (slots 0-3 are reserved for core idle threads)
+    // Scan threads starting from slot 4 (slots 0-3 are reserved for core idle threads).
+    // T1: atomically claim the slot before returning, preventing two CPUs from
+    // observing the same empty slot and creating distinct threads that overwrite
+    // each other. We install a placeholder ThreadEntry (state Inactive, name
+    // "reserved"); the creator will overwrite it with the real TCB as before.
     for i in 4..MAX_THREADS {
-        if THREADS[i].lock().is_none() {
+        let mut slot = THREADS[i].lock();
+        if slot.is_none() {
+            let mut tcb = Tcb::reserved_placeholder();
+            tcb.state = ThreadState::Inactive;
+            *slot = Some(ThreadEntry {
+                tcb,
+                switch_ctx: crate::arch::Context::zero(),
+                sched_ctx: SchedContext::default(),
+            });
             return Some(i);
         }
     }

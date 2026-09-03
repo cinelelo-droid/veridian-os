@@ -294,8 +294,27 @@ pub struct Tcb {
 static NEXT_TID: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(1);
 
 impl Tcb {
+    /// Create a placeholder TCB that does not touch the PMM.
+    ///
+    /// Used by `alloc_slot` to atomically claim a thread slot without
+    /// initializing heavy per-thread state or accessing uninitialized
+    /// subsystems. The real creator will overwrite the placeholder.
+    pub fn reserved_placeholder() -> Self {
+        Self::new_internal("reserved", Some(None))
+    }
+
     /// Create a new inactive TCB.
     pub fn new(name: &str) -> Self {
+        Self::new_internal(name, None)
+    }
+
+    /// Create a new inactive TCB with an explicit cache color override.
+    ///
+    /// `cache_color` controls the `cache_color` field directly:
+    /// - `None`          → compute the color from `PMM` (normal creation).
+    /// - `Some(None)`    → leave the field `None` (placeholder, no PMM touch).
+    /// - `Some(Some(c))` → use the provided color.
+    fn new_internal(name: &str, cache_color: Option<Option<usize>>) -> Self {
         let tid = NEXT_TID.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
 
         let mut name_buf = [0u8; 32];
@@ -343,9 +362,9 @@ impl Tcb {
             fpu_init: false,
             affinity_mask: u64::MAX, // Allow running on any CPU by default
             ipc_receive_window: None,
-            cache_color: Some(
-                (tid % (crate::mm::pmm::PMM.lock().get_num_colors() as u64).max(1)) as usize,
-            ),
+            cache_color: cache_color.unwrap_or_else(|| {
+                Some((tid % (crate::mm::pmm::PMM.lock().get_num_colors() as u64).max(1)) as usize)
+            }),
         }
     }
 
