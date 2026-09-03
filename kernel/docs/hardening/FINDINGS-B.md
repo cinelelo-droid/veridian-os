@@ -212,3 +212,18 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Commit de fix:** n/a
 - **Teste adicionado:** nenhum
 - **Imprescindível para Phase 6:** não
+
+## Finding #11C
+- **Data:** 2026-09-03
+- **Ficheiro:** kernel/src/mm/usercopy.rs, kernel/src/arch/x86_64/interrupts.rs
+- **Escopo:** mm
+- **Severidade:** MÉDIO
+- **Categoria:** verification
+- **Descrição:** Item de verificação em aberto (OPEN VERIFICATION ITEM) para prova em runtime no QEMU: o scoping da janela de recovery `usercopy_start_rip`/`usercopy_end_rip` e a semântica de redirect de #PF/#GP precisam de teste de fault injection in-kernel.
+- **Evidência:** Sem teste FI disponível neste ciclo; `Cargo.toml` do kernel está sob ownership do SWE-1.7, e o r01a-host não consegue simular #PF/#GP com RIP controlado.
+- **Impacto:** Sem a prova runtime, erros nos spans de labels, offsets `gs`, ou na lógica de redirect só serão detetados em execução real.
+- **Correção proposta:** Verificação adiada para fase solo do arquiteto pós-merge: (a) com a janela armada, injetar #PF num contexto aninhado cujo RIP esteja FORA de `[usercopy_start_rip, usercopy_end_rip)` — assert que NÃO redireciona (caminho normal de kernel fault); (b) gerar fault no RIP da cópia — assert que redireciona para recovery, a função devolve `UserCopyError`, e os slots `gs:[16]`/`gs:[96]`/`gs:[104]` são limpos. Requer feature em `kernel/Cargo.toml` (SWE-1.7 neste ciclo) + corrida no QEMU.
+- **Estado:** EM ABERTO (deferred)
+- **Commit de fix:** n/a
+- **Teste adicionado:** nenhum
+- **Imprescindível para Phase 6:** sim
