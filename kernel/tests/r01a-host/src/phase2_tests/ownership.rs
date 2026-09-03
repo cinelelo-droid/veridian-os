@@ -65,14 +65,20 @@ fn ownership_assignment_is_deterministic() {
     let tree_a = tree();
     let tree_b = tree();
     let mut broker_a = DeviceBroker::new(&tree_a);
-    let sessions_a = broker_a
-        .bootstrap_devices(&registry)
-        .expect("bootstrap_a should succeed");
+    // Move the 512-slot bootstrap result to the heap: the array is large and
+    // two of them on the Windows test stack overflow the default 1 MiB thread.
+    let mut sessions_a = Box::new(
+        broker_a
+            .bootstrap_devices(&registry)
+            .expect("bootstrap_a should succeed"),
+    );
 
     let mut broker_b = DeviceBroker::new(&tree_b);
-    let sessions_b = broker_b
-        .bootstrap_devices(&registry)
-        .expect("bootstrap_b should succeed");
+    let mut sessions_b = Box::new(
+        broker_b
+            .bootstrap_devices(&registry)
+            .expect("bootstrap_b should succeed"),
+    );
 
     for i in 0..3 {
         assert_eq!(
@@ -100,11 +106,15 @@ fn ownership_assignment_is_deterministic() {
     );
     assert_eq!(broker_a.lifecycle_of(ids[2]), Some(DeviceLifecycle::Active));
 
-    for session in sessions_a.into_iter().flatten() {
-        let _ = broker_a.revoke_device(session);
+    for i in 0..sessions_a.len() {
+        if let Some(session) = sessions_a[i].take() {
+            let _ = broker_a.revoke_device(session);
+        }
     }
-    for session in sessions_b.into_iter().flatten() {
-        let _ = broker_b.revoke_device(session);
+    for i in 0..sessions_b.len() {
+        if let Some(session) = sessions_b[i].take() {
+            let _ = broker_b.revoke_device(session);
+        }
     }
 }
 
