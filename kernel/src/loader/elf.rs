@@ -9,7 +9,7 @@ use crate::mm::vmm::{PageFlags, PageTableManager};
 use crate::serial_println;
 
 #[repr(C)]
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 struct Elf64Ehdr {
     e_ident: [u8; 16],
     e_type: u16,
@@ -28,7 +28,7 @@ struct Elf64Ehdr {
 }
 
 #[repr(C)]
-#[derive(Debug)]
+#[derive(Debug, Clone, Copy)]
 struct Elf64Phdr {
     p_type: u32,
     p_flags: u32,
@@ -92,7 +92,9 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
     }
 
     let header_ptr = elf_data.as_ptr() as *const Elf64Ehdr;
-    let header = unsafe { &*header_ptr };
+    // Use read_unaligned: the ELF buffer is byte-sliced and may not satisfy
+    // the 8-byte alignment required for the C structs (D14/unsafe).
+    let header = unsafe { core::ptr::read_unaligned(header_ptr) };
 
     // Check magic number "\x7FELF"
     if header.e_ident[0] != 0x7F
@@ -144,7 +146,7 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
         }
 
         let phdr_ptr = unsafe { elf_data.as_ptr().add(entry_start) as *const Elf64Phdr };
-        let phdr = unsafe { &*phdr_ptr };
+        let phdr = unsafe { core::ptr::read_unaligned(phdr_ptr) };
 
         if phdr.p_type == PT_LOAD {
             if phdr.p_memsz == 0 {
@@ -160,13 +162,23 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
             let seg_flags = segment_page_flags(phdr.p_flags);
 
             let start_vaddr = phdr.p_vaddr;
-            let end_vaddr = start_vaddr + phdr.p_memsz;
+            let end_vaddr = start_vaddr.checked_add(phdr.p_memsz)?;
 
             // Align to pages
             let start_page = start_vaddr & !(PAGE_SIZE as u64 - 1);
-            let end_page = (end_vaddr + PAGE_SIZE as u64 - 1) & !(PAGE_SIZE as u64 - 1);
+            let end_page = end_vaddr
+                .checked_add(PAGE_SIZE as u64 - 1)?
+                & !(PAGE_SIZE as u64 - 1);
+            if end_page < start_page {
+                serial_println!("[ELF] Segment wrap after page alignment");
+                return None;
+            }
 
             let num_pages = ((end_page - start_page) / PAGE_SIZE as u64) as usize;
+            if num_pages > MAX_LOADED_PAGES {
+                serial_println!("[ELF] PT_LOAD segment too large ({} pages)", num_pages);
+                return None;
+            }
 
             serial_println!(
                 "[ELF] Loading segment: VAddr {:#x} - {:#x} ({} pages) flags: {:?}",
@@ -178,7 +190,9 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
 
             // Allocate/map pages once, and merge permissions when PT_LOAD segments overlap.
             for page in 0..num_pages {
-                let vaddr_page = start_page + page as u64 * PAGE_SIZE;
+                let vaddr_page = start_page
+                    .checked_add((page as u64).checked_mul(PAGE_SIZE as u64)?)?
+                    & !(PAGE_SIZE as u64 - 1);
                 let vaddr = VirtAddr(vaddr_page);
 
                 let mut existing_idx = None;
@@ -205,17 +219,20 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
                         .allocate_with_color(0, cache_color)
                         .expect("Failed to allocate physical frame for ELF segment");
 
-                    let direct_ptr =
-                        (frame.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u8;
+                    let direct_ptr = frame
+                        .as_u64()
+                        .checked_add(crate::mm::address::DIRECT_MAP_OFFSET)?
+                        as *mut u8;
                     unsafe {
                         core::ptr::write_bytes(direct_ptr, 0, PAGE_SIZE as usize);
                     }
 
                     vspace.map_page(vaddr, frame, seg_flags);
                     if loaded_pages_count >= MAX_LOADED_PAGES {
-                        panic!(
-                            "Failed to load ELF: loaded_pages array capacity exceeded (max 512 pages)"
+                        serial_println!(
+                            "[ELF] loaded_pages array capacity exceeded (max 512 pages)"
                         );
+                        return None;
                     }
                     loaded_pages[loaded_pages_count] = Some(LoadedPage {
                         vaddr_page,
@@ -228,15 +245,16 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
 
                 // Copy the segment slice that intersects this page.
                 let file_start = vaddr_page;
-                let file_end = file_start + PAGE_SIZE as u64;
+                let file_end = file_start.checked_add(PAGE_SIZE as u64)?;
                 let segment_file_start = phdr.p_vaddr;
-                let segment_file_end = phdr.p_vaddr + phdr.p_filesz;
+                let segment_file_end = phdr.p_vaddr.checked_add(phdr.p_filesz)?;
 
                 let copy_start = core::cmp::max(file_start, segment_file_start);
                 let copy_end = core::cmp::min(file_end, segment_file_end);
 
                 if copy_start < copy_end {
-                    let file_offset = phdr.p_offset + (copy_start - segment_file_start);
+                    let copy_delta = copy_start.checked_sub(segment_file_start)?;
+                    let file_offset = phdr.p_offset.checked_add(copy_delta)?;
                     let copy_size = (copy_end - copy_start) as usize;
                     let page_offset = (copy_start - file_start) as usize;
                     let src_end = (file_offset as usize).checked_add(copy_size)?;
@@ -245,8 +263,10 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
                         return None;
                     }
 
-                    let direct_vaddr =
-                        (phys.as_u64() + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u8;
+                    let direct_vaddr = phys
+                        .as_u64()
+                        .checked_add(crate::mm::address::DIRECT_MAP_OFFSET)?
+                        as *mut u8;
                     unsafe {
                         let dst = direct_vaddr.add(page_offset);
                         let src = elf_data.as_ptr().add(file_offset as usize);
