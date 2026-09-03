@@ -825,12 +825,26 @@ pub fn run_r01c1_remote_mailbox_smoke() {
     crate::serial_println!("[R01C1] runtime saturation passed");
 }
 
+/// Atomically claim a free thread slot.
+///
+/// Protocol:
+/// 1. Scan for an empty slot (4..MAX_THREADS).
+/// 2. Lock the empty slot.
+/// 3. Install a placeholder `ThreadEntry` with state `Inactive` and a
+///    placeholder `Tcb` named "reserved" and `tid == Tcb::PLACEHOLDER_TID`.
+/// 4. Return the reserved index.
+/// 5. The creator (`create_user_thread` or `create_managed_user_thread`) later
+///    overwrites the placeholder with the real `ThreadEntry`.
+///
+/// Reservation audit (T1):
+/// - If `alloc_slot` returns `Some(idx)`, the slot is reserved and the caller
+///   MUST either overwrite it or explicitly release it.
+/// - The current callers (`create_user_thread`, `create_managed_user_thread`)
+///   have no failure paths between `alloc_slot` and the final overwrite. If any
+///   future path is added that can return between those points, it must release
+///   the reservation by writing `*THREADS[idx].lock() = None`.
 fn alloc_slot() -> Option<usize> {
     // Scan threads starting from slot 4 (slots 0-3 are reserved for core idle threads).
-    // T1: atomically claim the slot before returning, preventing two CPUs from
-    // observing the same empty slot and creating distinct threads that overwrite
-    // each other. We install a placeholder ThreadEntry (state Inactive, name
-    // "reserved"); the creator will overwrite it with the real TCB as before.
     for i in 4..MAX_THREADS {
         let mut slot = THREADS[i].lock();
         if slot.is_none() {
@@ -1362,10 +1376,16 @@ where
 }
 
 /// Retrieve thread index by TID.
+///
+/// Placeholder/reserved slots (tid == Tcb::PLACEHOLDER_TID) are never
+/// returned; they are not addressable as real threads.
 pub fn thread_idx_by_tid(tid: u64) -> Option<usize> {
+    if tid == Tcb::PLACEHOLDER_TID {
+        return None;
+    }
     for idx in 0..MAX_THREADS {
         if let Some(entry) = &*THREADS[idx].lock() {
-            if entry.tcb.tid == tid {
+            if entry.tcb.tid == tid && entry.tcb.tid != Tcb::PLACEHOLDER_TID {
                 return Some(idx);
             }
         }

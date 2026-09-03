@@ -294,13 +294,23 @@ pub struct Tcb {
 static NEXT_TID: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(1);
 
 impl Tcb {
+    /// Placeholder TID sentinel. Real thread IDs are allocated from `NEXT_TID`
+    /// which starts at 1, so 0 can never collide with a real TCB. A reserved
+    /// slot with this TID is invisible to `thread_idx_by_tid` and to any scan
+    /// that only searches for a matching positive TID.
+    pub const PLACEHOLDER_TID: u64 = 0;
+
     /// Create a placeholder TCB that does not touch the PMM.
     ///
     /// Used by `alloc_slot` to atomically claim a thread slot without
     /// initializing heavy per-thread state or accessing uninitialized
     /// subsystems. The real creator will overwrite the placeholder.
+    /// The placeholder TID is fixed to `PLACEHOLDER_TID` (0) so that it is
+    /// never addressable as a real thread by TID.
     pub fn reserved_placeholder() -> Self {
-        Self::new_internal("reserved", Some(None))
+        let mut tcb = Self::new_internal("reserved", Some(None));
+        tcb.tid = Self::PLACEHOLDER_TID;
+        tcb
     }
 
     /// Create a new inactive TCB.
