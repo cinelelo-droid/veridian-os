@@ -174,11 +174,11 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Escopo:** mm
 - **Severidade:** CRÍTICO
 - **Categoria:** memory-safety
-- **Descrição:** Módulo usercopy em análise. Questões arquiteto: (a) intercepto de #PF em modo kernel pode redirecionar qualquer fault para a label de recovery, abortando handlers aninhados; (b) verificar se a validação lower-canonical-half sobreviveu à mudança para mm/user_range.rs.
-- **Evidência:** a determinar
-- **Impacto:** Potencial corrupção de memória / perda de IRQ se redirect for abrangente demais; falha de validação de endereços de utilizador.
-- **Correção proposta:** a determinar
-- **Estado:** EM ANÁLISE
-- **Commit de fix:** n/a
-- **Teste adicionado:** a determinar
-- **Imprescindível para Phase 6:** sim (usercopy é superfície de ataque direta)
+- **Descrição:** O recovery de #PF/#GP em modo kernel redirecionava qualquer fault para a label usercopy quando `gs:[16]` estava armado, sem verificar se o RIP do fault pertencia ao bloco `rep movsb`. Isto permitia que um #PF ocorrido num handler aninhado (ou outro código do kernel) fosse silenciosamente redirecionado para a label de recovery, abortando o handler. Adicionalmente, `copy_to_user_in_vspace` somava `phys.as_u64() + DIRECT_MAP_OFFSET` sem `checked_add`, e `validate_user_window` calculava `end` com adição não verificada.
+- **Evidência:** `interrupts.rs` usava `if recover_rip != 0` sem intervalo; `usercopy.rs:154` fazia `(phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8`; `validate_user_window` usava `user_ptr + len as u64 - 1`.
+- **Impacto:** Corrompimento de estado de handlers/EOI e perda de IRQ; acesso a endereço errado no direct map; overflow de janela de utilizador.
+- **Correção proposta:** (a) Adicionar `usercopy_start_rip`/`usercopy_end_rip` ao `CpuLocal` e armar janela [start,end) em `copy_from_user`/`copy_to_user`; redirect em `page_fault_handler`/`general_protection_handler` só quando `frame.rip` está dentro da janela. (b) Manter `validate_user_bounds` como lower-canonical-half enforcement; usar `checked_add` em `validate_user_window` e `copy_to_user_in_vspace`; adicionar `UserCopyError::DirectMapOverflow`.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 3444f41
+- **Teste adicionado:** teste existente `r01a-host-invariants::tests::user_range_rejects_noncanonical_crossing_and_overflow_windows` (valida user_range); gates de compilação e clippy passam.
+- **Imprescindível para Phase 6:** sim
