@@ -417,6 +417,9 @@ pub mod tlb_protocol;
 #[path = "../../../src/mm/user_range.rs"]
 pub mod user_range;
 
+#[path = "../../../src/mm/address.rs"]
+pub mod address;
+
 #[cfg(test)]
 mod tests {
     use super::cap::capability::{CapRights, CapType, Capability, CDT_NODE_NONE};
@@ -602,6 +605,53 @@ mod tests {
             validate_user_bounds(u64::MAX - 3, 8),
             Err(UserRangeError::RangeOverflow)
         );
+    }
+
+    #[test]
+    fn address_checked_methods_reject_overflow_and_accept_in_range() {
+        use super::address::{DIRECT_MAP_OFFSET, PhysAddr, VirtAddr};
+
+        // PhysAddr stays within the 52-bit physical-address width.
+        let p = PhysAddr::new(0x0000_7FFF_FFFF_F000);
+        assert_eq!(p.checked_add(0x1000), Some(PhysAddr::new(0x0000_8000_0000_0000)));
+        assert_eq!(
+            p.checked_add(u64::MAX),
+            None
+        );
+        assert_eq!(PhysAddr::new(0x1000).checked_sub(0x1000), Some(PhysAddr::new(0)));
+        assert_eq!(PhysAddr::new(0x1000).checked_sub(0x2000), None);
+
+        // 52-bit ceiling: new PhysAddr is masked, checked_add rejects wrap.
+        let top = PhysAddr::new(0x000F_FFFF_FFFF_F000);
+        assert_eq!(top.checked_add(0x1000), None);
+
+        // Direct map offset: overflow rejected, in-range accepted.
+        let low = PhysAddr::new(0);
+        assert_eq!(
+            low.checked_to_virt(),
+            Some(VirtAddr::new(DIRECT_MAP_OFFSET))
+        );
+        let max_phys = PhysAddr::new(0x000F_FFFF_FFFF_FFFF);
+        assert_eq!(max_phys.checked_to_virt(), None);
+
+        // VirtAddr -> phys: only direct-map addresses translate back.
+        let direct = VirtAddr::new(DIRECT_MAP_OFFSET + 0x1000);
+        assert_eq!(
+            direct.checked_to_phys(),
+            Some(PhysAddr::new(0x1000))
+        );
+        let low_canonical = VirtAddr::new(0x1000);
+        assert_eq!(low_canonical.checked_to_phys(), None);
+
+        // VirtAddr arithmetic: overflow rejected, in-range accepted.
+        let v = VirtAddr::new(0x1000);
+        assert_eq!(
+            v.checked_add(0x1000),
+            Some(VirtAddr::new(0x2000))
+        );
+        assert_eq!(v.checked_add(u64::MAX), None);
+        assert_eq!(VirtAddr::new(0x2000).checked_sub(0x1000), Some(VirtAddr::new(0x1000)));
+        assert_eq!(VirtAddr::new(0x1000).checked_sub(0x2000), None);
     }
 
     #[test]

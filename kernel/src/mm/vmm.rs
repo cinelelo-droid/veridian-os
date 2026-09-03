@@ -551,8 +551,9 @@ impl PageTableManager {
 
     /// Translate a virtual address to a physical address.
     ///
-    /// Walks the page tables and returns the physical address,
-    /// or None if the page is not mapped.
+    /// Walks the page tables and returns the physical address, or `None` if
+    /// the page is not mapped or if the base + offset computation overflows.
+    /// `None` is therefore fail-closed and not exclusively "not mapped".
     pub fn translate(&self, virt: VirtAddr) -> Option<PhysAddr> {
         let pml4_idx = virt.pml4_index();
         let pdpt_idx = virt.pdpt_index();
@@ -601,6 +602,10 @@ impl PageTableManager {
 
     /// Snapshot all available translation levels for `virt` without modifying
     /// the address space.  This is intended for pre-entry diagnostics.
+    ///
+    /// `physical` is `None` if the leaf is not present or if the physical
+    /// address computation overflows, so `None` is fail-closed and not
+    /// exclusively "not mapped".
     pub fn inspect_page(&self, virt: VirtAddr) -> PageTableInspection {
         let pml4_idx = virt.pml4_index();
         let pdpt_idx = virt.pdpt_index();
