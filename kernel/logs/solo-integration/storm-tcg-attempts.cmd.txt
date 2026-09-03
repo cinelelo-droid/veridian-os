@@ -1,0 +1,25 @@
+timestamp=2026-09-03T18:05:00Z
+runner=architect-solo-phase
+change=T1 multi-AP alloc-storm verdict — exhaustive TCG attempt: architecturally impossible on this host; storm harness remains KVM-pending
+attempts=
+  1. features bringup-self-tests,r01s-alloc-storm,r02b-i3ar2-linearizable (smp4):
+     [R02BI3AR2] bootstrap clock unavailable error=MissingInvariantTsc; BSP-only before INIT
+  2. features bringup-self-tests,r01s-alloc-storm,r02b-i3af-hpet-tsc-calibration (smp4):
+     F.0W PM-timer watchdog PASSED; F.0 rejected hpet-disabled (expected pre-enable state);
+     F.0E mapped the disabled candidate; [R02BI3AF] calibration rejected
+     reason=MissingInvariantTsc; BSP-only before INIT
+  3. features bringup-self-tests,r01s-alloc-storm,r02b-i3a-bootstrap-deadline,
+     r02b-i3af0w-pm-timer (smp4):
+     [R02BI3A] bootstrap clock unavailable error=MissingInvariantTsc; BSP-only before INIT
+conclusion=
+  Every SMP bringup chain in this kernel validates TSC invariance (CPUID
+  0x80000007 EDX bit 8) as a hard precondition and fails safe to BSP-only
+  when it is absent. QEMU TCG refuses to expose invtsc ("TCG doesn't
+  support requested feature"), and this sandbox has no /dev/kvm. The
+  multi-AP storm verdict is therefore architecturally impossible here.
+  The three runs above are POSITIVE evidence: the MissingInvariantTsc
+  fail-safe fires correctly on every chain.
+  The architect will not bypass a kernel design gate to run a test.
+pending_one_command_on_kvm_host=
+  tools/run-r02bi3ar2-kvm.sh --features r02b-i3ar2-linearizable,bringup-self-tests,r01s-alloc-storm --smp 4
+  expected marker: [R01S] alloc storm: PASS cpus=4 claims=32 all distinct
