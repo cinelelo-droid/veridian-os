@@ -15,6 +15,8 @@ pub enum UserCopyError {
     NotUserRange,
     /// One or more pages in the range are not mapped in the active user VSpace.
     Unmapped,
+    /// Physical address plus `DIRECT_MAP_OFFSET` overflows the canonical range.
+    DirectMapOverflow,
 }
 
 impl core::fmt::Display for UserCopyError {
@@ -23,6 +25,7 @@ impl core::fmt::Display for UserCopyError {
             Self::RangeOverflow => write!(f, "user pointer range overflow"),
             Self::NotUserRange => write!(f, "pointer is outside canonical user range"),
             Self::Unmapped => write!(f, "user pointer range is not fully mapped"),
+            Self::DirectMapOverflow => write!(f, "physical address outside direct map"),
         }
     }
 }
@@ -50,27 +53,42 @@ pub fn copy_from_user(user_ptr: u64, dst: &mut [u8]) -> Result<(), UserCopyError
     unsafe {
         core::arch::asm!(
             "mov rax, 0",
-            "lea rdx, [rip + 2f]",
+            // Arm the per-CPU recovery window so only faults inside the
+            // rep movsb region are redirected. `gs:[16]` is the recovery RIP,
+            // `gs:[96]` is the start (inclusive) and `gs:[104]` the end
+            // (exclusive). Cleared on every exit path.
+            "lea rdx, [rip + 3f]",
             "mov gs:[16], rdx",
+            "lea r8, [rip + 5f]",
+            "mov gs:[96], r8",
+            "lea r9, [rip + 2f]",
+            "mov gs:[104], r9",
 
+            "5:",
             "mov rcx, {len}",
             "mov rsi, {src}",
             "mov rdi, {dst}",
             "rep movsb",
 
-            "mov qword ptr gs:[16], 0",
-            "jmp 3f",
-
             "2:",
-            "mov rax, 1",
             "mov qword ptr gs:[16], 0",
+            "mov qword ptr gs:[96], 0",
+            "mov qword ptr gs:[104], 0",
+            "jmp 4f",
 
             "3:",
+            "mov rax, 1",
+            "mov qword ptr gs:[16], 0",
+            "mov qword ptr gs:[96], 0",
+            "mov qword ptr gs:[104], 0",
+
+            "4:",
             src = in(reg) user_ptr,
             dst = in(reg) dst_ptr,
             len = in(reg) len,
             out("rax") error,
             out("rdx") _,
+            out("r8") _, out("r9") _,
             out("rcx") _, out("rsi") _, out("rdi") _,
         );
     }
@@ -96,27 +114,40 @@ pub fn copy_to_user(user_ptr: u64, src: &[u8]) -> Result<(), UserCopyError> {
     unsafe {
         core::arch::asm!(
             "mov rax, 0",
-            "lea rdx, [rip + 2f]",
+            // Arm the per-CPU recovery window so only faults inside the
+            // rep movsb region are redirected. See `copy_from_user`.
+            "lea rdx, [rip + 3f]",
             "mov gs:[16], rdx",
+            "lea r8, [rip + 5f]",
+            "mov gs:[96], r8",
+            "lea r9, [rip + 2f]",
+            "mov gs:[104], r9",
 
+            "5:",
             "mov rcx, {len}",
             "mov rsi, {src}",
             "mov rdi, {dst}",
             "rep movsb",
 
-            "mov qword ptr gs:[16], 0",
-            "jmp 3f",
-
             "2:",
-            "mov rax, 1",
             "mov qword ptr gs:[16], 0",
+            "mov qword ptr gs:[96], 0",
+            "mov qword ptr gs:[104], 0",
+            "jmp 4f",
 
             "3:",
+            "mov rax, 1",
+            "mov qword ptr gs:[16], 0",
+            "mov qword ptr gs:[96], 0",
+            "mov qword ptr gs:[104], 0",
+
+            "4:",
             src = in(reg) src_ptr,
             dst = in(reg) user_ptr,
             len = in(reg) len,
             out("rax") error,
             out("rdx") _,
+            out("r8") _, out("r9") _,
             out("rcx") _, out("rsi") _, out("rdi") _,
         );
     }
@@ -151,7 +182,10 @@ pub fn copy_to_user_in_vspace(
             .ok_or(UserCopyError::Unmapped)?;
         let page_remaining = PAGE_SIZE as usize - (vaddr as usize & (PAGE_SIZE as usize - 1));
         let chunk_len = core::cmp::min(page_remaining, src.len() - copied);
-        let dst = (phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8;
+        let dst = phys
+            .as_u64()
+            .checked_add(DIRECT_MAP_OFFSET)
+            .ok_or(UserCopyError::DirectMapOverflow)? as *mut u8;
 
         unsafe {
             core::ptr::copy_nonoverlapping(src.as_ptr().add(copied), dst, chunk_len);
@@ -170,8 +204,12 @@ pub fn validate_user_window(user_ptr: u64, len: usize) -> Result<(), UserCopyErr
     }
 
     // Validate that every page in range is mapped in the active address space.
+    // `validate_user_bounds` already proved this addition does not overflow,
+    // but we recompute it with `checked_add` to keep the local D10 invariant.
     let vmm = PageTableManager::new_for_process(active_pml4());
-    let end = user_ptr + len as u64 - 1;
+    let end = user_ptr
+        .checked_add((len - 1) as u64)
+        .ok_or(UserCopyError::RangeOverflow)?;
     let mut page = VirtAddr::new(user_ptr).align_down().as_u64();
     let last_page = VirtAddr::new(end).align_down().as_u64();
 

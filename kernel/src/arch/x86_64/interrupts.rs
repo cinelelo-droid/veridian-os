@@ -236,12 +236,19 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
         frame.error_code,
         frame.rsp
     );
-    // Intercept kernel GP faults during usercopy and recover gracefully
+    // Intercept kernel GP faults inside the current CPU's armed usercopy
+    // window and recover gracefully. Only redirect when the faulting RIP
+    // is inside the [start, end) interval recorded by the copy routine;
+    // otherwise a nested fault in another kernel context would be misdirected
+    // to the usercopy recovery label.
     if frame.cs & 3 != 3 {
         unsafe {
             let cpu = crate::mm::tlb::current_cpu_index();
-            let recover_rip = crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip;
-            if recover_rip != 0 {
+            let cl = &crate::arch::x86_64::syscall::CPU_LOCAL[cpu];
+            let recover_rip = cl.usercopy_recover_rip;
+            let start = cl.usercopy_start_rip;
+            let end = cl.usercopy_end_rip;
+            if recover_rip != 0 && frame.rip >= start && frame.rip < end {
                 let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
                 (*mutable_frame).rip = recover_rip;
                 return;
@@ -300,12 +307,19 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
         frame.rsp
     );
 
-    // Intercept kernel page faults during usercopy and recover gracefully
+    // Intercept kernel #PF only when it occurs inside the armed usercopy
+    // window. The faulting RIP must be in [start, end); this prevents
+    // misdirecting an unrelated kernel #PF (e.g. inside a nested interrupt
+    // handler that ran while `rep movsb` was interrupted) to the usercopy
+    // recovery path.
     if frame.cs & 3 != 3 {
         unsafe {
             let cpu = crate::mm::tlb::current_cpu_index();
-            let recover_rip = crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip;
-            if recover_rip != 0 {
+            let cl = &crate::arch::x86_64::syscall::CPU_LOCAL[cpu];
+            let recover_rip = cl.usercopy_recover_rip;
+            let start = cl.usercopy_start_rip;
+            let end = cl.usercopy_end_rip;
+            if recover_rip != 0 && frame.rip >= start && frame.rip < end {
                 let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
                 (*mutable_frame).rip = recover_rip;
                 crate::syscall::record_page_fault();
