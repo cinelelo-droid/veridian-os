@@ -182,3 +182,33 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Commit de fix:** 3444f41
 - **Teste adicionado:** teste existente `r01a-host-invariants::tests::user_range_rejects_noncanonical_crossing_and_overflow_windows` (valida user_range); gates de compilação e clippy passam.
 - **Imprescindível para Phase 6:** sim
+
+## Finding #11A
+- **Data:** 2026-09-03
+- **Ficheiro:** kernel/src/arch/x86_64/syscall.rs
+- **Escopo:** mm
+- **Severidade:** BAIXO
+- **Categoria:** memory-safety
+- **Descrição:** Verificação de offsets do `CpuLocal` após adição de `usercopy_start_rip` (offset 96) e `usercopy_end_rip` (offset 104). Os offsets existentes até `target_kframe` (offset 88) não mudaram; os novos campos foram anexados no final.
+- **Evidência:** `CpuLocal` mantém `user_rsp` (0), `kernel_rsp` (8), `usercopy_recover_rip` (16), `target_cr3` (24), `target_rsp` (32), `target_rip` (40), `target_rflags` (48), `target_rax` (56), `target_rsi` (64), `target_rdi` (72), `target_rdx` (80), `target_kframe` (88); novos campos em 96 e 104.
+- **Impacto:** Se um campo no meio da estrutura fosse inserido, os acessos `gs:[0]`, `gs:[8]`, `gs:[24]`, `gs:[56..88]` em `syscall.rs` e outras partes falhariam silenciosamente.
+- **Correção proposta:** n/a — verificação.
+- **Estado:** VERIFICADO
+- **Commit de fix:** 3444f41
+- **Teste adicionado:** nenhum (verificação estática de review)
+- **Imprescindível para Phase 6:** sim
+
+## Finding #11B
+- **Data:** 2026-09-03
+- **Ficheiro:** kernel/src/mm/usercopy.rs, kernel/src/arch/x86_64/interrupts.rs
+- **Escopo:** mm
+- **Severidade:** MÉDIO
+- **Categoria:** memory-safety
+- **Descrição:** A janela de recovery é por-CPU, não por-thread. Se uma thread for preemptada a meio do `rep movsb`, outro usercopy na mesma CPU limpar `gs:[16]`/`gs:[96]`/`gs:[104]`, e a primeira thread retomar e fizer #PF, o handler deixa de redirecionar para a label de recovery e resulta num #PF do kernel não tratado (panic, não erro controlado). Pre-existente, fora do âmbito desta ronda.
+- **Evidência:** A armadura/desarmadura usa endereçamento `gs` por-CPU; `rep movsb` é interrompível; sem desarmadura automática na preempção.
+- **Impacto:** Possível panic se ocorrer preempção exata numa janela muito pequena e outro usercopy na mesma CPU a seguir. O exploitabilidade é baixa mas não-zero.
+- **Correção proposta:** Arquiteto assume esta correção para ronda posterior (per-thread recovery slots ou desarmadura obrigatória em mudança de contexto).
+- **Estado:** CONHECIDO (não corrigido nesta ronda)
+- **Commit de fix:** n/a
+- **Teste adicionado:** nenhum
+- **Imprescindível para Phase 6:** não
