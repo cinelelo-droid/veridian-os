@@ -184,3 +184,39 @@ Windows and Linux.
 
 Evidence: `kernel/logs/solo-integration/memgrant2-boot.cmd.txt` (full
 agent function restored with zero anon-mapping calls).
+
+---
+
+## Hypervisor audit — first pass: VMX exit surface (2026-09-03)
+
+Scope: the Guest -> VM-exit trust boundary in `vmx.rs` (the primary
+validated backend): exit dispatch, PIO, MSR, CPUID, EPT violations, RIP
+advance. SVM and the EPT/NPT setup paths are scoped for a follow-up pass.
+
+**Verdict: CLEAN — no defects found.** The exit surface is narrow,
+validated, and fail-closed by construction:
+
+- Dispatch: unknown exits Stop; Linux guests are bounded by an exit-count
+  limit (guest-induced kernel work is DoS-bounded per boot).
+- PIO: `PortIoExit::decode` validates width in {1,2,4} and rejects
+  string/REP forms; ALL emulation is against virtual device state
+  (PIC/PIT/CMOS/PS2/PCI in `linux_pio`, virtual UART) — no host hardware
+  is touched from any exit path; unsupported ports Stop.
+- MSR: strict allowlist; EFER writes masked (LMA forbidden), APIC_BASE
+  rejects bit 11, MTRRs absorbed; all state is guest-scoped (`linux_msrs`
+  + VMCS guest fields) — no host MSR writes exist on any path.
+- CPUID: Linux guests get the fixed emulation table (never raw host
+  CPUID); smoke-guest exits pass host CPUID (acceptable: the smoke
+  payload is fixed kernel data, recorded as HYD-1 note).
+- EPT violations: Linux guests always Stop (deny) — the GPA is logged
+  against `ram_bytes` for diagnostics only and never influences a runtime
+  mapping decision.
+- RIP advance: instruction-length 0 rejected, `checked_add` — no wrap.
+
+Track A's D10/D11 hardening (checked VMCB/VMCS field arithmetic, Drop/Copy
+page ownership, OOM propagation) is integrated and consistent with the
+above.
+
+Next hypervisor pass (scoped): svm.rs full exit surface (NPF, exitintinfo
+injection), EPT/NPT setup + huge-page split paths, and the vmexit asm
+stub frame handling.

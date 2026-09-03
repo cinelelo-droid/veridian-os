@@ -1,8 +1,9 @@
 #![no_std]
 #![no_main]
-// avx2/fma target_feature on x86_64-unknown-none is denied by current
-// nightly (rust#117938 transition); previously accepted. Allow until the
-// kernelsim path is reworked or the toolchain is pinned.
+// avx2/fma target_feature on x86_64-unknown-none is denied by nightlies
+// since at least 2026-08-28 (rust#117938 transition: "previously accepted,
+// being phased out"). This allow is the compiler's own migration mechanism
+// and stays until the kernelsim avx2 path is reworked.
 #![allow(x86_softfloat_sse)]
 
 use core::panic::PanicInfo;

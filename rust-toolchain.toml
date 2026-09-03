@@ -1,4 +1,8 @@
 [toolchain]
-channel = "nightly"
+# Pinned for reproducibility (ADR follow-up): this exact nightly is the
+# one every solo-phase gate and boot smoke ran on. avx2/fma
+# target_feature denial (rust#117938) is handled by a crate-level allow
+# in llm_agent — see its header comment.
+channel = "nightly-2026-09-02"
 components = ["rust-src", "llvm-tools-preview", "rustfmt", "clippy"]
 targets = ["x86_64-unknown-none"]
