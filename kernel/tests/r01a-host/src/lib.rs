@@ -5195,6 +5195,150 @@ mod r02bi3ar2_model {
         assert_eq!(to_state(&ctl), ApBootState::InitSent);
         assert_eq!(ctl.published_epoch(), epoch);
     }
+
+    /// Finding #14: `lapic_oneshot_count` (smp.rs) must not overflow when
+    /// `micros * ticks_per_10ms` exceeds u64::MAX. Without `checked_mul`,
+    /// the unchecked multiply would wrap and produce a wrong (small) count,
+    /// causing the LAPIC timer to fire immediately instead of after the
+    /// intended delay. With the fix, overflow returns `u64::MAX` which the
+    /// caller clamps to the 32-bit APIC register maximum (0xFFFFFFFF).
+    #[test]
+    fn lapic_oneshot_count_no_overflow() {
+        // Mirrors the formula in smp.rs::lapic_oneshot_count.
+        fn lapic_oneshot_count(micros: u64, ticks_per_10ms: u64) -> u64 {
+            micros
+                .checked_mul(ticks_per_10ms)
+                .map(|p| p / 10000)
+                .unwrap_or(u64::MAX)
+        }
+
+        // Typical calibrated value: ~1 MHz LAPIC timer => 10000 ticks/10ms.
+        let ticks = 10000u64;
+
+        // Normal case: 1 second = 1_000_000 us.
+        let count = lapic_oneshot_count(1_000_000, ticks);
+        assert_eq!(count, 1_000_000 * ticks / 10000);
+
+        // Overflow case: micros * ticks > u64::MAX.
+        let huge_micros = u64::MAX / ticks + 1;
+        let count = lapic_oneshot_count(huge_micros, ticks);
+        assert_eq!(
+            count, u64::MAX,
+            "overflow must clamp to u64::MAX, not wrap to a small value"
+        );
+    }
+
+    /// Finding #15: `SYS_VSPACE_MAP_FRAME` and `SYS_VSPACE_MAP_ANON` must
+    /// reject mapping at virtual address 0 (null-page protection).
+    /// `SYS_FRAME_MAP` already rejects vaddr=0 via `validate_user_page_vaddr`,
+    /// but these two syscalls had inline validation that missed the null check.
+    /// This test mirrors the corrected validation logic.
+    #[test]
+    fn vspace_map_rejects_null_vaddr() {
+        const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;
+        const DIRECT_MAP_OFFSET: u64 = 0xFFFF_8000_0000_0000;
+        const PAGE_SIZE: u64 = 4096;
+
+        // Mirrors the corrected check in SYS_VSPACE_MAP_FRAME.
+        fn validate_vspace_map_frame_vaddr(user_vaddr: u64) -> bool {
+            !(user_vaddr == 0
+                || user_vaddr > USER_CANONICAL_TOP
+                || user_vaddr >= DIRECT_MAP_OFFSET)
+        }
+
+        // Mirrors the corrected check in SYS_VSPACE_MAP_ANON.
+        fn validate_vspace_map_anon_vaddr(user_vaddr: u64) -> bool {
+            !(user_vaddr == 0
+                || user_vaddr % PAGE_SIZE != 0
+                || user_vaddr > USER_CANONICAL_TOP)
+        }
+
+        // Null address must be rejected by both.
+        assert!(
+            !validate_vspace_map_frame_vaddr(0),
+            "SYS_VSPACE_MAP_FRAME must reject vaddr=0"
+        );
+        assert!(
+            !validate_vspace_map_anon_vaddr(0),
+            "SYS_VSPACE_MAP_ANON must reject vaddr=0"
+        );
+
+        // Valid page-aligned non-zero address must be accepted.
+        assert!(
+            validate_vspace_map_frame_vaddr(PAGE_SIZE),
+            "SYS_VSPACE_MAP_FRAME must accept valid non-zero vaddr"
+        );
+        assert!(
+            validate_vspace_map_anon_vaddr(PAGE_SIZE),
+            "SYS_VSPACE_MAP_ANON must accept valid non-zero vaddr"
+        );
+    }
+
+    /// Finding #16: `device_not_available_handler` (#NM, vector 7) indexed
+    /// `CORE_QUEUES[cpu_id]` without bounds check, unlike #GP and #PF
+    /// handlers which guard with `if cpu < 4`. In the non-r02b path,
+    /// `current_cpu_index()` returns the raw APIC ID which could exceed 3,
+    /// causing an OOB panic. The fix adds a bounds check against
+    /// `CORE_QUEUE_COUNT` before indexing.
+    #[test]
+    fn nm_handler_bounds_check_cpu_index() {
+        // Mirrors the corrected bounds check in device_not_available_handler.
+        const CORE_QUEUE_COUNT: usize = 4;
+
+        fn is_valid_cpu_index(cpu_id: usize) -> bool {
+            cpu_id < CORE_QUEUE_COUNT
+        }
+
+        // Valid indices 0-3 must be accepted.
+        for i in 0..CORE_QUEUE_COUNT {
+            assert!(
+                is_valid_cpu_index(i),
+                "cpu_id {} should be valid",
+                i
+            );
+        }
+
+        // Invalid indices >= 4 must be rejected.
+        for i in 4..=255 {
+            assert!(
+                !is_valid_cpu_index(i),
+                "cpu_id {} should be rejected (OOB)",
+                i
+            );
+        }
+    }
+
+    /// Finding #17: `MemoryMap::regions()` must clamp `entry_count` to
+    /// `MAX_MEMORY_MAP_ENTRIES` to prevent OOB panic if the field is
+    /// corrupted or set directly by a buggy bootloader (bypassing
+    /// `add_region`'s assert). This test mirrors the clamp logic.
+    #[test]
+    fn memory_map_regions_clamps_oversized_entry_count() {
+        const MAX_MEMORY_MAP_ENTRIES: usize = 256;
+
+        // Mirrors the corrected clamp in MemoryMap::regions().
+        fn clamped_count(entry_count: u32) -> usize {
+            core::cmp::min(entry_count as usize, MAX_MEMORY_MAP_ENTRIES)
+        }
+
+        // Normal case: within bounds.
+        assert_eq!(clamped_count(0), 0);
+        assert_eq!(clamped_count(128), 128);
+        assert_eq!(clamped_count(256), 256);
+
+        // Overflow case: entry_count > MAX_MEMORY_MAP_ENTRIES.
+        // Without the clamp, this would cause an OOB slice panic.
+        assert_eq!(
+            clamped_count(300),
+            MAX_MEMORY_MAP_ENTRIES,
+            "entry_count > MAX must clamp to MAX"
+        );
+        assert_eq!(
+            clamped_count(u32::MAX),
+            MAX_MEMORY_MAP_ENTRIES,
+            "u32::MAX must clamp to MAX"
+        );
+    }
 }
 
 // Phase 2 S4: platform model mirror + sandbox test suite (see src/platform/mod.rs, src/pm_tests.rs)

@@ -4,7 +4,7 @@
 //!
 //! Uses static pre-allocated arrays to achieve zero-dynamic-allocation.
 
-use crate::mm::address::{PAGE_SIZE, PhysAddr, VirtAddr};
+use crate::mm::address::{PhysAddr, VirtAddr, PAGE_SIZE};
 use crate::mm::vmm::{PageFlags, PageTableManager};
 use crate::serial_println;
 
@@ -92,7 +92,7 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
     }
 
     let header_ptr = elf_data.as_ptr() as *const Elf64Ehdr;
-    let header = unsafe { &*header_ptr };
+    let header = unsafe { core::ptr::read_unaligned(header_ptr) };
 
     // Check magic number "\x7FELF"
     if header.e_ident[0] != 0x7F
@@ -144,7 +144,7 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
         }
 
         let phdr_ptr = unsafe { elf_data.as_ptr().add(entry_start) as *const Elf64Phdr };
-        let phdr = unsafe { &*phdr_ptr };
+        let phdr = unsafe { core::ptr::read_unaligned(phdr_ptr) };
 
         if phdr.p_type == PT_LOAD {
             if phdr.p_memsz == 0 {
@@ -157,14 +157,29 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
                 return None;
             }
 
-            let seg_flags = segment_page_flags(phdr.p_flags);
-
+            // Validate that the segment maps into user space (lower half).
+            // Without this, a malicious ELF could map segments into the
+            // kernel's upper-half address space, overlapping kernel mappings.
+            const USER_SPACE_LIMIT: u64 = 0x8000_0000_0000_0000;
             let start_vaddr = phdr.p_vaddr;
-            let end_vaddr = start_vaddr + phdr.p_memsz;
+            if start_vaddr >= USER_SPACE_LIMIT {
+                serial_println!("[ELF] PT_LOAD vaddr in kernel space");
+                return None;
+            }
+
+            // Use checked arithmetic to prevent integer overflow on
+            // malicious p_vaddr/p_memsz/p_filesz values.
+            let end_vaddr = start_vaddr.checked_add(phdr.p_memsz)?;
+            if end_vaddr > USER_SPACE_LIMIT {
+                serial_println!("[ELF] PT_LOAD segment extends into kernel space");
+                return None;
+            }
+
+            let seg_flags = segment_page_flags(phdr.p_flags);
 
             // Align to pages
             let start_page = start_vaddr & !(PAGE_SIZE as u64 - 1);
-            let end_page = (end_vaddr + PAGE_SIZE as u64 - 1) & !(PAGE_SIZE as u64 - 1);
+            let end_page = end_vaddr.checked_add(PAGE_SIZE as u64 - 1)? & !(PAGE_SIZE as u64 - 1);
 
             let num_pages = ((end_page - start_page) / PAGE_SIZE as u64) as usize;
 
@@ -195,7 +210,9 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
                     let existing = loaded_pages[idx].as_mut().unwrap();
                     let merged_flags = merge_page_flags(existing.flags, seg_flags)?;
                     if merged_flags.bits() != existing.flags.bits() {
-                        vspace.map_page(vaddr, existing.phys, merged_flags);
+                        vspace
+                            .map_page(vaddr, existing.phys, merged_flags)
+                            .expect("Failed to remap ELF segment page");
                         existing.flags = merged_flags;
                     }
                     existing.phys
@@ -211,7 +228,9 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
                         core::ptr::write_bytes(direct_ptr, 0, PAGE_SIZE as usize);
                     }
 
-                    vspace.map_page(vaddr, frame, seg_flags);
+                    vspace
+                        .map_page(vaddr, frame, seg_flags)
+                        .expect("Failed to map ELF segment page");
                     if loaded_pages_count >= MAX_LOADED_PAGES {
                         panic!(
                             "Failed to load ELF: loaded_pages array capacity exceeded (max 512 pages)"
@@ -228,15 +247,15 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
 
                 // Copy the segment slice that intersects this page.
                 let file_start = vaddr_page;
-                let file_end = file_start + PAGE_SIZE as u64;
+                let file_end = file_start.checked_add(PAGE_SIZE as u64)?;
                 let segment_file_start = phdr.p_vaddr;
-                let segment_file_end = phdr.p_vaddr + phdr.p_filesz;
+                let segment_file_end = phdr.p_vaddr.checked_add(phdr.p_filesz)?;
 
                 let copy_start = core::cmp::max(file_start, segment_file_start);
                 let copy_end = core::cmp::min(file_end, segment_file_end);
 
                 if copy_start < copy_end {
-                    let file_offset = phdr.p_offset + (copy_start - segment_file_start);
+                    let file_offset = phdr.p_offset.checked_add(copy_start - segment_file_start)?;
                     let copy_size = (copy_end - copy_start) as usize;
                     let page_offset = (copy_start - file_start) as usize;
                     let src_end = (file_offset as usize).checked_add(copy_size)?;
@@ -255,6 +274,13 @@ pub fn load_elf(elf_data: &[u8], pml4_phys: PhysAddr, cache_color: Option<usize>
                 }
             }
         }
+    }
+
+    // Validate entry point is in user space.
+    const USER_SPACE_LIMIT: u64 = 0x8000_0000_0000_0000;
+    if header.e_entry >= USER_SPACE_LIMIT {
+        serial_println!("[ELF] Entry point in kernel space");
+        return None;
     }
 
     Some(header.e_entry)

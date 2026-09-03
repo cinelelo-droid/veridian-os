@@ -6,6 +6,12 @@
 
 #![allow(dead_code)]
 
+// D9/I6: VmxRegion, Vmcs, and GuestPage must not be Copy. The `impl Drop`
+// on VmxRegion and GuestPage makes them non-Copy (Rust forbids Copy on
+// types with Drop). Vmcs contains VmxRegion, so it is transitively
+// non-Copy. If someone re-adds `#[derive(Copy)]`, compilation fails with
+// E0204.
+
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr};
 use crate::mm::pmm::PMM;
 use core::arch::asm;
@@ -375,20 +381,34 @@ pub struct VmxCapabilities {
     pub ept_ad_bits: bool,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug)]
 pub struct VmxRegion {
     phys: PhysAddr,
     virt: u64,
 }
 
-#[derive(Debug, Clone, Copy)]
+impl Drop for VmxRegion {
+    fn drop(&mut self) {
+        let mut pmm = PMM.lock();
+        pmm.free(self.phys, 0);
+    }
+}
+
+#[derive(Debug)]
 pub struct Vmcs {
     region: VmxRegion,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug)]
 pub struct GuestPage {
     phys: PhysAddr,
+}
+
+impl Drop for GuestPage {
+    fn drop(&mut self) {
+        let mut pmm = PMM.lock();
+        pmm.free(self.phys, 0);
+    }
 }
 
 #[derive(Debug)]
@@ -914,9 +934,16 @@ impl VmxRegion {
             pmm.allocate(0).ok_or(VmxError::OutOfMemory(kind))?
         };
         if !phys.is_aligned() {
+            PMM.lock().free(phys, 0);
             return Err(VmxError::OutOfMemory(kind));
         }
-        let virt = phys.as_u64() + DIRECT_MAP_OFFSET;
+        let virt = match phys.as_u64().checked_add(DIRECT_MAP_OFFSET) {
+            Some(v) => v,
+            None => {
+                PMM.lock().free(phys, 0);
+                return Err(VmxError::OutOfMemory(kind));
+            }
+        };
         unsafe {
             core::ptr::write_bytes(virt as *mut u8, 0, PAGE_SIZE as usize);
         }
@@ -950,7 +977,11 @@ impl GuestPage {
         unsafe {
             core::ptr::copy_nonoverlapping(code.as_ptr(), region.virt as *mut u8, code.len());
         }
-        Ok(Self { phys: region.phys })
+        // Transfer ownership of the physical page to GuestPage without
+        // running VmxRegion's Drop (which would free the page).
+        let phys = region.phys;
+        core::mem::forget(region);
+        Ok(Self { phys })
     }
 }
 
@@ -1021,8 +1052,18 @@ impl Ept {
         }
         let mut offset = 0;
         while offset < len {
-            self.map_4k(gpa + offset, PhysAddr::new(hpa.as_u64() + offset), perms)?;
-            offset += PAGE_SIZE;
+            let gpa_off = gpa
+                .checked_add(offset)
+                .ok_or(VmxError::GuestMemoryOutOfRange)?;
+            let hpa_off = PhysAddr::new(
+                hpa.as_u64()
+                    .checked_add(offset)
+                    .ok_or(VmxError::GuestMemoryOutOfRange)?,
+            );
+            self.map_4k(gpa_off, hpa_off, perms)?;
+            offset = offset
+                .checked_add(PAGE_SIZE)
+                .ok_or(VmxError::GuestMemoryOutOfRange)?;
         }
         Ok(())
     }
@@ -1118,9 +1159,13 @@ impl GuestMemory {
                     .ok_or(VmxError::OutOfMemory("linux-guest-ram"))?
             };
             crate::serial_println!("[SVM DEBUG] chunk {} hpa = {:#x}", index, hpa.as_u64());
+            let virt = hpa
+                .as_u64()
+                .checked_add(DIRECT_MAP_OFFSET)
+                .ok_or(VmxError::OutOfMemory("linux-guest-ram"))?;
             unsafe {
                 core::ptr::write_bytes(
-                    (hpa.as_u64() + DIRECT_MAP_OFFSET) as *mut u8,
+                    virt as *mut u8,
                     0,
                     LINUX_GUEST_CHUNK_SIZE as usize,
                 );
@@ -1177,10 +1222,15 @@ impl GuestMemory {
 
     fn direct_ptr_for_gpa(&self, gpa: u64) -> Option<*mut u8> {
         for region in self.regions.iter() {
-            let end = region.gpa_start + region.len;
+            let end = region.gpa_start.checked_add(region.len)?;
             if gpa >= region.gpa_start && gpa < end {
                 let offset = gpa - region.gpa_start;
-                return Some((region.hpa_start.as_u64() + offset + DIRECT_MAP_OFFSET) as *mut u8);
+                let virt = region
+                    .hpa_start
+                    .as_u64()
+                    .checked_add(offset)?
+                    .checked_add(DIRECT_MAP_OFFSET)?;
+                return Some(virt as *mut u8);
             }
         }
         None
@@ -1812,7 +1862,9 @@ fn decode_first_marker(value: u64) -> u64 {
 
 fn record_first_marker(marker: &AtomicU64, value: u64) {
     if marker.load(Ordering::Acquire) == LINUX_FIRST_UNSUPPORTED_NONE {
-        marker.store(value + 1, Ordering::Release);
+        if let Some(encoded) = value.checked_add(1) {
+            marker.store(encoded, Ordering::Release);
+        }
     }
 }
 
@@ -2334,16 +2386,21 @@ pub fn init_bsp_vmxon() -> Result<(), VmxError> {
             }
         }
     }
-    let vmxon = state.vmxon.expect("vmxon region was allocated");
+    let vmxon_phys = state
+        .vmxon
+        .as_ref()
+        .expect("vmxon region was allocated")
+        .phys
+        .as_u64();
     let result = crate::arch::x86_64::interrupts::without_interrupts(|| unsafe {
-        vmxon_instruction(vmxon.phys.as_u64())
+        vmxon_instruction(vmxon_phys)
     });
     if let Err(err) = result {
         restore_bsp_controls_locked(&mut state);
         return Err(err);
     }
     state.vmxon_active = true;
-    crate::serial_println!("[HYP] VMXON ok at phys {:#x}", vmxon.phys.as_u64());
+    crate::serial_println!("[HYP] VMXON ok at phys {:#x}", vmxon_phys);
     Ok(())
 }
 
@@ -2388,7 +2445,12 @@ pub fn launch_smoke_guest() -> Result<(), VmxError> {
         state.uart.reset();
         state.linux_guest = None;
 
-        configure_vmcs_host_state(stack)?;
+        configure_vmcs_host_state(
+            state
+                .vmx_stack
+                .as_ref()
+                .expect("vmx_stack was just set"),
+        )?;
         configure_vmcs_guest_state()?;
         configure_vmcs_execution_controls(caps, &ept)?;
         crate::serial_println!("[HYP] VMCS current on BSP, EPTP={:#x}", ept.eptp());
@@ -2472,7 +2534,12 @@ pub fn launch_linux_guest_smoke() -> Result<LinuxGuestSmokeReport, VmxError> {
         let stack = VmxRegion::new_zeroed("vmx-linux-stack")?;
         state.vmx_stack = Some(stack);
 
-        configure_vmcs_host_state(stack)?;
+        configure_vmcs_host_state(
+            state
+                .vmx_stack
+                .as_ref()
+                .expect("vmx_stack was just set"),
+        )?;
         configure_vmcs_linux_guest_state(&layout)?;
         configure_vmcs_execution_controls(caps, &guest.ept)?;
         state.uart.reset();
@@ -2595,10 +2662,14 @@ fn prepare_bsp_for_vmxon() -> Result<(), VmxError> {
     Ok(())
 }
 
-fn configure_vmcs_host_state(stack: VmxRegion) -> Result<(), VmxError> {
+fn configure_vmcs_host_state(stack: &VmxRegion) -> Result<(), VmxError> {
     let gdtr = unsafe { sgdt() };
     let idtr = unsafe { sidt() };
-    let host_rsp = (stack.virt + PAGE_SIZE) & !0xf;
+    let host_rsp = (stack
+        .virt
+        .checked_add(PAGE_SIZE)
+        .ok_or(VmxError::OutOfMemory("vmx-stack-host-rsp"))?)
+        & !0xf;
     let host_rip = vmexit_stub as *const () as u64;
     let tr_base = crate::arch::x86_64::tss::tss_ptr_core(0) as u64;
 
@@ -2882,7 +2953,10 @@ pub extern "C" fn handle_vmexit(frame: &mut VmExitFrame) -> VmExitAction {
     let ctx = VmExitContext::read();
     let active_guest = { BSP_HOST.lock().active_guest };
     if active_guest == GuestKind::Linux {
-        let exit_count = LINUX_VMEXIT_COUNT.fetch_add(1, Ordering::AcqRel) + 1;
+        let exit_count = LINUX_VMEXIT_COUNT
+            .fetch_add(1, Ordering::AcqRel)
+            .checked_add(1)
+            .unwrap_or(u64::MAX);
         LINUX_LAST_EXIT_REASON.store(ctx.basic_reason, Ordering::Release);
         record_linux_exit_kind(ctx.basic_reason);
         if LINUX_GUEST_DEBUG {
@@ -3359,6 +3433,9 @@ fn vmxoff_bsp() -> Result<(), VmxError> {
     state.linux_guest = None;
     state.ept = None;
     state.guest_code = None;
+    state.vmcs = None;
+    state.vmx_stack = None;
+    state.vmxon = None;
     state.uart.reset();
     state.linux_msrs.reset();
     state.linux_pio.reset();
@@ -3392,7 +3469,10 @@ fn advance_guest_rip_by(rip: u64, len: u64) -> Result<(), VmxError> {
             error: 0,
         });
     }
-    unsafe { vmwrite_checked(VMCS_GUEST_RIP, rip + len, "guest_rip_advance") }
+    let new_rip = rip
+        .checked_add(len)
+        .ok_or(VmxError::GuestMemoryOutOfRange)?;
+    unsafe { vmwrite_checked(VMCS_GUEST_RIP, new_rip, "guest_rip_advance") }
 }
 
 fn control_msr(caps: VmxCapabilities, true_msr: u32, legacy_msr: u32) -> u32 {
@@ -3419,11 +3499,33 @@ fn adjust_control(name: &'static str, msr: u32, desired: u32) -> Result<u32, Vmx
 }
 
 fn alloc_zeroed_page(kind: &'static str) -> Result<PhysAddr, VmxError> {
-    Ok(VmxRegion::new_zeroed(kind)?.phys)
+    let phys = {
+        let mut pmm = PMM.lock();
+        pmm.allocate(0).ok_or(VmxError::OutOfMemory(kind))?
+    };
+    if !phys.is_aligned() {
+        PMM.lock().free(phys, 0);
+        return Err(VmxError::OutOfMemory(kind));
+    }
+    let virt = match phys.as_u64().checked_add(DIRECT_MAP_OFFSET) {
+        Some(v) => v,
+        None => {
+            PMM.lock().free(phys, 0);
+            return Err(VmxError::OutOfMemory(kind));
+        }
+    };
+    unsafe {
+        core::ptr::write_bytes(virt as *mut u8, 0, PAGE_SIZE as usize);
+    }
+    Ok(phys)
 }
 
 unsafe fn table_mut(phys: PhysAddr) -> &'static mut [u64; 512] {
-    unsafe { &mut *((phys.as_u64() + DIRECT_MAP_OFFSET) as *mut [u64; 512]) }
+    let virt = phys
+        .as_u64()
+        .checked_add(DIRECT_MAP_OFFSET)
+        .expect("table_mut: phys + DIRECT_MAP_OFFSET overflow");
+    unsafe { &mut *(virt as *mut [u64; 512]) }
 }
 
 fn read_u16(bytes: &[u8], offset: usize) -> u16 {

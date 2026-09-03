@@ -606,7 +606,7 @@ pub fn run_r01d_runtime_smoke() {
     R01D_TEST_READ_MASK.store(0, Ordering::Release);
     R01D_TEST_EXPECTED.store(0xA11C_E001_A11C_E001, Ordering::Release);
     R01D_TEST_PHASE.store(R01D_FILL, Ordering::Release);
-    vmm.map_page(test_va, frame_a, flags);
+    vmm.map_page(test_va, frame_a, flags).expect("[R01D] map_page frame_a");
     assert_eq!(
         R01D_TEST_BAD_READ_MASK.load(Ordering::Acquire),
         0,
@@ -624,7 +624,7 @@ pub fn run_r01d_runtime_smoke() {
     R01D_TEST_READ_MASK.store(0, Ordering::Release);
     R01D_TEST_EXPECTED.store(0xB22D_E002_B22D_E002, Ordering::Release);
     R01D_TEST_PHASE.store(R01D_VERIFY, Ordering::Release);
-    vmm.map_page(test_va, frame_b, flags);
+    vmm.map_page(test_va, frame_b, flags).expect("[R01D] map_page frame_b (verify)");
     assert_eq!(
         unsafe { (R01D_TEST_VA as *const u64).read_volatile() },
         0xB22D_E002_B22D_E002
@@ -643,7 +643,7 @@ pub fn run_r01d_runtime_smoke() {
 
     R01D_TEST_DUPLICATE_MASK.store(0, Ordering::Release);
     R01D_TEST_PHASE.store(R01D_DUPLICATE, Ordering::Release);
-    vmm.map_page(test_va, frame_b, flags);
+    vmm.map_page(test_va, frame_b, flags).expect("[R01D] map_page frame_b (duplicate)");
     assert_eq!(
         R01D_TEST_DUPLICATE_MASK.load(Ordering::Acquire) & remote_mask,
         remote_mask,
@@ -706,8 +706,10 @@ fn run_r01d_concurrent_unmap_smoke(root: PhysAddr, flags: crate::mm::vmm::PageFl
             vmm.translate(VirtAddr::new(R01D_CONCURRENT_AP3_VA))
                 .is_none()
         );
-        vmm.map_page(VirtAddr::new(R01D_CONCURRENT_BSP_VA), bsp_frame, flags);
-        vmm.map_page(VirtAddr::new(R01D_CONCURRENT_AP3_VA), ap3_frame, flags);
+        vmm.map_page(VirtAddr::new(R01D_CONCURRENT_BSP_VA), bsp_frame, flags)
+            .expect("[R01D] map_page bsp");
+        vmm.map_page(VirtAddr::new(R01D_CONCURRENT_AP3_VA), ap3_frame, flags)
+            .expect("[R01D] map_page ap3");
     }
 
     R01D_CONCURRENT_AP3_READY.store(false, Ordering::Release);

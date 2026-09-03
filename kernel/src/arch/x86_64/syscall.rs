@@ -17,6 +17,12 @@ const IA32_KERNEL_GS_BASE: u32 = 0xC000_0102;
 
 /// Initialize system call MSRs for a specific core.
 pub fn init_core(cpu_id: usize) {
+    // Defensive: CPU_LOCAL has 4 entries; skip if out of range (matches
+    // the guard in tss::init_core). Without the r02b-i1-logical-topology
+    // feature, cpu_id may be a raw APIC ID > 3 on non-contiguous hardware.
+    if cpu_id >= 4 {
+        return;
+    }
     unsafe {
         // Enable SCE (System Call Enable) in EFER
         let mut efer_low: u32;
@@ -250,6 +256,9 @@ pub static mut CPU_LOCAL: [CpuLocal; 4] = [
 
 pub fn set_kernel_stack(rsp: u64) {
     let cpu = crate::mm::tlb::current_cpu_index();
+    if cpu >= 4 {
+        return;
+    }
     unsafe {
         CPU_LOCAL[cpu].kernel_rsp = rsp;
     }
@@ -259,6 +268,11 @@ pub fn set_kernel_stack(rsp: u64) {
 pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) -> u64 {
     crate::sched::scheduler::clear_last_switched_out();
     let cpu = crate::mm::tlb::current_cpu_index();
+    // Defensive: without r02b-i1-logical-topology, cpu may be a raw APIC
+    // ID > 3. Fall back to slowpath instead of OOB-accessing CORE_QUEUES.
+    if cpu >= 4 {
+        return 0;
+    }
     crate::mm::tlb::synchronize_current_vspace(cpu);
     let current_idx = match crate::sched::scheduler::current_thread_idx() {
         Some(idx) => idx,

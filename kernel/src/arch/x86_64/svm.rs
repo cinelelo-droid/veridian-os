@@ -9,6 +9,11 @@
 
 use core::arch::asm;
 
+// D9/I6: SvmPage and VmcbPage must not be Copy. The `impl Drop` on SvmPage
+// makes it non-Copy (Rust forbids Copy on types with Drop). VmcbPage
+// contains SvmPage, so it is transitively non-Copy. If someone re-adds
+// `#[derive(Copy)]`, compilation fails with E0204.
+
 use heapless::Vec;
 use spin::Mutex;
 
@@ -378,27 +383,34 @@ impl SvmHost {
         }
     }
 
-    fn ensure_hsave(&mut self) -> Result<SvmPage, SvmError> {
+    fn ensure_hsave(&mut self) -> Result<&mut SvmPage, SvmError> {
         if self.hsave.is_none() {
             self.hsave = Some(SvmPage::new_zeroed("svm-hsave")?);
         }
-        Ok(self.hsave.expect("HSAVE was allocated"))
+        Ok(self.hsave.as_mut().expect("HSAVE was allocated"))
     }
 
-    fn ensure_vmcb(&mut self) -> Result<VmcbPage, SvmError> {
+    fn ensure_vmcb(&mut self) -> Result<&mut VmcbPage, SvmError> {
         if self.vmcb.is_none() {
             self.vmcb = Some(VmcbPage::new_zeroed()?);
         }
-        Ok(self.vmcb.expect("VMCB was allocated"))
+        Ok(self.vmcb.as_mut().expect("VMCB was allocated"))
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug)]
 struct SvmPage {
     phys: PhysAddr,
     virt: u64,
     bytes: usize,
     order: usize,
+}
+
+impl Drop for SvmPage {
+    fn drop(&mut self) {
+        let mut pmm = PMM.lock();
+        pmm.free(self.phys, self.order);
+    }
 }
 
 impl SvmPage {
@@ -412,10 +424,17 @@ impl SvmPage {
             pmm.allocate(order).ok_or(SvmError::OutOfMemory(kind))?
         };
         if !phys.is_aligned() {
+            PMM.lock().free(phys, order);
             return Err(SvmError::BadAlignment(kind));
         }
 
-        let virt = phys.as_u64() + DIRECT_MAP_OFFSET;
+        let virt = match phys.as_u64().checked_add(DIRECT_MAP_OFFSET) {
+            Some(v) => v,
+            None => {
+                PMM.lock().free(phys, order);
+                return Err(SvmError::BadAlignment(kind));
+            }
+        };
         let bytes = (PAGE_SIZE as usize)
             .checked_shl(order as u32)
             .ok_or(SvmError::OutOfMemory(kind))?;
@@ -542,7 +561,9 @@ impl Npt {
                     .ok_or(NptError::AddressOverflow)?,
             );
             self.map_4k_inner(gpa, hpa, perms, false)?;
-            offset += PAGE_SIZE;
+            offset = offset
+                .checked_add(PAGE_SIZE)
+                .ok_or(NptError::AddressOverflow)?;
         }
         crate::serial_println!(
             "[SVM] NPT map range gpa={:#x} hpa={:#x} len={:#x} perms={:#x}",
@@ -666,9 +687,13 @@ fn npt_alloc_zeroed_page(kind: &'static str) -> Result<PhysAddr, NptError> {
         PMM.lock().free(phys, 0);
         return Err(NptError::BadAlignment);
     }
+    let virt = phys
+        .as_u64()
+        .checked_add(DIRECT_MAP_OFFSET)
+        .ok_or(NptError::BadAlignment)?;
     unsafe {
         core::ptr::write_bytes(
-            (phys.as_u64() + DIRECT_MAP_OFFSET) as *mut u8,
+            virt as *mut u8,
             0,
             PAGE_SIZE as usize,
         );
@@ -677,7 +702,11 @@ fn npt_alloc_zeroed_page(kind: &'static str) -> Result<PhysAddr, NptError> {
 }
 
 unsafe fn npt_table_mut(phys: PhysAddr) -> &'static mut [u64; 512] {
-    unsafe { &mut *((phys.as_u64() + DIRECT_MAP_OFFSET) as *mut [u64; 512]) }
+    let virt = phys
+        .as_u64()
+        .checked_add(DIRECT_MAP_OFFSET)
+        .expect("npt_table_mut: phys + DIRECT_MAP_OFFSET overflow");
+    unsafe { &mut *(virt as *mut [u64; 512]) }
 }
 
 struct SvmSmokeGuest {
@@ -782,8 +811,12 @@ impl SvmSmokeGuest {
         }
 
         for i in 0..len {
-            let actual =
-                unsafe { core::ptr::read((self.code.virt + (offset + i) as u64) as *const u8) };
+            let addr = self
+                .code
+                .virt
+                .checked_add((offset + i) as u64)
+                .ok_or(SvmError::UnexpectedSmokeInstruction(label))?;
+            let actual = unsafe { core::ptr::read(addr as *const u8) };
             let expected = SMOKE_GUEST_CODE[offset + i];
             if actual != expected {
                 crate::serial_println!(
@@ -891,7 +924,7 @@ impl SvmIoioExit {
     }
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug)]
 pub struct VmcbPage {
     page: SvmPage,
 }
@@ -922,46 +955,60 @@ impl VmcbPage {
 
     pub fn write_u8(&mut self, offset: usize, value: u8) -> Result<(), SvmError> {
         self.check_offset(offset, core::mem::size_of::<u8>())?;
-        unsafe { core::ptr::write_unaligned((self.virt() + offset as u64) as *mut u8, value) };
+        let ptr = self.field_ptr(offset)?;
+        unsafe { core::ptr::write_unaligned(ptr as *mut u8, value) };
         Ok(())
     }
 
     pub fn write_u16(&mut self, offset: usize, value: u16) -> Result<(), SvmError> {
         self.check_offset(offset, core::mem::size_of::<u16>())?;
-        unsafe { core::ptr::write_unaligned((self.virt() + offset as u64) as *mut u16, value) };
+        let ptr = self.field_ptr(offset)?;
+        unsafe { core::ptr::write_unaligned(ptr as *mut u16, value) };
         Ok(())
     }
 
     pub fn write_u32(&mut self, offset: usize, value: u32) -> Result<(), SvmError> {
         self.check_offset(offset, core::mem::size_of::<u32>())?;
-        unsafe { core::ptr::write_unaligned((self.virt() + offset as u64) as *mut u32, value) };
+        let ptr = self.field_ptr(offset)?;
+        unsafe { core::ptr::write_unaligned(ptr as *mut u32, value) };
         Ok(())
     }
 
     pub fn write_u64(&mut self, offset: usize, value: u64) -> Result<(), SvmError> {
         self.check_offset(offset, core::mem::size_of::<u64>())?;
-        unsafe { core::ptr::write_unaligned((self.virt() + offset as u64) as *mut u64, value) };
+        let ptr = self.field_ptr(offset)?;
+        unsafe { core::ptr::write_unaligned(ptr as *mut u64, value) };
         Ok(())
     }
 
     pub fn read_u8(&self, offset: usize) -> Result<u8, SvmError> {
         self.check_offset(offset, core::mem::size_of::<u8>())?;
-        Ok(unsafe { core::ptr::read_unaligned((self.virt() + offset as u64) as *const u8) })
+        let ptr = self.field_ptr(offset)?;
+        Ok(unsafe { core::ptr::read_unaligned(ptr as *const u8) })
     }
 
     pub fn read_u16(&self, offset: usize) -> Result<u16, SvmError> {
         self.check_offset(offset, core::mem::size_of::<u16>())?;
-        Ok(unsafe { core::ptr::read_unaligned((self.virt() + offset as u64) as *const u16) })
+        let ptr = self.field_ptr(offset)?;
+        Ok(unsafe { core::ptr::read_unaligned(ptr as *const u16) })
     }
 
     pub fn read_u32(&self, offset: usize) -> Result<u32, SvmError> {
         self.check_offset(offset, core::mem::size_of::<u32>())?;
-        Ok(unsafe { core::ptr::read_unaligned((self.virt() + offset as u64) as *const u32) })
+        let ptr = self.field_ptr(offset)?;
+        Ok(unsafe { core::ptr::read_unaligned(ptr as *const u32) })
     }
 
     pub fn read_u64(&self, offset: usize) -> Result<u64, SvmError> {
         self.check_offset(offset, core::mem::size_of::<u64>())?;
-        Ok(unsafe { core::ptr::read_unaligned((self.virt() + offset as u64) as *const u64) })
+        let ptr = self.field_ptr(offset)?;
+        Ok(unsafe { core::ptr::read_unaligned(ptr as *const u64) })
+    }
+
+    fn field_ptr(&self, offset: usize) -> Result<u64, SvmError> {
+        self.virt()
+            .checked_add(offset as u64)
+            .ok_or(SvmError::VmcbOffsetOutOfRange(offset))
     }
 
     pub fn set_intercepts_basic(&mut self) -> Result<(), SvmError> {
@@ -1375,12 +1422,13 @@ pub fn init_bsp_svm() -> Result<SvmInitReport, SvmError> {
 
     let mut host = BSP_SVM.lock();
     let hsave = host.ensure_hsave()?;
-    crate::serial_println!("[SVM] HSAVE allocated pa={:#x}", hsave.phys.as_u64());
-    let vm_hsave_readback = write_vm_hsave_pa(hsave.phys.as_u64())?;
+    let hsave_pa = hsave.phys.as_u64();
+    crate::serial_println!("[SVM] HSAVE allocated pa={:#x}", hsave_pa);
+    let vm_hsave_readback = write_vm_hsave_pa(hsave_pa)?;
 
-    let mut vmcb = host.ensure_vmcb()?;
-    prepare_vmcb_minimal_smoke(&mut vmcb, caps)?;
-    host.vmcb = Some(vmcb);
+    let vmcb = host.ensure_vmcb()?;
+    prepare_vmcb_minimal_smoke(vmcb, caps)?;
+    let vmcb_pa = vmcb.phys();
     host.state = SvmInitState::Enabled;
 
     Ok(SvmInitReport {
@@ -1388,9 +1436,9 @@ pub fn init_bsp_svm() -> Result<SvmInitReport, SvmError> {
         vm_cr,
         efer_before,
         efer_after,
-        hsave_pa: hsave.phys.as_u64(),
+        hsave_pa,
         vm_hsave_readback,
-        vmcb_pa: vmcb.phys(),
+        vmcb_pa,
         dry_run_asid: DRY_RUN_ASID,
     })
 }
@@ -1512,11 +1560,20 @@ pub fn launch_smoke_guest() -> Result<(), SvmError> {
 
     let guest = SvmSmokeGuest::new(report.capabilities)?;
     let mut vmcb = {
-        let host = BSP_SVM.lock();
-        host.vmcb.ok_or(SvmError::MissingCapability("svm-vmcb"))?
+        let mut host = BSP_SVM.lock();
+        host.vmcb
+            .take()
+            .ok_or(SvmError::MissingCapability("svm-vmcb"))?
     };
-    prepare_vmcb_synthetic_smoke(&mut vmcb, report.capabilities, &guest)?;
-    run_svm_smoke_guest(&mut vmcb, report.capabilities, report.hsave_pa, &guest)
+    let result =
+        prepare_vmcb_synthetic_smoke(&mut vmcb, report.capabilities, &guest).and_then(|()| {
+            run_svm_smoke_guest(&mut vmcb, report.capabilities, report.hsave_pa, &guest)
+        });
+    {
+        let mut host = BSP_SVM.lock();
+        host.vmcb = Some(vmcb);
+    }
+    result
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
@@ -1547,11 +1604,20 @@ pub fn launch_linux_guest_smoke()
     let report = init_bsp_svm()?;
     let mut guest = SvmLinuxGuest::new(report.capabilities)?;
     let mut vmcb = {
-        let host = BSP_SVM.lock();
-        host.vmcb.ok_or(SvmError::MissingCapability("svm-vmcb"))?
+        let mut host = BSP_SVM.lock();
+        host.vmcb
+            .take()
+            .ok_or(SvmError::MissingCapability("svm-vmcb"))?
     };
-    prepare_vmcb_linux_guest(&mut vmcb, report.capabilities, &guest)?;
-    run_svm_linux_guest(&mut vmcb, report.capabilities, report.hsave_pa, &mut guest)
+    let result =
+        prepare_vmcb_linux_guest(&mut vmcb, report.capabilities, &guest).and_then(|()| {
+            run_svm_linux_guest(&mut vmcb, report.capabilities, report.hsave_pa, &mut guest)
+        });
+    {
+        let mut host = BSP_SVM.lock();
+        host.vmcb = Some(vmcb);
+    }
+    result
 }
 
 #[cfg(feature = "hypervisor-linux-smoke")]
@@ -1853,7 +1919,9 @@ impl SvmLinuxPioState {
     }
 
     fn is_acpi_pm_port(&self, port: u16) -> Option<(u16, u16)> {
-        if port >= self.acpi_pm_base && port <= self.acpi_pm_base + 0x0b {
+        let base = self.acpi_pm_base as u32;
+        let end = base.checked_add(0x0b)?;
+        if (port as u32) >= base && (port as u32) <= end {
             return Some((self.acpi_pm_base, port - self.acpi_pm_base));
         }
         let base = port & 0xff00;

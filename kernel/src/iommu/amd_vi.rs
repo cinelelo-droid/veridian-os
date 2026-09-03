@@ -450,7 +450,8 @@ impl AmdRegs {
             let virt = phys
                 .checked_add(DIRECT_MAP_OFFSET)
                 .ok_or(IommuError::AddressOverflow)?;
-            vmm.map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(phys), flags);
+            vmm.map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(phys), flags)
+                .map_err(|_| IommuError::OutOfMemory)?;
         }
         Ok(Self { base })
     }

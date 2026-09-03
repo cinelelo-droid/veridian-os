@@ -73,9 +73,14 @@ impl UntypedMemory {
     }
 
     /// Total size of this untyped region in bytes.
+    ///
+    /// Uses `checked_shl` so that an invalid `size_bits >= 64` returns 0
+    /// instead of invoking undefined behaviour (shift by full bit width).
+    /// All current callers use `size_bits <= 30`, but `new()` is `pub` and
+    /// does not validate, so this is defense-in-depth.
     #[inline]
     pub fn size(&self) -> u64 {
-        1u64 << self.size_bits
+        1u64.checked_shl(self.size_bits as u32).unwrap_or(0)
     }
 
     /// Remaining free space in bytes.
@@ -123,11 +128,19 @@ impl UntypedMemory {
         }
 
         let object_size = 1u64 << object_size_bits;
-        let total_size = object_size * count as u64;
+        // Checked multiply: a `count` whose total size overflows u64 must be
+        // rejected rather than wrapping past the space check and corrupting
+        // the watermark invariant.
+        let total_size = object_size
+            .checked_mul(count as u64)
+            .ok_or(RetypeError::InsufficientMemory)?;
 
         // Align watermark up to object alignment
         let aligned_watermark = (self.watermark + object_size - 1) & !(object_size - 1);
-        if aligned_watermark + total_size > self.size() {
+        if aligned_watermark
+            .checked_add(total_size)
+            .map_or(true, |end| end > self.size())
+        {
             return Err(RetypeError::InsufficientMemory);
         }
 
@@ -146,5 +159,49 @@ impl UntypedMemory {
     /// All previously retyped objects become invalid.
     pub fn reset(&mut self) {
         self.watermark = 0;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mm::address::PhysAddr;
+
+    /// Finding #3: `retype` must reject a `count` whose `object_size * count`
+    /// overflows u64. Without a checked multiply, the wrapped `total_size`
+    /// can slip past the space check and corrupt the watermark invariant.
+    /// In debug builds the unchecked multiply panics on overflow, which also
+    /// fails this test (the operation must return an error, never panic).
+    #[test]
+    fn retype_rejects_overflowing_count() {
+        let mut ut = UntypedMemory::new(PhysAddr::new(0x10_0000), 20); // 1 MiB
+        // 2^62 objects of 4 KiB => 2^74 bytes, overflows u64.
+        let overflowing_count: usize = 0x4000_0000_0000_0000;
+        let res = ut.retype(CapType::Frame, 12, overflowing_count);
+        assert!(
+            res.is_err(),
+            "retype must reject a count whose total size overflows u64"
+        );
+        // Watermark must be untouched on rejection.
+        assert_eq!(ut.watermark, 0);
+    }
+
+    /// Finding #12: `size()` must not invoke UB when `size_bits >= 64`.
+    /// Without `checked_shl`, `1u64 << 64` is undefined behaviour (shift by
+    /// full bit width) and panics in debug mode. With the fix, `size()`
+    /// returns 0, and `retype` fails safely with `InsufficientMemory`.
+    #[test]
+    fn size_does_not_panic_on_invalid_size_bits() {
+        let mut ut = UntypedMemory::new(PhysAddr::new(0), 64);
+        // Without checked_shl, this line panics in debug mode.
+        assert_eq!(ut.size(), 0, "size() must return 0 for invalid size_bits");
+        // retype must fail, not panic.
+        let res = ut.retype(CapType::Frame, 12, 1);
+        assert!(
+            res.is_err(),
+            "retype must reject when size() is 0 (invalid size_bits)"
+        );
+        // Watermark must be untouched on rejection.
+        assert_eq!(ut.watermark, 0);
     }
 }

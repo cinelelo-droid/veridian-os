@@ -68,8 +68,13 @@ impl MemoryMap {
     }
 
     /// Returns a slice of valid memory regions.
+    ///
+    /// Defensive: clamps `entry_count` to `MAX_MEMORY_MAP_ENTRIES` to prevent
+    /// OOB panic if the field is corrupted or set directly by a buggy
+    /// bootloader (bypassing `add_region`'s assert).
     pub fn regions(&self) -> &[MemoryRegion] {
-        &self.entries[..self.entry_count as usize]
+        let count = core::cmp::min(self.entry_count as usize, MAX_MEMORY_MAP_ENTRIES);
+        &self.entries[..count]
     }
 
     /// Add a memory region entry. Panics if the map is full.

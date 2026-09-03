@@ -234,7 +234,14 @@ impl Capability {
                 let child_start = (badge & 0xFFFF) as u16;
                 let child_end = ((badge >> 16) & 0xFFFF) as u16;
 
-                if child_start >= parent_start && child_end <= parent_end {
+                // The child sub-range must be non-empty/in-order
+                // (child_start <= child_end) AND fully contained in the
+                // parent range. Without the ordering check, an inverted
+                // badge (start > end) would mint an invalid range cap.
+                if child_start <= child_end
+                    && child_start >= parent_start
+                    && child_end <= parent_end
+                {
                     object_ref = badge;
                     final_badge = 0;
                 } else {
@@ -270,5 +277,57 @@ impl fmt::Debug for Capability {
                 self.cap_type, self.rights, self.badge, self.object_ref
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Helper: build an IoPort capability covering `[start, end]` (encoded as
+    /// `(end << 16) | start` in `object_ref`, matching mint()'s decoding).
+    fn ioport(start: u16, end: u16, rights: CapRights) -> Capability {
+        Capability::new(
+            CapType::IoPort,
+            rights,
+            ((end as u64) << 16) | (start as u64),
+        )
+    }
+
+    /// Finding #2: mint() must reject an inverted sub-range badge
+    /// (`child_start > child_end`). Without the `child_start <= child_end`
+    /// guard, a user-controlled badge yields an inverted-range IoPort cap.
+    #[test]
+    fn mint_rejects_inverted_ioport_subrange() {
+        let parent = ioport(0x0000, 0xFFFF, CapRights::ALL);
+        // Inverted sub-range: start=0x100, end=0x0010 — both inside the
+        // parent range, so the current (buggy) check passes.
+        let inverted_badge = ((0x0010u64) << 16) | 0x0100u64;
+        let child = parent.mint(CapRights::READ, inverted_badge);
+        assert!(
+            child.is_none(),
+            "mint must reject an inverted (start>end) IoPort sub-range"
+        );
+    }
+
+    /// Sanity: a valid, properly-ordered sub-range is still accepted.
+    #[test]
+    fn mint_accepts_valid_ioport_subrange() {
+        let parent = ioport(0x0000, 0xFFFF, CapRights::ALL);
+        let valid_badge = ((0x0100u64) << 16) | 0x0010u64; // [0x10, 0x100]
+        let child = parent
+            .mint(CapRights::READ, valid_badge)
+            .expect("valid in-order sub-range must mint");
+        // For IoPort, a non-zero badge becomes the new object_ref and the
+        // badge field is cleared.
+        assert_eq!(child.object_ref, valid_badge);
+        assert_eq!(child.badge, 0);
+    }
+
+    /// Sanity: mint without GRANT is rejected (covers the primary guard).
+    #[test]
+    fn mint_without_grant_is_rejected() {
+        let parent = Capability::new(CapType::Endpoint, CapRights::RW, 0x42);
+        assert!(parent.mint(CapRights::READ, 0).is_none());
     }
 }

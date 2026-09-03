@@ -644,7 +644,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return Err("virtual address already mapped");
                 }
 
-                vmm.map_page(user_vaddr, frame_obj.phys_base(), page_flags);
+                vmm.map_page(user_vaddr, frame_obj.phys_base(), page_flags)
+                    .map_err(|_| "page table allocation failed")?;
                 frame_obj.add_mapping(vspace_root, user_vaddr.as_u64(), frame.rdx, caller_root);
                 Ok(())
             });
@@ -797,7 +798,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return Err("unmapped physical frame does not match capability");
                     }
 
-                    vmm.map_page(mapped_virt, frame_obj.phys_base(), page_flags);
+                    vmm.map_page(mapped_virt, frame_obj.phys_base(), page_flags)
+                        .map_err(|_| "page table allocation failed")?;
                     if !frame_obj.update_mapping_flags(mapping, frame.rsi) {
                         return Err("frame mapping metadata missing");
                     }
@@ -1365,14 +1367,21 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                 // Map into the target's VSpace.
                 let mut vmm = PageTableManager::new_for_process(vspace_root);
-                vmm.map_page(
-                    stack_va,
-                    stack_phys,
-                    PageFlags::PRESENT
-                        | PageFlags::WRITABLE
-                        | PageFlags::USER
-                        | PageFlags::NO_EXECUTE,
-                );
+                if vmm
+                    .map_page(
+                        stack_va,
+                        stack_phys,
+                        PageFlags::PRESENT
+                            | PageFlags::WRITABLE
+                            | PageFlags::USER
+                            | PageFlags::NO_EXECUTE,
+                    )
+                    .is_err()
+                {
+                    crate::serial_println!("[SYSCALL] stack map: page table OOM");
+                    crate::mm::pmm::PMM.lock().free(stack_phys, 0);
+                    return u64::MAX;
+                }
 
                 // Zero the page via direct map.
                 unsafe {
@@ -2092,7 +2101,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let user_vaddr = frame.rdx;
-            if user_vaddr > USER_CANONICAL_TOP || user_vaddr >= DIRECT_MAP_OFFSET {
+            if user_vaddr == 0 || user_vaddr > USER_CANONICAL_TOP || user_vaddr >= DIRECT_MAP_OFFSET {
                 crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: vaddr outside user range");
                 return u64::MAX;
             }
@@ -2172,7 +2181,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 }
 
-                vmm.map_page(VirtAddr::new(user_vaddr), frame_phys, final_pte_flags);
+                vmm.map_page(VirtAddr::new(user_vaddr), frame_phys, final_pte_flags)
+                    .map_err(|_| "page table allocation failed")?;
                 frame_obj.add_mapping(target_vspace, user_vaddr, map_flags, caller_root);
 
                 Ok(())
@@ -3183,7 +3193,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: invalid size");
                 return u64::MAX;
             }
-            if user_vaddr % PAGE_SIZE != 0 || user_vaddr > USER_CANONICAL_TOP {
+            if user_vaddr == 0 || user_vaddr % PAGE_SIZE != 0 || user_vaddr > USER_CANONICAL_TOP {
                 crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: invalid vaddr");
                 return u64::MAX;
             }
@@ -3223,7 +3233,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
                 };
-                vmm.map_page(VirtAddr::new(v), phys, pte_flags);
+                if vmm
+                    .map_page(VirtAddr::new(v), phys, pte_flags)
+                    .is_err()
+                {
+                    crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: page table OOM");
+                    // Free the data frame we just allocated but couldn't map.
+                    crate::mm::pmm::PMM.lock().free(phys, 0);
+                    return u64::MAX;
+                }
             }
             0
         }

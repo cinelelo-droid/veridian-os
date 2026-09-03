@@ -67,6 +67,13 @@ impl CapDerivationTree {
     /// Initialize the CDT with pre-allocated capacity.
     pub fn init(&mut self, capacity: usize) {
         let actual_cap = capacity.min(MAX_CDT_NODES);
+        if actual_cap == 0 {
+            // No slots to provision: leave the CDT empty and unusable rather
+            // than underflowing the loop bound / index below.
+            self.free_head = CDT_NONE;
+            self.count = 0;
+            return;
+        }
         for i in 0..actual_cap {
             self.nodes[i] = CdtEntry::empty();
         }
@@ -145,7 +152,10 @@ impl CapDerivationTree {
             let mut child = self.nodes[cur_idx].first_child;
             while child != CDT_NONE {
                 let child_idx = child as usize;
-                if child_idx < MAX_CDT_NODES && self.nodes[child_idx].allocated {
+                if child_idx >= MAX_CDT_NODES {
+                    break;
+                }
+                if self.nodes[child_idx].allocated {
                     if to_visit_count < MAX_CDT_NODES {
                         to_visit[to_visit_count] = child;
                         to_visit_count += 1;
@@ -257,5 +267,31 @@ impl CapDerivationTree {
             }
             prev = self.nodes[prev_idx].next_sibling;
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Finding #5: `init(0)` must not panic. The previous loop bound
+    /// `0..(actual_cap - 1)` and index `self.nodes[actual_cap - 1]`
+    /// underflow / index out of bounds when capacity == 0.
+    #[test]
+    fn init_zero_capacity_does_not_panic() {
+        let mut cdt = CapDerivationTree::new();
+        cdt.init(0); // must not panic
+        assert_eq!(cdt.count(), 0);
+        assert_eq!(cdt.available(), MAX_CDT_NODES);
+        // A zero-capacity init must leave the CDT unusable (no free slots).
+        assert!(cdt.create_root().is_none(), "no free slots after init(0)");
+    }
+
+    /// Sanity: a normal init still works and can allocate a root.
+    #[test]
+    fn init_normal_capacity_works() {
+        let mut cdt = CapDerivationTree::new();
+        cdt.init(64);
+        assert!(cdt.create_root().is_some());
     }
 }

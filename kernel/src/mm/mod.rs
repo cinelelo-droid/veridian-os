@@ -119,11 +119,13 @@ pub fn init(boot_info: &'static BootInfo) {
 
         let lapic_phys = address::PhysAddr::new(0xFEE00000);
         let lapic_virt = address::VirtAddr::new(0xFEE00000 + address::DIRECT_MAP_OFFSET);
-        vmm.map_page_no_flush(lapic_virt, lapic_phys, mmio_flags);
+        vmm.map_page_no_flush(lapic_virt, lapic_phys, mmio_flags)
+            .expect("[MM] LAPIC mapping: page table OOM during boot");
 
         let ioapic_phys = address::PhysAddr::new(0xFEC00000);
         let ioapic_virt = address::VirtAddr::new(0xFEC00000 + address::DIRECT_MAP_OFFSET);
-        vmm.map_page_no_flush(ioapic_virt, ioapic_phys, mmio_flags);
+        vmm.map_page_no_flush(ioapic_virt, ioapic_phys, mmio_flags)
+            .expect("[MM] IOAPIC mapping: page table OOM during boot");
 
         // Map the Framebuffer in the Direct Physical Map with Write-Combining flags (using PAT MSR)
         if let Some(fb_info) = boot_info.framebuffer {
@@ -137,7 +139,8 @@ pub fn init(boot_info: &'static BootInfo) {
             for i in 0..page_count {
                 let phys = address::PhysAddr::new(fb_start + i * 4096);
                 let virt = address::VirtAddr::new(fb_start + i * 4096 + address::DIRECT_MAP_OFFSET);
-                vmm.map_page(virt, phys, fb_flags);
+                vmm.map_page(virt, phys, fb_flags)
+                    .expect("[MM] framebuffer mapping: page table OOM during boot");
             }
         }
 
@@ -230,7 +233,8 @@ pub fn map_hpet_mmio_pages(page_start_phys: u64, page_count: u32) -> Result<(), 
         let virt_u = phys_u.checked_add(DIRECT_MAP_OFFSET).ok_or(())?;
         // Reject non-representable addresses before forming pointers.
         let _ = usize::try_from(virt_u).map_err(|_| ())?;
-        vmm.map_page_no_flush(VirtAddr::new(virt_u), PhysAddr::new(phys_u), flags);
+        vmm.map_page_no_flush(VirtAddr::new(virt_u), PhysAddr::new(phys_u), flags)
+            .map_err(|_| ())?;
     }
     Ok(())
 }
