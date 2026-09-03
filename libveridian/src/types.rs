@@ -11,6 +11,8 @@ impl CapRights {
     pub const WRITE: Self = Self(1 << 1);
     pub const EXECUTE: Self = Self(1 << 2);
     pub const ALL: Self = Self(0x1F);
+    pub const GRANT: Self = Self(1 << 3);
+    pub const REVOKE: Self = Self(1 << 4);
     pub const RW: Self = Self(Self::READ.0 | Self::WRITE.0);
 }
 

@@ -1,0 +1,32 @@
+timestamp=2026-09-03T16:50:00Z
+runner=architect-solo-phase
+change=loader rights-matrix minimization (LDR-1) + registry protocol audit (clean)
+kernel_features=bringup-self-tests (kernel unchanged)
+backend=Hoplite-Modal-sandbox-TCG smp=1 timeout=300s
+exit_status=124 (expected kill)
+verdict=PASS — zero functional loss with least-privilege rights
+changes=
+  self TCB (agent + virtio driver) and llm worker TCBs: 0xFFFF_FFFF -> WRITE
+    (every TCB operation the children perform is WRITE-gated; REVOKE was
+    gratuitous cross-root control authority if a cap were ever delegated)
+  worker start/done notifications: 0xFFFF_FFFF -> RW (signal=WRITE, wait=READ)
+  self endpoint: 0xFFFF_FFFF -> RW|GRANT (receive=READ, REGISTER cap
+    deposit requires GRANT on the sender's copy)
+  scratch frame: KEPT at ALL, documented — the kernel requires REVOKE for
+    cross-CSpace Frame cap transfers (vision<->llm shared-frame protocol)
+  libveridian: GRANT/REVOKE rights constants added (matching kernel bits 3/4)
+audit_conclusions=
+  registry protocol CLEAN: fixed-size 32-byte ServiceName (no variable-length
+    parsing), capacity-checked table, kernel re-derives rights from the
+    sender's actual cap on every deposit (the reply struct's rights field is
+    cosmetic); registry endpoint mint was already correctly differentiated
+    (RW for the registry, WRITE for clients)
+  worker provisioning gated on safetensors presence = implicit llm test
+    (brittle but functional, noted); init root slot margins thin but safe
+boot_evidence=
+  [llm_agent] Heap initialized (pre-provisioned)!; SMP workers online: 3;
+  KV-cache + microtensor smokes PASS; Zero-Copy weights extraction running;
+  vision heap + Vision Matrix Ready; registry 10495 IPC; zero rights
+  failures; zero fatals.
+gates=
+  4 userspace builds EXIT:0; r01a-host 920/0/19/4 (RUST_MIN_STACK=16M)

@@ -90,7 +90,7 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
         tcb_slot,
         cnode_slot,
         libveridian::types::CHILD_CSPACE_SELF_SLOT,
-        0xFFFF_FFFF,
+        libveridian::types::CapRights::WRITE.0,
         0,
     ) == u64::MAX
     {
@@ -296,12 +296,14 @@ pub fn spawn_agent(
     }
 
     // Inject capabilities
-    // 1. TCB to self
+    // 1. TCB to self — WRITE only: every TCB operation the child performs
+    // is WRITE-gated; REVOKE here would be gratuitous cross-root control
+    // authority if the cap were ever delegated (ADR-0005 least-privilege).
     if cnode_mint(
         tcb_slot,
         cnode_slot,
         libveridian::types::CHILD_CSPACE_SELF_SLOT,
-        0xFFFF_FFFF,
+        libveridian::types::CapRights::WRITE.0,
         0,
     ) == u64::MAX
     {
@@ -336,7 +338,7 @@ pub fn spawn_agent(
         self_endpoint_slot,
         cnode_slot,
         libveridian::types::CHILD_CSPACE_SELF_ENDPOINT_SLOT,
-        0xFFFF_FFFF,
+        libveridian::types::CapRights::RW.0 | libveridian::types::CapRights::GRANT.0,
         0,
     ) == u64::MAX
     {
@@ -344,7 +346,9 @@ pub fn spawn_agent(
         return;
     }
 
-    // 4. Scratch Frame (for Zero-Copy IPC)
+    // 4. Scratch Frame (for Zero-Copy IPC) — keeps REVOKE: the kernel
+    // requires it for cross-CSpace Frame cap transfers (the vision<->llm
+    // shared-frame protocol), and GRANT for the delegation itself.
     let scratch_frame_slot = 301 + agent_idx * 10;
     if crate::runtime::retype_frame_4k_into(scratch_frame_slot) == u64::MAX {
         print("[loader] Failed to allocate Scratch Frame\n");
@@ -372,7 +376,14 @@ pub fn spawn_agent(
                 print("[loader] Failed to allocate LLM worker TCB\n");
                 return;
             }
-            if cnode_mint(root_tcb_slot, cnode_slot, child_tcb_slot, 0xFFFF_FFFF, 0) == u64::MAX {
+            if cnode_mint(
+                root_tcb_slot,
+                cnode_slot,
+                child_tcb_slot,
+                libveridian::types::CapRights::WRITE.0,
+                0,
+            ) == u64::MAX
+            {
                 print("[loader] Failed to inject LLM worker TCB\n");
                 return;
             }
@@ -388,7 +399,7 @@ pub fn spawn_agent(
                 root_notif_slot,
                 cnode_slot,
                 child_notif_slot,
-                0xFFFF_FFFF,
+                libveridian::types::CapRights::RW.0,
                 0,
             ) == u64::MAX
             {
@@ -407,7 +418,7 @@ pub fn spawn_agent(
             done_notif_root_slot,
             cnode_slot,
             libveridian::types::CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT,
-            0xFFFF_FFFF,
+            libveridian::types::CapRights::RW.0,
             0,
         ) == u64::MAX
         {
