@@ -3815,42 +3815,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Err(_) => return u64::MAX,
             };
             let vmm = PageTableManager::new_for_process(vspace_root);
-            let mut first_phys: Option<u64> = None;
-            let mut next_phys: Option<u64> = None;
-            let mut offset = 0u64;
-            while offset < len {
-                let va = VirtAddr::new(vaddr + offset);
-                let pa = match vmm.translate(va) {
-                    Some(p) => p.as_u64(),
-                    None => {
-                        crate::serial_println!(
-                            "[SYSCALL] DMA_MAP: unmapped virtual page at {:#x}",
-                            va.as_u64()
-                        );
-                        return u64::MAX;
-                    }
-                };
-                if offset == 0 {
-                    first_phys = Some(pa);
-                    next_phys = pa.checked_add(PAGE_SIZE);
-                } else if Some(pa) != next_phys {
+            let phys = match validate_dma_window(&vmm, vaddr, len) {
+                Ok(p) => p,
+                Err(reason) => {
                     crate::serial_println!(
-                        "[SYSCALL] DMA_MAP: non-contiguous physical backing at offset {:#x} (got {:#x}, expected {:#x})",
-                        offset,
-                        pa,
-                        next_phys.unwrap_or(0)
+                        "[SYSCALL] DMA_MAP: {} (vaddr {:#x}, len {:#x})",
+                        reason,
+                        vaddr,
+                        len
                     );
                     return u64::MAX;
-                } else {
-                    next_phys = pa.checked_add(PAGE_SIZE);
                 }
-                offset += PAGE_SIZE;
-            }
-            let first_phys = match first_phys {
-                Some(p) => p,
-                None => return u64::MAX,
             };
-            let phys = PhysAddr::new(first_phys);
             let iommu_perms = crate::iommu::DmaPerms {
                 read: perms.read,
                 write: perms.write,
@@ -4005,6 +3981,186 @@ fn recompute_ioport_ranges() {
         }
         let _ = scheduler::with_tcb_mut(idx, |tcb| tcb.allowed_io_ranges = ranges);
     }
+}
+
+/// T6: translate every page of [vaddr, vaddr+len) in `vmm` and prove the
+/// physical backing is mapped and contiguous. Returns the first HPA.
+pub(crate) fn validate_dma_window(
+    vmm: &PageTableManager,
+    vaddr: u64,
+    len: u64,
+) -> Result<PhysAddr, &'static str> {
+    if vaddr % PAGE_SIZE != 0 || len == 0 || len % PAGE_SIZE != 0 {
+        return Err("vaddr/len not page-aligned");
+    }
+    let mut first_phys: Option<u64> = None;
+    let mut next_phys: Option<u64> = None;
+    let mut offset = 0u64;
+    while offset < len {
+        let va = VirtAddr::new(vaddr.checked_add(offset).ok_or("vaddr+offset overflow")?);
+        let pa = match vmm.translate(va) {
+            Some(p) => p.as_u64(),
+            None => return Err("unmapped virtual page in DMA window"),
+        };
+        if offset == 0 {
+            first_phys = Some(pa);
+            next_phys = pa.checked_add(PAGE_SIZE);
+        } else if Some(pa) != next_phys {
+            return Err("non-contiguous physical backing");
+        } else {
+            next_phys = pa.checked_add(PAGE_SIZE);
+        }
+        offset += PAGE_SIZE;
+    }
+    first_phys.map(PhysAddr::new).ok_or("empty DMA window")
+}
+
+/// Deferred proofs (T6 DMA window, T8b IoPort recompute, usercopy window
+/// hygiene) for the architect solo phase. Runs under bringup-self-tests.
+#[cfg(feature = "bringup-self-tests")]
+pub fn deferred_proofs_self_test() {
+    test_dma_window_validation();
+    test_ioport_recompute();
+    crate::serial_println!("[SOLO] deferred proofs (T6, T8b, usercopy hygiene): PASS");
+}
+
+#[cfg(feature = "bringup-self-tests")]
+fn test_dma_window_validation() {
+    use crate::mm::pmm::PMM;
+
+    const VA_BASE: u64 = 0x0000_4000_0000_0000;
+    let active = crate::mm::vmm::active_pml4();
+    let mut vmm = PageTableManager::new_for_process(active);
+
+    // Build a non-adjacent pair: allocate three frames, free the middle.
+    let mut pmm = PMM.lock();
+    let a = pmm.allocate(0).expect("PMM frame for T6 test");
+    let b = pmm.allocate(0).expect("PMM frame for T6 test");
+    let mut second = pmm.allocate(0).expect("PMM frame for T6 test");
+    pmm.free(b, 0);
+    // If the allocator still handed an adjacent frame, park it (bounded)
+    // and keep drawing until the pair is non-adjacent.
+    let mut strays = [PhysAddr::ZERO; 16];
+    let mut stray_count = 0usize;
+    while second.as_u64() == a.as_u64().wrapping_add(PAGE_SIZE) && stray_count < 16 {
+        strays[stray_count] = second;
+        stray_count += 1;
+        second = pmm.allocate(0).expect("PMM frame for T6 test");
+    }
+    drop(pmm);
+    assert_ne!(
+        second.as_u64(),
+        a.as_u64().wrapping_add(PAGE_SIZE),
+        "could not build a non-adjacent frame pair for T6"
+    );
+
+    let flags = PageFlags::PRESENT | PageFlags::USER | PageFlags::WRITABLE | PageFlags::NO_EXECUTE;
+    vmm.map_page(VirtAddr::new(VA_BASE), a, flags)
+        .expect("map T6 frame A");
+    vmm.map_page(VirtAddr::new(VA_BASE + PAGE_SIZE), second, flags)
+        .expect("map T6 frame B");
+
+    // Defect-proof assertion: non-contiguous backing must be rejected.
+    assert!(validate_dma_window(&vmm, VA_BASE, 2 * PAGE_SIZE).is_err());
+
+    // Contiguous positive case: draw until two adjacent frames appear.
+    let mut pmm = PMM.lock();
+    let mut d = pmm.allocate(0).expect("PMM frame for T6 test");
+    let mut e = pmm.allocate(0).expect("PMM frame for T6 test");
+    let mut strays2 = [PhysAddr::ZERO; 16];
+    let mut stray_count2 = 0usize;
+    while e.as_u64() != d.as_u64().wrapping_add(PAGE_SIZE) && stray_count2 < 16 {
+        strays2[stray_count2] = d;
+        stray_count2 += 1;
+        d = e;
+        e = pmm.allocate(0).expect("PMM frame for T6 test");
+    }
+    drop(pmm);
+    assert_eq!(
+        e.as_u64(),
+        d.as_u64().wrapping_add(PAGE_SIZE),
+        "could not build an adjacent frame pair for T6"
+    );
+    vmm.map_page(VirtAddr::new(VA_BASE + 2 * PAGE_SIZE), d, flags)
+        .expect("map T6 frame D");
+    vmm.map_page(VirtAddr::new(VA_BASE + 3 * PAGE_SIZE), e, flags)
+        .expect("map T6 frame E");
+    assert_eq!(
+        validate_dma_window(&vmm, VA_BASE + 2 * PAGE_SIZE, 2 * PAGE_SIZE)
+            .map(|p| p.as_u64()),
+        Ok(d.as_u64())
+    );
+
+    // Unmapped page inside the window, and alignment/length rejections.
+    assert!(validate_dma_window(&vmm, VA_BASE + 8 * PAGE_SIZE, 2 * PAGE_SIZE).is_err());
+    assert!(validate_dma_window(&vmm, VA_BASE + 0x80, PAGE_SIZE).is_err());
+    assert!(validate_dma_window(&vmm, VA_BASE, 0).is_err());
+    assert!(validate_dma_window(&vmm, VA_BASE, PAGE_SIZE + 0x80).is_err());
+
+    // B-011 end-to-end hygiene: a successful copy must clear the recovery
+    // slots, and a validate-failure copy must never leave a stale window.
+    let mut buf = [0u8; 16];
+    assert!(crate::mm::usercopy::copy_from_user(VA_BASE + 2 * PAGE_SIZE, &mut buf).is_ok());
+    {
+        let cpu = crate::mm::tlb::current_cpu_index();
+        let cl = unsafe { &crate::arch::x86_64::syscall::CPU_LOCAL[cpu] };
+        assert_eq!(cl.usercopy_recover_rip, 0, "recover slot must clear after copy");
+        assert_eq!(cl.usercopy_start_rip, 0, "start slot must clear after copy");
+        assert_eq!(cl.usercopy_end_rip, 0, "end slot must clear after copy");
+    }
+    assert!(crate::mm::usercopy::copy_from_user(VA_BASE + 8 * PAGE_SIZE, &mut buf).is_err());
+    {
+        let cpu = crate::mm::tlb::current_cpu_index();
+        let cl = unsafe { &crate::arch::x86_64::syscall::CPU_LOCAL[cpu] };
+        assert_eq!(cl.usercopy_recover_rip, 0, "no stale armed window after early-exit copy");
+    }
+
+    // Cleanup: unmap test VAs (returning their frames) and free strays.
+    let mut pmm = PMM.lock();
+    for i in 0..4u64 {
+        if let Some(phys) = vmm.unmap_page(VirtAddr::new(VA_BASE + i * PAGE_SIZE)) {
+            pmm.free(phys, 0);
+        }
+    }
+    for i in 0..stray_count {
+        pmm.free(strays[i], 0);
+    }
+    for i in 0..stray_count2 {
+        pmm.free(strays2[i], 0);
+    }
+    drop(pmm);
+    crate::serial_println!(
+        "[T6] DMA window validation: PASS (non-contiguous rejected, contiguous accepted, unmapped/alignment rejected)"
+    );
+}
+
+#[cfg(feature = "bringup-self-tests")]
+fn test_ioport_recompute() {
+    // Fresh process root: bootstrap inserts an IoPort(0..65535) cap at slot 2.
+    let root_cap = crate::cap::space::create_process_root_cspace().expect("root cspace for T8b");
+    let idx = scheduler::create_managed_user_thread(
+        "ioport-recompute-test",
+        128,
+        root_cap.clone(),
+        crate::mm::vmm::active_pml4(),
+        0,
+    )
+    .expect("managed thread for T8b");
+
+    // With the cap present, the sweep must derive the 0..65535 range.
+    recompute_ioport_ranges();
+    let ranges = scheduler::with_tcb_mut(idx, |tcb| tcb.allowed_io_ranges).expect("TCB for T8b");
+    assert_eq!(ranges[0], (0, 0xFFFF));
+    assert_eq!(ranges[1], (0, 0));
+
+    // Remove the IoPort cap and re-run: the authority must disappear.
+    assert!(crate::cap::space::remove_cap_for_test(root_cap.object_ref, 2));
+    recompute_ioport_ranges();
+    let ranges = scheduler::with_tcb_mut(idx, |tcb| tcb.allowed_io_ranges).expect("TCB for T8b");
+    assert_eq!(ranges, [(0, 0); 4]);
+
+    let _ = scheduler::delete_thread(idx);
+    crate::serial_println!("[T8b] IoPort revocation recompute: PASS (cap->range, revoke->empty)");
 }
 
 /// G3 DMA map: strict error propagation + window recording for the brokered

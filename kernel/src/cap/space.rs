@@ -1264,6 +1264,17 @@ pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
     CAP_SPACE.lock().remove_thread_from_ipc_queues(thread_idx);
 }
 
+/// Bringup-only hook for the T8b revocation proof: remove a capability from
+/// a CNode slot directly, bypassing the CDT machinery (the bootstrap IoPort
+/// cap carries no CDT node, so the revoke path refuses it).
+#[cfg(feature = "bringup-self-tests")]
+pub(crate) fn remove_cap_for_test(root_cnode_id: u64, slot: usize) -> bool {
+    match CAP_SPACE.lock().cnode_mut(root_cnode_id) {
+        Some(cn) => cn.remove(slot).is_some(),
+        None => false,
+    }
+}
+
 pub fn retype_into_slot(
     root_cnode_id: u64,
     source_untyped_id: u64,

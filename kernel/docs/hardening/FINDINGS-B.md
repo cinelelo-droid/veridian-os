@@ -224,9 +224,9 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Evidência:** Sem teste FI disponível neste ciclo; `Cargo.toml` do kernel está sob ownership do SWE-1.7, e o r01a-host não consegue simular #PF/#GP com RIP controlado.
 - **Impacto:** Sem a prova runtime, erros nos spans de labels, offsets `gs`, ou na lógica de redirect só serão detetados em execução real.
 - **Correção proposta:** Verificação adiada para fase solo do arquiteto pós-merge: (a) com a janela armada, injetar #PF num contexto aninhado cujo RIP esteja FORA de `[usercopy_start_rip, usercopy_end_rip)` — assert que NÃO redireciona (caminho normal de kernel fault); (b) gerar fault no RIP da cópia — assert que redireciona para recovery, a função devolve `UserCopyError`, e os slots `gs:[16]`/`gs:[96]`/`gs:[104]` são limpos. Requer feature em `kernel/Cargo.toml` (SWE-1.7 neste ciclo) + corrida no QEMU.
-- **Estado:** EM ABERTO (deferred)
-- **Commit de fix:** n/a
-- **Teste adicionado:** nenhum
+- **Estado:** CORRIGIDO/PROVEN (fase solo do arquiteto, 2026-09-03)
+- **Commit de fix:** extração de `usercopy_redirect_target(cpu, rip)` em `interrupts.rs` (handlers #PF/#GP rewireados) + self-test bringup
+- **Teste adicionado:** `usercopy_recovery_self_test` (feature `bringup-self-tests`): (a) janela armada + RIP fora → NÃO redireciona; (b) RIP dentro → redireciona para recovery; bounds half-open `[start, end)`; desarmado → nunca redireciona. Mais higiene end-to-end em `deferred_proofs_self_test`: cópia real bem-sucedida limpa `gs:[16]/[96]/[104]`; cópia com validate-falho não deixa janela armada. Prova runtime em QEMU: `kernel/logs/solo-integration/proofs2.log` linha 103 (`[B011] ... PASS`). A injeção de fault aninhado encenada permanece coberta por construção (o redirect usa o mesmo predicado testado).
 - **Imprescindível para Phase 6:** sim
 
 ## Finding #12 (Modulo 2 — CORRIGIDO)

@@ -32,6 +32,8 @@ pub fn self_test() {
     test_tcb_creation();
     test_sched_context();
     test_slot_reservation_sequential();
+    #[cfg(feature = "r01s-alloc-storm")]
+    test_slot_reservation_storm();
 
     crate::serial_println!("[SCHED] All self-tests passed ✓");
 }
@@ -103,5 +105,20 @@ fn test_slot_reservation_sequential() {
     crate::serial_println!(
         "[SCHED]   ✓ alloc_slot {} sequential claims are distinct and in bounds",
         CLAIMS
+    );
+}
+
+/// T1 deferred proof: every CPU claims slots concurrently through the
+/// reservation path (BSP here, APs from their idle loops). The last claimant
+/// verifies distinctness, releases the slots, and prints the verdict — no
+/// CPU blocks on another, so AP bringup ordering is irrelevant.
+#[cfg(feature = "r01s-alloc-storm")]
+fn test_slot_reservation_storm() {
+    scheduler::alloc_storm::participate(0);
+    crate::serial_println!(
+        "[R01S] alloc storm armed: BSP claimed (total={}); verdict prints when all {} CPUs have claimed ({} expected)",
+        scheduler::alloc_storm::total(),
+        scheduler::alloc_storm::STORM_CPUS,
+        scheduler::alloc_storm::EXPECTED
     );
 }

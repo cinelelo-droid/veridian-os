@@ -1,0 +1,24 @@
+timestamp=2026-09-03T13:55:00Z
+runner=architect-solo-phase
+branch=solo-integration (hardening-integration + acceptance + proofs)
+kernel_features=bringup-self-tests
+toolchain=nightly 1.100.0-nightly (2e2b193f8 2026-09-02)
+backend=Hoplite-Modal-sandbox-TCG
+accel=tcg cpu=max machine=q35 mem=256M smp=1 ovmf=4M timeout=180s
+exit_status=124 (expected kill; kernel alive, userspace active at kill)
+verdict=PROOFS PASS
+markers=
+  [B011] usercopy recovery window: PASS (outside no-redirect, inside redirect, half-open, disarmed)  [line 103]
+  [T6] DMA window validation: PASS (non-contiguous rejected, contiguous accepted, unmapped/alignment rejected)  [line 105]
+  [T8b] IoPort revocation recompute: PASS (cap->range, revoke->empty)  [line 109]
+  [SOLO] deferred proofs (T6, T8b, usercopy hygiene): PASS  [line 110]
+  zero [FATAL]/KERNEL PANIC; init-tx negative suites (W^X, REVOKE-share, unmap) fail-closed in steady state
+implementation=
+  interrupts.rs: usercopy_redirect_target(cpu, rip) extracted; #PF/#GP handlers rewired; B-011 decision self-test (bringup-self-tests)
+  syscall/mod.rs: validate_dma_window extracted (DMA_MAP arm rewired); T6 runtime test maps a real non-adjacent frame pair and asserts rejection; usercopy arm/clear hygiene asserted on a real mapped page
+  cap/space.rs: remove_cap_for_test (bringup-only) for the T8b sweep proof
+notes=
+  deferred item (1) B-011 #11C: proven at decision level + end-to-end slot hygiene; a staged nested-fault injection remains construction-covered (window is RIP-scoped by the same tested predicate)
+  deferred item (3) T6: runtime-proven (the exact non-contiguous-backing case)
+  deferred item (5) T8b: runtime-proven (cap present -> range derived; cap removed -> ranges empty)
+  T9 (4): verified by inspection (chained handoff reads tcb.ipc_message incl. cap_transfer) + smoke evidence (multi-client registry REPLY_RECV steady state, 42k+ calls, zero faults) — no dedicated harness

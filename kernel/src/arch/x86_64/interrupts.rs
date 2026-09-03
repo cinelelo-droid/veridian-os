@@ -240,6 +240,67 @@ pub extern "C" fn stack_segment_handler(frame: &InterruptFrame) {
     halt_loop();
 }
 
+/// Decide whether a kernel-mode #PF/#GP at `rip` on `cpu` redirects to the
+/// in-flight usercopy recovery label. Only faults whose RIP lies inside the
+/// armed [start, end) copy window redirect; anything else — including a
+/// nested interrupt-handler fault while a copy is interrupted — takes the
+/// normal kernel fault path.
+fn usercopy_redirect_target(cpu: usize, rip: u64) -> Option<u64> {
+    if cpu >= 4 {
+        return None;
+    }
+    let cl = unsafe { &crate::arch::x86_64::syscall::CPU_LOCAL[cpu] };
+    if cl.usercopy_recover_rip != 0
+        && rip >= cl.usercopy_start_rip
+        && rip < cl.usercopy_end_rip
+    {
+        Some(cl.usercopy_recover_rip)
+    } else {
+        None
+    }
+}
+
+/// B-011 deferred proof (#11C): the recovery redirect is scoped to the armed
+/// copy window. Verifies the decision semantics without staging a real fault.
+#[cfg(feature = "bringup-self-tests")]
+pub fn usercopy_recovery_self_test() {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    if cpu >= 4 {
+        return;
+    }
+    let (saved_r, saved_s, saved_e) = unsafe {
+        let cl = &mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu];
+        (cl.usercopy_recover_rip, cl.usercopy_start_rip, cl.usercopy_end_rip)
+    };
+    unsafe {
+        let cl = &mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu];
+        cl.usercopy_recover_rip = 0x1000;
+        cl.usercopy_start_rip = 0x2000;
+        cl.usercopy_end_rip = 0x3000;
+    }
+    // (a) armed window, RIP outside -> NOT redirected (normal kernel fault path)
+    assert_eq!(usercopy_redirect_target(cpu, 0x4000), None);
+    assert_eq!(usercopy_redirect_target(cpu, 0x1000), None);
+    // half-open bounds: [start, end)
+    assert_eq!(usercopy_redirect_target(cpu, 0x2000), Some(0x1000));
+    assert_eq!(usercopy_redirect_target(cpu, 0x2fff), Some(0x1000));
+    assert_eq!(usercopy_redirect_target(cpu, 0x3000), None);
+    // (b) armed window, RIP at the copy -> redirected to the recovery label
+    assert_eq!(usercopy_redirect_target(cpu, 0x2800), Some(0x1000));
+    // disarmed -> never redirect
+    unsafe { crate::arch::x86_64::syscall::CPU_LOCAL[cpu].usercopy_recover_rip = 0 };
+    assert_eq!(usercopy_redirect_target(cpu, 0x2800), None);
+    unsafe {
+        let cl = &mut crate::arch::x86_64::syscall::CPU_LOCAL[cpu];
+        cl.usercopy_recover_rip = saved_r;
+        cl.usercopy_start_rip = saved_s;
+        cl.usercopy_end_rip = saved_e;
+    }
+    crate::serial_println!(
+        "[B011] usercopy recovery window: PASS (outside no-redirect, inside redirect, half-open, disarmed)"
+    );
+}
+
 /// General Protection Fault (#GP, vector 13)
 pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
     // DEBUG: Unconditional print to catch ALL #GP faults
@@ -256,19 +317,14 @@ pub extern "C" fn general_protection_handler(frame: &InterruptFrame) {
     // otherwise a nested fault in another kernel context would be misdirected
     // to the usercopy recovery label.
     if frame.cs & 3 != 3 {
-        unsafe {
-            let cpu = crate::mm::tlb::current_cpu_index();
-            if cpu < 4 {
-                let cl = &crate::arch::x86_64::syscall::CPU_LOCAL[cpu];
-                if cl.usercopy_recover_rip != 0
-                    && frame.rip >= cl.usercopy_start_rip
-                    && frame.rip < cl.usercopy_end_rip
-                {
-                    let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
-                    (*mutable_frame).rip = cl.usercopy_recover_rip;
-                    return;
-                }
+        if let Some(recover_rip) =
+            usercopy_redirect_target(crate::mm::tlb::current_cpu_index(), frame.rip)
+        {
+            unsafe {
+                let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
+                (*mutable_frame).rip = recover_rip;
             }
+            return;
         }
     }
 
@@ -329,20 +385,15 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
     // handler that ran while `rep movsb` was interrupted) to the usercopy
     // recovery path.
     if frame.cs & 3 != 3 {
-        unsafe {
-            let cpu = crate::mm::tlb::current_cpu_index();
-            if cpu < 4 {
-                let cl = &crate::arch::x86_64::syscall::CPU_LOCAL[cpu];
-                if cl.usercopy_recover_rip != 0
-                    && frame.rip >= cl.usercopy_start_rip
-                    && frame.rip < cl.usercopy_end_rip
-                {
-                    let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
-                    (*mutable_frame).rip = cl.usercopy_recover_rip;
-                    crate::syscall::record_page_fault();
-                    return;
-                }
+        if let Some(recover_rip) =
+            usercopy_redirect_target(crate::mm::tlb::current_cpu_index(), frame.rip)
+        {
+            unsafe {
+                let mutable_frame = frame as *const InterruptFrame as *mut InterruptFrame;
+                (*mutable_frame).rip = recover_rip;
             }
+            crate::syscall::record_page_fault();
+            return;
         }
     }
 

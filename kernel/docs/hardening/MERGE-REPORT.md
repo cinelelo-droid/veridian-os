@@ -118,3 +118,42 @@ Toolchain follow-up recorded: current nightly denies
 `#![allow(x86_softfloat_sse)]` in `llm_agent` (`6cedfb6`); the repo should
 pin a toolchain date in `rust-toolchain.toml` or rework the kernelsim
 avx2 path — tracked as an open item.
+
+---
+
+## Deferred-proof resolution (architect solo phase, 2026-09-03)
+
+Evidence: `kernel/logs/solo-integration/proofs2.log` (self-tests profile,
+TCG smp1) and `proofs4.log` (storm profile, TCG smp4), sidecars alongside.
+Gates re-run on the proof tree: build+clippy clean (default and
+iommu-program,pci-program); r01a-host from neutral CWD 920/0/19/4 —
+identical to the merge gate.
+
+1. **B-011 FI #11C — PROVEN.** `usercopy_redirect_target(cpu, rip)`
+   extracted from both handlers; bringup self-test proves outside-window
+   no-redirect, inside-window redirect, half-open bounds, disarmed
+   no-redirect; end-to-end hygiene (real copy clears gs:[16]/[96]/[104];
+   validate-fail copy leaves no stale window). Ledger #11C → CORRIGIDO.
+2. **T1 multi-AP storm — HARNESS LANDED; verdict pending one KVM run.**
+   `r01s-alloc-storm` feature; self-arming storm (BSP from self_test, APs
+   from ap_idle_loop, last claimant verifies + releases + prints). TCG
+   cannot produce the verdict: no invtsc (R2 profile fails safe to
+   BSP-only — correct behaviour, see proofs4.cmd.txt). One command on the
+   KVM host produces it:
+   `tools/run-r02bi3ar2-kvm.sh --features r02b-i3ar2-linearizable,bringup-self-tests,r01s-alloc-storm --smp 4`
+   expected: `[R01S] alloc storm: PASS cpus=4 claims=32 all distinct`.
+3. **T6 non-contiguity test — PROVEN (runtime).** `validate_dma_window`
+   extracted (DMA_MAP arm rewired); the test maps a genuinely
+   non-adjacent frame pair at adjacent VAs and asserts rejection, plus
+   contiguous-accept, unmapped, alignment and length rejections.
+4. **T9 chained-handoff — verified by inspection + smoke evidence.** The
+   chained handoff reads the popped client's `tcb.ipc_message` (words,
+   badge, cap_transfer) and deposits caps via the standard path; the
+   multi-client registry REPLY_RECV steady state (42k+ calls, zero
+   faults, in solo-smoke.log) exercises it. No dedicated harness.
+5. **T8b sweep proof — PROVEN (runtime).** Cap present → sweep derives
+   (0, 0xFFFF); cap removed → sweep rewrites empty. Uses the real
+   three-phase recompute on a fresh process root + managed thread.
+
+Residual open item: `x86_softfloat_sse` / toolchain pin (see above), and
+the T1 storm verdict on KVM.

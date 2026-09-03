@@ -112,6 +112,8 @@ fn print_boot_banner() {
 fn run_bringup_self_tests() {
     cap::self_test();
     sched::self_test();
+    crate::arch::x86_64::interrupts::usercopy_recovery_self_test();
+    syscall::deferred_proofs_self_test();
     syscall::cspace_dispatch_self_test();
     ipc_self_test();
     timer_verification();

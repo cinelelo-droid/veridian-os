@@ -861,6 +861,117 @@ pub fn alloc_slot() -> Option<usize> {
     None
 }
 
+/// T1 deferred proof: concurrent multi-AP slot-reservation storm. The
+/// module is armed by the feature itself; every CPU claims its slots once
+/// (the BSP from the self-test, APs from their idle loops), and the LAST
+/// claimant verifies distinctness and releases. Ordering of AP bringup is
+/// irrelevant: no CPU blocks waiting for another.
+#[cfg(feature = "r01s-alloc-storm")]
+pub(crate) mod alloc_storm {
+    use super::{alloc_slot, MAX_THREADS, THREADS};
+    use core::sync::atomic::{AtomicUsize, Ordering};
+
+    pub const STORM_CPUS: usize = 4;
+    pub const STORM_CLAIMS_PER_CPU: usize = 8;
+    pub const EXPECTED: usize = STORM_CPUS * STORM_CLAIMS_PER_CPU;
+    const UNCLAIMED: usize = usize::MAX;
+    const EXHAUSTED: usize = usize::MAX - 1;
+
+    static PHASE: AtomicUsize = AtomicUsize::new(1);
+    static TOTAL: AtomicUsize = AtomicUsize::new(0);
+    static CLAIMS: [[AtomicUsize; STORM_CLAIMS_PER_CPU]; STORM_CPUS] =
+        [const { [const { AtomicUsize::new(UNCLAIMED) }; STORM_CLAIMS_PER_CPU] }; STORM_CPUS];
+
+    pub fn total() -> usize {
+        TOTAL.load(Ordering::Acquire)
+    }
+
+    /// Claim this CPU's slots; per-slot sentinels make repeated idle-loop
+    /// calls claim exactly once per CPU. The last claimant verifies.
+    pub fn participate(cpu: usize) {
+        if PHASE.load(Ordering::Acquire) != 1 || cpu >= STORM_CPUS {
+            return;
+        }
+        for i in 0..STORM_CLAIMS_PER_CPU {
+            if CLAIMS[cpu][i].load(Ordering::Acquire) != UNCLAIMED {
+                continue;
+            }
+            match alloc_slot() {
+                Some(slot) => {
+                    CLAIMS[cpu][i].store(slot, Ordering::Release);
+                    if TOTAL.fetch_add(1, Ordering::AcqRel) + 1 == EXPECTED {
+                        verify_and_release();
+                        return;
+                    }
+                }
+                None => {
+                    CLAIMS[cpu][i].store(EXHAUSTED, Ordering::Release);
+                    report_stalled();
+                    return;
+                }
+            }
+        }
+    }
+
+    fn report_stalled() {
+        if PHASE.swap(2, Ordering::AcqRel) != 1 {
+            return;
+        }
+        crate::serial_println!(
+            "[R01S] alloc storm: FAIL (slots exhausted at claims={})",
+            TOTAL.load(Ordering::Acquire)
+        );
+    }
+
+    /// Verify all recorded claims are distinct and in bounds, then release
+    /// the slots. Returns false on any violation.
+    pub fn verify_and_release() -> bool {
+        if PHASE.swap(2, Ordering::AcqRel) != 1 {
+            return true;
+        }
+        let mut idxs = [0usize; EXPECTED];
+        let mut n = 0usize;
+        for cpu in 0..STORM_CPUS {
+            for i in 0..STORM_CLAIMS_PER_CPU {
+                let v = CLAIMS[cpu][i].load(Ordering::Acquire);
+                if v != UNCLAIMED && v != EXHAUSTED {
+                    idxs[n] = v;
+                    n += 1;
+                }
+            }
+        }
+        let mut ok = n == EXPECTED;
+        for i in 0..n {
+            if idxs[i] < 4 || idxs[i] >= MAX_THREADS {
+                ok = false;
+            }
+            for j in (i + 1)..n {
+                if idxs[i] == idxs[j] {
+                    ok = false;
+                }
+            }
+        }
+        for i in 0..n {
+            *THREADS[idxs[i]].lock() = None;
+        }
+        if ok {
+            crate::serial_println!(
+                "[R01S] alloc storm: PASS cpus={} claims={} all distinct",
+                STORM_CPUS,
+                EXPECTED
+            );
+        } else {
+            crate::serial_println!(
+                "[R01S] alloc storm: FAIL (verified={} of {}, bounds/distinct={})",
+                n,
+                EXPECTED,
+                ok
+            );
+        }
+        ok
+    }
+}
+
 pub(crate) fn push_ready_back_inner(q: &mut CoreQueue, pri: usize, idx: usize) {
     remove_from_ready_queues_inner(q, idx);
 
@@ -2576,6 +2687,9 @@ pub fn fastpath_switch(new_idx: usize, old_state: ThreadState) {
 pub fn ap_idle_loop(cpu_id: usize) -> ! {
     crate::serial_println!("[SCHED] AP Core {} scheduler idle loop started", cpu_id);
     loop {
+        #[cfg(feature = "r01s-alloc-storm")]
+        alloc_storm::participate(cpu_id);
+
         crate::mm::tlb::r01d_ap_idle_poll(cpu_id);
 
         #[cfg(feature = "r01c1-runtime-mpmc")]
