@@ -67,6 +67,19 @@ pub fn ipc_send(endpoint: u64, msg: &MessageRegisters) {
         0
     };
     let extra_caps = msg.info.extra_caps as u64;
+    // Kernel ABI: R12 points at [u64; N] CPtrs, not Option<Capability>
+    // structs (same extraction as ipc_call).
+    let mut cptrs = [0u64; 3];
+    for i in 0..msg.info.extra_caps.min(3) {
+        if let Some(ref cap) = msg.cap_transfer[i] {
+            cptrs[i] = cap.object_ref;
+        }
+    }
+    let cptrs_ptr = if extra_caps > 0 {
+        cptrs.as_ptr() as u64
+    } else {
+        0
+    };
     unsafe {
         core::arch::asm!(
             "syscall",
@@ -77,7 +90,7 @@ pub fn ipc_send(endpoint: u64, msg: &MessageRegisters) {
             inout("r10") extra_count => _,
             inout("r8") extra_ptr => _,
             inout("r9") extra_caps => _,
-            inout("r12") msg.cap_transfer.as_ptr() as u64 => _,
+            inout("r12") cptrs_ptr => _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -304,10 +317,11 @@ pub fn wait(notification_cptr: u64) -> u64 {
     unsafe { syscall(SYS_WAIT, notification_cptr, 0, 0, 0, 0) }
 }
 
-/// Set thread affinity mask.
+/// Set thread affinity mask. Kernel ABI (T7): RDI is the target's TCB
+/// capability CPtr (Write right required), NOT a thread id.
 #[inline(always)]
-pub fn set_affinity(target_tid: u64, mask: u64) -> u64 {
-    unsafe { syscall(SYS_SET_AFFINITY, target_tid, mask, 0, 0, 0) }
+pub fn set_affinity(tcb_cptr: u64, mask: u64) -> u64 {
+    unsafe { syscall(SYS_SET_AFFINITY, tcb_cptr, mask, 0, 0, 0) }
 }
 
 /// Map a Frame capability into the current VSpace.

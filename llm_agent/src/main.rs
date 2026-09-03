@@ -275,7 +275,8 @@ fn init_smp_workers() -> usize {
             break;
         }
 
-        let _ = set_affinity(tid, AP_CPU_MASK);
+        // T7 ABI: affinity takes the worker's TCB capability, not its tid.
+        let _ = set_affinity(tcb_slot, AP_CPU_MASK);
 
         started += 1;
     }
