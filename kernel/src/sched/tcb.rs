@@ -275,6 +275,9 @@ pub struct Tcb {
     /// Monotonic per-TCB generation used to make a late mailbox message stale
     /// after a rollback or a later migration request.
     pub migration_generation: u64,
+    /// Monotonic per-slot generation used to detect thread-slot reuse between
+    /// IPC queue pop and later frame/cap access.
+    pub generation: u64,
     /// A self-requested destination consumed only at the next scheduler
     /// handoff.  It never changes ownership while this context is running.
     pub pending_migration_target: Option<u8>,
@@ -295,6 +298,10 @@ pub struct Tcb {
 
 /// Next thread ID counter.
 static NEXT_TID: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(1);
+
+/// Per-TCB generation counter for rendezvous revalidation.
+/// Zero is reserved for placeholders; real TCBs start at 1.
+static NEXT_GENERATION: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(1);
 
 impl Tcb {
     /// Placeholder TID sentinel. Real thread IDs are allocated from `NEXT_TID`
@@ -317,8 +324,12 @@ impl Tcb {
     }
 
     /// Create a new inactive TCB.
+    ///
+    /// The new TCB receives a fresh, monotonically increasing `generation`.
     pub fn new(name: &str) -> Self {
-        Self::new_internal(name, None)
+        let mut tcb = Self::new_internal(name, None);
+        tcb.generation = NEXT_GENERATION.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        tcb
     }
 
     /// Create a new inactive TCB with an explicit cache color override.
@@ -370,6 +381,7 @@ impl Tcb {
             migration_deadline: 0,
             migration_destination: None,
             migration_generation: 0,
+            generation: 0,
             pending_migration_target: None,
             active_on_cpu: None,
             fpu_state: FpuState::new(),
