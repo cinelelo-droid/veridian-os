@@ -18,7 +18,7 @@ use veridian_shared::syscall_abi::PolicyRules;
 use crate::cap::capability::{CapRights, CapType};
 use crate::ipc::endpoint::{ReceiveResult, SendResult};
 use crate::ipc::message::MessageRegisters;
-use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, PhysAddr, VirtAddr};
+use crate::mm::address::{PhysAddr, VirtAddr, DIRECT_MAP_OFFSET, PAGE_SIZE};
 use crate::mm::vmm::{PageFlags, PageTableManager};
 use crate::sched::scheduler;
 use crate::sched::tcb::{PendingIpc, ThreadState};
@@ -2427,11 +2427,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
 
-            let receiver_idx =
+            let receiver =
                 crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| ep.pop_recv())
                     .flatten();
 
-            if let Some(rx_idx) = receiver_idx {
+            if let Some(crate::ipc::endpoint::PoppedPeer {
+                idx: rx_idx,
+                generation: _rx_gen,
+            }) = receiver
+            {
                 let rx_migrating =
                     scheduler::with_tcb_mut(rx_idx, |tcb| tcb.is_migrating).unwrap_or(false);
                 if rx_migrating {
@@ -2712,23 +2716,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         scheduler::with_tcb_mut(tx_idx, |tcb| tcb.syscall_frame).unwrap_or(0);
                     if tx_frame_addr != 0 {
                         let tx_frame = unsafe { &mut *(tx_frame_addr as *mut SyscallFrame) };
-                        let (cap_slots, cap_count) = match try_deposit_received_caps(
-                            current_idx.unwrap(),
-                            tx_idx,
-                            &msg,
-                        ) {
-                            Ok(result) => result,
-                            Err(err) => {
-                                crate::serial_println!(
+                        let (cap_slots, cap_count) =
+                            match try_deposit_received_caps(current_idx.unwrap(), tx_idx, &msg) {
+                                Ok(result) => result,
+                                Err(err) => {
+                                    crate::serial_println!(
                                     "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
                                     err
                                 );
-                                scheduler::with_tcb_mut(server_idx, |tcb| {
-                                    tcb.reply_thread = Some(tx_idx)
-                                });
-                                return u64::MAX;
-                            }
-                        };
+                                    scheduler::with_tcb_mut(server_idx, |tcb| {
+                                        tcb.reply_thread = Some(tx_idx)
+                                    });
+                                    return u64::MAX;
+                                }
+                            };
                         if tx_frame.rax != SYS_CALL {
                             let tx_out_ptr = tx_frame.rsi;
                             if tx_out_ptr != 0 {
@@ -2769,13 +2770,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         tx_frame.r14 = frame.r14;
                     }
 
-                    let next_client_idx =
+                    let next_client =
                         crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
                             ep.pop_send()
                         })
                         .flatten();
 
-                    if let Some(next_idx) = next_client_idx {
+                    if let Some(crate::ipc::endpoint::PoppedPeer {
+                        idx: next_idx,
+                        generation: _next_gen,
+                    }) = next_client
+                    {
                         let next_frame_addr =
                             scheduler::with_tcb_mut(next_idx, |tcb| tcb.syscall_frame).unwrap_or(0);
                         let next_tid =
@@ -2971,22 +2976,21 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         sender_idx,
                         message,
                     }) => {
-                        let (cap_slots, cap_count) = match try_deposit_received_caps(
-                            sender_idx, server_idx, &message,
-                        ) {
-                            Ok(result) => result,
-                            Err(err) => {
-                                crate::serial_println!(
+                        let (cap_slots, cap_count) =
+                            match try_deposit_received_caps(sender_idx, server_idx, &message) {
+                                Ok(result) => result,
+                                Err(err) => {
+                                    crate::serial_println!(
                                     "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
                                     err
                                 );
-                                let _ = crate::cap::space::with_endpoint_mut(
-                                    endpoint_cap.object_ref,
-                                    |ep| ep.push_send(sender_idx),
-                                );
-                                return u64::MAX;
-                            }
-                        };
+                                    let _ = crate::cap::space::with_endpoint_mut(
+                                        endpoint_cap.object_ref,
+                                        |ep| ep.push_send(sender_idx),
+                                    );
+                                    return u64::MAX;
+                                }
+                            };
                         let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
                             let f_addr = tcb.syscall_frame;
                             if f_addr != 0 {
@@ -3571,7 +3575,7 @@ fn dma_map_and_record(
     len: u64,
     perms: crate::iommu::DmaPerms,
 ) -> u64 {
-    use crate::virtio::handoff::{DmaWindow, record_window};
+    use crate::virtio::handoff::{record_window, DmaWindow};
     let domain = match crate::virtio::handoff::with_entry(handle, |e| e.iommu_domain) {
         Some(Some(d)) => d,
         _ => return u64::MAX,
