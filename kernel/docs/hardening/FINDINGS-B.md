@@ -167,3 +167,18 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Commit de fix:** 5f2df5a
 - **Teste adicionado:** nenhum (módulo não tem harness host; validado por compilação)
 - **Imprescindível para Phase 6:** não
+
+## Finding #11
+- **Data:** 2026-09-03
+- **Ficheiro:** kernel/src/mm/usercopy.rs, kernel/src/mm/user_range.rs, kernel/src/arch/x86_64/interrupts.rs
+- **Escopo:** mm
+- **Severidade:** CRÍTICO
+- **Categoria:** memory-safety
+- **Descrição:** Módulo usercopy em análise. Questões arquiteto: (a) intercepto de #PF em modo kernel pode redirecionar qualquer fault para a label de recovery, abortando handlers aninhados; (b) verificar se a validação lower-canonical-half sobreviveu à mudança para mm/user_range.rs.
+- **Evidência:** a determinar
+- **Impacto:** Potencial corrupção de memória / perda de IRQ se redirect for abrangente demais; falha de validação de endereços de utilizador.
+- **Correção proposta:** a determinar
+- **Estado:** EM ANÁLISE
+- **Commit de fix:** n/a
+- **Teste adicionado:** a determinar
+- **Imprescindível para Phase 6:** sim (usercopy é superfície de ataque direta)
