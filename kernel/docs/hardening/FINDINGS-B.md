@@ -228,17 +228,17 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Teste adicionado:** nenhum
 - **ImprescindÃ­vel para Phase 6:** sim
 
-## Finding #12 (Módulo 2 reivindicado)
+## Finding #12 (Modulo 2 â€” CORRIGIDO)
 - **Data:** 2026-09-03
 - **Ficheiro:** kernel/src/mm/vmm.rs, kernel/src/mm/address.rs
 - **Escopo:** mm
-- **Severidade:** —
-- **Categoria:** tracking
-- **Descrição:** Reivindicação do módulo 2 da fila (mm/vmm.rs + mm/address.rs) para hardening D10/D11/D14, seguindo as regras de round-2.
-- **Evidência:** n/a
-- **Impacto:** n/a
-- **Correção proposta:** n/a
-- **Estado:** EM ANÁLISE
-- **Commit de fix:** n/a
-- **Teste adicionado:** n/a
-- **Imprescindível para Phase 6:** sim
+- **Severidade:** CRITICO
+- **Categoria:** memory-safety
+- **Descricao:** Multiplos pontos no `vmm.rs` e `address.rs` efetuavam adicoes e multiplicacoes sem `checked_add`/`checked_mul` em enderecos fisicos/virtuais e offsets de tabela de paginas. Isto permite wrap de `u64`, mapeamento MMIO para enderecos virtuais errados, e truncamento silencioso de enderecos fisicos fora do direct map. `map_mmio_region` usava `phys + len` e `VirtAddr::new(page + DIRECT_MAP_OFFSET)` sem verificar overflow ou limites 52-bit; `setup_direct_map` usava `total_physical_memory + (1<<30)-1` e `gib_idx * (1<<30) + pd_idx * HUGE_PAGE_SIZE`; `table_at`/`alloc_zeroed_table`/`create_new_vspace` faziam `phys.as_u64() + DIRECT_MAP_OFFSET` sem `checked_add`; `translate`/`inspect_page` somavam base + offset sem overflow check.
+- **Evidencia:** `kernel/src/mm/vmm.rs:173` `map_mmio_region`; `vmm.rs:298` `setup_direct_map`; `vmm.rs:243` `table_at`; `vmm.rs:634` `alloc_zeroed_table`; `vmm.rs:666/673` `create_new_vspace`; `vmm.rs:518/530/539` `translate`; `vmm.rs:582/607/619` `inspect_page`; `address.rs:96/250` `to_virt`/`to_phys` e `Add`/`Sub` sem variantes `checked`.
+- **Impacto:** Corrupcao de tabelas de paginas, mapeamentos MMIO para enderecos kernel incorretos, e devolucao de enderecos fisicos truncados/overflowed. Possivel panic ou bypass de isolamento.
+- **Correcao proposta:** (1) Adicionar a `PhysAddr`/`VirtAddr` metodos const `checked_to_virt`, `checked_to_phys`, `checked_add`, `checked_sub` que rejeitam overflow. (2) Em `vmm.rs`: `map_mmio_region` agora valida `phys.checked_add(len)`, arredonda para cima com `checked_add(PAGE_SIZE-1)`, rejeita enderecos fisicos que excedam 52 bits e usa `PhysAddr::checked_to_virt`; `setup_direct_map` usa `checked_add`/`checked_mul`/`checked_add` para todos os calculos de endereco e indice PML4; `table_at`/`alloc_zeroed_table`/`create_new_vspace` usam `checked_add(DIRECT_MAP_OFFSET)`; `translate`/`inspect_page` usam `base.as_u64().checked_add(offset).map(PhysAddr::new)`.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 9ac2f52
+- **Teste adicionado:** teste existente `r01a-host-invariants::tests::user_range_rejects_noncanonical_crossing_and_overflow_windows`; gates de build/clippy/test passam.
+- **Imprescindivel para Phase 6:** sim
