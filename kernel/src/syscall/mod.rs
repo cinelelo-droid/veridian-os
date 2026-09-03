@@ -3413,18 +3413,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
         }
         SYS_SET_AFFINITY => {
-            let target_tid = frame.rdi;
-            let affinity_mask = frame.rsi;
-            let target_idx = match scheduler::thread_idx_by_tid(target_tid) {
-                Some(idx) => idx,
-                None => {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_SET_AFFINITY: Target thread not found for TID {}",
-                        target_tid
-                    );
+            // T7: require a Write-right TCB capability to the target thread.
+            let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
+                Ok(cap) => cap,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_SET_AFFINITY: {}", err);
                     return u64::MAX;
                 }
             };
+            let target_idx = match bound_tcb_thread_idx(&tcb_cap) {
+                Ok(idx) => idx,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_SET_AFFINITY: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let affinity_mask = frame.rsi;
             match scheduler::set_affinity(target_idx, affinity_mask) {
                 Ok(()) => 0,
                 Err(err) => {
