@@ -1689,7 +1689,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             match crate::cap::space::revoke_cap_in_slot(root.object_ref, frame.rdi) {
-                Ok(()) => 0,
+                Ok(removed_ioport) => {
+                    if removed_ioport {
+                        recompute_ioport_ranges();
+                    }
+                    0
+                }
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_CNODE_REVOKE: {}", err);
                     u64::MAX
@@ -3923,6 +3928,65 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 #[allow(dead_code)]
 fn idx_of(handle: u64) -> u64 {
     handle
+}
+
+/// T8b: after an IoPort capability is revoked, recompute the allowed I/O
+/// port ranges for every thread whose CSpace root was affected. The
+/// three-phase sweep keeps the lock order: THREADS -> CAP_SPACE -> THREADS.
+fn recompute_ioport_ranges() {
+    // Phase 1: under THREADS locks only, collect the cspace root of every
+    // occupied thread slot.
+    let mut thread_roots = [(0usize, 0u64); scheduler::MAX_THREADS];
+    let mut thread_count = 0;
+    for idx in 0..scheduler::MAX_THREADS {
+        if let Some(root_id) =
+            scheduler::with_tcb_mut(idx, |tcb| tcb.cspace_root.as_ref().map(|cap| cap.object_ref))
+                .flatten()
+        {
+            thread_roots[thread_count] = (idx, root_id);
+            thread_count += 1;
+        }
+    }
+    if thread_count == 0 {
+        return;
+    }
+
+    // Phase 2: under CAP_SPACE only, compute the remaining IoPort ranges for
+    // each distinct cspace root.
+    let mut distinct = [(0u64, [(0u16, 0u16); 4]); scheduler::MAX_THREADS];
+    let mut distinct_count = 0;
+    {
+        let space = crate::cap::space::CAP_SPACE.lock();
+        for i in 0..thread_count {
+            let root = thread_roots[i].1;
+            let mut found = false;
+            for j in 0..distinct_count {
+                if distinct[j].0 == root {
+                    found = true;
+                    break;
+                }
+            }
+            if !found {
+                distinct[distinct_count].0 = root;
+                distinct[distinct_count].1 = space.ioport_ranges_for_root(root);
+                distinct_count += 1;
+            }
+        }
+    }
+
+    // Phase 3: under THREADS locks only, rewrite allowed_io_ranges for each
+    // thread whose root lost or changed caps.
+    for i in 0..thread_count {
+        let (idx, root) = thread_roots[i];
+        let mut ranges = [(0, 0); 4];
+        for j in 0..distinct_count {
+            if distinct[j].0 == root {
+                ranges = distinct[j].1;
+                break;
+            }
+        }
+        let _ = scheduler::with_tcb_mut(idx, |tcb| tcb.allowed_io_ranges = ranges);
+    }
 }
 
 /// G3 DMA map: strict error propagation + window recording for the brokered
