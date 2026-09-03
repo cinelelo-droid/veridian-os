@@ -284,8 +284,11 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Descricao:** `phase2_tests::ownership::ownership_assignment_is_deterministic` faz stack overflow (`STATUS_STACK_OVERFLOW`, 0xc00000fd) quando corrido no worktree `veridian-hardening-B-wt`. O teste PASSA no commit de base `c670027` (phase2 S8) e comeca a falhar no commit `89394b3` (`hardening(B): T6 — bootstrap_devices rejects device capacity overflow`). O crash reproduz-se com o pinned gate B (CWD fora da worktree, manifest r01a-host, `--no-fail-fast`, quatro skips PMM).
 - **Evidencia:** `git bisect` identificou `89394b3` como primeiro commit mau. Comando do pinned gate B retornou `EXIT:101` com a thread `ownership_assignment_is_deterministic` a fazer stack overflow.
 - **Impacto:** Risco de regressao no gate r01a-host. O merge so deve prosseguir com #15 explicitamente assinalado.
-- **Estado:** ABERTO — triagem adiada para a fase solo do arquitecto (nao corrigir agora).
+- **Estado:** CORRIGIDO
 - **Commit base do crash:** 89394b3c56c03dd2c22f64d0d417713ebae22db7
+- **Commit de fix:** 2af9a9e
 - **Teste afectado:** `r01a-host-invariants::tests::phase2_tests::ownership::ownership_assignment_is_deterministic`
-- **Nota arquitecto:** A mesma linhagem `phase6-component-wiring` passa este teste; a regressao e especifica da linhagem `hardening-B` a partir de `89394b3`.
+- **Diagnostico:** O overflow era no teste, nao na logica de producao. `bootstrap_devices` devolve um array de 512 `Option<DriverSession>` por valor; os resultados de duas instancias simultaneas excediam o stack da thread de teste do Windows. A capacidade de rejeicao do broker (B-008/T6) manteve-se inalterada.
+- **Correcao proposta:** Em `phase2_tests/ownership.rs`, os arrays `sessions_a` e `sessions_b` foram envoltos em `Box::new(...)` e as iteracoes de revogacao passaram a usar `take()` sobre `&mut Option`, movendo as grandes estruturas para o heap sem alterar as assercoes 5.1/5.2.
+- **Nota arquitecto:** A mesma linhagem `phase6-component-wiring` passa este teste; a regressao e especifica da linhagem `hardening-B` a partir de `89394b3`. O pinned gate B (quatro skips canonicos) passa agora com `ownership_assignment_is_deterministic ... ok`, 0 failed, 0 crashed.
 - **Imprescindivel para Phase 6:** sim
