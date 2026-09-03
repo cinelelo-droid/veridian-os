@@ -1,0 +1,94 @@
+# Merge Report — Round 11 (hardening-B + swe17-ring3-hardening)
+
+**Branch:** `hardening-integration`  
+**HEAD SHA:** `f8fdcdbce6059401e1d96693d5c92e50b2683e4b` (`f8fdcdb`)  
+**Pushed to origin:** yes  
+**Status:** QUARANTINED — must not be merged into any base branch, tagged, or used as a release head until the architect's QEMU boot smoke passes.
+
+> Boot smoke deferred to architect solo phase (no QEMU on merge host); hardening-integration quarantined until pass.
+
+---
+
+## Conflict resolutions (architect rulings applied)
+
+### 1. `kernel/src/arch/x86_64/interrupts.rs`
+- Preserved the `cpu < 4` bounds guard from `phase6` (B-011 omitted it on the `hardening-B` side).
+- Adopted `hardening-B`'s per-CPU `usercopy_start_rip` / `usercopy_end_rip` window check inside that guard.
+- Combined result: recovery redirect only happens when `cpu < 4` **and** `frame.rip` is inside `[usercopy_start_rip, usercopy_end_rip)`.
+- Ledger line added to `FINDINGS-B.md` #11: "A implementação B-011 omitiu o guarda `cpu < 4` em `interrupts.rs`, resultando num índice não limitado a `CPU_LOCAL[cpu]`; o guarda foi restaurado na resolução do merge (a janela `[usercopy_start_rip, usercopy_end_rip)` só é verificada dentro de `cpu < 4`)."
+
+### 2. `kernel/src/loader/elf.rs`
+- Accepted `hardening-B`'s `read_unaligned` comment and ELF header read.
+- Kept `phase6`'s user-space limit enforcement (`USER_SPACE_LIMIT`) and `hardening-B`'s checked page-alignment wrap check.
+- Preserved `hardening-B`'s checked `copy_delta` arithmetic for file-offset calculation.
+
+### 3. `kernel/src/loader/mod.rs`
+- Preserved `phase6`'s `map_page` `Result` propagation (`.expect` only on OOM, no silent ignore).
+- Adopted `hardening-B`'s `checked_add` for `current_phys` and `current_va` initramfs iteration.
+
+### 4. `kernel/src/mm/vmm.rs`
+- Preserved `phase6`'s `map_page_no_flush` `Result` propagation with OOM message.
+- Adopted `hardening-B`'s checked `page` advancement using `checked_add(PAGE_SIZE)` and `PhysAddr` construction.
+
+---
+
+## Post-merge harness adaptations (mechanical)
+
+### `kernel/tests/r01a-host/src/lib.rs`
+- Mirrored the new `Tcb` fields `dying: bool` and `generation: u64` into `TestTcb` and initialized them in `TestTcb::new()` so the host test harness compiles against `kernel/src/ipc/endpoint.rs` and `kernel/src/sched/tcb.rs`.
+
+### `kernel/src/cap/space.rs`
+- `test_revoke_cap` now maps the `Result<bool, &'static str>` from `revoke_cap_in_slot` to `Result<(), &'static str>` with `.map(|_| ())`, matching its own declared return type.
+
+---
+
+## Build / clippy
+
+| Profile | Build | Clippy |
+|---|---|---|
+| default | pass | pass |
+| `iommu-program,pci-program` | pass | pass |
+
+---
+
+## Pinned gates (run from neutral CWD `C:\Users\leo1l`)
+
+| Gate | Command summary | Result |
+|---|---|---|
+| A — `phase5-component-manifest` | `cargo test --manifest-path ... --no-fail-fast` | 705 passed; 0 failed |
+| B — `r01a-host` | `cargo test --manifest-path ... --no-fail-fast -- --test-threads=1 --skip pmm_reservation::c7_unaligned --skip pmm_reservation::pmm_reservations_and_no_double --skip pmm_reservation::c7_many_nonusable --skip pmm_reservation::c7_multiple_adjacent` | 920 passed; 0 failed; 19 ignored; 4 filtered out |
+| C — `phase5-platform-adapters` | `cargo test --manifest-path ... --no-fail-fast -- --test-threads=1` | 1109 passed; 0 failed |
+
+Note: Gate B was run with `--test-threads=1` because the ACPI table test pool is global and not thread-safe under concurrent execution.
+
+---
+
+## Deferred-proof items
+
+1. **B-011 FI #11C** — Runtime fault-injection proof for the `usercopy_start_rip` / `usercopy_end_rip` recovery window:  
+   > "Verificação adiada para fase solo do arquiteto pós-merge: (a) com a janela armada, injetar #PF num contexto aninhado cujo RIP esteja FORA de `[usercopy_start_rip, usercopy_end_rip)` — assert que NÃO redireciona (caminho normal de kernel fault); (b) gerar fault no RIP da cópia — assert que redireciona para recovery, a função devolve `UserCopyError`, e os slots `gs:[16]`/`gs:[96]`/`gs:[104]` são limpos. Requer feature em `kernel/Cargo.toml` + corrida no QEMU."  
+   — `FINDINGS-B.md` #11C, estado `EM ABERTO (deferred)`.
+
+2. **T1 multi-AP storm** — Multi-AP `alloc_slot` reservation storm:  
+   > "Multi-AP reservation storm remains deferred to the architect's QEMU bringup phase."  
+   — `.commit_msg_t1seq.txt`.
+
+3. **T6 non-contiguity test** — Runtime proof that `SYS_VIRTIO_DMA_MAP` rejects non-contiguous physical backing:  
+   > "Require vaddr and len to be page-aligned and len non-zero. Walk every page in `[vaddr, vaddr+len)` in the caller's VSpace, reject if any page is unmapped, and reject if `phys[i+1] != phys[i] + PAGE_SIZE` anywhere in the window."  
+   — `.commit_msg_t6.txt`; runtime negative cases deferred to architect QEMU phase.
+
+4. **T9 chained-handoff proof** — `SYS_REPLY_RECV` chained handoff fidelity:  
+   > "Reject SYS_REPLY_RECV calls with `extra_words > 0` (reply extra words are not supported in the ABI) and log a distinct line. The chained handoff now reads the popped client's queued `tcb.ipc_message` (words, cap_transfer and badge) under its `THREADS` lock, deposits the transferred caps into the server's CSpace like every other delivery path, copies the message to the server's receive window, and closes the chain on deposit error."  
+   — `.commit_msg_t9.txt`; end-to-end chained cap-deposit proof deferred to architect runtime validation.
+
+5. **T8b sweep proof** — IoPort revocation range recompute (three-phase sweep):  
+   > "`cap::space::revoke_cap_in_slot` now reports whether any removed cap was an `IoPort`, without holding any thread or queue locks. Add `CapabilitySpace::ioport_ranges_for_root` to read the remaining IoPort ranges from a CSpace under `CAP_SPACE`. `SYS_CNODE_REVOKE` triggers `recompute_ioport_ranges()` whenever an `IoPort` cap is removed. `recompute_ioport_ranges` runs the accepted three-phase sweep: phase 1 (`THREADS` only) collects cspace roots, phase 2 (`CAP_SPACE` only) computes ranges per distinct root, phase 3 (`THREADS` only) rewrites `tcb.allowed_io_ranges` for affected threads."  
+   — `.commit_msg_t8b.txt`; runtime revocation/proof-of-isolation deferred to architect QEMU phase.
+
+---
+
+## Quarantine statement
+
+> Boot smoke deferred to architect solo phase (no QEMU on merge host); hardening-integration quarantined until pass.
+
+This branch must remain isolated from `main`, `master`, `phase6-component-wiring`, or any release/tag until the architect completes a successful default-profile QEMU boot smoke and removes this quarantine notice.
