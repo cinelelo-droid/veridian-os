@@ -3438,6 +3438,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
         }
         SYS_VSPACE_MAP_ANON => {
+            #[cfg(feature = "vspace-map-anon")]
+            {
             // RDI = user virtual address
             // RSI = size in bytes (must be page aligned)
             // RDX = map flags (e.g. FRAME_MAP_WRITE)
@@ -3491,7 +3493,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 };
                 vmm.map_page(VirtAddr::new(v), phys, pte_flags);
             }
-            0
+                0
+            }
+            #[cfg(not(feature = "vspace-map-anon"))]
+            {
+                crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: feature disabled");
+                u64::MAX
+            }
         }
         #[cfg(feature = "virtio")]
         SYS_VIRTIO_SETUP_QUEUE => {

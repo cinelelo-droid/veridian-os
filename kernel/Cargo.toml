@@ -5,6 +5,7 @@ edition.workspace = true
 
 [features]
 default = []
+vspace-map-anon = []
 boot-trace = []
 bringup-self-tests = []
 r01b-runtime-ipc = []
