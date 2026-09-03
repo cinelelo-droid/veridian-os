@@ -1,5 +1,9 @@
 #![no_std]
 #![no_main]
+// avx2/fma target_feature on x86_64-unknown-none is denied by current
+// nightly (rust#117938 transition); previously accepted. Allow until the
+// kernelsim path is reworked or the toolchain is pinned.
+#![allow(x86_softfloat_sse)]
 
 use core::panic::PanicInfo;
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering, fence};
