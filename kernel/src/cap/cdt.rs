@@ -9,6 +9,11 @@
 use spin::Mutex;
 
 /// Global CDT instance.
+// INVARIANT: every CDT mutation runs while CAP_SPACE is held. Node ids are
+// reused immediately after revoke frees them; without this serialization a
+// concurrent derive could alias a just-revoked id and a stale capability
+// would survive the post-revoke sweep in space.rs. revoke_cap_in_slot also
+// holds its guard across revoke+sweep for the same reason.
 pub static CDT: Mutex<CapDerivationTree> = Mutex::new(CapDerivationTree::new());
 
 /// Node identifier in the CDT.

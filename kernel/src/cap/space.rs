@@ -955,10 +955,17 @@ impl CapabilitySpace {
             cap.cdt_node
         };
 
-        CDT.lock().revoke(cdt_node);
+        // One guard across revoke AND the sweep: revoke frees node ids onto
+        // the CDT free list immediately, so a lock gap here would let a
+        // concurrent derive() reallocate a just-freed id and make a stale
+        // capability's is_valid() true again — it would survive the sweep
+        // and alias the new derivation's node. All CDT mutations hold
+        // CAP_SPACE (which our caller holds), but this single guard makes
+        // the revoke+sweep atomic structurally instead of by convention.
+        let mut cdt = CDT.lock();
+        cdt.revoke(cdt_node);
 
         let mut removed_ioport = false;
-        let cdt = CDT.lock();
         for cnode_opt in self.cnodes.iter_mut() {
             let Some(cnode) = cnode_opt.as_mut() else {
                 continue;
