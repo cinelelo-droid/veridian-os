@@ -27,6 +27,9 @@ pub struct IpcEndpoint {
     /// Last peer popped by `send()`. Consumed by `take_last_delivered()` so
     /// callers (e.g. `SYS_SEND`) can revalidate the slot before touching it.
     last_delivered: Option<PoppedPeer>,
+    /// Last peer popped by `receive()`. Consumed by `take_last_received()` so
+    /// callers (e.g. `SYS_RECV`) can revalidate the slot before touching it.
+    last_received: Option<PoppedPeer>,
 }
 
 impl IpcEndpoint {
@@ -38,6 +41,7 @@ impl IpcEndpoint {
             recv_head: None,
             recv_tail: None,
             last_delivered: None,
+            last_received: None,
         }
     }
 
@@ -411,6 +415,12 @@ impl IpcEndpoint {
         self.last_delivered.take()
     }
 
+    /// Consume the last peer popped by `receive()`. Returns `None` if the last
+    /// call did not match a sender.
+    pub fn take_last_received(&mut self) -> Option<PoppedPeer> {
+        self.last_received.take()
+    }
+
     pub fn send(&mut self, sender_idx: usize, msg: MessageRegisters, badge: u64) -> SendResult {
         self.last_delivered = None;
         if let Some(receiver) = self.pop_recv() {
@@ -439,20 +449,19 @@ impl IpcEndpoint {
     /// If a sender is already waiting, receive immediately and unblock it.
     /// Otherwise, queue the receiver and block it.
     pub fn receive(&mut self, receiver_idx: usize) -> ReceiveResult {
-        if let Some(PoppedPeer {
-            idx: sender_idx, ..
-        }) = self.pop_send()
-        {
+        self.last_received = None;
+        if let Some(sender) = self.pop_send() {
             // Sender is waiting — receive directly
             let mut msg = MessageRegisters::empty();
             let mut badge = 0;
-            if let Some(ref entry) = *THREADS[sender_idx].lock() {
+            if let Some(ref entry) = *THREADS[sender.idx].lock() {
                 msg = entry.tcb.ipc_message.clone();
                 badge = entry.tcb.ipc_badge;
             }
             msg.badge = badge;
+            self.last_received = Some(sender);
             ReceiveResult::Received {
-                sender_idx,
+                sender_idx: sender.idx,
                 message: msg,
             }
         } else {

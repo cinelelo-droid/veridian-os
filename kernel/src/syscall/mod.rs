@@ -333,24 +333,51 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 };
             });
 
-            let result = match crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
-                ep.receive(receiver_idx)
-            }) {
-                Some(result) => result,
-                None => {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_RECV: invalid endpoint object {}",
-                        endpoint_cap.object_ref
-                    );
-                    return u64::MAX;
-                }
-            };
+            let (result, sender) =
+                match crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                    let result = ep.receive(receiver_idx);
+                    let sender = ep.take_last_received();
+                    (result, sender)
+                }) {
+                    Some(pair) => pair,
+                    None => {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_RECV: invalid endpoint object {}",
+                            endpoint_cap.object_ref
+                        );
+                        return u64::MAX;
+                    }
+                };
 
             match result {
                 ReceiveResult::Received {
                     sender_idx,
                     message,
                 } => {
+                    let Some(sender) = sender else {
+                        crate::serial_println!("[SYSCALL] SYS_RECV: lost popped sender");
+                        return u64::MAX;
+                    };
+                    if sender.idx != sender_idx {
+                        crate::serial_println!("[SYSCALL] SYS_RECV: popped sender index mismatch");
+                        return u64::MAX;
+                    }
+
+                    // T4c.4: revalidate the popped sender before any deposit or
+                    // state write.
+                    let revalidated = scheduler::with_tcb_mut(sender_idx, |tcb| {
+                        tcb.generation == sender.generation
+                            && tcb.state == ThreadState::BlockedOnSend
+                    })
+                    .unwrap_or(false);
+                    if !revalidated {
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_RECV: sender slot {} reused before delivery",
+                            sender_idx
+                        );
+                        return u64::MAX;
+                    }
+
                     let (cap_slots, cap_count) =
                         match try_deposit_received_caps(sender_idx, receiver_idx, &message) {
                             Ok(result) => result,
