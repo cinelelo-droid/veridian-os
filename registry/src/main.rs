@@ -137,7 +137,16 @@ pub extern "C" fn _start() -> ! {
             reply_msg.info.extra_caps = 0;
         }
 
-        ipc_reply_recv(endpoint, &reply_msg, &mut out, 0);
+        let rr = ipc_reply_recv(endpoint, &reply_msg, &mut out, 0);
+        if rr == u64::MAX {
+            print("[registry] ipc_reply_recv failed; server loop ending\n");
+            break;
+        }
+    }
+
+    // Server contract broken: idle instead of returning from a `!` entry.
+    loop {
+        libveridian::syscalls::yield_now();
     }
 }
 

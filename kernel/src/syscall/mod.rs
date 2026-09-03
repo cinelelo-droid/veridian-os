@@ -4173,8 +4173,16 @@ fn test_ioport_recompute() {
     assert_eq!(ranges[0], (0, 0xFFFF));
     assert_eq!(ranges[1], (0, 0));
 
-    // Remove the IoPort cap and re-run: the authority must disappear.
-    assert!(crate::cap::space::remove_cap_for_test(root_cap.object_ref, 2));
+    // Remove the IoPort cap through the REAL revocation path (CDT root
+    // revoke + global sweep — the bootstrap cap carries a CDT root node,
+    // so SYS_CNODE_REVOKE's machinery applies) and re-run the sweep.
+    match crate::cap::space::revoke_cap_in_slot(root_cap.object_ref, 2) {
+        Ok(_) => {}
+        Err(err) => {
+            crate::serial_println!("[T8b] real revoke path failed: {}", err);
+            panic!("T8b: real revoke path must work for a bootstrap IoPort cap");
+        }
+    }
     recompute_ioport_ranges();
     let ranges = scheduler::with_tcb_mut(idx, |tcb| tcb.allowed_io_ranges).expect("TCB for T8b");
     assert_eq!(ranges, [(0, 0); 4]);

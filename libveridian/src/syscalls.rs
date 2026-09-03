@@ -191,16 +191,17 @@ pub fn ipc_reply_recv(
     out: &mut RecvOutput,
     window: u64,
 ) -> u64 {
+    // Kernel ABI (post-T9): the reply direction carries word0 + label +
+    // caps only — there is no extra-words channel, and R8 is the RECEIVE
+    // WINDOW. Multi-word replies fail closed here instead of being
+    // silently dropped at the kernel boundary.
+    if msg.info.length > 1 {
+        return u64::MAX;
+    }
     let mut badge: u64;
     let mut msg_word0: u64;
     let mut label: u64;
     let mut sender_tid: u64;
-    let extra_count = msg.info.length.saturating_sub(1) as u64;
-    let extra_ptr = if extra_count > 0 {
-        msg.words[1..].as_ptr() as u64
-    } else {
-        0
-    };
     let mut out_cap_slots_ptr: u64;
     let extra_caps = msg.info.extra_caps as u64;
 
@@ -224,8 +225,8 @@ pub fn ipc_reply_recv(
             inout("rdi") endpoint => badge,
             inout("rsi") msg.words[0] => sender_tid,
             inout("rdx") msg.info.label => label,
-            inout("r10") extra_count => _,
-            inout("r8") extra_ptr => _,
+            in("r10") 0u64,
+            in("r8") window,
             inout("r9") extra_caps => out.extra_caps_count,
             inout("r12") cptrs_ptr => out_cap_slots_ptr,
             inout("r14") out as *mut RecvOutput as u64 => _,
