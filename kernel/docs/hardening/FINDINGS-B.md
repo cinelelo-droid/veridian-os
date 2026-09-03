@@ -227,3 +227,18 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Commit de fix:** n/a
 - **Teste adicionado:** nenhum
 - **ImprescindÃ­vel para Phase 6:** sim
+
+## Finding #12 (Módulo 2 reivindicado)
+- **Data:** 2026-09-03
+- **Ficheiro:** kernel/src/mm/vmm.rs, kernel/src/mm/address.rs
+- **Escopo:** mm
+- **Severidade:** —
+- **Categoria:** tracking
+- **Descrição:** Reivindicação do módulo 2 da fila (mm/vmm.rs + mm/address.rs) para hardening D10/D11/D14, seguindo as regras de round-2.
+- **Evidência:** n/a
+- **Impacto:** n/a
+- **Correção proposta:** n/a
+- **Estado:** EM ANÁLISE
+- **Commit de fix:** n/a
+- **Teste adicionado:** n/a
+- **Imprescindível para Phase 6:** sim
