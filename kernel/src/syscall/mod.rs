@@ -2460,11 +2460,30 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             if let Some(crate::ipc::endpoint::PoppedPeer {
                 idx: rx_idx,
-                generation: _rx_gen,
+                generation: rx_gen,
             }) = receiver
             {
-                let rx_migrating =
-                    scheduler::with_tcb_mut(rx_idx, |tcb| tcb.is_migrating).unwrap_or(false);
+                // T4c.2: revalidate the popped receiver before setting reply_thread
+                // or accessing its saved SyscallFrame.
+                let tcb_snapshot = scheduler::with_tcb_mut(rx_idx, |tcb| {
+                    (tcb.is_migrating, tcb.generation, tcb.state)
+                });
+                let revalidated = match tcb_snapshot {
+                    Some((_, g, ThreadState::BlockedOnReceive)) if g == rx_gen => true,
+                    _ => false,
+                };
+                if !revalidated {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_CALL: receiver slot {} reused before reply setup",
+                        rx_idx
+                    );
+                    return u64::MAX;
+                }
+
+                let rx_migrating = match tcb_snapshot {
+                    Some((mig, _, _)) => mig,
+                    None => false,
+                };
                 if rx_migrating {
                     crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
                         ep.push_recv(rx_idx);
