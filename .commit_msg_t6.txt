@@ -1,0 +1,11 @@
+swe17(T6): DMA_MAP strict contiguous physical backing validation
+
+Require vaddr and len to be page-aligned and len non-zero. Walk every
+page in [vaddr, vaddr+len) in the caller's VSpace, reject if any page is
+unmapped, and reject if phys[i+1] != phys[i] + PAGE_SIZE anywhere in the
+window. Only when the entire virtual window is contiguous in physical
+memory do we call the existing dma_map_and_record with the first HPA.
+
+Generated with [Devin](https://devin.ai)
+
+Co-Authored-By: Devin <158243242+devin-ai-integration[bot]@users.noreply.github.com>

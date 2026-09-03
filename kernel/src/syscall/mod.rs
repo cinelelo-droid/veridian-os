@@ -3711,16 +3711,57 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             if entry.authority.authorize(vaddr, len, perms).is_err() {
                 return u64::MAX;
             }
-            // Translate vaddr in caller's address space
+            // T6: validate alignment, translate every page in the caller's VSpace,
+            // and reject if the physical backing is not a contiguous, mapped range.
+            if vaddr % PAGE_SIZE != 0 || len == 0 || len % PAGE_SIZE != 0 {
+                crate::serial_println!(
+                    "[SYSCALL] DMA_MAP: vaddr {:#x} or len {:#x} not page-aligned",
+                    vaddr,
+                    len
+                );
+                return u64::MAX;
+            }
             let vspace_root = match current_vspace_root() {
                 Ok(r) => r,
                 Err(_) => return u64::MAX,
             };
             let vmm = PageTableManager::new_for_process(vspace_root);
-            let phys = match vmm.translate(VirtAddr::new(vaddr)) {
+            let mut first_phys: Option<u64> = None;
+            let mut next_phys: Option<u64> = None;
+            let mut offset = 0u64;
+            while offset < len {
+                let va = VirtAddr::new(vaddr + offset);
+                let pa = match vmm.translate(va) {
+                    Some(p) => p.as_u64(),
+                    None => {
+                        crate::serial_println!(
+                            "[SYSCALL] DMA_MAP: unmapped virtual page at {:#x}",
+                            va.as_u64()
+                        );
+                        return u64::MAX;
+                    }
+                };
+                if offset == 0 {
+                    first_phys = Some(pa);
+                    next_phys = pa.checked_add(PAGE_SIZE);
+                } else if Some(pa) != next_phys {
+                    crate::serial_println!(
+                        "[SYSCALL] DMA_MAP: non-contiguous physical backing at offset {:#x} (got {:#x}, expected {:#x})",
+                        offset,
+                        pa,
+                        next_phys.unwrap_or(0)
+                    );
+                    return u64::MAX;
+                } else {
+                    next_phys = pa.checked_add(PAGE_SIZE);
+                }
+                offset += PAGE_SIZE;
+            }
+            let first_phys = match first_phys {
                 Some(p) => p,
                 None => return u64::MAX,
             };
+            let phys = PhysAddr::new(first_phys);
             let iommu_perms = crate::iommu::DmaPerms {
                 read: perms.read,
                 write: perms.write,
