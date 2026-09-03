@@ -255,6 +255,7 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Correcao proposta:** Adicionar guarda `if cpu < 64` em `CpuMask::set` e `CpuMask::clear`; nos casos fora de gama a operacao e silenciosamente ignorada (fail-closed para a mascara de afinidade). As chamadas internas ja validam limites antes de indexar arrays de 8 CPUs.
 - **Estado:** CORRIGIDO
 - **Commit de fix:** 98f551f
+- **Nota arquitecto:** A rejeicao `cpu >= 64` e propagada fail-closed: `VSpaceRecord` usa a mesma `CpuMask` e o codigo de shootdown TLB `send_shootdown_to_mask` ignora bits zero — nao ha no-op silencioso que oculte um CPU fora de gama.
 - **Teste adicionado:** gates build (default + features iommu-program,pci-program), clippy e teste host existente passam.
 - **Imprescindivel para Phase 6:** sim
 
@@ -270,5 +271,21 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Correcao proposta:** (1) Adicionar `Copy`/`Clone` aos structs `Elf64Ehdr`/`Elf64Phdr` e usar `core::ptr::read_unaligned`. (2) Substituir todas as adicoes de enderecos/offset em `elf.rs` por `checked_add`/`checked_mul`, e devolver `None` em overflow. (3) Rejeitar `num_pages > MAX_LOADED_PAGES` antes do loop e `return None` em vez de `panic!` quando o array atinge capacidade. (4) Em `mod.rs`, usar `checked_add`/`checked_sub` para enderecos do direct map, stack e initramfs.
 - **Estado:** CORRIGIDO
 - **Commit de fix:** 1ed03f8
+- **Nota arquitecto:** Validacoes do loader sao build-gated (default + features); a prova a nivel de boot e o QEMU smoke previsto no runbook de merge. Registado, nao executado neste round.
 - **Teste adicionado:** gates build (default + features iommu-program,pci-program) e clippy passam. Teste host `r01a-host-invariants::tests::address_checked_methods_reject_overflow_and_accept_in_range` continua a passar; o harness completo tem stack overflow preexistente em testes de ownership/PMM (nao relacionado com este finding).
+- **Imprescindivel para Phase 6:** sim
+
+## Finding #15 (OPEN ITEM — CRASH REPRODUZIDO)
+- **Data:** 2026-09-03
+- **Ficheiro:** kernel/tests/r01a-host/src/phase2_tests/ownership.rs
+- **Escopo:** r01a-host testes / broker bootstrap_devices
+- **Severidade:** ALTO
+- **Categoria:** regressao-de-teste
+- **Descricao:** `phase2_tests::ownership::ownership_assignment_is_deterministic` faz stack overflow (`STATUS_STACK_OVERFLOW`, 0xc00000fd) quando corrido no worktree `veridian-hardening-B-wt`. O teste PASSA no commit de base `c670027` (phase2 S8) e comeca a falhar no commit `89394b3` (`hardening(B): T6 — bootstrap_devices rejects device capacity overflow`). O crash reproduz-se com o pinned gate B (CWD fora da worktree, manifest r01a-host, `--no-fail-fast`, quatro skips PMM).
+- **Evidencia:** `git bisect` identificou `89394b3` como primeiro commit mau. Comando do pinned gate B retornou `EXIT:101` com a thread `ownership_assignment_is_deterministic` a fazer stack overflow.
+- **Impacto:** Risco de regressao no gate r01a-host. O merge so deve prosseguir com #15 explicitamente assinalado.
+- **Estado:** ABERTO — triagem adiada para a fase solo do arquitecto (nao corrigir agora).
+- **Commit base do crash:** 89394b3c56c03dd2c22f64d0d417713ebae22db7
+- **Teste afectado:** `r01a-host-invariants::tests::phase2_tests::ownership::ownership_assignment_is_deterministic`
+- **Nota arquitecto:** A mesma linhagem `phase6-component-wiring` passa este teste; a regressao e especifica da linhagem `hardening-B` a partir de `89394b3`.
 - **Imprescindivel para Phase 6:** sim
