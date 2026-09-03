@@ -2742,8 +2742,34 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 scheduler::with_tcb_mut(server_idx, |tcb| tcb.reply_thread.take()).flatten();
 
             if let Some(tx_idx) = reply_idx {
-                let tx_migrating =
-                    scheduler::with_tcb_mut(tx_idx, |tcb| tcb.is_migrating).unwrap_or(false);
+                // T4c.3: revalidate the reply target before any deposit or
+                // frame access. `reply_thread == Some(server_idx)` proves the
+                // client is still waiting for this server; `generation` is
+                // captured now and re-checked before the frame is touched.
+                let (tx_migrating, tx_gen, tx_ok) = match scheduler::with_tcb_mut(tx_idx, |tcb| {
+                    if tcb.state == ThreadState::BlockedOnReceive
+                        && tcb.reply_thread == Some(server_idx)
+                    {
+                        Some((tcb.is_migrating, tcb.generation))
+                    } else {
+                        None
+                    }
+                }) {
+                    Some(Some((m, g))) => (m, g, true),
+                    _ => (false, 0, false),
+                };
+
+                if !tx_ok {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_REPLY_RECV: reply target {} not waiting for server",
+                        tx_idx
+                    );
+                    scheduler::with_tcb_mut(server_idx, |tcb| {
+                        tcb.reply_thread = Some(tx_idx);
+                    });
+                    return u64::MAX;
+                }
+
                 if tx_migrating {
                     scheduler::with_tcb_mut(server_idx, |tcb| {
                         tcb.reply_thread = Some(tx_idx);
@@ -2752,12 +2778,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return unsafe { core::ptr::read_volatile(&frame.rax) };
                 }
 
-                let is_blocked = scheduler::with_tcb_mut(tx_idx, |tcb| {
-                    tcb.state == ThreadState::BlockedOnReceive
+                let tx_frame_addr = scheduler::with_tcb_mut(tx_idx, |tcb| {
+                    if tcb.generation == tx_gen && tcb.state == ThreadState::BlockedOnReceive {
+                        tcb.syscall_frame
+                    } else {
+                        0
+                    }
                 })
-                .unwrap_or(false);
+                .unwrap_or(0);
 
-                if is_blocked {
+                if tx_frame_addr != 0 {
                     let tx_frame_addr =
                         scheduler::with_tcb_mut(tx_idx, |tcb| tcb.syscall_frame).unwrap_or(0);
                     if tx_frame_addr != 0 {
@@ -2822,9 +2852,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         })
                         .flatten();
 
+                    // T4c.3: revalidate the popped next client before touching it.
+                    // If it is no longer the same TCB or not still BlockedOnSend,
+                    // drop it and continue as if no next client were waiting.
+                    let next_client = next_client.filter(|peer| {
+                        scheduler::with_tcb_mut(peer.idx, |tcb| {
+                            tcb.generation == peer.generation
+                                && tcb.state == ThreadState::BlockedOnSend
+                        })
+                        .unwrap_or(false)
+                    });
+
                     if let Some(crate::ipc::endpoint::PoppedPeer {
                         idx: next_idx,
-                        generation: _next_gen,
+                        generation: _,
                     }) = next_client
                     {
                         let next_frame_addr =
