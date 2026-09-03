@@ -257,3 +257,18 @@ Base: 09b9c914e08496c3efd773bd0519f7246d955074
 - **Commit de fix:** 98f551f
 - **Teste adicionado:** gates build (default + features iommu-program,pci-program), clippy e teste host existente passam.
 - **Imprescindivel para Phase 6:** sim
+
+## Finding #14 (Modulo 4 — CORRIGIDO)
+- **Data:** 2026-09-03
+- **Ficheiro:** kernel/src/loader/elf.rs, kernel/src/loader/mod.rs
+- **Escopo:** loader
+- **Severidade:** CRITICO
+- **Categoria:** memory-safety
+- **Descricao:** O carregador ELF efetuava operacoes de ponteiro e aritmeticas nao verificadas com dados vindo do bootloader/initrd (guest-influenciados). `elf.rs` lia `Elf64Ehdr`/`Elf64Phdr` atraves de referencias desalinhadas (`&*header_ptr` e `&*phdr_ptr`), que e UB se o buffer nao estiver alinhado a 8 (D14/unsafe). Calculava `end_vaddr`, `end_page`, `vaddr_page`, `file_end`, `segment_file_end` e offsets de copia com `+` simples, permitindo overflow u64. O `loaded_pages` array fazia `panic!` quando excedia 512 entradas em vez de devolver `None`. `mod.rs` fazia `frame.as_u64() + DIRECT_MAP_OFFSET` e stack/initramfs offset arithmetic sem `checked_add`/`checked_sub`.
+- **Evidencia:** `kernel/src/loader/elf.rs:94-95` leitura desalinhada do header; `elf.rs:154-168` adicoes sem `checked`; `elf.rs:214-218` panic em vez de `return None`; `loader/mod.rs:25-31` e `62-70` adicoes direct map e stack sem `checked`; `loader/mod.rs:139-141` incremento initramfs sem `checked`.
+- **Impacto:** ELF malicioso/corrompido pode provocar UB por referencias desalinhadas, enderecos virtuais/offset overflow, mapeamento para enderecos kernel errados, e panico controlado. Pode permitir escrita fora do slice de origem ou corrupcao do vspace recem-criado.
+- **Correcao proposta:** (1) Adicionar `Copy`/`Clone` aos structs `Elf64Ehdr`/`Elf64Phdr` e usar `core::ptr::read_unaligned`. (2) Substituir todas as adicoes de enderecos/offset em `elf.rs` por `checked_add`/`checked_mul`, e devolver `None` em overflow. (3) Rejeitar `num_pages > MAX_LOADED_PAGES` antes do loop e `return None` em vez de `panic!` quando o array atinge capacidade. (4) Em `mod.rs`, usar `checked_add`/`checked_sub` para enderecos do direct map, stack e initramfs.
+- **Estado:** CORRIGIDO
+- **Commit de fix:** 1ed03f8
+- **Teste adicionado:** gates build (default + features iommu-program,pci-program) e clippy passam. Teste host `r01a-host-invariants::tests::address_checked_methods_reject_overflow_and_accept_in_range` continua a passar; o harness completo tem stack overflow preexistente em testes de ownership/PMM (nao relacionado com este finding).
+- **Imprescindivel para Phase 6:** sim
