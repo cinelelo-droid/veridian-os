@@ -36,6 +36,20 @@ const MAX_CNODE_RADIX_BITS: u8 = 12;
 const MAX_CSPACE_WALK_DEPTH: usize = 8;
 const MAX_MAPPINGS: usize = 4;
 
+/// Bootstrap distribution profile for a new process root CSpace (ADR-0005).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum RootCspaceProfile {
+    /// Self CNode + one bootstrap Untyped. Enough for a process to retype
+    /// its own objects; all further authority arrives by explicit
+    /// mint/IPC grant.
+    Minimal,
+    /// System-manager grant: additionally the global authority mint
+    /// sources (IoPort 0..65535, Interrupt 0..255, Policy), the frame
+    /// Untyped, and the reserved/MMIO and framebuffer regions. Reserved
+    /// for the kernel loader's directly-loaded system process (init).
+    SystemManager,
+}
+
 const MAX_REGISTRY_CNODES: usize = 256;
 const MAX_REGISTRY_UNTYPEDS: usize = 256;
 const MAX_REGISTRY_ENDPOINTS: usize = 256;
@@ -530,7 +544,10 @@ impl CapabilitySpace {
         }
     }
 
-    fn create_process_root_cspace(&mut self) -> Result<Capability, &'static str> {
+    fn create_root_cspace(
+        &mut self,
+        profile: RootCspaceProfile,
+    ) -> Result<Capability, &'static str> {
         let root_cnode = CNode::new(ROOT_CNODE_RADIX_BITS, 0, 0)
             .ok_or("failed to create root CNode (slots pool full)")?;
         let root_cnode_id = self.alloc_cnode(root_cnode)?;
@@ -546,6 +563,12 @@ impl CapabilitySpace {
         let ut_id = self.alloc_untyped(UntypedMemory::new(ut_base, ut_size_bits))?;
         let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
         self.insert_cap_slot(root_cnode_id, ROOT_UNTYPED_SLOT, ut_cap)?;
+
+        // ADR-0005: Minimal roots stop here — authority beyond the self
+        // CNode and one bootstrap Untyped must arrive by explicit grant.
+        if profile == RootCspaceProfile::Minimal {
+            return Ok(root_cap);
+        }
 
         // Dedicated RAM Untyped for transient frame-heavy validation paths.
         // This keeps the generic bootstrap Untyped available for endpoints,
@@ -1237,8 +1260,19 @@ impl CapabilitySpace {
     }
 }
 
+pub fn create_root_cspace(profile: RootCspaceProfile) -> Result<Capability, &'static str> {
+    CAP_SPACE.lock().create_root_cspace(profile)
+}
+
+/// System-manager bootstrap root (ADR-0005): the kernel loader's
+/// directly-loaded system process only.
 pub fn create_process_root_cspace() -> Result<Capability, &'static str> {
-    CAP_SPACE.lock().create_process_root_cspace()
+    CAP_SPACE.lock().create_root_cspace(RootCspaceProfile::SystemManager)
+}
+
+/// Minimal bootstrap root (ADR-0005): self CNode + one bootstrap Untyped.
+pub fn create_minimal_root_cspace() -> Result<Capability, &'static str> {
+    CAP_SPACE.lock().create_root_cspace(RootCspaceProfile::Minimal)
 }
 
 pub fn lookup_cap(root_cnode_id: u64, cptr: u64) -> Option<Capability> {

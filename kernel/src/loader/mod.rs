@@ -175,8 +175,12 @@ pub fn spawn_user_process(
 
     serial_println!("[LOADER] User entry point: {:#x}", entry_point);
 
-    let cspace_root = crate::cap::space::create_process_root_cspace()
-        .expect("Failed to create process CSpace root");
+    // ADR-0005: the directly-loaded system process (init) is the system
+    // capability manager and receives the SystemManager bootstrap profile.
+    // Any other direct load must use Minimal.
+    let cspace_root =
+        crate::cap::space::create_root_cspace(crate::cap::space::RootCspaceProfile::SystemManager)
+            .expect("Failed to create process CSpace root");
 
     // Add threads to scheduler.
     #[cfg(feature = "r01c2-smp-migration")]

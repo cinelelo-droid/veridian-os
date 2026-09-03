@@ -510,76 +510,12 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
         None => return false,
     };
 
-    let root_cspace_id = match crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
-        tcb.cspace_root.as_ref().map(|c| c.object_ref)
-    })
-    .flatten()
-    {
-        Some(id) => id,
-        None => return false,
-    };
-
-    // If it's a page fault, check for a user-space VM Pager endpoint capability at Slot 31 (CPTR_PAGER_ENDPOINT)
-    if frame.vector == 14 {
-        if let Some(pager_cap) = crate::cap::space::lookup_cap(root_cspace_id, 31) {
-            if pager_cap.cap_type == crate::cap::capability::CapType::Endpoint {
-                let tid = crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| {
-                    tcb.fault_snapshot = Some(crate::sched::tcb::FaultSnapshot {
-                        vector: frame.vector,
-                        fault_addr,
-                        error_code: frame.error_code,
-                        rax: frame.rax,
-                        rip: frame.rip,
-                        rsp: frame.rsp,
-                        rflags: frame.rflags,
-                    });
-                    tcb.tid
-                })
-                .unwrap_or(0);
-
-                let msg = crate::ipc::message::MessageRegisters {
-                    info: crate::ipc::message::MessageInfo::new(0xDEAD_F001, 4),
-                    badge: 0,
-                    words: [fault_addr, frame.rip, frame.error_code, tid, 0, 0, 0, 0],
-                    cap_transfer: [None, None, None],
-                };
-
-                let send_result =
-                    crate::cap::space::with_endpoint_mut(pager_cap.object_ref, |ep| {
-                        ep.send(current_idx, msg, 0)
-                    });
-
-                match send_result {
-                    Some(crate::ipc::endpoint::SendResult::Delivered {
-                        receiver_idx,
-                        delivered_msg,
-                    }) => {
-                        crate::sched::scheduler::with_tcb_mut(receiver_idx, |tcb| {
-                            tcb.pending_ipc = Some(crate::sched::tcb::PendingIpc {
-                                sender_idx: current_idx,
-                                message: delivered_msg,
-                                cap_slots: [0; 3],
-                                cap_count: 0,
-                            })
-                        });
-                        crate::sched::scheduler::unblock_thread(receiver_idx);
-                        crate::sched::scheduler::block_current(
-                            crate::sched::tcb::ThreadState::BlockedOnException,
-                        );
-                        return true;
-                    }
-                    Some(crate::ipc::endpoint::SendResult::Blocked) => {
-                        crate::sched::scheduler::block_current(
-                            crate::sched::tcb::ThreadState::BlockedOnException,
-                        );
-                        return true;
-                    }
-                    None => {}
-                }
-            }
-        }
-    }
-
+    // ADR-0005: the legacy fixed-slot-31 pager lookup is removed — nothing
+    // ever placed a cap at slot 31 (init's pager endpoint lives at its own
+    // CPTR), so the path was dead and its fixed slot collided with the
+    // root-slot region (ROOT_POLICY_SLOT is 30). The per-TCB fault_handler
+    // set via SYS_TCB_SET_FAULT_HANDLER is the single fault-routing
+    // mechanism.
     let fault_handler =
         match crate::sched::scheduler::with_tcb_mut(current_idx, |tcb| tcb.fault_handler.clone())
             .flatten()
