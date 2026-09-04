@@ -130,9 +130,14 @@ remaining gaps updated).
 
 ```
 7.0  A0  (G2 PMM page-ownership)          ← DONE 2026-09-04
-7.1  B   (Phase-6 S3–S7)                  ← S3a landed 2026-09-04 (wiring
-         pipeline + fail-closed boot + identity gate); S3b multi-component
-         parser rewire, S4–S7 pending
+7.1  B   (Phase-6 S3–S7)                  ← S3a+S3b landed 2026-09-04
+         (wiring pipeline + collection); S4 gate set landed same day
+         (compile matrix, R-14 host evidence, skeleton magic-layer fix);
+         S4 VMM entry-point rewiring, S5–S7 pending
+         NOTE: feature-profile BINARY builds are blocked by a rustc-LLVM
+         regression (sha2 codegen on x86_64-unknown-none,
+         nightly-2026-09-02); cargo check + host gates remain green —
+         retest on the next toolchain bump.
 7.2  A1+A2 (vspace/cspace teardown)
 7.3  A3  (process exit)
 7.4  C1+C3 (IPC timeouts + copyout policy)

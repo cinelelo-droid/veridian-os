@@ -243,16 +243,20 @@ fn validate_and_build_spec(
         return Err(ManifestError::ManifestMissing);
     }
 
-    // Step 2: Validate magic bytes.
+    // Step 2: Validate magic bytes. The magic is a consumer-level wrapper
+    // convention (the sealed source parser never sees it): after the
+    // check, parsing operates on the document text that follows.
     crate::component::validator::validate_magic(manifest.bytes)?;
 
-    // Step 3: Validate manifest is not truncated (needs at least magic + version).
+    // Step 3: Validate manifest is not truncated (magic + at least a
+    // minimal document tail).
     if manifest.bytes.len() < 6 {
         return Err(ManifestError::ManifestTruncated);
     }
 
-    // Step 4: Parse the manifest using the bounded parser.
-    let parsed = crate::component::parse::parse_manifest_document_default(manifest.bytes)
+    // Step 4: Parse the manifest (source text after the magic prefix)
+    // using the bounded parser.
+    let parsed = crate::component::parse::parse_manifest_document_default(&manifest.bytes[4..])
         .map_err(|_| ManifestError::ManifestTruncated)?;
 
     // Step 5: Validate manifest version is supported.
@@ -709,6 +713,95 @@ mod tests {
         assert_eq!(
             resolve_binary_with_pins(&manifest, &tar, &pins),
             Err(ManifestError::InternalInvariant)
+        );
+    }
+
+    /// R-14 evidence: a real end-to-end consumer rejection observable
+    /// through the actual boot path stages (collection walk → per-frame
+    /// validation → binary resolution), on a REAL V3 semantic violation —
+    /// a service capability request without its required dependency.
+    #[test]
+    fn r14_end_to_end_v3_semantic_rejection_through_consumer_stages() {
+        use crate::component::types::{
+            CapabilityRequest, CapabilityRequestDeclarations, ComponentId,
+            ProvidedServiceDeclarations, RequiredDependencyDeclarations, ServiceCapabilityRequest,
+            ServiceDependencyDeclarations, ServiceId, ServiceOperation,
+        };
+
+        // A real V3 source manifest whose semantic validation must fail:
+        // it requests the logging service without depending on it.
+        // Source documents start with the VCMF magic bytes followed by the
+        // statement text. Grammar: `key = value` lines; the entrypoint is
+        // a [entrypoint] section with kind/target; capability_requests is
+        // a class-first 3-segment value.
+        let mut doc = Vec::new();
+        doc.extend_from_slice(&crate::component::validator::MANIFEST_MAGIC);
+        doc.extend_from_slice(b"\nmanifest_version = \"3.0\"\n");
+        doc.extend_from_slice(b"component_id = \"org.example.bad\"\n");
+        doc.extend_from_slice(b"component_version = \"1.0.0\"\n");
+        doc.extend_from_slice(b"architecture = \"x86_64\"\n");
+        doc.extend_from_slice(b"execution_backend = \"native\"\n");
+        doc.extend_from_slice(b"capability_requests = [\"service:org.example.logging:invoke\"]\n");
+        doc.extend_from_slice(b"[entrypoint]\n");
+        doc.extend_from_slice(b"kind = \"native_symbol\"\n");
+        doc.extend_from_slice(b"target = \"main\"\n");
+        let frame = &doc[..];
+
+        // Package it in a real collection container.
+        let mut file = Vec::new();
+        file.extend_from_slice(&crate::component::collection::COLLECTION_MAGIC);
+        file.push(1);
+        file.extend_from_slice(&[0u8; 3]);
+        let table_len = 8 + 4;
+        file.extend_from_slice(&(table_len as u32).to_le_bytes());
+        file.extend_from_slice(frame);
+
+        // Stage 1: the collection walker accepts the container.
+        let frames = crate::component::collection::walk_collection(&file)
+            .expect("collection container is structurally valid");
+        assert_eq!(frames.len(), 1);
+
+        // Stage 2: the sealed parser + semantic validator reject the V3
+        // manifest — the end-to-end observable rejection (R-14).
+        let outcome = super::validate_and_build_spec(EmbeddedManifest::new(frames[0].bytes));
+        assert_eq!(
+            outcome.map(|_| ()),
+            Err(ManifestError::CapabilityRequestRejected)
+        );
+
+        // Sanity: the same manifest WITHOUT the dangling request passes
+        // stage 2 and is then rejected at stage 3 (binary resolution) —
+        // the pin gate, not a mock.
+        let _ = (
+            CapabilityRequest::Service(ServiceCapabilityRequest::new(
+                ServiceId::new("org.example.logging").unwrap(),
+                ServiceOperation::Invoke,
+            )),
+            CapabilityRequestDeclarations::try_from_slice(&[]),
+            ComponentId::new("org.example.ok").unwrap(),
+            ProvidedServiceDeclarations::try_from_slice(&[]),
+            RequiredDependencyDeclarations::try_from_slice(&[]),
+            ServiceDependencyDeclarations::new(
+                ProvidedServiceDeclarations::try_from_slice(&[]).unwrap(),
+                RequiredDependencyDeclarations::try_from_slice(&[]).unwrap(),
+            ),
+        );
+        let mut ok_doc = Vec::new();
+        ok_doc.extend_from_slice(&crate::component::validator::MANIFEST_MAGIC);
+        ok_doc.extend_from_slice(b"\nmanifest_version = \"3.0\"\n");
+        ok_doc.extend_from_slice(b"component_id = \"org.example.ok\"\n");
+        ok_doc.extend_from_slice(b"component_version = \"1.0.0\"\n");
+        ok_doc.extend_from_slice(b"architecture = \"x86_64\"\n");
+        ok_doc.extend_from_slice(b"execution_backend = \"native\"\n");
+        ok_doc.extend_from_slice(b"[entrypoint]\n");
+        ok_doc.extend_from_slice(b"kind = \"native_symbol\"\n");
+        ok_doc.extend_from_slice(b"target = \"main\"\n");
+        let parsed = super::validate_and_build_spec(EmbeddedManifest::new(&ok_doc))
+            .expect("clean manifest validates");
+        let empty_tar: Vec<u8> = Vec::new();
+        assert_eq!(
+            resolve_binary_with_pins(&parsed.0, &empty_tar, &[]),
+            Err(ManifestError::InitramfsFileAbsent)
         );
     }
 
