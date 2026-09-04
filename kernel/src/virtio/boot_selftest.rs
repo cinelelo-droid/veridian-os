@@ -104,7 +104,60 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
 
     crate::serial_println!("[PHASE4] virtio-pci transport initialized");
 
-    // ── Broker provisioning ────────────────────────────────────────────────
+    // ── Broker provisioning (S6 / INV-SYM) ────────────────────────────────
+    // The MMIO region reaches the handoff table ONLY as a broker-issued
+    // grant: manifest-declared device → provisioned session →
+    // deliver_mmio (lifecycle + range + global non-overlap) → grant.
+    let broker_device_id = crate::platform::device_tree::DeviceId::platform(
+        0,
+        (dev.bdf.bus as u64) << 16 | (dev.bdf.device as u64) << 8 | dev.bdf.function as u64,
+    );
+    let mut broker_manifest = crate::platform::broker::PlatformManifest::new();
+    let declared_irq = crate::platform::interrupt::InterruptSource::PciMsi {
+        bdf: crate::platform::interrupt::PciBdf::new(
+            dev.bdf.segment,
+            dev.bdf.bus,
+            dev.bdf.device,
+            dev.bdf.function,
+        )
+        .expect("[PHASE4] invalid BDF for broker manifest"),
+        message: 0,
+    };
+    broker_manifest
+        .register_device(crate::platform::device_tree::PlatformDevice::new(
+            broker_device_id,
+            crate::platform::device_tree::DeviceType::Generic(0),
+            crate::platform::attributes::DeviceCapabilities::from_bits(0),
+            declared_irq,
+        ))
+        .expect("[PHASE4] broker manifest register failed");
+    let mut broker = crate::platform::broker::DeviceBroker::new(&broker_manifest);
+    let mut broker_session = match broker.provision_device::<16>(broker_device_id) {
+        Ok(s) => s,
+        Err(err) => {
+            crate::serial_println!("[PHASE4] broker provision FAILED reason=provision {:?}", err);
+            return;
+        }
+    };
+    let mmio_grant = match broker.deliver_mmio(broker_device_id, bar_phys, 0x1_0000) {
+        Ok(g) => g,
+        Err(err) => {
+            crate::serial_println!("[PHASE4] broker deliver_mmio FAILED reason={:?} bar={:#x}", err, bar_phys);
+            let _ = broker.revoke_device(broker_session);
+            return;
+        }
+    };
+    if let Err(err) = broker_session.receive_mmio(mmio_grant) {
+        crate::serial_println!("[PHASE4] broker receive_mmio FAILED reason={:?}", err);
+        let _ = broker.revoke_device(broker_session);
+        return;
+    }
+    crate::serial_println!(
+        "[PHASE4] broker MMIO grant issued base={:#x} len={:#x}",
+        mmio_grant.base(),
+        mmio_grant.length()
+    );
+
     let mem_id = match crate::platform::broker::authority::MemoryDomainId::allocate() {
         Ok(id) => id,
         Err(err) => {
@@ -185,15 +238,22 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
     let handle = match crate::virtio::handoff::register_device(
         device_model.clone(),
         table_auth,
-        bar_phys,
+        mmio_grant,
         dev.bdf,
     ) {
         Ok(h) => h,
         Err(err) => {
             crate::serial_println!("[PHASE4] broker provision FAILED reason=register {:?}", err);
+            let _ = broker.revoke_device(broker_session);
             return;
         }
     };
+    // The MMIO grant is now carried by the handoff entry; the broker
+    // session's lifecycle exit (revocation defuses the Drop bomb).
+    if let Err(err) = broker.revoke_device(broker_session) {
+        crate::serial_println!("[PHASE4] broker revoke FAILED reason={:?}", err);
+        return;
+    }
     if let Err(err) = crate::virtio::handoff::authorize_range(
         handle,
         g3_contract::G3_DMA_VADDR_BASE,

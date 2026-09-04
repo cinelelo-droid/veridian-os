@@ -64,6 +64,19 @@ impl<const MAX_RANGES: usize, S, D> DriverSession<MAX_RANGES, S, D> {
         &self.driver
     }
 
+    /// S6 (INV-SYM): store a broker-issued MMIO grant in the session
+    /// bundle. Single grant per session — re-delivery is rejected.
+    pub fn receive_mmio(
+        &mut self,
+        grant: super::resource::MMIOGrant,
+    ) -> Result<(), BrokerError> {
+        if self.bundle.mmio.is_some() {
+            return Err(BrokerError::ResourceAlreadyDelivered);
+        }
+        self.bundle.mmio = Some(grant);
+        Ok(())
+    }
+
     pub(super) fn transition<NewS, NewD>(
         self,
         new_driver: NewD,

@@ -93,11 +93,40 @@ fn mint_without_broker_authorization_rejected() {
     assert_eq!(res, Err(HandoffError::DeviceNotFound));
 }
 
+/// S6 (INV-SYM): a mock BAR reaches register_device ONLY as a
+/// broker-issued MMIOGrant — the tests exercise the real mediated path
+/// (manifest → provision → deliver_mmio), never a raw address.
+fn create_broker_mmio_grant() -> crate::platform::broker::MMIOGrant {
+    use crate::platform::attributes::DeviceCapabilities;
+    use crate::platform::broker::{DeviceBroker, PlatformManifest};
+    use crate::platform::device_tree::{DeviceId, DeviceType, PlatformDevice};
+    use crate::platform::interrupt::{InterruptSource, PciBdf};
+
+    let id = DeviceId::platform(0, 4);
+    let mut manifest = PlatformManifest::new();
+    manifest
+        .register_device(PlatformDevice::new(
+            id,
+            DeviceType::Generic(0),
+            DeviceCapabilities::from_bits(0),
+            InterruptSource::PciMsi {
+                bdf: PciBdf::new(0, 0, 4, 0).unwrap(),
+                message: 0,
+            },
+        ))
+        .unwrap();
+    let mut broker = DeviceBroker::new(&manifest);
+    let session = broker.provision_device::<16>(id).unwrap();
+    let grant = broker.deliver_mmio(id, 0xFEB0_0000, 0x1000).unwrap();
+    broker.revoke_device(session).unwrap();
+    grant
+}
+
 #[test]
 fn broker_handoff_and_cspace_rights_confinement() {
     let auth = create_mock_authority();
     let dev = create_mock_device();
-    let handle = register_device(dev, auth, 0xFEB0_0000, Bdf { segment: 0, bus: 0, device: 4, function: 0 }).expect("registration ok");
+    let handle = register_device(dev, auth, create_broker_mmio_grant(), Bdf { segment: 0, bus: 0, device: 4, function: 0 }).expect("registration ok");
 
     let mut cnode = CNode::new(4, 0, 0).unwrap();
     // Mint with full RW + GRANT rights
@@ -166,7 +195,7 @@ fn dma_domain_authority_boundary_enforcement() {
 fn revocation_lawful_order_enforced() {
     let auth = create_mock_authority();
     let dev = create_mock_device();
-    let handle = register_device(dev, auth, 0xFEB0_0000, Bdf { segment: 0, bus: 0, device: 4, function: 0 }).expect("registration ok");
+    let handle = register_device(dev, auth, create_broker_mmio_grant(), Bdf { segment: 0, bus: 0, device: 4, function: 0 }).expect("registration ok");
 
     assert!(is_device_active(handle));
 

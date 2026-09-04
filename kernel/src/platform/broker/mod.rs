@@ -11,6 +11,37 @@
 //! typestate-enforced device lifecycle (Unprovisioned -> Provisioned -> Bound
 //! -> Active / Failed / Revoked), `DriverSession` Drop bomb requiring explicit
 //! broker revocation, fail-closed authority binding.
+//!
+//! ## S6 — INV-SYM delivery surface (ARCH-DECISION-2 §2)
+//!
+//! Every device-facing resource reaches a provider — native OR
+//! driver-domain — through exactly three broker calls:
+//!
+//! - [`DeviceBroker::deliver_mmio`] — lifecycle-gated, range-validated,
+//!   globally non-overlapping [`MMIOGrant`] issuance
+//! - [`DeviceBroker::deliver_irq`] — routing scoped to the device's
+//!   DECLARED interrupt source in the platform manifest
+//! - [`DeviceBroker::deliver_dma_domain`] — the single DMA authority
+//!   issuance path (consumed by `provision_device`)
+//!
+//! Swapping a Linux driver-domain provider for a native component is a
+//! manifest swap: both consume the same three calls, and the rest of the
+//! system observes no change. **Any device-facing resource delivered
+//! outside this interface is a violation.** The kernel's virtio handoff
+//! (`virtio/handoff.rs::register_device`) accepts MMIO only as a
+//! broker-issued `MMIOGrant` — never a raw physical address.
+//!
+//! ## S6 — CRIT-DECAY migration criterion (ARCH-DECISION-2 §3)
+//!
+//! A Linux-hosted function MUST migrate to native when ANY holds:
+//! (a) it sits on a security-critical path whose authority the capability
+//! model cannot mediate while hosted; (b) its VM-exit/IPC overhead
+//! measurably violates a declared bound for a first-class deliverable;
+//! (c) it is required for boot or recovery without Linux present; (d) a
+//! native implementation passes the same conformance suite as the
+//! driver-domain backend (the symmetry test), reducing migration to a
+//! manifest swap. Without (d) migration is not authorized; with (d) it is
+//! mechanical. Unwritten migration never happens.
 
 #![forbid(unsafe_code)]
 
@@ -34,7 +65,7 @@ pub use lifecycle::{
     UnprovisionedState,
 };
 pub use registry::{DriverFactory, DriverRegistry, HardwareSignature};
-pub use resource::ResourceBundle;
+pub use resource::{MMIOGrant, ResourceBundle};
 pub use session::{DriverInstance, DriverSession};
 
 use crate::platform::device_tree::DeviceTree;

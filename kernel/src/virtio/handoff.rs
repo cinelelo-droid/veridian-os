@@ -43,6 +43,9 @@ pub struct VirtioDeviceEntry {
     pub device: VirtioPciDevice,
     pub authority: DmaDomainAuthority<MAX_DEVICE_RANGES>,
     pub bar_phys: u64,
+    /// Granted MMIO extent (S6): the broker-issued grant length backing
+    /// `bar_phys`.
+    pub bar_len: u64,
     pub active: bool,
     /// PCI location of the device (for real IOMMU routing).
     pub bdf: Bdf,
@@ -64,13 +67,14 @@ impl VirtioDeviceEntry {
     fn new(
         device: VirtioPciDevice,
         authority: DmaDomainAuthority<MAX_DEVICE_RANGES>,
-        bar_phys: u64,
+        mmio: crate::platform::broker::resource::MMIOGrant,
         bdf: Bdf,
     ) -> Self {
         Self {
             device,
             authority,
-            bar_phys,
+            bar_phys: mmio.base(),
+            bar_len: mmio.length(),
             active: true,
             bdf,
             #[cfg(feature = "iommu-program")]
@@ -114,18 +118,22 @@ impl From<TransportError> for HandoffError {
     }
 }
 
-/// Register a VirtIO PCI device bound to a Broker-issued DMA authority and PCI
-/// location. Provisioning only — nothing is handed off or revoked here.
+/// Register a VirtIO PCI device bound to a Broker-issued DMA authority and
+/// PCI location. Provisioning only — nothing is handed off or revoked here.
+/// S6 (INV-SYM): the MMIO region arrives as a broker-issued
+/// [`MMIOGrant`](crate::platform::broker::resource::MMIOGrant) — never as a
+/// raw physical address; holding the grant is proof the region passed
+/// broker validation (lifecycle, range shape, global non-overlap).
 pub fn register_device(
     device: VirtioPciDevice,
     authority: DmaDomainAuthority<MAX_DEVICE_RANGES>,
-    bar_phys: u64,
+    mmio: crate::platform::broker::resource::MMIOGrant,
     bdf: Bdf,
 ) -> Result<u64, HandoffError> {
     let mut table = VIRTIO_DEVICES.lock();
     for (idx, slot) in table.iter_mut().enumerate() {
         if slot.is_none() {
-            *slot = Some(VirtioDeviceEntry::new(device, authority, bar_phys, bdf));
+            *slot = Some(VirtioDeviceEntry::new(device, authority, mmio, bdf));
             return Ok(idx as u64);
         }
     }

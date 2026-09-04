@@ -18,6 +18,12 @@
 pub static ROUNDTRIP_LATCHED: ::core::sync::atomic::AtomicBool =
     ::core::sync::atomic::AtomicBool::new(false);
 
+// The boot self-test is reachable only from the pci-program surface (the
+// main-boot call requires pci-program+iommu-program; the syscall epilogue
+// reads TRANSLATION_LOGGED under virtio+pci-program). Gating the module to
+// that surface keeps its generic instantiations out of the default binary
+// (identity gate: default .bin byte-stable).
+#[cfg(feature = "pci-program")]
 pub mod boot_selftest;
 pub mod core;
 pub mod device;
