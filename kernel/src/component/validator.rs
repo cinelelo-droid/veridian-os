@@ -47,6 +47,9 @@ pub enum ManifestError {
     HashMismatch,
     /// A component's `content_hash` does not match its mapped ELF bytes.
     ComponentHashMismatch,
+    /// Component is absent from the compiled boot allowlist (pinned
+    /// hashes): the manifest alone never introduces executable identity.
+    ComponentNotPinned,
     /// Duplicate component name within the manifest.
     DuplicateComponentName,
     /// `DeriveFrom` parent does not resolve to an already-spawned component.
@@ -93,6 +96,7 @@ impl ManifestError {
             Self::CountOverflow => "cm-count-overflow",
             Self::HashMismatch => "cm-hash-mismatch",
             Self::ComponentHashMismatch => "cm-component-hash-mismatch",
+            Self::ComponentNotPinned => "cm-component-not-pinned",
             Self::DuplicateComponentName => "cm-duplicate-component-name",
             Self::DanglingGrant => "cm-dangling-grant",
             Self::ParentLacksGrant => "cm-parent-lacks-grant",

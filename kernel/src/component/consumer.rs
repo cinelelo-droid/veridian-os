@@ -225,7 +225,19 @@ pub fn validate_declared_grants(
 /// with the kernel's cap/loader/sched subsystems, which is gated on
 /// Phase 6 initramfs support. The skeleton validates the manifest
 /// structure and invariants but does not yet spawn components.
-pub fn consume(manifest: EmbeddedManifest) -> Result<BootSet, ManifestError> {
+/// Shared validation core (consumer steps 1–8): magic, bounded parse,
+/// version gate, semantic validation, the F-16 grant-rights gate, and
+/// BootSpec assembly. Both `consume` (structural, host) and
+/// `consume_and_spawn` (kernel spawn pipeline) run exactly this.
+fn validate_and_build_spec(
+    manifest: EmbeddedManifest,
+) -> Result<
+    (
+        crate::component::types::ParsedSourceManifest,
+        crate::component::types::BootSpec,
+    ),
+    ManifestError,
+> {
     // Step 1: Validate manifest is present and non-empty.
     if manifest.bytes.is_empty() {
         return Err(ManifestError::ManifestMissing);
@@ -240,7 +252,6 @@ pub fn consume(manifest: EmbeddedManifest) -> Result<BootSet, ManifestError> {
     }
 
     // Step 4: Parse the manifest using the bounded parser.
-    // The parser handles version dispatch (V1/V2/V3) and structural checks.
     let parsed = crate::component::parse::parse_manifest_document_default(manifest.bytes)
         .map_err(|_| ManifestError::ManifestTruncated)?;
 
@@ -266,19 +277,11 @@ pub fn consume(manifest: EmbeddedManifest) -> Result<BootSet, ManifestError> {
         }
     }
 
-    // Step 7: F-16 hard gate — validate declared grant rights are a subset
-    // of the parent's rights (fail-closed at declaration).
-    // The root task holds all rights; in S3 this will be replaced with
-    // the actual parent capability's rights from the capability space.
-    // Capability::mint separately masks at delegation (defense-in-depth).
+    // Step 7: F-16 hard gate — declared grant rights must be a subset of
+    // the parent's rights (fail-closed at declaration).
     validate_declared_grants(&parsed, RIGHTS_ALL)?;
 
-    // Step 8: Aggregate into BootSpec and validate the real component count.
-    //
-    // S2: the parser is single-component-only, so the BootSpec holds exactly
-    // one component entry derived from the singular parsed manifest. The
-    // multi-component parser rewire is S3. The count is validated here
-    // (replacing the previous implicit hardcoded count of 1).
+    // Step 8: Aggregate into BootSpec and validate the component count.
     let mut boot_spec = crate::component::types::BootSpec::new();
     let component_id = match &parsed {
         crate::component::types::ParsedSourceManifest::V1(m) => m.component_id(),
@@ -301,20 +304,186 @@ pub fn consume(manifest: EmbeddedManifest) -> Result<BootSet, ManifestError> {
     // Validate the real component count (replaces the implicit hardcoded 1).
     crate::component::validator::validate_component_count(boot_spec.len())?;
 
-    // Step 9: Build the BootSet (skeleton — no actual spawning yet).
-    //
-    // The full spawn pipeline (§4.2 steps 4a-4h) requires:
-    // - Initramfs USTAR parsing (S3)
-    // - ELF loading via loader::elf::load_elf
-    // - Capability minting via cap::space + cap::untyped
-    // - Thread creation via sched::scheduler::create_user_thread
-    //
-    // These are gated on S3 wiring. For now, we return an empty BootSet
-    // to indicate the manifest was accepted.
-    //
-    // The caller checks `boot_set.is_empty()` and proceeds to the scheduler
-    // with the existing single-process boot path until S3.
+    Ok((parsed, boot_spec))
+}
+
+/// Consume the embedded manifest and produce a [`BootSet`] (structural
+/// acceptance). The full spawn pipeline is `consume_and_spawn` (kernel
+/// only); host callers and the fail-closed rejection contract share this
+/// validation path.
+pub fn consume(manifest: EmbeddedManifest) -> Result<BootSet, ManifestError> {
+    let (_parsed, _boot_spec) = validate_and_build_spec(manifest)?;
     Ok(BootSet::new())
+}
+
+/// S3 integrity allowlist: component entrypoint name → expected SHA-256 of
+/// its ELF slice. The manifest alone never introduces executable identity;
+/// a component that is not pinned here is rejected fail-closed. Populated
+/// as real components are declared (S4+).
+pub static PINNED_COMPONENT_HASHES: &[(&str, [u8; 32])] = &[];
+
+/// S3 §4.2 4a + 4b + 3b: resolve the component's ELF slice from the
+/// initramfs and verify it against the pinned expected hash (constant
+/// time). Pure logic — host-testable; the kernel spawn pipeline calls
+/// this after manifest validation.
+pub fn resolve_binary_with_pins<'a>(
+    parsed: &crate::component::types::ParsedSourceManifest,
+    initramfs: &'a [u8],
+    pins: &[(&str, [u8; 32])],
+) -> Result<&'a [u8], ManifestError> {
+    use sha2::{Digest, Sha256};
+
+    // Only V3 declares an entrypoint; V1/V2 manifests cannot be spawned.
+    let entry = match parsed {
+        crate::component::types::ParsedSourceManifest::V3(m) => m.entrypoint(),
+        _ => return Err(ManifestError::InternalInvariant),
+    };
+    let name: &str = match &entry {
+        crate::component::types::SourceEntrypoint::Native(sym) => sym.as_str(),
+        // S3 spawns native components only; Linux executables are guest
+        // payloads, not boot components.
+        crate::component::types::SourceEntrypoint::Linux(_) => {
+            return Err(ManifestError::InternalInvariant);
+        }
+    };
+
+    // 4a: USTAR lookup by entrypoint symbol name.
+    let elf = crate::component::ustar::find_file(initramfs, name)
+        .ok_or(ManifestError::InitramfsFileAbsent)?;
+
+    // 4b: SHA-256 of the ELF slice.
+    let computed: [u8; 32] = {
+        let mut hasher = Sha256::new();
+        hasher.update(elf);
+        let digest = hasher.finalize();
+        let mut out = [0u8; 32];
+        out.copy_from_slice(&digest);
+        out
+    };
+
+    // 3b: pinned allowlist gate, then constant-time hash verification.
+    let expected = pins
+        .iter()
+        .find(|(pinned_name, _)| *pinned_name == name)
+        .map(|(_, hash)| *hash)
+        .ok_or(ManifestError::ComponentNotPinned)?;
+    crate::component::validator::verify_hash_match(&computed, &expected)?;
+
+    Ok(elf)
+}
+
+/// S3 §4.2 4d–4h: kernel-only spawn pipeline for one resolved component.
+#[cfg(all(target_os = "none", feature = "component-manifest"))]
+mod spawn {
+    use super::{BootedComponent, ManifestError};
+
+    const STACK_PAGES: u64 = 4;
+    const STACK_TOP: u64 = 0x7FFF_FFFF_F000;
+
+    pub(crate) fn spawn_component(
+        elf: &[u8],
+        name: &str,
+    ) -> Result<BootedComponent, ManifestError> {
+        if name.len() > 64 {
+            return Err(ManifestError::InvalidComponentName);
+        }
+
+        // 4d: fresh VSpace + minimal CSpace root. ADR-0005: components get
+        // Minimal roots (self CNode + one bootstrap Untyped); authority
+        // beyond that arrives only via explicit S6 broker delivery — never
+        // by the manifest alone.
+        let vspace = crate::mm::vmm::create_new_vspace(None)
+            .ok_or(ManifestError::InternalInvariant)?;
+        let root_cap = crate::cap::space::create_minimal_root_cspace()
+            .map_err(|_| ManifestError::InternalInvariant)?;
+
+        // Kernel-owned stack pages at the component stack top (same shape
+        // as the loader's provisioned stacks; reclaimed by VSpace teardown).
+        let stack_start = STACK_TOP - STACK_PAGES * 4096;
+        {
+            let mut vmm =
+                crate::mm::vmm::PageTableManager::new_for_process(vspace);
+            let mut pmm = crate::mm::pmm::PMM.lock();
+            for p in 0..STACK_PAGES {
+                let frame = pmm
+                    .allocate(0)
+                    .ok_or(ManifestError::InternalInvariant)?;
+                let va = crate::mm::address::VirtAddr::new(stack_start + p * 4096);
+                let flags = crate::mm::vmm::PageFlags::PRESENT
+                    | crate::mm::vmm::PageFlags::USER
+                    | crate::mm::vmm::PageFlags::WRITABLE
+                    | crate::mm::vmm::PageFlags::NO_EXECUTE;
+                vmm.map_page(va, frame, flags)
+                    .map_err(|_| ManifestError::InternalInvariant)?;
+            }
+        }
+
+        // 4e: load the ELF into the component VSpace. The slice was
+        // hash-verified against the pin, so a load failure means the pin
+        // table authorized a broken binary — an operator error.
+        let entry = crate::loader::elf::load_elf(elf, vspace, None)
+            .ok_or(ManifestError::InternalInvariant)?;
+
+        // 4g: scheduler thread.
+        let thread_idx = crate::sched::scheduler::create_user_thread(
+            name,
+            128,
+            entry,
+            STACK_TOP,
+            vspace,
+            0,
+            0,
+            0,
+            root_cap.clone(),
+        );
+
+        // 4h: record in the BootSet.
+        let mut name_bytes = [0u8; 64];
+        name_bytes[..name.len()].copy_from_slice(name.as_bytes());
+        Ok(BootedComponent {
+            name: name_bytes,
+            name_len: name.len(),
+            thread_idx,
+            cspace_root: root_cap.object_ref,
+        })
+    }
+}
+
+/// Consume the embedded manifest and spawn the declared component set
+/// (kernel boot path, S3a: the parser is single-component today; the
+/// multi-component rewire is the next increment). Fail-closed: any
+/// rejection spawns nothing.
+#[cfg(all(target_os = "none", feature = "component-manifest"))]
+pub fn consume_and_spawn(
+    manifest_bytes: &[u8],
+    initramfs: &[u8],
+) -> Result<BootSet, ManifestError> {
+    let (parsed, _boot_spec) = validate_and_build_spec(EmbeddedManifest::new(manifest_bytes))?;
+    let elf = resolve_binary_with_pins(&parsed, initramfs, PINNED_COMPONENT_HASHES)?;
+    // Copy the component name into a fixed buffer: `component_id()` returns
+    // an owned value whose `as_str` borrow cannot outlive this block.
+    let mut name_buf = [0u8; 64];
+    let name_len;
+    {
+        let id = match &parsed {
+            crate::component::types::ParsedSourceManifest::V3(m) => m.component_id(),
+            _ => return Err(ManifestError::InternalInvariant),
+        };
+        let s = id.as_str();
+        if s.len() > 64 {
+            return Err(ManifestError::InvalidComponentName);
+        }
+        name_buf[..s.len()].copy_from_slice(s.as_bytes());
+        name_len = s.len();
+    }
+    let name = core::str::from_utf8(&name_buf[..name_len])
+        .map_err(|_| ManifestError::InvalidComponentName)?;
+    let booted = spawn::spawn_component(elf, name)?;
+    let mut set = BootSet::new();
+    set.components
+        .push(booted)
+        .map_err(|_| ManifestError::ArrayOverflow)?;
+    Ok(set)
 }
 
 /// Format the rejection reason for BSP-only halt diagnostics.
@@ -358,6 +527,133 @@ mod tests {
     fn format_rejection_returns_reason_string() {
         let err = ManifestError::ManifestMissing;
         assert_eq!(format_rejection(&err), "cm-manifest-missing");
+    }
+
+    // ── S3: resolve_binary_with_pins ──────────────────────────────────
+
+    fn v3_with_entry(entry: crate::component::types::SourceEntrypoint) -> crate::component::types::ParsedSourceManifest {
+        v3_with_backend_entry(crate::component::types::ExecutionBackend::Native, entry)
+    }
+
+    fn v3_with_backend_entry(
+        backend: crate::component::types::ExecutionBackend,
+        entry: crate::component::types::SourceEntrypoint,
+    ) -> crate::component::types::ParsedSourceManifest {
+        use crate::component::types::{
+            Architecture, CapabilityRequestDeclarations, ComponentId, ComponentVersion,
+            ManifestVersion, OptionalLimit, ProvidedServiceDeclarations,
+            RequiredDependencyDeclarations, ServiceDependencyDeclarations, SourceManifestV3,
+            SourceManifestV3Parts,
+        };
+        crate::component::types::ParsedSourceManifest::V3(
+            SourceManifestV3::try_from_parts(SourceManifestV3Parts {
+                manifest_version: ManifestVersion::new(3, 0).unwrap(),
+                component_id: ComponentId::new("org.example.app").unwrap(),
+                display_name: None,
+                component_version: ComponentVersion::new(1, 0, 0).unwrap(),
+                architecture: Architecture::X86_64,
+                execution_backend: backend,
+                entrypoint: entry,
+                memory_limit: OptionalLimit::Unspecified,
+                cpu_limit: OptionalLimit::Unspecified,
+                storage_limit: OptionalLimit::Unspecified,
+                service_dependencies: ServiceDependencyDeclarations::new(
+                    ProvidedServiceDeclarations::try_from_slice(&[]).unwrap(),
+                    RequiredDependencyDeclarations::try_from_slice(&[]).unwrap(),
+                ),
+                capability_requests: CapabilityRequestDeclarations::try_from_slice(&[]).unwrap(),
+            })
+            .unwrap(),
+        )
+    }
+
+    fn tar_with(name: &str, data: &[u8]) -> Vec<u8> {
+        let mut tar: Vec<u8> = Vec::new();
+        let mut header = [0u8; 512];
+        header[0..name.len()].copy_from_slice(name.as_bytes());
+        let size_field = format!("{:011o}\0", data.len());
+        header[124..124 + size_field.len()].copy_from_slice(size_field.as_bytes());
+        header[156] = b'0';
+        header[257..263].copy_from_slice(b"ustar\0");
+        tar.extend_from_slice(&header);
+        tar.extend_from_slice(data);
+        let pad = (512 - (data.len() % 512)) % 512;
+        tar.extend(std::iter::repeat(0u8).take(pad));
+        tar
+    }
+
+    fn sha256_of(data: &[u8]) -> [u8; 32] {
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        hasher.update(data);
+        let digest = hasher.finalize();
+        let mut out = [0u8; 32];
+        out.copy_from_slice(&digest);
+        out
+    }
+
+    fn native_entry(name: &str) -> crate::component::types::SourceEntrypoint {
+        use crate::component::types::{NativeSymbol, SourceEntrypoint};
+        SourceEntrypoint::Native(NativeSymbol::new(name).unwrap())
+    }
+
+    #[test]
+    fn resolve_binary_accepts_pinned_match() {
+        let elf = b"\x7fELF-fake-component-bytes";
+        let tar = tar_with("main", elf);
+        let manifest = v3_with_entry(native_entry("main"));
+        let pins = [("main", sha256_of(elf))];
+        let resolved = resolve_binary_with_pins(&manifest, &tar, &pins).unwrap();
+        assert_eq!(resolved, &elf[..]);
+    }
+
+    #[test]
+    fn resolve_binary_rejects_hash_mismatch() {
+        let elf = b"\x7fELF-fake-component-bytes";
+        let tar = tar_with("main", elf);
+        let manifest = v3_with_entry(native_entry("main"));
+        let wrong_pin = [("main", [7u8; 32])];
+        assert_eq!(
+            resolve_binary_with_pins(&manifest, &tar, &wrong_pin),
+            Err(ManifestError::HashMismatch)
+        );
+    }
+
+    #[test]
+    fn resolve_binary_rejects_unpinned_component() {
+        let elf = b"\x7fELF-fake-component-bytes";
+        let tar = tar_with("main", elf);
+        let manifest = v3_with_entry(native_entry("main"));
+        assert_eq!(
+            resolve_binary_with_pins(&manifest, &tar, &[]),
+            Err(ManifestError::ComponentNotPinned)
+        );
+    }
+
+    #[test]
+    fn resolve_binary_rejects_absent_file() {
+        let tar = tar_with("other", b"unrelated");
+        let manifest = v3_with_entry(native_entry("main"));
+        let pins = [("main", [0u8; 32])];
+        assert_eq!(
+            resolve_binary_with_pins(&manifest, &tar, &pins),
+            Err(ManifestError::InitramfsFileAbsent)
+        );
+    }
+
+    #[test]
+    fn resolve_binary_rejects_linux_entrypoint() {
+        use crate::component::types::{ExecutionBackend, LinuxGuestExecutable, SourceEntrypoint};
+        let tar = tar_with("boot__vmlinux", b"x");
+        let manifest = v3_with_backend_entry(
+            ExecutionBackend::LinuxGuest,
+            SourceEntrypoint::Linux(LinuxGuestExecutable::new("/boot/vmlinux").unwrap()),
+        );
+        let pins = [("boot__vmlinux", [0u8; 32])];
+        assert_eq!(
+            resolve_binary_with_pins(&manifest, &tar, &pins),
+            Err(ManifestError::InternalInvariant)
+        );
     }
 
     #[test]

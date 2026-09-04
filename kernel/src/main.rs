@@ -980,37 +980,87 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
             initrd_size
         );
 
-        // Extract initramfs info if present
-        let initramfs_info = match (boot_info.initramfs_start, boot_info.initramfs_size) {
-            (Some(start), Some(size)) => {
-                kprintln!(
-                    "[KERN] Found initramfs at phys {:#x} ({} bytes)",
-                    start,
-                    size
-                );
-                Some((start, size))
+        // S3 (Phase 6 §4.2): manifest-driven boot under `component-manifest`.
+        // The manifest is a `manifest.vcmf` file in the initramfs; absent,
+        // malformed, unpinned, or hash-mismatched ⇒ `[CM] rejected` ⇒ no
+        // components spawn and the system idles BSP-only (fail-closed; the
+        // scheduler still runs). Until S4 links a real manifest, a
+        // feature-enabled boot intentionally rejects here.
+        #[cfg(feature = "component-manifest")]
+        {
+            match (boot_info.initramfs_start, boot_info.initramfs_size) {
+                (Some(start), Some(size)) => {
+                    let base = (start as u64)
+                        .checked_add(mm::address::DIRECT_MAP_OFFSET)
+                        .expect("[CM] initramfs physical address overflow");
+                    let initramfs =
+                        unsafe { core::slice::from_raw_parts(base as *const u8, size as usize) };
+                    match crate::component::ustar::find_file(initramfs, "manifest.vcmf") {
+                        Some(manifest) => {
+                            match crate::component::consumer::consume_and_spawn(
+                                manifest,
+                                initramfs,
+                            ) {
+                                Ok(set) => {
+                                    kprintln!("[CM] booted {} component(s)", set.len());
+                                }
+                                Err(err) => {
+                                    kprintln!(
+                                        "[CM] rejected reason={}",
+                                        crate::component::consumer::format_rejection(&err)
+                                    );
+                                }
+                            }
+                        }
+                        None => {
+                            kprintln!("[CM] rejected reason=cm-manifest-missing");
+                        }
+                    }
+                }
+                _ => {
+                    kprintln!("[CM] rejected reason=cm-manifest-missing");
+                }
             }
-            _ => {
-                kprintln!("[KERN] WARNING: No initramfs found.");
-                None
-            }
-        };
+        }
 
-        // Since we are still running in the identity-mapped lower half (or using direct map),
-        // we can access the physical memory using the direct map offset.
-        let direct_ptr = match (initrd_start as u64).checked_add(mm::address::DIRECT_MAP_OFFSET) {
-            Some(vaddr) => vaddr as *mut u8,
-            None => {
-                panic!("[KERN] initrd physical address overflow with direct map offset");
-            }
-        };
-        let initrd_data = unsafe { core::slice::from_raw_parts(direct_ptr, initrd_size as usize) };
+        // Legacy boot path: byte-identical to the pre-S3 default build
+        // (everything the default profile compiles lives in this block).
+        #[cfg(not(feature = "component-manifest"))]
+        {
+            // Extract initramfs info if present
+            let initramfs_info = match (boot_info.initramfs_start, boot_info.initramfs_size) {
+                (Some(start), Some(size)) => {
+                    kprintln!(
+                        "[KERN] Found initramfs at phys {:#x} ({} bytes)",
+                        start,
+                        size
+                    );
+                    Some((start, size))
+                }
+                _ => {
+                    kprintln!("[KERN] WARNING: No initramfs found.");
+                    None
+                }
+            };
 
-        let init_threads = loader::spawn_user_process(initrd_data, None, initramfs_info);
-        #[cfg(feature = "r01c2-smp-migration")]
-        sched::scheduler::r01c2_prepare_runtime(init_threads);
-        #[cfg(not(feature = "r01c2-smp-migration"))]
-        let _ = init_threads;
+            // Since we are still running in the identity-mapped lower half (or using direct map),
+            // we can access the physical memory using the direct map offset.
+            let direct_ptr =
+                match (initrd_start as u64).checked_add(mm::address::DIRECT_MAP_OFFSET) {
+                    Some(vaddr) => vaddr as *mut u8,
+                    None => {
+                        panic!("[KERN] initrd physical address overflow with direct map offset");
+                    }
+                };
+            let initrd_data =
+                unsafe { core::slice::from_raw_parts(direct_ptr, initrd_size as usize) };
+
+            let init_threads = loader::spawn_user_process(initrd_data, None, initramfs_info);
+            #[cfg(feature = "r01c2-smp-migration")]
+            sched::scheduler::r01c2_prepare_runtime(init_threads);
+            #[cfg(not(feature = "r01c2-smp-migration"))]
+            let _ = init_threads;
+        }
     } else {
         kprintln!("[KERN] WARNING: No initrd found. System will idle.");
     }

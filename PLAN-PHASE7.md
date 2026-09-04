@@ -129,8 +129,10 @@ remaining gaps updated).
 ## Sequencing
 
 ```
-7.0  A0  (G2 PMM page-ownership)          ← FIRST; unblocks Phase 6
-7.1  B   (Phase-6 S3–S7)
+7.0  A0  (G2 PMM page-ownership)          ← DONE 2026-09-04
+7.1  B   (Phase-6 S3–S7)                  ← S3a landed 2026-09-04 (wiring
+         pipeline + fail-closed boot + identity gate); S3b multi-component
+         parser rewire, S4–S7 pending
 7.2  A1+A2 (vspace/cspace teardown)
 7.3  A3  (process exit)
 7.4  C1+C3 (IPC timeouts + copyout policy)
