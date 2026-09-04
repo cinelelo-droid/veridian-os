@@ -1,3 +1,13 @@
+//! Kernel syscall ABI — the component ABI dispatch surface.
+//!
+//! **UNSTABLE (ARCH-DECISION-2 §5):** this ABI is explicitly unstable; no
+//! stability promise before Phase 8/9. It is designed for three consumers
+//! (VMM, native drivers, native apps). INV-POSIX (§4): POSIX verbs live
+//! only in user-space libraries — enforced by the `abi_gates` host tests.
+//! Components are spawned by `consume()` at boot, never by a syscall
+//! (there is no SYS_SPAWN). The user-space contract twin is
+//! `shared/src/syscall_abi.rs` — the drift gate keeps both in sync.
+
 use spin::Mutex;
 
 /// System Call Numbers

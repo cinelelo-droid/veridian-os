@@ -4,6 +4,12 @@
 //! capability rights, and IPC message layout. This module is the single
 //! source of truth shared by both the kernel and userland.
 //!
+//! **UNSTABLE (ARCH-DECISION-2 §5):** no stability promise before
+//! Phase 8/9. INV-POSIX (§4): POSIX verbs live only in user-space
+//! libraries. Components are spawned by the boot consumer, never by a
+//! syscall (no SYS_SPAWN). The kernel dispatch twin is
+//! `kernel/src/syscall/abi.rs` — the `abi_gates` drift test keeps both
+//! in sync.
 //! ## Register Convention (x86_64 `syscall`)
 //!
 //! | Register | Purpose             |

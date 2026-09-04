@@ -5453,3 +5453,7 @@ pub mod virtio_tests;
 // S7a-4: stand-in for the kernel linker symbol consumed by the included PMM.
 #[unsafe(no_mangle)]
 pub static __kernel_end: u8 = 0;
+
+// S5 (Phase 6): INV-POSIX + syscall-ABI structural gates (source-scanning,
+// std-only — runs here, never on target).
+pub mod abi_gates;
