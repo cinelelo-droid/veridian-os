@@ -129,4 +129,4 @@ log = "0.4"
 heapless = { version = "0.8", default-features = false }
 # Phase 5 / C4: SHA-256 for component manifest fingerprints (architect-authorized
 # sole Cargo.lock addition per Q2). no_std, no-alloc.
-sha2 = { version = "0.10.9", default-features = false, optional = true }
+sha2 = { version = "0.10.9", default-features = false, features = ["force-soft"], optional = true }
