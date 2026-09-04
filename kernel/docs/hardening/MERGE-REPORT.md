@@ -182,6 +182,19 @@ CapabilitySpace ~1.9 MiB and the debug `Box::new` construction overflows
 default test-thread stacks (same class as ledger #15). Deterministic on
 Windows and Linux.
 
+**Gate B amendment 2 (G2, 2026-09-04)**: the four `pmm_reservation`
+`--skip` flags are REMOVED from the pinned gate. The tests were failing
+on an environment defect, not reservation-logic defects: the kernel-image
+range was computed from a linker symbol with target-specific wrapping
+math that produces garbage off-target (host symbol + 0x8000_0000), and
+whether it covered the test span depended on ASLR — silently emptying the
+pool. Fixed by deriving the range only on `target_os = "none"` (empty
+off-target), clipping against a SORTED reservation set (the previous
+arbitrary-order clipping could skip a later reservation starting inside
+an already-emitted segment), and skipping no-op ranges in
+`verify_reservations` (a zero-width range geometrically intersected any
+block containing its point). Full suite: 924/0/19 with zero skips.
+
 Evidence: `kernel/logs/solo-integration/memgrant2-boot.cmd.txt` (full
 agent function restored with zero anon-mapping calls).
 

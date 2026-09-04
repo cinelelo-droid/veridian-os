@@ -86,10 +86,17 @@ pub fn init(boot_info: &'static BootInfo) {
             rc += 1;
         }
         for i in 0..boot_info.reserved_count as usize {
-            if rc < reserved.len() {
-                reserved[rc] = boot_info.reserved_ranges[i];
-                rc += 1;
-            }
+            // Fail-closed tripwire: BootInfo caps reserved_ranges at 24 and
+            // this caller adds 3 fixed ranges, so the drop below is
+            // unreachable today — but it must never silently drop if either
+            // bound grows. (Indexing reserved_ranges[i] already panics
+            // fail-closed if reserved_count exceeds the struct array.)
+            assert!(
+                rc < reserved.len(),
+                "PMM caller reservation overflow (BootInfo reserved_ranges is capped at 24)"
+            );
+            reserved[rc] = boot_info.reserved_ranges[i];
+            rc += 1;
         }
         pmm.init_with_reservations(&boot_info.memory_map, &reserved[..rc]);
         match pmm.verify_reservations(&reserved[..rc]) {

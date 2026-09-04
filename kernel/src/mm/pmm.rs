@@ -36,6 +36,12 @@ const PAGE_SHIFT: u64 = 12;
 /// Global physical memory allocator.
 pub static PMM: Mutex<BuddyAllocator> = Mutex::new(BuddyAllocator::new());
 
+// A future port to another none-OS target must define its own kernel-image
+// phys range in init_with_reservations instead of silently taking the
+// empty off-target one.
+#[cfg(all(target_os = "none", not(target_arch = "x86_64")))]
+compile_error!("define the kernel-image phys range for this target in pmm.rs");
+
 /// Whether the Direct Physical Map has been set up.
 /// Before this is true, phys_to_ptr uses identity mapping (phys == virt).
 /// After, it uses DIRECT_MAP_OFFSET for the translation.
@@ -177,23 +183,80 @@ impl BuddyAllocator {
 
         let regions = memory_map.regions();
 
-        unsafe extern "C" {
-            static __kernel_end: u8;
+        // G2: the kernel-image range is derived from the linker symbol ONLY
+        // on target. Off-target (host harness) there is no kernel image, and
+        // the previous wrapping math produced a garbage range from host
+        // symbol addresses (symbol + 0x8000_0000) — whether it covered the
+        // test span depended on ASLR, silently emptying the pool and failing
+        // the reservation tests.
+        #[cfg(all(target_os = "none", target_arch = "x86_64"))]
+        let kernel_range: (u64, u64) = {
+            unsafe extern "C" {
+                static __kernel_end: u8;
+            }
+            let kernel_start_phys = 0x200000u64;
+            // wrapping: on-target values never underflow (symbol >= KERNEL_VMA).
+            let kernel_end_phys_raw =
+                unsafe { (&__kernel_end as *const u8 as u64).wrapping_sub(0xFFFFFFFF80000000) }
+                    .wrapping_add(0x200000);
+            let kernel_end_phys = (kernel_end_phys_raw + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
+            crate::serial_println!(
+                "[PMM init] kernel start phys: {:#x}, end phys: {:#x}",
+                kernel_start_phys,
+                kernel_end_phys
+            );
+            (kernel_start_phys, kernel_end_phys)
+        };
+        #[cfg(not(all(target_os = "none", target_arch = "x86_64")))]
+        let kernel_range: (u64, u64) = (0, 0); // no kernel image off-target
+
+        // G2: collect, de-no-op, and SORT every reservation (kernel image,
+        // caller ranges, all non-Usable map labels). The previous chained
+        // iterator clipped in arbitrary order: a later reservation starting
+        // inside an already-EMITTED segment was silently skipped, so the
+        // excluded union depended on input order. Sorted clipping is
+        // order-independent.
+        const RESERVATION_CAP: usize = 512;
+        let mut reservations: [(u64, u64); RESERVATION_CAP] = [(0, 0); RESERVATION_CAP];
+        let mut res_count = 0usize;
+        fn push_reservation(
+            buf: &mut [(u64, u64); RESERVATION_CAP],
+            count: &mut usize,
+            raw: (u64, u64),
+        ) {
+            if raw.0 >= raw.1 {
+                return; // empty or inverted range: no-op
+            }
+            assert!(
+                *count < buf.len(),
+                "PMM reservation overflow (memory map is capped at 256 entries)"
+            );
+            buf[*count] = raw;
+            *count += 1;
         }
-
-        let kernel_start_phys = 0x200000u64;
-        // wrapping: on-target values never underflow; the host-test stand-in
-        // symbol lives below KERNEL_VMA (S7a-4 host harness).
-        let kernel_end_phys_raw =
-            unsafe { (&__kernel_end as *const u8 as u64).wrapping_sub(0xFFFFFFFF80000000) }
-                .wrapping_add(0x200000);
-        let kernel_end_phys = (kernel_end_phys_raw + PAGE_SIZE - 1) & !(PAGE_SIZE - 1);
-
-        crate::serial_println!(
-            "[PMM init] kernel start phys: {:#x}, end phys: {:#x}",
-            kernel_start_phys,
-            kernel_end_phys
-        );
+        push_reservation(&mut reservations, &mut res_count, kernel_range);
+        for raw in extra_reserved.iter().copied() {
+            push_reservation(&mut reservations, &mut res_count, raw);
+        }
+        for r in regions.iter() {
+            if r.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
+                push_reservation(
+                    &mut reservations,
+                    &mut res_count,
+                    (r.start, r.start + r.size),
+                );
+            }
+        }
+        // Insertion sort by start (bounded: <= 512 entries, boot-time only).
+        for i in 1..res_count {
+            let key = reservations[i];
+            let mut j = i;
+            while j > 0 && reservations[j - 1].0 > key.0 {
+                reservations[j] = reservations[j - 1];
+                j -= 1;
+            }
+            reservations[j] = key;
+        }
 
         for region in regions {
             if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
@@ -226,20 +289,9 @@ impl BuddyAllocator {
                 continue;
             }
 
-            // Unified reservation clipping (C-7 fail-closed): EVERY
-            // reservation is processed — kernel image, caller-supplied
-            // explicit ranges, and ALL non-Usable map labels — through a
-            // chained iterator with NO fixed capacity, so no range can be
-            // silently dropped regardless of memory-map entry count.
-            let mut range_iter = core::iter::once((kernel_start_phys, kernel_end_phys))
-                .chain(extra_reserved.iter().copied())
-                .chain(
-                    regions
-                        .iter()
-                        .filter(|r| r.kind != veridian_shared::boot_info::MemoryRegionKind::Usable)
-                        .map(|r| (r.start, r.start + r.size)),
-                );
-            while let Some((raw_start, raw_end)) = range_iter.next() {
+            // G2: clip against the SORTED reservation set — order-independent
+            // exclusion; every range processed regardless of map entry count.
+            for &(raw_start, raw_end) in &reservations[..res_count] {
                 // C-7: clamp every reservation to whole pages (reserve
                 // conservatively outward). Unaligned bounds would otherwise
                 // propagate misaligned free-block bases into the intrusive
@@ -327,6 +379,12 @@ impl BuddyAllocator {
                     }
                     let frame = head;
                     for (res_start, res_end) in reserved {
+                        // Match clipping semantics: empty or inverted ranges
+                        // reserve nothing (a zero-width "range" [x, x) would
+                        // otherwise flag any block merely containing x).
+                        if *res_start >= *res_end {
+                            continue;
+                        }
                         if frame < *res_end && frame + size > *res_start {
                             return Err("free frame intersects reserved range");
                         }

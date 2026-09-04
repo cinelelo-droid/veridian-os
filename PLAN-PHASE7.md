@@ -34,12 +34,28 @@ Status: RATIFIED by author · Convention: every step lands with its own commit, 
 
 ## Track A — Memory & process lifecycle (the architectural frontier)
 
-**A0 — PMM page-ownership API (G2). Unblocks Phase-6 S3.**
+**A0 — PMM page-ownership API (G2). Unblocks Phase-6 S3.** — ✅ DONE 2026-09-04
 What: replace region-clip-only reservation logic with per-frame ownership
 (frame → owning claim: kernel / reservation / free), making reservations
 exact, conservation assertable, and the cap-32 label drop impossible.
 Exit gate: the four pmm_reservation tests green WITHOUT --skip flags;
 full host suite 913+/0/0-crashed; default boot smoke unchanged.
+Outcome (finding corrected by diagnosis): the four failures were ONE
+environment defect + TWO latent bugs, not four reservation-logic defects —
+(a) the kernel-image range used target-only linker math off-target,
+producing a garbage range whose coverage of the test span was ASLR luck
+(pool silently emptied); (b) `verify_reservations` flagged zero-width
+ranges against any block containing their point; (c) arbitrary-order
+clipping could skip a later reservation starting inside an already-
+emitted segment. Fixed: cfg-gated kernel range (empty off-target, with a
+module-level compile_error port guard), no-op filtering + SORTED
+reservation clipping (order-independent, bounded 512-entry buffer with
+overflow tripwire), no-op skip in the verifier, and a caller-side
+overflow tripwire in mm::init. Evidence: 5/5 pmm_reservation tests green
+(c7_fully_reserved now passes non-vacuously), full suite 924/0/19 with
+ZERO skips, boot smoke identical (kernel range 0x200000–0x28b2000,
+17-range self-test, full payload function). The pinned gate's four
+--skip flags are removed.
 
 **A1 — VSpace teardown.**
 What: `destroy_vspace(root)`: full PML4 walk, batched unmaps with
