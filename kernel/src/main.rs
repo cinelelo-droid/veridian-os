@@ -996,9 +996,9 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
                     let initramfs =
                         unsafe { core::slice::from_raw_parts(base as *const u8, size as usize) };
                     match crate::component::ustar::find_file(initramfs, "manifest.vcmf") {
-                        Some(manifest) => {
-                            match crate::component::consumer::consume_and_spawn(
-                                manifest,
+                        Some(collection) => {
+                            match crate::component::consumer::consume_collection_and_spawn(
+                                collection,
                                 initramfs,
                             ) {
                                 Ok(set) => {

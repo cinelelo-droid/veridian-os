@@ -486,6 +486,62 @@ pub fn consume_and_spawn(
     Ok(set)
 }
 
+/// S3b: consume a multi-component collection and spawn every declared
+/// component. Each frame is validated independently (sealed parser), the
+/// binary is pin-verified per component, and the aggregate invariants are
+/// enforced: total count within `MAX_COMPONENTS` and no duplicate
+/// component names. Fail-closed: any rejection spawns nothing.
+#[cfg(all(target_os = "none", feature = "component-manifest"))]
+pub fn consume_collection_and_spawn(
+    collection_bytes: &[u8],
+    initramfs: &[u8],
+) -> Result<BootSet, ManifestError> {
+    let frames = crate::component::collection::walk_collection(collection_bytes)?;
+    let mut set = BootSet::new();
+    let mut seen_names: [[u8; 64]; crate::component::validator::MAX_COMPONENTS] =
+        [[0; 64]; crate::component::validator::MAX_COMPONENTS];
+    let mut seen_count = 0usize;
+
+    for frame in frames {
+        let (parsed, _boot_spec) = validate_and_build_spec(EmbeddedManifest::new(frame.bytes))?;
+        let elf = resolve_binary_with_pins(&parsed, initramfs, PINNED_COMPONENT_HASHES)?;
+        let mut name_buf = [0u8; 64];
+        let name_len;
+        {
+            let id = match &parsed {
+                crate::component::types::ParsedSourceManifest::V3(m) => m.component_id(),
+                _ => return Err(ManifestError::InternalInvariant),
+            };
+            let s = id.as_str();
+            if s.len() > 64 {
+                return Err(ManifestError::InvalidComponentName);
+            }
+            name_buf[..s.len()].copy_from_slice(s.as_bytes());
+            name_len = s.len();
+        }
+        // Duplicate component names within the collection.
+        for prior in &seen_names[..seen_count] {
+            if *prior == name_buf {
+                return Err(ManifestError::DuplicateComponentName);
+            }
+        }
+        seen_names[seen_count] = name_buf;
+        seen_count += 1;
+
+        let name = core::str::from_utf8(&name_buf[..name_len])
+            .map_err(|_| ManifestError::InvalidComponentName)?;
+        let booted = spawn::spawn_component(elf, name)?;
+        set.components
+            .push(booted)
+            .map_err(|_| ManifestError::ArrayOverflow)?;
+    }
+
+    // Aggregate count invariant (the walker caps at MAX_COMPONENTS; this
+    // validates the actually-spawned set).
+    crate::component::validator::validate_component_count(set.len())?;
+    Ok(set)
+}
+
 /// Format the rejection reason for BSP-only halt diagnostics.
 ///
 /// Usage: `serial_println!("[CM] rejected reason={}", format_rejection(&err));`
