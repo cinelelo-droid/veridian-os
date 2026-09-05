@@ -200,6 +200,16 @@ pub struct Tcb {
     /// Thread is being deleted and must not be re-enqueued in any IPC queue.
     pub dying: bool,
 
+    /// C1 (PLAN-PHASE7 7.4): absolute IPC-block deadline in the owning
+    /// core's local-tick domain (microseconds). Non-zero while the thread
+    /// is blocked on SEND/RECV/REPLY_RECV with a caller-supplied timeout;
+    /// the timer queue carries the wake.
+    pub ipc_deadline: u64,
+
+    /// C1: set by the timeout wake; the resumed syscall handler reads and
+    /// clears it to return the typed timeout error (no ambiguous success).
+    pub ipc_timed_out: bool,
+
     /// Thread priority (0 = lowest, 255 = highest).
     pub priority: u8,
 
@@ -352,6 +362,8 @@ impl Tcb {
             vspace_root: PhysAddr::ZERO,
             state: ThreadState::Inactive,
             dying: false,
+            ipc_deadline: 0,
+            ipc_timed_out: false,
             priority: 128, // Default: middle priority
             fault_handler: None,
             tid,

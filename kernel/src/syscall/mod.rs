@@ -39,6 +39,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
     let syscall_num = frame.rax;
 
+    /// C1 (PLAN-PHASE7 7.4): arm the R15 timeout before a blocking IPC
+    /// wait; 0 (the pre-C1 contract) blocks forever.
+    fn arm_ipc_timeout_from_frame(frame: &SyscallFrame) {
+        if frame.r15 != 0 {
+            scheduler::arm_ipc_timeout(frame.r15);
+        }
+    }
+
+    /// C1: after a blocking wait resumes — true means the deadline fired:
+    /// typed error, never an ambiguous success.
+    fn ipc_timed_out() -> bool {
+        scheduler::take_ipc_timeout()
+    }
+
     let ret = match syscall_num {
         SYS_SEND => {
             // RDI = endpoint CPtr
@@ -269,7 +283,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     0
                 }
                 SendResult::Blocked => {
-                    scheduler::block_current(ThreadState::BlockedOnSend);
+                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                     let resumed_idx = match scheduler::current_thread_idx() {
                         Some(idx) => idx,
                         None => return u64::MAX,
@@ -429,11 +443,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         );
                         return u64::MAX;
                     };
+                    // C3 (PLAN-PHASE7 7.4) copyout-after-commit contract:
+                    // the message (and any deposited caps) already
+                    // committed — the caps REMAIN in the receiver's
+                    // CSpace; the message is lost; the receiver gets the
+                    // typed error instead of a silent drop.
                     if let Err(err) =
                         write_recv_output(out_ptr, sender_tid, &message, &cap_slots, cap_count)
                     {
-                        crate::serial_println!("[SYSCALL] SYS_RECV: {}", err);
-                        return u64::MAX;
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_RECV: copyout failed after commit: {}",
+                            err
+                        );
+                        return SYS_ERR_IPC_COPYOUT;
                     }
                     message.words[0]
                 }
@@ -452,7 +474,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         None,
                         Some(receiver_idx),
                     );
-                    scheduler::block_current(ThreadState::BlockedOnReceive);
+                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                     let resumed_idx = match scheduler::current_thread_idx() {
                         Some(idx) => idx,
                         None => {
@@ -530,6 +552,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         Some(pending.sender_idx),
                         Some(resumed_idx),
                     );
+                    // C3 (PLAN-PHASE7 7.4): typed copyout-after-commit
+                    // error (contract documented in shared/src/syscall_abi.rs).
                     if let Err(err) = write_recv_output(
                         out_ptr,
                         sender_tid,
@@ -537,8 +561,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         &pending.cap_slots,
                         pending.cap_count,
                     ) {
-                        crate::serial_println!("[SYSCALL] SYS_RECV: {}", err);
-                        return u64::MAX;
+                        crate::serial_println!(
+                            "[SYSCALL] SYS_RECV: copyout failed after commit: {}",
+                            err
+                        );
+                        return SYS_ERR_IPC_COPYOUT;
                     }
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
@@ -2622,7 +2649,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
                         ep.push_recv(rx_idx);
                     });
-                    scheduler::block_current(ThreadState::BlockedOnSend);
+                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                     return unsafe { core::ptr::read_volatile(&frame.rax) };
                 }
 
@@ -2662,7 +2689,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             });
                         });
                         scheduler::unblock_thread(rx_idx);
-                        scheduler::block_current(ThreadState::BlockedOnReceive);
+                        arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                         unsafe { core::ptr::read_volatile(&frame.rax) }
                     } else if rx_frame.rax == SYS_REPLY_RECV {
                         // Fastpath direct copy for SYS_REPLY_RECV
@@ -2747,7 +2774,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         match frame_result {
                             Some(Some(true)) => {
                                 scheduler::unblock_thread(rx_idx);
-                                scheduler::block_current(ThreadState::BlockedOnReceive);
+                                arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                                 unsafe { core::ptr::read_volatile(&frame.rax) }
                             }
                             Some(Some(false)) => {
@@ -2781,7 +2808,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     );
                                     return u64::MAX;
                                 }
-                                scheduler::block_current(ThreadState::BlockedOnSend);
+                                arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                                 unsafe { core::ptr::read_volatile(&frame.rax) }
                             }
                             _ => {
@@ -2805,7 +2832,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     );
                                     return u64::MAX;
                                 }
-                                scheduler::block_current(ThreadState::BlockedOnSend);
+                                arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                                 unsafe { core::ptr::read_volatile(&frame.rax) }
                             }
                         }
@@ -2838,7 +2865,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             crate::serial_println!("[SYSCALL] SYS_CALL: failed to requeue sender");
                             return u64::MAX;
                         }
-                        scheduler::block_current(ThreadState::BlockedOnSend);
+                        arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                         unsafe { core::ptr::read_volatile(&frame.rax) }
                     }
                 } else {
@@ -2866,7 +2893,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         crate::serial_println!("[SYSCALL] SYS_CALL: failed to requeue sender");
                         return u64::MAX;
                     }
-                    scheduler::block_current(ThreadState::BlockedOnSend);
+                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                     unsafe { core::ptr::read_volatile(&frame.rax) }
                 }
             } else {
@@ -2875,7 +2902,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 });
                 match result {
                     Some(SendResult::Blocked) => {
-                        scheduler::block_current(ThreadState::BlockedOnSend);
+                        arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                         unsafe { core::ptr::read_volatile(&frame.rax) }
                     }
                     _ => {
@@ -3006,7 +3033,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     scheduler::with_tcb_mut(server_idx, |tcb| {
                         tcb.reply_thread = Some(tx_idx);
                     });
-                    scheduler::block_current(ThreadState::BlockedOnReceive);
+                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                     return unsafe { core::ptr::read_volatile(&frame.rax) };
                 }
 
@@ -3233,7 +3260,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         });
 
                         scheduler::unblock_thread(tx_idx);
-                        scheduler::block_current(ThreadState::BlockedOnReceive);
+                        arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                         unsafe { core::ptr::read_volatile(&frame.rax) }
                     }
                 } else {
@@ -3284,7 +3311,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             message.words[0]
                         }
                         Some(ReceiveResult::Blocked) => {
-                            scheduler::block_current(ThreadState::BlockedOnReceive);
+                            arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                             let resumed_idx = match scheduler::current_thread_idx() {
                                 Some(idx) => idx,
                                 None => return u64::MAX,
@@ -3435,7 +3462,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         message.words[0]
                     }
                     Some(ReceiveResult::Blocked) => {
-                        scheduler::block_current(ThreadState::BlockedOnReceive);
+                        arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                         let resumed_idx = match scheduler::current_thread_idx() {
                             Some(idx) => idx,
                             None => return u64::MAX,

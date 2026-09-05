@@ -194,7 +194,25 @@ remaining gaps updated).
          The 7.1 spawn-atomicity residual is CLOSED: spawn-time failures
          roll back with A1/A2 in the same ordering. Evidence:
          kernel/logs/solo-integration/process-exit-a3.cmd.txt.
-7.4  C1+C3 (IPC timeouts + copyout policy) ← NEXT
+7.4  C1+C3 (IPC timeouts + copyout policy) ← DONE 2026-09-05
+         C1: R15 timeout (microseconds) on ALL 15 blocking-IPC sites
+         (SEND/RECV/CALL/REPLY_RECV/fault waits; 0 = block forever, the
+         previous contract); typed wake SYS_ERR_IPC_TIMEOUT (u64::MAX-1,
+         policy note in shared); timer-queue deadlines (the
+         infrastructure's FIRST user) + post-lock IPC-queue purge so a
+         later sender never delivers into a timed-out waiter. Boot
+         evidence: "[IT] endpoint retype ok" -> "[IT] recv timeout: PASS
+         typed error observed" (pinned ipc_timeout component). C3:
+         copyout-after-commit contract defined in the shared ABI —
+         message lost, deposited caps REMAIN (no rollback of a committed
+         transfer), receiver gets SYS_ERR_IPC_COPYOUT (u64::MAX-2) at
+         both receiver-context sites; the two sender-context vspace
+         copyout paths stay log-and-lose (typed error needs the
+         receiver's pending wake state — 7.5/D1 sender fixture).
+         C2 (priority inheritance) remains DESIGN-DOC-FIRST, not yet
+         ratified. Evidence:
+         kernel/logs/solo-integration/ipc-timeouts-c1c3.cmd.txt.
+7.5  D1  (storage end-to-end)             ← NEXT
 7.3  A3  (process exit)
 7.4  C1+C3 (IPC timeouts + copyout policy)
 7.5  D1  (storage end-to-end)

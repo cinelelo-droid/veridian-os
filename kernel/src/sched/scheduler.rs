@@ -1768,19 +1768,50 @@ pub fn timer_tick(_tick: u64) {
         .wrapping_add(1);
 
     let mut pending = None;
+    // C1 (PLAN-PHASE7 7.4): IPC-timeout collection — filled by the
+    // expired-timer loop under the queue lock, purged after it is
+    // released (CAP_SPACE never under CORE_QUEUES).
+    let mut ipc_timeouts: [usize; 8] = [0; 8];
+    let mut ipc_timeout_count = 0usize;
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
         let elapsed = q.last_programmed_delay;
         q.local_ticks += elapsed;
 
         // Awaken expired timers
+        //
+        // C1 (PLAN-PHASE7 7.4): an expired event for an IPC-blocked
+        // thread (BlockedOnSend/BlockedOnReceive) is an IPC TIMEOUT — the
+        // thread is marked timed-out (the resumed handler returns the
+        // typed error) and collected for the post-lock purge so a later
+        // sender can never deliver into a gone waiter.
         while let Some(evt) = q.timer_queue.peek() {
             if evt.deadline <= q.local_ticks {
                 let thread_idx = evt.thread_idx;
                 q.timer_queue.pop();
+                let mut is_ipc_timeout = false;
                 let priority = {
-                    let thread = THREADS[thread_idx].lock();
-                    thread.as_ref().map(|t| t.tcb.priority).unwrap_or(0)
+                    let mut thread = THREADS[thread_idx].lock();
+                    match thread.as_mut() {
+                        Some(entry) => {
+                            match entry.tcb.state {
+                                ThreadState::BlockedOnSend
+                                | ThreadState::BlockedOnReceive => {
+                                    is_ipc_timeout = true;
+                                    entry.tcb.ipc_timed_out = true;
+                                    entry.tcb.ipc_deadline = 0;
+                                    entry.tcb.state = ThreadState::Ready;
+                                }
+                                _ => {}
+                            }
+                            entry.tcb.priority
+                        }
+                        None => 0,
+                    }
                 };
+                if is_ipc_timeout && ipc_timeout_count < 8 {
+                    ipc_timeouts[ipc_timeout_count] = thread_idx;
+                    ipc_timeout_count += 1;
+                }
                 push_ready_back_inner(&mut q, priority as usize, thread_idx);
             } else {
                 break;
@@ -1797,6 +1828,15 @@ pub fn timer_tick(_tick: u64) {
         // otherwise the scheduler on this core will permanently halt!
         use crate::arch::Timer;
         crate::arch::TimerImpl::set_oneshot(10); // Try again very soon (10us)
+    }
+
+    // C1 (PLAN-PHASE7 7.4): purge IPC-timed-out waiters from every
+    // endpoint/notification wait queue with NO scheduler lock held
+    // (CAP_SPACE must never be taken under a CORE_QUEUES lock — the same
+    // law delete_thread follows). A later sender can then never deliver
+    // into a waiter that already returned SYS_ERR_IPC_TIMEOUT.
+    for i in 0..ipc_timeout_count {
+        crate::cap::space::remove_thread_from_ipc_queues(ipc_timeouts[i]);
     }
 
     // Run outside a core-queue lock: timeout recovery may need to acquire the
@@ -1898,6 +1938,48 @@ pub fn block_current(state: ThreadState) {
         execute_switch(pending);
     }
     restore_interrupts(irq_was_enabled);
+}
+
+/// C1 (PLAN-PHASE7 7.4): arm the current thread's IPC-block timeout.
+/// Called by a blocking IPC handler BEFORE block_current when the caller
+/// supplied a non-zero R15 timeout (microseconds). Records the absolute
+/// deadline in the owning core's local-tick domain and enqueues the
+/// timer-queue wake. The timer infrastructure existed but had NO user —
+/// this is its first.
+pub fn arm_ipc_timeout(timeout_us: u64) {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    let Some(idx) = current_thread_idx() else { return };
+    let mut q = CORE_QUEUES[cpu].lock();
+    let deadline = q.local_ticks.saturating_add(timeout_us);
+    let pushed = q
+        .timer_queue
+        .push(TimerEvent {
+            deadline,
+            thread_idx: idx,
+        })
+        .is_ok();
+    if pushed {
+        if let Some(entry) = THREADS[idx].lock().as_mut() {
+            entry.tcb.ipc_deadline = deadline;
+            entry.tcb.ipc_timed_out = false;
+        }
+    }
+}
+
+/// C1: consume the timed-out flag from the resumed handler. True means the
+/// wake was the deadline, not a message: the caller must return
+/// SYS_ERR_IPC_TIMEOUT. Also clears the deadline (a normal wake leaves a
+/// stale entry in the timer queue; the expired-loop ignores threads that
+/// are no longer IPC-blocked).
+pub fn take_ipc_timeout() -> bool {
+    let Some(idx) = current_thread_idx() else { return false };
+    let mut timed_out = false;
+    if let Some(entry) = THREADS[idx].lock().as_mut() {
+        timed_out = entry.tcb.ipc_timed_out;
+        entry.tcb.ipc_timed_out = false;
+        entry.tcb.ipc_deadline = 0;
+    }
+    timed_out
 }
 
 /// Unblock a thread.

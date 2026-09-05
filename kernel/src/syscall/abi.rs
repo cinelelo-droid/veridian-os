@@ -66,6 +66,21 @@ pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
 /// another context. No POSIX semantics: this is capability-model exit.
 pub const SYS_PROCESS_EXIT: u64 = 49;
 
+// ── C1/C3 (PLAN-PHASE7 7.4): typed IPC errors ──────────────────────────
+//
+// Distinct from u64::MAX (generic error) so callers can distinguish the
+// failure class. R15 carries the caller-supplied IPC timeout in
+// MICROSECONDS on the blocking IPC syscalls (SEND / RECV / CALL /
+// REPLY_RECV); 0 (the pre-C1 default) blocks forever. The deadline lives
+// in the owning core's local-tick domain (microseconds).
+pub const SYS_ERR_IPC_TIMEOUT: u64 = u64::MAX - 1;
+/// C3 copyout-after-commit contract: the receiver's output buffer rejected
+/// the copy AFTER the message (and any deposited caps) committed. The
+/// message is lost; deposited caps REMAIN in the receiver's CSpace (the
+/// transfer already committed — rollback is not attempted); the receiver
+/// gets this typed error instead of a silent drop.
+pub const SYS_ERR_IPC_COPYOUT: u64 = u64::MAX - 2;
+
 pub(crate) const FRAME_MAP_WRITE: u64 = 1 << 0;
 pub(crate) const FRAME_MAP_EXEC: u64 = 1 << 1;
 pub(crate) const FRAME_MAP_WC: u64 = 1 << 2;

@@ -136,6 +136,21 @@ pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
 /// A3 (PLAN-PHASE7 7.3): self process exit (never returns on success).
 pub const SYS_PROCESS_EXIT: u64 = 49;
 
+// ── C1/C3 (PLAN-PHASE7 7.4) — IPC timeout + copyout policy ─────────────
+//
+// POLICY (pre-R0.12 discipline — ABI/wire change note):
+// * R15 on the blocking IPC syscalls (SEND/RECV/CALL/REPLY_RECV) carries
+//   the timeout in MICROSECONDS; 0 blocks forever (the previous contract).
+// * On expiry the caller wakes with SYS_ERR_IPC_TIMEOUT — a typed error,
+//   never an ambiguous success; the one-shot sender-error semantics are
+//   unchanged.
+// * C3 copyout-after-commit: if the receiver's output buffer rejects the
+//   copy after the message/caps committed, the message is lost, deposited
+//   caps REMAIN in the receiver's CSpace (no rollback of a committed
+//   transfer), and the receiver gets SYS_ERR_IPC_COPYOUT.
+pub const SYS_ERR_IPC_TIMEOUT: u64 = u64::MAX - 1;
+pub const SYS_ERR_IPC_COPYOUT: u64 = u64::MAX - 2;
+
 // ── Fault Reply Actions ────────────────────────────────────────────
 
 /// Transition a faulted thread back to `Inactive` (for explicit reconfigure/start).
