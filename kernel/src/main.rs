@@ -117,6 +117,10 @@ fn run_bringup_self_tests() {
     syscall::cspace_dispatch_self_test();
     ipc_self_test();
     timer_verification();
+    // A1 (PLAN-PHASE7 7.2): VSpace teardown conservation evidence.
+    mm::vmm::a1_vspace_destroy_self_test();
+    // A2 (PLAN-PHASE7 7.2): CSpace teardown conservation evidence.
+    crate::cap::space::a2_cspace_destroy_self_test();
 }
 
 #[cfg(not(feature = "bringup-self-tests"))]

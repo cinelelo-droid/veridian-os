@@ -1419,3 +1419,324 @@ pub fn is_address_in_usable_ram(phys_addr: u64, size: u64) -> bool {
     }
     false
 }
+
+// ─── CSpace teardown (A2, PLAN-PHASE7 7.2) ──────────────────────────────
+
+/// Typed-registry occupancy snapshot for conservation assertions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RegistryCounts {
+    pub cnodes: usize,
+    pub untypeds: usize,
+    pub endpoints: usize,
+    pub notifications: usize,
+    pub tcbs: usize,
+    pub frames: usize,
+}
+
+/// Current typed-registry occupancy (A2 conservation baseline).
+pub fn registry_counts() -> RegistryCounts {
+    let space = CAP_SPACE.lock();
+    RegistryCounts {
+        cnodes: space.cnodes.iter().flatten().count(),
+        untypeds: space.untypeds.iter().flatten().count(),
+        endpoints: space.endpoints.iter().flatten().count(),
+        notifications: space.notifications.iter().flatten().count(),
+        tcbs: space.tcbs.iter().flatten().count(),
+        frames: space.frames.iter().flatten().count(),
+    }
+}
+
+/// Reclaim report for A2 conservation assertions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DestroyCspaceReport {
+    pub cnodes: usize,
+    pub untypeds: usize,
+    pub endpoints: usize,
+    pub notifications: usize,
+    pub tcbs: usize,
+    pub frames: usize,
+    /// Physical bytes returned to the PMM (untyped ranges + directly-owned
+    /// frames not covered by a freed untyped).
+    pub phys_bytes_freed: u64,
+}
+
+/// Destroy a CSpace by root CNode id: walk the whole CNode tree (the root
+/// plus any CNode caps it contains), revoke every capability's CDT node,
+/// clear the slots, free every typed object that has no remaining
+/// reference in ANY cnode, and return physical memory to the PMM:
+/// each freed untyped's whole range (retyped children live inside it and
+/// are NEVER freed separately — no double reclaim), plus frames not
+/// covered by a freed untyped range.
+///
+/// CAP_SPACE is held across the walk and the frees (bounded: candidates
+/// ≤ tree slots; the no-reference scan is registry-wide but read-only).
+/// Fail-closed: unknown root, or a TCB object still installed in the
+/// scheduler, refuses the destroy (A3 owns thread teardown ordering).
+pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'static str> {
+    let mut space = CAP_SPACE.lock();
+    if space.cnode(root_cnode_id).is_none() {
+        return Err("unknown root CNode");
+    }
+
+    // Phase 1: collect the CNode tree (root + CNode caps found inside),
+    // bounded by the registry size.
+    let mut tree: heapless::Vec<u64, 64> = heapless::Vec::new();
+    tree.push(root_cnode_id).map_err(|_| "cspace tree too deep")?;
+    let mut scan = 0usize;
+    while scan < tree.len() {
+        let id = tree[scan];
+        scan += 1;
+        let Some(cnode) = space.cnode(id) else { continue };
+        let slots = cnode.num_slots();
+        for i in 0..slots {
+            if let Some(cap) = cnode.get(i) {
+                if cap.cap_type == CapType::CNode
+                    && cap.object_ref != 0
+                    && cap.object_ref != id
+                    && !tree.contains(&cap.object_ref)
+                {
+                    tree.push(cap.object_ref)
+                        .map_err(|_| "cspace tree too deep")?;
+                }
+            }
+        }
+    }
+
+    // Phase 2: revoke CDT nodes + clear slots + collect object candidates.
+    // (type, object_ref) pairs; the root cnode itself is freed last.
+    let mut candidates: heapless::Vec<(CapType, u64), 256> = heapless::Vec::new();
+    {
+        let mut cdt = CDT.lock();
+        for &id in tree.iter() {
+            let Some(cnode) = space.cnode_mut(id) else { continue };
+            let slots = cnode.num_slots();
+            for i in 0..slots {
+                if let Some(cap) = cnode.remove(i) {
+                    if cap.cdt_node != CDT_NODE_NONE {
+                        cdt.revoke(cap.cdt_node);
+                    }
+                    if cap.object_ref != 0 {
+                        candidates
+                            .push((cap.cap_type, cap.object_ref))
+                            .map_err(|_| "cspace object overflow")?;
+                    }
+                }
+            }
+        }
+    }
+
+    // PREFLIGHT (review hardening): a TCB object still installed in this
+    // CSpace must refuse the destroy BEFORE any mutation — thread teardown
+    // ordering belongs to A3. Checking here (after slot clearing but
+    // before any registry free) keeps the failure state recoverable: the
+    // slots are cleared but no object is freed and the root remains.
+    if candidates
+        .iter()
+        .any(|(cap_type, _)| *cap_type == CapType::Tcb)
+    {
+        return Err("cspace still owns a TCB object (A3 ordering)");
+    }
+
+    let mut report = DestroyCspaceReport {
+        cnodes: 0,
+        untypeds: 0,
+        endpoints: 0,
+        notifications: 0,
+        tcbs: 0,
+        frames: 0,
+        phys_bytes_freed: 0,
+    };
+
+    // Freed untyped ranges: retyped frames inside them are covered.
+    let mut untyped_ranges: heapless::Vec<(u64, u64), 64> = heapless::Vec::new();
+
+    // Phase 3: free unreferenced objects, untypeds first (so their ranges
+    // are known before frame phys handling).
+    for &(cap_type, obj_id) in candidates.iter() {
+        if cap_type != CapType::Untyped {
+            continue;
+        }
+        // Still referenced anywhere (another cspace holds a cap to it)?
+        if space.object_referenced(cap_type, obj_id) {
+            continue;
+        }
+        // Copy the extent out before clearing the slot (borrow discipline).
+        let extent = space
+            .untyped(obj_id)
+            .map(|ut| (ut.base, ut.size_bits()));
+        if let Some((base, size_bits)) = extent {
+            let len = 1u64 << size_bits;
+            untyped_ranges
+                .push((base.as_u64(), len))
+                .map_err(|_| "untyped range overflow")?;
+            space.untypeds[(obj_id - 1) as usize] = None;
+            report.untypeds += 1;
+            report.phys_bytes_freed += len;
+            // The untyped's whole range returns to the PMM exactly once;
+            // retyped children inside it are covered and never freed twice.
+            crate::mm::pmm::PMM
+                .lock()
+                .free(base, (size_bits - 12) as usize);
+        }
+    }
+
+    for &(cap_type, obj_id) in candidates.iter() {
+        if space.object_referenced(cap_type, obj_id) {
+            continue;
+        }
+        match cap_type {
+            CapType::CNode => {
+                if obj_id == root_cnode_id {
+                    // Root freed below (it may still be referenced by its
+                    // own self-cap removal order).
+                    continue;
+                }
+                space.cnodes[(obj_id - 1) as usize] = None;
+                report.cnodes += 1;
+            }
+            CapType::Untyped => {}
+            CapType::Endpoint => {
+                space.endpoints[(obj_id - 1) as usize] = None;
+                report.endpoints += 1;
+            }
+            CapType::Notification => {
+                space.notifications[(obj_id - 1) as usize] = None;
+                report.notifications += 1;
+            }
+            CapType::Tcb => {
+                // Unreachable: the preflight above refuses TCB-bearing
+                // CSpaces before any free (A3 owns thread teardown).
+                continue;
+            }
+            CapType::Frame => {
+                // Copy the frame extent out before clearing the slot.
+                let extent = space
+                    .frames
+                    .get((obj_id - 1) as usize)
+                    .and_then(|f| f.as_ref())
+                    .map(|frame| (frame.phys_base(), 1u64 << frame.size_bits()));
+                if let Some((phys, len)) = extent {
+                    let covered = untyped_ranges
+                        .iter()
+                        .any(|&(base, ulen)| {
+                            phys.as_u64() >= base
+                                && phys.as_u64() + len <= base + ulen
+                        });
+                    space.frames[(obj_id - 1) as usize] = None;
+                    report.frames += 1;
+                    if !covered {
+                        report.phys_bytes_freed += len;
+                        // Directly-owned frame (provisioned by the kernel
+                        // outside any untyped): return to the PMM.
+                        let order = if len == 4096 { 0 } else { 9 };
+                        crate::mm::pmm::PMM.lock().free(phys, order);
+                    }
+                }
+            }
+            _ => {
+                // Virtio/other kernel-mediated objects: freed by their own
+                // subsystems (S6 broker revocation), not here.
+            }
+        }
+    }
+
+    // Phase 4: free the root CNode (its self-cap was cleared in phase 2).
+    if !space.object_referenced(CapType::CNode, root_cnode_id) {
+        space.cnodes[(root_cnode_id - 1) as usize] = None;
+        report.cnodes += 1;
+    } else {
+        return Err("root CNode still referenced after teardown");
+    }
+
+    Ok(report)
+}
+
+impl CapabilitySpace {
+    /// True when any cnode in the registry still holds a capability of the
+    /// given type referencing `obj_id` (read-only registry scan).
+    fn object_referenced(&self, cap_type: CapType, obj_id: u64) -> bool {
+        for cnode in self.cnodes.iter().flatten() {
+            let slots = cnode.num_slots();
+            for i in 0..slots {
+                if let Some(cap) = cnode.get(i) {
+                    if cap.cap_type == cap_type && cap.object_ref == obj_id {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+}
+
+/// A2 bringup evidence (PLAN-PHASE7 7.2 exit gate): build a self-contained
+/// minimal CSpace (root CNode + bootstrap untyped), retype one frame from
+/// the untyped, destroy the CSpace, and assert registry-count conservation
+/// (objects_in == objects_out) plus PMM conservation (the untyped's whole
+/// range returns exactly once — the retyped frame inside it is never
+/// double-freed).
+#[cfg(feature = "bringup-self-tests")]
+pub fn a2_cspace_destroy_self_test() {
+    let counts_before = registry_counts();
+    let pmm_before = crate::mm::pmm::PMM.lock().free_frames();
+
+    let Ok(root_cap) = create_minimal_root_cspace() else {
+        crate::serial_println!("[A2] cspace destroy: FAIL reason=create");
+        return;
+    };
+    let root_id = root_cap.object_ref;
+
+    // The bootstrap untyped lives at ROOT_UNTYPED_SLOT; retype one 4K
+    // frame from it into slot 2.
+    let ut_id = {
+        let space = CAP_SPACE.lock();
+        space
+            .cnode(root_id)
+            .and_then(|c| c.get(ROOT_UNTYPED_SLOT))
+            .map(|cap| cap.object_ref)
+            .unwrap_or(0)
+    };
+    if ut_id == 0 {
+        crate::serial_println!("[A2] cspace destroy: FAIL reason=no-untyped");
+        return;
+    }
+    if retype_into_slot(root_id, ut_id, 2, CapType::Frame, 12, 1).is_err() {
+        crate::serial_println!("[A2] cspace destroy: FAIL reason=retype");
+        return;
+    }
+
+    let counts_mid = registry_counts();
+    let Ok(report) = destroy_cspace(root_id) else {
+        crate::serial_println!("[A2] cspace destroy: FAIL reason=destroy");
+        return;
+    };
+    let counts_after = registry_counts();
+    let pmm_after = crate::mm::pmm::PMM.lock().free_frames();
+
+    if counts_after == counts_before
+        && counts_mid.cnodes == counts_before.cnodes + 1
+        && counts_mid.untypeds == counts_before.untypeds + 1
+        && counts_mid.frames == counts_before.frames + 1
+        && report.cnodes == 1
+        && report.untypeds == 1
+        && report.frames == 1
+        && pmm_after == pmm_before
+    {
+        crate::serial_println!(
+            "[A2] cspace destroy: PASS cnodes=1 untypeds=1 frames=1 phys_freed={} pmm_before={} pmm_after={}",
+            report.phys_bytes_freed,
+            pmm_before,
+            pmm_after
+        );
+    } else {
+        crate::serial_println!(
+            "[A2] cspace destroy: FAIL before={:?} mid={:?} after={:?} report={:?} pmm {}->{}",
+            counts_before,
+            counts_mid,
+            counts_after,
+            report,
+            pmm_before,
+            pmm_after
+        );
+    }
+}

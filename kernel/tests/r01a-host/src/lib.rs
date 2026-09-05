@@ -190,6 +190,10 @@ pub mod mm {
             pub fn allocate(&mut self, _order: usize) -> Option<PhysAddr> {
                 Some(PhysAddr::new(0x20_0000))
             }
+
+            /// Mirror of the kernel PMM free API (A2 teardown calls it from
+            /// cap::space::destroy_cspace, which this harness compiles).
+            pub fn free(&mut self, _addr: PhysAddr, _order: usize) {}
         }
 
         pub static PMM: Mutex<TestPmm> = Mutex::new(TestPmm);

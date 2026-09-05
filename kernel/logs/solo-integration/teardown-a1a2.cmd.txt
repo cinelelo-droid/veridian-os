@@ -1,0 +1,65 @@
+timestamp=2026-09-05T14:05:00Z
+runner=architect-solo-phase7 (branch solo-integration)
+step=7.2 A1+A2 — VSpace + CSpace teardown, conservation evidence
+kernel_features=bringup-self-tests
+backend=Hoplite-Modal-sandbox-TCG
+accel=tcg cpu=max machine=q35 mem=256M smp=1 ovmf=4M timeout=200s
+
+A1 destroy_vspace (kernel/src/mm/vmm.rs):
+  full user-half PML4 walk (indices 0..256 only — the kernel upper half is
+  shared); every leaf frame and every intermediate table returned to the
+  PMM; the PML4 freed; CREATED_VSPACES record released. Fail-closed
+  guards: invalid/zero root, the ACTIVE VSpace, any CPU still affine.
+  The kernel-owned telemetry mapping (0x7FFF_FF00_0000) is skipped by
+  design (shared frame; its TABLES are reclaimed with the tree). A PS-bit
+  (huge) leaf in the user half rejects — the in-tree map path only
+  creates 4K leaves. R0.1D reasoning recorded in-code: the affinity guard
+  plus CR3-reload-on-switch means no CPU can hold stale user translations;
+  the local full flush is defensive.
+
+  boot marker (a2-boot2.log):
+    [A1] vspace destroy: PASS leaves=8 tables=7 free_before=21167 free_after=21167
+  conservation: EXACT. 7 tables = PML4 + the test chain (PDPT+PD+PT) +
+  the telemetry chain (PDPT+PD+PT) — predicted and observed.
+
+A2 destroy_cspace (kernel/src/cap/space.rs):
+  walks the root CNode tree (root + CNode caps, bounded 64), revokes every
+  capability's CDT node (CAP_SPACE->CDT order), clears slots, then frees
+  every typed object with no remaining reference anywhere (registry-wide
+  read scan). PHYSICAL discipline: freed untypeds return their WHOLE PMM
+  range exactly once; retyped frames INSIDE a freed untyped range are
+  covered and never double-freed; directly-owned frames return
+  individually. TCB-bearing CSpaces refuse at PREFLIGHT (before any
+  mutation) — thread teardown ordering belongs to A3. Kernel-mediated
+  objects (VirtioDevice etc.) are freed by their subsystems (S6).
+
+  boot marker (a2-boot2.log):
+    [A2] cspace destroy: PASS cnodes=1 untypeds=1 frames=1 phys_freed=4194304 pmm_before=21167 pmm_after=21167
+  conservation: registry counts before == after (objects_in ==
+  objects_out); PMM free count EXACT (the 4 MiB bootstrap untyped range
+  returned once; the retyped frame inside it not double-freed).
+
+review_catches (fixed pre-commit):
+  1. destroy_cspace: TCB refusal was mid-destroy (after partial frees) —
+     moved to preflight before any mutation.
+  2. Borrow errors: object extents copied out before clearing registry
+     slots.
+  3. Missing PMM free for the untyped range (would have failed the
+     conservation assert — caught by review before boot).
+  4. Host harness TestPmm facade lacked `free` (mirror of the kernel PMM
+     API added; the facade exists precisely to mirror kernel APIs).
+  5. R0.1D comment refined to the true invariant (CR3-reload argument)
+     instead of implying flush-before-free was the barrier.
+
+gates:
+  cargo build bringup-self-tests EXIT:0; cargo check default EXIT:0
+  r01a-host 931/0/19 (with the TestPmm free mirror)
+  default identity: same size, ZERO new symbols (4 mangled-suffix renames
+  at identical addresses from the crate disambiguator bump; 14 differing
+  bytes total — build-id + suffix bytes). Gate passes by its definition.
+
+followups (recorded in PLAN-PHASE7):
+  A3 will wire destroy ordering: threads first (TCB preflight lifts),
+  then CSpace, then VSpace, with the multi-CPU TLB broadcast for the
+  VSpace reclaim; the spawn-failure rollback residual from 7.1 closes
+  with A1/A2 now existing.

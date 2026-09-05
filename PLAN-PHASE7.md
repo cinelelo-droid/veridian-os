@@ -167,7 +167,21 @@ remaining gaps updated).
          MANIFEST/REVIEW-PHASE6). HOST-GATED OPENS (no waiver, user-side):
          WS4-CANON-1 23/23 (KVM-only) and PS1 twin native execution
          (PowerShell 5.1). Full record: kernel/docs/phase6/.
-7.2  A1+A2 (vspace/cspace teardown)       ← NEXT
+7.2  A1+A2 (vspace/cspace teardown)       ← DONE 2026-09-05
+         destroy_vspace: user-half PML4 walk, leaves+tables+PML4 to the
+         PMM, telemetry skip, active/affinity guards, registry release —
+         boot evidence "[A1] vspace destroy: PASS leaves=8 tables=7
+         free_before==free_after". destroy_cspace: CNode-tree walk, CDT
+         revoke per cap, unreferenced-object frees, untyped-range-exactly-
+         once physical discipline (retyped children never double-freed),
+         TCB preflight refusal (A3 owns ordering) — boot evidence
+         "[A2] cspace destroy: PASS cnodes=1 untypeds=1 frames=1
+         phys_freed=4194304 pmm conserved". Both under bringup-self-tests
+         with PMM/registry conservation asserts. Evidence:
+         kernel/logs/solo-integration/teardown-a1a2.cmd.txt.
+7.3  A3  (process exit)                   ← NEXT (threads→cspace→vspace
+         ordering, TCB preflight lifts, multi-CPU TLB broadcast, rollback
+         wiring for the 7.1 spawn-atomicity residual)
 7.3  A3  (process exit)
 7.4  C1+C3 (IPC timeouts + copyout policy)
 7.5  D1  (storage end-to-end)

@@ -941,3 +941,225 @@ pub fn update_vspace_affinity(old_pml4: PhysAddr, new_pml4: PhysAddr, cpu: usize
         }
     }
 }
+
+// ─── VSpace teardown (A1, PLAN-PHASE7 7.2) ──────────────────────────────
+
+/// Reclaim report for PMM conservation assertions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DestroyVSpaceReport {
+    /// User leaf frames returned to the PMM (kernel-owned shared pages,
+    /// e.g. the telemetry frame, are skipped by design).
+    pub leaf_frames: usize,
+    /// Page-table frames returned to the PMM: intermediate tables plus
+    /// the PML4 itself.
+    pub table_frames: usize,
+}
+
+/// The shared kernel telemetry mapping installed by `create_new_vspace`.
+/// The frame is kernel-owned and shared by every VSpace: a VSpace destroy
+/// removes the mapping (by freeing its tables) but must NEVER reclaim it.
+const TELEMETRY_USER_VA: u64 = 0x7FFF_FF00_0000;
+
+/// Page-size bit (PS) in PD/PDPT entries: a huge leaf in the user half is
+/// not creatable by the in-tree map path, so treat it as a fail-closed
+/// unknown rather than guessing its allocation order.
+const PTE_PS_BIT: u64 = 1 << 7;
+
+/// Destroy a VSpace: full user-half PML4 walk, every leaf frame and every
+/// intermediate table frame returned to the PMM, the PML4 freed, the
+/// CREATED_VSPACES record released. The kernel upper half (PML4 entries
+/// 256..512) is shared and never touched.
+///
+/// Fail-closed preconditions: the VSpace must not be the currently-active
+/// one and must not be active on any CPU per the affinity registry.
+///
+/// R0.1D discipline: reclaim happens after the flush below. For a VSpace
+/// that was never scheduled (bringup evidence) or on the destroying CPU,
+/// the full local flush is complete; a multi-CPU destroyer must first
+/// broadcast an acknowledged shootdown via the TLB coordinator — that
+/// wiring lands with the process-exit path (A3) which is its only caller.
+pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static str> {
+    if root.as_u64() == 0 || !root.is_aligned() {
+        return Err("invalid VSpace root");
+    }
+    if root == active_pml4() {
+        return Err("cannot destroy the active VSpace");
+    }
+    {
+        let registry = CREATED_VSPACES.lock();
+        for entry in registry.iter().flatten() {
+            if entry.root == root && entry.affinity.load() != 0 {
+                return Err("cannot destroy a VSpace active on a CPU");
+            }
+        }
+    }
+
+    let mut report = DestroyVSpaceReport {
+        leaf_frames: 0,
+        table_frames: 0,
+    };
+
+    unsafe {
+        let pml4 = &*((root.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+        let mut pmm = PMM.lock();
+
+        // User half only: indices 0..256 (the upper half is the shared
+        // kernel mapping).
+        for pml4_i in 0..256usize {
+            let pdpt_entry = pml4.entries[pml4_i];
+            if pdpt_entry & PageFlags::PRESENT.0 == 0 {
+                continue;
+            }
+            if pdpt_entry & PTE_PS_BIT != 0 {
+                return Err("huge leaf in user half (unsupported)");
+            }
+            let pdpt_phys = PhysAddr::new(pdpt_entry & PTE_ADDR_MASK);
+            let pdpt = &*((pdpt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+
+            for pdpt_i in 0..512usize {
+                let pd_entry = pdpt.entries[pdpt_i];
+                if pd_entry & PageFlags::PRESENT.0 == 0 {
+                    continue;
+                }
+                if pd_entry & PTE_PS_BIT != 0 {
+                    return Err("huge leaf in user half (unsupported)");
+                }
+                let pd_phys = PhysAddr::new(pd_entry & PTE_ADDR_MASK);
+                let pd = &*((pd_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+
+                for pd_i in 0..512usize {
+                    let pt_entry = pd.entries[pd_i];
+                    if pt_entry & PageFlags::PRESENT.0 == 0 {
+                        continue;
+                    }
+                    if pt_entry & PTE_PS_BIT != 0 {
+                        return Err("huge leaf in user half (unsupported)");
+                    }
+                    let pt_phys = PhysAddr::new(pt_entry & PTE_ADDR_MASK);
+                    let pt = &*((pt_phys.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
+
+                    for pt_i in 0..512usize {
+                        let leaf = pt.entries[pt_i];
+                        if leaf & PageFlags::PRESENT.0 == 0 {
+                            continue;
+                        }
+                        let va = ((pml4_i as u64) << 39)
+                            | ((pdpt_i as u64) << 30)
+                            | ((pd_i as u64) << 21)
+                            | ((pt_i as u64) << 12);
+                        if va == TELEMETRY_USER_VA {
+                            // Kernel-owned shared frame: the mapping dies
+                            // with the tables; the frame is never reclaimed.
+                            continue;
+                        }
+                        pmm.free(PhysAddr::new(leaf & PTE_ADDR_MASK), 0);
+                        report.leaf_frames += 1;
+                    }
+                    pmm.free(pt_phys, 0);
+                    report.table_frames += 1;
+                }
+                pmm.free(pd_phys, 0);
+                report.table_frames += 1;
+            }
+            pmm.free(pdpt_phys, 0);
+            report.table_frames += 1;
+        }
+        // The PML4 itself.
+        pmm.free(root, 0);
+        report.table_frames += 1;
+    }
+
+    // Release the registry record (best-effort: unregistered roots — e.g.
+    // component VSpaces spawned before this registry gained a component
+    // writer — simply have no record).
+    {
+        let mut registry = CREATED_VSPACES.lock();
+        for slot in registry.iter_mut() {
+            if let Some(entry) = slot {
+                if entry.root == root {
+                    *slot = None;
+                }
+            }
+        }
+    }
+
+    // R0.1D reasoning (review refinement): the active-affinity guard above
+    // means no CPU holds this VSpace in CR3 — and any CPU that previously
+    // ran it reloaded CR3 on the next switch, which flushes all non-global
+    // (user) translations. The full local flush below is therefore
+    // defensive (covers a same-CPU map/translate path that never loaded
+    // CR3), not the primary reclaim barrier.
+    unsafe {
+        let cr3: u64;
+        core::arch::asm!("mov {}, cr3", out(reg) cr3, options(nomem, nostack));
+        core::arch::asm!("mov cr3, {}", in(reg) cr3, options(nostack));
+    }
+
+    Ok(report)
+}
+
+/// A1 bringup evidence (PLAN-PHASE7 7.2 exit gate): create a VSpace, map
+/// N frames, destroy it, and assert PMM free-count conservation (every
+/// frame allocated during the test is returned: N leaves + all tables +
+/// the PML4; the telemetry frame is a pre-existing global shared mapping
+/// and is skipped by design).
+#[cfg(feature = "bringup-self-tests")]
+pub fn a1_vspace_destroy_self_test() {
+    const N: usize = 8;
+    const MAP_BASE: u64 = 0x0000_5000_0000;
+
+    let before = PMM.lock().free_frames();
+    let Some(root) = create_new_vspace(None) else {
+        crate::serial_println!("[A1] vspace destroy: FAIL reason=create");
+        return;
+    };
+
+    let mut mapped = 0usize;
+    {
+        let mut vmm = PageTableManager::new_for_process(root);
+        for i in 0..N {
+            let frame = match PMM.lock().allocate(0) {
+                Some(f) => f,
+                None => break,
+            };
+            let va = VirtAddr::new(MAP_BASE + (i as u64) * 4096);
+            let flags = PageFlags::PRESENT
+                | PageFlags::USER
+                | PageFlags::WRITABLE
+                | PageFlags::NO_EXECUTE;
+            if vmm.map_page(va, frame, flags).is_err() {
+                crate::serial_println!("[A1] vspace destroy: FAIL reason=map");
+                return;
+            }
+            mapped += 1;
+        }
+    }
+
+    let report = match destroy_vspace(root) {
+        Ok(r) => r,
+        Err(reason) => {
+            crate::serial_println!("[A1] vspace destroy: FAIL reason={}", reason);
+            return;
+        }
+    };
+    let after = PMM.lock().free_frames();
+
+    if after == before && report.leaf_frames == mapped && mapped == N {
+        crate::serial_println!(
+            "[A1] vspace destroy: PASS leaves={} tables={} free_before={} free_after={}",
+            report.leaf_frames,
+            report.table_frames,
+            before,
+            after
+        );
+    } else {
+        crate::serial_println!(
+            "[A1] vspace destroy: FAIL leaves={} (mapped {}) tables={} free_before={} free_after={}",
+            report.leaf_frames,
+            mapped,
+            report.table_frames,
+            before,
+            after
+        );
+    }
+}
