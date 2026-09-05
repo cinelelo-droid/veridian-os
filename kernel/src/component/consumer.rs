@@ -96,6 +96,8 @@ pub struct BootedComponent {
     pub thread_idx: usize,
     /// CSpace root capability.
     pub cspace_root: u64,
+    /// VSpace root (PML4) — needed by spawn-failure rollback (A1/A2).
+    pub vspace_root: u64,
 }
 
 /// Result of a successful `consume()` call: the complete set of spawned
@@ -365,6 +367,17 @@ pub static PINNED_COMPONENT_HASHES: &[(&str, [u8; 32])] = &[
             0xf8, 0xd9, 0x5b, 0x98, 0x78, 0xf8,
         ],
     ),
+    /// `roottask_exit` — A3 process-exit evidence component (2026-09-05):
+    /// runs the liveness/authority sequence then SYS_PROCESS_EXIT; the
+    /// reaper teardown conservation is asserted in the boot log.
+    (
+        "roottask_exit",
+        [
+            0xb3, 0x7a, 0x75, 0x70, 0xac, 0x4c, 0xed, 0xb2, 0xde, 0x2b, 0x88, 0x47, 0x84,
+            0x04, 0x6a, 0xea, 0x6d, 0x40, 0xd6, 0xc5, 0xac, 0xc2, 0xca, 0x4b, 0x50, 0xd0,
+            0x10, 0x11, 0x62, 0xc8, 0xb5, 0x54,
+        ],
+    ),
 ];
 
 /// S3 §4.2 4a + 4b + 3b: resolve the component's ELF slice from the
@@ -500,6 +513,7 @@ mod spawn {
             name_len: name.len(),
             thread_idx,
             cspace_root: root_cap.object_ref,
+            vspace_root: vspace.as_u64(),
         })
     }
 }
@@ -623,14 +637,35 @@ pub fn consume_collection_and_spawn(
     }
 
     // SPAWN phase: every frame is validated and resolved; install them.
+    // A spawn-TIME failure (PMM OOM, ELF load failure) rolls back every
+    // already-spawned component with the A1/A2 teardown primitives —
+    // closing the 7.1 atomicity residual: delete thread -> destroy CSpace
+    // -> destroy VSpace, the same ordering SYS_PROCESS_EXIT uses.
     let mut set = BootSet::new();
     for (elf, name_buf, name_len, abi) in resolved {
         let name = core::str::from_utf8(&name_buf[..name_len])
             .map_err(|_| ManifestError::InvalidComponentName)?;
-        let booted = spawn::spawn_component(elf, name, abi)?;
-        set.components
-            .push(booted)
-            .map_err(|_| ManifestError::ArrayOverflow)?;
+        match spawn::spawn_component(elf, name, abi) {
+            Ok(booted) => {
+                if set.components
+                    .push(booted)
+                    .map_err(|_| ManifestError::ArrayOverflow)
+                    .is_err()
+                {
+                    return Err(ManifestError::ArrayOverflow);
+                }
+            }
+            Err(err) => {
+                for booted in set.components.iter() {
+                    let _ = crate::sched::scheduler::delete_thread(booted.thread_idx);
+                    let _ = crate::cap::space::destroy_cspace(booted.cspace_root);
+                    let _ = crate::mm::vmm::destroy_vspace(crate::mm::address::PhysAddr::new(
+                        booted.vspace_root,
+                    ));
+                }
+                return Err(err);
+            }
+        }
     }
 
     Ok(set)

@@ -1368,6 +1368,12 @@ pub fn init_ap_idle(cpu_id: usize) {
     idle_tcb.priority = 0;
     idle_tcb.assigned_cpu = cpu_id as u8;
     idle_tcb.kernel_stack_top = get_kernel_stack_top(cpu_id);
+    // Latent defect found by A3 (2026-09-05): idle threads had
+    // vspace_root = ZERO, so switches TO idle never reloaded CR3 — the
+    // CPU kept executing on the last user VSpace's page-table root (and a
+    // torn-down VSpace could never be reclaimed: "active" forever). Idle
+    // carries the kernel PML4: the switch reloads CR3 to the kernel root.
+    idle_tcb.vspace_root = crate::mm::vmm::active_pml4();
 
     let mut threads = THREADS[cpu_id].lock();
     *threads = Some(ThreadEntry {
@@ -2804,6 +2810,124 @@ pub fn ensure_fpu_saved(thread_idx: usize, cpu_id: usize) -> bool {
 
 pub static mut LAST_SWITCHED_OUT: [Option<usize>; CORE_QUEUE_COUNT] = [None; CORE_QUEUE_COUNT];
 
+// ─── A3 process-exit machinery (PLAN-PHASE7 7.3) ────────────────────────
+
+/// VSpaces whose owning process exited: the thread index (not yet reaped)
+/// and the VSpace root to destroy once that thread is switched out for
+/// good. Recorded by the SYS_PROCESS_EXIT handler before it blocks itself
+/// permanently; consumed by the reaper below.
+pub static PENDING_EXIT_VSPACES: Mutex<[(usize, crate::mm::address::PhysAddr); 8]> =
+    Mutex::new([(0, crate::mm::address::PhysAddr::ZERO); 8]);
+
+/// Record an exiting process's teardown intent. Bounded; a full table
+/// refuses (fail-closed — the process stays blocked, the reaper retries).
+pub fn record_pending_exit(thread_idx: usize, vspace: crate::mm::address::PhysAddr) -> bool {
+    let mut table = PENDING_EXIT_VSPACES.lock();
+    for slot in table.iter_mut() {
+        if slot.0 == 0 {
+            *slot = (thread_idx, vspace);
+            return true;
+        }
+    }
+    false
+}
+
+/// A3 conservation baseline (bringup evidence only): captured before the
+/// evidence component spawns, compared by the reaper after full teardown.
+#[cfg(feature = "bringup-self-tests")]
+pub static A3_EXIT_BASELINE: Mutex<Option<(usize, crate::cap::space::RegistryCounts)>> =
+    Mutex::new(None);
+
+/// Post-switch reaper: runs in the NEXT thread's context (from
+/// `clear_last_switched_out`, no locks held). A switched-out thread that
+/// is dying and Inactive is gone for good: destroy its recorded VSpace —
+/// which must be inactive everywhere (CR3 reloaded by the switch chain) —
+/// then delete its TCB (frees the slot, unmaps its provisioned stack).
+///
+/// RETRY discipline: if the destroy refuses because the VSpace is still
+/// the ACTIVE CR3 somewhere in the switch chain, the record stays and the
+/// next `clear_last_switched_out` retries — correct under any switch
+/// interleaving. A non-active destroy error is logged and the record
+/// dropped (that VSpace leaks, visibly, rather than wedging process exit).
+fn reap_exited_thread(thread_idx: usize) {
+    // Find the pending record.
+    let vspace = {
+        let table = PENDING_EXIT_VSPACES.lock();
+        let mut found = crate::mm::address::PhysAddr::ZERO;
+        for slot in table.iter() {
+            if slot.0 == thread_idx {
+                found = slot.1;
+            }
+        }
+        found
+    };
+    if vspace.as_u64() == 0 {
+        return;
+    }
+
+    // Try the VSpace destroy first. Retry later while it is still active.
+    let destroy_result = crate::mm::vmm::destroy_vspace(vspace);
+    let still_active = matches!(
+        destroy_result,
+        Err("cannot destroy the active VSpace" | "cannot destroy a VSpace active on a CPU")
+    );
+    if still_active {
+        return; // record stays; the next clear_last_switched_out retries
+    }
+
+    // Consume the record and finish the teardown.
+    {
+        let mut table = PENDING_EXIT_VSPACES.lock();
+        for slot in table.iter_mut() {
+            if slot.0 == thread_idx {
+                *slot = (0, crate::mm::address::PhysAddr::ZERO);
+            }
+        }
+    }
+    if let Err(reason) = destroy_result {
+        crate::serial_println!(
+            "[A3] process exit: vspace destroy FAILED idx={} reason={} (record dropped)",
+            thread_idx,
+            reason
+        );
+    }
+    let _ = delete_thread(thread_idx);
+
+    // Bringup evidence: when the last pending exit is reaped and a
+    // baseline exists, assert full conservation (PMM + typed registries).
+    #[cfg(feature = "bringup-self-tests")]
+    {
+        let drained = {
+            let table = PENDING_EXIT_VSPACES.lock();
+            table.iter().all(|slot| slot.0 == 0)
+        };
+        if drained {
+            let baseline = *A3_EXIT_BASELINE.lock();
+            if let Some((pmm_before, counts_before)) = baseline {
+                let pmm_after = crate::mm::pmm::PMM.lock().free_frames();
+                let counts_after = crate::cap::space::registry_counts();
+                if pmm_after == pmm_before && counts_after == counts_before {
+                    crate::serial_println!(
+                        "[A3] process exit: PASS pmm={} registries restored (vspace destroy {:?})",
+                        pmm_after,
+                        destroy_result
+                    );
+                } else {
+                    crate::serial_println!(
+                        "[A3] process exit: FAIL pmm {}->{} counts {:?} -> {:?} destroy={:?}",
+                        pmm_before,
+                        pmm_after,
+                        counts_before,
+                        counts_after,
+                        destroy_result
+                    );
+                }
+                *A3_EXIT_BASELINE.lock() = None;
+            }
+        }
+    }
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn clear_last_switched_out() {
     let cpu = crate::mm::tlb::current_cpu_index();
@@ -2812,13 +2936,45 @@ pub extern "C" fn clear_last_switched_out() {
         if let Some(idx) = LAST_SWITCHED_OUT[cpu] {
             if Some(idx) == current_idx {
                 LAST_SWITCHED_OUT[cpu] = None;
-                return;
+            } else {
+                LAST_SWITCHED_OUT[cpu] = None;
+                let mut old_thread = THREADS[idx].lock();
+                if let Some(ref mut entry) = *old_thread {
+                    entry.tcb.active_on_cpu = None;
+                }
             }
-            LAST_SWITCHED_OUT[cpu] = None;
-            let mut old_thread = THREADS[idx].lock();
-            if let Some(ref mut entry) = *old_thread {
-                entry.tcb.active_on_cpu = None;
+        }
+    }
+
+    // A3 reaper sweep: process every pending exit whose thread is already
+    // dying + Inactive (permanently blocked). Runs in this (current)
+    // context with no scheduler locks held; reap_exited_thread retries
+    // while the recorded VSpace is still the active CR3 somewhere.
+    let due: [usize; 8] = {
+        let table = PENDING_EXIT_VSPACES.lock();
+        let mut idxs = [0usize; 8];
+        let mut n = 0usize;
+        for slot in table.iter() {
+            if slot.0 != 0 && n < 8 {
+                idxs[n] = slot.0;
+                n += 1;
             }
+        }
+        idxs
+    };
+    for idx in due.iter() {
+        if *idx == 0 {
+            continue;
+        }
+        let ready = {
+            let thread = THREADS[*idx].lock();
+            match thread.as_ref() {
+                Some(entry) => entry.tcb.dying && entry.tcb.state == ThreadState::Inactive,
+                None => false,
+            }
+        };
+        if ready {
+            reap_exited_thread(*idx);
         }
     }
 }

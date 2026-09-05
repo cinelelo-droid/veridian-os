@@ -133,6 +133,8 @@ pub const SYS_VIRTIO_DMA_MAP: u64 = 45;
 pub const SYS_VIRTIO_DMA_UNMAP: u64 = 46;
 pub const SYS_VIRTIO_BIND: u64 = 47;
 pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
+/// A3 (PLAN-PHASE7 7.3): self process exit (never returns on success).
+pub const SYS_PROCESS_EXIT: u64 = 49;
 
 // ── Fault Reply Actions ────────────────────────────────────────────
 

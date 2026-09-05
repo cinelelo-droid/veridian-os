@@ -4,7 +4,7 @@ members = [
     "shared",
     "kernel",
     "bootloader", "init", "read_elf", "libveridian", "registry", "llm_agent", "vision_agent",
-    "roottask", "provider_svc",
+    "roottask", "provider_svc", "roottask_exit",
     "crates/microtensor-kv-cache",
     "crates/microtensor-core",
     "crates/virtio-blk-driver",

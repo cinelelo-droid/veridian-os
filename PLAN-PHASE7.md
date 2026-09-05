@@ -179,9 +179,22 @@ remaining gaps updated).
          phys_freed=4194304 pmm conserved". Both under bringup-self-tests
          with PMM/registry conservation asserts. Evidence:
          kernel/logs/solo-integration/teardown-a1a2.cmd.txt.
-7.3  A3  (process exit)                   ← NEXT (threads→cspace→vspace
-         ordering, TCB preflight lifts, multi-CPU TLB broadcast, rollback
-         wiring for the 7.1 spawn-atomicity residual)
+7.3  A3  (process exit)                   ← DONE 2026-09-05
+         SYS_PROCESS_EXIT=49 (dense, both ABI files, INV-POSIX/drift
+         gates green). Ordering: siblings -> pending-exit record (before
+         any mutation) -> destroy_cspace in-handler -> block_current(
+         Inactive) never-return -> post-switch reaper sweep (retry-on-
+         active destroy_vspace, then delete_thread). Boot evidence:
+         spawn -> run -> exit with "[A3] process exit: PASS pmm=21049
+         registries restored (leaves=6 tables=8)". TWO real defects found
+         by review-by-boot: the reaper/CR3 interleaving (fixed with
+         retry+sweep) and the PRE-EXISTING idle.vspace_root=ZERO latent
+         defect (idle never reloaded CR3 — the kernel executed on dead
+         user page-table roots; fixed: idle carries the kernel PML4).
+         The 7.1 spawn-atomicity residual is CLOSED: spawn-time failures
+         roll back with A1/A2 in the same ordering. Evidence:
+         kernel/logs/solo-integration/process-exit-a3.cmd.txt.
+7.4  C1+C3 (IPC timeouts + copyout policy) ← NEXT
 7.3  A3  (process exit)
 7.4  C1+C3 (IPC timeouts + copyout policy)
 7.5  D1  (storage end-to-end)

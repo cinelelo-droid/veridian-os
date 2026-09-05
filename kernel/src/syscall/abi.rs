@@ -60,6 +60,11 @@ pub const SYS_VIRTIO_DMA_MAP: u64 = 45;
 pub const SYS_VIRTIO_DMA_UNMAP: u64 = 46;
 pub const SYS_VIRTIO_BIND: u64 = 47;
 pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
+/// A3 (PLAN-PHASE7 7.3): self process exit. Never returns to ring 3 on
+/// success — the caller is switched out permanently and the teardown
+/// (CSpace here, VSpace + TCB via the post-switch reaper) completes in
+/// another context. No POSIX semantics: this is capability-model exit.
+pub const SYS_PROCESS_EXIT: u64 = 49;
 
 pub(crate) const FRAME_MAP_WRITE: u64 = 1 << 0;
 pub(crate) const FRAME_MAP_EXEC: u64 = 1 << 1;

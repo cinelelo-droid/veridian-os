@@ -1001,6 +1001,16 @@ pub extern "C" fn _start(boot_info: &'static BootInfo) -> ! {
                         unsafe { core::slice::from_raw_parts(base as *const u8, size as usize) };
                     match crate::component::ustar::find_file(initramfs, "manifest.vcmf") {
                         Some(collection) => {
+                            // A3 bringup evidence: conservation baseline at
+                            // spawn time — the exit reaper compares after
+                            // full teardown (PMM + typed registries).
+                            #[cfg(feature = "bringup-self-tests")]
+                            {
+                                *sched::scheduler::A3_EXIT_BASELINE.lock() = Some((
+                                    mm::pmm::PMM.lock().free_frames(),
+                                    crate::cap::space::registry_counts(),
+                                ));
+                            }
                             match crate::component::consumer::consume_collection_and_spawn(
                                 collection,
                                 initramfs,

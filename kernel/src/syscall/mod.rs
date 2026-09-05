@@ -992,6 +992,78 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             scheduler::with_tcb_mut(thread_idx, |tcb| tcb.tid).unwrap_or(u64::MAX)
         }
+        SYS_PROCESS_EXIT => {
+            // A3 (PLAN-PHASE7 7.3): self process exit. Ordering is
+            // threads -> CSpace -> (block/switch) -> VSpace+TCB by the
+            // post-switch reaper. On success this NEVER returns to ring 3:
+            // block_current switches away inside this call and an Inactive
+            // thread is never scheduled again.
+            let Some(self_idx) = scheduler::current_thread_idx() else {
+                return u64::MAX;
+            };
+            let own_vspace = match current_vspace_root() {
+                Ok(r) => r,
+                Err(_) => return u64::MAX,
+            };
+            let own_cspace = match current_cspace_root() {
+                Ok(c) => c.object_ref,
+                Err(_) => return u64::MAX,
+            };
+
+            // Siblings first: every OTHER thread on this VSpace. A Running
+            // sibling (another CPU) refuses the exit fail-closed — the
+            // multi-CPU stop-the-world handshake is a documented follow-up;
+            // the caller may retry after the sibling blocks.
+            let mut sibling_running = false;
+            for idx in 0..crate::sched::scheduler::MAX_THREADS {
+                if idx == self_idx {
+                    continue;
+                }
+                let sibling_on_vspace = {
+                    match scheduler::with_tcb_mut(idx, |tcb| {
+                        (tcb.vspace_root, tcb.state)
+                    }) {
+                        Some((vs, _)) if vs == own_vspace => true,
+                        _ => false,
+                    }
+                };
+                if sibling_on_vspace {
+                    if scheduler::delete_thread(idx).is_err() {
+                        sibling_running = true;
+                    }
+                }
+            }
+            if sibling_running {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_PROCESS_EXIT: refused — running sibling on this VSpace"
+                );
+                return u64::MAX;
+            }
+
+            // Record the teardown intent BEFORE destroying anything: a
+            // full pending table refuses with the process fully intact.
+            if !scheduler::record_pending_exit(self_idx, own_vspace) {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_PROCESS_EXIT: refused — pending-exit table full"
+                );
+                return u64::MAX;
+            }
+
+            // CSpace teardown. A TCB-bearing CSpace refuses (the process
+            // must release its TCB caps first — A3 documented contract).
+            if let Err(err) = crate::cap::space::destroy_cspace(own_cspace) {
+                crate::serial_println!("[SYSCALL] SYS_PROCESS_EXIT: cspace destroy: {}", err);
+                return u64::MAX;
+            }
+
+            // Mark dying + block permanently. block_current performs the
+            // context switch here; nothing after it runs in this context.
+            scheduler::with_tcb_mut(self_idx, |tcb| tcb.dying = true);
+            crate::serial_println!("[A3] process exit: thread {} exiting", self_idx);
+            scheduler::block_current(ThreadState::Inactive);
+            // Unreachable in practice: an Inactive thread never resumes.
+            u64::MAX
+        }
         SYS_TCB_DELETE => {
             // RDI = TCB CPtr (bound target)
             let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
