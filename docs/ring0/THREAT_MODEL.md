@@ -184,6 +184,28 @@ literal four-CPU range and not a population-count iteration. Unselected
 logicals never receive payload preparation or IPIs; a missing/inconsistent
 snapshot remains BSP-only before any AP attempt.
 
+## Phase 7 verified boundaries (2026-09-05)
+
+The following boundaries were verified during Phase 7 and are recorded as
+fail-closed evidence. They do not close the gaps listed below.
+
+| Boundary | What was verified | Evidence | Remaining gap |
+|---|---|---|---|
+| A1 VSpace teardown | `destroy_vspace` walks PML4, returns leaf+table pages, telemetry skips active/affinity guards | `kernel/logs/solo-integration/teardown-a1a2.cmd.txt` | PCID/INVPCID, hotplug, general table destruction |
+| A2 CSpace teardown | `destroy_cspace` walks CNode tree, revokes per cap, returns unreferenced objects with exact physical discipline | `kernel/logs/solo-integration/teardown-a1a2.cmd.txt` | arbitrary CSpace nesting stress |
+| A3 process exit | `SYS_PROCESS_EXIT=49` suspends threads, destroys CSpace then VSpace, reaper sweep handles interleaving | `kernel/logs/solo-integration/process-exit-a3.cmd.txt` | none recorded for this bounded path |
+| C1 IPC timeouts | all 15 blocking-IPC sites accept a deadline and wake with typed `SYS_ERR_IPC_TIMEOUT` | `kernel/logs/solo-integration/ipc-timeouts-c1c3.cmd.txt` | priority inheritance (C2) remains design-only |
+| C3 copyout contract | after a committed capability deposit, a failed receiver copyout returns `SYS_ERR_IPC_COPYOUT`; deposited caps remain | `kernel/logs/solo-integration/ipc-timeouts-c1c3.cmd.txt` | sender-context copyout paths still log-and-lose |
+| D1 storage path | real virtio-blk read through fixed DMA window, split-ring, read-only fixed-layout VFS, exact file content match | `kernel/logs/solo-integration/storage-d1.cmd.txt` | write path, multi-sector streaming, separate VFS server deferred to D2+ |
+
+## Known-open gaps (do not claim closed)
+
+- **C2 priority inheritance:** design-only, not ratified or implemented.
+- **AUD-055 context-switch window:** old side marks Ready before `switch_to` saves context; a racing `TCB_DELETE` can free the slot mid-save. Fix belongs to a scheduler-focused step.
+- **AUD-050 zero-permission DMA authorization:** `DmaDomainAuthority::authorize` accepts `DmaPermissions{false,false}`. D1 passes real R|W permissions (3), but the authorization surface is still under-audited.
+- **AUD-047 AMD multi-unit IOTLB flush:** `flush_domain` returns after the first AMD unit; irrelevant to D1 but not fixed.
+- **I.3B multi-AP runtime:** E1 re-review on the R2 baseline returned `HOLD`; multi-AP KVM evidence is host-gated.
+
 ## Limitações, decisões pendentes e atualização
 
 Faltam ownership de device, interrupt remapping, lifecycle vCPU e fault injection. Atualizar antes de cada capability privilegiada, device model ou alteração ABI.

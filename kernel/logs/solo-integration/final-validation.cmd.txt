@@ -1,0 +1,75 @@
+timestamp=2026-09-05T19:29:27+01:00
+runner=devin-solo-integration
+cargo check -p veridian-kernel --target x86_64-unknown-none
+warning: constant `SYS_VIRTIO_ROUNDTRIP_RESULT` is never used
+  --> kernel/src/syscall/abi.rs:62:11
+   |
+62 | pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `veridian-kernel` (bin "veridian-kernel") generated 403 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 26 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.17s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 2`
+default_check_exit=0
+cargo check -p veridian-kernel --target x86_64-unknown-none --features storage-d1
+    | -------- method in this implementation
+...
+415 |     pub fn configure_kernel(&mut self, entry: u64, stack_top: u64, vspace: PhysAddr) {
+    |            ^^^^^^^^^^^^^^^^
+
+For more information about this error, try `rustc --explain E0133`.
+warning: `veridian-kernel` (bin "veridian-kernel") generated 1083 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 46 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 9.57s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 2`
+storage_d1_check_exit=0
+cargo check -p veridian-kernel --target x86_64-unknown-none --features r02b-i3ar2-linearizable
+warning: constant `SYS_VIRTIO_ROUNDTRIP_RESULT` is never used
+  --> kernel/src/syscall/abi.rs:62:11
+   |
+62 | pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `veridian-kernel` (bin "veridian-kernel") generated 350 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 25 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 9.51s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 2`
+r2_check_exit=0
+cargo check -p virtio-blk-driver --target x86_64-unknown-none
+...
+139 |     dma_iova: u64,
+    |     ^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `virtio-blk-driver` (bin "virtio-blk-driver") generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.60s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 2`
+driver_default_check_exit=0
+cargo check -p virtio-blk-driver --target x86_64-unknown-none --features storage-d1
+299 |     fn observed_used_idx(&self) -> u16 {
+    |        ^^^^^^^^^^^^^^^^^
+...
+303 |     fn snapshot_data(&self, output: &mut [u8; 512]) {
+    |        ^^^^^^^^^^^^^
+
+warning: `virtio-blk-driver` (bin "virtio-blk-driver") generated 2 warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.87s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 2`
+driver_storage_d1_check_exit=0
+cargo check -p veridian-vfs-core
+package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os/provider_svc/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os/roottask_exit/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os/Cargo.toml
+warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
+package:   /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os/ipc_timeout/Cargo.toml
+workspace: /mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os/Cargo.toml
+    Checking veridian-vfs-proto v0.1.0 (/mnt/c/Users/leo1l/.gemini/antigravity/scratch/veridian-os/crates/veridian-vfs-core)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.66s
+vfs_core_check_exit=0
+overall_exit=0

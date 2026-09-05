@@ -227,11 +227,26 @@ remaining gaps updated).
          r01a 931/0/19, component 271+453/0, platform adapters 1109/0; default
          identity has zero symbol delta. Evidence:
          kernel/logs/solo-integration/storage-d1.cmd.txt.
-7.6  E1+E2 (I.3B re-review + R0.5 doc)   ← NEXT — same work order
+7.6  E1+E2+F4+F5 (I.3B re-review + R0.5 ABI doc + ADR + threat model) ← DONE 2026-09-05
+         E1: re-review of the I.3B entry gate on the current R2 baseline.
+         Sandbox evidence: R2-profile build exit 0, `r01a-host` 931/0/19,
+         R2 verifier self-tests 16/0, and a TCG fail-safe boot that reaches
+         `[R02BI3AR2] bootstrap clock unavailable error=MissingInvariantTsc; BSP-only before INIT`.
+         Verdict is `HOLD`: R2 is in-tree and the fail-safe is correct, but
+         fresh multi-AP KVM runtime evidence is not available in the sandbox.
+         Evidence: `kernel/logs/solo-integration/e1-r2-baseline-*.cmd.txt`.
+         E2: `docs/ring0/R0_5_COMMON_VIRTUALIZATION_ABI.md` written as
+         design-only, UNRATIFIED, covering `Vm`/`Vcpu`/`GuestMemory`, operation
+         mapping across VMX/SVM, EPTP/NCR3, exit taxonomy, and ratification checklist.
+         F4: `docs/ring0/decisions/ADR-0006-D1-FIXED-LAYOUT-BLOCK-FS.md` records
+         the D1 filesystem decision.
+         F5: `docs/ring0/THREAT_MODEL.md` updated with a dated Phase 7 verified-
+         boundary table and a known-open gap list (C2, AUD-055, AUD-050, AUD-047,
+         I.3B multi-AP runtime).
 7.3  A3  (process exit)
 7.4  C1+C3 (IPC timeouts + copyout policy)
 7.5  D1  (storage end-to-end)
-7.6  E1  (I.3B re-review) + E2 doc
+7.6  E1  (I.3B re-review) + E2 doc + F4 ADR + F5 threat-model refresh
 F    runs continuously, folded into each step's commit where adjacent
 ```
 

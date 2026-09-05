@@ -1,0 +1,21 @@
+timestamp=2026-09-05T19:26:01+01:00
+runner=devin-solo-integration
+features=r02b-i3ar2-linearizable
+CARGO_TARGET_DIR=/tmp/veridian-e1-r2-build
+cargo build -p veridian-kernel --target x86_64-unknown-none --features r02b-i3ar2-linearizable
+  --> kernel/src/syscall/abi.rs:61:11
+   |
+61 | pub const SYS_VIRTIO_BIND: u64 = 47;
+   |           ^^^^^^^^^^^^^^^
+
+warning: constant `SYS_VIRTIO_ROUNDTRIP_RESULT` is never used
+  --> kernel/src/syscall/abi.rs:62:11
+   |
+62 | pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `veridian-kernel` (bin "veridian-kernel") generated 350 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 25 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 18.08s
+warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/leo1l/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
+note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
+exit_status=0
