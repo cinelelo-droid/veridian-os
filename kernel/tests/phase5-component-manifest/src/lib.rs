@@ -32,6 +32,9 @@ pub mod component;
 #[path = "test_support/mod.rs"]
 pub mod test_support;
 
+// S7 (Phase 6): consumer fuzz harness (totality on random inputs).
+pub mod consumer_fuzz;
+
 // ─── Sandbox crate name facades ───
 
 pub mod component_manifest_types {

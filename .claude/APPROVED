@@ -24,3 +24,14 @@ Provenance of prior approvals (kept on record; superseded by this approval):
 - .claude/APPROVED (previous contents, 2026-08-19): "APPROVED — VERIDIANOS PHASE 4" (original, based on false evidence) — superseded by this fresh pass.
 - kernel/logs/phase4/APPROVED-PHASE3-SNAPSHOT.txt: Phase 3 approval preserved verbatim.
 - .claude/APPROVED-I3B (2026-08-11): R0.2B-I.3B logical-topology approval (unchanged).
+
+APPROVED — VERIDIANOS PHASE 6: COMPONENT WIRING (S3–S7, SOLO-INTEGRATION LINE)
+Date: 2026-09-05 (architect-of-record closure pass)
+Reviewer: architect-of-record, review-until-clean loop per step (REVIEW-PHASE6.md)
+Verdict: APPROVED at sandbox fidelity — all sandbox-executable gates green
+(twin validator 13 PASS; boot evidence for the first real component and the
+provider-swap collection; consumer fuzz 4.5M+ iterations totality). Two
+host-gated items remain OPEN with NO waiver: WS4-CANON-1 23/23 (KVM-only)
+and PS1 twin native execution (PowerShell 5.1). Full record:
+kernel/docs/phase6/{LEDGER,MANIFEST,REVIEW}-PHASE6.md and
+kernel/logs/solo-integration/phase6-validator.cmd.txt.

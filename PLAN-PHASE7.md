@@ -156,45 +156,18 @@ remaining gaps updated).
 
 ```
 7.0  A0  (G2 PMM page-ownership)          ← DONE 2026-09-04
-7.1  B   (Phase-6 S3–S7)                  ← IN PROGRESS 2026-09-04
-         S3a+S3b complete; S4 compile/R-14 gates and feature boot complete,
-         with the sha2 codegen blocker resolved by force-soft. S4 corrected:
-         RootTask is the first normal ring-3 component; VMX/SVM stays a
-         separate ring-0 mechanism. ABI 1.0/role + VCMC RootTask designation
-         complete locally; real RootTask ELF/pin/manifest/QEMU boot pending.
-         S5 complete. S6 mediation landed partially at 6f8c05e; security repair and 4/4 host
-         invariants are complete locally, but real manifest provider-swap
-         evidence remains open. S7 pending.
-         UPDATE 2026-09-05 (S4-tail): the real RootTask component boot is
-         DONE — roottask/ crate (freestanding payload, _start @ 0x400000),
-         pinned by SHA-256 in PINNED_COMPONENT_HASHES, manifest.vcmf (VCMC
-         ABI 1.0, root index 0), staged in the ustar initramfs; QEMU boot
-         shows "[CM] booted 1 component(s)", "[RT] alive tid=0x3", and
-         "[RT] retype ok: granted untyped authority live" (SYS_RETYPE from
-         the ADR-0005 minimal-root bootstrap untyped). Review-by-boot found
-         and fixed a REAL latent deadlock: spawn_component held PMM.lock()
-         across map_page (which locks PMM internally for intermediate
-         tables) — self-deadlock, unobservable until pins existed because
-         every manifest boot rejected before spawn. Evidence:
-         kernel/logs/solo-integration/roottask-boot.cmd.txt. NOTE: pin keys
-         and initramfs member names must satisfy the NativeSymbol charset
-         (no dots). Remaining for 7.1: S6 provider-swap evidence and S7.
-         UPDATE 2026-09-05 (S6-close): provider-swap evidence DONE — a
-         second pinned component (provider_svc/, markers [PS]) boots from
-         a two-frame collection: "[CM] booted 2 component(s)" with distinct
-         tids and independent granted-untyped authority. Against the
-         single-component boot (same kernel lineage, only manifest bytes
-         differ), the provider set is a pure function of the manifest
-         (INV-SYM at in-tree fidelity; the Linux driver-domain side is
-         D1). The boot ALSO demonstrated the S3 atomicity gap live
-         (reject-after-spawn leaves frame-0 running) — closed by a new
-         PREFLIGHT phase in consume_collection_and_spawn (validate +
-         pin-verify + resolve every frame BEFORE any spawn; negative boot
-         now rejects with ZERO components). Residual until A1/A2:
-         spawn-time failures mid-loop. Evidence:
-         kernel/logs/solo-integration/provider-swap-boot.cmd.txt.
-         Remaining for 7.1: S7 only.
-7.2  A1+A2 (vspace/cspace teardown)
+7.1  B   (Phase-6 S3–S7)                  ← DONE 2026-09-05 (sandbox fidelity)
+         All steps closed on the solo-integration line: S3a/S3b wiring +
+         collection; S4 gates/boot + S4-corrected (RootTask as the first
+         real ring-3 component, ABI 1.0) + S4-tail (real pinned payload
+         boot); S5 ABI gates; S6 broker mediation + provider-swap boot
+         evidence with the atomicity preflight; S7 consumer fuzz (4.5M+
+         iterations totality, 0 crashes) + twin validators (13 PASS) +
+         closure docs (.claude/APPROVED, PHASE6_VERIFIED, LEDGER/
+         MANIFEST/REVIEW-PHASE6). HOST-GATED OPENS (no waiver, user-side):
+         WS4-CANON-1 23/23 (KVM-only) and PS1 twin native execution
+         (PowerShell 5.1). Full record: kernel/docs/phase6/.
+7.2  A1+A2 (vspace/cspace teardown)       ← NEXT
 7.3  A3  (process exit)
 7.4  C1+C3 (IPC timeouts + copyout policy)
 7.5  D1  (storage end-to-end)

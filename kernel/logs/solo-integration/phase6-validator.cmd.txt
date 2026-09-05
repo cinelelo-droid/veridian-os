@@ -1,0 +1,54 @@
+timestamp=2026-09-05T13:05:00Z
+runner=architect-solo-phase7 (branch solo-integration)
+step=7.1/S7 closure — twin validators + fuzz + gate evidence
+
+consumer_fuzz (new harness, kernel/tests/phase5-component-manifest/src/consumer_fuzz.rs):
+  totality smoke (30s/phase, seeds fixed): consume=4,585,217 iterations,
+  walk_collection=20,608,843, resolve=1,394,487 — ZERO panics.
+  S7 gate bar is >=1M runs or 300s: EXCEEDED on iteration count in 30s.
+  Full budget mode: CONSUMER_FUZZ_FULL=1 (300s or 1M iterations/phase).
+
+twin_validators:
+  tools/validate_phase6.sh (bash) + tools/validate_phase6.ps1 (native
+  PowerShell 5.1, wsl.exe bridging per the phase-5 twin convention).
+  15 checks: 13 sandbox-executable + 2 host-gated BLOCKED (WS4-CANON-1
+  23/23 KVM-only; PS1 twin native execution — PowerShell 5.1 is
+  Windows-only). No waiver claimed: the verdict names the opens.
+
+bash_validator_run (executed natively in this sandbox):
+  command=tools/validate_phase6.sh
+  exit=0
+  output:
+    CHECK-01 PASS: build default profile rc=0
+    CHECK-02 PASS: build component-manifest profile rc=0
+    CHECK-03 PASS: clippy default profile 0 errors
+    CHECK-04 PASS: r01a-host suite green (0 failed)
+    CHECK-05 PASS: phase5 component suite green (lib + integration, 0 failed)
+    CHECK-06 PASS: INV-POSIX / ABI drift / dense-numbering gates green
+    CHECK-07 PASS: broker delivery (INV-SYM) invariants green
+    CHECK-08 PASS: component gates green (R-14, collection, consumer resolution)
+    CHECK-09 PASS: consumer fuzz totality >=1M iterations, 0 crashes
+    CHECK-10 PASS: default identity: zero component symbols in default binary
+    CHECK-11 PASS: S4-tail boot evidence markers present
+    CHECK-12 PASS: S6-close boot evidence markers present
+    CHECK-13 PASS: Cargo.lock carries only the authorized payload additions
+    CHECK-14 BLOCKED: WS4-CANON-1 23/23 (KVM-only; run on KVM host: tools/run-r02bi3ar2-kvm.sh)
+    CHECK-15 BLOCKED: PS1 twin native execution (PowerShell 5.1; run on Windows/WSL host)
+    VERDICT: PHASE 6 VALIDATION PASS (SANDBOX GATES) — HOST-GATED OPEN: WS4-CANON-1-23/23 PS1-TWIN-EXECUTION
+
+validator_review_catch (found by running it — the point of the exercise):
+  the first CHECK-10 implementation inspected the default binary in the
+  SHARED target dir, which CHECK-02's feature build had just overwritten:
+  it read the component-manifest binary and found component symbols
+  (false FAIL). Fixed in BOTH twins: the identity check builds into a
+  dedicated target dir (phase6-validator-identity). Re-run: all green.
+
+ps1_execution:
+  BLOCKED in this sandbox (no PowerShell; 5.1 is Windows-only). Run on the
+  user's Windows/WSL host and cmp against the bash output per the phase-5
+  twin contract. No waiver: recorded as CHECK-15 BLOCKED.
+
+ws4_canon_1:
+  BLOCKED in this sandbox (TCG lacks invtsc; the R2 profile correctly
+  fails safe to BSP-only — see storm-tcg-attempts.cmd.txt). Run the 23/23
+  matrix on the KVM host. No waiver: recorded as CHECK-14 BLOCKED.
