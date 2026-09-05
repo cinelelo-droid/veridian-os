@@ -165,6 +165,20 @@ remaining gaps updated).
          S5 complete. S6 mediation landed partially at 6f8c05e; security repair and 4/4 host
          invariants are complete locally, but real manifest provider-swap
          evidence remains open. S7 pending.
+         UPDATE 2026-09-05 (S4-tail): the real RootTask component boot is
+         DONE — roottask/ crate (freestanding payload, _start @ 0x400000),
+         pinned by SHA-256 in PINNED_COMPONENT_HASHES, manifest.vcmf (VCMC
+         ABI 1.0, root index 0), staged in the ustar initramfs; QEMU boot
+         shows "[CM] booted 1 component(s)", "[RT] alive tid=0x3", and
+         "[RT] retype ok: granted untyped authority live" (SYS_RETYPE from
+         the ADR-0005 minimal-root bootstrap untyped). Review-by-boot found
+         and fixed a REAL latent deadlock: spawn_component held PMM.lock()
+         across map_page (which locks PMM internally for intermediate
+         tables) — self-deadlock, unobservable until pins existed because
+         every manifest boot rejected before spawn. Evidence:
+         kernel/logs/solo-integration/roottask-boot.cmd.txt. NOTE: pin keys
+         and initramfs member names must satisfy the NativeSymbol charset
+         (no dots). Remaining for 7.1: S6 provider-swap evidence and S7.
 7.2  A1+A2 (vspace/cspace teardown)
 7.3  A3  (process exit)
 7.4  C1+C3 (IPC timeouts + copyout policy)

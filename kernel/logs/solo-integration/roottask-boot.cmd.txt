@@ -1,0 +1,63 @@
+timestamp=2026-09-05T10:20:00Z
+runner=architect-solo-phase7 (branch solo-integration)
+step=7.1/S4-tail — first REAL component through the manifest pipeline
+kernel_features=component-manifest
+backend=Hoplite-Modal-sandbox-TCG
+accel=tcg cpu=max machine=q35 mem=256M smp=1 ovmf=4M timeout=240s
+
+payload_build:
+  command=RUSTFLAGS="-C link-arg=-Troottask/roottask.ld -C relocation-model=static" \
+    cargo build --release -p roottask --target x86_64-unknown-none
+  artifact=roottask (9232 bytes, _start=0x400000, PT_LOAD text r-x / rodata r-- / data rw-)
+  sha256=b67b40cc09e10c3d5267782408e7b004081d78cf09b9598d0d029084f7f2a384
+  pin=kernel/src/component/consumer.rs PINNED_COMPONENT_HASHES key "roottask"
+  note=pin key and initramfs member name must satisfy the NativeSymbol charset
+  ([A-Za-z0-9_], no dots) because the entrypoint target IS the tar file name;
+  first boot attempt used "roottask.elf" and was rejected cm-manifest-truncated
+  at the frame parse (InvalidCharacter on '.'), observed live in rt-boot.log.
+
+manifest_and_tar_staging:
+  manifest=kernel/payloads/roottask/manifest.vcmf (218 bytes: VCMC header
+    count=1 abi=1.0 root_index=0, u32 LE offset table, VCMF frame declaring
+    org.veridian.roottask, native_symbol target "roottask")
+  tar=ustar rebuild of esp initramfs members (registry.elf llm_agent.elf
+    vision_agent.elf dummy.safetensors) + roottask + manifest.vcmf,
+    --format=ustar (magic "ustar\0" at 257 verified by od)
+  cmd=tar --format=ustar -cf initramfs-rt.tar registry.elf llm_agent.elf \
+    vision_agent.elf dummy.safetensors roottask manifest.vcmf
+
+kernel_build:
+  command=cargo build -p veridian-kernel --target x86_64-unknown-none \
+    --features component-manifest
+  objcopy=llvm-objcopy -O binary -> esp/EFI/veridian/kernel.bin
+
+boot_evidence (rt-boot4.log, TCG, 240s):
+  [CM] booted 1 component(s)                                         [line 105]
+  [RT] alive tid=0x3                                                 [line 110]
+  [RT] retype ok: granted untyped authority live                     [line 111]
+  interpretation=the manifest collection was walked (VCMC/ABI 1.0/root
+  index 0), the V3 frame passed the sealed parser + semantic validation,
+  the ELF was resolved from the initramfs by entrypoint symbol, its
+  SHA-256 verified against the pinned allowlist (constant time), the
+  component was spawned with a fresh VSpace + ADR-0005 MINIMAL CSpace
+  root + kernel-provisioned stack, and it RAN ring-3: liveness via
+  SYS_PRINT/SYS_THREAD_ID, and granted authority via SYS_RETYPE carving
+  one 4K frame from the bootstrap untyped (slot 1) into slot 2.
+
+fail_closed_evidence (same session, earlier boots):
+  rt-boot.log   (broken symbol charset)  -> "[CM] rejected reason=cm-manifest-truncated" [line 99]
+  s4-feat-boot.log (no manifest in tar)  -> "[CM] rejected reason=cm-manifest-missing"   [line 100]
+
+real_defect_found_and_fixed (review-by-boot):
+  spawn_component held PMM.lock() across vmm.map_page; map_page allocates
+  intermediate tables via alloc_zeroed_table -> PMM.lock() -> self-deadlock
+  on the spin mutex (boot hung indefinitely right after "[VMM] Created new
+  VSpace"). Latent since S3a: the pin table was empty, so no manifest boot
+  ever reached the spawn. Fix: allocate all stack frames under the PMM
+  lock, drop it, then map. Verified by the successful boot above.
+
+gates:
+  cargo check default EXIT:0; cargo check component-manifest EXIT:0
+  r01a-host 931/0/19; phase5-component-manifest 268/0 + 453/0
+  default identity gate: 6 differing bytes vs G2 baseline (build-id only),
+  same size 6745608 — zero new default symbols

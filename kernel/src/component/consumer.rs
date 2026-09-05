@@ -337,9 +337,22 @@ pub fn consume(manifest: EmbeddedManifest) -> Result<BootSet, ManifestError> {
 
 /// S3 integrity allowlist: component entrypoint name → expected SHA-256 of
 /// its ELF slice. The manifest alone never introduces executable identity;
-/// a component that is not pinned here is rejected fail-closed. Populated
-/// as real components are declared (S4+).
-pub static PINNED_COMPONENT_HASHES: &[(&str, [u8; 32])] = &[];
+/// a component that is not pinned here is rejected fail-closed.
+///
+/// `roottask` — the first REAL component (S4-tail evidence, 2026-09-05):
+/// freestanding RootTask payload (roottask/ crate) that proves liveness
+/// (SYS_PRINT/SYS_THREAD_ID) and granted authority (SYS_RETYPE from the
+/// ADR-0005 minimal-root bootstrap untyped). Key = the initramfs member
+/// name, which must satisfy the NativeSymbol charset ([A-Za-z0-9_], no
+/// dots) because the entrypoint target IS the tar file name.
+pub static PINNED_COMPONENT_HASHES: &[(&str, [u8; 32])] = &[(
+    "roottask",
+    [
+        0xb6, 0x7b, 0x40, 0xcc, 0x09, 0xe1, 0x0c, 0x3d, 0x52, 0x67, 0x78, 0x24, 0x08, 0xe7,
+        0xb0, 0x04, 0x08, 0x1d, 0x78, 0xcf, 0x09, 0xb9, 0x59, 0x8d, 0x0d, 0x02, 0x90, 0x84,
+        0xf7, 0xf2, 0xa3, 0x84,
+    ],
+)];
 
 /// S3 §4.2 4a + 4b + 3b: resolve the component's ELF slice from the
 /// initramfs and verify it against the pinned expected hash (constant
@@ -419,18 +432,29 @@ mod spawn {
 
         // Kernel-owned stack pages at the component stack top (same shape
         // as the loader's provisioned stacks; reclaimed by VSpace teardown).
+        // Lock discipline: allocate ALL frames under the PMM lock, drop it,
+        // then map — map_page allocates intermediate tables through the PMM
+        // internally (alloc_zeroed_table), so holding PMM across the
+        // mapping loop self-deadlocks the spin mutex on this CPU.
         let stack_start = STACK_TOP - STACK_PAGES * 4096;
+        let mut stack_frames = [crate::mm::address::PhysAddr::ZERO; STACK_PAGES as usize];
+        {
+            let mut pmm = crate::mm::pmm::PMM.lock();
+            for p in 0..STACK_PAGES as usize {
+                stack_frames[p] = pmm
+                    .allocate(0)
+                    .ok_or(ManifestError::InternalInvariant)?;
+            }
+        }
         {
             let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(vspace);
-            let mut pmm = crate::mm::pmm::PMM.lock();
-            for p in 0..STACK_PAGES {
-                let frame = pmm.allocate(0).ok_or(ManifestError::InternalInvariant)?;
-                let va = crate::mm::address::VirtAddr::new(stack_start + p * 4096);
+            for p in 0..STACK_PAGES as usize {
+                let va = crate::mm::address::VirtAddr::new(stack_start + (p as u64) * 4096);
                 let flags = crate::mm::vmm::PageFlags::PRESENT
                     | crate::mm::vmm::PageFlags::USER
                     | crate::mm::vmm::PageFlags::WRITABLE
                     | crate::mm::vmm::PageFlags::NO_EXECUTE;
-                vmm.map_page(va, frame, flags)
+                vmm.map_page(va, stack_frames[p], flags)
                     .map_err(|_| ManifestError::InternalInvariant)?;
             }
         }
