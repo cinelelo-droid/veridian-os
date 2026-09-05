@@ -23,6 +23,9 @@ use veridian_shared::g3_contract;
 /// (single-device G3 contract). Syscall SETUP_QUEUE flips it on success.
 pub static TRANSLATION_LOGGED: core::sync::atomic::AtomicBool =
     core::sync::atomic::AtomicBool::new(false);
+#[cfg(feature = "storage-d1")]
+pub static D1_FAULT_LOGGED: core::sync::atomic::AtomicBool =
+    core::sync::atomic::AtomicBool::new(false);
 
 #[cfg(all(feature = "pci-program", feature = "iommu-program"))]
 pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
@@ -46,6 +49,14 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
         crate::serial_println!("[PHASE4] virtio-pci device not present: SKIP");
         return;
     };
+
+    #[cfg(feature = "storage-d1")]
+    crate::serial_println!(
+        "[D1] blk device found bdf={:?} vendor={:04x} device={:04x}",
+        dev.bdf,
+        dev.vendor_id,
+        dev.device_id
+    );
 
     let Some(entry_cfg) = ecam::mcfg_entry_for_bus(mcfg_entries, dev.bdf.bus) else {
         crate::serial_println!("[PHASE4] virtio transport FAIL reason=ecam-entry-absent");
@@ -272,6 +283,8 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
     let _ = common_cap;
 
     crate::serial_println!("[PHASE4] broker provisioned virtio-blk");
+    #[cfg(feature = "storage-d1")]
+    crate::serial_println!("[D1] broker grant complete handle={}", handle);
 }
 
 /// G3: resolve a BAR base from the *live* config dump (same authoritative

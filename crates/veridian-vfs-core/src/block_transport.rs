@@ -1,0 +1,834 @@
+//! Read-only VFS transport backed by a fixed-layout D1 block image.
+//!
+//! The caller supplies the sector reader, so this module remains `no_std` and
+//! does not depend on a particular disk driver. Sector zero contains the D1
+//! superblock and up to [`D1_MAX_ENTRIES`] flat, regular-file entries.
+
+use crate::error::{VfsError, VfsResult};
+use crate::ipc::{
+    AcknowledgeHandleClaimRequest, AcknowledgeHandleClaimResponse, AcknowledgeHandleMoveRequest,
+    AcknowledgeHandleMoveResponse, CancelHandleRequest, CancelHandleResponse, ClaimHandleRequest,
+    ClaimHandleResponse, CloseRequest, CloseResponse, CreateRequest, CreateResponse, MkdirRequest,
+    MkdirResponse, ObserveHandleMoveRequest, ObserveHandleMoveResponse, OfferHandleRequest,
+    OfferHandleResponse, OpenRequest, OpenResponse, ReadDirRequest, ReadDirResponse, ReadRequest,
+    ReadResponse, RenameRequest, RenameResponse, RmdirRequest, RmdirResponse, SeekRequest,
+    SeekResponse, StatRequest, StatResponse, UnlinkRequest, UnlinkResponse, VfsDirEntry, VfsOpcode,
+    VfsReplyHeader, WriteRequest, WriteResponse, VFS_DIRENT_NAME_MAX,
+};
+use crate::mock_transport::VfsTransport;
+use crate::types::{FileMode, FileStat, FileType, ProcessId, SeekWhence, VfsHandle};
+
+/// Size of every sector in a D1 filesystem image.
+pub const D1_SECTOR_SIZE: usize = 512;
+/// Maximum number of files represented by the D1 superblock.
+pub const D1_MAX_ENTRIES: usize = 6;
+/// Maximum number of simultaneously open D1 files.
+pub const D1_MAX_OPEN_HANDLES: usize = 16;
+
+const D1_MAGIC: &[u8; 8] = b"VRD1FS\0\0";
+const D1_NAME_LEN: usize = 64;
+const D1_ENTRY_SIZE: usize = 80;
+const D1_ENTRIES_OFFSET: usize = 16;
+
+#[derive(Clone, Copy)]
+struct D1Entry {
+    name: [u8; D1_NAME_LEN],
+    name_len: u8,
+    lba_start: u64,
+    byte_len: u64,
+}
+
+const EMPTY_ENTRY: D1Entry = D1Entry {
+    name: [0; D1_NAME_LEN],
+    name_len: 0,
+    lba_start: 0,
+    byte_len: 0,
+};
+
+#[derive(Clone, Copy)]
+struct OpenFile {
+    handle: VfsHandle,
+    owner: ProcessId,
+    entry: u8,
+    offset: u64,
+}
+
+/// A `no_std`, read-only [`VfsTransport`] over a caller-provided sector reader.
+///
+/// The reader receives an LBA and a writable 512-byte sector and returns a VFS
+/// error on failure. Construction reads and validates sector zero immediately.
+pub struct BlockVfsTransport<F>
+where
+    F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+{
+    read_sector: F,
+    entries: [D1Entry; D1_MAX_ENTRIES],
+    entry_count: usize,
+    handles: [Option<OpenFile>; D1_MAX_OPEN_HANDLES],
+    next_handle: u64,
+}
+
+impl<F> BlockVfsTransport<F>
+where
+    F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+{
+    /// Read and validate the D1 superblock, retaining `read_sector` for reads.
+    pub fn new(mut read_sector: F) -> VfsResult<Self> {
+        let mut sector = [0u8; D1_SECTOR_SIZE];
+        read_sector(0, &mut sector)?;
+
+        if &sector[0..8] != D1_MAGIC || sector[12..16] != [0; 4] {
+            return Err(VfsError::InvalidInput);
+        }
+        let entry_count = u32::from_le_bytes(sector[8..12].try_into().unwrap()) as usize;
+        if entry_count > D1_MAX_ENTRIES {
+            return Err(VfsError::InvalidInput);
+        }
+
+        let mut entries = [EMPTY_ENTRY; D1_MAX_ENTRIES];
+        for index in 0..entry_count {
+            let base = D1_ENTRIES_OFFSET + index * D1_ENTRY_SIZE;
+            let raw_name = &sector[base..base + D1_NAME_LEN];
+            let name_len = raw_name.iter().position(|&byte| byte == 0).unwrap_or(D1_NAME_LEN);
+            if name_len == 0
+                || raw_name[..name_len]
+                    .iter()
+                    .any(|&byte| !byte.is_ascii() || byte == b'/')
+                || raw_name[name_len..].iter().any(|&byte| byte != 0)
+            {
+                return Err(VfsError::InvalidInput);
+            }
+            if entries[..index]
+                .iter()
+                .any(|entry| entry.name_len as usize == name_len && entry.name[..name_len] == raw_name[..name_len])
+            {
+                return Err(VfsError::InvalidInput);
+            }
+
+            let lba_start = u64::from_le_bytes(
+                sector[base + D1_NAME_LEN..base + D1_NAME_LEN + 8]
+                    .try_into()
+                    .unwrap(),
+            );
+            let byte_len = u64::from_le_bytes(
+                sector[base + D1_NAME_LEN + 8..base + D1_ENTRY_SIZE]
+                    .try_into()
+                    .unwrap(),
+            );
+            let sector_count = byte_len
+                .checked_add((D1_SECTOR_SIZE - 1) as u64)
+                .ok_or(VfsError::InvalidInput)?
+                / D1_SECTOR_SIZE as u64;
+            let lba_end = lba_start
+                .checked_add(sector_count)
+                .ok_or(VfsError::InvalidInput)?;
+            if lba_start == 0 {
+                return Err(VfsError::InvalidInput);
+            }
+            for previous in &entries[..index] {
+                let previous_sectors = previous
+                    .byte_len
+                    .checked_add((D1_SECTOR_SIZE - 1) as u64)
+                    .ok_or(VfsError::InvalidInput)?
+                    / D1_SECTOR_SIZE as u64;
+                let previous_end = previous
+                    .lba_start
+                    .checked_add(previous_sectors)
+                    .ok_or(VfsError::InvalidInput)?;
+                if sector_count != 0
+                    && previous_sectors != 0
+                    && lba_start < previous_end
+                    && previous.lba_start < lba_end
+                {
+                    return Err(VfsError::InvalidInput);
+                }
+            }
+
+            entries[index].name.copy_from_slice(raw_name);
+            entries[index].name_len = name_len as u8;
+            entries[index].lba_start = lba_start;
+            entries[index].byte_len = byte_len;
+        }
+        let unused_offset = D1_ENTRIES_OFFSET + entry_count * D1_ENTRY_SIZE;
+        if sector[unused_offset..].iter().any(|&byte| byte != 0) {
+            return Err(VfsError::InvalidInput);
+        }
+
+        Ok(Self {
+            read_sector,
+            entries,
+            entry_count,
+            handles: [None; D1_MAX_OPEN_HANDLES],
+            next_handle: 1,
+        })
+    }
+
+    fn handle_index(&self, handle: VfsHandle, owner: ProcessId) -> Option<usize> {
+        self.handles.iter().position(|slot| {
+            slot.is_some_and(|open| open.handle == handle && open.owner == owner)
+        })
+    }
+
+    fn error_header(
+        opcode: VfsOpcode,
+        request_id: u64,
+        pid: ProcessId,
+        error: VfsError,
+    ) -> VfsReplyHeader {
+        VfsReplyHeader::err(opcode, request_id, pid, error)
+    }
+
+    fn unsupported_header(opcode: VfsOpcode, request_id: u64, pid: ProcessId) -> VfsReplyHeader {
+        Self::error_header(opcode, request_id, pid, VfsError::Unsupported)
+    }
+
+    fn readonly_header(opcode: VfsOpcode, request_id: u64, pid: ProcessId) -> VfsReplyHeader {
+        Self::error_header(opcode, request_id, pid, VfsError::ReadOnly)
+    }
+}
+
+impl<F> VfsTransport for BlockVfsTransport<F>
+where
+    F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+{
+    fn send_open(&mut self, req: &OpenRequest) -> OpenResponse {
+        let fail = |error| OpenResponse {
+            header: Self::error_header(
+                VfsOpcode::Open,
+                req.header.request_id,
+                req.header.pid,
+                error,
+            ),
+            handle: VfsHandle::INVALID,
+        };
+
+        if req.flags.can_write()
+            || req.flags.is_create()
+            || req.flags.is_truncate()
+            || req.flags.is_append()
+        {
+            return fail(VfsError::ReadOnly);
+        }
+        if req.flags.is_directory() {
+            return fail(VfsError::NotDirectory);
+        }
+        if req.path.validate().is_err() || !req.path.is_valid() {
+            return fail(VfsError::InvalidPath);
+        }
+
+        let path_len = req.path.len as usize;
+        if path_len > D1_NAME_LEN + 1 {
+            return fail(VfsError::NotFound);
+        }
+        // PathRef explicitly names memory in the caller address space. This
+        // transport runs in that address space and only dereferences after the
+        // null, length, and integer-width checks above.
+        let path = unsafe { core::slice::from_raw_parts(req.path.ptr as *const u8, path_len) };
+        let name = path.strip_prefix(b"/").unwrap_or(path);
+        if name.is_empty() || name.len() > D1_NAME_LEN {
+            return fail(VfsError::NotFound);
+        }
+        let entry_index = match self.entries[..self.entry_count].iter().position(|entry| {
+            entry.name_len as usize == name.len() && entry.name[..name.len()] == *name
+        }) {
+            Some(index) => index,
+            None => return fail(VfsError::NotFound),
+        };
+        let slot = match self.handles.iter().position(Option::is_none) {
+            Some(slot) => slot,
+            None => return fail(VfsError::TooManyOpenFiles),
+        };
+        let raw_handle = self.next_handle;
+        self.next_handle = match self.next_handle.checked_add(1) {
+            Some(next) => next,
+            None => return fail(VfsError::InternalError),
+        };
+        let handle = VfsHandle::new(raw_handle);
+        self.handles[slot] = Some(OpenFile {
+            handle,
+            owner: req.header.pid,
+            entry: entry_index as u8,
+            offset: 0,
+        });
+
+        OpenResponse {
+            header: VfsReplyHeader::ok(
+                VfsOpcode::Open,
+                req.header.request_id,
+                req.header.pid,
+                OpenResponse::payload_size(),
+            ),
+            handle,
+        }
+    }
+
+    fn send_close(&mut self, req: &CloseRequest) -> CloseResponse {
+        let header = match self.handle_index(req.handle, req.header.pid) {
+            Some(index) => {
+                self.handles[index] = None;
+                VfsReplyHeader::ok(
+                    VfsOpcode::Close,
+                    req.header.request_id,
+                    req.header.pid,
+                    CloseResponse::payload_size(),
+                )
+            }
+            None => Self::error_header(
+                VfsOpcode::Close,
+                req.header.request_id,
+                req.header.pid,
+                VfsError::BadHandle,
+            ),
+        };
+        CloseResponse { header }
+    }
+
+    fn send_read(&mut self, req: &ReadRequest) -> ReadResponse {
+        let fail = |error| ReadResponse {
+            header: Self::error_header(
+                VfsOpcode::Read,
+                req.header.request_id,
+                req.header.pid,
+                error,
+            ),
+            bytes: 0,
+        };
+        if req.buf.validate().is_err() || !req.buf.is_valid() {
+            return fail(VfsError::InvalidBuffer);
+        }
+        let handle_index = match self.handle_index(req.handle, req.header.pid) {
+            Some(index) => index,
+            None => return fail(VfsError::BadHandle),
+        };
+        let open = self.handles[handle_index].unwrap();
+        let entry = self.entries[open.entry as usize];
+        let available = entry.byte_len.saturating_sub(open.offset);
+        let count = core::cmp::min(available, u64::from(req.buf.len)) as usize;
+        if count == 0 {
+            return ReadResponse {
+                header: VfsReplyHeader::ok(
+                    VfsOpcode::Read,
+                    req.header.request_id,
+                    req.header.pid,
+                    ReadResponse::payload_size(),
+                ),
+                bytes: 0,
+            };
+        }
+
+        let destination = unsafe {
+            core::slice::from_raw_parts_mut(req.buf.ptr as *mut u8, count)
+        };
+        let mut copied = 0usize;
+        let mut sector = [0u8; D1_SECTOR_SIZE];
+        while copied < count {
+            let file_offset = open.offset + copied as u64;
+            let sector_delta = file_offset / D1_SECTOR_SIZE as u64;
+            let lba = match entry.lba_start.checked_add(sector_delta) {
+                Some(lba) => lba,
+                None => return fail(VfsError::IoError),
+            };
+            if let Err(error) = (self.read_sector)(lba, &mut sector) {
+                return fail(error);
+            }
+            let within_sector = (file_offset % D1_SECTOR_SIZE as u64) as usize;
+            let chunk = core::cmp::min(count - copied, D1_SECTOR_SIZE - within_sector);
+            destination[copied..copied + chunk]
+                .copy_from_slice(&sector[within_sector..within_sector + chunk]);
+            copied += chunk;
+        }
+        self.handles[handle_index].as_mut().unwrap().offset += copied as u64;
+
+        ReadResponse {
+            header: VfsReplyHeader::ok(
+                VfsOpcode::Read,
+                req.header.request_id,
+                req.header.pid,
+                ReadResponse::payload_size(),
+            ),
+            bytes: copied as u64,
+        }
+    }
+
+    fn send_write(&mut self, req: &WriteRequest) -> WriteResponse {
+        WriteResponse {
+            header: Self::readonly_header(
+                VfsOpcode::Write,
+                req.header.request_id,
+                req.header.pid,
+            ),
+            bytes: 0,
+        }
+    }
+
+    fn send_seek(&mut self, req: &SeekRequest) -> SeekResponse {
+        let fail = |error, offset| SeekResponse {
+            header: Self::error_header(
+                VfsOpcode::Seek,
+                req.header.request_id,
+                req.header.pid,
+                error,
+            ),
+            offset,
+        };
+        let index = match self.handle_index(req.handle, req.header.pid) {
+            Some(index) => index,
+            None => return fail(VfsError::BadHandle, 0),
+        };
+        let open = self.handles[index].unwrap();
+        let entry = self.entries[open.entry as usize];
+        let base = match req.whence {
+            SeekWhence::Set => 0i128,
+            SeekWhence::Cur => open.offset as i128,
+            SeekWhence::End => entry.byte_len as i128,
+        };
+        let new_offset = base + req.offset as i128;
+        if new_offset < 0 || new_offset > i64::MAX as i128 {
+            return fail(VfsError::InvalidInput, open.offset.min(i64::MAX as u64) as i64);
+        }
+        self.handles[index].as_mut().unwrap().offset = new_offset as u64;
+        SeekResponse {
+            header: VfsReplyHeader::ok(
+                VfsOpcode::Seek,
+                req.header.request_id,
+                req.header.pid,
+                SeekResponse::payload_size(),
+            ),
+            offset: new_offset as i64,
+        }
+    }
+
+    fn send_stat(&mut self, req: &StatRequest) -> StatResponse {
+        let index = match self.handle_index(req.handle, req.header.pid) {
+            Some(index) => index,
+            None => {
+                return StatResponse {
+                    header: Self::error_header(
+                        VfsOpcode::Stat,
+                        req.header.request_id,
+                        req.header.pid,
+                        VfsError::BadHandle,
+                    ),
+                    stat: FileStat::new(FileType::Unknown, 0, FileMode::empty(), 0),
+                }
+            }
+        };
+        let open = self.handles[index].unwrap();
+        let entry = self.entries[open.entry as usize];
+        StatResponse {
+            header: VfsReplyHeader::ok(
+                VfsOpcode::Stat,
+                req.header.request_id,
+                req.header.pid,
+                StatResponse::payload_size(),
+            ),
+            stat: FileStat::new(
+                FileType::File,
+                entry.byte_len,
+                FileMode::new_regular(0o444),
+                1,
+            ),
+        }
+    }
+
+    fn send_readdir(&mut self, req: &ReadDirRequest) -> ReadDirResponse {
+        ReadDirResponse {
+            header: Self::unsupported_header(
+                VfsOpcode::ReadDir,
+                req.header.request_id,
+                req.header.pid,
+            ),
+            entry: VfsDirEntry {
+                file_type: FileType::Unknown,
+                name_len: 0,
+                reserved: 0,
+                size: 0,
+                name: [0; VFS_DIRENT_NAME_MAX],
+            },
+            has_entry: 0,
+            end_of_dir: 0,
+            reserved: 0,
+        }
+    }
+
+    fn send_create(&mut self, req: &CreateRequest) -> CreateResponse {
+        CreateResponse {
+            header: Self::readonly_header(
+                VfsOpcode::Create,
+                req.header.request_id,
+                req.header.pid,
+            ),
+            handle: VfsHandle::INVALID,
+        }
+    }
+
+    fn send_mkdir(&mut self, req: &MkdirRequest) -> MkdirResponse {
+        MkdirResponse {
+            header: Self::readonly_header(
+                VfsOpcode::Mkdir,
+                req.header.request_id,
+                req.header.pid,
+            ),
+        }
+    }
+
+    fn send_unlink(&mut self, req: &UnlinkRequest) -> UnlinkResponse {
+        UnlinkResponse {
+            header: Self::readonly_header(
+                VfsOpcode::Unlink,
+                req.header.request_id,
+                req.header.pid,
+            ),
+        }
+    }
+
+    fn send_rmdir(&mut self, req: &RmdirRequest) -> RmdirResponse {
+        RmdirResponse {
+            header: Self::readonly_header(
+                VfsOpcode::Rmdir,
+                req.header.request_id,
+                req.header.pid,
+            ),
+        }
+    }
+
+    fn send_rename(&mut self, req: &RenameRequest) -> RenameResponse {
+        RenameResponse {
+            header: Self::readonly_header(
+                VfsOpcode::Rename,
+                req.header.request_id,
+                req.header.pid,
+            ),
+        }
+    }
+
+    fn send_offer_handle(&mut self, req: &OfferHandleRequest) -> OfferHandleResponse {
+        OfferHandleResponse {
+            header: Self::unsupported_header(
+                VfsOpcode::OfferHandle,
+                req.header.request_id,
+                req.header.pid,
+            ),
+            delivery_id: 0,
+        }
+    }
+
+    fn send_claim_handle(&mut self, req: &ClaimHandleRequest) -> ClaimHandleResponse {
+        ClaimHandleResponse {
+            header: Self::unsupported_header(
+                VfsOpcode::ClaimHandle,
+                req.header.request_id,
+                req.header.pid,
+            ),
+            handle: VfsHandle::INVALID,
+            flags: 0,
+            granted_rights: 0,
+            mode: 0,
+            reserved: [0; 6],
+        }
+    }
+
+    fn send_cancel_handle(&mut self, req: &CancelHandleRequest) -> CancelHandleResponse {
+        CancelHandleResponse {
+            header: Self::unsupported_header(
+                VfsOpcode::CancelHandle,
+                req.header.request_id,
+                req.header.pid,
+            ),
+        }
+    }
+
+    fn send_observe_handle_move(
+        &mut self,
+        req: &ObserveHandleMoveRequest,
+    ) -> ObserveHandleMoveResponse {
+        ObserveHandleMoveResponse {
+            header: Self::unsupported_header(
+                VfsOpcode::ObserveHandleMove,
+                req.header.request_id,
+                req.header.pid,
+            ),
+            delivery_id: req.delivery_id,
+            source_handle: req.source_handle,
+            status: 0,
+            reserved0: 0,
+            reserved1: 0,
+        }
+    }
+
+    fn send_acknowledge_handle_move(
+        &mut self,
+        req: &AcknowledgeHandleMoveRequest,
+    ) -> AcknowledgeHandleMoveResponse {
+        AcknowledgeHandleMoveResponse {
+            header: Self::unsupported_header(
+                VfsOpcode::AcknowledgeHandleMove,
+                req.header.request_id,
+                req.header.pid,
+            ),
+        }
+    }
+
+    fn send_acknowledge_handle_claim(
+        &mut self,
+        req: &AcknowledgeHandleClaimRequest,
+    ) -> AcknowledgeHandleClaimResponse {
+        AcknowledgeHandleClaimResponse {
+            header: Self::unsupported_header(
+                VfsOpcode::AcknowledgeHandleClaim,
+                req.header.request_id,
+                req.header.pid,
+            ),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    extern crate std;
+
+    use super::*;
+    use crate::ipc::{VfsMessageHeader, VfsReplyHeader};
+    use crate::types::{BufferRef, FileMode, OpenFlags, PathRef};
+    use std::vec;
+    use std::vec::Vec;
+
+    const PID: ProcessId = ProcessId::new(7);
+
+    fn image(files: &[(&[u8], u64, &[u8])]) -> Vec<[u8; D1_SECTOR_SIZE]> {
+        let max_sector = files
+            .iter()
+            .map(|(_, lba, data)| *lba as usize + data.len().div_ceil(D1_SECTOR_SIZE))
+            .max()
+            .unwrap_or(0);
+        let mut sectors = vec![[0u8; D1_SECTOR_SIZE]; core::cmp::max(1, max_sector)];
+        sectors[0][0..8].copy_from_slice(D1_MAGIC);
+        sectors[0][8..12].copy_from_slice(&(files.len() as u32).to_le_bytes());
+        for (index, (name, lba, data)) in files.iter().enumerate() {
+            let base = D1_ENTRIES_OFFSET + index * D1_ENTRY_SIZE;
+            sectors[0][base..base + name.len()].copy_from_slice(name);
+            sectors[0][base + 64..base + 72].copy_from_slice(&lba.to_le_bytes());
+            sectors[0][base + 72..base + 80]
+                .copy_from_slice(&(data.len() as u64).to_le_bytes());
+            for (offset, byte) in data.iter().copied().enumerate() {
+                sectors[*lba as usize + offset / D1_SECTOR_SIZE][offset % D1_SECTOR_SIZE] = byte;
+            }
+        }
+        sectors
+    }
+
+    fn transport(
+        sectors: Vec<[u8; D1_SECTOR_SIZE]>,
+    ) -> BlockVfsTransport<impl FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>> {
+        BlockVfsTransport::new(move |lba, output| {
+            let source = sectors.get(lba as usize).ok_or(VfsError::IoError)?;
+            output.copy_from_slice(source);
+            Ok(())
+        })
+        .unwrap()
+    }
+
+    fn open<F>(transport: &mut BlockVfsTransport<F>, path: &[u8]) -> OpenResponse
+    where
+        F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+    {
+        transport.send_open(&OpenRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Open, 1, PID, OpenRequest::payload_size()),
+            path: PathRef::new(path.as_ptr() as u64, path.len() as u32),
+            flags: OpenFlags::RDONLY,
+            mode: FileMode::empty(),
+            _pad: [0; 2],
+        })
+    }
+
+    fn read<F>(
+        transport: &mut BlockVfsTransport<F>,
+        handle: VfsHandle,
+        output: &mut [u8],
+    ) -> ReadResponse
+    where
+        F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+    {
+        transport.send_read(&ReadRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Read, 2, PID, ReadRequest::payload_size()),
+            handle,
+            buf: BufferRef::new(output.as_mut_ptr() as u64, output.len() as u32),
+        })
+    }
+
+    fn error(header: VfsReplyHeader) -> Option<VfsError> {
+        VfsError::from_result_code(header.result)
+    }
+
+    #[test]
+    fn opens_with_optional_slash_and_reads_exact_content() {
+        let mut transport = transport(image(&[(b"hello.txt", 1, b"D1 filesystem") ]));
+        let first = open(&mut transport, b"hello.txt");
+        let second = open(&mut transport, b"/hello.txt");
+        assert!(first.header.result.is_ok());
+        assert!(second.header.result.is_ok());
+
+        let mut output = [0u8; 13];
+        let response = read(&mut transport, first.handle, &mut output);
+        assert_eq!(response.bytes, 13);
+        assert_eq!(&output, b"D1 filesystem");
+    }
+
+    #[test]
+    fn missing_file_is_not_found_and_write_open_is_read_only() {
+        let mut transport = transport(image(&[(b"present", 1, b"x")]));
+        assert_eq!(error(open(&mut transport, b"missing").header), Some(VfsError::NotFound));
+
+        let path = b"present";
+        let response = transport.send_open(&OpenRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Open, 1, PID, OpenRequest::payload_size()),
+            path: PathRef::new(path.as_ptr() as u64, path.len() as u32),
+            flags: OpenFlags::RDWR,
+            mode: FileMode::empty(),
+            _pad: [0; 2],
+        });
+        assert_eq!(error(response.header), Some(VfsError::ReadOnly));
+    }
+
+    #[test]
+    fn rejects_missing_and_malformed_superblocks() {
+        let missing = BlockVfsTransport::new(|_, _: &mut [u8; D1_SECTOR_SIZE]| {
+            Err(VfsError::IoError)
+        });
+        assert!(matches!(missing, Err(VfsError::IoError)));
+
+        let mut bad_magic = [[0u8; D1_SECTOR_SIZE]; 1];
+        bad_magic[0][8..12].copy_from_slice(&1u32.to_le_bytes());
+        let malformed = BlockVfsTransport::new(move |_, output| {
+            output.copy_from_slice(&bad_magic[0]);
+            Ok(())
+        });
+        assert!(matches!(malformed, Err(VfsError::InvalidInput)));
+
+        let mut too_many = [[0u8; D1_SECTOR_SIZE]; 1];
+        too_many[0][0..8].copy_from_slice(D1_MAGIC);
+        too_many[0][8..12].copy_from_slice(&7u32.to_le_bytes());
+        let malformed = BlockVfsTransport::new(move |_, output| {
+            output.copy_from_slice(&too_many[0]);
+            Ok(())
+        });
+        assert!(matches!(malformed, Err(VfsError::InvalidInput)));
+    }
+
+    #[test]
+    fn rejects_nonzero_reserved_and_malformed_names() {
+        let mut reserved = image(&[]);
+        reserved[0][12] = 1;
+        assert!(matches!(
+            BlockVfsTransport::new(move |_, output| {
+                output.copy_from_slice(&reserved[0]);
+                Ok(())
+            }),
+            Err(VfsError::InvalidInput)
+        ));
+
+        let mut bad_name = image(&[(b"ok", 1, b"")]);
+        let base = D1_ENTRIES_OFFSET;
+        bad_name[0][base + 2] = 0;
+        bad_name[0][base + 3] = b'x';
+        assert!(matches!(
+            BlockVfsTransport::new(move |_, output| {
+                output.copy_from_slice(&bad_name[0]);
+                Ok(())
+            }),
+            Err(VfsError::InvalidInput)
+        ));
+    }
+
+    #[test]
+    fn eof_and_file_offsets_are_observed() {
+        let mut transport = transport(image(&[(b"small", 1, b"abcdef")]));
+        let handle = open(&mut transport, b"small").handle;
+        let mut first = [0u8; 4];
+        assert_eq!(read(&mut transport, handle, &mut first).bytes, 4);
+        assert_eq!(&first, b"abcd");
+
+        let mut second = [0u8; 4];
+        assert_eq!(read(&mut transport, handle, &mut second).bytes, 2);
+        assert_eq!(&second[..2], b"ef");
+        assert_eq!(read(&mut transport, handle, &mut second).bytes, 0);
+    }
+
+    #[test]
+    fn reads_across_sector_boundaries() {
+        let data: Vec<u8> = (0..700).map(|index| (index % 251) as u8).collect();
+        let mut transport = transport(image(&[(b"large", 3, &data)]));
+        let handle = open(&mut transport, b"large").handle;
+        let seek = transport.send_seek(&SeekRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Seek, 3, PID, SeekRequest::payload_size()),
+            handle,
+            offset: 500,
+            whence: SeekWhence::Set,
+            _pad: [0; 7],
+        });
+        assert_eq!(seek.offset, 500);
+
+        let mut output = [0u8; 100];
+        assert_eq!(read(&mut transport, handle, &mut output).bytes, 100);
+        assert_eq!(&output, &data[500..600]);
+    }
+
+    #[test]
+    fn stat_seek_close_and_bad_handle_work() {
+        let mut transport = transport(image(&[(b"file", 1, b"12345")]));
+        let handle = open(&mut transport, b"file").handle;
+        let stat = transport.send_stat(&StatRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Stat, 4, PID, StatRequest::payload_size()),
+            handle,
+        });
+        assert_eq!(stat.stat.size, 5);
+        assert_eq!(stat.stat.file_type, FileType::File);
+
+        let seek = transport.send_seek(&SeekRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Seek, 5, PID, SeekRequest::payload_size()),
+            handle,
+            offset: -2,
+            whence: SeekWhence::End,
+            _pad: [0; 7],
+        });
+        assert_eq!(seek.offset, 3);
+
+        let close = transport.send_close(&CloseRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Close, 6, PID, CloseRequest::payload_size()),
+            handle,
+        });
+        assert!(close.header.result.is_ok());
+        let mut output = [0u8; 1];
+        assert_eq!(error(read(&mut transport, handle, &mut output).header), Some(VfsError::BadHandle));
+    }
+
+    #[test]
+    fn handles_are_bounded_and_mutations_are_typed() {
+        let mut transport = transport(image(&[(b"file", 1, b"x")]));
+        for _ in 0..D1_MAX_OPEN_HANDLES {
+            assert!(open(&mut transport, b"file").header.result.is_ok());
+        }
+        assert_eq!(
+            error(open(&mut transport, b"file").header),
+            Some(VfsError::TooManyOpenFiles)
+        );
+
+        let response = transport.send_write(&WriteRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Write, 7, PID, WriteRequest::payload_size()),
+            handle: VfsHandle::INVALID,
+            buf: BufferRef::EMPTY,
+        });
+        assert_eq!(error(response.header), Some(VfsError::ReadOnly));
+
+        let response = transport.send_readdir(&ReadDirRequest {
+            header: VfsMessageHeader::new(
+                VfsOpcode::ReadDir,
+                8,
+                PID,
+                ReadDirRequest::payload_size(),
+            ),
+            handle: VfsHandle::INVALID,
+        });
+        assert_eq!(error(response.header), Some(VfsError::Unsupported));
+    }
+}

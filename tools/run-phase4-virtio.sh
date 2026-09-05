@@ -18,6 +18,8 @@ esp_dir=""
 run_root="${RUN_ROOT:-}"
 skip_build=0
 with_virtio_driver=0
+storage_d1=0
+accel="kvm"
 
 usage() {
     cat <<'USAGE'
@@ -40,6 +42,8 @@ Options:
   --with-virtio-driver  Build crates/virtio-blk-driver, stage virtio_blk_driver.elf
                         into the initramfs and pre-fill LBA0 of the test disk with
                         the G3 data-verification pattern (PHASE4-G3-CANON runs)
+  --storage-d1         Build the D1 driver profile and deterministic D1 disk image
+  --accel kvm|tcg      QEMU accelerator (default: kvm)
 USAGE
 }
 
@@ -60,6 +64,8 @@ while [[ $# -gt 0 ]]; do
         --run-root) run_root="${2:?}"; shift 2 ;;
         --skip-build) skip_build=1; shift ;;
         --with-virtio-driver) with_virtio_driver=1; shift ;;
+        --storage-d1) storage_d1=1; with_virtio_driver=1; shift ;;
+        --accel) accel="${2:?}"; shift 2 ;;
         --release) build_mode="release"; shift ;;
         -h|--help) usage; exit 0 ;;
         *) die "unknown argument: $1" ;;
@@ -68,6 +74,10 @@ done
 
 [[ "$repeat_n" =~ ^[0-9]+$ ]] && [[ "$repeat_n" -ge 1 ]] || die "--repeat must be a positive integer"
 case "$iommu_kind" in intel|amd|none) ;; *) die "--iommu must be intel|amd|none" ;; esac
+case "$accel" in kvm|tcg) ;; *) die "--accel must be kvm|tcg" ;; esac
+if [[ "$storage_d1" -eq 1 && ",${kernel_features}," != *,storage-d1,* ]]; then
+    kernel_features="${kernel_features},storage-d1"
+fi
 
 export PATH="$PATH:$HOME/.cargo/bin"
 command -v cargo >/dev/null || die "cargo not found"
@@ -80,8 +90,10 @@ command -v uname >/dev/null || die "uname not found"
 command -v lscpu >/dev/null || die "lscpu not found"
 command -v uptime >/dev/null || die "uptime not found"
 
-[[ -e /dev/kvm ]] || die "HostKvmUnavailable: /dev/kvm not found"
-test -r /dev/kvm -a -w /dev/kvm || die "HostKvmUnavailable: /dev/kvm not accessible"
+if [[ "$accel" == "kvm" ]]; then
+    [[ -e /dev/kvm ]] || die "HostKvmUnavailable: /dev/kvm not found"
+    test -r /dev/kvm -a -w /dev/kvm || die "HostKvmUnavailable: /dev/kvm not accessible"
+fi
 
 if [[ -n "$run_root" ]]; then
     mkdir -p "$run_root"/{logs,esp,ovmf,disks}
@@ -144,8 +156,10 @@ build_disk() {
         # ELF (~1.1 MB text across driver + libveridian + veridian-shared)
         # exceeds the pool headroom left by the initramfs agents; the
         # release build fits with room to spare.
+        local driver_features=()
+        [[ "$storage_d1" -eq 1 ]] && driver_features=(--features storage-d1)
         with_rustflags "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
-            cargo build --bin virtio-blk-driver --manifest-path crates/virtio-blk-driver/Cargo.toml --target x86_64-unknown-none --release
+            cargo build --bin virtio-blk-driver --manifest-path crates/virtio-blk-driver/Cargo.toml --target x86_64-unknown-none --release "${driver_features[@]}"
     fi
 
     python3 tools/generate_dummy.py
@@ -228,12 +242,16 @@ blk_img_args=()
 if [[ "$virtio_blk" -eq 1 ]]; then
     blk_disk="${run_root:-target-phase4}/disks/test_blk.img"
     mkdir -p "$(dirname "$blk_disk")"
-    if [[ ! -f "$blk_disk" ]]; then
-        dd if=/dev/zero of="$blk_disk" bs=1M count=1 status=none
-    fi
-    if [[ "$with_virtio_driver" -eq 1 ]]; then
-        # Deterministic data pattern for the verified round-trip (shared::g3_contract).
-        printf 'VERIDIAN-G3-DMA:' | dd of="$blk_disk" bs=1 seek=0 conv=notrunc status=none
+    if [[ "$storage_d1" -eq 1 ]]; then
+        python3 tools/build_d1_disk.py "$blk_disk"
+    else
+        if [[ ! -f "$blk_disk" ]]; then
+            dd if=/dev/zero of="$blk_disk" bs=1M count=1 status=none
+        fi
+        if [[ "$with_virtio_driver" -eq 1 ]]; then
+            # Deterministic data pattern for the verified round-trip (shared::g3_contract).
+            printf 'VERIDIAN-G3-DMA:' | dd of="$blk_disk" bs=1 seek=0 conv=notrunc status=none
+        fi
     fi
     # QEMU keeps virtio's dma_as on address_space_memory unless the device
     # property is explicitly enabled. Negotiating VIRTIO_F_IOMMU_PLATFORM
@@ -245,9 +263,14 @@ if [[ "$virtio_blk" -eq 1 ]]; then
     blk_img_args=(-drive "file=$blk_disk,if=none,id=testdrv,format=raw" -device "virtio-blk-pci,drive=testdrv,disable-legacy=on${virtio_iommu_prop}")
 fi
 
+if [[ "$accel" == "kvm" ]]; then
+    cpu_arg="host,migratable=off"
+else
+    cpu_arg="max"
+fi
 qemu_args=(
-    -accel kvm
-    -cpu host,migratable=off
+    -accel "$accel"
+    -cpu "$cpu_arg"
     -machine q35
     -m "${memory_mib}M"
     -smp "$smp"
@@ -283,7 +306,9 @@ load_avg="$(uptime 2>/dev/null)"
     echo "smp=$smp"
     echo "timeout_s=$timeout_s"
     echo "repeat=$repeat_n"
-    echo "backend=WSL2-KVM"
+    echo "storage_d1=$storage_d1"
+    echo "disk_sha256=$(if [[ -n "${blk_disk:-}" ]]; then sha256sum "$blk_disk" | awk '{print $1}'; else echo none; fi)"
+    echo "backend=WSL2-${accel^^}"
     echo "host=$(uname -a)"
     echo "cpu_model=$cpu_model"
     echo "load_avg=$load_avg"

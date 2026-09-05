@@ -3715,7 +3715,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             #[cfg(feature = "pci-program")]
             {
                 if let Some(common) = entry.device.common_cfg {
-                    let notify_off = match crate::virtio::transport::mmio::setup_queue(
+                    let queue_notify_off = match crate::virtio::transport::mmio::setup_queue(
                         entry.bar_phys,
                         common.offset,
                         frame.rsi as u16,
@@ -3727,8 +3727,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         Ok(off) => off,
                         Err(_) => return u64::MAX,
                     };
+                    let notify_off = match entry.device.compute_notify_offset(queue_notify_off) {
+                        Ok((_bar, off)) => off,
+                        Err(_) => return u64::MAX,
+                    };
                     drop(table);
-                    return setup_queue_epilogue(cap.object_ref, notify_off as u64);
+                    return setup_queue_epilogue(cap.object_ref, notify_off);
                 }
             }
             0
@@ -3750,19 +3754,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
             #[cfg(feature = "pci-program")]
             {
-                if let Ok((_bar, off)) = entry.device.compute_notify_offset(frame.rsi as u16) {
-                    if crate::virtio::transport::mmio::notify_queue(
-                        entry.bar_phys,
-                        off,
-                        frame.rsi as u16,
-                    )
-                    .is_ok()
-                    {
-                        return 0;
-                    }
-                    return u64::MAX;
+                let off = match entry.queue_notify_offset {
+                    Some(off) => off,
+                    None => return u64::MAX,
+                };
+                if crate::virtio::transport::mmio::notify_queue(
+                    entry.bar_phys,
+                    off,
+                    frame.rsi as u16,
+                )
+                .is_ok()
+                {
+                    return 0;
                 }
+                return u64::MAX;
             }
+            #[cfg(not(feature = "pci-program"))]
             0
         }
         #[cfg(feature = "virtio")]
@@ -3789,6 +3796,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
             #[cfg(feature = "pci-program")]
             {
+                #[cfg(feature = "storage-d1")]
+                if !crate::virtio::boot_selftest::D1_FAULT_LOGGED
+                    .load(core::sync::atomic::Ordering::Acquire)
+                {
+                    if let Some((fsts, low, high)) = crate::iommu::intel_fault_snapshot() {
+                        if fsts != 0 {
+                            crate::virtio::boot_selftest::D1_FAULT_LOGGED
+                                .store(true, core::sync::atomic::Ordering::Release);
+                            crate::serial_println!(
+                                "[D1] IOMMU fault fsts={:#x} frcd={:#x}:{:#x}",
+                                fsts,
+                                high,
+                                low
+                            );
+                        }
+                    }
+                }
                 return match crate::virtio::transport::mmio::read_isr_status(bar_phys, isr_off) {
                     Ok(v) => v as u64,
                     Err(_) => u64::MAX,
@@ -3848,9 +3872,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // VIRTIO_F_VERSION_1 is acknowledged, and behind the
                     // intel-iommu the device also advertises
                     // VIRTIO_F_IOMMU_PLATFORM, which the driver must accept
-                    // for its DMA to be translated. Mirroring the advertised
-                    // feature set covers both; FEATURES_OK is added on the
-                    // same write so the device validates the negotiation.
+                    // for its DMA to be translated. Accept only VERSION_1 and
+                    // IOMMU_PLATFORM: in particular, accepting RING_PACKED
+                    // while supplying split-ring geometry prevents completion.
+                    // FEATURES_OK is added on the same write.
                     let status = frame.rsi as u8;
                     if status & 0x04 != 0 {
                         let feats = match crate::virtio::transport::mmio::read_device_features(
@@ -3860,10 +3885,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             Ok(v) => v,
                             Err(_) => return u64::MAX,
                         };
+                        let supported = feats & ((1u64 << 32) | (1u64 << 33));
+                        if supported & (1u64 << 32) == 0 {
+                            return u64::MAX;
+                        }
                         if crate::virtio::transport::mmio::write_driver_features(
                             entry.bar_phys,
                             common.offset,
-                            feats,
+                            supported,
                         )
                         .is_err()
                         {
@@ -4339,7 +4368,9 @@ fn dma_map_and_record(_handle: u64, _v: u64, _h: u64, _l: u64, _p: crate::iommu:
 #[cfg(all(feature = "virtio", feature = "pci-program"))]
 fn setup_queue_epilogue(handle: u64, notify_off: u64) -> u64 {
     use core::sync::atomic::Ordering;
-    let _ = crate::virtio::handoff::mark_queue_armed(handle);
+    if crate::virtio::handoff::mark_queue_armed(handle, notify_off).is_err() {
+        return u64::MAX;
+    }
 
     if crate::virtio::boot_selftest::TRANSLATION_LOGGED.load(Ordering::Acquire) {
         return notify_off;

@@ -81,6 +81,7 @@
 
 #![no_std]
 
+pub mod block_transport;
 pub mod client;
 pub mod error;
 pub mod fd_table;
@@ -104,6 +105,9 @@ pub mod types;
 // Re-exports for convenience
 // ---------------------------------------------------------------------------
 
+pub use block_transport::{
+    BlockVfsTransport, D1_MAX_ENTRIES, D1_MAX_OPEN_HANDLES, D1_SECTOR_SIZE,
+};
 pub use client::{ClaimedFileDescriptor, HandleMoveStatus, PendingHandleMove, VfsClient};
 pub use error::{VfsError, VfsResult, VfsResultCode};
 pub use fd_table::FdEntry;

@@ -329,6 +329,13 @@ fn map_domain_page(
         flags |= SLPT_RW;
     }
     unsafe { core::ptr::write_volatile(leaf, hpa.0 | flags) };
+    #[cfg(feature = "storage-d1")]
+    crate::serial_println!(
+        "[D1] VT-d leaf iova={:#x} hpa={:#x} pte={:#x}",
+        iova.0,
+        hpa.0,
+        hpa.0 | flags
+    );
     Ok(())
 }
 
@@ -442,8 +449,8 @@ pub fn program_device_context(
         let re_index = (bdf.bus as usize) * 2;
         let re_low = core::ptr::read_volatile(root_entries.add(re_index));
         if re_low & 1 == 0 || (re_low & !0xF_u64) != (context.as_u64() & !0xF_u64) {
-            core::ptr::write_volatile(root_entries.add(re_index), context.as_u64() | 1);
             core::ptr::write_volatile(root_entries.add(re_index + 1), 0);
+            core::ptr::write_volatile(root_entries.add(re_index), context.as_u64() | 1);
         }
 
         // Context Table Entry (16 B), legacy mode: qword 0 contains
@@ -463,29 +470,40 @@ pub fn program_device_context(
             "[IOMMU][VT-d] context programmed bdf={} did={} slpt={:#x} ce@{:#x}",
             bdf,
             did,
-            ce_high,
+            second_level_root.as_u64(),
             context.as_u64() + ((ce_offset * 8) as u64)
         );
-        core::ptr::write_volatile(ce_base.add(ce_offset), ce_low);
         core::ptr::write_volatile(ce_base.add(ce_offset + 1), ce_high);
+        core::ptr::write_volatile(ce_base.add(ce_offset), ce_low);
     }
+    core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
 
     let regs = VtdRegs::map(manager.units[unit_index].register_base)?;
     validate_enable_guards(root, context)?;
-    // The root table is unchanged (the context entry lives inside the already
-    // SRTP'd table), so no GCMD write belongs here: QEMU (10.2) reads GCMD as
-    // 0, and an SRTP-only read-modify-write observed in QEMU traces clobbered
-    // the TE bit and silently disabled translation for all device DMA.
-    // Fail-closed repair: verify translation is still enabled via GSTS (a
-    // reliable readback) and re-assert SRTP|TE only if it is not.
-    if regs.read32(VT_D_GSTS_REG) & GSTS_TES == 0 {
-        regs.write32(VT_D_GCMD_REG, GCMD_SRTP | GCMD_TE);
-        poll_status32(&regs, VT_D_GSTS_REG, GSTS_TES, GSTS_TES)?;
+    let gsts = regs.read32(VT_D_GSTS_REG);
+    let active_root = regs.read64(VT_D_RTADDR_REG) & SLPT_ADDR_MASK;
+    if gsts & GSTS_TES != 0 && active_root != root.as_u64() {
+        return Err(IommuError::ProgramGuardFailed);
     }
+    if active_root != root.as_u64() {
+        regs.write64(VT_D_RTADDR_REG, root.as_u64());
+        core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+    }
+    let srtp_command = if gsts & GSTS_TES != 0 {
+        GCMD_SRTP | GCMD_TE
+    } else {
+        GCMD_SRTP
+    };
+    regs.write32(VT_D_GCMD_REG, srtp_command);
+    poll_status32(&regs, VT_D_GSTS_REG, GSTS_RTPS, GSTS_RTPS)?;
     context_global_invalidate(&regs)?;
     let ecap = regs.read64(VT_D_ECAP_REG);
     iotlb_global_invalidate(&regs, ecap)?;
     clear_faults(&regs);
+    if gsts & GSTS_TES == 0 {
+        regs.write32(VT_D_GCMD_REG, GCMD_SRTP | GCMD_TE);
+        poll_status32(&regs, VT_D_GSTS_REG, GSTS_TES, GSTS_TES)?;
+    }
     Ok(())
 }
 

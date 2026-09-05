@@ -1,0 +1,89 @@
+timestamp=2026-09-05T18:55:00+01:00
+runner=Devin on owner WSL2 host (branch solo-integration)
+step=7.5 D1 — virtio-blk-backed VFS real file read
+kernel_features=storage-d1,bringup-self-tests
+driver_features=storage-d1
+backend=WSL2-TCG
+accel=tcg cpu=max machine=q35 mem=256M smp=1 ovmf=4M timeout=90s
+
+image:
+  command=python3 tools/build_d1_disk.py /tmp/veridian-d1-run/disks/test_blk.img
+  format=8 MiB raw; 512-byte sectors; LBA0 VRD1FS directory; content from LBA1
+  sha256=e4af856c7bfdc38f81c8b18be8187db9888c33d1199a84aa0f07fadc668a5f4a
+  hello.txt=49 bytes sha256 d9a868d7d4e9e6354db0d0865ddffcf6825c3e50ac50a320d6d60fee1cdfa3a4
+
+boot_command:
+  tools/run-phase4-virtio.sh --storage-d1 --accel tcg \
+    --features storage-d1,bringup-self-tests --iommu intel --smp 1 \
+    --timeout 90 --run-root /tmp/veridian-d1-run
+  qemu=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M \
+    -smp 1 -serial stdio -no-reboot -no-shutdown \
+    -drive format=raw,file=fat:rw:/tmp/veridian-d1-run/esp \
+    -device intel-iommu,dma-translation=on \
+    -drive file=/tmp/veridian-d1-run/disks/test_blk.img,if=none,id=testdrv,format=raw \
+    -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on \
+    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
+    -drive if=pflash,format=raw,file=/tmp/veridian-d1-run/ovmf/OVMF_VARS-phase4.fd \
+    -display none
+  serial_log_sha256=c00a40c2a05e5d2dd9cdd8dc938b7ed4358d20826822932278462f99dffa9105
+  exit_status=124 expected: the successful userspace driver parks after the exit marker;
+    QEMU is intentionally terminated by the external timeout.
+
+boot_markers (serial log, line numbers):
+  [PCI] device bdf=0000:00:03.0 vendor=1af4 device=1042 ...       [line 105]
+  [D1] blk device found bdf=0000:00:03.0 vendor=1af4 device=1042 [line 150]
+  [PHASE4] virtio-pci transport initialized                       [line 151]
+  [PHASE4] broker provisioned virtio-blk                          [line 155]
+  [D1] broker grant complete handle=0                             [line 156]
+  [PHASE4] capability handoff complete                            [line 16781]
+  [D1] driver alive                                               [line 16922]
+  [D1] VT-d leaf iova=0x40020000 hpa=0x77cf000 pte=0x77cf003    [line 16928]
+  [PHASE4] dma translation verified (IOVA != HPA)                 [line 16933]
+  [D1] queue ready                                                [line 16938]
+  [D1] blk status ok                                              [line 16939]
+  [D1] superblock magic VRD1FS                                    [line 16940]
+  [D1] VFS mount ok                                               [line 16942]
+  [D1] VFS read "hello.txt" = VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk [line 16943]
+  forbidden_markers=none of #PF, #UD, KERNEL PANIC, panic at, [D1] FAIL
+
+root_cause_narrative:
+  1. The first storage-d1 profile build failed because DmaDomainAuthority::new
+     was pub(super), while the already-existing PCI selftest callers are outside
+     platform::broker. Repair: expose the core-issued constructor crate-wide;
+     no public/userspace surface was added.
+  2. Early boots reached queue setup but timed out. AUD-078 was already repaired
+     before real I/O: every device-shared descriptor/ring/header/data/status
+     access is volatile and no Rust reference aliases the DMA page.
+  3. Spec review found the kernel mirrored every advertised feature, including
+     RING_PACKED although the driver supplies a split ring. Repair: negotiate
+     only VERSION_1 and ACCESS_PLATFORM/IOMMU_PLATFORM. This defect was real,
+     but the next boot still showed a VT-d translation failure.
+  4. Queue setup returned queue_notify_off but SYS_VIRTIO_NOTIFY discarded it
+     and recomputed the address from the queue index. Repair: store the computed
+     notify address in the broker-bound handoff entry and use it for notify and
+     revoke probing. Translation still failed, proving this was not the final
+     blocker.
+  5. Targeted diagnostics showed a writable leaf (pte low bits=3) but QEMU
+     rejected DMA to used-ring IOVA 0x40020180. Root cause: iommu-program's
+     intentional dry-run had never written VT-d RTADDR; the later device attach
+     asserted SRTP|TE without first installing the root table address. Repair:
+     fail closed on a live mismatched root, otherwise write RTADDR, publish it,
+     issue SRTP and wait for RTPS before invalidation and TE. The next boot
+     completed all real reads.
+  6. The first successful read printed the marker in two SYS_PRINT calls, which
+     allowed unrelated userspace output to interleave. Repair: after byte-exact
+     validation, emit the complete gate marker atomically in one print call.
+
+gates:
+  deterministic image Windows-vs-WSL sha256 match: PASS
+  veridian-vfs-proto: 1177 passed / 0 failed; doctest 1/0
+  cargo check veridian-kernel default: EXIT 0
+  cargo check veridian-kernel storage-d1,bringup-self-tests: EXIT 0
+  virtio-blk-driver default + storage-d1 release builds: EXIT 0
+  r01a-host: 931 passed / 0 failed / 19 ignored; doctests 19/0
+  phase5-component-manifest: lib 271/0; integration 453/0
+  phase5-platform-adapters: 1109/0
+  default identity (fresh-vs-fresh vs 577ea25): zero defined-symbol changes;
+    base 11632400 bytes sha256 6bc746a663be85ee7fc25117de53c549f9dc3e9a35b3c46a995576003824c120;
+    candidate 11632424 bytes sha256 16a68b99679c39482a74b35f02f405c2ce288396114154ea0bdda7b3d11a0e23;
+    24-byte non-symbol metadata delta, no new default-reachable symbol

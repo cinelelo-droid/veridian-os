@@ -358,6 +358,7 @@ impl IommuManager {
             .any(|unit| unit.backend == IommuBackendKind::AmdVi);
         if has_intel {
             intel_vtd::map_domain_range(self, root, iova, hpa, len, perms)?;
+            core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
             intel_vtd::flush_domain(self)?;
         } else if has_amd {
             amd_vi::map_domain_range(self, root, iova, hpa, len, perms)?;

@@ -212,11 +212,21 @@ remaining gaps updated).
          C2 (priority inheritance) remains DESIGN-DOC-FIRST, not yet
          ratified. Evidence:
          kernel/logs/solo-integration/ipc-timeouts-c1c3.cmd.txt.
-7.5  D1  (storage end-to-end)             ← NEXT — super-detailed hand-off
-         plan for the implementing session:
-         WORKORDER-PHASE7-5-6.md (base state, environment landmines,
-         evidence/commit protocol, the component payload pipeline, and
-         per-sub-step do/change/verify detail for 7.5 and 7.6).
+7.5  D1  (storage end-to-end)             ← DONE 2026-09-05
+         An 8 MiB deterministic VRD1FS image now feeds a real modern
+         virtio-blk device through the broker-issued MMIO/device capability,
+         T6-validated R|W DMA window and a volatile-only split ring. The
+         no_std BlockVfsTransport mounts the fixed directory through a caller-
+         supplied sector reader; a ring-3 VfsClient opens and reads hello.txt.
+         TCG evidence reaches `[D1] VFS read "hello.txt" = VERIDIAN-D1-FILE-
+         CONTENT-0 hello from virtio-blk` byte-for-byte. Review-by-boot fixed
+         four latent transport defects: unsupported feature mirroring,
+         queue_notify_off loss, dry-run VT-d activation without RTADDR, and
+         unsafe context-entry publication ordering. AUD-078 is closed: no Rust
+         reference aliases device-shared memory. Host gates: VFS 1177/0,
+         r01a 931/0/19, component 271+453/0, platform adapters 1109/0; default
+         identity has zero symbol delta. Evidence:
+         kernel/logs/solo-integration/storage-d1.cmd.txt.
 7.6  E1+E2 (I.3B re-review + R0.5 doc)   ← NEXT — same work order
 7.3  A3  (process exit)
 7.4  C1+C3 (IPC timeouts + copyout policy)

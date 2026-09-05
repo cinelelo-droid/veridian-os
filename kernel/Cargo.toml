@@ -93,6 +93,7 @@ iommu-program-confirm = ["iommu-program"]
 # Dependency-free; concrete PCI/DMA binding is gated separately (pci-program, S2).
 virtio = ["pci", "iommu"]
 pci-program = ["pci", "virtio", "iommu-program"]
+storage-d1 = ["pci-program"]
 hypervisor-common = []
 # Phase 5: Guest Control Protocol no_std port (wire + state). Dependency-free;
 # transport + inprocess remain userland. Sealed source: b82993ae.

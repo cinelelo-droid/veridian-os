@@ -351,7 +351,7 @@ impl<const MAX_RANGES: usize> DmaDomainAuthority<MAX_RANGES> {
     ///
     /// Rejects an attachment that belongs to a different domain token
     /// (fail-closed, as sealed).
-    pub(super) fn new(
+    pub(crate) fn new(
         memory_domain: MemoryDomainId,
         domain: DmaDomainToken,
         attachment: DeviceAttachmentToken,

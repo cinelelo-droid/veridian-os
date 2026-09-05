@@ -56,6 +56,7 @@ pub struct VirtioDeviceEntry {
     pub handed_off: bool,
     /// True once the driver armed queue 0 (doorbell exercised).
     pub queue_armed: bool,
+    pub queue_notify_offset: Option<u64>,
     /// Hardware-recorded IOMMU fault observed after mapping removal.
     #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
     pub fault_observed: Option<(u32, u64, u64)>,
@@ -81,6 +82,7 @@ impl VirtioDeviceEntry {
             iommu_domain: None,
             handed_off: false,
             queue_armed: false,
+            queue_notify_offset: None,
             #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
             fault_observed: None,
             window: None,
@@ -232,7 +234,7 @@ pub fn record_window(handle: u64, window: DmaWindow) -> Result<(), HandoffError>
     Ok(())
 }
 
-pub fn mark_queue_armed(handle: u64) -> Result<(), HandoffError> {
+pub fn mark_queue_armed(handle: u64, notify_offset: u64) -> Result<(), HandoffError> {
     let mut table = VIRTIO_DEVICES.lock();
     let idx = handle as usize;
     if idx >= MAX_VIRTIO_DEVICES {
@@ -243,6 +245,7 @@ pub fn mark_queue_armed(handle: u64) -> Result<(), HandoffError> {
         return Err(HandoffError::DeviceInactive);
     }
     entry.queue_armed = true;
+    entry.queue_notify_offset = Some(notify_offset);
     Ok(())
 }
 
@@ -294,13 +297,13 @@ pub fn revoke_device(device_handle: u64) -> Result<(), HandoffError> {
             (
                 e.queue_armed,
                 e.bar_phys,
-                e.device.notify_cfg.map(|c| c.offset),
+                e.queue_notify_offset,
                 e.device.common_cfg.map(|c| c.offset),
             )
         });
         match info {
             Some((true, bar_phys, Some(notify_off), _common)) => {
-                crate::virtio::transport::mmio::notify_queue(bar_phys, notify_off as u64, 0)?;
+                crate::virtio::transport::mmio::notify_queue(bar_phys, notify_off, 0)?;
                 let mut observed = false;
                 for _ in 0..4_000_000u32 {
                     if let Some(snapshot) = crate::iommu::nonzero_fault_snapshot() {
