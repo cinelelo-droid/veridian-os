@@ -212,7 +212,12 @@ remaining gaps updated).
          C2 (priority inheritance) remains DESIGN-DOC-FIRST, not yet
          ratified. Evidence:
          kernel/logs/solo-integration/ipc-timeouts-c1c3.cmd.txt.
-7.5  D1  (storage end-to-end)             ← NEXT
+7.5  D1  (storage end-to-end)             ← NEXT — super-detailed hand-off
+         plan for the implementing session:
+         WORKORDER-PHASE7-5-6.md (base state, environment landmines,
+         evidence/commit protocol, the component payload pipeline, and
+         per-sub-step do/change/verify detail for 7.5 and 7.6).
+7.6  E1+E2 (I.3B re-review + R0.5 doc)   ← NEXT — same work order
 7.3  A3  (process exit)
 7.4  C1+C3 (IPC timeouts + copyout policy)
 7.5  D1  (storage end-to-end)
