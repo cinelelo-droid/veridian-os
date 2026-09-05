@@ -7,6 +7,29 @@ This document unifies the Intel VMX and AMD SVM backends around a single
 object model and operation set for a future VMM Ring-3 consumer. It is the
 design input for `R0.5` on the `RING0_ROADMAP`.
 
+### Source anchors
+
+The mappings below are grounded in the existing backend implementations:
+
+- VMX: `kernel/src/arch/x86_64/vmx.rs`
+  - `VmxRegion` at line 385, `Vmcs` at line 398, `VmExitFrame` at line 469.
+  - EPTP constants at lines 88-90 (`EPTP_WB`, `EPTP_4_LEVEL`, `EPTP_ENABLE_AD`).
+  - `VMCS_CTRL_EPT_POINTER` at line 108 (`0x201a`).
+  - `VMCS_GUEST_RSP` at line 168 (`0x681c`), `VMCS_GUEST_RIP` at line 169 (`0x681e`).
+  - EPTP construction at line 1001, `eptp()` accessor at line 1120.
+  - `handle_vmexit` at line 2952, RIP advance at line 3479.
+  - Linux guest EPT validation at line 1713, VMCS write at line 2938.
+- SVM: `kernel/src/arch/x86_64/svm.rs`
+  - `SvmPage` at line 402 (non-Copy, `impl Drop` at line 409), `VmcbPage` at line 928.
+  - `SvmExitFrame` at line 331, `VmcbSegment` at line 323.
+  - `VMCB_CONTROL_INT_CTL` at line 74 (`0x060`), `VMCB_CONTROL_EXITCODE` at line 75 (`0x070`).
+  - `VMCB_CONTROL_N_CR3` at line 80 (`0x0b0`), `VMCB_SAVE_RIP` at line 103 (`0x578`), `VMCB_SAVE_RSP` at line 104 (`0x5d8`).
+  - `ncr3()` accessor at line 645, `set_nested_paging` at line 1051.
+  - HSAVE allocation at line 386 (`ensure_hsave`), `write_vm_hsave_pa` at line 3568.
+  - IOPM/MSRPM allocation at lines 728-729, Linux guest at lines 2060-2063.
+- Architecture decision: `kernel/docs/ARCH-DECISION-2.md` (INV-SYM provider symmetry).
+- Existing ADRs: `docs/ring0/decisions/ADR-0001` through `ADR-0005`.
+
 ---
 
 ## 1. Object model

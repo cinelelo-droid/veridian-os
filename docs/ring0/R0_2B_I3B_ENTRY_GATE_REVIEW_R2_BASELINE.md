@@ -23,9 +23,16 @@ against `solo-integration` at the time of review.
 The R2 code is present in the worktree:
 
 * `kernel/src/arch/x86_64/bootstrap_slot.rs:478` — `EpochStateWord` (56-bit attempt epoch + 4-bit state + 4-bit terminal cause).
-* `kernel/src/arch/x86_64/smp.rs:1393` — R2 BSP path using `arbitrate_deadline_expiry`.
-* `kernel/src/arch/x86_64/smp.rs:1719` / `2239` — `help_commit_chain` with bounded helping.
+* `kernel/src/arch/x86_64/bootstrap_slot.rs:715` — `ApBootstrapControlR2` struct.
+* `kernel/src/arch/x86_64/bootstrap_slot.rs:950` — `arbitrate_deadline_expiry` method.
+* `kernel/src/arch/x86_64/bootstrap_slot.rs:1004` — `help_commit_chain` method.
+* `kernel/src/arch/x86_64/smp.rs:1393` — R2 BSP path doc-comment; `smp.rs:1648` calls `arbitrate_deadline_expiry`.
+* `kernel/src/arch/x86_64/smp.rs:1416` — `[R02BI3AR2] bootstrap clock unavailable error=...; BSP-only before INIT` marker.
+* `kernel/src/arch/x86_64/smp.rs:1719` / `2239` — `help_commit_chain` calls with bounded helping.
+* `kernel/src/arch/x86_64/smp.rs:248` — `Err(ClockError::MissingInvariantTsc)` return from TSC probe.
 * `kernel/Cargo.toml:119` — feature `r02b-i3ar2-linearizable = ["r02b-i3af-hpet-tsc-calibration"]`.
+* `kernel/Cargo.toml:96` — feature `storage-d1 = ["pci-program"]` (D1 dependency chain).
+* `kernel/Cargo.toml:133` — `sha2` with `features = ["force-soft"]` preserved.
 
 ---
 
@@ -48,21 +55,23 @@ R2 is the I.3A-R corrective. The questions for this re-review are therefore:
 
 | Criterion | Original finding | Current evidence | Status |
 |---|---|---|---|
-| R2 code present in baseline | Missing | Implemented in `bootstrap_slot.rs` and `smp.rs` behind `r02b-i3ar2-linearizable` | SATISFIED |
-| R2 compile gate | N/A | `cargo build -p veridian-kernel --target x86_64-unknown-none --features r02b-i3ar2-linearizable` exits 0 | SATISFIED |
-| Host invariant regressions | N/A | `r01a-host` 931 passed; 0 failed; 19 ignored (doc-tests 19/0) | SATISFIED |
-| R2 verifier contract | N/A | `tools/test-verify-r02bi3ar2-log.sh` 16/16 PASS | SATISFIED |
-| TCG fail-safe behaviour | N/A | QEMU/TCG boot with `r02b-i3ar2-linearizable` reaches `[R02BI3AR2] bootstrap clock unavailable error=MissingInvariantTsc; BSP-only before INIT` | SATISFIED (fail-safe proven) |
-| Multi-AP R2 runtime matrix (smp=2/4 ×3) | FAILED at `PerCpuInitialized` | Not reproducible under TCG (TCG does not expose `invtsc`); requires KVM host | HOST-GATED / NOT REPRODUCED this session |
+| R2 code present in baseline | Missing | `bootstrap_slot.rs:715` (`ApBootstrapControlR2`), `bootstrap_slot.rs:950` (`arbitrate_deadline_expiry`), `bootstrap_slot.rs:1004` (`help_commit_chain`), `smp.rs:1648`/`1719`/`2239` (call sites), `Cargo.toml:119` (feature) | SATISFIED |
+| R2 compile gate | N/A | `cargo build -p veridian-kernel --target x86_64-unknown-none --features r02b-i3ar2-linearizable` exits 0; sidecar `e1-r2-baseline-builds.cmd.txt` | SATISFIED |
+| Host invariant regressions | N/A | `r01a-host` 931 passed; 0 failed; 19 ignored (doc-tests 19/0); sidecar `e1-r2-baseline-host.cmd.txt` | SATISFIED |
+| Component manifest tests | N/A | `phase5-component-manifest` 271+453 passed; 0 failed; sidecar `followup-component-platform.cmd.txt` | SATISFIED |
+| Platform adapter tests | N/A | `phase5-platform-adapters` 1109 passed; 0 failed; sidecar `followup-component-platform.cmd.txt` | SATISFIED |
+| R2 verifier contract | N/A | `tools/test-verify-r02bi3ar2-log.sh` 16/16 PASS; sidecar `e1-r2-baseline-verifier.cmd.txt` | SATISFIED |
+| TCG fail-safe behaviour | N/A | QEMU/TCG boot with `r02b-i3ar2-linearizable` reaches `[R02BI3AR2] bootstrap clock unavailable error=MissingInvariantTsc; BSP-only before INIT` (`smp.rs:1416`); sidecar `e1-r2-baseline-tcg-smoke.cmd.txt` | SATISFIED (fail-safe proven) |
+| Multi-AP R2 runtime matrix (smp=2/4 ×3) | FAILED at `PerCpuInitialized` | Not reproducible under TCG (TCG does not expose `invtsc`); `smp.rs:248` returns `MissingInvariantTsc`; requires KVM host | HOST-GATED / NOT REPRODUCED this session |
 | Production regressions (R0.1C.2, R0.1D, R0.1E) | Stopped at AP 1 timeout | Not run on current head; historical R2 evidence exists on sealed branch | HOST-GATED / NOT REPRODUCED this session |
-| I.3B code on `solo-integration` | Not started | Code-complete on `r02b-i3b-logical-topology`, not merged to `solo-integration` | NOT YET |
+| I.3B code on `solo-integration` | Not started | Code-complete on `r02b-i3b-logical-topology`, not merged to `solo-integration`; `RING0_ROADMAP.md:326` remains `NOT STARTED / not authorized` | NOT YET |
 
 ---
 
 ## 3. Sandbox-verifiable evidence
 
 All of the following were executed in this session against `solo-integration`
-`b8f35f0`.
+`90ad614` (HEAD at time of re-review; D1 storage landed in `b8f35f0`).
 
 ### 3.1 R2-profile build
 
@@ -90,6 +99,23 @@ test result: ok. 19 passed; 0 failed; 0 ignored; ...
 ```
 
 Sidecar: `kernel/logs/solo-integration/e1-r2-baseline-host.cmd.txt`.
+
+### 3.2b Component manifest and platform adapter suites
+
+```text
+cd /
+RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/phase5-component-manifest/Cargo.toml --no-fail-fast -- --test-threads=1
+RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/phase5-platform-adapters/Cargo.toml --no-fail-fast -- --test-threads=1
+```
+
+Result:
+
+```text
+phase5-component-manifest: 271 passed; 0 failed; 0 ignored  (+ 453 passed; 0 failed; 0 ignored)
+phase5-platform-adapters:  1109 passed; 0 failed; 0 ignored
+```
+
+Sidecar: `kernel/logs/solo-integration/followup-component-platform.cmd.txt`.
 
 ### 3.3 R2 verifier self-tests
 
@@ -198,6 +224,9 @@ was implemented as part of this re-review.
 |---|---|
 | `kernel/logs/solo-integration/e1-r2-baseline-builds.cmd.txt` | R2-profile kernel build, exit 0 |
 | `kernel/logs/solo-integration/e1-r2-baseline-host.cmd.txt` | `r01a-host` suite run: 931/0/19, doc-tests 19/0 |
+| `kernel/logs/solo-integration/followup-component-platform.cmd.txt` | `phase5-component-manifest` 271+453/0, `phase5-platform-adapters` 1109/0 |
 | `kernel/logs/solo-integration/e1-r2-baseline-verifier.cmd.txt` | R2 verifier self-tests: 16/0 |
 | `kernel/logs/solo-integration/e1-r2-baseline-tcg-smoke.cmd.txt` | QEMU/TCG invocation and metadata |
 | `kernel/logs/solo-integration/e1-r2-baseline-tcg-smoke.log` | Serial log with `MissingInvariantTsc` and `BSP-only before INIT` |
+| `kernel/logs/solo-integration/final-validation.cmd.txt` | Default/R2/storage-d1/driver/vfs-core `cargo check` all exit 0 |
+| `kernel/logs/solo-integration/identity-comparison.cmd.txt` | Fresh-vs-fresh identity: symbols and binary IDENTICAL |

@@ -331,9 +331,14 @@ historical polling is not itself a production blocker under the approved
 validation-only policy; it remains separately recorded and must not be hidden
 by composing I.3A-F into a legacy feature set.
 
-The current entry-gate review is **B — blocked**:
-`R0_2B_I3B_ENTRY_GATE_REVIEW.md` records reproducible modern I.3A-F
-post-INIT failures at `PerCpuInitialized`. I.3A-R must close first. The dense
-`legacy_boot_cpu_count` list is intentional I.1 compatibility debt and the
-central implementation objective of I.3B, not a pre-I.3B blocker. This remains
-distinct from I.LD historical validation limitations.
+The current entry-gate review is **HOLD — R2 baseline, 2026-09-05**:
+`R0_2B_I3B_ENTRY_GATE_REVIEW_R2_BASELINE.md` re-reviews the original rejection
+against the in-tree R2 corrective (`r02b-i3ar2-linearizable`). R2 compiles,
+passes host invariants (931/0/19), passes the verifier contract (16/0), and
+the TCG fail-safe correctly falls back to BSP-only on `MissingInvariantTsc`.
+The verdict remains HOLD because fresh multi-AP KVM runtime evidence is
+host-gated and cannot be reproduced in the QEMU/TCG sandbox. The original
+rejection (`R0_2B_I3B_ENTRY_GATE_REVIEW.md`) is retained for audit history.
+The dense `legacy_boot_cpu_count` list is intentional I.1 compatibility debt
+and the central implementation objective of I.3B, not a pre-I.3B blocker. This
+remains distinct from I.LD historical validation limitations.
