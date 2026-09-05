@@ -32,7 +32,7 @@ fn token_pair(domain_id: u64, attachment_domain_id: u64) -> (DmaDomainToken, Dev
 
 fn authority<const N: usize>() -> DmaDomainAuthority<N> {
     let (domain, attachment) = token_pair(1, 1);
-    DmaDomainAuthority::new(
+    DmaDomainAuthority::new_for_test(
         MemoryDomainId::allocate().expect("memory domain id"),
         domain,
         attachment,
@@ -47,7 +47,7 @@ fn authority<const N: usize>() -> DmaDomainAuthority<N> {
 #[test]
 fn binding_domain_mismatch_rejected() {
     let (domain, attachment) = token_pair(1, 2);
-    let result = DmaDomainAuthority::<4>::new(
+    let result = DmaDomainAuthority::<4>::new_for_test(
         MemoryDomainId::allocate().expect("memory domain id"),
         domain,
         attachment,
@@ -58,7 +58,7 @@ fn binding_domain_mismatch_rejected() {
 #[test]
 fn binding_matching_domain_accepted() {
     let (domain, attachment) = token_pair(1, 1);
-    let result = DmaDomainAuthority::<4>::new(
+    let result = DmaDomainAuthority::<4>::new_for_test(
         MemoryDomainId::allocate().expect("memory domain id"),
         domain,
         attachment,

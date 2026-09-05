@@ -18,9 +18,12 @@ use crate::platform::topology::LogicalProcessor;
 pub struct DeviceBroker<'a> {
     manifest: &'a PlatformManifest,
     pub(super) states: [DeviceLifecycle; 512],
+    generations: [u64; 512],
+    issued_dma: [bool; 512],
+    issued_irq: [bool; 512],
     /// S6 (INV-SYM): all MMIO grants issued by this broker, for global
     /// non-overlap enforcement across brokered devices.
-    issued_mmio: [(u64, u64); MAX_ISSUED_MMIO],
+    issued_mmio: [(Option<DeviceId>, u64, u64); MAX_ISSUED_MMIO],
     issued_mmio_count: usize,
 }
 
@@ -32,7 +35,10 @@ impl<'a> DeviceBroker<'a> {
         Self {
             manifest,
             states: [DeviceLifecycle::Unprovisioned; 512],
-            issued_mmio: [(0, 0); MAX_ISSUED_MMIO],
+            generations: [0; 512],
+            issued_dma: [false; 512],
+            issued_irq: [false; 512],
+            issued_mmio: [(None, 0, 0); MAX_ISSUED_MMIO],
             issued_mmio_count: 0,
         }
     }
@@ -60,19 +66,33 @@ impl<'a> DeviceBroker<'a> {
     ) -> Result<DriverSession<MAX_RANGES, ProvisionedState, ()>, BrokerError> {
         let index = self.find_index(id)?;
 
-        if self.states[index] != DeviceLifecycle::Unprovisioned
-            && self.states[index] != DeviceLifecycle::Revoked
+        let previous_state = self.states[index];
+        if previous_state != DeviceLifecycle::Unprovisioned
+            && previous_state != DeviceLifecycle::Revoked
         {
             return Err(BrokerError::DeviceAlreadyProvisioned);
         }
 
+        let previous_generation = self.generations[index];
+        let generation = previous_generation
+            .checked_add(1)
+            .ok_or(BrokerError::DeviceCapacityExceeded)?;
+        self.generations[index] = generation;
         self.states[index] = DeviceLifecycle::Provisioned;
 
         // S6: DMA authority issuance goes through the single delivery path.
-        let dma_authority = self.deliver_dma_domain::<MAX_RANGES>(&id)?;
+        let dma_authority = match self.deliver_dma_domain::<MAX_RANGES>(&id) {
+            Ok(authority) => authority,
+            Err(error) => {
+                self.states[index] = previous_state;
+                self.generations[index] = previous_generation;
+                return Err(error);
+            }
+        };
 
         Ok(DriverSession {
             id,
+            generation,
             bundle: ResourceBundle {
                 dma_authority,
                 interrupt_route: None,
@@ -92,31 +112,36 @@ impl<'a> DeviceBroker<'a> {
         &mut self,
         id: &DeviceId,
     ) -> Result<DmaDomainAuthority<MAX_RANGES>, BrokerError> {
-        let iommu_id = self.manifest.resolve_iommu(id);
-
-        let domain_id_val = iommu_id.map_or(1, |u| {
-            let v = u.value() as u64;
-            if v == 0 { 1 } else { v }
-        });
-
-        let domain_id = DmaDomainId::new(domain_id_val).unwrap();
-        let domain_gen = DmaDomainGeneration::new(1).unwrap();
-        let domain_token = DmaDomainToken::new(domain_id, domain_gen);
-
         let index = self.find_index(*id)?;
+        let state = self.states[index];
+        if state != DeviceLifecycle::Provisioned
+            && state != DeviceLifecycle::Bound
+            && state != DeviceLifecycle::Active
+        {
+            return Err(BrokerError::InvalidStateTransition);
+        }
+        if self.issued_dma[index] {
+            return Err(BrokerError::ResourceAlreadyDelivered);
+        }
+
+        let memory_domain =
+            MemoryDomainId::allocate().map_err(|_| BrokerError::MemoryDomainExhausted)?;
+        let domain_id = DmaDomainId::new(memory_domain.get()).unwrap();
+        let domain_gen = DmaDomainGeneration::new(self.generations[index]).unwrap();
+        let domain_token = DmaDomainToken::new(domain_id, domain_gen);
         let attachment_id = DeviceAttachmentId::new(index as u64 + 1).unwrap();
-        let attachment_gen = DeviceAttachmentGeneration::new(1).unwrap();
-        let device_identity = DeviceIdentity::new(1, 1).unwrap();
+        let attachment_gen = DeviceAttachmentGeneration::new(self.generations[index]).unwrap();
+        let device_identity = DeviceIdentity::new(1, index as u64 + 1).unwrap();
         let attachment_token = DeviceAttachmentToken::new(
             attachment_id,
             attachment_gen,
             domain_token,
             device_identity,
         );
-
-        let memory_domain = MemoryDomainId::allocate().map_err(|_| BrokerError::MemoryDomainExhausted)?;
-        DmaDomainAuthority::new(memory_domain, domain_token, attachment_token)
-            .map_err(|_| BrokerError::DriverInstantiationFailed)
+        let authority = DmaDomainAuthority::new(memory_domain, domain_token, attachment_token)
+            .map_err(|_| BrokerError::DriverInstantiationFailed)?;
+        self.issued_dma[index] = true;
+        Ok(authority)
     }
 
     /// S6 (INV-SYM) delivery surface — MMIO. The only path by which a
@@ -152,7 +177,10 @@ impl<'a> DeviceBroker<'a> {
         }
 
         for i in 0..self.issued_mmio_count {
-            let (b, l) = self.issued_mmio[i];
+            let (owner, b, l) = self.issued_mmio[i];
+            if owner == Some(id) {
+                return Err(BrokerError::ResourceAlreadyDelivered);
+            }
             // Half-open interval overlap: [base, end) vs [b, b + l).
             if base < b + l && b < end {
                 return Err(BrokerError::MmioRangeConflict);
@@ -162,10 +190,15 @@ impl<'a> DeviceBroker<'a> {
         if self.issued_mmio_count >= MAX_ISSUED_MMIO {
             return Err(BrokerError::DeviceCapacityExceeded);
         }
-        self.issued_mmio[self.issued_mmio_count] = (base, length);
+        self.issued_mmio[self.issued_mmio_count] = (Some(id), base, length);
         self.issued_mmio_count += 1;
 
-        Ok(super::resource::MMIOGrant::issue(base, length))
+        Ok(super::resource::MMIOGrant::issue(
+            id,
+            self.generations[index],
+            base,
+            length,
+        ))
     }
 
     /// S6 (INV-SYM) delivery surface — IRQ routing. The requested source
@@ -178,7 +211,7 @@ impl<'a> DeviceBroker<'a> {
         source: InterruptSource,
         processor: LogicalProcessor,
         vector: Vector,
-    ) -> Result<Route, BrokerError> {
+    ) -> Result<super::resource::IRQGrant, BrokerError> {
         let index = self.find_index(id)?;
         let state = self.states[index];
         if state != DeviceLifecycle::Provisioned
@@ -186,6 +219,9 @@ impl<'a> DeviceBroker<'a> {
             && state != DeviceLifecycle::Active
         {
             return Err(BrokerError::InvalidStateTransition);
+        }
+        if self.issued_irq[index] {
+            return Err(BrokerError::ResourceAlreadyDelivered);
         }
 
         let declared = self
@@ -198,7 +234,12 @@ impl<'a> DeviceBroker<'a> {
             return Err(BrokerError::IrqNotDeclared);
         }
 
-        Ok(Route::new(source, processor, vector))
+        self.issued_irq[index] = true;
+        Ok(super::resource::IRQGrant::issue(
+            id,
+            self.generations[index],
+            Route::new(source, processor, vector),
+        ))
     }
 
     pub fn bind_driver<const MAX_RANGES: usize, D>(
@@ -244,6 +285,7 @@ impl<'a> DeviceBroker<'a> {
                 self.states[index] = DeviceLifecycle::Active;
                 Ok(DriverSession {
                     id: session.id,
+                    generation: session.generation,
                     bundle: session.bundle,
                     driver: session.driver,
                     _state: core::marker::PhantomData,
@@ -282,6 +324,7 @@ impl<'a> DeviceBroker<'a> {
                 self.states[index] = DeviceLifecycle::Active;
                 Ok(DriverSession {
                     id: session.id,
+                    generation: session.generation,
                     bundle: session.bundle,
                     driver: session.driver,
                     _state: core::marker::PhantomData,
@@ -300,7 +343,25 @@ impl<'a> DeviceBroker<'a> {
         session: DriverSession<MAX_RANGES, S, D>,
     ) -> Result<(), BrokerError> {
         let index = self.find_index(session.id)?;
+        if session.generation != self.generations[index] {
+            let mut session = session;
+            session.bomb.defuse();
+            return Err(BrokerError::ResourceGrantMismatch);
+        }
         self.states[index] = DeviceLifecycle::Revoked;
+        self.issued_dma[index] = false;
+        self.issued_irq[index] = false;
+        let mut retained = 0;
+        for read in 0..self.issued_mmio_count {
+            if self.issued_mmio[read].0 != Some(session.id) {
+                self.issued_mmio[retained] = self.issued_mmio[read];
+                retained += 1;
+            }
+        }
+        for slot in &mut self.issued_mmio[retained..self.issued_mmio_count] {
+            *slot = (None, 0, 0);
+        }
+        self.issued_mmio_count = retained;
         // Defuse the Drop bomb and drop the session: revocation is the legal
         // exit for a live session, and this releases its resources (rather than
         // leaking them via core::mem::forget) while still guaranteeing that any

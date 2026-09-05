@@ -351,7 +351,7 @@ impl<const MAX_RANGES: usize> DmaDomainAuthority<MAX_RANGES> {
     ///
     /// Rejects an attachment that belongs to a different domain token
     /// (fail-closed, as sealed).
-    pub fn new(
+    pub(super) fn new(
         memory_domain: MemoryDomainId,
         domain: DmaDomainToken,
         attachment: DeviceAttachmentToken,
@@ -365,6 +365,15 @@ impl<const MAX_RANGES: usize> DmaDomainAuthority<MAX_RANGES> {
             attachment,
             ranges: [None; MAX_RANGES],
         })
+    }
+
+    #[cfg(not(target_os = "none"))]
+    pub fn new_for_test(
+        memory_domain: MemoryDomainId,
+        domain: DmaDomainToken,
+        attachment: DeviceAttachmentToken,
+    ) -> Result<Self, IntegrationError> {
+        Self::new(memory_domain, domain, attachment)
     }
 
     /// Add one non-overlapping, permission-bounded approved range.

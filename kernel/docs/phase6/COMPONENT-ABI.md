@@ -24,6 +24,20 @@ CSpace root (ADR-0005) → `loader::elf::load_elf` → kernel-owned stack pages
 → `sched::scheduler::create_user_thread` → `BootSet` record. Any failure ⇒
 nothing spawns (`[CM] rejected reason=…`, BSP-only idle).
 
+### RootTask and collection ABI
+
+RootTask is an ordinary ring-3 component: it receives the same bounded model,
+minimal CSpace, VSpace, ELF loading, and explicit capability grants as every
+other component. There are no RootTask-private kernel hooks. VMX/SVM remains a
+separate ring-0 isolation mechanism; component identity does not imply a VM.
+
+The VCMC collection header carries the component ABI version and exactly one
+RootTask frame index: byte 5 = ABI major, byte 6 = ABI minor, byte 7 = root
+index. ABI 1.0 requires root index zero (RootTask starts first), supports
+RootTask/Service collection roles, and uses exact version matching while the
+ABI is UNSTABLE. ABI 1.0 is defined in `veridian_shared::component_abi`;
+unsupported versions or root indexes reject the collection before spawn.
+
 ## 2. Entry convention
 
 `create_user_thread` (kernel) delivers: `rdi = 0`, `rsi = 0`,

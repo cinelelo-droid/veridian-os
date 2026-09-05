@@ -37,7 +37,7 @@ fn token_pair() -> (DmaDomainToken, DeviceAttachmentToken) {
 /// Build a broker-issued authority covering exactly the self-test window.
 fn test_authority() -> DmaDomainAuthority<MAX_AUTHORITY_RANGES> {
     let (domain_token, attachment) = token_pair();
-    let mut authority = DmaDomainAuthority::<MAX_AUTHORITY_RANGES>::new(
+    let mut authority = DmaDomainAuthority::<MAX_AUTHORITY_RANGES>::new_for_test(
         MemoryDomainId::allocate().expect("memory domain id"),
         domain_token,
         attachment,
@@ -93,7 +93,7 @@ fn selftest_authority_authorizes_exact_window_only() {
 #[test]
 fn selftest_roundtrip_map_present_then_unmap_absent_fail_closed() {
     let (domain_token, attachment) = token_pair();
-    let mut authority = DmaDomainAuthority::<MAX_AUTHORITY_RANGES>::new(
+    let mut authority = DmaDomainAuthority::<MAX_AUTHORITY_RANGES>::new_for_test(
         MemoryDomainId::allocate().expect("memory domain id"),
         domain_token,
         attachment,

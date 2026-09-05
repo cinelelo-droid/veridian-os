@@ -73,8 +73,9 @@ pub use version::{
 
 // Phase 6 §3: multi-component model types.
 pub use component_model::{
-    BootSpec, CapGrant, CapGrantSet, ComponentEntry, Identity, IrqBinding, IsolationPolicy,
-    MmioRegion, RuntimeSpec, MAX_IDENTITY_NAME, MAX_IRQS_PER_COMPONENT, MAX_MMIO_PER_COMPONENT,
+    BootSpec, CapGrant, CapGrantSet, ComponentAbi, ComponentAbiVersion, ComponentEntry,
+    ComponentRole, Identity, IrqBinding, IsolationPolicy, MmioRegion, RootTaskError, RuntimeSpec,
+    COMPONENT_ABI_V1, MAX_IDENTITY_NAME, MAX_IRQS_PER_COMPONENT, MAX_MMIO_PER_COMPONENT,
 };
 
 #[cfg(test)]

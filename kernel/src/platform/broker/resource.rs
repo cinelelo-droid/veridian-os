@@ -11,13 +11,33 @@ use crate::platform::interrupt::Route;
 /// (lifecycle-gated, range-checked, globally non-overlapping).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct MMIOGrant {
+    device: crate::platform::device_tree::DeviceId,
+    generation: u64,
     base: u64,
     length: u64,
 }
 
 impl MMIOGrant {
-    pub(super) const fn issue(base: u64, length: u64) -> Self {
-        Self { base, length }
+    pub(super) const fn issue(
+        device: crate::platform::device_tree::DeviceId,
+        generation: u64,
+        base: u64,
+        length: u64,
+    ) -> Self {
+        Self {
+            device,
+            generation,
+            base,
+            length,
+        }
+    }
+
+    pub(super) fn matches(
+        self,
+        device: crate::platform::device_tree::DeviceId,
+        generation: u64,
+    ) -> bool {
+        self.device == device && self.generation == generation
     }
 
     /// Physical base of the granted region (page-aligned).
@@ -33,10 +53,44 @@ impl MMIOGrant {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IRQGrant {
+    device: crate::platform::device_tree::DeviceId,
+    generation: u64,
+    route: Route,
+}
+
+impl IRQGrant {
+    pub(super) const fn issue(
+        device: crate::platform::device_tree::DeviceId,
+        generation: u64,
+        route: Route,
+    ) -> Self {
+        Self {
+            device,
+            generation,
+            route,
+        }
+    }
+
+    pub(super) fn matches(
+        self,
+        device: crate::platform::device_tree::DeviceId,
+        generation: u64,
+    ) -> bool {
+        self.device == device && self.generation == generation
+    }
+
+    #[must_use]
+    pub const fn route(self) -> Route {
+        self.route
+    }
+}
+
 #[derive(Debug)]
 pub struct ResourceBundle<const MAX_RANGES: usize> {
     pub(super) dma_authority: DmaDomainAuthority<MAX_RANGES>,
-    pub(super) interrupt_route: Option<Route>,
+    pub(super) interrupt_route: Option<IRQGrant>,
     pub(super) mmio: Option<MMIOGrant>,
 }
 
@@ -46,7 +100,7 @@ impl<const MAX_RANGES: usize> ResourceBundle<MAX_RANGES> {
     }
 
     pub fn interrupt_route(&self) -> Option<Route> {
-        self.interrupt_route
+        self.interrupt_route.map(IRQGrant::route)
     }
 
     /// The broker-issued MMIO grant carried by this bundle, if delivered.

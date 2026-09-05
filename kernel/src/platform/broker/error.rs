@@ -21,4 +21,5 @@ pub enum BrokerError {
     IrqNotDeclared,
     /// S6 (INV-SYM): the session already carries this resource kind.
     ResourceAlreadyDelivered,
+    ResourceGrantMismatch,
 }

@@ -36,6 +36,16 @@ pub const MAX_IRQS_PER_COMPONENT: usize = 8;
 /// Maximum name length for component identity (matches MAX_NAME).
 pub const MAX_IDENTITY_NAME: usize = 64;
 
+pub use veridian_shared::component_abi::{
+    COMPONENT_ABI_V1, ComponentAbi, ComponentAbiVersion, ComponentRole,
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RootTaskError {
+    Missing,
+    Multiple,
+}
+
 /// Component identity within the boot set.
 ///
 /// Combines a human-readable name (fixed-size, NUL-terminated) with the
@@ -249,6 +259,7 @@ impl Default for IsolationPolicy {
 pub struct ComponentEntry {
     /// Component identity.
     pub identity: Identity,
+    pub abi: ComponentAbi,
     /// Capability grants to mint.
     pub grants: CapGrantSet,
     /// Runtime parameters.
@@ -296,6 +307,19 @@ impl BootSpec {
     /// Iterate over component entries.
     pub fn iter(&self) -> impl Iterator<Item = &ComponentEntry> {
         self.components.iter()
+    }
+
+    pub fn validate_root_task(&self) -> Result<(), RootTaskError> {
+        let count = self
+            .components
+            .iter()
+            .filter(|entry| entry.abi.role() == ComponentRole::RootTask)
+            .count();
+        match count {
+            1 => Ok(()),
+            0 => Err(RootTaskError::Missing),
+            _ => Err(RootTaskError::Multiple),
+        }
     }
 }
 
@@ -443,6 +467,7 @@ mod tests {
         let mut spec = BootSpec::new();
         let entry = ComponentEntry {
             identity: dummy_identity("init"),
+            abi: ComponentAbi::default(),
             grants: CapGrantSet::new(),
             runtime: RuntimeSpec::default(),
             isolation: IsolationPolicy::new(0),
@@ -458,6 +483,7 @@ mod tests {
         for i in 0..3 {
             let entry = ComponentEntry {
                 identity: dummy_identity(&format!("comp{}", i)),
+                abi: ComponentAbi::default(),
                 grants: CapGrantSet::new(),
                 runtime: RuntimeSpec::default(),
                 isolation: IsolationPolicy::new(i as u32),
@@ -477,6 +503,7 @@ mod tests {
         for i in 0..MAX_COMPONENTS {
             let entry = ComponentEntry {
                 identity: dummy_identity(&format!("c{}", i)),
+                abi: ComponentAbi::default(),
                 grants: CapGrantSet::new(),
                 runtime: RuntimeSpec::default(),
                 isolation: IsolationPolicy::new(i as u32),
@@ -487,10 +514,51 @@ mod tests {
         // Push one more → overflow.
         let result = spec.push(ComponentEntry {
             identity: dummy_identity("overflow"),
+            abi: ComponentAbi::default(),
             grants: CapGrantSet::new(),
             runtime: RuntimeSpec::default(),
             isolation: IsolationPolicy::new(0),
         });
         assert!(result.is_err());
+    }
+
+    fn entry_with_role(name: &str, role: ComponentRole) -> ComponentEntry {
+        ComponentEntry {
+            identity: dummy_identity(name),
+            abi: ComponentAbi::new(COMPONENT_ABI_V1, role),
+            grants: CapGrantSet::new(),
+            runtime: RuntimeSpec::default(),
+            isolation: IsolationPolicy::new(0),
+        }
+    }
+
+    #[test]
+    fn component_abi_role_and_version_are_explicit_model_data() {
+        let abi = ComponentAbi::new(COMPONENT_ABI_V1, ComponentRole::RootTask);
+        assert_eq!(abi.version(), COMPONENT_ABI_V1);
+        assert_eq!(abi.role(), ComponentRole::RootTask);
+    }
+
+    #[test]
+    fn boot_spec_requires_exactly_one_root_task() {
+        let mut missing = BootSpec::new();
+        missing
+            .push(entry_with_role("service", ComponentRole::Service))
+            .unwrap();
+        assert_eq!(missing.validate_root_task(), Err(RootTaskError::Missing));
+
+        let mut valid = BootSpec::new();
+        valid
+            .push(entry_with_role("root", ComponentRole::RootTask))
+            .unwrap();
+        valid
+            .push(entry_with_role("service", ComponentRole::Service))
+            .unwrap();
+        assert!(valid.validate_root_task().is_ok());
+
+        valid
+            .push(entry_with_role("second-root", ComponentRole::RootTask))
+            .unwrap();
+        assert_eq!(valid.validate_root_task(), Err(RootTaskError::Multiple));
     }
 }

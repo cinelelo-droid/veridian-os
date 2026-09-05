@@ -47,6 +47,7 @@ impl Drop for DropBomb {
 #[derive(Debug)]
 pub struct DriverSession<const MAX_RANGES: usize, S, D = ()> {
     pub(super) id: DeviceId,
+    pub(super) generation: u64,
     pub(super) bundle: ResourceBundle<MAX_RANGES>,
     pub(super) driver: D,
     pub(super) _state: PhantomData<S>,
@@ -66,14 +67,25 @@ impl<const MAX_RANGES: usize, S, D> DriverSession<MAX_RANGES, S, D> {
 
     /// S6 (INV-SYM): store a broker-issued MMIO grant in the session
     /// bundle. Single grant per session — re-delivery is rejected.
-    pub fn receive_mmio(
-        &mut self,
-        grant: super::resource::MMIOGrant,
-    ) -> Result<(), BrokerError> {
+    pub fn receive_mmio(&mut self, grant: super::resource::MMIOGrant) -> Result<(), BrokerError> {
+        if !grant.matches(self.id, self.generation) {
+            return Err(BrokerError::ResourceGrantMismatch);
+        }
         if self.bundle.mmio.is_some() {
             return Err(BrokerError::ResourceAlreadyDelivered);
         }
         self.bundle.mmio = Some(grant);
+        Ok(())
+    }
+
+    pub fn receive_irq(&mut self, grant: super::resource::IRQGrant) -> Result<(), BrokerError> {
+        if !grant.matches(self.id, self.generation) {
+            return Err(BrokerError::ResourceGrantMismatch);
+        }
+        if self.bundle.interrupt_route.is_some() {
+            return Err(BrokerError::ResourceAlreadyDelivered);
+        }
+        self.bundle.interrupt_route = Some(grant);
         Ok(())
     }
 
@@ -83,6 +95,7 @@ impl<const MAX_RANGES: usize, S, D> DriverSession<MAX_RANGES, S, D> {
     ) -> DriverSession<MAX_RANGES, NewS, NewD> {
         DriverSession {
             id: self.id,
+            generation: self.generation,
             bundle: self.bundle,
             driver: new_driver,
             _state: PhantomData,

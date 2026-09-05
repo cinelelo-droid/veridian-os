@@ -36,7 +36,7 @@ pub use lifecycle::{
     UnprovisionedState,
 };
 pub use registry::{DriverFactory, DriverRegistry, HardwareSignature};
-pub use resource::{MMIOGrant, ResourceBundle};
+pub use resource::{IRQGrant, MMIOGrant, ResourceBundle};
 pub use session::{DriverInstance, DriverSession};
 
 use crate::platform::device_tree::DeviceTree;

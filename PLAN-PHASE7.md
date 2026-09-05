@@ -88,6 +88,32 @@ S3 unblocks after A0. consumer.rs must actually call the existing
 validators (rights subset, component count, hash match) before any boot
 set is produced.
 
+Current verified state (2026-09-04): S3a (`43a58b6`) and S3b (`764d08a`)
+are complete. S4's compile/R-14 gates (`98117e9`) and feature-profile
+fail-closed boot (`5894085`) are complete; the former sha2 codegen blocker
+was removed with `force-soft`. S4's original VMM-as-component premise is
+superseded: components are ordinary ring-3 ELF/VSpace/CSpace subjects, while
+VMX/SVM remains a separate ring-0 isolation mechanism. RootTask is adopted as
+the first real component, under the normal bounded model and capability path:
+no kernel special hooks beyond initial capability handoff; ABI role/version
+lives in model types, not RootTask-private convention. The current worktree
+implements ABI 1.0 + role in `veridian-shared`, carries them in bounded model
+and `BootSet` entries, and versions the VCMC header with exactly one RootTask
+frame index. Unsupported ABI/root indexes reject before spawn. Model/consumer
+gates pass 268+453; the default binary exposes zero component symbols. Staging
+the real RootTask ELF, pin, manifest, and QEMU boot remains open. Review also
+found a pre-existing S3 atomicity gap: after pins exist, failure while spawning
+a later frame can leave earlier VSpace/CSpace/thread state installed. Multi-
+component boot cannot claim fail-closed atomicity until preflight plus A1/A2
+rollback/teardown exists; the first RootTask evidence stays single-frame. S5 is
+complete (`71c98aa`). S6's broker and VirtIO mediation landed partially in `6f8c05e`; the current worktree adds
+the missing host tests, opaque device/generation-bound MMIO+IRQ grants,
+unique DMA domains, lifecycle/single-issuance gates, rollback, and revocation
+cleanup. The S6 invariants pass 4/4, default and `component-manifest` target
+checks pass, and the full serial host gate passes 931/0/19. Actual component-
+manifest provider-swap evidence remains open, so S6 is not yet closed. S7
+remains open.
+
 ## Track C — IPC robustness (threat-model gap: "timeouts e PI")
 
 **C1 — Bounded IPC timeouts** (SEND/CALL/RECV/REPLY_RECV): deadline →
@@ -130,14 +156,15 @@ remaining gaps updated).
 
 ```
 7.0  A0  (G2 PMM page-ownership)          ← DONE 2026-09-04
-7.1  B   (Phase-6 S3–S7)                  ← S3a+S3b landed 2026-09-04
-         (wiring pipeline + collection); S4 gate set landed same day
-         (compile matrix, R-14 host evidence, skeleton magic-layer fix);
-         S4 VMM entry-point rewiring, S5–S7 pending
-         NOTE: feature-profile BINARY builds are blocked by a rustc-LLVM
-         regression (sha2 codegen on x86_64-unknown-none,
-         nightly-2026-09-02); cargo check + host gates remain green —
-         retest on the next toolchain bump.
+7.1  B   (Phase-6 S3–S7)                  ← IN PROGRESS 2026-09-04
+         S3a+S3b complete; S4 compile/R-14 gates and feature boot complete,
+         with the sha2 codegen blocker resolved by force-soft. S4 corrected:
+         RootTask is the first normal ring-3 component; VMX/SVM stays a
+         separate ring-0 mechanism. ABI 1.0/role + VCMC RootTask designation
+         complete locally; real RootTask ELF/pin/manifest/QEMU boot pending.
+         S5 complete. S6 mediation landed partially at 6f8c05e; security repair and 4/4 host
+         invariants are complete locally, but real manifest provider-swap
+         evidence remains open. S7 pending.
 7.2  A1+A2 (vspace/cspace teardown)
 7.3  A3  (process exit)
 7.4  C1+C3 (IPC timeouts + copyout policy)

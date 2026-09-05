@@ -55,7 +55,7 @@ use crate::component::types::{
     CapabilityRequest, ComputeAccess, DeviceAccess, FilesystemAccess, NetworkOperation,
     ServiceOperation,
 };
-use crate::component::validator::{ManifestError, MAX_COMPONENTS};
+use crate::component::validator::{MAX_COMPONENTS, ManifestError};
 
 // F-16 rights bits — mirror `crate::cap::capability::CapRights` bit layout.
 // The component module is self-contained and does not depend on `crate::cap`;
@@ -89,6 +89,7 @@ use heapless::Vec as HVec;
 pub struct BootedComponent {
     /// Component identity name (NUL-terminated, fixed-size).
     pub name: [u8; 64],
+    pub abi: crate::component::types::ComponentAbi,
     /// Name length (excluding NUL).
     pub name_len: usize,
     /// Thread index assigned by the scheduler.
@@ -229,8 +230,9 @@ pub fn validate_declared_grants(
 /// version gate, semantic validation, the F-16 grant-rights gate, and
 /// BootSpec assembly. Both `consume` (structural, host) and
 /// `consume_and_spawn` (kernel spawn pipeline) run exactly this.
-fn validate_and_build_spec(
+fn validate_and_build_spec_with_abi(
     manifest: EmbeddedManifest,
+    abi: crate::component::types::ComponentAbi,
 ) -> Result<
     (
         crate::component::types::ParsedSourceManifest,
@@ -297,6 +299,7 @@ fn validate_and_build_spec(
             .map_err(|_| ManifestError::InvalidComponentName)?;
     let entry = crate::component::types::ComponentEntry {
         identity,
+        abi,
         grants: crate::component::types::CapGrantSet::new(),
         runtime: crate::component::types::RuntimeSpec::default(),
         isolation: crate::component::types::IsolationPolicy::new(0),
@@ -309,6 +312,18 @@ fn validate_and_build_spec(
     crate::component::validator::validate_component_count(boot_spec.len())?;
 
     Ok((parsed, boot_spec))
+}
+
+fn validate_and_build_spec(
+    manifest: EmbeddedManifest,
+) -> Result<
+    (
+        crate::component::types::ParsedSourceManifest,
+        crate::component::types::BootSpec,
+    ),
+    ManifestError,
+> {
+    validate_and_build_spec_with_abi(manifest, crate::component::types::ComponentAbi::default())
 }
 
 /// Consume the embedded manifest and produce a [`BootSet`] (structural
@@ -387,6 +402,7 @@ mod spawn {
     pub(crate) fn spawn_component(
         elf: &[u8],
         name: &str,
+        abi: crate::component::types::ComponentAbi,
     ) -> Result<BootedComponent, ManifestError> {
         if name.len() > 64 {
             return Err(ManifestError::InvalidComponentName);
@@ -396,8 +412,8 @@ mod spawn {
         // Minimal roots (self CNode + one bootstrap Untyped); authority
         // beyond that arrives only via explicit S6 broker delivery — never
         // by the manifest alone.
-        let vspace = crate::mm::vmm::create_new_vspace(None)
-            .ok_or(ManifestError::InternalInvariant)?;
+        let vspace =
+            crate::mm::vmm::create_new_vspace(None).ok_or(ManifestError::InternalInvariant)?;
         let root_cap = crate::cap::space::create_minimal_root_cspace()
             .map_err(|_| ManifestError::InternalInvariant)?;
 
@@ -405,13 +421,10 @@ mod spawn {
         // as the loader's provisioned stacks; reclaimed by VSpace teardown).
         let stack_start = STACK_TOP - STACK_PAGES * 4096;
         {
-            let mut vmm =
-                crate::mm::vmm::PageTableManager::new_for_process(vspace);
+            let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(vspace);
             let mut pmm = crate::mm::pmm::PMM.lock();
             for p in 0..STACK_PAGES {
-                let frame = pmm
-                    .allocate(0)
-                    .ok_or(ManifestError::InternalInvariant)?;
+                let frame = pmm.allocate(0).ok_or(ManifestError::InternalInvariant)?;
                 let va = crate::mm::address::VirtAddr::new(stack_start + p * 4096);
                 let flags = crate::mm::vmm::PageFlags::PRESENT
                     | crate::mm::vmm::PageFlags::USER
@@ -446,6 +459,7 @@ mod spawn {
         name_bytes[..name.len()].copy_from_slice(name.as_bytes());
         Ok(BootedComponent {
             name: name_bytes,
+            abi,
             name_len: name.len(),
             thread_idx,
             cspace_root: root_cap.object_ref,
@@ -462,7 +476,15 @@ pub fn consume_and_spawn(
     manifest_bytes: &[u8],
     initramfs: &[u8],
 ) -> Result<BootSet, ManifestError> {
-    let (parsed, _boot_spec) = validate_and_build_spec(EmbeddedManifest::new(manifest_bytes))?;
+    let abi = crate::component::types::ComponentAbi::new(
+        crate::component::types::COMPONENT_ABI_V1,
+        crate::component::types::ComponentRole::RootTask,
+    );
+    let (parsed, boot_spec) =
+        validate_and_build_spec_with_abi(EmbeddedManifest::new(manifest_bytes), abi)?;
+    boot_spec
+        .validate_root_task()
+        .map_err(|_| ManifestError::RootTaskCountInvalid)?;
     let elf = resolve_binary_with_pins(&parsed, initramfs, PINNED_COMPONENT_HASHES)?;
     // Copy the component name into a fixed buffer: `component_id()` returns
     // an owned value whose `as_str` borrow cannot outlive this block.
@@ -482,7 +504,7 @@ pub fn consume_and_spawn(
     }
     let name = core::str::from_utf8(&name_buf[..name_len])
         .map_err(|_| ManifestError::InvalidComponentName)?;
-    let booted = spawn::spawn_component(elf, name)?;
+    let booted = spawn::spawn_component(elf, name, abi)?;
     let mut set = BootSet::new();
     set.components
         .push(booted)
@@ -505,9 +527,14 @@ pub fn consume_collection_and_spawn(
     let mut seen_names: [[u8; 64]; crate::component::validator::MAX_COMPONENTS] =
         [[0; 64]; crate::component::validator::MAX_COMPONENTS];
     let mut seen_count = 0usize;
+    let mut root_count = 0usize;
 
     for frame in frames {
-        let (parsed, _boot_spec) = validate_and_build_spec(EmbeddedManifest::new(frame.bytes))?;
+        let (parsed, _boot_spec) =
+            validate_and_build_spec_with_abi(EmbeddedManifest::new(frame.bytes), frame.abi)?;
+        if frame.abi.role() == crate::component::types::ComponentRole::RootTask {
+            root_count += 1;
+        }
         let elf = resolve_binary_with_pins(&parsed, initramfs, PINNED_COMPONENT_HASHES)?;
         let mut name_buf = [0u8; 64];
         let name_len;
@@ -534,7 +561,7 @@ pub fn consume_collection_and_spawn(
 
         let name = core::str::from_utf8(&name_buf[..name_len])
             .map_err(|_| ManifestError::InvalidComponentName)?;
-        let booted = spawn::spawn_component(elf, name)?;
+        let booted = spawn::spawn_component(elf, name, frame.abi)?;
         set.components
             .push(booted)
             .map_err(|_| ManifestError::ArrayOverflow)?;
@@ -543,6 +570,9 @@ pub fn consume_collection_and_spawn(
     // Aggregate count invariant (the walker caps at MAX_COMPONENTS; this
     // validates the actually-spawned set).
     crate::component::validator::validate_component_count(set.len())?;
+    if root_count != 1 {
+        return Err(ManifestError::RootTaskCountInvalid);
+    }
     Ok(set)
 }
 
@@ -591,7 +621,9 @@ mod tests {
 
     // ── S3: resolve_binary_with_pins ──────────────────────────────────
 
-    fn v3_with_entry(entry: crate::component::types::SourceEntrypoint) -> crate::component::types::ParsedSourceManifest {
+    fn v3_with_entry(
+        entry: crate::component::types::SourceEntrypoint,
+    ) -> crate::component::types::ParsedSourceManifest {
         v3_with_backend_entry(crate::component::types::ExecutionBackend::Native, entry)
     }
 
@@ -751,7 +783,7 @@ mod tests {
         let mut file = Vec::new();
         file.extend_from_slice(&crate::component::collection::COLLECTION_MAGIC);
         file.push(1);
-        file.extend_from_slice(&[0u8; 3]);
+        file.extend_from_slice(&[1, 0, 0]);
         let table_len = 8 + 4;
         file.extend_from_slice(&(table_len as u32).to_le_bytes());
         file.extend_from_slice(frame);
@@ -763,7 +795,10 @@ mod tests {
 
         // Stage 2: the sealed parser + semantic validator reject the V3
         // manifest — the end-to-end observable rejection (R-14).
-        let outcome = super::validate_and_build_spec(EmbeddedManifest::new(frames[0].bytes));
+        let outcome = super::validate_and_build_spec_with_abi(
+            EmbeddedManifest::new(frames[0].bytes),
+            frames[0].abi,
+        );
         assert_eq!(
             outcome.map(|_| ()),
             Err(ManifestError::CapabilityRequestRejected)
@@ -798,6 +833,15 @@ mod tests {
         ok_doc.extend_from_slice(b"target = \"main\"\n");
         let parsed = super::validate_and_build_spec(EmbeddedManifest::new(&ok_doc))
             .expect("clean manifest validates");
+        let root = super::validate_and_build_spec_with_abi(
+            EmbeddedManifest::new(&ok_doc),
+            crate::component::types::ComponentAbi::new(
+                crate::component::types::COMPONENT_ABI_V1,
+                crate::component::types::ComponentRole::RootTask,
+            ),
+        )
+        .expect("RootTask ABI metadata validates");
+        assert!(root.1.validate_root_task().is_ok());
         let empty_tar: Vec<u8> = Vec::new();
         assert_eq!(
             resolve_binary_with_pins(&parsed.0, &empty_tar, &[]),

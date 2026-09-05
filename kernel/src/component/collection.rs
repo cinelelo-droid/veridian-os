@@ -6,7 +6,9 @@
 //! ```text
 //! offset 0:  magic "VCMC" (4 bytes)
 //! offset 4:  u8 frame_count (1..=MAX_COMPONENTS)
-//! offset 5:  3 reserved bytes (must be zero)
+//! offset 5:  u8 component ABI major
+//! offset 6:  u8 component ABI minor
+//! offset 7:  u8 RootTask frame index (must be zero in ABI 1.0)
 //! offset 8:  frame_count × u32 LE absolute offsets (strictly increasing)
 //! then:      the source manifests, concatenated in offset order
 //! ```
@@ -16,7 +18,8 @@
 //! it only validates offsets and slices. Frame N's bytes run from its
 //! offset to the next offset (file end for the last frame).
 
-use crate::component::validator::{ManifestError, MANIFEST_MAGIC, MAX_COMPONENTS};
+use crate::component::types::{COMPONENT_ABI_V1, ComponentAbi, ComponentAbiVersion, ComponentRole};
+use crate::component::validator::{MANIFEST_MAGIC, MAX_COMPONENTS, ManifestError};
 use heapless::Vec as HVec;
 
 /// Collection magic: distinguishes the multi-frame container from a bare
@@ -30,6 +33,7 @@ const OFFSET_ENTRY_LEN: usize = 4;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct CollectionFrame<'a> {
     pub bytes: &'a [u8],
+    pub abi: ComponentAbi,
 }
 
 /// Walk a collection file, returning the frame slices in declared order.
@@ -48,11 +52,16 @@ pub fn walk_collection<'a>(
         return Err(ManifestError::BadMagic);
     }
     let count = file[4] as usize;
-    if file[5] != 0 || file[6] != 0 || file[7] != 0 {
-        return Err(ManifestError::ManifestTruncated);
-    }
     if count == 0 || count > MAX_COMPONENTS {
         return Err(ManifestError::CountOverflow);
+    }
+    let abi_version = ComponentAbiVersion::new(file[5], file[6]);
+    if abi_version != COMPONENT_ABI_V1 {
+        return Err(ManifestError::UnsupportedVersion);
+    }
+    let root_index = file[7] as usize;
+    if root_index != 0 {
+        return Err(ManifestError::RootTaskCountInvalid);
     }
     let table_end = HEADER_LEN + count * OFFSET_ENTRY_LEN;
     if file.len() < table_end {
@@ -71,7 +80,11 @@ pub fn walk_collection<'a>(
         let start = offsets[i];
         // Strictly increasing keeps every frame non-empty and the order
         // well-defined; start must also clear the offset table.
-        let end = if i + 1 < count { offsets[i + 1] } else { file.len() };
+        let end = if i + 1 < count {
+            offsets[i + 1]
+        } else {
+            file.len()
+        };
         if start < table_end {
             return Err(ManifestError::ManifestTruncated);
         }
@@ -85,8 +98,16 @@ pub fn walk_collection<'a>(
         if bytes.len() < 6 || bytes[0..4] != MANIFEST_MAGIC {
             return Err(ManifestError::BadMagic);
         }
+        let role = if i == root_index {
+            ComponentRole::RootTask
+        } else {
+            ComponentRole::Service
+        };
         frames
-            .push(CollectionFrame { bytes })
+            .push(CollectionFrame {
+                bytes,
+                abi: ComponentAbi::new(abi_version, role),
+            })
             .map_err(|_| ManifestError::ArrayOverflow)?;
     }
     Ok(frames)
@@ -108,7 +129,7 @@ mod tests {
         let mut file = Vec::new();
         file.extend_from_slice(&COLLECTION_MAGIC);
         file.push(frames.len() as u8);
-        file.extend_from_slice(&[0u8; 3]);
+        file.extend_from_slice(&[1, 0, 0]);
         let table_len = HEADER_LEN + frames.len() * OFFSET_ENTRY_LEN;
         let mut offsets = Vec::new();
         let mut pos = table_len;
@@ -134,7 +155,10 @@ mod tests {
         let frames = walk_collection(&file).unwrap();
         assert_eq!(frames.len(), 2);
         assert_eq!(frames[0].bytes, &a[..]);
+        assert_eq!(frames[0].abi.version(), COMPONENT_ABI_V1);
+        assert_eq!(frames[0].abi.role(), ComponentRole::RootTask);
         assert_eq!(frames[1].bytes, &b[..]);
+        assert_eq!(frames[1].abi.role(), ComponentRole::Service);
     }
 
     #[test]
@@ -150,23 +174,29 @@ mod tests {
     }
 
     #[test]
-    fn rejects_count_zero_overflow_and_reserved() {
+    fn rejects_count_zero_unsupported_abi_and_invalid_root() {
         let mut zero = Vec::new();
         zero.extend_from_slice(&COLLECTION_MAGIC);
         zero.push(0);
-        zero.extend_from_slice(&[0u8; 3]);
+        zero.extend_from_slice(&[1, 0, 0]);
+        assert_eq!(walk_collection(&zero), Err(ManifestError::CountOverflow));
+
+        let mut unsupported = Vec::new();
+        unsupported.extend_from_slice(&COLLECTION_MAGIC);
+        unsupported.push(1);
+        unsupported.extend_from_slice(&[9, 0, 0]);
         assert_eq!(
-            walk_collection(&zero),
-            Err(ManifestError::CountOverflow)
+            walk_collection(&unsupported),
+            Err(ManifestError::UnsupportedVersion)
         );
 
-        let mut reserved = Vec::new();
-        reserved.extend_from_slice(&COLLECTION_MAGIC);
-        reserved.push(1);
-        reserved.extend_from_slice(&[0, 0, 9]);
+        let mut invalid_root = Vec::new();
+        invalid_root.extend_from_slice(&COLLECTION_MAGIC);
+        invalid_root.push(1);
+        invalid_root.extend_from_slice(&[1, 0, 1]);
         assert_eq!(
-            walk_collection(&reserved),
-            Err(ManifestError::ManifestTruncated)
+            walk_collection(&invalid_root),
+            Err(ManifestError::RootTaskCountInvalid)
         );
     }
 
@@ -177,7 +207,7 @@ mod tests {
         let mut file = Vec::new();
         file.extend_from_slice(&COLLECTION_MAGIC);
         file.push(2);
-        file.extend_from_slice(&[0u8; 3]);
+        file.extend_from_slice(&[1, 0, 0]);
         let table_len = HEADER_LEN + 2 * OFFSET_ENTRY_LEN;
         file.extend_from_slice(&(table_len as u32).to_le_bytes());
         file.extend_from_slice(&(table_len as u32).to_le_bytes());
@@ -191,13 +221,10 @@ mod tests {
         let mut far = Vec::new();
         far.extend_from_slice(&COLLECTION_MAGIC);
         far.push(1);
-        far.extend_from_slice(&[0u8; 3]);
+        far.extend_from_slice(&[1, 0, 0]);
         far.extend_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
         far.extend_from_slice(&a);
-        assert_eq!(
-            walk_collection(&far),
-            Err(ManifestError::ManifestTruncated)
-        );
+        assert_eq!(walk_collection(&far), Err(ManifestError::ManifestTruncated));
     }
 
     #[test]
@@ -205,7 +232,7 @@ mod tests {
         let mut file = Vec::new();
         file.extend_from_slice(&COLLECTION_MAGIC);
         file.push(1);
-        file.extend_from_slice(&[0u8; 3]);
+        file.extend_from_slice(&[1, 0, 0]);
         let table_len = HEADER_LEN + OFFSET_ENTRY_LEN;
         file.extend_from_slice(&(table_len as u32).to_le_bytes());
         file.extend_from_slice(b"NOTAMANIFEST!");

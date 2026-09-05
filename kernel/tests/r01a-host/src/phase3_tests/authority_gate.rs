@@ -39,7 +39,7 @@ fn bound_domain(
     kind: DmaBufferKind,
 ) -> DmaDomain {
     let (domain_token, attachment) = token_pair();
-    let mut authority = DmaDomainAuthority::<MAX_AUTHORITY_RANGES>::new(
+    let mut authority = DmaDomainAuthority::<MAX_AUTHORITY_RANGES>::new_for_test(
         MemoryDomainId::allocate().expect("memory domain id"),
         domain_token,
         attachment,
