@@ -345,14 +345,27 @@ pub fn consume(manifest: EmbeddedManifest) -> Result<BootSet, ManifestError> {
 /// ADR-0005 minimal-root bootstrap untyped). Key = the initramfs member
 /// name, which must satisfy the NativeSymbol charset ([A-Za-z0-9_], no
 /// dots) because the entrypoint target IS the tar file name.
-pub static PINNED_COMPONENT_HASHES: &[(&str, [u8; 32])] = &[(
-    "roottask",
-    [
-        0xb6, 0x7b, 0x40, 0xcc, 0x09, 0xe1, 0x0c, 0x3d, 0x52, 0x67, 0x78, 0x24, 0x08, 0xe7,
-        0xb0, 0x04, 0x08, 0x1d, 0x78, 0xcf, 0x09, 0xb9, 0x59, 0x8d, 0x0d, 0x02, 0x90, 0x84,
-        0xf7, 0xf2, 0xa3, 0x84,
-    ],
-)];
+pub static PINNED_COMPONENT_HASHES: &[(&str, [u8; 32])] = &[
+    (
+        "roottask",
+        [
+            0xb6, 0x7b, 0x40, 0xcc, 0x09, 0xe1, 0x0c, 0x3d, 0x52, 0x67, 0x78, 0x24, 0x08,
+            0xe7, 0xb0, 0x04, 0x08, 0x1d, 0x78, 0xcf, 0x09, 0xb9, 0x59, 0x8d, 0x0d, 0x02,
+            0x90, 0x84, 0xf7, 0xf2, 0xa3, 0x84,
+        ],
+    ),
+    /// `provider_svc` — second native component (S6 provider-swap evidence,
+    /// 2026-09-05): same mediated path as the RootTask; adding or swapping
+    /// a provider entry is a manifest change only.
+    (
+        "provider_svc",
+        [
+            0x24, 0xa8, 0xa0, 0x4d, 0x99, 0x66, 0x3b, 0x16, 0x04, 0x9a, 0xf7, 0x4b, 0x54,
+            0xe3, 0x38, 0xe4, 0xdd, 0xfd, 0xef, 0x53, 0xc2, 0x9a, 0xc5, 0xb8, 0x19, 0xa1,
+            0xf8, 0xd9, 0x5b, 0x98, 0x78, 0xf8,
+        ],
+    ),
+];
 
 /// S3 §4.2 4a + 4b + 3b: resolve the component's ELF slice from the
 /// initramfs and verify it against the pinned expected hash (constant
@@ -547,11 +560,27 @@ pub fn consume_collection_and_spawn(
     initramfs: &[u8],
 ) -> Result<BootSet, ManifestError> {
     let frames = crate::component::collection::walk_collection(collection_bytes)?;
-    let mut set = BootSet::new();
+
+    // PREFLIGHT (S3 atomicity, hardened 2026-09-05): validate, pin-verify,
+    // and resolve EVERY frame BEFORE installing any state. A malformed or
+    // unpinned later frame must reject the whole boot with ZERO components
+    // spawned. The gap was demonstrated live: a bad frame 1 rejected the
+    // collection AFTER frame 0's component was already spawned and kept
+    // running under the scheduler. Spawn-time failures (e.g. PMM OOM
+    // mid-loop) remain the documented residual, closed by A1/A2 teardown.
     let mut seen_names: [[u8; 64]; crate::component::validator::MAX_COMPONENTS] =
         [[0; 64]; crate::component::validator::MAX_COMPONENTS];
     let mut seen_count = 0usize;
     let mut root_count = 0usize;
+    let mut resolved: HVec<
+        (
+            &[u8],
+            [u8; 64],
+            usize,
+            crate::component::types::ComponentAbi,
+        ),
+        MAX_COMPONENTS,
+    > = HVec::new();
 
     for frame in frames {
         let (parsed, _boot_spec) =
@@ -582,21 +611,28 @@ pub fn consume_collection_and_spawn(
         }
         seen_names[seen_count] = name_buf;
         seen_count += 1;
+        resolved
+            .push((elf, name_buf, name_len, frame.abi))
+            .map_err(|_| ManifestError::ArrayOverflow)?;
+    }
 
+    // Aggregate invariants BEFORE the first spawn.
+    crate::component::validator::validate_component_count(resolved.len())?;
+    if root_count != 1 {
+        return Err(ManifestError::RootTaskCountInvalid);
+    }
+
+    // SPAWN phase: every frame is validated and resolved; install them.
+    let mut set = BootSet::new();
+    for (elf, name_buf, name_len, abi) in resolved {
         let name = core::str::from_utf8(&name_buf[..name_len])
             .map_err(|_| ManifestError::InvalidComponentName)?;
-        let booted = spawn::spawn_component(elf, name, frame.abi)?;
+        let booted = spawn::spawn_component(elf, name, abi)?;
         set.components
             .push(booted)
             .map_err(|_| ManifestError::ArrayOverflow)?;
     }
 
-    // Aggregate count invariant (the walker caps at MAX_COMPONENTS; this
-    // validates the actually-spawned set).
-    crate::component::validator::validate_component_count(set.len())?;
-    if root_count != 1 {
-        return Err(ManifestError::RootTaskCountInvalid);
-    }
     Ok(set)
 }
 
