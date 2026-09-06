@@ -1,0 +1,68 @@
+timestamp=2026-09-06T16:55:00Z
+runner=Hoplite solo-continuation session (branch solo-integration line)
+step=phase9 9.1 (A1) — C3 sender-context copyout: typed error (kernel fix)
+base=a20a3d52c5b1155d8c75b1626455e5a256fc890b (phase9 plan)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 8.2.2 TCG, OVMF 4M
+
+defect (the 7.4-documented residual, verified against base):
+  The two sender-context vspace copyout sites in the syscall dispatcher
+  log-and-lose on failure: SYS_CALL's delivery into the woken REPLY_RECV
+  server (`write_recv_output_to_vspace` at syscall/mod.rs ~2735) and
+  SYS_REPLY_RECV's reply into the woken client (~3085). On copyout failure
+  (unmapped out_ptr or missing VSpace) the woken thread's frame still got
+  the SUCCESS shape — `rax = frame.rsi` plus the message-word registers —
+  over a buffer that was never written: the thread returned to userspace
+  reading uninitialized memory as a valid message. The receiver-context
+  sites already returned the typed SYS_ERR_IPC_COPYOUT (7.4).
+
+fix:
+  Both sites now track copyout failure and, on failure, write ONLY
+  `rax = SYS_ERR_IPC_COPYOUT` into the woken frame — no message-word or
+  cap-slot registers are written (message lost), deposited caps REMAIN
+  (no rollback of a committed transfer), and the thread IS still woken
+  with the typed error (same observable contract as the receiver-context
+  sites). The out_ptr==0 case (no buffer requested) cannot fail and keeps
+  the success shape. The success paths are register-for-register identical
+  to the base (verified by re-read of both blocks). The shared policy note
+  (syscall_abi.rs) is extended by one line: the contract holds at EVERY
+  copyout site, sender- and receiver-context alike. No new ABI constant —
+  u64::MAX-2 was already defined with the 7.4 note.
+
+gates:
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none
+  exit=0 (0 errors)
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  932 passed / 0 failed / 19 ignored (unchanged)
+  cmd: same for phase5-platform-adapters
+  exit=0  1109 passed / 0 failed (unchanged)
+  cmd: same for phase5-component-manifest
+  exit=0  271 + 453 passed / 0 failed (unchanged)
+
+boot_smoke TCG default profile (the modified paths run on every IPC call —
+the registry serves thousands of OP_LOOKUP/REPLY_RECV round-trips per boot):
+  cmd: tools/run-phase4-virtio.sh --accel tcg --features "" --iommu none --virtio-blk 0 --smp 1 --timeout 180 --run-root /tmp/veridian-p9-smoke1
+  exit_status=124 expected (external timeout kill)
+  serial_log_sha256=24c17dc8a683f757c4045eb1a164faaf6147f68a315ca20c197ec71108a91155
+  markers: [KERN] BootInfo validated [line 20]; [SCHED] Initialized [line 83];
+    [llm_agent] f32 validation OK [line 12541]; SMP f32 OK [line 12556];
+    [vision_agent] Booting... [line 16672]; registry IPC alive at kill.
+  forbidden_markers=0
+  verdict=PASS — success-path behavior identical; the failure path changes
+  only for threads whose buffer rejects the copy (typed wake instead of
+  silent loss).
+
+default_identity (fresh-vs-fresh):
+  prior_head_build=/tmp/p9-91base-target (git worktree at a20a3d5, fresh dir)
+  candidate_build=/tmp/veridian-p9-smoke1/target (dedicated default-profile
+    smoke run-root; no feature build touched it)
+  symbols_prior=2782  symbols_candidate=2782  name_diff=0 lines (rc=0)
+  elf_size_prior=11633880  elf_size_candidate=11634168 (+288; no new symbols)
+  verdict=PASS — zero new/removed default symbols; no core-ABI surface.
+
+follow-up (this phase): 9.2 lands the `ipc_copyout` pinned component — a
+  child thread blocked on REPLY_RECV with a deliberately unmapped out_ptr
+  and a parent CALL — proving the typed wake at boot with the marker
+  `[IC] sender-context copyout: PASS`.
+
+host_gated_open (unchanged, no waiver): I.3B multi-AP KVM matrix, PS1 twin
+  native run, multi-AMD-unit flush runtime, multi-AP AUD-055 gate exercise.

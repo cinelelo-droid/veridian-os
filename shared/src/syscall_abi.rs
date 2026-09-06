@@ -147,7 +147,11 @@ pub const SYS_PROCESS_EXIT: u64 = 49;
 // * C3 copyout-after-commit: if the receiver's output buffer rejects the
 //   copy after the message/caps committed, the message is lost, deposited
 //   caps REMAIN in the receiver's CSpace (no rollback of a committed
-//   transfer), and the receiver gets SYS_ERR_IPC_COPYOUT.
+//   transfer), and the receiver gets SYS_ERR_IPC_COPYOUT. This holds at
+//   EVERY copyout site — receiver-context (SYS_RECV) and sender-context
+//   (SYS_CALL delivery into the woken server, SYS_REPLY_RECV reply into
+//   the woken client) alike; a woken thread never observes a success
+//   shape over an unwritten buffer.
 pub const SYS_ERR_IPC_TIMEOUT: u64 = u64::MAX - 1;
 pub const SYS_ERR_IPC_COPYOUT: u64 = u64::MAX - 2;
 

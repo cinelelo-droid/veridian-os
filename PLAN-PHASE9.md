@@ -113,8 +113,20 @@ sidecar for every step.
 ## Sequencing
 
 ```
-9.0  plan (this document + provisioning carried from 8.0)
-9.1  A1  C3 sender-context copyout typed error (kernel + shared note)
+9.0  plan (this document + provisioning carried from 8.0) ← DONE 2026-09-06
+9.1  A1  C3 sender-context copyout typed error (kernel + shared note) ← DONE 2026-09-06
+         Both sender-context `write_recv_output_to_vspace` failure sites
+         (SYS_CALL delivery ~2735, SYS_REPLY_RECV reply ~3085) now write
+         ONLY `rax = SYS_ERR_IPC_COPYOUT` into the woken frame — no
+         message-word/cap-slot registers (message lost), caps remain, the
+         thread is still woken with the typed error. Success paths are
+         register-for-register identical to base. Shared policy note
+         extended to all copyout sites; no new ABI constant. Gates:
+         default check 0 errors; r01a 932/0/19; platform 1109/0;
+         component 271+453/0; TCG default smoke full-payload PASS (every
+         IPC round-trip exercises the modified paths); identity
+         2782/2782 zero delta (+288 bytes). Evidence:
+         kernel/logs/solo-integration/a1-c3-sender-copyout.cmd.txt.
 9.2  A2  ipc_copyout pinned component (boot evidence for 9.1)
 9.3  B1  VMX launch-state hardening (F-E3-1 + F-E3-2)
 9.4  C1  D2 write path (ADR-0008 design-first, then implementation)

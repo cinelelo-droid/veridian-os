@@ -2730,6 +2730,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             }
                             let rx_vspace = tcb.vspace_root;
                             let rx_out_ptr = rx_frame.r14;
+                            let mut copyout_failed = false;
                             if rx_out_ptr != 0 {
                                 if rx_vspace != PhysAddr::ZERO {
                                     if let Err(err) = write_recv_output_to_vspace(
@@ -2740,33 +2741,44 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         &cap_slots,
                                         cap_count,
                                     ) {
+                                        copyout_failed = true;
                                         crate::serial_println!(
                                             "[SYSCALL] SYS_CALL copy_to_user failed: {}",
                                             err
                                         );
                                     }
                                 } else {
+                                    copyout_failed = true;
                                     crate::serial_println!(
                                         "[SYSCALL] SYS_CALL copy_to_user failed: receiver has no VSpace"
                                     );
                                 }
                             }
 
-                            rx_frame.rdx = frame.rdx;
-                            rx_frame.rsi = sender_tid;
-                            rx_frame.rdi = endpoint_cap.badge;
-                            rx_frame.rax = frame.rsi;
-
-                            rx_frame.r8 = frame.r8;
-                            rx_frame.r9 = cap_count as u64;
-                            rx_frame.r10 = frame.r10;
-                            if cap_count > 0 {
-                                rx_frame.r12 = cap_slots[0];
+                            if copyout_failed {
+                                // C3 (PLAN-PHASE9 9.1): message lost, deposited
+                                // caps REMAIN (no rollback of a committed
+                                // transfer) — the woken thread gets the typed
+                                // error, never a success shape over an
+                                // unwritten buffer.
+                                rx_frame.rax = SYS_ERR_IPC_COPYOUT;
                             } else {
-                                rx_frame.r12 = 0;
+                                rx_frame.rdx = frame.rdx;
+                                rx_frame.rsi = sender_tid;
+                                rx_frame.rdi = endpoint_cap.badge;
+                                rx_frame.rax = frame.rsi;
+
+                                rx_frame.r8 = frame.r8;
+                                rx_frame.r9 = cap_count as u64;
+                                rx_frame.r10 = frame.r10;
+                                if cap_count > 0 {
+                                    rx_frame.r12 = cap_slots[0];
+                                } else {
+                                    rx_frame.r12 = 0;
+                                }
+                                rx_frame.r13 = frame.r13;
+                                rx_frame.r14 = frame.r14;
                             }
-                            rx_frame.r13 = frame.r13;
-                            rx_frame.r14 = frame.r14;
 
                             Some(true)
                         });
@@ -3078,6 +3090,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             let tx_frame =
                                 unsafe { &mut *(tcb.syscall_frame as *mut SyscallFrame) };
                             let tx_vspace = tcb.vspace_root;
+                            let mut copyout_failed = false;
                             if tx_frame.rax != SYS_CALL {
                                 let tx_out_ptr = tx_frame.rsi;
                                 if tx_out_ptr != 0 {
@@ -3090,19 +3103,34 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             &cap_slots,
                                             cap_count,
                                         ) {
+                                            copyout_failed = true;
                                             crate::serial_println!(
                                                 "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
                                                 err
                                             );
                                         }
                                     } else {
+                                        copyout_failed = true;
                                         crate::serial_println!(
                                             "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: target has no VSpace"
                                         );
                                     }
                                 }
-                                tx_frame.r9 = frame.r9;
-                                tx_frame.r12 = frame.r12;
+                                if copyout_failed {
+                                    // C3 (PLAN-PHASE9 9.1): same contract as the
+                                    // SYS_CALL site — typed error, no success
+                                    // shape over an unwritten buffer; caps stay.
+                                    tx_frame.rax = SYS_ERR_IPC_COPYOUT;
+                                } else {
+                                    tx_frame.r9 = frame.r9;
+                                    tx_frame.r12 = frame.r12;
+                                    tx_frame.rdx = frame.rdx;
+                                    tx_frame.rax = frame.rsi;
+                                    tx_frame.r8 = frame.r8;
+                                    tx_frame.r10 = frame.r10;
+                                    tx_frame.r13 = frame.r13;
+                                    tx_frame.r14 = frame.r14;
+                                }
                             } else {
                                 tx_frame.r9 = cap_count as u64;
                                 if cap_count > 0 {
@@ -3110,14 +3138,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 } else {
                                     tx_frame.r12 = 0;
                                 }
+                                tx_frame.rdx = frame.rdx;
+                                tx_frame.rax = frame.rsi;
+                                tx_frame.r8 = frame.r8;
+                                tx_frame.r10 = frame.r10;
+                                tx_frame.r13 = frame.r13;
+                                tx_frame.r14 = frame.r14;
                             }
-
-                            tx_frame.rdx = frame.rdx;
-                            tx_frame.rax = frame.rsi;
-                            tx_frame.r8 = frame.r8;
-                            tx_frame.r10 = frame.r10;
-                            tx_frame.r13 = frame.r13;
-                            tx_frame.r14 = frame.r14;
 
                             Some(true)
                         });
