@@ -173,6 +173,22 @@ sidecar for every step.
          VMX; KVM + real VT-x on the owner side). Evidence:
          kernel/logs/solo-integration/b1-vmx-launch-hardening.cmd.txt.
 9.4  C1  D2 write path (ADR-0008 design-first, then implementation)
+         ADR-0008 COMMITTED 2026-09-06 (design ratified for the step):
+         writable mask in the superblock's reserved u32 (offset 12, bit
+         i = entry i writable — backward compatible: D1 readers stay
+         read-only, D2 writers refuse unmasked entries); write-in-place,
+         fixed length, zero metadata allocation (never LBA0/len/names);
+         image gains `scratch.bin` (mask bit 3, 1 sector, deterministic
+         initial pattern); VFS transport gains `write_sector`, VFS write =
+         bounds-checked read-modify-write at sector granularity; driver
+         gains virtio-blk WRITE (type 1) through the T6 R|W window with
+         per-request status verification; boot gate = write-then-readback
+         byte equality (`[D2] write+readback: PASS`); host gates = VFS
+         suite write tests (mask respected, sector-boundary RMW,
+         beyond-len rejection, readback). Implementation follows in the
+         9.4 execution commit; any contradiction with the ADR is
+         STOP-and-report. Doc:
+         docs/ring0/decisions/ADR-0008-D2-WRITE-IN-PLACE-FIXED-LAYOUT-FS.md.
 9.5  D1  closure
 ```
 
