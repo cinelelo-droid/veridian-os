@@ -1,0 +1,63 @@
+timestamp=2026-09-06T15:20:00Z
+runner=Hoplite solo-continuation session (branch solo-integration line)
+step=phase8 8.7 (C3) — E3: hypervisor launch/configure descriptor-state audit
+base=f453447b8f45347ce85cb6d362ade432743d3fea (phase8 8.6)
+toolchain=nightly-2026-09-02 (pinned)
+
+scope (the last low-priority pass from PLAN-PHASE7 ledger #8):
+  One bounded audit over the VMX and SVM launch/configure paths for
+  guest-descriptor and register state at entry and exit: VMX
+  configure_vmcs_host_state/guest_state/linux_guest_state, launch smoke +
+  linux, handle_vmexit, vmexit_stub, vmlaunch_entry; SVM set_guest_segments_
+  minimal_flat/protected_flat32/real_mode, prepare_vmcb_linux_guest,
+  run_svm_linux_guest, svm_vmrun_stub. Rule per the ratified plan: fixes
+  land ONLY for verified fail-closed violations; everything else is
+  recorded. Result: ZERO fail-closed violations; five findings recorded.
+
+verified_correct (summarized; full text in docs/ring0/HYPERVISOR_STATE.md
+"E3 — Auditoria de descritores launch/configure (2026-09-06)"):
+  - Linux guest entry state is CONSISTENT across backends (CR0_PE+NE,
+    flat 32-bit segments G|D|P type 9b/93, CPL 0, CR3 0 with NPT/EPT,
+    DR7 reset 0x400, PAT default, RFLAGS reserved, LDTR per mode). An
+    initial suspicion of a VMX real-mode Linux entry was DISPROVEN by
+    reading the actual CR0 computation at vmx.rs:2815 — it sets PE
+    (`((cr0_fixed0 | CR0_PE | CR0_NE) & cr0_fixed1) & !CR0_PG`); the
+    real-mode shape belongs to the intentional unrestricted-guest smoke.
+  - Fail-closed discipline holds everywhere: vmwrite_checked / VMCB
+    bounds-checked accessors, capability+payload validation before
+    vmentry, VMXOFF rollback on setup failure, bounded exit loops
+    (LINUX_MAX_EXITS), typed Stop on RIP/NRIP advance failure, no panics.
+  - GPR state across exits: VMX stub saves/restores all 15 GPRs
+    (documented lock-step invariant); SVM stub loads/stores the frame
+    around VMRUN; host state via VMCS host fields (VMX) / VMSAVE-VMLOAD
+    incl. KERNEL_GS_BASE and RFLAGS (SVM).
+  - Exit-reason coverage symmetric (CPUID, IO, EPT/NPF, HLT, MSR; SVM
+    adds SHUTDOWN and INVALID; unknown exits stop fail-closed).
+
+findings (recorded, NOT fixed — none is a fail-closed violation):
+  F-E3-1 LOW/latent: VMX host TR base hardcoded to tss_ptr_core(0); an AP
+    launch would resume the host on CPU0's TSS. BSP-only today.
+  F-E3-2 LOW today / HIGH for R0.5: VM-exit preserves neither host RFLAGS
+    (no HOST_RFLAGS field; exit leaves RFLAGS=0x2, IF=0) nor
+    IA32_KERNEL_GS_BASE (only HOST_GS_BASE). Masked today (launches run in
+    bringup, IF=0, syscall path inactive). Any R0.5 launch from a running
+    system must pin without_interrupts and re-establish kernel GS
+    discipline. SVM unaffected (HSA/VMSAVE/VMLOAD covers both).
+  F-E3-3 INFO: Linux-entry GDTR/IDTR limits diverge (VMX 0/0, SVM 0/0x3ff)
+    — both functional (guest loads its own tables); harmonize in R0.5 doc.
+  F-E3-4 INFO: real-mode segment sets diverge (VMX LDTR unusable vs SVM
+    LDTR present 0x0082 / TR 16-bit busy 0x0083) — benign; R0.5 harmonization.
+  F-E3-5 INFO: VMX host state captures CR3/GDTR/IDTR at configure time —
+    valid because configure→launch is immediate; R0.5 must revalidate at
+    launch.
+
+gates (no code changed; hygiene per the step's exit gate):
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none --features hypervisor
+  exit=0 (0 errors)
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none --features hypervisor-linux-smoke
+  exit=0 (0 errors)
+  TCG smoke: not applicable — no code change (the plan requires smoke only
+  if code changed). The audit itself is read-only over the in-tree sources.
+
+host_gated_open (unchanged, no waiver): I.3B multi-AP KVM matrix, PS1 twin
+  native run, multi-AMD-unit flush runtime.

@@ -236,7 +236,22 @@ Exit gate: final `cargo check` set + full host suites + default TCG smoke;
          `[llm_agent] SMP workers online: 3`, f32 + SMP f32 validation OK,
          vision booted, registry IPC alive at kill, zero forbidden markers.
          Evidence: kernel/logs/solo-integration/c2-f2-agent-kind.cmd.txt.
-8.7  C3  E3 hypervisor launch/configure descriptor audit
+8.7  C3  E3 hypervisor launch/configure descriptor audit ← DONE 2026-09-06
+         Bounded audit over the VMX/SVM launch+configure+exit paths
+         (guest/segment/descriptor/GPR/CR state at entry and exit).
+         Verdict: ZERO fail-closed violations; five findings recorded in
+         docs/ring0/HYPERVISOR_STATE.md (dated E3 section): F-E3-1 VMX
+         host TR base hardcoded to CPU0 (latent, AP-only), F-E3-2 VM-exit
+         preserves neither host RFLAGS nor IA32_KERNEL_GS_BASE (masked
+         today — bringup-only launches; a binding requirement for the
+         R0.5 ABI launch-from-running-system), F-E3-3/F-E3-4 cosmetic
+         cross-backend entry-state divergences (R0.5 harmonization), F-E3-5
+         VMX host state captured at configure time (revalidate at launch
+         for R0.5). One suspected defect (real-mode VMX Linux entry) was
+         DISPROVEN against the actual CR0 computation — recorded as
+         verified-correct. Gates (no code change; hygiene): `hypervisor`
+         and `hypervisor-linux-smoke` checks 0 errors. Evidence:
+         kernel/logs/solo-integration/c3-e3-hypervisor-descriptor-audit.cmd.txt.
 8.8  D1  closure: threat model + ledger + report
 ```
 

@@ -53,3 +53,63 @@ linux-run2.log:12415 mostra outro run que termina antes de Linux version. Os log
 ## Limitações, decisões pendentes e atualização
 
 KVM, WHPX e TCG são ambientes de teste, não componentes VeridianOS. Atualizar após build, run de hardware, mudança de exit ou decisão ABI.
+
+## E3 — Auditoria de descritores launch/configure (2026-09-06, PLAN-PHASE8 8.7)
+
+Escopo: uma passagem borned sobre os caminhos de launch/configure dos dois
+backends — estado de GPR/CR/segmentos/tabelas de descritores à entrada e à
+saída. Cabe em `vmx.rs` (configure_vmcs_host_state 2665, configure_vmcs_
+guest_state 2726, configure_vmcs_linux_guest_state 2799, launch_smoke_guest
+2407, launch_linux_guest_smoke 2503, handle_vmexit 2952, vmexit_stub 3273,
+vmlaunch_entry 3341) e `svm.rs` (set_guest_segments_* 1108/1146/1190,
+prepare_vmcb_linux_guest 2658, run_svm_linux_guest 2717, svm_vmrun_stub
+3588). Regra do passo: só se corrige violação fail-closed; o resto
+regista-se.
+
+### Verificado correto (sem ação)
+
+- Estado de entrada Linux CONSISTENTE entre backends: CR0_PE set (+NE;
+  ET por fixed0 no VMX), segmentos flat 32-bit (G|D|P, código 9b, dados
+  93), CPL 0, CR3 0 com NPT/EPT, DR7 reset 0x400, PAT default, RFLAGS
+  reservados/0x2, LDTR unusable/16-bit conforme o modo. O guest real-mode
+  do smoke VMX (PE/PG limpos, unrestricted guest) é INTENCIONAL e distinto
+  do caminho Linux — não é defeito.
+- Disciplina fail-closed: todos os VMCS writes via `vmwrite_checked`, VMCB
+  via acessores `write_u*` com `field_ptr` bounds-checked; capabilities e
+  payload validados ANTES de vmentry; falha de setup faz rollback com
+  VMXOFF; ciclos de exits limitados (`LINUX_MAX_EXITS`); falha de avanço
+  de RIP/NRIP para o guest (Stop) — nunca panic.
+- GPRs nos exits: o stub VMX empilha/restaura os 15 GPRs (invariante
+  documentado lock-step com `VmExitFrame`); o stub SVM carrega/devolve o
+  frame em volta do VMRUN. Estado host SVM via VMSAVE/VMLOAD (inclui
+  KERNEL_GS_BASE, GDTR/IDTR, segmentos, EFER); estado host VMX via VMCS
+  host-state fields.
+- Cobertura de exits simétrica: CPUID, IO, EPT/NPF, HLT, MSR em ambos;
+  SVM adiciona SHUTDOWN e INVALID; exits desconhecidos param fail-closed.
+
+### Achados registados (nenhum é violação fail-closed; nenhum corrigido)
+
+- **F-E3-1 (LOW, latente)**: `configure_vmcs_host_state` fixa o TR base
+  do host em `tss_ptr_core(0)` — num AP o host retomaria com a TSS do
+  CPU0. VMX é BSP-only hoje (init_bsp_vmxon); torna-se real com qualquer
+  launch em AP (R0.5).
+- **F-E3-2 (LOW hoje; HIGH para R0.5)**: VM-exit não preserva RFLAGS do
+  host (VMCS não tem HOST_RFLAGS; o exit deixa RFLAGS=0x2, IF=0) nem
+  restaura IA32_KERNEL_GS_BASE (só HOST_GS_BASE). Hoje está mascarado:
+  os launches correm em bringup com IF=0 e o caminho syscall inativo.
+  Qualquer launch a partir de um sistema em execução (R0.5 ABI) tem de
+  fixar `without_interrupts` e restabelecer a disciplina GS do kernel
+  explicitamente. SVM não é afetado (HSA restaura o estado completo do
+  host, incluindo RFLAGS e KERNEL_GS_BASE via VMSAVE/VMLOAD).
+- **F-E3-3 (INFO)**: limites GDTR/IDTR de entrada divergem para o guest
+  Linux: VMX 0/0, SVM 0/0x3ff (protected_flat32). Ambos funcionais (o
+  guest carrega as próprias tabelas); harmonizar no doc R0.5 (E2).
+- **F-E3-4 (INFO)**: os dois conjuntos real-mode divergem — VMX marca
+  LDTR unusable (bit 16); SVM real_mode marca LDTR present (0x0082) e TR
+  16-bit busy (0x0083). Benigno; nota de harmonização R0.5.
+- **F-E3-5 (INFO)**: o host state VMX captura CR3/GDTR/IDTR no MOMENTO do
+  configure — correto porque configure→launch é imediato hoje; R0.5 deve
+  revalidar ao launch num sistema em execução.
+
+Higiene de gate (sem mudança de código): `cargo check` com `hypervisor` e
+com `hypervisor-linux-smoke` — 0 erros em ambos (2026-09-06).
