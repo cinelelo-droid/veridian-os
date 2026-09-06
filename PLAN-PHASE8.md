@@ -151,7 +151,23 @@ Exit gate: final `cargo check` set + full host suites + default TCG smoke;
          agents + registry IPC alive at the external-timeout kill, zero forbidden
          markers); default identity fresh-vs-fresh 2782/2782 symbols, zero diff.
          Evidence: kernel/logs/solo-integration/b1-aud050-zeroperm.cmd.txt.
-8.2  B2  AUD-047 AMD multi-unit IOTLB flush
+8.2  B2  AUD-047 AMD multi-unit IOTLB flush       ← DONE 2026-09-06
+         `amd_vi::flush_domain` returned `Ok(())` from inside the per-unit
+         completion poll, so only the FIRST AMD unit was invalidated (later
+         units kept a stale IOTLB; never bit because all current boots are
+         single-unit). Fix: the poll `break`s on completion, per-unit poll
+         exhaustion fails closed with `HardwareTimeout`, and `Ok(())` returns
+         only after EVERY AMD unit — the same loop shape as
+         `intel_vtd::flush_domain`. No host seam exists for the hardware module
+         (the plan-anticipated case): evidence is the full-function re-read, an
+         in-loop early-return scan of amd_vi.rs (none besides the new fail-closed
+         timeout), and the structure comparison. Gates: default + iommu-program
+         checks rc=0; r01a-host 932/0/19 unchanged; TCG iommu-program smoke green
+         on BOTH backends — intel (runner defaults) and amd (IVRS parse, unit
+         discovery, table preparation, dry-run TE-gated program, domain
+         authorization, broker provisioning, zero forbidden markers). Multi-unit
+         runtime is host-gated by definition (QEMU exposes one IVHD unit).
+         Evidence: kernel/logs/solo-integration/b2-aud047-amd-multiunit-flush.cmd.txt.
 8.3  A1  AUD-055 old-side switch-out window (design review inside the step)
 8.4  A2  C2 PI design doc (DESIGN DOC ONLY, UNRATIFIED)
 8.5  C1  F1 slot-constants → veridian-shared

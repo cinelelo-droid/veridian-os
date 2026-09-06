@@ -1,0 +1,80 @@
+timestamp=2026-09-06T11:20:00Z
+runner=Hoplite solo-continuation session (branch solo-integration line)
+step=phase8 8.2 (B2) — AUD-047 AMD multi-unit IOTLB flush
+base=9106bb76bd92657ea581994d707995a57e2e4ab4 (phase8 8.1)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 8.2.2 TCG, OVMF 4M
+
+defect (AUD-047, verified against the base before the fix):
+  kernel/src/iommu/amd_vi.rs flush_domain did `return Ok(())` from inside the
+  per-unit completion poll, so with N>1 AMD units only the FIRST unit received the
+  invalidate+completion-wait; later units kept a stale IOTLB. Single-AMD-unit in
+  all current boots, which is why it never bit, but the loop shape was wrong
+  (intel_vtd::flush_domain iterates all units and returns Ok only after the loop).
+
+fix:
+  The completion poll `break`s on the observed completion store value; the
+  per-unit poll budget exhaustion returns HardwareTimeout (fail-closed per unit);
+  the function returns Ok(()) only after EVERY AMD unit has completed. Loop
+  structure now mirrors intel_vtd::flush_domain. Per-unit state (own command ring
+  tail, own event-log completion store page) is preserved: each unit waits on its
+  own store, so per-unit completion semantics are unchanged.
+
+exhaustive code-review note (no host seam; plan-conformant):
+  The host suites include iommu/domain.rs, iommu/bounds.rs, iommu/amd_encoding.rs
+  by #[path] but NOT the hardware-programming module amd_vi.rs, so a host
+  regression for the loop shape cannot exist without inventing a facade; the
+  evidence here is (a) the full-function re-read after the edit, (b) a scan of
+  amd_vi.rs for other in-loop early returns (none: the only remaining in-loop
+  return is the new fail-closed per-unit timeout at the poll boundary), and
+  (c) the structure comparison against intel_vtd::flush_domain. Multi-unit
+  runtime (2+ physical AMD IOMMUs) remains host-gated by definition — QEMU
+  exposes exactly one IVHD/IOMMU unit.
+
+gates:
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+  exit=0
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none (default; amd_vi is feature-gated)
+  exit=0
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  932 passed / 0 failed / 19 ignored (unchanged from 8.1)
+
+boot_smoke TCX iommu-program profile, intel backend (runner defaults):
+  cmd: tools/run-phase4-virtio.sh --accel tcg --smp 1 --timeout 180 --run-root /tmp/veridian-p8-smoke2
+  features=pci-program,iommu-program iommu=intel virtio-blk=1 smp=1
+  exit_status=124 expected (external timeout kill; kernel parks in steady state)
+  serial_log_sha256=061682af90ca7d62e9cbc8eb340849fd2d354c51168ed1b28f9bf3853098e647
+  markers: [KERN] BootInfo validated [line 21]; [KERN] PMM: 35456 frames [line 51];
+    [PHASE4] virtio-pci transport initialized [line 150]; [PHASE4] broker provisioned
+    virtio-blk [line 155]; [SCHED] Initialized [line 159]; registry IPC alive at kill.
+  forbidden_markers=0 ([FATAL]/panic/double fault/#PF/#UD)
+  verdict=PASS
+
+boot_smoke TCG iommu-program profile, AMD backend (exercises the changed module):
+  cmd: tools/run-phase4-virtio.sh --accel tcg --iommu amd --smp 1 --timeout 120 --run-root /tmp/veridian-p8-smoke2-amd --skip-build (ESP staged from the intel run-root; fresh OVMF vars)
+  features=pci-program,iommu-program iommu=amd virtio-blk=1 smp=1
+  exit_status=124 expected (external timeout kill)
+  serial_log_sha256=438eacfb903d0a50d8458236199876f2b01fc26a5f41f7ba9ea79cabb4d0e147
+  markers: [KERN] BootInfo validated [line 21]; [KERN] PMM: 35456 frames [line 51];
+    [ACPI] table IVRS found phys=0xfb75000 [line 87];
+    [IOMMU] backend=AmdVi units=1 [line 127];
+    [IOMMU][AMD-Vi] iv_info=0x2800 [line 113]; IVHD base=0xfed80000 [line 124];
+    prepared Device/Command/Event tables [line 125]; dry-run complete, TE not enabled
+    [line 141]; program summary dry_run=true amd_units=1 [line 142];
+    [PHASE4] virtio-pci transport initialized [line 155];
+    [IOMMU] authorized guest-candidate domain id=1 [line 157];
+    [PHASE4] broker provisioned virtio-blk [line 158]; registry IPC alive at kill.
+  forbidden_markers=0
+  verdict=PASS — the AMD-Vi unit path (discover → prepare → dry-run program →
+  domain authorization) is exercised end-to-end with zero faults. Multi-unit
+  iteration shape is code-verified (above); real multi-unit runtime remains
+  host-gated.
+
+process_note: the first two AMD boot attempts failed to reach the bootloader
+  (firmware fell through to PXE) because --skip-build was used with a fresh
+  run-root (empty ESP) and then a mis-staged ESP; both were runner-usage errors,
+  corrected before any kernel evidence was interpreted. No kernel defect was
+  involved; recorded for honesty.
+
+host_gated_open (unchanged, no waiver): I.3B multi-AP KVM matrix (WS4-CANON-1
+  23/23 + [R01S] alloc storm), PS1 twin native run, and now multi-AMD-unit
+  flush runtime (requires real multi-unit hardware).

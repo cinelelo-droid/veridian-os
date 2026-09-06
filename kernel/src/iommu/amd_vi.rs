@@ -408,14 +408,20 @@ pub fn flush_domain(manager: &mut IommuManager) -> Result<(), IommuError> {
         manager.units[unit_index].cmd_tail = new_tail;
         regs.write64(AMD_MMIO_CMD_TAIL, new_tail);
 
+        let mut completed = false;
         for _ in 0..AMD_POLL_LIMIT {
             let done = unsafe { core::ptr::read_volatile(store_virt) };
             if done == 0x5A5A_0000 {
-                return Ok(());
+                completed = true;
+                break;
             }
             core::hint::spin_loop();
         }
-        return Err(IommuError::HardwareTimeout);
+        // AUD-047: every AMD unit must observe the invalidate before this
+        // returns; exiting after the first unit leaves later IOTLBs stale.
+        if !completed {
+            return Err(IommuError::HardwareTimeout);
+        }
     }
     Ok(())
 }
