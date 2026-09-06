@@ -262,11 +262,23 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
     true
 }
 
+/// F2 (PLAN-PHASE8 8.6): the agent's kind is an EXPLICIT parameter. The
+/// loader never infers it from data presence (safetensors) or index math —
+/// those were the brittle implicit kind tests this replaces. The weights
+/// mapping stays a per-kind data input: kind decides WHAT is provisioned,
+/// the Option decides whether there is data to map.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum AgentKind {
+    Registry,
+    Llm,
+    Vision,
+}
+
 pub fn spawn_agent(
     elf_data: &[u8],
+    agent_kind: AgentKind,
     safetensors_data: Option<&[u8]>,
     agent_idx: u64,
-    is_registry: bool,
 ) {
     let cnode_slot = 200 + agent_idx * 10;
     let tcb_slot = 201 + agent_idx * 10;
@@ -311,7 +323,7 @@ pub fn spawn_agent(
         return;
     }
     // 2. Registry endpoint
-    let registry_rights = if is_registry {
+    let registry_rights = if agent_kind == AgentKind::Registry {
         libveridian::types::CapRights::RW.0
     } else {
         libveridian::types::CapRights::WRITE.0
@@ -366,7 +378,7 @@ pub fn spawn_agent(
         return;
     }
 
-    if safetensors_data.is_some() {
+    if agent_kind == AgentKind::Llm {
         let worker_tcb_root_base = 3500 + agent_idx * 32;
         let worker_notif_root_base = 3600 + agent_idx * 32;
         for worker in 0..libveridian::types::LLM_WORKER_COUNT as u64 {
@@ -592,8 +604,8 @@ pub fn spawn_agent(
     // ADR-0005 memory grant: pre-provision the child's heap (and the llm
     // worker stacks) from the dedicated agent-memory untypeds. Failure is
     // fatal to the spawn — an agent must never run on a partial heap.
-    if !is_registry {
-        let heap_size = if agent_idx == 1 {
+    if agent_kind != AgentKind::Registry {
+        let heap_size = if agent_kind == AgentKind::Llm {
             libveridian::types::LLM_HEAP_SIZE
         } else {
             libveridian::types::VISION_HEAP_SIZE

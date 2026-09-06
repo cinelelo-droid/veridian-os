@@ -222,7 +222,20 @@ Exit gate: final `cargo check` set + full host suites + default TCG smoke;
          validated, registry IPC alive at kill, zero forbidden markers);
          identity fresh-vs-fresh 2782/2782 names, zero diff (+16 bytes).
          Evidence: kernel/logs/solo-integration/c1-f1-slotlayout-shared.cmd.txt.
-8.6  C2  F2 loader agent-kind parameter
+8.6  C2  F2 loader agent-kind parameter    ← DONE 2026-09-06
+         `AgentKind { Registry, Llm, Vision }` is an explicit `spawn_agent`
+         parameter; the three implicit kind tests are gone — `is_registry`
+         (endpoint rights + heap-grant gate), `safetensors_data.is_some()`
+         (the brittle worker-provisioning gate), and `agent_idx == 1` (heap
+         size pick). Kind decides what is provisioned; the safetensors
+         Option stays a per-kind data input (LLM without weights now still
+         gets workers — the silent coupling is gone); agent_idx remains
+         only for slot arithmetic. Audit: rg over init/src shows zero
+         implicit-kind matches. Gates: init check rc=0 (kernel untouched);
+         TCG default smoke with the agent pipeline identical to base —
+         `[llm_agent] SMP workers online: 3`, f32 + SMP f32 validation OK,
+         vision booted, registry IPC alive at kill, zero forbidden markers.
+         Evidence: kernel/logs/solo-integration/c2-f2-agent-kind.cmd.txt.
 8.7  C3  E3 hypervisor launch/configure descriptor audit
 8.8  D1  closure: threat model + ledger + report
 ```

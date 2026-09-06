@@ -1,0 +1,60 @@
+timestamp=2026-09-06T14:30:00Z
+runner=Hoplite solo-continuation session (branch solo-integration line)
+step=phase8 8.6 (C2) — F2: loader takes an explicit agent-kind parameter
+base=fe8d63908c346e5b28d2a7e313283534e5207e86 (phase8 8.5)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 8.2.2 TCG, OVMF 4M
+
+defect (F2, PLAN-PHASE7 ledger #5, verified against base):
+  `spawn_agent` carried THREE implicit agent-kind tests: the `is_registry`
+  bool (registry endpoint rights at loader.rs:314 + the heap-grant gate at
+  595), `safetensors_data.is_some()` gating the LLM worker provisioning at
+  369 (the brittle data-presence-as-kind test), and `agent_idx == 1` picking
+  the LLM heap size inside the heap grant. A missing safetensors file would
+  silently skip worker provisioning for the LLM agent; any renumbering of
+  agent_idx would silently swap heap sizes.
+
+fix:
+  - Explicit `pub enum AgentKind { Registry, Llm, Vision }` in
+    init/src/loader.rs; `spawn_agent(elf_data, agent_kind, safetensors_data,
+    agent_idx)`. The three call sites in init/src/main.rs pass their kind.
+  - Registry endpoint rights: `agent_kind == AgentKind::Registry`.
+  - LLM worker provisioning (3 worker TCBs + start notifications + done
+    notification): `agent_kind == AgentKind::Llm` — kind decides WHAT is
+    provisioned; the safetensors Option stays a per-kind DATA input (the
+    0x6000_0000_0000 weights map remains `if let Some(safetensors)`:
+    an LLM without weights data now still gets its workers, just no weights
+    mapping — the previous silent coupling is gone).
+  - Heap grant: `agent_kind != AgentKind::Registry`, heap size
+    Llm→LLM_HEAP_SIZE / Vision→VISION_HEAP_SIZE (no index math).
+  - Stale is_registry comments in the call sites updated to kind wording.
+
+implicit-kind audit (gate "no implicit-kind behavior left behind"):
+  rg "is_registry|safetensors_data.is_some" over init/src → 0 code matches
+  (only the updated kind-based comments remain). agent_idx is now used
+  solely for slot arithmetic (cnode/tcb/worker root slots), never as a kind
+  discriminator.
+
+gates:
+  cmd: RUSTFLAGS=...init.ld... cargo check -p init --target x86_64-unknown-none
+  exit=0
+  (kernel untouched this step: no kernel check/identity delta applicable;
+  the smoke below rebuilt the kernel from unchanged source.)
+
+boot_smoke TCG default profile (agent pipeline end-to-end):
+  cmd: tools/run-phase4-virtio.sh --accel tcg --features "" --iommu none --virtio-blk 0 --smp 1 --timeout 180 --run-root /tmp/veridian-p8-smoke6
+  exit_status=124 expected (external timeout kill; kernel parks in steady state)
+  serial_log_sha256=46a677d49a06f80a786024752f844c63ade27135341b1db96fa0c7e7b0bd5829
+  markers: [init] Found and spawning 'registry.elf' (Naming Server)... [line 123];
+    [init] Found and spawning 'llm_agent.elf'... [line 128];
+    [init] Found and spawning 'vision_agent.elf'... [line 12518];
+    [llm_agent] SMP workers online: 3 [line 12531] — kind-driven worker
+      provisioning works (3 workers, same as base);
+    [llm_agent] f32 validation OK [line 12541]; SMP f32 validation OK [line 12556];
+    [vision_agent] Booting... [line 16672];
+    [registry] Received IPC! op=OP_LOOKUP (steady stream) [line 16685+];
+    registry alive at kill.
+  forbidden_markers=0
+  verdict=PASS — identical runtime behavior with the explicit-kind refactor.
+
+host_gated_open (unchanged, no waiver): I.3B multi-AP KVM matrix, PS1 twin
+  native run, multi-AMD-unit flush runtime.

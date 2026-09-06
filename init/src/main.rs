@@ -2443,7 +2443,7 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
 
             let archive = tar::TarArchive::new(initramfs_ptr, initramfs_size);
 
-            // 1. Spawn Registry Server (agent_idx = 0, is_registry = true)
+            // 1. Spawn Registry Server (agent_idx = 0, kind = Registry)
             if let Some(registry_data) = archive.find_file("registry.elf") {
                 if registry_data.len() >= 4
                     && registry_data[0] == 0x7F
@@ -2452,7 +2452,12 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && registry_data[3] == b'F'
                 {
                     print("[init] Found and spawning 'registry.elf' (Naming Server)...\n");
-                    crate::loader::spawn_agent(registry_data, None, 0, true);
+                    crate::loader::spawn_agent(
+                        registry_data,
+                        crate::loader::AgentKind::Registry,
+                        None,
+                        0,
+                    );
                 } else {
                     print("[init] Validation FAIL: Invalid 'registry.elf'.\n");
                 }
@@ -2460,7 +2465,7 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                 print("[init] File 'registry.elf' not found in initramfs.\n");
             }
 
-            // 2. Spawn LLM Agent (agent_idx = 1, is_registry = false)
+            // 2. Spawn LLM Agent (agent_idx = 1, kind = Llm)
             let safetensors_data = archive.find_file("dummy.safetensors");
 
             if let Some(agent_data) = archive.find_file("llm_agent.elf") {
@@ -2471,7 +2476,12 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && agent_data[3] == b'F'
                 {
                     print("[init] Found and spawning 'llm_agent.elf'...\n");
-                    crate::loader::spawn_agent(agent_data, safetensors_data, 1, false);
+                    crate::loader::spawn_agent(
+                        agent_data,
+                        crate::loader::AgentKind::Llm,
+                        safetensors_data,
+                        1,
+                    );
                 } else {
                     print("[init] Validation FAIL: Invalid 'llm_agent.elf'.\n");
                 }
@@ -2479,7 +2489,7 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                 print("[init] File 'llm_agent.elf' not found in initramfs.\n");
             }
 
-            // 3. Spawn Vision Agent (agent_idx = 2, is_registry = false)
+            // 3. Spawn Vision Agent (agent_idx = 2, kind = Vision)
             if let Some(agent_data) = archive.find_file("vision_agent.elf") {
                 if agent_data.len() >= 4
                     && agent_data[0] == 0x7F
@@ -2488,7 +2498,12 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && agent_data[3] == b'F'
                 {
                     print("[init] Found and spawning 'vision_agent.elf'...\n");
-                    crate::loader::spawn_agent(agent_data, None, 2, false);
+                    crate::loader::spawn_agent(
+                        agent_data,
+                        crate::loader::AgentKind::Vision,
+                        None,
+                        2,
+                    );
                 } else {
                     print("[init] Validation FAIL: Invalid 'vision_agent.elf'.\n");
                 }
