@@ -1,0 +1,26 @@
+{
+	"version": 1,
+	"ports": {
+		"preview": 3000,
+		"additional": {}
+	},
+	"scripts": {
+		"setup": {
+			"enabled": true,
+			"command": "set -e\nexport DEBIAN_FRONTEND=noninteractive\nif ! command -v qemu-system-x86_64 >/dev/null 2>&1; then apt-get update -qq && apt-get install -y -qq qemu-system-x86 ovmf mtools; fi\nif ! command -v cargo >/dev/null 2>&1; then curl -sSfL https://static.rust-lang.org/rustup/dist/x86_64-unknown-linux-gnu/rustup-init -o /tmp/rustup-init && chmod +x /tmp/rustup-init && /tmp/rustup-init -y --profile minimal --default-toolchain none; fi\nexport PATH=\"$HOME/.cargo/bin:$PATH\"\nrustup default nightly-2026-09-02\nrustup component add rust-src llvm-tools-preview\nrustup target add x86_64-unknown-uefi"
+		},
+		"run": {
+			"enabled": true,
+			"command": null
+		},
+		"archive": {
+			"enabled": true,
+			"command": null
+		},
+		"check": {
+			"enabled": true,
+			"command": null
+		}
+	},
+	"mcpServers": []
+}
