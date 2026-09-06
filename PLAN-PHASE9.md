@@ -192,6 +192,33 @@ sidecar for every step.
 9.5  D1  closure
 ```
 
+### 9.4 execution record (DONE 2026-09-06, runtime evidence host-gated-open)
+
+         Implementation landed exactly per ADR-0008: disk tool gains
+         scratch.bin + the writable mask (offset 12, bit 3); the VFS
+         transport becomes two-generic (reader+writer), parses the mask,
+         grants write intent only on masked entries, and implements the
+         bounded write-in-place (handle-first, ReadOnly unmasked, NoSpace
+         beyond the fixed length, sector-granular RMW); shared g3 contract
+         gains VIRTIO_BLK_T_OUT=1 (policy comment); the driver submits
+         real type-1 WRITEs (data-desc F_WRITE toggled per request,
+         restored only after completion; per-request status; used-len
+         exactly 1 or 513). Host gates GREEN: VFS suite 1182/0 (1177+5 new
+         write tests: mask, RMW boundaries, beyond-len, readback); r01a
+         932/0/19; kernel + driver checks 0 errors. Contract test updates
+         under the ratified ADR are recorded (mask replaces the
+         reserved-zero rejection; write validates handle-first). RUNTIME
+         BOOT EVIDENCE: BLOCKED IN-SANDBOX by a PRE-EXISTING environment
+         incompatibility — control-proven (git-stash of all D2 changes:
+         the base fails IDENTICALLY: QEMU 8.2.2 "vtd_dev_to_context_entry
+         ... level 4 not supported" → machine reset after broker grant;
+         the 7.5 D1 evidence ran on the owner's WSL2 QEMU). All three
+         backends attempted (intel/none/amd). Disposition per the
+         WS4-CANON-1 precedent: the `[D2] write+readback: PASS` marker
+         verification is HOST-GATED-OPEN (owner-side command recorded in
+         the sidecar). No waiver, no sandbox substitute claimed.
+         Evidence: kernel/logs/solo-integration/c1-d2-write-path.cmd.txt.
+
 Order rationale: A1/A2 close the oldest documented residual with the
 smallest kernel diff; B1 makes the E3 binding requirements real before any
 R0.5 ABI work; C1 is the large end-to-end step and lands design-first; D

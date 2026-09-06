@@ -9,17 +9,23 @@ IMAGE_SIZE = 8 * 1024 * 1024
 MAGIC = b"VRD1FS\0\0"
 MAX_ENTRIES = 6
 ENTRY_SIZE = 80
+# ADR-0008 (PLAN-PHASE9 9.4): the superblock's reserved u32 (offset 12) is
+# the writable-entry mask — bit i marks entry i as writable (write-in-place,
+# fixed length). D1 readers that predate the mask stay read-only; D2 writers
+# refuse unmasked entries fail-closed.
+WRITABLE_MASK = 1 << 3  # entry 3 (scratch.bin)
 FILES = (
     ("hello.txt", b"VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk\n"),
     ("about.txt", b"VERIDIAN-D1-FILE-CONTENT-1 fixed-layout block-backed VFS\n"),
     ("multisector.bin", b"VERIDIAN-D1-FILE-CONTENT-2 " + bytes(range(256)) * 3),
+    ("scratch.bin", b"VERIDIAN-D2-SCRATCH-INIT " + b"\x00" * (512 - 24)),
 )
 
 
 def build_image() -> bytes:
     image = bytearray(IMAGE_SIZE)
     image[:8] = MAGIC
-    struct.pack_into("<II", image, 8, len(FILES), 0)
+    struct.pack_into("<II", image, 8, len(FILES), WRITABLE_MASK)
     next_lba = 1
     for index, (name, content) in enumerate(FILES):
         encoded = name.encode("ascii")

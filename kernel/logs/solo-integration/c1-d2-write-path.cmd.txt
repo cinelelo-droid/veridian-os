@@ -1,0 +1,93 @@
+timestamp=2026-09-06T21:05:00Z
+runner=Hoplite solo-continuation session (branch solo-integration line)
+step=phase9 9.4 (C1) — D2 write-in-place implementation (ADR-0008 executed)
+base=b7b04cacf05e5955ce2f4474321552cfc847aa17 (ADR-0008 commit)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 8.2.2 TCG
+
+implementation (exactly the ADR, no deviations):
+  1. tools/build_d1_disk.py: 4th entry scratch.bin (1 sector, 512 B,
+     deterministic initial pattern "VERIDIAN-D2-SCRATCH-INIT " + zero pad)
+     and WRITABLE_MASK = 1<<3 packed into the superblock's reserved u32
+     (offset 12). New image sha is recorded by the generator at build time
+     (the image is a script-generated test artifact, not kernel-pinned).
+  2. crates/veridian-vfs-core block_transport: D1Entry gains `writable`
+     (from the mask bit); BlockVfsTransport becomes two-generic (sector
+     reader F + sector writer G); the constructor PARSES the mask (the D1
+     "reserved must be zero" rejection is REPLACED — a documented
+     contract change under the ratified ADR; mask 0 images mount exactly
+     as before); send_open grants write intent only on masked entries
+     (create/truncate/append reject forever); send_write is the full ADR
+     write-in-place — handle-first validation (consistent with read/close),
+     ReadOnly on unmasked entries, NoSpace on any write beyond the fixed
+     byte_len (never a silent truncate), read-modify-write at sector
+     granularity, LBA 0 unreachable by the mount invariant.
+  3. shared/src/g3_contract.rs: VIRTIO_BLK_T_OUT = 1 with the ADR policy
+     comment (device READS the data buffer; the driver toggles the data
+     descriptor's F_WRITE per request).
+  4. crates/virtio-blk-driver: write_sector mirrors read_sector for the
+     type-1 request — payload copied into the T6 window, the data
+     descriptor's F_WRITE cleared for the request and restored to the READ
+     shape only AFTER the completion is observed (no mid-flight descriptor
+     mutation), per-request status verified, used-len accepted as exactly
+     1 (spec: device-written bytes) or 513 (QEMU's report) — anything else
+     rejects. The transport construction wraps the driver in a RefCell so
+     the reader and writer closures share the single instance. The boot
+     sequence gains the D2 evidence: open scratch.bin WRITE, write the
+     44-byte pattern, close, reopen READ, read back, byte-compare with the
+     first-mismatch index on failure; markers:
+     [D2] write submitted bytes=44 / [D2] write+readback: PASS bytes equal.
+
+host gates (the semantic proof of the write path):
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/crates/veridian-vfs-core/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  1182 passed / 0 failed (1177 + 5 new: write_rejects_unmasked_entry,
+         write_rejects_unmasked_entry_even_via_read_handle,
+         write_persists_and_reads_back,
+         write_beyond_fixed_length_rejects_no_space,
+         write_spans_sector_boundaries_without_clobbering_neighbors) + 1 doc
+  Contract updates under the ADR (recorded, not silent): the
+         "rejects_nonzero_reserved" test became
+         "accepts_writable_mask_and_rejects_malformed_names" (offset 12 is
+         the mask now); the blanket write-ReadOnly expectation became
+         BadHandle (write validates the handle first, like read/close).
+  Test-author bugs found and fixed in-step (my own, before green):
+         readback buffer sizing (64 vs 44), and the boundary test's
+         offset arithmetic (488+32, not 500+24 — the implementation was
+         correct, the assertions were not).
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  932 passed / 0 failed / 19 ignored (unchanged)
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none (default)
+  exit=0 (0 errors) — the only default-reachable change is the shared const.
+  cmd: driver check (release profile shape, storage-d1, agent.ld)
+  exit=0 (0 errors)
+
+runtime boot evidence — BLOCKED IN-SANDBOX, PRE-EXISTING (control-proven):
+  All three TCG attempts (run-roots veridian-p9-d2 / -d2b / -d2c):
+    --iommu intel: reaches [D1] broker grant complete handle=0, then QEMU
+      prints "vtd_dev_to_context_entry: invalid context entry: hi=102,
+      lo=fe5f001 (level 4 not supported)" and the machine RESETS (the
+      kernel boot log restarts; -no-reboot yields the same single pass).
+    --iommu none: stops earlier (the broker DMA authority path is
+      IOMMU-coupled — no grant at all).
+    --iommu amd: same reset-after-grant pattern as intel.
+  CONTROL TEST (decisive): git-stash of ALL D2 changes, base boot with the
+    identical command — THE SAME VT-d error and the SAME reset, no
+    [D1] VFS read marker either. The storage-d1 profile boot does not work
+    in THIS sandbox's QEMU 8.2.2 (Debian) at all — a pre-existing
+    environment incompatibility (the 7.5 D1 evidence ran on the owner's
+    WSL2 host with its QEMU). NOT caused by the D2 change; the stash was
+    restored immediately after.
+  Disposition (the WS4-CANON-1 precedent — no waiver, no sandbox
+    substitute claimed): the D2 runtime marker verification is
+    HOST-GATED-OPEN. Owner-side command (the 7.5 environment):
+      tools/run-phase4-virtio.sh --storage-d1 --accel tcg \
+        --features storage-d1,bringup-self-tests --iommu intel --smp 1 \
+        --timeout 90 --run-root <fresh>
+    expected markers: the full D1 set PLUS
+      [D2] write submitted bytes=44
+      [D2] write+readback: PASS bytes equal
+    and none of #PF/#UD/panic/[D2] FAIL.
+
+host_gated_open (owner-side, no waiver): I.3B multi-AP KVM matrix, PS1
+  twin, multi-AMD-unit flush runtime, multi-AP AUD-055 exercise, VMX
+  launch runtime — and now the D1/D2 storage-profile boot (sandbox QEMU
+  8.2.2 lacks the VT-d level-4 context support the profile programs).

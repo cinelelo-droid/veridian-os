@@ -296,6 +296,93 @@ impl VirtioBlkDriver {
         Ok(())
     }
 
+    /// ADR-0008 (PLAN-PHASE9 9.4): submit one real virtio-blk WRITE. The
+    /// data descriptor's F_WRITE bit is cleared for the request (the
+    /// device READS the payload) and restored after completion, so the
+    /// shared three-descriptor chain serves both directions. The payload
+    /// is copied into the DMA window before submission; per-request device
+    /// status is verified. Used-element geometry on a WRITE is
+    /// device-model-specific (the spec counts device-written bytes: status
+    /// only = 1; QEMU reports the full 513) — exactly one of the two is
+    /// accepted, anything else rejects.
+    fn write_sector(&mut self, sector: u64, input: &[u8; 512]) -> Result<(), DriverError> {
+        let data_desc = g3::OFF_DESC + core::mem::size_of::<SplitDesc>() as u64;
+        unsafe {
+            let mut desc = self.read::<SplitDesc>(data_desc);
+            desc.flags = VRING_DESC_F_NEXT; // no F_WRITE: device reads
+            self.write(data_desc, desc);
+
+            // Request header: type=1 WRITE, reserved=0, followed by the sector.
+            self.write::<u32>(g3::OFF_REQ_HDR, g3::VIRTIO_BLK_T_OUT);
+            self.write::<u32>(g3::OFF_REQ_HDR + 4, 0);
+            self.write::<u64>(g3::OFF_REQ_HDR + 8, sector);
+            self.write::<u8>(g3::OFF_STATUS, 0xff);
+            for (index, byte) in input.iter().enumerate() {
+                self.write::<u8>(g3::OFF_DATA + index as u64, *byte);
+            }
+
+            let avail_slot = u64::from(self.avail_idx % g3::G3_QUEUE_SIZE);
+            self.write::<u16>(g3::OFF_AVAIL + 4 + avail_slot * 2, g3::CHAIN_HEAD);
+            compiler_fence(Ordering::Release);
+            self.avail_idx = self.avail_idx.wrapping_add(1);
+            self.write::<u16>(g3::OFF_AVAIL + 2, self.avail_idx);
+        }
+
+        virtio_notify(self.cap_cptr, 0).map_err(|_| DriverError::Notify)?;
+
+        let expected_used = self.used_idx.wrapping_add(1);
+        let mut spins = 0u64;
+        while unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used
+            && spins < 10_000_000
+        {
+            spins += 1;
+            if spins & 0x3ff == 0 {
+                let _ = virtio_read_isr(self.cap_cptr);
+            }
+            core::hint::spin_loop();
+        }
+        if unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used {
+            return Err(DriverError::PollTimeout);
+        }
+        compiler_fence(Ordering::Acquire);
+        // The completion is observed — the device is done with the chain;
+        // restore the data descriptor to the READ (device-writable) shape,
+        // the chain's resting state.
+        unsafe { self.restore_data_desc_write(data_desc) };
+
+        unsafe {
+            let used_slot = u64::from(self.used_idx % g3::G3_QUEUE_SIZE);
+            let elem = self.read::<UsedElem>(g3::OFF_USED + 4 + used_slot * 8);
+            if elem.id != u32::from(g3::CHAIN_HEAD)
+                || (elem.len != g3::STATUS_LEN as u32
+                    && elem.len != (g3::DATA_LEN + g3::STATUS_LEN) as u32)
+            {
+                return Err(DriverError::BadUsedGeometry);
+            }
+            if self.read::<u8>(g3::OFF_STATUS) != g3::VIRTIO_BLK_S_OK {
+                return Err(DriverError::BlockStatus);
+            }
+        }
+        self.used_idx = expected_used;
+        Ok(())
+    }
+
+    /// Restore the data descriptor to device-writable (the READ shape) —
+    /// the chain's resting state.
+    unsafe fn restore_data_desc_write(&self, data_desc: u64) {
+        unsafe {
+            self.write(
+                data_desc,
+                SplitDesc {
+                    addr: self.dma_iova + g3::OFF_DATA,
+                    len: g3::DATA_LEN as u32,
+                    flags: VRING_DESC_F_NEXT | VRING_DESC_F_WRITE,
+                    next: g3::DESC_STATUS_IDX,
+                },
+            );
+        }
+    }
+
     fn observed_used_idx(&self) -> u16 {
         unsafe { self.read::<u16>(g3::OFF_USED + 2) }
     }
@@ -414,11 +501,24 @@ fn run(mut driver: VirtioBlkDriver) -> ! {
     }
     print("[D1] superblock magic VRD1FS\n");
 
-    let transport = match BlockVfsTransport::new(|lba, sector| {
-        driver
-            .read_sector(lba, sector)
-            .map_err(|_| VfsError::IoError)
-    }) {
+    // ADR-0008 (PLAN-PHASE9 9.4): both sector accessors share the single
+    // driver instance — the reader submits type-0 (READ) requests, the
+    // writer type-1 (WRITE) through the same T6-validated R|W window.
+    let driver = core::cell::RefCell::new(driver);
+    let transport = match BlockVfsTransport::new(
+        |lba, sector| {
+            driver
+                .borrow_mut()
+                .read_sector(lba, sector)
+                .map_err(|_| VfsError::IoError)
+        },
+        |lba, sector| {
+            driver
+                .borrow_mut()
+                .write_sector(lba, sector)
+                .map_err(|_| VfsError::IoError)
+        },
+    ) {
         Ok(transport) => transport,
         Err(_) => fail_and_park("[D1] FAIL reason=vfs-mount\n"),
     };
@@ -452,6 +552,71 @@ fn run(mut driver: VirtioBlkDriver) -> ! {
     print(
         "[D1] VFS read \"hello.txt\" = VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk\n",
     );
+
+    // ── ADR-0008 (PLAN-PHASE9 9.4): bounded write-in-place on the masked
+    // entry, then read the same bytes back through the READ path.
+    const PATTERN: &[u8; 44] = b"VERIDIAN-D2-WRITE-PATTERN-0 0123456789ABCDEF";
+    let scratch_path = b"scratch.bin";
+    let write_fd = match client.open(
+        PathRef::new(scratch_path.as_ptr() as u64, scratch_path.len() as u32),
+        OpenFlags::WRITE,
+        FileMode::empty(),
+    ) {
+        Ok(fd) => fd,
+        Err(_) => fail_and_park("[D2] FAIL reason=vfs-open-write\n"),
+    };
+    let written = match client.write(
+        write_fd,
+        BufferRef::new(PATTERN.as_ptr() as u64, PATTERN.len() as u32),
+    ) {
+        Ok(bytes) => bytes,
+        Err(_) => fail_and_park("[D2] FAIL reason=vfs-write\n"),
+    };
+    if written != PATTERN.len() as u32 {
+        fail_and_park("[D2] FAIL reason=short-write\n");
+    }
+    if client.close(write_fd).is_err() {
+        fail_and_park("[D2] FAIL reason=vfs-close-write\n");
+    }
+    print("[D2] write submitted bytes=44\n");
+
+    let read_fd = match client.open(
+        PathRef::new(scratch_path.as_ptr() as u64, scratch_path.len() as u32),
+        OpenFlags::READ,
+        FileMode::empty(),
+    ) {
+        Ok(fd) => fd,
+        Err(_) => fail_and_park("[D2] FAIL reason=vfs-open-readback\n"),
+    };
+    let mut echo = [0u8; 44];
+    let read_back = match client.read(
+        read_fd,
+        BufferRef::new(echo.as_mut_ptr() as u64, echo.len() as u32),
+    ) {
+        Ok(bytes) => bytes as usize,
+        Err(_) => fail_and_park("[D2] FAIL reason=vfs-readback\n"),
+    };
+    let _ = client.close(read_fd);
+
+    if read_back != PATTERN.len() {
+        fail_and_park("[D2] FAIL reason=short-readback\n");
+    }
+    if echo[..] != PATTERN[..] {
+        let first = echo
+            .iter()
+            .zip(PATTERN.iter())
+            .position(|(a, b)| a != b)
+            .unwrap_or(echo.len());
+        print("[D2] FAIL reason=byte-mismatch at=0x");
+        let mut nibbles = [0u8; 4];
+        for (index, nibble) in nibbles.iter_mut().enumerate() {
+            *nibble = b"0123456789abcdef"[((first >> (12 - 4 * index)) & 0xF) as usize];
+        }
+        print(core::str::from_utf8(&nibbles[..]).unwrap_or("????"));
+        print("\n");
+        fail_and_park("");
+    }
+    print("[D2] write+readback: PASS bytes equal\n");
 
     loop {
         yield_now();

@@ -36,6 +36,11 @@ pub const STATUS_LEN: u64 = 1;
 
 /// VirtIO block opcodes/status.
 pub const VIRTIO_BLK_T_IN: u32 = 0;
+/// ADR-0008 (PLAN-PHASE9 9.4): virtio-blk WRITE (spec §5.2.5, type 1) —
+/// the device READS the data buffer. The driver toggles the data
+/// descriptor's F_WRITE bit per request direction on the shared
+/// three-descriptor chain.
+pub const VIRTIO_BLK_T_OUT: u32 = 1;
 pub const VIRTIO_BLK_S_OK: u8 = 0;
 /// Sector read by the deterministic round-trip.
 pub const G3_SECTOR: u64 = 0;

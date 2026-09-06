@@ -36,6 +36,10 @@ struct D1Entry {
     name_len: u8,
     lba_start: u64,
     byte_len: u64,
+    /// ADR-0008: superblock mask bit i — write-in-place is permitted on
+    /// this entry (fixed length, no metadata changes). Unmasked entries
+    /// reject every write fail-closed.
+    writable: bool,
 }
 
 const EMPTY_ENTRY: D1Entry = D1Entry {
@@ -43,6 +47,7 @@ const EMPTY_ENTRY: D1Entry = D1Entry {
     name_len: 0,
     lba_start: 0,
     byte_len: 0,
+    writable: false,
 };
 
 #[derive(Clone, Copy)]
@@ -53,33 +58,44 @@ struct OpenFile {
     offset: u64,
 }
 
-/// A `no_std`, read-only [`VfsTransport`] over a caller-provided sector reader.
+/// A `no_std`, mask-governed [`VfsTransport`] over caller-provided sector
+/// accessors (ADR-0008, PLAN-PHASE9 9.4).
 ///
-/// The reader receives an LBA and a writable 512-byte sector and returns a VFS
-/// error on failure. Construction reads and validates sector zero immediately.
-pub struct BlockVfsTransport<F>
+/// The reader fills a 512-byte sector from an LBA; the writer stores a
+/// 512-byte sector to an LBA. Construction reads and validates sector zero
+/// immediately. Entries whose superblock mask bit (offset 12) is set accept
+/// bounded write-in-place (read-modify-write at sector granularity, fixed
+/// length); everything else stays read-only by construction.
+pub struct BlockVfsTransport<F, G>
 where
     F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+    G: FnMut(u64, &[u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
 {
     read_sector: F,
+    write_sector: G,
     entries: [D1Entry; D1_MAX_ENTRIES],
     entry_count: usize,
     handles: [Option<OpenFile>; D1_MAX_OPEN_HANDLES],
     next_handle: u64,
 }
 
-impl<F> BlockVfsTransport<F>
+impl<F, G> BlockVfsTransport<F, G>
 where
     F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+    G: FnMut(u64, &[u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
 {
-    /// Read and validate the D1 superblock, retaining `read_sector` for reads.
-    pub fn new(mut read_sector: F) -> VfsResult<Self> {
+    /// Read and validate the D1/D2 superblock, retaining both sector
+    /// accessors. The reserved u32 at offset 12 is the ADR-0008 writable
+    /// mask (bit i = entry i writable); a D1 image (mask 0) mounts fully
+    /// read-only, byte-compatible with the previous contract.
+    pub fn new(mut read_sector: F, mut write_sector: G) -> VfsResult<Self> {
         let mut sector = [0u8; D1_SECTOR_SIZE];
         read_sector(0, &mut sector)?;
 
-        if &sector[0..8] != D1_MAGIC || sector[12..16] != [0; 4] {
+        if &sector[0..8] != D1_MAGIC {
             return Err(VfsError::InvalidInput);
         }
+        let writable_mask = u32::from_le_bytes(sector[12..16].try_into().unwrap());
         let entry_count = u32::from_le_bytes(sector[8..12].try_into().unwrap()) as usize;
         if entry_count > D1_MAX_ENTRIES {
             return Err(VfsError::InvalidInput);
@@ -148,6 +164,9 @@ where
             entries[index].name_len = name_len as u8;
             entries[index].lba_start = lba_start;
             entries[index].byte_len = byte_len;
+            // Bits beyond entry_count are structurally unreachable (only
+            // real entries are ever addressed) — no masking needed.
+            entries[index].writable = (writable_mask >> index) & 1 == 1;
         }
         let unused_offset = D1_ENTRIES_OFFSET + entry_count * D1_ENTRY_SIZE;
         if sector[unused_offset..].iter().any(|&byte| byte != 0) {
@@ -156,6 +175,7 @@ where
 
         Ok(Self {
             read_sector,
+            write_sector,
             entries,
             entry_count,
             handles: [None; D1_MAX_OPEN_HANDLES],
@@ -187,9 +207,10 @@ where
     }
 }
 
-impl<F> VfsTransport for BlockVfsTransport<F>
+impl<F, G> VfsTransport for BlockVfsTransport<F, G>
 where
     F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+    G: FnMut(u64, &[u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
 {
     fn send_open(&mut self, req: &OpenRequest) -> OpenResponse {
         let fail = |error| OpenResponse {
@@ -202,11 +223,9 @@ where
             handle: VfsHandle::INVALID,
         };
 
-        if req.flags.can_write()
-            || req.flags.is_create()
-            || req.flags.is_truncate()
-            || req.flags.is_append()
-        {
+        // ADR-0008: write-in-place only — creating, truncating, and
+        // appending are format-level rejections forever.
+        if req.flags.is_create() || req.flags.is_truncate() || req.flags.is_append() {
             return fail(VfsError::ReadOnly);
         }
         if req.flags.is_directory() {
@@ -229,11 +248,16 @@ where
             return fail(VfsError::NotFound);
         }
         let entry_index = match self.entries[..self.entry_count].iter().position(|entry| {
-            entry.name_len as usize == name.len() && entry.name[..name.len()] == *name
+            entry.name_len as usize == name.len()
+                && entry.name[..name.len()] == *name
         }) {
             Some(index) => index,
             None => return fail(VfsError::NotFound),
         };
+        // ADR-0008: write intent is granted only by the entry's mask bit.
+        if req.flags.can_write() && !self.entries[entry_index].writable {
+            return fail(VfsError::ReadOnly);
+        }
         let slot = match self.handles.iter().position(Option::is_none) {
             Some(slot) => slot,
             None => return fail(VfsError::TooManyOpenFiles),
@@ -350,14 +374,87 @@ where
         }
     }
 
+    /// ADR-0008 write-in-place: the handle's entry must carry its mask bit,
+    /// and the whole request must fit inside the entry's fixed length —
+    /// writes beyond `byte_len` reject (`NoSpace`), they never truncate.
+    /// Each touched sector is read, spliced, and written whole
+    /// (read-modify-write at sector granularity); the directory sector
+    /// (LBA 0) is never touched by construction (`lba_start != 0` is a
+    /// mount invariant).
     fn send_write(&mut self, req: &WriteRequest) -> WriteResponse {
-        WriteResponse {
-            header: Self::readonly_header(
+        let fail = |error| WriteResponse {
+            header: Self::error_header(
                 VfsOpcode::Write,
                 req.header.request_id,
                 req.header.pid,
+                error,
             ),
             bytes: 0,
+        };
+        if req.buf.validate().is_err() || !req.buf.is_valid() {
+            return fail(VfsError::InvalidBuffer);
+        }
+        let handle_index = match self.handle_index(req.handle, req.header.pid) {
+            Some(index) => index,
+            None => return fail(VfsError::BadHandle),
+        };
+        let open = self.handles[handle_index].unwrap();
+        let entry = self.entries[open.entry as usize];
+        if !entry.writable {
+            return fail(VfsError::ReadOnly);
+        }
+        let count = u64::from(req.buf.len);
+        let end = match open.offset.checked_add(count) {
+            Some(end) => end,
+            None => return fail(VfsError::NoSpace),
+        };
+        if end > entry.byte_len {
+            return fail(VfsError::NoSpace);
+        }
+        if count == 0 {
+            return WriteResponse {
+                header: VfsReplyHeader::ok(
+                    VfsOpcode::Write,
+                    req.header.request_id,
+                    req.header.pid,
+                    WriteResponse::payload_size(),
+                ),
+                bytes: 0,
+            };
+        }
+
+        let source = unsafe { core::slice::from_raw_parts(req.buf.ptr as *const u8, count as usize) };
+        let mut written = 0usize;
+        let mut sector = [0u8; D1_SECTOR_SIZE];
+        while written < count as usize {
+            let file_offset = open.offset + written as u64;
+            let sector_delta = file_offset / D1_SECTOR_SIZE as u64;
+            let lba = match entry.lba_start.checked_add(sector_delta) {
+                Some(lba) => lba,
+                None => return fail(VfsError::IoError),
+            };
+            if let Err(error) = (self.read_sector)(lba, &mut sector) {
+                return fail(error);
+            }
+            let within_sector = (file_offset % D1_SECTOR_SIZE as u64) as usize;
+            let chunk = core::cmp::min(count as usize - written, D1_SECTOR_SIZE - within_sector);
+            sector[within_sector..within_sector + chunk]
+                .copy_from_slice(&source[written..written + chunk]);
+            if let Err(error) = (self.write_sector)(lba, &sector) {
+                return fail(error);
+            }
+            written += chunk;
+        }
+        self.handles[handle_index].as_mut().unwrap().offset = end;
+
+        WriteResponse {
+            header: VfsReplyHeader::ok(
+                VfsOpcode::Write,
+                req.header.request_id,
+                req.header.pid,
+                WriteResponse::payload_size(),
+            ),
+            bytes: written as u64,
         }
     }
 
@@ -619,18 +716,68 @@ mod tests {
 
     fn transport(
         sectors: Vec<[u8; D1_SECTOR_SIZE]>,
-    ) -> BlockVfsTransport<impl FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>> {
-        BlockVfsTransport::new(move |lba, output| {
-            let source = sectors.get(lba as usize).ok_or(VfsError::IoError)?;
-            output.copy_from_slice(source);
-            Ok(())
-        })
+    ) -> BlockVfsTransport<
+        impl FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+        impl FnMut(u64, &[u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+    > {
+        let read_sectors = sectors.clone();
+        let write_sectors = sectors;
+        BlockVfsTransport::new(
+            move |lba, output| {
+                let source = read_sectors.get(lba as usize).ok_or(VfsError::IoError)?;
+                output.copy_from_slice(source);
+                Ok(())
+            },
+            move |lba, input| {
+                let target = write_sectors.get(lba as usize).ok_or(VfsError::IoError)?;
+                // The caller cannot name the store directly (FnMut closure);
+                // a real driver's writer mutates its own backing. Tests that
+                // need persisted writes use `store_transport` below.
+                let _ = target;
+                let _ = input;
+                Ok(())
+            },
+        )
         .unwrap()
     }
 
-    fn open<F>(transport: &mut BlockVfsTransport<F>, path: &[u8]) -> OpenResponse
+    /// Transport whose WRITER persists into a shared store — the honest D2
+    /// test backing: writes through the writer are visible to subsequent
+    /// reads through the reader. Returns the store for direct inspection.
+    fn writable_transport(
+        sectors: Vec<[u8; D1_SECTOR_SIZE]>,
+    ) -> (
+        std::sync::Arc<std::sync::Mutex<Vec<[u8; D1_SECTOR_SIZE]>>>,
+        BlockVfsTransport<
+            impl FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+            impl FnMut(u64, &[u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+        >,
+    ) {
+        let store = std::sync::Arc::new(std::sync::Mutex::new(sectors));
+        let read_store = std::sync::Arc::clone(&store);
+        let write_store = std::sync::Arc::clone(&store);
+        let transport = BlockVfsTransport::new(
+            move |lba, output| {
+                let sectors = read_store.lock().unwrap();
+                let source = sectors.get(lba as usize).ok_or(VfsError::IoError)?;
+                output.copy_from_slice(source);
+                Ok(())
+            },
+            move |lba, input| {
+                let mut sectors = write_store.lock().unwrap();
+                let target = sectors.get_mut(lba as usize).ok_or(VfsError::IoError)?;
+                target.copy_from_slice(input);
+                Ok(())
+            },
+        )
+        .unwrap();
+        (store, transport)
+    }
+
+    fn open<F, G>(transport: &mut BlockVfsTransport<F, G>, path: &[u8]) -> OpenResponse
     where
         F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+        G: FnMut(u64, &[u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
     {
         transport.send_open(&OpenRequest {
             header: VfsMessageHeader::new(VfsOpcode::Open, 1, PID, OpenRequest::payload_size()),
@@ -641,13 +788,14 @@ mod tests {
         })
     }
 
-    fn read<F>(
-        transport: &mut BlockVfsTransport<F>,
+    fn read<F, G>(
+        transport: &mut BlockVfsTransport<F, G>,
         handle: VfsHandle,
         output: &mut [u8],
     ) -> ReadResponse
     where
         F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+        G: FnMut(u64, &[u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
     {
         transport.send_read(&ReadRequest {
             header: VfsMessageHeader::new(VfsOpcode::Read, 2, PID, ReadRequest::payload_size()),
@@ -658,6 +806,144 @@ mod tests {
 
     fn error(header: VfsReplyHeader) -> Option<VfsError> {
         VfsError::from_result_code(header.result)
+    }
+
+    /// ADR-0008 test backing: patch the writable mask (offset 12) onto a
+    /// built image so entry `bit` is writable.
+    fn with_writable_mask(
+        sectors: &mut Vec<[u8; D1_SECTOR_SIZE]>,
+        mask: u32,
+    ) -> Vec<[u8; D1_SECTOR_SIZE]> {
+        sectors[0][12..16].copy_from_slice(&mask.to_le_bytes());
+        core::mem::replace(sectors, Vec::new())
+    }
+
+    fn open_for<F, G>(
+        transport: &mut BlockVfsTransport<F, G>,
+        path: &[u8],
+        flags: OpenFlags,
+    ) -> OpenResponse
+    where
+        F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+        G: FnMut(u64, &[u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+    {
+        transport.send_open(&OpenRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Open, 1, PID, OpenRequest::payload_size()),
+            path: PathRef::new(path.as_ptr() as u64, path.len() as u32),
+            flags,
+            mode: FileMode::empty(),
+            _pad: [0; 2],
+        })
+    }
+
+    fn write<F, G>(
+        transport: &mut BlockVfsTransport<F, G>,
+        handle: VfsHandle,
+        data: &[u8],
+    ) -> WriteResponse
+    where
+        F: FnMut(u64, &mut [u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+        G: FnMut(u64, &[u8; D1_SECTOR_SIZE]) -> VfsResult<()>,
+    {
+        transport.send_write(&WriteRequest {
+            header: VfsMessageHeader::new(VfsOpcode::Write, 3, PID, WriteRequest::payload_size()),
+            handle,
+            buf: BufferRef::new(data.as_ptr() as u64, data.len() as u32),
+        })
+    }
+
+    #[test]
+    fn write_rejects_unmasked_entry() {
+        let sectors = image(&[(b"hello.txt", 1, b"read-only-content")]);
+        // mask 0: everything read-only (D1 image byte-compatibility).
+        let (_store, mut transport) = writable_transport(sectors);
+        let response = open_for(&mut transport, b"hello.txt", OpenFlags::WRONLY);
+        assert_eq!(error(response.header), Some(VfsError::ReadOnly));
+    }
+
+    #[test]
+    fn write_rejects_unmasked_entry_even_via_read_handle() {
+        let mut sectors = image(&[(b"hello.txt", 1, b"read-only-content")]);
+        // Entry 0 masked OFF deliberately: mask bit 1 set (no entry 1).
+        let sectors = with_writable_mask(&mut sectors, 0b10);
+        let (_store, mut transport) = writable_transport(sectors);
+        let opened = open_for(&mut transport, b"hello.txt", OpenFlags::RDONLY);
+        assert!(opened.header.result.is_ok());
+        let response = write(&mut transport, opened.handle, b"new-data");
+        assert_eq!(error(response.header), Some(VfsError::ReadOnly));
+        assert_eq!(response.bytes, 0);
+    }
+
+    #[test]
+    fn write_persists_and_reads_back() {
+        let mut sectors = image(&[(b"scratch.bin", 2, &[0u8; 512])]);
+        let sectors = with_writable_mask(&mut sectors, 0b1);
+        let (_store, mut transport) = writable_transport(sectors);
+        let opened = open_for(&mut transport, b"scratch.bin", OpenFlags::WRONLY);
+        assert!(opened.header.result.is_ok());
+
+        let pattern = b"VERIDIAN-D2-WRITE-PATTERN-0 0123456789ABCDEF";
+        let response = write(&mut transport, opened.handle, pattern);
+        assert!(response.header.result.is_ok());
+        assert_eq!(response.bytes, pattern.len() as u64);
+
+        let reopened = open_for(&mut transport, b"scratch.bin", OpenFlags::RDONLY);
+        assert!(reopened.header.result.is_ok());
+        let mut output = [0u8; 44];
+        let read = read(&mut transport, reopened.handle, &mut output);
+        assert!(read.header.result.is_ok());
+        assert_eq!(read.bytes, pattern.len() as u64);
+        assert_eq!(&output[..pattern.len()], pattern);
+    }
+
+    #[test]
+    fn write_beyond_fixed_length_rejects_no_space() {
+        let mut sectors = image(&[(b"scratch.bin", 2, &[0u8; 512])]);
+        let sectors = with_writable_mask(&mut sectors, 0b1);
+        let (_store, mut transport) = writable_transport(sectors);
+        let opened = open_for(&mut transport, b"scratch.bin", OpenFlags::WRONLY);
+        assert!(opened.header.result.is_ok());
+
+        // The full 512-byte sector fits; one byte more must reject whole.
+        let full = [0xABu8; 512];
+        let response = write(&mut transport, opened.handle, &full);
+        assert!(response.header.result.is_ok());
+        assert_eq!(response.bytes, 512);
+
+        let overflow = [0xCDu8; 8];
+        let response = write(&mut transport, opened.handle, &overflow);
+        assert_eq!(error(response.header), Some(VfsError::NoSpace));
+        assert_eq!(response.bytes, 0);
+    }
+
+    #[test]
+    fn write_spans_sector_boundaries_without_clobbering_neighbors() {
+        // Two-sector entry: write [offset 500, 500+24) spans sectors 0 and 1.
+        let mut sectors = image(&[(b"two.bin", 2, &[b'K'; 1024])]);
+        let sectors = with_writable_mask(&mut sectors, 0b1);
+        let (store, mut transport) = writable_transport(sectors);
+        let opened = open_for(&mut transport, b"two.bin", OpenFlags::WRONLY);
+        assert!(opened.header.result.is_ok());
+
+        // Advance the WRITER handle's offset to 500 (offsets are per-handle):
+        // consume 488 bytes on it, then a 32-byte write spans sectors 0/1.
+        let mut scratch = [0u8; 488];
+        let consumed = read(&mut transport, opened.handle, &mut scratch);
+        assert_eq!(consumed.bytes, 488);
+
+        let bridge = b"0123456789ABCDEFGHIJKLMNOPQRSTUV";
+        let response = write(&mut transport, opened.handle, bridge);
+        assert!(response.header.result.is_ok());
+        assert_eq!(response.bytes, 32);
+
+        let guard = store.lock().unwrap();
+        // The write ran at offset 488 and spans both sectors:
+        // sector 0: [488..512) = bridge[0..24); [0..488) untouched.
+        assert_eq!(&guard[2][488..512], &bridge[0..24]);
+        assert_eq!(&guard[2][..488], &[b'K'; 488]);
+        // sector 1: [0..8) = bridge[24..32); [8..512) untouched.
+        assert_eq!(&guard[3][..8], &bridge[24..32]);
+        assert_eq!(&guard[3][8..512], &[b'K'; 504]);
     }
 
     #[test]
@@ -692,39 +978,54 @@ mod tests {
 
     #[test]
     fn rejects_missing_and_malformed_superblocks() {
-        let missing = BlockVfsTransport::new(|_, _: &mut [u8; D1_SECTOR_SIZE]| {
-            Err(VfsError::IoError)
-        });
+        let rejecting_writer = |_, _: &[u8; D1_SECTOR_SIZE]| Err(VfsError::IoError);
+        let missing = BlockVfsTransport::new(
+            |_, _: &mut [u8; D1_SECTOR_SIZE]| Err(VfsError::IoError),
+            rejecting_writer,
+        );
         assert!(matches!(missing, Err(VfsError::IoError)));
 
         let mut bad_magic = [[0u8; D1_SECTOR_SIZE]; 1];
         bad_magic[0][8..12].copy_from_slice(&1u32.to_le_bytes());
-        let malformed = BlockVfsTransport::new(move |_, output| {
-            output.copy_from_slice(&bad_magic[0]);
-            Ok(())
-        });
+        let malformed = BlockVfsTransport::new(
+            move |_, output| {
+                output.copy_from_slice(&bad_magic[0]);
+                Ok(())
+            },
+            rejecting_writer,
+        );
         assert!(matches!(malformed, Err(VfsError::InvalidInput)));
 
         let mut too_many = [[0u8; D1_SECTOR_SIZE]; 1];
         too_many[0][0..8].copy_from_slice(D1_MAGIC);
         too_many[0][8..12].copy_from_slice(&7u32.to_le_bytes());
-        let malformed = BlockVfsTransport::new(move |_, output| {
-            output.copy_from_slice(&too_many[0]);
-            Ok(())
-        });
+        let malformed = BlockVfsTransport::new(
+            move |_, output| {
+                output.copy_from_slice(&too_many[0]);
+                Ok(())
+            },
+            rejecting_writer,
+        );
         assert!(matches!(malformed, Err(VfsError::InvalidInput)));
     }
 
     #[test]
-    fn rejects_nonzero_reserved_and_malformed_names() {
+    fn accepts_writable_mask_and_rejects_malformed_names() {
+        // ADR-0008: the D1 "reserved must be zero" contract is REPLACED —
+        // offset 12 is the writable-entry mask. A nonzero mask must mount;
+        // bits beyond entry_count are structurally unreachable.
         let mut reserved = image(&[]);
         reserved[0][12] = 1;
+        let rejecting_writer = |_, _: &[u8; D1_SECTOR_SIZE]| Err(VfsError::IoError);
         assert!(matches!(
-            BlockVfsTransport::new(move |_, output| {
-                output.copy_from_slice(&reserved[0]);
-                Ok(())
-            }),
-            Err(VfsError::InvalidInput)
+            BlockVfsTransport::new(
+                move |_, output| {
+                    output.copy_from_slice(&reserved[0]);
+                    Ok(())
+                },
+                rejecting_writer
+            ),
+            Ok(_)
         ));
 
         let mut bad_name = image(&[(b"ok", 1, b"")]);
@@ -732,10 +1033,13 @@ mod tests {
         bad_name[0][base + 2] = 0;
         bad_name[0][base + 3] = b'x';
         assert!(matches!(
-            BlockVfsTransport::new(move |_, output| {
-                output.copy_from_slice(&bad_name[0]);
-                Ok(())
-            }),
+            BlockVfsTransport::new(
+                move |_, output| {
+                    output.copy_from_slice(&bad_name[0]);
+                    Ok(())
+                },
+                rejecting_writer
+            ),
             Err(VfsError::InvalidInput)
         ));
     }
@@ -818,7 +1122,9 @@ mod tests {
             handle: VfsHandle::INVALID,
             buf: BufferRef::EMPTY,
         });
-        assert_eq!(error(response.header), Some(VfsError::ReadOnly));
+        // ADR-0008: the blanket read-only rejection is gone — write now
+        // validates the handle first, exactly like read/close.
+        assert_eq!(error(response.header), Some(VfsError::BadHandle));
 
         let response = transport.send_readdir(&ReadDirRequest {
             header: VfsMessageHeader::new(
