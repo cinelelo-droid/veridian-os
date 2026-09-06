@@ -89,18 +89,22 @@ regista-se.
 
 ### Achados registados (nenhum é violação fail-closed; nenhum corrigido)
 
-- **F-E3-1 (LOW, latente)**: `configure_vmcs_host_state` fixa o TR base
-  do host em `tss_ptr_core(0)` — num AP o host retomaria com a TSS do
-  CPU0. VMX é BSP-only hoje (init_bsp_vmxon); torna-se real com qualquer
-  launch em AP (R0.5).
-- **F-E3-2 (LOW hoje; HIGH para R0.5)**: VM-exit não preserva RFLAGS do
-  host (VMCS não tem HOST_RFLAGS; o exit deixa RFLAGS=0x2, IF=0) nem
-  restaura IA32_KERNEL_GS_BASE (só HOST_GS_BASE). Hoje está mascarado:
-  os launches correm em bringup com IF=0 e o caminho syscall inativo.
-  Qualquer launch a partir de um sistema em execução (R0.5 ABI) tem de
-  fixar `without_interrupts` e restabelecer a disciplina GS do kernel
-  explicitamente. SVM não é afetado (HSA restaura o estado completo do
-  host, incluindo RFLAGS e KERNEL_GS_BASE via VMSAVE/VMLOAD).
+- **F-E3-1 (LOW, latente → FIXED 2026-09-06, PLAN-PHASE9 9.3)**:
+  `configure_vmcs_host_state` fixava o TR base do host em
+  `tss_ptr_core(0)` — num AP o host retomaria com a TSS do CPU0. Corrigido:
+  o TR base usa a TSS do core que LANÇA (`tss_ptr_core(current_cpu_index())`,
+  com clamp do helper). Runtime em AP continua host-gated (VMX é BSP-only
+  hoje; a correção torna o código correto para qualquer core).
+- **F-E3-2 (LOW hoje; HIGH para R0.5 → FIXED 2026-09-06, PLAN-PHASE9
+  9.3)**: os launches VMX correm agora pinados sob `without_interrupts`
+  (o IF do host é re-armado a partir do estado guardado no return —
+  VM-exit deixa RFLAGS no valor fixo 0x2 e nada mais o restaura), e o
+  IA32_KERNEL_GS_BASE é guardado antes do ciclo e restaurado no
+  `vmxoff_bsp` (ponto de teardown comum a todos os caminhos de launch).
+  Nota ABI: RFLAGS para além do IF são caller-clobbered pelo ciclo de
+  guest (valor fixo do VM-exit) — qualquer chamador R0.5 não pode assumir
+  flags preservadas. SVM não é afetado (HSA/VMSAVE/VMLOAD cobre RFLAGS e
+  KERNEL_GS_BASE).
 - **F-E3-3 (INFO)**: limites GDTR/IDTR de entrada divergem para o guest
   Linux: VMX 0/0, SVM 0/0x3ff (protected_flat32). Ambos funcionais (o
   guest carrega as próprias tabelas); harmonizar no doc R0.5 (E2).

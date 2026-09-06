@@ -30,6 +30,24 @@ const IA32_MTRR_DEF_TYPE: u32 = 0x0000_02ff;
 const IA32_SYSENTER_CS: u32 = 0x0000_0174;
 const IA32_SYSENTER_ESP: u32 = 0x0000_0175;
 const IA32_SYSENTER_EIP: u32 = 0x0000_0176;
+
+/// F-E3-2 (PLAN-PHASE9 9.3): IA32_KERNEL_GS_BASE is NOT part of VMCS host
+/// state — VM-exit restores only IA32_GS_BASE. Saved before the guest cycle
+/// and restored by `vmxoff_bsp`, which every launch path reaches. 0 = not
+/// saved (the kernel never maps GS at physical zero).
+static SAVED_KERNEL_GS_BASE: AtomicU64 = AtomicU64::new(0);
+
+fn save_kernel_gs_base_for_launch() {
+    let value = unsafe { read_msr(IA32_KERNEL_GS_BASE) };
+    SAVED_KERNEL_GS_BASE.store(value, Ordering::Release);
+}
+
+fn restore_kernel_gs_base_after_launch() {
+    let saved = SAVED_KERNEL_GS_BASE.swap(0, Ordering::AcqRel);
+    if saved != 0 {
+        unsafe { write_msr(IA32_KERNEL_GS_BASE, saved) };
+    }
+}
 const IA32_EFER: u32 = 0xc000_0080;
 const IA32_STAR: u32 = 0xc000_0081;
 const IA32_LSTAR: u32 = 0xc000_0082;
@@ -2405,6 +2423,17 @@ pub fn init_bsp_vmxon() -> Result<(), VmxError> {
 }
 
 pub fn launch_smoke_guest() -> Result<(), VmxError> {
+    // F-E3-2 (PLAN-PHASE9 9.3): a guest cycle must never run with host
+    // interrupts enabled — VM-exit leaves host RFLAGS at the fixed 0x2
+    // (IF=0) and nothing else restores it. `without_interrupts` re-arms IF
+    // from its own saved state on return, for every caller (bringup today;
+    // any launch from a running system under the R0.5 ABI later). RFLAGS
+    // beyond IF are caller-clobbered by the cycle — documented in the E3
+    // section of docs/ring0/HYPERVISOR_STATE.md.
+    crate::arch::x86_64::interrupts::without_interrupts(launch_smoke_guest_pinned)
+}
+
+fn launch_smoke_guest_pinned() -> Result<(), VmxError> {
     let caps = init_bsp_probe()?;
     if !caps.ept {
         return Err(VmxError::MissingEptCapability("EPT"));
@@ -2464,6 +2493,8 @@ pub fn launch_smoke_guest() -> Result<(), VmxError> {
         return Err(err);
     }
 
+    // F-E3-2: capture the kernel GS base before the cycle; vmxoff restores it.
+    save_kernel_gs_base_for_launch();
     let launch_failed = unsafe { vmlaunch_entry() };
     if launch_failed != 0 {
         let error = unsafe { vm_instruction_error() };
@@ -2501,6 +2532,11 @@ pub fn launch_smoke_guest() -> Result<(), VmxError> {
 }
 
 pub fn launch_linux_guest_smoke() -> Result<LinuxGuestSmokeReport, VmxError> {
+    // F-E3-2 (PLAN-PHASE9 9.3): same interrupt pinning as the smoke launch.
+    crate::arch::x86_64::interrupts::without_interrupts(launch_linux_guest_smoke_pinned)
+}
+
+fn launch_linux_guest_smoke_pinned() -> Result<LinuxGuestSmokeReport, VmxError> {
     reset_linux_progress();
     let Some(payload) = LinuxPayload::real() else {
         crate::serial_println!(
@@ -2571,6 +2607,8 @@ pub fn launch_linux_guest_smoke() -> Result<LinuxGuestSmokeReport, VmxError> {
         layout.code32_entry,
         layout.boot_params_gpa
     );
+    // F-E3-2: capture the kernel GS base before the cycle; vmxoff restores it.
+    save_kernel_gs_base_for_launch();
     let launch_failed = unsafe { vmlaunch_linux_entry(layout.boot_params_gpa) };
     if launch_failed != 0 {
         let error = unsafe { vm_instruction_error() };
@@ -2671,7 +2709,11 @@ fn configure_vmcs_host_state(stack: &VmxRegion) -> Result<(), VmxError> {
         .ok_or(VmxError::OutOfMemory("vmx-stack-host-rsp"))?)
         & !0xf;
     let host_rip = vmexit_stub as *const () as u64;
-    let tr_base = crate::arch::x86_64::tss::tss_ptr_core(0) as u64;
+    // F-E3-1 (PLAN-PHASE9 9.3): the host TR base is the LAUNCHING core's
+    // TSS, not hardcoded CPU0's — correct for any core (tss_ptr_core
+    // clamps to the implemented range).
+    let tr_base = crate::arch::x86_64::tss::tss_ptr_core(crate::mm::tlb::current_cpu_index())
+        as u64;
 
     unsafe {
         vmwrite_checked(
@@ -3426,6 +3468,9 @@ extern "C" fn vmresume_failed(failed: u64) -> ! {
 }
 
 fn vmxoff_bsp() -> Result<(), VmxError> {
+    // F-E3-2 (PLAN-PHASE9 9.3): every launch path reaches this teardown —
+    // restore the kernel GS base the cycle saved (no-op when unsaved).
+    restore_kernel_gs_base_after_launch();
     let mut state = BSP_HOST.lock();
     if !state.vmxon_active {
         return Ok(());

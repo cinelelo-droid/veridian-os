@@ -154,7 +154,24 @@ sidecar for every step.
          (every registry IPC round-trip exercises the fixes); identity
          2782/2782 zero delta. Evidence:
          kernel/logs/solo-integration/a2-ipc-copyout-fixture.cmd.txt.
-9.3  B1  VMX launch-state hardening (F-E3-1 + F-E3-2)
+9.3  B1  VMX launch-state hardening (F-E3-1 + F-E3-2) ← DONE 2026-09-06
+         F-E3-1: host TR base is now the LAUNCHING core's TSS
+         (`tss_ptr_core(current_cpu_index())`, clamped) — no more CPU0
+         hardcode. F-E3-2: both launch paths pinned under
+         `without_interrupts` (IF re-armed from the saved state on return —
+         VM-exit leaves RFLAGS at the fixed 0x2) and IA32_KERNEL_GS_BASE
+         saved before each vmlaunch / restored in `vmxoff_bsp` (the common
+         teardown, incl. failure rollback). ABI note recorded: RFLAGS
+         beyond IF are caller-clobbered by a guest cycle. E3 doc updated
+         (F-E3-1/2 → FIXED; F-E3-3/4/5 remain R0.5-doc items). In-step
+         catch: duplicate IA32_KERNEL_GS_BASE const rejected by the
+         hypervisor-profile check and removed. Gates: default + hypervisor
+         + hypervisor-linux-smoke + bringup checks 0 errors; r01a
+         932/0/19; TCG default smoke unchanged (the vmx module is
+         feature-gated — default binary unchanged by construction; smoke
+         confirms). VMX runtime exercise stays host-gated (TCG has no
+         VMX; KVM + real VT-x on the owner side). Evidence:
+         kernel/logs/solo-integration/b1-vmx-launch-hardening.cmd.txt.
 9.4  C1  D2 write path (ADR-0008 design-first, then implementation)
 9.5  D1  closure
 ```

@@ -1,0 +1,63 @@
+timestamp=2026-09-06T19:30:00Z
+runner=Hoplite solo-continuation session (branch solo-integration line)
+step=phase9 9.3 (B1) — VMX launch-state hardening (F-E3-1 + F-E3-2)
+base=ff1a0c7069633b3b52a5b4291a670e6bb759040c (phase9 9.2)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 8.2.2 TCG
+
+the two E3 binding requirements (docs/ring0/HYPERVISOR_STATE.md, 8.7 audit):
+
+F-E3-1 (host TR base hardcoded to CPU0) — FIXED:
+  configure_vmcs_host_state now uses the LAUNCHING core's TSS:
+  `tss_ptr_core(current_cpu_index())` (the helper clamps to the
+  implemented range, so a raw APIC id cannot OOB). VMX stays BSP-only
+  today; the code is now core-correct for any future AP launch. AP runtime
+  exercise remains host-gated (KVM).
+
+F-E3-2 (host RFLAGS/KERNEL_GS_BASE not preserved across the cycle) — FIXED:
+  1. Both launch paths (`launch_smoke_guest`, `launch_linux_guest_smoke`)
+     are now pinned under `interrupts::without_interrupts` (bodies moved to
+     *_pinned inner fns; the public fn is the pin wrapper). VM-exit leaves
+     host RFLAGS at the fixed 0x2 (IF=0) and nothing else restores it —
+     the pin re-arms IF from its own SAVED state on return, closing the
+     window for any caller (bringup today; a running system under the R0.5
+     ABI later). Documented ABI note: RFLAGS beyond IF are
+     caller-clobbered by the cycle.
+  2. IA32_KERNEL_GS_BASE (not part of VMCS host state — VM-exit restores
+     only IA32_GS_BASE) is saved before each vmlaunch
+     (save_kernel_gs_base_for_launch) and restored in `vmxoff_bsp`
+     (restore_kernel_gs_base_after_launch) — the teardown point every
+     launch path reaches, including setup-failure rollback. Idempotent:
+     repeated vmxoff restores the same saved value; unsaved = no-op.
+  In-step fix: my first edit duplicated the existing IA32_KERNEL_GS_BASE
+  const (E0428, caught by the hypervisor-profile check); the duplicate was
+  removed — the existing const (vmx.rs:59) is the single definition.
+
+E3 doc: docs/ring0/HYPERVISOR_STATE.md section E3 updated — F-E3-1 and
+  F-E3-2 annotated FIXED (2026-09-06, PLAN-PHASE9 9.3) with the
+  RFLAGS-beyond-IF caller-clobber note; F-E3-3/4/5 remain recorded
+  harmonization/capture items for the R0.5 doc.
+
+gates:
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none (default)
+  exit=0 (0 errors)
+  cmd: --features hypervisor / hypervisor-linux-smoke / bringup-self-tests
+  exit=0 (0 errors each)
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  932 passed / 0 failed / 19 ignored (unchanged)
+  boot_smoke TCG default profile (prove no default regression; the vmx
+  module is #[cfg(feature = "hypervisor-vmx")]-gated — the default binary
+  does not compile it, so the default kernel is unchanged by construction):
+  cmd: tools/run-phase4-virtio.sh --accel tcg --features "" --iommu none --virtio-blk 0 --smp 1 --timeout 180 --run-root /tmp/veridian-p9-smoke3
+  exit_status=124 expected; markers: BootInfo validated [line 20], SCHED
+  Initialized [line 82], llm f32 + SMP f32 OK [12540/12555], vision
+  Booting [16671], registry IPC alive at kill; forbidden_markers=0.
+  verdict=PASS.
+  identity: not applicable — no default-reachable code changed (the whole
+  step lives inside the hypervisor-vmx-gated module + docs).
+  runtime exercise of the VMX cycle itself: host-gated (TCG exposes no VMX;
+  the fail-closed capability probe is the sandbox behavior). Multi-AP
+  exercise likewise host-gated.
+
+host_gated_open (unchanged, no waiver): I.3B multi-AP KVM matrix, PS1 twin
+  native run, multi-AMD-unit flush runtime, multi-AP AUD-055 gate exercise,
+  and now VMX launch runtime on real VT-x hardware.
