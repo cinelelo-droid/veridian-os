@@ -200,7 +200,7 @@ fail-closed evidence. They do not close the gaps listed below.
 
 ## Known-open gaps (do not claim closed)
 
-- **C2 priority inheritance:** design-only, not ratified or implemented.
+- **C2 priority inheritance:** design document written 2026-09-06 (`docs/ring0/C2_PRIORITY_INHERITANCE_DESIGN.md`, PLAN-PHASE8 8.4) — UNRATIFIED, implementation forbidden until the architect ratifies the checklist (delivery-order change and budget-exhaustion policy are the decision points).
 - **AUD-055 context-switch window:** old side marks Ready before `switch_to` saves context; a racing `TCB_DELETE` can free the slot mid-save. Fix belongs to a scheduler-focused step.
 - **AUD-050 zero-permission DMA authorization:** `DmaDomainAuthority::authorize` accepts `DmaPermissions{false,false}`. D1 passes real R|W permissions (3), but the authorization surface is still under-audited.
 - **AUD-047 AMD multi-unit IOTLB flush:** `flush_domain` returns after the first AMD unit; irrelevant to D1 but not fixed.

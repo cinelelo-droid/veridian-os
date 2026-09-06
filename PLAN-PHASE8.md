@@ -191,7 +191,18 @@ Exit gate: final `cargo check` set + full host suites + default TCG smoke;
          with the Tcb growth, sizes +1112). Evidence:
          kernel/logs/solo-integration/a1-aud055-switchout-window.cmd.txt;
          design in docs/ring0/decisions/ADR-0007-SWITCH-OUT-DELETE-WINDOW.md.
-8.4  A2  C2 PI design doc (DESIGN DOC ONLY, UNRATIFIED)
+8.4  A2  C2 PI design doc                    ← DONE 2026-09-06
+         `docs/ring0/C2_PRIORITY_INHERITANCE_DESIGN.md` written as
+         design-only, UNRATIFIED, source-anchored to the real structures
+         (SchedContext budgets, 256-level queues, endpoint FIFO wait
+         queues, reply_thread chains, C1 timeout purge, A3/AUD-055
+         interplay). Design: effective-priority donation with a single
+         bounded donor record (depth 4), recompute at a closed event set,
+         priority-only transfer under MCS budget discipline (no budget
+         borrowing), delivery-order change called out as the observable
+         semantics item, and a 7-point ratification checklist. The
+         threat-model gap list now points at the doc. No code, build, or
+         boot impact (doc-only step, per the Forbidden list).
 8.5  C1  F1 slot-constants → veridian-shared
 8.6  C2  F2 loader agent-kind parameter
 8.7  C3  E3 hypervisor launch/configure descriptor audit
