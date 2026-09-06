@@ -2,8 +2,8 @@ pub use libveridian::syscalls::{syscall, syscall7};
 use veridian_shared::syscall_abi::*;
 
 // -- Local constants --
-pub(crate) const CPTR_BOOTSTRAP_UNTYPED: u64 = 1;
-pub(crate) const CPTR_FRAME_UNTYPED: u64 = 23;
+pub(crate) const CPTR_BOOTSTRAP_UNTYPED: u64 = veridian_shared::slot_layout::BOOTSTRAP_ROOT_UNTYPED_SLOT;
+pub(crate) const CPTR_FRAME_UNTYPED: u64 = veridian_shared::slot_layout::BOOTSTRAP_ROOT_FRAME_UNTYPED_SLOT;
 pub(crate) const CPTR_IPC_ENDPOINT: u64 = 11;
 pub(crate) const CPTR_AUX_CNODE: u64 = 16;
 pub(crate) const CPTR_AUX_FRAME: u64 = 4;
@@ -76,7 +76,7 @@ pub(crate) const CPTR_P7_IRQ_CAP: u64 = 83;
 pub(crate) const CPTR_P7_FAST_ENDPOINT: u64 = 84;
 pub(crate) const CPTR_P7_FAST_TCB: u64 = 85;
 pub(crate) const CPTR_AI_TCB: u64 = 86;
-pub(crate) const CPTR_POLICY_CAP: u64 = 30;
+pub(crate) const CPTR_POLICY_CAP: u64 = veridian_shared::slot_layout::BOOTSTRAP_ROOT_POLICY_SLOT;
 
 // Keyboard driver slots
 pub(crate) const CPTR_KB_IOPORT: u64 = 90;

@@ -9,6 +9,11 @@ extern crate self as veridian_shared;
 #[path = "../../../../shared/src/g3_contract.rs"]
 pub mod g3_contract;
 
+// The real slot-layout contract (F1, PLAN-PHASE8 8.5): cap/space.rs is
+// included by path below and references veridian_shared::slot_layout.
+#[path = "../../../../shared/src/slot_layout.rs"]
+pub mod slot_layout;
+
 /// Host facade: the syscall-ABI surface referenced by included kernel
 /// sources. Source of truth is shared/src/syscall_abi.rs — keep in sync
 /// (the host crate aliases itself as `veridian_shared`).

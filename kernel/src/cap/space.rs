@@ -17,12 +17,17 @@ use super::transfer_policy::destination_cnode_allows_insert;
 use super::untyped::UntypedMemory;
 
 const ROOT_CNODE_RADIX_BITS: u8 = 12;
-const ROOT_SELF_SLOT: usize = 0;
-const ROOT_UNTYPED_SLOT: usize = 1;
-const ROOT_IOPORT_SLOT: usize = 2;
-const ROOT_INTERRUPT_SLOT: usize = 3;
-const ROOT_FRAME_UNTYPED_SLOT: usize = 23;
-const ROOT_POLICY_SLOT: usize = 30;
+// F1 (PLAN-PHASE8 8.5): the bootstrap root slot layout is a wire contract
+// with `init` — single source of truth in veridian-shared::slot_layout.
+const ROOT_SELF_SLOT: usize = veridian_shared::slot_layout::BOOTSTRAP_ROOT_SELF_SLOT as usize;
+const ROOT_UNTYPED_SLOT: usize =
+    veridian_shared::slot_layout::BOOTSTRAP_ROOT_UNTYPED_SLOT as usize;
+const ROOT_IOPORT_SLOT: usize = veridian_shared::slot_layout::BOOTSTRAP_ROOT_IOPORT_SLOT as usize;
+const ROOT_INTERRUPT_SLOT: usize =
+    veridian_shared::slot_layout::BOOTSTRAP_ROOT_INTERRUPT_SLOT as usize;
+const ROOT_FRAME_UNTYPED_SLOT: usize =
+    veridian_shared::slot_layout::BOOTSTRAP_ROOT_FRAME_UNTYPED_SLOT as usize;
+const ROOT_POLICY_SLOT: usize = veridian_shared::slot_layout::BOOTSTRAP_ROOT_POLICY_SLOT as usize;
 // 4 MiB pools: PMM fragmentation at INIT bootstrap time cannot guarantee an
 // order-11 (8 MiB) buddy block, so orders stay at the buddy-safe maximum.
 const BOOTSTRAP_UNTYPED_ORDER: usize = 10; // 4 MiB
@@ -623,7 +628,15 @@ impl CapabilitySpace {
                         size_bits,
                     )) {
                         let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
-                        if self.insert_cap_slot(root_cnode_id, 20, ut_cap).is_ok() {
+                        if self
+                            .insert_cap_slot(
+                                root_cnode_id,
+                                veridian_shared::slot_layout::BOOTSTRAP_ROOT_MMIO_RESERVED_SLOT
+                                    as usize,
+                                ut_cap,
+                            )
+                            .is_ok()
+                        {
                             crate::serial_println!(
                                 "[CAP] Created MMIO/Reserved Untyped at slot 20 for phys {0:#x}",
                                 base
@@ -643,7 +656,11 @@ impl CapabilitySpace {
                 size_bits,
             ))?;
             let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
-            self.insert_cap_slot(root_cnode_id, 20, ut_cap)?;
+            self.insert_cap_slot(
+                root_cnode_id,
+                veridian_shared::slot_layout::BOOTSTRAP_ROOT_MMIO_RESERVED_SLOT as usize,
+                ut_cap,
+            )?;
             crate::serial_println!(
                 "[CAP] Created fallback MMIO/Reserved Untyped at slot 20 for phys {0:#x}",
                 base

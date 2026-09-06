@@ -1,0 +1,89 @@
+timestamp=2026-09-06T13:55:00Z
+runner=Hoplite solo-continuation session (branch solo-integration line)
+step=phase8 8.5 (C1) — F1: slot-constants centralized into veridian-shared
+base=7d513bf9f781075862a8b94e75718f0a4a9dc5e6 (phase8 8.4)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 8.2.2 TCG, OVMF 4M
+
+defect (F1, PLAN-PHASE7 ledger #4 / ADR-0005 follow-up, verified against base):
+  The bootstrap CPtr slot layout — a wire-level contract between the kernel's
+  create_root_cspace and init's root CSpace consumers — existed as TWO
+  independent constant sets: kernel `ROOT_*` (kernel/src/cap/space.rs:20-25,
+  plus a literal `20` at two MMIO insert sites) and init `CPTR_*`
+  (init/src/runtime.rs: CPTR_BOOTSTRAP_UNTYPED=1, CPTR_FRAME_UNTYPED=23,
+  CPTR_POLICY_CAP=30). The child CSpace layout (loader pre-provisioned agent
+  slots) was defined only inside libveridian/src/types.rs (CHILD_CSPACE_*,
+  consumed by 8 crates: init loader/main/registry_srv, registry, llm_agent,
+  vision_agent, virtio-blk-driver) — single-sourced but userland-internal,
+  invisible to the shared ABI surface. AGENT_MEM_UNTYPED_SLOTS was already
+  shared (syscall_abi.rs) — the odd one out.
+
+fix:
+  - New canonical module shared/src/slot_layout.rs with the two contract
+    families, values FROZEN as-is (no numeric change), plus the module-level
+    policy note (pre-R0.12 discipline: changing a value is an ABI change and
+    requires a policy note there).
+  - Family 1 — bootstrap root layout (kernel ↔ init):
+    BOOTSTRAP_ROOT_SELF/UNTYPED/IOPORT/INTERRUPT/MMIO_RESERVED/FRAME_UNTYPED/
+    POLICY_SLOT (0,1,2,3,20,23,30). kernel/src/cap/space.rs binds its ROOT_*
+    consts to the shared values (usize aliases; use sites unchanged) and the
+    two literal-20 MMIO inserts now use the shared constant. init/src/
+    runtime.rs binds CPTR_BOOTSTRAP_UNTYPED / CPTR_FRAME_UNTYPED /
+    CPTR_POLICY_CAP to the same shared constants.
+  - Family 2 — child CSpace layout (loader ↔ agents):
+    CHILD_CSPACE_SELF/REGISTRY/SCRATCH_FRAME/SELF_ENDPOINT/VIRTIO_DEVICE/
+    LLM_WORKER_TCB_BASE/LLM_WORKER_START_NOTIF_BASE/LLM_WORKER_DONE_NOTIF
+    (0,1,2,3,320,256,272,288) moved from libveridian/src/types.rs to shared;
+    libveridian re-exports them so every existing
+    `libveridian::types::CHILD_CSPACE_*` import path keeps working (zero
+    consumer edits). LLM_WORKER_COUNT stays in libveridian (provisioning
+    parameter, not a slot, and not duplicated).
+  - Host: r01a-host (which includes cap/space.rs by path and aliases itself
+    as veridian_shared) includes the REAL shared/src/slot_layout.rs by path
+    — same-source-of-truth on host, no facade to keep in sync.
+  - Scope decision, recorded: the ~60 remaining init-private constants
+    (AUX_/ECHO_/REGISTRY_/TEST_/P7_/P8_/P5_/CON_ slots) are init-internal
+    test fixtures and service child layouts with no cross-crate consumer;
+    they stay in init. Moving them to shared would misrepresent them as ABI.
+
+gates:
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none
+  exit=0 (0 errors)
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none --features component-manifest
+  exit=0 (0 errors)
+  cmd: cargo check -p init / -p registry / --bin llm_agent / --bin vision_agent /
+       -p libveridian / --bin virtio-blk-driver  (each with its established
+       agent.ld/init.ld RUSTFLAGS, x86_64-unknown-none)
+  exit=0 for all six (0 errors each)
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  932 passed / 0 failed / 19 ignored (unchanged; includes the real
+  slot_layout module by path)
+  cmd: same for phase5-platform-adapters
+  exit=0  1109 passed / 0 failed (unchanged)
+  cmd: same for phase5-component-manifest
+  exit=0  271 + 453 passed / 0 failed (unchanged)
+
+boot_smoke TCG default profile (full payload — proves the shared wiring at
+runtime: kernel bootstrap handoff, init root CSpace use, agent child CSpaces):
+  cmd: tools/run-phase4-virtio.sh --accel tcg --features "" --iommu none --virtio-blk 0 --smp 1 --timeout 180 --run-root /tmp/veridian-p8-smoke5
+  exit_status=124 expected (external timeout kill; kernel parks in steady state)
+  serial_log_sha256=210da9c5ab60296b6176644eb75c2fe658e50c97aa10dff375ef06be3528c3bd
+  markers: [KERN] BootInfo validated [line 20]; [KERN] PMM: 35656 frames [line 47];
+    [SCHED] Initialized [line 81];
+    [init] Found and spawning 'registry.elf' (Naming Server)... [line 119];
+    [init] Found and spawning 'llm_agent.elf'... [line 126];
+    [init] Found and spawning 'vision_agent.elf'... [line 12516];
+    [llm_agent] f32 validation OK [line 12539]; SMP f32 validation OK [line 12554];
+    [vision_agent] Booting... [line 16670]; registry IPC alive at kill.
+  forbidden_markers=0
+  verdict=PASS — same frozen values, same boot, zero drift
+
+default_identity (fresh-vs-fresh):
+  prior_head_build=/tmp/p8-85base-target (git worktree at 7d513bf, fresh dir)
+  candidate_build=/tmp/veridian-p8-smoke5/target (dedicated default-profile
+    smoke run-root; no feature build touched it)
+  symbols_prior=2782  symbols_candidate=2782  name_diff=0 lines (rc=0)
+  elf_size_prior=11633872  elf_size_candidate=11633888 (+16; const folding)
+  verdict=PASS — zero new/removed default symbols (consts fold away).
+
+host_gated_open (unchanged, no waiver): I.3B multi-AP KVM matrix, PS1 twin
+  native run, multi-AMD-unit flush runtime.

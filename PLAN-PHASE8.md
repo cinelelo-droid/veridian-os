@@ -203,7 +203,25 @@ Exit gate: final `cargo check` set + full host suites + default TCG smoke;
          semantics item, and a 7-point ratification checklist. The
          threat-model gap list now points at the doc. No code, build, or
          boot impact (doc-only step, per the Forbidden list).
-8.5  C1  F1 slot-constants → veridian-shared
+8.5  C1  F1 slot-constants → veridian-shared ← DONE 2026-09-06
+         `shared/src/slot_layout.rs` is the single source of truth for the
+         two CROSS-CRATE slot contracts, values frozen: the bootstrap root
+         layout (kernel `ROOT_*` + init `CPTR_BOOTSTRAP_UNTYPED`/
+         `CPTR_FRAME_UNTYPED`/`CPTR_POLICY_CAP` — including the two literal
+         MMIO slot-20 inserts — now bound to `BOOTSTRAP_ROOT_*`) and the
+         child CSpace layout (`CHILD_CSPACE_*` moved from
+         libveridian/src/types.rs, re-exported by libveridian so all 8
+         consumer crates keep their import paths; zero consumer edits).
+         Policy note in-module (pre-R0.12). Scope recorded: init-private
+         test/service slots stay in init — they are not cross-crate ABI.
+         r01a-host includes the REAL module by path (no sync facade).
+         Gates: kernel default + component-manifest checks 0 errors; all six
+         payload crates check 0 errors; r01a-host 932/0/19, platform 1109/0,
+         component 271+453/0; TCG default smoke with full payload unchanged
+         (BootInfo/PMM/SCHED markers, all three agents spawned and
+         validated, registry IPC alive at kill, zero forbidden markers);
+         identity fresh-vs-fresh 2782/2782 names, zero diff (+16 bytes).
+         Evidence: kernel/logs/solo-integration/c1-f1-slotlayout-shared.cmd.txt.
 8.6  C2  F2 loader agent-kind parameter
 8.7  C3  E3 hypervisor launch/configure descriptor audit
 8.8  D1  closure: threat model + ledger + report

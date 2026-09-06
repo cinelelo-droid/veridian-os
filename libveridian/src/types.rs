@@ -16,17 +16,15 @@ impl CapRights {
     pub const RW: Self = Self(Self::READ.0 | Self::WRITE.0);
 }
 
-// User CSpace layout expectations
-pub const CHILD_CSPACE_SELF_SLOT: u64 = 0;
-pub const CHILD_CSPACE_REGISTRY_SLOT: u64 = 1;
-pub const CHILD_CSPACE_SCRATCH_FRAME_SLOT: u64 = 2;
-pub const CHILD_CSPACE_SELF_ENDPOINT_SLOT: u64 = 3;
-/// Slot where the broker-minted VirtioDevice capability lands in the
-/// ring-3 virtio-blk driver's CSpace (G3 contract).
-pub const CHILD_CSPACE_VIRTIO_DEVICE_SLOT: u64 = 320;
-pub const CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT: u64 = 256;
-pub const CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT: u64 = 272;
-pub const CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT: u64 = 288;
+// User CSpace layout expectations — single source of truth in
+// veridian-shared::slot_layout (F1, PLAN-PHASE8 8.5). Re-exported here so
+// every existing `libveridian::types::CHILD_CSPACE_*` import keeps working.
+pub use veridian_shared::slot_layout::{
+    CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT, CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT,
+    CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT, CHILD_CSPACE_REGISTRY_SLOT,
+    CHILD_CSPACE_SCRATCH_FRAME_SLOT, CHILD_CSPACE_SELF_ENDPOINT_SLOT, CHILD_CSPACE_SELF_SLOT,
+    CHILD_CSPACE_VIRTIO_DEVICE_SLOT,
+};
 pub const LLM_WORKER_COUNT: usize = 3;
 
 /// Core object types.
