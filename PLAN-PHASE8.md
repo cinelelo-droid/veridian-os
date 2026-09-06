@@ -168,7 +168,29 @@ Exit gate: final `cargo check` set + full host suites + default TCG smoke;
          authorization, broker provisioning, zero forbidden markers). Multi-unit
          runtime is host-gated by definition (QEMU exposes one IVHD unit).
          Evidence: kernel/logs/solo-integration/b2-aud047-amd-multiunit-flush.cmd.txt.
-8.3  A1  AUD-055 old-side switch-out window (design review inside the step)
+8.3  A1  AUD-055 old-side switch-out window   ← DONE 2026-09-06
+         Chosen shape (ADR-0007): `Tcb::switch_out_pending: Option<u8>` set
+         at the single choke point (do_switch_inner, same critical section
+         that moves q.current), cleared only by the owning cpu strictly
+         after its switch_to (migration stale-clear race closed by the cpu
+         id in the flag). delete_thread fails closed on
+         `switch_out_pending.is_some() || q.current == self` (preflight
+         before the T2 dying mark; authoritative gate under both locks);
+         a refused delete undoes the dying mark — also fixing the
+         pre-existing Running-refusal poison. Rejected: deferred enqueue
+         (breaks queue-lock discipline) and a cpu-less bool (stale-clear
+         race). Deviation recorded: no host seam exists for the scheduler
+         (r01a uses facades), so the regression is a deterministic
+         bringup self-test, not an r01a-host test. Gates: default +
+         bringup checks rc=0; r01a-host 932/0/19 unchanged; TCG smokes
+         green on BOTH profiles — bringup-self-tests (`[A055] delete
+         switch-out refusal: PASS refused unpoisoned cleaned`, A1/A2
+         conservation intact, agents + registry alive) and default (full
+         payload, every context switch exercises the change); identity
+         fresh-vs-fresh 2782/2782 names, zero diff (addresses shifted
+         with the Tcb growth, sizes +1112). Evidence:
+         kernel/logs/solo-integration/a1-aud055-switchout-window.cmd.txt;
+         design in docs/ring0/decisions/ADR-0007-SWITCH-OUT-DELETE-WINDOW.md.
 8.4  A2  C2 PI design doc (DESIGN DOC ONLY, UNRATIFIED)
 8.5  C1  F1 slot-constants → veridian-shared
 8.6  C2  F2 loader agent-kind parameter

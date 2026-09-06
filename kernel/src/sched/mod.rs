@@ -32,6 +32,7 @@ pub fn self_test() {
     test_tcb_creation();
     test_sched_context();
     test_slot_reservation_sequential();
+    test_delete_switchout_refusal();
     #[cfg(feature = "r01s-alloc-storm")]
     test_slot_reservation_storm();
 
@@ -106,6 +107,64 @@ fn test_slot_reservation_sequential() {
         "[SCHED]   ✓ alloc_slot {} sequential claims are distinct and in bounds",
         CLAIMS
     );
+}
+
+/// AUD-055 (PLAN-PHASE8 8.3): a thread whose register save is still deferred
+/// (mid switch-out) must not be deletable, and the refusal must leave the
+/// thread fully functional (no leftover dying poison). Once the save is
+/// complete (flag cleared), the same thread must delete cleanly.
+fn test_delete_switchout_refusal() {
+    let slot = scheduler::alloc_slot().expect("alloc_slot in AUD-055 self-test");
+    {
+        let mut entry = scheduler::THREADS[slot].lock();
+        *entry = Some(scheduler::ThreadEntry {
+            tcb: Tcb::new("aud055_probe"),
+            switch_ctx: crate::arch::Context::zero(),
+            sched_ctx: sc::SchedContext::default(),
+        });
+    }
+
+    // Mid switch-out: deletion refuses, thread survives, no dying poison.
+    scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.switch_out_pending = Some(0);
+    assert!(
+        scheduler::delete_thread(slot).is_err(),
+        "mid switch-out delete must refuse"
+    );
+    {
+        let entry = scheduler::THREADS[slot].lock();
+        assert!(entry.is_some(), "refused delete must keep the thread");
+        assert!(
+            !entry.as_ref().unwrap().tcb.dying,
+            "refused delete must not poison the dying mark"
+        );
+    }
+
+    // Save complete: the same thread deletes cleanly and frees the slot.
+    scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.switch_out_pending = None;
+    assert!(
+        scheduler::delete_thread(slot).is_ok(),
+        "post-save delete must succeed"
+    );
+    assert!(
+        scheduler::THREADS[slot].lock().is_none(),
+        "successful delete must free the slot"
+    );
+
+    // Loop-gate branch (q.current): deleting the thread that owns the core's
+    // current slot refuses and undoes the dying mark. Exercised on the BSP
+    // idle thread, which must survive the attempt untouched.
+    assert!(
+        scheduler::delete_thread(0).is_err(),
+        "current-thread delete must refuse"
+    );
+    {
+        let entry = scheduler::THREADS[0].lock();
+        let e = entry.as_ref().unwrap();
+        assert!(!e.tcb.dying, "current-thread refusal must undo the dying mark");
+        assert!(matches!(e.tcb.state, ThreadState::Running));
+    }
+
+    crate::serial_println!("[A055] delete switch-out refusal: PASS refused unpoisoned cleaned");
 }
 
 /// T1 deferred proof: every CPU claims slots concurrently through the

@@ -200,6 +200,15 @@ pub struct Tcb {
     /// Thread is being deleted and must not be re-enqueued in any IPC queue.
     pub dying: bool,
 
+    /// AUD-055 (PLAN-PHASE8 8.3): Some(cpu) while the thread's register save
+    /// is still deferred to that cpu's `switch_to` — its state has already
+    /// been published (Ready/blocked) and it may sit in a ready or migration
+    /// mailbox queue, but the context in the slot is NOT yet the saved one.
+    /// Deletion must fail closed for such a thread; the flag carries the
+    /// owning cpu id so a stale clear from a different cpu (migration race)
+    /// can never reopen the window.
+    pub switch_out_pending: Option<u8>,
+
     /// C1 (PLAN-PHASE7 7.4): absolute IPC-block deadline in the owning
     /// core's local-tick domain (microseconds). Non-zero while the thread
     /// is blocked on SEND/RECV/REPLY_RECV with a caller-supplied timeout;
@@ -362,6 +371,7 @@ impl Tcb {
             vspace_root: PhysAddr::ZERO,
             state: ThreadState::Inactive,
             dying: false,
+            switch_out_pending: None,
             ipc_deadline: 0,
             ipc_timed_out: false,
             priority: 128, // Default: middle priority

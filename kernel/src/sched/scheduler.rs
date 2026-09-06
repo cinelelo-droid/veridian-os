@@ -1656,6 +1656,8 @@ fn do_switch_inner(
             if let Some(ref mut entry) = *thread {
                 entry.tcb.state = ThreadState::Running;
                 entry.tcb.active_on_cpu = Some(cpu as u8);
+                // Re-picked without leaving the core: no save is pending.
+                entry.tcb.switch_out_pending = None;
             }
             return None;
         }
@@ -1737,6 +1739,26 @@ fn do_switch_inner(
             entry.tcb.vspace_root
         } else {
             PhysAddr::ZERO
+        };
+
+        // AUD-055 (PLAN-PHASE8 8.3): the outgoing thread's register save is
+        // deferred to switch_to in execute_switch, but its state was already
+        // published and it may already be visible in a ready or migration
+        // mailbox queue. Mark the deferred save under the same locks (both
+        // THREADS locks held, CORE_QUEUES held by the caller) so deletion can
+        // never free the slot mid-save. The flag carries THIS cpu id: the
+        // post-switch clear (clear_last_switched_out) only clears a flag it
+        // owns, so a stale clear racing a later switch-out on another cpu
+        // (migration) cannot reopen the window.
+        {
+            let old_entry_mut = if old_idx == first {
+                first_lock.as_mut()
+            } else {
+                second_lock.as_mut()
+            };
+            if let Some(entry) = old_entry_mut {
+                entry.tcb.switch_out_pending = Some(cpu as u8);
+            }
         };
 
         // crate::serial_println!("[SWITCH DBG] cpu={}, old_idx={}, new_idx={}",
@@ -2663,6 +2685,19 @@ pub fn fault_reply_thread(
 
 /// Delete a thread.
 pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
+    // AUD-055 (PLAN-PHASE8 8.3) preflight: a thread whose register save is
+    // still deferred (mid switch-out) must not enter the dying path at all.
+    // The authoritative gate re-checks under both scheduler locks in the
+    // loop below; this preflight only avoids poisoning a live thread with a
+    // dying mark that the loop would then have to undo.
+    {
+        let thread = THREADS[thread_idx].lock();
+        let entry = thread.as_ref().ok_or("thread not found")?;
+        if entry.tcb.switch_out_pending.is_some() {
+            return Err("thread is mid switch-out (register save pending)");
+        }
+    }
+
     // T2: mark the TCB as dying before any queue access. Once this bit is
     // visible, no endpoint queue can re-enqueue this thread, and the slot
     // cannot be reused until delete_thread finishes and the slot is erased.
@@ -2698,8 +2733,26 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             continue;
         }
 
+        // AUD-055 authoritative gate: while the thread still owns this core's
+        // switch slot — it is `q.current` (executing here, or its state was
+        // published but the switch has not happened) or its register save is
+        // deferred (`switch_out_pending`) — deletion must fail closed. A
+        // refused delete must leave a live thread fully functional, so the
+        // T2 dying mark is undone before returning.
+        if entry.tcb.switch_out_pending.is_some() || q.current == Some(thread_idx) {
+            entry.tcb.dying = false;
+            drop(thread);
+            drop(q);
+            return Err("thread owns a core switch slot (current or mid switch-out)");
+        }
+
         match entry.tcb.state {
-            ThreadState::Running => return Err("cannot delete running thread"),
+            ThreadState::Running => {
+                // Unreachable while the gate above stands (a Running thread
+                // is always current on its core); kept as belt-and-braces.
+                entry.tcb.dying = false;
+                return Err("cannot delete running thread");
+            }
             ThreadState::Ready => {
                 drop(thread);
                 remove_from_ready_queues_inner(&mut q, thread_idx);
@@ -3023,6 +3076,14 @@ pub extern "C" fn clear_last_switched_out() {
                 let mut old_thread = THREADS[idx].lock();
                 if let Some(ref mut entry) = *old_thread {
                     entry.tcb.active_on_cpu = None;
+                    // AUD-055: the deferred register save that this flag
+                    // guarded has completed (this clear runs strictly after
+                    // the owning switch_to). Only clear a flag this cpu set:
+                    // a migrated thread may already be mid switch-out on
+                    // another cpu, which owns its flag now.
+                    if entry.tcb.switch_out_pending == Some(cpu as u8) {
+                        entry.tcb.switch_out_pending = None;
+                    }
                 }
             }
         }
