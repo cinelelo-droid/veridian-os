@@ -420,6 +420,10 @@ impl<const MAX_RANGES: usize> DmaDomainAuthority<MAX_RANGES> {
     /// contained in an approved range with sufficient permissions, or a typed
     /// rejection (`RangeNotAuthorized` when no range contains it;
     /// `PermissionDenied` when contained but the permissions are insufficient).
+    ///
+    /// A zero-permission request (`PROHIBITED`) is never authorizable: the
+    /// empty set is a subset of every allowed range, so admitting it would
+    /// let a syscall caller pass a no-access request through any grant.
     pub fn authorize(
         &self,
         iova: u64,
@@ -428,6 +432,9 @@ impl<const MAX_RANGES: usize> DmaDomainAuthority<MAX_RANGES> {
     ) -> Result<DmaBufferKind, IntegrationError> {
         if len == 0 {
             return Err(IntegrationError::EmptyDescriptor);
+        }
+        if permissions == DmaPermissions::PROHIBITED {
+            return Err(IntegrationError::PermissionDenied);
         }
         iova.checked_add(len)
             .ok_or(IntegrationError::RangeOverflow)?;

@@ -137,7 +137,20 @@ Exit gate: final `cargo check` set + full host suites + default TCG smoke;
 ## Sequencing
 
 ```
-8.1  B1  AUD-050 zero-permission authorize fail-closed
+8.1  B1  AUD-050 zero-permission authorize fail-closed ← DONE 2026-09-06
+         `DmaDomainAuthority::authorize` now rejects a zero-permission request
+         (`DmaPermissions::PROHIBITED`) with `PermissionDenied` before the range
+         walk. The empty set is a subset of every allowed range, so the previous
+         code authorized no-access requests against any grant — reachable from
+         ring 3 through the raw permission bits of the DMA-map syscall surface.
+         `add_range` already rejected PROHIBITED; the symmetry is restored.
+         Regression in r01a-host (production module by #[path]) covers both
+         backing classes. Gates: default + `iommu-program` checks rc=0; r01a-host
+         932/0/19 (+1 new regression); platform adapters 1109/0; component
+         271+453/0; TCG default boot smoke unchanged (BootInfo/PMM/SCHED markers,
+         agents + registry IPC alive at the external-timeout kill, zero forbidden
+         markers); default identity fresh-vs-fresh 2782/2782 symbols, zero diff.
+         Evidence: kernel/logs/solo-integration/b1-aud050-zeroperm.cmd.txt.
 8.2  B2  AUD-047 AMD multi-unit IOTLB flush
 8.3  A1  AUD-055 old-side switch-out window (design review inside the step)
 8.4  A2  C2 PI design doc (DESIGN DOC ONLY, UNRATIFIED)

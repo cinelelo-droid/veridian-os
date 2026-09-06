@@ -191,6 +191,27 @@ fn authorize_empty_rejected() {
 }
 
 #[test]
+fn authorize_prohibited_request_rejected() {
+    let mut auth = authority::<4>();
+    auth.add_range(0x1000, 0x2000, READ_WRITE, DmaBufferKind::Pinned)
+        .expect("range");
+    // AUD-050: a zero-permission request must fail closed even though the
+    // empty permission set is formally a subset of any allowed range.
+    assert_eq!(
+        auth.authorize(0x1000, 0x1000, DmaPermissions::PROHIBITED),
+        Err(IntegrationError::PermissionDenied)
+    );
+    // The same rejection holds for the bounce backing class.
+    let mut auth = authority::<4>();
+    auth.add_range(0x1000, 0x2000, READ, DmaBufferKind::Bounce)
+        .expect("range");
+    assert_eq!(
+        auth.authorize(0x1000, 0x1000, DmaPermissions::PROHIBITED),
+        Err(IntegrationError::PermissionDenied)
+    );
+}
+
+#[test]
 fn authorize_overflow_rejected() {
     let mut auth = authority::<4>();
     auth.add_range(0x1000, 0x2000, READ, DmaBufferKind::Pinned)
