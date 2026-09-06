@@ -189,8 +189,38 @@ sidecar for every step.
          9.4 execution commit; any contradiction with the ADR is
          STOP-and-report. Doc:
          docs/ring0/decisions/ADR-0008-D2-WRITE-IN-PLACE-FIXED-LAYOUT-FS.md.
-9.5  D1  closure
+9.5  D1  closure                       ← DONE 2026-09-06
+         Threat model: new "Phase 9 verified boundaries" table (C3
+         sender-context typed error; the arch CALL fastpath out-struct
+         fix + REPLY_RECV wake result — both found by the ipc_copyout
+         fixture; the pinned fixture itself; VMX launch hardening
+         F-E3-1/2; D2 write-in-place with VFS 1182/0); known-open
+         refreshed — F-E3-1/2 moved out (fixed), added: the reply-fastpath
+         `let _ =` error-swallow (9.2 finding) and the D1/D2 storage-boot
+         runtime host-gated (sandbox QEMU 8.2.2 lacks VT-d level-4;
+         control-proven pre-existing by stash). Final gates GREEN:
+         default check 0 errors; r01a 932/0/19; platform 1109/0;
+         component 272+453/0; default TCG smoke full-payload PASS (zero
+         forbidden markers). Evidence:
+         kernel/logs/solo-integration/phase9-closure.cmd.txt.
 ```
+
+## Phase 9 verdict
+
+**PHASE 9 CLOSED at sandbox fidelity.** All five steps landed with their
+own commits and evidence; the one runtime item the sandbox cannot
+produce (the D2 `[D2] write+readback: PASS` marker, on a profile whose
+VT-d programming this QEMU 8.2.2 cannot emulate) was control-proven
+pre-existing and is host-gated-open with the owner-side command recorded —
+the WS4-CANON-1 precedent, no waiver, no sandbox substitute claimed.
+Review-by-boot yielded two real kernel defects fixed (the arch CALL
+fastpath out-struct skip; the REPLY_RECV no-pending wake discarding the
+frame result) plus one process defect fixed honestly in evidence (the
+9.2 pin transcription error). The remaining open surface is exactly:
+C2 PI ratification (architect decision), the reply-fastpath
+error-swallow (own step), the storage-boot runtime (host-gated), and the
+standing host-gated matrix (I.3B multi-AP KVM, PS1 twin, multi-AMD-unit
+flush, multi-AP AUD-055 exercise, VT-x launch runtime).
 
 ### 9.4 execution record (DONE 2026-09-06, runtime evidence host-gated-open)
 

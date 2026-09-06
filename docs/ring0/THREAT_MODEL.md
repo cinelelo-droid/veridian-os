@@ -209,14 +209,24 @@ fail-closed evidence. They do not close the gaps listed below.
 | F2 explicit agent kind | loader takes `AgentKind`; no implicit kind test survives (safetensors-presence, `is_registry`, `agent_idx` math all gone as discriminators); audit rg zero matches | `kernel/logs/solo-integration/c2-f2-agent-kind.cmd.txt` | none recorded |
 | E3 hypervisor descriptor audit | VMX/SVM launch+configure+exit state audited: zero fail-closed violations; five findings recorded (see HYPERVISOR_STATE.md E3 section) | `kernel/logs/solo-integration/c3-e3-hypervisor-descriptor-audit.cmd.txt` | findings F-E3-1..F-E3-5 recorded below |
 
+## Phase 9 verified boundaries (2026-09-06)
+
+| Boundary | What was verified | Evidence | Remaining gap |
+|---|---|---|---|
+| C3 sender-context typed error (9.1) | both vspace copyout failure sites write only `rax = SYS_ERR_IPC_COPYOUT` into the woken frame — no success shape over an unwritten buffer; caps remain | `kernel/logs/solo-integration/a1-c3-sender-copyout.cmd.txt` | — |
+| Arch CALL fastpath out-struct gap (9.2, found by fixture) | the fastpath no longer serves out-ptr REPLY_RECV receivers register-only — `r14 != 0` falls to the slowpath (copyout + typed error); REPLY_RECV no-pending wake returns the frame result instead of a generic MAX | `kernel/logs/solo-integration/a2-ipc-copyout-fixture.cmd.txt` | the REPLY fastpath's `let _ =` copyout error-swallow (recorded below) |
+| ipc_copyout pinned fixture (9.2) | two-thread ring-3 component proves the typed wake at boot (`[IC] sender-context copyout: PASS`) + reply-chain survival; host twin is the permanent `pinned_ipc_copyout_payload_resolves_end_to_end` regression | `kernel/logs/solo-integration/a2-ipc-copyout-fixture.cmd.txt` | — |
+| VMX launch hardening (9.3) | F-E3-1 (host TR = launching core's TSS) and F-E3-2 (launches pinned under without_interrupts; IA32_KERNEL_GS_BASE saved/restored across the cycle) closed; RFLAGS-beyond-IF documented caller-clobbered | `kernel/logs/solo-integration/b1-vmx-launch-hardening.cmd.txt` | VT-x runtime + AP exercise host-gated |
+| D2 write-in-place (9.4) | writable-mask contract (superblock offset 12), bounded write-in-place (handle-first, NoSpace beyond fixed len, sector-granular RMW), real virtio-blk type-1 WRITEs; VFS suite 1182/0 | `kernel/logs/solo-integration/c1-d2-write-path.cmd.txt` | runtime `[D2] write+readback: PASS` marker host-gated (sandbox QEMU 8.2.2 lacks VT-d level-4; control-proven pre-existing) |
+
 ## Known-open gaps (do not claim closed)
 
 - **C2 priority inheritance:** design document written 2026-09-06 (`docs/ring0/C2_PRIORITY_INHERITANCE_DESIGN.md`, PLAN-PHASE8 8.4) — UNRATIFIED, implementation forbidden until the architect ratifies the checklist (delivery-order change and budget-exhaustion policy are the decision points).
 - **I.3B multi-AP runtime:** E1 re-review on the R2 baseline returned `HOLD`; multi-AP KVM evidence is host-gated.
-- **F-E3-1 VMX host TR base:** hardcoded to `tss_ptr_core(0)`; latent (VMX is BSP-only today), becomes real with any AP launch (R0.5).
-- **F-E3-2 VMX host RFLAGS / KERNEL_GS_BASE:** VM-exit preserves neither (no HOST_RFLAGS field; only HOST_GS_BASE). Masked while launches stay in bringup (IF=0, syscall path inactive); BINDING requirement for any R0.5 launch from a running system (`without_interrupts` + kernel GS re-establishment). SVM unaffected (VMSAVE/VMLOAD covers both).
-- **F-E3-3/F-E3-4 cross-backend entry-state divergences:** Linux-entry GDTR/IDTR limits (VMX 0/0 vs SVM 0/0x3ff) and real-mode segment shapes (LDTR/TR attribs) — benign; harmonize in the R0.5 ABI doc.
-- **F-E3-5 VMX configure-time host state:** CR3/GDTR/IDTR captured at configure; valid while configure→launch is immediate; R0.5 must revalidate at launch.
+- **Reply-fastpath copyout error-swallow (9.2 finding):** the arch REPLY_RECV fastpath's reply-usercopy ignores errors (`let _ = write_recv_output(...)`, arch/x86_64/syscall.rs ~492) — the same C3 silent-loss class on the server→client reply fastpath; needs its own typed-error design (direct register-switch delivery semantics).
+- **D1/D2 storage-profile boot runtime:** sandbox QEMU 8.2.2 cannot emulate the profile's VT-d level-4 context programming (machine reset after broker grant; control-proven pre-existing by stash); the `[D2] write+readback: PASS` verification runs owner-side (WSL2 QEMU) — command recorded in the sidecar.
+- **F-E3-3/F-E3-4/F-E3-5** (cross-backend entry-state harmonization + configure-time host-state capture) — R0.5-doc items; F-E3-1/F-E3-2 are FIXED (2026-09-06, PLAN-PHASE9 9.3).
+- **F-E3-1 VMX host TR base:** FIXED (see Phase 9 table); multi-AP runtime exercise of VMX remains host-gated.
 
 ## Limitações, decisões pendentes e atualização
 
