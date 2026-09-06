@@ -1,0 +1,65 @@
+timestamp=2026-09-06T16:10:00Z
+runner=Hoplite solo-continuation session (branch solo-integration line)
+step=phase8 8.8 (D1) — Phase 8 CLOSURE (final validation + report)
+base=b4e139c90e0da4834619a4f1a350c213d3ca4580 (phase8 8.7)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 8.2.2 TCG, OVMF 4M
+
+phase8 commits (one per step, solo-integration line):
+  9ca6634  8.0 plan: PLAN-PHASE8 ratified + sandbox provisioning recorded
+  9106bb7  8.1 B1: AUD-050 zero-permission DMA authorize fails closed
+  0072c73  8.2 B2: AUD-047 AMD flush_domain invalidates every unit
+  8cd90c6  8.3 A1: AUD-055 old-side switch-out delete window closed (ADR-0007)
+  7d513bf  8.4 A2: C2 priority-inheritance design doc (UNRATIFIED)
+  fe8d639  8.5 C1: F1 slot layout contracts centralized in veridian-shared
+  f453447  8.6 C2: F2 explicit AgentKind replaces implicit loader kind tests
+  b4e139c  8.7 C3: E3 hypervisor launch/configure descriptor audit
+
+final gate set (this closure, at b4e139c):
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none
+  default: 0 errors
+  cmd: ... --features iommu-program / bringup-self-tests / component-manifest
+  all: 0 errors
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  932 passed / 0 failed / 19 ignored
+  cmd: same for phase5-platform-adapters
+  exit=0  1109 passed / 0 failed
+  cmd: same for phase5-component-manifest
+  exit=0  271 + 453 passed / 0 failed
+  cmd: tools/run-phase4-virtio.sh --accel tcg --features "" --iommu none --virtio-blk 0 --smp 1 --timeout 180 --run-root /tmp/veridian-p8-smoke-final
+  exit_status=124 expected (external timeout kill)
+  serial_log_sha256=0aad4a87c74aa54471dd357046dbfa51a8c1dc72f865c57b1fa603b875ad0ae0
+  markers: [KERN] BootInfo validated [line 20]; [KERN] PMM: 35657 frames [line 48];
+    [SCHED] Initialized [line 83]; [llm_agent] f32 validation OK [line 12541];
+    SMP f32 validation OK [line 12556]; [vision_agent] Booting... [line 16672];
+    registry IPC alive at kill. forbidden_markers=0
+  verdict=PASS
+
+per-step evidence (all committed):
+  b1-aud050-zeroperm.cmd.txt | b2-aud047-amd-multiunit-flush.cmd.txt |
+  a1-aud055-switchout-window.cmd.txt | (8.4: doc-only, design doc itself) |
+  c1-f1-slotlayout-shared.cmd.txt | c2-f2-agent-kind.cmd.txt |
+  c3-e3-hypervisor-descriptor-audit.cmd.txt
+
+deviations from the ratified plan (both recorded in-step, not silent):
+  1. 8.3 A1: the exit gate asked for an r01a-host regression covering the
+     window; the host suites use scheduler facades, so no seam exists. The
+     regression is a deterministic bringup self-test ([A055] marker) plus
+     two boot smokes; r01a-host still ran green.
+  2. 8.2 B2: no host seam for the hardware module (plan anticipated this);
+     evidence is code-review + the structure comparison against
+     intel_vtd::flush_domain + TCG smokes on both IOMMU backends.
+
+host_gated_open (owner-side, no waiver — unchanged by this phase):
+  1. I.3B multi-AP KVM matrix: WS4-CANON-1 23/23 + [R01S] alloc storm T1 verdict
+     (tools/run-r02bi3ar2-kvm.sh --features r02b-i3ar2-linearizable,bringup-self-tests,r01s-alloc-storm --smp 4).
+  2. PS1 twin native PowerShell 5.1 execution + cmp vs bash output.
+  3. Multi-AMD-unit flush runtime (needs real multi-unit hardware).
+  4. Multi-AP runtime exercise of the new AUD-055 gate (KVM-only).
+
+decision points left to the architect (recorded, not decided by this phase):
+  - C2 PI ratification checklist (docs/ring0/C2_PRIORITY_INHERITANCE_DESIGN.md):
+    delivery-order change (D5) and budget-exhaustion policy (D6) are the
+    decision items; implementation stays forbidden until ratified.
+  - R0.5 ABI binding requirements from E3: F-E3-2 (without_interrupts +
+    kernel GS re-establishment for any launch from a running system) and
+    F-E3-1 (per-CPU host TR) become real as soon as launches leave bringup.

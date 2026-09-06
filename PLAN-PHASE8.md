@@ -252,8 +252,29 @@ Exit gate: final `cargo check` set + full host suites + default TCG smoke;
          verified-correct. Gates (no code change; hygiene): `hypervisor`
          and `hypervisor-linux-smoke` checks 0 errors. Evidence:
          kernel/logs/solo-integration/c3-e3-hypervisor-descriptor-audit.cmd.txt.
-8.8  D1  closure: threat model + ledger + report
+8.8  D1  closure: threat model + ledger + report ← DONE 2026-09-06
+         Threat model: new "Phase 8 verified boundaries (2026-09-06)" table
+         (B1, B2, A1, F1, F2, E3 with evidence pointers); known-open list
+         refreshed — AUD-050/047/055 moved out (fixed+verified), C2 and
+         I.3B remain, F-E3-1..F-E3-5 recorded. Final gates: kernel checks
+         ×4 profiles 0 errors; r01a-host 932/0/19; platform adapters
+         1109/0; component 271+453/0; final default TCG smoke PASS
+         (full payload, agents + registry alive at kill, zero forbidden
+         markers). Closing report in the evidence sidecar: landed steps,
+         two recorded deviations (8.3 host-seam, 8.2 host-seam), four
+         host-gated opens, and the two architect decision points (C2
+         ratification; R0.5 E3 binding requirements). Evidence:
+         kernel/logs/solo-integration/phase8-closure.cmd.txt.
 ```
+
+## Phase 8 verdict
+
+**PHASE 8 CLOSED at sandbox fidelity.** All eight steps landed with their
+own commit, gates, and evidence; no test was weakened; both deviations
+are recorded in-step; host-gated items are listed, never waived. The
+remaining open surface is exactly: C2 PI ratification (architect decision),
+I.3B multi-AP KVM (host-gated), the E3 R0.5 binding requirements, and the
+sandbox-provisioning setup script now recorded in `.hoplite/settings.json`.
 
 Order rationale: B1/B2 are the smallest fail-closed fixes (bank progress, zero
 scheduler risk); A1 is the security-relevant scheduler frontier and gets a

@@ -198,13 +198,25 @@ fail-closed evidence. They do not close the gaps listed below.
 | C3 copyout contract | after a committed capability deposit, a failed receiver copyout returns `SYS_ERR_IPC_COPYOUT`; deposited caps remain | `kernel/logs/solo-integration/ipc-timeouts-c1c3.cmd.txt` | sender-context copyout paths still log-and-lose |
 | D1 storage path | real virtio-blk read through fixed DMA window, split-ring, read-only fixed-layout VFS, exact file content match | `kernel/logs/solo-integration/storage-d1.cmd.txt` | write path, multi-sector streaming, separate VFS server deferred to D2+ |
 
+## Phase 8 verified boundaries (2026-09-06)
+
+| Boundary | What was verified | Evidence | Remaining gap |
+|---|---|---|---|
+| B1 AUD-050 zero-permission DMA | `authorize` rejects `DmaPermissions::PROHIBITED` with `PermissionDenied` before the range walk (empty set was a subset of every grant, reachable from ring 3 via raw DMA-map bits); regression covers Pinned and Bounce | `kernel/logs/solo-integration/b1-aud050-zeroperm.cmd.txt` | none on this surface |
+| B2 AUD-047 multi-unit IOTLB | `amd_vi::flush_domain` invalidates every AMD unit; per-unit poll exhaustion fails closed with `HardwareTimeout`; `Ok` only after all units (mirrors `intel_vtd`) | `kernel/logs/solo-integration/b2-aud047-amd-multiunit-flush.cmd.txt` | multi-unit runtime is host-gated (QEMU exposes one IVHD) |
+| A1 AUD-055 switch-out window | `switch_out_pending: Option<u8>` set at `do_switch_inner`'s choke point (same critical section as the `q.current` move), cleared only by the owning cpu after its `switch_to`; `delete_thread` fails closed on flag-or-current and undoes the dying mark on refusal (ADR-0007); bringup self-test regression | `kernel/logs/solo-integration/a1-aud055-switchout-window.cmd.txt` | multi-AP runtime race exercise is KVM-host-gated |
+| F1 slot layout single-source | bootstrap root + child CSpace slot contracts live in `veridian-shared::slot_layout` with an in-module policy note; kernel ROOT_*/init CPTR_*/libveridian CHILD_CSPACE_* all bound to it; values frozen | `kernel/logs/solo-integration/c1-f1-slotlayout-shared.cmd.txt` | init-private test slots intentionally not shared (not cross-crate ABI) |
+| F2 explicit agent kind | loader takes `AgentKind`; no implicit kind test survives (safetensors-presence, `is_registry`, `agent_idx` math all gone as discriminators); audit rg zero matches | `kernel/logs/solo-integration/c2-f2-agent-kind.cmd.txt` | none recorded |
+| E3 hypervisor descriptor audit | VMX/SVM launch+configure+exit state audited: zero fail-closed violations; five findings recorded (see HYPERVISOR_STATE.md E3 section) | `kernel/logs/solo-integration/c3-e3-hypervisor-descriptor-audit.cmd.txt` | findings F-E3-1..F-E3-5 recorded below |
+
 ## Known-open gaps (do not claim closed)
 
 - **C2 priority inheritance:** design document written 2026-09-06 (`docs/ring0/C2_PRIORITY_INHERITANCE_DESIGN.md`, PLAN-PHASE8 8.4) — UNRATIFIED, implementation forbidden until the architect ratifies the checklist (delivery-order change and budget-exhaustion policy are the decision points).
-- **AUD-055 context-switch window:** old side marks Ready before `switch_to` saves context; a racing `TCB_DELETE` can free the slot mid-save. Fix belongs to a scheduler-focused step.
-- **AUD-050 zero-permission DMA authorization:** `DmaDomainAuthority::authorize` accepts `DmaPermissions{false,false}`. D1 passes real R|W permissions (3), but the authorization surface is still under-audited.
-- **AUD-047 AMD multi-unit IOTLB flush:** `flush_domain` returns after the first AMD unit; irrelevant to D1 but not fixed.
 - **I.3B multi-AP runtime:** E1 re-review on the R2 baseline returned `HOLD`; multi-AP KVM evidence is host-gated.
+- **F-E3-1 VMX host TR base:** hardcoded to `tss_ptr_core(0)`; latent (VMX is BSP-only today), becomes real with any AP launch (R0.5).
+- **F-E3-2 VMX host RFLAGS / KERNEL_GS_BASE:** VM-exit preserves neither (no HOST_RFLAGS field; only HOST_GS_BASE). Masked while launches stay in bringup (IF=0, syscall path inactive); BINDING requirement for any R0.5 launch from a running system (`without_interrupts` + kernel GS re-establishment). SVM unaffected (VMSAVE/VMLOAD covers both).
+- **F-E3-3/F-E3-4 cross-backend entry-state divergences:** Linux-entry GDTR/IDTR limits (VMX 0/0 vs SVM 0/0x3ff) and real-mode segment shapes (LDTR/TR attribs) — benign; harmonize in the R0.5 ABI doc.
+- **F-E3-5 VMX configure-time host state:** CR3/GDTR/IDTR captured at configure; valid while configure→launch is immediate; R0.5 must revalidate at launch.
 
 ## Limitações, decisões pendentes e atualização
 
