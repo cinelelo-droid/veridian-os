@@ -3522,7 +3522,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             // NO usercopy for registers-only SYS_REPLY_RECV return!
                             pending.message.words[0]
                         } else {
-                            u64::MAX
+                            // C3 (PLAN-PHASE9 9.2, found by the ipc_copyout
+                            // fixture): a frame-completed delivery wrote the
+                            // wake result directly into the frame — including
+                            // the typed SYS_ERR_IPC_COPYOUT. Return what the
+                            // frame carries (the sibling arm above does the
+                            // same); a generic MAX here discards the typed
+                            // error and makes the loss indistinguishable.
+                            unsafe { core::ptr::read_volatile(&frame.rax) }
                         }
                     }
                     None => u64::MAX,

@@ -364,6 +364,14 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             // SYS_REPLY_RECV
             return 0;
         }
+        if rx_frame.r14 != 0 {
+            // C3 (PLAN-PHASE9 9.2, found by the ipc_copyout fixture): this
+            // fastpath delivers register-only and never writes the
+            // receiver's out buffer. A REPLY_RECV server that requested one
+            // must take the slowpath, which performs the vspace copyout and
+            // its typed-error contract — never a silently-unwritten buffer.
+            return 0;
+        }
 
         let mut q = match crate::sched::scheduler::CORE_QUEUES[cpu as usize].try_lock() {
             Some(lk) => lk,

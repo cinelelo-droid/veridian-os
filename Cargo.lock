@@ -113,6 +113,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ipc_copyout"
+version = "0.1.0"
+
+[[package]]
 name = "ipc_timeout"
 version = "0.1.0"
 

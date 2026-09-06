@@ -389,6 +389,19 @@ pub static PINNED_COMPONENT_HASHES: &[(&str, [u8; 32])] = &[
             0x6a, 0x9b, 0xff, 0x42, 0x24, 0x90,
         ],
     ),
+    /// `ipc_copyout` — C3 sender-context copyout evidence component
+    /// (PLAN-PHASE9 9.2, 2026-09-06): a child thread blocks on REPLY_RECV
+    /// with a deliberately unmapped out pointer; the parent's CALL must
+    /// wake it with the typed SYS_ERR_IPC_COPYOUT, and the child's second
+    /// REPLY_RECV proves the reply chain survives the failed delivery.
+    (
+        "ipc_copyout",
+        [
+            0xff, 0x43, 0xe5, 0xe0, 0x84, 0x43, 0xf0, 0x2c, 0xd9, 0xfb, 0xc5, 0x95, 0x94,
+            0xbc, 0xfb, 0xe5, 0x62, 0x79, 0xb5, 0x9a, 0xe7, 0x11, 0xf7, 0x39, 0xbb, 0xa3,
+            0x39, 0xc5, 0x7a, 0x53, 0x4d, 0xef,
+        ],
+    ),
 ];
 
 /// S3 §4.2 4a + 4b + 3b: resolve the component's ELF slice from the
@@ -815,6 +828,33 @@ mod tests {
             resolve_binary_with_pins(&manifest, &tar, &wrong_pin),
             Err(ManifestError::HashMismatch)
         );
+    }
+
+    #[test]
+    fn pinned_ipc_copyout_payload_resolves_end_to_end() {
+        // PLAN-PHASE9 9.2: the committed ipc_copyout artifacts must walk the
+        // PRODUCTION pipeline on host: ustar manifest lookup -> collection
+        // walk -> spec validation -> pin-gated binary resolution. This is
+        // the deterministic host twin of the boot evidence (the component
+        // that proves the C3 sender-context typed-error wake).
+        let manifest_bytes: &[u8] =
+            include_bytes!("../../payloads/ipc_copyout/manifest.vcmf");
+        let elf_bytes: &[u8] = include_bytes!("../../payloads/ipc_copyout/ipc_copyout");
+        let mut tar = tar_with("manifest.vcmf", manifest_bytes);
+        tar.extend_from_slice(&tar_with("ipc_copyout", elf_bytes));
+
+        let collection = crate::component::ustar::find_file(&tar, "manifest.vcmf")
+            .expect("manifest member present");
+        let frames = crate::component::collection::walk_collection(collection)
+            .expect("collection walks");
+        assert_eq!(frames.len(), 1);
+        let (parsed, _spec) =
+            validate_and_build_spec_with_abi(EmbeddedManifest::new(frames[0].bytes), frames[0].abi)
+                .expect("spec validates");
+        let elf =
+            resolve_binary_with_pins(&parsed, &tar, PINNED_COMPONENT_HASHES)
+                .expect("pin-gated resolution succeeds");
+        assert_eq!(elf, elf_bytes);
     }
 
     #[test]

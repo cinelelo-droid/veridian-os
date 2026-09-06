@@ -127,7 +127,33 @@ sidecar for every step.
          IPC round-trip exercises the modified paths); identity
          2782/2782 zero delta (+288 bytes). Evidence:
          kernel/logs/solo-integration/a1-c3-sender-copyout.cmd.txt.
-9.2  A2  ipc_copyout pinned component (boot evidence for 9.1)
+9.2  A2  ipc_copyout pinned component (boot evidence for 9.1) ← DONE 2026-09-06
+         Two-thread fixture (ipc_timeout pattern): the child blocks on
+         REPLY_RECV with a deliberately unmapped out pointer; the parent's
+         CALL wakes it with the TYPED SYS_ERR_IPC_COPYOUT
+         (`[IC] sender-context copyout: PASS typed error observed`), and
+         the child's second REPLY_RECV proves the reply chain survives
+         (`[IC] parent reply observed ok`). Review-by-boot found and fixed
+         TWO additional real kernel defects: (a) the ARCH CALL FASTPATH
+         never wrote the REPLY_RECV receiver's out-struct (no r14 gate —
+         register-only delivery to out-ptr servers, silent buffer loss);
+         now gated `r14 != 0 → slowpath` (out-ptr servers take the complete
+         path — correctness over the same-CPU fastpath saving); (b) the
+         REPLY_RECV no-reply-target wake arm returned u64::MAX, discarding
+         the frame-completed result (including the typed error); now
+         returns frame.rax like its sibling arm. Also fixed in-step: a
+         two-byte-pair transcription error in MY pin entry (diagnosed via a
+         control boot + gdb-stub memory dump + a deterministic host
+         reproduction). New permanent regression:
+         pinned_ipc_copyout_payload_resolves_end_to_end (the production
+         pipeline over the committed artifacts). Recorded known-open: the
+         arch REPLY fastpath's `let _ =` copyout error-swallow (same C3
+         class, own step needed). Gates: checks x2 profiles 0 errors; r01a
+         932/0/19; platform 1109/0; component 272+453/0; fixture boot PASS
+         with zero forbidden markers; TCG default smoke full-payload PASS
+         (every registry IPC round-trip exercises the fixes); identity
+         2782/2782 zero delta. Evidence:
+         kernel/logs/solo-integration/a2-ipc-copyout-fixture.cmd.txt.
 9.3  B1  VMX launch-state hardening (F-E3-1 + F-E3-2)
 9.4  C1  D2 write path (ADR-0008 design-first, then implementation)
 9.5  D1  closure
