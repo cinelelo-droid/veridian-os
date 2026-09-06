@@ -1,0 +1,137 @@
+# PLAN-PHASE9.md — Continuation: IPC copyout totality, VMX launch-state hardening, storage write path
+
+Planner: architect-of-record (solo continuation) · Base: `a27d56f` (`hoplite/lampsakos-6530f481`, phase8 8.8 closure; line ready to fast-forward `solo-integration`)
+Status: RATIFIED by author · Convention: every step lands with its own commit, gate, and evidence artifact; no step starts before its predecessor's exit gate.
+
+## 0. Baseline and state ledger
+
+| Item | Value | Evidence |
+|---|---|---|
+| Base commit | `a27d56f78a8266a121d5f7687b3cc5a7e8c7394b` | phase8-closure.cmd.txt; PLAN-PHASE8 verdict CLOSED |
+| Phase 8 state | 8.1–8.8 all DONE (AUD-050/047/055 fixed, C2 design doc, F1/F2 consolidation, E3 audit, closure) | PLAN-PHASE8.md sequencing |
+| Gates at base | kernel checks ×4 profiles 0 errors; r01a 932/0/19; platform 1109/0; component 271+453/0; default TCG smoke PASS | kernel/logs/solo-integration/phase8-closure.cmd.txt |
+| Toolchain | pinned `nightly-2026-09-02` | rust-toolchain.toml — never change |
+| Sandbox | provisioned (rustup pinned + QEMU 8.2.2 TCG + OVMF + mtools); provisioning recorded in `.hoplite/settings.json` | 8.0 commit |
+| Hypervisor in sandbox | QEMU/TCG ONLY. KVM gates stay HOST-GATED, no waiver | WORKORDER-PHASE7-5-6 landmines |
+
+**Known-open ledger** (re-verified against `a27d56f` on 2026-09-06; none invented):
+
+1. **C3 sender-context copyout** (7.4-documented residual): the two
+   `write_recv_output_to_vspace` sites in the syscall dispatcher — SYS_CALL's
+   delivery into the woken REPLY_RECV server (`syscall/mod.rs` ~2735) and
+   SYS_REPLY_RECV's reply into the woken client (~3085) — log-and-lose on
+   copyout failure: the woken thread's frame still gets success-shaped
+   registers (`rax = frame.rsi`) while its buffer was never written. The
+   receiver-context sites already return the typed `SYS_ERR_IPC_COPYOUT`
+   (u64::MAX-2, policy note in `shared`).
+2. **F-E3-2** (8.7 finding, binding for R0.5): the VMX launch path neither
+   pins interrupts nor restores host IA32_KERNEL_GS_BASE across the guest
+   cycle; VM-exit leaves host RFLAGS at the fixed 0x2 (IF=0). Masked today
+   only because launches run in bringup with IF=0 and the syscall path
+   inactive. SVM is unaffected (HSA/VMSAVE/VMLOAD).
+3. **F-E3-1** (8.7 finding, latent): `configure_vmcs_host_state` hardcodes
+   the host TR base to `tss_ptr_core(0)`; an AP launch would resume the host
+   on CPU0's TSS. VMX is BSP-only today.
+4. **F-E3-3/4/5** (8.7 INFO findings): cross-backend entry-state harmonization
+   and configure-time host-state capture — R0.5-doc items, not code defects.
+5. **D2 storage write path** (D1 threat-model row): the fixed-layout VRD1FS
+   is read-only; write path, multi-sector streaming, and a separate VFS
+   server are deferred to D2+ (ADR-0006 anticipated format evolution).
+6. **C2 priority inheritance** — design doc UNRATIFIED; implementation
+   FORBIDDEN until the architect explicitly ratifies the D5/D6 decision
+   points. NOT in this phase's scope; "prossegue" is not ratification.
+7. **Host-gated (owner-side, no waiver)**: I.3B multi-AP KVM matrix
+   (WS4-CANON-1 + T1 storm), PS1 twin native run, multi-AMD-unit flush
+   runtime, multi-AP exercise of the AUD-055 gate.
+
+## Principles (carried; not negotiable per step)
+
+1. Evidence-first: kernel-side steps end with a gate run AND a QEMU boot artifact.
+2. Fail-closed; no panic on syscall-reachable paths (TLB-1 rule).
+3. Least-privilege by default (ADR-0005); no ABI/wire change without a policy note in `shared`.
+4. Lock order is law; never hold THREADS/CORE_QUEUES across VMM edits.
+5. Never weaken/skip/delete a test. Regressions are added, never loosened.
+
+## Track A — IPC copyout totality (close the C3 residual)
+
+**A1 (9.1) — Sender-context copyout typed error (kernel fix).**
+What: at both `write_recv_output_to_vspace` failure sites, the woken
+thread's frame gets `rax = SYS_ERR_IPC_COPYOUT` instead of the success
+shape; the message-word registers are NOT written (message lost — the
+existing C3 contract); deposited caps REMAIN (no rollback); the shared
+policy note is extended by one line to cover all copyout sites. No new ABI
+constant (u64::MAX-2 already defined).
+Exit gate: default check; r01a-host / platform / component suites green;
+TCG default boot smoke unchanged; default-identity fresh-vs-fresh zero
+new symbols.
+
+**A2 (9.2) — `ipc_copyout` pinned evidence component.**
+What: a new ring-3 component (the `ipc_timeout` pattern): a child thread
+blocks on REPLY_RECV with a deliberately unmapped out_ptr; the parent CALLs
+the endpoint; the sender-context copyout fails and the child must observe
+the typed wake. Boot marker `[IC] sender-context copyout: PASS`.
+Exit gate: component builds; sha pin + manifest committed; the profile boot
+reaches the marker with zero forbidden markers; host suites unchanged.
+
+## Track B — VMX launch-state hardening (the E3 binding requirements)
+
+**B1 (9.3) — F-E3-1 + F-E3-2.**
+What: the VMX launch paths run pinned under `without_interrupts` (host IF
+restored on exit); host IA32_KERNEL_GS_BASE is saved before the guest cycle
+and restored on the stop path; host TR base uses the LAUNCHING cpu's TSS
+(not hardcoded CPU0). RFLAGS beyond IF are documented as caller-clobbered
+(VM-exit fixed value) in the code and the HYPERVISOR_STATE E3 section.
+Exit gate: `hypervisor` + `hypervisor-linux-smoke` + default checks 0
+errors; bringup/default TCG smokes unchanged; the E3 section updated
+(F-E3-1/F-E3-2 → fixed+verified); host suites green. Multi-AP runtime
+exercise stays host-gated.
+
+## Track C — Storage write path (D2, design-first)
+
+**C1 (9.4) — D2: VRD1FS write path.**
+What: ADR-0008 first (write-in-place extension of the fixed layout: a
+deterministic writable file slot, length discipline, no metadata
+allocation), then the bounded implementation: driver WRITE requests through
+the T6 R|W window, transport write support, VFS write of the fixed slot,
+and an end-to-end boot marker proving write-then-read-back byte equality.
+STOP-and-report if the on-disk decision hits anything the ADR did not
+anticipate.
+Exit gate: ADR committed before implementation; VFS host suite + r01a
+green; storage-profile TCG boot with the D2 marker; identity per the
+D1 precedent.
+
+## Track D — Closure
+
+**D1 (9.5) — Phase-9 closure.**
+Threat-model refresh (C3 residual closed; F-E3-1/2 moved to verified;
+F-E3-3/4/5 and D2 follow-ups recorded); ledger complete; closing report
+with landed steps, deviations, host-gated opens, and the C2 ratification
+decision still pending with the architect.
+Exit gate: final check set + full host suites + default TCG smoke; evidence
+sidecar for every step.
+
+## Sequencing
+
+```
+9.0  plan (this document + provisioning carried from 8.0)
+9.1  A1  C3 sender-context copyout typed error (kernel + shared note)
+9.2  A2  ipc_copyout pinned component (boot evidence for 9.1)
+9.3  B1  VMX launch-state hardening (F-E3-1 + F-E3-2)
+9.4  C1  D2 write path (ADR-0008 design-first, then implementation)
+9.5  D1  closure
+```
+
+Order rationale: A1/A2 close the oldest documented residual with the
+smallest kernel diff; B1 makes the E3 binding requirements real before any
+R0.5 ABI work; C1 is the large end-to-end step and lands design-first; D
+closes.
+
+## Forbidden before the corresponding exits
+
+- No PI implementation before C2's design ratification (carried; out of scope).
+- No passthrough or active-IOMMU expansion without the R0.6/R0.7 gates.
+- No ABI/wire change without a policy note in `shared`.
+- No I.3B start (E1 verdict HOLD, host-gated).
+- Toolchain pin and `sha2` `force-soft` are never changed to clear a gate.
+- Never weaken a test; a fixture that cannot be built honestly is a
+  STOP-and-report, not a marker without evidence.
