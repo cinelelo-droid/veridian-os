@@ -114,7 +114,119 @@ impl IpcEndpoint {
         self.pi_reassess_send_head();
     }
 
+    /// C2-D5 (feature `pi-inheritance-order`): scan a FIFO-linked wait
+    /// queue and return the LIVE (non-dying) waiter with the highest
+    /// `effective_priority` — the FIRST among equals (FIFO tie-break).
+    /// The queue stays FIFO-linked; only the delivery selection changes.
+    /// Dying entries are skipped, not unlinked — the delete path purges
+    /// them (`remove_thread_from_ipc_queues` → `remove_thread`).
+    #[cfg(feature = "pi-inheritance-order")]
+    fn select_max_effective(head: Option<usize>) -> Option<usize> {
+        let mut best: Option<(usize, u8)> = None;
+        let mut cur = head;
+        for _ in 0..MAX_THREADS {
+            let Some(idx) = cur else { break };
+            let (eff, dying, next) = {
+                let g = THREADS[idx].lock();
+                match g.as_ref() {
+                    Some(entry) => (
+                        entry.tcb.effective_priority,
+                        entry.tcb.dying,
+                        entry.tcb.next_blocked,
+                    ),
+                    None => (0, true, None),
+                }
+            };
+            cur = next;
+            if dying {
+                continue;
+            }
+            match best {
+                Some((_, b_eff)) if b_eff >= eff => {}
+                _ => best = Some((idx, eff)),
+            }
+        }
+        best.map(|(i, _)| i)
+    }
+
+    /// C2-D5: ordered selection over the receive queue — the fastpath
+    /// picks the receiver through this instead of `recv_head()`.
+    #[cfg(feature = "pi-inheritance-order")]
+    pub fn select_recv_ordered(&self) -> Option<usize> {
+        Self::select_max_effective(self.recv_head)
+    }
+
+    /// C2-D5: ordered selection over the send queue — the chained-
+    /// delivery fastpath picks the next client through this instead of
+    /// `send_head()`.
+    #[cfg(feature = "pi-inheritance-order")]
+    pub fn select_send_ordered(&self) -> Option<usize> {
+        Self::select_max_effective(self.send_head)
+    }
+
+    /// C2-D5: unlink a caller-selected waiter that is NOT at the head —
+    /// the entry is already locked by the caller. Neighbor fix-ups use
+    /// try_lock exactly like the head path: contention fails the pop and
+    /// the caller falls back to the slowpath.
+    #[cfg(feature = "pi-inheritance-order")]
+    fn unlink_ordered_already_locked(
+        head: &mut Option<usize>,
+        tail: &mut Option<usize>,
+        idx: usize,
+        entry: &mut ThreadEntry,
+    ) -> Option<()> {
+        let prev = entry.tcb.prev_blocked;
+        let next = entry.tcb.next_blocked;
+        if let Some(p) = prev {
+            let mut g = THREADS[p].try_lock()?;
+            if let Some(e) = g.as_mut() {
+                e.tcb.next_blocked = next;
+            }
+        }
+        if let Some(n) = next {
+            let mut g = THREADS[n].try_lock()?;
+            if let Some(e) = g.as_mut() {
+                e.tcb.prev_blocked = prev;
+            }
+        }
+        if *head == Some(idx) {
+            *head = next;
+        }
+        if *tail == Some(idx) {
+            *tail = prev;
+        }
+        entry.tcb.prev_blocked = None;
+        entry.tcb.next_blocked = None;
+        Some(())
+    }
+
     pub fn pop_send(&mut self) -> Option<PoppedPeer> {
+        // C2-D5 (feature `pi-inheritance-order`): delivery selection picks
+        // the highest-effective live waiter (FIFO tie-break); the queue
+        // stays FIFO-linked and removal reuses remove_from_queue.
+        #[cfg(feature = "pi-inheritance-order")]
+        {
+            let idx = Self::select_max_effective(self.send_head)?;
+            let generation = THREADS[idx]
+                .lock()
+                .as_ref()
+                .map(|entry| entry.tcb.generation)
+                .unwrap_or(0);
+            // The wait ends at delivery: take the donor edge for release
+            // after unlink (same contract as the FIFO pop).
+            let donate_peer = THREADS[idx]
+                .lock()
+                .as_mut()
+                .and_then(|entry| entry.tcb.pi_donated_to.take());
+            Self::remove_from_queue(&mut self.send_head, &mut self.send_tail, idx);
+            if let Some(peer) = donate_peer {
+                crate::sched::scheduler::pi_release_at(idx, peer, 0);
+            }
+            self.pi_reassess_send_head();
+            return Some(PoppedPeer { idx, generation });
+        }
+        #[cfg(not(feature = "pi-inheritance-order"))]
+        {
         // T2: skip any dying thread at the head. Remove it from the queue and
         // continue to the next candidate. A dying peer is treated as absent.
         // T4b: capture the peer's generation at pop time.
@@ -191,6 +303,7 @@ impl IpcEndpoint {
 
             return Some(PoppedPeer { idx, generation });
         }
+        }
     }
 
     pub fn push_recv(&mut self, thread_idx: usize) {
@@ -240,6 +353,33 @@ impl IpcEndpoint {
     }
 
     pub fn pop_recv(&mut self) -> Option<PoppedPeer> {
+        // C2-D5 (feature `pi-inheritance-order`): delivery selection picks
+        // the highest-effective live receiver (FIFO tie-break); the queue
+        // stays FIFO-linked and removal reuses remove_from_queue.
+        #[cfg(feature = "pi-inheritance-order")]
+        {
+            let idx = Self::select_max_effective(self.recv_head)?;
+            let generation = THREADS[idx]
+                .lock()
+                .as_ref()
+                .map(|entry| entry.tcb.generation)
+                .unwrap_or(0);
+            // Defensive: a recv waiter never donates, but a stale edge is
+            // released rather than left behind (same as the FIFO pop).
+            let donate_peer = THREADS[idx]
+                .lock()
+                .as_mut()
+                .and_then(|entry| entry.tcb.pi_donated_to.take());
+            Self::remove_from_queue(&mut self.recv_head, &mut self.recv_tail, idx);
+            if let Some(peer) = donate_peer {
+                crate::sched::scheduler::pi_release_at(idx, peer, 0);
+            }
+            self.pi_counterpart = Some(idx);
+            self.pi_reassess_send_head();
+            return Some(PoppedPeer { idx, generation });
+        }
+        #[cfg(not(feature = "pi-inheritance-order"))]
+        {
         // T2: skip any dying thread at the head. Remove it from the queue and
         // continue to the next candidate. A dying peer is treated as absent.
         // T4b: capture the peer's generation at pop time.
@@ -322,6 +462,7 @@ impl IpcEndpoint {
 
             return Some(PoppedPeer { idx, generation });
         }
+        }
     }
 
     pub fn pop_recv_already_locked(
@@ -329,6 +470,36 @@ impl IpcEndpoint {
         idx: usize,
         entry: &mut ThreadEntry,
     ) -> Option<PoppedPeer> {
+        // C2-D5 (feature `pi-inheritance-order`): the caller's ordered
+        // selection may be a mid-queue waiter — unlink it from its
+        // recorded position instead of assuming it is the head.
+        #[cfg(feature = "pi-inheritance-order")]
+        if self.recv_head != Some(idx) {
+            if entry.tcb.dying {
+                Self::unlink_ordered_already_locked(
+                    &mut self.recv_head,
+                    &mut self.recv_tail,
+                    idx,
+                    entry,
+                );
+                entry.tcb.pi_donated_to = None;
+                if self.pi_counterpart == Some(idx) {
+                    self.pi_counterpart = None;
+                }
+                return None;
+            }
+            let generation = entry.tcb.generation;
+            Self::unlink_ordered_already_locked(
+                &mut self.recv_head,
+                &mut self.recv_tail,
+                idx,
+                entry,
+            )?;
+            entry.tcb.pi_donated_to = None;
+            self.pi_counterpart = Some(idx);
+            return Some(PoppedPeer { idx, generation });
+        }
+
         let next = entry.tcb.next_blocked;
         let generation = entry.tcb.generation;
 
@@ -388,6 +559,35 @@ impl IpcEndpoint {
         idx: usize,
         entry: &mut ThreadEntry,
     ) -> Option<PoppedPeer> {
+        // C2-D5 (feature `pi-inheritance-order`): the caller's ordered
+        // selection may be a mid-queue waiter — unlink it from its
+        // recorded position instead of assuming it is the head.
+        #[cfg(feature = "pi-inheritance-order")]
+        if self.send_head != Some(idx) {
+            if entry.tcb.dying {
+                Self::unlink_ordered_already_locked(
+                    &mut self.send_head,
+                    &mut self.send_tail,
+                    idx,
+                    entry,
+                );
+                entry.tcb.pi_donated_to = None;
+                return None;
+            }
+            let generation = entry.tcb.generation;
+            Self::unlink_ordered_already_locked(
+                &mut self.send_head,
+                &mut self.send_tail,
+                idx,
+                entry,
+            )?;
+            // The queue edge ends at delivery pop; the caller either
+            // re-establishes it as a reply edge or releases it on the
+            // recorded peer — same contract as the head path.
+            entry.tcb.pi_donated_to = None;
+            return Some(PoppedPeer { idx, generation });
+        }
+
         let next = entry.tcb.next_blocked;
         let generation = entry.tcb.generation;
 

@@ -220,7 +220,15 @@ suites + default TCG smoke; evidence sidecar for every step.
       priority; feature-OFF control boot unchanged, zero forbidden
       markers, identity unchanged from 11.1. Evidence:
       kernel/logs/solo-integration/11.2-a2-pi-bringup-tests.cmd.txt
-11.3  B1  pi-inheritance-order delivery-order + ordering fixture
+11.3  B1  DONE — pi-inheritance-order delivery order: endpoint delivery
+      selection picks the highest-effective-priority live waiter (FIFO
+      tie-break), queues stay FIFO-linked; fastpath selection sites and
+      all four pop paths honor ordering; donation edge keeps FIFO-head
+      semantics. Ordering fixture: [PIO] highest-effective-first +
+      fifo tie-break PASS in the order-profile TCG boot; donation-only
+      and default profiles unchanged (host FIFO fixtures green, .text
+      zero-delta). Evidence:
+      kernel/logs/solo-integration/11.3-b1-pi-delivery-order.cmd.txt
 11.4  C1  registry reply-failure hardening (userland)
 11.5  C2  F-E3-3/4/5 dispositions + R0.2B-I.3A-R2 close-out review (docs)
 11.6  D1  closure

@@ -328,6 +328,14 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             None => return 0,
         };
 
+        // C2-D5 (feature `pi-inheritance-order`): the receiver is selected
+        // by effective priority (FIFO tie-break), not the FIFO head.
+        #[cfg(feature = "pi-inheritance-order")]
+        let receiver_idx = match ep.select_recv_ordered() {
+            Some(idx) => idx,
+            None => return 0,
+        };
+        #[cfg(not(feature = "pi-inheritance-order"))]
         let receiver_idx = match ep.recv_head() {
             Some(idx) => idx,
             None => return 0,
@@ -601,7 +609,19 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             }
         };
 
-        let next_client_idx = match ep.send_head() {
+        // C2-D5 (feature `pi-inheritance-order`): the next client is
+        // selected by effective priority (FIFO tie-break), not the FIFO
+        // head.
+        let next_client_idx = match {
+            #[cfg(feature = "pi-inheritance-order")]
+            {
+                ep.select_send_ordered()
+            }
+            #[cfg(not(feature = "pi-inheritance-order"))]
+            {
+                ep.send_head()
+            }
+        } {
             Some(idx) => idx,
             None => {
                 let mut q = match crate::sched::scheduler::CORE_QUEUES[cpu as usize].try_lock() {

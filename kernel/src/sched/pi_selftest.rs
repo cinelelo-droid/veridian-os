@@ -273,6 +273,71 @@ fn test_migration_effective_dest_insert() {
     crate::serial_println!("[PI] migration effective-priority DEST_INSERT: PASS");
 }
 
+/// C2-D5 ordering fixture — three waiters at distinct EFFECTIVE
+/// priorities on one endpoint observe highest-effective-first delivery.
+/// The winner's advantage is a live donation (not its base), proving the
+/// selection consults `effective_priority`, not `priority`.
+#[cfg(feature = "pi-inheritance-order")]
+fn test_pio_highest_effective_first() {
+    // FIFO insert order: mid-base, hi-base, donated-low — a pure FIFO
+    // queue would deliver them in exactly this order.
+    let w_mid = new_test_tcb("pio_wmid", 130);
+    let w_hi = new_test_tcb("pio_whi", 200);
+    let w_don = new_test_tcb("pio_wdon", BASE_LO);
+    let donor = new_test_tcb("pio_donor", 250);
+    // A live donation lifts the low-base waiter's effective to 250.
+    scheduler::pi_move_donation(donor, Some(w_don));
+    assert_eq!(pi_fields(w_don).0, 250, "setup: donation must be live");
+
+    let mut ep = IpcEndpoint::new();
+    ep.push_send(w_mid);
+    ep.push_send(w_hi);
+    ep.push_send(w_don);
+
+    let order: [Option<usize>; 3] = [
+        ep.pop_send().map(|p| p.idx),
+        ep.pop_send().map(|p| p.idx),
+        ep.pop_send().map(|p| p.idx),
+    ];
+    assert_eq!(
+        order,
+        [Some(w_don), Some(w_hi), Some(w_mid)],
+        "delivery must follow effective priority (250 > 200 > 130)"
+    );
+
+    free_test_tcb(donor);
+    free_test_tcb(w_mid);
+    free_test_tcb(w_hi);
+    free_test_tcb(w_don);
+    crate::serial_println!("[PIO] highest-effective-first: PASS");
+}
+
+/// C2-D5 ordering fixture — two waiters at equal effective priority
+/// observe FIFO delivery order.
+#[cfg(feature = "pi-inheritance-order")]
+fn test_pio_fifo_tie_break() {
+    let w_a = new_test_tcb("pio_wa", 100);
+    let w_b = new_test_tcb("pio_wb", 100);
+
+    let mut ep = IpcEndpoint::new();
+    ep.push_send(w_a);
+    ep.push_send(w_b);
+
+    let order: [Option<usize>; 2] = [
+        ep.pop_send().map(|p| p.idx),
+        ep.pop_send().map(|p| p.idx),
+    ];
+    assert_eq!(
+        order,
+        [Some(w_a), Some(w_b)],
+        "equal effective priorities must deliver in FIFO order"
+    );
+
+    free_test_tcb(w_a);
+    free_test_tcb(w_b);
+    crate::serial_println!("[PIO] fifo tie-break: PASS");
+}
+
 /// Entry point — called from `sched::self_test` under both features.
 pub fn run() {
     test_donation_established();
@@ -282,4 +347,10 @@ pub fn run() {
     test_exit_purge();
     test_migration_effective_dest_insert();
     crate::serial_println!("[PI] donation-core bringup self-tests complete");
+    #[cfg(feature = "pi-inheritance-order")]
+    {
+        test_pio_highest_effective_first();
+        test_pio_fifo_tie_break();
+        crate::serial_println!("[PIO] delivery-order bringup self-tests complete");
+    }
 }
