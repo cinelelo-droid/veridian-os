@@ -110,6 +110,64 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
         return;
     }
 
+    // ADR-0009 (10.6 addendum): the driver's provider role. The driver
+    // CSpace has no untyped, so the loader provisions both objects and
+    // mints them into the child — the self endpoint it registers as
+    // `blk` (init slot 330; agent self-endpoint window 300+idx*10), and
+    // the provider-server thread's TCB (init slot 232, next to the
+    // driver's own 231).
+    let provider_endpoint_slot = 300 + VIRTIO_DRIVER_AGENT_IDX * 10;
+    if crate::runtime::retype_endpoint(provider_endpoint_slot) == u64::MAX {
+        print("[loader] Failed to allocate driver self endpoint\n");
+        return;
+    }
+    if cnode_mint(
+        provider_endpoint_slot,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_SELF_ENDPOINT_SLOT,
+        libveridian::types::CapRights::RW.0 | libveridian::types::CapRights::GRANT.0,
+        0,
+    ) == u64::MAX
+    {
+        print("[loader] Failed to inject driver self endpoint\n");
+        return;
+    }
+    let provider_tcb_root_slot = AGENT_TCB_SLOT + VIRTIO_DRIVER_AGENT_IDX * 10 + 1;
+    if retype_tcb(provider_tcb_root_slot) == u64::MAX {
+        print("[loader] Failed to allocate driver provider TCB\n");
+        return;
+    }
+    if cnode_mint(
+        provider_tcb_root_slot,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT,
+        libveridian::types::CapRights::WRITE.0,
+        0,
+    ) == u64::MAX
+    {
+        print("[loader] Failed to inject driver provider TCB\n");
+        return;
+    }
+    // The driver's client-role receive endpoint (the main thread receives
+    // the VFS chunk streams on it; the provider thread serves `blk` on the
+    // self endpoint — see ADR-0009's 10.6 addendum).
+    let client_endpoint_slot = provider_endpoint_slot + 1;
+    if crate::runtime::retype_endpoint(client_endpoint_slot) == u64::MAX {
+        print("[loader] Failed to allocate driver client endpoint\n");
+        return;
+    }
+    if cnode_mint(
+        client_endpoint_slot,
+        cnode_slot,
+        libveridian::types::CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT,
+        libveridian::types::CapRights::RW.0,
+        0,
+    ) == u64::MAX
+    {
+        print("[loader] Failed to inject driver client endpoint\n");
+        return;
+    }
+
     let scratch_base = 0x7000_0000_0000;
     let mut current_frame_slot = frame_alloc_start;
     let phoff = ehdr.e_phoff as usize;
@@ -272,6 +330,10 @@ pub enum AgentKind {
     Registry,
     Llm,
     Vision,
+    /// ADR-0009 (PLAN-PHASE10 10.6 addendum): the separate VFS server —
+    /// the standard non-registry agent set (registry endpoint at WRITE,
+    /// self endpoint with GRANT, scratch frame).
+    VfsServer,
 }
 
 pub fn spawn_agent(

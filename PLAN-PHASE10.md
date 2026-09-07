@@ -229,7 +229,46 @@ Exit gate: final check set + full host suites + default TCG smoke; evidence side
          substitute): `[D3] multisector stream: PASS bytes=768 ops=1`
          verifies owner-side — the command recorded in the sidecar.
          Evidence: kernel/logs/solo-integration/c2-d3a-multisector-streaming.cmd.txt.
-10.6  C3  D3b separate VFS server (payload + IPC wiring + boot scenario)
+10.6  C3  D3b separate VFS server (payload + IPC wiring + boot scenario) ← DONE 2026-09-07
+         Two ADR-0009 §4 imprecisions surfaced at implementation time and
+         were corrected by an in-step ADDENDUM (commit e3281db) BEFORE any
+         code, per the ADR's own STOP-and-report rule applied to the
+         document: the vfs_server boots as an INITRAMFS AGENT (idx 4 — the
+         CM path is inactive in the storage profile), and the IPC data
+         channel is bounded 8-word register chunks (the receive
+         out-struct is the FIXED 128-byte RecvOutput, not a 2048B buffer).
+         Implementation: shared/src/d3_contract.rs (the wire ops + HELLO
+         back-channel + chunk geometry); slot_layout gains the driver's
+         provider-TCB (4) and client-endpoint (5) child slots
+         (policy-noted — the driver's CSpace has no untyped, the loader
+         provisions both; the client endpoint exists because the provider
+         thread and the main thread are concurrent roles); init's loader
+         provisions them + AgentKind::VfsServer; init/main gains the
+         vfs_server.elf spawn site (graceful absent in non-storage
+         images); the NEW vfs_server crate (lookup blk → HELLO → mount
+         THROUGH the provider → register vfs → OPEN/READ/CLOSE serve
+         loop, single-threaded phase-multiplexed); the driver's d3b
+         module (register blk → spawn the provider thread → the evidence
+         client chain: lookup vfs → HELLO → OPEN multisector.bin → READ
+         768 through the SERVER → byte-verify vs its own D3a device
+         truth). The provider is a PURE RECV+SEND loop — deliberately no
+         reply-chain machinery (the reply-based alternative deadlocks:
+         a failed T4c.3 reply blocks the provider's receive while the
+         requester is mid-send-loop). The runner builds + stages
+         vfs_server.elf under --storage-d1 only. Gates GREEN: vfs_server
+         + driver ×2 profiles + init builds 0 errors; kernel check 0
+         errors (no kernel source change); shared 2/0; r01a 932/0/19;
+         platform 1109/0; component 272+453/0; default TCG smoke PASS
+         (registry alive at kill, 5070 lookups, the graceful
+         vfs_server-not-found line at 16673, zero forbidden; serial sha
+         4ce46af0…); identity 2786/2786 name_diff=0 (the new shared
+         constants compile out). RUNTIME MARKERS HOST-GATED pre-declared
+         (the VT-d disposition): `[D3] vfs server: mount ok`,
+         `[D3] client read via server: PASS bytes=768` + the provider/
+         client chain — the owner-side command and the honest
+         implementation notes (single-client discipline; cap-transfer
+         copy semantics) recorded in the sidecar. Evidence:
+         kernel/logs/solo-integration/c3-d3b-vfs-server.cmd.txt.
 10.7  D1  closure: threat-model refresh, final gates, closing report
 ```
 

@@ -45,6 +45,16 @@ pub const CHILD_CSPACE_REGISTRY_SLOT: u64 = 1;
 pub const CHILD_CSPACE_SCRATCH_FRAME_SLOT: u64 = 2;
 /// The agent's own reply endpoint.
 pub const CHILD_CSPACE_SELF_ENDPOINT_SLOT: u64 = 3;
+/// Provider-server thread TCB of the virtio-blk driver agent (ADR-0009
+/// §4/10.6 addendum: the driver's CSpace has no untyped — the loader
+/// provisions the TCB and mints it here, exactly like the LLM worker
+/// TCB window).
+pub const CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT: u64 = 4;
+/// Client-role receive endpoint of the virtio-blk driver agent (ADR-0009
+/// 10.6): the driver's provider thread serves `blk` on the self endpoint
+/// while the main thread receives the VFS chunk streams here — the two
+/// roles are concurrent threads and must not share a receive endpoint.
+pub const CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT: u64 = 5;
 /// Broker-issued MMIO/device capability (virtio driver agent).
 pub const CHILD_CSPACE_VIRTIO_DEVICE_SLOT: u64 = 320;
 /// First slot of the LLM worker TCB window (worker provisioning).

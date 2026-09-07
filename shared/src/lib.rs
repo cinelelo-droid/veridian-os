@@ -7,6 +7,7 @@
 
 pub mod boot_info;
 pub mod component_abi;
+pub mod d3_contract;
 pub mod g3_contract;
 pub mod slot_layout;
 pub mod syscall_abi;

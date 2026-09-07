@@ -1,0 +1,119 @@
+timestamp=2026-09-07T13:15:00Z
+runner=Hoplite solo-continuation session (branch solo-integration line)
+step=phase10 10.6 (C3) — D3b: separate VFS server (payload + IPC wiring)
+base=e3281db (the ADR-0009 in-step addendum, 10.6 design commit)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 8.2.2 TCG, OVMF 4M
+
+design corrections (the addendum, committed BEFORE any code):
+  Two ADR-0009 §4 imprecisions surfaced at implementation time and were
+  corrected by the addendum (the ADR's own STOP-and-report rule applied to
+  the document itself): (1) the vfs_server boots as an INITRAMFS AGENT
+  (init's loader, idx 4) — the CM path is inactive in the storage profile;
+  (2) the IPC data channel is bounded 8-word register chunks, NOT 2048B
+  out-structs — the receive out-struct is the FIXED 128-byte RecvOutput.
+  Implementation then followed the amended ADR.
+
+implementation (exactly per ADR-0009 as amended):
+  shared/src/d3_contract.rs (new): the wire ops (HELLO back-channel with
+    one endpoint cap; LOAD_RANGE / STORE_CHUNK / STORE_RANGE; CHUNK
+    streams; DONE terminator; ACK/ERR) and the chunk geometry (6 data
+    words = 48 B per message).
+  shared/src/slot_layout.rs: CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT = 4
+    and CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT = 5 (policy-noted — the
+    driver's CSpace has NO untyped, so the loader provisions the provider
+    thread's TCB and BOTH endpoints; the client endpoint exists because
+    the provider thread serves `blk` on the self endpoint while the main
+    thread receives the VFS chunk streams — two concurrent roles must not
+    share a receive endpoint).
+  init/src/loader.rs: AgentKind::VfsServer; spawn_virtio_driver now
+    provisions + mints the self endpoint (init slot 330), the provider
+    TCB (232), and the client endpoint (331).
+  init/src/main.rs: the vfs_server.elf spawn site (agent idx 4; absent in
+    non-storage images — the boot prints the graceful not-found line).
+  vfs_server/ (new crate, agent.ld): looks `blk` up (bounded retry),
+    HELLOs the provider with a copy of its receive endpoint, mounts the
+    VRD1FS THROUGH the provider (BlockVfsTransport with chunk-protocol
+    range closures), registers `vfs`, and serves OPEN/READ/CLOSE with the
+    same chunk discipline. Single-threaded and single-client: the serve
+    loop and the provider transport calls are phase-separated, so the one
+    receive endpoint never multiplexes concurrent traffic (recorded).
+  crates/virtio-blk-driver/src/main.rs (d3b module, storage-d1 gated):
+    after the D3a evidence the main thread registers `blk`, spawns the
+    provider server thread (the loader-provisioned TCB), then acts as the
+    evidence client: looks `vfs` up (bounded retry), HELLOs with its
+    client endpoint, OPENs multisector.bin, READs the 768 bytes through
+    the SERVER (chunk stream), and verifies byte equality against its own
+    device-level truth (the D3a streamed bytes). The provider thread is a
+    pure RECV+SEND loop — deliberately NO reply-chain machinery (the
+    reply-based alternative deadlocks: a failed reply (T4c.3) blocks the
+    provider's receive while the requester is mid-send-loop; SEND+RECV
+    with a HELLO-deposited back-channel endpoint has no such window).
+  tools/run-phase4-virtio.sh: builds + stages vfs_server.elf into the
+    initramfs under --storage-d1 only.
+  Cargo.toml: the vfs_server workspace member.
+
+gates:
+  cmd: cargo build -p vfs_server (release, agent.ld)
+  exit=0 (ELF 179616 bytes, entry 0x401060)
+  cmd: cargo build -p virtio-blk-driver --release --features storage-d1
+  exit=0 (0 errors)
+  cmd: cargo build -p virtio-blk-driver --release (default/canon profile)
+  exit=0 (the d3b module is feature-gated out)
+  cmd: cargo build -p init (default)
+  exit=0 (the loader/main changes compile clean)
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none
+  exit=0 (0 errors; NO kernel source change this step)
+  cmd: cargo test --manifest-path <repo>/shared/Cargo.toml
+  exit=0  2 passed
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path
+       <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  932 passed / 0 failed / 19 ignored (unchanged)
+  cmd: same for phase5-platform-adapters
+  exit=0  1109 passed / 0 failed (unchanged)
+  cmd: same for phase5-component-manifest
+  exit=0  272 + 453 passed / 0 failed (unchanged)
+  boot_smoke TCG default profile (init changed — the spawn path and the
+  graceful vfs_server-absent line are default-reachable):
+  cmd: tools/run-phase4-virtio.sh --accel tcg --features "" --iommu none --virtio-blk 0 --smp 1 --timeout 180 --run-root /tmp/veridian-p10-smoke7
+  exit_status=124 expected; serial_log_sha256=4ce46af0f00727e6f3dc48e6
+  bf65d32b9bd378c098a5800527143518eda37bb9
+  markers: BootInfo validated [20]; SCHED Initialized [83]; llm f32 + SMP
+  f32 OK [12541/12556]; vision Booting [16672]; the expected
+  `[init] File 'vfs_server.elf' not found in initramfs.` [16673]; registry
+  IPC alive at kill (5070 OP_LOOKUP iterations, zero reply-target
+  failures, server loop intact). forbidden_markers=0. verdict=PASS.
+  default_identity (fresh-vs-fresh):
+  prior=/tmp/veridian-p10-smoke6/target (10.5's build — the kernel source
+  is untouched in both steps)
+  candidate=/tmp/veridian-p10-smoke7/target
+  symbols_prior=2786  symbols_candidate=2786  name_diff=0 lines
+  verdict=PASS (the new shared constants compile out of the kernel).
+
+runtime boot evidence — HOST-GATED, PRE-DECLARED (the D1/D2/D3a VT-d
+  disposition; no waiver, no sandbox substitute). The D3b marker chain is
+  code-complete; its verification runs owner-side:
+    tools/run-phase4-virtio.sh --storage-d1 --accel tcg \
+      --features storage-d1,bringup-self-tests --iommu intel --smp 1 \
+      --timeout 120 --run-root <fresh>
+  expected markers (in order): the full D1 set + D2 + D3a PLUS
+    [VFS] alive / blk provider endpoint ok
+    [D3] vfs server: mount ok
+    [VFS] registered as vfs
+    [D3] blk provider registered
+    [D3] provider thread started
+    [D3] client read via server: PASS bytes=768
+  and none of #PF/#UD/panic/[VFS] FAIL/[D3] FAIL. Honest implementation
+  notes recorded for the owner-side run: the chunk protocol is
+  single-client/single-requester by construction (the provider serves one
+  HELLO endpoint); the vfs_server's receive endpoint is phase-multiplexed
+  (single-threaded); the cap transfers copy (the registry survives
+  repeated lookups by the same mechanism) — if the owner-side boot shows
+  a HELLO/OPEN stall, the cap-transfer move-vs-copy semantics at the SEND
+  boundary are the first thing to inspect.
+
+follow-up (this phase): 10.7 closure (threat-model refresh, final gates,
+  closing report).
+
+host_gated_open (unchanged, no waiver): I.3B multi-AP KVM matrix, PS1 twin
+  native run, multi-AMD-unit flush runtime, multi-AP AUD-055 gate exercise,
+  VT-x launch runtime, D1/D2/D3a/D3b storage-profile boot runtime.

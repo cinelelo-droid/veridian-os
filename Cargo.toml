@@ -4,6 +4,7 @@ members = [
     "shared",
     "kernel",
     "bootloader", "init", "read_elf", "libveridian", "registry", "llm_agent", "vision_agent",
+    "vfs_server",
     "roottask", "provider_svc", "roottask_exit", "ipc_timeout", "ipc_copyout",
     "crates/microtensor-kv-cache",
     "crates/microtensor-core",

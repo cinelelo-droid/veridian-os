@@ -162,6 +162,13 @@ build_disk() {
             cargo build --bin virtio-blk-driver --manifest-path crates/virtio-blk-driver/Cargo.toml --target x86_64-unknown-none --release "${driver_features[@]}"
     fi
 
+    # ADR-0009 (PLAN-PHASE10 10.6): the separate VFS server agent ships in
+    # storage-profile initramfs images only.
+    if [[ "$storage_d1" -eq 1 ]]; then
+        with_rustflags "-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
+            cargo build -p vfs_server --target x86_64-unknown-none --release
+    fi
+
     python3 tools/generate_dummy.py
 
     local target_dir="$cargo_target/x86_64-unknown-none/${build_mode}"
@@ -177,6 +184,10 @@ build_disk() {
         # The driver is always built in release mode (see build step above).
         cp "$cargo_target/x86_64-unknown-none/release/virtio-blk-driver" "$stage/virtio_blk_driver.elf"
         tar_entries+=(virtio_blk_driver.elf)
+    fi
+    if [[ "$storage_d1" -eq 1 ]]; then
+        cp "$cargo_target/x86_64-unknown-none/release/vfs_server" "$stage/vfs_server.elf"
+        tar_entries+=(vfs_server.elf)
     fi
     if [[ -f target/dummy.safetensors ]]; then
         cp target/dummy.safetensors "$stage/dummy.safetensors"

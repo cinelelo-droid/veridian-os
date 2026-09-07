@@ -2529,6 +2529,29 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     print("[init] Validation FAIL: Invalid 'virtio_blk_driver.elf'.\n");
                 }
             }
+
+            // ADR-0009 (PLAN-PHASE10 10.6): the separate VFS server agent —
+            // present only in storage-profile initramfs images.
+            if let Some(vfs_data) = archive.find_file("vfs_server.elf") {
+                let magic_ok = vfs_data.len() >= 4
+                    && vfs_data[0] == 0x7F
+                    && vfs_data[1] == b'E'
+                    && vfs_data[2] == b'L'
+                    && vfs_data[3] == b'F';
+                if magic_ok {
+                    print("[init] Found and spawning 'vfs_server.elf' (VFS server)...\n");
+                    crate::loader::spawn_agent(
+                        vfs_data,
+                        crate::loader::AgentKind::VfsServer,
+                        None,
+                        4,
+                    );
+                } else {
+                    print("[init] Validation FAIL: Invalid 'vfs_server.elf'.\n");
+                }
+            } else {
+                print("[init] File 'vfs_server.elf' not found in initramfs.\n");
+            }
         } else {
             print("[init] WARNING: No initramfs provided to init process.\n");
         }

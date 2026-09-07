@@ -740,9 +740,14 @@ fn run(mut driver: VirtioBlkDriver) -> ! {
         fail_and_park("");
     }
 
-    loop {
-        yield_now();
+    // ── ADR-0009 §4 (PLAN-PHASE10 10.6): the D3b server split — the driver
+    // becomes the `blk` provider (a server thread on the self endpoint)
+    // and the evidence client reads through the separate `vfs` server.
+    unsafe {
+        let truth = &mut *(&raw mut d3b::CLIENT_TRUTH);
+        truth.copy_from_slice(&streamed);
     }
+    d3b::start_provider_and_client(driver)
 }
 
 #[unsafe(no_mangle)]
@@ -783,6 +788,373 @@ pub extern "C" fn _start(_arg0: u64, _arg1: u64) -> ! {
     #[cfg(feature = "storage-d1")]
     print("[D1] queue ready\n");
     run(driver)
+}
+
+/// ADR-0009 §4 + the 10.6 addendum (PLAN-PHASE10 10.6): the D3b server
+/// split. The driver's provider thread serves `blk` on the self endpoint
+/// (SEND+RECV chunk protocol, one device request per range); the main
+/// thread registers `blk`, spawns the provider, then acts as the evidence
+/// client: it looks `vfs` up and reads `multisector.bin` THROUGH the
+/// separate vfs_server, verifying byte equality against its own device
+/// read. The two roles are separate threads and use separate receive
+/// endpoints (the loader provisions both).
+#[cfg(feature = "storage-d1")]
+mod d3b {
+    use super::*;
+    use libveridian::ipc::{OP_LOOKUP, OP_REGISTER, RegisterRequest, ServiceName};
+    use libveridian::syscalls::{ipc_call, ipc_send, print, tcb_configure, tcb_create, tcb_start, yield_now};
+    use libveridian::types::{
+        CapRights, CapType, Capability, CHILD_CSPACE_REGISTRY_SLOT, CHILD_CSPACE_SELF_ENDPOINT_SLOT,
+        CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT,
+        MessageRegisters, RecvOutput,
+    };
+    use veridian_shared::d3_contract as d3;
+
+    /// The D3a streamed bytes — the D3b client verifies its server-read
+    /// against this device-level truth.
+    pub static mut CLIENT_TRUTH: [u8; 768] = [0; 768];
+    /// Handed to the provider thread before it starts; the main thread
+    /// never touches the driver again.
+    static mut PROVIDER_DRIVER: Option<VirtioBlkDriver> = None;
+    /// The provider's staging buffer (the whole range moves over the
+    /// device in ONE request, then the IPC carries it in chunks).
+    static mut PROVIDER_STAGE: [u8; 2048] = [0; 2048];
+    /// The requester's receive endpoint (deposited by the HELLO cap
+    /// transfer) — the provider SENDs chunks/DONE/ERR here.
+    static mut REQUESTER_EP: u64 = 0;
+
+    const OP_TIMEOUT_US: u64 = 5_000_000;
+    const VFS_LOOKUP_RETRIES: u32 = 512;
+
+    pub fn start_provider_and_client(driver: core::cell::RefCell<VirtioBlkDriver>) -> ! {
+        unsafe {
+            PROVIDER_DRIVER = Some(driver.into_inner());
+        }
+
+        // Register `blk` — a copy of the self endpoint travels with the
+        // message; the registry hands copies to lookers-up.
+        let mut reg_msg = MessageRegisters::new();
+        reg_msg.words[0] = OP_REGISTER;
+        let req = RegisterRequest {
+            name: ServiceName::from_str("blk"),
+        };
+        let req_words = req.name.into_words();
+        reg_msg.words[1] = req_words[0];
+        reg_msg.words[2] = req_words[1];
+        reg_msg.words[3] = req_words[2];
+        reg_msg.words[4] = req_words[3];
+        reg_msg.info.length = 5;
+        reg_msg.cap_transfer[0] = Some(Capability {
+            cap_type: CapType::Endpoint,
+            object_ref: CHILD_CSPACE_SELF_ENDPOINT_SLOT,
+            rights: CapRights::ALL,
+            badge: 0,
+        });
+        reg_msg.info.extra_caps = 1;
+        let mut out = RecvOutput::new();
+        ipc_call(CHILD_CSPACE_REGISTRY_SLOT, &reg_msg, &mut out, 0);
+        if out.words[0] != 0 {
+            print("[D3] FAIL reason=blk-register\n");
+            park();
+        }
+        print("[D3] blk provider registered\n");
+
+        // Spawn the provider server thread (the loader pre-provisioned
+        // its TCB; it inherits the driver's VSpace and CSpace, and its
+        // stack is auto-provisioned).
+        if tcb_create(CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT, 0) == u64::MAX
+            || tcb_configure(
+                CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT,
+                provider_server as *const () as u64,
+                0,
+                0,
+                0,
+            ) == u64::MAX
+            || tcb_start(CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT) != 0
+        {
+            print("[D3] FAIL reason=provider-thread\n");
+            park();
+        }
+        print("[D3] provider thread started\n");
+
+        // Look `vfs` up (bounded retry — the vfs_server must mount first).
+        let mut vfs_ep = u64::MAX;
+        for _ in 0..VFS_LOOKUP_RETRIES {
+            let mut msg = MessageRegisters::new();
+            msg.words[0] = OP_LOOKUP;
+            let name_words = ServiceName::from_str("vfs").into_words();
+            msg.words[1] = name_words[0];
+            msg.words[2] = name_words[1];
+            msg.words[3] = name_words[2];
+            msg.words[4] = name_words[3];
+            msg.info.length = 5;
+            let mut out = RecvOutput::new();
+            ipc_call(CHILD_CSPACE_REGISTRY_SLOT, &msg, &mut out, 0);
+            if out.words[0] == 0 && out.extra_caps_count > 0 {
+                vfs_ep = out.cap_slots[0];
+                break;
+            }
+            yield_now();
+        }
+        if vfs_ep == u64::MAX {
+            print("[D3] FAIL reason=vfs-lookup\n");
+            park();
+        }
+
+        // HELLO: hand the vfs server the client receive endpoint (a copy
+        // of the loader-provisioned client endpoint travels with the SEND).
+        let mut hello = MessageRegisters::new();
+        hello.words[0] = d3::D3_VFS_HELLO;
+        hello.info.length = 1;
+        hello.cap_transfer[0] = Some(Capability {
+            cap_type: CapType::Endpoint,
+            object_ref: CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT,
+            rights: CapRights::ALL,
+            badge: 0,
+        });
+        hello.info.extra_caps = 1;
+        ipc_send(vfs_ep, &hello);
+
+        // OPEN multisector.bin through the server.
+        let mut open_msg = MessageRegisters::new();
+        open_msg.words[0] = d3::D3_VFS_OPEN;
+        let name_words = ServiceName::from_str("multisector.bin").into_words();
+        open_msg.words[1] = name_words[0];
+        open_msg.words[2] = name_words[1];
+        open_msg.words[3] = name_words[2];
+        open_msg.words[4] = name_words[3];
+        open_msg.info.length = 5;
+        ipc_send(vfs_ep, &open_msg);
+        let mut rx = [0u64; 16];
+        let handle = recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, &mut rx, OP_TIMEOUT_US);
+        if handle == d3::D3_OP_ERR || handle == u64::MAX {
+            print("[D3] FAIL reason=vfs-open\n");
+            park();
+        }
+
+        // READ 768 bytes through the server (the chunk stream).
+        let mut read_msg = MessageRegisters::new();
+        read_msg.words[0] = d3::D3_VFS_READ;
+        read_msg.words[1] = handle;
+        read_msg.words[2] = 768;
+        read_msg.info.length = 3;
+        ipc_send(vfs_ep, &read_msg);
+        let mut client_read = [0u8; 768];
+        let mut received = 0usize;
+        loop {
+            let w0 = recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, &mut rx, OP_TIMEOUT_US);
+            if w0 == d3::D3_OP_DONE {
+                break;
+            }
+            if w0 != d3::D3_OP_CHUNK || w0 == u64::MAX {
+                print("[D3] FAIL reason=vfs-read-chunk\n");
+                park();
+            }
+            let off = rx[5] as usize;
+            if off + d3::D3_CHUNK_BYTES > client_read.len() {
+                print("[D3] FAIL reason=vfs-read-range\n");
+                park();
+            }
+            for i in 0..d3::D3_CHUNK_DATA_WORDS {
+                let word = rx[6 + i];
+                client_read[off + i * 8..off + i * 8 + 8]
+                    .copy_from_slice(&word.to_le_bytes());
+            }
+            received += d3::D3_CHUNK_BYTES;
+        }
+
+        // CLOSE (fire-and-forget; the boot parks after the verdict).
+        let mut close_msg = MessageRegisters::new();
+        close_msg.words[0] = d3::D3_VFS_CLOSE;
+        close_msg.words[1] = handle;
+        close_msg.info.length = 2;
+        ipc_send(vfs_ep, &close_msg);
+
+        let truth = unsafe { &*(&raw const CLIENT_TRUTH) };
+        if received >= 768 && client_read == *truth {
+            print("[D3] client read via server: PASS bytes=768\n");
+        } else {
+            print("[D3] client read via server: FAIL bytes-or-mismatch\n");
+        }
+        park();
+    }
+
+    /// The `blk` provider server thread: a pure RECV+SEND loop (no
+    /// reply-chain machinery — a gone or mid-send requester can never
+    /// wedge it). One device request per range (the D3a streaming), the
+    /// IPC carries the range in 8-word chunks.
+    #[unsafe(no_mangle)]
+    pub extern "C" fn provider_server() -> ! {
+        let mut out = [0u64; 16];
+        loop {
+            let w0 = recv_words(CHILD_CSPACE_SELF_ENDPOINT_SLOT, &mut out, 0);
+            let target = unsafe { REQUESTER_EP };
+            match w0 {
+                d3::D3_OP_HELLO => {
+                    // cap_slots[0] lands at out[13].
+                    unsafe {
+                        REQUESTER_EP = out[13];
+                    }
+                }
+                d3::D3_OP_LOAD_RANGE => {
+                    let lba = out[5];
+                    let count = out[6];
+                    let byte_len = count as usize * 512;
+                    let ok = byte_len <= 2048
+                        && unsafe {
+                            let driver = &mut *(&raw mut PROVIDER_DRIVER);
+                            driver
+                                .as_mut()
+                                .map(|driver| {
+                                    driver
+                                        .read_sectors(
+                                            lba,
+                                            count,
+                                            &mut PROVIDER_STAGE[..byte_len],
+                                        )
+                                        .is_ok()
+                                })
+                                .unwrap_or(false)
+                        };
+                    if ok {
+                        let stage = unsafe { &*(&raw const PROVIDER_STAGE) };
+                        send_chunked(target, &stage[..byte_len]);
+                        send_one(target, d3::D3_OP_DONE);
+                    } else {
+                        send_one(target, d3::D3_OP_ERR);
+                    }
+                }
+                d3::D3_OP_STORE_CHUNK => {
+                    let off = out[5] as usize;
+                    if off + d3::D3_CHUNK_BYTES <= 2048 {
+                        let stage = unsafe { &mut *(&raw mut PROVIDER_STAGE) };
+                        for i in 0..d3::D3_CHUNK_DATA_WORDS {
+                            let word = out[6 + i];
+                            stage[off + i * 8..off + i * 8 + 8]
+                                .copy_from_slice(&word.to_le_bytes());
+                        }
+                    }
+                }
+                d3::D3_OP_STORE_RANGE => {
+                    let lba = out[5];
+                    let count = out[6];
+                    let byte_len = count as usize * 512;
+                    let ok = byte_len <= 2048
+                        && unsafe {
+                            let driver = &mut *(&raw mut PROVIDER_DRIVER);
+                            driver
+                                .as_mut()
+                                .map(|driver| {
+                                    driver
+                                        .write_sectors(lba, &PROVIDER_STAGE[..byte_len])
+                                        .is_ok()
+                                })
+                                .unwrap_or(false)
+                        };
+                    send_one(target, if ok { d3::D3_OP_DONE } else { d3::D3_OP_ERR });
+                }
+                _ => {
+                    send_one(target, d3::D3_OP_ERR);
+                }
+            }
+        }
+    }
+
+    /// Stream `data` as chunk messages (op + byte_off + 6 data words).
+    fn send_chunked(ep: u64, data: &[u8]) {
+        let mut off = 0usize;
+        while off < data.len() {
+            let mut msg = [0u64; 8];
+            msg[0] = d3::D3_OP_CHUNK;
+            msg[1] = off as u64;
+            for i in 0..d3::D3_CHUNK_DATA_WORDS {
+                let base = off + i * 8;
+                if base + 8 <= data.len() {
+                    let mut word_bytes = [0u8; 8];
+                    word_bytes.copy_from_slice(&data[base..base + 8]);
+                    msg[2 + i] = u64::from_le_bytes(word_bytes);
+                }
+            }
+            if send_words(ep, &msg) != 0 {
+                return;
+            }
+            off += d3::D3_CHUNK_BYTES;
+        }
+    }
+
+    /// SYS_SEND of a full 8-word message (word0 in RSI, words[1..8] via
+    /// the extra-words channel). Returns the syscall result (0 = delivered).
+    fn send_words(ep: u64, words: &[u64; 8]) -> u64 {
+        let ret: u64;
+        unsafe {
+            core::arch::asm!(
+                "syscall",
+                inlateout("rax") 1u64 => ret, // SYS_SEND
+                in("rdi") ep,
+                in("rsi") words[0],
+                in("rdx") 0u64,
+                in("r10") 7u64,
+                in("r8") words.as_ptr().add(1) as u64,
+                in("r9") 0u64,
+                in("r12") 0u64,
+                in("r15") OP_TIMEOUT_US,
+                out("rcx") _,
+                out("r11") _,
+                options(nostack)
+            );
+        }
+        ret
+    }
+
+    /// Single-word SEND (terminators/acks/errors).
+    fn send_one(ep: u64, word: u64) -> u64 {
+        let ret: u64;
+        unsafe {
+            core::arch::asm!(
+                "syscall",
+                inlateout("rax") 1u64 => ret, // SYS_SEND
+                in("rdi") ep,
+                in("rsi") word,
+                in("rdx") 0u64,
+                in("r10") 0u64,
+                in("r8") 0u64,
+                in("r9") 0u64,
+                in("r12") 0u64,
+                in("r15") OP_TIMEOUT_US,
+                out("rcx") _,
+                out("r11") _,
+                options(nostack)
+            );
+        }
+        ret
+    }
+
+    /// SYS_RECV with the 128-byte RecvOutput landing in `out` (16 u64
+    /// words). Returns the received word0 (rax), or MAX on timeout/error.
+    fn recv_words(ep: u64, out: &mut [u64; 16], timeout_us: u64) -> u64 {
+        let ret: u64;
+        unsafe {
+            core::arch::asm!(
+                "syscall",
+                inlateout("rax") 2u64 => ret, // SYS_RECV
+                in("rdi") ep,
+                in("rsi") 0u64,
+                in("rdx") 0u64,
+                in("r14") out.as_mut_ptr() as u64,
+                in("r15") timeout_us,
+                out("rcx") _,
+                out("r11") _,
+                options(nostack)
+            );
+        }
+        ret
+    }
+
+    fn park() -> ! {
+        loop {
+            yield_now();
+        }
+    }
 }
 
 #[panic_handler]

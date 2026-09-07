@@ -1,0 +1,11 @@
+[package]
+name = "vfs_server"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+libveridian = { path = '../libveridian' }
+veridian-vfs-proto = { path = '../crates/veridian-vfs-core' }
+veridian-shared = { path = '../shared' }
