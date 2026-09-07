@@ -229,7 +229,16 @@ suites + default TCG smoke; evidence sidecar for every step.
       and default profiles unchanged (host FIFO fixtures green, .text
       zero-delta). Evidence:
       kernel/logs/solo-integration/11.3-b1-pi-delivery-order.cmd.txt
-11.4  C1  registry reply-failure hardening (userland)
+11.4  C1  DONE — registry reply-failure hardening: the server loop now
+      logs a failed REPLY_RECV (u64::MAX — reply target gone mid-call)
+      and re-arms its receive instead of ending. Boot evidence: init's
+      doomed-client fixture (managed thread + armed IPC deadline +
+      priority-starved server) produced a real mid-call client death —
+      [SYSCALL] SYS_REPLY_RECV reply-target failure, the registry's
+      "reply-failure tolerated: re-arming receive" line, then a normal
+      post-death lookup still served → [REG] reply-failure tolerated:
+      PASS. Zero kernel diff. Evidence:
+      kernel/logs/solo-integration/11.4-c1-registry-reply-failure.cmd.txt
 11.5  C2  F-E3-3/4/5 dispositions + R0.2B-I.3A-R2 close-out review (docs)
 11.6  D1  closure
 ```

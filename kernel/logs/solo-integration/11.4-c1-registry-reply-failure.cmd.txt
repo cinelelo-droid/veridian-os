@@ -1,0 +1,84 @@
+timestamp=2026-09-07T19:30:00Z
+runner=implementer session (hoplite/parion-f1e092d0 line)
+step=phase11 11.4 (C1) — registry reply-failure hardening (userland)
+base=7827a7c (phase11 11.3 execution)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 8.2.2 TCG, OVMF 4M
+
+scope (PLAN-PHASE11 C1): the registry payload's server loop ended on a
+  single failed REPLY_RECV (u64::MAX — reply target gone: client
+  exit/suspend/timeout mid-call). The hardened loop logs the failure and
+  re-arms the receive instead of breaking — the D3b provider-thread
+  discipline. Kernel semantics verified at source level first: on a
+  failed reply the kernel returns u64::MAX WITHOUT re-blocking the server
+  (syscall/mod.rs SYS_REPLY_RECV T4c.3 path restores the stale link and
+  returns), so a plain `continue` would hot-loop on the dead link — the
+  hardening therefore calls `ipc_receive` to re-arm; the next delivery
+  overwrites `server.reply_thread`.
+
+changes (userland only — zero kernel diff):
+  registry/src/main.rs: the `rr == u64::MAX` branch now prints
+    "[registry] reply-failure tolerated: re-arming receive" and calls
+    ipc_receive(endpoint, &mut out) to re-arm the wait; the loop never
+    exits (the dead trailing idle loop was removed — unreachable).
+  init/src/main.rs: the 11.4 fixture — runs right after the registry.elf
+    spawn inside the initramfs walk (before the llm_agent spawn, which is
+    where the environmental RETYPE flood begins). Construction:
+      - `reg_lookup_call`: a normal OP_LOOKUP over SYS_CALL with an armed
+        deadline (bounded so a missing server can never hang the boot).
+      - `reg_doomed_client_entry`: a managed thread inside init's own
+        VSpace/CSpace (slot 141). Its CALL carries extra words
+        (r10 != 0), which keeps it off the arch fastpath, so after
+        delivery it sits in reply-wait with an armed 50ms IPC deadline.
+      - init probes the registry (proves it is parked in REPLY_RECV),
+        lowers the server TCB (loader slot 201, agent_idx 0) to
+        priority 60, starts the doomed thread at priority 200: the doomed
+        CALL delivers, the client reply-blocks, and schedule() returns to
+        init — the server at 60 can never run while init is runnable, so
+        its processing window cannot close before the client's deadline
+        fires mid-call (the mid-call death is produced by the existing
+        C1 IPC-timeout machinery — the same u64::MAX failure signature as
+        a client exit/suspend, produced deterministically on a single
+        CPU). The doomed thread observes SYS_ERR_IPC_TIMEOUT, sets
+        REG_DOOMED_TIMED_OUT, drops its own priority and suspends itself;
+        init then deletes its TCB, restores the server to 128, and issues
+        a normal post-death lookup. PASS is gated on BOTH the observed
+        timeout AND a served reply (status 0 or 1).
+      - SKIP markers (not PASS) cover unreachable-server / spawn /
+        priority-control failures — no marker without evidence.
+
+verification:
+  cmd: cargo build -p registry -p init --target x86_64-unknown-none
+  exit=0 (both compile clean)
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none
+  exit=0 (kernel untouched by this step — zero kernel diff)
+  TCG boot smoke: tools/run-phase4-virtio.sh --accel tcg --iommu none
+    --virtio-blk 0 --smp 1 --timeout 150, run-root veridian-p11-c1,
+    default feature set (the fixture is unconditional userland):
+    exit_status=124 (expected — external timeout kill; kernel alive)
+    log_sha256=2a4b2264c910fab35542429ec02a6f3e6d92f28b24e42c68c7b0e89d50616122
+    scenario evidence, in log order:
+      L161-162  probe OP_LOOKUP served (NOT_FOUND reply)
+      L165      [reg-doomed] call timed out in reply-wait
+      L166-167  doomed client's message processed
+      L168      [SYSCALL] SYS_REPLY_RECV: reply target 7 not waiting
+                for server  ← the failed reply (u64::MAX)
+      L169      [registry] reply-failure tolerated: re-arming receive
+                ← the C1 hardened path executed
+      L170-171  post-death OP_LOOKUP served
+      L172      [REG] reply-failure tolerated: PASS
+    forbidden_markers=0; boot continues into the known environmental
+    llm_agent RETYPE flood afterwards (recorded in earlier sidecars).
+  NOTE for audit: the PASS marker requires BOTH L169 (the registry's own
+    tolerance line — direct evidence the failed-reply path ran) AND
+    L172; the registry line is the authoritative signal, init's PASS
+    certifies continued service. If the delivery race ever landed
+    differently, L169 would be absent and the PASS must not be trusted —
+    this run produced both, in order.
+  host suites / identity: unchanged — no kernel or host-mounted file
+    touched (init + registry are userland payloads); the 11.3 identity
+    and r01a evidence stands verbatim for kernel code.
+
+verdict = PASS (11.4 exit gate met): a mid-call client death produced
+  honestly (reply target timed out in reply-wait — the same u64::MAX
+  signature as exit/suspend), the hardened registry tolerated it and
+  re-armed, a normal lookup was served afterwards, [REG] marker PASS.

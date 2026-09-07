@@ -2458,6 +2458,77 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                         None,
                         0,
                     );
+
+                    // ── Phase 11.4 (C1): registry reply-failure hardening ──
+                    // A doomed client — a managed thread inside init's own
+                    // VSpace/CSpace — CALLs the naming server carrying extra
+                    // words, which keeps the CALL off the arch fastpath:
+                    // after delivery the thread sits in reply-wait with an
+                    // armed IPC deadline while init, outranking the
+                    // temporarily-starved server, keeps it from replying
+                    // until the deadline fires mid-call. The server's
+                    // REPLY_RECV then gets u64::MAX; the C1 hardening logs
+                    // the failure and re-arms its receive, and the
+                    // post-death lookup below must still be served.
+                    {
+                        // loader: tcb_slot = 201 + agent_idx*10; the
+                        // registry agent is idx 0.
+                        const REG_AGENT_TCB_SLOT: u64 = 201;
+                        let mut probe_out = RecvOutput::new();
+                        // Probe: a benign lookup returns only if the server
+                        // completed a full REPLY_RECV cycle — i.e. it is
+                        // parked waiting for the next message now. The
+                        // bounded deadline keeps a missing server from
+                        // hanging the boot.
+                        let probe = reg_lookup_call(&mut probe_out, 1_000_000);
+                        if probe == u64::MAX || probe == SYS_ERR_IPC_TIMEOUT {
+                            print("[REG] reply-failure tolerated: SKIP (registry unreachable)\n");
+                        } else if retype_tcb(REG_DOOMED_TCB_SLOT) == u64::MAX
+                            || tcb_create(REG_DOOMED_TCB_SLOT, 0) == u64::MAX
+                            || tcb_set_priority(REG_DOOMED_TCB_SLOT, 200) == u64::MAX
+                            || tcb_configure(
+                                REG_DOOMED_TCB_SLOT,
+                                reg_doomed_client_entry as *const () as u64,
+                                0,
+                                0,
+                                0,
+                            ) == u64::MAX
+                        {
+                            print("[REG] reply-failure tolerated: SKIP (doomed spawn failed)\n");
+                        } else if tcb_set_priority(REG_AGENT_TCB_SLOT, 60) == u64::MAX {
+                            print("[REG] reply-failure tolerated: SKIP (priority control failed)\n");
+                            let _ = tcb_delete(REG_DOOMED_TCB_SLOT);
+                        } else {
+                            let _ = tcb_start(REG_DOOMED_TCB_SLOT);
+                            // init (128) outranks the starved server (60):
+                            // these yields run init or the doomed thread,
+                            // never the server, until the armed deadline has
+                            // fired in reply-wait and the doomed thread has
+                            // observed the typed timeout.
+                            let mut spins = 0u64;
+                            while !REG_DOOMED_TIMED_OUT.load(Ordering::Relaxed) {
+                                yield_now();
+                                spins += 1;
+                                if spins > 2_000_000 {
+                                    break;
+                                }
+                            }
+                            let doomed_timed_out = REG_DOOMED_TIMED_OUT.load(Ordering::Relaxed);
+                            let _ = tcb_delete(REG_DOOMED_TCB_SLOT);
+                            let _ = tcb_set_priority(REG_AGENT_TCB_SLOT, 128);
+                            // The server now processes the dead client's
+                            // message: the reply fails (u64::MAX), the
+                            // hardened loop tolerates it and re-arms, and
+                            // this normal lookup must still be served.
+                            let mut post_out = RecvOutput::new();
+                            let word0 = reg_lookup_call(&mut post_out, 2_000_000);
+                            if doomed_timed_out && (word0 == 0 || word0 == 1) {
+                                print("[REG] reply-failure tolerated: PASS\n");
+                            } else {
+                                print("[REG] reply-failure tolerated: FAIL\n");
+                            }
+                        }
+                    }
                 } else {
                     print("[init] Validation FAIL: Invalid 'registry.elf'.\n");
                 }
@@ -2911,6 +2982,89 @@ fn print_u64(mut val: u64) {
     if let Ok(s) = core::str::from_utf8(&buf[idx..]) {
         print(s);
     }
+}
+
+/// 11.4 (C1): the doomed registry client's observation flag — set when
+/// its CALL resumes with the typed IPC-timeout error, i.e. it provably
+/// left reply-wait before the server answered.
+static REG_DOOMED_TIMED_OUT: AtomicBool = AtomicBool::new(false);
+
+/// 11.4 (C1): init-CSpace slot of the doomed client's TCB cap — the
+/// thread shares init's CSpace, so it can also steer its own TCB.
+const REG_DOOMED_TCB_SLOT: u64 = 141;
+
+/// 11.4 (C1) fixture thread entry — a managed thread inside init's own
+/// VSpace/CSpace. The CALL carries extra words (r10 != 0), which keeps
+/// it off the arch fastpath: after delivery the thread sits in
+/// reply-wait with an armed IPC deadline (r15) while init starves the
+/// lowered-priority server — the deadline fires mid-call.
+#[inline(never)]
+fn reg_doomed_client_entry() -> ! {
+    let name = [0u64; 4];
+    let mut out = RecvOutput::new();
+    let word0: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => word0,
+            in("rdi") CPTR_REGISTRY_ENDPOINT,
+            in("rsi") 2u64, // OP_LOOKUP (libveridian::ipc)
+            in("rdx") 0u64, // label
+            in("r10") 4u64, // extra words — keeps the CALL off the fastpath
+            in("r8") name.as_ptr() as u64,
+            in("r9") 0u64,
+            in("r12") 0u64,
+            in("r13") 0u64,
+            in("r14") &mut out as *mut RecvOutput as u64,
+            in("r15") 50_000u64, // IPC deadline (us) — fires mid reply-wait
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    if word0 == SYS_ERR_IPC_TIMEOUT {
+        REG_DOOMED_TIMED_OUT.store(true, Ordering::Relaxed);
+        print("[reg-doomed] call timed out in reply-wait\n");
+    } else {
+        print("[reg-doomed] call returned before the deadline\n");
+    }
+    // Hand the CPU back: drop below init and suspend — init stays the
+    // only high-priority actor until the fixture completes.
+    let _ = unsafe { syscall(SYS_TCB_SET_PRIORITY, REG_DOOMED_TCB_SLOT, 60, 0, 0, 0) };
+    let _ = unsafe { syscall(SYS_TCB_SUSPEND, REG_DOOMED_TCB_SLOT, 0, 0, 0, 0) };
+    loop {
+        yield_now();
+    }
+}
+
+/// 11.4 (C1): a normal OP_LOOKUP over SYS_CALL — returns the registry's
+/// reply word0 (its status), SYS_ERR_IPC_TIMEOUT when `timeout_us`
+/// elapsed first, or u64::MAX when the call itself failed. The bounded
+/// deadline keeps the fixture from hanging the boot if the server is
+/// unreachable.
+fn reg_lookup_call(out: &mut RecvOutput, timeout_us: u64) -> u64 {
+    let name = [0u64; 4];
+    let word0: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => word0,
+            in("rdi") CPTR_REGISTRY_ENDPOINT,
+            in("rsi") 2u64, // OP_LOOKUP (libveridian::ipc)
+            in("rdx") 0u64, // label
+            in("r10") 4u64, // extra words: the (empty) service name
+            in("r8") name.as_ptr() as u64,
+            in("r9") 0u64,
+            in("r12") 0u64,
+            in("r13") 0u64,
+            in("r14") out as *mut RecvOutput as u64,
+            in("r15") timeout_us,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    word0
 }
 
 extern "C" fn ai_daemon_entry() -> ! {

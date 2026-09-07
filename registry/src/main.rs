@@ -139,14 +139,17 @@ pub extern "C" fn _start() -> ! {
 
         let rr = ipc_reply_recv(endpoint, &reply_msg, &mut out, 0);
         if rr == u64::MAX {
-            print("[registry] ipc_reply_recv failed; server loop ending\n");
-            break;
+            // C1 (PLAN-PHASE11 11.4): a failed reply — the reply target
+            // vanished mid-call (client exit, suspend, or IPC timeout) —
+            // is logged and tolerated, not fatal. The kernel returns
+            // without re-blocking this thread on the endpoint, so the
+            // receive must be re-armed before the next iteration; the
+            // next delivery overwrites the stale reply link. The naming
+            // server outlives a dead client — the D3b provider-thread
+            // discipline.
+            print("[registry] reply-failure tolerated: re-arming receive\n");
+            ipc_receive(endpoint, &mut out);
         }
-    }
-
-    // Server contract broken: idle instead of returning from a `!` entry.
-    loop {
-        libveridian::syscalls::yield_now();
     }
 }
 
