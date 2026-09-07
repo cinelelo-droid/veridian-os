@@ -221,7 +221,7 @@ fail-closed evidence. They do not close the gaps listed below.
 
 ## Known-open gaps (do not claim closed)
 
-- **C2 priority inheritance:** design document written 2026-09-06 (`docs/ring0/C2_PRIORITY_INHERITANCE_DESIGN.md`, PLAN-PHASE8 8.4) — UNRATIFIED, implementation forbidden until the architect ratifies the checklist (delivery-order change and budget-exhaustion policy are the decision points).
+- **C2 priority inheritance:** design document written 2026-09-06 (`docs/ring0/C2_PRIORITY_INHERITANCE_DESIGN.md`, PLAN-PHASE8 8.4); **RATIFIED-AMENDED 2026-09-07 (PLAN-PHASE10 10.3)** — donation core first under `pi-inheritance` with all FIFO-order fixtures passing unchanged; the D5 delivery-order change under its own `pi-inheritance-order` gate with a dedicated ordering fixture; budget-exhaustion policy confirmed (priority-only, the SchedContext stays the CPU-time authority). Implementation is the phase-11 contract (feature-gated; default binary gains zero symbols until enablement is its own ratified step).
 - **I.3B multi-AP runtime:** E1 re-review on the R2 baseline returned `HOLD`; multi-AP KVM evidence is host-gated.
 - **Reply-fastpath copyout error-swallow (9.2 finding):** the arch REPLY_RECV fastpath's reply-usercopy ignores errors (`let _ = write_recv_output(...)`, arch/x86_64/syscall.rs ~492) — the same C3 silent-loss class on the server→client reply fastpath; needs its own typed-error design (direct register-switch delivery semantics).
 - **D1/D2 storage-profile boot runtime:** sandbox QEMU 8.2.2 cannot emulate the profile's VT-d level-4 context programming (machine reset after broker grant; control-proven pre-existing by stash); the `[D2] write+readback: PASS` verification runs owner-side (WSL2 QEMU) — command recorded in the sidecar.

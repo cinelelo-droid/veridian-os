@@ -1,10 +1,11 @@
 # C2 Priority Inheritance — design document
 
-Status: **UNRATIFIED**
-Scope: design only; no implementation, no feature gates, no code changes.
-Phase: PLAN-PHASE8 8.4 (A2). Implementation is forbidden until this document
-is ratified by the architect-of-record (PLAN-PHASE7 "Forbidden": no PI
-implementation before C2's design ratification).
+Status: **RATIFIED-AMENDED** (2026-09-07, PLAN-PHASE10 10.3 — see the
+Ratification Record at the end of this document)
+Scope: design only; no implementation, no feature gates, no code changes in
+phase 10. The implementation is contracted to phase 11 under the phasing
+amendments below. Phase: PLAN-PHASE8 8.4 (A2) wrote this document;
+PLAN-PHASE10 10.3 (B1) rendered the verdict.
 
 ### Source anchors
 
@@ -159,3 +160,46 @@ timeout ABI.
 Verdict required: **RATIFIED** / **AMENDED** (with the amendments) /
 **REJECTED**. Until then this document makes no claim about the kernel's
 behavior.
+
+## Ratification Record (PLAN-PHASE10 10.3 / B1, 2026-09-07)
+
+Verdict: **AMENDED** — the design is ratified as the end state, with the
+following amendments binding the implementation. Rendered by the
+architect-of-record on the author's delegation; the checklist dispositions:
+
+1. **Donation trigger set (D3): CONFIRMED** — donation is established or
+   changed exactly at the publish/pop events and released in the same
+   critical path on timeout wake and queue purge; C1 typed errors are
+   untouched.
+2. **Delivery-order change (D5): RATIFIED AS END STATE, AMENDED IN
+   LANDING** — the delivery-order change splits into its own sub-feature
+   gate (`pi-inheritance-order`) with a dedicated ordering fixture (three
+   waiters at distinct effective priorities: highest-effective-first
+   delivery proven; FIFO tie-break among equals proven), landing AFTER the
+   donation core. Under the donation-only gate every existing FIFO-order
+   fixture must pass unchanged — the first implementation step is
+   provably non-semantic for observable IPC ordering (scheduling placement
+   only).
+3. **`MAX_DONATION_DEPTH = 4`: CONFIRMED** — bounded staleness on
+   overflow, no panic (TLB-1 discipline).
+4. **Budget-exhaustion policy (D6): CONFIRMED** — priority-only donation;
+   the SchedContext remains the sole CPU-time authority; an exhausted
+   server is not runnable regardless of donation; budget borrowing and
+   criticality inheritance stay OUT.
+5. **Single-donor record (D2): CONFIRMED** — head-waiter-only; no
+   per-endpoint donor lists.
+6. **Kernel-internal observability (D9): CONFIRMED** — `effective_priority`
+   stays kernel-internal; any future exposure needs a policy note in
+   `shared` and re-ratification of D9.
+7. **Implementation phasing: AMENDED** — the PI implementation is
+   CONTRACTED TO PHASE 11, in this order: (i) the feature-gated
+   `pi-inheritance` donation core (D1–D4, D6–D8) with bringup self-tests
+   (donation established/removed, bounded chain depth, timeout purge, exit
+   purge, migration carries the donation) and host facade tests for the
+   pure recompute function only; (ii) the D5 ordering step under its own
+   `pi-inheritance-order` gate with the ordering fixture; (iii)
+   default-profile enablement only after both, as its own ratified step.
+   The default binary gains zero symbols until enablement.
+
+No other amendments. The "Explicitly out of scope" list stands unchanged
+and is ratified with the document.

@@ -146,7 +146,28 @@ Exit gate: final check set + full host suites + default TCG smoke; evidence side
          65a33e29…); identity 2786/2786 name_diff=0 (+328 bytes, zero new
          symbols). Evidence:
          kernel/logs/solo-integration/a2-ipc-copyout-reply-fixture.cmd.txt.
-10.3  B1  C2 verdict: RATIFIED-AMENDED (docs; phase-11 contract)
+10.3  B1  C2 verdict: RATIFIED-AMENDED (docs; phase-11 contract) ← DONE 2026-09-07
+         The architect-of-record rendered the verdict the design doc
+         required, on the author's delegation: AMENDED — ratified as the
+         end state, with the phasing amendments binding the
+         implementation. Ratification Record appended to
+         docs/ring0/C2_PRIORITY_INHERITANCE_DESIGN.md (status line
+         UNRATIFIED → RATIFIED-AMENDED): checklist 1 (trigger set)
+         CONFIRMED; checklist 2 (D5 delivery-order) RATIFIED AS END STATE,
+         AMENDED IN LANDING — own sub-gate `pi-inheritance-order` with a
+         dedicated ordering fixture, after the donation core, with every
+         existing FIFO-order fixture passing unchanged under the
+         donation-only gate; checklist 3 (depth 4) CONFIRMED; checklist 4
+         (D6 budget policy: priority-only, SC stays the CPU-time
+         authority) CONFIRMED; checklist 5 (single-donor) CONFIRMED;
+         checklist 6 (kernel-internal, D9) CONFIRMED; checklist 7
+         AMENDED — the implementation is the PHASE-11 contract
+         (feature-gated donation core + bringup self-tests + host facade
+         recompute tests, then the ordering sub-gate, then default-profile
+         enablement as its own ratified step; zero default symbols until
+         then). THREAT_MODEL known-open updated to the ratified-amended
+         state with the phase-11 contract. Doc-only step — no
+         build/boot impact; review pass clean.
 10.4  C1  ADR-0009 D3 design (design commit; STOP-and-report discipline)
 10.5  C2  D3a multi-sector streaming (transport + driver + host suites)
 10.6  C3  D3b separate VFS server (payload + IPC wiring + boot scenario)
