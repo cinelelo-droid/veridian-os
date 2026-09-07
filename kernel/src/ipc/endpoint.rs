@@ -30,6 +30,17 @@ pub struct IpcEndpoint {
     /// Last peer popped by `receive()`. Consumed by `take_last_received()` so
     /// callers (e.g. `SYS_RECV`) can revalidate the slot before touching it.
     last_received: Option<PoppedPeer>,
+    /// C2-D3 (feature `pi-inheritance`): the endpoint's current counterpart —
+    /// the thread most recently popped from the receive queue for a delivery
+    /// and still engaged (not yet re-queued or purged). A send-queue head
+    /// waiter donates its effective priority to this peer: it is the thread
+    /// whose progress services the wait (the documented "client C SENDs to
+    /// a busy endpoint while low-priority server S runs" inversion).
+    /// A recv-queue waiter has no identifiable counterpart — the thread it
+    /// waits for (a future sender) is unknowable at publish time, so the
+    /// recv side never donates through this edge.
+    #[cfg(feature = "pi-inheritance")]
+    pi_counterpart: Option<usize>,
 }
 
 impl IpcEndpoint {
@@ -42,6 +53,22 @@ impl IpcEndpoint {
             recv_tail: None,
             last_delivered: None,
             last_received: None,
+            #[cfg(feature = "pi-inheritance")]
+            pi_counterpart: None,
+        }
+    }
+
+    /// C2-D3/D4 (feature `pi-inheritance`): re-derive the send-queue
+    /// donation edge — the head waiter (single-donor, head-waiter-only)
+    /// donates to the endpoint's current counterpart. Called after every
+    /// queue-affecting event so a new head or a changed counterpart
+    /// re-establishes the edge; a `None` counterpart releases it.
+    /// `pi_move_donation` takes only the involved THREADS locks, honouring
+    /// the CAP_SPACE -> THREADS order already in force here (D7).
+    #[cfg(feature = "pi-inheritance")]
+    fn pi_reassess_send_head(&mut self) {
+        if let Some(head) = self.send_head {
+            crate::sched::scheduler::pi_move_donation(head, self.pi_counterpart);
         }
     }
 
@@ -78,6 +105,13 @@ impl IpcEndpoint {
             self.send_head = Some(thread_idx);
             self.send_tail = Some(thread_idx);
         }
+
+        // C2-D3 (feature `pi-inheritance`): publish event — if the pushed
+        // thread became the send head, it donates to the current
+        // counterpart; otherwise the reassess is a no-op refresh of the
+        // existing head's edge.
+        #[cfg(feature = "pi-inheritance")]
+        self.pi_reassess_send_head();
     }
 
     pub fn pop_send(&mut self) -> Option<PoppedPeer> {
@@ -99,6 +133,15 @@ impl IpcEndpoint {
                 return None;
             };
 
+            // C2-D3/D7 (feature `pi-inheritance`): the wait ends at delivery
+            // pop — take the donor's recorded edge; the peer-side record is
+            // released below, once no THREADS guard is held for `idx`.
+            #[cfg(feature = "pi-inheritance")]
+            let donate_peer = THREADS[idx]
+                .lock()
+                .as_mut()
+                .and_then(|entry| entry.tcb.pi_donated_to.take());
+
             if is_dying {
                 if let Some(next_idx) = next {
                     if let Some(ref mut entry) = *THREADS[next_idx].lock() {
@@ -112,6 +155,10 @@ impl IpcEndpoint {
                 if let Some(ref mut entry) = *THREADS[idx].lock() {
                     entry.tcb.prev_blocked = None;
                     entry.tcb.next_blocked = None;
+                }
+                #[cfg(feature = "pi-inheritance")]
+                if let Some(peer) = donate_peer {
+                    crate::sched::scheduler::pi_release_at(idx, peer, 0);
                 }
                 continue;
             }
@@ -129,6 +176,17 @@ impl IpcEndpoint {
             if let Some(ref mut entry) = *THREADS[idx].lock() {
                 entry.tcb.prev_blocked = None;
                 entry.tcb.next_blocked = None;
+            }
+
+            // C2-D3/D4: the delivered waiter's donation is released and the
+            // new head re-donates to the current counterpart ("a delivery
+            // pops a waiter; a new head donates").
+            #[cfg(feature = "pi-inheritance")]
+            {
+                if let Some(peer) = donate_peer {
+                    crate::sched::scheduler::pi_release_at(idx, peer, 0);
+                }
+                self.pi_reassess_send_head();
             }
 
             return Some(PoppedPeer { idx, generation });
@@ -168,6 +226,17 @@ impl IpcEndpoint {
             self.recv_head = Some(thread_idx);
             self.recv_tail = Some(thread_idx);
         }
+
+        // C2-D4 (feature `pi-inheritance`): if the thread re-entering the
+        // receive queue was this endpoint's engaged counterpart, the
+        // endpoint is no longer busy — drop the counterpart and release the
+        // send head's donation edge ("re-established when the peer
+        // changes").
+        #[cfg(feature = "pi-inheritance")]
+        if self.pi_counterpart == Some(thread_idx) {
+            self.pi_counterpart = None;
+            self.pi_reassess_send_head();
+        }
     }
 
     pub fn pop_recv(&mut self) -> Option<PoppedPeer> {
@@ -189,6 +258,15 @@ impl IpcEndpoint {
                 return None;
             };
 
+            // C2-D7 (feature `pi-inheritance`): defensive take of the popped
+            // receiver's recorded donation edge — a recv waiter never
+            // donates, but a stale edge is released rather than left behind.
+            #[cfg(feature = "pi-inheritance")]
+            let donate_peer = THREADS[idx]
+                .lock()
+                .as_mut()
+                .and_then(|entry| entry.tcb.pi_donated_to.take());
+
             if is_dying {
                 if let Some(next_idx) = next {
                     if let Some(ref mut entry) = *THREADS[next_idx].lock() {
@@ -202,6 +280,16 @@ impl IpcEndpoint {
                 if let Some(ref mut entry) = *THREADS[idx].lock() {
                     entry.tcb.prev_blocked = None;
                     entry.tcb.next_blocked = None;
+                }
+                #[cfg(feature = "pi-inheritance")]
+                {
+                    if let Some(peer) = donate_peer {
+                        crate::sched::scheduler::pi_release_at(idx, peer, 0);
+                    }
+                    if self.pi_counterpart == Some(idx) {
+                        self.pi_counterpart = None;
+                        self.pi_reassess_send_head();
+                    }
                 }
                 continue;
             }
@@ -219,6 +307,17 @@ impl IpcEndpoint {
             if let Some(ref mut entry) = *THREADS[idx].lock() {
                 entry.tcb.prev_blocked = None;
                 entry.tcb.next_blocked = None;
+            }
+
+            // C2-D3: the popped receiver becomes the endpoint's engaged
+            // counterpart — a queued send head now donates to it.
+            #[cfg(feature = "pi-inheritance")]
+            {
+                if let Some(peer) = donate_peer {
+                    crate::sched::scheduler::pi_release_at(idx, peer, 0);
+                }
+                self.pi_counterpart = Some(idx);
+                self.pi_reassess_send_head();
             }
 
             return Some(PoppedPeer { idx, generation });
@@ -248,6 +347,13 @@ impl IpcEndpoint {
             }
             entry.tcb.prev_blocked = None;
             entry.tcb.next_blocked = None;
+            #[cfg(feature = "pi-inheritance")]
+            {
+                entry.tcb.pi_donated_to = None;
+                if self.pi_counterpart == Some(idx) {
+                    self.pi_counterpart = None;
+                }
+            }
             return None;
         }
 
@@ -264,6 +370,15 @@ impl IpcEndpoint {
 
         entry.tcb.prev_blocked = None;
         entry.tcb.next_blocked = None;
+        // C2-D3 (feature `pi-inheritance`): the popped receiver is now the
+        // engaged counterpart. The peer-record side of any queue-edge
+        // donation and the send-head re-donation are completed by the
+        // caller, which already holds the relevant THREADS locks.
+        #[cfg(feature = "pi-inheritance")]
+        {
+            entry.tcb.pi_donated_to = None;
+            self.pi_counterpart = Some(idx);
+        }
 
         Some(PoppedPeer { idx, generation })
     }
@@ -292,6 +407,14 @@ impl IpcEndpoint {
             }
             entry.tcb.prev_blocked = None;
             entry.tcb.next_blocked = None;
+            // C2-D7 (feature `pi-inheritance`): the donor-side edge ends
+            // here; the peer-side record clears at the counterpart's next
+            // donation event (bounded staleness — the caller cannot take
+            // further THREADS locks without risking a lock-order cycle).
+            #[cfg(feature = "pi-inheritance")]
+            {
+                entry.tcb.pi_donated_to = None;
+            }
             return None;
         }
 
@@ -308,6 +431,13 @@ impl IpcEndpoint {
 
         entry.tcb.prev_blocked = None;
         entry.tcb.next_blocked = None;
+        // C2-D3 (feature `pi-inheritance`): the queue edge ends at delivery
+        // pop; the caller either re-establishes it as a reply edge (refresh
+        // of the same record) or releases it on the recorded peer.
+        #[cfg(feature = "pi-inheritance")]
+        {
+            entry.tcb.pi_donated_to = None;
+        }
 
         Some(PoppedPeer { idx, generation })
     }
@@ -375,6 +505,26 @@ impl IpcEndpoint {
             Self::remove_from_queue(&mut self.send_head, &mut self.send_tail, thread_idx);
         let removed_recv =
             Self::remove_from_queue(&mut self.recv_head, &mut self.recv_tail, thread_idx);
+        // C2-D7 (feature `pi-inheritance`): queue-purge donation cleanup —
+        // release the removed thread's recorded donation edge, drop the
+        // counterpart if it named this thread, and re-derive the send head's
+        // donation (a new head donates).
+        #[cfg(feature = "pi-inheritance")]
+        {
+            let donate_peer = THREADS[thread_idx]
+                .lock()
+                .as_mut()
+                .and_then(|entry| entry.tcb.pi_donated_to.take());
+            if let Some(peer) = donate_peer {
+                crate::sched::scheduler::pi_release_at(thread_idx, peer, 0);
+            }
+            if self.pi_counterpart == Some(thread_idx) {
+                self.pi_counterpart = None;
+            }
+            if removed_send {
+                self.pi_reassess_send_head();
+            }
+        }
         removed_send || removed_recv
     }
 

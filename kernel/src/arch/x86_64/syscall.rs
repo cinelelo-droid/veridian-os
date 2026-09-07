@@ -384,6 +384,35 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             return 0;
         }
 
+        // C2-D3/D4 (feature `pi-inheritance`): the popped receiver is now the
+        // endpoint's engaged counterpart — a queued send head donates to it.
+        // try_lock only: current+receiver locks are already held, so a
+        // contended head defers to the next donation event (bounded
+        // staleness, D8).
+        #[cfg(feature = "pi-inheritance")]
+        if let Some(head_idx) = ep.send_head() {
+            if head_idx != current_idx && head_idx != receiver_idx {
+                if let Some(mut head_guard) = THREADS[head_idx].try_lock() {
+                    if let Some(head_entry) = head_guard.as_mut() {
+                        if !head_entry.tcb.dying {
+                            let head_eff = head_entry.tcb.effective_priority;
+                            head_entry.tcb.pi_donated_to = Some(receiver_idx);
+                            receiver_entry.tcb.donated_by = crate::sched::pi::apply_offer(
+                                receiver_entry.tcb.donated_by,
+                                head_idx,
+                                head_eff,
+                            );
+                            receiver_entry.tcb.effective_priority =
+                                crate::sched::pi::recompute_effective(
+                                    receiver_entry.tcb.priority,
+                                    receiver_entry.tcb.donated_by,
+                                );
+                        }
+                    }
+                }
+            }
+        }
+
         // Fastpath success!
         // Save caller's context
         current_entry.tcb.context.rip = frame.user_rip;
@@ -395,6 +424,24 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         }
         current_entry.tcb.reply_thread = Some(receiver_idx);
         receiver_entry.tcb.reply_thread = Some(current_idx);
+        // C2-D3 (feature `pi-inheritance`): the caller now reply-waits on the
+        // receiver — record the donation on the already-held entries. The
+        // receiver is being made runnable, so it is never a mid-chain donor
+        // at this instant.
+        #[cfg(feature = "pi-inheritance")]
+        {
+            current_entry.tcb.pi_donated_to = Some(receiver_idx);
+            let donor_eff = current_entry.tcb.effective_priority;
+            receiver_entry.tcb.donated_by = crate::sched::pi::apply_offer(
+                receiver_entry.tcb.donated_by,
+                current_idx,
+                donor_eff,
+            );
+            receiver_entry.tcb.effective_priority = crate::sched::pi::recompute_effective(
+                receiver_entry.tcb.priority,
+                receiver_entry.tcb.donated_by,
+            );
+        }
 
         let frame_addr = frame as *mut crate::syscall::SyscallFrame as u64;
         current_entry.tcb.syscall_frame = frame_addr;
@@ -581,6 +628,22 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
 
                 client_entry.tcb.state = ThreadState::Running;
                 client_entry.tcb.active_on_cpu = Some(cpu as u8);
+                // C2-D3/D7 (feature `pi-inheritance`): the reply wait ended —
+                // release the client's donation record on the server
+                // (current). Both entries are already locked here.
+                #[cfg(feature = "pi-inheritance")]
+                {
+                    client_entry.tcb.pi_donated_to = None;
+                    current_entry.tcb.donated_by = crate::sched::pi::apply_release(
+                        current_entry.tcb.donated_by,
+                        reply_idx,
+                    );
+                    current_entry.tcb.effective_priority =
+                        crate::sched::pi::recompute_effective(
+                            current_entry.tcb.priority,
+                            current_entry.tcb.donated_by,
+                        );
+                }
 
                 q.current = Some(reply_idx);
                 client_entry.sched_ctx.replenish(q.local_ticks);
@@ -685,6 +748,21 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         // Transition old client to Ready
         client_entry.tcb.state = ThreadState::Ready;
         client_entry.tcb.active_on_cpu = None;
+        // C2-D3/D7 (feature `pi-inheritance`): the reply wait ended —
+        // release the client's donation record on the server (current).
+        // Both entries are already locked here.
+        #[cfg(feature = "pi-inheritance")]
+        {
+            client_entry.tcb.pi_donated_to = None;
+            current_entry.tcb.donated_by = crate::sched::pi::apply_release(
+                current_entry.tcb.donated_by,
+                reply_idx,
+            );
+            current_entry.tcb.effective_priority = crate::sched::pi::recompute_effective(
+                current_entry.tcb.priority,
+                current_entry.tcb.donated_by,
+            );
+        }
         let client_pri = client_entry.tcb.priority;
         drop(client_lock);
         crate::sched::scheduler::push_ready_back_inner(&mut q, client_pri as usize, reply_idx);
@@ -693,6 +771,46 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         next_client_entry.tcb.state = ThreadState::BlockedOnReceive;
         current_entry.tcb.reply_thread = Some(next_client_idx);
         next_client_entry.tcb.reply_thread = Some(current_idx);
+        // C2-D3 (feature `pi-inheritance`): the next client now reply-waits
+        // on the server — record the donation edge, then re-donate any new
+        // send-queue head to the still-engaged counterpart (current).
+        #[cfg(feature = "pi-inheritance")]
+        {
+            next_client_entry.tcb.pi_donated_to = Some(current_idx);
+            let donor_eff = next_client_entry.tcb.effective_priority;
+            current_entry.tcb.donated_by = crate::sched::pi::apply_offer(
+                current_entry.tcb.donated_by,
+                next_client_idx,
+                donor_eff,
+            );
+            current_entry.tcb.effective_priority = crate::sched::pi::recompute_effective(
+                current_entry.tcb.priority,
+                current_entry.tcb.donated_by,
+            );
+        }
+        #[cfg(feature = "pi-inheritance")]
+        if let Some(head_idx) = ep.send_head() {
+            if head_idx != current_idx && head_idx != next_client_idx && head_idx != reply_idx {
+                if let Some(mut head_guard) = THREADS[head_idx].try_lock() {
+                    if let Some(head_entry) = head_guard.as_mut() {
+                        if !head_entry.tcb.dying {
+                            let head_eff = head_entry.tcb.effective_priority;
+                            head_entry.tcb.pi_donated_to = Some(current_idx);
+                            current_entry.tcb.donated_by = crate::sched::pi::apply_offer(
+                                current_entry.tcb.donated_by,
+                                head_idx,
+                                head_eff,
+                            );
+                            current_entry.tcb.effective_priority =
+                                crate::sched::pi::recompute_effective(
+                                    current_entry.tcb.priority,
+                                    current_entry.tcb.donated_by,
+                                );
+                        }
+                    }
+                }
+            }
+        }
 
         // Deliver new client's message to server
         // NO usercopy for server! It's registers-only!

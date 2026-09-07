@@ -428,6 +428,12 @@ pub mod ipc {
 #[path = "../../../src/sched/placement.rs"]
 pub mod placement;
 
+// Phase 11 / C2-A1: pure PI donation bookkeeping — dependency-free, so it
+// is included here unconditionally and exercised by the host suite. The
+// kernel itself compiles the module only under `pi-inheritance`.
+#[path = "../../../src/sched/pi.rs"]
+pub mod pi;
+
 #[path = "../../../src/mm/tlb_targets.rs"]
 pub mod tlb_targets;
 
@@ -5466,3 +5472,107 @@ pub static __kernel_end: u8 = 0;
 // S5 (Phase 6): INV-POSIX + syscall-ABI structural gates (source-scanning,
 // std-only — runs here, never on target).
 pub mod abi_gates;
+
+// ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
+// Host-side coverage for the pure recompute/record functions that the
+// kernel compiles under pi-inheritance. These exercise the record
+// contract only; the scheduler/IPC integration is proven by the bringup
+// self-tests (step 11.2, [PI] markers).
+#[cfg(test)]
+mod pi_tests {
+    use super::pi::{
+        apply_offer, apply_release, depth_open, recompute_effective, MAX_DONATION_DEPTH,
+    };
+
+    #[test]
+    fn pi_effective_is_max_of_base_and_donation() {
+        // No donation -> base.
+        assert_eq!(recompute_effective(100, None), 100);
+        // Donation below base -> base (never lowers).
+        assert_eq!(recompute_effective(200, Some((7, 150))), 200);
+        // Donation above base -> donated.
+        assert_eq!(recompute_effective(100, Some((7, 200))), 200);
+        // Donation equal to base -> same value either way.
+        assert_eq!(recompute_effective(128, Some((7, 128))), 128);
+    }
+
+    #[test]
+    fn pi_offer_single_donor_highest_effective_wins() {
+        // Empty record accepts the offer.
+        assert_eq!(apply_offer(None, 10, 200), Some((10, 200)));
+        // A strictly higher offer displaces the incumbent.
+        assert_eq!(apply_offer(Some((10, 150)), 11, 200), Some((11, 200)));
+        // A lower offer is not recorded — single donor, no donor list (D2).
+        assert_eq!(apply_offer(Some((10, 200)), 11, 150), Some((10, 200)));
+        // An equal offer keeps the incumbent (FIFO among equals).
+        assert_eq!(apply_offer(Some((10, 200)), 11, 200), Some((10, 200)));
+    }
+
+    #[test]
+    fn pi_offer_refreshes_named_donor_in_both_directions() {
+        // Named-donor refresh raises...
+        assert_eq!(apply_offer(Some((10, 150)), 10, 220), Some((10, 220)));
+        // ...and lowers — required so a release cascade can unwind a
+        // propagated donation.
+        assert_eq!(apply_offer(Some((10, 220)), 10, 90), Some((10, 90)));
+    }
+
+    #[test]
+    fn pi_release_clears_only_the_named_donor() {
+        // Release naming the recorded donor clears the record.
+        assert_eq!(apply_release(Some((10, 200)), 10), None);
+        // Release naming a different donor leaves the record intact.
+        assert_eq!(apply_release(Some((10, 200)), 11), Some((10, 200)));
+        // Release on an empty record is a no-op.
+        assert_eq!(apply_release(None, 10), None);
+    }
+
+    #[test]
+    fn pi_propagation_depth_is_bounded() {
+        // Hops 0..MAX_DONATION_DEPTH-1 propagate; hop MAX stops — silently,
+        // never a panic (D2).
+        for h in 0..MAX_DONATION_DEPTH {
+            assert!(depth_open(h), "hop {} must be open", h);
+        }
+        assert!(!depth_open(MAX_DONATION_DEPTH));
+        assert!(!depth_open(MAX_DONATION_DEPTH + 1));
+        assert!(!depth_open(usize::MAX));
+    }
+
+    #[test]
+    fn pi_donation_chain_stops_at_depth_bound() {
+        // Model a 6-node chain n0 -> n1 -> ... -> n5: apply the kernel's
+        // offer rule hop-by-hop exactly as `pi_offer_chain` does, and confirm
+        // propagation traverses at most MAX_DONATION_DEPTH edges. A node's
+        // effective is max(base, donated); the carried donor effective is
+        // the freshly recomputed value.
+        let base = [50u8, 40, 30, 20, 10, 0];
+        let mut donated: [Option<(usize, u8)>; 6] = [None; 6];
+        let mut effective = base;
+        effective[0] = 240; // n0 carries an external boost.
+
+        let mut hops = 0usize;
+        let mut donor = 0usize;
+        let mut peer = 1usize;
+        while donor != peer && depth_open(hops) && peer < donated.len() {
+            let record = apply_offer(donated[peer], donor, effective[donor]);
+            if record != donated[peer] {
+                donated[peer] = record;
+                effective[peer] = recompute_effective(base[peer], record);
+            }
+            hops += 1;
+            donor = peer;
+            peer += 1;
+        }
+
+        // Exactly MAX hops: nodes 1..=4 donated, node 5 untouched.
+        assert_eq!(hops, MAX_DONATION_DEPTH);
+        for i in 1..=4 {
+            assert_eq!(donated[i], Some((i - 1, 240)));
+            assert_eq!(effective[i], 240);
+        }
+        assert_eq!(donated[5], None);
+        assert_eq!(effective[5], base[5]);
+    }
+}
+

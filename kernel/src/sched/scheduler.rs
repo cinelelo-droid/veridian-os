@@ -975,6 +975,13 @@ pub(crate) mod alloc_storm {
 pub(crate) fn push_ready_back_inner(q: &mut CoreQueue, pri: usize, idx: usize) {
     remove_from_ready_queues_inner(q, idx);
 
+    // C2-D4 (feature `pi-inheritance`): placement consults the effective
+    // priority; the base-priority argument is only the fallback for a
+    // missing TCB. The TCB lock is free here — every call site drops it
+    // before requeueing.
+    #[cfg(feature = "pi-inheritance")]
+    let pri = pi_placement_priority(idx, pri);
+
     let queue = &mut q.ready[pri];
     if let Some(tail_idx) = queue.tail {
         let mut tail_thread = THREADS[tail_idx].lock();
@@ -985,6 +992,10 @@ pub(crate) fn push_ready_back_inner(q: &mut CoreQueue, pri: usize, idx: usize) {
         if let Some(ref mut entry) = *thread {
             entry.tcb.prev_ready = Some(tail_idx);
             entry.tcb.next_ready = None;
+            #[cfg(feature = "pi-inheritance")]
+            {
+                entry.tcb.ready_pri = pri as u8;
+            }
         }
         queue.tail = Some(idx);
     } else {
@@ -992,6 +1003,10 @@ pub(crate) fn push_ready_back_inner(q: &mut CoreQueue, pri: usize, idx: usize) {
         if let Some(ref mut entry) = *thread {
             entry.tcb.prev_ready = None;
             entry.tcb.next_ready = None;
+            #[cfg(feature = "pi-inheritance")]
+            {
+                entry.tcb.ready_pri = pri as u8;
+            }
         }
         queue.head = Some(idx);
         queue.tail = Some(idx);
@@ -1199,12 +1214,183 @@ fn rollback_expired_migrations(now: u64) {
 }
 
 #[inline]
+// C2-D4 (feature `pi-inheritance`): the scheduling-visible priority is the
+// effective one. The default arm is byte-for-byte the pre-gate definition
+// (attribute included) — the zero-delta identity gate is literal.
+#[cfg(feature = "pi-inheritance")]
+#[inline]
+fn priority_for_thread(thread_idx: usize) -> usize {
+    THREADS[thread_idx]
+        .lock()
+        .as_ref()
+        .map(|entry| entry.tcb.effective_priority as usize)
+        .unwrap_or(0)
+}
+
+#[cfg(not(feature = "pi-inheritance"))]
+#[inline]
 fn priority_for_thread(thread_idx: usize) -> usize {
     THREADS[thread_idx]
         .lock()
         .as_ref()
         .map(|entry| entry.tcb.priority as usize)
         .unwrap_or(0)
+}
+
+// ─── C2 priority inheritance (PLAN-PHASE11 11.1, feature `pi-inheritance`) ──
+//
+// All PI code is gated by the feature: no PI code is reachable in the
+// default profile. Donation is priority-only — `SchedContext` remains the
+// sole CPU-time authority and is never touched here (D6). Donation writes
+// touch only the donor's and the peer's THREADS locks, inside the existing
+// event critical sections (D7): every helper below takes one TCB lock at a
+// time, so no new lock-order edges are created.
+
+/// D4: the placement input for `push_ready_back_inner` is the effective
+/// priority; the base-priority argument is only the fallback for a missing
+/// TCB.
+#[cfg(feature = "pi-inheritance")]
+fn pi_placement_priority(idx: usize, fallback: usize) -> usize {
+    THREADS[idx]
+        .lock()
+        .as_ref()
+        .map(|entry| entry.tcb.effective_priority as usize)
+        .unwrap_or(fallback)
+}
+
+/// Offer `donor`'s effective priority to `peer`, then propagate the change
+/// along the recorded dependency edges (`pi_donated_to`), bounded by
+/// `pi::MAX_DONATION_DEPTH` hops total and silent on depth overflow (D2).
+///
+/// The refresh is direction-symmetric: a record that already names `donor`
+/// is rewritten with the donor's CURRENT effective, so a cascade can lower
+/// a propagated donation as well as raise it.
+///
+/// Callers must hold no THREADS lock for the donor or the peer.
+#[cfg(feature = "pi-inheritance")]
+fn pi_offer_chain(mut donor: usize, mut peer: usize, hops_done: usize) {
+    let mut hops = hops_done;
+    while donor != peer && crate::sched::pi::depth_open(hops) {
+        let donor_eff = {
+            let guard = THREADS[donor].lock();
+            match guard.as_ref() {
+                Some(entry) if !entry.tcb.dying => entry.tcb.effective_priority,
+                _ => return,
+            }
+        };
+        let (changed, onward) = {
+            let mut guard = THREADS[peer].lock();
+            match guard.as_mut() {
+                Some(entry) if !entry.tcb.dying => {
+                    let old_effective = entry.tcb.effective_priority;
+                    let record = crate::sched::pi::apply_offer(
+                        entry.tcb.donated_by,
+                        donor,
+                        donor_eff,
+                    );
+                    if record != entry.tcb.donated_by {
+                        entry.tcb.donated_by = record;
+                        entry.tcb.effective_priority =
+                            crate::sched::pi::recompute_effective(entry.tcb.priority, record);
+                    }
+                    (
+                        entry.tcb.effective_priority != old_effective,
+                        entry.tcb.pi_donated_to,
+                    )
+                }
+                _ => return,
+            }
+        };
+        match (changed, onward) {
+            // The recipient's effective moved and it is itself a donor:
+            // refresh its onward donation with the new effective.
+            (true, Some(next)) => {
+                donor = peer;
+                peer = next;
+                hops += 1;
+            }
+            _ => return,
+        }
+    }
+}
+
+/// Clear `donor`'s record on `peer` and cascade the effective drop along
+/// `peer`'s own onward donation edge (D4 recompute). `hops_done` is the
+/// number of donation hops already traversed in this event.
+#[cfg(feature = "pi-inheritance")]
+pub(crate) fn pi_release_at(donor: usize, peer: usize, hops_done: usize) {
+    let (changed, onward) = {
+        let mut guard = THREADS[peer].lock();
+        match guard.as_mut() {
+            Some(entry) => {
+                let old_effective = entry.tcb.effective_priority;
+                let record = crate::sched::pi::apply_release(entry.tcb.donated_by, donor);
+                if record != entry.tcb.donated_by {
+                    entry.tcb.donated_by = record;
+                    entry.tcb.effective_priority =
+                        crate::sched::pi::recompute_effective(entry.tcb.priority, record);
+                }
+                (
+                    entry.tcb.effective_priority != old_effective,
+                    entry.tcb.pi_donated_to,
+                )
+            }
+            None => return,
+        }
+    };
+    if let (true, Some(next)) = (changed, onward) {
+        // The recipient's effective dropped; refresh its onward donation
+        // with the new (lower) effective — bounded like any propagation.
+        pi_offer_chain(peer, next, hops_done + 1);
+    }
+}
+
+/// D3/D4: move `donor`'s donation edge to `new_peer` — releases the record
+/// on the old peer (if any), records the edge, and offers to the new peer.
+/// `None` releases the edge outright (delivery pop, timeout wake, queue
+/// purge, exit, unblock). Called by the endpoint publish/pop/purge paths
+/// and by the reply-link pairing sites.
+///
+/// Callers must hold no THREADS lock for `donor` or the involved peers.
+#[cfg(feature = "pi-inheritance")]
+pub(crate) fn pi_move_donation(donor: usize, new_peer: Option<usize>) {
+    let old_peer = {
+        let mut guard = THREADS[donor].lock();
+        match guard.as_mut() {
+            Some(entry) => {
+                let old = entry.tcb.pi_donated_to;
+                if old != new_peer {
+                    entry.tcb.pi_donated_to = new_peer;
+                }
+                old
+            }
+            None => return,
+        }
+    };
+    if let Some(old) = old_peer {
+        if Some(old) != new_peer {
+            pi_release_at(donor, old, 0);
+        }
+    }
+    if let Some(peer) = new_peer {
+        pi_offer_chain(donor, peer, 0);
+    }
+}
+
+/// D3: release `donor`'s recorded donation edge entirely — the wait that
+/// created it ended (delivered, timed out, purged, exited, unblocked).
+#[cfg(feature = "pi-inheritance")]
+pub(crate) fn pi_release_donation(donor: usize) {
+    pi_move_donation(donor, None);
+}
+
+/// D3: a reply-wait publish — `client` now waits on `server`'s reply, so
+/// its effective priority donates along the `reply_thread` dependency.
+/// Called at the reply-link pairing sites (the 10.1 invariant is not
+/// touched; this only observes the pairing that already happens there).
+#[cfg(feature = "pi-inheritance")]
+pub(crate) fn pi_note_reply_wait(client_idx: usize, server_idx: usize) {
+    pi_move_donation(client_idx, Some(server_idx));
 }
 
 /// Move every admissible remote handoff into this CPU's ready queue.
@@ -1302,6 +1488,24 @@ fn drain_push_mailbox(q: &mut CoreQueue, cpu: usize) {
 }
 
 fn remove_from_ready_queues_inner(q: &mut CoreQueue, thread_idx: usize) {
+    // C2-D4 (feature `pi-inheritance`): the queue level is the one recorded
+    // at insert (`ready_pri`) — a donation may have raised the effective
+    // priority while the thread sat queued. The default arm is byte-for-byte
+    // the pre-gate code: the zero-delta identity gate is literal.
+    #[cfg(feature = "pi-inheritance")]
+    let (prev, next, pri) = {
+        let thread = THREADS[thread_idx].lock();
+        if let Some(ref entry) = *thread {
+            (
+                entry.tcb.prev_ready,
+                entry.tcb.next_ready,
+                entry.tcb.ready_pri as usize,
+            )
+        } else {
+            return;
+        }
+    };
+    #[cfg(not(feature = "pi-inheritance"))]
     let (prev, next, pri) = {
         let thread = THREADS[thread_idx].lock();
         if let Some(ref entry) = *thread {
@@ -1366,6 +1570,10 @@ pub fn init_ap_idle(cpu_id: usize) {
     idle_tcb.state = ThreadState::Running;
     idle_tcb.active_on_cpu = Some(cpu_id as u8);
     idle_tcb.priority = 0;
+    #[cfg(feature = "pi-inheritance")]
+    {
+        idle_tcb.effective_priority = 0;
+    }
     idle_tcb.assigned_cpu = cpu_id as u8;
     idle_tcb.kernel_stack_top = get_kernel_stack_top(cpu_id);
     // Latent defect found by A3 (2026-09-05): idle threads had
@@ -1408,6 +1616,10 @@ pub fn create_user_thread(
 
     let mut tcb = Tcb::new(name);
     tcb.priority = priority;
+    #[cfg(feature = "pi-inheritance")]
+    {
+        tcb.effective_priority = priority;
+    }
     tcb.state = ThreadState::Ready; // CRITICAL: Thread must be ready to be scheduled!
     tcb.configure_user(entry, user_stack_top, vspace);
     tcb.kernel_stack_top = stack_top;
@@ -1458,6 +1670,10 @@ pub fn create_managed_user_thread(
 
     let mut tcb = Tcb::new(name);
     tcb.priority = priority;
+    #[cfg(feature = "pi-inheritance")]
+    {
+        tcb.effective_priority = priority;
+    }
     tcb.state = ThreadState::Inactive;
     tcb.kernel_stack_top = stack_top;
     tcb.vspace_root = vspace_root;
@@ -1858,6 +2074,11 @@ pub fn timer_tick(_tick: u64) {
     // law delete_thread follows). A later sender can then never deliver
     // into a waiter that already returned SYS_ERR_IPC_TIMEOUT.
     for i in 0..ipc_timeout_count {
+        // C2-D7 (feature `pi-inheritance`): a timed-out waiter's donation
+        // ends in the same critical path — release its recorded edge before
+        // the queue purge clears the queue-side bookkeeping.
+        #[cfg(feature = "pi-inheritance")]
+        pi_release_donation(ipc_timeouts[i]);
         crate::cap::space::remove_thread_from_ipc_queues(ipc_timeouts[i]);
     }
 
@@ -2006,6 +2227,11 @@ pub fn take_ipc_timeout() -> bool {
 
 /// Unblock a thread.
 pub fn unblock_thread(thread_idx: usize) {
+    // C2-D3/D7 (feature `pi-inheritance`): the wait this thread was blocked
+    // on has ended — release its recorded donation edge. Runs before any
+    // scheduler lock is taken; a thread with no edge is a cheap no-op.
+    #[cfg(feature = "pi-inheritance")]
+    pi_release_donation(thread_idx);
     loop {
         let cpu = {
             let thread = THREADS[thread_idx].lock();
@@ -2162,10 +2388,23 @@ pub fn set_thread_priority(thread_idx: usize, new_priority: u8) -> Result<(), &'
         }
         let was_ready = entry.tcb.state == ThreadState::Ready;
         entry.tcb.priority = new_priority;
+        // C2-D4: a base-priority change recomputes the effective priority
+        // (the donation record is untouched) and refreshes this thread's own
+        // onward donation edge, if any.
+        #[cfg(feature = "pi-inheritance")]
+        let pi_onward = {
+            entry.tcb.effective_priority =
+                crate::sched::pi::recompute_effective(new_priority, entry.tcb.donated_by);
+            entry.tcb.pi_donated_to
+        };
         if was_ready {
             drop(thread);
             remove_from_ready_queues_inner(&mut q, thread_idx);
             push_ready_back_inner(&mut q, new_priority as usize, thread_idx);
+        }
+        #[cfg(feature = "pi-inheritance")]
+        if let Some(peer) = pi_onward {
+            pi_offer_chain(thread_idx, peer, 0);
         }
         return Ok(());
     }
@@ -2768,6 +3007,11 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         }
 
         let entry = thread.as_mut().ok_or("thread not found")?;
+        // C2-D7 (feature `pi-inheritance`): capture the dying thread's
+        // recorded donation edge before the fields are cleared; the release
+        // runs after both scheduler locks are dropped below.
+        #[cfg(feature = "pi-inheritance")]
+        let pi_dead_link = entry.tcb.pi_donated_to.take();
         entry.tcb.pending_ipc = None;
         entry.tcb.pending_send_error = None;
         entry.tcb.reply_thread = None;
@@ -2793,6 +3037,13 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         *thread = None;
         drop(thread);
         drop(q);
+
+        // C2-D7 (feature `pi-inheritance`): a dying/exited donor leaves no
+        // stale record — release its donation edge on the recorded peer.
+        #[cfg(feature = "pi-inheritance")]
+        if let Some(peer) = pi_dead_link {
+            pi_release_at(thread_idx, peer, 0);
+        }
 
         if let Some((vspace_root, stack_phys, stack_va)) = provisioned_stack {
             if vspace_root != PhysAddr::ZERO && stack_va != 0 {

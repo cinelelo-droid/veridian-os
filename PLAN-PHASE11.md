@@ -195,7 +195,22 @@ suites + default TCG smoke; evidence sidecar for every step.
 
 ```
 11.0  plan (this document; provisioning carried unchanged from 8.0)
-11.1  A1  pi-inheritance donation core (kernel, feature-gated)
+11.1  A1  DONE — pi-inheritance donation core (kernel, feature-gated).
+      kernel/src/sched/pi.rs holds the pure donation bookkeeping
+      (single-donor record, MAX_DONATION_DEPTH=4, recompute/offer/release
+      — host-facade-tested by 6 new r01a tests); Tcb carries
+      effective_priority/donated_by/pi_donated_to/ready_pri under the
+      feature; placement, lifecycle, endpoint publish/pop, slowpath
+      pairing and both fastpaths hook donation at the closed D3 event
+      set; budget model untouched (D6); lock law held (D7). Gates: both
+      checks 0 errors; r01a 938/0/19, platform 1109/0, component
+      272+453/0; default AND pi-inheritance TCG boots reach userspace
+      with zero forbidden markers (the llm_agent SYS_RETYPE free=0 tail
+      is pre-existing — identical tail in the 2026-09-05 reverify log);
+      identity: symbol table + .text + .data byte-identical to base, the
+      sole residual a 415-byte .rodata delta provably confined to
+      panic::Location line constants — PASS at intent, deviation
+      recorded. Evidence: kernel/logs/solo-integration/11.1-a1-pi-donation-core.cmd.txt
 11.2  A2  donation-core bringup self-test evidence (boot markers)
 11.3  B1  pi-inheritance-order delivery-order + ordering fixture
 11.4  C1  registry reply-failure hardening (userland)

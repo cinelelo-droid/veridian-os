@@ -444,6 +444,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
                             tcb.reply_thread = Some(receiver_idx);
                         });
+                        // C2-D3 (feature `pi-inheritance`): the caller now
+                        // reply-waits on the receiver — publish the donation.
+                        #[cfg(feature = "pi-inheritance")]
+                        scheduler::pi_note_reply_wait(sender_idx, receiver_idx);
                     } else {
                         scheduler::unblock_thread(sender_idx);
                     }
@@ -548,6 +552,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
                             tcb.reply_thread = Some(resumed_idx);
                         });
+                        // C2-D3 (feature `pi-inheritance`): the caller now
+                        // reply-waits on the receiver — publish the donation.
+                        #[cfg(feature = "pi-inheritance")]
+                        scheduler::pi_note_reply_wait(pending.sender_idx, resumed_idx);
                     } else {
                         scheduler::unblock_thread(pending.sender_idx);
                     }
@@ -2708,6 +2716,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // only the receiver's — a slowpath REPLY_RECV's T4c.3
                         // revalidation could never validate this caller.
                         scheduler::with_tcb_mut(sender_idx, |tcb| tcb.reply_thread = Some(rx_idx));
+                        // C2-D3 (feature `pi-inheritance`): the caller now
+                        // reply-waits on the receiver — publish the donation.
+                        #[cfg(feature = "pi-inheritance")]
+                        scheduler::pi_note_reply_wait(sender_idx, rx_idx);
                         arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                         unsafe { core::ptr::read_volatile(&frame.rax) }
                     } else if rx_frame.rax == SYS_REPLY_RECV {
@@ -2808,6 +2820,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 // PLAN-PHASE10 10.1 (review-by-boot): pair the
                                 // caller-side reply link (fastpath parity).
                                 scheduler::with_tcb_mut(sender_idx, |tcb| tcb.reply_thread = Some(rx_idx));
+                                // C2-D3 (feature `pi-inheritance`): the caller
+                                // now reply-waits on the receiver — publish
+                                // the donation.
+                                #[cfg(feature = "pi-inheritance")]
+                                scheduler::pi_note_reply_wait(sender_idx, rx_idx);
                                 arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                                 unsafe { core::ptr::read_volatile(&frame.rax) }
                             }
@@ -3285,6 +3302,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     scheduler::with_tcb_mut(next_idx, |tcb| {
                                         tcb.state = ThreadState::BlockedOnReceive
                                     });
+                                    // C2-D3 (feature `pi-inheritance`): the
+                                    // chained client now reply-waits on the
+                                    // server — publish the donation. (Note:
+                                    // this arm predates the 10.1 caller-side
+                                    // pairing; the donation edge is recorded
+                                    // explicitly and does not depend on it.)
+                                    #[cfg(feature = "pi-inheritance")]
+                                    scheduler::pi_note_reply_wait(next_idx, server_idx);
                                 } else {
                                     scheduler::unblock_thread(next_idx);
                                 }
@@ -3354,6 +3379,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
                                     tcb.reply_thread = Some(server_idx);
                                 });
+                                // C2-D3 (feature `pi-inheritance`): the
+                                // caller now reply-waits on the server —
+                                // publish the donation.
+                                #[cfg(feature = "pi-inheritance")]
+                                scheduler::pi_note_reply_wait(sender_idx, server_idx);
                             } else {
                                 scheduler::unblock_thread(sender_idx);
                             }
@@ -3389,6 +3419,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
                                         tcb.state = ThreadState::BlockedOnReceive
                                     });
+                                    // C2-D3 (feature `pi-inheritance`): the
+                                    // pending client now reply-waits on the
+                                    // receiver — publish the donation.
+                                    #[cfg(feature = "pi-inheritance")]
+                                    scheduler::pi_note_reply_wait(
+                                        pending.sender_idx,
+                                        resumed_idx,
+                                    );
                                 } else {
                                     scheduler::unblock_thread(pending.sender_idx);
                                 }
@@ -3483,6 +3521,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
                                 tcb.reply_thread = Some(server_idx);
                             });
+                            // C2-D3 (feature `pi-inheritance`): the caller
+                            // now reply-waits on the server — publish the
+                            // donation.
+                            #[cfg(feature = "pi-inheritance")]
+                            scheduler::pi_note_reply_wait(sender_idx, server_idx);
                         } else {
                             scheduler::unblock_thread(sender_idx);
                         }
@@ -3543,6 +3586,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
                                     tcb.reply_thread = Some(resumed_idx);
                                 });
+                                // C2-D3 (feature `pi-inheritance`): the
+                                // pending client now reply-waits on the
+                                // receiver — publish the donation.
+                                #[cfg(feature = "pi-inheritance")]
+                                scheduler::pi_note_reply_wait(
+                                    pending.sender_idx,
+                                    resumed_idx,
+                                );
                             } else {
                                 scheduler::unblock_thread(pending.sender_idx);
                             }

@@ -269,6 +269,30 @@ pub struct Tcb {
     /// Thread index of a client thread blocked on SYS_CALL expecting a reply from this server thread.
     pub reply_thread: Option<usize>,
 
+    /// C2 priority inheritance (PLAN-PHASE11 11.1, feature `pi-inheritance`).
+    /// Effective priority: `max(priority, donated)` — the base `priority`
+    /// field is NEVER mutated by PI (D1). Consulted only by ready-queue
+    /// placement; never exposed through the ABI.
+    #[cfg(feature = "pi-inheritance")]
+    pub effective_priority: u8,
+    /// C2/D2: the single donation record held on this thread as a
+    /// RECIPIENT — `(donor_idx, donor_effective)`. At most one active
+    /// donor; strictly-higher offers displace, equals keep the incumbent.
+    #[cfg(feature = "pi-inheritance")]
+    pub donated_by: Option<(usize, u8)>,
+    /// C2/D3: this thread's recorded donation edge as a DONOR — the thread
+    /// index its donation currently targets (reply server or endpoint
+    /// counterpart), or `None` while not waiting on a donatable peer.
+    #[cfg(feature = "pi-inheritance")]
+    pub pi_donated_to: Option<usize>,
+    /// C2/D4: the ready-queue level this thread was last inserted at. PI can
+    /// raise `effective_priority` while a thread sits queued (bounded
+    /// staleness — queue locks are not taken inside donation critical
+    /// sections), so removal must consult the recorded index, not the
+    /// current effective priority.
+    #[cfg(feature = "pi-inheritance")]
+    pub ready_pri: u8,
+
     /// Intrusive queue pointers.
     pub prev_ready: Option<usize>,
     pub next_ready: Option<usize>,
@@ -390,6 +414,14 @@ impl Tcb {
             allowed_io_ranges: [(0, 0); 4],
             syscall_frame: 0,
             reply_thread: None,
+            #[cfg(feature = "pi-inheritance")]
+            effective_priority: 128,
+            #[cfg(feature = "pi-inheritance")]
+            donated_by: None,
+            #[cfg(feature = "pi-inheritance")]
+            pi_donated_to: None,
+            #[cfg(feature = "pi-inheritance")]
+            ready_pri: 0,
             prev_ready: None,
             next_ready: None,
             prev_blocked: None,

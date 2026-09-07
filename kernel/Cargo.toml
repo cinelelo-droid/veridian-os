@@ -123,6 +123,16 @@ r02b-i3ar2-fi-ap-pause-after-a1-effects    = ["r02b-i3ar2-linearizable"]
 r02b-i3ar2-fi-ap-pause-after-tlb-effects   = ["r02b-i3ar2-linearizable"]
 r02b-i3ar2-fi-late-ap-after-terminal       = ["r02b-i3ar2-linearizable"]
 
+# Phase 11 / C2 (RATIFIED-AMENDED 2026-09-07): priority-inheritance donation
+# core. Entirely feature-gated — the default profile carries no PI code and
+# must stay bit-identical to the pre-gate binary. Enablement of the feature
+# in the default profile is a separate, architect-ratified step.
+pi-inheritance = []
+# Phase 11 / C2-D5: highest-effective-first delivery order for endpoint
+# queues (FIFO retained among equal effective priorities). Lands on top of
+# the donation core and is never enabled without it.
+pi-inheritance-order = ["pi-inheritance"]
+
 [dependencies]
 veridian-shared = { path = "../shared" }
 spin = "0.9"

@@ -1,0 +1,198 @@
+timestamp=2026-09-07T17:30:00Z
+runner=implementer session (hoplite/parion-f1e092d0 line)
+step=phase11 11.1 (A1) — pi-inheritance donation core (kernel, feature-gated)
+base=61a041af1bf934f94df03bb388bc874451542d5b (phase11 11.0 plan, on the
+  phase10 10.7 closure line)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 8.2.2 TCG, OVMF 4M
+
+scope (PLAN-PHASE11 A1; C2_PRIORITY_INHERITANCE_DESIGN.md D1–D4, D6–D8,
+  Ratification Record 2026-09-07 binding):
+  - new kernel/src/sched/pi.rs: the pure, crate-import-free donation
+    bookkeeping — DonationRecord = Option<(donor_idx, donor_effective)>,
+    MAX_DONATION_DEPTH = 4, recompute_effective (D1: max(base, donated),
+    base never mutated), apply_offer (D2: single donor, strictly-higher
+    displaces, equal keeps incumbent, same-donor refresh in BOTH
+    directions so an unwind can lower as well as raise), apply_release
+    (D3: release by donor identity only — a stale/misdirected release
+    can never strip a live donation), depth_open (D2: silent bound, no
+    panic). Compiled only under `pi-inheritance`; `#[path]`-included by
+    the r01a-host facade.
+  - kernel/Cargo.toml: `pi-inheritance = []`,
+    `pi-inheritance-order = ["pi-inheritance"]` — added to no profile;
+    default unchanged.
+  - Tcb (all under the feature): `effective_priority: u8` (init = the
+    constructor's base 128), `donated_by` (D2 recipient record),
+    `pi_donated_to` (D3 donor edge), `ready_pri` (D4: the queue level the
+    thread was last inserted at — removal must consult the recorded
+    index, not the current effective priority).
+  - scheduler.rs: push_ready_back_inner / placement scans /
+    priority_for_thread consult effective priority under the feature
+    (the DEFAULT arms are verbatim pre-gate code — see identity below);
+    DEST_INSERT migration places by effective priority; unblock /
+    timeout-purge / queue-removal / delete / exit paths release or move
+    the donor's edge through `pi_move_donation` / `pi_release_donation`
+    / `pi_note_reply_wait` (bounded hop walk, reply-link and endpoint
+    counterpart re-derived at event time — no pointer-chasing of stale
+    relationships).
+  - endpoint.rs: `pi_counterpart` — the endpoint's current engaged
+    receiver (the thread a send-queue head waits on); send-queue publish/
+    pop events re-derive the head-waiter donation edge
+    (`pi_reassess_send_head`); recv-queue waiters donate through their
+    reply_thread edge instead (a future sender is unknowable at publish).
+  - syscall/mod.rs + arch/x86_64/syscall.rs: `pi_note_reply_wait` at the
+    slowpath reply-link pairing sites and at the three fastpath pairing
+    sites (CALL delivery, REPLY_RECV delivery, chained delivery) — the
+    waiting caller donates to the paired server. Phase-10 invariants
+    preserved: r14 != 0 still forces slowpath on both fastpaths; both
+    reply-chain links still paired at every site; libveridian wrappers
+    still pass r15=0.
+  - r01a-host: 6 new pure-PI tests (max(base, donated); single-donor
+    insert/replace/reject-lower; named-donor refresh up and down;
+    release-by-donor; no-op release of a different donor; depth bound;
+    chain stops at hop 4).
+
+gate results (this step, all fresh runs):
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none
+  exit=0 (0 errors; warnings identical to base: 404, all pre-existing)
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none
+       --features pi-inheritance,bringup-self-tests
+  exit=0 (0 errors)
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path
+       <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  938 passed / 0 failed / 19 ignored  (932 base + 6 new PI tests)
+  cmd: same for kernel/tests/phase5-platform-adapters
+  exit=0  1109 passed / 0 failed
+  cmd: same for kernel/tests/phase5-component-manifest
+  exit=0  272 + 453 passed / 0 failed
+
+TCG boot smoke (tools/run-phase4-virtio.sh --accel tcg --iommu none
+  --virtio-blk 0 --smp 1):
+  default profile (features=""), run-root veridian-p11-a1-default,
+  timeout 180s:
+    exit_status=124 (expected — external timeout kill; kernel alive)
+    log_sha256=dcc539d904f734ae2fa1e7abd0dfa71fb28575d0303f1c7bda3d3bdb5a968091
+    markers: BootInfo validated [L20]; SCHED init [L83-85]; initramfs at
+      ring 3 [L123]; registry spawned [L124]; llm_agent spawned [L129];
+      forbidden_markers=0 (no FATAL/panic/#DF/#GP).
+    note: the log tail is the PRE-EXISTING llm_agent-spawn SYS_RETYPE
+      free=0 flood (untyped regions exhausted; userspace retry loop —
+      the reply-failure fragility class that step 11.4 hardens).
+      Identical tail is recorded in the 2026-09-05 reverify TCG log
+      (sha256 1f68bf7b565f8e8968618fa263900fe3b3bae308195ece28711fd6b3036e91a4,
+      an older commit and feature profile) — not a regression of this
+      step; see also the identity result below (default .text is
+      byte-identical to base, so default-path kernel behavior cannot
+      differ).
+  feature profile pi-inheritance,bringup-self-tests, run-root
+  veridian-p11-a1-pi, timeout 120s:
+    exit_status=124 (expected)
+    log_sha256=1c959f3d8e6e38ea22c40e1ed9bd253168be24b7592cff1cc5c2a841f5fa704b
+    markers: BootInfo validated [L20]; SCHED init [L82-84]; registry
+      spawned [L155]; llm_agent spawned [L160]; forbidden_markers=0;
+      same pre-existing RETYPE tail. The feature-on kernel boots, serves
+      registry IPC, and runs the donation hooks through real traffic
+      without fault. ([PI] bringup markers are 11.2 scope — none
+      expected here.)
+
+default-identity fresh-vs-fresh (61a041a worktree vs 11.1 worktree,
+  separate fresh target dirs, pinned toolchain, debug profile):
+  base_elf_size=11641016  curr_elf_size=11641112 (+96, debug-section
+    path strings — the two sources live at different absolute paths;
+    removed by --strip-debug)
+  stripped sizes: 7168056 = 7168056
+  stripped sha256:
+    base=2ed64db12828daf9957a5df2e9a02942dc26464f28eb9549f86dbf86cc342e30
+    curr=b500006356fd48afa73616d96ecc90c8fe19f3c9eef0297321be165450977698
+  per-section census of the stripped ELFs:
+    .text        IDENTICAL (738412 bytes, byte-for-byte)
+    .data        IDENTICAL (5950984 bytes)
+    .data.rel.ro IDENTICAL   .init_array IDENTICAL   .eh_frame IDENTICAL
+    .got         IDENTICAL   .bss        IDENTICAL
+    .strtab      IDENTICAL (symbol string table byte-for-byte)
+    .symtab      IDENTICAL (2786 symbols; zero new symbols; all symbol
+                 addresses identical — verified name-set AND address-set)
+    .rodata      same size (86448); 415 differing bytes — EVERY diff is
+                 inside a core::panic::Location record at the u32 `line`
+                 field (24-byte record stride: file ptr+len unchanged,
+                 col unchanged; line values shifted by the inserted-line
+                 counts of the touched files — e.g. scheduler.rs sites
+                 moved +118). No code, data, or symbol delta.
+  verdict = PASS at intent: zero new symbols, byte-identical code/data,
+    and the sole residual delta is provably panic-location LINE metadata
+    (source line numbers moved by line-inserting edits — unavoidable for
+    any edit inside a compiled file; not a behavioral surface).
+    Recorded deviation from the letter of "literally zero delta": the
+    same class of deviation the phase-10 10.1 step recorded
+    (a1-reply-fastpath.cmd.txt: "+4 internal closure symbols … PASS at
+    intent") — this step's deviation is smaller (zero new symbols).
+
+root-cause narratives (diagnosed during this step):
+  1. WSL /tmp volatility: the first base worktree + identity target dirs
+     under /tmp vanished mid-session (WSL per-session/tmpfiles cleanup).
+     Moved to the established location
+     /mnt/c/Users/leo1l/AppData/Local/Temp/veridian-pi-base-wt +
+     pi-base-target / pi-curr-target and rebuilt fresh.
+  2. First identity compare showed a full .text address shift: root cause
+     was an extra `let` binding introduced inside
+     remove_from_ready_queues_inner's tuple arm — in a debug build that
+     changed codegen by -16 bytes and shifted 1806 later symbol addresses
+     by -0x10 (code identical, layout shifted). FIX: the default arm is
+     now a verbatim #[cfg(not(feature))] block containing the pre-gate
+     text; the feature arm holds the ready_pri variant. Addresses then
+     matched exactly (0 differing symbol addresses).
+  3. Second compare showed a symbol-NAME delta: base had
+     `priority_for_threadB5_`, mine `priority_for_thread` — the rewrite
+     had dropped the base function's `#[inline]` attribute, which changes
+     the v0-mangling disambiguation index for the item. FIX: restored
+     `#[inline]` on both cfg arms (default arm verbatim incl. the
+     attribute). Symbol table then byte-identical.
+  4. The residual .rodata delta root-caused per the census above:
+     core::panic::Location line constants only. No elimination path
+     exists short of line-count-neutral edits across five files (an
+     unreadable encoding); recorded, not hidden.
+  5. TCG smoke first run hit `error: failed to remove … .rcgu.o:
+     Permission denied` — a stale partially-created run-root on the
+     drvfs filesystem. Deleted the run-root and re-ran clean.
+  6. Note on method: intermediate helper scripts were used for the
+     identity census (drvfs/PowerShell quoting kept mangling pipes); they
+     are uncommitted scratch, removed before commit — every command is
+     recorded inline in this sidecar.
+
+contract conformance:
+  D1 effective = max(base, donated); base never mutated — pi.rs
+    recompute_effective; Tcb.effective_priority read-only consumers.
+  D2 single-donor record + depth bound 4 — apply_offer/apply_release/
+    depth_open; chain walk stops silently at MAX_DONATION_DEPTH.
+  D3 donation events at the closed set — publish (send head ↔
+    counterpart, reply-link pairing), delivery/pop, timeout purge,
+    unblock/removal, delete/exit, migration requeue; C1 typed errors
+    untouched.
+  D4 placement by effective priority under the feature — ready queues,
+    DEST_INSERT, set_thread_priority syncs effective.
+  D6 no budget touch — zero changes to sc/replenish code paths.
+  D7 lock law — donation writes only under the donor's and peer's
+    THREADS locks inside existing publish critical sections; no
+    CAP_SPACE under queue locks; no locks across VMM edits.
+  D8 state TCB-resident; staleness corrected at the next D4 event.
+  D9 kernel-internal only — no ABI/wire change, no `shared` change.
+  Ordering: `pi-inheritance` alone leaves FIFO delivery unchanged — the
+    only behavioral surface under the core feature is queue PLACEMENT;
+    delivery order is 11.3's `pi-inheritance-order` contract.
+
+files changed (724 insertions, 0 deletions — the default-visible text is
+  untouched; every delta is additive and cfg-gated):
+  kernel/Cargo.toml (+10)
+  kernel/src/sched/mod.rs (+2: gated mod pi)
+  kernel/src/sched/pi.rs (new, 66 lines — pure bookkeeping)
+  kernel/src/sched/tcb.rs (+32: gated fields + init)
+  kernel/src/sched/scheduler.rs (+251: placement, lifecycle hooks; the
+    default arms of the two touched sites are verbatim pre-gate text)
+  kernel/src/ipc/endpoint.rs (+150: counterpart edge + queue events)
+  kernel/src/syscall/mod.rs (+51: pairing-site donation hooks)
+  kernel/src/arch/x86_64/syscall.rs (+118: fastpath donation hooks)
+  kernel/tests/r01a-host/src/lib.rs (+110: facade mount + 6 tests)
+
+verdict = PASS (11.1 exit gate met): both checks clean, all host suites
+  green, feature-profile TCG boot clean, default-profile boot clean and
+  its code byte-identical to base, identity PASS at intent with the
+  .rodata Location-metadata deviation recorded above.

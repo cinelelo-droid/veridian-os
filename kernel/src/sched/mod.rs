@@ -8,6 +8,8 @@
 //! - [`sc`] — Scheduling Context (budget/period)
 //! - [`scheduler`] — Priority-based preemptive scheduler
 
+#[cfg(feature = "pi-inheritance")]
+pub mod pi;
 pub mod placement;
 pub mod sc;
 pub mod scheduler;
