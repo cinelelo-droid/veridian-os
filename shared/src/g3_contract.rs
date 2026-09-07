@@ -29,9 +29,22 @@ pub const OFF_USED: u64 = 0x180; // flags(2)+idx(2)+elem{ id(4), len(4) }[8]
 pub const USED_RING_BYTES: u64 = 4 + (DESC_COUNT * 8);
 pub const OFF_REQ_HDR: u64 = 0x200; // req_type(4)+reserved(4)+sector(8) = 16 B
 pub const REQ_HDR_BYTES: u64 = 16;
-pub const OFF_DATA: u64 = 0x300; // 512 B data buffer (device-written on read)
+pub const OFF_DATA: u64 = 0x300; // data buffer (device-written on read)
+/// Single-sector data length — the G3-CANON roundtrip and the resting
+/// descriptor shape.
 pub const DATA_LEN: u64 = 512;
-pub const OFF_STATUS: u64 = 0x500; // 1 B status written back by device
+/// ADR-0009 (PLAN-PHASE10 10.4, D3 multi-sector streaming): the data
+/// region grows to a bounded 4-sector buffer — one request covers a range
+/// of `count` sectors (spec §2.4: the byte count implies the sector
+/// range); `count` is fail-closed at 4 by driver and transport alike.
+/// This is a D3 wire change on the driver↔device layout only (the kernel
+/// consumes `G3_DMA_VADDR_BASE`/`G3_DMA_WINDOW_LEN`, unchanged).
+pub const DATA_LEN_MAX: u64 = 4 * DATA_LEN;
+/// Maximum sectors per streaming request (ADR-0009 §1).
+pub const D3_MAX_SECTORS: u64 = DATA_LEN_MAX / DATA_LEN;
+/// Status byte follows the FULL data region (moved from 0x500 by
+/// ADR-0009; single-sector requests still report here).
+pub const OFF_STATUS: u64 = OFF_DATA + DATA_LEN_MAX; // 0xB00
 pub const STATUS_LEN: u64 = 1;
 
 /// VirtIO block opcodes/status.
@@ -77,7 +90,9 @@ mod tests {
     fn window_layout_fits_in_one_page() {
         assert!(OFF_STATUS + STATUS_LEN <= G3_DMA_WINDOW_LEN);
         assert!(OFF_USED + USED_RING_BYTES <= OFF_REQ_HDR);
-        assert!(OFF_DATA + DATA_LEN <= OFF_STATUS);
+        // ADR-0009: the status byte directly follows the full 4-sector data region.
+        assert_eq!(OFF_STATUS, OFF_DATA + DATA_LEN_MAX);
+        assert_eq!(D3_MAX_SECTORS, 4);
         assert_eq!(EXPECTED_SECTOR_FIRST_16.len(), 16);
     }
 

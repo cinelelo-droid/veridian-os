@@ -197,7 +197,38 @@ Exit gate: final check set + full host suites + default TCG smoke; evidence side
          fail-visible. (vii) Runtime markers HOST-GATED pre-declared (the
          D1/D2 VT-d disposition); host suites + identity are the sandbox
          gates. THREAT_MODEL gains the D3 known-open row.
-10.5  C2  D3a multi-sector streaming (transport + driver + host suites)
+10.5  C2  D3a multi-sector streaming (transport + driver + host suites) ← DONE 2026-09-07
+         Implementation landed exactly per ADR-0009 §1–§3: the
+         policy-noted g3 wire change (DATA_LEN_MAX=2048, OFF_STATUS →
+         0xB00, D3_MAX_SECTORS=4; the kernel consumes only the unchanged
+         VADDR_BASE/WINDOW_LEN); the transport's two generics became
+         sector-RANGE closures with send_read batching (≤4 sectors per
+         accessor call) and send_write taking the RMW path ONLY at span
+         boundaries (splice_write_boundary) with full interiors written
+         directly — an aligned whole-sector write is now direct, the
+         recorded ADR-0009 §2 contract change; the driver grew
+         read_sectors/write_sectors (ONE virtio-blk request per range,
+         per-request data-desc length, used-len count*512+1 on reads and
+         {1, count*512+1} on writes, per-request status, fail-closed
+         InvalidRange at count 0/>4/length-mismatch) with read_sector
+         kept as the single-sector wrapper (the G3-CANON and superblock
+         paths unchanged) and a read_ops counter for the evidence. The
+         dead write_sector wrapper was removed. Gates GREEN: VFS suite
+         1186/0 (1182 existing with ZERO fallout + 4 new streaming tests:
+         one-call 1.5-sector read, 4+4+2 bounded batching, boundary-RMW
+         with exact call sequences and neighbor preservation, aligned
+         full-sector direct write); shared 2/0 (the new layout asserts);
+         driver builds release ×{default, storage-d1} 0 errors; kernel
+         check 0 errors (NO kernel source change); r01a 932/0/19;
+         platform 1109/0; component 272+453/0; default TCG smoke PASS
+         (registry alive at kill, 4201 lookups, zero forbidden; serial
+         sha d5d9403e…); identity 2786/2786 name_diff=0 (kernel ELF
+         byte-delta = cross-directory debug noise only). RUNTIME MARKER
+         HOST-GATED pre-declared (the D1/D2 VT-d disposition,
+         control-proven pre-existing in 9.4; no waiver, no sandbox
+         substitute): `[D3] multisector stream: PASS bytes=768 ops=1`
+         verifies owner-side — the command recorded in the sidecar.
+         Evidence: kernel/logs/solo-integration/c2-d3a-multisector-streaming.cmd.txt.
 10.6  C3  D3b separate VFS server (payload + IPC wiring + boot scenario)
 10.7  D1  closure: threat-model refresh, final gates, closing report
 ```

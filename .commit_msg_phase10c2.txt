@@ -1,0 +1,3 @@
+phase10 10.5 (C2) exec: D3a multi-sector streaming per ADR-0009 — g3 wire change (DATA_LEN_MAX=2048, OFF_STATUS 0xB00), range-closure transport (batched reads, boundary-only RMW), one-request-per-range driver; VFS suite 1186/0; runtime marker host-gated pre-declared
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

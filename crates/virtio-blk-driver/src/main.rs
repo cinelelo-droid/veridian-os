@@ -45,7 +45,7 @@ struct DmaWindow {
     reserved: u32,
     sector: u64,
     _pad_d: [u8; (g3::OFF_DATA - g3::OFF_REQ_HDR - 16) as usize],
-    data: [u8; 512],
+    data: [u8; g3::DATA_LEN_MAX as usize],
     status: [u8; 1],
 }
 
@@ -98,7 +98,7 @@ static mut WINDOW: DmaWindow = DmaWindow {
     reserved: 0,
     sector: 0,
     _pad_d: [0; (g3::OFF_DATA - g3::OFF_REQ_HDR - 16) as usize],
-    data: [0; 512],
+    data: [0; g3::DATA_LEN_MAX as usize],
     status: [0xFF],
 };
 
@@ -129,6 +129,9 @@ enum DriverError {
     PollTimeout,
     BadUsedGeometry,
     BlockStatus,
+    /// ADR-0009: a streaming request outside `1..=g3::D3_MAX_SECTORS`
+    /// sectors, or a buffer whose length disagrees with the count.
+    InvalidRange,
 }
 
 /// Single-threaded queue-0 driver. The raw window pointer is never promoted to
@@ -139,6 +142,9 @@ struct VirtioBlkDriver {
     dma_iova: u64,
     avail_idx: u16,
     used_idx: u16,
+    /// Completed streaming reads (the D3 evidence counts the transport's
+    /// device requests per operation).
+    read_ops: u64,
 }
 
 impl VirtioBlkDriver {
@@ -176,6 +182,7 @@ impl VirtioBlkDriver {
             dma_iova,
             avail_idx: 0,
             used_idx: 0,
+            read_ops: 0,
         };
         unsafe {
             // Descriptor chain: header(dev-reads) -> data(dev-writes) -> status.
@@ -241,14 +248,33 @@ impl VirtioBlkDriver {
         unsafe { core::ptr::read_volatile(self.window.add(offset as usize).cast::<T>()) }
     }
 
-    /// Submit one real virtio-blk READ using the reusable three-descriptor chain.
-    fn read_sector(&mut self, sector: u64, output: &mut [u8; 512]) -> Result<(), DriverError> {
+    /// ADR-0009 §1/§3: a streaming request must cover 1..=D3_MAX_SECTORS
+    /// sectors with a buffer of exactly `count * 512` bytes — fail-closed.
+    fn check_range(count: u64, buf_len: usize) -> Result<(), DriverError> {
+        if count == 0
+            || count > g3::D3_MAX_SECTORS
+            || buf_len != count as usize * g3::DATA_LEN as usize
+        {
+            return Err(DriverError::InvalidRange);
+        }
+        Ok(())
+    }
+
+    /// Submit one real virtio-blk READ covering `count` sectors (one request;
+    /// the data descriptor's length carries the byte count, per spec §2.4).
+    fn read_sectors(&mut self, sector: u64, count: u64, output: &mut [u8]) -> Result<(), DriverError> {
+        Self::check_range(count, output.len())?;
+        let data_desc = g3::OFF_DESC + core::mem::size_of::<SplitDesc>() as u64;
         unsafe {
             // Request header: type=0 READ, reserved=0, followed by the sector.
             self.write::<u32>(g3::OFF_REQ_HDR, g3::VIRTIO_BLK_T_IN);
             self.write::<u32>(g3::OFF_REQ_HDR + 4, 0);
             self.write::<u64>(g3::OFF_REQ_HDR + 8, sector);
             self.write::<u8>(g3::OFF_STATUS, 0xff);
+            // Per-request data length: count * 512 (device-written).
+            let mut desc = self.read::<SplitDesc>(data_desc);
+            desc.len = (count * g3::DATA_LEN) as u32;
+            self.write(data_desc, desc);
 
             // Publish the chain at a monotonically increasing avail index.
             let avail_slot = u64::from(self.avail_idx % g3::G3_QUEUE_SIZE);
@@ -281,7 +307,7 @@ impl VirtioBlkDriver {
             let used_slot = u64::from(self.used_idx % g3::G3_QUEUE_SIZE);
             let elem = self.read::<UsedElem>(g3::OFF_USED + 4 + used_slot * 8);
             if elem.id != u32::from(g3::CHAIN_HEAD)
-                || elem.len != (g3::DATA_LEN + g3::STATUS_LEN) as u32
+                || elem.len != (count * g3::DATA_LEN + g3::STATUS_LEN) as u32
             {
                 return Err(DriverError::BadUsedGeometry);
             }
@@ -293,7 +319,16 @@ impl VirtioBlkDriver {
             }
         }
         self.used_idx = expected_used;
+        // The completion is observed — restore the data descriptor to the
+        // single-sector READ (device-writable) shape, the chain's resting state.
+        unsafe { self.restore_data_desc_write(data_desc) };
+        self.read_ops += 1;
         Ok(())
+    }
+
+    /// Single-sector read (the G3-CANON roundtrip and the D1 superblock path).
+    fn read_sector(&mut self, sector: u64, output: &mut [u8; 512]) -> Result<(), DriverError> {
+        self.read_sectors(sector, 1, output)
     }
 
     /// ADR-0008 (PLAN-PHASE9 9.4): submit one real virtio-blk WRITE. The
@@ -305,11 +340,26 @@ impl VirtioBlkDriver {
     /// device-model-specific (the spec counts device-written bytes: status
     /// only = 1; QEMU reports the full 513) — exactly one of the two is
     /// accepted, anything else rejects.
-    fn write_sector(&mut self, sector: u64, input: &[u8; 512]) -> Result<(), DriverError> {
+    /// ADR-0009 §3: submit one real virtio-blk WRITE covering `count` whole
+    /// sectors (`input.len() == count * 512`). The data descriptor's
+    /// F_WRITE bit is cleared for the request (the device READS the
+    /// payload) with its length set to the range's byte count, and both are
+    /// restored after completion, so the shared three-descriptor chain
+    /// serves both directions and every range size. The payload is copied
+    /// into the DMA window before submission; per-request device status is
+    /// verified. Used-element geometry on a WRITE is device-model-specific
+    /// (the spec counts device-written bytes: status only = 1; QEMU reports
+    /// the full `count * 512 + 1`) — exactly one of the two is accepted.
+    fn write_sectors(&mut self, sector: u64, input: &[u8]) -> Result<(), DriverError> {
+        Self::check_range(
+            input.len() as u64 / g3::DATA_LEN,
+            input.len(),
+        )?;
         let data_desc = g3::OFF_DESC + core::mem::size_of::<SplitDesc>() as u64;
         unsafe {
             let mut desc = self.read::<SplitDesc>(data_desc);
             desc.flags = VRING_DESC_F_NEXT; // no F_WRITE: device reads
+            desc.len = input.len() as u32;
             self.write(data_desc, desc);
 
             // Request header: type=1 WRITE, reserved=0, followed by the sector.
@@ -353,9 +403,10 @@ impl VirtioBlkDriver {
         unsafe {
             let used_slot = u64::from(self.used_idx % g3::G3_QUEUE_SIZE);
             let elem = self.read::<UsedElem>(g3::OFF_USED + 4 + used_slot * 8);
+            let payload = input.len() as u32;
             if elem.id != u32::from(g3::CHAIN_HEAD)
                 || (elem.len != g3::STATUS_LEN as u32
-                    && elem.len != (g3::DATA_LEN + g3::STATUS_LEN) as u32)
+                    && elem.len != (payload + g3::STATUS_LEN as u32))
             {
                 return Err(DriverError::BadUsedGeometry);
             }
@@ -409,6 +460,9 @@ fn default_driver_error(error: DriverError) -> ! {
         DriverError::PollTimeout | DriverError::BadUsedGeometry | DriverError::BlockStatus => {
             fail_and_park("[PHASE4] ring-3 roundtrip local verification FAILED\n")
         }
+        DriverError::InvalidRange => {
+            fail_and_park("[PHASE4] streaming range rejected\n")
+        }
     }
 }
 
@@ -425,6 +479,7 @@ fn d1_fail(error: DriverError) -> ! {
         DriverError::PollTimeout => fail_and_park("[D1] FAIL reason=completion-timeout\n"),
         DriverError::BadUsedGeometry => fail_and_park("[D1] FAIL reason=used-geometry\n"),
         DriverError::BlockStatus => fail_and_park("[D1] FAIL reason=block-status\n"),
+        DriverError::InvalidRange => fail_and_park("[D3] FAIL reason=invalid-stream-range\n"),
     }
 }
 
@@ -501,21 +556,42 @@ fn run(mut driver: VirtioBlkDriver) -> ! {
     }
     print("[D1] superblock magic VRD1FS\n");
 
-    // ADR-0008 (PLAN-PHASE9 9.4): both sector accessors share the single
-    // driver instance — the reader submits type-0 (READ) requests, the
-    // writer type-1 (WRITE) through the same T6-validated R|W window.
+    // ADR-0009 §7 (D3a evidence): locate `multisector.bin` by name in the
+    // fixed directory (ADR-0006 layout: entries of 80 bytes from offset 16 —
+    // name[64], lba_start u64, byte_len u64; the deterministic image places
+    // the 1.5-sector file there).
+    let entry_count = u32::from_le_bytes(superblock[8..12].try_into().unwrap()) as usize;
+    let mut multi_lba = 0u64;
+    let mut multi_len = 0u64;
+    for index in 0..entry_count {
+        let base = 16 + index * 80;
+        let name = &superblock[base..base + 64];
+        let name_len = name.iter().position(|&byte| byte == 0).unwrap_or(64);
+        if &name[..name_len] == b"multisector.bin" {
+            multi_lba = u64::from_le_bytes(superblock[base + 64..base + 72].try_into().unwrap());
+            multi_len = u64::from_le_bytes(superblock[base + 72..base + 80].try_into().unwrap());
+        }
+    }
+    if multi_lba == 0 || multi_len != 768 {
+        fail_and_park("[D3] FAIL reason=multisector-entry-unexpected\n");
+    }
+
+    // ADR-0009 §2 (PLAN-PHASE10 10.5): both accessors are sector-RANGE
+    // closures over the single driver instance — the reader submits one
+    // type-0 READ per range, the writer one type-1 WRITE through the same
+    // T6-validated R|W window.
     let driver = core::cell::RefCell::new(driver);
     let transport = match BlockVfsTransport::new(
-        |lba, sector| {
+        |lba, count, buf| {
             driver
                 .borrow_mut()
-                .read_sector(lba, sector)
+                .read_sectors(lba, count, buf)
                 .map_err(|_| VfsError::IoError)
         },
-        |lba, sector| {
+        |lba, data| {
             driver
                 .borrow_mut()
-                .write_sector(lba, sector)
+                .write_sectors(lba, data)
                 .map_err(|_| VfsError::IoError)
         },
     ) {
@@ -617,6 +693,52 @@ fn run(mut driver: VirtioBlkDriver) -> ! {
         fail_and_park("");
     }
     print("[D2] write+readback: PASS bytes equal\n");
+
+    // ── ADR-0009 (PLAN-PHASE10 10.5): multi-sector streaming — the 768-byte
+    // (1.5-sector) file reads through the transport as ONE device request;
+    // the per-sector path provides the byte truth.
+    let pre_ops = driver.borrow().read_ops;
+    let multi_path = b"multisector.bin";
+    let multi_fd = match client.open(
+        PathRef::new(multi_path.as_ptr() as u64, multi_path.len() as u32),
+        OpenFlags::READ,
+        FileMode::empty(),
+    ) {
+        Ok(fd) => fd,
+        Err(_) => fail_and_park("[D3] FAIL reason=vfs-open-multisector\n"),
+    };
+    let mut streamed = [0u8; 768];
+    let streamed_len = match client.read(
+        multi_fd,
+        BufferRef::new(streamed.as_mut_ptr() as u64, streamed.len() as u32),
+    ) {
+        Ok(bytes) => bytes as usize,
+        Err(_) => fail_and_park("[D3] FAIL reason=vfs-read-multisector\n"),
+    };
+    if client.close(multi_fd).is_err() {
+        fail_and_park("[D3] FAIL reason=vfs-close-multisector\n");
+    }
+    let stream_ops = driver.borrow().read_ops - pre_ops;
+
+    let mut truth_a = [0u8; 512];
+    let mut truth_b = [0u8; 512];
+    if let Err(error) = driver.borrow_mut().read_sector(multi_lba, &mut truth_a) {
+        d1_fail(error);
+    }
+    if let Err(error) = driver.borrow_mut().read_sector(multi_lba + 1, &mut truth_b) {
+        d1_fail(error);
+    }
+
+    if streamed_len == 768
+        && streamed[..512] == truth_a
+        && streamed[512..] == truth_b[..256]
+        && stream_ops == 1
+    {
+        print("[D3] multisector stream: PASS bytes=768 ops=1\n");
+    } else {
+        print("[D3] multisector stream: FAIL len!=768-or-bytes-or-ops\n");
+        fail_and_park("");
+    }
 
     loop {
         yield_now();
