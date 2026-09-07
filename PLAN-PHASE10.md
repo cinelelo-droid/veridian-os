@@ -112,7 +112,40 @@ Exit gate: final check set + full host suites + default TCG smoke; evidence side
          2786: +4 anonymous with_tcb_mut closure monomorphizations at the
          pairing sites — recorded deviation from the letter, none public).
          Evidence: kernel/logs/solo-integration/a1-reply-fastpath.cmd.txt.
-10.2  A2  ipc_copyout reply-side fixture (boot evidence for 10.1)
+10.2  A2  ipc_copyout reply-side fixture (boot evidence for 10.1) ← DONE 2026-09-07
+         The pinned component extends 2→3 threads, keeping the 9.2 arm
+         unchanged, and proves both 10.1 gates at boot: arm (a) — C2 (a
+         plain SYS_SEND child) sends the unmapped address during the
+         server's yield window; the arch CHAINED ARM pops it reply-blocked
+         with frame RSI = the unmapped word; the server's reply (with a
+         real receive out-ptr — gate (a)) finds a non-CALL out-ptr client —
+         gate (b) routes the reply to the slowpath, whose copyout fails, and
+         C2 wakes with the TYPED SYS_ERR_IPC_COPYOUT
+         (`[IC] reply-context copyout: PASS typed error observed`); arm
+         (b) — the server parks on a REPLY_RECV with R14 = a 0xDEAD-
+         initialized .data buffer; the parent's final CALL is delivered
+         through the 9.2-gated slowpath and the child verifies the FULL
+         RecvOutput in the buffer, not just the registers (`[IC] server
+         recv out-struct written: PASS`). New pin: ELF sha256 92f943eb…
+         (17744 bytes, release); the host twin regression
+         pinned_ipc_copyout_payload_resolves_end_to_end walks the new
+         committed artifacts. Review-by-boot found and fixed ONE further
+         kernel defect (the 9.2 #3 class on the send arm): the SYS_SEND
+         `SendResult::Blocked` wake returned
+         `pending_send_error.unwrap_or(0)`, discarding the frame-completed
+         reply result written to a chained reply-blocked sender (first
+         boot: `FAIL rc=0x0` with the kernel copyout-failure log present);
+         fixed by the sibling-arm pattern — pre-write the default wake
+         result (0 = delivered) into the frame before blocking, return
+         pending_send_error first, else read_volatile(&frame.rax); plain
+         deliveries and rejections unchanged. Gates GREEN: default +
+         component-profile checks 0 errors; r01a 932/0/19; platform
+         1109/0; component 272+453/0; fixture boot ALL markers, zero FAIL,
+         zero forbidden (serial sha b79ff73b…); default TCG smoke PASS
+         (registry alive at kill, 3544 lookups, zero forbidden; serial sha
+         65a33e29…); identity 2786/2786 name_diff=0 (+328 bytes, zero new
+         symbols). Evidence:
+         kernel/logs/solo-integration/a2-ipc-copyout-reply-fixture.cmd.txt.
 10.3  B1  C2 verdict: RATIFIED-AMENDED (docs; phase-11 contract)
 10.4  C1  ADR-0009 D3 design (design commit; STOP-and-report discipline)
 10.5  C2  D3a multi-sector streaming (transport + driver + host suites)

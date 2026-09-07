@@ -283,14 +283,24 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     0
                 }
                 SendResult::Blocked => {
+                    // PLAN-PHASE10 10.2 (review-by-boot, the 9.2 #3 class):
+                    // pre-write the default wake result (0 = delivered); a
+                    // later reply delivery to this queued sender (the arch
+                    // chained arm makes it reply-blocked) overwrites the
+                    // frame with the reply result — the wake must return
+                    // what the frame carries, never discard it.
+                    unsafe { core::ptr::write_volatile(&mut frame.rax, 0) };
                     arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                     let resumed_idx = match scheduler::current_thread_idx() {
                         Some(idx) => idx,
                         None => return u64::MAX,
                     };
-                    scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.pending_send_error.take())
+                    match scheduler::with_tcb_mut(resumed_idx, |tcb| tcb.pending_send_error.take())
                         .flatten()
-                        .unwrap_or(0)
+                    {
+                        Some(err) => err,
+                        None => unsafe { core::ptr::read_volatile(&frame.rax) },
+                    }
                 }
             }
         }
