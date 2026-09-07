@@ -248,7 +248,13 @@ suites + default TCG smoke; evidence sidecar for every step.
       BspOnly and r01c2 documented-blocked named as residual openings.
       Evidence:
       kernel/logs/solo-integration/11.5-c2-doc-closeouts.cmd.txt
-11.6  D1  closure
+11.6  D1  DONE — closure: threat-model refresh (Phase 11 verified
+      boundaries; C2 enablement recorded as pending the architect's
+      ratified step), final gate set all-green (3 profiles check, host
+      suites 938+1109+272+453+1186+2, default TCG smoke PASS with the
+      hardened registry verified), closing report with deviations and
+      host-gated opens re-recorded. Evidence:
+      kernel/logs/solo-integration/phase11-closure.cmd.txt
 ```
 
 Order rationale: A1/A2 land the ratified donation core first — it is the
