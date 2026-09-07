@@ -211,7 +211,15 @@ suites + default TCG smoke; evidence sidecar for every step.
       sole residual a 415-byte .rodata delta provably confined to
       panic::Location line constants — PASS at intent, deviation
       recorded. Evidence: kernel/logs/solo-integration/11.1-a1-pi-donation-core.cmd.txt
-11.2  A2  donation-core bringup self-test evidence (boot markers)
+11.2  A2  DONE — donation-core bringup self-tests
+      (kernel/src/sched/pi_selftest.rs, gated on
+      pi-inheritance+bringup-self-tests): all six [PI] markers PASS in
+      one TCG boot — donation established (real reply-wait publish),
+      removed on delivery (real endpoint pop), chain bound at hop 4,
+      timeout purge, exit purge, migration DEST_INSERT by effective
+      priority; feature-OFF control boot unchanged, zero forbidden
+      markers, identity unchanged from 11.1. Evidence:
+      kernel/logs/solo-integration/11.2-a2-pi-bringup-tests.cmd.txt
 11.3  B1  pi-inheritance-order delivery-order + ordering fixture
 11.4  C1  registry reply-failure hardening (userland)
 11.5  C2  F-E3-3/4/5 dispositions + R0.2B-I.3A-R2 close-out review (docs)

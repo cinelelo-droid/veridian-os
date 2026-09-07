@@ -1,0 +1,107 @@
+timestamp=2026-09-07T18:10:00Z
+runner=implementer session (hoplite/parion-f1e092d0 line)
+step=phase11 11.2 (A2) — donation-core bringup self-test evidence
+base=4d88172 (phase11 11.1 execution)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 8.2.2 TCG, OVMF 4M
+
+scope (PLAN-PHASE11 A2): deterministic bringup self-tests under
+  `pi-inheritance,bringup-self-tests` exercising real TCBs/endpoints the
+  R0.1C.2 way — real `alloc_slot` + `THREADS` entries and a real
+  `IpcEndpoint`, driven through the production `pub(crate)` donation
+  calls the syscall paths and endpoint queue ops issue. New module
+  kernel/src/sched/pi_selftest.rs, gated
+  `#[cfg(all(feature = "pi-inheritance", feature = "bringup-self-tests"))]`,
+  invoked from `sched::self_test` — zero default-profile content.
+
+sub-tests (each emits one [PI] serial marker):
+  (a) donation established — `pi_note_reply_wait(client, server)`, the
+      exact call the slowpath pairing sites and both arch fastpaths
+      issue: server.effective_priority == donor's effective, the
+      single-donor record names the client, the donor edge recorded.
+  (b) donation removed on delivery/wake — real endpoint sequence:
+      push_recv(server) → pop_recv (server becomes the engaged
+      counterpart) → push_send(client) (the send head donates to the
+      counterpart) → pop_send releases the donation in the same critical
+      path; peer record cleared, effective restored, donor edge cleared.
+  (c) bounded chain depth — six-thread chain; `pi_move_donation`
+      propagates four donation hops then depth_open(4) closes the walk:
+      hops 1..4 carry the donation, the hop-5 recipient untouched; no
+      panic.
+  (d) timeout purge — the timer_tick timeout-purge pair verbatim
+      (pi_release_donation then the endpoint-queue purge; here the real
+      per-endpoint remove_thread, the call remove_thread_from_ipc_queues
+      issues per endpoint — the test endpoint is not cap-space-
+      registered, so the cap-space walk itself is a no-op by
+      construction). Donor edge, peer record, and queue seat all clear;
+      the C1 typed-error surface is untouched.
+  (e) exit purge — delete_thread on a live donor: the dead-link release
+      clears the peer record and frees the slot.
+  (f) migration carries the donation — drives the same call the
+      DEST_INSERT site issues (push_ready_back_inner with the captured
+      base priority) against a donated thread on a scratch destination
+      queue: the insert resolves effective priority internally and
+      records ready_pri == effective; the donation record survives.
+
+gate results (this step, all fresh runs):
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none
+  exit=0 (0 errors; warnings unchanged)
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none
+       --features pi-inheritance,bringup-self-tests
+  exit=0 (0 errors)
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path
+       <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  938 passed / 0 failed / 19 ignored (unchanged — no host-visible
+       file touched this step)
+
+TCG boot smoke (tools/run-phase4-virtio.sh --accel tcg --iommu none
+  --virtio-blk 0 --smp 1):
+  feature profile pi-inheritance,bringup-self-tests, run-root
+  veridian-p11-a2-pib, timeout 150s:
+    exit_status=124 (expected — external timeout kill; kernel alive)
+    log_sha256=44bebffd5d54b6b8d8e3e1cc61d924f0d619bcd954288dea508dc94a0730f08f
+    marker output (line numbers in the serial log):
+      L105  [PI] donation established: PASS
+      L106  [PI] donation removed on delivery/wake: PASS
+      L107  [PI] bounded chain depth: PASS (stopped at hop 4)
+      L108  [PI] timeout purge: PASS
+      L109  [PI] exit purge: PASS
+      L110  [PI] migration effective-priority DEST_INSERT: PASS
+      L111  [PI] donation-core bringup self-tests complete
+      (context: the [PI] block lands inside the SCHED self-test section,
+       between the A055 marker and "[SCHED] All self-tests passed ✓";
+       [B011] usercopy recovery follows — the normal bringup flow.)
+    forbidden_markers=0 (no FATAL/panic/double-fault)
+  feature-OFF control (features="bringup-self-tests"), run-root
+  veridian-p11-a2-off, timeout 120s:
+    exit_status=124 (expected)
+    log_sha256=d0ed0281098114f380563191075c748116728d8da6c852d8628eb4c6d1b7407e
+    [PI] markers: ZERO (the module is compiled out) — the OFF boot is
+      unchanged; the pre-existing llm_agent RETYPE flood tail stands as
+      before (environmental, recorded in the 11.1 sidecar).
+
+default-identity re-check (same fresh-vs-fresh setup as 11.1; only
+  sched/mod.rs gained five cfg'd lines and pi_selftest.rs is cfg'd out):
+  stripped sha256: base=2ed64db1…342e30  curr=b5000063…977698
+    (unchanged from the 11.1 state — the 11.2 additions moved nothing)
+  symbols=IDENTICAL (name set AND addresses)
+  .text IDENTICAL   .data IDENTICAL   .got IDENTICAL
+  .rodata: the same 415-byte panic::Location line-metadata delta recorded
+    in the 11.1 sidecar — no new deviation introduced.
+
+root-cause narratives (diagnosed during this step):
+  1. run-root drvfs flake — `error: failed to remove …/syn/….rcgu.o:
+     Permission denied` on the first pi-profile smoke: a transient
+     Windows file lock on the fresh target dir. Retried with a new
+     run-root; clean build + boot. Not a code issue.
+  2. Pre-existing llm_agent SYS_RETYPE free=0 flood on both boots —
+     recorded in 11.1 as the known userspace reply-failure fragility
+     (11.4 scope), verified environmental by the identical tail in the
+     2026-09-05 reverify log.
+
+files changed:
+  kernel/src/sched/mod.rs (+5: gated module decl + gated call)
+  kernel/src/sched/pi_selftest.rs (new, 285 lines — the six sub-tests)
+
+verdict = PASS (11.2 exit gate met): all six [PI] markers in one
+  feature-profile boot, zero forbidden markers, the OFF boot unchanged,
+  host suite green, identity unchanged from the 11.1 verdict.

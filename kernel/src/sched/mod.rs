@@ -10,6 +10,8 @@
 
 #[cfg(feature = "pi-inheritance")]
 pub mod pi;
+#[cfg(all(feature = "pi-inheritance", feature = "bringup-self-tests"))]
+mod pi_selftest;
 pub mod placement;
 pub mod sc;
 pub mod scheduler;
@@ -37,6 +39,8 @@ pub fn self_test() {
     test_delete_switchout_refusal();
     #[cfg(feature = "r01s-alloc-storm")]
     test_slot_reservation_storm();
+    #[cfg(feature = "pi-inheritance")]
+    pi_selftest::run();
 
     crate::serial_println!("[SCHED] All self-tests passed ✓");
 }
