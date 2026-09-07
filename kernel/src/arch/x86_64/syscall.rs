@@ -2,7 +2,6 @@
 //!
 //! Handles x86_64 `syscall`/`sysret` configuration and the low-level entry point.
 
-use crate::ipc::message::MessageRegisters;
 use crate::sched::scheduler::THREADS;
 use crate::sched::tcb::ThreadState;
 use core::arch::asm;
@@ -445,6 +444,15 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             return 0;
         }
 
+        if frame.r14 != 0 {
+            // C3 (PLAN-PHASE10 10.1): the chained delivery writes the next
+            // client's message into CPU_LOCAL registers only — a REPLY_RECV
+            // that requested a receive out-struct must take the slowpath,
+            // which performs the vspace copyout and its typed-error
+            // contract (the 9.2 CALL-arm gate, applied to the reply arm).
+            return 0;
+        }
+
         let reply_idx = match current_entry.tcb.reply_thread.take() {
             Some(idx) => idx,
             None => return 0,
@@ -492,18 +500,18 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         }
         let tx_frame = unsafe { &mut *(tx_frame_addr as *mut crate::syscall::SyscallFrame) };
 
-        current_entry.tcb.syscall_frame = frame as *mut crate::syscall::SyscallFrame as u64;
-
-        // Perform reply usercopy if client is not in SYS_CALL (which uses registers)
-        if tx_frame.rax != 33 {
-            // SYS_CALL
-            let tx_out_ptr = tx_frame.rsi;
-            if tx_out_ptr != 0 {
-                let msg = MessageRegisters::one_word(frame.rdx, frame.rsi);
-                let slots = [0u64; 3];
-                let _ = crate::syscall::write_recv_output(tx_out_ptr, 0, &msg, &slots, 0);
-            }
+        if tx_frame.rax != 33 && tx_frame.rsi != 0 {
+            // C3 (PLAN-PHASE10 10.1): out-struct replies take the complete
+            // slowpath, which performs the reply copyout with the 9.1 typed
+            // SYS_ERR_IPC_COPYOUT contract. The fastpath is copyout-free by
+            // construction — register-only for SYS_CALL clients and
+            // no-out_ptr receivers alike.
+            drop(client_lock);
+            current_entry.tcb.reply_thread = Some(reply_idx);
+            return 0;
         }
+
+        current_entry.tcb.syscall_frame = frame as *mut crate::syscall::SyscallFrame as u64;
 
         // Try to pop next client
         let root_cnode = match current_entry.tcb.cspace_root.as_ref() {

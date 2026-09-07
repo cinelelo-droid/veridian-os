@@ -91,6 +91,7 @@ pub fn ipc_send(endpoint: u64, msg: &MessageRegisters) {
             inout("r8") extra_ptr => _,
             inout("r9") extra_caps => _,
             inout("r12") cptrs_ptr => _,
+            in("r15") 0u64, // C1: block forever — never arm a deadline from stale user r15
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -113,6 +114,7 @@ pub fn ipc_receive(endpoint: u64, out: &mut RecvOutput) -> u64 {
             inout("rsi") 0u64 => _sender_tid,
             inout("rdx") 0u64 => _label,
             inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") 0u64, // C1: block forever — never arm a deadline from stale user r15
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -163,6 +165,7 @@ pub fn ipc_call(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutput, win
             inout("r12") cptrs_ptr => out_cap_slots_ptr,
             inout("r13") window => _,
             inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") 0u64, // C1: block forever — never arm a deadline from stale user r15
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -188,6 +191,7 @@ pub fn ipc_receive_zero_copy(endpoint: u64, out: &mut RecvOutput, window: *mut u
             inout("r10") 0u64 => _,
             inout("r8") 0u64 => _,
             inout("r9") 0u64 => _,
+            in("r15") 0u64, // C1: block forever — never arm a deadline from stale user r15
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -243,6 +247,7 @@ pub fn ipc_reply_recv(
             inout("r9") extra_caps => out.extra_caps_count,
             inout("r12") cptrs_ptr => out_cap_slots_ptr,
             inout("r14") out as *mut RecvOutput as u64 => _,
+            in("r15") 0u64, // C1: block forever — never arm a deadline from stale user r15
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)

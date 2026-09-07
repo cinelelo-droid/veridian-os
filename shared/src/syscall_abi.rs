@@ -151,7 +151,11 @@ pub const SYS_PROCESS_EXIT: u64 = 49;
 //   EVERY copyout site — receiver-context (SYS_RECV) and sender-context
 //   (SYS_CALL delivery into the woken server, SYS_REPLY_RECV reply into
 //   the woken client) alike; a woken thread never observes a success
-//   shape over an unwritten buffer.
+//   shape over an unwritten buffer. The arch register-switch fastpaths
+//   (CALL/REPLY_RECV) are copyout-free by construction: any out-struct
+//   request (a REPLY_RECV receive out-ptr in R14, or a non-CALL reply
+//   target's out-ptr in RSI) is gated to the complete slowpath
+//   (PLAN-PHASE10 10.1).
 pub const SYS_ERR_IPC_TIMEOUT: u64 = u64::MAX - 1;
 pub const SYS_ERR_IPC_COPYOUT: u64 = u64::MAX - 2;
 

@@ -430,7 +430,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             tcb.reply_thread = Some(sender_idx)
                         });
                         scheduler::with_tcb_mut(sender_idx, |tcb| {
-                            tcb.state = ThreadState::BlockedOnReceive
+                            tcb.state = ThreadState::BlockedOnReceive;
+                            // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
+                            tcb.reply_thread = Some(receiver_idx);
                         });
                     } else {
                         scheduler::unblock_thread(sender_idx);
@@ -532,7 +534,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             tcb.reply_thread = Some(pending.sender_idx)
                         });
                         scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
-                            tcb.state = ThreadState::BlockedOnReceive
+                            tcb.state = ThreadState::BlockedOnReceive;
+                            // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
+                            tcb.reply_thread = Some(resumed_idx);
                         });
                     } else {
                         scheduler::unblock_thread(pending.sender_idx);
@@ -2689,6 +2693,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             });
                         });
                         scheduler::unblock_thread(rx_idx);
+                        // PLAN-PHASE10 10.1 (review-by-boot): the arch fastpath
+                        // pairs BOTH reply-chain links; the slowpath delivery set
+                        // only the receiver's — a slowpath REPLY_RECV's T4c.3
+                        // revalidation could never validate this caller.
+                        scheduler::with_tcb_mut(sender_idx, |tcb| tcb.reply_thread = Some(rx_idx));
                         arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                         unsafe { core::ptr::read_volatile(&frame.rax) }
                     } else if rx_frame.rax == SYS_REPLY_RECV {
@@ -2786,6 +2795,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         match frame_result {
                             Some(Some(true)) => {
                                 scheduler::unblock_thread(rx_idx);
+                                // PLAN-PHASE10 10.1 (review-by-boot): pair the
+                                // caller-side reply link (fastpath parity).
+                                scheduler::with_tcb_mut(sender_idx, |tcb| tcb.reply_thread = Some(rx_idx));
                                 arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
                                 unsafe { core::ptr::read_volatile(&frame.rax) }
                             }
@@ -3328,7 +3340,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     tcb.reply_thread = Some(sender_idx)
                                 });
                                 scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                    tcb.state = ThreadState::BlockedOnReceive
+                                    tcb.state = ThreadState::BlockedOnReceive;
+                                    // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
+                                    tcb.reply_thread = Some(server_idx);
                                 });
                             } else {
                                 scheduler::unblock_thread(sender_idx);
@@ -3455,7 +3469,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 tcb.reply_thread = Some(sender_idx)
                             });
                             scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                tcb.state = ThreadState::BlockedOnReceive
+                                tcb.state = ThreadState::BlockedOnReceive;
+                                // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
+                                tcb.reply_thread = Some(server_idx);
                             });
                         } else {
                             scheduler::unblock_thread(sender_idx);
@@ -3513,7 +3529,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     tcb.reply_thread = Some(pending.sender_idx)
                                 });
                                 scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
-                                    tcb.state = ThreadState::BlockedOnReceive
+                                    tcb.state = ThreadState::BlockedOnReceive;
+                                    // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
+                                    tcb.reply_thread = Some(resumed_idx);
                                 });
                             } else {
                                 scheduler::unblock_thread(pending.sender_idx);

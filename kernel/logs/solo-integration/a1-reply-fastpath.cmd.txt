@@ -1,0 +1,98 @@
+timestamp=2026-09-07T10:05:00Z
+runner=Hoplite solo-continuation session (branch solo-integration line)
+step=phase10 10.1 (A1) — reply fastpath: copyout-free by construction (kernel fix)
+base=9cb6cd9c01 (phase10 plan)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 8.2.2 TCG, OVMF 4M
+
+defect (the 9.2-recorded residual + the plan-time finding, both verified against base):
+  1. The `frame.rax == 34` arm of try_fastpath_lookup ignored the reply-usercopy
+     result (`let _ = write_recv_output(...)`, arch/x86_64/syscall.rs ~492) — the
+     C3 silent-loss class on the server→client reply fastpath.
+  2. (Plan-time finding, PLAN-PHASE10 ledger #1) the same arm gated only
+     r10/r9 — a server whose own REPLY_RECV carries a receive out-ptr
+     (frame.r14 != 0) took the chained delivery, which writes the next client's
+     message into CPU_LOCAL registers only — the server's out-struct silently
+     unwritten (the 9.2 class (a) defect on the reply arm).
+
+fix (the 9.2 CALL-arm shape, applied to the reply arm):
+  (a) `frame.r14 != 0 → return 0` at the arm top (receive out-struct requests
+      take the complete path);
+  (b) `tx_frame.rax != 33 && tx_frame.rsi != 0 → restore reply_thread; return 0`
+      (out-struct replies take the complete slowpath with the 9.1 typed-error
+      contract);
+  the now-dead reply-usercopy block is deleted — both arch fastpaths are
+  copyout-free by construction. The shared C3 policy note gains one clarifying
+  line. No new ABI constant.
+
+review-by-boot yield (two further real defects, fixed in-step, nothing weakened):
+  3. SLOWPATH REPLY-CHAIN PAIRING ASYMMETRY (the headline): the slowpath
+     SYS_CALL delivery and all five queued-collection is_syscall branches set
+     ONLY the receiver-side reply link; the arch fastpath pairs BOTH. A slowpath
+     REPLY_RECV (T4c.3) revalidates `reply_thread == Some(server)` and could
+     NEVER validate a slowpath-delivered CALL client. Masked until now because
+     r14-servers (the registry: its ipc wrapper passes r14 != 0) always took
+     the reply fastpath, which does not check the client link. Gate (a) routed
+     the registry's reply to the slowpath for the first time and the boot
+     exposed it: `[SYSCALL] SYS_REPLY_RECV: reply target 11 not waiting for
+     server` → the registry's loop ended (naming server dead mid-boot).
+     Diagnostic (temporary print in the T4c.3 failure branch, observed,
+     reverted): `state=BlockedOnReceive reply=None migrating=false gen=9` —
+     the caller still waiting, its link never set. FIX: all seven delivery
+     sites now pair the caller-side link (with_tcb_mut(sender, reply =
+     Some(peer))) — fastpath parity. Smoke evidence: registry loop restored
+     (alive at kill, 4209 OP_LOOKUP iterations vs base 5034 — the accepted
+     slowpath latency tradeoff).
+  4. libveridian R15 hazard: all five IPC wrappers (ipc_send, ipc_receive,
+     ipc_call, ipc_receive_zero_copy, ipc_reply_recv) left R15 uncontrolled —
+     every libveridian blocking call armed a C1 deadline from stale user r15,
+     violating the C1 policy note ("R15 carries the timeout; 0 blocks forever").
+     Fixed: explicit `in("r15") 0u64` at all five sites. (Control-proven NOT
+     the operative cause of the registry death — smoke2 with only this fix
+     still failed — but a real hygiene defect; kept.)
+  Method note: the failure was control-proven against base (identical command
+  on the 9cb6cd9 worktree: endless retry loop, registry alive), then
+  root-caused by a temporary diagnostic boot, then re-verified after the fix.
+  Four candidate smokes + one control boot in total.
+
+gates:
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none
+  exit=0 (0 errors)
+  cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  932 passed / 0 failed / 19 ignored (unchanged)
+  cmd: same for phase5-platform-adapters
+  exit=0  1109 passed / 0 failed (unchanged)
+  cmd: same for phase5-component-manifest
+  exit=0  272 + 453 passed / 0 failed (unchanged)
+
+boot_smoke TCG default profile (the final gate run, smoke4):
+  cmd: tools/run-phase4-virtio.sh --accel tcg --features "" --iommu none --virtio-blk 0 --smp 1 --timeout 180 --run-root /tmp/veridian-p10-smoke4
+  exit_status=124 expected (external timeout kill)
+  serial_log_sha256=b04c9b6bec3f2fc5b87b38e9ab194f3fe5ca3d97e422865d41a7611e29422dcd
+  markers: BootInfo validated [line 20]; SCHED Initialized [line 82];
+    llm f32 + SMP f32 OK [12540/12555]; vision Booting [16671]; registry IPC
+    alive at kill (the final log lines serve OP_LOOKUP). forbidden_markers=0
+    (the only EXCEPTION-class line is the kernel's deliberate int3 bringup
+    self-test at line ~31, present in every boot including base).
+  verdict=PASS — registry server loop survives to kill (the base behavior);
+    throughput 4209 vs base 5034 lookups/180s records the accepted
+    correctness-over-fastpath latency tradeoff.
+
+default_identity (fresh-vs-fresh):
+  prior=/tmp/p10-101base (git worktree at 9cb6cd9, fresh dir)
+  candidate=/tmp/veridian-p10-smoke4/target (the smoke run-root build)
+  symbols_prior=2782  symbols_candidate=2786 (+4 anonymous closure
+    monomorphizations of with_tcb_mut at the seven pairing sites inside
+    syscall::dispatch; the 116-line name diff is closure-disambiguator
+    re-indexing of the same bodies)
+  public_delta=0 (no new public/external symbols; no ABI surface)
+  elf_size_prior=11634256  elf_size_candidate=11641056 (+6800, debug)
+  verdict=PASS at intent (zero new public symbols); the +4 internal closure
+  symbols are a recorded deviation from the letter of the gate.
+
+follow-up (this phase): 10.2 lands the ipc_copyout reply-side fixture arms
+  (typed reply wake; server receive out-struct written) — boot evidence for
+  both gates.
+
+host_gated_open (unchanged, no waiver): I.3B multi-AP KVM matrix, PS1 twin
+  native run, multi-AMD-unit flush runtime, multi-AP AUD-055 gate exercise,
+  VT-x launch runtime, D1/D2 storage runtime.

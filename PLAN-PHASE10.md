@@ -81,7 +81,37 @@ Exit gate: final check set + full host suites + default TCG smoke; evidence side
 
 ```
 10.0  plan (this document; provisioning carried unchanged from 8.0)
-10.1  A1  reply fastpath copyout-free gates (kernel + shared policy note)
+10.1  A1  reply fastpath copyout-free gates (kernel + shared policy note) ← DONE 2026-09-07
+         Both gates landed per the 9.2 CALL-arm shape: `frame.r14 != 0 →
+         slowpath` at the rax==34 arm top (the server's receive out-struct is
+         never written by the chained registers-only delivery), and
+         `tx_frame.rax != 33 && tx_frame.rsi != 0 → slowpath` (out-struct
+         replies take the complete path with the 9.1 typed error). The
+         `let _ = write_recv_output` block is deleted — both arch fastpaths
+         are copyout-free by construction; the shared C3 policy note is
+         extended one line; no new ABI constant. Review-by-boot (4 candidate
+         smokes + 1 base control) found and fixed TWO further real defects:
+         (a) SLOWPATH REPLY-CHAIN PAIRING ASYMMETRY — the slowpath SYS_CALL
+         delivery and all five queued-collection is_syscall branches set only
+         the receiver-side reply link (the arch fastpath pairs both), so a
+         slowpath REPLY_RECV's T4c.3 revalidation could never validate a
+         slowpath-delivered CALL client; masked until gate (a) routed the
+         registry (an r14-server) to the slowpath — its reply failed
+         ("reply target 11 not waiting"), the naming server died mid-boot;
+         temporary-diagnostic boot observed `state=BlockedOnReceive
+         reply=None` and all seven delivery sites now pair the caller-side
+         link (fastpath parity); (b) libveridian's five IPC wrappers left R15
+         uncontrolled — every blocking call armed a C1 deadline from stale
+         user r15 (violates the C1 policy "0 blocks forever"); all five now
+         pass `in("r15") 0u64` (control-proven not the operative cause of the
+         registry death; a real hygiene defect, kept). Gates GREEN: default
+         check 0 errors; r01a 932/0/19; platform 1109/0; component 272+453/0;
+         TCG default smoke PASS — registry loop alive at kill (base behavior
+         restored; 4209 vs base 5034 lookups/180s = the accepted latency
+         tradeoff), zero forbidden markers; identity public_delta=0 (2782 →
+         2786: +4 anonymous with_tcb_mut closure monomorphizations at the
+         pairing sites — recorded deviation from the letter, none public).
+         Evidence: kernel/logs/solo-integration/a1-reply-fastpath.cmd.txt.
 10.2  A2  ipc_copyout reply-side fixture (boot evidence for 10.1)
 10.3  B1  C2 verdict: RATIFIED-AMENDED (docs; phase-11 contract)
 10.4  C1  ADR-0009 D3 design (design commit; STOP-and-report discipline)
