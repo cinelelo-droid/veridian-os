@@ -239,7 +239,15 @@ suites + default TCG smoke; evidence sidecar for every step.
       post-death lookup still served → [REG] reply-failure tolerated:
       PASS. Zero kernel diff. Evidence:
       kernel/logs/solo-integration/11.4-c1-registry-reply-failure.cmd.txt
-11.5  C2  F-E3-3/4/5 dispositions + R0.2B-I.3A-R2 close-out review (docs)
+11.5  C2  DONE — doc close-outs: F-E3-3/4/5 dispositions written into
+      HYPERVISOR_STATE.md (E3) and R0_5_COMMON_VIRTUALIZATION_ABI.md §4
+      (entry-state fields backend-private; launch-time host-state
+      revalidation contract for Vcpu::run; doc stays UNRATIFIED);
+      R0.2B-I.3A-R2 verdict written into RING0_ROADMAP.md + the handoff
+      doc — CLOSED, all 13 criteria mapped in FINAL_AUDIT.txt, smp=1
+      BspOnly and r01c2 documented-blocked named as residual openings.
+      Evidence:
+      kernel/logs/solo-integration/11.5-c2-doc-closeouts.cmd.txt
 11.6  D1  closure
 ```
 

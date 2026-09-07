@@ -1,6 +1,6 @@
 # R0.2B-I.3A-R2 — linearizable post-INIT admission and terminalization
 
-Status: **IMPLEMENTED — review pending**
+Status: **CLOSED — formal close-out review 2026-09-07 (PLAN-PHASE11 11.5)**
 
 This is the architectural handoff for a future implementation in a separate
 worktree. It implements no runtime code and does not authorize I.3B.
@@ -9,7 +9,7 @@ worktree. It implements no runtime code and does not authorize I.3B.
 
 ```text
 R0.2B-I.3A-R:  REJECTED
-R0.2B-I.3A-R2: IMPLEMENTED — review pending
+R0.2B-I.3A-R2: CLOSED — formal close-out review 2026-09-07
 R0.2B-I.3A-F:  IMPLEMENTED — formal close-out pending
 R0.2B-I.3A:    NOT CLOSED
 R0.2B-I.3B:    NOT STARTED / blocked

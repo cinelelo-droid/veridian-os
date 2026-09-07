@@ -115,5 +115,23 @@ regista-se.
   configure — correto porque configure→launch é imediato hoje; R0.5 deve
   revalidar ao launch num sistema em execução.
 
+### Disposições F-E3-3/4/5 (PLAN-PHASE11 11.5, 2026-09-07 — doc-only)
+
+- **F-E3-3 → DISPOSTO**: os limites GDTR/IDTR de entrada ficam
+  **backend-private** na ABI comum — um guest Linux carrega as próprias
+  tabelas de descritores à entrada, por isso a ABI não harmoniza estes
+  campos. Registado na tabela §4 de `R0_5_COMMON_VIRTUALIZATION_ABI.md`
+  (o documento continua UNRATIFIED).
+- **F-E3-4 → DISPOSTO**: o conjunto de segmentos real-mode (bits de
+  atributo LDTR/TR) é **backend-private**; o contrato de entrada da ABI
+  comum cobre apenas os invariantes arquiteturais (PE/PG limpos,
+  segmentos flat, CPL, RIP/RSP de entrada). A divergência benigna fica
+  registada na tabela §4.
+- **F-E3-5 → DISPOSTO**: a ABI comum passa a contratar que `Vcpu::run()`
+  **revalida/re-captura o host state no momento do launch** (CR3,
+  GDTR/IDTR, estado de interrompibilidade) sempre que configure→run não
+  for atómico — a captura no configure só é válida porque o encadeamento
+  hoje é imediato. Contrato anotado em §4 do documento R0.5.
+
 Higiene de gate (sem mudança de código): `cargo check` com `hypervisor` e
 com `hypervisor-linux-smoke` — 0 erros em ambos (2026-09-06).

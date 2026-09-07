@@ -303,7 +303,7 @@ corrective; **R0.2B-I.3A-R2** implements the linearizable form of that
 corrective (single epoch-state CAS authority with deadline arbitration).
 Handoff: `R0_2B_I3AR_POST_INIT_DEADLINE_RELIABILITY_HANDOFF.md`.
 
-## R0.2B-I.3A-R2: linearizable post-INIT admission (IMPLEMENTED — formal close-out pending review)
+## R0.2B-I.3A-R2: linearizable post-INIT admission (CLOSED — formal close-out review 2026-09-07, PLAN-PHASE11 11.5)
 
 Feature `r02b-i3ar2-linearizable` makes post-INIT admission linearizable via a
 single packed `EpochStateWord` CAS authority (56-bit AttemptEpoch + 4-bit
@@ -319,9 +319,25 @@ blocked), and the compile/static forbidden-surface audit. Handoff:
 Formal status:
 
 ```text
-R0.2B-I.3A-R2 implementation: IMPLEMENTED — formal close-out pending review
-R0.2B-I.3A post-INIT linearizable admission: IMPLEMENTED — formal close-out pending review
+R0.2B-I.3A-R2 implementation: CLOSED — formal close-out review 2026-09-07
+R0.2B-I.3A post-INIT linearizable admission: CLOSED — formal close-out review 2026-09-07
 ```
+
+Close-out review notes (PLAN-PHASE11 11.5 C2): the handoff was read
+against the accepted evidence — all 13 closure criteria are mapped in
+`kernel/logs/r02bi3ar2/FINAL_AUDIT.txt`. Host invariants 217/217
+(r01a-host), synthetic verifier 16/16, normative boot matrix smp=2/4 ×3
+Success with exact AP counts and whole-token masks, fault matrix 8/8
+(terminal / helping / late-AP / calibration), production regressions
+r01d-runtime / r01d-timeout / r01e PASS, and the compile/static
+forbidden-surface audit clean (Cargo.lock unchanged; forbidden files
+empty diff; smp.rs additions all cfg-gated). Named residual openings,
+recorded and not silently pending: (i) smp=1 ×3 runs are clean BspOnly —
+an external classification (the pre-existing I.LC/I.1
+`selected_count()==1` compatibility gate; the R2 early-return is a
+byte-faithful replica), not an R2 defect; (ii) r01c2 remains
+documented-blocked under its external classification (fixture-registered
+contract) — accepted as part of the evidence set, not a missing gate.
 
 ## R0.2B-I.3B (NOT STARTED / not authorized)
 

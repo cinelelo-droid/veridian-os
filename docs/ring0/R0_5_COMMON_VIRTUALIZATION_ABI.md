@@ -276,6 +276,25 @@ common ABI:
 | VMCB clean bits | not applicable | `VMCB_CONTROL_CLEAN_BITS` |
 | Guest PAT / EFER | `VMCS_GUEST_PAT`, `VMCS_GUEST_EFER` | `VMCB_SAVE_G_PAT`, `VMCB_SAVE_EFER` |
 | VMCS link pointer | `VMCS_GUEST_VMCS_LINK_POINTER` | not applicable |
+| Guest entry-state GDTR/IDTR limits (F-E3-3) | `VMCS_GUEST_GDTR_LIMIT`/`VMCS_GUEST_IDTR_LIMIT` = 0 at Linux entry | `VMCB_SAVE_GDTR.limit` = 0 / `VMCB_SAVE_IDTR.limit` = 0x3ff (`protected_flat32`) |
+| Guest real-mode LDTR/TR attribute sets (F-E3-4) | LDTR marked unusable (AR bit 16) | LDTR present (`0x0082`), TR 16-bit busy (`0x0083`) |
+| Host-state capture timing (F-E3-5) | VMCS host CR3/GDTR/IDTR written at configure today — see the revalidation contract below | implicit in the host `vmrun`/`vmsave` area |
+
+**Entry-state harmonization note (F-E3-3/4, E3 audit 2026-09-06):** the
+guest entry-state GDTR/IDTR limits and the real-mode LDTR/TR attribute
+sets are **backend-private**, not harmonized. A Linux-compatible guest
+loads its own descriptor tables and segment attributes at entry, so the
+common ABI harmonizes only the architectural invariants (PE/PG state,
+flat segments, CPL, entry RIP/RSP) — never these fields.
+
+**Launch-time host-state revalidation contract (F-E3-5):** `Vcpu::run()`
+must not rely on host state captured at `Vcpu::create`/configure time
+unless configure→run is provably atomic. When the two are decoupled — a
+launch issued from a running system — the backend re-captures or
+revalidates the host CR3, GDTR/IDTR base+limit, and the host
+interruptibility state at run time. Today's implementation is valid only
+because configure→launch is immediate; the contract above is what a
+non-atomic R0.5 caller must hold the backend to.
 
 The common ABI exposes only enough state for a VMM to run a Linux-compatible
 guest and handle device-model exits. Anything else is backend-private.
