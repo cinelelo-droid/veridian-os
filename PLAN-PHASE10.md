@@ -1,0 +1,108 @@
+# PLAN-PHASE10.md — Continuation: reply-fastpath copyout totality, C2 ratification verdict, D3 storage (multi-sector streaming + separate VFS server)
+
+Planner: architect-of-record (solo continuation) · Base: `2ed6147` (`hoplite/parion-f1e092d0`, phase9 9.5 closure)
+Status: RATIFIED by author · Convention: every step lands with its own commit, gate, and evidence artifact; no step starts before its predecessor's exit gate.
+
+## 0. Baseline and state ledger
+
+| Item | Value | Evidence |
+|---|---|---|
+| Base commit | `2ed6147de83b16971c98cce43aa63d37eea570c8` | phase9 9.5 closure commit; PLAN-PHASE9.md verdict CLOSED |
+| Phase 9 state | 9.1–9.5 all DONE (C3 sender-context typed error; ipc_copyout fixture + two review-by-boot kernel fixes; VMX F-E3-1/2; D2 write-in-place per ADR-0008; closure) | PLAN-PHASE9.md sequencing |
+| Gates at base | kernel checks ×4 profiles 0 errors; r01a-host 932/0/19; platform 1109/0; component 272+453/0; VFS host suite 1182/0; default TCG smoke full-payload PASS (zero forbidden markers); identity 2782/2782 zero delta | kernel/logs/solo-integration/phase9-closure.cmd.txt |
+| Toolchain | pinned `nightly-2026-09-02` | rust-toolchain.toml — never change |
+| Sandbox | provisioned (rustup pinned + QEMU 8.2.2 TCG + OVMF + mtools); provisioning recorded in `.hoplite/settings.json` (8.0) — carried unchanged | `.hoplite/settings.json` setup |
+| Hypervisor in sandbox | QEMU/TCG ONLY. KVM gates stay HOST-GATED, no waiver. Storage-profile boot runtime is host-gated (ledger #5) | WORKORDER-PHASE7-5-6 landmines; 9.4 control-proof |
+
+**Known-open ledger** (re-verified against `2ed6147` on 2026-09-07; none invented):
+
+1. **Reply-fastpath copyout error-swallow** (9.2 finding, THREAT_MODEL known-open): the `frame.rax == 34` arm of `try_fastpath_lookup` (`kernel/src/arch/x86_64/syscall.rs`) ignores the reply-usercopy result (`let _ = write_recv_output(...)` at the `tx_frame.rsi` out-ptr reply site, ~492). **Plan-time finding (verified in code, same arm, same 9.2 class (a)):** the arm's top gates only `frame.r10`/`frame.r9` (extra words/caps) — a server whose own REPLY_RECV carries a receive out-ptr (`frame.r14 != 0`) takes the chained delivery, which writes the next client's message into CPU_LOCAL registers only ("NO usercopy for server! It's registers-only!") — the server's out-struct is silently unwritten. Both instances close in ONE step (A1).
+2. **C2 priority inheritance** — design doc UNRATIFIED (`docs/ring0/C2_PRIORITY_INHERITANCE_DESIGN.md`, PLAN-PHASE8 8.4); implementation FORBIDDEN until the architect ratifies the checklist. The author has delegated the verdict to the architect-of-record — Track B renders and commits it.
+3. **D3 storage follow-ups** (ADR-0006/ADR-0008 consequences): multi-sector streaming and a separate VFS server remain D3+; the D1/D2 storage-profile boot runtime is host-gated-open (sandbox QEMU 8.2.2 cannot emulate the profile's VT-d level-4 context programming; control-proven pre-existing by stash in 9.4).
+4. **F-E3-3/4/5** (8.7 INFO findings): cross-backend entry-state harmonization and configure-time host-state capture — R0.5-doc items, not code defects.
+5. **Host-gated (owner-side, no waiver)**: I.3B multi-AP KVM matrix, PS1 twin native run, multi-AMD-unit flush runtime, multi-AP exercise of the AUD-055 gate, VT-x launch runtime, D1/D2 storage runtime (`[D2] write+readback: PASS` owner-side command recorded in the 9.4 sidecar).
+
+## Principles (carried; not negotiable per step)
+
+1. Evidence-first: kernel-side steps end with a gate run AND a QEMU boot artifact.
+2. Fail-closed; no panic on syscall-reachable paths (TLB-1 rule).
+3. Least-privilege by default (ADR-0005); no ABI/wire change without a policy note in `shared`.
+4. Lock order is law; never hold THREADS/CORE_QUEUES across VMM edits.
+5. Never weaken/skip/delete a test. Regressions are added, never loosened.
+
+## Track A — Reply-fastpath copyout totality (close the 9.2-recorded residual)
+
+**A1 (10.1) — Reply fastpath: copyout-free by construction (kernel fix).**
+What: the `frame.rax == 34` arm of `try_fastpath_lookup` gains the two structural gates, mirroring the 9.2 CALL-arm shape (correctness over the same-CPU fastpath saving):
+- (a) at the arm top, beside the existing `frame.r10`/`frame.r9` gate: `frame.r14 != 0 → return 0` — the server's own receive out-struct is only ever written by the complete path (both the chained registers-only delivery and any future delivery must honor it);
+- (b) after the client frame is validated and before ANY state mutation: `tx_frame.rax != 33 && tx_frame.rsi != 0 → restore reply_thread; return 0` — out-struct replies take the complete slowpath, which already implements the 9.1 typed `SYS_ERR_IPC_COPYOUT` contract at its reply site.
+The now-dead reply-usercopy block (`let _ = write_recv_output(...)`) is deleted: after gate (b) the block can never fire (a `tx_frame.rax != 33` client inside the fastpath has `rsi == 0`). The fastpath becomes copyout-free by construction; the complete path is the ONLY copyout authority for CALL/REPLY_RECV. No new ABI constant; the shared C3 policy note gains one clarifying line (both arch fastpaths are copyout-free by construction — any out-struct request is gated to the complete path). The init fastpath benchmark (register-only pair) keeps hitting the fastpath; its cycle count stays informational, no gate depends on it.
+Exit gate: default check 0 errors; r01a-host / platform / component suites green; TCG default smoke unchanged (every IPC round-trip exercises the modified arm); default-identity fresh-vs-fresh zero new symbols.
+
+**A2 (10.2) — `ipc_copyout` fixture: reply-side evidence.**
+What: the pinned component (`ipc_copyout` crate + `kernel/payloads/ipc_copyout`) gains two scenarios: (a) a REPLY_RECV-based client whose reply out-ptr is deliberately unmapped observes the TYPED `SYS_ERR_IPC_COPYOUT` on the server's reply, and its next REPLY_RECV proves the chain survives; (b) a server whose REPLY_RECV carries a real receive out-ptr (a static `.data` buffer, mapped by the payload loader — no extra mapping authority needed), with a second client queued, observes that client's message WRITTEN in its out-struct — the pre-fix chained arm delivered it registers-only. Markers `[IC] reply-context copyout: PASS typed error observed` and `[IC] server recv out-struct written: PASS`. New sha pin + manifest; the host twin regression (`pinned_ipc_copyout_payload_resolves_end_to_end`) is extended, never loosened.
+Exit gate: component builds; sha pin + manifest committed; the profile boot reaches both markers with zero forbidden markers; host suites unchanged-green.
+
+## Track B — C2 priority inheritance: the architect verdict (doc-only)
+
+**B1 (10.3) — C2 verdict: AMENDED (ratified with the phasing amendments).**
+What: the architect-of-record renders the verdict the design doc requires, committed as a Ratification Record appended to `docs/ring0/C2_PRIORITY_INHERITANCE_DESIGN.md` (status line UNRATIFIED → RATIFIED-AMENDED, 2026-09-07, PLAN-PHASE10 10.3):
+1. Checklist 1 (D3 trigger set): CONFIRMED — donation is established/changed exactly at the publish/pop events and released in the same critical path on timeout wake and queue purge; C1 typed errors untouched.
+2. Checklist 2 (D5 delivery-order change): RATIFIED AS END STATE, AMENDED IN LANDING — the delivery-order change splits into its own sub-feature gate (`pi-inheritance-order`) with a dedicated ordering fixture (three waiters at distinct effective priorities: highest-effective-first delivery proven, FIFO tie-break among equals proven), landing AFTER the donation core. Under the donation-only gate every existing FIFO-order fixture must pass unchanged — the first implementation step is provably non-semantic for observable IPC ordering.
+3. Checklist 3: `MAX_DONATION_DEPTH = 4` CONFIRMED (bounded staleness on overflow, no panic — TLB-1).
+4. Checklist 4 (D6 budget-exhaustion policy): CONFIRMED — priority-only donation; the SchedContext remains the sole CPU-time authority; an exhausted server is not runnable regardless of donation; budget borrowing/criticality inheritance stay OUT.
+5. Checklist 5 (D2 single-donor record): CONFIRMED — head-waiter-only, no per-endpoint donor lists.
+6. Checklist 6 (D9 observability): CONFIRMED — kernel-internal; any future exposure needs a policy note in `shared` and re-ratification of D9.
+7. Checklist 7 (implementation phasing): AMENDED — the PI implementation is CONTRACTED TO PHASE 11 (not this phase): feature-gated `pi-inheritance` donation core first (bringup self-tests: donation established/removed, bounded chain depth, timeout purge, exit purge, migration carries the donation; host facade tests for the pure recompute function only), then the D5 ordering step under its own gate, then default-profile enablement as its own ratified step; the default binary gains zero symbols until enablement.
+THREAT_MODEL known-open updated: C2 moves from "ratification pending" to "RATIFIED-AMENDED; implementation = phase-11 contract".
+Exit gate: doc-only — review pass finds nothing; no build/boot impact; threat-model pointer updated in the same commit.
+
+## Track C — D3 storage: multi-sector streaming + separate VFS server (design-first)
+
+**C1 (10.4) — ADR-0009: the D3 contract (design commit, the 9.4 discipline).**
+What: ADR first, committed before any implementation. The ADR must decide: (i) streaming bounds — sectors per request against the fixed T6 DMA window (bounded N, fail-closed beyond; used-len discipline 1 + 512·N; the window geometry change, if any, spelled out); (ii) transport evolution — `read_sectors`/`write_sectors` with count discipline, writes RMW only at the boundary sectors, beyond-image rejection; (iii) the server split — the virtio-blk driver becomes the block PROVIDER (raw sector ops under its own DMA grant), a new `vfs_server` ring-3 payload mounts the fixed-layout FS through the provider and exposes the vfs-core IPC protocol (`client.rs`/`ipc.rs` wire ABI, `VFS_ABI_VERSION`) to clients; (iv) the IPC mapping — how wire payloads map onto EXISTING kernel IPC (register words + out-struct copyout, or granted shared frames), respecting the C3 copyout policy and C1 timeouts — USERLAND-ONLY: no new kernel syscall/IPC primitive is in scope (a mapping that concludes one is required is a STOP-and-report, not an in-step invention); (v) the authority model per ADR-0005 (provider endpoint cap to the server; server endpoint cap to clients; no client holds block authority); (vi) failure/timeout policy per request; (vii) boot markers + host gates + the PRE-DECLARED host-gated runtime disposition (the storage profile needs VT-d level-4 this sandbox cannot emulate — WS4-CANON-1 precedent, control-proven 9.4; owner-side command recorded; no sandbox substitute claimed).
+Exit gate: ADR committed; threat-model D3 row added; no build impact. STOP-and-report if any decision hits something this surface did not anticipate.
+
+**C2 (10.5) — D3a: multi-sector streaming (transport + driver).**
+What: bounded multi-sector read/write lands in `BlockVfsTransport` (+ vfs-core host suite: mock-transport streaming tests — boundary RMW, beyond-image rejection, count bounds); the virtio-blk driver submits N-sector requests through the T6 window (per-request status; used-len exactly 1 + 512·N); the existing `multisector.bin` (1.5 sectors — a partial-final-sector case by construction) becomes the streaming evidence file. Boot marker `[D3] multisector stream: PASS` (runtime verification host-gated per the pre-declared disposition; host suites + identity are the sandbox gates).
+Exit gate: VFS host suite green with the new streaming tests; r01a + driver checks green; identity per the D1 precedent.
+
+**C3 (10.6) — D3b: separate VFS server.**
+What: the `vfs_server` ring-3 payload (the `provider_svc`/`ipc_copyout` payload pattern: minimal CSpace per ADR-0005, sha pin + manifest into `kernel/payloads`), the provider/client IPC wiring per ADR-0009, and the end-to-end boot scenario: a client opens/reads — and on the writable slot writes — through the SERVER, not the in-process mount. Markers `[D3] vfs server: mount ok`, `[D3] client read via server: PASS` (+ the write marker if ADR-0009 keeps D2 semantics server-side). The D1/D2 in-process mount path is NOT regressed (existing markers keep passing).
+Exit gate: payload builds + pinned; host suites green; runtime markers host-gated per the pre-declared disposition; identity per profile.
+
+## Track D — Closure
+
+**D1 (10.7) — Phase-10 closure.**
+Threat-model refresh (the reply-fastpath residual moves out — both instances fixed + fixture evidence; C2 RATIFIED-AMENDED with the phase-11 contract; D3 rows recorded with their host-gated runtime disposition); ledger complete; closing report with landed steps, deviations, host-gated opens, and the confirmed phase-11 PI scope.
+Exit gate: final check set + full host suites + default TCG smoke; evidence sidecar for every step.
+
+## Sequencing
+
+```
+10.0  plan (this document; provisioning carried unchanged from 8.0)
+10.1  A1  reply fastpath copyout-free gates (kernel + shared policy note)
+10.2  A2  ipc_copyout reply-side fixture (boot evidence for 10.1)
+10.3  B1  C2 verdict: RATIFIED-AMENDED (docs; phase-11 contract)
+10.4  C1  ADR-0009 D3 design (design commit; STOP-and-report discipline)
+10.5  C2  D3a multi-sector streaming (transport + driver + host suites)
+10.6  C3  D3b separate VFS server (payload + IPC wiring + boot scenario)
+10.7  D1  closure: threat-model refresh, final gates, closing report
+```
+
+Order rationale: A1/A2 close the copyout theme completely (with 9.1/9.2, both arch fastpaths become copyout-free by construction) with the smallest kernel diff while the sibling arm is fresh from 9.2, and the plan-time second defect rides the same step; B1 is doc-only and lands the architect decision the ledger has carried for two phases, unblocking phase 11 regardless of what follows; C is the large end-to-end track and lands design-first (the 9.4 discipline), streaming before the server split because the server consumes the streaming contract; D closes. Host-gated items are listed in every step report and never attempted in-sandbox.
+
+## Forbidden before the corresponding exits
+
+- No PI implementation in this phase — B1's verdict binds it to phase 11's gated steps.
+- No new kernel syscall/IPC primitive in D3 — the mapping is userland-only over the existing ABI; a contrary conclusion is STOP-and-report.
+- No ABI/wire change without a policy note in `shared`.
+- No passthrough or active-IOMMU expansion without the R0.6/R0.7 gates.
+- No I.3B start (E1 verdict HOLD, host-gated).
+- Toolchain pin and `sha2` `force-soft` are never changed to clear a gate.
+- Never weaken a test; a fixture that cannot be built honestly is a STOP-and-report, not a marker without evidence.
+- No sandbox substitute for host-gated runtime markers (WS4-CANON-1 precedent; pre-declared in C1).
+
+## Step protocol (carried; every step, no exceptions)
+
+Implement → self-review → fix → re-review until a pass finds nothing; gates per kernel-touching step (default `cargo check`, step profile check, r01a-host from neutral CWD with `RUST_MIN_STACK=16777216 --test-threads=1`, component + platform suites, TCG boot smoke with fresh OVMF vars, default-identity sanity when default-reachable code changed); evidence sidecar `kernel/logs/solo-integration/<step>-<name>.cmd.txt`; PLAN-PHASE10.md sequencing ledger updated in the same commit; publish to the solo-integration line only (PR discipline unchanged; never touch `phase5-reconciled` or `main`).
