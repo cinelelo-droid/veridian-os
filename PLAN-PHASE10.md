@@ -269,8 +269,51 @@ Exit gate: final check set + full host suites + default TCG smoke; evidence side
          implementation notes (single-client discipline; cap-transfer
          copy semantics) recorded in the sidecar. Evidence:
          kernel/logs/solo-integration/c3-d3b-vfs-server.cmd.txt.
-10.7  D1  closure: threat-model refresh, final gates, closing report
+10.7  D1  closure: threat-model refresh, final gates, closing report ← DONE 2026-09-07
+         Threat model: new "Phase 10 verified boundaries" table (the
+         reply-fastpath copyout totality; the slowpath reply-chain pairing;
+         the libveridian r15 discipline; the SYS_SEND wake fix; the
+         three-thread ipc_copyout fixture; the C2 RATIFIED-AMENDED record;
+         D3a streaming; D3b the server split with the authority held);
+         known-open refreshed — the reply-fastpath item moved OUT (fixed +
+         fixture-verified), the D3 line collapsed into the storage-runtime
+         host-gated entry, and two honest new records: the registry
+         payload's reply-failure fragility (pre-existing, exposed by
+         10.1's latency change, trigger removed, hardening is its own
+         userland step) and the D3 single-client/bulk-data discipline
+         (with the cap-transfer copy-semantics inspection note for the
+         owner-side run). Final gates GREEN at 4f1261f: default +
+         component-profile checks 0 errors; r01a 932/0/19; platform
+         1109/0; component 272+453/0; VFS 1186/0; default TCG smoke PASS
+         (registry alive at kill, 4487 lookups, zero forbidden markers;
+         serial sha 56283d2f…). Evidence sidecar per step.
+         Evidence: kernel/logs/solo-integration/phase10-closure.cmd.txt.
 ```
+
+## Phase 10 verdict
+
+**PHASE 10 CLOSED at sandbox fidelity.** All seven steps landed with
+their own commits and evidence: the copyout theme is CLOSED end-to-end
+(both arch fastpaths copyout-free by construction, the fixture proving
+every gate at boot), the C2 decision the ledger carried for two phases is
+rendered (RATIFIED-AMENDED, implementation contracted to phase 11), and
+the D3 storage track landed design-first (ADR-0009 + its honest in-step
+addendum) through streaming (one device request per range) to the
+authority split (the `blk` provider thread and the separate `vfs_server`,
+userland-only over the hardened IPC). Review-by-boot yielded THREE real
+kernel defects fixed honestly (the slowpath reply-chain pairing at seven
+sites; the libveridian R15 hazard; the SYS_SEND wake discarding the
+frame-completed result) plus one ADR corrected by its own addendum rule
+before any code. The runtime items this sandbox cannot produce (the D1/
+D2/D3a/D3b storage-profile markers, on a profile whose VT-d programming
+this QEMU 8.2.2 cannot emulate) are pre-declared host-gated-open with the
+owner-side commands recorded — the WS4-CANON-1 precedent, no waiver, no
+sandbox substitute claimed. The remaining open surface is exactly: the
+phase-11 PI implementation contract, the registry payload's
+reply-failure hardening, the D3 multi-client/zero-copy open question, and
+the standing host-gated matrix (I.3B multi-AP KVM, PS1 twin,
+multi-AMD-unit flush, multi-AP AUD-055 exercise, VT-x launch runtime,
+storage runtime).
 
 Order rationale: A1/A2 close the copyout theme completely (with 9.1/9.2, both arch fastpaths become copyout-free by construction) with the smallest kernel diff while the sibling arm is fresh from 9.2, and the plan-time second defect rides the same step; B1 is doc-only and lands the architect decision the ledger has carried for two phases, unblocking phase 11 regardless of what follows; C is the large end-to-end track and lands design-first (the 9.4 discipline), streaming before the server split because the server consumes the streaming contract; D closes. Host-gated items are listed in every step report and never attempted in-sandbox.
 
