@@ -143,3 +143,52 @@ endurecidos em 10.1/10.2; uma conclusão contrária é STOP-and-report).
   outra vez.
 - Concorrência no provider (hoje um fio, um pedido de cada vez — o
   single-writer do D2 mantém-se).
+- Zero-copy de dados volumosos por frames concedidas (o padrão
+  vision/llm) como alternativa aos chunks de registos — fora do âmbito
+  da evidência D3 (ver a Adenda).
+
+## Adenda (PLAN-PHASE10 10.6, in-step — contradições descobertas na implementação, registadas antes de qualquer código)
+
+A regra do próprio ADR ("qualquer contradição descoberta em implementação
+é STOP-and-report, nunca desvio silencioso") aplica-se aqui ao próprio
+documento: a implementação do D3b revelou DUAS imprecisões do §4 original.
+Ambas são corrigidas por ESTA adenda antes do código; o §4 original fica
+como escrito, com estas correções a prevalecerem.
+
+1. **Veículo de arranque do `vfs_server`: agente initramfs, não componente
+   CM.** O boot do perfil storage arranca AGENTES pelo loader do init
+   (registry/llm/vision/virtio_blk_driver — `init/src/main.rs` find_file +
+   `loader::spawn_agent`/`spawn_virtio_driver`, idx 4 livre para o
+   vfs_server: cnode 240, tcb 241); a via CM (provider_svc/ipc_copyout) NÃO
+   está ativa nesse perfil. A menção "padrão provider_svc/ipc_copyout" no
+   §4 referia a disciplina freestanding do payload, não o mecanismo CM —
+   o vfs_server arranca como agente com o conjunto standard de caps do
+   loader (endpoint do registry incluído), retype do seu próprio endpoint
+   de serviço do untyped bootstrap, e o runner ganha o membro
+   `vfs_server.elf` no initramfs.
+
+2. **Canal de dados: chunks de registos, NÃO out-structs de 2048 B.** O
+   out-struct de receção do IPC é a forma FIXA `RecvOutput` (128 B:
+   sender_tid, label, length, badge, words[8], cap_slots[3]) — não um
+   buffer arbitrário; o payload por mensagem é ≤ 8 palavras de registo
+   (64 B) + 3 caps. A cláusula "≤ 2048 B out-struct chunks" do §4 é
+   SUBSTITUÍDA por: **os dados cruzam o IPC em chunks bornados de 8
+   palavras** (CALL/REPLY_RECV, palavras nos registos; fail-closed além);
+   o streaming a nível de DISPOSITIVO (um pedido por range, D3a) é
+   preservado pelo protocolo de staging-buffer no provider:
+   - `OP_LOAD_RANGE(lba, count)`: o provider faz UM `read_sectors` para o
+     seu buffer estático de staging (a vitória D3a fica no elo
+     device);
+   - `OP_GET_CHUNK(word_off)`: devolve as palavras [off..off+8) do buffer
+     (8 palavras nos registos — o cliente de VFS reconstrói o range);
+   - `OP_STORE_CHUNK(word_off, 8 palavras)` + `OP_STORE_RANGE(lba, count)`:
+     o caminho de escrita espelha (chunks para o buffer, UM
+     `write_sectors` por range).
+   - O caminho vfs→cliente usa a mesma disciplina de chunks (o read do
+     cliente serve 8 palavras por round-trip; bornado, fail-closed).
+   Nenhum dado volumoso cruza o IPC como buffer cru nesta fase; o padrão
+   zero-copy por frames concedidas (vision/llm) fica registado como
+   questão aberta para bulk futuro.
+
+Nada mais muda: autoridade (§5), timeouts C1 (§6), marcadores e gates (§7)
+— com a disposição runtime host-gated já pré-declarada.
