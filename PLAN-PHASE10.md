@@ -168,7 +168,35 @@ Exit gate: final check set + full host suites + default TCG smoke; evidence side
          then). THREAT_MODEL known-open updated to the ratified-amended
          state with the phase-11 contract. Doc-only step — no
          build/boot impact; review pass clean.
-10.4  C1  ADR-0009 D3 design (design commit; STOP-and-report discipline)
+10.4  C1  ADR-0009 D3 design (design commit; STOP-and-report discipline) ← DONE 2026-09-07
+         ADR-0009 committed before any implementation:
+         docs/ring0/decisions/ADR-0009-D3-MULTISECTOR-STREAMING-AND-VFS-SERVER.md.
+         (i) Streaming bounds: DATA_LEN_MAX = 2048 (N_MAX = 4), OFF_STATUS
+         moved to OFF_DATA + DATA_LEN_MAX (0xB00) — a g3 wire change with
+         its policy note in `shared` (the kernel consumes only
+         VADDR_BASE/WINDOW_LEN; the layout is driver↔device wire); used-len
+         exactly 512·N + 1 on reads, {1, 512·N + 1} on writes (the D2
+         device-model quirk); count > 4 fails closed. (ii) Transport: the
+         two generics become sector-RANGE closures (lba, count, buf) with
+         buf.len() == count·512 enforced; read_file batches ≤ 4 sectors;
+         write_file RMWs only the boundary sectors, full interiors
+         direct. (iii) Server split: the driver keeps its D1/D2 in-process
+         evidence (no marker regression) and adds the PROVIDER role
+         (extra endpoint, registered as `blk`, a server thread in the
+         ipc_copyout pattern); a new `vfs_server` payload looks up `blk`,
+         mounts through the provider, registers `vfs`, and serves
+         open/read/write/stat/close over existing IPC with ≤ 2048 B
+         out-struct chunks; the evidence client is the driver's own main
+         thread after launching the provider thread — markers
+         `[D3] vfs server: mount ok`, `[D3] client read via server: PASS`
+         (+ write). (iv) IPC mapping USERLAND-ONLY over the hardened
+         C3 contract (a contrary conclusion = STOP-and-report). (v)
+         Authority per ADR-0005: the driver alone holds the DMA grant; the
+         vfs_server holds only the `blk` endpoint cap (registry lookup);
+         clients hold only `vfs`. (vi) C1 timeouts explicit on every hop,
+         fail-visible. (vii) Runtime markers HOST-GATED pre-declared (the
+         D1/D2 VT-d disposition); host suites + identity are the sandbox
+         gates. THREAT_MODEL gains the D3 known-open row.
 10.5  C2  D3a multi-sector streaming (transport + driver + host suites)
 10.6  C3  D3b separate VFS server (payload + IPC wiring + boot scenario)
 10.7  D1  closure: threat-model refresh, final gates, closing report
