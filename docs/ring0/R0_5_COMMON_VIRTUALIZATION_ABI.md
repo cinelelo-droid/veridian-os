@@ -418,6 +418,47 @@ disposition, **the architect renders the verdict** and checks the boxes.
 | Taxonomy covers all Linux-smoke exits | §8.3 coverage table (12.3) | **MET with named note** — every emitted exit maps; `SVM_EXIT_INVALID` is a `run()` error outside the taxonomy (recorded, not a coverage hole); 7 never-emitted variants enumerated. |
 | No new syscalls/cap types/feature gates/implementation code | Phase-12 diff audit | **MET** — the only code change was `init/src/loader.rs` (12.1, userland retry-cursor; not virtualization code). Zero kernel virtualization implementation added. |
 
+### 7.2 Architect verdict (2026-09-08, rendered on the §7.1 evidence)
+
+**Verdict: UNRATIFIED — HOLD, with a named path.** The document is not
+ratified at this review.
+
+Dispositions taken on the evidence:
+
+- Items *capability-rights policy note*, *VmExit decode skeleton*,
+  *taxonomy coverage*, and *no pre-ratification implementation* are
+  **accepted as MET**.
+- Item *mapping confirmation* is **accepted as EVIDENCE SUPPLIED**: the
+  §8.1 per-row audit resolved every uncertainty mark against
+  `vmx.rs`/`svm.rs` plus the SDM/APM/KVM references, with corrections
+  applied in place. The SVM rows are code-level verified only (F-12-5 —
+  host-gated AMD runtime); that limitation is recorded, not waived.
+- Item *teardown ordering merged into the A1/A2/A3 path* is **UNMET —
+  and is the blocking item**. The §8.4 audit shows this is not merely
+  implementation pending: gaps G-B3-2 (no running-vCPU analogue to the
+  TCB-still-inside preflight — a vCPU-active check or stop handshake is
+  an *unspecified mechanism*), G-B3-3 (no guest-root liveness gate
+  equivalent to the CR3 activity test), G-B3-4 (per-Vm hardware teardown
+  and an SVME restoration policy are undecided), and G-B3-5 (delegated
+  `GuestMemory` outliving parent teardown — the cross-CSpace ordering
+  semantics are undefined) are **design-level gaps in §1.5 itself**, not
+  missing code. Ratifying an ABI whose lifecycle ordering law cannot yet
+  be expressed in the kernel's teardown model would bless a contract the
+  current machinery cannot honor.
+- Item *architect/owner approval* is **declined this round** — approval
+  follows the §1.5 resolution below.
+
+**Named path to ratification:** a Phase-13 design step resolves the G-B3
+gaps at design level — amending §1.5 or adding a teardown-protocol
+section that specifies the vCPU-active stop handshake, the guest-root
+liveness gate, the per-Vm hardware teardown + SVME policy, and the
+delegation-scoped ordering semantics. Once that design lands, the
+verdict is re-rendered on the amended document. No other checklist item
+is expected to change state.
+
+This verdict does not reopen any Phase-12 evidence row; it binds only
+the two open items above.
+
 ---
 
 ## 8. Backend mapping audit (Phase 12 step 12.2, 2026-09-08)
