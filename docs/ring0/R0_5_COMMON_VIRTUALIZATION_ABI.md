@@ -403,6 +403,21 @@ R0.5 is ratified when:
 
 Until all items are checked, this document remains **UNRATIFIED**.
 
+### 7.1 Checklist disposition table (Phase 12 step 12.7)
+
+Implementer-supplied evidence per item — the implementer supplies the
+disposition, **the architect renders the verdict** and checks the boxes.
+
+| Checklist item | Phase-12 evidence | Disposition |
+|---|---|---|
+| Architect/owner review + approval | — | **UNMET** — the architect's action; no implementer evidence can satisfy it. |
+| VMX/SVM maintainers confirm mappings | §8.1 per-row audit vs `vmx.rs`/`svm.rs` + SDM/APM/KVM refs (12.2, `12.2-b1-*.cmd.txt`) | **EVIDENCE SUPPLIED** — every `?` resolved; owner confirmation pending. SVM rows are code-level verified only (host-gated, F-12-5). |
+| Capability-mediated creation rights defined | `shared/src/r05_vm_policy.rs` (12.4) | **MET** — doc-level policy note over the existing `CapRights` vocabulary; no new cap types/syscalls. |
+| Teardown ordering merged into A1/A2/A3 path | §8.4 composition audit (12.4) | **UNMET** — merging is implementation (forbidden pre-ratification); the audit names exactly where it composes and the five gaps G-B3-1..G-B3-5. |
+| Host test/skeleton: `VmExit` decodes from both backends without kernel change | `r05_vmexit_decode.rs` — pure decode-model (backend types not host-reachable; honest form), 6 tests green (12.3) | **MET** |
+| Taxonomy covers all Linux-smoke exits | §8.3 coverage table (12.3) | **MET with named note** — every emitted exit maps; `SVM_EXIT_INVALID` is a `run()` error outside the taxonomy (recorded, not a coverage hole); 7 never-emitted variants enumerated. |
+| No new syscalls/cap types/feature gates/implementation code | Phase-12 diff audit | **MET** — the only code change was `init/src/loader.rs` (12.1, userland retry-cursor; not virtualization code). Zero kernel virtualization implementation added. |
+
 ---
 
 ## 8. Backend mapping audit (Phase 12 step 12.2, 2026-09-08)

@@ -228,8 +228,19 @@ evidence sidecar for every step.
       vision/llm pattern — slot_layout scratch slot + vspace_map_frame).
       Open question no longer "recorded undecided". Doc-only.
       Evidence: kernel/logs/solo-integration/12.6-c2-d3-multiclient-zerocopy-disposition.cmd.txt (design-only)
-12.7  D1  closure + R0.5 checklist disposition
+12.7  D1  DONE — phase closure: R0_5 §7.1 checklist disposition table
+      (5 items evidenced, 2 unmet-by-construction — architect approval +
+      teardown merge); THREAT_MODEL refreshed (Phase-12 boundaries
+      table + D3/R0.5/ADR-0010 gap updates); final check set all green
+      (944+1109+272+453+2+1186, TCG smoke healthy exit=124, free=0=4);
+      host-gated opens re-recorded. R0.5 remains UNRATIFIED — the
+      verdict is the architect's.
+      Evidence: kernel/logs/solo-integration/12.7-d1-phase12-closure.cmd.txt
 ```
+
+**PHASE 12 CLOSED (implementer side).** All steps landed and pushed:
+12.0 b7b4fed / 12.1 8b8dcf1 / 12.2 99ba228 / 12.3 efd699e /
+12.4 3ea05c3 / 12.5 4dd08c9 / 12.6 66c380b / 12.7 closure commit.
 
 Order rationale: A1 is the smallest sandbox-reproducible unknown and
 clears the boot log before the audit trail gets longer; B1–B3 burn down
