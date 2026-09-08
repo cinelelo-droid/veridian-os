@@ -1,5 +1,6 @@
 use crate::runtime::*;
 use core::mem::size_of;
+use core::sync::atomic::{AtomicUsize, Ordering};
 
 #[repr(C, packed)]
 struct Elf64_Ehdr {
@@ -35,6 +36,15 @@ const AGENT_CNODE_SLOT: u64 = 200;
 const AGENT_TCB_SLOT: u64 = 201;
 const FRAME_ALLOC_START: u64 = 500;
 const AGENT_MEM_GRANT_SLOT: u64 = 490;
+/// Phase-12 12.1 (A1): cursor over `AGENT_MEM_UNTYPED_SLOTS`. A source
+/// that fails this fixed-shape request (4 KiB Frame, count 1) is dead for
+/// every later request — the kernel untyped watermark is monotone and
+/// nothing revokes/resets the pool caps during provisioning — so
+/// re-probing it on every page only re-logs a known-terminal failure (the
+/// free=0 flood). The cursor is global because the pool is global: each
+/// source's first failure still reaches the kernel log exactly once, and
+/// dead sources are never retried.
+static AGENT_MEM_NEXT_SRC: AtomicUsize = AtomicUsize::new(0);
 /// Dedicated resource slots for the virtio-blk driver agent.
 ///
 /// The init root CNode has 2^12 slots, so the driver cannot reuse the
@@ -278,12 +288,19 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
     for p in 0..pages {
         let page_vaddr = base + p * 4096;
         let mut placed = false;
-        for src in veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS {
-            if crate::runtime::retype_frame_4k_from_into(src, frame_slot) != u64::MAX {
+        let mut src_idx = AGENT_MEM_NEXT_SRC.load(Ordering::Relaxed);
+        while src_idx < veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len() {
+            if crate::runtime::retype_frame_4k_from_into(
+                veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[src_idx],
+                frame_slot,
+            ) != u64::MAX
+            {
                 placed = true;
                 break;
             }
+            src_idx += 1;
         }
+        AGENT_MEM_NEXT_SRC.store(src_idx, Ordering::Relaxed);
         if !placed {
             print("[loader] agent-memory untypeds exhausted\n");
             return false;

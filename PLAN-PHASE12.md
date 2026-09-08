@@ -164,7 +164,24 @@ evidence sidecar for every step.
 
 ```
 12.0  plan + workorder (this document; provisioning carried unchanged)
-12.1  A1  retype free=0 flood root-cause (bounded diagnostic)
+12.1  A1  DONE — retype free=0 flood root-cause: classification (a),
+      expected exhaustion + over-chatty retry, no accounting defect.
+      Caller: init loader provision_zeroed_region (AGENT_MEM_GRANT_SLOT
+      490) probing AGENT_MEM_UNTYPED_SLOTS per page; the kernel's
+      source= prints the resolved untyped object id (ids 3-7 = pool
+      cptrs 24-28); dead untypeds were re-probed once per page (the
+      8241-line flood = 4620 demanded pages x dead-source prefix, each
+      pool untyped serving exactly its 1024 pages — demand accounted
+      exactly, id7 never exhausted). Fix: a monotone AGENT_MEM_NEXT_SRC
+      cursor in init/src/loader.rs stops re-probing terminal sources;
+      each source's first failure still reaches the kernel log once;
+      kernel untouched. Gates: init+kernel checks 0 errors; TCG smoke
+      8241->5 free=0 lines, llm/vision spawns complete, [REG] chain
+      PASS, zero forbidden markers; r01a 938/0/19, platform 1109/0,
+      component 272+453/0, shared 2/0, VFS 1186/0. Adjacent observation
+      recorded (bootstrap untyped id1 also reaches free=0 once — echo
+      rodata retype, bounded, sizing question for the architect).
+      Evidence: kernel/logs/solo-integration/12.1-a1-retype-flood-rootcause.cmd.txt
 12.2  B1  R0.5 backend mapping audit (resolve all ?-rows)
 12.3  B2  VmExit coverage + host decode skeleton
 12.4  B3  capability-rights policy note + teardown-ordering audit
