@@ -930,7 +930,9 @@ pub struct VmcbPage {
 }
 
 impl VmcbPage {
-    fn new_zeroed() -> Result<Self, SvmError> {
+    /// Allocate a zeroed VMCB page — `pub(crate)` for the R0.5 `Vcpu`
+    /// provisioning path (`crate::vm::provision_vcpu_state`, Phase 14).
+    pub(crate) fn new_zeroed() -> Result<Self, SvmError> {
         let vmcb = Self {
             page: SvmPage::new_zeroed("svm-vmcb")?,
         };

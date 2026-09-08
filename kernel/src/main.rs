@@ -30,6 +30,9 @@ mod platform;
 mod sched;
 mod serial;
 mod syscall;
+// R0.5 (Phase 14): unconditional Vm-family object model — creation fails
+// closed without a compiled hypervisor-* backend feature.
+mod vm;
 #[cfg(feature = "virtio")]
 mod virtio;
 // Phase 5: Guest Control Protocol no_std port (wire + state) from sealed

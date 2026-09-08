@@ -4,6 +4,8 @@
 //!
 //! Uses static pre-allocated arrays to achieve zero-dynamic-allocation.
 
+use core::sync::atomic::AtomicU64;
+
 use spin::Mutex;
 
 use crate::ipc::endpoint::IpcEndpoint;
@@ -15,6 +17,10 @@ use super::cdt::{CDT, MAX_CDT_NODES};
 use super::cnode::CNode;
 use super::transfer_policy::destination_cnode_allows_insert;
 use super::untyped::UntypedMemory;
+use crate::vm::{
+    self, GmemBackendState, GuestMemoryObject, VcpuLatch, VcpuObject, VmBackendState,
+    VmLifecycle, VmObject, VmmBackend, VmmError,
+};
 
 const ROOT_CNODE_RADIX_BITS: u8 = 12;
 // F1 (PLAN-PHASE8 8.5): the bootstrap root slot layout is a wire contract
@@ -61,6 +67,11 @@ const MAX_REGISTRY_ENDPOINTS: usize = 256;
 const MAX_REGISTRY_NOTIFICATIONS: usize = 256;
 const MAX_REGISTRY_TCBS: usize = 256;
 const MAX_REGISTRY_FRAMES: usize = 12288;
+// R0.5 (Phase 14 / A1): Vm-family object registries — capacities live in
+// crate::vm so the object model and the registry share one bound.
+const MAX_REGISTRY_VMS: usize = vm::MAX_VMS;
+const MAX_REGISTRY_VCPUS: usize = vm::MAX_VCPUS;
+const MAX_REGISTRY_GMEMS: usize = vm::MAX_GMEMS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct FrameMapping {
@@ -181,6 +192,9 @@ pub struct CapabilitySpace {
     notifications: [Option<Notification>; MAX_REGISTRY_NOTIFICATIONS],
     tcbs: [Option<TcbObject>; MAX_REGISTRY_TCBS],
     frames: [Option<FrameObject>; MAX_REGISTRY_FRAMES],
+    vms: [Option<VmObject>; MAX_REGISTRY_VMS],
+    vcpus: [Option<VcpuObject>; MAX_REGISTRY_VCPUS],
+    gmems: [Option<GuestMemoryObject>; MAX_REGISTRY_GMEMS],
 }
 
 impl CapabilitySpace {
@@ -192,6 +206,9 @@ impl CapabilitySpace {
             notifications: [const { None }; MAX_REGISTRY_NOTIFICATIONS],
             tcbs: [const { None }; MAX_REGISTRY_TCBS],
             frames: [const { None }; MAX_REGISTRY_FRAMES],
+            vms: [const { None }; MAX_REGISTRY_VMS],
+            vcpus: [const { None }; MAX_REGISTRY_VCPUS],
+            gmems: [const { None }; MAX_REGISTRY_GMEMS],
         }
     }
 
@@ -340,6 +357,12 @@ impl CapabilitySpace {
 
         if cnode.get(slot).is_some() {
             return Err("destination slot already occupied");
+        }
+
+        // R0.5 policy (`shared/src/r05_vm_policy.rs`): EXECUTE is never a
+        // legal right on Vm-family caps — fail closed at the insert funnel.
+        if cap.cap_type.is_vm_family() && cap.has_right(CapRights::EXECUTE) {
+            return Err("EXECUTE is never legal on Vm-family capabilities");
         }
 
         Self::ensure_root_cdt_node(&mut cap)?;
@@ -912,6 +935,290 @@ impl CapabilitySpace {
             .map_err(|_| "broker handoff rejected capability bind")
     }
 
+    // ─── R0.5 Vm-family object model (Phase 14 / A1) ──────────────────
+
+    fn alloc_vm(&mut self, vm: VmObject) -> Result<u64, VmmError> {
+        Self::alloc_object(&mut self.vms, vm)
+            .map_err(|_| VmmError::RegistryFull("vm table"))
+    }
+
+    fn alloc_vcpu(&mut self, vcpu: VcpuObject) -> Result<u64, VmmError> {
+        Self::alloc_object(&mut self.vcpus, vcpu)
+            .map_err(|_| VmmError::RegistryFull("vcpu table"))
+    }
+
+    fn alloc_gmem(&mut self, gmem: GuestMemoryObject) -> Result<u64, VmmError> {
+        Self::alloc_object(&mut self.gmems, gmem)
+            .map_err(|_| VmmError::RegistryFull("gmem table"))
+    }
+
+    pub(crate) fn vm_object(&self, id: u64) -> Option<&VmObject> {
+        Self::get_object(&self.vms, id)
+    }
+
+    pub(crate) fn vm_object_mut(&mut self, id: u64) -> Option<&mut VmObject> {
+        Self::get_object_mut(&mut self.vms, id)
+    }
+
+    #[allow(dead_code)] // consumed by the 14.3 run/pause and 14.4 teardown paths
+    pub(crate) fn vcpu_object(&self, id: u64) -> Option<&VcpuObject> {
+        Self::get_object(&self.vcpus, id)
+    }
+
+    #[allow(dead_code)] // consumed by the 14.3 run/pause and 14.4 teardown paths
+    pub(crate) fn vcpu_object_mut(&mut self, id: u64) -> Option<&mut VcpuObject> {
+        Self::get_object_mut(&mut self.vcpus, id)
+    }
+
+    pub(crate) fn gmem_object(&self, id: u64) -> Option<&GuestMemoryObject> {
+        Self::get_object(&self.gmems, id)
+    }
+
+    /// §9.4/§9.8.5: every Vm-family op revalidates the resolved cap's CDT
+    /// node at entry — `lookup_slot_cap` does not check validity.
+    fn require_valid_cdt(cap: &Capability) -> Result<(), VmmError> {
+        if cap.cdt_node == CDT_NODE_NONE || !CDT.lock().is_valid(cap.cdt_node) {
+            return Err(VmmError::CdtInvalid);
+        }
+        Ok(())
+    }
+
+    /// The §1.4/A1-D1 authority predicate for `SYS_VM_CREATE`: a
+    /// `VirtioDevice`-family grant whose `object_ref` names a live,
+    /// unconsumed virtualization-authority object (tagged — never a
+    /// device-table index), carrying `WRITE`, with a valid CDT node.
+    fn lookup_vm_authority(
+        &self,
+        root_cnode_id: u64,
+        authority_cptr: u64,
+    ) -> Result<Capability, VmmError> {
+        let cap = self
+            .lookup_slot_cap(root_cnode_id, authority_cptr)
+            .ok_or(VmmError::NoAuthority)?;
+        if cap.cap_type != CapType::VirtioDevice
+            || !crate::vm::is_vm_authority_ref(cap.object_ref)
+        {
+            return Err(VmmError::NoAuthority);
+        }
+        if !cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace(
+                "virtualization authority cap missing WRITE right",
+            ));
+        }
+        Self::require_valid_cdt(&cap)?;
+        if !vm::vm_authority_is_live(cap.object_ref) {
+            return Err(VmmError::NoAuthority);
+        }
+        Ok(cap)
+    }
+
+    /// Kernel-provisioned handoff of a virtualization-authority grant into
+    /// `(dest_cnode, dest_slot)` — the `bind_virtio_to_cnode_slot`
+    /// analogue (A1-D1). Mint-once; the cap gets a CDT root via
+    /// `insert_cap_slot` so derived `Vm` caps hang under it (§1.4/§9.8).
+    #[allow(dead_code)] // the B1 consumer-provisioning path calls this
+    pub fn bind_vm_authority_to_cnode_slot(
+        &mut self,
+        root_cnode_id: u64,
+        dest_cnode_cptr: u64,
+        dest_slot: usize,
+        authority_ref: u64,
+    ) -> Result<(), VmmError> {
+        let dest_cnode_cap = self
+            .resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)
+            .map_err(VmmError::CapSpace)?;
+        self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)
+            .map_err(VmmError::CapSpace)?;
+        let cap = vm::mint_vm_authority_capability(authority_ref)?;
+        self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, cap)
+            .map_err(VmmError::CapSpace)
+    }
+
+    /// `SYS_VM_CREATE` — §2.1 `Vm::create` behind the §1.4 authority gate.
+    ///
+    /// `backend`/`vm_state`/`gmem_state` come from `vm::probe_backend` +
+    /// `vm::provision_*` (caller probed first — a probe failure creates
+    /// nothing). Atomic under `CAP_SPACE`: every fallible check runs
+    /// before any registry/CDT/slot mutation; the authority claim rolls
+    /// back on failure. Returns the bound backend kind (`RAX` out).
+    pub(crate) fn vm_create(
+        &mut self,
+        root_cnode_id: u64,
+        authority_cptr: u64,
+        dest_cnode_cptr: u64,
+        dest_slot: usize,
+        backend: VmmBackend,
+        vm_state: VmBackendState,
+        gmem_state: GmemBackendState,
+    ) -> Result<u64, VmmError> {
+        let authority_cap = self.lookup_vm_authority(root_cnode_id, authority_cptr)?;
+        let dest_cnode_cap = self
+            .resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)
+            .map_err(VmmError::CapSpace)?;
+        self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)
+            .map_err(VmmError::CapSpace)?;
+
+        // Consume the grant (§1.1: at most one Vm per component instance).
+        vm::claim_vm_authority_for_create(authority_cap.object_ref)?;
+
+        let mut gmem_id = 0u64;
+        let mut vm_id = 0u64;
+        let created = (|| {
+            gmem_id = self.alloc_gmem(GuestMemoryObject {
+                vm_id: 0, // patched below
+                backend_state: gmem_state,
+            })?;
+            vm_id = self.alloc_vm(VmObject {
+                backend,
+                lifecycle: VmLifecycle::Created,
+                vcpu_table: [None; vm::MAX_VCPUS_PER_VM],
+                gmem_id,
+                run_cpu_mask: AtomicU64::new(0),
+                authority_ref: authority_cap.object_ref,
+                irq_injection: vm::IrqInjectionState::default(),
+                backend_state: vm_state,
+            })?;
+            if let Some(gmem) = Self::get_object_mut(&mut self.gmems, gmem_id) {
+                gmem.vm_id = vm_id;
+            }
+            // §1.4: the Vm cap is a CDT child of the authority grant —
+            // revoking the grant cascade-kills every Vm it produced.
+            let mut vm_cap = Capability::new(CapType::Vm, CapRights::VM_FAMILY, vm_id);
+            vm_cap.cdt_node =
+                Self::derive_cdt_node(authority_cap.cdt_node).map_err(VmmError::CapSpace)?;
+            self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, vm_cap)
+                .map_err(VmmError::CapSpace)?;
+            Ok(backend.as_u64())
+        })();
+
+        if created.is_err() {
+            // Fail-closed atomicity: no half-created object — registry
+            // entries roll back (their Drop frees provisioned pages) and
+            // the authority claim releases for retry.
+            if gmem_id != 0 {
+                self.gmems[(gmem_id - 1) as usize] = None;
+            }
+            if vm_id != 0 {
+                self.vms[(vm_id - 1) as usize] = None;
+            }
+            vm::release_vm_authority_claim(authority_cap.object_ref);
+        }
+        created
+    }
+
+    /// `SYS_VCPU_CREATE` — §2.1 `Vcpu::create` requiring `WRITE` on the
+    /// `Vm` cap (policy note). The vCPU lands in the `Vm`'s `vcpu_table`
+    /// (insertion order = creation order) and its cap is a CDT child of
+    /// the `Vm` cap's node. Returns the table index.
+    pub(crate) fn vcpu_create(
+        &mut self,
+        root_cnode_id: u64,
+        vm_cptr: u64,
+        dest_cnode_cptr: u64,
+        dest_slot: usize,
+    ) -> Result<u64, VmmError> {
+        let vm_cap = self
+            .lookup_slot_cap(root_cnode_id, vm_cptr)
+            .ok_or(VmmError::VmNotFound)?;
+        if vm_cap.cap_type != CapType::Vm || !vm_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace("vm capability missing WRITE right"));
+        }
+        Self::require_valid_cdt(&vm_cap)?;
+        let dest_cnode_cap = self
+            .resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)
+            .map_err(VmmError::CapSpace)?;
+        self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)
+            .map_err(VmmError::CapSpace)?;
+
+        let vm_id = vm_cap.object_ref;
+        // All fallible checks before any registry/table mutation: free
+        // table slot, provision the execution context (Vmcs /
+        // VmcbPage+ASID — allocation failure leaves nothing behind), and
+        // derive the CDT child node (§1.4) up front.
+        let table_slot = {
+            let vm = self.vm_object(vm_id).ok_or(VmmError::VmNotFound)?;
+            vm.vcpu_table
+                .iter()
+                .position(Option::is_none)
+                .ok_or(VmmError::VcpuTableFull)?
+        };
+        let cdt_node = Self::derive_cdt_node(vm_cap.cdt_node).map_err(VmmError::CapSpace)?;
+        // Registry capacity first: a failed alloc after provisioning would
+        // consume an ASID with no object to retire it.
+        if !self.vcpus.iter().any(Option::is_none) {
+            return Err(VmmError::RegistryFull("vcpu table"));
+        }
+        let backend_state = {
+            let vm = self.vm_object_mut(vm_id).ok_or(VmmError::VmNotFound)?;
+            vm::provision_vcpu_state(vm)?
+        };
+        let vcpu_id = self.alloc_vcpu(VcpuObject {
+            vm_id,
+            table_slot,
+            latch: Mutex::new(VcpuLatch::new()),
+            last_cpu: None,
+            ever_entered: false,
+            backend_state,
+        })?;
+
+        let mut vcpu_cap = Capability::new(CapType::Vcpu, CapRights::VM_FAMILY, vcpu_id);
+        vcpu_cap.cdt_node = cdt_node;
+        if let Err(err) = self
+            .insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, vcpu_cap)
+            .map_err(VmmError::CapSpace)
+        {
+            // Roll back the registry slot — the dropped object frees any
+            // provisioned pages via Drop.
+            self.vcpus[(vcpu_id - 1) as usize] = None;
+            return Err(err);
+        }
+        self.vms[(vm_id - 1) as usize]
+            .as_mut()
+            .expect("vm object resolved above")
+            .vcpu_table[table_slot] = Some(vcpu_id);
+        Ok(table_slot as u64)
+    }
+
+    /// `SYS_VM_DERIVE_GMEM` — §1.4: installs the `Vm`'s `GuestMemory` cap
+    /// as a CDT child of the `Vm` cap's node (the §9.8 ancestry invariant
+    /// by construction). Requires `GRANT` on the `Vm` cap — deriving a
+    /// cap is delegation, consistent with every other derive path.
+    pub(crate) fn vm_derive_gmem(
+        &mut self,
+        root_cnode_id: u64,
+        vm_cptr: u64,
+        dest_cnode_cptr: u64,
+        dest_slot: usize,
+    ) -> Result<(), VmmError> {
+        let vm_cap = self
+            .lookup_slot_cap(root_cnode_id, vm_cptr)
+            .ok_or(VmmError::VmNotFound)?;
+        if vm_cap.cap_type != CapType::Vm || !vm_cap.has_right(CapRights::GRANT) {
+            return Err(VmmError::CapSpace("vm capability missing GRANT right"));
+        }
+        Self::require_valid_cdt(&vm_cap)?;
+        let dest_cnode_cap = self
+            .resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)
+            .map_err(VmmError::CapSpace)?;
+        self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)
+            .map_err(VmmError::CapSpace)?;
+
+        let gmem_id = self
+            .vm_object(vm_cap.object_ref)
+            .ok_or(VmmError::VmNotFound)?
+            .gmem_id;
+        if self.gmem_object(gmem_id).is_none() {
+            return Err(VmmError::GmemNotFound);
+        }
+
+        let mut gmem_cap =
+            Capability::new(CapType::GuestMemory, CapRights::VM_FAMILY, gmem_id);
+        gmem_cap.cdt_node =
+            Self::derive_cdt_node(vm_cap.cdt_node).map_err(VmmError::CapSpace)?;
+        self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, gmem_cap)
+            .map_err(VmmError::CapSpace)
+    }
+
     fn move_cap_between_slots(
         &mut self,
         root_cnode_id: u64,
@@ -1247,6 +1554,17 @@ impl CapabilitySpace {
         self.revoke_cap_in_slot(root_cnode_id, target_cptr).map(|_| ())
     }
 
+    /// Vm-family registry occupancy `(vms, vcpus, gmems)` — the R0.5 host
+    /// tests use it for the no-half-created-object assertion.
+    #[cfg(test)]
+    pub(crate) fn test_vm_family_counts(&self) -> (usize, usize, usize) {
+        (
+            self.vms.iter().flatten().count(),
+            self.vcpus.iter().flatten().count(),
+            self.gmems.iter().flatten().count(),
+        )
+    }
+
     pub(crate) fn tcb(&self, id: u64) -> Option<&TcbObject> {
         Self::get_object(&self.tcbs, id)
     }
@@ -1448,6 +1766,10 @@ pub struct RegistryCounts {
     pub notifications: usize,
     pub tcbs: usize,
     pub frames: usize,
+    /// R0.5 Vm-family registries (Phase 14 / A1).
+    pub vms: usize,
+    pub vcpus: usize,
+    pub gmems: usize,
 }
 
 /// Current typed-registry occupancy (A2 conservation baseline).
@@ -1460,6 +1782,9 @@ pub fn registry_counts() -> RegistryCounts {
         notifications: space.notifications.iter().flatten().count(),
         tcbs: space.tcbs.iter().flatten().count(),
         frames: space.frames.iter().flatten().count(),
+        vms: space.vms.iter().flatten().count(),
+        vcpus: space.vcpus.iter().flatten().count(),
+        gmems: space.gmems.iter().flatten().count(),
     }
 }
 
@@ -1472,6 +1797,11 @@ pub struct DestroyCspaceReport {
     pub notifications: usize,
     pub tcbs: usize,
     pub frames: usize,
+    /// R0.5 Vm-family object frees (Phase 14 — populated by the §9
+    /// teardown pass landing in 14.4; zero until then).
+    pub vcpus_freed: usize,
+    pub vms_freed: usize,
+    pub gmems_freed: usize,
     /// Physical bytes returned to the PMM (untyped ranges + directly-owned
     /// frames not covered by a freed untyped).
     pub phys_bytes_freed: u64,
@@ -1561,6 +1891,9 @@ pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'stati
         notifications: 0,
         tcbs: 0,
         frames: 0,
+        vcpus_freed: 0,
+        vms_freed: 0,
+        gmems_freed: 0,
         phys_bytes_freed: 0,
     };
 
@@ -1649,6 +1982,26 @@ pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'stati
                         crate::mm::pmm::PMM.lock().free(phys, order);
                     }
                 }
+            }
+            // R0.5 (Phase 14 / A1 interim): an unreferenced Vm-family
+            // object drops its registry entry here — `Drop` returns the
+            // kernel-provisioned backend pages (EPT/NPT/VMCS/VMCB). No
+            // in-flight runner can exist before 14.3 lands SYS_VCPU_RUN,
+            // so plain slot-clear is memory-safe; the ordered §9
+            // teardown-rank pass (park gate, runner drain, §9.6 detach,
+            // second-level flush, validity-aware references) replaces
+            // this arm in 14.4.
+            CapType::Vcpu => {
+                space.vcpus[(obj_id - 1) as usize] = None;
+                report.vcpus_freed += 1;
+            }
+            CapType::Vm => {
+                space.vms[(obj_id - 1) as usize] = None;
+                report.vms_freed += 1;
+            }
+            CapType::GuestMemory => {
+                space.gmems[(obj_id - 1) as usize] = None;
+                report.gmems_freed += 1;
             }
             _ => {
                 // Virtio/other kernel-mediated objects: freed by their own

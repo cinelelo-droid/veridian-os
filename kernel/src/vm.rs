@@ -1,0 +1,692 @@
+//! # Vm — R0.5 capability-mediated virtualization object model (Phase 14)
+//!
+//! Implements the ratified-amended R0.5 common virtualization ABI
+//! (`docs/ring0/R0_5_COMMON_VIRTUALIZATION_ABI.md`, verdict §7.4, commit
+//! `c71e16a`): the `Vm`/`Vcpu`/`GuestMemory` object family behind
+//! capabilities (`CapType::Vm`/`Vcpu`/`GuestMemory`, syscalls 50–59).
+//!
+//! This module is **unconditional**: the object model and syscalls exist on
+//! every profile (WORKORDER-PHASE14 §0.10). Object creation fails closed —
+//! with a typed [`VmmError`] — when no `hypervisor-*` backend feature is
+//! compiled or the CPU probe rejects the hardware. Backend entry/exit stays
+//! behind the existing `hypervisor-*` feature flags.
+//!
+//! ## Named decision A1-D1 — the `SYS_VM_CREATE` authority predicate
+//!
+//! R0.5 §1.4 requires "a device capability with `vmm` right" / "a
+//! `DmaDomain`/`Device`-family grant naming the virtualization feature"
+//! (ADR-0005 least-privilege; policy note `shared/src/r05_vm_policy.rs`).
+//! On this surface the only Device-family capability a component CSpace can
+//! hold is `CapType::VirtioDevice` — the broker-S6 device grant cap
+//! (`virtio/handoff.rs` `mint_device_capability` precedent). The
+//! `DmaDomain`/`Device` typestate objects are broker-internal and never
+//! appear as capabilities, and no manifest class names virtualization.
+//!
+//! The binding chosen: the authority token **is** a `VirtioDevice` cap whose
+//! `object_ref` carries [`VM_AUTHORITY_TAG`] — it names an entry of the
+//! kernel-registered [`VM_AUTHORITIES`] table (a virtualization-authority
+//! object), never a VirtIO device index. Every `SYS_VIRTIO_*` op
+//! bound-checks `object_ref < MAX_VIRTIO_DEVICES`, so a tagged ref is
+//! rejected there by construction. The cap is minted mint-once by
+//! [`mint_vm_authority_capability`] — kernel-side, explicit, revocable via
+//! its CDT subtree, never retypeable from Untyped. `SYS_VM_CREATE` requires
+//! all of: `CapType::VirtioDevice`, `WRITE` right, tagged ref, live and
+//! not-yet-consumed authority entry, valid CDT node. The grant is
+//! *consumed* by a successful create (§1.1: at most one `Vm` per VMM
+//! component instance); a failed create releases the claim for retry.
+//!
+//! ## §9 fields landed here (used by A3/A4)
+//!
+//! `VcpuObject` carries the §9.4 latch (`Mutex<VcpuLatch>`: `dying` +
+//! `run_state`) and `last_cpu`/`ever_entered` for §9.6 detach targeting.
+//! `VmObject` carries `run_cpu_mask` (A-13-2 accumulated run-CPU history for
+//! the §9.5 guest-root flush set). The §9 teardown pass itself lands in
+//! 14.4 inside `destroy_cspace`.
+
+use core::sync::atomic::{AtomicU64, Ordering};
+
+use spin::Mutex;
+
+use crate::cap::capability::{CapRights, CapType, Capability};
+
+/// Registry capacities (ADR-0001 index identity: `object_ref` is the 1-based
+/// index into the `CapabilitySpace` registry arrays).
+pub const MAX_VMS: usize = 16;
+pub const MAX_VCPUS: usize = 64;
+pub const MAX_GMEMS: usize = 16;
+/// §1.1 `vcpu_table` capacity: insertion order is creation order.
+pub const MAX_VCPUS_PER_VM: usize = 16;
+/// Kernel-registered virtualization-authority objects (A1-D1).
+pub const MAX_VM_AUTHORITIES: usize = 8;
+
+/// High bit of `object_ref` marking a virtualization-authority grant.
+/// Device-table indices are far below this, so tagged refs can never
+/// resolve as `SYS_VIRTIO_*` handles.
+pub const VM_AUTHORITY_TAG: u64 = 1 << 63;
+
+/// Encode an authority-table index as a cap `object_ref` (1-based inside
+/// the tag so that `0` never collides with a valid ref).
+pub const fn vm_authority_object_ref(index: usize) -> u64 {
+    VM_AUTHORITY_TAG | (index as u64 + 1)
+}
+
+/// Whether an `object_ref` names a virtualization-authority object.
+pub const fn is_vm_authority_ref(object_ref: u64) -> bool {
+    object_ref & VM_AUTHORITY_TAG != 0
+}
+
+/// Decode the authority-table index from a tagged `object_ref`.
+pub fn vm_authority_index(object_ref: u64) -> Option<usize> {
+    if !is_vm_authority_ref(object_ref) {
+        return None;
+    }
+    let idx = (object_ref & !VM_AUTHORITY_TAG) as usize;
+    idx.checked_sub(1)
+}
+
+/// The hardware backend a `Vm` is bound to — selected at creation from
+/// CPUID, never switched (§1.1). `Vmx`/`Svm` are also the `SYS_VM_CREATE`
+/// success return encoding.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u64)]
+pub enum VmmBackend {
+    /// Intel VMX (`vmx.rs`).
+    Vmx = 1,
+    /// AMD SVM (`svm.rs`).
+    Svm = 2,
+}
+
+impl VmmBackend {
+    pub const fn as_u64(self) -> u64 {
+        self as u64
+    }
+
+    #[allow(dead_code)] // log token for later steps
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Vmx => "VMX",
+            Self::Svm => "SVM",
+        }
+    }
+}
+
+/// `SYS_VM_CREATE` backend hints (`R10`). `0` selects from the CPU probe.
+pub const VM_BACKEND_HINT_AUTO: u64 = 0;
+
+/// Typed errors of the Vm-family surface. The syscall layer logs
+/// [`VmmError::as_str`] and returns `u64::MAX`; failures never leave a
+/// half-created object (A1 fail-closed rule).
+#[allow(dead_code)] // some variants are only produced by later steps
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VmmError {
+    /// The presented cap is not a live tagged virtualization authority.
+    NoAuthority,
+    /// The authority grant was already consumed by a `Vm` create (§1.1:
+    /// at most one `Vm` per component instance).
+    AuthorityConsumed,
+    /// The authority grant was already handed off (mint-once).
+    AuthorityHandedOff,
+    /// No `hypervisor-*` backend feature is compiled into this kernel.
+    BackendNotCompiled(&'static str),
+    /// The CPU does not expose the selected backend (CPUID/MSR probe).
+    UnsupportedCpu,
+    /// Firmware locked the virtualization feature off (VMX
+    /// `IA32_FEATURE_CONTROL` lock-without-VMXON, SVM `VM_CR.SVMDIS`).
+    DisabledByFirmware,
+    /// The backend capability probe failed after selection.
+    ProbeFailed(&'static str),
+    /// A `backend_hint` other than auto/VMX/SVM was supplied.
+    InvalidHint,
+    /// The resolved cap's CDT node is invalid (revoked subtree) — every
+    /// Vm-family op revalidates the node at entry (§9.4/§9.8.5).
+    CdtInvalid,
+    /// A registry table is full.
+    RegistryFull(&'static str),
+    /// The `Vm`'s `vcpu_table` has no free slot.
+    VcpuTableFull,
+    /// The `Vm` object id did not resolve.
+    VmNotFound,
+    /// The `Vcpu` object id did not resolve.
+    VcpuNotFound,
+    /// The `GuestMemory` object id did not resolve.
+    GmemNotFound,
+    /// Kernel-provisioned backing allocation failed (§9.2).
+    OutOfMemory(&'static str),
+    /// A CSpace-layer check failed (capability-space error text).
+    CapSpace(&'static str),
+}
+
+impl VmmError {
+    /// Stable log token — the no-broad-fmt rule prints this, never `{:?}`
+    /// of a backend payload.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NoAuthority => "not a virtualization-authority grant",
+            Self::AuthorityConsumed => "virtualization authority already consumed",
+            Self::AuthorityHandedOff => "virtualization authority already handed off",
+            Self::BackendNotCompiled(_) => "hypervisor backend not compiled",
+            Self::UnsupportedCpu => "cpu does not expose the virtualization backend",
+            Self::DisabledByFirmware => "virtualization disabled by firmware",
+            Self::ProbeFailed(_) => "backend capability probe failed",
+            Self::InvalidHint => "invalid backend hint",
+            Self::CdtInvalid => "capability CDT node revoked",
+            Self::RegistryFull(_) => "vm registry full",
+            Self::VcpuTableFull => "vm vcpu_table full",
+            Self::VmNotFound => "vm object not found",
+            Self::VcpuNotFound => "vcpu object not found",
+            Self::GmemNotFound => "guest-memory object not found",
+            Self::OutOfMemory(_) => "vm backing allocation failed",
+            Self::CapSpace(_) => "capability-space check failed",
+        }
+    }
+}
+
+/// §1.1 lifecycle. `Destroyed` is implicit: a freed object is gone from
+/// the registry (there is deliberately no destroy verb).
+#[allow(dead_code)] // variants land consumers in A2/A3
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VmLifecycle {
+    Created,
+    Configured,
+    Running,
+    Paused,
+    TearingDown,
+}
+
+/// §9.4 run-state — the sole authority on "a CPU is inside this vCPU".
+/// `runner` is a thread index (object-level identity, never a CPtr).
+#[allow(dead_code)] // Entered is constructed by the 14.3 run path
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VcpuRunState {
+    Parked,
+    Entered { cpu: u8, runner: usize },
+}
+
+/// §9.4 latch fields, taken under the vCPU's own object lock:
+/// `dying` is the teardown latch (the `delete_thread` T2 analogue);
+/// `run_state` is the Parked↔Entered gate.
+#[allow(dead_code)] // fields are consumed by 14.3/14.4 run+teardown
+#[derive(Debug, Clone, Copy)]
+pub struct VcpuLatch {
+    pub dying: bool,
+    pub run_state: VcpuRunState,
+}
+
+impl VcpuLatch {
+    pub const fn new() -> Self {
+        Self {
+            dying: false,
+            run_state: VcpuRunState::Parked,
+        }
+    }
+}
+
+/// Pending virtual-interrupt state (§1.1 `irq_injection_state`, minimal
+/// form: at most one pending vector per `Vm`; A2 lands the op).
+#[allow(dead_code)] // pending_vector is consumed by the 14.2 inject path
+#[derive(Debug, Clone, Copy, Default)]
+pub struct IrqInjectionState {
+    pub pending_vector: Option<u8>,
+}
+
+/// Vm-level backend payload. The `ModelOnly` state exists only for host
+/// tests and is unreachable through `SYS_VM_CREATE`: the syscall probes
+/// first, and a probe can only name a backend whose feature is compiled.
+#[allow(dead_code)] // payload fields are consumed by A2–A4
+#[derive(Debug)]
+pub enum VmBackendState {
+    /// Host-test model object — never installed by the syscall path.
+    ModelOnly,
+    #[cfg(feature = "hypervisor-vmx")]
+    Vmx {
+        caps: crate::arch::x86_64::vmx::VmxCapabilities,
+    },
+    #[cfg(feature = "hypervisor-svm")]
+    Svm {
+        caps: crate::arch::x86_64::svm::SvmCapabilities,
+        /// Next ASID to hand to a new `Vcpu` (1-based; 0 is host-reserved).
+        next_asid: u32,
+    },
+}
+
+/// Vcpu-level backend payload: the execution context page (§1.2 —
+/// `Vmcs`/`VmxRegion` for VMX, `VmcbPage` for SVM) plus the SVM ASID.
+#[allow(dead_code)] // payload fields are consumed by A3/A4
+#[derive(Debug)]
+pub enum VcpuBackendState {
+    /// Host-test model object — never installed by the syscall path.
+    ModelOnly,
+    #[cfg(feature = "hypervisor-vmx")]
+    Vmx {
+        vmcs: crate::arch::x86_64::vmx::Vmcs,
+    },
+    #[cfg(feature = "hypervisor-svm")]
+    Svm {
+        vmcb: crate::arch::x86_64::svm::VmcbPage,
+        asid: u32,
+    },
+}
+
+/// Guest-memory backend payload: the kernel-provisioned second-level
+/// root + table tracker (§1.3/§9.2 — `Ept` or `Npt`, never user Untyped).
+#[allow(dead_code)] // payload fields are consumed by A2/A4
+#[derive(Debug)]
+pub enum GmemBackendState {
+    /// Host-test model object — never installed by the syscall path.
+    ModelOnly,
+    #[cfg(feature = "hypervisor-vmx")]
+    Vmx { ept: crate::arch::x86_64::vmx::Ept },
+    #[cfg(feature = "hypervisor-svm")]
+    Svm { npt: crate::arch::x86_64::svm::Npt },
+}
+
+/// §1.1 `Vm` — one per VMM component instance.
+#[allow(dead_code)] // several fields are consumed by A2–A4 paths
+pub struct VmObject {
+    /// Bound backend, fixed at creation.
+    pub backend: VmmBackend,
+    /// §1.1 lifecycle state.
+    pub lifecycle: VmLifecycle,
+    /// Owned vCPU table: `vcpu_table[i]` is a `vcpus` registry id
+    /// (object-level identity, ADR-0001 — never a CPtr).
+    pub vcpu_table: [Option<u64>; MAX_VCPUS_PER_VM],
+    /// The one-per-`Vm` `GuestMemory` object id (§1.1).
+    pub gmem_id: u64,
+    /// A-13-2: accumulated run-CPU history — OR'd at each successful
+    /// `run()` entry; the §9.5 guest-root flush set.
+    pub run_cpu_mask: AtomicU64,
+    /// The consumed authority grant's `object_ref` (§1.1 `cap` row).
+    pub authority_ref: u64,
+    /// §1.1 interrupt-injection state.
+    pub irq_injection: IrqInjectionState,
+    /// Backend payload (feature-gated; `ModelOnly` only in host tests).
+    pub backend_state: VmBackendState,
+}
+
+/// §1.2 `Vcpu` — the unit of execution, never shared across `Vm`s.
+#[allow(dead_code)] // latch/last_cpu/ever_entered consumed by A3/A4
+pub struct VcpuObject {
+    /// Owning `Vm` object id (the `Vm` owns this table entry).
+    pub vm_id: u64,
+    /// Index inside the owning `Vm`'s `vcpu_table`.
+    pub table_slot: usize,
+    /// §9.4 object lock: `dying` latch + `run_state`.
+    pub latch: Mutex<VcpuLatch>,
+    /// §9.6 currency: the CPU this vCPU most recently entered on — the
+    /// `vmclear` target. (`run_cpu_mask` on the `Vm` records history.)
+    pub last_cpu: Option<u8>,
+    /// Whether this vCPU ever entered guest mode — the §9.6
+    /// vmclear-iff-ran rule (a never-run vCPU's VMCS is never current).
+    pub ever_entered: bool,
+    /// Backend payload (feature-gated; `ModelOnly` only in host tests).
+    pub backend_state: VcpuBackendState,
+}
+
+/// §1.3 `GuestMemory` — the `Vm`-owned guest-physical address space.
+/// Created inside `SYS_VM_CREATE`; its cap is produced only by
+/// `SYS_VM_DERIVE_GMEM` as a CDT child of the `Vm` cap.
+#[allow(dead_code)] // backend_state is consumed by A2/A4
+pub struct GuestMemoryObject {
+    /// Owning `Vm` object id.
+    pub vm_id: u64,
+    /// Backend payload (feature-gated; `ModelOnly` only in host tests).
+    pub backend_state: GmemBackendState,
+}
+
+// ─── Virtualization-authority registry (A1-D1) ─────────────────────────
+
+/// A kernel-registered virtualization-authority source. Registered only by
+/// kernel provisioning code (the system manager / loader path — B1 wires
+/// the consumer handoff); `handed_off` enforces the mint-once handoff and
+/// `vm_created` enforces §1.1's one-`Vm`-per-grant consumption.
+#[derive(Debug, Clone, Copy)]
+pub struct VmAuthority {
+    active: bool,
+    handed_off: bool,
+    vm_created: bool,
+}
+
+static VM_AUTHORITIES: Mutex<[Option<VmAuthority>; MAX_VM_AUTHORITIES]> =
+    Mutex::new([None; MAX_VM_AUTHORITIES]);
+
+/// Register a virtualization-authority object; returns its tagged
+/// `object_ref`. Kernel-internal — this is the provisioning surface the
+/// consumer path (B1) uses before minting the grant into a CNode.
+#[allow(dead_code)] // consumed by the B1 provisioning path + host tests
+pub fn register_vm_authority() -> Result<u64, VmmError> {
+    let mut table = VM_AUTHORITIES.lock();
+    for (idx, slot) in table.iter_mut().enumerate() {
+        if slot.is_none() {
+            *slot = Some(VmAuthority {
+                active: true,
+                handed_off: false,
+                vm_created: false,
+            });
+            return Ok(vm_authority_object_ref(idx));
+        }
+    }
+    Err(VmmError::RegistryFull("vm authority table"))
+}
+
+/// Whether `object_ref` names a live authority entry — `active` only:
+/// a consumed grant (`vm_created`) is still live so that
+/// `SYS_VM_CREATE` reports the typed `AuthorityConsumed` rather than
+/// conflating it with "no such authority".
+pub fn vm_authority_is_live(object_ref: u64) -> bool {
+    let Some(idx) = vm_authority_index(object_ref) else {
+        return false;
+    };
+    let table = VM_AUTHORITIES.lock();
+    matches!(table.get(idx).copied().flatten(), Some(a) if a.active)
+}
+
+/// Mint-once claim for the handoff path: marks the entry `handed_off`.
+/// Returns the tagged `object_ref` on success.
+#[allow(dead_code)] // used via mint_vm_authority_capability (B1 + tests)
+pub fn claim_vm_authority_for_mint(object_ref: u64) -> Result<u64, VmmError> {
+    let Some(idx) = vm_authority_index(object_ref) else {
+        return Err(VmmError::NoAuthority);
+    };
+    let mut table = VM_AUTHORITIES.lock();
+    let entry = table
+        .get_mut(idx)
+        .and_then(Option::as_mut)
+        .ok_or(VmmError::NoAuthority)?;
+    if !entry.active {
+        return Err(VmmError::NoAuthority);
+    }
+    if entry.handed_off {
+        return Err(VmmError::AuthorityHandedOff);
+    }
+    entry.handed_off = true;
+    Ok(object_ref)
+}
+
+/// Consume the grant for `Vm` creation (§1.1 one-per-instance). The
+/// caller must roll back with [`release_vm_authority_claim`] if the
+/// create fails afterward.
+pub fn claim_vm_authority_for_create(object_ref: u64) -> Result<(), VmmError> {
+    let Some(idx) = vm_authority_index(object_ref) else {
+        return Err(VmmError::NoAuthority);
+    };
+    let mut table = VM_AUTHORITIES.lock();
+    let entry = table
+        .get_mut(idx)
+        .and_then(Option::as_mut)
+        .ok_or(VmmError::NoAuthority)?;
+    if !entry.active {
+        return Err(VmmError::NoAuthority);
+    }
+    if entry.vm_created {
+        return Err(VmmError::AuthorityConsumed);
+    }
+    entry.vm_created = true;
+    Ok(())
+}
+
+/// Undo [`claim_vm_authority_for_create`] on a failed create — the grant
+/// stays usable (failure, not consumption).
+pub fn release_vm_authority_claim(object_ref: u64) {
+    if let Some(idx) = vm_authority_index(object_ref) {
+        if let Some(Some(entry)) = VM_AUTHORITIES.lock().get_mut(idx) {
+            entry.vm_created = false;
+        }
+    }
+}
+
+/// The fixed rights a virtualization-authority cap is minted with — the
+/// `mint_device_capability` precedent (`virtio/handoff.rs:188`):
+/// `R|W|G|V`. `WRITE` is the "use this authority" bit `SYS_VM_CREATE`
+/// requires; `GRANT` permits controlled sub-delegation whose revocation
+/// scope is the CDT subtree.
+#[allow(dead_code)] // consumed by mint_vm_authority_capability (B1 + tests)
+pub const VM_AUTHORITY_MINT_RIGHTS: CapRights = CapRights::VM_FAMILY;
+
+/// Mint-once claim + capability construction for the handoff path — the
+/// `mint_device_capability` analogue for the virtualization grant.
+/// Kernel-side only; mint-once via `handed_off`. The returned cap still
+/// has `cdt_node == NONE`; the caller must install it through
+/// `CapabilitySpace::insert_cap_slot`, which attaches the CDT root the
+/// derived `Vm` cap needs (§1.4) and that makes revocation of the grant
+/// cascade (§9.8). Mint-once stays claimed even if the later insert
+/// fails (the grant is a single handoff; a failed bind consumes it —
+/// the `mint_device_capability` precedent).
+#[allow(dead_code)] // B1 wires the consumer provisioning; tests cover it
+pub fn mint_vm_authority_capability(authority_ref: u64) -> Result<Capability, VmmError> {
+    let object_ref = claim_vm_authority_for_mint(authority_ref)?;
+    Ok(Capability::new(
+        CapType::VirtioDevice,
+        VM_AUTHORITY_MINT_RIGHTS,
+        object_ref,
+    ))
+}
+
+// ─── Backend probe + provisioning ───────────────────────────────────────
+
+/// Result of the CPU/backend probe: the selected backend plus the
+/// capability record the provisioning step needs.
+pub struct BackendProbe {
+    pub backend: VmmBackend,
+    #[cfg(feature = "hypervisor-vmx")]
+    pub vmx_caps: Option<crate::arch::x86_64::vmx::VmxCapabilities>,
+    #[cfg(feature = "hypervisor-svm")]
+    pub svm_caps: Option<crate::arch::x86_64::svm::SvmCapabilities>,
+}
+
+/// §2.1 `Vm::create(backend_hint)`: select the backend from CPUID (the
+/// `hypervisor::probe_auto` vendor dispatch), probe capabilities, and
+/// fail if the feature is locked/disabled by firmware — VMX reads
+/// `IA32_FEATURE_CONTROL` (read-only; the enable write belongs to the
+/// §9.6 session), SVM reads `MSR_VM_CR`. The returned probe carries the
+/// full capability record the provisioning step needs. Fail-closed: no
+/// compiled backend feature, an unknown vendor, or a failed probe all
+/// return typed errors and create nothing.
+pub fn probe_backend(hint: u64) -> Result<BackendProbe, VmmError> {
+    match hint {
+        VM_BACKEND_HINT_AUTO => {}
+        x if x == VmmBackend::Vmx.as_u64() || x == VmmBackend::Svm.as_u64() => {}
+        _ => return Err(VmmError::InvalidHint),
+    }
+
+    #[cfg(all(
+        feature = "hypervisor-common",
+        any(feature = "hypervisor-vmx", feature = "hypervisor-svm")
+    ))]
+    {
+        use crate::arch::x86_64::hypervisor::CpuVendor;
+        let probe: BackendProbe = match crate::arch::x86_64::hypervisor::cpu::detect_cpu_vendor() {
+            CpuVendor::Intel => {
+                #[cfg(feature = "hypervisor-vmx")]
+                {
+                    let caps = crate::arch::x86_64::vmx::init_bsp_probe().map_err(|err| {
+                        match err {
+                            crate::arch::x86_64::vmx::VmxError::UnsupportedCpu => {
+                                VmmError::UnsupportedCpu
+                            }
+                            _ => VmmError::ProbeFailed("vmx capability probe"),
+                        }
+                    })?;
+                    // §2.1 "fail if locked/disabled" — read-only firmware
+                    // gate check (FEATURE_CONTROL lock without VMXON).
+                    crate::arch::x86_64::vmx::check_vmx_feature_control()
+                        .map_err(|_| VmmError::DisabledByFirmware)?;
+                    BackendProbe {
+                        backend: VmmBackend::Vmx,
+                        vmx_caps: Some(caps),
+                        #[cfg(feature = "hypervisor-svm")]
+                        svm_caps: None,
+                    }
+                }
+                #[cfg(not(feature = "hypervisor-vmx"))]
+                return Err(VmmError::BackendNotCompiled("vmx backend not compiled"));
+            }
+            CpuVendor::Amd => {
+                #[cfg(feature = "hypervisor-svm")]
+                {
+                    let caps = crate::arch::x86_64::svm::init_bsp_probe().map_err(|err| {
+                        match err {
+                            crate::arch::x86_64::svm::SvmError::UnsupportedCpu
+                            | crate::arch::x86_64::svm::SvmError::MissingCapability(_) => {
+                                VmmError::UnsupportedCpu
+                            }
+                            _ => VmmError::ProbeFailed("svm capability probe"),
+                        }
+                    })?;
+                    // §2.1 "MSR_VM_CR check; fail if locked/disabled".
+                    crate::arch::x86_64::svm::validate_vm_cr()
+                        .map_err(|_| VmmError::DisabledByFirmware)?;
+                    BackendProbe {
+                        backend: VmmBackend::Svm,
+                        svm_caps: Some(caps),
+                        #[cfg(feature = "hypervisor-vmx")]
+                        vmx_caps: None,
+                    }
+                }
+                #[cfg(not(feature = "hypervisor-svm"))]
+                return Err(VmmError::BackendNotCompiled("svm backend not compiled"));
+            }
+            _ => return Err(VmmError::UnsupportedCpu),
+        };
+        if hint != VM_BACKEND_HINT_AUTO && hint != probe.backend.as_u64() {
+            return Err(VmmError::ProbeFailed(
+                "backend hint does not match probed backend",
+            ));
+        }
+        return Ok(probe);
+    }
+
+    // `hypervisor-common` without a concrete backend: still classify by
+    // vendor so the error names the missing feature honestly.
+    #[cfg(all(
+        feature = "hypervisor-common",
+        not(any(feature = "hypervisor-vmx", feature = "hypervisor-svm"))
+    ))]
+    {
+        return match crate::arch::x86_64::hypervisor::cpu::detect_cpu_vendor() {
+            crate::arch::x86_64::hypervisor::CpuVendor::Intel => {
+                Err(VmmError::BackendNotCompiled("vmx backend not compiled"))
+            }
+            crate::arch::x86_64::hypervisor::CpuVendor::Amd => {
+                Err(VmmError::BackendNotCompiled("svm backend not compiled"))
+            }
+            _ => Err(VmmError::UnsupportedCpu),
+        };
+    }
+
+    #[cfg(not(feature = "hypervisor-common"))]
+    {
+        let _ = hint;
+        Err(VmmError::BackendNotCompiled(
+            "no hypervisor backend feature compiled",
+        ))
+    }
+}
+
+/// Provision the `Vm`-level backend payload from a successful probe.
+/// `ModelOnly` is never produced here: a `BackendProbe` can only exist
+/// in-kernel when the matching backend feature is compiled (the probe
+/// itself fails otherwise) — host tests construct `ModelOnly` directly.
+/// A2/A4 grow this (intercept bitmaps, teardown hooks).
+pub(crate) fn provision_vm_state(probe: &BackendProbe) -> Result<VmBackendState, VmmError> {
+    match probe.backend {
+        VmmBackend::Svm => {
+            #[cfg(feature = "hypervisor-svm")]
+            {
+                let caps = probe
+                    .svm_caps
+                    .ok_or(VmmError::ProbeFailed("missing svm capabilities"))?;
+                return Ok(VmBackendState::Svm {
+                    caps,
+                    next_asid: 1,
+                });
+            }
+            #[cfg(not(feature = "hypervisor-svm"))]
+            return Err(VmmError::BackendNotCompiled("svm backend not compiled"));
+        }
+        VmmBackend::Vmx => {
+            #[cfg(feature = "hypervisor-vmx")]
+            {
+                let caps = probe
+                    .vmx_caps
+                    .ok_or(VmmError::ProbeFailed("missing vmx capabilities"))?;
+                return Ok(VmBackendState::Vmx { caps });
+            }
+            #[cfg(not(feature = "hypervisor-vmx"))]
+            return Err(VmmError::BackendNotCompiled("vmx backend not compiled"));
+        }
+    }
+}
+
+/// Provision the `GuestMemory` root — the kernel-owned `Ept`/`Npt` page
+/// table (§9.2: never user Untyped). Allocates PMM pages; failure leaves
+/// no object behind. Same `ModelOnly` note as [`provision_vm_state`].
+pub(crate) fn provision_gmem_state(probe: &BackendProbe) -> Result<GmemBackendState, VmmError> {
+    match probe.backend {
+        VmmBackend::Svm => {
+            #[cfg(feature = "hypervisor-svm")]
+            return crate::arch::x86_64::svm::Npt::new()
+                .map(|npt| GmemBackendState::Svm { npt })
+                .map_err(|_| VmmError::OutOfMemory("npt root"));
+            #[cfg(not(feature = "hypervisor-svm"))]
+            return Err(VmmError::BackendNotCompiled("svm backend not compiled"));
+        }
+        VmmBackend::Vmx => {
+            #[cfg(feature = "hypervisor-vmx")]
+            {
+                let caps = probe
+                    .vmx_caps
+                    .ok_or(VmmError::ProbeFailed("missing vmx capabilities"))?;
+                return crate::arch::x86_64::vmx::Ept::new(caps)
+                    .map(|ept| GmemBackendState::Vmx { ept })
+                    .map_err(|_| VmmError::OutOfMemory("ept root"));
+            }
+            #[cfg(not(feature = "hypervisor-vmx"))]
+            return Err(VmmError::BackendNotCompiled("vmx backend not compiled"));
+        }
+    }
+}
+
+/// Provision a `Vcpu` execution context from its owning `Vm`'s stored
+/// backend state — `Vmcs` (VMX, keyed by the probed revision id) or
+/// `VmcbPage` + ASID (SVM, ASIDs allocated from the `Vm`'s pool).
+pub(crate) fn provision_vcpu_state(vm: &mut VmObject) -> Result<VcpuBackendState, VmmError> {
+    match &mut vm.backend_state {
+        VmBackendState::ModelOnly => Ok(VcpuBackendState::ModelOnly),
+        #[cfg(feature = "hypervisor-svm")]
+        VmBackendState::Svm { caps, next_asid } => {
+            if *next_asid >= caps.asid_count {
+                return Err(VmmError::VcpuTableFull);
+            }
+            let asid = *next_asid;
+            *next_asid += 1;
+            let mut vmcb = crate::arch::x86_64::svm::VmcbPage::new_zeroed()
+                .map_err(|_| VmmError::OutOfMemory("vmcb page"))?;
+            vmcb
+                .set_asid(asid)
+                .map_err(|_| VmmError::ProbeFailed("vmcb asid"))?;
+            Ok(VcpuBackendState::Svm { vmcb, asid })
+        }
+        #[cfg(feature = "hypervisor-vmx")]
+        VmBackendState::Vmx { caps } => {
+            let vmcs = crate::arch::x86_64::vmx::Vmcs::new(caps.revision_id)
+                .map_err(|_| VmmError::OutOfMemory("vmcs page"))?;
+            Ok(VcpuBackendState::Vmx { vmcs })
+        }
+        #[allow(unreachable_patterns)]
+        _ => Err(VmmError::BackendNotCompiled("backend for vcpu state")),
+    }
+}
+
+/// OR `cpu` into the `Vm`'s A-13-2 run-CPU history mask — called by the
+/// §9.4 run entry while the runner holds the vCPU latch (lands in 14.3).
+#[allow(dead_code)] // wired by the 14.3 run-entry path
+pub fn record_run_cpu(vm: &VmObject, cpu: u8) {
+    vm.run_cpu_mask.fetch_or(1u64 << cpu, Ordering::Release);
+}
+
+/// The §9.5 flush set: every CPU that ever ran a vCPU of this `Vm`
+/// (consumed by the §9.5 teardown flush in 14.4).
+#[allow(dead_code)] // wired by the 14.4 teardown pass
+pub fn run_cpu_history(vm: &VmObject) -> u64 {
+    vm.run_cpu_mask.load(Ordering::Acquire)
+}

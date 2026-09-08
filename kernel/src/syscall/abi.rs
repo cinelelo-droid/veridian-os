@@ -65,6 +65,40 @@ pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
 /// (CSpace here, VSpace + TCB via the post-switch reaper) completes in
 /// another context. No POSIX semantics: this is capability-model exit.
 pub const SYS_PROCESS_EXIT: u64 = 49;
+// ── R0.5 common virtualization ABI (Phase 14) ──────────────────────────
+// Capability-mediated Vm/Vcpu/GuestMemory lifecycle. There is deliberately
+// NO destroy syscall — teardown is capability-lifecycle behavior (R0.5 §9).
+// Creation is authority-gated (§1.4, named decision A1-D1): the authority
+// token is a VirtioDevice cap whose object_ref names a registered
+// virtualization-authority object, and every op revalidates the cap's CDT
+// node at entry (§9.4/§9.8.5).
+/// `Vm::create(authority_cptr, dest_cnode, dest_slot, backend_hint)` →
+/// backend kind (`1` VMX, `2` SVM) / `MAX`. Requires a live tagged
+/// virtualization-authority cap with `WRITE`; fail-closed with a typed
+/// `VmmError` (logged) when no backend is compiled or the CPU probe fails.
+pub const SYS_VM_CREATE: u64 = 50;
+/// `Vcpu::create(vm_cptr, dest_cnode, dest_slot)` → vcpu table index /
+/// `MAX`. Requires `WRITE` on the `Vm` cap.
+pub const SYS_VCPU_CREATE: u64 = 51;
+/// `Vcpu::run(vcpu_cptr)` → `0` / `MAX` (VmExit reporting lands in 14.3).
+pub const SYS_VCPU_RUN: u64 = 52;
+/// `Vcpu::pause(vcpu_cptr)` → `0` / `MAX` (cooperative, holder-initiated).
+pub const SYS_VCPU_PAUSE: u64 = 53;
+/// `GuestMemory::map(gmem_cptr, frame_cptr, gpa, perms)` → `0` / `MAX`
+/// (lands in 14.2).
+pub const SYS_GMEM_MAP: u64 = 54;
+/// `GuestMemory::unmap(gmem_cptr, gpa)` → `0` / `MAX` (lands in 14.2).
+pub const SYS_GMEM_UNMAP: u64 = 55;
+/// `Vm::inject_interrupt(vm_cptr, vector)` → `0` / `MAX` (lands in 14.2).
+pub const SYS_VM_INJECT_INTERRUPT: u64 = 56;
+/// `Vm::set_msr_intercept(vm_cptr, msr, flags)` → `0` / `MAX` (14.2).
+pub const SYS_VM_SET_MSR_INTERCEPT: u64 = 57;
+/// `Vm::set_io_intercept(vm_cptr, port, flags)` → `0` / `MAX` (14.2).
+pub const SYS_VM_SET_IO_INTERCEPT: u64 = 58;
+/// Derive the `Vm`'s `GuestMemory` cap as a CDT child of the `Vm` cap —
+/// `derive_gmem(vm_cptr, dest_cnode, dest_slot)` → `0` / `MAX`. Requires
+/// `GRANT` on the `Vm` cap (§1.4 ancestry).
+pub const SYS_VM_DERIVE_GMEM: u64 = 59;
 
 // ── C1/C3 (PLAN-PHASE7 7.4): typed IPC errors ──────────────────────────
 //

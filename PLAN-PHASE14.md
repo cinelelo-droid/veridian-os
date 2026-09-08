@@ -119,7 +119,34 @@ from bypassing the ordered pass.
 
 ```
 14.0  plan + workorder (this document)
-14.1  A1  object model + creation surface
+14.1  A1  DONE — capability object model + creation surface.
+      CapTypes Vm=14/Vcpu=15/GuestMemory=16 (kernel + shared twin,
+      parse_cap_type, Display, is_vm_family; legal-rights mask R|W|G|V
+      with EXECUTE rejected at the insert funnel — never legal).
+      kernel/src/vm.rs: Vm/Vcpu/GuestMemory objects on registry-index
+      identity (ADR-0001), latch/lifecycle/irq/run-CPU state for the
+      later steps, feature-gated backend payloads (Vmx{}/Svm{}/ModelOnly),
+      authority table + tagged refs, probe + provision surface.
+      Named decision A1-D1: the §1.4 authority is a VirtioDevice grant
+      whose object_ref carries VM_AUTHORITY_TAG naming a registered
+      VmAuthority (the only expressible shape — a new cap type/right
+      is unratified; all SYS_VIRTIO_* paths bound-check object_ref so
+      tagged refs are dead there). Mint-once handoff + one-Vm-per-grant
+      consumption with release-on-failure. SYS_VM_CREATE=50 /
+      SYS_VCPU_CREATE=51 / SYS_VM_DERIVE_GMEM=59 dispatch landed; the
+      full 50–59 numbering is pinned in both ABI twins (52–58 fall
+      through to the unknown-syscall error until 14.2/14.3). Vm caps
+      derive as CDT children of the grant; Vcpu/GuestMemory caps as CDT
+      children of the Vm cap; every op revalidates the CDT node at
+      entry (§9.4/§9.8.5). destroy_cspace frees unreferenced Vm-family
+      objects via an interim arm (the ordered §9 pass replaces it in
+      14.4). Fail-closed everywhere: no half-created object.
+      Gates: kernel check 0 errors on default + hypervisor{,-common,
+      -vmx,-svm,-smoke} profiles; shared check clean; r01a host
+      953/0/19 (+9 A1 tests incl. every authority-negative class and
+      the §9.8.1 revoke-the-grant cascade) + 19 doctests — neutral CWD,
+      serial. Real-CPU probe/provision is host-gated (TCG sandbox).
+      Evidence: kernel/logs/solo-integration/14.1-a1-creation-surface.cmd.txt
 14.2  A2  memory + control-plane ops
 14.3  A3  run/pause + §9.4 entry contract
 14.4  A4  §9 teardown machinery

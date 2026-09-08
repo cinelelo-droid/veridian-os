@@ -36,6 +36,13 @@ impl CapRights {
     #[allow(dead_code)]
     pub const RWG: Self = Self(Self::READ.0 | Self::WRITE.0 | Self::GRANT.0);
 
+    /// The legal-rights mask for Vm-family capabilities (R0.5 §1.4 +
+    /// `shared/src/r05_vm_policy.rs`): `READ|WRITE|GRANT|REVOKE`.
+    /// `EXECUTE` is never legal on `Vm`/`Vcpu`/`GuestMemory` caps — these
+    /// are not executable objects.
+    pub const VM_FAMILY: Self =
+        Self(Self::READ.0 | Self::WRITE.0 | Self::GRANT.0 | Self::REVOKE.0);
+
     #[allow(dead_code)]
     #[inline]
     pub const fn bits(self) -> u32 {
@@ -138,7 +145,34 @@ pub enum CapType {
     /// Zero-Copy IPC Shared/Transferred Frame.
     SharedFrame = 12,
     /// VirtIO Device capability bound to Broker-authorized DmaDomain.
+    ///
+    /// Phase 14 / R0.5 §1.4 (named decision A1-D1): this is also the
+    /// device-family grant type that carries virtualization authority —
+    /// a `VirtioDevice` cap whose `object_ref` carries
+    /// `crate::vm::VM_AUTHORITY_TAG` names a kernel-registered
+    /// virtualization-authority object, never a device index. All
+    /// `SYS_VIRTIO_*` paths bound-check `object_ref` against the device
+    /// table and reject tagged refs.
     VirtioDevice = 13,
+    /// Virtual machine object (R0.5 §1.1). Created only by
+    /// `SYS_VM_CREATE` under a virtualization-authority grant.
+    Vm = 14,
+    /// Virtual CPU object (R0.5 §1.2). Created only by
+    /// `SYS_VCPU_CREATE` from a `Vm` cap holding `WRITE`.
+    Vcpu = 15,
+    /// Guest-memory object (R0.5 §1.3). Its cap is produced only by
+    /// `SYS_VM_DERIVE_GMEM` as a CDT child of the `Vm` cap.
+    GuestMemory = 16,
+}
+
+impl CapType {
+    /// Vm-family types (R0.5): `Vm`, `Vcpu`, `GuestMemory`. Their legal
+    /// rights set is `READ|WRITE|GRANT|REVOKE` — `EXECUTE` is never legal
+    /// (policy note `shared/src/r05_vm_policy.rs`).
+    #[inline]
+    pub const fn is_vm_family(self) -> bool {
+        matches!(self, Self::Vm | Self::Vcpu | Self::GuestMemory)
+    }
 }
 
 impl fmt::Display for CapType {
@@ -158,6 +192,9 @@ impl fmt::Display for CapType {
             Self::IoMem => write!(f, "IoMem"),
             Self::SharedFrame => write!(f, "SharedFrame"),
             Self::VirtioDevice => write!(f, "VirtioDevice"),
+            Self::Vm => write!(f, "Vm"),
+            Self::Vcpu => write!(f, "Vcpu"),
+            Self::GuestMemory => write!(f, "GuestMemory"),
         }
     }
 }

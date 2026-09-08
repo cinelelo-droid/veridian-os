@@ -970,7 +970,10 @@ impl VmxRegion {
 }
 
 impl Vmcs {
-    fn new(revision_id: u32) -> Result<Self, VmxError> {
+    /// Allocate a zeroed VMCS region carrying the probed revision id —
+    /// `pub(crate)` for the R0.5 `Vcpu` provisioning path
+    /// (`crate::vm::provision_vcpu_state`, Phase 14).
+    pub(crate) fn new(revision_id: u32) -> Result<Self, VmxError> {
         Ok(Self {
             region: VmxRegion::new("vmcs", revision_id)?,
         })
@@ -1004,7 +1007,9 @@ impl GuestPage {
 }
 
 impl Ept {
-    fn new(caps: VmxCapabilities) -> Result<Self, VmxError> {
+    /// Allocate the EPT root + table tracker — `pub(crate)` for the R0.5
+    /// `GuestMemory` provisioning path (`crate::vm::provision_gmem_state`).
+    pub(crate) fn new(caps: VmxCapabilities) -> Result<Self, VmxError> {
         if !caps.ept {
             return Err(VmxError::MissingEptCapability("secondary EPT control"));
         }
@@ -2635,6 +2640,21 @@ fn launch_linux_guest_smoke_pinned() -> Result<LinuxGuestSmokeReport, VmxError> 
     );
     vmxoff_bsp()?;
     Ok(report)
+}
+
+/// Read-only probe of the VMX firmware gate (R0.5 §2.1 "fail if
+/// locked/disabled"): `IA32_FEATURE_CONTROL` locked with VMXON disabled
+/// means the platform permanently rejects VMX. Unlike
+/// `prepare_bsp_for_vmxon` this never writes the MSR — it is the probe
+/// half used by `SYS_VM_CREATE` before any session enable.
+pub(crate) fn check_vmx_feature_control() -> Result<(), VmxError> {
+    let feature_control = unsafe { read_msr(IA32_FEATURE_CONTROL) };
+    if (feature_control & FEATURE_CONTROL_LOCK) != 0
+        && (feature_control & FEATURE_CONTROL_VMXON_OUTSIDE_SMX) == 0
+    {
+        return Err(VmxError::FeatureControlLockedOff);
+    }
+    Ok(())
 }
 
 fn prepare_bsp_for_vmxon() -> Result<(), VmxError> {

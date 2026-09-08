@@ -5473,9 +5473,19 @@ pub static __kernel_end: u8 = 0;
 // std-only — runs here, never on target).
 pub mod abi_gates;
 
+// Phase 14 / R0.5 A1: the production Vm-family object model
+// (kernel/src/vm.rs) — unconditional module, mounted so cap::space's
+// Vm-family registries and the A1 host tests compile it.
+#[path = "../../../src/vm.rs"]
+pub mod vm;
+
 // Phase 12 / R0.5 B2: pure VmExit decode-model over the backends' captured
 // exit-record layout (kernel types are not host-reachable — honest form).
 pub mod r05_vmexit_decode;
+
+// Phase 14 / R0.5 A1: host tests for the Vm-family capability/object
+// model — authority gate (A1-D1), CDT ancestry, legal-rights mask.
+pub mod r05_vm_a1;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
@@ -5579,4 +5589,5 @@ mod pi_tests {
         assert_eq!(effective[5], base[5]);
     }
 }
+
 

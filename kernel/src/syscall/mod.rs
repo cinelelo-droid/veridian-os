@@ -4171,6 +4171,104 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         }
         #[cfg(all(feature = "virtio", feature = "pci-program"))]
         crate::syscall::abi::SYS_VIRTIO_ROUNDTRIP_RESULT => virtio_roundtrip_result(frame),
+        crate::syscall::abi::SYS_VM_CREATE => {
+            // RDI = authority CPtr (tagged VirtioDevice grant, WRITE),
+            // RSI = destination CNode CPtr, RDX = destination slot,
+            // R10 = backend hint (0=auto, 1=VMX, 2=SVM).
+            // RAX (out) = backend kind (1|2) or MAX. Fail-closed: a
+            // probe/provision/authority failure creates nothing.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let dest_slot = match usize::try_from(frame.rdx) {
+                Ok(s) => s,
+                Err(_) => return u64::MAX,
+            };
+            let probe = match crate::vm::probe_backend(frame.r10) {
+                Ok(p) => p,
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_VM_CREATE: {}", err.as_str());
+                    return u64::MAX;
+                }
+            };
+            // Provision backend payloads before taking CAP_SPACE — PMM
+            // allocations run outside the lock; failure frees nothing.
+            let vm_state = match crate::vm::provision_vm_state(&probe) {
+                Ok(s) => s,
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_VM_CREATE: {}", err.as_str());
+                    return u64::MAX;
+                }
+            };
+            let gmem_state = match crate::vm::provision_gmem_state(&probe) {
+                Ok(s) => s,
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_VM_CREATE: {}", err.as_str());
+                    return u64::MAX;
+                }
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.vm_create(
+                caller_root,
+                frame.rdi,
+                frame.rsi,
+                dest_slot,
+                probe.backend,
+                vm_state,
+                gmem_state,
+            ) {
+                Ok(kind) => {
+                    crate::serial_println!("[VM] SYS_VM_CREATE: backend kind={}", kind);
+                    kind
+                }
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_VM_CREATE: {}", err.as_str());
+                    u64::MAX
+                }
+            }
+        }
+        crate::syscall::abi::SYS_VCPU_CREATE => {
+            // RDI = Vm CPtr (WRITE), RSI = dest CNode CPtr, RDX = dest
+            // slot. RAX (out) = vcpu table index or MAX.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let dest_slot = match usize::try_from(frame.rdx) {
+                Ok(s) => s,
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.vcpu_create(caller_root, frame.rdi, frame.rsi, dest_slot) {
+                Ok(idx) => idx,
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_VCPU_CREATE: {}", err.as_str());
+                    u64::MAX
+                }
+            }
+        }
+        crate::syscall::abi::SYS_VM_DERIVE_GMEM => {
+            // RDI = Vm CPtr (GRANT), RSI = dest CNode CPtr, RDX = dest
+            // slot. The GuestMemory cap lands as a CDT child of the Vm
+            // cap (§1.4/§9.8 ancestry).
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let dest_slot = match usize::try_from(frame.rdx) {
+                Ok(s) => s,
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.vm_derive_gmem(caller_root, frame.rdi, frame.rsi, dest_slot) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_VM_DERIVE_GMEM: {}", err.as_str());
+                    u64::MAX
+                }
+            }
+        }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
             u64::MAX // -1

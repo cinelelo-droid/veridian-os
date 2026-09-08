@@ -65,6 +65,16 @@
 //! | `SYS_TCB_FAULT_GET_SNAPSHOT` | tcb_cptr | out_ptr | — | — | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_BIND` | cnode_cptr | slot | rights | handle | — | — | — | 0 / MAX |
 //! | `SYS_VIRTIO_ROUNDTRIP_RESULT` | cap_cptr | verdict | used_idx | checksum | — | — | — | 0 / MAX |
+//! | `SYS_VM_CREATE` | auth_cptr | dest_cn | dest_slot | backend_hint | — | — | — | backend / MAX |
+//! | `SYS_VCPU_CREATE` | vm_cptr | dest_cn | dest_slot | — | — | — | — | idx / MAX |
+//! | `SYS_VCPU_RUN` | vcpu_cptr | — | — | — | — | — | — | 0 / MAX |
+//! | `SYS_VCPU_PAUSE` | vcpu_cptr | — | — | — | — | — | — | 0 / MAX |
+//! | `SYS_GMEM_MAP` | gmem_cptr | frame_cptr | gpa | perms | — | — | — | 0 / MAX |
+//! | `SYS_GMEM_UNMAP` | gmem_cptr | gpa | — | — | — | — | — | 0 / MAX |
+//! | `SYS_VM_INJECT_INTERRUPT` | vm_cptr | vector | — | — | — | — | — | 0 / MAX |
+//! | `SYS_VM_SET_MSR_INTERCEPT` | vm_cptr | msr | flags | — | — | — | — | 0 / MAX |
+//! | `SYS_VM_SET_IO_INTERCEPT` | vm_cptr | port | flags | — | — | — | — | 0 / MAX |
+//! | `SYS_VM_DERIVE_GMEM` | vm_cptr | dest_cn | dest_slot | — | — | — | — | 0 / MAX |
 //!
 //! ### `SYS_TCB_CONFIGURE` Notes
 //!
@@ -135,6 +145,45 @@ pub const SYS_VIRTIO_BIND: u64 = 47;
 pub const SYS_VIRTIO_ROUNDTRIP_RESULT: u64 = 48;
 /// A3 (PLAN-PHASE7 7.3): self process exit (never returns on success).
 pub const SYS_PROCESS_EXIT: u64 = 49;
+
+// ── R0.5 common virtualization ABI (Phase 14) ──────────────────────────
+//
+// Capability-mediated Vm/Vcpu/GuestMemory lifecycle
+// (`docs/ring0/R0_5_COMMON_VIRTUALIZATION_ABI.md`). There is deliberately
+// NO destroy syscall — teardown is capability-lifecycle behavior (R0.5 §9).
+// Creation is authority-gated (§1.4): `SYS_VM_CREATE` requires a
+// `CapType::VirtioDevice` grant whose `object_ref` names a
+// kernel-registered virtualization-authority object (tagged `object_ref`,
+// mint-once, kernel-provisioned — never retypeable from Untyped).
+/// `Vm::create` — RDI=authority_cptr RSI=dest_cnode RDX=dest_slot
+/// R10=backend_hint → backend kind (`VM_BACKEND_*`) / `MAX`.
+pub const SYS_VM_CREATE: u64 = 50;
+/// `Vcpu::create` — RDI=vm_cptr (WRITE) RSI=dest_cnode RDX=dest_slot →
+/// vcpu table index / `MAX`.
+pub const SYS_VCPU_CREATE: u64 = 51;
+/// `Vcpu::run` — RDI=vcpu_cptr → `0` / `MAX` (VmExit reporting: 14.3).
+pub const SYS_VCPU_RUN: u64 = 52;
+/// `Vcpu::pause` — RDI=vcpu_cptr → `0` / `MAX` (14.3).
+pub const SYS_VCPU_PAUSE: u64 = 53;
+/// `GuestMemory::map` — RDI=gmem_cptr RSI=frame_cptr RDX=gpa R10=perms →
+/// `0` / `MAX` (14.2).
+pub const SYS_GMEM_MAP: u64 = 54;
+/// `GuestMemory::unmap` — RDI=gmem_cptr RSI=gpa → `0` / `MAX` (14.2).
+pub const SYS_GMEM_UNMAP: u64 = 55;
+/// `Vm::inject_interrupt` — RDI=vm_cptr RSI=vector → `0` / `MAX` (14.2).
+pub const SYS_VM_INJECT_INTERRUPT: u64 = 56;
+/// `Vm::set_msr_intercept` — RDI=vm_cptr RSI=msr RDX=flags → `0`/`MAX` (14.2).
+pub const SYS_VM_SET_MSR_INTERCEPT: u64 = 57;
+/// `Vm::set_io_intercept` — RDI=vm_cptr RSI=port RDX=flags → `0`/`MAX` (14.2).
+pub const SYS_VM_SET_IO_INTERCEPT: u64 = 58;
+/// `Vm::derive_gmem` — RDI=vm_cptr (GRANT) RSI=dest_cnode RDX=dest_slot →
+/// `0` / `MAX`; the GuestMemory cap lands as a CDT child of the Vm cap.
+pub const SYS_VM_DERIVE_GMEM: u64 = 59;
+
+/// `SYS_VM_CREATE` backend hint / return encodings.
+pub const VM_BACKEND_AUTO: u64 = 0;
+pub const VM_BACKEND_VMX: u64 = 1;
+pub const VM_BACKEND_SVM: u64 = 2;
 
 // ── C1/C3 (PLAN-PHASE7 7.4) — IPC timeout + copyout policy ─────────────
 //
@@ -220,6 +269,12 @@ pub const CAP_TYPE_POLICY: u64 = 10;
 pub const CAP_TYPE_IOMEM: u64 = 11;
 pub const CAP_TYPE_SHARED_FRAME: u64 = 12;
 pub const CAP_TYPE_VIRTIO_DEVICE: u64 = 13;
+/// R0.5 (Phase 14): Vm-family object types. Their legal rights set is
+/// `CAP_RIGHT_READ|WRITE|GRANT|REVOKE` — EXECUTE is never legal
+/// (`shared/src/r05_vm_policy.rs`).
+pub const CAP_TYPE_VM: u64 = 14;
+pub const CAP_TYPE_VCPU: u64 = 15;
+pub const CAP_TYPE_GUEST_MEMORY: u64 = 16;
 
 // ── Capability Rights Bits ─────────────────────────────────────────
 
