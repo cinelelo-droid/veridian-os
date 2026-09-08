@@ -509,3 +509,54 @@ decode-model over the captured field layout (backend record types are not
 host-reachable; the honest form). 6 host tests green: per-backend smoke
 coverage, cross-backend parity, I/O golden vectors, unknown classification,
 audited-constants guard.
+
+### 8.4 Teardown-ordering composition audit (Phase 12 step 12.4)
+
+The §1.5 ordering law — **vCPUs → VM → memory** — audited against the
+existing A1/A2/A3 teardown machinery.
+
+**Existing path.** `SYS_PROCESS_EXIT` (syscall/mod.rs:1044) deletes every
+sibling thread on the VSpace first (a `Running` sibling refuses fail-closed,
+zero mutation), records the pending exit **before** any destruction, then
+`destroy_cspace` (cap/space.rs:1492) revokes CDT nodes, clears slots, refuses
+if a `Tcb` cap remains inside, and frees unreferenced objects **untypeds
+first** (their ranges cover retyped children — free-before-parent is
+structurally impossible). The thread then blocks `Inactive` forever; the
+post-switch reaper (`PENDING_EXIT_VSPACES`, scheduler.rs:3205,3238) destroys
+the recorded VSpace only once it is no longer the active CR3 (retry
+discipline), then frees the TCB.
+
+**Where the law composes.** The cap-mediated model already routes every
+Vm-family cap through CDT revocation in `destroy_cspace` phase 2, and the
+phase-3 candidates loop is a single point where object-type ordering can be
+imposed — the untypeds-first pass is the precedent for an ordered
+vCPU→VM→memory pass. Revocation-before-free and unreferenced-only-free
+(space.rs:1577,1601) are already the law.
+
+**Where it cannot express the ordering today (named gaps for the R0.5
+implementation phase — not in-scope fixes):**
+
+* **G-B3-1** — `destroy_cspace` frees candidates in slot order with only
+  untypeds ordered first. There is no per-type ordering hook where
+  vCPU→VM→memory could be expressed; the implementation phase needs an
+  ordered free pass for the new object kinds.
+* **G-B3-2** — the "TCB still inside" preflight (space.rs:1550) has no
+  running-vCPU analogue: a `Vcpu` is not a scheduler `Tcb`, so nothing
+  prevents `Vm` teardown while a vCPU is runnable on another pCPU. The
+  sibling-Running refusal (syscall/mod.rs:1062-1090) is the precedent; the
+  vCPU version needs a vCPU-active check or stop handshake.
+* **G-B3-3** — the reaper's activity test is a CR3 test
+  (`destroy_vspace` refuses while the root is the active CR3,
+  scheduler.rs:3255-3262). Guest EPT/NPT roots are not VSpaces and are
+  referenced by VMCS/VMCB, not CR3 — freeing `GuestMemory` has no
+  equivalent "no live vCPU references this guest root" gate.
+* **G-B3-4** — hardware teardown asymmetry: VMX has `vmclear`/`vmxoff`
+  (vmx.rs:2456,3470) but they are BSP-global bringup machinery, not per-Vm;
+  SVM has no disable path and `EFER.SVME` is never restored (F-12-1).
+  Per-Vm teardown needs per-VMCS `vmclear` plus an SVME policy decision.
+* **G-B3-5** — cross-CSpace ordering: `destroy_cspace` only frees
+  unreferenced objects, so a `GuestMemory` frame minted into a
+  sub-component's CSpace outlives the parent `Vm`'s teardown. Consistent
+  with free-first-forbidden, but the ordering law across delegation
+  boundaries follows the mint-scope rules of the policy note
+  (`shared/src/r05_vm_policy.rs`) rather than the exit path alone.

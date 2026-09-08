@@ -204,7 +204,14 @@ evidence sidecar for every step.
       over the captured field layout (backend types not host-reachable,
       honest form recorded); 6 new tests green, r01a 944/0/19.
       Evidence: kernel/logs/solo-integration/12.3-b2-vmexit-coverage-decode-skeleton.cmd.txt
-12.4  B3  capability-rights policy note + teardown-ordering audit
+12.4  B3  DONE — capability-rights policy note (shared/src/
+      r05_vm_policy.rs, doc-only: Vm/Vcpu/GuestMemory rights over the
+      existing CapRights vocabulary; creation-rights rules under
+      ADR-0005; UNRATIFIED) + teardown-ordering composition audit in
+      R0_5 §8.4 (vCPUs->VM->memory vs destroy_cspace/SYS_PROCESS_EXIT/
+      PENDING_EXIT_VSPACES; composable points + named gaps
+      G-B3-1..G-B3-5 recorded, not fixed). shared check+tests green.
+      Evidence: kernel/logs/solo-integration/12.4-b3-cap-rights-policy-teardown-audit.cmd.txt
 12.5  C1  ADR-0010 word-parity (design-only)
 12.6  C2  D3 multi-client/zero-copy disposition (design-only)
 12.7  D1  closure + R0.5 checklist disposition
