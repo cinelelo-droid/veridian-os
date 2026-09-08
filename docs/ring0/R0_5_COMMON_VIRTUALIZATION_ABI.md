@@ -756,13 +756,16 @@ entry of its `Vm`'s `vcpu_table`, §1.1) carries:
   the `Parked`→`Entered` transition.
 
 **The `run()` entry contract (closes the resolved-cap race).** `run()`
-resolves its `Vcpu` cap, revalidates the resolved capability's CDT node
-(the standing transaction discipline — a cap whose node was revoked in
-phase 2 is dead even if its slot is unswept), drops `CAP_SPACE`, then
-takes the vCPU object lock and requires `!dying && run_state == Parked`
-before latching `Entered`. Order is fixed: CDT revalidation first, latch
-second — a thread holding a snapshot from before revocation cannot enter
-a vCPU whose teardown is in flight.
+resolves its `Vcpu` cap and revalidates the resolved capability's CDT
+node (`CDT::is_valid`, cdt.rs:193-199 — the same check the IPC commit
+applies and the revocation sweep uses; `lookup_slot_cap` itself does not
+check validity, so this revalidation is a *specified requirement* of
+Vm-family ops, not an assumption about today's lookup), drops
+`CAP_SPACE`, then takes the vCPU object lock and requires
+`!dying && run_state == Parked` before latching `Entered`. Order is
+fixed: CDT revalidation first, latch second — a thread holding a
+snapshot from before revocation cannot enter a vCPU whose teardown is
+in flight.
 
 **The gate.** The phase-2.5 preflight (space.rs:1550, next to the TCB
 check) walks the candidate set: for every `Vm` candidate, every occupied
@@ -962,10 +965,100 @@ and never the reverse — `run()` resolves and revalidates its cap (under
 
 ### 9.8 Delegation-scoped ordering (cross-CSpace) — G-B3-5
 
-Defined in part 2 of this protocol (Phase 13 step 13.2): whether a
-`GuestMemory` frame — or any Vm-family object — minted into a
-sub-component's CSpace pins its parent `Vm` or is revoked-in-scope at
-parent teardown, the interplay between CDT revocation and the §9.3
-ordered pass, and consistency against ADR-0001 (cptr identity / slot
-reuse) and ADR-0002 (SharedFrame lifecycle). This subsection is a marked
-stub in part 1 so §9 does not read as complete before part 2 lands.
+The cross-CSpace half of the ordering law: what happens when a
+Vm-family cap is minted into a sub-component's CSpace and the
+delegating CSpace is later torn down.
+
+**Decision — delegation never pins; delegated authority is revoked
+in-scope, and object reclamation is last-*valid*-reference, not
+last-slot.** No delegated cap extends the life of a Vm-family object
+past its delegator's teardown, and no delegate's unswept slot delays
+the ordered pass.
+
+1. **Mint-scope = revocation-scope.** A delegated cap is created only
+   by mint/grant, which derives a CDT *child* of the source cap's node
+   (`derive_cdt_node`, space.rs:868,889). `CDT::revoke`
+   (cdt.rs:125-190) walks post-order — children before parents — so
+   phase-2 revocation of any cap inside the dying CSpace invalidates
+   its entire subtree, *including descendants installed in foreign
+   cnodes*. Every cap the dying CSpace delegated dies in the same
+   phase, with no foreign cooperation and no negotiation protocol.
+
+2. **Two orders, both specified.** Authority ordering across CSpaces
+   follows CDT depth: a delegate can never outlive the authority it
+   was derived from (children die first — free-first-forbidden is
+   CDT-structural). Object ordering within the freed set follows
+   `teardown_rank` (§9.3). The two cannot conflict: the CDT decides
+   which objects *become* freeable; the rank orders the frees of
+   whatever the pass collects.
+
+3. **Reference test is validity-aware — the one refinement the gap
+   needs.** `object_referenced` (space.rs:1674-1686) counts any
+   installed slot, including a revoked-but-unswept foreign one: stale
+   slots are removed only by the global sweep in
+   `revoke_cap_in_slot` (space.rs:1022-1036) or the holding CSpace's
+   own teardown, and `lookup_slot_cap` (space.rs:391-460) does not
+   check validity. Counting a dead slot as a reference is
+   conservative — it biases toward leak, never UAF — but it would let
+   a dead delegate's unswept slot defer a `GuestMemory` free past its
+   `Vm`'s teardown, breaking the rank contract's completeness. So for
+   **Vm-family objects the reference predicate counts only caps whose
+   CDT node is still valid at check time** (`CDT::is_valid`,
+   cdt.rs:193-199). For non-Vm-family objects the existing
+   conservative predicate is unchanged — widening it is outside this
+   design's authority and is recorded as a scoped decision.
+
+4. **In-flight runner drain.** A delegate thread mid-`run()` holds a
+   resolved cap plus live CPU state; revocation kills re-entry (the
+   §9.4 entry contract revalidates the CDT node) but not the in-flight
+   cycle. The `run()` returns on the guest's next exit; the vCPU then
+   sits `Parked` under a dead cap, and the delegating teardown's
+   park-gate refusal (§9.4) succeeds on retry. No force-stop is needed
+   for correctness — the §9.4 never-exiting-guest bound stands as
+   stated.
+
+5. **What the delegate observes.** Its delegated cap dies with the
+   delegator: the stale slot may still resolve by lookup, but every
+   Vm-family op revalidates the CDT node at entry, so all delegated
+   operations fail exactly as if the slot were empty. There is no
+   delegation-death notification; a component that must learn of
+   teardown runs its own lifecycle protocol above CPtr semantics —
+   the ADR-0001 position applied verbatim.
+
+6. **Consistency vs ADR-0001 (cptr identity / slot reuse).** The
+   protocol never tracks an object by CPtr: teardown candidates are
+   `(CapType, object_ref)` pairs and `run_state`/`dying`/`last_cpu`
+   live on the vCPU object reached via `object_ref`. ADR-0001's
+   internal-reference rule — persistent identity uses
+   index-plus-generation, never CPtr re-resolution — is honored by
+   construction. A delegate reusing its revoked slot afterwards is
+   ordinary ADR-0001 namespace semantics: the stale cap cannot alias
+   a future object.
+
+7. **Consistency vs ADR-0002 (SharedFrame lifecycle).** ADR-0002's
+   revocation boundary carries over verbatim: revoking a delegated
+   `GuestMemory` cap prevents future operations through it; it does
+   not by itself remove mappings already installed. The divergence
+   from SharedFrame's open lifecycle question is structural and must
+   be stated: guest-physical mappings are properties of the
+   `GuestMemory` object in kernel-owned EPT/NPT tables (§9.2), never
+   materialized into the delegate's VSpace — so there is no
+   per-mapping unwind on the delegate side to protocol over.
+   Reclamation is wholesale at `GuestMemory` free, which cannot run
+   while any *valid* delegated cap references the object. The
+   ADR-0002 rule that an IPC transfer must not create or alter
+   mappings is untouched: delegation moves capabilities, never
+   mappings.
+
+8. **Net law (the §1.5 extension across delegation boundaries).**
+   Within one teardown, `vCPU → Vm → memory` is `teardown_rank`
+   (§9.3). Across CSpaces: delegated authority dies at the
+   delegator's phase-2 revocation (CDT depth order), a Vm-family
+   object becomes freeable when its last *valid* cap is gone, and
+   rank order then applies to whatever the freeing pass collects.
+   Composition consequence: a `Vm` can never be freed while any of
+   its vCPUs is `Entered` (the §9.4 gate is the one liveness check
+   that survives delegation, because it lives on the object, not in
+   a cap), and a `GuestMemory` can never be freed while a live
+   delegate could still name it — the two halves close the §8.4
+   G-B3-5 gap.

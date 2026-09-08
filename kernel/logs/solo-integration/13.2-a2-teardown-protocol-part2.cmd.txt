@@ -1,0 +1,78 @@
+timestamp=2026-09-08T09:45:00Z
+runner=implementer session (hoplite/parion-f1e092d0 line, Phase 13)
+step=phase13 13.2 (A2) — teardown protocol part 2: delegation-scoped ordering (G-B3-5) (doc-only)
+base=34350e5 (phase13 13.1)
+qemu=not-invoked (doc-only step; no boot artifact required)
+
+== deliverable ==
+R0_5 §9.8 filled in (replaces the part-1 marked stub) +
+shared/src/r05_vm_policy.rs "Lifecycle rules for delegated objects"
+section added. Doc-level only: zero code, zero new cap types/syscalls/
+feature gates.
+
+== anchors verified for the delegation semantics ==
+- Mint derives a CDT child: derive_cdt_node space.rs:293-297
+  (fails if parent invalid), called from the mint paths at
+  space.rs:868 and 889 — every delegated cap is a CDT descendant of
+  its source. Mint-scope = revocation-scope.
+- CDT::revoke cdt.rs:125-190: iterative post-order, children before
+  parents; nodes marked invalid (valid=false) and freed — the
+  subtree dies regardless of which cnode holds the slots.
+- CDT::is_valid cdt.rs:193-199: allocated && valid.
+- object_referenced space.rs:1674-1686: counts ANY installed slot of
+  matching (cap_type, object_ref) — does NOT check cdt validity.
+- revoke_cap_in_slot space.rs:989-1040: global sweep clears slots
+  whose cdt node is invalid (1028) — the only stale-slot cleanup
+  outside a CSpace's own teardown.
+- lookup_slot_cap space.rs:391-460: walks guard/radix, returns the
+  slot cap — no CDT validity check. A stale delegated cap still
+  resolves by lookup; Vm-family ops must revalidate the node at
+  entry (the §9.4 run()-entry contract — wording corrected in this
+  step to state this is a specified requirement, not an existing
+  lookup discipline).
+- delete_thread refuse-and-undo scheduler.rs:2981-2986; T2 dying mark
+  2940-2947 — precedents cited by §9.4/§9.8.
+
+== G-B3-5 resolution committed (§9.8, 8 clauses) ==
+Decision: delegation never pins; delegated authority is revoked
+in-scope at the delegator's phase-2 (CDT subtree), and object
+reclamation is last-VALID-reference, not last-slot.
+1. Mint-scope = revocation-scope (derive → revoke post-order).
+2. Two orders: CDT depth for authority across CSpaces, teardown_rank
+   for objects inside the freed set — cannot conflict.
+3. Validity-aware reference predicate for Vm-family objects only
+   (scoped decision; non-Vm objects keep the conservative predicate).
+4. In-flight runner drain: revoke kills re-entry, not the in-flight
+   cycle; park-gate refusal is self-healing on retry.
+5. Delegate observability: dead cap fails all Vm-family ops at entry
+   revalidation; no teardown notification (ADR-0001 position).
+6. ADR-0001 consistency: object tracked by object_ref/CDT node, never
+   CPtr; index-plus-generation rule honored.
+7. ADR-0002 consistency: revoke stops future ops, doesn't unmap —
+   but guest-physical mappings are properties of the GuestMemory
+   object's kernel-owned EPT/NPT tables (§9.2), never materialized
+   in the delegate's VSpace → no per-mapping delegate-side unwind;
+   wholesale reclaim at GuestMemory free, which cannot run while any
+   valid delegated cap references it. ADR-0002's "SYS_SEND must not
+   create mappings" untouched.
+8. Net law: CDT depth orders authority across CSpaces; teardown_rank
+   orders frees within the pass; a Vm can never be freed with an
+   Entered vCPU; a GuestMemory can never be freed while a valid
+   delegate names it.
+
+== policy note update ==
+shared/src/r05_vm_policy.rs: new "Lifecycle rules for delegated
+objects" section (delegation never pins; last-valid-reference; in-flight
+drain; ADR-0001/ADR-0002 consistency citations). Still doc-level only —
+no constants, types, syscalls, or mint paths. UNRATIFIED status line
+preserved.
+
+== gates ==
+cmd: cargo check --manifest-path shared/Cargo.toml   exit=0
+cmd: cargo test  --manifest-path shared/Cargo.toml   exit=0  2/0
+git diff: R0_5 §9.8 (+99 lines net) + r05_vm_policy.rs (+39 lines net).
+No build/boot impact beyond the doc-level shared module (compiled clean).
+
+verdict=PASS — G-B3-5 resolved at design level with named mechanism +
+state transitions + failure rules; ADR-0001/ADR-0002 cited; doc stays
+UNRATIFIED.

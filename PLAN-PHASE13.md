@@ -151,7 +151,20 @@ per step.
       consequence written, quarantine-not-panic failure rule.
       G-B3-5 → §9.8 marked stub (part 2). Doc-only, +353 lines.
       Evidence: kernel/logs/solo-integration/13.1-a1-teardown-protocol-part1.cmd.txt
-13.2  A2  teardown protocol part 2 — delegation-scoped ordering (G-B3-5)
+13.2  A2  DONE — teardown protocol part 2: §9.8 delegation-scoped
+      ordering (G-B3-5). Decision: delegation never pins — delegated
+      caps are CDT children, revoked in-scope at the delegator's
+      phase-2 (mint-scope = revocation-scope, post-order children-
+      first); object reclamation is last-VALID-reference (the
+      validity-aware reference predicate, scoped to Vm-family
+      objects); in-flight delegate run()s drain via the §9.4
+      revalidation contract (park-gate refusal self-heals on retry);
+      ADR-0001 (object_ref/CDT-node identity, never CPtr) and
+      ADR-0002 (revoke stops future ops, no unmap — guest-physical
+      mappings live in kernel-owned EPT/NPT tables, wholesale reclaim)
+      consistency cited. r05_vm_policy.rs lifecycle-rules section
+      added (still doc-level, UNRATIFIED). shared check+test 2/0.
+      Evidence: kernel/logs/solo-integration/13.2-a2-teardown-protocol-part2.cmd.txt
 13.3  B1  RING0_ROADMAP currency refresh (doc-only)
 13.4  D1  closure + R0.5 re-review disposition (verdict = architect)
 ```

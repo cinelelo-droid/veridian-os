@@ -55,6 +55,45 @@
 //!   audit for where the current `destroy_cspace`/`SYS_PROCESS_EXIT`/
 //!   `PENDING_EXIT_VSPACES` path can and cannot express it.
 //!
+//! # Lifecycle rules for delegated objects (Phase 13 step 13.2)
+//!
+//! These rules complete the ordering law across CSpace boundaries; they
+//! are the policy half of R0_5 §9.8 and cite ADR-0001 and ADR-0002.
+//!
+//! - **Delegation never pins.** A delegated Vm-family cap (minted into a
+//!   sub-component's CSpace via `GRANT`) is always a CDT child of the
+//!   delegating cap; the delegator's teardown revokes the whole subtree
+//!   in one phase — the delegate's authority dies in-scope, with no
+//!   foreign cooperation. A delegated cap does not extend the object's
+//!   life.
+//! - **Who outlives whom.** An object outlives a cap only until its last
+//!   *valid* reference is gone: for Vm-family objects the reference
+//!   predicate counts only caps whose CDT node is still valid
+//!   (`CDT::is_valid`). A revoked-but-unswept slot in a delegate's CSpace
+//!   is dead weight — it neither pins nor delays reclamation.
+//! - **In-flight drain.** A delegate thread mid-`Vcpu::run()` is live CPU
+//!   state, not a slot: revocation kills re-entry (the §9.4 entry
+//!   contract revalidates the CDT node), the in-flight cycle returns on
+//!   the guest's next exit, and the delegating teardown's park-gate
+//!   refusal succeeds on retry. A `Vm` is therefore never freed while
+//!   one of its vCPUs is `Entered`, regardless of which CSpace the
+//!   runner's cap came from.
+//! - **ADR-0001 consistency.** The lifecycle is tracked by `object_ref`
+//!   and CDT node, never by CPtr — a CPtr is a slot address, not an
+//!   object identity (ADR-0001). Persistent internal references
+//!   (`vcpu_table` entries) are object indices, honoring ADR-0001's
+//!   index-plus-generation rule; slot reuse in a delegate's CSpace after
+//!   revocation is ordinary namespace semantics.
+//! - **ADR-0002 consistency.** Revoking a delegated `GuestMemory` cap
+//!   prevents future operations through it but does not unmap what was
+//!   installed — the ADR-0002 boundary verbatim. Unlike the SharedFrame
+//!   question ADR-0002 left open, guest-physical mappings are properties
+//!   of the `GuestMemory` object's kernel-owned EPT/NPT tables, never
+//!   materialized in the delegate's VSpace — so no per-mapping
+//!   delegate-side unwind exists; reclamation is wholesale at
+//!   `GuestMemory` free, which cannot run while any valid delegated cap
+//!   references it.
+//!
 //! **Status: UNRATIFIED policy note** — the rights model above is a
 //! design target for the architect's ratification verdict, not an
 //! implemented surface.
