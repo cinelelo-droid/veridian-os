@@ -212,7 +212,14 @@ evidence sidecar for every step.
       PENDING_EXIT_VSPACES; composable points + named gaps
       G-B3-1..G-B3-5 recorded, not fixed). shared check+tests green.
       Evidence: kernel/logs/solo-integration/12.4-b3-cap-rights-policy-teardown-audit.cmd.txt
-12.5  C1  ADR-0010 word-parity (design-only)
+12.5  C1  DONE — ADR-0010-CALL-REPLYRECV-WORD-PARITY committed
+      UNRATIFIED: full register allocation audited (CALL puts window in
+      R13 preserving R8=extra_ptr; REPLY_RECV put window in R8 ->
+      extra_ptr has no register; RCX/R11 clobbered, R14/R15 taken) —
+      candidate shapes A1/A2/A3 (extend) vs B (freeze) with pre-R0.12
+      compatibility cost + ratification checklist; evidence leans B,
+      verdict reserved to the architect. Doc-only, zero code change.
+      Evidence: kernel/logs/solo-integration/12.5-c1-adr0010-word-parity.cmd.txt
 12.6  C2  D3 multi-client/zero-copy disposition (design-only)
 12.7  D1  closure + R0.5 checklist disposition
 ```
