@@ -1,0 +1,167 @@
+# PLAN-PHASE14.md — R0.5 implementation: the ratified contract becomes code
+
+**Status:** RATIFIED for execution (architect-authored, 2026-09-08).
+**Predecessor:** Phase 13 (R0.5 teardown design) + the verdict chain
+§7.2 → §7.3 → §7.4. **Governing contract:**
+`docs/ring0/R0_5_COMMON_VIRTUALIZATION_ABI.md` — **RATIFIED-AMENDED**
+(commit `c71e16a`), including binding amendments A-13-1..3 and the
+policy note `shared/src/r05_vm_policy.rs`.
+
+**This is the first implementation phase on the ratified R0.5 surface.**
+The verdict binds: §9 must be implemented *exactly as written* — a
+discovered impossibility is a STOP-and-report back to the architect,
+not license to improvise.
+
+## Objective
+
+Turn the ratified object model, operation set, exit taxonomy, and §9
+teardown protocol into kernel code behind capabilities, plus a minimal
+Ring-3 VMM consumer that proves the lifecycle end-to-end. Where the
+sandbox cannot execute hardware virtualization (TCG-only host), the
+phase records the limitation honestly — it does not substitute
+sandbox-only evidence for host-gated claims.
+
+## Track A — Kernel object model and lifecycle
+
+**A1 (14.1) — Capability object model + creation surface.**
+New `CapType`s `Vm=14`, `Vcpu=15`, `GuestMemory=16`; object storage in
+the registry pattern (`object_ref` index identity per ADR-0001);
+`SYS_VM_CREATE` gated on a virtualization-authority grant (§1.4 +
+policy note — verify the ADR-0005 grant surface, `VirtioDevice` mint
+precedent `virtio/handoff.rs:188`, and record the concrete gate
+predicate as a named decision); `SYS_VCPU_CREATE` requiring `WRITE` on
+the `Vm` cap; the `GuestMemory` object created one-per-`Vm` at
+`Vm::create` (kernel-provisioned backing per §9.2 — VMXON/VMCS/VMCB/
+EPT/NPT root pages are kernel objects, never user Untyped). The
+`GuestMemory` **cap** is obtained by `SYS_VM_DERIVE_GMEM` — a
+derived-cap op producing a **CDT child of the `Vm` cap's node**
+(this is what makes §9.8's ancestry invariant true by construction).
+Legal-rights mask per the policy note: `R|W|G|V`, never `X`. Fail-closed
+when no backend feature is compiled or the CPU probe fails —
+`BackendNotImplemented`/`UnsupportedCpu` typed error, no half-created
+object. Shared ABI twin `shared/src/syscall_abi.rs` updated in the same
+commit (the drift gate is binding).
+
+**A2 (14.2) — GuestMemory ops + Vm control-plane ops.**
+`SYS_GMEM_MAP`/`SYS_GMEM_UNMAP` per §2.3 (4 KiB granularity, perms
+R/W/X mapped to `EptPerms`/`NptPerms`; map requires `WRITE` on the
+`GuestMemory` cap AND `WRITE` on every backing `Frame` cap — the
+policy-note rule); `SYS_VM_INJECT_INTERRUPT` (§2.4), `SYS_VM_SET_MSR_
+INTERCEPT`, `SYS_VM_SET_IO_INTERCEPT` (§2.1) — all `WRITE` on `Vm`.
+Every op dispatches through the probed backend; unimplemented backend
+rows fail typed, never silently.
+
+**A3 (14.3) — Execution path: `Vcpu::run`/`pause` + the §9.4 entry
+contract, verbatim.** `SYS_VCPU_RUN`/`SYS_VCPU_PAUSE`. The entry
+sequence is the ratified contract, in order: resolve cap → CDT-node
+revalidation (`CDT::is_valid`) → set runner `active_vcpu` (A-13-1:
+atomic cell, Release store) → drop `CAP_SPACE` → vCPU object lock →
+require `!dying && run_state == Parked` → latch
+`Entered{cpu,runner}` → OR the `Vm`'s run-CPU mask (A-13-2) → record
+`last_cpu` → hardware entry → exit → decode to the §3 `VmExit`
+taxonomy → reset `Parked` and clear `active_vcpu` on **every** return
+path. `Vcpu::pause` is the cooperative stop the holder invokes (§9.4).
+SVM exercised under TCG **if** the sandbox emulates SVM (verify the
+phase-12 `run_svm_*` precedent first); VMX wired structurally through
+the same code path, runtime host-gated.
+
+**A4 (14.4) — §9 teardown machinery inside `destroy_cspace`.**
+The typed `teardown_rank` pass (`Untyped → Vcpu → Vm → GuestMemory →
+residual`, root last); the phase-2.5 park gate with latch-release-on-
+skip; the `delete_thread` `active_vcpu` refusal (AUD-055 refuse-and-
+undo discipline); per-entry §9.6 detach inside the wholesale
+`vcpu_table` drop + slot-clearing (A-13-3); the validity-aware
+`object_referenced` predicate scoped to Vm-family objects (§9.8.3);
+the run-history flush (or the recorded broadcast simplification); the
+quarantine-not-panic failure rule; the §9.7 failure table verbatim.
+Host tests must exercise every §9.7 row.
+
+## Track B — Consumer
+
+**B1 (14.5) — Ring-3 VMM skeleton.** libveridian bindings for the new
+syscalls + a minimal component: create `Vm` (with the broker-granted
+authority cap), derive the `GuestMemory` cap, map a page, create a
+vCPU, run to first exit (`Halt`/`Cpuid`), exit cleanly via
+`SYS_PROCESS_EXIT` (which exercises the real teardown path). TCG smoke
+where the sandbox honestly supports it; otherwise the component lands
+with its runtime marked host-gated — never a sandbox substitute.
+
+## Track D — Closure
+
+**D1 (14.6) — Phase-14 closure.** Full gate set across the profile
+matrix (default, PI variants, **plus** the hypervisor feature profiles
+now that hypervisor code is ABI-reachable), host suites, TCG smoke;
+THREAT_MODEL + RING0_ROADMAP update (R0.5: contract ratified →
+implementation status recorded); host-gated opens re-recorded verbatim.
+
+## ABI surface added (pinned by this plan — next-free numbering)
+
+| Number | Syscall | Contract row |
+|---|---|---|
+| 50 | `SYS_VM_CREATE` | §2.1 `Vm::create`; returns backend kind; authority-grant gated |
+| 51 | `SYS_VCPU_CREATE` | §2.1 `Vcpu::create`; `WRITE` on `Vm` |
+| 52 | `SYS_VCPU_RUN` | §2.1 `Vcpu::run`; §9.4 entry contract verbatim |
+| 53 | `SYS_VCPU_PAUSE` | §2.1 `Vcpu::pause`; holder-initiated cooperative stop |
+| 54 | `SYS_GMEM_MAP` | §2.1/2.3 `map`/`map_range`; `WRITE` on gmem + each backing `Frame` |
+| 55 | `SYS_GMEM_UNMAP` | §2.1 `unmap` |
+| 56 | `SYS_VM_INJECT_INTERRUPT` | §2.1/2.4; `WRITE` on `Vm` |
+| 57 | `SYS_VM_SET_MSR_INTERCEPT` | §2.1; `WRITE` on `Vm` |
+| 58 | `SYS_VM_SET_IO_INTERCEPT` | §2.1; `WRITE` on `Vm` |
+| 59 | `SYS_VM_DERIVE_GMEM` | §1.4; installs the `GuestMemory` cap as CDT child of the `Vm` cap |
+
+**No destroy verbs.** `Vm::destroy`/`Vcpu::destroy`/`GuestMemory`
+reclaim are capability-lifecycle events realized by §9 inside
+`destroy_cspace`/revocation — there is deliberately no
+`SYS_VM_DESTROY`; recording this prevents a later "convenience" syscall
+from bypassing the ordered pass.
+
+## Sequencing
+
+```
+14.0  plan + workorder (this document)
+14.1  A1  object model + creation surface
+14.2  A2  memory + control-plane ops
+14.3  A3  run/pause + §9.4 entry contract
+14.4  A4  §9 teardown machinery
+14.5  B1  VMM consumer skeleton
+14.6  D1  closure
+```
+
+Order rationale: objects before ops before execution before teardown —
+each step's tests need the prior step's state (the park gate's
+`Entered` path is only honestly testable once `run()` exists);
+consumer last so it exercises the real surface; D closes.
+
+## Architect decision points (recorded, not decided by this plan)
+
+- The concrete authority-grant predicate for `SYS_VM_CREATE` (the
+  policy note names the *family*; the implementer verifies the
+  ADR-0005/broker surface and records the binding as a named decision —
+  a divergence from §1.4 is a STOP-and-report, not a free choice).
+- Whether TCG in this sandbox can execute `vmrun`/`vmlaunch` — evidence
+  decides, recorded honestly either way.
+- Any §9 impossibility discovered at implementation → STOP-and-report.
+
+## Forbidden (binding)
+
+- No deviation from §9/§2/§3 semantics; an impossibility is a
+  STOP-and-report.
+- No `SYS_VM_DESTROY`-class verbs — destruction is §9 lifecycle only.
+- No new rights bits (`R|W|G|V` only, `X` forbidden on Vm-family).
+- No weakening the fail-closed / lock-order / no-broad-fmt rules.
+- No PI or I.3B work (both hold their deferrals).
+- Host-gated claims require host evidence; TCG-only results are
+  recorded as TCG-only.
+- Toolchain pin (`nightly-2026-09-02`) and `sha2` `force-soft` never
+  change.
+- Never weaken a test; unproducible evidence = STOP-and-report.
+
+## Step protocol (carried; every step, no exceptions)
+
+Implement → self-review → fix → re-review until a pass finds nothing;
+evidence sidecar `kernel/logs/solo-integration/<step>-<name>.cmd.txt`
+(timestamp, runner, commands, markers with line numbers, root-cause
+narratives); this plan's sequencing ledger updated in the same commit;
+commit style `phase14 14.x (TRACK): …` with the co-author trailer;
+push each step commit to `origin hoplite/parion-f1e092d0` as it lands;
+never touch `master`/`phase5-reconciled`/`solo-integration` directly.
