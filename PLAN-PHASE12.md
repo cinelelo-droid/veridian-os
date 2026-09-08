@@ -220,7 +220,14 @@ evidence sidecar for every step.
       compatibility cost + ratification checklist; evidence leans B,
       verdict reserved to the architect. Doc-only, zero code change.
       Evidence: kernel/logs/solo-integration/12.5-c1-adr0010-word-parity.cmd.txt
-12.6  C2  D3 multi-client/zero-copy disposition (design-only)
+12.6  C2  DONE — D3 multi-client/zero-copy disposition: Adenda C2 on
+      ADR-0009 — explicit DEFERRAL with three named entry criteria
+      (second real VFS client; measured chunk-stream bottleneck;
+      storage leaving host-gate) + bounded sketch of the future shape
+      (requester table by sender_tid; granted-frame bulk channel on the
+      vision/llm pattern — slot_layout scratch slot + vspace_map_frame).
+      Open question no longer "recorded undecided". Doc-only.
+      Evidence: kernel/logs/solo-integration/12.6-c2-d3-multiclient-zerocopy-disposition.cmd.txt (design-only)
 12.7  D1  closure + R0.5 checklist disposition
 ```
 

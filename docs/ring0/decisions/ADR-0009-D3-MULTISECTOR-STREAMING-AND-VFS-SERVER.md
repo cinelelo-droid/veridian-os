@@ -192,3 +192,59 @@ como escrito, com estas correções a prevalecerem.
 
 Nada mais muda: autoridade (§5), timeouts C1 (§6), marcadores e gates (§7)
 — com a disposição runtime host-gated já pré-declarada.
+
+## Adenda C2 (PLAN-PHASE12 12.6) — disposição multi-cliente / zero-copy
+
+**Estado: DISPOSTO — deferral explícito com critérios de entrada nomeados.**
+A questão aberta ("concorrência no provider" + "zero-copy de dados
+volumosos por frames concedidas — padrão vision/llm") deixa de estar
+"registada sem decisão". Este artefacto é a disposição; não muda código,
+não muda wire.
+
+**Decisão: DIFERIR.** O contrato single-cliente é honesto e suficiente
+para o horizonte actual: o provider serve um requester de cada vez
+(single-writer herdado do D2, `D3_OP_HELLO` deposita o endpoint do
+requester uma vez), o `vfs_server` é o único requester, e o runtime de
+storage inteiro continua **host-gated** — a evidência TCG prova
+correcção do caminho, não concorrência. Nenhum protocolo do sistema
+precisa hoje de (a) vários clientes VFS simultâneos nem (b) bulk data
+acima do throughput do stream de chunks de 8 palavras.
+
+**Critérios de entrada nomeados** (qualquer um reabre a questão; a
+reabertura é um novo ADR, nunca desvio silencioso):
+
+1. **Segundo cliente VFS real** — um componente que não o vfs_server
+   precise de servir leituras/escritas concorrentes no provider
+   `blk` (o HELLO-single-requester torna-se bloqueante, não bornado).
+2. **Requisito de throughput medido** — uma workload real (p.ex. leitura
+   de modelo > 1 MiB no arranque) onde o stream de chunks é o gargalo
+   medido numa evidência datada — não uma projecção.
+3. **Runtime de storage fora de host-gate** — quando existir evidência de
+   host (ou KVM) do caminho D3, a disciplina de concorrência deixa de
+   poder ser auditada só em TCG.
+
+**Sketch delimitado da forma futura** (para o ADR de reabertura partir
+desta base, não do zero):
+
+- *Multi-requester:* fila bornada de requesters no provider (HELLO entra
+  numa tabela `MAX_REQUESTERS`, pedidos multiplexados por `sender_tid`,
+  um range por requester de cada vez — o single-writer do D2 vira
+  "um writer por requester, ranges disjuntos" ou single-writer com
+  fila de espera tipada; a escolha é do ADR de reabertura).
+- *Zero-copy bulk:* o padrão vision/llm já existe no sistema — uma frame
+  cap concedida ao componente filho (`CHILD_CSPACE_SCRATCH_FRAME_SLOT`,
+  slot_layout.rs) é mapeada com `vspace_map_frame` (`SHARED_VADDR`,
+  vision_agent/src/main.rs:12,64-78) e o payload cruza por memória
+  mapeada, não por registos. A forma D3-equivalente: o requester concede
+  uma frame de dados ao provider (cap transfer no HELLO ou por range),
+  o provider mapeia-a na sua VSpace para o staging do `read_sectors`/
+  `write_sectors`, e as mensagens IPC passam a carregar apenas
+  `[op, range, status]` — zero cópia de payload. Os bornes ficam: a
+  frame é uma concessão CDT-revocável (morre com o requester), tamanho
+  fixo bornado, nunca partilhada entre requesters simultâneos.
+- *Não-objetivos da reabertura:* nenhum syscall novo é pré-autorizado
+  por esta disposição (a concessão de frames usa os primitivos de
+  mint/map existentes).
+
+Nada mais muda: o protocolo de chunks, a autoridade §5 e a disposição
+runtime host-gated permanecem como escritos.

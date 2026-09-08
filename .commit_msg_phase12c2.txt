@@ -1,0 +1,3 @@
+phase12 12.6 (C2): D3 multi-client/zero-copy disposition — Adenda C2 on ADR-0009: explicit deferral with three named entry criteria (second real VFS client; measured chunk-stream bottleneck; storage leaving host-gate) + bounded future-shape sketch (sender_tid requester table; granted-frame bulk channel on the vision/llm pattern); no syscall pre-authorized; doc-only
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>
