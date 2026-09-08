@@ -97,6 +97,7 @@
 //!   `GuestMemory` free, which cannot run while any valid delegated cap
 //!   references it.
 //!
-//! **Status: UNRATIFIED policy note** — the rights model above is a
-//! design target for the architect's ratification verdict, not an
-//! implemented surface.
+//! **Status: RATIFIED-AMENDED policy note** — the rights model above is
+//! ratified by the architect's final verdict
+//! (`docs/ring0/R0_5_COMMON_VIRTUALIZATION_ABI.md` §7.4, 2026-09-08,
+//! including binding amendments A-13-1..3), not an implemented surface.
