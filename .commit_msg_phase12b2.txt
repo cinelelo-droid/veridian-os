@@ -1,0 +1,3 @@
+phase12 12.3 (B2): VmExit coverage + host decode skeleton — smoke-path emit sets enumerated from the dispatch code (VMX 10/12/30/31/32/48+_; SVM 0x72/0x78/0x7b/0x7c/0x7f/0x400/u64::MAX+_), coverage table in R0_5 §8.3 with gaps named (SVM_EXIT_INVALID out-of-taxonomy; 7 never-emitted variants); decode skeleton kernel/tests/r01a-host/src/r05_vmexit_decode.rs — pure decode-model over captured field layout (backend types not host-reachable, honest form); 6 new tests, r01a 944/0/19; R0.5 remains UNRATIFIED
+
+Co-authored-by: Lelo Cinê <cinelelo@gmail.com>

@@ -5473,6 +5473,10 @@ pub static __kernel_end: u8 = 0;
 // std-only — runs here, never on target).
 pub mod abi_gates;
 
+// Phase 12 / R0.5 B2: pure VmExit decode-model over the backends' captured
+// exit-record layout (kernel types are not host-reachable — honest form).
+pub mod r05_vmexit_decode;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

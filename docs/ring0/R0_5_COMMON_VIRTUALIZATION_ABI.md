@@ -430,7 +430,7 @@ audit-blocking.**
 | §2.1 `Vcpu::pause` | RECORDED | Mechanisms verified vs references — VMX `VMCS_GUEST_ACTIVITY_STATE` (`0x4826`, vmx.rs:165) and MTF/PAUSE exits (SDM reasons 37/40); SVM `SVM_INTERCEPT_HLT` (misc1 bit 24, svm.rs:110). No pause path implemented today. |
 | §2.1 `GuestMemory::map`/`map_range` | VERIFIED | `Ept::map_4k`/`map_range_4k`/`eptp` (vmx.rs:1035,1058,1138); `Npt::map_4k`/`map_range_4k`/`ncr3` (svm.rs:533,537,645); `VMCS_CTRL_EPT_POINTER` write (vmx.rs:2980); `set_nested_paging` → `VMCB_CONTROL_N_CR3` (svm.rs:1051). |
 | §2.1 `GuestMemory::unmap` | RECORDED | No unmap function exists in either backend today — design-level claim only. |
-| §2.1 `inject_interrupt` | RECORDED | `VMCS_CTRL_VM_ENTRY_INTR_INFO` (`0x4016`, vmx.rs:121,2968) and `VMCB_CONTROL_INT_CTL`/`SVM_V_INTR_MASKING` (svm.rs:74,218,1047,1459) exist; no injection call today. |
+| §2.1 `inject_interrupt` | RECORDED | `VMCS_CTRL_VM_ENTRY_INTR_INFO` (`0x4016`, vmx.rs:121,2968) and `VMCB_CONTROL_INT_CTL`/`SVM_V_INTR_MASKING` (svm.rs:74,218,1047,1459) exist; no generic injection API — the SVM Linux path does inject the timer IRQ via `VMCB_CONTROL_EVENTINJ` (`0xa8`) on HLT wake (svm.rs:2776-2777). |
 | §2.1 `set_msr_intercept` | RECORDED | SVM: `MSRPM_BASE_PA`=`0x048` + `SVM_INTERCEPT_MSR`=misc1 bit 28 (svm.rs:70,112) — VERIFIED. VMX: no MSR bitmap allocated; RDMSR/WRMSR exit unconditionally (no `CPU_BASED_MSR_EXITING` in kernel). |
 | §2.1 `set_io_intercept` | VERIFIED (SVM) / RECORDED (VMX) | SVM `IOPM_BASE_PA`=`0x040` + `SVM_INTERCEPT_IOIO`=misc1 bit 27 (svm.rs:69,111). VMX uses `CPU_BASED_UNCOND_IO_EXITING`=bit 24 (vmx.rs:92) — unconditional, no A/B bitmaps allocated. |
 | §2.4 vector / pending / prio rows | CORRECTED | VMCB `int_ctl` layout per APM/KVM: `V_TPR`[7:0], `V_IRQ` bit 8, `V_INTR_PRIO`[19:16], `V_IGN_TPR` bit 20, `V_INTR_MASKING` bit 24, `AVIC_ENABLE` bit 31; the vector lives in the `int_vector` field (offset `0x64`). Rows updated in place. |
@@ -472,3 +472,40 @@ audit-blocking.**
 * **F-12-5** — all SVM-side verification is code-level only: no AMD host
   evidence exists in this environment (TCG-only). Hardware behaviour of the
   SVM paths stays host-gated, as recorded in the Phase-11.5 contract.
+
+### 8.3 `VmExit` coverage on the Linux-smoke path (Phase 12 step 12.3)
+
+Every exit each backend can emit on the Linux-smoke paths and its unified
+mapping (dispatch anchors: `handle_vmexit` vmx.rs:2994-3168; SVM run loop
+svm.rs:2753-2820):
+
+| Backend emit | Backend constant | Unified `VmExit` |
+|---|---|---|
+| VMX `0x000a` CPUID | `EXIT_REASON_CPUID` (vmx.rs:214) | `Cpuid { leaf, subleaf }` |
+| VMX `0x000c` HLT | `EXIT_REASON_HLT` (vmx.rs:215) | `Halt` (kernel stops) |
+| VMX `0x001e` IO | `EXIT_REASON_IO_INSTRUCTION` (vmx.rs:216) | `Io { port, size, write, value }` via `PortIoExit::decode` |
+| VMX `0x001f`/`0x0020` MSR | `EXIT_REASON_RDMSR`/`WRMSR` (vmx.rs:217-218) | `Msr { index, write, value }` |
+| VMX `0x0030` EPT violation | `EXIT_REASON_EPT_VIOLATION` (vmx.rs:219) | `EptViolation { gpa, access }` |
+| VMX any other reason | `_` arm (vmx.rs:3153) | `Unknown { raw }` (log + Stop) |
+| SVM `0x072` CPUID | `SVM_EXIT_CPUID` (svm.rs:202) | `Cpuid` |
+| SVM `0x078` HLT | `SVM_EXIT_HLT` (svm.rs:203) | `Halt` (+ timer-IRQ wake via `EVENTINJ`, svm.rs:2776) |
+| SVM `0x07b` IOIO | `SVM_EXIT_IOIO` (svm.rs:204) | `Io` via `SvmIoioExit::decode` (svm.rs:890) |
+| SVM `0x07c` MSR | `SVM_EXIT_MSR` (svm.rs:205) | `Msr` |
+| SVM `0x400` NPF | `SVM_EXIT_NPF` (svm.rs:207) | `Npf { gpa, access }` (`gpa` = EXITINFO2) |
+| SVM `0x07f` SHUTDOWN | `SVM_EXIT_SHUTDOWN` (svm.rs:206) | `Shutdown` |
+| SVM `u64::MAX` INVALID | `SVM_EXIT_INVALID` (svm.rs:208) | **not a guest exit** — VMRUN entry failure; surfaces as a `run()` error to the VMM (named gap: the taxonomy has no `EntryFailed` variant) |
+| SVM any other exitcode | `_` arm (svm.rs:2808) | `Unknown { raw }` |
+
+Taxonomy variants **not emitted** on the smoke path today (named, not
+hidden): `Exception`, `InvalidInstruction`, `ExternalInterrupt`, `Timer`,
+`NestedPagingFailure` (distinct from `EptViolation`), `Debug`, `Pause` —
+no exception/interrupt/debug intercepts are configured, the periodic tick
+piggybacks on `Halt` (SVM) or would need the preemption-timer exit
+(`0x0034`) on VMX, and no pause path exists. These are ABI surface for a
+future implementation phase, not decode gaps.
+
+Decode proof: `kernel/tests/r01a-host/src/r05_vmexit_decode.rs` — pure
+decode-model over the captured field layout (backend record types are not
+host-reachable; the honest form). 6 host tests green: per-backend smoke
+coverage, cross-backend parity, I/O golden vectors, unknown classification,
+audited-constants guard.

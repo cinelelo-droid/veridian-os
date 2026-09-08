@@ -1,0 +1,59 @@
+timestamp=2026-09-08T10:45:00Z
+runner=implementer session (hoplite/parion-f1e092d0 line, Phase 12)
+step=phase12 12.3 (B2) — VmExit coverage + host decode skeleton
+base=99ba228 (phase12 12.2)
+toolchain=nightly-2026-09-02 (pinned), host tests on x86_64-unknown-linux-gnu
+
+== (a) coverage enumeration ==
+Backend emit sets on the Linux-smoke paths, from the actual dispatch code:
+  VMX (handle_vmexit, vmx.rs:2994-3168): CPUID(10), HLT(12),
+    IO_INSTRUCTION(30), RDMSR(31)/WRMSR(32), EPT_VIOLATION(48),
+    `_` -> log + Stop (LINUX_FAIL_UNKNOWN_EXIT); loop-level exit limit
+    (LINUX_MAX_EXITS) is a host-side stop, not an exit.
+  SVM (Linux run loop, svm.rs:2753-2820): CPUID(0x72), IOIO(0x7b),
+    MSR(0x7c), NPF(0x400), HLT(0x78; timer-IRQ wake via
+    VMCB_CONTROL_EVENTINJ 0xa8, svm.rs:2776), SHUTDOWN(0x7f),
+    SVM_EXIT_INVALID(u64::MAX; VMRUN entry failure — host-side error,
+    NOT a guest exit), `_` -> log + stop; exit limit host-side.
+Every emitted class maps to a unified VmExit variant — coverage table
+committed as R0_5 §8.3. Named non-coverage: SVM_EXIT_INVALID has no
+taxonomy variant (it is a run() error, not an exit — recorded).
+Taxonomy variants never emitted on the smoke path (named, not hidden):
+Exception, InvalidInstruction, ExternalInterrupt, Timer,
+NestedPagingFailure (distinct from EptViolation), Debug, Pause.
+
+== (b) host decode skeleton ==
+Form: PURE DECODE-MODEL over the captured field layout — recorded
+honestly: the backends' exit record types (VmExitContext, PortIoExit,
+SvmExitSnapshot, SvmIoioExit) are no_std kernel internals performing
+VMCS/VMCB access and are NOT host-reachable, so no production type is
+#[path]-included. The model mirrors the exact captured fields and the
+audited §3.1/§5.2 constants.
+File: kernel/tests/r01a-host/src/r05_vmexit_decode.rs (registered in
+src/lib.rs as `pub mod r05_vmexit_decode` next to abi_gates).
+  - VmExit enum mirroring doc §3.
+  - VmxExitRecord / SvmExitRecord mirroring VmExitContext /
+    SvmExitSnapshot field sets.
+  - vmx_io_decode / svm_ioio_decode mirror the kernel bit layouts
+    (VMX qualification: size[2:0]{0:1,1:2,3:4}, dir bit3, str bit4,
+    rep bit5, port[31:16]; SVM exitinfo1: type bit0, str bit2, rep bit3,
+    size one-hot[6:4]{1,2,4}, port[31:16]).
+  - decode_vmx / decode_svm mirror the kernel dispatch arms.
+Tests (6, all green):
+  vmx_smoke_exits_all_covered, svm_smoke_exits_all_covered,
+  cross_backend_parity_for_shared_classes, io_decode_golden_vectors_parity
+  (same logical IO decodes identically on both backends; bad size codes
+  reject), unknown_exits_classify_not_panic (incl. SVM_EXIT_INVALID ->
+  Unknown), constants_match_audited_table (guards the 12.2 corrections).
+
+== gates ==
+cmd: cd / && RUST_MIN_STACK=16777216 cargo test --manifest-path
+     <repo>/kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+  exit=0  944 passed / 0 failed / 19 ignored (938 base + 6 new)
+No kernel code touched; no Vm/Vcpu/GuestMemory implementation; the
+decode model is a test-harness artifact only. R0.5 remains UNRATIFIED
+(this step supplies checklist evidence; the verdict is the architect's).
+
+verdict=PASS — coverage table committed (R0_5 §8.3), decode skeleton
+green in r01a-host, gaps named (SVM_EXIT_INVALID out-of-taxonomy;
+7 never-emitted variants enumerated).

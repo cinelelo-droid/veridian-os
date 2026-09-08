@@ -194,7 +194,16 @@ evidence sidecar for every step.
       unmap/intercept-granularity design-level only; SVM verification
       host-gated). No audit-blocking rows. Doc-only; no code touched.
       Evidence: kernel/logs/solo-integration/12.2-b1-r05-backend-mapping-audit.cmd.txt
-12.3  B2  VmExit coverage + host decode skeleton
+12.3  B2  DONE — VmExit coverage + host decode skeleton: every exit
+      both backends can emit on the Linux-smoke paths enumerated from
+      the dispatch code (VMX 10/12/30/31/32/48+`_`; SVM
+      0x72/0x78/0x7b/0x7c/0x7f/0x400/u64::MAX+`_`) — coverage table in
+      R0_5 §8.3; gaps named (SVM_EXIT_INVALID is a run() error outside
+      the taxonomy; 7 variants never emitted on smoke). Decode skeleton:
+      kernel/tests/r01a-host/src/r05_vmexit_decode.rs — pure decode-model
+      over the captured field layout (backend types not host-reachable,
+      honest form recorded); 6 new tests green, r01a 944/0/19.
+      Evidence: kernel/logs/solo-integration/12.3-b2-vmexit-coverage-decode-skeleton.cmd.txt
 12.4  B3  capability-rights policy note + teardown-ordering audit
 12.5  C1  ADR-0010 word-parity (design-only)
 12.6  C2  D3 multi-client/zero-copy disposition (design-only)
