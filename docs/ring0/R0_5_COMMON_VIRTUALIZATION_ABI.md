@@ -429,7 +429,7 @@ disposition, **the architect renders the verdict** and checks the boxes.
 | Architect/owner review + approval | — | **UNMET** — the architect's action; no implementer evidence can satisfy it. |
 | VMX/SVM maintainers confirm mappings | §8.1 per-row audit vs `vmx.rs`/`svm.rs` + SDM/APM/KVM refs (12.2, `12.2-b1-*.cmd.txt`) | **EVIDENCE SUPPLIED** — every `?` resolved; owner confirmation pending. SVM rows are code-level verified only (host-gated, F-12-5). |
 | Capability-mediated creation rights defined | `shared/src/r05_vm_policy.rs` (12.4) | **MET** — doc-level policy note over the existing `CapRights` vocabulary; no new cap types/syscalls. |
-| Teardown ordering merged into A1/A2/A3 path | §8.4 composition audit (12.4) | **UNMET** — merging is implementation (forbidden pre-ratification); the audit names exactly where it composes and the five gaps G-B3-1..G-B3-5. |
+| Teardown ordering merged into A1/A2/A3 path | §8.4 composition audit (12.4) + §9 teardown protocol + §1.5 expressibility amendment (13.1/13.2) | **RESOLUTION DESIGNED** (13.4) — all five gaps G-B3-1..G-B3-5 resolved at design level: §9.3 typed teardown rank, §9.4 vCPU park gate, §9.5 guest-root liveness + second-level TLB rule, §9.6 per-VMCS `vmclear` + `EFER.SVME`-set-for-lifetime decision, §9.8 delegation-scoped ordering. The merge itself remains implementation, post-ratification — the re-verdict is the architect's. |
 | Host test/skeleton: `VmExit` decodes from both backends without kernel change | `r05_vmexit_decode.rs` — pure decode-model (backend types not host-reachable; honest form), 6 tests green (12.3) | **MET** |
 | Taxonomy covers all Linux-smoke exits | §8.3 coverage table (12.3) | **MET with named note** — every emitted exit maps; `SVM_EXIT_INVALID` is a `run()` error outside the taxonomy (recorded, not a coverage hole); 7 never-emitted variants enumerated. |
 | No new syscalls/cap types/feature gates/implementation code | Phase-12 diff audit | **MET** — the only code change was `init/src/loader.rs` (12.1, userland retry-cursor; not virtualization code). Zero kernel virtualization implementation added. |
@@ -474,6 +474,15 @@ is expected to change state.
 
 This verdict does not reopen any Phase-12 evidence row; it binds only
 the two open items above.
+
+**Post-verdict note (Phase 13, implementer-recorded — not a re-verdict).**
+The named path's design step has landed: §9 specifies all five named
+mechanisms (the vCPU-active stop handshake §9.4, the guest-root liveness
+gate §9.5, the per-Vm hardware teardown + SVME policy §9.6, the ordered
+free pass §9.3, and the delegation-scoped ordering §9.8) and §1.5 carries
+the expressibility amendment. The §7.1 teardown row now reads RESOLUTION
+DESIGNED. The re-verdict on the amended document remains the architect's
+— this document is still **UNRATIFIED**.
 
 ---
 

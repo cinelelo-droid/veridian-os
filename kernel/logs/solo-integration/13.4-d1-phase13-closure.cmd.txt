@@ -1,0 +1,92 @@
+timestamp=2026-09-08T10:55:00Z
+runner=implementer session (hoplite/parion-f1e092d0 line, Phase 13)
+step=phase13 13.4 (D1) — phase closure + R0.5 re-review disposition
+base=5e7c808 (phase13 13.3)
+toolchain=nightly-2026-09-02 (pinned, untouched), QEMU 10.2.1 TCG
+  (WSL2 — same image as the phase-12 closure), OVMF 4M
+
+== landed steps ==
+13.0  7c8b355  plan + workorder (ratified; pushed at phase start —
+      also published b342be9 R0.5 verdict + d6c3e0d ADR-0010 verdict,
+      which were local-only).
+13.1  34350e5  A1 teardown protocol part 1 — R0_5 §9 (in-CSpace
+      mechanics: composition points, backing-page rule, teardown_rank,
+      vCPU park gate, guest-root liveness, per-Vm hardware teardown +
+      SVME-set-for-lifetime, failure table, lock order) + §1.5
+      expressibility amendment.
+13.2  94fc761  A2 teardown protocol part 2 — §9.8 delegation-scoped
+      ordering (G-B3-5): delegation never pins; last-valid-reference;
+      ADR-0001/ADR-0002 consistency cited; r05_vm_policy.rs lifecycle
+      section (doc-level). shared check+test 2/0.
+13.3  5e7c808  B1 RING0_ROADMAP currency refresh — next gate names
+      R0.5; status tail records post-phase-12 position.
+13.4  (this)   D1 closure — §7.1 teardown row to RESOLUTION DESIGNED;
+      §7.2 post-verdict note; THREAT_MODEL Phase-13 boundaries +
+      R0.5 gap update; final check set + TCG smoke.
+
+== R0.5 disposition update (implementer evidence; verdict = architect) ==
+§7.1 row "Teardown ordering merged into A1/A2/A3 path":
+  UNMET (12.7) -> RESOLUTION DESIGNED (13.4) — evidence = §9 +
+  §1.5 amendment; the merge itself remains implementation,
+  post-ratification. No §7 box checked by this phase. R0.5 remains
+  UNRATIFIED — the re-verdict is the architect's, rendered on the
+  amended document (§7.2 post-verdict note records the named path
+  landed; it is NOT a re-verdict).
+
+== threat-model refresh ==
+THREAT_MODEL.md: new "Phase 13 verified boundaries" table (3 rows:
+13.1, 13.2, 13.3); the R0.5 known-open gap bullet updated — the §1.5
+gap set is resolved at design level (§9 + §1.5), re-verdict pending
+the architect.
+
+== final check set (WSL2, canonical form: neutral CWD,
+   RUST_MIN_STACK=16777216, --test-threads=1) ==
+r01a-host:                  944 passed / 0 failed / 19 ignored (+19 doctests)
+phase5-platform-adapters:   1109 passed / 0 failed
+phase5-component-manifest:  272 + 453 passed / 0 failed
+veridian-vfs-core:          1186 passed / 0 failed (+1 doctest)
+shared:                     2 passed / 0 failed
+cargo check -p veridian-kernel --target x86_64-unknown-none: EXIT=0
+cargo check -p init            --target x86_64-unknown-none: EXIT=0
+
+== default TCG smoke ==
+cmd: tools/run-phase4-virtio.sh --accel tcg --iommu none --virtio-blk 0
+     --smp 1 --timeout 150 --run-root ~/veridian-p13-d1-smoke
+exit_status=124 expected (external timeout kill; harness ends by
+  timeout, not failure). QEMU 10.2.1. Log 34,148 lines:
+  free=0 lines = 5 (the 12.1-classified bounded flood: pool untypeds
+  each serve exactly their 1024 pages; includes the recorded
+  bootstrap-untyped id1 observation)
+  [REG] reply-failure tolerated: PASS x1 (the 11.4 doomed-client
+  fixture fired: SYS_REPLY_RECV "reply target 7 not waiting" ->
+  re-arm -> PASS)
+  spawn chain green: registry / llm_agent / vision_agent spawned,
+  llm_agent workers online, MicroTensor validation running at timeout
+  panic=0, FAIL=0; tail = healthy registry OP_LOOKUP loop.
+
+== host-gated opens re-recorded verbatim (WORKORDER-PHASE13 §3) ==
+1. KVM/multi-AP PI donation/ordering under contention.
+2. I.3B multi-AP KVM matrix (WS4-CANON-1 + T1 storm).
+3. PS1 twin native PowerShell 5.1 execution + cmp vs bash.
+4. Multi-AMD-unit flush runtime.
+5. Multi-AP runtime exercise of the AUD-055 gate.
+6. VMX launch runtime on real VT-x hardware.
+7. D1/D2/D3a/D3b storage-profile runtime markers (commands in the
+   D2/D3a/D3b sidecars; cap-transfer copy-semantics on the D3b run).
+8. SVM-side runtime verification (F-12-5).
+9. r01c2 documented-blocked; smp=1 BspOnly external classification.
+
+== deviations ==
+- None material. The phase was design-only: zero code diff beyond
+  doc-comment content in shared/src/r05_vm_policy.rs (compiled green).
+  Two PowerShell encoding incidents during §9 authoring were recovered
+  by git-restore + re-apply via the edit tool; final file verified
+  clean (no U+FFFD, UTF-8 intact). No toolchain/sha2 contact.
+- [REG] marker count is x1 this run (vs x2 recorded at 12.7) — one
+  doomed-client round fired in this boot; the marker and path are
+  identical. Recorded, not hidden.
+
+verdict=PHASE 13 CLOSED (implementer side) — all five steps landed,
+each with commit + sidecar + ledger entry + push. R0.5 remains
+UNRATIFIED; the §1.5 HOLD's named path is satisfied at design level
+and the re-verdict is formally handed to the architect.

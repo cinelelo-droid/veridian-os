@@ -173,8 +173,21 @@ per step.
       phases 9-12 one-liners from the commit log. Accreted evidence
       sections preserved verbatim. Doc-only.
       Evidence: kernel/logs/solo-integration/13.3-b1-ring0-roadmap-refresh.cmd.txt
-13.4  D1  closure + R0.5 re-review disposition (verdict = architect)
+13.4  D1  DONE — closure + re-review disposition: R0_5 §7.1 teardown
+      row -> RESOLUTION DESIGNED (evidence §9 + §1.5 amendment; merge
+      stays post-ratification implementation), §7.2 post-verdict note
+      recorded (not a re-verdict); THREAT_MODEL Phase-13 boundaries +
+      R0.5 gap update; final check set green (944+1109+272+453+1186+2,
+      kernel+init checks 0 errors); default TCG smoke healthy
+      (exit=124 expected, free=0=5, [REG] PASS x1, spawn chain green,
+      panic=0/FAIL=0); host-gated opens re-recorded verbatim. R0.5
+      remains UNRATIFIED — re-verdict handed to the architect.
+      Evidence: kernel/logs/solo-integration/13.4-d1-phase13-closure.cmd.txt
 ```
+
+**PHASE 13 CLOSED (implementer side).** All steps landed and pushed:
+13.0 7c8b355 / 13.1 34350e5 / 13.2 94fc761 / 13.3 5e7c808 /
+13.4 closure commit.
 
 Order rationale: the phase exists to unblock the R0.5 HOLD; part 1
 (kernel-internal lifecycle) precedes part 2 (delegation semantics)
