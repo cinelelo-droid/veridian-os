@@ -182,7 +182,18 @@ evidence sidecar for every step.
       recorded (bootstrap untyped id1 also reaches free=0 once — echo
       rodata retype, bounded, sizing question for the architect).
       Evidence: kernel/logs/solo-integration/12.1-a1-retype-flood-rootcause.cmd.txt
-12.2  B1  R0.5 backend mapping audit (resolve all ?-rows)
+12.2  B1  DONE — R0.5 backend mapping audit: every ?-row and every
+      uncertain row of §2/§3.1/§4/§5/§5.2 resolved against vmx.rs/svm.rs
+      + SDM/APM/KVM references; corrections applied in place (§3.1:
+      HLT/exception/shutdown/UD/extint/pause/unknown; §5.2: systematic
+      decimal-as-hex on unused VMX reasons + wrong SVM codes; §2.4
+      int_ctl bit claims; §4 bitmap sizes; §5 DR6). Audit appendix §8
+      added with per-row VERIFIED/CORRECTED/RECORDED verdicts and
+      findings F-12-1..F-12-5 (no EFER.SVME restore on SVM teardown;
+      intercept bits verified correct vs APM flat index; anchor drift;
+      unmap/intercept-granularity design-level only; SVM verification
+      host-gated). No audit-blocking rows. Doc-only; no code touched.
+      Evidence: kernel/logs/solo-integration/12.2-b1-r05-backend-mapping-audit.cmd.txt
 12.3  B2  VmExit coverage + host decode skeleton
 12.4  B3  capability-rights policy note + teardown-ordering audit
 12.5  C1  ADR-0010 word-parity (design-only)

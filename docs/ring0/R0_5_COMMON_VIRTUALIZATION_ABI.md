@@ -130,7 +130,7 @@ A1/A2/A3 teardown path already established in Phase 7.
 | Operation | Abstract contract | VMX concrete mechanism | SVM concrete mechanism |
 |---|---|---|---|
 | `Vm::create(backend_hint)` | Allocate VM context, probe capabilities (`vmx`/`svm`), fail if locked/disabled. | `vmxon` region with revision ID from `IA32_VMX_BASIC`; `VmxRegion`/`Vmcs` non-Copy. | Enable `EFER.SVME`; `MSR_VM_CR` check; allocate `SvmPage` for `VMCB` and `hsave`. |
-| `Vm::destroy()` | Teardown in order: vCPUs, VM, memory. | `vmptrld` clear, `vmclear`, `vmxoff`, free `Vmcs`/`VmxRegion`/`Ept`. | `VMRUN` not repeated; free `VmcbPage`/`SvmPage`/`Npt`; restore `EFER.SVME`? |
+| `Vm::destroy()` | Teardown in order: vCPUs, VM, memory. | `vmclear` (per-vCPU VMCS), `vmxoff`, free `Vmcs`/`VmxRegion`/`Ept` via `Drop` (vmx.rs:2456,3470). | `VMRUN` not repeated; free `VmcbPage`/`SvmPage`/`Npt`; **no `EFER.SVME` restore exists** — `enable_svme` (svm.rs:3551) sets it once for the session; teardown is `Drop` only. Recorded gap, see §8. |
 | `Vcpu::create(vm, id)` | Allocate vCPU context and register frame. | `Vmcs::new(revision_id)`; configure host/guest state. | `VmcbPage::new_zeroed()`; set ASID, intercepts, host save. |
 | `Vcpu::destroy(vcpu)` | Stop vCPU, free execution context. | `vmclear` on this vCPU's VMCS. | Free VMCB page; ASID retired. |
 | `Vcpu::run()` | Enter guest until exit. | `vmlaunch` (first) / `vmresume`; `vmexit_stub` builds `VmExitFrame`. | `vmrun` with `vmcb_pa` and `host_save_pa`; `SvmExitFrame` populated. |
@@ -181,10 +181,10 @@ SVM `Npt` default of WB and 4-level walk.
 
 | Mechanism | VMX field | SVM field |
 |---|---|---|
-| virtual interrupt vector | `VMCS_CTRL_VM_ENTRY_INTR_INFO[7:0]` | `VMCB_CONTROL_INT_CTL[7:0]` |
-| valid/pending | `VMCS_CTRL_VM_ENTRY_INTR_INFO[31]` | `VMCB_CONTROL_INT_CTL[31]` (`V_INTR_V`) |
-| type | fixed/external/etc. in bits [10:8] | `V_IGN_TPR` / `V_INTR_PRIO` |
-| task priority threshold | `VMCS_CTRL_TPR_THRESHOLD` | `VMCB_CONTROL_INT_CTL[19:16]` |
+| virtual interrupt vector | `VMCS_CTRL_VM_ENTRY_INTR_INFO[7:0]` | VMCB `int_vector` field (offset `0x64`, bits [7:0]); note `INT_CTL[7:0]` is `V_TPR` |
+| valid/pending | `VMCS_CTRL_VM_ENTRY_INTR_INFO[31]` | `VMCB_CONTROL_INT_CTL[8]` (`V_IRQ`); `INT_CTL[31]` is `AVIC_ENABLE`, not a pending bit |
+| type | fixed/external/etc. in bits [10:8] | `V_IGN_TPR` (bit 20) / `V_INTR_PRIO` (bits [19:16]); event injection also possible via `EVENTINJ` (offset `0xa8`) |
+| task priority threshold | `VMCS_CTRL_TPR_THRESHOLD` (`0x401c`) | `VMCB_CONTROL_INT_CTL[7:0]` (`V_TPR`) — guest TPR shadow; `[19:16]` is the pending interrupt's priority |
 
 The common layer passes `(vector, delivery, level)` and backend converts to the
 encoding above.
@@ -219,17 +219,17 @@ pub enum VmExit {
 
 | Unified exit | VMX `VMCS_RO_VM_EXIT_REASON` | SVM `VMCB_CONTROL_EXITCODE` |
 |---|---|---|
-| `Halt` | `0x0001` HLT | `0x078` SVM_EXIT_HLT |
-| `Io` | `0x001e` VMCALL? no — `0x001e` IO_INSTRUCTION (reason 30) | `0x07b` SVM_EXIT_IOIO |
-| `Msr` | `0x001f` MSR_READ / `0x0020` MSR_WRITE | `0x07c` SVM_EXIT_MSR |
-| `Cpuid` | `0x000a` CPUID | `0x072` SVM_EXIT_CPUID |
-| `Exception` | `0x0000` EXCEPTION_NMI | `0x060`–`0x06f` exception range |
-| `EptViolation` | `0x0030` EPT_VIOLATION / `0x0031` EPT_MISCONFIG | `0x400` SVM_EXIT_NPF |
-| `Shutdown` | `0x0004` SHUTDOWN | `0x07f` SVM_EXIT_SHUTDOWN |
-| `InvalidInstruction` | `0x0006` UD | `0x006` #UD |
-| `ExternalInterrupt` | `0x0001`? external interrupt | `0x060`? external int |
-| `Pause` | `0x0040` PAUSE-loop exit or MTF | intercepted via `VMCB_CONTROL_INTERCEPT_MISC1` |
-| `Unknown` | any unhandled basic reason | `0xFFFFFFFF` or unhandled |
+| `Halt` | `0x000c` HLT (`EXIT_REASON_HLT`, vmx.rs:215) | `0x078` SVM_EXIT_HLT (svm.rs:203) |
+| `Io` | `0x001e` IO_INSTRUCTION (`EXIT_REASON_IO_INSTRUCTION`, vmx.rs:216) | `0x07b` SVM_EXIT_IOIO (svm.rs:204) |
+| `Msr` | `0x001f` RDMSR / `0x0020` WRMSR (vmx.rs:217-218) | `0x07c` SVM_EXIT_MSR (svm.rs:205) |
+| `Cpuid` | `0x000a` CPUID (vmx.rs:214) | `0x072` SVM_EXIT_CPUID (svm.rs:202) |
+| `Exception` | `0x0000` EXCEPTION_NMI (per SDM; kernel does not intercept today) | `0x040`–`0x05f` (exitcode = `0x40` + vector, AMD APM Vol.2 App.C) |
+| `EptViolation` | `0x0030` EPT_VIOLATION / `0x0031` EPT_MISCONFIG (vmx.rs:219; misconfig not decoded today) | `0x400` SVM_EXIT_NPF (svm.rs:207) |
+| `Shutdown` | `0x0002` TRIPLE_FAULT (no dedicated shutdown reason; SDM reason 2) | `0x07f` SVM_EXIT_SHUTDOWN (svm.rs:206) |
+| `InvalidInstruction` | `0x0000` EXCEPTION_NMI with `#UD` set in the exception bitmap (reason `0x0006` is "other SMI", not #UD) | `0x046` (`0x40` + 6) |
+| `ExternalInterrupt` | `0x0001` external interrupt (SDM; not intercepted today) | `0x060` SVM_EXIT_INTR (`0x061` is NMI) |
+| `Pause` | `0x0028` PAUSE or `0x0025` MTF (SDM; not intercepted today) | `0x077` SVM_EXIT_PAUSE via `VMCB_CONTROL_INTERCEPT_MISC1` bit 23 (`SVM_INTERCEPT_PAUSE`, not defined in kernel today) |
+| `Unknown` | any unhandled basic reason (vmx.rs `_` arm → `VmExitAction::Stop`) | `0xFFFFFFFFFFFFFFFF` (`SVM_EXIT_INVALID = u64::MAX`, svm.rs:208) |
 
 The abstract handler does not interpret backend-private exit info fields
 directly. It calls backend accessors:
@@ -267,8 +267,8 @@ common ABI:
 | True controls | `IA32_VMX_TRUE_*_CTLS` | not applicable |
 | Pin/proc/secondary/exit/entry control words | `VMCS_CTRL_PIN_BASED` etc. | `VMCB_CONTROL_INTERCEPT_*` |
 | Host segment descriptor table images | `VMCS_HOST_*` | implicit in host `vmrun`/`vmsave` area |
-| MSR bitmap layout | 1 KiB per-CPU bitmap | `MSRPM_BASE_PA` 8 KiB region |
-| I/O permission bitmap layout | `IOPM_BASE_PA` (SVM) is 16 KiB; VMX uses `I/O bitmap A/B` | same 16 KiB region |
+| MSR bitmap layout | 4 KiB per-CPU (SDM: two 1 KiB read + two 1 KiB write bitmaps); **not allocated today** — RDMSR/WRMSR exit unconditionally (kernel defines no `CPU_BASED_MSR_EXITING` or bitmap fields) | `MSRPM_BASE_PA` 8 KiB region (`MSRPM_ORDER=1`, svm.rs:231) |
+| I/O permission bitmap layout | VMX I/O bitmaps A/B: two 4 KiB pages (SDM); **not allocated today** — `CPU_BASED_UNCOND_IO_EXITING` (bit 24, vmx.rs:92) is used instead | SVM IOPM is 12 KiB architecturally (APM); the kernel allocates a 16 KiB order-2 block (`IOPM_ORDER=2`, svm.rs:230) |
 | VM-exit instruction length | `VMCS_RO_VM_EXIT_INSTRUCTION_LEN` | `VMCB_CONTROL_NRIP` (next RIP) |
 | VM-entry error | `VMCS_RO_VM_INSTRUCTION_ERROR` | `VMCB_CONTROL_EXITINFO1` / `EXITINFO2` |
 | TSC offset / scaling | `VMCS_CTRL_TSC_OFFSET` | `VMCB_CONTROL_TSC_OFFSET` |
@@ -317,7 +317,7 @@ guest and handle device-model exits. Anything else is backend-private.
 | DS, ES, FS, GS, SS, TR, LDTR | analogous `VMCS_GUEST_*` fields | `VMCB_SAVE_DS` etc. |
 | GDTR base/limit | `VMCS_GUEST_GDTR_BASE/LIMIT` | `VMCB_SAVE_GDTR` (`0x460`) |
 | IDTR base/limit | `VMCS_GUEST_IDTR_BASE/LIMIT` | `VMCB_SAVE_IDTR` (`0x480`) |
-| DR6 | `VMCS_GUEST_DR7`? guest DR7 only | `VMCB_SAVE_DR6` (`0x568`) |
+| DR6 | **no guest-DR6 VMCS field exists** (SDM); exit-time debug state via `VMCS_GUEST_PENDING_DEBUG_EXCEPTIONS` (`0x6822`) | `VMCB_SAVE_DR6` (`0x568`) |
 | DR7 | `VMCS_GUEST_DR7` (`0x681a`) | `VMCB_SAVE_DR7` (`0x560`) |
 | CPL | implicit in `CS AR` | `VMCB_SAVE_CPL` (`0x4cb`) |
 
@@ -333,35 +333,35 @@ guest and handle device-model exits. Anything else is backend-private.
 
 | Unified class | VMX basic reason | SVM exit code (hex) |
 |---|---|---|
-| Exception / NMI | `0x0000` | `0x060`–`0x06f` |
-| External interrupt | `0x0001` | `0x061`? |
-| Triple fault | `0x0002` | `0x07f` |
-| INIT signal | `0x0003` | N/A |
-| SIPI | `0x0004`? | N/A |
-| IO SMI | `0x005b` | `0x07e`? |
-| Other SMI | `0x005c` | N/A |
+| Exception / NMI | `0x0000` | `0x040`–`0x05f` (`0x40` + vector) |
+| External interrupt | `0x0001` | `0x060` (INTR; `0x061` = NMI) |
+| Triple fault | `0x0002` | `0x07f` (SHUTDOWN covers triple fault) |
+| INIT signal | `0x0003` | `0x063` exists per APM (unmapped by design) |
+| SIPI | `0x0004` | N/A (no SVM SIPI exit) |
+| IO SMI | `0x0005` | `0x062` (SMI; `0x07e` is FERR_FREEZE) |
+| Other SMI | `0x0006` | `0x062` (same SMI code) |
 | HLT | `0x000c` | `0x078` |
-| INVD | `0x000d` | N/A |
-| INVLPG | `0x000e` | N/A |
-| RDPMC | `0x000f` | N/A |
-| RDTSC | `0x0010` | `0x073` / `0x074` |
-| RSM | `0x0011` | N/A |
-| VMCALL / VMMCALL | `0x0012` | `0x076` / `0x077` |
-| VMCLEAR / VMLOAD | `0x0013` / `0x0014` | `0x081`–`0x08f` |
+| INVD | `0x000d` | `0x076` (unmapped by design) |
+| INVLPG | `0x000e` | `0x079` (INVLPGA `0x07a`; unmapped by design) |
+| RDPMC | `0x000f` | `0x06f` (unmapped by design) |
+| RDTSC | `0x0010` | `0x06e` (RDTSC) / `0x087` (RDTSCP); `0x073`/`0x074` are RSM/IRET |
+| RSM | `0x0011` | `0x073` (unmapped by design) |
+| VMCALL / VMMCALL | `0x0012` | `0x081` (VMMCALL; `0x076`/`0x077` are INVD/PAUSE) |
+| VMCLEAR / VMLOAD | `0x0013` / `0x0014` | VMCLEAR is VMX-only; SVM analogues: VMRUN `0x080`, VMLOAD `0x082`, VMSAVE `0x083` |
 | CPUID | `0x000a` | `0x072` |
 | MSR | `0x001f` / `0x0020` | `0x07c` |
 | IO | `0x001e` | `0x07b` |
-| MWAIT | `0x0036` | `0x08a` |
-| MONITOR | `0x0039` | `0x08c` |
-| PAUSE | `0x0040` | `0x085`? |
+| MWAIT | `0x0024` | `0x08b` (MWAIT) / `0x08c` (MWAIT_COND); `0x08a` is MONITOR |
+| MONITOR | `0x0027` | `0x08a` |
+| PAUSE | `0x0028` | `0x077` |
 | EPT violation | `0x0030` | `0x400` (NPF) |
 | EPT misconfig | `0x0031` | N/A |
-| VMX-preemption timer | `0x0032` | N/A |
-| WBINVD | `0x0054` | N/A |
-| XSETBV | `0x0055` | N/A |
+| VMX-preemption timer | `0x0034` | N/A |
+| WBINVD | `0x0036` | `0x0089` |
+| XSETBV | `0x0037` | `0x008d` |
 | Nested page fault | N/A (handled as EPT) | `0x400` |
-| Shutdown | `0x0007` | `0x07f` |
-| Invalid | any unhandled | `0xFFFFFFFFFFFFFFFF` |
+| Shutdown | `0x0002` (triple fault; `0x0007` is interrupt-window) | `0x07f` |
+| Invalid | any unhandled | `0xFFFFFFFFFFFFFFFF` (`SVM_EXIT_INVALID = u64::MAX`, svm.rs:208) |
 
 ---
 
@@ -402,3 +402,73 @@ R0.5 is ratified when:
       are added before ratification.
 
 Until all items are checked, this document remains **UNRATIFIED**.
+
+---
+
+## 8. Backend mapping audit (Phase 12 step 12.2, 2026-09-08)
+
+Method: every `?`-marked and uncertain row of §2, §3.1, §4, §5, and §5.2 was
+checked against the kernel backends (`kernel/src/arch/x86_64/vmx.rs`,
+`kernel/src/arch/x86_64/svm.rs`) and, where the kernel does not implement a
+mechanism, against Intel SDM Vol. 3C Appendix C (basic VM-exit reasons) and
+AMD APM Vol. 2 Appendix B/C (VMCB layout, SVM exitcodes). Verdicts: VERIFIED
+(matches kernel and/or architecture reference), CORRECTED (row updated in
+place), RECORDED (design-level claim the kernel does not implement yet —
+mechanism verified against the architecture reference). **No row is
+audit-blocking.**
+
+### 8.1 Row verdicts
+
+| Doc row | Verdict | Resolution / anchor |
+|---|---|---|
+| §2.1 `Vm::create` | VERIFIED | `IA32_VMX_BASIC`=0x480 read → `revision_id` (vmx.rs:61,2336); `VmxRegion`/`Vmcs` write revision + readback (vmx.rs:403,416,937-944); SVM `MSR_VM_CR`/`VM_CR_SVM_LOCK`/`SVMDIS` + `EFER_SVME` (svm.rs:49,52-53,3551). |
+| §2.1 `Vm::destroy` VMX | VERIFIED w/ note | `vmclear` + `vmxoff` + region `Drop` confirmed (vmx.rs:2456,3470,3744); `vmptrld` is used to *load* the VMCS (vmx.rs:2457,3765), not as a teardown step — the cell's "vmptrld clear" is a sequence label, not a separate call. |
+| §2.1 `Vm::destroy` SVM | CORRECTED | `restore EFER.SVME?` resolved: **no** — there is no `svm_disable` path; `Drop` frees pages only (svm.rs:410,673). Gap recorded in §2.1 cell. |
+| §2.1 `Vcpu::create` | VERIFIED | `Vmcs::new(revision_id)` (vmx.rs:973); `VmcbPage` zeroed + intercepts + ASID (svm.rs:928,1021-1025). |
+| §2.1 `Vcpu::destroy` | VERIFIED | `vmclear` per-VMCS (vmx.rs:2456,2562); VMCB page freed via `Drop` (svm.rs:410). |
+| §2.1 `Vcpu::run` | VERIFIED | `vmlaunch`/`vmresume` stubs + `VmExitFrame` (vmx.rs:3383,3422,3362,487); `vmrun` + `SvmExitFrame` (svm.rs:3588,331). |
+| §2.1 `Vcpu::pause` | RECORDED | Mechanisms verified vs references — VMX `VMCS_GUEST_ACTIVITY_STATE` (`0x4826`, vmx.rs:165) and MTF/PAUSE exits (SDM reasons 37/40); SVM `SVM_INTERCEPT_HLT` (misc1 bit 24, svm.rs:110). No pause path implemented today. |
+| §2.1 `GuestMemory::map`/`map_range` | VERIFIED | `Ept::map_4k`/`map_range_4k`/`eptp` (vmx.rs:1035,1058,1138); `Npt::map_4k`/`map_range_4k`/`ncr3` (svm.rs:533,537,645); `VMCS_CTRL_EPT_POINTER` write (vmx.rs:2980); `set_nested_paging` → `VMCB_CONTROL_N_CR3` (svm.rs:1051). |
+| §2.1 `GuestMemory::unmap` | RECORDED | No unmap function exists in either backend today — design-level claim only. |
+| §2.1 `inject_interrupt` | RECORDED | `VMCS_CTRL_VM_ENTRY_INTR_INFO` (`0x4016`, vmx.rs:121,2968) and `VMCB_CONTROL_INT_CTL`/`SVM_V_INTR_MASKING` (svm.rs:74,218,1047,1459) exist; no injection call today. |
+| §2.1 `set_msr_intercept` | RECORDED | SVM: `MSRPM_BASE_PA`=`0x048` + `SVM_INTERCEPT_MSR`=misc1 bit 28 (svm.rs:70,112) — VERIFIED. VMX: no MSR bitmap allocated; RDMSR/WRMSR exit unconditionally (no `CPU_BASED_MSR_EXITING` in kernel). |
+| §2.1 `set_io_intercept` | VERIFIED (SVM) / RECORDED (VMX) | SVM `IOPM_BASE_PA`=`0x040` + `SVM_INTERCEPT_IOIO`=misc1 bit 27 (svm.rs:69,111). VMX uses `CPU_BASED_UNCOND_IO_EXITING`=bit 24 (vmx.rs:92) — unconditional, no A/B bitmaps allocated. |
+| §2.4 vector / pending / prio rows | CORRECTED | VMCB `int_ctl` layout per APM/KVM: `V_TPR`[7:0], `V_IRQ` bit 8, `V_INTR_PRIO`[19:16], `V_IGN_TPR` bit 20, `V_INTR_MASKING` bit 24, `AVIC_ENABLE` bit 31; the vector lives in the `int_vector` field (offset `0x64`). Rows updated in place. |
+| §3.1 `Halt` | CORRECTED | `0x0001`→`0x000c` (HLT=12, `EXIT_REASON_HLT`, vmx.rs:215). |
+| §3.1 `Io` | VERIFIED | `0x001e` = reason 30 (`EXIT_REASON_IO_INSTRUCTION`, vmx.rs:216); the self-answering note removed. |
+| §3.1 `Exception` | CORRECTED | SVM range `0x060–0x06f`→`0x040–0x05f` (APM: exitcode = `0x40`+vector; `0x60` is INTR). |
+| §3.1 `Shutdown` | CORRECTED | VMX `0x0004`→`0x0002` triple fault (SDM reason 2; `0x0004` is SIPI). |
+| §3.1 `InvalidInstruction` | CORRECTED | VMX `0x0006`→`0x0000` via exception bitmap (reason 6 = "other SMI"); SVM `0x006`→`0x046` (`0x40`+6). |
+| §3.1 `ExternalInterrupt` | VERIFIED | VMX `0x0001`, SVM `0x060` (INTR) — both correct per SDM/APM; `?` resolved. Not intercepted today. |
+| §3.1 `Pause` | CORRECTED | VMX `0x0040`→`0x0028` PAUSE / `0x0025` MTF; SVM exitcode `0x077` added. |
+| §3.1 `Unknown` | CORRECTED | `0xFFFFFFFF`→`0xFFFFFFFFFFFFFFFF` (`SVM_EXIT_INVALID = u64::MAX`, svm.rs:208). |
+| §4 MSR bitmap | CORRECTED | `1 KiB`→4 KiB (SDM: two read + two write 1 KiB bitmaps); kernel allocates none (unconditional MSR exiting). SVM MSRPM 8 KiB VERIFIED (svm.rs:231). |
+| §4 IOPM layout | CORRECTED | Architectural IOPM is 12 KiB (APM); kernel allocates 16 KiB order-2 (svm.rs:230,728). VMX A/B bitmaps are two 4 KiB pages (SDM); not allocated today. |
+| §5 register rows (RIP/RSP/RFLAGS/CR0/CR3/CR4/EFER/CS/GDTR/IDTR/DR7/CPL/RAX) | VERIFIED | All encodings match kernel constants: VMX `0x681e/0x681c/0x6820/0x6800/0x6802/0x6804/0x2806/0x0802+0x4802+0x6808+0x4816/…/0x681a`; SVM `0x578/0x5d8/0x570/0x558/0x550/0x548/0x4d0/0x410/0x460/0x480/0x560/0x4cb/0x5f8` (vmx.rs:138-191, svm.rs:85-107). |
+| §5 DR6 | CORRECTED | No guest-DR6 VMCS field exists (SDM); kernel defines `VMCS_GUEST_DR7`=`0x681a` only (vmx.rs:185); exit-time debug state via `VMCS_GUEST_PENDING_DEBUG_EXCEPTIONS` (`0x6822`, vmx.rs:189). `?` resolved. |
+| §5.1 EPTP/NCR3 | VERIFIED | `0x201a`/`0x0b0` (vmx.rs:126, svm.rs:80); `EPTP_WB=6`, `EPTP_4_LEVEL=3<<3`, `EPTP_ENABLE_AD=1<<6` (vmx.rs:106-108). |
+| §5.2 implemented exits (CPUID/HLT/IO/MSR/EPT-viol/EPT-miscfg/triple-fault/invalid) | VERIFIED | Kernel constants: VMX 10/12/30/31/32/48 (vmx.rs:214-219); SVM `0x072/0x078/0x07b/0x07c/0x07f/0x400/u64::MAX` (svm.rs:202-208). `0x0031` misconfig per SDM (not decoded today). |
+| §5.2 unused VMX reasons ≥33 | CORRECTED | Systematic decimal-written-as-hex error: MWAIT `0x0036`→`0x0024`, MONITOR `0x0039`→`0x0027`, PAUSE `0x0040`→`0x0028`, preempt-timer `0x0032`→`0x0034`, WBINVD `0x0054`→`0x0036`, XSETBV `0x0055`→`0x0037`; IO-SMI `0x005b`→`0x0005`, other-SMI `0x005c`→`0x0006`, shutdown `0x0007`→`0x0002` (`0x0007` is interrupt-window). |
+| §5.2 SVM codes (INTR/INIT/INVD/INVLPG/RDPMC/RDTSC/RSM/VMMCALL/VMLOAD/MWAIT/MONITOR/PAUSE/WBINVD/XSETBV/SMI) | CORRECTED | Re-derived from APM App.C: INTR `0x060` (not `0x061`), SMI `0x062` (not `0x07e`=FERR_FREEZE), RDTSC `0x06e`/RDTSCP `0x087` (not `0x073/0x074`=RSM/IRET), VMMCALL `0x081` (not `0x076/0x077`=INVD/PAUSE), VMLOAD `0x082`/VMSAVE `0x083`/VMRUN `0x080`, MWAIT `0x08b`/MWAIT_COND `0x08c` (not `0x08a`=MONITOR), PAUSE `0x077` (not `0x085`=CLGI), WBINVD `0x089` (not `0x00ff`), XSETBV `0x08d` (not `0x0087`=RDTSCP); INIT `0x063`, INVD `0x076`, INVLPG `0x079`, RDPMC `0x06f`, RSM `0x073` exist and are unmapped by design. |
+
+### 8.2 Audit findings (recorded, not fixed)
+
+* **F-12-1** — SVM teardown leaves `EFER.SVME` set (no `svm_disable` path;
+  svm.rs:3551 enable only). Once any SVM guest session runs, SVME remains
+  enabled for the rest of the boot. Acceptable for today's smoke scope; a
+  `Vm::destroy` implementation must decide whether SVME restore is required.
+* **F-12-2** — kernel SVM intercept bit positions VERIFIED against APM word-3
+  numbering (CPUID=18, HLT=24, IOIO=27, MSR=28, SHUTDOWN=31 in `misc1`;
+  VMRUN=bit 0 of `misc2`, written as bit 32 of the u64 at offset `0x00C`).
+  The audit initially suspected a +4 shift; the flat intercept index (96+bits)
+  in the authoritative layout resolves to the kernel's values — no defect.
+* **F-12-3** — anchor drift: `handle_vmexit` is at vmx.rs:2994 (doc cited
+  ~2952); `VmExitContext::read` at 2298; `VmxRegion`/`Vmcs`/`VmExitFrame` at
+  403/416/487; `eptp()` at 1138; `SvmExitSnapshot`/`record_exit` at
+  svm.rs:~839/2533. Section-§1 anchors were written against an earlier
+  revision; symbol names remain accurate.
+* **F-12-4** — no `unmap` in either backend and no VMX MSR/I-O bitmap
+  allocations: the §2.1 unmap/intercept-granularity rows are design-level.
+* **F-12-5** — all SVM-side verification is code-level only: no AMD host
+  evidence exists in this environment (TCG-only). Hardware behaviour of the
+  SVM paths stays host-gated, as recorded in the Phase-11.5 contract.

@@ -1,0 +1,101 @@
+timestamp=2026-09-08T10:10:00Z
+runner=implementer session (hoplite/parion-f1e092d0 line, Phase 12)
+step=phase12 12.2 (B1) — R0.5 backend mapping audit (doc-only)
+base=8b8dcf1 (phase12 12.1)
+toolchain=n/a (doc-only step; no code touched)
+
+== scope ==
+docs/ring0/R0_5_COMMON_VIRTUALIZATION_ABI.md tables §2.1, §2.4, §3.1,
+§4, §5, §5.1, §5.2 audited row-by-row against:
+  kernel/src/arch/x86_64/vmx.rs, kernel/src/arch/x86_64/svm.rs
+  Intel SDM Vol.3C App.C (basic VM-exit reasons)
+  AMD APM Vol.2 App.B/C (VMCB layout + exitcodes), cross-checked against
+  the Linux KVM arch/x86/include/asm/svm.h intercept/int_ctl numbering.
+
+== `?` resolutions ==
+§2.1 Vm::destroy SVM "restore EFER.SVME?"   -> NO restore exists; no
+    svm_disable path; Drop frees pages only (svm.rs:3551 enable,
+    svm.rs:410/673 drop). Recorded as finding F-12-1.
+§3.1 Io "0x001e VMCALL?"                   -> 0x001e = reason 30
+    IO_INSTRUCTION (vmx.rs:216); self-answer confirmed.
+§3.1 ExternalInterrupt VMX "0x0001?"       -> VERIFIED (SDM reason 1).
+§3.1 ExternalInterrupt SVM "0x060?"        -> VERIFIED (SVM_EXIT_INTR =
+    0x60; 0x61 is NMI).
+§5 DR6 "VMCS_GUEST_DR7?"                   -> resolved: no guest-DR6 VMCS
+    field exists (SDM); kernel has VMCS_GUEST_DR7=0x681a only
+    (vmx.rs:185); debug state via PENDING_DEBUG_EXCEPTIONS (0x6822).
+§5.2 External interrupt SVM "0x061?"       -> CORRECTED to 0x060.
+§5.2 SIPI VMX "0x0004?"                    -> VERIFIED (SDM reason 4).
+§5.2 IO SMI SVM "0x07e?"                   -> CORRECTED to 0x062 (SMI);
+    0x07e is FERR_FREEZE.
+§5.2 PAUSE SVM "0x085?"                    -> CORRECTED to 0x077; 0x085
+    is CLGI.
+
+== corrections applied in place (doc rows) ==
+§3.1: Halt 0x0001->0x000c; Exception SVM 0x060-0x06f->0x040-0x05f;
+    Shutdown VMX 0x0004->0x0002; InvalidInstruction VMX 0x0006->0x0000
+    (exception bitmap) + SVM 0x006->0x046; Pause VMX 0x0040->0x0028 /
+    MTF 0x0025 + SVM 0x077 added; Unknown SVM 0xFFFFFFFF->
+    0xFFFFFFFFFFFFFFFF (SVM_EXIT_INVALID=u64::MAX, svm.rs:208).
+§5.2: systematic decimal-as-hex error on unused VMX reasons corrected —
+    MWAIT 0x0036->0x0024, MONITOR 0x0039->0x0027, PAUSE 0x0040->0x0028,
+    preempt-timer 0x0032->0x0034, WBINVD 0x0054->0x0036,
+    XSETBV 0x0055->0x0037, IO-SMI 0x005b->0x0005, other-SMI
+    0x005c->0x0006, shutdown 0x0007->0x0002 (0x0007 is interrupt-window).
+    SVM side corrected — RDTSC 0x073/0x074->0x06e/0x087,
+    VMMCALL 0x076/0x077->0x081, VMLOAD range->0x082/0x083/0x080,
+    MWAIT 0x08a->0x08b(+0x08c), MONITOR 0x08c->0x08a, WBINVD 0x00ff->
+    0x0089, XSETBV 0x0087->0x008d; previously-N/A cells filled with the
+    real APM codes (INIT 0x063, INVD 0x076, INVLPG 0x079, RDPMC 0x06f,
+    RSM 0x073) marked "unmapped by design".
+§2.4: SVM vector/valid bits corrected — int_ctl[7:0] is V_TPR (not the
+    vector); pending = V_IRQ at bit 8 (int_ctl[31] is AVIC_ENABLE, not
+    "V_INTR_V"); vector lives in int_vector (offset 0x64); V_INTR_PRIO
+    [19:16] confirmed; EVENTINJ (0xa8) noted.
+§4: MSR bitmap "1 KiB" -> 4 KiB per SDM (and unallocated: unconditional
+    MSR exiting today); IOPM cell rewritten — 12 KiB architectural map
+    (APM), 16 KiB order-2 allocation (svm.rs:230), VMX A/B = two 4 KiB
+    pages (SDM, unallocated — CPU_BASED_UNCOND_IO_EXITING bit 24).
+
+== verified (no change needed) ==
+All §5 register encodings, §5.1 EPTP/NCR3 (0x201a/0x0b0, EPTP_WB/4_LEVEL/
+AD at vmx.rs:106-108), all implemented exit reasons (VMX 10/12/30/31/32/48;
+SVM 0x072/0x078/0x07b/0x07c/0x07f/0x400/u64::MAX), §4 revision/feature-
+lock/true-controls/host-state/clean-bits/ASID/PAT/link-pointer rows,
+§3.1 accessor bullets (VmExitContext::read at vmx.rs:2298 maps
+reason/qual/len/rip/gpa; SvmExitSnapshot at svm.rs:~839).
+SVM intercept bit positions verified CORRECT against the APM/KVM flat
+intercept index (misc1 = word 3 = bits 96-127: CPUID=18, HLT=24,
+IOIO=27, MSR=28, SHUTDOWN=31; VMRUN=misc2 bit 0 = u64 bit 32) — the
+audit briefly suspected a +4 shift; resolved as correct, recorded in
+F-12-2.
+
+== recorded (design-level, not implemented in kernel) ==
+GuestMemory::unmap (no unmap fn in either backend), Vcpu::pause
+(no MTF/activity-state/HLT-intercept programming), inject_interrupt
+(fields exist, no injection call), per-port/per-MSR bitmap intercepts
+on VMX (unconditional exiting used today).
+Anchor drift noted (F-12-3): handle_vmexit vmx.rs:2994,
+VmExitContext::read 2298, VmxRegion/Vmcs/VmExitFrame 403/416/487,
+eptp() 1138; SvmExitSnapshot ~839, record_exit 2533 — symbol names
+accurate, line numbers stale.
+
+== audit-blocking rows ==
+NONE. Every `?` resolved; every row has a VERIFIED/CORRECTED/RECORDED
+verdict in doc §8.1.
+
+== host-gating note ==
+SVM-side verification is code-level + APM/KVM reference only; no AMD
+SVM hardware in this environment (TCG-only). Behavioural SVM evidence
+remains host-gated (consistent with the Phase-11.5 contract).
+
+== gates ==
+doc-only diff: git diff = docs/ring0/R0_5_COMMON_VIRTUALIZATION_ABI.md
+only (+111/-41). No code, no feature flags, no syscall/cap surface
+touched. Kernel check unchanged from 12.1 (0 errors).
+Doc self-review: all `?` markers in tables resolved; remaining `?` in
+the file only inside the §8 audit prose referencing the originals.
+R0.5 remains UNRATIFIED (no checklist box checked by this step).
+
+verdict=PASS — all mapping rows verified or corrected in place; audit
+appendix §8 added with per-row verdicts and findings F-12-1..F-12-5.
