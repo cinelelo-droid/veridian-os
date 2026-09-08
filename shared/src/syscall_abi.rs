@@ -156,6 +156,12 @@ pub const SYS_PROCESS_EXIT: u64 = 49;
 //   request (a REPLY_RECV receive out-ptr in R14, or a non-CALL reply
 //   target's out-ptr in RSI) is gated to the complete slowpath
 //   (PLAN-PHASE10 10.1).
+// * ADR-0010 (RATIFIED-B, 2026-09-08): replies carry word0 + label +
+//   caps only — the REPLY_RECV receive window occupies R8, so reply
+//   extra-words are REJECTED fail-closed on both sides (the kernel arm
+//   and `ipc_reply_recv` on length > 1). Bulk reply data moves over the
+//   service chunk stream (ADR-0009) or a granted frame — never reply
+//   words. This asymmetry is the final contract.
 pub const SYS_ERR_IPC_TIMEOUT: u64 = u64::MAX - 1;
 pub const SYS_ERR_IPC_COPYOUT: u64 = u64::MAX - 2;
 

@@ -1,9 +1,11 @@
 # ADR-0010: SYS_CALL / SYS_REPLY_RECV word-parity
 
 - **Data:** 2026-09-08
-- **Estado:** **UNRATIFIED** â€” artefacto de decisÃ£o produzido pela Phase 12
-  (C1/12.5). As duas formas candidatas estÃ£o escritas com anÃ¡lise de custo;
-  o veredicto Ã© do arquiteto. Nenhum cÃ³digo, nenhuma mudanÃ§a de ABI/wire.
+- **Estado:** **RATIFIED â€” OpÃ§Ã£o B** (veredicto do arquiteto, 2026-09-08;
+  ver o Registo de Veredicto no fim). As duas formas candidatas estÃ£o
+  escritas com anÃ¡lise de custo. Nenhum cÃ³digo mudou; a Ãºnica acÃ§Ã£o de
+  follow-through Ã© a nota de polÃ­tica em `shared/src/syscall_abi.rs`
+  (jÃ¡ aplicada â€” comment-only).
 - **Ã‚mbito:** `shared/src/syscall_abi.rs` (convenÃ§Ã£o de registos ~13-84,
   `SYS_CALL=33`/`SYS_REPLY_RECV=34` ~120-121), arms do dispatcher em
   `kernel/src/syscall/mod.rs`, wrappers em `libveridian/src/syscalls.rs`
@@ -134,3 +136,42 @@ respostas multi-word e a assimetria jÃ¡ falha fechado â€” mas o veredicto
   still without an ADR; candidate for a phase-12 design step".
 - ADR-0009 â€” o stream de chunks D3 Ã© o canal de bulk-data que torna a
   OpÃ§Ã£o B viÃ¡vel.
+
+## Registo de Veredicto (arquiteto-of-record, 2026-09-08)
+
+**Veredicto: RATIFIED — Opção B (a assimetria é o contrato final).**
+
+Razões (sobre a análise de custo do próprio ADR, que se verificou
+correcta):
+
+1. A assimetria já é enforced fail-closed nos dois lados (o arm do kernel
+   rejeita `extra_words > 0`; `ipc_reply_recv` rejeita `length > 1` em
+   `syscalls.rs:215-217`) — ratificar B não muda comportamento, apenas
+   declara o contrato.
+2. Nenhum protocolo consome respostas multi-word: as respostas D3 são uma
+   word de estado e o bulk corre no stream de chunks (ADR-0009) — o canal
+   de bulk de resposta já existe e está provado.
+3. A1 queima a última margem do orçamento de registos (R13 fica
+   universalmente ocupado) e cria um hazard de convenção-divergente
+   *indetectável* durante a transição — não há campo de versão no frame;
+   um binário stale leria o `extra_ptr` como window. Custo desproporcional
+   a uma capacidade sem consumidor.
+4. A2 gasta um registo callee-saved por capacidade não consumida; A3
+   quebra o princípio "registo = papel único" que tornou a convenção
+   auditável. Ambos rejeitados.
+
+Checklist de ratificação (disposto):
+
+- [x] Veredicto: **B** (congelar).
+- [x] Nota de política em `shared/src/syscall_abi.rs` estendida com a
+      declaração da assimetria como contrato final (comment-only, mesmo
+      commit deste veredicto).
+- [x] `ipc_reply_recv` e o arm do kernel permanecem fail-closed — nenhuma
+      mudança de código; a rejeição actual passa a ser comportamento
+      ratificado, não limitação temporária.
+- [x] THREAT_MODEL: o canal de resposta limitado (word0+label+caps) é uma
+      propriedade de superfície — menos copyin de resposta; registado.
+
+Reabertura: este ADR pode ser reaberto por um novo ADR se surgir um
+protocolo que exija respostas multi-word *e* demonstre que o canal de
+chunks não serve — até lá, a assimetria é final.
