@@ -121,6 +121,22 @@ references inside the nested-paging/second-level page tables; tearing down memor
 while a vCPU can still generate an EPT/NPF exit is unsound. It composes with the
 A1/A2/A3 teardown path already established in Phase 7.
 
+**Expressibility (Phase 13 amendment).** The law is realized by the teardown
+protocol of §9:
+
+1. "destroyed (or at least parked)" is made precise — a `Vcpu` is *parked*
+   when its run-state is `Parked` under §9.4; teardown of a `Vm` requires every
+   vCPU in its `vcpu_table` parked-or-freed, checked fail-closed at the destroy
+   preflight.
+2. The ordering is imposed by a typed teardown rank inside the single
+   object-free pass (`vCPU → Vm → GuestMemory`, §9.3), not by a second
+   traversal of the CSpace.
+3. The guest-root liveness rule of §9.5 stands in for the reaper's CR3 test:
+   a guest root may be freed only once no live vCPU control block can name it.
+4. CPU root-mode state (VMXON / `EFER.SVME`) is session-scoped, not
+   `Vm`-scoped (§9.6) — tearing down the last `Vm` does not restore it.
+5. Delegated Vm-family objects follow the cross-CSpace rules of §9.8.
+
 ---
 
 ## 2. Common operation set and backend mapping
@@ -616,3 +632,340 @@ implementation phase — not in-scope fixes):**
   with free-first-forbidden, but the ordering law across delegation
   boundaries follows the mint-scope rules of the policy note
   (`shared/src/r05_vm_policy.rs`) rather than the exit path alone.
+
+---
+
+## 9. Teardown protocol (Phase 13, design-level)
+
+This section resolves the §8.4 gap set G-B3-1..G-B3-5 at design level so the
+§1.5 ordering law becomes expressible in the existing teardown machinery. It
+adds no capability types, no syscalls, no mint paths, and no new rights —
+every mechanism below composes inside the existing object model. The document
+remains **UNRATIFIED**; this is the design the architect's re-verdict is
+rendered on.
+
+### 9.1 Where teardown can act (composition points)
+
+Object reclamation has exactly one choke point today, and the protocol hangs
+every rule on it:
+
+* **`destroy_cspace`** (`cap/space.rs:1492`) is the only path that frees typed
+  objects: phase 2 revokes CDT nodes and clears slots, the phase-2.5 preflight
+  refuses on a TCB-bearing CSpace (space.rs:1550-1555), phase 3 frees
+  unreferenced candidates untypeds-first (space.rs:1570-1657), phase 4 frees
+  the root CNode last (space.rs:1660-1666). `SYS_CNODE_REVOKE`
+  (`revoke_cap_in_slot`, space.rs:1396 / syscall/mod.rs:1831) revokes a CDT
+  subtree and sweeps invalidated slots registry-wide but **never frees the
+  underlying object** — an object dies only when a CSpace teardown finds it
+  unreferenced. Therefore all Vm-family liveness and ordering rules attach at
+  the preflight and the phase-3 pass, and nowhere else.
+* **`SYS_PROCESS_EXIT`** (syscall/mod.rs:1044-1114) sequences the caller-side
+  part: sibling deletion with the Running-refusal (syscall/mod.rs:1062-1090),
+  pending-exit recorded before destruction (syscall/mod.rs:1094),
+  `destroy_cspace`, then permanent `Inactive` block. A refusal inside
+  `destroy_cspace` propagates as the syscall's error return with the process
+  intact — the established retry contract.
+* **The post-switch reaper** (`reap_exited_thread`, scheduler.rs:3238-3315;
+  `PENDING_EXIT_VSPACES`, scheduler.rs:3205) defers VSpace destruction past
+  the context switch. The teardown protocol adds **no** pending-record kind
+  for Vm-family objects: unlike a VSpace, a guest root is never "the active
+  thing" on a CPU once its vCPUs are parked (§9.5), so no deferred-activity
+  window exists to reap across.
+
+### 9.2 Backing-page rule (precondition for ordering)
+
+All Vm-family backing pages — the VMXON region, each VMCS, each VMCB, the
+per-CPU host-save area, all EPT/NPT table pages, and any I/O- or
+MSR-permission bitmaps — are **kernel-provisioned**: allocated directly from
+the PMM by the backend (the `VmxRegion::new` / `SvmPage::new_zeroed` /
+`npt_alloc_zeroed_page` discipline), never retyped children of a user
+`Untyped` cap.
+
+Consequence: the untypeds-first free — which reclaims an untyped's whole
+range *including retyped children still holding caps* — can never reclaim a
+live Vm-family page from under its object. The use-after-free shape the
+ordering law exists to prevent is excluded structurally for kernel context
+pages, not merely ordered around. Guest *data* frames are ordinary `Frame`
+objects and follow the existing frame rules (coverage check against freed
+untyped ranges, space.rs:1628-1651); this rule covers only kernel-owned
+context and table pages.
+
+### 9.3 G-B3-1 — the ordered free pass: typed teardown rank
+
+**Mechanism — `teardown_rank`.** The phase-3 candidates pass already is a
+rank scheme with one rank: untypeds first, then everything else in slot
+order. The resolution extends it to a per-type rank iterated in ascending
+order — the same code shape (a sequence of passes over `candidates`), not a
+second traversal of the CSpace tree:
+
+| Rank | Object class | Reason |
+|---|---|---|
+| 0 | `Untyped` | Unchanged: range-coverage accounting must be populated before `Frame` frees test against it (space.rs:1568-1598). |
+| 1 | `Vcpu` | Execution contexts die first. Each free runs the per-VMCS `vmclear` / VMCB-page + ASID retirement of §9.6 before the object is dropped. |
+| 2 | `Vm` | Container context second: irq-injection state, intercept-policy objects, backend handle. A `Vm` free drops its `vcpu_table` wholesale — which is exactly why the §9.4 gate is per-`Vm`. |
+| 3 | `GuestMemory` | Guest root and table pages last — by this point no live vCPU control block in this teardown can name the EPTP/NCR3 (§9.5). |
+| 4 | Residual (`CNode`, `Endpoint`, `Notification`, `Frame`, …) | Unchanged final pass (space.rs:1600-1657). |
+| last | root CNode | Unchanged (space.rs:1660-1666). |
+
+**State transition.** None observable: the order is a static function of
+`CapType`. Each candidate resolves independently to *skip* (still
+`object_referenced`, space.rs:1577/1601 — it retains its foreign references
+and its fate is the delegation rule of §9.8; a skipped Vm-family candidate
+releases any §9.4 latch it took) or *free* (registry entry cleared + backend
+teardown of §9.6, in rank order).
+
+**Failure rule — the pass cannot fail ordering-wise.** Because the rank is
+static and `CAP_SPACE` is held across phases 1-4, the reference set is
+frozen for the duration of the pass: nothing can re-reference or
+un-reference an object mid-sweep. Every dynamic precondition (a vCPU in
+flight, a live reference to a guest root) is evaluated at the preflight of
+§9.4 *before* phase 3 is entered. A pass that starts therefore always
+completes in one sweep; "the order can't complete" is a preflight refusal,
+not a mid-pass abort. The phase-2 bounded-vector overflow partial state
+("slots cleared, no object freed, root remains", space.rs:1545-1549) and its
+retry contract are unchanged. A backend-operation failure inside the pass
+follows §9.6's quarantine rule — it never aborts the sweep and never
+panics.
+
+### 9.4 G-B3-2 — the vCPU park gate (vCPU-active stop handshake)
+
+**Why cap-reachability cannot see a live vCPU.** `run()` holds a *resolved*
+capability plus live CPU state — not a slot. A foreign runner (a thread in
+another component holding a delegated `Vcpu` cap) can be inside guest mode
+at the instant the gate runs; `object_referenced` counts only caps still
+installed in cnodes and says nothing about a CPU mid-`vmrun`. Worse, the
+reference check can go either way: a revoked-but-unswept foreign slot still
+counts as a reference (conservative — the object survives), while a
+just-swept slot makes the object look freeable while a resolved-cap runner
+still exists. Only the object's own run-state is authoritative. This is the
+gap the gate closes.
+
+**Mechanism — vCPU run-state plus a dying latch.** Each `Vcpu` object (an
+entry of its `Vm`'s `vcpu_table`, §1.1) carries:
+
+* `run_state: Parked | Entered { cpu: u8 }` — set to `Entered` under the
+  vCPU's own object lock at `Vcpu::run()` entry, before hardware entry;
+  reset to `Parked` when the run call returns to its invoker (after exit
+  handling completes). `run()` on a non-`Parked` vCPU is refused
+  fail-closed: a vCPU is entered by at most one host thread at a time
+  (single-entry exclusion — the vCPU is not a scheduler `Tcb`, so this
+  replaces any scheduler-state read).
+* `dying: bool` — the teardown latch, the exact analogue of
+  `delete_thread`'s T2 dying mark (scheduler.rs:2940-2947). `run()`
+  refuses a `dying` vCPU, checked under the same object lock that gates
+  the `Parked`→`Entered` transition.
+
+**The `run()` entry contract (closes the resolved-cap race).** `run()`
+resolves its `Vcpu` cap, revalidates the resolved capability's CDT node
+(the standing transaction discipline — a cap whose node was revoked in
+phase 2 is dead even if its slot is unswept), drops `CAP_SPACE`, then
+takes the vCPU object lock and requires `!dying && run_state == Parked`
+before latching `Entered`. Order is fixed: CDT revalidation first, latch
+second — a thread holding a snapshot from before revocation cannot enter
+a vCPU whose teardown is in flight.
+
+**The gate.** The phase-2.5 preflight (space.rs:1550, next to the TCB
+check) walks the candidate set: for every `Vm` candidate, every occupied
+entry of its `vcpu_table` is visited; every standalone `Vcpu` candidate
+(a vCPU whose `Vm` is not in this teardown) is visited directly. For each
+visited vCPU, under its object lock: if `run_state == Entered` → the
+visit fails; otherwise `dying` is latched. If any visit fails, every latch
+set so far is released and the destroy returns
+`Err("Vm-family teardown refused: vCPU still in flight (park it first)")`
+— undo-on-refuse per the scheduler.rs:2982 precedent, leaving live vCPUs
+fully functional. Symmetrically, in the phase-3 pass a Vm-family candidate
+that is *skipped* (still referenced — §9.8) releases the latches it took:
+a surviving `Vm`'s vCPUs remain runnable under their surviving caps.
+
+**Who initiates the stop: the capability holder.** `WRITE` on a `Vcpu`
+cap is the run/pause right (§1.4); the kernel never force-stops a vCPU.
+The stop path is `Vcpu::pause` (§2.1: VMX MTF-injection /
+`VMCS_GUEST_ACTIVITY_STATE` HLT, SVM `SVM_INTERCEPT_HLT`), which forces a
+controlled exit at the next interceptable event and prevents re-entry
+while the pause latch holds; when the in-flight `run()` returns, the vCPU
+is `Parked` and the destroy retry succeeds.
+
+**No bounded wait — fail-closed refusal, and why.** Waiting inside
+`destroy_cspace` would block while `CAP_SPACE` is held (space.rs:1493,
+held across phases 1-4); a runner's exit path can itself need `CAP_SPACE`
+(cap-mediated exit handling / IPC), so the wait can deadlock the very
+progress it waits for. Fail-closed refusal with caller retry is also the
+exact standing precedent — the Running-sibling refusal
+(syscall/mod.rs:1062-1090) and `delete_thread`'s refuse-and-undo
+(scheduler.rs:2981-2986). There is no PENDING-style deferred record for
+Vm teardown (§9.1): the condition is liveness, not post-switch activity,
+and the retryer is the caller.
+
+**What the caller observes.** `Err` from `destroy_cspace`, propagated by
+`SYS_PROCESS_EXIT` as its error return with the process intact —
+identical in shape to today's sibling-Running refusal, retryable at will.
+Zero mutation of Vm-family objects; the CSpace slots are already cleared,
+the standing preflight contract (space.rs:1545-1549).
+
+**Same-VSpace in-flight coverage.** A `run()` in flight means a host
+thread is `Running`; for a sibling thread on the exiting VSpace the
+sibling deletion (syscall/mod.rs:1062-1090) already refuses before
+`destroy_cspace` is reached. The park gate exists for the case that path
+cannot see: a vCPU entered by a thread outside the dying process — a
+delegated run-right, whose ownership rules are §9.8's.
+
+**Honest bound (named, not hidden).** Cooperative pause guarantees
+`Parked` at the next interceptable event; a guest that spins without ever
+reaching an interceptable point cannot be force-exited in this design — a
+forced exit would need a per-VM doorbell (cross-CPU interrupt into guest
+mode), which is new internal machinery and is explicitly **deferred to
+the implementation phase** as post-ratification work. It is not required
+to express the law: refusal + caller retry is complete and fail-closed
+without it.
+
+### 9.5 G-B3-3 — the guest-root liveness gate
+
+**Mechanism.** The analogue of the reaper's active-CR3 test
+(scheduler.rs:3255-3262) is the conjunction of two rules:
+
+1. **Sole-carrier rule.** A guest root (EPTP / `VMCB_CONTROL_N_CR3`) is
+   referenced *only* through a vCPU control block of the owning `Vm` —
+   the kernel keeps no other carrier: no global active-EPT table, no
+   per-CPU loaded-root cache. A future per-CPU root cache would count as
+   a reference and must be invalidated by the same rule.
+2. **Liveness is the park gate.** "No live vCPU references this guest
+   root" is precisely "every vCPU of the owning `Vm` is `Parked` or
+   freed" — evaluated once at the §9.4 preflight and enforced inside the
+   pass by rank order: all `Vcpu` objects (rank 1) are freed — each
+   executing its §9.6 hardware detach — before `GuestMemory` (rank 3) is
+   reached. A `GuestMemory` candidate still `object_referenced` from
+   another CSpace is skipped, not freed; its fate is §9.8's.
+
+**Second-level TLB rule (the shootdown analogue).** Freeing a
+`GuestMemory` root issues a guest-TLB invalidation for the retired root
+on every CPU that ever ran a vCPU of this `Vm` (the union of the per-vCPU
+`last_cpu` records — all `Parked` at this point, §9.6):
+
+* **VMX:** `INVEPT`, single-context form naming the retired EPTP. With
+  VPID not enabled (today: only the `IA32_VMX_EPT_VPID_CAP` probe exists,
+  vmx.rs:71,2354-2368) each VM exit already invalidates EPT-derived
+  translations, so the `INVEPT` is belt-and-braces — it is still
+  specified so the rule survives a future VPID enablement.
+* **SVM:** the narrowest available ASID-scoped flush —
+  `VMCB_CONTROL_TLB_CONTROL` (`set_tlb_control`, svm.rs:1043) or
+  flush-by-ASID where `SVM_FEATURE_FLUSH_BY_ASID` is present
+  (svm.rs:59,285) — issued for the retired ASID on each recorded CPU; the
+  ASID is retired with its vCPU (§9.6), so the flush precedes any reuse.
+
+**When evaluated: preflight, not the reaper.** A parked vCPU's guest root
+is memory, not load state — no CPU holds it active, so the
+deferred-activity window that forces VSpaces into `PENDING_EXIT_VSPACES`
+has no analogue here. That is a design claim with its justification
+recorded: `destroy_vspace` retries because a just-switched-out CR3 is
+still loaded on the old CPU; a `Parked` vCPU has already returned through
+its exit path, so nothing is loaded. If a future vCPU parking transition
+were ever made asynchronous, the guest-root gate would have to move to a
+reaper sweep — recorded as the trigger that would reopen this decision.
+
+### 9.6 G-B3-4 — per-Vm hardware teardown + the SVME policy decision
+
+**VMX, per-vCPU.** A `Vcpu` free executes `vmclear` on its VMCS's
+physical address **iff the VMCS was ever made current** (vmptrld'd —
+i.e., the vCPU ran at least once). A never-run vCPU's VMCS has no launch
+state anywhere; its page is freed directly and no `vmclear` is needed —
+nor would one be legal, since `vmclear` requires the executing CPU to be
+in VMX operation and a CPU that ran nothing may never have executed
+`vmxon`.
+
+For a run vCPU the `vmclear` executes on the CPU recorded as the vCPU's
+`last_cpu` (the CPU its most recent `run()` entered on):
+
+* `last_cpu == current` — direct `vmclear` (the `vmclear_instruction`
+  wrapper, vmx.rs:2456 precedent).
+* `last_cpu` is another CPU — a synchronous remote call through the
+  existing inter-processor doorbell discipline (the TLB-shootdown
+  coordinator's request/ack pattern): the request is posted, the remote
+  CPU executes `vmclear`, the teardown waits for the completion ack.
+  Bounded: the vCPU is `Parked`, so the remote CPU is not inside its
+  guest and services the call normally; the remote handler touches no
+  `CAP_SPACE`, so the `CAP_SPACE`-held teardown cannot deadlock it. The
+  remote CPU is necessarily in VMX operation — it ran a vCPU, and no
+  per-`Vm` `vmxoff` exists to have left that state.
+
+Then the `Vmcs`/`VmxRegion` page is freed (the `Drop` precedent).
+
+**VMX, per-Vm: no `vmxoff`.** `vmxoff` exits VMX operation on the whole
+CPU — it is session-scoped, not `Vm`-scoped. Today's only caller is the
+BSP-global smoke path (`vmxoff_bsp`, vmx.rs:3470-3494). Per-`Vm`
+teardown therefore does **not** execute `vmxoff`: the CPU remains in VMX
+root operation with zero live VMCSs, which is inert — root mode is the
+kernel's own mode. The VMXON region is likewise a per-CPU session object
+(today `BSP_HOST.vmxon`), allocated at first use on a CPU and released
+only by a full hypervisor-shutdown path (none exists today; recorded,
+not hidden).
+
+**SVM — the F-12-1 decision: `EFER.SVME`-set-for-lifetime is ratified at
+design level.** No `svm_disable` path is specified. Justification:
+
+1. *Symmetry.* The VMX side has no per-`Vm` `vmxoff` either; CPU
+   root-mode state is session-scoped on both backends. A one-sided SVME
+   restore would encode an asymmetry the object model does not have.
+2. *No exposure.* `EFER.SVME` merely permits the SVM instructions; with
+   no live VMCB there is no guest-reachable consequence, and the kernel
+   holds the only code paths that issue `VMRUN`.
+3. *Cost asymmetry.* A safe restore needs a per-CPU live-`Vm` count plus
+   shutdown ordering (clearing SVME while another `Vm`'s vCPU could
+   still run is unsound) — machinery that buys nothing under the
+   ratified object model, since no consumer requires virtualization to
+   be turned *off*.
+4. *Continuity.* F-12-1 already recorded this posture as acceptable for
+   smoke scope; this clause makes it the stated contract rather than an
+   accident.
+
+**Written consequence.** Once `enable_svme` (svm.rs:3551) runs on a CPU,
+`EFER.SVME` stays set for the remainder of the boot on that CPU;
+equivalently, a CPU that has entered VMX operation stays in root mode
+until a future BSP-global shutdown path invokes `vmxoff`. The per-CPU
+host-save area (`MSR_VM_HSAVE_PA`, svm.rs:3568; `ensure_hsave`,
+svm.rs:386) is a session object of the same lifetime — the §1.2 row
+reading "`hsave: SvmPage`" per `Vcpu` is clarified: the page is
+**per-CPU session state** referenced by each `vmrun` (`svm_vmrun_stub`'s
+`host_save_pa` parameter, svm.rs:3588), not a per-`Vcpu` owned page, and
+is not freed at `Vm` teardown. If a later phase ever requires VMX/SVM to
+be switched *off* (e.g. a kexec-style handoff), the mechanism is a
+per-CPU live-`Vm` count with `vmxoff`/SVME-restore on the last destroy —
+a named possible extension, not part of this contract.
+
+**Failure rule — quarantine, never panic, never wedge.** A `vmclear` on
+a `Parked` vCPU's VMCS can only fail on a kernel-invariant violation
+(invalid VMCS operand, or the CPU not in VMX operation — excluded
+because the vCPU having run on that CPU implies its session entered
+VMXON, and no per-`Vm` `vmxoff` exists to have left it). On such a
+failure the teardown logs a `[TEARDOWN]` line naming the object, leaves
+the object entry in the registry (its slot is already cleared — a
+visible, bounded leak), counts it in the teardown report, and continues
+the pass — the reaper's "leak visibly rather than wedge" discipline
+(scheduler.rs:3273-3279), and fail-closed over panic on a
+syscall-reachable path.
+
+### 9.7 Failure surface and retry contract (summary)
+
+| Condition | Where checked | Result | Caller contract |
+|---|---|---|---|
+| `Tcb` cap inside | phase-2.5 preflight (existing, space.rs:1550) | `Err`, no object freed | release TCB caps, retry |
+| vCPU `Entered` / `Vm` has in-flight vCPU | §9.4 park gate | `Err`, zero Vm-family mutation (latches released), slots already cleared | `Vcpu::pause` the in-flight vCPUs, retry |
+| unknown root / tree overflow / candidates overflow | phases 1-2 (existing) | `Err`, standing partial-state contract | retry per existing semantics |
+| backend op failure in the pass | in-pass, §9.6 | quarantine + log + continue | surfaced in report; not caller-retryable |
+| `GuestMemory` still referenced elsewhere | `object_referenced` skip (existing) | skipped, not freed | §9.8 delegation rules |
+| pending-exit table full | `record_pending_exit` (existing, syscall/mod.rs:1094) | `Err`, process intact | retry |
+
+**Lock-order rule.** The park gate takes each vCPU's object lock while
+`CAP_SPACE` is held; the order is fixed `CAP_SPACE → vcpu-object-lock`
+and never the reverse — `run()` resolves and revalidates its cap (under
+`CAP_SPACE`) and drops it *before* taking the vCPU lock to latch
+`Entered`. The remote-`vmclear` handler takes neither lock.
+
+### 9.8 Delegation-scoped ordering (cross-CSpace) — G-B3-5
+
+Defined in part 2 of this protocol (Phase 13 step 13.2): whether a
+`GuestMemory` frame — or any Vm-family object — minted into a
+sub-component's CSpace pins its parent `Vm` or is revoked-in-scope at
+parent teardown, the interplay between CDT revocation and the §9.3
+ordered pass, and consistency against ADR-0001 (cptr identity / slot
+reuse) and ADR-0002 (SharedFrame lifecycle). This subsection is a marked
+stub in part 1 so §9 does not read as complete before part 2 lands.

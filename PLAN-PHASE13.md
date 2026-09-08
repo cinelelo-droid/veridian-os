@@ -134,7 +134,23 @@ per step.
 
 ```
 13.0  plan + workorder (this document)
-13.1  A1  teardown protocol part 1 — in-CSpace lifecycle mechanics (§9)
+13.1  A1  DONE — teardown protocol part 1: §9 added to R0_5 +
+      §1.5 expressibility amendment. G-B3-1 → §9.3 typed teardown
+      rank (ordered multi-pass over the existing candidates vector;
+      Untyped→Vcpu→Vm→GuestMemory→residual, root last; static order
+      ⇒ one sweep always completes, dynamic conditions preflighted).
+      G-B3-2 → §9.4 vCPU park gate (run_state Parked|Entered{cpu} +
+      dying latch, CDT-revalidate-then-latch run() entry, holder
+      initiates stop via Vcpu::pause, fail-closed refusal with caller
+      retry — no wait under CAP_SPACE; forced-exit doorbell named as
+      deferred machinery). G-B3-3 → §9.5 sole-carrier rule + liveness
+      = park gate at preflight + second-level TLB rule (INVEPT /
+      ASID-scoped flush). G-B3-4 → §9.6 per-VMCS vmclear on last_cpu
+      iff ever-current (remote via shootdown-doorbell discipline), no
+      per-Vm vmxoff, SVME-set-for-lifetime picked + justified +
+      consequence written, quarantine-not-panic failure rule.
+      G-B3-5 → §9.8 marked stub (part 2). Doc-only, +353 lines.
+      Evidence: kernel/logs/solo-integration/13.1-a1-teardown-protocol-part1.cmd.txt
 13.2  A2  teardown protocol part 2 — delegation-scoped ordering (G-B3-5)
 13.3  B1  RING0_ROADMAP currency refresh (doc-only)
 13.4  D1  closure + R0.5 re-review disposition (verdict = architect)
