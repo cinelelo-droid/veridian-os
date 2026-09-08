@@ -429,7 +429,7 @@ disposition, **the architect renders the verdict** and checks the boxes.
 | Architect/owner review + approval | — | **UNMET** — the architect's action; no implementer evidence can satisfy it. |
 | VMX/SVM maintainers confirm mappings | §8.1 per-row audit vs `vmx.rs`/`svm.rs` + SDM/APM/KVM refs (12.2, `12.2-b1-*.cmd.txt`) | **EVIDENCE SUPPLIED** — every `?` resolved; owner confirmation pending. SVM rows are code-level verified only (host-gated, F-12-5). |
 | Capability-mediated creation rights defined | `shared/src/r05_vm_policy.rs` (12.4) | **MET** — doc-level policy note over the existing `CapRights` vocabulary; no new cap types/syscalls. |
-| Teardown ordering merged into A1/A2/A3 path | §8.4 composition audit (12.4) + §9 teardown protocol + §1.5 expressibility amendment (13.1/13.2) | **RESOLUTION DESIGNED** (13.4) — all five gaps G-B3-1..G-B3-5 resolved at design level: §9.3 typed teardown rank, §9.4 vCPU park gate, §9.5 guest-root liveness + second-level TLB rule, §9.6 per-VMCS `vmclear` + `EFER.SVME`-set-for-lifetime decision, §9.8 delegation-scoped ordering. The merge itself remains implementation, post-ratification — the re-verdict is the architect's. |
+| Teardown ordering merged into A1/A2/A3 path | §8.4 composition audit (12.4) + §9 teardown protocol + §1.5 expressibility amendment (13.1/13.2) | **RESOLUTION DESIGNED — REVIEW AMENDMENTS PENDING** (§7.3) — all five gaps G-B3-1..G-B3-5 resolved at design level (§9.3 typed teardown rank, §9.4 vCPU park gate, §9.5 guest-root liveness + second-level TLB rule, §9.6 per-VMCS `vmclear` + `EFER.SVME`-set-for-lifetime, §9.8 delegation-scoped ordering), but the architect's re-review found three residual specification defects inside §9 (R-13-1..R-13-3) requiring a Phase-13.5 amendment step. The merge itself remains implementation, post-ratification. |
 | Host test/skeleton: `VmExit` decodes from both backends without kernel change | `r05_vmexit_decode.rs` — pure decode-model (backend types not host-reachable; honest form), 6 tests green (12.3) | **MET** |
 | Taxonomy covers all Linux-smoke exits | §8.3 coverage table (12.3) | **MET with named note** — every emitted exit maps; `SVM_EXIT_INVALID` is a `run()` error outside the taxonomy (recorded, not a coverage hole); 7 never-emitted variants enumerated. |
 | No new syscalls/cap types/feature gates/implementation code | Phase-12 diff audit | **MET** — the only code change was `init/src/loader.rs` (12.1, userland retry-cursor; not virtualization code). Zero kernel virtualization implementation added. |
@@ -483,6 +483,106 @@ free pass §9.3, and the delegation-scoped ordering §9.8) and §1.5 carries
 the expressibility amendment. The §7.1 teardown row now reads RESOLUTION
 DESIGNED. The re-verdict on the amended document remains the architect's
 — this document is still **UNRATIFIED**.
+
+### 7.3 Architect re-verdict (2026-09-08, rendered on the amended document incl. §9)
+
+**Verdict: UNRATIFIED — HOLD continues, narrowed.** The §9 teardown
+protocol resolves the five named gaps G-B3-1..G-B3-5 at design level —
+each mechanism was verified against the machinery it cites — but the
+re-review surfaced three residual specification defects inside §9
+itself, two of them blocking: an unspecified transition and an
+under-specified set, the same class of defect the first HOLD named. A
+short amendment step (Phase 13.5) lands the required clauses; the
+verdict is then re-rendered. No other §7.1 row changes state.
+
+What passed review (not expected to reopen):
+
+- **§9.3 `teardown_rank`** — consistent with `destroy_cspace`'s real
+  shape (phases 1-4, space.rs:1492-1669): the rank extends the existing
+  untypeds-first pass into a static per-type order over the same
+  `candidates` vector; "a started pass always completes in one sweep" is
+  sound because `CAP_SPACE` freezes the reference set for the duration.
+- **§9.4 park gate, core mechanism** — the `dying` latch plus the
+  CDT-revalidate-then-latch entry order is airtight under the
+  `CAP_SPACE → vcpu-lock` order (§9.7); fail-closed refusal with caller
+  retry is the standing precedent (the Running-sibling refusal and
+  `delete_thread`'s undo-on-refuse).
+- **§9.5 sole-carrier rule and preflight placement** — the claim that a
+  parked vCPU leaves nothing loaded is correct: VMCS/VMCB currency is
+  retired at the rank-1 free before the rank-3 guest-root free, so the
+  VSpace-style deferred-activity window has no analogue.
+- **§9.6 backend teardown** — per-VMCS `vmclear` on `last_cpu` iff
+  ever-current, remote execution via the shootdown-doorbell discipline,
+  no per-`Vm` `vmxoff`, and `EFER.SVME`-set-for-lifetime with its
+  written consequence — accepted; the F-12-1 disposition stands.
+- **§9.8 delegation-scoped ordering** — verified against
+  `CDT::revoke`'s post-order subtree walk and `derive_cdt_node`
+  (minted caps are children of the source node); the validity-aware
+  `object_referenced` predicate scoped to Vm-family objects is the
+  correct minimal refinement; ADR-0001/ADR-0002 consistency holds.
+
+Review findings — residual specification defects in §9:
+
+- **R-13-1 (blocking) — `Entered` has no runner-death transition.**
+  §9.4 resets `Entered` only "when the run call returns to its
+  invoker", but this kernel is preemptive at interrupt level (IPI 250 →
+  `yield_now` → `reschedule_current_inner`; the `switch_out_pending`
+  machinery exists precisely for mid-execution switch-outs) and
+  `delete_thread` refuses only a `q.current`/`switch_out_pending`
+  thread — a runner preempted inside `run()` is `Ready` and deletable
+  (scheduler.rs:2981-2999). A deleted runner never returns from
+  `run()`: the `Entered` latch is orphaned forever, the `Vm` can never
+  pass the park gate, and no retry converges — `Vcpu::pause` cannot
+  help because the holder is dead. The case is self-inflicting:
+  `SYS_PROCESS_EXIT`'s sibling sweep (syscall/mod.rs:1062-1090) deletes
+  same-VSpace threads, so a sibling preempted inside `run()` orphans
+  the latch and the exiting process can never complete exit.
+  *Required amendment:* `Entered` records its runner —
+  `Entered { cpu, runner: thread_idx }` — and the runner's TCB carries
+  `active_vcpu: Option<vcpu-ref>`, set at `run()` entry *before* the
+  latch attempt (the field then covers the whole in-flight span) and
+  cleared on `run()` return; `delete_thread` refuses — with the same
+  refuse-and-undo-the-dying-mark discipline as the AUD-055 gate —
+  while `active_vcpu.is_some()`. A mid-`run()` thread is then
+  undeletable by construction (`Running`/`q.current` or the new gate),
+  the orphaned-latch state is unreachable, and §9.8.4's drain claim
+  ("the in-flight run returns on the guest's next exit") becomes true
+  rather than assumed.
+- **R-13-2 (required clarification) — the wholesale `vcpu_table` drop
+  must detach per entry.** §9.3's rank-2 row frees a `Vm`'s
+  `vcpu_table` wholesale, but §9.6's hardware detach is specified at
+  "`Vcpu` free" — which on its face covers only rank-1 candidates. A
+  vCPU whose caps were all foreign-revoked is never a candidate and
+  dies inside the table drop; if that drop does not run the §9.6 detach
+  per occupied entry, its VMCS page is freed while still current on
+  `last_cpu` — a stale current-VMCS pointer into a reused page is a UAF
+  shape, not a leak. *Required clause:* dropping a `vcpu_table` entry
+  executes the §9.6 per-vCPU detach for every occupied slot,
+  identically to a rank-1 free.
+- **R-13-3 (blocking) — the §9.5 flush set misses migrated vCPUs.**
+  "The union of the per-vCPU `last_cpu` records" names only each
+  vCPU's most recent CPU. Tagged translations persist across exits on
+  every CPU the vCPU ever entered on — today on SVM (ASIDs exist
+  precisely to keep TLB state across `vmexit`s), and by the rule's own
+  stated intent under a future VPID enablement on VMX. A vCPU that ran
+  on CPU A then migrated leaves stale tags on A; a retired ASID or a
+  reused EPTP-named page can then alias a later guest's translations on
+  A. *Required amendment:* the flush set is the `Vm`'s accumulated
+  run-CPU history — a per-`Vm` CPU mask updated at each successful
+  `run()` entry, unioned across all of its vCPUs' whole history (or,
+  equivalently and simpler, a broadcast to every virtualization-active
+  CPU — the rule must name a set that covers every CPU that ever
+  hosted a vCPU entry of this `Vm`; the union of current `last_cpu`
+  values does not). `last_cpu` remains correct for §9.6 `vmclear`
+  (currency, not history).
+
+**Named path (unchanged shape):** a Phase-13.5 amendment step lands
+R-13-1..R-13-3 into §9 — each is fully specified above, bounded to
+clarifying text plus two named fields (`runner`, `active_vcpu`) and one
+named set; no new caps, syscalls, or feature gates. The §7.1 teardown
+row reads RESOLUTION DESIGNED — REVIEW AMENDMENTS PENDING until then.
+The re-verdict follows the amendment landing. This verdict does not
+reopen any Phase-12/13 evidence row; it binds only the three findings.
 
 ---
 
