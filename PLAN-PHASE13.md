@@ -183,11 +183,26 @@ per step.
       panic=0/FAIL=0); host-gated opens re-recorded verbatim. R0.5
       remains UNRATIFIED — re-verdict handed to the architect.
       Evidence: kernel/logs/solo-integration/13.4-d1-phase13-closure.cmd.txt
+13.5  A3  OPEN — review-amendment step opened by the architect's
+      re-verdict (R0_5 §7.3, verdict commit 37a5f85): land the three
+      required clauses into §9 — R-13-1 runner-death transition for
+      `Entered` (Entered{cpu,runner} + tcb.active_vcpu set before the
+      latch + delete-refusal while set), R-13-2 per-entry §9.6 detach
+      in the wholesale vcpu_table drop, R-13-3 flush set = the Vm's
+      accumulated run-CPU history (or broadcast), not the union of
+      current last_cpu. Specified at edit depth in WORKORDER-PHASE13
+      §4. Doc-only; the re-verdict stays the architect's.
+      Evidence: (pending)
 ```
 
 **PHASE 13 CLOSED (implementer side).** All steps landed and pushed:
 13.0 7c8b355 / 13.1 34350e5 / 13.2 94fc761 / 13.3 5e7c808 /
-13.4 closure commit.
+13.4 closure commit `e29e0a8`.
+
+**Architect re-verdict (commit `37a5f85`, R0_5 §7.3): UNRATIFIED —
+HOLD continues, narrowed.** The five named gaps verified resolved at
+design level; three residual specification defects in §9 (R-13-1..3)
+require the 13.5 amendment step above before the re-verdict.
 
 Order rationale: the phase exists to unblock the R0.5 HOLD; part 1
 (kernel-internal lifecycle) precedes part 2 (delegation semantics)

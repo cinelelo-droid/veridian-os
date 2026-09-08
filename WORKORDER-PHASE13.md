@@ -153,3 +153,92 @@ architect. Do not mark R0.5 ratified.
    D2/D3a/D3b sidecars; cap-transfer copy-semantics on the D3b run).
 8. SVM-side runtime verification (F-12-5).
 9. r01c2 documented-blocked; smp=1 BspOnly external classification.
+
+---
+
+## 4. Step 13.5 (A3) — review-amendment step (opened by the architect re-verdict, §7.3, commit `37a5f85`)
+
+**Base state:** branch `hoplite/parion-f1e092d0`, head `37a5f85` (the
+architect's re-verdict). Push pending commits first, verify the remote
+head, then work. Read `R0_5_COMMON_VIRTUALIZATION_ABI.md` §7.3 (the
+verdict) and §9 (the design under amendment) before editing.
+
+The re-review verified the §9 architecture as sound and found exactly
+three residual specification defects. This step lands the three
+required clauses into §9 — each is fully specified below; your job is
+to land them faithfully, verify self-consistency of the amended §9, and
+record evidence. **Doc-only. No code. No new caps/syscalls/gates. If
+you find the required clause cannot be expressed as specified, STOP and
+report — do not silently substitute a different mechanism.**
+
+### Clause 1 — R-13-1: the `Entered` runner-death transition (§9.4 + §9.7 + §9.8.4)
+
+Amend §9.4 so the latch's owner lifecycle is specified:
+
+- `run_state` becomes `Parked | Entered { cpu: u8, runner: usize }` —
+  `runner` is the entering thread's index (object-level identity, never
+  a CPtr — ADR-0001).
+- The runner's TCB carries `active_vcpu: Option<vcpu-object-ref>`,
+  **set at `run()` entry before the latch attempt** (the field covers
+  the whole in-flight span, including a refused entry — a conservative
+  refusal window is harmless) and **cleared on `run()` return**. The
+  field is written only by the runner about itself while it is on-CPU
+  executing `run()`, so there is no window where a thread holds or is
+  about to hold `Entered` with the field unset.
+- `delete_thread` refuses — with the same refuse-and-undo-the-dying-
+  mark discipline as the AUD-055 gate (scheduler.rs:2981-2986) — while
+  `entry.tcb.active_vcpu.is_some()`. A mid-`run()` thread is then
+  undeletable by construction: on-CPU it is `q.current` (existing
+  gate); preempted to `Ready` it trips the new gate. The orphaned-
+  `Entered` state becomes unreachable, and §9.8.4's drain claim ("the
+  in-flight run returns on the guest's next exit") is true rather than
+  assumed.
+- Add the matching row to the §9.7 failure table (runner deletion while
+  `Entered` → `delete_thread` refuses, caller retries after `run()`
+  returns) and adjust §9.8.4's wording where it assumes the in-flight
+  run always returns.
+- Record the rejected alternative (gate checks whether the recorded
+  runner is dead and force-parks) and why it loses: it leaves the
+  CPU-side state question to teardown time instead of making the
+  orphan state unreachable, and it weakens the §9.8.4 drain
+  guarantee.
+
+### Clause 2 — R-13-2: per-entry detach in the wholesale `vcpu_table` drop (§9.3)
+
+Amend §9.3's rank-2 row (and §9.6's scope sentence if needed) to state:
+**a `Vm` free iterates its `vcpu_table` and runs the §9.6 per-vCPU
+hardware detach for every occupied entry**, identically to a rank-1
+candidate free — a vCPU whose caps were all foreign-revoked is never a
+candidate but still dies inside the table drop, and its VMCS/VMCB page
+must not be freed while still current on its `last_cpu` (a stale
+current-VMCS pointer into a reused page is a UAF shape, not a leak).
+
+### Clause 3 — R-13-3: the flush set is run-history, not last_cpu (§9.5)
+
+Amend §9.5's second-level TLB rule: the flush set is **the `Vm`'s
+accumulated run-CPU history** — a per-`Vm` CPU mask set at each
+successful `run()` entry, unioned across all of its vCPUs' whole
+history — or, equivalently and simpler, a broadcast to every
+virtualization-active CPU (state which set the rule names). The union
+of the current `last_cpu` values is *wrong*: it names only each vCPU's
+most recent CPU, while ASID-tagged translations (SVM, today) and future
+VPID-tagged translations (VMX) persist on every CPU the vCPU ever
+entered on — a migrated vCPU leaves stale tags that can alias a later
+guest after ASID/EPTP-page reuse. `last_cpu` stays correct for §9.6
+`vmclear` (currency, not history) — say so explicitly.
+
+### 13.5 exit gate
+
+- The three clauses land in §9 with edits confined to
+  `docs/ring0/R0_5_COMMON_VIRTUALIZATION_ABI.md` (plus, at most, the
+  policy note in `shared/src/r05_vm_policy.rs` if a clause touches the
+  lifecycle-rules section — doc-level only).
+- §7.1 teardown row updated to record "amendments R-13-1..3 landed —
+  re-verdict pending" (wording honest: the verdict is the architect's).
+- A §7.3 post-verdict note may record that the amendments landed — it
+  must not read as a re-verdict.
+- Sidecar `kernel/logs/solo-integration/13.5-a3-review-amendments.cmd.txt`;
+  PLAN-PHASE13.md ledger row 13.5 updated in the same commit; message
+  `phase13 13.5 (A3): …`; push to `origin hoplite/parion-f1e092d0`.
+- Report: commit hash, sidecar path, push confirmation, and one line
+  per clause on how it landed (or the STOP-and-report finding).
