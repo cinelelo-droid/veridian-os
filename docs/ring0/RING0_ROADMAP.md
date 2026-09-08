@@ -40,7 +40,17 @@ Convergências: C+E antes de ABI freeze; A+D antes de passthrough; B+E antes de 
 
 ## Próxima fase recomendada
 
-R0.1A — Formalização e testes dos invariantes de capabilities, IPC, scheduler e TLB.
+R0.5 — Interface de virtualização comum. Posição atual (Phase 13,
+2026-09-08): o documento `R0_5_COMMON_VIRTUALIZATION_ABI.md` está
+**UNRATIFIED — HOLD com caminho nomeado** (veredicto do arquiteto em §7.2,
+commit `b342be9`): o item bloqueante é a lei de ordenação de teardown
+§1.5, resolvida a nível de design pelo protocolo §9 (Phase 13 —
+`teardown_rank`, park gate, guest-root liveness, política SVME,
+ordenação delegation-scoped). O próximo gate real é o **re-veredicto do
+arquiteto sobre R0.5** após a disposição de fecho da Phase 13; a
+implementação de `Vm`/`Vcpu`/`GuestMemory` permanece pós-ratificação.
+I.3B continua HOLD (host-gated); o enablement PI no perfil default está
+DEFERRED à evidência multi-AP do lado do owner.
 
 ## Limitações, decisões pendentes e atualização
 
@@ -358,3 +368,19 @@ rejection (`R0_2B_I3B_ENTRY_GATE_REVIEW.md`) is retained for audit history.
 The dense `legacy_boot_cpu_count` list is intentional I.1 compatibility debt
 and the central implementation objective of I.3B, not a pre-I.3B blocker. This
 remains distinct from I.LD historical validation limitations.
+
+## Status tail — Phase-13 currency refresh (2026-09-08)
+
+This section records the post-Phase-12 position; the accreted evidence
+sections above are preserved, not rewritten.
+
+| Item | Position |
+|---|---|
+| R0.2B-I.3A-R2 | **CLOSED** — formal close-out review 2026-09-07 (Phase 11 step 11.5; see the dedicated section above). |
+| R0.2B-I.3B | **HOLD** — host-gated; needs fresh multi-AP KVM runtime evidence not producible in the QEMU/TCG sandbox. |
+| R0.5 | **Active gate — UNRATIFIED, HOLD with named path.** Architect verdict in `R0_5_COMMON_VIRTUALIZATION_ABI.md` §7.2 (commit `b342be9`): the §1.5 teardown ordering law was the blocking item — gaps G-B3-1..G-B3-5 were unspecified mechanisms, not missing code. Phase 13 produced the design-level resolution: §9 teardown protocol (typed teardown rank, vCPU park gate, guest-root liveness, per-Vm hardware teardown + `EFER.SVME`-set-for-lifetime, delegation-scoped ordering) + the §1.5 expressibility amendment. The re-verdict is the architect's, at/after Phase-13 closure. |
+| Phase 9 | IPC copyout totality (C3 residual); VMX launch-state hardening (F-E3-1/2); D2 write-in-place storage path (ADR-0008). CLOSED. |
+| Phase 10 | Reply-fastpath copyout-free gates; C2 PI verdict RATIFIED-AMENDED (donation core first, ordering a sub-gate); D3 multi-sector streaming + separate VFS server (ADR-0009). CLOSED at sandbox fidelity. |
+| Phase 11 | `pi-inheritance` donation core + `pi-inheritance-order` delivery ordering implemented under non-default gates; registry reply-failure hardening; F-E3-3/4/5 dispositions recorded; I.3A-R2 CLOSED; PI default-profile enablement DEFERRED to the architect (host-gated multi-AP evidence). CLOSED. |
+| Phase 12 | R0.5 ratification readiness: backend mapping audit (§8, F-12-1..5), VmExit coverage (§8.3) + host decode skeleton, capability-rights policy note + teardown composition audit (§8.4, gaps G-B3-1..5), ADR-0010 **RATIFIED-B** (CALL/REPLY_RECV word asymmetry is the final contract), D3 deferral Adenda C2. CLOSED; R0.5 left UNRATIFIED with the named path executed by Phase 13. |
+| Phase 13 | Design-only teardown-protocol phase — see the R0.5 row. The implementer does not mark R0.5 ratified; the verdict is the architect's. |

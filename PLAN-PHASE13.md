@@ -165,7 +165,14 @@ per step.
       consistency cited. r05_vm_policy.rs lifecycle-rules section
       added (still doc-level, UNRATIFIED). shared check+test 2/0.
       Evidence: kernel/logs/solo-integration/13.2-a2-teardown-protocol-part2.cmd.txt
-13.3  B1  RING0_ROADMAP currency refresh (doc-only)
+13.3  B1  DONE — RING0_ROADMAP currency refresh: "Próxima fase
+      recomendada" now names R0.5 (the architect's re-verdict is the
+      real next gate; §9 design position recorded; I.3B HOLD, PI
+      DEFERRED); new "Status tail — Phase-13 currency refresh" table:
+      I.3A-R2 CLOSED (11.5), I.3B HOLD host-gated, R0.5 active gate,
+      phases 9-12 one-liners from the commit log. Accreted evidence
+      sections preserved verbatim. Doc-only.
+      Evidence: kernel/logs/solo-integration/13.3-b1-ring0-roadmap-refresh.cmd.txt
 13.4  D1  closure + R0.5 re-review disposition (verdict = architect)
 ```
 
