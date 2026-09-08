@@ -429,7 +429,7 @@ disposition, **the architect renders the verdict** and checks the boxes.
 | Architect/owner review + approval | — | **UNMET** — the architect's action; no implementer evidence can satisfy it. |
 | VMX/SVM maintainers confirm mappings | §8.1 per-row audit vs `vmx.rs`/`svm.rs` + SDM/APM/KVM refs (12.2, `12.2-b1-*.cmd.txt`) | **EVIDENCE SUPPLIED** — every `?` resolved; owner confirmation pending. SVM rows are code-level verified only (host-gated, F-12-5). |
 | Capability-mediated creation rights defined | `shared/src/r05_vm_policy.rs` (12.4) | **MET** — doc-level policy note over the existing `CapRights` vocabulary; no new cap types/syscalls. |
-| Teardown ordering merged into A1/A2/A3 path | §8.4 composition audit (12.4) + §9 teardown protocol + §1.5 expressibility amendment (13.1/13.2) | **RESOLUTION DESIGNED — REVIEW AMENDMENTS PENDING** (§7.3) — all five gaps G-B3-1..G-B3-5 resolved at design level (§9.3 typed teardown rank, §9.4 vCPU park gate, §9.5 guest-root liveness + second-level TLB rule, §9.6 per-VMCS `vmclear` + `EFER.SVME`-set-for-lifetime, §9.8 delegation-scoped ordering), but the architect's re-review found three residual specification defects inside §9 (R-13-1..R-13-3) requiring a Phase-13.5 amendment step. The merge itself remains implementation, post-ratification. |
+| Teardown ordering merged into A1/A2/A3 path | §8.4 composition audit (12.4) + §9 teardown protocol + §1.5 expressibility amendment (13.1/13.2) + §9 review amendments R-13-1..3 (13.5) | **RESOLUTION DESIGNED — amendments R-13-1..3 landed, re-verdict pending** (§7.3) — all five gaps G-B3-1..G-B3-5 resolved at design level (§9.3 typed teardown rank incl. the per-entry §9.6 detach inside the `vcpu_table` drop, §9.4 vCPU park gate incl. the `Entered{cpu,runner}`/`active_vcpu` runner-death transition, §9.5 guest-root liveness + run-CPU-history flush set, §9.6 per-VMCS `vmclear` + `EFER.SVME`-set-for-lifetime, §9.8 delegation-scoped ordering); the re-review's three residual defects are amended per their required clauses. The merge itself remains implementation, post-ratification, and the re-verdict is the architect's. |
 | Host test/skeleton: `VmExit` decodes from both backends without kernel change | `r05_vmexit_decode.rs` — pure decode-model (backend types not host-reachable; honest form), 6 tests green (12.3) | **MET** |
 | Taxonomy covers all Linux-smoke exits | §8.3 coverage table (12.3) | **MET with named note** — every emitted exit maps; `SVM_EXIT_INVALID` is a `run()` error outside the taxonomy (recorded, not a coverage hole); 7 never-emitted variants enumerated. |
 | No new syscalls/cap types/feature gates/implementation code | Phase-12 diff audit | **MET** — the only code change was `init/src/loader.rs` (12.1, userland retry-cursor; not virtualization code). Zero kernel virtualization implementation added. |
@@ -583,6 +583,21 @@ named set; no new caps, syscalls, or feature gates. The §7.1 teardown
 row reads RESOLUTION DESIGNED — REVIEW AMENDMENTS PENDING until then.
 The re-verdict follows the amendment landing. This verdict does not
 reopen any Phase-12/13 evidence row; it binds only the three findings.
+
+**Post-verdict note (Phase 13.5, implementer-recorded — not a
+re-verdict).** The three required clauses have landed in §9: R-13-1 —
+§9.4 specifies the `Entered { cpu, runner }` runner-death transition via
+the runner TCB's `active_vcpu` field (set before the latch attempt,
+cleared on every `run()` return) and the `delete_thread`
+refuse-and-undo gate, with the rejected death-test-and-force-park
+alternative recorded; R-13-2 — §9.3 rank 2 specifies that the wholesale
+`vcpu_table` drop runs the §9.6 per-vCPU detach for every occupied
+entry; R-13-3 — §9.5 names the flush set as the `Vm`'s accumulated
+run-CPU history (broadcast to every virtualization-active CPU as the
+legal simplification), with `last_cpu` kept for §9.6 `vmclear` currency.
+The §7.1 teardown row reads RESOLUTION DESIGNED — amendments landed.
+The re-verdict on the twice-amended document remains the architect's —
+this document is still **UNRATIFIED**.
 
 ---
 
@@ -811,7 +826,7 @@ second traversal of the CSpace tree:
 |---|---|---|
 | 0 | `Untyped` | Unchanged: range-coverage accounting must be populated before `Frame` frees test against it (space.rs:1568-1598). |
 | 1 | `Vcpu` | Execution contexts die first. Each free runs the per-VMCS `vmclear` / VMCB-page + ASID retirement of §9.6 before the object is dropped. |
-| 2 | `Vm` | Container context second: irq-injection state, intercept-policy objects, backend handle. A `Vm` free drops its `vcpu_table` wholesale — which is exactly why the §9.4 gate is per-`Vm`. |
+| 2 | `Vm` | Container context second: irq-injection state, intercept-policy objects, backend handle. A `Vm` free drops its `vcpu_table` wholesale — which is exactly why the §9.4 gate is per-`Vm` — **but the drop is not a blind page free: it iterates the table and runs the §9.6 per-vCPU hardware detach for every occupied entry**, identically to a rank-1 candidate free (R-13-2). A vCPU whose caps were all foreign-revoked is never a candidate yet still dies inside the table drop; its VMCS/VMCB page must not be freed while still current on its `last_cpu` — a stale current-VMCS pointer into a reused page is a UAF shape, not a leak. |
 | 3 | `GuestMemory` | Guest root and table pages last — by this point no live vCPU control block in this teardown can name the EPTP/NCR3 (§9.5). |
 | 4 | Residual (`CNode`, `Endpoint`, `Notification`, `Frame`, …) | Unchanged final pass (space.rs:1600-1657). |
 | last | root CNode | Unchanged (space.rs:1660-1666). |
@@ -849,38 +864,81 @@ just-swept slot makes the object look freeable while a resolved-cap runner
 still exists. Only the object's own run-state is authoritative. This is the
 gap the gate closes.
 
-**Mechanism — vCPU run-state plus a dying latch.** Each `Vcpu` object (an
-entry of its `Vm`'s `vcpu_table`, §1.1) carries:
+**Mechanism — vCPU run-state plus a dying latch, and the runner's
+self-record.** Each `Vcpu` object (an entry of its `Vm`'s `vcpu_table`,
+§1.1) carries the first two fields; the third is carried by the runner's
+TCB:
 
-* `run_state: Parked | Entered { cpu: u8 }` — set to `Entered` under the
-  vCPU's own object lock at `Vcpu::run()` entry, before hardware entry;
-  reset to `Parked` when the run call returns to its invoker (after exit
-  handling completes). `run()` on a non-`Parked` vCPU is refused
-  fail-closed: a vCPU is entered by at most one host thread at a time
-  (single-entry exclusion — the vCPU is not a scheduler `Tcb`, so this
-  replaces any scheduler-state read).
+* `run_state: Parked | Entered { cpu: u8, runner: usize }` — set to
+  `Entered` under the vCPU's own object lock at `Vcpu::run()` entry,
+  before hardware entry; reset to `Parked` when the run call returns to
+  its invoker (after exit handling completes). `cpu` is the CPU the entry
+  executes on; `runner` is the entering thread's index — object-level
+  identity, never a CPtr (ADR-0001). `run()` on a non-`Parked` vCPU is
+  refused fail-closed: a vCPU is entered by at most one host thread at a
+  time (single-entry exclusion — the vCPU is not a scheduler `Tcb`, so
+  this replaces any scheduler-state read).
 * `dying: bool` — the teardown latch, the exact analogue of
   `delete_thread`'s T2 dying mark (scheduler.rs:2940-2947). `run()`
   refuses a `dying` vCPU, checked under the same object lock that gates
   the `Parked`→`Entered` transition.
+* `active_vcpu: Option<vcpu-object-ref>` on the runner's TCB — the
+  runner-death half of the latch (the transition below). The field is
+  written only by the runner about itself while it is on-CPU executing
+  `run()`, so there is no window where a thread holds or is about to
+  hold `Entered` with the field unset.
 
 **The `run()` entry contract (closes the resolved-cap race).** `run()`
 resolves its `Vcpu` cap and revalidates the resolved capability's CDT
 node (`CDT::is_valid`, cdt.rs:193-199 — the same check the IPC commit
 applies and the revocation sweep uses; `lookup_slot_cap` itself does not
 check validity, so this revalidation is a *specified requirement* of
-Vm-family ops, not an assumption about today's lookup), drops
-`CAP_SPACE`, then takes the vCPU object lock and requires
-`!dying && run_state == Parked` before latching `Entered`. Order is
-fixed: CDT revalidation first, latch second — a thread holding a
-snapshot from before revocation cannot enter a vCPU whose teardown is
-in flight.
+Vm-family ops, not an assumption about today's lookup). Before the latch
+attempt the runner sets `active_vcpu` on its own TCB — a self-write by
+the on-CPU thread, so it takes no lock — and the field then covers the
+whole in-flight span, *including a refused entry* (a conservative
+refusal window is harmless: `delete_thread` merely refuses a little
+longer); it is cleared on every `run()` return path — success, refusal,
+or error. With the field set, `run()` drops `CAP_SPACE`, then takes the
+vCPU object lock and requires `!dying && run_state == Parked` before
+latching `Entered { cpu, runner }`. Order is fixed: CDT revalidation
+first, latch second — a thread holding a snapshot from before
+revocation cannot enter a vCPU whose teardown is in flight.
+
+**The runner-death transition (R-13-1 — the orphaned-`Entered` state is
+made unreachable, not repaired).** `Entered` resets when `run()` returns
+to its invoker — but this kernel is preemptive at interrupt level, and
+`delete_thread`'s existing gates refuse only a `q.current`/
+`switch_out_pending` thread (scheduler.rs:2981-2999): without further
+machinery a runner preempted inside `run()` would be `Ready` and
+deletable, and a deleted runner never returns from `run()`, orphaning
+the latch forever — the `Vm` could never pass the park gate, no retry
+would converge, and `SYS_PROCESS_EXIT`'s sibling sweep would make the
+case self-inflicting. The amendment closes the state rather than
+recovering from it: `delete_thread` refuses — with the same
+refuse-and-undo-the-dying-mark discipline as the AUD-055 gate
+(scheduler.rs:2981-2986) — while `entry.tcb.active_vcpu.is_some()`. A
+mid-`run()` thread is then undeletable by construction: on-CPU it is
+`q.current` (the existing gate); preempted to `Ready` it trips the new
+gate. The orphaned-`Entered` state is unreachable, and §9.8.4's drain
+claim ("the in-flight run returns on the guest's next exit") is
+guaranteed rather than assumed.
+
+**Rejected alternative — death-test-and-force-park at the gate.** With
+`runner` recorded, the park gate could instead test whether the recorded
+runner is dead and force-`Parked` the vCPU. Rejected: it leaves the
+CPU-side state question — whether a dead thread was switched out with
+guest state still loaded — to teardown time instead of making the orphan
+state unreachable, and it weakens the §9.8.4 drain guarantee into a
+teardown-time cleanup. Prevention at the delete path is the standing
+precedent — the TCB-still-inside preflight and the AUD-055 gate refuse
+rather than repair.
 
 **The gate.** The phase-2.5 preflight (space.rs:1550, next to the TCB
 check) walks the candidate set: for every `Vm` candidate, every occupied
 entry of its `vcpu_table` is visited; every standalone `Vcpu` candidate
 (a vCPU whose `Vm` is not in this teardown) is visited directly. For each
-visited vCPU, under its object lock: if `run_state == Entered` → the
+visited vCPU, under its object lock: if `run_state` is `Entered` → the
 visit fails; otherwise `dying` is latched. If any visit fails, every latch
 set so far is released and the destroy returns
 `Err("Vm-family teardown refused: vCPU still in flight (park it first)")`
@@ -915,11 +973,13 @@ Zero mutation of Vm-family objects; the CSpace slots are already cleared,
 the standing preflight contract (space.rs:1545-1549).
 
 **Same-VSpace in-flight coverage.** A `run()` in flight means a host
-thread is `Running`; for a sibling thread on the exiting VSpace the
-sibling deletion (syscall/mod.rs:1062-1090) already refuses before
-`destroy_cspace` is reached. The park gate exists for the case that path
-cannot see: a vCPU entered by a thread outside the dying process — a
-delegated run-right, whose ownership rules are §9.8's.
+thread's TCB holds `active_vcpu`; for a sibling thread on the exiting
+VSpace the sibling deletion (syscall/mod.rs:1062-1090) refuses whether
+that sibling is on-CPU (`q.current`, the existing gate) or preempted to
+`Ready` (the `active_vcpu` gate) — before `destroy_cspace` is reached.
+The park gate exists for the case that path cannot see: a vCPU entered
+by a thread outside the dying process — a delegated run-right, whose
+ownership rules are §9.8's.
 
 **Honest bound (named, not hidden).** Cooperative pause guarantees
 `Parked` at the next interceptable event; a guest that spins without ever
@@ -950,8 +1010,24 @@ without it.
 
 **Second-level TLB rule (the shootdown analogue).** Freeing a
 `GuestMemory` root issues a guest-TLB invalidation for the retired root
-on every CPU that ever ran a vCPU of this `Vm` (the union of the per-vCPU
-`last_cpu` records — all `Parked` at this point, §9.6):
+on every CPU that ever ran a vCPU of this `Vm`. **The flush set this
+rule names is the `Vm`'s accumulated run-CPU history**: a per-`Vm` CPU
+mask set at each successful `run()` entry, unioned across all of its
+vCPUs' whole history — all `Parked` at this point (§9.6). A broadcast
+to every virtualization-active CPU is the equivalent, simpler form and
+is a legal implementation of this rule; the accumulated mask is the
+named, narrowest set.
+
+The union of the *current* `last_cpu` values is **wrong** as the flush
+set (R-13-3): it names only each vCPU's most recent CPU, while
+ASID-tagged translations (SVM, today — ASIDs exist precisely to keep
+TLB state across `vmexit`s) and future VPID-tagged translations (VMX)
+persist on every CPU the vCPU ever entered on. A vCPU that ran on CPU
+A then migrated leaves stale tags on A; a retired ASID or a reused
+EPTP-named page can then alias a later guest's translations there.
+`last_cpu` stays correct for the §9.6 `vmclear` target — it records
+*currency* (where the VMCS is current now), not *history* — which is
+why the two rules name two different sets:
 
 * **VMX:** `INVEPT`, single-context form naming the retired EPTP. With
   VPID not enabled (today: only the `IA32_VMX_EPT_VPID_CAP` probe exists,
@@ -961,8 +1037,9 @@ on every CPU that ever ran a vCPU of this `Vm` (the union of the per-vCPU
 * **SVM:** the narrowest available ASID-scoped flush —
   `VMCB_CONTROL_TLB_CONTROL` (`set_tlb_control`, svm.rs:1043) or
   flush-by-ASID where `SVM_FEATURE_FLUSH_BY_ASID` is present
-  (svm.rs:59,285) — issued for the retired ASID on each recorded CPU; the
-  ASID is retired with its vCPU (§9.6), so the flush precedes any reuse.
+  (svm.rs:59,285) — issued for the retired ASID on each CPU of the named
+  flush set; the ASID is retired with its vCPU (§9.6), so the flush
+  precedes any reuse.
 
 **When evaluated: preflight, not the reaper.** A parked vCPU's guest root
 is memory, not load state — no CPU holds it active, so the
@@ -976,7 +1053,9 @@ reaper sweep — recorded as the trigger that would reopen this decision.
 
 ### 9.6 G-B3-4 — per-Vm hardware teardown + the SVME policy decision
 
-**VMX, per-vCPU.** A `Vcpu` free executes `vmclear` on its VMCS's
+**VMX, per-vCPU.** A `Vcpu` free — a rank-1 candidate free *or* the
+per-entry detach a `Vm` free runs inside its `vcpu_table` drop (§9.3
+rank 2, R-13-2) — executes `vmclear` on its VMCS's
 physical address **iff the VMCS was ever made current** (vmptrld'd —
 i.e., the vCPU ran at least once). A never-run vCPU's VMCS has no launch
 state anywhere; its page is freed directly and no `vmclear` is needed —
@@ -1060,6 +1139,7 @@ syscall-reachable path.
 | Condition | Where checked | Result | Caller contract |
 |---|---|---|---|
 | `Tcb` cap inside | phase-2.5 preflight (existing, space.rs:1550) | `Err`, no object freed | release TCB caps, retry |
+| runner `delete_thread` while its vCPU is `Entered` (`active_vcpu.is_some()`), incl. the `SYS_PROCESS_EXIT` sibling sweep | `delete_thread`'s `active_vcpu` gate (§9.4, AUD-055 refuse-and-undo discipline) | `Err`, dying mark undone, thread left alive | retry after `run()` returns — the vCPU is then `Parked` and `active_vcpu` cleared |
 | vCPU `Entered` / `Vm` has in-flight vCPU | §9.4 park gate | `Err`, zero Vm-family mutation (latches released), slots already cleared | `Vcpu::pause` the in-flight vCPUs, retry |
 | unknown root / tree overflow / candidates overflow | phases 1-2 (existing) | `Err`, standing partial-state contract | retry per existing semantics |
 | backend op failure in the pass | in-pass, §9.6 | quarantine + log + continue | surfaced in report; not caller-retryable |
@@ -1070,7 +1150,10 @@ syscall-reachable path.
 `CAP_SPACE` is held; the order is fixed `CAP_SPACE → vcpu-object-lock`
 and never the reverse — `run()` resolves and revalidates its cap (under
 `CAP_SPACE`) and drops it *before* taking the vCPU lock to latch
-`Entered`. The remote-`vmclear` handler takes neither lock.
+`Entered`. The remote-`vmclear` handler takes neither lock. The
+`active_vcpu` field adds no edge: it is a self-write by the on-CPU
+runner (single writer, no lock) and a read inside `delete_thread`'s
+existing TCB access discipline.
 
 ### 9.8 Delegation-scoped ordering (cross-CSpace) — G-B3-5
 
@@ -1120,11 +1203,14 @@ the ordered pass.
 4. **In-flight runner drain.** A delegate thread mid-`run()` holds a
    resolved cap plus live CPU state; revocation kills re-entry (the
    §9.4 entry contract revalidates the CDT node) but not the in-flight
-   cycle. The `run()` returns on the guest's next exit; the vCPU then
-   sits `Parked` under a dead cap, and the delegating teardown's
-   park-gate refusal (§9.4) succeeds on retry. No force-stop is needed
-   for correctness — the §9.4 never-exiting-guest bound stands as
-   stated.
+   cycle. The `run()` returns on the guest's next exit — a guarantee,
+   not an assumption: the runner is undeletable for the whole in-flight
+   span (its TCB's `active_vcpu` trips the §9.4 delete-refusal whether
+   the thread is on-CPU or preempted to `Ready`), so no runner-death
+   can orphan the `Entered` latch. The vCPU then sits `Parked` under a
+   dead cap, and the delegating teardown's park-gate refusal (§9.4)
+   succeeds on retry. No force-stop is needed for correctness — the
+   §9.4 never-exiting-guest bound stands as stated.
 
 5. **What the delegate observes.** Its delegated cap dies with the
    delegator: the stale slot may still resolve by lookup, but every
@@ -1136,8 +1222,10 @@ the ordered pass.
 
 6. **Consistency vs ADR-0001 (cptr identity / slot reuse).** The
    protocol never tracks an object by CPtr: teardown candidates are
-   `(CapType, object_ref)` pairs and `run_state`/`dying`/`last_cpu`
-   live on the vCPU object reached via `object_ref`. ADR-0001's
+   `(CapType, object_ref)` pairs; `run_state` (including the `runner`
+   thread index inside `Entered`)/`dying`/`last_cpu` live on the vCPU
+   object reached via `object_ref`, and `active_vcpu` on the runner's
+   TCB is likewise an object reference, not a cap. ADR-0001's
    internal-reference rule — persistent identity uses
    index-plus-generation, never CPtr re-resolution — is honored by
    construction. A delegate reusing its revoked slot afterwards is

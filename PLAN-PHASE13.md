@@ -183,16 +183,31 @@ per step.
       panic=0/FAIL=0); host-gated opens re-recorded verbatim. R0.5
       remains UNRATIFIED — re-verdict handed to the architect.
       Evidence: kernel/logs/solo-integration/13.4-d1-phase13-closure.cmd.txt
-13.5  A3  OPEN — review-amendment step opened by the architect's
-      re-verdict (R0_5 §7.3, verdict commit 37a5f85): land the three
-      required clauses into §9 — R-13-1 runner-death transition for
-      `Entered` (Entered{cpu,runner} + tcb.active_vcpu set before the
-      latch + delete-refusal while set), R-13-2 per-entry §9.6 detach
-      in the wholesale vcpu_table drop, R-13-3 flush set = the Vm's
-      accumulated run-CPU history (or broadcast), not the union of
-      current last_cpu. Specified at edit depth in WORKORDER-PHASE13
-      §4. Doc-only; the re-verdict stays the architect's.
-      Evidence: (pending)
+13.5  A3  DONE — review amendments R-13-1..3 landed into §9 per the
+      architect's re-verdict (R0_5 §7.3, verdict commit 37a5f85) and
+      WORKORDER-PHASE13 §4. R-13-1 → §9.4: Entered{cpu,runner} (runner
+      = thread index, object identity per ADR-0001) + runner-TCB
+      `active_vcpu` set before the latch attempt and cleared on every
+      run() return; `delete_thread` refuse-and-undo while set (AUD-055
+      discipline) makes mid-run threads undeletable and orphaned-
+      `Entered` unreachable; rejected death-test-and-force-park
+      recorded; §9.7 failure-table row + lock-order note + §9.8.4
+      drain wording updated (guaranteed, not assumed). R-13-2 → §9.3
+      rank-2 row + §9.6 scope: the wholesale vcpu_table drop iterates
+      entries and runs the per-vCPU §9.6 detach for every occupied
+      slot (stale current-VMCS into a reused page = UAF, not leak).
+      R-13-3 → §9.5: flush set named = the Vm's accumulated run-CPU
+      history mask (broadcast to virtualization-active CPUs recorded
+      as the legal simplification); union of current last_cpu rejected
+      — last_cpu stays for §9.6 vmclear currency only. §7.1 teardown
+      row → "amendments landed, re-verdict pending"; §7.3
+      implementer-recorded post-verdict note (not a re-verdict);
+      r05_vm_policy.rs in-flight-drain bullet synced (doc-level).
+      shared check+test green from neutral CWD (2/0); in-repo cargo
+      test hits the documented build-std E0152 landmine — recorded.
+      Doc-only; R0.5 stays UNRATIFIED — the re-verdict is the
+      architect's.
+      Evidence: kernel/logs/solo-integration/13.5-a3-review-amendments.cmd.txt
 ```
 
 **PHASE 13 CLOSED (implementer side).** All steps landed and pushed:
@@ -202,7 +217,9 @@ per step.
 **Architect re-verdict (commit `37a5f85`, R0_5 §7.3): UNRATIFIED —
 HOLD continues, narrowed.** The five named gaps verified resolved at
 design level; three residual specification defects in §9 (R-13-1..3)
-require the 13.5 amendment step above before the re-verdict.
+require the 13.5 amendment step above before the re-verdict. **13.5
+landed the three clauses** — the re-verdict on the twice-amended §9
+remains the architect's; R0.5 stays UNRATIFIED.
 
 Order rationale: the phase exists to unblock the R0.5 HOLD; part 1
 (kernel-internal lifecycle) precedes part 2 (delegation semantics)

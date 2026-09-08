@@ -73,11 +73,14 @@
 //!   is dead weight — it neither pins nor delays reclamation.
 //! - **In-flight drain.** A delegate thread mid-`Vcpu::run()` is live CPU
 //!   state, not a slot: revocation kills re-entry (the §9.4 entry
-//!   contract revalidates the CDT node), the in-flight cycle returns on
-//!   the guest's next exit, and the delegating teardown's park-gate
-//!   refusal succeeds on retry. A `Vm` is therefore never freed while
-//!   one of its vCPUs is `Entered`, regardless of which CSpace the
-//!   runner's cap came from.
+//!   contract revalidates the CDT node), the in-flight cycle is
+//!   guaranteed to return on the guest's next exit — the runner is
+//!   undeletable for the whole in-flight span (its TCB's `active_vcpu`
+//!   trips the §9.4 delete-refusal whether the thread is on-CPU or
+//!   preempted to `Ready`; R-13-1) — and the delegating teardown's
+//!   park-gate refusal succeeds on retry. A `Vm` is therefore never
+//!   freed while one of its vCPUs is `Entered`, regardless of which
+//!   CSpace the runner's cap came from.
 //! - **ADR-0001 consistency.** The lifecycle is tracked by `object_ref`
 //!   and CDT node, never by CPtr — a CPtr is a slot address, not an
 //!   object identity (ADR-0001). Persistent internal references
