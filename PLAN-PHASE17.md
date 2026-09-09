@@ -1,6 +1,6 @@
 # PLAN-PHASE17.md — Track A prerequisites: `IommuAssignmentPolicy`, `DeviceBroker` wiring, stable BDF identity
 
-**Status:** DRAFT for execution (architect-authored, 2026-09-09).
+**Status:** COMPLETE (2026-09-09).
 **Predecessor:** Phase 16 (R0.6 design **RATIFIED-AMENDED**, verdict
 commit `770d2fe`, clause A-16-5 included). **Governing documents:**
 `docs/ring0/R0_6_IOMMU_DESIGN.md` §6 (the ratified Track-A precondition
