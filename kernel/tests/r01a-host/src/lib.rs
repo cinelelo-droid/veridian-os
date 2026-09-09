@@ -381,6 +381,7 @@ pub mod sched {
             pub state: ThreadState,
             pub vspace_root: crate::mm::address::PhysAddr,
             pub dying: bool,
+            pub active_vcpu: core::sync::atomic::AtomicU64,
             pub generation: u64,
         }
 
@@ -394,6 +395,7 @@ pub mod sched {
                     state: ThreadState::Ready,
                     vspace_root: crate::mm::address::PhysAddr::ZERO,
                     dying: false,
+                    active_vcpu: core::sync::atomic::AtomicU64::new(0),
                     generation: 0,
                 }
             }
@@ -406,12 +408,55 @@ pub mod sched {
         pub static THREADS: [Mutex<Option<ThreadEntry>>; MAX_THREADS] =
             [const { Mutex::new(None) }; MAX_THREADS];
 
+        /// Host-test seam: the "running" thread index.  Production uses
+        /// per-CPU queues and `mm::tlb::current_cpu_index()`; the host
+        /// harness sets this directly to avoid the TLB/CPU-local facade.
+        pub static CURRENT_THREAD_IDX: Mutex<Option<usize>> = Mutex::new(None);
+
         pub fn with_tcb_mut<F, R>(thread_idx: usize, f: F) -> Option<R>
         where
             F: FnOnce(&mut TestTcb) -> R,
         {
             let mut entry = THREADS.get(thread_idx)?.lock();
             Some(f(&mut entry.as_mut()?.tcb))
+        }
+
+        /// §9.4/A3: mark the current runner as entering a vCPU run and hand
+        /// back an `ActiveVcpuGuard` that clears the marker when the run
+        /// returns.  The initial write is performed under the runner's own
+        /// `THREADS` lock so `delete_thread` cannot observe a stale zero.
+        pub fn enter_vcpu_run(thread_idx: usize) -> Option<crate::vm::ActiveVcpuGuard> {
+            let mut thread = THREADS.get(thread_idx)?.lock();
+            let entry = thread.as_mut()?;
+            let cell = unsafe { &*(&entry.tcb.active_vcpu as *const _) };
+            Some(crate::vm::ActiveVcpuGuard::new(
+                cell,
+                crate::vm::VM_ACTIVE_VCPU_ENTERING,
+            ))
+        }
+
+        /// Production mirror: return the thread index the harness has set as
+        /// the current runner.
+        pub fn current_thread_idx() -> Option<usize> {
+            *CURRENT_THREAD_IDX.lock()
+        }
+
+        /// §9.4/A3: refuse deletion while the thread is running a vCPU.  On
+        /// refusal, undo the transient `dying = true` state.
+        pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
+            let mut entry = THREADS
+                .get(thread_idx)
+                .ok_or("invalid thread index")?
+                .lock();
+            let entry = entry.as_mut().ok_or("empty thread slot")?;
+            if entry.tcb.active_vcpu.load(core::sync::atomic::Ordering::Acquire) != 0 {
+                return Err("thread is running a vCPU");
+            }
+            entry.tcb.dying = true;
+            // In the real kernel there are IPC queue purges and other checks
+            // here.  The host harness simply refuses for active_vcpu.
+            entry.tcb.dying = false;
+            Ok(())
         }
     }
 }
@@ -5500,6 +5545,10 @@ pub mod r05_vm_a1;
 // Phase 14 / R0.5 A2: host tests for guest-memory mapping, interrupt
 // injection, MSR / I/O intercept configuration, and typed errors.
 pub mod r05_vm_a2;
+
+// Phase 14 / R0.5 A3: host tests for vCPU run/pause, runner tracking,
+// active_vcpu lifecycle, and ModelOnly exit decoding.
+pub mod r05_vm_a3;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

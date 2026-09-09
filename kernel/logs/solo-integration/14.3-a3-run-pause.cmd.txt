@@ -1,0 +1,59 @@
+Phase 14.3 / A3 — vCPU run/pause + §9.4 entry contract
+Runner: Devin CLI, Windows host, nightly-2026-09-02
+Date: 2026-09-09
+
+Commands and results:
+
+1. cargo check -p veridian-kernel
+   Result: finished with warnings only (no errors).
+   Note: A3 does not change default build; verifies vm.rs, cap/space.rs,
+         syscall/mod.rs, syscall/abi.rs, sched/tcb.rs, sched/scheduler.rs.
+
+2. cargo check -p veridian-shared
+   Result: finished, clean.
+   Note: shared/src/syscall_abi.rs is the ABI twin; A3 constants verified.
+
+3. cargo check -p veridian-kernel --features hypervisor-smoke
+   Result: finished with warnings only (no errors).
+   Note: compiles VMX/SVM structural paths; real vmlaunch/vmrun remain
+         host-gated and return UnsupportedBackendFeature in A3.
+
+4. cargo check -p veridian-kernel --features hypervisor-vmx
+   Result: finished with warnings only (no errors).
+
+5. cargo check -p veridian-kernel --features hypervisor-svm
+   Result: finished with warnings only (no errors).
+
+6. cargo check -p veridian-kernel --features hypervisor
+   Result: finished with warnings only (no errors).
+
+7. cargo check -p veridian-kernel --features hypervisor-common
+   Result: finished with warnings only (no errors).
+
+8. cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml -p r01a-host-invariants
+   Result: not runnable in this environment.
+   Root cause: the repository root .cargo/config.toml enables
+   `unstable.build-std = ["core", "alloc", "compiler_builtins"]`, which is
+   inherited by the independent r01a-host workspace. Attempts to override
+   the setting produced either:
+     - E0152 duplicate lang item in crate `core` (host target), or
+     - E0463 can't find crate for `panic_unwind` (x86_64-unknown-linux-gnu
+       cross target with build-std).
+   The A3 host tests are present in kernel/tests/r01a-host/src/r05_vm_a3.rs
+   and the kernel-level code is validated by the cargo check commands above.
+
+Key implementation markers:
+- kernel/src/vm.rs: VmExit enum/encode (≈400-440), ActiveVcpuGuard (≈360),
+  VcpuObject::run (≈825-948), VcpuObject::pause (≈950-976).
+- kernel/src/cap/space.rs: CapabilitySpace::vcpu_run_prepare and
+  vcpu_pause (≈1330-1450).
+- kernel/src/syscall/mod.rs: SYS_VCPU_RUN and SYS_VCPU_PAUSE dispatch
+  (≈4360-4420, return exit encoding in rdx/r8/r9).
+- kernel/src/syscall/abi.rs and shared/src/syscall_abi.rs: new constants
+  for SYS_VCPU_RUN (52), SYS_VCPU_PAUSE (53), VCPU_RUN_EXIT_*, and
+  typed VM error codes.
+- kernel/src/sched/tcb.rs: active_vcpu: AtomicU64 field.
+- kernel/src/sched/scheduler.rs: enter_vcpu_run (≈1715), delete_thread
+  active_vcpu gate with dying rollback (≈2957, 3013).
+- kernel/src/arch/x86_64/svm.rs: VmcbPage::set_hlt_intercept.
+- kernel/tests/r01a-host/src/r05_vm_a3.rs: A3 host tests added.

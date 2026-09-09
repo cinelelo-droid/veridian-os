@@ -1105,6 +1105,17 @@ impl VmcbPage {
         self.write_u32(0x64, vector)
     }
 
+    /// §9.4 `Vcpu::pause` — arm or disarm the HLT intercept.
+    pub(crate) fn set_hlt_intercept(&mut self, enable: bool) -> Result<(), SvmError> {
+        let mut misc1 = self.read_u64(VMCB_CONTROL_INTERCEPT_MISC1)?;
+        if enable {
+            misc1 |= SVM_INTERCEPT_HLT;
+        } else {
+            misc1 &= !SVM_INTERCEPT_HLT;
+        }
+        self.write_u64(VMCB_CONTROL_INTERCEPT_MISC1, misc1)
+    }
+
     pub fn set_nested_paging(&mut self, enabled: bool, ncr3: u64) -> Result<(), SvmError> {
         self.write_u64(VMCB_CONTROL_NP_ENABLE, enabled as u64)?;
         self.write_u64(VMCB_CONTROL_N_CR3, ncr3)

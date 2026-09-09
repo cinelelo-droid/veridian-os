@@ -1708,6 +1708,22 @@ where
     Some(f(&mut entry.tcb))
 }
 
+/// §9.4/A3: mark the current runner as entering a vCPU run and hand back
+/// an `ActiveVcpuGuard` that clears the marker when the run returns.  The
+/// initial write is performed under the runner's own `THREADS` lock so
+/// `delete_thread` cannot observe a stale zero and free the slot.
+pub fn enter_vcpu_run(thread_idx: usize) -> Option<crate::vm::ActiveVcpuGuard> {
+    let mut thread = THREADS.get(thread_idx)?.lock();
+    let entry = thread.as_mut()?;
+    // SAFETY: TCBs live in the static `THREADS` array and the slot is not
+    // reused while `active_vcpu` is non-zero (`delete_thread` gate).
+    let cell = unsafe { &*(&entry.tcb.active_vcpu as *const _) };
+    Some(crate::vm::ActiveVcpuGuard::new(
+        cell,
+        crate::vm::VM_ACTIVE_VCPU_ENTERING,
+    ))
+}
+
 /// Retrieve thread index by TID.
 ///
 /// Placeholder/reserved slots (tid == Tcb::PLACEHOLDER_TID) are never
@@ -2935,6 +2951,12 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         if entry.tcb.switch_out_pending.is_some() {
             return Err("thread is mid switch-out (register save pending)");
         }
+        // §9.4/A3 preflight: a runner holding (or about to take) a vCPU
+        // latch must not be poisoned with a dying mark.  Authoritative
+        // re-check under both scheduler locks follows below.
+        if entry.tcb.active_vcpu.load(Ordering::Acquire) != 0 {
+            return Err("thread is inside a vCPU run");
+        }
     }
 
     // T2: mark the TCB as dying before any queue access. Once this bit is
@@ -2983,6 +3005,16 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             drop(thread);
             drop(q);
             return Err("thread owns a core switch slot (current or mid switch-out)");
+        }
+
+        // §9.4/A3 authoritative gate: the thread has entered (or is in the
+        // process of entering) a vCPU run.  Undo the T2 dying mark and refuse
+        // so the runner can return and clear `active_vcpu` itself.
+        if entry.tcb.active_vcpu.load(Ordering::Acquire) != 0 {
+            entry.tcb.dying = false;
+            drop(thread);
+            drop(q);
+            return Err("thread is inside a vCPU run (authoritative gate)");
         }
 
         match entry.tcb.state {

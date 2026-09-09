@@ -177,7 +177,32 @@ from bypassing the ordered pass.
       evidence; real VMX/SVM backend intercept indexing is host-gated
       and recorded as unimplemented-in-A2.
       Evidence: kernel/logs/solo-integration/14.2-a2-gmem-control-plane.cmd.txt
-14.3  A3  run/pause + §9.4 entry contract
+14.3  A3  DONE — `Vcpu::run`/`Vcpu::pause` + §9.4 entry contract.
+      `SYS_VCPU_RUN=52`/`SYS_VCPU_PAUSE=53`; entry sequence verbatim:
+      CDT revalidation (`CDT::is_valid`), runner `active_vcpu` set under
+      the runner's own `THREADS` lock via `enter_vcpu_run` (Release store),
+      `CAP_SPACE` dropped before vCPU latch, `!dying && Parked` gate,
+      `Entered{cpu,runner}` with current thread index (never CPtr), OR of
+      the `Vm`'s run-CPU mask, `last_cpu` recorded, `ever_entered` set.
+      `VmExit` unified taxonomy with `encode()` into `(rdx,r8,r9)` using
+      the shared ABI constants; ModelOnly returns `Halt` and consumes a
+      staged `Pause`; VMX/SVM entry is host-gated and returns
+      `UnsupportedBackendFeature` with explicit text.  `Vcpu::pause` is
+      cooperative: `pause_pending` is set and consumed on the next
+      interceptable/model run; SVM toggles HLT intercept via
+      `VmcbPage::set_hlt_intercept`, VMX/Model stage for a future backend
+      hook.  `delete_thread` refuses with `dying` rollback while
+      `active_vcpu` is non-zero (pre-authoritative and authoritative
+      gates).  A3 host tests added in `r05_vm_a3.rs` covering
+      active-vCPU lifecycle, refused entries, `VmExit` encoding, pause
+      success/rights, `delete_thread` refusal, CPU mask and `last_cpu`.
+      Gates: kernel `cargo check` 0 errors on default, hypervisor,
+      hypervisor-common, hypervisor-vmx, hypervisor-svm, hypervisor-smoke;
+      shared check clean.  r01a-host tests are provided and were not
+      runnable in this Windows + root `build-std` environment
+      (`E0152`/`E0463` build-std/std duplicate or missing `panic_unwind`
+      for cross target); the code is checked by the kernel build.
+      Evidence: kernel/logs/solo-integration/14.3-a3-run-pause.cmd.txt
 14.4  A4  §9 teardown machinery
 14.5  B1  VMM consumer skeleton
 14.6  D1  closure

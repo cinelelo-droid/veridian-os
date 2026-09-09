@@ -4353,6 +4353,75 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        crate::syscall::abi::SYS_VCPU_RUN => {
+            // §9.4: resolve, validate, enter the run latch, run, decode the
+            // exit, and return it in RDX/R8/R9.  The runner is the current
+            // scheduler thread, not a CPtr.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let runner = match crate::sched::scheduler::current_thread_idx() {
+                Some(idx) => idx,
+                None => {
+                    crate::serial_println!("[VM] SYS_VCPU_RUN: no current thread");
+                    return u64::MAX;
+                }
+            };
+            let cpu = crate::mm::tlb::current_cpu_index() as u8;
+
+            // Mark the runner as entering a vCPU run *before* `CAP_SPACE`.
+            let mut active = match crate::sched::scheduler::enter_vcpu_run(runner) {
+                Some(guard) => guard,
+                None => {
+                    crate::serial_println!("[VM] SYS_VCPU_RUN: runner TCB not found");
+                    return u64::MAX;
+                }
+            };
+
+            let ctx = {
+                let mut space = crate::cap::space::CAP_SPACE.lock();
+                match space.vcpu_run_prepare(caller_root, frame.rdi, &mut active) {
+                    Ok(ctx) => ctx,
+                    Err(err) => {
+                        crate::serial_println!("[VM] SYS_VCPU_RUN: {}", err.as_str());
+                        return err.as_return_code();
+                    }
+                }
+            };
+            // `CAP_SPACE` is dropped: `VcpuObject::run` takes the vCPU latch.
+            match unsafe { crate::vm::VcpuObject::run(ctx.vcpu, ctx.vm, ctx.gmem, cpu, runner) } {
+                Ok(exit) => {
+                    let (rdx, r8, r9) = exit.encode();
+                    frame.rdx = rdx;
+                    frame.r8 = r8;
+                    frame.r9 = r9;
+                    0
+                }
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_VCPU_RUN: {}", err.as_str());
+                    err.as_return_code()
+                }
+            }
+            // `active` drops here and clears the runner marker.
+        }
+        crate::syscall::abi::SYS_VCPU_PAUSE => {
+            // §9.4: set the vCPU's pause marker and (SVM) HLT intercept.
+            // Requires `WRITE` on the `Vcpu` cap.  Cooperative: if the guest
+            // never reaches an interceptable point, pause is deferred.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.vcpu_pause(caller_root, frame.rdi) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_VCPU_PAUSE: {}", err.as_str());
+                    err.as_return_code()
+                }
+            }
+        }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
             u64::MAX // -1

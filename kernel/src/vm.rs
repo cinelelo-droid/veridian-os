@@ -175,6 +175,12 @@ pub enum VmmError {
     InvalidMapping(&'static str),
     /// A backend translation row is not yet implementable in this step.
     UnsupportedBackendFeature(&'static str),
+    /// The vCPU is being torn down (dying latch is set) and refuses run.
+    VcpuDying,
+    /// The vCPU is not `Parked` and cannot be entered.  Fail-closed: the
+    /// runner does not inspect scheduler state for single-entry exclusion;
+    /// the latch itself is the authority.
+    VcpuNotParked,
 }
 
 impl VmmError {
@@ -204,7 +210,9 @@ impl VmmError {
             | Self::InvalidPort
             | Self::InvalidMsr
             | Self::InvalidVector
-            | Self::InvalidMapping(_) => syscall::SYS_ERR_VM_INVALID,
+            | Self::InvalidMapping(_)
+            | Self::VcpuDying
+            | Self::VcpuNotParked => syscall::SYS_ERR_VM_INVALID,
         }
     }
 
@@ -235,6 +243,8 @@ impl VmmError {
             Self::InvalidVector => "invalid interrupt vector",
             Self::InvalidMapping(s) => s,
             Self::UnsupportedBackendFeature(s) => s,
+            Self::VcpuDying => "vcpu is dying",
+            Self::VcpuNotParked => "vcpu is not parked",
         }
     }
 }
@@ -338,6 +348,122 @@ pub enum GmemBackendState {
     Svm { npt: crate::arch::x86_64::svm::Npt },
 }
 
+/// §9.4/A3 sentinel written by the runner while it is resolving the `Vcpu`
+/// capability and entering the run latch.  It is distinct from any valid
+/// object id (those start at 1 and the registry is bounded).
+pub const VM_ACTIVE_VCPU_ENTERING: u64 = u64::MAX;
+
+/// §9.4/A3 guard for the runner's `active_vcpu` cell: sets a value on
+/// construction and clears it to 0 on drop.  The cell itself is a
+/// `&'static AtomicU64` obtained from the runner's TCB under its own
+/// `THREADS` lock, so `delete_thread` cannot free the slot while the marker
+/// is visible.
+pub struct ActiveVcpuGuard(&'static AtomicU64);
+
+impl ActiveVcpuGuard {
+    pub fn new(cell: &'static AtomicU64, value: u64) -> Self {
+        cell.store(value, Ordering::Release);
+        Self(cell)
+    }
+    pub fn set(&self, value: u64) {
+        self.0.store(value, Ordering::Release);
+    }
+    pub fn get(&self) -> u64 {
+        self.0.load(Ordering::Acquire)
+    }
+}
+
+impl Drop for ActiveVcpuGuard {
+    fn drop(&mut self) {
+        self.0.store(0, Ordering::Release);
+    }
+}
+
+/// §3/§9.4 unified `VmExit` taxonomy.  The encoding is delivered to ring 3
+/// in `RDX` (kind), `R8` (payload 0) and `R9` (payload 1) while `RAX` is 0.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)] // all variants are consumed by the decode model
+pub enum VmExit {
+    Halt,
+    Io { port: u16, size: u8, write: bool, value: u64 },
+    Msr { index: u32, write: bool, value: u64 },
+    Cpuid { leaf: u32, subleaf: u32 },
+    Exception { vector: u8, error_code: Option<u64> },
+    EptViolation { gpa: u64, gva: Option<u64>, access: MemAccess },
+    Npf { gpa: u64, access: MemAccess },
+    Shutdown,
+    InvalidInstruction,
+    ExternalInterrupt { vector: u8 },
+    Timer,
+    NestedPagingFailure,
+    Debug,
+    Pause,
+    Unknown { raw: u64 },
+}
+
+/// Guest-memory access kind for `EptViolation`/`Npf` exits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[allow(dead_code)]
+pub enum MemAccess {
+    Read = 0,
+    Write = 1,
+    Exec = 2,
+    ReadWrite = 3,
+}
+
+impl VmExit {
+    /// Encode this exit into the §9.4 `SYS_VCPU_RUN` return-register layout.
+    pub fn encode(self) -> (u64, u64, u64) {
+        use crate::syscall as a;
+        match self {
+            VmExit::Halt => (a::VCPU_RUN_EXIT_HALT, 0, 0),
+            VmExit::Pause => (a::VCPU_RUN_EXIT_PAUSE, 0, 0),
+            VmExit::Io { port, size, write, value } => {
+                let p0 = (port as u64)
+                    | ((size as u64) << 16)
+                    | ((write as u64) << 24);
+                (a::VCPU_RUN_EXIT_IO, p0, value)
+            }
+            VmExit::Msr { index, write, value } => {
+                let p0 = (index as u64) | ((write as u64) << 32);
+                (a::VCPU_RUN_EXIT_MSR, p0, value)
+            }
+            VmExit::Cpuid { leaf, subleaf } => {
+                (a::VCPU_RUN_EXIT_CPUID, (subleaf as u64) << 32 | (leaf as u64), 0)
+            }
+            VmExit::Exception { vector, error_code } => {
+                let p0 = (vector as u64) | (error_code.unwrap_or(u64::MAX) << 8);
+                (a::VCPU_RUN_EXIT_EXCEPTION, p0, 0)
+            }
+            VmExit::EptViolation { gpa, gva, access } => {
+                let p1 = gva.unwrap_or(0) | ((access as u64) << 60);
+                (a::VCPU_RUN_EXIT_EPT_VIOLATION, gpa, p1)
+            }
+            VmExit::Npf { gpa, access } => {
+                (a::VCPU_RUN_EXIT_NPF, gpa, access as u64)
+            }
+            VmExit::Shutdown => (a::VCPU_RUN_EXIT_SHUTDOWN, 0, 0),
+            VmExit::InvalidInstruction => (a::VCPU_RUN_EXIT_INVALID_INSTRUCTION, 0, 0),
+            VmExit::ExternalInterrupt { vector } => {
+                (a::VCPU_RUN_EXIT_EXTERNAL_INTERRUPT, vector as u64, 0)
+            }
+            VmExit::Timer => (a::VCPU_RUN_EXIT_TIMER, 0, 0),
+            VmExit::NestedPagingFailure => (a::VCPU_RUN_EXIT_NESTED_PAGING_FAILURE, 0, 0),
+            VmExit::Debug => (a::VCPU_RUN_EXIT_DEBUG, 0, 0),
+            VmExit::Unknown { raw } => (a::VCPU_RUN_EXIT_UNKNOWN, raw, 0),
+        }
+    }
+}
+
+/// Stable bag of object pointers handed from `CapabilitySpace` to the §9.4
+/// run path after `CAP_SPACE` has been dropped.
+#[derive(Debug, Clone, Copy)]
+pub struct VcpuRunContext {
+    pub vcpu: *mut VcpuObject,
+    pub vm: *mut VmObject,
+    pub gmem: *mut GuestMemoryObject,
+}
+
 /// §1.1 `Vm` — one per VMM component instance.
 #[allow(dead_code)] // several fields are consumed by A2–A4 paths
 pub struct VmObject {
@@ -386,6 +512,10 @@ pub struct VcpuObject {
     pub staged_io_intercepts: heapless::Vec<(u16, u8), MAX_IO_INTERCEPTS>,
     /// §2.4 staged interrupt vector for VMX (applied at vmlaunch in 14.3).
     pub staged_inject: Option<u8>,
+    /// §9.4 pause marker: set by `Vcpu::pause`; consumed by the next `run`.
+    /// For VMX/SVM this also stages an HLT/MTF intercept to be applied at
+    /// the vCPU entry (real hardware execution is host-gated in A3).
+    pub pause_pending: bool,
     /// Backend payload (feature-gated; `ModelOnly` only in host tests).
     pub backend_state: VcpuBackendState,
 }
@@ -690,6 +820,159 @@ impl VcpuObject {
             core::mem::take(&mut self.staged_msr_intercepts),
             core::mem::take(&mut self.staged_io_intercepts),
         )
+    }
+
+    /// §9.4 `Vcpu::run` — exact entry sequence and run/pause state machine.
+    ///
+    /// # Safety
+    /// `vcpu`, `vm`, and `gmem` must point to pinned, live objects.  The
+    /// caller must be the only thread attempting to run this vCPU (the
+    /// runner's `active_vcpu` marker and the vCPU object latch enforce this).
+    /// `CAP_SPACE` must be released before this call (it is not held here).
+    pub unsafe fn run(
+        vcpu: *mut VcpuObject,
+        vm: *mut VmObject,
+        _gmem: *mut GuestMemoryObject,
+        cpu: u8,
+        runner: usize,
+    ) -> Result<VmExit, VmmError> {
+        // Lock the vCPU object latch.  We use a raw pointer to the `Mutex`
+        // so that, while the guard lives, we can still touch other disjoint
+        // fields of the object through their own raw pointers.
+        let latch_ptr = unsafe { &(*vcpu).latch };
+        let mut latch = latch_ptr.lock();
+
+        let result = (|| -> Result<VmExit, VmmError> {
+            // Refuse a dying vCPU; the teardown path (14.4) owns the latch
+            // and will drain live runs before freeing the object.
+            if latch.dying {
+                return Err(VmmError::VcpuDying);
+            }
+            // §9.4: only a `Parked` vCPU may be entered; never inspect
+            // scheduler state for single-entry exclusion.
+            if !matches!(latch.run_state, VcpuRunState::Parked) {
+                return Err(VmmError::VcpuNotParked);
+            }
+
+            // Latch to `Entered` for the whole in-flight span, including the
+            // refused-entry cases that follow.
+            latch.run_state = VcpuRunState::Entered { cpu, runner };
+
+            // Record currency on the `Vm` and `Vcpu`.
+            unsafe {
+                (*vcpu).last_cpu = Some(cpu);
+                (*vcpu).ever_entered = true;
+                record_run_cpu(&*vm, cpu);
+            }
+
+            // Branch on the actual backend.
+            match unsafe { &mut (*vcpu).backend_state } {
+                VcpuBackendState::ModelOnly => {
+                    // ModelOnly: `pause` is consumed immediately; a real guest
+                    // would stop at the next interceptable point, but the
+                    // model treats run entry itself as the interceptable point.
+                    if unsafe { (*vcpu).pause_pending } {
+                        unsafe { (*vcpu).pause_pending = false; }
+                        return Ok(VmExit::Pause);
+                    }
+
+                    // Consume the staged controls.  We use raw-pointer
+                    // read/write so we don't have to create a `&mut VcpuObject`
+                    // while the latch guard is active.
+                    let staged_inject = unsafe {
+                        core::ptr::read(core::ptr::addr_of_mut!((*vcpu).staged_inject))
+                    };
+                    unsafe {
+                        core::ptr::write(core::ptr::addr_of_mut!((*vcpu).staged_inject), None);
+                    }
+
+                    let staged_msr = unsafe {
+                        core::ptr::read(core::ptr::addr_of_mut!((*vcpu).staged_msr_intercepts))
+                    };
+                    unsafe {
+                        core::ptr::write(
+                            core::ptr::addr_of_mut!((*vcpu).staged_msr_intercepts),
+                            heapless::Vec::new(),
+                        );
+                    }
+
+                    let staged_io = unsafe {
+                        core::ptr::read(core::ptr::addr_of_mut!((*vcpu).staged_io_intercepts))
+                    };
+                    unsafe {
+                        core::ptr::write(
+                            core::ptr::addr_of_mut!((*vcpu).staged_io_intercepts),
+                            heapless::Vec::new(),
+                        );
+                    }
+
+                    // Also consume the VM-level pending interrupt.
+                    let pending_vector = unsafe {
+                        core::ptr::read(core::ptr::addr_of_mut!((*vm).irq_injection.pending_vector))
+                    };
+                    unsafe {
+                        core::ptr::write(
+                            core::ptr::addr_of_mut!((*vm).irq_injection.pending_vector),
+                            None,
+                        );
+                    }
+
+                    // The model run exits immediately as `Halt`.
+                    let _ = (staged_inject, staged_msr, staged_io, pending_vector);
+                    Ok(VmExit::Halt)
+                }
+                #[cfg(feature = "hypervisor-vmx")]
+                VcpuBackendState::Vmx { .. } => {
+                    // Staged controls remain staged; real vmlaunch is
+                    // host-gated in A3 (no actual guest executed).
+                    Err(VmmError::UnsupportedBackendFeature(
+                        "VMX vmlaunch is host-gated in A3",
+                    ))
+                }
+                #[cfg(feature = "hypervisor-svm")]
+                VcpuBackendState::Svm { .. } => {
+                    // SVM VMCB was already written by the A2 control-plane
+                    // ops; real vmrun is host-gated in A3.
+                    Err(VmmError::UnsupportedBackendFeature(
+                        "SVM vmrun is host-gated in A3",
+                    ))
+                }
+                #[allow(unreachable_patterns)]
+                _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
+            }
+        })();
+
+        // §9.4: the vCPU is returned to `Parked` on every return path.
+        latch.run_state = VcpuRunState::Parked;
+        result
+    }
+
+    /// §9.4 `Vcpu::pause` — set the vCPU's pause marker.  For SVM this
+    /// additionally sets the HLT intercept in the VMCB; for VMX/ModelOnly
+    /// the pause is staged for the next `run` entry (real VMCS `vmwrite`
+    /// requires a loaded session and is host-gated in A3).
+    ///
+    /// # Safety
+    /// The caller must hold the vCPU object latch.
+    pub unsafe fn pause(vcpu: *mut VcpuObject) -> Result<(), VmmError> {
+        unsafe { (*vcpu).pause_pending = true; }
+
+        match unsafe { &mut (*vcpu).backend_state } {
+            VcpuBackendState::ModelOnly => Ok(()),
+            #[cfg(feature = "hypervisor-svm")]
+            VcpuBackendState::Svm { vmcb, .. } => {
+                vmcb.set_hlt_intercept(true)
+                    .map_err(|_| VmmError::InvalidArgument("vmcb pause intercept"))
+            }
+            #[cfg(feature = "hypervisor-vmx")]
+            VcpuBackendState::Vmx { .. } => {
+                // VMX: pause is staged via `pause_pending`; the VMCS guest
+                // activity state / MTF injection is applied at vmlaunch.
+                Ok(())
+            }
+            #[allow(unreachable_patterns)]
+            _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
+        }
     }
 }
 

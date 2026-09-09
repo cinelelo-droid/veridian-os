@@ -239,6 +239,25 @@ pub const IO_INTERCEPT_SIZE_1: u64 = 1;
 pub const IO_INTERCEPT_SIZE_2: u64 = 2;
 pub const IO_INTERCEPT_SIZE_4: u64 = 4;
 
+// ── R0.5 `SYS_VCPU_RUN` exit encoding (Phase 14.3/A3) ────────────────
+// On success `RAX=0` and the VmExit is delivered in RDX/R8/R9:
+//   RDX = kind, R8 = payload0, R9 = payload1.
+pub const VCPU_RUN_EXIT_HALT: u64 = 1;
+pub const VCPU_RUN_EXIT_PAUSE: u64 = 2;
+pub const VCPU_RUN_EXIT_IO: u64 = 3;
+pub const VCPU_RUN_EXIT_MSR: u64 = 4;
+pub const VCPU_RUN_EXIT_CPUID: u64 = 5;
+pub const VCPU_RUN_EXIT_EXCEPTION: u64 = 6;
+pub const VCPU_RUN_EXIT_EPT_VIOLATION: u64 = 7;
+pub const VCPU_RUN_EXIT_NPF: u64 = 8;
+pub const VCPU_RUN_EXIT_SHUTDOWN: u64 = 9;
+pub const VCPU_RUN_EXIT_INVALID_INSTRUCTION: u64 = 10;
+pub const VCPU_RUN_EXIT_EXTERNAL_INTERRUPT: u64 = 11;
+pub const VCPU_RUN_EXIT_TIMER: u64 = 12;
+pub const VCPU_RUN_EXIT_NESTED_PAGING_FAILURE: u64 = 13;
+pub const VCPU_RUN_EXIT_DEBUG: u64 = 14;
+pub const VCPU_RUN_EXIT_UNKNOWN: u64 = 15;
+
 // ── Fault Reply Actions ────────────────────────────────────────────
 
 /// Transition a faulted thread back to `Inactive` (for explicit reconfigure/start).

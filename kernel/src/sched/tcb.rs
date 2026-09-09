@@ -326,6 +326,10 @@ pub struct Tcb {
     pub pending_migration_target: Option<u8>,
     /// The CPU core this thread is currently actively running on (Some), or None if it is idle/blocked.
     pub active_on_cpu: Option<u8>,
+    /// §9.4 runner marker: 0 = not inside a vCPU run; non-zero = inside a
+    /// run (sentinel or the vCPU object id).  Written only by the runner
+    /// itself using Release/Acquire or the runner's own THREADS lock.
+    pub active_vcpu: core::sync::atomic::AtomicU64,
 
     /// FPU/SIMD saved state.
     pub fpu_state: FpuState,
@@ -438,6 +442,7 @@ impl Tcb {
             generation: 0,
             pending_migration_target: None,
             active_on_cpu: None,
+            active_vcpu: core::sync::atomic::AtomicU64::new(0),
             fpu_state: FpuState::new(),
             fpu_init: false,
             affinity_mask: u64::MAX, // Allow running on any CPU by default

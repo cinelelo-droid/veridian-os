@@ -1176,6 +1176,7 @@ impl CapabilitySpace {
             staged_msr_intercepts: heapless::Vec::new(),
             staged_io_intercepts: heapless::Vec::new(),
             staged_inject: None,
+            pause_pending: false,
             backend_state,
         })?;
 
@@ -1375,6 +1376,74 @@ impl CapabilitySpace {
 
         let vm = self.vm_object_mut(vm_cap.object_ref).ok_or(VmmError::VmNotFound)?;
         vm.set_io_intercept(port, flags)
+    }
+
+    /// §9.4 `SYS_VCPU_RUN` — resolve the `Vcpu` cap and return stable
+    /// object pointers.  `CAP_SPACE` remains held by the caller; the caller
+    /// must drop it before invoking `VcpuObject::run`.
+    pub(crate) fn vcpu_run_prepare(
+        &mut self,
+        root_cnode_id: u64,
+        vcpu_cptr: u64,
+        active: &mut vm::ActiveVcpuGuard,
+    ) -> Result<vm::VcpuRunContext, VmmError> {
+        let vcpu_cap = self
+            .lookup_slot_cap(root_cnode_id, vcpu_cptr)
+            .ok_or(VmmError::VcpuNotFound)?;
+        if vcpu_cap.cap_type != CapType::Vcpu || !vcpu_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace("vcpu cap missing WRITE"));
+        }
+        Self::require_valid_cdt(&vcpu_cap)?;
+
+        let vcpu_id = vcpu_cap.object_ref;
+        let vcpu = self
+            .vcpu_object(vcpu_id)
+            .ok_or(VmmError::VcpuNotFound)?;
+        let vm_id = vcpu.vm_id;
+        let vm = self.vm_object(vm_id).ok_or(VmmError::VmNotFound)?;
+        let gmem = self
+            .gmem_object(vm.gmem_id)
+            .ok_or(VmmError::GmemNotFound)?;
+
+        // Update the runner marker from the "entering" sentinel to the real
+        // vCPU object id.  `delete_thread` refuses while this marker is set.
+        active.set(vcpu_id);
+
+        Ok(vm::VcpuRunContext {
+            vcpu: vcpu as *const _ as *mut _,
+            vm: vm as *const _ as *mut _,
+            gmem: gmem as *const _ as *mut _,
+        })
+    }
+
+    /// `SYS_VCPU_PAUSE` — §9.4: set the vCPU pause marker and, for SVM,
+    /// arm the HLT intercept.  Requires `WRITE` on the `Vcpu` cap.
+    pub(crate) fn vcpu_pause(
+        &mut self,
+        root_cnode_id: u64,
+        vcpu_cptr: u64,
+    ) -> Result<(), VmmError> {
+        let vcpu_cap = self
+            .lookup_slot_cap(root_cnode_id, vcpu_cptr)
+            .ok_or(VmmError::VcpuNotFound)?;
+        if vcpu_cap.cap_type != CapType::Vcpu || !vcpu_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace("vcpu cap missing WRITE"));
+        }
+        Self::require_valid_cdt(&vcpu_cap)?;
+
+        let vcpu = self
+            .vcpu_object_mut(vcpu_cap.object_ref)
+            .ok_or(VmmError::VcpuNotFound)?;
+        // Lock order: `CAP_SPACE` → vCPU latch.  Take the raw object pointer
+        // first, then lock the latch via that pointer so the vCPU object is
+        // not borrowed both ways at once.
+        let vcpu_ptr = vcpu as *mut VcpuObject;
+        let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };
+        let latch = unsafe { &*latch_ptr }.lock();
+        if latch.dying {
+            return Err(VmmError::VcpuDying);
+        }
+        unsafe { vm::VcpuObject::pause(vcpu_ptr) }
     }
 
     fn move_cap_between_slots(
