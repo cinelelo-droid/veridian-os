@@ -1,6 +1,6 @@
 # R0.6 IOMMU / DMA-domain design document
 
-> **Status:** UNRATIFIED — design draft for architect verdict.  
+> **Status:** RATIFIED-AMENDED — architect verdict 2026-09-09 (verdict commit on `hoplite/parion-f1e092d0`). Implementation, ABI number allocation, and hardware evidence remain downstream gates.  
 > **Predecessor:** `docs/ring0/R0_6_AMDV_I_AUDIT.md` (DQ-1..5 and F-15-x),  
 > `shared/src/r06_iommu_policy.rs` (UNRATIFIED vocabulary skeleton),  
 > `docs/ring0/R0_5_COMMON_VIRTUALIZATION_ABI.md` §9 (RATIFIED-AMENDED),  
@@ -14,7 +14,8 @@
 
 | Verdict | Date | Commit | Conditions / amendments |
 |---|---|---|---|
-| **UNRATIFIED — HOLD (narrowed)** | 2026-09-09 | _this commit_ | R-16-1..4 must land in a 16.5 amendment step before re-verdict. See "Verdict detail" below. |
+| UNRATIFIED — HOLD (narrowed) | 2026-09-09 | `4925764` | R-16-1..4 required in a 16.5 amendment step; see "Verdict detail" below. |
+| **RATIFIED-AMENDED** | 2026-09-09 | _this commit_ | 16.5 amendments R-16-1..4 verified landed; the verdict itself lands clause **A-16-5** (Quarantined teardown-eligibility gate). See "Re-verdict detail" below. |
 
 ### Verdict detail — 2026-09-09 (architect review of the 16.1–16.3 design)
 
@@ -93,6 +94,52 @@ Advisory (non-blocking, fold into the 16.5 pass):
 Re-verdict path: a **16.5 amendment step** lands R-16-1..4 (and the two
 advisories) into this document; the re-verdict on the amended design is
 the architect's. R0.6 remains UNRATIFIED.
+
+### Re-verdict detail — 2026-09-09 (second review, post-16.5)
+
+The 16.5 amendments landed correctly:
+
+- **R-16-1** — refuse-with-zero-mutation preflight; `Quiescing` is
+  transient, entered only by `quiesce`, exits only to `Quiesced` or
+  `Quarantined`. Verified §3.2.
+- **R-16-2** — `SYS_DMA_DOMAIN_DESTROY` removed; destruction is the
+  ratified `CNode::revoke` → CDT → §9 path; `SYS_DMA_DOMAIN_QUIESCE` is
+  the cooperative pre-verb. Verified §2.4/§2.6.
+- **R-16-3** — quiescence is kernel-enforced (DTE/context re-point →
+  domain-scoped flush → bounded poll); caller bus-master stop demoted to
+  cooperating precondition; `Quiescing` + fault → `Quarantined`
+  specified. Verified §3.2/§4.2.
+- **R-16-4** — A16-D-5 is perms-aware; `GRANT`-alone no longer authorizes
+  a mapping. Verified §2.5/§7.
+- Both advisories landed (creation bound §2.3; explicit device-quarantine
+  step §4.1/§4.5).
+
+One residual defect introduced by the amendment cycle is corrected by the
+verdict itself:
+
+- **A-16-5 — `Quarantined` teardown eligibility.** As amended, the §3.2
+  preflight accepts only `Quiesced`, and §4.2 gives `Quarantined` no
+  exit — so a quarantined domain could never be reclaimed and §4.7's
+  "revoke and recreate" recovery would be impossible. The clause: the
+  teardown preflight accepts `Quiesced`, **or** `Quarantined` *with
+  containment confirmed* — i.e., the domain records whether the device
+  re-point to the blocked table and the domain-scoped IOTLB flush
+  completed before quarantine was declared (true on the §4.5 fault path
+  when steps 2–3 succeed; true mid-`Quiescing` after step 1–2 succeed).
+  A `Quarantined` domain *without* confirmed containment may still have a
+  device referencing its second-level root — the object is kept as a
+  visible bounded leak and teardown refuses (the §9.6 / F-14-A rule), so
+  reclaim is never a UAF. `Quarantined` remains terminal for active use
+  either way. Landed in §3.2, §4.2, §4.7 by this verdict.
+
+With R-16-1..4 verified and A-16-5 applied, the design is ratified as the
+R0.6 contract baseline: **RATIFIED-AMENDED**. Downstream gates that this
+verdict does NOT unlock: implementation of the `DmaDomain` surface and
+per-device DTE programming (`F-15-2`), the Track-A deliverables
+(`IommuAssignmentPolicy`, `DeviceBroker` wiring, BDF identity), ABI
+number allocation for the §2.6 proposed syscalls, and real hardware
+evidence (`F-15-12`). Passthrough, device assignment, and
+`iommu-program-confirm` remain forbidden.
 
 ---
 
@@ -204,8 +251,8 @@ Created → Active → Quiescing → Quiesced → (revoked / freed)
                   \-> Quiescing -> Quarantined
 ```
 
-- **Quiescence** is the DMA-domain analogue of the vCPU park gate. Before a `DmaDomain` can be reclaimed, the domain must be in `Quiesced` state.
-- **Destroy preflight is refuse-with-zero-mutation.** The teardown pass (triggered by `CNode::revoke` on the last valid `DmaDomain` cap) checks the domain state under the domain object lock. If the state is not `Quiesced`, the pass returns `Err("DmaDomain not quiesced")` and leaves the object **unchanged** — it does not set `Quiescing`, it does not unmap, and it does not free. The caller must call `DmaDomain::quiesce` first and then retry the revocation (A16-D-7, R-16-1).
+- **Quiescence** is the DMA-domain analogue of the vCPU park gate. Before a `DmaDomain` can be reclaimed, the domain must be in `Quiesced` state — or in `Quarantined` **with containment confirmed** (see A-16-5 in §4.2).
+- **Destroy preflight is refuse-with-zero-mutation.** The teardown pass (triggered by `CNode::revoke` on the last valid `DmaDomain` cap) checks the domain state under the domain object lock. If the state is not `Quiesced` and not teardown-eligible `Quarantined` (containment confirmed per §4.2 / A-16-5), the pass returns `Err("DmaDomain not quiesced")` and leaves the object **unchanged** — it does not set `Quiescing`, it does not unmap, and it does not free. The caller must call `DmaDomain::quiesce` first and then retry the revocation (A16-D-7, R-16-1).
 - **`DmaDomain::quiesce` is kernel-enforced.** The kernel does not trust the caller's claim that the device has stopped issuing DMA. `quiesce` performs, in order, under the domain object lock (R-16-3):
   1. **Re-point each attached device DTE (AMD) or context entry (Intel) to the global blocked context.** This is the same detach mechanism as §6.6. After this step, further device DMA is either blocked at the root table or faults; it cannot install new translations.
   2. **Issue a domain-scoped IOTLB invalidation** (per-domain invalidation is the design requirement; see §5.2 for the global-flush fallback).
@@ -268,6 +315,7 @@ Created -> Active -> Quiescing -> Quiesced -> (revoked / freed)
 - `Quiescing → Quarantined` happens on any failure (fault raised during quiescence, IOTLB flush timeout, device context not accepted). It is an acceptable terminal that stops the quiesce attempt and prevents teardown deadlock (R-16-3).
 - `Active → Faulted → Quarantined` is the first-fault path: the domain moves to `Quarantined` once the fault is processed and the device context has been re-pointed to the blocked table.
 - `Quarantined` is **terminal for active use**. The owner may revoke the cap and create a new domain; there is no automatic return to `Active`.
+- **A-16-5 — `Quarantined` teardown eligibility.** The domain records whether *containment was confirmed*: every attached device's DTE/context was successfully re-pointed to the blocked table and the domain-scoped IOTLB flush completed before quarantine was declared (true on the §4.5 fault path when steps 2–3 succeed; true mid-`Quiescing` when §3.2 steps 1–2 already succeeded). The §3.2 teardown preflight accepts `Quiesced`, or `Quarantined` **with containment confirmed** — teardown then proceeds through §3.3, whose steps are idempotent-safe on an already-contained domain. A `Quarantined` domain *without* confirmed containment may still have a device referencing its second-level root: the object is kept as a visible bounded leak and teardown refuses — the R0.5 §9.6 / F-14-A rule, never a silent free.
 
 ### 4.3 Fault observation
 
@@ -301,7 +349,7 @@ The log must happen before the clear so that a lost fault cannot be hidden. The 
 
 ### 4.7 Recovery path
 
-- **Quarantined is terminal.** The owner revokes the `DmaDomain` cap (which runs the §9 teardown pass once the domain is also `Quiesced`), corrects the cause, and creates a new one. This is the fail-closed contract.
+- **Quarantined is terminal.** The owner revokes the `DmaDomain` cap (which runs the §9 teardown pass once the domain is `Quiesced` or teardown-eligible `Quarantined` per §4.2 / A-16-5), corrects the cause, and creates a new one. A `Quarantined` domain whose containment could not be confirmed is retained as a bounded leak — the §9.6 rule — and recovery for its resources is deferred, not faked. This is the fail-closed contract.
 - A `Faulted` (not yet `Quarantined`) state may, in a future implementation, allow a carefully ordered sequence: `quiesce` → `unmap` all faulting ranges → `clear_fault` → `quiesce` → return to `Quiesced`. This path is **not required** by the design and is deferred; the only guaranteed recovery is recreate.
 
 ### 4.8 Rejected alternatives

@@ -252,3 +252,15 @@ contradiction/impossibility interrupts immediately — never batched.
 | 16.3 | done | design doc (DQ-5, §6-8, full A16-D-1..13), `r06_iommu_policy.rs` sync, `THREAT_MODEL.md` row | `kernel/logs/solo-integration/16.3-a3-prerequisites.cmd.txt` | `cargo check` default + iommu + veridian-shared: 0 errors |
 | 16.4 | done | `IOMMU_STATE.md`, `RING0_ROADMAP.md`, `R0_6_AMDV_I_AUDIT.md` pointers, complete ledger, host-gated opens verbatim | `kernel/logs/solo-integration/16.4-d1-closure.cmd.txt` | `cargo check` default + iommu + iommu-program + veridian-shared: 0 errors |
 | 16.5 | done | amendments R-16-1..4 + advisories landed in `R0_6_IOMMU_DESIGN.md`; `r06_iommu_policy.rs` sync; design remains UNRATIFIED | `kernel/logs/solo-integration/16.5-a4-review-amendments.cmd.txt` | `cargo check` default + iommu + iommu-program + veridian-shared; host `r01a-host-invariants`: 980 passed, 0 failed |
+
+**PHASE 16 CLOSED.** Architect re-verdict 2026-09-09: R0.6 design
+**RATIFIED-AMENDED** — the 16.5 amendments (R-16-1..4 + advisories)
+verified landed; the verdict commit itself lands clause A-16-5
+(`Quarantined` teardown-eligibility gated on confirmed containment —
+prevents both the un-reclaimable-quarantined-domain deadlock and the
+reclaim-while-device-referencing UAF). Downstream gates not unlocked:
+implementation of the `DmaDomain` surface + per-device DTE (`F-15-2`),
+Track-A deliverables (`IommuAssignmentPolicy`, `DeviceBroker` wiring,
+stable BDF identity), ABI number allocation, real hardware evidence
+(`F-15-12`). Passthrough / device assignment / `iommu-program-confirm`
+remain forbidden.

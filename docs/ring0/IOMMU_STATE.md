@@ -116,8 +116,9 @@ A fase 16 produziu `docs/ring0/R0_6_IOMMU_DESIGN.md` (**UNRATIFIED**, veredito d
 
 - Não existem capabilities DMA/MMIO de utilizador, ownership de device com
   revogação por CDT, ou recovery **em runtime**. O design R0.6 está
-  `docs/ring0/R0_6_IOMMU_DESIGN.md` (UNRATIFIED, veredito do arquiteto
-  pendente); ver também `R0_6_AMDV_I_AUDIT.md` secção 5 para a evidência.
+  `docs/ring0/R0_6_IOMMU_DESIGN.md` (**RATIFIED-AMENDED**, veredicto do
+  arquiteto 2026-09-09 com cláusula A-16-5); ver também
+  `R0_6_AMDV_I_AUDIT.md` secção 5 para a evidência.
 - Passthrough, atribuição de device e `iommu-program-confirm` continuam
   proibidos até que R0.6 e R0.7 fechem os gates acima com implementação e
   evidência real de hardware.

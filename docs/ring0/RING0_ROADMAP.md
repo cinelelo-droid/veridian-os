@@ -46,15 +46,17 @@ Posição atual (Phase 15 concluído, 2026-09-09): R0.5 está
 hardware** — `vmlaunch`/`vmrun` reais, INVEPT/flush ASID, `vmclear`
 cross-CPU e teardown multi-AP são host-gated.
 
-A **Track D — Phase 16 (R0.6 design) foi concluída**: o documento
-`docs/ring0/R0_6_IOMMU_DESIGN.md` está **UNRATIFIED** e contém as
-resoluções das cinco perguntas de design (DQ-1..5), as decisões nomeadas
-A16-D-1..13, e a disposição dos gaps F-15-x. O **veredito do arquiteto
-está pendente**. A seguinte fase recomendada é **aguardar o veredito do
-arquiteto e, em seguida, a Track A entregar `IommuAssignmentPolicy` e o
-`DeviceBroker` lifecycle** antes de qualquer implementação R0.6. Os gates
-`maps`, `faults`, `recovery`, `IOTLB`, `interrupt remapping` e
-`Track-A prerequisites` têm design mas ainda **não têm implementação**.
+A **Track D — Phase 16 (R0.6 design) está RATIFIED-AMENDED** (veredicto do
+arquiteto 2026-09-09): `docs/ring0/R0_6_IOMMU_DESIGN.md` contém as
+resoluções ratificadas das cinco perguntas de design (DQ-1..5), as
+decisões A16-D-1..13, a cláusula do veredicto A-16-5 (eligibilidade de
+teardown de domínio `Quarantined`), e a disposição dos gaps F-15-x. A
+seguinte fase recomendada é **a Track A entregar `IommuAssignmentPolicy`,
+o `DeviceBroker` lifecycle e a identidade BDF estável** antes de qualquer
+implementação R0.6, e depois a fase de implementação (alocação de números
+ABI incluída). Os gates `maps`, `faults`, `recovery`, `IOTLB`,
+`interrupt remapping` e `Track-A prerequisites` têm design ratificado mas
+ainda **não têm implementação**.
 **Passthrough, atribuição de device e `iommu-program-confirm` continuam
 proibidos** até que R0.6 e R0.7 fechem os gates de maps, faults e recovery
 com evidência real de hardware. I.3B continua HOLD (host-gated); o

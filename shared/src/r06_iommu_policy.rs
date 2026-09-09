@@ -1,12 +1,12 @@
 //! R0.6 IOMMU / DMA-domain policy note (Phase 16 step 16.3 / A3 sync).
 //!
-//! **UNRATIFIED.** This module contains no constants, no capability types, no
-//! syscall numbers, no rights bits, and no runtime paths. It records the
-//! *intended* rights and lifecycle vocabulary for a future `DmaDomain`-family
-//! object, synchronized with the Phase-16 design document
-//! `docs/ring0/R0_6_IOMMU_DESIGN.md`. All concrete decisions (new cap type,
-//! syscall numbers, rights masks, teardown rank) are still pending the
-//! architect's verdict and are NOT ratified here.
+//! This module contains no constants, no capability types, no syscall numbers,
+//! no rights bits, and no runtime paths. It records the rights and lifecycle
+//! vocabulary for a future `DmaDomain`-family object, synchronized with the
+//! Phase-16 design document `docs/ring0/R0_6_IOMMU_DESIGN.md`, which is
+//! **RATIFIED-AMENDED** (architect verdict 2026-09-09; verdict lands clause
+//! A-16-5). Ratification is at design level only: nothing here allocates ABI
+//! numbers or lands runtime paths.
 //!
 //! See `docs/ring0/R0_6_IOMMU_DESIGN.md` for the resolved design questions
 //! (DQ-1..5), the named A16-D-x decisions, and the final F-15-x disposition.
@@ -101,7 +101,10 @@
 //!   The kernel first re-points the faulting device DTE/context to the blocked
 //!   table, then flushes the IOTLB, then logs the fault, then clears the fault
 //!   record. `Quarantined` is terminal for active use. The recovery path is
-//!   revoke the cap and recreate (A16-D-8, A16-D-9, advisory §4.2/§4.5).
+//!   revoke the cap and recreate — teardown accepts `Quiesced`, or
+//!   `Quarantined` *with containment confirmed* (device re-point + IOTLB flush
+//!   completed); a `Quarantined` domain without confirmed containment is kept
+//!   as a bounded leak, never freed (A16-D-8, A16-D-9, A-16-5).
 //! - **Invalidation scope.** IOTLB invalidation is per-domain and, where the
 //!   hardware supports it, per-IOVA. Global flush is a fallback (A16-D-11).
 //! - **Interrupt remapping.** Device assignment to a `DmaDomain` requires IOMMU
@@ -125,9 +128,9 @@
 //! are removed before a `GuestMemory` free could drop `Frame` references
 //! (A16-D-6).
 //!
-//! **Status: UNRATIFIED policy skeleton** — the rights and lifecycle model
-//! above is an input to the architect's Phase-16 verdict, not an implemented
-//! surface.
+//! **Status: policy skeleton synchronized to the RATIFIED-AMENDED R0.6
+//! design** — the rights and lifecycle model above is the ratified design
+//! vocabulary, not an implemented surface.
 
 // Intentionally no runtime code. This module exists only to carry the
-// UNRATIFIED design vocabulary.
+// ratified design vocabulary.
