@@ -40,17 +40,19 @@ Convergências: C+E antes de ABI freeze; A+D antes de passthrough; B+E antes de 
 
 ## Próxima fase recomendada
 
-R0.5 — Interface de virtualização comum. Posição atual (Phase 14 +
-veredicto §7.5, 2026-09-09): o contrato está **RATIFIED-AMENDED** (§7.4)
-e a implementação está **CONFORMANT — AS FIXED** (§7.5): o review
-pós-implementação encontrou quatro defeitos contra o texto ratificado
-(quarentena invertida, currency records antes de entrada confirmada,
-detach SVM espúrio, rollback incompleto no park gate), todos corrigidos
-em `118710b` (Phase 14.4.1) sem emenda ao contrato. O próximo gate real
-é **evidência em hardware**: `vmlaunch`/`vmrun` reais, INVEPT/flush ASID,
-`vmclear` cross-CPU e teardown multi-AP continuam host-gated — a
-máquina de estados §9 está provada via harness host sobre os fontes
-reais, não em CPU virtualizada. I.3B continua HOLD (host-gated); o
+Posição atual (Phase 14 + veredicto §7.5, 2026-09-09): R0.5 está
+**RATIFIED-AMENDED** (§7.4) e a implementação **CONFORMANT — AS FIXED**
+(§7.5, quatro defeitos corrigidos em `118710b`/14.4.1 sem emenda ao
+contrato). A Track B (virtualização) fica em espera de **evidência em
+hardware** — `vmlaunch`/`vmrun` reais, INVEPT/flush ASID, `vmclear`
+cross-CPU e teardown multi-AP são host-gated.
+
+Em paralelo, abre-se a **Track D — Phase 15 (R0.6 readiness)**: auditoria
+AMD-Vi contra os nove gates de `IOMMU_STATE.md` + extracção das
+perguntas de design (mediação de capabilities DMA, lifecycle de domínio
+vs §9, contrato de fault/recovery, fronteira de interrupt-remapping,
+pré-requisitos Track-A). Audit/design-level — passthrough continua
+proibido até à saída de R0.6+R0.7. I.3B continua HOLD (host-gated); o
 enablement PI no perfil default está DEFERRED à evidência multi-AP do
 lado do owner.
 
