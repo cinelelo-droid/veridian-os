@@ -121,4 +121,4 @@ note can only be written once the questions exist; closure last.
 | 15.1 | done | `docs/ring0/R0_6_AMDV_I_AUDIT.md` | `kernel/logs/solo-integration/15.1-a1-amd-vi-audit.cmd.txt` | `cargo check -p veridian-kernel --features iommu` and `--features iommu-program`: 0 errors |
 | 15.2 | done | DQ-1..5 appended to `docs/ring0/R0_6_AMDV_I_AUDIT.md` | `kernel/logs/solo-integration/15.2-a2-design-questions.cmd.txt` | review of DQs against source anchors; no new code |
 | 15.3 | done | `shared/src/r06_iommu_policy.rs`, `shared/src/lib.rs` module, `docs/ring0/THREAT_MODEL.md` update | `kernel/logs/solo-integration/15.3-a3-policy-threat-model.cmd.txt` | `cargo check -p veridian-shared` and `cargo check -p veridian-kernel --features iommu`: 0 errors |
-| 15.4 | open | `docs/ring0/IOMMU_STATE.md`, `docs/ring0/RING0_ROADMAP.md` | `kernel/logs/solo-integration/15.4-*.cmd.txt` | — |
+| 15.4 | done | `docs/ring0/IOMMU_STATE.md`, `docs/ring0/RING0_ROADMAP.md` | `kernel/logs/solo-integration/15.4-d1-closure.cmd.txt` | doc refresh; passthrough still forbidden |

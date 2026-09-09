@@ -17,7 +17,7 @@ Organizar a evolução para Kernel 1.0 por tracks paralelos e gates de convergê
 | R0.3 | Estabilizar AMD SVM/NPT | run atual, init ou limite explícito | Declarar maturidade sem evidência |
 | R0.4 | Paridade Intel VMX/EPT | hardware Intel evidence | Claims de paridade |
 | R0.5 | Interface virtualização comum | VM/vCPU/memory ABI | VMM Ring 3 amplo |
-| R0.6 | AMD-Vi | maps, faults, recovery | Passthrough |
+| R0.6 | AMD-Vi | audit complete (F-15-x), design phase next; maps, faults, recovery | Passthrough |
 | R0.7 | Intel VT-d | mesmos gates + hardware | Passthrough |
 | R0.8 | Driver domains/VMM Ring 3 | ownership e ABI | Device models kernel |
 | R0.9 | Caps/IPC/MM audit | invariantes/testes | ABI freeze |
@@ -40,21 +40,24 @@ Convergências: C+E antes de ABI freeze; A+D antes de passthrough; B+E antes de 
 
 ## Próxima fase recomendada
 
-Posição atual (Phase 14 + veredicto §7.5, 2026-09-09): R0.5 está
+Posição atual (Phase 15 concluído, 2026-09-09): R0.5 está
 **RATIFIED-AMENDED** (§7.4) e a implementação **CONFORMANT — AS FIXED**
-(§7.5, quatro defeitos corrigidos em `118710b`/14.4.1 sem emenda ao
-contrato). A Track B (virtualização) fica em espera de **evidência em
+(§7.5).  A Track B (virtualização) fica em espera de **evidência em
 hardware** — `vmlaunch`/`vmrun` reais, INVEPT/flush ASID, `vmclear`
 cross-CPU e teardown multi-AP são host-gated.
 
-Em paralelo, abre-se a **Track D — Phase 15 (R0.6 readiness)**: auditoria
-AMD-Vi contra os nove gates de `IOMMU_STATE.md` + extracção das
-perguntas de design (mediação de capabilities DMA, lifecycle de domínio
-vs §9, contrato de fault/recovery, fronteira de interrupt-remapping,
-pré-requisitos Track-A). Audit/design-level — passthrough continua
-proibido até à saída de R0.6+R0.7. I.3B continua HOLD (host-gated); o
-enablement PI no perfil default está DEFERRED à evidência multi-AP do
-lado do owner.
+A **Track D — Phase 15 (R0.6 readiness) foi concluída**: a auditoria
+AMD-Vi / IOMMU comum contra os nove gates de `IOMMU_STATE.md` está
+completa (`docs/ring0/R0_6_AMDV_I_AUDIT.md`), a gap list `F-15-x` está
+nomeada, e as cinco perguntas de design (DQ-1..5) foram extraídas.  A
+seguinte fase recomendada é **Phase 16 — R0.6 design** (resolução das
+perguntas de mediação de capabilities DMA, lifecycle de domínio vs R0.5
+§9, contrato de fault/recovery, fronteira de interrupt-remapping e
+pré-requisitos Track-A).  **Passthrough, atribuição de device e
+`iommu-program-confirm` continuam proibidos** até que R0.6 e R0.7 fechem
+os gates de maps, faults e recovery com evidência real de hardware.
+I.3B continua HOLD (host-gated); o enablement PI no perfil default está
+DEFERRED à evidência multi-AP do lado do owner.
 
 ## Limitações, decisões pendentes e atualização
 

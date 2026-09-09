@@ -1,0 +1,37 @@
+timestamp=2026-09-09T04:00:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=15.4 D1 - Phase-15 closure: IOMMU_STATE + RING0_ROADMAP refresh
+backend=Hoplite-sandbox-TCG (no hardware IOMMU available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+D1 scope landed (PLAN-PHASE15 15.4 / D1):
+
+  - docs/ring0/IOMMU_STATE.md refreshed:
+      * per-gate dispositions (Implemented / Partially implemented / Missing)
+        for all nine IOMMU_STATE pre-translation gates;
+      * AMD-Vi and Intel VT-d states updated with file:line evidence;
+      * common-layer status (IommuManager, blocked/authorized domains,
+        map/unmap, flush, selftest);
+      * named F-15-x gap list summary;
+      * host-gated and passthrough prohibitions re-recorded.
+
+  - docs/ring0/RING0_ROADMAP.md refreshed:
+      * "Próxima fase recomendada" updated to: Phase 15 complete,
+        F-15-x named, Phase 16 (R0.6 design) next;
+      * R0.6 table row updated: "audit complete (F-15-x), design phase next;
+        maps, faults, recovery";
+      * passthrough / iommu-program-confirm / device assignment still
+        forbidden until R0.6+R0.7 gates are met with real hardware evidence;
+      * Track B host-gated caveats preserved.
+
+  - PLAN-PHASE15.md execution ledger updated (15.4 done).
+
+  - No runtime behavior changed.  No feature enabled.  No map/unmap,
+    no passthrough, no new syscalls/caps/rights, no R0.5 contract changes.
+
+Verification:
+
+  $ cargo check -p veridian-kernel --features iommu
+
+  Result: rc=0, 0 errors (warnings only).  Feature chain remains OFF the
+  default profile.  Doc-only commit.
