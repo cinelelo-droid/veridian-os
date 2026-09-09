@@ -56,9 +56,12 @@ Sidecar `kernel/logs/solo-integration/<step>-<name>.cmd.txt`
 narratives); `PLAN-PHASE15.md` sequencing ledger updated in the same
 commit; message style `phase15 15.x (TRACK): …` with the
 `Co-authored-by: Lelo Cinê <cinelelo@gmail.com>` trailer; push each
-commit to `origin/hoplite/parion-f1e092d0`. Report per step: commit
-hash, sidecar path, push confirmation, and exactly which audit claims
-have what evidence.
+commit to `origin/hoplite/parion-f1e092d0`. Reporting to the
+coordinator is **once at phase end** (commit list, sidecar paths, push
+confirmations, and exactly which audit claims have what evidence) — the
+per-step audit trail lives in the commits and sidecars, not in chat.
+Exception: a STOP-and-report condition interrupts immediately — never
+batched to the end.
 
 ---
 
