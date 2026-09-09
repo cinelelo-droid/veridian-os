@@ -5551,6 +5551,12 @@ pub mod syscall {
 #[path = "../../../src/vm.rs"]
 pub mod vm;
 
+// Phase 18 / R0.6 A1: the production DmaDomain object model
+// (kernel/src/dma_domain.rs) — unconditional module, mounted so
+// cap::space's DmaDomain registries compile it.
+#[path = "../../../src/dma_domain.rs"]
+pub mod dma_domain;
+
 // Phase 12 / R0.5 B2: pure VmExit decode-model over the backends' captured
 // exit-record layout (kernel types are not host-reachable — honest form).
 pub mod r05_vmexit_decode;
@@ -5571,6 +5577,10 @@ pub mod r05_vm_a3;
 // `destroy_cspace` — teardown_rank, park gate, latch rollback,
 // validity-aware references, and quarantine-not-panic.
 pub mod r05_vm_a4;
+
+// Phase 18 / R0.6 A1: host tests for the `DmaDomain` cap type, legal
+// rights mask, creation authority, and object lifecycle.
+pub mod r06_iommu_a1;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

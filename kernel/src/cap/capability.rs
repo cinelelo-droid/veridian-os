@@ -43,6 +43,11 @@ impl CapRights {
     pub const VM_FAMILY: Self =
         Self(Self::READ.0 | Self::WRITE.0 | Self::GRANT.0 | Self::REVOKE.0);
 
+    /// The legal-rights mask for R0.6 `DmaDomain` (A16-D-4):
+    /// `READ|WRITE|GRANT|REVOKE`. `EXECUTE` is rejected at the insert funnel.
+    pub const DMA_DOMAIN_FAMILY: Self =
+        Self(Self::READ.0 | Self::WRITE.0 | Self::GRANT.0 | Self::REVOKE.0);
+
     #[allow(dead_code)]
     #[inline]
     pub const fn bits(self) -> u32 {
@@ -163,6 +168,10 @@ pub enum CapType {
     /// Guest-memory object (R0.5 §1.3). Its cap is produced only by
     /// `SYS_VM_DERIVE_GMEM` as a CDT child of the `Vm` cap.
     GuestMemory = 16,
+    /// R0.6 DMA-domain object. Created by `SYS_DMA_DOMAIN_CREATE` under a
+    /// `VirtioDevice`-family grant or a `Vm` cap with `WRITE` (§2.3).
+    /// Mappings are `Frame`-backed and perms-aware (A16-D-5).
+    DmaDomain = 17,
 }
 
 impl CapType {
@@ -172,6 +181,13 @@ impl CapType {
     #[inline]
     pub const fn is_vm_family(self) -> bool {
         matches!(self, Self::Vm | Self::Vcpu | Self::GuestMemory)
+    }
+
+    /// R0.6 `DmaDomain` cap (A16-D-1). Its legal rights set is
+    /// `READ|WRITE|GRANT|REVOKE` — `EXECUTE` is never legal.
+    #[inline]
+    pub const fn is_dma_domain(self) -> bool {
+        matches!(self, Self::DmaDomain)
     }
 }
 
@@ -195,6 +211,7 @@ impl fmt::Display for CapType {
             Self::Vm => write!(f, "Vm"),
             Self::Vcpu => write!(f, "Vcpu"),
             Self::GuestMemory => write!(f, "GuestMemory"),
+            Self::DmaDomain => write!(f, "DmaDomain"),
         }
     }
 }

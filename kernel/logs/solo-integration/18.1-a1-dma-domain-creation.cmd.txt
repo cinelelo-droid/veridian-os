@@ -1,0 +1,91 @@
+timestamp=2026-09-10T01:47:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=18.1 A1 — DmaDomain object model + creation surface
+backend=Hoplite-sandbox-TCG (no hardware virtualization available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+A1 scope landed (PLAN-PHASE18 "Track A — A1"):
+
+  CapType / rights (kernel/src/cap/capability.rs):
+  - CapType::DmaDomain = 17 (line 169).
+  - CapRights::DMA_DOMAIN_FAMILY = READ|WRITE|GRANT|REVOKE (line 45).
+  - is_dma_domain() helper (line 191) and Display impl (line 216).
+  - insert_cap_slot rejects EXECUTE on Vm-family and DmaDomain caps
+    (kernel/src/cap/space.rs:365-370).
+
+  ABI twin pinning:
+  - kernel/src/syscall/abi.rs (lines 100-126): SYS_DMA_DOMAIN_CREATE=60,
+    QUIESCE=61, MAP=62, UNMAP=63, ATTACH_DEVICE=64, DETACH_DEVICE=65,
+    GETFAULT=66, RESERVED_67..69; SYS_ERR_DMA_UNSUPPORTED/DENIED/INVALID.
+  - shared/src/syscall_abi.rs (lines 181-198): same public ABI constants.
+
+  Object model (kernel/src/dma_domain.rs):
+  - DmaDomainLifecycle enum (Created/Active/Quiescing/Quiesced/Faulted/
+    Quarantined) (line 34).
+  - DmaMapping, DmaFault, DmaDomainObject with mapping/device/fault logs
+    (lines 52-92).
+  - DmaDomainError typed surface with as_str/as_return_code (line 119-159).
+
+  Registry + creation (kernel/src/cap/space.rs):
+  - dma_domains: [Option<DmaDomainObject>; MAX_DMA_DOMAINS] (line 203).
+  - alloc_dma_domain / dma_domain_object / dma_domain_object_mut
+    (lines 304-324).
+  - lookup_dma_creation_authority: requires WRITE on VirtioDevice authority
+    grant or Vm cap with a valid CDT node; rejects raw (untagged) VirtioDevice
+    (lines 1049-1072).
+  - dma_domain_create: bounded by registry capacity, derives CDT child,
+    mints DmaDomain cap with DMA_DOMAIN_FAMILY rights, returns object id
+    (lines 1074-1127).
+
+  Syscall dispatch (kernel/src/syscall/mod.rs):
+  - SYS_DMA_DOMAIN_CREATE resolves caller cspace, invokes
+    CapabilitySpace::dma_domain_create, returns typed error codes
+    (lines 4425-4452).
+  - SYS_DMA_DOMAIN_QUIESCE..SYS_DMA_RESERVED_69 return
+    SYS_ERR_DMA_UNSUPPORTED (lines 4453-4468).
+
+  Host tests (kernel/tests/r01a-host/src/r06_iommu_a1.rs):
+  - cap_type_discriminant_and_dma_domain_mask
+  - dma_domain_syscalls_pinned
+  - dma_domain_caps_reject_execute
+  - dma_domain_create_from_virtio_authority
+  - dma_domain_create_from_vm_cap
+  - dma_domain_create_rejects_missing_write
+  - dma_domain_create_rejects_invalid_cdt
+  - dma_domain_create_rejects_nontagged_virtio
+  - dma_domain_create_fails_closed_on_capacity
+  - dma_domain_object_exposes_created_state
+
+  Test harness wiring:
+  - kernel/src/main.rs (line 38): mod dma_domain;
+  - kernel/tests/r01a-host/src/lib.rs (line 5579): pub mod r06_iommu_a1;
+  - kernel/tests/r01a-host/src/lib.rs (line 5551): #[path] pub mod dma_domain;
+
+Verification commands and results:
+
+  1. cargo check -p veridian-kernel
+     Result: 0 errors, 422 warnings (pre-existing unused / unexpected-cfg).
+
+  2. cargo check -p veridian-kernel --features iommu
+     Result: 0 errors, 585 warnings (pre-existing).
+
+  3. cargo check -p veridian-kernel --features iommu,iommu-program
+     Result: 0 errors, 499 warnings (pre-existing; no iommu-program
+     enablement in default source).
+
+  4. cargo check -p veridian-shared
+     Result: 0 errors.
+
+  5. $env:RUST_MIN_STACK='16777216'; cargo test --manifest-path
+     C:\Users\leo1l\.gemini\antigravity\scratch\veridian-os\kernel\tests\r01a-host\Cargo.toml -- --test-threads=1
+     Result: 1017 passed; 0 failed; 19 ignored; 0 measured.
+     Merged doctests: 19 passed; 0 failed; 0 ignored.
+
+Notes:
+- No iommu-program or iommu-program-confirm enablement in default profile.
+- DmaDomain creation is not mint-once: the source Vm/VirtioDevice cap is not
+  consumed, and a single source can produce up to registry capacity.
+- Teardown / map / unmap / quiesce / fault / attach are stubbed to
+  SYS_ERR_DMA_UNSUPPORTED in the syscall dispatcher; bodies land in 18.2-18.5.
+- DmaDomain teardown rank insertion and free path are deliberately not touched
+  in 18.1; they belong to 18.3 to avoid half-implemented §9 ordering.

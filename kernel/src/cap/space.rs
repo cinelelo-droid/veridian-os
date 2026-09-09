@@ -17,6 +17,7 @@ use super::cdt::{CDT, MAX_CDT_NODES};
 use super::cnode::CNode;
 use super::transfer_policy::destination_cnode_allows_insert;
 use super::untyped::UntypedMemory;
+use crate::dma_domain::{DmaDomainError, DmaDomainObject, MAX_DMA_DOMAINS};
 use crate::vm::{
     self, GmemBackendState, GuestMemoryObject, VcpuLatch, VcpuObject, VmBackendState,
     VmLifecycle, VmObject, VmmBackend, VmmError,
@@ -72,6 +73,8 @@ const MAX_REGISTRY_FRAMES: usize = 12288;
 const MAX_REGISTRY_VMS: usize = vm::MAX_VMS;
 const MAX_REGISTRY_VCPUS: usize = vm::MAX_VCPUS;
 const MAX_REGISTRY_GMEMS: usize = vm::MAX_GMEMS;
+// R0.6 (Phase 18 / A1): DmaDomain object registry.
+const MAX_REGISTRY_DMA_DOMAINS: usize = MAX_DMA_DOMAINS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct FrameMapping {
@@ -195,6 +198,7 @@ pub struct CapabilitySpace {
     vms: [Option<VmObject>; MAX_REGISTRY_VMS],
     vcpus: [Option<VcpuObject>; MAX_REGISTRY_VCPUS],
     gmems: [Option<GuestMemoryObject>; MAX_REGISTRY_GMEMS],
+    dma_domains: [Option<DmaDomainObject>; MAX_REGISTRY_DMA_DOMAINS],
 }
 
 impl CapabilitySpace {
@@ -209,6 +213,7 @@ impl CapabilitySpace {
             vms: [const { None }; MAX_REGISTRY_VMS],
             vcpus: [const { None }; MAX_REGISTRY_VCPUS],
             gmems: [const { None }; MAX_REGISTRY_GMEMS],
+            dma_domains: [const { None }; MAX_REGISTRY_DMA_DOMAINS],
         }
     }
 
@@ -296,6 +301,22 @@ impl CapabilitySpace {
         Self::get_object_mut(&mut self.frames, id)
     }
 
+    fn alloc_dma_domain(&mut self) -> Result<u64, DmaDomainError> {
+        if !self.dma_domains.iter().any(Option::is_none) {
+            return Err(DmaDomainError::RegistryFull("DmaDomain table"));
+        }
+        Self::alloc_object(&mut self.dma_domains, DmaDomainObject::new())
+            .map_err(|_| DmaDomainError::RegistryFull("DmaDomain table"))
+    }
+
+    pub(crate) fn dma_domain_object(&self, id: u64) -> Option<&DmaDomainObject> {
+        Self::get_object(&self.dma_domains, id)
+    }
+
+    pub(crate) fn dma_domain_object_mut(&mut self, id: u64) -> Option<&mut DmaDomainObject> {
+        Self::get_object_mut(&mut self.dma_domains, id)
+    }
+
     fn ensure_root_cdt_node(cap: &mut Capability) -> Result<(), &'static str> {
         if cap.cdt_node != CDT_NODE_NONE {
             return Ok(());
@@ -361,8 +382,11 @@ impl CapabilitySpace {
 
         // R0.5 policy (`shared/src/r05_vm_policy.rs`): EXECUTE is never a
         // legal right on Vm-family caps — fail closed at the insert funnel.
-        if cap.cap_type.is_vm_family() && cap.has_right(CapRights::EXECUTE) {
-            return Err("EXECUTE is never legal on Vm-family capabilities");
+        // R0.6 A16-D-4: same rule for `DmaDomain`.
+        if (cap.cap_type.is_vm_family() || cap.cap_type.is_dma_domain())
+            && cap.has_right(CapRights::EXECUTE)
+        {
+            return Err("EXECUTE is never legal on Vm-family or DmaDomain capabilities");
         }
 
         Self::ensure_root_cdt_node(&mut cap)?;
@@ -1120,6 +1144,70 @@ impl CapabilitySpace {
             vm::release_vm_authority_claim(authority_cap.object_ref);
         }
         created
+    }
+
+    /// R0.6 §2.3 creation-authority predicate: the source cap must be a
+    /// `CapType::VirtioDevice` or `CapType::Vm` with `WRITE` and a valid
+    /// CDT node. A tagged `VirtioDevice` (VM authority grant) is accepted
+    /// because the device-family grant is the same source type used by
+    /// `SYS_VM_CREATE` (A16-D-3).
+    fn lookup_dma_creation_authority(
+        &self,
+        root_cnode_id: u64,
+        authority_cptr: u64,
+    ) -> Result<Capability, DmaDomainError> {
+        let cap = self
+            .lookup_slot_cap(root_cnode_id, authority_cptr)
+            .ok_or(DmaDomainError::NoAuthority)?;
+        let valid_type = cap.cap_type == CapType::VirtioDevice || cap.cap_type == CapType::Vm;
+        if !valid_type || !cap.has_right(CapRights::WRITE) {
+            return Err(DmaDomainError::NoAuthority);
+        }
+        if cap.cdt_node == CDT_NODE_NONE || !CDT.lock().is_valid(cap.cdt_node) {
+            return Err(DmaDomainError::CdtInvalid);
+        }
+        // For a VirtioDevice source, reject raw device handles and accept
+        // only a tagged virtualization-authority grant, exactly as for
+        // `Vm::create` (A1-D1). A `Vm` cap is accepted directly.
+        if cap.cap_type == CapType::VirtioDevice
+            && !crate::vm::is_vm_authority_ref(cap.object_ref)
+        {
+            return Err(DmaDomainError::NoAuthority);
+        }
+        Ok(cap)
+    }
+
+    /// `SYS_DMA_DOMAIN_CREATE` — R0.6 §2.3: create a `DmaDomain` cap as a
+    /// CDT child of a `VirtioDevice`-family grant or a `Vm` cap carrying
+    /// `WRITE`. The new cap has the legal `R|W|G|V` mask; `EXECUTE` is
+    /// rejected by the insert funnel. Creation is bounded by the
+    /// `DmaDomain` registry capacity (fail-closed `CapacityFull`).
+    pub(crate) fn dma_domain_create(
+        &mut self,
+        root_cnode_id: u64,
+        authority_cptr: u64,
+        dest_cnode_cptr: u64,
+        dest_slot: usize,
+    ) -> Result<u64, DmaDomainError> {
+        let authority_cap = self.lookup_dma_creation_authority(root_cnode_id, authority_cptr)?;
+        let dest_cnode_cap = self
+            .resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)
+            .map_err(DmaDomainError::CapSpace)?;
+        self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)
+            .map_err(DmaDomainError::CapSpace)?;
+
+        let domain_id = self.alloc_dma_domain()?;
+        let cdt_node = Self::derive_cdt_node(authority_cap.cdt_node)
+            .map_err(|_| DmaDomainError::CapSpace("failed to derive CDT node"))?;
+        let mut domain_cap = Capability::new(
+            CapType::DmaDomain,
+            CapRights::DMA_DOMAIN_FAMILY,
+            domain_id,
+        );
+        domain_cap.cdt_node = cdt_node;
+        self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, domain_cap)
+            .map_err(DmaDomainError::CapSpace)?;
+        Ok(domain_id)
     }
 
     /// `SYS_VCPU_CREATE` — §2.1 `Vcpu::create` requiring `WRITE` on the

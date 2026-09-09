@@ -100,6 +100,28 @@ pub const SYS_VM_SET_IO_INTERCEPT: u64 = 58;
 /// `GRANT` on the `Vm` cap (§1.4 ancestry).
 pub const SYS_VM_DERIVE_GMEM: u64 = 59;
 
+// ── R0.6 DMA-domain surface (Phase 18) ────────────────────────────────
+/// `DmaDomain::create(authority_cptr, dest_cnode, dest_slot)` → domain
+/// object id / `MAX`. Requires `WRITE` on a `VirtioDevice` authority grant
+/// or a `Vm` cap (§2.3).
+pub const SYS_DMA_DOMAIN_CREATE: u64 = 60;
+/// `DmaDomain::quiesce` — explicit cooperative pre-verb before revocation.
+pub const SYS_DMA_DOMAIN_QUIESCE: u64 = 61;
+/// `DmaDomain::map(domain, iova, frame_cptr, len, perms)` (§2.5).
+pub const SYS_DMA_MAP: u64 = 62;
+/// `DmaDomain::unmap(domain, iova, len)` (§2.5).
+pub const SYS_DMA_UNMAP: u64 = 63;
+/// `DmaDomain::attach_device(domain, device_cptr, ...)` (§6).
+pub const SYS_DMA_ATTACH_DEVICE: u64 = 64;
+/// `DmaDomain::detach_device(domain, device_cptr)` (§6.6).
+pub const SYS_DMA_DETACH_DEVICE: u64 = 65;
+/// `DmaDomain::get_fault(domain)` — poll first fault record (§4).
+pub const SYS_DMA_DOMAIN_GETFAULT: u64 = 66;
+/// 67–69 reserved; never allocate without a design-doc amendment.
+pub const SYS_DMA_RESERVED_67: u64 = 67;
+pub const SYS_DMA_RESERVED_68: u64 = 68;
+pub const SYS_DMA_RESERVED_69: u64 = 69;
+
 // ── C1/C3 (PLAN-PHASE7 7.4): typed IPC errors ──────────────────────────
 //
 // Distinct from u64::MAX (generic error) so callers can distinguish the
@@ -119,6 +141,11 @@ pub const SYS_ERR_IPC_COPYOUT: u64 = u64::MAX - 2;
 pub const SYS_ERR_VM_UNSUPPORTED: u64 = u64::MAX - 3;
 pub const SYS_ERR_VM_DENIED: u64 = u64::MAX - 4;
 pub const SYS_ERR_VM_INVALID: u64 = u64::MAX - 5;
+
+// ── R0.6 typed DMA-domain errors (Phase 18) ────────────────────────────
+pub const SYS_ERR_DMA_UNSUPPORTED: u64 = u64::MAX - 6;
+pub const SYS_ERR_DMA_DENIED: u64 = u64::MAX - 7;
+pub const SYS_ERR_DMA_INVALID: u64 = u64::MAX - 8;
 
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 #[allow(dead_code)]

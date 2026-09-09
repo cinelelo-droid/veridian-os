@@ -227,7 +227,7 @@ Reporting once at phase end; STOP-and-report interrupts immediately.
 | Step | Status | Artifacts | Sidecar | Verification |
 |---|---|---|---|---|
 | 18.0 | done | `PLAN-PHASE18.md`, `WORKORDER-PHASE18.md` | `.commit_msg_18_0.txt` | plan authored post Phase-17 CONFORMANT verdict |
-| 18.1 | open | `CapType::DmaDomain`, `SYS_DMA_*` 60–66, creation surface | `kernel/logs/solo-integration/18.1-*.cmd.txt` | — |
+| 18.1 | done | `CapType::DmaDomain`, `SYS_DMA_*` 60–66, `kernel/src/dma_domain.rs`, `cap/space.rs` `dma_domain_create` | `kernel/logs/solo-integration/18.1-a1.cmd.txt` | 1017 host tests passed; `veridian-kernel` and `veridian-shared` check clean |
 | 18.2 | open | `SYS_DMA_MAP`/`UNMAP`, perms-aware Frame rule | `kernel/logs/solo-integration/18.2-*.cmd.txt` | — |
 | 18.3 | open | `SYS_DMA_DOMAIN_QUIESCE`, §9 teardown rank | `kernel/logs/solo-integration/18.3-*.cmd.txt` | — |
 | 18.4 | open | `SYS_DMA_DOMAIN_GETFAULT`, fault processing, notification | `kernel/logs/solo-integration/18.4-*.cmd.txt` | — |

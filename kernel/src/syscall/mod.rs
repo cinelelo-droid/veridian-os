@@ -4422,6 +4422,45 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        crate::syscall::abi::SYS_DMA_DOMAIN_CREATE => {
+            // R0.6 §2.3: RDI = authority CPtr (tagged VirtioDevice grant or
+            // Vm cap, WRITE), RSI = destination CNode CPtr, RDX = slot.
+            // RAX (out) = 1-based DmaDomain object id / MAX.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let dest_slot = match usize::try_from(frame.rdx) {
+                Ok(s) => s,
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.dma_domain_create(caller_root, frame.rdi, frame.rsi, dest_slot) {
+                Ok(id) => {
+                    crate::serial_println!("[DMA] SYS_DMA_DOMAIN_CREATE: id={}", id);
+                    id
+                }
+                Err(err) => {
+                    crate::serial_println!("[DMA] SYS_DMA_DOMAIN_CREATE: {}", err.as_str());
+                    err.as_return_code()
+                }
+            }
+        }
+        crate::syscall::abi::SYS_DMA_DOMAIN_QUIESCE
+        | crate::syscall::abi::SYS_DMA_MAP
+        | crate::syscall::abi::SYS_DMA_UNMAP
+        | crate::syscall::abi::SYS_DMA_ATTACH_DEVICE
+        | crate::syscall::abi::SYS_DMA_DETACH_DEVICE
+        | crate::syscall::abi::SYS_DMA_DOMAIN_GETFAULT
+        | crate::syscall::abi::SYS_DMA_RESERVED_67
+        | crate::syscall::abi::SYS_DMA_RESERVED_68
+        | crate::syscall::abi::SYS_DMA_RESERVED_69 => {
+            crate::serial_println!(
+                "[DMA] syscall {} not implemented in this step",
+                syscall_num
+            );
+            crate::syscall::abi::SYS_ERR_DMA_UNSUPPORTED
+        }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
             u64::MAX // -1

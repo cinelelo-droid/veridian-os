@@ -180,6 +180,19 @@ pub const SYS_VM_SET_IO_INTERCEPT: u64 = 58;
 /// `0` / `MAX`; the GuestMemory cap lands as a CDT child of the Vm cap.
 pub const SYS_VM_DERIVE_GMEM: u64 = 59;
 
+// ── R0.6 DMA-domain surface (Phase 18) ────────────────────────────────
+pub const SYS_DMA_DOMAIN_CREATE: u64 = 60;
+pub const SYS_DMA_DOMAIN_QUIESCE: u64 = 61;
+pub const SYS_DMA_MAP: u64 = 62;
+pub const SYS_DMA_UNMAP: u64 = 63;
+pub const SYS_DMA_ATTACH_DEVICE: u64 = 64;
+pub const SYS_DMA_DETACH_DEVICE: u64 = 65;
+pub const SYS_DMA_DOMAIN_GETFAULT: u64 = 66;
+/// 67–69 reserved.
+pub const SYS_DMA_RESERVED_67: u64 = 67;
+pub const SYS_DMA_RESERVED_68: u64 = 68;
+pub const SYS_DMA_RESERVED_69: u64 = 69;
+
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;
 pub const VM_BACKEND_VMX: u64 = 1;
@@ -222,6 +235,11 @@ pub const SYS_ERR_IPC_COPYOUT: u64 = u64::MAX - 2;
 pub const SYS_ERR_VM_UNSUPPORTED: u64 = u64::MAX - 3;
 pub const SYS_ERR_VM_DENIED: u64 = u64::MAX - 4;
 pub const SYS_ERR_VM_INVALID: u64 = u64::MAX - 5;
+
+// ── R0.6 typed DMA-domain errors (Phase 18) ────────────────────────────
+pub const SYS_ERR_DMA_UNSUPPORTED: u64 = u64::MAX - 6;
+pub const SYS_ERR_DMA_DENIED: u64 = u64::MAX - 7;
+pub const SYS_ERR_DMA_INVALID: u64 = u64::MAX - 8;
 
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 pub const GMAP_PERM_READ: u64 = 1 << 0;

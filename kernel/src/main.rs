@@ -33,6 +33,9 @@ mod syscall;
 // R0.5 (Phase 14): unconditional Vm-family object model — creation fails
 // closed without a compiled hypervisor-* backend feature.
 mod vm;
+// R0.6 (Phase 18): unconditional DmaDomain object model — hardware steps
+// behind the existing iommu feature chain.
+mod dma_domain;
 #[cfg(feature = "virtio")]
 mod virtio;
 // Phase 5: Guest Control Protocol no_std port (wire + state) from sealed
