@@ -1,15 +1,17 @@
-//! R0.6 IOMMU / DMA-domain policy note (Phase 15 step 15.3 / A3).
+//! R0.6 IOMMU / DMA-domain policy note (Phase 16 step 16.3 / A3 sync).
 //!
 //! **UNRATIFIED.** This module contains no constants, no capability types, no
 //! syscall numbers, no rights bits, and no runtime paths. It records the
 //! *intended* rights and lifecycle vocabulary for a future `DmaDomain`-family
-//! object, so the Phase-16 design document has a written, reviewable target.
-//! All concrete decisions (new cap type, syscall numbers, rights masks,
-//! teardown rank) are deferred to the architect and are NOT ratified here.
+//! object, synchronized with the Phase-16 design document
+//! `docs/ring0/R0_6_IOMMU_DESIGN.md`. All concrete decisions (new cap type,
+//! syscall numbers, rights masks, teardown rank) are still pending the
+//! architect's verdict and are NOT ratified here.
 //!
-//! See `docs/ring0/R0_6_AMDV_I_AUDIT.md` for the evidence that motivates each
-//! option, and `docs/ring0/THREAT_MODEL.md` for the DMA attack-surface
-//! subsection added in Phase 15.
+//! See `docs/ring0/R0_6_IOMMU_DESIGN.md` for the resolved design questions
+//! (DQ-1..5), the named A16-D-x decisions, and the final F-15-x disposition.
+//! See `docs/ring0/R0_6_AMDV_I_AUDIT.md` for the audit evidence that motivates
+//! the design, and `docs/ring0/THREAT_MODEL.md` for the DMA attack-surface.
 //!
 //! # Why DMA domain is not a `Vm`
 //!
@@ -31,35 +33,36 @@
 //! (`READ|WRITE|GRANT|REVOKE`, `kernel/src/cap/capability.rs` and
 //! `shared/src/r05_vm_policy.rs`). No new rights bits are proposed.
 //!
-//! # Candidate rights vocabulary (for the design phase)
+//! # Rights vocabulary (synchronized with A16-D-4)
 //!
 //! | Object | `READ` | `WRITE` | `GRANT` | `REVOKE` |
 //! |---|---|---|---|---|
-//! | `DmaDomain` (proposed) | inspect mappings / fault log | map/unmap authorized IOVA ranges, attach device | delegate a sub-range or a device window | destroy the domain, unmap all, quiesce and quarantine |
-//! | `DmaBuffer` (proposed) | read backing range | write backing range | grant a sub-range to a domain | revoke pinning |
+//! | `DmaDomain` (proposed, A16-D-1) | inspect state, mappings, fault log | map/unmap authorized IOVA ranges, attach/detach device, quiesce | delegate a sub-range or a device window (A16-D-1) | destroy/quiesce the domain, unmap all, quarantine |
+//! | `DmaBuffer` (proposed, A16-D-2, optional/deferred) | read backing range | write backing range | grant a sub-range to a domain | revoke pinning |
 //!
 //! `EXECUTE` carries no meaning for these objects; a mint must not set it.
 //! The implementation phase would bind a per-type legal-rights mask, as was
 //! done for the R0.5 `Vm` family.
 //!
-//! # Creation rights (candidate, not ratified)
+//! # Creation rights (synchronized with A16-D-3)
 //!
-//! - `DmaDomain::create` (or the equivalent syscall) should require a
-//!   capability to a device-family or virtualization-authority source: either
-//!   the existing `CapType::VirtioDevice` grant or a future dedicated
-//!   `DmaDomain` cap. The R0.5 principle (ADR-0005) is that CPUID-style
+//! - `DmaDomain::create` (or the equivalent syscall, A16-D-1) should require a
+//!   capability to a device-family or virtualization-authority source: the
+//!   existing `CapType::VirtioDevice` grant or a `CapType::Vm` cap with the
+//!   appropriate authority. The R0.5 principle (ADR-0005) is that CPUID-style
 //!   discovery is free, but object creation is gated.
-//! - `DmaMapping::map` would require `WRITE` on the `DmaDomain` and `WRITE` on
-//!   every backing `Frame` cap, so a driver can only map memory it already owns.
-//! - `DmaMapping::unmap` would require `WRITE` on the `DmaDomain`.
-//! - Device attach would require a broker-issued `DmaDomainAuthority` or an
-//!   equivalent platform ownership check (see DQ-5 in the audit document).
+//! - `DmaMapping::map` requires `WRITE` on the `DmaDomain` and `WRITE` or
+//!   `GRANT` on every backing `Frame` cap, so a driver can only map memory it
+//!   already owns (A16-D-5).
+//! - `DmaMapping::unmap` requires `WRITE` on the `DmaDomain`.
+//! - Device attach requires a broker-issued `DmaDomainAuthority` or an
+//!   equivalent platform ownership check (A16-D-12). See `R0_6_IOMMU_DESIGN.md`
+//!   §6 for the Track-A precondition contract.
 //!
-//! # Lifecycle rules for a future DMA domain (candidate)
+//! # Lifecycle rules for a future DMA domain (synchronized with A16-D-6,7)
 //!
-//! These are the policy half of the questions the audit leaves open. They
-//! mirror the language of `r05_vm_policy.rs` but are explicitly **not**
-//! ratified.
+//! These are the policy half of the R0.6 design. They mirror the language of
+//! `r05_vm_policy.rs` but are explicitly **not** ratified.
 //!
 //! - **Delegation never pins.** A delegated `DmaDomain` cap is a CDT child of
 //!   the delegating cap; teardown revokes the whole subtree in one phase. The
@@ -68,12 +71,23 @@
 //!   last valid CDT reference is gone. The kernel-owned `IommuManager` entry is
 //!   an object index, not a CPtr.
 //! - **In-flight drain.** A device mid-DMA is live bus state, not a cap. Before
-//!   the domain can be freed, the implementation must quiesce the device (e.g.,
-//!   disable bus-mastering or complete in-flight transactions) and flush the
-//!   IOTLB. This is the DMA analogue of the R0.5 §9.4 park gate.
+//!   the domain can be freed, the implementation must quiesce the device
+//!   (caller stops bus-mastering, kernel flushes the IOTLB and proves
+//!   completion). This is the DMA analogue of the R0.5 §9.4 park gate
+//!   (A16-D-7).
 //! - **Fail-closed on hardware teardown failure.** If IOTLB flush or device
-//!   detachment fails, the domain must move to a quarantined state rather than
-//!   be reclaimed. This mirrors R0.5 §9.6.
+//!   detachment fails, the domain must move to a `Quarantined` state rather
+//!   than be reclaimed. This mirrors R0.5 §9.6 and the F-14-A lesson
+//!   (A16-D-8).
+//! - **Fault default.** A DMA fault quarantines the domain on the first fault;
+//!   `Quarantined` is terminal for active use. The recovery path is destroy and
+//!   recreate (A16-D-8, A16-D-9).
+//! - **Invalidation scope.** IOTLB invalidation is per-domain and, where the
+//!   hardware supports it, per-IOVA. Global flush is a fallback (A16-D-11).
+//! - **Interrupt remapping.** Device assignment to a `DmaDomain` requires IOMMU
+//!   interrupt remapping to be enabled and the device entered in the IR table.
+//!   The broker-mediated G3 fixed DMA window is a documented, host-gated bypass
+//!   (A16-D-10).
 //! - **ADR-0001 consistency.** The lifecycle is tracked by `object_ref` and
 //!   CDT node, never by CPtr.
 //! - **ADR-0002 consistency.** Revoking a delegated `DmaDomain` cap prevents
@@ -86,12 +100,13 @@
 //! The R0.5 Vm family and the proposed R0.6 DMA family are siblings under the
 //! same capability fabric, not nested objects. A `Vm` may *use* a `DmaDomain`
 //! for passthrough, but a `DmaDomain` is not a child of a `Vm` by construction.
-//! The Phase-16 design doc must decide whether `DmaDomain` is a separate typed
-//! object with its own §9 rank, a broker-internal resource attached to a
-//! `Vm`/`VirtioDevice`, or both.
+//! The teardown rank proposal is `Vcpu -> Vm -> DmaDomain -> GuestMemory ->
+//! residual`, placing `DmaDomain` before `GuestMemory` so that IOMMU mappings
+//! are removed before a `GuestMemory` free could drop `Frame` references
+//! (A16-D-6).
 //!
 //! **Status: UNRATIFIED policy skeleton** — the rights and lifecycle model
-//! above is an input to the architect's Phase-16 design, not an implemented
+//! above is an input to the architect's Phase-16 verdict, not an implemented
 //! surface.
 
 // Intentionally no runtime code. This module exists only to carry the

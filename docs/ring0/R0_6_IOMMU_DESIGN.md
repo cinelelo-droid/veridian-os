@@ -272,3 +272,105 @@ The design resolves **F-15-7** at the contract level (A16-D-11):
 
 - Design-closed: **F-15-9** (IR precondition), **F-15-7** (invalidation scope contract).
 - Still implementation-gated: IR table allocation and programming, per-device IR entry, and per-device DTE programming (F-15-2, F-15-12).
+
+---
+
+## 6. DQ-5 — Track-A prerequisites and assignment contract
+
+### 6.1 Resolution
+
+The design picks the **hybrid platform-truth + broker-authority option** from the audit (A16-D-12). A device may be attached to a `DmaDomain` only when all of the following are true.
+
+### 6.2 Predicate 1: firmware IOMMU coverage
+
+- `platform/iommu_wiring.rs:121-128` `resolve_protection` must return `Covered(id)` for the `DeviceId`.
+- The device must be in the scope of exactly one IOMMU unit. Multi-scope reduction (`materialize_iommu_units`, `iommu_wiring.rs:93-104`) must not leave the device with no coverage; any ambiguity is resolved fail-closed (`DeviceProtection::Blocked`).
+- If the device is `Blocked`, `attach_device` refuses with an explicit assignment error.
+
+### 6.3 Predicate 2: BDF identity and platform ownership
+
+- The `DeviceId` resolves to a unique BDF via `DeviceTree::resolve_device_iommu` (`device_tree.rs:382-395`) and the PCI enumeration tables.
+- A new Track-A interface, **`IommuAssignmentPolicy`**, evaluates the device for assignment. The interface is design-level only; its implementation is a Track-A deliverable before any R0.6 implementation phase.
+- `IommuAssignmentPolicy` input: the `DeviceId`, BDF, segment, bus, `pci_enumeration.rs` extended-capability snapshots (ACS, ARI, ATS, SR-IOV, PRI, PASID), and the bridge/peer topology.
+- `IommuAssignmentPolicy` output: `Assignable`, `AssignableWithPeerGroup`, or `Blocked`. A `Blocked` result refuses the assignment.
+
+### 6.4 Predicate 3: broker authority
+
+- The caller must present a broker-issued `DmaDomainAuthority` (or a future `DeviceBroker` `ResourceBundle`) that binds the device attachment token, the memory domain, and the authorized IOVA ranges.
+- The broker is the owner of the `may-be-assigned` predicate: it certifies that the caller is the device owner and that the requested memory domain is authorized for this device.
+- The existing `DmaDomainAuthority` (`platform/broker/authority.rs:330-335`, `:427`) is the current representative of this authority; the future `DeviceBroker` lifecycle may be the implementation vehicle.
+
+### 6.5 ACS / peer-group / downstream-port evaluation
+
+- `pci_enumeration.rs:314-315` records `acs_capabilities` and related isolation flags, but does not interpret them. The `IommuAssignmentPolicy` must interpret them.
+- A device is refused if:
+  - it is behind a downstream port that does not enforce IOMMU translation for peer-to-peer traffic;
+  - its `acs_capabilities` indicate that peer forwarding is not disabled;
+  - it is in a peer group with another device that is not also being assigned to the same domain;
+  - it has active SR-IOV/ARI/ATS/PRI/PASID capabilities that the IOMMU cannot safely disable or scope.
+
+### 6.6 Device re-assignment (F-15-3)
+
+- A device already attached to a `DmaDomain` cannot be attached to a new `DmaDomain` until the previous domain is `quiesced` and `detach_device` has cleared the device context.
+- `attach_device` must query the `IommuManager` assignment table and refuse if the device is currently attached to any non-quiesced domain.
+- `detach_device` is the inverse of `attach_device`: it stops the device, clears the DTE/context entry, flushes the IOTLB, and removes the mapping record (A16-D-13).
+
+### 6.7 What Track A must still land
+
+Before any R0.6 implementation phase, Track A must deliver:
+
+- `IommuAssignmentPolicy` interface and its PCI/topology evaluation (design-level contract captured here, code in `kernel/src/platform/`).
+- Stable `DeviceId` → BDF identity for re-assignment.
+- `DeviceBroker` lifecycle wiring, or an equivalent broker authority path, so `DmaDomainAuthority` is not an isolated type-state object.
+
+### 6.8 Rejected alternatives
+
+- **Option 1 — firmware-only scope check:** too weak; does not validate ACS or peer groups, so a device could bypass the IOMMU. Rejected.
+- **Option 2 — ACS + peer-group filter without broker authority:** would allow a process that has no device ownership to request assignment if the platform says the BDF is safe. Rejected because ownership must be broker-mediated (ADR-0005).
+- **Option 3 — broker lifecycle without platform truth:** would let a broker claim ownership of a device that has no IOMMU coverage or is in an unsafe peer group. Rejected because the platform facts are the hard boundary.
+
+### 6.9 Gap disposition
+
+- Design-closed: **F-15-3** (re-assignment requires quiesce+detach; assignment contract defined).
+- Track-A remaining work: `IommuAssignmentPolicy` implementation, `DeviceBroker` lifecycle wiring, stable BDF identity, ACS/peer-group interpretation.
+- Still implementation/hardware-gated: **F-15-2** (per-device DTE programming contract defined but not coded), **F-15-12** (real AMD-Vi hardware test evidence).
+
+---
+
+## 7. Named design decisions (A16-D-x)
+
+| ID | Decision | Evidence / rationale | Where used |
+|---|---|---|---|
+| A16-D-1 | New `CapType::DmaDomain` (PROPOSED, number unallocated) | closes F-15-1, F-15-4 | §2.1, §2.3 |
+| A16-D-2 | `CapType::DmaBuffer` optional / deferred (PROPOSED, number unallocated) | a `Frame` cap is sufficient for the first design | §2.1 |
+| A16-D-3 | `DmaDomain` creation right derives from `VirtioDevice` or `Vm` cap | ADR-0005 least-privilege | §2.3 |
+| A16-D-4 | `DmaDomain` legal rights = `READ\|WRITE\|GRANT\|REVOKE`; `EXECUTE` rejected | no executable semantics for a DMA domain | §2.4 |
+| A16-D-5 | Mapping requires `WRITE` on `DmaDomain` and `WRITE`/`GRANT` on backing `Frame` | caller maps only memory it owns | §2.5 |
+| A16-D-6 | New teardown rank: `Vcpu -> Vm -> DmaDomain -> GuestMemory -> residual` | IOMMU mappings removed before `GuestMemory` may drop `Frame` references | §3.1 |
+| A16-D-7 | Quiescence gate: bus-master stop + IOTLB flush + completion proof; fail-closed refusal | replaces §9.4 park latch for in-flight DMA | §3.2, §3.3 |
+| A16-D-8 | Fault fail-closed: domain quarantine on first fault; `Quarantined` is terminal | F-14-A lesson, R0.5 §9.6 | §4.2, §4.4 |
+| A16-D-9 | Fault notification = `word0 + label`, no caps; storm budget default = 1 | ADR-0010, no authority grant from fault path | §4.5, §4.6 |
+| A16-D-10 | Interrupt remapping is a precondition for device assignment; G3 fixed window is a documented bypass | closes F-15-9, honest about existing bypass | §5.1, §5.2 |
+| A16-D-11 | IOTLB invalidation must be per-domain/IOVA; global flush is a fallback | closes F-15-7 | §5.5 |
+| A16-D-12 | Track-A precondition: `IommuAssignmentPolicy` (platform truth) + `DmaDomainAuthority` (broker authority) | closes F-15-3, A+D-before-passthrough | §6.1, §6.4 |
+| A16-D-13 | Device re-assignment requires quiesce and successful detach from the previous `DmaDomain` | closes F-15-3 | §6.6 |
+
+---
+
+## 8. Gap disposition summary
+
+| F-15-x | Design status | Rationale |
+|---|---|---|
+| F-15-1 | **design-closed** | `CapType::DmaDomain` introduced (A16-D-1). |
+| F-15-2 | **implementation/hardware-gated** | per-device DTE/context programming contract defined; AMD `attach_and_program_device` and Intel device-context attach still to implement. |
+| F-15-3 | **design-closed** | re-assignment requires quiesce+detach; assignment predicates require `IommuAssignmentPolicy` + broker authority (A16-D-12, A16-D-13). |
+| F-15-4 | **design-closed** | `DmaDomain` is a CSpace/CDT object with `object_ref`/CDT identity (A16-D-1, §3.4). |
+| F-15-5 | **design-closed** | `DmaDomain` lifecycle inside §9 resolved: rank, quiescence gate, quarantine, delegation-scoped ordering (§3). |
+| F-15-6 | **design-closed** | map/unmap/attach are operations on a `DmaDomain` cap (§2.6). |
+| F-15-7 | **design-closed** | per-domain/IOVA invalidation required, global flush as fallback (A16-D-11). |
+| F-15-8 | **design-closed** | fault handler policy: first fault quarantines, bounded log, ack/clear ordering (§4). |
+| F-15-9 | **design-closed** | IR precondition for assignment, documented G3 bypass (A16-D-10). |
+| F-15-10 | **partially design-closed** | quarantine-on-failure and quiescence-failure defined; per-device reset/quarantine API still to implement. |
+| F-15-11 | **design-closed** | recovery path = recreate; `Quarantined` terminal (§4.7). |
+| F-15-12 | **implementation/hardware-gated** | real AMD-Vi / IOMMU hardware test evidence cannot be produced in QEMU/TCG sandbox. |
+

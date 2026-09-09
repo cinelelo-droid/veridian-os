@@ -22,7 +22,7 @@ Adversários potenciais: processo/driver/VMM Ring 3, Linux guest e aplicações 
 | Ring 3 → syscall | CPtr/usercopy | `kernel/src/syscall/mod.rs:24-3052` | auditoria adversarial |
 | Processo → IPC | endpoint/capability | `ipc/endpoint.rs:248-302` | timeouts e PI |
 | Capability → object | CSpace/CDT | `cap/space.rs:758-885` | destruction/lifecycle |
-| Driver → MMIO/DMA | sem cap DMA | `iommu/mod.rs:251-289` | veja R0.6 DMA attack-surface abaixo e `R0_6_AMDV_I_AUDIT.md` F-15-x |
+| Driver → MMIO/DMA | proposta: `DmaDomain` cap (A16-D-1) | `iommu/mod.rs:251-289`; `R0_6_IOMMU_DESIGN.md` §2, §6 | veja R0.6 DMA attack-surface abaixo; F-15-x dispostos no design doc; ainda UNRATIFIED |
 | Guest → VM-exit | handlers VMX/SVM | `vmx.rs:2881`, `svm.rs:2649` | ABI Ring 3 |
 | Firmware → ACPI | checksum/parse | `acpi/mod.rs:45-140` | MADT/FADT/HPET |
 | AP → estado partilhado | atomics/mutex/IPI | `smp.rs:250-347` | topologia/stress |

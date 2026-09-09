@@ -1,0 +1,46 @@
+timestamp=2026-09-09T07:00:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=16.3 A3 - R0.6 IOMMU Track-A prerequisites + A16-D-x + policy sync
+backend=Hoplite-sandbox-TCG (no hardware IOMMU available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+A3 scope landed (PLAN-PHASE16 16.3 / A3):
+
+  Appended to docs/ring0/R0_6_IOMMU_DESIGN.md:
+    - §6 DQ-5 resolution: Track-A hybrid (platform truth + broker authority).
+      Three predicates before attach: (1) firmware coverage via
+      resolve_protection, (2) BDF identity + IommuAssignmentPolicy with
+      ACS/peer-group/downstream-port evaluation, (3) broker-issued
+      DmaDomainAuthority. Re-assignment requires quiesce+detach from previous
+      domain (A16-D-13). Lists Track-A remaining work.
+    - §7 full A16-D-1..13 decision table.
+    - §8 F-15-x disposition summary (design-closed vs implementation/hardware-
+      gated).
+
+  Synchronized shared/src/r06_iommu_policy.rs with the design:
+    - Updated header to Phase 16 and pointer to R0_6_IOMMU_DESIGN.md.
+    - Documented the selected rights vocabulary, creation rights, lifecycle rules,
+      IR and invalidation scope, and relationship to r05_vm_policy.rs.
+    - Cited A16-D-1..13 and the four ADRs.
+    - Still no code, no constants, no syscalls/caps/rights, no runtime paths.
+
+  Updated docs/ring0/THREAT_MODEL.md Driver -> MMIO/DMA row to point to the
+  proposed DmaDomain cap and the R0.6 IOMMU design doc.
+
+  Updated PLAN-PHASE16.md execution ledger (16.3 done).
+
+  No code, no new syscalls/caps/rights, no iommu-program enablement, no R0.5
+  changes.
+
+Verification commands (repository root):
+
+  $ cargo check -p veridian-kernel
+  $ cargo check -p veridian-kernel --features iommu
+  $ cargo check -p veridian-shared
+
+Results:
+
+  - all three checks: rc=0, 0 errors (warnings only).
+  - Feature chain remains OFF default profile.
+
+No runtime behavior changed.
