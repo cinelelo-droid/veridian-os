@@ -40,7 +40,7 @@ Convergências: C+E antes de ABI freeze; A+D antes de passthrough; B+E antes de 
 
 ## Próxima fase recomendada
 
-Posição atual (Phase 15 concluído, 2026-09-09): R0.5 está
+Posição atual (Phase 17 concluído, 2026-09-09): R0.5 está
 **RATIFIED-AMENDED** (§7.4) e a implementação **CONFORMANT — AS FIXED**
 (§7.5).  A Track B (virtualização) fica em espera de **evidência em
 hardware** — `vmlaunch`/`vmrun` reais, INVEPT/flush ASID, `vmclear`
@@ -50,13 +50,19 @@ A **Track D — Phase 16 (R0.6 design) está RATIFIED-AMENDED** (veredicto do
 arquiteto 2026-09-09): `docs/ring0/R0_6_IOMMU_DESIGN.md` contém as
 resoluções ratificadas das cinco perguntas de design (DQ-1..5), as
 decisões A16-D-1..13, a cláusula do veredicto A-16-5 (eligibilidade de
-teardown de domínio `Quarantined`), e a disposição dos gaps F-15-x. A
-seguinte fase recomendada é **a Track A entregar `IommuAssignmentPolicy`,
-o `DeviceBroker` lifecycle e a identidade BDF estável** antes de qualquer
-implementação R0.6, e depois a fase de implementação (alocação de números
-ABI incluída). Os gates `maps`, `faults`, `recovery`, `IOTLB`,
-`interrupt remapping` e `Track-A prerequisites` têm design ratificado mas
-ainda **não têm implementação**.
+teardown de domínio `Quarantined`), e a disposição dos gaps F-15-x.
+
+A **Track A — Phase 17 (R0.6 Track-A prerequisites) está COMPLETE**
+(commits 4c4527a → 17.2/17.3): a identidade BDF estável, o avaliador
+`IommuAssignmentPolicy` puro, e o gate `DeviceBroker::may_be_assigned`
+foram implementados e verificados em host. Ver `PLAN-PHASE17.md` e os
+sidecars em `kernel/logs/solo-integration/17.*-*.cmd.txt`. Os gates
+de maps, faults, recovery, IOTLB, interrupt remapping e per-device DTE
+**continuam sem implementação**. Track-A entrega apenas os predicados e
+a construção de identidade; a fase de implementação R0.6 (alocação de
+números ABI, `DmaDomain` cap/syscalls, attach/map/unmap/flush/teardown)
+é a seguinte fase recomendada.
+
 **Passthrough, atribuição de device e `iommu-program-confirm` continuam
 proibidos** até que R0.6 e R0.7 fechem os gates de maps, faults e recovery
 com evidência real de hardware. I.3B continua HOLD (host-gated); o
@@ -396,3 +402,6 @@ sections above are preserved, not rewritten.
 | Phase 12 | R0.5 ratification readiness: backend mapping audit (§8, F-12-1..5), VmExit coverage (§8.3) + host decode skeleton, capability-rights policy note + teardown composition audit (§8.4, gaps G-B3-1..5), ADR-0010 **RATIFIED-B** (CALL/REPLY_RECV word asymmetry is the final contract), D3 deferral Adenda C2. CLOSED; R0.5 left UNRATIFIED with the named path executed by Phase 13. |
 | Phase 13 | Design-only teardown-protocol phase — see the R0.5 row. The implementer does not mark R0.5 ratified; the verdict is the architect's. |
 | Phase 14 | R0.5 implementation per the ratified contract: 14.1 object model + authority-gated creation (CapTypes 14–16, syscalls 50/51/59); 14.2 guest-memory + control-plane ops (54–58); 14.3 run/pause + §9.4 entry contract (52–53) with the 14.3.1 evidence remediation; 14.4 §9 teardown machinery; 14.4.1 conformance fixes from the §7.5 review; 14.5 `vmm_smoke` Ring-3 skeleton; 14.6 closure. CLOSED — implementation CONFORMANT AS FIXED (§7.5); runtime hardware evidence remains host-gated. |
+|| Phase 15 | AMD-Vi/IOMMU audit (`R0_6_AMDV_I_AUDIT.md`) + design questions and dispositions. CLOSED — design-only; no runtime implementation. |
+|| Phase 16 | R0.6 IOMMU design ratified-amended (`R0_6_IOMMU_DESIGN.md`) with DQ-1..5 resolutions, A16-D-1..13, A-16-5 clause, and F-15-x dispositions. CLOSED — design-only; ratified body must not be altered. |
+|| Phase 17 | Track-A R0.6 prerequisites: stable `DeviceId`→BDF identity (17.1, 4c4527a), pure `IommuAssignmentPolicy` evaluator (17.2), and `DeviceBroker::may_be_assigned` lifecycle gate with honest `'static` provenance (17.3). CLOSED — predicates-only; no `IommuManager` calls, no DTE programming, no passthrough; maps/faults/recovery/IOTLB/IR still implementation/hardware-gated. |

@@ -207,6 +207,6 @@ interrupts immediately — never batched.
 |---|---|---|---|---|
 | 17.0 | done | `PLAN-PHASE17.md`, `WORKORDER-PHASE17.md` | `.commit_msg_17_0.txt` | plan authored post R0.6 RATIFIED-AMENDED verdict |
 | 17.1 | done | stable `DeviceId`→BDF identity; `authority.rs` `from_device_id`; `broker.rs` `deliver_dma_domain`; host tests in `r01a-host/src/platform/broker/tests.rs` | `kernel/logs/solo-integration/17.1-a1-identity.cmd.txt` | kernel check 0 errors (default / iommu / iommu-program); r01a host 983/0/19 + 19 doctests; veridian-shared clean |
-| 17.2 | open | `IommuAssignmentPolicy` evaluator + host tests | `kernel/logs/solo-integration/17.2-*.cmd.txt` | — |
-| 17.3 | open | `DeviceBroker` wiring + `may_be_assigned` | `kernel/logs/solo-integration/17.3-*.cmd.txt` | — |
-| 17.4 | open | `IOMMU_STATE.md`, `RING0_ROADMAP.md`, §6.7 annotations | `kernel/logs/solo-integration/17.4-*.cmd.txt` | — |
+| 17.2 | done | `IommuAssignmentPolicy` evaluator + host tests | `kernel/logs/solo-integration/17.2-a2-policy.cmd.txt` | r01a host 1006/0/19 + 19 doctests; kernel 0 errors (default/iommu/iommu-program/pci-program) |
+| 17.3 | done | `DeviceBroker` wiring + `may_be_assigned`; honest `'static` lifetime via `spin::Once` | `kernel/logs/solo-integration/17.3-a3-broker.cmd.txt` | r01a host 1006/0/19 + 19 doctests; kernel 0 errors (default/iommu/iommu-program/pci-program) |
+| 17.4 | done | `IOMMU_STATE.md`, `RING0_ROADMAP.md`, §6.7 addendum, ledger | `kernel/logs/solo-integration/17.4-d1-closure.cmd.txt` | r01a host 1006/0/19 + 19 doctests; kernel 0 errors (default/iommu/iommu-program/pci-program) |

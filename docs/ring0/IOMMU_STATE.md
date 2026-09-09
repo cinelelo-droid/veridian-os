@@ -112,6 +112,18 @@ A fase 16 produziu `docs/ring0/R0_6_IOMMU_DESIGN.md` (**UNRATIFIED**, veredito d
 - **Design parcialmente closed:** F-15-10 (quarantine policy closed; API implementation still open).
 - **Implementation/hardware-gated:** F-15-2, F-15-12.
 
+## Atualização da Phase 17 — Track-A prerequisites
+
+A fase 17 entregou os três pré-requisitos ratificados em `R0_6_IOMMU_DESIGN.md` §6.7, **sem alterar o corpo ratificado** do design:
+
+1. **Identidade BDF estável** (A1, commit 4c4527a): `DeviceId` → BDF segmentado; `DeviceAttachmentId` e `DeviceIdentity` derivam do BDF, não do índice da manifest.
+2. **`IommuAssignmentPolicy`** (A2): avaliador puro em `kernel/src/platform/broker/policy.rs` que produz `Assignable` / `AssignableWithPeerGroup` / `Blocked` com base em identidade, cobertura IOMMU, topologia, ACS, peer groups e estados inseguros (SR-IOV/ARI/ATS/PRI/PASID). Não lê hardware; não chama `IommuManager`.
+3. **`DeviceBroker::may_be_assigned`** (A3): gate tipado em `kernel/src/platform/broker/broker.rs` que conjuga o broker lifecycle (`may-be`) com o avaliador de política (`can-be`). Construção honesta via `PHASE2_STATE`/`PHASE2_BROKER` e referência `'static` do `spin::Once`.
+
+Nenhum destes entregáveis altera os estados das gates listadas acima: continua a haver sem `DmaDomain` cap, sem programação de DTE por dispositivo, sem map/unmap de páginas de domínio autorizado, sem remapeamento de interrupções, sem tratamento de faltas, e sem qualquer enablement de passthrough. Os gates `F-15-2` e `F-15-12` mantêm-se **Implementation/hardware-gated**; evidência real de AMD-Vi/VT-d continua host-gated.
+
+O sandbox continua a ser **QEMU/TCG**; todos os testes de host são lógica pura sobre estruturas sintéticas. Não se afirma suporte de hardware, passthrough ou AMD-Vi/VT-d ativos.
+
 ## Limitações, decisões pendentes e atualização
 
 - Não existem capabilities DMA/MMIO de utilizador, ownership de device com

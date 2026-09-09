@@ -466,6 +466,18 @@ Before any R0.6 implementation phase, Track A must deliver:
 - Stable `DeviceId` → BDF identity for re-assignment.
 - `DeviceBroker` lifecycle wiring, or an equivalent broker authority path, so `DmaDomainAuthority` is not an isolated type-state object.
 
+#### 6.7.1 Phase-17 Track-A delivery addendum (NOT RATIFIED — implementation status only)
+
+The three §6.7 prerequisites were implemented in Phase 17 (branch `hoplite/parion-f1e092d0`, commits following the base `7251df3`):
+
+1. **Stable `DeviceId` → BDF identity** — delivered in Phase 17.1/A1 (commit `4c4527a`). `DeviceAttachmentId` and `DeviceIdentity` now pack the segment-qualified BDF from `DeviceId::Pci(PciBdf)` instead of the manifest index. See `kernel/src/platform/broker/authority.rs` and `kernel/src/platform/interrupt.rs`.
+
+2. **`IommuAssignmentPolicy` interface and PCI/topology evaluation** — delivered in Phase 17.2/A2. The pure evaluator lives in `kernel/src/platform/broker/policy.rs`. It produces the ratified `Assignable` / `AssignableWithPeerGroup` / `Blocked` outputs, covers all §6.2–§6.5 predicates, and is exercised by golden host fixtures in `kernel/tests/r01a-host/src/platform/broker/tests.rs`. It does not call `IommuManager`, does not read PCI config space, and does not write hardware.
+
+3. **`DeviceBroker` lifecycle wiring and `may_be_assigned` gate** — delivered in Phase 17.3/A3. `DeviceBroker::may_be_assigned` in `kernel/src/platform/broker/broker.rs` combines the broker lifecycle predicate (`may-be`) with `IommuAssignmentPolicy::evaluate` (`can-be`) and returns a typed, fail-closed result. The broker is constructed from `PHASE2_STATE` (`spin::Once<Phase2PlatformState>`), giving an honest `&'static` manifest reference and single-owner discipline.
+
+This addendum is documentation, not a design amendment. The ratified §6.1–§6.9 text above is unchanged. None of the §6.7 deliveries enable passthrough, per-device DTE programming, real IOMMU hardware access, or the `DmaDomain` cap/syscall surface; those remain blocked behind the implementation/hardware gates listed in §8.
+
 ### 6.8 Rejected alternatives
 
 - **Option 1 — firmware-only scope check:** too weak; does not validate ACS or peer groups, so a device could bypass the IOMMU. Rejected.

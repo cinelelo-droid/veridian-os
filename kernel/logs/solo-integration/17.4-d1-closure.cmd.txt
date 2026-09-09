@@ -1,0 +1,70 @@
+timestamp=2026-09-09T19:05:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=17.4 D1 — phase closure: state docs, roadmap, §6.7 addendum, ledger
+backend=Hoplite-sandbox-TCG (no hardware virtualization available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+D1 scope landed (PLAN-PHASE17 "Track D — D1"):
+
+  Documentation updates:
+  - `docs/ring0/IOMMU_STATE.md`: added Phase-17 Track-A delivery section
+    recording the three prerequisites (stable BDF identity, pure policy
+    evaluator, broker may_be_assigned gate) and re-affirming that all
+    runtime gates (per-device DTE, map/unmap, IOTLB, fault handling,
+    interrupt remapping, passthrough) remain closed and host-gated.
+  - `docs/ring0/RING0_ROADMAP.md`: updated "Próxima fase recomendada"
+    to reflect Phase-17 completion; added status rows for Phase-15,
+    Phase-16, and Phase-17 in the status tail; stated next phase is the
+    R0.6 implementation (DmaDomain cap/syscalls, attach/map/unmap,
+    flush, teardown) and that passthrough remains prohibited.
+  - `docs/ring0/R0_6_IOMMU_DESIGN.md`: added a marked §6.7.1
+    implementation addendum under §6.7 with delivery status per item.
+    The ratified body of §6.1–§6.9 was not modified.
+  - `PLAN-PHASE17.md`: ledger updated (17.2 done, 17.3 done, 17.4 done).
+
+  Sidecars created:
+  - `kernel/logs/solo-integration/17.1-a1-identity.cmd.txt` (pre-existing)
+  - `kernel/logs/solo-integration/17.2-a2-policy.cmd.txt`
+  - `kernel/logs/solo-integration/17.3-a3-broker.cmd.txt`
+  - `kernel/logs/solo-integration/17.4-d1-closure.cmd.txt`
+
+Verification commands and results:
+
+  1. cargo check --manifest-path C:\Users\leo1l\.gemini\antigravity\scratch\veridian-os\kernel\tests\r01a-host\Cargo.toml
+     Result: 0 errors, 578 warnings (pre-existing unexpected cfg / unused).
+
+  2. $env:RUST_MIN_STACK='16777216'; cargo test --manifest-path ...\r01a-host\Cargo.toml -- --test-threads=1
+     Result: 1006 passed; 0 failed; 19 ignored; 0 measured; 19 doctests ok.
+
+  3. cargo check -p veridian-kernel
+     Result: 0 errors (417 warnings pre-existing).
+
+  4. cargo check -p veridian-kernel --features iommu
+     Result: 0 errors (580 warnings pre-existing).
+
+  5. cargo check -p veridian-kernel --features iommu-program
+     Result: 0 errors (494 warnings pre-existing).
+
+  6. cargo check -p veridian-kernel --features pci-program
+     Result: 0 errors (1099 warnings pre-existing).
+
+  7. cargo check -p veridian-shared
+     Result: 0 errors.
+
+Final git verification:
+  - Branch preserved: `hoplite/parion-f1e092d0`.
+  - Commits: 17.2/17.3 implementation, 17.4 documentation/closure.
+  - All changes staged/committed with `Co-authored-by: Lelo Cinê <cinelelo@gmail.com>`.
+
+Host-gated opens (reproduced verbatim):
+  1. KVM/multi-AP PI donation/ordering under contention.
+  2. I.3B multi-AP KVM matrix (WS4-CANON-1 + T1 storm).
+  3. Real `vmlaunch`/`vmrun`, INVEPT/SVM ASID flush, cross-CPU `vmclear`, multi-AP §9 teardown (R0.5 §7.5).
+  4. Any AMD-Vi hardware programming or DMA fault evidence.
+  5. `F-15-2` (AMD per-device DTE programming) and `F-15-12` (real AMD-Vi hardware test).
+
+Notes:
+- No IOMMU register programming, no DTE writes, no `iommu-program-confirm`.
+- No `DmaDomain` cap type/syscall numbers allocated.
+- No passthrough, device assignment, or active DMA in Ring-3.
+- All claims are bounded to QEMU/TCG host-testable pure logic.
