@@ -4488,8 +4488,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
-        crate::syscall::abi::SYS_DMA_DOMAIN_QUIESCE
-        | crate::syscall::abi::SYS_DMA_ATTACH_DEVICE
+        crate::syscall::abi::SYS_DMA_DOMAIN_QUIESCE => {
+            // R0.6 §3.2: RDI = domain_cptr.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.dma_domain_quiesce(caller_root, frame.rdi) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[DMA] SYS_DMA_DOMAIN_QUIESCE: {}", err.as_str());
+                    err.as_return_code()
+                }
+            }
+        }
+        crate::syscall::abi::SYS_DMA_ATTACH_DEVICE
         | crate::syscall::abi::SYS_DMA_DETACH_DEVICE
         | crate::syscall::abi::SYS_DMA_DOMAIN_GETFAULT
         | crate::syscall::abi::SYS_DMA_RESERVED_67

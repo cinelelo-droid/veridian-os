@@ -5586,6 +5586,10 @@ pub mod r06_iommu_a1;
 // permission amplification prevention, and Frame retention.
 pub mod r06_iommu_a2;
 
+// Phase 18 / R0.6 A3: host tests for SYS_DMA_DOMAIN_QUIESCE and the
+// §9-composed teardown rank / preflight gate.
+pub mod r06_iommu_a3;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

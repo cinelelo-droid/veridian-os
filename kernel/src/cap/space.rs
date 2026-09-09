@@ -1314,6 +1314,16 @@ impl CapabilitySpace {
             .dma_domain_object_mut(domain_id)
             .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
 
+        if !matches!(
+            domain.lifecycle,
+            crate::dma_domain::DmaDomainLifecycle::Created
+                | crate::dma_domain::DmaDomainLifecycle::Active
+        ) {
+            return Err(DmaDomainError::InvalidState(
+                "DmaDomain not in an active lifecycle",
+            ));
+        }
+
         // Reject overlapping IOVA ranges.
         for mapping in domain.mappings.iter() {
             let m_end = mapping.iova + mapping.len; // no overflow: both aligned
@@ -1364,6 +1374,17 @@ impl CapabilitySpace {
             .dma_domain_object_mut(domain_id)
             .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
 
+        if !matches!(
+            domain.lifecycle,
+            crate::dma_domain::DmaDomainLifecycle::Created
+                | crate::dma_domain::DmaDomainLifecycle::Active
+                | crate::dma_domain::DmaDomainLifecycle::Quiesced
+        ) {
+            return Err(DmaDomainError::InvalidState(
+                "DmaDomain not in an active or quiesced lifecycle",
+            ));
+        }
+
         let idx = domain
             .mappings
             .iter()
@@ -1376,6 +1397,58 @@ impl CapabilitySpace {
             .ok_or(DmaDomainError::CapSpace("Frame object missing"))?;
         frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);
 
+        Ok(())
+    }
+
+    /// R0.6 §3.2: `SYS_DMA_DOMAIN_QUIESCE`.  Kernel-enforced quiescence of
+    /// a `DmaDomain`.  The domain cap must have `WRITE`.
+    ///
+    /// Without an `iommu-program` backend, the only success path is a
+    /// domain with no attached devices: there is no device context to
+    /// re-point and no cached IOTLB state.  Any attached device makes the
+    /// quiesce fail-closed to `Quarantined` (no containment).
+    pub(crate) fn dma_domain_quiesce(
+        &mut self,
+        root_cnode_id: u64,
+        domain_cptr: u64,
+    ) -> Result<(), DmaDomainError> {
+        let domain_cap =
+            self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
+        let domain_id = domain_cap.object_ref;
+        let domain = self
+            .dma_domain_object_mut(domain_id)
+            .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
+
+        match domain.lifecycle {
+            crate::dma_domain::DmaDomainLifecycle::Quiesced => return Ok(()),
+            crate::dma_domain::DmaDomainLifecycle::Created
+            | crate::dma_domain::DmaDomainLifecycle::Active => {
+                domain.lifecycle = crate::dma_domain::DmaDomainLifecycle::Quiescing;
+            }
+            _ => {
+                return Err(DmaDomainError::InvalidState(
+                    "DmaDomain not quiesceable",
+                ));
+            }
+        }
+
+        // §3.2 step 1: re-point each attached device to the blocked context.
+        // Hardware DTE/context programming is behind the `iommu-program`
+        // gate; without a backend, any attached device is unprovable and
+        // therefore fail-closed.
+        if !domain.attached_devices.is_empty() {
+            domain.lifecycle = crate::dma_domain::DmaDomainLifecycle::Quarantined;
+            domain.containment_confirmed = false;
+            return Err(DmaDomainError::UnsupportedBackend(
+                "quiesce: attached devices require iommu-program backend",
+            ));
+        }
+
+        // §3.2 step 2/3: domain-scoped IOTLB invalidation and bounded poll.
+        // With no attached devices there are no cached translations to
+        // flush; the software state is already consistent.
+        domain.lifecycle = crate::dma_domain::DmaDomainLifecycle::Quiesced;
+        domain.containment_confirmed = true;
         Ok(())
     }
 
@@ -2313,6 +2386,8 @@ pub struct DestroyCspaceReport {
     pub vcpus_freed: usize,
     pub vms_freed: usize,
     pub gmems_freed: usize,
+    /// R0.6 DmaDomain object frees (Phase 18 / A3).
+    pub dma_domains_freed: usize,
     /// §9.6 backend-op failures quarantined and logged (the pass continues;
     /// the object is leaked visibly rather than panicking).
     pub quarantined: usize,
@@ -2403,12 +2478,20 @@ impl CapabilitySpace {
         vcpus_freed: 0,
         vms_freed: 0,
         gmems_freed: 0,
+        dma_domains_freed: 0,
         quarantined: 0,
         phys_bytes_freed: 0,
     };
 
     // Freed untyped ranges: retyped frames inside them are covered.
     let mut untyped_ranges: heapless::Vec<(u64, u64), 64> = heapless::Vec::new();
+
+    // Phase 2.4: R0.6 DmaDomain quiescence preflight.  A DmaDomain that
+    // will be freed by this destroy must already be `Quiesced`, or
+    // `Quarantined` with `containment_confirmed` (A-16-5).  If it is still
+    // referenced by a valid cap outside the destroyed tree, it survives and
+    // need not be checked.  This gate is zero-mutation.
+    space.dma_domain_teardown_preflight(&candidates, &tree)?;
 
     // Phase 2.5: §9.4 vCPU park gate.  Set the dying latch on every
     // candidate vCPU; refuse if any is `Entered`.  This is the LAST
@@ -2462,11 +2545,12 @@ impl CapabilitySpace {
         }
     }
 
-    // Phase 3 continued: ranked free pass (ranks 1-4).
-    for rank in 1u8..=4u8 {
+    // Phase 3 continued: ranked free pass (ranks 1-5).
+    // R0.6 §3.1: Vcpu(1) → Vm(2) → DmaDomain(3) → GuestMemory(4) → residual(5).
+    for rank in 1u8..=5u8 {
         for &(cap_type, obj_id) in candidates.iter() {
             let cap_rank = CapabilitySpace::teardown_rank(cap_type);
-            if cap_rank != Some(rank) && !(rank == 4 && cap_rank.is_none()) {
+            if cap_rank != Some(rank) && !(rank == 5 && cap_rank.is_none()) {
                 continue;
             }
 
@@ -2519,6 +2603,12 @@ impl CapabilitySpace {
                         continue;
                     }
                     space.free_vm(obj_id, &mut report);
+                }
+                CapType::DmaDomain => {
+                    if space.object_referenced_valid(CapType::DmaDomain, obj_id) {
+                        continue;
+                    }
+                    let _ = space.free_dma_domain(obj_id, &mut report);
                 }
                 CapType::GuestMemory => {
                     if space.object_referenced_valid(CapType::GuestMemory, obj_id) {
@@ -2625,9 +2715,14 @@ pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'stati
     CAP_SPACE.lock().destroy_cspace(root_cnode_id)
 }
 
-/// §9.8.3 scope: Vm-family object types.
-const fn is_vm_family(cap_type: CapType) -> bool {
-    matches!(cap_type, CapType::Vm | CapType::Vcpu | CapType::GuestMemory)
+/// §9.8.3 scope: Vm-family and DmaDomain object types.  These object
+/// types are CDT-scoped: a free must count only valid, non-revoked
+/// capability references.
+const fn is_cdt_scoped_object(cap_type: CapType) -> bool {
+    matches!(
+        cap_type,
+        CapType::Vm | CapType::Vcpu | CapType::GuestMemory | CapType::DmaDomain
+    )
 }
 
 impl CapabilitySpace {
@@ -2651,7 +2746,7 @@ impl CapabilitySpace {
     /// caps whose CDT node is still valid.  Foreign revoked-but-unswept
     /// slots must not defer a rank-ordered free.
     pub(crate) fn object_referenced_valid(&self, cap_type: CapType, obj_id: u64) -> bool {
-        if !is_vm_family(cap_type) {
+        if !is_cdt_scoped_object(cap_type) {
             return self.object_referenced(cap_type, obj_id);
         }
         let cdt = CDT.lock();
@@ -2672,15 +2767,17 @@ impl CapabilitySpace {
         false
     }
 
-    /// §9.3 teardown rank for a Vm-family object.  Lower numbers free
-    /// earlier.  Non-Vm-family and unknown types are returned as `None`
-    /// and handled by the residual pass.
+    /// §9.3 teardown rank for a Vm-family and DmaDomain object.  Lower
+    /// numbers free earlier.  Non-Vm-family, non-DmaDomain, and unknown
+    /// types are returned as `None` and handled by the residual pass.
+    /// R0.6 §3.1: `Vcpu → Vm → DmaDomain → GuestMemory → residual`.
     fn teardown_rank(cap_type: CapType) -> Option<u8> {
         match cap_type {
             CapType::Untyped => Some(0),
             CapType::Vcpu => Some(1),
             CapType::Vm => Some(2),
-            CapType::GuestMemory => Some(3),
+            CapType::DmaDomain => Some(3),
+            CapType::GuestMemory => Some(4),
             _ => None,
         }
     }
@@ -2921,6 +3018,136 @@ impl CapabilitySpace {
 
         self.gmems[(gmem_id - 1) as usize] = None;
         report.gmems_freed += 1;
+    }
+
+    /// R0.6 §3.3/§9.6: free one `DmaDomain` object.  Unmaps every recorded
+    /// IOVA mapping (releasing the frame DMA reference count), then drops
+    /// the object.  The preflight already ensures the domain is `Quiesced` or
+    /// `Quarantined` with `containment_confirmed`; if that somehow changed,
+    /// the object is quarantined rather than freed.
+    fn free_dma_domain(
+        &mut self,
+        domain_id: u64,
+        report: &mut DestroyCspaceReport,
+    ) -> bool {
+        let Some(domain) = self.dma_domain_object(domain_id) else {
+            crate::serial_println!(
+                "[TEARDOWN] DmaDomain {} not found in registry",
+                domain_id
+            );
+            report.quarantined += 1;
+            return true;
+        };
+
+        match domain.lifecycle {
+            crate::dma_domain::DmaDomainLifecycle::Quiesced => {}
+            crate::dma_domain::DmaDomainLifecycle::Quarantined
+                if domain.containment_confirmed => {}
+            _ => {
+                crate::serial_println!(
+                    "[TEARDOWN] DmaDomain {} quarantined: not teardown-eligible",
+                    domain_id
+                );
+                if let Some(domain) = self.dma_domain_object_mut(domain_id) {
+                    domain.lifecycle =
+                        crate::dma_domain::DmaDomainLifecycle::Quarantined;
+                }
+                report.quarantined += 1;
+                return false;
+            }
+        }
+
+        // Move mappings out and release each backing frame's DMA ref count.
+        let mut mappings: heapless::Vec<crate::dma_domain::DmaMapping, { crate::dma_domain::MAX_DMA_DOMAIN_MAPPINGS }> =
+            heapless::Vec::new();
+        {
+            let Some(domain) = self.dma_domain_object_mut(domain_id) else {
+                report.quarantined += 1;
+                return false;
+            };
+            core::mem::swap(&mut domain.mappings, &mut mappings);
+        }
+        for mapping in mappings.iter() {
+            if let Some(frame) = self.frame_object_mut(mapping.frame_ref) {
+                frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);
+            }
+        }
+
+        // §3.3 step 2/3/4: IOTLB flush, device-table removal, page-table
+        // root free are behind the `iommu-program` gate.  With the pure-
+        // software implementation, the object record is the authoritative
+        // teardown record, so the object can be dropped.
+        self.dma_domains[(domain_id - 1) as usize] = None;
+        report.dma_domains_freed += 1;
+        true
+    }
+
+    /// R0.6 §3.2 destroy preflight: a `DmaDomain` object that will be freed
+    /// by this `destroy_cspace` (no valid cap outside the destroyed tree)
+    /// must be `Quiesced`, or `Quarantined` with `containment_confirmed`.
+    /// Returns `Err` with **zero mutation** if any domain is not teardown-
+    /// eligible (R-16-1 / A-16-5).
+    fn dma_domain_teardown_preflight(
+        &self,
+        candidates: &heapless::Vec<(CapType, u64), 256>,
+        tree: &heapless::Vec<u64, 64>,
+    ) -> Result<(), &'static str> {
+        for &(cap_type, obj_id) in candidates.iter() {
+            if cap_type != CapType::DmaDomain {
+                continue;
+            }
+            // If the domain is still referenced outside the tree being
+            // destroyed, it survives this destroy and the tree owner is not
+            // the last reference.
+            if self.object_referenced_valid_outside_tree(cap_type, obj_id, tree) {
+                continue;
+            }
+            let Some(domain) = self.dma_domain_object(obj_id) else {
+                continue;
+            };
+            match domain.lifecycle {
+                crate::dma_domain::DmaDomainLifecycle::Quiesced => continue,
+                crate::dma_domain::DmaDomainLifecycle::Quarantined
+                    if domain.containment_confirmed => continue,
+                _ => {
+                    return Err(
+                        "DmaDomain not quiesced: quiesce before revocation",
+                    );
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// True when any cnode outside `tree` still holds a valid capability of
+    /// the given type referencing `obj_id`.
+    fn object_referenced_valid_outside_tree(
+        &self,
+        cap_type: CapType,
+        obj_id: u64,
+        tree: &heapless::Vec<u64, 64>,
+    ) -> bool {
+        let cdt = CDT.lock();
+        for (idx, opt) in self.cnodes.iter().enumerate() {
+            let cnode_id = (idx + 1) as u64;
+            if tree.contains(&cnode_id) {
+                continue;
+            }
+            let Some(cnode) = opt else { continue };
+            let slots = cnode.num_slots();
+            for i in 0..slots {
+                if let Some(cap) = cnode.get(i) {
+                    if cap.cap_type == cap_type
+                        && cap.object_ref == obj_id
+                        && cap.cdt_node != CDT_NODE_NONE
+                        && cdt.is_valid(cap.cdt_node)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
     }
 }
 

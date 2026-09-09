@@ -298,14 +298,16 @@ mod tests {
             .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
             .unwrap();
 
-        let report = space.destroy_cspace(root).expect("destroy root");
-        assert!(report.frames == 0, "frame must be retained while mapped");
+        // An active (unquiesced) `DmaDomain` blocks CSpace teardown
+        // (R0.6 §3.2 / A-16-5), so the frame stays retained.
+        assert!(space.destroy_cspace(root).is_err(),
+                "destroy must refuse an unquiesced mapped domain");
 
         let frame = space.frame_object(frame_id).expect("frame retained");
         assert_eq!(frame.dma_ref_count(), 1);
 
-        // The DmaDomain object also survives in this step (teardown in 18.3).
         let domain = space.dma_domain_object(domain_id).expect("domain retained");
+        assert_eq!(domain.lifecycle, DmaDomainLifecycle::Active);
         assert_eq!(domain.mappings.len(), 1);
     }
 }

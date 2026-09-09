@@ -1,0 +1,349 @@
+//! R0.6 Phase 18 / A3 — host tests for `SYS_DMA_DOMAIN_QUIESCE` and the
+//! §9-composed teardown rank.
+//!
+//! Covered here:
+//!   - quiesce state transitions (Created/Active -> Quiesced).
+//!   - quiesce fails closed when devices are attached (no `iommu-program`).
+//!   - quiesce requires `WRITE` on the domain cap.
+//!   - `destroy_cspace` preflight refuses unquiesced domains with zero
+//!     mutation and accepts `Quiesced` or `Quarantined` with containment.
+//!   - teardown frees the `DmaDomain` and releases each mapped `Frame` ref.
+
+#[cfg(test)]
+mod tests {
+    use crate::cap::capability::{CapRights, CapType, Capability};
+    use crate::cap::space::CapabilitySpace;
+    use crate::dma_domain::{
+        DmaDomainError, DmaDomainLifecycle, DMA_PERM_READ,
+    };
+    use crate::vm;
+
+    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn fresh_space() -> (Box<CapabilitySpace>, u64, u64) {
+        crate::cap::cdt::CDT.lock().init(2048);
+        vm::reset_vm_authorities();
+        const EMPTY: CapabilitySpace = CapabilitySpace::new();
+        let mut space = Box::new(EMPTY);
+        let root = space.test_create_cnode(6).expect("root CNode");
+        let destination = space.test_create_cnode(5).expect("destination CNode");
+        space
+            .test_insert_cap(
+                root,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, root),
+            )
+            .expect("root self capability");
+        space
+            .test_insert_cap(
+                root,
+                2,
+                Capability::new(CapType::CNode, CapRights::WRITE, destination),
+            )
+            .expect("destination CNode capability");
+        (space, root, destination)
+    }
+
+    const fn dest_cptr(slot: u64) -> u64 {
+        2 | (slot << 6)
+    }
+
+    fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) -> u64 {
+        let authority_ref = vm::register_vm_authority().expect("authority registration");
+        space
+            .bind_vm_authority_to_cnode_slot(root, 2, auth_slot, authority_ref)
+            .expect("authority mint");
+        authority_ref
+    }
+
+    fn create_dma_domain(
+        space: &mut CapabilitySpace,
+        root: u64,
+        auth_cptr: u64,
+        dma_slot: usize,
+    ) -> Result<u64, DmaDomainError> {
+        space.dma_domain_create(root, auth_cptr, 2, dma_slot)
+    }
+
+    fn create_frame(space: &mut CapabilitySpace, dest: u64, slot: usize) -> u64 {
+        space.test_create_frame(dest, slot).expect("frame creation")
+    }
+
+    #[test]
+    fn dma_domain_quiesce_created_empty_succeeds() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, dest) = fresh_space();
+
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+
+        let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        let dma_cptr = dest_cptr(5);
+
+        space.dma_domain_quiesce(root, dma_cptr).expect("quiesce empty domain");
+
+        let domain = space.dma_domain_object(domain_id).unwrap();
+        assert_eq!(domain.lifecycle, DmaDomainLifecycle::Quiesced);
+        assert!(domain.containment_confirmed);
+    }
+
+    #[test]
+    fn dma_domain_quiesce_active_with_mapping_succeeds() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, dest) = fresh_space();
+
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+
+        let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        let dma_cptr = dest_cptr(5);
+
+        let frame_id = create_frame(&mut space, dest, 6);
+        let frame_cptr = dest_cptr(6);
+
+        space
+            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .unwrap();
+
+        space.dma_domain_quiesce(root, dma_cptr).expect("quiesce mapped domain");
+
+        let domain = space.dma_domain_object(domain_id).unwrap();
+        assert_eq!(domain.lifecycle, DmaDomainLifecycle::Quiesced);
+        assert!(domain.containment_confirmed);
+
+        // Mappings survive quiesce; teardown unmaps them.
+        assert_eq!(domain.mappings.len(), 1);
+
+        // Frame is retained while mapping is live.
+        let frame = space.frame_object(frame_id).unwrap();
+        assert_eq!(frame.dma_ref_count(), 1);
+    }
+
+    #[test]
+    fn dma_domain_quiesce_requires_write() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, dest) = fresh_space();
+
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+
+        let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        let _dma_cptr = dest_cptr(5);
+
+        // Replace the all-rights DmaDomain cap with a READ-only one.
+        let _ = space.test_remove_cap(dest, 5).unwrap();
+        let read_only = Capability::new(CapType::DmaDomain, CapRights::READ, domain_id);
+        space.test_insert_cap(dest, 5, read_only).unwrap();
+        let dma_cptr = dest_cptr(5);
+
+        let err = space
+            .dma_domain_quiesce(root, dma_cptr)
+            .expect_err("quiesce without WRITE");
+        assert_eq!(err, DmaDomainError::NoAuthority);
+
+        let domain = space.dma_domain_object(domain_id).unwrap();
+        assert_eq!(domain.lifecycle, DmaDomainLifecycle::Created);
+    }
+
+    #[test]
+    fn dma_domain_quiesce_idempotent_when_quiesced() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, dest) = fresh_space();
+
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+
+        let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        let dma_cptr = dest_cptr(5);
+
+        space.dma_domain_quiesce(root, dma_cptr).unwrap();
+        space.dma_domain_quiesce(root, dma_cptr).unwrap();
+
+        let domain = space.dma_domain_object(domain_id).unwrap();
+        assert_eq!(domain.lifecycle, DmaDomainLifecycle::Quiesced);
+    }
+
+    #[test]
+    fn dma_domain_quiesce_fails_closed_with_attached_device() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, dest) = fresh_space();
+
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+
+        let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        let dma_cptr = dest_cptr(5);
+
+        // Inject a synthetic attached device record.  In 18.5 the attach
+        // surface will produce these through the broker/IOMMU policy path;
+        // here we just exercise the quiesce fail-closed rule.
+        space
+            .dma_domain_object_mut(domain_id)
+            .unwrap()
+            .attached_devices
+            .push(0x1234)
+            .unwrap();
+
+        let err = space
+            .dma_domain_quiesce(root, dma_cptr)
+            .expect_err("quiesce with attached device");
+        assert!(matches!(err, DmaDomainError::UnsupportedBackend(_)));
+
+        let domain = space.dma_domain_object(domain_id).unwrap();
+        assert_eq!(domain.lifecycle, DmaDomainLifecycle::Quarantined);
+        assert!(!domain.containment_confirmed);
+    }
+
+    #[test]
+    fn dma_domain_destroy_preflight_refuses_unquiesced() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, dest) = fresh_space();
+
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+
+        let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        let dma_cptr = dest_cptr(5);
+
+        let _frame_id = create_frame(&mut space, dest, 6);
+        let frame_cptr = dest_cptr(6);
+
+        space
+            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .unwrap();
+
+        // Active mapped domain refuses CSpace destroy with zero mutation.
+        assert!(space.destroy_cspace(root).is_err());
+
+        let domain = space.dma_domain_object(domain_id).unwrap();
+        assert_eq!(domain.lifecycle, DmaDomainLifecycle::Active);
+    }
+
+    #[test]
+    fn dma_domain_destroy_frees_quiesced_and_releases_frame() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, dest) = fresh_space();
+
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+
+        let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        let dma_cptr = dest_cptr(5);
+
+        let frame_id = create_frame(&mut space, dest, 6);
+        let frame_cptr = dest_cptr(6);
+
+        space
+            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .unwrap();
+        space.dma_domain_quiesce(root, dma_cptr).unwrap();
+
+        let report = space.destroy_cspace(root).expect("destroy after quiesce");
+        assert!(report.dma_domains_freed == 1);
+        assert!(report.frames == 1);
+
+        assert!(space.dma_domain_object(domain_id).is_none());
+        assert!(space.frame_object(frame_id).is_none());
+    }
+
+    #[test]
+    fn dma_domain_destroy_preflight_accepts_quarantined_with_containment() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, dest) = fresh_space();
+
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+
+        let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        let _dma_cptr = dest_cptr(5);
+
+        // Directly set the teardown-eligible quarantined state.  This is the
+        // A-16-5 path: containment was confirmed before quarantine.
+        let domain = space.dma_domain_object_mut(domain_id).unwrap();
+        domain.lifecycle = DmaDomainLifecycle::Quarantined;
+        domain.containment_confirmed = true;
+
+        let report = space.destroy_cspace(root).expect("destroy quarantined");
+        assert!(report.dma_domains_freed == 1);
+        assert!(space.dma_domain_object(domain_id).is_none());
+    }
+
+    #[test]
+    fn dma_domain_destroy_preflight_refuses_quarantined_without_containment() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, _dest) = fresh_space();
+
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+
+        let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+
+        let domain = space.dma_domain_object_mut(domain_id).unwrap();
+        domain.lifecycle = DmaDomainLifecycle::Quarantined;
+        domain.containment_confirmed = false;
+
+        // The destroy must fail because containment is not confirmed.
+        assert!(space.destroy_cspace(root).is_err());
+
+        let domain = space.dma_domain_object(domain_id).unwrap();
+        assert_eq!(domain.lifecycle, DmaDomainLifecycle::Quarantined);
+    }
+
+    #[test]
+    fn dma_domain_map_rejects_quiesced_domain() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, dest) = fresh_space();
+
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+
+        let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        let dma_cptr = dest_cptr(5);
+
+        space.dma_domain_quiesce(root, dma_cptr).unwrap();
+
+        let frame_id = create_frame(&mut space, dest, 6);
+        let frame_cptr = dest_cptr(6);
+
+        let err = space
+            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .expect_err("map on quiesced domain");
+        assert!(matches!(err, DmaDomainError::InvalidState(_)));
+
+        let frame = space.frame_object(frame_id).unwrap();
+        assert_eq!(frame.dma_ref_count(), 0);
+    }
+
+    #[test]
+    fn dma_domain_unmap_rejects_quarantined_domain() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, dest) = fresh_space();
+
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+
+        let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        let dma_cptr = dest_cptr(5);
+
+        let frame_id = create_frame(&mut space, dest, 6);
+        let frame_cptr = dest_cptr(6);
+
+        space
+            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .unwrap();
+
+        // Manually place the domain in a terminal quarantined state.
+        space
+            .dma_domain_object_mut(domain_id)
+            .unwrap()
+            .lifecycle = DmaDomainLifecycle::Quarantined;
+
+        let err = space
+            .dma_domain_unmap(root, dma_cptr, 0x10000, 0x1000)
+            .expect_err("unmap on quarantined domain");
+        assert!(matches!(err, DmaDomainError::InvalidState(_)));
+
+        let frame = space.frame_object(frame_id).unwrap();
+        assert_eq!(frame.dma_ref_count(), 1);
+    }
+}
