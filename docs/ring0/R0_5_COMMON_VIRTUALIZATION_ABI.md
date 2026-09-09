@@ -653,6 +653,69 @@ gate is created by this verdict; implementation phases must implement
 §9 exactly as written — a discovered impossibility is a STOP-and-report
 back to the architect, not license to improvise.
 
+### 7.5 Architect post-implementation review (2026-09-09, rendered on
+    Phase 14 commits `617132f`–`118710b`)
+
+**Scope.** This review audits the Phase 14 implementation for
+conformance with the contract as ratified at §7.4 — §9 verbatim,
+amendments A-13-1..3, the pinned ABI surface, and the Phase 14
+workorder's forbidden list. Ratification bound the *design*; this
+verdict concerns the *code*.
+
+**Verdict: IMPLEMENTATION CONFORMANT — AS FIXED at `118710b`
+(Phase 14.4.1).** The review found four defects against the ratified
+text; all are corrected and the suite re-verified. No contract clause
+required amendment — the contract was right; the code was not.
+
+**Findings and dispositions:**
+
+| # | Clause | Finding | Disposition |
+|---|---|---|---|
+| F-14-A | §9.6/§9.7 failure rule | `free_vcpu`/`free_gmem` counted a quarantine on backend failure but freed the object anyway — the contract requires the registry entry to *stay* (a visible, bounded leak); freeing a vCPU whose VMCS may still be current on another CPU is the UAF shape §9.3 names | FIXED `118710b`: a failed detach/teardown keeps the object and the owner `vcpu_table` slot; a `Vm` whose entry survives detach is itself kept (its §9.6 obligation is incomplete while a live child remains) |
+| F-14-B | §9.5/A-13-2 "each **successful** `run()` entry"; §9.6 "iff the VMCS was ever made current" | `VcpuObject::run` wrote `last_cpu`/`ever_entered`/the run-CPU mask at latch time — before entry was confirmed; on the host-gated `Err` arms this fabricated currency that `detach()` would later read as a live VMCS, driving a `vmclear` the contract declares *illegal* on a never-run vCPU | FIXED `118710b`: records write only on the confirmed-entry `Ok` path; the `Entered` latch still covers the whole in-flight span |
+| F-14-C | §9.6 SVM row | The `Svm` detach arm returned `Err` unconditionally although a `Parked` vCPU's VMCB is not current after `vmexit` — the page is freeable directly (ASID translations retire via the §9.5 `GuestMemory` flush) | FIXED `118710b`: the arm returns `Ok(())` |
+| F-14-D | §9.4 zero-mutation-on-refusal | `park_preflight`'s bounded-vector overflow exits returned `Err` without releasing the `dying` latches already taken | FIXED `118710b`: every post-latch `Err` path runs the rollback |
+
+Ancillary correction in the same commit: a `Vcpu` candidate whose
+owning `Vm` is also a teardown candidate is detached exactly once —
+inside the rank-2 `vcpu_table` pass (the rank-1 pass owns standalone
+vCPUs only); previously a failed detach was attempted and counted
+twice. This is consistent with §7.4's composition property (a live
+`Vcpu` cap implies a live `Vm` ancestor, so a skipped `Vm` cannot
+strand a table entry) and with §9.3's rank-2 scope.
+
+**Verified conformant clauses (no finding):** the §9.4 entry sequence
+(CDT revalidation under `CAP_SPACE` before any latch; `active_vcpu`
+under A-13-1 — an atomic cell written under the runner's own `THREADS`
+lock, Release/Acquire; `CAP_SPACE → vcpu-latch` order held; `Entered`
+reset on every return path; `delete_thread` refuse-and-undo at both the
+preflight and the authoritative gate); the §9.3 rank order
+(Untyped → Vcpu → Vm → GuestMemory → residual, root last) with the
+park gate as the last fail-closed gate before commit; §9.8.3's
+validity-aware `object_referenced` for Vm-family objects; the ABI
+surface (CapTypes 14–16, syscalls 50–59, no destroy verbs, `EXECUTE`
+rejected at the insert funnel, minted rights `VM_FAMILY`); and the
+delegation-scoped ordering (children revoked in-scope, unswept foreign
+slots do not pin).
+
+**Named deviations accepted as environment-bound (recorded, not
+hidden):** §9.6 specifies a synchronous remote call (the TLB-shootdown
+doorbell discipline) for a `vmclear` whose `last_cpu` is another CPU;
+this kernel environment has no multi-AP execution, so the cross-CPU
+path quarantines instead — fail-closed, and now correctly *keeps* the
+object (F-14-A fix). The named deferrals of §7.4 stand unchanged: the
+forced-exit doorbell (§9.4 honest bound) and the per-CPU live-`Vm`
+count for a future VMXOFF/SVME-restore path (§9.6 extension).
+
+**Evidence:** r01a host suite 980/0/19 + 19 doctests (neutral CWD,
+serial, `RUST_MIN_STACK=16777216`); kernel `cargo check` 0 errors on
+default, hypervisor-common, hypervisor-vmx, hypervisor-svm. Sidecars:
+`14.4.1-a4-conformance-fix.cmd.txt` and the per-step Phase 14
+sidecars. Host-gated claims remain host-gated: real `vmlaunch`/`vmrun`,
+INVEPT/SVM ASID flush, cross-CPU `vmclear`, and multi-AP teardown have
+no runtime evidence in this environment — the `ModelOnly` seam and the
+host harness exercise the real §9 state machine, not hardware.
+
 ---
 
 ## 8. Backend mapping audit (Phase 12 step 12.2, 2026-09-08)

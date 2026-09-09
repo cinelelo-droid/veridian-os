@@ -40,17 +40,19 @@ Convergências: C+E antes de ABI freeze; A+D antes de passthrough; B+E antes de 
 
 ## Próxima fase recomendada
 
-R0.5 — Interface de virtualização comum. Posição atual (Phase 13,
-2026-09-08): o documento `R0_5_COMMON_VIRTUALIZATION_ABI.md` está
-**UNRATIFIED — HOLD com caminho nomeado** (veredicto do arquiteto em §7.2,
-commit `b342be9`): o item bloqueante é a lei de ordenação de teardown
-§1.5, resolvida a nível de design pelo protocolo §9 (Phase 13 —
-`teardown_rank`, park gate, guest-root liveness, política SVME,
-ordenação delegation-scoped). O próximo gate real é o **re-veredicto do
-arquiteto sobre R0.5** após a disposição de fecho da Phase 13; a
-implementação de `Vm`/`Vcpu`/`GuestMemory` permanece pós-ratificação.
-I.3B continua HOLD (host-gated); o enablement PI no perfil default está
-DEFERRED à evidência multi-AP do lado do owner.
+R0.5 — Interface de virtualização comum. Posição atual (Phase 14 +
+veredicto §7.5, 2026-09-09): o contrato está **RATIFIED-AMENDED** (§7.4)
+e a implementação está **CONFORMANT — AS FIXED** (§7.5): o review
+pós-implementação encontrou quatro defeitos contra o texto ratificado
+(quarentena invertida, currency records antes de entrada confirmada,
+detach SVM espúrio, rollback incompleto no park gate), todos corrigidos
+em `118710b` (Phase 14.4.1) sem emenda ao contrato. O próximo gate real
+é **evidência em hardware**: `vmlaunch`/`vmrun` reais, INVEPT/flush ASID,
+`vmclear` cross-CPU e teardown multi-AP continuam host-gated — a
+máquina de estados §9 está provada via harness host sobre os fontes
+reais, não em CPU virtualizada. I.3B continua HOLD (host-gated); o
+enablement PI no perfil default está DEFERRED à evidência multi-AP do
+lado do owner.
 
 ## Limitações, decisões pendentes e atualização
 
@@ -378,9 +380,10 @@ sections above are preserved, not rewritten.
 |---|---|
 | R0.2B-I.3A-R2 | **CLOSED** — formal close-out review 2026-09-07 (Phase 11 step 11.5; see the dedicated section above). |
 | R0.2B-I.3B | **HOLD** — host-gated; needs fresh multi-AP KVM runtime evidence not producible in the QEMU/TCG sandbox. |
-| R0.5 | **RATIFIED-AMENDED (architect verdict §7.4, 2026-09-08) — implementation = Phase 14** (plan ratified `PLAN-PHASE14.md`; object model + syscalls 50–59 + §9 machinery + VMM skeleton). Verdict trail in `R0_5_COMMON_VIRTUALIZATION_ABI.md`: §7.2 (commit `b342be9`) UNRATIFIED-HOLD on the §1.5 ordering law → Phase 13 produced the §9 teardown protocol (all five G-B3 gaps resolved at design level) → §7.3 HOLD-continued on three residual spec defects (R-13-1..3) → Phase 13.5 landed them → §7.4 **RATIFIED-AMENDED** with binding amendments A-13-1..3 (atomic/self-lock write discipline for `active_vcpu`; atomic run-CPU-history mask; `Vcpu` free clears its `vcpu_table` slot). Implementation is post-ratification work under the contract; named deferrals stand (forced-exit doorbell §9.4, live-`Vm`-count shutdown path §9.6). Host-gated: SVM rows code-verified only (F-12-5), no real VT-x launch runtime. |
+| R0.5 | **RATIFIED-AMENDED (§7.4) + IMPLEMENTATION CONFORMANT — AS FIXED (§7.5, 2026-09-09)** — Phase 14 landed the object model (`kernel/src/vm.rs`), syscalls 50–59, the §9 teardown machinery inside `destroy_cspace`, and the `vmm_smoke` Ring-3 skeleton; the §7.5 post-implementation review found four defects against the ratified text (F-14-A..D — quarantine-keeps-object semantics, successful-entry currency records, SVM Parked-detach, park-gate rollback completeness), all fixed in `118710b` (14.4.1) with no contract amendment. Verdict trail: §7.2 (`b342be9`) HOLD on §1.5 → Phase 13 §9 protocol → §7.3 HOLD on R-13-1..3 → 13.5 landed them → §7.4 RATIFIED-AMENDED (A-13-1..3) → §7.5 implementation verdict. Named deferrals stand (forced-exit doorbell §9.4, live-`Vm`-count shutdown §9.6, cross-CPU `vmclear` doorbell — quarantine keeps the object meanwhile). Host-gated: real `vmlaunch`/`vmrun`, INVEPT/ASID flush, multi-AP teardown — no real-CPU runtime evidence. |
 | Phase 9 | IPC copyout totality (C3 residual); VMX launch-state hardening (F-E3-1/2); D2 write-in-place storage path (ADR-0008). CLOSED. |
 | Phase 10 | Reply-fastpath copyout-free gates; C2 PI verdict RATIFIED-AMENDED (donation core first, ordering a sub-gate); D3 multi-sector streaming + separate VFS server (ADR-0009). CLOSED at sandbox fidelity. |
 | Phase 11 | `pi-inheritance` donation core + `pi-inheritance-order` delivery ordering implemented under non-default gates; registry reply-failure hardening; F-E3-3/4/5 dispositions recorded; I.3A-R2 CLOSED; PI default-profile enablement DEFERRED to the architect (host-gated multi-AP evidence). CLOSED. |
 | Phase 12 | R0.5 ratification readiness: backend mapping audit (§8, F-12-1..5), VmExit coverage (§8.3) + host decode skeleton, capability-rights policy note + teardown composition audit (§8.4, gaps G-B3-1..5), ADR-0010 **RATIFIED-B** (CALL/REPLY_RECV word asymmetry is the final contract), D3 deferral Adenda C2. CLOSED; R0.5 left UNRATIFIED with the named path executed by Phase 13. |
 | Phase 13 | Design-only teardown-protocol phase — see the R0.5 row. The implementer does not mark R0.5 ratified; the verdict is the architect's. |
+| Phase 14 | R0.5 implementation per the ratified contract: 14.1 object model + authority-gated creation (CapTypes 14–16, syscalls 50/51/59); 14.2 guest-memory + control-plane ops (54–58); 14.3 run/pause + §9.4 entry contract (52–53) with the 14.3.1 evidence remediation; 14.4 §9 teardown machinery; 14.4.1 conformance fixes from the §7.5 review; 14.5 `vmm_smoke` Ring-3 skeleton; 14.6 closure. CLOSED — implementation CONFORMANT AS FIXED (§7.5); runtime hardware evidence remains host-gated. |
