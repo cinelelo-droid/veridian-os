@@ -96,14 +96,14 @@ Gaps:
   update). This means a device cannot be exclusively bound to a guest domain on
   AMD-Vi today.
 
-**Finding F-15-1:** No dedicated `DmaDomain` capability; `VirtioDevice` is the
+**Finding F-15-1 (design-closed in Phase 16, see `R0_6_IOMMU_DESIGN.md` §2.1 / A16-D-1):** No dedicated `DmaDomain` capability; `VirtioDevice` is the
 existing device-family grant, but IOMMU domain ownership and per-device
 assignment are broker-mediated and not fully wired to CSpace/CDT lifecycle.
 
-**Finding F-15-2:** AMD per-device DTE programming is missing; only a global
+**Finding F-15-2 (implementation/hardware-gated in Phase 16, see `R0_6_IOMMU_DESIGN.md` §6.9/§8):** AMD per-device DTE programming is missing; only a global
 blocked table is written.
 
-**Finding F-15-3:** Device re-assignment does not tear down the previous
+**Finding F-15-3 (design-closed in Phase 16, see `R0_6_IOMMU_DESIGN.md` §6.6 / A16-D-13):** Device re-assignment does not tear down the previous
 hardware context, so exclusive ownership across domain moves is not enforced at
 the IOMMU level.
 
@@ -135,10 +135,10 @@ Gaps:
 - `create_authorized_domain` uses an index derived from `domains.len()`; there is
   no generation/identity contract like the one `Vm`/`Vcpu` use.
 
-**Finding F-15-4:** DMA domain is not an object family with CSpace/CDT
+**Finding F-15-4 (design-closed in Phase 16, see `R0_6_IOMMU_DESIGN.md` §3.1/§3.4 / A16-D-1):** DMA domain is not an object family with CSpace/CDT
 lifecycle; it cannot be revoked or torn down with the §9 protocol.
 
-**Finding F-15-5:** No design decision on whether a `DmaDomain` should ride the
+**Finding F-15-5 (design-closed in Phase 16, see `R0_6_IOMMU_DESIGN.md` §3 / A16-D-6):** No design decision on whether a `DmaDomain` should ride the
 existing §9 rank (e.g., a new typed rank) or need a separate `destroy` model
 (see DQ-2).
 
@@ -174,7 +174,7 @@ Gaps:
 - `map_iova` only supports pinned/bounce? The `DmaBufferKind` is recorded but
   not honored; there is no bounce buffer allocation path in the IOMMU layer.
 
-**Finding F-15-6:** Map/unmap page-table code compiles and is host-golden, but
+**Finding F-15-6 (design-closed in Phase 16, see `R0_6_IOMMU_DESIGN.md` §2.5/§2.6):** Map/unmap page-table code compiles and is host-golden, but
 AMD-Vi device attach is unimplemented, and the surface is not exposed through
 any user capability.
 
@@ -207,7 +207,7 @@ Gaps:
 - No invalidation ordering guarantees are proven when a domain is torn down
   (F-15-4).
 
-**Finding F-15-7:** IOTLB invalidation exists as a global flush; per-domain
+**Finding F-15-7 (design-closed in Phase 16, see `R0_6_IOMMU_DESIGN.md` §5.5 / A16-D-11):** IOTLB invalidation exists as a global flush; per-domain
 scoped invalidation is missing.
 
 ---
@@ -236,7 +236,7 @@ Gaps:
 - `fault.rs` only prints; it does not clear/ack the hardware, does not stop the
   device, and does not record the fault for the owner.
 
-**Finding F-15-8:** IOMMU fault handling is read-only logging; no response
+**Finding F-15-8 (design-closed in Phase 16, see `R0_6_IOMMU_DESIGN.md` §4 / A16-D-8):** IOMMU fault handling is read-only logging; no response
 policy or handler exists.
 
 ---
@@ -263,7 +263,7 @@ Gaps:
 - No remapping table allocation or programming.
 - No integration with the platform/IRQ route for translated interrupts.
 
-**Finding F-15-9:** Interrupt remapping is not enabled or modeled; MSI/MSI-X
+**Finding F-15-9 (design-closed in Phase 16, see `R0_6_IOMMU_DESIGN.md` §5.1/§5.2 / A16-D-10):** Interrupt remapping is not enabled or modeled; MSI/MSI-X
 path assumptions in VirtIO are unverified against the IOMMU.
 
 ---
@@ -291,7 +291,7 @@ Gaps:
 - No quarantine state for a domain or a device (e.g., after a fault). There is
   no `DmaDomainState::Quarantined`.
 
-**Finding F-15-10:** Quarantine is limited to the boot-time blocked table and
+**Finding F-15-10 (design-closed policy / implementation-open, see `R0_6_IOMMU_DESIGN.md` §3.3/§4.9):** Quarantine is limited to the boot-time blocked table and
 VirtIO-specific revocation; there is no general per-device reset/quarantine
 path.
 
@@ -318,7 +318,7 @@ Gaps:
 - No design on whether recovery is synchronous (halt the domain) or
   asynchronous (notify a Ring-3 driver).
 
-**Finding F-15-11:** IOMMU recovery is unimplemented; no fault-to-recovery
+**Finding F-15-11 (design-closed in Phase 16, see `R0_6_IOMMU_DESIGN.md` §4.7):** IOMMU recovery is unimplemented; no fault-to-recovery
 contract exists.
 
 ---
@@ -372,7 +372,7 @@ for device assignment and fault containment is missing.
 | F-15-9 | 6 | Interrupt remapping not enabled or modeled. | High | `kernel/src/iommu/intel_vtd.rs:108-189`, `kernel/src/iommu/amd_encoding.rs:201-204` |
 | F-15-10 | 7 | No generic per-device reset/quarantine API. | High | `kernel/src/iommu/mod.rs` (no `reset`/`quarantine` fn), `kernel/src/virtio/handoff.rs:273-339` |
 | F-15-11 | 8 | No recovery path from IOMMU fault. | Blocker | `kernel/src/iommu/mod.rs`, `kernel/src/iommu/fault.rs` |
-| F-15-12 | 9 | Real AMD-Vi hardware test evidence missing; self-test is gated/deferred. | Medium | `kernel/src/iommu/selftest.rs:138-171`, `kernel/src/iommu/amd_vi.rs` (no DTE update) |
+| F-15-12 | 9 | Real AMD-Vi hardware test evidence missing; Phase-16 design pointer: `R0_6_IOMMU_DESIGN.md` §6.7/§8 (implementation/hardware-gated); self-test is gated/deferred. | Medium | `kernel/src/iommu/selftest.rs:138-171`, `kernel/src/iommu/amd_vi.rs` (no DTE update) |
 
 ---
 
@@ -389,10 +389,10 @@ for device assignment and fault containment is missing.
 
 ## 5. Design questions (A2)
 
-These questions are deliberately **unresolved**. Each records the evidence that
-motivates it, the invariants that constrain the answer, and the options on the
-table. The Phase-16 design document must resolve them, or name which ones are
-explicitly deferred.
+These questions were deliberately **unresolved** in Phase 15 and are now
+resolved in `docs/ring0/R0_6_IOMMU_DESIGN.md` (UNRATIFIED, architect verdict
+pending). Each section below records the original evidence, constraints, and
+options; the Phase-16 resolution is appended to each DQ.
 
 ### DQ-1 — DMA capability mediation
 
@@ -447,6 +447,8 @@ explicitly deferred.
    make the IOMMU domain a *property* of that cap's registration. Avoids a new
    cap type, but conflates device ownership and VM authority.
 
+**Phase-16 resolution.** DQ-1 is resolved in `docs/ring0/R0_6_IOMMU_DESIGN.md` §2 (A16-D-1..5): new `DmaDomain` cap family, Frame-cap-backed mappings, `VirtioDevice`/`Vm` creation right, existing `READ|WRITE|GRANT|REVOKE` rights, proposed syscalls with numbers unallocated.
+
 ### DQ-2 — Domain lifecycle inside §9
 
 > Which parts of the R0.5 §9 teardown protocol transfer to IOMMU domains, and
@@ -498,6 +500,8 @@ explicitly deferred.
    `SMOKE_MANAGER`, leak on reset. Rejected as a design, but it is what the
    code currently does.
 
+**Phase-16 resolution.** DQ-2 is resolved in `docs/ring0/R0_6_IOMMU_DESIGN.md` §3 (A16-D-6, A16-D-7): `DmaDomain` receives a new teardown rank after `Vm` and before `GuestMemory`; quiescence gate uses bus-master stop + IOTLB flush + completion proof; hardware teardown failure quarantines the domain.
+
 ### DQ-3 — Fault/recovery contract
 
 > What should happen on an IOMMU page fault? Kill the domain, quarantine the
@@ -544,6 +548,8 @@ explicitly deferred.
 4. **Synchronous fault delivered to a ring-3 handler**: the IOMMU fault
    becomes a message to the domain owner, which must respond before the
    device resumes. High correctness, high latency.
+
+**Phase-16 resolution.** DQ-3 is resolved in `docs/ring0/R0_6_IOMMU_DESIGN.md` §4 (A16-D-8, A16-D-9): fail-closed default is domain quarantine on first fault; fault-storm budget is 1; owner notification is `word0 + label` with no caps (ADR-0010); `Quarantined` is terminal and recovery is destroy+recreate.
 
 ### DQ-4 — Interrupt remapping boundary
 
@@ -594,6 +600,8 @@ explicitly deferred.
 4. **IR-first passthrough**: enable and program IOMMU interrupt remapping as
    part of `program_blocked_unit`, before any device is assigned.
 
+**Phase-16 resolution.** DQ-4 is resolved in `docs/ring0/R0_6_IOMMU_DESIGN.md` §5 (A16-D-10, A16-D-11): default-deny: interrupt remapping is a precondition for device assignment; the broker G3 fixed DMA window is a documented, host-gated exception; IOTLB invalidation must be per-domain/IOVA with global flush as a fallback.
+
 ### DQ-5 — Track-A prerequisites
 
 > Which device enumeration, BDF identity, ACS/isolation-group, and platform
@@ -642,3 +650,5 @@ explicitly deferred.
 4. **Hybrid: platform truth + broker authority**: `DeviceTree` / IOMMU wiring
    provides the *can-be-assigned* predicate; the broker `DmaDomainAuthority`
    provides the *may-be-assigned* predicate. Both must be true.
+
+**Phase-16 resolution.** DQ-5 is resolved in `docs/ring0/R0_6_IOMMU_DESIGN.md` §6 (A16-D-12, A16-D-13): hybrid platform truth (`IommuAssignmentPolicy` / `resolve_protection` / BDF identity / ACS/peer-group evaluation) plus broker authority (`DmaDomainAuthority`); re-assignment requires quiesce+detach; Track A must still deliver the platform interface before implementation.

@@ -17,7 +17,7 @@ Organizar a evolução para Kernel 1.0 por tracks paralelos e gates de convergê
 | R0.3 | Estabilizar AMD SVM/NPT | run atual, init ou limite explícito | Declarar maturidade sem evidência |
 | R0.4 | Paridade Intel VMX/EPT | hardware Intel evidence | Claims de paridade |
 | R0.5 | Interface virtualização comum | VM/vCPU/memory ABI | VMM Ring 3 amplo |
-| R0.6 | AMD-Vi | audit complete (F-15-x), design phase next; maps, faults, recovery | Passthrough |
+| R0.6 | AMD-Vi | design esboçado em `docs/ring0/R0_6_IOMMU_DESIGN.md` (A16-D-1..13, F-15-x disposto); veredito do arquiteto pendente; maps, faults, recovery, IR e Track-A resolvidos em design | Passthrough |
 | R0.7 | Intel VT-d | mesmos gates + hardware | Passthrough |
 | R0.8 | Driver domains/VMM Ring 3 | ownership e ABI | Device models kernel |
 | R0.9 | Caps/IPC/MM audit | invariantes/testes | ABI freeze |
@@ -46,18 +46,20 @@ Posição atual (Phase 15 concluído, 2026-09-09): R0.5 está
 hardware** — `vmlaunch`/`vmrun` reais, INVEPT/flush ASID, `vmclear`
 cross-CPU e teardown multi-AP são host-gated.
 
-A **Track D — Phase 15 (R0.6 readiness) foi concluída**: a auditoria
-AMD-Vi / IOMMU comum contra os nove gates de `IOMMU_STATE.md` está
-completa (`docs/ring0/R0_6_AMDV_I_AUDIT.md`), a gap list `F-15-x` está
-nomeada, e as cinco perguntas de design (DQ-1..5) foram extraídas.  A
-seguinte fase recomendada é **Phase 16 — R0.6 design** (resolução das
-perguntas de mediação de capabilities DMA, lifecycle de domínio vs R0.5
-§9, contrato de fault/recovery, fronteira de interrupt-remapping e
-pré-requisitos Track-A).  **Passthrough, atribuição de device e
-`iommu-program-confirm` continuam proibidos** até que R0.6 e R0.7 fechem
-os gates de maps, faults e recovery com evidência real de hardware.
-I.3B continua HOLD (host-gated); o enablement PI no perfil default está
-DEFERRED à evidência multi-AP do lado do owner.
+A **Track D — Phase 16 (R0.6 design) foi concluída**: o documento
+`docs/ring0/R0_6_IOMMU_DESIGN.md` está **UNRATIFIED** e contém as
+resoluções das cinco perguntas de design (DQ-1..5), as decisões nomeadas
+A16-D-1..13, e a disposição dos gaps F-15-x. O **veredito do arquiteto
+está pendente**. A seguinte fase recomendada é **aguardar o veredito do
+arquiteto e, em seguida, a Track A entregar `IommuAssignmentPolicy` e o
+`DeviceBroker` lifecycle** antes de qualquer implementação R0.6. Os gates
+`maps`, `faults`, `recovery`, `IOTLB`, `interrupt remapping` e
+`Track-A prerequisites` têm design mas ainda **não têm implementação**.
+**Passthrough, atribuição de device e `iommu-program-confirm` continuam
+proibidos** até que R0.6 e R0.7 fechem os gates de maps, faults e recovery
+com evidência real de hardware. I.3B continua HOLD (host-gated); o
+enablement PI no perfil default está DEFERRED à evidência multi-AP do lado
+do owner.
 
 ## Limitações, decisões pendentes e atualização
 

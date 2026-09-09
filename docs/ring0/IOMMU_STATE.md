@@ -65,25 +65,61 @@ O detalhe completo, com `file:line` por cada alegação, está em `docs/ring0/R0
 
 | ID | Descrição | Severidade |
 |---|---|---|
-| F-15-1 | Sem cap dedicado `DmaDomain`; ownership é broker-mediated | Blocker |
-| F-15-2 | Programação de DTE por dispositivo em AMD em falta | Blocker |
-| F-15-3 | Re-atribuição não limpa contexto hardware anterior | High |
-| F-15-4 | `DmaDomain` não é objeto CSpace/CDT, sem teardown | Blocker |
-| F-15-5 | Decisão de lifecycle de domínio dentro/fora de R0.5 §9 | Design |
-| F-15-6 | Map/unmap não exposto por capabilities de utilizador | High |
-| F-15-7 | Flush IOTLB é global, não por domínio/IOVA | Medium |
-| F-15-8 | Sem fault handler / politica de resposta | Blocker |
-| F-15-9 | Sem interrupt remapping | High |
-| F-15-10 | Sem API per-device de reset/quarantine | High |
-| F-15-11 | Sem recovery path de fault | Blocker |
-| F-15-12 | Evidência real de teste AMD-Vi está host-gated | Medium |
+| F-15-1 | design-closed: `CapType::DmaDomain` proposto em `R0_6_IOMMU_DESIGN.md` §2.1 (A16-D-1) | Blocker |
+| F-15-2 | implementation/hardware-gated: contrato de programação de DTE por dispositivo em `R0_6_IOMMU_DESIGN.md` §6.9/§8, mas sem implementação | Blocker |
+| F-15-3 | design-closed: re-atribuição requer `quiesce` + `detach` do domínio anterior, `R0_6_IOMMU_DESIGN.md` §6.6 (A16-D-13) | High |
+| F-15-4 | design-closed: `DmaDomain` é objeto CSpace/CDT com `object_ref`/CDT, `R0_6_IOMMU_DESIGN.md` §3.1/§3.4 (A16-D-1) | Blocker |
+| F-15-5 | design-closed: lifecycle compõe com R0.5 §9, `R0_6_IOMMU_DESIGN.md` §3 (A16-D-6, A16-D-7) | Design |
+| F-15-6 | design-closed: map/unmap/attach são operações no cap `DmaDomain`, `R0_6_IOMMU_DESIGN.md` §2.6 | High |
+| F-15-7 | design-closed: invalidação per-domain/IOVA, global flush como fallback, `R0_6_IOMMU_DESIGN.md` §5.5 (A16-D-11) | Medium |
+| F-15-8 | design-closed: first-fault quarantine, política de resposta, `R0_6_IOMMU_DESIGN.md` §4 (A16-D-8) | Blocker |
+| F-15-9 | design-closed: interrupt remapping é pré-condição, G3 bypass documentado, `R0_6_IOMMU_DESIGN.md` §5.1/§5.2 (A16-D-10) | High |
+| F-15-10 | design parcial: quarantine-on-failure definido em `R0_6_IOMMU_DESIGN.md` §3.3/§4.9; API per-device reset/quarantine continua por implementar | High |
+| F-15-11 | design-closed: recovery = destroy + recreate, `R0_6_IOMMU_DESIGN.md` §4.7 | Blocker |
+| F-15-12 | implementation/hardware-gated: teste real AMD-Vi continua host-gated, `R0_6_IOMMU_DESIGN.md` §6.7/§8 | Medium |
+
+---
+
+## Atualização da Phase 16 — design R0.6
+
+A fase 16 produziu `docs/ring0/R0_6_IOMMU_DESIGN.md` (**UNRATIFIED**, veredito do arquiteto pendente). O documento resolve DQ-1..5, atribui A16-D-1..13, e dispõe os gaps F-15-x. Os estados auditados das gates (Partially implemented / Missing / Implemented) neste documento **não** mudaram; a fase 16 foi apenas documental.
+
+### Ponteiros por gate
+
+| Gate | Pergunta de design resolvida | Ponteiro em `R0_6_IOMMU_DESIGN.md` |
+|---|---|---|
+| 1 (ownership) | DQ-1 object model, DQ-5 re-assignment | §2.1 (`DmaDomain` cap), §6.6 (re-assignment), §6.2/§6.3/§6.4 (Track-A) |
+| 2 (domain lifecycle) | DQ-2 lifecycle vs R0.5 §9 | §3.1 (rank), §3.2 (quiescence), §3.3 (teardown), §3.4 (delegation) |
+| 3 (map/unmap) | DQ-1 capability surface | §2.5 (Frame auth), §2.6 (proposed syscalls) |
+| 4 (IOTLB invalidation) | DQ-4 + F-15-7 | §5.5 (per-domain/IOVA) |
+| 5 (fault handling) | DQ-3 | §4 (fault/recovery) |
+| 6 (interrupt remapping) | DQ-4 | §5.1/§5.2 (IR boundary) |
+| 7 (reset/quarantine) | DQ-3 + DQ-2 | §3.3 (quarantine on teardown), §4.9 (quarantine policy) |
+| 8 (recovery) | DQ-3 | §4.7 (recovery path) |
+| 9 (hardware test) | DQ-5 (Track-A) | §6.7 (Track-A remaining work), §8 (F-15-12) |
+
+### Host-gated opens (reproduzidos verbatim)
+
+1. KVM/multi-AP PI donation/ordering under contention.
+2. I.3B multi-AP KVM matrix (WS4-CANON-1 + T1 storm).
+3. Real `vmlaunch`/`vmrun`, INVEPT/SVM ASID flush, cross-CPU `vmclear`, multi-AP §9 teardown (R0.5 §7.5).
+4. Any AMD-Vi hardware programming or DMA fault evidence — everything IOMMU in this phase is doc-level.
+5. `F-15-2` (AMD per-device DTE programming) and `F-15-12` (real AMD-Vi hardware test) — implementation/hardware gaps this phase specifies contracts for but cannot close.
+
+### Classificação de gaps
+
+- **Design-closed:** F-15-1, F-15-3, F-15-4, F-15-5, F-15-6, F-15-7, F-15-8, F-15-9, F-15-11.
+- **Design parcialmente closed:** F-15-10 (quarantine policy closed; API implementation still open).
+- **Implementation/hardware-gated:** F-15-2, F-15-12.
 
 ## Limitações, decisões pendentes e atualização
 
 - Não existem capabilities DMA/MMIO de utilizador, ownership de device com
-  revogação por CDT, ou recovery.  Ver `R0_6_AMDV_I_AUDIT.md` secção 5
-  (DQ-1..5) para as perguntas de design que a Phase 16 deve responder.
+  revogação por CDT, ou recovery **em runtime**. O design R0.6 está
+  `docs/ring0/R0_6_IOMMU_DESIGN.md` (UNRATIFIED, veredito do arquiteto
+  pendente); ver também `R0_6_AMDV_I_AUDIT.md` secção 5 para a evidência.
 - Passthrough, atribuição de device e `iommu-program-confirm` continuam
-  proibidos até que R0.6 e R0.7 fechem os gates acima com evidência real.
+  proibidos até que R0.6 e R0.7 fechem os gates acima com implementação e
+  evidência real de hardware.
 - Atualizar este documento antes de qualquer habilitação de TE, atribuição de
   device ou exposição de DMA a Ring 3.

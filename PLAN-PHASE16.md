@@ -250,4 +250,4 @@ contradiction/impossibility interrupts immediately — never batched.
 | 16.1 | done | `docs/ring0/R0_6_IOMMU_DESIGN.md` (DQ-1, DQ-2, §1-3, A16-D-1..7) | `kernel/logs/solo-integration/16.1-a1-object-lifecycle.cmd.txt` | `cargo check` default + iommu + iommu-program: 0 errors |
 | 16.2 | done | design doc (DQ-3, DQ-4, F-15-7, §4-5, A16-D-8..11) | `kernel/logs/solo-integration/16.2-a2-fault-ir.cmd.txt` | `cargo check` default + iommu + iommu-program: 0 errors |
 | 16.3 | done | design doc (DQ-5, §6-8, full A16-D-1..13), `r06_iommu_policy.rs` sync, `THREAT_MODEL.md` row | `kernel/logs/solo-integration/16.3-a3-prerequisites.cmd.txt` | `cargo check` default + iommu + veridian-shared: 0 errors |
-| 16.4 | open | `IOMMU_STATE.md`, `RING0_ROADMAP.md`, audit-doc pointers | `kernel/logs/solo-integration/16.4-*.cmd.txt` | — |
+| 16.4 | done | `IOMMU_STATE.md`, `RING0_ROADMAP.md`, `R0_6_AMDV_I_AUDIT.md` pointers, complete ledger, host-gated opens verbatim | `kernel/logs/solo-integration/16.4-d1-closure.cmd.txt` | `cargo check` default + iommu + iommu-program + veridian-shared: 0 errors |
