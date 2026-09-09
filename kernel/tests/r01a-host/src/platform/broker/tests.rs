@@ -405,6 +405,25 @@ fn phase17_a1_bdf_identity_rejects_mismatch() {
     );
 }
 
+#[test]
+fn phase17_verdict_attachment_id_injective_across_zero_bdf() {
+    // Architect-verdict fix (R-17-1): the `packed == 0 -> 1` remap made
+    // BDF 00:00.0 collide with 00:00.1 (both attachment id 1). The id is
+    // now `packed + 1`, injective over the whole PCI BDF space.
+    let id_00_00_0 = DeviceAttachmentId::from_device_id(DeviceId::Pci(
+        PciBdf::new(0, 0, 0, 0).unwrap(),
+    ))
+    .unwrap();
+    let id_00_00_1 = DeviceAttachmentId::from_device_id(DeviceId::Pci(
+        PciBdf::new(0, 0, 0, 1).unwrap(),
+    ))
+    .unwrap();
+    assert_ne!(
+        id_00_00_0, id_00_00_1,
+        "00:00.0 and 00:00.1 must not collide on attachment id"
+    );
+}
+
 // Phase 17.2 (A2): pure IommuAssignmentPolicy evaluator golden fixtures.
 
 fn make_policy_input() -> IommuAssignmentInput {

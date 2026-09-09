@@ -210,3 +210,23 @@ interrupts immediately — never batched.
 | 17.2 | done | `IommuAssignmentPolicy` evaluator + host tests | `kernel/logs/solo-integration/17.2-a2-policy.cmd.txt` | r01a host 1006/0/19 + 19 doctests; kernel 0 errors (default/iommu/iommu-program/pci-program) |
 | 17.3 | done | `DeviceBroker` wiring + `may_be_assigned`; honest `'static` lifetime via `spin::Once` | `kernel/logs/solo-integration/17.3-a3-broker.cmd.txt` | r01a host 1006/0/19 + 19 doctests; kernel 0 errors (default/iommu/iommu-program/pci-program) |
 | 17.4 | done | `IOMMU_STATE.md`, `RING0_ROADMAP.md`, §6.7 addendum, ledger | `kernel/logs/solo-integration/17.4-d1-closure.cmd.txt` | r01a host 1006/0/19 + 19 doctests; kernel 0 errors (default/iommu/iommu-program/pci-program) |
+| 17.5 | done | architect verdict: `authority.rs` `from_device_id` injective fix + regression test | `kernel/logs/solo-integration/17.5-verdict-fix.cmd.txt` | r01a host 1007/0/19 + 19 doctests; kernel 0 errors (default/iommu/iommu-program/pci-program) |
+
+**PHASE 17 CLOSED.** Architect post-implementation review 2026-09-09:
+**CONFORMANT — AS FIXED**. Verified against the ratified §6.2–6.5
+contract predicate-by-predicate: coverage + single-unit cross-check,
+BDF resolvability, all four §6.5 refusal classes, fail-closed on
+`None`/unknown everywhere, verbatim output names, `#![forbid(unsafe_code)]`,
+no `IommuManager`/register access. One defect found and fixed in the
+verdict commit: **R-17-1** — `DeviceAttachmentId::from_device_id` mapped
+`packed == 0` to 1, colliding BDF `00:00.0` with `00:00.1` (both id 1);
+now `packed + 1`, injective over the whole BDF space (regression test
+`phase17_verdict_attachment_id_injective_across_zero_bdf`). Two
+implementation-phase advisories recorded for R0.6 implementation:
+**(A-17-a)** the eventual attach path must gather `IommuAssignmentInput`
+from platform state inside the kernel — caller-supplied evidence across a
+privilege boundary would be the R-16-3 class of bug; **(A-17-b)** the
+§6.4 `DmaDomainAuthority` presentation check is attach-time and must be
+enforced when `attach_device` lands. Protocol note: 17.2 and 17.3 were
+merged into commit `9a7f03f` (justified: the host test surface exercises
+both halves); per-step sidecars exist separately.

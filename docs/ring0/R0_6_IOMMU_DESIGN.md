@@ -466,7 +466,7 @@ Before any R0.6 implementation phase, Track A must deliver:
 - Stable `DeviceId` → BDF identity for re-assignment.
 - `DeviceBroker` lifecycle wiring, or an equivalent broker authority path, so `DmaDomainAuthority` is not an isolated type-state object.
 
-#### 6.7.1 Phase-17 Track-A delivery addendum (NOT RATIFIED — implementation status only)
+#### 6.7.1 Phase-17 Track-A delivery addendum (NOT RATIFIED — implementation status only; architect review 2026-09-09: **CONFORMANT — AS FIXED**, R-17-1 landed by the verdict commit)
 
 The three §6.7 prerequisites were implemented in Phase 17 (branch `hoplite/parion-f1e092d0`, commits following the base `7251df3`):
 

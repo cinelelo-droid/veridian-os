@@ -111,20 +111,22 @@ impl DeviceAttachmentId {
 
     /// Derive a stable, `DeviceId`-based attachment id.
     ///
-    /// PCI BDFs are packed into the low 32 bits (tag bit 63 clear). Platform
-    /// identifiers are hashed and tagged in bit 63 to avoid overlap. Zero is
-    /// rejected; collision safety is guaranteed by the `DeviceAttachmentToken`
-    /// carrying the full `DeviceIdentity`.
+    /// PCI BDFs are packed into the low 32 bits and offset by one, giving an
+    /// *injective* id over the whole BDF space — including 00:00.0 — while
+    /// keeping tag bit 63 clear. Platform identifiers are hashed and tagged
+    /// in bit 63 to stay disjoint. (R-17-1: the earlier `packed == 0 -> 1`
+    /// remap collided 00:00.0 with 00:00.1.)
     pub fn from_device_id(id: DeviceId) -> Result<Self, TypeError> {
         match id {
             DeviceId::Pci(bdf) => {
-                // (segment:16, bus:8, device:5, function:3) = 32 bits.
-                let packed = ((bdf.segment() as u64) << 16)
+                // (segment:16, bus:8, device:5, function:3) = 32 bits, +1:
+                // non-zero and injective over all BDFs.
+                let packed = (((bdf.segment() as u64) << 16)
                     | ((bdf.bus() as u64) << 8)
                     | ((bdf.device() as u64) << 3)
-                    | (bdf.function() as u64);
-                // (0,0,0,0) maps to 1 so the value is non-zero.
-                Self::new(if packed == 0 { 1 } else { packed })
+                    | (bdf.function() as u64))
+                    + 1;
+                Self::new(packed)
             }
             DeviceId::Platform { namespace, identifier } => {
                 // Deterministic 64-bit hash of (namespace, identifier), then
