@@ -2214,6 +2214,19 @@ impl CapabilitySpace {
 
             match cap_type {
                 CapType::Vcpu => {
+                    // A vCPU whose owning Vm is also a candidate is detached
+                    // inside the Vm's rank-2 `vcpu_table` pass — running the
+                    // §9.6 detach here too would attempt it twice.
+                    let owner_is_candidate = if let Some(vcpu) = space.vcpu_object(obj_id) {
+                        candidates
+                            .iter()
+                            .any(|&(t, id)| t == CapType::Vm && id == vcpu.vm_id)
+                    } else {
+                        false
+                    };
+                    if owner_is_candidate {
+                        continue;
+                    }
                     if space.object_referenced_valid(CapType::Vcpu, obj_id) {
                         // Still referenced (e.g., a valid delegated cap).
                         // Release the dying latch and skip.
@@ -2222,7 +2235,7 @@ impl CapabilitySpace {
                         }
                         continue;
                     }
-                    space.free_vcpu(obj_id, &mut report);
+                    let _ = space.free_vcpu(obj_id, &mut report);
                 }
                 CapType::Vm => {
                     if space.object_referenced_valid(CapType::Vm, obj_id) {
@@ -2411,6 +2424,19 @@ impl CapabilitySpace {
         &mut self,
         candidates: &heapless::Vec<(CapType, u64), 256>,
     ) -> Result<heapless::Vec<u64, 256>, &'static str> {
+        /// §9.4: every refusal path is zero-mutation — release all `dying`
+        /// latches taken so far before returning `Err`.
+        fn release_latches(
+            space: &mut CapabilitySpace,
+            latched: &heapless::Vec<u64, 256>,
+        ) {
+            for &id in latched.iter() {
+                if let Some(v) = space.vcpu_object_mut(id) {
+                    v.latch.lock().dying = false;
+                }
+            }
+        }
+
         let mut latched: heapless::Vec<u64, 256> = heapless::Vec::new();
         let mut vm_ids: heapless::Vec<u64, 64> = heapless::Vec::new();
 
@@ -2429,6 +2455,7 @@ impl CapabilitySpace {
                 let mut ids: heapless::Vec<u64, { vm::MAX_VCPUS_PER_VM }> = heapless::Vec::new();
                 for &opt in vm.vcpu_table.iter().flatten() {
                     if ids.push(opt).is_err() {
+                        release_latches(self, &latched);
                         return Err("vm vcpu table overflow in park gate");
                     }
                 }
@@ -2442,18 +2469,17 @@ impl CapabilitySpace {
                 if !matches!(latch.run_state, vm::VcpuRunState::Parked) {
                     // Refuse: a vCPU is in flight.  Undo all latches set so far.
                     drop(latch);
-                    for &id in latched.iter() {
-                        if let Some(v) = self.vcpu_object_mut(id) {
-                            v.latch.lock().dying = false;
-                        }
-                    }
+                    release_latches(self, &latched);
                     return Err(
                         "Vm-family teardown refused: vCPU still in flight (park it first)",
                     );
                 }
                 latch.dying = true;
                 drop(latch);
-                latched.push(opt).map_err(|_| "latch set overflow")?;
+                if latched.push(opt).is_err() {
+                    release_latches(self, &latched);
+                    return Err("latch set overflow");
+                }
             }
         }
 
@@ -2470,18 +2496,17 @@ impl CapabilitySpace {
             let mut latch = vcpu.latch.lock();
             if !matches!(latch.run_state, vm::VcpuRunState::Parked) {
                 drop(latch);
-                for &id in latched.iter() {
-                    if let Some(v) = self.vcpu_object_mut(id) {
-                        v.latch.lock().dying = false;
-                    }
-                }
+                release_latches(self, &latched);
                 return Err(
                     "Vm-family teardown refused: vCPU still in flight (park it first)",
                 );
             }
             latch.dying = true;
             drop(latch);
-            latched.push(obj_id).map_err(|_| "latch set overflow")?;
+            if latched.push(obj_id).is_err() {
+                release_latches(self, &latched);
+                return Err("latch set overflow");
+            }
         }
 
         Ok(latched)
@@ -2489,25 +2514,34 @@ impl CapabilitySpace {
 
     /// §9.4/§9.6: free one `Vcpu` object.  Runs `Vcpu::detach` for the
     /// backend, clears the owning `Vm`'s `vcpu_table` entry, and removes
-    /// the object from the registry.  Backend failures are logged and
-    /// counted as quarantines; the pass continues.
+    /// the object from the registry.  Backend failures follow the §9.6
+    /// quarantine rule: the object entry STAYS in the registry — a
+    /// visible, bounded leak — because freeing a vCPU whose VMCS/VMCB may
+    /// still be current is the UAF shape this protocol exists to prevent.
+    ///
+    /// Returns `true` when the object was freed or was already absent;
+    /// `false` when it was kept live (quarantined).
     fn free_vcpu(
         &mut self,
         vcpu_id: u64,
         report: &mut DestroyCspaceReport,
-    ) {
+    ) -> bool {
         let (vm_id, table_slot) = if let Some(vcpu) = self.vcpu_object_mut(vcpu_id) {
             (vcpu.vm_id, vcpu.table_slot)
         } else {
             crate::serial_println!("[TEARDOWN] vCPU {} not found in registry", vcpu_id);
             report.quarantined += 1;
-            return;
+            return true;
         };
 
         if let Some(vcpu) = self.vcpu_object_mut(vcpu_id) {
             if let Err(reason) = vcpu.detach() {
                 crate::serial_println!("[TEARDOWN] vCPU {} quarantined: {}", vcpu_id, reason);
                 report.quarantined += 1;
+                // §9.6 failure rule: the object stays — registry entry and
+                // owner table slot both remain, so the live state is not
+                // freed out from under a possibly-current CPU.
+                return false;
             }
         }
 
@@ -2520,11 +2554,15 @@ impl CapabilitySpace {
 
         self.vcpus[(vcpu_id - 1) as usize] = None;
         report.vcpus_freed += 1;
+        true
     }
 
     /// §9.3/§9.6: free one `Vm` object.  Detaches every occupied vCPU entry
     /// in its `vcpu_table` (same per-entry code path as rank-1), copies the
-    /// run-CPU history to its `GuestMemory`, then drops the `Vm`.
+    /// run-CPU history to its `GuestMemory`, then drops the `Vm`.  If any
+    /// table entry survives detach (quarantined), the `Vm`'s §9.6
+    /// obligation is not complete — the `Vm` itself is kept in the
+    /// registry so the live child's owner link stays auditable.
     fn free_vm(&mut self, vm_id: u64, report: &mut DestroyCspaceReport) {
         let (vcpu_ids, gmem_id, run_cpu_mask) = if let Some(vm) = self.vm_object_mut(vm_id) {
             (
@@ -2539,9 +2577,13 @@ impl CapabilitySpace {
         };
 
         // Detach every occupied vCPU slot.  `free_vcpu` also clears the
-        // table entry, so the copied `vcpu_ids` is used only as the list.
+        // table entry on success, so the copied `vcpu_ids` is used only as
+        // the list.
+        let mut all_detached = true;
         for &opt in vcpu_ids.iter().flatten() {
-            self.free_vcpu(opt, report);
+            if !self.free_vcpu(opt, report) {
+                all_detached = false;
+            }
         }
 
         // §9.5: copy the Vm's accumulated run-CPU history to the GuestMemory
@@ -2552,13 +2594,24 @@ impl CapabilitySpace {
                 .fetch_or(run_cpu_mask, core::sync::atomic::Ordering::Release);
         }
 
+        if !all_detached {
+            crate::serial_println!(
+                "[TEARDOWN] Vm {} quarantined: a vCPU entry survived detach",
+                vm_id
+            );
+            report.quarantined += 1;
+            return;
+        }
+
         self.vms[(vm_id - 1) as usize] = None;
         report.vms_freed += 1;
     }
 
     /// §9.5: free one `GuestMemory` object.  Issues the guest-TLB flush
     /// (or the recorded broadcast simplification) using the accumulated
-    /// run-CPU history, then drops the object.
+    /// run-CPU history, then drops the object.  On flush failure the
+    /// object stays in the registry — a retired root with unflushed
+    /// translations must not be freed into reuse (§9.5/§9.6).
     fn free_gmem(
         &mut self,
         gmem_id: u64,
@@ -2574,20 +2627,24 @@ impl CapabilitySpace {
         };
 
         if let Some(gmem) = self.gmem_object_mut(gmem_id) {
-            if let Err(reason) = gmem.teardown() {
-                crate::serial_println!(
-                    "[TEARDOWN] GuestMemory {} flush quarantined: {}",
-                    gmem_id,
-                    reason
-                );
-                report.quarantined += 1;
-            } else {
-                // Log the flush set as a simplification record.
-                crate::serial_println!(
-                    "[TEARDOWN] GuestMemory {} flush set mask={:#x}",
-                    gmem_id,
-                    run_cpu_mask
-                );
+            match gmem.teardown() {
+                Err(reason) => {
+                    crate::serial_println!(
+                        "[TEARDOWN] GuestMemory {} quarantined: {}",
+                        gmem_id,
+                        reason
+                    );
+                    report.quarantined += 1;
+                    return;
+                }
+                Ok(()) => {
+                    // Log the flush set as a simplification record.
+                    crate::serial_println!(
+                        "[TEARDOWN] GuestMemory {} flush set mask={:#x}",
+                        gmem_id,
+                        run_cpu_mask
+                    );
+                }
             }
         }
 

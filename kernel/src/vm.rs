@@ -899,13 +899,6 @@ impl VcpuObject {
             // refused-entry cases that follow.
             latch.run_state = VcpuRunState::Entered { cpu, runner };
 
-            // Record currency on the `Vm` and `Vcpu`.
-            unsafe {
-                (*vcpu).last_cpu = Some(cpu);
-                (*vcpu).ever_entered = true;
-                record_run_cpu(&*vm, &*gmem, cpu);
-            }
-
             // Branch on the actual backend.
             match unsafe { &mut (*vcpu).backend_state } {
                 VcpuBackendState::ModelOnly => {
@@ -982,6 +975,20 @@ impl VcpuObject {
                 _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
             }
         })();
+
+        // §9.5/A-13-2 and §9.6: currency records (`last_cpu`, `ever_entered`,
+        // the run-CPU history mask) describe a *successful* entry only — a
+        // refused or unsupported arm must not fabricate currency that
+        // `detach()` would later read as a live VMCS/VMCB.  The `Entered`
+        // latch above already covered the whole in-flight span; these
+        // records are separate from it and belong to the entry commit.
+        if result.is_ok() {
+            unsafe {
+                (*vcpu).last_cpu = Some(cpu);
+                (*vcpu).ever_entered = true;
+                record_run_cpu(&*vm, &*gmem, cpu);
+            }
+        }
 
         // §9.4: the vCPU is returned to `Parked` on every return path.
         latch.run_state = VcpuRunState::Parked;
@@ -1071,12 +1078,12 @@ impl VcpuObject {
             }
             #[cfg(feature = "hypervisor-svm")]
             VcpuBackendState::Svm { .. } => {
-                // SVM has no explicit "clear current VMCB" instruction.
-                // The VMCB page is not current after `vmexit` on the same
-                // CPU, and the TLB flush for the guest root is handled by
-                // `GuestMemory::teardown`.  Real `vmrun` runtime is
-                // host-gated in A4.
-                Err("SVM vCPU real detach is host-gated in A4")
+                // §9.6 SVM: there is no "clear current VMCB" instruction —
+                // a `Parked` vCPU has already returned through `vmexit` on
+                // this CPU, so its VMCB page is not current and is freed
+                // directly.  The ASID's stale translations are retired by
+                // the §9.5 `GuestMemory` flush, not here.
+                Ok(())
             }
             #[allow(unreachable_patterns)]
             _ => Err("no vcpu backend compiled"),

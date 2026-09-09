@@ -1,0 +1,60 @@
+Phase 14.4.1 / A4-fix — post-implementation conformance fixes (architect
+review findings F-14-A..D against the RATIFIED-AMENDED R0.5 §9 contract)
+Runner: Devin CLI, Windows host, nightly-2026-09-02
+Date: 2026-09-09
+
+Findings corrected (recorded in R0_5 §7.5):
+
+F-14-A (§9.6/§9.7 quarantine semantics inverted): free_vcpu/free_gmem
+  counted report.quarantined on a backend detach/flush failure but freed
+  the object anyway — the contract requires the registry entry to STAY
+  (a visible, bounded leak).  Freeing a vCPU whose VMCS may still be
+  current on another CPU is the UAF shape §9.3 names explicitly.
+  Fixed: detach/teardown Err now keeps the registry entry AND the owner
+  vcpu_table slot; a Vm whose table entry survives detach is itself kept
+  (its §9.6 obligation is incomplete while a live child remains).
+
+F-14-B (§9.5/A-13-2 "successful run() entry" / §9.6 ever-current):
+  VcpuObject::run recorded last_cpu/ever_entered/run-CPU mask at latch
+  time, before the entry was confirmed — on the real-backend Err arms
+  this fabricated currency that detach() would later read as a live
+  VMCS, driving a vmclear the contract declares illegal on a never-run
+  vCPU.  Fixed: the records are written only on the Ok path.
+
+F-14-C (§9.6 SVM): the Svm detach arm returned Err unconditionally for a
+  Parked vCPU, although the VMCB is not current after vmexit — the page
+  is freeable directly (ASID translations are retired by the §9.5
+  GuestMemory flush, not here).  Fixed: the arm returns Ok(()).
+
+F-14-D (§9.4 zero-mutation-on-refusal): park_preflight's bounded-vector
+  overflow exits returned Err without releasing the dying latches already
+  taken.  Fixed: every post-latch Err path runs release_latches.
+
+Also fixed: the rank-1 Vcpu pass skipped no longer-detaches vCPUs whose
+owning Vm is itself a candidate — the rank-2 table pass owns them, so a
+failed detach is counted once (previously double-counted on quarantine).
+
+Commands and results (all run from repo cwd for kernel checks; host tests
+from neutral CWD C:\Users\leo1l per the documented landmine):
+
+1. cargo check -p veridian-kernel
+   Result: finished, 0 errors (EXIT=0).
+
+2. cargo check -p veridian-kernel --features hypervisor-svm
+   Result: finished, 0 errors (EXIT=0).
+
+3. cargo check -p veridian-kernel --features hypervisor-vmx
+   Result: finished, 0 errors (EXIT=0).
+
+4. cargo test --manifest-path
+   C:\Users\leo1l\.gemini\antigravity\scratch\veridian-os\kernel\tests\r01a-host\Cargo.toml
+   -- --test-threads=1  (neutral CWD, RUST_MIN_STACK=16777216)
+   Result: 980 passed; 0 failed; 19 ignored; 19 doctests passed (EXIT=0).
+   The A4 cross-CPU quarantine test now asserts the corrected contract:
+   vcpus_freed=0, vms_freed=0, quarantined=2 (vCPU + owner Vm), the vCPU
+   object stays in the registry and keeps its vcpu_table slot.
+
+Host-gated items unchanged: real vmlaunch/vmrun, INVEPT/SVM ASID flush,
+and the §9.6 cross-CPU remote-call path (the TLB-shootdown doorbell
+discipline the contract names) remain host-gated — the quarantine path is
+the honest fail-closed landing until multi-AP machinery exists.

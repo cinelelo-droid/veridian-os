@@ -228,6 +228,25 @@ from bypassing the ordered pass.
       + 19 doctests — neutral CWD, serial.  Production real VMX/SVM
       teardown remains host-gated (ModelOnly evidence).
       Evidence: kernel/logs/solo-integration/14.4-a4-teardown.cmd.txt
+14.4.1 A4-fix DONE — post-implementation conformance fixes from the
+      architect's §7.5 review (findings F-14-A..D against the ratified
+      §9).  F-14-A: quarantine semantics corrected — a failed
+      detach/flush now KEEPS the registry entry (and the owner
+      vcpu_table slot) per §9.6 "leaves the object entry in the
+      registry"; a Vm whose table entry survives detach is itself kept.
+      F-14-B: run() currency records (last_cpu/ever_entered/run-CPU
+      mask) now write only on the confirmed-entry Ok path — §9.5's
+      "successful run() entry", not the latch.  F-14-C: the SVM detach
+      arm returns Ok(()) — a Parked vCPU's VMCB is not current and needs
+      no hardware op (§9.6).  F-14-D: park_preflight releases all taken
+      dying latches on every Err path (zero-mutation refusal).  Also:
+      a vCPU whose owning Vm is a teardown candidate is detached once,
+      inside the rank-2 table pass (no double detach/count).
+      Gates: kernel cargo check 0 errors on default, hypervisor-vmx,
+      hypervisor-svm; r01a host 980/0/19 + 19 doctests — neutral CWD,
+      serial (the cross-CPU quarantine test now asserts the kept-object
+      contract).
+      Evidence: kernel/logs/solo-integration/14.4.1-a4-conformance-fix.cmd.txt
 14.5  B1  DONE — Ring-3 VMM consumer skeleton.
       libveridian userland wrappers for `SYS_VM_CREATE` through
       `SYS_VM_DERIVE_GMEM` (50–59) and `SYS_PROCESS_EXIT` (49).  New

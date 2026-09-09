@@ -392,13 +392,26 @@ mod tests {
         }
 
         // Destroy from CPU 0: cross-CPU detach is not implemented.
+        // §9.6 failure rule: the object STAYS in the registry — a visible,
+        // bounded leak — and the owning Vm is kept with it (its §9.6
+        // obligation is incomplete while a live entry remains).
         let report = space.destroy_cspace(root).expect("destroy with quarantine");
-        assert_eq!(report.vcpus_freed, 1);
-        assert_eq!(report.quarantined, 1, "cross-cpu vCPU quarantined");
-        assert!(space.vcpu_object(vcpu_id).is_none());
+        assert_eq!(report.vcpus_freed, 0, "quarantined vCPU is not freed");
+        assert_eq!(report.vms_freed, 0, "owner Vm is kept with the live entry");
+        assert_eq!(report.quarantined, 2, "vCPU + Vm quarantined");
+        assert!(
+            space.vcpu_object(vcpu_id).is_some(),
+            "quarantined vCPU stays in the registry"
+        );
+        let vm = space.vm_object(vm_id).expect("owner Vm stays");
+        assert_eq!(
+            vm.vcpu_table[0],
+            Some(vcpu_id),
+            "the live entry keeps its table slot (A-13-3 applies to frees)"
+        );
 
-        // The Vm and GuestMemory still drop normally afterwards.
-        assert!(space.vm_object(vm_id).is_none());
+        // The GuestMemory is independent of the vCPU detach and still drops.
+        assert_eq!(report.gmems_freed, 1);
     }
 
     // ─────────────────────────────────────────────────────────────────
