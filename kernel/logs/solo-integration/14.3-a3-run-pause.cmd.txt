@@ -30,17 +30,40 @@ Commands and results:
 7. cargo check -p veridian-kernel --features hypervisor-common
    Result: finished with warnings only (no errors).
 
-8. cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml -p r01a-host-invariants
-   Result: not runnable in this environment.
-   Root cause: the repository root .cargo/config.toml enables
-   `unstable.build-std = ["core", "alloc", "compiler_builtins"]`, which is
-   inherited by the independent r01a-host workspace. Attempts to override
-   the setting produced either:
-     - E0152 duplicate lang item in crate `core` (host target), or
-     - E0463 can't find crate for `panic_unwind` (x86_64-unknown-linux-gnu
-       cross target with build-std).
-   The A3 host tests are present in kernel/tests/r01a-host/src/r05_vm_a3.rs
-   and the kernel-level code is validated by the cargo check commands above.
+8. cargo test --manifest-path <repo>\kernel\tests\r01a-host\Cargo.toml
+   -- --test-threads=1  (from neutral CWD C:\Users\leo1l)
+   Result: 971 passed; 0 failed; 19 ignored; 19 doctests passed.
+   Command: $env:RUST_MIN_STACK='16777216'; cargo test --manifest-path
+       'C:\Users\leo1l\.gemini\antigravity\scratch\veridian-os\kernel\tests\r01a-host\Cargo.toml'
+       -- --test-threads=1
+
+   Correction to the earlier entry below: the r01a-host suite compiles
+   and runs correctly from a neutral CWD. The previous diagnosis
+   (build-std environment problem) was wrong because the tests were being
+   run from inside the repository tree, which caused the parent
+   `.cargo/config.toml` to be discovered. The actual compile failure was
+   in `kernel/tests/r01a-host/src/r05_vm_a3.rs`: it used
+   `.lock().unwrap()` and `.insert()` on the host harness's `crate::Mutex`,
+   which wraps `std::sync::Mutex` and returns an already-dereferenced
+   `MutexGuard` (no `.unwrap()` needed, assignment to the guarded `Option`
+   by dereference, and `Option` methods via the guard's `Deref`).
+
+   The test file was corrected and the full suite now passes. Baseline
+   pre-A3 was 963 tests; A3 added 8 tests (all passed), bringing the
+   suite to 971.
+
+   Test modules added/covered: r05_vm_a3 (active_vcpu lifecycle, refused
+   entries, VmExit encoding, pause success/rights, delete_thread gate,
+   CPU mask, last_cpu) plus existing r05_vm_a1 and r05_vm_a2.
+
+[Deprecated/incorrect first attempt, kept for audit trail:]
+   8a. cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml
+       -p r01a-host-invariants (run from inside the repo)
+       Result: not runnable.
+       Root cause originally reported: build-std config conflict.
+       Actual root cause after remediation: the cwd was inside the repo,
+       and the test file r05_vm_a3.rs used the wrong `crate::Mutex` API
+       (std::sync::Mutex semantics instead of the host harness wrapper).
 
 Key implementation markers:
 - kernel/src/vm.rs: VmExit enum/encode (≈400-440), ActiveVcpuGuard (≈360),
@@ -56,4 +79,4 @@ Key implementation markers:
 - kernel/src/sched/scheduler.rs: enter_vcpu_run (≈1715), delete_thread
   active_vcpu gate with dying rollback (≈2957, 3013).
 - kernel/src/arch/x86_64/svm.rs: VmcbPage::set_hlt_intercept.
-- kernel/tests/r01a-host/src/r05_vm_a3.rs: A3 host tests added.
+- kernel/tests/r01a-host/src/r05_vm_a3.rs: A3 host tests added and passing.

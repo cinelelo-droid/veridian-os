@@ -9,11 +9,15 @@
 
 #[cfg(test)]
 mod tests {
+    use core::sync::atomic::Ordering;
+
     use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::sched::scheduler::{self, ThreadEntry, TestTcb};
-    use crate::vm::{self, GmemBackendState, VcpuRunState, VmBackendState, VmExit, VmmBackend, VmmError};
+    use crate::vm::{
+        self, GmemBackendState, VcpuRunState, VmBackendState, VmExit, VmmBackend, VmmError,
+    };
 
     static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -70,9 +74,8 @@ mod tests {
         )
     }
 
-    /// Helper: set up a running thread 0, a Vm, and a vCPU.  Returns the
-    /// destination cnode slot used for the vCPU cap (`7`) and the vCPU
-    /// object id.
+    /// Helper: set up a running thread 0, a Vm, and a vCPU.  Returns
+    /// `(vm_id, vcpu_id, vcpu_cptr)`.
     fn model_vm_with_vcpu(
         space: &mut CapabilitySpace,
         root: u64,
@@ -81,8 +84,7 @@ mod tests {
         // slot layout in destination cnode:
         // 4 = authority, 5 = vm cap, 7 = vcpu cap.
         install_authority(space, root, 4);
-        let _ = model_vm_create(space, root, dest_cptr(4), 5)
-            .expect("model vm create");
+        let _ = model_vm_create(space, root, dest_cptr(4), 5).expect("model vm create");
 
         let vm_cap = space.test_slot_cap(destination, 5).unwrap();
         let vm_id = vm_cap.object_ref;
@@ -92,8 +94,8 @@ mod tests {
         let vcpu_id = vcpu_cap.object_ref;
 
         // Install a "running" runner thread 0.
-        *scheduler::CURRENT_THREAD_IDX.lock().unwrap() = Some(0);
-        let _ = scheduler::THREADS[0].lock().unwrap().insert(ThreadEntry { tcb: TestTcb::new() });
+        *scheduler::CURRENT_THREAD_IDX.lock() = Some(0);
+        *scheduler::THREADS[0].lock() = Some(ThreadEntry { tcb: TestTcb::new() });
 
         (vm_id, vcpu_id, dest_cptr(7))
     }
@@ -122,15 +124,16 @@ mod tests {
         let exit = unsafe { vm::VcpuObject::run(ctx.vcpu, ctx.vm, ctx.gmem, cpu, runner) };
         assert!(exit.is_ok());
 
-        // The guard has dropped and cleared `active_vcpu`.
+        // Dropping the guard clears `active_vcpu` on every return path.
+        drop(guard);
+
         let active = scheduler::THREADS[0]
             .lock()
-            .unwrap()
             .as_ref()
             .unwrap()
             .tcb
             .active_vcpu
-            .load(core::sync::atomic::Ordering::Acquire);
+            .load(Ordering::Acquire);
         assert_eq!(active, 0);
 
         // The vCPU is back to Parked.
@@ -138,7 +141,14 @@ mod tests {
         assert!(matches!(vcpu.latch.lock().run_state, VcpuRunState::Parked));
 
         // CPU history and `last_cpu` were recorded on the VM/vCPU.
-        assert_eq!(space.vm_object(vm_id).unwrap().run_cpu_mask.load(core::sync::atomic::Ordering::Relaxed), 1 << cpu);
+        assert_eq!(
+            space
+                .vm_object(vm_id)
+                .unwrap()
+                .run_cpu_mask
+                .load(Ordering::Relaxed),
+            1 << cpu
+        );
         assert_eq!(vcpu.last_cpu, Some(cpu));
     }
 
@@ -165,15 +175,16 @@ mod tests {
         let result = unsafe { vm::VcpuObject::run(ctx.vcpu, ctx.vm, ctx.gmem, 0, 0) };
         assert_eq!(result, Err(VmmError::VcpuNotParked));
 
-        // `active_vcpu` is cleared on every return path.
+        // Dropping the guard clears `active_vcpu` on every return path.
+        drop(guard);
+
         let active = scheduler::THREADS[0]
             .lock()
-            .unwrap()
             .as_ref()
             .unwrap()
             .tcb
             .active_vcpu
-            .load(core::sync::atomic::Ordering::Acquire);
+            .load(Ordering::Acquire);
         assert_eq!(active, 0);
 
         // The vCPU latch is restored to Parked.
@@ -200,14 +211,16 @@ mod tests {
         let result = unsafe { vm::VcpuObject::run(ctx.vcpu, ctx.vm, ctx.gmem, 0, 0) };
         assert_eq!(result, Err(VmmError::VcpuDying));
 
+        // Dropping the guard clears `active_vcpu` on every return path.
+        drop(guard);
+
         let active = scheduler::THREADS[0]
             .lock()
-            .unwrap()
             .as_ref()
             .unwrap()
             .tcb
             .active_vcpu
-            .load(core::sync::atomic::Ordering::Acquire);
+            .load(Ordering::Acquire);
         assert_eq!(active, 0);
 
         let vcpu = space.vcpu_object(vcpu_id).unwrap();
@@ -227,8 +240,14 @@ mod tests {
 
         let _ = unsafe { vm::VcpuObject::run(ctx.vcpu, ctx.vm, ctx.gmem, 3, 0) };
 
+        // Dropping the guard clears `active_vcpu` on every return path.
+        drop(guard);
+
         let vm = space.vm_object(vm_id).unwrap();
-        assert_eq!(vm.run_cpu_mask.load(core::sync::atomic::Ordering::Relaxed), 1 << 3);
+        assert_eq!(
+            vm.run_cpu_mask.load(Ordering::Relaxed),
+            1 << 3
+        );
 
         let vcpu = space.vcpu_object(vcpu_id).unwrap();
         assert_eq!(vcpu.last_cpu, Some(3));
@@ -247,6 +266,10 @@ mod tests {
             .expect("prepare run");
 
         let exit = unsafe { vm::VcpuObject::run(ctx.vcpu, ctx.vm, ctx.gmem, 0, 0) }.unwrap();
+
+        // Dropping the guard clears `active_vcpu` on every return path.
+        drop(guard);
+
         assert_eq!(exit, VmExit::Halt);
         let (rdx, _r8, _r9) = exit.encode();
         assert_eq!(rdx, crate::syscall::VCPU_RUN_EXIT_HALT);
@@ -269,6 +292,10 @@ mod tests {
             .expect("prepare run");
 
         let exit = unsafe { vm::VcpuObject::run(ctx.vcpu, ctx.vm, ctx.gmem, 0, 0) }.unwrap();
+
+        // Dropping the guard clears `active_vcpu` on every return path.
+        drop(guard);
+
         assert_eq!(exit, VmExit::Pause);
         assert!(!space.vcpu_object(vcpu_id).unwrap().pause_pending);
     }
@@ -304,22 +331,23 @@ mod tests {
             .expect("prepare run");
 
         // While `active_vcpu` is still set, deletion must fail closed.
-        assert_eq!(
-            scheduler::delete_thread(0),
-            Err("thread is running a vCPU")
-        );
+        assert_eq!(scheduler::delete_thread(0), Err("thread is running a vCPU"));
 
         // The TCB is still alive and `dying` is not left transiently true.
-        let tcb = &scheduler::THREADS[0].lock().unwrap().as_ref().unwrap().tcb;
-        assert!(!tcb.dying);
-        assert_ne!(tcb.active_vcpu.load(core::sync::atomic::Ordering::Acquire), 0);
+        {
+            let threads_guard = scheduler::THREADS[0].lock();
+            let tcb = &threads_guard.as_ref().unwrap().tcb;
+            assert!(!tcb.dying);
+            assert_ne!(tcb.active_vcpu.load(Ordering::Acquire), 0);
+        }
 
         // Drop the guard and confirm the marker clears.
         drop(guard);
-        assert_eq!(
-            tcb.active_vcpu.load(core::sync::atomic::Ordering::Acquire),
-            0
-        );
+        {
+            let threads_guard = scheduler::THREADS[0].lock();
+            let tcb = &threads_guard.as_ref().unwrap().tcb;
+            assert_eq!(tcb.active_vcpu.load(Ordering::Acquire), 0);
+        }
 
         // Now deletion is allowed (the simple host harness clears dying
         // immediately; the kernel equivalent has further teardown).

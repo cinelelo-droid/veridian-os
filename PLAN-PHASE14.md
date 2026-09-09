@@ -198,10 +198,11 @@ from bypassing the ordered pass.
       success/rights, `delete_thread` refusal, CPU mask and `last_cpu`.
       Gates: kernel `cargo check` 0 errors on default, hypervisor,
       hypervisor-common, hypervisor-vmx, hypervisor-svm, hypervisor-smoke;
-      shared check clean.  r01a-host tests are provided and were not
-      runnable in this Windows + root `build-std` environment
-      (`E0152`/`E0463` build-std/std duplicate or missing `panic_unwind`
-      for cross target); the code is checked by the kernel build.
+      shared check clean.  r01a-host-invariants run from neutral CWD
+      (C:\Users\leo1l): 971 passed, 0 failed, 19 ignored, 19 doctests
+      passed.  Remediation 14.3.1 corrected `r05_vm_a3.rs` to use the
+      host harness `crate::Mutex` API (no `.unwrap()` on `lock()`,
+      dereference the guard to assign the `Option` slot).
       Evidence: kernel/logs/solo-integration/14.3-a3-run-pause.cmd.txt
 14.4  A4  §9 teardown machinery
 14.5  B1  VMM consumer skeleton
