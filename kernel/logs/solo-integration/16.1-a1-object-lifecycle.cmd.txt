@@ -1,0 +1,40 @@
+timestamp=2026-09-09T05:00:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=16.1 A1 - R0.6 IOMMU object model + lifecycle design (DQ-1, DQ-2)
+backend=Hoplite-sandbox-TCG (no hardware IOMMU available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+A1 scope landed (PLAN-PHASE16 16.1 / A1):
+
+  Created docs/ring0/R0_6_IOMMU_DESIGN.md with:
+    - UNRATIFIED status header and architect verdict-record stub.
+    - §1 design principles (composition with R0.5 §9, ADR-0001/0002/0005/0010).
+    - §2 DQ-1 resolution: new DmaDomain capability family (hybrid of audit
+      options 2 and 3), Frame-cap-backed mappings, VirtioDevice/Vm creation
+      right, READ|WRITE|GRANT|REVOKE rights, proposed syscalls with numbers
+      unallocated, rejected alternatives, gap disposition (F-15-1, F-15-4,
+      F-15-6 design-closed; F-15-2 implementation-gated).
+    - §3 DQ-2 resolution: DmaDomain teardown rank (Vcpu -> Vm -> DmaDomain ->
+      GuestMemory -> residual), quiescence gate as §9.4 park-latch analogue,
+      §9.6-analogue hardware teardown ordering, §9.8 delegation-scoped
+      ordering, gap disposition (F-15-4, F-15-5, lifecycle half of F-15-10).
+    - A16-D-1..7 named design decisions.
+
+  Updated PLAN-PHASE16.md execution ledger (16.1 done).
+
+  No code, no new syscalls/caps/rights, no iommu-program enablement, no
+  changes to ratified R0.5.
+
+Verification commands (repository root):
+
+  $ cargo check -p veridian-kernel
+  $ cargo check -p veridian-kernel --features iommu
+  $ cargo check -p veridian-kernel --features iommu-program
+  $ cargo check -p veridian-shared
+
+Results:
+
+  - all four checks: rc=0, 0 errors (warnings only).
+  - Feature chain remains OFF the default profile.
+
+No runtime behavior changed.

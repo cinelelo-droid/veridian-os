@@ -247,7 +247,7 @@ contradiction/impossibility interrupts immediately — never batched.
 | Step | Status | Artifacts | Sidecar | Verification |
 |---|---|---|---|---|
 | 16.0 | done | `PLAN-PHASE16.md`, `WORKORDER-PHASE16.md` | `.commit_msg_16_0.txt` | plan authored; Phase-15 verdict recorded |
-| 16.1 | open | `docs/ring0/R0_6_IOMMU_DESIGN.md` (DQ-1, DQ-2) | `kernel/logs/solo-integration/16.1-*.cmd.txt` | — |
+| 16.1 | done | `docs/ring0/R0_6_IOMMU_DESIGN.md` (DQ-1, DQ-2, §1-3, A16-D-1..7) | `kernel/logs/solo-integration/16.1-a1-object-lifecycle.cmd.txt` | `cargo check` default + iommu + iommu-program: 0 errors |
 | 16.2 | open | design doc (DQ-3, DQ-4, F-15-7) | `kernel/logs/solo-integration/16.2-*.cmd.txt` | — |
 | 16.3 | open | design doc (DQ-5) + `r06_iommu_policy.rs` sync + `A16-D-x` | `kernel/logs/solo-integration/16.3-*.cmd.txt` | — |
 | 16.4 | open | `IOMMU_STATE.md`, `RING0_ROADMAP.md`, audit-doc pointers | `kernel/logs/solo-integration/16.4-*.cmd.txt` | — |
