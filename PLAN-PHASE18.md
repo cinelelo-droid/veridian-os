@@ -1,0 +1,235 @@
+# PLAN-PHASE18.md — R0.6 implementation: `DmaDomain` capability surface, map/unmap, quiesce+teardown, fault surface, attach/detach contract
+
+**Status:** DRAFT for execution (architect-authored, 2026-09-09).
+**Predecessor:** Phase 17 (Track A **CONFORMANT — AS FIXED**, verdict
+commit `6a41ea21`). **Governing contract:**
+`docs/ring0/R0_6_IOMMU_DESIGN.md` — **RATIFIED-AMENDED** (verdict
+`770d2fe`, clause A-16-5). This is the Phase-14 analogue for R0.6: the
+ratified contract becomes kernel code, **verbatim**; a contradiction or
+impossibility is STOP-and-report, never silent reinterpretation. Advisory
+constraints recorded in `PLAN-PHASE17.md` (A-17-a: kernel-gathered
+evidence; A-17-b: §6.4 authority presentation at attach) are binding here.
+
+**This phase lands the contract, not the hardware.** All IOMMU register
+programming stays behind the existing `iommu`/`iommu-program`/
+`iommu-program-confirm` feature chain — off the default profile — and no
+real-hardware claim is made. Where the contract requires a hardware
+transition that no compiled backend can perform (IR precondition, DTE
+re-point, IOTLB flush on real units), the path exists and **fails
+closed** without the backend — exactly the Phase-14 pattern for the
+Vm-family (probe+provision gated, evidence host-gated).
+
+## 0. Baseline and state ledger
+
+| Item | Value | Evidence |
+|---|---|---|
+| Base commit | `6a41ea21` (`hoplite/parion-f1e092d0`, Phase-17 verdict) | git log |
+| Ratified contract | `R0_6_IOMMU_DESIGN.md` §§1–8 + verdict record (A-16-5) | §7 table |
+| Track-A deliverables | `IommuAssignmentPolicy` (`broker/policy.rs`), `DeviceBroker::may_be_assigned` (`broker.rs:64-93`), stable BDF identity (`authority.rs:from_device_id`), `PHASE2_BROKER` wiring (`wiring.rs:324-347`) | 17.x commits |
+| Cap identity precedent | `Vm=14`, `Vcpu=15`, `GuestMemory=16` → **`DmaDomain=17`**; legal rights `R\|W\|G\|V`, `EXECUTE` rejected at the insert funnel; `is_vm_family`-style helper | `cap/capability.rs:147-176` |
+| ABI precedent | Vm family owns syscalls **50–59**; next free range **60–69**; numbers pinned in both ABI twins | `shared/src/syscall_abi.rs:154-181` |
+| Object-model precedent | `kernel/src/vm.rs` — registry-index identity (ADR-0001), CDT-children, revalidate-at-entry, kernel-provisioned backing (§9.2) | Phase 14 |
+| Teardown machinery | §9-composed pass in `destroy_cspace`; typed rank must extend to `Vcpu→Vm→DmaDomain→GuestMemory→residual` | R0.5 §9.3 + Phase-14 impl |
+| IOMMU-side domain | `kernel/src/iommu/domain.rs` in-memory domain (page-table root + assignments); `iommu/mod.rs` manager/`assign_device`/`attach_and_program_device` (AMD arm is `Ok(())` stub, `mod.rs:867-887`) | audit F-15-2 |
+| Gates at base | kernel check 0 errors (default/iommu/iommu-program/pci-program); host 1007/0/19 + 19 doctests | 17.5 sidecar |
+| Toolchain / sandbox | `nightly-2026-09-02`; QEMU/TCG only | carried |
+
+## Objective
+
+Implement the ratified R0.6 contract as a `DmaDomain` capability family:
+
+1. `CapType::DmaDomain` + the §2.6 syscall surface (numbers allocated),
+   creation gated by the §2.3 authority rule, CDT-composed lifecycle.
+2. `SYS_DMA_MAP`/`SYS_DMA_UNMAP` with the perms-aware Frame rule
+   (A16-D-5 as amended: `READ`→device-readable, `WRITE`→device-writable,
+   `GRANT` alone insufficient).
+3. `SYS_DMA_DOMAIN_QUIESCE` + the §9-composed teardown integration:
+   kernel-enforced gate (re-point → scoped flush → bounded poll),
+   refuse-with-zero-mutation preflight, A-16-5 `Quarantined` eligibility.
+4. Fault surface per §4: first-fault quarantine ordering, owner
+   notification `word0 + label` only (ADR-0010), `GETFAULT` polling.
+5. Attach/detach contract per §6: kernel-gathered `IommuAssignmentInput`
+   (A-17-a), `DmaDomainAuthority` presentation (A-17-b), re-assignment
+   requires quiesce+detach — all fail-closed absent IR/backend.
+
+## Principles (binding per step)
+
+1. The ratified doc is verbatim contract; impossibility = STOP-and-report.
+2. Fail-closed: missing backend, missing IR, ambiguous evidence, or any
+   hardware-step failure ⇒ refuse/quarantine, never silent success.
+3. ADR-0001 (`object_ref`/CDT identity), ADR-0002 (revocation),
+   ADR-0005 (least privilege), ADR-0010 (word0+label+caps only).
+4. No hardware claims; all IOMMU register paths behind existing feature
+   gates; default profile unchanged.
+5. Reuse `iommu/domain.rs`/`IommuManager` structures where the contract
+   allows; the cap object owns the IOMMU-side domain state.
+6. Never weaken/skip/delete a test; lock order is law; no broad
+   `cargo fmt`; no toolchain/lockfile changes.
+
+## Track A — Implementation
+
+**A1 (18.1) — `DmaDomain` object model + creation surface.**
+
+- `CapType::DmaDomain = 17`; legal-rights mask `R|W|G|V`, `EXECUTE`
+  rejected; extend the family helper(s).
+- `SYS_DMA_DOMAIN_CREATE = 60` (proposed range 60–66, reserve 67–69 —
+  verify both ABI twins and pin all seven names even where later steps
+  land the bodies: `QUIESCE=61`, `MAP=62`, `UNMAP=63`,
+  `ATTACH_DEVICE=64`, `DETACH_DEVICE=65`, `GETFAULT=66`).
+- Kernel object: registry-index identity (ADR-0001); lifecycle states per
+  ratified §4.2 (`Created/Active/Quiescing/Quiesced/Faulted/
+  Quarantined` + the A-16-5 `containment_confirmed` record); capacity
+  bound → `CapacityFull` fail-closed.
+- Creation authority per §2.3: derives from a `VirtioDevice`-family grant
+  or a `Vm` cap with appropriate authority; the new cap is a CDT child of
+  the source cap; source revocation revokes children (§2.3 advisory).
+- All ops revalidate the CDT node at entry (§9.4-analogue discipline).
+
+Exit gate: creation surface + object model + host tests; 0 errors.
+
+**A2 (18.2) — `SYS_DMA_MAP` / `SYS_DMA_UNMAP`.**
+
+- Perms-aware Frame authorization verbatim (§2.5): `WRITE` on the domain
+  cap; `READ` on each `Frame` for device-readable, `WRITE` for
+  device-writable; `GRANT` alone insufficient.
+- Kernel holds a `Frame` reference (or cap copy in the mapping record) so
+  the Frame cannot be reclaimed while mapped (§2.5).
+- IOVA range validation + mapping records in the domain object; populate
+  the domain's second-level tables / mapping records as software
+  structures (host-testable). IOTLB invalidation calls stay behind the
+  feature gate (§5.5 scope contract: domain/IOVA-scoped where available).
+- `UNMAP`: `WRITE` on the domain; removal + scoped-invalidation contract
+  path (gated).
+
+Exit gate: map/unmap + host tests over synthetic fixtures; 0 errors.
+
+**A3 (18.3) — `SYS_DMA_DOMAIN_QUIESCE` + §9-composed teardown.**
+
+- `quiesce` implements the kernel-enforced sequence verbatim (§3.2):
+  under the domain lock, (1) re-point each attached device's
+  DTE/context to the global blocked context — behind the
+  `iommu-program` gate, absent backend ⇒ the transition is not provable ⇒
+  fail-closed to `Quarantined` unless the domain has **no attached
+  devices** (pure-software quiesce is then complete: no device can
+  reference the root); (2) domain-scoped IOTLB invalidation (gated);
+  (3) bounded completion poll (gated).
+- `Quiescing` transient; `Quiescing`+fault → `Quarantined` (§3.2/§4.2).
+- Extend the typed teardown rank to `Vcpu→Vm→DmaDomain→GuestMemory→
+  residual` inside `destroy_cspace` (§9.3 + A16-D-6).
+- Destroy preflight refuse-with-zero-mutation (R-16-1); `Quiesced` or
+  containment-confirmed `Quarantined` only (A-16-5); unconfirmed-
+  containment `Quarantined` ⇒ bounded leak, object kept (§9.6 rule).
+- Revocation path: `CNode::revoke` subtree → teardown pass; delegation
+  ordering per §3.4 (delegated caps never pin; last-valid-reference).
+
+Exit gate: quiesce/teardown + host tests (state-machine coverage,
+zero-mutation refusal, quarantine retention); 0 errors.
+
+**A4 (18.4) — Fault surface + owner notification.**
+
+- `SYS_DMA_DOMAIN_GETFAULT` (`READ` on the domain): poll the recorded
+  fault record(s) — read-only surface over `iommu/fault.rs` data.
+- Fault processing order per §4.5 verbatim: read → device re-point to
+  blocked (gated) → domain-scoped flush (gated) → log → clear; any
+  failure → quarantine, object kept.
+- Storm budget default 1 (A16-D-9); first fault → `Faulted`→`Quarantined`
+  with `containment_confirmed` set per A-16-5 only if the re-point+flush
+  completed.
+- Owner notification: `word0` (reason) + `label` (domain/source hint),
+  **no capability slots** (ADR-0010/ADR-0005).
+
+Exit gate: fault surface + host tests; 0 errors.
+
+**B1 (18.5) — Attach/detach contract surface.**
+
+- `SYS_DMA_ATTACH_DEVICE` (domain, device authority): enforce §6 verbatim —
+  kernel gathers `IommuAssignmentInput` from platform state (**A-17-a:
+  never caller-supplied**), requires broker-issued `DmaDomainAuthority`
+  binding device+domain+ranges (**A-17-b**), consults
+  `DeviceBroker::may_be_assigned`; `Blocked` or missing authority ⇒
+  refuse.
+- IR precondition (§5.1/A16-D-10): no IR implementation exists ⇒ attach
+  to any real device **must refuse fail-closed** in this phase — the
+  contract path is complete, the success path is host-gated. Record the
+  refusal as `PreconditionFailed`/`NotSupported`, not a silent pass.
+- Re-assignment rule (§6.6/A16-D-13): device attached to a non-quiesced
+  domain ⇒ refuse.
+- `SYS_DMA_DETACH_DEVICE`: re-point → scoped flush → poll → remove record
+  (hardware steps gated; bookkeeping always lands).
+- No `iommu-program-confirm` ever; no actual passthrough.
+
+Exit gate: contract path + host tests over the refuse paths; 0 errors.
+
+## Track D — Closure
+
+**D1 (18.6) — Phase-18 closure + conformance hand-off.**
+
+- `IOMMU_STATE.md`/`RING0_ROADMAP.md`: R0.6 row → "implementation landed
+  per ratified contract (software surfaces); hardware steps + real
+  evidence remain host-gated"; F-15-x rows updated honestly (F-15-2
+  remains implementation/hardware-gated in part: the contract path
+  exists, per-device DTE *on hardware* does not).
+- Marked addendum in `R0_6_IOMMU_DESIGN.md` (implementation-status block
+  only — ratified body verbatim) mapping each ratified clause to its code
+  anchor.
+- Ledger complete; full verification set; host-gated opens verbatim;
+  the post-implementation conformance verdict is the architect's.
+
+## Sequencing
+
+```
+18.0  plan + workorder (this document)
+18.1  A1  DmaDomain object model + creation (CapType 17, SYS 60–66 pinned)
+18.2  A2  map/unmap surface (perms-aware Frame rule)
+18.3  A3  quiesce + §9 teardown integration (rank, A-16-5, preflight)
+18.4  A4  fault surface + owner notification
+18.5  B1  attach/detach contract (§6 + A-17-a/b; fail-closed absent IR)
+18.6  D1  closure + conformance hand-off
+```
+
+Order rationale: the object model and creation precede everything; map/
+unmap precede quiesce (teardown unmaps); quiesce precedes attach
+(detach/re-assignment consume it); fault surface before attach (the
+quarantine record must exist for attach-time containment); closure last.
+
+## Forbidden in this phase (binding)
+
+- No `iommu-program`/`iommu-program-confirm` enablement in any default
+  profile; no real-hardware claims.
+- No weakening of the ratified contract text (marked addenda only).
+- No passthrough, no real device assignment, no Ring-3 DMA consumer.
+- No changes to the R0.5 contract or Vm-family implementation except the
+  teardown-rank insertion point (§9.3 composition — and that change must
+  not alter Vm-family behavior).
+- No new feature flags; no lockfile/toolchain changes; no broad fmt.
+
+## Step protocol (carried; every step, no exceptions)
+
+Implement → self-review → fix → re-review until clean; sidecar
+`kernel/logs/solo-integration/<step>-<name>.cmd.txt`; ledger in the same
+commit; message `phase18 18.x (TRACK): …` +
+`Co-authored-by: Lelo Cinê <cinelelo@gmail.com>`; push each step.
+Reporting once at phase end; STOP-and-report interrupts immediately.
+
+## Host-gated opens (re-record verbatim in every closure)
+
+1. KVM/multi-AP PI donation/ordering under contention.
+2. I.3B multi-AP KVM matrix (WS4-CANON-1 + T1 storm).
+3. Real `vmlaunch`/`vmrun`, INVEPT/SVM ASID flush, cross-CPU `vmclear`,
+   multi-AP §9 teardown (R0.5 §7.5).
+4. Any AMD-Vi hardware programming or DMA fault evidence.
+5. `F-15-2` (per-device DTE on hardware) and `F-15-12` (real AMD-Vi
+   hardware test) — the contract paths land here; the hardware half does
+   not.
+
+## Execution ledger
+
+| Step | Status | Artifacts | Sidecar | Verification |
+|---|---|---|---|---|
+| 18.0 | done | `PLAN-PHASE18.md`, `WORKORDER-PHASE18.md` | `.commit_msg_18_0.txt` | plan authored post Phase-17 CONFORMANT verdict |
+| 18.1 | open | `CapType::DmaDomain`, `SYS_DMA_*` 60–66, creation surface | `kernel/logs/solo-integration/18.1-*.cmd.txt` | — |
+| 18.2 | open | `SYS_DMA_MAP`/`UNMAP`, perms-aware Frame rule | `kernel/logs/solo-integration/18.2-*.cmd.txt` | — |
+| 18.3 | open | `SYS_DMA_DOMAIN_QUIESCE`, §9 teardown rank | `kernel/logs/solo-integration/18.3-*.cmd.txt` | — |
+| 18.4 | open | `SYS_DMA_DOMAIN_GETFAULT`, fault processing, notification | `kernel/logs/solo-integration/18.4-*.cmd.txt` | — |
+| 18.5 | open | `SYS_DMA_ATTACH/DETACH_DEVICE` contract surface | `kernel/logs/solo-integration/18.5-*.cmd.txt` | — |
+| 18.6 | open | state docs, design-doc addendum, ledger | `kernel/logs/solo-integration/18.6-*.cmd.txt` | — |
