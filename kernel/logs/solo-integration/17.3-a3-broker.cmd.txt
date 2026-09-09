@@ -1,0 +1,81 @@
+timestamp=2026-09-09T18:50:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=17.3 A3 — DeviceBroker lifecycle wiring + may_be_assigned typed gate
+backend=Hoplite-sandbox-TCG (no hardware virtualization available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+A3 scope landed (PLAN-PHASE17 "Track A — A3"):
+
+  Kernel-owned construction path (existing, verified during this step):
+  - Platform state is installed once by the boot hook via
+    platform/wiring.rs::PHASE2_STATE (spin::Once<Phase2PlatformState>).
+  - PHASE2_STATE holds a Phase2PlatformState with an owned DeviceTree<512>.
+    spin::Once provides a `&'static` reference, giving the broker the honest
+    `'static` provenance required by DeviceBroker<'a>.
+  - PHASE2_BROKER (spin::Mutex<Option<DeviceBroker<'static>>>) and
+    broker_init() already exist in kernel/src/platform/wiring.rs:324-347.
+  - broker_init() is called from the pre-userland boot hook in
+    kernel/src/main.rs:612, establishing broker ownership before user-space.
+  - No fake lifetimes, no unsafe pointer coercion, and no `static mut` are
+    used: the lifetime is derived from spin::Once's `&'static` guarantee.
+
+  may_be_assigned entry point (kernel/src/platform/broker/broker.rs:62-101):
+  - pub fn may_be_assigned(&self, input: &IommuAssignmentInput)
+      -> Result<IommuAssignmentResult, BrokerError>
+  - Broker predicate (may-be):
+      * find_index(input.device_id) must succeed (broker ownership).
+      * Device lifecycle must not be Failed.
+      * issued_dma[index] must be false (single-issuance; re-assignment
+        requires quiesce + detach).
+  - Platform predicate (can-be):
+      * Calls IommuAssignmentPolicy::evaluate(input).
+  - Returns the conjunction: Ok(Assignable), Ok(AssignableWithPeerGroup), or
+    Ok(Blocked) when both predicates pass; Err(...) on broker lifecycle/owner
+    failure. The result is typed and fail-closed.
+  - The method is read-only: it does not call IommuManager, does not attach
+    devices, does not write DTEs, and does not modify hardware state.
+
+  Invariants preserved:
+  - Single-issuance (issued_dma) is unchanged by may_be_assigned.
+  - Generation-bound tokens in deliver_dma_domain are unchanged.
+  - revoke_device cleanup is unchanged.
+  - deliver_mmio broker-wide non-overlap is unchanged.
+  - The DeviceBroker<'a> lifetime remains honestly tied to the manifest.
+
+  Host fixtures (kernel/tests/r01a-host/src/platform/broker/tests.rs):
+  - phase17_a3_may_be_assigned_unknown_device
+  - phase17_a3_may_be_assigned_unprovisioned_device (platform id no BDF)
+  - phase17_a3_may_be_assigned_unprovisioned_pci_ok
+  - phase17_a3_may_be_assigned_failed_device
+  - phase17_a3_may_be_assigned_after_provision_ok
+  - phase17_a3_may_be_assigned_policy_blocks
+  - phase17_a3_may_be_assigned_peer_group_requires_co_assignment
+
+Verification commands and results:
+
+  1. cargo check --manifest-path C:\Users\leo1l\.gemini\antigravity\scratch\veridian-os\kernel\tests\r01a-host\Cargo.toml
+     Result: 0 errors, 578 warnings (pre-existing unexpected cfg / unused).
+
+  2. $env:RUST_MIN_STACK='16777216'; cargo test --manifest-path ...\r01a-host\Cargo.toml -- --test-threads=1
+     Result: 1006 passed; 0 failed; 19 ignored; 0 measured; 19 doctests ok.
+
+  3. cargo check -p veridian-kernel
+     Result: 0 errors (417 warnings pre-existing).
+
+  4. cargo check -p veridian-kernel --features iommu
+     Result: 0 errors (580 warnings pre-existing).
+
+  5. cargo check -p veridian-kernel --features iommu-program
+     Result: 0 errors (494 warnings pre-existing).
+
+  6. cargo check -p veridian-kernel --features pci-program
+     Result: 0 errors (1099 warnings pre-existing).
+
+  7. cargo check -p veridian-shared
+     Result: 0 errors.
+
+Notes:
+- No IommuManager call; no DTE/context write; no attach_and_program_device.
+- The broker construction path uses the existing PHASE2_STATE/PHASE2_BROKER
+  mechanism; this step confirmed it and added the typed assignment gate.
+- All evidence is host-testable pure logic; no hardware support claims.

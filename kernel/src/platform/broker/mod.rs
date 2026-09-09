@@ -49,6 +49,7 @@ pub mod authority;
 pub mod broker;
 pub mod error;
 pub mod lifecycle;
+pub mod policy;
 pub mod registry;
 pub mod resource;
 pub mod session;
@@ -63,6 +64,10 @@ pub use error::BrokerError;
 pub use lifecycle::{
     ActiveState, BoundState, DeviceLifecycle, FailedState, ProvisionedState, RevokedState,
     UnprovisionedState,
+};
+pub use policy::{
+    IommuAcsEvidence, IommuAssignmentInput, IommuAssignmentPolicy, IommuAssignmentReason,
+    IommuAssignmentResult, IommuUnsafeCapabilities,
 };
 pub use registry::{DriverFactory, DriverRegistry, HardwareSignature};
 pub use resource::{IRQGrant, MMIOGrant, ResourceBundle};

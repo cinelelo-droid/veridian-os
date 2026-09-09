@@ -8,6 +8,7 @@ use super::authority::{
 };
 use super::error::BrokerError;
 use super::lifecycle::{ActiveState, BoundState, DeviceLifecycle, ProvisionedState};
+use super::policy::{IommuAssignmentInput, IommuAssignmentPolicy, IommuAssignmentResult};
 use super::registry::{DriverFactory, DriverRegistry};
 use super::resource::ResourceBundle;
 use super::session::{DriverInstance, DriverSession};
@@ -58,6 +59,36 @@ impl<'a> DeviceBroker<'a> {
             }
         }
         Err(BrokerError::UnknownDevice)
+    }
+
+    /// Phase 17.3 (A3): typed, fail-closed `may_be_assigned` gate.
+    ///
+    /// Combines the broker ownership/lifecycle predicate (`may-be`) with the
+    /// platform `IommuAssignmentPolicy` predicate (`can-be`). The input is a
+    /// gathered evidence record; the broker validates that the device is under
+    /// its custody and is not already assigned, then evaluates the pure policy.
+    /// No `IommuManager` call, no DTE write, no attach.
+    pub fn may_be_assigned(
+        &self,
+        input: &IommuAssignmentInput,
+    ) -> Result<IommuAssignmentResult, BrokerError> {
+        // Broker ownership: the device must be registered in this manifest.
+        let index = self.find_index(input.device_id)?;
+
+        // Broker lifecycle: a failed device cannot be assigned, and a DMA
+        // authority must not already be issued for this slot (re-assignment
+        // requires quiesce + detach first). Unprovisioned/Revoked devices may
+        // pass this gate and then be provisioned.
+        let state = self.states[index];
+        if state == DeviceLifecycle::Failed {
+            return Err(BrokerError::InvalidStateTransition);
+        }
+        if self.issued_dma[index] {
+            return Err(BrokerError::ResourceAlreadyDelivered);
+        }
+
+        // Platform truth: pure policy over the gathered input.
+        Ok(IommuAssignmentPolicy::evaluate(input))
     }
 
     pub fn provision_device<const MAX_RANGES: usize>(

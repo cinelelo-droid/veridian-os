@@ -1,0 +1,88 @@
+timestamp=2026-09-09T18:45:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=17.2 A2 — pure IommuAssignmentPolicy evaluator + golden host fixtures
+backend=Hoplite-sandbox-TCG (no hardware virtualization available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+A2 scope landed (PLAN-PHASE17 "Track A — A2"):
+
+  Pure policy module (kernel/src/platform/broker/policy.rs):
+  - Defines ratified output enum IommuAssignmentResult:
+      Assignable
+      AssignableWithPeerGroup { group: u64 }
+      Blocked(IommuAssignmentReason)
+  - Defines input structures:
+      IommuAssignmentInput (DeviceId, BDF, IOMMU coverage, owning unit,
+      downstream-port p2p translation, ACS evidence, peer-group state,
+      unsafe capability evidence)
+      IommuAcsEvidence (peer_forwarding_disabled: Option<bool>)
+      IommuUnsafeCapabilities (sriov/ari/ats/pri/pasid: Option<bool>)
+  - IommuAssignmentPolicy::evaluate implements §6.2-§6.5 literally:
+      * Missing/ambiguous IOMMU coverage -> Blocked
+      * Unresolvable or mismatched BDF -> Blocked
+      * Downstream port not translating peer traffic -> Blocked
+      * ACS peer forwarding not disabled -> Blocked
+      * Unsettled/unknown ACS state -> Blocked
+      * Unsafe SR-IOV/ARI/ATS/PRI/PASID active -> Blocked
+      * Unknown unsafe capability state -> Blocked
+      * Peer group not co-assigned -> Blocked
+      * Peer group co-assigned -> AssignableWithPeerGroup
+      * Otherwise -> Assignable
+  - The evaluator is pure: it never reads PCI config space, never reads
+    MMIO, never calls IommuManager, and never writes hardware state.
+  - Fail-closed: any missing/ambiguous/unknown evidence returns Blocked.
+
+  Module wiring:
+  - kernel/src/platform/broker/mod.rs declares `pub mod policy` and re-exports
+    the public types.
+  - kernel/tests/r01a-host/src/platform/broker/mod.rs mirrors the module by
+    `#[path]`, preserving host test access to the same production source.
+
+  Host golden fixtures (kernel/tests/r01a-host/src/platform/broker/tests.rs):
+  - phase17_a2_assignable_isolated_device
+  - phase17_a2_blocked_missing_or_ambiguous_iommu_coverage
+  - phase17_a2_blocked_inconsistent_iommu_unit
+  - phase17_a2_blocked_unresolvable_bdf
+  - phase17_a2_blocked_downstream_port_no_p2p_translation
+  - phase17_a2_blocked_acs_peer_forwarding_not_disabled
+  - phase17_a2_blocked_unknown_acs_state
+  - phase17_a2_assignable_with_peer_group
+  - phase17_a2_blocked_peer_group_not_co_assigned
+  - phase17_a2_blocked_unsafe_sriov
+  - phase17_a2_blocked_unsafe_ari
+  - phase17_a2_blocked_unsafe_ats
+  - phase17_a2_blocked_unsafe_pri
+  - phase17_a2_blocked_unsafe_pasid
+  - phase17_a2_blocked_unknown_unsafe_capability_state
+  - phase17_a2_all_refusal_predicates_covered
+
+Verification commands and results:
+
+  1. cargo check --manifest-path C:\Users\leo1l\.gemini\antigravity\scratch\veridian-os\kernel\tests\r01a-host\Cargo.toml
+     Result: 0 errors, 578 warnings (pre-existing unexpected cfg / unused).
+
+  2. $env:RUST_MIN_STACK='16777216'; cargo test --manifest-path ...\r01a-host\Cargo.toml -- --test-threads=1
+     Result: 1006 passed; 0 failed; 19 ignored; 0 measured; 19 doctests ok.
+
+  3. cargo check -p veridian-kernel
+     Result: 0 errors (417 warnings pre-existing).
+
+  4. cargo check -p veridian-kernel --features iommu
+     Result: 0 errors (580 warnings pre-existing).
+
+  5. cargo check -p veridian-kernel --features iommu-program
+     Result: 0 errors (494 warnings pre-existing).
+
+  6. cargo check -p veridian-kernel --features pci-program
+     Result: 0 errors (1099 warnings pre-existing).
+
+  7. cargo check -p veridian-shared
+     Result: 0 errors.
+
+Notes:
+- No iommu-program or iommu-program-confirm enablement in source; checks
+  are verification-only against the feature gates.
+- No DmaDomain cap/syscall surface added. No IommuManager calls. No DTE
+  writes. Hardware support claims are host-testable pure logic only.
+- The policy input is a gathered evidence record; the evaluator does not
+  itself enumerate or read PCI/IO/MMIO.

@@ -14,6 +14,8 @@ pub mod broker;
 pub mod error;
 #[path = "../../../../../src/platform/broker/lifecycle.rs"]
 pub mod lifecycle;
+#[path = "../../../../../src/platform/broker/policy.rs"]
+pub mod policy;
 #[path = "../../../../../src/platform/broker/registry.rs"]
 pub mod registry;
 #[path = "../../../../../src/platform/broker/resource.rs"]
@@ -34,6 +36,10 @@ pub use error::BrokerError;
 pub use lifecycle::{
     ActiveState, BoundState, DeviceLifecycle, FailedState, ProvisionedState, RevokedState,
     UnprovisionedState,
+};
+pub use policy::{
+    IommuAcsEvidence, IommuAssignmentInput, IommuAssignmentPolicy, IommuAssignmentReason,
+    IommuAssignmentResult, IommuUnsafeCapabilities,
 };
 pub use registry::{DriverFactory, DriverRegistry, HardwareSignature};
 pub use resource::{IRQGrant, MMIOGrant, ResourceBundle};
