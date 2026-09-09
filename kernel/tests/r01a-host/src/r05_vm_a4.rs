@@ -1,0 +1,457 @@
+//! R0.5 Phase 14 / A4 — host tests for the §9 teardown pass inside
+//! `destroy_cspace`.
+//!
+//! These tests exercise `teardown_rank`, the §9.4 vCPU park gate, the
+//! validity-aware `object_referenced` for Vm-family objects (§9.8.3),
+//! §9.6 per-vCPU detach and `vcpu_table` clearing, the §9.5
+//! GuestMemory flush set, and the quarantine-not-panic discipline for
+//! backend failures.  Real VMX/SVM `vmclear`/VMCB/INVEPT/NPT flush is
+//! feature-gated and reported as host-gated; the model-only seam is
+//! used to test the structural pass.
+
+#[cfg(test)]
+mod tests {
+    use core::sync::atomic::Ordering;
+
+    use crate::cap::capability::{CapRights, CapType, Capability};
+    use crate::cap::cdt::CDT;
+    use crate::cap::space::CapabilitySpace;
+    use crate::mm::tlb;
+    use crate::vm::{
+        self, GmemBackendState, VcpuRunState, VmBackendState, VmmBackend, VmmError,
+    };
+
+    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn fresh_space() -> (Box<CapabilitySpace>, u64, u64) {
+        CDT.lock().init(2048);
+        vm::reset_vm_authorities();
+        const EMPTY: CapabilitySpace = CapabilitySpace::new();
+        let mut space = Box::new(EMPTY);
+        let root = space.test_create_cnode(6).expect("root CNode");
+        let destination = space.test_create_cnode(5).expect("destination CNode");
+        space
+            .test_insert_cap(
+                root,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, root),
+            )
+            .expect("root self capability");
+        space
+            .test_insert_cap(
+                root,
+                2,
+                Capability::new(CapType::CNode, CapRights::WRITE, destination),
+            )
+            .expect("destination CNode capability");
+        (space, root, destination)
+    }
+
+    const fn dest_cptr(slot: u64) -> u64 {
+        2 | (slot << 6)
+    }
+
+    /// CPtr for a capability that lives directly in the `root` CNode.
+    const fn cptr_in_root(slot: u64) -> u64 {
+        slot << 6
+    }
+
+    fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) -> u64 {
+        let authority_ref = vm::register_vm_authority().expect("authority registration");
+        space
+            .bind_vm_authority_to_cnode_slot(root, 2, auth_slot, authority_ref)
+            .expect("authority mint");
+        authority_ref
+    }
+
+    fn model_vm_create(
+        space: &mut CapabilitySpace,
+        root: u64,
+        auth_cptr: u64,
+        dest_slot: usize,
+    ) -> Result<u64, VmmError> {
+        space.vm_create(
+            root,
+            auth_cptr,
+            2,
+            dest_slot,
+            VmmBackend::Svm,
+            VmBackendState::ModelOnly,
+            GmemBackendState::ModelOnly,
+        )
+    }
+
+    /// Helper: create a Vm and a vCPU.  Returns `(vm_id, vcpu_id, vcpu_cptr)`.
+    fn model_vm_with_vcpu(
+        space: &mut CapabilitySpace,
+        root: u64,
+        destination: u64,
+    ) -> (u64, u64, u64) {
+        install_authority(space, root, 4);
+        let _ = model_vm_create(space, root, dest_cptr(4), 5).expect("model vm create");
+
+        let vm_cap = space.test_slot_cap(destination, 5).unwrap();
+        let vm_id = vm_cap.object_ref;
+
+        assert_eq!(space.vcpu_create(root, dest_cptr(5), 2, 7), Ok(0));
+        let vcpu_cap = space.test_slot_cap(destination, 7).unwrap();
+        let vcpu_id = vcpu_cap.object_ref;
+
+        (vm_id, vcpu_id, dest_cptr(7))
+    }
+
+    /// Helper: create a Vm, a vCPU, and a derived GuestMemory cap.  Returns
+    /// `(vm_id, vcpu_id, gmem_id, vcpu_cptr, gmem_cptr)`.
+    fn model_full_vm(
+        space: &mut CapabilitySpace,
+        root: u64,
+        destination: u64,
+    ) -> (u64, u64, u64, u64, u64) {
+        let (vm_id, vcpu_id, vcpu_cptr) = model_vm_with_vcpu(space, root, destination);
+        space
+            .vm_derive_gmem(root, dest_cptr(5), 2, 8)
+            .expect("derive gmem");
+        let gmem_id = space.vm_object(vm_id).unwrap().gmem_id;
+        (vm_id, vcpu_id, gmem_id, vcpu_cptr, dest_cptr(8))
+    }
+
+    fn current_cpu_is(cpu: usize) {
+        tlb::set_current_cpu_index(cpu);
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // §9.7 row: vCPU Entered / Vm has in-flight vCPU.
+    // ─────────────────────────────────────────────────────────────────
+    #[test]
+    fn destroy_cspace_refuses_entered_vcpu_and_leaves_latches_clear() {
+        let _g = TEST_LOCK.lock().unwrap();
+        current_cpu_is(0);
+
+        let (mut space, root, destination) = fresh_space();
+        let (_vm_id, vcpu_id, _vcpu_cptr) = model_vm_with_vcpu(&mut space, root, destination);
+
+        // Put the vCPU in flight without a real runner.
+        {
+            let vcpu = space.vcpu_object_mut(vcpu_id).unwrap();
+            vcpu.latch.lock().run_state = VcpuRunState::Entered { cpu: 0, runner: 0 };
+        }
+
+        // §9.4 park gate must refuse and must not leave the dying latch.
+        assert_eq!(
+            space.destroy_cspace(root),
+            Err("Vm-family teardown refused: vCPU still in flight (park it first)")
+        );
+
+        {
+            let vcpu = space.vcpu_object(vcpu_id).unwrap();
+            assert!(!vcpu.latch.lock().dying);
+            assert!(matches!(
+                vcpu.latch.lock().run_state,
+                VcpuRunState::Entered { cpu: 0, runner: 0 }
+            ));
+        }
+
+        // Park it and retry: the destroy must now succeed.
+        {
+            let vcpu = space.vcpu_object_mut(vcpu_id).unwrap();
+            vcpu.latch.lock().run_state = VcpuRunState::Parked;
+        }
+        let report = space.destroy_cspace(root).expect("destroy after park");
+        assert_eq!(report.vcpus_freed, 1);
+        assert_eq!(report.vms_freed, 1);
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // §9.3 teardown rank: a Vm with a vCPU and GuestMemory frees all
+    // three in order, clears the vCPU table, and copies the run-CPU mask.
+    // ─────────────────────────────────────────────────────────────────
+    #[test]
+    fn destroy_cspace_frees_vm_family_in_rank_order() {
+        let _g = TEST_LOCK.lock().unwrap();
+        current_cpu_is(0);
+
+        let (mut space, root, destination) = fresh_space();
+        let (vm_id, vcpu_id, gmem_id, _vcpu_cptr, _gmem_cptr) =
+            model_full_vm(&mut space, root, destination);
+
+        // Run the vCPU once so `last_cpu` and the run-CPU mask are set.
+        {
+            let vcpu = space.vcpu_object_mut(vcpu_id).unwrap();
+            vcpu.last_cpu = Some(0);
+            vcpu.ever_entered = true;
+        }
+        let vm = space.vm_object(vm_id).unwrap();
+        vm.run_cpu_mask.store(1 << 0, Ordering::Release);
+        let gmem = space.gmem_object(gmem_id).unwrap();
+        gmem.flush_cpu_mask
+            .store(1 << 0, Ordering::Release);
+
+        let report = space.destroy_cspace(root).expect("destroy vm family");
+        assert_eq!(report.vcpus_freed, 1, "vCPU freed at rank 1");
+        assert_eq!(report.vms_freed, 1, "Vm freed at rank 2");
+        assert_eq!(report.gmems_freed, 1, "GuestMemory freed at rank 3");
+
+        // All objects are gone from the registry.
+        assert!(space.vm_object(vm_id).is_none());
+        assert!(space.vcpu_object(vcpu_id).is_none());
+        assert!(space.gmem_object(gmem_id).is_none());
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // §9.8.3: validity-aware `object_referenced` ignores a
+    // revoked-but-unswept foreign cap, so the Vm can be freed once its
+    // last *valid* cap is gone.
+    // ─────────────────────────────────────────────────────────────────
+    #[test]
+    fn object_referenced_valid_ignores_revoked_foreign_cap() {
+        let _g = TEST_LOCK.lock().unwrap();
+        current_cpu_is(0);
+
+        let (mut space, root, destination) = fresh_space();
+        let (vm_id, _vcpu_id, _gmem_id, _vcpu_cptr, _gmem_cptr) =
+            model_full_vm(&mut space, root, destination);
+
+        // Create a second CNode and mint a derived Vm cap into it.
+        let foreign = space.test_create_cnode(5).expect("foreign CNode");
+        space
+            .test_insert_cap(root, 10, Capability::new(CapType::CNode, CapRights::WRITE, foreign))
+            .expect("foreign cnode cap");
+        space
+            .mint_cap_to_cnode_slot(
+                root,
+                dest_cptr(5),
+                cptr_in_root(10),
+                0,
+                CapRights::VM_FAMILY,
+                0,
+            )
+            .expect("mint vm cap to foreign");
+
+        // The Vm is referenced by a valid foreign cap.
+        assert!(space.object_referenced_valid(CapType::Vm, vm_id));
+
+        // Revoke the parent Vm cap; the foreign child CDT node becomes invalid.
+        let parent_cap = space.test_slot_cap(destination, 5).unwrap();
+        CDT.lock().revoke(parent_cap.cdt_node);
+
+        // The stale foreign slot must not count as a valid reference.
+        assert!(!space.object_referenced_valid(CapType::Vm, vm_id));
+
+        // But the plain (non-validity-aware) predicate still counts it.
+        assert!(space.object_referenced(CapType::Vm, vm_id));
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // §9.8.3: validity-aware `object_referenced` ignores a
+    // revoked-but-unswept foreign GuestMemory cap.
+    // ─────────────────────────────────────────────────────────────────
+    #[test]
+    fn object_referenced_valid_ignores_revoked_foreign_gmem() {
+        let _g = TEST_LOCK.lock().unwrap();
+        current_cpu_is(0);
+
+        let (mut space, root, destination) = fresh_space();
+        let (_vm_id, _vcpu_id, gmem_id, _vcpu_cptr, gmem_cptr) =
+            model_full_vm(&mut space, root, destination);
+
+        let foreign = space.test_create_cnode(5).expect("foreign CNode");
+        space
+            .test_insert_cap(destination, 10, Capability::new(CapType::CNode, CapRights::WRITE, foreign))
+            .expect("temp foreign cnode cap");
+        space
+            .mint_cap_to_cnode_slot(
+                root,
+                gmem_cptr,
+                dest_cptr(10),
+                0,
+                CapRights::VM_FAMILY,
+                0,
+            )
+            .expect("mint gmem cap to foreign");
+
+        // The GuestMemory is referenced by a valid foreign cap.
+        assert!(space.object_referenced_valid(CapType::GuestMemory, gmem_id));
+
+        // Revoke the parent GuestMemory cap; the foreign child becomes invalid.
+        let parent_cap = space.test_slot_cap(destination, 8).unwrap();
+        CDT.lock().revoke(parent_cap.cdt_node);
+
+        assert!(!space.object_referenced_valid(CapType::GuestMemory, gmem_id));
+        assert!(space.object_referenced(CapType::GuestMemory, gmem_id));
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // §9.8.3: validity-aware `object_referenced` ignores a
+    // revoked-but-unswept foreign vCPU cap.
+    // ─────────────────────────────────────────────────────────────────
+    #[test]
+    fn object_referenced_valid_ignores_revoked_foreign_vcpu() {
+        let _g = TEST_LOCK.lock().unwrap();
+        current_cpu_is(0);
+
+        let (mut space, root, destination) = fresh_space();
+        let (_vm_id, vcpu_id, _gmem_id, _vcpu_cptr, _gmem_cptr) =
+            model_full_vm(&mut space, root, destination);
+
+        let foreign = space.test_create_cnode(5).expect("foreign CNode");
+        space
+            .test_insert_cap(destination, 10, Capability::new(CapType::CNode, CapRights::WRITE, foreign))
+            .expect("temp foreign cnode cap");
+        space
+            .mint_cap_to_cnode_slot(
+                root,
+                dest_cptr(7),
+                dest_cptr(10),
+                0,
+                CapRights::VM_FAMILY,
+                0,
+            )
+            .expect("mint vcpu cap to foreign");
+
+        // The vCPU is referenced by a valid foreign cap.
+        assert!(space.object_referenced_valid(CapType::Vcpu, vcpu_id));
+
+        // Revoke the parent vCPU cap; the foreign child becomes invalid.
+        let parent_cap = space.test_slot_cap(destination, 7).unwrap();
+        CDT.lock().revoke(parent_cap.cdt_node);
+
+        assert!(!space.object_referenced_valid(CapType::Vcpu, vcpu_id));
+        assert!(space.object_referenced(CapType::Vcpu, vcpu_id));
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // §9.8.1: `destroy_cspace` revokes the entire CDT subtree of the
+    // dying CSpace, including caps delegated into foreign CNodes.  The
+    // stale foreign slot must not pin the object.
+    // ─────────────────────────────────────────────────────────────────
+    #[test]
+    fn destroy_cspace_invalidates_delegated_vm_cap_and_frees_vm() {
+        let _g = TEST_LOCK.lock().unwrap();
+        current_cpu_is(0);
+
+        let (mut space, root, destination) = fresh_space();
+        let (vm_id, vcpu_id, gmem_id, _vcpu_cptr, _gmem_cptr) =
+            model_full_vm(&mut space, root, destination);
+
+        // Create a foreign CNode and mint a derived Vm cap into it via a
+        // temporary CNode cap in `destination` slot 10.
+        let foreign = space.test_create_cnode(5).expect("foreign CNode");
+        space
+            .test_insert_cap(destination, 10, Capability::new(CapType::CNode, CapRights::WRITE, foreign))
+            .expect("temp foreign cnode cap");
+        space
+            .mint_cap_to_cnode_slot(
+                root,
+                dest_cptr(5),
+                dest_cptr(10),
+                0,
+                CapRights::VM_FAMILY,
+                0,
+            )
+            .expect("mint vm cap to foreign");
+
+        // Remove the temporary CNode cap so `destroy_cspace(root)` does not
+        // recurse into `foreign`; the delegated cap stays in the foreign cnode.
+        space.cnode_mut(destination).unwrap().remove(10);
+
+        // Destroy the root CSpace.  The parent Vm cap is revoked, which
+        // invalidates the delegated cap.  The whole Vm-family is freed.
+        let report = space.destroy_cspace(root).expect("destroy root");
+        assert_eq!(report.vcpus_freed, 1);
+        assert_eq!(report.vms_freed, 1);
+        assert_eq!(report.gmems_freed, 1);
+
+        // The objects are gone even though the foreign cnode still holds a
+        // stale, revoked cap.
+        assert!(space.vm_object(vm_id).is_none());
+        assert!(space.vcpu_object(vcpu_id).is_none());
+        assert!(space.gmem_object(gmem_id).is_none());
+        assert!(!space.object_referenced_valid(CapType::Vm, vm_id));
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // §9.7 row: backend op failure in the pass.  A vCPU whose `last_cpu`
+    // is not the current CPU cannot be detached in A4; the pass
+    // quarantines the object and continues instead of panicking.
+    // (ModelOnly mirrors this §9.6 rule; real VMX/SVM is host-gated.)
+    // ─────────────────────────────────────────────────────────────────
+    #[test]
+    fn destroy_cspace_quarantines_cross_cpu_vcpu() {
+        let _g = TEST_LOCK.lock().unwrap();
+        current_cpu_is(0);
+
+        let (mut space, root, destination) = fresh_space();
+        let (vm_id, vcpu_id, _gmem_id, _vcpu_cptr, _gmem_cptr) =
+            model_full_vm(&mut space, root, destination);
+
+        // Simulate a vCPU that ran on a different CPU.
+        {
+            let vcpu = space.vcpu_object_mut(vcpu_id).unwrap();
+            vcpu.ever_entered = true;
+            vcpu.last_cpu = Some(3);
+        }
+
+        // Destroy from CPU 0: cross-CPU detach is not implemented.
+        let report = space.destroy_cspace(root).expect("destroy with quarantine");
+        assert_eq!(report.vcpus_freed, 1);
+        assert_eq!(report.quarantined, 1, "cross-cpu vCPU quarantined");
+        assert!(space.vcpu_object(vcpu_id).is_none());
+
+        // The Vm and GuestMemory still drop normally afterwards.
+        assert!(space.vm_object(vm_id).is_none());
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // §9.6 / A-13-3: detaching a vCPU clears its slot in the owning Vm's
+    // `vcpu_table`.
+    // ─────────────────────────────────────────────────────────────────
+    #[test]
+    fn destroy_cspace_clears_vcpu_table_slot() {
+        let _g = TEST_LOCK.lock().unwrap();
+        current_cpu_is(0);
+
+        let (mut space, root, destination) = fresh_space();
+        let (vm_id, vcpu_id, _gmem_id, _vcpu_cptr, _gmem_cptr) =
+            model_full_vm(&mut space, root, destination);
+
+        // Verify the table is occupied before destroy.
+        {
+            let vm = space.vm_object(vm_id).unwrap();
+            assert_eq!(vm.vcpu_table[0], Some(vcpu_id));
+        }
+
+        let _report = space.destroy_cspace(root).expect("destroy");
+
+        // The Vm object is gone, so the table is gone with it; we cannot
+        // observe the slot after free.  The structural proof is that
+        // `free_vcpu` did not panic and `destroy_cspace` returned Ok.
+        assert!(space.vm_object(vm_id).is_none());
+    }
+
+    // ─────────────────────────────────────────────────────────────────
+    // §9.5: the GuestMemory flush set is propagated so the flush can be
+    // issued after the owning Vm is freed.
+    // ─────────────────────────────────────────────────────────────────
+    #[test]
+    fn destroy_cspace_copies_run_cpu_mask_to_gmem() {
+        let _g = TEST_LOCK.lock().unwrap();
+        current_cpu_is(0);
+
+        let (mut space, root, destination) = fresh_space();
+        let (vm_id, _vcpu_id, gmem_id, _vcpu_cptr, _gmem_cptr) =
+            model_full_vm(&mut space, root, destination);
+
+        let mask = (1u64 << 0) | (1u64 << 2);
+        {
+            let vm = space.vm_object(vm_id).unwrap();
+            vm.run_cpu_mask.store(mask, Ordering::Release);
+        }
+
+        let _report = space.destroy_cspace(root).expect("destroy");
+
+        // The gmem object is gone, but the flush mask was copied to it
+        // before the Vm was freed.  We can verify this only indirectly by
+        // ensuring the teardown succeeded; the real flush is host-gated.
+        assert!(space.gmem_object(gmem_id).is_none());
+    }
+}

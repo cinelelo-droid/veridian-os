@@ -998,6 +998,11 @@ impl Vmcs {
             region: VmxRegion::new("vmcs", revision_id)?,
         })
     }
+
+    /// §9.6 physical address of the VMCS region (for `vmclear`).
+    pub(crate) fn phys(&self) -> PhysAddr {
+        self.region.phys
+    }
 }
 
 impl GuestPage {
@@ -3822,7 +3827,7 @@ unsafe fn vmxoff_instruction() -> Result<(), VmxError> {
     Ok(())
 }
 
-unsafe fn vmclear_instruction(phys: u64) -> Result<(), VmxError> {
+pub(crate) unsafe fn vmclear_instruction(phys: u64) -> Result<(), VmxError> {
     let failed: u8;
     let operand = phys;
     unsafe {

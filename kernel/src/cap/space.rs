@@ -893,7 +893,7 @@ impl CapabilitySpace {
         self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, child)
     }
 
-    fn mint_cap_to_cnode_slot(
+    pub(crate) fn mint_cap_to_cnode_slot(
         &mut self,
         root_cnode_id: u64,
         source_cptr: u64,
@@ -1079,6 +1079,7 @@ impl CapabilitySpace {
             gmem_id = self.alloc_gmem(GuestMemoryObject {
                 vm_id: 0, // patched below
                 mappings: heapless::Vec::new(),
+                flush_cpu_mask: AtomicU64::new(0),
                 backend_state: gmem_state,
             })?;
             vm_id = self.alloc_vm(VmObject {
@@ -2054,6 +2055,9 @@ pub struct DestroyCspaceReport {
     pub vcpus_freed: usize,
     pub vms_freed: usize,
     pub gmems_freed: usize,
+    /// §9.6 backend-op failures quarantined and logged (the pass continues;
+    /// the object is leaked visibly rather than panicking).
+    pub quarantined: usize,
     /// Physical bytes returned to the PMM (untyped ranges + directly-owned
     /// frames not covered by a freed untyped).
     pub phys_bytes_freed: u64,
@@ -2067,12 +2071,13 @@ pub struct DestroyCspaceReport {
 /// are NEVER freed separately — no double reclaim), plus frames not
 /// covered by a freed untyped range.
 ///
-/// CAP_SPACE is held across the walk and the frees (bounded: candidates
-/// ≤ tree slots; the no-reference scan is registry-wide but read-only).
-/// Fail-closed: unknown root, or a TCB object still installed in the
-/// scheduler, refuses the destroy (A3 owns thread teardown ordering).
-pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'static str> {
-    let mut space = CAP_SPACE.lock();
+impl CapabilitySpace {
+    /// CAP_SPACE is held across the walk and the frees (bounded: candidates
+    /// ≤ tree slots; the no-reference scan is registry-wide but read-only).
+    /// Fail-closed: unknown root, or a TCB object still installed in the
+    /// scheduler, refuses the destroy (A3 owns thread teardown ordering).
+    pub(crate) fn destroy_cspace(&mut self, root_cnode_id: u64) -> Result<DestroyCspaceReport, &'static str> {
+        let space = self;
     if space.cnode(root_cnode_id).is_none() {
         return Err("unknown root CNode");
     }
@@ -2101,34 +2106,28 @@ pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'stati
         }
     }
 
-    // Phase 2: revoke CDT nodes + clear slots + collect object candidates.
-    // (type, object_ref) pairs; the root cnode itself is freed last.
+    // Phase 2: collect object candidates by reading the CSpace tree.
+    // Slots are not cleared yet; all fail-closed preflight gates must run
+    // before any mutation or free (A3 TCB ordering, §9.4 vCPU park gate).
     let mut candidates: heapless::Vec<(CapType, u64), 256> = heapless::Vec::new();
-    {
-        let mut cdt = CDT.lock();
-        for &id in tree.iter() {
-            let Some(cnode) = space.cnode_mut(id) else { continue };
-            let slots = cnode.num_slots();
-            for i in 0..slots {
-                if let Some(cap) = cnode.remove(i) {
-                    if cap.cdt_node != CDT_NODE_NONE {
-                        cdt.revoke(cap.cdt_node);
-                    }
-                    if cap.object_ref != 0 {
-                        candidates
-                            .push((cap.cap_type, cap.object_ref))
-                            .map_err(|_| "cspace object overflow")?;
-                    }
+    for &id in tree.iter() {
+        let Some(cnode) = space.cnode(id) else { continue };
+        let slots = cnode.num_slots();
+        for i in 0..slots {
+            if let Some(cap) = cnode.get(i) {
+                if cap.object_ref != 0
+                    && !candidates.contains(&(cap.cap_type, cap.object_ref))
+                {
+                    candidates
+                        .push((cap.cap_type, cap.object_ref))
+                        .map_err(|_| "cspace object overflow")?;
                 }
             }
         }
     }
 
-    // PREFLIGHT (review hardening): a TCB object still installed in this
-    // CSpace must refuse the destroy BEFORE any mutation — thread teardown
-    // ordering belongs to A3. Checking here (after slot clearing but
-    // before any registry free) keeps the failure state recoverable: the
-    // slots are cleared but no object is freed and the root remains.
+    // PREFLIGHT (A3 hardening): a TCB object still installed in this
+    // CSpace must refuse the destroy BEFORE any mutation.
     if candidates
         .iter()
         .any(|(cap_type, _)| *cap_type == CapType::Tcb)
@@ -2146,14 +2145,37 @@ pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'stati
         vcpus_freed: 0,
         vms_freed: 0,
         gmems_freed: 0,
+        quarantined: 0,
         phys_bytes_freed: 0,
     };
 
     // Freed untyped ranges: retyped frames inside them are covered.
     let mut untyped_ranges: heapless::Vec<(u64, u64), 64> = heapless::Vec::new();
 
-    // Phase 3: free unreferenced objects, untypeds first (so their ranges
-    // are known before frame phys handling).
+    // Phase 2.5: §9.4 vCPU park gate.  Set the dying latch on every
+    // candidate vCPU; refuse if any is `Entered`.  This is the LAST
+    // fail-closed gate; after this point we are committed to destroy.
+    let _ = space.park_preflight(&candidates)?;
+
+    // Phase 2b: now that all gates passed, revoke CDT nodes and clear slots.
+    {
+        let mut cdt = CDT.lock();
+        for &id in tree.iter() {
+            let Some(cnode) = space.cnode_mut(id) else { continue };
+            let slots = cnode.num_slots();
+            for i in 0..slots {
+                if let Some(cap) = cnode.remove(i) {
+                    if cap.cdt_node != CDT_NODE_NONE {
+                        cdt.revoke(cap.cdt_node);
+                    }
+                }
+            }
+        }
+    }
+
+    // Phase 3: free unreferenced objects.  Rank 0 = Untypeds (so their
+    // ranges are known before frame phys handling); ranks 1-3 = Vm-family
+    // (Vcpu, Vm, GuestMemory) in §9.3 order; rank 4 = residual.
     for &(cap_type, obj_id) in candidates.iter() {
         if cap_type != CapType::Untyped {
             continue;
@@ -2182,82 +2204,121 @@ pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'stati
         }
     }
 
-    for &(cap_type, obj_id) in candidates.iter() {
-        if space.object_referenced(cap_type, obj_id) {
-            continue;
-        }
-        match cap_type {
-            CapType::CNode => {
-                if obj_id == root_cnode_id {
-                    // Root freed below (it may still be referenced by its
-                    // own self-cap removal order).
-                    continue;
-                }
-                space.cnodes[(obj_id - 1) as usize] = None;
-                report.cnodes += 1;
-            }
-            CapType::Untyped => {}
-            CapType::Endpoint => {
-                space.endpoints[(obj_id - 1) as usize] = None;
-                report.endpoints += 1;
-            }
-            CapType::Notification => {
-                space.notifications[(obj_id - 1) as usize] = None;
-                report.notifications += 1;
-            }
-            CapType::Tcb => {
-                // Unreachable: the preflight above refuses TCB-bearing
-                // CSpaces before any free (A3 owns thread teardown).
+    // Phase 3 continued: ranked free pass (ranks 1-4).
+    for rank in 1u8..=4u8 {
+        for &(cap_type, obj_id) in candidates.iter() {
+            let cap_rank = CapabilitySpace::teardown_rank(cap_type);
+            if cap_rank != Some(rank) && !(rank == 4 && cap_rank.is_none()) {
                 continue;
             }
-            CapType::Frame => {
-                // Copy the frame extent out before clearing the slot.
-                let extent = space
-                    .frames
-                    .get((obj_id - 1) as usize)
-                    .and_then(|f| f.as_ref())
-                    .map(|frame| (frame.phys_base(), 1u64 << frame.size_bits()));
-                if let Some((phys, len)) = extent {
-                    let covered = untyped_ranges
-                        .iter()
-                        .any(|&(base, ulen)| {
-                            phys.as_u64() >= base
-                                && phys.as_u64() + len <= base + ulen
-                        });
-                    space.frames[(obj_id - 1) as usize] = None;
-                    report.frames += 1;
-                    if !covered {
-                        report.phys_bytes_freed += len;
-                        // Directly-owned frame (provisioned by the kernel
-                        // outside any untyped): return to the PMM.
-                        let order = if len == 4096 { 0 } else { 9 };
-                        crate::mm::pmm::PMM.lock().free(phys, order);
+
+            match cap_type {
+                CapType::Vcpu => {
+                    if space.object_referenced_valid(CapType::Vcpu, obj_id) {
+                        // Still referenced (e.g., a valid delegated cap).
+                        // Release the dying latch and skip.
+                        if let Some(vcpu) = space.vcpu_object_mut(obj_id) {
+                            vcpu.latch.lock().dying = false;
+                        }
+                        continue;
+                    }
+                    space.free_vcpu(obj_id, &mut report);
+                }
+                CapType::Vm => {
+                    if space.object_referenced_valid(CapType::Vm, obj_id) {
+                        // Surviving Vm: release the dying latches on its
+                        // still-live vCPUs.
+                        let vcpu_ids = if let Some(vm) = space.vm_object(obj_id) {
+                            let mut ids: heapless::Vec<u64, { vm::MAX_VCPUS_PER_VM }> =
+                                heapless::Vec::new();
+                            for &opt in vm.vcpu_table.iter().flatten() {
+                                if ids.push(opt).is_err() {
+                                    return Err("vm vcpu table overflow during skip");
+                                }
+                            }
+                            ids
+                        } else {
+                            heapless::Vec::new()
+                        };
+                        for &opt in vcpu_ids.iter() {
+                            if let Some(vcpu) = space.vcpu_object_mut(opt) {
+                                vcpu.latch.lock().dying = false;
+                            }
+                        }
+                        continue;
+                    }
+                    space.free_vm(obj_id, &mut report);
+                }
+                CapType::GuestMemory => {
+                    if space.object_referenced_valid(CapType::GuestMemory, obj_id) {
+                        continue;
+                    }
+                    space.free_gmem(obj_id, &mut report);
+                }
+                CapType::CNode => {
+                    if obj_id == root_cnode_id {
+                        // Root freed below (it may still be referenced by its
+                        // own self-cap removal order).
+                        continue;
+                    }
+                    if space.object_referenced(cap_type, obj_id) {
+                        continue;
+                    }
+                    space.cnodes[(obj_id - 1) as usize] = None;
+                    report.cnodes += 1;
+                }
+                CapType::Untyped => {}
+                CapType::Endpoint => {
+                    if space.object_referenced(cap_type, obj_id) {
+                        continue;
+                    }
+                    space.endpoints[(obj_id - 1) as usize] = None;
+                    report.endpoints += 1;
+                }
+                CapType::Notification => {
+                    if space.object_referenced(cap_type, obj_id) {
+                        continue;
+                    }
+                    space.notifications[(obj_id - 1) as usize] = None;
+                    report.notifications += 1;
+                }
+                CapType::Tcb => {
+                    // Unreachable: the preflight above refuses TCB-bearing
+                    // CSpaces before any free (A3 owns thread teardown).
+                    continue;
+                }
+                CapType::Frame => {
+                    if space.object_referenced(cap_type, obj_id) {
+                        continue;
+                    }
+                    // Copy the frame extent out before clearing the slot.
+                    let extent = space
+                        .frames
+                        .get((obj_id - 1) as usize)
+                        .and_then(|f| f.as_ref())
+                        .map(|frame| (frame.phys_base(), 1u64 << frame.size_bits()));
+                    if let Some((phys, len)) = extent {
+                        let covered = untyped_ranges
+                            .iter()
+                            .any(|&(base, ulen)| {
+                                phys.as_u64() >= base
+                                    && phys.as_u64() + len <= base + ulen
+                            });
+                        space.frames[(obj_id - 1) as usize] = None;
+                        report.frames += 1;
+                        if !covered {
+                            report.phys_bytes_freed += len;
+                            // Directly-owned frame (provisioned by the kernel
+                            // outside any untyped): return to the PMM.
+                            let order = if len == 4096 { 0 } else { 9 };
+                            crate::mm::pmm::PMM.lock().free(phys, order);
+                        }
                     }
                 }
-            }
-            // R0.5 (Phase 14 / A1 interim): an unreferenced Vm-family
-            // object drops its registry entry here — `Drop` returns the
-            // kernel-provisioned backend pages (EPT/NPT/VMCS/VMCB). No
-            // in-flight runner can exist before 14.3 lands SYS_VCPU_RUN,
-            // so plain slot-clear is memory-safe; the ordered §9
-            // teardown-rank pass (park gate, runner drain, §9.6 detach,
-            // second-level flush, validity-aware references) replaces
-            // this arm in 14.4.
-            CapType::Vcpu => {
-                space.vcpus[(obj_id - 1) as usize] = None;
-                report.vcpus_freed += 1;
-            }
-            CapType::Vm => {
-                space.vms[(obj_id - 1) as usize] = None;
-                report.vms_freed += 1;
-            }
-            CapType::GuestMemory => {
-                space.gmems[(obj_id - 1) as usize] = None;
-                report.gmems_freed += 1;
-            }
-            _ => {
-                // Virtio/other kernel-mediated objects: freed by their own
-                // subsystems (S6 broker revocation), not here.
+                _ => {
+                    // Virtio/other kernel-mediated objects: freed by their own
+                    // subsystems (S6 broker revocation), not here.
+                }
             }
         }
     }
@@ -2272,11 +2333,23 @@ pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'stati
 
     Ok(report)
 }
+}
+
+/// Global `destroy_cspace` wrapper — used by `SYS_PROCESS_EXIT` and the A2
+/// bringup self-test.
+pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'static str> {
+    CAP_SPACE.lock().destroy_cspace(root_cnode_id)
+}
+
+/// §9.8.3 scope: Vm-family object types.
+const fn is_vm_family(cap_type: CapType) -> bool {
+    matches!(cap_type, CapType::Vm | CapType::Vcpu | CapType::GuestMemory)
+}
 
 impl CapabilitySpace {
     /// True when any cnode in the registry still holds a capability of the
     /// given type referencing `obj_id` (read-only registry scan).
-    fn object_referenced(&self, cap_type: CapType, obj_id: u64) -> bool {
+    pub(crate) fn object_referenced(&self, cap_type: CapType, obj_id: u64) -> bool {
         for cnode in self.cnodes.iter().flatten() {
             let slots = cnode.num_slots();
             for i in 0..slots {
@@ -2288,6 +2361,238 @@ impl CapabilitySpace {
             }
         }
         false
+    }
+
+    /// §9.8.3: for Vm-family objects the reference predicate counts only
+    /// caps whose CDT node is still valid.  Foreign revoked-but-unswept
+    /// slots must not defer a rank-ordered free.
+    pub(crate) fn object_referenced_valid(&self, cap_type: CapType, obj_id: u64) -> bool {
+        if !is_vm_family(cap_type) {
+            return self.object_referenced(cap_type, obj_id);
+        }
+        let cdt = CDT.lock();
+        for cnode in self.cnodes.iter().flatten() {
+            let slots = cnode.num_slots();
+            for i in 0..slots {
+                if let Some(cap) = cnode.get(i) {
+                    if cap.cap_type == cap_type
+                        && cap.object_ref == obj_id
+                        && cap.cdt_node != CDT_NODE_NONE
+                        && cdt.is_valid(cap.cdt_node)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
+
+    /// §9.3 teardown rank for a Vm-family object.  Lower numbers free
+    /// earlier.  Non-Vm-family and unknown types are returned as `None`
+    /// and handled by the residual pass.
+    fn teardown_rank(cap_type: CapType) -> Option<u8> {
+        match cap_type {
+            CapType::Untyped => Some(0),
+            CapType::Vcpu => Some(1),
+            CapType::Vm => Some(2),
+            CapType::GuestMemory => Some(3),
+            _ => None,
+        }
+    }
+
+    /// §9.4 phase-2.5 park gate: for every `Vm` candidate and every
+    /// standalone `Vcpu` candidate, take the vCPU's object lock and refuse
+    /// if `run_state` is `Entered`.  Otherwise set `dying = true` and record
+    /// the vCPU id so latches can be released on failure/skip.
+    ///
+    /// Lock order: `CAP_SPACE` → `vCPU latch`.  No reverse order.
+    fn park_preflight(
+        &mut self,
+        candidates: &heapless::Vec<(CapType, u64), 256>,
+    ) -> Result<heapless::Vec<u64, 256>, &'static str> {
+        let mut latched: heapless::Vec<u64, 256> = heapless::Vec::new();
+        let mut vm_ids: heapless::Vec<u64, 64> = heapless::Vec::new();
+
+        for &(cap_type, obj_id) in candidates.iter() {
+            if cap_type == CapType::Vm {
+                vm_ids.push(obj_id).map_err(|_| "vm id set overflow")?;
+            }
+        }
+
+        // First, visit every occupied vCPU of each Vm candidate.
+        for &(cap_type, obj_id) in candidates.iter() {
+            if cap_type != CapType::Vm {
+                continue;
+            }
+            let vcpu_ids = if let Some(vm) = self.vm_object(obj_id) {
+                let mut ids: heapless::Vec<u64, { vm::MAX_VCPUS_PER_VM }> = heapless::Vec::new();
+                for &opt in vm.vcpu_table.iter().flatten() {
+                    if ids.push(opt).is_err() {
+                        return Err("vm vcpu table overflow in park gate");
+                    }
+                }
+                ids
+            } else {
+                continue;
+            };
+            for &opt in vcpu_ids.iter() {
+                let Some(vcpu) = self.vcpu_object_mut(opt) else { continue };
+                let mut latch = vcpu.latch.lock();
+                if !matches!(latch.run_state, vm::VcpuRunState::Parked) {
+                    // Refuse: a vCPU is in flight.  Undo all latches set so far.
+                    drop(latch);
+                    for &id in latched.iter() {
+                        if let Some(v) = self.vcpu_object_mut(id) {
+                            v.latch.lock().dying = false;
+                        }
+                    }
+                    return Err(
+                        "Vm-family teardown refused: vCPU still in flight (park it first)",
+                    );
+                }
+                latch.dying = true;
+                drop(latch);
+                latched.push(opt).map_err(|_| "latch set overflow")?;
+            }
+        }
+
+        // Then, visit standalone Vcpu candidates (their Vm is not a candidate).
+        for &(cap_type, obj_id) in candidates.iter() {
+            if cap_type != CapType::Vcpu {
+                continue;
+            }
+            let Some(vcpu) = self.vcpu_object_mut(obj_id) else { continue };
+            if vm_ids.iter().any(|&vm_id| vm_id == vcpu.vm_id) {
+                // Already gated through the Vm candidate above.
+                continue;
+            }
+            let mut latch = vcpu.latch.lock();
+            if !matches!(latch.run_state, vm::VcpuRunState::Parked) {
+                drop(latch);
+                for &id in latched.iter() {
+                    if let Some(v) = self.vcpu_object_mut(id) {
+                        v.latch.lock().dying = false;
+                    }
+                }
+                return Err(
+                    "Vm-family teardown refused: vCPU still in flight (park it first)",
+                );
+            }
+            latch.dying = true;
+            drop(latch);
+            latched.push(obj_id).map_err(|_| "latch set overflow")?;
+        }
+
+        Ok(latched)
+    }
+
+    /// §9.4/§9.6: free one `Vcpu` object.  Runs `Vcpu::detach` for the
+    /// backend, clears the owning `Vm`'s `vcpu_table` entry, and removes
+    /// the object from the registry.  Backend failures are logged and
+    /// counted as quarantines; the pass continues.
+    fn free_vcpu(
+        &mut self,
+        vcpu_id: u64,
+        report: &mut DestroyCspaceReport,
+    ) {
+        let (vm_id, table_slot) = if let Some(vcpu) = self.vcpu_object_mut(vcpu_id) {
+            (vcpu.vm_id, vcpu.table_slot)
+        } else {
+            crate::serial_println!("[TEARDOWN] vCPU {} not found in registry", vcpu_id);
+            report.quarantined += 1;
+            return;
+        };
+
+        if let Some(vcpu) = self.vcpu_object_mut(vcpu_id) {
+            if let Err(reason) = vcpu.detach() {
+                crate::serial_println!("[TEARDOWN] vCPU {} quarantined: {}", vcpu_id, reason);
+                report.quarantined += 1;
+            }
+        }
+
+        // Clear the owning Vm's table slot if the Vm is still in the registry.
+        if let Some(vm) = self.vm_object_mut(vm_id) {
+            if vm.vcpu_table.get(table_slot) == Some(&Some(vcpu_id)) {
+                vm.vcpu_table[table_slot] = None;
+            }
+        }
+
+        self.vcpus[(vcpu_id - 1) as usize] = None;
+        report.vcpus_freed += 1;
+    }
+
+    /// §9.3/§9.6: free one `Vm` object.  Detaches every occupied vCPU entry
+    /// in its `vcpu_table` (same per-entry code path as rank-1), copies the
+    /// run-CPU history to its `GuestMemory`, then drops the `Vm`.
+    fn free_vm(&mut self, vm_id: u64, report: &mut DestroyCspaceReport) {
+        let (vcpu_ids, gmem_id, run_cpu_mask) = if let Some(vm) = self.vm_object_mut(vm_id) {
+            (
+                vm.vcpu_table,
+                vm.gmem_id,
+                vm.run_cpu_mask.load(core::sync::atomic::Ordering::Acquire),
+            )
+        } else {
+            crate::serial_println!("[TEARDOWN] Vm {} not found in registry", vm_id);
+            report.quarantined += 1;
+            return;
+        };
+
+        // Detach every occupied vCPU slot.  `free_vcpu` also clears the
+        // table entry, so the copied `vcpu_ids` is used only as the list.
+        for &opt in vcpu_ids.iter().flatten() {
+            self.free_vcpu(opt, report);
+        }
+
+        // §9.5: copy the Vm's accumulated run-CPU history to the GuestMemory
+        // so the rank-3 gmem flush can issue it even after the Vm is gone.
+        if let Some(gmem) = self.gmem_object_mut(gmem_id) {
+            let _ = gmem
+                .flush_cpu_mask
+                .fetch_or(run_cpu_mask, core::sync::atomic::Ordering::Release);
+        }
+
+        self.vms[(vm_id - 1) as usize] = None;
+        report.vms_freed += 1;
+    }
+
+    /// §9.5: free one `GuestMemory` object.  Issues the guest-TLB flush
+    /// (or the recorded broadcast simplification) using the accumulated
+    /// run-CPU history, then drops the object.
+    fn free_gmem(
+        &mut self,
+        gmem_id: u64,
+        report: &mut DestroyCspaceReport,
+    ) {
+        let run_cpu_mask = if let Some(gmem) = self.gmem_object(gmem_id) {
+            gmem.flush_cpu_mask
+                .load(core::sync::atomic::Ordering::Acquire)
+        } else {
+            crate::serial_println!("[TEARDOWN] GuestMemory {} not found in registry", gmem_id);
+            report.quarantined += 1;
+            return;
+        };
+
+        if let Some(gmem) = self.gmem_object_mut(gmem_id) {
+            if let Err(reason) = gmem.teardown() {
+                crate::serial_println!(
+                    "[TEARDOWN] GuestMemory {} flush quarantined: {}",
+                    gmem_id,
+                    reason
+                );
+                report.quarantined += 1;
+            } else {
+                // Log the flush set as a simplification record.
+                crate::serial_println!(
+                    "[TEARDOWN] GuestMemory {} flush set mask={:#x}",
+                    gmem_id,
+                    run_cpu_mask
+                );
+            }
+        }
+
+        self.gmems[(gmem_id - 1) as usize] = None;
+        report.gmems_freed += 1;
     }
 }
 

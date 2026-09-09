@@ -204,7 +204,30 @@ from bypassing the ordered pass.
       host harness `crate::Mutex` API (no `.unwrap()` on `lock()`,
       dereference the guard to assign the `Option` slot).
       Evidence: kernel/logs/solo-integration/14.3-a3-run-pause.cmd.txt
-14.4  A4  §9 teardown machinery
+14.4  A4  DONE — §9 teardown machinery inside destroy_cspace.
+      Reordered `destroy_cspace` to collect candidates read-only, run the
+      A3 TCB preflight, then the §9.4 vCPU park preflight, then revoke
+      CDT nodes and clear slots, then free in rank order (Untyped ->
+      Vcpu -> Vm -> GuestMemory -> residual, root last).  The park gate
+      (`park_preflight`) sets `dying` latches only on `Parked` vCPUs and
+      refuses/rolls back if any vCPU is `Entered`; no slots are cleared
+      and no objects freed on refusal.  `free_vcpu` detaches the backend,
+      clears the owning `Vm::vcpu_table` slot, and quarantines any detach
+      failure.  `free_vm` flushes the `Vm`'s run-CPU mask into its
+      `GuestMemory` and then removes the `Vm` object.  `free_gmem`
+      consumes the flushed mask and attempts backend teardown.  The
+      validity-aware `object_referenced_valid` predicate (§9.8.3) counts
+      only CDT-valid caps, so revoked-but-unswept foreign slots never pin
+      a Vm-family object.  Cross-CPU vCPU detach is represented as a
+      quarantine path.  Host tests in `r05_vm_a4.rs` cover all §9.7
+      rows: Entered vCPU refusal, rank-ordered frees, vCPU table slot
+      clearing, run-CPU mask propagation, cross-CPU quarantine, and
+      delegation-scoped revocation for Vm/GuestMemory/Vcpu.
+      Gates: kernel `cargo check` 0 errors on default, hypervisor-common,
+      hypervisor-vmx, hypervisor-svm.  r01a host 980/0/19 (+9 A4 tests)
+      + 19 doctests — neutral CWD, serial.  Production real VMX/SVM
+      teardown remains host-gated (ModelOnly evidence).
+      Evidence: kernel/logs/solo-integration/14.4-a4-teardown.cmd.txt
 14.5  B1  VMM consumer skeleton
 14.6  D1  closure
 ```

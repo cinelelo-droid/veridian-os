@@ -203,6 +203,23 @@ pub mod mm {
 
         pub static PMM: Mutex<TestPmm> = Mutex::new(TestPmm);
     }
+
+    pub mod tlb {
+        use core::sync::atomic::{AtomicUsize, Ordering};
+
+        /// Host-test seam: the "current" CPU index.  Production uses
+        /// the APIC/x2APIC ID or logical topology; the harness lets
+        /// tests pin it.
+        static CURRENT: AtomicUsize = AtomicUsize::new(0);
+
+        pub fn current_cpu_index() -> usize {
+            CURRENT.load(Ordering::Relaxed)
+        }
+
+        pub fn set_current_cpu_index(cpu: usize) {
+            CURRENT.store(cpu, Ordering::Relaxed);
+        }
+    }
 }
 
 pub mod cap {
@@ -5549,6 +5566,11 @@ pub mod r05_vm_a2;
 // Phase 14 / R0.5 A3: host tests for vCPU run/pause, runner tracking,
 // active_vcpu lifecycle, and ModelOnly exit decoding.
 pub mod r05_vm_a3;
+
+// Phase 14 / R0.5 A4: host tests for the §9 teardown pass inside
+// `destroy_cspace` — teardown_rank, park gate, latch rollback,
+// validity-aware references, and quarantine-not-panic.
+pub mod r05_vm_a4;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

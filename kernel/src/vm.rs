@@ -530,6 +530,10 @@ pub struct GuestMemoryObject {
     /// §2.3 tracked 4 KiB mappings (gpa, frame object_ref, perms) —
     /// used by `ModelOnly` for host tests and kept in sync by real backends.
     pub mappings: heapless::Vec<(u64, u64, u8), MAX_GMEM_MAPPINGS>,
+    /// §9.5 guest-TLB flush set: the owning `Vm`'s run-CPU history is
+    /// copied here (and updated at every `run()` entry) so the flush can
+    /// be issued even after the `Vm` object has been freed.
+    pub flush_cpu_mask: AtomicU64,
     /// Backend payload (feature-gated; `ModelOnly` only in host tests).
     pub backend_state: GmemBackendState,
 }
@@ -646,6 +650,43 @@ impl GuestMemoryObject {
 
         self.mappings.remove(pos);
         Ok(())
+    }
+
+    /// §9.5 `GuestMemory::teardown` — issue the guest-TLB flush for the
+    /// retired root on the run-CPU history mask.  The mask is accumulated
+    /// in `flush_cpu_mask` at every `run()` entry.  Real VMX/SVM flush
+    /// instructions are host-gated in A4; the broadcast simplification is
+    /// recorded as a log line.
+    pub fn teardown(&self) -> Result<(), &'static str> {
+        let mask = self
+            .flush_cpu_mask
+            .load(core::sync::atomic::Ordering::Acquire);
+
+        match &self.backend_state {
+            GmemBackendState::ModelOnly => {
+                // ModelOnly: no real translations, just record the flush set.
+                crate::serial_println!(
+                    "[TEARDOWN] GuestMemory model flush mask={:#x}",
+                    mask
+                );
+                Ok(())
+            }
+            #[cfg(feature = "hypervisor-vmx")]
+            GmemBackendState::Vmx { .. } => {
+                // §9.5: `INVEPT` single-context for the retired EPTP on
+                // each CPU of the mask.  Real VT-x runtime is host-gated
+                // in A4; quarantine and continue.
+                Err("VMX EPT flush (INVEPT) is host-gated in A4")
+            }
+            #[cfg(feature = "hypervisor-svm")]
+            GmemBackendState::Svm { .. } => {
+                // §9.5: ASID-scoped flush on each CPU of the mask.  Real
+                // SVM runtime is host-gated in A4.
+                Err("SVM NPT flush (VMCB TLB_CONTROL) is host-gated in A4")
+            }
+            #[allow(unreachable_patterns)]
+            _ => Err("no gmem backend compiled"),
+        }
     }
 }
 
@@ -832,7 +873,7 @@ impl VcpuObject {
     pub unsafe fn run(
         vcpu: *mut VcpuObject,
         vm: *mut VmObject,
-        _gmem: *mut GuestMemoryObject,
+        gmem: *mut GuestMemoryObject,
         cpu: u8,
         runner: usize,
     ) -> Result<VmExit, VmmError> {
@@ -862,7 +903,7 @@ impl VcpuObject {
             unsafe {
                 (*vcpu).last_cpu = Some(cpu);
                 (*vcpu).ever_entered = true;
-                record_run_cpu(&*vm, cpu);
+                record_run_cpu(&*vm, &*gmem, cpu);
             }
 
             // Branch on the actual backend.
@@ -972,6 +1013,73 @@ impl VcpuObject {
             }
             #[allow(unreachable_patterns)]
             _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
+        }
+    }
+
+    /// §9.6 `Vcpu::detach` — per-vCPU hardware teardown.  The caller has
+    /// already set the dying latch and verified the vCPU is `Parked`.  This
+    /// method runs any required `vmclear`/VMCB retirement on the vCPU's
+    /// `last_cpu`; if the backend is not implemented or the target CPU is
+    /// not the current one, it returns an `Err` describing the quarantine
+    /// reason instead of panicking.
+    pub fn detach(&mut self) -> Result<(), &'static str> {
+        let mut latch = self.latch.lock();
+        if !latch.dying {
+            return Err("vCPU detach refused: dying latch not set");
+        }
+        if !matches!(latch.run_state, VcpuRunState::Parked) {
+            return Err("vCPU detach refused: run_state not Parked");
+        }
+        drop(latch);
+
+        if !self.ever_entered {
+            // Never run: the VMCS/VMCB was never made current, so no
+            // explicit detach is required.
+            return Ok(());
+        }
+
+        let Some(last_cpu) = self.last_cpu else {
+            return Err("vCPU ever_entered but last_cpu is None");
+        };
+
+        // §9.6: the vmclear/VMCB retirement must run on `last_cpu`.  In
+        // A4, cross-CPU remote execution is not implemented, so any
+        // `last_cpu != current_cpu` is quarantined and logged.
+        let current_cpu = crate::mm::tlb::current_cpu_index() as u8;
+        if last_cpu != current_cpu {
+            return Err("vCPU cross-CPU detach not implemented in A4");
+        }
+
+        match &mut self.backend_state {
+            VcpuBackendState::ModelOnly => {
+                crate::serial_println!(
+                    "[TEARDOWN] ModelOnly vCPU detached on cpu {}",
+                    current_cpu
+                );
+                Ok(())
+            }
+            #[cfg(feature = "hypervisor-vmx")]
+            VcpuBackendState::Vmx { vmcs } => {
+                // §9.6: `vmclear` on the VMCS physical address.
+                // `vmclear_instruction` is a real instruction and may fail
+                // with an invalid-operand condition; in A4, on failure we
+                // quarantine and continue rather than panic.
+                unsafe {
+                    crate::arch::x86_64::vmx::vmclear_instruction(vmcs.phys().as_u64())
+                        .map_err(|_| "VMX vmclear failed")
+                }
+            }
+            #[cfg(feature = "hypervisor-svm")]
+            VcpuBackendState::Svm { .. } => {
+                // SVM has no explicit "clear current VMCB" instruction.
+                // The VMCB page is not current after `vmexit` on the same
+                // CPU, and the TLB flush for the guest root is handled by
+                // `GuestMemory::teardown`.  Real `vmrun` runtime is
+                // host-gated in A4.
+                Err("SVM vCPU real detach is host-gated in A4")
+            }
+            #[allow(unreachable_patterns)]
+            _ => Err("no vcpu backend compiled"),
         }
     }
 }
@@ -1328,11 +1436,13 @@ pub(crate) fn provision_vcpu_state(vm: &mut VmObject) -> Result<VcpuBackendState
     }
 }
 
-/// OR `cpu` into the `Vm`'s A-13-2 run-CPU history mask — called by the
-/// §9.4 run entry while the runner holds the vCPU latch (lands in 14.3).
+/// OR `cpu` into the `Vm`'s A-13-2 run-CPU history mask and the
+/// `GuestMemory`'s §9.5 flush set — called by the §9.4 run entry while
+/// the runner holds the vCPU latch.
 #[allow(dead_code)] // wired by the 14.3 run-entry path
-pub fn record_run_cpu(vm: &VmObject, cpu: u8) {
+pub fn record_run_cpu(vm: &VmObject, gmem: &GuestMemoryObject, cpu: u8) {
     vm.run_cpu_mask.fetch_or(1u64 << cpu, Ordering::Release);
+    gmem.flush_cpu_mask.fetch_or(1u64 << cpu, Ordering::Release);
 }
 
 /// The §9.5 flush set: every CPU that ever ran a vCPU of this `Vm`
