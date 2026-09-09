@@ -130,14 +130,38 @@ Rank insertion `DmaDomain` between `Vm` and `GuestMemory`.
 Storm budget 1 (A16-D-9). Notification `word0`+`label`, **no caps**
 (ADR-0010).
 
-### 18.5 (B1) — attach/detach contract
-`SYS_DMA_ATTACH_DEVICE`: kernel gathers `IommuAssignmentInput` (A-17-a),
-requires `DmaDomainAuthority` presentation binding device+domain+ranges
-(A-17-b), consults `may_be_assigned`; `Blocked`/missing ⇒ refuse.
-**IR precondition (§5.1): no IR exists ⇒ real-device attach refuses
-fail-closed in this phase** — typed error, not silent pass. Re-assignment
-per §6.6/A16-D-13. `SYS_DMA_DETACH_DEVICE`: re-point → flush → poll →
-remove record (hardware gated; bookkeeping always lands).
+### 18.5 (B1) — attach/detach contract (RESUMED: the A-18-1 wire)
+
+The B1 STOP-report is resolved by architect amendment **A-18-1**
+(`R0_6_IOMMU_DESIGN.md` §6.4.1 — read it first). The wire:
+
+- `DmaDomainObject` gains `broker_token: DmaDomainToken` minted inside
+  `dma_domain_create` (`MemoryDomainId::allocate()` → `DmaDomainId` →
+  `DmaDomainToken::new(.., initial())`) — pure allocator, no broker
+  instance needed — plus `iommu_domain: Option<iommu::domain::DmaDomainId>`
+  (stays `None` this phase).
+- `SYS_DMA_ATTACH_DEVICE(domain_cptr, device_cptr)`: `device_cptr` must be
+  a **non-tagged** `VirtioDevice` cap (reject `is_vm_authority_ref` refs)
+  whose `object_ref` names a live `VIRTIO_DEVICES` entry — the cap is the
+  §6.4 presentation; the entry already holds the `DmaDomainAuthority`.
+  The kernel gathers `IommuAssignmentInput` internally from
+  `resolve_protection`/`resolve_device_iommu`/`pci_enumeration` snapshots
+  (A-17-a — nothing caller-supplied), consults `DeviceBroker::
+  may_be_assigned` (via `PHASE2_BROKER`; absent broker ⇒ fail-closed),
+  then enforces the §5.1 IR precondition → **typed refusal this phase**
+  (`UnsupportedBackend`/`InvalidState`), never silent success.
+  Re-assignment rule §6.6/A16-D-13: device attached to a non-quiesced
+  domain ⇒ refuse.
+- Broker surface `issue_dma_attachment(device_id, domain_token)` (pure,
+  host-testable): lifecycle-gated like `deliver_dma_domain`,
+  single-issuance, returns a `DeviceAttachmentToken` bound to the *given*
+  token — land it even though the IR gate keeps attach from reaching it.
+- `SYS_DMA_DETACH_DEVICE`: §6.6 order (re-point → flush → poll → remove);
+  hardware steps gated, bookkeeping always lands; never-attached ⇒
+  `InvalidState`; success clears the broker issuance flag for §6.6.
+- Host tests: every refusal class (no cap, wrong type, tagged ref, dead
+  entry, policy `Blocked`, IR precondition, re-assign while attached,
+  detach-never-attached) + `issue_dma_attachment` domain binding.
 
 ### 18.6 (D1) — closure
 State docs updated honestly; marked implementation-status addendum in

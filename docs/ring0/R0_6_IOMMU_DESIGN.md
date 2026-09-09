@@ -16,6 +16,7 @@
 |---|---|---|---|
 | UNRATIFIED — HOLD (narrowed) | 2026-09-09 | `4925764` | R-16-1..4 required in a 16.5 amendment step; see "Verdict detail" below. |
 | **RATIFIED-AMENDED** | 2026-09-09 | _this commit_ | 16.5 amendments R-16-1..4 verified landed; the verdict itself lands clause **A-16-5** (Quarantined teardown-eligibility gate). See "Re-verdict detail" below. |
+| RATIFIED-AMENDED (continued) | 2026-09-09 | Phase-18 B1 stop | **A-18-1** (§6.4.1): cap-mediated authority presentation + broker-token domain identity — resolves the Phase-18 attach-wire gap reported by the implementer as a STOP. |
 
 ### Verdict detail — 2026-09-09 (architect review of the 16.1–16.3 design)
 
@@ -442,6 +443,57 @@ The design picks the **hybrid platform-truth + broker-authority option** from th
 - The caller must present a broker-issued `DmaDomainAuthority` (or a future `DeviceBroker` `ResourceBundle`) that binds the device attachment token, the memory domain, and the authorized IOVA ranges.
 - The broker is the owner of the `may-be-assigned` predicate: it certifies that the caller is the device owner and that the requested memory domain is authorized for this device.
 - The existing `DmaDomainAuthority` (`platform/broker/authority.rs:330-335`, `:427`) is the current representative of this authority; the future `DeviceBroker` lifecycle may be the implementation vehicle.
+
+#### 6.4.1 Amendment A-18-1 — authority presentation is cap-mediated; domain identity is broker-token-bound (architect, 2026-09-09, resolving the Phase-18 B1 STOP-report)
+
+The ratified text above says "the caller must present" a
+`DmaDomainAuthority`, but never specified how an authority value crosses
+the syscall boundary — a `DmaDomainAuthority` is a kernel-internal struct
+with no ABI representation, and the `DmaDomainObject` carried no
+broker-level domain identity to verify a presentation against. This
+amendment supplies the wire. It narrows, not changes, §6.4:
+
+1. **Domain identity.** `SYS_DMA_DOMAIN_CREATE` mints and records a
+   broker-level domain identity on the `DmaDomainObject`:
+   `broker_token: DmaDomainToken` built from
+   `MemoryDomainId::allocate()` → `DmaDomainId::new(..)` →
+   `DmaDomainToken::new(id, DmaDomainGeneration::initial())`. Identity
+   minting is a pure allocator step and does **not** require the
+   `DeviceBroker` instance (which only owns *device-side* issuance).
+   The token is immutable for the object's lifetime and is what every
+   attachment into this domain must name.
+2. **Presentation mechanism.** The §6.4 "presentation" is **cap-mediated**:
+   `SYS_DMA_ATTACH_DEVICE(domain_cptr, device_cptr)` takes a `device_cptr`
+   naming a non-tagged `VirtioDevice` cap whose `object_ref` indexes a
+   live `VIRTIO_DEVICES` handoff entry. That entry already holds the
+   broker-issued `DmaDomainAuthority` — so the cap *is* the presentation;
+   the kernel resolves the authority internally and **never accepts
+   authority data from the caller** (the A-17-a / R-16-3 rule).
+3. **Attachment issuance.** On the post-IR success path the broker issues
+   the device→domain binding via a new surface
+   `DeviceBroker::issue_dma_attachment(device_id, domain_token)`, which
+   returns a `DeviceAttachmentToken` whose `domain()` is the *target*
+   domain's `broker_token` (single-issuance per device per provisioning
+   cycle, generation-bound, same lifecycle gates as
+   `deliver_dma_domain`). The domain check
+   `attachment.domain() == domain.broker_token` is then structural.
+   The kernel-side `DmaDomainAuthority` for the attached device is
+   constructed with that token so `AuthorityDomainMismatch` is
+   unreachable by construction.
+4. **IOMMU-side link.** `DmaDomainObject` records
+   `iommu_domain: Option<iommu::domain::DmaDomainId>`, materialized at the
+   first *successful* attach under the `iommu` feature chain. Until any
+   attach succeeds (always the case in the Phase-18 profile: the §5.1 IR
+   precondition fails closed), the field stays `None` and the in-object
+   `mappings` record remains the software-level domain state.
+5. **Detach.** `SYS_DMA_DETACH_DEVICE` follows §6.6 verbatim; for a
+   device never successfully attached it refuses with `InvalidState`; a
+   completed detach clears the broker single-issuance flag so the §6.6
+   re-assignment rule can pass.
+
+`DmaDomainObject` additionally records `attached_devices` as broker
+attachment ids (already present from 18.1) — with A-18-1 the entries are
+the ids minted by `issue_dma_attachment`.
 
 ### 6.5 ACS / peer-group / downstream-port evaluation
 
