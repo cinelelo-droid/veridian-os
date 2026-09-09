@@ -5473,6 +5473,16 @@ pub static __kernel_end: u8 = 0;
 // std-only — runs here, never on target).
 pub mod abi_gates;
 
+// R0.5 A2: the kernel syscall ABI constants are referenced by the
+// production `vm.rs` and `cap::space` guest-memory mapping path. Mount
+// `kernel/src/syscall/abi.rs` inside a `syscall` shim so `crate::syscall`
+// resolves for the host suite.
+pub mod syscall {
+    #[path = "../../../../src/syscall/abi.rs"]
+    pub mod abi;
+    pub use abi::*;
+}
+
 // Phase 14 / R0.5 A1: the production Vm-family object model
 // (kernel/src/vm.rs) — unconditional module, mounted so cap::space's
 // Vm-family registries and the A1 host tests compile it.
@@ -5486,6 +5496,10 @@ pub mod r05_vmexit_decode;
 // Phase 14 / R0.5 A1: host tests for the Vm-family capability/object
 // model — authority gate (A1-D1), CDT ancestry, legal-rights mask.
 pub mod r05_vm_a1;
+
+// Phase 14 / R0.5 A2: host tests for guest-memory mapping, interrupt
+// injection, MSR / I/O intercept configuration, and typed errors.
+pub mod r05_vm_a2;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

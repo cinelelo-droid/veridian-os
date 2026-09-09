@@ -48,6 +48,7 @@ use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
 
 use crate::cap::capability::{CapRights, CapType, Capability};
+use crate::mm::address::PhysAddr;
 
 /// Registry capacities (ADR-0001 index identity: `object_ref` is the 1-based
 /// index into the `CapabilitySpace` registry arrays).
@@ -58,6 +59,12 @@ pub const MAX_GMEMS: usize = 16;
 pub const MAX_VCPUS_PER_VM: usize = 16;
 /// Kernel-registered virtualization-authority objects (A1-D1).
 pub const MAX_VM_AUTHORITIES: usize = 8;
+/// §2.1: max MSR intercept records per `Vm` / `Vcpu` (A2).
+pub const MAX_MSR_INTERCEPTS: usize = 16;
+/// §2.1: max I/O intercept records per `Vm` / `Vcpu` (A2).
+pub const MAX_IO_INTERCEPTS: usize = 16;
+/// §2.3: max tracked 4 KiB mappings per `GuestMemory` (A2 host-test model).
+pub const MAX_GMEM_MAPPINGS: usize = 16;
 
 /// High bit of `object_ref` marking a virtualization-authority grant.
 /// Device-table indices are far below this, so tagged refs can never
@@ -154,9 +161,53 @@ pub enum VmmError {
     OutOfMemory(&'static str),
     /// A CSpace-layer check failed (capability-space error text).
     CapSpace(&'static str),
+    /// Malformed syscall argument (e.g. unaligned GPA, reserved perms).
+    InvalidArgument(&'static str),
+    /// A guest-physical address is not 4 KiB aligned or out of range.
+    InvalidGpa,
+    /// An I/O port / size / direction tuple is invalid.
+    InvalidPort,
+    /// An MSR index or intercept direction is invalid.
+    InvalidMsr,
+    /// An interrupt vector is out of range.
+    InvalidVector,
+    /// A mapping already exists or no mapping exists for unmap.
+    InvalidMapping(&'static str),
+    /// A backend translation row is not yet implementable in this step.
+    UnsupportedBackendFeature(&'static str),
 }
 
 impl VmmError {
+    /// Map a typed [`VmmError`] to an ABI return code. `A2` introduces
+    /// `SYS_ERR_VM_*` so callers can distinguish unsupported backend rows
+    /// from rights/authority/CDT denials and invalid arguments.
+    pub const fn as_return_code(self) -> u64 {
+        use crate::syscall;
+        match self {
+            Self::UnsupportedBackendFeature(_) | Self::BackendNotCompiled(_) | Self::UnsupportedCpu | Self::DisabledByFirmware | Self::ProbeFailed(_) => {
+                syscall::SYS_ERR_VM_UNSUPPORTED
+            }
+            Self::NoAuthority
+            | Self::AuthorityConsumed
+            | Self::AuthorityHandedOff
+            | Self::CdtInvalid
+            | Self::CapSpace(_)
+            | Self::RegistryFull(_)
+            | Self::VcpuTableFull
+            | Self::OutOfMemory(_) => syscall::SYS_ERR_VM_DENIED,
+            Self::VmNotFound
+            | Self::VcpuNotFound
+            | Self::GmemNotFound
+            | Self::InvalidHint
+            | Self::InvalidArgument(_)
+            | Self::InvalidGpa
+            | Self::InvalidPort
+            | Self::InvalidMsr
+            | Self::InvalidVector
+            | Self::InvalidMapping(_) => syscall::SYS_ERR_VM_INVALID,
+        }
+    }
+
     /// Stable log token — the no-broad-fmt rule prints this, never `{:?}`
     /// of a backend payload.
     pub const fn as_str(self) -> &'static str {
@@ -177,6 +228,13 @@ impl VmmError {
             Self::GmemNotFound => "guest-memory object not found",
             Self::OutOfMemory(_) => "vm backing allocation failed",
             Self::CapSpace(_) => "capability-space check failed",
+            Self::InvalidArgument(s) => s,
+            Self::InvalidGpa => "invalid guest-physical address",
+            Self::InvalidPort => "invalid i/o intercept parameters",
+            Self::InvalidMsr => "invalid msr intercept parameters",
+            Self::InvalidVector => "invalid interrupt vector",
+            Self::InvalidMapping(s) => s,
+            Self::UnsupportedBackendFeature(s) => s,
         }
     }
 }
@@ -299,6 +357,10 @@ pub struct VmObject {
     pub authority_ref: u64,
     /// §1.1 interrupt-injection state.
     pub irq_injection: IrqInjectionState,
+    /// §2.1 recorded MSR intercepts (abstract layer; backends apply/extend).
+    pub msr_intercepts: heapless::Vec<(u32, u8), MAX_MSR_INTERCEPTS>,
+    /// §2.1 recorded I/O intercepts (abstract layer; backends apply/extend).
+    pub io_intercepts: heapless::Vec<(u16, u8), MAX_IO_INTERCEPTS>,
     /// Backend payload (feature-gated; `ModelOnly` only in host tests).
     pub backend_state: VmBackendState,
 }
@@ -318,6 +380,12 @@ pub struct VcpuObject {
     /// Whether this vCPU ever entered guest mode — the §9.6
     /// vmclear-iff-ran rule (a never-run vCPU's VMCS is never current).
     pub ever_entered: bool,
+    /// §2.1 staged MSR intercepts for VMX (applied at vmlaunch in 14.3).
+    pub staged_msr_intercepts: heapless::Vec<(u32, u8), MAX_MSR_INTERCEPTS>,
+    /// §2.1 staged I/O intercepts for VMX (applied at vmlaunch in 14.3).
+    pub staged_io_intercepts: heapless::Vec<(u16, u8), MAX_IO_INTERCEPTS>,
+    /// §2.4 staged interrupt vector for VMX (applied at vmlaunch in 14.3).
+    pub staged_inject: Option<u8>,
     /// Backend payload (feature-gated; `ModelOnly` only in host tests).
     pub backend_state: VcpuBackendState,
 }
@@ -329,8 +397,300 @@ pub struct VcpuObject {
 pub struct GuestMemoryObject {
     /// Owning `Vm` object id.
     pub vm_id: u64,
+    /// §2.3 tracked 4 KiB mappings (gpa, frame object_ref, perms) —
+    /// used by `ModelOnly` for host tests and kept in sync by real backends.
+    pub mappings: heapless::Vec<(u64, u64, u8), MAX_GMEM_MAPPINGS>,
     /// Backend payload (feature-gated; `ModelOnly` only in host tests).
     pub backend_state: GmemBackendState,
+}
+
+impl GuestMemoryObject {
+    /// §2.3 `GuestMemory::map(gpa, hpa, perms)` — one 4 KiB page.
+    /// `frame_ref` is the backing `Frame` object id for the abstract tracker.
+    /// The root pointer (EPTP/N_CR3) is NOT written here; run time installs it.
+    pub fn map_4k(
+        &mut self,
+        gpa: u64,
+        hpa: PhysAddr,
+        frame_ref: u64,
+        perms: u8,
+    ) -> Result<(), VmmError> {
+        if (gpa & 0xfff) != 0 || (hpa.as_u64() & 0xfff) != 0 {
+            return Err(VmmError::InvalidGpa);
+        }
+        if self.mappings.iter().any(|(g, _, _)| *g == gpa) {
+            return Err(VmmError::InvalidMapping("gpa already mapped"));
+        }
+        if (perms & !0x7) != 0 {
+            return Err(VmmError::InvalidArgument("reserved map perms bits"));
+        }
+        if perms == 0 {
+            return Err(VmmError::InvalidArgument("map perms must be non-zero"));
+        }
+
+        // Translate R0.5 §2.3 permission bits to EPT/NPT perms.
+        #[cfg(feature = "hypervisor-vmx")]
+        let ept_perms = match perms & 0x7 {
+            0 => return Err(VmmError::InvalidArgument("map perms must be non-zero")),
+            0x7 => crate::arch::x86_64::vmx::EptPerms::rwx(),
+            p if p == (crate::syscall::GMAP_PERM_READ | crate::syscall::GMAP_PERM_WRITE) as u8 => {
+                crate::arch::x86_64::vmx::EptPerms::rw()
+            }
+            p if p == (crate::syscall::GMAP_PERM_READ | crate::syscall::GMAP_PERM_EXEC) as u8 => {
+                crate::arch::x86_64::vmx::EptPerms::rx()
+            }
+            p if p == (crate::syscall::GMAP_PERM_WRITE | crate::syscall::GMAP_PERM_EXEC) as u8 => {
+                crate::arch::x86_64::vmx::EptPerms::wx()
+            }
+            p if p == crate::syscall::GMAP_PERM_READ as u8 => crate::arch::x86_64::vmx::EptPerms::r(),
+            p if p == crate::syscall::GMAP_PERM_WRITE as u8 => crate::arch::x86_64::vmx::EptPerms::w(),
+            p if p == crate::syscall::GMAP_PERM_EXEC as u8 => crate::arch::x86_64::vmx::EptPerms::x(),
+            _ => return Err(VmmError::InvalidArgument("reserved map perms bits")),
+        };
+        #[cfg(feature = "hypervisor-svm")]
+        let npt_perms = match perms & 0x7 {
+            0 => return Err(VmmError::InvalidArgument("map perms must be non-zero")),
+            0x7 => crate::arch::x86_64::svm::NptPerms::rwx(),
+            p if p == (crate::syscall::GMAP_PERM_READ | crate::syscall::GMAP_PERM_WRITE) as u8 => {
+                crate::arch::x86_64::svm::NptPerms::rw()
+            }
+            p if p == (crate::syscall::GMAP_PERM_READ | crate::syscall::GMAP_PERM_EXEC) as u8 => {
+                crate::arch::x86_64::svm::NptPerms::rx()
+            }
+            p if p == (crate::syscall::GMAP_PERM_WRITE | crate::syscall::GMAP_PERM_EXEC) as u8 => {
+                crate::arch::x86_64::svm::NptPerms::wx()
+            }
+            p if p == crate::syscall::GMAP_PERM_READ as u8 => crate::arch::x86_64::svm::NptPerms::r(),
+            p if p == crate::syscall::GMAP_PERM_WRITE as u8 => crate::arch::x86_64::svm::NptPerms::w(),
+            p if p == crate::syscall::GMAP_PERM_EXEC as u8 => crate::arch::x86_64::svm::NptPerms::x(),
+            _ => return Err(VmmError::InvalidArgument("reserved map perms bits")),
+        };
+
+        match &mut self.backend_state {
+            GmemBackendState::ModelOnly => {}
+            #[cfg(feature = "hypervisor-vmx")]
+            GmemBackendState::Vmx { ept } => {
+                ept.map_4k(gpa, hpa, ept_perms)
+                    .map_err(|_| VmmError::InvalidMapping("ept map_4k failed"))?;
+            }
+            #[cfg(feature = "hypervisor-svm")]
+            GmemBackendState::Svm { npt } => {
+                npt.map_4k(gpa, hpa, npt_perms)
+                    .map_err(|_| VmmError::InvalidMapping("npt map_4k failed"))?;
+            }
+            #[allow(unreachable_patterns)]
+            _ => return Err(VmmError::BackendNotCompiled("no gmem backend compiled")),
+        }
+
+        self.mappings
+            .push((gpa, frame_ref, perms))
+            .map_err(|_| VmmError::OutOfMemory("gmem mapping tracker"))
+    }
+
+    /// §2.3 `GuestMemory::unmap(gpa)` — remove one 4 KiB mapping.
+    pub fn unmap_4k(&mut self, gpa: u64) -> Result<(), VmmError> {
+        if (gpa & 0xfff) != 0 {
+            return Err(VmmError::InvalidGpa);
+        }
+        let pos = self
+            .mappings
+            .iter()
+            .position(|(g, _, _)| *g == gpa)
+            .ok_or(VmmError::InvalidMapping("no mapping for gpa"))?;
+
+        match &mut self.backend_state {
+            GmemBackendState::ModelOnly => {}
+            #[cfg(feature = "hypervisor-vmx")]
+            GmemBackendState::Vmx { ept } => {
+                ept.unmap_4k(gpa)
+                    .map_err(|_| VmmError::InvalidMapping("ept unmap_4k failed"))?;
+            }
+            #[cfg(feature = "hypervisor-svm")]
+            GmemBackendState::Svm { npt } => {
+                npt.unmap_4k(gpa)
+                    .map_err(|_| VmmError::InvalidMapping("npt unmap_4k failed"))?;
+            }
+            #[allow(unreachable_patterns)]
+            _ => return Err(VmmError::BackendNotCompiled("no gmem backend compiled")),
+        }
+
+        self.mappings.remove(pos);
+        Ok(())
+    }
+}
+
+/// Decode `GMAP_PERM_*` bits into an `u8` summary. `0` means no access.
+/// Unknown bits are rejected here so the syscall path does not silently
+/// truncate them before `map_4k` validates.
+pub const fn gmap_perms_from_bits(bits: u64) -> Result<u8, VmmError> {
+    if (bits & !0x7) != 0 {
+        return Err(VmmError::InvalidArgument("reserved gmap permission bits"));
+    }
+    Ok((bits & 0x7) as u8)
+}
+
+impl VmObject {
+    /// §2.4 `Vm::inject_interrupt(vector)` — deliver a virtual interrupt.
+    /// Sets the abstract `irq_injection` latch and applies the backend field
+    /// where the control page is memory-mapped (SVM) or staged for the run
+    /// entry (VMX / ModelOnly).
+    pub fn inject_interrupt(&mut self, vector: u8) -> Result<(), VmmError> {
+        self.irq_injection.pending_vector = Some(vector);
+        Ok(())
+    }
+
+    /// §2.4 inject, per-vCPU backend half: SVM writes `VMCB_CONTROL_INT_CTL`
+    /// and the `int_vector` field directly; VMX/ModelOnly stage for run.
+    pub fn inject_interrupt_vcpu(vcpu: &mut VcpuObject, vector: u8) -> Result<(), VmmError> {
+        match &mut vcpu.backend_state {
+            VcpuBackendState::ModelOnly => {
+                vcpu.staged_inject = Some(vector);
+                Ok(())
+            }
+            #[cfg(feature = "hypervisor-svm")]
+            VcpuBackendState::Svm { vmcb, .. } => {
+                // Vector goes to the dedicated `int_vector` field; INT_CTL
+                // only carries V_IRQ (bit 8).  INT_CTL[7:0] is V_TPR, not
+                // the vector (R0.5 §2.4).
+                vmcb.set_int_vector(vector as u32)
+                    .map_err(|_| VmmError::InvalidVector)?;
+                let v_irq = 1u32 << 8;
+                vmcb.set_int_control(v_irq)
+                    .map_err(|_| VmmError::InvalidVector)?;
+                Ok(())
+            }
+            #[cfg(feature = "hypervisor-vmx")]
+            VcpuBackendState::Vmx { .. } => {
+                // VMCS entry-intr-info is written at vmlaunch (A3); the
+                // VMCS cannot be `vmwrite`-d without a loaded session.
+                vcpu.staged_inject = Some(vector);
+                Ok(())
+            }
+            #[allow(unreachable_patterns)]
+            _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
+        }
+    }
+
+    /// §2.1 `Vm::set_msr_intercept(msr, flags)`. The common layer records
+    /// the request and, for ModelOnly, succeeds. SVM/VMX per-MSR bitmap
+    /// indexing is not yet implemented in A2; these backends return a typed
+    /// unsupported error instead of a silent no-op.
+    pub fn set_msr_intercept(&mut self, msr: u32, flags: u8) -> Result<(), VmmError> {
+        if (flags & !0x3) != 0 {
+            return Err(VmmError::InvalidMsr);
+        }
+        let read = flags & (crate::syscall::MSR_INTERCEPT_READ as u8) != 0;
+        let write = flags & (crate::syscall::MSR_INTERCEPT_WRITE as u8) != 0;
+        if !read && !write {
+            return Err(VmmError::InvalidMsr);
+        }
+        if msr == 0x00000000 {
+            return Err(VmmError::InvalidMsr);
+        }
+        // Fail-closed: decide backend support before mutating model state
+        // so an unsupported backend does not leave a half-applied record.
+        match &self.backend_state {
+            VmBackendState::ModelOnly => {}
+            #[cfg(feature = "hypervisor-vmx")]
+            VmBackendState::Vmx { .. } => {
+                return Err(VmmError::UnsupportedBackendFeature(
+                    "per-MSR bitmap indexing not implemented in A2",
+                ));
+            }
+            #[cfg(feature = "hypervisor-svm")]
+            VmBackendState::Svm { .. } => {
+                return Err(VmmError::UnsupportedBackendFeature(
+                    "per-MSR bitmap indexing not implemented in A2",
+                ));
+            }
+            #[allow(unreachable_patterns)]
+            _ => return Err(VmmError::BackendNotCompiled("no vm backend compiled")),
+        }
+        if self.msr_intercepts.iter().any(|(m, _)| *m == msr) {
+            // Update existing record.
+            let pos = self.msr_intercepts.iter().position(|(m, _)| *m == msr).unwrap();
+            self.msr_intercepts[pos].1 = flags;
+        } else {
+            self.msr_intercepts
+                .push((msr, flags))
+                .map_err(|_| VmmError::OutOfMemory("msr intercept tracker"))?;
+        }
+        Ok(())
+    }
+
+    /// §2.1 `Vm::set_io_intercept(port, flags)`. Same staged/unsupported
+    /// split as `set_msr_intercept`.
+    pub fn set_io_intercept(&mut self, port: u16, flags: u8) -> Result<(), VmmError> {
+        if (flags & !0x1f) != 0 {
+            return Err(VmmError::InvalidPort);
+        }
+        let size = (flags & (crate::syscall::IO_INTERCEPT_SIZE_MASK as u8))
+            >> (crate::syscall::IO_INTERCEPT_SIZE_SHIFT as u8);
+        if size != (crate::syscall::IO_INTERCEPT_SIZE_1 as u8)
+            && size != (crate::syscall::IO_INTERCEPT_SIZE_2 as u8)
+            && size != (crate::syscall::IO_INTERCEPT_SIZE_4 as u8)
+        {
+            return Err(VmmError::InvalidPort);
+        }
+        let in_flag = flags & (crate::syscall::IO_INTERCEPT_IN as u8) != 0;
+        let out_flag = flags & (crate::syscall::IO_INTERCEPT_OUT as u8) != 0;
+        if !in_flag && !out_flag {
+            return Err(VmmError::InvalidPort);
+        }
+        let port_end = (port as u32)
+            .checked_add(size as u32)
+            .ok_or(VmmError::InvalidPort)?;
+        if port_end > 0x10000 {
+            return Err(VmmError::InvalidPort);
+        }
+        // Fail-closed: decide backend support before mutating model state.
+        match &self.backend_state {
+            VmBackendState::ModelOnly => {}
+            #[cfg(feature = "hypervisor-vmx")]
+            VmBackendState::Vmx { .. } => {
+                return Err(VmmError::UnsupportedBackendFeature(
+                    "per-port I/O bitmap indexing not implemented in A2",
+                ));
+            }
+            #[cfg(feature = "hypervisor-svm")]
+            VmBackendState::Svm { .. } => {
+                return Err(VmmError::UnsupportedBackendFeature(
+                    "per-port I/O bitmap indexing not implemented in A2",
+                ));
+            }
+            #[allow(unreachable_patterns)]
+            _ => return Err(VmmError::BackendNotCompiled("no vm backend compiled")),
+        }
+        if self.io_intercepts.iter().any(|(p, _)| *p == port) {
+            let pos = self.io_intercepts.iter().position(|(p, _)| *p == port).unwrap();
+            self.io_intercepts[pos].1 = flags;
+        } else {
+            self.io_intercepts
+                .push((port, flags))
+                .map_err(|_| VmmError::OutOfMemory("io intercept tracker"))?;
+        }
+        Ok(())
+    }
+}
+
+impl VcpuObject {
+    /// Apply staged VMX controls at `Vcpu::run` entry (A3). The staged
+    /// state is produced by A2 control-plane ops; this method is a no-op
+    /// until the run path consumes it.
+    #[allow(dead_code)] // consumed by the 14.3 run-entry path
+    pub fn take_staged_controls(
+        &mut self,
+    ) -> (
+        Option<u8>,
+        heapless::Vec<(u32, u8), MAX_MSR_INTERCEPTS>,
+        heapless::Vec<(u16, u8), MAX_IO_INTERCEPTS>,
+    ) {
+        (
+            self.staged_inject.take(),
+            core::mem::take(&mut self.staged_msr_intercepts),
+            core::mem::take(&mut self.staged_io_intercepts),
+        )
+    }
 }
 
 // ─── Virtualization-authority registry (A1-D1) ─────────────────────────
@@ -353,6 +713,14 @@ static VM_AUTHORITIES: Mutex<[Option<VmAuthority>; MAX_VM_AUTHORITIES]> =
 /// `object_ref`. Kernel-internal — this is the provisioning surface the
 /// consumer path (B1) uses before minting the grant into a CNode.
 #[allow(dead_code)] // consumed by the B1 provisioning path + host tests
+#[cfg(test)]
+/// Host-test seam: reset the authority table so each test starts with a
+/// clean slate. Only available under `#[cfg(test)]`.
+pub fn reset_vm_authorities() {
+    let mut table = VM_AUTHORITIES.lock();
+    *table = [None; MAX_VM_AUTHORITIES];
+}
+
 pub fn register_vm_authority() -> Result<u64, VmmError> {
     let mut table = VM_AUTHORITIES.lock();
     for (idx, slot) in table.iter_mut().enumerate() {

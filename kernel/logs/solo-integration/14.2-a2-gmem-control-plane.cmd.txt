@@ -1,0 +1,134 @@
+timestamp=2026-09-10T00:00:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=14.2 A2 — R0.5 guest-memory ops + VM control-plane ops
+backend=Hoplite-sandbox-TCG (no hardware virtualization available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+A2 scope landed (PLAN-PHASE14 "Track A — A2"):
+
+  Typed VmmError surface (kernel/src/vm.rs): `UnsupportedBackendFeature`,
+  `BackendNotCompiled`, `UnsupportedCpu`, `InvalidGpa`, `InvalidPort`,
+  `InvalidMsr`, `InvalidVector`, `InvalidMapping`, etc. with
+  `as_return_code()` mapping onto `SYS_ERR_VM_UNSUPPORTED|DENIED|INVALID`
+  and `as_str()` returning only static tokens (no broad fmt / no payload
+  formatting that could leak data).
+
+  ABI flag twins added to both kernel/src/syscall/abi.rs and
+  shared/src/syscall_abi.rs: `GMAP_PERM_READ|WRITE|EXEC` (R/W/X),
+  `MSR_INTERCEPT_READ|WRITE`, `IO_INTERCEPT_IN|OUT`,
+  `IO_INTERCEPT_SIZE_1|2|4` / `IO_INTERCEPT_SIZE_SHIFT|SIZE_MASK`,
+  and the typed error return codes. Dense 50-59 syscall numbering is
+  preserved; 54-58 now dispatch.
+
+  GuestMemory map/unmap (kernel/src/cap/space.rs + kernel/src/vm.rs):
+  - `SYS_GMEM_MAP` requires a GuestMemory cap with WRITE and a Frame cap
+    with WRITE; the Frame cap must name a 4 KiB Frame object; the cap
+    CDT nodes are revalidated at entry.
+  - `GuestMemoryObject::map_4k` validates 4 KiB GPA/HPA alignment,
+    nonzero R/W/X permissions, rejects reserved bits, rejects duplicate
+    GPAs, then calls the backend (EPT/NPT/ModelOnly). Backend failure is
+    returned before the in-object mapping tracker is touched.
+  - `GuestMemoryObject::unmap_4k` validates alignment, requires an
+    existing mapping, calls the backend unmap first, then removes the
+    tracker entry — no half-removed state.
+  - The syscall dispatcher uses `gmap_perms_from_bits(frame.r10)` which
+    now rejects reserved permission bits in the u64 argument before
+    passing the narrowed u8 to `gmem_map`.
+
+  VM interrupt injection (kernel/src/cap/space.rs + kernel/src/vm.rs):
+  - `SYS_VM_INJECT_INTERRUPT` requires WRITE on the Vm cap and a valid
+    CDT node; sets `Vm.irq_injection.pending_vector`, then for every
+    vCPU in `Vm.vcpu_table` stages/applies the injection.
+  - ModelOnly sets `Vcpu.staged_inject`.
+  - SVM writes the vector to the VMCB `int_vector` field (offset 0x64)
+    and sets `INT_CTL` `V_IRQ` (bit 8) only; the vector is NOT placed
+    in `INT_CTL[7:0]` because that field is `V_TPR` (review fix below).
+  - VMX stages for A3 because the VMCS cannot be `vmwrite`-d without a
+    loaded session; the staged value is consumed by the 14.3 run path.
+
+  MSR / I/O intercepts (kernel/src/vm.rs):
+  - `SYS_VM_SET_MSR_INTERCEPT` validates read/write direction flags,
+    rejects unknown flag bits, rejects MSR 0x0, then consults the backend.
+    ModelOnly records the intercept in `Vm.msr_intercepts`. VMX/SVM
+    per-MSR bitmap indexing returns `UnsupportedBackendFeature` (typed
+    error, not silent no-op) and does NOT mutate `msr_intercepts`.
+  - `SYS_VM_SET_IO_INTERCEPT` validates in/out direction, one of the
+    legal widths (1/2/4 bytes), rejects unknown flag bits, and rejects
+    a port range that would wrap 16-bit I/O space. ModelOnly records the
+    intercept; VMX/SVM per-port I/O-bitmap indexing returns
+    `UnsupportedBackendFeature` without mutating `io_intercepts`.
+
+  Syscall dispatch (kernel/src/syscall/mod.rs): 54-58 wired with correct
+  argument register layout (RDI cptr, RSI frame/gpa/vector/msr/port,
+  RDX gpa/flags/port, R10 perms for gmap) and return `err.as_return_code()`
+  on failure, logging `err.as_str()`.
+
+  Host tests (kernel/tests/r01a-host/src/r05_vm_a2.rs, 10 new tests,
+  production code mounted by #[path]):
+    - gmem_map_success_model_only_and_rejects_duplicate
+    - gmem_map_rejects_missing_gmem_write (also covers missing Frame
+      WRITE and object-state preservation on failure)
+    - gmem_map_rejects_bad_alignment_and_perms
+    - gmem_unmap_success_and_missing_map
+    - gmem_map_unmap_fail_closed_after_cdt_revoke
+    - inject_interrupt_vector_ok_and_bad
+    - set_msr_intercept_validation
+    - set_io_intercept_validation
+    - typed_error_mapping_rejects_panic_paths
+    - no_execute_leakage_in_vm_family_mint
+
+commands + results:
+
+  cmd: cargo +nightly-2026-09-02 check -p veridian-kernel --target x86_64-unknown-none
+  result: Finished (0 errors)
+
+  cmd: cargo +nightly-2026-09-02 check -p veridian-kernel --target x86_64-unknown-none --features=hypervisor
+  result: Finished (0 errors)
+
+  cmd: cargo +nightly-2026-09-02 check -p veridian-kernel --target x86_64-unknown-none --features=hypervisor-vmx
+  result: Finished (0 errors)
+
+  cmd: cargo +nightly-2026-09-02 check -p veridian-kernel --target x86_64-unknown-none --features=hypervisor-svm
+  result: Finished (0 errors)
+
+  cmd: cargo +nightly-2026-09-02 check -p veridian-kernel --target x86_64-unknown-none --features=hypervisor-smoke
+  result: Finished (0 errors)
+
+  cmd: cargo +nightly-2026-09-02 check -p veridian-shared
+  result: Finished (0 errors)
+
+  cmd: cargo +nightly-2026-09-02 test --manifest-path kernel/tests/r01a-host/Cargo.toml -- --test-threads=1 r05_vm_a2
+       (neutral CWD, RUST_MIN_STACK=16777216)
+  result: 10 passed, 0 failed, 0 ignored, 972 filtered out
+
+  cmd: cargo +nightly-2026-09-02 test --manifest-path kernel/tests/r01a-host/Cargo.toml -- --test-threads=1
+       (neutral CWD, RUST_MIN_STACK=16777216)
+  result: 963 passed, 0 failed, 19 ignored + 19 doctests ok
+       (was 953 at A1; +10 A2 tests, -0 regressions)
+
+review_catches (fixed pre-commit):
+  1. `set_msr_intercept` and `set_io_intercept` originally mutated the
+     model intercept vectors before checking backend support, which would
+     have left half-applied state when VMX/SVM return
+     `UnsupportedBackendFeature`. Reordered to validate flags/MSR/port
+     and consult the backend before any mutation.
+  2. `gmap_perms_from_bits` originally masked the incoming u64 to 0x7,
+     silently dropping reserved bits and letting a real syscall through
+     with `0xff` accepted. Changed to return `Result<u8, VmmError>` and
+     reject reserved bits at the dispatch boundary.
+  3. `set_msr_intercept` and `set_io_intercept` did not reject unknown
+     flag bits above the legal masks; added `(flags & !0x3) != 0` and
+     `(flags & !0x1f) != 0` checks respectively.
+  4. SVM `inject_interrupt_vcpu` set `INT_CTL` to `(V_IRQ | vector)`,
+     placing the vector into `V_TPR[7:0]`. Corrected to set only the
+     `V_IRQ` bit in `INT_CTL` and write the vector to the dedicated
+     `int_vector` VMCB field (offset 0x64).
+  5. `gmem_map` was not consistently returning `InvalidGpa` for
+     unaligned GPAs in the host-test path; verified `map_4k` already
+     checks `(gpa & 0xfff) != 0` and the test asserts the error.
+
+host-gated (recorded honestly): the EPT/NPT map/unmap helpers, the VMX
+I/O and MSR bitmap paths, and the SVM MSRPM/IOPM indexing are compiled
+and type-checked under the hypervisor feature profiles, but their
+runtime correctness on real VMX/SVM hardware is host-gated evidence for
+D1 — this A2 evidence is ModelOnly / compile-only.

@@ -482,12 +482,28 @@ impl NptPerms {
         Self(self.0 | other.0)
     }
 
-    pub const fn rx() -> Self {
-        Self::READ.union(Self::EXEC)
+    pub const fn r() -> Self {
+        Self::READ
+    }
+
+    pub const fn w() -> Self {
+        Self::WRITE
+    }
+
+    pub const fn x() -> Self {
+        Self::EXEC
     }
 
     pub const fn rw() -> Self {
         Self::READ.union(Self::WRITE)
+    }
+
+    pub const fn rx() -> Self {
+        Self::READ.union(Self::EXEC)
+    }
+
+    pub const fn wx() -> Self {
+        Self::WRITE.union(Self::EXEC)
     }
 
     pub const fn rwx() -> Self {
@@ -532,6 +548,40 @@ impl Npt {
 
     pub fn map_4k(&mut self, gpa: u64, hpa: PhysAddr, perms: NptPerms) -> Result<(), NptError> {
         self.map_4k_inner(gpa, hpa, perms, true)
+    }
+
+    /// Remove one 4 KiB guest-physical mapping. The intermediate table
+    /// pages are retained for teardown (§9.2 `table_pages`).
+    pub fn unmap_4k(&mut self, gpa: u64) -> Result<(), NptError> {
+        if (gpa & (PAGE_SIZE - 1)) != 0 {
+            return Err(NptError::BadAlignment);
+        }
+        let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
+        let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
+        let pd_i = ((gpa >> 21) & 0x1ff) as usize;
+        let pt_i = ((gpa >> 12) & 0x1ff) as usize;
+
+        unsafe {
+            let pml4e = npt_table_mut(self.pml4)[pml4_i];
+            if pml4e & NPT_PRESENT == 0 {
+                return Err(NptError::BadMapping);
+            }
+            let pdpte = npt_table_mut(PhysAddr::new(pml4e & NPT_ADDR_MASK))[pdpt_i];
+            if pdpte & NPT_PRESENT == 0 {
+                return Err(NptError::BadMapping);
+            }
+            let pde = npt_table_mut(PhysAddr::new(pdpte & NPT_ADDR_MASK))[pd_i];
+            if pde & NPT_PRESENT == 0 {
+                return Err(NptError::BadMapping);
+            }
+            let pt = PhysAddr::new(pde & NPT_ADDR_MASK);
+            let pte = &mut npt_table_mut(pt)[pt_i];
+            if *pte & NPT_PRESENT == 0 {
+                return Err(NptError::BadMapping);
+            }
+            *pte = 0;
+        }
+        Ok(())
     }
 
     pub fn map_range_4k(
@@ -1048,6 +1098,11 @@ impl VmcbPage {
 
     pub fn set_int_control(&mut self, value: u32) -> Result<(), SvmError> {
         self.write_u32(VMCB_CONTROL_INT_CTL, value)
+    }
+
+    /// `int_vector` at VMCB control offset `0x64` (R0.5 §2.4).
+    pub fn set_int_vector(&mut self, vector: u32) -> Result<(), SvmError> {
+        self.write_u32(0x64, vector)
     }
 
     pub fn set_nested_paging(&mut self, enabled: bool, ncr3: u64) -> Result<(), SvmError> {

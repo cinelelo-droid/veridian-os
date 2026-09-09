@@ -147,7 +147,36 @@ from bypassing the ordered pass.
       the §9.8.1 revoke-the-grant cascade) + 19 doctests — neutral CWD,
       serial. Real-CPU probe/provision is host-gated (TCG sandbox).
       Evidence: kernel/logs/solo-integration/14.1-a1-creation-surface.cmd.txt
-14.2  A2  memory + control-plane ops
+14.2  A2  DONE — guest-memory + VM control-plane ops.
+      `SYS_GMEM_MAP=54` / `SYS_GMEM_UNMAP=55` (§2.3): 4 KiB granularity,
+      GPA/HPA alignment, permission mask R/W/X with reserved-bit
+      rejection, duplicate-GPA fail-closed, missing-GPA unmap failure.
+      Requires WRITE on both the GuestMemory cap and the backing Frame
+      cap; validates Frame type/size. EPT/NPT `map_4k`/`unmap_4k` helpers
+      landed for VMX/SVM/ModelOnly; real backend failures return typed
+      errors and leave the model mapping tracker consistent.
+      `SYS_VM_INJECT_INTERRUPT=56` (§2.4): WRITE on Vm; sets Vm-level
+      `irq_injection.pending_vector` and per-vCPU staged injection. SVM
+      writes `int_vector` (VMCB offset 0x64) and `INT_CTL` `V_IRQ`
+      (bit 8) without confusing `V_TPR` with the vector. VMX/ModelOnly
+      stage for `vmlaunch` (A3). Vector is a `u8`; all values accepted.
+      `SYS_VM_SET_MSR_INTERCEPT=57` / `SYS_VM_SET_IO_INTERCEPT=58`
+      (§2.1): WRITE on Vm; validate direction/width/unknown-bit flags
+      and fail typed. ModelOnly records the intercept; VMX/SVM per-MSR
+      and per-port bitmap indexing returns `UnsupportedBackendFeature`
+      (not a silent no-op) and does not mutate the model state.
+      Typed `VmmError` return codes `SYS_ERR_VM_UNSUPPORTED|DENIED|`
+      `INVALID` map onto the shared ABI twin; `as_str` is static-only.
+      Gates: kernel `cargo check` 0 errors on default, hypervisor,
+      hypervisor-vmx, hypervisor-svm, hypervisor-smoke; shared check
+      clean; r01a host 963/0/19 (+10 A2 tests covering success,
+      duplicate, unmap, alignment/perms, missing gmem/frame WRITE,
+      CDT revocation fail-closed, interrupt validation, MSR/I/O
+      intercept validation, typed error mapping, no EXECUTE leakage on
+      VM-family mint) + 19 doctests — neutral CWD, serial. ModelOnly
+      evidence; real VMX/SVM backend intercept indexing is host-gated
+      and recorded as unimplemented-in-A2.
+      Evidence: kernel/logs/solo-integration/14.2-a2-gmem-control-plane.cmd.txt
 14.3  A3  run/pause + §9.4 entry contract
 14.4  A4  §9 teardown machinery
 14.5  B1  VMM consumer skeleton

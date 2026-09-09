@@ -4224,7 +4224,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
                 Err(err) => {
                     crate::serial_println!("[VM] SYS_VM_CREATE: {}", err.as_str());
-                    u64::MAX
+                    err.as_return_code()
                 }
             }
         }
@@ -4244,7 +4244,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(idx) => idx,
                 Err(err) => {
                     crate::serial_println!("[VM] SYS_VCPU_CREATE: {}", err.as_str());
-                    u64::MAX
+                    err.as_return_code()
                 }
             }
         }
@@ -4265,7 +4265,91 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Ok(()) => 0,
                 Err(err) => {
                     crate::serial_println!("[VM] SYS_VM_DERIVE_GMEM: {}", err.as_str());
-                    u64::MAX
+                    err.as_return_code()
+                }
+            }
+        }
+        crate::syscall::abi::SYS_GMEM_MAP => {
+            // RDI = GuestMemory CPtr (WRITE), RSI = Frame CPtr (WRITE),
+            // RDX = GPA, R10 = perms. Both capabilities must carry WRITE.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let perms = match crate::vm::gmap_perms_from_bits(frame.r10) {
+                Ok(p) => p,
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_GMEM_MAP: {}", err.as_str());
+                    return err.as_return_code();
+                }
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.gmem_map(caller_root, frame.rdi, frame.rsi, frame.rdx, perms) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_GMEM_MAP: {}", err.as_str());
+                    err.as_return_code()
+                }
+            }
+        }
+        crate::syscall::abi::SYS_GMEM_UNMAP => {
+            // RDI = GuestMemory CPtr (WRITE), RSI = GPA.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.gmem_unmap(caller_root, frame.rdi, frame.rsi) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_GMEM_UNMAP: {}", err.as_str());
+                    err.as_return_code()
+                }
+            }
+        }
+        crate::syscall::abi::SYS_VM_INJECT_INTERRUPT => {
+            // RDI = Vm CPtr (WRITE), RSI = vector.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let vector = frame.rsi as u8;
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.vm_inject_interrupt(caller_root, frame.rdi, vector) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_VM_INJECT_INTERRUPT: {}", err.as_str());
+                    err.as_return_code()
+                }
+            }
+        }
+        crate::syscall::abi::SYS_VM_SET_MSR_INTERCEPT => {
+            // RDI = Vm CPtr (WRITE), RSI = MSR index, RDX = flags.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.vm_set_msr_intercept(caller_root, frame.rdi, frame.rsi as u32, frame.rdx as u8) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_VM_SET_MSR_INTERCEPT: {}", err.as_str());
+                    err.as_return_code()
+                }
+            }
+        }
+        crate::syscall::abi::SYS_VM_SET_IO_INTERCEPT => {
+            // RDI = Vm CPtr (WRITE), RSI = port, RDX = flags.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.vm_set_io_intercept(caller_root, frame.rdi, frame.rsi as u16, frame.rdx as u8) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_VM_SET_IO_INTERCEPT: {}", err.as_str());
+                    err.as_return_code()
                 }
             }
         }

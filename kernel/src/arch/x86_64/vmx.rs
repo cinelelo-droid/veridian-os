@@ -452,11 +452,31 @@ impl EptPerms {
         Self(self.0 | other.0)
     }
 
-    const fn rx() -> Self {
+    pub const fn r() -> Self {
+        Self::READ
+    }
+
+    pub const fn w() -> Self {
+        Self::WRITE
+    }
+
+    pub const fn x() -> Self {
+        Self::EXEC
+    }
+
+    pub const fn rw() -> Self {
+        Self::READ.union(Self::WRITE)
+    }
+
+    pub const fn rx() -> Self {
         Self::READ.union(Self::EXEC)
     }
 
-    const fn rwx() -> Self {
+    pub const fn wx() -> Self {
+        Self::WRITE.union(Self::EXEC)
+    }
+
+    pub const fn rwx() -> Self {
         Self::READ.union(Self::WRITE).union(Self::EXEC)
     }
 }
@@ -1037,7 +1057,9 @@ impl Ept {
         })
     }
 
-    fn map_4k(&mut self, gpa: u64, hpa: PhysAddr, perms: EptPerms) -> Result<(), VmxError> {
+    /// Install one 4 KiB guest-physical mapping. `pub(crate)` for the
+    /// R0.5 `GuestMemory::map` path (`crate::vm`).
+    pub(crate) fn map_4k(&mut self, gpa: u64, hpa: PhysAddr, perms: EptPerms) -> Result<(), VmxError> {
         if (gpa & 0xfff) != 0 || !hpa.is_aligned() {
             return Err(VmxError::BadEptMapping);
         }
@@ -1060,7 +1082,43 @@ impl Ept {
         Ok(())
     }
 
-    fn map_range_4k(
+    /// Remove one 4 KiB guest-physical mapping. The intermediate table
+    /// pages are retained for teardown (§9.2 `table_pages`).
+    pub(crate) fn unmap_4k(&mut self, gpa: u64) -> Result<(), VmxError> {
+        if (gpa & 0xfff) != 0 {
+            return Err(VmxError::BadEptMapping);
+        }
+        let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
+        let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
+        let pd_i = ((gpa >> 21) & 0x1ff) as usize;
+        let pt_i = ((gpa >> 12) & 0x1ff) as usize;
+
+        unsafe {
+            let pml4e = table_mut(self.pml4)[pml4_i];
+            if pml4e & EPT_READ == 0 {
+                return Err(VmxError::BadEptMapping);
+            }
+            let pdpte = table_mut(PhysAddr::new(pml4e & EPT_ADDR_MASK))[pdpt_i];
+            if pdpte & EPT_READ == 0 {
+                return Err(VmxError::BadEptMapping);
+            }
+            let pde = table_mut(PhysAddr::new(pdpte & EPT_ADDR_MASK))[pd_i];
+            if pde & EPT_READ == 0 {
+                return Err(VmxError::BadEptMapping);
+            }
+            let pt = PhysAddr::new(pde & EPT_ADDR_MASK);
+            let pte = &mut table_mut(pt)[pt_i];
+            if *pte & EPT_READ == 0 {
+                return Err(VmxError::BadEptMapping);
+            }
+            *pte = 0;
+        }
+        Ok(())
+    }
+
+    /// Install a contiguous 4 KiB range. `pub(crate)` for the R0.5
+    /// `GuestMemory::map_range` path if exposed later.
+    pub(crate) fn map_range_4k(
         &mut self,
         gpa: u64,
         hpa: PhysAddr,
@@ -1091,7 +1149,9 @@ impl Ept {
         Ok(())
     }
 
-    fn translate(&self, gpa: u64) -> Option<PhysAddr> {
+    /// Translate a guest-physical address to the mapped host-physical
+    /// address. `pub(crate)` for R0.5 test/diagnostic paths.
+    pub(crate) fn translate(&self, gpa: u64) -> Option<PhysAddr> {
         let pml4_i = ((gpa >> 39) & 0x1ff) as usize;
         let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
         let pd_i = ((gpa >> 21) & 0x1ff) as usize;
@@ -1140,7 +1200,8 @@ impl Ept {
         }
     }
 
-    fn eptp(&self) -> u64 {
+    /// The EPTP value to be written at run time (§2.3).
+    pub(crate) fn eptp(&self) -> u64 {
         self.eptp
     }
 }

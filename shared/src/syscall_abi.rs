@@ -214,6 +214,31 @@ pub const VM_BACKEND_SVM: u64 = 2;
 pub const SYS_ERR_IPC_TIMEOUT: u64 = u64::MAX - 1;
 pub const SYS_ERR_IPC_COPYOUT: u64 = u64::MAX - 2;
 
+// ── R0.5 typed VM errors (Phase 14.2/A2) ───────────────────────────────
+//
+// Generic `u64::MAX` is insufficient to distinguish an unsupported backend
+// row from a rights/authority/CDT denial. The kernel's `VmmError` surface
+// maps onto these typed return codes.
+pub const SYS_ERR_VM_UNSUPPORTED: u64 = u64::MAX - 3;
+pub const SYS_ERR_VM_DENIED: u64 = u64::MAX - 4;
+pub const SYS_ERR_VM_INVALID: u64 = u64::MAX - 5;
+
+// ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
+pub const GMAP_PERM_READ: u64 = 1 << 0;
+pub const GMAP_PERM_WRITE: u64 = 1 << 1;
+pub const GMAP_PERM_EXEC: u64 = 1 << 2;
+
+// ── R0.5 intercept flag bits (Phase 14.2/A2) ───────────────────────────
+pub const MSR_INTERCEPT_READ: u64 = 1 << 0;
+pub const MSR_INTERCEPT_WRITE: u64 = 1 << 1;
+pub const IO_INTERCEPT_IN: u64 = 1 << 0;
+pub const IO_INTERCEPT_OUT: u64 = 1 << 1;
+pub const IO_INTERCEPT_SIZE_SHIFT: u64 = 2;
+pub const IO_INTERCEPT_SIZE_MASK: u64 = 0x7 << IO_INTERCEPT_SIZE_SHIFT;
+pub const IO_INTERCEPT_SIZE_1: u64 = 1;
+pub const IO_INTERCEPT_SIZE_2: u64 = 2;
+pub const IO_INTERCEPT_SIZE_4: u64 = 4;
+
 // ── Fault Reply Actions ────────────────────────────────────────────
 
 /// Transition a faulted thread back to `Inactive` (for explicit reconfigure/start).

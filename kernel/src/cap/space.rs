@@ -974,6 +974,18 @@ impl CapabilitySpace {
         Self::get_object(&self.gmems, id)
     }
 
+    pub(crate) fn gmem_object_mut(&mut self, id: u64) -> Option<&mut GuestMemoryObject> {
+        Self::get_object_mut(&mut self.gmems, id)
+    }
+
+    pub(crate) fn frame_object(&self, id: u64) -> Option<&FrameObject> {
+        Self::get_object(&self.frames, id)
+    }
+
+    pub(crate) fn frame_object_mut(&mut self, id: u64) -> Option<&mut FrameObject> {
+        Self::get_object_mut(&mut self.frames, id)
+    }
+
     /// §9.4/§9.8.5: every Vm-family op revalidates the resolved cap's CDT
     /// node at entry — `lookup_slot_cap` does not check validity.
     fn require_valid_cdt(cap: &Capability) -> Result<(), VmmError> {
@@ -1066,6 +1078,7 @@ impl CapabilitySpace {
         let created = (|| {
             gmem_id = self.alloc_gmem(GuestMemoryObject {
                 vm_id: 0, // patched below
+                mappings: heapless::Vec::new(),
                 backend_state: gmem_state,
             })?;
             vm_id = self.alloc_vm(VmObject {
@@ -1076,6 +1089,8 @@ impl CapabilitySpace {
                 run_cpu_mask: AtomicU64::new(0),
                 authority_ref: authority_cap.object_ref,
                 irq_injection: vm::IrqInjectionState::default(),
+                msr_intercepts: heapless::Vec::new(),
+                io_intercepts: heapless::Vec::new(),
                 backend_state: vm_state,
             })?;
             if let Some(gmem) = Self::get_object_mut(&mut self.gmems, gmem_id) {
@@ -1158,6 +1173,9 @@ impl CapabilitySpace {
             latch: Mutex::new(VcpuLatch::new()),
             last_cpu: None,
             ever_entered: false,
+            staged_msr_intercepts: heapless::Vec::new(),
+            staged_io_intercepts: heapless::Vec::new(),
+            staged_inject: None,
             backend_state,
         })?;
 
@@ -1217,6 +1235,146 @@ impl CapabilitySpace {
             Self::derive_cdt_node(vm_cap.cdt_node).map_err(VmmError::CapSpace)?;
         self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, gmem_cap)
             .map_err(VmmError::CapSpace)
+    }
+
+    /// `SYS_GMEM_MAP` — §2.3: map one 4 KiB `Frame` backing page into the
+    /// guest-physical address space. Requires `WRITE` on both the
+    /// `GuestMemory` cap and the backing `Frame` cap (policy-note
+    /// double-check). The root pointer (EPTP/N_CR3) is written at run time.
+    pub(crate) fn gmem_map(
+        &mut self,
+        root_cnode_id: u64,
+        gmem_cptr: u64,
+        frame_cptr: u64,
+        gpa: u64,
+        perms: u8,
+    ) -> Result<(), VmmError> {
+        let gmem_cap = self
+            .lookup_slot_cap(root_cnode_id, gmem_cptr)
+            .ok_or(VmmError::GmemNotFound)?;
+        if gmem_cap.cap_type != CapType::GuestMemory || !gmem_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace("guest-memory cap missing WRITE"));
+        }
+        Self::require_valid_cdt(&gmem_cap)?;
+
+        let frame_cap = self
+            .lookup_slot_cap(root_cnode_id, frame_cptr)
+            .ok_or(VmmError::CapSpace("frame cap not found"))?;
+        if frame_cap.cap_type != CapType::Frame || !frame_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace("frame cap missing WRITE"));
+        }
+        Self::require_valid_cdt(&frame_cap)?;
+
+        let frame = self
+            .frame_object(frame_cap.object_ref)
+            .ok_or(VmmError::CapSpace("frame object not found"))?;
+        if frame.size_bits() != crate::syscall::FRAME_OBJECT_SIZE_BITS_4K {
+            return Err(VmmError::InvalidArgument("frame size must be 4 KiB"));
+        }
+        let hpa = frame.phys_base();
+        let frame_ref = frame_cap.object_ref;
+
+        let gmem = self
+            .gmem_object_mut(gmem_cap.object_ref)
+            .ok_or(VmmError::GmemNotFound)?;
+        gmem.map_4k(gpa, hpa, frame_ref, perms)
+    }
+
+    /// `SYS_GMEM_UNMAP` — §2.3: remove a 4 KiB guest-physical mapping.
+    pub(crate) fn gmem_unmap(
+        &mut self,
+        root_cnode_id: u64,
+        gmem_cptr: u64,
+        gpa: u64,
+    ) -> Result<(), VmmError> {
+        let gmem_cap = self
+            .lookup_slot_cap(root_cnode_id, gmem_cptr)
+            .ok_or(VmmError::GmemNotFound)?;
+        if gmem_cap.cap_type != CapType::GuestMemory || !gmem_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace("guest-memory cap missing WRITE"));
+        }
+        Self::require_valid_cdt(&gmem_cap)?;
+
+        let gmem = self
+            .gmem_object_mut(gmem_cap.object_ref)
+            .ok_or(VmmError::GmemNotFound)?;
+        gmem.unmap_4k(gpa)
+    }
+
+    /// `SYS_VM_INJECT_INTERRUPT` — §2.4: deliver a virtual interrupt to the
+    /// `Vm` (applied to each vCPU's backend control state). Requires `WRITE`
+    /// on the `Vm` cap.
+    pub(crate) fn vm_inject_interrupt(
+        &mut self,
+        root_cnode_id: u64,
+        vm_cptr: u64,
+        vector: u8,
+    ) -> Result<(), VmmError> {
+        let vm_cap = self
+            .lookup_slot_cap(root_cnode_id, vm_cptr)
+            .ok_or(VmmError::VmNotFound)?;
+        if vm_cap.cap_type != CapType::Vm || !vm_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace("vm cap missing WRITE"));
+        }
+        Self::require_valid_cdt(&vm_cap)?;
+
+        let vm_id = vm_cap.object_ref;
+        {
+            let vm = self.vm_object_mut(vm_id).ok_or(VmmError::VmNotFound)?;
+            vm.inject_interrupt(vector)?;
+        }
+
+        for slot in 0..vm::MAX_VCPUS_PER_VM {
+            if let Some(vcpu_id) = self
+                .vm_object(vm_id)
+                .and_then(|vm| vm.vcpu_table[slot])
+            {
+                if let Some(vcpu) = self.vcpu_object_mut(vcpu_id) {
+                    vm::VmObject::inject_interrupt_vcpu(vcpu, vector)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// `SYS_VM_SET_MSR_INTERCEPT` — §2.1: configure MSR interception.
+    pub(crate) fn vm_set_msr_intercept(
+        &mut self,
+        root_cnode_id: u64,
+        vm_cptr: u64,
+        msr: u32,
+        flags: u8,
+    ) -> Result<(), VmmError> {
+        let vm_cap = self
+            .lookup_slot_cap(root_cnode_id, vm_cptr)
+            .ok_or(VmmError::VmNotFound)?;
+        if vm_cap.cap_type != CapType::Vm || !vm_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace("vm cap missing WRITE"));
+        }
+        Self::require_valid_cdt(&vm_cap)?;
+
+        let vm = self.vm_object_mut(vm_cap.object_ref).ok_or(VmmError::VmNotFound)?;
+        vm.set_msr_intercept(msr, flags)
+    }
+
+    /// `SYS_VM_SET_IO_INTERCEPT` — §2.1: configure I/O port interception.
+    pub(crate) fn vm_set_io_intercept(
+        &mut self,
+        root_cnode_id: u64,
+        vm_cptr: u64,
+        port: u16,
+        flags: u8,
+    ) -> Result<(), VmmError> {
+        let vm_cap = self
+            .lookup_slot_cap(root_cnode_id, vm_cptr)
+            .ok_or(VmmError::VmNotFound)?;
+        if vm_cap.cap_type != CapType::Vm || !vm_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace("vm cap missing WRITE"));
+        }
+        Self::require_valid_cdt(&vm_cap)?;
+
+        let vm = self.vm_object_mut(vm_cap.object_ref).ok_or(VmmError::VmNotFound)?;
+        vm.set_io_intercept(port, flags)
     }
 
     fn move_cap_between_slots(
@@ -1563,6 +1721,31 @@ impl CapabilitySpace {
             self.vcpus.iter().flatten().count(),
             self.gmems.iter().flatten().count(),
         )
+    }
+
+    /// Test helper to mint a 4 KiB `Frame` object and a cap for it in
+    /// `cnode_id`/`slot`. The physical base is a fixed test address; the
+    /// owner root is left as `0` because the mapping path does not consult
+    /// it for guest-memory install.
+    #[cfg(test)]
+    pub(crate) fn test_create_frame(
+        &mut self,
+        cnode_id: u64,
+        slot: usize,
+    ) -> Result<u64, &'static str> {
+        let frame = FrameObject {
+            phys_base: PhysAddr::new(0x1_0000_0000u64 + (slot as u64 * 0x1000)),
+            size_bits: crate::syscall::FRAME_OBJECT_SIZE_BITS_4K,
+            owner_cspace_root: 0,
+            mappings: [None; MAX_MAPPINGS],
+        };
+        let id = self.alloc_frame(frame)?;
+        self.insert_cap_slot(
+            cnode_id,
+            slot,
+            Capability::new(CapType::Frame, CapRights::ALL, id),
+        )
+        .map(|_| id)
     }
 
     pub(crate) fn tcb(&self, id: u64) -> Option<&TcbObject> {
