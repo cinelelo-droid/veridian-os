@@ -152,4 +152,123 @@ If any hardware step fails (DTE write not accepted, flush timeout, device contex
 ### 3.6 Gap disposition
 
 - Design-closed: **F-15-4** (`DmaDomain` is a CSpace/CDT object with teardown rank), **F-15-5** (lifecycle inside §9 resolved), lifecycle half of **F-15-10** (quarantine on teardown failure defined).
-- Still implementation-gated: **F-15-2** (actual DTE/context detachment code), **F-15-7** (invalidation-scope contract is addressed in §5.2).
+- Still implementation-gated: **F-15-2** (actual DTE/context detachment code), **F-15-7** (invalidation-scope contract is addressed in §5.5).
+
+---
+
+## 4. DQ-3 — Fault/recovery contract
+
+### 4.1 Resolution
+
+The fail-closed default is **domain-kill + device quarantine on the first fault**. This matches the Phase-3 blocked-DTE model and the F-14-A lesson: a faulting device must not continue uncontrolled DMA.
+
+### 4.2 Domain/device state machine
+
+```text
+Created -> Active -> Quiescing -> Quiesced -> Destroyed
+   |         |
+   |         +-> Faulted -> Quarantined (terminal for active use)
+   |         |
+   +---------> Quarantined (hardware teardown / device stop failure)
+```
+
+- On a fault: the domain transitions from `Active` to `Faulted`, then to `Quarantined` once the fault is processed.
+- During `quiesce` or `destroy`: if the device cannot be stopped or the IOTLB flush fails, the domain moves directly to `Quarantined`.
+- `Quarantined` is **terminal for active use**. The owner may destroy the domain and create a new one; there is no automatic return to `Active`.
+
+### 4.3 Fault observation
+
+- The kernel observes IOMMU faults by polling the IOMMU fault registers (the current `fault.rs` path) or, if an interrupt path is later wired, by consuming a dedicated IOMMU-fault interrupt.
+- Intel: read `FSTS` and `FRCD` (`intel_vtd.rs:513-519` evidence). AMD: read `STATUS` and event log head/tail (`amd_vi.rs:350-353` evidence).
+- The first fault is recorded with source ID / device ID, IOVA, and reason code. Subsequent faults increment a `fault_count` until the domain is quarantined.
+
+### 4.4 Fault-storm budget
+
+- The default budget is **one fault per domain** (A16-D-8). A single DMA fault quarantines the domain. This is the safest fail-closed default.
+- The budget is a domain property set at creation; the design permits a higher budget only for diagnostic/development profiles, never by default.
+- A small, fixed-size circular fault log (e.g., 4 entries) is retained for post-mortem diagnosis. The first fault is never overwritten until the domain is quarantined.
+
+### 4.5 Ack/clear ordering
+
+1. Read fault record(s).
+2. Log the record(s) in the domain's fault log.
+3. Write the clear bit (Intel: write-1-to-clear on `FRCD`; AMD: advance event log tail and write completion store).
+4. If any step fails, quarantine the domain.
+
+The log must happen before the clear so that a lost fault cannot be hidden.
+
+### 4.6 Owner notification
+
+- The owner may register a `Notification` object (a capability already held) to receive an asynchronous fault message.
+- The notification carries only `word0` (fault reason code) and `label` (domain / source hint). It carries **no capability slots** and grants **no authority** (ADR-0010 and ADR-0005).
+- A `READ` on the `DmaDomain` cap allows polling the fault status (`DmaDomain::get_fault`).
+- The notification path does not itself quarantine the device; the quarantine decision is made by the kernel at fault time.
+
+### 4.7 Recovery path
+
+- **Quarantined is terminal.** The owner destroys the `DmaDomain`, corrects the cause, and creates a new one. This is the fail-closed contract.
+- A `Faulted` (not yet `Quarantined`) state may, in a future implementation, allow a carefully ordered sequence: `quiesce` → `unmap` all faulting ranges → `clear_fault` → `quiesce` → return to `Quiesced`. This path is **not required** by the design and is deferred; the only guaranteed recovery is recreate.
+
+### 4.8 Rejected alternatives
+
+- **Option 2 — domain-kill, device stays current:** leaves the device context pointing at a removed root, so the device continues to fault. Rejected as unsafe.
+- **Option 3 — notify-and-continue with fault budget:** would allow the device to continue faulting until a budget is exhausted. Rejected for the default because it tolerates uncontrolled DMA while the owner is notified.
+- **Option 4 — synchronous fault handler:** the device waits for a Ring-3 response before resuming. Rejected as high-latency and as a potential denial-of-service path.
+
+### 4.9 Gap disposition
+
+- Design-closed: **F-15-8** (fault handler / response policy), **F-15-11** (recovery path), quarantine-policy half of **F-15-10**.
+- Still implementation-gated: the actual fault-log wiring, register clear, and interrupt handler.
+
+---
+
+## 5. DQ-4 — Interrupt-remapping boundary and F-15-7 invalidation scope
+
+### 5.1 Resolution: IR is a precondition for assignment
+
+The design picks **default-deny** for interrupt remapping (A16-D-10):
+
+- A device may be attached to a `DmaDomain` **only if** the IOMMU supports and has enabled interrupt remapping (IR) and the device has been entered in the IR table.
+- If IR cannot be enabled for a unit, device assignment to a non-broker domain is refused.
+- `program_blocked_unit` and any future `program_assigned_domain` must check `ECAP.IR` (Intel) and `IVInfo`/`EFR` (AMD) before setting `GCMD.IRE` or `IntRemapEn`.
+
+### 5.2 Documented exception: the G3 fixed DMA window
+
+- The existing broker-mediated G3 fixed DMA window (`G3_DMA_VADDR_BASE`, `virtio/handoff.rs`) is not a passthrough/assignment path. It may continue to operate with DMA translation only and untranslated MSI/MSI-X.
+- This is a **known bypass** and must be recorded as host-gated. It is allowed only because the kernel's host interrupt handler mediates the device's interrupts and injects them to the guest; the device is not directly assigned.
+- This exception does **not** apply to any `DmaDomain` with device assignment.
+
+### 5.3 What the VirtIO MSI/MSI-X path must assume
+
+- For the G3 fixed window, the VirtIO transport (`virtio/transport.rs`) continues to write queue IOVAs to the device BAR; it does not program MSI/MSI-X address/data, and it does not require IOMMU IR.
+- For any assigned device, the MSI/MSI-X message address and data must be routed through the IOMMU IR table. The VMM must ensure the device's MSI address is an IR-indexed address, not a raw host physical/bus address.
+
+### 5.4 IR enablement sequence (design-level)
+
+1. Probe `ECAP.IR` (Intel) or `IVInfo` / `EFR` (AMD).
+2. If supported, allocate and zero the IR table.
+3. Program the IR table base into the IOMMU.
+4. Set `GCMD.IRE` (Intel) or `IntRemapEn` (AMD) only after the table is valid.
+5. Add the device to the IR table before `attach_device` returns.
+
+Any step failing quarantines the unit or the domain.
+
+### 5.5 F-15-7 — IOTLB invalidation scope
+
+The design resolves **F-15-7** at the contract level (A16-D-11):
+
+- `DmaDomain::unmap` and `DmaDomain::quiesce` must issue an IOTLB invalidation that **names the domain** and, when the hardware supports it, **the IOVA range**.
+- The invalidation completion must be polled with a bounded timeout.
+- **Global IOTLB flush** is acceptable only as a fallback for hardware that does not support per-domain invalidation, or for the initial boot blocked-domain setup.
+- For assigned `DmaDomain`s, the contract is per-domain/IOVA invalidation. The implementation must not rely on global flush as the default for correctness or performance.
+
+### 5.6 Rejected alternatives
+
+- **Option 2 — untranslated MSI with DMA translation only as the default:** would make the known bypass the default for all assigned devices. Rejected for passthrough because it breaks DMA-isolation for interrupts.
+- **Option 3 — guest-virtualized interrupts as the default:** a host-side interrupt handler injects virtual interrupts. Rejected as the primary path because it adds a host-side switch and does not address the IOMMU bypass directly; it may be a future fallback.
+- **Option 4 — IR-first passthrough that enables IR globally before any device is assigned:** would require IR for the G3 fixed window, which the current VirtIO path does not support and which is unnecessary for that path. Rejected as over-broad.
+
+### 5.7 Gap disposition
+
+- Design-closed: **F-15-9** (IR precondition), **F-15-7** (invalidation scope contract).
+- Still implementation-gated: IR table allocation and programming, per-device IR entry, and per-device DTE programming (F-15-2, F-15-12).
