@@ -5590,6 +5590,10 @@ pub mod r06_iommu_a2;
 // §9-composed teardown rank / preflight gate.
 pub mod r06_iommu_a3;
 
+// Phase 18 / R0.6 A4: host tests for fault processing,
+// SYS_DMA_DOMAIN_GETFAULT, and owner notification.
+pub mod r06_iommu_a4;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

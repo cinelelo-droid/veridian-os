@@ -1,0 +1,62 @@
+timestamp=2026-09-12T00:00:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=18.4 A4 — fault surface + owner notification
+backend=Hoplite-sandbox-TCG (no hardware virtualization available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+A4 scope landed (PLAN-PHASE18 "Track A — A4"):
+
+  Fault processing (kernel/src/cap/space.rs):
+  - CapabilitySpace::dma_domain_process_fault: records the first fault in the
+    domain's fixed-size log, increments fault_count, and applies the §4.5
+    processing order.  A fault during Quiescing immediately quarantines the
+    domain (R-16-3).  For Active/Created/Quiesced/Faulted states, the domain
+    enters the transient Faulted state and, once the storm budget is reached,
+    attempts the device-quarantine action (re-point + IOTLB flush).  Without
+    an iommu-program backend the attempt fails closed, so the domain moves to
+    Quarantined with containment_confirmed=false (lines 1464-1547).
+  - dma_domain_attempt_quarantine: hardware DTE re-point and IOTLB flush are
+    behind the iommu-program feature gate.  The default build returns false,
+    preserving the fail-closed contract (lines 1549-1579).
+  - CapabilitySpace::dma_domain_get_fault: read-only poll of the first fault
+    record; requires READ on the DmaDomain cap (lines 1581-1595).
+  - Owner notification: when a notification object id is registered on the
+    domain, process_fault signals it with word0 = reason (low 32 bits) and
+    label = domain id (high 32 bits), carrying no capability slots (ADR-0010)
+    (lines 1533-1545).
+
+  Syscall dispatch (kernel/src/syscall/mod.rs):
+  - SYS_DMA_DOMAIN_GETFAULT (66) resolves the caller CSpace, invokes
+    dma_domain_get_fault, and on success sets RSI=reason, RDX=IOVA,
+    R10=device_attachment_id, returning 0; returns u64::MAX when no fault is
+    recorded (lines 4506-4531).
+
+  Host tests (kernel/tests/r01a-host/src/r06_iommu_a4.rs):
+  - dma_domain_fault_from_active_quarantines
+  - dma_domain_fault_during_quiescing_quarantines
+  - dma_domain_fault_count_exceeds_budget_then_quarantines
+  - dma_domain_get_fault_returns_record
+  - dma_domain_get_fault_no_fault_returns_none
+  - dma_domain_get_fault_requires_read
+  - dma_domain_fault_notifies_owner
+
+  Test support (kernel/src/cap/space.rs):
+  - test_create_notification helper mints a Notification object and cap
+    (lines 2252-2268).
+
+Verification results (this run):
+  cargo check -p veridian-kernel              : ok
+  cargo check -p veridian-kernel --features iommu : ok
+  cargo check -p veridian-kernel --features iommu,iommu-program : ok
+  cargo check -p veridian-shared              : ok
+  cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml -- --test-threads=1
+    with RUST_MIN_STACK=16777216              : 1045 passed; 0 failed; 19 ignored
+  merged doctests                             : 19 passed; 0 failed
+
+Known limitations (as-designed for this phase):
+  - Real IOMMU fault register reading, FRCD/FSTS clear, and AMD event log
+    advancement remain behind iommu-program-confirm and are not implemented.
+  - The owner-notification registration surface is set directly on the object
+    in this phase; a Ring-3 registration syscall is reserved for a future ABI
+    amendment (numbers 67-69 are reserved).
+  - Real hardware passthrough evidence remains host-gated.

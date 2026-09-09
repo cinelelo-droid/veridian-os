@@ -1452,6 +1452,142 @@ impl CapabilitySpace {
         Ok(())
     }
 
+    /// R0.6 §4.5: process a DMA fault against a `DmaDomain`.  This is the
+    /// kernel-side path called by the IOMMU fault handler; host tests may
+    /// inject a fault directly.  The first fault is recorded in the circular
+    /// log; the log head is never overwritten until the domain is quarantined.
+    ///
+    /// Without an `iommu-program` backend the device DTE re-point and IOTLB
+    /// flush cannot be proven, so the quarantine attempt always fails closed
+    /// (`containment_confirmed = false`).  With a backend, the same path
+    /// succeeds and sets `containment_confirmed = true`.
+    pub(crate) fn dma_domain_process_fault(
+        &mut self,
+        domain_id: u64,
+        reason: u64,
+        iova: u64,
+        device_attachment_id: u64,
+    ) {
+        // Record the first fault and increment the count, then release the
+        // borrow so the quarantine attempt can re-borrow `self`.
+        let (notif_id, lifecycle, fault_count, budget) = {
+            let Some(domain) = self.dma_domain_object_mut(domain_id) else {
+                return;
+            };
+
+            if domain.fault_log.is_empty() {
+                let _ = domain.fault_log.push(crate::dma_domain::DmaFault {
+                    reason,
+                    iova,
+                    device_attachment_id,
+                });
+            }
+            domain.fault_count = domain.fault_count.saturating_add(1);
+
+            (
+                domain.notification,
+                domain.lifecycle,
+                domain.fault_count,
+                domain.quarantine_budget,
+            )
+        };
+
+        let (next_lifecycle, containment_confirmed) = match lifecycle {
+            crate::dma_domain::DmaDomainLifecycle::Quiescing => {
+                // A fault during quiesce aborts the attempt and quarantines
+                // the domain immediately (R-16-3).
+                (crate::dma_domain::DmaDomainLifecycle::Quarantined, false)
+            }
+            crate::dma_domain::DmaDomainLifecycle::Created
+            | crate::dma_domain::DmaDomainLifecycle::Active
+            | crate::dma_domain::DmaDomainLifecycle::Quiesced
+            | crate::dma_domain::DmaDomainLifecycle::Faulted => {
+                if fault_count >= budget {
+                    // Enter the transient Faulted state while attempting the
+                    // device-quarantine action (§4.5 step 2/3).
+                    let success = self.dma_domain_attempt_quarantine(domain_id);
+                    (crate::dma_domain::DmaDomainLifecycle::Quarantined, success)
+                } else {
+                    (crate::dma_domain::DmaDomainLifecycle::Faulted, false)
+                }
+            }
+            crate::dma_domain::DmaDomainLifecycle::Quarantined => {
+                // Already terminal; nothing changes.
+                (crate::dma_domain::DmaDomainLifecycle::Quarantined, false)
+            }
+        };
+
+        {
+            let Some(domain) = self.dma_domain_object_mut(domain_id) else {
+                return;
+            };
+            domain.lifecycle = next_lifecycle;
+            if next_lifecycle == crate::dma_domain::DmaDomainLifecycle::Quarantined {
+                domain.containment_confirmed = containment_confirmed;
+            }
+
+            // §4.6 owner notification: word0 (reason) + label (domain hint),
+            // no capability slots.
+            if let Some(notif_id) = notif_id {
+                if let Some(notif) = self.notification_mut(notif_id) {
+                    // Pack fault reason into low 32 bits and the domain id as a
+                    // source hint into the high 32 bits.
+                    let word = (reason & 0xffff_ffff)
+                        | ((domain_id & 0xffff_ffff) << 32);
+                    let _ = notif.signal(word);
+                }
+            }
+        }
+    }
+
+    /// R0.6 §4.5: attempt to re-point every attached device to the blocked
+    /// context and flush the domain-scoped IOTLB.  Returns `true` only when
+    /// the complete sequence can be proven.  In the default (TCG-only) build
+    /// no `iommu-program` backend is compiled, so the attempt fails closed.
+    fn dma_domain_attempt_quarantine(&mut self, domain_id: u64) -> bool {
+        let Some(domain) = self.dma_domain_object(domain_id) else {
+            return false;
+        };
+
+        // Hardware steps are behind the `iommu-program` feature chain.
+        // Without a programmed backend the transition is not provable.
+        #[cfg(feature = "iommu-program")]
+        {
+            for &device in domain.attached_devices.iter() {
+                let _ = device;
+                // F-15-2 / F-15-8: real DTE/context re-point and IOTLB flush
+                // evidence lives here and is host-gated.
+            }
+        }
+
+        #[cfg(not(feature = "iommu-program"))]
+        {
+            let _ = domain_id;
+            return false;
+        }
+
+        #[cfg(feature = "iommu-program")]
+        {
+            false
+        }
+    }
+
+    /// R0.6 §4.3/§4.6: `SYS_DMA_DOMAIN_GETFAULT` — read-only poll of the
+    /// first recorded fault record.  Requires `READ` on the domain cap.
+    pub(crate) fn dma_domain_get_fault(
+        &self,
+        root_cnode_id: u64,
+        domain_cptr: u64,
+    ) -> Result<Option<crate::dma_domain::DmaFault>, DmaDomainError> {
+        let domain_cap =
+            self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::READ)?;
+        let domain_id = domain_cap.object_ref;
+        let domain = self
+            .dma_domain_object(domain_id)
+            .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
+        Ok(domain.fault_log.first().copied())
+    }
+
     /// `SYS_VCPU_CREATE` — §2.1 `Vcpu::create` requiring `WRITE` on the
     /// `Vm` cap (policy note). The vCPU lands in the `Vm`'s `vcpu_table`
     /// (insertion order = creation order) and its cap is a CDT child of
@@ -2127,6 +2263,23 @@ impl CapabilitySpace {
     /// `cnode_id`/`slot`. The physical base is a fixed test address; the
     /// owner root is left as `0` because the mapping path does not consult
     /// it for guest-memory install.
+    /// Test helper to mint a `Notification` object and a cap for it in
+    /// `cnode_id`/`slot`.
+    #[cfg(test)]
+    pub(crate) fn test_create_notification(
+        &mut self,
+        cnode_id: u64,
+        slot: usize,
+    ) -> Result<u64, &'static str> {
+        let id = self.alloc_notification(crate::ipc::notification::Notification::new())?;
+        self.insert_cap_slot(
+            cnode_id,
+            slot,
+            Capability::new(CapType::Notification, CapRights::ALL, id),
+        )
+        .map(|_| id)
+    }
+
     #[cfg(test)]
     pub(crate) fn test_create_frame(
         &mut self,

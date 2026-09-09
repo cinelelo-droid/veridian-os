@@ -4503,9 +4503,31 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        crate::syscall::abi::SYS_DMA_DOMAIN_GETFAULT => {
+            // R0.6 §4.6: RDI = domain_cptr.  On a recorded fault, sets
+            // RSI = reason, RDX = IOVA, R10 = device_attachment_id and
+            // returns 0.  Returns u64::MAX when no fault is recorded.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.dma_domain_get_fault(caller_root, frame.rdi) {
+                Ok(Some(fault)) => {
+                    frame.rsi = fault.reason;
+                    frame.rdx = fault.iova;
+                    frame.r10 = fault.device_attachment_id;
+                    0
+                }
+                Ok(None) => u64::MAX,
+                Err(err) => {
+                    crate::serial_println!("[DMA] SYS_DMA_DOMAIN_GETFAULT: {}", err.as_str());
+                    err.as_return_code()
+                }
+            }
+        }
         crate::syscall::abi::SYS_DMA_ATTACH_DEVICE
         | crate::syscall::abi::SYS_DMA_DETACH_DEVICE
-        | crate::syscall::abi::SYS_DMA_DOMAIN_GETFAULT
         | crate::syscall::abi::SYS_DMA_RESERVED_67
         | crate::syscall::abi::SYS_DMA_RESERVED_68
         | crate::syscall::abi::SYS_DMA_RESERVED_69 => {

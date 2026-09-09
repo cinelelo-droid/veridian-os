@@ -230,6 +230,6 @@ Reporting once at phase end; STOP-and-report interrupts immediately.
 | 18.1 | done | `CapType::DmaDomain`, `SYS_DMA_*` 60–66, `kernel/src/dma_domain.rs`, `cap/space.rs` `dma_domain_create` | `kernel/logs/solo-integration/18.1-a1.cmd.txt` | 1017 host tests passed; `veridian-kernel` and `veridian-shared` check clean |
 | 18.2 | done | `SYS_DMA_MAP`/`UNMAP`, perms-aware Frame rule, `FrameObject.dma_ref_count`, `r06_iommu_a2.rs` | `kernel/logs/solo-integration/18.2-a2.cmd.txt` | 10/10 A2 host tests passed; full host suite 1027 passed, 0 failed; kernel/shared checks clean |
 | 18.3 | done | `SYS_DMA_DOMAIN_QUIESCE`, §9 teardown rank, `DestroyCspaceReport` `dma_domains_freed`, zero-mutation preflight | `kernel/logs/solo-integration/18.3-a3-dma-domain-quiesce.cmd.txt` | 1038 host tests passed; kernel/shared checks clean |
-| 18.4 | open | `SYS_DMA_DOMAIN_GETFAULT`, fault processing, notification | `kernel/logs/solo-integration/18.4-*.cmd.txt` | — |
+| 18.4 | done | `SYS_DMA_DOMAIN_GETFAULT`, `dma_domain_process_fault`, storm budget, owner notification | `kernel/logs/solo-integration/18.4-a4-dma-domain-fault.cmd.txt` | 1045 host tests passed; kernel/shared checks clean |
 | 18.5 | open | `SYS_DMA_ATTACH/DETACH_DEVICE` contract surface | `kernel/logs/solo-integration/18.5-*.cmd.txt` | — |
 | 18.6 | open | state docs, design-doc addendum, ledger | `kernel/logs/solo-integration/18.6-*.cmd.txt` | — |
