@@ -154,3 +154,61 @@ recorded); host-gated opens re-recorded verbatim. **You do not ratify.**
 5. `F-15-2` (AMD per-device DTE programming) and `F-15-12` (real AMD-Vi
    hardware test) — implementation/hardware gaps this phase specifies
    contracts for but cannot close.
+
+---
+
+## 4. Step 16.5 — review amendments R-16-1..4 (opened by the architect's verdict)
+
+The architect's design verdict (recorded in `R0_6_IOMMU_DESIGN.md`
+"Verdict record / Verdict detail", dated 2026-09-09) is **UNRATIFIED —
+HOLD (narrowed)**. Step 16.5 lands the four required clauses plus the two
+advisories into `R0_6_IOMMU_DESIGN.md` and syncs
+`shared/src/r06_iommu_policy.rs` accordingly (still UNRATIFIED, still
+doc-only). Doc-only step; the re-verdict is the architect's.
+
+**R-16-1 — fix the §3.2 destroy-preflight contradiction.** Pick exactly
+one of: (a) refuse-with-zero-mutation — `destroy` on a non-`Quiesced`
+domain returns `Err` and mutates nothing; `quiesce` is the separate
+required verb (recommended, mirrors R0.5 §9.4); or (b) `destroy`
+initiates quiescence — then specify the in-flight `Quiescing` semantics,
+bounded-wait/retry rule, and failure transition, and delete the
+"zero mutation" / "caller must quiesce first" wording. Whichever is
+picked, the §3.2/§4.2 state machine must show `Quiescing` entry, exit,
+and the meaning of an abandoned `Quiescing`.
+
+**R-16-2 — resolve the `SYS_DMA_DOMAIN_DESTROY` deviation.** Either drop
+the verb from §2.6 (specify `CNode::revoke` → CDT subtree revocation →
+the §9-composed teardown pass as the destroy path; `SYS_DMA_DOMAIN_QUIESCE`
+remains the explicit cooperative pre-verb — the `SYS_VCPU_PAUSE`
+analogue), or write an explicit justified deviation explaining why
+`DmaDomain` needs an explicit destroy and how it composes with
+CDT-scoped reclamation. A silent divergence from the ratified
+no-destroy-verb model is not acceptable.
+
+**R-16-3 — make the quiescence gate kernel-enforced.** Amend §3.2 so
+`quiesce` first re-points the device's DTE/context to the blocked table
+(the §6.6 detach mechanism), then issues the domain-scoped IOTLB
+invalidation, then polls the bounded completion. The caller's bus-master
+stop may remain a cooperating precondition but is not the gate. Specify
+the interaction between a fault raised while `Quiescing` and the §4
+storm-budget/quarantine contract (e.g., `Quiescing` + fault →
+`Quarantined`; it must not deadlock teardown).
+
+**R-16-4 — make A16-D-5 perms-aware.** Amend §2.5 and the §7 row:
+device-readable mapping requires `READ` on the backing `Frame`;
+device-writable requires `WRITE`; `GRANT` alone authorizes delegation of
+mapping rights, never the mapping itself.
+
+**Advisories (fold into the same step):**
+
+- §2.3: state explicitly that creation is not mint-once — bounded by
+  registry capacity (`CapacityFull` fail-closed); revocation of the
+  source cap revokes every child `DmaDomain` cap via CDT.
+- §4.2/§4.5: name the device-quarantine action (DTE/context re-point to
+  the blocked table) as an explicit step of fault processing.
+
+Exit gate: the four clauses + two advisories landed in the design doc;
+`r06_iommu_policy.rs` synced; ledger row 16.5 done; sidecar
+`kernel/logs/solo-integration/16.5-*.cmd.txt`; commit style
+`phase16 16.5 (A4): …`. **R0.6 stays UNRATIFIED — the re-verdict is the
+architect's.**

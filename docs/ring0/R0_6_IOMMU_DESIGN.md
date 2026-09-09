@@ -14,7 +14,85 @@
 
 | Verdict | Date | Commit | Conditions / amendments |
 |---|---|---|---|
-| _pending_ | _TBD_ | _TBD_ | _architect fills this row_ |
+| **UNRATIFIED — HOLD (narrowed)** | 2026-09-09 | _this commit_ | R-16-1..4 must land in a 16.5 amendment step before re-verdict. See "Verdict detail" below. |
+
+### Verdict detail — 2026-09-09 (architect review of the 16.1–16.3 design)
+
+The five design questions are answered at the required structural
+precision: the DQ-1 hybrid (new `DmaDomain` cap family + `Frame`-backed
+mappings), the §9-composed teardown-rank extension, the fail-closed fault
+contract (first-fault quarantine, terminal `Quarantined`, recreate
+recovery), the IR-as-precondition boundary with the documented G3 bypass,
+the per-domain invalidation contract, and the Track-A hybrid (platform
+truth + broker authority) are all coherent picks with rejected
+alternatives properly recorded. The `F-15-x` dispositions are honest —
+`F-15-2` and `F-15-12` correctly remain implementation/host-gated. No
+self-ratification, no code, no ABI numbers allocated.
+
+However, four specification defects must be amended before this design can
+be ratified. Each is a correctness-of-contract defect, not a style issue:
+
+- **R-16-1 — §3.2 destroy preflight is self-contradictory.** The text
+  reads "it sets `Quiescing`, releases the lock, and returns `Err` with
+  **zero mutation**" while also requiring "the caller must call
+  `DmaDomain::quiesce` first". Setting `Quiescing` is a mutation, and a
+  domain parked in `Quiescing` without the quiescence work having run is
+  a state the machine has no specified exit from. Pick exactly one:
+  (a) refuse-with-zero-mutation — `destroy` on a non-`Quiesced` domain
+  returns `Err` and mutates nothing; `quiesce` is the separate required
+  verb (recommended — it mirrors R0.5 §9.4 where the operation refuses
+  and the holder performs the cooperative stop); or (b) `destroy`
+  initiates quiescence — then the in-flight `Quiescing` semantics, the
+  bounded-wait/retry rule, and the failure transition must be specified,
+  and the "zero mutation"/"caller must quiesce first" wording removed.
+  Whichever is picked, the state machine must show how `Quiescing` is
+  entered, how it exits, and what an abandoned `Quiescing` means.
+- **R-16-2 — `SYS_DMA_DOMAIN_DESTROY` diverges silently from the ratified
+  no-destroy-verb rule.** The R0.5 contract deliberately has no destroy
+  syscalls: object destruction is capability lifecycle — `CNode::revoke`
+  on the cap revokes the CDT subtree and the §9-composed teardown pass
+  reclaims the object. §2.6 must either drop the verb (revocation is the
+  destroy path; `SYS_DMA_DOMAIN_QUIESCE` stays as the explicit
+  cooperative pre-verb — the `SYS_VCPU_PAUSE` analogue) or carry an
+  explicit, justified deviation explaining why `DmaDomain` needs an
+  explicit destroy and how it composes with CDT-scoped reclamation.
+- **R-16-3 — the §3.2 quiescence gate is caller-trusted, not
+  kernel-enforced.** Step 1 of `quiesce` makes "caller (or broker) has
+  stopped the device" a precondition the kernel cannot verify; a lying or
+  buggy caller leaves the device issuing DMA and the subsequent IOTLB
+  flush races new translations — the domain can then be freed under live
+  DMA, the exact UAF shape §9 exists to prevent. Specify the
+  kernel-enforced ordering: quiesce first re-points the device's
+  DTE/context to the blocked table (the §6.6 detach mechanism), then
+  issues the domain-scoped IOTLB invalidation, then polls the bounded
+  completion — after which further device DMA faults against the blocked
+  context are expected, not fatal. Specify how a fault raised while the
+  domain is `Quiescing` interacts with the §4 storm-budget contract
+  (e.g., `Quiescing` + fault → `Quarantined` is an acceptable terminal;
+  it must not deadlock the teardown). The caller's bus-master stop may
+  remain a cooperating precondition but cannot be the gate.
+- **R-16-4 — A16-D-5 is not perms-aware (authority amplification).**
+  "`WRITE` or `GRANT` on every backing `Frame`" lets a GRANT-only holder
+  (delegatable, non-writable) map a frame with device-*writable* perms —
+  the device gains a write authority the caller never had. The rule must
+  be conditioned on the requested DMA perms: device-readable requires
+  `READ` on the `Frame`; device-writable requires `WRITE`; `GRANT` alone
+  authorizes delegation of mapping rights, not the mapping itself. Amend
+  §2.5 and the §7 A16-D-5 row.
+
+Advisory (non-blocking, fold into the 16.5 pass):
+
+- §2.3: state the creation bound explicitly — creation is not mint-once;
+  it is bounded by registry capacity (fail-closed `CapacityFull`), and
+  revocation of the source cap revokes every child `DmaDomain` cap via
+  CDT.
+- §4.2/§4.5: name the device-quarantine action (DTE/context re-point to
+  the blocked table) as an explicit step of fault processing — it is
+  currently implied by "domain-kill + device quarantine" but never stated.
+
+Re-verdict path: a **16.5 amendment step** lands R-16-1..4 (and the two
+advisories) into this document; the re-verdict on the amended design is
+the architect's. R0.6 remains UNRATIFIED.
 
 ---
 
