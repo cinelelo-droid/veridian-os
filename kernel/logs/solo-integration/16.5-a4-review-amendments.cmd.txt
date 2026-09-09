@@ -1,0 +1,68 @@
+timestamp=2026-09-09T09:00:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=16.5 A4 - review amendments R-16-1..4 + advisories
+base=4925764 (architect verdict: UNRATIFIED — HOLD, narrowed)
+backend=Hoplite-sandbox-TCG (no hardware IOMMU available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+Amendments landed (WORKORDER-PHASE16 §4):
+
+  R-16-1 in docs/ring0/R0_6_IOMMU_DESIGN.md §3.2:
+    - Picked option (a): refuse-with-zero-mutation.
+    - Destroy preflight (§9 teardown pass) checks state; if not Quiesced,
+      refuses and leaves the object unchanged — does not set Quiescing.
+    - Quiescing is a transient state entered only by `quiesce`, with exits
+      Quiesced (success) or Quarantined (any failure). No abandoned Quiescing.
+    - State machine in §4.2 updated.
+
+  R-16-2 in docs/ring0/R0_6_IOMMU_DESIGN.md §2.6:
+    - Removed `SYS_DMA_DOMAIN_DESTROY` from proposed syscall list.
+    - Destruction is the ratified no-destroy-verb path: `CNode::revoke` on
+      the cap -> CDT subtree revocation -> §9-composed teardown pass.
+    - `SYS_DMA_DOMAIN_QUIESCE` remains the explicit cooperative pre-verb.
+    - Updated `REVOKE` right meaning in §2.4.
+
+  R-16-3 in docs/ring0/R0_6_IOMMU_DESIGN.md §3.2:
+    - Quiescence is now kernel-enforced: re-point DTE/context to blocked
+      table first, then domain-scoped IOTLB invalidation, then poll bounded
+      completion. Caller's bus-master stop is a cooperating precondition,
+      not the gate.
+    - Specified `Quiescing + fault -> Quarantined`, terminal, no deadlock.
+    - Updated §3.3 teardown ordering and §6.6 detach to use blocked-context
+      re-point.
+
+  R-16-4 in docs/ring0/R0_6_IOMMU_DESIGN.md §2.5 and §7:
+    - Mapping is perms-aware: device-readable requires `READ` on the backing
+      `Frame`; device-writable requires `WRITE`; `GRANT` alone authorizes
+      delegation of mapping rights, not the mapping itself.
+    - Updated A16-D-5 row.
+
+  Advisory §2.3:
+    - Added creation bound: not mint-once, bounded by registry capacity,
+      `CapacityFull` fail-closed; revocation of source cap revokes child
+      `DmaDomain` caps via CDT.
+
+  Advisory §4.2/§4.5:
+    - Named device-quarantine action: re-point faulting device DTE/context
+      to the blocked table as explicit step of fault processing.
+
+  shared/src/r06_iommu_policy.rs synchronized with the same amendments and
+  continues UNRATIFIED / doc-only.
+
+  PLAN-PHASE16.md row 16.5 marked done.
+
+Verification commands (repository root):
+
+  $ cargo check -p veridian-kernel
+  $ cargo check -p veridian-kernel --features iommu
+  $ cargo check -p veridian-kernel --features iommu-program
+  $ cargo check -p veridian-shared
+  $ RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml -- --test-threads=1
+
+Results:
+
+  - all four cargo check: rc=0, 0 errors (warnings only).
+  - r01a-host-invariants: 980 passed; 0 failed; 19 ignored; 19 doctests passed.
+
+No runtime behavior changed; no ABI numbers allocated; no kernel code touched.
+Design remains UNRATIFIED; re-verdict is the architect's.

@@ -44,16 +44,25 @@
 //! The implementation phase would bind a per-type legal-rights mask, as was
 //! done for the R0.5 `Vm` family.
 //!
-//! # Creation rights (synchronized with A16-D-3)
+//! # Creation rights (synchronized with A16-D-3 + advisory §2.3)
 //!
 //! - `DmaDomain::create` (or the equivalent syscall, A16-D-1) should require a
 //!   capability to a device-family or virtualization-authority source: the
 //!   existing `CapType::VirtioDevice` grant or a `CapType::Vm` cap with the
 //!   appropriate authority. The R0.5 principle (ADR-0005) is that CPUID-style
 //!   discovery is free, but object creation is gated.
-//! - `DmaMapping::map` requires `WRITE` on the `DmaDomain` and `WRITE` or
-//!   `GRANT` on every backing `Frame` cap, so a driver can only map memory it
-//!   already owns (A16-D-5).
+//! - Creation is not mint-once; it is bounded by the `DmaDomain` registry
+//!   capacity. A `CapacityFull` error is fail-closed.
+//! - Revocation of the source cap (e.g., the `VirtioDevice` or `Vm` cap)
+//!   revokes every child `DmaDomain` cap via the CDT subtree.
+//!
+//! # Mapping rights (synchronized with A16-D-5, R-16-4)
+//!
+//! - `DmaMapping::map` requires `WRITE` on the `DmaDomain` and, on each
+//!   backing `Frame` cap, a right that matches the requested DMA permissions:
+//!   `READ` on the `Frame` for device-readable mappings, `WRITE` on the `Frame`
+//!   for device-writable mappings. `GRANT` on a `Frame` authorizes delegating
+//!   the *right to map* that frame, not the mapping itself.
 //! - `DmaMapping::unmap` requires `WRITE` on the `DmaDomain`.
 //! - Device attach requires a broker-issued `DmaDomainAuthority` or an
 //!   equivalent platform ownership check (A16-D-12). See `R0_6_IOMMU_DESIGN.md`
@@ -70,18 +79,29 @@
 //! - **Who outlives whom.** A `DmaDomain` object outlives a cap only until its
 //!   last valid CDT reference is gone. The kernel-owned `IommuManager` entry is
 //!   an object index, not a CPtr.
-//! - **In-flight drain.** A device mid-DMA is live bus state, not a cap. Before
-//!   the domain can be freed, the implementation must quiesce the device
-//!   (caller stops bus-mastering, kernel flushes the IOTLB and proves
-//!   completion). This is the DMA analogue of the R0.5 §9.4 park gate
-//!   (A16-D-7).
+//! - **No explicit destroy syscall.** Destruction is the ratified R0.5
+//!   no-destroy-verb path: a `CNode::revoke` on the `DmaDomain` cap revokes
+//!   the CDT subtree and the §9-composed teardown pass reclaims the object.
+//!   `SYS_DMA_DOMAIN_QUIESCE` is the explicit cooperative pre-verb.
+//! - **In-flight drain (kernel-enforced).** A device mid-DMA is live bus state,
+//!   not a cap. Before the domain can be freed, the kernel must quiesce the
+//!   device: re-point the device DTE/context to the blocked table, issue a
+//!   domain-scoped IOTLB invalidation, and poll a bounded completion. The
+//!   caller's bus-master stop may cooperate but is not the gate. This is the
+//!   DMA analogue of the R0.5 §9.4 park gate (A16-D-7, R-16-3).
+//! - **Destroy preflight is refuse-with-zero-mutation.** The §9 teardown pass
+//!   checks the domain state; if it is not `Quiesced`, the pass refuses and
+//!   leaves the object unchanged. The caller must call `quiesce` and retry
+//!   (R-16-1).
 //! - **Fail-closed on hardware teardown failure.** If IOTLB flush or device
 //!   detachment fails, the domain must move to a `Quarantined` state rather
 //!   than be reclaimed. This mirrors R0.5 §9.6 and the F-14-A lesson
 //!   (A16-D-8).
-//! - **Fault default.** A DMA fault quarantines the domain on the first fault;
-//!   `Quarantined` is terminal for active use. The recovery path is destroy and
-//!   recreate (A16-D-8, A16-D-9).
+//! - **Fault default.** A DMA fault quarantines the domain on the first fault.
+//!   The kernel first re-points the faulting device DTE/context to the blocked
+//!   table, then flushes the IOTLB, then logs the fault, then clears the fault
+//!   record. `Quarantined` is terminal for active use. The recovery path is
+//!   revoke the cap and recreate (A16-D-8, A16-D-9, advisory §4.2/§4.5).
 //! - **Invalidation scope.** IOTLB invalidation is per-domain and, where the
 //!   hardware supports it, per-IOVA. Global flush is a fallback (A16-D-11).
 //! - **Interrupt remapping.** Device assignment to a `DmaDomain` requires IOMMU

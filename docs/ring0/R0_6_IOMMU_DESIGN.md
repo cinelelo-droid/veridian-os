@@ -132,6 +132,8 @@ The design picks a **hybrid of audit options 2 and 3**: a new capability-mediate
 
 The new `DmaDomain` cap becomes a CDT child of the source cap. This satisfies ADR-0005 (object creation is gated) and keeps the authority chain explicit.
 
+Creation is **not mint-once**: it is bounded by the kernel `DmaDomain` registry capacity. If the registry is full, `DmaDomain::create` returns a fail-closed `CapacityFull` error. Revocation of the source cap (e.g., `CNode::revoke` on the `VirtioDevice` or `Vm` cap) revokes every child `DmaDomain` cap via the CDT subtree; no orphan `DmaDomain` cap can outlive its source.
+
 ### 2.4 Rights mask
 
 The existing `READ|WRITE|GRANT|REVOKE` vocabulary is used. `EXECUTE` carries no meaning and is rejected on mint (A16-D-4).
@@ -141,20 +143,26 @@ The existing `READ|WRITE|GRANT|REVOKE` vocabulary is used. `EXECUTE` carries no 
 | `READ` | Inspect domain state, IOVA mappings, fault status, attached devices. |
 | `WRITE` | Map/unmap authorized IOVA ranges, attach/detach a device, quiesce the domain. |
 | `GRANT` | Mint a child `DmaDomain` cap with a restricted IOVA window or restricted device list. |
-| `REVOKE` | Destroy or quiesce the domain; initiate teardown. |
+| `REVOKE` | Initiate quiesce or revoke the cap; revocation is the destruction path through the §9 teardown pass. No explicit destroy syscall. |
 
 ### 2.5 Frame-cap authorization for mappings
 
-- `DmaDomain::map` requires `WRITE` on the `DmaDomain` cap and `WRITE` or `GRANT` on every backing `Frame` cap (A16-D-5). The driver/VMM can only map host physical memory it already owns.
+- `DmaDomain::map` requires `WRITE` on the `DmaDomain` cap and, on every backing `Frame` cap, the right that matches the requested DMA permissions (A16-D-5):
+  - a device-**readable** mapping requires `READ` on the `Frame`;
+  - a device-**writable** mapping requires `WRITE` on the `Frame`;
+  - `GRANT` on a `Frame` authorizes delegating the *right to map* that `Frame` to another `DmaDomain`, but it does **not** authorize the mapping itself.
 - The kernel holds an internal reference to each mapped `Frame` (or a copy of the `Frame` cap inside the mapping record) so the `Frame` cannot be reclaimed while it is mapped.
-- The broker-provided G3 fixed DMA window is represented as a set of `Frame` caps minted to the VMM by the broker. The VMM may map them into the `DmaDomain` with the same rule.
+- The broker-provided G3 fixed DMA window is represented as a set of `Frame` caps minted to the VMM by the broker. The VMM may map them into the `DmaDomain` with the same perms-aware rule.
 
 ### 2.6 Proposed syscalls (numbers unallocated)
 
-Because no ABI numbers may land in code yet, the design records the surface as **PROPOSED** with `TBD` constants:
+Because no ABI numbers may land in code yet, the design records the surface as **PROPOSED** with `TBD` constants.
+
+There is **no `SYS_DMA_DOMAIN_DESTROY`**. Object destruction follows the ratified R0.5 no-destroy-verb rule: a `CNode::revoke` on the `DmaDomain` cap revokes its CDT subtree and the existing §9-composed teardown pass reclaims the object. `SYS_DMA_DOMAIN_QUIESCE` is the explicit cooperative pre-verb (the `SYS_VCPU_PAUSE` analogue) that the holder must call before revocation can succeed.
+
+Proposed syscalls:
 
 - `SYS_DMA_DOMAIN_CREATE` (parent_cap, broker_authority_token)
-- `SYS_DMA_DOMAIN_DESTROY`
 - `SYS_DMA_DOMAIN_QUIESCE`
 - `SYS_DMA_MAP` (domain, iova, frame_cap, len, perms)
 - `SYS_DMA_UNMAP` (domain, iova, len)
@@ -191,18 +199,21 @@ The numeric labels are implementation-defined; the relative order is the contrac
 A `DmaDomain` carries a lifecycle state:
 
 ```text
-Created → Active → Quiescing → Quiesced → Destroyed
+Created → Active → Quiescing → Quiesced → (revoked / freed)
                   \-> Faulted → Quarantined
                   \-> Quiescing -> Quarantined
 ```
 
-- **Quiescence** is the DMA-domain analogue of the vCPU park gate. Before `DmaDomain` free, the domain must be in `Quiesced` state.
-- The `DmaDomain::destroy` preflight checks state under the domain object lock. If not `Quiesced`, it sets `Quiescing`, releases the lock, and returns `Err("DmaDomain not quiesced")` with **zero mutation** of the domain. The caller must call `DmaDomain::quiesce` first (A16-D-7).
-- `DmaDomain::quiesce` performs:
-  1. caller (or broker) has stopped the device from issuing new DMA (e.g., bus-master disabled);
-  2. the kernel issues an IOTLB invalidation for this domain (per-domain invalidation is the design requirement; see §5.2 for the global-flush fallback);
-  3. the kernel polls a completion store or command-buffer completion bit with a bounded timeout.
-- On success the domain moves to `Quiesced`. On failure (device still active, flush timeout, device not responding) it moves to `Quarantined` and the caller is notified; free is not attempted.
+- **Quiescence** is the DMA-domain analogue of the vCPU park gate. Before a `DmaDomain` can be reclaimed, the domain must be in `Quiesced` state.
+- **Destroy preflight is refuse-with-zero-mutation.** The teardown pass (triggered by `CNode::revoke` on the last valid `DmaDomain` cap) checks the domain state under the domain object lock. If the state is not `Quiesced`, the pass returns `Err("DmaDomain not quiesced")` and leaves the object **unchanged** — it does not set `Quiescing`, it does not unmap, and it does not free. The caller must call `DmaDomain::quiesce` first and then retry the revocation (A16-D-7, R-16-1).
+- **`DmaDomain::quiesce` is kernel-enforced.** The kernel does not trust the caller's claim that the device has stopped issuing DMA. `quiesce` performs, in order, under the domain object lock (R-16-3):
+  1. **Re-point each attached device DTE (AMD) or context entry (Intel) to the global blocked context.** This is the same detach mechanism as §6.6. After this step, further device DMA is either blocked at the root table or faults; it cannot install new translations.
+  2. **Issue a domain-scoped IOTLB invalidation** (per-domain invalidation is the design requirement; see §5.2 for the global-flush fallback).
+  3. **Poll the bounded completion** (completion store / command-buffer completion bit).
+- The caller may also stop the device's bus-mastering as a cooperating precondition, but that is **not the gate**. The kernel's DTE re-point + IOTLB flush is the gate.
+- On success, the domain moves to `Quiesced`. On failure (fault raised during `Quiescing`, flush timeout, device context not accepted) it moves to `Quarantined` and the caller is notified; free is not attempted.
+- `Quiescing` is a **transient** state with no allowed abandonment. It is entered only by `quiesce`, and it exits only to `Quiesced` (success) or `Quarantined` (any failure). If the `quiesce` caller is interrupted, the kernel still completes the `Quiescing → Quiesced` or `Quiescing → Quarantined` transition before the call returns; there is no orphan `Quiescing` state.
+- A fault raised while the domain is `Quiescing` does not wait for quiescence to complete; it immediately moves the domain to `Quarantined` and stops the quiesce attempt. This is fail-closed and prevents a deadlock between teardown and a faulting device (R-16-3).
 - No blocking is allowed inside `CAP_SPACE`; the preflight refuses and the caller retries, exactly as R0.5 §9.4.
 
 ### 3.3 §9.6-analogue hardware teardown
@@ -210,8 +221,8 @@ Created → Active → Quiescing → Quiesced → Destroyed
 After the quiescence gate, `DmaDomain` free executes in order:
 
 1. Unmap all recorded IOVA ranges.
-2. Detach each attached device by clearing its DTE (AMD) or context entry (Intel) and pointing it back to the global blocked context.
-3. Flush the IOTLB for this domain.
+2. Flush the IOTLB for this domain.
+3. Remove each attached device entry from the device table (or re-point it to the global blocked context, which is already the post-quiesce value). This is the final detach.
 4. Free the second-level page-table root and table pages.
 
 If any hardware step fails (DTE write not accepted, flush timeout, device context still live), the domain transitions to `Quarantined` and **the object is not freed**. This is a visible, bounded leak rather than a UAF, mirroring R0.5 §9.6 and the F-14-A lesson.
@@ -230,7 +241,7 @@ If any hardware step fails (DTE write not accepted, flush timeout, device contex
 ### 3.6 Gap disposition
 
 - Design-closed: **F-15-4** (`DmaDomain` is a CSpace/CDT object with teardown rank), **F-15-5** (lifecycle inside §9 resolved), lifecycle half of **F-15-10** (quarantine on teardown failure defined).
-- Still implementation-gated: **F-15-2** (actual DTE/context detachment code), **F-15-7** (invalidation-scope contract is addressed in §5.5).
+- Still implementation-gated: **F-15-2** (actual DTE/context detachment code), **F-15-7** (invalidation-scope contract is addressed in §3.2 and §5.5).
 
 ---
 
@@ -240,19 +251,23 @@ If any hardware step fails (DTE write not accepted, flush timeout, device contex
 
 The fail-closed default is **domain-kill + device quarantine on the first fault**. This matches the Phase-3 blocked-DTE model and the F-14-A lesson: a faulting device must not continue uncontrolled DMA.
 
+The device-quarantine action is explicit: the kernel **re-points the faulting device's DTE (AMD) or context entry (Intel) to the global blocked table** before the domain is moved to `Quarantined`. This stops the device from installing new translations and makes further DMA from that device fault against a safe, already-loaded blocked context.
+
 ### 4.2 Domain/device state machine
 
 ```text
-Created -> Active -> Quiescing -> Quiesced -> Destroyed
-   |         |
-   |         +-> Faulted -> Quarantined (terminal for active use)
-   |         |
-   +---------> Quarantined (hardware teardown / device stop failure)
+Created -> Active -> Quiescing -> Quiesced -> (revoked / freed)
+            |           |
+            |           +-> Quarantined (quiesce failure or fault during Quiescing)
+            |
+            +-> Faulted -> Quarantined (terminal for active use)
 ```
 
-- On a fault: the domain transitions from `Active` to `Faulted`, then to `Quarantined` once the fault is processed.
-- During `quiesce` or `destroy`: if the device cannot be stopped or the IOTLB flush fails, the domain moves directly to `Quarantined`.
-- `Quarantined` is **terminal for active use**. The owner may destroy the domain and create a new one; there is no automatic return to `Active`.
+- `Active → Quiescing` is entered only by `quiesce`.
+- `Quiescing → Quiesced` is the success path.
+- `Quiescing → Quarantined` happens on any failure (fault raised during quiescence, IOTLB flush timeout, device context not accepted). It is an acceptable terminal that stops the quiesce attempt and prevents teardown deadlock (R-16-3).
+- `Active → Faulted → Quarantined` is the first-fault path: the domain moves to `Quarantined` once the fault is processed and the device context has been re-pointed to the blocked table.
+- `Quarantined` is **terminal for active use**. The owner may revoke the cap and create a new domain; there is no automatic return to `Active`.
 
 ### 4.3 Fault observation
 
@@ -269,11 +284,13 @@ Created -> Active -> Quiescing -> Quiesced -> Destroyed
 ### 4.5 Ack/clear ordering
 
 1. Read fault record(s).
-2. Log the record(s) in the domain's fault log.
-3. Write the clear bit (Intel: write-1-to-clear on `FRCD`; AMD: advance event log tail and write completion store).
-4. If any step fails, quarantine the domain.
+2. Re-point the faulting device DTE (AMD) or context entry (Intel) to the global blocked table. This is the device-quarantine action; it must happen before the IOTLB flush so the device cannot install new translations while the domain is being quarantined.
+3. Issue a domain-scoped IOTLB invalidation to flush cached translations for the faulting device/domain.
+4. Log the record(s) in the domain's fault log.
+5. Write the clear bit (Intel: write-1-to-clear on `FRCD`; AMD: advance event log tail and write completion store).
+6. If any step fails, quarantine the domain and preserve the object; do not free.
 
-The log must happen before the clear so that a lost fault cannot be hidden.
+The log must happen before the clear so that a lost fault cannot be hidden. The device-quarantine re-point and IOTLB flush must happen before the clear so a faulting device cannot continue DMA while the fault is being acknowledged.
 
 ### 4.6 Owner notification
 
@@ -284,7 +301,7 @@ The log must happen before the clear so that a lost fault cannot be hidden.
 
 ### 4.7 Recovery path
 
-- **Quarantined is terminal.** The owner destroys the `DmaDomain`, corrects the cause, and creates a new one. This is the fail-closed contract.
+- **Quarantined is terminal.** The owner revokes the `DmaDomain` cap (which runs the §9 teardown pass once the domain is also `Quiesced`), corrects the cause, and creates a new one. This is the fail-closed contract.
 - A `Faulted` (not yet `Quarantined`) state may, in a future implementation, allow a carefully ordered sequence: `quiesce` → `unmap` all faulting ranges → `clear_fault` → `quiesce` → return to `Quiesced`. This path is **not required** by the design and is deferred; the only guaranteed recovery is recreate.
 
 ### 4.8 Rejected alternatives
@@ -391,7 +408,7 @@ The design picks the **hybrid platform-truth + broker-authority option** from th
 
 - A device already attached to a `DmaDomain` cannot be attached to a new `DmaDomain` until the previous domain is `quiesced` and `detach_device` has cleared the device context.
 - `attach_device` must query the `IommuManager` assignment table and refuse if the device is currently attached to any non-quiesced domain.
-- `detach_device` is the inverse of `attach_device`: it stops the device, clears the DTE/context entry, flushes the IOTLB, and removes the mapping record (A16-D-13).
+- `detach_device` is the inverse of `attach_device`: it re-points the DTE/context entry to the global blocked context, issues a domain-scoped IOTLB flush, polls completion, and removes the in-memory mapping record (A16-D-13).
 
 ### 6.7 What Track A must still land
 
@@ -423,9 +440,9 @@ Before any R0.6 implementation phase, Track A must deliver:
 | A16-D-2 | `CapType::DmaBuffer` optional / deferred (PROPOSED, number unallocated) | a `Frame` cap is sufficient for the first design | §2.1 |
 | A16-D-3 | `DmaDomain` creation right derives from `VirtioDevice` or `Vm` cap | ADR-0005 least-privilege | §2.3 |
 | A16-D-4 | `DmaDomain` legal rights = `READ\|WRITE\|GRANT\|REVOKE`; `EXECUTE` rejected | no executable semantics for a DMA domain | §2.4 |
-| A16-D-5 | Mapping requires `WRITE` on `DmaDomain` and `WRITE`/`GRANT` on backing `Frame` | caller maps only memory it owns | §2.5 |
+| A16-D-5 | Mapping requires `WRITE` on `DmaDomain`; perms-aware `Frame` right (`READ` for device-readable, `WRITE` for device-writable); `GRANT` alone does not authorize a mapping | caller maps only memory it owns | §2.5 |
 | A16-D-6 | New teardown rank: `Vcpu -> Vm -> DmaDomain -> GuestMemory -> residual` | IOMMU mappings removed before `GuestMemory` may drop `Frame` references | §3.1 |
-| A16-D-7 | Quiescence gate: bus-master stop + IOTLB flush + completion proof; fail-closed refusal | replaces §9.4 park latch for in-flight DMA | §3.2, §3.3 |
+| A16-D-7 | Quiescence gate: kernel re-points DTE/context to blocked table, then domain-scoped IOTLB flush, then completion proof; destroy preflight refuses with zero mutation (R-16-1, R-16-3) | replaces §9.4 park latch for in-flight DMA | §3.2, §3.3 |
 | A16-D-8 | Fault fail-closed: domain quarantine on first fault; `Quarantined` is terminal | F-14-A lesson, R0.5 §9.6 | §4.2, §4.4 |
 | A16-D-9 | Fault notification = `word0 + label`, no caps; storm budget default = 1 | ADR-0010, no authority grant from fault path | §4.5, §4.6 |
 | A16-D-10 | Interrupt remapping is a precondition for device assignment; G3 fixed window is a documented bypass | closes F-15-9, honest about existing bypass | §5.1, §5.2 |
