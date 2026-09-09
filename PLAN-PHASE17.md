@@ -206,7 +206,7 @@ interrupts immediately — never batched.
 | Step | Status | Artifacts | Sidecar | Verification |
 |---|---|---|---|---|
 | 17.0 | done | `PLAN-PHASE17.md`, `WORKORDER-PHASE17.md` | `.commit_msg_17_0.txt` | plan authored post R0.6 RATIFIED-AMENDED verdict |
-| 17.1 | open | stable `DeviceId`→BDF identity + seam map | `kernel/logs/solo-integration/17.1-*.cmd.txt` | — |
+| 17.1 | done | stable `DeviceId`→BDF identity; `authority.rs` `from_device_id`; `broker.rs` `deliver_dma_domain`; host tests in `r01a-host/src/platform/broker/tests.rs` | `kernel/logs/solo-integration/17.1-a1-identity.cmd.txt` | kernel check 0 errors (default / iommu / iommu-program); r01a host 983/0/19 + 19 doctests; veridian-shared clean |
 | 17.2 | open | `IommuAssignmentPolicy` evaluator + host tests | `kernel/logs/solo-integration/17.2-*.cmd.txt` | — |
 | 17.3 | open | `DeviceBroker` wiring + `may_be_assigned` | `kernel/logs/solo-integration/17.3-*.cmd.txt` | — |
 | 17.4 | open | `IOMMU_STATE.md`, `RING0_ROADMAP.md`, §6.7 annotations | `kernel/logs/solo-integration/17.4-*.cmd.txt` | — |

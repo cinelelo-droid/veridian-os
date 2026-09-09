@@ -22,6 +22,8 @@
 use core::fmt;
 use core::sync::atomic::{AtomicU64, Ordering};
 
+use crate::platform::device_tree::DeviceId;
+
 /// Type-construction errors (mirrors `dma_domain_types::TypeError`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TypeError {
@@ -106,10 +108,47 @@ impl DeviceAttachmentId {
             Ok(Self(value))
         }
     }
+
+    /// Derive a stable, `DeviceId`-based attachment id.
+    ///
+    /// PCI BDFs are packed into the low 32 bits (tag bit 63 clear). Platform
+    /// identifiers are hashed and tagged in bit 63 to avoid overlap. Zero is
+    /// rejected; collision safety is guaranteed by the `DeviceAttachmentToken`
+    /// carrying the full `DeviceIdentity`.
+    pub fn from_device_id(id: DeviceId) -> Result<Self, TypeError> {
+        match id {
+            DeviceId::Pci(bdf) => {
+                // (segment:16, bus:8, device:5, function:3) = 32 bits.
+                let packed = ((bdf.segment() as u64) << 16)
+                    | ((bdf.bus() as u64) << 8)
+                    | ((bdf.device() as u64) << 3)
+                    | (bdf.function() as u64);
+                // (0,0,0,0) maps to 1 so the value is non-zero.
+                Self::new(if packed == 0 { 1 } else { packed })
+            }
+            DeviceId::Platform { namespace, identifier } => {
+                // Deterministic 64-bit hash of (namespace, identifier), then
+                // tag the high bit to keep platform ids disjoint from PCI ids.
+                let mut h = splitmix64(namespace as u64);
+                h = splitmix64(h ^ identifier);
+                Self::new(h | (1u64 << 63))
+            }
+        }
+    }
+
     /// Raw value.
     pub const fn get(self) -> u64 {
         self.0
     }
+}
+
+/// Deterministic 64-bit splitmix64 finalizer, used to hash platform identifiers
+/// into a compact `DeviceAttachmentId` without touching host state.
+const fn splitmix64(x: u64) -> u64 {
+    let mut z = x.wrapping_add(0x9e3779b97f4a7c15);
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+    z ^ (z >> 31)
 }
 
 /// Device attachment generation (mirrors `DeviceAttachmentGeneration`).
@@ -151,6 +190,45 @@ impl DeviceIdentity {
             Ok(Self { namespace, value })
         }
     }
+
+    /// Derive a stable, BDF-based device identity.
+    ///
+    /// PCI devices use namespace `0` and a packed BDF value. Platform devices
+    /// use a non-zero namespace (`original_namespace + 1`) and `identifier + 1`
+    /// as the value, preserving uniqueness without depending on manifest order.
+    pub fn from_device_id(id: DeviceId) -> Result<Self, TypeError> {
+        match id {
+            DeviceId::Pci(bdf) => {
+                let value = ((bdf.segment() as u64) << 32)
+                    | ((bdf.bus() as u64) << 24)
+                    | ((bdf.device() as u64) << 16)
+                    | ((bdf.function() as u64) << 8);
+                // (0,0,0,0) would produce value 0; map it to 1.
+                Self::new(0, if value == 0 { 1 } else { value })
+            }
+            DeviceId::Platform { namespace, identifier } => {
+                let ns = match (namespace as u64).checked_add(1) {
+                    Some(v) => v,
+                    None => return Err(TypeError::ZeroValue),
+                };
+                let value = match identifier.checked_add(1) {
+                    Some(v) => v,
+                    None => return Err(TypeError::ZeroValue),
+                };
+                Self::new(ns, value)
+            }
+        }
+    }
+
+    /// The identity namespace (`0` for PCI BDF-derived identities).
+    pub const fn namespace(self) -> u64 {
+        self.namespace
+    }
+
+    /// The identity value (packed BDF for PCI, `identifier + 1` for platform).
+    pub const fn value(self) -> u64 {
+        self.value
+    }
 }
 
 /// One device attachment bound to a domain token.
@@ -177,9 +255,24 @@ impl DeviceAttachmentToken {
             device,
         }
     }
+    /// The attachment id.
+    pub const fn attachment_id(self) -> DeviceAttachmentId {
+        self.id
+    }
+
+    /// The attachment generation.
+    pub const fn generation(self) -> DeviceAttachmentGeneration {
+        self.generation
+    }
+
     /// The domain this attachment belongs to.
     pub const fn domain(self) -> DmaDomainToken {
         self.domain
+    }
+
+    /// The stable device identity bound to this attachment.
+    pub const fn device_identity(self) -> DeviceIdentity {
+        self.device
     }
 }
 
@@ -365,6 +458,11 @@ impl<const MAX_RANGES: usize> DmaDomainAuthority<MAX_RANGES> {
             attachment,
             ranges: [None; MAX_RANGES],
         })
+    }
+
+    /// The attachment token bound into this authority.
+    pub(crate) fn attachment_token(self) -> DeviceAttachmentToken {
+        self.attachment
     }
 
     #[cfg(not(target_os = "none"))]

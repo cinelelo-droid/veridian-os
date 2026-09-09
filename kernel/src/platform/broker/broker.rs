@@ -129,9 +129,11 @@ impl<'a> DeviceBroker<'a> {
         let domain_id = DmaDomainId::new(memory_domain.get()).unwrap();
         let domain_gen = DmaDomainGeneration::new(self.generations[index]).unwrap();
         let domain_token = DmaDomainToken::new(domain_id, domain_gen);
-        let attachment_id = DeviceAttachmentId::new(index as u64 + 1).unwrap();
+        let attachment_id =
+            DeviceAttachmentId::from_device_id(*id).map_err(|_| BrokerError::DriverInstantiationFailed)?;
         let attachment_gen = DeviceAttachmentGeneration::new(self.generations[index]).unwrap();
-        let device_identity = DeviceIdentity::new(1, index as u64 + 1).unwrap();
+        let device_identity =
+            DeviceIdentity::from_device_id(*id).map_err(|_| BrokerError::DriverInstantiationFailed)?;
         let attachment_token = DeviceAttachmentToken::new(
             attachment_id,
             attachment_gen,

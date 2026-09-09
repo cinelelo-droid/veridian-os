@@ -236,3 +236,170 @@ fn test_drop_bomb_panics_on_unrevoked_drop() {
         "dropping an unrevoked DriverSession must panic"
     );
 }
+
+// Phase 17.1 (A1): stable BDF-derived identity invariants.
+
+/// Build a manifest with one PCI device, provision it, extract the attachment
+/// token, and revoke the session so the Drop bomb is defused.
+fn provision_pci(bdf: PciBdf) -> DeviceAttachmentToken {
+    let id = DeviceId::Pci(bdf);
+    let mut manifest = PlatformManifest::new();
+    manifest
+        .register_device(PlatformDevice::new(
+            id,
+            DeviceType::Generic(0),
+            DeviceCapabilities::from_bits(0),
+            InterruptSource::PciMsi { bdf, message: 0 },
+        ))
+        .unwrap();
+    let mut broker = DeviceBroker::new(&manifest);
+    let session = broker.provision_device::<4>(id).unwrap();
+    let token = session.bundle().dma_authority().attachment_token();
+    broker.revoke_device(session).unwrap();
+    token
+}
+
+#[test]
+fn phase17_a1_bdf_identity_stable_under_manifest_reorder() {
+    let bdf_a = PciBdf::new(0, 0, 1, 0).unwrap();
+    let bdf_b = PciBdf::new(0, 0, 2, 0).unwrap();
+
+    // Manifest A: [A, B]
+    let mut manifest_a = PlatformManifest::new();
+    for id in [DeviceId::Pci(bdf_a), DeviceId::Pci(bdf_b)] {
+        manifest_a
+            .register_device(PlatformDevice::new(
+                id,
+                DeviceType::Generic(0),
+                DeviceCapabilities::from_bits(0),
+                InterruptSource::PciMsi {
+                    bdf: id.as_pci().unwrap(),
+                    message: 0,
+                },
+            ))
+            .unwrap();
+    }
+
+    // Manifest B: [B, A]
+    let mut manifest_b = PlatformManifest::new();
+    for id in [DeviceId::Pci(bdf_b), DeviceId::Pci(bdf_a)] {
+        manifest_b
+            .register_device(PlatformDevice::new(
+                id,
+                DeviceType::Generic(0),
+                DeviceCapabilities::from_bits(0),
+                InterruptSource::PciMsi {
+                    bdf: id.as_pci().unwrap(),
+                    message: 0,
+                },
+            ))
+            .unwrap();
+    }
+
+    let mut broker_a = DeviceBroker::new(&manifest_a);
+    let mut broker_b = DeviceBroker::new(&manifest_b);
+
+    let session_a_a = broker_a.provision_device::<4>(DeviceId::Pci(bdf_a)).unwrap();
+    let session_a_b = broker_a.provision_device::<4>(DeviceId::Pci(bdf_b)).unwrap();
+    let session_b_a = broker_b.provision_device::<4>(DeviceId::Pci(bdf_a)).unwrap();
+    let session_b_b = broker_b.provision_device::<4>(DeviceId::Pci(bdf_b)).unwrap();
+
+    let token_a_a = session_a_a.bundle().dma_authority().attachment_token();
+    let token_a_b = session_a_b.bundle().dma_authority().attachment_token();
+    let token_b_a = session_b_a.bundle().dma_authority().attachment_token();
+    let token_b_b = session_b_b.bundle().dma_authority().attachment_token();
+
+    // Identity and attachment id are order-independent; domain token differs
+    // because `MemoryDomainId` is a process-wide allocator.
+    assert_eq!(
+        token_a_a.attachment_id(),
+        token_b_a.attachment_id(),
+        "attachment id for A must be stable under manifest reorder"
+    );
+    assert_eq!(
+        token_a_a.device_identity(),
+        token_b_a.device_identity(),
+        "device identity for A must be stable under manifest reorder"
+    );
+    assert_eq!(
+        token_a_b.attachment_id(),
+        token_b_b.attachment_id(),
+        "attachment id for B must be stable under manifest reorder"
+    );
+    assert_eq!(
+        token_a_b.device_identity(),
+        token_b_b.device_identity(),
+        "device identity for B must be stable under manifest reorder"
+    );
+
+    // The two devices must remain distinct.
+    assert_ne!(
+        token_a_a.device_identity(),
+        token_a_b.device_identity(),
+        "different BDFs must have different device identities"
+    );
+
+    broker_a.revoke_device(session_a_a).unwrap();
+    broker_a.revoke_device(session_a_b).unwrap();
+    broker_b.revoke_device(session_b_a).unwrap();
+    broker_b.revoke_device(session_b_b).unwrap();
+}
+
+#[test]
+fn phase17_a1_bdf_identity_rejects_collision() {
+    let bdf = PciBdf::new(0, 1, 4, 2).unwrap();
+    let id = DeviceId::Pci(bdf);
+    let mut manifest = PlatformManifest::new();
+    manifest
+        .register_device(PlatformDevice::new(
+            id,
+            DeviceType::Generic(0),
+            DeviceCapabilities::from_bits(0),
+            InterruptSource::PciMsi { bdf, message: 0 },
+        ))
+        .unwrap();
+    assert_eq!(
+        manifest.register_device(PlatformDevice::new(
+            id,
+            DeviceType::Generic(1),
+            DeviceCapabilities::from_bits(0),
+            InterruptSource::PciMsi { bdf, message: 0 },
+        )),
+        Err(PlatformError::DuplicateDevice),
+        "duplicate BDF identity must be rejected transactionally"
+    );
+}
+
+#[test]
+fn phase17_a1_bdf_identity_rejects_mismatch() {
+    let bdf_a = PciBdf::new(0, 0, 1, 0).unwrap();
+    let bdf_b = PciBdf::new(0, 0, 2, 0).unwrap();
+
+    let token_a = provision_pci(bdf_a);
+    let token_b = provision_pci(bdf_b);
+
+    // A token bound to BDF A must not masquerade as BDF B: the device identity
+    // is derived from the BDF and differs.
+    assert_ne!(
+        token_a.device_identity(),
+        token_b.device_identity(),
+        "device identity must differ for different BDFs"
+    );
+    assert_ne!(
+        token_a.attachment_id(),
+        token_b.attachment_id(),
+        "attachment id must differ for different BDFs"
+    );
+
+    // The identity carried by the token is exactly the BDF-derived identity.
+    assert_eq!(
+        token_a.device_identity(),
+        DeviceIdentity::from_device_id(DeviceId::Pci(bdf_a)).unwrap(),
+        "token device identity must match the BDF-derived identity"
+    );
+    assert_eq!(
+        token_a.attachment_id(),
+        DeviceAttachmentId::from_device_id(DeviceId::Pci(bdf_a)).unwrap(),
+        "token attachment id must match the BDF-derived id"
+    );
+}

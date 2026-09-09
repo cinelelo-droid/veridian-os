@@ -1,0 +1,83 @@
+timestamp=2026-09-09T17:03:57Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=17.1 A1 — stable DeviceId→BDF identity + broker token rebind
+backend=Hoplite-sandbox-TCG (no hardware virtualization available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+A1 scope landed (PLAN-PHASE17 "Track A — A1"):
+
+  Stable BDF identity (kernel/src/platform/broker/authority.rs):
+  - DeviceAttachmentId::from_device_id packs PCI BDF into low 32 bits
+    (segment:16, bus:8, device:5, function:3) and tags hashed platform
+    identifiers in bit 63. (0,0,0,0) maps to 1 so the value is non-zero.
+  - DeviceIdentity::from_device_id uses namespace 0 for PCI and a packed
+    BDF value ((seg<<32)|(bus<<24)|(dev<<16)|(func<<8)); (0,0,0,0) maps
+    to 1. Platform devices use (namespace+1, identifier+1).
+  - DeviceAttachmentToken gains attachment_id(), generation(), and
+    device_identity() accessors. DmaDomainAuthority gains attachment_token().
+
+  Broker rebind (kernel/src/platform/broker/broker.rs:131-138):
+  - deliver_dma_domain no longer derives DeviceAttachmentId/DeviceIdentity
+    from `index + 1`. It calls from_device_id(*id) and maps the typed
+    TypeError to BrokerError::DriverInstantiationFailed.
+  - Generation, single-issuance flags, and revoke cleanup are unchanged.
+
+  Host tests (kernel/tests/r01a-host/src/platform/broker/tests.rs):
+  - phase17_a1_bdf_identity_stable_under_manifest_reorder
+  - phase17_a1_bdf_identity_rejects_collision
+  - phase17_a1_bdf_identity_rejects_mismatch
+
+  Seam map:
+  - DeviceId is an enum with a Pci(PciBdf) variant (segment, bus, device,
+    function) and a Platform { namespace, identifier } variant. PciBdf
+    validation is in kernel/src/platform/interrupt.rs.
+  - BDF is recorded in the PciMsi InterruptSource and the DeviceId itself.
+    The manifest keeps a dense array of PlatformDevice entries, but the
+    stable identity is now derived from the BDF fields, not the array index.
+  - PCI segment namespaces the identity: the broker DeviceIdentity namespace
+    is 0 for all PCI devices and the packed value includes segment in the
+    high 32 bits. Platform devices use (namespace+1) to avoid collision.
+  - Identity must be order-independent so that reordering the firmware
+    enumeration cannot retoken an existing device or break peer-group
+    co-assignment. The new from_device_id functions are pure and depend only
+    on the DeviceId fields.
+
+Verification commands and results:
+
+  1. cargo check --manifest-path C:\Users\leo1l\.gemini\antigravity\scratch\veridian-os\kernel\tests\r01a-host\Cargo.toml
+     First run (pre-const fn fix): produced E0658 errors in authority.rs
+     from Option::ok_or and ? inside const fn. Class: harness compile failure
+     (toolchain limitation), not production logic. Fixed by removing const
+     from from_device_id and using match on checked_add.
+
+  2. cargo check --manifest-path ...\r01a-host\Cargo.toml
+     Result: 0 errors, 579 warnings (pre-existing unexpected cfg / unused).
+
+  3. cargo test --manifest-path ...\r01a-host\Cargo.toml -- --test-threads=1
+     First run: phase17_a1_bdf_identity_rejects_mismatch FAILED with
+     STATUS_STACK_BUFFER_OVERRUN. Root cause: the provision_pci helper left a
+     live DriverSession to be dropped, which tripped the Drop bomb. This was
+     a test-harness error, not production code. Fixed by revoking the
+     session after extracting the token, and by revoking the four sessions
+     in the reorder test.
+
+  4. $env:RUST_MIN_STACK='16777216'; cargo test --manifest-path ...\r01a-host\Cargo.toml -- --test-threads=1
+     Result: 983 passed; 0 failed; 19 ignored; 0 measured; 19 doctests ok.
+
+  5. cargo check -p veridian-kernel
+     Result: 0 errors (410 warnings pre-existing).
+
+  6. cargo check -p veridian-kernel --features iommu
+     Result: 0 errors (572 warnings pre-existing).
+
+  7. cargo check -p veridian-kernel --features iommu,iommu-program
+     Result: 0 errors (486 warnings pre-existing).
+
+  8. cargo check -p veridian-shared
+     Result: 0 errors.
+
+Notes:
+- No iommu-program or iommu-program-confirm enablement in source; checks
+  are verification-only against the feature gates.
+- No DmaDomain cap/syscall surface added. No IommuManager calls. No DTE
+  writes. Hardware support claims are host-testable pure logic only.
