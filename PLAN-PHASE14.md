@@ -228,8 +228,33 @@ from bypassing the ordered pass.
       + 19 doctests — neutral CWD, serial.  Production real VMX/SVM
       teardown remains host-gated (ModelOnly evidence).
       Evidence: kernel/logs/solo-integration/14.4-a4-teardown.cmd.txt
-14.5  B1  VMM consumer skeleton
-14.6  D1  closure
+14.5  B1  DONE — Ring-3 VMM consumer skeleton.
+      libveridian userland wrappers for `SYS_VM_CREATE` through
+      `SYS_VM_DERIVE_GMEM` (50–59) and `SYS_PROCESS_EXIT` (49).  New
+      workspace component `vmm_smoke` is a `no_std` Ring-3 consumer that
+      exercises the full capability lifecycle: retype a backing Frame,
+      create a `Vm` from a broker-granted `VirtioDevice` authority,
+      derive the `GuestMemory` cap, map the Frame at GPA 0x0, create a
+      `Vcpu`, set MSR/I/O intercepts, inject an interrupt, attempt
+      `Vcpu::run`, `Vcpu::pause`, `GuestMemory::unmap`, and finally
+      `SYS_PROCESS_EXIT` (which invokes the §9 teardown pass).
+      The source distinguishes real `VM_BACKEND_VMX`/`VM_BACKEND_SVM`
+      from the host-gated `SYS_ERR_VM_*` errors and notes that
+      `ModelOnly` is a host-test backend not reachable from ring 3.
+      Gates: `cargo check -p libveridian` clean;
+      `cargo check -p vmm_smoke` clean;
+      `cargo check -p veridian-kernel` clean (no regression).
+      Evidence: kernel/logs/solo-integration/14.5-b1-vmm-consumer.cmd.txt
+14.6  D1  DONE — Phase-14 closure.
+      Full gate set: r01a-host-invariants 980/0/19 + 19 doctests;
+      kernel `cargo check` default + hypervisor-common + hypervisor-vmx +
+      hypervisor-svm clean; `veridian-shared`, `libveridian`, and
+      `vmm_smoke` `cargo check` clean.  PLAN-PHASE14.md refreshed with
+      A4/B1/D1 as DONE and sidecar references.  D1 sidecar records the
+      host-gated opens (real VMX/SVM `vmlaunch`/`vmrun`, ModelOnly
+      host-test boundary) and distinguishes them from sandbox/ModelOnly
+      evidence.
+      Evidence: kernel/logs/solo-integration/14.6-d1-closure.cmd.txt
 ```
 
 Order rationale: objects before ops before execution before teardown —

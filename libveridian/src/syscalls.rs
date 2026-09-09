@@ -490,3 +490,145 @@ pub fn virtio_roundtrip_result(
     };
     if ret == 0 { Ok(()) } else { Err(()) }
 }
+
+// ── R0.5 common virtualization ABI (Phase 14) ──────────────────────────
+
+/// Create a `Vm` from a broker-granted virtualization-authority
+/// `VirtioDevice` capability.  On success, returns the selected backend
+/// (`VM_BACKEND_VMX`/`VM_BACKEND_SVM`) and installs the `Vm` cap at
+/// `dest_slot` of the root CNode.
+#[inline(always)]
+pub fn vm_create(authority_cptr: u64, dest_slot: u64, backend_hint: u64) -> Result<u64, u64> {
+    let ret = unsafe { syscall(SYS_VM_CREATE, authority_cptr, 0, dest_slot, backend_hint, 0) };
+    if ret >= SYS_ERR_VM_UNSUPPORTED {
+        Err(ret)
+    } else {
+        Ok(ret)
+    }
+}
+
+/// Create a `Vcpu` from a `Vm` capability (must hold `WRITE`).
+/// Installs the `Vcpu` cap at `dest_slot` of the root CNode.
+#[inline(always)]
+pub fn vcpu_create(vm_cptr: u64, dest_slot: u64) -> Result<u64, u64> {
+    let ret = unsafe { syscall(SYS_VCPU_CREATE, vm_cptr, 0, dest_slot, 0, 0) };
+    if ret == u64::MAX {
+        Err(ret)
+    } else {
+        Ok(ret)
+    }
+}
+
+/// Run a `Vcpu` until the next `VmExit`.  On success, returns the exit
+/// kind in `exit_out` and the raw register-delivered payload in
+/// `payload0`/`payload1`.
+#[inline(always)]
+pub fn vcpu_run(
+    vcpu_cptr: u64,
+    exit_out: &mut u64,
+    payload0: &mut u64,
+    payload1: &mut u64,
+) -> Result<(), u64> {
+    let mut ret: u64;
+    let mut rdx: u64 = 0;
+    let mut r8: u64 = 0;
+    let mut r9: u64 = 0;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_VCPU_RUN => ret,
+            in("rdi") vcpu_cptr,
+            lateout("rdx") rdx,
+            lateout("r8") r8,
+            lateout("r9") r9,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags),
+        );
+    }
+    *exit_out = rdx;
+    *payload0 = r8;
+    *payload1 = r9;
+    if ret == 0 {
+        Ok(())
+    } else {
+        Err(ret)
+    }
+}
+
+/// Cooperatively pause a `Vcpu`.  The pause is consumed at the next
+/// `vcpu_run` entry.
+#[inline(always)]
+pub fn vcpu_pause(vcpu_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_VCPU_PAUSE, vcpu_cptr, 0, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Map a 4 KiB backing `Frame` into a `GuestMemory` at `gpa`.
+/// `perms` is a bitmask of `GMAP_PERM_*`.
+#[inline(always)]
+pub fn gmem_map(gmem_cptr: u64, frame_cptr: u64, gpa: u64, perms: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_GMEM_MAP, gmem_cptr, frame_cptr, gpa, perms, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Unmap a 4 KiB guest-physical page from a `GuestMemory`.
+#[inline(always)]
+pub fn gmem_unmap(gmem_cptr: u64, gpa: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_GMEM_UNMAP, gmem_cptr, gpa, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Inject a pending interrupt vector into a `Vm`.
+#[inline(always)]
+pub fn vm_inject_interrupt(vm_cptr: u64, vector: u8) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_VM_INJECT_INTERRUPT, vm_cptr, vector as u64, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Set an MSR intercept on a `Vm`.  `flags` are `MSR_INTERCEPT_*`.
+#[inline(always)]
+pub fn vm_set_msr_intercept(vm_cptr: u64, msr: u32, flags: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_VM_SET_MSR_INTERCEPT, vm_cptr, msr as u64, flags, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Set an I/O intercept on a `Vm`.  `flags` are `IO_INTERCEPT_*`.
+#[inline(always)]
+pub fn vm_set_io_intercept(vm_cptr: u64, port: u16, flags: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_VM_SET_IO_INTERCEPT, vm_cptr, port as u64, flags, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Derive the one-per-`Vm` `GuestMemory` capability and install it at
+/// `dest_slot` of the root CNode.
+#[inline(always)]
+pub fn vm_derive_gmem(vm_cptr: u64, dest_slot: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_VM_DERIVE_GMEM, vm_cptr, 0, dest_slot, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Retype a 4 KiB frame from an `Untyped` cap.
+#[inline(always)]
+pub fn retype(
+    untyped_cptr: u64,
+    dest_slot: u64,
+    obj_type: u64,
+    size_bits: u64,
+    count: u64,
+) -> u64 {
+    unsafe { syscall(SYS_RETYPE, untyped_cptr, dest_slot, obj_type, size_bits, count) }
+}
+
+/// Exit the current process.  This syscall does not return on success.
+#[inline(always)]
+pub fn process_exit() -> ! {
+    unsafe {
+        syscall(SYS_PROCESS_EXIT, 0, 0, 0, 0, 0);
+    }
+    // If the kernel unexpectedly returns, hang rather than running off
+    // the end of a diverging function.
+    loop {
+        unsafe { core::arch::asm!("hlt", options(nomem, nostack)) };
+    }
+}

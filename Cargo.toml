@@ -6,6 +6,7 @@ members = [
     "bootloader", "init", "read_elf", "libveridian", "registry", "llm_agent", "vision_agent",
     "vfs_server",
     "roottask", "provider_svc", "roottask_exit", "ipc_timeout", "ipc_copyout",
+    "vmm_smoke",
     "crates/microtensor-kv-cache",
     "crates/microtensor-core",
     "crates/virtio-blk-driver",

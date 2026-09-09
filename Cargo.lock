@@ -459,3 +459,10 @@ version = "0.1.0"
 dependencies = [
  "libveridian",
 ]
+
+[[package]]
+name = "vmm_smoke"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+]

@@ -1,0 +1,53 @@
+Phase 14.6 / D1 — Phase-14 closure
+Runner: Devin CLI, Windows host, nightly-2026-09-02
+Date: 2026-09-09
+
+Closure gate set:
+
+1. r01a-host-invariants full suite (neutral CWD C:\Users\leo1l)
+   Command: $env:RUST_MIN_STACK='16777216'; cargo test --manifest-path
+       'C:\Users\leo1l\.gemini\antigravity\scratch\veridian-os\kernel\tests\r01a-host\Cargo.toml'
+       -- --test-threads=1
+   Result: 980 passed; 0 failed; 19 ignored; 19 doctests passed.
+
+2. cargo check -p veridian-kernel
+   Result: finished with warnings only (no errors).
+
+3. cargo check -p veridian-kernel --features hypervisor-common
+   Result: finished with warnings only (no errors).
+
+4. cargo check -p veridian-kernel --features hypervisor-vmx
+   Result: finished with warnings only (no errors).
+
+5. cargo check -p veridian-kernel --features hypervisor-svm
+   Result: finished with warnings only (no errors).
+
+6. cargo check -p veridian-shared
+   Result: finished, clean.
+
+7. cargo check -p libveridian
+   Result: finished, clean.
+
+8. cargo check -p vmm_smoke
+   Result: finished, clean.
+
+Documentation and evidence refresh:
+
+- PLAN-PHASE14.md updated: 14.4/A4, 14.5/B1, 14.6/D1 marked DONE with
+  sidecar references.
+- sidecars added for A4, B1, and D1 under
+  kernel/logs/solo-integration/.
+- libveridian/src/syscalls.rs: R0.5 userland syscall wrappers.
+- vmm_smoke/src/main.rs: minimal Ring-3 VMM consumer skeleton.
+- Cargo.toml: vmm_smoke added to the workspace.
+
+Host-gated functionality recorded:
+
+- Real VMX/SVM `vmlaunch`/`vmrun` execution in `SYS_VCPU_RUN` remains
+  host-gated; the kernel returns `SYS_ERR_VM_UNSUPPORTED` on the real
+  backend paths in this phase.
+- ModelOnly is a host-test (r01a-host-invariants) backend and is not
+  reachable from ring-3 user components.
+- The vmm_smoke consumer distinguishes `VM_BACKEND_VMX`/`VM_BACKEND_SVM`
+  success from typed `SYS_ERR_VM_*` failures and never substitutes
+  sandbox-only evidence for host-gated real virtualization.
