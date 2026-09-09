@@ -384,3 +384,261 @@ for device assignment and fault containment is missing.
 - No real IOMMU / passthrough evidence was collected in this phase.
 - QEMU/TCG remains the only supported execution context; bare-metal / KVM
   passthrough is host-gated.
+
+---
+
+## 5. Design questions (A2)
+
+These questions are deliberately **unresolved**. Each records the evidence that
+motivates it, the invariants that constrain the answer, and the options on the
+table. The Phase-16 design document must resolve them, or name which ones are
+explicitly deferred.
+
+### DQ-1 — DMA capability mediation
+
+> What object model represents DMA-able buffers and device-assignment grants,
+> and how does it relate to `Frame` caps and the R0.5 Vm-family? Does a
+> `DmaDomain` use the existing CSpace/CDT lifecycle or require a distinct
+> teardown rank?
+
+**Evidence**
+
+- `kernel/src/cap/capability.rs:147-156` defines `CapType::VirtioDevice = 13`
+  (device-family / virtualization-authority grant) but no `DmaDomain` cap.
+- `kernel/src/vm.rs:20-23` states `DmaDomain`/`Device` typestate objects are
+  broker-internal and never capabilities.
+- `kernel/src/platform/broker/authority.rs:330-335` `DmaDomainAuthority` and
+  `:427` `authorize` bind a memory domain, a domain/attachment token, and
+  approved IOVA ranges.
+- `kernel/src/virtio/handoff.rs:42-65` `VirtioDeviceEntry` carries a
+  `DmaDomainAuthority`; `handoff.rs:129-143` `register_device` and `:147-162`
+  `authorize_range` are broker-mediated.
+- `kernel/src/iommu/mod.rs:819-832` exposes `map_domain_iova` and
+  `unmap_domain_iova` as internal wrappers, not as syscall surfaces.
+- R0.5 `Vm`/`Vcpu`/`GuestMemory` use `READ|WRITE|GRANT|REVOKE` on typed caps,
+  with §9.8 delegation-scoped ordering (`shared/src/r05_vm_policy.rs`).
+
+**Invariants / constraints**
+
+- No new rights bits or syscalls may be invented without a R0.6 ratification.
+- A DMA-able buffer must ultimately resolve to a host physical frame the
+  caller already owns (or a broker-pinned bounce window).
+- The device grant must not outlive its domain; revocation must be fail-closed.
+- The model must compose with the §9.8 rule that delegated children die with
+  the parent's subtree.
+
+**Options on the table**
+
+1. **Broker-only DMA authority** (current trajectory): keep `DmaDomain` as a
+   broker-internal object; user space holds only a `VirtioDevice` cap that
+   names a registered broker attachment. Map/unmap is broker policy, not a
+   user syscall. Simplest, but keeps DMA outside the CSpace revocation model.
+2. **New `DmaDomain` capability family** (requires architect verdict): create
+   `CapType::DmaDomain` (or reuse/extend `VirtioDevice`) as the grant; mint
+   `DmaDomain` caps from a virtualization or device authority; teardown is a
+   new §9 rank. Strongest lifecycle alignment, but adds a new cap type and
+   `destroy_cspace` plumbing.
+3. **`Frame`-backed DMA domain**: a `DmaDomain` is an object whose backing
+   store is a set of `Frame` caps; map/unmap are operations on the domain that
+   consume `WRITE` on the `Frame` and the domain. Keeps memory authority tied
+   to existing `Frame` caps, but needs a per-domain `Frame` delegation model.
+4. **`VirtioDevice` as the DMA cap**: reuse the existing `CapType::VirtioDevice`
+   for both device and virtualization authority (the Phase 14 pattern), and
+   make the IOMMU domain a *property* of that cap's registration. Avoids a new
+   cap type, but conflates device ownership and VM authority.
+
+### DQ-2 — Domain lifecycle inside §9
+
+> Which parts of the R0.5 §9 teardown protocol transfer to IOMMU domains, and
+> what replaces the vCPU "parked/entered" gate when in-flight DMA has no
+> directly latchable parked state?
+
+**Evidence**
+
+- `kernel/src/iommu/domain.rs:63-71` `DmaDomain` is in-memory only;
+  `kernel/src/iommu/mod.rs:162` `IommuManager` is a static `SMOKE_MANAGER`.
+- `kernel/src/cap/space.rs` and `kernel/src/syscall/mod.rs` implement R0.5 §9
+  teardown for `Vm`/`Vcpu`/`GuestMemory` (see `R0_5_COMMON_VIRTUALIZATION_ABI.md`
+  §9.3-§9.7).
+- `kernel/src/iommu/mod.rs:945-998` `revoke_domain_mappings` unmaps every
+  recorded range and proves leaf PTEs are not-present, but only under
+  `iommu-program`.
+- `kernel/src/virtio/handoff.rs:262-339` `revoke_device` already enforces an
+  ordering (unmap+flush, fault probe, teardown) for VirtIO; this is a
+  device-specific precedent.
+- `kernel/src/iommu/mod.rs:365-427` `flush_domain` gives a bounded completion
+  poll for IOTLB invalidation (AMD command buffer / Intel IOTLB), which could
+   be part of a "drain" gate.
+
+**Invariants / constraints**
+
+- §9.3 typed teardown rank: children before parents.
+- §9.4 in-flight activity must be drained before an object is freed.
+- §9.6 hardware teardown (IOTLB flush, device detachment) before memory
+  reclamation.
+- §9.7 failure is fail-closed and must not fabricate a successful lifecycle.
+- DMA has no `Entered` vCPU state; the equivalent is "device has in-flight
+  transactions" which is not directly latchable by the kernel.
+
+**Options on the table**
+
+1. **New §9 rank `DmaDomain` (child of `Vm`)**: place `DmaDomain` teardown
+   after vCPUs but before `GuestMemory` (or beside it), so a VM's IOMMU domain
+   is torn down while the VM is still alive. Requires the domain to be a
+   CSpace object.
+2. **Internal `Vm` lifecycle extension**: keep `DmaDomain` as a kernel-owned
+   part of the `Vm` object (or `VirtioDevice` registration); teardown is
+   ordered by the `Vm` destroy path. No new CSpace type, but adds a new
+   sub-object to `Vm` teardown.
+3. **Quiescence gate via IOTLB flush + device stop**: define "parked" for a
+   device as "the IOMMU has no cached translations for this domain and the
+   device has been stopped from issuing new requests" (e.g., bus-master
+   disable). `revoke_domain_mappings` already does the flush/proof half.
+4. **Never-free global `DmaDomain`** (current de-facto): leave `DmaDomain` in
+   `SMOKE_MANAGER`, leak on reset. Rejected as a design, but it is what the
+   code currently does.
+
+### DQ-3 — Fault/recovery contract
+
+> What should happen on an IOMMU page fault? Kill the domain, quarantine the
+> device, notify a Ring-3 owner, or another policy? What is the fail-closed
+> default?
+
+**Evidence**
+
+- `kernel/src/iommu/fault.rs:1-32` only logs Intel FSTS/FRCD and AMD event
+  status; no handler action.
+- `kernel/src/iommu/amd_vi.rs:350-353` `read_event_status` and
+  `kernel/src/iommu/intel_vtd.rs:513-519` `read_fault_regs` are read-only
+  snapshots.
+- `kernel/src/iommu/mod.rs:1000-1018` `nonzero_fault_snapshot` only returns a
+  snapshot when both `iommu-program` and `pci-program` are on.
+- `kernel/src/virtio/handoff.rs:329-336` treats a missing fault after unmap as
+  `HandoffError::OrderingViolation` and tears the device down.
+- `kernel/src/iommu/amd_vi.rs:216-232` a blocked DTE (TV=0) makes a device DMA
+  fault; the same mechanism can quarantine a device.
+
+**Invariants / constraints**
+
+- Fail-closed default: a fault must not allow the device to continue
+  uncontrolled DMA.
+- Fault storms (repeated invalid DMA) must not saturate the kernel or hide
+  earlier faults.
+- The VMM / driver owner must be able to observe and recover from the fault,
+  but must not gain authority from the fault path.
+- Quarantine must preserve registry state while preventing further DMA, per
+  R0.5 §9.6.
+
+**Options on the table**
+
+1. **Domain-kill + device quarantine (fail-closed)**: on any fault, mark the
+   domain `Quarantined`, overwrite the device's DTE/context to blocked, and
+   flush IOTLB. Notify the owner asynchronously only for diagnostics. This is
+   the safest default and matches the Phase-3 blocked-DTE model.
+2. **Domain-kill, device stays in current state**: kill the domain but leave
+   the device context pointing at the now-removed root (it will continue to
+   fault). Safer to quarantine; this option is weak.
+3. **Notify-and-continue with bounded fault budget**: allow a small number of
+   faults before quarantine, so the VMM can handle recoverable conditions.
+   Requires an explicit handler slot and a fault budget; adds complexity.
+4. **Synchronous fault delivered to a ring-3 handler**: the IOMMU fault
+   becomes a message to the domain owner, which must respond before the
+   device resumes. High correctness, high latency.
+
+### DQ-4 — Interrupt remapping boundary
+
+> What do the existing MSI/MSI-X and VirtIO paths assume, and what must be
+> specified before interrupt remapping or device assignment?
+
+**Evidence**
+
+- `kernel/src/iommu/intel_vtd.rs:108-189` `program_blocked_unit` sets
+  `GCMD.TE` but never sets `GCMD.IRE` or checks the `ECAP` interrupt-remapping
+  capability.
+- `kernel/src/iommu/amd_encoding.rs:201-204`
+  `encode_control_enable() = IommuEn | EvtLogEn | CmdBufEn`; `IntRemapEn` is
+  not modeled.
+- `kernel/src/virtio/transport.rs:342-353` writes queue IOVA to the device
+  BAR; it does not program MSI/MSI-X address/data, and it does not mention
+  IOMMU interrupt translation.
+- `kernel/src/platform/adapters/pci_msi.rs` and
+  `kernel/src/platform/adapters/acpi_pci_msi.rs` parse/build MSI/MSI-X
+  structure, but their module comment (`adapters/mod.rs:42-45`) explicitly
+  says "No MSI/MSI-X enable, Message Address/Data programming, ITS/IMSIC/x86
+  IR table programming".
+- `kernel/src/platform/interrupt.rs` and `kernel/src/platform/device_tree.rs`
+  resolve PCI interrupt sources, independent of the IOMMU.
+
+**Invariants / constraints**
+
+- If the IOMMU translates DMA but not interrupts, an assigned device can
+  generate MSI/MSI-X with arbitrary bus addresses, bypassing the IOMMU for
+  interrupt delivery.
+- `VIRTIO_F_IOMMU_PLATFORM` requires the device to use translated addresses
+  for both DMA and (depending on the platform) interrupts.
+- AMD-Vi and Intel VT-d require separate enable bits for interrupt remapping;
+   enabling one without the other leaves a bypass.
+
+**Options on the table**
+
+1. **Default-deny: require interrupt remapping before assignment**: a device
+   cannot be assigned to a guest domain until the IOMMU's IR is enabled and
+   the device is in the interrupt-remapping table.
+2. **Untranslated MSI with DMA translation only** (current de-facto): keep the
+   existing MSI path and only translate DMA. Simplest for the current virtio
+   boot path, but creates a known bypass that must be documented as
+   host-gated.
+3. **Guest-virtualized interrupts**: instead of IOMMU IR, deliver device
+   interrupts to a host interrupt handler that injects a virtual interrupt
+   into the guest. No IOMMU IR needed, but adds a host-side switch.
+4. **IR-first passthrough**: enable and program IOMMU interrupt remapping as
+   part of `program_blocked_unit`, before any device is assigned.
+
+### DQ-5 — Track-A prerequisites
+
+> Which device enumeration, BDF identity, ACS/isolation-group, and platform
+> ownership facts are required before assignment, and which are already
+> provided by `kernel/src/platform/`?
+
+**Evidence**
+
+- `kernel/src/acpi/ivrs.rs:69` and `kernel/src/acpi/dmar.rs:63` parse
+  firmware IOMMU scopes.
+- `kernel/src/platform/iommu_wiring.rs:93-104`
+  `materialize_iommu_units` reduces firmware units into the platform
+  `DeviceTree`; `:121-128` `resolve_protection` fails closed on no coverage.
+- `kernel/src/platform/device_tree.rs:382-395` `resolve_device_iommu` returns
+  the unique owning IOMMU unit for a `DeviceId`.
+- `kernel/src/platform/adapters/pci_enumeration.rs:314-315` records
+  `acs_capabilities`, `ari_capabilities`, `ats_capabilities`, etc., but does
+   not enable or interpret them.
+- `kernel/src/platform/adapters/pci_extended_capabilities.rs:109-110`
+  snapshots the ACS capability, and `:19` declares `PCI_EXT_CAP_ID_ACS`.
+- `kernel/src/platform/broker/broker.rs:1-?` defines `DeviceBroker` with
+  lifecycle states, but the host build reports it as never constructed
+  (unwired in the boot path).
+- `kernel/src/iommu/mod.rs:493-498` `program_blocked_domains` sets every
+  detected PCI device and GPU candidate to a blocked domain at boot.
+
+**Invariants / constraints**
+
+- A device must be covered by exactly one IOMMU unit before assignment
+  (`resolve_protection::Covered`).
+- Peer-to-peer traffic, downstream ports, and SR-IOV/ARI/ATS/ACS/PRI/PASID
+  capabilities affect whether a BDF is safe to assign in isolation.
+- Ownership transfer must be broker-mediated; a user process cannot take a
+  device it was not granted.
+
+**Options on the table**
+
+1. **Firmware-only scope check** (current de-facto): rely on DMAR/IVRS to say
+   a device is covered; reject if not. Does not validate ACS or peer groups.
+2. **ACS + peer-group filter**: before assignment, walk the device's
+   `acs_capabilities` and the bridge/peer topology; reject devices that can
+   still bypass the IOMMU via peer-to-peer or downsteam forwarding.
+3. **Broker lifecycle enforcement**: fully wire the existing
+   `platform/broker/broker.rs` `DeviceBroker` (provision → bind → active →
+   revoke) and have `IommuManager` consult it before `attach_device`.
+4. **Hybrid: platform truth + broker authority**: `DeviceTree` / IOMMU wiring
+   provides the *can-be-assigned* predicate; the broker `DmaDomainAuthority`
+   provides the *may-be-assigned* predicate. Both must be true.

@@ -1,0 +1,37 @@
+timestamp=2026-09-09T02:00:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=15.2 A2 - R0.6 design-question extraction (DQ-1..5)
+backend=Hoplite-sandbox-TCG (no hardware IOMMU available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+A2 scope landed (PLAN-PHASE15 15.2 / A2):
+
+  Appended section "5. Design questions (A2)" to
+  docs/ring0/R0_6_AMDV_I_AUDIT.md.  For each of the five required questions:
+    - DQ-1 — DMA capability mediation (object model for DMA-able buffers and
+      device-assignment grants; relation to Frame caps and R0.5 Vm-family).
+    - DQ-2 — Domain lifecycle inside R0.5 §9 (typed rank, park-gate analogue
+      for in-flight DMA, delegation-scoped ordering).
+    - DQ-3 — Fault/recovery contract (kill/quarantine/notify; fail-closed
+      default).
+    - DQ-4 — Interrupt remapping boundary (MSI/MSI-X assumptions, IR enable
+      gates).
+    - DQ-5 — Track-A prerequisites (BDF, ACS, isolation groups, platform
+      ownership facts already provided).
+
+  Each question contains:
+    - concrete audit evidence (file:line),
+    - invariants/constraints (feature-gated, no new syscalls/caps/rights,
+      fail-closed, R0.5 §9 composition),
+    - a short list of viable options with no preselected answer.
+
+  No code, no feature enablement, no R0.5 changes.  PLAN-PHASE15.md ledger
+  updated.
+
+Verification:
+
+  $ cargo check -p veridian-kernel --features iommu
+  $ cargo check -p veridian-kernel --features iommu-program
+
+  Both commands already passed for 15.1; no new source code was added, so the
+  compile state is unchanged.  No runtime behavior changed.
