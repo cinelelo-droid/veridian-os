@@ -90,6 +90,9 @@ pub struct FrameObject {
     size_bits: u8,
     owner_cspace_root: u64,
     mappings: [Option<FrameMapping>; MAX_MAPPINGS],
+    /// R0.6 (Phase 18): number of live DmaDomain mappings referencing
+    /// this frame. The frame is not reclaimed while this is non-zero.
+    dma_ref_count: u32,
 }
 
 impl FrameObject {
@@ -107,6 +110,10 @@ impl FrameObject {
 
     pub(crate) fn mappings(&self) -> &[Option<FrameMapping>; MAX_MAPPINGS] {
         &self.mappings
+    }
+
+    pub(crate) fn dma_ref_count(&self) -> u32 {
+        self.dma_ref_count
     }
 
     pub(crate) fn add_mapping(
@@ -842,6 +849,7 @@ impl CapabilitySpace {
                     size_bits: object_size_bits,
                     owner_cspace_root: root_cnode_id,
                     mappings: [None; MAX_MAPPINGS],
+                    dma_ref_count: 0,
                 })?;
                 Capability::new(CapType::Frame, CapRights::ALL, frame_id)
             }
@@ -851,6 +859,7 @@ impl CapabilitySpace {
                     size_bits: object_size_bits,
                     owner_cspace_root: root_cnode_id,
                     mappings: [None; MAX_MAPPINGS],
+                    dma_ref_count: 0,
                 })?;
                 Capability::new(CapType::IoMem, CapRights::ALL, frame_id)
             }
@@ -1208,6 +1217,166 @@ impl CapabilitySpace {
         self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, domain_cap)
             .map_err(DmaDomainError::CapSpace)?;
         Ok(domain_id)
+    }
+
+    /// Resolve and revalidate a `DmaDomain` cap for an operation that
+    /// requires `right`.
+    fn lookup_dma_domain_cap(
+        &self,
+        root_cnode_id: u64,
+        domain_cptr: u64,
+        right: CapRights,
+    ) -> Result<Capability, DmaDomainError> {
+        let cap = self
+            .lookup_slot_cap(root_cnode_id, domain_cptr)
+            .ok_or(DmaDomainError::CapSpace("no DmaDomain cap at cptr"))?;
+        if cap.cap_type != CapType::DmaDomain {
+            return Err(DmaDomainError::CapSpace("cap is not a DmaDomain"));
+        }
+        if !cap.has_right(right) {
+            return Err(DmaDomainError::NoAuthority);
+        }
+        if cap.cdt_node == CDT_NODE_NONE || !CDT.lock().is_valid(cap.cdt_node) {
+            return Err(DmaDomainError::CdtInvalid);
+        }
+        Ok(cap)
+    }
+
+    /// Resolve and revalidate a `Frame` cap for a mapping operation.
+    fn lookup_dma_frame_cap(
+        &self,
+        root_cnode_id: u64,
+        frame_cptr: u64,
+    ) -> Result<Capability, DmaDomainError> {
+        let cap = self
+            .lookup_slot_cap(root_cnode_id, frame_cptr)
+            .ok_or(DmaDomainError::CapSpace("no Frame cap at cptr"))?;
+        if cap.cap_type != CapType::Frame {
+            return Err(DmaDomainError::CapSpace("cap is not a Frame"));
+        }
+        if cap.cdt_node == CDT_NODE_NONE || !CDT.lock().is_valid(cap.cdt_node) {
+            return Err(DmaDomainError::CdtInvalid);
+        }
+        Ok(cap)
+    }
+
+    /// R0.6 §2.5: `SYS_DMA_MAP`. Insert an IOVA → Frame mapping into a
+    /// `DmaDomain`. The domain cap must have `WRITE`; the Frame cap must
+    /// carry exactly the rights implied by the requested device perms.
+    /// `GRANT` alone is never sufficient (A16-D-5).
+    pub(crate) fn dma_domain_map(
+        &mut self,
+        root_cnode_id: u64,
+        domain_cptr: u64,
+        frame_cptr: u64,
+        iova: u64,
+        len: u64,
+        perms: u8,
+    ) -> Result<(), DmaDomainError> {
+        const PAGE_SIZE: u64 = 4096;
+        const PAGE_MASK: u64 = PAGE_SIZE - 1;
+        const KNOWN_PERMS: u8 = crate::dma_domain::DMA_PERM_READ | crate::dma_domain::DMA_PERM_WRITE;
+
+        let domain_cap = self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
+        let frame_cap = self.lookup_dma_frame_cap(root_cnode_id, frame_cptr)?;
+
+        // Permission validity and right amplification prevention.
+        if perms == 0 || (perms & !KNOWN_PERMS) != 0 {
+            return Err(DmaDomainError::InvalidArgument("unknown DMA permission bits"));
+        }
+        if (perms & crate::dma_domain::DMA_PERM_READ) != 0 && !frame_cap.has_right(CapRights::READ)
+        {
+            return Err(DmaDomainError::NoAuthority);
+        }
+        if (perms & crate::dma_domain::DMA_PERM_WRITE) != 0
+            && !frame_cap.has_right(CapRights::WRITE)
+        {
+            return Err(DmaDomainError::NoAuthority);
+        }
+
+        // IOVA alignment, overflow, and frame-bounds checks.
+        if len == 0 || iova & PAGE_MASK != 0 || len & PAGE_MASK != 0 {
+            return Err(DmaDomainError::InvalidArgument("iova/len not page-aligned or zero"));
+        }
+        let end = iova.checked_add(len).ok_or(DmaDomainError::InvalidArgument("iova overflow"))?;
+        let _ = end;
+
+        let frame = self
+            .frame_object(frame_cap.object_ref)
+            .ok_or(DmaDomainError::CapSpace("Frame object missing"))?;
+        let frame_len = 1u64 << frame.size_bits();
+        if len > frame_len {
+            return Err(DmaDomainError::InvalidArgument("mapping exceeds Frame size"));
+        }
+
+        let domain_id = domain_cap.object_ref;
+        let domain = self
+            .dma_domain_object_mut(domain_id)
+            .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
+
+        // Reject overlapping IOVA ranges.
+        for mapping in domain.mappings.iter() {
+            let m_end = mapping.iova + mapping.len; // no overflow: both aligned
+            if iova < m_end && mapping.iova < end {
+                return Err(DmaDomainError::InvalidArgument("IOVA overlap"));
+            }
+        }
+
+        if domain.mappings.is_full() {
+            return Err(DmaDomainError::RegistryFull("DmaDomain mapping table"));
+        }
+
+        let mapping = crate::dma_domain::DmaMapping {
+            iova,
+            frame_ref: frame_cap.object_ref,
+            len,
+            perms,
+        };
+        domain
+            .mappings
+            .push(mapping)
+            .map_err(|_| DmaDomainError::RegistryFull("DmaDomain mapping table"))?;
+        if domain.lifecycle == crate::dma_domain::DmaDomainLifecycle::Created {
+            domain.lifecycle = crate::dma_domain::DmaDomainLifecycle::Active;
+        }
+
+        // Retain the frame: increment the DMA reference count.
+        let frame = self
+            .frame_object_mut(frame_cap.object_ref)
+            .ok_or(DmaDomainError::CapSpace("Frame object missing"))?;
+        frame.dma_ref_count = frame.dma_ref_count.checked_add(1).unwrap_or(u32::MAX);
+
+        Ok(())
+    }
+
+    /// R0.6 §2.5: `SYS_DMA_UNMAP`. Remove an exact IOVA → Frame mapping.
+    /// The domain cap must have `WRITE`.
+    pub(crate) fn dma_domain_unmap(
+        &mut self,
+        root_cnode_id: u64,
+        domain_cptr: u64,
+        iova: u64,
+        len: u64,
+    ) -> Result<(), DmaDomainError> {
+        let domain_cap = self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
+        let domain_id = domain_cap.object_ref;
+        let domain = self
+            .dma_domain_object_mut(domain_id)
+            .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
+
+        let idx = domain
+            .mappings
+            .iter()
+            .position(|m| m.iova == iova && m.len == len)
+            .ok_or(DmaDomainError::InvalidArgument("no exact mapping"))?;
+        let mapping = domain.mappings.remove(idx);
+
+        let frame = self
+            .frame_object_mut(mapping.frame_ref)
+            .ok_or(DmaDomainError::CapSpace("Frame object missing"))?;
+        frame.dma_ref_count = frame.dma_ref_count.saturating_sub(1);
+
+        Ok(())
     }
 
     /// `SYS_VCPU_CREATE` — §2.1 `Vcpu::create` requiring `WRITE` on the
@@ -1896,6 +2065,7 @@ impl CapabilitySpace {
             size_bits: crate::syscall::FRAME_OBJECT_SIZE_BITS_4K,
             owner_cspace_root: 0,
             mappings: [None; MAX_MAPPINGS],
+            dma_ref_count: 0,
         };
         let id = self.alloc_frame(frame)?;
         self.insert_cap_slot(
@@ -2390,6 +2560,19 @@ impl CapabilitySpace {
                 }
                 CapType::Frame => {
                     if space.object_referenced(cap_type, obj_id) {
+                        continue;
+                    }
+                    // R0.6 (Phase 18): a Frame mapped into a DmaDomain is
+                    // retained until the last mapping is unmapped. The
+                    // DmaDomain object itself may still exist even after its
+                    // CSpace caps are revoked, so the ref count is the
+                    // authoritative gate.
+                    let has_dma_ref = space
+                        .frames
+                        .get((obj_id - 1) as usize)
+                        .and_then(|f| f.as_ref())
+                        .map_or(false, |frame| frame.dma_ref_count > 0);
+                    if has_dma_ref {
                         continue;
                     }
                     // Copy the frame extent out before clearing the slot.

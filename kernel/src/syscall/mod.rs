@@ -4446,9 +4446,49 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        crate::syscall::abi::SYS_DMA_MAP => {
+            // R0.6 §2.5: RDI = domain_cptr, RSI = frame_cptr, RDX = iova,
+            // R10 = len, R8 = perms.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let perms = match u8::try_from(frame.r8) {
+                Ok(p) => p,
+                Err(_) => return crate::syscall::abi::SYS_ERR_DMA_INVALID,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.dma_domain_map(
+                caller_root,
+                frame.rdi,
+                frame.rsi,
+                frame.rdx,
+                frame.r10,
+                perms,
+            ) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[DMA] SYS_DMA_MAP: {}", err.as_str());
+                    err.as_return_code()
+                }
+            }
+        }
+        crate::syscall::abi::SYS_DMA_UNMAP => {
+            // R0.6 §2.5: RDI = domain_cptr, RSI = iova, RDX = len.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.dma_domain_unmap(caller_root, frame.rdi, frame.rsi, frame.rdx) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[DMA] SYS_DMA_UNMAP: {}", err.as_str());
+                    err.as_return_code()
+                }
+            }
+        }
         crate::syscall::abi::SYS_DMA_DOMAIN_QUIESCE
-        | crate::syscall::abi::SYS_DMA_MAP
-        | crate::syscall::abi::SYS_DMA_UNMAP
         | crate::syscall::abi::SYS_DMA_ATTACH_DEVICE
         | crate::syscall::abi::SYS_DMA_DETACH_DEVICE
         | crate::syscall::abi::SYS_DMA_DOMAIN_GETFAULT

@@ -5582,6 +5582,10 @@ pub mod r05_vm_a4;
 // rights mask, creation authority, and object lifecycle.
 pub mod r06_iommu_a1;
 
+// Phase 18 / R0.6 A2: host tests for SYS_DMA_MAP / SYS_DMA_UNMAP,
+// permission amplification prevention, and Frame retention.
+pub mod r06_iommu_a2;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
