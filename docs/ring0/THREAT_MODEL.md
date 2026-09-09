@@ -22,10 +22,62 @@ Adversários potenciais: processo/driver/VMM Ring 3, Linux guest e aplicações 
 | Ring 3 → syscall | CPtr/usercopy | `kernel/src/syscall/mod.rs:24-3052` | auditoria adversarial |
 | Processo → IPC | endpoint/capability | `ipc/endpoint.rs:248-302` | timeouts e PI |
 | Capability → object | CSpace/CDT | `cap/space.rs:758-885` | destruction/lifecycle |
-| Driver → MMIO/DMA | sem cap DMA | `iommu/mod.rs:251-289` | ownership/map-unmap |
+| Driver → MMIO/DMA | sem cap DMA | `iommu/mod.rs:251-289` | veja R0.6 DMA attack-surface abaixo e `R0_6_AMDV_I_AUDIT.md` F-15-x |
 | Guest → VM-exit | handlers VMX/SVM | `vmx.rs:2881`, `svm.rs:2649` | ABI Ring 3 |
 | Firmware → ACPI | checksum/parse | `acpi/mod.rs:45-140` | MADT/FADT/HPET |
 | AP → estado partilhado | atomics/mutex/IPI | `smp.rs:250-347` | topologia/stress |
+
+## Superfície de ataque DMA (R0.6 audit — Phase 15)
+
+> **Fonte:** audit `docs/ring0/R0_6_AMDV_I_AUDIT.md` (F-15-x).  Esta fase é
+> *apenas documental*; não ativou `iommu-program`, não programou tradução, e
+> não alterou o comportamento de runtime.
+
+### Agentes de ameaça
+
+- **Device malicioso ou buggy:** um endpoint PCI (real ou emulado) com acesso
+  mestre ao bus pode emitir DMA fora da janela autorizada, escavar
+  page-tables do IOMMU, ou fazer overflow do command-/event-buffer.  O modelo
+  atual depende de uma DTE de *fault*; sem handler, o fault é só um log
+  (`kernel/src/iommu/fault.rs:1-32`).
+- **Driver Ring-3 comprometido:** um VMM ou driver que segure um
+  `CapType::VirtioDevice` pode pedir `map`/`unmap` em IOVAs que não mapeiam
+  para `Frame`s que detém.  O broker `DmaDomainAuthority` já faz o gate por
+  range, mas ainda não existe um `DmaDomain` cap nem syscalls públicos.
+- **Firmware/ACPI malformado:** tabelas DMAR/IVRS podem omitir scopes ou
+  inventar unidades; `platform/iommu_wiring.rs:121-128` falha fechado
+  (`DeviceProtection::Blocked`), mas unidades adicionais descartadas pela
+  redução `materialize_iommu_units` podem deixar dispositivos sem cobertura.
+
+### Vetores e estouros
+
+1. **DMA fora de domínio.**  Sem a programação por-dispositivo da DTE
+   (`kernel/src/iommu/mod.rs:879-887` devolve `Ok(())` para AMD), um
+   dispositivo atribuído a um domínio de convidado pode continuar a apontar
+   para a tabela de bloqueio global, ou — pior — a DTE antiga pode continuar
+   válida durante uma re-atribuição (`F-15-2`, `F-15-3`).
+2. **IOMMU fault storm.**  Um dispositivo em loop com IOVA inválida gera
+   eventos/faults repetidos.  Sem drenagem nem budget, o log/console pode
+   saturar e mascarar um fault inicial.  O path atual não acelera, não para
+   o dispositivo, e não notifica o dono (`F-15-8`, `F-15-11`).
+3. **Confusão entre remapeamento de DMA e de interrupções.**  A backend
+   `program_blocked_unit` ativa a tradução de DMA (`IommuEn` / `GCMD.TE`), mas
+   não ativa o interrupt remapping (`IntRemapEn` / `GCMD.IRE`) e não o verifica
+   em `ECAP` (`F-15-9`).  MSI/MSI-X pode então circular com endereços de bus
+   não traduzidos, contornando o IOMMU para entrega de interrupções.
+4. **Risco de quarentena e propriedade.**  `assign_device` sobrescreve o
+   registo de atribuição em memória, mas não limpa o contexto/root/DTE
+   anterior (`F-15-3`).  Não existe estado `Quarantined` nem rotina de
+   `reset`/`recover` do dispositivo (`F-15-10`, `F-15-11`).
+
+### Fronteiras de confiança afetadas
+
+| Fronteira | Mecanismo atual | Lacuna |
+|---|---|---|
+| Dispositivo → IOMMU | DTE bloqueada na boot (AMD/Intel) | Sem DTE por dispositivo para domínios convidado; ver F-15-2. |
+| Device → DMA | `DmaDomainAuthority` do broker | Sem cap `DmaDomain`; ver F-15-1, F-15-6. |
+| IOMMU → kernel | `fault.rs` log | Sem handler; ver F-15-8, F-15-11. |
+| IOMMU → interrupções | Sem IR modelado | Sem `IntRemapEn` / `GCMD.IRE`; ver F-15-9. |
 
 ## Propriedades pretendidas
 
