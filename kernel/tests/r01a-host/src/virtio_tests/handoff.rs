@@ -17,7 +17,7 @@ use crate::virtio::transport::{
     VIRTIO_PCI_VENDOR_ID,
 };
 
-fn create_mock_authority() -> DmaDomainAuthority<MAX_DEVICE_RANGES> {
+pub(crate) fn create_mock_authority() -> DmaDomainAuthority<MAX_DEVICE_RANGES> {
     let mem_id = MemoryDomainId::allocate().unwrap();
     let dom_id = DmaDomainId::new(1).unwrap();
     let dom_gen = crate::platform::broker::authority::DmaDomainGeneration::initial();
@@ -53,7 +53,7 @@ fn create_mock_authority() -> DmaDomainAuthority<MAX_DEVICE_RANGES> {
     auth
 }
 
-fn create_mock_device() -> VirtioPciDevice {
+pub(crate) fn create_mock_device() -> VirtioPciDevice {
     let bdf = Bdf {
         segment: 0,
         bus: 0,
@@ -96,7 +96,7 @@ fn mint_without_broker_authorization_rejected() {
 /// S6 (INV-SYM): a mock BAR reaches register_device ONLY as a
 /// broker-issued MMIOGrant — the tests exercise the real mediated path
 /// (manifest → provision → deliver_mmio), never a raw address.
-fn create_broker_mmio_grant() -> crate::platform::broker::MMIOGrant {
+pub(crate) fn create_broker_mmio_grant() -> crate::platform::broker::MMIOGrant {
     use crate::platform::attributes::DeviceCapabilities;
     use crate::platform::broker::{DeviceBroker, PlatformManifest};
     use crate::platform::device_tree::{DeviceId, DeviceType, PlatformDevice};

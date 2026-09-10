@@ -4526,9 +4526,35 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
-        crate::syscall::abi::SYS_DMA_ATTACH_DEVICE
-        | crate::syscall::abi::SYS_DMA_DETACH_DEVICE
-        | crate::syscall::abi::SYS_DMA_RESERVED_67
+        crate::syscall::abi::SYS_DMA_ATTACH_DEVICE => {
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.dma_domain_attach_device(caller_root, frame.rdi, frame.r8) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[DMA] SYS_DMA_ATTACH_DEVICE: {}", err.as_str());
+                    err.as_return_code()
+                }
+            }
+        }
+        crate::syscall::abi::SYS_DMA_DETACH_DEVICE => {
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_ref,
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.dma_domain_detach_device(caller_root, frame.rdi, frame.r8) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[DMA] SYS_DMA_DETACH_DEVICE: {}", err.as_str());
+                    err.as_return_code()
+                }
+            }
+        }
+        crate::syscall::abi::SYS_DMA_RESERVED_67
         | crate::syscall::abi::SYS_DMA_RESERVED_68
         | crate::syscall::abi::SYS_DMA_RESERVED_69 => {
             crate::serial_println!(

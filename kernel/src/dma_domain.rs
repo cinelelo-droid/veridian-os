@@ -12,6 +12,10 @@
 
 use heapless::Vec;
 
+use crate::platform::broker::authority::{
+    DmaDomainGeneration, DmaDomainId, DmaDomainToken, MemoryDomainId, MemoryDomainExhausted,
+};
+
 /// Registry capacity for `DmaDomain` objects (ADR-0001 index identity:
 /// `object_ref` is the 1-based index into the `CapabilitySpace` registry).
 pub const MAX_DMA_DOMAINS: usize = 16;
@@ -76,6 +80,16 @@ pub struct DmaDomainObject {
     /// successfully re-pointed to the blocked table and the domain-scoped
     /// IOTLB flush completed before quarantine was declared.
     pub containment_confirmed: bool,
+    /// A-18-1: broker-level memory-domain id used to construct the
+    /// `DmaDomainAuthority` for every attachment into this domain.
+    pub memory_domain: MemoryDomainId,
+    /// A-18-1: broker-level domain token minted at creation and verified
+    /// against the attachment token at attach time.
+    pub broker_token: DmaDomainToken,
+    /// A-18-1: IOMMU-side domain id; materialized only on the first
+    /// successful attach behind the `iommu` feature gate.  Stored as the
+    /// raw `iommu::domain::DmaDomainId.0` so the object is unconditional.
+    pub iommu_domain: Option<u16>,
     /// Recorded IOVA mappings (host-testable second-level table).
     pub mappings: Vec<DmaMapping, MAX_DMA_DOMAIN_MAPPINGS>,
     /// Attached device attachment ids (broker-issued).
@@ -92,23 +106,34 @@ pub struct DmaDomainObject {
 }
 
 impl DmaDomainObject {
-    pub fn new() -> Self {
-        Self {
+    /// Mint a fresh broker-level domain identity.  Fails only if the
+    /// process-local memory-domain allocator is exhausted (u64::MAX).
+    pub fn new() -> Result<Self, MemoryDomainExhausted> {
+        let memory_domain = MemoryDomainId::allocate()?;
+        let domain_id = DmaDomainId::new(memory_domain.get())
+            .expect("MemoryDomainId allocator starts at 1 and never wraps to 0");
+        let broker_token =
+            DmaDomainToken::new(domain_id, DmaDomainGeneration::initial());
+
+        Ok(Self {
             lifecycle: DmaDomainLifecycle::Created,
             containment_confirmed: false,
+            memory_domain,
+            broker_token,
+            iommu_domain: None,
             mappings: Vec::new(),
             attached_devices: Vec::new(),
             fault_log: Vec::new(),
             fault_count: 0,
             quarantine_budget: DEFAULT_FAULT_BUDGET,
             notification: None,
-        }
+        })
     }
-}
 
-impl Default for DmaDomainObject {
-    fn default() -> Self {
-        Self::new()
+    /// A-18-1: the broker-level domain token derived from `memory_domain`.
+    /// Stored explicitly so the token is immutable after creation.
+    pub const fn broker_token(&self) -> DmaDomainToken {
+        self.broker_token
     }
 }
 

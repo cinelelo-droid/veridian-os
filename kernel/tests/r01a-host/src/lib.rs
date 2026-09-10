@@ -5594,6 +5594,10 @@ pub mod r06_iommu_a3;
 // SYS_DMA_DOMAIN_GETFAULT, and owner notification.
 pub mod r06_iommu_a4;
 
+// Phase 18 / R0.6 B1: host tests for SYS_DMA_ATTACH_DEVICE / DETACH_DEVICE,
+// broker token binding, policy, and fail-closed IR precondition.
+pub mod r06_iommu_b1;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

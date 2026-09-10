@@ -22,6 +22,10 @@ pub struct DeviceBroker<'a> {
     generations: [u64; 512],
     issued_dma: [bool; 512],
     issued_irq: [bool; 512],
+    /// A-18-1: per-device DMA attachment token issuance.  Single-issuance
+    /// per provisioning cycle; cleared by `clear_dma_attachment` and by
+    /// `revoke_device`.
+    pub(super) attachment_issued: [bool; 512],
     /// S6 (INV-SYM): all MMIO grants issued by this broker, for global
     /// non-overlap enforcement across brokered devices.
     issued_mmio: [(Option<DeviceId>, u64, u64); MAX_ISSUED_MMIO],
@@ -39,6 +43,7 @@ impl<'a> DeviceBroker<'a> {
             generations: [0; 512],
             issued_dma: [false; 512],
             issued_irq: [false; 512],
+            attachment_issued: [false; 512],
             issued_mmio: [(None, 0, 0); MAX_ISSUED_MMIO],
             issued_mmio_count: 0,
         }
@@ -110,6 +115,8 @@ impl<'a> DeviceBroker<'a> {
             .ok_or(BrokerError::DeviceCapacityExceeded)?;
         self.generations[index] = generation;
         self.states[index] = DeviceLifecycle::Provisioned;
+        // A-18-1: a new provisioning cycle may issue a new attachment token.
+        self.attachment_issued[index] = false;
 
         // S6: DMA authority issuance goes through the single delivery path.
         let dma_authority = match self.deliver_dma_domain::<MAX_RANGES>(&id) {
@@ -175,6 +182,54 @@ impl<'a> DeviceBroker<'a> {
             .map_err(|_| BrokerError::DriverInstantiationFailed)?;
         self.issued_dma[index] = true;
         Ok(authority)
+    }
+
+    /// A-18-1: issue a device→domain attachment token bound to the *given*
+    /// `domain_token`.  Lifecycle-gated like `deliver_dma_domain`,
+    /// single-issuance per provisioning cycle (via `attachment_issued`),
+    /// generation-bound.  Returns the `DeviceAttachmentToken` whose `domain()`
+    /// is the caller-supplied token, so `DmaDomainAuthority::new` cannot fail
+    /// with `AuthorityDomainMismatch`.
+    pub fn issue_dma_attachment(
+        &mut self,
+        id: DeviceId,
+        domain_token: DmaDomainToken,
+    ) -> Result<DeviceAttachmentToken, BrokerError> {
+        let index = self.find_index(id)?;
+        let state = self.states[index];
+        if state != DeviceLifecycle::Provisioned
+            && state != DeviceLifecycle::Bound
+            && state != DeviceLifecycle::Active
+        {
+            return Err(BrokerError::InvalidStateTransition);
+        }
+        if self.attachment_issued[index] {
+            return Err(BrokerError::ResourceAlreadyDelivered);
+        }
+
+        let attachment_id =
+            DeviceAttachmentId::from_device_id(id).map_err(|_| BrokerError::DriverInstantiationFailed)?;
+        let attachment_gen = DeviceAttachmentGeneration::new(self.generations[index]).unwrap();
+        let device_identity =
+            DeviceIdentity::from_device_id(id).map_err(|_| BrokerError::DriverInstantiationFailed)?;
+        let attachment_token = DeviceAttachmentToken::new(
+            attachment_id,
+            attachment_gen,
+            domain_token,
+            device_identity,
+        );
+
+        self.attachment_issued[index] = true;
+        Ok(attachment_token)
+    }
+
+    /// A-18-1: clear the single-issuance attachment token for a device.
+    /// Called by `SYS_DMA_DETACH_DEVICE` after a successful detach (so the
+    /// §6.6 re-assignment rule can pass) and by `revoke_device`.
+    pub fn clear_dma_attachment(&mut self, id: DeviceId) -> Result<(), BrokerError> {
+        let index = self.find_index(id)?;
+        self.attachment_issued[index] = false;
+        Ok(())
     }
 
     /// S6 (INV-SYM) delivery surface — MMIO. The only path by which a
@@ -384,6 +439,7 @@ impl<'a> DeviceBroker<'a> {
         self.states[index] = DeviceLifecycle::Revoked;
         self.issued_dma[index] = false;
         self.issued_irq[index] = false;
+        self.attachment_issued[index] = false;
         let mut retained = 0;
         for read in 0..self.issued_mmio_count {
             if self.issued_mmio[read].0 != Some(session.id) {
