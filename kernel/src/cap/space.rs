@@ -14,6 +14,7 @@ use crate::mm::address::PhysAddr;
 
 use super::capability::{
     CDT_NODE_NONE, CapRights, CapType, Capability, GEN_NONE, ObjectHandle, TableId,
+    created_cap_rights,
 };
 use super::cdt::{CDT, CapDerivationTree, MAX_CDT_NODES};
 use super::cnode::CNode;
@@ -968,6 +969,7 @@ impl CapabilitySpace {
         &mut self,
         root_cnode_id: u64,
         source_untyped_id: u64,
+        source_rights: CapRights,
         dest_cptr: u64,
         object_type: CapType,
         object_size_bits: u8,
@@ -1045,23 +1047,28 @@ impl CapabilitySpace {
             generation: source_gen,
         };
 
+        // A-19-4 (§3.8): the first cap of a carved object never exceeds the
+        // authority of the source Untyped cap — READ/WRITE/GRANT intersect,
+        // REVOKE is always granted, EXECUTE comes from the family mask.
+        let created_rights = created_cap_rights(object_type, source_rights);
+
         let new_cap = match object_type {
             CapType::Endpoint => {
                 let handle = self.alloc_endpoint(IpcEndpoint::new())?;
                 self.endpoints[(handle.id - 1) as usize].parent = parent_ref;
-                Capability::for_object(CapType::Endpoint, CapRights::ALL, handle)
+                Capability::for_object(CapType::Endpoint, created_rights, handle)
             }
             CapType::Notification => {
                 let handle = self.alloc_notification(Notification::new())?;
                 self.notifications[(handle.id - 1) as usize].parent = parent_ref;
-                Capability::for_object(CapType::Notification, CapRights::ALL, handle)
+                Capability::for_object(CapType::Notification, created_rights, handle)
             }
             CapType::CNode => {
                 let cnode = CNode::new(object_size_bits, 0, 0)
                     .ok_or("failed to create CNode (slots pool full)")?;
                 let handle = self.alloc_cnode(cnode)?;
                 self.cnodes[(handle.id - 1) as usize].parent = parent_ref;
-                Capability::for_object(CapType::CNode, CapRights::ALL, handle)
+                Capability::for_object(CapType::CNode, created_rights, handle)
             }
             CapType::Tcb => {
                 let handle = self.alloc_tcb(TcbObject {
@@ -1071,7 +1078,7 @@ impl CapabilitySpace {
                     bound_thread_idx: None,
                 })?;
                 self.tcbs[(handle.id - 1) as usize].parent = parent_ref;
-                Capability::for_object(CapType::Tcb, CapRights::ALL, handle)
+                Capability::for_object(CapType::Tcb, created_rights, handle)
             }
             CapType::Frame => {
                 let handle = self.alloc_frame(FrameObject {
@@ -1083,7 +1090,7 @@ impl CapabilitySpace {
                     pmm_order: None,
                 })?;
                 self.frames[(handle.id - 1) as usize].parent = parent_ref;
-                Capability::for_object(CapType::Frame, CapRights::ALL, handle)
+                Capability::for_object(CapType::Frame, created_rights, handle)
             }
             CapType::IoMem => {
                 let handle = self.alloc_frame(FrameObject {
@@ -1095,7 +1102,7 @@ impl CapabilitySpace {
                     pmm_order: None,
                 })?;
                 self.frames[(handle.id - 1) as usize].parent = parent_ref;
-                Capability::for_object(CapType::IoMem, CapRights::ALL, handle)
+                Capability::for_object(CapType::IoMem, created_rights, handle)
             }
             _ => unreachable!("validated by validate_retype_request"),
         };
@@ -1371,7 +1378,13 @@ impl CapabilitySpace {
             let (cdt_node, cdt_gen) =
                 Self::derive_cdt_node(authority_cap.cdt_node, authority_cap.cdt_gen)
                     .map_err(VmmError::CapSpace)?;
-            let mut vm_cap = Capability::for_object(CapType::Vm, CapRights::VM_FAMILY, vm_handle);
+            // A-19-4 (§3.8): the first Vm cap never exceeds the authority
+            // grant's rights.
+            let mut vm_cap = Capability::for_object(
+                CapType::Vm,
+                created_cap_rights(CapType::Vm, authority_cap.rights),
+                vm_handle,
+            );
             vm_cap.cdt_node = cdt_node;
             vm_cap.cdt_gen = cdt_gen;
             self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, vm_cap)
@@ -1426,9 +1439,10 @@ impl CapabilitySpace {
 
     /// `SYS_DMA_DOMAIN_CREATE` — R0.6 §2.3: create a `DmaDomain` cap as a
     /// CDT child of a `VirtioDevice`-family grant or a `Vm` cap carrying
-    /// `WRITE`. The new cap has the legal `R|W|G|V` mask; `EXECUTE` is
-    /// rejected by the insert funnel. Creation is bounded by the
-    /// `DmaDomain` registry capacity (fail-closed `CapacityFull`).
+    /// `WRITE`. The new cap's rights are the authority's masked against
+    /// the `R|W|G|V` family (A-19-4); `EXECUTE` is rejected by the insert
+    /// funnel. Creation is bounded by the `DmaDomain` registry capacity
+    /// (fail-closed `CapacityFull`).
     pub(crate) fn dma_domain_create(
         &mut self,
         root_cnode_id: u64,
@@ -1447,9 +1461,12 @@ impl CapabilitySpace {
         let (cdt_node, cdt_gen) =
             Self::derive_cdt_node(authority_cap.cdt_node, authority_cap.cdt_gen)
                 .map_err(|_| DmaDomainError::CapSpace("failed to derive CDT node"))?;
+        // A-19-4 (§3.8, F-5): the first DmaDomain cap never exceeds the
+        // creation authority's rights — a WRITE-only grant produces a
+        // non-delegable domain.
         let mut domain_cap = Capability::for_object(
             CapType::DmaDomain,
-            CapRights::DMA_DOMAIN_FAMILY,
+            created_cap_rights(CapType::DmaDomain, authority_cap.rights),
             domain_handle,
         );
         domain_cap.cdt_node = cdt_node;
@@ -2175,7 +2192,13 @@ impl CapabilitySpace {
         })?;
         let vcpu_id = vcpu_handle.id;
 
-        let mut vcpu_cap = Capability::for_object(CapType::Vcpu, CapRights::VM_FAMILY, vcpu_handle);
+        // A-19-4 (§3.8): the first Vcpu cap never exceeds the Vm cap's
+        // rights.
+        let mut vcpu_cap = Capability::for_object(
+            CapType::Vcpu,
+            created_cap_rights(CapType::Vcpu, vm_cap.rights),
+            vcpu_handle,
+        );
         vcpu_cap.cdt_node = cdt_node;
         vcpu_cap.cdt_gen = cdt_gen;
         if let Err(err) = self
@@ -2232,9 +2255,11 @@ impl CapabilitySpace {
         let gmem_gen = Self::slot(&self.gmems, gmem_id)
             .map(|s| s.generation)
             .unwrap_or(GEN_NONE);
+        // A-19-4 (§3.8): the derived GuestMemory cap never exceeds the
+        // Vm cap's rights.
         let mut gmem_cap = Capability::for_object(
             CapType::GuestMemory,
-            CapRights::VM_FAMILY,
+            created_cap_rights(CapType::GuestMemory, vm_cap.rights),
             ObjectHandle {
                 id: gmem_id,
                 generation: gmem_gen,
@@ -3195,6 +3220,7 @@ pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
 pub fn retype_into_slot(
     root_cnode_id: u64,
     source_untyped_id: u64,
+    source_rights: CapRights,
     dest_cptr: u64,
     object_type: CapType,
     object_size_bits: u8,
@@ -3203,6 +3229,7 @@ pub fn retype_into_slot(
     CAP_SPACE.lock().retype_into_slot(
         root_cnode_id,
         source_untyped_id,
+        source_rights,
         dest_cptr,
         object_type,
         object_size_bits,
@@ -4320,19 +4347,19 @@ pub fn a2_cspace_destroy_self_test() {
 
     // The bootstrap untyped lives at ROOT_UNTYPED_SLOT; retype one 4K
     // frame from it into slot 2.
-    let ut_id = {
+    let (ut_id, ut_rights) = {
         let space = CAP_SPACE.lock();
         space
             .cnode(root_id)
             .and_then(|c| c.get(ROOT_UNTYPED_SLOT))
-            .map(|cap| cap.object_ref)
-            .unwrap_or(0)
+            .map(|cap| (cap.object_ref, cap.rights))
+            .unwrap_or((0, CapRights::NONE))
     };
     if ut_id == 0 {
         crate::serial_println!("[A2] cspace destroy: FAIL reason=no-untyped");
         return;
     }
-    if retype_into_slot(root_id, ut_id, 2, CapType::Frame, 12, 1).is_err() {
+    if retype_into_slot(root_id, ut_id, ut_rights, 2, CapType::Frame, 12, 1).is_err() {
         crate::serial_println!("[A2] cspace destroy: FAIL reason=retype");
         return;
     }

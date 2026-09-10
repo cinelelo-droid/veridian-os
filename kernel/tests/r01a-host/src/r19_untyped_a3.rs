@@ -108,6 +108,7 @@ mod tests {
             .retype_into_slot(
                 root,
                 ut_id,
+                CapRights::ALL,
                 dest_slot as u64,
                 CapType::Frame,
                 12,

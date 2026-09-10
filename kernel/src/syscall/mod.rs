@@ -636,6 +636,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             match crate::cap::space::retype_into_slot(
                 root.object_ref,
                 source.object_ref,
+                source.rights,
                 frame.rsi,
                 object_type,
                 frame.r10 as u8,
@@ -5059,6 +5060,7 @@ pub(crate) fn cspace_dispatch_self_test() {
     crate::cap::space::retype_into_slot(
         root_id,
         untyped.object_ref,
+        untyped.rights,
         SOURCE_CPTR,
         CapType::Endpoint,
         6,
@@ -5068,6 +5070,7 @@ pub(crate) fn cspace_dispatch_self_test() {
     crate::cap::space::retype_into_slot(
         root_id,
         untyped.object_ref,
+        untyped.rights,
         DEST_CNODE_CPTR,
         CapType::CNode,
         4,

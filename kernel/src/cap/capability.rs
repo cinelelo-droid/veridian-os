@@ -235,6 +235,21 @@ impl CapType {
         matches!(self, Self::DmaDomain)
     }
 
+    /// A-19-4 (§3.8): the legal-rights mask for the first capability of a
+    /// newly created object of this type. Vm-family and `DmaDomain` caps
+    /// are `R|W|G|V` (`EXECUTE` is never legal — the insert funnel
+    /// enforces it); every other retyped object gets the full mask.
+    #[inline]
+    pub const fn family_mask(self) -> CapRights {
+        if self.is_vm_family() {
+            CapRights::VM_FAMILY
+        } else if self.is_dma_domain() {
+            CapRights::DMA_DOMAIN_FAMILY
+        } else {
+            CapRights::ALL
+        }
+    }
+
     /// R-19-1 (§1.3): the registry table this `CapType` names, or `None`
     /// for non-registry types that pack a range/address/authority ref into
     /// `object_ref`.
@@ -254,6 +269,22 @@ impl CapType {
             _ => None,
         }
     }
+}
+
+/// A-19-4 (§3.8, F-5): rights on the first capability of a newly created
+/// object, derived from the authority capability that produced it.
+///
+/// `READ`, `WRITE` and `GRANT` are intersected with the authority's
+/// rights; `REVOKE` is always granted when legal for the family (without
+/// it the creator could never destroy what it created); `EXECUTE` comes
+/// from the family mask alone and is deliberately not intersected —
+/// `EXECUTE` on `Untyped` has no defined meaning (PLAN-PHASE19 ruling 3).
+pub const fn created_cap_rights(child: CapType, authority: CapRights) -> CapRights {
+    const INTERSECTED: CapRights =
+        CapRights(CapRights::READ.0 | CapRights::WRITE.0 | CapRights::GRANT.0);
+    let family = child.family_mask();
+    let inherited = CapRights(family.0 & (authority.0 | !INTERSECTED.0));
+    CapRights(inherited.0 | (family.0 & CapRights::REVOKE.0))
 }
 
 impl fmt::Display for CapType {

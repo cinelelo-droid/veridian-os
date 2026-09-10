@@ -1,0 +1,398 @@
+//! FASE 19.7 / A-19-4 — rights masking on created capabilities (F-5).
+//!
+//! The first capability of a newly created object never exceeds the
+//! authority that produced it:
+//! - `READ`/`WRITE`/`GRANT` are intersected with the authority's rights;
+//! - `REVOKE` is always granted when legal for the family — without it
+//!   the creator could never destroy what it created;
+//! - `EXECUTE` comes from the family mask alone and is deliberately NOT
+//!   intersected (PLAN-PHASE19 ruling 3: `EXECUTE` on `Untyped` has no
+//!   defined meaning — under-reach is recorded, not invented around).
+//!
+//! These tests assert only the software capability model — nothing here
+//! is hardware evidence.
+
+#[cfg(test)]
+mod tests {
+    use crate::cap::capability::{
+        CapRights, CapType, Capability, created_cap_rights,
+    };
+    use crate::cap::cdt::CDT;
+    use crate::cap::space::CapabilitySpace;
+    use crate::cap::untyped::UntypedMemory;
+    use crate::mm::address::PhysAddr;
+    use crate::mm::pmm::PMM;
+    use crate::vm::{self, GmemBackendState, VmBackendState, VmmBackend};
+
+    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn setup_usable_ram() {
+        unsafe {
+            crate::BOOT_INFO = None;
+        }
+        let info = Box::new(crate::BootInfo {
+            memory_map: crate::MemoryMap::empty(),
+            framebuffer: None,
+        });
+        let info: &'static mut crate::BootInfo = Box::leak(info);
+        info.memory_map.add_region(crate::MemoryRegion {
+            start: 0xA0_0000,
+            size: 0x20_0000,
+            kind: crate::boot_info::MemoryRegionKind::Usable,
+        });
+        unsafe {
+            crate::BOOT_INFO = Some(info);
+        }
+    }
+
+    /// Single-root layout: root CNode (radix 6) with its self-cap at
+    /// slot 0; all other caps are flat slots in `root` and are addressed
+    /// by their bare slot number.
+    fn fresh_space() -> (Box<CapabilitySpace>, u64) {
+        setup_usable_ram();
+        CDT.lock().init(2048);
+        PMM.lock().reset();
+        vm::reset_vm_authorities();
+        const EMPTY: CapabilitySpace = CapabilitySpace::new();
+        let mut space = Box::new(EMPTY);
+        let root = space.test_create_cnode(6).expect("root CNode");
+        space
+            .test_insert_cap(
+                root,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, root),
+            )
+            .expect("root self cap");
+        (space, root)
+    }
+
+    /// Bind a full-rights (`R|W|G|V`) virtualization authority into
+    /// `root[slot]` through the real mint-once handoff path.
+    fn install_authority(space: &mut CapabilitySpace, root: u64, slot: usize) -> u64 {
+        let authority_ref = vm::register_vm_authority().expect("authority registration");
+        space
+            .bind_vm_authority_to_cnode_slot(root, 0, slot, authority_ref)
+            .expect("authority mint");
+        authority_ref
+    }
+
+    /// Insert a VirtioDevice authority cap with caller-chosen rights —
+    /// models a component that received a rights-reduced delegation.
+    fn insert_authority_with_rights(
+        space: &mut CapabilitySpace,
+        root: u64,
+        slot: usize,
+        rights: CapRights,
+    ) {
+        let authority_ref = vm::register_vm_authority().expect("authority registration");
+        space
+            .test_insert_cap(
+                root,
+                slot,
+                Capability::new(CapType::VirtioDevice, rights, authority_ref),
+            )
+            .expect("reduced-rights authority cap");
+    }
+
+    fn model_vm_create(
+        space: &mut CapabilitySpace,
+        root: u64,
+        auth_cptr: u64,
+        dest_slot: usize,
+    ) -> Result<u64, crate::vm::VmmError> {
+        space.vm_create(
+            root,
+            auth_cptr,
+            0,
+            dest_slot,
+            VmmBackend::Svm,
+            VmBackendState::ModelOnly,
+            GmemBackendState::ModelOnly,
+        )
+    }
+
+    /// F-5 regression: a `DmaDomain` created under a WRITE-only authority
+    /// must not come back with GRANT (re-delegation power the grant never
+    /// carried) — only `W|V` survives the mask.
+    #[test]
+    fn dma_domain_created_from_a_write_only_authority_lacks_grant() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        // Full authority at root[1]; a WRITE-only delegation at root[2]
+        // through the real mint path (CDT child of the bound grant).
+        install_authority(&mut space, root, 1);
+        space
+            .mint_cap_to_cnode_slot(root, 1, 0, 2, CapRights::WRITE, 0)
+            .expect("mint WRITE-only authority");
+
+        let _domain_id = space
+            .dma_domain_create(root, 2, 0, 3)
+            .expect("create DmaDomain");
+        let cap = space.test_slot_cap(root, 3).expect("domain cap");
+
+        assert!(cap.has_right(CapRights::WRITE), "WRITE inherited");
+        assert!(cap.has_right(CapRights::REVOKE), "REVOKE always granted");
+        assert!(
+            !cap.has_right(CapRights::GRANT),
+            "F-5: GRANT must not exceed the authority"
+        );
+        assert!(
+            !cap.has_right(CapRights::READ),
+            "F-5: READ must not exceed the authority"
+        );
+        assert!(!cap.has_right(CapRights::EXECUTE));
+    }
+
+    /// `Vm` creation masks against the authority grant: a WRITE-only
+    /// grant yields a `Vm` cap with `W|V` — non-delegable (no GRANT) and
+    /// unreadable.
+    #[test]
+    fn vm_creation_masks_against_the_authority_cap() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        install_authority(&mut space, root, 1);
+        space
+            .mint_cap_to_cnode_slot(root, 1, 0, 2, CapRights::WRITE, 0)
+            .expect("mint WRITE-only authority");
+
+        model_vm_create(&mut space, root, 2, 3).expect("vm create");
+        let vm_cap = space.test_slot_cap(root, 3).expect("vm cap");
+
+        assert_eq!(vm_cap.cap_type, CapType::Vm);
+        assert!(vm_cap.has_right(CapRights::WRITE));
+        assert!(vm_cap.has_right(CapRights::REVOKE));
+        assert!(!vm_cap.has_right(CapRights::READ));
+        assert!(!vm_cap.has_right(CapRights::GRANT));
+        assert!(!vm_cap.has_right(CapRights::EXECUTE));
+    }
+
+    /// `Vcpu` creation masks against the source `Vm` cap: a `Vm` minted
+    /// `W|V` (from a WRITE-only authority) produces a `W|V` vCPU cap.
+    #[test]
+    fn vcpu_creation_masks_against_the_vm_cap() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        install_authority(&mut space, root, 1);
+        space
+            .mint_cap_to_cnode_slot(root, 1, 0, 2, CapRights::WRITE, 0)
+            .expect("mint WRITE-only authority");
+        model_vm_create(&mut space, root, 2, 3).expect("vm create");
+        let vm_cap = space.test_slot_cap(root, 3).expect("vm cap");
+        assert!(!vm_cap.has_right(CapRights::GRANT));
+
+        space.vcpu_create(root, 3, 0, 4).expect("vcpu create");
+        let vcpu_cap = space.test_slot_cap(root, 4).expect("vcpu cap");
+
+        assert_eq!(vcpu_cap.cap_type, CapType::Vcpu);
+        assert!(vcpu_cap.has_right(CapRights::WRITE));
+        assert!(vcpu_cap.has_right(CapRights::REVOKE));
+        assert!(!vcpu_cap.has_right(CapRights::READ));
+        assert!(!vcpu_cap.has_right(CapRights::GRANT));
+        assert!(!vcpu_cap.has_right(CapRights::EXECUTE));
+    }
+
+    /// `GuestMemory` derivation masks against the source `Vm` cap: a `Vm`
+    /// minted `W|G` produces a `W|G|V` gmem cap — READ never appears.
+    #[test]
+    fn gmem_derivation_masks_against_the_vm_cap() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        install_authority(&mut space, root, 1);
+        space
+            .mint_cap_to_cnode_slot(
+                root,
+                1,
+                0,
+                2,
+                CapRights::WRITE | CapRights::GRANT,
+                0,
+            )
+            .expect("mint W|G authority");
+        model_vm_create(&mut space, root, 2, 3).expect("vm create");
+        let vm_cap = space.test_slot_cap(root, 3).expect("vm cap");
+        assert_eq!(
+            vm_cap.rights.bits(),
+            (CapRights::WRITE | CapRights::GRANT | CapRights::REVOKE).bits()
+        );
+
+        space.vm_derive_gmem(root, 3, 0, 4).expect("derive gmem");
+        let gmem_cap = space.test_slot_cap(root, 4).expect("gmem cap");
+
+        assert_eq!(gmem_cap.cap_type, CapType::GuestMemory);
+        assert!(gmem_cap.has_right(CapRights::WRITE));
+        assert!(gmem_cap.has_right(CapRights::GRANT));
+        assert!(gmem_cap.has_right(CapRights::REVOKE));
+        assert!(!gmem_cap.has_right(CapRights::READ));
+        assert!(!gmem_cap.has_right(CapRights::EXECUTE));
+    }
+
+    /// `SYS_RETYPE`: the carved object's first cap is masked against the
+    /// source `Untyped` cap's rights, not granted `ALL`.
+    #[test]
+    fn retype_masks_against_the_untyped_cap_rights() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        let ut = UntypedMemory::new_owned(PhysAddr::new(0xA0_0000), 16, 4);
+        let handle = space.alloc_untyped(ut).expect("alloc untyped");
+        space
+            .test_insert_cap(
+                root,
+                1,
+                Capability::for_object(CapType::Untyped, CapRights::WRITE, handle),
+            )
+            .expect("WRITE-only untyped cap");
+
+        let ep_cap = space
+            .retype_into_slot(
+                root,
+                handle.id,
+                CapRights::WRITE,
+                2,
+                CapType::Endpoint,
+                6,
+                1,
+            )
+            .expect("retype endpoint");
+
+        // R|G intersected away; W survives; V always; X passes through the
+        // family mask (Endpoint family = ALL — ruling 3 under-reach).
+        assert!(ep_cap.has_right(CapRights::WRITE));
+        assert!(ep_cap.has_right(CapRights::REVOKE));
+        assert!(!ep_cap.has_right(CapRights::READ));
+        assert!(!ep_cap.has_right(CapRights::GRANT));
+        assert_eq!(
+            ep_cap.rights.bits(),
+            (CapRights::WRITE | CapRights::EXECUTE | CapRights::REVOKE).bits(),
+            "exact masked rights on the carved cap"
+        );
+    }
+
+    /// `REVOKE` is always granted on the first cap — every family, every
+    /// authority profile, because without it the object is unreclaimable.
+    #[test]
+    fn created_cap_always_carries_revoke() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        for ty in [
+            CapType::Endpoint,
+            CapType::Notification,
+            CapType::CNode,
+            CapType::Tcb,
+            CapType::Frame,
+            CapType::IoMem,
+            CapType::Vm,
+            CapType::Vcpu,
+            CapType::GuestMemory,
+            CapType::DmaDomain,
+        ] {
+            for authority in [CapRights::NONE, CapRights::WRITE, CapRights::READ] {
+                assert!(
+                    created_cap_rights(ty, authority).contains(CapRights::REVOKE),
+                    "{ty} created under {authority:?} must carry REVOKE"
+                );
+            }
+        }
+
+        // Integration: an Endpoint carved from a WRITE-only Untyped still
+        // carries REVOKE so its creator can destroy it.
+        let (mut space, root) = fresh_space();
+        let ut = UntypedMemory::new_owned(PhysAddr::new(0xA0_0000), 16, 4);
+        let handle = space.alloc_untyped(ut).expect("alloc untyped");
+        space
+            .test_insert_cap(
+                root,
+                1,
+                Capability::for_object(CapType::Untyped, CapRights::WRITE, handle),
+            )
+            .expect("WRITE-only untyped cap");
+        let ep_cap = space
+            .retype_into_slot(
+                root,
+                handle.id,
+                CapRights::WRITE,
+                2,
+                CapType::Endpoint,
+                6,
+                1,
+            )
+            .expect("retype endpoint");
+        assert!(ep_cap.has_right(CapRights::REVOKE));
+    }
+
+    /// Ruling 3 pinned: `EXECUTE` is not intersected — it flows from the
+    /// family mask alone — and stays illegal on the Vm family regardless
+    /// of what the authority carried.
+    #[test]
+    fn execute_is_not_intersected_and_stays_illegal_on_vm_family() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        // (a) Under-reach: a Frame carved from an Untyped WITHOUT EXECUTE
+        // still carries EXECUTE — it is not intersected.
+        assert!(
+            created_cap_rights(CapType::Frame, CapRights::WRITE).contains(CapRights::EXECUTE),
+            "EXECUTE comes from the family mask, not the authority"
+        );
+
+        // (b) A maximal authority cannot push EXECUTE onto Vm-family or
+        // DmaDomain caps — the family mask forbids it.
+        assert!(!created_cap_rights(CapType::Vm, CapRights::ALL).contains(CapRights::EXECUTE));
+        assert!(!created_cap_rights(CapType::Vcpu, CapRights::ALL).contains(CapRights::EXECUTE));
+        assert!(
+            !created_cap_rights(CapType::GuestMemory, CapRights::ALL)
+                .contains(CapRights::EXECUTE)
+        );
+        assert!(
+            !created_cap_rights(CapType::DmaDomain, CapRights::ALL)
+                .contains(CapRights::EXECUTE)
+        );
+
+        // (c) Integration: an authority cap literally carrying EXECUTE
+        // produces a Vm cap without it (the insert funnel would refuse
+        // it anyway — the mask never even constructs it).
+        let (mut space, root) = fresh_space();
+        insert_authority_with_rights(
+            &mut space,
+            root,
+            1,
+            CapRights::WRITE | CapRights::EXECUTE,
+        );
+        model_vm_create(&mut space, root, 1, 2).expect("vm create");
+        let vm_cap = space.test_slot_cap(root, 2).expect("vm cap");
+        assert!(!vm_cap.has_right(CapRights::EXECUTE));
+        assert_eq!(
+            vm_cap.rights.bits(),
+            (CapRights::WRITE | CapRights::REVOKE).bits()
+        );
+    }
+
+    /// Migration safety: every bootstrap `Untyped` carries `CapRights::ALL`,
+    /// so `family ∩ ALL = family` and the current boot path is unchanged.
+    #[test]
+    fn bootstrap_profile_rights_are_unchanged() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        for ty in [
+            CapType::Endpoint,
+            CapType::Notification,
+            CapType::CNode,
+            CapType::Tcb,
+            CapType::Frame,
+            CapType::IoMem,
+            CapType::Vm,
+            CapType::Vcpu,
+            CapType::GuestMemory,
+            CapType::DmaDomain,
+        ] {
+            assert_eq!(
+                created_cap_rights(ty, CapRights::ALL).bits(),
+                ty.family_mask().bits(),
+                "{ty}: ALL authority must reproduce the family mask"
+            );
+        }
+    }
+}
