@@ -61,11 +61,21 @@ convention, not structure) and synchronous quiesce under `CAP_SPACE`
 
 ### Additional items folded into scope (from the audit + proposal)
 
-- **B-4 investigation (blocking):** can two threads share one
-  `cspace_root` and reach `SYS_VCPU_RUN` + `SYS_PROCESS_EXIT`
-  concurrently? If yes → UAF via the `vcpu_run_prepare` raw-pointer window
-  (outranks everything). Settle the `SYS_TCB_CONFIGURE`/spawn policy
-  question from source first.
+- **B-4 — CONFIRMED REAL (third critical).** `INVESTIGATION-B4-CSHARING.md`
+  (`d8c7554`): `SYS_PROCESS_EXIT` destroys the CSpace root but selects
+  threads to stop by `vspace_root` comparison (`syscall/mod.rs:1071-1078`)
+  — a sibling sharing the CSpace on a different VSpace escapes the scan,
+  and `destroy_cspace` frees the `VcpuObject` while another thread holds
+  the raw pointer from `vcpu_run_prepare`. Sharing is the norm:
+  `SYS_TCB_CREATE` hands the child the parent's root; `SYS_TCB_CONFIGURE`
+  installs any `CNode` cap with `READ` as another thread's root
+  (`:1534-1541`). Reachable on multi-CPU only (the window runs IF=0).
+  **Ordering consequence:** R-19-3 wiring reclaim into `CNode::revoke`
+  creates a *second* trigger for the same window — `revoke_cap_in_slot`
+  has no sibling gate at all. Therefore the `active_vcpu` check moves into
+  `park_preflight` itself (where both triggers reach it) **before** step
+  19.7, and a CSpace-keyed sibling gate in `SYS_PROCESS_EXIT` lands
+  independently as the immediate B-4 fix.
 - **Interrupt-context `CAP_SPACE`:** IRQ handlers reach a blocking
   `CAP_SPACE.lock()` (vector 32 timer → `with_notification_mut` at
   space.rs:2686 — verified). Safe today only because every critical
@@ -89,16 +99,17 @@ convention, not structure) and synchronous quiesce under `CAP_SPACE`
 
 | Step | Content | Depends on |
 |---|---|---|
-| 19.1 | B-4 investigation + `PLAN-PHASE19` ledger + workorder | — |
-| 19.2 | R-19-1 mechanics: `RegistrySlot<T>`, `ObjectHandle`, `Capability` +2×u32, `is_valid_at`, tuple returns — **stamp, don't check**; suite green | — |
-| 19.3 | R-19-1 enforcement: checks in `lookup_slot_cap` + reference predicates + `destroy_cspace` foreign sweep + `r19_identity_*` tests. **F-1 closes.** | 19.2 |
-| 19.4 | B-3 fix (consume `latched`); typed `PMM::free` + `UntypedProvenance` (device-range free closes) | 19.2 |
-| 19.5 | R-19-2 parentage + rank-6 untyped (A-19-2) + `r19_untyped_*` tests. **F-2, F-7 close.** | 19.3 |
-| 19.6 | Rights masking (A-19-4): `created_cap_rights`, thread authority rights into retype. `r19_rights_*`. **F-5 closes.** | 19.3 |
-| 19.7 | R-19-3 reclaim pass + orphan sweep + deferred queue + drain (A-19-1, A-19-5). **F-3, F-4 close.** | 19.5 |
-| 19.8 | Broker epochs (F-9/F-10/F-11) per ruling 7 | 19.3 |
-| 19.9 | Small findings queue (F-6, F-12, F-16, F-17, F-14/F-15) | 19.3 |
-| 19.10 | Closure: docs sync, ledger, full verification, verdict hand-off | all |
+| 19.1 | B-4 investigation — **REAL** (`INVESTIGATION-B4-CSHARING.md`, `d8c7554`) | — |
+| 19.2 | **B-4 immediate fix:** CSpace-keyed sibling gate in `SYS_PROCESS_EXIT` (destroy refuses while a same-*CSpace* sibling is alive/running — not same-VSpace); plus `active_vcpu` consultation moved into `park_preflight` so BOTH reclaim triggers (destroy now, revoke at 19.8) are gated. Regression test: cross-VSpace sibling holding the same root refuses exit | — |
+| 19.3 | R-19-1 mechanics: `RegistrySlot<T>`, `ObjectHandle`, `Capability` +2×u32, `is_valid_at`, tuple returns — **stamp, don't check**; suite green | — |
+| 19.4 | R-19-1 enforcement: checks in `lookup_slot_cap` + reference predicates + `destroy_cspace` foreign sweep + `r19_identity_*` tests. **F-1 closes.** | 19.3 |
+| 19.5 | B-3 fix (consume `latched`); typed `PMM::free` + `UntypedProvenance` (device-range free closes) | 19.3 |
+| 19.6 | R-19-2 parentage + rank-6 untyped (A-19-2) + `r19_untyped_*` tests. **F-2, F-7 close.** | 19.4 |
+| 19.7 | Rights masking (A-19-4): `created_cap_rights`, thread authority rights into retype. `r19_rights_*`. **F-5 closes.** | 19.4 |
+| 19.8 | R-19-3 reclaim pass + orphan sweep + deferred queue + drain (A-19-1, A-19-5). **F-3, F-4 close.** | 19.2 + 19.6 |
+| 19.9 | Broker epochs (F-9/F-10/F-11) per ruling 7 | 19.4 |
+| 19.10 | Small findings queue (F-6, F-12, F-16, F-17, F-14/F-15) | 19.4 |
+| 19.11 | Closure: docs sync, ledger, full verification, verdict hand-off | all |
 
 ## Rules (carried, verbatim in force)
 
@@ -127,3 +138,4 @@ convention, not structure) and synchronous quiesce under `CAP_SPACE`
 | Step | Status | Artifacts | Sidecar | Verification |
 |---|---|---|---|---|
 | 19.0 | done | `DESIGN-PROPOSAL-FOUNDATION-REPAIR.md` RATIFIED-AMENDED; this plan | — | architect review of the 1622-line proposal; F-1/F-2/F-3/F-4/F-5/F-6/F-9/F-10/F-11/F-16 verified in code; F-13 refuted; Appendix-B interrupt claim verified at `space.rs:2686` + `syscall/mod.rs:5175-5192` |
+| 19.1 | done | `INVESTIGATION-B4-CSHARING.md` (`d8c7554`, external) — verdict **B-4 REAL** | — | architect re-verified: vspace-keyed sibling scan vs cspace destroy (`syscall/mod.rs:1071-1078`), `SYS_TCB_CONFIGURE` CNode-cap install (`:1534-1541`), `delete_thread`/`active_vcpu` gating (`scheduler.rs:2957`, `:3013`) — all confirmed in source |
