@@ -762,6 +762,8 @@ refusal with `dma_ref_count == 0`, proving the refusal preceded the retain at
 
 ### F-13 — LOW — Boot-time capability self-tests run unconditionally in every build, including release, and abort on `assert!`/`expect`
 
+> **CORRECTION (2026-09-10, post-publication): F-13 is REFUTED and withdrawn.** `cap::self_test()` at `main.rs:119` is inside `run_bringup_self_tests`, which is `#[cfg(feature = "bringup-self-tests")]` at `main.rs:117` with an empty `not(feature)` stub at `main.rs:132-133`; the feature is declared at `kernel/Cargo.toml:11` and enabled by nothing in the tree, so the boot self-tests do not run in release. The finding below misread the enclosing function and the "no feature gate" claim is wrong.
+
 **Files:** `kernel/src/main.rs:119`, `kernel/src/cap/mod.rs:40-49, 52-163`;
 contrast `kernel/src/cap/space.rs:3615`
 
@@ -1351,7 +1353,7 @@ complete the exploitation sketch the engagement rules require.
 | F-6 | low | 4 | `SYS_DMA_MAP` argument order: `abi.rs:110` and §2.6 disagree with the dispatcher (`frame_cptr`/`iova` transposed). |
 | F-7 | low | 2 | `IoMem` objects live in the `frames` registry but `destroy_cspace` has no arm for them; entries leak permanently. |
 | F-8 | low/info | 4 | The §4.3/§4.5/§4.6 fault chain has no production entry: `dma_domain_process_fault` has no caller and `DmaDomainObject::notification` has no writer. |
-| F-13 | low | 6 | Boot-time capability self-tests run unconditionally in release and abort on `assert!`, while the equivalent A2 self-test is feature-gated. |
+| F-13 | ~~low~~ **withdrawn** | 6 | ~~Boot-time capability self-tests run unconditionally in release and abort on `assert!`, while the equivalent A2 self-test is feature-gated.~~ REFUTED — see the correction at F-13; `run_bringup_self_tests` is `#[cfg(feature = "bringup-self-tests")]` (`main.rs:117`) and the feature is enabled by nothing. |
 | F-16 | low / medium latent | 6 | `dma_domain_detach_device`'s cfg polarity is inverted: `iommu-program` refuses while the **default** profile removes the attachment record and clears the broker claim with no re-point proof. |
 | F-17 | low (opt-in feature) | 6 | `debug_assert!` is the only check that the VT-d / AMD-Vi register window lies inside the mapped page, and the unmasked base is what gets stored and dereferenced. |
 
