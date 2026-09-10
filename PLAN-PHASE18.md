@@ -233,3 +233,85 @@ Reporting once at phase end; STOP-and-report interrupts immediately.
 | 18.4 | done | `SYS_DMA_DOMAIN_GETFAULT`, `dma_domain_process_fault`, storm budget, owner notification | `kernel/logs/solo-integration/18.4-a4-dma-domain-fault.cmd.txt` | 1045 host tests passed; kernel/shared checks clean |
 | 18.5 | done | `SYS_DMA_ATTACH_DEVICE`/`DETACH_DEVICE` contract surface, `broker_token`, `issue_dma_attachment`, `clear_dma_attachment`, `B1_TEST_DEVICE_TREE` override, `r06_iommu_b1.rs` | `kernel/logs/solo-integration/18.5-b1-attach-detach.cmd.txt` | 12/12 B1 host tests passed; full host suite 1057 passed, 0 failed; kernel/shared checks clean |
 | 18.6 | done | `IOMMU_STATE.md`/`RING0_ROADMAP.md` R0.6 update, `R0_6_IOMMU_DESIGN.md` implementation-status addendum, ledger complete | `kernel/logs/solo-integration/18.6-d1-closure.cmd.txt` | 1057 host tests passed, 0 failed; kernel/shared checks clean; all hardware evidence remains host-gated |
+| 18.7 | verdict | architect post-implementation conformance review (this section) | — | diff-scope + clause-by-clause code inspection vs the ratified-amended contract |
+
+## Architect post-implementation verdict (18.7)
+
+**IMPLEMENTATION CONFORMANT.** Clause-by-clause verification of the
+`5df668c..d7127f3` delta against the ratified-amended R0.6 contract
+(verdict `770d2fe`, clause A-16-5, amendment A-18-1 at `27a38bf`):
+
+- **A1 (§2.2–2.4, A16-D-1/4):** `CapType::DmaDomain = 17`,
+  `CapRights::DMA_DOMAIN_FAMILY = READ|WRITE|GRANT|REVOKE` with EXECUTE
+  rejected at the insert funnel; syscalls 60–66 pinned in both ABI twins,
+  67–69 reserved; creation is authority-gated and CDT-parented; bounded
+  registry (`MAX_DMA_DOMAINS`).
+- **A2 (§2.5, R-16-4):** `dma_domain_map` is perms-aware — device-readable
+  requires Frame `READ`, device-writable requires Frame `WRITE`, `GRANT`
+  alone cannot map (perms=0 and unknown bits rejected); IOVA alignment /
+  overflow / frame-bounds / overlap all validated before mutation;
+  `FrameObject.dma_ref_count` retains mapped frames and gates Frame
+  teardown in `destroy_cspace`; unmap is exact-match.
+- **A3 (§3.2–3.3, §9.3, R-16-1/3, A-16-5):** `dma_domain_quiesce`
+  transitions `Created|Active → Quiescing`, refuses closed with
+  `Quarantined + containment_confirmed=false` when attached devices cannot
+  be re-pointed (no backend), completes to `Quiesced` otherwise;
+  `dma_domain_teardown_preflight` refuses with zero mutation (R-16-1);
+  `free_dma_domain` accepts `Quiesced` or `Quarantined` only with
+  `containment_confirmed` — unconfirmed containment is a bounded visible
+  leak (`report.quarantined`), never a free (A-16-5); teardown rank
+  `Vcpu → Vm → DmaDomain → GuestMemory` is in position in the
+  `destroy_cspace` loop without altering Vm-family behavior.
+- **A4 (§4.5–4.6):** `dma_domain_process_fault` preserves the first-fault
+  log head, counts against `quarantine_budget = 1`, quarantines on
+  `Quiescing`-concurrent fault (R-16-3), attempts device quarantine behind
+  the `iommu-program` gate (always unproven → `containment_confirmed=false`
+  in default builds); owner notification carries word0+label with no
+  capability slots; `GETFAULT` is a read-only poll under `READ`.
+- **B1 / A-18-1 (§6, §6.4.1):** `broker_token` minted at create via the
+  pure `MemoryDomainId → DmaDomainId → DmaDomainToken` allocator;
+  presentation is cap-mediated — `device_cptr` must be a non-tagged
+  `VirtioDevice` cap (`is_vm_authority_ref` rejected, `READ` required)
+  resolving to a live `VIRTIO_DEVICES` entry; `IommuAssignmentInput` is
+  kernel-gathered from `PHASE2_STATE`/the device tree (A-17-a: no caller
+  data); `DeviceBroker::may_be_assigned` enforces custody + lifecycle +
+  policy; the §5.1 IR precondition fails closed as `UnsupportedBackend`;
+  `issue_dma_attachment` mints attachments bound to the presented domain
+  token (structural `AuthorityDomainMismatch` impossibility),
+  single-issuance per provisioning cycle, generation-bound, cleared by
+  `clear_dma_attachment` on successful detach and by `revoke_device`;
+  §6.6 re-assignment rule enforced by the cross-domain `attached_devices`
+  scan; detach on a never-attached device is `InvalidState`, under
+  `iommu-program` refuses `UnsupportedBackend` rather than mutating before
+  proven hardware ordering.
+- **Scope/forbidden list:** no `iommu-program`/`iommu-program-confirm`
+  enablement, no passthrough, no real-device success path, no hardware
+  claims, ratified design body verbatim (addenda only), no new feature
+  flags, no lockfile/toolchain changes, no broad fmt. `B1_TEST_DEVICE_TREE`
+  is `#[cfg(test)]`-gated and unreachable in production builds. Protocol:
+  one commit per step 18.1–18.6, sidecars present for every step.
+
+**Advisories (non-blocking, binding on the next phase):**
+
+- **A-18-a:** `DeviceBroker::issue_dma_attachment` has no production call
+  site yet — it belongs to the post-IR attach success path that does not
+  exist this phase. When that path is implemented it MUST mint the
+  attachment via `issue_dma_attachment(device, domain.broker_token)`
+  BEFORE recording `attached_devices`, and MUST NOT present the handoff
+  entry's provisioning-time `DmaDomainAuthority` (bound to the
+  provisioning-cycle token) as the target-domain authority.
+- **A-18-b:** the `SYS_DMA_ATTACH_DEVICE`/`DETACH` dispatch carries
+  `device_cptr` in `R8` without the `RDI = …` register annotation used by
+  sibling syscalls; pin the register mapping in the dispatch comment and
+  the design addendum before any userspace caller exists.
+- **A-18-c:** `attached_devices` has no production writer in this phase —
+  consistent with "no success path on real devices"; the §6.6
+  duplicate-attach guard and the detach success path are exercised only by
+  host fixtures. Trivial: the `domain_id` binding in
+  `dma_domain_attach_device` is an unused-variable warning on the
+  early-exit path.
+
+Phase 18 closes: the R0.6 ratified-amended contract is implemented in
+software with every hardware transition host-gated. Kernel 1.0 still
+requires the hardware-evidence gates listed in "Host-gated opens" above
+plus the post-IR attach wiring of advisory A-18-a.
