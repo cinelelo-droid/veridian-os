@@ -17,7 +17,7 @@ Organizar a evolução para Kernel 1.0 por tracks paralelos e gates de convergê
 | R0.3 | Estabilizar AMD SVM/NPT | run atual, init ou limite explícito | Declarar maturidade sem evidência |
 | R0.4 | Paridade Intel VMX/EPT | hardware Intel evidence | Claims de paridade |
 | R0.5 | Interface virtualização comum | VM/vCPU/memory ABI | VMM Ring 3 amplo |
-| R0.6 | AMD-Vi | design esboçado em `docs/ring0/R0_6_IOMMU_DESIGN.md` (A16-D-1..13, F-15-x disposto); veredito do arquiteto pendente; maps, faults, recovery, IR e Track-A resolvidos em design | Passthrough |
+| R0.6 | AMD-Vi | design ratified-amended em `docs/ring0/R0_6_IOMMU_DESIGN.md`; Phase 18 implementou as superfícies de software do contrato (`CapType::DmaDomain` 17, syscalls 60–66, map/unmap, quiesce+teardown, fault surface, attach/detach fail-closed). Programação de DTE/contexto, IOTLB per-domain, interrupt remapping, faltas reais e evidência AMD-Vi/VT-d continuam host-gated. | Passthrough |
 | R0.7 | Intel VT-d | mesmos gates + hardware | Passthrough |
 | R0.8 | Driver domains/VMM Ring 3 | ownership e ABI | Device models kernel |
 | R0.9 | Caps/IPC/MM audit | invariantes/testes | ABI freeze |
@@ -56,12 +56,19 @@ A **Track A — Phase 17 (R0.6 Track-A prerequisites) está COMPLETE**
 (commits 4c4527a → 17.2/17.3): a identidade BDF estável, o avaliador
 `IommuAssignmentPolicy` puro, e o gate `DeviceBroker::may_be_assigned`
 foram implementados e verificados em host. Ver `PLAN-PHASE17.md` e os
-sidecars em `kernel/logs/solo-integration/17.*-*.cmd.txt`. Os gates
-de maps, faults, recovery, IOTLB, interrupt remapping e per-device DTE
-**continuam sem implementação**. Track-A entrega apenas os predicados e
-a construção de identidade; a fase de implementação R0.6 (alocação de
-números ABI, `DmaDomain` cap/syscalls, attach/map/unmap/flush/teardown)
-é a seguinte fase recomendada.
+sidecars em `kernel/logs/solo-integration/17.*-*.cmd.txt`.
+
+A **Phase 18 (R0.6 implementation surface) está CLOSED**
+(commits `58e3adb1`→`2e4460fa`): a fase implementou o contrato
+ratificado-amendado em software — `DmaDomain` cap/syscalls 60–66,
+map/unmap perms-aware, quiesce+teardown rank, fault surface e
+attach/detach fail-closed — sem alterar o corpo de
+`R0_6_IOMMU_DESIGN.md` e sem ativar qualquer caminho de hardware. Os
+gates de maps, faults, recovery, IOTLB per-domain, interrupt remapping,
+per-device DTE e passthrough **continuam sem implementação de hardware**;
+evidência real de AMD-Vi/VT-d permanece host-gated. A próxima fase é a
+prova de hardware R0.6 (evidência real de IOMMU) ou R0.7 (VT-d), ao
+critério do arquiteto.
 
 **Passthrough, atribuição de device e `iommu-program-confirm` continuam
 proibidos** até que R0.6 e R0.7 fechem os gates de maps, faults e recovery
@@ -405,3 +412,4 @@ sections above are preserved, not rewritten.
 || Phase 15 | AMD-Vi/IOMMU audit (`R0_6_AMDV_I_AUDIT.md`) + design questions and dispositions. CLOSED — design-only; no runtime implementation. |
 || Phase 16 | R0.6 IOMMU design ratified-amended (`R0_6_IOMMU_DESIGN.md`) with DQ-1..5 resolutions, A16-D-1..13, A-16-5 clause, and F-15-x dispositions. CLOSED — design-only; ratified body must not be altered. |
 || Phase 17 | Track-A R0.6 prerequisites: stable `DeviceId`→BDF identity (17.1, 4c4527a), pure `IommuAssignmentPolicy` evaluator (17.2), and `DeviceBroker::may_be_assigned` lifecycle gate with honest `'static` provenance (17.3). CLOSED — predicates-only; no `IommuManager` calls, no DTE programming, no passthrough; maps/faults/recovery/IOTLB/IR still implementation/hardware-gated. |
+|| Phase 18 | R0.6 implementation per the ratified-amended contract: 18.1 `DmaDomain` cap + creation, 18.2 map/unmap, 18.3 quiesce + teardown, 18.4 fault surface, 18.5 attach/detach contract (resolved by architect amendment A-18-1 with broker-token authority presentation), 18.6 closure. CLOSED — contract path in code (1057/0/19 host tests, 19 doctests); all hardware transitions (DTE/context, IOTLB, IR, real faults, passthrough) remain host-gated. |

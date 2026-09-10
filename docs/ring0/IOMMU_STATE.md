@@ -11,6 +11,8 @@ Fixar o limite atual de AMD-Vi, VT-d e DMA comum antes de qualquer passthrough. 
 
 **Sandbox:** QEMU/TCG apenas.  Evidência real de IOMMU/passthrough em hardware está host-gated; sem essa evidência não se avança para TE enablement ou atribuição de dispositivos.
 
+**Fase 18:** as superfícies de software do contrato R0.6 (objeto `DmaDomain`, syscalls 60–66, attach/detach de livro-razão) estão implementadas e verificadas em host; as transições de hardware (programação de DTE/contexto, IOTLB, IR, faltas reais) continuam desligadas e host-gated.
+
 ## AMD-Vi
 
 - IVRS/IVHD/IVMD: parseados em `kernel/src/acpi/ivrs.rs:69-245` — **Implemented**.
@@ -49,14 +51,14 @@ Fixar o limite atual de AMD-Vi, VT-d e DMA comum antes de qualquer passthrough. 
 
 | Gate | Disposição | Justificação essencial |
 |---|---|---|
-| 1. ownership exclusivo | Partially implemented | `VirtioDevice` cap existe (`capability.rs:147-156`), mas não há `DmaDomain` cap; DTE por dispositivo AMD falta; re-atribuição não limpa contexto anterior. Ver `F-15-1`, `F-15-2`, `F-15-3`. |
-| 2. domain lifecycle | Missing | `DmaDomain` é memória interna do `IommuManager` (`mod.rs:162`); não é objeto CSpace/CDT e não tem teardown rank. Ver `F-15-4`, `F-15-5`. |
-| 3. map/unmap | Partially implemented | Page-table code existe, mas não exposto por cap; AMD não tem device attach. Ver `F-15-2`, `F-15-6`. |
-| 4. IOTLB invalidation | Partially implemented | Flush global funciona (`mod.rs:454-459`, backends), mas sem invalidação por domínio/IOVA. Ver `F-15-7`. |
-| 5. fault handling | Missing | `fault.rs` só faz log; sem handler nem politica. Ver `F-15-8`. |
-| 6. interrupt remapping | Missing | IR/IntRemapEn não modelado; MSI/MSI-X circula sem tradução. Ver `F-15-9`. |
-| 7. reset/quarantine | Partially implemented | Tabela bloqueada global existe; falta API per-device. Ver `F-15-10`. |
-| 8. recovery | Missing | Nenhum `recover`/`reset` nem notificação ao dono. Ver `F-15-11`. |
+| 1. ownership exclusivo | Partially implemented | `DmaDomain` cap existe (`capability.rs:147-156` + `cap/space.rs`); re-atribuição segue §6.6 (quiesce+detach); DTE por dispositivo AMD continua sem implementação. Ver `F-15-1`, `F-15-2`, `F-15-3`. |
+| 2. domain lifecycle | Partially implemented | `DmaDomain` é objeto CSpace/CDT (`cap/space.rs`) com teardown rank `Vcpu→Vm→DmaDomain→GuestMemory`; hardware teardown continua host-gated. Ver `F-15-4`, `F-15-5`. |
+| 3. map/unmap | Partially implemented | `SYS_DMA_MAP`/`UNMAP` expõem o contrato; a programação de page-table continua atrás de `iommu-program`. Ver `F-15-2`, `F-15-6`. |
+| 4. IOTLB invalidation | Partially implemented | Flush global existe; invalidação por domínio/IOVA continua design-gated. Ver `F-15-7`. |
+| 5. fault handling | Partially implemented | `dma_domain_process_fault`/`GETFAULT` codificam o contrato; faults reais continuam host-gated. Ver `F-15-8`. |
+| 6. interrupt remapping | Missing | IR/IntRemapEn não modelado; MSI/MSI-X circula sem tradução; `dma_domain_attach_device` recusa fechado. Ver `F-15-9`. |
+| 7. reset/quarantine | Partially implemented | Quiesce + quarantine on teardown implementados; API per-device reset/quarantine continua por implementar. Ver `F-15-10`. |
+| 8. recovery | Missing | Recreate via CDT revoke está disponível; `recover`/`reset` explícito e notificação ao dono continuam por implementar. Ver `F-15-11`. |
 | 9. hardware test controlado | Partially implemented | `selftest.rs` + host tests cobrem codificação e parsing; evidência real de atribuição AMD-Vi está host-gated. Ver `F-15-12`. |
 
 O detalhe completo, com `file:line` por cada alegação, está em `docs/ring0/R0_6_AMDV_I_AUDIT.md`.
@@ -120,9 +122,18 @@ A fase 17 entregou os três pré-requisitos ratificados em `R0_6_IOMMU_DESIGN.md
 2. **`IommuAssignmentPolicy`** (A2): avaliador puro em `kernel/src/platform/broker/policy.rs` que produz `Assignable` / `AssignableWithPeerGroup` / `Blocked` com base em identidade, cobertura IOMMU, topologia, ACS, peer groups e estados inseguros (SR-IOV/ARI/ATS/PRI/PASID). Não lê hardware; não chama `IommuManager`.
 3. **`DeviceBroker::may_be_assigned`** (A3): gate tipado em `kernel/src/platform/broker/broker.rs` que conjuga o broker lifecycle (`may-be`) com o avaliador de política (`can-be`). Construção honesta via `PHASE2_STATE`/`PHASE2_BROKER` e referência `'static` do `spin::Once`.
 
-Nenhum destes entregáveis altera os estados das gates listadas acima: continua a haver sem `DmaDomain` cap, sem programação de DTE por dispositivo, sem map/unmap de páginas de domínio autorizado, sem remapeamento de interrupções, sem tratamento de faltas, e sem qualquer enablement de passthrough. Os gates `F-15-2` e `F-15-12` mantêm-se **Implementation/hardware-gated**; evidência real de AMD-Vi/VT-d continua host-gated.
+## Atualização da Phase 18 — implementação do contrato R0.6 (superfícies de software)
 
-O sandbox continua a ser **QEMU/TCG**; todos os testes de host são lógica pura sobre estruturas sintéticas. Não se afirma suporte de hardware, passthrough ou AMD-Vi/VT-d ativos.
+A fase 18 implementou o contrato ratificado-amendado R0.6 em código, **sem alterar o corpo ratificado** de `R0_6_IOMMU_DESIGN.md` e **sem ativar qualquer caminho de hardware** (`iommu-program`/`iommu-program-confirm` continuam desligados no perfil default):
+
+1. **Objecto `DmaDomain` em CSpace/CDT** (A1, commit 58e3adb1): `CapType::DmaDomain` = 17, direitos `READ|WRITE|GRANT|REVOKE` (EXECUTE rejeitado), `object_ref` identifica a tabela `dma_domains`; criação restringida por capacidade e autoridade; `broker_token` (A-18-1) mintado a partir do `MemoryDomainId`.
+2. **Map/unmap de `Frame`** (A2, commit 0916ce37): `SYS_DMA_MAP`/`UNMAP` (62/63) com regra perms-aware; `FrameObject.dma_ref_count` preserva a contagem de referências.
+3. **Quiesce + teardown rank** (A3, commit 6e9481df): `SYS_DMA_DOMAIN_QUIESCE` (61) com preflight refuse-with-zero-mutation; teardown rank `Vcpu -> Vm -> DmaDomain -> GuestMemory` em `destroy_cspace` com `DestroyCspaceReport.dma_domains_freed`.
+4. **Fault surface** (A4, commit 7ba2c393): `SYS_DMA_DOMAIN_GETFAULT` (66), `dma_domain_process_fault`, storm budget, notificação ao dono (word0+label, sem caps).
+5. **Attach/detach contract** (B1, commit 2e4460fa): `SYS_DMA_ATTACH_DEVICE` (64) / `SYS_DMA_DETACH_DEVICE` (65); apresentação de autoridade via cap `VirtioDevice` não tagueado resolvido pela entrada `VIRTIO_DEVICES` ativa; kernel recolhe `IommuAssignmentInput` internamente (A-17-a) e consulta `DeviceBroker::may_be_assigned`; o gate de interrupt remapping (§5.1) recusa fechado com `UnsupportedBackend`; nenhum dispositivo real é anexado.
+6. **Closure** (D1, este commit): `PLAN-PHASE18.md` ledger completo, `IOMMU_STATE.md`, `RING0_ROADMAP.md` e adendo de implementação em `R0_6_IOMMU_DESIGN.md`.
+
+A tabela de gates acima foi atualizada apenas para refletir a existência do caminho contratual; a programação de DTE/contexto, IOTLB per-domain, interrupt remapping, faltas reais e passthrough continuam **implementation/hardware-gated** ou **Missing**. `F-15-2` e `F-15-12` permanecem abertos. O sandbox continua **QEMU/TCG**; todos os testes de host são lógica pura sobre estruturas sintéticas. Não se afirma suporte de hardware, passthrough ou AMD-Vi/VT-d ativos.
 
 ## Limitações, decisões pendentes e atualização
 

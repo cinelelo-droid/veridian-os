@@ -1,6 +1,7 @@
 # R0.6 IOMMU / DMA-domain design document
 
 > **Status:** RATIFIED-AMENDED — architect verdict 2026-09-09 (verdict commit on `hoplite/parion-f1e092d0`). Implementation, ABI number allocation, and hardware evidence remain downstream gates.  
+> **Implementation status (Phase 18, 2026-09-10):** software surfaces landed per ratified contract; hardware transitions and real evidence remain host-gated. See "Phase-18 implementation-status addendum" below.  
 > **Predecessor:** `docs/ring0/R0_6_AMDV_I_AUDIT.md` (DQ-1..5 and F-15-x),  
 > `shared/src/r06_iommu_policy.rs` (UNRATIFIED vocabulary skeleton),  
 > `docs/ring0/R0_5_COMMON_VIRTUALIZATION_ABI.md` §9 (RATIFIED-AMENDED),  
@@ -17,6 +18,7 @@
 | UNRATIFIED — HOLD (narrowed) | 2026-09-09 | `4925764` | R-16-1..4 required in a 16.5 amendment step; see "Verdict detail" below. |
 | **RATIFIED-AMENDED** | 2026-09-09 | _this commit_ | 16.5 amendments R-16-1..4 verified landed; the verdict itself lands clause **A-16-5** (Quarantined teardown-eligibility gate). See "Re-verdict detail" below. |
 | RATIFIED-AMENDED (continued) | 2026-09-09 | Phase-18 B1 stop | **A-18-1** (§6.4.1): cap-mediated authority presentation + broker-token domain identity — resolves the Phase-18 attach-wire gap reported by the implementer as a STOP. |
+| IMPLEMENTATION LANDED — software surface | 2026-09-10 | Phase-18 18.5+18.6 | Contract path implemented per the ratified text (commits `58e3adb1`–`2e4460fa`); all hardware transitions remain host-gated; no real device assignment or passthrough. See "Phase-18 implementation-status addendum". |
 
 ### Verdict detail — 2026-09-09 (architect review of the 16.1–16.3 design)
 
@@ -580,4 +582,27 @@ This addendum is documentation, not a design amendment. The ratified §6.1–§6
 | F-15-10 | **partially design-closed** | quarantine-on-failure and quiescence-failure defined; per-device reset/quarantine API still to implement. |
 | F-15-11 | **design-closed** | recovery path = recreate; `Quarantined` terminal (§4.7). |
 | F-15-12 | **implementation/hardware-gated** | real AMD-Vi / IOMMU hardware test evidence cannot be produced in QEMU/TCG sandbox. |
+
+---
+
+## Phase-18 implementation-status addendum (non-normative — implementation evidence only; ratified body above is verbatim)
+
+> **Status:** implementation landed per ratified contract (software surfaces); hardware steps + real evidence remain host-gated. The post-implementation conformance verdict is the architect's.
+> **Scope:** This block records code anchors only; it does not amend the ratified text.
+
+| Ratified clause | Code anchor | Implementation status |
+|---|---|---|
+| §2.1 `CapType::DmaDomain` (17) + rights mask | `kernel/src/cap/capability.rs`, `kernel/src/cap/space.rs` | Implemented; `EXECUTE` rejected |
+| §2.3 creation bound + authority-gated create | `kernel/src/cap/space.rs` `dma_domain_create` | Implemented; `CapacityFull` fail-closed; CDT children |
+| §2.4/§2.6 syscalls 60–66 | `kernel/src/syscall/abi.rs`, `shared/src/syscall_abi.rs`, `kernel/src/syscall/mod.rs` | Implemented; 67–69 reserved |
+| §2.5 perms-aware `Frame` mapping | `kernel/src/cap/space.rs` `dma_domain_map`/`unmap` | Implemented; `GRANT`-alone not a mapping right |
+| §3.1/§3.2 quiesce + teardown rank | `kernel/src/cap/space.rs` `dma_domain_quiesce`, `destroy_cspace` `dma_domains_freed` | Implemented; refuse-with-zero-mutation preflight |
+| §4 fault surface + owner notification | `kernel/src/cap/space.rs` `dma_domain_get_fault`, `dma_domain_process_fault` | Implemented; word0+label notification, storm budget |
+| §6.4.1 authority presentation (A-18-1) | `kernel/src/cap/space.rs` `dma_domain_attach_device`, `DeviceBroker::issue_dma_attachment` | Implemented; non-tagged `VirtioDevice` cap + `broker_token` binding |
+| §6.6 device re-assignment | `dma_domain_attach_device` + `dma_domain_detach_device` | Implemented; detach clears broker issuance |
+| §5.1 IR precondition | `dma_domain_attach_device` returns `UnsupportedBackend` | Implemented — no real attach |
+| F-15-2 per-device DTE on hardware | `iommu-program` backend | Not implemented — host-gated |
+| F-15-12 real AMD-Vi hardware test | — | Not implemented — host-gated |
+
+Host evidence: `cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml -- --test-threads=1` → 1057 passed, 0 failed, 19 ignored; 19 merged doctests passed. Production builds (`veridian-kernel`, `veridian-shared`, `iommu`, `iommu-program`) check clean.
 

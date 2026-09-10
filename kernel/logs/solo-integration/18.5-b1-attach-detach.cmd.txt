@@ -1,0 +1,63 @@
+timestamp=2026-09-10T00:00:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=18.5 B1 - SYS_DMA_ATTACH_DEVICE / SYS_DMA_DETACH_DEVICE contract surface
+backend=Hoplite-sandbox-TCG (no hardware virtualization available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+B1 scope landed (PLAN-PHASE18 "Track B — B1" + amendment A-18-1, R0_6_IOMMU_DESIGN.md §6.4.1):
+
+  Object model (kernel/src/dma_domain.rs):
+  - DmaDomainObject now carries `broker_token: DmaDomainToken` minted from the
+    allocated `MemoryDomainId` at creation (pure allocator; no broker instance
+    required) and `iommu_domain: Option<DmaDomainId>` for lazy IOMMU-domain
+    materialization.  `broker_token()` exposes the immutable token.
+
+  Broker surface (kernel/src/platform/broker/broker.rs):
+  - `issue_dma_attachment(device, domain_token)` mints a `DeviceAttachmentToken`
+    bound to the target `DmaDomainToken` after custody/lifecycle checks.
+  - `clear_dma_attachment` resets the single-issuance flag for §6.6 detach and
+    revocation cleanup.
+
+  Capability surface (kernel/src/cap/space.rs):
+  - `dma_domain_attach_device`: requires `WRITE` on the `DmaDomain` cap and a
+    non-tagged `VirtioDevice` cap as the §6.4 authority presentation.  It
+    rejects wrong cap types, missing READ, VM-authority references, dead
+    VirtIO entries, devices absent from broker custody, and devices already
+    attached to another domain.  The kernel gathers `IommuAssignmentInput`
+    internally (A-17-a), consults `DeviceBroker::may_be_assigned`, and then
+    fails closed with `UnsupportedBackend` because interrupt remapping is a
+    precondition for assignment and is not implemented in this phase.
+  - `dma_domain_detach_device`: performs the bookkeeping path and calls
+    `DeviceBroker::clear_dma_attachment`; real DTE/context teardown and
+    IOTLB flush remain behind the `iommu-program` feature gate.
+
+  Syscall dispatch (kernel/src/syscall/mod.rs):
+  - SYS_DMA_ATTACH_DEVICE (64) and SYS_DMA_DETACH_DEVICE (65) now dispatch to
+    the new capability-space methods instead of the former unsupported stub.
+
+  Host tests (kernel/tests/r01a-host/src/r06_iommu_b1.rs):
+  - attach_missing_device_cap, attach_wrong_cap_type,
+    attach_tagged_vm_authority_ref, attach_dead_virtio_entry,
+    attach_device_not_in_broker, attach_broker_absent, attach_policy_blocked,
+    attach_ir_precondition_fails_closed, attach_reassignment_refused,
+    detach_never_attached_device,
+    broker_issue_dma_attachment_domain_binding,
+    broker_issue_dma_attachment_rejects_wrong_domain.
+  - `B1_TEST_DEVICE_TREE` provides a test-only override for the synthetic
+    device tree because `PHASE2_STATE` is a one-shot `spin::Once` shared with
+    unrelated phase-2 tests; production builds never compile it.
+
+Verification results (this run):
+  cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml -- r06_iommu_b1 : 12 passed, 0 failed
+  cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml -- --test-threads=1 : 1057 passed, 0 failed, 19 ignored; 19 doctests passed
+  cargo check -p veridian-kernel              : ok
+  cargo check -p veridian-kernel --features iommu : ok
+  cargo check -p veridian-kernel --features iommu,iommu-program : ok
+  cargo check -p veridian-shared              : ok
+
+Evidence/honesty:
+  - No real device is attached; the IR gate returns `UnsupportedBackend` in
+    every reachable path.  Hardware register programming and real AMD-Vi/VT-d
+    evidence remain host-gated.
+  - The contract path (capability + broker + policy) is implemented; the
+    hardware transition is not.

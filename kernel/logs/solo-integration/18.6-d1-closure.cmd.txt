@@ -1,0 +1,49 @@
+timestamp=2026-09-10T00:00:00Z
+runner=implementer (branch hoplite/parion-f1e092d0)
+step=18.6 D1 - Phase-18 closure + conformance hand-off
+backend=Hoplite-sandbox-TCG (no hardware virtualization available)
+host_tests=neutral-CWD, RUST_MIN_STACK=16777216, --test-threads=1
+
+D1 scope landed (PLAN-PHASE18 "Track D — D1"):
+
+  Closure documentation:
+  - `PLAN-PHASE18.md` execution ledger: 18.5 and 18.6 marked done; evidence,
+    sidecars, and verification recorded.
+  - `docs/ring0/IOMMU_STATE.md`: new Phase-18 update section records that the
+    R0.6 contract landed in software while hardware steps remain host-gated.
+  - `docs/ring0/RING0_ROADMAP.md`: R0.6 row updated to reflect the
+    implementation surface; Phase-18 row added to the phase history.
+  - `docs/ring0/R0_6_IOMMU_DESIGN.md`: marked implementation-status addendum
+    maps each ratified clause to its code anchor; the ratified body is
+    unchanged.  Verdict record gains the Phase-18 implementation row.
+
+  Conformance hand-off:
+  - The Phase-18 ABI surface is complete: `CapType::DmaDomain` = 17, rights
+    `READ|WRITE|GRANT|REVOKE` (EXECUTE rejected), syscalls 60–66 in both ABI
+    twins, 67–69 reserved.
+  - The lifecycle contract is implemented: create → map/unmap →
+    attach/detach (bookkeeping) → quiesce → teardown rank
+    `Vcpu -> Vm -> DmaDomain -> GuestMemory`; revocation reclaims via CDT.
+  - All hardware transitions (per-device DTE/context, IOTLB per-domain,
+    interrupt remapping, real fault observation) remain behind the
+    `iommu-program` feature chain and fail closed in the default profile.
+    No passthrough, no real device assignment, no real AMD-Vi/VT-d evidence.
+
+  Host-gated opens (verbatim from WORKORDER-PHASE18 §4):
+  1. KVM/multi-AP PI donation/ordering under contention.
+  2. I.3B multi-AP KVM matrix (WS4-CANON-1 + T1 storm).
+  3. Real `vmlaunch`/`vmrun`, INVEPT/SVM ASID flush, cross-CPU `vmclear`,
+     multi-AP §9 teardown (R0.5 §7.5).
+  4. Any AMD-Vi hardware programming or DMA fault evidence.
+  5. `F-15-2` (per-device DTE on hardware) and `F-15-12` (real AMD-Vi
+     hardware test) — the contract paths land here; the hardware half does not.
+
+Verification results (this run):
+  cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml -- --test-threads=1 : 1057 passed, 0 failed, 19 ignored; 19 doctests passed
+  cargo check -p veridian-kernel              : ok
+  cargo check -p veridian-kernel --features iommu : ok
+  cargo check -p veridian-kernel --features iommu,iommu-program : ok
+  cargo check -p veridian-shared              : ok
+
+Post-implementation conformance verdict is the architect's; this step only
+records the implementation evidence and the honest open gates.
