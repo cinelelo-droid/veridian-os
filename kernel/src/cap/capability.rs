@@ -13,6 +13,51 @@ pub type CPtr = u64;
 /// Sentinel for "capability is not attached to a CDT node yet".
 pub const CDT_NODE_NONE: u32 = u32::MAX;
 
+/// R-19-1 (§1.3): sentinel generation for capabilities that do not name a
+/// registry slot (`IoPort`, `Interrupt`, `Policy`, `SharedFrame`,
+/// `VirtioDevice`, `VSpace`, `Null`). Allocation never assigns `0`, so a
+/// `0` stamp can never collide with a live instance.
+pub const GEN_NONE: u32 = 0;
+
+/// R-19-1 (§1.3): a handle returned by `CapabilitySpace::alloc_*` — the
+/// 1-based table index plus the generation the slot was allocated at.
+/// `for_object` consumes it so a registry-backed `Capability` is always
+/// stamped with the exact instance it names.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct ObjectHandle {
+    /// 1-based registry index (`object_ref` on the resulting capability).
+    pub id: u64,
+    /// Registry-slot generation stamped at allocation time.
+    pub generation: u32,
+}
+
+/// R-19-1 (§1.3): which registry table a `CapType` resolves to. `Frame` and
+/// `IoMem` share the `frames` table — the identity triple is `(table,
+/// index, generation)`, and both tags map to `TableId::Frame`.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum TableId {
+    /// `cnodes` table.
+    CNode,
+    /// `untypeds` table.
+    Untyped,
+    /// `endpoints` table.
+    Endpoint,
+    /// `notifications` table.
+    Notification,
+    /// `tcbs` table.
+    Tcb,
+    /// `frames` table (shared by `Frame` and `IoMem`).
+    Frame,
+    /// `vms` table.
+    Vm,
+    /// `vcpus` table.
+    Vcpu,
+    /// `gmems` table.
+    Gmem,
+    /// `dma_domains` table.
+    DmaDomain,
+}
+
 /// Access rights that can be held on a capability.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct CapRights(u32);
@@ -189,6 +234,26 @@ impl CapType {
     pub const fn is_dma_domain(self) -> bool {
         matches!(self, Self::DmaDomain)
     }
+
+    /// R-19-1 (§1.3): the registry table this `CapType` names, or `None`
+    /// for non-registry types that pack a range/address/authority ref into
+    /// `object_ref`.
+    #[inline]
+    pub const fn registry_table(self) -> Option<TableId> {
+        match self {
+            Self::Untyped => Some(TableId::Untyped),
+            Self::Tcb => Some(TableId::Tcb),
+            Self::CNode => Some(TableId::CNode),
+            Self::Endpoint => Some(TableId::Endpoint),
+            Self::Notification => Some(TableId::Notification),
+            Self::Frame | Self::IoMem => Some(TableId::Frame),
+            Self::Vm => Some(TableId::Vm),
+            Self::Vcpu => Some(TableId::Vcpu),
+            Self::GuestMemory => Some(TableId::Gmem),
+            Self::DmaDomain => Some(TableId::DmaDomain),
+            _ => None,
+        }
+    }
 }
 
 impl fmt::Display for CapType {
@@ -223,7 +288,8 @@ impl fmt::Display for CapType {
 /// - What type of object it refers to
 /// - What rights the holder has
 /// - An optional badge (set by Mint, used for IPC identification)
-/// - A CDT node ID (for tracking delegation chains)
+/// - A registry-object handle (`object_ref`, `object_gen`)
+/// - A CDT node ID and generation (`cdt_node`, `cdt_gen`)
 #[derive(Clone)]
 pub struct Capability {
     /// Type of the referenced object.
@@ -235,19 +301,44 @@ pub struct Capability {
     pub badge: u64,
     /// Object-specific data (physical address, object index, etc.).
     pub object_ref: u64,
+    /// R-19-1: generation of the registry slot named by `object_ref`;
+    /// `GEN_NONE` for non-registry types.
+    pub object_gen: u32,
     /// CDT node ID — position in the Capability Derivation Tree.
     pub cdt_node: u32,
+    /// R-19-1: generation of the CDT edge this cap was minted on;
+    /// `GEN_NONE` while the node is not yet allocated.
+    pub cdt_gen: u32,
 }
 
 impl Capability {
-    /// Create a new capability.
+    /// Create a capability for a *non-registry* type (`IoPort`,
+    /// `Interrupt`, `Policy`, `SharedFrame`, `VirtioDevice`, `VSpace`,
+    /// `Null`). For registry objects use `for_object`.
     pub fn new(cap_type: CapType, rights: CapRights, object_ref: u64) -> Self {
         Self {
             cap_type,
             rights,
             badge: 0,
             object_ref,
+            object_gen: GEN_NONE,
             cdt_node: CDT_NODE_NONE,
+            cdt_gen: GEN_NONE,
+        }
+    }
+
+    /// R-19-1 (§1.3): create a capability for a registry object. The
+    /// `ObjectHandle` carries both the index and the generation, so the
+    /// stamp cannot be forgotten.
+    pub fn for_object(cap_type: CapType, rights: CapRights, handle: ObjectHandle) -> Self {
+        Self {
+            cap_type,
+            rights,
+            badge: 0,
+            object_ref: handle.id,
+            object_gen: handle.generation,
+            cdt_node: CDT_NODE_NONE,
+            cdt_gen: GEN_NONE,
         }
     }
 
@@ -259,7 +350,9 @@ impl Capability {
             rights: CapRights::NONE,
             badge: 0,
             object_ref: 0,
+            object_gen: GEN_NONE,
             cdt_node: CDT_NODE_NONE,
+            cdt_gen: GEN_NONE,
         }
     }
 
@@ -309,7 +402,9 @@ impl Capability {
             rights: self.rights.mask(new_rights),
             badge: final_badge,
             object_ref,
+            object_gen: self.object_gen,
             cdt_node: CDT_NODE_NONE,
+            cdt_gen: GEN_NONE,
         })
     }
 
@@ -333,6 +428,11 @@ impl fmt::Debug for Capability {
         }
     }
 }
+
+// §1.11: the generation additions must not grow `Capability` beyond 40
+// bytes. `Option` uses the `CapType` niche for `None`, so the bound is on
+// the padded struct itself. This is a compile-time tripwire, not a test.
+const _: () = assert!(core::mem::size_of::<Option<Capability>>() <= 40);
 
 #[cfg(test)]
 mod tests {

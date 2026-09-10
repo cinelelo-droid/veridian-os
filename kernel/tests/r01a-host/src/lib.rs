@@ -808,15 +808,15 @@ mod tests {
     fn cdt_revoke_invalidates_descendants_and_stale_nodes() {
         let mut cdt = CapDerivationTree::new();
         cdt.init(8);
-        let root = cdt.create_root().expect("root");
-        let child = cdt.derive(root).expect("child");
-        let grandchild = cdt.derive(child).expect("grandchild");
+        let (root, root_gen) = cdt.create_root().expect("root");
+        let (child, child_gen) = cdt.derive(root).expect("child");
+        let (grandchild, grandchild_gen) = cdt.derive(child).expect("grandchild");
         assert_eq!(cdt.depth(grandchild), 2);
 
         cdt.revoke(child);
-        assert!(cdt.is_valid(root));
-        assert!(!cdt.is_valid(child));
-        assert!(!cdt.is_valid(grandchild));
+        assert!(cdt.is_valid_at(root, root_gen));
+        assert!(!cdt.is_valid_at(child, child_gen));
+        assert!(!cdt.is_valid_at(grandchild, grandchild_gen));
         assert!(cdt.derive(child).is_none());
         assert_eq!(cdt.count(), 1);
     }
@@ -825,27 +825,30 @@ mod tests {
     fn cdt_revoke_is_transitive_idempotent_and_preserves_siblings() {
         let mut cdt = CapDerivationTree::new();
         cdt.init(32);
-        let root = cdt.create_root().expect("root");
-        let left = cdt.derive(root).expect("left");
-        let right = cdt.derive(root).expect("right");
-        let left_child = cdt.derive(left).expect("left child");
+        let (root, root_gen) = cdt.create_root().expect("root");
+        let (left, left_gen) = cdt.derive(root).expect("left");
+        let (right, right_gen) = cdt.derive(root).expect("right");
+        let (left_child, left_child_gen) = cdt.derive(left).expect("left child");
         let mut deep = left_child;
+        let mut deep_gen = left_child_gen;
         for _ in 0..8 {
-            deep = cdt.derive(deep).expect("deep child");
+            let (node, generation) = cdt.derive(deep).expect("deep child");
+            deep = node;
+            deep_gen = generation;
         }
 
         cdt.revoke(left);
-        assert!(cdt.is_valid(root));
-        assert!(cdt.is_valid(right));
-        assert!(!cdt.is_valid(left));
-        assert!(!cdt.is_valid(left_child));
-        assert!(!cdt.is_valid(deep));
+        assert!(cdt.is_valid_at(root, root_gen));
+        assert!(cdt.is_valid_at(right, right_gen));
+        assert!(!cdt.is_valid_at(left, left_gen));
+        assert!(!cdt.is_valid_at(left_child, left_child_gen));
+        assert!(!cdt.is_valid_at(deep, deep_gen));
         assert_eq!(cdt.count(), 2);
         cdt.revoke(left);
         assert_eq!(cdt.count(), 2);
         cdt.revoke(root);
         assert_eq!(cdt.count(), 0);
-        assert!(!cdt.is_valid(right));
+        assert!(!cdt.is_valid_at(right, right_gen));
     }
 
     #[test]

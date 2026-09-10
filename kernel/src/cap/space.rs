@@ -12,7 +12,11 @@ use crate::ipc::endpoint::IpcEndpoint;
 use crate::ipc::notification::Notification;
 use crate::mm::address::PhysAddr;
 
-use super::capability::{CDT_NODE_NONE, CapRights, CapType, Capability};
+use super::capability::{
+    CDT_NODE_NONE, CapRights, CapType, Capability, ObjectHandle, GEN_NONE,
+};
+#[cfg(test)]
+use super::capability::TableId;
 use super::cdt::{CDT, MAX_CDT_NODES};
 use super::cnode::CNode;
 use super::transfer_policy::destination_cnode_allows_insert;
@@ -51,6 +55,44 @@ use crate::vm::{
 pub(crate) static B1_TEST_DEVICE_TREE: Mutex<
     Option<&'static crate::platform::device_tree::DeviceTree<512>>,
 > = Mutex::new(None);
+
+/// R-19-1 (§1.3): a registry slot whose generation reached `u32::MAX` is
+/// retired and never reallocated.
+const GEN_RETIRED: u32 = u32::MAX;
+
+/// R-19-2 (§2.3) parent reference — the untyped instance this object was
+/// carved from. In 19.3 this is only a stub (`None` everywhere); the real
+/// parentage graph lands in 19.6.
+#[derive(Clone, Copy)]
+enum ParentRef {
+    None,
+}
+
+/// R-19-1 (§1.3): registry slot header. Replaces the bare `Option<T>`
+/// tables; the `generation` distinguishes the instance currently occupying
+/// the slot from any previous or future occupant.
+struct RegistrySlot<T> {
+    /// Epoch of the current (or, when `object` is `None`, the previous)
+    /// occupant. Bumped on allocate, never on free.
+    pub(crate) generation: u32,
+    /// R-19-2: back-reference to the source untyped (stub in 19.3).
+    parent: ParentRef,
+    /// The kernel object, or `None` when the slot is free.
+    pub(crate) object: Option<T>,
+}
+
+impl<T> RegistrySlot<T> {
+    /// Initial slot state. The `const { ... }` block is used so
+    /// `CapabilitySpace::new()` can construct the static arrays without
+    /// requiring `RegistrySlot<T>: Copy`.
+    const fn empty() -> Self {
+        Self {
+            generation: 0,
+            parent: ParentRef::None,
+            object: None,
+        }
+    }
+}
 
 const ROOT_CNODE_RADIX_BITS: u8 = 12;
 // F1 (PLAN-PHASE8 8.5): the bootstrap root slot layout is a wire contract
@@ -225,79 +267,97 @@ impl TcbObject {
 pub static CAP_SPACE: Mutex<CapabilitySpace> = Mutex::new(CapabilitySpace::new());
 
 pub struct CapabilitySpace {
-    cnodes: [Option<CNode>; MAX_REGISTRY_CNODES],
-    untypeds: [Option<UntypedMemory>; MAX_REGISTRY_UNTYPEDS],
-    endpoints: [Option<IpcEndpoint>; MAX_REGISTRY_ENDPOINTS],
-    notifications: [Option<Notification>; MAX_REGISTRY_NOTIFICATIONS],
-    tcbs: [Option<TcbObject>; MAX_REGISTRY_TCBS],
-    frames: [Option<FrameObject>; MAX_REGISTRY_FRAMES],
-    vms: [Option<VmObject>; MAX_REGISTRY_VMS],
-    vcpus: [Option<VcpuObject>; MAX_REGISTRY_VCPUS],
-    gmems: [Option<GuestMemoryObject>; MAX_REGISTRY_GMEMS],
-    dma_domains: [Option<DmaDomainObject>; MAX_REGISTRY_DMA_DOMAINS],
+    cnodes: [RegistrySlot<CNode>; MAX_REGISTRY_CNODES],
+    untypeds: [RegistrySlot<UntypedMemory>; MAX_REGISTRY_UNTYPEDS],
+    endpoints: [RegistrySlot<IpcEndpoint>; MAX_REGISTRY_ENDPOINTS],
+    notifications: [RegistrySlot<Notification>; MAX_REGISTRY_NOTIFICATIONS],
+    tcbs: [RegistrySlot<TcbObject>; MAX_REGISTRY_TCBS],
+    frames: [RegistrySlot<FrameObject>; MAX_REGISTRY_FRAMES],
+    vms: [RegistrySlot<VmObject>; MAX_REGISTRY_VMS],
+    vcpus: [RegistrySlot<VcpuObject>; MAX_REGISTRY_VCPUS],
+    gmems: [RegistrySlot<GuestMemoryObject>; MAX_REGISTRY_GMEMS],
+    dma_domains: [RegistrySlot<DmaDomainObject>; MAX_REGISTRY_DMA_DOMAINS],
 }
 
 impl CapabilitySpace {
     pub const fn new() -> Self {
         Self {
-            cnodes: [const { None }; MAX_REGISTRY_CNODES],
-            untypeds: [const { None }; MAX_REGISTRY_UNTYPEDS],
-            endpoints: [const { None }; MAX_REGISTRY_ENDPOINTS],
-            notifications: [const { None }; MAX_REGISTRY_NOTIFICATIONS],
-            tcbs: [const { None }; MAX_REGISTRY_TCBS],
-            frames: [const { None }; MAX_REGISTRY_FRAMES],
-            vms: [const { None }; MAX_REGISTRY_VMS],
-            vcpus: [const { None }; MAX_REGISTRY_VCPUS],
-            gmems: [const { None }; MAX_REGISTRY_GMEMS],
-            dma_domains: [const { None }; MAX_REGISTRY_DMA_DOMAINS],
+            cnodes: [const { RegistrySlot::empty() }; MAX_REGISTRY_CNODES],
+            untypeds: [const { RegistrySlot::empty() }; MAX_REGISTRY_UNTYPEDS],
+            endpoints: [const { RegistrySlot::empty() }; MAX_REGISTRY_ENDPOINTS],
+            notifications: [const { RegistrySlot::empty() }; MAX_REGISTRY_NOTIFICATIONS],
+            tcbs: [const { RegistrySlot::empty() }; MAX_REGISTRY_TCBS],
+            frames: [const { RegistrySlot::empty() }; MAX_REGISTRY_FRAMES],
+            vms: [const { RegistrySlot::empty() }; MAX_REGISTRY_VMS],
+            vcpus: [const { RegistrySlot::empty() }; MAX_REGISTRY_VCPUS],
+            gmems: [const { RegistrySlot::empty() }; MAX_REGISTRY_GMEMS],
+            dma_domains: [const { RegistrySlot::empty() }; MAX_REGISTRY_DMA_DOMAINS],
         }
     }
 
-    fn alloc_object<T>(table: &mut [Option<T>], value: T) -> Result<u64, &'static str> {
+    fn slot<T>(table: &[RegistrySlot<T>], id: u64) -> Option<&RegistrySlot<T>> {
+        if id == 0 {
+            return None;
+        }
+        table.get((id - 1) as usize)
+    }
+
+    fn slot_mut<T>(table: &mut [RegistrySlot<T>], id: u64) -> Option<&mut RegistrySlot<T>> {
+        if id == 0 {
+            return None;
+        }
+        table.get_mut((id - 1) as usize)
+    }
+
+    fn get_object<T>(table: &[RegistrySlot<T>], id: u64) -> Option<&T> {
+        Self::slot(table, id).and_then(|s| s.object.as_ref())
+    }
+
+    fn get_object_mut<T>(table: &mut [RegistrySlot<T>], id: u64) -> Option<&mut T> {
+        Self::slot_mut(table, id).and_then(|s| s.object.as_mut())
+    }
+
+    fn alloc_object<T>(table: &mut [RegistrySlot<T>], value: T) -> Result<ObjectHandle, &'static str> {
         for (i, slot) in table.iter_mut().enumerate() {
-            if slot.is_none() {
-                *slot = Some(value);
-                return Ok((i + 1) as u64); // 1-based object IDs
+            if slot.object.is_some() || slot.generation == GEN_RETIRED {
+                continue;
             }
+            let Some(next) = slot.generation.checked_add(1) else {
+                slot.generation = GEN_RETIRED;
+                continue;
+            };
+            slot.generation = next;
+            slot.parent = ParentRef::None;
+            slot.object = Some(value);
+            return Ok(ObjectHandle {
+                id: (i + 1) as u64,
+                generation: next,
+            });
         }
         Err("capability space table full")
     }
 
-    fn get_object<T>(table: &[Option<T>], id: u64) -> Option<&T> {
-        if id == 0 {
-            return None;
-        }
-        table.get((id - 1) as usize)?.as_ref()
-    }
-
-    fn get_object_mut<T>(table: &mut [Option<T>], id: u64) -> Option<&mut T> {
-        if id == 0 {
-            return None;
-        }
-        table.get_mut((id - 1) as usize)?.as_mut()
-    }
-
-    fn alloc_cnode(&mut self, cnode: CNode) -> Result<u64, &'static str> {
+    fn alloc_cnode(&mut self, cnode: CNode) -> Result<ObjectHandle, &'static str> {
         Self::alloc_object(&mut self.cnodes, cnode)
     }
 
-    fn alloc_untyped(&mut self, ut: UntypedMemory) -> Result<u64, &'static str> {
+    fn alloc_untyped(&mut self, ut: UntypedMemory) -> Result<ObjectHandle, &'static str> {
         Self::alloc_object(&mut self.untypeds, ut)
     }
 
-    fn alloc_endpoint(&mut self, ep: IpcEndpoint) -> Result<u64, &'static str> {
+    fn alloc_endpoint(&mut self, ep: IpcEndpoint) -> Result<ObjectHandle, &'static str> {
         Self::alloc_object(&mut self.endpoints, ep)
     }
 
-    fn alloc_notification(&mut self, notif: Notification) -> Result<u64, &'static str> {
+    fn alloc_notification(&mut self, notif: Notification) -> Result<ObjectHandle, &'static str> {
         Self::alloc_object(&mut self.notifications, notif)
     }
 
-    fn alloc_tcb(&mut self, tcb: TcbObject) -> Result<u64, &'static str> {
+    fn alloc_tcb(&mut self, tcb: TcbObject) -> Result<ObjectHandle, &'static str> {
         Self::alloc_object(&mut self.tcbs, tcb)
     }
 
-    fn alloc_frame(&mut self, frame: FrameObject) -> Result<u64, &'static str> {
+    fn alloc_frame(&mut self, frame: FrameObject) -> Result<ObjectHandle, &'static str> {
         Self::alloc_object(&mut self.frames, frame)
     }
 
@@ -337,8 +397,8 @@ impl CapabilitySpace {
         Self::get_object_mut(&mut self.frames, id)
     }
 
-    fn alloc_dma_domain(&mut self) -> Result<u64, DmaDomainError> {
-        if !self.dma_domains.iter().any(Option::is_none) {
+    fn alloc_dma_domain(&mut self) -> Result<ObjectHandle, DmaDomainError> {
+        if !self.dma_domains.iter().any(|s| s.object.is_none()) {
             return Err(DmaDomainError::RegistryFull("DmaDomain table"));
         }
         let domain = DmaDomainObject::new()
@@ -359,45 +419,20 @@ impl CapabilitySpace {
         if cap.cdt_node != CDT_NODE_NONE {
             return Ok(());
         }
-        let Some(root) = CDT.lock().create_root() else {
+        let Some((root, generation)) = CDT.lock().create_root() else {
             return Err("failed to allocate CDT root node");
         };
         cap.cdt_node = root;
+        cap.cdt_gen = generation;
         Ok(())
     }
 
-    fn derive_cdt_node(parent: u32) -> Result<u32, &'static str> {
+    fn derive_cdt_node(parent: u32) -> Result<(u32, u32), &'static str> {
         let mut cdt = CDT.lock();
-        if !cdt.is_valid(parent) {
+        if !cdt.is_allocated_valid(parent) {
             return Err("source capability has invalid CDT node");
         }
         cdt.derive(parent).ok_or("failed to derive CDT node")
-    }
-
-    pub fn lookup_cap_in_cnode(
-        &self,
-        cnode_id: u64,
-        cptr: u64,
-    ) -> Result<Capability, &'static str> {
-        let slot_index = cptr as usize;
-
-        let cnode = self.cnode(cnode_id).ok_or("CNode object does not exist")?;
-
-        if slot_index >= cnode.num_slots() {
-            return Err("CPtr index out of bounds");
-        }
-
-        match cnode.get(slot_index) {
-            Some(cap) => Ok(cap.clone()),
-            None => {
-                crate::serial_println!(
-                    "[DEBUG] lookup_cap_in_cnode: cnode_id={}, slot_index={} is None",
-                    cnode_id,
-                    slot_index
-                );
-                Err("invalid capability pointer")
-            }
-        }
     }
 
     fn insert_cap_slot(
@@ -640,8 +675,9 @@ impl CapabilitySpace {
     ) -> Result<Capability, &'static str> {
         let root_cnode = CNode::new(ROOT_CNODE_RADIX_BITS, 0, 0)
             .ok_or("failed to create root CNode (slots pool full)")?;
-        let root_cnode_id = self.alloc_cnode(root_cnode)?;
-        let root_cap = Capability::new(CapType::CNode, CapRights::ALL, root_cnode_id);
+        let root_handle = self.alloc_cnode(root_cnode)?;
+        let root_cnode_id = root_handle.id;
+        let root_cap = Capability::for_object(CapType::CNode, CapRights::ALL, root_handle);
 
         self.insert_cap_slot(root_cnode_id, ROOT_SELF_SLOT, root_cap.clone())?;
 
@@ -650,8 +686,8 @@ impl CapabilitySpace {
             .allocate(BOOTSTRAP_UNTYPED_ORDER)
             .ok_or("failed to allocate bootstrap untyped memory")?;
         let ut_size_bits = (12 + BOOTSTRAP_UNTYPED_ORDER) as u8;
-        let ut_id = self.alloc_untyped(UntypedMemory::new(ut_base, ut_size_bits))?;
-        let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
+        let ut_handle = self.alloc_untyped(UntypedMemory::new(ut_base, ut_size_bits))?;
+        let ut_cap = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle);
         self.insert_cap_slot(root_cnode_id, ROOT_UNTYPED_SLOT, ut_cap)?;
 
         // ADR-0005: Minimal roots stop here — authority beyond the self
@@ -669,9 +705,9 @@ impl CapabilitySpace {
             .allocate(FRAME_UNTYPED_ORDER)
             .ok_or("failed to allocate frame untyped memory")?;
         let frame_ut_size_bits = (12 + FRAME_UNTYPED_ORDER) as u8;
-        let frame_ut_id = self
+        let frame_ut_handle = self
             .alloc_untyped(UntypedMemory::new(frame_ut_base, frame_ut_size_bits))?;
-        let frame_ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, frame_ut_id);
+        let frame_ut_cap = Capability::for_object(CapType::Untyped, CapRights::ALL, frame_ut_handle);
         self.insert_cap_slot(root_cnode_id, ROOT_FRAME_UNTYPED_SLOT, frame_ut_cap)?;
 
         // ADR-0005 memory-grant pool: five buddy-safe 4 MiB untypeds the
@@ -682,8 +718,8 @@ impl CapabilitySpace {
                 .lock()
                 .allocate(FRAME_UNTYPED_ORDER)
                 .ok_or("failed to allocate agent-memory untyped")?;
-            let id = self.alloc_untyped(UntypedMemory::new(base, frame_ut_size_bits))?;
-            let cap = Capability::new(CapType::Untyped, CapRights::ALL, id);
+            let handle = self.alloc_untyped(UntypedMemory::new(base, frame_ut_size_bits))?;
+            let cap = Capability::for_object(CapType::Untyped, CapRights::ALL, handle);
             self.insert_cap_slot(root_cnode_id, slot as usize, cap)?;
         }
 
@@ -708,11 +744,11 @@ impl CapabilitySpace {
                 if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
                     let base = region.start;
                     let size_bits = 12; // 4 KiB
-                    if let Ok(ut_id) = self.alloc_untyped(UntypedMemory::new(
+                    if let Ok(ut_handle) = self.alloc_untyped(UntypedMemory::new(
                         crate::mm::address::PhysAddr::new(base),
                         size_bits,
                     )) {
-                        let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
+                        let ut_cap = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle);
                         if self
                             .insert_cap_slot(
                                 root_cnode_id,
@@ -736,11 +772,11 @@ impl CapabilitySpace {
         if !found_reserved {
             let base = 0xFEC00000u64;
             let size_bits = 12;
-            let ut_id = self.alloc_untyped(UntypedMemory::new(
+            let ut_handle = self.alloc_untyped(UntypedMemory::new(
                 crate::mm::address::PhysAddr::new(base),
                 size_bits,
             ))?;
-            let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
+            let ut_cap = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle);
             self.insert_cap_slot(
                 root_cnode_id,
                 veridian_shared::slot_layout::BOOTSTRAP_ROOT_MMIO_RESERVED_SLOT as usize,
@@ -758,11 +794,11 @@ impl CapabilitySpace {
                 let base = fb_info.address;
                 let size = fb_info.size;
                 let size_bits = (size.next_power_of_two().trailing_zeros()) as u8;
-                if let Ok(ut_id) = self.alloc_untyped(UntypedMemory::new(
+                if let Ok(ut_handle) = self.alloc_untyped(UntypedMemory::new(
                     crate::mm::address::PhysAddr::new(base),
                     size_bits,
                 )) {
-                    let ut_cap = Capability::new(CapType::Untyped, CapRights::ALL, ut_id);
+                    let ut_cap = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle);
                     if self.insert_cap_slot(root_cnode_id, 21, ut_cap).is_ok() {
                         crate::serial_println!(
                             "[CAP] Created Framebuffer Untyped at slot 21 for phys {0:#x} (size_bits={1})",
@@ -852,47 +888,47 @@ impl CapabilitySpace {
 
         let new_cap = match object_type {
             CapType::Endpoint => {
-                let endpoint_id = self.alloc_endpoint(IpcEndpoint::new())?;
-                Capability::new(CapType::Endpoint, CapRights::ALL, endpoint_id)
+                let handle = self.alloc_endpoint(IpcEndpoint::new())?;
+                Capability::for_object(CapType::Endpoint, CapRights::ALL, handle)
             }
             CapType::Notification => {
-                let id = self.alloc_notification(Notification::new())?;
-                Capability::new(CapType::Notification, CapRights::ALL, id)
+                let handle = self.alloc_notification(Notification::new())?;
+                Capability::for_object(CapType::Notification, CapRights::ALL, handle)
             }
             CapType::CNode => {
                 let cnode = CNode::new(object_size_bits, 0, 0)
                     .ok_or("failed to create CNode (slots pool full)")?;
-                let cnode_id = self.alloc_cnode(cnode)?;
-                Capability::new(CapType::CNode, CapRights::ALL, cnode_id)
+                let handle = self.alloc_cnode(cnode)?;
+                Capability::for_object(CapType::CNode, CapRights::ALL, handle)
             }
             CapType::Tcb => {
-                let tcb_id = self.alloc_tcb(TcbObject {
+                let handle = self.alloc_tcb(TcbObject {
                     _phys_base: retyped.phys_base,
                     _size_bits: object_size_bits,
                     priority: 128,
                     bound_thread_idx: None,
                 })?;
-                Capability::new(CapType::Tcb, CapRights::ALL, tcb_id)
+                Capability::for_object(CapType::Tcb, CapRights::ALL, handle)
             }
             CapType::Frame => {
-                let frame_id = self.alloc_frame(FrameObject {
+                let handle = self.alloc_frame(FrameObject {
                     phys_base: retyped.phys_base,
                     size_bits: object_size_bits,
                     owner_cspace_root: root_cnode_id,
                     mappings: [None; MAX_MAPPINGS],
                     dma_ref_count: 0,
                 })?;
-                Capability::new(CapType::Frame, CapRights::ALL, frame_id)
+                Capability::for_object(CapType::Frame, CapRights::ALL, handle)
             }
             CapType::IoMem => {
-                let frame_id = self.alloc_frame(FrameObject {
+                let handle = self.alloc_frame(FrameObject {
                     phys_base: retyped.phys_base,
                     size_bits: object_size_bits,
                     owner_cspace_root: root_cnode_id,
                     mappings: [None; MAX_MAPPINGS],
                     dma_ref_count: 0,
                 })?;
-                Capability::new(CapType::IoMem, CapRights::ALL, frame_id)
+                Capability::for_object(CapType::IoMem, CapRights::ALL, handle)
             }
             _ => unreachable!("validated by validate_retype_request"),
         };
@@ -952,7 +988,9 @@ impl CapabilitySpace {
         let mut child = source_cap
             .mint(source_cap.rights, source_cap.badge)
             .ok_or("failed to mint derived capability")?;
-        child.cdt_node = Self::derive_cdt_node(source_cap.cdt_node)?;
+        let (cdt_node, cdt_gen) = Self::derive_cdt_node(source_cap.cdt_node)?;
+        child.cdt_node = cdt_node;
+        child.cdt_gen = cdt_gen;
 
         self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, child)
     }
@@ -973,7 +1011,9 @@ impl CapabilitySpace {
         let mut child = source_cap
             .mint(new_rights, badge)
             .ok_or("failed to mint derived capability")?;
-        child.cdt_node = Self::derive_cdt_node(source_cap.cdt_node)?;
+        let (cdt_node, cdt_gen) = Self::derive_cdt_node(source_cap.cdt_node)?;
+        child.cdt_node = cdt_node;
+        child.cdt_gen = cdt_gen;
 
         self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, child)
     }
@@ -1001,17 +1041,17 @@ impl CapabilitySpace {
 
     // ─── R0.5 Vm-family object model (Phase 14 / A1) ──────────────────
 
-    fn alloc_vm(&mut self, vm: VmObject) -> Result<u64, VmmError> {
+    fn alloc_vm(&mut self, vm: VmObject) -> Result<ObjectHandle, VmmError> {
         Self::alloc_object(&mut self.vms, vm)
             .map_err(|_| VmmError::RegistryFull("vm table"))
     }
 
-    fn alloc_vcpu(&mut self, vcpu: VcpuObject) -> Result<u64, VmmError> {
+    fn alloc_vcpu(&mut self, vcpu: VcpuObject) -> Result<ObjectHandle, VmmError> {
         Self::alloc_object(&mut self.vcpus, vcpu)
             .map_err(|_| VmmError::RegistryFull("vcpu table"))
     }
 
-    fn alloc_gmem(&mut self, gmem: GuestMemoryObject) -> Result<u64, VmmError> {
+    fn alloc_gmem(&mut self, gmem: GuestMemoryObject) -> Result<ObjectHandle, VmmError> {
         Self::alloc_object(&mut self.gmems, gmem)
             .map_err(|_| VmmError::RegistryFull("gmem table"))
     }
@@ -1053,7 +1093,7 @@ impl CapabilitySpace {
     /// §9.4/§9.8.5: every Vm-family op revalidates the resolved cap's CDT
     /// node at entry — `lookup_slot_cap` does not check validity.
     fn require_valid_cdt(cap: &Capability) -> Result<(), VmmError> {
-        if cap.cdt_node == CDT_NODE_NONE || !CDT.lock().is_valid(cap.cdt_node) {
+        if cap.cdt_node == CDT_NODE_NONE || !CDT.lock().is_valid_at(cap.cdt_node, cap.cdt_gen) {
             return Err(VmmError::CdtInvalid);
         }
         Ok(())
@@ -1140,13 +1180,14 @@ impl CapabilitySpace {
         let mut gmem_id = 0u64;
         let mut vm_id = 0u64;
         let created = (|| {
-            gmem_id = self.alloc_gmem(GuestMemoryObject {
+            let gmem_handle = self.alloc_gmem(GuestMemoryObject {
                 vm_id: 0, // patched below
                 mappings: heapless::Vec::new(),
                 flush_cpu_mask: AtomicU64::new(0),
                 backend_state: gmem_state,
             })?;
-            vm_id = self.alloc_vm(VmObject {
+            gmem_id = gmem_handle.id;
+            let vm_handle = self.alloc_vm(VmObject {
                 backend,
                 lifecycle: VmLifecycle::Created,
                 vcpu_table: [None; vm::MAX_VCPUS_PER_VM],
@@ -1158,14 +1199,17 @@ impl CapabilitySpace {
                 io_intercepts: heapless::Vec::new(),
                 backend_state: vm_state,
             })?;
+            vm_id = vm_handle.id;
             if let Some(gmem) = Self::get_object_mut(&mut self.gmems, gmem_id) {
                 gmem.vm_id = vm_id;
             }
             // §1.4: the Vm cap is a CDT child of the authority grant —
             // revoking the grant cascade-kills every Vm it produced.
-            let mut vm_cap = Capability::new(CapType::Vm, CapRights::VM_FAMILY, vm_id);
-            vm_cap.cdt_node =
+            let (cdt_node, cdt_gen) =
                 Self::derive_cdt_node(authority_cap.cdt_node).map_err(VmmError::CapSpace)?;
+            let mut vm_cap = Capability::for_object(CapType::Vm, CapRights::VM_FAMILY, vm_handle);
+            vm_cap.cdt_node = cdt_node;
+            vm_cap.cdt_gen = cdt_gen;
             self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, vm_cap)
                 .map_err(VmmError::CapSpace)?;
             Ok(backend.as_u64())
@@ -1176,10 +1220,10 @@ impl CapabilitySpace {
             // entries roll back (their Drop frees provisioned pages) and
             // the authority claim releases for retry.
             if gmem_id != 0 {
-                self.gmems[(gmem_id - 1) as usize] = None;
+                self.gmems[(gmem_id - 1) as usize].object = None;
             }
             if vm_id != 0 {
-                self.vms[(vm_id - 1) as usize] = None;
+                self.vms[(vm_id - 1) as usize].object = None;
             }
             vm::release_vm_authority_claim(authority_cap.object_ref);
         }
@@ -1203,7 +1247,7 @@ impl CapabilitySpace {
         if !valid_type || !cap.has_right(CapRights::WRITE) {
             return Err(DmaDomainError::NoAuthority);
         }
-        if cap.cdt_node == CDT_NODE_NONE || !CDT.lock().is_valid(cap.cdt_node) {
+        if cap.cdt_node == CDT_NODE_NONE || !CDT.lock().is_valid_at(cap.cdt_node, cap.cdt_gen) {
             return Err(DmaDomainError::CdtInvalid);
         }
         // For a VirtioDevice source, reject raw device handles and accept
@@ -1236,18 +1280,16 @@ impl CapabilitySpace {
         self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)
             .map_err(DmaDomainError::CapSpace)?;
 
-        let domain_id = self.alloc_dma_domain()?;
-        let cdt_node = Self::derive_cdt_node(authority_cap.cdt_node)
+        let domain_handle = self.alloc_dma_domain()?;
+        let (cdt_node, cdt_gen) = Self::derive_cdt_node(authority_cap.cdt_node)
             .map_err(|_| DmaDomainError::CapSpace("failed to derive CDT node"))?;
-        let mut domain_cap = Capability::new(
-            CapType::DmaDomain,
-            CapRights::DMA_DOMAIN_FAMILY,
-            domain_id,
-        );
+        let mut domain_cap =
+            Capability::for_object(CapType::DmaDomain, CapRights::DMA_DOMAIN_FAMILY, domain_handle);
         domain_cap.cdt_node = cdt_node;
+        domain_cap.cdt_gen = cdt_gen;
         self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, domain_cap)
             .map_err(DmaDomainError::CapSpace)?;
-        Ok(domain_id)
+        Ok(domain_handle.id)
     }
 
     /// Resolve and revalidate a `DmaDomain` cap for an operation that
@@ -1267,7 +1309,7 @@ impl CapabilitySpace {
         if !cap.has_right(right) {
             return Err(DmaDomainError::NoAuthority);
         }
-        if cap.cdt_node == CDT_NODE_NONE || !CDT.lock().is_valid(cap.cdt_node) {
+        if cap.cdt_node == CDT_NODE_NONE || !CDT.lock().is_valid_at(cap.cdt_node, cap.cdt_gen) {
             return Err(DmaDomainError::CdtInvalid);
         }
         Ok(cap)
@@ -1285,7 +1327,7 @@ impl CapabilitySpace {
         if cap.cap_type != CapType::Frame {
             return Err(DmaDomainError::CapSpace("cap is not a Frame"));
         }
-        if cap.cdt_node == CDT_NODE_NONE || !CDT.lock().is_valid(cap.cdt_node) {
+        if cap.cdt_node == CDT_NODE_NONE || !CDT.lock().is_valid_at(cap.cdt_node, cap.cdt_gen) {
             return Err(DmaDomainError::CdtInvalid);
         }
         Ok(cap)
@@ -1691,11 +1733,15 @@ impl CapabilitySpace {
         // quiesced and detached.
         let candidate_attachment_id = DeviceAttachmentId::from_device_id(device_id)
             .map_err(|_| DmaDomainError::InvalidArgument("could not derive device attachment id"))?;
-        if self.dma_domains.iter().flatten().any(|d| {
-            d.attached_devices
-                .iter()
-                .any(|&a| a == candidate_attachment_id.get())
-        }) {
+        if self
+            .dma_domains
+            .iter()
+            .filter_map(|s| s.object.as_ref())
+            .any(|d| {
+                d.attached_devices
+                    .iter()
+                    .any(|&a| a == candidate_attachment_id.get())
+            }) {
             return Err(DmaDomainError::InvalidState(
                 "device already attached to a non-quiesced domain",
             ));
@@ -1926,17 +1972,18 @@ impl CapabilitySpace {
                 .position(Option::is_none)
                 .ok_or(VmmError::VcpuTableFull)?
         };
-        let cdt_node = Self::derive_cdt_node(vm_cap.cdt_node).map_err(VmmError::CapSpace)?;
+        let (cdt_node, cdt_gen) =
+            Self::derive_cdt_node(vm_cap.cdt_node).map_err(VmmError::CapSpace)?;
         // Registry capacity first: a failed alloc after provisioning would
         // consume an ASID with no object to retire it.
-        if !self.vcpus.iter().any(Option::is_none) {
+        if !self.vcpus.iter().any(|s| s.object.is_none()) {
             return Err(VmmError::RegistryFull("vcpu table"));
         }
         let backend_state = {
             let vm = self.vm_object_mut(vm_id).ok_or(VmmError::VmNotFound)?;
             vm::provision_vcpu_state(vm)?
         };
-        let vcpu_id = self.alloc_vcpu(VcpuObject {
+        let vcpu_handle = self.alloc_vcpu(VcpuObject {
             vm_id,
             table_slot,
             latch: Mutex::new(VcpuLatch::new()),
@@ -1948,19 +1995,22 @@ impl CapabilitySpace {
             pause_pending: false,
             backend_state,
         })?;
+        let vcpu_id = vcpu_handle.id;
 
-        let mut vcpu_cap = Capability::new(CapType::Vcpu, CapRights::VM_FAMILY, vcpu_id);
+        let mut vcpu_cap = Capability::for_object(CapType::Vcpu, CapRights::VM_FAMILY, vcpu_handle);
         vcpu_cap.cdt_node = cdt_node;
+        vcpu_cap.cdt_gen = cdt_gen;
         if let Err(err) = self
             .insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, vcpu_cap)
             .map_err(VmmError::CapSpace)
         {
             // Roll back the registry slot — the dropped object frees any
             // provisioned pages via Drop.
-            self.vcpus[(vcpu_id - 1) as usize] = None;
+            self.vcpus[(vcpu_id - 1) as usize].object = None;
             return Err(err);
         }
         self.vms[(vm_id - 1) as usize]
+            .object
             .as_mut()
             .expect("vm object resolved above")
             .vcpu_table[table_slot] = Some(vcpu_id);
@@ -1999,10 +2049,21 @@ impl CapabilitySpace {
             return Err(VmmError::GmemNotFound);
         }
 
-        let mut gmem_cap =
-            Capability::new(CapType::GuestMemory, CapRights::VM_FAMILY, gmem_id);
-        gmem_cap.cdt_node =
+        let (cdt_node, cdt_gen) =
             Self::derive_cdt_node(vm_cap.cdt_node).map_err(VmmError::CapSpace)?;
+        let gmem_gen = Self::slot(&self.gmems, gmem_id)
+            .map(|s| s.generation)
+            .unwrap_or(GEN_NONE);
+        let mut gmem_cap = Capability::for_object(
+            CapType::GuestMemory,
+            CapRights::VM_FAMILY,
+            ObjectHandle {
+                id: gmem_id,
+                generation: gmem_gen,
+            },
+        );
+        gmem_cap.cdt_node = cdt_node;
+        gmem_cap.cdt_gen = cdt_gen;
         self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, gmem_cap)
             .map_err(VmmError::CapSpace)
     }
@@ -2322,13 +2383,13 @@ impl CapabilitySpace {
         cdt.revoke(cdt_node);
 
         let mut removed_ioport = false;
-        for cnode_opt in self.cnodes.iter_mut() {
-            let Some(cnode) = cnode_opt.as_mut() else {
+        for cnode_slot in self.cnodes.iter_mut() {
+            let Some(cnode) = cnode_slot.object.as_mut() else {
                 continue;
             };
             for slot_idx in 0..cnode.num_slots() {
                 if let Some(slot_cap) = cnode.get(slot_idx) {
-                    if slot_cap.cdt_node != CDT_NODE_NONE && !cdt.is_valid(slot_cap.cdt_node) {
+                    if slot_cap.cdt_node != CDT_NODE_NONE && !cdt.is_valid_at(slot_cap.cdt_node, slot_cap.cdt_gen) {
                         if slot_cap.cap_type == CapType::IoPort {
                             removed_ioport = true;
                         }
@@ -2414,7 +2475,7 @@ impl CapabilitySpace {
             }
         }
 
-        let mut derived_nodes = [CDT_NODE_NONE; 3];
+        let mut derived_nodes = [(CDT_NODE_NONE, GEN_NONE); 3];
         {
             let mut cdt = CDT.lock();
             #[cfg(feature = "r01b-runtime-ipc")]
@@ -2426,7 +2487,7 @@ impl CapabilitySpace {
             }
             for index in 0..count {
                 let cap = caps[index].as_ref().expect("validated IPC cap");
-                if cap.cdt_node != CDT_NODE_NONE && !cdt.is_valid(cap.cdt_node) {
+                if cap.cdt_node != CDT_NODE_NONE && !cdt.is_valid_at(cap.cdt_node, cap.cdt_gen) {
                     return Err("IPC source capability has invalid CDT node");
                 }
             }
@@ -2442,9 +2503,9 @@ impl CapabilitySpace {
 
                 #[cfg(feature = "r01b-runtime-ipc")]
                 if index == 0 && super::ipc_test::take(super::ipc_test::DURING_CDT_PREPARE) {
-                    for node in derived_nodes.iter().take(index + 1).copied() {
-                        if node != CDT_NODE_NONE {
-                            cdt.revoke(node);
+                    for node in derived_nodes.iter().take(index + 1) {
+                        if node.0 != CDT_NODE_NONE {
+                            cdt.revoke(node.0);
                         }
                     }
                     return Err("R0.1B.3 injected failure during CDT preparation");
@@ -2453,9 +2514,9 @@ impl CapabilitySpace {
 
             #[cfg(feature = "r01b-runtime-ipc")]
             if super::ipc_test::take(super::ipc_test::BEFORE_COMMIT) {
-                for node in derived_nodes.iter().take(count).copied() {
-                    if node != CDT_NODE_NONE {
-                        cdt.revoke(node);
+                for node in derived_nodes.iter().take(count) {
+                    if node.0 != CDT_NODE_NONE {
+                        cdt.revoke(node.0);
                     }
                 }
                 return Err("R0.1B.3 injected failure before IPC commit");
@@ -2467,7 +2528,8 @@ impl CapabilitySpace {
             .ok_or("receiver root CNode disappeared during IPC transfer")?;
         for index in 0..count {
             let mut derived = caps[index].as_ref().expect("validated IPC cap").clone();
-            derived.cdt_node = derived_nodes[index];
+            derived.cdt_node = derived_nodes[index].0;
+            derived.cdt_gen = derived_nodes[index].1;
             let replaced = receiver.insert(slots[index] as usize, derived);
             debug_assert!(replaced.is_none());
         }
@@ -2477,6 +2539,7 @@ impl CapabilitySpace {
     #[cfg(test)]
     pub(crate) fn test_create_cnode(&mut self, radix_bits: u8) -> Result<u64, &'static str> {
         self.alloc_cnode(CNode::new(radix_bits, 0, 0).ok_or("test CNode allocation failed")?)
+            .map(|h| h.id)
     }
 
     #[cfg(test)]
@@ -2484,9 +2547,29 @@ impl CapabilitySpace {
         &mut self,
         cnode_id: u64,
         slot: usize,
-        cap: Capability,
+        mut cap: Capability,
     ) -> Result<(), &'static str> {
+        if let Some(slot_gen) = self.test_slot_generation(cap.cap_type, cap.object_ref) {
+            cap.object_gen = slot_gen;
+        }
         self.insert_cap_slot(cnode_id, slot, cap)
+    }
+
+    #[cfg(test)]
+    fn test_slot_generation(&self, cap_type: CapType, id: u64) -> Option<u32> {
+        let table = cap_type.registry_table()?;
+        match table {
+            TableId::CNode => Self::slot(&self.cnodes, id).map(|s| s.generation),
+            TableId::Untyped => Self::slot(&self.untypeds, id).map(|s| s.generation),
+            TableId::Endpoint => Self::slot(&self.endpoints, id).map(|s| s.generation),
+            TableId::Notification => Self::slot(&self.notifications, id).map(|s| s.generation),
+            TableId::Tcb => Self::slot(&self.tcbs, id).map(|s| s.generation),
+            TableId::Frame => Self::slot(&self.frames, id).map(|s| s.generation),
+            TableId::Vm => Self::slot(&self.vms, id).map(|s| s.generation),
+            TableId::Vcpu => Self::slot(&self.vcpus, id).map(|s| s.generation),
+            TableId::Gmem => Self::slot(&self.gmems, id).map(|s| s.generation),
+            TableId::DmaDomain => Self::slot(&self.dma_domains, id).map(|s| s.generation),
+        }
     }
 
     #[cfg(test)]
@@ -2555,9 +2638,9 @@ impl CapabilitySpace {
     #[cfg(test)]
     pub(crate) fn test_vm_family_counts(&self) -> (usize, usize, usize) {
         (
-            self.vms.iter().flatten().count(),
-            self.vcpus.iter().flatten().count(),
-            self.gmems.iter().flatten().count(),
+            self.vms.iter().filter_map(|s| s.object.as_ref()).count(),
+            self.vcpus.iter().filter_map(|s| s.object.as_ref()).count(),
+            self.gmems.iter().filter_map(|s| s.object.as_ref()).count(),
         )
     }
 
@@ -2573,13 +2656,13 @@ impl CapabilitySpace {
         cnode_id: u64,
         slot: usize,
     ) -> Result<u64, &'static str> {
-        let id = self.alloc_notification(crate::ipc::notification::Notification::new())?;
+        let handle = self.alloc_notification(crate::ipc::notification::Notification::new())?;
         self.insert_cap_slot(
             cnode_id,
             slot,
-            Capability::new(CapType::Notification, CapRights::ALL, id),
+            Capability::for_object(CapType::Notification, CapRights::ALL, handle),
         )
-        .map(|_| id)
+        .map(|_| handle.id)
     }
 
     #[cfg(test)]
@@ -2595,13 +2678,13 @@ impl CapabilitySpace {
             mappings: [None; MAX_MAPPINGS],
             dma_ref_count: 0,
         };
-        let id = self.alloc_frame(frame)?;
+        let handle = self.alloc_frame(frame)?;
         self.insert_cap_slot(
             cnode_id,
             slot,
-            Capability::new(CapType::Frame, CapRights::ALL, id),
+            Capability::for_object(CapType::Frame, CapRights::ALL, handle),
         )
-        .map(|_| id)
+        .map(|_| handle.id)
     }
 
     pub(crate) fn tcb(&self, id: u64) -> Option<&TcbObject> {
@@ -2638,11 +2721,15 @@ impl CapabilitySpace {
     }
 
     fn remove_thread_from_ipc_queues(&mut self, thread_idx: usize) {
-        for endpoint in self.endpoints.iter_mut().flatten() {
-            endpoint.remove_thread(thread_idx);
+        for slot in self.endpoints.iter_mut() {
+            if let Some(endpoint) = slot.object.as_mut() {
+                endpoint.remove_thread(thread_idx);
+            }
         }
-        for notification in self.notifications.iter_mut().flatten() {
-            notification.remove_thread(thread_idx);
+        for slot in self.notifications.iter_mut() {
+            if let Some(notification) = slot.object.as_mut() {
+                notification.remove_thread(thread_idx);
+            }
         }
     }
 }
@@ -2815,15 +2902,15 @@ pub struct RegistryCounts {
 pub fn registry_counts() -> RegistryCounts {
     let space = CAP_SPACE.lock();
     RegistryCounts {
-        cnodes: space.cnodes.iter().flatten().count(),
-        untypeds: space.untypeds.iter().flatten().count(),
-        endpoints: space.endpoints.iter().flatten().count(),
-        notifications: space.notifications.iter().flatten().count(),
-        tcbs: space.tcbs.iter().flatten().count(),
-        frames: space.frames.iter().flatten().count(),
-        vms: space.vms.iter().flatten().count(),
-        vcpus: space.vcpus.iter().flatten().count(),
-        gmems: space.gmems.iter().flatten().count(),
+        cnodes: space.cnodes.iter().filter_map(|s| s.object.as_ref()).count(),
+        untypeds: space.untypeds.iter().filter_map(|s| s.object.as_ref()).count(),
+        endpoints: space.endpoints.iter().filter_map(|s| s.object.as_ref()).count(),
+        notifications: space.notifications.iter().filter_map(|s| s.object.as_ref()).count(),
+        tcbs: space.tcbs.iter().filter_map(|s| s.object.as_ref()).count(),
+        frames: space.frames.iter().filter_map(|s| s.object.as_ref()).count(),
+        vms: space.vms.iter().filter_map(|s| s.object.as_ref()).count(),
+        vcpus: space.vcpus.iter().filter_map(|s| s.object.as_ref()).count(),
+        gmems: space.gmems.iter().filter_map(|s| s.object.as_ref()).count(),
     }
 }
 
@@ -2993,7 +3080,7 @@ impl CapabilitySpace {
                 space.release_preflight_latches(&latched);
                 return Err("untyped range overflow");
             }
-            space.untypeds[(obj_id - 1) as usize] = None;
+            space.untypeds[(obj_id - 1) as usize].object = None;
             report.untypeds += 1;
             report.phys_bytes_freed += len;
             // The untyped's whole range returns to the PMM exactly once;
@@ -3085,7 +3172,7 @@ impl CapabilitySpace {
                     if space.object_referenced(cap_type, obj_id) {
                         continue;
                     }
-                    space.cnodes[(obj_id - 1) as usize] = None;
+                    space.cnodes[(obj_id - 1) as usize].object = None;
                     report.cnodes += 1;
                 }
                 CapType::Untyped => {}
@@ -3093,14 +3180,14 @@ impl CapabilitySpace {
                     if space.object_referenced(cap_type, obj_id) {
                         continue;
                     }
-                    space.endpoints[(obj_id - 1) as usize] = None;
+                    space.endpoints[(obj_id - 1) as usize].object = None;
                     report.endpoints += 1;
                 }
                 CapType::Notification => {
                     if space.object_referenced(cap_type, obj_id) {
                         continue;
                     }
-                    space.notifications[(obj_id - 1) as usize] = None;
+                    space.notifications[(obj_id - 1) as usize].object = None;
                     report.notifications += 1;
                 }
                 CapType::Tcb => {
@@ -3120,7 +3207,7 @@ impl CapabilitySpace {
                     let has_dma_ref = space
                         .frames
                         .get((obj_id - 1) as usize)
-                        .and_then(|f| f.as_ref())
+                        .and_then(|f| f.object.as_ref())
                         .map_or(false, |frame| frame.dma_ref_count > 0);
                     if has_dma_ref {
                         continue;
@@ -3129,7 +3216,7 @@ impl CapabilitySpace {
                     let extent = space
                         .frames
                         .get((obj_id - 1) as usize)
-                        .and_then(|f| f.as_ref())
+                        .and_then(|f| f.object.as_ref())
                         .map(|frame| (frame.phys_base(), 1u64 << frame.size_bits()));
                     if let Some((phys, len)) = extent {
                         let covered = untyped_ranges
@@ -3138,7 +3225,7 @@ impl CapabilitySpace {
                                 phys.as_u64() >= base
                                     && phys.as_u64() + len <= base + ulen
                             });
-                        space.frames[(obj_id - 1) as usize] = None;
+                        space.frames[(obj_id - 1) as usize].object = None;
                         report.frames += 1;
                         if !covered {
                             report.phys_bytes_freed += len;
@@ -3159,7 +3246,7 @@ impl CapabilitySpace {
 
     // Phase 4: free the root CNode (its self-cap was cleared in phase 2).
     if !space.object_referenced(CapType::CNode, root_cnode_id) {
-        space.cnodes[(root_cnode_id - 1) as usize] = None;
+        space.cnodes[(root_cnode_id - 1) as usize].object = None;
         report.cnodes += 1;
     } else {
         // B-3: no path after `park_preflight` may return without releasing
@@ -3229,7 +3316,10 @@ impl CapabilitySpace {
     /// True when any cnode in the registry still holds a capability of the
     /// given type referencing `obj_id` (read-only registry scan).
     pub(crate) fn object_referenced(&self, cap_type: CapType, obj_id: u64) -> bool {
-        for cnode in self.cnodes.iter().flatten() {
+        for slot in self.cnodes.iter() {
+            let Some(cnode) = slot.object.as_ref() else {
+                continue;
+            };
             let slots = cnode.num_slots();
             for i in 0..slots {
                 if let Some(cap) = cnode.get(i) {
@@ -3250,14 +3340,17 @@ impl CapabilitySpace {
             return self.object_referenced(cap_type, obj_id);
         }
         let cdt = CDT.lock();
-        for cnode in self.cnodes.iter().flatten() {
+        for slot in self.cnodes.iter() {
+            let Some(cnode) = slot.object.as_ref() else {
+                continue;
+            };
             let slots = cnode.num_slots();
             for i in 0..slots {
                 if let Some(cap) = cnode.get(i) {
                     if cap.cap_type == cap_type
                         && cap.object_ref == obj_id
                         && cap.cdt_node != CDT_NODE_NONE
-                        && cdt.is_valid(cap.cdt_node)
+                        && cdt.is_valid_at(cap.cdt_node, cap.cdt_gen)
                     {
                         return true;
                     }
@@ -3454,7 +3547,7 @@ impl CapabilitySpace {
             }
         }
 
-        self.vcpus[(vcpu_id - 1) as usize] = None;
+        self.vcpus[(vcpu_id - 1) as usize].object = None;
         report.vcpus_freed += 1;
         true
     }
@@ -3505,7 +3598,7 @@ impl CapabilitySpace {
             return;
         }
 
-        self.vms[(vm_id - 1) as usize] = None;
+        self.vms[(vm_id - 1) as usize].object = None;
         report.vms_freed += 1;
     }
 
@@ -3550,7 +3643,7 @@ impl CapabilitySpace {
             }
         }
 
-        self.gmems[(gmem_id - 1) as usize] = None;
+        self.gmems[(gmem_id - 1) as usize].object = None;
         report.gmems_freed += 1;
     }
 
@@ -3611,7 +3704,7 @@ impl CapabilitySpace {
         // root free are behind the `iommu-program` gate.  With the pure-
         // software implementation, the object record is the authoritative
         // teardown record, so the object can be dropped.
-        self.dma_domains[(domain_id - 1) as usize] = None;
+        self.dma_domains[(domain_id - 1) as usize].object = None;
         report.dma_domains_freed += 1;
         true
     }
@@ -3667,14 +3760,14 @@ impl CapabilitySpace {
             if tree.contains(&cnode_id) {
                 continue;
             }
-            let Some(cnode) = opt else { continue };
+            let Some(cnode) = opt.object.as_ref() else { continue };
             let slots = cnode.num_slots();
             for i in 0..slots {
                 if let Some(cap) = cnode.get(i) {
                     if cap.cap_type == cap_type
                         && cap.object_ref == obj_id
                         && cap.cdt_node != CDT_NODE_NONE
-                        && cdt.is_valid(cap.cdt_node)
+                        && cdt.is_valid_at(cap.cdt_node, cap.cdt_gen)
                     {
                         return true;
                     }

@@ -211,7 +211,7 @@ mod tests {
         // §1.4: the Vm cap is a CDT child of the authority cap's node.
         {
             let cdt = CDT.lock();
-            assert!(cdt.is_valid(vm_cap.cdt_node));
+            assert!(cdt.is_valid_at(vm_cap.cdt_node, vm_cap.cdt_gen));
             assert_eq!(cdt.depth(vm_cap.cdt_node), cdt.depth(auth_cap.cdt_node) + 1);
         }
         // §1.1: the object records the consumed grant; one GuestMemory

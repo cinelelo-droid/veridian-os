@@ -112,13 +112,13 @@ fn test_cdt() {
     let mut cdt = CDT.lock();
 
     // Create a chain: A → B → C
-    let a = cdt.create_root().unwrap();
-    let b = cdt.derive(a).unwrap();
-    let c = cdt.derive(b).unwrap();
+    let (a, a_gen) = cdt.create_root().unwrap();
+    let (b, b_gen) = cdt.derive(a).unwrap();
+    let (c, c_gen) = cdt.derive(b).unwrap();
 
-    assert!(cdt.is_valid(a));
-    assert!(cdt.is_valid(b));
-    assert!(cdt.is_valid(c));
+    assert!(cdt.is_valid_at(a, a_gen));
+    assert!(cdt.is_valid_at(b, b_gen));
+    assert!(cdt.is_valid_at(c, c_gen));
     assert_eq!(cdt.depth(a), 0);
     assert_eq!(cdt.depth(b), 1);
     assert_eq!(cdt.depth(c), 2);
@@ -127,15 +127,15 @@ fn test_cdt() {
 
     // Revoke B → should cascade to C, but A stays valid
     cdt.revoke(b);
-    assert!(cdt.is_valid(a)); // A still valid (parent)
-    assert!(!cdt.is_valid(b)); // B revoked
-    assert!(!cdt.is_valid(c)); // C cascade-revoked
+    assert!(cdt.is_valid_at(a, a_gen)); // A still valid (parent)
+    assert!(!cdt.is_valid_at(b, b_gen)); // B revoked
+    assert!(!cdt.is_valid_at(c, c_gen)); // C cascade-revoked
 
     assert_eq!(cdt.count(), count_before - 2); // B and C freed
 
     // Clean up A
     cdt.revoke(a);
-    assert!(!cdt.is_valid(a));
+    assert!(!cdt.is_valid_at(a, a_gen));
 
     crate::serial_println!("[CAP]   ✓ CDT: delegation chain + cascade revocation OK");
 }

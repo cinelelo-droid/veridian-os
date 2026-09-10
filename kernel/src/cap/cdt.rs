@@ -25,6 +25,11 @@ pub const CDT_NONE: CdtNodeId = u32::MAX;
 /// Maximum number of CDT nodes.
 pub const MAX_CDT_NODES: usize = 2048;
 
+/// R-19-1: a CDT node whose generation reached `u32::MAX` is retired and
+/// never returned to the free list. `CDT_NONE` is a *node id*, not a
+/// generation; the two values do not share semantics.
+const NODE_GEN_RETIRED: u32 = u32::MAX;
+
 /// An entry in the CDT.
 #[derive(Clone, Copy)]
 struct CdtEntry {
@@ -34,6 +39,9 @@ struct CdtEntry {
     first_child: CdtNodeId,
     /// Next sibling (or CDT_NONE if last).
     next_sibling: CdtNodeId,
+    /// R-19-1: epoch of the current (or last) occupant. Bumped on allocate,
+    /// never on free.
+    generation: u32,
     /// Whether this node is still valid (not revoked).
     valid: bool,
     /// Whether this slot is allocated.
@@ -46,6 +54,7 @@ impl CdtEntry {
             parent: CDT_NONE,
             first_child: CDT_NONE,
             next_sibling: CDT_NONE,
+            generation: 0,
             valid: false,
             allocated: false,
         }
@@ -92,21 +101,22 @@ impl CapDerivationTree {
     }
 
     /// Allocate a new root node (no parent).
-    pub fn create_root(&mut self) -> Option<CdtNodeId> {
-        let id = self.alloc_node()?;
+    /// Returns `(node id, generation)`.
+    pub fn create_root(&mut self) -> Option<(CdtNodeId, u32)> {
+        let (id, generation) = self.alloc_node()?;
         self.nodes[id as usize].valid = true;
         self.nodes[id as usize].parent = CDT_NONE;
-        Some(id)
+        Some((id, generation))
     }
 
     /// Derive a child node from a parent.
-    /// Returns the new child's node ID.
-    pub fn derive(&mut self, parent: CdtNodeId) -> Option<CdtNodeId> {
-        if parent == CDT_NONE || !self.is_valid(parent) {
+    /// Returns `(node id, generation)`.
+    pub fn derive(&mut self, parent: CdtNodeId) -> Option<(CdtNodeId, u32)> {
+        if parent == CDT_NONE || !self.is_allocated_valid(parent) {
             return None;
         }
 
-        let child = self.alloc_node()?;
+        let (child, generation) = self.alloc_node()?;
         let parent_idx = parent as usize;
         let child_idx = child as usize;
 
@@ -118,7 +128,7 @@ impl CapDerivationTree {
         self.nodes[child_idx].next_sibling = self.nodes[parent_idx].first_child;
         self.nodes[parent_idx].first_child = child;
 
-        Some(child)
+        Some((child, generation))
     }
 
     /// Revoke a node and all its descendants.
@@ -189,8 +199,23 @@ impl CapDerivationTree {
         }
     }
 
-    /// Check if a node is valid (not revoked).
-    pub fn is_valid(&self, node: CdtNodeId) -> bool {
+    /// R-19-1: check if `node` is a live, non-revoked, unrecycled CDT edge
+    /// with the exact generation `gen`.
+    pub fn is_valid_at(&self, node: CdtNodeId, generation: u32) -> bool {
+        if node == CDT_NONE || generation == 0 {
+            return false;
+        }
+        let idx = node as usize;
+        idx < MAX_CDT_NODES
+            && self.nodes[idx].allocated
+            && self.nodes[idx].valid
+            && self.nodes[idx].generation == generation
+    }
+
+    /// R-19-1: generation-blind allocation/validity check. Used only for
+    /// structural CDT walks and internal derivation; cap-facing callers use
+    /// `is_valid_at`.
+    pub(crate) fn is_allocated_valid(&self, node: CdtNodeId) -> bool {
         if node == CDT_NONE {
             return false;
         }
@@ -225,7 +250,7 @@ impl CapDerivationTree {
 
     // ── Private helpers ─────────────────────────────────────────────
 
-    fn alloc_node(&mut self) -> Option<CdtNodeId> {
+    fn alloc_node(&mut self) -> Option<(CdtNodeId, u32)> {
         if self.free_head == CDT_NONE {
             // Out of static slots!
             return None;
@@ -235,19 +260,42 @@ impl CapDerivationTree {
         let idx = id as usize;
         self.free_head = self.nodes[idx].next_sibling;
 
+        // R-19-1: retire rather than wrap.
+        if self.nodes[idx].generation == NODE_GEN_RETIRED {
+            self.nodes[idx].allocated = true;
+            self.nodes[idx].valid = false;
+            self.count += 1;
+            return None;
+        }
+
+        let Some(next_gen) = self.nodes[idx].generation.checked_add(1) else {
+            self.nodes[idx].generation = NODE_GEN_RETIRED;
+            self.nodes[idx].allocated = true;
+            self.nodes[idx].valid = false;
+            self.count += 1;
+            return None;
+        };
+
         self.nodes[idx] = CdtEntry {
             parent: CDT_NONE,
             first_child: CDT_NONE,
             next_sibling: CDT_NONE,
+            generation: next_gen,
             valid: false,
             allocated: true,
         };
         self.count += 1;
-        Some(id)
+        Some((id, next_gen))
     }
 
     fn free_node(&mut self, node: CdtNodeId) {
         let idx = node as usize;
+        if self.nodes[idx].generation == NODE_GEN_RETIRED {
+            self.nodes[idx].allocated = false;
+            self.nodes[idx].valid = false;
+            self.count -= 1;
+            return;
+        }
         self.nodes[idx].allocated = false;
         self.nodes[idx].valid = false;
         self.nodes[idx].next_sibling = self.free_head;
