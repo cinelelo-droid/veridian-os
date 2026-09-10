@@ -1,0 +1,113 @@
+# 19.4 — R-19-1 enforcement: generation checks are live
+
+## Base
+
+- Branch: `hoplite/parion-f1e092d0`
+- Head: `edaef1d6` (before this step)
+- Required read: `DESIGN-PROPOSAL-FOUNDATION-REPAIR.md` §1.4–1.7,
+  §1.9–1.10; `PLAN-PHASE19.md` §19.0 rulings and the step table;
+  `kernel/src/cap/{capability,cdt,space}.rs`.
+
+## Scope
+
+Turn the 19.3 identity mechanics into enforced semantics.  A registry
+capability is valid iff both its object identity and its derivation edge
+resolve generation-exact:
+
+- `cap_names_live_object` — `(table, object_ref, object_gen)` must name
+  the live occupant of the slot.
+- `cap_edge_valid` — `(cdt_node, cdt_gen)` must be a live CDT node via
+  `is_valid_at`.
+
+`lookup_slot_cap` is the funnel: a failed identity resolves as *absent*
+without exposing whether the slot contains a stale corpse.  All object
+reference predicates (`object_referenced`,
+`object_referenced_valid`,
+`object_referenced_valid_outside_tree`) ignore dead caps.  `destroy_cspace`
+gains the foreign-CSpace sweep: stale capabilities naming objects owned
+by the destroyed CSpace are removed from every other CSpace, signalling
+IoPort recomputation where applicable.
+
+`deposit_ipc_caps_transactional` revalidates the snapshot at commit —
+exact object identity, exact edge identity, destination availability —
+with zero mutation on failure.
+
+`Capability::mint`/`test_mint_cap` propagate `object_gen` verbatim and
+derive a fresh `(cdt_node, cdt_gen)`; `test_move_cap` preserves both.
+`insert_cap_slot` gains a debug-only tripwire: a registry cap naming a
+*live* object must carry that object's current generation (a cap naming
+an empty slot is inert and exempt).
+
+## Tests
+
+`r19_identity_a1` (5): generation advances on every allocation of a slot;
+stale capability does not resolve after slot reuse.
+
+`r19_identity_a2` (5): revoked capability remains invalid after CDT node
+id reuse; derivation from a recycled parent id is refused; foreign-CSpace
+capability becomes inert after `destroy_cspace`; foreign sweep removes
+stale slots and allows reuse; IoPort sweep signals recomputation.
+
+`r19_identity_a3` (5): mint/copy preserve `object_gen` and create a fresh
+CDT edge; move preserves both generations; IPC deposit rejects a snapshot
+whose object was reallocated and whose edge was revoked-and-recycled;
+dead capabilities are ignored by the reference predicates.
+
+## Fixture migration
+
+Pre-existing tests that installed registry-backed `Capability::new`
+fixtures without backing objects are repaired in one of two ways:
+
+- `test_insert_cap` materialises a default object for the trivially
+  constructible registry types (`Endpoint`, `Notification`,
+  `Frame`/`IoMem`) when the fixture names an empty in-range slot — the
+  cap's `object_ref` is preserved, so `object_ref` assertions hold.
+- The three tests that encoded the pre-R-19-1 "dead cap resolves to a
+  cap" behaviour (`r05_vm_a1::revoking_the_grant_kills_the_whole_vm_subtree`,
+  `r05_vm_a2::gmem_map_unmap_fail_closed_after_cdt_revoke`,
+  `r06_iommu_a1::dma_domain_create_rejects_invalid_cdt`) now assert the
+  absent-error variant (`VmNotFound`/`GmemNotFound`/`NoAuthority`) per the
+  design's "resolve as absent" rule.
+
+The `insert_cap_slot` debug assertion is narrowed: it fires only when a
+cap names a *live* object with a stale generation — the actual
+production bug class — so inert fixture caps to empty slots pass.
+
+## Verification commands
+
+```text
+rustup run nightly-2026-09-02 cargo check -p veridian-shared -p veridian-kernel \
+    --target x86_64-unknown-none
+$env:RUST_MIN_STACK='8388608'; rustup run nightly-2026-09-02 cargo test \
+    --manifest-path kernel/tests/r01a-host/Cargo.toml -- --test-threads=1
+```
+
+`RUST_MIN_STACK` is needed because `r01a-host`'s `fresh_space` materialises
+`Box<CapabilitySpace>`; the fixture was fixed in 19.4 to `Box::new(EMPTY)`
+so a large `const` temporary is no longer moved through the test thread
+stack.
+
+## Results
+
+- `veridian-kernel`/`veridian-shared` `cargo check --target
+  x86_64-unknown-none`: clean (warnings only, no errors).
+- `r01a-host`: **1077 passed, 0 failed, 19 ignored**; 19 merged doctests
+  passed.
+
+## Warnings / ignored tests
+
+- Preexisting `unexpected_cfgs` warnings (`bringup-self-tests`, `virtio`,
+  `iommu-program`, `r02b-i3af0e-hpet-temp-enable`,
+  `r02b-i3af-hpet-tsc-calibration`, `alloc`) and preexisting
+  unused-import warnings remain.
+- 19 host tests are intentionally ignored (C-12/C-13 superseded and
+  evidence-verifier tooling); none are related to this change.
+
+## Host-gated limitations
+
+- All evidence is host/QEMU-free: the kernel is checked for
+  `x86_64-unknown-none` and the test crate runs on the host.  No real
+  hardware claims; no passthrough, no IOMMU programming.
+- `require_valid_cdt` is now unreachable on the resolved-cap paths (the
+  funnel in `lookup_slot_cap` rejects dead caps first).  It is kept as a
+  second-order defence should the funnel change.

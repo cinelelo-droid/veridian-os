@@ -260,16 +260,18 @@ mod tests {
         let (vm_id, gmem_id, gmem_cptr, frame_cptr) = model_vm_with_gmem(&mut space, root, destination);
 
         // Revoke the Vm cap's CDT node -> every derived cap is invalid.
+        // R-19-1 turns a dead cap into an absent cap, so the error is the
+        // "not found" variant for the target object rather than `CdtInvalid`.
         let vm_cap = space.test_slot_cap(2, 5).unwrap();
         CDT.lock().revoke(vm_cap.cdt_node);
 
         assert!(matches!(
             space.gmem_map(root, gmem_cptr, frame_cptr, 0x1000, crate::syscall::GMAP_PERM_READ as u8),
-            Err(VmmError::CdtInvalid)
+            Err(VmmError::GmemNotFound)
         ));
         assert!(matches!(
             space.gmem_unmap(root, gmem_cptr, 0x1000),
-            Err(VmmError::CdtInvalid)
+            Err(VmmError::GmemNotFound)
         ));
 
         // No state mutation occurred.

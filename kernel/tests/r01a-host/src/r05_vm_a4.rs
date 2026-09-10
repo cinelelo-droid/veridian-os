@@ -234,11 +234,12 @@ mod tests {
         let parent_cap = space.test_slot_cap(destination, 5).unwrap();
         CDT.lock().revoke(parent_cap.cdt_node);
 
-        // The stale foreign slot must not count as a valid reference.
+        // The stale foreign slot must not count as a reference.
         assert!(!space.object_referenced_valid(CapType::Vm, vm_id));
 
-        // But the plain (non-validity-aware) predicate still counts it.
-        assert!(space.object_referenced(CapType::Vm, vm_id));
+        // R-19-1 (§1.4): the plain predicate also ignores the dead cap —
+        // a dead cap can no longer keep an object pinned forever.
+        assert!(!space.object_referenced(CapType::Vm, vm_id));
     }
 
     // ─────────────────────────────────────────────────────────────────
@@ -277,7 +278,8 @@ mod tests {
         CDT.lock().revoke(parent_cap.cdt_node);
 
         assert!(!space.object_referenced_valid(CapType::GuestMemory, gmem_id));
-        assert!(space.object_referenced(CapType::GuestMemory, gmem_id));
+        // R-19-1 (§1.4): the plain predicate also ignores the dead cap.
+        assert!(!space.object_referenced(CapType::GuestMemory, gmem_id));
     }
 
     // ─────────────────────────────────────────────────────────────────
@@ -316,7 +318,8 @@ mod tests {
         CDT.lock().revoke(parent_cap.cdt_node);
 
         assert!(!space.object_referenced_valid(CapType::Vcpu, vcpu_id));
-        assert!(space.object_referenced(CapType::Vcpu, vcpu_id));
+        // R-19-1 (§1.4): the plain predicate also ignores the dead cap.
+        assert!(!space.object_referenced(CapType::Vcpu, vcpu_id));
     }
 
     // ─────────────────────────────────────────────────────────────────

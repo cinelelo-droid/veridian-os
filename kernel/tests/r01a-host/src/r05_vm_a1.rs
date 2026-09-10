@@ -331,23 +331,25 @@ mod tests {
 
         // §9.8.1 mint-scope = revocation-scope: revoking the authority
         // grant's CDT node invalidates the Vm cap and every cap derived
-        // under it — subsequent Vm-family ops fail closed (CdtInvalid).
+        // under it.  R-19-1 turns a dead cap into an absent cap, so the
+        // operations fail closed with the "not found" error for their
+        // target rather than `CdtInvalid`.
         let auth_cap = space.test_slot_cap(2, 4).unwrap();
         CDT.lock().revoke(auth_cap.cdt_node);
 
         assert_eq!(
             space.vcpu_create(root, dest_cptr(5), 2, 9),
-            Err(VmmError::CdtInvalid)
+            Err(VmmError::VmNotFound)
         );
         assert_eq!(
             space.vm_derive_gmem(root, dest_cptr(5), 2, 9),
-            Err(VmmError::CdtInvalid)
+            Err(VmmError::VmNotFound)
         );
         // And the still-installed authority cap (its node revoked above)
         // can no longer create — the stale slot is dead weight.
         assert_eq!(
             model_vm_create(&mut space, root, dest_cptr(4), 9),
-            Err(VmmError::CdtInvalid)
+            Err(VmmError::NoAuthority)
         );
     }
 

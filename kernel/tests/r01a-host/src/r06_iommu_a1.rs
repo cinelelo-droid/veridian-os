@@ -8,7 +8,8 @@
 //!   - §2.3 creation authority: `WRITE` on a `VirtioDevice` authority grant
 //!     or on a `Vm` cap.
 //!   - CDT ancestry: the new `DmaDomain` cap is a child of the source cap.
-//!   - `CapacityFull` and `CdtInvalid` refusal paths.
+//!   - `CapacityFull` and dead-edge refusal paths (R-19-1: a revoked-edge
+//!     cap resolves as absent, so the error is `NoAuthority`).
 
 #[cfg(test)]
 mod tests {
@@ -216,12 +217,14 @@ mod tests {
         // Invalidate the authority cap's CDT node while the cap remains
         // installed (the revocation sweep would remove the slot; here we
         // mirror the r05-vm_a1 pattern: the stale slot is dead weight).
+        // R-19-1 turns a dead cap into an absent cap, so the error is
+        // `NoAuthority` rather than `CdtInvalid`.
         let auth_cap = space.test_slot_cap(dest, 4).unwrap();
         CDT.lock().revoke(auth_cap.cdt_node);
 
         let err = create_dma_from_authority(&mut space, root, auth_cptr, 5)
             .expect_err("DMA create with revoked source must fail");
-        assert_eq!(err, DmaDomainError::CdtInvalid);
+        assert_eq!(err, DmaDomainError::NoAuthority);
     }
 
     #[test]

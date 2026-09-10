@@ -5604,6 +5604,12 @@ pub mod r06_iommu_a4;
 pub mod r06_iommu_b1;
 pub mod r19_b4;
 
+// Phase 19 / R-19-1: dual-generation identity enforcement
+// (registry-slot and CDT-edge identity, propagation, and F-1 regressions).
+pub mod r19_identity_a1;
+pub mod r19_identity_a2;
+pub mod r19_identity_a3;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

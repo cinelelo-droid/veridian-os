@@ -13,11 +13,9 @@ use crate::ipc::notification::Notification;
 use crate::mm::address::PhysAddr;
 
 use super::capability::{
-    CDT_NODE_NONE, CapRights, CapType, Capability, ObjectHandle, GEN_NONE,
+    CDT_NODE_NONE, CapRights, CapType, Capability, ObjectHandle, TableId, GEN_NONE,
 };
-#[cfg(test)]
-use super::capability::TableId;
-use super::cdt::{CDT, MAX_CDT_NODES};
+use super::cdt::{CapDerivationTree, CDT, MAX_CDT_NODES};
 use super::cnode::CNode;
 use super::transfer_policy::destination_cnode_allows_insert;
 use super::untyped::UntypedMemory;
@@ -427,12 +425,95 @@ impl CapabilitySpace {
         Ok(())
     }
 
-    fn derive_cdt_node(parent: u32) -> Result<(u32, u32), &'static str> {
+    /// R-19-1 (§1.7): the parent edge is checked generation-exact so a
+    /// recycled node id can never be used as a new derivation root.
+    fn derive_cdt_node(parent: u32, parent_gen: u32) -> Result<(u32, u32), &'static str> {
         let mut cdt = CDT.lock();
-        if !cdt.is_allocated_valid(parent) {
+        if !cdt.is_valid_at(parent, parent_gen) {
             return Err("source capability has invalid CDT node");
         }
         cdt.derive(parent).ok_or("failed to derive CDT node")
+    }
+
+    /// R-19-1 (§1.4): the current generation of the live object `id`
+    /// names in `cap_type`'s registry table, or `None` when the cap type
+    /// is not registry-backed, `id` is out of range, or the slot is empty.
+    fn registry_live_generation(&self, cap_type: CapType, id: u64) -> Option<u32> {
+        fn live<T>(table: &[RegistrySlot<T>], id: u64) -> Option<u32> {
+            table
+                .get(id.checked_sub(1)? as usize)
+                .filter(|s| s.object.is_some())
+                .map(|s| s.generation)
+        }
+        match cap_type.registry_table()? {
+            TableId::CNode => live(&self.cnodes, id),
+            TableId::Untyped => live(&self.untypeds, id),
+            TableId::Endpoint => live(&self.endpoints, id),
+            TableId::Notification => live(&self.notifications, id),
+            TableId::Tcb => live(&self.tcbs, id),
+            TableId::Frame => live(&self.frames, id),
+            TableId::Vm => live(&self.vms, id),
+            TableId::Vcpu => live(&self.vcpus, id),
+            TableId::Gmem => live(&self.gmems, id),
+            TableId::DmaDomain => live(&self.dma_domains, id),
+        }
+    }
+
+    /// R-19-1 (§1.4): true iff `cap` names the live registry instance it
+    /// was minted for. Non-registry types require `object_gen == GEN_NONE`.
+    fn cap_names_live_object(&self, cap: &Capability) -> bool {
+        match cap.cap_type.registry_table() {
+            None => cap.object_gen == GEN_NONE,
+            Some(TableId::CNode) => Self::slot(&self.cnodes, cap.object_ref)
+                .map(|s| s.object.is_some() && s.generation == cap.object_gen)
+                .unwrap_or(false),
+            Some(TableId::Untyped) => Self::slot(&self.untypeds, cap.object_ref)
+                .map(|s| s.object.is_some() && s.generation == cap.object_gen)
+                .unwrap_or(false),
+            Some(TableId::Endpoint) => Self::slot(&self.endpoints, cap.object_ref)
+                .map(|s| s.object.is_some() && s.generation == cap.object_gen)
+                .unwrap_or(false),
+            Some(TableId::Notification) => Self::slot(&self.notifications, cap.object_ref)
+                .map(|s| s.object.is_some() && s.generation == cap.object_gen)
+                .unwrap_or(false),
+            Some(TableId::Tcb) => Self::slot(&self.tcbs, cap.object_ref)
+                .map(|s| s.object.is_some() && s.generation == cap.object_gen)
+                .unwrap_or(false),
+            Some(TableId::Frame) => Self::slot(&self.frames, cap.object_ref)
+                .map(|s| s.object.is_some() && s.generation == cap.object_gen)
+                .unwrap_or(false),
+            Some(TableId::Vm) => Self::slot(&self.vms, cap.object_ref)
+                .map(|s| s.object.is_some() && s.generation == cap.object_gen)
+                .unwrap_or(false),
+            Some(TableId::Vcpu) => Self::slot(&self.vcpus, cap.object_ref)
+                .map(|s| s.object.is_some() && s.generation == cap.object_gen)
+                .unwrap_or(false),
+            Some(TableId::Gmem) => Self::slot(&self.gmems, cap.object_ref)
+                .map(|s| s.object.is_some() && s.generation == cap.object_gen)
+                .unwrap_or(false),
+            Some(TableId::DmaDomain) => Self::slot(&self.dma_domains, cap.object_ref)
+                .map(|s| s.object.is_some() && s.generation == cap.object_gen)
+                .unwrap_or(false),
+        }
+    }
+
+    /// R-19-1 (§1.4): true iff `cap`'s derivation edge is the exact edge it
+    /// was minted on. `cdt_node == CDT_NODE_NONE` means the edge is not
+    /// allocated yet; `cdt_gen` must then be `GEN_NONE`.
+    fn cap_edge_valid(cap: &Capability) -> bool {
+        if cap.cdt_node == CDT_NODE_NONE {
+            return cap.cdt_gen == GEN_NONE;
+        }
+        CDT.lock().is_valid_at(cap.cdt_node, cap.cdt_gen)
+    }
+
+    /// `cap_edge_valid` for callers already holding `CDT` (avoids
+    /// re-locking inside scans).
+    fn cap_edge_valid_with(cap: &Capability, cdt: &CapDerivationTree) -> bool {
+        if cap.cdt_node == CDT_NODE_NONE {
+            return cap.cdt_gen == GEN_NONE;
+        }
+        cdt.is_valid_at(cap.cdt_node, cap.cdt_gen)
     }
 
     fn insert_cap_slot(
@@ -441,6 +522,13 @@ impl CapabilitySpace {
         slot: usize,
         mut cap: Capability,
     ) -> Result<(), &'static str> {
+        // R-19-1: a registry-backed cap naming a *live* object must carry
+        // that object's current generation — a tripwire for insert paths
+        // that forget the stamp. A cap naming an empty slot is inert (it
+        // resolves to nothing), so `GEN_NONE` on it is harmless.  Must be
+        // computed before borrowing the destination CNode.
+        let live_gen = self.registry_live_generation(cap.cap_type, cap.object_ref);
+
         let Some(cnode) = self.cnode_mut(cnode_id) else {
             return Err("invalid CNode object");
         };
@@ -451,6 +539,13 @@ impl CapabilitySpace {
 
         if cnode.get(slot).is_some() {
             return Err("destination slot already occupied");
+        }
+
+        if let Some(live_gen) = live_gen {
+            debug_assert!(
+                cap.object_gen == live_gen,
+                "registry capability inserted with a stale generation stamp"
+            );
         }
 
         // R0.5 policy (`shared/src/r05_vm_policy.rs`): EXECUTE is never a
@@ -570,6 +665,13 @@ impl CapabilitySpace {
                     return None;
                 }
             };
+            // R-19-1 (§1.4): a cap whose object instance is gone or whose
+            // derivation edge is revoked/recycled resolves exactly as if the
+            // slot were empty. This keeps the public error surface unchanged
+            // (the caller sees "no capability", never "stale capability").
+            if !self.cap_names_live_object(&cap) || !Self::cap_edge_valid(&cap) {
+                return None;
+            }
             if cap.cap_type != CapType::CNode || !Self::cptr_has_remaining_bits(cptr, bit_offset) {
                 return Some(cap);
             }
@@ -988,7 +1090,8 @@ impl CapabilitySpace {
         let mut child = source_cap
             .mint(source_cap.rights, source_cap.badge)
             .ok_or("failed to mint derived capability")?;
-        let (cdt_node, cdt_gen) = Self::derive_cdt_node(source_cap.cdt_node)?;
+        let (cdt_node, cdt_gen) =
+            Self::derive_cdt_node(source_cap.cdt_node, source_cap.cdt_gen)?;
         child.cdt_node = cdt_node;
         child.cdt_gen = cdt_gen;
 
@@ -1011,7 +1114,8 @@ impl CapabilitySpace {
         let mut child = source_cap
             .mint(new_rights, badge)
             .ok_or("failed to mint derived capability")?;
-        let (cdt_node, cdt_gen) = Self::derive_cdt_node(source_cap.cdt_node)?;
+        let (cdt_node, cdt_gen) =
+            Self::derive_cdt_node(source_cap.cdt_node, source_cap.cdt_gen)?;
         child.cdt_node = cdt_node;
         child.cdt_gen = cdt_gen;
 
@@ -1206,7 +1310,8 @@ impl CapabilitySpace {
             // §1.4: the Vm cap is a CDT child of the authority grant —
             // revoking the grant cascade-kills every Vm it produced.
             let (cdt_node, cdt_gen) =
-                Self::derive_cdt_node(authority_cap.cdt_node).map_err(VmmError::CapSpace)?;
+                Self::derive_cdt_node(authority_cap.cdt_node, authority_cap.cdt_gen)
+                    .map_err(VmmError::CapSpace)?;
             let mut vm_cap = Capability::for_object(CapType::Vm, CapRights::VM_FAMILY, vm_handle);
             vm_cap.cdt_node = cdt_node;
             vm_cap.cdt_gen = cdt_gen;
@@ -1281,8 +1386,9 @@ impl CapabilitySpace {
             .map_err(DmaDomainError::CapSpace)?;
 
         let domain_handle = self.alloc_dma_domain()?;
-        let (cdt_node, cdt_gen) = Self::derive_cdt_node(authority_cap.cdt_node)
-            .map_err(|_| DmaDomainError::CapSpace("failed to derive CDT node"))?;
+        let (cdt_node, cdt_gen) =
+            Self::derive_cdt_node(authority_cap.cdt_node, authority_cap.cdt_gen)
+                .map_err(|_| DmaDomainError::CapSpace("failed to derive CDT node"))?;
         let mut domain_cap =
             Capability::for_object(CapType::DmaDomain, CapRights::DMA_DOMAIN_FAMILY, domain_handle);
         domain_cap.cdt_node = cdt_node;
@@ -1973,7 +2079,7 @@ impl CapabilitySpace {
                 .ok_or(VmmError::VcpuTableFull)?
         };
         let (cdt_node, cdt_gen) =
-            Self::derive_cdt_node(vm_cap.cdt_node).map_err(VmmError::CapSpace)?;
+            Self::derive_cdt_node(vm_cap.cdt_node, vm_cap.cdt_gen).map_err(VmmError::CapSpace)?;
         // Registry capacity first: a failed alloc after provisioning would
         // consume an ASID with no object to retire it.
         if !self.vcpus.iter().any(|s| s.object.is_none()) {
@@ -2050,7 +2156,7 @@ impl CapabilitySpace {
         }
 
         let (cdt_node, cdt_gen) =
-            Self::derive_cdt_node(vm_cap.cdt_node).map_err(VmmError::CapSpace)?;
+            Self::derive_cdt_node(vm_cap.cdt_node, vm_cap.cdt_gen).map_err(VmmError::CapSpace)?;
         let gmem_gen = Self::slot(&self.gmems, gmem_id)
             .map(|s| s.generation)
             .unwrap_or(GEN_NONE);
@@ -2356,7 +2462,7 @@ impl CapabilitySpace {
         target_cptr: u64,
     ) -> Result<bool, &'static str> {
         let target_slot = usize::try_from(target_cptr).map_err(|_| "invalid target cptr")?;
-        let cdt_node = {
+        let (cdt_node, cdt_gen) = {
             let Some(root_cnode) = self.cnode(root_cnode_id) else {
                 return Err("invalid root CNode object");
             };
@@ -2369,7 +2475,7 @@ impl CapabilitySpace {
             if cap.cdt_node == CDT_NODE_NONE {
                 return Err("target capability has no CDT node");
             }
-            cap.cdt_node
+            (cap.cdt_node, cap.cdt_gen)
         };
 
         // One guard across revoke AND the sweep: revoke frees node ids onto
@@ -2379,7 +2485,13 @@ impl CapabilitySpace {
         // and alias the new derivation's node. All CDT mutations hold
         // CAP_SPACE (which our caller holds), but this single guard makes
         // the revoke+sweep atomic structurally instead of by convention.
+        // R-19-1: the target edge is checked generation-exact, so a stale
+        // cap cannot revoke a recycled node id that now belongs to someone
+        // else.
         let mut cdt = CDT.lock();
+        if !cdt.is_valid_at(cdt_node, cdt_gen) {
+            return Err("target capability has invalid CDT node");
+        }
         cdt.revoke(cdt_node);
 
         let mut removed_ioport = false;
@@ -2453,6 +2565,12 @@ impl CapabilitySpace {
                 }
             }
 
+            // R-19-1 (§1.4): the snapshot must name a live instance before
+            // the transfer is prepared.
+            if !self.cap_names_live_object(cap) {
+                return Err("IPC source capability does not name a live object");
+            }
+
             while next_slot < receiver.num_slots() && !receiver.is_empty(next_slot) {
                 next_slot += 1;
             }
@@ -2521,6 +2639,25 @@ impl CapabilitySpace {
                 }
                 return Err("R0.1B.3 injected failure before IPC commit");
             }
+
+            // R-19-1 (§1.4): commit-time revalidation is generation-exact.
+            // A snapshot whose object was freed and reallocated, or whose
+            // edge was revoked and the node id recycled, must not be
+            // deposited. The derived children are revoked before returning
+            // so the CDT free list stays clean.
+            for index in 0..count {
+                let cap = caps[index].as_ref().expect("validated IPC cap");
+                if !self.cap_names_live_object(cap)
+                    || !Self::cap_edge_valid_with(cap, &cdt)
+                {
+                    for node in derived_nodes.iter().take(count) {
+                        if node.0 != CDT_NODE_NONE {
+                            cdt.revoke(node.0);
+                        }
+                    }
+                    return Err("IPC source capability became stale before commit");
+                }
+            }
         }
 
         let receiver = self
@@ -2542,6 +2679,63 @@ impl CapabilitySpace {
             .map(|h| h.id)
     }
 
+    /// R-19-1: `Capability::new` fixtures in host tests name a registry
+    /// index directly (e.g. `Endpoint` at `object_ref 0xA1`).  Under the
+    /// generation-checked funnel such a cap can resolve only when a live
+    /// object occupies the named slot, so materialize a default object for
+    /// the trivially constructible object types.  Types without a cheap
+    /// default (CNode, Untyped, Tcb, Vm-family, DmaDomain) stay inert —
+    /// tests insert those only to exercise rejection paths.
+    #[cfg(test)]
+    fn test_materialize_object(&mut self, cap: &Capability) {
+        if cap.object_ref == 0 || cap.object_gen != GEN_NONE {
+            return;
+        }
+        fn place<T>(slot: &mut RegistrySlot<T>, value: T) {
+            if slot.object.is_some() {
+                return;
+            }
+            let Some(next) = slot.generation.checked_add(1) else {
+                slot.generation = GEN_RETIRED;
+                return;
+            };
+            if next == GEN_RETIRED {
+                return;
+            }
+            slot.generation = next;
+            slot.parent = ParentRef::None;
+            slot.object = Some(value);
+        }
+        let idx = (cap.object_ref - 1) as usize;
+        match cap.cap_type {
+            CapType::Endpoint => {
+                if let Some(slot) = self.endpoints.get_mut(idx) {
+                    place(slot, IpcEndpoint::new());
+                }
+            }
+            CapType::Notification => {
+                if let Some(slot) = self.notifications.get_mut(idx) {
+                    place(slot, crate::ipc::notification::Notification::new());
+                }
+            }
+            CapType::Frame | CapType::IoMem => {
+                if let Some(slot) = self.frames.get_mut(idx) {
+                    place(
+                        slot,
+                        FrameObject {
+                            phys_base: PhysAddr::new(cap.object_ref << 12),
+                            size_bits: crate::syscall::FRAME_OBJECT_SIZE_BITS_4K,
+                            owner_cspace_root: 0,
+                            mappings: [None; MAX_MAPPINGS],
+                            dma_ref_count: 0,
+                        },
+                    );
+                }
+            }
+            _ => {}
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn test_insert_cap(
         &mut self,
@@ -2549,6 +2743,7 @@ impl CapabilitySpace {
         slot: usize,
         mut cap: Capability,
     ) -> Result<(), &'static str> {
+        self.test_materialize_object(&cap);
         if let Some(slot_gen) = self.test_slot_generation(cap.cap_type, cap.object_ref) {
             cap.object_gen = slot_gen;
         }
@@ -2685,6 +2880,86 @@ impl CapabilitySpace {
             Capability::for_object(CapType::Frame, CapRights::ALL, handle),
         )
         .map(|_| handle.id)
+    }
+
+    /// R-19-1 test helper: allocate a `DmaDomain` object and install its cap
+    /// in `cnode_id`/`slot`. Returns the registry index and generation.
+    #[cfg(test)]
+    pub(crate) fn test_create_dma_domain(
+        &mut self,
+        cnode_id: u64,
+        slot: usize,
+    ) -> Result<(u64, u32), &'static str> {
+        let handle = self.alloc_dma_domain().map_err(|_| "DmaDomain allocation failed")?;
+        self.insert_cap_slot(
+            cnode_id,
+            slot,
+            Capability::for_object(CapType::DmaDomain, CapRights::DMA_DOMAIN_FAMILY, handle),
+        )
+        .map(|_| (handle.id, handle.generation))
+    }
+
+    /// R-19-1 test helper: allocate a `DmaDomain` object without installing
+    /// a cap. The caller can build the cap with `Capability::for_object` and
+    /// `test_insert_cap`.
+    #[cfg(test)]
+    pub(crate) fn test_alloc_dma_domain(&mut self) -> Result<ObjectHandle, &'static str> {
+        self.alloc_dma_domain().map_err(|_| "DmaDomain allocation failed")
+    }
+
+    /// R-19-1 test helper: free a `DmaDomain` object while leaving any caps
+    /// to it in place (the cap then becomes a stale reference for tests).
+    #[cfg(test)]
+    pub(crate) fn test_free_dma_domain(&mut self, id: u64) {
+        if let Some(slot) = Self::slot_mut(&mut self.dma_domains, id) {
+            slot.object = None;
+        }
+    }
+
+    /// R-19-1 test helper: read the current generation of a `DmaDomain` slot.
+    #[cfg(test)]
+    pub(crate) fn test_dma_domain_generation(&self, id: u64) -> u32 {
+        Self::slot(&self.dma_domains, id).map(|s| s.generation).unwrap_or(0)
+    }
+
+    /// R-19-1 test helper: seed a `DmaDomain` slot's generation (e.g. to
+    /// `u32::MAX - 1` so the next allocation reaches the retire boundary).
+    #[cfg(test)]
+    pub(crate) fn test_set_dma_domain_generation(&mut self, id: u64, generation: u32) {
+        if let Some(slot) = Self::slot_mut(&mut self.dma_domains, id) {
+            slot.generation = generation;
+        }
+    }
+
+    /// R-19-1 test helper: free a `Notification` object while leaving caps
+    /// to it in place.
+    #[cfg(test)]
+    pub(crate) fn test_free_notification(&mut self, id: u64) {
+        if let Some(slot) = Self::slot_mut(&mut self.notifications, id) {
+            slot.object = None;
+        }
+    }
+
+    /// R-19-1 test helper: `cap_names_live_object` predicate.
+    #[cfg(test)]
+    pub(crate) fn test_cap_names_live_object(&self, cap: &Capability) -> bool {
+        self.cap_names_live_object(cap)
+    }
+
+    /// R-19-1 test helper: `cap_edge_valid` predicate.
+    #[cfg(test)]
+    pub(crate) fn test_cap_edge_valid(cap: &Capability) -> bool {
+        Self::cap_edge_valid(cap)
+    }
+
+    /// R-19-1 test helper: derive a child CDT node under an exact parent
+    /// edge, exposing the R-19-1 `(node, gen)` tuple.
+    #[cfg(test)]
+    pub(crate) fn test_derive_cdt_node(
+        parent: u32,
+        parent_gen: u32,
+    ) -> Result<(u32, u32), &'static str> {
+        Self::derive_cdt_node(parent, parent_gen)
     }
 
     pub(crate) fn tcb(&self, id: u64) -> Option<&TcbObject> {
@@ -2936,6 +3211,10 @@ pub struct DestroyCspaceReport {
     /// Physical bytes returned to the PMM (untyped ranges + directly-owned
     /// frames not covered by a freed untyped).
     pub phys_bytes_freed: u64,
+    /// R-19-1: at least one `IoPort` cap was swept out of a CNode during
+    /// the foreign-CSpace cleanup. The dispatcher uses this to trigger the
+    /// `recompute_ioport_ranges` sweep for affected threads.
+    pub removed_ioport: bool,
 }
 
 /// Destroy a CSpace by root CNode id: walk the whole CNode tree (the root
@@ -3023,6 +3302,7 @@ impl CapabilitySpace {
         dma_domains_freed: 0,
         quarantined: 0,
         phys_bytes_freed: 0,
+        removed_ioport: false,
     };
 
     // Freed untyped ranges: retyped frames inside them are covered.
@@ -3041,7 +3321,17 @@ impl CapabilitySpace {
     // point we are committed to destroy.
     let latched = space.park_preflight(&candidates)?;
 
-    // Phase 2b: now that all gates passed, revoke CDT nodes and clear slots.
+    // Phase 2b: now that all gates passed, revoke the tree's CDT edges and
+    // sweep every CNode for dead caps. The revoke+sweep runs under one CDT
+    // guard so a stale edge cannot be resurrected between the two steps.
+    // Each removed cap is recorded for the reclaim pass that R-19-3 lands
+    // in 19.8; the list is collected now so the sweep does not just delete.
+    // R-19-1 §1.6 / R-19-3 §3.3: the sweep also feeds the reclaim
+    // candidate list. 19.8 will pass it to `reclaim_pass`; bound it at
+    // 256 and on overflow truncate rather than fail the destroy (a
+    // bookkeeping vector must never veto authority removal).
+    let mut _reclaim_candidates: heapless::Vec<(CapType, ObjectHandle), 256> =
+        heapless::Vec::new();
     {
         let mut cdt = CDT.lock();
         for &id in tree.iter() {
@@ -3049,8 +3339,36 @@ impl CapabilitySpace {
             let slots = cnode.num_slots();
             for i in 0..slots {
                 if let Some(cap) = cnode.remove(i) {
-                    if cap.cdt_node != CDT_NODE_NONE {
+                    if Self::cap_edge_valid_with(&cap, &cdt) {
                         cdt.revoke(cap.cdt_node);
+                    }
+                }
+            }
+        }
+        // Total sweep: a dead cap left in a foreign CSpace is now inert
+        // (it can never resolve), but it still occupies a slot. Removing it
+        // keeps destination_slot_is_empty honest and prevents a slow slot
+        // leak; it also feeds the reclaim-candidate list for 19.8.
+        for cnode_slot in space.cnodes.iter_mut() {
+            let Some(cnode) = cnode_slot.object.as_mut() else { continue };
+            let slots = cnode.num_slots();
+            for i in 0..slots {
+                if let Some(cap) = cnode.remove(i) {
+                    if !Self::cap_edge_valid_with(&cap, &cdt) {
+                        if cap.cap_type == CapType::IoPort {
+                            report.removed_ioport = true;
+                        }
+                        let _ = _reclaim_candidates.push((
+                            cap.cap_type,
+                            ObjectHandle {
+                                id: cap.object_ref,
+                                generation: cap.object_gen,
+                            },
+                        ));
+                    } else {
+                        // Valid caps in foreign CSpaces are left in place;
+                        // only corpses are swept.
+                        cnode.insert(i, cap);
                     }
                 }
             }
@@ -3313,9 +3631,13 @@ const fn is_cdt_scoped_object(cap_type: CapType) -> bool {
 }
 
 impl CapabilitySpace {
-    /// True when any cnode in the registry still holds a capability of the
-    /// given type referencing `obj_id` (read-only registry scan).
+    /// True when any cnode in the registry still holds a *live* capability
+    /// of the given type referencing `obj_id` (read-only registry scan).
+    /// R-19-1: the check is the full identity triple (table, index,
+    /// generation) plus `cap_edge_valid`, so dead caps can no longer keep
+    /// an object pinned.
     pub(crate) fn object_referenced(&self, cap_type: CapType, obj_id: u64) -> bool {
+        let cdt = CDT.lock();
         for slot in self.cnodes.iter() {
             let Some(cnode) = slot.object.as_ref() else {
                 continue;
@@ -3323,7 +3645,11 @@ impl CapabilitySpace {
             let slots = cnode.num_slots();
             for i in 0..slots {
                 if let Some(cap) = cnode.get(i) {
-                    if cap.cap_type == cap_type && cap.object_ref == obj_id {
+                    if cap.cap_type == cap_type
+                        && cap.object_ref == obj_id
+                        && self.cap_names_live_object(&cap)
+                        && Self::cap_edge_valid_with(&cap, &cdt)
+                    {
                         return true;
                     }
                 }
@@ -3349,8 +3675,8 @@ impl CapabilitySpace {
                 if let Some(cap) = cnode.get(i) {
                     if cap.cap_type == cap_type
                         && cap.object_ref == obj_id
-                        && cap.cdt_node != CDT_NODE_NONE
-                        && cdt.is_valid_at(cap.cdt_node, cap.cdt_gen)
+                        && self.cap_names_live_object(&cap)
+                        && Self::cap_edge_valid_with(&cap, &cdt)
                     {
                         return true;
                     }
@@ -3766,8 +4092,8 @@ impl CapabilitySpace {
                 if let Some(cap) = cnode.get(i) {
                     if cap.cap_type == cap_type
                         && cap.object_ref == obj_id
-                        && cap.cdt_node != CDT_NODE_NONE
-                        && cdt.is_valid_at(cap.cdt_node, cap.cdt_gen)
+                        && self.cap_names_live_object(&cap)
+                        && Self::cap_edge_valid_with(&cap, &cdt)
                     {
                         return true;
                     }
