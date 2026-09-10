@@ -1,0 +1,129 @@
+# PLAN-PHASE19 — Foundation Repair
+
+**Base:** `hoplite/parion-f1e092d0` @ `4f9e1e4` (audit report `3dbf718` +
+design proposal `4f9e1e4`, external, on branch `audit/external-2026-09-10`,
+merged ff).
+**Trigger:** `AUDIT-EXTERNAL-2026-09-10.md` — external adversarial audit,
+16 confirmed findings (F-13 refuted by triage), two criticals in the
+lifecycle plumbing that the R0.6 surface composes onto.
+**Design:** `DESIGN-PROPOSAL-FOUNDATION-REPAIR.md` (R-19-1/2/3).
+
+## 19.0 Architect verdict on the design proposal — **RATIFIED-AMENDED**
+
+Reviewed clause by clause against the audit evidence and the ratified
+contracts. The three repairs are sound: the dual-generation argument in
+§1.2 (neither `object_gen` nor `cdt_gen` subsumes the other — the
+revocation-revival counterexample is correct), `RegistrySlot<T>` +
+`ObjectHandle` making migration compiler-driven, `ParentRef` in the slot
+header (not `FrameObject`, because retype produces non-Frame objects),
+`UntypedProvenance` closing the *unreported* device-range free
+(space.rs:711-764 device untypeds → `PMM::free` at :2997 — verified real),
+the terminal untyped rank (A-19-2), and — the sharpest call — Phase
+A/Phase B revocation split (§3.4): **refusable revocation would let a
+non-cooperating holder veto its own revocation**, which inverts the
+security property the CDT exists to provide. Rejected alternatives are
+argued correctly, including sweep-only (restores the invariant by
+convention, not structure) and synchronous quiesce under `CAP_SPACE`
+(forbidden by R0.6 §3.2 verbatim).
+
+### Rulings on §4's open questions
+
+1. **Generation width → `u32`, retire-not-wrap.** Ratified. The u16 DoS
+   arithmetic (~10^6 cycles to permanently kill a slot) is decisive; u64
+   is not worth +1 MiB. `const_assert!` on `size_of::<Option<Capability>>()`
+   is the first implementation step.
+2. **A-19-1 scope → revoke trigger only.** `destroy_cspace` keeps
+   refuse-with-zero-mutation (R-16-1) — a live caller exists to be told
+   "quiesce first". The §3.10 `SYS_PROCESS_EXIT` pending-exit rollback gap
+   is a separate defect: fix it regardless (record pending exit after
+   destroy, or release on the error path).
+3. **`EXECUTE` on `Untyped` → stays out of the intersection.** It has no
+   defined meaning there; inventing one silently is worse than
+   under-reaching. Recorded as a deferred contract question — a future
+   amendment may define it ("may produce executable frames") and add it to
+   the intersection, or strip it from the Untyped legal mask.
+4. **PMM free bitmap → deferred.** Land typed `PMM::free` (`Result`,
+   `PmmError`) now. When the bitmap lands, size it from the boot memory
+   map's highest managed frame at init — not a compile-time constant.
+5. **Reclaim drain context → option 3 this phase** (opportunistic drain at
+   the top of `SYS_CNODE_REVOKE` / `SYS_PROCESS_EXIT`, before `CAP_SPACE`).
+   The dedicated reclaim thread (option 1) is scheduler-visible and gets
+   its own design gate later. Idle-path drain (option 2) may be added as
+   a second drain point.
+6. **`lookup_cap_in_cnode` → delete.** Zero callers, bypasses the guard
+   walk — a loaded footgun for the first future caller.
+7. **Broker identity → parallel epoch scheme now.** Per-device
+   `attachment_epoch` bumped by `clear_dma_attachment`/`revoke_device`
+   (F-9); domain-side epoch owned by `DmaDomainObject`, not borrowed from
+   the device cycle (F-10); `Failed` made terminal + `revoke_device` state
+   guard + `Revoked → Provisioned` documented (F-11). Unifying with
+   `ObjectHandle` crosses the broker/kernel boundary — separate step.
+
+### Additional items folded into scope (from the audit + proposal)
+
+- **B-4 investigation (blocking):** can two threads share one
+  `cspace_root` and reach `SYS_VCPU_RUN` + `SYS_PROCESS_EXIT`
+  concurrently? If yes → UAF via the `vcpu_run_prepare` raw-pointer window
+  (outranks everything). Settle the `SYS_TCB_CONFIGURE`/spawn policy
+  question from source first.
+- **Interrupt-context `CAP_SPACE`:** IRQ handlers reach a blocking
+  `CAP_SPACE.lock()` (vector 32 timer → `with_notification_mut` at
+  space.rs:2686 — verified). Safe today only because every critical
+  section runs IF=0, unasserted. Add
+  `debug_assert!(!interrupts_enabled())` to the `CAP_SPACE` wrappers.
+- **B-3:** consume the `latched` list from `park_preflight` — two dead
+  error returns would leak `dying` latches if the bounds ever moved
+  (R-19-2 deletes one outright).
+- **B-2:** transient `dying` observable by `VcpuObject::run` — document;
+  low.
+- **VM_AUTHORITY_TAG is a third reuse channel** with no epoch — flagged
+  for a later phase, not this one.
+- **Small findings queue:** F-6/A-18-b (pin register maps incl. the
+  `SYS_DMA_MAP` doc/dispatch transpose), F-16 (detach cfg polarity), F-17
+  (typed check vs `debug_assert!` in the IOMMU drivers), F-14/F-15
+  (`pi-inheritance-order` lock cycle + unlink rollback — opt-in feature),
+  F-12 (test repairs: real overflow, exact-unmap, rank-order event log,
+  stale-cap refusal, guard-deletion run).
+
+## Step structure (dependency order, per §6 of the proposal)
+
+| Step | Content | Depends on |
+|---|---|---|
+| 19.1 | B-4 investigation + `PLAN-PHASE19` ledger + workorder | — |
+| 19.2 | R-19-1 mechanics: `RegistrySlot<T>`, `ObjectHandle`, `Capability` +2×u32, `is_valid_at`, tuple returns — **stamp, don't check**; suite green | — |
+| 19.3 | R-19-1 enforcement: checks in `lookup_slot_cap` + reference predicates + `destroy_cspace` foreign sweep + `r19_identity_*` tests. **F-1 closes.** | 19.2 |
+| 19.4 | B-3 fix (consume `latched`); typed `PMM::free` + `UntypedProvenance` (device-range free closes) | 19.2 |
+| 19.5 | R-19-2 parentage + rank-6 untyped (A-19-2) + `r19_untyped_*` tests. **F-2, F-7 close.** | 19.3 |
+| 19.6 | Rights masking (A-19-4): `created_cap_rights`, thread authority rights into retype. `r19_rights_*`. **F-5 closes.** | 19.3 |
+| 19.7 | R-19-3 reclaim pass + orphan sweep + deferred queue + drain (A-19-1, A-19-5). **F-3, F-4 close.** | 19.5 |
+| 19.8 | Broker epochs (F-9/F-10/F-11) per ruling 7 | 19.3 |
+| 19.9 | Small findings queue (F-6, F-12, F-16, F-17, F-14/F-15) | 19.3 |
+| 19.10 | Closure: docs sync, ledger, full verification, verdict hand-off | all |
+
+## Rules (carried, verbatim in force)
+
+- One commit per step; sidecar per step; ledger in the same commit.
+- Amendments are marked `A-19-x`; ratified body text stays verbatim.
+- Failing test first for every fix; never weaken a test.
+- No `iommu-program`/`iommu-program-confirm` in any default profile; no
+  passthrough; no hardware claims.
+- No new feature flags beyond `pmm-free-bitmap` (deferred, ruling 4).
+- `#[cfg(test)]` helpers stay test-only.
+- STOP-and-report on any contradiction with ratified text.
+
+## Host-gated opens (unchanged, verbatim)
+
+1. KVM/multi-AP PI donation/ordering under contention.
+2. I.3B multi-AP KVM matrix (WS4-CANON-1 + T1 storm).
+3. Real `vmlaunch`/`vmrun`, INVEPT/SVM ASID flush, cross-CPU `vmclear`,
+   multi-AP §9 teardown (R0.5 §7.5).
+4. Any AMD-Vi hardware programming or DMA fault evidence.
+5. `F-15-2` (per-device DTE on hardware) and `F-15-12` (real AMD-Vi
+   hardware test) — the contract paths land there; the hardware half does
+   not.
+
+## Execution ledger
+
+| Step | Status | Artifacts | Sidecar | Verification |
+|---|---|---|---|---|
+| 19.0 | done | `DESIGN-PROPOSAL-FOUNDATION-REPAIR.md` RATIFIED-AMENDED; this plan | — | architect review of the 1622-line proposal; F-1/F-2/F-3/F-4/F-5/F-6/F-9/F-10/F-11/F-16 verified in code; F-13 refuted; Appendix-B interrupt claim verified at `space.rs:2686` + `syscall/mod.rs:5175-5192` |

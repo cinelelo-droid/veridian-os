@@ -1,6 +1,10 @@
 # DESIGN PROPOSAL — VeridianOS foundation repair (R-19-1 / R-19-2 / R-19-3)
 
-**Status: DRAFT / UNRATIFIED.** This document is a design consultation
+**Status: RATIFIED-AMENDED** — architect verdict recorded in
+`PLAN-PHASE19.md` §19.0. The seven §4 open questions are ruled there; the
+design text below stands as proposed, subject to those rulings.
+
+~~**Status: DRAFT / UNRATIFIED.**~~ This document was a design consultation
 deliverable. It proposes changes to ratified contract text; every such change is
 marked as a **proposed amendment** and carries no force until the architect
 ratifies it separately. Nothing here is implemented, and no source file outside
