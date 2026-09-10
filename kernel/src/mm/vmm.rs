@@ -908,7 +908,7 @@ pub fn self_test() {
         // Free the frame
         {
             let mut pmm = PMM.lock();
-            pmm.free(test_phys, 0);
+            let _ = pmm.free(test_phys, 0).expect("[VMM] Self-test: free");
         }
 
         crate::serial_println!("[VMM]   ✓ Map → write → translate → unmap cycle OK");
@@ -1052,20 +1052,20 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
                             // with the tables; the frame is never reclaimed.
                             continue;
                         }
-                        pmm.free(PhysAddr::new(leaf & PTE_ADDR_MASK), 0);
+                        let _ = pmm.free(PhysAddr::new(leaf & PTE_ADDR_MASK), 0);
                         report.leaf_frames += 1;
                     }
-                    pmm.free(pt_phys, 0);
+                    let _ = pmm.free(pt_phys, 0);
                     report.table_frames += 1;
                 }
-                pmm.free(pd_phys, 0);
+                let _ = pmm.free(pd_phys, 0);
                 report.table_frames += 1;
             }
-            pmm.free(pdpt_phys, 0);
+            let _ = pmm.free(pdpt_phys, 0);
             report.table_frames += 1;
         }
         // The PML4 itself.
-        pmm.free(root, 0);
+        let _ = pmm.free(root, 0);
         report.table_frames += 1;
     }
 

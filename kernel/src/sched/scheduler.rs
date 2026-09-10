@@ -3100,7 +3100,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
                     }
                 }
             }
-            crate::mm::pmm::PMM.lock().free(stack_phys, 0);
+            let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
         }
 
         return Ok(());

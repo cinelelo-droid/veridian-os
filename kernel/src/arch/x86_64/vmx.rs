@@ -408,7 +408,7 @@ pub struct VmxRegion {
 impl Drop for VmxRegion {
     fn drop(&mut self) {
         let mut pmm = PMM.lock();
-        pmm.free(self.phys, 0);
+        let _ = pmm.free(self.phys, 0);
     }
 }
 
@@ -425,7 +425,7 @@ pub struct GuestPage {
 impl Drop for GuestPage {
     fn drop(&mut self) {
         let mut pmm = PMM.lock();
-        pmm.free(self.phys, 0);
+        let _ = pmm.free(self.phys, 0);
     }
 }
 
@@ -972,13 +972,13 @@ impl VmxRegion {
             pmm.allocate(0).ok_or(VmxError::OutOfMemory(kind))?
         };
         if !phys.is_aligned() {
-            PMM.lock().free(phys, 0);
+            let _ = PMM.lock().free(phys, 0);
             return Err(VmxError::OutOfMemory(kind));
         }
         let virt = match phys.as_u64().checked_add(DIRECT_MAP_OFFSET) {
             Some(v) => v,
             None => {
-                PMM.lock().free(phys, 0);
+                let _ = PMM.lock().free(phys, 0);
                 return Err(VmxError::OutOfMemory(kind));
             }
         };
@@ -1052,7 +1052,7 @@ impl Ept {
         }
         let mut table_pages = Vec::new();
         if table_pages.push(pml4).is_err() {
-            PMM.lock().free(pml4, 0);
+            let _ = PMM.lock().free(pml4, 0);
             return Err(VmxError::OutOfMemory("ept-table-tracker"));
         }
         Ok(Self {
@@ -1197,7 +1197,7 @@ impl Ept {
             }
             let child = alloc_zeroed_page(kind)?;
             if self.table_pages.push(child).is_err() {
-                PMM.lock().free(child, 0);
+                let _ = PMM.lock().free(child, 0);
                 return Err(VmxError::OutOfMemory("ept-table-tracker"));
             }
             parent_table[index] = child.as_u64() | EPT_READ | EPT_WRITE | EPT_EXEC;
@@ -1215,7 +1215,7 @@ impl Drop for Ept {
     fn drop(&mut self) {
         let mut pmm = PMM.lock();
         for page in self.table_pages.iter().rev() {
-            pmm.free(*page, 0);
+            let _ = pmm.free(*page, 0);
         }
     }
 }
@@ -1266,7 +1266,7 @@ impl GuestMemory {
                 len: LINUX_GUEST_CHUNK_SIZE,
             };
             if memory.regions.push(region).is_err() {
-                PMM.lock().free(hpa, LINUX_GUEST_CHUNK_ORDER);
+                let _ = PMM.lock().free(hpa, LINUX_GUEST_CHUNK_ORDER);
                 return Err(VmxError::OutOfMemory("linux-guest-region-tracker"));
             }
         }
@@ -1330,7 +1330,7 @@ impl Drop for GuestMemory {
     fn drop(&mut self) {
         let mut pmm = PMM.lock();
         for region in self.regions.iter() {
-            pmm.free(region.hpa_start, LINUX_GUEST_CHUNK_ORDER);
+            let _ = pmm.free(region.hpa_start, LINUX_GUEST_CHUNK_ORDER);
         }
     }
 }
@@ -3639,13 +3639,13 @@ fn alloc_zeroed_page(kind: &'static str) -> Result<PhysAddr, VmxError> {
         pmm.allocate(0).ok_or(VmxError::OutOfMemory(kind))?
     };
     if !phys.is_aligned() {
-        PMM.lock().free(phys, 0);
+        let _ = PMM.lock().free(phys, 0);
         return Err(VmxError::OutOfMemory(kind));
     }
     let virt = match phys.as_u64().checked_add(DIRECT_MAP_OFFSET) {
         Some(v) => v,
         None => {
-            PMM.lock().free(phys, 0);
+            let _ = PMM.lock().free(phys, 0);
             return Err(VmxError::OutOfMemory(kind));
         }
     };

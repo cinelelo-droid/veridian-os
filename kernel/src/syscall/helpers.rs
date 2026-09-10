@@ -272,7 +272,7 @@ pub(super) fn release_provisioned_user_stack(
         }
     }
 
-    crate::mm::pmm::PMM.lock().free(stack_phys, 0);
+    let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
 }
 
 pub(super) fn bound_tcb_thread_idx(tcb_cap: &Capability) -> Result<usize, &'static str> {

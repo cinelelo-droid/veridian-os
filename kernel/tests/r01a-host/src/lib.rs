@@ -189,19 +189,66 @@ pub mod mm {
         use crate::mm::address::PhysAddr;
         use crate::Mutex;
 
-        pub struct TestPmm;
+        /// R-19-2 §2.7(a): mirror of the kernel `PmmError` enum.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum PmmError {
+            NotInitialised,
+            OrderOutOfRange,
+            NotOwned,
+            DoubleFree,
+        }
+
+        /// Production PMM seam for host tests: deterministic allocation and
+        /// a call log that tests can inspect.
+        pub struct TestPmm {
+            next_addr: u64,
+            free_log: Vec<(PhysAddr, usize, Result<(), PmmError>)>,
+        }
 
         impl TestPmm {
-            pub fn allocate(&mut self, _order: usize) -> Option<PhysAddr> {
-                Some(PhysAddr::new(0x20_0000))
+            pub const fn new() -> Self {
+                Self {
+                    next_addr: 0x20_0000,
+                    free_log: Vec::new(),
+                }
+            }
+
+            pub fn allocate(&mut self, order: usize) -> Option<PhysAddr> {
+                let addr = self.next_addr;
+                self.next_addr += 1u64 << (order as u64 + 12);
+                Some(PhysAddr::new(addr))
             }
 
             /// Mirror of the kernel PMM free API (A2 teardown calls it from
             /// cap::space::destroy_cspace, which this harness compiles).
-            pub fn free(&mut self, _addr: PhysAddr, _order: usize) {}
+            pub fn free(&mut self, addr: PhysAddr, order: usize) -> Result<(), PmmError> {
+                let result = if order >= 11 {
+                    Err(PmmError::OrderOutOfRange)
+                } else {
+                    Ok(())
+                };
+                self.free_log.push((addr, order, result));
+                result
+            }
+
+            /// All free calls received so far, in order.
+            pub fn free_log(&self) -> &[(PhysAddr, usize, Result<(), PmmError>)] {
+                &self.free_log
+            }
+
+            /// Clear the log and return the recorded calls.
+            pub fn take_free_log(&mut self) -> Vec<(PhysAddr, usize, Result<(), PmmError>)> {
+                core::mem::take(&mut self.free_log)
+            }
+
+            /// Reset the allocator base and call log before a test.
+            pub fn reset(&mut self) {
+                self.next_addr = 0x20_0000;
+                self.free_log.clear();
+            }
         }
 
-        pub static PMM: Mutex<TestPmm> = Mutex::new(TestPmm);
+        pub static PMM: Mutex<TestPmm> = Mutex::new(TestPmm::new());
     }
 
     pub mod tlb {
@@ -5609,6 +5656,9 @@ pub mod r19_b4;
 pub mod r19_identity_a1;
 pub mod r19_identity_a2;
 pub mod r19_identity_a3;
+
+// Phase 19.5 / R-19-2 slice 1: UntypedProvenance and typed PMM::free.
+pub mod r19_untyped_a2;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

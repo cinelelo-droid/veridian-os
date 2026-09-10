@@ -1,0 +1,111 @@
+# 19.5 — R-19-2 slice 1: UntypedProvenance + PMM::free tipado
+
+## Base
+
+- Branch: `hoplite/parion-f1e092d0`
+- Head: `de3e0a98` (19.4 R-19-1 enforcement)
+- Required read: `DESIGN-PROPOSAL-FOUNDATION-REPAIR.md` §2.1, §2.3, §2.7;
+  `PLAN-PHASE19.md` §19.5; `kernel/src/cap/untyped.rs`,
+  `kernel/src/mm/pmm.rs`, `kernel/src/cap/space.rs`.
+
+## Scope
+
+Introduce `UntypedProvenance` to distinguish PMM-owned retypable memory
+from foreign (device / firmware / reserved / MMIO / framebuffer) ranges.
+
+- `UntypedProvenance` has two variants:
+  - `PmmOwned { order: u8 }` — exact PMM allocation order recorded at
+    creation.
+  - `Foreign` — memory the PMM does not own and must never reclaim.
+- `UntypedMemory` gains a `provenance` field; constructors:
+  - `new_owned(base, size_bits, order)`
+  - `new_foreign(base, size_bits)`
+  - `new(base, size_bits)` remains as a compatibility/default constructor
+    deriving `order` from `size_bits - 12`.
+- `PMM::free` becomes typed: returns `Result<(), PmmError>` and reports
+  `NotInitialised`, `OrderOutOfRange`, and (reserved) `NotOwned`/`DoubleFree`.
+- `destroy_cspace` rank-0 untyped reclaim:
+  - copies `(base, size_bits, provenance)` before clearing the registry slot;
+  - frees only `PmmOwned` ranges using the recorded exact `order`;
+  - never calls `PMM::free` for `Foreign` ranges;
+  - only increments `phys_bytes_freed` when `PMM::free` returns `Ok`.
+- Direct frame reclaim uses the actual frame `size_bits()` / extent to derive
+  the buddy order (no more `len == 4096 ? 0 : 9`).
+- Bootstrap and agent untypeds are created with `new_owned` and the exact
+  allocation order (`BOOTSTRAP_UNTYPED_ORDER` / `FRAME_UNTYPED_ORDER`).
+- Reserved/MMIO, fallback IOAPIC, and UEFI framebuffer untypeds are created
+  with `new_foreign`.
+- All remaining kernel `PMM::free` call sites are migrated to either consume
+  the `Result` or explicitly ignore it (`let _ = ...`).
+
+## Tests
+
+`r19_untyped_a2` (3):
+
+- `pmm_owned_untyped_uses_recorded_order_not_size_bits_guess` — proves
+  `destroy_cspace` returns a PMM-owned untyped using the exact recorded
+  order, not an order reconstructed from `size_bits`.
+- `device_range_untyped_never_returns_to_the_pmm` — proves `Foreign`
+  untypeds are skipped during teardown and do not call `PMM::free`.
+- `pmm_free_reports_order_out_of_range_instead_of_silently_ignoring` —
+  proves the typed `PMM::free` rejects out-of-range orders and reports
+  `OrderOutOfRange`.
+
+## Files changed
+
+- `kernel/src/cap/untyped.rs` — `UntypedProvenance`, provenance field,
+  `new_owned`, `new_foreign`, `new`.
+- `kernel/src/mm/pmm.rs` — `PmmError`, typed `BuddyAllocator::free`.
+- `kernel/src/cap/space.rs` — provenance at creation, rank-0/frame reclaim
+  using provenance / size bits.
+- `kernel/src/arch/x86_64/{vmx.rs,svm.rs}` — typed `free` result handling.
+- `kernel/src/mm/{vmm.rs,tlb.rs}` — typed `free` result handling.
+- `kernel/src/sched/scheduler.rs`, `kernel/src/syscall/{mod.rs,helpers.rs}`,
+  `kernel/src/iommu/selftest.rs` — typed `free` result handling.
+- `kernel/tests/r01a-host/src/lib.rs` — host PMM facade typed `free` + `PmmError`.
+- `kernel/tests/r01a-host/src/r19_untyped_a2.rs` — new test module.
+- `kernel/tests/r01a-host/src/lib.rs` — module registration.
+
+## Verification commands
+
+```text
+rustup run nightly-2026-09-02 cargo check -p veridian-shared -p veridian-kernel --target x86_64-unknown-none
+rustup run nightly-2026-09-02 cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu
+rustup run nightly-2026-09-02 cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+rustup run nightly-2026-09-02 cargo check -p veridian-kernel --target x86_64-unknown-none --features pci-program
+$env:RUST_MIN_STACK='16777216'; rustup run nightly-2026-09-02 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+```
+
+`RUST_MIN_STACK` is needed because `r01a-host`'s `fresh_space`
+materialises `Box<CapabilitySpace>`.
+
+## Results
+
+- `veridian-kernel` / `veridian-shared` `cargo check --target
+  x86_64-unknown-none`: clean (warnings only, no errors).
+- `veridian-kernel` `cargo check --features iommu`, `--features
+  iommu-program`, `--features pci-program`: clean (warnings only, no
+  errors).
+- `r01a-host`: **1080 passed, 0 failed, 19 ignored**; 19 merged doctests
+  passed.
+- `r19_untyped_a2`: 3/3.
+- Existing `r19_identity_a1/a2/a3` + `r19_b4`: 20/20.
+
+## Warnings / ignored tests
+
+- Preexisting `unexpected_cfgs` warnings (`bringup-self-tests`, `virtio`,
+  `iommu-program`, `r02b-i3af0e-hpet-temp-enable`,
+  `r02b-i3af-hpet-tsc-calibration`, `alloc`) and preexisting
+  unused-import warnings remain.
+- 19 host tests are intentionally ignored (C-12/C-13 superseded and
+  evidence-verifier tooling); none are related to this change.
+
+## Host-gated limitations
+
+- All evidence is host/QEMU-free: the kernel is checked for
+  `x86_64-unknown-none` and the test crate runs on the host.  No real
+  hardware claims; no passthrough, no IOMMU programming.
+- Full bitmap-backed PMM ownership / double-free detection is out of scope
+  for this slice (reserved for future work per PLAN-PHASE19 ruling 4).
+- Parentage graph completion (R-19-2 slice 2) and the full rank-6 untyped
+  reclaim pass (R-19-3) are deferred to later steps.

@@ -18,7 +18,7 @@ use super::capability::{
 use super::cdt::{CapDerivationTree, CDT, MAX_CDT_NODES};
 use super::cnode::CNode;
 use super::transfer_policy::destination_cnode_allows_insert;
-use super::untyped::UntypedMemory;
+use super::untyped::{UntypedMemory, UntypedProvenance};
 use crate::dma_domain::{DmaDomainError, DmaDomainObject, MAX_DMA_DOMAINS};
 #[cfg(test)]
 use crate::pci::device::Bdf;
@@ -339,7 +339,7 @@ impl CapabilitySpace {
         Self::alloc_object(&mut self.cnodes, cnode)
     }
 
-    fn alloc_untyped(&mut self, ut: UntypedMemory) -> Result<ObjectHandle, &'static str> {
+    pub(crate) fn alloc_untyped(&mut self, ut: UntypedMemory) -> Result<ObjectHandle, &'static str> {
         Self::alloc_object(&mut self.untypeds, ut)
     }
 
@@ -788,7 +788,11 @@ impl CapabilitySpace {
             .allocate(BOOTSTRAP_UNTYPED_ORDER)
             .ok_or("failed to allocate bootstrap untyped memory")?;
         let ut_size_bits = (12 + BOOTSTRAP_UNTYPED_ORDER) as u8;
-        let ut_handle = self.alloc_untyped(UntypedMemory::new(ut_base, ut_size_bits))?;
+        let ut_handle = self.alloc_untyped(UntypedMemory::new_owned(
+            ut_base,
+            ut_size_bits,
+            BOOTSTRAP_UNTYPED_ORDER as u8,
+        ))?;
         let ut_cap = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle);
         self.insert_cap_slot(root_cnode_id, ROOT_UNTYPED_SLOT, ut_cap)?;
 
@@ -807,8 +811,11 @@ impl CapabilitySpace {
             .allocate(FRAME_UNTYPED_ORDER)
             .ok_or("failed to allocate frame untyped memory")?;
         let frame_ut_size_bits = (12 + FRAME_UNTYPED_ORDER) as u8;
-        let frame_ut_handle = self
-            .alloc_untyped(UntypedMemory::new(frame_ut_base, frame_ut_size_bits))?;
+        let frame_ut_handle = self.alloc_untyped(UntypedMemory::new_owned(
+            frame_ut_base,
+            frame_ut_size_bits,
+            FRAME_UNTYPED_ORDER as u8,
+        ))?;
         let frame_ut_cap = Capability::for_object(CapType::Untyped, CapRights::ALL, frame_ut_handle);
         self.insert_cap_slot(root_cnode_id, ROOT_FRAME_UNTYPED_SLOT, frame_ut_cap)?;
 
@@ -820,7 +827,8 @@ impl CapabilitySpace {
                 .lock()
                 .allocate(FRAME_UNTYPED_ORDER)
                 .ok_or("failed to allocate agent-memory untyped")?;
-            let handle = self.alloc_untyped(UntypedMemory::new(base, frame_ut_size_bits))?;
+            let handle =
+                self.alloc_untyped(UntypedMemory::new_owned(base, frame_ut_size_bits, FRAME_UNTYPED_ORDER as u8))?;
             let cap = Capability::for_object(CapType::Untyped, CapRights::ALL, handle);
             self.insert_cap_slot(root_cnode_id, slot as usize, cap)?;
         }
@@ -846,7 +854,7 @@ impl CapabilitySpace {
                 if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
                     let base = region.start;
                     let size_bits = 12; // 4 KiB
-                    if let Ok(ut_handle) = self.alloc_untyped(UntypedMemory::new(
+                    if let Ok(ut_handle) = self.alloc_untyped(UntypedMemory::new_foreign(
                         crate::mm::address::PhysAddr::new(base),
                         size_bits,
                     )) {
@@ -874,7 +882,7 @@ impl CapabilitySpace {
         if !found_reserved {
             let base = 0xFEC00000u64;
             let size_bits = 12;
-            let ut_handle = self.alloc_untyped(UntypedMemory::new(
+            let ut_handle = self.alloc_untyped(UntypedMemory::new_foreign(
                 crate::mm::address::PhysAddr::new(base),
                 size_bits,
             ))?;
@@ -896,7 +904,7 @@ impl CapabilitySpace {
                 let base = fb_info.address;
                 let size = fb_info.size;
                 let size_bits = (size.next_power_of_two().trailing_zeros()) as u8;
-                if let Ok(ut_handle) = self.alloc_untyped(UntypedMemory::new(
+                if let Ok(ut_handle) = self.alloc_untyped(UntypedMemory::new_foreign(
                     crate::mm::address::PhysAddr::new(base),
                     size_bits,
                 )) {
@@ -3208,6 +3216,10 @@ pub struct DestroyCspaceReport {
     /// §9.6 backend-op failures quarantined and logged (the pass continues;
     /// the object is leaked visibly rather than panicking).
     pub quarantined: usize,
+    /// R-19-2: untypeds whose slot was cleared but whose range did not
+    /// return to the PMM (Foreign provenance, or pinned by live children
+    /// once R-19-2 parentage lands). Counted as a bounded, visible leak.
+    pub untypeds_pinned: usize,
     /// Physical bytes returned to the PMM (untyped ranges + directly-owned
     /// frames not covered by a freed untyped).
     pub phys_bytes_freed: u64,
@@ -3301,6 +3313,7 @@ impl CapabilitySpace {
         gmems_freed: 0,
         dma_domains_freed: 0,
         quarantined: 0,
+        untypeds_pinned: 0,
         phys_bytes_freed: 0,
         removed_ioport: false,
     };
@@ -3389,8 +3402,8 @@ impl CapabilitySpace {
         // Copy the extent out before clearing the slot (borrow discipline).
         let extent = space
             .untyped(obj_id)
-            .map(|ut| (ut.base, ut.size_bits()));
-        if let Some((base, size_bits)) = extent {
+            .map(|ut| (ut.base, ut.size_bits(), ut.provenance));
+        if let Some((base, size_bits, provenance)) = extent {
             let len = 1u64 << size_bits;
             if untyped_ranges.push((base.as_u64(), len)).is_err() {
                 // B-3: park-preflight latches are held; release them before
@@ -3400,12 +3413,31 @@ impl CapabilitySpace {
             }
             space.untypeds[(obj_id - 1) as usize].object = None;
             report.untypeds += 1;
-            report.phys_bytes_freed += len;
-            // The untyped's whole range returns to the PMM exactly once;
-            // retyped children inside it are covered and never freed twice.
-            crate::mm::pmm::PMM
-                .lock()
-                .free(base, (size_bits - 12) as usize);
+
+            // R-19-2 §2.3/§2.4: only PMM-owned ranges are returned to the
+            // PMM, and only at the exact order recorded at allocation.
+            match provenance {
+                UntypedProvenance::PmmOwned { order } => {
+                    if crate::mm::pmm::PMM
+                        .lock()
+                        .free(base, order as usize)
+                        .is_ok()
+                    {
+                        report.phys_bytes_freed += len;
+                    } else {
+                        // Refused by the PMM (e.g. order out of range or
+                        // not yet initialised): count as a bounded, visible
+                        // leak, but do not fail the destroy.
+                        report.untypeds_pinned += 1;
+                    }
+                }
+                UntypedProvenance::Foreign => {
+                    // R-19-2 §2.1: device/firmware ranges (MMIO,
+                    // framebuffer, reserved) must never be handed to the PMM.
+                    // The slot is cleared; the range is not.
+                    report.untypeds_pinned += 1;
+                }
+            }
         }
     }
 
@@ -3546,11 +3578,18 @@ impl CapabilitySpace {
                         space.frames[(obj_id - 1) as usize].object = None;
                         report.frames += 1;
                         if !covered {
-                            report.phys_bytes_freed += len;
                             // Directly-owned frame (provisioned by the kernel
-                            // outside any untyped): return to the PMM.
-                            let order = if len == 4096 { 0 } else { 9 };
-                            crate::mm::pmm::PMM.lock().free(phys, order);
+                            // outside any untyped): return to the PMM at the
+                            // order implied by its size.  Refusal is a bounded
+                            // visible leak, not a destroy failure.
+                            let order = len.trailing_zeros().saturating_sub(12) as usize;
+                            if crate::mm::pmm::PMM
+                                .lock()
+                                .free(phys, order)
+                                .is_ok()
+                            {
+                                report.phys_bytes_freed += len;
+                            }
                         }
                     }
                 }

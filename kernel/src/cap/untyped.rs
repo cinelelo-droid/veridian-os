@@ -11,6 +11,18 @@
 use super::capability::CapType;
 use crate::mm::address::PhysAddr;
 
+/// R-19-2 §2.3: where this untyped's physical range came from.
+/// Determines whether the range may be returned to the PMM.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UntypedProvenance {
+    /// Allocated from the buddy allocator at exactly `order`.
+    /// The untyped may return its range to the PMM when unreferenced.
+    PmmOwned { order: u8 },
+    /// A firmware/device physical range (MMIO, framebuffer, reserved).
+    /// Never returns to the PMM.
+    Foreign,
+}
+
 /// Untyped Memory — a capability to raw physical memory.
 #[derive(Debug, Clone)]
 pub struct UntypedMemory {
@@ -21,6 +33,8 @@ pub struct UntypedMemory {
     /// Current allocation watermark — next free offset from base.
     /// Monotonically increasing; never decreases until full revoke.
     pub(crate) watermark: u64,
+    /// R-19-2 §2.3: provenance of the physical range.
+    pub(crate) provenance: UntypedProvenance,
 }
 
 /// Result of a retype operation.
@@ -63,13 +77,37 @@ impl core::fmt::Display for RetypeError {
 }
 
 impl UntypedMemory {
-    /// Create a new Untyped memory region.
-    pub fn new(base: PhysAddr, size_bits: u8) -> Self {
+    /// Create a new PMM-owned Untyped memory region.
+    /// The allocation `order` is stored with the object so teardown uses
+    /// the exact order the PMM allocated, not a guess from `size_bits`.
+    pub fn new_owned(base: PhysAddr, size_bits: u8, order: u8) -> Self {
         Self {
             base,
             size_bits,
             watermark: 0,
+            provenance: UntypedProvenance::PmmOwned { order },
         }
+    }
+
+    /// Create a new Foreign (firmware/device) Untyped memory region.
+    /// Its range is never returned to the PMM.
+    pub fn new_foreign(base: PhysAddr, size_bits: u8) -> Self {
+        Self {
+            base,
+            size_bits,
+            watermark: 0,
+            provenance: UntypedProvenance::Foreign,
+        }
+    }
+
+    /// Create a new Untyped memory region.
+    /// Defaults to `PmmOwned` with the order derived from `size_bits - 12`.
+    /// Callers that create device/firmware untypeds must use
+    /// `new_foreign`; callers that know the exact PMM order should use
+    /// `new_owned`.
+    pub fn new(base: PhysAddr, size_bits: u8) -> Self {
+        let order = size_bits.saturating_sub(12);
+        Self::new_owned(base, size_bits, order)
     }
 
     /// Total size of this untyped region in bytes.
@@ -101,6 +139,12 @@ impl UntypedMemory {
     #[inline]
     pub fn size_bits(&self) -> u8 {
         self.size_bits
+    }
+
+    /// Provenance of the physical range.
+    #[inline]
+    pub fn provenance(&self) -> UntypedProvenance {
+        self.provenance
     }
 
     /// Whether this untyped is fully consumed.

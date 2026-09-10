@@ -409,7 +409,7 @@ struct SvmPage {
 impl Drop for SvmPage {
     fn drop(&mut self) {
         let mut pmm = PMM.lock();
-        pmm.free(self.phys, self.order);
+        let _ = pmm.free(self.phys, self.order);
     }
 }
 
@@ -424,14 +424,14 @@ impl SvmPage {
             pmm.allocate(order).ok_or(SvmError::OutOfMemory(kind))?
         };
         if !phys.is_aligned() {
-            PMM.lock().free(phys, order);
+            let _ = PMM.lock().free(phys, order);
             return Err(SvmError::BadAlignment(kind));
         }
 
         let virt = match phys.as_u64().checked_add(DIRECT_MAP_OFFSET) {
             Some(v) => v,
             None => {
-                PMM.lock().free(phys, order);
+                let _ = PMM.lock().free(phys, order);
                 return Err(SvmError::BadAlignment(kind));
             }
         };
@@ -539,7 +539,7 @@ impl Npt {
         let pml4 = npt_alloc_zeroed_page("npt-pml4")?;
         let mut table_pages = Vec::new();
         if table_pages.push(pml4).is_err() {
-            PMM.lock().free(pml4, 0);
+            let _ = PMM.lock().free(pml4, 0);
             return Err(NptError::TableTrackerFull);
         }
         crate::serial_println!("[SVM] NPT root allocated pa={:#x}", pml4.as_u64());
@@ -710,7 +710,7 @@ impl Npt {
             }
             let child = npt_alloc_zeroed_page(kind)?;
             if self.table_pages.push(child).is_err() {
-                PMM.lock().free(child, 0);
+                let _ = PMM.lock().free(child, 0);
                 return Err(NptError::TableTrackerFull);
             }
             parent_table[index] = child.as_u64() | NPT_PRESENT | NPT_WRITE | NPT_USER;
@@ -723,7 +723,7 @@ impl Drop for Npt {
     fn drop(&mut self) {
         let mut pmm = PMM.lock();
         for page in self.table_pages.iter().rev() {
-            pmm.free(*page, 0);
+            let _ = pmm.free(*page, 0);
         }
     }
 }
@@ -734,7 +734,7 @@ fn npt_alloc_zeroed_page(kind: &'static str) -> Result<PhysAddr, NptError> {
         pmm.allocate(0).ok_or(NptError::OutOfMemory(kind))?
     };
     if !phys.is_aligned() {
-        PMM.lock().free(phys, 0);
+        let _ = PMM.lock().free(phys, 0);
         return Err(NptError::BadAlignment);
     }
     let virt = phys

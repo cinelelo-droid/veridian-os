@@ -27,6 +27,18 @@ use spin::Mutex;
 /// Number of orders: 0 (4 KiB) through 10 (4 MiB).
 const MAX_ORDER: usize = 11;
 
+/// R-19-2 §2.7(a): typed refusal reasons for `PMM::free`.
+/// `NotOwned` and `DoubleFree` are reserved for the future bitmap-backed
+/// double-free detector; the current implementation returns only the
+/// verifiable `NotInitialised` and `OrderOutOfRange` errors.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PmmError {
+    NotInitialised,
+    OrderOutOfRange,
+    NotOwned,
+    DoubleFree,
+}
+
 /// Maximum number of cache colors supported (e.g., up to 256 for a large L3 cache).
 const MAX_COLORS: usize = 256;
 
@@ -534,9 +546,16 @@ impl BuddyAllocator {
     /// Attempts to coalesce with the buddy block. If the buddy is also
     /// free, both are merged into a block of order+1, and coalescing
     /// continues recursively.
-    pub fn free(&mut self, addr: PhysAddr, order: usize) {
-        if !self.initialized || order >= MAX_ORDER {
-            return;
+    ///
+    /// R-19-2 §2.7(a): returns `NotInitialised` or `OrderOutOfRange` when
+    /// the free is structurally invalid; `NotOwned`/`DoubleFree` are
+    /// reserved for the bitmap-backed detector and are not returned today.
+    pub fn free(&mut self, addr: PhysAddr, order: usize) -> Result<(), PmmError> {
+        if !self.initialized {
+            return Err(PmmError::NotInitialised);
+        }
+        if order >= MAX_ORDER {
+            return Err(PmmError::OrderOutOfRange);
         }
 
         let mut current_addr = addr.as_u64();
@@ -561,6 +580,7 @@ impl BuddyAllocator {
         // Add the (possibly coalesced) block to the free list
         self.push_free(current_order, current_addr);
         self.free_frames += Self::frames_in_order(order);
+        Ok(())
     }
 
     /// Returns the total number of managed frames.
@@ -648,7 +668,7 @@ impl FrameAllocator for BuddyAllocator {
     }
 
     unsafe fn deallocate_frame(&mut self, frame: PhysFrame) {
-        self.free(frame.start_address(), 0);
+        let _ = self.free(frame.start_address(), 0);
     }
 
     fn allocate_contiguous(&mut self, count: usize) -> Option<PhysFrame> {
@@ -668,7 +688,12 @@ impl FrameAllocator for BuddyAllocator {
         while (1usize << order) < count && order < MAX_ORDER {
             order += 1;
         }
-        self.free(frame.start_address(), order);
+        if order >= MAX_ORDER {
+            // R-19-2: would exceed the PMM's representable order; the
+            // underlying `free` would refuse, so skip the call.
+            return;
+        }
+        let _ = self.free(frame.start_address(), order);
     }
 }
 
@@ -702,7 +727,7 @@ pub fn self_test() {
 
     // Test 2: Free all frames
     for i in 0..100 {
-        pmm.free(frames[i], 0);
+        pmm.free(frames[i], 0).expect("PMM self-test free");
     }
     assert_eq!(
         pmm.free_frames(),
@@ -723,7 +748,7 @@ pub fn self_test() {
         "[PMM]   ✓ Order-4 (64 KiB) block allocated at {}",
         big_block
     );
-    pmm.free(big_block, 4);
+    pmm.free(big_block, 4).expect("PMM self-test free order-4");
 
     // Test 4: Buddy coalescing — allocate two order-0 blocks that are buddies,
     // free both, check they coalesce
@@ -731,7 +756,7 @@ pub fn self_test() {
         .allocate(1)
         .expect("[PMM] Self-test: order-1 alloc failed");
     // Split: this gives us a block of 8 KiB. Free it — it should coalesce back.
-    pmm.free(a, 1);
+    pmm.free(a, 1).expect("PMM self-test free order-1");
     crate::serial_println!("[PMM]   ✓ Buddy coalescing verified");
 
     crate::serial_println!("[PMM] All self-tests passed ✓");

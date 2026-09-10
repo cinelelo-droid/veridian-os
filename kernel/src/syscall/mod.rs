@@ -1563,7 +1563,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     .is_err()
                 {
                     crate::serial_println!("[SYSCALL] stack map: page table OOM");
-                    crate::mm::pmm::PMM.lock().free(stack_phys, 0);
+                    let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
                     return u64::MAX;
                 }
 
@@ -3782,7 +3782,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 {
                     crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: page table OOM");
                     // Free the data frame we just allocated but couldn't map.
-                    crate::mm::pmm::PMM.lock().free(phys, 0);
+                    let _ = crate::mm::pmm::PMM.lock().free(phys, 0);
                     return u64::MAX;
                 }
             }
@@ -4674,7 +4674,7 @@ fn test_dma_window_validation() {
     let a = pmm.allocate(0).expect("PMM frame for T6 test");
     let b = pmm.allocate(0).expect("PMM frame for T6 test");
     let mut second = pmm.allocate(0).expect("PMM frame for T6 test");
-    pmm.free(b, 0);
+    let _ = pmm.free(b, 0);
     // If the allocator still handed an adjacent frame, park it (bounded)
     // and keep drawing until the pair is non-adjacent.
     let mut strays = [PhysAddr::ZERO; 16];
@@ -4756,14 +4756,14 @@ fn test_dma_window_validation() {
     let mut pmm = PMM.lock();
     for i in 0..4u64 {
         if let Ok(phys) = vmm.unmap_page(VirtAddr::new(VA_BASE + i * PAGE_SIZE)) {
-            pmm.free(phys, 0);
+            let _ = pmm.free(phys, 0);
         }
     }
     for i in 0..stray_count {
-        pmm.free(strays[i], 0);
+        let _ = pmm.free(strays[i], 0);
     }
     for i in 0..stray_count2 {
-        pmm.free(strays2[i], 0);
+        let _ = pmm.free(strays2[i], 0);
     }
     drop(pmm);
     crate::serial_println!(

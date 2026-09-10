@@ -694,8 +694,8 @@ pub fn run_r01d_runtime_smoke() {
     let unmapped = vmm.unmap_page(test_va).expect("[R01D] fixture final unmap");
     assert_eq!(unmapped, frame_b);
     drop(vmm);
-    crate::mm::pmm::PMM.lock().free(frame_a, 0);
-    crate::mm::pmm::PMM.lock().free(frame_b, 0);
+    let _ = crate::mm::pmm::PMM.lock().free(frame_a, 0);
+    let _ = crate::mm::pmm::PMM.lock().free(frame_b, 0);
     crate::serial_println!(
         "[R01D] fixture reclaim occurred after acknowledged completion root={:#x}",
         root.as_u64()
@@ -782,8 +782,8 @@ fn run_r01d_concurrent_unmap_smoke(root: PhysAddr, flags: crate::mm::vmm::PageFl
         R01D_CONCURRENT_AP3_FRAME.load(Ordering::Acquire),
         ap3_frame.as_u64()
     );
-    crate::mm::pmm::PMM.lock().free(bsp_frame, 0);
-    crate::mm::pmm::PMM.lock().free(ap3_frame, 0);
+    let _ = crate::mm::pmm::PMM.lock().free(bsp_frame, 0);
+    let _ = crate::mm::pmm::PMM.lock().free(ap3_frame, 0);
     crate::serial_println!("[R01D] concurrent requests serialized safely");
     crate::serial_println!("[R01D] all TLB acknowledgment tests passed");
 }
