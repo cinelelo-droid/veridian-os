@@ -1,0 +1,84 @@
+# 19.2 — B-4 immediate fix (CSpace-keyed sibling gate + active_vcpu in park_preflight)
+
+## Base
+
+- Branch: `hoplite/parion-f1e092d0`
+- Head: `62aa95a` (before this step)
+- Required read: `INVESTIGATION-B4-CSHARING.md`, `PLAN-PHASE19.md`,
+  `kernel/src/syscall/mod.rs` `SYS_PROCESS_EXIT`,
+  `kernel/src/cap/space.rs` `park_preflight` / `destroy_cspace`.
+
+## Bug
+
+`SYS_PROCESS_EXIT` destroys the exiting thread's `cspace_root` but the
+sibling scan compared `vspace_root`.  A sibling sharing the same CSpace on
+a different VSpace could survive the scan; `destroy_cspace` would then free
+a `VcpuObject` while that sibling held the raw pointer returned by
+`vcpu_run_prepare`.  `INVESTIGATION-B4-CSHARING.md` verdict: **B-4 REAL**.
+
+## Implementation
+
+1. `kernel/src/cap/space.rs` — `process_exit_shared_sibling_gate` (new
+   `pub(crate)` free function): every other thread whose `cspace_root`
+   **or** `vspace_root` matches is passed to `scheduler::delete_thread`;
+   a refused delete refuses the whole exit.  Called with no `CAP_SPACE`.
+   This preserves the existing same-VSpace delete-and-refuse semantics and
+   extends the gate to the destroyed object (the CSpace).
+
+2. `kernel/src/cap/space.rs` — `any_thread_active_vcpu_is` (new) and the
+   `active_vcpu` check moved into `park_preflight`: a vCPU with
+   `run_state == Parked` but a runner-bound `active_vcpu` now refuses the
+   teardown, closing the `prepare → run` window for *both* `destroy_cspace`
+   and the future `CNode::revoke` trigger.
+
+3. `kernel/src/cap/space.rs` — B-3: `park_preflight`'s `latched` list is
+   bound and every post-preflight `Err` in `destroy_cspace`
+   (`untyped range overflow`, `vm vcpu table overflow during skip`,
+   `root CNode still referenced after teardown`) releases the `dying`
+   latches before returning.
+
+4. `kernel/src/syscall/mod.rs` — `SYS_PROCESS_EXIT` calls
+   `process_exit_shared_sibling_gate` instead of the inline VSpace-only
+   scan.
+
+5. `kernel/tests/r01a-host/src/lib.rs` — `TestTcb` gains `cspace_root`
+   (host facade only; production `Tcb` already has it).
+
+6. `kernel/tests/r01a-host/src/r19_b4.rs` — new module with 5 tests.
+
+## Verification commands
+
+```text
+cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml -- r19_b4
+cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml -- --test-threads=1
+cargo check -p veridian-kernel
+cargo check -p veridian-kernel --features iommu
+cargo check -p veridian-kernel --features iommu,iommu-program
+cargo check -p veridian-shared
+```
+
+## Results
+
+- `r19_b4` targeted: 5/5 passed.
+- Full `r01a-host`: **1062 passed, 0 failed, 19 ignored**; 19 merged
+  doctests passed.
+- `veridian-kernel` checks (default, `iommu`, `iommu,iommu-program`) and
+  `veridian-shared`: all clean.
+
+## Warnings / ignored tests
+
+- Preexisting `unexpected_cfgs` warnings (`bringup-self-tests`, `virtio`,
+  `iommu-program`, `r02b-i3af0e-hpet-temp-enable`, `r02b-i3af-hpet-tsc-calibration`,
+  `alloc`) and unused-import warnings remain.
+- 19 host tests are intentionally ignored (C-12/C-13 superseded and
+  evidence-verifier tooling); none are related to this change.
+
+## Host-gated limitations
+
+- B-4 is a multi-CPU-only UAF (`SYS_PROCESS_EXIT` sibling scan + concurrent
+  `SYS_VCPU_RUN`).  The host suite is single-threaded; the fix is exercised
+  by `r19_b4` structural tests and by the `active_vcpu` marker.  Real
+  multi-CPU exit ordering remains host-gated (kernel-invariants §9.4/A3).
+- `RegistrySlot`/`ObjectHandle` (19.3+), `CNode::revoke` reclaim trigger
+  (19.8), and the remaining R-19-x work are untouched per the ordering
+  rules.

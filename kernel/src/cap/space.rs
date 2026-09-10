@@ -4,7 +4,7 @@
 //!
 //! Uses static pre-allocated arrays to achieve zero-dynamic-allocation.
 
-use core::sync::atomic::AtomicU64;
+use core::sync::atomic::{AtomicU64, Ordering};
 
 use spin::Mutex;
 
@@ -2949,9 +2949,10 @@ impl CapabilitySpace {
     space.dma_domain_teardown_preflight(&candidates, &tree)?;
 
     // Phase 2.5: §9.4 vCPU park gate.  Set the dying latch on every
-    // candidate vCPU; refuse if any is `Entered`.  This is the LAST
-    // fail-closed gate; after this point we are committed to destroy.
-    let _ = space.park_preflight(&candidates)?;
+    // candidate vCPU; refuse if any is `Entered` or has a runner in the
+    // prepare→run window.  This is the LAST fail-closed gate; after this
+    // point we are committed to destroy.
+    let latched = space.park_preflight(&candidates)?;
 
     // Phase 2b: now that all gates passed, revoke CDT nodes and clear slots.
     {
@@ -2986,9 +2987,12 @@ impl CapabilitySpace {
             .map(|ut| (ut.base, ut.size_bits()));
         if let Some((base, size_bits)) = extent {
             let len = 1u64 << size_bits;
-            untyped_ranges
-                .push((base.as_u64(), len))
-                .map_err(|_| "untyped range overflow")?;
+            if untyped_ranges.push((base.as_u64(), len)).is_err() {
+                // B-3: park-preflight latches are held; release them before
+                // any post-gate error return.
+                space.release_preflight_latches(&latched);
+                return Err("untyped range overflow");
+            }
             space.untypeds[(obj_id - 1) as usize] = None;
             report.untypeds += 1;
             report.phys_bytes_freed += len;
@@ -3043,6 +3047,7 @@ impl CapabilitySpace {
                                 heapless::Vec::new();
                             for &opt in vm.vcpu_table.iter().flatten() {
                                 if ids.push(opt).is_err() {
+                                    space.release_preflight_latches(&latched);
                                     return Err("vm vcpu table overflow during skip");
                                 }
                             }
@@ -3157,11 +3162,51 @@ impl CapabilitySpace {
         space.cnodes[(root_cnode_id - 1) as usize] = None;
         report.cnodes += 1;
     } else {
+        // B-3: no path after `park_preflight` may return without releasing
+        // any held vCPU dying latches.
+        space.release_preflight_latches(&latched);
         return Err("root CNode still referenced after teardown");
     }
 
     Ok(report)
 }
+}
+
+/// B-4 (§9.4/A3): `SYS_PROCESS_EXIT` sibling gate.
+///
+/// The CSpace root is the object being destroyed, so the sibling scan must
+/// key on `cspace_root` as well as `vspace_root`: a thread sharing this
+/// CSpace on a different VSpace must still be stopped before the CSpace is
+/// torn down.  Each shared-root sibling is passed to
+/// `scheduler::delete_thread`; a sibling that cannot be stopped refuses the
+/// whole exit fail-closed.  Called with no `CAP_SPACE` held.
+pub(crate) fn process_exit_shared_sibling_gate(
+    self_idx: usize,
+    own_cspace: u64,
+    own_vspace: PhysAddr,
+) -> Result<(), &'static str> {
+    let mut sibling_running = false;
+    for idx in 0..crate::sched::scheduler::MAX_THREADS {
+        if idx == self_idx {
+            continue;
+        }
+        let shares = crate::sched::scheduler::with_tcb_mut(idx, |tcb| {
+            (
+                tcb.vspace_root == own_vspace,
+                tcb.cspace_root.as_ref().map(|cap| cap.object_ref) == Some(own_cspace),
+            )
+        })
+        .map(|(vs_match, cs_match)| vs_match || cs_match)
+        .unwrap_or(false);
+        if shares && crate::sched::scheduler::delete_thread(idx).is_err() {
+            sibling_running = true;
+        }
+    }
+    if sibling_running {
+        Err("sibling still running")
+    } else {
+        Ok(())
+    }
 }
 
 /// Global `destroy_cspace` wrapper — used by `SYS_PROCESS_EXIT` and the A2
@@ -3237,29 +3282,43 @@ impl CapabilitySpace {
         }
     }
 
+    /// B-4: the `prepare → run` window leaves `run_state == Parked` while
+    /// the runner already holds raw object pointers; the runner's
+    /// `active_vcpu` marker identifies that window.  Scan the thread table
+    /// for a vCPU whose runner is marked.
+    fn any_thread_active_vcpu_is(&self, vcpu_id: u64) -> bool {
+        for idx in 0..crate::sched::scheduler::MAX_THREADS {
+            if let Some(marker) = crate::sched::scheduler::with_tcb_mut(idx, |tcb| {
+                tcb.active_vcpu.load(Ordering::Acquire)
+            }) {
+                if marker == vcpu_id {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// §9.4: release all `dying` latches taken by `park_preflight`.
+    fn release_preflight_latches(&mut self, latched: &heapless::Vec<u64, 256>) {
+        for &id in latched.iter() {
+            if let Some(v) = self.vcpu_object_mut(id) {
+                v.latch.lock().dying = false;
+            }
+        }
+    }
+
     /// §9.4 phase-2.5 park gate: for every `Vm` candidate and every
     /// standalone `Vcpu` candidate, take the vCPU's object lock and refuse
-    /// if `run_state` is `Entered`.  Otherwise set `dying = true` and record
-    /// the vCPU id so latches can be released on failure/skip.
+    /// if `run_state` is `Entered` or if a runner's `active_vcpu` is bound
+    /// to it.  Otherwise set `dying = true` and record the vCPU id so latches
+    /// can be released on failure/skip.
     ///
     /// Lock order: `CAP_SPACE` → `vCPU latch`.  No reverse order.
     fn park_preflight(
         &mut self,
         candidates: &heapless::Vec<(CapType, u64), 256>,
     ) -> Result<heapless::Vec<u64, 256>, &'static str> {
-        /// §9.4: every refusal path is zero-mutation — release all `dying`
-        /// latches taken so far before returning `Err`.
-        fn release_latches(
-            space: &mut CapabilitySpace,
-            latched: &heapless::Vec<u64, 256>,
-        ) {
-            for &id in latched.iter() {
-                if let Some(v) = space.vcpu_object_mut(id) {
-                    v.latch.lock().dying = false;
-                }
-            }
-        }
-
         let mut latched: heapless::Vec<u64, 256> = heapless::Vec::new();
         let mut vm_ids: heapless::Vec<u64, 64> = heapless::Vec::new();
 
@@ -3278,7 +3337,7 @@ impl CapabilitySpace {
                 let mut ids: heapless::Vec<u64, { vm::MAX_VCPUS_PER_VM }> = heapless::Vec::new();
                 for &opt in vm.vcpu_table.iter().flatten() {
                     if ids.push(opt).is_err() {
-                        release_latches(self, &latched);
+                        self.release_preflight_latches(&latched);
                         return Err("vm vcpu table overflow in park gate");
                     }
                 }
@@ -3287,12 +3346,23 @@ impl CapabilitySpace {
                 continue;
             };
             for &opt in vcpu_ids.iter() {
+                // B-4: the prepare→run window leaves `run_state == Parked`
+                // while the runner already holds raw object pointers.  The
+                // runner's `active_vcpu` identifies that window; it must be
+                // checked before the latch (the runner does not hold
+                // CAP_SPACE once prepare returns).
+                if self.any_thread_active_vcpu_is(opt) {
+                    self.release_preflight_latches(&latched);
+                    return Err(
+                        "Vm-family teardown refused: vCPU runner in flight (prepare window)",
+                    );
+                }
                 let Some(vcpu) = self.vcpu_object_mut(opt) else { continue };
                 let mut latch = vcpu.latch.lock();
                 if !matches!(latch.run_state, vm::VcpuRunState::Parked) {
                     // Refuse: a vCPU is in flight.  Undo all latches set so far.
                     drop(latch);
-                    release_latches(self, &latched);
+                    self.release_preflight_latches(&latched);
                     return Err(
                         "Vm-family teardown refused: vCPU still in flight (park it first)",
                     );
@@ -3300,7 +3370,7 @@ impl CapabilitySpace {
                 latch.dying = true;
                 drop(latch);
                 if latched.push(opt).is_err() {
-                    release_latches(self, &latched);
+                    self.release_preflight_latches(&latched);
                     return Err("latch set overflow");
                 }
             }
@@ -3311,6 +3381,15 @@ impl CapabilitySpace {
             if cap_type != CapType::Vcpu {
                 continue;
             }
+            // B-4: same prepare→run window as the Vm-owned path.  The
+            // `active_vcpu` scan is latch-free, so it runs before the vCPU
+            // lock is taken.
+            if self.any_thread_active_vcpu_is(obj_id) {
+                self.release_preflight_latches(&latched);
+                return Err(
+                    "Vm-family teardown refused: vCPU runner in flight (prepare window)",
+                );
+            }
             let Some(vcpu) = self.vcpu_object_mut(obj_id) else { continue };
             if vm_ids.iter().any(|&vm_id| vm_id == vcpu.vm_id) {
                 // Already gated through the Vm candidate above.
@@ -3319,7 +3398,7 @@ impl CapabilitySpace {
             let mut latch = vcpu.latch.lock();
             if !matches!(latch.run_state, vm::VcpuRunState::Parked) {
                 drop(latch);
-                release_latches(self, &latched);
+                self.release_preflight_latches(&latched);
                 return Err(
                     "Vm-family teardown refused: vCPU still in flight (park it first)",
                 );
@@ -3327,7 +3406,7 @@ impl CapabilitySpace {
             latch.dying = true;
             drop(latch);
             if latched.push(obj_id).is_err() {
-                release_latches(self, &latched);
+                self.release_preflight_latches(&latched);
                 return Err("latch set overflow");
             }
         }

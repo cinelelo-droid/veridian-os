@@ -397,6 +397,7 @@ pub mod sched {
             pub ipc_badge: u64,
             pub state: ThreadState,
             pub vspace_root: crate::mm::address::PhysAddr,
+            pub cspace_root: Option<crate::cap::capability::Capability>,
             pub dying: bool,
             pub active_vcpu: core::sync::atomic::AtomicU64,
             pub generation: u64,
@@ -411,6 +412,7 @@ pub mod sched {
                     ipc_badge: 0,
                     state: ThreadState::Ready,
                     vspace_root: crate::mm::address::PhysAddr::ZERO,
+                    cspace_root: None,
                     dying: false,
                     active_vcpu: core::sync::atomic::AtomicU64::new(0),
                     generation: 0,
@@ -5597,6 +5599,7 @@ pub mod r06_iommu_a4;
 // Phase 18 / R0.6 B1: host tests for SYS_DMA_ATTACH_DEVICE / DETACH_DEVICE,
 // broker token binding, policy, and fail-closed IR precondition.
 pub mod r06_iommu_b1;
+pub mod r19_b4;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

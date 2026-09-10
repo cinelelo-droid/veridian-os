@@ -1059,33 +1059,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Err(_) => return u64::MAX,
             };
 
-            // Siblings first: every OTHER thread on this VSpace. A Running
-            // sibling (another CPU) refuses the exit fail-closed — the
-            // multi-CPU stop-the-world handshake is a documented follow-up;
-            // the caller may retry after the sibling blocks.
-            let mut sibling_running = false;
-            for idx in 0..crate::sched::scheduler::MAX_THREADS {
-                if idx == self_idx {
-                    continue;
-                }
-                let sibling_on_vspace = {
-                    match scheduler::with_tcb_mut(idx, |tcb| {
-                        (tcb.vspace_root, tcb.state)
-                    }) {
-                        Some((vs, _)) if vs == own_vspace => true,
-                        _ => false,
-                    }
-                };
-                if sibling_on_vspace {
-                    if scheduler::delete_thread(idx).is_err() {
-                        sibling_running = true;
-                    }
-                }
-            }
-            if sibling_running {
-                crate::serial_println!(
-                    "[SYSCALL] SYS_PROCESS_EXIT: refused — running sibling on this VSpace"
-                );
+            // Siblings first: every OTHER thread sharing this CSpace root OR
+            // this VSpace root must be stopped before the CSpace is destroyed
+            // (B-4: the CSpace is the destroyed object, so a cross-VSpace
+            // sharer must not escape the scan).  A Running sibling refuses the
+            // exit fail-closed; the caller may retry after the sibling blocks.
+            if let Err(err) = crate::cap::space::process_exit_shared_sibling_gate(
+                self_idx,
+                own_cspace,
+                own_vspace,
+            ) {
+                crate::serial_println!("[SYSCALL] SYS_PROCESS_EXIT: refused — {}", err);
                 return u64::MAX;
             }
 
