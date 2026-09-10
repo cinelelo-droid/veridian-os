@@ -1086,6 +1086,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // CSpace teardown. A TCB-bearing CSpace refuses (the process
             // must release its TCB caps first — A3 documented contract).
             if let Err(err) = crate::cap::space::destroy_cspace(own_cspace) {
+                // R-19-3 §3.10: the pending-exit record was speculative —
+                // a failed destroy must release it, not leak the slot.
+                scheduler::release_pending_exit(self_idx);
                 crate::serial_println!("[SYSCALL] SYS_PROCESS_EXIT: cspace destroy: {}", err);
                 return u64::MAX;
             }

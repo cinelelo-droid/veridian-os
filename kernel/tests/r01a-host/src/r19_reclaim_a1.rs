@@ -1,0 +1,280 @@
+//! FASE 19.8 / R-19-3 — one reclaim trigger: `revoke_cap_in_slot` collects
+//! the caps its sweep removes and runs the shared best-effort reclaim
+//! pass (Phase B, §3.4/§3.6).
+//!
+//! Phase A (authority removal) is unconditional; Phase B never fails the
+//! revoke — a non-eligible object is retained, not an error. Software
+//! model evidence only — no hardware claim.
+
+#[cfg(test)]
+mod tests {
+    use crate::cap::capability::{
+        CapRights, CapType, Capability, ObjectHandle,
+    };
+    use crate::cap::cdt::CDT;
+    use crate::cap::space::CapabilitySpace;
+    use crate::cap::untyped::UntypedMemory;
+    use crate::mm::address::PhysAddr;
+    use crate::mm::pmm::PMM;
+    use crate::sched::scheduler;
+
+    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn setup_usable_ram() {
+        unsafe {
+            crate::BOOT_INFO = None;
+        }
+        let info = Box::new(crate::BootInfo {
+            memory_map: crate::MemoryMap::empty(),
+            framebuffer: None,
+        });
+        let info: &'static mut crate::BootInfo = Box::leak(info);
+        info.memory_map.add_region(crate::MemoryRegion {
+            start: 0xA0_0000,
+            size: 0x20_0000,
+            kind: crate::boot_info::MemoryRegionKind::Usable,
+        });
+        unsafe {
+            crate::BOOT_INFO = Some(info);
+        }
+    }
+
+    /// Root CNode (radix 6) with its self-cap at slot 0.
+    fn fresh_space() -> (Box<CapabilitySpace>, u64) {
+        setup_usable_ram();
+        CDT.lock().init(2048);
+        PMM.lock().reset();
+        scheduler::reset_pending_exits();
+        const EMPTY: CapabilitySpace = CapabilitySpace::new();
+        let mut space = Box::new(EMPTY);
+        let root = space.test_create_cnode(6).expect("root CNode");
+        space
+            .test_insert_cap(
+                root,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, root),
+            )
+            .expect("root self cap");
+        (space, root)
+    }
+
+    /// Bootstrap untyped at `root[1]` (ALL rights, `new_owned`).
+    fn install_untyped(space: &mut CapabilitySpace, root: u64) -> u64 {
+        let ut = UntypedMemory::new_owned(PhysAddr::new(0xA0_0000), 16, 4);
+        let handle = space.alloc_untyped(ut).expect("alloc untyped");
+        space
+            .test_insert_cap(
+                root,
+                1,
+                Capability::for_object(CapType::Untyped, CapRights::ALL, handle),
+            )
+            .expect("untyped cap");
+        handle.id
+    }
+
+    /// F-3: the last valid `DmaDomain` cap being revoked must reclaim the
+    /// domain object — the contract's designated destruction trigger
+    /// (R0.6 §2.6, R-16-2). Before 19.8 the revoke reclaimed nothing and
+    /// the domain leaked forever.
+    #[test]
+    fn revoke_of_the_last_domain_cap_reclaims_the_domain() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        let (domain_id, _gen) = space
+            .test_create_dma_domain(root, 2)
+            .expect("create domain");
+        space
+            .dma_domain_quiesce(root, 2)
+            .expect("quiesce domain");
+
+        // The revoke must succeed AND reclaim the object.
+        assert!(space.revoke_cap_in_slot(root, 2).is_ok());
+        assert!(
+            space.dma_domain_object(domain_id).is_none(),
+            "F-3: revoking the last domain cap must reclaim the domain"
+        );
+        assert!(!space.object_referenced(CapType::DmaDomain, domain_id));
+    }
+
+    /// A domain still named by a second, independent valid cap (separate
+    /// CDT root in a foreign CNode) survives the revoke untouched.
+    #[test]
+    fn revoke_of_a_non_last_cap_reclaims_nothing() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+        let foreign = space.test_create_cnode(4).expect("foreign CNode");
+
+        let (domain_id, generation) = space
+            .test_create_dma_domain(root, 2)
+            .expect("create domain");
+        // Independent cap: a fresh CDT root edge, not a child of root[2]'s
+        // node — revoking the subtree leaves this edge valid.
+        space
+            .test_insert_cap(
+                foreign,
+                0,
+                Capability::for_object(
+                    CapType::DmaDomain,
+                    CapRights::DMA_DOMAIN_FAMILY,
+                    ObjectHandle {
+                        id: domain_id,
+                        generation,
+                    },
+                ),
+            )
+            .expect("independent foreign domain cap");
+
+        assert!(space.revoke_cap_in_slot(root, 2).is_ok());
+        assert!(
+            space.dma_domain_object(domain_id).is_some(),
+            "non-last revoke must reclaim nothing"
+        );
+        assert!(space.object_referenced(CapType::DmaDomain, domain_id));
+    }
+
+    /// Phase A/B (§3.4): revoke NEVER fails because the object is not
+    /// teardown-eligible — a non-Quiesced domain loses its cap
+    /// unconditionally and is retained for later (19.9 kernel quiesce),
+    /// without being burned into Quarantined.
+    #[test]
+    fn revoke_never_fails_because_an_object_is_not_teardown_eligible() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        let (domain_id, _gen) = space
+            .test_create_dma_domain(root, 2)
+            .expect("create domain");
+        // Deliberately NOT quiesced.
+
+        assert!(
+            space.revoke_cap_in_slot(root, 2).is_ok(),
+            "Phase A: authority removal is unconditional"
+        );
+        let domain = space
+            .dma_domain_object(domain_id)
+            .expect("retained domain stays in the registry");
+        assert_eq!(
+            domain.lifecycle,
+            crate::dma_domain::DmaDomainLifecycle::Created,
+            "retained, not quarantined — no containment failure happened"
+        );
+    }
+
+    /// The candidate list is bounded at 256; overflow truncates and the
+    /// revoke still succeeds — a bookkeeping vector must never veto
+    /// authority removal.
+    #[test]
+    fn revoke_succeeds_when_the_candidate_list_overflows() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        let ut_id = install_untyped(&mut space, root);
+        let ep_cap = space
+            .retype_into_slot(root, ut_id, CapRights::ALL, 2, CapType::Endpoint, 6, 1)
+            .expect("retype endpoint");
+        let ep_id = ep_cap.object_ref;
+
+        // A wide destination CNode (radix 9 = 512 slots) reachable via
+        // root[3]; mint 300 children of the endpoint cap into it.
+        let wide = space.test_create_cnode(9).expect("wide CNode");
+        space
+            .test_insert_cap(
+                root,
+                3,
+                Capability::new(CapType::CNode, CapRights::ALL, wide),
+            )
+            .expect("wide cnode cap");
+        for slot in 0..300usize {
+            space
+                .mint_cap_to_cnode_slot(root, 2, 3, slot, CapRights::ALL, 0)
+                .expect("mint child");
+        }
+
+        // Revoking the endpoint cap kills the whole subtree: ~301 dead
+        // caps, over the 256 bound — the revoke must still succeed.
+        assert!(
+            space.revoke_cap_in_slot(root, 2).is_ok(),
+            "candidate-list overflow truncates; it never fails the revoke"
+        );
+        assert!(
+            !space.test_endpoint_exists(ep_id),
+            "the object itself is still reclaimed"
+        );
+    }
+
+    /// §3.11.2: revoking the root's self-cap must not free the CNode the
+    /// current thread is still running under — the RECLAIM of that object
+    /// is refused; the revoke itself stands.
+    #[test]
+    fn revoke_of_the_root_self_cap_retains_the_root_cnode() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        assert!(space.revoke_cap_in_slot(root, 0).is_ok());
+        assert!(
+            space.test_slot_cap(root, 0).is_none(),
+            "the self-cap edge is revoked"
+        );
+        assert!(
+            space.cnode(root).is_some(),
+            "§3.11.2: the caller's root CNode object is retained"
+        );
+    }
+
+    /// §3.10: `SYS_PROCESS_EXIT` records the pending-exit entry BEFORE the
+    /// destroy attempt; a refused destroy must release it, not leak the
+    /// slot. Host coverage = the facade protocol plus a source gate that
+    /// pins the real wiring order in `syscall/mod.rs`.
+    #[test]
+    fn pending_exit_released_on_destroy_failure() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        // The protocol: record → destroy fails (TCB cap installed → A3
+        // refuse) → release → table empty.
+        let vspace = PhysAddr::new(0xDEAD_0000);
+        assert!(scheduler::record_pending_exit(3, vspace));
+        assert_eq!(scheduler::pending_exit_count(), 1);
+
+        space
+            .test_insert_cap(
+                root,
+                1,
+                Capability::for_object(
+                    CapType::Tcb,
+                    CapRights::ALL,
+                    ObjectHandle {
+                        id: 1,
+                        generation: 0,
+                    },
+                ),
+            )
+            .expect("tcb cap");
+        assert!(
+            space.destroy_cspace(root).is_err(),
+            "a TCB-bearing CSpace refuses destroy (the error path §3.10 fixes)"
+        );
+        scheduler::release_pending_exit(3);
+        assert_eq!(scheduler::pending_exit_count(), 0);
+
+        // Source gate: in the real dispatch, record precedes destroy and
+        // release sits on destroy's error path.
+        let src = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/syscall/mod.rs"
+        ))
+        .expect("read syscall/mod.rs");
+        let arm = src.find("SYS_PROCESS_EXIT =>").expect("exit arm");
+        let window = &src[arm..(arm + 6000).min(src.len())];
+        let record = window.find("record_pending_exit").expect("record call");
+        let destroy = window.find("destroy_cspace").expect("destroy call");
+        let release = window
+            .find("release_pending_exit")
+            .expect("release on the error path");
+        assert!(
+            record < destroy && destroy < release,
+            "SYS_PROCESS_EXIT order: record → destroy → release-on-error"
+        );
+    }
+}

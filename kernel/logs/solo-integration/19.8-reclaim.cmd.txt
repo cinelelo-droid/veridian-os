@@ -1,0 +1,55 @@
+timestamp=2026-09-10
+runner=phase19-19.8
+base=hoplite/parion-f1e092d0 @ 8713271d
+scope=R-19-3 core (synchronous slice, no queue/drain):
+      ReclaimScope + shared reclaim_pass extracted from destroy_cspace;
+      revoke_cap_in_slot collects swept caps as candidates (bound 256,
+      truncate-never-fail) and runs the pass after the CDT guard drops
+      (§3.6); Phase A unconditional / Phase B best-effort (§3.4);
+      reclaim_pins single pin enumeration + cursor-based orphan_sweep
+      running from the destroy tail (drain point = 19.9);
+      F-4 explicit rollback in dma_domain_create; §3.10
+      release_pending_exit on the SYS_PROCESS_EXIT destroy-error path;
+      §3.11.2 caller-root CNode never candidatized by the revoke sweep;
+      free_vcpu sets the dying latch itself so sweep and pass share it.
+
+cmd: cargo check -p veridian-kernel
+out: Finished dev profile; warnings only (pre-existing)
+exit=0
+
+cmd: cargo check -p veridian-kernel --features bringup-self-tests
+out: Finished dev profile; warnings only
+exit=0
+
+cmd: RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml r19_reclaim --no-fail-fast -- --test-threads=1
+out: running 13 tests — all ok
+     (r19_reclaim_a1: revoke_of_the_last_domain_cap_reclaims_the_domain [F-3],
+      revoke_of_a_non_last_cap_reclaims_nothing,
+      revoke_never_fails_because_an_object_is_not_teardown_eligible,
+      revoke_succeeds_when_the_candidate_list_overflows,
+      revoke_of_the_root_self_cap_retains_the_root_cnode,
+      pending_exit_released_on_destroy_failure [§3.10 protocol + source gate]
+     r19_reclaim_a2: orphan_sweep_collects_an_object_with_no_caps [F-4],
+      orphan_sweep_collects_leaked_iomem_entries [F-7],
+      orphan_sweep_respects_dma_ref_count, orphan_sweep_respects_untyped_parentage,
+      orphan_sweep_respects_a_gmem_referenced_by_a_live_vm,
+      orphan_sweep_respects_an_entered_vcpu,
+      orphan_sweep_is_bounded_by_its_budget_and_makes_progress)
+exit=0
+
+cmd: RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml --no-fail-fast -- --test-threads=1
+out: test result: ok. 1111 passed; 0 failed; 19 ignored; 0 measured
+     doctests: 19 passed, 1 ignored
+exit=0
+
+notes:
+- host run executed from outside the repo tree (repo .cargo/config.toml
+  carries unstable build-std; running under the repo dir produces a
+  duplicate-lang-item error unrelated to this change).
+- destroy-trigger candidates keep their preflight-gated semantics; the
+  §3.7 pin enumeration applies to candidates whose caps died without a
+  fail-closed gate (revoke trigger + swept foreign corpses). The a4
+  "gmem freed under a retained Vm" ratified behavior is unchanged.
+- retained objects are counted in DestroyCspaceReport.retained;
+  PENDING_RECLAIM queue / drain / SYS_ERR_RECLAIM_RETAINED land in 19.9.
+- evidence scope: host/software capability model only — no hardware claim.

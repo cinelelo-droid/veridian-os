@@ -550,6 +550,53 @@ pub mod sched {
             entry.tcb.dying = false;
             Ok(())
         }
+
+        /// §3.10 mirror of the real scheduler's `PENDING_EXIT_VSPACES`:
+        /// same 8-slot shape so host tests can exercise the
+        /// record → destroy-fails → release protocol.
+        pub static PENDING_EXIT_VSPACES: Mutex<
+            [(usize, crate::mm::address::PhysAddr); 8],
+        > = Mutex::new([(0, crate::mm::address::PhysAddr::ZERO); 8]);
+
+        pub fn record_pending_exit(
+            thread_idx: usize,
+            vspace: crate::mm::address::PhysAddr,
+        ) -> bool {
+            let mut table = PENDING_EXIT_VSPACES.lock();
+            for slot in table.iter_mut() {
+                if slot.0 == 0 {
+                    *slot = (thread_idx, vspace);
+                    return true;
+                }
+            }
+            false
+        }
+
+        pub fn release_pending_exit(thread_idx: usize) {
+            let mut table = PENDING_EXIT_VSPACES.lock();
+            for slot in table.iter_mut() {
+                if slot.0 == thread_idx {
+                    *slot = (0, crate::mm::address::PhysAddr::ZERO);
+                }
+            }
+        }
+
+        #[cfg(test)]
+        pub fn pending_exit_count() -> usize {
+            PENDING_EXIT_VSPACES
+                .lock()
+                .iter()
+                .filter(|slot| slot.0 != 0)
+                .count()
+        }
+
+        #[cfg(test)]
+        pub fn reset_pending_exits() {
+            let mut table = PENDING_EXIT_VSPACES.lock();
+            for slot in table.iter_mut() {
+                *slot = (0, crate::mm::address::PhysAddr::ZERO);
+            }
+        }
     }
 }
 
@@ -5693,6 +5740,10 @@ pub mod r19_untyped_a4;
 
 // Phase 19.7 / A-19-4: created-cap rights masking (F-5).
 pub mod r19_rights_a1;
+
+// Phase 19.8 / R-19-3: shared reclaim pass, revoke trigger, orphan sweep.
+pub mod r19_reclaim_a1;
+pub mod r19_reclaim_a2;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

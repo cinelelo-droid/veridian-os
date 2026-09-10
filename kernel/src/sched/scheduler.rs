@@ -3250,6 +3250,18 @@ pub fn record_pending_exit(thread_idx: usize, vspace: crate::mm::address::PhysAd
     false
 }
 
+/// R-19-3 §3.10: undo a `record_pending_exit` when the CSpace destroy it
+/// preceded fails — the record was speculative and the process stays
+/// intact, so the table entry must not leak.
+pub fn release_pending_exit(thread_idx: usize) {
+    let mut table = PENDING_EXIT_VSPACES.lock();
+    for slot in table.iter_mut() {
+        if slot.0 == thread_idx {
+            *slot = (0, crate::mm::address::PhysAddr::ZERO);
+        }
+    }
+}
+
 /// A3 conservation baseline (bringup evidence only): captured before the
 /// evidence component spawns, compared by the reaper after full teardown.
 #[cfg(feature = "bringup-self-tests")]
