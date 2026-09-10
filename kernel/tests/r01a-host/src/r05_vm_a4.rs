@@ -163,7 +163,9 @@ mod tests {
 
     // ─────────────────────────────────────────────────────────────────
     // §9.3 teardown rank: a Vm with a vCPU and GuestMemory frees all
-    // three in order, clears the vCPU table, and copies the run-CPU mask.
+    // three in order (vCPU 1, Vm 2, GuestMemory 4), clears the vCPU table,
+    // and copies the run-CPU mask.  A-19-2 extends the pass to rank 6, but
+    // the Vm family order is unchanged.
     // ─────────────────────────────────────────────────────────────────
     #[test]
     fn destroy_cspace_frees_vm_family_in_rank_order() {
@@ -189,7 +191,18 @@ mod tests {
         let report = space.destroy_cspace(root).expect("destroy vm family");
         assert_eq!(report.vcpus_freed, 1, "vCPU freed at rank 1");
         assert_eq!(report.vms_freed, 1, "Vm freed at rank 2");
-        assert_eq!(report.gmems_freed, 1, "GuestMemory freed at rank 3");
+        assert_eq!(report.gmems_freed, 1, "GuestMemory freed at rank 4");
+
+        // A-19-2: event log records the exact teardown-rank order.  The
+        // model also uses a `destination` CNode that is freed at residual
+        // rank 5 after the Vm family.
+        let types: Vec<_> = report.events.iter().map(|e| e.0).collect();
+        assert_eq!(
+            types,
+            vec![CapType::Vcpu, CapType::Vm, CapType::GuestMemory, CapType::CNode],
+            "event log must list frees in rank order"
+        );
+        assert!(report.events.iter().all(|(_, _, rank)| *rank <= 6));
 
         // All objects are gone from the registry.
         assert!(space.vm_object(vm_id).is_none());

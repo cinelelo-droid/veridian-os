@@ -13,9 +13,9 @@ use crate::ipc::notification::Notification;
 use crate::mm::address::PhysAddr;
 
 use super::capability::{
-    CDT_NODE_NONE, CapRights, CapType, Capability, ObjectHandle, TableId, GEN_NONE,
+    CDT_NODE_NONE, CapRights, CapType, Capability, GEN_NONE, ObjectHandle, TableId,
 };
-use super::cdt::{CapDerivationTree, CDT, MAX_CDT_NODES};
+use super::cdt::{CDT, CapDerivationTree, MAX_CDT_NODES};
 use super::cnode::CNode;
 use super::transfer_policy::destination_cnode_allows_insert;
 use super::untyped::{UntypedMemory, UntypedProvenance};
@@ -25,8 +25,6 @@ use crate::pci::device::Bdf;
 #[cfg(test)]
 use crate::platform::broker::authority::DeviceAttachmentId;
 #[cfg(test)]
-use crate::platform::wiring::PHASE2_BROKER;
-#[cfg(test)]
 use crate::platform::broker::error::BrokerError;
 #[cfg(test)]
 use crate::platform::broker::policy::{
@@ -35,14 +33,16 @@ use crate::platform::broker::policy::{
 #[cfg(test)]
 use crate::platform::device_tree::DeviceId;
 #[cfg(test)]
-use crate::platform::iommu_wiring::{resolve_protection, DeviceProtection};
-#[cfg(test)]
 use crate::platform::interrupt::PciBdf;
+#[cfg(test)]
+use crate::platform::iommu_wiring::{DeviceProtection, resolve_protection};
+#[cfg(test)]
+use crate::platform::wiring::PHASE2_BROKER;
 #[cfg(test)]
 use crate::platform::wiring::PHASE2_STATE;
 use crate::vm::{
-    self, GmemBackendState, GuestMemoryObject, VcpuLatch, VcpuObject, VmBackendState,
-    VmLifecycle, VmObject, VmmBackend, VmmError,
+    self, GmemBackendState, GuestMemoryObject, VcpuLatch, VcpuObject, VmBackendState, VmLifecycle,
+    VmObject, VmmBackend, VmmError,
 };
 
 /// R0.6 B1 host-test override: a `spin::Once<Phase2PlatformState>` cannot be
@@ -59,11 +59,17 @@ pub(crate) static B1_TEST_DEVICE_TREE: Mutex<
 const GEN_RETIRED: u32 = u32::MAX;
 
 /// R-19-2 (§2.3) parent reference — the untyped instance this object was
-/// carved from. In 19.3 this is only a stub (`None` everywhere); the real
-/// parentage graph lands in 19.6.
-#[derive(Clone, Copy)]
-enum ParentRef {
+/// carved from. Stored in every registry slot header so every retype target
+/// (Endpoint, Notification, CNode, Tcb, Frame, IoMem) carries exact parent
+/// identity without per-object-type duplication.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ParentRef {
+    /// Kernel-provisioned outside any untyped (bootstrap CNodes, and test
+    /// fixtures created directly in the registry).
     None,
+    /// Index into the `untypeds` table (1-based) plus that slot's generation.
+    /// The generation makes the reference exact across slot reuse.
+    Untyped { index: u16, generation: u32 },
 }
 
 /// R-19-1 (§1.3): registry slot header. Replaces the bare `Option<T>`
@@ -90,14 +96,19 @@ impl<T> RegistrySlot<T> {
             object: None,
         }
     }
+
+    /// True if this slot is currently occupied and names `parent` as its
+    /// source untyped. Used by the R-19-2 reclaim scan (§2.4 clause 3).
+    fn has_parent(&self, parent: ParentRef) -> bool {
+        self.object.is_some() && self.parent == parent
+    }
 }
 
 const ROOT_CNODE_RADIX_BITS: u8 = 12;
 // F1 (PLAN-PHASE8 8.5): the bootstrap root slot layout is a wire contract
 // with `init` — single source of truth in veridian-shared::slot_layout.
 const ROOT_SELF_SLOT: usize = veridian_shared::slot_layout::BOOTSTRAP_ROOT_SELF_SLOT as usize;
-const ROOT_UNTYPED_SLOT: usize =
-    veridian_shared::slot_layout::BOOTSTRAP_ROOT_UNTYPED_SLOT as usize;
+const ROOT_UNTYPED_SLOT: usize = veridian_shared::slot_layout::BOOTSTRAP_ROOT_UNTYPED_SLOT as usize;
 const ROOT_IOPORT_SLOT: usize = veridian_shared::slot_layout::BOOTSTRAP_ROOT_IOPORT_SLOT as usize;
 const ROOT_INTERRUPT_SLOT: usize =
     veridian_shared::slot_layout::BOOTSTRAP_ROOT_INTERRUPT_SLOT as usize;
@@ -162,6 +173,10 @@ pub struct FrameObject {
     /// R0.6 (Phase 18): number of live DmaDomain mappings referencing
     /// this frame. The frame is not reclaimed while this is non-zero.
     dma_ref_count: u32,
+    /// R-19-2: for directly-provisioned frames, the PMM order to use when
+    /// the frame is returned. Carved frames (parent `Untyped`) leave this
+    /// `None` because the parent untyped owns the whole range.
+    pmm_order: Option<u8>,
 }
 
 impl FrameObject {
@@ -183,6 +198,12 @@ impl FrameObject {
 
     pub(crate) fn dma_ref_count(&self) -> u32 {
         self.dma_ref_count
+    }
+
+    /// R-19-2: recorded PMM order for a directly-provisioned frame;
+    /// `None` when the frame is carved from an untyped.
+    pub(crate) fn pmm_order(&self) -> Option<u8> {
+        self.pmm_order
     }
 
     pub(crate) fn add_mapping(
@@ -315,7 +336,10 @@ impl CapabilitySpace {
         Self::slot_mut(table, id).and_then(|s| s.object.as_mut())
     }
 
-    fn alloc_object<T>(table: &mut [RegistrySlot<T>], value: T) -> Result<ObjectHandle, &'static str> {
+    fn alloc_object<T>(
+        table: &mut [RegistrySlot<T>],
+        value: T,
+    ) -> Result<ObjectHandle, &'static str> {
         for (i, slot) in table.iter_mut().enumerate() {
             if slot.object.is_some() || slot.generation == GEN_RETIRED {
                 continue;
@@ -339,7 +363,10 @@ impl CapabilitySpace {
         Self::alloc_object(&mut self.cnodes, cnode)
     }
 
-    pub(crate) fn alloc_untyped(&mut self, ut: UntypedMemory) -> Result<ObjectHandle, &'static str> {
+    pub(crate) fn alloc_untyped(
+        &mut self,
+        ut: UntypedMemory,
+    ) -> Result<ObjectHandle, &'static str> {
         Self::alloc_object(&mut self.untypeds, ut)
     }
 
@@ -377,6 +404,14 @@ impl CapabilitySpace {
 
     fn untyped_mut(&mut self, id: u64) -> Option<&mut UntypedMemory> {
         Self::get_object_mut(&mut self.untypeds, id)
+    }
+
+    pub(crate) fn untyped_object(&self, id: u64) -> Option<&UntypedMemory> {
+        self.untyped(id)
+    }
+
+    pub(crate) fn untyped_object_mut(&mut self, id: u64) -> Option<&mut UntypedMemory> {
+        self.untyped_mut(id)
     }
 
     pub(crate) fn notification_mut(&mut self, id: u64) -> Option<&mut Notification> {
@@ -816,7 +851,8 @@ impl CapabilitySpace {
             frame_ut_size_bits,
             FRAME_UNTYPED_ORDER as u8,
         ))?;
-        let frame_ut_cap = Capability::for_object(CapType::Untyped, CapRights::ALL, frame_ut_handle);
+        let frame_ut_cap =
+            Capability::for_object(CapType::Untyped, CapRights::ALL, frame_ut_handle);
         self.insert_cap_slot(root_cnode_id, ROOT_FRAME_UNTYPED_SLOT, frame_ut_cap)?;
 
         // ADR-0005 memory-grant pool: five buddy-safe 4 MiB untypeds the
@@ -827,8 +863,11 @@ impl CapabilitySpace {
                 .lock()
                 .allocate(FRAME_UNTYPED_ORDER)
                 .ok_or("failed to allocate agent-memory untyped")?;
-            let handle =
-                self.alloc_untyped(UntypedMemory::new_owned(base, frame_ut_size_bits, FRAME_UNTYPED_ORDER as u8))?;
+            let handle = self.alloc_untyped(UntypedMemory::new_owned(
+                base,
+                frame_ut_size_bits,
+                FRAME_UNTYPED_ORDER as u8,
+            ))?;
             let cap = Capability::for_object(CapType::Untyped, CapRights::ALL, handle);
             self.insert_cap_slot(root_cnode_id, slot as usize, cap)?;
         }
@@ -858,7 +897,8 @@ impl CapabilitySpace {
                         crate::mm::address::PhysAddr::new(base),
                         size_bits,
                     )) {
-                        let ut_cap = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle);
+                        let ut_cap =
+                            Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle);
                         if self
                             .insert_cap_slot(
                                 root_cnode_id,
@@ -908,7 +948,8 @@ impl CapabilitySpace {
                     crate::mm::address::PhysAddr::new(base),
                     size_bits,
                 )) {
-                    let ut_cap = Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle);
+                    let ut_cap =
+                        Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle);
                     if self.insert_cap_slot(root_cnode_id, 21, ut_cap).is_ok() {
                         crate::serial_println!(
                             "[CAP] Created Framebuffer Untyped at slot 21 for phys {0:#x} (size_bits={1})",
@@ -923,7 +964,7 @@ impl CapabilitySpace {
         Ok(root_cap)
     }
 
-    fn retype_into_slot(
+    pub(crate) fn retype_into_slot(
         &mut self,
         root_cnode_id: u64,
         source_untyped_id: u64,
@@ -996,19 +1037,30 @@ impl CapabilitySpace {
             }
         };
 
+        // R-19-2: record the exact parentage (untyped index + slot generation)
+        // on the newly allocated child slot.
+        let source_gen = self.untypeds[(source_untyped_id - 1) as usize].generation;
+        let parent_ref = ParentRef::Untyped {
+            index: source_untyped_id as u16,
+            generation: source_gen,
+        };
+
         let new_cap = match object_type {
             CapType::Endpoint => {
                 let handle = self.alloc_endpoint(IpcEndpoint::new())?;
+                self.endpoints[(handle.id - 1) as usize].parent = parent_ref;
                 Capability::for_object(CapType::Endpoint, CapRights::ALL, handle)
             }
             CapType::Notification => {
                 let handle = self.alloc_notification(Notification::new())?;
+                self.notifications[(handle.id - 1) as usize].parent = parent_ref;
                 Capability::for_object(CapType::Notification, CapRights::ALL, handle)
             }
             CapType::CNode => {
                 let cnode = CNode::new(object_size_bits, 0, 0)
                     .ok_or("failed to create CNode (slots pool full)")?;
                 let handle = self.alloc_cnode(cnode)?;
+                self.cnodes[(handle.id - 1) as usize].parent = parent_ref;
                 Capability::for_object(CapType::CNode, CapRights::ALL, handle)
             }
             CapType::Tcb => {
@@ -1018,6 +1070,7 @@ impl CapabilitySpace {
                     priority: 128,
                     bound_thread_idx: None,
                 })?;
+                self.tcbs[(handle.id - 1) as usize].parent = parent_ref;
                 Capability::for_object(CapType::Tcb, CapRights::ALL, handle)
             }
             CapType::Frame => {
@@ -1027,7 +1080,9 @@ impl CapabilitySpace {
                     owner_cspace_root: root_cnode_id,
                     mappings: [None; MAX_MAPPINGS],
                     dma_ref_count: 0,
+                    pmm_order: None,
                 })?;
+                self.frames[(handle.id - 1) as usize].parent = parent_ref;
                 Capability::for_object(CapType::Frame, CapRights::ALL, handle)
             }
             CapType::IoMem => {
@@ -1037,7 +1092,9 @@ impl CapabilitySpace {
                     owner_cspace_root: root_cnode_id,
                     mappings: [None; MAX_MAPPINGS],
                     dma_ref_count: 0,
+                    pmm_order: None,
                 })?;
+                self.frames[(handle.id - 1) as usize].parent = parent_ref;
                 Capability::for_object(CapType::IoMem, CapRights::ALL, handle)
             }
             _ => unreachable!("validated by validate_retype_request"),
@@ -1098,8 +1155,7 @@ impl CapabilitySpace {
         let mut child = source_cap
             .mint(source_cap.rights, source_cap.badge)
             .ok_or("failed to mint derived capability")?;
-        let (cdt_node, cdt_gen) =
-            Self::derive_cdt_node(source_cap.cdt_node, source_cap.cdt_gen)?;
+        let (cdt_node, cdt_gen) = Self::derive_cdt_node(source_cap.cdt_node, source_cap.cdt_gen)?;
         child.cdt_node = cdt_node;
         child.cdt_gen = cdt_gen;
 
@@ -1122,8 +1178,7 @@ impl CapabilitySpace {
         let mut child = source_cap
             .mint(new_rights, badge)
             .ok_or("failed to mint derived capability")?;
-        let (cdt_node, cdt_gen) =
-            Self::derive_cdt_node(source_cap.cdt_node, source_cap.cdt_gen)?;
+        let (cdt_node, cdt_gen) = Self::derive_cdt_node(source_cap.cdt_node, source_cap.cdt_gen)?;
         child.cdt_node = cdt_node;
         child.cdt_gen = cdt_gen;
 
@@ -1154,18 +1209,15 @@ impl CapabilitySpace {
     // ─── R0.5 Vm-family object model (Phase 14 / A1) ──────────────────
 
     fn alloc_vm(&mut self, vm: VmObject) -> Result<ObjectHandle, VmmError> {
-        Self::alloc_object(&mut self.vms, vm)
-            .map_err(|_| VmmError::RegistryFull("vm table"))
+        Self::alloc_object(&mut self.vms, vm).map_err(|_| VmmError::RegistryFull("vm table"))
     }
 
     fn alloc_vcpu(&mut self, vcpu: VcpuObject) -> Result<ObjectHandle, VmmError> {
-        Self::alloc_object(&mut self.vcpus, vcpu)
-            .map_err(|_| VmmError::RegistryFull("vcpu table"))
+        Self::alloc_object(&mut self.vcpus, vcpu).map_err(|_| VmmError::RegistryFull("vcpu table"))
     }
 
     fn alloc_gmem(&mut self, gmem: GuestMemoryObject) -> Result<ObjectHandle, VmmError> {
-        Self::alloc_object(&mut self.gmems, gmem)
-            .map_err(|_| VmmError::RegistryFull("gmem table"))
+        Self::alloc_object(&mut self.gmems, gmem).map_err(|_| VmmError::RegistryFull("gmem table"))
     }
 
     pub(crate) fn vm_object(&self, id: u64) -> Option<&VmObject> {
@@ -1223,8 +1275,7 @@ impl CapabilitySpace {
         let cap = self
             .lookup_slot_cap(root_cnode_id, authority_cptr)
             .ok_or(VmmError::NoAuthority)?;
-        if cap.cap_type != CapType::VirtioDevice
-            || !crate::vm::is_vm_authority_ref(cap.object_ref)
+        if cap.cap_type != CapType::VirtioDevice || !crate::vm::is_vm_authority_ref(cap.object_ref)
         {
             return Err(VmmError::NoAuthority);
         }
@@ -1366,8 +1417,7 @@ impl CapabilitySpace {
         // For a VirtioDevice source, reject raw device handles and accept
         // only a tagged virtualization-authority grant, exactly as for
         // `Vm::create` (A1-D1). A `Vm` cap is accepted directly.
-        if cap.cap_type == CapType::VirtioDevice
-            && !crate::vm::is_vm_authority_ref(cap.object_ref)
+        if cap.cap_type == CapType::VirtioDevice && !crate::vm::is_vm_authority_ref(cap.object_ref)
         {
             return Err(DmaDomainError::NoAuthority);
         }
@@ -1397,8 +1447,11 @@ impl CapabilitySpace {
         let (cdt_node, cdt_gen) =
             Self::derive_cdt_node(authority_cap.cdt_node, authority_cap.cdt_gen)
                 .map_err(|_| DmaDomainError::CapSpace("failed to derive CDT node"))?;
-        let mut domain_cap =
-            Capability::for_object(CapType::DmaDomain, CapRights::DMA_DOMAIN_FAMILY, domain_handle);
+        let mut domain_cap = Capability::for_object(
+            CapType::DmaDomain,
+            CapRights::DMA_DOMAIN_FAMILY,
+            domain_handle,
+        );
         domain_cap.cdt_node = cdt_node;
         domain_cap.cdt_gen = cdt_gen;
         self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, domain_cap)
@@ -1462,14 +1515,18 @@ impl CapabilitySpace {
     ) -> Result<(), DmaDomainError> {
         const PAGE_SIZE: u64 = 4096;
         const PAGE_MASK: u64 = PAGE_SIZE - 1;
-        const KNOWN_PERMS: u8 = crate::dma_domain::DMA_PERM_READ | crate::dma_domain::DMA_PERM_WRITE;
+        const KNOWN_PERMS: u8 =
+            crate::dma_domain::DMA_PERM_READ | crate::dma_domain::DMA_PERM_WRITE;
 
-        let domain_cap = self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
+        let domain_cap =
+            self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
         let frame_cap = self.lookup_dma_frame_cap(root_cnode_id, frame_cptr)?;
 
         // Permission validity and right amplification prevention.
         if perms == 0 || (perms & !KNOWN_PERMS) != 0 {
-            return Err(DmaDomainError::InvalidArgument("unknown DMA permission bits"));
+            return Err(DmaDomainError::InvalidArgument(
+                "unknown DMA permission bits",
+            ));
         }
         if (perms & crate::dma_domain::DMA_PERM_READ) != 0 && !frame_cap.has_right(CapRights::READ)
         {
@@ -1483,9 +1540,13 @@ impl CapabilitySpace {
 
         // IOVA alignment, overflow, and frame-bounds checks.
         if len == 0 || iova & PAGE_MASK != 0 || len & PAGE_MASK != 0 {
-            return Err(DmaDomainError::InvalidArgument("iova/len not page-aligned or zero"));
+            return Err(DmaDomainError::InvalidArgument(
+                "iova/len not page-aligned or zero",
+            ));
         }
-        let end = iova.checked_add(len).ok_or(DmaDomainError::InvalidArgument("iova overflow"))?;
+        let end = iova
+            .checked_add(len)
+            .ok_or(DmaDomainError::InvalidArgument("iova overflow"))?;
         let _ = end;
 
         let frame = self
@@ -1493,7 +1554,9 @@ impl CapabilitySpace {
             .ok_or(DmaDomainError::CapSpace("Frame object missing"))?;
         let frame_len = 1u64 << frame.size_bits();
         if len > frame_len {
-            return Err(DmaDomainError::InvalidArgument("mapping exceeds Frame size"));
+            return Err(DmaDomainError::InvalidArgument(
+                "mapping exceeds Frame size",
+            ));
         }
 
         let domain_id = domain_cap.object_ref;
@@ -1555,7 +1618,8 @@ impl CapabilitySpace {
         iova: u64,
         len: u64,
     ) -> Result<(), DmaDomainError> {
-        let domain_cap = self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
+        let domain_cap =
+            self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
         let domain_id = domain_cap.object_ref;
         let domain = self
             .dma_domain_object_mut(domain_id)
@@ -1613,9 +1677,7 @@ impl CapabilitySpace {
                 domain.lifecycle = crate::dma_domain::DmaDomainLifecycle::Quiescing;
             }
             _ => {
-                return Err(DmaDomainError::InvalidState(
-                    "DmaDomain not quiesceable",
-                ));
+                return Err(DmaDomainError::InvalidState("DmaDomain not quiesceable"));
             }
         }
 
@@ -1719,8 +1781,7 @@ impl CapabilitySpace {
                 if let Some(notif) = self.notification_mut(notif_id) {
                     // Pack fault reason into low 32 bits and the domain id as a
                     // source hint into the high 32 bits.
-                    let word = (reason & 0xffff_ffff)
-                        | ((domain_id & 0xffff_ffff) << 32);
+                    let word = (reason & 0xffff_ffff) | ((domain_id & 0xffff_ffff) << 32);
                     let _ = notif.signal(word);
                 }
             }
@@ -1766,8 +1827,7 @@ impl CapabilitySpace {
         root_cnode_id: u64,
         domain_cptr: u64,
     ) -> Result<Option<crate::dma_domain::DmaFault>, DmaDomainError> {
-        let domain_cap =
-            self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::READ)?;
+        let domain_cap = self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::READ)?;
         let domain_id = domain_cap.object_ref;
         let domain = self
             .dma_domain_object(domain_id)
@@ -1800,152 +1860,155 @@ impl CapabilitySpace {
         #[cfg(test)]
         {
             let domain_cap =
-            self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
-        let domain_id = domain_cap.object_ref;
+                self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
+            let domain_id = domain_cap.object_ref;
 
-        let device_cap = self
-            .lookup_slot_cap(root_cnode_id, device_cptr)
-            .ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;
-        if device_cap.cap_type != CapType::VirtioDevice {
-            return Err(DmaDomainError::InvalidArgument(
-                "device cap is not a VirtioDevice",
-            ));
-        }
-        if !device_cap.has_right(CapRights::READ) {
-            return Err(DmaDomainError::NoAuthority);
-        }
-        if crate::vm::is_vm_authority_ref(device_cap.object_ref) {
-            return Err(DmaDomainError::InvalidArgument(
-                "VirtioDevice cap is a VM authority ref",
-            ));
-        }
+            let device_cap = self
+                .lookup_slot_cap(root_cnode_id, device_cptr)
+                .ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;
+            if device_cap.cap_type != CapType::VirtioDevice {
+                return Err(DmaDomainError::InvalidArgument(
+                    "device cap is not a VirtioDevice",
+                ));
+            }
+            if !device_cap.has_right(CapRights::READ) {
+                return Err(DmaDomainError::NoAuthority);
+            }
+            if crate::vm::is_vm_authority_ref(device_cap.object_ref) {
+                return Err(DmaDomainError::InvalidArgument(
+                    "VirtioDevice cap is a VM authority ref",
+                ));
+            }
 
-        let (pci_bdf, device_id) = {
-            let Some(inner) =
-                crate::virtio::handoff::with_entry(device_cap.object_ref, |entry| {
-                    if !entry.active {
-                        return None;
-                    }
-                    let bdf = entry.bdf;
-                    let pci_bdf =
-                        PciBdf::new(bdf.segment, bdf.bus, bdf.device, bdf.function).ok()?;
-                    let device_id = DeviceId::Pci(pci_bdf);
-                    Some((pci_bdf, device_id))
+            let (pci_bdf, device_id) = {
+                let Some(inner) =
+                    crate::virtio::handoff::with_entry(device_cap.object_ref, |entry| {
+                        if !entry.active {
+                            return None;
+                        }
+                        let bdf = entry.bdf;
+                        let pci_bdf =
+                            PciBdf::new(bdf.segment, bdf.bus, bdf.device, bdf.function).ok()?;
+                        let device_id = DeviceId::Pci(pci_bdf);
+                        Some((pci_bdf, device_id))
+                    })
+                else {
+                    return Err(DmaDomainError::InvalidState("VirtioDevice entry not found"));
+                };
+                inner.ok_or(DmaDomainError::InvalidState(
+                    "VirtioDevice entry is not active",
+                ))?
+            };
+
+            // A16-D-13 / §6.6: a device already recorded as attached to any
+            // domain cannot be attached to another until the previous domain is
+            // quiesced and detached.
+            let candidate_attachment_id =
+                DeviceAttachmentId::from_device_id(device_id).map_err(|_| {
+                    DmaDomainError::InvalidArgument("could not derive device attachment id")
+                })?;
+            if self
+                .dma_domains
+                .iter()
+                .filter_map(|s| s.object.as_ref())
+                .any(|d| {
+                    d.attached_devices
+                        .iter()
+                        .any(|&a| a == candidate_attachment_id.get())
                 })
-            else {
+            {
                 return Err(DmaDomainError::InvalidState(
-                    "VirtioDevice entry not found",
+                    "device already attached to a non-quiesced domain",
                 ));
-            };
-            inner.ok_or(DmaDomainError::InvalidState(
-                "VirtioDevice entry is not active",
-            ))?
-        };
+            }
 
-        // A16-D-13 / §6.6: a device already recorded as attached to any
-        // domain cannot be attached to another until the previous domain is
-        // quiesced and detached.
-        let candidate_attachment_id = DeviceAttachmentId::from_device_id(device_id)
-            .map_err(|_| DmaDomainError::InvalidArgument("could not derive device attachment id"))?;
-        if self
-            .dma_domains
-            .iter()
-            .filter_map(|s| s.object.as_ref())
-            .any(|d| {
-                d.attached_devices
-                    .iter()
-                    .any(|&a| a == candidate_attachment_id.get())
-            }) {
-            return Err(DmaDomainError::InvalidState(
-                "device already attached to a non-quiesced domain",
-            ));
-        }
-
-        // A-17-a: kernel-gathered `IommuAssignmentInput`; no caller data.
-        let input = {
-            // B1 host tests may install a synthetic device tree directly
-            // (see `B1_TEST_DEVICE_TREE`) because `PHASE2_STATE` is a
-            // one-shot `spin::Once` shared with unrelated phase-2 tests.
-            let test_tree = B1_TEST_DEVICE_TREE.lock();
-            let tree = test_tree
-                .as_deref()
-                .or_else(|| PHASE2_STATE.get().map(|s| &s.device_tree));
-            let (coverage, iommu_unit) = match tree {
-                Some(tree) => {
-                    let coverage = resolve_protection(tree, &device_id);
-                    let iommu_unit = tree.resolve_device_iommu(&device_id);
-                    (coverage, iommu_unit)
+            // A-17-a: kernel-gathered `IommuAssignmentInput`; no caller data.
+            let input = {
+                // B1 host tests may install a synthetic device tree directly
+                // (see `B1_TEST_DEVICE_TREE`) because `PHASE2_STATE` is a
+                // one-shot `spin::Once` shared with unrelated phase-2 tests.
+                let test_tree = B1_TEST_DEVICE_TREE.lock();
+                let tree = test_tree
+                    .as_deref()
+                    .or_else(|| PHASE2_STATE.get().map(|s| &s.device_tree));
+                let (coverage, iommu_unit) = match tree {
+                    Some(tree) => {
+                        let coverage = resolve_protection(tree, &device_id);
+                        let iommu_unit = tree.resolve_device_iommu(&device_id);
+                        (coverage, iommu_unit)
+                    }
+                    None => (DeviceProtection::Blocked, None),
+                };
+                IommuAssignmentInput {
+                    device_id,
+                    bdf: Some(pci_bdf),
+                    coverage,
+                    iommu_unit,
+                    // Host-mirror fixtures: the synthetic device tree is the
+                    // kernel's own model, and the §6.5 predicates are known
+                    // absent in these controlled tests.  Production kernels
+                    // (`not(test)`) short-circuit to UnsupportedBackend before
+                    // reaching this path; real `iommu-program` builds gather
+                    // live PCI evidence instead of these defaults.
+                    downstream_port_translates_p2p: true,
+                    acs: IommuAcsEvidence {
+                        peer_forwarding_disabled: Some(true),
+                    },
+                    peer_group: None,
+                    peer_group_members_assigned: false,
+                    unsafe_capabilities: IommuUnsafeCapabilities {
+                        sriov_enabled: Some(false),
+                        ari_enabled: Some(false),
+                        ats_enabled: Some(false),
+                        pri_enabled: Some(false),
+                        pasid_enabled: Some(false),
+                    },
                 }
-                None => (DeviceProtection::Blocked, None),
             };
-            IommuAssignmentInput {
-                device_id,
-                bdf: Some(pci_bdf),
-                coverage,
-                iommu_unit,
-                // Host-mirror fixtures: the synthetic device tree is the
-                // kernel's own model, and the §6.5 predicates are known
-                // absent in these controlled tests.  Production kernels
-                // (`not(test)`) short-circuit to UnsupportedBackend before
-                // reaching this path; real `iommu-program` builds gather
-                // live PCI evidence instead of these defaults.
-                downstream_port_translates_p2p: true,
-                acs: IommuAcsEvidence {
-                    peer_forwarding_disabled: Some(true),
-                },
-                peer_group: None,
-                peer_group_members_assigned: false,
-                unsafe_capabilities: IommuUnsafeCapabilities {
-                    sriov_enabled: Some(false),
-                    ari_enabled: Some(false),
-                    ats_enabled: Some(false),
-                    pri_enabled: Some(false),
-                    pasid_enabled: Some(false),
-                },
-            }
-        };
 
-        // A-17-b: broker-issued `DmaDomainAuthority` is enforced through the
-        // live `VirtioDevice` handoff entry; the actual `DmaDomainToken`
-        // match is structural in `issue_dma_attachment` on the post-IR path.
-        let broker_result = {
-            let mut broker_guard = PHASE2_BROKER.lock();
-            let Some(broker) = broker_guard.as_mut() else {
-                return Err(DmaDomainError::InvalidState("device broker not initialized"));
+            // A-17-b: broker-issued `DmaDomainAuthority` is enforced through the
+            // live `VirtioDevice` handoff entry; the actual `DmaDomainToken`
+            // match is structural in `issue_dma_attachment` on the post-IR path.
+            let broker_result = {
+                let mut broker_guard = PHASE2_BROKER.lock();
+                let Some(broker) = broker_guard.as_mut() else {
+                    return Err(DmaDomainError::InvalidState(
+                        "device broker not initialized",
+                    ));
+                };
+                broker.may_be_assigned(&input)
             };
-            broker.may_be_assigned(&input)
-        };
 
-        match broker_result {
-            Ok(IommuAssignmentResult::Assignable)
-            | Ok(IommuAssignmentResult::AssignableWithPeerGroup { group: _ }) => {}
-            Ok(IommuAssignmentResult::Blocked(_)) => {
-                return Err(DmaDomainError::InvalidState(
-                    "device assignment blocked by platform policy",
-                ));
+            match broker_result {
+                Ok(IommuAssignmentResult::Assignable)
+                | Ok(IommuAssignmentResult::AssignableWithPeerGroup { group: _ }) => {}
+                Ok(IommuAssignmentResult::Blocked(_)) => {
+                    return Err(DmaDomainError::InvalidState(
+                        "device assignment blocked by platform policy",
+                    ));
+                }
+                Err(BrokerError::UnknownDevice) => {
+                    return Err(DmaDomainError::InvalidState(
+                        "device not under broker custody",
+                    ));
+                }
+                Err(BrokerError::InvalidStateTransition) => {
+                    return Err(DmaDomainError::InvalidState(
+                        "device not in assignable lifecycle",
+                    ));
+                }
+                Err(_) => {
+                    return Err(DmaDomainError::InvalidState(
+                        "device broker refused assignment",
+                    ));
+                }
             }
-            Err(BrokerError::UnknownDevice) => {
-                return Err(DmaDomainError::InvalidState(
-                    "device not under broker custody",
-                ));
-            }
-            Err(BrokerError::InvalidStateTransition) => {
-                return Err(DmaDomainError::InvalidState(
-                    "device not in assignable lifecycle",
-                ));
-            }
-            Err(_) => {
-                return Err(DmaDomainError::InvalidState(
-                    "device broker refused assignment",
-                ));
-            }
-        }
 
-        // §5.1 IR precondition: no interrupt-remapping implementation exists
-        // in Phase 18, so real-device attach always refuses fail-closed.
-        Err(DmaDomainError::UnsupportedBackend(
-            "interrupt remapping is a precondition for device assignment and is not available in this phase",
-        ))
+            // §5.1 IR precondition: no interrupt-remapping implementation exists
+            // in Phase 18, so real-device attach always refuses fail-closed.
+            Err(DmaDomainError::UnsupportedBackend(
+                "interrupt remapping is a precondition for device assignment and is not available in this phase",
+            ))
         }
     }
 
@@ -1973,80 +2036,81 @@ impl CapabilitySpace {
         #[cfg(test)]
         {
             let domain_cap =
-            self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
+                self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
             let domain_id = domain_cap.object_ref;
 
             let device_cap = self
-            .lookup_slot_cap(root_cnode_id, device_cptr)
-            .ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;
-        if device_cap.cap_type != CapType::VirtioDevice {
-            return Err(DmaDomainError::InvalidArgument(
-                "device cap is not a VirtioDevice",
-            ));
-        }
-        if !device_cap.has_right(CapRights::READ) {
-            return Err(DmaDomainError::NoAuthority);
-        }
-        if crate::vm::is_vm_authority_ref(device_cap.object_ref) {
-            return Err(DmaDomainError::InvalidArgument(
-                "VirtioDevice cap is a VM authority ref",
-            ));
-        }
-
-        let device_id = {
-            let Some(device_id) =
-                crate::virtio::handoff::with_entry(device_cap.object_ref, |entry| {
-                    if !entry.active {
-                        return None;
-                    }
-                    let bdf = entry.bdf;
-                    let pci_bdf =
-                        PciBdf::new(bdf.segment, bdf.bus, bdf.device, bdf.function).ok()?;
-                    Some(DeviceId::Pci(pci_bdf))
-                })
-            else {
-                return Err(DmaDomainError::InvalidState(
-                    "VirtioDevice entry not found",
+                .lookup_slot_cap(root_cnode_id, device_cptr)
+                .ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;
+            if device_cap.cap_type != CapType::VirtioDevice {
+                return Err(DmaDomainError::InvalidArgument(
+                    "device cap is not a VirtioDevice",
                 ));
-            };
-            device_id.ok_or(DmaDomainError::InvalidState(
-                "VirtioDevice entry is not active",
-            ))?
-        };
-
-        let attachment_id = DeviceAttachmentId::from_device_id(device_id)
-            .map_err(|_| DmaDomainError::InvalidArgument("could not derive device attachment id"))?;
-
-        let domain = self
-            .dma_domain_object_mut(domain_id)
-            .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
-
-        let pos = domain
-            .attached_devices
-            .iter()
-            .position(|&a| a == attachment_id.get())
-            .ok_or(DmaDomainError::InvalidState("device not attached to this domain"))?;
-
-        // In the `iommu-program` profile the DTE/context re-point and IOTLB
-        // flush must be proven before the record is removed; F-15-2 keeps
-        // that code host-gated for this phase.
-        #[cfg(feature = "iommu-program")]
-        {
-            let _ = pos;
-            let _ = domain_id;
-            return Err(DmaDomainError::UnsupportedBackend(
-                "per-device DTE/context detach is not implemented in this phase",
-            ));
-        }
-
-        #[cfg(not(feature = "iommu-program"))]
-        {
-            domain.attached_devices.remove(pos);
-            if let Some(broker) = PHASE2_BROKER.lock().as_mut() {
-                let _ = broker.clear_dma_attachment(device_id);
             }
-            Ok(())
-        }
+            if !device_cap.has_right(CapRights::READ) {
+                return Err(DmaDomainError::NoAuthority);
+            }
+            if crate::vm::is_vm_authority_ref(device_cap.object_ref) {
+                return Err(DmaDomainError::InvalidArgument(
+                    "VirtioDevice cap is a VM authority ref",
+                ));
+            }
+
+            let device_id = {
+                let Some(device_id) =
+                    crate::virtio::handoff::with_entry(device_cap.object_ref, |entry| {
+                        if !entry.active {
+                            return None;
+                        }
+                        let bdf = entry.bdf;
+                        let pci_bdf =
+                            PciBdf::new(bdf.segment, bdf.bus, bdf.device, bdf.function).ok()?;
+                        Some(DeviceId::Pci(pci_bdf))
+                    })
+                else {
+                    return Err(DmaDomainError::InvalidState("VirtioDevice entry not found"));
+                };
+                device_id.ok_or(DmaDomainError::InvalidState(
+                    "VirtioDevice entry is not active",
+                ))?
+            };
+
+            let attachment_id = DeviceAttachmentId::from_device_id(device_id).map_err(|_| {
+                DmaDomainError::InvalidArgument("could not derive device attachment id")
+            })?;
+
+            let domain = self
+                .dma_domain_object_mut(domain_id)
+                .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
+
+            let pos = domain
+                .attached_devices
+                .iter()
+                .position(|&a| a == attachment_id.get())
+                .ok_or(DmaDomainError::InvalidState(
+                    "device not attached to this domain",
+                ))?;
+
+            // In the `iommu-program` profile the DTE/context re-point and IOTLB
+            // flush must be proven before the record is removed; F-15-2 keeps
+            // that code host-gated for this phase.
+            #[cfg(feature = "iommu-program")]
+            {
+                let _ = pos;
+                let _ = domain_id;
+                return Err(DmaDomainError::UnsupportedBackend(
+                    "per-device DTE/context detach is not implemented in this phase",
+                ));
+            }
+
+            #[cfg(not(feature = "iommu-program"))]
+            {
+                domain.attached_devices.remove(pos);
+                if let Some(broker) = PHASE2_BROKER.lock().as_mut() {
+                    let _ = broker.clear_dma_attachment(device_id);
+                }
+                Ok(())
+            }
         }
     }
 
@@ -2270,10 +2334,7 @@ impl CapabilitySpace {
         }
 
         for slot in 0..vm::MAX_VCPUS_PER_VM {
-            if let Some(vcpu_id) = self
-                .vm_object(vm_id)
-                .and_then(|vm| vm.vcpu_table[slot])
-            {
+            if let Some(vcpu_id) = self.vm_object(vm_id).and_then(|vm| vm.vcpu_table[slot]) {
                 if let Some(vcpu) = self.vcpu_object_mut(vcpu_id) {
                     vm::VmObject::inject_interrupt_vcpu(vcpu, vector)?;
                 }
@@ -2298,7 +2359,9 @@ impl CapabilitySpace {
         }
         Self::require_valid_cdt(&vm_cap)?;
 
-        let vm = self.vm_object_mut(vm_cap.object_ref).ok_or(VmmError::VmNotFound)?;
+        let vm = self
+            .vm_object_mut(vm_cap.object_ref)
+            .ok_or(VmmError::VmNotFound)?;
         vm.set_msr_intercept(msr, flags)
     }
 
@@ -2318,7 +2381,9 @@ impl CapabilitySpace {
         }
         Self::require_valid_cdt(&vm_cap)?;
 
-        let vm = self.vm_object_mut(vm_cap.object_ref).ok_or(VmmError::VmNotFound)?;
+        let vm = self
+            .vm_object_mut(vm_cap.object_ref)
+            .ok_or(VmmError::VmNotFound)?;
         vm.set_io_intercept(port, flags)
     }
 
@@ -2340,14 +2405,10 @@ impl CapabilitySpace {
         Self::require_valid_cdt(&vcpu_cap)?;
 
         let vcpu_id = vcpu_cap.object_ref;
-        let vcpu = self
-            .vcpu_object(vcpu_id)
-            .ok_or(VmmError::VcpuNotFound)?;
+        let vcpu = self.vcpu_object(vcpu_id).ok_or(VmmError::VcpuNotFound)?;
         let vm_id = vcpu.vm_id;
         let vm = self.vm_object(vm_id).ok_or(VmmError::VmNotFound)?;
-        let gmem = self
-            .gmem_object(vm.gmem_id)
-            .ok_or(VmmError::GmemNotFound)?;
+        let gmem = self.gmem_object(vm.gmem_id).ok_or(VmmError::GmemNotFound)?;
 
         // Update the runner marker from the "entering" sentinel to the real
         // vCPU object id.  `delete_thread` refuses while this marker is set.
@@ -2509,7 +2570,9 @@ impl CapabilitySpace {
             };
             for slot_idx in 0..cnode.num_slots() {
                 if let Some(slot_cap) = cnode.get(slot_idx) {
-                    if slot_cap.cdt_node != CDT_NODE_NONE && !cdt.is_valid_at(slot_cap.cdt_node, slot_cap.cdt_gen) {
+                    if slot_cap.cdt_node != CDT_NODE_NONE
+                        && !cdt.is_valid_at(slot_cap.cdt_node, slot_cap.cdt_gen)
+                    {
                         if slot_cap.cap_type == CapType::IoPort {
                             removed_ioport = true;
                         }
@@ -2655,9 +2718,7 @@ impl CapabilitySpace {
             // so the CDT free list stays clean.
             for index in 0..count {
                 let cap = caps[index].as_ref().expect("validated IPC cap");
-                if !self.cap_names_live_object(cap)
-                    || !Self::cap_edge_valid_with(cap, &cdt)
-                {
+                if !self.cap_names_live_object(cap) || !Self::cap_edge_valid_with(cap, &cdt) {
                     for node in derived_nodes.iter().take(count) {
                         if node.0 != CDT_NODE_NONE {
                             cdt.revoke(node.0);
@@ -2736,6 +2797,7 @@ impl CapabilitySpace {
                             owner_cspace_root: 0,
                             mappings: [None; MAX_MAPPINGS],
                             dma_ref_count: 0,
+                            pmm_order: None,
                         },
                     );
                 }
@@ -2833,7 +2895,8 @@ impl CapabilitySpace {
         root_cnode_id: u64,
         target_cptr: u64,
     ) -> Result<(), &'static str> {
-        self.revoke_cap_in_slot(root_cnode_id, target_cptr).map(|_| ())
+        self.revoke_cap_in_slot(root_cnode_id, target_cptr)
+            .map(|_| ())
     }
 
     /// Vm-family registry occupancy `(vms, vcpus, gmems)` — the R0.5 host
@@ -2880,6 +2943,7 @@ impl CapabilitySpace {
             owner_cspace_root: 0,
             mappings: [None; MAX_MAPPINGS],
             dma_ref_count: 0,
+            pmm_order: None,
         };
         let handle = self.alloc_frame(frame)?;
         self.insert_cap_slot(
@@ -2898,7 +2962,9 @@ impl CapabilitySpace {
         cnode_id: u64,
         slot: usize,
     ) -> Result<(u64, u32), &'static str> {
-        let handle = self.alloc_dma_domain().map_err(|_| "DmaDomain allocation failed")?;
+        let handle = self
+            .alloc_dma_domain()
+            .map_err(|_| "DmaDomain allocation failed")?;
         self.insert_cap_slot(
             cnode_id,
             slot,
@@ -2912,7 +2978,8 @@ impl CapabilitySpace {
     /// `test_insert_cap`.
     #[cfg(test)]
     pub(crate) fn test_alloc_dma_domain(&mut self) -> Result<ObjectHandle, &'static str> {
-        self.alloc_dma_domain().map_err(|_| "DmaDomain allocation failed")
+        self.alloc_dma_domain()
+            .map_err(|_| "DmaDomain allocation failed")
     }
 
     /// R-19-1 test helper: free a `DmaDomain` object while leaving any caps
@@ -2927,7 +2994,9 @@ impl CapabilitySpace {
     /// R-19-1 test helper: read the current generation of a `DmaDomain` slot.
     #[cfg(test)]
     pub(crate) fn test_dma_domain_generation(&self, id: u64) -> u32 {
-        Self::slot(&self.dma_domains, id).map(|s| s.generation).unwrap_or(0)
+        Self::slot(&self.dma_domains, id)
+            .map(|s| s.generation)
+            .unwrap_or(0)
     }
 
     /// R-19-1 test helper: seed a `DmaDomain` slot's generation (e.g. to
@@ -3015,6 +3084,63 @@ impl CapabilitySpace {
             }
         }
     }
+
+    /// R-19-2 test helper: read the `ParentRef` of a registry slot.
+    #[cfg(test)]
+    pub(crate) fn test_slot_parent(&self, cap_type: CapType, id: u64) -> Option<ParentRef> {
+        let table = cap_type.registry_table()?;
+        Some(match table {
+            TableId::CNode => Self::slot(&self.cnodes, id)?.parent,
+            TableId::Untyped => Self::slot(&self.untypeds, id)?.parent,
+            TableId::Endpoint => Self::slot(&self.endpoints, id)?.parent,
+            TableId::Notification => Self::slot(&self.notifications, id)?.parent,
+            TableId::Tcb => Self::slot(&self.tcbs, id)?.parent,
+            TableId::Frame => Self::slot(&self.frames, id)?.parent,
+            TableId::Vm => Self::slot(&self.vms, id)?.parent,
+            TableId::Vcpu => Self::slot(&self.vcpus, id)?.parent,
+            TableId::Gmem => Self::slot(&self.gmems, id)?.parent,
+            TableId::DmaDomain => Self::slot(&self.dma_domains, id)?.parent,
+        })
+    }
+
+    /// R-19-2 test helper: set the `ParentRef` of a registry slot.
+    #[cfg(test)]
+    pub(crate) fn test_set_slot_parent(&mut self, cap_type: CapType, id: u64, parent: ParentRef) {
+        let Some(table) = cap_type.registry_table() else {
+            return;
+        };
+        match table {
+            TableId::CNode => Self::slot_mut(&mut self.cnodes, id).map(|s| s.parent = parent),
+            TableId::Untyped => Self::slot_mut(&mut self.untypeds, id).map(|s| s.parent = parent),
+            TableId::Endpoint => Self::slot_mut(&mut self.endpoints, id).map(|s| s.parent = parent),
+            TableId::Notification => {
+                Self::slot_mut(&mut self.notifications, id).map(|s| s.parent = parent)
+            }
+            TableId::Tcb => Self::slot_mut(&mut self.tcbs, id).map(|s| s.parent = parent),
+            TableId::Frame => Self::slot_mut(&mut self.frames, id).map(|s| s.parent = parent),
+            TableId::Vm => Self::slot_mut(&mut self.vms, id).map(|s| s.parent = parent),
+            TableId::Vcpu => Self::slot_mut(&mut self.vcpus, id).map(|s| s.parent = parent),
+            TableId::Gmem => Self::slot_mut(&mut self.gmems, id).map(|s| s.parent = parent),
+            TableId::DmaDomain => {
+                Self::slot_mut(&mut self.dma_domains, id).map(|s| s.parent = parent)
+            }
+        };
+    }
+
+    /// R-19-2 test helper: true if `untyped_id` has at least one live child
+    /// in any registry table.
+    #[cfg(test)]
+    pub(crate) fn test_untyped_has_live_child(&self, untyped_id: u64) -> bool {
+        if let Some(slot) = Self::slot(&self.untypeds, untyped_id) {
+            let parent_ref = ParentRef::Untyped {
+                index: untyped_id as u16,
+                generation: slot.generation,
+            };
+            self.has_live_child_with_parent(parent_ref)
+        } else {
+            false
+        }
+    }
 }
 
 pub fn create_root_cspace(profile: RootCspaceProfile) -> Result<Capability, &'static str> {
@@ -3024,12 +3150,16 @@ pub fn create_root_cspace(profile: RootCspaceProfile) -> Result<Capability, &'st
 /// System-manager bootstrap root (ADR-0005): the kernel loader's
 /// directly-loaded system process only.
 pub fn create_process_root_cspace() -> Result<Capability, &'static str> {
-    CAP_SPACE.lock().create_root_cspace(RootCspaceProfile::SystemManager)
+    CAP_SPACE
+        .lock()
+        .create_root_cspace(RootCspaceProfile::SystemManager)
 }
 
 /// Minimal bootstrap root (ADR-0005): self CNode + one bootstrap Untyped.
 pub fn create_minimal_root_cspace() -> Result<Capability, &'static str> {
-    CAP_SPACE.lock().create_root_cspace(RootCspaceProfile::Minimal)
+    CAP_SPACE
+        .lock()
+        .create_root_cspace(RootCspaceProfile::Minimal)
 }
 
 pub fn lookup_cap(root_cnode_id: u64, cptr: u64) -> Option<Capability> {
@@ -3185,12 +3315,32 @@ pub struct RegistryCounts {
 pub fn registry_counts() -> RegistryCounts {
     let space = CAP_SPACE.lock();
     RegistryCounts {
-        cnodes: space.cnodes.iter().filter_map(|s| s.object.as_ref()).count(),
-        untypeds: space.untypeds.iter().filter_map(|s| s.object.as_ref()).count(),
-        endpoints: space.endpoints.iter().filter_map(|s| s.object.as_ref()).count(),
-        notifications: space.notifications.iter().filter_map(|s| s.object.as_ref()).count(),
+        cnodes: space
+            .cnodes
+            .iter()
+            .filter_map(|s| s.object.as_ref())
+            .count(),
+        untypeds: space
+            .untypeds
+            .iter()
+            .filter_map(|s| s.object.as_ref())
+            .count(),
+        endpoints: space
+            .endpoints
+            .iter()
+            .filter_map(|s| s.object.as_ref())
+            .count(),
+        notifications: space
+            .notifications
+            .iter()
+            .filter_map(|s| s.object.as_ref())
+            .count(),
         tcbs: space.tcbs.iter().filter_map(|s| s.object.as_ref()).count(),
-        frames: space.frames.iter().filter_map(|s| s.object.as_ref()).count(),
+        frames: space
+            .frames
+            .iter()
+            .filter_map(|s| s.object.as_ref())
+            .count(),
         vms: space.vms.iter().filter_map(|s| s.object.as_ref()).count(),
         vcpus: space.vcpus.iter().filter_map(|s| s.object.as_ref()).count(),
         gmems: space.gmems.iter().filter_map(|s| s.object.as_ref()).count(),
@@ -3198,7 +3348,7 @@ pub fn registry_counts() -> RegistryCounts {
 }
 
 /// Reclaim report for A2 conservation assertions.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DestroyCspaceReport {
     pub cnodes: usize,
     pub untypeds: usize,
@@ -3227,6 +3377,12 @@ pub struct DestroyCspaceReport {
     /// the foreign-CSpace cleanup. The dispatcher uses this to trigger the
     /// `recompute_ioport_ranges` sweep for affected threads.
     pub removed_ioport: bool,
+    /// R-19-2/A-19-2: event log of object frees in teardown-rank order.
+    /// Each entry is (cap_type, object_id, rank). Used to assert ordering
+    /// instead of end-state counts.
+    pub events: heapless::Vec<(CapType, u64, u8), 256>,
+    /// R-19-2: IoMem slots reclaimed from the shared `frames` table.
+    pub iomems: usize,
 }
 
 /// Destroy a CSpace by root CNode id: walk the whole CNode tree (the root
@@ -3242,378 +3398,372 @@ impl CapabilitySpace {
     /// ≤ tree slots; the no-reference scan is registry-wide but read-only).
     /// Fail-closed: unknown root, or a TCB object still installed in the
     /// scheduler, refuses the destroy (A3 owns thread teardown ordering).
-    pub(crate) fn destroy_cspace(&mut self, root_cnode_id: u64) -> Result<DestroyCspaceReport, &'static str> {
+    pub(crate) fn destroy_cspace(
+        &mut self,
+        root_cnode_id: u64,
+    ) -> Result<DestroyCspaceReport, &'static str> {
         let space = self;
-    if space.cnode(root_cnode_id).is_none() {
-        return Err("unknown root CNode");
-    }
-
-    // Phase 1: collect the CNode tree (root + CNode caps found inside),
-    // bounded by the registry size.
-    let mut tree: heapless::Vec<u64, 64> = heapless::Vec::new();
-    tree.push(root_cnode_id).map_err(|_| "cspace tree too deep")?;
-    let mut scan = 0usize;
-    while scan < tree.len() {
-        let id = tree[scan];
-        scan += 1;
-        let Some(cnode) = space.cnode(id) else { continue };
-        let slots = cnode.num_slots();
-        for i in 0..slots {
-            if let Some(cap) = cnode.get(i) {
-                if cap.cap_type == CapType::CNode
-                    && cap.object_ref != 0
-                    && cap.object_ref != id
-                    && !tree.contains(&cap.object_ref)
-                {
-                    tree.push(cap.object_ref)
-                        .map_err(|_| "cspace tree too deep")?;
-                }
-            }
+        if space.cnode(root_cnode_id).is_none() {
+            return Err("unknown root CNode");
         }
-    }
 
-    // Phase 2: collect object candidates by reading the CSpace tree.
-    // Slots are not cleared yet; all fail-closed preflight gates must run
-    // before any mutation or free (A3 TCB ordering, §9.4 vCPU park gate).
-    let mut candidates: heapless::Vec<(CapType, u64), 256> = heapless::Vec::new();
-    for &id in tree.iter() {
-        let Some(cnode) = space.cnode(id) else { continue };
-        let slots = cnode.num_slots();
-        for i in 0..slots {
-            if let Some(cap) = cnode.get(i) {
-                if cap.object_ref != 0
-                    && !candidates.contains(&(cap.cap_type, cap.object_ref))
-                {
-                    candidates
-                        .push((cap.cap_type, cap.object_ref))
-                        .map_err(|_| "cspace object overflow")?;
-                }
-            }
-        }
-    }
-
-    // PREFLIGHT (A3 hardening): a TCB object still installed in this
-    // CSpace must refuse the destroy BEFORE any mutation.
-    if candidates
-        .iter()
-        .any(|(cap_type, _)| *cap_type == CapType::Tcb)
-    {
-        return Err("cspace still owns a TCB object (A3 ordering)");
-    }
-
-    let mut report = DestroyCspaceReport {
-        cnodes: 0,
-        untypeds: 0,
-        endpoints: 0,
-        notifications: 0,
-        tcbs: 0,
-        frames: 0,
-        vcpus_freed: 0,
-        vms_freed: 0,
-        gmems_freed: 0,
-        dma_domains_freed: 0,
-        quarantined: 0,
-        untypeds_pinned: 0,
-        phys_bytes_freed: 0,
-        removed_ioport: false,
-    };
-
-    // Freed untyped ranges: retyped frames inside them are covered.
-    let mut untyped_ranges: heapless::Vec<(u64, u64), 64> = heapless::Vec::new();
-
-    // Phase 2.4: R0.6 DmaDomain quiescence preflight.  A DmaDomain that
-    // will be freed by this destroy must already be `Quiesced`, or
-    // `Quarantined` with `containment_confirmed` (A-16-5).  If it is still
-    // referenced by a valid cap outside the destroyed tree, it survives and
-    // need not be checked.  This gate is zero-mutation.
-    space.dma_domain_teardown_preflight(&candidates, &tree)?;
-
-    // Phase 2.5: §9.4 vCPU park gate.  Set the dying latch on every
-    // candidate vCPU; refuse if any is `Entered` or has a runner in the
-    // prepare→run window.  This is the LAST fail-closed gate; after this
-    // point we are committed to destroy.
-    let latched = space.park_preflight(&candidates)?;
-
-    // Phase 2b: now that all gates passed, revoke the tree's CDT edges and
-    // sweep every CNode for dead caps. The revoke+sweep runs under one CDT
-    // guard so a stale edge cannot be resurrected between the two steps.
-    // Each removed cap is recorded for the reclaim pass that R-19-3 lands
-    // in 19.8; the list is collected now so the sweep does not just delete.
-    // R-19-1 §1.6 / R-19-3 §3.3: the sweep also feeds the reclaim
-    // candidate list. 19.8 will pass it to `reclaim_pass`; bound it at
-    // 256 and on overflow truncate rather than fail the destroy (a
-    // bookkeeping vector must never veto authority removal).
-    let mut _reclaim_candidates: heapless::Vec<(CapType, ObjectHandle), 256> =
-        heapless::Vec::new();
-    {
-        let mut cdt = CDT.lock();
-        for &id in tree.iter() {
-            let Some(cnode) = space.cnode_mut(id) else { continue };
-            let slots = cnode.num_slots();
-            for i in 0..slots {
-                if let Some(cap) = cnode.remove(i) {
-                    if Self::cap_edge_valid_with(&cap, &cdt) {
-                        cdt.revoke(cap.cdt_node);
-                    }
-                }
-            }
-        }
-        // Total sweep: a dead cap left in a foreign CSpace is now inert
-        // (it can never resolve), but it still occupies a slot. Removing it
-        // keeps destination_slot_is_empty honest and prevents a slow slot
-        // leak; it also feeds the reclaim-candidate list for 19.8.
-        for cnode_slot in space.cnodes.iter_mut() {
-            let Some(cnode) = cnode_slot.object.as_mut() else { continue };
-            let slots = cnode.num_slots();
-            for i in 0..slots {
-                if let Some(cap) = cnode.remove(i) {
-                    if !Self::cap_edge_valid_with(&cap, &cdt) {
-                        if cap.cap_type == CapType::IoPort {
-                            report.removed_ioport = true;
-                        }
-                        let _ = _reclaim_candidates.push((
-                            cap.cap_type,
-                            ObjectHandle {
-                                id: cap.object_ref,
-                                generation: cap.object_gen,
-                            },
-                        ));
-                    } else {
-                        // Valid caps in foreign CSpaces are left in place;
-                        // only corpses are swept.
-                        cnode.insert(i, cap);
-                    }
-                }
-            }
-        }
-    }
-
-    // Phase 3: free unreferenced objects.  Rank 0 = Untypeds (so their
-    // ranges are known before frame phys handling); ranks 1-3 = Vm-family
-    // (Vcpu, Vm, GuestMemory) in §9.3 order; rank 4 = residual.
-    for &(cap_type, obj_id) in candidates.iter() {
-        if cap_type != CapType::Untyped {
-            continue;
-        }
-        // Still referenced anywhere (another cspace holds a cap to it)?
-        if space.object_referenced(cap_type, obj_id) {
-            continue;
-        }
-        // Copy the extent out before clearing the slot (borrow discipline).
-        let extent = space
-            .untyped(obj_id)
-            .map(|ut| (ut.base, ut.size_bits(), ut.provenance));
-        if let Some((base, size_bits, provenance)) = extent {
-            let len = 1u64 << size_bits;
-            if untyped_ranges.push((base.as_u64(), len)).is_err() {
-                // B-3: park-preflight latches are held; release them before
-                // any post-gate error return.
-                space.release_preflight_latches(&latched);
-                return Err("untyped range overflow");
-            }
-            space.untypeds[(obj_id - 1) as usize].object = None;
-            report.untypeds += 1;
-
-            // R-19-2 §2.3/§2.4: only PMM-owned ranges are returned to the
-            // PMM, and only at the exact order recorded at allocation.
-            match provenance {
-                UntypedProvenance::PmmOwned { order } => {
-                    if crate::mm::pmm::PMM
-                        .lock()
-                        .free(base, order as usize)
-                        .is_ok()
-                    {
-                        report.phys_bytes_freed += len;
-                    } else {
-                        // Refused by the PMM (e.g. order out of range or
-                        // not yet initialised): count as a bounded, visible
-                        // leak, but do not fail the destroy.
-                        report.untypeds_pinned += 1;
-                    }
-                }
-                UntypedProvenance::Foreign => {
-                    // R-19-2 §2.1: device/firmware ranges (MMIO,
-                    // framebuffer, reserved) must never be handed to the PMM.
-                    // The slot is cleared; the range is not.
-                    report.untypeds_pinned += 1;
-                }
-            }
-        }
-    }
-
-    // Phase 3 continued: ranked free pass (ranks 1-5).
-    // R0.6 §3.1: Vcpu(1) → Vm(2) → DmaDomain(3) → GuestMemory(4) → residual(5).
-    for rank in 1u8..=5u8 {
-        for &(cap_type, obj_id) in candidates.iter() {
-            let cap_rank = CapabilitySpace::teardown_rank(cap_type);
-            if cap_rank != Some(rank) && !(rank == 5 && cap_rank.is_none()) {
+        // Phase 1: collect the CNode tree (root + CNode caps found inside),
+        // bounded by the registry size.
+        let mut tree: heapless::Vec<u64, 64> = heapless::Vec::new();
+        tree.push(root_cnode_id)
+            .map_err(|_| "cspace tree too deep")?;
+        let mut scan = 0usize;
+        while scan < tree.len() {
+            let id = tree[scan];
+            scan += 1;
+            let Some(cnode) = space.cnode(id) else {
                 continue;
+            };
+            let slots = cnode.num_slots();
+            for i in 0..slots {
+                if let Some(cap) = cnode.get(i) {
+                    if cap.cap_type == CapType::CNode
+                        && cap.object_ref != 0
+                        && cap.object_ref != id
+                        && !tree.contains(&cap.object_ref)
+                    {
+                        tree.push(cap.object_ref)
+                            .map_err(|_| "cspace tree too deep")?;
+                    }
+                }
             }
+        }
 
-            match cap_type {
-                CapType::Vcpu => {
-                    // A vCPU whose owning Vm is also a candidate is detached
-                    // inside the Vm's rank-2 `vcpu_table` pass — running the
-                    // §9.6 detach here too would attempt it twice.
-                    let owner_is_candidate = if let Some(vcpu) = space.vcpu_object(obj_id) {
+        // Phase 2: collect object candidates by reading the CSpace tree.
+        // Slots are not cleared yet; all fail-closed preflight gates must run
+        // before any mutation or free (A3 TCB ordering, §9.4 vCPU park gate).
+        let mut candidates: heapless::Vec<(CapType, u64), 256> = heapless::Vec::new();
+        for &id in tree.iter() {
+            let Some(cnode) = space.cnode(id) else {
+                continue;
+            };
+            let slots = cnode.num_slots();
+            for i in 0..slots {
+                if let Some(cap) = cnode.get(i) {
+                    if cap.object_ref != 0 && !candidates.contains(&(cap.cap_type, cap.object_ref))
+                    {
                         candidates
-                            .iter()
-                            .any(|&(t, id)| t == CapType::Vm && id == vcpu.vm_id)
-                    } else {
-                        false
-                    };
-                    if owner_is_candidate {
-                        continue;
+                            .push((cap.cap_type, cap.object_ref))
+                            .map_err(|_| "cspace object overflow")?;
                     }
-                    if space.object_referenced_valid(CapType::Vcpu, obj_id) {
-                        // Still referenced (e.g., a valid delegated cap).
-                        // Release the dying latch and skip.
-                        if let Some(vcpu) = space.vcpu_object_mut(obj_id) {
-                            vcpu.latch.lock().dying = false;
-                        }
-                        continue;
-                    }
-                    let _ = space.free_vcpu(obj_id, &mut report);
                 }
-                CapType::Vm => {
-                    if space.object_referenced_valid(CapType::Vm, obj_id) {
-                        // Surviving Vm: release the dying latches on its
-                        // still-live vCPUs.
-                        let vcpu_ids = if let Some(vm) = space.vm_object(obj_id) {
-                            let mut ids: heapless::Vec<u64, { vm::MAX_VCPUS_PER_VM }> =
-                                heapless::Vec::new();
-                            for &opt in vm.vcpu_table.iter().flatten() {
-                                if ids.push(opt).is_err() {
-                                    space.release_preflight_latches(&latched);
-                                    return Err("vm vcpu table overflow during skip");
-                                }
+            }
+        }
+
+        // PREFLIGHT (A3 hardening): a TCB object still installed in this
+        // CSpace must refuse the destroy BEFORE any mutation.
+        if candidates
+            .iter()
+            .any(|(cap_type, _)| *cap_type == CapType::Tcb)
+        {
+            return Err("cspace still owns a TCB object (A3 ordering)");
+        }
+
+        let mut report = DestroyCspaceReport {
+            cnodes: 0,
+            untypeds: 0,
+            endpoints: 0,
+            notifications: 0,
+            tcbs: 0,
+            frames: 0,
+            vcpus_freed: 0,
+            vms_freed: 0,
+            gmems_freed: 0,
+            dma_domains_freed: 0,
+            quarantined: 0,
+            untypeds_pinned: 0,
+            phys_bytes_freed: 0,
+            removed_ioport: false,
+            events: heapless::Vec::new(),
+            iomems: 0,
+        };
+
+        // Phase 2.4: R0.6 DmaDomain quiescence preflight.  A DmaDomain that
+        // will be freed by this destroy must already be `Quiesced`, or
+        // `Quarantined` with `containment_confirmed` (A-16-5).  If it is still
+        // referenced by a valid cap outside the destroyed tree, it survives and
+        // need not be checked.  This gate is zero-mutation.
+        space.dma_domain_teardown_preflight(&candidates, &tree)?;
+
+        // Phase 2.5: §9.4 vCPU park gate.  Set the dying latch on every
+        // candidate vCPU; refuse if any is `Entered` or has a runner in the
+        // prepare→run window.  This is the LAST fail-closed gate; after this
+        // point we are committed to destroy.
+        let latched = space.park_preflight(&candidates)?;
+
+        // Phase 2b: now that all gates passed, revoke the tree's CDT edges and
+        // sweep every CNode for dead caps. The revoke+sweep runs under one CDT
+        // guard so a stale edge cannot be resurrected between the two steps.
+        // Each removed cap is recorded for the reclaim pass that R-19-3 lands
+        // in 19.8; the list is collected now so the sweep does not just delete.
+        // R-19-1 §1.6 / R-19-3 §3.3: the sweep also feeds the reclaim
+        // candidate list. 19.8 will pass it to `reclaim_pass`; bound it at
+        // 256 and on overflow truncate rather than fail the destroy (a
+        // bookkeeping vector must never veto authority removal).
+        let mut _reclaim_candidates: heapless::Vec<(CapType, ObjectHandle), 256> =
+            heapless::Vec::new();
+        {
+            let mut cdt = CDT.lock();
+            for &id in tree.iter() {
+                let Some(cnode) = space.cnode_mut(id) else {
+                    continue;
+                };
+                let slots = cnode.num_slots();
+                for i in 0..slots {
+                    if let Some(cap) = cnode.remove(i) {
+                        if Self::cap_edge_valid_with(&cap, &cdt) {
+                            cdt.revoke(cap.cdt_node);
+                        }
+                    }
+                }
+            }
+            // Total sweep: a dead cap left in a foreign CSpace is now inert
+            // (it can never resolve), but it still occupies a slot. Removing it
+            // keeps destination_slot_is_empty honest and prevents a slow slot
+            // leak; it also feeds the reclaim-candidate list for 19.8.
+            for cnode_slot in space.cnodes.iter_mut() {
+                let Some(cnode) = cnode_slot.object.as_mut() else {
+                    continue;
+                };
+                let slots = cnode.num_slots();
+                for i in 0..slots {
+                    if let Some(cap) = cnode.remove(i) {
+                        if !Self::cap_edge_valid_with(&cap, &cdt) {
+                            if cap.cap_type == CapType::IoPort {
+                                report.removed_ioport = true;
                             }
-                            ids
+                            let _ = _reclaim_candidates.push((
+                                cap.cap_type,
+                                ObjectHandle {
+                                    id: cap.object_ref,
+                                    generation: cap.object_gen,
+                                },
+                            ));
                         } else {
-                            heapless::Vec::new()
-                        };
-                        for &opt in vcpu_ids.iter() {
-                            if let Some(vcpu) = space.vcpu_object_mut(opt) {
-                                vcpu.latch.lock().dying = false;
-                            }
+                            // Valid caps in foreign CSpaces are left in place;
+                            // only corpses are swept.
+                            cnode.insert(i, cap);
                         }
-                        continue;
                     }
-                    space.free_vm(obj_id, &mut report);
                 }
-                CapType::DmaDomain => {
-                    if space.object_referenced_valid(CapType::DmaDomain, obj_id) {
-                        continue;
-                    }
-                    let _ = space.free_dma_domain(obj_id, &mut report);
-                }
-                CapType::GuestMemory => {
-                    if space.object_referenced_valid(CapType::GuestMemory, obj_id) {
-                        continue;
-                    }
-                    space.free_gmem(obj_id, &mut report);
-                }
-                CapType::CNode => {
-                    if obj_id == root_cnode_id {
-                        // Root freed below (it may still be referenced by its
-                        // own self-cap removal order).
-                        continue;
-                    }
-                    if space.object_referenced(cap_type, obj_id) {
-                        continue;
-                    }
-                    space.cnodes[(obj_id - 1) as usize].object = None;
-                    report.cnodes += 1;
-                }
-                CapType::Untyped => {}
-                CapType::Endpoint => {
-                    if space.object_referenced(cap_type, obj_id) {
-                        continue;
-                    }
-                    space.endpoints[(obj_id - 1) as usize].object = None;
-                    report.endpoints += 1;
-                }
-                CapType::Notification => {
-                    if space.object_referenced(cap_type, obj_id) {
-                        continue;
-                    }
-                    space.notifications[(obj_id - 1) as usize].object = None;
-                    report.notifications += 1;
-                }
-                CapType::Tcb => {
-                    // Unreachable: the preflight above refuses TCB-bearing
-                    // CSpaces before any free (A3 owns thread teardown).
+            }
+        }
+
+        // Phase 3: ranked free pass (A-19-2).
+        // R0.6 §3.1: Vcpu(1) → Vm(2) → DmaDomain(3) → GuestMemory(4) → residual(5) → Untyped(6).
+        // Untyped moves to the terminal rank so children are freed before the
+        // parent range is returned to the PMM (§2.5). Residual rank 5 covers
+        // CNode, Endpoint, Notification, Frame and IoMem.
+        for rank in 1u8..=6u8 {
+            for &(cap_type, obj_id) in candidates.iter() {
+                let cap_rank = CapabilitySpace::teardown_rank(cap_type);
+                if cap_rank != Some(rank) && !(rank == 5 && cap_rank.is_none()) {
                     continue;
                 }
-                CapType::Frame => {
-                    if space.object_referenced(cap_type, obj_id) {
-                        continue;
+
+                match cap_type {
+                    CapType::Vcpu => {
+                        let owner_is_candidate = if let Some(vcpu) = space.vcpu_object(obj_id) {
+                            candidates
+                                .iter()
+                                .any(|&(t, id)| t == CapType::Vm && id == vcpu.vm_id)
+                        } else {
+                            false
+                        };
+                        if owner_is_candidate {
+                            continue;
+                        }
+                        if space.object_referenced_valid(CapType::Vcpu, obj_id) {
+                            if let Some(vcpu) = space.vcpu_object_mut(obj_id) {
+                                vcpu.latch.lock().dying = false;
+                            }
+                            continue;
+                        }
+                        let _ = space.free_vcpu(obj_id, &mut report, 1);
                     }
-                    // R0.6 (Phase 18): a Frame mapped into a DmaDomain is
-                    // retained until the last mapping is unmapped. The
-                    // DmaDomain object itself may still exist even after its
-                    // CSpace caps are revoked, so the ref count is the
-                    // authoritative gate.
-                    let has_dma_ref = space
-                        .frames
-                        .get((obj_id - 1) as usize)
-                        .and_then(|f| f.object.as_ref())
-                        .map_or(false, |frame| frame.dma_ref_count > 0);
-                    if has_dma_ref {
-                        continue;
+                    CapType::Vm => {
+                        if space.object_referenced_valid(CapType::Vm, obj_id) {
+                            let vcpu_ids = if let Some(vm) = space.vm_object(obj_id) {
+                                let mut ids: heapless::Vec<u64, { vm::MAX_VCPUS_PER_VM }> =
+                                    heapless::Vec::new();
+                                for &opt in vm.vcpu_table.iter().flatten() {
+                                    if ids.push(opt).is_err() {
+                                        space.release_preflight_latches(&latched);
+                                        return Err("vm vcpu table overflow during skip");
+                                    }
+                                }
+                                ids
+                            } else {
+                                heapless::Vec::new()
+                            };
+                            for &opt in vcpu_ids.iter() {
+                                if let Some(vcpu) = space.vcpu_object_mut(opt) {
+                                    vcpu.latch.lock().dying = false;
+                                }
+                            }
+                            continue;
+                        }
+                        let _ = space.free_vm(obj_id, &mut report);
                     }
-                    // Copy the frame extent out before clearing the slot.
-                    let extent = space
-                        .frames
-                        .get((obj_id - 1) as usize)
-                        .and_then(|f| f.object.as_ref())
-                        .map(|frame| (frame.phys_base(), 1u64 << frame.size_bits()));
-                    if let Some((phys, len)) = extent {
-                        let covered = untyped_ranges
-                            .iter()
-                            .any(|&(base, ulen)| {
-                                phys.as_u64() >= base
-                                    && phys.as_u64() + len <= base + ulen
-                            });
-                        space.frames[(obj_id - 1) as usize].object = None;
-                        report.frames += 1;
-                        if !covered {
-                            // Directly-owned frame (provisioned by the kernel
-                            // outside any untyped): return to the PMM at the
-                            // order implied by its size.  Refusal is a bounded
-                            // visible leak, not a destroy failure.
-                            let order = len.trailing_zeros().saturating_sub(12) as usize;
-                            if crate::mm::pmm::PMM
-                                .lock()
-                                .free(phys, order)
-                                .is_ok()
-                            {
-                                report.phys_bytes_freed += len;
+                    CapType::DmaDomain => {
+                        if space.object_referenced_valid(CapType::DmaDomain, obj_id) {
+                            continue;
+                        }
+                        let _ = space.free_dma_domain(obj_id, &mut report);
+                    }
+                    CapType::GuestMemory => {
+                        if space.object_referenced_valid(CapType::GuestMemory, obj_id) {
+                            continue;
+                        }
+                        let _ = space.free_gmem(obj_id, &mut report);
+                    }
+                    CapType::CNode => {
+                        if obj_id == root_cnode_id {
+                            continue;
+                        }
+                        if space.object_referenced(cap_type, obj_id) {
+                            continue;
+                        }
+                        space.cnodes[(obj_id - 1) as usize].object = None;
+                        report.cnodes += 1;
+                        let _ = report.events.push((CapType::CNode, obj_id, 5));
+                    }
+                    CapType::Untyped => {
+                        if space.object_referenced_valid(CapType::Untyped, obj_id) {
+                            continue;
+                        }
+                        let slot_idx = (obj_id - 1) as usize;
+                        let Some(slot) = space.untypeds.get(slot_idx) else {
+                            continue;
+                        };
+                        let Some(untyped) = slot.object.as_ref() else {
+                            continue;
+                        };
+                        let parent_ref = ParentRef::Untyped {
+                            index: obj_id as u16,
+                            generation: slot.generation,
+                        };
+                        if space.has_live_child_with_parent(parent_ref) {
+                            // R-19-2 §2.4 clause 3: a live child names this untyped.
+                            // The slot stays occupied so the child keeps a valid
+                            // parent reference; the range is not freed.
+                            report.untypeds_pinned += 1;
+                            continue;
+                        }
+                        let (base, size_bits, provenance) =
+                            (untyped.base, untyped.size_bits(), untyped.provenance);
+                        let len = 1u64 << size_bits;
+                        space.untypeds[slot_idx].object = None;
+                        report.untypeds += 1;
+                        let _ = report.events.push((CapType::Untyped, obj_id, 6));
+                        match provenance {
+                            UntypedProvenance::PmmOwned { order } => {
+                                if crate::mm::pmm::PMM
+                                    .lock()
+                                    .free(base, order as usize)
+                                    .is_ok()
+                                {
+                                    report.phys_bytes_freed += len;
+                                } else {
+                                    report.untypeds_pinned += 1;
+                                }
+                            }
+                            UntypedProvenance::Foreign => {
+                                report.untypeds_pinned += 1;
                             }
                         }
                     }
-                }
-                _ => {
-                    // Virtio/other kernel-mediated objects: freed by their own
-                    // subsystems (S6 broker revocation), not here.
+                    CapType::Endpoint => {
+                        if space.object_referenced(cap_type, obj_id) {
+                            continue;
+                        }
+                        space.endpoints[(obj_id - 1) as usize].object = None;
+                        report.endpoints += 1;
+                        let _ = report.events.push((CapType::Endpoint, obj_id, 5));
+                    }
+                    CapType::Notification => {
+                        if space.object_referenced(cap_type, obj_id) {
+                            continue;
+                        }
+                        space.notifications[(obj_id - 1) as usize].object = None;
+                        report.notifications += 1;
+                        let _ = report.events.push((CapType::Notification, obj_id, 5));
+                    }
+                    CapType::Tcb => {
+                        continue;
+                    }
+                    CapType::Frame | CapType::IoMem => {
+                        if space.object_referenced(cap_type, obj_id) {
+                            continue;
+                        }
+                        let slot_idx = (obj_id - 1) as usize;
+                        let has_dma_ref = space
+                            .frames
+                            .get(slot_idx)
+                            .and_then(|f| f.object.as_ref())
+                            .map_or(false, |frame| frame.dma_ref_count > 0);
+                        if has_dma_ref {
+                            continue;
+                        }
+                        let Some(slot) = space.frames.get(slot_idx) else {
+                            continue;
+                        };
+                        let Some(frame) = slot.object.as_ref() else {
+                            continue;
+                        };
+                        let (phys, len, pmm_order, parent) = (
+                            frame.phys_base(),
+                            1u64 << frame.size_bits(),
+                            frame.pmm_order(),
+                            slot.parent,
+                        );
+                        space.frames[slot_idx].object = None;
+                        if cap_type == CapType::Frame {
+                            report.frames += 1;
+                        } else {
+                            report.iomems += 1;
+                        }
+                        let _ = report.events.push((cap_type, obj_id, 5));
+                        match parent {
+                            ParentRef::Untyped { .. } => {
+                                // Carved from an untyped: the parent owns the range.
+                            }
+                            ParentRef::None => {
+                                if let Some(order) = pmm_order {
+                                    if crate::mm::pmm::PMM
+                                        .lock()
+                                        .free(phys, order as usize)
+                                        .is_ok()
+                                    {
+                                        report.phys_bytes_freed += len;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    _ => {}
                 }
             }
         }
-    }
 
-    // Phase 4: free the root CNode (its self-cap was cleared in phase 2).
-    if !space.object_referenced(CapType::CNode, root_cnode_id) {
-        space.cnodes[(root_cnode_id - 1) as usize].object = None;
-        report.cnodes += 1;
-    } else {
-        // B-3: no path after `park_preflight` may return without releasing
-        // any held vCPU dying latches.
-        space.release_preflight_latches(&latched);
-        return Err("root CNode still referenced after teardown");
-    }
+        // Phase 4: free the root CNode (its self-cap was cleared in phase 2).
+        if !space.object_referenced(CapType::CNode, root_cnode_id) {
+            space.cnodes[(root_cnode_id - 1) as usize].object = None;
+            report.cnodes += 1;
+        } else {
+            // B-3: no path after `park_preflight` may return without releasing
+            // any held vCPU dying latches.
+            space.release_preflight_latches(&latched);
+            return Err("root CNode still referenced after teardown");
+        }
 
-    Ok(report)
-}
+        Ok(report)
+    }
 }
 
 /// B-4 (§9.4/A3): `SYS_PROCESS_EXIT` sibling gate.
@@ -3731,13 +3881,29 @@ impl CapabilitySpace {
     /// R0.6 §3.1: `Vcpu → Vm → DmaDomain → GuestMemory → residual`.
     fn teardown_rank(cap_type: CapType) -> Option<u8> {
         match cap_type {
-            CapType::Untyped => Some(0),
             CapType::Vcpu => Some(1),
             CapType::Vm => Some(2),
             CapType::DmaDomain => Some(3),
             CapType::GuestMemory => Some(4),
+            CapType::Untyped => Some(6),
             _ => None,
         }
+    }
+
+    /// R-19-2 §2.4 clause 3: true if any live registry slot names `parent`
+    /// as its source untyped. This is the authoritative scan; no child
+    /// counter is kept (DESIGN §2.2).
+    fn has_live_child_with_parent(&self, parent: ParentRef) -> bool {
+        self.cnodes.iter().any(|s| s.has_parent(parent))
+            || self.untypeds.iter().any(|s| s.has_parent(parent))
+            || self.endpoints.iter().any(|s| s.has_parent(parent))
+            || self.notifications.iter().any(|s| s.has_parent(parent))
+            || self.tcbs.iter().any(|s| s.has_parent(parent))
+            || self.frames.iter().any(|s| s.has_parent(parent))
+            || self.vms.iter().any(|s| s.has_parent(parent))
+            || self.vcpus.iter().any(|s| s.has_parent(parent))
+            || self.gmems.iter().any(|s| s.has_parent(parent))
+            || self.dma_domains.iter().any(|s| s.has_parent(parent))
     }
 
     /// B-4: the `prepare → run` window leaves `run_state == Parked` while
@@ -3815,15 +3981,15 @@ impl CapabilitySpace {
                         "Vm-family teardown refused: vCPU runner in flight (prepare window)",
                     );
                 }
-                let Some(vcpu) = self.vcpu_object_mut(opt) else { continue };
+                let Some(vcpu) = self.vcpu_object_mut(opt) else {
+                    continue;
+                };
                 let mut latch = vcpu.latch.lock();
                 if !matches!(latch.run_state, vm::VcpuRunState::Parked) {
                     // Refuse: a vCPU is in flight.  Undo all latches set so far.
                     drop(latch);
                     self.release_preflight_latches(&latched);
-                    return Err(
-                        "Vm-family teardown refused: vCPU still in flight (park it first)",
-                    );
+                    return Err("Vm-family teardown refused: vCPU still in flight (park it first)");
                 }
                 latch.dying = true;
                 drop(latch);
@@ -3844,11 +4010,11 @@ impl CapabilitySpace {
             // lock is taken.
             if self.any_thread_active_vcpu_is(obj_id) {
                 self.release_preflight_latches(&latched);
-                return Err(
-                    "Vm-family teardown refused: vCPU runner in flight (prepare window)",
-                );
+                return Err("Vm-family teardown refused: vCPU runner in flight (prepare window)");
             }
-            let Some(vcpu) = self.vcpu_object_mut(obj_id) else { continue };
+            let Some(vcpu) = self.vcpu_object_mut(obj_id) else {
+                continue;
+            };
             if vm_ids.iter().any(|&vm_id| vm_id == vcpu.vm_id) {
                 // Already gated through the Vm candidate above.
                 continue;
@@ -3857,9 +4023,7 @@ impl CapabilitySpace {
             if !matches!(latch.run_state, vm::VcpuRunState::Parked) {
                 drop(latch);
                 self.release_preflight_latches(&latched);
-                return Err(
-                    "Vm-family teardown refused: vCPU still in flight (park it first)",
-                );
+                return Err("Vm-family teardown refused: vCPU still in flight (park it first)");
             }
             latch.dying = true;
             drop(latch);
@@ -3881,11 +4045,7 @@ impl CapabilitySpace {
     ///
     /// Returns `true` when the object was freed or was already absent;
     /// `false` when it was kept live (quarantined).
-    fn free_vcpu(
-        &mut self,
-        vcpu_id: u64,
-        report: &mut DestroyCspaceReport,
-    ) -> bool {
+    fn free_vcpu(&mut self, vcpu_id: u64, report: &mut DestroyCspaceReport, rank: u8) -> bool {
         let (vm_id, table_slot) = if let Some(vcpu) = self.vcpu_object_mut(vcpu_id) {
             (vcpu.vm_id, vcpu.table_slot)
         } else {
@@ -3914,6 +4074,7 @@ impl CapabilitySpace {
 
         self.vcpus[(vcpu_id - 1) as usize].object = None;
         report.vcpus_freed += 1;
+        let _ = report.events.push((CapType::Vcpu, vcpu_id, rank));
         true
     }
 
@@ -3923,7 +4084,7 @@ impl CapabilitySpace {
     /// table entry survives detach (quarantined), the `Vm`'s §9.6
     /// obligation is not complete — the `Vm` itself is kept in the
     /// registry so the live child's owner link stays auditable.
-    fn free_vm(&mut self, vm_id: u64, report: &mut DestroyCspaceReport) {
+    fn free_vm(&mut self, vm_id: u64, report: &mut DestroyCspaceReport) -> bool {
         let (vcpu_ids, gmem_id, run_cpu_mask) = if let Some(vm) = self.vm_object_mut(vm_id) {
             (
                 vm.vcpu_table,
@@ -3933,15 +4094,15 @@ impl CapabilitySpace {
         } else {
             crate::serial_println!("[TEARDOWN] Vm {} not found in registry", vm_id);
             report.quarantined += 1;
-            return;
+            return false;
         };
 
         // Detach every occupied vCPU slot.  `free_vcpu` also clears the
         // table entry on success, so the copied `vcpu_ids` is used only as
-        // the list.
+        // the list. Child vCPUs are logged at rank 2 (the Vm's teardown rank).
         let mut all_detached = true;
         for &opt in vcpu_ids.iter().flatten() {
-            if !self.free_vcpu(opt, report) {
+            if !self.free_vcpu(opt, report, 2) {
                 all_detached = false;
             }
         }
@@ -3960,11 +4121,13 @@ impl CapabilitySpace {
                 vm_id
             );
             report.quarantined += 1;
-            return;
+            return false;
         }
 
         self.vms[(vm_id - 1) as usize].object = None;
         report.vms_freed += 1;
+        let _ = report.events.push((CapType::Vm, vm_id, 2));
+        true
     }
 
     /// §9.5: free one `GuestMemory` object.  Issues the guest-TLB flush
@@ -3972,18 +4135,14 @@ impl CapabilitySpace {
     /// run-CPU history, then drops the object.  On flush failure the
     /// object stays in the registry — a retired root with unflushed
     /// translations must not be freed into reuse (§9.5/§9.6).
-    fn free_gmem(
-        &mut self,
-        gmem_id: u64,
-        report: &mut DestroyCspaceReport,
-    ) {
+    fn free_gmem(&mut self, gmem_id: u64, report: &mut DestroyCspaceReport) -> bool {
         let run_cpu_mask = if let Some(gmem) = self.gmem_object(gmem_id) {
             gmem.flush_cpu_mask
                 .load(core::sync::atomic::Ordering::Acquire)
         } else {
             crate::serial_println!("[TEARDOWN] GuestMemory {} not found in registry", gmem_id);
             report.quarantined += 1;
-            return;
+            return false;
         };
 
         if let Some(gmem) = self.gmem_object_mut(gmem_id) {
@@ -3995,7 +4154,7 @@ impl CapabilitySpace {
                         reason
                     );
                     report.quarantined += 1;
-                    return;
+                    return false;
                 }
                 Ok(()) => {
                     // Log the flush set as a simplification record.
@@ -4010,6 +4169,8 @@ impl CapabilitySpace {
 
         self.gmems[(gmem_id - 1) as usize].object = None;
         report.gmems_freed += 1;
+        let _ = report.events.push((CapType::GuestMemory, gmem_id, 4));
+        true
     }
 
     /// R0.6 §3.3/§9.6: free one `DmaDomain` object.  Unmaps every recorded
@@ -4017,32 +4178,23 @@ impl CapabilitySpace {
     /// the object.  The preflight already ensures the domain is `Quiesced` or
     /// `Quarantined` with `containment_confirmed`; if that somehow changed,
     /// the object is quarantined rather than freed.
-    fn free_dma_domain(
-        &mut self,
-        domain_id: u64,
-        report: &mut DestroyCspaceReport,
-    ) -> bool {
+    fn free_dma_domain(&mut self, domain_id: u64, report: &mut DestroyCspaceReport) -> bool {
         let Some(domain) = self.dma_domain_object(domain_id) else {
-            crate::serial_println!(
-                "[TEARDOWN] DmaDomain {} not found in registry",
-                domain_id
-            );
+            crate::serial_println!("[TEARDOWN] DmaDomain {} not found in registry", domain_id);
             report.quarantined += 1;
             return true;
         };
 
         match domain.lifecycle {
             crate::dma_domain::DmaDomainLifecycle::Quiesced => {}
-            crate::dma_domain::DmaDomainLifecycle::Quarantined
-                if domain.containment_confirmed => {}
+            crate::dma_domain::DmaDomainLifecycle::Quarantined if domain.containment_confirmed => {}
             _ => {
                 crate::serial_println!(
                     "[TEARDOWN] DmaDomain {} quarantined: not teardown-eligible",
                     domain_id
                 );
                 if let Some(domain) = self.dma_domain_object_mut(domain_id) {
-                    domain.lifecycle =
-                        crate::dma_domain::DmaDomainLifecycle::Quarantined;
+                    domain.lifecycle = crate::dma_domain::DmaDomainLifecycle::Quarantined;
                 }
                 report.quarantined += 1;
                 return false;
@@ -4050,8 +4202,10 @@ impl CapabilitySpace {
         }
 
         // Move mappings out and release each backing frame's DMA ref count.
-        let mut mappings: heapless::Vec<crate::dma_domain::DmaMapping, { crate::dma_domain::MAX_DMA_DOMAIN_MAPPINGS }> =
-            heapless::Vec::new();
+        let mut mappings: heapless::Vec<
+            crate::dma_domain::DmaMapping,
+            { crate::dma_domain::MAX_DMA_DOMAIN_MAPPINGS },
+        > = heapless::Vec::new();
         {
             let Some(domain) = self.dma_domain_object_mut(domain_id) else {
                 report.quarantined += 1;
@@ -4071,6 +4225,7 @@ impl CapabilitySpace {
         // teardown record, so the object can be dropped.
         self.dma_domains[(domain_id - 1) as usize].object = None;
         report.dma_domains_freed += 1;
+        let _ = report.events.push((CapType::DmaDomain, domain_id, 3));
         true
     }
 
@@ -4100,11 +4255,12 @@ impl CapabilitySpace {
             match domain.lifecycle {
                 crate::dma_domain::DmaDomainLifecycle::Quiesced => continue,
                 crate::dma_domain::DmaDomainLifecycle::Quarantined
-                    if domain.containment_confirmed => continue,
+                    if domain.containment_confirmed =>
+                {
+                    continue;
+                }
                 _ => {
-                    return Err(
-                        "DmaDomain not quiesced: quiesce before revocation",
-                    );
+                    return Err("DmaDomain not quiesced: quiesce before revocation");
                 }
             }
         }
@@ -4125,7 +4281,9 @@ impl CapabilitySpace {
             if tree.contains(&cnode_id) {
                 continue;
             }
-            let Some(cnode) = opt.object.as_ref() else { continue };
+            let Some(cnode) = opt.object.as_ref() else {
+                continue;
+            };
             let slots = cnode.num_slots();
             for i in 0..slots {
                 if let Some(cap) = cnode.get(i) {

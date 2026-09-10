@@ -27,7 +27,7 @@ mod tests {
         // Provide a framebuffer so `create_root_cspace(SystemManager)` creates
         // a Foreign framebuffer untyped in addition to the MMIO fallback.
         static FAKE_BOOT_INFO: crate::BootInfo = crate::BootInfo {
-            memory_map: crate::MemoryMap,
+            memory_map: crate::MemoryMap::empty(),
             framebuffer: Some(crate::FramebufferInfo {
                 address: 0xE000_0000,
                 size: 0x4_0000,

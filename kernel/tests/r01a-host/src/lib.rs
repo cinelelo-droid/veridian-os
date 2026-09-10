@@ -70,17 +70,42 @@ pub mod boot_info {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct MemoryRegion {
     pub start: u64,
     pub size: u64,
     pub kind: boot_info::MemoryRegionKind,
 }
 
-pub struct MemoryMap;
+pub const MAX_MEMORY_MAP_ENTRIES: usize = 256;
+
+/// Host harness memory map: tests can populate this to make
+/// `is_address_in_usable_ram` see usable RAM (R-19-2 retype tests).
+#[derive(Clone)]
+pub struct MemoryMap {
+    pub entry_count: u32,
+    _padding: u32,
+    pub entries: [MemoryRegion; MAX_MEMORY_MAP_ENTRIES],
+}
 
 impl MemoryMap {
+    pub const fn empty() -> Self {
+        Self {
+            entry_count: 0,
+            _padding: 0,
+            entries: [MemoryRegion { start: 0, size: 0, kind: boot_info::MemoryRegionKind::Reserved }; MAX_MEMORY_MAP_ENTRIES],
+        }
+    }
+
     pub fn regions(&self) -> &[MemoryRegion] {
-        &[]
+        &self.entries[..self.entry_count as usize]
+    }
+
+    pub fn add_region(&mut self, region: MemoryRegion) {
+        let idx = self.entry_count as usize;
+        assert!(idx < MAX_MEMORY_MAP_ENTRIES, "Memory map overflow");
+        self.entries[idx] = region;
+        self.entry_count += 1;
     }
 }
 
@@ -90,6 +115,7 @@ pub struct FramebufferInfo {
     pub size: u64,
 }
 
+#[derive(Clone)]
 pub struct BootInfo {
     pub memory_map: MemoryMap,
     pub framebuffer: Option<FramebufferInfo>,
@@ -5659,6 +5685,11 @@ pub mod r19_identity_a3;
 
 // Phase 19.5 / R-19-2 slice 1: UntypedProvenance and typed PMM::free.
 pub mod r19_untyped_a2;
+
+// Phase 19.6 / R-19-2 slice 2: ParentRef + rank-6 untyped teardown.
+pub mod r19_untyped_a1;
+pub mod r19_untyped_a3;
+pub mod r19_untyped_a4;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
