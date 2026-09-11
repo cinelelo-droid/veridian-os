@@ -120,6 +120,14 @@ impl IpcEndpoint {
     /// The queue stays FIFO-linked; only the delivery selection changes.
     /// Dying entries are skipped, not unlinked — the delete path purges
     /// them (`remove_thread_from_ipc_queues` → `remove_thread`).
+    ///
+    /// Lock order (F-14): the walk order is QUEUE order, an arbitrary index
+    /// order, while `do_switch_inner` takes `THREADS` pairs strictly
+    /// index-ordered. Callers reach this walk holding `THREADS[current]`
+    /// (and often `CAP_SPACE`), so a blocking lock here would close a
+    /// `THREADS[a] ⇄ THREADS[b]` cycle. Every read below is `try_lock` —
+    /// contention fails the selection (`None`) and the caller falls back
+    /// to the slowpath, matching the six neighbouring fastpath sites.
     #[cfg(feature = "pi-inheritance-order")]
     fn select_max_effective(head: Option<usize>) -> Option<usize> {
         let mut best: Option<(usize, u8)> = None;
@@ -127,7 +135,7 @@ impl IpcEndpoint {
         for _ in 0..MAX_THREADS {
             let Some(idx) = cur else { break };
             let (eff, dying, next) = {
-                let g = THREADS[idx].lock();
+                let g = THREADS[idx].try_lock()?;
                 match g.as_ref() {
                     Some(entry) => (
                         entry.tcb.effective_priority,
@@ -168,6 +176,14 @@ impl IpcEndpoint {
     /// the entry is already locked by the caller. Neighbor fix-ups use
     /// try_lock exactly like the head path: contention fails the pop and
     /// the caller falls back to the slowpath.
+    ///
+    /// F-15: BOTH neighbour locks are acquired before ANY link is mutated.
+    /// Writing `prev.next_blocked` before the `next` try_lock could fail
+    /// would leave the forward chain skipping `idx` while `idx`'s own
+    /// links still point into the queue and head/tail still reference it —
+    /// a corrupted queue the slowpath cannot repair (lost wakeup). On a
+    /// failed second `try_lock` the first guard simply drops: the queue
+    /// is entirely unchanged.
     #[cfg(feature = "pi-inheritance-order")]
     fn unlink_ordered_already_locked(
         head: &mut Option<usize>,
@@ -177,17 +193,19 @@ impl IpcEndpoint {
     ) -> Option<()> {
         let prev = entry.tcb.prev_blocked;
         let next = entry.tcb.next_blocked;
-        if let Some(p) = prev {
-            let mut g = THREADS[p].try_lock()?;
-            if let Some(e) = g.as_mut() {
-                e.tcb.next_blocked = next;
-            }
+        let mut prev_guard = match prev {
+            Some(p) => Some(THREADS[p].try_lock()?),
+            None => None,
+        };
+        let mut next_guard = match next {
+            Some(n) => Some(THREADS[n].try_lock()?),
+            None => None,
+        };
+        if let Some(e) = prev_guard.as_mut().and_then(|g| g.as_mut()) {
+            e.tcb.next_blocked = next;
         }
-        if let Some(n) = next {
-            let mut g = THREADS[n].try_lock()?;
-            if let Some(e) = g.as_mut() {
-                e.tcb.prev_blocked = prev;
-            }
+        if let Some(e) = next_guard.as_mut().and_then(|g| g.as_mut()) {
+            e.tcb.prev_blocked = prev;
         }
         if *head == Some(idx) {
             *head = next;
