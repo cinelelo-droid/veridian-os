@@ -18,6 +18,8 @@ use std::fs;
 
 const SHARED_ABI: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../shared/src/syscall_abi.rs");
 const KERNEL_ABI: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/syscall/abi.rs");
+const KERNEL_DISPATCH: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/syscall/mod.rs");
 
 /// POSIX process/fd-model verbs that must never be kernel syscalls
 /// (environment-authoritative model; ARCH-DECISION-2 §4).
@@ -180,4 +182,51 @@ fn typed_error_values_are_equal_and_unique_in_both_twins() {
         u64::MAX - 9,
         "SYS_ERR_RECLAIM_RETAINED keeps its reserved value"
     );
+}
+
+/// F-6 (Phase 19.18a): the `SYS_DMA_MAP` argument order is pinned to the
+/// ratified R0.6 §2.6 order — `map(domain, iova, frame_cptr, len, perms)` —
+/// RDI=domain_cptr RSI=iova RDX=frame_cptr R10=len R8=perms. The dispatcher
+/// arm and BOTH ABI twins must agree. Mutation criterion: transposing RSI
+/// and RDX in the dispatcher call (the original F-6 defect) rewrites the
+/// normalized call text and fails the first assertion; dropping the register
+/// mapping from either twin's doc fails the twin loop.
+#[test]
+fn sys_dma_map_argument_order_is_pinned() {
+    let dispatch = fs::read_to_string(KERNEL_DISPATCH)
+        .unwrap_or_else(|e| panic!("cannot read dispatcher: {e}"));
+    let flat: String = dispatch.chars().filter(|c| !c.is_whitespace()).collect();
+
+    // MAP arm: frame_cptr is read from RDX, iova from RSI — the ratified
+    // order. `dma_domain_map`'s parameter order is (root, domain, frame,
+    // iova, len, perms), so the register sequence appears as rdx then rsi.
+    assert!(
+        flat.contains(
+            "dma_domain_map(caller_root,frame.rdi,frame.rdx,frame.rsi,frame.r10,perms"
+        ),
+        "SYS_DMA_MAP dispatch order drifted — expected RDI=domain RSI=iova \
+         RDX=frame_cptr R10=len R8=perms"
+    );
+    // UNMAP arm: RDI=domain RSI=iova RDX=len.
+    assert!(
+        flat.contains("dma_domain_unmap(caller_root,frame.rdi,frame.rsi,frame.rdx)"),
+        "SYS_DMA_UNMAP dispatch order drifted — expected RDI=domain RSI=iova RDX=len"
+    );
+
+    // Both ABI twins document the same register mapping.
+    for path in [KERNEL_ABI, SHARED_ABI] {
+        let src = fs::read_to_string(path)
+            .unwrap_or_else(|e| panic!("cannot read ABI source {path}: {e}"));
+        let flat: String = src.chars().filter(|c| !c.is_whitespace()).collect();
+        assert!(
+            flat.contains("map(domain,iova,frame_cptr,len,perms)"),
+            "{path}: SYS_DMA_MAP doc order drifted from the ratified \
+             (domain, iova, frame_cptr, len, perms)"
+        );
+        assert!(
+            flat.contains("RSI=iovaRDX=frame_cptr"),
+            "{path}: SYS_DMA_MAP register mapping missing or transposed — \
+             expected RSI=iova RDX=frame_cptr"
+        );
+    }
 }

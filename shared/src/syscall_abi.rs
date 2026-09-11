@@ -181,12 +181,24 @@ pub const SYS_VM_SET_IO_INTERCEPT: u64 = 58;
 pub const SYS_VM_DERIVE_GMEM: u64 = 59;
 
 // ── R0.6 DMA-domain surface (Phase 18) ────────────────────────────────
+/// `DmaDomain::create` — RDI=authority_cptr (WRITE on a VirtioDevice grant
+/// or Vm cap) RSI=dest_cnode RDX=dest_slot → domain object id / `MAX` (§2.3).
 pub const SYS_DMA_DOMAIN_CREATE: u64 = 60;
+/// `DmaDomain::quiesce` — RDI=domain_cptr (WRITE) → `0` / `MAX` (§3.2).
 pub const SYS_DMA_DOMAIN_QUIESCE: u64 = 61;
+/// `DmaDomain::map(domain, iova, frame_cptr, len, perms)` —
+/// RDI=domain_cptr RSI=iova RDX=frame_cptr R10=len R8=perms → `0` / `MAX`.
+/// The RSI/RDX order is the ratified R0.6 §2.6 order (F-6, pinned by
+/// `abi_gates::sys_dma_map_argument_order_is_pinned`).
 pub const SYS_DMA_MAP: u64 = 62;
+/// `DmaDomain::unmap` — RDI=domain_cptr RSI=iova RDX=len → `0` / `MAX` (§2.5).
 pub const SYS_DMA_UNMAP: u64 = 63;
+/// `DmaDomain::attach_device` — RDI=domain_cptr R8=device_cptr → `0`/`MAX` (§6).
 pub const SYS_DMA_ATTACH_DEVICE: u64 = 64;
+/// `DmaDomain::detach_device` — RDI=domain_cptr R8=device_cptr → `0`/`MAX` (§6.6).
 pub const SYS_DMA_DETACH_DEVICE: u64 = 65;
+/// `DmaDomain::get_fault` — RDI=domain_cptr → `0` / `MAX`; on a recorded
+/// fault RSI=reason RDX=iova R10=device_attachment_id (§4.6).
 pub const SYS_DMA_DOMAIN_GETFAULT: u64 = 66;
 /// 67–69 reserved.
 pub const SYS_DMA_RESERVED_67: u64 = 67;

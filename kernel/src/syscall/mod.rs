@@ -4437,8 +4437,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
         }
         crate::syscall::abi::SYS_DMA_MAP => {
-            // R0.6 §2.5: RDI = domain_cptr, RSI = frame_cptr, RDX = iova,
-            // R10 = len, R8 = perms.
+            // R0.6 §2.6 (ratified order, F-6): RDI = domain_cptr,
+            // RSI = iova, RDX = frame_cptr, R10 = len, R8 = perms.
             let caller_root = match current_cspace_root() {
                 Ok(r) => r.object_ref,
                 Err(_) => return u64::MAX,
@@ -4451,8 +4451,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             match space.dma_domain_map(
                 caller_root,
                 frame.rdi,
-                frame.rsi,
                 frame.rdx,
+                frame.rsi,
                 frame.r10,
                 perms,
             ) {

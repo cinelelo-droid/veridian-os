@@ -107,7 +107,11 @@ pub const SYS_VM_DERIVE_GMEM: u64 = 59;
 pub const SYS_DMA_DOMAIN_CREATE: u64 = 60;
 /// `DmaDomain::quiesce` — explicit cooperative pre-verb before revocation.
 pub const SYS_DMA_DOMAIN_QUIESCE: u64 = 61;
-/// `DmaDomain::map(domain, iova, frame_cptr, len, perms)` (§2.5).
+/// `DmaDomain::map(domain, iova, frame_cptr, len, perms)` (§2.5) —
+/// RDI=domain_cptr RSI=iova RDX=frame_cptr R10=len R8=perms.
+/// The RSI/RDX order is the ratified R0.6 §2.6 order (F-6); the
+/// dispatcher and `shared/src/syscall_abi.rs` are pinned to it by
+/// `abi_gates::sys_dma_map_argument_order_is_pinned`.
 pub const SYS_DMA_MAP: u64 = 62;
 /// `DmaDomain::unmap(domain, iova, len)` (§2.5).
 pub const SYS_DMA_UNMAP: u64 = 63;

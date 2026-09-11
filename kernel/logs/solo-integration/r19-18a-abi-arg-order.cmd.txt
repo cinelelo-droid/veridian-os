@@ -1,0 +1,69 @@
+PHASE 19.18a — F-6: SYS_DMA_MAP ABI argument order
+=================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ 2591d498 (Phase 19.17 tip).
+
+FINDING (AUDIT-EXTERNAL-2026-09-10.md F-6, LOW)
+==============================================
+`kernel/src/syscall/abi.rs:110` documented
+`DmaDomain::map(domain, iova, frame_cptr, len, perms)` — the ratified
+R0.6 §2.6 order — while the dispatcher (`syscall/mod.rs`) read
+RDI=domain, RSI=frame_cptr, RDX=iova: frame_cptr and iova transposed.
+`shared/src/syscall_abi.rs` documented NO register mapping for the
+R0.6 DMA block (60–69) at all.
+
+CANONICAL ORDER (decision)
+==========================
+The ratified R0.6 §2.6 order wins — the dispatcher was the transposed
+side, not the header:
+
+    map(domain, iova, frame_cptr, len, perms)
+    RDI=domain_cptr RSI=iova RDX=frame_cptr R10=len R8=perms
+
+Rationale: the design doc and both header-level signatures already
+agree on this order; no production caller exists, so changing the
+dispatcher (the single deviant) costs one call-site swap and keeps the
+documented contract unchanged.
+
+CHANGES
+=======
+- `kernel/src/syscall/mod.rs` SYS_DMA_MAP arm: comment corrected to
+  the §2.6 order; the `dma_domain_map(...)` call now reads
+  `frame.rdi` (domain), `frame.rdx` (frame_cptr), `frame.rsi` (iova),
+  `frame.r10` (len), `perms` (R8). The callee's parameter order
+  `(root, domain_cptr, frame_cptr, iova, len, perms)` is unchanged —
+  only the register decode moved.
+- `kernel/src/syscall/abi.rs` SYS_DMA_MAP doc: explicit register
+  mapping added + pointer to the pinning gate.
+- `shared/src/syscall_abi.rs`: register mappings documented for the
+  whole R0.6 DMA block (60–66), matching the dispatcher's real usage:
+  CREATE (RDI=authority RSI=dest_cnode RDX=dest_slot), QUIESCE
+  (RDI=domain), MAP (above), UNMAP (RDI=domain RSI=iova RDX=len),
+  ATTACH/DETACH (RDI=domain R8=device_cptr — the implemented slot per
+  A-18-b), GETFAULT (RDI=domain; out RSI/RDX/R10).
+
+TEST
+====
+`abi_gates::sys_dma_map_argument_order_is_pinned` (new): parses the
+dispatcher source and asserts the normalized call text
+`dma_domain_map(caller_root,frame.rdi,frame.rdx,frame.rsi,frame.r10,perms`
+plus the UNMAP arm's `dma_domain_unmap(caller_root,frame.rdi,frame.rsi,frame.rdx)`;
+then asserts both ABI twins document `map(domain,iova,frame_cptr,len,perms)`
+and the register pair `RSI=iova RDX=frame_cptr`. Mutation criterion:
+re-transposing RSI/RDX in the dispatcher (the original defect) fails
+the first assertion; deleting the shared-twin register docs fails the
+twin loop.
+
+VERIFICATION
+============
+Host suite run with the documented `.cargo/config.toml` build-std
+workaround (emptied for the run, restored after — tree clean).
+- `cargo test abi_gates`: 5/5 pass (4 + 1 new)
+- `cargo check -p veridian-kernel` (default profile): clean
+- no cargo fmt --all (per instruction)
+
+EVIDENCE CLASS: source-pinning gate only — no userspace caller exists
+yet; this pins the contract text and the dispatcher decode so a future
+caller cannot inherit the transposed order.
