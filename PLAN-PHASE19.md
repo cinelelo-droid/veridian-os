@@ -120,7 +120,7 @@ convention, not structure) and synchronous quiesce under `CAP_SPACE`
 | 19.16a | ~~NEW-1: unlatch `dying` in the generic referenced-skip — Vcpu candidates clear their own latch; Vm candidates clear every `vcpu_table` latch (single point, before `continue`); the arm-level copies become unreachable and are removed~~ **done** | 19.15 |
 | 19.16b | ~~NEW-2: `destroy_vspace` never PMM-frees a cap-owned leaf — leaf phys matching a live `FrameObject` (or inside a live untyped range) is skipped; kernel-provisioned leaves (stack etc.) free exactly once; `delete_thread` skips the provisioned-stack unmap/free when its VSpace is already dead (destroy_vspace owns every leaf at process teardown)~~ **done** | 19.15 |
 | 19.16c | ~~NEW-3: orphan-work signal becomes an epoch+pending word — setters bump atomically; the drainer's clean-revolution clear is a CAS that fails if any set landed mid-revolution (behind the cursor included)~~ **done** | 19.16a |
-| 19.16d | GLM-5.3 re-review of the NEW-1..NEW-3 fixes + the accepted range | 19.16a–c |
+| 19.16d | ~~GLM-5.3 re-review of the NEW-1..NEW-3 fixes + the accepted range~~ **done — CONFORMANT WITH REQUIRED FOLLOW-UPS**: NEW-1/2/3 closed; accepted range → `6c34c2e7`; F-2/F-3/A-19-1 closure restored. Follow-ups landed: C2-H1 vmm.rs LF renormalization (`6cf7aa2`); C2-N2 translate-before-unmap in `unmap_frame_translations` + stale doc refs (`86347b2`); C2-N1 (never-registered vs destroyed VSpace conflation) accepted as documented deferral — the stack page is freed when the VSpace dies | 19.16a–c |
 | 19.17 | Broker epochs (F-9/F-10/F-11) per ruling 7 | 19.16d |
 | 19.18 | Small findings queue (F-6, F-12, F-16, F-17, F-14/F-15) | 19.16d |
 | 19.19 | Closure: docs sync, ledger, full verification, verdict hand-off | all |
