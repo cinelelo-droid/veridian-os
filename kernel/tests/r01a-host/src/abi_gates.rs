@@ -113,3 +113,71 @@ fn kernel_syscall_numbering_is_dense_and_stable() {
         "kernel ABI must declare SYS_* constants"
     );
 }
+
+/// §8.3-19: typed-error VALUE equality between the ABI twins. The
+/// name-set gate proves names match; this proves each `SYS_ERR_*`
+/// constant carries the same VALUE in `kernel/src/syscall/abi.rs` and
+/// `shared/src/syscall_abi.rs`, and that the values are unique across the
+/// typed-error sequence.
+/// Mutation criterion: change either twin's `SYS_ERR_RECLAIM_RETAINED`
+/// to `-8` or `-10` — the equality or uniqueness assertion fails.
+#[test]
+fn typed_error_values_are_equal_and_unique_in_both_twins() {
+    fn sys_err_values(path: &str) -> std::collections::BTreeMap<String, u64> {
+        let src = fs::read_to_string(path)
+            .unwrap_or_else(|e| panic!("cannot read ABI source {path}: {e}"));
+        let mut map = std::collections::BTreeMap::new();
+        for line in src.lines() {
+            let line = line.trim();
+            let Some(rest) = line.strip_prefix("pub const SYS_ERR_") else {
+                continue;
+            };
+            let name: String = rest
+                .chars()
+                .take_while(|c| *c == '_' || c.is_ascii_alphanumeric())
+                .collect();
+            let Some(eq) = rest.find('=') else {
+                continue;
+            };
+            let expr = rest[eq + 1..].trim_end_matches(';').trim();
+            let value = if let Some(offset) = expr.strip_prefix("u64::MAX -") {
+                let offset: u64 = offset.trim().parse().expect("err offset");
+                u64::MAX - offset
+            } else {
+                expr.parse().expect("typed error value")
+            };
+            map.insert(format!("SYS_ERR_{name}"), value);
+        }
+        map
+    }
+
+    let kernel = sys_err_values(KERNEL_ABI);
+    let shared = sys_err_values(SHARED_ABI);
+    assert!(
+        !kernel.is_empty() && !shared.is_empty(),
+        "both twins must declare SYS_ERR_* constants"
+    );
+    assert_eq!(
+        kernel, shared,
+        "typed error VALUES drifted between the ABI twins"
+    );
+
+    // Uniqueness across the sequence — two names sharing a value would
+    // alias typed errors at the ABI boundary.
+    let mut values: Vec<u64> = kernel.values().copied().collect();
+    let count = values.len();
+    values.sort_unstable();
+    values.dedup();
+    assert_eq!(
+        values.len(),
+        count,
+        "typed error values must be unique — no aliased codes"
+    );
+
+    // A-19-5's slot: RETAINED occupies the -9 slot of the MAX-N sequence.
+    assert_eq!(
+        kernel["SYS_ERR_RECLAIM_RETAINED"],
+        u64::MAX - 9,
+        "SYS_ERR_RECLAIM_RETAINED keeps its reserved value"
+    );
+}

@@ -372,10 +372,87 @@ mod tests {
 
     /// Migration safety: every bootstrap `Untyped` carries `CapRights::ALL`,
     /// so `family ∩ ALL = family` and the current boot path is unchanged.
+    /// This builds a real bootstrap-shaped root (CNode + self-cap + an
+    /// ALL-rights Untyped) and inspects the rights on the caps the retype
+    /// path actually installs — not just the pure table.
+    /// Mutation criterion: dropping the `created_cap_rights` mask (or
+    /// minting a non-ALL bootstrap untyped) changes an installed cap's
+    /// effective rights and the per-type assertion fails.
     #[test]
     fn bootstrap_profile_rights_are_unchanged() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
 
+        // The bootstrap shape: an ALL-rights Untyped in a real root CNode.
+        let ut = UntypedMemory::new_owned(PhysAddr::new(0xA0_0000), 20, 8);
+        let ut_handle = space.alloc_untyped(ut).expect("alloc untyped");
+        space
+            .test_insert_cap(
+                root,
+                1,
+                Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle),
+            )
+            .expect("bootstrap untyped cap");
+        // IoMem requires a Foreign (non-usable-RAM) source — the bootstrap
+        // device-range profile.
+        let io_ut = UntypedMemory::new_foreign(PhysAddr::new(0xFEC0_0000), 16);
+        let io_handle = space.alloc_untyped(io_ut).expect("alloc io untyped");
+        space
+            .test_insert_cap(
+                root,
+                2,
+                Capability::for_object(CapType::Untyped, CapRights::ALL, io_handle),
+            )
+            .expect("bootstrap io untyped cap");
+
+        // Behavioral half: retype each RAM-carved product through the real
+        // path and inspect the INSTALLED cap's effective rights.
+        for (i, (ty, bits)) in [
+            (CapType::Endpoint, 6u8),
+            (CapType::Notification, 6u8),
+            (CapType::CNode, 4u8),
+            (CapType::Tcb, 11u8),
+            (CapType::Frame, 12u8),
+        ]
+        .iter()
+        .enumerate()
+        {
+            space
+                .retype_into_slot(
+                    root,
+                    ut_handle.id,
+                    CapRights::ALL,
+                    (10 + i) as u64,
+                    *ty,
+                    *bits,
+                    1,
+                )
+                .unwrap_or_else(|e| panic!("retype {ty}: {e}"));
+            let installed = space
+                .test_slot_cap(root, 10 + i)
+                .expect("installed cap");
+            assert_eq!(
+                installed.rights.bits(),
+                ty.family_mask().bits(),
+                "{ty}: the installed bootstrap-product cap carries exactly the family mask"
+            );
+        }
+        space
+            .retype_into_slot(
+                root,
+                io_handle.id,
+                CapRights::ALL,
+                20,
+                CapType::IoMem,
+                12,
+                1,
+            )
+            .expect("retype iomem");
+        let iomem = space.test_slot_cap(root, 20).expect("iomem cap");
+        assert_eq!(iomem.rights.bits(), CapType::IoMem.family_mask().bits());
+
+        // Pure-table half (unchanged): ALL authority reproduces the family
+        // mask for every type, including the authority-gated families.
         for ty in [
             CapType::Endpoint,
             CapType::Notification,

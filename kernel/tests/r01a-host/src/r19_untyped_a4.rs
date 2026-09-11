@@ -2,8 +2,8 @@
 //!
 //! Tests that:
 //! - an IoMem slot is reclaimed at residual rank (5);
-//! - IoMem never calls PMM::free, even when its slot is parent-less;
-//! - Frame and IoMem in the same table are distinguished by generation.
+//! - a Foreign-parent IoMem teardown never hands the MMIO base to the PMM;
+//! - a Frame born in a recycled IoMem slot rejects the stale IoMem cap.
 
 #[cfg(test)]
 mod tests {
@@ -148,65 +148,123 @@ mod tests {
         assert!(space.frame_object(iomem_id).is_none());
     }
 
-    /// IoMem has Foreign provenance through its parent untyped and must never
-    /// invoke `PMM::free` itself.
+    /// §8.3-11 (was `iomem_free_never_calls_pmm_free` — weak): the parent
+    /// is `Foreign` for the MMIO range, so teardown must never hand the
+    /// MMIO base to the PMM — not by the IoMem slot and not by the parent
+    /// untyped itself.
+    /// Mutation criterion: make the parent `PmmOwned` (or add a PMM free
+    /// of the MMIO base) and the exact-address assertion fails.
     #[test]
-    fn iomem_free_never_calls_pmm_free() {
+    fn foreign_iomem_parent_never_reaches_pmm() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root) = fresh_space();
 
-        let ut_id = install_untyped(&mut space, root, 1, 0xFEC0_0000, 16, 4);
-        let _ = retype_iomem_cap(&mut space, root, ut_id, 2);
+        // Foreign provenance — the MMIO range is firmware/device memory,
+        // never PMM-owned.
+        let ut = UntypedMemory::new_foreign(PhysAddr::new(0xFEC0_0000), 16);
+        let io_handle = space.alloc_untyped(ut).expect("alloc foreign untyped");
+        space
+            .test_insert_cap(
+                root,
+                1,
+                Capability::for_object(CapType::Untyped, CapRights::ALL, io_handle),
+            )
+            .expect("untyped cap");
+        let _iomem_cap = retype_iomem_cap(&mut space, root, io_handle.id, 2);
 
+        // Drain any setup noise, then destroy — and watch the PMM.
+        let _ = PMM.lock().take_free_log();
         let report = space.destroy_cspace(root).expect("destroy root");
         assert_eq!(report.iomems, 1);
         assert_eq!(report.untypeds, 1);
 
-        // The only PMM call should be the untyped free (if at all; in this
-        // case the IoMem base is a non-PMM region, but the parent untyped
-        // still records order 4 from construction). IoMem itself makes none.
         let log = PMM.lock().take_free_log();
         assert!(
-            log.iter().all(|(_, order, _)| *order == 4),
-            "only the parent untyped's recorded order may appear"
+            !log.iter()
+                .any(|(addr, _, _)| *addr == PhysAddr::new(0xFEC0_0000)),
+            "the MMIO base must never reach the PMM"
+        );
+        // Stronger still: a Foreign parent frees NOTHING to the PMM — the
+        // entire teardown of this space issues zero PMM frees.
+        assert!(
+            log.is_empty(),
+            "Foreign teardown must issue zero PMM frees, got {log:?}"
         );
     }
 
-    /// Frame and IoMem share the `frames` table but must be distinguished by
-    /// the identity triple (cap_type, index, generation) and by parent ref.
+    /// §8.3-10 (replaces `iomem_and_frame_same_table_distinguished_by_
+    /// generation` — weak/mislabeled): IoMem and Frame share the `frames`
+    /// table. When an IoMem slot recycles into a Frame, a stale
+    /// IoMem-generation cap with a LIVE CDT edge must not resolve the
+    /// replacement object.
+    /// Mutation criterion: remove the generation check inside
+    /// `cap_usable`/`slot_matches_handle` — the stale cap resolves the
+    /// Frame and the assertion fails.
     #[test]
-    fn iomem_and_frame_same_table_distinguished_by_generation() {
+    fn iomem_to_frame_same_slot_reuse_rejects_stale_iomem_cap() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let (mut space, root) = fresh_space();
 
-        // Two untypeds, one in non-RAM (for IoMem) and one in RAM (for Frame).
-        let ut_io = install_untyped(&mut space, root, 1, 0xFEC0_0000, 16, 4);
-        let ut_ram = install_untyped(&mut space, root, 3, 0xA0_0000, 20, 5);
+        let io_ut = UntypedMemory::new_foreign(PhysAddr::new(0xFEC0_0000), 16);
+        let io_handle = space.alloc_untyped(io_ut).expect("alloc io untyped");
+        space
+            .test_insert_cap(
+                root,
+                1,
+                Capability::for_object(CapType::Untyped, CapRights::ALL, io_handle),
+            )
+            .expect("io untyped cap");
+        let ram_ut = install_untyped(&mut space, root, 3, 0xA0_0000, 20, 5);
 
-        let iomem_cap = retype_iomem_cap(&mut space, root, ut_io, 2);
-        let frame_cap = retype_frame_cap(&mut space, root, ut_ram, 4);
+        let iomem_cap = retype_iomem_cap(&mut space, root, io_handle.id, 2);
+        let (slot_id, gen0) = (iomem_cap.object_ref, iomem_cap.object_gen);
 
-        // Same table, different types: the (cap_type, index, generation)
-        // triple distinguishes the two slots.
-        assert_ne!(
-            iomem_cap.object_ref, frame_cap.object_ref,
-            "Frame and IoMem occupy distinct slots"
-        );
-        let iomem_parent = space
-            .test_slot_parent(CapType::IoMem, iomem_cap.object_ref)
-            .expect("IoMem parent");
-        let frame_parent = space
-            .test_slot_parent(CapType::Frame, frame_cap.object_ref)
-            .expect("Frame parent");
+        // The IoMem dies: the revoke's reclaim pass frees the frames slot.
+        space
+            .revoke_cap_in_slot(root, 2)
+            .expect("revoke the iomem cap");
         assert!(
-            iomem_parent != frame_parent,
-            "different source untypeds produce different ParentRef"
+            space.frame_object(slot_id).is_none(),
+            "the slot was cleared by reclaim"
         );
 
-        // Destroy frees both and the parent untypeds.
-        let report = space.destroy_cspace(root).expect("destroy root");
-        assert_eq!(report.iomems, 1);
-        assert_eq!(report.frames, 1);
-        assert_eq!(report.untypeds, 2);
+        // A Frame is born in the SAME slot — first-free reuse bumps the
+        // generation.
+        let frame_cap = retype_frame_cap(&mut space, root, ram_ut, 5);
+        assert_eq!(
+            frame_cap.object_ref, slot_id,
+            "the Frame reuses the freed IoMem slot"
+        );
+        assert_eq!(
+            frame_cap.object_gen,
+            gen0 + 1,
+            "slot reuse advanced the generation"
+        );
+
+        // Fabricate the stale IoMem cap on a LIVE edge — only the
+        // generation differs, so the rejection isolates the generation
+        // check (not edge death).
+        let parent = space.test_slot_cap(root, 0).expect("self cap");
+        let (enode, egen) =
+            CapabilitySpace::test_derive_cdt_node(parent.cdt_node, parent.cdt_gen)
+                .expect("live edge under the root");
+        let mut stale = Capability::for_object(
+            CapType::IoMem,
+            CapRights::ALL,
+            crate::cap::capability::ObjectHandle {
+                id: slot_id,
+                generation: gen0,
+            },
+        );
+        stale.cdt_node = enode;
+        stale.cdt_gen = egen;
+        assert!(
+            !space.cap_usable(&stale),
+            "a stale-generation IoMem cap must not resolve the Frame slot"
+        );
+        assert!(
+            space.cap_usable(&frame_cap),
+            "the live Frame cap resolves"
+        );
     }
 }

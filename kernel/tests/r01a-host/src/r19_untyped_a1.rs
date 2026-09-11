@@ -304,4 +304,92 @@ mod tests {
         assert_eq!(log.len(), 1);
         assert_eq!(log[0].0, PhysAddr::new(0xA0_0000));
     }
+
+    /// §8.3-6: EVERY retype product stamps the exact parent (untyped
+    /// index + slot generation) — table-driven over all six retypeable
+    /// types. The five RAM-carved products come from an owned untyped;
+    /// IoMem requires a Foreign (non-usable-RAM) source per the address
+    /// gate.
+    /// Mutation criterion: removing any single `parent = parent_ref`
+    /// assignment inside `retype_into_slot` fails that type's row.
+    #[test]
+    fn all_six_retype_products_stamp_exact_parent() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root, _foreign) = fresh_space();
+
+        let ram_ut = install_untyped(&mut space, root, 1, 0xA0_0000, 20, 5);
+        let io_ut = UntypedMemory::new_foreign(PhysAddr::new(0xFEC0_0000), 16);
+        let io_handle = space.alloc_untyped(io_ut).expect("alloc io untyped");
+        space
+            .test_insert_cap(
+                root,
+                3,
+                Capability::for_object(CapType::Untyped, CapRights::ALL, io_handle),
+            )
+            .expect("io untyped cap");
+        let ram_gen = space
+            .test_slot_cap(root, 1)
+            .expect("ram ut cap")
+            .object_gen;
+        let io_gen = space
+            .test_slot_cap(root, 3)
+            .expect("io ut cap")
+            .object_gen;
+
+        // (type, size_bits) — the exact sizes `validate_retype_request`
+        // enforces; every row must stamp `ParentRef::Untyped` exactly.
+        const CASES: &[(CapType, u8)] = &[
+            (CapType::Endpoint, 6),
+            (CapType::Notification, 6),
+            (CapType::CNode, 4),
+            (CapType::Tcb, 11),
+            (CapType::Frame, 12),
+        ];
+        for (i, (ty, bits)) in CASES.iter().enumerate() {
+            let cap = space
+                .retype_into_slot(
+                    root,
+                    ram_ut,
+                    CapRights::ALL,
+                    (10 + i) as u64,
+                    *ty,
+                    *bits,
+                    1,
+                )
+                .unwrap_or_else(|e| panic!("retype {ty}: {e}"));
+            let parent = space
+                .test_slot_parent(*ty, cap.object_ref)
+                .unwrap_or_else(|| panic!("{ty}: no parent recorded"));
+            assert_eq!(
+                parent,
+                ParentRef::Untyped {
+                    index: ram_ut as u16,
+                    generation: ram_gen
+                },
+                "{ty}: exact parent stamp"
+            );
+        }
+        let iomem_cap = space
+            .retype_into_slot(
+                root,
+                io_handle.id,
+                CapRights::ALL,
+                20,
+                CapType::IoMem,
+                12,
+                1,
+            )
+            .expect("retype iomem");
+        let parent = space
+            .test_slot_parent(CapType::IoMem, iomem_cap.object_ref)
+            .expect("iomem parent");
+        assert_eq!(
+            parent,
+            ParentRef::Untyped {
+                index: io_handle.id as u16,
+                generation: io_gen
+            },
+            "IoMem: exact parent stamp"
+        );
+    }
 }

@@ -14,9 +14,11 @@ mod tests {
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
     use crate::cap::untyped::UntypedMemory;
+    use crate::dma_domain::DmaDomainError;
     use crate::mm::address::PhysAddr;
     use crate::mm::pmm::PMM;
     use crate::sched::scheduler;
+    use crate::vm;
 
     static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -371,8 +373,17 @@ mod tests {
 
     /// §3.10: `SYS_PROCESS_EXIT` records the pending-exit entry BEFORE the
     /// destroy attempt; a refused destroy must release it, not leak the
-    /// slot. Host coverage = the facade protocol plus a source gate that
-    /// pins the real wiring order in `syscall/mod.rs`.
+    /// slot — while a successful destroy keeps it for the post-switch
+    /// reaper. The behavioral half runs the real record → destroy →
+    /// release sequence against the real reclaim pass; the failed destroy
+    /// also proves full rollback (cspace + caps intact).
+    ///
+    /// HOST GAP, stated honestly: the production `SYS_PROCESS_EXIT`
+    /// dispatch arm is unreachable on host (`syscall/mod.rs` is not
+    /// mounted), so the arm's call order is pinned by the source gate at
+    /// the end — the behavioral half covers the functions, not the arm.
+    /// Mutation criterion: dropping the error-path release leaves
+    /// `count == 1`; releasing unconditionally drops it on success too.
     #[test]
     fn pending_exit_released_on_destroy_failure() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -405,6 +416,38 @@ mod tests {
         scheduler::release_pending_exit(3);
         assert_eq!(scheduler::pending_exit_count(), 0);
 
+        // Rollback evidence: the failed destroy consumed nothing — the
+        // cspace and its caps are all still live.
+        assert!(
+            space.test_slot_cap(root, 1).is_some(),
+            "the failed destroy left the tcb cap installed"
+        );
+        assert!(
+            space.test_slot_cap(root, 0).is_some(),
+            "the failed destroy left the root cspace intact"
+        );
+
+        // Complement: on SUCCESS the record is kept for the reaper — it is
+        // NOT released. A clean second cspace proves the pairing is
+        // error-path-specific, not unconditional.
+        let root2 = space.test_create_cnode(6).expect("second root");
+        space
+            .test_insert_cap(
+                root2,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, root2),
+            )
+            .expect("second self cap");
+        let vspace2 = PhysAddr::new(0xBEEF_0000);
+        assert!(scheduler::record_pending_exit(4, vspace2));
+        assert!(space.destroy_cspace(root2).is_ok());
+        assert_eq!(
+            scheduler::pending_exit_count(),
+            1,
+            "a successful destroy keeps the pending record for the reaper"
+        );
+        scheduler::release_pending_exit(4);
+
         // Source gate: in the real dispatch, record precedes destroy and
         // release sits on destroy's error path.
         let src = std::fs::read_to_string(concat!(
@@ -423,5 +466,81 @@ mod tests {
             record < destroy && destroy < release,
             "SYS_PROCESS_EXIT order: record → destroy → release-on-error"
         );
+    }
+
+    /// F-4 + §8.3-12: when the CDT is exhausted, `dma_domain_create` fails
+    /// at the derive step AND the registry slot it allocated is cleared —
+    /// a later create reuses slot 1. Mutation criterion: removing the
+    /// `self.dma_domains[...].object = None` rollback leaves a corpse —
+    /// the retry gets id 2 and the assertion fails.
+    #[test]
+    fn dma_domain_create_cdt_exhaustion_rolls_back_registry() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+        // CDT capacity exactly fits the setup edges: self-cap(1) +
+        // dest-cnode cap(1) + authority edge(1) + sacrificial cap(1) = 4 —
+        // the create's derive finds no free node.
+        setup_usable_ram();
+        CDT.lock().init(4);
+        PMM.lock().reset();
+        scheduler::reset_pending_exits();
+        CapabilitySpace::test_force_draining(false);
+        CapabilitySpace::test_clear_pending_reclaim();
+        CapabilitySpace::test_set_orphan_work_pending(false);
+        vm::reset_vm_authorities();
+        const EMPTY: CapabilitySpace = CapabilitySpace::new();
+        let mut space = Box::new(EMPTY);
+        let root = space.test_create_cnode(6).expect("root CNode");
+        space
+            .test_insert_cap(
+                root,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, root),
+            )
+            .expect("root self cap"); // node 1
+        let dest = space.test_create_cnode(5).expect("dest CNode");
+        space
+            .test_insert_cap(
+                root,
+                2,
+                Capability::new(CapType::CNode, CapRights::ALL, dest),
+            )
+            .expect("dest cnode cap"); // node 2
+        let authority_ref = vm::register_vm_authority().expect("authority");
+        space
+            .bind_vm_authority_to_cnode_slot(root, 2, 4, authority_ref)
+            .expect("authority mint"); // node 3
+        // A sacrificial edge — freed later to give the retry a node.
+        space
+            .test_insert_cap(
+                root,
+                3,
+                Capability::new(CapType::CNode, CapRights::ALL, root),
+            )
+            .expect("sacrificial cap"); // node 4 — budget exhausted
+
+        // cptr encoding: root radix 6 → `cnode_cptr | (slot << 6)`.
+        let auth_cptr = 2 | (4u64 << 6);
+        let err = space
+            .dma_domain_create(root, auth_cptr, 2, 5)
+            .expect_err("CDT exhausted — derive must fail");
+        assert!(
+            matches!(err, DmaDomainError::CapSpace(_)),
+            "the derive failure surfaces as CapSpace, got {err:?}"
+        );
+        assert!(
+            space.dma_domain_object(1).is_none(),
+            "the allocated registry slot was rolled back"
+        );
+
+        // Free one node and retry — a leaked corpse would force id 2.
+        space
+            .revoke_cap_in_slot(root, 3)
+            .expect("revoke the sacrificial cap");
+        let id = space
+            .dma_domain_create(root, auth_cptr, 2, 5)
+            .expect("create succeeds once a node is free");
+        assert_eq!(id, 1, "the rolled-back slot is reused, not leaked");
+        assert!(space.dma_domain_object(1).is_some());
     }
 }
