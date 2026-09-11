@@ -446,10 +446,11 @@ struct AmdRegs {
 #[cfg(feature = "iommu-program")]
 impl AmdRegs {
     fn map(base: u64) -> Result<Self, IommuError> {
-        debug_assert!(
-            base & (PAGE_SIZE - 1) == 0,
-            "AMD-Vi register base must be 4 KiB aligned"
-        );
+        // F-17: refuse an unaligned firmware-supplied base in ALL profiles
+        // and store only the masked page (see VtdRegs::map).
+        if base & (PAGE_SIZE - 1) != 0 {
+            return Err(IommuError::InvalidAcpiTable);
+        }
         let page_phys = base & !(PAGE_SIZE - 1);
         let flags = PageFlags::PRESENT
             | PageFlags::WRITABLE
@@ -471,7 +472,7 @@ impl AmdRegs {
             vmm.map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(phys), flags)
                 .map_err(|_| IommuError::OutOfMemory)?;
         }
-        Ok(Self { base })
+        Ok(Self { base: page_phys })
     }
 
     fn ptr<T>(&self, offset: u64) -> *mut T {

@@ -10,15 +10,20 @@ use core::fmt;
 
 /// Convert a storage index to a `NodeId` slot after capacity has been validated.
 ///
-/// Contract (enforced by construction, not by this function alone):
+/// Contract (enforced by construction AND by the release-active check below):
 /// - only called after `node_capacity_is_representable(MAX_NODES)` succeeded;
 /// - `index` is always strictly less than `MAX_NODES`;
 /// - therefore `MAX_NODES <= 65_536` and `index <= u16::MAX`.
 ///
 /// This is the single audited `usize → u16` conversion for node slots.
+/// F-17: the bound is checked in release too — a truncation would silently
+/// alias two `NodeId`s and therefore two devices' IOMMU-coverage answers.
 #[inline]
 fn representable_slot(index: usize) -> u16 {
-    debug_assert!(index <= u16::MAX as usize);
+    assert!(
+        index <= u16::MAX as usize,
+        "node slot index out of u16-representable range"
+    );
     index as u16
 }
 

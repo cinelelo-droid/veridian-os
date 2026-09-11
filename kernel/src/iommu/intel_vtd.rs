@@ -565,10 +565,14 @@ struct VtdRegs {
 #[cfg(feature = "iommu-program")]
 impl VtdRegs {
     fn map(base: u64) -> Result<Self, IommuError> {
-        debug_assert!(
-            base & (PAGE_SIZE - 1) == 0,
-            "VT-d register base must be 4 KiB aligned"
-        );
+        // F-17: the firmware-supplied register base is untrusted input in
+        // ALL profiles — refuse an unaligned base instead of mapping one
+        // page and addressing another. The stored base is the masked page
+        // so `ptr()` can never address outside the mapped window even if a
+        // future construction path bypasses this check.
+        if base & (PAGE_SIZE - 1) != 0 {
+            return Err(IommuError::InvalidAcpiTable);
+        }
         let page_phys = base & !(PAGE_SIZE - 1);
         let virt = page_phys
             .checked_add(DIRECT_MAP_OFFSET)
@@ -580,8 +584,8 @@ impl VtdRegs {
             | PageFlags::NO_EXECUTE;
         VMM.lock()
             .map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(page_phys), flags)
-            .expect("[VT-d] MMIO mapping: page table OOM during init");
-        Ok(Self { base })
+            .map_err(|_| IommuError::OutOfMemory)?;
+        Ok(Self { base: page_phys })
     }
 
     fn ptr<T>(&self, offset: u64) -> *mut T {

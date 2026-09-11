@@ -1,0 +1,60 @@
+PHASE 19.18c — F-17: IOMMU register-window validation + graph slot bound
+=========================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ 5a413271 (19.18b tip).
+
+FINDING (AUDIT-EXTERNAL-2026-09-10.md F-17, LOW — feature iommu-program)
+========================================================================
+`VtdRegs::map` / `AmdRegs::map` asserted 4 KiB alignment of the
+firmware-supplied register base in debug only, mapped
+`base & !(PAGE_SIZE-1)`, then stored the UNMASKED base — a release
+build with an unaligned DMAR/IVRS base issued volatile reads/writes
+outside the mapped page (kernel fault at best, MMIO writes into an
+adjacent device's register page at worst). intel_vtd additionally
+`.expect()`ed page-table OOM. `graph.rs::representable_slot` relied on
+debug_assert for the only usize->u16 node-slot bound (silent
+truncation = two NodeIds aliased = two devices' IOMMU-coverage
+answers swapped).
+
+FIX
+===
+- `intel_vtd.rs::VtdRegs::map`: alignment is now a runtime
+  `Err(IommuError::InvalidAcpiTable)` (the base is firmware-table
+  input, malformed if unaligned). Stored base is the MASKED
+  `page_phys`, so `ptr()` cannot address outside the mapped window
+  even if a future construction path bypassed the check.
+  `.expect("page table OOM")` -> `.map_err(|_| IommuError::OutOfMemory)?`
+  (matches the amd_vi shape).
+- `amd_vi.rs::AmdRegs::map`: same alignment->`InvalidAcpiTable`
+  conversion + masked stored base. Its page-table mapping already
+  propagated `OutOfMemory`.
+- `platform/graph.rs::representable_slot`: `debug_assert!` ->
+  release-active `assert!`. The construction contract
+  (`node_capacity_is_representable(MAX_NODES)` in `try_new` +
+  `index < MAX_NODES` per call site) makes it unreachable in practice;
+  the panic converts a would-be silent u16 truncation into a loud
+  fail-closed stop — two devices can never alias one IOMMU-coverage
+  answer. (A const assertion on MAX_NODES alone cannot bound the
+  per-call `index`, so the bound check is the correct layer.)
+
+COVERAGE
+========
+- `pm_tests::capacity_contract` (host) already pins the construction
+  side: `PlatformGraph::<65_537,_>::try_new` -> `UnsupportedNodeCapacity`,
+  `representable_bounds_are_exact` — 5/5 green.
+- `VtdRegs`/`AmdRegs` are `#[cfg(feature = "iommu-program")]` — no host
+  test compiles them; the conversion is compile-verified under
+  `cargo check --features iommu-program`. The release-mode gap it
+  closes is documented, not host-tested (same standing as the rest of
+  the feature — A-18-a).
+
+VERIFICATION
+============
+- `cargo check -p veridian-kernel --features iommu-program`: clean
+- `cargo test capacity_contract` (host, build-std workaround): 5/5
+- no cargo fmt --all (per instruction)
+
+EVIDENCE CLASS: source-level hardening of feature-gated code — no
+hardware register window is claimed to work.
