@@ -3883,15 +3883,16 @@ impl CapabilitySpace {
             }
         };
 
-        // Worklist: (cap_type, handle, pin_check).  Candidates whose caps
-        // died without a fail-closed gate — the revoke trigger's list, and
-        // foreign corpses swept on the destroy path — get the §3.7 pin
-        // enumeration before the free; destroy-tree candidates keep their
-        // preflight-gated semantics exactly.
-        let mut worklist: heapless::Vec<(CapType, ObjectHandle, bool), 512> =
+        // Worklist: (cap_type, handle).  Ruling 8 (amended): EVERY
+        // candidate passes `reclaim_pins` at free time on EVERY trigger —
+        // pins retain, never refuse. The revoke trigger's list, the
+        // destroy-tree candidates, and foreign corpses swept on the
+        // destroy path share the same identity → reference → pin → free
+        // ordering.
+        let mut worklist: heapless::Vec<(CapType, ObjectHandle), 512> =
             heapless::Vec::new();
         for &(cap_type, handle) in scope.candidates.iter() {
-            let _ = worklist.push((cap_type, handle, !destroying));
+            let _ = worklist.push((cap_type, handle));
         }
 
         // Phase 2b (destroy trigger): now that all gates passed, revoke the
@@ -3937,7 +3938,6 @@ impl CapabilitySpace {
                                     id: cap.object_ref,
                                     generation: cap.object_gen,
                                 },
-                                true,
                             ));
                         } else {
                             // Valid caps in foreign CSpaces are left in place;
@@ -3957,48 +3957,55 @@ impl CapabilitySpace {
         // CNode, Endpoint, Notification, Frame and IoMem.
         let destroy_root = scope.tree.first().copied();
         for rank in 1u8..=6u8 {
-            for &(cap_type, handle, pin_check) in worklist.iter() {
+            for &(cap_type, handle) in worklist.iter() {
                 let obj_id = handle.id;
                 let cap_rank = CapabilitySpace::teardown_rank(cap_type);
                 if cap_rank != Some(rank) && !(rank == 5 && cap_rank.is_none()) {
                     continue;
                 }
-                // §3.7 / REV-06 / REV-04 ordering for candidates that
-                // bypassed the fail-closed preflights:
+                // §3.7 / REV-06 / REV-04 / ruling 8 ordering — uniform for
+                // EVERY candidate on EVERY trigger (the `pin_check`
+                // asymmetry is gone; REV-05):
                 //   1. generation-authoritative identity — a stale handle is
                 //      a no-op, never a touch of the recycled occupant;
                 //   2. surviving valid cap — still authorized, never pinned,
                 //      never enqueued (a non-last cap's object is untouched);
-                //   3. pin enumeration — retained (best-effort), never an
-                //      error; domains queue for the deferred quiesce.
-                if pin_check {
-                    if !space.slot_matches_handle(cap_type, handle) {
-                        continue;
-                    }
-                    if space.object_referenced_valid(cap_type, handle) {
-                        continue;
-                    }
-                    if let Some(pin) = space.reclaim_pins(cap_type, handle) {
-                        // A retained vCPU must not keep the dying latch the
-                        // park gate set — it stays alive and runnable.
-                        if cap_type == CapType::Vcpu {
-                            if let Some(vcpu) = space.vcpu_object_mut(obj_id) {
-                                vcpu.latch.lock().dying = false;
-                            }
+                //   3. pin enumeration — RETAIN semantics on all triggers
+                //      (the object survives, the dead cap is gone either
+                //      way; the destroy trigger's refuse-preflights above
+                //      are unchanged). Co-candidate pins need no exclusion:
+                //      the pin is re-checked at free time and the ranked
+                //      order resolves it (Vm rank 2 before GuestMemory
+                //      rank 4, children rank 5 before Untyped rank 6).
+                if !space.slot_matches_handle(cap_type, handle) {
+                    continue;
+                }
+                if space.object_referenced_valid(cap_type, handle) {
+                    continue;
+                }
+                if let Some(pin) = space.reclaim_pins(cap_type, handle) {
+                    // A retained vCPU must not keep the dying latch the
+                    // park gate set — it stays alive and runnable.
+                    if cap_type == CapType::Vcpu {
+                        if let Some(vcpu) = space.vcpu_object_mut(obj_id) {
+                            vcpu.latch.lock().dying = false;
                         }
-                        // §3.5: a domain that fails A-16-5 eligibility is
-                        // queued for the deferred kernel quiesce — the drain
-                        // runs the §3.2 sequence outside this pass.
-                        // `VcpuInFlight` and other pins stay retained-only:
-                        // they are retried by the orphan sweep, not the
-                        // quiesce queue (different nature — the queue exists
-                        // for the drain's quiesce work).
-                        if pin == PinReason::DomainNotEligible {
-                            enqueue_pending_reclaim(handle, pin);
-                        }
-                        report.retained += 1;
-                        continue;
                     }
+                    // §3.5: a domain that fails A-16-5 eligibility is
+                    // queued for the deferred kernel quiesce — the drain
+                    // runs the §3.2 sequence outside this pass.
+                    // `VcpuInFlight` and other pins stay retained-only:
+                    // they are retried by the orphan sweep, not the
+                    // quiesce queue (different nature — the queue exists
+                    // for the drain's quiesce work).
+                    if pin == PinReason::DomainNotEligible {
+                        enqueue_pending_reclaim(handle, pin);
+                    }
+                    if pin == PinReason::UntypedChildren {
+                        report.untypeds_pinned += 1;
+                    }
+                    report.retained += 1;
+                    continue;
                 }
 
                 match cap_type {
@@ -4007,7 +4014,7 @@ impl CapabilitySpace {
                         // stale Vm candidate at the same slot must not absorb
                         // this vCPU's standalone free.
                         let owner_is_candidate = if let Some(vcpu) = space.vcpu_object(obj_id) {
-                            worklist.iter().any(|&(t, h, _)| {
+                            worklist.iter().any(|&(t, h)| {
                                 t == CapType::Vm
                                     && h.id == vcpu.vm_id
                                     && space.slot_matches_handle(t, h)
@@ -4231,6 +4238,15 @@ impl CapabilitySpace {
         }
         let obj_id = handle.id;
         let slot_idx = (obj_id - 1) as usize;
+
+        // REV-02 / ruling 9 — unmap-then-free: every recorded translation
+        // is torn down BEFORE the slot clears; a translation that cannot
+        // be removed retains the frame (never free under a live PTE/EPT
+        // entry — fail-closed).
+        if !self.unmap_frame_translations(handle) {
+            return false;
+        }
+
         let has_dma_ref = self
             .frames
             .get(slot_idx)
@@ -4267,6 +4283,100 @@ impl CapabilitySpace {
                     if crate::mm::pmm::PMM.lock().free(phys, order as usize).is_ok() {
                         report.phys_bytes_freed += len;
                     }
+                }
+            }
+        }
+        true
+    }
+
+    /// REV-02 / ruling 9 — the frame cannot die while a live VSpace or
+    /// GuestMemory still translates it. Before the slot clears:
+    ///
+    /// a) every recorded user-VSpace mapping is unmapped from its owning
+    ///    address space (`unmap_page` removes the PTE and issues the
+    ///    acknowledged invalidation; cross-CPU shootdown is the SMP gate,
+    ///    G-19-2). A record whose VSpace owner is gone — the page tables
+    ///    were reclaimed by `destroy_vspace` — is stale bookkeeping and is
+    ///    dropped. `NotMapped` likewise means the translation is already
+    ///    absent. A physical mismatch or a failed shootdown RETAINS the
+    ///    frame: it is never freed under a live or unproven translation.
+    ///
+    /// b) every GuestMemory mapping whose `frame_ref` names this slot is
+    ///    unmapped in its owning gmem. A dead gmem is not scanned — its
+    ///    mappings die with the object; the reverse direction (a frame
+    ///    must not die while a *live* gmem translates it) is the only
+    ///    hazard.
+    ///
+    /// Returns false — retain — if a live translation could not be
+    /// removed.
+    fn unmap_frame_translations(&mut self, handle: ObjectHandle) -> bool {
+        let obj_id = handle.id;
+        let Some(frame) = self.frame_object(obj_id) else {
+            return false;
+        };
+        let phys_base = frame.phys_base();
+        let mut pending: heapless::Vec<FrameMapping, MAX_MAPPINGS> = heapless::Vec::new();
+        for opt in frame.mappings().iter() {
+            if let Some(m) = opt {
+                if pending.push(*m).is_err() {
+                    return false;
+                }
+            }
+        }
+        for &m in pending.iter() {
+            let vspace_live = crate::mm::vmm::CREATED_VSPACES
+                .lock()
+                .iter()
+                .flatten()
+                .any(|entry| entry.root == m.vspace_root);
+            if !vspace_live {
+                // Dead owner — the page tables died with it; the record
+                // is stale bookkeeping, dropped without an unmap.
+                if let Some(frame) = self.frame_object_mut(obj_id) {
+                    frame.remove_mapping_exact(m);
+                }
+                continue;
+            }
+            let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(m.vspace_root);
+            match vmm.unmap_page(crate::mm::address::VirtAddr::new(m.user_vaddr)) {
+                Ok(phys) => {
+                    if phys != phys_base {
+                        // The PTE translated somewhere else — the record
+                        // disagrees with reality; do not reclaim under
+                        // ambiguity.
+                        return false;
+                    }
+                    if let Some(frame) = self.frame_object_mut(obj_id) {
+                        frame.remove_mapping_exact(m);
+                    }
+                }
+                Err(crate::mm::vmm::UnmapError::NotMapped) => {
+                    // PTE already absent — the record was stale.
+                    if let Some(frame) = self.frame_object_mut(obj_id) {
+                        frame.remove_mapping_exact(m);
+                    }
+                }
+                Err(crate::mm::vmm::UnmapError::ShootdownFailed(_)) => {
+                    // R0.1D: shootdown unproven — the frame must not be
+                    // reused while a stale translation may persist.
+                    return false;
+                }
+            }
+        }
+        // (b) GuestMemory translations naming this frame's slot.
+        for gmem_slot in self.gmems.iter_mut() {
+            let Some(gmem) = gmem_slot.object.as_mut() else {
+                continue;
+            };
+            let mut gpas: heapless::Vec<u64, { vm::MAX_GMEM_MAPPINGS }> = heapless::Vec::new();
+            for &(gpa, frame_ref, _) in gmem.mappings.iter() {
+                if frame_ref == obj_id && gpas.push(gpa).is_err() {
+                    return false;
+                }
+            }
+            for &gpa in gpas.iter() {
+                if gmem.unmap_4k(gpa).is_err() {
+                    return false;
                 }
             }
         }

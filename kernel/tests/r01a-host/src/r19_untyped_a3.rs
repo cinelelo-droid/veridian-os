@@ -12,9 +12,10 @@ mod tests {
     use crate::cap::space::CapabilitySpace;
     use crate::cap::untyped::UntypedMemory;
     use crate::dma_domain::DMA_PERM_READ;
-    use crate::mm::address::PhysAddr;
+    use crate::mm::address::{PhysAddr, VirtAddr};
     use crate::mm::pmm::PMM;
-    use crate::vm;
+    use crate::mm::vmm;
+    use crate::vm::{self, GmemBackendState, VmBackendState, VmmBackend};
 
     static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -221,5 +222,160 @@ mod tests {
         let ut_frees: Vec<_> = log.iter().filter(|(_, o, _)| *o == 5).collect();
         assert_eq!(ut_frees.len(), 1);
         assert_eq!(ut_frees[0].0, PhysAddr::new(0xA0_0000));
+    }
+
+    /// REV-02 / ruling 9 (19.11): a frame mapped into a live user VSpace
+    /// is unmapped BEFORE the slot clears — and before the parent
+    /// untyped's range returns to the PMM. Without unmap-then-free the
+    /// translation outlives the reclaimed frame (the mutation check:
+    /// `translate` would still return the HPA after the PMM free).
+    #[test]
+    fn vspace_mapped_frame_is_unmapped_before_free() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root, _foreign) = fresh_space();
+        vmm::reset_vspaces();
+
+        let ut_id = install_untyped(&mut space, root, 1, 0xA0_0000, 20, 5);
+        let frame_cap = retype_frame_cap(&mut space, root, ut_id, 2);
+        let frame_id = frame_cap.object_ref;
+        let hpa = space.frame_object(frame_id).unwrap().phys_base();
+
+        // A live VSpace — independent of the dying CSpace — translating
+        // user VA 0x40_0000 → the frame's HPA.
+        let vspace_root = PhysAddr::new(0x500_000);
+        vmm::register_vspace(vspace_root, root);
+        vmm::PageTableManager::new_for_process(vspace_root)
+            .map_page(VirtAddr::new(0x40_0000), hpa);
+        space
+            .frame_object_mut(frame_id)
+            .unwrap()
+            .add_mapping(vspace_root, 0x40_0000, 0x1, root);
+
+        // Destroy the owning CSpace: the frame dies while the VSpace lives.
+        let report = space.destroy_cspace(root).expect("destroy root");
+        assert_eq!(report.frames, 1);
+        assert_eq!(report.untypeds, 1);
+        assert!(space.frame_object(frame_id).is_none());
+        assert!(space.untyped_object(ut_id).is_none());
+
+        // The VSpace no longer translates the HPA.
+        assert_eq!(
+            vmm::PageTableManager::new_for_process(vspace_root)
+                .translate(VirtAddr::new(0x40_0000)),
+            None,
+            "unmap-then-free: the VSpace must not translate a reclaimed frame"
+        );
+
+        // Ordering: the unmap ran inside the frame's rank-5 free, which
+        // precedes the parent untyped's rank-6 PMM free.
+        let frame_rank = report
+            .events
+            .iter()
+            .find(|e| e.0 == CapType::Frame)
+            .map(|e| e.2)
+            .expect("frame event");
+        let untyped_rank = report
+            .events
+            .iter()
+            .find(|e| e.0 == CapType::Untyped)
+            .map(|e| e.2)
+            .expect("untyped event");
+        assert!(frame_rank < untyped_rank);
+        let log = PMM.lock().take_free_log();
+        assert!(
+            log.iter()
+                .any(|(a, o, _)| *a == PhysAddr::new(0xA0_0000) && *o == 5),
+            "parent range returned to the PMM after the unmap"
+        );
+        vmm::reset_vspaces();
+    }
+
+    /// REV-02 / ruling 9 (19.11): a frame mapped into a LIVE GuestMemory
+    /// is removed from the guest-physical translation before the slot
+    /// clears. The gmem itself survives (a foreign cap keeps it alive);
+    /// the frame+untyped die and the parent range reaches the PMM only
+    /// after the gmem unmap.
+    #[test]
+    fn gmem_mapped_frame_is_unmapped_before_free() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root, foreign) = fresh_space();
+        vmm::reset_vspaces();
+
+        // The Vm + GuestMemory live in `foreign`; frame + untyped in `root`.
+        install_authority(&mut space, foreign);
+        space
+            .vm_create(
+                foreign,
+                3,
+                0,
+                1,
+                VmmBackend::Svm,
+                VmBackendState::ModelOnly,
+                GmemBackendState::ModelOnly,
+            )
+            .expect("vm create");
+        let vm_id = space.test_slot_cap(foreign, 1).unwrap().object_ref;
+        let gmem_id = space.vm_object(vm_id).unwrap().gmem_id;
+        space
+            .vm_derive_gmem(foreign, 1, 0, 2)
+            .expect("gmem cap in foreign");
+        // An independent gmem cap inside `root` so `gmem_map` resolves
+        // both cptrs from one space.
+        let gmem_cap = space.test_slot_cap(foreign, 2).unwrap();
+        space
+            .test_insert_cap(root, 5, gmem_cap)
+            .expect("gmem cap in root");
+
+        let ut_id = install_untyped(&mut space, root, 1, 0xA0_0000, 20, 5);
+        let frame_cap = retype_frame_cap(&mut space, root, ut_id, 2);
+        let frame_id = frame_cap.object_ref;
+
+        space
+            .gmem_map(root, 5, 2, 0x40_0000, 0x3)
+            .expect("gmem map");
+        assert!(space
+            .gmem_object(gmem_id)
+            .unwrap()
+            .mappings
+            .iter()
+            .any(|(_, fr, _)| *fr == frame_id));
+
+        // Destroy `root`: the gmem survives via the foreign cap, but the
+        // frame must be unmapped from it before the slot clears.
+        let report = space.destroy_cspace(root).expect("destroy root");
+        assert_eq!(report.frames, 1);
+        assert_eq!(report.untypeds, 1);
+        assert!(space.frame_object(frame_id).is_none());
+        assert!(space.untyped_object(ut_id).is_none());
+        assert!(space.gmem_object(gmem_id).is_some(), "live gmem survives");
+        assert!(
+            space
+                .gmem_object(gmem_id)
+                .unwrap()
+                .mappings
+                .iter()
+                .all(|(_, fr, _)| *fr != frame_id),
+            "the live gmem must not translate a reclaimed frame"
+        );
+
+        // Ordering: frame rank 5 (with the gmem unmap inside) precedes
+        // the untyped's rank-6 PMM free.
+        let frame_rank = report
+            .events
+            .iter()
+            .find(|e| e.0 == CapType::Frame)
+            .map(|e| e.2)
+            .expect("frame event");
+        let untyped_rank = report
+            .events
+            .iter()
+            .find(|e| e.0 == CapType::Untyped)
+            .map(|e| e.2)
+            .expect("untyped event");
+        assert!(frame_rank < untyped_rank);
+        let log = PMM.lock().take_free_log();
+        assert!(log
+            .iter()
+            .any(|(a, o, _)| *a == PhysAddr::new(0xA0_0000) && *o == 5));
     }
 }

@@ -209,6 +209,111 @@ pub mod mm {
                 self.0
             }
         }
+
+        /// Mirror of the kernel `VirtAddr` — an identity wrapper used by
+        /// the `vmm` model below.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub struct VirtAddr(u64);
+
+        impl VirtAddr {
+            pub const fn new(value: u64) -> Self {
+                Self(value)
+            }
+
+            pub const fn as_u64(self) -> u64 {
+                self.0
+            }
+        }
+    }
+
+    /// REV-02 model page tables: the production reclaim path calls
+    /// `PageTableManager::new_for_process(root).unmap_page(va)` and
+    /// consults `CREATED_VSPACES` for VSpace liveness. The model keeps a
+    /// (vspace_root, vaddr) → phys table so tests can observe whether a
+    /// translation survived a frame free — and can prove the
+    /// unmap-before-free ordering by checking `translate` after reclaim.
+    pub mod vmm {
+        use crate::mm::address::{PhysAddr, VirtAddr};
+        use crate::Mutex;
+        use std::collections::BTreeMap;
+
+        /// Model translations keyed by (vspace_root, vaddr).
+        pub static TRANSLATIONS: Mutex<BTreeMap<(u64, u64), u64>> =
+            Mutex::new(BTreeMap::new());
+
+        /// Mirror of the kernel unmap outcome.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum UnmapError {
+            NotMapped,
+            ShootdownFailed(crate::mm::tlb::TlbShootdownError),
+        }
+
+        /// Mirror of the kernel `VSpaceRecord` (only the fields the
+        /// reclaim path reads).
+        pub struct VSpaceRecord {
+            pub root: PhysAddr,
+            pub owner_cspace_root: u64,
+        }
+
+        /// VSpace liveness registry — a record means the page tables are
+        /// live; a missing record means the tables were reclaimed and any
+        /// mapping entry naming the root is stale bookkeeping.
+        pub static CREATED_VSPACES: Mutex<[Option<VSpaceRecord>; 128]> =
+            Mutex::new([const { None }; 128]);
+
+        pub struct PageTableManager {
+            pml4_phys: PhysAddr,
+        }
+
+        impl PageTableManager {
+            pub fn new_for_process(pml4_phys: PhysAddr) -> Self {
+                Self { pml4_phys }
+            }
+
+            /// Seed a translation (tests stand in for `SYS_FRAME_MAP`).
+            pub fn map_page(&mut self, virt: VirtAddr, phys: PhysAddr) {
+                TRANSLATIONS
+                    .lock()
+                    .insert((self.pml4_phys.as_u64(), virt.as_u64()), phys.as_u64());
+            }
+
+            pub fn unmap_page(&mut self, virt: VirtAddr) -> Result<PhysAddr, UnmapError> {
+                TRANSLATIONS
+                    .lock()
+                    .remove(&(self.pml4_phys.as_u64(), virt.as_u64()))
+                    .map(PhysAddr::new)
+                    .ok_or(UnmapError::NotMapped)
+            }
+
+            pub fn translate(&self, virt: VirtAddr) -> Option<PhysAddr> {
+                TRANSLATIONS
+                    .lock()
+                    .get(&(self.pml4_phys.as_u64(), virt.as_u64()))
+                    .copied()
+                    .map(PhysAddr::new)
+            }
+        }
+
+        /// Register a live VSpace in the model registry.
+        pub fn register_vspace(root: PhysAddr, owner_cspace_root: u64) {
+            let mut registry = CREATED_VSPACES.lock();
+            for slot in registry.iter_mut() {
+                if slot.is_none() {
+                    *slot = Some(VSpaceRecord {
+                        root,
+                        owner_cspace_root,
+                    });
+                    return;
+                }
+            }
+            panic!("CREATED_VSPACES model full");
+        }
+
+        /// Test reset: drop every record and every translation.
+        pub fn reset_vspaces() {
+            *CREATED_VSPACES.lock() = [const { None }; 128];
+            TRANSLATIONS.lock().clear();
+        }
     }
 
     pub mod pmm {
@@ -279,6 +384,13 @@ pub mod mm {
 
     pub mod tlb {
         use core::sync::atomic::{AtomicUsize, Ordering};
+
+        /// Mirror of the kernel `TlbShootdownError` — the model never
+        /// produces it, but `UnmapError::ShootdownFailed` must name it.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+        pub enum TlbShootdownError {
+            Timeout,
+        }
 
         /// Host-test seam: the "current" CPU index.  Production uses
         /// the APIC/x2APIC ID or logical topology; the harness lets

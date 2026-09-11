@@ -411,7 +411,7 @@ mod tests {
         current_cpu_is(0);
 
         let (mut space, root, destination) = fresh_space();
-        let (vm_id, vcpu_id, _gmem_id, _vcpu_cptr, _gmem_cptr) =
+        let (vm_id, vcpu_id, gmem_id, _vcpu_cptr, _gmem_cptr) =
             model_full_vm(&mut space, root, destination);
 
         // Simulate a vCPU that ran on a different CPU.
@@ -440,8 +440,12 @@ mod tests {
             "the live entry keeps its table slot (A-13-3 applies to frees)"
         );
 
-        // The GuestMemory is independent of the vCPU detach and still drops.
-        assert_eq!(report.gmems_freed, 1);
+        // Ruling 8 / REV-05 (19.11): the GuestMemory's cap died with the
+        // CSpace, but the quarantined Vm still names it — a live-owner pin
+        // RETAINS the object on every trigger. The old destroy path
+        // skipped the pin check and freed the gmem under its live Vm.
+        assert_eq!(report.gmems_freed, 0, "live-owner-pinned gmem is retained");
+        assert!(space.gmem_object(gmem_id).is_some());
     }
 
     // ─────────────────────────────────────────────────────────────────

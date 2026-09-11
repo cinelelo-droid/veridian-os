@@ -253,6 +253,65 @@ mod tests {
         clear_thread_active_vcpu(1);
     }
 
+    /// REV-05 / ruling 8-amended (19.11): destroying B's CSpace — which
+    /// holds the only GuestMemory cap for A's LIVE Vm — must SUCCEED with
+    /// the gmem object RETAINED. A foreign-ownership pin never refuses
+    /// the destroy (B cannot repair a pin it does not own), and the
+    /// object is never freed under a live Vm owner. Before the uniform
+    /// pin check, the destroy path skipped `reclaim_pins` entirely and
+    /// freed the gmem under its live Vm — the REV-05 hole.
+    #[test]
+    fn destroy_of_foreign_gmem_cap_retains_live_vm_gmem() {
+        let _g = TEST_LOCK.lock().unwrap();
+        install_threads();
+        let (mut space, root_a, root_b) = fresh_space();
+
+        // A owns the Vm; the only GuestMemory cap lands in B's space.
+        let authority_ref = vm::register_vm_authority().expect("authority registration");
+        space
+            .bind_vm_authority_to_cnode_slot(root_a, 0, 4, authority_ref)
+            .expect("authority mint into A");
+        space
+            .vm_create(
+                root_a,
+                4,
+                0,
+                5,
+                VmmBackend::Svm,
+                VmBackendState::ModelOnly,
+                GmemBackendState::ModelOnly,
+            )
+            .expect("vm create in A");
+        let vm_id = space.test_slot_cap(root_a, 5).unwrap().object_ref;
+        let gmem_id = space.vm_object(vm_id).unwrap().gmem_id;
+        // root_a[2] names root_b: derive the gmem cap into B's space.
+        space
+            .vm_derive_gmem(root_a, 5, 2, 1)
+            .expect("gmem cap into B");
+
+        // Root B out of A's namespace so the destroy is not refused by the
+        // post-commit "root still referenced" check.
+        space.cnode_mut(root_a).unwrap().remove(2);
+
+        // Destroy B: the gmem cap dies, the object is retained — the live
+        // Vm pins it (GmemOwnedByLiveVm). The destroy SUCCEEDS; a
+        // foreign-ownership pin is retain semantics, never a refusal.
+        let report = space.destroy_cspace(root_b).expect("destroy B");
+        assert!(space.vm_object(vm_id).is_some(), "A's Vm is untouched");
+        assert!(
+            space.gmem_object(gmem_id).is_some(),
+            "REV-05: the gmem must be retained, not freed under a live Vm"
+        );
+        assert!(report.retained >= 1, "the pinned gmem is counted retained");
+
+        // Sanity: when A's Vm is also destroyed, the pin drops and the
+        // orphan sweep reclaims the gmem.
+        let _ = space.destroy_cspace(root_a).expect("destroy A");
+        let report = space.orphan_sweep(usize::MAX);
+        assert!(report.freed >= 1);
+        assert!(space.gmem_object(gmem_id).is_none());
+    }
+
     #[test]
     fn process_exit_succeeds_when_sibling_can_be_stopped() {
         // A cross-VSpace sibling that shares the CSpace but is NOT running a
