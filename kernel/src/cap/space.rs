@@ -389,14 +389,14 @@ pub(crate) enum EnqueueOutcome {
     /// place (the old one was stale by construction of the callers, which
     /// only enqueue generation-verified handles).
     ReplacedStale,
-    /// Queue capacity refused — `ORPHAN_WORK_PENDING` is set so the
+    /// Queue capacity refused — `ORPHAN_STATE` is marked so the
     /// generic sweep becomes the fallback.
     CapacityRefused,
 }
 
 /// R-19-3 §3.5: queue a retained domain for the deferred kernel quiesce.
 /// Occupancy is keyed by `handle.id` — one entry per registry slot.
-/// A refused push sets `ORPHAN_WORK_PENDING` (REV-03 fallback).
+/// A refused push marks `ORPHAN_STATE` (REV-03 fallback).
 pub(crate) fn enqueue_pending_reclaim(
     handle: ObjectHandle,
     reason: PinReason,
@@ -4276,8 +4276,8 @@ pub(crate) struct OrphanReport {
     /// consumption the drain's revolution bound accounts.
     pub visited: usize,
     /// Items that remain live deferred work: non-domain pin retentions,
-    /// refused enqueues, failed frees — exactly the set that re-raised
-    /// `ORPHAN_WORK_PENDING` during this call.
+    /// refused enqueues, failed frees — exactly the set that re-marked
+    /// `ORPHAN_STATE` during this call.
     pub retained: usize,
 }
 
@@ -4950,28 +4950,33 @@ impl CapabilitySpace {
                 continue;
             }
             let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(m.vspace_root);
-            match vmm.unmap_page(crate::mm::address::VirtAddr::new(m.user_vaddr)) {
-                Ok(phys) => {
-                    if phys != phys_base {
-                        // The PTE translated somewhere else — the record
-                        // disagrees with reality; do not reclaim under
-                        // ambiguity.
+            // C2-N2: translate before unmap — a stale record naming a
+            // live VSpace whose PML4 phys was recycled must not remove a
+            // translation belonging to the NEW owner of that root. Only
+            // a PTE that currently maps THIS frame's page is ours to
+            // clear; anything else means the record no longer describes
+            // reality and is dropped without touching the tables.
+            match vmm.translate(crate::mm::address::VirtAddr::new(m.user_vaddr)) {
+                Some(p) if p == phys_base => match vmm
+                    .unmap_page(crate::mm::address::VirtAddr::new(m.user_vaddr))
+                {
+                    Ok(_) | Err(crate::mm::vmm::UnmapError::NotMapped) => {
+                        if let Some(frame) = self.frame_object_mut(obj_id) {
+                            frame.remove_mapping_exact(m);
+                        }
+                    }
+                    Err(crate::mm::vmm::UnmapError::ShootdownFailed(_)) => {
+                        // R0.1D: shootdown unproven — the frame must not be
+                        // reused while a stale translation may persist.
                         return false;
                     }
+                },
+                _ => {
+                    // None (PTE absent) or Some(other) (rebound to a
+                    // different page): stale bookkeeping only.
                     if let Some(frame) = self.frame_object_mut(obj_id) {
                         frame.remove_mapping_exact(m);
                     }
-                }
-                Err(crate::mm::vmm::UnmapError::NotMapped) => {
-                    // PTE already absent — the record was stale.
-                    if let Some(frame) = self.frame_object_mut(obj_id) {
-                        frame.remove_mapping_exact(m);
-                    }
-                }
-                Err(crate::mm::vmm::UnmapError::ShootdownFailed(_)) => {
-                    // R0.1D: shootdown unproven — the frame must not be
-                    // reused while a stale translation may persist.
-                    return false;
                 }
             }
         }
