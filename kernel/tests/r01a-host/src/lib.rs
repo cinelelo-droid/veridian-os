@@ -5745,6 +5745,10 @@ pub mod r19_rights_a1;
 pub mod r19_reclaim_a1;
 pub mod r19_reclaim_a2;
 
+// Phase 19.9 / R-19-3 tail: PENDING_RECLAIM queue, opportunistic drain,
+// SYS_ERR_RECLAIM_RETAINED (A-19-5).
+pub mod r19_reclaim_b1;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

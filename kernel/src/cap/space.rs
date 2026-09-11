@@ -4,7 +4,7 @@
 //!
 //! Uses static pre-allocated arrays to achieve zero-dynamic-allocation.
 
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 use spin::Mutex;
 
@@ -319,6 +319,68 @@ const REGISTRY_SLOTS_TOTAL: usize = MAX_REGISTRY_CNODES
 /// Bounded so the destroy path's worst case stays O(budget); the whole
 /// registry is covered every `REGISTRY_SLOTS_TOTAL / budget` invocations.
 const ORPHAN_SWEEP_BUDGET: usize = 256;
+
+/// R-19-3 §3.5: the deferred-quiesce queue. Bounded by construction — at
+/// most one entry per `DmaDomain` — and deduped by `ObjectHandle`
+/// (§3.11/7: a stale entry whose generation no longer matches is dropped
+/// on drain). Only `DomainNotEligible` pins enqueue; other retained
+/// reasons (e.g. `VcpuInFlight`) stay retained-only and are retried by
+/// the orphan sweep — the queue is quiesce-shaped, not a generic retry.
+static PENDING_RECLAIM: Mutex<heapless::Vec<(ObjectHandle, PinReason), MAX_DMA_DOMAINS>> =
+    Mutex::new(heapless::Vec::new());
+
+/// R-19-3 §3.11/5: drain re-entrance guard — checked, never blocked on.
+/// The drain itself re-enters `CAP_SPACE` per entry to free, so a drain
+/// must never run from inside a reclaim pass (or an IRQ handler).
+static DRAINING: AtomicBool = AtomicBool::new(false);
+
+/// R-19-3 §3.5: queue a retained domain for the deferred kernel quiesce.
+/// One slot per domain — an already-queued handle is not re-queued.
+/// Overflow is impossible (queue capacity == table capacity).
+pub(crate) fn enqueue_pending_reclaim(handle: ObjectHandle, reason: PinReason) {
+    let mut queue = PENDING_RECLAIM.lock();
+    if queue.iter().any(|(h, _)| *h == handle) {
+        return;
+    }
+    let _ = queue.push((handle, reason));
+}
+
+/// R-19-3 §3.5: opportunistic drain (ruling 5, option 3). Runs at the top
+/// of `SYS_CNODE_REVOKE` / `SYS_PROCESS_EXIT`, BEFORE either takes
+/// `CAP_SPACE` — never from a reclaim pass and never from an interrupt
+/// handler (§3.11/5). Per entry: pop → §3.2 quiesce sequence (the
+/// software-model lifecycle transition; hardware re-point/flush/poll stay
+/// `iommu-program`-gated) → re-enter `CAP_SPACE` to free. A quiesce
+/// failure leaves `Quarantined` with `containment_confirmed = false`,
+/// which the existing A-16-5 gate already treats as a bounded leak.
+pub(crate) fn drain_pending_reclaim() -> usize {
+    if DRAINING.swap(true, Ordering::Acquire) {
+        return 0;
+    }
+    let mut freed = 0usize;
+    loop {
+        let next = PENDING_RECLAIM.lock().pop();
+        let Some((handle, _reason)) = next else {
+            break;
+        };
+        let eligible = {
+            let mut space = CAP_SPACE.lock();
+            space.drain_quiesce_entry(handle)
+        };
+        if !eligible {
+            continue;
+        }
+        let done = {
+            let mut space = CAP_SPACE.lock();
+            space.free_drained_entry(handle)
+        };
+        if done {
+            freed += 1;
+        }
+    }
+    DRAINING.store(false, Ordering::Release);
+    freed
+}
 
 impl CapabilitySpace {
     pub const fn new() -> Self {
@@ -1717,7 +1779,17 @@ impl CapabilitySpace {
     ) -> Result<(), DmaDomainError> {
         let domain_cap =
             self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
-        let domain_id = domain_cap.object_ref;
+        self.kernel_quiesce_dma_domain(domain_cap.object_ref)
+    }
+
+    /// R-19-3 §3.5: kernel-initiated quiesce on a drained domain — the same
+    /// §3.2 sequence the cap path runs, minus the cap lookup (the drain's
+    /// entries have no surviving cap by construction). In the software
+    /// model the sequence resolves on the lifecycle side: no
+    /// `iommu-program` backend ⇒ an attached device is unprovable and the
+    /// transition fails closed to `Quarantined` with
+    /// `containment_confirmed = false`.
+    fn kernel_quiesce_dma_domain(&mut self, domain_id: u64) -> Result<(), DmaDomainError> {
         let domain = self
             .dma_domain_object_mut(domain_id)
             .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
@@ -1751,6 +1823,83 @@ impl CapabilitySpace {
         domain.lifecycle = crate::dma_domain::DmaDomainLifecycle::Quiesced;
         domain.containment_confirmed = true;
         Ok(())
+    }
+
+    /// R-19-3 §3.5 drain step 1 on a held space: drop a stale entry
+    /// (§3.11/7 — slot freed or generation recycled), run the software
+    /// quiesce on a live non-eligible domain. Returns true iff the object
+    /// is teardown-eligible after the sequence.
+    fn drain_quiesce_entry(&mut self, handle: ObjectHandle) -> bool {
+        let Some(slot) = Self::slot(&self.dma_domains, handle.id) else {
+            return false;
+        };
+        if slot.object.is_none() || slot.generation != handle.generation {
+            return false;
+        }
+        if self.reclaim_pins(CapType::DmaDomain, handle.id).is_none() {
+            return true;
+        }
+        let _ = self.kernel_quiesce_dma_domain(handle.id);
+        self.reclaim_pins(CapType::DmaDomain, handle.id).is_none()
+    }
+
+    /// R-19-3 §3.5 drain step 2 on a held space: re-verify the generation
+    /// and zero references under this hold, then free. A-16-5 stays
+    /// enforced inside `free_dma_domain` (a domain quarantined mid-drain
+    /// is kept as a bounded leak).
+    fn free_drained_entry(&mut self, handle: ObjectHandle) -> bool {
+        let Some(slot) = Self::slot(&self.dma_domains, handle.id) else {
+            return false;
+        };
+        if slot.object.is_none() || slot.generation != handle.generation {
+            return false;
+        }
+        if self.object_referenced(CapType::DmaDomain, handle.id)
+            || self.reclaim_pins(CapType::DmaDomain, handle.id).is_some()
+        {
+            return false;
+        }
+        let mut report = DestroyCspaceReport::empty();
+        self.free_dma_domain(handle.id, &mut report)
+    }
+
+    /// R-19-3 §3.5 drain body over an already-held space — the host
+    /// harness's mirror of `drain_pending_reclaim` (the kernel wrapper
+    /// takes and releases `CAP_SPACE` per entry; here the space is
+    /// exclusive so the rhythm degenerates safely). `DRAINING` guards
+    /// re-entrance identically.
+    #[cfg(test)]
+    pub(crate) fn drain_pending_reclaim_for(&mut self) -> usize {
+        if DRAINING.swap(true, Ordering::Acquire) {
+            return 0;
+        }
+        let mut freed = 0usize;
+        while let Some((handle, _reason)) = PENDING_RECLAIM.lock().pop() {
+            if self.drain_quiesce_entry(handle) && self.free_drained_entry(handle) {
+                freed += 1;
+            }
+        }
+        DRAINING.store(false, Ordering::Release);
+        freed
+    }
+
+    /// R-19-3 §3.5 test seam: queue depth for the dedup/capacity tests.
+    #[cfg(test)]
+    pub(crate) fn pending_reclaim_len() -> usize {
+        PENDING_RECLAIM.lock().len()
+    }
+
+    /// R-19-3 §3.11/5 test seam: hold the drain guard to prove idempotence.
+    #[cfg(test)]
+    pub(crate) fn test_force_draining(v: bool) {
+        DRAINING.store(v, Ordering::Release);
+    }
+
+    /// R-19-3 test seam: the queue is kernel-global — tests flush it
+    /// directly in setup so no sibling test's leftovers leak across.
+    #[cfg(test)]
+    pub(crate) fn test_clear_pending_reclaim() {
+        PENDING_RECLAIM.lock().clear();
     }
 
     /// R0.6 §4.5: process a DMA fault against a `DmaDomain`.  This is the
@@ -2585,11 +2734,15 @@ impl CapabilitySpace {
         ranges
     }
 
+    /// Returns `(removed_ioport, retained)`: the IoPort flag drives the
+    /// syscall's range recompute; `retained` is Phase B's kept-object count
+    /// feeding A-19-5 (`SYS_ERR_RECLAIM_RETAINED`) — success-with-
+    /// information, the authority is gone either way.
     pub(crate) fn revoke_cap_in_slot(
         &mut self,
         root_cnode_id: u64,
         target_cptr: u64,
-    ) -> Result<bool, &'static str> {
+    ) -> Result<(bool, usize), &'static str> {
         let target_slot = usize::try_from(target_cptr).map_err(|_| "invalid target cptr")?;
         let (cdt_node, cdt_gen) = {
             let Some(root_cnode) = self.cnode(root_cnode_id) else {
@@ -2670,15 +2823,18 @@ impl CapabilitySpace {
         // CDT → latch). Phase A (authority removal) is done and
         // unconditional; Phase B (reclamation) is best-effort — an object
         // that is not teardown-eligible is retained, not an error.
+        let mut retained = 0usize;
         if !candidates.is_empty() {
             let tree: heapless::Vec<u64, 64> = heapless::Vec::new();
-            let _report = self.reclaim_pass(ReclaimScope {
+            if let Ok(report) = self.reclaim_pass(ReclaimScope {
                 candidates: &candidates,
                 tree: &tree,
-            });
+            }) {
+                retained = report.retained;
+            }
         }
 
-        Ok(removed_ioport)
+        Ok((removed_ioport, retained))
     }
 
     /// Atomically derive and deposit up to three IPC capabilities.
@@ -3353,7 +3509,10 @@ pub fn move_cap_between_slots(
         .move_cap_between_slots(root_cnode_id, source_cptr, dest_cnode_cptr, dest_slot)
 }
 
-pub fn revoke_cap_in_slot(root_cnode_id: u64, target_cptr: u64) -> Result<bool, &'static str> {
+pub fn revoke_cap_in_slot(
+    root_cnode_id: u64,
+    target_cptr: u64,
+) -> Result<(bool, usize), &'static str> {
     CAP_SPACE
         .lock()
         .revoke_cap_in_slot(root_cnode_id, target_cptr)
@@ -3795,13 +3954,22 @@ impl CapabilitySpace {
                 // §3.7: candidates that bypassed the fail-closed preflights
                 // must pass the pin enumeration before any free. A pin
                 // retains the object (best-effort), never fails the pass.
-                if pin_check && space.reclaim_pins(cap_type, obj_id).is_some() {
+                if pin_check && let Some(pin) = space.reclaim_pins(cap_type, obj_id) {
                     // A retained vCPU must not keep the dying latch the
                     // park gate set — it stays alive and runnable.
                     if cap_type == CapType::Vcpu {
                         if let Some(vcpu) = space.vcpu_object_mut(obj_id) {
                             vcpu.latch.lock().dying = false;
                         }
+                    }
+                    // §3.5: a domain that fails A-16-5 eligibility is queued
+                    // for the deferred kernel quiesce — the drain runs the
+                    // §3.2 sequence outside this pass. `VcpuInFlight` and
+                    // other pins stay retained-only: they are retried by the
+                    // orphan sweep, not the quiesce queue (different nature —
+                    // the queue exists for the drain's quiesce work).
+                    if pin == PinReason::DomainNotEligible {
+                        enqueue_pending_reclaim(handle, pin);
                     }
                     report.retained += 1;
                     continue;
@@ -4174,16 +4342,25 @@ impl CapabilitySpace {
     }
 
     /// R-19-3 §3.7: map a flat cursor position to the occupied registry
-    /// slot it names. Frame and IoMem share the `frames` table — the
-    /// slot is classified by whether its object sits in usable RAM, the
-    /// same rule `retype_into_slot` applies.
-    fn occupied_slot_at(&self, flat: usize) -> Option<(CapType, u64)> {
+    /// slot it names, with the slot's live generation. Frame and IoMem
+    /// share the `frames` table — the slot is classified by whether its
+    /// object sits in usable RAM, the same rule `retype_into_slot` applies.
+    fn occupied_slot_at(&self, flat: usize) -> Option<(CapType, ObjectHandle)> {
         let mut off = flat;
         macro_rules! probe {
             ($table:ident, $ty:expr) => {{
                 if off < self.$table.len() {
                     let slot = &self.$table[off];
-                    return slot.object.as_ref().map(|_| ($ty, (off + 1) as u64));
+                    if slot.object.is_some() {
+                        return Some((
+                            $ty,
+                            ObjectHandle {
+                                id: (off + 1) as u64,
+                                generation: slot.generation,
+                            },
+                        ));
+                    }
+                    return None;
                 }
                 off -= self.$table.len();
             }};
@@ -4208,7 +4385,13 @@ impl CapabilitySpace {
             } else {
                 CapType::IoMem
             };
-            return Some((ty, (off + 1) as u64));
+            return Some((
+                ty,
+                ObjectHandle {
+                    id: (off + 1) as u64,
+                    generation: slot.generation,
+                },
+            ));
         }
         None
     }
@@ -4239,18 +4422,23 @@ impl CapabilitySpace {
             } else {
                 pos + 1
             };
-            let Some((cap_type, obj_id)) = self.occupied_slot_at(at) else {
+            let Some((cap_type, handle)) = self.occupied_slot_at(at) else {
                 continue;
             };
             report.scanned += 1;
-            if self.object_referenced(cap_type, obj_id) {
+            if self.object_referenced(cap_type, handle.id) {
                 continue;
             }
-            if self.reclaim_pins(cap_type, obj_id).is_some() {
+            if let Some(pin) = self.reclaim_pins(cap_type, handle.id) {
+                // §3.5: a pinned domain that needs kernel quiesce joins the
+                // deferred queue — the sweep and the pass feed it alike.
+                if pin == PinReason::DomainNotEligible {
+                    enqueue_pending_reclaim(handle, pin);
+                }
                 report.pinned += 1;
                 continue;
             }
-            if self.free_orphan(cap_type, obj_id, &mut inner) {
+            if self.free_orphan(cap_type, handle.id, &mut inner) {
                 report.freed += 1;
             }
         }

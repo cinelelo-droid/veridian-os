@@ -1048,6 +1048,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // post-switch reaper. On success this NEVER returns to ring 3:
             // block_current switches away inside this call and an Inactive
             // thread is never scheduled again.
+            // R-19-3 §3.5/ruling 5: opportunistic drain of retained domains
+            // BEFORE this arm takes CAP_SPACE. Never from an IRQ handler.
+            crate::cap::space::drain_pending_reclaim();
             let Some(self_idx) = scheduler::current_thread_idx() else {
                 return u64::MAX;
             };
@@ -1817,6 +1820,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
         }
         SYS_CNODE_REVOKE => {
+            // R-19-3 §3.5/ruling 5: opportunistic drain of retained domains
+            // BEFORE this arm takes CAP_SPACE. Never from an IRQ handler.
+            crate::cap::space::drain_pending_reclaim();
             // RDI = target cap CPtr (root CNode slot)
             let root = match current_cspace_root() {
                 Ok(cap) => cap,
@@ -1827,11 +1833,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             match crate::cap::space::revoke_cap_in_slot(root.object_ref, frame.rdi) {
-                Ok(removed_ioport) => {
+                Ok((removed_ioport, retained)) => {
                     if removed_ioport {
                         recompute_ioport_ranges();
                     }
-                    0
+                    // A-19-5: success-with-information — Phase A removed the
+                    // authority either way; report a retained Phase B object.
+                    if retained > 0 {
+                        SYS_ERR_RECLAIM_RETAINED
+                    } else {
+                        0
+                    }
                 }
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_CNODE_REVOKE: {}", err);

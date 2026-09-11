@@ -241,6 +241,13 @@ pub const SYS_ERR_DMA_UNSUPPORTED: u64 = u64::MAX - 6;
 pub const SYS_ERR_DMA_DENIED: u64 = u64::MAX - 7;
 pub const SYS_ERR_DMA_INVALID: u64 = u64::MAX - 8;
 
+// ── R-19-3/A-19-5 (Phase 19.9) ─────────────────────────────────────────
+/// `SYS_CNODE_REVOKE` success-with-information: Phase A removed the
+/// authority unconditionally; Phase B retained at least one object for
+/// the deferred drain (e.g. a non-`Quiesced` `DmaDomain`). The caller can
+/// distinguish "authority gone, resources pending" from a clean `0`.
+pub const SYS_ERR_RECLAIM_RETAINED: u64 = u64::MAX - 9;
+
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 pub const GMAP_PERM_READ: u64 = 1 << 0;
 pub const GMAP_PERM_WRITE: u64 = 1 << 1;
