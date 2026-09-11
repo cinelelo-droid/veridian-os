@@ -1,0 +1,308 @@
+//! FASE 19.16b / NEW-2 (§19.C2) — `destroy_vspace` must never PMM-free a
+//! cap-owned leaf, and `delete_thread` must not re-free a provisioned
+//! stack whose VSpace already died.
+//!
+//! Production `destroy_vspace` (real page-table derefs) is not compiled
+//! on host — the harness's `mm::vmm` model mirrors the leaf rule
+//! verbatim (`cap_owns_phys` is REAL production code, compiled here).
+//! Software-model evidence only — no hardware claim.
+
+#[cfg(test)]
+mod tests {
+    use crate::cap::capability::{CapRights, CapType, Capability, ObjectHandle};
+    use crate::cap::cdt::CDT;
+    use crate::cap::space::CapabilitySpace;
+    use crate::cap::untyped::UntypedMemory;
+    use crate::mm::address::{PhysAddr, VirtAddr};
+    use crate::mm::pmm::PMM;
+    use crate::mm::vmm::{self, PageTableManager};
+    use crate::sched::scheduler;
+
+    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn setup_usable_ram() {
+        unsafe {
+            crate::BOOT_INFO = None;
+        }
+        let info = Box::new(crate::BootInfo {
+            memory_map: crate::MemoryMap::empty(),
+            framebuffer: None,
+        });
+        let info: &'static mut crate::BootInfo = Box::leak(info);
+        info.memory_map.add_region(crate::MemoryRegion {
+            start: 0xA0_0000,
+            size: 0x20_0000,
+            kind: crate::boot_info::MemoryRegionKind::Usable,
+        });
+        unsafe {
+            crate::BOOT_INFO = Some(info);
+        }
+    }
+
+    /// Root CNode (radix 6) with its self-cap at slot 0.
+    fn fresh_space() -> (Box<CapabilitySpace>, u64) {
+        setup_usable_ram();
+        CDT.lock().init(2048);
+        PMM.lock().reset();
+        scheduler::reset_pending_exits();
+        CapabilitySpace::test_force_draining(false);
+        CapabilitySpace::test_clear_pending_reclaim();
+        CapabilitySpace::test_set_orphan_work_pending(false);
+        vmm::reset_vspaces();
+        const EMPTY: CapabilitySpace = CapabilitySpace::new();
+        let mut space = Box::new(EMPTY);
+        let root = space.test_create_cnode(6).expect("root CNode");
+        space
+            .test_insert_cap(
+                root,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, root),
+            )
+            .expect("root self cap");
+        (space, root)
+    }
+
+    /// NEW-2 primary: a delegated Frame mapped into a VSpace that dies
+    /// while the Frame still lives (surviving foreign cap) must NOT be
+    /// PMM-freed by `destroy_vspace` — the cap owner manages the page.
+    /// Mutation criterion: remove the `cap_owns_phys` leaf check — F's
+    /// phys appears in the free log and the parent's later range free
+    /// double-frees it.
+    #[test]
+    fn delegated_frame_mapped_into_a_dying_vspace_is_not_pmm_freed() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        // U: PMM-owned untyped at 0xA0_0000; F: a Frame carved from it.
+        let ut = UntypedMemory::new_owned(PhysAddr::new(0xA0_0000), 20, 5);
+        let ut_handle = space.alloc_untyped(ut).expect("alloc untyped");
+        space
+            .test_insert_cap(
+                root,
+                1,
+                Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle),
+            )
+            .expect("untyped cap");
+        let frame_cap = space
+            .retype_into_slot(
+                root,
+                ut_handle.id,
+                CapRights::ALL,
+                2,
+                CapType::Frame,
+                12,
+                1,
+            )
+            .expect("retype frame");
+        let frame_id = frame_cap.object_ref;
+        let frame_phys = space
+            .frame_object(frame_id)
+            .expect("frame object")
+            .phys_base();
+        assert_eq!(frame_phys, PhysAddr::new(0xA0_0000));
+
+        // A second CSpace keeps an independent cap to F (survives the
+        // mapper's death — `test_insert_cap` gives it its own edge).
+        let root2 = space.test_create_cnode(6).expect("second root");
+        space
+            .test_insert_cap(
+                root2,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, root2),
+            )
+            .expect("root2 self cap");
+        space
+            .test_insert_cap(
+                root2,
+                1,
+                Capability::for_object(
+                    CapType::Frame,
+                    CapRights::ALL,
+                    ObjectHandle {
+                        id: frame_id,
+                        generation: frame_cap.object_gen,
+                    },
+                ),
+            )
+            .expect("independent frame cap in root2");
+
+        // The mapper's VSpace V: registered, with F mapped at `va`.
+        let vspace = PhysAddr::new(0x0300_0000);
+        let va = VirtAddr::new(0x0000_0040_0000);
+        vmm::register_vspace(vspace, root);
+        let mut pt = PageTableManager::new_for_process(vspace);
+        pt.map_page(va, frame_phys);
+
+        // The mapper exits: its frame cap dies, F survives via root2.
+        space
+            .revoke_cap_in_slot(root, 2)
+            .expect("revoke the mapper's frame cap");
+        assert!(
+            space.frame_object(frame_id).is_some(),
+            "F survives — referenced by root2's cap"
+        );
+
+        // Destroy the dying VSpace — cap-owned leaves are never freed.
+        let _ = PMM.lock().take_free_log();
+        vmm::destroy_vspace(vspace, &space);
+        let log = PMM.lock().take_free_log();
+        assert!(
+            !log.iter().any(|(addr, _, _)| *addr == frame_phys),
+            "NEW-2: a cap-owned leaf must never reach the PMM — got {log:?}"
+        );
+        assert!(
+            !vmm::vspace_is_registered(vspace),
+            "the vspace record is released"
+        );
+
+        // The surviving owner revokes: F frees once (recorded unmap is a
+        // dead-vspace drop, no PMM), then U's whole range frees once —
+        // no order-0 alias of frame_phys anywhere.
+        space
+            .revoke_cap_in_slot(root2, 1)
+            .expect("revoke the surviving frame cap");
+        assert!(space.frame_object(frame_id).is_none(), "F freed");
+        space.destroy_cspace(root).expect("destroy root");
+        let log = PMM.lock().take_free_log();
+        let ut_base = PhysAddr::new(0xA0_0000);
+        assert_eq!(
+            log.iter()
+                .filter(|(addr, _, _)| *addr == ut_base)
+                .count(),
+            1,
+            "U's range returns exactly once — {log:?}"
+        );
+        assert!(
+            !log.iter()
+                .any(|(addr, order, _)| *addr == frame_phys && *order == 0),
+            "frame_phys was never order-0 freed — {log:?}"
+        );
+    }
+
+    /// NEW-2 secondary (same root): a provisioned user stack is a present
+    /// leaf — `destroy_vspace` frees it once, and `delete_thread` must
+    /// NOT walk freed tables or free the page again.
+    /// Mutation criterion: remove the vspace-dead skip in delete_thread
+    /// → the stack phys appears twice in the free log.
+    #[test]
+    fn provisioned_stack_freed_exactly_once() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (space, _root) = fresh_space();
+
+        let vspace = PhysAddr::new(0x0301_0000);
+        let stack_phys = PhysAddr::new(0x0088_8000);
+        let stack_va = 0x0000_7F00_0000u64;
+        vmm::register_vspace(vspace, 0);
+        let mut pt = PageTableManager::new_for_process(vspace);
+        pt.map_page(VirtAddr::new(stack_va), stack_phys);
+
+        // A thread with a provisioned stack in that VSpace.
+        *scheduler::THREADS[5].lock() = Some(scheduler::ThreadEntry {
+            tcb: {
+                let mut t = scheduler::TestTcb::new();
+                t.state = crate::sched::tcb::ThreadState::Inactive;
+                t.vspace_root = vspace;
+                t.provisioned_user_stack = Some(stack_phys);
+                t.provisioned_user_stack_va = stack_va;
+                t
+            },
+        });
+
+        // Reaper order: destroy_vspace frees every non-cap leaf (the
+        // stack included), then delete_thread runs — and must skip.
+        let _ = PMM.lock().take_free_log();
+        vmm::destroy_vspace(vspace, &space);
+        scheduler::delete_thread(5).expect("delete_thread");
+        let stack_frees = PMM
+            .lock()
+            .take_free_log()
+            .iter()
+            .filter(|(addr, _, _)| *addr == stack_phys)
+            .count();
+        assert_eq!(stack_frees, 1, "the stack page frees exactly once");
+
+        // Complement — lone-thread kill with a LIVE vspace: delete_thread
+        // unmaps and frees the stack itself, exactly once.
+        let vspace2 = PhysAddr::new(0x0302_0000);
+        let stack2_phys = PhysAddr::new(0x0089_0000);
+        let stack2_va = 0x0000_7F10_0000u64;
+        vmm::register_vspace(vspace2, 0);
+        PageTableManager::new_for_process(vspace2)
+            .map_page(VirtAddr::new(stack2_va), stack2_phys);
+        *scheduler::THREADS[6].lock() = Some(scheduler::ThreadEntry {
+            tcb: {
+                let mut t = scheduler::TestTcb::new();
+                t.state = crate::sched::tcb::ThreadState::Inactive;
+                t.vspace_root = vspace2;
+                t.provisioned_user_stack = Some(stack2_phys);
+                t.provisioned_user_stack_va = stack2_va;
+                t
+            },
+        });
+        let _ = PMM.lock().take_free_log();
+        scheduler::delete_thread(6).expect("lone-thread delete");
+        let log = PMM.lock().take_free_log();
+        assert_eq!(
+            log.iter()
+                .filter(|(addr, _, _)| *addr == stack2_phys)
+                .count(),
+            1,
+            "live-vspace path frees the stack once — {log:?}"
+        );
+        assert!(
+            PageTableManager::new_for_process(vspace2)
+                .translate(VirtAddr::new(stack2_va))
+                .is_none(),
+            "the live-vspace path unmaps the stack VA"
+        );
+    }
+
+    /// NEW-2 source gate: the production `destroy_vspace` calls
+    /// `cap_owns_phys` before the leaf free and never holds PMM across
+    /// the walk; the production `delete_thread` consults
+    /// `vspace_is_registered` before the stack unmap/free. The host
+    /// model mirrors those bodies verbatim — this gate pins the real
+    /// wiring so the mirror cannot silently drift.
+    /// Mutation criterion: drop the production check/skip → the source
+    /// assertions fail even though the model tests still pass.
+    #[test]
+    fn new2_production_wiring_is_pinned_by_source() {
+        let vmm_src = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/mm/vmm.rs"
+        ))
+        .expect("read mm/vmm.rs");
+        let dv = vmm_src.find("pub fn destroy_vspace").expect("destroy_vspace");
+        let window = &vmm_src[dv..(dv + 9000).min(vmm_src.len())];
+        let check = window.find("cap_owns_phys").expect("cap-owned leaf check");
+        let leaf_free = window
+            .find("pmm.lock().free(leaf_phys")
+            .expect("leaf free");
+        assert!(
+            check < leaf_free,
+            "the cap-owns check precedes the leaf free in destroy_vspace"
+        );
+        assert!(
+            !window.contains("let mut pmm = PMM.lock();"),
+            "PMM must not be held across the walk (CAP_SPACE → PMM order)"
+        );
+
+        let sched_src = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/sched/scheduler.rs"
+        ))
+        .expect("read sched/scheduler.rs");
+        let dt = sched_src.find("pub fn delete_thread").expect("delete_thread");
+        let window = &sched_src[dt..(dt + 9000).min(sched_src.len())];
+        let dead_check = window
+            .find("vspace_is_registered")
+            .expect("dead-vspace check");
+        let stack_free = window
+            .find("PMM.lock().free(stack_phys")
+            .expect("stack free");
+        assert!(
+            dead_check < stack_free,
+            "delete_thread checks vspace liveness before freeing the stack"
+        );
+    }
+}

@@ -1,0 +1,63 @@
+FASE 19.16b — NEW-2: `destroy_vspace` PMM-freed cap-owned leaves at
+order 0; provisioned stack double-freed across destroy_vspace +
+delete_thread (high, pre-existing A3 path).
+
+ROOT CAUSE
+==========
+`mm/vmm.rs::destroy_vspace` walked the user half and `pmm.free(leaf,0)`'d
+every present leaf with no capability consultation — a delegated Frame
+still owned by a surviving cap had its page freed while the parent's
+untyped range still held it → double-free on the parent's later return.
+Same root: the auto-provisioned stack leaf was freed by destroy_vspace
+and again by `delete_thread`'s unmap+free over already-dead tables.
+
+FIX
+===
+- `cap::space`: new `cap_owns_phys(&self, phys)` — bounded registry
+  scan: live FrameObject at that base OR phys inside a live untyped's
+  range — plus the CAP_SPACE-locking free-fn wrapper. No wider
+  structure needed (STOP rule not triggered).
+- `mm/vmm.rs::destroy_vspace`: per present leaf, `cap_owns_phys` → skip
+  (mapping dies with the tables; cap owner manages the page). Telemetry
+  skip unchanged. The PMM guard is no longer held across the walk —
+  per-call `PMM.lock().free(...)` — because `cap_owns_phys` takes
+  CAP_SPACE and CAP_SPACE → PMM is the only legal order.
+- `mm/vmm.rs::vspace_is_registered(root)` — live-registry liveness.
+- `sched/scheduler.rs::delete_thread`: if the thread's VSpace record is
+  gone (destroy_vspace already reclaimed tables AND leaves), skip both
+  the stack unmap (freed tables = UAF) and the stack free (double-free).
+  Lone-thread kill on a live VSpace keeps unmap+free.
+
+HOST MIRRORS (lib.rs)
+=====================
+- model `vmm::destroy_vspace(root, &space)` — same leaf rule verbatim,
+  calling the REAL `CapabilitySpace::cap_owns_phys` (space injected —
+  tests use local spaces, production uses the global).
+- model `vspace_is_registered`; `TestTcb` gained
+  provisioned_user_stack{_va}; model `delete_thread` mirrors the
+  dead-vspace skip and the live-vspace unmap+free.
+
+TESTS (mutation criteria in docstrings)
+=======================================
+- `delegated_frame_mapped_into_a_dying_vspace_is_not_pmm_freed`: F
+  carved from PMM-owned U, independent cap in a second cspace, mapped
+  into a registered vspace; revoke the mapper's cap (F survives) →
+  model destroy_vspace → free log has NO F-phys entry; later revoke
+  frees F once and U's range exactly once.
+- `provisioned_stack_freed_exactly_once`: destroy_vspace then
+  delete_thread → exactly one free of stack_phys; complement — live
+  vspace lone-kill unmaps + frees once.
+- `new2_production_wiring_is_pinned_by_source`: source gate — production
+  destroy_vspace calls cap_owns_phys before the leaf free and never
+  holds PMM across the walk; production delete_thread consults
+  vspace_is_registered before the stack free. Pins the mirror to the
+  real wiring.
+
+HOST GAP (honest): the real destroy_vspace's raw table walk and the real
+delete_thread body are not host-compiled; the model mirrors + source
+gate stand in — the same shape as the §3.10 dispatch gap.
+
+VERIFICATION
+============
+r19_*: 88/88 pass (85 + 3 new). cargo check -p veridian-kernel clean.
+Evidence class: host model + production source gate — no hardware claim.

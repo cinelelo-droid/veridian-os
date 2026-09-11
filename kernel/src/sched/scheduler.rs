@@ -3078,29 +3078,45 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         }
 
         if let Some((vspace_root, stack_phys, stack_va)) = provisioned_stack {
-            if vspace_root != PhysAddr::ZERO && stack_va != 0 {
-                let mut vmm = PageTableManager::new_for_process(vspace_root);
-                match vmm.unmap_page(VirtAddr::new(stack_va)) {
-                    Ok(_) => {}
-                    Err(crate::mm::vmm::UnmapError::NotMapped) => {
-                        crate::serial_println!(
-                            "[SCHED] delete_thread: stack VA {:#x} was not mapped",
-                            stack_va
-                        );
-                    }
-                    Err(err) => {
-                        // PTE removed but the shootdown is unproven on some
-                        // CPU: the R0.1D contract forbids reclaiming the
-                        // frame. Leak it rather than risk reuse.
-                        crate::serial_println!(
-                            "[SCHED] delete_thread: stack shootdown failed ({:?}); stack frame NOT reclaimed",
-                            err
-                        );
-                        return Ok(());
+            // NEW-2: if the thread's VSpace is already dead
+            // (`destroy_vspace` ran first — the process-teardown order is
+            // vspace then threads), the stack leaf and its page tables
+            // were reclaimed there once. Re-walking them is a UAF and a
+            // second free of stack_phys is a double-free — skip both.
+            // A live VSpace (lone-thread kill) keeps the old path.
+            let vspace_dead =
+                vspace_root != PhysAddr::ZERO && !crate::mm::vmm::vspace_is_registered(vspace_root);
+            if vspace_dead {
+                crate::serial_println!(
+                    "[SCHED] delete_thread: vspace {:#x} already destroyed — provisioned stack {:#x} was reclaimed with the tables",
+                    vspace_root.as_u64(),
+                    stack_phys.as_u64()
+                );
+            } else {
+                if vspace_root != PhysAddr::ZERO && stack_va != 0 {
+                    let mut vmm = PageTableManager::new_for_process(vspace_root);
+                    match vmm.unmap_page(VirtAddr::new(stack_va)) {
+                        Ok(_) => {}
+                        Err(crate::mm::vmm::UnmapError::NotMapped) => {
+                            crate::serial_println!(
+                                "[SCHED] delete_thread: stack VA {:#x} was not mapped",
+                                stack_va
+                            );
+                        }
+                        Err(err) => {
+                            // PTE removed but the shootdown is unproven on some
+                            // CPU: the R0.1D contract forbids reclaiming the
+                            // frame. Leak it rather than risk reuse.
+                            crate::serial_println!(
+                                "[SCHED] delete_thread: stack shootdown failed ({:?}); stack frame NOT reclaimed",
+                                err
+                            );
+                            return Ok(());
+                        }
                     }
                 }
+                let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
             }
-            let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
         }
 
         return Ok(());

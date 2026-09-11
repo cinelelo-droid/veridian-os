@@ -294,6 +294,53 @@ pub mod mm {
             }
         }
 
+        /// NEW-2 mirror: is `root` still a live (registered) VSpace?
+        /// Same semantics as `crate::mm::vmm::vspace_is_registered`.
+        pub fn vspace_is_registered(root: PhysAddr) -> bool {
+            CREATED_VSPACES
+                .lock()
+                .iter()
+                .flatten()
+                .any(|entry| entry.root == root)
+        }
+
+        /// NEW-2 mirror of the production `destroy_vspace` leaf rule:
+        /// every present leaf naming this root is either cap-owned —
+        /// `cap_owns_phys`, skipped so the cap owner manages the page —
+        /// or freed to the model PMM at order 0. Production consults the
+        /// global `CAP_SPACE`; host tests inject their own space — the
+        /// scan itself is the real `CapabilitySpace::cap_owns_phys`.
+        /// The registry record is released last, exactly like the real
+        /// walk's CREATED_VSPACES teardown.
+        pub fn destroy_vspace(root: PhysAddr, space: &crate::cap::space::CapabilitySpace) {
+            let leaves: Vec<u64> = {
+                let table = TRANSLATIONS.lock();
+                table
+                    .iter()
+                    .filter(|((r, _), _)| *r == root.as_u64())
+                    .map(|((_, va), _)| *va)
+                    .collect()
+            };
+            for va in leaves {
+                let phys = PageTableManager::new_for_process(root)
+                    .unmap_page(VirtAddr::new(va))
+                    .expect("model leaf present");
+                if space.cap_owns_phys(phys) {
+                    // Cap-owned leaf: dies with the tables — no free.
+                    continue;
+                }
+                let _ = crate::mm::pmm::PMM.lock().free(phys, 0);
+            }
+            let mut registry = CREATED_VSPACES.lock();
+            for slot in registry.iter_mut() {
+                if let Some(entry) = slot {
+                    if entry.root == root {
+                        *slot = None;
+                    }
+                }
+            }
+        }
+
         /// Register a live VSpace in the model registry.
         pub fn register_vspace(root: PhysAddr, owner_cspace_root: u64) {
             let mut registry = CREATED_VSPACES.lock();
@@ -586,6 +633,9 @@ pub mod sched {
             pub dying: bool,
             pub active_vcpu: core::sync::atomic::AtomicU64,
             pub generation: u64,
+            /// NEW-2 mirror fields: the auto-provisioned user stack.
+            pub provisioned_user_stack: Option<crate::mm::address::PhysAddr>,
+            pub provisioned_user_stack_va: u64,
         }
 
         impl TestTcb {
@@ -601,6 +651,8 @@ pub mod sched {
                     dying: false,
                     active_vcpu: core::sync::atomic::AtomicU64::new(0),
                     generation: 0,
+                    provisioned_user_stack: None,
+                    provisioned_user_stack_va: 0,
                 }
             }
         }
@@ -647,19 +699,40 @@ pub mod sched {
 
         /// §9.4/A3: refuse deletion while the thread is running a vCPU.  On
         /// refusal, undo the transient `dying = true` state.
+        /// NEW-2 mirror: a provisioned stack whose VSpace is already dead
+        /// is skipped — `destroy_vspace` owned every leaf; a live VSpace
+        /// (lone-thread kill) unmaps and frees the stack once.
         pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
-            let mut entry = THREADS
-                .get(thread_idx)
-                .ok_or("invalid thread index")?
-                .lock();
-            let entry = entry.as_mut().ok_or("empty thread slot")?;
-            if entry.tcb.active_vcpu.load(core::sync::atomic::Ordering::Acquire) != 0 {
-                return Err("thread is running a vCPU");
+            let stack = {
+                let mut entry = THREADS
+                    .get(thread_idx)
+                    .ok_or("invalid thread index")?
+                    .lock();
+                let entry = entry.as_mut().ok_or("empty thread slot")?;
+                if entry.tcb.active_vcpu.load(core::sync::atomic::Ordering::Acquire) != 0 {
+                    return Err("thread is running a vCPU");
+                }
+                entry.tcb.dying = true;
+                // In the real kernel there are IPC queue purges and other checks
+                // here.  The host harness simply refuses for active_vcpu.
+                entry.tcb.dying = false;
+                entry
+                    .tcb
+                    .provisioned_user_stack
+                    .map(|phys| (entry.tcb.vspace_root, phys, entry.tcb.provisioned_user_stack_va))
+            };
+            if let Some((vspace_root, stack_phys, stack_va)) = stack {
+                let vspace_dead = vspace_root != crate::mm::address::PhysAddr::ZERO
+                    && !crate::mm::vmm::vspace_is_registered(vspace_root);
+                if !vspace_dead {
+                    if vspace_root != crate::mm::address::PhysAddr::ZERO && stack_va != 0 {
+                        let mut pt =
+                            crate::mm::vmm::PageTableManager::new_for_process(vspace_root);
+                        let _ = pt.unmap_page(crate::mm::address::VirtAddr::new(stack_va));
+                    }
+                    let _ = crate::mm::pmm::PMM.lock().free(stack_phys, 0);
+                }
             }
-            entry.tcb.dying = true;
-            // In the real kernel there are IPC queue purges and other checks
-            // here.  The host harness simply refuses for active_vcpu.
-            entry.tcb.dying = false;
             Ok(())
         }
 
@@ -5869,6 +5942,10 @@ pub mod r19_reclaim_b1;
 // Phase 19.10 / REV-06 + REV-04: generation-authoritative reclaim —
 // stale candidates are no-ops; a live cap gates pin/enqueue/quiesce.
 pub mod r19_reclaim_a3;
+
+// Phase 19.16b / NEW-2: destroy_vspace never frees a cap-owned leaf;
+// delete_thread skips the provisioned stack when its VSpace is dead.
+pub mod r19_vspace_b2;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

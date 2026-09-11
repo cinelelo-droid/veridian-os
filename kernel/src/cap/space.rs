@@ -2014,6 +2014,31 @@ impl CapabilitySpace {
     /// `kernel_quiesce_dma_domain_unlocked`; this wrapper runs it on the
     /// live object under the caller's CAP_SPACE hold (the cap-gated user
     /// path — `dma_domain_quiesce` — holds it legitimately).
+    /// NEW-2 (§19.C2): is `phys` owned by the capability system? A live
+    /// `FrameObject` at that base, or a page inside a live untyped's
+    /// range. Bounded scan over the frame and untyped registries only —
+    /// callers must NOT hold PMM (the only legal order is
+    /// CAP_SPACE → PMM).
+    pub(crate) fn cap_owns_phys(&self, phys: crate::mm::address::PhysAddr) -> bool {
+        for slot in self.frames.iter() {
+            if let Some(frame) = slot.object.as_ref() {
+                if frame.phys_base == phys {
+                    return true;
+                }
+            }
+        }
+        for slot in self.untypeds.iter() {
+            if let Some(untyped) = slot.object.as_ref() {
+                let base = untyped.base.as_u64();
+                let p = phys.as_u64();
+                if p >= base && p < base + untyped.size() {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     /// NEW-1: release the park-gate `dying` latches on every vCPU of a
     /// Vm — used when a Vm candidate survives (referenced or pinned) so
     /// its parked vCPUs stay runnable. The table is copied first so the
@@ -3955,6 +3980,12 @@ pub fn move_cap_between_slots(
         return Err("CSpace root is dead or recycled");
     }
     space.move_cap_between_slots(root.object_ref, source_cptr, dest_cnode_cptr, dest_slot)
+}
+
+/// NEW-2: does the capability system own `phys`? Locks CAP_SPACE — the
+/// caller must NOT hold PMM (CAP_SPACE → PMM is the only legal order).
+pub(crate) fn cap_owns_phys(phys: crate::mm::address::PhysAddr) -> bool {
+    CAP_SPACE.lock().cap_owns_phys(phys)
 }
 
 pub fn revoke_cap_in_slot(

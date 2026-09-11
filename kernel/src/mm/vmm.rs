@@ -929,6 +929,18 @@ pub struct VSpaceRecord {
 
 pub static CREATED_VSPACES: Mutex<[Option<VSpaceRecord>; 128]> = Mutex::new([const { None }; 128]);
 
+/// NEW-2: is `root` still a live (registered) VSpace? `destroy_vspace`
+/// clears the record when it reclaims the tables — a missing record
+/// means every leaf (provisioned stacks included) already died with
+/// them, so later walkers must not touch freed page tables.
+pub fn vspace_is_registered(root: PhysAddr) -> bool {
+    CREATED_VSPACES
+        .lock()
+        .iter()
+        .flatten()
+        .any(|entry| entry.root == root)
+}
+
 pub fn update_vspace_affinity(old_pml4: PhysAddr, new_pml4: PhysAddr, cpu: usize) {
     if let Some(mut registry) = CREATED_VSPACES.try_lock() {
         for entry in registry.iter_mut().flatten() {
@@ -1001,7 +1013,10 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
 
     unsafe {
         let pml4 = &*((root.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
-        let mut pmm = PMM.lock();
+        // NEW-2: PMM is NOT held across the walk — a cap-ownership check
+        // takes CAP_SPACE, and the only legal lock order is
+        // CAP_SPACE → PMM. Each free takes PMM for the call only.
+        let pmm = &PMM;
 
         // User half only: indices 0..256 (the upper half is the shared
         // kernel mapping).
@@ -1052,20 +1067,30 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
                             // with the tables; the frame is never reclaimed.
                             continue;
                         }
-                        let _ = pmm.free(PhysAddr::new(leaf & PTE_ADDR_MASK), 0);
+                        let leaf_phys = PhysAddr::new(leaf & PTE_ADDR_MASK);
+                        // NEW-2 (§19.C2): a leaf whose page the capability
+                        // system owns — a live FrameObject or a page inside
+                        // a live untyped's range — is NEVER freed here.
+                        // The mapping dies with the tables; the owning cap
+                        // manages the page (otherwise the parent's later
+                        // free double-frees the same range).
+                        if crate::cap::space::cap_owns_phys(leaf_phys) {
+                            continue;
+                        }
+                        let _ = pmm.lock().free(leaf_phys, 0);
                         report.leaf_frames += 1;
                     }
-                    let _ = pmm.free(pt_phys, 0);
+                    let _ = pmm.lock().free(pt_phys, 0);
                     report.table_frames += 1;
                 }
-                let _ = pmm.free(pd_phys, 0);
+                let _ = pmm.lock().free(pd_phys, 0);
                 report.table_frames += 1;
             }
-            let _ = pmm.free(pdpt_phys, 0);
+            let _ = pmm.lock().free(pdpt_phys, 0);
             report.table_frames += 1;
         }
         // The PML4 itself.
-        let _ = pmm.free(root, 0);
+        let _ = pmm.lock().free(root, 0);
         report.table_frames += 1;
     }
 
