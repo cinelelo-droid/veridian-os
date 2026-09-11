@@ -321,11 +321,13 @@ const REGISTRY_SLOTS_TOTAL: usize = MAX_REGISTRY_CNODES
 const ORPHAN_SWEEP_BUDGET: usize = 256;
 
 /// R-19-3 §3.5: the deferred-quiesce queue. Bounded by construction — at
-/// most one entry per `DmaDomain` — and deduped by `ObjectHandle`
-/// (§3.11/7: a stale entry whose generation no longer matches is dropped
-/// on drain). Only `DomainNotEligible` pins enqueue; other retained
-/// reasons (e.g. `VcpuInFlight`) stay retained-only and are retried by
-/// the orphan sweep — the queue is quiesce-shaped, not a generic retry.
+/// most one entry per `DmaDomain` — and keyed by registry SLOT ID
+/// (ruling 11 / REV-07): a stale generation at the same slot is replaced
+/// or purged, never a second entry (§3.11/7's stale-entry drop on drain
+/// stays as the second line of defence). Only `DomainNotEligible` pins
+/// enqueue; other retained reasons (e.g. `VcpuInFlight`) stay
+/// retained-only and are retried by the orphan sweep — the queue is
+/// quiesce-shaped, not a generic retry.
 static PENDING_RECLAIM: Mutex<heapless::Vec<(ObjectHandle, PinReason), MAX_DMA_DOMAINS>> =
     Mutex::new(heapless::Vec::new());
 
@@ -334,15 +336,71 @@ static PENDING_RECLAIM: Mutex<heapless::Vec<(ObjectHandle, PinReason), MAX_DMA_D
 /// must never run from inside a reclaim pass (or an IRQ handler).
 static DRAINING: AtomicBool = AtomicBool::new(false);
 
+/// REV-03 / ruling 10-11: generic orphan-work signal. Set whenever
+/// reclaim work is deferred outside the domain quiesce queue: a
+/// candidate/worklist push truncated, a non-domain pin retained an
+/// object, an enqueue was refused, or a sweep/drain retained something.
+/// Cleared only when a drain-side sweep completes a full registry
+/// revolution retaining nothing — until then every ratified drain point
+/// keeps sweeping.
+static ORPHAN_WORK_PENDING: AtomicBool = AtomicBool::new(false);
+
+/// REV-09 test seams (host only): force a `reclaim_pass` internal error
+/// and a free-helper refusal — both must surface as retained work, never
+/// clean success.
+#[cfg(test)]
+static TEST_RECLAIM_PASS_ERR: AtomicBool = AtomicBool::new(false);
+#[cfg(test)]
+static TEST_FREE_HELPER_FAIL: AtomicBool = AtomicBool::new(false);
+
+/// REV-07: the enqueue reports its outcome — a dropped push is never
+/// silent, and slot-keyed occupancy distinguishes "same entry" from
+/// "replaced a stale generation".
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum EnqueueOutcome {
+    /// Fresh entry queued.
+    Queued,
+    /// The exact handle is already queued.
+    AlreadyQueued,
+    /// The slot held an entry for a different generation — replaced in
+    /// place (the old one was stale by construction of the callers, which
+    /// only enqueue generation-verified handles).
+    ReplacedStale,
+    /// Queue capacity refused — `ORPHAN_WORK_PENDING` is set so the
+    /// generic sweep becomes the fallback.
+    CapacityRefused,
+}
+
 /// R-19-3 §3.5: queue a retained domain for the deferred kernel quiesce.
-/// One slot per domain — an already-queued handle is not re-queued.
-/// Overflow is impossible (queue capacity == table capacity).
-pub(crate) fn enqueue_pending_reclaim(handle: ObjectHandle, reason: PinReason) {
+/// Occupancy is keyed by `handle.id` — one entry per registry slot.
+/// A refused push sets `ORPHAN_WORK_PENDING` (REV-03 fallback).
+pub(crate) fn enqueue_pending_reclaim(
+    handle: ObjectHandle,
+    reason: PinReason,
+) -> EnqueueOutcome {
     let mut queue = PENDING_RECLAIM.lock();
-    if queue.iter().any(|(h, _)| *h == handle) {
-        return;
+    if let Some(pos) = queue.iter().position(|(h, _)| h.id == handle.id) {
+        if queue[pos].0 == handle {
+            return EnqueueOutcome::AlreadyQueued;
+        }
+        queue[pos] = (handle, reason);
+        return EnqueueOutcome::ReplacedStale;
     }
-    let _ = queue.push((handle, reason));
+    if queue.push((handle, reason)).is_err() {
+        ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+        return EnqueueOutcome::CapacityRefused;
+    }
+    EnqueueOutcome::Queued
+}
+
+/// REV-07: ownership cleanup — every path that frees a domain purges the
+/// slot's queue entry so a stale handle never outlives the object it
+/// named.
+fn purge_pending_reclaim(slot_id: u64) {
+    let mut queue = PENDING_RECLAIM.lock();
+    if let Some(pos) = queue.iter().position(|(h, _)| h.id == slot_id) {
+        queue.swap_remove(pos);
+    }
 }
 
 /// R-19-3 §3.5: opportunistic drain (ruling 5, option 3). Runs at the top
@@ -376,6 +434,30 @@ pub(crate) fn drain_pending_reclaim() -> usize {
         };
         if done {
             freed += 1;
+        }
+    }
+    // REV-03: generic orphan progress. While deferred non-domain work
+    // exists, run bounded sweeps — a fresh CAP_SPACE hold per iteration —
+    // until the cursor completes a full clean revolution (the flag
+    // clears) or the invocation bound of REGISTRY_SLOTS_TOTAL visited
+    // slots is hit. The sweep re-raises the flag whenever it retains
+    // something, so persistent work survives to the next drain point.
+    let mut visits = 0usize;
+    let mut clean = 0usize;
+    while visits < REGISTRY_SLOTS_TOTAL && ORPHAN_WORK_PENDING.load(Ordering::Acquire) {
+        let sweep = {
+            let mut space = CAP_SPACE.lock();
+            space.orphan_sweep(ORPHAN_SWEEP_BUDGET)
+        };
+        visits += sweep.visited;
+        freed += sweep.freed;
+        if sweep.retained == 0 {
+            clean += sweep.visited;
+            if clean >= REGISTRY_SLOTS_TOTAL {
+                ORPHAN_WORK_PENDING.store(false, Ordering::Release);
+            }
+        } else {
+            clean = 0;
         }
     }
     DRAINING.store(false, Ordering::Release);
@@ -1859,7 +1941,14 @@ impl CapabilitySpace {
             return true;
         }
         let _ = self.kernel_quiesce_dma_domain(handle.id);
-        self.reclaim_pins(CapType::DmaDomain, handle).is_none()
+        if self.reclaim_pins(CapType::DmaDomain, handle).is_none() {
+            return true;
+        }
+        // Still non-eligible after the quiesce attempt — the entry was
+        // popped, so re-queue it rather than silently losing the deferred
+        // work (a refused enqueue falls back to the orphan-work flag).
+        let _ = enqueue_pending_reclaim(handle, PinReason::DomainNotEligible);
+        false
     }
 
     /// R-19-3 §3.5 drain step 2 on a held space: re-verify the generation
@@ -1870,9 +1959,15 @@ impl CapabilitySpace {
         if !self.slot_matches_handle(CapType::DmaDomain, handle) {
             return false;
         }
-        if self.object_referenced(CapType::DmaDomain, handle)
-            || self.reclaim_pins(CapType::DmaDomain, handle).is_some()
-        {
+        if self.object_referenced(CapType::DmaDomain, handle) {
+            // Re-authorized while queued — not orphan work, drop the entry.
+            return false;
+        }
+        if self.reclaim_pins(CapType::DmaDomain, handle).is_some() {
+            // Retained after the quiesce — live deferred work for the
+            // next drain point (the re-queue in `drain_quiesce_entry`
+            // already ran; the flag covers non-domain pin shapes too).
+            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
             return false;
         }
         let mut report = DestroyCspaceReport::empty();
@@ -1890,9 +1985,33 @@ impl CapabilitySpace {
             return 0;
         }
         let mut freed = 0usize;
-        while let Some((handle, _reason)) = PENDING_RECLAIM.lock().pop() {
+        loop {
+            // REV-07: the pop guard must be dropped before the body runs —
+            // `drain_quiesce_entry`/`free_drained_entry` re-enter the queue
+            // (re-enqueue on a failed quiesce, purge on a free).
+            let next = PENDING_RECLAIM.lock().pop();
+            let Some((handle, _reason)) = next else {
+                break;
+            };
             if self.drain_quiesce_entry(handle) && self.free_drained_entry(handle) {
                 freed += 1;
+            }
+        }
+        // REV-03: same generic orphan progress as the kernel wrapper —
+        // bounded sweeps until a full clean revolution or the visit cap.
+        let mut visits = 0usize;
+        let mut clean = 0usize;
+        while visits < REGISTRY_SLOTS_TOTAL && ORPHAN_WORK_PENDING.load(Ordering::Acquire) {
+            let sweep = self.orphan_sweep(ORPHAN_SWEEP_BUDGET);
+            visits += sweep.visited;
+            freed += sweep.freed;
+            if sweep.retained == 0 {
+                clean += sweep.visited;
+                if clean >= REGISTRY_SLOTS_TOTAL {
+                    ORPHAN_WORK_PENDING.store(false, Ordering::Release);
+                }
+            } else {
+                clean = 0;
             }
         }
         DRAINING.store(false, Ordering::Release);
@@ -1909,6 +2028,38 @@ impl CapabilitySpace {
     #[cfg(test)]
     pub(crate) fn test_force_draining(v: bool) {
         DRAINING.store(v, Ordering::Release);
+    }
+
+    /// REV-03/REV-09 test seams: inspect/drive the orphan-work signal and
+    /// inject Phase-B failures (reclaim-pass error, free-helper refusal).
+    #[cfg(test)]
+    pub(crate) fn test_orphan_work_pending() -> bool {
+        ORPHAN_WORK_PENDING.load(Ordering::Acquire)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_set_orphan_work_pending(v: bool) {
+        ORPHAN_WORK_PENDING.store(v, Ordering::Release);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_set_reclaim_pass_err(v: bool) {
+        TEST_RECLAIM_PASS_ERR.store(v, Ordering::Release);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_set_free_helper_fail(v: bool) {
+        TEST_FREE_HELPER_FAIL.store(v, Ordering::Release);
+    }
+
+    /// REV-07 test seam: the queued entry's generation for a slot.
+    #[cfg(test)]
+    pub(crate) fn pending_reclaim_entry_gen(slot_id: u64) -> Option<u32> {
+        PENDING_RECLAIM
+            .lock()
+            .iter()
+            .find(|(h, _)| h.id == slot_id)
+            .map(|(h, _)| h.generation)
     }
 
     /// R-19-3 test seam: the queue is kernel-global — tests flush it
@@ -2797,6 +2948,7 @@ impl CapabilitySpace {
         // revoke — the orphan sweep (§3.7) collects the remainder; a
         // bookkeeping vector must not veto authority removal.
         let mut removed_ioport = false;
+        let mut omitted = 0usize;
         let mut candidates: heapless::Vec<(CapType, ObjectHandle), 256> = heapless::Vec::new();
         for cnode_slot in self.cnodes.iter_mut() {
             let Some(cnode) = cnode_slot.object.as_mut() else {
@@ -2820,13 +2972,22 @@ impl CapabilitySpace {
                         {
                             continue;
                         }
-                        let _ = candidates.push((
-                            slot_cap.cap_type,
-                            ObjectHandle {
-                                id: slot_cap.object_ref,
-                                generation: slot_cap.object_gen,
-                            },
-                        ));
+                        // REV-03/REV-09 (ruling 10): a truncated candidate
+                        // is real deferred work — counted retained and
+                        // flagged for the generic sweep, never silent.
+                        if candidates
+                            .push((
+                                slot_cap.cap_type,
+                                ObjectHandle {
+                                    id: slot_cap.object_ref,
+                                    generation: slot_cap.object_gen,
+                                },
+                            ))
+                            .is_err()
+                        {
+                            omitted += 1;
+                            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                        }
                     }
                 }
             }
@@ -2839,14 +3000,26 @@ impl CapabilitySpace {
         // CDT → latch). Phase A (authority removal) is done and
         // unconditional; Phase B (reclamation) is best-effort — an object
         // that is not teardown-eligible is retained, not an error.
-        let mut retained = 0usize;
+        // A-19-5 (ruling 10): `retained` counts every Phase-B omission
+        // and failure — truncated candidates, a refuse-mode reclaim-pass
+        // error, helper refusals (accounted inside the pass). Revoke-mode
+        // `reclaim_pass` is infallible at the interface: an internal `Err`
+        // folds into `retained += candidates.len()` and flags orphan work —
+        // never a silent zero.
+        let mut retained = omitted;
         if !candidates.is_empty() {
             let tree: heapless::Vec<u64, 64> = heapless::Vec::new();
-            if let Ok(report) = self.reclaim_pass(ReclaimScope {
+            match self.reclaim_pass(ReclaimScope {
                 candidates: &candidates,
                 tree: &tree,
             }) {
-                retained = report.retained;
+                Ok(report) => {
+                    retained += report.retained;
+                }
+                Err(_) => {
+                    retained += candidates.len();
+                    ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                }
             }
         }
 
@@ -3797,6 +3970,13 @@ pub(crate) struct OrphanReport {
     pub freed: usize,
     /// Unreferenced objects kept alive by a `reclaim_pins` hit.
     pub pinned: usize,
+    /// Registry slots walked this call (occupied or not) — the budget
+    /// consumption the drain's revolution bound accounts.
+    pub visited: usize,
+    /// Items that remain live deferred work: non-domain pin retentions,
+    /// refused enqueues, failed frees — exactly the set that re-raised
+    /// `ORPHAN_WORK_PENDING` during this call.
+    pub retained: usize,
 }
 
 /// Destroy a CSpace by root CNode id: walk the whole CNode tree (the root
@@ -3919,6 +4099,14 @@ impl CapabilitySpace {
         let destroying = !scope.tree.is_empty();
         let mut report = DestroyCspaceReport::empty();
 
+        // 19.13 test seam (REV-09): inject an internal Phase-B error to
+        // prove the revoke-mode interface never maps `Err` to clean
+        // success — the caller folds it into retained + orphan work.
+        #[cfg(test)]
+        if !destroying && TEST_RECLAIM_PASS_ERR.swap(false, Ordering::AcqRel) {
+            return Err("injected Phase-B error");
+        }
+
         // Phase 1: zero-mutation preflights — destroy trigger only.
         if destroying {
             // A3 hardening: a TCB object still installed in this CSpace
@@ -3952,6 +4140,9 @@ impl CapabilitySpace {
                     return Err(err);
                 }
                 report.retained += scope.candidates.len();
+                // REV-03: the whole deferred pass is generic orphan work —
+                // the next drain point must retry it.
+                ORPHAN_WORK_PENDING.store(true, Ordering::Release);
                 return Ok(report);
             }
         };
@@ -3965,7 +4156,11 @@ impl CapabilitySpace {
         let mut worklist: heapless::Vec<(CapType, ObjectHandle), 512> =
             heapless::Vec::new();
         for &(cap_type, handle) in scope.candidates.iter() {
-            let _ = worklist.push((cap_type, handle));
+            // REV-09: an omitted worklist entry is retained Phase-B work.
+            if worklist.push((cap_type, handle)).is_err() {
+                report.retained += 1;
+                ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+            }
         }
 
         // Phase 2b (destroy trigger): now that all gates passed, revoke the
@@ -4005,13 +4200,22 @@ impl CapabilitySpace {
                             if cap.cap_type == CapType::IoPort {
                                 report.removed_ioport = true;
                             }
-                            let _ = worklist.push((
-                                cap.cap_type,
-                                ObjectHandle {
-                                    id: cap.object_ref,
-                                    generation: cap.object_gen,
-                                },
-                            ));
+                            // REV-03/REV-09: a truncated sweep entry is
+                            // retained Phase-B work, flagged for the
+                            // generic orphan progress point.
+                            if worklist
+                                .push((
+                                    cap.cap_type,
+                                    ObjectHandle {
+                                        id: cap.object_ref,
+                                        generation: cap.object_gen,
+                                    },
+                                ))
+                                .is_err()
+                            {
+                                report.retained += 1;
+                                ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                            }
                         } else {
                             // Valid caps in foreign CSpaces are left in place;
                             // only corpses are swept.
@@ -4072,10 +4276,20 @@ impl CapabilitySpace {
                     // quiesce queue (different nature — the queue exists
                     // for the drain's quiesce work).
                     if pin == PinReason::DomainNotEligible {
-                        enqueue_pending_reclaim(handle, pin);
+                        let _ = enqueue_pending_reclaim(handle, pin);
                     }
                     if pin == PinReason::UntypedChildren {
                         report.untypeds_pinned += 1;
+                    }
+                    // REV-03: a non-domain retention is deferred orphan
+                    // work — flag it for the next drain's sweep. The
+                    // scheduler-managed TCB pin is permanent and owned by
+                    // the scheduler, not pending cap-reclaim work.
+                    if !matches!(
+                        pin,
+                        PinReason::DomainNotEligible | PinReason::SchedulerManaged
+                    ) {
+                        ORPHAN_WORK_PENDING.store(true, Ordering::Release);
                     }
                     report.retained += 1;
                     continue;
@@ -4104,7 +4318,10 @@ impl CapabilitySpace {
                             }
                             continue;
                         }
-                        let _ = space.free_vcpu(handle, &mut report, 1);
+                        if !space.free_vcpu(handle, &mut report, 1) {
+                            report.retained += 1;
+                            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                        }
                     }
                     CapType::Vm => {
                         if space.object_referenced_valid(CapType::Vm, handle) {
@@ -4113,8 +4330,19 @@ impl CapabilitySpace {
                                     heapless::Vec::new();
                                 for &opt in vm.vcpu_table.iter().flatten() {
                                     if ids.push(opt).is_err() {
-                                        space.release_preflight_latches(&latched);
-                                        return Err("vm vcpu table overflow during skip");
+                                        if destroying {
+                                            space.release_preflight_latches(&latched);
+                                            return Err(
+                                                "vm vcpu table overflow during skip",
+                                            );
+                                        }
+                                        // REV-09: revoke mode is
+                                        // infallible — the partial
+                                        // unlatch is retained work.
+                                        report.retained += 1;
+                                        ORPHAN_WORK_PENDING
+                                            .store(true, Ordering::Release);
+                                        break;
                                     }
                                 }
                                 ids
@@ -4128,19 +4356,30 @@ impl CapabilitySpace {
                             }
                             continue;
                         }
-                        let _ = space.free_vm(handle, &mut report);
+                        // REV-09: a refused helper is retained Phase-B
+                        // work — counted and flagged, never silent.
+                        if !space.free_vm(handle, &mut report) {
+                            report.retained += 1;
+                            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                        }
                     }
                     CapType::DmaDomain => {
                         if space.object_referenced_valid(CapType::DmaDomain, handle) {
                             continue;
                         }
-                        let _ = space.free_dma_domain(handle, &mut report);
+                        if !space.free_dma_domain(handle, &mut report) {
+                            report.retained += 1;
+                            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                        }
                     }
                     CapType::GuestMemory => {
                         if space.object_referenced_valid(CapType::GuestMemory, handle) {
                             continue;
                         }
-                        let _ = space.free_gmem(handle, &mut report);
+                        if !space.free_gmem(handle, &mut report) {
+                            report.retained += 1;
+                            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                        }
                     }
                     CapType::CNode => {
                         if Some(obj_id) == destroy_root {
@@ -4149,19 +4388,28 @@ impl CapabilitySpace {
                         if space.object_referenced(cap_type, handle) {
                             continue;
                         }
-                        let _ = space.free_residual_object(cap_type, handle, &mut report);
+                        if !space.free_residual_object(cap_type, handle, &mut report) {
+                            report.retained += 1;
+                            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                        }
                     }
                     CapType::Untyped => {
                         if space.object_referenced_valid(CapType::Untyped, handle) {
                             continue;
                         }
-                        let _ = space.free_untyped_object(handle, &mut report);
+                        if !space.free_untyped_object(handle, &mut report) {
+                            report.retained += 1;
+                            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                        }
                     }
                     CapType::Endpoint | CapType::Notification => {
                         if space.object_referenced(cap_type, handle) {
                             continue;
                         }
-                        let _ = space.free_residual_object(cap_type, handle, &mut report);
+                        if !space.free_residual_object(cap_type, handle, &mut report) {
+                            report.retained += 1;
+                            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                        }
                     }
                     CapType::Tcb => {
                         continue;
@@ -4170,7 +4418,10 @@ impl CapabilitySpace {
                         if space.object_referenced(cap_type, handle) {
                             continue;
                         }
-                        let _ = space.free_frame_object(cap_type, handle, &mut report);
+                        if !space.free_frame_object(cap_type, handle, &mut report) {
+                            report.retained += 1;
+                            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                        }
                     }
                     _ => {}
                 }
@@ -4687,19 +4938,42 @@ impl CapabilitySpace {
                 continue;
             }
             if let Some(pin) = self.reclaim_pins(cap_type, handle) {
-                // §3.5: a pinned domain that needs kernel quiesce joins the
-                // deferred queue — the sweep and the pass feed it alike.
-                if pin == PinReason::DomainNotEligible {
-                    enqueue_pending_reclaim(handle, pin);
-                }
                 report.pinned += 1;
+                match pin {
+                    // §3.5: a pinned domain that needs kernel quiesce
+                    // joins the deferred queue — the sweep and the pass
+                    // feed it alike. A refused enqueue is live deferred
+                    // work (the flag was set inside the enqueue).
+                    PinReason::DomainNotEligible => {
+                        if enqueue_pending_reclaim(handle, pin)
+                            == EnqueueOutcome::CapacityRefused
+                        {
+                            report.retained += 1;
+                        }
+                    }
+                    // SchedulerManaged is owned by the scheduler — never
+                    // cap-reclaim work, so it does not flag orphan work.
+                    PinReason::SchedulerManaged => {}
+                    // REV-03: any other retention is deferred orphan
+                    // work — the flag stays visible for the next drain.
+                    _ => {
+                        ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                        report.retained += 1;
+                    }
+                }
                 continue;
             }
             if self.free_orphan(cap_type, handle, &mut inner) {
                 report.freed += 1;
+            } else {
+                // REV-03/REV-09: a refused free is live deferred work —
+                // flagged and counted so a clean revolution is honest.
+                ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                report.retained += 1;
             }
         }
         self.orphan_cursor = pos;
+        report.visited = visited;
         report
     }
 }
@@ -5281,7 +5555,16 @@ impl CapabilitySpace {
         // root free are behind the `iommu-program` gate.  With the pure-
         // software implementation, the object record is the authoritative
         // teardown record, so the object can be dropped.
+        #[cfg(test)]
+        if TEST_FREE_HELPER_FAIL.swap(false, Ordering::AcqRel) {
+            // 19.13 REV-09 seam: a backend refusal at the last step of a
+            // Phase-B free — the caller must count it retained.
+            return false;
+        }
         self.dma_domains[(domain_id - 1) as usize].object = None;
+        // REV-07: the slot's queue entry dies with the object — no stale
+        // generation may linger to be drained later.
+        purge_pending_reclaim(domain_id);
         report.dma_domains_freed += 1;
         let _ = report.events.push((CapType::DmaDomain, domain_id, 3));
         true

@@ -51,6 +51,7 @@ mod tests {
         PMM.lock().reset();
         CapabilitySpace::test_force_draining(false);
         CapabilitySpace::test_clear_pending_reclaim();
+        CapabilitySpace::test_set_orphan_work_pending(false);
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
         let mut space = Box::new(EMPTY);
         let root = space.test_create_cnode(6).expect("root CNode");

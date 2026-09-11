@@ -47,6 +47,7 @@ mod tests {
         scheduler::reset_pending_exits();
         CapabilitySpace::test_force_draining(false);
         CapabilitySpace::test_clear_pending_reclaim();
+        CapabilitySpace::test_set_orphan_work_pending(false);
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
         let mut space = Box::new(EMPTY);
         let root = space.test_create_cnode(6).expect("root CNode");
@@ -248,13 +249,104 @@ mod tests {
 
         // Revoking the endpoint cap kills the whole subtree: ~301 dead
         // caps, over the 256 bound — the revoke must still succeed.
+        // REV-09: truncated candidates are counted retained (A-19-5).
+        let (_, retained) = space
+            .revoke_cap_in_slot(root, 2)
+            .expect("candidate-list overflow truncates; it never fails the revoke");
         assert!(
-            space.revoke_cap_in_slot(root, 2).is_ok(),
-            "candidate-list overflow truncates; it never fails the revoke"
+            retained > 0,
+            "REV-09: omitted candidates are retained work, never silent"
         );
         assert!(
             !space.test_endpoint_exists(ep_id),
             "the object itself is still reclaimed"
+        );
+    }
+
+    /// REV-03 (ruling 10): a DISTINCT object scanned after the candidate
+    /// bound is omitted entirely — it gets no reclaim and no queue work,
+    /// but the omission must be counted (`retained > 0`), flagged as
+    /// orphan work, and recovered by a later drain's generic sweep.
+    /// Removing the drain-side orphan sweep must strand the domain.
+    #[test]
+    fn overflow_omits_distinct_domain_but_drain_recovers_it() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        let ut_id = install_untyped(&mut space, root);
+        let ep_cap = space
+            .retype_into_slot(root, ut_id, CapRights::ALL, 2, CapType::Endpoint, 6, 1)
+            .expect("retype endpoint");
+
+        // Wide destination (radix 9 = 512 slots): 256 endpoint children —
+        // with the ep cap itself they exactly fill the 256-entry
+        // candidate list before the domain is ever scanned.
+        let wide = space.test_create_cnode(9).expect("wide CNode");
+        space
+            .test_insert_cap(
+                root,
+                3,
+                Capability::new(CapType::CNode, CapRights::ALL, wide),
+            )
+            .expect("wide cnode cap");
+        for slot in 0..256usize {
+            space
+                .mint_cap_to_cnode_slot(root, 2, 3, slot, CapRights::ALL, 0)
+                .expect("mint child");
+        }
+
+        // A DISTINCT `Created` DmaDomain inside the revoked subtree, at a
+        // slot that scans after the 256 entry bound: a derived child edge
+        // of the endpoint cap's node placed at wide[400].
+        let ep = space.test_slot_cap(root, 2).expect("ep cap");
+        let (dnode, dgen) = CapabilitySpace::test_derive_cdt_node(ep.cdt_node, ep.cdt_gen)
+            .expect("child edge under the ep subtree");
+        let dhandle = space.test_alloc_dma_domain().expect("alloc domain");
+        let mut dcap = Capability::for_object(
+            CapType::DmaDomain,
+            CapRights::DMA_DOMAIN_FAMILY,
+            dhandle,
+        );
+        dcap.cdt_node = dnode;
+        dcap.cdt_gen = dgen;
+        space
+            .test_insert_cap(wide, 400, dcap)
+            .expect("domain child cap at a late slot");
+
+        let (domain_id, _) = (dhandle.id, dhandle.generation);
+
+        let (_, retained) = space
+            .revoke_cap_in_slot(root, 2)
+            .expect("revoke succeeds — Phase A is unconditional");
+        assert!(
+            retained >= 1,
+            "the omitted domain is counted retained (A-19-5 complete)"
+        );
+        assert!(
+            CapabilitySpace::test_orphan_work_pending(),
+            "REV-03: the truncation flagged generic orphan work"
+        );
+        assert!(
+            space.dma_domain_object(domain_id).is_some(),
+            "omitted — the domain received no reclaim work this pass"
+        );
+
+        // Drain 1: the generic sweep finds the orphan domain — it is
+        // Created, so it enqueues for the deferred quiesce.
+        space.drain_pending_reclaim_for();
+        assert_eq!(
+            CapabilitySpace::pending_reclaim_len(),
+            1,
+            "the sweep recovered the omitted domain into the queue"
+        );
+        assert!(space.dma_domain_object(domain_id).is_some());
+
+        // Drain 2: quiesce + free — the orphan is recovered.
+        let freed = space.drain_pending_reclaim_for();
+        assert!(freed >= 1);
+        assert!(
+            space.dma_domain_object(domain_id).is_none(),
+            "drain-side orphan progress reclaimed the omitted domain"
         );
     }
 

@@ -14,12 +14,13 @@ mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability, ObjectHandle};
     use crate::cap::cdt::CDT;
     use crate::cap::space::{
-        CapabilitySpace, PinReason, enqueue_pending_reclaim,
+        CapabilitySpace, EnqueueOutcome, PinReason, enqueue_pending_reclaim,
     };
     use crate::cap::untyped::UntypedMemory;
     use crate::dma_domain::DmaDomainLifecycle;
     use crate::mm::address::PhysAddr;
     use crate::mm::pmm::PMM;
+    use crate::vm::{self, GmemBackendState, VmBackendState, VmmBackend};
 
     static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -49,9 +50,12 @@ mod tests {
         CDT.lock().init(2048);
         PMM.lock().reset();
         CapabilitySpace::test_force_draining(false);
-        // The queue is kernel-global: flush it so a leftover entry from a
-        // sibling test can never poison this one.
+        // The queue and the orphan-work signal are kernel-global: flush
+        // them so leftover state from a sibling test can never poison
+        // this one.
         CapabilitySpace::test_clear_pending_reclaim();
+        CapabilitySpace::test_set_orphan_work_pending(false);
+        vm::reset_vm_authorities();
         assert_eq!(CapabilitySpace::pending_reclaim_len(), 0);
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
         let mut space = Box::new(EMPTY);
@@ -310,5 +314,308 @@ mod tests {
         let r2 = space.orphan_sweep(FULL_SWEEP);
         assert!(r2.freed >= 1);
         assert!(space.untyped_object(ut_handle.id).is_none());
+    }
+
+    fn install_untyped(space: &mut CapabilitySpace, root: u64) -> u64 {
+        let ut = UntypedMemory::new_owned(PhysAddr::new(0xA0_0000), 16, 4);
+        let handle = space.alloc_untyped(ut).expect("alloc untyped");
+        space
+            .test_insert_cap(
+                root,
+                1,
+                Capability::for_object(CapType::Untyped, CapRights::ALL, handle),
+            )
+            .expect("untyped cap");
+        handle.id
+    }
+
+    fn install_authority(space: &mut CapabilitySpace, root: u64, slot: usize) {
+        let authority_ref = vm::register_vm_authority().expect("authority registration");
+        space
+            .bind_vm_authority_to_cnode_slot(root, 0, slot, authority_ref)
+            .expect("authority mint");
+    }
+
+    fn model_vm_create(space: &mut CapabilitySpace, root: u64, auth_cptr: u64, dest_slot: usize) -> u64 {
+        space
+            .vm_create(
+                root,
+                auth_cptr,
+                0,
+                dest_slot,
+                VmmBackend::Svm,
+                VmBackendState::ModelOnly,
+                GmemBackendState::ModelOnly,
+            )
+            .expect("vm create");
+        space
+            .test_slot_cap(root, dest_slot)
+            .expect("vm cap")
+            .object_ref
+    }
+
+    /// REV-03: a vCPU retained by the revoke's park gate (in-flight) is
+    /// generic orphan work — the flag is set and a later drain's sweep
+    /// retries it: parked, the same drain frees it. Removing the generic
+    /// retry must leave the vCPU slot occupied forever.
+    #[test]
+    fn parked_vcpu_retained_by_revoke_is_retried_by_drain() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        install_authority(&mut space, root, 1);
+        let vm_id = model_vm_create(&mut space, root, 1, 2);
+        space.vcpu_create(root, 2, 0, 3).expect("vcpu");
+        let vcpu_id = space
+            .vm_object(vm_id)
+            .expect("vm")
+            .vcpu_table[0]
+            .expect("table slot");
+
+        // In-flight: the revoke's park gate defers the whole Phase B.
+        space
+            .vcpu_object_mut(vcpu_id)
+            .expect("vcpu")
+            .latch
+            .lock()
+            .run_state = vm::VcpuRunState::Entered { cpu: 0, runner: 0 };
+
+        let (_, retained) = space
+            .revoke_cap_in_slot(root, 3)
+            .expect("Phase A always succeeds");
+        assert!(retained >= 1, "the in-flight vCPU is retained");
+        assert!(
+            CapabilitySpace::test_orphan_work_pending(),
+            "REV-03: the deferred pass raised the orphan-work flag"
+        );
+        assert!(space.vcpu_object(vcpu_id).is_some());
+
+        // Drain 1: the sweep retries but the vCPU is still in flight —
+        // retained, flag stays up.
+        space.drain_pending_reclaim_for();
+        assert!(
+            space.vcpu_object(vcpu_id).is_some(),
+            "still in-flight — retained, not detached under the runner"
+        );
+        assert!(
+            CapabilitySpace::test_orphan_work_pending(),
+            "retention keeps the flag visible for the next drain"
+        );
+
+        // Park it — the next drain's sweep frees it. The flag stays up:
+        // the live Vm still pins its (capless) GuestMemory via
+        // `GmemOwnedByLiveVm` — legitimate pending work until the Vm dies.
+        space
+            .vcpu_object_mut(vcpu_id)
+            .expect("vcpu")
+            .latch
+            .lock()
+            .run_state = vm::VcpuRunState::Parked;
+        let freed = space.drain_pending_reclaim_for();
+        assert!(freed >= 1, "the generic retry reclaimed the parked vCPU");
+        assert!(space.vcpu_object(vcpu_id).is_none());
+
+        // Unwind the rest of the family: revoking the Vm cap frees the
+        // Vm in-pass (its vCPU table is already empty); the gmem orphan
+        // then has no owner and the sweep frees it — the flag clears on
+        // a full clean revolution.
+        let _ = space.revoke_cap_in_slot(root, 2).expect("revoke vm cap");
+        assert!(space.vm_object(vm_id).is_none());
+        space.drain_pending_reclaim_for();
+        assert!(
+            !CapabilitySpace::test_orphan_work_pending(),
+            "a clean revolution clears the orphan-work flag"
+        );
+    }
+
+    /// REV-07 (ruling 11): queue occupancy is one entry per registry slot
+    /// id — a stale generation and the recycled live generation can never
+    /// consume two entries; the stale one is replaced or purged.
+    #[test]
+    fn stale_and_recycled_generations_cannot_consume_two_queue_slots() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        let (d1, g1) = space
+            .test_create_dma_domain(root, 2)
+            .expect("domain gen-1");
+        let h1 = ObjectHandle {
+            id: d1,
+            generation: g1,
+        };
+        assert_eq!(
+            enqueue_pending_reclaim(h1, PinReason::DomainNotEligible),
+            EnqueueOutcome::Queued
+        );
+
+        // Recycle the slot: quiesce, drop the cap, sweep frees the object
+        // — and the free purges the slot's queue entry (REV-07).
+        space.dma_domain_quiesce(root, 2).expect("quiesce");
+        space.test_remove_cap(root, 2);
+        let _ = space.orphan_sweep(FULL_SWEEP);
+        assert!(space.dma_domain_object(d1).is_none());
+        assert_eq!(
+            CapabilitySpace::pending_reclaim_len(),
+            0,
+            "the domain free purged the slot's queue entry"
+        );
+
+        let (d2, g2) = space
+            .test_create_dma_domain(root, 2)
+            .expect("domain gen-2");
+        assert_eq!(d2, d1, "the slot was recycled");
+        assert_ne!(g2, g1, "the generation advanced");
+
+        // A stale-generation enqueue and the live one share ONE slot.
+        assert_eq!(
+            enqueue_pending_reclaim(h1, PinReason::DomainNotEligible),
+            EnqueueOutcome::Queued
+        );
+        assert_eq!(CapabilitySpace::pending_reclaim_len(), 1);
+        assert_eq!(
+            enqueue_pending_reclaim(
+                ObjectHandle {
+                    id: d2,
+                    generation: g2
+                },
+                PinReason::DomainNotEligible
+            ),
+            EnqueueOutcome::ReplacedStale,
+            "the live generation replaces the stale entry in place"
+        );
+        assert_eq!(
+            CapabilitySpace::pending_reclaim_len(),
+            1,
+            "never two entries per slot"
+        );
+        assert_eq!(
+            CapabilitySpace::pending_reclaim_entry_gen(d2),
+            Some(g2),
+            "the queued entry names the live generation"
+        );
+        assert_eq!(
+            enqueue_pending_reclaim(
+                ObjectHandle {
+                    id: d2,
+                    generation: g2
+                },
+                PinReason::DomainNotEligible
+            ),
+            EnqueueOutcome::AlreadyQueued
+        );
+        assert_eq!(CapabilitySpace::pending_reclaim_len(), 1);
+    }
+
+    /// REV-09 (ruling 10): a distinct candidate omitted by the bounded
+    /// candidate list must surface as retained — the revoke reports
+    /// `SYS_ERR_RECLAIM_RETAINED` semantics, never a clean `0`.
+    #[test]
+    fn omitted_distinct_candidate_returns_reclaim_retained() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        let ut_id = install_untyped(&mut space, root);
+        let _ep_cap = space
+            .retype_into_slot(root, ut_id, CapRights::ALL, 2, CapType::Endpoint, 6, 1)
+            .expect("retype endpoint");
+        let wide = space.test_create_cnode(9).expect("wide CNode");
+        space
+            .test_insert_cap(
+                root,
+                3,
+                Capability::new(CapType::CNode, CapRights::ALL, wide),
+            )
+            .expect("wide cnode cap");
+        for slot in 0..256usize {
+            space
+                .mint_cap_to_cnode_slot(root, 2, 3, slot, CapRights::ALL, 0)
+                .expect("mint child");
+        }
+        // A distinct domain past the 256-entry bound, inside the subtree.
+        let ep = space.test_slot_cap(root, 2).expect("ep cap");
+        let (dnode, dgen) = CapabilitySpace::test_derive_cdt_node(ep.cdt_node, ep.cdt_gen)
+            .expect("child edge");
+        let dhandle = space.test_alloc_dma_domain().expect("alloc domain");
+        let mut dcap = Capability::for_object(
+            CapType::DmaDomain,
+            CapRights::DMA_DOMAIN_FAMILY,
+            dhandle,
+        );
+        dcap.cdt_node = dnode;
+        dcap.cdt_gen = dgen;
+        space.test_insert_cap(wide, 400, dcap).expect("domain cap");
+
+        let (_, retained) = space
+            .revoke_cap_in_slot(root, 2)
+            .expect("revoke succeeds");
+        assert!(
+            retained >= 1,
+            "REV-09: the omitted distinct candidate is counted retained"
+        );
+        assert!(space.dma_domain_object(dhandle.id).is_some());
+    }
+
+    /// REV-09: a Phase-B free-helper refusal (backend decline inside
+    /// `free_dma_domain`, injected) must surface as retained — the
+    /// object stays live and the flag marks the deferred work.
+    #[test]
+    fn phase_b_backend_refusal_returns_reclaim_retained() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        let (domain_id, _gen) = space
+            .test_create_dma_domain(root, 2)
+            .expect("create domain");
+        space.dma_domain_quiesce(root, 2).expect("quiesce");
+
+        // Inject a one-shot backend refusal at the free step.
+        CapabilitySpace::test_set_free_helper_fail(true);
+        let (_, retained) = space
+            .revoke_cap_in_slot(root, 2)
+            .expect("Phase A always succeeds");
+        assert!(
+            retained >= 1,
+            "REV-09: a refused free helper counts retained, never 0"
+        );
+        assert!(
+            space.dma_domain_object(domain_id).is_some(),
+            "the refused object survives — a bounded, visible leak"
+        );
+        assert!(
+            CapabilitySpace::test_orphan_work_pending(),
+            "the refusal is flagged as orphan work"
+        );
+    }
+
+    /// REV-09: an internal `reclaim_pass` error after Phase A folds into
+    /// `retained += candidates.len()` — the revoke-mode interface never
+    /// maps an `Err` to a clean success.
+    #[test]
+    fn reclaim_pass_err_after_phase_a_never_maps_to_clean_success() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        let (domain_id, _gen) = space
+            .test_create_dma_domain(root, 2)
+            .expect("create domain");
+        space.dma_domain_quiesce(root, 2).expect("quiesce");
+
+        CapabilitySpace::test_set_reclaim_pass_err(true);
+        let (_, retained) = space
+            .revoke_cap_in_slot(root, 2)
+            .expect("the revoke-mode interface is infallible");
+        assert!(
+            retained >= 1,
+            "an internal Phase-B error becomes retained work, not 0"
+        );
+        assert!(
+            CapabilitySpace::test_orphan_work_pending(),
+            "the folded error flags orphan work for the next drain"
+        );
+
+        // The domain's authority is gone; the drain-side sweep recovers
+        // the quiesced orphan and frees it.
+        let _ = space.drain_pending_reclaim_for();
+        assert!(space.dma_domain_object(domain_id).is_none());
     }
 }
