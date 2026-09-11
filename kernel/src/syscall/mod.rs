@@ -15,7 +15,7 @@ pub use telemetry::*;
 
 use veridian_shared::syscall_abi::PolicyRules;
 
-use crate::cap::capability::{CapRights, CapType};
+use crate::cap::capability::{CapRights, CapType, Capability};
 use crate::ipc::endpoint::{ReceiveResult, SendResult};
 use crate::ipc::message::MessageRegisters;
 use crate::mm::address::{PhysAddr, VirtAddr, DIRECT_MAP_OFFSET, PAGE_SIZE};
@@ -72,7 +72,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 };
 
             #[cfg(feature = "r01b-runtime-ipc")]
-            r01b3_trace::event("SEND_ENTER", endpoint_cap.object_ref, None, None);
+            r01b3_trace::event("SEND_ENTER", endpoint_cap, None, None);
 
             #[cfg(feature = "r01b-runtime-ipc")]
             if frame.rdx == crate::cap::ipc_test::ARM_LABEL {
@@ -102,7 +102,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             #[cfg(feature = "r01b-runtime-ipc")]
             r01b3_trace::event(
                 "SEND_RESOLVE",
-                endpoint_cap.object_ref,
+                endpoint_cap,
                 Some(sender_idx),
                 None,
             );
@@ -143,7 +143,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
                 };
-                match resolve_send_caps(root.object_ref, extra_caps, frame.r12) {
+                match resolve_send_caps(&root, extra_caps, frame.r12) {
                     Ok(caps) => {
                         msg.cap_transfer = caps;
                         msg.info.extra_caps = extra_caps;
@@ -156,7 +156,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             let (result, delivered) =
-                match crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                match crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
                     let result = ep.send(sender_idx, msg, endpoint_cap.badge);
                     let delivered = ep.take_last_delivered();
                     (result, delivered)
@@ -187,14 +187,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "ENDPOINT_MATCH",
-                        endpoint_cap.object_ref,
+                        endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "TRANSFER_PREPARE",
-                        endpoint_cap.object_ref,
+                        endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
@@ -222,8 +222,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     "[SYSCALL] SYS_SEND: capability transfer rejected: {}",
                                     err
                                 );
-                                let _ = crate::cap::space::with_endpoint_mut(
-                                    endpoint_cap.object_ref,
+                                let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
                                     |ep| ep.push_recv(receiver.idx),
                                 );
                                 return u64::MAX;
@@ -232,14 +231,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "TRANSFER_COMMIT",
-                        endpoint_cap.object_ref,
+                        endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "PENDING_BEFORE_SET",
-                        endpoint_cap.object_ref,
+                        endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
@@ -261,14 +260,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "PENDING_AFTER_SET",
-                        endpoint_cap.object_ref,
+                        endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECEIVER_BEFORE_WAKE",
-                        endpoint_cap.object_ref,
+                        endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
@@ -276,7 +275,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECEIVER_AFTER_WAKE",
-                        endpoint_cap.object_ref,
+                        endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
@@ -315,7 +314,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 };
             #[cfg(feature = "r01b-runtime-ipc")]
-            r01b3_trace::event("RECV_ENTER", endpoint_cap.object_ref, None, None);
+            r01b3_trace::event("RECV_ENTER", endpoint_cap, None, None);
             let out_ptr = frame.r14;
             let recv_window = frame.rdx;
 
@@ -327,7 +326,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
             #[cfg(feature = "r01b-runtime-ipc")]
-            r01b3_trace::event("RECV_VALIDATE_OUTPUT", endpoint_cap.object_ref, None, None);
+            r01b3_trace::event("RECV_VALIDATE_OUTPUT", endpoint_cap, None, None);
 
             if recv_window != 0 {
                 if recv_window % crate::mm::address::PAGE_SIZE != 0
@@ -358,7 +357,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             });
 
             let (result, sender) =
-                match crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                match crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
                     let result = ep.receive(receiver_idx);
                     let sender = ep.take_last_received();
                     (result, sender)
@@ -417,7 +416,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 #[cfg(feature = "r01b-runtime-ipc")]
                                 r01b3_trace::event(
                                     "SEND_ERROR_WAKE",
-                                    endpoint_cap.object_ref,
+                                    endpoint_cap,
                                     Some(sender_idx),
                                     Some(receiver_idx),
                                 );
@@ -479,14 +478,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECV_ENQUEUE",
-                        endpoint_cap.object_ref,
+                        endpoint_cap,
                         None,
                         Some(receiver_idx),
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECV_BLOCK",
-                        endpoint_cap.object_ref,
+                        endpoint_cap,
                         None,
                         Some(receiver_idx),
                     );
@@ -504,14 +503,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "RECV_RESUME",
-                        endpoint_cap.object_ref,
+                        endpoint_cap,
                         None,
                         Some(resumed_idx),
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "PENDING_BEFORE_TAKE",
-                        endpoint_cap.object_ref,
+                        endpoint_cap,
                         None,
                         Some(resumed_idx),
                     );
@@ -522,7 +521,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "PENDING_AFTER_TAKE",
-                        endpoint_cap.object_ref,
+                        endpoint_cap,
                         None,
                         Some(resumed_idx),
                     );
@@ -570,7 +569,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "COPYOUT_BEGIN",
-                        endpoint_cap.object_ref,
+                        endpoint_cap,
                         Some(pending.sender_idx),
                         Some(resumed_idx),
                     );
@@ -592,7 +591,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "COPYOUT_END",
-                        endpoint_cap.object_ref,
+                        endpoint_cap,
                         Some(pending.sender_idx),
                         Some(resumed_idx),
                     );
@@ -634,7 +633,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             match crate::cap::space::retype_into_slot(
-                root.object_ref,
+                &root,
                 source.object_ref,
                 source.rights,
                 frame.rsi,
@@ -670,7 +669,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             match crate::cap::space::copy_cap_to_cnode_slot(
-                root.object_ref,
+                &root,
                 frame.rdi,
                 frame.rsi,
                 dest_slot,
@@ -725,7 +724,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
-            let mapped = crate::cap::space::with_frame_mut(frame_cap.object_ref, |frame_obj| {
+            let mapped = crate::cap::space::with_frame_mut(&frame_cap, |frame_obj| {
                 if frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_4K {
                     return Err("unsupported frame object size");
                 }
@@ -784,7 +783,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
-            let unmapped = crate::cap::space::with_frame_mut(frame_cap.object_ref, |frame_obj| {
+            let unmapped = crate::cap::space::with_frame_mut(&frame_cap, |frame_obj| {
                 if frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_4K {
                     return Err("unsupported frame object size");
                 }
@@ -878,7 +877,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
-            let protected = crate::cap::space::with_frame_mut(frame_cap.object_ref, |frame_obj| {
+            let protected = crate::cap::space::with_frame_mut(&frame_cap, |frame_obj| {
                 if frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_4K {
                     return Err("unsupported frame object size");
                 }
@@ -951,7 +950,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            crate::cap::space::cnode_radix_bits(root.object_ref)
+            crate::cap::space::cnode_radix_bits(&root)
                 .map(|bits| bits as u64)
                 .unwrap_or(u64::MAX)
         }
@@ -987,7 +986,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let priority =
-                match crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| {
+                match crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| {
                     if tcb_obj.bound_thread_idx().is_some() {
                         return Err("TCB object already bound to a thread");
                     }
@@ -1019,7 +1018,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let bind_result =
-                crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| {
+                crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| {
                     if tcb_obj.bound_thread_idx().is_some() {
                         return Err("TCB object became bound during creation");
                     }
@@ -1059,7 +1058,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 Err(_) => return u64::MAX,
             };
             let own_cspace = match current_cspace_root() {
-                Ok(c) => c.object_ref,
+                Ok(c) => c,
                 Err(_) => return u64::MAX,
             };
 
@@ -1070,7 +1069,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // exit fail-closed; the caller may retry after the sibling blocks.
             if let Err(err) = crate::cap::space::process_exit_shared_sibling_gate(
                 self_idx,
-                own_cspace,
+                own_cspace.object_ref,
                 own_vspace,
             ) {
                 crate::serial_println!("[SYSCALL] SYS_PROCESS_EXIT: refused — {}", err);
@@ -1088,7 +1087,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             // CSpace teardown. A TCB-bearing CSpace refuses (the process
             // must release its TCB caps first — A3 documented contract).
-            if let Err(err) = crate::cap::space::destroy_cspace(own_cspace) {
+            if let Err(err) = crate::cap::space::destroy_cspace(&own_cspace) {
                 // R-19-3 §3.10: the pending-exit record was speculative —
                 // a failed destroy must release it, not leak the slot.
                 scheduler::release_pending_exit(self_idx);
@@ -1114,7 +1113,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
                     return u64::MAX;
@@ -1127,7 +1126,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_id(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
@@ -1145,7 +1144,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             let clear_result =
-                crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| match tcb_obj
+                crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| match tcb_obj
                     .bound_thread_idx()
                 {
                     Some(bound_idx) if bound_idx == target_idx => {
@@ -1185,7 +1184,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let result =
-                crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| match tcb_obj
+                crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| match tcb_obj
                     .bound_thread_idx()
                 {
                     Some(existing)
@@ -1243,13 +1242,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: {}", err);
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_id(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_BIND_THREAD: {}", err);
@@ -1262,7 +1261,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             let result =
-                crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| match tcb_obj
+                crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| match tcb_obj
                     .bound_thread_idx()
                 {
                     Some(existing)
@@ -1312,7 +1311,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SET_PRIORITY: {}", err);
                     return u64::MAX;
@@ -1325,7 +1324,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_id(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SET_PRIORITY: {}", err);
@@ -1342,7 +1341,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
-            let result = crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| {
+            let result = crate::cap::space::with_tcb_object_mut(&tcb_cap, |tcb_obj| {
                 tcb_obj.set_priority(new_priority);
             });
             match result {
@@ -1363,7 +1362,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SUSPEND: {}", err);
                     return u64::MAX;
@@ -1376,7 +1375,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_id(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SUSPEND: {}", err);
@@ -1411,7 +1410,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_RESUME: {}", err);
                     return u64::MAX;
@@ -1424,7 +1423,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_id(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_RESUME: {}", err);
@@ -1473,7 +1472,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
                     return u64::MAX;
@@ -1486,7 +1485,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_id(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
@@ -1513,7 +1512,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 }
             } else {
-                match decode_vspace_root_for_caller(frame.r10, caller_root) {
+                match decode_vspace_root_for_caller(frame.r10, caller_root.id) {
                     Ok(vspace) => vspace,
                     Err(err) => {
                         crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
@@ -1651,7 +1650,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_START: {}", err);
                     return u64::MAX;
@@ -1664,7 +1663,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_id(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_START: {}", err);
@@ -1772,7 +1771,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             match crate::cap::space::mint_cap_to_cnode_slot(
-                root.object_ref,
+                &root,
                 frame.rdi,
                 frame.rsi,
                 dest_slot,
@@ -1807,7 +1806,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             match crate::cap::space::move_cap_between_slots(
-                root.object_ref,
+                &root,
                 frame.rdi,
                 frame.rsi,
                 dest_slot,
@@ -1832,7 +1831,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
-            match crate::cap::space::revoke_cap_in_slot(root.object_ref, frame.rdi) {
+            match crate::cap::space::revoke_cap_in_slot(&root, frame.rdi) {
                 Ok((removed_ioport, retained)) => {
                     if removed_ioport {
                         recompute_ioport_ranges();
@@ -1865,7 +1864,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let bits = frame.rsi;
 
             let waiter =
-                match crate::cap::space::with_notification_mut(notif_cap.object_ref, |notif| {
+                match crate::cap::space::with_notification_mut(&notif_cap, |notif| {
                     notif.signal(bits)
                 }) {
                     Some(w) => w,
@@ -1880,7 +1879,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             if let Some(thread_idx) = waiter {
                 let final_word =
-                    crate::cap::space::with_notification_mut(notif_cap.object_ref, |notif| {
+                    crate::cap::space::with_notification_mut(&notif_cap, |notif| {
                         notif.wait(thread_idx)
                     })
                     .flatten();
@@ -1911,7 +1910,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let result =
-                match crate::cap::space::with_notification_mut(notif_cap.object_ref, |notif| {
+                match crate::cap::space::with_notification_mut(&notif_cap, |notif| {
                     notif.wait(current_idx)
                 }) {
                     Some(res) => res,
@@ -1959,7 +1958,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SET_FAULT_HANDLER: {}", err);
                     return u64::MAX;
@@ -1972,7 +1971,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_id(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_SET_FAULT_HANDLER: {}", err);
@@ -2006,7 +2005,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: {}", err);
                     return u64::MAX;
@@ -2019,7 +2018,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_id(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: {}", err);
@@ -2075,7 +2074,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_REPLY: {}", err);
                     return u64::MAX;
@@ -2088,7 +2087,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_id(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_TCB_FAULT_REPLY: {}", err);
@@ -2338,7 +2337,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 pte_flags = PageFlags::PRESENT | PageFlags::USER;
             }
 
-            let mapped = crate::cap::space::with_frame_mut(frame_cap.object_ref, |frame_obj| {
+            let mapped = crate::cap::space::with_frame_mut(&frame_cap, |frame_obj| {
                 if frame_obj.size_bits() != FRAME_OBJECT_SIZE_BITS_4K {
                     return Err("unsupported frame object size");
                 }
@@ -2430,7 +2429,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_IOPORT_ENABLE: {}", err);
                     return u64::MAX;
@@ -2443,7 +2442,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_id(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_IOPORT_ENABLE: {}", err);
@@ -2525,7 +2524,6 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 };
 
             let irq = (interrupt_cap.object_ref & 0xFFFF) as u8;
-            let notification_id = notification_cap.object_ref;
             let badge = frame.rdx;
 
             let mut registry = BOUND_INTERRUPTS.lock();
@@ -2546,7 +2544,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 if slot.is_none() {
                     *slot = Some(BoundInterrupt {
                         irq,
-                        notification_id,
+                        notification: notification_cap.clone(),
                         badge,
                     });
                     bound_ok = true;
@@ -2561,7 +2559,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 crate::serial_println!(
                     "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x}",
                     irq,
-                    notification_id,
+                    notification_cap.object_ref,
                     badge
                 );
                 0
@@ -2625,7 +2623,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
                 };
-                match resolve_send_caps(root.object_ref, extra_caps, frame.r12) {
+                match resolve_send_caps(&root, extra_caps, frame.r12) {
                     Ok(caps) => {
                         msg.cap_transfer = caps;
                         msg.info.extra_caps = extra_caps;
@@ -2638,7 +2636,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             let receiver =
-                crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| ep.pop_recv())
+                crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| ep.pop_recv())
                     .flatten();
 
             if let Some(crate::ipc::endpoint::PoppedPeer {
@@ -2668,7 +2666,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     None => false,
                 };
                 if rx_migrating {
-                    crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                    crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
                         ep.push_recv(rx_idx);
                     });
                     arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
@@ -2695,8 +2693,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         err
                                     );
                                     scheduler::with_tcb_mut(rx_idx, |tcb| tcb.reply_thread = None);
-                                    crate::cap::space::with_endpoint_mut(
-                                        endpoint_cap.object_ref,
+                                    crate::cap::space::with_endpoint_mut(&endpoint_cap,
                                         |ep| ep.push_recv(rx_idx),
                                     );
                                     return u64::MAX;
@@ -2735,8 +2732,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         err
                                     );
                                     scheduler::with_tcb_mut(rx_idx, |tcb| tcb.reply_thread = None);
-                                    let _ = crate::cap::space::with_endpoint_mut(
-                                        endpoint_cap.object_ref,
+                                    let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
                                         |ep| ep.push_recv(rx_idx),
                                     );
                                     return u64::MAX;
@@ -2832,8 +2828,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 crate::serial_println!(
                                     "[SYSCALL] SYS_CALL: receiver frame stale before write, requeueing"
                                 );
-                                if crate::cap::space::with_endpoint_mut(
-                                    endpoint_cap.object_ref,
+                                if crate::cap::space::with_endpoint_mut(&endpoint_cap,
                                     |ep| ep.push_recv(rx_idx),
                                 )
                                 .is_none()
@@ -2848,8 +2843,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     tcb.ipc_badge = endpoint_cap.badge;
                                     tcb.state = ThreadState::BlockedOnSend;
                                 });
-                                if crate::cap::space::with_endpoint_mut(
-                                    endpoint_cap.object_ref,
+                                if crate::cap::space::with_endpoint_mut(&endpoint_cap,
                                     |ep| ep.push_send(sender_idx),
                                 )
                                 .is_none()
@@ -2872,8 +2866,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     tcb.ipc_badge = endpoint_cap.badge;
                                     tcb.state = ThreadState::BlockedOnSend;
                                 });
-                                if crate::cap::space::with_endpoint_mut(
-                                    endpoint_cap.object_ref,
+                                if crate::cap::space::with_endpoint_mut(&endpoint_cap,
                                     |ep| ep.push_send(sender_idx),
                                 )
                                 .is_none()
@@ -2900,7 +2893,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             tcb.reply_thread = None;
                         });
                         let _ =
-                            crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                            crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
                                 ep.push_recv(rx_idx)
                             });
                         scheduler::with_tcb_mut(sender_idx, |tcb| {
@@ -2908,7 +2901,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             tcb.ipc_badge = endpoint_cap.badge;
                             tcb.state = ThreadState::BlockedOnSend;
                         });
-                        if crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                        if crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
                             ep.push_send(sender_idx);
                         })
                         .is_none()
@@ -2928,7 +2921,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     scheduler::with_tcb_mut(rx_idx, |tcb| {
                         tcb.reply_thread = None;
                     });
-                    let _ = crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                    let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
                         ep.push_recv(rx_idx)
                     });
                     scheduler::with_tcb_mut(sender_idx, |tcb| {
@@ -2936,7 +2929,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         tcb.ipc_badge = endpoint_cap.badge;
                         tcb.state = ThreadState::BlockedOnSend;
                     });
-                    if crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                    if crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
                         ep.push_send(sender_idx);
                     })
                     .is_none()
@@ -2948,7 +2941,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     unsafe { core::ptr::read_volatile(&frame.rax) }
                 }
             } else {
-                let result = crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                let result = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
                     ep.send(sender_idx, msg, endpoint_cap.badge)
                 });
                 match result {
@@ -3036,7 +3029,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
                 };
-                match resolve_send_caps(root.object_ref, extra_caps, frame.r12) {
+                match resolve_send_caps(&root, extra_caps, frame.r12) {
                     Ok(caps) => {
                         msg.cap_transfer = caps;
                         msg.info.extra_caps = extra_caps;
@@ -3201,7 +3194,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
 
                     let next_client =
-                        crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                        crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
                             ep.pop_send()
                         })
                         .flatten();
@@ -3263,8 +3256,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                                 "[SYSCALL] SYS_REPLY_RECV: chained cap deposit rejected: {}",
                                                 err
                                             );
-                                            let _ = crate::cap::space::with_endpoint_mut(
-                                                endpoint_cap.object_ref,
+                                            let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
                                                 |ep| ep.push_send(next_idx),
                                             );
                                             scheduler::unblock_thread(tx_idx);
@@ -3329,7 +3321,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         scheduler::with_tcb_mut(server_idx, |tcb| {
                             tcb.state = ThreadState::BlockedOnReceive;
                         });
-                        crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                        crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
                             ep.push_recv(server_idx);
                         });
 
@@ -3339,7 +3331,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 } else {
                     let result =
-                        crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                        crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
                             ep.receive(server_idx)
                         });
                     match result {
@@ -3354,8 +3346,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
                                     err
                                 );
-                                let _ = crate::cap::space::with_endpoint_mut(
-                                    endpoint_cap.object_ref,
+                                let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
                                     |ep| ep.push_send(sender_idx),
                                 );
                                 return u64::MAX;
@@ -3479,7 +3470,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 }
             } else {
-                let result = crate::cap::space::with_endpoint_mut(endpoint_cap.object_ref, |ep| {
+                let result = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
                     ep.receive(server_idx)
                 });
                 match result {
@@ -3495,8 +3486,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
                                     err
                                 );
-                                    let _ = crate::cap::space::with_endpoint_mut(
-                                        endpoint_cap.object_ref,
+                                    let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
                                         |ep| ep.push_send(sender_idx),
                                     );
                                     return u64::MAX;
@@ -3711,13 +3701,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_SET_AFFINITY: {}", err);
                     return u64::MAX;
                 }
             };
-            let target_root = match thread_cspace_root_id(target_idx) {
+            let target_root = match thread_cspace_root_handle(target_idx) {
                 Ok(root) => root,
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_SET_AFFINITY: {}", err);
@@ -4582,15 +4572,17 @@ fn idx_of(handle: u64) -> u64 {
 /// three-phase sweep keeps the lock order: THREADS -> CAP_SPACE -> THREADS.
 fn recompute_ioport_ranges() {
     // Phase 1: under THREADS locks only, collect the cspace root of every
-    // occupied thread slot.
-    let mut thread_roots = [(0usize, 0u64); scheduler::MAX_THREADS];
+    // occupied thread slot. REV-01: retain the full cap so the Phase-2
+    // lookup revalidates generation + edge — a dead or recycled root
+    // contributes no ranges.
+    let mut thread_roots: [(usize, Option<Capability>); scheduler::MAX_THREADS] =
+        core::array::from_fn(|_| (0, None));
     let mut thread_count = 0;
     for idx in 0..scheduler::MAX_THREADS {
-        if let Some(root_id) =
-            scheduler::with_tcb_mut(idx, |tcb| tcb.cspace_root.as_ref().map(|cap| cap.object_ref))
-                .flatten()
+        if let Some(root_cap) =
+            scheduler::with_tcb_mut(idx, |tcb| tcb.cspace_root.clone()).flatten()
         {
-            thread_roots[thread_count] = (idx, root_id);
+            thread_roots[thread_count] = (idx, Some(root_cap));
             thread_count += 1;
         }
     }
@@ -4599,13 +4591,24 @@ fn recompute_ioport_ranges() {
     }
 
     // Phase 2: under CAP_SPACE only, compute the remaining IoPort ranges for
-    // each distinct cspace root.
-    let mut distinct = [(0u64, [(0u16, 0u16); 4]); scheduler::MAX_THREADS];
+    // each distinct cspace root. The distinct key is the exact handle —
+    // two caps naming the same slot at different generations are distinct.
+    let mut distinct: [(crate::cap::capability::ObjectHandle, [(u16, u16); 4]);
+        scheduler::MAX_THREADS] = [(
+        crate::cap::capability::ObjectHandle {
+            id: 0,
+            generation: 0,
+        },
+        [(0u16, 0u16); 4],
+    ); scheduler::MAX_THREADS];
     let mut distinct_count = 0;
     {
         let space = crate::cap::space::CAP_SPACE.lock();
         for i in 0..thread_count {
-            let root = thread_roots[i].1;
+            let Some(root_cap) = thread_roots[i].1.as_ref() else {
+                continue;
+            };
+            let root = root_cap.object_handle();
             let mut found = false;
             for j in 0..distinct_count {
                 if distinct[j].0 == root {
@@ -4615,7 +4618,11 @@ fn recompute_ioport_ranges() {
             }
             if !found {
                 distinct[distinct_count].0 = root;
-                distinct[distinct_count].1 = space.ioport_ranges_for_root(root);
+                distinct[distinct_count].1 = if space.cap_usable(root_cap) {
+                    space.ioport_ranges_for_root(root.id)
+                } else {
+                    [(0, 0); 4]
+                };
                 distinct_count += 1;
             }
         }
@@ -4624,10 +4631,11 @@ fn recompute_ioport_ranges() {
     // Phase 3: under THREADS locks only, rewrite allowed_io_ranges for each
     // thread whose root lost or changed caps.
     for i in 0..thread_count {
-        let (idx, root) = thread_roots[i];
+        let idx = thread_roots[i].0;
+        let root = thread_roots[i].1.as_ref().map(|cap| cap.object_handle());
         let mut ranges = [(0, 0); 4];
         for j in 0..distinct_count {
-            if distinct[j].0 == root {
+            if Some(distinct[j].0) == root {
                 ranges = distinct[j].1;
                 break;
             }
@@ -4809,7 +4817,7 @@ fn test_ioport_recompute() {
     // Remove the IoPort cap through the REAL revocation path (CDT root
     // revoke + global sweep — the bootstrap cap carries a CDT root node,
     // so SYS_CNODE_REVOKE's machinery applies) and re-run the sweep.
-    match crate::cap::space::revoke_cap_in_slot(root_cap.object_ref, 2) {
+    match crate::cap::space::revoke_cap_in_slot(&root_cap, 2) {
         Ok(_) => {}
         Err(err) => {
             crate::serial_println!("[T8b] real revoke path failed: {}", err);
@@ -5067,13 +5075,13 @@ pub(crate) fn cspace_dispatch_self_test() {
     let root =
         crate::cap::space::create_process_root_cspace().expect("self-test CSpace root allocation");
     let root_id = root.object_ref;
-    let untyped = crate::cap::space::lookup_cap(root_id, ROOT_UNTYPED_CPTR)
+    let untyped = crate::cap::space::lookup_cap(&root, ROOT_UNTYPED_CPTR)
         .expect("self-test bootstrap Untyped");
     scheduler::with_tcb_mut(current_idx, |tcb| tcb.set_cspace(root.clone()))
         .expect("install self-test CSpace");
 
     crate::cap::space::retype_into_slot(
-        root_id,
+        &root,
         untyped.object_ref,
         untyped.rights,
         SOURCE_CPTR,
@@ -5083,7 +5091,7 @@ pub(crate) fn cspace_dispatch_self_test() {
     )
     .expect("self-test endpoint retype");
     crate::cap::space::retype_into_slot(
-        root_id,
+        &root,
         untyped.object_ref,
         untyped.rights,
         DEST_CNODE_CPTR,
@@ -5106,7 +5114,7 @@ pub(crate) fn cspace_dispatch_self_test() {
     );
     let copied_cptr = DEST_CNODE_CPTR | (1 << ROOT_RADIX_BITS);
     assert_eq!(
-        crate::cap::space::lookup_cap(root_id, copied_cptr)
+        crate::cap::space::lookup_cap(&root, copied_cptr)
             .expect("copied capability")
             .cap_type,
         CapType::Endpoint
@@ -5135,7 +5143,7 @@ pub(crate) fn cspace_dispatch_self_test() {
         u64::MAX
     );
     assert!(
-        crate::cap::space::lookup_cap(root_id, DEST_CNODE_CPTR | (2 << ROOT_RADIX_BITS)).is_none()
+        crate::cap::space::lookup_cap(&root, DEST_CNODE_CPTR | (2 << ROOT_RADIX_BITS)).is_none()
     );
 
     assert_eq!(
@@ -5149,9 +5157,9 @@ pub(crate) fn cspace_dispatch_self_test() {
         )),
         0
     );
-    assert!(crate::cap::space::lookup_cap(root_id, SOURCE_CPTR).is_none());
+    assert!(crate::cap::space::lookup_cap(&root, SOURCE_CPTR).is_none());
     let moved_cptr = DEST_CNODE_CPTR | (3 << ROOT_RADIX_BITS);
-    assert!(crate::cap::space::lookup_cap(root_id, moved_cptr).is_some());
+    assert!(crate::cap::space::lookup_cap(&root, moved_cptr).is_some());
     assert_eq!(
         dispatch(&mut frame(
             SYS_CNODE_REVOKE,
@@ -5163,8 +5171,8 @@ pub(crate) fn cspace_dispatch_self_test() {
         )),
         0
     );
-    assert!(crate::cap::space::lookup_cap(root_id, LIMITED_SOURCE_CPTR).is_none());
-    assert!(crate::cap::space::lookup_cap(root_id, moved_cptr).is_some());
+    assert!(crate::cap::space::lookup_cap(&root, LIMITED_SOURCE_CPTR).is_none());
+    assert!(crate::cap::space::lookup_cap(&root, moved_cptr).is_some());
 
     scheduler::with_tcb_mut(current_idx, |tcb| {
         tcb.cspace_root = previous_root;
@@ -5181,17 +5189,17 @@ pub fn trigger_hardware_interrupt(irq: u8) {
             .iter()
             .flatten()
             .find(|bound| bound.irq == irq)
-            .copied()
+            .cloned()
     };
 
     if let Some(bound) = bound {
-        let waiter = crate::cap::space::with_notification_mut(bound.notification_id, |notif| {
+        let waiter = crate::cap::space::with_notification_mut(&bound.notification, |notif| {
             notif.signal(bound.badge)
         });
 
         if let Some(Some(thread_idx)) = waiter {
             let final_word =
-                crate::cap::space::with_notification_mut(bound.notification_id, |notif| {
+                crate::cap::space::with_notification_mut(&bound.notification, |notif| {
                     notif.wait(thread_idx)
                 })
                 .flatten();

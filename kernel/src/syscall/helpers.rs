@@ -18,6 +18,11 @@ pub(super) fn current_cspace_root() -> Result<Capability, &'static str> {
     if root.cap_type != CapType::CNode {
         return Err("thread CSpace root is not a CNode capability");
     }
+    // REV-01: the stored root must still name the exact live CNode on a
+    // live edge — a recycled or revoked root can never be walked.
+    if !crate::cap::space::cap_still_live(&root) {
+        return Err("thread CSpace root is dead or recycled");
+    }
     Ok(root)
 }
 
@@ -33,7 +38,7 @@ pub(super) fn current_vspace_root() -> Result<PhysAddr, &'static str> {
 
 pub(super) fn lookup_cptr(cptr: u64) -> Result<Capability, &'static str> {
     let root = current_cspace_root()?;
-    crate::cap::space::lookup_cap(root.object_ref, cptr).ok_or("invalid capability pointer")
+    crate::cap::space::lookup_cap(&root, cptr).ok_or("invalid capability pointer")
 }
 
 pub(super) fn lookup_typed_cptr(
@@ -223,17 +228,23 @@ pub(super) fn decode_vspace_root_for_caller(
     )
 }
 
-pub(super) fn thread_cspace_root_id(thread_idx: usize) -> Result<u64, &'static str> {
+/// REV-01: the target's stored CSpace root as an exact `ObjectHandle` —
+/// generation-exact comparison, so a recycled root id can never alias.
+pub(super) fn thread_cspace_root_handle(
+    thread_idx: usize,
+) -> Result<crate::cap::capability::ObjectHandle, &'static str> {
     scheduler::with_tcb_mut(thread_idx, |tcb| {
-        tcb.cspace_root.as_ref().map(|cap| cap.object_ref)
+        tcb.cspace_root.as_ref().map(|cap| cap.object_handle())
     })
     .and_then(|root| root)
     .ok_or("target thread has no CSpace root")
 }
 
+/// Root identity is a full-handle compare: `(id, generation)` — a
+/// recycled CNode slot never aliases the caller's root.
 pub(super) fn ensure_tcb_target_isolation(
-    caller_root: u64,
-    target_root: u64,
+    caller_root: crate::cap::capability::ObjectHandle,
+    target_root: crate::cap::capability::ObjectHandle,
     tcb_cap: &Capability,
 ) -> Result<(), &'static str> {
     if caller_root == target_root || tcb_cap.has_right(CapRights::REVOKE) {
@@ -276,7 +287,7 @@ pub(super) fn release_provisioned_user_stack(
 }
 
 pub(super) fn bound_tcb_thread_idx(tcb_cap: &Capability) -> Result<usize, &'static str> {
-    match crate::cap::space::with_tcb_object_mut(tcb_cap.object_ref, |tcb_obj| {
+    match crate::cap::space::with_tcb_object_mut(tcb_cap, |tcb_obj| {
         tcb_obj.bound_thread_idx()
     }) {
         Some(Some(idx)) => {
@@ -380,8 +391,10 @@ pub(super) fn write_fault_snapshot_output(
 }
 
 /// Resolve cap CPtrs from sender, clone capabilities into message.
+/// REV-01: `root` is the retained sender root `Capability` — the walk
+/// starts only for the exact live instance inside the CAP_SPACE hold.
 pub(super) fn resolve_send_caps(
-    root_cnode_id: u64,
+    root: &Capability,
     num_caps: usize,
     cptrs_user_ptr: u64,
 ) -> Result<[Option<Capability>; 3], &'static str> {
@@ -409,7 +422,7 @@ pub(super) fn resolve_send_caps(
 
     crate::cap::space::CAP_SPACE
         .lock()
-        .resolve_ipc_send_caps(root_cnode_id, &cptr_buf[..num_caps])
+        .resolve_ipc_send_caps(root, &cptr_buf[..num_caps])
 }
 
 /// Deposit transferred caps into receiver's CSpace, returning the slot CPtrs.
@@ -423,9 +436,11 @@ pub(super) fn try_deposit_received_caps(
         return Ok(([0; 3], 0));
     }
 
-    // Get receiver's CSpace root
-    let receiver_root_id = match scheduler::with_tcb_mut(receiver_idx, |tcb| {
-        tcb.cspace_root.as_ref().map(|cap| cap.object_ref)
+    // Get receiver's CSpace root as an exact handle — REV-01: the deposit
+    // revalidates (id, generation) inside the CAP_SPACE hold, so a
+    // recycled root CNode never receives transferred caps.
+    let receiver_root = match scheduler::with_tcb_mut(receiver_idx, |tcb| {
+        tcb.cspace_root.as_ref().map(|cap| cap.object_handle())
     })
     .and_then(|v| v)
     {
@@ -434,5 +449,5 @@ pub(super) fn try_deposit_received_caps(
     };
 
     let mut space = crate::cap::space::CAP_SPACE.lock();
-    space.deposit_ipc_caps_transactional(receiver_root_id, &message.cap_transfer, extra_caps)
+    space.deposit_ipc_caps_transactional(receiver_root, &message.cap_transfer, extra_caps)
 }

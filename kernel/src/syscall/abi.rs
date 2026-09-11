@@ -244,14 +244,19 @@ pub(crate) const USER_RFLAGS_REQUIRED_BITS: u64 = (1 << 1) | (1 << 9); // bit1=1
 pub(crate) const USER_CANONICAL_TOP: u64 = 0x0000_7FFF_FFFF_FFFF;
 pub(crate) const FRAME_OBJECT_SIZE_BITS_4K: u8 = 12;
 
-#[derive(Clone, Copy)]
+/// REV-01: the binding retains the full Notification `Capability`, not a
+/// bare object id — the IRQ path revalidates object generation + edge
+/// under the use-side `CAP_SPACE` hold, so a recycled slot or a revoked
+/// binding cap can never be signalled.
+#[derive(Clone)]
 pub struct BoundInterrupt {
     pub irq: u8,
-    pub notification_id: u64,
+    pub notification: crate::cap::capability::Capability,
     pub badge: u64,
 }
 
-pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; 16]> = Mutex::new([None; 16]);
+pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; 16]> =
+    Mutex::new([const { None }; 16]);
 
 /// Dispatches a system call.
 ///

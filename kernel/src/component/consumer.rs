@@ -94,8 +94,10 @@ pub struct BootedComponent {
     pub name_len: usize,
     /// Thread index assigned by the scheduler.
     pub thread_idx: usize,
-    /// CSpace root capability.
-    pub cspace_root: u64,
+    /// CSpace root — the exact registry handle (id + generation) of the
+    /// spawned root CNode. REV-01: destroy paths revalidate generation,
+    /// so a recycled slot is never torn down through a stale id.
+    pub cspace_root: crate::cap::capability::ObjectHandle,
     /// VSpace root (PML4) — needed by spawn-failure rollback (A1/A2).
     pub vspace_root: u64,
 }
@@ -536,7 +538,7 @@ mod spawn {
             abi,
             name_len: name.len(),
             thread_idx,
-            cspace_root: root_cap.object_ref,
+            cspace_root: root_cap.object_handle(),
             vspace_root: vspace.as_u64(),
         })
     }
@@ -682,7 +684,7 @@ pub fn consume_collection_and_spawn(
             Err(err) => {
                 for booted in set.components.iter() {
                     let _ = crate::sched::scheduler::delete_thread(booted.thread_idx);
-                    let _ = crate::cap::space::destroy_cspace(booted.cspace_root);
+                    let _ = crate::cap::space::destroy_cspace_handle(booted.cspace_root);
                     let _ = crate::mm::vmm::destroy_vspace(crate::mm::address::PhysAddr::new(
                         booted.vspace_root,
                     ));

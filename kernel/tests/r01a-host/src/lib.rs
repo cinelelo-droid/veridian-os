@@ -1307,7 +1307,7 @@ mod tests {
             let mut caps = sources.clone();
             caps[failure_at] = None;
             assert!(space
-                .deposit_ipc_caps_transactional(receiver, &caps, 3)
+                .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &caps, 3)
                 .is_err());
             assert_eq!(CDT.lock().count(), cdt_before);
             for slot in 16..19 {
@@ -1316,7 +1316,7 @@ mod tests {
         }
 
         let (slots, count) = space
-            .deposit_ipc_caps_transactional(receiver, &sources, 3)
+            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &sources, 3)
             .expect("three-cap transaction");
         assert_eq!(count, 3);
         assert_eq!(slots, [16, 17, 18]);
@@ -1333,7 +1333,7 @@ mod tests {
         let cdt_before = CDT.lock().count();
         assert_eq!(
             space
-                .deposit_ipc_caps_transactional(receiver, &[None, None, None], 0)
+                .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &[None, None, None], 0)
                 .expect("zero-cap transfer"),
             ([0; 3], 0)
         );
@@ -1355,10 +1355,10 @@ mod tests {
                 )
                 .expect("sparse occupied receiver slot");
         }
-        let source = space.resolve_ipc_send_caps(root, &[3]).unwrap()[0].clone();
+        let source = space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3]).unwrap()[0].clone();
         let repeated = [source.clone(), source.clone(), source];
         let (slots, count) = space
-            .deposit_ipc_caps_transactional(receiver, &repeated, 3)
+            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &repeated, 3)
             .expect("repeated source transfer");
         assert_eq!((slots, count), ([17, 19, 20], 3));
         let first_node = space.test_slot_cap(receiver, 17).unwrap().cdt_node;
@@ -1401,16 +1401,16 @@ mod tests {
             .expect("non-grantable source");
         let cdt_before = CDT.lock().count();
         assert!(space
-            .resolve_ipc_send_caps(root, &[])
+            .resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[])
             .unwrap()
             .iter()
             .all(Option::is_none));
-        assert!(space.resolve_ipc_send_caps(root, &[3]).unwrap()[0].is_some());
-        assert!(space.resolve_ipc_send_caps(root, &[3, 4, 5]).is_ok());
-        assert!(space.resolve_ipc_send_caps(root, &[3, 63]).is_err());
-        assert!(space.resolve_ipc_send_caps(root, &[3, 6]).is_err());
-        assert!(space.resolve_ipc_send_caps(root, &[3, 4, 6]).is_err());
-        assert!(space.resolve_ipc_send_caps(root, &[3, 4, 5, 6]).is_err());
+        assert!(space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3]).unwrap()[0].is_some());
+        assert!(space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3, 4, 5]).is_ok());
+        assert!(space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3, 63]).is_err());
+        assert!(space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3, 6]).is_err());
+        assert!(space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3, 4, 6]).is_err());
+        assert!(space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3, 4, 5, 6]).is_err());
         assert_eq!(CDT.lock().count(), cdt_before);
     }
 
@@ -1425,7 +1425,7 @@ mod tests {
                 Capability::new(CapType::Endpoint, CapRights::READ | CapRights::GRANT, 0xA1),
             )
             .expect("source A");
-        let snapshot = space.resolve_ipc_send_caps(root, &[3]).expect("snapshot");
+        let snapshot = space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3]).expect("snapshot");
         let removed = space.test_remove_cap(root, 3).expect("remove A");
         assert_eq!(removed.object_ref, 0xA1);
         space
@@ -1441,7 +1441,7 @@ mod tests {
             .expect("replace source with B");
 
         let (slots, count) = space
-            .deposit_ipc_caps_transactional(receiver, &snapshot, 1)
+            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &snapshot, 1)
             .expect("commit snapshot");
         assert_eq!(count, 1);
         assert_eq!(
@@ -1464,10 +1464,10 @@ mod tests {
                 Capability::new(CapType::Endpoint, CapRights::READ | CapRights::GRANT, 0xA1),
             )
             .expect("source A");
-        let snapshot = space.resolve_ipc_send_caps(root, &[3]).expect("snapshot");
+        let snapshot = space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3]).expect("snapshot");
         space.test_revoke_cap(root, 3).expect("revoke source A");
         assert!(space
-            .deposit_ipc_caps_transactional(receiver, &snapshot, 1)
+            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &snapshot, 1)
             .is_err());
         assert!(space.test_slot_cap(receiver, 16).is_none());
     }
@@ -1492,9 +1492,9 @@ mod tests {
                 )
                 .expect("occupy receiver slot");
         }
-        let snapshot = space.resolve_ipc_send_caps(root, &[3]).expect("snapshot");
+        let snapshot = space.resolve_ipc_send_caps(&space.test_slot_cap(root, 0).unwrap(), &[3]).expect("snapshot");
         assert!(space
-            .deposit_ipc_caps_transactional(receiver, &snapshot, 1)
+            .deposit_ipc_caps_transactional(space.test_handle_for(CapType::CNode, receiver).unwrap(), &snapshot, 1)
             .is_err());
         assert_eq!(space.test_slot_cap(receiver, 16).unwrap().object_ref, 16);
     }
@@ -1523,14 +1523,14 @@ mod tests {
             )
             .expect("B slot 3");
         assert_eq!(
-            space.resolve_ipc_send_caps(root_a, &[3]).unwrap()[0]
+            space.resolve_ipc_send_caps(&space.test_slot_cap(root_a, 0).unwrap(), &[3]).unwrap()[0]
                 .as_ref()
                 .unwrap()
                 .cap_type,
             CapType::Endpoint
         );
         assert_eq!(
-            space.resolve_ipc_send_caps(root_b, &[3]).unwrap()[0]
+            space.resolve_ipc_send_caps(&Capability::for_object(CapType::CNode, CapRights::ALL, space.test_handle_for(CapType::CNode, root_b).unwrap()), &[3]).unwrap()[0]
                 .as_ref()
                 .unwrap()
                 .cap_type,
@@ -5841,6 +5841,11 @@ pub mod r19_b4;
 pub mod r19_identity_a1;
 pub mod r19_identity_a2;
 pub mod r19_identity_a3;
+
+// Phase 19.12 — REV-01: use-side generation-exact resolution — retained
+// fault_handler/IRQ/root caps are inert once their slot recycles or edge
+// dies (r19_identity_a4).
+pub mod r19_identity_a4;
 
 // Phase 19.5 / R-19-2 slice 1: UntypedProvenance and typed PMM::free.
 pub mod r19_untyped_a2;

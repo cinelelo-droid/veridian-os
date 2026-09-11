@@ -552,7 +552,10 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
         cap_transfer: [None, None, None],
     };
 
-    let send_result = crate::cap::space::with_endpoint_mut(fault_handler.object_ref, |ep| {
+    // REV-01: the retained handler cap resolves only while it names the
+    // exact live endpoint on a live edge — a stale cap (recycled slot or
+    // revoked edge) is inert and falls back to the default handler.
+    let send_result = crate::cap::space::with_endpoint_mut(&fault_handler, |ep| {
         ep.send(current_idx, msg, 0)
     });
 

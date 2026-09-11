@@ -636,6 +636,16 @@ impl CapabilitySpace {
         cdt.is_valid_at(cap.cdt_node, cap.cdt_gen)
     }
 
+    /// REV-01: use-side liveness for a capability — its `cap_type`
+    /// selects the registry table, the slot must hold exactly
+    /// `cap.object_gen`, and the cap's own CDT edge must still be valid.
+    /// A stale or revoked cap is inert: it resolves NOTHING, never the
+    /// recycled occupant of the slot.
+    pub(crate) fn cap_usable(&self, cap: &Capability) -> bool {
+        self.slot_matches_handle(cap.cap_type, cap.object_handle())
+            && Self::cap_edge_valid(cap)
+    }
+
     fn insert_cap_slot(
         &mut self,
         cnode_id: u64,
@@ -803,18 +813,23 @@ impl CapabilitySpace {
     }
 
     /// Resolve sender CPtrs for IPC without mutating CSpace or CDT state.
+    /// REV-01: `root` is the retained sender root `Capability` — the walk
+    /// begins only for the exact live instance (generation + edge).
     pub(crate) fn resolve_ipc_send_caps(
         &self,
-        root_cnode_id: u64,
+        root: &Capability,
         cptrs: &[u64],
     ) -> Result<[Option<Capability>; 3], &'static str> {
         if cptrs.len() > 3 {
             return Err("too many extra caps (max 3)");
         }
+        if !self.cap_usable(root) {
+            return Err("sender CSpace root is dead or recycled");
+        }
         let mut caps = [None, None, None];
         for (index, cptr) in cptrs.iter().copied().enumerate() {
             let cap = self
-                .lookup_slot_cap(root_cnode_id, cptr)
+                .lookup_slot_cap(root.object_ref, cptr)
                 .ok_or("invalid cap CPtr in IPC send")?;
             if cap.cap_type == CapType::Null {
                 return Err("null capability in IPC cap transfer");
@@ -1278,8 +1293,10 @@ impl CapabilitySpace {
 
     /// Broker-mediated VirtIO capability delivery (Phase 4 G3): constructs the
     /// capability through the broker handoff table (mint-once, authorization
-    /// enforced there) and inserts it at `(dest_cnode, slot)`.
-    #[cfg(feature = "virtio")]
+    /// enforced there) and installs it at `(dest_cnode, slot)` through the
+    /// `insert_cap_slot` funnel — REV-10: the funnel stamps a CDT root edge,
+    /// so the installed cap participates in Phase-A revoke.
+    #[cfg(any(feature = "virtio", test))]
     pub fn bind_virtio_to_cnode_slot(
         &mut self,
         root_cnode_id: u64,
@@ -1290,11 +1307,11 @@ impl CapabilitySpace {
     ) -> Result<(), &'static str> {
         let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;
         self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)?;
-        let cnode = self
-            .cnode_mut(dest_cnode_cap.object_ref)
-            .ok_or("destination CNode object does not exist")?;
-        crate::virtio::handoff::mint_device_capability(cnode, dest_slot, device_handle, rights)
-            .map_err(|_| "broker handoff rejected capability bind")
+        let cap = crate::virtio::handoff::mint_device_capability(device_handle, rights)
+            .map_err(|_| "broker handoff rejected capability bind")?;
+        self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, cap)?;
+        crate::virtio::handoff::mark_handed_off(device_handle);
+        Ok(())
     }
 
     // ─── R0.5 Vm-family object model (Phase 14 / A1) ──────────────────
@@ -2841,9 +2858,11 @@ impl CapabilitySpace {
     /// All structural, authority, destination, and CDT-capacity checks happen
     /// before any receiver slot becomes visible. SharedFrame is excluded here:
     /// its map/unmap side effects require a separate transaction protocol.
+    /// REV-01: `receiver_root` is the exact registry handle of the
+    /// receiver's root CNode — a recycled slot is never a deposit target.
     pub(crate) fn deposit_ipc_caps_transactional(
         &mut self,
-        receiver_root_id: u64,
+        receiver_root: ObjectHandle,
         caps: &[Option<Capability>; 3],
         count: usize,
     ) -> Result<([u64; 3], usize), &'static str> {
@@ -2859,8 +2878,11 @@ impl CapabilitySpace {
             return Err("R0.1B.3 injected failure before IPC validation");
         }
 
+        if !self.slot_matches_handle(CapType::CNode, receiver_root) {
+            return Err("receiver CSpace root is dead or recycled");
+        }
         let receiver = self
-            .cnode(receiver_root_id)
+            .cnode(receiver_root.id)
             .ok_or("invalid receiver root CNode")?;
         let mut slots = [0u64; 3];
         let mut next_slot = 16usize;
@@ -2881,7 +2903,7 @@ impl CapabilitySpace {
                 let owner_root = self
                     .frame_owner_cspace_root(cap.object_ref)
                     .ok_or("invalid frame object in IPC transfer")?;
-                if owner_root != receiver_root_id && !cap.has_right(CapRights::REVOKE) {
+                if owner_root != receiver_root.id && !cap.has_right(CapRights::REVOKE) {
                     return Err("Frame IPC transfer across CSpaces requires REVOKE");
                 }
             }
@@ -2980,7 +3002,7 @@ impl CapabilitySpace {
         }
 
         let receiver = self
-            .cnode_mut(receiver_root_id)
+            .cnode_mut(receiver_root.id)
             .ok_or("receiver root CNode disappeared during IPC transfer")?;
         for index in 0..count {
             let mut derived = caps[index].as_ref().expect("validated IPC cap").clone();
@@ -3426,29 +3448,56 @@ pub fn create_minimal_root_cspace() -> Result<Capability, &'static str> {
         .create_root_cspace(RootCspaceProfile::Minimal)
 }
 
-pub fn lookup_cap(root_cnode_id: u64, cptr: u64) -> Option<Capability> {
-    CAP_SPACE.lock().lookup_slot_cap(root_cnode_id, cptr)
+/// REV-01: the walk root arrives as the retained `Capability` — the root
+/// handle is revalidated (exact generation + live edge) inside the
+/// use-side hold, so a recycled root is never walked.
+pub fn lookup_cap(root: &Capability, cptr: u64) -> Option<Capability> {
+    let space = CAP_SPACE.lock();
+    if !space.cap_usable(root) {
+        return None;
+    }
+    space.lookup_slot_cap(root.object_ref, cptr)
 }
 
-pub fn cnode_radix_bits(cnode_id: u64) -> Option<u8> {
-    CAP_SPACE.lock().cnode(cnode_id).map(|c| c.radix_bits())
+/// REV-01: `cap_usable` under the `CAP_SPACE` hold — the point-of-use
+/// check for caps retained outside a CNode (TCB cspace_root,
+/// fault_handler, IRQ bindings).
+pub fn cap_still_live(cap: &Capability) -> bool {
+    CAP_SPACE.lock().cap_usable(cap)
 }
 
-pub fn with_endpoint_mut<F, R>(endpoint_id: u64, f: F) -> Option<R>
+/// REV-01: resolvers take the full `Capability` — `cap_usable` requires
+/// the exact `(type, id, generation)` match plus a live edge inside the
+/// use-side hold. Stale/revoked caps resolve nothing.
+pub fn cnode_radix_bits(cap: &Capability) -> Option<u8> {
+    let space = CAP_SPACE.lock();
+    if !space.cap_usable(cap) {
+        return None;
+    }
+    space.cnode(cap.object_ref).map(|c| c.radix_bits())
+}
+
+pub fn with_endpoint_mut<F, R>(cap: &Capability, f: F) -> Option<R>
 where
     F: FnOnce(&mut IpcEndpoint) -> R,
 {
     let mut space = CAP_SPACE.lock();
-    let endpoint = space.endpoint_mut(endpoint_id)?;
+    if !space.cap_usable(cap) {
+        return None;
+    }
+    let endpoint = space.endpoint_mut(cap.object_ref)?;
     Some(f(endpoint))
 }
 
-pub fn with_notification_mut<F, R>(notification_id: u64, f: F) -> Option<R>
+pub fn with_notification_mut<F, R>(cap: &Capability, f: F) -> Option<R>
 where
     F: FnOnce(&mut Notification) -> R,
 {
     let mut space = CAP_SPACE.lock();
-    let notification = space.notification_mut(notification_id)?;
+    if !space.cap_usable(cap) {
+        return None;
+    }
+    let notification = space.notification_mut(cap.object_ref)?;
     Some(f(notification))
 }
 
@@ -3456,8 +3505,12 @@ pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
     CAP_SPACE.lock().remove_thread_from_ipc_queues(thread_idx);
 }
 
+/// REV-01: every operation that walks a CSpace root takes the retained
+/// root `Capability` — `cap_usable` revalidates the exact live instance
+/// (generation + edge) inside the operation's own `CAP_SPACE` hold, so a
+/// recycled root can never be walked.
 pub fn retype_into_slot(
-    root_cnode_id: u64,
+    root: &Capability,
     source_untyped_id: u64,
     source_rights: CapRights,
     dest_cptr: u64,
@@ -3465,8 +3518,12 @@ pub fn retype_into_slot(
     object_size_bits: u8,
     count: usize,
 ) -> Result<Capability, &'static str> {
-    CAP_SPACE.lock().retype_into_slot(
-        root_cnode_id,
+    let mut space = CAP_SPACE.lock();
+    if !space.cap_usable(root) {
+        return Err("CSpace root is dead or recycled");
+    }
+    space.retype_into_slot(
+        root.object_ref,
         source_untyped_id,
         source_rights,
         dest_cptr,
@@ -3477,26 +3534,32 @@ pub fn retype_into_slot(
 }
 
 pub fn copy_cap_to_cnode_slot(
-    root_cnode_id: u64,
+    root: &Capability,
     source_cptr: u64,
     dest_cnode_cptr: u64,
     dest_slot: usize,
 ) -> Result<(), &'static str> {
-    CAP_SPACE
-        .lock()
-        .copy_cap_to_cnode_slot(root_cnode_id, source_cptr, dest_cnode_cptr, dest_slot)
+    let mut space = CAP_SPACE.lock();
+    if !space.cap_usable(root) {
+        return Err("CSpace root is dead or recycled");
+    }
+    space.copy_cap_to_cnode_slot(root.object_ref, source_cptr, dest_cnode_cptr, dest_slot)
 }
 
 pub fn mint_cap_to_cnode_slot(
-    root_cnode_id: u64,
+    root: &Capability,
     source_cptr: u64,
     dest_cnode_cptr: u64,
     dest_slot: usize,
     new_rights: CapRights,
     badge: u64,
 ) -> Result<(), &'static str> {
-    CAP_SPACE.lock().mint_cap_to_cnode_slot(
-        root_cnode_id,
+    let mut space = CAP_SPACE.lock();
+    if !space.cap_usable(root) {
+        return Err("CSpace root is dead or recycled");
+    }
+    space.mint_cap_to_cnode_slot(
+        root.object_ref,
         source_cptr,
         dest_cnode_cptr,
         dest_slot,
@@ -3506,40 +3569,50 @@ pub fn mint_cap_to_cnode_slot(
 }
 
 pub fn move_cap_between_slots(
-    root_cnode_id: u64,
+    root: &Capability,
     source_cptr: u64,
     dest_cnode_cptr: u64,
     dest_slot: usize,
 ) -> Result<(), &'static str> {
-    CAP_SPACE
-        .lock()
-        .move_cap_between_slots(root_cnode_id, source_cptr, dest_cnode_cptr, dest_slot)
+    let mut space = CAP_SPACE.lock();
+    if !space.cap_usable(root) {
+        return Err("CSpace root is dead or recycled");
+    }
+    space.move_cap_between_slots(root.object_ref, source_cptr, dest_cnode_cptr, dest_slot)
 }
 
 pub fn revoke_cap_in_slot(
-    root_cnode_id: u64,
+    root: &Capability,
     target_cptr: u64,
 ) -> Result<(bool, usize), &'static str> {
-    CAP_SPACE
-        .lock()
-        .revoke_cap_in_slot(root_cnode_id, target_cptr)
+    let mut space = CAP_SPACE.lock();
+    if !space.cap_usable(root) {
+        return Err("CSpace root is dead or recycled");
+    }
+    space.revoke_cap_in_slot(root.object_ref, target_cptr)
 }
 
-pub fn with_frame_mut<F, R>(frame_id: u64, f: F) -> Option<R>
+pub fn with_frame_mut<F, R>(cap: &Capability, f: F) -> Option<R>
 where
     F: FnOnce(&mut FrameObject) -> R,
 {
     let mut space = CAP_SPACE.lock();
-    let frame = space.frame_mut(frame_id)?;
+    if !space.cap_usable(cap) {
+        return None;
+    }
+    let frame = space.frame_mut(cap.object_ref)?;
     Some(f(frame))
 }
 
-pub(crate) fn with_tcb_object_mut<F, R>(tcb_id: u64, f: F) -> Option<R>
+pub(crate) fn with_tcb_object_mut<F, R>(cap: &Capability, f: F) -> Option<R>
 where
     F: FnOnce(&mut TcbObject) -> R,
 {
     let mut space = CAP_SPACE.lock();
-    let tcb = space.tcb_mut(tcb_id)?;
+    if !space.cap_usable(cap) {
+        return None;
+    }
+    let tcb = space.tcb_mut(cap.object_ref)?;
     Some(f(tcb))
 }
 
@@ -4670,8 +4743,27 @@ pub(crate) fn process_exit_shared_sibling_gate(
 
 /// Global `destroy_cspace` wrapper — used by `SYS_PROCESS_EXIT` and the A2
 /// bringup self-test.
-pub fn destroy_cspace(root_cnode_id: u64) -> Result<DestroyCspaceReport, &'static str> {
-    CAP_SPACE.lock().destroy_cspace(root_cnode_id)
+/// REV-01: destroying a CSpace requires the retained root `Capability` —
+/// `cap_usable` revalidates the exact live instance inside the destroy's
+/// own hold, so a stale/recycled root id can never tear down the wrong
+/// CNode.
+pub fn destroy_cspace(root: &Capability) -> Result<DestroyCspaceReport, &'static str> {
+    let mut space = CAP_SPACE.lock();
+    if !space.cap_usable(root) {
+        return Err("CSpace root is dead or recycled");
+    }
+    space.destroy_cspace(root.object_ref)
+}
+
+/// REV-01: handle-only destroy entry for kernel-owned roots (spawn
+/// bookkeeping retains an `ObjectHandle`, not a cap). Generation-exact
+/// inside the hold — a recycled slot is never torn down.
+pub fn destroy_cspace_handle(root: ObjectHandle) -> Result<DestroyCspaceReport, &'static str> {
+    let mut space = CAP_SPACE.lock();
+    if !space.slot_matches_handle(CapType::CNode, root) {
+        return Err("CSpace root is dead or recycled");
+    }
+    space.destroy_cspace(root.id)
 }
 
 /// §9.8.3 scope: Vm-family and DmaDomain object types.  These object
@@ -5308,13 +5400,13 @@ pub fn a2_cspace_destroy_self_test() {
         crate::serial_println!("[A2] cspace destroy: FAIL reason=no-untyped");
         return;
     }
-    if retype_into_slot(root_id, ut_id, ut_rights, 2, CapType::Frame, 12, 1).is_err() {
+    if retype_into_slot(&root_cap, ut_id, ut_rights, 2, CapType::Frame, 12, 1).is_err() {
         crate::serial_println!("[A2] cspace destroy: FAIL reason=retype");
         return;
     }
 
     let counts_mid = registry_counts();
-    let Ok(report) = destroy_cspace(root_id) else {
+    let Ok(report) = destroy_cspace(&root_cap) else {
         crate::serial_println!("[A2] cspace destroy: FAIL reason=destroy");
         return;
     };

@@ -6,9 +6,14 @@
 
 #[cfg(test)]
 mod tests {
-    use crate::cap::capability::{CapRights, CapType, Capability};
+    use crate::cap::capability::{CapRights, CapType, Capability, CDT_NODE_NONE};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
+    use crate::pci::device::Bdf;
+    use crate::virtio::handoff::{register_device, reset_devices};
+    use crate::virtio_tests::handoff::{
+        create_broker_mmio_grant, create_mock_authority, create_mock_device,
+    };
 
     static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -106,12 +111,16 @@ mod tests {
         let _g = TEST_LOCK.lock().unwrap();
         let (mut space, root, _destination) = fresh_space();
 
+        let root_cap = space.test_slot_cap(root, 0).expect("root self cap");
+        let root_handle = space
+            .test_handle_for(CapType::CNode, root)
+            .expect("root handle");
         let notif_id = space
             .test_create_notification(root, 10)
             .expect("create notification");
 
         let caps = space
-            .resolve_ipc_send_caps(root, &[10])
+            .resolve_ipc_send_caps(&root_cap, &[10])
             .expect("resolve IPC send");
         assert!(caps[0].is_some(), "snapshot must contain a cap");
         let snapshot_gen = caps[0].as_ref().unwrap().object_gen;
@@ -133,7 +142,7 @@ mod tests {
         );
 
         // Deposit must fail closed: the source no longer names a live object.
-        let result = space.deposit_ipc_caps_transactional(root, &caps, 1);
+        let result = space.deposit_ipc_caps_transactional(root_handle, &caps, 1);
         assert!(result.is_err(), "IPC deposit must reject a freed source object");
     }
 
@@ -144,12 +153,16 @@ mod tests {
         let _g = TEST_LOCK.lock().unwrap();
         let (mut space, root, _destination) = fresh_space();
 
+        let root_cap = space.test_slot_cap(root, 0).expect("root self cap");
+        let root_handle = space
+            .test_handle_for(CapType::CNode, root)
+            .expect("root handle");
         space
             .test_create_notification(root, 10)
             .expect("create notification");
 
         let caps = space
-            .resolve_ipc_send_caps(root, &[10])
+            .resolve_ipc_send_caps(&root_cap, &[10])
             .expect("resolve IPC send");
         let cap = caps[0].as_ref().unwrap();
 
@@ -162,7 +175,7 @@ mod tests {
         }
 
         // The snapshot now carries a stale (revoked + recycled) edge.
-        let result = space.deposit_ipc_caps_transactional(root, &caps, 1);
+        let result = space.deposit_ipc_caps_transactional(root_handle, &caps, 1);
         assert!(
             result.is_err(),
             "IPC deposit must reject a revoked+recycled source edge"
@@ -198,5 +211,65 @@ mod tests {
             !space.object_referenced_valid(CapType::DmaDomain, domain_handle),
             "object_referenced_valid must ignore a dead cap"
         );
+    }
+
+    /// REV-10 (19.12): the broker handoff installs the VirtioDevice cap
+    /// through the `insert_cap_slot` funnel — a live CDT root edge — so
+    /// the installed cap participates in Phase-A revoke. The old edge-
+    /// less `cnode.insert` produced a cap that resolved but was immune
+    /// to revocation.
+    #[test]
+    fn virtio_handoff_cap_has_live_cdt_edge_and_is_revocable() {
+        let _g = TEST_LOCK.lock().unwrap();
+        reset_devices();
+        let (mut space, root, _destination) = fresh_space();
+
+        let handle = register_device(
+            create_mock_device(),
+            create_mock_authority(),
+            create_broker_mmio_grant(),
+            Bdf {
+                segment: 0,
+                bus: 0,
+                device: 4,
+                function: 0,
+            },
+        )
+        .expect("device registration");
+
+        // The production bind path (compiled for tests): mint through the
+        // handoff table, install through insert_cap_slot.
+        space
+            .bind_virtio_to_cnode_slot(
+                root,
+                0,
+                4,
+                handle,
+                CapRights::RW | CapRights::REVOKE,
+            )
+            .expect("bind virtio cap");
+
+        let cap = space.test_slot_cap(root, 4).expect("installed cap");
+        assert_eq!(cap.cap_type, CapType::VirtioDevice);
+        assert_eq!(cap.object_ref, handle);
+        assert_ne!(
+            cap.cdt_node, CDT_NODE_NONE,
+            "REV-10: the installed cap carries a real CDT root edge"
+        );
+        assert!(
+            CDT.lock().is_valid_at(cap.cdt_node, cap.cdt_gen),
+            "the stamped edge is live"
+        );
+
+        // Phase-A revoke can remove it — the edge exists to be revoked.
+        let _ = space
+            .revoke_cap_in_slot(root, 4)
+            .expect("revoke virtio cap")
+            .0;
+        assert!(
+            space.test_slot_cap(root, 4).is_none(),
+            "the handoff cap is revocable through the CDT"
+        );
+        reset_devices();
     }
 }

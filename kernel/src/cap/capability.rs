@@ -23,7 +23,7 @@ pub const GEN_NONE: u32 = 0;
 /// 1-based table index plus the generation the slot was allocated at.
 /// `for_object` consumes it so a registry-backed `Capability` is always
 /// stamped with the exact instance it names.
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ObjectHandle {
     /// 1-based registry index (`object_ref` on the resulting capability).
     pub id: u64,
@@ -370,6 +370,15 @@ impl Capability {
             object_gen: handle.generation,
             cdt_node: CDT_NODE_NONE,
             cdt_gen: GEN_NONE,
+        }
+    }
+
+    /// REV-01: the exact registry identity this capability names
+    /// (`object_ref` + `object_gen`) — the use-side resolver key.
+    pub const fn object_handle(&self) -> ObjectHandle {
+        ObjectHandle {
+            id: self.object_ref,
+            generation: self.object_gen,
         }
     }
 

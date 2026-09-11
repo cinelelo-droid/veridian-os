@@ -93,6 +93,12 @@ impl VirtioDeviceEntry {
 pub static VIRTIO_DEVICES: Mutex<[Option<VirtioDeviceEntry>; MAX_VIRTIO_DEVICES]> =
     Mutex::new([None, None, None, None]);
 
+/// Test reset: the table is a global registry — host tests share it.
+#[cfg(test)]
+pub fn reset_devices() {
+    *VIRTIO_DEVICES.lock() = [None, None, None, None];
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HandoffError {
     TableFull,
@@ -183,15 +189,17 @@ pub fn set_iommu_domain(handle: u64, domain: IommuDomainId) -> Result<(), Handof
     Ok(())
 }
 
-/// Mint a `VirtioDevice` capability into a CNode slot for an authorized ring-3
-/// process. Mint-once: subsequent attempts are rejected (single handoff).
+/// Construct the `VirtioDevice` capability for an authorized ring-3
+/// process. REV-10: the cap is RETURNED, not inserted — the caller
+/// installs it through `CapabilitySpace::insert_cap_slot`, which stamps
+/// a CDT root edge so the installed cap participates in Phase-A revoke
+/// (an edge-less insert would be revocable-immune). Mint-once is claimed
+/// only after a successful install via [`mark_handed_off`].
 pub fn mint_device_capability(
-    cnode: &mut CNode,
-    slot: usize,
     device_handle: u64,
     rights: CapRights,
-) -> Result<(), HandoffError> {
-    let mut table = VIRTIO_DEVICES.lock();
+) -> Result<Capability, HandoffError> {
+    let table = VIRTIO_DEVICES.lock();
     let idx = device_handle as usize;
     if idx >= MAX_VIRTIO_DEVICES {
         return Err(HandoffError::DeviceNotFound);
@@ -209,13 +217,19 @@ pub fn mint_device_capability(
         return Err(HandoffError::InvalidRights);
     }
 
-    let cap = Capability::new(CapType::VirtioDevice, rights, device_handle);
-    cnode.insert(slot, cap);
+    Ok(Capability::new(CapType::VirtioDevice, rights, device_handle))
+}
 
-    if let Some(e) = table[idx].as_mut() {
-        e.handed_off = true;
+/// Claim the mint-once latch — call only after the constructed cap is
+/// installed in a CNode through `insert_cap_slot`.
+pub fn mark_handed_off(device_handle: u64) {
+    let mut table = VIRTIO_DEVICES.lock();
+    let idx = device_handle as usize;
+    if idx < MAX_VIRTIO_DEVICES {
+        if let Some(e) = table[idx].as_mut() {
+            e.handed_off = true;
+        }
     }
-    Ok(())
 }
 
 /// Record the driver's mapped DMA window (kernel-side round-trip verification

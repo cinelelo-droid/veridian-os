@@ -87,10 +87,10 @@ pub(crate) fn create_mock_device() -> VirtioPciDevice {
 
 #[test]
 fn mint_without_broker_authorization_rejected() {
-    let mut cnode = CNode::new(4, 0, 0).unwrap();
-    // Non-existent device handle 99
-    let res = mint_device_capability(&mut cnode, 2, 99, CapRights::RW);
-    assert_eq!(res, Err(HandoffError::DeviceNotFound));
+    // Non-existent device handle 99 (REV-10: the cap is returned for the
+    // caller to install via insert_cap_slot, not inserted here).
+    let res = mint_device_capability(99, CapRights::RW);
+    assert!(matches!(res, Err(HandoffError::DeviceNotFound)));
 }
 
 /// S6 (INV-SYM): a mock BAR reaches register_device ONLY as a
@@ -129,14 +129,15 @@ fn broker_handoff_and_cspace_rights_confinement() {
     let handle = register_device(dev, auth, create_broker_mmio_grant(), Bdf { segment: 0, bus: 0, device: 4, function: 0 }).expect("registration ok");
 
     let mut cnode = CNode::new(4, 0, 0).unwrap();
-    // Mint with full RW + GRANT rights
-    let res = mint_device_capability(
-        &mut cnode,
-        2,
+    // Mint with full RW + GRANT rights (REV-10: returns the cap; the
+    // production install path is `insert_cap_slot` — here the test
+    // inserts it directly to keep this a pure handoff-module test).
+    let cap = mint_device_capability(
         handle,
         CapRights::RW | CapRights::GRANT | CapRights::REVOKE,
-    );
-    assert!(res.is_ok());
+    )
+    .expect("mint ok");
+    cnode.insert(2, cap);
 
     let cap = cnode.get(2).expect("cap exists");
     assert_eq!(cap.cap_type, CapType::VirtioDevice);
@@ -206,7 +207,6 @@ fn revocation_lawful_order_enforced() {
     assert!(!is_device_active(handle));
 
     // Subsequent mint attempts are rejected fail-closed
-    let mut cnode = CNode::new(4, 0, 0).unwrap();
-    let res = mint_device_capability(&mut cnode, 3, handle, CapRights::RW);
-    assert_eq!(res, Err(HandoffError::DeviceInactive));
+    let res = mint_device_capability(handle, CapRights::RW);
+    assert!(matches!(res, Err(HandoffError::DeviceInactive)));
 }

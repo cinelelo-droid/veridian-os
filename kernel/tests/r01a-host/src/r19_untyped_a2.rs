@@ -44,7 +44,8 @@ mod tests {
             .expect("create SystemManager root");
         let root_id = root_cap.object_ref;
 
-        destroy_cspace(root_id).expect("destroy SystemManager root");
+        // REV-01: destroy takes the retained root cap — generation-exact.
+        destroy_cspace(&root_cap).expect("destroy SystemManager root");
 
         let log = PMM.lock().take_free_log();
 
