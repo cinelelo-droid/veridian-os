@@ -788,4 +788,61 @@ mod tests {
             res
         );
     }
+
+    /// F-16 (19.18b): without a programmable IOMMU backend detach must
+    /// refuse `UnsupportedBackend` and mutate NOTHING — the attachment
+    /// record and the broker's claim stay authoritative. The pre-fix
+    /// polarity ran the mutation on the default profile; this test is
+    /// green only when the no-backend arm refuses.
+    #[test]
+    fn detach_without_programmable_backend_refuses_and_mutates_nothing() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset_host_fixtures();
+        let (mut space, root, dest) = fresh_space();
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+
+        let domain_a = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        let domain_a_cptr = dest_cptr(5);
+
+        let handle = virtio_handle_for(BDF_COVERED);
+        let dev_cap = Capability::new(CapType::VirtioDevice, CapRights::READ, handle);
+        space.test_insert_cap(dest, 6, dev_cap).unwrap();
+        let device_cptr = dest_cptr(6);
+
+        // Seed a record bound to the LIVE domain token — passes the
+        // (device, domain, generation) scope check and reaches the
+        // backend arms.
+        let attachment_id =
+            DeviceAttachmentId::from_device_id(DeviceId::Pci(PCI_COVERED)).unwrap();
+        let token_a = space.dma_domain_object(domain_a).unwrap().broker_token();
+        space
+            .dma_domain_object_mut(domain_a)
+            .unwrap()
+            .attached_devices
+            .push(DeviceAttachmentToken::new(
+                attachment_id,
+                DeviceAttachmentGeneration::new(token_a.generation().get()).unwrap(),
+                DeviceAttachmentGeneration::initial(),
+                token_a,
+                DeviceIdentity::new(0, 1).unwrap(),
+            ))
+            .unwrap();
+
+        let res = space.dma_domain_detach_device(root, domain_a_cptr, device_cptr);
+        assert!(
+            matches!(res, Err(DmaDomainError::UnsupportedBackend(_))),
+            "no programmable backend => detach must refuse UnsupportedBackend, {:?}",
+            res
+        );
+        assert_eq!(
+            space
+                .dma_domain_object(domain_a)
+                .unwrap()
+                .attached_devices
+                .len(),
+            1,
+            "a refused detach must not retire the attachment record"
+        );
+    }
 }

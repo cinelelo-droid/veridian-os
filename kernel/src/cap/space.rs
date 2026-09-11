@@ -523,6 +523,23 @@ fn kernel_quiesce_dma_domain_unlocked(
     Ok(())
 }
 
+/// F-16 (19.18b): detach re-point proof. Programs the IOMMU so the
+/// device's DTE/context no longer points at the detaching domain's
+/// second-level tables, then proves the IOTLB flush. NOT implemented in
+/// this phase — fails closed, so the bookkeeping mutation that follows
+/// it in `dma_domain_detach_device` (`?`) can never run without the
+/// hardware evidence it attests.
+#[cfg(feature = "iommu-program")]
+#[allow(dead_code)] // caller is cfg(test)-gated until A-18-c lands
+fn dma_detach_repoint_proven(
+    _device_id: crate::platform::DeviceId,
+    _domain_id: u64,
+) -> Result<(), DmaDomainError> {
+    Err(DmaDomainError::UnsupportedBackend(
+        "per-device DTE/context detach is not implemented in this phase",
+    ))
+}
+
 /// R-19-3 §3.5: opportunistic drain (ruling 5, option 3). Runs at the top
 /// of `SYS_CNODE_REVOKE` / `SYS_PROCESS_EXIT`, BEFORE either takes
 /// `CAP_SPACE` — never from a reclaim pass and never from an interrupt
@@ -2776,20 +2793,35 @@ impl CapabilitySpace {
                     "device not attached to this domain",
                 ))?;
 
-            // In the `iommu-program` profile the DTE/context re-point and IOTLB
-            // flush must be proven before the record is removed; F-15-2 keeps
-            // that code host-gated for this phase.
-            #[cfg(feature = "iommu-program")]
+            // F-16 (19.18b): polarity corrected. Without a programmable
+            // IOMMU backend there is no DTE/context re-point and no
+            // IOTLB-flush proof — the recorded attachment and the
+            // broker's claim are the only authoritative evidence, so
+            // detach MUST refuse. The bookkeeping mutation lives
+            // exclusively in the `iommu-program` arm, behind the
+            // re-point proof. A-18-c: `attached_devices` has no
+            // production writer, so this cfg(test) body is reachable
+            // only in host tests — the polarity is closed NOW so that
+            // moving this gate into a production attach path cannot
+            // reintroduce the fail-open default.
+            #[cfg(not(feature = "iommu-program"))]
             {
                 let _ = pos;
                 let _ = domain_id;
                 return Err(DmaDomainError::UnsupportedBackend(
-                    "per-device DTE/context detach is not implemented in this phase",
+                    "device detach requires a programmable IOMMU backend \
+                     (iommu-program) — no DTE/context re-point proof exists",
                 ));
             }
 
-            #[cfg(not(feature = "iommu-program"))]
+            #[cfg(feature = "iommu-program")]
             {
+                // The re-point/flush proof is not implemented in this
+                // phase; the helper refuses fail-closed and the
+                // mutation below is unreachable until it lands. Do NOT
+                // move the mutation ahead of the `?` — the record must
+                // stay authoritative until hardware state is proven.
+                dma_detach_repoint_proven(device_id, domain_id)?;
                 domain.attached_devices.remove(pos);
                 if let Some(broker) = PHASE2_BROKER.lock().as_mut() {
                     // F-10: the clear is scoped to this domain's live
