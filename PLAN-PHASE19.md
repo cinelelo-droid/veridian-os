@@ -107,9 +107,50 @@ convention, not structure) and synchronous quiesce under `CAP_SPACE`
 | 19.6 | R-19-2 parentage + rank-6 untyped (A-19-2) + `r19_untyped_*` tests. **F-2, F-7 close.** | 19.4 |
 | 19.7 | Rights masking (A-19-4): `created_cap_rights`, thread authority rights into retype. `r19_rights_*`. **F-5 closes.** | 19.4 |
 | 19.8 | R-19-3 reclaim pass + orphan sweep + deferred queue + drain (A-19-1, A-19-5). **F-3, F-4 close.** | 19.2 + 19.6 |
-| 19.9 | Broker epochs (F-9/F-10/F-11) per ruling 7 | 19.4 |
-| 19.10 | Small findings queue (F-6, F-12, F-16, F-17, F-14/F-15) | 19.4 |
-| 19.11 | Closure: docs sync, ledger, full verification, verdict hand-off | all |
+| 19.9 | R-19-3 tail: `PENDING_RECLAIM` + opportunistic drain + `SYS_ERR_RECLAIM_RETAINED` (A-19-5) | 19.8 |
+| **19.C corrective cycle** | **External review `9c360748` returned HOLD — see `REVIEW-EXTERNAL-PHASE19-FOUNDATION-2026-09-11.md`. Accepted range: `62aa95a1..8713271d` (mechanisms); `8713271d..8c9401ee` held pending corrective amendment.** | — |
+| 19.10 | REV-06 + REV-04: generation-authoritative reclaim — `slot_matches_handle` before every preflight/pin/reference/free action; free helpers and `park_preflight`/`reclaim_pins`/reference predicates consume `ObjectHandle`; dedup by `(type, id, generation)`; valid-cap check BEFORE pin classification/enqueue AND before drain-time quiesce (a non-last revoke must not mutate object lifecycle). Tests: `r19_reclaim_a3::stale_candidate_cannot_preflight_or_free_recycled_slot`, `non_last_active_domain_is_not_queued_or_quiesced_after_next_drain` | 19.9 |
+| 19.11 | REV-02 + REV-05: complete non-cap pin inventory on EVERY trigger — `pin_check` asymmetry removed; destroy candidates get pin enumeration as a zero-mutation preflight with co-candidate exclusion (a pin satisfied inside the same candidate set is not a refusal); revoke/orphan triggers retain. Frame/IoMem live mappings are resolved by **unmap-then-free** (ruling 9): the rank-5 free walks `frame.mappings`/gmem mappings and tears down each recorded translation in its owning VSpace/GuestMemory before clearing the slot; a stale/dead mapping owner is skipped. `GmemOwnedByLiveVm` applies to destroy candidates too. Tests: `vspace_mapped_frame_pins_parent_after_cap_revoke`, `gmem_mapped_frame_pins_parent_after_cap_revoke`, `destroy_of_foreign_gmem_cap_retains_live_vm_gmem` | 19.10 |
+| 19.12 | REV-01 + REV-10: use-side identity — generation-aware resolvers (`with_endpoint_mut`, `with_notification_mut`, `with_frame_mut`, `with_tcb_object_mut`, `cnode_radix_bits`, root-CNode validation) take `ObjectHandle`/`Capability` and revalidate object+edge under the use-side `CAP_SPACE` hold; TCB `fault_handler` and `BOUND_INTERRUPTS` store exact handles, not bare ids; VirtIO handoff installs through `insert_cap_slot` so the cap carries a CDT edge. Tests: `fault_handler_cap_is_inert_after_endpoint_slot_reuse`, `resolved_frame_snapshot_cannot_map_recycled_slot`, `current_cspace_root_rejects_recycled_cnode`, `virtio_handoff_cap_has_live_cdt_edge_and_is_revocable` (feature-gated) | 19.10 |
+| 19.13 | REV-03 + REV-07 + REV-09: generic orphan progress + structural queue + complete A-19-5 — `orphan_work_pending` set on candidate/worklist truncation and any non-domain retention; every ratified drain point runs a bounded `orphan_sweep` until a complete pass or budget exhaustion; queue keyed by registry slot id (stale generation replaced/purged, never two entries per slot); enqueue returns an outcome; every failed free helper and omission increments `retained`; revoke-mode `reclaim_pass` is infallible at the interface. Tests: `overflow_omits_distinct_domain_but_drain_recovers_it`, `parked_vcpu_retained_by_revoke_is_retried_by_drain`, `stale_and_recycled_generations_cannot_consume_two_queue_slots`, `omitted_distinct_candidate_returns_reclaim_retained`, `phase_b_backend_refusal_returns_reclaim_retained`, `reclaim_pass_err_after_phase_a_never_maps_to_clean_success` | 19.10 + 19.11 |
+| 19.14 | REV-08: ratified drain shape — claim a generation-exact entry under `CAP_SPACE`, release, run the (software-only today) quiesce body, reacquire, revalidate, free. The body MUST stay non-blocking; the IF=1 non-IRQ context for hardware DTE/flush/poll is bound to the reclaim-thread gate — recorded as open item G-19-1 and re-adjudicated before `iommu-program` is enabled | 19.13 |
+| 19.15 | Test honesty (§8.3 remainder): replace duplicate-only overflow test with distinct objects; IoMem same-slot reuse generation test; foreign-IoMem-parent PMM-absence test; `dma_domain_create` CDT-exhaustion rollback test; ABI twin value-equality gate (not just name-set); real bootstrap-profile test; `all_six_retype_products_stamp_exact_parent` table-driven | 19.10–19.14 |
+| 19.16 | GLM-5.3 external re-review of `8713271d..<tip>` (held range + corrections) | 19.15 |
+| 19.17 | Broker epochs (F-9/F-10/F-11) per ruling 7 | 19.16 |
+| 19.18 | Small findings queue (F-6, F-12, F-16, F-17, F-14/F-15) | 19.16 |
+| 19.19 | Closure: docs sync, ledger, full verification, verdict hand-off | all |
+
+### Rulings added by the corrective cycle (external review `9c360748`)
+
+8. **Pin asymmetry abolished.** `reclaim_pins` runs for every candidate on
+   every trigger. For the destroy trigger it is a zero-mutation preflight
+   with *co-candidate exclusion*: a pin whose owner is itself in the
+   candidate set (e.g. a `GuestMemory` pinned only by a `Vm` being
+   destroyed in the same pass) is not a refusal — the ranked order
+   resolves it. A pin owned by a non-candidate refuses the destroy
+   fail-closed. Revoke/orphan triggers retain, never refuse.
+9. **Mapped frames are unmapped, not merely pinned.** `FrameObject.
+   mappings` and `GuestMemoryObject` mappings are torn down at rank-5
+   free — each recorded translation is removed in its owning VSpace /
+   GuestMemory before the slot clears (pin-and-refuse would create a
+   liveness trap: a foreign mapping the cap owner cannot remove would
+   block exit forever). Stale entries naming a dead owner are skipped.
+   Model-side invalidation is local-only; cross-CPU TLB/EPT shootdown is
+   deferred to the SMP gate and marked `G-19-2`.
+10. **A-19-5 completeness.** `retained` counts every Phase-B omission and
+    failure: truncated candidates, failed free helpers, backend refusals,
+    pins. Revoke-mode `reclaim_pass` is infallible at the interface —
+    internal `Err` folds into retained/orphan work, never into silent 0.
+11. **Queue keyed by slot.** `PENDING_RECLAIM` occupancy is one entry per
+    registry slot id; a stale generation is replaced/purged under
+    `CAP_SPACE`, never coexisting with a live one. Enqueue returns an
+    outcome; a capacity refusal sets `orphan_work_pending`.
+12. **Drain shape is claim → release → quiesce → reacquire → revalidate →
+    free.** The quiesce body runs with no `CAP_SPACE` held and MUST stay
+    non-blocking software-only until the reclaim-thread gate provides an
+    IF=1 non-IRQ context (open item G-19-1; re-adjudicated before any
+    `iommu-program` enablement). `drain_pending_reclaim` may never be
+    called from an IRQ handler — assert this.
 
 ## Rules (carried, verbatim in force)
 
@@ -147,3 +188,4 @@ convention, not structure) and synchronous quiesce under `CAP_SPACE`
 | 19.7 | done | A-19-4 rights masking (F-5): `created_cap_rights` + `CapType::family_mask` in `capability.rs` — R/W/G intersected with authority, REVOKE always, EXECUTE family-only (ruling 3, not intersected); masked first caps at `dma_domain_create`, `vm_create`, `vcpu_create`, `vm_derive_gmem`; `retype_into_slot` signature now takes the resolved source Untyped cap's rights (SYS_RETYPE dispatch, syscall self-test, public wrapper, A2 self-test, host callers updated); `r19_rights_a1` (8 tests) | `kernel/logs/solo-integration/19.7-rights.cmd.txt` | `r19_rights_a1` 8/8 pass; full `r01a-host` 1098 passed, 0 failed, 19 ignored; 19 doctests passed; `cargo check` default + `bringup-self-tests` clean |
 | 19.8 | done | R-19-3 core (synchronous slice): `ReclaimScope` + `reclaim_pass` extracted (destroy trigger identical; revoke trigger = best-effort Phase B after the CDT guard drops, §3.4/§3.6); revoke sweep collects candidates bounded-256 truncate-never-fail; `reclaim_pins` single pin enumeration (dma_ref_count, ParentRef children, A-16-5 eligibility, vCPU in-flight, gmem-owned-by-live-Vm, cspace_root §3.11.2, TCB scheduler-owned); `orphan_sweep` persistent cursor from the destroy tail; F-4 rollback in `dma_domain_create`; `release_pending_exit` + §3.10 rollback in `SYS_PROCESS_EXIT`; `free_vcpu` self-latches `dying` for the sweep path; `r19_reclaim_a1/a2` (13 tests) | `kernel/logs/solo-integration/19.8-reclaim.cmd.txt` | `r19_reclaim_*` 13/13 pass; full `r01a-host` 1111 passed, 0 failed, 19 ignored; 19 doctests passed; `cargo check` default + `bringup-self-tests` clean |
 | 19.9 | done | R-19-3 tail: `PENDING_RECLAIM` queue (bounded `MAX_DMA_DOMAINS`, dedup by `ObjectHandle`, stale-gen drop on drain §3.11/7); `DomainNotEligible` pins enqueue from reclaim_pass + orphan_sweep; `kernel_quiesce_dma_domain` extracted (§3.2 software-model sequence; hardware steps stay `iommu-program`-gated); `drain_pending_reclaim` at the top of `SYS_CNODE_REVOKE`/`SYS_PROCESS_EXIT` before `CAP_SPACE` (ruling 5 option 3, `DRAINING` guard §3.11/5); A-19-5 `SYS_ERR_RECLAIM_RETAINED = u64::MAX - 9` in both ABI twins + dispatch mapping (success-with-information); `r19_reclaim_b1` (7 tests) | `kernel/logs/solo-integration/19.9-drain.cmd.txt` | `r19_reclaim_*` 20/20 pass; full `r01a-host` 1118 passed, 0 failed, 19 ignored; 19 doctests passed; `cargo check` default + `bringup-self-tests` clean |
+| 19.R | **HOLD** | `REVIEW-EXTERNAL-PHASE19-FOUNDATION-2026-09-11.md` (`9c360748`, external reviewer — Opus role now held by GLM-5.3): verdict **HOLD — CORRECTIVE CYCLE REQUIRED** over `62aa95a1..8c9401ee` | — | architect spot-verified the load-bearing claims in source before accepting: `pin_check = !destroying` skips `reclaim_pins` for destroy candidates (REV-05/REV-02 mechanism, `space.rs:3882`); pin check precedes `object_referenced_valid` for DmaDomain (REV-04, `:3957` vs `:4023`); `with_endpoint_mut(fault_handler.object_ref)` resolves by bare id with no generation/edge check (REV-01, `interrupts.rs:519-557`); `reclaim_pins(Frame)` checks only `dma_ref_count`, ignoring `frame.mappings` (REV-02, `:4282-4287`); `let _ = self.reclaim_pass(...)` swallows `Err` leaving `retained=0` (REV-09, `:2829-2834`); quiesce runs under `CAP_SPACE` at IF=0 syscall context (REV-08, `:366-369`). **F-1/F-2/F-3/A-19-1/A-19-5 closure revoked; accepted range `62aa95a1..8713271d` stands as mechanisms.** Corrective cycle = steps 19.10–19.15 + rulings 8–12; re-review at 19.16 |
