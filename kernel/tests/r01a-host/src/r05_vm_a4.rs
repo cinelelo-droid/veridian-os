@@ -241,18 +241,21 @@ mod tests {
             .expect("mint vm cap to foreign");
 
         // The Vm is referenced by a valid foreign cap.
-        assert!(space.object_referenced_valid(CapType::Vm, vm_id));
+        let vm_handle = space
+            .test_handle_for(CapType::Vm, vm_id)
+            .expect("live vm handle");
+        assert!(space.object_referenced_valid(CapType::Vm, vm_handle));
 
         // Revoke the parent Vm cap; the foreign child CDT node becomes invalid.
         let parent_cap = space.test_slot_cap(destination, 5).unwrap();
         CDT.lock().revoke(parent_cap.cdt_node);
 
         // The stale foreign slot must not count as a reference.
-        assert!(!space.object_referenced_valid(CapType::Vm, vm_id));
+        assert!(!space.object_referenced_valid(CapType::Vm, vm_handle));
 
         // R-19-1 (§1.4): the plain predicate also ignores the dead cap —
         // a dead cap can no longer keep an object pinned forever.
-        assert!(!space.object_referenced(CapType::Vm, vm_id));
+        assert!(!space.object_referenced(CapType::Vm, vm_handle));
     }
 
     // ─────────────────────────────────────────────────────────────────
@@ -284,15 +287,18 @@ mod tests {
             .expect("mint gmem cap to foreign");
 
         // The GuestMemory is referenced by a valid foreign cap.
-        assert!(space.object_referenced_valid(CapType::GuestMemory, gmem_id));
+        let gmem_handle = space
+            .test_handle_for(CapType::GuestMemory, gmem_id)
+            .expect("live gmem handle");
+        assert!(space.object_referenced_valid(CapType::GuestMemory, gmem_handle));
 
         // Revoke the parent GuestMemory cap; the foreign child becomes invalid.
         let parent_cap = space.test_slot_cap(destination, 8).unwrap();
         CDT.lock().revoke(parent_cap.cdt_node);
 
-        assert!(!space.object_referenced_valid(CapType::GuestMemory, gmem_id));
+        assert!(!space.object_referenced_valid(CapType::GuestMemory, gmem_handle));
         // R-19-1 (§1.4): the plain predicate also ignores the dead cap.
-        assert!(!space.object_referenced(CapType::GuestMemory, gmem_id));
+        assert!(!space.object_referenced(CapType::GuestMemory, gmem_handle));
     }
 
     // ─────────────────────────────────────────────────────────────────
@@ -324,15 +330,18 @@ mod tests {
             .expect("mint vcpu cap to foreign");
 
         // The vCPU is referenced by a valid foreign cap.
-        assert!(space.object_referenced_valid(CapType::Vcpu, vcpu_id));
+        let vcpu_handle = space
+            .test_handle_for(CapType::Vcpu, vcpu_id)
+            .expect("live vcpu handle");
+        assert!(space.object_referenced_valid(CapType::Vcpu, vcpu_handle));
 
         // Revoke the parent vCPU cap; the foreign child becomes invalid.
         let parent_cap = space.test_slot_cap(destination, 7).unwrap();
         CDT.lock().revoke(parent_cap.cdt_node);
 
-        assert!(!space.object_referenced_valid(CapType::Vcpu, vcpu_id));
+        assert!(!space.object_referenced_valid(CapType::Vcpu, vcpu_handle));
         // R-19-1 (§1.4): the plain predicate also ignores the dead cap.
-        assert!(!space.object_referenced(CapType::Vcpu, vcpu_id));
+        assert!(!space.object_referenced(CapType::Vcpu, vcpu_handle));
     }
 
     // ─────────────────────────────────────────────────────────────────
@@ -370,6 +379,10 @@ mod tests {
         // recurse into `foreign`; the delegated cap stays in the foreign cnode.
         space.cnode_mut(destination).unwrap().remove(10);
 
+        let vm_handle = space
+            .test_handle_for(CapType::Vm, vm_id)
+            .expect("live vm handle");
+
         // Destroy the root CSpace.  The parent Vm cap is revoked, which
         // invalidates the delegated cap.  The whole Vm-family is freed.
         let report = space.destroy_cspace(root).expect("destroy root");
@@ -382,7 +395,8 @@ mod tests {
         assert!(space.vm_object(vm_id).is_none());
         assert!(space.vcpu_object(vcpu_id).is_none());
         assert!(space.gmem_object(gmem_id).is_none());
-        assert!(!space.object_referenced_valid(CapType::Vm, vm_id));
+        // REV-06: the stale handle is generation-dead — not referenced.
+        assert!(!space.object_referenced_valid(CapType::Vm, vm_handle));
     }
 
     // ─────────────────────────────────────────────────────────────────

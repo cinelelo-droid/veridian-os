@@ -5749,6 +5749,10 @@ pub mod r19_reclaim_a2;
 // SYS_ERR_RECLAIM_RETAINED (A-19-5).
 pub mod r19_reclaim_b1;
 
+// Phase 19.10 / REV-06 + REV-04: generation-authoritative reclaim —
+// stale candidates are no-ops; a live cap gates pin/enqueue/quiesce.
+pub mod r19_reclaim_a3;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

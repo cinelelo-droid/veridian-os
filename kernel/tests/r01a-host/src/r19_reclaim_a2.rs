@@ -247,7 +247,12 @@ mod tests {
         assert!(space.gmem_object(gmem_id).is_some());
         // No GuestMemory cap was ever minted — it is an orphan candidate
         // whose only owner is the Vm object itself.
-        assert!(!space.object_referenced(CapType::GuestMemory, gmem_id));
+        assert!(!space.object_referenced(
+            CapType::GuestMemory,
+            space
+                .test_handle_for(CapType::GuestMemory, gmem_id)
+                .expect("live gmem handle")
+        ));
 
         let report = space.orphan_sweep(FULL_SWEEP);
         assert!(report.pinned >= 1);

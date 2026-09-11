@@ -181,18 +181,21 @@ mod tests {
             .expect("create DmaDomain");
 
         let cap = space.test_slot_cap(root, 10).unwrap();
-        assert!(space.object_referenced_valid(CapType::DmaDomain, domain_id));
+        let domain_handle = space
+            .test_handle_for(CapType::DmaDomain, domain_id)
+            .expect("live domain handle");
+        assert!(space.object_referenced_valid(CapType::DmaDomain, domain_handle));
 
         // Revoke the edge, but leave the cap in the slot (no sweep).
         CDT.lock().revoke(cap.cdt_node);
 
         // Both predicates must ignore the dead cap.
         assert!(
-            !space.object_referenced(CapType::DmaDomain, domain_id),
+            !space.object_referenced(CapType::DmaDomain, domain_handle),
             "object_referenced must ignore a dead cap"
         );
         assert!(
-            !space.object_referenced_valid(CapType::DmaDomain, domain_id),
+            !space.object_referenced_valid(CapType::DmaDomain, domain_handle),
             "object_referenced_valid must ignore a dead cap"
         );
     }

@@ -1826,21 +1826,23 @@ impl CapabilitySpace {
     }
 
     /// R-19-3 §3.5 drain step 1 on a held space: drop a stale entry
-    /// (§3.11/7 — slot freed or generation recycled), run the software
-    /// quiesce on a live non-eligible domain. Returns true iff the object
-    /// is teardown-eligible after the sequence.
+    /// (§3.11/7 — slot freed or generation recycled), drop a still-
+    /// referenced domain WITHOUT quiescing (REV-04: a surviving valid cap
+    /// means the authority is alive — A-19-1 applies only after the last
+    /// cap), run the software quiesce on a live non-eligible domain.
+    /// Returns true iff the object is teardown-eligible after the sequence.
     fn drain_quiesce_entry(&mut self, handle: ObjectHandle) -> bool {
-        let Some(slot) = Self::slot(&self.dma_domains, handle.id) else {
-            return false;
-        };
-        if slot.object.is_none() || slot.generation != handle.generation {
+        if !self.slot_matches_handle(CapType::DmaDomain, handle) {
             return false;
         }
-        if self.reclaim_pins(CapType::DmaDomain, handle.id).is_none() {
+        if self.object_referenced_valid(CapType::DmaDomain, handle) {
+            return false;
+        }
+        if self.reclaim_pins(CapType::DmaDomain, handle).is_none() {
             return true;
         }
         let _ = self.kernel_quiesce_dma_domain(handle.id);
-        self.reclaim_pins(CapType::DmaDomain, handle.id).is_none()
+        self.reclaim_pins(CapType::DmaDomain, handle).is_none()
     }
 
     /// R-19-3 §3.5 drain step 2 on a held space: re-verify the generation
@@ -1848,19 +1850,16 @@ impl CapabilitySpace {
     /// enforced inside `free_dma_domain` (a domain quarantined mid-drain
     /// is kept as a bounded leak).
     fn free_drained_entry(&mut self, handle: ObjectHandle) -> bool {
-        let Some(slot) = Self::slot(&self.dma_domains, handle.id) else {
-            return false;
-        };
-        if slot.object.is_none() || slot.generation != handle.generation {
+        if !self.slot_matches_handle(CapType::DmaDomain, handle) {
             return false;
         }
-        if self.object_referenced(CapType::DmaDomain, handle.id)
-            || self.reclaim_pins(CapType::DmaDomain, handle.id).is_some()
+        if self.object_referenced(CapType::DmaDomain, handle)
+            || self.reclaim_pins(CapType::DmaDomain, handle).is_some()
         {
             return false;
         }
         let mut report = DestroyCspaceReport::empty();
-        self.free_dma_domain(handle.id, &mut report)
+        self.free_dma_domain(handle, &mut report)
     }
 
     /// R-19-3 §3.5 drain body over an already-held space — the host
@@ -3248,6 +3247,14 @@ impl CapabilitySpace {
         }
     }
 
+    /// REV-06 test helper: the authoritative handle for the live instance
+    /// at `id` — tests that exercise `object_referenced*`/`reclaim_pins`
+    /// build their argument through the same generation the slot holds.
+    #[cfg(test)]
+    pub(crate) fn test_handle_for(&self, cap_type: CapType, id: u64) -> Option<ObjectHandle> {
+        self.live_handle(cap_type, id)
+    }
+
     /// R-19-1 test helper: read the current generation of a `DmaDomain` slot.
     #[cfg(test)]
     pub(crate) fn test_dma_domain_generation(&self, id: u64) -> u32 {
@@ -3776,6 +3783,8 @@ impl CapabilitySpace {
         // before any mutation or free (A3 TCB ordering, §9.4 vCPU park gate).
         // R-19-3: candidates carry the full `ObjectHandle` — generation is
         // re-checked per cap inside the reference predicates.
+        // REV-06: dedup is the full identity triple — two generations of
+        // one slot are distinct candidates, never merged.
         let mut candidates: heapless::Vec<(CapType, ObjectHandle), 256> = heapless::Vec::new();
         for &id in tree.iter() {
             let Some(cnode) = space.cnode(id) else {
@@ -3785,9 +3794,12 @@ impl CapabilitySpace {
             for i in 0..slots {
                 if let Some(cap) = cnode.get(i) {
                     if cap.object_ref != 0
-                        && !candidates
-                            .iter()
-                            .any(|(t, h)| *t == cap.cap_type && h.id == cap.object_ref)
+                        && !candidates.iter().any(|(t, h)| {
+                            *t == cap.cap_type && *h == ObjectHandle {
+                                id: cap.object_ref,
+                                generation: cap.object_gen,
+                            }
+                        })
                     {
                         candidates
                             .push((
@@ -3951,52 +3963,71 @@ impl CapabilitySpace {
                 if cap_rank != Some(rank) && !(rank == 5 && cap_rank.is_none()) {
                     continue;
                 }
-                // §3.7: candidates that bypassed the fail-closed preflights
-                // must pass the pin enumeration before any free. A pin
-                // retains the object (best-effort), never fails the pass.
-                if pin_check && let Some(pin) = space.reclaim_pins(cap_type, obj_id) {
-                    // A retained vCPU must not keep the dying latch the
-                    // park gate set — it stays alive and runnable.
-                    if cap_type == CapType::Vcpu {
-                        if let Some(vcpu) = space.vcpu_object_mut(obj_id) {
-                            vcpu.latch.lock().dying = false;
+                // §3.7 / REV-06 / REV-04 ordering for candidates that
+                // bypassed the fail-closed preflights:
+                //   1. generation-authoritative identity — a stale handle is
+                //      a no-op, never a touch of the recycled occupant;
+                //   2. surviving valid cap — still authorized, never pinned,
+                //      never enqueued (a non-last cap's object is untouched);
+                //   3. pin enumeration — retained (best-effort), never an
+                //      error; domains queue for the deferred quiesce.
+                if pin_check {
+                    if !space.slot_matches_handle(cap_type, handle) {
+                        continue;
+                    }
+                    if space.object_referenced_valid(cap_type, handle) {
+                        continue;
+                    }
+                    if let Some(pin) = space.reclaim_pins(cap_type, handle) {
+                        // A retained vCPU must not keep the dying latch the
+                        // park gate set — it stays alive and runnable.
+                        if cap_type == CapType::Vcpu {
+                            if let Some(vcpu) = space.vcpu_object_mut(obj_id) {
+                                vcpu.latch.lock().dying = false;
+                            }
                         }
+                        // §3.5: a domain that fails A-16-5 eligibility is
+                        // queued for the deferred kernel quiesce — the drain
+                        // runs the §3.2 sequence outside this pass.
+                        // `VcpuInFlight` and other pins stay retained-only:
+                        // they are retried by the orphan sweep, not the
+                        // quiesce queue (different nature — the queue exists
+                        // for the drain's quiesce work).
+                        if pin == PinReason::DomainNotEligible {
+                            enqueue_pending_reclaim(handle, pin);
+                        }
+                        report.retained += 1;
+                        continue;
                     }
-                    // §3.5: a domain that fails A-16-5 eligibility is queued
-                    // for the deferred kernel quiesce — the drain runs the
-                    // §3.2 sequence outside this pass. `VcpuInFlight` and
-                    // other pins stay retained-only: they are retried by the
-                    // orphan sweep, not the quiesce queue (different nature —
-                    // the queue exists for the drain's quiesce work).
-                    if pin == PinReason::DomainNotEligible {
-                        enqueue_pending_reclaim(handle, pin);
-                    }
-                    report.retained += 1;
-                    continue;
                 }
 
                 match cap_type {
                     CapType::Vcpu => {
+                        // REV-06: the owner match is generation-exact — a
+                        // stale Vm candidate at the same slot must not absorb
+                        // this vCPU's standalone free.
                         let owner_is_candidate = if let Some(vcpu) = space.vcpu_object(obj_id) {
-                            worklist
-                                .iter()
-                                .any(|&(t, h, _)| t == CapType::Vm && h.id == vcpu.vm_id)
+                            worklist.iter().any(|&(t, h, _)| {
+                                t == CapType::Vm
+                                    && h.id == vcpu.vm_id
+                                    && space.slot_matches_handle(t, h)
+                            })
                         } else {
                             false
                         };
                         if owner_is_candidate {
                             continue;
                         }
-                        if space.object_referenced_valid(CapType::Vcpu, obj_id) {
+                        if space.object_referenced_valid(CapType::Vcpu, handle) {
                             if let Some(vcpu) = space.vcpu_object_mut(obj_id) {
                                 vcpu.latch.lock().dying = false;
                             }
                             continue;
                         }
-                        let _ = space.free_vcpu(obj_id, &mut report, 1);
+                        let _ = space.free_vcpu(handle, &mut report, 1);
                     }
                     CapType::Vm => {
-                        if space.object_referenced_valid(CapType::Vm, obj_id) {
+                        if space.object_referenced_valid(CapType::Vm, handle) {
                             let vcpu_ids = if let Some(vm) = space.vm_object(obj_id) {
                                 let mut ids: heapless::Vec<u64, { vm::MAX_VCPUS_PER_VM }> =
                                     heapless::Vec::new();
@@ -4017,49 +4048,49 @@ impl CapabilitySpace {
                             }
                             continue;
                         }
-                        let _ = space.free_vm(obj_id, &mut report);
+                        let _ = space.free_vm(handle, &mut report);
                     }
                     CapType::DmaDomain => {
-                        if space.object_referenced_valid(CapType::DmaDomain, obj_id) {
+                        if space.object_referenced_valid(CapType::DmaDomain, handle) {
                             continue;
                         }
-                        let _ = space.free_dma_domain(obj_id, &mut report);
+                        let _ = space.free_dma_domain(handle, &mut report);
                     }
                     CapType::GuestMemory => {
-                        if space.object_referenced_valid(CapType::GuestMemory, obj_id) {
+                        if space.object_referenced_valid(CapType::GuestMemory, handle) {
                             continue;
                         }
-                        let _ = space.free_gmem(obj_id, &mut report);
+                        let _ = space.free_gmem(handle, &mut report);
                     }
                     CapType::CNode => {
                         if Some(obj_id) == destroy_root {
                             continue;
                         }
-                        if space.object_referenced(cap_type, obj_id) {
+                        if space.object_referenced(cap_type, handle) {
                             continue;
                         }
-                        let _ = space.free_residual_object(cap_type, obj_id, &mut report);
+                        let _ = space.free_residual_object(cap_type, handle, &mut report);
                     }
                     CapType::Untyped => {
-                        if space.object_referenced_valid(CapType::Untyped, obj_id) {
+                        if space.object_referenced_valid(CapType::Untyped, handle) {
                             continue;
                         }
-                        let _ = space.free_untyped_object(obj_id, &mut report);
+                        let _ = space.free_untyped_object(handle, &mut report);
                     }
                     CapType::Endpoint | CapType::Notification => {
-                        if space.object_referenced(cap_type, obj_id) {
+                        if space.object_referenced(cap_type, handle) {
                             continue;
                         }
-                        let _ = space.free_residual_object(cap_type, obj_id, &mut report);
+                        let _ = space.free_residual_object(cap_type, handle, &mut report);
                     }
                     CapType::Tcb => {
                         continue;
                     }
                     CapType::Frame | CapType::IoMem => {
-                        if space.object_referenced(cap_type, obj_id) {
+                        if space.object_referenced(cap_type, handle) {
                             continue;
                         }
-                        let _ = space.free_frame_object(cap_type, obj_id, &mut report);
+                        let _ = space.free_frame_object(cap_type, handle, &mut report);
                     }
                     _ => {}
                 }
@@ -4067,11 +4098,23 @@ impl CapabilitySpace {
         }
 
         // Phase 4 (destroy trigger): free the root CNode (its self-cap was
-        // cleared in phase 2b).
+        // cleared in phase 2b). REV-06: generation-exact — a stale root
+        // handle never clears a recycled slot.
         if let Some(root_cnode_id) = destroy_root {
-            if !space.object_referenced(CapType::CNode, root_cnode_id) {
+            let root_handle = space
+                .live_handle(CapType::CNode, root_cnode_id)
+                .unwrap_or(ObjectHandle {
+                    id: root_cnode_id,
+                    generation: GEN_NONE,
+                });
+            if !space.object_referenced(CapType::CNode, root_handle)
+                && space.slot_matches_handle(CapType::CNode, root_handle)
+            {
                 space.cnodes[(root_cnode_id - 1) as usize].object = None;
                 report.cnodes += 1;
+            } else if !space.slot_matches_handle(CapType::CNode, root_handle) {
+                // Stale root handle: the slot is already gone or recycled —
+                // no-op, not an error.
             } else {
                 // B-3: no path after `park_preflight` may return without
                 // releasing any held vCPU dying latches.
@@ -4085,13 +4128,18 @@ impl CapabilitySpace {
 
     /// §9.3/A-19-2 residual-rank free: drop the registry object and count
     /// it (rank 5). Used by the reclaim pass and the orphan sweep.
+    /// REV-06: generation-authoritative — a stale handle is a no-op and
+    /// never clears the recycled occupant.
     fn free_residual_object(
         &mut self,
         cap_type: CapType,
-        obj_id: u64,
+        handle: ObjectHandle,
         report: &mut DestroyCspaceReport,
     ) -> bool {
-        let slot_idx = (obj_id - 1) as usize;
+        if !self.slot_matches_handle(cap_type, handle) {
+            return false;
+        }
+        let slot_idx = (handle.id - 1) as usize;
         match cap_type {
             CapType::CNode => {
                 self.cnodes[slot_idx].object = None;
@@ -4107,7 +4155,7 @@ impl CapabilitySpace {
             }
             _ => return false,
         }
-        let _ = report.events.push((cap_type, obj_id, 5));
+        let _ = report.events.push((cap_type, handle.id, 5));
         true
     }
 
@@ -4117,7 +4165,16 @@ impl CapabilitySpace {
     /// slot is cleared and a `PmmOwned` range returns to the PMM at its
     /// recorded order; `Foreign` provenance counts as a bounded, visible
     /// leak.
-    fn free_untyped_object(&mut self, obj_id: u64, report: &mut DestroyCspaceReport) -> bool {
+    /// REV-06: generation-authoritative — a stale handle is a no-op.
+    fn free_untyped_object(
+        &mut self,
+        handle: ObjectHandle,
+        report: &mut DestroyCspaceReport,
+    ) -> bool {
+        if !self.slot_matches_handle(CapType::Untyped, handle) {
+            return false;
+        }
+        let obj_id = handle.id;
         let slot_idx = (obj_id - 1) as usize;
         let Some(slot) = self.untypeds.get(slot_idx) else {
             return false;
@@ -4127,7 +4184,7 @@ impl CapabilitySpace {
         };
         let parent_ref = ParentRef::Untyped {
             index: obj_id as u16,
-            generation: slot.generation,
+            generation: handle.generation,
         };
         if self.has_live_child_with_parent(parent_ref) {
             report.untypeds_pinned += 1;
@@ -4162,12 +4219,17 @@ impl CapabilitySpace {
     /// A frame with DMA references stays; a `ParentRef::None` object with
     /// a recorded `pmm_order` returns its range to the PMM (carved objects
     /// are owned by their parent untyped).
+    /// REV-06: generation-authoritative — a stale handle is a no-op.
     fn free_frame_object(
         &mut self,
         cap_type: CapType,
-        obj_id: u64,
+        handle: ObjectHandle,
         report: &mut DestroyCspaceReport,
     ) -> bool {
+        if !self.slot_matches_handle(cap_type, handle) {
+            return false;
+        }
+        let obj_id = handle.id;
         let slot_idx = (obj_id - 1) as usize;
         let has_dma_ref = self
             .frames
@@ -4216,7 +4278,14 @@ impl CapabilitySpace {
     /// by the reclaim pass for candidates that bypassed the fail-closed
     /// preflights. Adding an object type forces the author past this
     /// question.
-    fn reclaim_pins(&self, cap_type: CapType, obj_id: u64) -> Option<PinReason> {
+    /// REV-06: generation-authoritative — a stale handle names a dead
+    /// instance; no pin question exists for it (callers gate the actual
+    /// free on `slot_matches_handle` regardless).
+    pub(crate) fn reclaim_pins(&self, cap_type: CapType, handle: ObjectHandle) -> Option<PinReason> {
+        if !self.slot_matches_handle(cap_type, handle) {
+            return None;
+        }
+        let obj_id = handle.id;
         match cap_type {
             // TCB lifecycle is scheduler-owned (A3); the cap system never
             // frees a Tcb object.
@@ -4302,11 +4371,16 @@ impl CapabilitySpace {
                 // §3.11.2: a CNode that is still some thread's cspace_root
                 // is live even when no capability names it — the TCB
                 // holds the root directly, outside the cap graph.
+                // REV-06: the stored root cap carries `object_gen`; the
+                // match must be generation-exact.
                 for idx in 0..crate::sched::scheduler::MAX_THREADS {
                     let is_root = crate::sched::scheduler::with_tcb_mut(idx, |tcb| {
                         tcb.cspace_root
                             .as_ref()
-                            .map_or(false, |root| root.object_ref == obj_id)
+                            .map_or(false, |root| {
+                                root.object_ref == obj_id
+                                    && root.object_gen == handle.generation
+                            })
                     });
                     if is_root == Some(true) {
                         return Some(PinReason::CspaceRoot);
@@ -4324,19 +4398,19 @@ impl CapabilitySpace {
     fn free_orphan(
         &mut self,
         cap_type: CapType,
-        obj_id: u64,
+        handle: ObjectHandle,
         report: &mut DestroyCspaceReport,
     ) -> bool {
         match cap_type {
-            CapType::Vcpu => self.free_vcpu(obj_id, report, 1),
-            CapType::Vm => self.free_vm(obj_id, report),
-            CapType::DmaDomain => self.free_dma_domain(obj_id, report),
-            CapType::GuestMemory => self.free_gmem(obj_id, report),
+            CapType::Vcpu => self.free_vcpu(handle, report, 1),
+            CapType::Vm => self.free_vm(handle, report),
+            CapType::DmaDomain => self.free_dma_domain(handle, report),
+            CapType::GuestMemory => self.free_gmem(handle, report),
             CapType::CNode | CapType::Endpoint | CapType::Notification => {
-                self.free_residual_object(cap_type, obj_id, report)
+                self.free_residual_object(cap_type, handle, report)
             }
-            CapType::Frame | CapType::IoMem => self.free_frame_object(cap_type, obj_id, report),
-            CapType::Untyped => self.free_untyped_object(obj_id, report),
+            CapType::Frame | CapType::IoMem => self.free_frame_object(cap_type, handle, report),
+            CapType::Untyped => self.free_untyped_object(handle, report),
             _ => false,
         }
     }
@@ -4426,10 +4500,10 @@ impl CapabilitySpace {
                 continue;
             };
             report.scanned += 1;
-            if self.object_referenced(cap_type, handle.id) {
+            if self.object_referenced(cap_type, handle) {
                 continue;
             }
-            if let Some(pin) = self.reclaim_pins(cap_type, handle.id) {
+            if let Some(pin) = self.reclaim_pins(cap_type, handle) {
                 // §3.5: a pinned domain that needs kernel quiesce joins the
                 // deferred queue — the sweep and the pass feed it alike.
                 if pin == PinReason::DomainNotEligible {
@@ -4438,7 +4512,7 @@ impl CapabilitySpace {
                 report.pinned += 1;
                 continue;
             }
-            if self.free_orphan(cap_type, handle.id, &mut inner) {
+            if self.free_orphan(cap_type, handle, &mut inner) {
                 report.freed += 1;
             }
         }
@@ -4501,12 +4575,52 @@ const fn is_cdt_scoped_object(cap_type: CapType) -> bool {
 }
 
 impl CapabilitySpace {
+    /// REV-06: authoritative identity — the registry slot holds exactly the
+    /// instance `handle` names (occupied, same generation). Every preflight,
+    /// pin, reference, and free decision on a reclaim candidate passes this
+    /// gate; a stale handle is a no-op and never touches the recycled
+    /// occupant at the same index.
+    fn slot_matches_handle(&self, cap_type: CapType, handle: ObjectHandle) -> bool {
+        fn matches<T>(table: &[RegistrySlot<T>], handle: ObjectHandle) -> bool {
+            match CapabilitySpace::slot(table, handle.id) {
+                Some(slot) => slot.object.is_some() && slot.generation == handle.generation,
+                None => false,
+            }
+        }
+        match cap_type.registry_table() {
+            Some(TableId::CNode) => matches(&self.cnodes, handle),
+            Some(TableId::Untyped) => matches(&self.untypeds, handle),
+            Some(TableId::Endpoint) => matches(&self.endpoints, handle),
+            Some(TableId::Notification) => matches(&self.notifications, handle),
+            Some(TableId::Tcb) => matches(&self.tcbs, handle),
+            Some(TableId::Frame) => matches(&self.frames, handle),
+            Some(TableId::Vm) => matches(&self.vms, handle),
+            Some(TableId::Vcpu) => matches(&self.vcpus, handle),
+            Some(TableId::Gmem) => matches(&self.gmems, handle),
+            Some(TableId::DmaDomain) => matches(&self.dma_domains, handle),
+            None => false,
+        }
+    }
+
+    /// REV-06: the authoritative handle for the live instance at `id`
+    /// (occupied slots only). Used to upgrade a bare id — e.g. the destroy
+    /// path's root CNode — into the generation-exact form the reclaim
+    /// machinery consumes.
+    fn live_handle(&self, cap_type: CapType, id: u64) -> Option<ObjectHandle> {
+        let generation = self.registry_live_generation(cap_type, id)?;
+        Some(ObjectHandle { id, generation })
+    }
+
     /// True when any cnode in the registry still holds a *live* capability
-    /// of the given type referencing `obj_id` (read-only registry scan).
+    /// of the given type referencing `handle` (read-only registry scan).
     /// R-19-1: the check is the full identity triple (table, index,
     /// generation) plus `cap_edge_valid`, so dead caps can no longer keep
-    /// an object pinned.
-    pub(crate) fn object_referenced(&self, cap_type: CapType, obj_id: u64) -> bool {
+    /// an object pinned. REV-06: a stale handle can never be "referenced" —
+    /// a live cap always names the current generation.
+    pub(crate) fn object_referenced(&self, cap_type: CapType, handle: ObjectHandle) -> bool {
+        if !self.slot_matches_handle(cap_type, handle) {
+            return false;
+        }
         let cdt = CDT.lock();
         for slot in self.cnodes.iter() {
             let Some(cnode) = slot.object.as_ref() else {
@@ -4516,7 +4630,7 @@ impl CapabilitySpace {
             for i in 0..slots {
                 if let Some(cap) = cnode.get(i) {
                     if cap.cap_type == cap_type
-                        && cap.object_ref == obj_id
+                        && cap.object_ref == handle.id
                         && self.cap_names_live_object(&cap)
                         && Self::cap_edge_valid_with(&cap, &cdt)
                     {
@@ -4531,9 +4645,16 @@ impl CapabilitySpace {
     /// §9.8.3: for Vm-family objects the reference predicate counts only
     /// caps whose CDT node is still valid.  Foreign revoked-but-unswept
     /// slots must not defer a rank-ordered free.
-    pub(crate) fn object_referenced_valid(&self, cap_type: CapType, obj_id: u64) -> bool {
+    pub(crate) fn object_referenced_valid(
+        &self,
+        cap_type: CapType,
+        handle: ObjectHandle,
+    ) -> bool {
         if !is_cdt_scoped_object(cap_type) {
-            return self.object_referenced(cap_type, obj_id);
+            return self.object_referenced(cap_type, handle);
+        }
+        if !self.slot_matches_handle(cap_type, handle) {
+            return false;
         }
         let cdt = CDT.lock();
         for slot in self.cnodes.iter() {
@@ -4544,7 +4665,7 @@ impl CapabilitySpace {
             for i in 0..slots {
                 if let Some(cap) = cnode.get(i) {
                     if cap.cap_type == cap_type
-                        && cap.object_ref == obj_id
+                        && cap.object_ref == handle.id
                         && self.cap_names_live_object(&cap)
                         && Self::cap_edge_valid_with(&cap, &cdt)
                     {
@@ -4620,6 +4741,8 @@ impl CapabilitySpace {
     /// can be released on failure/skip.
     ///
     /// Lock order: `CAP_SPACE` → `vCPU latch`.  No reverse order.
+    /// REV-06: a stale candidate is skipped — it names a dead instance and
+    /// must never refuse a pass on the recycled occupant's account.
     fn park_preflight(
         &mut self,
         candidates: &heapless::Vec<(CapType, ObjectHandle), 256>,
@@ -4628,7 +4751,7 @@ impl CapabilitySpace {
         let mut vm_ids: heapless::Vec<u64, 64> = heapless::Vec::new();
 
         for &(cap_type, handle) in candidates.iter() {
-            if cap_type == CapType::Vm {
+            if cap_type == CapType::Vm && self.slot_matches_handle(cap_type, handle) {
                 vm_ids.push(handle.id).map_err(|_| "vm id set overflow")?;
             }
         }
@@ -4636,6 +4759,9 @@ impl CapabilitySpace {
         // First, visit every occupied vCPU of each Vm candidate.
         for &(cap_type, handle) in candidates.iter() {
             if cap_type != CapType::Vm {
+                continue;
+            }
+            if !self.slot_matches_handle(cap_type, handle) {
                 continue;
             }
             let obj_id = handle.id;
@@ -4687,6 +4813,9 @@ impl CapabilitySpace {
             if cap_type != CapType::Vcpu {
                 continue;
             }
+            if !self.slot_matches_handle(cap_type, handle) {
+                continue;
+            }
             let obj_id = handle.id;
             // B-4: same prepare→run window as the Vm-owned path.  The
             // `active_vcpu` scan is latch-free, so it runs before the vCPU
@@ -4728,7 +4857,17 @@ impl CapabilitySpace {
     ///
     /// Returns `true` when the object was freed or was already absent;
     /// `false` when it was kept live (quarantined).
-    fn free_vcpu(&mut self, vcpu_id: u64, report: &mut DestroyCspaceReport, rank: u8) -> bool {
+    /// REV-06: generation-authoritative — a stale handle is a no-op.
+    fn free_vcpu(
+        &mut self,
+        handle: ObjectHandle,
+        report: &mut DestroyCspaceReport,
+        rank: u8,
+    ) -> bool {
+        if !self.slot_matches_handle(CapType::Vcpu, handle) {
+            return false;
+        }
+        let vcpu_id = handle.id;
         let (vm_id, table_slot) = if let Some(vcpu) = self.vcpu_object_mut(vcpu_id) {
             (vcpu.vm_id, vcpu.table_slot)
         } else {
@@ -4772,7 +4911,12 @@ impl CapabilitySpace {
     /// table entry survives detach (quarantined), the `Vm`'s §9.6
     /// obligation is not complete — the `Vm` itself is kept in the
     /// registry so the live child's owner link stays auditable.
-    fn free_vm(&mut self, vm_id: u64, report: &mut DestroyCspaceReport) -> bool {
+    /// REV-06: generation-authoritative — a stale handle is a no-op.
+    fn free_vm(&mut self, handle: ObjectHandle, report: &mut DestroyCspaceReport) -> bool {
+        if !self.slot_matches_handle(CapType::Vm, handle) {
+            return false;
+        }
+        let vm_id = handle.id;
         let (vcpu_ids, gmem_id, run_cpu_mask) = if let Some(vm) = self.vm_object_mut(vm_id) {
             (
                 vm.vcpu_table,
@@ -4787,10 +4931,20 @@ impl CapabilitySpace {
 
         // Detach every occupied vCPU slot.  `free_vcpu` also clears the
         // table entry on success, so the copied `vcpu_ids` is used only as
-        // the list. Child vCPUs are logged at rank 2 (the Vm's teardown rank).
+        // the list. Child vCPUs are logged at rank 2 (the Vm's teardown
+        // rank). REV-06: children upgrade through `live_handle` — a stale
+        // table entry never lets the free touch a recycled occupant.
         let mut all_detached = true;
         for &opt in vcpu_ids.iter().flatten() {
-            if !self.free_vcpu(opt, report, 2) {
+            let ok = match self.live_handle(CapType::Vcpu, opt) {
+                Some(child) => self.free_vcpu(child, report, 2),
+                None => {
+                    crate::serial_println!("[TEARDOWN] vCPU {} not found in registry", opt);
+                    report.quarantined += 1;
+                    true
+                }
+            };
+            if !ok {
                 all_detached = false;
             }
         }
@@ -4823,7 +4977,12 @@ impl CapabilitySpace {
     /// run-CPU history, then drops the object.  On flush failure the
     /// object stays in the registry — a retired root with unflushed
     /// translations must not be freed into reuse (§9.5/§9.6).
-    fn free_gmem(&mut self, gmem_id: u64, report: &mut DestroyCspaceReport) -> bool {
+    /// REV-06: generation-authoritative — a stale handle is a no-op.
+    fn free_gmem(&mut self, handle: ObjectHandle, report: &mut DestroyCspaceReport) -> bool {
+        if !self.slot_matches_handle(CapType::GuestMemory, handle) {
+            return false;
+        }
+        let gmem_id = handle.id;
         let run_cpu_mask = if let Some(gmem) = self.gmem_object(gmem_id) {
             gmem.flush_cpu_mask
                 .load(core::sync::atomic::Ordering::Acquire)
@@ -4866,7 +5025,16 @@ impl CapabilitySpace {
     /// the object.  The preflight already ensures the domain is `Quiesced` or
     /// `Quarantined` with `containment_confirmed`; if that somehow changed,
     /// the object is quarantined rather than freed.
-    fn free_dma_domain(&mut self, domain_id: u64, report: &mut DestroyCspaceReport) -> bool {
+    /// REV-06: generation-authoritative — a stale handle is a no-op.
+    fn free_dma_domain(
+        &mut self,
+        handle: ObjectHandle,
+        report: &mut DestroyCspaceReport,
+    ) -> bool {
+        if !self.slot_matches_handle(CapType::DmaDomain, handle) {
+            return false;
+        }
+        let domain_id = handle.id;
         let Some(domain) = self.dma_domain_object(domain_id) else {
             crate::serial_println!("[TEARDOWN] DmaDomain {} not found in registry", domain_id);
             report.quarantined += 1;
@@ -4922,6 +5090,7 @@ impl CapabilitySpace {
     /// must be `Quiesced`, or `Quarantined` with `containment_confirmed`.
     /// Returns `Err` with **zero mutation** if any domain is not teardown-
     /// eligible (R-16-1 / A-16-5).
+    /// REV-06: a stale candidate is skipped — it names a dead instance.
     fn dma_domain_teardown_preflight(
         &self,
         candidates: &heapless::Vec<(CapType, ObjectHandle), 256>,
@@ -4931,11 +5100,14 @@ impl CapabilitySpace {
             if cap_type != CapType::DmaDomain {
                 continue;
             }
+            if !self.slot_matches_handle(cap_type, handle) {
+                continue;
+            }
             let obj_id = handle.id;
             // If the domain is still referenced outside the tree being
             // destroyed, it survives this destroy and the tree owner is not
             // the last reference.
-            if self.object_referenced_valid_outside_tree(cap_type, obj_id, tree) {
+            if self.object_referenced_valid_outside_tree(cap_type, handle, tree) {
                 continue;
             }
             let Some(domain) = self.dma_domain_object(obj_id) else {
@@ -4957,13 +5129,18 @@ impl CapabilitySpace {
     }
 
     /// True when any cnode outside `tree` still holds a valid capability of
-    /// the given type referencing `obj_id`.
+    /// the given type referencing `handle`. REV-06: generation-exact — a
+    /// stale handle cannot be referenced (a live cap names the current
+    /// generation).
     fn object_referenced_valid_outside_tree(
         &self,
         cap_type: CapType,
-        obj_id: u64,
+        handle: ObjectHandle,
         tree: &heapless::Vec<u64, 64>,
     ) -> bool {
+        if !self.slot_matches_handle(cap_type, handle) {
+            return false;
+        }
         let cdt = CDT.lock();
         for (idx, opt) in self.cnodes.iter().enumerate() {
             let cnode_id = (idx + 1) as u64;
@@ -4977,7 +5154,7 @@ impl CapabilitySpace {
             for i in 0..slots {
                 if let Some(cap) = cnode.get(i) {
                     if cap.cap_type == cap_type
-                        && cap.object_ref == obj_id
+                        && cap.object_ref == handle.id
                         && self.cap_names_live_object(&cap)
                         && Self::cap_edge_valid_with(&cap, &cdt)
                     {

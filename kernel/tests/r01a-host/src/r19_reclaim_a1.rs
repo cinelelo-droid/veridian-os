@@ -45,6 +45,8 @@ mod tests {
         CDT.lock().init(2048);
         PMM.lock().reset();
         scheduler::reset_pending_exits();
+        CapabilitySpace::test_force_draining(false);
+        CapabilitySpace::test_clear_pending_reclaim();
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
         let mut space = Box::new(EMPTY);
         let root = space.test_create_cnode(6).expect("root CNode");
@@ -89,12 +91,16 @@ mod tests {
             .expect("quiesce domain");
 
         // The revoke must succeed AND reclaim the object.
+        let domain_handle = space
+            .test_handle_for(CapType::DmaDomain, domain_id)
+            .expect("live domain handle");
         assert!(space.revoke_cap_in_slot(root, 2).is_ok());
         assert!(
             space.dma_domain_object(domain_id).is_none(),
             "F-3: revoking the last domain cap must reclaim the domain"
         );
-        assert!(!space.object_referenced(CapType::DmaDomain, domain_id));
+        // REV-06: the stale handle is generation-dead — not referenced.
+        assert!(!space.object_referenced(CapType::DmaDomain, domain_handle));
     }
 
     /// A domain still named by a second, independent valid cap (separate
@@ -130,7 +136,56 @@ mod tests {
             space.dma_domain_object(domain_id).is_some(),
             "non-last revoke must reclaim nothing"
         );
-        assert!(space.object_referenced(CapType::DmaDomain, domain_id));
+        assert!(space.object_referenced(
+            CapType::DmaDomain,
+            space
+                .test_handle_for(CapType::DmaDomain, domain_id)
+                .expect("live domain handle")
+        ));
+    }
+
+    /// REV-04 (19.10): a non-last revoke must not even *queue* the domain
+    /// — the surviving valid cap means the authority is alive, so the
+    /// object is neither pin-classified/enqueued nor quiesced by the next
+    /// drain. Removing the valid-reference-before-enqueue guard makes the
+    /// drain flip the lifecycle to `Quiesced` — this test catches it.
+    #[test]
+    fn non_last_active_domain_is_not_queued_or_quiesced_after_next_drain() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        // Parent cap P at root[2]; derived child C at root[3].
+        let (domain_id, _gen) = space
+            .test_create_dma_domain(root, 2)
+            .expect("create domain");
+        space
+            .mint_cap_to_cnode_slot(root, 2, 0, 3, CapRights::DMA_DOMAIN_FAMILY, 0)
+            .expect("mint child cap");
+
+        // Revoke the child — the parent cap keeps the domain authorized.
+        let (_, retained) = space
+            .revoke_cap_in_slot(root, 3)
+            .expect("revoke child");
+        assert_eq!(retained, 0, "a still-authorized domain is not a retention");
+        assert_eq!(
+            CapabilitySpace::pending_reclaim_len(),
+            0,
+            "REV-04: a domain with a live cap never enters the quiesce queue"
+        );
+        assert_eq!(
+            space.dma_domain_object(domain_id).unwrap().lifecycle,
+            crate::dma_domain::DmaDomainLifecycle::Created
+        );
+
+        // The next drain must leave the domain's lifecycle untouched —
+        // without the ref-check-first, a queued entry would have been
+        // quiesced here.
+        space.drain_pending_reclaim_for();
+        assert_eq!(
+            space.dma_domain_object(domain_id).unwrap().lifecycle,
+            crate::dma_domain::DmaDomainLifecycle::Created,
+            "the drain must not quiesce a still-authorized domain"
+        );
     }
 
     /// Phase A/B (§3.4): revoke NEVER fails because the object is not
