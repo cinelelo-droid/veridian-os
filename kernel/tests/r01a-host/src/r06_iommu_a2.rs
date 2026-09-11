@@ -162,13 +162,34 @@ mod tests {
     #[test]
     fn dma_domain_map_rejects_overflow() {
         let _g = TEST_LOCK.lock().unwrap();
-        let (mut space, root, _dest, _domain_id, dma_cptr, _frame_id, frame_cptr) =
+        let (mut space, root, _dest, domain_id, dma_cptr, frame_id, frame_cptr) =
             new_mapped_domain();
 
+        // F-12 #5: a page-ALIGNED iova whose checked_add overflows — the
+        // alignment gate cannot fire first. `len = 0x1000` also passes the
+        // frame-bounds check, so if the overflow gate were deleted this map
+        // would SUCCEED: the error assertion is mutation-sensitive.
         let err = space
-            .dma_domain_map(root, dma_cptr, frame_cptr, u64::MAX - 0x800, 0x1000, DMA_PERM_READ)
-            .expect_err("iova overflow");
+            .dma_domain_map(
+                root,
+                dma_cptr,
+                frame_cptr,
+                0xFFFF_FFFF_FFFF_F000,
+                0x1000,
+                DMA_PERM_READ,
+            )
+            .expect_err("iova+len overflow must be refused");
         assert!(matches!(err, DmaDomainError::InvalidArgument(_)));
+        let domain = space.dma_domain_object(domain_id).unwrap();
+        assert!(
+            domain.mappings.is_empty(),
+            "a refused map must not record a mapping"
+        );
+        assert_eq!(
+            space.frame_object(frame_id).unwrap().dma_ref_count(),
+            0,
+            "a refused map must not retain the frame"
+        );
     }
 
     #[test]
@@ -278,6 +299,60 @@ mod tests {
             .dma_domain_unmap(root, dma_cptr, 0x10000, 0x1000)
             .expect_err("unmap without mapping");
         assert!(matches!(err, DmaDomainError::InvalidArgument(_)));
+    }
+
+    /// F-12 #4: exact-unmap-only — the removal predicate is
+    /// `m.iova == iova && m.len == len`; a sub-range, an offset start, or a
+    /// wrong length must be refused with the mapping and the frame's
+    /// dma_ref left untouched. The exact-range positive control proves the
+    /// test is not passing by refusing everything.
+    #[test]
+    fn dma_domain_unmap_requires_exact_range() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, _dest, domain_id, dma_cptr, frame_id, frame_cptr) =
+            new_mapped_domain();
+
+        space
+            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .unwrap();
+
+        for (iova, len) in [
+            (0x10000u64, 0x0800u64), // same start, partial range
+            (0x10000, 0x2000),       // same start, wrong length
+            (0x10800, 0x0800),       // offset start inside the mapping
+            (0x0F000, 0x1000),       // overlapping start, wrong iova
+        ] {
+            let err = space
+                .dma_domain_unmap(root, dma_cptr, iova, len)
+                .expect_err("non-exact unmap must be refused");
+            assert!(
+                matches!(err, DmaDomainError::InvalidArgument(_)),
+                "iova={iova:#x} len={len:#x}"
+            );
+            assert_eq!(
+                space.dma_domain_object(domain_id).unwrap().mappings.len(),
+                1,
+                "a refused unmap must not drop the mapping"
+            );
+            assert_eq!(
+                space.frame_object(frame_id).unwrap().dma_ref_count(),
+                1,
+                "a refused unmap must not release the frame ref"
+            );
+        }
+
+        // Positive control: the exact range still unmaps.
+        space
+            .dma_domain_unmap(root, dma_cptr, 0x10000, 0x1000)
+            .expect("exact unmap");
+        assert!(
+            space
+                .dma_domain_object(domain_id)
+                .unwrap()
+                .mappings
+                .is_empty()
+        );
+        assert_eq!(space.frame_object(frame_id).unwrap().dma_ref_count(), 0);
     }
 
     #[test]

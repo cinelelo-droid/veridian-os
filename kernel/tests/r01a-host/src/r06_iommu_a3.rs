@@ -13,9 +13,12 @@
 mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::space::CapabilitySpace;
+    use crate::cap::untyped::UntypedMemory;
     use crate::dma_domain::{
         DmaDomainError, DmaDomainLifecycle, DMA_PERM_READ,
     };
+    use crate::mm::address::PhysAddr;
+    use crate::mm::pmm::PMM;
     use crate::vm;
 
     static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -215,18 +218,82 @@ mod tests {
         let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
         let dma_cptr = dest_cptr(5);
 
-        let _frame_id = create_frame(&mut space, dest, 6);
+        let frame_id = create_frame(&mut space, dest, 6);
         let frame_cptr = dest_cptr(6);
+
+        // An untyped candidate too, so "no object freed" covers more than
+        // the domain/frame pair.
+        let ut = UntypedMemory::new_owned(PhysAddr::new(0x40_0000), 16, 4);
+        let ut_handle = space.alloc_untyped(ut).expect("alloc untyped");
+        space
+            .test_insert_cap(
+                root,
+                1,
+                Capability::for_object(CapType::Untyped, CapRights::ALL, ut_handle),
+            )
+            .expect("untyped cap");
 
         space
             .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
             .unwrap();
 
-        // Active mapped domain refuses CSpace destroy with zero mutation.
+        // Snapshot the installed caps before the refusal (Capability is
+        // not PartialEq — compare the identity fields).
+        let cap_id = |c: &Capability| (c.cap_type, c.object_ref, c.object_gen, c.cdt_node);
+        let domain_cap_before = space.test_slot_cap(dest, 5).unwrap();
+        let frame_cap_before = space.test_slot_cap(dest, 6).unwrap();
+        assert!(PMM.lock().take_free_log().is_empty());
+
+        // Active mapped domain refuses CSpace destroy — F-12 #8: with
+        // ZERO mutation, not just an error.
         assert!(space.destroy_cspace(root).is_err());
 
         let domain = space.dma_domain_object(domain_id).unwrap();
         assert_eq!(domain.lifecycle, DmaDomainLifecycle::Active);
+        assert_eq!(domain.mappings.len(), 1, "mapping record intact");
+
+        // No CNode slot was cleared: every cap still resolves to the same
+        // object, and the still-resolving domain cap proves its CDT edge
+        // was not revoked (a dead edge resolves as absent).
+        assert_eq!(
+            space.test_slot_cap(dest, 5).as_ref().map(&cap_id),
+            Some(cap_id(&domain_cap_before)),
+            "domain cap slot must be untouched"
+        );
+        assert_eq!(
+            space.test_slot_cap(dest, 6).as_ref().map(&cap_id),
+            Some(cap_id(&frame_cap_before)),
+            "frame cap slot must be untouched"
+        );
+        assert!(
+            space.lookup_slot_cap(root, dma_cptr).is_some(),
+            "refused destroy must not revoke the domain cap's CDT edge"
+        );
+        assert!(space.test_slot_cap(root, 0).is_some());
+        assert!(space.test_slot_cap(root, 2).is_some());
+
+        // No frame or untyped was freed — and nothing reached the PMM.
+        assert_eq!(
+            space.frame_object(frame_id).unwrap().dma_ref_count(),
+            1,
+            "frame still pinned by the live mapping"
+        );
+        assert!(
+            space.untyped_object(ut_handle.id).is_some(),
+            "untyped slot must not be freed by a refused destroy"
+        );
+        assert!(
+            PMM.lock().take_free_log().is_empty(),
+            "a refused destroy must not free anything to the PMM"
+        );
+
+        // Repeatable: nothing was drained underneath, so the second
+        // attempt refuses identically.
+        assert!(space.destroy_cspace(root).is_err());
+        assert_eq!(
+            space.dma_domain_object(domain_id).unwrap().lifecycle,
+            DmaDomainLifecycle::Active
+        );
     }
 
     #[test]
@@ -355,5 +422,125 @@ mod tests {
 
         let frame = space.frame_object(frame_id).unwrap();
         assert_eq!(frame.dma_ref_count(), 1);
+    }
+
+    /// F-12 #7 (F-2 variant B): the `has_dma_ref` retain branch must fire
+    /// when the frame's pinning domain is referenced by a cap OUTSIDE the
+    /// destroyed tree — the domain survives, so the mapped frame's object
+    /// must be retained, not freed.
+    #[test]
+    fn dma_pinned_frame_retained_when_domain_survives_destroy() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, dest) = fresh_space();
+
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+
+        let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        let dma_cptr = dest_cptr(5);
+        let frame_id = create_frame(&mut space, dest, 6);
+        let frame_cptr = dest_cptr(6);
+        space
+            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .unwrap();
+
+        // A CNode outside root's tree holds a live cap to the domain —
+        // the delegated-holding shape of F-2 variant B. Preflight skips
+        // the domain (it survives); the frame's dma_ref must retain it.
+        let foreign = space.test_create_cnode(6).expect("foreign cnode");
+        let domain_cap = space.test_slot_cap(dest, 5).unwrap();
+        space
+            .test_insert_cap(foreign, 0, domain_cap)
+            .expect("foreign domain cap");
+
+        let report = space.destroy_cspace(root).expect("destroy with surviving domain");
+        assert_eq!(
+            report.dma_domains_freed, 0,
+            "a domain referenced outside the tree must survive"
+        );
+        assert_eq!(
+            report.frames, 0,
+            "the dma-pinned frame must take the retain branch"
+        );
+        let domain = space.dma_domain_object(domain_id).expect("domain retained");
+        assert_eq!(domain.mappings.len(), 1, "mapping record survives");
+        let frame = space.frame_object(frame_id).expect("frame object retained");
+        assert_eq!(
+            frame.dma_ref_count(),
+            1,
+            "the surviving mapping still pins the frame"
+        );
+    }
+
+    /// F-12 #10 — the test that would have caught F-1: after the domain
+    /// cap's CDT edge is revoked, `dma_domain_map`/`dma_domain_unmap` must
+    /// refuse the stale cap (it resolves as absent — `CapSpace`, the
+    /// `CdtInvalid` equivalent through `lookup_slot_cap`).
+    #[test]
+    fn dma_domain_map_and_unmap_reject_revoked_domain_cap() {
+        let _g = TEST_LOCK.lock().unwrap();
+        let (mut space, root, dest) = fresh_space();
+
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+
+        // Install the domain cap in a root slot so the real revoke path
+        // (`test_revoke_cap` takes a raw root slot) applies.
+        let domain_id = space
+            .dma_domain_create(root, auth_cptr, 0, 9)
+            .unwrap();
+        let domain_cptr_in_root = 9u64 << 6;
+
+        let frame_id = create_frame(&mut space, dest, 6);
+        let frame_cptr = dest_cptr(6);
+
+        // Sanity: map works through the root-resident cap before revoke.
+        space
+            .dma_domain_map(
+                root,
+                domain_cptr_in_root,
+                frame_cptr,
+                0x10000,
+                0x1000,
+                DMA_PERM_READ,
+            )
+            .expect("map before revoke");
+
+        space
+            .test_revoke_cap(root, 9)
+            .expect("revoke domain cap");
+
+        let err = space
+            .dma_domain_map(
+                root,
+                domain_cptr_in_root,
+                frame_cptr,
+                0x20000,
+                0x1000,
+                DMA_PERM_READ,
+            )
+            .expect_err("map through a revoked domain cap");
+        assert!(
+            matches!(
+                err,
+                DmaDomainError::CapSpace(_) | DmaDomainError::CdtInvalid
+            ),
+            "revoked cap must be refused, got {err:?}"
+        );
+        let err = space
+            .dma_domain_unmap(root, domain_cptr_in_root, 0x10000, 0x1000)
+            .expect_err("unmap through a revoked domain cap");
+        assert!(
+            matches!(
+                err,
+                DmaDomainError::CapSpace(_) | DmaDomainError::CdtInvalid
+            ),
+            "revoked cap must be refused, got {err:?}"
+        );
+
+        // The object and its mapping are untouched by the refused calls.
+        let domain = space.dma_domain_object(domain_id).unwrap();
+        assert_eq!(domain.mappings.len(), 1);
+        assert_eq!(space.frame_object(frame_id).unwrap().dma_ref_count(), 1);
     }
 }

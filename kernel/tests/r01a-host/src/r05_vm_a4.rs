@@ -211,6 +211,79 @@ mod tests {
     }
 
     // ─────────────────────────────────────────────────────────────────
+    // F-12 #9: teardown rank order OBSERVED across all four object types —
+    // a CSpace holding Vcpu + Vm + DmaDomain + GuestMemory must emit
+    // free events in exactly Vcpu→Vm→DmaDomain→GuestMemory order (with
+    // ranks 1,2,3,4), not merely matching counts.
+    // ─────────────────────────────────────────────────────────────────
+    #[test]
+    fn destroy_cspace_observes_vcpu_vm_dma_gmem_rank_order() {
+        let _g = TEST_LOCK.lock().unwrap();
+        current_cpu_is(0);
+
+        let (mut space, root, destination) = fresh_space();
+        let (vm_id, vcpu_id, gmem_id, _vcpu_cptr, _gmem_cptr) =
+            model_full_vm(&mut space, root, destination);
+
+        // A quiesced DmaDomain joins the destroy set — the authority cap
+        // installed by model_full_vm doubles as the DMA creation source.
+        let domain_id = space
+            .dma_domain_create(root, dest_cptr(4), 2, 9)
+            .expect("dma domain create");
+        space
+            .dma_domain_quiesce(root, dest_cptr(9))
+            .expect("quiesce before destroy");
+
+        let report = space.destroy_cspace(root).expect("destroy all four types");
+
+        // Positions AND recorded ranks. When the vCPU's owner Vm is a
+        // co-candidate the vCPU is freed inside `free_vm` (rank-2 arm) and
+        // its event records the Vm's rank — so the honest invariant is the
+        // observed POSITION order Vcpu→Vm→DmaDomain→GuestMemory plus ranks
+        // (2,3,4) on the last three.
+        let event = |t: CapType| {
+            report
+                .events
+                .iter()
+                .copied()
+                .find(|(ct, _, _)| *ct == t)
+                .unwrap_or_else(|| panic!("{t:?} was not freed"))
+        };
+        let vcpu_ev = event(CapType::Vcpu);
+        let vm_ev = event(CapType::Vm);
+        let dma_ev = event(CapType::DmaDomain);
+        let gmem_ev = event(CapType::GuestMemory);
+        assert!(
+            vcpu_ev.2 <= vm_ev.2,
+            "a vCPU is never freed after its owning Vm: {vcpu_ev:?} vs {vm_ev:?}"
+        );
+        assert_eq!(
+            (vm_ev.2, dma_ev.2, gmem_ev.2),
+            (2, 3, 4),
+            "recorded ranks must be Vm=2, DmaDomain=3, GuestMemory=4"
+        );
+        let pos = |t: CapType| {
+            report
+                .events
+                .iter()
+                .position(|(ct, _, _)| *ct == t)
+                .unwrap()
+        };
+        assert!(
+            pos(CapType::Vcpu) < pos(CapType::Vm)
+                && pos(CapType::Vm) < pos(CapType::DmaDomain)
+                && pos(CapType::DmaDomain) < pos(CapType::GuestMemory),
+            "observed order must be Vcpu→Vm→DmaDomain→GuestMemory: {:?}",
+            report.events
+        );
+
+        assert!(space.vcpu_object(vcpu_id).is_none());
+        assert!(space.vm_object(vm_id).is_none());
+        assert!(space.gmem_object(gmem_id).is_none());
+        assert!(space.dma_domain_object(domain_id).is_none());
+    }
+
+    // ─────────────────────────────────────────────────────────────────
     // §9.8.3: validity-aware `object_referenced` ignores a
     // revoked-but-unswept foreign cap, so the Vm can be freed once its
     // last *valid* cap is gone.
