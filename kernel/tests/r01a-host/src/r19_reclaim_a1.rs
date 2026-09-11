@@ -18,7 +18,7 @@ mod tests {
     use crate::mm::address::PhysAddr;
     use crate::mm::pmm::PMM;
     use crate::sched::scheduler;
-    use crate::vm;
+    use crate::vm::{self, GmemBackendState, VmBackendState, VmmBackend};
 
     static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
@@ -50,6 +50,7 @@ mod tests {
         CapabilitySpace::test_force_draining(false);
         CapabilitySpace::test_clear_pending_reclaim();
         CapabilitySpace::test_set_orphan_work_pending(false);
+        vm::reset_vm_authorities();
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
         let mut space = Box::new(EMPTY);
         let root = space.test_create_cnode(6).expect("root CNode");
@@ -542,5 +543,207 @@ mod tests {
             .expect("create succeeds once a node is free");
         assert_eq!(id, 1, "the rolled-back slot is reused, not leaked");
         assert!(space.dma_domain_object(1).is_some());
+    }
+
+    fn install_authority(space: &mut CapabilitySpace, root: u64, slot: usize) {
+        let authority_ref = vm::register_vm_authority().expect("authority registration");
+        space
+            .bind_vm_authority_to_cnode_slot(root, 0, slot, authority_ref)
+            .expect("authority mint");
+    }
+
+    /// NEW-1 (19.10 regression): a still-referenced vCPU skipped by the
+    /// generic `object_referenced_valid` gate must have its park-gate
+    /// `dying` latch released — the per-arm unlatches are dead code
+    /// without it. Mutation criterion: remove the unlatch from the
+    /// generic skip → `dying` stays set and `vcpu_pause` fails with
+    /// `VcpuDying`.
+    #[test]
+    fn revoke_of_a_non_last_vcpu_cap_leaves_it_runnable() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        install_authority(&mut space, root, 1);
+        space
+            .vm_create(
+                root,
+                1,
+                0,
+                2,
+                VmmBackend::Svm,
+                VmBackendState::ModelOnly,
+                GmemBackendState::ModelOnly,
+            )
+            .expect("vm create");
+        space.vcpu_create(root, 2, 0, 3).expect("vcpu 0");
+        let vm_id = space.test_slot_cap(root, 2).expect("vm cap").object_ref;
+        let vcpu_id = space
+            .vm_object(vm_id)
+            .expect("vm")
+            .vcpu_table[0]
+            .expect("table slot");
+
+        // A second CSpace holds a second cap to the same vCPU.
+        let root2 = space.test_create_cnode(6).expect("second root");
+        space
+            .test_insert_cap(
+                root2,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, root2),
+            )
+            .expect("root2 self cap");
+        space
+            .test_insert_cap(
+                root,
+                4,
+                Capability::new(CapType::CNode, CapRights::ALL, root2),
+            )
+            .expect("root2 cnode cap in root");
+        // The surviving cap needs an INDEPENDENT edge — a minted cap's
+        // edge is a child of the revoked edge and would die with it.
+        // `test_insert_cap` gives root2's copy its own root edge, the
+        // honest shape of independently-minted cross-CSpace delegation.
+        let vcap_gen = space
+            .test_slot_cap(root, 3)
+            .expect("vcpu cap")
+            .object_gen;
+        space
+            .test_insert_cap(
+                root2,
+                1,
+                Capability::for_object(
+                    CapType::Vcpu,
+                    CapType::Vcpu.family_mask(),
+                    ObjectHandle {
+                        id: vcpu_id,
+                        generation: vcap_gen,
+                    },
+                ),
+            )
+            .expect("independent vcpu cap in root2");
+
+        assert!(
+            space.object_referenced_valid(
+                CapType::Vcpu,
+                ObjectHandle {
+                    id: vcpu_id,
+                    generation: vcap_gen,
+                },
+            ),
+            "root2's cap references the vcpu"
+        );
+        // Revoking THIS space's cap is a non-last revoke: the park gate
+        // latched `dying`, the generic referenced-skip must unlatch it.
+        space
+            .revoke_cap_in_slot(root, 3)
+            .expect("non-last revoke");
+
+        let vcpu = space.vcpu_object(vcpu_id).expect("vcpu survives");
+        assert!(
+            !vcpu.latch.lock().dying,
+            "NEW-1: the referenced vCPU's dying latch was released"
+        );
+        let _ = vcpu;
+        assert!(
+            space.vcpu_pause(root2, 1).is_ok(),
+            "SYS_VCPU_PAUSE through the surviving cap succeeds — not VcpuDying"
+        );
+        static RUNNER_CELL: core::sync::atomic::AtomicU64 =
+            core::sync::atomic::AtomicU64::new(0);
+        let mut active = vm::ActiveVcpuGuard::new(&RUNNER_CELL, 0);
+        assert!(
+            space.vcpu_run_prepare(root2, 1, &mut active).is_ok(),
+            "the run-prepare path resolves — the vCPU is runnable"
+        );
+    }
+
+    /// NEW-1 Vm twin: a revoked subtree containing the Vm + vCPU caps,
+    /// while a foreign CSpace keeps its own caps to both — the generic
+    /// skip must unlatch EVERY vcpu in the surviving Vm's table.
+    /// Mutation criterion: remove the Vm-table unlatch → the parked
+    /// vCPUs stay dying and pause/run refuse them.
+    #[test]
+    fn revoke_of_vm_subtree_unlatches_every_vcpu_when_a_vm_cap_survives() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        install_authority(&mut space, root, 1);
+        // Child cnode holding the whole VM family. NOTE: nested cptr
+        // addressing needs remaining bits to recurse — cn1's slot 0 is
+        // unaddressable as a source (`4 | (0 << 6)` resolves to the cn1
+        // cap itself), so the family starts at slot 1.
+        let cn1 = space.test_create_cnode(5).expect("family cnode");
+        space
+            .test_insert_cap(
+                root,
+                4,
+                Capability::new(CapType::CNode, CapRights::ALL, cn1),
+            )
+            .expect("cn1 cap in root");
+        space
+            .vm_create(
+                root,
+                1,
+                4,
+                1,
+                VmmBackend::Svm,
+                VmBackendState::ModelOnly,
+                GmemBackendState::ModelOnly,
+            )
+            .expect("vm create into cn1[1]");
+        space
+            .vcpu_create(root, 4 | (1 << 6), 4, 2)
+            .expect("vcpu 0 into cn1[2]");
+        space
+            .vcpu_create(root, 4 | (1 << 6), 4, 3)
+            .expect("vcpu 1 into cn1[3]");
+        let vm_id = space.test_slot_cap(cn1, 1).expect("vm cap").object_ref;
+        let vcpu0 = space.vm_object(vm_id).expect("vm").vcpu_table[0].expect("v0");
+        let vcpu1 = space.vm_object(vm_id).expect("vm").vcpu_table[1].expect("v1");
+
+        // The foreign cspace keeps its own caps to the Vm and both vCPUs.
+        let root2 = space.test_create_cnode(6).expect("second root");
+        space
+            .test_insert_cap(
+                root2,
+                0,
+                Capability::new(CapType::CNode, CapRights::ALL, root2),
+            )
+            .expect("root2 self cap");
+        space
+            .test_insert_cap(
+                root,
+                5,
+                Capability::new(CapType::CNode, CapRights::ALL, root2),
+            )
+            .expect("root2 cnode cap in root");
+        space
+            .mint_cap_to_cnode_slot(root, 4 | (1 << 6), 5, 1, CapRights::ALL, 0)
+            .expect("mint vm cap into root2");
+        space
+            .mint_cap_to_cnode_slot(root, 4 | (2 << 6), 5, 2, CapRights::ALL, 0)
+            .expect("mint vcpu0 cap into root2");
+        space
+            .mint_cap_to_cnode_slot(root, 4 | (3 << 6), 5, 3, CapRights::ALL, 0)
+            .expect("mint vcpu1 cap into root2");
+
+        // Revoke the family subtree: Vm + both vCPU caps die here, but
+        // all three objects stay referenced through root2.
+        space
+            .revoke_cap_in_slot(root, 4)
+            .expect("revoke the family subtree");
+
+        for (id, tag) in [(vcpu0, "vcpu0"), (vcpu1, "vcpu1")] {
+            let vcpu = space.vcpu_object(id).unwrap_or_else(|| panic!("{tag} alive"));
+            assert!(
+                !vcpu.latch.lock().dying,
+                "NEW-1: {tag}'s dying latch was released by the generic skip"
+            );
+        }
+        assert!(
+            space.vcpu_pause(root2, 2).is_ok()
+                && space.vcpu_pause(root2, 3).is_ok(),
+            "both vCPUs pause through the surviving caps — runnable"
+        );
     }
 }

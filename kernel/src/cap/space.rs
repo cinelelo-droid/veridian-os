@@ -2014,6 +2014,22 @@ impl CapabilitySpace {
     /// `kernel_quiesce_dma_domain_unlocked`; this wrapper runs it on the
     /// live object under the caller's CAP_SPACE hold (the cap-gated user
     /// path — `dma_domain_quiesce` — holds it legitimately).
+    /// NEW-1: release the park-gate `dying` latches on every vCPU of a
+    /// Vm — used when a Vm candidate survives (referenced or pinned) so
+    /// its parked vCPUs stay runnable. The table is copied first so the
+    /// immutable Vm borrow ends before the mutable vCPU borrows.
+    fn unlatch_vm_vcpus(&mut self, vm_id: u64) {
+        let Some(vm_obj) = self.vm_object(vm_id) else {
+            return;
+        };
+        let table = vm_obj.vcpu_table;
+        for vcpu_id in table.iter().flatten() {
+            if let Some(vcpu) = self.vcpu_object_mut(*vcpu_id) {
+                vcpu.latch.lock().dying = false;
+            }
+        }
+    }
+
     fn kernel_quiesce_dma_domain(&mut self, domain_id: u64) -> Result<(), DmaDomainError> {
         let (lifecycle, has_devices) = {
             let domain = self
@@ -4445,15 +4461,35 @@ impl CapabilitySpace {
                     continue;
                 }
                 if space.object_referenced_valid(cap_type, handle) {
+                    // NEW-1: a still-referenced candidate survives — the
+                    // dying latches the park gate set must be released or
+                    // every SYS_VCPU_RUN/PAUSE bricks with VcpuDying.
+                    // Vcpu: its own latch. Vm: every vcpu in its table —
+                    // one non-last Vm revoke must not brick the VM's
+                    // whole vCPU set.
+                    match cap_type {
+                        CapType::Vcpu => {
+                            if let Some(vcpu) = space.vcpu_object_mut(obj_id) {
+                                vcpu.latch.lock().dying = false;
+                            }
+                        }
+                        CapType::Vm => space.unlatch_vm_vcpus(obj_id),
+                        _ => {}
+                    }
                     continue;
                 }
                 if let Some(pin) = space.reclaim_pins(cap_type, handle) {
                     // A retained vCPU must not keep the dying latch the
-                    // park gate set — it stays alive and runnable.
-                    if cap_type == CapType::Vcpu {
-                        if let Some(vcpu) = space.vcpu_object_mut(obj_id) {
-                            vcpu.latch.lock().dying = false;
+                    // park gate set — it stays alive and runnable. A
+                    // retained Vm's parked vCPUs are the same case.
+                    match cap_type {
+                        CapType::Vcpu => {
+                            if let Some(vcpu) = space.vcpu_object_mut(obj_id) {
+                                vcpu.latch.lock().dying = false;
+                            }
                         }
+                        CapType::Vm => space.unlatch_vm_vcpus(obj_id),
+                        _ => {}
                     }
                     // §3.5: a domain that fails A-16-5 eligibility is
                     // queued for the deferred kernel quiesce — the drain
@@ -4499,50 +4535,16 @@ impl CapabilitySpace {
                         if owner_is_candidate {
                             continue;
                         }
-                        if space.object_referenced_valid(CapType::Vcpu, handle) {
-                            if let Some(vcpu) = space.vcpu_object_mut(obj_id) {
-                                vcpu.latch.lock().dying = false;
-                            }
-                            continue;
-                        }
+                        // NEW-1: the generic referenced-skip above owns the
+                        // referenced→unlatch path — no arm-level copy.
                         if !space.free_vcpu(handle, &mut report, 1) {
                             report.retained += 1;
                             ORPHAN_WORK_PENDING.store(true, Ordering::Release);
                         }
                     }
                     CapType::Vm => {
-                        if space.object_referenced_valid(CapType::Vm, handle) {
-                            let vcpu_ids = if let Some(vm) = space.vm_object(obj_id) {
-                                let mut ids: heapless::Vec<u64, { vm::MAX_VCPUS_PER_VM }> =
-                                    heapless::Vec::new();
-                                for &opt in vm.vcpu_table.iter().flatten() {
-                                    if ids.push(opt).is_err() {
-                                        if destroying {
-                                            space.release_preflight_latches(&latched);
-                                            return Err(
-                                                "vm vcpu table overflow during skip",
-                                            );
-                                        }
-                                        // REV-09: revoke mode is
-                                        // infallible — the partial
-                                        // unlatch is retained work.
-                                        report.retained += 1;
-                                        ORPHAN_WORK_PENDING
-                                            .store(true, Ordering::Release);
-                                        break;
-                                    }
-                                }
-                                ids
-                            } else {
-                                heapless::Vec::new()
-                            };
-                            for &opt in vcpu_ids.iter() {
-                                if let Some(vcpu) = space.vcpu_object_mut(opt) {
-                                    vcpu.latch.lock().dying = false;
-                                }
-                            }
-                            continue;
-                        }
+                        // NEW-1: the generic referenced-skip above owns the
+                        // referenced→unlatch-table path — no arm-level copy.
                         // REV-09: a refused helper is retained Phase-B
                         // work — counted and flagged, never silent.
                         if !space.free_vm(handle, &mut report) {

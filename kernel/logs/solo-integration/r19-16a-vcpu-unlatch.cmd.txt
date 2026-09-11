@@ -1,0 +1,45 @@
+FASE 19.16a — NEW-1: still-referenced vCPU/Vm candidates kept the
+park-gate `dying` latch (19.10 regression, high).
+
+ROOT CAUSE
+==========
+`space.rs` reclaim_pass rank loop: the REV-04 generic
+`object_referenced_valid → continue` (moved ahead of the per-type arms
+in 19.10/e43d141) orphaned the arm-level unlatches — a referenced Vcpu
+(or a Vm whose whole vcpu_table was latched by `park_preflight`)
+skipped the arm and kept `dying = true` permanently → `VcpuDying` on
+every SYS_VCPU_RUN/PAUSE through the surviving cap.
+
+FIX
+===
+- Generic referenced-skip: before `continue`, unlatch — `Vcpu` clears
+  its own latch; `Vm` clears every vcpu in its `vcpu_table` via the new
+  private `unlatch_vm_vcpus(&mut self, vm_id)` (table copied out first
+  so the immutable Vm borrow ends before the mutable vCPU borrows).
+- The pin arm gained the same pair (`CapType::Vm → unlatch_vm_vcpus`):
+  a retained-by-pin Vm's latched vCPUs are the same brick.
+- Dead code removed: the Vcpu arm's referenced-check+unlatch and the Vm
+  arm's referenced-check+unlatch block (unreachable since 19.10).
+
+TESTS (mutation criteria in docstrings)
+=======================================
+- `revoke_of_a_non_last_vcpu_cap_leaves_it_runnable`: two caps to one
+  parked vCPU in different CSpaces — the survivor carries an
+  INDEPENDENT root edge (minted edges are children and die with the
+  revoked parent — `test_insert_cap` models independently-minted
+  delegation). After the non-last revoke: `dying == false`,
+  `vcpu_pause` through the surviving cap succeeds (not VcpuDying), and
+  `vcpu_run_prepare` resolves.
+- `revoke_of_vm_subtree_unlatches_every_vcpu_when_a_vm_cap_survives`:
+  Vm + 2 vCPU caps live inside a child cnode whose cap is revoked;
+  a foreign cspace holds its own caps to all three objects. After the
+  subtree revoke: both vCPUs alive, `dying == false`, `vcpu_pause`
+  succeeds through both surviving caps.
+  NOTE: nested source cptrs need remaining bits to recurse — cn1 slot 0
+  is unaddressable (`4|(0<<6)` resolves to the cn1 cap itself), so the
+  family occupies cn1[1..4].
+
+VERIFICATION
+============
+`r19_*`: 85/85 pass (83 + 2 new). cargo check -p veridian-kernel clean.
+Evidence class: host model — no hardware claim.
