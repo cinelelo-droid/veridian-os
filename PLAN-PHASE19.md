@@ -122,21 +122,28 @@ convention, not structure) and synchronous quiesce under `CAP_SPACE`
 
 ### Rulings added by the corrective cycle (external review `9c360748`)
 
-8. **Pin asymmetry abolished.** `reclaim_pins` runs for every candidate on
-   every trigger. For the destroy trigger it is a zero-mutation preflight
-   with *co-candidate exclusion*: a pin whose owner is itself in the
-   candidate set (e.g. a `GuestMemory` pinned only by a `Vm` being
-   destroyed in the same pass) is not a refusal — the ranked order
-   resolves it. A pin owned by a non-candidate refuses the destroy
-   fail-closed. Revoke/orphan triggers retain, never refuse.
-9. **Mapped frames are unmapped, not merely pinned.** `FrameObject.
-   mappings` and `GuestMemoryObject` mappings are torn down at rank-5
-   free — each recorded translation is removed in its owning VSpace /
-   GuestMemory before the slot clears (pin-and-refuse would create a
-   liveness trap: a foreign mapping the cap owner cannot remove would
-   block exit forever). Stale entries naming a dead owner are skipped.
-   Model-side invalidation is local-only; cross-CPU TLB/EPT shootdown is
-   deferred to the SMP gate and marked `G-19-2`.
+8. **Pin asymmetry abolished; pins retain on every trigger.**
+   `reclaim_pins` runs at free time for every candidate on every
+   trigger — destroy included (`pin_check` asymmetry removed). A pin is
+   *retain* semantics on all triggers: the object survives, the dead cap
+   is gone either way. The destroy trigger's EXISTING refuse-preflights
+   (TCB-present, DmaDomain A-16-5 eligibility, vCPU park gate) are
+   unchanged — they gate the object's *own* transient state, which the
+   caller can resolve and retry. Foreign-ownership pins
+   (`GmemOwnedByLiveVm`, `CspaceRoot`, `DmaRefCount` by a non-candidate
+   domain, `UntypedChildren` by a live foreign child) must NOT refuse a
+   destroy — the caller cannot repair a pin it does not own. Co-candidate
+   pins need no exclusion logic: pins are re-checked at free time and
+   the ranked order resolves them (Vm rank 2 before GuestMemory rank 4).
+9. **Mapped frames are unmapped, not merely pinned.** At rank-5
+   `free_frame_object`, before the slot clears: (a) walk
+   `frame.mappings` and tear down each recorded user-VSpace translation
+   (`vmm` unmap + record removal + local `invlpg`; cross-CPU shootdown
+   deferred to the SMP gate, `G-19-2`); (b) scan the GuestMemory table
+   and remove any mapping whose `frame_ref` names this frame's live
+   handle. A stale entry naming a dead owner is skipped. This closes the
+   dangling-PTE window while preserving teardown liveness — a foreign
+   mapping the cap owner cannot remove must not block reclaim.
 10. **A-19-5 completeness.** `retained` counts every Phase-B omission and
     failure: truncated candidates, failed free helpers, backend refusals,
     pins. Revoke-mode `reclaim_pass` is infallible at the interface —
