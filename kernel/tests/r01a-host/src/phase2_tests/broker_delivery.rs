@@ -119,8 +119,9 @@ fn s6_delivery_rejects_invalid_state_ranges_overlap_and_foreign_irq() {
         .unwrap();
     second_session.receive_irq(second_route).unwrap();
 
-    broker.revoke_device(first_session).unwrap();
-    broker.revoke_device(second_session).unwrap();
+    // F-11: Provisioned sessions exit via release, not revoke.
+    broker.release_provisioned(first_session);
+    broker.release_provisioned(second_session);
 }
 
 #[test]
@@ -142,7 +143,7 @@ fn s6_session_rejects_duplicate_mmio_and_irq_delivery() {
         session.receive_irq(route),
         Err(BrokerError::ResourceAlreadyDelivered)
     );
-    broker.revoke_device(session).unwrap();
+    broker.release_provisioned(session);
 }
 
 #[test]
@@ -152,7 +153,9 @@ fn s6_revocation_releases_mmio_and_rejects_stale_grants() {
     let mut first_session = broker.provision_device::<4>(first).unwrap();
     let stale = broker.deliver_mmio(first, 0x6000, 0x1000).unwrap();
     first_session.receive_mmio(stale).unwrap();
-    broker.revoke_device(first_session).unwrap();
+    // F-11: the Provisioned session is released (→ Unprovisioned), not
+    // revoked; re-provisioning is then admitted directly.
+    broker.release_provisioned(first_session);
 
     let mut second_session = broker.provision_device::<4>(first).unwrap();
     assert_eq!(
@@ -161,7 +164,7 @@ fn s6_revocation_releases_mmio_and_rejects_stale_grants() {
     );
     let current = broker.deliver_mmio(first, 0x6000, 0x1000).unwrap();
     second_session.receive_mmio(current).unwrap();
-    broker.revoke_device(second_session).unwrap();
+    broker.release_provisioned(second_session);
 }
 
 #[derive(Debug)]

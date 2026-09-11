@@ -758,13 +758,28 @@ impl CapabilitySpace {
     }
 
     fn alloc_dma_domain(&mut self) -> Result<ObjectHandle, DmaDomainError> {
-        if !self.dma_domains.iter().any(|s| s.object.is_none()) {
-            return Err(DmaDomainError::RegistryFull("DmaDomain table"));
+        // F-10: the domain's broker token carries its OWN registry-slot
+        // epoch — so the slot's next generation is computed before the
+        // object is constructed (mirrors `alloc_object`, two-phase).
+        for (i, slot) in self.dma_domains.iter_mut().enumerate() {
+            if slot.object.is_some() || slot.generation == GEN_RETIRED {
+                continue;
+            }
+            let Some(next) = slot.generation.checked_add(1) else {
+                slot.generation = GEN_RETIRED;
+                continue;
+            };
+            let domain = DmaDomainObject::new(next as u64)
+                .map_err(|_| DmaDomainError::RegistryFull("memory domain id space"))?;
+            slot.generation = next;
+            slot.parent = ParentRef::None;
+            slot.object = Some(domain);
+            return Ok(ObjectHandle {
+                id: (i + 1) as u64,
+                generation: next,
+            });
         }
-        let domain = DmaDomainObject::new()
-            .map_err(|_| DmaDomainError::RegistryFull("memory domain id space"))?;
-        Self::alloc_object(&mut self.dma_domains, domain)
-            .map_err(|_| DmaDomainError::RegistryFull("DmaDomain table"))
+        Err(DmaDomainError::RegistryFull("DmaDomain table"))
     }
 
     pub(crate) fn dma_domain_object(&self, id: u64) -> Option<&DmaDomainObject> {
@@ -2465,8 +2480,8 @@ impl CapabilitySpace {
         // Without a programmed backend the transition is not provable.
         #[cfg(feature = "iommu-program")]
         {
-            for &device in domain.attached_devices.iter() {
-                let _ = device;
+            for &token in domain.attached_devices.iter() {
+                let _ = token;
                 // F-15-2 / F-15-8: real DTE/context re-point and IOTLB flush
                 // evidence lives here and is host-gated.
             }
@@ -2578,7 +2593,7 @@ impl CapabilitySpace {
                 .any(|d| {
                     d.attached_devices
                         .iter()
-                        .any(|&a| a == candidate_attachment_id.get())
+                        .any(|t| t.attachment_id().get() == candidate_attachment_id.get())
                 })
             {
                 return Err(DmaDomainError::InvalidState(
@@ -2746,11 +2761,17 @@ impl CapabilitySpace {
             let domain = self
                 .dma_domain_object_mut(domain_id)
                 .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
+            let domain_token = domain.broker_token();
 
+            // F-10: the recorded attachment is (device, domain,
+            // generation)-scoped — a record minted against a previous
+            // epoch of this domain cannot match the live broker token.
             let pos = domain
                 .attached_devices
                 .iter()
-                .position(|&a| a == attachment_id.get())
+                .position(|t| {
+                    t.attachment_id() == attachment_id && t.domain() == domain_token
+                })
                 .ok_or(DmaDomainError::InvalidState(
                     "device not attached to this domain",
                 ))?;
@@ -2771,7 +2792,10 @@ impl CapabilitySpace {
             {
                 domain.attached_devices.remove(pos);
                 if let Some(broker) = PHASE2_BROKER.lock().as_mut() {
-                    let _ = broker.clear_dma_attachment(device_id);
+                    // F-10: the clear is scoped to this domain's live
+                    // broker token — a stale or foreign domain cannot
+                    // re-arm the device's issuance.
+                    let _ = broker.clear_dma_attachment(device_id, domain_token);
                 }
                 Ok(())
             }

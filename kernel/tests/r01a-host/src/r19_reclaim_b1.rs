@@ -633,11 +633,24 @@ mod tests {
             .expect("create domain");
         // An attached device: without an `iommu-program` backend the
         // quiesce is unprovable — fails closed to unconfirmed Quarantined.
+        let domain_token = space
+            .dma_domain_object(domain_id)
+            .expect("domain")
+            .broker_token();
         space
             .dma_domain_object_mut(domain_id)
             .expect("domain")
             .attached_devices
-            .push(7)
+            .push(crate::platform::broker::authority::DeviceAttachmentToken::new(
+                crate::platform::broker::authority::DeviceAttachmentId::new(7).unwrap(),
+                crate::platform::broker::authority::DeviceAttachmentGeneration::new(
+                    domain_token.generation().get(),
+                )
+                .unwrap(),
+                crate::platform::broker::authority::DeviceAttachmentGeneration::initial(),
+                domain_token,
+                crate::platform::broker::authority::DeviceIdentity::new(0, 1).unwrap(),
+            ))
             .expect("attach id");
 
         let _ = space.revoke_cap_in_slot(root, 2).expect("revoke");

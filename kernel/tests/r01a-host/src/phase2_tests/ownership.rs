@@ -131,7 +131,8 @@ fn negative_double_provision_rejected() {
         Err(e) => e,
     };
     assert_eq!(err, BrokerError::DeviceAlreadyProvisioned);
-    let _ = broker.revoke_device(first);
+    // F-11: a Provisioned session exits via release, not revoke.
+    broker.release_provisioned(first);
 }
 
 /// 5.2 — unknown devices cannot enter the lifecycle at all.
@@ -154,9 +155,19 @@ fn negative_reprovision_only_after_revoke() {
     let mut broker = DeviceBroker::new(&t);
     let id = DeviceId::platform(0, 42);
     let first = broker.provision_device::<4>(id).expect("provision");
-    broker.revoke_device(first).expect("revoke");
+    // F-11: `revoke_device` is Bound/Active-only — bind first so the
+    // session lawfully reaches the revocable set.
+    let bound = match broker.bind_driver(first, ()) {
+        Ok(b) => b,
+        Err((_e, s)) => {
+            broker.release_provisioned(s);
+            panic!("bind failed");
+        }
+    };
+    broker.revoke_device(bound).expect("revoke");
     assert_eq!(broker.lifecycle_of(id), Some(DeviceLifecycle::Revoked));
-    // Revoked devices may re-enter the lifecycle (sandbox semantics).
+    // Revoked devices may re-enter the lifecycle (ratified
+    // `Revoked → Provisioned` re-provisioning, generation bumped).
     let second = broker.provision_device::<4>(id).expect("reprovision");
-    let _ = broker.revoke_device(second);
+    broker.release_provisioned(second);
 }

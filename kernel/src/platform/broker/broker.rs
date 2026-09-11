@@ -23,9 +23,18 @@ pub struct DeviceBroker<'a> {
     issued_dma: [bool; 512],
     issued_irq: [bool; 512],
     /// A-18-1: per-device DMA attachment token issuance.  Single-issuance
-    /// per provisioning cycle; cleared by `clear_dma_attachment` and by
-    /// `revoke_device`.
+    /// per attachment cycle; cleared by `clear_dma_attachment` and by
+    /// `revoke_device` — both of which also bump `attachment_epoch`, so a
+    /// re-issued token is never byte-identical to a retired one (F-9).
     pub(super) attachment_issued: [bool; 512],
+    /// F-9: per-device attachment-cycle epoch. Monotone — never reset,
+    /// not even at a new provisioning cycle — so a detached/revoked
+    /// device's old tokens stay distinguishable forever.
+    attachment_epoch: [u64; 512],
+    /// F-10: the domain token the live attachment was issued against —
+    /// the (device, domain, generation) scope `clear_dma_attachment`
+    /// must match before re-arming issuance.
+    attachment_domain: [Option<DmaDomainToken>; 512],
     /// S6 (INV-SYM): all MMIO grants issued by this broker, for global
     /// non-overlap enforcement across brokered devices.
     issued_mmio: [(Option<DeviceId>, u64, u64); MAX_ISSUED_MMIO],
@@ -44,6 +53,8 @@ impl<'a> DeviceBroker<'a> {
             issued_dma: [false; 512],
             issued_irq: [false; 512],
             attachment_issued: [false; 512],
+            attachment_epoch: [1; 512],
+            attachment_domain: [None; 512],
             issued_mmio: [(None, 0, 0); MAX_ISSUED_MMIO],
             issued_mmio_count: 0,
         }
@@ -96,6 +107,11 @@ impl<'a> DeviceBroker<'a> {
         Ok(IommuAssignmentPolicy::evaluate(input))
     }
 
+    /// Provision a device. Admits `Unprovisioned`, and — deliberately —
+    /// `Revoked`: `Revoked → Provisioned` is a ratified re-provisioning
+    /// transition (see `lifecycle.rs`); the session's generation bumps,
+    /// so every token and grant minted under the old cycle is stale.
+    /// `Failed` is NOT admitted: it is terminal.
     pub fn provision_device<const MAX_RANGES: usize>(
         &mut self,
         id: DeviceId,
@@ -164,17 +180,26 @@ impl<'a> DeviceBroker<'a> {
 
         let memory_domain =
             MemoryDomainId::allocate().map_err(|_| BrokerError::MemoryDomainExhausted)?;
-        let domain_id = DmaDomainId::new(memory_domain.get()).unwrap();
-        let domain_gen = DmaDomainGeneration::new(self.generations[index]).unwrap();
+        let domain_id = DmaDomainId::new(memory_domain.get())
+            .map_err(|_| BrokerError::DriverInstantiationFailed)?;
+        // F-10: the delivered domain token carries the domain-binding
+        // epoch (the attachment cycle it lives within), not the device
+        // provisioning counter.
+        let domain_gen = DmaDomainGeneration::new(self.attachment_epoch[index])
+            .map_err(|_| BrokerError::InvalidStateTransition)?;
         let domain_token = DmaDomainToken::new(domain_id, domain_gen);
         let attachment_id =
             DeviceAttachmentId::from_device_id(*id).map_err(|_| BrokerError::DriverInstantiationFailed)?;
-        let attachment_gen = DeviceAttachmentGeneration::new(self.generations[index]).unwrap();
+        let attachment_gen = DeviceAttachmentGeneration::new(domain_gen.get())
+            .map_err(|_| BrokerError::InvalidStateTransition)?;
+        let epoch = DeviceAttachmentGeneration::new(self.attachment_epoch[index])
+            .map_err(|_| BrokerError::InvalidStateTransition)?;
         let device_identity =
             DeviceIdentity::from_device_id(*id).map_err(|_| BrokerError::DriverInstantiationFailed)?;
         let attachment_token = DeviceAttachmentToken::new(
             attachment_id,
             attachment_gen,
+            epoch,
             domain_token,
             device_identity,
         );
@@ -184,16 +209,23 @@ impl<'a> DeviceBroker<'a> {
         Ok(authority)
     }
 
-    /// A-18-1: issue a device→domain attachment token bound to the *given*
-    /// `domain_token`.  Lifecycle-gated like `deliver_dma_domain`,
-    /// single-issuance per provisioning cycle (via `attachment_issued`),
-    /// generation-bound.  Returns the `DeviceAttachmentToken` whose `domain()`
-    /// is the caller-supplied token, so `DmaDomainAuthority::new` cannot fail
-    /// with `AuthorityDomainMismatch`.
+    /// A-18-1/F-9/F-10: issue a device→domain attachment token bound to
+    /// the LIVE `domain`.  Lifecycle-gated like `deliver_dma_domain`;
+    /// single-issuance per attachment cycle; generation-bound.
+    ///
+    /// The caller presents the token it believes names the domain; it is
+    /// validated byte-for-byte against the live domain object's own
+    /// `broker_token()` — a forged token, or one minted by a dead/recycled
+    /// domain instance, is refused (F-10).  The §6.6 "already attached
+    /// elsewhere" guard lives HERE (not only in the syscall): a live
+    /// `attachment_domain` refuses any second issuance until the binding
+    /// is cleared.  The minted token's `generation()` is the domain's own
+    /// epoch and `attachment_epoch()` the device's current cycle.
     pub fn issue_dma_attachment(
         &mut self,
         id: DeviceId,
-        domain_token: DmaDomainToken,
+        domain: &crate::dma_domain::DmaDomainObject,
+        presented: DmaDomainToken,
     ) -> Result<DeviceAttachmentToken, BrokerError> {
         let index = self.find_index(id)?;
         let state = self.states[index];
@@ -203,32 +235,65 @@ impl<'a> DeviceBroker<'a> {
         {
             return Err(BrokerError::InvalidStateTransition);
         }
-        if self.attachment_issued[index] {
+        // §6.6 (moved into the broker): a device already attached to a
+        // domain — this one or another — cannot be re-issued until the
+        // binding is cleared.
+        if self.attachment_issued[index] || self.attachment_domain[index].is_some() {
             return Err(BrokerError::ResourceAlreadyDelivered);
+        }
+        // F-10: the presented token must equal the live domain's own
+        // broker token — anything else is forged or stale.
+        if presented != domain.broker_token() {
+            return Err(BrokerError::ResourceGrantMismatch);
         }
 
         let attachment_id =
             DeviceAttachmentId::from_device_id(id).map_err(|_| BrokerError::DriverInstantiationFailed)?;
-        let attachment_gen = DeviceAttachmentGeneration::new(self.generations[index]).unwrap();
+        let attachment_gen =
+            DeviceAttachmentGeneration::new(domain.broker_token().generation().get())
+                .map_err(|_| BrokerError::InvalidStateTransition)?;
+        let epoch = DeviceAttachmentGeneration::new(self.attachment_epoch[index])
+            .map_err(|_| BrokerError::InvalidStateTransition)?;
         let device_identity =
             DeviceIdentity::from_device_id(id).map_err(|_| BrokerError::DriverInstantiationFailed)?;
         let attachment_token = DeviceAttachmentToken::new(
             attachment_id,
             attachment_gen,
-            domain_token,
+            epoch,
+            domain.broker_token(),
             device_identity,
         );
 
         self.attachment_issued[index] = true;
+        self.attachment_domain[index] = Some(presented);
         Ok(attachment_token)
     }
 
-    /// A-18-1: clear the single-issuance attachment token for a device.
+    /// A-18-1/F-9/F-10: retire the single-issuance attachment token for a
+    /// device — scoped to `(device, domain, generation)`: the presented
+    /// `domain_token` must equal the token the live attachment was issued
+    /// against. A detach driven against the wrong domain — or a dead
+    /// domain epoch — is refused and does NOT re-arm issuance.
+    ///
+    /// On success the per-device `attachment_epoch` advances, so a
+    /// re-issued token can never be byte-identical to the retired one.
     /// Called by `SYS_DMA_DETACH_DEVICE` after a successful detach (so the
-    /// §6.6 re-assignment rule can pass) and by `revoke_device`.
-    pub fn clear_dma_attachment(&mut self, id: DeviceId) -> Result<(), BrokerError> {
+    /// §6.6 re-assignment rule can pass); `revoke_device` performs the
+    /// same epoch bump on its own path.
+    pub fn clear_dma_attachment(
+        &mut self,
+        id: DeviceId,
+        domain_token: DmaDomainToken,
+    ) -> Result<(), BrokerError> {
         let index = self.find_index(id)?;
+        if self.attachment_domain[index] != Some(domain_token) {
+            return Err(BrokerError::ResourceGrantMismatch);
+        }
+        self.attachment_domain[index] = None;
         self.attachment_issued[index] = false;
+        self.attachment_epoch[index] = self.attachment_epoch[index]
+            .checked_add(1)
+            .ok_or(BrokerError::DeviceCapacityExceeded)?;
         Ok(())
     }
 
@@ -426,13 +491,28 @@ impl<'a> DeviceBroker<'a> {
         }
     }
 
+    /// F-11: revocation applies to `Bound`/`Active` devices only — the
+    /// documented revocation set. `Failed` is terminal (see
+    /// `lifecycle.rs`): a failed device can never be laundered back to
+    /// `Revoked`/`Provisioned`. A `Provisioned` session exits via
+    /// `release_provisioned`, not here.
+    ///
+    /// A refused revoke still retires the session: the DropBomb is
+    /// defused and the session dropped — the caller's handle is spent
+    /// either way — but the device state is left untouched.
     pub fn revoke_device<const MAX_RANGES: usize, S, D>(
         &mut self,
         session: DriverSession<MAX_RANGES, S, D>,
     ) -> Result<(), BrokerError> {
         let index = self.find_index(session.id)?;
+        let mut session = session;
+        if self.states[index] != DeviceLifecycle::Bound
+            && self.states[index] != DeviceLifecycle::Active
+        {
+            session.bomb.defuse();
+            return Err(BrokerError::InvalidStateTransition);
+        }
         if session.generation != self.generations[index] {
-            let mut session = session;
             session.bomb.defuse();
             return Err(BrokerError::ResourceGrantMismatch);
         }
@@ -440,6 +520,12 @@ impl<'a> DeviceBroker<'a> {
         self.issued_dma[index] = false;
         self.issued_irq[index] = false;
         self.attachment_issued[index] = false;
+        self.attachment_domain[index] = None;
+        // F-9: the revoked device's attachment epoch advances — a token
+        // minted before revocation can never equal a later one.
+        self.attachment_epoch[index] = self.attachment_epoch[index]
+            .checked_add(1)
+            .ok_or(BrokerError::DeviceCapacityExceeded)?;
         let mut retained = 0;
         for read in 0..self.issued_mmio_count {
             if self.issued_mmio[read].0 != Some(session.id) {
@@ -455,10 +541,64 @@ impl<'a> DeviceBroker<'a> {
         // exit for a live session, and this releases its resources (rather than
         // leaking them via core::mem::forget) while still guaranteeing that any
         // other accidental drop aborts.
-        let mut session = session;
         session.bomb.defuse();
         drop(session);
         Ok(())
+    }
+
+    /// F-11: abort path for a device that never got a driver —
+    /// `Provisioned → Unprovisioned`. Distinct from `revoke_device`
+    /// (which is Bound/Active-only): a Provisioned device was never
+    /// granted a live driver session's authority domain, so its exit is
+    /// an un-provisioning, not a revocation. Used by `bootstrap_devices`
+    /// when instantiation or binding fails, and is the legal exit for
+    /// any caller holding a `ProvisionedState` session it will not bind.
+    pub fn release_provisioned<const MAX_RANGES: usize>(
+        &mut self,
+        session: DriverSession<MAX_RANGES, ProvisionedState, ()>,
+    ) {
+        if let Ok(index) = self.find_index(session.id) {
+            if session.generation == self.generations[index]
+                && self.states[index] == DeviceLifecycle::Provisioned
+            {
+                self.states[index] = DeviceLifecycle::Unprovisioned;
+                self.issued_dma[index] = false;
+                self.issued_irq[index] = false;
+                self.attachment_issued[index] = false;
+                self.attachment_domain[index] = None;
+                // F-9: ending the provisioning cycle retires the
+                // attachment epoch as well.
+                let _ = self.attachment_epoch[index].checked_add(1).map(|e| {
+                    self.attachment_epoch[index] = e;
+                });
+                let mut retained = 0;
+                for read in 0..self.issued_mmio_count {
+                    if self.issued_mmio[read].0 != Some(session.id) {
+                        self.issued_mmio[retained] = self.issued_mmio[read];
+                        retained += 1;
+                    }
+                }
+                for slot in &mut self.issued_mmio[retained..self.issued_mmio_count] {
+                    *slot = (None, 0, 0);
+                }
+                self.issued_mmio_count = retained;
+            }
+        }
+        let mut session = session;
+        session.bomb.defuse();
+        drop(session);
+    }
+
+    /// F-11: consume a session without any lifecycle transition — used
+    /// when `activate_*` already moved the device to the terminal
+    /// `Failed` state: the Bound session must still be dropped (defused)
+    /// but the state must NOT be laundered to `Revoked`.
+    fn retire_session<const MAX_RANGES: usize, S, D>(
+        &mut self,
+        mut session: DriverSession<MAX_RANGES, S, D>,
+    ) {
+        session.bomb.defuse();
+        drop(session);
     }
 
     pub fn bootstrap_devices<'f, const MAX_RANGES: usize, const MAX_DRIVERS: usize>(
@@ -484,16 +624,22 @@ impl<'a> DeviceBroker<'a> {
                                         results[i] = Some(active_session);
                                     }
                                     Err((_err, bound_session)) => {
-                                        let _ = self.revoke_device(bound_session);
+                                        // F-11: activation failure left the
+                                        // device `Failed` — terminal. The
+                                        // session is retired in place; no
+                                        // laundering back to `Revoked`.
+                                        self.retire_session(bound_session);
                                     }
                                 }
                             }
                             Err((_err, prov_session)) => {
-                                let _ = self.revoke_device(prov_session);
+                                // F-11: bind failure before any driver ran —
+                                // un-provision, not revoke.
+                                self.release_provisioned(prov_session);
                             }
                         },
                         Err(_) => {
-                            let _ = self.revoke_device(prov_session);
+                            self.release_provisioned(prov_session);
                         }
                     }
                 }

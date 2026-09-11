@@ -177,11 +177,21 @@ mod tests {
         // Inject a synthetic attached device record.  In 18.5 the attach
         // surface will produce these through the broker/IOMMU policy path;
         // here we just exercise the quiesce fail-closed rule.
+        let domain_token = space.dma_domain_object(domain_id).unwrap().broker_token();
         space
             .dma_domain_object_mut(domain_id)
             .unwrap()
             .attached_devices
-            .push(0x1234)
+            .push(crate::platform::broker::authority::DeviceAttachmentToken::new(
+                crate::platform::broker::authority::DeviceAttachmentId::new(0x1234).unwrap(),
+                crate::platform::broker::authority::DeviceAttachmentGeneration::new(
+                    domain_token.generation().get(),
+                )
+                .unwrap(),
+                crate::platform::broker::authority::DeviceAttachmentGeneration::initial(),
+                domain_token,
+                crate::platform::broker::authority::DeviceIdentity::new(0, 1).unwrap(),
+            ))
             .unwrap();
 
         let err = space

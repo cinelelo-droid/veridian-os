@@ -22,7 +22,7 @@ fn create_authorized_domain_and_authority() -> (
     let att_id = DeviceAttachmentId::new(1).unwrap();
     let att_gen = crate::platform::broker::authority::DeviceAttachmentGeneration::initial();
     let dev_id = DeviceIdentity::new(1, 1).unwrap();
-    let att_token = DeviceAttachmentToken::new(att_id, att_gen, dom_token, dev_id);
+    let att_token = DeviceAttachmentToken::new(att_id, att_gen, att_gen, dom_token, dev_id);
 
     let mut auth = DmaDomainAuthority::new_for_test(mem_id, dom_token, att_token).unwrap();
     // Authorize IOVA window [0x1000_0000, 0x1001_0000) for Read + Write

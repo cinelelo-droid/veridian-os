@@ -63,6 +63,7 @@ fuzz_target!(|data: &[u8]| {
             Err(_) => return,
         },
         DeviceAttachmentGeneration::initial(),
+        DeviceAttachmentGeneration::initial(),
         domain,
         match DeviceIdentity::new(u64_at(data, 16), u64_at(data, 24) | 1) {
             Ok(v) => v,

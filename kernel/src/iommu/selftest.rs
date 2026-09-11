@@ -178,6 +178,7 @@ fn build_test_authority() -> Result<DmaDomainAuthority<MAX_AUTHORITY_RANGES>, Io
     let attachment = DeviceAttachmentToken::new(
         DeviceAttachmentId::new(7).map_err(|_| IommuError::ProgramGuardFailed)?,
         DeviceAttachmentGeneration::initial(),
+        DeviceAttachmentGeneration::initial(),
         domain_token,
         DeviceIdentity::new(1, 2).map_err(|_| IommuError::ProgramGuardFailed)?,
     );

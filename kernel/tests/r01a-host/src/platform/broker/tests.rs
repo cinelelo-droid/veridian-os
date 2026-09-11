@@ -154,7 +154,9 @@ fn test_bootstrap_devices() {
     );
 
     assert_eq!(broker.states[0], DeviceLifecycle::Active);
-    assert_eq!(broker.states[1], DeviceLifecycle::Revoked);
+    // F-11: a device that never got a driver is un-provisioned, not
+    // revoked — `release_provisioned` is the Provisioned exit.
+    assert_eq!(broker.states[1], DeviceLifecycle::Unprovisioned);
 
     // Roll back every bootstrapped session before the array goes out of
     // scope: dropping a live Active session would trip the Drop bomb.
@@ -256,7 +258,7 @@ fn provision_pci(bdf: PciBdf) -> DeviceAttachmentToken {
     let mut broker = DeviceBroker::new(&manifest);
     let session = broker.provision_device::<4>(id).unwrap();
     let token = session.bundle().dma_authority().attachment_token();
-    broker.revoke_device(session).unwrap();
+    broker.release_provisioned(session);
     token
 }
 
@@ -340,10 +342,10 @@ fn phase17_a1_bdf_identity_stable_under_manifest_reorder() {
         "different BDFs must have different device identities"
     );
 
-    broker_a.revoke_device(session_a_a).unwrap();
-    broker_a.revoke_device(session_a_b).unwrap();
-    broker_b.revoke_device(session_b_a).unwrap();
-    broker_b.revoke_device(session_b_b).unwrap();
+    broker_a.release_provisioned(session_a_a);
+    broker_a.release_provisioned(session_a_b);
+    broker_b.release_provisioned(session_b_a);
+    broker_b.release_provisioned(session_b_b);
 }
 
 #[test]
@@ -824,13 +826,14 @@ fn phase17_a3_may_be_assigned_after_provision_ok() {
         "already-issued DMA authority must refuse re-assignment"
     );
 
-    broker.revoke_device(session).unwrap();
+    // F-11: the Provisioned session is released, not revoked; the slot
+    // is freed and the same platform facts pass.
+    broker.release_provisioned(session);
 
-    // After revoke, the slot is free and the same platform facts pass.
     assert_eq!(
         broker.may_be_assigned(&input),
         Ok(IommuAssignmentResult::Assignable),
-        "post-revoke device may be assigned again"
+        "post-release device may be assigned again"
     );
 }
 
@@ -850,7 +853,7 @@ fn phase17_a3_may_be_assigned_policy_blocks() {
 
     let mut broker = DeviceBroker::new(&manifest);
     let session = broker.provision_device::<4>(id).unwrap();
-    broker.revoke_device(session).unwrap();
+    broker.release_provisioned(session);
 
     let mut input = make_broker_may_be_assigned_input(id);
     input.coverage = DeviceProtection::Blocked;
@@ -887,8 +890,8 @@ fn phase17_a3_may_be_assigned_peer_group_requires_co_assignment() {
     let mut broker = DeviceBroker::new(&manifest);
     let session_a = broker.provision_device::<4>(id_a).unwrap();
     let session_b = broker.provision_device::<4>(id_b).unwrap();
-    broker.revoke_device(session_a).unwrap();
-    broker.revoke_device(session_b).unwrap();
+    broker.release_provisioned(session_a);
+    broker.release_provisioned(session_b);
 
     let mut input_a = make_broker_may_be_assigned_input(id_a);
     input_a.peer_group = Some(99);

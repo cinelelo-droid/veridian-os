@@ -28,6 +28,7 @@ fn token_pair() -> (DmaDomainToken, DeviceAttachmentToken) {
     let attachment = DeviceAttachmentToken::new(
         DeviceAttachmentId::new(7).expect("nonzero attach id"),
         DeviceAttachmentGeneration::initial(),
+        DeviceAttachmentGeneration::initial(),
         domain,
         DeviceIdentity::new(1, 2).expect("nonzero device identity"),
     );

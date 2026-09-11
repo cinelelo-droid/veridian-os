@@ -1,0 +1,128 @@
+FASE 19.17 — Broker epochs e lifecycle terminal (ruling 7).
+Base: hoplite/parion-f1e092d0 @ 5b1c63a6.
+
+F-9 — per-device attachment epoch
+=================================
+DeviceBroker gains `attachment_epoch: [u64; 512]` (init 1, MONOTONE —
+never reset, not even on re-provision) and `attachment_domain:
+[Option<DmaDomainToken>; 512]`. `DeviceAttachmentToken` gains a 5th
+field `attachment_epoch` (sealed-shape extension documented in
+authority.rs). `issue_dma_attachment` stamps it; `clear_dma_attachment`
+and `revoke_device` bump it via checked_add. T1 (pre-detach) != T2
+(post-re-issue) byte-for-byte — PartialEq covers the epoch field.
+
+The b1 test that BLESSED the old behaviour ("Clear and re-issue is
+allowed within the same provisioning cycle") is updated: clear/re-issue
+is still permitted but the re-issued token must differ and carry a
+bumped epoch.
+Mutation: drop the bump in clear_dma_attachment → assert_ne fails.
+
+F-10 — domain-bound validation
+==============================
+- `issue_dma_attachment(id, domain: &DmaDomainObject, presented)` —
+  the presented token is compared byte-for-byte against the LIVE domain
+  object's `broker_token()`; forged or dead-epoch tokens get
+  ResourceGrantMismatch. The broker no longer copies a caller-supplied
+  token blindly.
+- Token `generation()` = the DOMAIN's epoch ("domain X live at
+  generation G" — was the device provisioning counter); the `domain`
+  field carries the live domain token (id + domain epoch).
+- Domain-side epoch is owned by DmaDomainObject: `new(domain_epoch)`
+  takes the registry-slot's next generation; `alloc_dma_domain` is now
+  two-phase (compute slot gen, then construct). `deliver_dma_domain`
+  mints its domain token's generation from the attachment epoch — the
+  domain-binding cycle the delivered domain lives within — so both
+  minting sites stamp the DOMAIN-side epoch, not the device counter.
+- §6.6 "already attached elsewhere" moved INTO issue_dma_attachment:
+  `attachment_issued || attachment_domain.is_some()` → refuse — a
+  non-syscall caller now gets the same protection.
+- Detach is (device, domain, generation)-scoped: `attached_devices`
+  stores full `DeviceAttachmentToken`s; the detach match requires
+  `t.attachment_id() == id && t.domain() == live broker_token`;
+  `clear_dma_attachment(id, domain_token)` refuses unless the presented
+  token equals the recorded `attachment_domain` — a wrong-domain detach
+  cannot re-arm issuance.
+- All three `Generation::new(...).unwrap()`s in broker.rs are now
+  `map_err` → typed `BrokerError`.
+
+F-11 — Failed terminal
+======================
+- `revoke_device` is state-gated: only Bound/Active may be revoked.
+  Failed and Provisioned refuse with InvalidStateTransition. A refused
+  revoke still retires the session (defuse + drop) — the handle is
+  spent either way.
+- New public `release_provisioned`: `Provisioned → Unprovisioned`
+  abort path (bind/instantiate failure); clears issued flags, sweeps
+  MMIO, bumps attachment_epoch.
+- New `retire_session`: consume a session without a transition — the
+  activate-failure path keeps `Failed` instead of laundering to
+  `Revoked`. `bootstrap_devices` no longer auto-revokes a Failed device.
+- `Revoked → Provisioned` is documented as the deliberate
+  re-provisioning transition in lifecycle.rs + provision_device docs;
+  the session generation bumps so every old token is stale.
+
+TESTS (mutation-sensitive)
+==========================
+- `broker_issue_dma_attachment_domain_binding` — rewritten: live
+  domain + `assert_ne!(t1, t2)` + epoch-bump assert on re-issue.
+- `broker_issue_dma_attachment_rejects_wrong_domain` — rewritten:
+  forged token (same id, wrong generation) and a foreign live domain's
+  token are both refused at `issue_dma_attachment` — plus the
+  single-issuance/elsewhere guard against a second live domain.
+- `detach_scoped_clear_does_not_rearm_issuance_for_the_wrong_domain` —
+  broker-level clear with a foreign domain token refused; issuance
+  stays armed; correct clear re-arms with a bumped epoch.
+- `failed_device_is_terminal_no_path_returns_to_provisioned` — Failed
+  via a failing `DriverInstance`; revoke refused; re-provision refused;
+  may_be_assigned refused.
+- `revoked_device_reprovisions_and_epoch_keeps_tokens_distinct` —
+  Bound → revoke → Revoked → re-provision OK; attachment_epoch ≥ 2.
+- `attachment_token_generation_reflects_the_domain_epoch` — domain at
+  registry epoch 2 ⇒ token.generation()==2 while the device provisioning
+  counter is 1.
+- `detach_via_wrong_domain_refuses_and_preserves_the_record` —
+  syscall-level: detach via domain B refuses; domain A's record intact.
+- `detach_rejects_a_stale_epoch_attachment_record` — a record bound to
+  a non-live domain epoch is not detachable.
+- Existing-callers migration: every test that released a Provisioned
+  session through `revoke_device` now uses `release_provisioned`
+  (broker_delivery, ownership, broker/tests, virtio_tests/handoff);
+  `test_bootstrap_devices` asserts `Unprovisioned` for the
+  instantiate-failure device.
+
+INTERPRETATION NOTE (recorded for the reviewer)
+=============================================
+"generation do attachment token reflete o DOMAIN epoch" is implemented
+literally: `DeviceAttachmentToken::generation()` == the presented
+domain's broker-token generation (the DmaDomainObject registry epoch,
+or the attachment-cycle epoch for a broker-delivered domain). The
+per-device epoch required by F-9 lives in the new `attachment_epoch`
+field — both enter the token, so T1 != T2 AND the generation attests
+domain liveness.
+
+HONEST GAPS
+===========
+- `DmaDomainObject::new`'s `DmaDomainGeneration::new(domain_epoch)`
+  keeps `.expect` — invariant: registry slot generations are ≥1
+  (alloc bumps 0→1 before constructing). Not on the three-item list.
+- Production attach never pushes `attached_devices` (the post-IR path
+  is `UnsupportedBackend` on every profile); the (device, domain,
+  generation) scoping is exercised through the recorded-token detach
+  path and the broker-level tests.
+- phase2-fuzz/phase3-fuzz targets are separate crates; their
+  `let _ = broker.revoke_device(prov)` calls now exercise the refusal
+  path (session consumed safely). Signature-compatible; left as-is.
+
+VERIFICATION
+============
+Host suite run with the documented `.cargo/config.toml` build-std
+workaround (emptied for the run, restored after — tree clean).
+- Full r01a-host: 1153 passed; 0 failed; 19 ignored  (1147 + 6 net)
+- `r19_*`: 89/89; `r06_iommu_b1`: 18/18
+- doctests: 19/19
+- cargo check default / virtio / bringup-self-tests /
+  x86_64-unknown-none / x86_64-unknown-none+component-manifest: clean
+- no cargo fmt --all (per instruction)
+
+EVIDENCE CLASS: host-model only — broker state machine + token
+shapes; no hardware attach path exists yet (A-18-a).

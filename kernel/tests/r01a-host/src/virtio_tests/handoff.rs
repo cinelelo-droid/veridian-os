@@ -26,7 +26,7 @@ pub(crate) fn create_mock_authority() -> DmaDomainAuthority<MAX_DEVICE_RANGES> {
     let att_id = DeviceAttachmentId::new(1).unwrap();
     let att_gen = crate::platform::broker::authority::DeviceAttachmentGeneration::initial();
     let dev_id = DeviceIdentity::new(1, 1).unwrap();
-    let att_token = DeviceAttachmentToken::new(att_id, att_gen, dom_token, dev_id);
+    let att_token = DeviceAttachmentToken::new(att_id, att_gen, att_gen, dom_token, dev_id);
 
     let mut auth = DmaDomainAuthority::new_for_test(mem_id, dom_token, att_token).unwrap();
     // Authorize IOVA window [0x1000_0000, 0x1001_0000) for Read + Write
@@ -118,7 +118,7 @@ pub(crate) fn create_broker_mmio_grant() -> crate::platform::broker::MMIOGrant {
     let mut broker = DeviceBroker::new(&manifest);
     let session = broker.provision_device::<16>(id).unwrap();
     let grant = broker.deliver_mmio(id, 0xFEB0_0000, 0x1000).unwrap();
-    broker.revoke_device(session).unwrap();
+    broker.release_provisioned(session);
     grant
 }
 

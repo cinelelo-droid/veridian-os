@@ -26,7 +26,8 @@ fn token_pair(domain_id: u64, attachment_domain_id: u64) -> (DmaDomainToken, Dev
     let device = DeviceIdentity::new(1, 2).expect("nonzero device identity");
     let attach_domain =
         DmaDomainToken::new(DmaDomainId::new(attachment_domain_id).expect("nonzero"), generation);
-    let attachment = DeviceAttachmentToken::new(attach_id, attach_gen, attach_domain, device);
+    let attachment =
+        DeviceAttachmentToken::new(attach_id, attach_gen, attach_gen, attach_domain, device);
     (domain, attachment)
 }
 

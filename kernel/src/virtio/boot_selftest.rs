@@ -207,6 +207,7 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
     let att_token = crate::platform::broker::authority::DeviceAttachmentToken::new(
         att_id,
         att_gen,
+        att_gen,
         dom_token,
         dev_identity,
     );
@@ -334,6 +335,7 @@ fn build_manager_authority()
     let dom_token = DmaDomainToken::new(dom_id, DmaDomainGeneration::initial());
     let attachment = DeviceAttachmentToken::new(
         DeviceAttachmentId::new(1).map_err(|_| "att-id")?,
+        DeviceAttachmentGeneration::initial(),
         DeviceAttachmentGeneration::initial(),
         dom_token,
         DeviceIdentity::new(0x1af4, 0x1042).map_err(|_| "identity")?,

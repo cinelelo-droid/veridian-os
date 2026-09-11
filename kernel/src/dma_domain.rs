@@ -13,7 +13,8 @@
 use heapless::Vec;
 
 use crate::platform::broker::authority::{
-    DmaDomainGeneration, DmaDomainId, DmaDomainToken, MemoryDomainId, MemoryDomainExhausted,
+    DeviceAttachmentToken, DmaDomainGeneration, DmaDomainId, DmaDomainToken, MemoryDomainId,
+    MemoryDomainExhausted,
 };
 
 /// Registry capacity for `DmaDomain` objects (ADR-0001 index identity:
@@ -92,8 +93,10 @@ pub struct DmaDomainObject {
     pub iommu_domain: Option<u16>,
     /// Recorded IOVA mappings (host-testable second-level table).
     pub mappings: Vec<DmaMapping, MAX_DMA_DOMAIN_MAPPINGS>,
-    /// Attached device attachment ids (broker-issued).
-    pub attached_devices: Vec<u64, MAX_DMA_DOMAIN_DEVICES>,
+    /// Attached devices (broker-issued attachment tokens — F-10: the
+    /// full (id, domain, generation) record so a detach is scoped to
+    /// the exact binding it retires).
+    pub attached_devices: Vec<DeviceAttachmentToken, MAX_DMA_DOMAIN_DEVICES>,
     /// Circular fault log; the first fault is never overwritten until the
     /// domain is quarantined.
     pub fault_log: Vec<DmaFault, MAX_DMA_FAULT_LOG>,
@@ -108,12 +111,20 @@ pub struct DmaDomainObject {
 impl DmaDomainObject {
     /// Mint a fresh broker-level domain identity.  Fails only if the
     /// process-local memory-domain allocator is exhausted (u64::MAX).
-    pub fn new() -> Result<Self, MemoryDomainExhausted> {
+    ///
+    /// F-10: `domain_epoch` is the object's own registry-slot epoch —
+    /// bumped on every free/recreate of the slot — so the broker token
+    /// attests "this domain instance is live", never a borrowed
+    /// device-cycle counter.
+    pub fn new(domain_epoch: u64) -> Result<Self, MemoryDomainExhausted> {
         let memory_domain = MemoryDomainId::allocate()?;
         let domain_id = DmaDomainId::new(memory_domain.get())
             .expect("MemoryDomainId allocator starts at 1 and never wraps to 0");
-        let broker_token =
-            DmaDomainToken::new(domain_id, DmaDomainGeneration::initial());
+        let broker_token = DmaDomainToken::new(
+            domain_id,
+            DmaDomainGeneration::new(domain_epoch)
+                .expect("registry slot generations start at 1"),
+        );
 
         Ok(Self {
             lifecycle: DmaDomainLifecycle::Created,

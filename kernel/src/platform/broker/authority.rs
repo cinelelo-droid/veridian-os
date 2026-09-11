@@ -234,25 +234,36 @@ impl DeviceIdentity {
 }
 
 /// One device attachment bound to a domain token.
+///
+/// F-9/F-10 extension over the sealed four-field shape: `generation` is
+/// the DOMAIN's epoch — "domain X live at generation G", what a domain
+/// binding must attest — and `attachment_epoch` is the per-device
+/// attachment-cycle counter bumped by `clear_dma_attachment`/
+/// `revoke_device`, so a retired token can never compare equal to a
+/// re-issued one.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct DeviceAttachmentToken {
     id: DeviceAttachmentId,
     generation: DeviceAttachmentGeneration,
+    attachment_epoch: DeviceAttachmentGeneration,
     domain: DmaDomainToken,
     device: DeviceIdentity,
 }
 
 impl DeviceAttachmentToken {
-    /// Bind attachment id + generation + domain token + device identity.
+    /// Bind attachment id + domain generation + attachment epoch +
+    /// domain token + device identity.
     pub const fn new(
         id: DeviceAttachmentId,
         generation: DeviceAttachmentGeneration,
+        attachment_epoch: DeviceAttachmentGeneration,
         domain: DmaDomainToken,
         device: DeviceIdentity,
     ) -> Self {
         Self {
             id,
             generation,
+            attachment_epoch,
             domain,
             device,
         }
@@ -262,9 +273,15 @@ impl DeviceAttachmentToken {
         self.id
     }
 
-    /// The attachment generation.
+    /// The domain epoch this attachment attests (`domain.generation()`).
     pub const fn generation(self) -> DeviceAttachmentGeneration {
         self.generation
+    }
+
+    /// The device's attachment-cycle epoch — advanced on every
+    /// `clear_dma_attachment`/`revoke_device`.
+    pub const fn attachment_epoch(self) -> DeviceAttachmentGeneration {
+        self.attachment_epoch
     }
 
     /// The domain this attachment belongs to.

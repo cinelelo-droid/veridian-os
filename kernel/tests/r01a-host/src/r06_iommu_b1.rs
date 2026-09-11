@@ -19,9 +19,13 @@ mod tests {
     use crate::dma_domain::DmaDomainError;
     use crate::pci::device::Bdf;
     use crate::platform::broker::authority::{
+        DeviceAttachmentGeneration, DeviceAttachmentId, DeviceAttachmentToken, DeviceIdentity,
         DmaDomainGeneration, DmaDomainId, DmaDomainToken, MemoryDomainId,
     };
-    use crate::platform::broker::DeviceBroker;
+    use crate::platform::broker::{
+        BrokerError, DeviceBroker, DeviceLifecycle, DriverInstance, ResourceBundle,
+    };
+    use crate::dma_domain::DmaDomainObject;
     use crate::platform::device_tree::{
         DeviceId, DeviceScope, DeviceTree, DeviceType, IommuUnit, IommuUnitId, PlatformDevice,
     };
@@ -380,15 +384,20 @@ mod tests {
         let device_cptr = dest_cptr(7);
 
         // Pre-seed domain A's attachment list as if the device were attached.
-        let attachment_id = crate::platform::broker::authority::DeviceAttachmentId::from_device_id(
-            DeviceId::Pci(PCI_COVERED),
-        )
-        .unwrap()
-        .get();
-        space.dma_domain_object_mut(domain_a)
+        let attachment_id = DeviceAttachmentId::from_device_id(DeviceId::Pci(PCI_COVERED))
+            .unwrap();
+        let domain_token = space.dma_domain_object(domain_a).unwrap().broker_token();
+        space
+            .dma_domain_object_mut(domain_a)
             .unwrap()
             .attached_devices
-            .push(attachment_id)
+            .push(DeviceAttachmentToken::new(
+                attachment_id,
+                DeviceAttachmentGeneration::new(domain_token.generation().get()).unwrap(),
+                DeviceAttachmentGeneration::initial(),
+                domain_token,
+                DeviceIdentity::new(0, 1).unwrap(),
+            ))
             .unwrap();
 
         // Attempting to attach the same device to domain B must be refused.
@@ -414,6 +423,16 @@ mod tests {
         assert!(matches!(res, Err(DmaDomainError::InvalidState(_))), "{:?}", res);
     }
 
+    /// A driver whose `activate` always fails — drives the device to the
+    /// terminal `Failed` lifecycle state.
+    #[derive(Debug)]
+    struct FailingDriver;
+    impl DriverInstance<16> for FailingDriver {
+        fn activate(&mut self, _bundle: &mut ResourceBundle<16>) -> Result<(), BrokerError> {
+            Err(BrokerError::DriverActivationFailed)
+        }
+    }
+
     #[test]
     fn broker_issue_dma_attachment_domain_binding() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -423,19 +442,32 @@ mod tests {
         let mut broker = DeviceBroker::new(manifest);
         let session = broker.provision_device::<16>(id).unwrap();
 
-        let mem = MemoryDomainId::allocate().unwrap();
-        let domain_id = DmaDomainId::new(mem.get()).unwrap();
-        let domain_token = DmaDomainToken::new(domain_id, DmaDomainGeneration::initial());
+        // F-10: the presented token must name a LIVE DmaDomainObject.
+        let domain = DmaDomainObject::new(1).unwrap();
+        let domain_token = domain.broker_token();
 
-        let attachment = broker.issue_dma_attachment(id, domain_token).unwrap();
+        let attachment = broker
+            .issue_dma_attachment(id, &domain, domain_token)
+            .unwrap();
         assert_eq!(attachment.domain(), domain_token);
 
-        // Clear and re-issue is allowed within the same provisioning cycle.
-        broker.clear_dma_attachment(id).unwrap();
-        let attachment2 = broker.issue_dma_attachment(id, domain_token).unwrap();
+        // F-9: clear and re-issue is allowed within the same provisioning
+        // cycle — but the re-issued token is DISTINCT byte-for-byte.
+        broker.clear_dma_attachment(id, domain_token).unwrap();
+        let attachment2 = broker
+            .issue_dma_attachment(id, &domain, domain_token)
+            .unwrap();
         assert_eq!(attachment2.domain(), domain_token);
+        assert_ne!(
+            attachment, attachment2,
+            "a re-issued attachment token must differ from the retired one"
+        );
+        assert!(
+            attachment2.attachment_epoch().get() > attachment.attachment_epoch().get(),
+            "re-issue must carry a bumped attachment epoch"
+        );
 
-        broker.revoke_device(session).unwrap();
+        broker.release_provisioned(session);
     }
 
     #[test]
@@ -447,19 +479,47 @@ mod tests {
         let mut broker = DeviceBroker::new(manifest);
         let session = broker.provision_device::<16>(id).unwrap();
 
+        let domain = DmaDomainObject::new(1).unwrap();
+        let live = domain.broker_token();
+
+        // Forged token: same id, wrong (future) generation.
+        let forged = DmaDomainToken::new(
+            live.id(),
+            DmaDomainGeneration::new(live.generation().get() + 1).unwrap(),
+        );
+        assert!(
+            matches!(
+                broker.issue_dma_attachment(id, &domain, forged),
+                Err(BrokerError::ResourceGrantMismatch)
+            ),
+            "a forged domain token must be refused"
+        );
+
+        // Dead domain: a token minted by a DIFFERENT live domain object.
+        let other = DmaDomainObject::new(1).unwrap();
+        assert!(
+            matches!(
+                broker.issue_dma_attachment(id, &domain, other.broker_token()),
+                Err(BrokerError::ResourceGrantMismatch)
+            ),
+            "a foreign domain's token must be refused"
+        );
+
+        // The live token still issues cleanly, and single issuance holds:
+        // a second issue — even to another live domain — is refused.
+        let attachment = broker
+            .issue_dma_attachment(id, &domain, live)
+            .unwrap();
+        assert!(matches!(
+            broker.issue_dma_attachment(id, &other, other.broker_token()),
+            Err(BrokerError::ResourceAlreadyDelivered)
+        ));
+
+        // Structural authority check still applies downstream.
         let mem = MemoryDomainId::allocate().unwrap();
-        let domain_id = DmaDomainId::new(mem.get()).unwrap();
-        let domain_token = DmaDomainToken::new(domain_id, DmaDomainGeneration::initial());
-
-        let attachment = broker.issue_dma_attachment(id, domain_token).unwrap();
-
-        let other_mem = MemoryDomainId::allocate().unwrap();
-        let other_id = DmaDomainId::new(other_mem.get()).unwrap();
-        let other_token = DmaDomainToken::new(other_id, DmaDomainGeneration::initial());
-
         let authority = crate::platform::broker::authority::DmaDomainAuthority::<16>::new_for_test(
             mem,
-            other_token,
+            other.broker_token(),
             attachment,
         );
         assert!(
@@ -467,6 +527,265 @@ mod tests {
             "authority construction must reject cross-domain attachment token"
         );
 
-        broker.revoke_device(session).unwrap();
+        broker.release_provisioned(session);
+    }
+
+    #[test]
+    fn detach_scoped_clear_does_not_rearm_issuance_for_the_wrong_domain() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset_host_fixtures();
+        let id = DeviceId::Pci(PCI_COVERED);
+        let manifest = broker_manifest_with(&[id]);
+        let mut broker = DeviceBroker::new(manifest);
+        let session = broker.provision_device::<16>(id).unwrap();
+
+        let domain_a = DmaDomainObject::new(1).unwrap();
+        let domain_b = DmaDomainObject::new(1).unwrap();
+        let token_a = domain_a.broker_token();
+
+        let t1 = broker
+            .issue_dma_attachment(id, &domain_a, token_a)
+            .unwrap();
+
+        // A clear presenting domain B's token is refused — the device's
+        // issuance must stay armed against the LIVE domain A binding.
+        assert!(matches!(
+            broker.clear_dma_attachment(id, domain_b.broker_token()),
+            Err(BrokerError::ResourceGrantMismatch)
+        ));
+        assert!(matches!(
+            broker.issue_dma_attachment(id, &domain_a, token_a),
+            Err(BrokerError::ResourceAlreadyDelivered)
+        ));
+
+        // The correctly-scoped clear re-arms issuance — with a bumped epoch.
+        broker.clear_dma_attachment(id, token_a).unwrap();
+        let t2 = broker
+            .issue_dma_attachment(id, &domain_a, token_a)
+            .unwrap();
+        assert_ne!(t1, t2, "re-issued token must carry the bumped epoch");
+
+        broker.release_provisioned(session);
+    }
+
+    #[test]
+    fn failed_device_is_terminal_no_path_returns_to_provisioned() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset_host_fixtures();
+        let id = DeviceId::Pci(PCI_COVERED);
+        let manifest = broker_manifest_with(&[id]);
+        let mut broker = DeviceBroker::new(manifest);
+
+        let session = broker.provision_device::<16>(id).unwrap();
+        let bound = match broker.bind_driver(session, FailingDriver) {
+            Ok(b) => b,
+            Err((e, _s)) => panic!("bind failed: {:?}", e),
+        };
+        let Err((_e, bound_back)) = broker.activate_device(bound) else {
+            panic!("FailingDriver must fail activation");
+        };
+        assert_eq!(
+            broker.lifecycle_of(id),
+            Some(DeviceLifecycle::Failed),
+            "activation failure must mark the device Failed"
+        );
+
+        // Path 1 — revoke: refused (Failed is outside the revocation set);
+        // the session is still retired (defused + dropped).
+        assert!(matches!(
+            broker.revoke_device(bound_back),
+            Err(BrokerError::InvalidStateTransition)
+        ));
+        assert_eq!(broker.lifecycle_of(id), Some(DeviceLifecycle::Failed));
+
+        // Path 2 — re-provision: refused; Failed admits no transition.
+        assert!(matches!(
+            broker.provision_device::<16>(id),
+            Err(BrokerError::DeviceAlreadyProvisioned)
+        ));
+        assert_eq!(broker.lifecycle_of(id), Some(DeviceLifecycle::Failed));
+
+        // Path 3 — assignment gating: Failed is not assignable.
+        assert_eq!(broker.may_be_assigned(&crate::platform::broker::policy::IommuAssignmentInput {
+            device_id: id,
+            bdf: None,
+            coverage: crate::platform::iommu_wiring::DeviceProtection::Blocked,
+            iommu_unit: None,
+            downstream_port_translates_p2p: false,
+            acs: crate::platform::broker::policy::IommuAcsEvidence {
+                peer_forwarding_disabled: None,
+            },
+            peer_group: None,
+            peer_group_members_assigned: false,
+            unsafe_capabilities: crate::platform::broker::policy::IommuUnsafeCapabilities {
+                sriov_enabled: None,
+                ari_enabled: None,
+                ats_enabled: None,
+                pri_enabled: None,
+                pasid_enabled: None,
+            },
+        }), Err(BrokerError::InvalidStateTransition));
+    }
+
+    #[test]
+    fn revoked_device_reprovisions_and_epoch_keeps_tokens_distinct() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset_host_fixtures();
+        let id = DeviceId::Pci(PCI_COVERED);
+        let manifest = broker_manifest_with(&[id]);
+        let mut broker = DeviceBroker::new(manifest);
+
+        // Revoked → Provisioned is a ratified re-provisioning path: drive
+        // the device to Bound, revoke it, then provision again.
+        let session = broker.provision_device::<16>(id).unwrap();
+        let bound = match broker.bind_driver(session, FailingDriver) {
+            Ok(b) => b,
+            Err((e, _s)) => panic!("bind failed: {:?}", e),
+        };
+        broker.revoke_device(bound).unwrap();
+        assert_eq!(broker.lifecycle_of(id), Some(DeviceLifecycle::Revoked));
+
+        let session2 = broker.provision_device::<16>(id).unwrap();
+        assert_eq!(
+            broker.lifecycle_of(id),
+            Some(DeviceLifecycle::Provisioned)
+        );
+
+        // The domain-binding epoch never reset: a token minted in the new
+        // cycle is distinct from anything issued in the old one.
+        let domain = DmaDomainObject::new(1).unwrap();
+        let t = broker
+            .issue_dma_attachment(id, &domain, domain.broker_token())
+            .unwrap();
+        assert!(
+            t.attachment_epoch().get() >= 2,
+            "revocation must have advanced the attachment epoch, got {}",
+            t.attachment_epoch().get()
+        );
+
+        broker.release_provisioned(session2);
+    }
+
+    #[test]
+    fn attachment_token_generation_reflects_the_domain_epoch() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset_host_fixtures();
+        let id = DeviceId::Pci(PCI_COVERED);
+        let manifest = broker_manifest_with(&[id]);
+        let mut broker = DeviceBroker::new(manifest);
+        let session = broker.provision_device::<16>(id).unwrap();
+
+        // A domain object whose registry slot is on its SECOND use —
+        // epoch 2. The minted attachment token's generation must equal
+        // the domain epoch, not the device's provisioning counter (1).
+        let domain = DmaDomainObject::new(2).unwrap();
+        assert_eq!(domain.broker_token().generation().get(), 2);
+
+        let t = broker
+            .issue_dma_attachment(id, &domain, domain.broker_token())
+            .unwrap();
+        assert_eq!(
+            t.generation().get(),
+            2,
+            "the attachment token's generation is the domain epoch"
+        );
+        assert_eq!(t.domain(), domain.broker_token());
+        assert_eq!(t.attachment_epoch().get(), 1, "first attachment cycle");
+
+        broker.release_provisioned(session);
+    }
+
+    #[test]
+    fn detach_via_wrong_domain_refuses_and_preserves_the_record() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset_host_fixtures();
+        let (mut space, root, dest) = fresh_space();
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+
+        let domain_a = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        let _domain_b = create_dma_domain(&mut space, root, auth_cptr, 6).unwrap();
+        let domain_b_cptr = dest_cptr(6);
+
+        let handle = virtio_handle_for(BDF_COVERED);
+        let dev_cap = Capability::new(CapType::VirtioDevice, CapRights::READ, handle);
+        space.test_insert_cap(dest, 7, dev_cap).unwrap();
+        let device_cptr = dest_cptr(7);
+
+        // Seed domain A with the live-scoped attachment record.
+        let attachment_id =
+            DeviceAttachmentId::from_device_id(DeviceId::Pci(PCI_COVERED)).unwrap();
+        let token_a = space.dma_domain_object(domain_a).unwrap().broker_token();
+        space
+            .dma_domain_object_mut(domain_a)
+            .unwrap()
+            .attached_devices
+            .push(DeviceAttachmentToken::new(
+                attachment_id,
+                DeviceAttachmentGeneration::new(token_a.generation().get()).unwrap(),
+                DeviceAttachmentGeneration::initial(),
+                token_a,
+                DeviceIdentity::new(0, 1).unwrap(),
+            ))
+            .unwrap();
+
+        // Detach via domain B is refused and the domain-A record is intact.
+        let res = space.dma_domain_detach_device(root, domain_b_cptr, device_cptr);
+        assert!(matches!(res, Err(DmaDomainError::InvalidState(_))), "{:?}", res);
+        assert_eq!(
+            space
+                .dma_domain_object(domain_a)
+                .unwrap()
+                .attached_devices
+                .len(),
+            1,
+            "a wrong-domain detach must not retire domain A's record"
+        );
+    }
+
+    #[test]
+    fn detach_rejects_a_stale_epoch_attachment_record() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        reset_host_fixtures();
+        let (mut space, root, dest) = fresh_space();
+        install_authority(&mut space, root, 4);
+        let auth_cptr = dest_cptr(4);
+
+        let domain_a = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
+        let domain_a_cptr = dest_cptr(5);
+
+        let handle = virtio_handle_for(BDF_COVERED);
+        let dev_cap = Capability::new(CapType::VirtioDevice, CapRights::READ, handle);
+        space.test_insert_cap(dest, 6, dev_cap).unwrap();
+        let device_cptr = dest_cptr(6);
+
+        // Seed a record bound to a STALE epoch of the same domain id —
+        // the generation differs from the live broker token.
+        let attachment_id =
+            DeviceAttachmentId::from_device_id(DeviceId::Pci(PCI_COVERED)).unwrap();
+        let live = space.dma_domain_object(domain_a).unwrap().broker_token();
+        let stale = DmaDomainToken::new(
+            live.id(),
+            DmaDomainGeneration::new(live.generation().get() + 1).unwrap(),
+        );
+        space
+            .dma_domain_object_mut(domain_a)
+            .unwrap()
+            .attached_devices
+            .push(DeviceAttachmentToken::new(
+                attachment_id,
+                DeviceAttachmentGeneration::new(stale.generation().get()).unwrap(),
+                DeviceAttachmentGeneration::initial(),
+                stale,
+                DeviceIdentity::new(0, 1).unwrap(),
+            ))
+            .unwrap();
+
+        let res = space.dma_domain_detach_device(root, domain_a_cptr, device_cptr);
+        assert!(
+            matches!(res, Err(DmaDomainError::InvalidState(_))),
+            "a stale-epoch record must not be detachable, {:?}",
+            res
+        );
     }
 }
