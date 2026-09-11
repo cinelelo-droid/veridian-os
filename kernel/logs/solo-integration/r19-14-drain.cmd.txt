@@ -1,0 +1,99 @@
+FASE 19.14 — REV-08: claim → release → quiesce → reacquire →
+revalidate → free.  Base: hoplite/parion-f1e092d0 @ 1acd92ae.
+
+DRAIN SHAPE (kernel/src/cap/space.rs)
+====================================
+Per queue entry, three phases per ruling 12:
+
+  (a) CLAIM under CAP_SPACE — claim_drain_entry:
+      slot_matches_handle (generation-exact) + object_referenced_valid
+      == false → snapshot the quiesce inputs into DmaDomainClaim and
+      move the entry into CLAIMED_RECLAIM (bounded by MAX_DMA_DOMAINS,
+      one per slot id — same structural rule as the queue). A stale or
+      re-authorized entry drops; a non-quiesceable one (Quarantined-
+      unconfirmed / Faulted / Quiescing) returns to the queue — the
+      popped entry is never lost.
+
+  (b) QUIESCE without CAP_SPACE — kernel_quiesce_dma_domain_unlocked:
+      takes `&mut DmaDomainClaim`, never `&mut CapabilitySpace` — "no
+      CAP_SPACE" is compile-time via the signature, not conventional
+      (source gate: the body names neither CAP_SPACE nor `self.`).
+      Software-model body is a pure non-blocking lifecycle transition —
+      no waits, polls, or hardware I/O. G-19-1 stands: the future
+      iommu-program body needs the IF=1 non-IRQ reclaim-thread context;
+      the hook is structurally ready.
+
+  (c) REACQUIRE + REVALIDATE + FREE under CAP_SPACE —
+      complete_drain_entry: release the claim, re-check
+      slot_matches_handle + object_referenced, commit the snapshot iff
+      the live lifecycle still equals the claimed pre-state (a
+      concurrent transition wins; the entry retries on fresh state),
+      re-check reclaim_pins, then free_dma_domain.
+
+CLAIMED SET
+===========
+static CLAIMED_RECLAIM: Mutex<Vec<ObjectHandle, MAX_DMA_DOMAINS>>.
+- enqueue_pending_reclaim: a claimed same-generation entry reports
+  AlreadyQueued — sweep-side work never lands a second entry behind an
+  in-flight drainer's back; a different generation still enqueues (the
+  claimed stale entry drops itself on revalidation).
+- purge_pending_reclaim covers BOTH queue and claimed set — every
+  free_dma_domain path clears the slot's entries.
+- complete_drain_entry always releases the claim.
+- DRAINING + claimed coexist: a re-entrant drain exits at the guard; a
+  claimed entry is never re-claimed.
+
+BATCH DISCIPLINE (bug fixed this step)
+======================================
+The pop loop now batches the entries present at call start into a
+heapless Vec, then processes each once. A mid-drain re-enqueue (failed
+quiesce) belongs to the NEXT drain point — re-popping it in the same
+call spun forever on a permanently non-eligible domain (reproduced by
+the new attached-device test: the test binary burned ~380 CPU-seconds
+before the fix). Both the kernel wrapper and the test mirror share the
+discipline.
+
+SHARED BODY
+===========
+kernel_quiesce_dma_domain (&mut self) remains for the cap-gated user
+path (dma_domain_quiesce) — it snapshots, runs the SAME unlocked body,
+and writes back unconditionally (the caller holds CAP_SPACE the whole
+time, so no divergence is possible).
+
+G-19-1 (registered in ruling 12): the drain's call sites remain the two
+syscall dispatch arms (SYS_CNODE_REVOKE tail, SYS_PROCESS_EXIT tail) —
+never an IRQ handler; no in-IRQ depth counter exists yet, so the
+context contract is pinned by the source-level gate + this note, to be
+hardened when the reclaim-thread context lands.
+
+TESTS (r19_reclaim_b1)
+======================
+drain_converts_retained_into_freed                       PASS (regression)
+quiesce_failure_reenqueues_the_entry                     PASS (new)
+  — attached device → quiesce fails closed to unconfirmed Quarantined;
+    the entry returns to the queue (len stays 1), domain survives.
+claimed_entry_is_not_reclaimed_by_a_concurrent_drain     PASS (new)
+  — test_force_claimed seam; same-gen enqueue → AlreadyQueued; a drain
+    under forced DRAINING returns 0 and leaves the claim untouched.
+quiesce_body_cannot_touch_cap_space                      PASS (new)
+  — source gate: the unlocked body contains neither CAP_SPACE nor
+    `self.`; drain order claim → unlocked quiesce → complete verified
+    textually inside drain_pending_reclaim.
+
+VERIFICATION
+============
+host suite (r01a-host): 1138 passed; 0 failed; 19 ignored
+  (1135 prior + 3 new)          PASS
+doctests: 19 passed                                     PASS
+cargo check -p veridian-kernel                          PASS
+  --features virtio                                     PASS
+  --features bringup-self-tests                         PASS
+  --target x86_64-unknown-none                          PASS
+  --target x86_64-unknown-none --features component-manifest PASS
+no cargo fmt --all                              (per instruction)
+
+EVIDENCE CLASS: host-model + cross-target builds only. No QEMU/TCG run,
+no VMX/SVM/IOMMU hardware claim. The physical separation is real: the
+quiesce body sees only a claimed snapshot — the domain object itself
+still lives inside CAP_SPACE; the hardware path will need the
+independently locked domain object (G-19-1).

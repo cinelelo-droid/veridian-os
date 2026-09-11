@@ -618,4 +618,126 @@ mod tests {
         let _ = space.drain_pending_reclaim_for();
         assert!(space.dma_domain_object(domain_id).is_none());
     }
+
+    /// REV-08 (ruling 12): a failed quiesce does not lose the claimed
+    /// entry — it returns to the queue with its lifecycle honestly
+    /// transitioned (attached device → Quarantined, unconfirmed), and
+    /// the next drain retries it.
+    #[test]
+    fn quiesce_failure_reenqueues_the_entry() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, root) = fresh_space();
+
+        let (domain_id, _gen) = space
+            .test_create_dma_domain(root, 2)
+            .expect("create domain");
+        // An attached device: without an `iommu-program` backend the
+        // quiesce is unprovable — fails closed to unconfirmed Quarantined.
+        space
+            .dma_domain_object_mut(domain_id)
+            .expect("domain")
+            .attached_devices
+            .push(7)
+            .expect("attach id");
+
+        let _ = space.revoke_cap_in_slot(root, 2).expect("revoke");
+        assert_eq!(CapabilitySpace::pending_reclaim_len(), 1);
+
+        // Drain: claim → quiesce fails (UnsupportedBackend) → the entry
+        // is NOT dropped — it is re-queued with the quarantine recorded.
+        let freed = space.drain_pending_reclaim_for();
+        assert_eq!(freed, 0, "a failed quiesce frees nothing");
+        assert_eq!(
+            CapabilitySpace::pending_reclaim_len(),
+            1,
+            "REV-08: the claimed entry returns to the queue, never lost"
+        );
+        assert_eq!(CapabilitySpace::claimed_reclaim_len(), 0);
+        let domain = space.dma_domain_object(domain_id).expect("domain survives");
+        assert_eq!(domain.lifecycle, DmaDomainLifecycle::Quarantined);
+        assert!(!domain.containment_confirmed);
+        // The pending work is queue-resident (len == 1 above) — the flag
+        // is only for work with no other signal, so the drain tail's
+        // sweep legitimately saw a clean revolution.
+    }
+
+    /// REV-08: a claimed entry is owned by its drainer — a second drain
+    /// under `DRAINING` exits immediately and a sweep-side enqueue sees
+    /// the claimed generation as already-accounted.
+    #[test]
+    fn claimed_entry_is_not_reclaimed_by_a_concurrent_drain() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, _root) = fresh_space();
+
+        let handle = space.test_alloc_dma_domain().expect("alloc domain");
+        // Fabricate "another drainer claimed it" — the entry is in-flight,
+        // absent from the queue.
+        CapabilitySpace::test_force_claimed(handle);
+        assert_eq!(CapabilitySpace::claimed_reclaim_len(), 1);
+
+        // The sweep-side enqueue sees the claimed generation as owned —
+        // it must not land a second entry in the queue.
+        assert_eq!(
+            enqueue_pending_reclaim(handle, PinReason::DomainNotEligible),
+            EnqueueOutcome::AlreadyQueued
+        );
+        assert_eq!(CapabilitySpace::pending_reclaim_len(), 0);
+
+        // A re-entrant drain under the DRAINING guard does nothing — the
+        // claimed entry is untouched, never re-claimed.
+        CapabilitySpace::test_force_draining(true);
+        assert_eq!(space.drain_pending_reclaim_for(), 0);
+        assert_eq!(CapabilitySpace::claimed_reclaim_len(), 1);
+        CapabilitySpace::test_force_draining(false);
+    }
+
+    /// REV-08 structural guard: `kernel_quiesce_dma_domain_unlocked`
+    /// receives only the claimed snapshot — the signature has no
+    /// `&mut CapabilitySpace`, so the body physically cannot take
+    /// `CAP_SPACE`. This source gate pins both halves: the body never
+    /// names CAP_SPACE, and the drain runs the quiesce between the two
+    /// space-hold steps.
+    #[test]
+    fn quiesce_body_cannot_touch_cap_space() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let src = std::fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../src/cap/space.rs"
+        ))
+        .expect("read space.rs");
+
+        let body_at = src
+            .find("fn kernel_quiesce_dma_domain_unlocked")
+            .expect("unlocked quiesce body");
+        // The free fn ends at the first closing brace at column 0.
+        let body_end = src[body_at..]
+            .find("\n}")
+            .map(|i| body_at + i)
+            .expect("fn closing brace");
+        let body = &src[body_at..body_end];
+        assert!(
+            !body.contains("CAP_SPACE"),
+            "the unlocked quiesce body must not reference CAP_SPACE"
+        );
+        assert!(
+            !body.contains("self."),
+            "the body sees only the claim snapshot — no CapabilitySpace"
+        );
+
+        // The kernel drain's rhythm: claim under CAP_SPACE → unlocked
+        // quiesce → complete under CAP_SPACE.
+        let drain_at = src
+            .find("pub(crate) fn drain_pending_reclaim()")
+            .expect("kernel drain");
+        let drain = &src[drain_at..(drain_at + 3000).min(src.len())];
+        let claim = drain.find("claim_drain_entry").expect("claim step");
+        let quiesce = drain
+            .find("kernel_quiesce_dma_domain_unlocked")
+            .expect("unlocked quiesce call");
+        let complete = drain.find("complete_drain_entry").expect("complete step");
+        assert!(
+            claim < quiesce && quiesce < complete,
+            "drain order: claim → unlocked quiesce → complete"
+        );
+    }
 }

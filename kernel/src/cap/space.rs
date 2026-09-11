@@ -386,6 +386,13 @@ pub(crate) fn enqueue_pending_reclaim(
         queue[pos] = (handle, reason);
         return EnqueueOutcome::ReplacedStale;
     }
+    // REV-08: an entry claimed by an in-flight drainer is owned work —
+    // the same generation must not re-enter the queue behind its back.
+    // A DIFFERENT generation still enqueues: the claimed entry is stale
+    // and will drop itself when its drainer revalidates.
+    if CLAIMED_RECLAIM.lock().iter().any(|h| *h == handle) {
+        return EnqueueOutcome::AlreadyQueued;
+    }
     if queue.push((handle, reason)).is_err() {
         ORPHAN_WORK_PENDING.store(true, Ordering::Release);
         return EnqueueOutcome::CapacityRefused;
@@ -393,14 +400,104 @@ pub(crate) fn enqueue_pending_reclaim(
     EnqueueOutcome::Queued
 }
 
+/// REV-08 / ruling 12: the claimed in-flight set — an entry leaves the
+/// queue only through a claim and lives here until its drainer commits
+/// or re-enqueues it. One entry per slot id; a claimed entry is never
+/// re-claimed by a second drainer (`DRAINING` + this set together).
+static CLAIMED_RECLAIM: Mutex<heapless::Vec<ObjectHandle, MAX_DMA_DOMAINS>> =
+    Mutex::new(heapless::Vec::new());
+
 /// REV-07: ownership cleanup — every path that frees a domain purges the
-/// slot's queue entry so a stale handle never outlives the object it
-/// named.
+/// slot's entries from both reclaim sets so a stale handle never
+/// outlives the object it named.
 fn purge_pending_reclaim(slot_id: u64) {
-    let mut queue = PENDING_RECLAIM.lock();
-    if let Some(pos) = queue.iter().position(|(h, _)| h.id == slot_id) {
-        queue.swap_remove(pos);
+    {
+        let mut queue = PENDING_RECLAIM.lock();
+        if let Some(pos) = queue.iter().position(|(h, _)| h.id == slot_id) {
+            queue.swap_remove(pos);
+        }
     }
+    {
+        let mut claimed = CLAIMED_RECLAIM.lock();
+        if let Some(pos) = claimed.iter().position(|h| h.id == slot_id) {
+            claimed.swap_remove(pos);
+        }
+    }
+}
+
+/// REV-08 / ruling 12: a claimed drain entry's quiesce snapshot — the
+/// ONLY state the unlocked body may see or mutate. `pre_lifecycle` is
+/// the observed state the commit step compares before writeback, so a
+/// concurrent transition (e.g. a fault quarantine) is never clobbered.
+struct DmaDomainClaim {
+    /// Lifecycle observed at claim time.
+    pre_lifecycle: crate::dma_domain::DmaDomainLifecycle,
+    /// `!domain.attached_devices.is_empty()` at claim time.
+    has_attached_devices: bool,
+    /// Already teardown-eligible at claim — the body is skipped.
+    already_eligible: bool,
+    /// Lifecycle the commit step writes back.
+    post_lifecycle: crate::dma_domain::DmaDomainLifecycle,
+    /// Containment flag the commit step writes back.
+    post_containment_confirmed: bool,
+}
+
+/// What `claim_drain_entry` decided for a popped queue entry.
+enum ClaimOutcome {
+    /// Stale generation or re-authorized — the entry drops quietly.
+    Drop,
+    /// Live but not quiesceable right now — re-enqueue for a later
+    /// retry (the popped entry is never lost).
+    Retain,
+    /// Claimed into the in-flight set — the caller runs the unlocked
+    /// quiesce on this snapshot with no `CAP_SPACE` held.
+    Claimed(DmaDomainClaim),
+}
+
+/// Ruling 12 quiesce body: takes ONLY a claimed snapshot — never the
+/// cap space — so "no `CAP_SPACE`" is compile-time, not conventional
+/// (the signature has no `&mut CapabilitySpace` and the body cannot
+/// lock it). The body MUST stay non-blocking: no waits, no polls, no
+/// hardware I/O. Hardware DTE re-point / IOTLB flush / bounded poll
+/// require the IF=1 non-IRQ reclaim-thread context — open item G-19-1,
+/// re-adjudicated before any `iommu-program` enablement; the hook is
+/// structurally ready for it.
+fn kernel_quiesce_dma_domain_unlocked(
+    claim: &mut DmaDomainClaim,
+) -> Result<(), DmaDomainError> {
+    match claim.pre_lifecycle {
+        crate::dma_domain::DmaDomainLifecycle::Quiesced => {
+            claim.post_lifecycle = crate::dma_domain::DmaDomainLifecycle::Quiesced;
+            claim.post_containment_confirmed = true;
+            return Ok(());
+        }
+        crate::dma_domain::DmaDomainLifecycle::Created
+        | crate::dma_domain::DmaDomainLifecycle::Active => {
+            claim.post_lifecycle = crate::dma_domain::DmaDomainLifecycle::Quiescing;
+        }
+        _ => {
+            return Err(DmaDomainError::InvalidState("DmaDomain not quiesceable"));
+        }
+    }
+
+    // §3.2 step 1: re-point each attached device to the blocked context.
+    // Hardware DTE/context programming is behind the `iommu-program`
+    // gate; without a backend, any attached device is unprovable and
+    // therefore fail-closed.
+    if claim.has_attached_devices {
+        claim.post_lifecycle = crate::dma_domain::DmaDomainLifecycle::Quarantined;
+        claim.post_containment_confirmed = false;
+        return Err(DmaDomainError::UnsupportedBackend(
+            "quiesce: attached devices require iommu-program backend",
+        ));
+    }
+
+    // §3.2 step 2/3: domain-scoped IOTLB invalidation and bounded poll.
+    // With no attached devices there are no cached translations to
+    // flush; the software state is already consistent.
+    claim.post_lifecycle = crate::dma_domain::DmaDomainLifecycle::Quiesced;
+    claim.post_containment_confirmed = true;
+    Ok(())
 }
 
 /// R-19-3 §3.5: opportunistic drain (ruling 5, option 3). Runs at the top
@@ -416,21 +513,46 @@ pub(crate) fn drain_pending_reclaim() -> usize {
         return 0;
     }
     let mut freed = 0usize;
+    // Drain the entries present at call start into a batch first — a
+    // re-enqueue mid-drain (failed quiesce) belongs to the NEXT drain
+    // point; re-popping it here would loop forever on a permanently
+    // non-eligible domain.
+    let mut batch: heapless::Vec<(ObjectHandle, PinReason), MAX_DMA_DOMAINS> =
+        heapless::Vec::new();
     loop {
         let next = PENDING_RECLAIM.lock().pop();
-        let Some((handle, _reason)) = next else {
+        let Some(entry) = next else {
             break;
         };
-        let eligible = {
-            let mut space = CAP_SPACE.lock();
-            space.drain_quiesce_entry(handle)
-        };
-        if !eligible {
-            continue;
+        if batch.push(entry).is_err() {
+            break;
         }
+    }
+    for (handle, _reason) in batch.into_iter() {
+        // REV-08 / ruling 12 — (a) CLAIM under CAP_SPACE: revalidate the
+        // generation-exact handle, then move the entry to the claimed
+        // in-flight set and release the lock.
+        let mut snapshot = {
+            let mut space = CAP_SPACE.lock();
+            match space.claim_drain_entry(handle) {
+                ClaimOutcome::Drop => continue,
+                ClaimOutcome::Retain => {
+                    let _ = enqueue_pending_reclaim(handle, PinReason::DomainNotEligible);
+                    continue;
+                }
+                ClaimOutcome::Claimed(c) => c,
+            }
+        };
+        // (b) QUIESCE with NO CAP_SPACE held — the body sees only the
+        // claimed snapshot. Software-model: pure lifecycle transition,
+        // non-blocking. Hardware steps stay `iommu-program`-gated
+        // (G-19-1: they require an IF=1 non-IRQ context).
+        let quiesced = snapshot.already_eligible
+            || kernel_quiesce_dma_domain_unlocked(&mut snapshot).is_ok();
+        // (c) REACQUIRE + REVALIDATE + FREE under CAP_SPACE.
         let done = {
             let mut space = CAP_SPACE.lock();
-            space.free_drained_entry(handle)
+            space.complete_drain_entry(handle, snapshot, quiesced)
         };
         if done {
             freed += 1;
@@ -1888,85 +2010,123 @@ impl CapabilitySpace {
     /// `iommu-program` backend ⇒ an attached device is unprovable and the
     /// transition fails closed to `Quarantined` with
     /// `containment_confirmed = false`.
+    /// REV-08: the transition itself lives in
+    /// `kernel_quiesce_dma_domain_unlocked`; this wrapper runs it on the
+    /// live object under the caller's CAP_SPACE hold (the cap-gated user
+    /// path — `dma_domain_quiesce` — holds it legitimately).
     fn kernel_quiesce_dma_domain(&mut self, domain_id: u64) -> Result<(), DmaDomainError> {
-        let domain = self
-            .dma_domain_object_mut(domain_id)
-            .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
-
-        match domain.lifecycle {
-            crate::dma_domain::DmaDomainLifecycle::Quiesced => return Ok(()),
-            crate::dma_domain::DmaDomainLifecycle::Created
-            | crate::dma_domain::DmaDomainLifecycle::Active => {
-                domain.lifecycle = crate::dma_domain::DmaDomainLifecycle::Quiescing;
-            }
-            _ => {
-                return Err(DmaDomainError::InvalidState("DmaDomain not quiesceable"));
-            }
+        let (lifecycle, has_devices) = {
+            let domain = self
+                .dma_domain_object_mut(domain_id)
+                .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
+            (domain.lifecycle, !domain.attached_devices.is_empty())
+        };
+        let mut claim = DmaDomainClaim {
+            pre_lifecycle: lifecycle,
+            has_attached_devices: has_devices,
+            already_eligible: false,
+            post_lifecycle: lifecycle,
+            post_containment_confirmed: false,
+        };
+        let result = kernel_quiesce_dma_domain_unlocked(&mut claim);
+        if let Some(domain) = self.dma_domain_object_mut(domain_id) {
+            domain.lifecycle = claim.post_lifecycle;
+            domain.containment_confirmed = claim.post_containment_confirmed;
         }
-
-        // §3.2 step 1: re-point each attached device to the blocked context.
-        // Hardware DTE/context programming is behind the `iommu-program`
-        // gate; without a backend, any attached device is unprovable and
-        // therefore fail-closed.
-        if !domain.attached_devices.is_empty() {
-            domain.lifecycle = crate::dma_domain::DmaDomainLifecycle::Quarantined;
-            domain.containment_confirmed = false;
-            return Err(DmaDomainError::UnsupportedBackend(
-                "quiesce: attached devices require iommu-program backend",
-            ));
-        }
-
-        // §3.2 step 2/3: domain-scoped IOTLB invalidation and bounded poll.
-        // With no attached devices there are no cached translations to
-        // flush; the software state is already consistent.
-        domain.lifecycle = crate::dma_domain::DmaDomainLifecycle::Quiesced;
-        domain.containment_confirmed = true;
-        Ok(())
+        result
     }
 
-    /// R-19-3 §3.5 drain step 1 on a held space: drop a stale entry
-    /// (§3.11/7 — slot freed or generation recycled), drop a still-
-    /// referenced domain WITHOUT quiescing (REV-04: a surviving valid cap
-    /// means the authority is alive — A-19-1 applies only after the last
-    /// cap), run the software quiesce on a live non-eligible domain.
-    /// Returns true iff the object is teardown-eligible after the sequence.
-    fn drain_quiesce_entry(&mut self, handle: ObjectHandle) -> bool {
+    /// REV-08 / ruling 12 — drain step 1 (CLAIM) on a held space:
+    /// revalidate the generation-exact handle; drop a stale entry
+    /// (§3.11/7) or a still-referenced one WITHOUT quiescing (REV-04);
+    /// a live non-eligible domain is moved to the claimed in-flight set
+    /// and its quiesce inputs are snapshotted. A claimed entry cannot be
+    /// re-claimed by a second drainer, and `DRAINING` already rejects
+    /// re-entrant drains.
+    fn claim_drain_entry(&mut self, handle: ObjectHandle) -> ClaimOutcome {
         if !self.slot_matches_handle(CapType::DmaDomain, handle) {
-            return false;
+            return ClaimOutcome::Drop;
         }
         if self.object_referenced_valid(CapType::DmaDomain, handle) {
-            return false;
+            return ClaimOutcome::Drop;
         }
-        if self.reclaim_pins(CapType::DmaDomain, handle).is_none() {
-            return true;
+        let Some(domain) = self.dma_domain_object(handle.id) else {
+            return ClaimOutcome::Drop;
+        };
+        let eligible = matches!(
+            domain.lifecycle,
+            crate::dma_domain::DmaDomainLifecycle::Quiesced
+        ) || (domain.lifecycle == crate::dma_domain::DmaDomainLifecycle::Quarantined
+            && domain.containment_confirmed);
+        if !eligible
+            && !matches!(
+                domain.lifecycle,
+                crate::dma_domain::DmaDomainLifecycle::Created
+                    | crate::dma_domain::DmaDomainLifecycle::Active
+            )
+        {
+            // Quarantined-unconfirmed / Faulted / Quiescing — not
+            // quiesceable; keep the deferred work (re-enqueue).
+            return ClaimOutcome::Retain;
         }
-        let _ = self.kernel_quiesce_dma_domain(handle.id);
-        if self.reclaim_pins(CapType::DmaDomain, handle).is_none() {
-            return true;
+        if CLAIMED_RECLAIM.lock().push(handle).is_err() {
+            return ClaimOutcome::Retain; // bounded == table; unreachable
         }
-        // Still non-eligible after the quiesce attempt — the entry was
-        // popped, so re-queue it rather than silently losing the deferred
-        // work (a refused enqueue falls back to the orphan-work flag).
-        let _ = enqueue_pending_reclaim(handle, PinReason::DomainNotEligible);
-        false
+        ClaimOutcome::Claimed(DmaDomainClaim {
+            pre_lifecycle: domain.lifecycle,
+            has_attached_devices: !domain.attached_devices.is_empty(),
+            already_eligible: eligible,
+            post_lifecycle: domain.lifecycle,
+            post_containment_confirmed: domain.containment_confirmed,
+        })
     }
 
-    /// R-19-3 §3.5 drain step 2 on a held space: re-verify the generation
-    /// and zero references under this hold, then free. A-16-5 stays
-    /// enforced inside `free_dma_domain` (a domain quarantined mid-drain
-    /// is kept as a bounded leak).
-    fn free_drained_entry(&mut self, handle: ObjectHandle) -> bool {
+    /// REV-08 / ruling 12 — drain step 3 (REACQUIRE + REVALIDATE + FREE)
+    /// on a held space: release the claim, re-verify the generation and
+    /// zero references under this hold, commit the quiesce snapshot iff
+    /// the live lifecycle is still the claimed one (a divergent
+    /// transition — e.g. a fault quarantine — wins and the entry retries
+    /// on the fresh state), then free. A-16-5 stays enforced inside
+    /// `free_dma_domain`.
+    fn complete_drain_entry(
+        &mut self,
+        handle: ObjectHandle,
+        claim: DmaDomainClaim,
+        quiesced: bool,
+    ) -> bool {
+        {
+            let mut claimed = CLAIMED_RECLAIM.lock();
+            if let Some(pos) = claimed.iter().position(|h| *h == handle) {
+                claimed.swap_remove(pos);
+            }
+        }
         if !self.slot_matches_handle(CapType::DmaDomain, handle) {
-            return false;
+            return false; // freed or recycled meanwhile — nothing owed
         }
         if self.object_referenced(CapType::DmaDomain, handle) {
-            // Re-authorized while queued — not orphan work, drop the entry.
+            // Re-authorized while claimed — not orphan work, drop.
             return false;
         }
-        if self.reclaim_pins(CapType::DmaDomain, handle).is_some() {
-            // Retained after the quiesce — live deferred work for the
-            // next drain point (the re-queue in `drain_quiesce_entry`
-            // already ran; the flag covers non-domain pin shapes too).
+        if !claim.already_eligible {
+            let live_pre = self
+                .dma_domain_object(handle.id)
+                .map_or(false, |d| d.lifecycle == claim.pre_lifecycle);
+            if !live_pre {
+                // Another transition landed while we quiesced — re-run
+                // on the fresh state next drain.
+                let _ = enqueue_pending_reclaim(handle, PinReason::DomainNotEligible);
+                ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                return false;
+            }
+            if let Some(domain) = self.dma_domain_object_mut(handle.id) {
+                domain.lifecycle = claim.post_lifecycle;
+                domain.containment_confirmed = claim.post_containment_confirmed;
+            }
+        }
+        if !quiesced || self.reclaim_pins(CapType::DmaDomain, handle).is_some() {
+            // Still retained — the claimed entry returns to the queue;
+            // the flag marks live deferred work for the next drain.
+            let _ = enqueue_pending_reclaim(handle, PinReason::DomainNotEligible);
             ORPHAN_WORK_PENDING.store(true, Ordering::Release);
             return false;
         }
@@ -1985,15 +2145,29 @@ impl CapabilitySpace {
             return 0;
         }
         let mut freed = 0usize;
-        loop {
-            // REV-07: the pop guard must be dropped before the body runs —
-            // `drain_quiesce_entry`/`free_drained_entry` re-enter the queue
-            // (re-enqueue on a failed quiesce, purge on a free).
-            let next = PENDING_RECLAIM.lock().pop();
-            let Some((handle, _reason)) = next else {
+        // Same batch discipline as the kernel wrapper: entries present at
+        // call start are processed once; a mid-drain re-enqueue waits for
+        // the next drain point (a permanently non-eligible domain must
+        // not spin this loop).
+        let mut batch: heapless::Vec<(ObjectHandle, PinReason), MAX_DMA_DOMAINS> =
+            heapless::Vec::new();
+        while let Some(entry) = PENDING_RECLAIM.lock().pop() {
+            if batch.push(entry).is_err() {
                 break;
+            }
+        }
+        for (handle, _reason) in batch.into_iter() {
+            let mut snapshot = match self.claim_drain_entry(handle) {
+                ClaimOutcome::Drop => continue,
+                ClaimOutcome::Retain => {
+                    let _ = enqueue_pending_reclaim(handle, PinReason::DomainNotEligible);
+                    continue;
+                }
+                ClaimOutcome::Claimed(c) => c,
             };
-            if self.drain_quiesce_entry(handle) && self.free_drained_entry(handle) {
+            let quiesced = snapshot.already_eligible
+                || kernel_quiesce_dma_domain_unlocked(&mut snapshot).is_ok();
+            if self.complete_drain_entry(handle, snapshot, quiesced) {
                 freed += 1;
             }
         }
@@ -2062,11 +2236,24 @@ impl CapabilitySpace {
             .map(|(h, _)| h.generation)
     }
 
+    /// REV-08 test seams: the claimed in-flight set — inspect its depth
+    /// and fabricate a claimed entry (a second drainer's in-flight work).
+    #[cfg(test)]
+    pub(crate) fn claimed_reclaim_len() -> usize {
+        CLAIMED_RECLAIM.lock().len()
+    }
+
+    #[cfg(test)]
+    pub(crate) fn test_force_claimed(handle: ObjectHandle) {
+        let _ = CLAIMED_RECLAIM.lock().push(handle);
+    }
+
     /// R-19-3 test seam: the queue is kernel-global — tests flush it
     /// directly in setup so no sibling test's leftovers leak across.
     #[cfg(test)]
     pub(crate) fn test_clear_pending_reclaim() {
         PENDING_RECLAIM.lock().clear();
+        CLAIMED_RECLAIM.lock().clear();
     }
 
     /// R0.6 §4.5: process a DMA fault against a `DmaDomain`.  This is the
