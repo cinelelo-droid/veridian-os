@@ -43,6 +43,9 @@ mod tests {
         CDT.lock().init(2048);
         PMM.lock().reset();
         vm::reset_vm_authorities();
+        CapabilitySpace::test_force_draining(false);
+        CapabilitySpace::test_clear_pending_reclaim();
+        CapabilitySpace::test_set_orphan_work_pending(false);
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
         let mut space = Box::new(EMPTY);
         let root = space.test_create_cnode(6).expect("root CNode");
@@ -335,5 +338,38 @@ mod tests {
         // are collected.
         let r2 = space.orphan_sweep(256);
         assert_eq!(r2.freed, 3, "the three orphan untypeds");
+    }
+
+    /// NEW-3 (§19.C2): the clean-revolution clear must not clobber a set
+    /// that landed mid-revolution — even behind the cursor. The
+    /// `TEST_ORPHAN_MIDREV` seam fires `mark_orphan_work` inside the
+    /// first clean revolution, just before the clear: the epoch bump
+    /// makes the drainer's `compare_exchange` fail, the pending bit
+    /// survives at return (the drain exits on the visit cap with the
+    /// flag still set), and the work stays signalled for the next drain.
+    /// Mutation criterion: revert the clear to an unconditional
+    /// `store(false)` (or a set-only `fetch_or` that does not bump the
+    /// epoch) → the mid-revolution set is clobbered and the flag
+    /// assertion fails.
+    #[test]
+    fn orphan_flag_survives_a_mid_revolution_set() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (mut space, _root) = fresh_space();
+
+        CapabilitySpace::test_set_orphan_work_pending(true);
+        CapabilitySpace::test_arm_orphan_midrev();
+        space.drain_pending_reclaim_for();
+        assert!(
+            CapabilitySpace::test_orphan_work_pending(),
+            "NEW-3: a mid-revolution set survives the clean-revolution clear"
+        );
+
+        // Leave the signal clean for the next test: a second drain with
+        // no pending work completes a clean revolution and clears it.
+        space.drain_pending_reclaim_for();
+        assert!(
+            !CapabilitySpace::test_orphan_work_pending(),
+            "a following clean revolution clears the bit"
+        );
     }
 }

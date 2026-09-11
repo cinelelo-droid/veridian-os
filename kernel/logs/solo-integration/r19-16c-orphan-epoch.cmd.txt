@@ -1,0 +1,45 @@
+FASE 19.16c — NEW-3: orphan-flag clear raced concurrent sets (SMP).
+
+ROOT CAUSE
+==========
+`ORPHAN_WORK_PENDING.store(false)` after a clean revolution was not
+atomic with a concurrent `store(true)` — a retention flagged behind the
+drain's cursor mid-revolution was clobbered; the retained object lost
+its retry signal (medium, SMP-latent, liveness only).
+
+FIX
+===
+- `ORPHAN_STATE: AtomicU64` — bit 0 = pending, bits 1.. = epoch.
+- `mark_orphan_work()`: single `fetch_update` sets pending|=1 and
+  epoch+=1 in one CAS — signal + epoch atomic (fetch_or + fetch_add as
+  separate ops would NOT be).
+- Both drain loops (the CAP_SPACE-per-sweep kernel wrapper and the
+  held-lock method): `rev_epoch` snapshot at revolution start (and on
+  every retained sweep / failed CAS — a retained sweep restarts the
+  revolution). At `clean >= REGISTRY_SLOTS_TOTAL` the clear is
+  `compare_exchange(rev_epoch, rev_epoch & !1)` — succeeds only if no
+  setter ran during the revolution; on failure the bit stays and the
+  next revolution covers the new work.
+- `test_orphan_work_pending` → bit-0 read; `test_set_orphan_work_pending`
+  → mark_orphan_work / fetch_and(!1) (a clear is drainer-shaped).
+
+TEST SEAM + TEST
+================
+`TEST_ORPHAN_MIDREV` + `test_arm_orphan_midrev()` — inside the method
+drain's `clean >= REGISTRY_SLOTS_TOTAL` block, fires a mark_orphan_work
+just before the clear CAS (a set that lands after the revolution's last
+sweep). CAS fails → clean resets → the loop exits on the visit cap →
+the pending bit survives at return.
+
+`orphan_flag_survives_a_mid_revolution_set`: pending set + seam armed →
+drain → flag still set; a second drain completes a clean revolution and
+clears it. Mutation: unconditional store(false) or a set-only fetch_or
+→ the mid-revolution set is clobbered → fails.
+
+VERIFICATION
+============
+`r19_*`: 89/89 pass (88 + 1 new). Full `r01a-host`: 1147 passed, 0
+failed, 19 ignored; 19 doctests. `cargo check` default + virtio +
+bringup-self-tests + x86_64-unknown-none (+component-manifest) clean.
+Evidence class: host model — the race itself is SMP-only and cannot be
+exercised on host; the CAS protocol is proven by the seam injection.

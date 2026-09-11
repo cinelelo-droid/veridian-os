@@ -343,7 +343,30 @@ static DRAINING: AtomicBool = AtomicBool::new(false);
 /// Cleared only when a drain-side sweep completes a full registry
 /// revolution retaining nothing — until then every ratified drain point
 /// keeps sweeping.
-static ORPHAN_WORK_PENDING: AtomicBool = AtomicBool::new(false);
+///
+/// NEW-3: the signal is one atomic word — bit 0 = pending, the rest an
+/// epoch. Setters (`mark_orphan_work`) CAS pending|=1 AND epoch+=1
+/// atomically, so a set can never land between a drainer's
+/// revolution-start snapshot and its clean-revolution clear: the clear
+/// is a `compare_exchange` on the snapshot and fails if any set ran
+/// meanwhile (behind the cursor included — SMP-safe).
+static ORPHAN_STATE: AtomicU64 = AtomicU64::new(0);
+
+/// Signal deferred orphan work — set the pending bit and bump the epoch
+/// in a single CAS so the mark is atomic with the epoch.
+fn mark_orphan_work() {
+    let _ = ORPHAN_STATE.fetch_update(
+        Ordering::AcqRel,
+        Ordering::Acquire,
+        |state| Some((state | 1).wrapping_add(2)),
+    );
+}
+
+/// NEW-3 test seam (host only): inject a mid-revolution set inside the
+/// drain loop — the revolution's clean-clear CAS must fail and the
+/// pending bit must survive.
+#[cfg(test)]
+static TEST_ORPHAN_MIDREV: AtomicBool = AtomicBool::new(false);
 
 /// REV-09 test seams (host only): force a `reclaim_pass` internal error
 /// and a free-helper refusal — both must surface as retained work, never
@@ -394,7 +417,7 @@ pub(crate) fn enqueue_pending_reclaim(
         return EnqueueOutcome::AlreadyQueued;
     }
     if queue.push((handle, reason)).is_err() {
-        ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+        mark_orphan_work();
         return EnqueueOutcome::CapacityRefused;
     }
     EnqueueOutcome::Queued
@@ -566,7 +589,11 @@ pub(crate) fn drain_pending_reclaim() -> usize {
     // something, so persistent work survives to the next drain point.
     let mut visits = 0usize;
     let mut clean = 0usize;
-    while visits < REGISTRY_SLOTS_TOTAL && ORPHAN_WORK_PENDING.load(Ordering::Acquire) {
+    // NEW-3: the epoch snapshot at revolution start — the CAS clear only
+    // succeeds when no setter ran meanwhile (a mid-revolution set bumps
+    // the epoch and the pending bit survives for the next revolution).
+    let mut rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
+    while visits < REGISTRY_SLOTS_TOTAL && (ORPHAN_STATE.load(Ordering::Acquire) & 1) != 0 {
         let sweep = {
             let mut space = CAP_SPACE.lock();
             space.orphan_sweep(ORPHAN_SWEEP_BUDGET)
@@ -575,11 +602,22 @@ pub(crate) fn drain_pending_reclaim() -> usize {
         freed += sweep.freed;
         if sweep.retained == 0 {
             clean += sweep.visited;
-            if clean >= REGISTRY_SLOTS_TOTAL {
-                ORPHAN_WORK_PENDING.store(false, Ordering::Release);
+            if clean >= REGISTRY_SLOTS_TOTAL
+                && ORPHAN_STATE
+                    .compare_exchange(
+                        rev_epoch,
+                        rev_epoch & !1,
+                        Ordering::AcqRel,
+                        Ordering::Acquire,
+                    )
+                    .is_err()
+            {
+                clean = 0;
+                rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
             }
         } else {
             clean = 0;
+            rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
         }
     }
     DRAINING.store(false, Ordering::Release);
@@ -2156,7 +2194,7 @@ impl CapabilitySpace {
                 // Another transition landed while we quiesced — re-run
                 // on the fresh state next drain.
                 let _ = enqueue_pending_reclaim(handle, PinReason::DomainNotEligible);
-                ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                mark_orphan_work();
                 return false;
             }
             if let Some(domain) = self.dma_domain_object_mut(handle.id) {
@@ -2168,7 +2206,7 @@ impl CapabilitySpace {
             // Still retained — the claimed entry returns to the queue;
             // the flag marks live deferred work for the next drain.
             let _ = enqueue_pending_reclaim(handle, PinReason::DomainNotEligible);
-            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+            mark_orphan_work();
             return false;
         }
         let mut report = DestroyCspaceReport::empty();
@@ -2216,17 +2254,37 @@ impl CapabilitySpace {
         // bounded sweeps until a full clean revolution or the visit cap.
         let mut visits = 0usize;
         let mut clean = 0usize;
-        while visits < REGISTRY_SLOTS_TOTAL && ORPHAN_WORK_PENDING.load(Ordering::Acquire) {
+        let mut rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
+        while visits < REGISTRY_SLOTS_TOTAL && (ORPHAN_STATE.load(Ordering::Acquire) & 1) != 0 {
             let sweep = self.orphan_sweep(ORPHAN_SWEEP_BUDGET);
             visits += sweep.visited;
             freed += sweep.freed;
             if sweep.retained == 0 {
                 clean += sweep.visited;
                 if clean >= REGISTRY_SLOTS_TOTAL {
-                    ORPHAN_WORK_PENDING.store(false, Ordering::Release);
+                    // NEW-3 test seam: a concurrent set lands after the
+                    // revolution's last sweep — the CAS must fail and the
+                    // pending bit must survive.
+                    #[cfg(test)]
+                    if TEST_ORPHAN_MIDREV.swap(false, Ordering::AcqRel) {
+                        mark_orphan_work();
+                    }
+                    if ORPHAN_STATE
+                        .compare_exchange(
+                            rev_epoch,
+                            rev_epoch & !1,
+                            Ordering::AcqRel,
+                            Ordering::Acquire,
+                        )
+                        .is_err()
+                    {
+                        clean = 0;
+                        rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
+                    }
                 }
             } else {
                 clean = 0;
+                rev_epoch = ORPHAN_STATE.load(Ordering::Acquire);
             }
         }
         DRAINING.store(false, Ordering::Release);
@@ -2249,12 +2307,22 @@ impl CapabilitySpace {
     /// inject Phase-B failures (reclaim-pass error, free-helper refusal).
     #[cfg(test)]
     pub(crate) fn test_orphan_work_pending() -> bool {
-        ORPHAN_WORK_PENDING.load(Ordering::Acquire)
+        (ORPHAN_STATE.load(Ordering::Acquire) & 1) != 0
     }
 
     #[cfg(test)]
     pub(crate) fn test_set_orphan_work_pending(v: bool) {
-        ORPHAN_WORK_PENDING.store(v, Ordering::Release);
+        if v {
+            mark_orphan_work();
+        } else {
+            ORPHAN_STATE.fetch_and(!1, Ordering::AcqRel);
+        }
+    }
+
+    /// NEW-3 test seam: arm the mid-revolution set inside the drain loop.
+    #[cfg(test)]
+    pub(crate) fn test_arm_orphan_midrev() {
+        TEST_ORPHAN_MIDREV.store(true, Ordering::Release);
     }
 
     #[cfg(test)]
@@ -3214,7 +3282,7 @@ impl CapabilitySpace {
                             .is_err()
                         {
                             omitted += 1;
-                            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                            mark_orphan_work();
                         }
                     }
                 }
@@ -3246,7 +3314,7 @@ impl CapabilitySpace {
                 }
                 Err(_) => {
                     retained += candidates.len();
-                    ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                    mark_orphan_work();
                 }
             }
         }
@@ -4376,7 +4444,7 @@ impl CapabilitySpace {
                 report.retained += scope.candidates.len();
                 // REV-03: the whole deferred pass is generic orphan work —
                 // the next drain point must retry it.
-                ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                mark_orphan_work();
                 return Ok(report);
             }
         };
@@ -4393,7 +4461,7 @@ impl CapabilitySpace {
             // REV-09: an omitted worklist entry is retained Phase-B work.
             if worklist.push((cap_type, handle)).is_err() {
                 report.retained += 1;
-                ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                mark_orphan_work();
             }
         }
 
@@ -4448,7 +4516,7 @@ impl CapabilitySpace {
                                 .is_err()
                             {
                                 report.retained += 1;
-                                ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                                mark_orphan_work();
                             }
                         } else {
                             // Valid caps in foreign CSpaces are left in place;
@@ -4543,7 +4611,7 @@ impl CapabilitySpace {
                         pin,
                         PinReason::DomainNotEligible | PinReason::SchedulerManaged
                     ) {
-                        ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                        mark_orphan_work();
                     }
                     report.retained += 1;
                     continue;
@@ -4570,7 +4638,7 @@ impl CapabilitySpace {
                         // referenced→unlatch path — no arm-level copy.
                         if !space.free_vcpu(handle, &mut report, 1) {
                             report.retained += 1;
-                            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                            mark_orphan_work();
                         }
                     }
                     CapType::Vm => {
@@ -4580,7 +4648,7 @@ impl CapabilitySpace {
                         // work — counted and flagged, never silent.
                         if !space.free_vm(handle, &mut report) {
                             report.retained += 1;
-                            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                            mark_orphan_work();
                         }
                     }
                     CapType::DmaDomain => {
@@ -4589,7 +4657,7 @@ impl CapabilitySpace {
                         }
                         if !space.free_dma_domain(handle, &mut report) {
                             report.retained += 1;
-                            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                            mark_orphan_work();
                         }
                     }
                     CapType::GuestMemory => {
@@ -4598,7 +4666,7 @@ impl CapabilitySpace {
                         }
                         if !space.free_gmem(handle, &mut report) {
                             report.retained += 1;
-                            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                            mark_orphan_work();
                         }
                     }
                     CapType::CNode => {
@@ -4610,7 +4678,7 @@ impl CapabilitySpace {
                         }
                         if !space.free_residual_object(cap_type, handle, &mut report) {
                             report.retained += 1;
-                            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                            mark_orphan_work();
                         }
                     }
                     CapType::Untyped => {
@@ -4619,7 +4687,7 @@ impl CapabilitySpace {
                         }
                         if !space.free_untyped_object(handle, &mut report) {
                             report.retained += 1;
-                            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                            mark_orphan_work();
                         }
                     }
                     CapType::Endpoint | CapType::Notification => {
@@ -4628,7 +4696,7 @@ impl CapabilitySpace {
                         }
                         if !space.free_residual_object(cap_type, handle, &mut report) {
                             report.retained += 1;
-                            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                            mark_orphan_work();
                         }
                     }
                     CapType::Tcb => {
@@ -4640,7 +4708,7 @@ impl CapabilitySpace {
                         }
                         if !space.free_frame_object(cap_type, handle, &mut report) {
                             report.retained += 1;
-                            ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                            mark_orphan_work();
                         }
                     }
                     _ => {}
@@ -5177,7 +5245,7 @@ impl CapabilitySpace {
                     // REV-03: any other retention is deferred orphan
                     // work — the flag stays visible for the next drain.
                     _ => {
-                        ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                        mark_orphan_work();
                         report.retained += 1;
                     }
                 }
@@ -5188,7 +5256,7 @@ impl CapabilitySpace {
             } else {
                 // REV-03/REV-09: a refused free is live deferred work —
                 // flagged and counted so a clean revolution is honest.
-                ORPHAN_WORK_PENDING.store(true, Ordering::Release);
+                mark_orphan_work();
                 report.retained += 1;
             }
         }
