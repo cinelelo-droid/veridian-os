@@ -319,6 +319,33 @@ impl TcbObject {
 /// Global capability-space/object registry.
 pub static CAP_SPACE: Mutex<CapabilitySpace> = Mutex::new(CapabilitySpace::new());
 
+/// NF-C1-1 (Phase 20.8): which phase of `ipc_deposit_and_commit`
+/// refused, so callers can preserve the pre-existing requeue
+/// semantics per failure class.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DepositCommitError {
+    /// The peer TCB slot is empty/out of range, the generation or state
+    /// no longer matches, the timeout flag is set, or the peer has no
+    /// CSpace root — the peer must NOT be requeued.
+    PeerGone(&'static str),
+    /// The caller's in-hold `plan` refused before any deposit ran — no
+    /// destination slot was touched; the peer is still the live waiter
+    /// the recheck validated.
+    Rejected(&'static str),
+    /// The internally-transactional deposit failed — nothing was
+    /// installed; the peer is still the live waiter we rechecked and
+    /// may be requeued.
+    Deposit(&'static str),
+}
+
+impl DepositCommitError {
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::PeerGone(msg) | Self::Rejected(msg) | Self::Deposit(msg) => msg,
+        }
+    }
+}
+
 pub struct CapabilitySpace {
     cnodes: [RegistrySlot<CNode>; MAX_REGISTRY_CNODES],
     untypeds: [RegistrySlot<UntypedMemory>; MAX_REGISTRY_UNTYPEDS],
@@ -3627,13 +3654,23 @@ impl CapabilitySpace {
             }
             for index in 0..count {
                 let cap = caps[index].as_ref().expect("validated IPC cap");
-                derived_nodes[index] = if cap.cdt_node == CDT_NODE_NONE {
+                let node = if cap.cdt_node == CDT_NODE_NONE {
                     cdt.create_root()
-                        .ok_or("failed to allocate IPC capability CDT root")?
                 } else {
                     cdt.derive(cap.cdt_node)
-                        .ok_or("failed to derive IPC capability CDT node")?
                 };
+                let Some(node) = node else {
+                    // NF-C1-1: the deposit must be all-or-nothing — a
+                    // mid-loop allocation failure revokes every node
+                    // prepared so far before returning.
+                    for prev in derived_nodes.iter().take(index) {
+                        if prev.0 != CDT_NODE_NONE {
+                            cdt.revoke(prev.0);
+                        }
+                    }
+                    return Err("failed to allocate IPC capability CDT node");
+                };
+                derived_nodes[index] = node;
 
                 #[cfg(feature = "r01b-runtime-ipc")]
                 if index == 0 && super::ipc_test::take(super::ipc_test::DURING_CDT_PREPARE) {
@@ -3685,6 +3722,84 @@ impl CapabilitySpace {
             debug_assert!(replaced.is_none());
         }
         Ok((slots, count))
+    }
+
+    /// NF-C1-1 (Phase 20.8): structurally-atomic IPC cap-deposit → commit.
+    ///
+    /// Under the ratified lock order `CAP_SPACE` (held by `&mut self`) →
+    /// `THREADS[peer_idx]`, recheck the peer's generation/state/timeout
+    /// flag, run `plan`, deposit the planned caps, then `commit` — all
+    /// in one combined hold. The timeout/destroy path takes the same
+    /// `THREADS[peer_idx]` lock before mutating peer state, so no state
+    /// change can interpose between the recheck and the commit: the
+    /// window is closed by construction, not by retry or rollback.
+    ///
+    /// `deposit_root` selects the receiving CSpace root: `None` reads
+    /// the peer's own `cspace_root` in-hold (sender → receiver
+    /// delivery); `Some(root)` deposits into an explicit root — used
+    /// when the receiver is the *current* thread, whose root is stable
+    /// and is fetched before taking `CAP_SPACE`.
+    ///
+    /// `plan` runs in-hold after the recheck and before the deposit —
+    /// the place for per-arm pre-deposit validation (queued-message
+    /// reads, saved-frame checks). Any `Err` aborts before a single
+    /// destination slot is written. `commit` runs in-hold after a
+    /// successful deposit and receives the assigned slots. A failure
+    /// can therefore never leave caps installed without the commit,
+    /// nor a commit without its caps.
+    ///
+    /// The closures execute with both `CAP_SPACE` and `THREADS[peer]`
+    /// held — they must not take further locks.
+    pub fn ipc_deposit_and_commit<P, C, R>(
+        &mut self,
+        peer_idx: usize,
+        peer_generation: u64,
+        expected_state: crate::sched::tcb::ThreadState,
+        deposit_root: Option<ObjectHandle>,
+        plan: P,
+        commit: C,
+    ) -> Result<([u64; 3], usize, R), DepositCommitError>
+    where
+        P: FnOnce(
+            &mut crate::sched::tcb::Tcb,
+        ) -> Result<([Option<Capability>; 3], usize), &'static str>,
+        C: FnOnce(&mut crate::sched::tcb::Tcb, [u64; 3], usize) -> R,
+    {
+        let Some(peer_slot) = crate::sched::scheduler::THREADS.get(peer_idx) else {
+            return Err(DepositCommitError::PeerGone("IPC peer index out of range"));
+        };
+        let mut guard = peer_slot.lock();
+        let Some(entry) = guard.as_mut() else {
+            return Err(DepositCommitError::PeerGone("IPC peer TCB slot is empty"));
+        };
+        let tcb = &mut entry.tcb;
+        if tcb.generation != peer_generation
+            || tcb.state != expected_state
+            || tcb.ipc_timed_out
+        {
+            return Err(DepositCommitError::PeerGone(
+                "IPC peer expired or was recycled in the commit window",
+            ));
+        }
+        let (caps, count) = plan(tcb).map_err(DepositCommitError::Rejected)?;
+        let root = match deposit_root {
+            Some(root) => root,
+            None => tcb
+                .cspace_root
+                .as_ref()
+                .map(|cap| cap.object_handle())
+                .ok_or(DepositCommitError::PeerGone(
+                    "IPC peer has no CSpace root",
+                ))?,
+        };
+        let (slots, deposited) = if count == 0 {
+            ([0; 3], 0)
+        } else {
+            self.deposit_ipc_caps_transactional(root, &caps, count)
+                .map_err(DepositCommitError::Deposit)?
+        };
+        let result = commit(tcb, slots, deposited);
+        Ok((slots, deposited, result))
     }
 
     #[cfg(test)]

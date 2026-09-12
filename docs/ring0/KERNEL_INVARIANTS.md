@@ -369,3 +369,22 @@ two-CPU interleavings they close are not forceable in the harness.
 `SYS_ERR_OBJECT_DESTROYED` is new public ABI (approved). The
 `RUST_MIN_STACK=8MiB` host requirement and the external
 `--manifest-path` invocation are documented in the harness header.
+
+## Phase 20.8 — NF-C1-1 disposition (external C1 re-review)
+
+Finding `NF-C1-1` (REVIEW-EXTERNAL-PHASE20-C1-2026-09-12 §4, unclosed
+slice of F-20-8): `try_deposit_received_caps` installed derived caps
+into the receiver's CSpace **before** `commit_pending_ipc` /
+`commit_reply_link`; a peer expiring in the deposit→commit window made
+the commit refuse while the caps stayed — orphaned authority.
+
+| Finding | Disposition | Evidence |
+|---|---|---|
+| NF-C1-1 cap-deposit orphan | CLOSED — structural atomicity: `CapabilitySpace::ipc_deposit_and_commit` runs recheck → `plan` → `deposit_ipc_caps_transactional` → `commit` inside ONE combined hold (ratified `CAP_SPACE → THREADS[peer]`); the timeout path takes the same peer lock, so the window is closed by construction. Deposit hardened to true all-or-nothing (mid-loop CDT alloc failure revokes the prepared prefix). All 8 sites converted (SYS_SEND, SYS_CALL both arms, SYS_RECV, SYS_REPLY_RECV tx-frame + chained + both Received arms); `try_deposit_received_caps` removed | `r20_nf_c1_1` host (6 tests, mutation-verified: recheck-disabled mutant → 2 FAIL); `[C1-1]` TCG -smp 2 (real cap deposit + refused/failed-deposit paths) |
+
+**Honesty note.** The seam models expiry as a peer state the combined
+hold refuses; a timeout interleaving *inside* the hold cannot exist —
+timeout mutates the peer under the same `THREADS[peer]` lock. The
+direct-copy arms keep their saved-frame write inside the hold (it is
+their commit); `copy_to_user_in_vspace` is lock-free, so no order
+violation is introduced.

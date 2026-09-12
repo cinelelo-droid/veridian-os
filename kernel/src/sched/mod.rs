@@ -39,6 +39,7 @@ pub fn self_test() {
     test_delete_switchout_refusal();
     test_ipc_timeout_stale_event();
     test_ipc_commit_window_recheck();
+    test_ipc_deposit_commit_atomicity();
     #[cfg(feature = "r01s-alloc-storm")]
     test_slot_reservation_storm();
     #[cfg(feature = "pi-inheritance")]
@@ -384,6 +385,184 @@ fn test_ipc_commit_window_recheck() {
     assert!(scheduler::delete_thread(slot).is_ok(), "probe cleanup");
     crate::serial_println!(
         "[F208] commit-window recheck: PASS expired-refused + timeout-cleared"
+    );
+}
+
+/// NF-C1-1 (Phase 20.8): the cap-deposit → IPC-commit window is closed by
+/// construction — recheck, deposit, and commit run inside ONE combined
+/// hold (CAP_SPACE → THREADS[peer]). An expired peer is refused before a
+/// single destination slot is written; a failed deposit never runs the
+/// commit; the happy path installs caps + pending_ipc atomically.
+fn test_ipc_deposit_commit_atomicity() {
+    use crate::cap::capability::{CapRights, CapType, Capability};
+    use crate::cap::space::DepositCommitError;
+
+    let me = scheduler::current_thread_idx().expect("self-test runs on a thread");
+    // The sched self-test thread has no CSpace of its own — mint a real
+    // minimal root cspace so the deposit has a live target.
+    let own_root = crate::cap::space::create_minimal_root_cspace()
+        .expect("minimal root cspace for NF-C1-1 self-test");
+    let own_root_handle = own_root.object_handle();
+
+    let occupied_slots = |space: &crate::cap::space::CapabilitySpace| -> usize {
+        space
+            .cnode(own_root_handle.id)
+            .map(|cn| (0..cn.num_slots()).filter(|s| !cn.is_empty(*s)).count())
+            .unwrap_or(0)
+    };
+
+    let slot = scheduler::alloc_slot().expect("alloc_slot in NF-C1-1 self-test");
+    {
+        let mut entry = scheduler::THREADS[slot].lock();
+        *entry = Some(scheduler::ThreadEntry {
+            tcb: Tcb::new("nf_c1_1_probe"),
+            switch_ctx: crate::arch::Context::zero(),
+            sched_ctx: sc::SchedContext::default(),
+        });
+    }
+    let probe_gen = scheduler::THREADS[slot]
+        .lock()
+        .as_ref()
+        .unwrap()
+        .tcb
+        .generation;
+    // The probe deposits into its own CSpace root — wire it at the
+    // self-test thread's live root so the deposit has a real target.
+    {
+        let mut entry = scheduler::THREADS[slot].lock();
+        let tcb = &mut entry.as_mut().unwrap().tcb;
+        tcb.cspace_root = Some(own_root);
+        tcb.state = ThreadState::BlockedOnReceive;
+    }
+
+    // A real, GRANT-bearing cap naming the live root CNode.
+    let src = Capability::for_object(
+        CapType::CNode,
+        CapRights::READ | CapRights::GRANT,
+        own_root_handle,
+    );
+
+    // Case 1 — happy path: deposit + pending_ipc commit in one hold.
+    let mut committed = false;
+    let before = occupied_slots(&crate::cap::space::CAP_SPACE.lock());
+    let res = crate::cap::space::CAP_SPACE.lock().ipc_deposit_and_commit(
+        slot,
+        probe_gen,
+        ThreadState::BlockedOnReceive,
+        None,
+        |_| Ok(([Some(src.clone()), None, None], 1)),
+        |tcb, cap_slots, cap_count| {
+            committed = true;
+            tcb.reply_thread = Some(me);
+            tcb.set_pending_ipc(tcb::PendingIpc {
+                sender_idx: me,
+                message: crate::ipc::message::MessageRegisters::empty(),
+                cap_slots,
+                cap_count,
+            });
+        },
+    );
+    let (slots, count, ()) = res.expect("live peer deposit+commit");
+    assert_eq!(count, 1, "one cap must be deposited");
+    assert!(committed, "commit must run in the same hold");
+    {
+        let entry = scheduler::THREADS[slot].lock();
+        let tcb = &entry.as_ref().unwrap().tcb;
+        assert!(tcb.pending_ipc.is_some(), "pending_ipc installed");
+        assert_eq!(tcb.reply_thread, Some(me), "reply link installed");
+    }
+    assert_eq!(
+        occupied_slots(&crate::cap::space::CAP_SPACE.lock()),
+        before + 1,
+        "exactly one derived cap installed"
+    );
+
+    // Case 2 — expired peer: refused before any slot is written; the
+    // commit closure never runs.
+    {
+        let mut entry = scheduler::THREADS[slot].lock();
+        let tcb = &mut entry.as_mut().unwrap().tcb;
+        tcb.state = ThreadState::Ready;
+        tcb.ipc_timed_out = true;
+    }
+    let mut commit_ran = false;
+    let res = crate::cap::space::CAP_SPACE.lock().ipc_deposit_and_commit(
+        slot,
+        probe_gen,
+        ThreadState::BlockedOnReceive,
+        None,
+        |_| Ok(([Some(src.clone()), None, None], 1)),
+        |tcb, cap_slots, cap_count| {
+            commit_ran = true;
+            tcb.set_pending_ipc(tcb::PendingIpc {
+                sender_idx: me,
+                message: crate::ipc::message::MessageRegisters::empty(),
+                cap_slots,
+                cap_count,
+            });
+        },
+    );
+    assert!(
+        matches!(res, Err(DepositCommitError::PeerGone(_))),
+        "expired peer must refuse the transaction"
+    );
+    assert!(!commit_ran, "commit must not run after refusal");
+    assert_eq!(
+        occupied_slots(&crate::cap::space::CAP_SPACE.lock()),
+        before + 1,
+        "refused transaction installs no additional cap"
+    );
+
+    // Case 3 — deposit failure (non-GRANT source) inside the hold:
+    // nothing is installed and the commit never runs.
+    scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state =
+        ThreadState::BlockedOnReceive;
+    scheduler::THREADS[slot]
+        .lock()
+        .as_mut()
+        .unwrap()
+        .tcb
+        .ipc_timed_out = false;
+    let bad_src = Capability::for_object(CapType::CNode, CapRights::READ, own_root_handle);
+    let res = crate::cap::space::CAP_SPACE.lock().ipc_deposit_and_commit(
+        slot,
+        probe_gen,
+        ThreadState::BlockedOnReceive,
+        None,
+        |_| Ok(([Some(bad_src.clone()), None, None], 1)),
+        |tcb, cap_slots, cap_count| {
+            commit_ran = true;
+            tcb.set_pending_ipc(tcb::PendingIpc {
+                sender_idx: me,
+                message: crate::ipc::message::MessageRegisters::empty(),
+                cap_slots,
+                cap_count,
+            });
+        },
+    );
+    assert!(
+        matches!(res, Err(DepositCommitError::Deposit(_))),
+        "non-GRANT cap must fail the deposit"
+    );
+    assert!(!commit_ran, "commit must not run after a failed deposit");
+    assert_eq!(
+        occupied_slots(&crate::cap::space::CAP_SPACE.lock()),
+        before + 1,
+        "failed deposit installs nothing"
+    );
+
+    // Cleanup: revoke the deposited slot so the runner's CSpace is
+    // unchanged, clear the pending the happy path left, then delete.
+    let _ = crate::cap::space::CAP_SPACE
+        .lock()
+        .revoke_cap_in_slot(own_root_handle.id, slots[0]);
+    scheduler::with_tcb_mut(slot, |t| {
+        t.pending_ipc = None;
+        t.reply_thread = None;
+    });
+    assert!(scheduler::delete_thread(slot).is_ok(), "probe cleanup");
+    crate::serial_println!(
+        "[C1-1] deposit+commit atomicity: PASS happy + expired-refused + deposit-fail"
     );
 }
 

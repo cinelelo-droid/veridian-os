@@ -431,29 +431,4 @@ pub(super) fn resolve_send_caps(
         .resolve_ipc_send_caps(root, &cptr_buf[..num_caps])
 }
 
-/// Deposit transferred caps into receiver's CSpace, returning the slot CPtrs.
-pub(super) fn try_deposit_received_caps(
-    _sender_idx: usize,
-    receiver_idx: usize,
-    message: &MessageRegisters,
-) -> Result<([u64; 3], usize), &'static str> {
-    let extra_caps = message.info.extra_caps;
-    if extra_caps == 0 {
-        return Ok(([0; 3], 0));
-    }
 
-    // Get receiver's CSpace root as an exact handle — REV-01: the deposit
-    // revalidates (id, generation) inside the CAP_SPACE hold, so a
-    // recycled root CNode never receives transferred caps.
-    let receiver_root = match scheduler::with_tcb_mut(receiver_idx, |tcb| {
-        tcb.cspace_root.as_ref().map(|cap| cap.object_handle())
-    })
-    .and_then(|v| v)
-    {
-        Some(id) => id,
-        None => return Err("receiver has no CSpace root"),
-    };
-
-    let mut space = crate::cap::space::CAP_SPACE.lock();
-    space.deposit_ipc_caps_transactional(receiver_root, &message.cap_transfer, extra_caps)
-}

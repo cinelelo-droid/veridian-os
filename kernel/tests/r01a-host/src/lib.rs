@@ -755,6 +755,21 @@ pub mod r02bi3af_calib;
 
 pub mod sched {
     pub mod tcb {
+        /// NF-C1-1 mirror: production `sched::tcb::Tcb` is the full TCB;
+        /// in the host model the per-slot tcb is `TestTcb`. The alias
+        /// lets shared code (e.g. `CapabilitySpace::ipc_deposit_and_commit`)
+        /// name one type across both builds.
+        pub use super::scheduler::TestTcb as Tcb;
+
+        /// Mirror of `sched::tcb::PendingIpc` — the payload a commit
+        /// installs on a blocked receiver.
+        pub struct PendingIpc {
+            pub sender_idx: usize,
+            pub message: crate::ipc::message::MessageRegisters,
+            pub cap_slots: [u64; 3],
+            pub cap_count: usize,
+        }
+
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub enum ThreadState {
             Inactive,
@@ -790,6 +805,11 @@ pub mod sched {
             /// F-20-6 mirror field: set when the drain woken this thread
             /// because its endpoint/notification was destroyed.
             pub ipc_object_destroyed: bool,
+            /// NF-C1-1 mirror fields: the IPC commit-window state the
+            /// combined hold rechecks and installs.
+            pub ipc_timed_out: bool,
+            pub pending_ipc: Option<crate::sched::tcb::PendingIpc>,
+            pub reply_thread: Option<usize>,
             /// NEW-2 mirror fields: the auto-provisioned user stack.
             pub provisioned_user_stack: Option<crate::mm::address::PhysAddr>,
             pub provisioned_user_stack_va: u64,
@@ -810,6 +830,9 @@ pub mod sched {
                     generation: 0,
                     notification_bits: 0,
                     ipc_object_destroyed: false,
+                    ipc_timed_out: false,
+                    pending_ipc: None,
+                    reply_thread: None,
                     provisioned_user_stack: None,
                     provisioned_user_stack_va: 0,
                 }
@@ -6198,6 +6221,7 @@ pub mod r20_f20_4;
 pub mod r20_f20_5;
 pub mod r20_f20_6;
 pub mod r20_f20_7;
+pub mod r20_nf_c1_1;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

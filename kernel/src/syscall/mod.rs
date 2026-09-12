@@ -220,20 +220,53 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
 
-                    let (cap_slots, cap_count) =
-                        match try_deposit_received_caps(sender_idx, receiver.idx, &delivered_msg) {
-                            Ok(result) => result,
-                            Err(err) => {
-                                crate::serial_println!(
-                                    "[SYSCALL] SYS_SEND: capability transfer rejected: {}",
-                                    err
-                                );
-                                let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
-                                    |ep| ep.push_recv(receiver.idx),
-                                );
-                                return u64::MAX;
-                            }
-                        };
+                    // NF-C1-1: recheck → deposit → pending_ipc under ONE
+                    // combined hold (CAP_SPACE → THREADS[receiver]) — the
+                    // timeout path takes the same peer lock, so a receiver
+                    // that expires in the window can no longer leave caps
+                    // installed without the commit.
+                    match crate::cap::space::CAP_SPACE
+                        .lock()
+                        .ipc_deposit_and_commit(
+                            receiver.idx,
+                            receiver.generation,
+                            ThreadState::BlockedOnReceive,
+                            None,
+                            |_| {
+                                Ok((
+                                    delivered_msg.cap_transfer.clone(),
+                                    delivered_msg.info.extra_caps,
+                                ))
+                            },
+                            |tcb, cap_slots, cap_count| {
+                                tcb.set_pending_ipc(PendingIpc {
+                                    sender_idx,
+                                    message: delivered_msg.clone(),
+                                    cap_slots,
+                                    cap_count,
+                                });
+                            },
+                        ) {
+                        Ok(..) => {}
+                        Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_SEND: receiver {} expired in the commit window: {}",
+                                receiver.idx,
+                                err
+                            );
+                            return u64::MAX;
+                        }
+                        Err(err) => {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_SEND: capability transfer rejected: {}",
+                                err.message()
+                            );
+                            let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                |ep| ep.push_recv(receiver.idx),
+                            );
+                            return u64::MAX;
+                        }
+                    }
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "TRANSFER_COMMIT",
@@ -243,33 +276,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     );
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
-                        "PENDING_BEFORE_SET",
+                        "PENDING_AFTER_SET",
                         endpoint_cap,
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
-                    // F-20-8: recheck under the same hold that commits —
-                    // a receiver that expired inside the revalidate→commit
-                    // window must not get a stale pending_ipc its NEXT
-                    // recv would consume.
-                    let stored = scheduler::commit_pending_ipc(
-                        receiver.idx,
-                        receiver.generation,
-                        ThreadState::BlockedOnReceive,
-                        PendingIpc {
-                            sender_idx,
-                            message: delivered_msg,
-                            cap_slots,
-                            cap_count,
-                        },
-                    );
-                    if !stored {
-                        crate::serial_println!(
-                            "[SYSCALL] SYS_SEND: receiver {} expired in the commit window",
-                            receiver.idx
-                        );
-                        return u64::MAX;
-                    }
                     #[cfg(feature = "r01b-runtime-ipc")]
                     r01b3_trace::event(
                         "PENDING_AFTER_SET",
@@ -414,13 +425,66 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
 
-                    let (cap_slots, cap_count) =
-                        match try_deposit_received_caps(sender_idx, receiver_idx, &message) {
-                            Ok(result) => result,
+                    // NF-C1-1: recheck → deposit → reply-link commit under
+                    // ONE combined hold (CAP_SPACE → THREADS[sender]). The
+                    // deposit target is the current thread's CSpace — its
+                    // root is fetched before taking CAP_SPACE.
+                    let receiver_root = match thread_cspace_root_handle(receiver_idx) {
+                        Ok(root) => root,
+                        Err(err) => {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_RECV: capability transfer rejected: {}",
+                                err
+                            );
+                            scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                tcb.pending_send_error = Some(u64::MAX)
+                            });
+                            scheduler::unblock_thread(sender_idx);
+                            return u64::MAX;
+                        }
+                    };
+                    let (cap_slots, cap_count, is_syscall) =
+                        match crate::cap::space::CAP_SPACE
+                            .lock()
+                            .ipc_deposit_and_commit(
+                                sender_idx,
+                                sender.generation,
+                                ThreadState::BlockedOnSend,
+                                Some(receiver_root),
+                                |_| {
+                                    Ok((
+                                        message.cap_transfer.clone(),
+                                        message.info.extra_caps,
+                                    ))
+                                },
+                                |tcb, _slots, _count| {
+                                    let f_addr = tcb.syscall_frame;
+                                    let is_syscall = f_addr != 0
+                                        && unsafe {
+                                            &*(f_addr as *const SyscallFrame)
+                                        }
+                                        .rax
+                                            == SYS_CALL;
+                                    if is_syscall {
+                                        tcb.reply_thread = Some(receiver_idx);
+                                        tcb.state = ThreadState::BlockedOnReceive;
+                                    }
+                                    is_syscall
+                                },
+                            ) {
+                            Ok(ok) => ok,
+                            Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_RECV: sender {} expired in the commit window: {}",
+                                    sender_idx,
+                                    err
+                                );
+                                return u64::MAX;
+                            }
                             Err(err) => {
                                 crate::serial_println!(
                                     "[SYSCALL] SYS_RECV: capability transfer rejected: {}",
-                                    err
+                                    err.message()
                                 );
                                 scheduler::with_tcb_mut(sender_idx, |tcb| {
                                     tcb.pending_send_error = Some(u64::MAX)
@@ -436,36 +500,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 return u64::MAX;
                             }
                         };
-                    let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
-                        let f_addr = tcb.syscall_frame;
-                        if f_addr != 0 {
-                            let f = unsafe { &*(f_addr as *const SyscallFrame) };
-                            f.rax == SYS_CALL
-                        } else {
-                            false
-                        }
-                    })
-                    .unwrap_or(false);
 
                     if is_syscall {
-                        // F-20-8: recheck the popped sender under the same
-                        // hold that installs the reply link — a timeout in
-                        // the revalidate→commit window must not leave a
-                        // dangling chain on a thread that already woke with
-                        // SYS_ERR_IPC_TIMEOUT.
-                        if !scheduler::commit_reply_link(
-                            sender_idx,
-                            sender.generation,
-                            ThreadState::BlockedOnSend,
-                            receiver_idx,
-                            Some(ThreadState::BlockedOnReceive),
-                        ) {
-                            crate::serial_println!(
-                                "[SYSCALL] SYS_RECV: sender {} expired in the commit window",
-                                sender_idx
-                            );
-                            return u64::MAX;
-                        }
                         scheduler::with_tcb_mut(receiver_idx, |tcb| {
                             tcb.reply_thread = Some(sender_idx)
                         });
@@ -2737,51 +2773,62 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return unsafe { core::ptr::read_volatile(&frame.rax) };
                 }
 
-                let rx_frame_addr = scheduler::with_tcb_mut(rx_idx, |tcb| {
-                    tcb.reply_thread = Some(sender_idx);
-                    tcb.syscall_frame
-                })
-                .unwrap_or(0);
+                // NF-C1-1: the reply link is no longer installed early —
+                // it moves inside the combined deposit→commit hold of the
+                // arm that actually delivers.
+                let rx_frame_addr =
+                    scheduler::with_tcb_mut(rx_idx, |tcb| tcb.syscall_frame).unwrap_or(0);
 
                 if rx_frame_addr != 0 {
                     let rx_frame = unsafe { &mut *(rx_frame_addr as *mut SyscallFrame) };
                     if rx_frame.rax == SYS_RECV {
                         // For SYS_RECV, we must deliver via pending_ipc because SYS_RECV resumption path
                         // expects to pull the message from pending_ipc.
-                        let (cap_slots, cap_count) =
-                            match try_deposit_received_caps(sender_idx, rx_idx, &msg) {
-                                Ok(result) => result,
-                                Err(err) => {
-                                    crate::serial_println!(
-                                        "[SYSCALL] SYS_CALL: capability transfer rejected: {}",
-                                        err
-                                    );
-                                    scheduler::with_tcb_mut(rx_idx, |tcb| tcb.reply_thread = None);
-                                    crate::cap::space::with_endpoint_mut(&endpoint_cap,
-                                        |ep| ep.push_recv(rx_idx),
-                                    );
-                                    return u64::MAX;
-                                }
-                            };
-                        // F-20-8: atomic recheck+commit — an expired
-                        // receiver must not get a stale pending_ipc.
-                        if !scheduler::commit_pending_ipc(
-                            rx_idx,
-                            rx_gen,
-                            ThreadState::BlockedOnReceive,
-                            PendingIpc {
-                                sender_idx,
-                                message: msg.clone(),
-                                cap_slots,
-                                cap_count,
-                            },
-                        ) {
-                            crate::serial_println!(
-                                "[SYSCALL] SYS_CALL: receiver {} expired in the commit window",
-                                rx_idx
-                            );
-                            scheduler::with_tcb_mut(rx_idx, |tcb| tcb.reply_thread = None);
-                            return u64::MAX;
+                        // NF-C1-1: recheck → deposit → reply link +
+                        // pending_ipc under ONE combined hold
+                        // (CAP_SPACE → THREADS[rx]).
+                        match crate::cap::space::CAP_SPACE
+                            .lock()
+                            .ipc_deposit_and_commit(
+                                rx_idx,
+                                rx_gen,
+                                ThreadState::BlockedOnReceive,
+                                None,
+                                |_| {
+                                    Ok((
+                                        msg.cap_transfer.clone(),
+                                        msg.info.extra_caps,
+                                    ))
+                                },
+                                |tcb, cap_slots, cap_count| {
+                                    tcb.reply_thread = Some(sender_idx);
+                                    tcb.set_pending_ipc(PendingIpc {
+                                        sender_idx,
+                                        message: msg.clone(),
+                                        cap_slots,
+                                        cap_count,
+                                    });
+                                },
+                            ) {
+                            Ok(..) => {}
+                            Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_CALL: receiver {} expired in the commit window: {}",
+                                    rx_idx,
+                                    err
+                                );
+                                return u64::MAX;
+                            }
+                            Err(err) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_CALL: capability transfer rejected: {}",
+                                    err.message()
+                                );
+                                crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                    |ep| ep.push_recv(rx_idx),
+                                );
+                                return u64::MAX;
+                            }
                         }
                         scheduler::unblock_thread(rx_idx);
                         // PLAN-PHASE10 10.1 (review-by-boot): the arch fastpath
@@ -2799,95 +2846,97 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // Fastpath direct copy for SYS_REPLY_RECV
                         let sender_tid =
                             scheduler::with_tcb_mut(sender_idx, |tcb| tcb.tid).unwrap_or(0);
-                        let (cap_slots, cap_count) =
-                            match try_deposit_received_caps(sender_idx, rx_idx, &msg) {
-                                Ok(result) => result,
-                                Err(err) => {
-                                    crate::serial_println!(
-                                        "[SYSCALL] SYS_CALL: capability transfer rejected: {}",
-                                        err
-                                    );
-                                    scheduler::with_tcb_mut(rx_idx, |tcb| tcb.reply_thread = None);
-                                    let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
-                                        |ep| ep.push_recv(rx_idx),
-                                    );
-                                    return u64::MAX;
-                                }
-                            };
-
-                        // T5: all peer SyscallFrame writes and the user copy must run
-                        // while we hold the peer's THREADS lock.
-                        let frame_result = scheduler::with_tcb_mut(rx_idx, |tcb| {
-                            if tcb.generation != rx_gen {
-                                return None;
-                            }
-                            if tcb.syscall_frame != rx_frame_addr || tcb.syscall_frame == 0 {
-                                tcb.reply_thread = None;
-                                return Some(false);
-                            }
-                            let rx_frame =
-                                unsafe { &mut *(tcb.syscall_frame as *mut SyscallFrame) };
-                            if rx_frame.rax != SYS_REPLY_RECV {
-                                tcb.reply_thread = None;
-                                return Some(false);
-                            }
-                            let rx_vspace = tcb.vspace_root;
-                            let rx_out_ptr = rx_frame.r14;
-                            let mut copyout_failed = false;
-                            if rx_out_ptr != 0 {
-                                if rx_vspace != PhysAddr::ZERO {
-                                    if let Err(err) = write_recv_output_to_vspace(
-                                        rx_vspace,
-                                        rx_out_ptr,
-                                        sender_tid,
-                                        &msg,
-                                        &cap_slots,
-                                        cap_count,
-                                    ) {
-                                        copyout_failed = true;
-                                        crate::serial_println!(
-                                            "[SYSCALL] SYS_CALL copy_to_user failed: {}",
-                                            err
+                        // NF-C1-1 + T5: the peer-frame write IS this arm's
+                        // commit — recheck, deposit, reply link, frame
+                        // writes and the user copy all run inside ONE
+                        // combined hold (CAP_SPACE → THREADS[rx]).
+                        match crate::cap::space::CAP_SPACE
+                            .lock()
+                            .ipc_deposit_and_commit(
+                                rx_idx,
+                                rx_gen,
+                                ThreadState::BlockedOnReceive,
+                                None,
+                                |tcb| {
+                                    if tcb.syscall_frame != rx_frame_addr
+                                        || tcb.syscall_frame == 0
+                                    {
+                                        return Err(
+                                            "receiver frame moved before IPC commit"
                                         );
                                     }
-                                } else {
-                                    copyout_failed = true;
-                                    crate::serial_println!(
-                                        "[SYSCALL] SYS_CALL copy_to_user failed: receiver has no VSpace"
-                                    );
-                                }
-                            }
+                                    let f = unsafe {
+                                        &*(tcb.syscall_frame as *const SyscallFrame)
+                                    };
+                                    if f.rax != SYS_REPLY_RECV {
+                                        return Err(
+                                            "receiver frame is not a reply-recv wait"
+                                        );
+                                    }
+                                    Ok((
+                                        msg.cap_transfer.clone(),
+                                        msg.info.extra_caps,
+                                    ))
+                                },
+                                |tcb, cap_slots, cap_count| {
+                                    tcb.reply_thread = Some(sender_idx);
+                                    let rx_frame = unsafe {
+                                        &mut *(tcb.syscall_frame as *mut SyscallFrame)
+                                    };
+                                    let rx_vspace = tcb.vspace_root;
+                                    let rx_out_ptr = rx_frame.r14;
+                                    let mut copyout_failed = false;
+                                    if rx_out_ptr != 0 {
+                                        if rx_vspace != PhysAddr::ZERO {
+                                            if let Err(err) = write_recv_output_to_vspace(
+                                                rx_vspace,
+                                                rx_out_ptr,
+                                                sender_tid,
+                                                &msg,
+                                                &cap_slots,
+                                                cap_count,
+                                            ) {
+                                                copyout_failed = true;
+                                                crate::serial_println!(
+                                                    "[SYSCALL] SYS_CALL copy_to_user failed: {}",
+                                                    err
+                                                );
+                                            }
+                                        } else {
+                                            copyout_failed = true;
+                                            crate::serial_println!(
+                                                "[SYSCALL] SYS_CALL copy_to_user failed: receiver has no VSpace"
+                                            );
+                                        }
+                                    }
 
-                            if copyout_failed {
-                                // C3 (PLAN-PHASE9 9.1): message lost, deposited
-                                // caps REMAIN (no rollback of a committed
-                                // transfer) — the woken thread gets the typed
-                                // error, never a success shape over an
-                                // unwritten buffer.
-                                rx_frame.rax = SYS_ERR_IPC_COPYOUT;
-                            } else {
-                                rx_frame.rdx = frame.rdx;
-                                rx_frame.rsi = sender_tid;
-                                rx_frame.rdi = endpoint_cap.badge;
-                                rx_frame.rax = frame.rsi;
+                                    if copyout_failed {
+                                        // C3 (PLAN-PHASE9 9.1): message lost, deposited
+                                        // caps REMAIN (no rollback of a committed
+                                        // transfer) — the woken thread gets the typed
+                                        // error, never a success shape over an
+                                        // unwritten buffer.
+                                        rx_frame.rax = SYS_ERR_IPC_COPYOUT;
+                                    } else {
+                                        rx_frame.rdx = frame.rdx;
+                                        rx_frame.rsi = sender_tid;
+                                        rx_frame.rdi = endpoint_cap.badge;
+                                        rx_frame.rax = frame.rsi;
 
-                                rx_frame.r8 = frame.r8;
-                                rx_frame.r9 = cap_count as u64;
-                                rx_frame.r10 = frame.r10;
-                                if cap_count > 0 {
-                                    rx_frame.r12 = cap_slots[0];
-                                } else {
-                                    rx_frame.r12 = 0;
-                                }
-                                rx_frame.r13 = frame.r13;
-                                rx_frame.r14 = frame.r14;
-                            }
-
-                            Some(true)
-                        });
-
-                        match frame_result {
-                            Some(Some(true)) => {
+                                        rx_frame.r8 = frame.r8;
+                                        rx_frame.r9 = cap_count as u64;
+                                        rx_frame.r10 = frame.r10;
+                                        if cap_count > 0 {
+                                            rx_frame.r12 = cap_slots[0];
+                                        } else {
+                                            rx_frame.r12 = 0;
+                                        }
+                                        rx_frame.r13 = frame.r13;
+                                        rx_frame.r14 = frame.r14;
+                                    }
+                                },
+                            ) {
+                            Ok(..) => {
                                 scheduler::unblock_thread(rx_idx);
                                 // PLAN-PHASE10 10.1 (review-by-boot): pair the
                                 // caller-side reply link (fastpath parity).
@@ -2900,9 +2949,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; }
                                 unsafe { core::ptr::read_volatile(&frame.rax) }
                             }
-                            Some(Some(false)) => {
+                            Err(crate::cap::space::DepositCommitError::Rejected(err)) => {
                                 crate::serial_println!(
-                                    "[SYSCALL] SYS_CALL: receiver frame stale before write, requeueing"
+                                    "[SYSCALL] SYS_CALL: receiver frame stale before write, requeueing: {}",
+                                    err
                                 );
                                 if crate::cap::space::with_endpoint_mut(&endpoint_cap,
                                     |ep| ep.push_recv(rx_idx),
@@ -2932,10 +2982,21 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; }
                                 unsafe { core::ptr::read_volatile(&frame.rax) }
                             }
-                            _ => {
+                            Err(crate::cap::space::DepositCommitError::Deposit(err)) => {
                                 crate::serial_println!(
-                                    "[SYSCALL] SYS_CALL: receiver slot {} reused before frame write",
-                                    rx_idx
+                                    "[SYSCALL] SYS_CALL: capability transfer rejected: {}",
+                                    err
+                                );
+                                let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                    |ep| ep.push_recv(rx_idx),
+                                );
+                                return u64::MAX;
+                            }
+                            Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_CALL: receiver slot {} reused before frame write: {}",
+                                    rx_idx,
+                                    err
                                 );
                                 scheduler::with_tcb_mut(sender_idx, |tcb| {
                                     tcb.ipc_message = msg.clone();
@@ -3170,97 +3231,96 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     let tx_frame_addr =
                         scheduler::with_tcb_mut(tx_idx, |tcb| tcb.syscall_frame).unwrap_or(0);
                     if tx_frame_addr != 0 {
-                        let (cap_slots, cap_count) =
-                            match try_deposit_received_caps(current_idx.unwrap(), tx_idx, &msg) {
-                                Ok(result) => result,
-                                Err(err) => {
-                                    crate::serial_println!(
-                                        "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
-                                        err
-                                    );
-                                    scheduler::with_tcb_mut(server_idx, |tcb| {
-                                        tcb.reply_thread = Some(tx_idx)
-                                    });
-                                    return u64::MAX;
-                                }
-                            };
-
-                        // T5: the peer SyscallFrame writes and user copy must run while
-                        // we hold the peer's THREADS lock. `try_deposit` is already done;
-                        // re-verify the slot before touching the frame.
-                        let frame_result = scheduler::with_tcb_mut(tx_idx, |tcb| {
-                            if tcb.generation != tx_gen {
-                                return None;
-                            }
-                            if tcb.syscall_frame != tx_frame_addr || tcb.syscall_frame == 0 {
-                                return Some(false);
-                            }
-                            let tx_frame =
-                                unsafe { &mut *(tcb.syscall_frame as *mut SyscallFrame) };
-                            let tx_vspace = tcb.vspace_root;
-                            let mut copyout_failed = false;
-                            if tx_frame.rax != SYS_CALL {
-                                let tx_out_ptr = tx_frame.rsi;
-                                if tx_out_ptr != 0 {
-                                    if tx_vspace != PhysAddr::ZERO {
-                                        if let Err(err) = write_recv_output_to_vspace(
-                                            tx_vspace,
-                                            tx_out_ptr,
-                                            0,
-                                            &msg,
-                                            &cap_slots,
-                                            cap_count,
-                                        ) {
-                                            copyout_failed = true;
-                                            crate::serial_println!(
-                                                "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
-                                                err
-                                            );
-                                        }
-                                    } else {
-                                        copyout_failed = true;
-                                        crate::serial_println!(
-                                            "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: target has no VSpace"
+                        // NF-C1-1 + T5: the peer-frame write IS this arm's
+                        // commit — recheck, deposit, frame writes and the
+                        // user copy run inside ONE combined hold
+                        // (CAP_SPACE → THREADS[tx]).
+                        if let Err(err) = crate::cap::space::CAP_SPACE
+                            .lock()
+                            .ipc_deposit_and_commit(
+                                tx_idx,
+                                tx_gen,
+                                ThreadState::BlockedOnReceive,
+                                None,
+                                |tcb| {
+                                    if tcb.syscall_frame != tx_frame_addr
+                                        || tcb.syscall_frame == 0
+                                    {
+                                        return Err(
+                                            "reply target frame moved before IPC commit"
                                         );
                                     }
-                                }
-                                if copyout_failed {
-                                    // C3 (PLAN-PHASE9 9.1): same contract as the
-                                    // SYS_CALL site — typed error, no success
-                                    // shape over an unwritten buffer; caps stay.
-                                    tx_frame.rax = SYS_ERR_IPC_COPYOUT;
-                                } else {
-                                    tx_frame.r9 = frame.r9;
-                                    tx_frame.r12 = frame.r12;
-                                    tx_frame.rdx = frame.rdx;
-                                    tx_frame.rax = frame.rsi;
-                                    tx_frame.r8 = frame.r8;
-                                    tx_frame.r10 = frame.r10;
-                                    tx_frame.r13 = frame.r13;
-                                    tx_frame.r14 = frame.r14;
-                                }
-                            } else {
-                                tx_frame.r9 = cap_count as u64;
-                                if cap_count > 0 {
-                                    tx_frame.r12 = cap_slots[0];
-                                } else {
-                                    tx_frame.r12 = 0;
-                                }
-                                tx_frame.rdx = frame.rdx;
-                                tx_frame.rax = frame.rsi;
-                                tx_frame.r8 = frame.r8;
-                                tx_frame.r10 = frame.r10;
-                                tx_frame.r13 = frame.r13;
-                                tx_frame.r14 = frame.r14;
-                            }
-
-                            Some(true)
-                        });
-
-                        if !frame_result.flatten().unwrap_or(false) {
+                                    Ok((
+                                        msg.cap_transfer.clone(),
+                                        msg.info.extra_caps,
+                                    ))
+                                },
+                                |tcb, cap_slots, cap_count| {
+                                    let tx_frame = unsafe {
+                                        &mut *(tcb.syscall_frame as *mut SyscallFrame)
+                                    };
+                                    let tx_vspace = tcb.vspace_root;
+                                    let mut copyout_failed = false;
+                                    if tx_frame.rax != SYS_CALL {
+                                        let tx_out_ptr = tx_frame.rsi;
+                                        if tx_out_ptr != 0 {
+                                            if tx_vspace != PhysAddr::ZERO {
+                                                if let Err(err) = write_recv_output_to_vspace(
+                                                    tx_vspace,
+                                                    tx_out_ptr,
+                                                    0,
+                                                    &msg,
+                                                    &cap_slots,
+                                                    cap_count,
+                                                ) {
+                                                    copyout_failed = true;
+                                                    crate::serial_println!(
+                                                        "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: {}",
+                                                        err
+                                                    );
+                                                }
+                                            } else {
+                                                copyout_failed = true;
+                                                crate::serial_println!(
+                                                    "[SYSCALL] SYS_REPLY_RECV copy_to_user failed: target has no VSpace"
+                                                );
+                                            }
+                                        }
+                                        if copyout_failed {
+                                            // C3 (PLAN-PHASE9 9.1): same contract as the
+                                            // SYS_CALL site — typed error, no success
+                                            // shape over an unwritten buffer; caps stay.
+                                            tx_frame.rax = SYS_ERR_IPC_COPYOUT;
+                                        } else {
+                                            tx_frame.r9 = frame.r9;
+                                            tx_frame.r12 = frame.r12;
+                                            tx_frame.rdx = frame.rdx;
+                                            tx_frame.rax = frame.rsi;
+                                            tx_frame.r8 = frame.r8;
+                                            tx_frame.r10 = frame.r10;
+                                            tx_frame.r13 = frame.r13;
+                                            tx_frame.r14 = frame.r14;
+                                        }
+                                    } else {
+                                        tx_frame.r9 = cap_count as u64;
+                                        if cap_count > 0 {
+                                            tx_frame.r12 = cap_slots[0];
+                                        } else {
+                                            tx_frame.r12 = 0;
+                                        }
+                                        tx_frame.rdx = frame.rdx;
+                                        tx_frame.rax = frame.rsi;
+                                        tx_frame.r8 = frame.r8;
+                                        tx_frame.r10 = frame.r10;
+                                        tx_frame.r13 = frame.r13;
+                                        tx_frame.r14 = frame.r14;
+                                    }
+                                },
+                            ) {
                             crate::serial_println!(
-                                "[SYSCALL] SYS_REPLY_RECV: reply target {} reused before frame write",
-                                tx_idx
+                                "[SYSCALL] SYS_REPLY_RECV: reply target {} reused before frame write: {}",
+                                tx_idx,
+                                err.message()
                             );
                             scheduler::with_tcb_mut(server_idx, |tcb| {
                                 tcb.reply_thread = Some(tx_idx)
@@ -3291,59 +3351,80 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         generation: next_gen,
                     }) = next_client
                     {
-                        // T9: read the popped client's queued message under its
-                        // THREADS lock, then deposit and deliver it like any other
-                        // received message.
-                        let next_data = scheduler::with_tcb_mut(next_idx, |tcb| {
-                            if tcb.generation != next_gen {
-                                return None;
+                        // NF-C1-1 + T9: under ONE combined hold
+                        // (CAP_SPACE → THREADS[next]) — recheck the chained
+                        // client, read its queued message, deposit its caps
+                        // into the server's CSpace, and commit the reply-wait
+                        // state. The deposit target is the current thread's
+                        // root, fetched before taking CAP_SPACE.
+                        let server_root = match thread_cspace_root_handle(server_idx) {
+                            Ok(root) => root,
+                            Err(err) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: chained cap deposit rejected: {}",
+                                    err
+                                );
+                                let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                    |ep| ep.push_send(next_idx),
+                                );
+                                scheduler::unblock_thread(tx_idx);
+                                return u64::MAX;
                             }
-                            let is_syscall = if tcb.syscall_frame != 0 {
-                                let f =
-                                    unsafe { &*(tcb.syscall_frame as *const SyscallFrame) };
-                                f.rax == SYS_CALL
-                            } else {
-                                false
-                            };
-                            Some((
-                                tcb.tid,
-                                MessageRegisters {
-                                    info: tcb.ipc_message.info,
-                                    words: tcb.ipc_message.words,
-                                    badge: tcb.ipc_message.badge,
-                                    cap_transfer: [
-                                        tcb.ipc_message.cap_transfer[0].clone(),
-                                        tcb.ipc_message.cap_transfer[1].clone(),
-                                        tcb.ipc_message.cap_transfer[2].clone(),
-                                    ],
-                                },
-                                is_syscall,
-                            ))
-                        })
-                        .flatten();
-
-                        match next_data {
-                            Some((next_tid, msg, is_syscall)) => {
-                                let (cap_slots, cap_count) =
-                                    match try_deposit_received_caps(next_idx, server_idx, &msg) {
-                                        Ok(result) => result,
-                                        Err(err) => {
-                                            crate::serial_println!(
-                                                "[SYSCALL] SYS_REPLY_RECV: chained cap deposit rejected: {}",
-                                                err
-                                            );
-                                            let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
-                                                |ep| ep.push_send(next_idx),
-                                            );
-                                            scheduler::unblock_thread(tx_idx);
-                                            return u64::MAX;
-                                        }
+                        };
+                        let mut next_tid = 0u64;
+                        let mut next_msg = MessageRegisters::empty();
+                        let mut next_is_syscall = false;
+                        match crate::cap::space::CAP_SPACE
+                            .lock()
+                            .ipc_deposit_and_commit(
+                                next_idx,
+                                next_gen,
+                                ThreadState::BlockedOnSend,
+                                Some(server_root),
+                                |tcb| {
+                                    next_tid = tcb.tid;
+                                    next_msg = MessageRegisters {
+                                        info: tcb.ipc_message.info,
+                                        words: tcb.ipc_message.words,
+                                        badge: tcb.ipc_message.badge,
+                                        cap_transfer: [
+                                            tcb.ipc_message.cap_transfer[0].clone(),
+                                            tcb.ipc_message.cap_transfer[1].clone(),
+                                            tcb.ipc_message.cap_transfer[2].clone(),
+                                        ],
                                     };
-
+                                    next_is_syscall = if tcb.syscall_frame != 0 {
+                                        let f = unsafe {
+                                            &*(tcb.syscall_frame as *const SyscallFrame)
+                                        };
+                                        f.rax == SYS_CALL
+                                    } else {
+                                        false
+                                    };
+                                    Ok((
+                                        next_msg.cap_transfer.clone(),
+                                        next_msg.info.extra_caps,
+                                    ))
+                                },
+                                |tcb, _slots, _count| {
+                                    let is_syscall = if tcb.syscall_frame != 0 {
+                                        let f = unsafe {
+                                            &*(tcb.syscall_frame as *const SyscallFrame)
+                                        };
+                                        f.rax == SYS_CALL
+                                    } else {
+                                        false
+                                    };
+                                    if is_syscall {
+                                        tcb.state = ThreadState::BlockedOnReceive;
+                                    }
+                                },
+                            ) {
+                            Ok((cap_slots, cap_count, ())) => {
                                 let rx_out_ptr = frame.r14;
                                 if rx_out_ptr != 0 {
                                     if let Err(err) = write_recv_output(
-                                        rx_out_ptr, next_tid, &msg, &cap_slots, cap_count,
+                                        rx_out_ptr, next_tid, &next_msg, &cap_slots, cap_count,
                                     ) {
                                         crate::serial_println!(
                                             "[SYSCALL] SYS_REPLY_RECV chained copy_to_user failed: {}",
@@ -3352,10 +3433,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     }
                                 }
 
-                                frame.rdx = msg.info.label;
+                                frame.rdx = next_msg.info.label;
                                 frame.rsi = next_tid;
-                                frame.rdi = msg.badge;
-                                frame.r8 = if msg.info.length > 1 { 1 } else { 0 };
+                                frame.rdi = next_msg.badge;
+                                frame.r8 = if next_msg.info.length > 1 { 1 } else { 0 };
                                 frame.r9 = cap_count as u64;
                                 if cap_count > 0 {
                                     frame.r12 = cap_slots[0];
@@ -3363,12 +3444,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     frame.r12 = 0;
                                 }
 
-                                if is_syscall {
+                                if next_is_syscall {
                                     scheduler::with_tcb_mut(server_idx, |tcb| {
                                         tcb.reply_thread = Some(next_idx)
-                                    });
-                                    scheduler::with_tcb_mut(next_idx, |tcb| {
-                                        tcb.state = ThreadState::BlockedOnReceive
                                     });
                                     // C2-D3 (feature `pi-inheritance`): the
                                     // chained client now reply-waits on the
@@ -3382,15 +3460,27 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     scheduler::unblock_thread(next_idx);
                                 }
                                 scheduler::unblock_thread(tx_idx);
-                                msg.words[0]
+                                next_msg.words[0]
                             }
-                            None => {
+                            Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
                                 crate::serial_println!(
-                                    "[SYSCALL] SYS_REPLY_RECV: chained client {} has no frame; dropping chain",
-                                    next_idx
+                                    "[SYSCALL] SYS_REPLY_RECV: chained client {} expired before commit; dropping chain: {}",
+                                    next_idx,
+                                    err
                                 );
                                 scheduler::unblock_thread(tx_idx);
                                 u64::MAX
+                            }
+                            Err(err) => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: chained cap deposit rejected: {}",
+                                    err.message()
+                                );
+                                let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                    |ep| ep.push_send(next_idx),
+                                );
+                                scheduler::unblock_thread(tx_idx);
+                                return u64::MAX;
                             }
                         }
                     } else {
@@ -3415,36 +3505,91 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             sender_idx,
                             message,
                         }) => {
-                            if let Err(err) =
-                                try_deposit_received_caps(sender_idx, server_idx, &message)
-                            {
-                                crate::serial_println!(
-                                    "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
-                                    err
-                                );
-                                let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
-                                    |ep| ep.push_send(sender_idx),
-                                );
-                                return u64::MAX;
-                            }
-                            let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                let f_addr = tcb.syscall_frame;
-                                if f_addr != 0 {
-                                    let f = unsafe { &*(f_addr as *const SyscallFrame) };
-                                    f.rax == SYS_CALL
-                                } else {
-                                    false
+                            // NF-C1-1: recheck → deposit → reply-link commit
+                            // under ONE combined hold
+                            // (CAP_SPACE → THREADS[sender]); the deposit
+                            // target is the current thread's root, fetched
+                            // before CAP_SPACE.
+                            let server_root = match thread_cspace_root_handle(server_idx) {
+                                Ok(root) => root,
+                                Err(err) => {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
+                                        err
+                                    );
+                                    let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                        |ep| ep.push_send(sender_idx),
+                                    );
+                                    return u64::MAX;
                                 }
+                            };
+                            let sender_gen = match scheduler::with_tcb_mut(sender_idx, |tcb| {
+                                (tcb.state == ThreadState::BlockedOnSend)
+                                    .then_some(tcb.generation)
                             })
-                            .unwrap_or(false);
+                            .flatten()
+                            {
+                                Some(g) => g,
+                                None => {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_REPLY_RECV: sender {} expired before commit",
+                                        sender_idx
+                                    );
+                                    return u64::MAX;
+                                }
+                            };
+                            let is_syscall = match crate::cap::space::CAP_SPACE
+                                .lock()
+                                .ipc_deposit_and_commit(
+                                    sender_idx,
+                                    sender_gen,
+                                    ThreadState::BlockedOnSend,
+                                    Some(server_root),
+                                    |_| {
+                                        Ok((
+                                            message.cap_transfer.clone(),
+                                            message.info.extra_caps,
+                                        ))
+                                    },
+                                    |tcb, _slots, _count| {
+                                        let f_addr = tcb.syscall_frame;
+                                        let is_syscall = f_addr != 0
+                                            && unsafe {
+                                                &*(f_addr as *const SyscallFrame)
+                                            }
+                                            .rax
+                                                == SYS_CALL;
+                                        if is_syscall {
+                                            tcb.state = ThreadState::BlockedOnReceive;
+                                            // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
+                                            tcb.reply_thread = Some(server_idx);
+                                        }
+                                        is_syscall
+                                    },
+                                ) {
+                                Ok((_, _, is_syscall)) => is_syscall,
+                                Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_REPLY_RECV: sender {} expired in the commit window: {}",
+                                        sender_idx,
+                                        err
+                                    );
+                                    return u64::MAX;
+                                }
+                                Err(err) => {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
+                                        err.message()
+                                    );
+                                    let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                        |ep| ep.push_send(sender_idx),
+                                    );
+                                    return u64::MAX;
+                                }
+                            };
                             if is_syscall {
                                 scheduler::with_tcb_mut(server_idx, |tcb| {
                                     tcb.reply_thread = Some(sender_idx)
-                                });
-                                scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                    tcb.state = ThreadState::BlockedOnReceive;
-                                    // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
-                                    tcb.reply_thread = Some(server_idx);
                                 });
                                 // C2-D3 (feature `pi-inheritance`): the
                                 // caller now reply-waits on the server —
@@ -3554,38 +3699,88 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         sender_idx,
                         message,
                     }) => {
-                        let (cap_slots, cap_count) =
-                            match try_deposit_received_caps(sender_idx, server_idx, &message) {
-                                Ok(result) => result,
-                                Err(err) => {
-                                    crate::serial_println!(
+                        // NF-C1-1: recheck → deposit → reply-link commit
+                        // under ONE combined hold
+                        // (CAP_SPACE → THREADS[sender]); the deposit target
+                        // is the current thread's root, fetched before
+                        // CAP_SPACE.
+                        let server_root = match thread_cspace_root_handle(server_idx) {
+                            Ok(root) => root,
+                            Err(err) => {
+                                crate::serial_println!(
                                     "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
                                     err
                                 );
+                                let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
+                                    |ep| ep.push_send(sender_idx),
+                                );
+                                return u64::MAX;
+                            }
+                        };
+                        let sender_gen = match scheduler::with_tcb_mut(sender_idx, |tcb| {
+                            (tcb.state == ThreadState::BlockedOnSend).then_some(tcb.generation)
+                        })
+                        .flatten()
+                        {
+                            Some(g) => g,
+                            None => {
+                                crate::serial_println!(
+                                    "[SYSCALL] SYS_REPLY_RECV: sender {} expired before commit",
+                                    sender_idx
+                                );
+                                return u64::MAX;
+                            }
+                        };
+                        let (cap_slots, cap_count, is_syscall) =
+                            match crate::cap::space::CAP_SPACE
+                                .lock()
+                                .ipc_deposit_and_commit(
+                                    sender_idx,
+                                    sender_gen,
+                                    ThreadState::BlockedOnSend,
+                                    Some(server_root),
+                                    |_| {
+                                        Ok((
+                                            message.cap_transfer.clone(),
+                                            message.info.extra_caps,
+                                        ))
+                                    },
+                                    |tcb, _slots, _count| {
+                                        let f_addr = tcb.syscall_frame;
+                                        let is_syscall = f_addr != 0
+                                            && unsafe { &*(f_addr as *const SyscallFrame) }.rax
+                                                == SYS_CALL;
+                                        if is_syscall {
+                                            tcb.state = ThreadState::BlockedOnReceive;
+                                            // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
+                                            tcb.reply_thread = Some(server_idx);
+                                        }
+                                        is_syscall
+                                    },
+                                ) {
+                                Ok(ok) => ok,
+                                Err(crate::cap::space::DepositCommitError::PeerGone(err)) => {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_REPLY_RECV: sender {} expired in the commit window: {}",
+                                        sender_idx,
+                                        err
+                                    );
+                                    return u64::MAX;
+                                }
+                                Err(err) => {
+                                    crate::serial_println!(
+                                        "[SYSCALL] SYS_REPLY_RECV: capability transfer rejected: {}",
+                                        err.message()
+                                    );
                                     let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap,
                                         |ep| ep.push_send(sender_idx),
                                     );
                                     return u64::MAX;
                                 }
                             };
-                        let is_syscall = scheduler::with_tcb_mut(sender_idx, |tcb| {
-                            let f_addr = tcb.syscall_frame;
-                            if f_addr != 0 {
-                                let f = unsafe { &*(f_addr as *const SyscallFrame) };
-                                f.rax == SYS_CALL
-                            } else {
-                                false
-                            }
-                        })
-                        .unwrap_or(false);
                         if is_syscall {
                             scheduler::with_tcb_mut(server_idx, |tcb| {
                                 tcb.reply_thread = Some(sender_idx)
-                            });
-                            scheduler::with_tcb_mut(sender_idx, |tcb| {
-                                tcb.state = ThreadState::BlockedOnReceive;
-                                // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
-                                tcb.reply_thread = Some(server_idx);
                             });
                             // C2-D3 (feature `pi-inheritance`): the caller
                             // now reply-waits on the server — publish the
