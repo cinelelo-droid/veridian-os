@@ -1,0 +1,79 @@
+# PLAN-PHASE21 — R0.10: SMP/Concurrency Hardening
+
+**Base:** `hoplite/parion-f1e092d0` @ `8491ad9` (Phase 20 closed —
+R0.9 CONFORMANT `9c5ef7a`, accepted range `707ba970..1732597d`).
+**Gate:** R0.10 — SMP/concurrency hardening (roadmap row: blocker =
+stress/ack/lifecycle; prohibited = scaling CPU support beyond the
+ratified ≤4-logical-CPU profile).
+**Track:** C (Caps/IPC/SMP invariants). With R0.9 closed, R0.10 is the
+remaining C gate on the R0.12 (ABI freeze) critical path.
+
+## Why this phase, honestly
+
+Phase 19/20 hardened object lifecycle and IPC under adversarial review,
+but always *one lock at a time* or in bounded pairs. The kernel now has
+~30 static `Mutex`es plus per-element arrays (`THREADS[1024]`,
+`CORE_QUEUES[4]`, `BOUND_INTERRUPTS`, `VIRTIO_DEVICES`,
+`VM_AUTHORITIES`, the CDT/CNode pools, `ORPHAN_STATE`, the deferred
+reclaim queues) and five distinct cross-CPU protocols (TLB shootdown
+with ACK, migration mailbox + PULL_TASK IPI, timer events, orphan
+work, drain claims). No consolidated lock order exists — edges are
+documented piecemeal (`CAP_SPACE → THREADS`, `CAP_SPACE →
+PAGE_TABLE_EDIT_LOCK → PMM`, the TLB_COORDINATOR release-before-THREADS
+exception). Cycles hiding in unmapped territory are the highest-risk
+remaining software class.
+
+**Host-gated boundary (declared up front):** real multi-AP contention
+evidence is KVM-gated (I.3B HOLD stands). This phase closes everything
+software- or TCG-provable — contract, static order verification, host
+interleaving tests, TCG `-smp` fixture markers — and classifies the
+remainder VALIDATION-ENVIRONMENT-LIMITATION. It does NOT claim SMP
+maturity and does NOT scale CPU support beyond the frozen ≤4 profile.
+
+## Architect rulings
+
+### R-21-1 — contract before audit
+
+R0.10's exit is "stress/ack/lifecycle" evidence against *defined*
+invariants. Auditing concurrency without a written order just
+re-finds ad-hoc bugs. Step 21.1 writes the contract; step 21.3 audits
+the code against it. The contract doc is normative once ratified —
+future phases must not add lock edges outside it without amendment.
+
+### R-21-2 — evidence classes
+
+Each invariant is discharged by exactly one of: (a) host-model
+interleaving test, (b) TCG `-smp` runtime marker + verify script, (c)
+source-level proof argument recorded in the contract, or (d) explicit
+VALIDATION-ENVIRONMENT-LIMITATION with the missing environment named.
+A row with no evidence class is a gap, not a pass.
+
+### Standing constraints
+
+All Phase-19/20 constraints carry: generation-exact identity,
+fail-closed everywhere, no hardware claims, no `cargo fmt --all`,
+one sidecar per step, ledger rows per commit, one commit per step.
+
+## Step table
+
+| Step | Task | Depends |
+|---|---|---|
+| 21.0 | Architect: this plan + roadmap pointer | — |
+| 21.1 | `docs/ring0/R0_10_CONCURRENCY_CONTRACT.md`: complete static-lock inventory; every lock-pair edge found in source with held-context; the ratified partial order (extending `CAP_SPACE → THREADS`, `CAP_SPACE → PAGE_TABLE_EDIT_LOCK → PMM`, TLB_COORDINATOR release-before-THREADS exception, PI try_lock discipline); forbidden edges; cross-CPU protocol inventory (shootdown, mailbox/IPI, timer, orphan epoch, drain claims) with the state machine each protects; lifecycle state machines (thread, IPC wait, migration, VSpaceRegistration, broker device, reclaim ranks). Per-invariant evidence-class assignment per R-21-2 | 21.0 |
+| 21.2 | Evidence build-out: implement the feasible (a)/(b) rows from the contract — host interleaving tests for declared order violations (e.g. lock-edge monitors under the harness), TCG `-smp 2/4` fixtures where a marker protocol exists or is cheap to add; classify the rest (d) with exact reasons. Includes the known delicate sites: steal-scan/migration interplay, timer drain vs delivery commit, orphan epoch CAS, destroy vs map under EDIT, PI try_lock fallbacks | 21.1 |
+| 21.3 | GLM-5.3 adversarial audit: contract vs source — verify every declared edge exists/closed, hunt for undeclared edges, lock-cycle search, ACK-path completeness, lifecycle holes | 21.2 |
+| 21.4+ | Corrective cycle per findings — one commit per finding group, mutation-sensitive tests, re-review until verdict | 21.3 |
+| 21.x | Closure: R0.10 verdict (CONFORMANT or CONFORMANT-WITH-VALIDATION-LIMITATIONS), docs sync, ledger close, roadmap update | all |
+
+## Carry-over bookkeeping
+
+Unchanged hardware-bound items inherited from Phase 19/20 (not in
+scope, tracked): G-19-1 (reclaim thread — ruled R-20-1, impl deferred
+to `iommu-program`), G-19-2b (EPT/NPT shootdown), A-18-a/c, F-8. New
+items found here become 21.4+ corrective work or named deferrals.
+
+## Ledger
+
+| Step | State | Summary | Sidecar | Verification |
+|---|---|---|---|---|
+| 21.0 | done | this plan + roadmap sync | — | architect |

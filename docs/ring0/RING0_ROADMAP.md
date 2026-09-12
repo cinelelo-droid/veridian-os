@@ -446,3 +446,11 @@ AMD-Vi pattern — host-doable) or R0.10 (SMP/concurrency hardening —
 partially host-gated on I.3B KVM evidence; the lock-order and stress
 portions are not). With R0.9 closed, the C-track remainder for ABI
 freeze (R0.12, needs C+E) is R0.10 plus Track E services work.
+
+**Phase 21 — R0.10 (SMP/concurrency hardening) opened 2026-09-12.**
+Plan in `PLAN-PHASE21.md`: consolidated concurrency contract
+(lock-order graph + cross-CPU protocols + lifecycle state machines),
+evidence build-out under R-21-2 classes, then adversarial audit.
+Host-gated boundary declared up front: real multi-AP contention
+evidence stays KVM-gated under the I.3B HOLD; the phase closes what
+is software/TCG-provable and classifies the rest.
