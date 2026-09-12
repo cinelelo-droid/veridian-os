@@ -15,7 +15,7 @@ mod tests {
     use crate::sched::scheduler::{self, TestTcb, ThreadEntry, THREADS};
     use crate::sched::tcb::ThreadState;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
     fn install_thread(index: usize, state: ThreadState) {
         let mut t = TestTcb::new();

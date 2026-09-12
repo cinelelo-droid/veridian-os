@@ -28,7 +28,7 @@ mod tests {
     use crate::cap::space::CapabilitySpace;
     use crate::vm::{self, GmemBackendState, VmBackendState, VmmBackend, VmmError};
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
     /// Same shape as `lib.rs::tests::fresh_cap_space`: root cnode (id 1,
     /// radix 6, self cap at slot 0), destination cnode (id 2, radix 5)

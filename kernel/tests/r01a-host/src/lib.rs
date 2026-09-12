@@ -2,6 +2,23 @@
 //!
 //! Production modules are imported by path. The small scheduler and spin
 //! facades only provide the dependency boundary needed by IPC/CDT tests.
+//!
+//! # Running (F-20-6g harness hygiene)
+//!
+//! * Invoke from OUTSIDE the repository root — the root
+//!   `.cargo/config.toml` enables `build-std` (correct for the kernel,
+//!   breaks host targets with duplicate `core` lang items). Use
+//!   `cargo test --manifest-path <this crate>/Cargo.toml` from a neutral
+//!   directory.
+//! * `RUST_MIN_STACK=8388608` (8 MiB) is REQUIRED: `CapabilitySpace`
+//!   fixtures are ~1.9 MiB values and the default Windows test-thread
+//!   stack (1 MiB) overflows — `STATUS_STACK_OVERFLOW` is an environment
+//!   fault, not a test failure.
+//! * Parallel execution is supported: all tests that touch shared
+//!   globals (CDT, PMM, BOOT_INFO, THREADS, vmm registry, CAP_SPACE
+//!   drain state) serialize on the single `HARNESS_TEST_LOCK` — the old
+//!   per-module locks did not serialize across modules and caused the
+//!   Phase-20 parallel-run failures.
 
 extern crate self as spin;
 extern crate self as veridian_shared;
@@ -659,12 +676,19 @@ pub mod acpi {
         bytes.iter().fold(0u8, |sum, byte| sum.wrapping_add(*byte)) == 0
     }
 
-    /// Test-only physical map: the installed table lives at TEST_TABLE_PHYS.
+    /// Test-only physical map: installed tables live at unique phys
+    /// bases handed out from `TEST_TABLE_PHYS` upward.
     pub const TEST_TABLE_PHYS: u64 = 0xBEEF_0000;
 
-    // The pool holds a leaked `&'static [u8]` (same leak pattern as the
-    // harness `Once` facade); tests run single-threaded (--test-threads=1).
-    static TABLE_POOL: std::sync::Mutex<Option<&'static [u8]>> = std::sync::Mutex::new(None);
+    // F-20-6g harness hygiene: the pool is a phys→bytes MAP with a
+    // per-`set_table` unique base — the old single-slot pool let
+    // parallel tests overwrite each other's table mid-parse (the
+    // phase3 dmar/ivrs failures under default --test-threads). Leaked
+    // `&'static [u8]` per install, same leak pattern as `Once`.
+    static TABLE_POOL: std::sync::Mutex<std::collections::BTreeMap<u64, &'static [u8]>> =
+        std::sync::Mutex::new(std::collections::BTreeMap::new());
+    static NEXT_TABLE_PHYS: core::sync::atomic::AtomicU64 =
+        core::sync::atomic::AtomicU64::new(TEST_TABLE_PHYS);
 
     pub fn phys_to_virt(phys: u64) -> Result<usize, AcpiError> {
         Ok(phys as usize)
@@ -672,24 +696,30 @@ pub mod acpi {
 
     pub fn phys_slice<'a>(phys: u64, len: usize) -> Result<&'a [u8], AcpiError> {
         let guard = TABLE_POOL.lock().expect("host pool poisoned");
-        let pool: &'static [u8] = *guard.as_ref().ok_or(AcpiError::InvalidSdt)?;
-        if phys != TEST_TABLE_PHYS || len > pool.len() {
+        let pool: &'static [u8] = *guard.get(&phys).ok_or(AcpiError::InvalidSdt)?;
+        if len > pool.len() {
             return Err(AcpiError::InvalidSdt);
         }
         Ok(&pool[..len])
     }
 
-    /// Install a test table into the host pool and return its descriptor.
+    /// Install a test table into the host pool at a unique phys base and
+    /// return its descriptor — parallel tests can no longer collide.
     pub fn set_table(bytes: &[u8], signature: sdt::Signature) -> sdt::SdtDescriptor {
         assert!(
             bytes.len() <= 1024 * 1024,
             "phase3 test table exceeds pool sanity cap"
         );
         let leaked: &'static [u8] = Box::leak(bytes.to_vec().into_boxed_slice());
-        *TABLE_POOL.lock().expect("host pool poisoned") = Some(leaked);
+        let phys =
+            NEXT_TABLE_PHYS.fetch_add(0x10_0000, core::sync::atomic::Ordering::Relaxed);
+        TABLE_POOL
+            .lock()
+            .expect("host pool poisoned")
+            .insert(phys, leaked);
         sdt::SdtDescriptor {
             signature,
-            phys: TEST_TABLE_PHYS,
+            phys,
             length: bytes.len() as u32,
             revision: 1,
         }
@@ -986,6 +1016,15 @@ pub mod user_range;
 #[path = "../../../src/mm/address.rs"]
 pub mod address;
 
+/// F-20-6g harness hygiene: ONE serialization point for every test that
+/// touches shared globals (CDT, PMM, BOOT_INFO, THREADS, the vmm
+/// registry, CAP_SPACE drain state). The previous per-module `TEST_LOCK`
+/// statics were separate mutexes — tests in different modules still
+/// raced on that state, which is what produced the parallel-run
+/// failures. Every module aliases this single lock.
+#[cfg(test)]
+pub(crate) static HARNESS_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[cfg(test)]
 mod tests {
     use super::cap::capability::{CapRights, CapType, Capability, CDT_NODE_NONE};
@@ -999,7 +1038,7 @@ mod tests {
     use super::{placement, tlb_protocol, tlb_targets, user_range};
     use heapless::mpmc::Q8;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     struct MailboxMessage {

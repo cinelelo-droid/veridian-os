@@ -37,7 +37,7 @@ mod tests {
 
     use crate::platform::attributes::DeviceCapabilities;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
     // Covered and uncovered PCI BDFs used by the synthetic topology.
     const BDF_COVERED: Bdf = Bdf {

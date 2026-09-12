@@ -10,7 +10,7 @@ mod tests {
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
     fn fresh_space() -> (Box<CapabilitySpace>, u64, u64) {
         CDT.lock().init(2048);

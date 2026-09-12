@@ -18,7 +18,7 @@ mod tests {
     use crate::mm::vmm;
     use crate::sched::scheduler;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
     fn fresh_space() -> (Box<CapabilitySpace>, u64) {
         unsafe {

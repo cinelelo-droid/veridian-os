@@ -17,7 +17,7 @@ mod tests {
     use crate::mm::vmm::{self, PageTableManager, VSpaceRegistration};
     use crate::sched::scheduler;
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
     fn setup_usable_ram() {
         unsafe {

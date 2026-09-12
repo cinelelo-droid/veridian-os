@@ -109,6 +109,20 @@ impl<const N: usize> DriverFactory<N> for FailingInstantiateFactory {
 
 #[test]
 fn test_bootstrap_devices() {
+    // F-20-6g harness hygiene: `bootstrap_devices` returns the 512-entry
+    // session table by value — a multi-hundred-KB+ stack temporary that
+    // overflows the default 1 MiB Windows test-thread stack. Run the
+    // body on a spawned thread with an explicit budget instead of
+    // requiring RUST_MIN_STACK for the whole harness.
+    std::thread::Builder::new()
+        .stack_size(16 * 1024 * 1024)
+        .spawn(test_bootstrap_devices_body)
+        .expect("spawn test thread")
+        .join()
+        .expect("test thread panicked");
+}
+
+fn test_bootstrap_devices_body() {
     let mut manifest = PlatformManifest::new();
     manifest
         .register_device(PlatformDevice::new(

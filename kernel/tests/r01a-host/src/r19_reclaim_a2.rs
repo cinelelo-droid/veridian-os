@@ -14,7 +14,7 @@ mod tests {
     use crate::mm::pmm::PMM;
     use crate::vm::{self, GmemBackendState, VmBackendState, VmmBackend};
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
     /// Bigger than the registry: one call covers every slot once.
     const FULL_SWEEP: usize = usize::MAX;

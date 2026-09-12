@@ -14,7 +14,7 @@ mod tests {
     use crate::mm::address::PhysAddr;
     use crate::mm::pmm::{PmmError, PMM};
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
     /// R-19-2 §2.1: a SystemManager root exposes MMIO/fallback and
     /// framebuffer untypeds. Destroying the root must not hand those

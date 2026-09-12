@@ -14,7 +14,7 @@ mod tests {
     use crate::cap::space::CapabilitySpace;
     use crate::sched::scheduler::{self, ThreadEntry, TestTcb, THREADS};
 
-    static TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
     fn install_threads() {
         for idx in 0..scheduler::MAX_THREADS {

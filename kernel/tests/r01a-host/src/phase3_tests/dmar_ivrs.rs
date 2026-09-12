@@ -8,7 +8,7 @@
 use crate::acpi::dmar;
 use crate::acpi::ivrs;
 use crate::acpi::sdt::{Signature, SdtDescriptor};
-use crate::acpi::{set_table, AcpiError, TEST_TABLE_PHYS};
+use crate::acpi::{set_table, AcpiError};
 
 /// Build a complete ACPI SDT (36-byte header + body) with a valid checksum.
 /// Standard header layout: 0-3 signature, 4-7 length (u32), 8 revision,
@@ -209,12 +209,12 @@ fn golden_ivrs_unknown_block_is_skipped() {
 #[test]
 fn golden_sdt_read_descriptor_accepts_valid_table() {
     let bytes = golden_dmar();
-    let _ = set_table(&bytes, Signature::DMAR);
-    let desc: SdtDescriptor = crate::acpi::sdt::read_descriptor(TEST_TABLE_PHYS)
+    let installed = set_table(&bytes, Signature::DMAR);
+    let desc: SdtDescriptor = crate::acpi::sdt::read_descriptor(installed.phys)
         .expect("valid table must pass read_descriptor");
     assert_eq!(desc.signature, Signature::DMAR);
     assert_eq!(desc.length as usize, bytes.len());
-    assert_eq!(desc.phys, TEST_TABLE_PHYS);
+    assert_eq!(desc.phys, installed.phys);
 }
 
 // ---------------------------------------------------------------------------
@@ -400,8 +400,8 @@ fn negative_ivrs_device_entry_misaligned() {
 fn negative_sdt_bad_checksum_rejected() {
     let mut bytes = golden_dmar();
     bytes[9] = bytes[9].wrapping_add(1); // corrupt the checksum (header offset 9)
-    let _ = set_table(&bytes, Signature::DMAR);
-    let err = crate::acpi::sdt::read_descriptor(TEST_TABLE_PHYS)
+    let installed = set_table(&bytes, Signature::DMAR);
+    let err = crate::acpi::sdt::read_descriptor(installed.phys)
         .expect_err("bad checksum must be rejected");
     assert_eq!(err, AcpiError::InvalidChecksum);
 }
