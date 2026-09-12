@@ -4965,14 +4965,20 @@ impl CapabilitySpace {
     ///    ACKNOWLEDGED cross-CPU shootdown via
     ///    `flush_vspace_invalidations_batched` — IPI + per-CPU ACK +
     ///    fail-closed timeout; the VSpace half of G-19-2 is implemented,
-    ///    corrected 20.2). A record whose VSpace owner is gone — the page
-    ///    tables were reclaimed by `destroy_vspace` — is stale bookkeeping
-    ///    and is dropped. `NotMapped` likewise means the translation is
-    ///    already absent. A physical mismatch or a failed shootdown
-    ///    RETAINS the frame: it is never freed under a live or unproven
-    ///    translation. The GuestMemory half — EPT/NPT invalidation —
-    ///    remains hardware-gated as G-19-2b (INVEPT/ASID machinery does
-    ///    not exist in software).
+    ///    corrected 20.2). A record whose VSpace owner is DESTROYED —
+    ///    the page tables were reclaimed by `destroy_vspace`, proven by
+    ///    the C2-N1 tombstone — is stale bookkeeping and is dropped. A
+    ///    record whose owner was NEVER REGISTERED is different: the
+    ///    lifecycle is unproven (registry-full at creation, or a path
+    ///    that does not register), the page tables may still be live and
+    ///    still translating this frame — the frame RETAINS (fail-closed
+    ///    deferral) rather than touching the tables or freeing the page.
+    ///    `NotMapped` likewise means the translation is already absent.
+    ///    A physical mismatch or a failed shootdown RETAINS the frame:
+    ///    it is never freed under a live or unproven translation. The
+    ///    GuestMemory half — EPT/NPT invalidation — remains
+    ///    hardware-gated as G-19-2b (INVEPT/ASID machinery does not
+    ///    exist in software).
     ///
     /// b) every GuestMemory mapping whose `frame_ref` names this slot is
     ///    unmapped in its owning gmem. A dead gmem is not scanned — its
@@ -4997,18 +5003,28 @@ impl CapabilitySpace {
             }
         }
         for &m in pending.iter() {
-            let vspace_live = crate::mm::vmm::CREATED_VSPACES
-                .lock()
-                .iter()
-                .flatten()
-                .any(|entry| entry.root == m.vspace_root);
-            if !vspace_live {
-                // Dead owner — the page tables died with it; the record
-                // is stale bookkeeping, dropped without an unmap.
-                if let Some(frame) = self.frame_object_mut(obj_id) {
-                    frame.remove_mapping_exact(m);
+            match crate::mm::vmm::vspace_registration_state(m.vspace_root) {
+                crate::mm::vmm::VSpaceRegistration::Destroyed => {
+                    // Dead owner — the page tables died with it; the
+                    // record is stale bookkeeping, dropped without an
+                    // unmap.
+                    if let Some(frame) = self.frame_object_mut(obj_id) {
+                        frame.remove_mapping_exact(m);
+                    }
+                    continue;
                 }
-                continue;
+                crate::mm::vmm::VSpaceRegistration::NeverRegistered => {
+                    // C2-N1: unproven lifecycle — the tables may be live
+                    // and still translating this frame. Do not walk them
+                    // and do not free the page: retain (fail-closed).
+                    // The deferral resolves only if `destroy_vspace`
+                    // later runs on the root (it tombstones it and
+                    // reclaims the leaves itself); a never-registered
+                    // VSpace that is never destroyed keeps the frame
+                    // retained — a bounded leak, never an unsafe free.
+                    return false;
+                }
+                crate::mm::vmm::VSpaceRegistration::Registered => {}
             }
             let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(m.vspace_root);
             // C2-N2: translate before unmap — a stale record naming a

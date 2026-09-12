@@ -293,10 +293,13 @@ mod tests {
         ))
         .expect("read sched/scheduler.rs");
         let dt = sched_src.find("pub fn delete_thread").expect("delete_thread");
-        let window = &sched_src[dt..(dt + 9000).min(sched_src.len())];
+        // Window covers the whole body incl. the C2-N1 tri-state dispatch.
+        let window = &sched_src[dt..(dt + 12000).min(sched_src.len())];
+        // C2-N1: the dead-vspace check is now the tri-state classifier —
+        // `vspace_registration_state` (Destroyed vs NeverRegistered).
         let dead_check = window
-            .find("vspace_is_registered")
-            .expect("dead-vspace check");
+            .find("vspace_registration_state")
+            .expect("C2-N1 tri-state registration check");
         let stack_free = window
             .find("PMM.lock().free(stack_phys")
             .expect("stack free");

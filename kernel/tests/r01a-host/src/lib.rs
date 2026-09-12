@@ -261,6 +261,69 @@ pub mod mm {
         pub static CREATED_VSPACES: Mutex<[Option<VSpaceRecord>; 128]> =
             Mutex::new([const { None }; 128]);
 
+        /// C2-N1 mirror of the kernel tri-state: `Registered` = live
+        /// record; `Destroyed` = `destroy_vspace` ran (record released +
+        /// tombstoned — tables reclaimed); `NeverRegistered` = neither —
+        /// lifecycle unproven, teardown defers.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum VSpaceRegistration {
+            Registered,
+            Destroyed,
+            NeverRegistered,
+        }
+
+        /// C2-N1 mirror of the bounded tombstone ring (same capacity and
+        /// overwrite-oldest eviction as production).
+        pub const DESTROYED_VSPACE_TOMBSTONES: usize = 64;
+
+        pub struct DestroyedVSpaceRing {
+            pub roots: [PhysAddr; DESTROYED_VSPACE_TOMBSTONES],
+            pub cursor: usize,
+        }
+
+        pub static DESTROYED_VSPACES: Mutex<DestroyedVSpaceRing> =
+            Mutex::new(DestroyedVSpaceRing {
+                roots: [PhysAddr::ZERO; DESTROYED_VSPACE_TOMBSTONES],
+                cursor: 0,
+            });
+
+        /// Same semantics as `crate::mm::vmm::vspace_registration_state`.
+        pub fn vspace_registration_state(root: PhysAddr) -> VSpaceRegistration {
+            {
+                let registry = CREATED_VSPACES.lock();
+                if registry.iter().flatten().any(|entry| entry.root == root) {
+                    return VSpaceRegistration::Registered;
+                }
+            }
+            let ring = DESTROYED_VSPACES.lock();
+            if ring.roots.iter().any(|r| *r == root) {
+                VSpaceRegistration::Destroyed
+            } else {
+                VSpaceRegistration::NeverRegistered
+            }
+        }
+
+        /// Same semantics as `crate::mm::vmm::note_vspace_destroyed`.
+        pub fn note_vspace_destroyed(root: PhysAddr) {
+            let mut ring = DESTROYED_VSPACES.lock();
+            if ring.roots.iter().any(|r| *r == root) {
+                return;
+            }
+            let cursor = ring.cursor;
+            ring.roots[cursor] = root;
+            ring.cursor = (cursor + 1) % DESTROYED_VSPACE_TOMBSTONES;
+        }
+
+        /// Same semantics as `crate::mm::vmm::clear_vspace_tombstone`.
+        pub fn clear_vspace_tombstone(root: PhysAddr) {
+            let mut ring = DESTROYED_VSPACES.lock();
+            for slot in ring.roots.iter_mut() {
+                if *slot == root {
+                    *slot = PhysAddr::ZERO;
+                }
+            }
+        }
+
         pub struct PageTableManager {
             pml4_phys: PhysAddr,
         }
@@ -297,11 +360,10 @@ pub mod mm {
         /// NEW-2 mirror: is `root` still a live (registered) VSpace?
         /// Same semantics as `crate::mm::vmm::vspace_is_registered`.
         pub fn vspace_is_registered(root: PhysAddr) -> bool {
-            CREATED_VSPACES
-                .lock()
-                .iter()
-                .flatten()
-                .any(|entry| entry.root == root)
+            matches!(
+                vspace_registration_state(root),
+                VSpaceRegistration::Registered
+            )
         }
 
         /// NEW-2 mirror of the production `destroy_vspace` leaf rule:
@@ -331,13 +393,18 @@ pub mod mm {
                 }
                 let _ = crate::mm::pmm::PMM.lock().free(phys, 0);
             }
-            let mut registry = CREATED_VSPACES.lock();
-            for slot in registry.iter_mut() {
-                if let Some(entry) = slot {
-                    if entry.root == root {
-                        *slot = None;
+            {
+                let mut registry = CREATED_VSPACES.lock();
+                for slot in registry.iter_mut() {
+                    if let Some(entry) = slot {
+                        if entry.root == root {
+                            *slot = None;
+                        }
                     }
                 }
+                // C2-N1: tombstone the root — destroyed, whether or not a
+                // record existed (mirrors production `destroy_vspace`).
+                note_vspace_destroyed(root);
             }
         }
 
@@ -350,15 +417,23 @@ pub mod mm {
                         root,
                         owner_cspace_root,
                     });
+                    // C2-N1: a recycled root must not keep its tombstone.
+                    clear_vspace_tombstone(root);
                     return;
                 }
             }
             panic!("CREATED_VSPACES model full");
         }
 
-        /// Test reset: drop every record and every translation.
+        /// Test reset: drop every record, every tombstone, every
+        /// translation.
         pub fn reset_vspaces() {
             *CREATED_VSPACES.lock() = [const { None }; 128];
+            {
+                let mut ring = DESTROYED_VSPACES.lock();
+                ring.roots = [PhysAddr::ZERO; DESTROYED_VSPACE_TOMBSTONES];
+                ring.cursor = 0;
+            }
             TRANSLATIONS.lock().clear();
         }
     }
@@ -697,11 +772,23 @@ pub mod sched {
             *CURRENT_THREAD_IDX.lock()
         }
 
+        /// C2-N1 observability channel: the registration class
+        /// `delete_thread` classified for each provisioned stack's
+        /// VSpace, appended per call — never-registered and destroyed
+        /// must be observably distinct on the teardown path.
+        pub static DELETE_THREAD_VSPACE_CLASS: Mutex<
+            std::vec::Vec<(u64, crate::mm::vmm::VSpaceRegistration)>,
+        > = Mutex::new(std::vec::Vec::new());
+
         /// §9.4/A3: refuse deletion while the thread is running a vCPU.  On
         /// refusal, undo the transient `dying = true` state.
-        /// NEW-2 mirror: a provisioned stack whose VSpace is already dead
-        /// is skipped — `destroy_vspace` owned every leaf; a live VSpace
-        /// (lone-thread kill) unmaps and frees the stack once.
+        /// NEW-2/C2-N1 mirror: a provisioned stack whose VSpace is
+        /// DESTROYED is skipped — `destroy_vspace` owned every leaf; a
+        /// NEVER-REGISTERED VSpace also skips but for a different reason
+        /// (lifecycle unproven — defer, never walk or free); a live
+        /// VSpace (lone-thread kill) unmaps and frees the stack once.
+        /// The two skip arms are observably distinct via
+        /// `DELETE_THREAD_VSPACE_CLASS`.
         pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
             let stack = {
                 let mut entry = THREADS
@@ -722,9 +809,15 @@ pub mod sched {
                     .map(|phys| (entry.tcb.vspace_root, phys, entry.tcb.provisioned_user_stack_va))
             };
             if let Some((vspace_root, stack_phys, stack_va)) = stack {
-                let vspace_dead = vspace_root != crate::mm::address::PhysAddr::ZERO
-                    && !crate::mm::vmm::vspace_is_registered(vspace_root);
-                if !vspace_dead {
+                let registration = if vspace_root == crate::mm::address::PhysAddr::ZERO {
+                    crate::mm::vmm::VSpaceRegistration::Registered
+                } else {
+                    crate::mm::vmm::vspace_registration_state(vspace_root)
+                };
+                DELETE_THREAD_VSPACE_CLASS
+                    .lock()
+                    .push((vspace_root.as_u64(), registration));
+                if registration == crate::mm::vmm::VSpaceRegistration::Registered {
                     if vspace_root != crate::mm::address::PhysAddr::ZERO && stack_va != 0 {
                         let mut pt =
                             crate::mm::vmm::PageTableManager::new_for_process(vspace_root);
@@ -5946,6 +6039,9 @@ pub mod r19_reclaim_a3;
 // Phase 19.16b / NEW-2: destroy_vspace never frees a cap-owned leaf;
 // delete_thread skips the provisioned stack when its VSpace is dead.
 pub mod r19_vspace_b2;
+
+/// Phase 20.3 / C2-N1: never-registered vs destroyed VSpace tri-state.
+pub mod r20_c2n1;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

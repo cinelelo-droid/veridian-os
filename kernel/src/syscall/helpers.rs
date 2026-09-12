@@ -187,6 +187,9 @@ pub(super) fn register_created_vspace(root: PhysAddr, owner_cspace_root: u64) {
                 owner_cspace_root,
                 affinity: crate::mm::tlb::CpuMask::new(0),
             });
+            // C2-N1: a recycled root must not keep its destruction
+            // tombstone — the fresh live record is authoritative.
+            crate::mm::vmm::clear_vspace_tombstone(root);
             return;
         }
     }

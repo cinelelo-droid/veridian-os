@@ -929,16 +929,99 @@ pub struct VSpaceRecord {
 
 pub static CREATED_VSPACES: Mutex<[Option<VSpaceRecord>; 128]> = Mutex::new([const { None }; 128]);
 
+/// C2-N1: tri-state registration classification for a VSpace root.
+/// `Registered` = a live record exists — the page tables are live.
+/// `Destroyed` = `destroy_vspace` ran on this root — its record was
+/// released AND the root tombstoned, so the page tables were reclaimed
+/// and every leaf (provisioned stacks included) died with them.
+/// `NeverRegistered` = neither a live record nor a destruction
+/// tombstone: the root was never registered (registry-full at creation
+/// or a path that does not register), OR its tombstone was evicted from
+/// the bounded ring. The lifecycle is UNPROVEN — teardown walkers must
+/// not touch its page tables and must not free frames it may still
+/// translate; they defer (fail-closed) until a `destroy_vspace`
+/// tombstones the root.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum VSpaceRegistration {
+    Registered,
+    Destroyed,
+    NeverRegistered,
+}
+
+/// C2-N1: bounded tombstone ring of destroyed VSpace roots. Bounded by
+/// design — teardown bookkeeping must not grow unboundedly. When full,
+/// the OLDEST tombstone is overwritten: that root reclassifies as
+/// `NeverRegistered`, which every consumer treats as unproven-lifecycle
+/// (conservative retain). Eviction can only cost precision, never
+/// safety.
+const DESTROYED_VSPACE_TOMBSTONES: usize = 64;
+
+struct DestroyedVSpaceRing {
+    roots: [PhysAddr; DESTROYED_VSPACE_TOMBSTONES],
+    cursor: usize,
+}
+
+static DESTROYED_VSPACES: Mutex<DestroyedVSpaceRing> = Mutex::new(DestroyedVSpaceRing {
+    roots: [PhysAddr::ZERO; DESTROYED_VSPACE_TOMBSTONES],
+    cursor: 0,
+});
+
+/// C2-N1: classify a VSpace root. `Registered` is checked first so a
+/// recycled root (a fresh record on a still-tombstoned phys page) is
+/// live, not destroyed. Lock order: `CREATED_VSPACES` is released before
+/// the tombstone ring is taken; callers that nest must take
+/// `CREATED_VSPACES` first (registration, destroy).
+pub fn vspace_registration_state(root: PhysAddr) -> VSpaceRegistration {
+    {
+        let registry = CREATED_VSPACES.lock();
+        if registry.iter().flatten().any(|entry| entry.root == root) {
+            return VSpaceRegistration::Registered;
+        }
+    }
+    let ring = DESTROYED_VSPACES.lock();
+    if ring.roots.iter().any(|r| *r == root) {
+        VSpaceRegistration::Destroyed
+    } else {
+        VSpaceRegistration::NeverRegistered
+    }
+}
+
+/// C2-N1: tombstone a destroyed root (deduplicated, ring-overwrite on
+/// overflow). Called by `destroy_vspace` while it already holds
+/// `CREATED_VSPACES` — the established order is CREATED_VSPACES →
+/// DESTROYED_VSPACES.
+pub(crate) fn note_vspace_destroyed(root: PhysAddr) {
+    let mut ring = DESTROYED_VSPACES.lock();
+    if ring.roots.iter().any(|r| *r == root) {
+        return;
+    }
+    let cursor = ring.cursor;
+    ring.roots[cursor] = root;
+    ring.cursor = (cursor + 1) % DESTROYED_VSPACE_TOMBSTONES;
+}
+
+/// C2-N1: a freshly registered root that reused a destroyed phys page
+/// must not keep its tombstone — the live record is authoritative.
+/// Caller holds `CREATED_VSPACES` (order CREATED_VSPACES →
+/// DESTROYED_VSPACES).
+pub(crate) fn clear_vspace_tombstone(root: PhysAddr) {
+    let mut ring = DESTROYED_VSPACES.lock();
+    for slot in ring.roots.iter_mut() {
+        if *slot == root {
+            *slot = PhysAddr::ZERO;
+        }
+    }
+}
+
 /// NEW-2: is `root` still a live (registered) VSpace? `destroy_vspace`
 /// clears the record when it reclaims the tables — a missing record
 /// means every leaf (provisioned stacks included) already died with
 /// them, so later walkers must not touch freed page tables.
 pub fn vspace_is_registered(root: PhysAddr) -> bool {
-    CREATED_VSPACES
-        .lock()
-        .iter()
-        .flatten()
-        .any(|entry| entry.root == root)
+    matches!(
+        vspace_registration_state(root),
+        VSpaceRegistration::Registered
+    )
 }
 
 pub fn update_vspace_affinity(old_pml4: PhysAddr, new_pml4: PhysAddr, cpu: usize) {
@@ -1096,7 +1179,10 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
 
     // Release the registry record (best-effort: unregistered roots — e.g.
     // component VSpaces spawned before this registry gained a component
-    // writer — simply have no record).
+    // writer — simply have no record). C2-N1: the root is tombstoned
+    // whether or not a record existed — after this walk the tables are
+    // reclaimed either way, so later teardown walkers must classify it
+    // Destroyed, not NeverRegistered.
     {
         let mut registry = CREATED_VSPACES.lock();
         for slot in registry.iter_mut() {
@@ -1106,6 +1192,7 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
                 }
             }
         }
+        note_vspace_destroyed(root);
     }
 
     // R0.1D reasoning (review refinement): the active-affinity guard above
