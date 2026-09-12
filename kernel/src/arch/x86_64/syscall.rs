@@ -305,7 +305,9 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         }
 
         let root_cnode = match current_entry.tcb.cspace_root.as_ref() {
-            Some(cap) if cap.cap_type == crate::cap::capability::CapType::CNode => cap.object_ref,
+            Some(cap) if cap.cap_type == crate::cap::capability::CapType::CNode => {
+                cap.object_handle()
+            }
             _ => return 0,
         };
 
@@ -313,7 +315,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             Some(lk) => lk,
             None => return 0,
         };
-        let endpoint_cap = match cap_space.lookup_slot_cap(root_cnode, frame.rdi) {
+        let endpoint_cap = match cap_space.lookup_slot_cap_gated(root_cnode, frame.rdi) {
             Some(cap)
                 if cap.cap_type == crate::cap::capability::CapType::Endpoint
                     && cap.has_right(crate::cap::capability::CapRights::WRITE) =>
@@ -570,7 +572,9 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
 
         // Try to pop next client
         let root_cnode = match current_entry.tcb.cspace_root.as_ref() {
-            Some(cap) if cap.cap_type == crate::cap::capability::CapType::CNode => cap.object_ref,
+            Some(cap) if cap.cap_type == crate::cap::capability::CapType::CNode => {
+                cap.object_handle()
+            }
             _ => {
                 drop(client_lock);
                 current_entry.tcb.reply_thread = Some(reply_idx);
@@ -586,7 +590,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                 return 0;
             }
         };
-        let endpoint_cap = match cap_space.lookup_slot_cap(root_cnode, frame.rdi) {
+        let endpoint_cap = match cap_space.lookup_slot_cap_gated(root_cnode, frame.rdi) {
             Some(cap)
                 if cap.cap_type == crate::cap::capability::CapType::Endpoint
                     && cap.has_right(crate::cap::capability::CapRights::READ) =>

@@ -31,6 +31,17 @@ pub struct ObjectHandle {
     pub generation: u32,
 }
 
+impl ObjectHandle {
+    /// F-20-2: "no owner" stamp for metadata fields that cannot name a
+    /// live registry slot.  `id: 0` is not a valid registry index and
+    /// `generation: 0` (`GEN_NONE`) never matches a live slot, so a
+    /// `slot_matches_handle` check against `NONE` always fails closed.
+    pub const NONE: Self = Self {
+        id: 0,
+        generation: GEN_NONE,
+    };
+}
+
 /// R-19-1 (§1.3): which registry table a `CapType` resolves to. `Frame` and
 /// `IoMem` share the `frames` table — the identity triple is `(table,
 /// index, generation)`, and both tags map to `TableId::Frame`.

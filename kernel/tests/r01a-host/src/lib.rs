@@ -252,7 +252,7 @@ pub mod mm {
         /// reclaim path reads).
         pub struct VSpaceRecord {
             pub root: PhysAddr,
-            pub owner_cspace_root: u64,
+            pub owner_cspace_root: crate::cap::capability::ObjectHandle,
         }
 
         /// VSpace liveness registry — a record means the page tables are
@@ -409,7 +409,10 @@ pub mod mm {
         }
 
         /// Register a live VSpace in the model registry.
-        pub fn register_vspace(root: PhysAddr, owner_cspace_root: u64) {
+        pub fn register_vspace(
+            root: PhysAddr,
+            owner_cspace_root: crate::cap::capability::ObjectHandle,
+        ) {
             let mut registry = CREATED_VSPACES.lock();
             for slot in registry.iter_mut() {
                 if slot.is_none() {
@@ -5960,6 +5963,36 @@ pub mod vm;
 #[path = "../../../src/dma_domain.rs"]
 pub mod dma_domain;
 
+/// F-20-2 test adapter: resolve the live generation-exact `ObjectHandle`
+/// for `id` so fixtures can drive the `ObjectHandle`-gated entry points.
+/// A dead/absent slot yields a never-matching handle, preserving
+/// negative-path semantics.
+#[cfg(test)]
+pub fn live_h(
+    space: &cap::space::CapabilitySpace,
+    ty: cap::capability::CapType,
+    id: u64,
+) -> cap::capability::ObjectHandle {
+    space
+        .test_live_handle(ty, id)
+        .unwrap_or(cap::capability::ObjectHandle {
+            id,
+            generation: u32::MAX,
+        })
+}
+
+/// `live_h` specialized to the CNode table — the CSpace-root handle.
+#[cfg(test)]
+pub fn cnode_h(space: &cap::space::CapabilitySpace, id: u64) -> cap::capability::ObjectHandle {
+    live_h(space, cap::capability::CapType::CNode, id)
+}
+
+/// `live_h` specialized to the Untyped table — the retype-source handle.
+#[cfg(test)]
+pub fn untyped_h(space: &cap::space::CapabilitySpace, id: u64) -> cap::capability::ObjectHandle {
+    live_h(space, cap::capability::CapType::Untyped, id)
+}
+
 // Phase 12 / R0.5 B2: pure VmExit decode-model over the backends' captured
 // exit-record layout (kernel types are not host-reachable — honest form).
 pub mod r05_vmexit_decode;
@@ -6042,6 +6075,11 @@ pub mod r19_vspace_b2;
 
 /// Phase 20.3 / C2-N1: never-registered vs destroyed VSpace tri-state.
 pub mod r20_c2n1;
+
+/// Phase 20.6a / F-20-2: generation-exact root handles gate every
+/// capability-bearing entry point — a recycled slot refuses a stale
+/// handle with zero mutation.
+pub mod r20_f20_2;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

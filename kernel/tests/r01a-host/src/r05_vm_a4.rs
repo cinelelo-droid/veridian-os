@@ -59,7 +59,7 @@ mod tests {
     fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) -> u64 {
         let authority_ref = vm::register_vm_authority().expect("authority registration");
         space
-            .bind_vm_authority_to_cnode_slot(root, 2, auth_slot, authority_ref)
+            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 2, auth_slot, authority_ref)
             .expect("authority mint");
         authority_ref
     }
@@ -71,7 +71,7 @@ mod tests {
         dest_slot: usize,
     ) -> Result<u64, VmmError> {
         space.vm_create(
-            root,
+            crate::cnode_h(&*space, root),
             auth_cptr,
             2,
             dest_slot,
@@ -93,7 +93,7 @@ mod tests {
         let vm_cap = space.test_slot_cap(destination, 5).unwrap();
         let vm_id = vm_cap.object_ref;
 
-        assert_eq!(space.vcpu_create(root, dest_cptr(5), 2, 7), Ok(0));
+        assert_eq!(space.vcpu_create(crate::cnode_h(&*space, root), dest_cptr(5), 2, 7), Ok(0));
         let vcpu_cap = space.test_slot_cap(destination, 7).unwrap();
         let vcpu_id = vcpu_cap.object_ref;
 
@@ -109,7 +109,7 @@ mod tests {
     ) -> (u64, u64, u64, u64, u64) {
         let (vm_id, vcpu_id, vcpu_cptr) = model_vm_with_vcpu(space, root, destination);
         space
-            .vm_derive_gmem(root, dest_cptr(5), 2, 8)
+            .vm_derive_gmem(crate::cnode_h(&*space, root), dest_cptr(5), 2, 8)
             .expect("derive gmem");
         let gmem_id = space.vm_object(vm_id).unwrap().gmem_id;
         (vm_id, vcpu_id, gmem_id, vcpu_cptr, dest_cptr(8))
@@ -228,10 +228,10 @@ mod tests {
         // A quiesced DmaDomain joins the destroy set — the authority cap
         // installed by model_full_vm doubles as the DMA creation source.
         let domain_id = space
-            .dma_domain_create(root, dest_cptr(4), 2, 9)
+            .dma_domain_create(crate::cnode_h(&*space, root), dest_cptr(4), 2, 9)
             .expect("dma domain create");
         space
-            .dma_domain_quiesce(root, dest_cptr(9))
+            .dma_domain_quiesce(crate::cnode_h(&*space, root), dest_cptr(9))
             .expect("quiesce before destroy");
 
         let report = space.destroy_cspace(root).expect("destroy all four types");

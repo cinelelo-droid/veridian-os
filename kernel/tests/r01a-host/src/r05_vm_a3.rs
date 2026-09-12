@@ -52,7 +52,7 @@ mod tests {
     fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) -> u64 {
         let authority_ref = vm::register_vm_authority().expect("authority registration");
         space
-            .bind_vm_authority_to_cnode_slot(root, 2, auth_slot, authority_ref)
+            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 2, auth_slot, authority_ref)
             .expect("authority mint");
         authority_ref
     }
@@ -64,7 +64,7 @@ mod tests {
         dest_slot: usize,
     ) -> Result<u64, VmmError> {
         space.vm_create(
-            root,
+            crate::cnode_h(&*space, root),
             auth_cptr,
             2,
             dest_slot,
@@ -89,7 +89,7 @@ mod tests {
         let vm_cap = space.test_slot_cap(destination, 5).unwrap();
         let vm_id = vm_cap.object_ref;
 
-        assert_eq!(space.vcpu_create(root, dest_cptr(5), 2, 7), Ok(0));
+        assert_eq!(space.vcpu_create(crate::cnode_h(&*space, root), dest_cptr(5), 2, 7), Ok(0));
         let vcpu_cap = space.test_slot_cap(destination, 7).unwrap();
         let vcpu_id = vcpu_cap.object_ref;
 
@@ -112,7 +112,7 @@ mod tests {
 
         let mut guard = prepare_runner_guard(0);
         let ctx = space
-            .vcpu_run_prepare(root, vcpu_cptr, &mut guard)
+            .vcpu_run_prepare(crate::cnode_h(&*space, root), vcpu_cptr, &mut guard)
             .expect("prepare run");
 
         // The runner marker is now set to the vCPU id (the sentinel was
@@ -166,7 +166,7 @@ mod tests {
 
         let mut guard = prepare_runner_guard(0);
         let ctx = space
-            .vcpu_run_prepare(root, vcpu_cptr, &mut guard)
+            .vcpu_run_prepare(crate::cnode_h(&*space, root), vcpu_cptr, &mut guard)
             .expect("prepare run");
 
         // The runner marker is still set for the refused entry span.
@@ -205,7 +205,7 @@ mod tests {
 
         let mut guard = prepare_runner_guard(0);
         let ctx = space
-            .vcpu_run_prepare(root, vcpu_cptr, &mut guard)
+            .vcpu_run_prepare(crate::cnode_h(&*space, root), vcpu_cptr, &mut guard)
             .expect("prepare run");
 
         let result = unsafe { vm::VcpuObject::run(ctx.vcpu, ctx.vm, ctx.gmem, 0, 0) };
@@ -235,7 +235,7 @@ mod tests {
 
         let mut guard = prepare_runner_guard(0);
         let ctx = space
-            .vcpu_run_prepare(root, vcpu_cptr, &mut guard)
+            .vcpu_run_prepare(crate::cnode_h(&*space, root), vcpu_cptr, &mut guard)
             .expect("prepare run");
 
         let _ = unsafe { vm::VcpuObject::run(ctx.vcpu, ctx.vm, ctx.gmem, 3, 0) };
@@ -262,7 +262,7 @@ mod tests {
 
         let mut guard = prepare_runner_guard(0);
         let ctx = space
-            .vcpu_run_prepare(root, vcpu_cptr, &mut guard)
+            .vcpu_run_prepare(crate::cnode_h(&*space, root), vcpu_cptr, &mut guard)
             .expect("prepare run");
 
         let exit = unsafe { vm::VcpuObject::run(ctx.vcpu, ctx.vm, ctx.gmem, 0, 0) }.unwrap();
@@ -281,14 +281,14 @@ mod tests {
         let (mut space, root, destination) = fresh_space();
         let (_vm_id, vcpu_id, vcpu_cptr) = model_vm_with_vcpu(&mut space, root, destination);
 
-        assert_eq!(space.vcpu_pause(root, vcpu_cptr), Ok(()));
+        assert_eq!(space.vcpu_pause(crate::cnode_h(&*space, root), vcpu_cptr), Ok(()));
 
         let vcpu = space.vcpu_object(vcpu_id).unwrap();
         assert!(vcpu.pause_pending);
 
         let mut guard = prepare_runner_guard(0);
         let ctx = space
-            .vcpu_run_prepare(root, vcpu_cptr, &mut guard)
+            .vcpu_run_prepare(crate::cnode_h(&*space, root), vcpu_cptr, &mut guard)
             .expect("prepare run");
 
         let exit = unsafe { vm::VcpuObject::run(ctx.vcpu, ctx.vm, ctx.gmem, 0, 0) }.unwrap();
@@ -314,7 +314,7 @@ mod tests {
             .expect("insert read-only cap");
 
         assert_eq!(
-            space.vcpu_pause(root, dest_cptr(9)),
+            space.vcpu_pause(crate::cnode_h(&*space, root), dest_cptr(9)),
             Err(VmmError::CapSpace("vcpu cap missing WRITE"))
         );
     }
@@ -327,7 +327,7 @@ mod tests {
 
         let mut guard = prepare_runner_guard(0);
         let _ctx = space
-            .vcpu_run_prepare(root, vcpu_cptr, &mut guard)
+            .vcpu_run_prepare(crate::cnode_h(&*space, root), vcpu_cptr, &mut guard)
             .expect("prepare run");
 
         // While `active_vcpu` is still set, deletion must fail closed.

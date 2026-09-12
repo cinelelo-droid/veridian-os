@@ -1,0 +1,99 @@
+PHASE 20.6a — F-20-2: generation-exact root identity at every
+capability-bearing entry point (audit AUDIT-EXTERNAL-PHASE20-2026-09-12)
+=========================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ 1436360 (post-audit tip).
+
+DEFECT (F-20-2, HIGH)
+=====================
+`current_cspace_root()` validated the full Capability but ~20 syscall
+arms reduced it to `object_ref` (bare u64); CAP_SPACE internals then
+resolved the root by index inside the hold. A revoke+recycle between
+validation and use walked/installed into the recycled occupant. Same
+class: `retype_into_slot`'s `source_untyped_id`, the two IPC fastpath
+`lookup_slot_cap` calls (TCB read → CAP_SPACE try_lock window), and the
+bare-u64 ownership stamps (`owner_cspace_root`, `mapper_cspace_root`,
+`VSpaceRecord.owner`).
+
+WHAT CHANGED
+============
+`kernel/src/cap/capability.rs`
+- `ObjectHandle::NONE` (id 0, GEN_NONE) — a never-matching identity.
+
+`kernel/src/cap/space.rs`
+- Every capability-bearing internal entry point now takes
+  `root_cnode: ObjectHandle` and gates on
+  `slot_matches_handle(CapType::CNode, root)` as the first statement
+  inside the hold: `bind_virtio_to_cnode_slot`,
+  `bind_vm_authority_to_cnode_slot`, `vm_create`, `vcpu_create`,
+  `vm_derive_gmem`, `gmem_map`, `gmem_unmap`, `vm_inject_interrupt`,
+  `vm_set_msr_intercept`, `vm_set_io_intercept`, `vcpu_run_prepare`,
+  `vcpu_pause`, `dma_domain_create`, `dma_domain_map`,
+  `dma_domain_unmap`, `dma_domain_quiesce`, `dma_domain_get_fault`,
+  `dma_domain_attach_device`, `dma_domain_detach_device`,
+  `caller_has_tcb_write_cap_for_vspace`.
+- `retype_into_slot` takes `ObjectHandle` for BOTH the root and the
+  source Untyped (each gated); the public wrapper runs `cap_usable` on
+  both caps (edge check included) and passes `object_handle()` +
+  `source_untyped.rights`.
+- `lookup_slot_cap_gated(ObjectHandle, cptr)` — generation-gated cptr
+  walk for callers that read the root before acquiring CAP_SPACE.
+- Ownership stamps are `ObjectHandle`: `FrameObject.owner_cspace_root`,
+  `FrameMapping.mapper_cspace_root`; `frame_owner_cspace_root` returns
+  the handle. `test_live_handle`/`test_free_cnode`/`test_free_untyped`
+  test hooks added under #[cfg(test)].
+
+`kernel/src/arch/x86_64/syscall.rs`
+- Both IPC fastpaths (SYS_CALL, SYS_REPLY_RECV) capture
+  `cap.object_handle()` from the TCB and call `lookup_slot_cap_gated` —
+  the TCB-read → try_lock window can no longer walk a recycled CNode.
+
+`kernel/src/syscall/mod.rs`, `helpers.rs`
+- All arms keep the validated `Capability` and pass
+  `root.object_handle()` into the gated entry points (FRAME_MAP/UNMAP/
+  PROTECT, VSPACE_*, virtio bind, VM_*, DMA_DOMAIN_*, RETYPE).
+- `decode_vspace_root_for_caller` / `caller_can_use_vspace` /
+  `register_created_vspace` take `ObjectHandle`; the vspace-ownership
+  registry compare is full (id,generation) equality.
+- `destroy_cspace` resolves the live handle itself (`live_handle`) —
+  the destroy target needs no caller-supplied identity.
+
+`kernel/src/mm/vmm.rs`
+- `VSpaceRecord.owner_cspace_root: ObjectHandle` (was u64).
+
+`kernel/tests/r01a-host` (mirror + fixtures)
+- `VSpaceRecord` mirror synced; `register_vspace` takes the handle.
+- `crate::cnode_h(&space, id)` / `untyped_h` adapters return the LIVE
+  generation-exact handle (dead slot → never-matching handle, so
+  negative paths still exercise refusal); ~90 call sites migrated —
+  none fabricate identities.
+- NEW `r20_f20_2` (4 tests): recycle bumps the slot generation and ALL
+  gated entry points refuse the stale handle; refused retype leaves
+  watermark + destination slot untouched (zero mutation); a recycled
+  source-Untyped handle is refused; the live handle after recycle
+  still passes.
+
+INVARIANT DISCHARGE
+===================
+CAP-001/002/003 carve-out re-closed: no use-side resolver escapes
+`cap_usable`/`slot_matches_handle` — every path that can walk or
+install under a CSpace root validates the exact generation inside the
+hold that serializes recycling.
+
+VERIFICATION
+============
+- `cargo check -p veridian-kernel` clean on default, `iommu`,
+  `virtio` profiles (warnings only, all pre-existing).
+- Host suite serial (`--test-threads=1`): 1170 passed / 0 failed /
+  19 ignored (+4 new); 19 doctests pass.
+- Source sweep: remaining `root_cnode_id: u64` params are post-gate
+  internal helpers (`resolve_dest_cnode`, `lookup_*`,
+  `move_cap_between_slots`), test-only helpers, or the
+  `destroy_cspace` target — verified by call-site inspection.
+- No `cargo fmt --all`.
+
+EVIDENCE CLASS: source + host-model (r01a-host). The IPC-fastpath
+gated walk is source-verified; no SMP runtime fixture for the
+TCB-read→lock window exists — honest scope noted.

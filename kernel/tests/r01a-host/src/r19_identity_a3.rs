@@ -241,7 +241,7 @@ mod tests {
         // handoff table, install through insert_cap_slot.
         space
             .bind_virtio_to_cnode_slot(
-                root,
+                crate::cnode_h(&*space, root),
                 0,
                 4,
                 handle,

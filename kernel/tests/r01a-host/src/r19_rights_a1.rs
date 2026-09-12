@@ -71,7 +71,7 @@ mod tests {
     fn install_authority(space: &mut CapabilitySpace, root: u64, slot: usize) -> u64 {
         let authority_ref = vm::register_vm_authority().expect("authority registration");
         space
-            .bind_vm_authority_to_cnode_slot(root, 0, slot, authority_ref)
+            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 0, slot, authority_ref)
             .expect("authority mint");
         authority_ref
     }
@@ -101,7 +101,7 @@ mod tests {
         dest_slot: usize,
     ) -> Result<u64, crate::vm::VmmError> {
         space.vm_create(
-            root,
+            crate::cnode_h(&*space, root),
             auth_cptr,
             0,
             dest_slot,
@@ -127,7 +127,7 @@ mod tests {
             .expect("mint WRITE-only authority");
 
         let _domain_id = space
-            .dma_domain_create(root, 2, 0, 3)
+            .dma_domain_create(crate::cnode_h(&*space, root), 2, 0, 3)
             .expect("create DmaDomain");
         let cap = space.test_slot_cap(root, 3).expect("domain cap");
 
@@ -183,7 +183,7 @@ mod tests {
         let vm_cap = space.test_slot_cap(root, 3).expect("vm cap");
         assert!(!vm_cap.has_right(CapRights::GRANT));
 
-        space.vcpu_create(root, 3, 0, 4).expect("vcpu create");
+        space.vcpu_create(crate::cnode_h(&*space, root), 3, 0, 4).expect("vcpu create");
         let vcpu_cap = space.test_slot_cap(root, 4).expect("vcpu cap");
 
         assert_eq!(vcpu_cap.cap_type, CapType::Vcpu);
@@ -219,7 +219,7 @@ mod tests {
             (CapRights::WRITE | CapRights::GRANT | CapRights::REVOKE).bits()
         );
 
-        space.vm_derive_gmem(root, 3, 0, 4).expect("derive gmem");
+        space.vm_derive_gmem(crate::cnode_h(&*space, root), 3, 0, 4).expect("derive gmem");
         let gmem_cap = space.test_slot_cap(root, 4).expect("gmem cap");
 
         assert_eq!(gmem_cap.cap_type, CapType::GuestMemory);
@@ -249,8 +249,8 @@ mod tests {
 
         let ep_cap = space
             .retype_into_slot(
-                root,
-                handle.id,
+                crate::cnode_h(&*space, root),
+                handle,
                 CapRights::WRITE,
                 2,
                 CapType::Endpoint,
@@ -312,8 +312,8 @@ mod tests {
             .expect("WRITE-only untyped cap");
         let ep_cap = space
             .retype_into_slot(
-                root,
-                handle.id,
+                crate::cnode_h(&*space, root),
+                handle,
                 CapRights::WRITE,
                 2,
                 CapType::Endpoint,
@@ -419,8 +419,8 @@ mod tests {
         {
             space
                 .retype_into_slot(
-                    root,
-                    ut_handle.id,
+                    crate::cnode_h(&*space, root),
+                    ut_handle,
                     CapRights::ALL,
                     (10 + i) as u64,
                     *ty,
@@ -439,8 +439,8 @@ mod tests {
         }
         space
             .retype_into_slot(
-                root,
-                io_handle.id,
+                crate::cnode_h(&*space, root),
+                io_handle,
                 CapRights::ALL,
                 20,
                 CapType::IoMem,

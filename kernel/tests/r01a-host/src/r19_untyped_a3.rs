@@ -68,14 +68,14 @@ mod tests {
         let authority_ref = vm::register_vm_authority().expect("authority registration");
         // Bind the authority into `root` itself at slot 3.
         space
-            .bind_vm_authority_to_cnode_slot(root, 0, 3, authority_ref)
+            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 0, 3, authority_ref)
             .expect("authority mint");
     }
 
     fn create_dma_domain(space: &mut CapabilitySpace, root: u64, slot: usize) -> u64 {
         let auth_cptr = 3u64;
         space
-            .dma_domain_create(root, auth_cptr, 0, slot)
+            .dma_domain_create(crate::cnode_h(&*space, root), auth_cptr, 0, slot)
             .expect("create DmaDomain")
     }
 
@@ -107,8 +107,8 @@ mod tests {
     ) -> Capability {
         space
             .retype_into_slot(
-                root,
-                ut_id,
+                crate::cnode_h(&*space, root),
+                crate::untyped_h(&*space, ut_id),
                 CapRights::ALL,
                 dest_slot as u64,
                 CapType::Frame,
@@ -138,10 +138,10 @@ mod tests {
         let domain_cptr = 2u64;
         let frame_cptr = 1u64;
         space
-            .dma_domain_map(foreign, domain_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, foreign), domain_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
             .expect("map frame");
         space
-            .dma_domain_quiesce(foreign, domain_cptr)
+            .dma_domain_quiesce(crate::cnode_h(&*space, foreign), domain_cptr)
             .expect("quiesce domain");
 
         // Destroy root. The frame is still DMA-pinned in the foreign domain,
@@ -179,9 +179,9 @@ mod tests {
         let frame_cptr = 2u64;
 
         space
-            .dma_domain_map(root, domain_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), domain_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
             .expect("map frame");
-        space.dma_domain_quiesce(root, domain_cptr).expect("quiesce");
+        space.dma_domain_quiesce(crate::cnode_h(&*space, root), domain_cptr).expect("quiesce");
 
         let report = space.destroy_cspace(root).expect("destroy root");
         assert_eq!(report.dma_domains_freed, 1);
@@ -243,13 +243,14 @@ mod tests {
         // A live VSpace — independent of the dying CSpace — translating
         // user VA 0x40_0000 → the frame's HPA.
         let vspace_root = PhysAddr::new(0x500_000);
-        vmm::register_vspace(vspace_root, root);
+        vmm::register_vspace(vspace_root, crate::cnode_h(&*space, root));
         vmm::PageTableManager::new_for_process(vspace_root)
             .map_page(VirtAddr::new(0x40_0000), hpa);
+        let root_h = crate::cnode_h(&space, root);
         space
             .frame_object_mut(frame_id)
             .unwrap()
-            .add_mapping(vspace_root, 0x40_0000, 0x1, root);
+            .add_mapping(vspace_root, 0x40_0000, 0x1, root_h);
 
         // Destroy the owning CSpace: the frame dies while the VSpace lives.
         let report = space.destroy_cspace(root).expect("destroy root");
@@ -305,7 +306,7 @@ mod tests {
         install_authority(&mut space, foreign);
         space
             .vm_create(
-                foreign,
+                crate::cnode_h(&*space, foreign),
                 3,
                 0,
                 1,
@@ -317,7 +318,7 @@ mod tests {
         let vm_id = space.test_slot_cap(foreign, 1).unwrap().object_ref;
         let gmem_id = space.vm_object(vm_id).unwrap().gmem_id;
         space
-            .vm_derive_gmem(foreign, 1, 0, 2)
+            .vm_derive_gmem(crate::cnode_h(&*space, foreign), 1, 0, 2)
             .expect("gmem cap in foreign");
         // An independent gmem cap inside `root` so `gmem_map` resolves
         // both cptrs from one space.
@@ -331,7 +332,7 @@ mod tests {
         let frame_id = frame_cap.object_ref;
 
         space
-            .gmem_map(root, 5, 2, 0x40_0000, 0x3)
+            .gmem_map(crate::cnode_h(&*space, root), 5, 2, 0x40_0000, 0x3)
             .expect("gmem map");
         assert!(space
             .gmem_object(gmem_id)

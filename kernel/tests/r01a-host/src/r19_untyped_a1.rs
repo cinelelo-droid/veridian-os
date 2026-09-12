@@ -84,8 +84,8 @@ mod tests {
     ) -> Capability {
         space
             .retype_into_slot(
-                root,
-                ut_id,
+                crate::cnode_h(&*space, root),
+                crate::untyped_h(&*space, ut_id),
                 CapRights::ALL,
                 dest_slot as u64,
                 CapType::Frame,
@@ -103,8 +103,8 @@ mod tests {
     ) -> Capability {
         space
             .retype_into_slot(
-                root,
-                ut_id,
+                crate::cnode_h(&*space, root),
+                crate::untyped_h(&*space, ut_id),
                 CapRights::ALL,
                 dest_slot as u64,
                 CapType::Endpoint,
@@ -348,8 +348,8 @@ mod tests {
         for (i, (ty, bits)) in CASES.iter().enumerate() {
             let cap = space
                 .retype_into_slot(
-                    root,
-                    ram_ut,
+                    crate::cnode_h(&*space, root),
+                    crate::untyped_h(&*space, ram_ut),
                     CapRights::ALL,
                     (10 + i) as u64,
                     *ty,
@@ -371,8 +371,8 @@ mod tests {
         }
         let iomem_cap = space
             .retype_into_slot(
-                root,
-                io_handle.id,
+                crate::cnode_h(&*space, root),
+                io_handle,
                 CapRights::ALL,
                 20,
                 CapType::IoMem,

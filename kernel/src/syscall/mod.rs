@@ -634,8 +634,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
             match crate::cap::space::retype_into_slot(
                 &root,
-                source.object_ref,
-                source.rights,
+                &source,
                 frame.rsi,
                 object_type,
                 frame.r10 as u8,
@@ -717,7 +716,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_FRAME_MAP: {}", err);
                     return u64::MAX;
@@ -776,7 +775,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_FRAME_UNMAP: {}", err);
                     return u64::MAX;
@@ -870,7 +869,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             };
 
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_FRAME_PROTECT: {}", err);
                     return u64::MAX;
@@ -1512,7 +1511,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 }
             } else {
-                match decode_vspace_root_for_caller(frame.r10, caller_root.id) {
+                match decode_vspace_root_for_caller(frame.r10, caller_root) {
                     Ok(vspace) => vspace,
                     Err(err) => {
                         crate::serial_println!("[SYSCALL] SYS_TCB_CONFIGURE: {}", err);
@@ -2228,7 +2227,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // No arguments required — creates a fresh VSpace with kernel mappings.
             // Returns: PML4 physical address (used as vspace_root in tcb_configure).
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_VSPACE_CREATE: {}", err);
                     return u64::MAX;
@@ -2252,7 +2251,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // RDX = user vaddr to map at
             // R10 = map flags (FRAME_MAP_WRITE, FRAME_MAP_EXEC)
             let caller_root = match current_cspace_root() {
-                Ok(root) => root.object_ref,
+                Ok(root) => root.object_handle(),
                 Err(err) => {
                     crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: {}", err);
                     return u64::MAX;
@@ -4141,7 +4140,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let rights = CapRights::READ | CapRights::WRITE | CapRights::GRANT | CapRights::REVOKE;
             let mut space = crate::cap::space::CAP_SPACE.lock();
             let outcome = space.bind_virtio_to_cnode_slot(
-                root.object_ref,
+                root.object_handle(),
                 frame.rdi,
                 dest_slot,
                 frame.r10,
@@ -4168,7 +4167,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // RAX (out) = backend kind (1|2) or MAX. Fail-closed: a
             // probe/provision/authority failure creates nothing.
             let caller_root = match current_cspace_root() {
-                Ok(r) => r.object_ref,
+                Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
             let dest_slot = match usize::try_from(frame.rdx) {
@@ -4222,7 +4221,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // RDI = Vm CPtr (WRITE), RSI = dest CNode CPtr, RDX = dest
             // slot. RAX (out) = vcpu table index or MAX.
             let caller_root = match current_cspace_root() {
-                Ok(r) => r.object_ref,
+                Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
             let dest_slot = match usize::try_from(frame.rdx) {
@@ -4243,7 +4242,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // slot. The GuestMemory cap lands as a CDT child of the Vm
             // cap (§1.4/§9.8 ancestry).
             let caller_root = match current_cspace_root() {
-                Ok(r) => r.object_ref,
+                Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
             let dest_slot = match usize::try_from(frame.rdx) {
@@ -4263,7 +4262,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // RDI = GuestMemory CPtr (WRITE), RSI = Frame CPtr (WRITE),
             // RDX = GPA, R10 = perms. Both capabilities must carry WRITE.
             let caller_root = match current_cspace_root() {
-                Ok(r) => r.object_ref,
+                Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
             let perms = match crate::vm::gmap_perms_from_bits(frame.r10) {
@@ -4285,7 +4284,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         crate::syscall::abi::SYS_GMEM_UNMAP => {
             // RDI = GuestMemory CPtr (WRITE), RSI = GPA.
             let caller_root = match current_cspace_root() {
-                Ok(r) => r.object_ref,
+                Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
             let mut space = crate::cap::space::CAP_SPACE.lock();
@@ -4300,7 +4299,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         crate::syscall::abi::SYS_VM_INJECT_INTERRUPT => {
             // RDI = Vm CPtr (WRITE), RSI = vector.
             let caller_root = match current_cspace_root() {
-                Ok(r) => r.object_ref,
+                Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
             let vector = frame.rsi as u8;
@@ -4316,7 +4315,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         crate::syscall::abi::SYS_VM_SET_MSR_INTERCEPT => {
             // RDI = Vm CPtr (WRITE), RSI = MSR index, RDX = flags.
             let caller_root = match current_cspace_root() {
-                Ok(r) => r.object_ref,
+                Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
             let mut space = crate::cap::space::CAP_SPACE.lock();
@@ -4331,7 +4330,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         crate::syscall::abi::SYS_VM_SET_IO_INTERCEPT => {
             // RDI = Vm CPtr (WRITE), RSI = port, RDX = flags.
             let caller_root = match current_cspace_root() {
-                Ok(r) => r.object_ref,
+                Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
             let mut space = crate::cap::space::CAP_SPACE.lock();
@@ -4348,7 +4347,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // exit, and return it in RDX/R8/R9.  The runner is the current
             // scheduler thread, not a CPtr.
             let caller_root = match current_cspace_root() {
-                Ok(r) => r.object_ref,
+                Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
             let runner = match crate::sched::scheduler::current_thread_idx() {
@@ -4400,7 +4399,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // Requires `WRITE` on the `Vcpu` cap.  Cooperative: if the guest
             // never reaches an interceptable point, pause is deferred.
             let caller_root = match current_cspace_root() {
-                Ok(r) => r.object_ref,
+                Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
             let mut space = crate::cap::space::CAP_SPACE.lock();
@@ -4417,7 +4416,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // Vm cap, WRITE), RSI = destination CNode CPtr, RDX = slot.
             // RAX (out) = 1-based DmaDomain object id / MAX.
             let caller_root = match current_cspace_root() {
-                Ok(r) => r.object_ref,
+                Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
             let dest_slot = match usize::try_from(frame.rdx) {
@@ -4440,7 +4439,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // R0.6 §2.6 (ratified order, F-6): RDI = domain_cptr,
             // RSI = iova, RDX = frame_cptr, R10 = len, R8 = perms.
             let caller_root = match current_cspace_root() {
-                Ok(r) => r.object_ref,
+                Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
             let perms = match u8::try_from(frame.r8) {
@@ -4466,7 +4465,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         crate::syscall::abi::SYS_DMA_UNMAP => {
             // R0.6 §2.5: RDI = domain_cptr, RSI = iova, RDX = len.
             let caller_root = match current_cspace_root() {
-                Ok(r) => r.object_ref,
+                Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
             let mut space = crate::cap::space::CAP_SPACE.lock();
@@ -4481,7 +4480,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         crate::syscall::abi::SYS_DMA_DOMAIN_QUIESCE => {
             // R0.6 §3.2: RDI = domain_cptr.
             let caller_root = match current_cspace_root() {
-                Ok(r) => r.object_ref,
+                Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
             let mut space = crate::cap::space::CAP_SPACE.lock();
@@ -4498,7 +4497,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // RSI = reason, RDX = IOVA, R10 = device_attachment_id and
             // returns 0.  Returns u64::MAX when no fault is recorded.
             let caller_root = match current_cspace_root() {
-                Ok(r) => r.object_ref,
+                Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
             let mut space = crate::cap::space::CAP_SPACE.lock();
@@ -4518,7 +4517,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         }
         crate::syscall::abi::SYS_DMA_ATTACH_DEVICE => {
             let caller_root = match current_cspace_root() {
-                Ok(r) => r.object_ref,
+                Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
             let mut space = crate::cap::space::CAP_SPACE.lock();
@@ -4532,7 +4531,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         }
         crate::syscall::abi::SYS_DMA_DETACH_DEVICE => {
             let caller_root = match current_cspace_root() {
-                Ok(r) => r.object_ref,
+                Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
             };
             let mut space = crate::cap::space::CAP_SPACE.lock();
@@ -5082,8 +5081,7 @@ pub(crate) fn cspace_dispatch_self_test() {
 
     crate::cap::space::retype_into_slot(
         &root,
-        untyped.object_ref,
-        untyped.rights,
+        &untyped,
         SOURCE_CPTR,
         CapType::Endpoint,
         6,
@@ -5092,8 +5090,7 @@ pub(crate) fn cspace_dispatch_self_test() {
     .expect("self-test endpoint retype");
     crate::cap::space::retype_into_slot(
         &root,
-        untyped.object_ref,
-        untyped.rights,
+        &untyped,
         DEST_CNODE_CPTR,
         CapType::CNode,
         4,

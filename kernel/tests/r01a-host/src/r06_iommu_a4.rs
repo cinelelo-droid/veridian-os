@@ -51,7 +51,7 @@ mod tests {
     fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) -> u64 {
         let authority_ref = vm::register_vm_authority().expect("authority registration");
         space
-            .bind_vm_authority_to_cnode_slot(root, 2, auth_slot, authority_ref)
+            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 2, auth_slot, authority_ref)
             .expect("authority mint");
         authority_ref
     }
@@ -62,7 +62,7 @@ mod tests {
         auth_cptr: u64,
         dma_slot: usize,
     ) -> Result<u64, DmaDomainError> {
-        space.dma_domain_create(root, auth_cptr, 2, dma_slot)
+        space.dma_domain_create(crate::cnode_h(&*space, root), auth_cptr, 2, dma_slot)
     }
 
     #[test]
@@ -158,7 +158,7 @@ mod tests {
         space.dma_domain_process_fault(domain_id, 0xbeef, 0xcafe0000, 0x42);
 
         let fault = space
-            .dma_domain_get_fault(root, dma_cptr)
+            .dma_domain_get_fault(crate::cnode_h(&*space, root), dma_cptr)
             .expect("get_fault succeeds")
             .expect("fault recorded");
         assert_eq!(fault.reason, 0xbeef);
@@ -177,7 +177,7 @@ mod tests {
         create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
         let dma_cptr = dest_cptr(5);
 
-        let result = space.dma_domain_get_fault(root, dma_cptr).expect("get_fault ok");
+        let result = space.dma_domain_get_fault(crate::cnode_h(&*space, root), dma_cptr).expect("get_fault ok");
         assert!(result.is_none());
     }
 
@@ -199,7 +199,7 @@ mod tests {
         let dma_cptr = dest_cptr(5);
 
         let err = space
-            .dma_domain_get_fault(root, dma_cptr)
+            .dma_domain_get_fault(crate::cnode_h(&*space, root), dma_cptr)
             .expect_err("get_fault without READ");
         assert_eq!(err, DmaDomainError::NoAuthority);
     }

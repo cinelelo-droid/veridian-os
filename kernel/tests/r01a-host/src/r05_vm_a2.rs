@@ -48,7 +48,7 @@ mod tests {
     fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) -> u64 {
         let authority_ref = vm::register_vm_authority().expect("authority registration");
         space
-            .bind_vm_authority_to_cnode_slot(root, 2, auth_slot, authority_ref)
+            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 2, auth_slot, authority_ref)
             .expect("authority mint");
         authority_ref
     }
@@ -60,7 +60,7 @@ mod tests {
         dest_slot: usize,
     ) -> Result<u64, VmmError> {
         space.vm_create(
-            root,
+            crate::cnode_h(&*space, root),
             auth_cptr,
             2,
             dest_slot,
@@ -93,10 +93,10 @@ mod tests {
         let vm_cap = space.test_slot_cap(destination, 5).unwrap();
         let vm_id = vm_cap.object_ref;
 
-        assert_eq!(space.vcpu_create(root, dest_cptr(5), 2, 7), Ok(0));
+        assert_eq!(space.vcpu_create(crate::cnode_h(&*space, root), dest_cptr(5), 2, 7), Ok(0));
 
         space
-            .vm_derive_gmem(root, dest_cptr(5), 2, 8)
+            .vm_derive_gmem(crate::cnode_h(&*space, root), dest_cptr(5), 2, 8)
             .expect("derive gmem");
 
         let gmem_id = space.vm_object(vm_id).unwrap().gmem_id;
@@ -114,7 +114,7 @@ mod tests {
 
         // One 4 KiB page mapped with READ succeeds and is recorded.
         space
-            .gmem_map(root, gmem_cptr, frame_cptr, 0x1000, crate::syscall::GMAP_PERM_READ as u8)
+            .gmem_map(crate::cnode_h(&*space, root), gmem_cptr, frame_cptr, 0x1000, crate::syscall::GMAP_PERM_READ as u8)
             .expect("gmem map");
         {
             let gmem = space.gmem_object(gmem_id).unwrap();
@@ -124,7 +124,7 @@ mod tests {
 
         // Duplicate GPA is rejected without changing state.
         assert!(matches!(
-            space.gmem_map(root, gmem_cptr, frame_cptr, 0x1000, crate::syscall::GMAP_PERM_READ as u8),
+            space.gmem_map(crate::cnode_h(&*space, root), gmem_cptr, frame_cptr, 0x1000, crate::syscall::GMAP_PERM_READ as u8),
             Err(VmmError::InvalidMapping(_))
         ));
         let gmem = space.gmem_object(gmem_id).unwrap();
@@ -152,7 +152,7 @@ mod tests {
 
         assert!(matches!(
             space.gmem_map(
-                root,
+                crate::cnode_h(&*space, root),
                 gmem_cptr,
                 frame_cptr,
                 0x1000,
@@ -181,7 +181,7 @@ mod tests {
 
         assert!(matches!(
             space.gmem_map(
-                root,
+                crate::cnode_h(&*space, root),
                 gmem_cptr,
                 frame_cptr,
                 0x1000,
@@ -203,19 +203,19 @@ mod tests {
 
         // Misaligned GPA.
         assert!(matches!(
-            space.gmem_map(root, gmem_cptr, frame_cptr, 0x1001, crate::syscall::GMAP_PERM_READ as u8),
+            space.gmem_map(crate::cnode_h(&*space, root), gmem_cptr, frame_cptr, 0x1001, crate::syscall::GMAP_PERM_READ as u8),
             Err(VmmError::InvalidGpa)
         ));
 
         // Reserved permission bits.
         assert!(matches!(
-            space.gmem_map(root, gmem_cptr, frame_cptr, 0x1000, 0xff),
+            space.gmem_map(crate::cnode_h(&*space, root), gmem_cptr, frame_cptr, 0x1000, 0xff),
             Err(VmmError::InvalidArgument(_))
         ));
 
         // No permissions at all.
         assert!(matches!(
-            space.gmem_map(root, gmem_cptr, frame_cptr, 0x1000, 0),
+            space.gmem_map(crate::cnode_h(&*space, root), gmem_cptr, frame_cptr, 0x1000, 0),
             Err(VmmError::InvalidArgument(_))
         ));
 
@@ -224,7 +224,7 @@ mod tests {
         // Here we just verify the permission decode path accepts R|W|X.
         space
             .gmem_map(
-                root,
+                crate::cnode_h(&*space, root),
                 gmem_cptr,
                 frame_cptr,
                 0x1000,
@@ -240,15 +240,15 @@ mod tests {
         let (vm_id, gmem_id, gmem_cptr, frame_cptr) = model_vm_with_gmem(&mut space, root, destination);
 
         space
-            .gmem_map(root, gmem_cptr, frame_cptr, 0x2000, crate::syscall::GMAP_PERM_WRITE as u8)
+            .gmem_map(crate::cnode_h(&*space, root), gmem_cptr, frame_cptr, 0x2000, crate::syscall::GMAP_PERM_WRITE as u8)
             .expect("gmem map for unmap");
 
         assert!(matches!(
-            space.gmem_unmap(root, gmem_cptr, 0x3000),
+            space.gmem_unmap(crate::cnode_h(&*space, root), gmem_cptr, 0x3000),
             Err(VmmError::InvalidMapping(_))
         ));
 
-        space.gmem_unmap(root, gmem_cptr, 0x2000).expect("gmem unmap");
+        space.gmem_unmap(crate::cnode_h(&*space, root), gmem_cptr, 0x2000).expect("gmem unmap");
         let gmem = space.gmem_object(gmem_id).unwrap();
         assert!(gmem.mappings.is_empty());
     }
@@ -266,11 +266,11 @@ mod tests {
         CDT.lock().revoke(vm_cap.cdt_node);
 
         assert!(matches!(
-            space.gmem_map(root, gmem_cptr, frame_cptr, 0x1000, crate::syscall::GMAP_PERM_READ as u8),
+            space.gmem_map(crate::cnode_h(&*space, root), gmem_cptr, frame_cptr, 0x1000, crate::syscall::GMAP_PERM_READ as u8),
             Err(VmmError::GmemNotFound)
         ));
         assert!(matches!(
-            space.gmem_unmap(root, gmem_cptr, 0x1000),
+            space.gmem_unmap(crate::cnode_h(&*space, root), gmem_cptr, 0x1000),
             Err(VmmError::GmemNotFound)
         ));
 
@@ -289,7 +289,7 @@ mod tests {
 
         // Basic delivery succeeds and latches on the Vm + vCPU.
         space
-            .vm_inject_interrupt(root, vm_cptr, 0x20)
+            .vm_inject_interrupt(crate::cnode_h(&*space, root), vm_cptr, 0x20)
             .expect("inject interrupt");
         let vm = space.vm_object(vm_id).unwrap();
         assert_eq!(vm.irq_injection.pending_vector, Some(0x20));
@@ -312,20 +312,20 @@ mod tests {
 
         // No direction flags.
         assert!(matches!(
-            space.vm_set_msr_intercept(root, vm_cptr, 0x1a0, 0),
+            space.vm_set_msr_intercept(crate::cnode_h(&*space, root), vm_cptr, 0x1a0, 0),
             Err(VmmError::InvalidMsr)
         ));
 
         // Reserved flag bits.
         assert!(matches!(
-            space.vm_set_msr_intercept(root, vm_cptr, 0x1a0, 0xf0),
+            space.vm_set_msr_intercept(crate::cnode_h(&*space, root), vm_cptr, 0x1a0, 0xf0),
             Err(VmmError::InvalidMsr)
         ));
 
         // Valid read flag succeeds in ModelOnly.
         space
             .vm_set_msr_intercept(
-                root,
+                crate::cnode_h(&*space, root),
                 vm_cptr,
                 0x1a0,
                 crate::syscall::MSR_INTERCEPT_READ as u8,
@@ -337,7 +337,7 @@ mod tests {
         // Update existing record.
         let rw = (crate::syscall::MSR_INTERCEPT_READ | crate::syscall::MSR_INTERCEPT_WRITE) as u8;
         space
-            .vm_set_msr_intercept(root, vm_cptr, 0x1a0, rw)
+            .vm_set_msr_intercept(crate::cnode_h(&*space, root), vm_cptr, 0x1a0, rw)
             .expect("set msr intercept read+write");
         let vm = space.vm_object(vm_id).unwrap();
         assert_eq!(vm.msr_intercepts, [(0x1a0, rw)]);
@@ -353,7 +353,7 @@ mod tests {
 
         // No direction flags.
         assert!(matches!(
-            space.vm_set_io_intercept(root, vm_cptr, 0x80, 4),
+            space.vm_set_io_intercept(crate::cnode_h(&*space, root), vm_cptr, 0x80, 4),
             Err(VmmError::InvalidPort)
         ));
 
@@ -361,7 +361,7 @@ mod tests {
         let bad_size = (crate::syscall::IO_INTERCEPT_IN as u8)
             | ((3u8) << (crate::syscall::IO_INTERCEPT_SIZE_SHIFT as u8));
         assert!(matches!(
-            space.vm_set_io_intercept(root, vm_cptr, 0x80, bad_size),
+            space.vm_set_io_intercept(crate::cnode_h(&*space, root), vm_cptr, 0x80, bad_size),
             Err(VmmError::InvalidPort)
         ));
 
@@ -369,13 +369,13 @@ mod tests {
         let ok = (crate::syscall::IO_INTERCEPT_IN as u8)
             | ((crate::syscall::IO_INTERCEPT_SIZE_1 as u8)
                 << (crate::syscall::IO_INTERCEPT_SIZE_SHIFT as u8));
-        space.vm_set_io_intercept(root, vm_cptr, 0x80, ok).expect("set io intercept");
+        space.vm_set_io_intercept(crate::cnode_h(&*space, root), vm_cptr, 0x80, ok).expect("set io intercept");
 
         // Updating the same port with width 2 / out.
         let ok2 = (crate::syscall::IO_INTERCEPT_OUT as u8)
             | ((crate::syscall::IO_INTERCEPT_SIZE_2 as u8)
                 << (crate::syscall::IO_INTERCEPT_SIZE_SHIFT as u8));
-        space.vm_set_io_intercept(root, vm_cptr, 0x80, ok2).expect("set io intercept update");
+        space.vm_set_io_intercept(crate::cnode_h(&*space, root), vm_cptr, 0x80, ok2).expect("set io intercept update");
         let vm = space.vm_object(vm_id).unwrap();
         assert_eq!(vm.io_intercepts, [(0x80, ok2)]);
 
@@ -384,7 +384,7 @@ mod tests {
             | ((crate::syscall::IO_INTERCEPT_SIZE_4 as u8)
                 << (crate::syscall::IO_INTERCEPT_SIZE_SHIFT as u8));
         assert!(matches!(
-            space.vm_set_io_intercept(root, vm_cptr, 0xfffe, wrap),
+            space.vm_set_io_intercept(crate::cnode_h(&*space, root), vm_cptr, 0xfffe, wrap),
             Err(VmmError::InvalidPort)
         ));
     }

@@ -175,7 +175,10 @@ pub(super) fn parse_vspace_root(raw: u64) -> Result<PhysAddr, &'static str> {
     Ok(phys)
 }
 
-pub(super) fn register_created_vspace(root: PhysAddr, owner_cspace_root: u64) {
+pub(super) fn register_created_vspace(
+    root: PhysAddr,
+    owner_cspace_root: crate::cap::capability::ObjectHandle,
+) {
     let mut registry = crate::mm::vmm::CREATED_VSPACES.lock();
     if registry.iter().flatten().any(|entry| entry.root == root) {
         return;
@@ -198,7 +201,7 @@ pub(super) fn register_created_vspace(root: PhysAddr, owner_cspace_root: u64) {
 
 pub(super) fn caller_can_use_vspace(
     root: PhysAddr,
-    caller_cspace_root: u64,
+    caller_cspace_root: crate::cap::capability::ObjectHandle,
 ) -> Result<bool, &'static str> {
     let caller_vspace = current_vspace_root()?;
     if root == caller_vspace {
@@ -214,7 +217,7 @@ pub(super) fn caller_can_use_vspace(
 
 pub(super) fn decode_vspace_root_for_caller(
     raw: u64,
-    caller_cspace_root: u64,
+    caller_cspace_root: crate::cap::capability::ObjectHandle,
 ) -> Result<PhysAddr, &'static str> {
     let root = parse_vspace_root(raw)?;
     if caller_can_use_vspace(root, caller_cspace_root)? {

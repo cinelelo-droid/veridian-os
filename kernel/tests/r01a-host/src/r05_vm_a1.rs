@@ -68,7 +68,7 @@ mod tests {
     fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) -> u64 {
         let authority_ref = vm::register_vm_authority().expect("authority registration");
         space
-            .bind_vm_authority_to_cnode_slot(root, 2, auth_slot, authority_ref)
+            .bind_vm_authority_to_cnode_slot(crate::cnode_h(space, root), 2, auth_slot, authority_ref)
             .expect("authority mint");
         authority_ref
     }
@@ -80,7 +80,7 @@ mod tests {
         dest_slot: usize,
     ) -> Result<u64, VmmError> {
         space.vm_create(
-            root,
+            crate::cnode_h(space, root),
             auth_cptr,
             2,
             dest_slot,
@@ -237,10 +237,10 @@ mod tests {
         let (mut space, root, _dest) = fresh_space();
         let authority_ref = vm::register_vm_authority().unwrap();
         space
-            .bind_vm_authority_to_cnode_slot(root, 2, 4, authority_ref)
+            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&space, root), 2, 4, authority_ref)
             .expect("first mint");
         assert_eq!(
-            space.bind_vm_authority_to_cnode_slot(root, 2, 5, authority_ref),
+            space.bind_vm_authority_to_cnode_slot(crate::cnode_h(&space, root), 2, 5, authority_ref),
             Err(VmmError::AuthorityHandedOff)
         );
     }
@@ -258,12 +258,12 @@ mod tests {
             .test_mint_cap(root, dest_cptr(5), 2, 6, CapRights::READ, 0)
             .expect("mint read-only vm cap");
         assert!(matches!(
-            space.vcpu_create(root, dest_cptr(6), 2, 7),
+            space.vcpu_create(crate::cnode_h(&space, root), dest_cptr(6), 2, 7),
             Err(VmmError::CapSpace(_))
         ));
 
         // Success: table index 0, Vcpu cap is a CDT child of the Vm cap.
-        assert_eq!(space.vcpu_create(root, dest_cptr(5), 2, 7), Ok(0));
+        assert_eq!(space.vcpu_create(crate::cnode_h(&space, root), dest_cptr(5), 2, 7), Ok(0));
         let vcpu_cap = space.test_slot_cap(2, 7).expect("vcpu cap");
         assert_eq!(vcpu_cap.cap_type, CapType::Vcpu);
         {
@@ -297,14 +297,14 @@ mod tests {
             .test_mint_cap(root, dest_cptr(5), 2, 6, CapRights::READ | CapRights::WRITE, 0)
             .expect("mint no-grant vm cap");
         assert!(matches!(
-            space.vm_derive_gmem(root, dest_cptr(6), 2, 8),
+            space.vm_derive_gmem(crate::cnode_h(&space, root), dest_cptr(6), 2, 8),
             Err(VmmError::CapSpace(_))
         ));
 
         // Success: the GuestMemory cap names the Vm's gmem object and is a
         // CDT child of the Vm cap (§1.4/§9.8 ancestry).
         space
-            .vm_derive_gmem(root, dest_cptr(5), 2, 8)
+            .vm_derive_gmem(crate::cnode_h(&space, root), dest_cptr(5), 2, 8)
             .expect("derive gmem");
         let gmem_cap = space.test_slot_cap(2, 8).expect("gmem cap");
         assert_eq!(gmem_cap.cap_type, CapType::GuestMemory);
@@ -324,9 +324,9 @@ mod tests {
         let (mut space, root, _dest) = fresh_space();
         install_authority(&mut space, root, 4);
         assert_eq!(model_vm_create(&mut space, root, dest_cptr(4), 5), Ok(2));
-        assert_eq!(space.vcpu_create(root, dest_cptr(5), 2, 7), Ok(0));
+        assert_eq!(space.vcpu_create(crate::cnode_h(&space, root), dest_cptr(5), 2, 7), Ok(0));
         space
-            .vm_derive_gmem(root, dest_cptr(5), 2, 8)
+            .vm_derive_gmem(crate::cnode_h(&space, root), dest_cptr(5), 2, 8)
             .expect("derive gmem");
 
         // §9.8.1 mint-scope = revocation-scope: revoking the authority
@@ -338,11 +338,11 @@ mod tests {
         CDT.lock().revoke(auth_cap.cdt_node);
 
         assert_eq!(
-            space.vcpu_create(root, dest_cptr(5), 2, 9),
+            space.vcpu_create(crate::cnode_h(&space, root), dest_cptr(5), 2, 9),
             Err(VmmError::VmNotFound)
         );
         assert_eq!(
-            space.vm_derive_gmem(root, dest_cptr(5), 2, 9),
+            space.vm_derive_gmem(crate::cnode_h(&space, root), dest_cptr(5), 2, 9),
             Err(VmmError::VmNotFound)
         );
         // And the still-installed authority cap (its node revoked above)
@@ -362,12 +362,12 @@ mod tests {
 
         // Occupied destination slot refuses before any mutation.
         assert!(matches!(
-            space.vcpu_create(root, dest_cptr(5), 2, 5),
+            space.vcpu_create(crate::cnode_h(&space, root), dest_cptr(5), 2, 5),
             Err(VmmError::CapSpace(_))
         ));
         // A non-CNode destination cptr is refused (slot 5 holds the Vm).
         assert!(matches!(
-            space.vcpu_create(root, dest_cptr(5), dest_cptr(5), 9),
+            space.vcpu_create(crate::cnode_h(&space, root), dest_cptr(5), dest_cptr(5), 9),
             Err(VmmError::CapSpace(_))
         ));
     }

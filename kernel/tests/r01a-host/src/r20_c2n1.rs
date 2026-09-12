@@ -77,7 +77,7 @@ mod tests {
             )
             .expect("untyped cap");
         let frame_cap = space
-            .retype_into_slot(root, ut_handle.id, CapRights::ALL, frame_slot, CapType::Frame, 12, 1)
+            .retype_into_slot(crate::cnode_h(&*space, root), ut_handle, CapRights::ALL, frame_slot, CapType::Frame, 12, 1)
             .expect("retype frame");
         let frame_id = frame_cap.object_ref;
         let phys = space.frame_object(frame_id).expect("frame object").phys_base();
@@ -95,8 +95,8 @@ mod tests {
         let dying = PhysAddr::new(0x0301_0000);
         let virgin = PhysAddr::new(0x0302_0000);
 
-        vmm::register_vspace(live, 0);
-        vmm::register_vspace(dying, 0);
+        vmm::register_vspace(live, crate::cap::capability::ObjectHandle::NONE);
+        vmm::register_vspace(dying, crate::cap::capability::ObjectHandle::NONE);
         assert_eq!(vmm::vspace_registration_state(live), VSpaceRegistration::Registered);
         assert_eq!(vmm::vspace_registration_state(virgin), VSpaceRegistration::NeverRegistered);
 
@@ -106,7 +106,7 @@ mod tests {
 
         // Recycled root: registering a tombstoned phys page clears the
         // tombstone — the live record is authoritative.
-        vmm::register_vspace(dying, 0);
+        vmm::register_vspace(dying, crate::cap::capability::ObjectHandle::NONE);
         assert_eq!(vmm::vspace_registration_state(dying), VSpaceRegistration::Registered);
     }
 
@@ -118,7 +118,7 @@ mod tests {
         let (_space, _root) = fresh_space();
 
         for i in 0..128u64 {
-            vmm::register_vspace(PhysAddr::new(0x0400_0000 + i * 0x1000), 0);
+            vmm::register_vspace(PhysAddr::new(0x0400_0000 + i * 0x1000), crate::cap::capability::ObjectHandle::NONE);
         }
         // The model register panics on overflow like production warns;
         // probe a root that was never inserted instead.
@@ -137,13 +137,13 @@ mod tests {
         let (space, _root) = fresh_space();
 
         let first = PhysAddr::new(0x0600_0000);
-        vmm::register_vspace(first, 0);
+        vmm::register_vspace(first, crate::cap::capability::ObjectHandle::NONE);
         vmm::destroy_vspace(first, &space);
         assert_eq!(vmm::vspace_registration_state(first), VSpaceRegistration::Destroyed);
 
         for i in 0..vmm::DESTROYED_VSPACE_TOMBSTONES as u64 {
             let r = PhysAddr::new(0x0700_0000 + i * 0x1000);
-            vmm::register_vspace(r, 0);
+            vmm::register_vspace(r, crate::cap::capability::ObjectHandle::NONE);
             vmm::destroy_vspace(r, &space);
         }
         assert_eq!(
@@ -166,10 +166,11 @@ mod tests {
         let vspace = PhysAddr::new(0x0300_0000); // never registered
         let va = VirtAddr::new(0x0000_0040_0000);
         PageTableManager::new_for_process(vspace).map_page(va, frame_phys);
+        let root_h = crate::cnode_h(&space, root);
         space
             .frame_object_mut(frame_id)
             .expect("frame object")
-            .add_mapping(vspace, va.as_u64(), 0, root);
+            .add_mapping(vspace, va.as_u64(), 0, root_h);
 
         space
             .revoke_cap_in_slot(root, 2)
@@ -206,12 +207,13 @@ mod tests {
         let (frame_id, frame_phys) = fresh_frame(&mut space, root, 1, 2, 0xA0_0000);
         let vspace = PhysAddr::new(0x0300_0000);
         let va = VirtAddr::new(0x0000_0040_0000);
-        vmm::register_vspace(vspace, 0);
+        vmm::register_vspace(vspace, crate::cap::capability::ObjectHandle::NONE);
         PageTableManager::new_for_process(vspace).map_page(va, frame_phys);
+        let root_h = crate::cnode_h(&space, root);
         space
             .frame_object_mut(frame_id)
             .expect("frame object")
-            .add_mapping(vspace, va.as_u64(), 0, root);
+            .add_mapping(vspace, va.as_u64(), 0, root_h);
 
         // VSpace dies first: tables walked, leaf unmapped, tombstoned.
         vmm::destroy_vspace(vspace, &space);
@@ -240,7 +242,7 @@ mod tests {
         let v_d = PhysAddr::new(0x0300_0000);
         let s_d = PhysAddr::new(0x0088_8000);
         let va_d = 0x0000_7F00_0000u64;
-        vmm::register_vspace(v_d, 0);
+        vmm::register_vspace(v_d, crate::cap::capability::ObjectHandle::NONE);
         PageTableManager::new_for_process(v_d).map_page(VirtAddr::new(va_d), s_d);
         *scheduler::THREADS[5].lock() = Some(scheduler::ThreadEntry {
             tcb: {

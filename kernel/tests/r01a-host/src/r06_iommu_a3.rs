@@ -54,7 +54,7 @@ mod tests {
     fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) -> u64 {
         let authority_ref = vm::register_vm_authority().expect("authority registration");
         space
-            .bind_vm_authority_to_cnode_slot(root, 2, auth_slot, authority_ref)
+            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 2, auth_slot, authority_ref)
             .expect("authority mint");
         authority_ref
     }
@@ -65,7 +65,7 @@ mod tests {
         auth_cptr: u64,
         dma_slot: usize,
     ) -> Result<u64, DmaDomainError> {
-        space.dma_domain_create(root, auth_cptr, 2, dma_slot)
+        space.dma_domain_create(crate::cnode_h(&*space, root), auth_cptr, 2, dma_slot)
     }
 
     fn create_frame(space: &mut CapabilitySpace, dest: u64, slot: usize) -> u64 {
@@ -83,7 +83,7 @@ mod tests {
         let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
         let dma_cptr = dest_cptr(5);
 
-        space.dma_domain_quiesce(root, dma_cptr).expect("quiesce empty domain");
+        space.dma_domain_quiesce(crate::cnode_h(&*space, root), dma_cptr).expect("quiesce empty domain");
 
         let domain = space.dma_domain_object(domain_id).unwrap();
         assert_eq!(domain.lifecycle, DmaDomainLifecycle::Quiesced);
@@ -105,10 +105,10 @@ mod tests {
         let frame_cptr = dest_cptr(6);
 
         space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
             .unwrap();
 
-        space.dma_domain_quiesce(root, dma_cptr).expect("quiesce mapped domain");
+        space.dma_domain_quiesce(crate::cnode_h(&*space, root), dma_cptr).expect("quiesce mapped domain");
 
         let domain = space.dma_domain_object(domain_id).unwrap();
         assert_eq!(domain.lifecycle, DmaDomainLifecycle::Quiesced);
@@ -140,7 +140,7 @@ mod tests {
         let dma_cptr = dest_cptr(5);
 
         let err = space
-            .dma_domain_quiesce(root, dma_cptr)
+            .dma_domain_quiesce(crate::cnode_h(&*space, root), dma_cptr)
             .expect_err("quiesce without WRITE");
         assert_eq!(err, DmaDomainError::NoAuthority);
 
@@ -159,8 +159,8 @@ mod tests {
         let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
         let dma_cptr = dest_cptr(5);
 
-        space.dma_domain_quiesce(root, dma_cptr).unwrap();
-        space.dma_domain_quiesce(root, dma_cptr).unwrap();
+        space.dma_domain_quiesce(crate::cnode_h(&*space, root), dma_cptr).unwrap();
+        space.dma_domain_quiesce(crate::cnode_h(&*space, root), dma_cptr).unwrap();
 
         let domain = space.dma_domain_object(domain_id).unwrap();
         assert_eq!(domain.lifecycle, DmaDomainLifecycle::Quiesced);
@@ -198,7 +198,7 @@ mod tests {
             .unwrap();
 
         let err = space
-            .dma_domain_quiesce(root, dma_cptr)
+            .dma_domain_quiesce(crate::cnode_h(&*space, root), dma_cptr)
             .expect_err("quiesce with attached device");
         assert!(matches!(err, DmaDomainError::UnsupportedBackend(_)));
 
@@ -234,7 +234,7 @@ mod tests {
             .expect("untyped cap");
 
         space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
             .unwrap();
 
         // Snapshot the installed caps before the refusal (Capability is
@@ -311,9 +311,9 @@ mod tests {
         let frame_cptr = dest_cptr(6);
 
         space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
             .unwrap();
-        space.dma_domain_quiesce(root, dma_cptr).unwrap();
+        space.dma_domain_quiesce(crate::cnode_h(&*space, root), dma_cptr).unwrap();
 
         let report = space.destroy_cspace(root).expect("destroy after quiesce");
         assert!(report.dma_domains_freed == 1);
@@ -377,13 +377,13 @@ mod tests {
         let domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
         let dma_cptr = dest_cptr(5);
 
-        space.dma_domain_quiesce(root, dma_cptr).unwrap();
+        space.dma_domain_quiesce(crate::cnode_h(&*space, root), dma_cptr).unwrap();
 
         let frame_id = create_frame(&mut space, dest, 6);
         let frame_cptr = dest_cptr(6);
 
         let err = space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
             .expect_err("map on quiesced domain");
         assert!(matches!(err, DmaDomainError::InvalidState(_)));
 
@@ -406,7 +406,7 @@ mod tests {
         let frame_cptr = dest_cptr(6);
 
         space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
             .unwrap();
 
         // Manually place the domain in a terminal quarantined state.
@@ -416,7 +416,7 @@ mod tests {
             .lifecycle = DmaDomainLifecycle::Quarantined;
 
         let err = space
-            .dma_domain_unmap(root, dma_cptr, 0x10000, 0x1000)
+            .dma_domain_unmap(crate::cnode_h(&*space, root), dma_cptr, 0x10000, 0x1000)
             .expect_err("unmap on quarantined domain");
         assert!(matches!(err, DmaDomainError::InvalidState(_)));
 
@@ -441,7 +441,7 @@ mod tests {
         let frame_id = create_frame(&mut space, dest, 6);
         let frame_cptr = dest_cptr(6);
         space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
             .unwrap();
 
         // A CNode outside root's tree holds a live cap to the domain —
@@ -487,7 +487,7 @@ mod tests {
         // Install the domain cap in a root slot so the real revoke path
         // (`test_revoke_cap` takes a raw root slot) applies.
         let domain_id = space
-            .dma_domain_create(root, auth_cptr, 0, 9)
+            .dma_domain_create(crate::cnode_h(&*space, root), auth_cptr, 0, 9)
             .unwrap();
         let domain_cptr_in_root = 9u64 << 6;
 
@@ -497,7 +497,7 @@ mod tests {
         // Sanity: map works through the root-resident cap before revoke.
         space
             .dma_domain_map(
-                root,
+                crate::cnode_h(&*space, root),
                 domain_cptr_in_root,
                 frame_cptr,
                 0x10000,
@@ -512,7 +512,7 @@ mod tests {
 
         let err = space
             .dma_domain_map(
-                root,
+                crate::cnode_h(&*space, root),
                 domain_cptr_in_root,
                 frame_cptr,
                 0x20000,
@@ -528,7 +528,7 @@ mod tests {
             "revoked cap must be refused, got {err:?}"
         );
         let err = space
-            .dma_domain_unmap(root, domain_cptr_in_root, 0x10000, 0x1000)
+            .dma_domain_unmap(crate::cnode_h(&*space, root), domain_cptr_in_root, 0x10000, 0x1000)
             .expect_err("unmap through a revoked domain cap");
         assert!(
             matches!(

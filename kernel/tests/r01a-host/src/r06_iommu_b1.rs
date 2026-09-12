@@ -92,7 +92,7 @@ mod tests {
     fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) -> u64 {
         let authority_ref = vm::register_vm_authority().expect("authority registration");
         space
-            .bind_vm_authority_to_cnode_slot(root, 2, auth_slot, authority_ref)
+            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 2, auth_slot, authority_ref)
             .expect("authority mint");
         authority_ref
     }
@@ -103,7 +103,7 @@ mod tests {
         auth_cptr: u64,
         dma_slot: usize,
     ) -> Result<u64, DmaDomainError> {
-        space.dma_domain_create(root, auth_cptr, 2, dma_slot)
+        space.dma_domain_create(crate::cnode_h(&*space, root), auth_cptr, 2, dma_slot)
     }
 
     fn virtio_handle_for(bdf: Bdf) -> u64 {
@@ -211,7 +211,7 @@ mod tests {
         
         let dma_cptr = dest_cptr(5);
 
-        let res = space.dma_domain_attach_device(root, dma_cptr, dest_cptr(99));
+        let res = space.dma_domain_attach_device(crate::cnode_h(&*space, root), dma_cptr, dest_cptr(99));
         assert!(matches!(res, Err(DmaDomainError::CapSpace(_))), "{:?}", res);
     }
 
@@ -230,7 +230,7 @@ mod tests {
         let frame = Capability::new(CapType::Frame, CapRights::READ, 1);
         space.test_insert_cap(dest, 6, frame).unwrap();
 
-        let res = space.dma_domain_attach_device(root, dma_cptr, dest_cptr(6));
+        let res = space.dma_domain_attach_device(crate::cnode_h(&*space, root), dma_cptr, dest_cptr(6));
         assert!(matches!(res, Err(DmaDomainError::InvalidArgument(_))), "{:?}", res);
     }
 
@@ -249,7 +249,7 @@ mod tests {
         let vm_auth_cap = Capability::new(CapType::VirtioDevice, CapRights::READ, tagged);
         space.test_insert_cap(dest, 6, vm_auth_cap).unwrap();
 
-        let res = space.dma_domain_attach_device(root, dma_cptr, dest_cptr(6));
+        let res = space.dma_domain_attach_device(crate::cnode_h(&*space, root), dma_cptr, dest_cptr(6));
         assert!(matches!(res, Err(DmaDomainError::InvalidArgument(_))), "{:?}", res);
     }
 
@@ -268,7 +268,7 @@ mod tests {
         let dead_cap = Capability::new(CapType::VirtioDevice, CapRights::READ, 99);
         space.test_insert_cap(dest, 6, dead_cap).unwrap();
 
-        let res = space.dma_domain_attach_device(root, dma_cptr, dest_cptr(6));
+        let res = space.dma_domain_attach_device(crate::cnode_h(&*space, root), dma_cptr, dest_cptr(6));
         assert!(matches!(res, Err(DmaDomainError::InvalidState(_))), "{:?}", res);
     }
 
@@ -288,7 +288,7 @@ mod tests {
         space.test_insert_cap(dest, 6, dev_cap).unwrap();
 
         clear_broker();
-        let res = space.dma_domain_attach_device(root, dma_cptr, dest_cptr(6));
+        let res = space.dma_domain_attach_device(crate::cnode_h(&*space, root), dma_cptr, dest_cptr(6));
         assert!(matches!(res, Err(DmaDomainError::InvalidState(_))), "{:?}", res);
     }
 
@@ -311,7 +311,7 @@ mod tests {
         let other = DeviceId::Pci(PciBdf::new(0, 0, 7, 0).unwrap());
         install_broker(&[other]);
 
-        let res = space.dma_domain_attach_device(root, dma_cptr, dest_cptr(6));
+        let res = space.dma_domain_attach_device(crate::cnode_h(&*space, root), dma_cptr, dest_cptr(6));
         assert!(matches!(res, Err(DmaDomainError::InvalidState(_))), "{:?}", res);
     }
 
@@ -333,7 +333,7 @@ mod tests {
 
         install_broker(&[DeviceId::Pci(PCI_UNCOVERED)]);
 
-        let res = space.dma_domain_attach_device(root, dma_cptr, dest_cptr(6));
+        let res = space.dma_domain_attach_device(crate::cnode_h(&*space, root), dma_cptr, dest_cptr(6));
         assert!(matches!(res, Err(DmaDomainError::InvalidState(_))), "{:?}", res);
     }
 
@@ -355,7 +355,7 @@ mod tests {
 
         install_broker(&[DeviceId::Pci(PCI_COVERED)]);
 
-        let res = space.dma_domain_attach_device(root, dma_cptr, dest_cptr(6));
+        let res = space.dma_domain_attach_device(crate::cnode_h(&*space, root), dma_cptr, dest_cptr(6));
         assert!(
             matches!(res, Err(DmaDomainError::UnsupportedBackend(_))),
             "{:?}",
@@ -401,7 +401,7 @@ mod tests {
             .unwrap();
 
         // Attempting to attach the same device to domain B must be refused.
-        let res = space.dma_domain_attach_device(root, domain_b_cptr, device_cptr);
+        let res = space.dma_domain_attach_device(crate::cnode_h(&*space, root), domain_b_cptr, device_cptr);
         assert!(matches!(res, Err(DmaDomainError::InvalidState(_))), "{:?}", res);
     }
 
@@ -419,7 +419,7 @@ mod tests {
         let dev_cap = Capability::new(CapType::VirtioDevice, CapRights::READ, handle);
         space.test_insert_cap(dest, 6, dev_cap).unwrap();
 
-        let res = space.dma_domain_detach_device(root, dma_cptr, dest_cptr(6));
+        let res = space.dma_domain_detach_device(crate::cnode_h(&*space, root), dma_cptr, dest_cptr(6));
         assert!(matches!(res, Err(DmaDomainError::InvalidState(_))), "{:?}", res);
     }
 
@@ -730,7 +730,7 @@ mod tests {
             .unwrap();
 
         // Detach via domain B is refused and the domain-A record is intact.
-        let res = space.dma_domain_detach_device(root, domain_b_cptr, device_cptr);
+        let res = space.dma_domain_detach_device(crate::cnode_h(&*space, root), domain_b_cptr, device_cptr);
         assert!(matches!(res, Err(DmaDomainError::InvalidState(_))), "{:?}", res);
         assert_eq!(
             space
@@ -781,7 +781,7 @@ mod tests {
             ))
             .unwrap();
 
-        let res = space.dma_domain_detach_device(root, domain_a_cptr, device_cptr);
+        let res = space.dma_domain_detach_device(crate::cnode_h(&*space, root), domain_a_cptr, device_cptr);
         assert!(
             matches!(res, Err(DmaDomainError::InvalidState(_))),
             "a stale-epoch record must not be detachable, {:?}",
@@ -829,7 +829,7 @@ mod tests {
             ))
             .unwrap();
 
-        let res = space.dma_domain_detach_device(root, domain_a_cptr, device_cptr);
+        let res = space.dma_domain_detach_device(crate::cnode_h(&*space, root), domain_a_cptr, device_cptr);
         assert!(
             matches!(res, Err(DmaDomainError::UnsupportedBackend(_))),
             "no programmable backend => detach must refuse UnsupportedBackend, {:?}",

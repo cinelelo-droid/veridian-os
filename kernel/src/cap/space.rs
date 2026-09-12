@@ -162,14 +162,14 @@ pub(crate) struct FrameMapping {
     pub vspace_root: PhysAddr,
     pub user_vaddr: u64,
     pub map_flags: u64,
-    pub mapper_cspace_root: u64,
+    pub mapper_cspace_root: ObjectHandle,
 }
 
 #[derive(Clone)]
 pub struct FrameObject {
     phys_base: PhysAddr,
     size_bits: u8,
-    owner_cspace_root: u64,
+    owner_cspace_root: ObjectHandle,
     mappings: [Option<FrameMapping>; MAX_MAPPINGS],
     /// R0.6 (Phase 18): number of live DmaDomain mappings referencing
     /// this frame. The frame is not reclaimed while this is non-zero.
@@ -189,7 +189,7 @@ impl FrameObject {
         self.size_bits
     }
 
-    pub(crate) fn owner_cspace_root(&self) -> u64 {
+    pub(crate) fn owner_cspace_root(&self) -> ObjectHandle {
         self.owner_cspace_root
     }
 
@@ -212,7 +212,7 @@ impl FrameObject {
         vspace_root: PhysAddr,
         user_vaddr: u64,
         map_flags: u64,
-        mapper_cspace_root: u64,
+        mapper_cspace_root: ObjectHandle,
     ) {
         let mapping = FrameMapping {
             vspace_root,
@@ -734,7 +734,10 @@ impl CapabilitySpace {
         Self::get_object(&self.cnodes, id)
     }
 
-    pub(crate) fn frame_owner_cspace_root(&self, id: u64) -> Option<u64> {
+    /// F-20-2: generation-exact owner stamp — comparisons against a
+    /// caller's root handle now match the full identity, so a recycled
+    /// CNode at the same index can never alias frame ownership.
+    pub(crate) fn frame_owner_cspace_root(&self, id: u64) -> Option<ObjectHandle> {
         Self::get_object(&self.frames, id).map(|frame| frame.owner_cspace_root())
     }
 
@@ -1005,6 +1008,21 @@ impl CapabilitySpace {
             return false;
         }
         (cptr >> bit_offset) != 0
+    }
+
+    /// F-20-2: generation-gated cptr walk — the root handle is
+    /// revalidated inside the `CAP_SPACE` hold before any CNode walk, so
+    /// a revoke+recycle between the caller's TCB read and the lock
+    /// acquisition can never walk a recycled occupant (IPC fastpaths).
+    pub(crate) fn lookup_slot_cap_gated(
+        &self,
+        root_cnode: ObjectHandle,
+        cptr: u64,
+    ) -> Option<Capability> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return None;
+        }
+        self.lookup_slot_cap(root_cnode.id, cptr)
     }
 
     pub(crate) fn lookup_slot_cap(&self, root_cnode_id: u64, cptr: u64) -> Option<Capability> {
@@ -1338,16 +1356,29 @@ impl CapabilitySpace {
         Ok(root_cap)
     }
 
+    /// F-20-2: the root and source arguments are generation-exact
+    /// `ObjectHandle`s and are re-validated against the live registry at the
+    /// top of the `CAP_SPACE` hold — a root CNode or source Untyped revoked
+    /// and recycled between the caller's resolution and this call cannot be
+    /// walked or consumed.
     pub(crate) fn retype_into_slot(
         &mut self,
-        root_cnode_id: u64,
-        source_untyped_id: u64,
+        root_cnode: ObjectHandle,
+        source_untyped: ObjectHandle,
         source_rights: CapRights,
         dest_cptr: u64,
         object_type: CapType,
         object_size_bits: u8,
         count: usize,
     ) -> Result<Capability, &'static str> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err("CSpace root is dead or recycled");
+        }
+        if !self.slot_matches_handle(CapType::Untyped, source_untyped) {
+            return Err("source Untyped is dead or recycled");
+        }
+        let root_cnode_id = root_cnode.id;
+        let source_untyped_id = source_untyped.id;
         let dest_slot = usize::try_from(dest_cptr).map_err(|_| "invalid destination cptr")?;
         {
             let Some(cnode) = self.cnode(root_cnode_id) else {
@@ -1457,7 +1488,7 @@ impl CapabilitySpace {
                 let handle = self.alloc_frame(FrameObject {
                     phys_base: retyped.phys_base,
                     size_bits: object_size_bits,
-                    owner_cspace_root: root_cnode_id,
+                    owner_cspace_root: root_cnode,
                     mappings: [None; MAX_MAPPINGS],
                     dma_ref_count: 0,
                     pmm_order: None,
@@ -1469,7 +1500,7 @@ impl CapabilitySpace {
                 let handle = self.alloc_frame(FrameObject {
                     phys_base: retyped.phys_base,
                     size_bits: object_size_bits,
-                    owner_cspace_root: root_cnode_id,
+                    owner_cspace_root: root_cnode,
                     mappings: [None; MAX_MAPPINGS],
                     dma_ref_count: 0,
                     pmm_order: None,
@@ -1573,12 +1604,16 @@ impl CapabilitySpace {
     #[cfg(any(feature = "virtio", test))]
     pub fn bind_virtio_to_cnode_slot(
         &mut self,
-        root_cnode_id: u64,
+        root_cnode: ObjectHandle,
         dest_cnode_cptr: u64,
         dest_slot: usize,
         device_handle: u64,
         rights: CapRights,
     ) -> Result<(), &'static str> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err("CSpace root is dead or recycled");
+        }
+        let root_cnode_id = root_cnode.id;
         let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;
         self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)?;
         let cap = crate::virtio::handoff::mint_device_capability(device_handle, rights)
@@ -1680,11 +1715,15 @@ impl CapabilitySpace {
     #[allow(dead_code)] // the B1 consumer-provisioning path calls this
     pub fn bind_vm_authority_to_cnode_slot(
         &mut self,
-        root_cnode_id: u64,
+        root_cnode: ObjectHandle,
         dest_cnode_cptr: u64,
         dest_slot: usize,
         authority_ref: u64,
     ) -> Result<(), VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
         let dest_cnode_cap = self
             .resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)
             .map_err(VmmError::CapSpace)?;
@@ -1704,7 +1743,7 @@ impl CapabilitySpace {
     /// back on failure. Returns the bound backend kind (`RAX` out).
     pub(crate) fn vm_create(
         &mut self,
-        root_cnode_id: u64,
+        root_cnode: ObjectHandle,
         authority_cptr: u64,
         dest_cnode_cptr: u64,
         dest_slot: usize,
@@ -1712,6 +1751,10 @@ impl CapabilitySpace {
         vm_state: VmBackendState,
         gmem_state: GmemBackendState,
     ) -> Result<u64, VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
         let authority_cap = self.lookup_vm_authority(root_cnode_id, authority_cptr)?;
         let dest_cnode_cap = self
             .resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)
@@ -1820,11 +1863,15 @@ impl CapabilitySpace {
     /// (fail-closed `CapacityFull`).
     pub(crate) fn dma_domain_create(
         &mut self,
-        root_cnode_id: u64,
+        root_cnode: ObjectHandle,
         authority_cptr: u64,
         dest_cnode_cptr: u64,
         dest_slot: usize,
     ) -> Result<u64, DmaDomainError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(DmaDomainError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
         let authority_cap = self.lookup_dma_creation_authority(root_cnode_id, authority_cptr)?;
         let dest_cnode_cap = self
             .resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)
@@ -1911,13 +1958,17 @@ impl CapabilitySpace {
     /// `GRANT` alone is never sufficient (A16-D-5).
     pub(crate) fn dma_domain_map(
         &mut self,
-        root_cnode_id: u64,
+        root_cnode: ObjectHandle,
         domain_cptr: u64,
         frame_cptr: u64,
         iova: u64,
         len: u64,
         perms: u8,
     ) -> Result<(), DmaDomainError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(DmaDomainError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
         const PAGE_SIZE: u64 = 4096;
         const PAGE_MASK: u64 = PAGE_SIZE - 1;
         const KNOWN_PERMS: u8 =
@@ -2018,11 +2069,15 @@ impl CapabilitySpace {
     /// The domain cap must have `WRITE`.
     pub(crate) fn dma_domain_unmap(
         &mut self,
-        root_cnode_id: u64,
+        root_cnode: ObjectHandle,
         domain_cptr: u64,
         iova: u64,
         len: u64,
     ) -> Result<(), DmaDomainError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(DmaDomainError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
         let domain_cap =
             self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
         let domain_id = domain_cap.object_ref;
@@ -2065,9 +2120,13 @@ impl CapabilitySpace {
     /// quiesce fail-closed to `Quarantined` (no containment).
     pub(crate) fn dma_domain_quiesce(
         &mut self,
-        root_cnode_id: u64,
+        root_cnode: ObjectHandle,
         domain_cptr: u64,
     ) -> Result<(), DmaDomainError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(DmaDomainError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
         let domain_cap =
             self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
         self.kernel_quiesce_dma_domain(domain_cap.object_ref)
@@ -2520,9 +2579,13 @@ impl CapabilitySpace {
     /// first recorded fault record.  Requires `READ` on the domain cap.
     pub(crate) fn dma_domain_get_fault(
         &self,
-        root_cnode_id: u64,
+        root_cnode: ObjectHandle,
         domain_cptr: u64,
     ) -> Result<Option<crate::dma_domain::DmaFault>, DmaDomainError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(DmaDomainError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
         let domain_cap = self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::READ)?;
         let domain_id = domain_cap.object_ref;
         let domain = self
@@ -2541,10 +2604,14 @@ impl CapabilitySpace {
     /// `UnsupportedBackend` refusal — no real device is ever attached.
     pub(crate) fn dma_domain_attach_device(
         &mut self,
-        root_cnode_id: u64,
+        root_cnode: ObjectHandle,
         domain_cptr: u64,
         device_cptr: u64,
     ) -> Result<(), DmaDomainError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(DmaDomainError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
         #[cfg(not(test))]
         {
             let _ = (root_cnode_id, domain_cptr, device_cptr);
@@ -2717,10 +2784,14 @@ impl CapabilitySpace {
     /// ever sees `InvalidState` or the bookkeeping-only success path.
     pub(crate) fn dma_domain_detach_device(
         &mut self,
-        root_cnode_id: u64,
+        root_cnode: ObjectHandle,
         domain_cptr: u64,
         device_cptr: u64,
     ) -> Result<(), DmaDomainError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(DmaDomainError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
         #[cfg(not(test))]
         {
             let _ = (root_cnode_id, domain_cptr, device_cptr);
@@ -2840,11 +2911,15 @@ impl CapabilitySpace {
     /// the `Vm` cap's node. Returns the table index.
     pub(crate) fn vcpu_create(
         &mut self,
-        root_cnode_id: u64,
+        root_cnode: ObjectHandle,
         vm_cptr: u64,
         dest_cnode_cptr: u64,
         dest_slot: usize,
     ) -> Result<u64, VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
         let vm_cap = self
             .lookup_slot_cap(root_cnode_id, vm_cptr)
             .ok_or(VmmError::VmNotFound)?;
@@ -2927,11 +3002,15 @@ impl CapabilitySpace {
     /// cap is delegation, consistent with every other derive path.
     pub(crate) fn vm_derive_gmem(
         &mut self,
-        root_cnode_id: u64,
+        root_cnode: ObjectHandle,
         vm_cptr: u64,
         dest_cnode_cptr: u64,
         dest_slot: usize,
     ) -> Result<(), VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
         let vm_cap = self
             .lookup_slot_cap(root_cnode_id, vm_cptr)
             .ok_or(VmmError::VmNotFound)?;
@@ -2980,12 +3059,16 @@ impl CapabilitySpace {
     /// double-check). The root pointer (EPTP/N_CR3) is written at run time.
     pub(crate) fn gmem_map(
         &mut self,
-        root_cnode_id: u64,
+        root_cnode: ObjectHandle,
         gmem_cptr: u64,
         frame_cptr: u64,
         gpa: u64,
         perms: u8,
     ) -> Result<(), VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
         let gmem_cap = self
             .lookup_slot_cap(root_cnode_id, gmem_cptr)
             .ok_or(VmmError::GmemNotFound)?;
@@ -3020,10 +3103,14 @@ impl CapabilitySpace {
     /// `SYS_GMEM_UNMAP` — §2.3: remove a 4 KiB guest-physical mapping.
     pub(crate) fn gmem_unmap(
         &mut self,
-        root_cnode_id: u64,
+        root_cnode: ObjectHandle,
         gmem_cptr: u64,
         gpa: u64,
     ) -> Result<(), VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
         let gmem_cap = self
             .lookup_slot_cap(root_cnode_id, gmem_cptr)
             .ok_or(VmmError::GmemNotFound)?;
@@ -3043,10 +3130,14 @@ impl CapabilitySpace {
     /// on the `Vm` cap.
     pub(crate) fn vm_inject_interrupt(
         &mut self,
-        root_cnode_id: u64,
+        root_cnode: ObjectHandle,
         vm_cptr: u64,
         vector: u8,
     ) -> Result<(), VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
         let vm_cap = self
             .lookup_slot_cap(root_cnode_id, vm_cptr)
             .ok_or(VmmError::VmNotFound)?;
@@ -3074,11 +3165,15 @@ impl CapabilitySpace {
     /// `SYS_VM_SET_MSR_INTERCEPT` — §2.1: configure MSR interception.
     pub(crate) fn vm_set_msr_intercept(
         &mut self,
-        root_cnode_id: u64,
+        root_cnode: ObjectHandle,
         vm_cptr: u64,
         msr: u32,
         flags: u8,
     ) -> Result<(), VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
         let vm_cap = self
             .lookup_slot_cap(root_cnode_id, vm_cptr)
             .ok_or(VmmError::VmNotFound)?;
@@ -3096,11 +3191,15 @@ impl CapabilitySpace {
     /// `SYS_VM_SET_IO_INTERCEPT` — §2.1: configure I/O port interception.
     pub(crate) fn vm_set_io_intercept(
         &mut self,
-        root_cnode_id: u64,
+        root_cnode: ObjectHandle,
         vm_cptr: u64,
         port: u16,
         flags: u8,
     ) -> Result<(), VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
         let vm_cap = self
             .lookup_slot_cap(root_cnode_id, vm_cptr)
             .ok_or(VmmError::VmNotFound)?;
@@ -3120,10 +3219,14 @@ impl CapabilitySpace {
     /// must drop it before invoking `VcpuObject::run`.
     pub(crate) fn vcpu_run_prepare(
         &mut self,
-        root_cnode_id: u64,
+        root_cnode: ObjectHandle,
         vcpu_cptr: u64,
         active: &mut vm::ActiveVcpuGuard,
     ) -> Result<vm::VcpuRunContext, VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
         let vcpu_cap = self
             .lookup_slot_cap(root_cnode_id, vcpu_cptr)
             .ok_or(VmmError::VcpuNotFound)?;
@@ -3153,9 +3256,13 @@ impl CapabilitySpace {
     /// arm the HLT intercept.  Requires `WRITE` on the `Vcpu` cap.
     pub(crate) fn vcpu_pause(
         &mut self,
-        root_cnode_id: u64,
+        root_cnode: ObjectHandle,
         vcpu_cptr: u64,
     ) -> Result<(), VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
         let vcpu_cap = self
             .lookup_slot_cap(root_cnode_id, vcpu_cptr)
             .ok_or(VmmError::VcpuNotFound)?;
@@ -3428,7 +3535,7 @@ impl CapabilitySpace {
                 let owner_root = self
                     .frame_owner_cspace_root(cap.object_ref)
                     .ok_or("invalid frame object in IPC transfer")?;
-                if owner_root != receiver_root.id && !cap.has_right(CapRights::REVOKE) {
+                if owner_root != receiver_root && !cap.has_right(CapRights::REVOKE) {
                     return Err("Frame IPC transfer across CSpaces requires REVOKE");
                 }
             }
@@ -3591,7 +3698,7 @@ impl CapabilitySpace {
                         FrameObject {
                             phys_base: PhysAddr::new(cap.object_ref << 12),
                             size_bits: crate::syscall::FRAME_OBJECT_SIZE_BITS_4K,
-                            owner_cspace_root: 0,
+                            owner_cspace_root: ObjectHandle::NONE,
                             mappings: [None; MAX_MAPPINGS],
                             dma_ref_count: 0,
                             pmm_order: None,
@@ -3743,7 +3850,7 @@ impl CapabilitySpace {
         let frame = FrameObject {
             phys_base: PhysAddr::new(0x1_0000_0000u64 + (slot as u64 * 0x1000)),
             size_bits: crate::syscall::FRAME_OBJECT_SIZE_BITS_4K,
-            owner_cspace_root: 0,
+            owner_cspace_root: ObjectHandle::NONE,
             mappings: [None; MAX_MAPPINGS],
             dma_ref_count: 0,
             pmm_order: None,
@@ -3828,6 +3935,25 @@ impl CapabilitySpace {
         }
     }
 
+    /// F-20-2 test helper: free a `CNode` object so the next
+    /// `test_create_cnode` recycles the index at generation+1 — the
+    /// revoke+recycle window the `ObjectHandle` entry gates close.
+    #[cfg(test)]
+    pub(crate) fn test_free_cnode(&mut self, id: u64) {
+        if let Some(slot) = Self::slot_mut(&mut self.cnodes, id) {
+            slot.object = None;
+        }
+    }
+
+    /// F-20-2 test helper: free an `Untyped` object so the next
+    /// `alloc_untyped` recycles the index at generation+1.
+    #[cfg(test)]
+    pub(crate) fn test_free_untyped(&mut self, id: u64) {
+        if let Some(slot) = Self::slot_mut(&mut self.untypeds, id) {
+            slot.object = None;
+        }
+    }
+
     /// R-19-1 test helper: `cap_names_live_object` predicate.
     #[cfg(test)]
     pub(crate) fn test_cap_names_live_object(&self, cap: &Capability) -> bool {
@@ -3856,10 +3982,13 @@ impl CapabilitySpace {
 
     pub fn caller_has_tcb_write_cap_for_vspace(
         &self,
-        caller_root_id: u64,
+        caller_root: ObjectHandle,
         target_vspace: PhysAddr,
     ) -> bool {
-        let Some(root_cnode) = self.cnode(caller_root_id) else {
+        if !self.slot_matches_handle(CapType::CNode, caller_root) {
+            return false;
+        }
+        let Some(root_cnode) = self.cnode(caller_root.id) else {
             return false;
         };
         for slot_idx in 0..root_cnode.num_slots() {
@@ -4034,10 +4163,13 @@ pub(crate) fn remove_thread_from_ipc_queues(thread_idx: usize) {
 /// root `Capability` — `cap_usable` revalidates the exact live instance
 /// (generation + edge) inside the operation's own `CAP_SPACE` hold, so a
 /// recycled root can never be walked.
+/// F-20-2: both handles are validated inside the same `CAP_SPACE` hold —
+/// `cap_usable` covers generation + CDT edge, and the internal method
+/// re-checks the registry slots with `slot_matches_handle` before
+/// resolving anything.
 pub fn retype_into_slot(
     root: &Capability,
-    source_untyped_id: u64,
-    source_rights: CapRights,
+    source_untyped: &Capability,
     dest_cptr: u64,
     object_type: CapType,
     object_size_bits: u8,
@@ -4047,10 +4179,13 @@ pub fn retype_into_slot(
     if !space.cap_usable(root) {
         return Err("CSpace root is dead or recycled");
     }
+    if !space.cap_usable(source_untyped) {
+        return Err("source Untyped is dead or recycled");
+    }
     space.retype_into_slot(
-        root.object_ref,
-        source_untyped_id,
-        source_rights,
+        root.object_handle(),
+        source_untyped.object_handle(),
+        source_untyped.rights,
         dest_cptr,
         object_type,
         object_size_bits,
@@ -5455,6 +5590,13 @@ impl CapabilitySpace {
     fn live_handle(&self, cap_type: CapType, id: u64) -> Option<ObjectHandle> {
         let generation = self.registry_live_generation(cap_type, id)?;
         Some(ObjectHandle { id, generation })
+    }
+
+    /// F-20-2 test hook: the live generation-exact handle for `id`, so
+    /// host fixtures can drive the `ObjectHandle`-gated entry points.
+    #[cfg(test)]
+    pub(crate) fn test_live_handle(&self, cap_type: CapType, id: u64) -> Option<ObjectHandle> {
+        self.live_handle(cap_type, id)
     }
 
     /// True when any cnode in the registry still holds a *live* capability

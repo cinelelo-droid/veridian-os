@@ -53,7 +53,7 @@ mod tests {
     fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) -> u64 {
         let authority_ref = vm::register_vm_authority().expect("authority registration");
         space
-            .bind_vm_authority_to_cnode_slot(root, 2, auth_slot, authority_ref)
+            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 2, auth_slot, authority_ref)
             .expect("authority mint");
         authority_ref
     }
@@ -65,7 +65,7 @@ mod tests {
         vm_slot: usize,
     ) -> Result<u64, VmmError> {
         space.vm_create(
-            root,
+            crate::cnode_h(&*space, root),
             auth_cptr,
             2,
             vm_slot,
@@ -81,7 +81,7 @@ mod tests {
         auth_cptr: u64,
         dma_slot: usize,
     ) -> Result<u64, DmaDomainError> {
-        space.dma_domain_create(root, auth_cptr, 2, dma_slot)
+        space.dma_domain_create(crate::cnode_h(&*space, root), auth_cptr, 2, dma_slot)
     }
 
     fn create_dma_from_vm(
@@ -90,7 +90,7 @@ mod tests {
         vm_cptr: u64,
         dma_slot: usize,
     ) -> Result<u64, DmaDomainError> {
-        space.dma_domain_create(root, vm_cptr, 2, dma_slot)
+        space.dma_domain_create(crate::cnode_h(&*space, root), vm_cptr, 2, dma_slot)
     }
 
     #[test]
@@ -251,7 +251,7 @@ mod tests {
         // consume the source (§2.3: not mint-once). Pre-fill the registry.
         let auth_ref = vm::register_vm_authority().expect("authority");
         space
-            .bind_vm_authority_to_cnode_slot(root, 2, 4, auth_ref)
+            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 2, 4, auth_ref)
             .expect("mint");
         let auth_cptr = dest_cptr(4);
 
@@ -260,13 +260,13 @@ mod tests {
         for i in 0..crate::dma_domain::MAX_DMA_DOMAINS {
             let dma_slot = i + 5;
             space
-                .dma_domain_create(root, auth_cptr, 2, dma_slot)
+                .dma_domain_create(crate::cnode_h(&*space, root), auth_cptr, 2, dma_slot)
                 .expect("create should succeed up to capacity");
         }
 
         // The DmaDomain registry is now full; another create fails.
         let err = space
-            .dma_domain_create(root, auth_cptr, 2, 21)
+            .dma_domain_create(crate::cnode_h(&*space, root), auth_cptr, 2, 21)
             .expect_err("create past capacity must fail");
         assert!(matches!(err, DmaDomainError::RegistryFull(_)));
     }

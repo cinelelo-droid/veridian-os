@@ -91,7 +91,7 @@ mod tests {
             .test_create_dma_domain(root, 2)
             .expect("create domain");
         space
-            .dma_domain_quiesce(root, 2)
+            .dma_domain_quiesce(crate::cnode_h(&*space, root), 2)
             .expect("quiesce domain");
 
         // The revoke must succeed AND reclaim the object.
@@ -230,7 +230,7 @@ mod tests {
 
         let ut_id = install_untyped(&mut space, root);
         let ep_cap = space
-            .retype_into_slot(root, ut_id, CapRights::ALL, 2, CapType::Endpoint, 6, 1)
+            .retype_into_slot(crate::cnode_h(&*space, root), crate::untyped_h(&*space, ut_id), CapRights::ALL, 2, CapType::Endpoint, 6, 1)
             .expect("retype endpoint");
         let ep_id = ep_cap.object_ref;
 
@@ -278,7 +278,7 @@ mod tests {
 
         let ut_id = install_untyped(&mut space, root);
         let ep_cap = space
-            .retype_into_slot(root, ut_id, CapRights::ALL, 2, CapType::Endpoint, 6, 1)
+            .retype_into_slot(crate::cnode_h(&*space, root), crate::untyped_h(&*space, ut_id), CapRights::ALL, 2, CapType::Endpoint, 6, 1)
             .expect("retype endpoint");
 
         // Wide destination (radix 9 = 512 slots): 256 endpoint children —
@@ -509,7 +509,7 @@ mod tests {
             .expect("dest cnode cap"); // node 2
         let authority_ref = vm::register_vm_authority().expect("authority");
         space
-            .bind_vm_authority_to_cnode_slot(root, 2, 4, authority_ref)
+            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 2, 4, authority_ref)
             .expect("authority mint"); // node 3
         // A sacrificial edge — freed later to give the retry a node.
         space
@@ -523,7 +523,7 @@ mod tests {
         // cptr encoding: root radix 6 → `cnode_cptr | (slot << 6)`.
         let auth_cptr = 2 | (4u64 << 6);
         let err = space
-            .dma_domain_create(root, auth_cptr, 2, 5)
+            .dma_domain_create(crate::cnode_h(&*space, root), auth_cptr, 2, 5)
             .expect_err("CDT exhausted — derive must fail");
         assert!(
             matches!(err, DmaDomainError::CapSpace(_)),
@@ -539,7 +539,7 @@ mod tests {
             .revoke_cap_in_slot(root, 3)
             .expect("revoke the sacrificial cap");
         let id = space
-            .dma_domain_create(root, auth_cptr, 2, 5)
+            .dma_domain_create(crate::cnode_h(&*space, root), auth_cptr, 2, 5)
             .expect("create succeeds once a node is free");
         assert_eq!(id, 1, "the rolled-back slot is reused, not leaked");
         assert!(space.dma_domain_object(1).is_some());
@@ -548,7 +548,7 @@ mod tests {
     fn install_authority(space: &mut CapabilitySpace, root: u64, slot: usize) {
         let authority_ref = vm::register_vm_authority().expect("authority registration");
         space
-            .bind_vm_authority_to_cnode_slot(root, 0, slot, authority_ref)
+            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 0, slot, authority_ref)
             .expect("authority mint");
     }
 
@@ -566,7 +566,7 @@ mod tests {
         install_authority(&mut space, root, 1);
         space
             .vm_create(
-                root,
+                crate::cnode_h(&*space, root),
                 1,
                 0,
                 2,
@@ -575,7 +575,7 @@ mod tests {
                 GmemBackendState::ModelOnly,
             )
             .expect("vm create");
-        space.vcpu_create(root, 2, 0, 3).expect("vcpu 0");
+        space.vcpu_create(crate::cnode_h(&*space, root), 2, 0, 3).expect("vcpu 0");
         let vm_id = space.test_slot_cap(root, 2).expect("vm cap").object_ref;
         let vcpu_id = space
             .vm_object(vm_id)
@@ -645,14 +645,14 @@ mod tests {
         );
         let _ = vcpu;
         assert!(
-            space.vcpu_pause(root2, 1).is_ok(),
+            space.vcpu_pause(crate::cnode_h(&*space, root2), 1).is_ok(),
             "SYS_VCPU_PAUSE through the surviving cap succeeds — not VcpuDying"
         );
         static RUNNER_CELL: core::sync::atomic::AtomicU64 =
             core::sync::atomic::AtomicU64::new(0);
         let mut active = vm::ActiveVcpuGuard::new(&RUNNER_CELL, 0);
         assert!(
-            space.vcpu_run_prepare(root2, 1, &mut active).is_ok(),
+            space.vcpu_run_prepare(crate::cnode_h(&*space, root2), 1, &mut active).is_ok(),
             "the run-prepare path resolves — the vCPU is runnable"
         );
     }
@@ -682,7 +682,7 @@ mod tests {
             .expect("cn1 cap in root");
         space
             .vm_create(
-                root,
+                crate::cnode_h(&*space, root),
                 1,
                 4,
                 1,
@@ -692,10 +692,10 @@ mod tests {
             )
             .expect("vm create into cn1[1]");
         space
-            .vcpu_create(root, 4 | (1 << 6), 4, 2)
+            .vcpu_create(crate::cnode_h(&*space, root), 4 | (1 << 6), 4, 2)
             .expect("vcpu 0 into cn1[2]");
         space
-            .vcpu_create(root, 4 | (1 << 6), 4, 3)
+            .vcpu_create(crate::cnode_h(&*space, root), 4 | (1 << 6), 4, 3)
             .expect("vcpu 1 into cn1[3]");
         let vm_id = space.test_slot_cap(cn1, 1).expect("vm cap").object_ref;
         let vcpu0 = space.vm_object(vm_id).expect("vm").vcpu_table[0].expect("v0");
@@ -741,8 +741,8 @@ mod tests {
             );
         }
         assert!(
-            space.vcpu_pause(root2, 2).is_ok()
-                && space.vcpu_pause(root2, 3).is_ok(),
+            space.vcpu_pause(crate::cnode_h(&*space, root2), 2).is_ok()
+                && space.vcpu_pause(crate::cnode_h(&*space, root2), 3).is_ok(),
             "both vCPUs pause through the surviving caps — runnable"
         );
     }

@@ -61,7 +61,7 @@ mod tests {
     fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) -> u64 {
         let authority_ref = vm::register_vm_authority().expect("authority registration");
         space
-            .bind_vm_authority_to_cnode_slot(root, 2, auth_slot, authority_ref)
+            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 2, auth_slot, authority_ref)
             .expect("authority mint");
         authority_ref
     }
@@ -75,7 +75,7 @@ mod tests {
         install_authority(space, root, 4);
         let _ = space
             .vm_create(
-                root,
+                crate::cnode_h(&*space, root),
                 dest_cptr(4),
                 2,
                 5,
@@ -88,7 +88,7 @@ mod tests {
         let vm_cap = space.test_slot_cap(destination, 5).unwrap();
         let vm_id = vm_cap.object_ref;
 
-        assert_eq!(space.vcpu_create(root, dest_cptr(5), 2, 7), Ok(0));
+        assert_eq!(space.vcpu_create(crate::cnode_h(&*space, root), dest_cptr(5), 2, 7), Ok(0));
         let vcpu_cap = space.test_slot_cap(destination, 7).unwrap();
         let vcpu_id = vcpu_cap.object_ref;
 
@@ -269,11 +269,11 @@ mod tests {
         // A owns the Vm; the only GuestMemory cap lands in B's space.
         let authority_ref = vm::register_vm_authority().expect("authority registration");
         space
-            .bind_vm_authority_to_cnode_slot(root_a, 0, 4, authority_ref)
+            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root_a), 0, 4, authority_ref)
             .expect("authority mint into A");
         space
             .vm_create(
-                root_a,
+                crate::cnode_h(&*space, root_a),
                 4,
                 0,
                 5,
@@ -286,7 +286,7 @@ mod tests {
         let gmem_id = space.vm_object(vm_id).unwrap().gmem_id;
         // root_a[2] names root_b: derive the gmem cap into B's space.
         space
-            .vm_derive_gmem(root_a, 5, 2, 1)
+            .vm_derive_gmem(crate::cnode_h(&*space, root_a), 5, 2, 1)
             .expect("gmem cap into B");
 
         // Root B out of A's namespace so the destroy is not refused by the

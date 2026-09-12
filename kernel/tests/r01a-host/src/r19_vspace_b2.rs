@@ -85,8 +85,8 @@ mod tests {
             .expect("untyped cap");
         let frame_cap = space
             .retype_into_slot(
-                root,
-                ut_handle.id,
+                crate::cnode_h(&*space, root),
+                ut_handle,
                 CapRights::ALL,
                 2,
                 CapType::Frame,
@@ -129,7 +129,7 @@ mod tests {
         // The mapper's VSpace V: registered, with F mapped at `va`.
         let vspace = PhysAddr::new(0x0300_0000);
         let va = VirtAddr::new(0x0000_0040_0000);
-        vmm::register_vspace(vspace, root);
+        vmm::register_vspace(vspace, crate::cnode_h(&*space, root));
         let mut pt = PageTableManager::new_for_process(vspace);
         pt.map_page(va, frame_phys);
 
@@ -192,7 +192,7 @@ mod tests {
         let vspace = PhysAddr::new(0x0301_0000);
         let stack_phys = PhysAddr::new(0x0088_8000);
         let stack_va = 0x0000_7F00_0000u64;
-        vmm::register_vspace(vspace, 0);
+        vmm::register_vspace(vspace, crate::cap::capability::ObjectHandle::NONE);
         let mut pt = PageTableManager::new_for_process(vspace);
         pt.map_page(VirtAddr::new(stack_va), stack_phys);
 
@@ -226,7 +226,7 @@ mod tests {
         let vspace2 = PhysAddr::new(0x0302_0000);
         let stack2_phys = PhysAddr::new(0x0089_0000);
         let stack2_va = 0x0000_7F10_0000u64;
-        vmm::register_vspace(vspace2, 0);
+        vmm::register_vspace(vspace2, crate::cap::capability::ObjectHandle::NONE);
         PageTableManager::new_for_process(vspace2)
             .map_page(VirtAddr::new(stack2_va), stack2_phys);
         *scheduler::THREADS[6].lock() = Some(scheduler::ThreadEntry {

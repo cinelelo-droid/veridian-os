@@ -48,7 +48,7 @@ mod tests {
     fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) -> u64 {
         let authority_ref = vm::register_vm_authority().expect("authority registration");
         space
-            .bind_vm_authority_to_cnode_slot(root, 2, auth_slot, authority_ref)
+            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 2, auth_slot, authority_ref)
             .expect("authority mint");
         authority_ref
     }
@@ -59,7 +59,7 @@ mod tests {
         auth_cptr: u64,
         dma_slot: usize,
     ) -> Result<u64, DmaDomainError> {
-        space.dma_domain_create(root, auth_cptr, 2, dma_slot)
+        space.dma_domain_create(crate::cnode_h(&*space, root), auth_cptr, 2, dma_slot)
     }
 
     fn create_frame(space: &mut CapabilitySpace, dest: u64, slot: usize) -> u64 {
@@ -96,7 +96,7 @@ mod tests {
             new_mapped_domain();
 
         space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
             .expect("map");
 
         let domain = space.dma_domain_object(1).unwrap();
@@ -112,7 +112,7 @@ mod tests {
         assert_eq!(frame.dma_ref_count(), 1);
 
         space
-            .dma_domain_unmap(root, dma_cptr, 0x10000, 0x1000)
+            .dma_domain_unmap(crate::cnode_h(&*space, root), dma_cptr, 0x10000, 0x1000)
             .expect("unmap");
         let domain = space.dma_domain_object(1).unwrap();
         assert!(domain.mappings.is_empty());
@@ -127,12 +127,12 @@ mod tests {
             new_mapped_domain();
 
         let err = space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10001, 0x1000, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10001, 0x1000, DMA_PERM_READ)
             .expect_err("unaligned iova");
         assert!(matches!(err, DmaDomainError::InvalidArgument(_)));
 
         let err = space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x0800, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10000, 0x0800, DMA_PERM_READ)
             .expect_err("unaligned len");
         assert!(matches!(err, DmaDomainError::InvalidArgument(_)));
     }
@@ -144,17 +144,17 @@ mod tests {
             new_mapped_domain();
 
         let err = space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10000, 0, DMA_PERM_READ)
             .expect_err("zero len");
         assert!(matches!(err, DmaDomainError::InvalidArgument(_)));
 
         let err = space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, 0)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10000, 0x1000, 0)
             .expect_err("zero perms");
         assert!(matches!(err, DmaDomainError::InvalidArgument(_)));
 
         let err = space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, 0xff)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10000, 0x1000, 0xff)
             .expect_err("unknown permission bits");
         assert!(matches!(err, DmaDomainError::InvalidArgument(_)));
     }
@@ -171,7 +171,7 @@ mod tests {
         // would SUCCEED: the error assertion is mutation-sensitive.
         let err = space
             .dma_domain_map(
-                root,
+                crate::cnode_h(&*space, root),
                 dma_cptr,
                 frame_cptr,
                 0xFFFF_FFFF_FFFF_F000,
@@ -199,7 +199,7 @@ mod tests {
             new_mapped_domain();
 
         let err = space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x2000, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10000, 0x2000, DMA_PERM_READ)
             .expect_err("mapping larger than frame");
         assert!(matches!(err, DmaDomainError::InvalidArgument(_)));
     }
@@ -211,22 +211,22 @@ mod tests {
             new_mapped_domain();
 
         space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
             .unwrap();
 
         let err = space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
             .expect_err("identical mapping overlap");
         assert!(matches!(err, DmaDomainError::InvalidArgument(_)));
 
         let err = space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10800, 0x1000, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10800, 0x1000, DMA_PERM_READ)
             .expect_err("partial overlap");
         assert!(matches!(err, DmaDomainError::InvalidArgument(_)));
 
         // Non-overlapping is allowed.
         space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x20000, 0x1000, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x20000, 0x1000, DMA_PERM_READ)
             .expect("non-overlapping map");
     }
 
@@ -250,7 +250,7 @@ mod tests {
         let frame_cptr = dest_cptr(6);
 
         let err = space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
             .expect_err("domain without WRITE");
         assert_eq!(err, DmaDomainError::NoAuthority);
 
@@ -275,7 +275,7 @@ mod tests {
         let frame_cptr = dest_cptr(6);
 
         let err = space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_WRITE)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_WRITE)
             .expect_err("frame without WRITE for device-writable");
         assert_eq!(err, DmaDomainError::NoAuthority);
 
@@ -284,7 +284,7 @@ mod tests {
         let grant_only = Capability::new(CapType::Frame, CapRights::GRANT, frame_id2);
         space.test_insert_cap(dest, 6, grant_only).unwrap();
         let err = space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
             .expect_err("GRANT alone");
         assert_eq!(err, DmaDomainError::NoAuthority);
     }
@@ -296,7 +296,7 @@ mod tests {
             new_mapped_domain();
 
         let err = space
-            .dma_domain_unmap(root, dma_cptr, 0x10000, 0x1000)
+            .dma_domain_unmap(crate::cnode_h(&*space, root), dma_cptr, 0x10000, 0x1000)
             .expect_err("unmap without mapping");
         assert!(matches!(err, DmaDomainError::InvalidArgument(_)));
     }
@@ -313,7 +313,7 @@ mod tests {
             new_mapped_domain();
 
         space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
             .unwrap();
 
         for (iova, len) in [
@@ -323,7 +323,7 @@ mod tests {
             (0x0F000, 0x1000),       // overlapping start, wrong iova
         ] {
             let err = space
-                .dma_domain_unmap(root, dma_cptr, iova, len)
+                .dma_domain_unmap(crate::cnode_h(&*space, root), dma_cptr, iova, len)
                 .expect_err("non-exact unmap must be refused");
             assert!(
                 matches!(err, DmaDomainError::InvalidArgument(_)),
@@ -343,7 +343,7 @@ mod tests {
 
         // Positive control: the exact range still unmaps.
         space
-            .dma_domain_unmap(root, dma_cptr, 0x10000, 0x1000)
+            .dma_domain_unmap(crate::cnode_h(&*space, root), dma_cptr, 0x10000, 0x1000)
             .expect("exact unmap");
         assert!(
             space
@@ -370,7 +370,7 @@ mod tests {
         let frame_cptr = dest_cptr(6);
 
         space
-            .dma_domain_map(root, dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
+            .dma_domain_map(crate::cnode_h(&*space, root), dma_cptr, frame_cptr, 0x10000, 0x1000, DMA_PERM_READ)
             .unwrap();
 
         // An active (unquiesced) `DmaDomain` blocks CSpace teardown

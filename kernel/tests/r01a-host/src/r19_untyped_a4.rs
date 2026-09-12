@@ -80,8 +80,8 @@ mod tests {
     ) -> Capability {
         space
             .retype_into_slot(
-                root,
-                ut_id,
+                crate::cnode_h(&*space, root),
+                crate::untyped_h(&*space, ut_id),
                 CapRights::ALL,
                 dest_slot as u64,
                 CapType::IoMem,
@@ -99,8 +99,8 @@ mod tests {
     ) -> Capability {
         space
             .retype_into_slot(
-                root,
-                ut_id,
+                crate::cnode_h(&*space, root),
+                crate::untyped_h(&*space, ut_id),
                 CapRights::ALL,
                 dest_slot as u64,
                 CapType::Frame,

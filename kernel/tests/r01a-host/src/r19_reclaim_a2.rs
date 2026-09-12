@@ -62,7 +62,7 @@ mod tests {
     fn install_authority(space: &mut CapabilitySpace, root: u64, slot: usize) {
         let authority_ref = vm::register_vm_authority().expect("authority registration");
         space
-            .bind_vm_authority_to_cnode_slot(root, 0, slot, authority_ref)
+            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 0, slot, authority_ref)
             .expect("authority mint");
     }
 
@@ -74,7 +74,7 @@ mod tests {
     ) -> u64 {
         space
             .vm_create(
-                root,
+                crate::cnode_h(&*space, root),
                 auth_cptr,
                 0,
                 dest_slot,
@@ -161,7 +161,7 @@ mod tests {
             .expect("domain");
         space
             .dma_domain_map(
-                root,
+                crate::cnode_h(&*space, root),
                 4,
                 1,
                 0x1_0000,
@@ -176,7 +176,7 @@ mod tests {
         assert!(space.frame_object(frame_id).is_some());
 
         space
-            .dma_domain_unmap(root, 4, 0x1_0000, 0x1000)
+            .dma_domain_unmap(crate::cnode_h(&*space, root), 4, 0x1_0000, 0x1000)
             .expect("unmap — dma_ref_count = 0");
         let report = space.orphan_sweep(FULL_SWEEP);
         assert!(report.freed >= 1);
@@ -200,7 +200,7 @@ mod tests {
             )
             .expect("untyped cap");
         let frame_cap = space
-            .retype_into_slot(root, handle.id, CapRights::ALL, 2, CapType::Frame, 12, 1)
+            .retype_into_slot(crate::cnode_h(&*space, root), handle, CapRights::ALL, 2, CapType::Frame, 12, 1)
             .expect("retype frame");
         let frame_id = frame_cap.object_ref;
 
@@ -274,7 +274,7 @@ mod tests {
 
         install_authority(&mut space, root, 1);
         let vm_id = model_vm_create(&mut space, root, 1, 2);
-        let _table_slot = space.vcpu_create(root, 2, 0, 3).expect("vcpu");
+        let _table_slot = space.vcpu_create(crate::cnode_h(&*space, root), 2, 0, 3).expect("vcpu");
         let vcpu_id = space
             .vm_object(vm_id)
             .expect("vm")

@@ -923,7 +923,9 @@ use crate::mm::tlb::CpuMask;
 
 pub struct VSpaceRecord {
     pub root: PhysAddr,
-    pub owner_cspace_root: u64,
+    /// F-20-2: generation-exact owner identity — a recycled CNode at the
+    /// same registry index can never alias VSpace ownership.
+    pub owner_cspace_root: crate::cap::capability::ObjectHandle,
     pub affinity: CpuMask,
 }
 
