@@ -12,7 +12,7 @@ remaining C gate on the R0.12 (ABI freeze) critical path.
 
 Phase 19/20 hardened object lifecycle and IPC under adversarial review,
 but always *one lock at a time* or in bounded pairs. The kernel now has
-~30 static `Mutex`es plus per-element arrays (`THREADS[1024]`,
+~30 static `Mutex`es plus per-element arrays (`THREADS[256]`,
 `CORE_QUEUES[4]`, `BOUND_INTERRUPTS`, `VIRTIO_DEVICES`,
 `VM_AUTHORITIES`, the CDT/CNode pools, `ORPHAN_STATE`, the deferred
 reclaim queues) and five distinct cross-CPU protocols (TLB shootdown
@@ -77,3 +77,4 @@ items found here become 21.4+ corrective work or named deferrals.
 | Step | State | Summary | Sidecar | Verification |
 |---|---|---|---|---|
 | 21.0 | done | this plan + roadmap sync | — | architect |
+| 21.0-fix | done | `THREADS[1024]` → `THREADS[256]` per step-3 review (actual `MAX_THREADS = 256`, `kernel/src/sched/scheduler.rs:24`) | — | reviewer |
