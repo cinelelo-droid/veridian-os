@@ -754,6 +754,12 @@ pub mod sched {
             pub dying: bool,
             pub active_vcpu: core::sync::atomic::AtomicU64,
             pub generation: u64,
+            /// F-20-7 mirror field: the wake word a notification waiter
+            /// reads on resume.
+            pub notification_bits: u64,
+            /// F-20-6 mirror field: set when the drain woken this thread
+            /// because its endpoint/notification was destroyed.
+            pub ipc_object_destroyed: bool,
             /// NEW-2 mirror fields: the auto-provisioned user stack.
             pub provisioned_user_stack: Option<crate::mm::address::PhysAddr>,
             pub provisioned_user_stack_va: u64,
@@ -772,6 +778,8 @@ pub mod sched {
                     dying: false,
                     active_vcpu: core::sync::atomic::AtomicU64::new(0),
                     generation: 0,
+                    notification_bits: 0,
+                    ipc_object_destroyed: false,
                     provisioned_user_stack: None,
                     provisioned_user_stack_va: 0,
                 }
@@ -816,6 +824,30 @@ pub mod sched {
         /// the current runner.
         pub fn current_thread_idx() -> Option<usize> {
             *CURRENT_THREAD_IDX.lock()
+        }
+
+        /// Host mirror of `unblock_thread` — transitions a blocked thread
+        /// to Ready (no per-CPU queues/IPIs in the model).
+        pub fn unblock_thread(thread_idx: usize) {
+            if let Some(mut guard) = THREADS.get(thread_idx).map(|t| t.lock()) {
+                if let Some(entry) = guard.as_mut() {
+                    if matches!(
+                        entry.tcb.state,
+                        ThreadState::BlockedOnSend
+                            | ThreadState::BlockedOnReceive
+                            | ThreadState::BlockedOnNotification
+                    ) {
+                        entry.tcb.state = ThreadState::Ready;
+                    }
+                }
+            }
+        }
+
+        /// F-20-6 mirror: flag-then-unblock a waiter whose object is
+        /// being destroyed.
+        pub fn wake_with_object_destroyed(thread_idx: usize) {
+            with_tcb_mut(thread_idx, |tcb| tcb.ipc_object_destroyed = true);
+            unblock_thread(thread_idx);
         }
 
         /// C2-N1 observability channel: the registration class
@@ -6125,6 +6157,8 @@ pub mod r20_c2n1;
 pub mod r20_f20_2;
 pub mod r20_f20_4;
 pub mod r20_f20_5;
+pub mod r20_f20_6;
+pub mod r20_f20_7;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

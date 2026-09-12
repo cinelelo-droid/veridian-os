@@ -27,6 +27,21 @@ impl Notification {
     }
 
     fn push_wait(&mut self, thread_idx: usize) {
+        // T2 (endpoint parity): a dying thread must never be re-enqueued.
+        // Clear its intrusive links and return, treating it as absent.
+        {
+            let mut guard = THREADS[thread_idx].lock();
+            if let Some(ref mut entry) = *guard {
+                if entry.tcb.dying {
+                    entry.tcb.prev_blocked = None;
+                    entry.tcb.next_blocked = None;
+                    return;
+                }
+            } else {
+                return;
+            }
+        }
+
         if let Some(tail_idx) = self.tail {
             if let Some(ref mut entry) = *THREADS[tail_idx].lock() {
                 entry.tcb.next_blocked = Some(thread_idx);
@@ -46,31 +61,41 @@ impl Notification {
         }
     }
 
-    fn pop_wait(&mut self) -> Option<usize> {
-        let idx = self.head?;
+    /// F-20-6: pub so the destroy path can drain queued waiters.
+    pub fn pop_wait(&mut self) -> Option<usize> {
+        // T2 (endpoint parity): skip dying threads at the head — a dying
+        // peer is treated as absent and unlinked without delivery.
+        loop {
+            let idx = self.head?;
 
-        let next = if let Some(ref entry) = *THREADS[idx].lock() {
-            entry.tcb.next_blocked
-        } else {
-            None
-        };
+            let (next, is_dying) = if let Some(ref entry) = *THREADS[idx].lock() {
+                (entry.tcb.next_blocked, entry.tcb.dying)
+            } else {
+                self.head = None;
+                self.tail = None;
+                return None;
+            };
 
-        if let Some(next_idx) = next {
-            if let Some(ref mut entry) = *THREADS[next_idx].lock() {
-                entry.tcb.prev_blocked = None;
+            if let Some(next_idx) = next {
+                if let Some(ref mut entry) = *THREADS[next_idx].lock() {
+                    entry.tcb.prev_blocked = None;
+                }
+                self.head = Some(next_idx);
+            } else {
+                self.head = None;
+                self.tail = None;
             }
-            self.head = Some(next_idx);
-        } else {
-            self.head = None;
-            self.tail = None;
-        }
 
-        if let Some(ref mut entry) = *THREADS[idx].lock() {
-            entry.tcb.prev_blocked = None;
-            entry.tcb.next_blocked = None;
-        }
+            if let Some(ref mut entry) = *THREADS[idx].lock() {
+                entry.tcb.prev_blocked = None;
+                entry.tcb.next_blocked = None;
+            }
 
-        Some(idx)
+            if is_dying {
+                continue;
+            }
+            return Some(idx);
+        }
     }
 
     pub fn remove_thread(&mut self, thread_idx: usize) -> bool {
@@ -135,6 +160,24 @@ impl Notification {
         } else {
             None
         }
+    }
+
+    /// F-20-7: atomic signal+consume — OR the bits, pop the head waiter,
+    /// and hand it the accumulated word in ONE operation (the caller
+    /// holds CAP_SPACE for the whole call). The old two-step
+    /// `signal()`-then-`wait()` ran under two separate holds: a second
+    /// signaler could pop another waiter mid-window, leaving the first
+    /// signaler's `wait()` to observe word==0 and re-enqueue a popped
+    /// thread that was about to be unblocked with a 0-bit wake.
+    pub fn signal_and_consume(&mut self, bits: u64) -> Option<(usize, u64)> {
+        self.word |= bits;
+        if self.word == 0 {
+            return None;
+        }
+        let idx = self.pop_wait()?;
+        let word = self.word;
+        self.word = 0;
+        Some((idx, word))
     }
 
     /// Read and clear the notification word if it's non-zero. Otherwise, enqueue the thread.

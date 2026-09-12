@@ -219,6 +219,12 @@ pub struct Tcb {
     /// clears it to return the typed timeout error (no ambiguous success).
     pub ipc_timed_out: bool,
 
+    /// F-20-6: set when the thread is woken because the endpoint or
+    /// notification it was queued on was destroyed. The resumed handler
+    /// consumes it to return SYS_ERR_OBJECT_DESTROYED — never a
+    /// permanent lost wakeup, never an ambiguous success.
+    pub ipc_object_destroyed: bool,
+
     /// Thread priority (0 = lowest, 255 = highest).
     pub priority: u8,
 
@@ -402,6 +408,7 @@ impl Tcb {
             switch_out_pending: None,
             ipc_deadline: 0,
             ipc_timed_out: false,
+            ipc_object_destroyed: false,
             priority: 128, // Default: middle priority
             fault_handler: None,
             tid,

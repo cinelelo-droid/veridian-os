@@ -2248,6 +2248,11 @@ pub fn arm_ipc_timeout(timeout_us: u64) {
 /// SYS_ERR_IPC_TIMEOUT. Also clears the deadline (a normal wake leaves a
 /// stale entry in the timer queue; the expired-loop ignores threads that
 /// are no longer IPC-blocked).
+///
+/// F-20-8: a timed-out waiter must not carry IPC leftovers into its next
+/// operation — `pending_ipc` deposited by a peer racing the deadline would
+/// be consumed by the NEXT recv, and a stale `reply_thread` would leave a
+/// dangling reply chain. Consume-and-clear both on the timeout resume.
 pub fn take_ipc_timeout() -> bool {
     let Some(idx) = current_thread_idx() else { return false };
     let mut timed_out = false;
@@ -2255,8 +2260,104 @@ pub fn take_ipc_timeout() -> bool {
         timed_out = entry.tcb.ipc_timed_out;
         entry.tcb.ipc_timed_out = false;
         entry.tcb.ipc_deadline = 0;
+        if timed_out {
+            // F-20-8: only on a real timeout — a normal wake's delivered
+            // pending_ipc must survive until the resume path consumes it.
+            entry.tcb.pending_ipc = None;
+            entry.tcb.reply_thread = None;
+            entry.tcb.pending_send_error = None;
+            // F-20-6: the wake flags are mutually exclusive — a timeout
+            // consume clears a racing destroy flag so a later resume can
+            // never report a stale destroyed error.
+            entry.tcb.ipc_object_destroyed = false;
+        }
     }
     timed_out
+}
+
+/// F-20-6: consume the object-destroyed wake flag from the resumed
+/// handler. True means the wait ended because its endpoint/notification
+/// was destroyed — the caller must return SYS_ERR_OBJECT_DESTROYED.
+/// Clears the same leftovers a timeout does (the wake classes are
+/// mutually exclusive; whichever consumes first wins).
+pub fn take_ipc_object_destroyed() -> bool {
+    let Some(idx) = current_thread_idx() else { return false };
+    if let Some(entry) = THREADS[idx].lock().as_mut() {
+        let destroyed = entry.tcb.ipc_object_destroyed;
+        if destroyed {
+            entry.tcb.ipc_object_destroyed = false;
+            entry.tcb.ipc_timed_out = false;
+            entry.tcb.ipc_deadline = 0;
+            entry.tcb.pending_ipc = None;
+            entry.tcb.reply_thread = None;
+            entry.tcb.pending_send_error = None;
+        }
+        destroyed
+    } else {
+        false
+    }
+}
+
+/// F-20-6: wake one waiter whose endpoint/notification is being
+/// destroyed. The destroyed flag is set BEFORE the unblock so a
+/// cross-CPU schedule can never observe a bare wake.
+pub fn wake_with_object_destroyed(thread_idx: usize) {
+    with_tcb_mut(thread_idx, |tcb| tcb.ipc_object_destroyed = true);
+    unblock_thread(thread_idx);
+}
+
+/// F-20-8: atomic recheck+commit of a pending IPC payload.
+///
+/// The T4c revalidation and the deposit run in earlier, separate holds —
+/// the popped peer can expire (ipc_timed_out / Blocked→Ready) inside that
+/// window. Committing anyway would install a `pending_ipc` the timed-out
+/// peer's NEXT recv would consume as a ghost, and leave the sender's
+/// `reply_thread` dangling. Revalidate generation, expected blocked state,
+/// and not-timed-out under the SAME `THREADS` hold that stores the
+/// payload: a committed pending_ipc always names a live waiter.
+pub fn commit_pending_ipc(
+    thread_idx: usize,
+    generation: u64,
+    expected_state: ThreadState,
+    pending: crate::sched::tcb::PendingIpc,
+) -> bool {
+    match THREADS[thread_idx].lock().as_mut() {
+        Some(entry)
+            if entry.tcb.generation == generation
+                && entry.tcb.state == expected_state
+                && !entry.tcb.ipc_timed_out =>
+        {
+            entry.tcb.set_pending_ipc(pending);
+            true
+        }
+        _ => false,
+    }
+}
+
+/// F-20-8: same atomic recheck for the reply-link commit — set
+/// `reply_thread` (and optionally a new blocked state) on a popped peer
+/// only if it is still the same live waiter the T4c check validated.
+pub fn commit_reply_link(
+    thread_idx: usize,
+    generation: u64,
+    expected_state: ThreadState,
+    reply_to: usize,
+    new_state: Option<ThreadState>,
+) -> bool {
+    match THREADS[thread_idx].lock().as_mut() {
+        Some(entry)
+            if entry.tcb.generation == generation
+                && entry.tcb.state == expected_state
+                && !entry.tcb.ipc_timed_out =>
+        {
+            entry.tcb.reply_thread = Some(reply_to);
+            if let Some(state) = new_state {
+                entry.tcb.state = state;
+            }
+            true
+        }
+        _ => false,
+    }
 }
 
 /// Unblock a thread.

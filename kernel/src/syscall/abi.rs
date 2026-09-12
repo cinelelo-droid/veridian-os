@@ -158,6 +158,13 @@ pub const SYS_ERR_DMA_INVALID: u64 = u64::MAX - 8;
 /// distinguish "authority gone, resources pending" from a clean `0`.
 pub const SYS_ERR_RECLAIM_RETAINED: u64 = u64::MAX - 9;
 
+// ── F-20-6 (Phase 20.6f) ───────────────────────────────────────────────
+/// Returned to a thread woken because the endpoint/notification it was
+/// blocked on was destroyed (drain-and-fail): the wait can never
+/// complete — the object no longer exists. Distinct from
+/// SYS_ERR_IPC_TIMEOUT: the deadline did not fire, the peer is gone.
+pub const SYS_ERR_OBJECT_DESTROYED: u64 = u64::MAX - 10;
+
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 #[allow(dead_code)]
 pub const GMAP_PERM_READ: u64 = 1 << 0;

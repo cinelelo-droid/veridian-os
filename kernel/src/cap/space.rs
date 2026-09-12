@@ -2570,7 +2570,15 @@ impl CapabilitySpace {
                     // Pack fault reason into low 32 bits and the domain id as a
                     // source hint into the high 32 bits.
                     let word = (reason & 0xffff_ffff) | ((domain_id & 0xffff_ffff) << 32);
-                    let _ = notif.signal(word);
+                    // F-20-7: signal_and_consume returns the popped waiter
+                    // WITH its word — the old `signal()` alone unlinked the
+                    // waiter without ever unblocking it (lost wakeup).
+                    if let Some((waiter_idx, val)) = notif.signal_and_consume(word) {
+                        crate::sched::scheduler::with_tcb_mut(waiter_idx, |tcb| {
+                            tcb.notification_bits = val;
+                        });
+                        crate::sched::scheduler::unblock_thread(waiter_idx);
+                    }
                 }
             }
         }
@@ -3860,6 +3868,23 @@ impl CapabilitySpace {
     /// Test helper to mint a `Notification` object and a cap for it in
     /// `cnode_id`/`slot`.
     #[cfg(test)]
+    /// F-20-6 test helper: allocate an `IpcEndpoint` object and install
+    /// its capability at `slot` of `cnode_id`.
+    #[cfg(test)]
+    pub(crate) fn test_create_endpoint(
+        &mut self,
+        cnode_id: u64,
+        slot: usize,
+    ) -> Result<u64, &'static str> {
+        let handle = self.alloc_endpoint(crate::ipc::endpoint::IpcEndpoint::new())?;
+        self.insert_cap_slot(
+            cnode_id,
+            slot,
+            Capability::for_object(CapType::Endpoint, CapRights::ALL, handle),
+        )
+        .map(|_| handle.id)
+    }
+
     pub(crate) fn test_create_notification(
         &mut self,
         cnode_id: u64,
@@ -4989,11 +5014,27 @@ impl CapabilitySpace {
                 report.cnodes += 1;
             }
             CapType::Endpoint => {
-                self.endpoints[slot_idx].object = None;
+                // F-20-6 drain-and-fail: every queued waiter is popped
+                // and woken with the typed destroyed error — the object
+                // must never leave a permanent lost wakeup behind.
+                // `unblock_thread` takes only CORE_QUEUES/THREADS, which
+                // rank below CAP_SPACE in the established order.
+                if let Some(mut ep) = self.endpoints[slot_idx].object.take() {
+                    while let Some(peer) = ep.pop_send() {
+                        crate::sched::scheduler::wake_with_object_destroyed(peer.idx);
+                    }
+                    while let Some(peer) = ep.pop_recv() {
+                        crate::sched::scheduler::wake_with_object_destroyed(peer.idx);
+                    }
+                }
                 report.endpoints += 1;
             }
             CapType::Notification => {
-                self.notifications[slot_idx].object = None;
+                if let Some(mut notif) = self.notifications[slot_idx].object.take() {
+                    while let Some(idx) = notif.pop_wait() {
+                        crate::sched::scheduler::wake_with_object_destroyed(idx);
+                    }
+                }
                 report.notifications += 1;
             }
             _ => return false,

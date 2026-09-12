@@ -53,6 +53,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         scheduler::take_ipc_timeout()
     }
 
+    /// F-20-6: consume the destroyed-wake flag — the object the thread
+    /// was blocked on was destroyed while it waited.
+    fn ipc_object_destroyed() -> bool {
+        scheduler::take_ipc_object_destroyed()
+    }
+
     let ret = match syscall_num {
         SYS_SEND => {
             // RDI = endpoint CPtr
@@ -242,17 +248,24 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         Some(sender_idx),
                         Some(receiver.idx),
                     );
-                    let stored = scheduler::with_tcb_mut(receiver.idx, |tcb| {
-                        tcb.set_pending_ipc(PendingIpc {
+                    // F-20-8: recheck under the same hold that commits —
+                    // a receiver that expired inside the revalidate→commit
+                    // window must not get a stale pending_ipc its NEXT
+                    // recv would consume.
+                    let stored = scheduler::commit_pending_ipc(
+                        receiver.idx,
+                        receiver.generation,
+                        ThreadState::BlockedOnReceive,
+                        PendingIpc {
                             sender_idx,
                             message: delivered_msg,
                             cap_slots,
                             cap_count,
-                        });
-                    });
-                    if stored.is_none() {
+                        },
+                    );
+                    if !stored {
                         crate::serial_println!(
-                            "[SYSCALL] SYS_SEND: receiver TCB {} not found",
+                            "[SYSCALL] SYS_SEND: receiver {} expired in the commit window",
                             receiver.idx
                         );
                         return u64::MAX;
@@ -289,7 +302,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // frame with the reply result — the wake must return
                     // what the frame carries, never discard it.
                     unsafe { core::ptr::write_volatile(&mut frame.rax, 0) };
-                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; }
                     let resumed_idx = match scheduler::current_thread_idx() {
                         Some(idx) => idx,
                         None => return u64::MAX,
@@ -435,13 +448,26 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     .unwrap_or(false);
 
                     if is_syscall {
+                        // F-20-8: recheck the popped sender under the same
+                        // hold that installs the reply link — a timeout in
+                        // the revalidate→commit window must not leave a
+                        // dangling chain on a thread that already woke with
+                        // SYS_ERR_IPC_TIMEOUT.
+                        if !scheduler::commit_reply_link(
+                            sender_idx,
+                            sender.generation,
+                            ThreadState::BlockedOnSend,
+                            receiver_idx,
+                            Some(ThreadState::BlockedOnReceive),
+                        ) {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_RECV: sender {} expired in the commit window",
+                                sender_idx
+                            );
+                            return u64::MAX;
+                        }
                         scheduler::with_tcb_mut(receiver_idx, |tcb| {
                             tcb.reply_thread = Some(sender_idx)
-                        });
-                        scheduler::with_tcb_mut(sender_idx, |tcb| {
-                            tcb.state = ThreadState::BlockedOnReceive;
-                            // PLAN-PHASE10 10.1: pair the caller-side reply link (T4c.3).
-                            tcb.reply_thread = Some(receiver_idx);
                         });
                         // C2-D3 (feature `pi-inheritance`): the caller now
                         // reply-waits on the receiver — publish the donation.
@@ -489,7 +515,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         None,
                         Some(receiver_idx),
                     );
-                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; }
                     let resumed_idx = match scheduler::current_thread_idx() {
                         Some(idx) => idx,
                         None => {
@@ -1886,9 +1912,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 };
             let bits = frame.rsi;
 
-            let waiter =
+            // F-20-7: signal+consume under ONE CAP_SPACE hold — a second
+            // signaler can no longer interleave between the pop and the
+            // word read and re-enqueue a popped waiter with a 0-bit wake.
+            let delivered =
                 match crate::cap::space::with_notification_mut(&notif_cap, |notif| {
-                    notif.signal(bits)
+                    notif.signal_and_consume(bits)
                 }) {
                     Some(w) => w,
                     None => {
@@ -1898,16 +1927,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 };
 
             #[cfg(feature = "r01c2-smp-migration")]
-            scheduler::r01c2_note_notification_signal(waiter);
+            scheduler::r01c2_note_notification_signal(delivered.map(|(idx, _)| idx));
 
-            if let Some(thread_idx) = waiter {
-                let final_word =
-                    crate::cap::space::with_notification_mut(&notif_cap, |notif| {
-                        notif.wait(thread_idx)
-                    })
-                    .flatten();
-
-                let val = final_word.unwrap_or(0);
+            if let Some((thread_idx, val)) = delivered {
                 scheduler::with_tcb_mut(thread_idx, |tcb| tcb.notification_bits = val);
                 scheduler::unblock_thread(thread_idx);
             }
@@ -1949,6 +1971,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     #[cfg(feature = "r01c2-smp-migration")]
                     scheduler::r01c2_note_notification_wait(current_idx);
                     scheduler::block_current(ThreadState::BlockedOnNotification);
+                    // F-20-6: the notification was destroyed while we
+                    // waited — typed error, never a lost wakeup.
+                    if ipc_object_destroyed() {
+                        return SYS_ERR_OBJECT_DESTROYED;
+                    }
                     let resumed_idx = match scheduler::current_thread_idx() {
                         Some(idx) => idx,
                         None => return u64::MAX,
@@ -2706,7 +2733,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
                         ep.push_recv(rx_idx);
                     });
-                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; }
                     return unsafe { core::ptr::read_volatile(&frame.rax) };
                 }
 
@@ -2736,14 +2763,26 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     return u64::MAX;
                                 }
                             };
-                        scheduler::with_tcb_mut(rx_idx, |tcb| {
-                            tcb.set_pending_ipc(PendingIpc {
+                        // F-20-8: atomic recheck+commit — an expired
+                        // receiver must not get a stale pending_ipc.
+                        if !scheduler::commit_pending_ipc(
+                            rx_idx,
+                            rx_gen,
+                            ThreadState::BlockedOnReceive,
+                            PendingIpc {
                                 sender_idx,
                                 message: msg.clone(),
                                 cap_slots,
                                 cap_count,
-                            });
-                        });
+                            },
+                        ) {
+                            crate::serial_println!(
+                                "[SYSCALL] SYS_CALL: receiver {} expired in the commit window",
+                                rx_idx
+                            );
+                            scheduler::with_tcb_mut(rx_idx, |tcb| tcb.reply_thread = None);
+                            return u64::MAX;
+                        }
                         scheduler::unblock_thread(rx_idx);
                         // PLAN-PHASE10 10.1 (review-by-boot): the arch fastpath
                         // pairs BOTH reply-chain links; the slowpath delivery set
@@ -2754,7 +2793,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // reply-waits on the receiver — publish the donation.
                         #[cfg(feature = "pi-inheritance")]
                         scheduler::pi_note_reply_wait(sender_idx, rx_idx);
-                        arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                        arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; }
                         unsafe { core::ptr::read_volatile(&frame.rax) }
                     } else if rx_frame.rax == SYS_REPLY_RECV {
                         // Fastpath direct copy for SYS_REPLY_RECV
@@ -2858,7 +2897,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 // the donation.
                                 #[cfg(feature = "pi-inheritance")]
                                 scheduler::pi_note_reply_wait(sender_idx, rx_idx);
-                                arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                                arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; }
                                 unsafe { core::ptr::read_volatile(&frame.rax) }
                             }
                             Some(Some(false)) => {
@@ -2890,7 +2929,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     );
                                     return u64::MAX;
                                 }
-                                arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                                arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; }
                                 unsafe { core::ptr::read_volatile(&frame.rax) }
                             }
                             _ => {
@@ -2913,7 +2952,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     );
                                     return u64::MAX;
                                 }
-                                arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                                arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; }
                                 unsafe { core::ptr::read_volatile(&frame.rax) }
                             }
                         }
@@ -2946,7 +2985,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             crate::serial_println!("[SYSCALL] SYS_CALL: failed to requeue sender");
                             return u64::MAX;
                         }
-                        arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                        arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; }
                         unsafe { core::ptr::read_volatile(&frame.rax) }
                     }
                 } else {
@@ -2974,7 +3013,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         crate::serial_println!("[SYSCALL] SYS_CALL: failed to requeue sender");
                         return u64::MAX;
                     }
-                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; }
                     unsafe { core::ptr::read_volatile(&frame.rax) }
                 }
             } else {
@@ -2983,7 +3022,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 });
                 match result {
                     Some(SendResult::Blocked) => {
-                        arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                        arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnSend); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; }
                         unsafe { core::ptr::read_volatile(&frame.rax) }
                     }
                     _ => {
@@ -3114,7 +3153,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     scheduler::with_tcb_mut(server_idx, |tcb| {
                         tcb.reply_thread = Some(tx_idx);
                     });
-                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                    arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; }
                     return unsafe { core::ptr::read_volatile(&frame.rax) };
                 }
 
@@ -3363,7 +3402,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         });
 
                         scheduler::unblock_thread(tx_idx);
-                        arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                        arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; }
                         unsafe { core::ptr::read_volatile(&frame.rax) }
                     }
                 } else {
@@ -3420,7 +3459,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             message.words[0]
                         }
                         Some(ReceiveResult::Blocked) => {
-                            arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                            arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; }
                             let resumed_idx = match scheduler::current_thread_idx() {
                                 Some(idx) => idx,
                                 None => return u64::MAX,
@@ -3585,7 +3624,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         message.words[0]
                     }
                     Some(ReceiveResult::Blocked) => {
-                        arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; }
+                        arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; }
                         let resumed_idx = match scheduler::current_thread_idx() {
                             Some(idx) => idx,
                             None => return u64::MAX,
@@ -5228,18 +5267,13 @@ pub fn trigger_hardware_interrupt(irq: u8) {
     };
 
     if let Some(bound) = bound {
-        let waiter = crate::cap::space::with_notification_mut(&bound.notification, |notif| {
-            notif.signal(bound.badge)
-        });
+        // F-20-7: atomic signal+consume (same race as SYS_SIGNAL).
+        let delivered =
+            crate::cap::space::with_notification_mut(&bound.notification, |notif| {
+                notif.signal_and_consume(bound.badge)
+            });
 
-        if let Some(Some(thread_idx)) = waiter {
-            let final_word =
-                crate::cap::space::with_notification_mut(&bound.notification, |notif| {
-                    notif.wait(thread_idx)
-                })
-                .flatten();
-
-            let val = final_word.unwrap_or(0);
+        if let Some(Some((thread_idx, val))) = delivered {
             scheduler::with_tcb_mut(thread_idx, |tcb| tcb.notification_bits = val);
             scheduler::unblock_thread(thread_idx);
         }

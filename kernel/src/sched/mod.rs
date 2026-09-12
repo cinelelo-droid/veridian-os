@@ -38,6 +38,7 @@ pub fn self_test() {
     test_slot_reservation_sequential();
     test_delete_switchout_refusal();
     test_ipc_timeout_stale_event();
+    test_ipc_commit_window_recheck();
     #[cfg(feature = "r01s-alloc-storm")]
     test_slot_reservation_storm();
     #[cfg(feature = "pi-inheritance")]
@@ -264,6 +265,126 @@ fn test_ipc_timeout_stale_event() {
     assert!(scheduler::delete_thread(slot).is_ok(), "probe cleanup");
 
     crate::serial_println!("[F201] stale timer event: PASS no-ghost + real-timeout-unchanged");
+}
+
+/// F-20-8 (Phase 20.6f): the IPC commit must revalidate the peer under
+/// the SAME hold that installs the payload — a peer that expired inside
+/// the revalidate→commit window refuses the commit (no ghost
+/// pending_ipc, no dangling reply_thread). And `take_ipc_timeout` must
+/// consume-and-clear a stale pending_ipc + reply link so a timed-out
+/// thread's NEXT recv can never consume leftovers.
+fn test_ipc_commit_window_recheck() {
+    let slot = scheduler::alloc_slot().expect("alloc_slot in F-20-8 self-test");
+    {
+        let mut entry = scheduler::THREADS[slot].lock();
+        *entry = Some(scheduler::ThreadEntry {
+            tcb: Tcb::new("f20_8_probe"),
+            switch_ctx: crate::arch::Context::zero(),
+            sched_ctx: sc::SchedContext::default(),
+        });
+    }
+    let probe_gen = scheduler::THREADS[slot]
+        .lock()
+        .as_ref()
+        .unwrap()
+        .tcb
+        .generation;
+    let pending = tcb::PendingIpc {
+        sender_idx: 0,
+        message: crate::ipc::message::MessageRegisters::empty(),
+        cap_slots: [0; 3],
+        cap_count: 0,
+    };
+
+    // Case 1 — live blocked waiter: commit succeeds, payload stored.
+    scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state =
+        ThreadState::BlockedOnReceive;
+    assert!(
+        scheduler::commit_pending_ipc(
+            slot,
+            probe_gen,
+            ThreadState::BlockedOnReceive,
+            pending.clone(),
+        ),
+        "commit to a live blocked waiter must succeed"
+    );
+    assert!(
+        scheduler::THREADS[slot]
+            .lock()
+            .as_ref()
+            .unwrap()
+            .tcb
+            .pending_ipc
+            .is_some(),
+        "payload must be stored"
+    );
+
+    // Case 2 — expired inside the window (state Ready + timed-out flag,
+    // the shape drain_expired_timer_events leaves): commit refused and
+    // nothing stale is installed.
+    scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state = ThreadState::Ready;
+    scheduler::THREADS[slot]
+        .lock()
+        .as_mut()
+        .unwrap()
+        .tcb
+        .ipc_timed_out = true;
+    assert!(
+        !scheduler::commit_pending_ipc(
+            slot,
+            probe_gen,
+            ThreadState::BlockedOnReceive,
+            pending.clone(),
+        ),
+        "expired peer must refuse the commit"
+    );
+    assert!(
+        !scheduler::commit_reply_link(
+            slot,
+            probe_gen,
+            ThreadState::BlockedOnSend,
+            0,
+            Some(ThreadState::BlockedOnReceive),
+        ),
+        "expired peer must refuse the reply-link commit"
+    );
+
+    // Case 3 — wrong generation (slot recycled): refused.
+    scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.state =
+        ThreadState::BlockedOnReceive;
+    scheduler::THREADS[slot]
+        .lock()
+        .as_mut()
+        .unwrap()
+        .tcb
+        .ipc_timed_out = false;
+    assert!(
+        !scheduler::commit_pending_ipc(slot, probe_gen.wrapping_add(1),
+            ThreadState::BlockedOnReceive, pending.clone()),
+        "stale generation must refuse the commit"
+    );
+
+    // Case 4 — timeout resume consumes leftovers: seed pending_ipc +
+    // reply_thread + ipc_timed_out on the CURRENT thread, then run the
+    // real take_ipc_timeout path.
+    let me = scheduler::current_thread_idx().expect("self-test runs on a thread");
+    scheduler::with_tcb_mut(me, |t| {
+        t.ipc_timed_out = true;
+        t.pending_ipc = Some(pending);
+        t.reply_thread = Some(slot);
+        t.pending_send_error = Some(u64::MAX);
+    });
+    assert!(scheduler::take_ipc_timeout(), "seeded timeout must report");
+    scheduler::with_tcb_mut(me, |t| {
+        assert!(t.pending_ipc.is_none(), "timeout clears pending_ipc");
+        assert!(t.reply_thread.is_none(), "timeout clears reply_thread");
+        assert!(t.pending_send_error.is_none(), "timeout clears send error");
+    });
+
+    assert!(scheduler::delete_thread(slot).is_ok(), "probe cleanup");
+    crate::serial_println!(
+        "[F208] commit-window recheck: PASS expired-refused + timeout-cleared"
+    );
 }
 
 /// T1 deferred proof: every CPU claims slots concurrently through the
