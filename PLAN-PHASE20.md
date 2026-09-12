@@ -15,10 +15,13 @@ predates Phase 19 and no longer reflects the code.
 **Carry-over absorption:** this phase owns the host-actionable Phase-19
 carry-overs (G-19-2 evidence/doc disposition, C2-N1). The
 hardware-gated items (A-18-a/c post-IR attach writer, F-8 fault-chain
-caller) remain recorded constraints on future `iommu-program` work —
-no production stub may be created to fake them. G-19-1 receives an
-architect ruling (20.4); its implementation is bound to the phase that
-enables `iommu-program`.
+caller, **G-19-2b** — the GuestMemory half of frame-unmap shootdown:
+EPT/NPT guest-translation invalidation needs INVEPT/ASID machinery that
+does not exist in software; disposed as hardware-gated by 20.2(c))
+remain recorded constraints on future `iommu-program`/virtualization
+work — no production stub may be created to fake them. G-19-1 receives
+an architect ruling (20.4); its implementation is bound to the phase
+that enables `iommu-program`.
 
 ## 20.0 Architect rulings (this plan)
 
@@ -99,3 +102,4 @@ explicit honest-gap statements in every sidecar and ledger row.
 |---|---|---|---|---|
 | 20.0 | done | this plan + roadmap sync | — | architect |
 | 20.1 | done | `KERNEL_INVARIANTS.md` re-evaluated row-by-row vs post-19 source: CAP-001/002/003 discharged-with-evidence (A-19-4 rights masking, generation-exact revoke + CDT edge, `cap_usable` resolvers — commits/tests cited); IPC/SCHED/MM/VIRT/DMA real remaining gaps annotated; terminal "R0.9 audit scope" list emitted for 20.5 (incl. the MM-002 re-drive edge found during the re-read) | `kernel/logs/solo-integration/r20-1-invariants-refresh.cmd.txt` | doc review only; anchors verified in source at `707ba97` |
+| 20.2 | done | G-19-2 disposed: (a) source verification CONFIRMED `unmap_frame_translations`→`unmap_page`→`flush_vspace_invalidations_batched` delivers acknowledged cross-CPU invalidation — stale "local invlpg only" comment in `space.rs` corrected; (b) TCG `-smp 4` runtime PASS for the `unmap_page`→shootdown leg (7/7 normal markers + terminal timeout markers; `verify-r01d-log.ps1` PASS; logs+ESP under `kernel/logs/r20-2/`), caller leg (`unmap_frame_translations` on a foreign VSpace) classified VALIDATION-ENVIRONMENT-LIMITATION — no runtime fixture can construct the FrameObject/mappings topology; (c) guest EPT/NPT half recorded as hardware-gated sub-item **G-19-2b** (no INVEPT/ASID machinery exists) | `kernel/logs/solo-integration/r20-2-g19-2-disposition.cmd.txt` | kernel build ×2 clean; QEMU-TCG `-smp 4` ×2 + `verify-r01d-log.ps1` PASS |

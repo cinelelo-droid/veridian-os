@@ -4962,12 +4962,17 @@ impl CapabilitySpace {
     ///
     /// a) every recorded user-VSpace mapping is unmapped from its owning
     ///    address space (`unmap_page` removes the PTE and issues the
-    ///    acknowledged invalidation; cross-CPU shootdown is the SMP gate,
-    ///    G-19-2). A record whose VSpace owner is gone — the page tables
-    ///    were reclaimed by `destroy_vspace` — is stale bookkeeping and is
-    ///    dropped. `NotMapped` likewise means the translation is already
-    ///    absent. A physical mismatch or a failed shootdown RETAINS the
-    ///    frame: it is never freed under a live or unproven translation.
+    ///    ACKNOWLEDGED cross-CPU shootdown via
+    ///    `flush_vspace_invalidations_batched` — IPI + per-CPU ACK +
+    ///    fail-closed timeout; the VSpace half of G-19-2 is implemented,
+    ///    corrected 20.2). A record whose VSpace owner is gone — the page
+    ///    tables were reclaimed by `destroy_vspace` — is stale bookkeeping
+    ///    and is dropped. `NotMapped` likewise means the translation is
+    ///    already absent. A physical mismatch or a failed shootdown
+    ///    RETAINS the frame: it is never freed under a live or unproven
+    ///    translation. The GuestMemory half — EPT/NPT invalidation —
+    ///    remains hardware-gated as G-19-2b (INVEPT/ASID machinery does
+    ///    not exist in software).
     ///
     /// b) every GuestMemory mapping whose `frame_ref` names this slot is
     ///    unmapped in its owning gmem. A dead gmem is not scanned — its
