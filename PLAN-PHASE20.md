@@ -1,0 +1,100 @@
+# PLAN-PHASE20 — R0.9 Convergence: Carry-over Burn-down + Invariant Audit
+
+**Base:** `hoplite/parion-f1e092d0` @ `c9f3283` (Phase 19 closed —
+final external verdict CONFORMANT `a7351c6`, accepted range
+`8713271d..427c7405`, closure commit `c9f3283`).
+**Gate:** R0.9 — Caps/IPC/MM audit (roadmap row: blocker =
+invariantes/testes; prohibited = ABI freeze). Track C convergence gate
+on the Kernel 1.0 critical path: R0.12 (ABI freeze) requires C+E.
+**Trigger:** Phase 19 discharged the capability-space/DMA-domain half of
+this audit surface under three external reviews. The remaining R0.9
+surface — IPC paths under the generation-exact identity model,
+scheduler placement invariants, and the non-DMA MM surface — has never
+had an adversarial pass. The invariant ledger (`KERNEL_INVARIANTS.md`)
+predates Phase 19 and no longer reflects the code.
+**Carry-over absorption:** this phase owns the host-actionable Phase-19
+carry-overs (G-19-2 evidence/doc disposition, C2-N1). The
+hardware-gated items (A-18-a/c post-IR attach writer, F-8 fault-chain
+caller) remain recorded constraints on future `iommu-program` work —
+no production stub may be created to fake them. G-19-1 receives an
+architect ruling (20.4); its implementation is bound to the phase that
+enables `iommu-program`.
+
+## 20.0 Architect rulings (this plan)
+
+### Ruling R-20-1 — reclaim execution context model (G-19-1 adjudication)
+
+The Phase-19 drain shape (claim under `CAP_SPACE` → release → unlocked
+software quiesce → reacquire → revalidate → free) is correct for the
+non-blocking software body. When the body grows hardware work (DTE
+re-point, domain-scoped IOTLB flush, bounded completion poll) it needs
+IF=1 in a non-IRQ context where a bounded poll is legal.
+
+**Ruled:** the target model is a **dedicated kernel reclaim thread** —
+a kernel-owned execution context, scheduled like any TCB, that owns the
+unlocked quiesce body. Drain points in caller context keep claim +
+enqueue only; the reclaim thread performs the unlocked body and the
+later revalidation pass re-observes completion generation-exactly.
+Rejected alternatives: (a) blocking bounded poll inside the caller's
+syscall context — syscall entry runs IF=0 on x86 (`SF_MASK`), and
+enabling IF mid-syscall invades a context that was not designed for
+interrupt re-entry; (b) softirq-style deferred work — this kernel has
+no softirq layer and inventing one for a single consumer is unjustified;
+(c) doing nothing and polling under `CAP_SPACE` — forbidden verbatim by
+R0.6 §3.2.
+
+**Status:** design ratified, implementation DEFERRED to the phase that
+enables `iommu-program`. Building the thread today is speculative —
+the software body is already legal in the opportunistic drain context.
+This ruling is recorded in `R0_6_IOMMU_DESIGN.md` §3.2.1 addendum by
+20.4.
+
+### Ruling R-20-2 — audit scope boundary
+
+The 20.5 external audit covers the R0.9 surface NOT covered by the
+Phase-19 reviews: IPC data paths (send/recv/call/reply cap resolution,
+cap deposit, endpoint/notification lifecycle) under the
+generation-exact model; scheduler placement invariants (SCHED-001/002);
+the non-DMA MM surface (vmm/pmm/loader outside the `destroy_vspace`
+path); plus a cheap completeness sweep for use-side resolvers that may
+have missed the `cap_usable` migration. The Phase-19-covered surface
+(cap lifecycle, reclaim, DMA domain, broker) is out of scope except as
+interacting context. Findings become a corrective cycle (20.6+) exactly
+as in Phase 19.
+
+### Standing constraints (unchanged)
+
+- No hardware, VMX/SVM/IOMMU/passthrough/multi-AP claims from host or
+  TCG evidence. TCG `-smp` fixtures may produce runtime markers only.
+- No `cargo fmt --all`.
+- Generation-exact identity everywhere; no bare-ID use-side resolvers.
+- Fail-closed: no silent omission, silent reclaim failure, silent
+  authority loss.
+- One sidecar per step under `kernel/logs/solo-integration/`.
+- Ledger rows in this file per commit; one commit per step unless a
+  step is trivially doc-only.
+
+## Step table
+
+| Step | Task | Depends |
+|---|---|---|
+| 20.0 | Architect: this plan + `RING0_ROADMAP.md` sync (Phase-19 row, next-phase pointer) | — |
+| 20.1 | `KERNEL_INVARIANTS.md` refresh: re-evaluate every table row against post-Phase-19 source; mark CAP-001/002/003 discharged-with-evidence; annotate IPC-001..003 / SCHED-001/002 / MM-001/002 / VIRT-001/002 / DMA-001/002 with the real remaining gap. Output = the precise audit-scope list for 20.5 | 20.0 |
+| 20.2 | G-19-2 disposition: (a) verify in source that `unmap_frame_translations`→`unmap_page`→`flush_vspace_invalidations_batched` already provides acknowledged cross-CPU invalidation for the VSpace half — correct the stale "local invlpg only" comments in `space.rs` and record the correction in the ledger; (b) produce TCG `-smp 4` runtime evidence for the frame-unmap shootdown path if the existing r01d fixture harness can drive it, else classify VALIDATION-ENVIRONMENT-LIMITATION with the exact reason; (c) document the GuestMemory (EPT/NPT) half as hardware-gated sub-item G-19-2b — guest-translation shootdown needs INVEPT/ASID machinery that does not exist in software | 20.1 |
+| 20.3 | C2-N1: distinguish never-registered from destroyed VSpace in the registration record (tri-state or equivalent), so `delete_thread`'s stack-skip and `unmap_frame_translations`' dead-owner record-drop are precise. If the never-registered-live case still defers correctly, implement the distinction anyway and document the deferral contract; it must not silently conflate | 20.1 |
+| 20.4 | Ruling R-20-1 write-out: `R0_6_IOMMU_DESIGN.md` §3.2.1 addendum + `DESIGN-PROPOSAL-FOUNDATION-REPAIR.md` §7 row update (G-19-1 = ratified context model, implementation deferred to iommu-program phase) | 20.0 |
+| 20.5 | GLM-5.3 external adversarial audit of the R0.9 surface per R-20-2 scope; report file `AUDIT-EXTERNAL-PHASE20-*.md` | 20.2 + 20.3 |
+| 20.6+ | Corrective cycle(s) per audit findings — one commit per finding group, mutation-sensitive tests, re-review until CONFORMANT | 20.5 |
+| 20.x | Closure: verdict hand-off, docs sync, full verification matrix, ledger close | all |
+
+## Evidence discipline
+
+Same as Phase 19: host software-model evidence, source gates where the
+production body is not host-compilable, mutation-sensitive tests,
+explicit honest-gap statements in every sidecar and ledger row.
+
+## Ledger
+
+| Step | State | Summary | Sidecar | Verification |
+|---|---|---|---|---|
+| 20.0 | done | this plan + roadmap sync | — | architect |

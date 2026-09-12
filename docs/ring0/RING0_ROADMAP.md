@@ -66,9 +66,15 @@ attach/detach fail-closed — sem alterar o corpo de
 `R0_6_IOMMU_DESIGN.md` e sem ativar qualquer caminho de hardware. Os
 gates de maps, faults, recovery, IOTLB per-domain, interrupt remapping,
 per-device DTE e passthrough **continuam sem implementação de hardware**;
-evidência real de AMD-Vi/VT-d permanece host-gated. A próxima fase é a
-prova de hardware R0.6 (evidência real de IOMMU) ou R0.7 (VT-d), ao
-critério do arquiteto.
+evidência real de AMD-Vi/VT-d permanece host-gated.
+
+A **Phase 19 (foundation repair) está CLOSED** (faixa aceite
+`8713271d..427c7405`, veredicto externo final CONFORMANT `a7351c6`,
+fecho `c9f3283`): identidade de caps generation-exact, reclaim
+fail-closed rank-ordered, unmap-then-free, fila de reclaim deferido
+slot-keyed, epochs do broker, e a fila pequena de findings fechada.
+Carry-overs vinculantes e a direção Phase-20 (R0.9, Track C) estão
+registados na secção "Phase-19 close-out" no fim deste documento.
 
 **Passthrough, atribuição de device e `iommu-program-confirm` continuam
 proibidos** até que R0.6 e R0.7 fechem os gates de maps, faults e recovery
@@ -413,3 +419,22 @@ sections above are preserved, not rewritten.
 || Phase 16 | R0.6 IOMMU design ratified-amended (`R0_6_IOMMU_DESIGN.md`) with DQ-1..5 resolutions, A16-D-1..13, A-16-5 clause, and F-15-x dispositions. CLOSED — design-only; ratified body must not be altered. |
 || Phase 17 | Track-A R0.6 prerequisites: stable `DeviceId`→BDF identity (17.1, 4c4527a), pure `IommuAssignmentPolicy` evaluator (17.2), and `DeviceBroker::may_be_assigned` lifecycle gate with honest `'static` provenance (17.3). CLOSED — predicates-only; no `IommuManager` calls, no DTE programming, no passthrough; maps/faults/recovery/IOTLB/IR still implementation/hardware-gated. |
 || Phase 18 | R0.6 implementation per the ratified-amended contract: 18.1 `DmaDomain` cap + creation, 18.2 map/unmap, 18.3 quiesce + teardown, 18.4 fault surface, 18.5 attach/detach contract (resolved by architect amendment A-18-1 with broker-token authority presentation), 18.6 closure. CLOSED — contract path in code (1057/0/19 host tests, 19 doctests); all hardware transitions (DTE/context, IOTLB, IR, real faults, passthrough) remain host-gated. |
+|| Phase 19 | Capability/DMA foundation repair under external adversarial audit (`AUDIT-EXTERNAL-2026-09-10.md`, 17 findings F-1..F-17): dual-generation capability identity (`RegistrySlot`/`ObjectHandle`, `cap_usable` at every use-side resolver), rank-ordered generation-authoritative reclaim, unmap-then-free with translate-before-unmap, slot-keyed deferred-reclaim queue with epoch+pending atomic, ratified claim→release→quiesce→revalidate→free drain shape, broker token epochs (device attachment / domain registry-slot / domain broker-token) with terminal `Failed` lifecycle, ABI argument-order pin, fail-closed detach polarity, release-active IOMMU window validation, PI lock-order and unlink atomicity, test-honesty coverage. Three external reviews (HOLD → corrective cycle → HOLD → second cycle → CONFORMANT at `a7351c6`). CLOSED — accepted range `8713271d..427c7405`; all evidence host software-model. Binding carry-overs: G-19-1 (IF=1 non-IRQ reclaim context — ruled in PLAN-PHASE20 R-20-1: dedicated reclaim thread, implementation deferred to the `iommu-program` phase), G-19-2 (frame-unmap cross-CPU shootdown evidence; guest EPT/NPT half hardware-gated), C2-N1 (never-registered vs destroyed VSpace), A-18-a/c and F-8 (bound to real post-IR attach/fault paths — no stubs). |
+
+## Phase-19 close-out and Phase-20 direction (2026-09-12)
+
+Phase 19 closed CONFORMANT (`a7351c6`). Track D's software surface is
+now evidence-backed through the domain lifecycle; its remaining work is
+hardware-bound (post-IR attach, fault delivery, DTE/IOTLB programming)
+plus the G-19-1/G-19-2 carry-overs absorbed by Phase 20.
+
+**Next phase: Phase 20 — R0.9 convergence gate (Track C).** The
+Caps/IPC/MM audit surface not covered by the Phase-19 reviews — IPC
+data paths under the generation-exact identity model, scheduler
+placement invariants (SCHED-001/002), and the non-DMA MM surface — gets
+its first adversarial pass, after a `KERNEL_INVARIANTS.md` refresh that
+re-baselines every row against post-Phase-19 source. Plan and rulings
+(R-20-1 reclaim-context model, R-20-2 audit scope) in
+`PLAN-PHASE20.md`. R0.7 (VT-d design, mirroring the Phase 15/16
+AMD-Vi pattern) remains the next Track-D candidate once Phase 20
+discharges or bounds the Track-C audit surface.
