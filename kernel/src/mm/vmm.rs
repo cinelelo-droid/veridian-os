@@ -1082,6 +1082,21 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
     if root == active_pml4() {
         return Err("cannot destroy the active VSpace");
     }
+
+    // F-20-3: serialize the whole teardown against map/unmap and against
+    // a concurrent reaper. Lock order — CAP_SPACE is OUTERMOST (the
+    // established CAP_SPACE → PAGE_TABLE_EDIT_LOCK edge from
+    // free_frame_object), then the edit lock; everything else stays
+    // leafward: CREATED_VSPACES → DESTROYED_VSPACES, PMM, TLB. All three
+    // callers (spawn rollback, exit reaper, self-test) run lock-free.
+    let cap_space = crate::cap::space::CAP_SPACE.lock();
+    let _edit = PAGE_TABLE_EDIT_LOCK.lock();
+
+    // Re-validate under the hold: a second reaper serialized behind the
+    // first sees the tombstone and refuses BEFORE touching freed tables.
+    if vspace_registration_state(root) == VSpaceRegistration::Destroyed {
+        return Err("vspace already destroyed");
+    }
     {
         let registry = CREATED_VSPACES.lock();
         for entry in registry.iter().flatten() {
@@ -1098,9 +1113,8 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
 
     unsafe {
         let pml4 = &*((root.as_u64() + DIRECT_MAP_OFFSET) as *const PageTable);
-        // NEW-2: PMM is NOT held across the walk — a cap-ownership check
-        // takes CAP_SPACE, and the only legal lock order is
-        // CAP_SPACE → PMM. Each free takes PMM for the call only.
+        // NEW-2: PMM is NOT held across the walk — each free takes PMM
+        // for the call only (CAP_SPACE → EDIT → PMM stays leafward).
         let pmm = &PMM;
 
         // User half only: indices 0..256 (the upper half is the shared
@@ -1159,7 +1173,9 @@ pub fn destroy_vspace(root: PhysAddr) -> Result<DestroyVSpaceReport, &'static st
                         // The mapping dies with the tables; the owning cap
                         // manages the page (otherwise the parent's later
                         // free double-frees the same range).
-                        if crate::cap::space::cap_owns_phys(leaf_phys) {
+                        // Queried on the held guard — the free-fn
+                        // variant would re-lock CAP_SPACE and deadlock.
+                        if cap_space.cap_owns_phys(leaf_phys) {
                             continue;
                         }
                         let _ = pmm.lock().free(leaf_phys, 0);

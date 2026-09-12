@@ -144,7 +144,7 @@ mod tests {
 
         // Destroy the dying VSpace — cap-owned leaves are never freed.
         let _ = PMM.lock().take_free_log();
-        vmm::destroy_vspace(vspace, &space);
+        vmm::destroy_vspace(vspace, &space).expect("destroy_vspace");
         let log = PMM.lock().take_free_log();
         assert!(
             !log.iter().any(|(addr, _, _)| *addr == frame_phys),
@@ -211,7 +211,7 @@ mod tests {
         // Reaper order: destroy_vspace frees every non-cap leaf (the
         // stack included), then delete_thread runs — and must skip.
         let _ = PMM.lock().take_free_log();
-        vmm::destroy_vspace(vspace, &space);
+        vmm::destroy_vspace(vspace, &space).expect("destroy_vspace");
         scheduler::delete_thread(5).expect("delete_thread");
         let stack_frees = PMM
             .lock()

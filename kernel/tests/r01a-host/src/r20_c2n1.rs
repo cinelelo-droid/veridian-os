@@ -100,7 +100,7 @@ mod tests {
         assert_eq!(vmm::vspace_registration_state(live), VSpaceRegistration::Registered);
         assert_eq!(vmm::vspace_registration_state(virgin), VSpaceRegistration::NeverRegistered);
 
-        vmm::destroy_vspace(dying, &space);
+        vmm::destroy_vspace(dying, &space).expect("destroy_vspace");
         assert_eq!(vmm::vspace_registration_state(dying), VSpaceRegistration::Destroyed);
         assert_eq!(vmm::vspace_registration_state(virgin), VSpaceRegistration::NeverRegistered);
 
@@ -108,6 +108,36 @@ mod tests {
         // tombstone — the live record is authoritative.
         vmm::register_vspace(dying, crate::cap::capability::ObjectHandle::NONE);
         assert_eq!(vmm::vspace_registration_state(dying), VSpaceRegistration::Registered);
+    }
+
+    /// F-20-3: a serialized second destroy sees the tombstone inside the
+    /// hold and refuses BEFORE the walk — zero PMM frees, reclaimed
+    /// tables untouched. Production additionally serializes the walk
+    /// under CAP_SPACE → PAGE_TABLE_EDIT_LOCK (map/unmap take the same
+    /// lock) — that ordering is kernel-only; the mirror models the
+    /// observable refusal.
+    #[test]
+    fn second_destroy_is_refused_before_reclaim() {
+        let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let (space, _root) = fresh_space();
+
+        let root = PhysAddr::new(0x0800_0000);
+        vmm::register_vspace(root, crate::cap::capability::ObjectHandle::NONE);
+        // One leaf so the walk would have something to free if it ran.
+        PageTableManager::new_for_process(root)
+            .map_page(VirtAddr::new(0x4000_0000), PhysAddr::new(0x0C00_0000));
+
+        vmm::destroy_vspace(root, &space).expect("first destroy");
+        let _ = PMM.lock().take_free_log();
+        assert_eq!(
+            vmm::destroy_vspace(root, &space),
+            Err("vspace already destroyed"),
+            "serialized second destroy must refuse at the tombstone re-check"
+        );
+        assert!(
+            PMM.lock().take_free_log().is_empty(),
+            "refused destroy must free nothing"
+        );
     }
 
     /// A registry-full VSpace classifies NeverRegistered — the precise
@@ -138,13 +168,13 @@ mod tests {
 
         let first = PhysAddr::new(0x0600_0000);
         vmm::register_vspace(first, crate::cap::capability::ObjectHandle::NONE);
-        vmm::destroy_vspace(first, &space);
+        vmm::destroy_vspace(first, &space).expect("destroy_vspace");
         assert_eq!(vmm::vspace_registration_state(first), VSpaceRegistration::Destroyed);
 
         for i in 0..vmm::DESTROYED_VSPACE_TOMBSTONES as u64 {
             let r = PhysAddr::new(0x0700_0000 + i * 0x1000);
             vmm::register_vspace(r, crate::cap::capability::ObjectHandle::NONE);
-            vmm::destroy_vspace(r, &space);
+            vmm::destroy_vspace(r, &space).expect("destroy_vspace");
         }
         assert_eq!(
             vmm::vspace_registration_state(first),
@@ -216,7 +246,7 @@ mod tests {
             .add_mapping(vspace, va.as_u64(), 0, root_h);
 
         // VSpace dies first: tables walked, leaf unmapped, tombstoned.
-        vmm::destroy_vspace(vspace, &space);
+        vmm::destroy_vspace(vspace, &space).expect("destroy_vspace");
         assert_eq!(vmm::vspace_registration_state(vspace), VSpaceRegistration::Destroyed);
 
         space
@@ -255,7 +285,7 @@ mod tests {
             },
         });
         let _ = PMM.lock().take_free_log();
-        vmm::destroy_vspace(v_d, &space);
+        vmm::destroy_vspace(v_d, &space).expect("destroy_vspace");
         scheduler::delete_thread(5).expect("delete destroyed-vspace thread");
 
         // Thread 6: stack in a VSpace that was never registered.

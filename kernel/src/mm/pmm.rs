@@ -27,10 +27,12 @@ use spin::Mutex;
 /// Number of orders: 0 (4 KiB) through 10 (4 MiB).
 const MAX_ORDER: usize = 11;
 
-/// R-19-2 §2.7(a): typed refusal reasons for `PMM::free`.
-/// `NotOwned` and `DoubleFree` are reserved for the future bitmap-backed
-/// double-free detector; the current implementation returns only the
-/// verifiable `NotInitialised` and `OrderOutOfRange` errors.
+/// R-19-2 §2.7(a) + F-20-10: typed refusal reasons for `PMM::free`.
+/// `NotOwned`/`DoubleFree` are returned once `finalize_detector` has
+/// brought the allocated-frame bitmap online (Direct-Map-ready on
+/// target; explicit call on host). Before that point — or when the
+/// detector is disabled — only `NotInitialised`/`OrderOutOfRange` are
+/// verifiable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PmmError {
     NotInitialised,
@@ -64,6 +66,9 @@ static DIRECT_MAP_READY: AtomicBool = AtomicBool::new(false);
 pub fn set_direct_map_ready() {
     DIRECT_MAP_READY.store(true, Ordering::Release);
     crate::serial_println!("[PMM] Switched to Direct Physical Map for metadata access");
+    // F-20-10: with the Direct Physical Map live the carved bitmap can
+    // reach any phys address — bring the double-free detector online.
+    PMM.lock().finalize_detector();
 }
 
 /// Buddy allocator for physical memory.
@@ -83,7 +88,33 @@ pub struct BuddyAllocator {
 
     /// Whether the allocator has been initialized.
     initialized: bool,
+
+    /// F-20-10 double-free detector: physical base of the carved
+    /// allocated-frame bitmap (one bit per frame over `span_frames`
+    /// starting at `span_base`; 1 = allocated, 0 = free). `0` means the
+    /// detector is disabled for this pool (carve impossible or the
+    /// managed-segment list overflowed — memory is still managed).
+    alloc_map: u64,
+    /// Words in the carved bitmap.
+    alloc_map_words: usize,
+    /// First managed frame's physical base (page-aligned).
+    span_base: u64,
+    /// End of the covered span (exclusive).
+    span_end: u64,
+    /// Frames covered by the bitmap (set at finalize).
+    span_frames: u64,
+    /// Managed (post-clipping, post-carve) physical segments — the
+    /// `NotOwned` membership oracle for `free`.
+    managed: [(u64, u64); MAX_MANAGED_RANGES],
+    managed_count: usize,
+    /// Segment list overflowed or the carve failed — detector inactive.
+    /// Fail-open for bookkeeping only: the memory is still managed.
+    detector_disabled: bool,
 }
+
+/// F-20-10: bound on recorded managed segments. Overflow disables the
+/// detector (fail-open bookkeeping, never loses the memory itself).
+const MAX_MANAGED_RANGES: usize = 64;
 
 /// A free block header stored in the first 8 bytes of a free page.
 /// Since the page is free, we can use it to store our linked list.
@@ -101,6 +132,14 @@ impl BuddyAllocator {
             total_frames: 0,
             free_frames: 0,
             initialized: false,
+            alloc_map: 0,
+            alloc_map_words: 0,
+            span_base: 0,
+            span_end: 0,
+            span_frames: 0,
+            managed: [(0, 0); MAX_MANAGED_RANGES],
+            managed_count: 0,
+            detector_disabled: false,
         }
     }
 
@@ -270,6 +309,16 @@ impl BuddyAllocator {
             reservations[j] = key;
         }
 
+        // F-20-10: reset the detector's bookkeeping so a re-init (host
+        // harness reuses the static) starts clean.
+        self.managed_count = 0;
+        self.detector_disabled = false;
+        self.span_base = 0;
+        self.span_end = 0;
+        self.span_frames = 0;
+        self.alloc_map = 0;
+        self.alloc_map_words = 0;
+
         for region in regions {
             if region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable {
                 continue;
@@ -342,6 +391,21 @@ impl BuddyAllocator {
     /// Add a contiguous region to the free lists.
     /// Greedily creates the largest possible blocks.
     fn add_region(&mut self, mut start: u64, end: u64) {
+        // F-20-10: record the managed segment for the NotOwned oracle.
+        // Overflow disables the detector only — the memory is still
+        // pushed to the free lists below.
+        if self.managed_count < MAX_MANAGED_RANGES {
+            self.managed[self.managed_count] = (start, end);
+            self.managed_count += 1;
+            if self.span_base == 0 || start < self.span_base {
+                self.span_base = start;
+            }
+            if end > self.span_end {
+                self.span_end = end;
+            }
+        } else {
+            self.detector_disabled = true;
+        }
         while start < end {
             // Find the largest order block that:
             // 1. Fits within the remaining region
@@ -485,6 +549,152 @@ impl BuddyAllocator {
         false
     }
 
+    // ─── F-20-10 allocated-frame bitmap ───────────────────────────────
+    //
+    // One bit per 4 KiB frame over `[span_base, span_end)`: 1 = allocated
+    // (or PMM-internal — the bitmap's own pages stay set), 0 = free.
+    // The bitmap is carved by `finalize_detector` through the ordinary
+    // allocate path, so its pages are reachable via `phys_to_ptr` like
+    // any other block (identity map on host, Direct Physical Map on
+    // target once `set_direct_map_ready` runs).
+
+    /// `true` when `[addr, addr + size)` lies wholly inside one managed
+    /// segment — the `NotOwned` membership oracle. A real buddy block can
+    /// never straddle two segments or a hole, so whole-block-in-one-
+    /// segment is the exact membership test.
+    fn range_managed(&self, addr: u64, size: u64) -> bool {
+        self.managed[..self.managed_count.min(MAX_MANAGED_RANGES)]
+            .iter()
+            .any(|&(s, e)| addr >= s && addr + size <= e)
+    }
+
+    /// Set/clear the bits for `frames` consecutive frames at `addr`.
+    fn mark_frames(&mut self, addr: u64, frames: usize, allocated: bool) {
+        if self.alloc_map == 0 {
+            return;
+        }
+        let first = ((addr - self.span_base) / PAGE_SIZE) as usize;
+        for f in first..first + frames {
+            let (w, b) = (f / 64, f % 64);
+            unsafe {
+                let word = Self::phys_to_ptr::<u64>(self.alloc_map).add(w);
+                if allocated {
+                    *word |= 1u64 << b;
+                } else {
+                    *word &= !(1u64 << b);
+                }
+            }
+        }
+    }
+
+    /// `true` iff every frame of `[addr, addr + frames*PAGE)` reads
+    /// allocated — the `DoubleFree` test.
+    fn frames_marked_allocated(&self, addr: u64, frames: usize) -> bool {
+        let first = ((addr - self.span_base) / PAGE_SIZE) as usize;
+        (first..first + frames).all(|f| {
+            let (w, b) = (f / 64, f % 64);
+            unsafe { (*Self::phys_to_ptr::<u64>(self.alloc_map).add(w)) & (1u64 << b) != 0 }
+        })
+    }
+
+    /// Remove `[base, base+size)` from the managed-segment list (splits
+    /// the containing segment). Used to take the carved bitmap pages out
+    /// of the `NotOwned` oracle so a stray free of detector memory is
+    /// refused rather than corrupting the map.
+    fn unmanage_range(&mut self, base: u64, size: u64) {
+        let end = base + size;
+        for i in 0..self.managed_count.min(MAX_MANAGED_RANGES) {
+            let (s, e) = self.managed[i];
+            if base >= s && end <= e {
+                if base == s {
+                    self.managed[i] = (end, e);
+                } else if end == e {
+                    self.managed[i] = (s, base);
+                } else if self.managed_count < MAX_MANAGED_RANGES {
+                    self.managed[i] = (s, base);
+                    self.managed[self.managed_count] = (end, e);
+                    self.managed_count += 1;
+                } else {
+                    // No room to split: keep the segment whole. The
+                    // bitmap pages stay "managed" with bits set — a stray
+                    // free is then accepted once (documented residual).
+                    crate::serial_println!("[PMM] F-20-10: managed list full; bitmap pages stay managed");
+                }
+                return;
+            }
+        }
+    }
+
+    /// Carve and seed the allocated-frame bitmap, then flip the detector
+    /// live. Called once the phys metadata path can reach ANY address —
+    /// on target this is `set_direct_map_ready` (Direct Physical Map);
+    /// host tests may call it right after init (identity map).
+    ///
+    /// Seeding: every frame starts "allocated", then every block on the
+    /// free lists is cleared — blocks handed out before this point
+    /// (early-boot page tables, kernel structures) correctly read as
+    /// allocated, so a later free of them is not a false `DoubleFree`.
+    pub fn finalize_detector(&mut self) {
+        if !self.initialized
+            || self.detector_disabled
+            || self.managed_count == 0
+            || self.alloc_map != 0
+            || self.span_end <= self.span_base
+        {
+            return;
+        }
+        let frames = (self.span_end - self.span_base) / PAGE_SIZE;
+        let words = frames.div_ceil(64);
+        let bytes = words * 8;
+        let pages = bytes.div_ceil(PAGE_SIZE);
+        let mut order = 0usize;
+        while (1u64 << order) < pages {
+            order += 1;
+        }
+        if order >= MAX_ORDER {
+            self.detector_disabled = true;
+            crate::serial_println!("[PMM] F-20-10: span too large; double-free detector disabled");
+            return;
+        }
+        let Some(map_phys) = self.allocate(order) else {
+            self.detector_disabled = true;
+            crate::serial_println!("[PMM] F-20-10: bitmap carve failed; detector disabled");
+            return;
+        };
+        self.alloc_map = map_phys.as_u64();
+        self.alloc_map_words = words as usize;
+        self.span_frames = frames;
+        unsafe {
+            core::ptr::write_bytes(Self::phys_to_ptr::<u8>(self.alloc_map), 0xFF, bytes as usize);
+        }
+        // The bitmap's own pages are PMM-internal: take the WHOLE carved
+        // block (incl. any order tail) out of the membership oracle so
+        // freeing one is `NotOwned`, not accepted.
+        self.unmanage_range(self.alloc_map, Self::block_size(order));
+        // Clear the bits of every block on the free lists.
+        for color in 0..self.num_colors {
+            for ord in 0..MAX_ORDER {
+                let mut head = self.free_lists[color][ord];
+                let mut hops = 0usize;
+                while head != 0 {
+                    hops += 1;
+                    if hops > self.free_frames + 1 {
+                        break; // corrupt list; verify_reservations reports it
+                    }
+                    self.mark_frames(head, Self::frames_in_order(ord), false);
+                    unsafe {
+                        head = (*Self::phys_to_ptr::<FreeBlock>(head)).next;
+                    }
+                }
+            }
+        }
+        crate::serial_println!(
+            "[PMM] F-20-10: double-free detector live ({} frames, {} bytes bitmap)",
+            frames,
+            bytes
+        );
+    }
+
     /// Allocate a block of the given order with an optional preferred color.
     pub fn allocate_with_color(
         &mut self,
@@ -533,6 +743,9 @@ impl BuddyAllocator {
         }
 
         self.free_frames -= Self::frames_in_order(order);
+        // F-20-10: the returned block reads allocated; the split buddies
+        // pushed above stay clear.
+        self.mark_frames(addr, Self::frames_in_order(order), true);
         Some(PhysAddr::new(addr))
     }
 
@@ -547,15 +760,29 @@ impl BuddyAllocator {
     /// free, both are merged into a block of order+1, and coalescing
     /// continues recursively.
     ///
-    /// R-19-2 §2.7(a): returns `NotInitialised` or `OrderOutOfRange` when
-    /// the free is structurally invalid; `NotOwned`/`DoubleFree` are
-    /// reserved for the bitmap-backed detector and are not returned today.
+    /// R-19-2 §2.7(a) + F-20-10: `NotInitialised`/`OrderOutOfRange` when
+    /// structurally invalid; once `finalize_detector` has run, `NotOwned`
+    /// when the block is misaligned or outside every managed segment,
+    /// `DoubleFree` when its frames already read free. Both run before
+    /// any mutation. Residual: a free with the right base but the WRONG
+    /// order is not order-verified (the bitmap tracks allocation, not
+    /// allocation order) — order mismatches remain a caller contract.
     pub fn free(&mut self, addr: PhysAddr, order: usize) -> Result<(), PmmError> {
         if !self.initialized {
             return Err(PmmError::NotInitialised);
         }
         if order >= MAX_ORDER {
             return Err(PmmError::OrderOutOfRange);
+        }
+
+        if self.alloc_map != 0 {
+            let size = Self::block_size(order);
+            if addr.as_u64() & (size - 1) != 0 || !self.range_managed(addr.as_u64(), size) {
+                return Err(PmmError::NotOwned);
+            }
+            if !self.frames_marked_allocated(addr.as_u64(), Self::frames_in_order(order)) {
+                return Err(PmmError::DoubleFree);
+            }
         }
 
         let mut current_addr = addr.as_u64();
@@ -580,6 +807,9 @@ impl BuddyAllocator {
         // Add the (possibly coalesced) block to the free list
         self.push_free(current_order, current_addr);
         self.free_frames += Self::frames_in_order(order);
+        // F-20-10: the freed block's frames read free; the coalesced
+        // buddy frames were already clear.
+        self.mark_frames(addr.as_u64(), Self::frames_in_order(order), false);
         Ok(())
     }
 

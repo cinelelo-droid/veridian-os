@@ -374,7 +374,18 @@ pub mod mm {
         /// scan itself is the real `CapabilitySpace::cap_owns_phys`.
         /// The registry record is released last, exactly like the real
         /// walk's CREATED_VSPACES teardown.
-        pub fn destroy_vspace(root: PhysAddr, space: &crate::cap::space::CapabilitySpace) {
+        ///
+        /// F-20-3 mirror: production now holds CAP_SPACE →
+        /// PAGE_TABLE_EDIT_LOCK across the walk and re-checks the
+        /// tombstone INSIDE the hold — a serialized second destroy is
+        /// refused before it can touch reclaimed tables.
+        pub fn destroy_vspace(
+            root: PhysAddr,
+            space: &crate::cap::space::CapabilitySpace,
+        ) -> Result<(), &'static str> {
+            if vspace_registration_state(root) == VSpaceRegistration::Destroyed {
+                return Err("vspace already destroyed");
+            }
             let leaves: Vec<u64> = {
                 let table = TRANSLATIONS.lock();
                 table
@@ -406,6 +417,7 @@ pub mod mm {
                 // record existed (mirrors production `destroy_vspace`).
                 note_vspace_destroyed(root);
             }
+            Ok(())
         }
 
         /// Register a live VSpace in the model registry.
