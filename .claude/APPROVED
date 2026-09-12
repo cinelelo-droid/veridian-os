@@ -39,10 +39,16 @@ kernel/logs/solo-integration/phase6-validator.cmd.txt.
 APPROVED — VERIDIANOS PHASE 21, STEP 21.0: R0.10 PLAN + ROADMAP SYNC (STEP REVIEW)
 Date: 2026-09-12
 Reviewer: Devin (mandatory workflow step 3)
-Verdict: APPROVED — step 21.0 only. Commit 707fd3f4fb7d9e37bb9e6ba35473ad1f449403fd
-on hoplite/parion-f1e092d0 (base 8491ad9f, Phase-20 closure) verified:
-docs-only 2-file diff (PLAN-PHASE21.md + RING0_ROADMAP.md), base/range claims
-re-derived and accurate, plan meets architect spec (context, ordered steps,
-R-21-2 testable evidence rule, test plan), host-gated boundary and ≤4-CPU
-freeze declared, porcelain clean. Scope: plan-step approval only — no phase
-or R0.10 gate claim; steps 21.1+ require per-step review. Full record: REVIEW.md.
+Verdict: APPROVED — step 21.0 only. Covers commits
+707fd3f4fb7d9e37bb9e6ba35473ad1f449403fd (plan + roadmap sync) and
+9a0b72a0c859897c49f335d220719f61a9f493af (review corrective) on
+hoplite/parion-f1e092d0, base 8491ad9f (Phase-20 closure). Verified:
+docs-only diffs, base/range claims re-derived and accurate, plan meets
+architect spec (context, ordered steps, R-21-2 testable evidence rule,
+test plan), host-gated boundary and ≤4-CPU freeze declared, ledger rows
+per commit, porcelain clean. First pass found one factual error
+(`THREADS[1024]`; actual `MAX_THREADS = 256`,
+kernel/src/sched/scheduler.rs:24) — closed by corrective 9a0b72a
+(`THREADS[256]`, re-verified vs source). Scope: plan-step approval
+only — no phase or R0.10 gate claim; steps 21.1+ require per-step
+review. Full record: REVIEW.md.
