@@ -34,7 +34,7 @@ a lista "R0.9 audit scope" no fim deste documento.
 | SCHED-001 | Thread executa numa CPU | `scheduler.rs` placement/`do_switch_inner`, `active_on_cpu`, RemoteDispatch mailboxes (R0.1C), `mark_inactive_threads_stale` | `scheduler_model_*`/`scheduler_placement_*` (29 host); fixture finito R0.1C.2 `-smp 4` (3 TCBs) | **nunca auditado adversarialmente.** Placement sob migração live, wakeup races, saturação de mailbox, interleavings fastpath/slowpath — escopo 20.5. Sem prova de fairness/topologia arbitrária |
 | SCHED-002 | Thread não ocupa duas run queues | `scheduler.rs` queue membership + delivery/migration rollback | idem | idem — a prova existente é fixture-bounded |
 | MM-001 | User não mapeia kernel; W^X | `elf.rs:54-84` (`segment_page_flags` USER\|PRESENT sempre, `merge_page_flags` recusa W+X); metade inferior zerada / superior kernel copiada em `create_new_vspace`:749; `decode_frame_page_flags` no map path | build-level + revisão | **negative tests ausentes:** ELF malicioso (vaddr na metade kernel, overlap W+X, overflow vaddr+filesz) sem cobertura dedicada; loader fora do harness host — escopo 20.5 (non-DMA MM surface) |
-| MM-002 | Revogação de mapping exige ACK de todos os CPUs online antes de reclaim | `tlb.rs` protocolo completo (request serializado, Release-publish, ACK bits AcqRel por CPU, exact-mask + `ACK_FOR_ID`, timeout terminal); `vmm.rs:549` `unmap_page` → `flush_vspace_invalidations_batched`; `PAGE_TABLE_EDIT_LOCK` abrange edit+shootdown; consumidores: `unmap_frame_translations`, `SYS_FRAME_UNMAP/PROTECT`, `delete_thread`, `release_provisioned_user_stack`, guard de `destroy_vspace` | host `tlb_target_selection_*` + modelo `tlb_protocol`; runtime QEMU r01d (two-CPU ACK, stale eliminado, no-reclaim em timeout, serialização concorrente); 20.2 adiciona a perna frame-unmap→shootdown (ou registo de limitação) | **bounded 4-CPU** (`MAX_ONLINE_TLB_CPUS`=4); hotplug e reclaim de frames de page-table adiados. Edge observada na análise 20.1: o re-drive de um frame retido por timeout vê o PTE ausente e liberta — janela stale-TLB residual no CPU que nunca ACKou (candidata a 20.5). Metade guest (EPT/NPT) = **G-19-2b**, hardware-gated |
+| MM-002 | Revogação de mapping exige ACK de todos os CPUs online antes de reclaim | `tlb.rs` protocolo completo (request serializado, Release-publish, ACK bits AcqRel por CPU, exact-mask + `ACK_FOR_ID`, timeout terminal); `vmm.rs:549` `unmap_page` → `flush_vspace_invalidations_batched`; `PAGE_TABLE_EDIT_LOCK` abrange edit+shootdown; consumidores: `unmap_frame_translations`, `SYS_FRAME_UNMAP/PROTECT`, `delete_thread`, `release_provisioned_user_stack`, guard de `destroy_vspace` | host `tlb_target_selection_*` + modelo `tlb_protocol`; runtime QEMU r01d (two-CPU ACK, stale eliminado, no-reclaim em timeout, serialização concorrente); 20.2 adiciona a perna frame-unmap→shootdown (ou registo de limitação) | **bounded 4-CPU** (`MAX_ONLINE_TLB_CPUS`=4); hotplug e reclaim de frames de page-table adiados. Edge da análise 20.1 (re-drive via translate→None) **fechada em 20.6d** — `shootdown_pending` + `retry_vspace_shootdown`. Metade guest (EPT/NPT) = **G-19-2b**, hardware-gated |
 | VIRT-001 | VMCS/VMCB pertence a vCPU | `vmx.rs`/`svm.rs` estado por-vCPU; latch `VcpuRunState` + `active_vcpu` (§9.4); `reclaim_pins` `VcpuInFlight` | histórico + pins R-19-3 | **modelo vCPU nunca auditado adversarialmente;** run paths (vmlaunch/vmrun) host-gated — host-gated opens do plano carregam |
 | VIRT-002 | Unknown exit termina seguro | handlers VMX/SVM + guest_control policy | parcial | **hardware atual** — a exit surface só foi exercida em modelo/fixture |
 | DMA-001 | DMA requer domínio válido | `dma_domain_map`/`unmap` `space.rs:1912/2019` (exact-range, revoked-domain recusado via token generation-exact); dispatch `SYS_DMA_MAP/UNMAP` `mod.rs:4439+` (arg order pinned F-6); lifecycle Quiesced/Quarantined | `r06_iommu_b1` 19/19 (map/unmap, exact-range, revoked-domain); F-12 honesty tests | **parcial:** a validação é software-model sobre o registo de IOVA — nenhum backend IOMMU programado (`iommu-program` gated; A-18-a/c sem writer de produção). "DMA requer domínio" contra um DTE vivo nunca foi provado em hardware |
@@ -328,16 +328,12 @@ excepto como contexto de interacção.
 
 **Edges concretas já observadas durante a análise 20.1 (input ao audit):**
 
-- **MM-002 re-drive:** um frame retido por `ShootdownFailed` mantém o
-  mapping record, mas o PTE já foi limpo por `unmap_page_no_flush`; o
-  re-drive seguinte (orphan sweep / próximo trigger) resolve o registo
-  como `translate → None` → stale bookkeeping → drop + free. Se o CPU que
-  falhou o ACK ainda executa essa CR3, o free corre sob uma possível
-  entrada TLB stale — a janela que o retain devia fechar reabre no
-  re-drive. Sem fix em 20.2 (fora de escopo; precisa de decisão de
-  design — ex.: marcar o record para exigir re-shootdown ou quarantine
-  do CPU). Verificado por leitura de `unmap_frame_translations` +
-  `reclaim_pass`/`orphan_sweep`; não exercido em teste.
+- **MM-002 re-drive (RESOLVIDO em 20.6d / F-20-4):** a janela
+  translate→None num frame retido foi fechada — o record ganha
+  `shootdown_pending` e o re-drive re-executa o shootdown ACKed
+  (`retry_vspace_shootdown`); ACK ⇒ drop, timeout ⇒ retain (bounded
+  leak, fail-closed), owner destruído ⇒ drop via tombstone. Detalhe no
+  R0.1D contract, F-20-4 update section.
 - **C2-N1 (resolvido em 20.3):** conflação never-registered/destroyed em
   `vspace_is_registered` — listada aqui só para rastreabilidade.
 - **G-19-2 (disposto em 20.2):** a metade VSpace do shootdown cross-CPU
@@ -346,3 +342,30 @@ excepto como contexto de interacção.
 - **G-19-1 (ruled R-20-1):** modelo de contexto ratificado; implementação
   deferida à fase `iommu-program` — o audit não deve reabrir o ruling,
   mas o drain software actual permanece revistável como contexto.
+
+## Phase 20.6 corrective cycle — F-20-1..F-20-10 dispositions
+
+Ciclo correctivo sobre `AUDIT-EXTERNAL-PHASE20-2026-09-12.md` (sete
+commits, `7ff785e`→`c64b6ae`; sidecars `r20-6a..g` em
+`kernel/logs/solo-integration/`).
+
+| Finding | Disposition | Evidence |
+|---|---|---|
+| F-20-1 timer ghost-enqueue | CLOSED — push gated on `is_ipc_timeout`; steal scan requires Ready+!migrating | `[F201]` TCG -smp 2; `54d1073` |
+| F-20-2 bare root-CNode ids | CLOSED — `ObjectHandle` + `slot_matches_handle` gate inside the hold at every capability-bearing entry (~20 arms + retained-cap IPC fastpaths via `lookup_slot_cap_gated`); stamps store handles | `r20_f20_2` host; `7ff785e` |
+| F-20-3 vspace-destroy lock-free | CLOSED — `destroy_vspace` under `CAP_SPACE → PAGE_TABLE_EDIT_LOCK` (+ tombstone re-check in-hold); order documented in vmm.rs | `[A1]` TCG; `31abd46` |
+| F-20-4 shootdown re-drive drop | CLOSED — `shootdown_pending` records re-drive the acknowledged shootdown; ACK drops, timeout retains, destroyed owner drops | `r20_f20_4` host; `ac5b8db` |
+| F-20-5 add_mapping silent drop | CLOSED — `add_mapping → Result`; both map arms pre-check `has_mapping_capacity` before `map_page` + defensive PTE rollback | `r20_f20_5` host; `2494b61` |
+| F-20-6 destroy lost wakeup | CLOSED — drain-and-fail in `free_residual_object` (single funnel); waiters wake with `SYS_ERR_OBJECT_DESTROYED` (`u64::MAX-10`, user-approved ABI) | `r20_f20_6` host; `740b8f1` |
+| F-20-7 signal two-hold race | CLOSED — `signal_and_consume` pops+consumes in one hold; T2 dying filters ported to notification queues; DMA-fault notify now unblocks its waiter | `r20_f20_7` host; `740b8f1` |
+| F-20-8 commit-window expiry | CLOSED — `commit_pending_ipc`/`commit_reply_link` recheck gen+state+!timed_out in the commit hold; timeout/destroy resumes consume-and-clear `pending_ipc`/`reply_thread`/`pending_send_error` | `[F208]` TCG; `740b8f1` |
+| F-20-9 map_page panic | CLOSED — shootdown timeout rolls back the just-installed PTE and returns Err | `[F209]` TCG; `ac5b8db` |
+| F-20-10 PMM double-free blind | CLOSED — ownership bitmap over managed ranges, live after direct-map finalize; `NotOwned`/`DoubleFree` typed errors without accounting inflation | `pmm_reservation` host; `31abd46` |
+| Parallel-run flake (§5 hygiene) | CLOSED — single `HARNESS_TEST_LOCK` + phys-keyed `TABLE_POOL`; parallel `cargo test` green ×3 | `r20-6g`; `c64b6ae` |
+
+**Residual honesty notes.** The notification-drain wake and the
+commit-window rechecks are source-verified + host-model tested; the
+two-CPU interleavings they close are not forceable in the harness.
+`SYS_ERR_OBJECT_DESTROYED` is new public ABI (approved). The
+`RUST_MIN_STACK=8MiB` host requirement and the external
+`--manifest-path` invocation are documented in the harness header.
