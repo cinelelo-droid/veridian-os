@@ -19,6 +19,7 @@
 | **RATIFIED-AMENDED** | 2026-09-09 | _this commit_ | 16.5 amendments R-16-1..4 verified landed; the verdict itself lands clause **A-16-5** (Quarantined teardown-eligibility gate). See "Re-verdict detail" below. |
 | RATIFIED-AMENDED (continued) | 2026-09-09 | Phase-18 B1 stop | **A-18-1** (§6.4.1): cap-mediated authority presentation + broker-token domain identity — resolves the Phase-18 attach-wire gap reported by the implementer as a STOP. |
 | IMPLEMENTATION LANDED — software surface | 2026-09-10 | Phase-18 18.5+18.6 | Contract path implemented per the ratified text (commits `58e3adb1`–`2e4460fa`); all hardware transitions remain host-gated; no real device assignment or passthrough. See "Phase-18 implementation-status addendum". |
+| PHASE-19 AMENDMENTS LANDED | 2026-09-11 | Phase-19 closure (`427c7405`) | **A-19-1** (§3.2.1 below): kernel-initiated deferred quiesce when the last valid cap is revoked. **A-19-4** (§2.4.1 below): first-cap rights are the family mask intersected with the authority. **§6.4.2** below: broker-token epochs (ruling 7) supersede the A-18-1 minting detail. See "Phase-19 implementation-status addendum". |
 
 ### Verdict detail — 2026-09-09 (architect review of the 16.1–16.3 design)
 
@@ -195,6 +196,18 @@ The existing `READ|WRITE|GRANT|REVOKE` vocabulary is used. `EXECUTE` carries no 
 | `GRANT` | Mint a child `DmaDomain` cap with a restricted IOVA window or restricted device list. |
 | `REVOKE` | Initiate quiesce or revoke the cap; revocation is the destruction path through the §9 teardown pass. No explicit destroy syscall. |
 
+#### 2.4.1 Amendment A-19-4 — created-cap rights are intersected with the authority (Phase-19 ruling, 2026-09-11)
+
+The vocabulary table above is unchanged. This amendment constrains the rights
+on a **newly created object's first capability** (any creation site):
+`family_mask(type) ∩ authority_rights` for `READ`/`WRITE`/`GRANT`, plus
+`REVOKE` unconditionally (self-scoped destruction must never be
+unavailable to the creator), with `EXECUTE` excluded from the
+intersection and governed by the family mask (`A16-D-4` still rejects it
+for `DmaDomain`). A write-only authority therefore mints a
+non-delegable, non-quiescing domain cap — least privilege per ADR-0005.
+Bootstrap roots carry `ALL`, so the boot path is unchanged.
+
 ### 2.5 Frame-cap authorization for mappings
 
 - `DmaDomain::map` requires `WRITE` on the `DmaDomain` cap and, on every backing `Frame` cap, the right that matches the requested DMA permissions (A16-D-5):
@@ -265,6 +278,33 @@ Created → Active → Quiescing → Quiesced → (revoked / freed)
 - `Quiescing` is a **transient** state with no allowed abandonment. It is entered only by `quiesce`, and it exits only to `Quiesced` (success) or `Quarantined` (any failure). If the `quiesce` caller is interrupted, the kernel still completes the `Quiescing → Quiesced` or `Quiescing → Quarantined` transition before the call returns; there is no orphan `Quiescing` state.
 - A fault raised while the domain is `Quiescing` does not wait for quiescence to complete; it immediately moves the domain to `Quarantined` and stops the quiesce attempt. This is fail-closed and prevents a deadlock between teardown and a faulting device (R-16-3).
 - No blocking is allowed inside `CAP_SPACE`; the preflight refuses and the caller retries, exactly as R0.5 §9.4.
+
+#### 3.2.1 Amendment A-19-1 — kernel-initiated deferred quiesce when the last cap is revoked (Phase-19 ruling 2, 2026-09-11)
+
+The refuse-with-zero-mutation preflight above presupposes a live caller
+who can be told "quiesce first". When the **last valid cap** to a domain
+is revoked, no such caller remains — the refusal would manufacture an
+unquiesceable, unreclaimable object. This amendment narrows §3.2 without
+changing the caller-visible fast path:
+
+- `destroy_cspace` and every non-last revoke keep the
+  refuse-with-zero-mutation contract verbatim (R-16-1): a live caller
+  exists to be told "quiesce first".
+- When the last valid cap is revoked and the domain is not
+  teardown-eligible, the object is *retained* (never an error —
+  `SYS_CNODE_REVOKE` reports `SYS_ERR_RECLAIM_RETAINED`) and the kernel
+  performs the §3.2 quiesce sequence itself, from a deferred
+  non-`CAP_SPACE` context: claim the generation-exact entry under
+  `CAP_SPACE`, release, run the (software-only) quiesce body, reacquire,
+  revalidate, then free. Drains run at the ratified opportunistic points
+  (top of `SYS_CNODE_REVOKE` / `SYS_PROCESS_EXIT`), never from a reclaim
+  pass or an IRQ handler.
+- The hardware body (per-device DTE/context re-point, domain-scoped IOTLB
+  flush, bounded completion poll) is **deferred-hardware** behind open
+  item G-19-1: it requires an IF=1 non-IRQ reclaim-thread context and is
+  re-adjudicated before any `iommu-program` enablement. Without a
+  backend, attached devices are unprovable and the quiesce fails closed to
+  unconfirmed `Quarantined` (bounded, visible leak).
 
 ### 3.3 §9.6-analogue hardware teardown
 
@@ -497,6 +537,38 @@ amendment supplies the wire. It narrows, not changes, §6.4:
 attachment ids (already present from 18.1) — with A-18-1 the entries are
 the ids minted by `issue_dma_attachment`.
 
+#### 6.4.2 Amendment (Phase-19 ruling 7) — token epochs: domain epoch is the registry-slot generation; device attachments carry a per-device cycle epoch (2026-09-11)
+
+This supersedes the minting detail of A-18-1 §6.4.1 item 1
+(`DmaDomainGeneration::initial()`); the wire mechanism of §6.4.1 is
+unchanged. Closes F-9/F-10/F-11:
+
+1. **Domain token.** The `broker_token` generation is the `DmaDomain`
+   registry-**slot generation** (monotone, retire-not-wrap), minted
+   before the object is constructed. A token minted by a dead or recycled
+   domain instance therefore never equals a live domain's token.
+2. **Validation.** `issue_dma_attachment(device, domain, presented)`
+   validates the presented `DmaDomainToken` byte-for-byte against the
+   live `DmaDomainObject::broker_token()` — forged or stale presentations
+   are refused. The §6.6 "already attached elsewhere" guard lives in the
+   broker (`attachment_issued`/`attachment_domain`), not only in the
+   kernel-side domain scan.
+3. **Device token.** The minted `DeviceAttachmentToken` carries the
+   device's per-device monotone `attachment_epoch` (bumped by every retire
+   path: `clear_dma_attachment`, `revoke_device`,
+   `release_provisioned`) in addition to the domain token and its
+   generation — a re-issued token is never byte-equal to a retired one.
+4. **Detach scope.** The recorded binding is
+   `(device, domain, generation)`-scoped: `clear_dma_attachment` accepts
+   only the exact token the live attachment was issued against, and the
+   domain-side record match requires `attachment_id` **and** the live
+   `broker_token()`.
+5. **Lifecycle.** `Failed` is terminal (`retire_session` keeps it);
+   `revoke_device` is Bound/Active-only; `release_provisioned` is the
+   Provisioned→Unprovisioned exit; `Revoked→Provisioned` is the
+   documented re-provisioning transition (session generation bumps, every
+   prior token and grant is stale).
+
 ### 6.5 ACS / peer-group / downstream-port evaluation
 
 - `pci_enumeration.rs:314-315` records `acs_capabilities` and related isolation flags, but does not interpret them. The `IommuAssignmentPolicy` must interpret them.
@@ -605,4 +677,27 @@ This addendum is documentation, not a design amendment. The ratified §6.1–§6
 | F-15-12 real AMD-Vi hardware test | — | Not implemented — host-gated |
 
 Host evidence: `cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml -- --test-threads=1` → 1057 passed, 0 failed, 19 ignored; 19 merged doctests passed. Production builds (`veridian-kernel`, `veridian-shared`, `iommu`, `iommu-program`) check clean.
+
+---
+
+## Phase-19 implementation-status addendum (non-normative — implementation evidence only; ratified body above is verbatim)
+
+> **Status:** Phase-19 foundation repair landed (`8713271d..427c7405`); external closure verdict **CONFORMANT** (`REVIEW-EXTERNAL-PHASE19-FINAL-2026-09-11.md`, `a7351c6`) — Phase 19 closed. Hardware steps + real evidence remain host-gated; open items are carried (G-19-1, G-19-2, C2-N1, A-18-a, A-18-c — see `PLAN-PHASE19.md` §19.19).
+> **Scope:** code anchors only; the amendments above carry the normative deltas (A-19-1, A-19-4, §6.4.2, A-19-5).
+
+| Ratified clause / amendment | Code anchor | Implementation status |
+|---|---|---|
+| §3.2.1 A-19-1 kernel-initiated deferred quiesce | `kernel/src/cap/space.rs` `PENDING_RECLAIM`/`enqueue_pending_reclaim`, `claim_drain_entry`, `kernel_quiesce_dma_domain_unlocked`, `complete_drain_entry`, `drain_pending_reclaim` | Implemented (software body); slot-keyed queue, claim→release→unlocked body→reacquire→revalidate→free; hardware body deferred behind G-19-1 |
+| §3.2 quiesce sequence (caller-driven fast path) | `kernel_quiesce_dma_domain` | Implemented; re-point/IOTLB/poll fail closed to unconfirmed `Quarantined` without a backend |
+| §2.4.1 A-19-4 created-cap rights | `kernel/src/cap/capability.rs` `created_cap_rights` | Implemented; used by all five creation groups; bootstrap unchanged |
+| §2.6 `SYS_ERR_RECLAIM_RETAINED` (A-19-5) | `kernel/src/syscall/abi.rs`, `shared/src/syscall_abi.rs` (`u64::MAX - 9`, both twins; `abi_gates` value-equality) | Implemented; complete retained accounting; revoke-mode infallible interface |
+| §6.4.2 token epochs (F-9/F-10/F-11) | `kernel/src/platform/broker/broker.rs` (`attachment_epoch`, `attachment_domain`, `issue_dma_attachment`, `clear_dma_attachment`, `release_provisioned`, `retire_session`), `kernel/src/dma_domain.rs` (`broker_token`, registry-slot generation), `kernel/src/cap/space.rs` `alloc_dma_domain` | Implemented; both anti-replay epochs live (domain = slot generation, device = monotone cycle); detach (device,domain,generation)-scoped |
+| §6.6 detach | `dma_domain_detach_device` | Implemented fail-closed: default profile refuses (`UnsupportedBackend`); the bookkeeping mutation sits behind the re-point proof in the `iommu-program` arm (F-16) |
+| §2.6 SYS_DMA_MAP register order (F-6) | `kernel/src/syscall/mod.rs` dispatch + `shared/src/syscall_abi.rs` | Implemented; RDI=domain RSI=iova RDX=frame R10=len R8=perms, pinned in both twins by `abi_gates` |
+| F-17 IOMMU register windows | `kernel/src/iommu/intel_vtd.rs`, `amd_vi.rs` (`VtdRegs::map`, `AmdRegs::map`), `kernel/src/platform/graph.rs` | Implemented (feature-gated compile evidence): unaligned base refused in release, masked stored base, OOM propagated, graph slot bound release-asserted |
+| F-14/F-15 pi fastpath (off by default) | `kernel/src/ipc/endpoint.rs` `select_max_effective`, `unlink_ordered_already_locked` | Implemented (compile + review evidence): try_lock-only walk; both neighbour locks before any link write |
+| F-15-2 per-device DTE on hardware | `iommu-program` backend | Not implemented — host-gated |
+| F-15-12 real AMD-Vi hardware test | — | Not implemented — host-gated |
+
+Host evidence at close (`427c7405`): full `r01a-host` suite → 1159 passed, 0 failed, 19 ignored; `r19_*` 89/89; `r06_iommu_b1` 19/19; `abi_gates` 5/5; 19 merged doctests passed; `cargo check` ×5 clean (default, `virtio`, `bringup-self-tests`, `x86_64-unknown-none`, `+component-manifest`). Full matrix in `kernel/logs/solo-integration/r19-19-closure.cmd.txt`.
 

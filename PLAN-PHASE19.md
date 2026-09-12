@@ -123,7 +123,7 @@ convention, not structure) and synchronous quiesce under `CAP_SPACE`
 | 19.16d | ~~GLM-5.3 re-review of the NEW-1..NEW-3 fixes + the accepted range~~ **done — CONFORMANT WITH REQUIRED FOLLOW-UPS**: NEW-1/2/3 closed; accepted range → `6c34c2e7`; F-2/F-3/A-19-1 closure restored. Follow-ups landed: C2-H1 vmm.rs LF renormalization (`6cf7aa2`); C2-N2 translate-before-unmap in `unmap_frame_translations` + stale doc refs (`86347b2`); C2-N1 (never-registered vs destroyed VSpace conflation) accepted as documented deferral — the stack page is freed when the VSpace dies | 19.16a–c |
 | 19.17 | ~~Broker epochs (F-9/F-10/F-11) per ruling 7~~ **done** — per-device `attachment_epoch` (monotone, bumped by clear+revoke) + `attachment_domain` binding record; `DeviceAttachmentToken` carries domain-epoch `generation` + `attachment_epoch` (T1≠T2 on re-issue); `issue_dma_attachment` validates the presented token against the live `DmaDomainObject::broker_token()` and owns the §6.6 elsewhere-guard; detach is (device,domain,generation)-scoped; `revoke_device` is Bound/Active-only, `release_provisioned` is the Provisioned→Unprovisioned exit, `Failed` terminal (bootstrap no longer launders it); `Revoked→Provisioned` documented | 19.16d |
 | 19.18 | Small findings queue (F-6, F-12, F-16, F-17, F-14/F-15) | 19.16d |
-| 19.19 | Closure: docs sync, ledger, full verification, verdict hand-off | all |
+| 19.19 | ~~Closure: docs sync, ledger, full verification, verdict hand-off~~ **done** — verdict CONFORMANT (`a7351c6`), Phase 19 closed; carry-over open items listed below the ledger | all |
 
 ### Rulings added by the corrective cycle (external review `9c360748`)
 
@@ -186,6 +186,39 @@ convention, not structure) and synchronous quiesce under `CAP_SPACE`
    hardware test) — the contract paths land there; the hardware half does
    not.
 
+## Carry-over open items at Phase 19 close (2026-09-11, `427c7405`)
+
+Explicit carry-over list from the closure verdict (`a7351c6`). Owners:
+Phase 20+ unless stated otherwise.
+
+1. **G-19-1 — hardware quiesce context.** The drain's unlocked quiesce body
+   is software-only; the per-device DTE/context re-point, domain-scoped
+   IOTLB flush, and bounded completion poll require an IF=1 non-IRQ
+   reclaim-thread context. Re-adjudicate **before** any `iommu-program`
+   enablement (ruling 12; `R0_6_IOMMU_DESIGN.md` §3.2.1).
+2. **G-19-2 — cross-CPU shootdown wiring for frame unmap.** Ruling 9's
+   `unmap_frame_translations` issues local invalidation only; cross-CPU
+   shootdown wiring lands with the SMP gate.
+3. **C2-N1 — unregistered-vs-destroyed VSpace deferral class.** A
+   never-registered (or `CREATED_VSPACES`-full) but live VSpace defers
+   stack-leaf and frame-record reclamation to VSpace death (accepted
+   deferral, review `b029a611`). Distinguish record-cleared from
+   never-registered, or document the deferral contract, when a production
+   writer for unregistered VSpaces exists.
+4. **A-18-a — post-IR attach wiring.** `issue_dma_attachment` has no
+   production call site; when the post-IR attach success path is
+   implemented it must mint via `issue_dma_attachment(device,
+   domain.broker_token())` before recording `attached_devices`.
+5. **A-18-c — `attached_devices` production writer.** None exists; the
+   §6.6 guard and detach success path are host-fixture-only until the
+   post-IR attach path lands (A-18-a).
+6. *(A-18-b — discharged by 19.18a: register maps for the whole R0.6 DMA
+   block pinned in the shared ABI twin; listed for completeness.)*
+7. Deferred contract questions carried unchanged: `EXECUTE` on `Untyped`
+   (ruling 3), PMM free bitmap (ruling 4), reclaim drain thread / idle-path
+   drain point (ruling 5), broker `ObjectHandle` unification (ruling 7),
+   VM_AUTHORITY_TAG epoch, B-2 transient `dying` documentation.
+
 ## Execution ledger
 
 | Step | Status | Artifacts | Sidecar | Verification |
@@ -216,3 +249,4 @@ convention, not structure) and synchronous quiesce under `CAP_SPACE`
 | 19.18c | done | F-17: `VtdRegs::map`/`AmdRegs::map` alignment now returns `IommuError::InvalidAcpiTable` in all profiles + stored base masked to the mapped page; VT-d `.expect` OOM → `OutOfMemory` propagated; `graph.rs::representable_slot` debug_assert → release `assert!` (no silent u16 truncation / NodeId aliasing) | `kernel/logs/solo-integration/r19-18c-iommu-windows.cmd.txt` | `cargo check --features iommu-program` clean; `capacity_contract` 5/5; feature-code compile-verified only (documented) |
 | 19.18d | done | F-12 honesty: #4 `dma_domain_unmap_requires_exact_range` (4 refused shapes + positive control); #5 overflow rewrite (page-aligned iova reaching checked_add, mutation-sensitive); #7 `dma_pinned_frame_retained_when_domain_survives_destroy` (F-2 var B foreign-cap shape → has_dma_ref branch); #8 zero-mutation strengthened (cap snapshots + CDT-edge still resolving + frame/untyped live + PMM free log empty + repeatable refusal); #9 `destroy_cspace_observes_vcpu_vm_dma_gmem_rank_order` (all four types, event positions + ranks); #10 `dma_domain_map_and_unmap_reject_revoked_domain_cap` (real revoke path, CapSpace|CdtInvalid) | `kernel/logs/solo-integration/r19-18d-test-honesty.cmd.txt` | `r06_iommu_a2` 11/11; `r06_iommu_a3` 13/13; `r05_vm_a4` 10/10 |
 | 19.18e | done | F-14/F-15 (`pi-inheritance-order`, off by default): `select_max_effective` walk now `try_lock`-only — queue-order walk can no longer close the THREADS[a]⇄THREADS[b] cycle against `do_switch_inner` while callers hold THREADS[current]+CAP_SPACE; `unlink_ordered_already_locked` acquires BOTH neighbour locks before any link write (contended second lock = zero mutation, no lost wakeup). Host-test lacuna documented (feature never compiles in the host crate); pre-existing `pi_selftest` lone-feature E0433 recorded | `kernel/logs/solo-integration/r19-18e-pi-lock-order.cmd.txt` | `cargo check --features pi-inheritance-order,bringup-self-tests` clean; compile+review evidence only |
+| 19.19 | done | **Phase 19 closed.** External final review `REVIEW-EXTERNAL-PHASE19-FINAL-2026-09-11.md` (`a7351c6`): verdict **CONFORMANT** — post-C2 delta (`6cf7aa2` C2-H1 vmm.rs LF blob; `86347b2` C2-N2 translate-before-unmap; `2591d49` 19.17 broker epochs; `8bb601e..427c740` 19.18a–e) verified item-by-item, no new blocking defects, both token anti-replay claims confirmed simultaneous, detach polarity fail-closed with the 19.17 scope preserved, pi unlink atomic. Accepted range `8713271d..427c7405`. Docs synced: `DESIGN-PROPOSAL-FOUNDATION-REPAIR.md` §7 (F-1..F-17 + A-19-1..5 final states), `R0_6_IOMMU_DESIGN.md` (verdict row + §2.4.1/§3.2.1/§6.4.2 amendments + Phase-19 addendum), this ledger + carry-over list | `kernel/logs/solo-integration/r19-19-closure.cmd.txt` | full `r01a-host` 1159 passed, 0 failed, 19 ignored; `r19_*` 89/89; `r06_iommu_b1` 19/19; `abi_gates` 5/5; 19 doctests; `cargo check` ×5 clean (default, `virtio`, `bringup-self-tests`, `x86_64-unknown-none`, `+component-manifest`) |

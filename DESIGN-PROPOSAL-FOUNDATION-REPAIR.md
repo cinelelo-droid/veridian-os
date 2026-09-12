@@ -1624,3 +1624,55 @@ Not a schedule — a dependency order, so that no step lands a half-invariant.
 
 Steps 1-2 gate everything else: R-19-2's `ParentRef` and R-19-3's candidate lists
 both carry `ObjectHandle`s.
+
+---
+
+## 7. Phase-19 closure status (2026-09-11, final review `a7351c6`)
+
+Statuses below are the disposition at phase close, confirmed by the three
+external reviews (`9c360748` HOLD, `b029a611` CONFORMANT WITH REQUIRED
+FOLLOW-UPS, `a7351c6` final CONFORMANT — Phase 19 may close). Accepted
+range: `8713271d..427c7405`. The ratified body text above stands verbatim;
+this section is the closure record.
+
+### 7.1 Findings F-1..F-17 (AUDIT-EXTERNAL-2026-09-10.md)
+
+| Finding | Severity | Final state | Closed by |
+|---|---|---|---|
+| F-1 stale capability identity | CRITICAL | **closed** | 19.3/19.4 (R-19-1) + 19.10/19.12 corrective hardening |
+| F-2 untyped ownership / PMM conservation | CRITICAL | **closed** | 19.5/19.6 (R-19-2) + 19.11 unmap-then-free + 19.16b cap-owned-leaf (C2) |
+| F-3 revoke never reclaims | HIGH | **closed** | 19.8/19.9 + 19.13 generic orphan progress (R-19-3) |
+| F-4 create rollback orphan | MEDIUM | **closed** | 19.8 deterministic rollback + orphan sweep; 19.15 CDT-exhaustion test |
+| F-5 first-cap rights amplification | MEDIUM | **closed** | 19.7 (A-19-4 `created_cap_rights`) |
+| F-6 SYS_DMA_MAP arg-order transpose | LOW | **closed** | 19.18a (dispatcher + both ABI twins pinned) |
+| F-7 IoMem registry leak | LOW | **closed** | 19.6 residual-rank arm; 19.15 same-slot reuse test |
+| F-8 fault chain unreachable in production | LOW/INFO | **accepted-informational** — `dma_domain_process_fault` remains caller-less; stands as a dead-code observation for the future fault-path consumer; no action this phase |
+| F-9 attachment-token replay | HIGH | **closed** | 19.17 per-device `attachment_epoch` (monotone, bumped on every retire path) |
+| F-10 domain token validation | MEDIUM | **closed** | 19.17 — broker token generation = registry-slot epoch; byte-equality vs the live `broker_token()`; (device,domain,generation)-scoped detach |
+| F-11 Failed-state laundering | MEDIUM | **closed** | 19.17 — Failed terminal (`retire_session`), Bound/Active-only revoke, `release_provisioned`, Revoked→Provisioned documented |
+| F-12 test honesty (R0.6) | MEDIUM | **closed** | 19.15 (§8.3 set) + 19.18d (properties 4/5/7/8/9/10) |
+| F-13 release self-tests | LOW | **refuted/withdrawn** (the audit's own correction, 2026-09-10) |
+| F-14 pi fastpath THREADS cycle | HIGH | **closed** | 19.18e — walk is try_lock-only (compile + review evidence; feature off by default) |
+| F-15 pi unlink corruption | MEDIUM | **closed** | 19.18e — both neighbour locks acquired before any link write (same evidence class) |
+| F-16 detach cfg polarity inverted | LOW/MEDIUM | **closed** | 19.18b — default profile is the refusal arm; the bookkeeping mutation sits behind the re-point proof |
+| F-17 debug_assert-only IOMMU window checks | LOW | **closed** | 19.18c — release refusal + masked stored base + propagated OOM + graph slot release assert |
+
+### 7.2 Amendments A-19-1..A-19-5
+
+| Amendment | Final state |
+|---|---|
+| **A-19-1** kernel-initiated deferred quiesce (R0.6 §3.2) | **closed in software** — slot-keyed `PENDING_RECLAIM` queue + claim → release → unlocked body → reacquire → revalidate → free drain (19.9/19.13/19.14); the hardware body (DTE re-point / IOTLB flush / bounded poll) is **deferred-hardware** behind open item G-19-1 |
+| **A-19-2** terminal Untyped rank 6 | **closed** (19.6) |
+| **A-19-3** ADR-0001 option C discharged | **closed** (19.3/19.4 — index-plus-generation internal reference; public CPtr unchanged) |
+| **A-19-4** created-cap rights intersection | **closed** (19.7) |
+| **A-19-5** `SYS_ERR_RECLAIM_RETAINED` | **closed** (19.9/19.13 — complete retained accounting, revoke-mode infallible interface; value pinned in both twins by `abi_gates`) |
+
+### 7.3 Carry-over open items at close
+
+- **G-19-1** — IF=1 non-IRQ reclaim-thread context for the hardware quiesce body; re-adjudicate before any `iommu-program` enablement.
+- **G-19-2** — cross-CPU shootdown wiring for frame unmap (ruling 9 defers it).
+- **C2-N1** — unregistered-vs-destroyed VSpace deferral class (incl. the `CREATED_VSPACES`-full path), accepted as a documented deferral by review `b029a611`.
+- **A-18-a** — no production `issue_dma_attachment` call site (post-IR attach path).
+- **A-18-c** — `attached_devices` has no production writer.
+- **A-18-b** — discharged by 19.18a (register maps for the whole DMA block pinned in the shared ABI twin); listed for completeness.
+- The plan's host-gated opens (KVM/multi-AP PI donation, real `vmlaunch`/`vmrun` and INVEPT/ASID flush, AMD-Vi hardware evidence, F-15-2/F-15-12 hardware halves) carry unchanged.

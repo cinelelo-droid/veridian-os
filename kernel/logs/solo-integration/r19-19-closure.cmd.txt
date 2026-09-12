@@ -1,0 +1,93 @@
+PHASE 19.19 — CLOSURE — docs sync + final verification
+======================================================
+
+Base: hoplite/parion-f1e092d0 @ a7351c6 (final external verdict)
+on top of 427c7405 (19.18e tip — implementation HEAD).
+
+VERDICT (Part A — REVIEW-EXTERNAL-PHASE19-FINAL-2026-09-11.md)
+===============================================================
+
+CONFORMANT — Phase 19 may close. Post-C2 delta verified item-by-item:
+
+- C2-H1 (vmm.rs LF): CLOSED — blob `i/lf`, byte-level LF (the `w/crlf`
+  worktree copy is a local autocrlf checkout artifact).
+- C2-N2 (translate-before-unmap): CLOSED — `translate()` gates the unmap;
+  only a PTE currently mapping this frame's phys_base is cleared; a
+  rebound or absent PTE drops the record without touching tables.
+- 19.17 (F-9/F-10/F-11): CLOSED — domain token generation = registry-slot
+  epoch; device attachment_epoch monotone per device; both anti-replay
+  claims hold simultaneously (re-issue always changes epoch; recycled
+  domain never validates); detach (device,domain,generation)-scoped;
+  Failed terminal; Revoked→Provisioned documented.
+- 19.18a (F-6): CLOSED — dispatcher + both ABI twins pinned to the
+  ratified (domain,iova,frame,len,perms) order.
+- 19.18b (F-16): CLOSED — default profile is the refusal arm; the
+  bookkeeping mutation lives behind the re-point proof; the 19.17
+  (device,domain,generation) scope preserved.
+- 19.18c (F-17): CLOSED — unaligned base refused in release, masked stored
+  base, OOM propagated, graph slot bound release-asserted.
+- 19.18d (F-12): CLOSED — properties 4/5/7/8/9/10 real and
+  mutation-sensitive.
+- 19.18e (F-14/F-15): CLOSED — try_lock-only walk; both neighbour locks
+  before any link write (compile+review evidence; feature off by default).
+
+No new blocking defects in the delta. Non-blocking observations recorded
+in the report (OBS-1 release_provisioned epoch-bump silence at u64::MAX;
+OBS-2 CREATED_VSPACES-full path folds into the C2-N1 deferral class;
+OBS-3 graph release-assert panic choice; OBS-4 pi fastpath contention =
+retryable would-block). Final accepted range: 8713271d..427c7405.
+
+DOCS SYNC (Part B)
+==================
+
+- DESIGN-PROPOSAL-FOUNDATION-REPAIR.md: new §7 closure status — F-1..F-17
+  and A-19-1..A-19-5 final states (closed / deferred-hardware /
+  accepted-informational / refuted) + §7.3 carry-over list.
+- docs/ring0/R0_6_IOMMU_DESIGN.md: PHASE-19 verdict-record row; §2.4.1
+  Amendment A-19-4 (first-cap rights intersection); §3.2.1 Amendment
+  A-19-1 (kernel-initiated deferred quiesce; hardware body deferred
+  behind G-19-1); §6.4.2 Amendment — token epochs superseding the A-18-1
+  minting detail; Phase-19 implementation-status addendum.
+- PLAN-PHASE19.md: 19.19 step + ledger rows; new "Carry-over open items
+  at Phase 19 close" section (G-19-1, G-19-2, C2-N1, A-18-a, A-18-c;
+  A-18-b discharged by 19.18a; deferred contract questions).
+
+FINAL VERIFICATION (re-run at the closure commit, code identical to 427c7405)
+=============================================================================
+
+Host suite run with the documented build-std workaround (manifest-path
+from outside the repo tree).
+
+  full r01a-host (--test-threads=1)  1159 passed; 0 failed; 19 ignored   PASS
+  doctests (merged)                   19 passed; 0 failed                  PASS
+  r19_* filter                        89/89                                 PASS
+  r06_iommu_b1 filter                 19/19                                 PASS
+  abi_gates filter                     5/5                                  PASS
+
+  cargo check -p veridian-kernel                                        clean  PASS
+  cargo check -p veridian-kernel --features virtio                      clean  PASS
+  cargo check -p veridian-kernel --features bringup-self-tests          clean  PASS
+  cargo check -p veridian-kernel --target x86_64-unknown-none           clean  PASS
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+    --features component-manifest                                      clean  PASS
+  cargo check -p veridian-kernel
+    --features pi-inheritance-order,bringup-self-tests                  clean  PASS
+  cargo check -p veridian-kernel --features iommu-program              clean  PASS
+
+  no cargo fmt --all (per standing instruction)
+
+CARRY-OVER (explicit, owner: Phase 20+)
+======================================
+
+G-19-1 (IF=1 non-IRQ reclaim-thread context for the hardware quiesce
+body — re-adjudicate before any iommu-program enablement), G-19-2
+(cross-CPU shootdown for frame unmap), C2-N1 (unregistered-vs-destroyed
+VSpace deferral class incl. CREATED_VSPACES-full), A-18-a (post-IR attach
+wiring / issue_dma_attachment production call site), A-18-c
+(attached_devices production writer). A-18-b discharged by 19.18a. The
+plan's host-gated opens (KVM/multi-AP PI, real vmlaunch/vmrun + INVEPT/
+ASID flush, AMD-Vi hardware evidence, F-15-2/F-15-12 hardware halves)
+carry unchanged.
+
+EVIDENCE CLASS: host-model + source-gate + cross-target compile evidence.
+No QEMU/TCG run, no VMX/SVM/IOMMU hardware claim.
