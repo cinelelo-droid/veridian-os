@@ -7,28 +7,49 @@ Transformar pressupostos do kernel em contratos testáveis com IDs estáveis.
 
 ## Estado e âmbito
 
-**Scaffold.** Referências atuais: `cap/space.rs:758-885`, `ipc/endpoint.rs:248-302`, `sched/scheduler.rs:1038-1172` e `mm/tlb.rs:75-112`. A presença de código não prova todos os invariantes.
+**Scaffold (Phase-20 refresh, 2026-09-12 — tabela re-avaliada linha a
+linha contra o código pós-Phase-19, `707ba97`).** Âncoras atuais:
+`cap/space.rs` (`cap_usable`:918, `resolve_ipc_send_caps`:1092,
+`revoke_cap_in_slot`:3260, `deposit_ipc_caps_transactional`:3388,
+`reclaim_pass`:4455, `unmap_frame_translations`:4980,
+`orphan_sweep`:5267), `cap/capability.rs` (`created_cap_rights`:282,
+`mint`:410), `cap/cdt.rs` (`revoke`:135, `is_valid_at`:204),
+`mm/vmm.rs` (`unmap_page`:549, `CREATED_VSPACES`:930,
+`destroy_vspace`:993), `mm/tlb.rs`
+(`flush_vspace_invalidations_batched`:280, `handle_tlb_shootdown_ipi`:407),
+`sched/scheduler.rs` (`delete_thread` stack reclaim ~:3080, placement e
+run queues), `ipc/endpoint.rs`, `loader/elf.rs:54-84`, e a superfície
+`iommu`/`dma_domain`/`broker`. A presença de código não prova todos os
+invariantes — a última coluna regista a lacuna REAL restante, que alimenta
+a lista "R0.9 audit scope" no fim deste documento.
 
-| ID | Invariante | Código relacionado | Teste atual | Lacuna |
+| ID | Invariante | Âncoras | Evidência atual | Estado R0.9 / lacuna real |
 | --- | --- | --- | --- | --- |
-| CAP-001 | Rights nunca aumentam por derivação | `capability.rs:220-257` | self-test gated | teste concorrente |
-| CAP-002 | Revoke invalida descendentes e slots | `cdt.rs:112-174`, `space.rs:846-885` | self-test gated | object destruction |
-| CAP-003 | Handle stale não resolve autoridade | CSpace lookup | parcial | generation/lifetime |
-| IPC-001 | Endpoint exige capability autorizada | `syscall/mod.rs:47-123` | bringup gated | adversarial |
-| IPC-002 | Sender/receiver não ficam inconsistentes | `endpoint.rs:248-302` | bringup gated | SMP/timeout |
-| IPC-003 | Cap transfer valida rights/tamanho | `syscall/mod.rs:64-110` | parcial | fuzzing |
-| SCHED-001 | Thread executa numa CPU | `scheduler.rs:973-1172` | nenhum | stress SMP |
-| SCHED-002 | Thread não ocupa duas run queues | `scheduler.rs:1382-1447` | nenhum | migração concorrente |
-| MM-001 | User não mapeia kernel; W^X | `loader/elf.rs:54-222` | build | negative tests |
-| MM-002 | Revogacao de mapping exige ACK de todos os CPUs online antes de reclaim | `mm/tlb.rs`, `mm/vmm.rs` | host R0.1D + QEMU feature | bounded 4-CPU contract; hotplug/table reclaim deferred |
-| VIRT-001 | VMCS/VMCB pertence a vCPU | `vmx.rs:2458-2532`, `svm.rs:1523-1555` | histórico | modelo vCPU |
-| VIRT-002 | Unknown exit termina seguro | handlers VMX/SVM | parcial | hardware atual |
-| DMA-001 | DMA requer domínio válido | `iommu/mod.rs:221-289` | static | map/unmap real |
-| DMA-002 | Ownership precede passthrough | ausente | nenhum | design/implementação |
+| CAP-001 | Rights nunca aumentam por derivação | `capability.rs:282` `created_cap_rights` (A-19-4: first-cap = family mask ∩ authority; `REVOKE` quando legal; `EXECUTE` só da family mask), `capability.rs:410` `mint` (rights = self ∩ pedido, gate `GRANT`, contenção de sub-range IoPort/Interrupt), `space.rs` mint/copy/move + `insert_cap_slot` EXECUTE ban p/ vm-family/dma-domain | `r19_rights_a1` (matriz de masking na criação), `cap_rights_*`, `cspace_authorization_failures_and_rights_reduction_use_real_operations`, `cspace_move_checks_destination_before_removing_source`, unit `mint_rejects_inverted_ioport_subrange`/`mint_without_grant_is_rejected`; runtime `cspace_dispatch_self_test` (R0.1B) | **discharged-with-evidence** (modelo software; 19.7/A-19-4 + REV-01). Lacuna real: varredura de completude — provar que TODO creation site passa por `created_cap_rights` (item da sweep 20.5) |
+| CAP-002 | Revoke invalida descendentes e slots | `cdt.rs:135` `revoke` + `is_valid_at`:204 (node,generation), `space.rs:3260` `revoke_cap_in_slot` (sweep + trigger R-19-3), `reclaim_pass`:4455 (Phase A removal incondicional, Phase B best-effort), `orphan_sweep`:5267, `destroy_cspace`:4356 total sweep; REV-06 generation-authoritative em cada passo | `cdt_revoke_*`, `r19_identity_a2` (node-id reciclado recusado, derive contra parent reciclado, sweep total foreign), `r19_reclaim_a1/a2/a3/b1` (trigger, orphan sweep, no-op generation-exact), `r19_b4`; commits 19.3/19.4, 19.8/19.9, 19.10, 19.13 | **discharged-with-evidence**. A antiga lacuna "object destruction" fechou com o reclaim pass + orphan sweep. Lacuna real: reclaim de objectos com corpo hardware (DmaDomain quiesce: DTE re-point / IOTLB flush / bounded poll) é DEFERRED — G-19-1, ruled R-20-1 |
+| CAP-003 | Handle stale não resolve autoridade | `ObjectHandle`(id,generation) em todos os lados use-side; `cap_usable`:918 (slot generation match + CDT edge válido); resolvers recebem `Capability` completo e revalidam dentro do `CAP_SPACE` hold (:3981-4143): TCB `fault_handler`/`cspace_root`, IRQ bindings, snapshots IPC, raiz de depósito; tripwire de inserção `insert_cap_slot`:948 | `r19_identity_a1..a4` + série CAP-003-A..F (ADR-0001); commits 19.3/19.4 (R-19-1) + 19.12 (REV-01 — generation-exact em todo use point) | **discharged-with-evidence**. Lacuna real: completude da migração — sweep barata por resolvers use-side que possam ter ficado bare-id (item 20.5); hoje não há resolver conhecido fora do modelo |
+| IPC-001 | Endpoint exige capability autorizada | dispatcher `lookup_typed_cptr`/`lookup_cptr` + gates de rights; `resolve_send_caps` `helpers.rs:396` → `resolve_ipc_send_caps` `space.rs:1092` (revalida (id,gen)+edge dentro do hold); `deposit_ipc_caps_transactional`:3388 (raiz do receiver generation-exact, all-or-nothing) | `ipc_endpoint_*`, `ipc_cap_deposit_*`, CAP-003-B/D snapshot tests; bringup self-tests; runtime R0.1B.3 (SEND/RECV apenas) | **nunca auditado adversarialmente.** Phase 19 migrou os resolvers por interação (REV-01) mas os data paths IPC não tiveram pass adversarial próprio — send/recv/call/reply cap resolution, cap deposit, endpoint/notification lifecycle (escopo 20.5). CALL/REPLY_RECV ABI parity continua em aberto (documentado R0.1B.3) |
+| IPC-002 | Sender/receiver não ficam inconsistentes | `endpoint.rs` rendezvous + queues; deferred completion (`pending_ipc`, `pending_send_error`); `select_max_effective`/`unlink_ordered_already_locked` (pi-inheritance-order, off por omissão) | `ipc_rendezvous_interleavings_*`, `ipc_and_notification_cleanup_*`; runtime R0.1B.3 single-CPU; R0.1C mailbox contract host | **lacuna SMP/timeout REAL:** live SMP races nunca executados; wakeup-ownership, timeout paths e interacções com reclaim de endpoints/notifications com waiters bloqueados — escopo 20.5. PI paths = compile+review apenas |
+| IPC-003 | Cap transfer valida rights/tamanho | `deposit_ipc_caps_transactional` (valida tudo antes dos slots do receiver ficarem visíveis); `SYS_FRAME_MAP/UNMAP/PROTECT` rights gates; `MAX_EXTRA_CAPS`=3 | host deposit tests (zero/1/3 caps, falhas por posição, destinos sparse, commit de 3); runtime R0.1B.3 fault matrix | **fuzzing nunca feito.** Validação coberta por testes determinísticos, não por adversarial — escopo 20.5 |
+| SCHED-001 | Thread executa numa CPU | `scheduler.rs` placement/`do_switch_inner`, `active_on_cpu`, RemoteDispatch mailboxes (R0.1C), `mark_inactive_threads_stale` | `scheduler_model_*`/`scheduler_placement_*` (29 host); fixture finito R0.1C.2 `-smp 4` (3 TCBs) | **nunca auditado adversarialmente.** Placement sob migração live, wakeup races, saturação de mailbox, interleavings fastpath/slowpath — escopo 20.5. Sem prova de fairness/topologia arbitrária |
+| SCHED-002 | Thread não ocupa duas run queues | `scheduler.rs` queue membership + delivery/migration rollback | idem | idem — a prova existente é fixture-bounded |
+| MM-001 | User não mapeia kernel; W^X | `elf.rs:54-84` (`segment_page_flags` USER\|PRESENT sempre, `merge_page_flags` recusa W+X); metade inferior zerada / superior kernel copiada em `create_new_vspace`:749; `decode_frame_page_flags` no map path | build-level + revisão | **negative tests ausentes:** ELF malicioso (vaddr na metade kernel, overlap W+X, overflow vaddr+filesz) sem cobertura dedicada; loader fora do harness host — escopo 20.5 (non-DMA MM surface) |
+| MM-002 | Revogação de mapping exige ACK de todos os CPUs online antes de reclaim | `tlb.rs` protocolo completo (request serializado, Release-publish, ACK bits AcqRel por CPU, exact-mask + `ACK_FOR_ID`, timeout terminal); `vmm.rs:549` `unmap_page` → `flush_vspace_invalidations_batched`; `PAGE_TABLE_EDIT_LOCK` abrange edit+shootdown; consumidores: `unmap_frame_translations`, `SYS_FRAME_UNMAP/PROTECT`, `delete_thread`, `release_provisioned_user_stack`, guard de `destroy_vspace` | host `tlb_target_selection_*` + modelo `tlb_protocol`; runtime QEMU r01d (two-CPU ACK, stale eliminado, no-reclaim em timeout, serialização concorrente); 20.2 adiciona a perna frame-unmap→shootdown (ou registo de limitação) | **bounded 4-CPU** (`MAX_ONLINE_TLB_CPUS`=4); hotplug e reclaim de frames de page-table adiados. Edge observada na análise 20.1: o re-drive de um frame retido por timeout vê o PTE ausente e liberta — janela stale-TLB residual no CPU que nunca ACKou (candidata a 20.5). Metade guest (EPT/NPT) = **G-19-2b**, hardware-gated |
+| VIRT-001 | VMCS/VMCB pertence a vCPU | `vmx.rs`/`svm.rs` estado por-vCPU; latch `VcpuRunState` + `active_vcpu` (§9.4); `reclaim_pins` `VcpuInFlight` | histórico + pins R-19-3 | **modelo vCPU nunca auditado adversarialmente;** run paths (vmlaunch/vmrun) host-gated — host-gated opens do plano carregam |
+| VIRT-002 | Unknown exit termina seguro | handlers VMX/SVM + guest_control policy | parcial | **hardware atual** — a exit surface só foi exercida em modelo/fixture |
+| DMA-001 | DMA requer domínio válido | `dma_domain_map`/`unmap` `space.rs:1912/2019` (exact-range, revoked-domain recusado via token generation-exact); dispatch `SYS_DMA_MAP/UNMAP` `mod.rs:4439+` (arg order pinned F-6); lifecycle Quiesced/Quarantined | `r06_iommu_b1` 19/19 (map/unmap, exact-range, revoked-domain); F-12 honesty tests | **parcial:** a validação é software-model sobre o registo de IOVA — nenhum backend IOMMU programado (`iommu-program` gated; A-18-a/c sem writer de produção). "DMA requer domínio" contra um DTE vivo nunca foi provado em hardware |
+| DMA-002 | Ownership precede passthrough | broker token machinery (`issue_dma_attachment`, `attachment_epoch`, `broker_token`, detach (device,domain,generation)-scoped) — implementado+testado (19.17) | `r06_iommu_b1` broker surface | **unproven como propriedade de sistema:** o mecanismo existe mas o caminho de attach que o exercitaria não existe (`issue_dma_attachment` sem call site, `attached_devices` sem writer) — design-gated até `iommu-program`/post-IR attach |
 
 ## Decisões pendentes, limitações e atualização
 
-Formalizar handles generation-safe, lock ordering, cleanup idempotente e shootdowns com ack. Atualizar cada ID quando código, teste ou garantia mudar.
+Audit adversarial da superfície R0.9 restante (passo 20.5 — ver lista no
+fim); contexto de reclaim thread para o corpo quiesce hardware (G-19-1 —
+**ruled R-20-1**: dedicated kernel reclaim thread, implementação DEFERRED
+à fase `iommu-program`); metade guest do shootdown de frame-unmap
+(G-19-2b — INVEPT/ASID, hardware-gated); reclaim de frames de page-table
+e CPU hotplug (adiados); deferral never-registered-vs-destroyed (C2-N1 —
+tri-state lands em 20.3). Atualizar cada ID quando código, teste ou
+garantia mudar.
 
 ## R0.1A host evidence (2026-07-11)
 
@@ -271,3 +292,57 @@ APIC ID. Iteration is by bit test over logical indices, never by
 `1..count_ones()`. Unselected logical CPUs must receive zero payload, INIT,
 SIPI, and attempt markers. An invalid snapshot is BSP-only before any AP
 attempt.
+
+## R0.9 audit scope (Phase 20.1 output — alimenta o passo 20.5)
+
+Resultado da re-avaliação linha a linha da tabela acima contra o código
+pós-Phase-19 (`707ba97`). Âmbito ratificado por Ruling R-20-2
+(`PLAN-PHASE20.md`): a superfície coberta pelos três reviews da Phase 19
+(cap lifecycle, reclaim pass, DMA domain, broker) fica FORA do escopo,
+excepto como contexto de interacção.
+
+**Dentro do escopo (nunca tiveram pass adversarial próprio):**
+
+1. **IPC data paths sob o modelo generation-exact** — `SYS_SEND`/`SYS_RECV`/
+   `SYS_CALL`/`SYS_REPLY_RECV` cap resolution (`resolve_send_caps` →
+   `resolve_ipc_send_caps`), `deposit_ipc_caps_transactional`
+   (all-or-nothing, generation-exact receiver root), endpoint/notification
+   lifecycle sob reclaim com waiters bloqueados, badge handling,
+   `pending_ipc`/`pending_send_error` deferred-completion transitions,
+   e a paridade ABI CALL/REPLY_RECV vs SEND/RECV (lacuna documentada em
+   R0.1B.3). Cobre IPC-001/002/003.
+2. **Scheduler placement invariants** — SCHED-001/002 sob migração live,
+   wakeup races, saturação de `RemoteDispatch` mailboxes, interleavings
+   fastpath/slowpath, ordenação `do_switch_inner`, e a interacção de
+   `mark_inactive_threads_stale` com o lifecycle de TCBs.
+3. **Superfície MM não-DMA fora do caminho `destroy_vspace`** —
+   `loader/elf.rs` (negative cases: vaddr na metade kernel, overlap W+X,
+   overflow vaddr+filesz), `map_page`/`unmap_page` flag validation,
+   `create_new_vspace`, `SYS_VSPACE_MAP_FRAME`/frame map/unmap/protect
+   argument e rights validation, `usercopy` bounds, PMM (`pmm.rs`) fora do
+   caminho já revisto. Cobre MM-001 e a parte não-DMA de MM-002.
+4. **Completeness sweeps (baratas)** — (a) todo resolver use-side passa por
+   `cap_usable` (nenhum bare-id restante); (b) todo creation site passa por
+   `created_cap_rights`; (c) todo caminho que remove translations passa por
+   `flush_vspace_invalidations_batched` ou está documentado como excepção.
+
+**Edges concretas já observadas durante a análise 20.1 (input ao audit):**
+
+- **MM-002 re-drive:** um frame retido por `ShootdownFailed` mantém o
+  mapping record, mas o PTE já foi limpo por `unmap_page_no_flush`; o
+  re-drive seguinte (orphan sweep / próximo trigger) resolve o registo
+  como `translate → None` → stale bookkeeping → drop + free. Se o CPU que
+  falhou o ACK ainda executa essa CR3, o free corre sob uma possível
+  entrada TLB stale — a janela que o retain devia fechar reabre no
+  re-drive. Sem fix em 20.2 (fora de escopo; precisa de decisão de
+  design — ex.: marcar o record para exigir re-shootdown ou quarantine
+  do CPU). Verificado por leitura de `unmap_frame_translations` +
+  `reclaim_pass`/`orphan_sweep`; não exercido em teste.
+- **C2-N1 (resolvido em 20.3):** conflação never-registered/destroyed em
+  `vspace_is_registered` — listada aqui só para rastreabilidade.
+- **G-19-2 (disposto em 20.2):** a metade VSpace do shootdown cross-CPU
+  já existe (disposição + evidência em 20.2); a metade guest EPT/NPT é
+  hardware-gated (G-19-2b).
+- **G-19-1 (ruled R-20-1):** modelo de contexto ratificado; implementação
+  deferida à fase `iommu-program` — o audit não deve reabrir o ruling,
+  mas o drain software actual permanece revistável como contexto.

@@ -1,0 +1,99 @@
+PHASE 20.1 — KERNEL_INVARIANTS.md refresh vs post-Phase-19 code
+================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ 707ba97 (20.0 tip: plan + roadmap sync).
+
+TASK (PLAN-PHASE20.md step table)
+=================================
+Re-evaluate every row of the invariant table against post-Phase-19
+SOURCE (not memory): mark CAP-001/002/003 discharged-with-evidence,
+annotate IPC-001..003 / SCHED-001/002 / MM-001/002 / VIRT-001/002 /
+DMA-001/002 with the REAL remaining gap, and emit the explicit "R0.9
+audit scope" list that feeds step 20.5.
+
+WHAT CHANGED
+============
+`docs/ring0/KERNEL_INVARIANTS.md`:
+
+- Scaffold refs updated (the old ones predated Phase 19 — e.g. the table
+  pointed at `cap/space.rs:758-885` which is now other code). New anchors
+  cite `cap_usable`:918, `created_cap_rights`(capability.rs):282,
+  `mint`:410, `cdt.rs` revoke:135/is_valid_at:204, `unmap_page`(vmm.rs)
+  :549, `flush_vspace_invalidations_batched`(tlb.rs):280,
+  `unmap_frame_translations`(space.rs):4980, `orphan_sweep`:5267, etc.
+- Table rewritten with a "Estado R0.9 / lacuna real" column. Dated R0.1x/
+  R0.2x evidence sections kept verbatim (they are historical records).
+- "Decisões pendentes" list replaced: the old pending items (generation-
+  safe handles, shootdown acks) are DONE post-19; the new list names the
+  real pendings (20.5 audit, G-19-1 ruled R-20-1, G-19-2b, C2-N1).
+- New terminal section "R0.9 audit scope (Phase 20.1 output)" — the
+  input to the 20.5 external audit.
+
+PER-ROW DISPOSITION (verified in source, not recalled)
+======================================================
+- CAP-001 DISCHARGED-WITH-EVIDENCE: `created_cap_rights` intersects the
+  family mask with the authority's rights on every created cap (A-19-4,
+  19.7); `mint` is self∩requested under a GRANT gate with IoPort/
+  Interrupt sub-range containment; `insert_cap_slot` bans EXECUTE on
+  vm-family/dma-domain. Evidence: r19_rights_a1 + cap_rights_* +
+  cspace_authorization/move real-op tests + R0.1B runtime marker.
+  Residual: creation-site completeness sweep -> 20.5.
+- CAP-002 DISCHARGED-WITH-EVIDENCE: generation-exact CDT edges
+  (cdt_node+cdt_gen, `is_valid_at`), revoke sweeps descendants and runs
+  the R-19-3 reclaim trigger; `orphan_sweep` is the backstop; every
+  reclaim step is generation-authoritative (REV-06). Evidence:
+  cdt_revoke_*, r19_identity_a2, r19_reclaim_a1/a2/a3/b1, r19_b4. The old
+  "object destruction" gap is closed in software; the hardware-bodied
+  reclaim (DmaDomain quiesce) is deferred behind G-19-1, ruled R-20-1.
+- CAP-003 DISCHARGED-WITH-EVIDENCE: `cap_usable` = (type,id,generation)
+  slot match AND live CDT edge, re-evaluated inside the CAP_SPACE hold at
+  every use point (REV-01: TCB fault_handler/cspace_root, IRQ bindings,
+  IPC snapshots, deposit roots). Evidence: r19_identity_a1..a4 + the
+  CAP-003-A..F ADR-0001 series. Residual: cheap completeness sweep for
+  use-side resolvers -> 20.5.
+- IPC-001/002/003 — Phase 19 touched the resolvers by INTERACTION only
+  (REV-01 migration). The send/recv/call/reply cap resolution, cap
+  deposit, endpoint/notification lifecycle, timeout paths and SMP
+  rendezvous never had an adversarial pass; live SMP races never ran;
+  fuzzing never ran; CALL/REPLY_RECV ABI parity is documented-open. This
+  is the core of the 20.5 scope.
+- SCHED-001/002 — evidence is host model (29 tests) + the finite R0.1C.2
+  -smp 4 three-TCB fixture. Migration/wakeup/mailbox-saturation races are
+  unproven -> 20.5.
+- MM-001 — W^X + USER-only flags verified in elf.rs:54-84, but the loader
+  has no dedicated negative-test coverage (kernel-half vaddr, W+X
+  overlap, size overflow) and is not in the host harness -> 20.5.
+- MM-002 — R0.1D contract verified complete for the bounded 4-CPU world;
+  `unmap_page` carries the acknowledged protocol and every consumer
+  routes through it. Residuals: hotplug/table-frame reclaim deferred;
+  guest half is G-19-2b (hardware-gated). NEW EDGE observed during this
+  re-read (recorded, not fixed — out of 20.1 scope): a frame retained on
+  ShootdownFailed has its PTE already cleared, so the NEXT reclaim pass
+  resolves `translate -> None` and frees it while the non-ACKing CPU may
+  still cache a stale translation. Retain protects only the first pass;
+  needs a design decision -> flagged as a 20.5 candidate in the scope
+  list.
+- VIRT-001/002 — unchanged: vCPU ownership model and unknown-exit
+  termination are still unadversaried; run paths remain host-gated.
+- DMA-001/002 — Phase 19 delivered the domain/broker machinery and tests
+  (r06_iommu_b1 19/19, F-12 honesty), but "DMA requires a valid domain"
+  is proven only against the software IOVA registry — no live DTE, no
+  production attach writer (A-18-a/c). DMA-002 stays unproven as a system
+  property until `iommu-program`/post-IR attach exists.
+
+R0.9 AUDIT SCOPE OUTPUT (verbatim pointer)
+==========================================
+KERNEL_INVARIANTS.md terminal section: IPC data paths under the
+generation-exact model; SCHED-001/002 placement; non-DMA MM surface
+outside `destroy_vspace`; three cheap completeness sweeps; concrete edges
+(MM-002 re-drive; C2-N1 -> 20.3; G-19-2 -> 20.2; G-19-1 context).
+
+VERIFICATION
+============
+- Doc-only step: no code touched, no tests to run. Table rows re-read
+  against current source at 707ba97 (anchors verified by grep/read).
+- No `cargo fmt --all` (standing constraint).
+
+EVIDENCE CLASS: source re-evaluation + documentation only.

@@ -98,3 +98,4 @@ explicit honest-gap statements in every sidecar and ledger row.
 | Step | State | Summary | Sidecar | Verification |
 |---|---|---|---|---|
 | 20.0 | done | this plan + roadmap sync | — | architect |
+| 20.1 | done | `KERNEL_INVARIANTS.md` re-evaluated row-by-row vs post-19 source: CAP-001/002/003 discharged-with-evidence (A-19-4 rights masking, generation-exact revoke + CDT edge, `cap_usable` resolvers — commits/tests cited); IPC/SCHED/MM/VIRT/DMA real remaining gaps annotated; terminal "R0.9 audit scope" list emitted for 20.5 (incl. the MM-002 re-drive edge found during the re-read) | `kernel/logs/solo-integration/r20-1-invariants-refresh.cmd.txt` | doc review only; anchors verified in source at `707ba97` |
