@@ -6182,20 +6182,19 @@ pub fn a2_cspace_destroy_self_test() {
     let root_id = root_cap.object_ref;
 
     // The bootstrap untyped lives at ROOT_UNTYPED_SLOT; retype one 4K
-    // frame from it into slot 2.
-    let (ut_id, ut_rights) = {
+    // frame from it into slot 2. F-20-2: the wrapper takes the source
+    // Capability whole — it `cap_usable`s it inside the hold.
+    let ut_cap = {
         let space = CAP_SPACE.lock();
         space
             .cnode(root_id)
             .and_then(|c| c.get(ROOT_UNTYPED_SLOT))
-            .map(|cap| (cap.object_ref, cap.rights))
-            .unwrap_or((0, CapRights::NONE))
     };
-    if ut_id == 0 {
+    let Some(ut_cap) = ut_cap else {
         crate::serial_println!("[A2] cspace destroy: FAIL reason=no-untyped");
         return;
-    }
-    if retype_into_slot(&root_cap, ut_id, ut_rights, 2, CapType::Frame, 12, 1).is_err() {
+    };
+    if retype_into_slot(&root_cap, &ut_cap, 2, CapType::Frame, 12, 1).is_err() {
         crate::serial_println!("[A2] cspace destroy: FAIL reason=retype");
         return;
     }

@@ -1487,7 +1487,7 @@ fn drain_push_mailbox(q: &mut CoreQueue, cpu: usize) {
     }
 }
 
-fn remove_from_ready_queues_inner(q: &mut CoreQueue, thread_idx: usize) {
+pub(crate) fn remove_from_ready_queues_inner(q: &mut CoreQueue, thread_idx: usize) {
     // C2-D4 (feature `pi-inheritance`): the queue level is the one recorded
     // at insert (`ready_pri`) — a donation may have raised the effective
     // priority while the thread sat queued. The default arm is byte-for-byte
@@ -2031,46 +2031,9 @@ pub fn timer_tick(_tick: u64) {
         let elapsed = q.last_programmed_delay;
         q.local_ticks += elapsed;
 
-        // Awaken expired timers
-        //
-        // C1 (PLAN-PHASE7 7.4): an expired event for an IPC-blocked
-        // thread (BlockedOnSend/BlockedOnReceive) is an IPC TIMEOUT — the
-        // thread is marked timed-out (the resumed handler returns the
-        // typed error) and collected for the post-lock purge so a later
-        // sender can never deliver into a gone waiter.
-        while let Some(evt) = q.timer_queue.peek() {
-            if evt.deadline <= q.local_ticks {
-                let thread_idx = evt.thread_idx;
-                q.timer_queue.pop();
-                let mut is_ipc_timeout = false;
-                let priority = {
-                    let mut thread = THREADS[thread_idx].lock();
-                    match thread.as_mut() {
-                        Some(entry) => {
-                            match entry.tcb.state {
-                                ThreadState::BlockedOnSend
-                                | ThreadState::BlockedOnReceive => {
-                                    is_ipc_timeout = true;
-                                    entry.tcb.ipc_timed_out = true;
-                                    entry.tcb.ipc_deadline = 0;
-                                    entry.tcb.state = ThreadState::Ready;
-                                }
-                                _ => {}
-                            }
-                            entry.tcb.priority
-                        }
-                        None => 0,
-                    }
-                };
-                if is_ipc_timeout && ipc_timeout_count < 8 {
-                    ipc_timeouts[ipc_timeout_count] = thread_idx;
-                    ipc_timeout_count += 1;
-                }
-                push_ready_back_inner(&mut q, priority as usize, thread_idx);
-            } else {
-                break;
-            }
-        }
+        // Awaken expired timers — F-20-1: extracted so the drain is
+        // directly drivable by the bringup self-test.
+        drain_expired_timer_events(&mut q, &mut ipc_timeouts, &mut ipc_timeout_count);
 
         pending = timer_tick_inner(&mut q, cpu, elapsed);
 
@@ -2142,6 +2105,61 @@ pub fn schedule_next_timer(q: &mut CoreQueue) {
 
     q.last_programmed_delay = delay;
     crate::arch::TimerImpl::set_oneshot(delay);
+}
+
+/// Drain expired timer events for one core queue.
+///
+/// C1 (PLAN-PHASE7 7.4): an expired event for an IPC-blocked
+/// thread (BlockedOnSend/BlockedOnReceive) is an IPC TIMEOUT — the
+/// thread is marked timed-out (the resumed handler returns the
+/// typed error) and collected into `ipc_timeouts` for the post-lock
+/// purge so a later sender can never deliver into a gone waiter.
+///
+/// F-20-1: only an event that actually transitioned the thread
+/// Blocked→Ready may re-arm the ready queue. A stale TimerEvent
+/// (IPC delivered before the deadline) names a Running/migrated/dead
+/// thread — pushing it would ghost-enqueue a non-Ready thread
+/// (SCHED-002 violation + cross-CPU prev/next corruption via the
+/// unfiltered steal scan).
+pub(crate) fn drain_expired_timer_events(
+    q: &mut CoreQueue,
+    ipc_timeouts: &mut [usize; 8],
+    ipc_timeout_count: &mut usize,
+) {
+    while let Some(evt) = q.timer_queue.peek() {
+        if evt.deadline <= q.local_ticks {
+            let thread_idx = evt.thread_idx;
+            q.timer_queue.pop();
+            let mut is_ipc_timeout = false;
+            let priority = {
+                let mut thread = THREADS[thread_idx].lock();
+                match thread.as_mut() {
+                    Some(entry) => {
+                        match entry.tcb.state {
+                            ThreadState::BlockedOnSend | ThreadState::BlockedOnReceive => {
+                                is_ipc_timeout = true;
+                                entry.tcb.ipc_timed_out = true;
+                                entry.tcb.ipc_deadline = 0;
+                                entry.tcb.state = ThreadState::Ready;
+                            }
+                            _ => {}
+                        }
+                        entry.tcb.priority
+                    }
+                    None => 0,
+                }
+            };
+            if is_ipc_timeout && *ipc_timeout_count < 8 {
+                ipc_timeouts[*ipc_timeout_count] = thread_idx;
+                *ipc_timeout_count += 1;
+            }
+            if is_ipc_timeout {
+                push_ready_back_inner(q, priority as usize, thread_idx);
+            }
+        } else {
+            break;
+        }
+    }
 }
 
 /// Yield current timeslice.
@@ -3637,7 +3655,15 @@ pub fn handle_pull_task_ipi() {
                     if let Some(guard) = THREADS[idx].try_lock() {
                         if let Some(entry) = guard.as_ref() {
                             next = entry.tcb.next_ready;
-                            if (entry.tcb.affinity_mask & (1 << thief_cpu)) != 0 {
+                            // F-20-1: a steal candidate must still be a
+                            // live queue member — Ready, not migrating.
+                            // Affinity alone would steal a ghost entry
+                            // (e.g. a stale-timer push) and rewrite its
+                            // prev/next links against the wrong queue.
+                            if entry.tcb.state == ThreadState::Ready
+                                && !entry.tcb.is_migrating
+                                && (entry.tcb.affinity_mask & (1 << thief_cpu)) != 0
+                            {
                                 valid = true;
                             }
                         }

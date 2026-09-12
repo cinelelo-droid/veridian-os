@@ -37,6 +37,7 @@ pub fn self_test() {
     test_sched_context();
     test_slot_reservation_sequential();
     test_delete_switchout_refusal();
+    test_ipc_timeout_stale_event();
     #[cfg(feature = "r01s-alloc-storm")]
     test_slot_reservation_storm();
     #[cfg(feature = "pi-inheritance")]
@@ -171,6 +172,98 @@ fn test_delete_switchout_refusal() {
     }
 
     crate::serial_println!("[A055] delete switch-out refusal: PASS refused unpoisoned cleaned");
+}
+
+/// F-20-1 (Phase 20.6b): a stale TimerEvent — armed for an IPC wait that
+/// was DELIVERED before the deadline — must not re-arm the ready queue
+/// for a thread that is no longer IPC-blocked. Pre-fix the expired loop
+/// pushed unconditionally → ghost queue membership (SCHED-002) +
+/// stealable cross-CPU linkage. Post-fix the push is gated on the
+/// Blocked→Ready transition the event itself performed.
+fn test_ipc_timeout_stale_event() {
+    let cpu = crate::mm::tlb::current_cpu_index();
+    let slot = scheduler::alloc_slot().expect("alloc_slot in F-20-1 self-test");
+    {
+        let mut entry = scheduler::THREADS[slot].lock();
+        *entry = Some(scheduler::ThreadEntry {
+            tcb: Tcb::new("f20_1_probe"),
+            switch_ctx: crate::arch::Context::zero(),
+            sched_ctx: sc::SchedContext::default(),
+        });
+    }
+
+    let mut ipc_timeouts = [0usize; 8];
+    let mut ipc_timeout_count = 0usize;
+
+    // Scenario A — stale event: the wait was delivered before the
+    // deadline, so the thread is Running when the event expires. The
+    // drain must leave ready_count untouched and collect nothing.
+    {
+        let mut e = scheduler::THREADS[slot].lock();
+        e.as_mut().unwrap().tcb.state = ThreadState::Running;
+    }
+    {
+        let mut q = scheduler::CORE_QUEUES[cpu].lock();
+        let expired_deadline = q.local_ticks;
+        q.timer_queue
+            .push(scheduler::TimerEvent {
+                deadline: expired_deadline,
+                thread_idx: slot,
+            })
+            .expect("timer queue has room");
+        let before = q.ready_count;
+        scheduler::drain_expired_timer_events(&mut q, &mut ipc_timeouts, &mut ipc_timeout_count);
+        assert_eq!(
+            q.ready_count, before,
+            "stale TimerEvent must not ghost-enqueue (SCHED-002)"
+        );
+        assert_eq!(ipc_timeout_count, 0, "stale event is not an IPC timeout");
+        assert!(q.timer_queue.is_empty(), "expired event was drained");
+    }
+
+    // Scenario B — real timeout: still IPC-blocked at expiry → marked
+    // timed-out, Ready, enqueued once, collected for the post-lock purge.
+    {
+        let mut e = scheduler::THREADS[slot].lock();
+        e.as_mut().unwrap().tcb.state = ThreadState::BlockedOnReceive;
+        e.as_mut().unwrap().tcb.ipc_deadline = 1;
+    }
+    {
+        let mut q = scheduler::CORE_QUEUES[cpu].lock();
+        let expired_deadline = q.local_ticks;
+        q.timer_queue
+            .push(scheduler::TimerEvent {
+                deadline: expired_deadline,
+                thread_idx: slot,
+            })
+            .expect("timer queue has room");
+        let before = q.ready_count;
+        scheduler::drain_expired_timer_events(&mut q, &mut ipc_timeouts, &mut ipc_timeout_count);
+        assert_eq!(
+            q.ready_count,
+            before + 1,
+            "real IPC timeout must enqueue exactly once"
+        );
+        assert_eq!(ipc_timeout_count, 1);
+        assert_eq!(ipc_timeouts[0], slot);
+    }
+    {
+        let e = scheduler::THREADS[slot].lock();
+        let t = &e.as_ref().unwrap().tcb;
+        assert!(t.ipc_timed_out, "timeout flag must be set");
+        assert_eq!(t.ipc_deadline, 0, "deadline consumed");
+        assert!(matches!(t.state, ThreadState::Ready));
+    }
+
+    // Cleanup: purge from queues, then delete the probe thread.
+    {
+        let mut q = scheduler::CORE_QUEUES[cpu].lock();
+        scheduler::remove_from_ready_queues_inner(&mut q, slot);
+    }
+    scheduler::THREADS[slot].lock().as_mut().unwrap().tcb.ipc_timed_out = false;
+    assert!(scheduler::delete_thread(slot).is_ok(), "probe cleanup");
+
+    crate::serial_println!("[F201] stale timer event: PASS no-ghost + real-timeout-unchanged");
 }
 
 /// T1 deferred proof: every CPU claims slots concurrently through the
