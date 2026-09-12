@@ -306,6 +306,46 @@ changing the caller-visible fast path:
   backend, attached devices are unprovable and the quiesce fails closed to
   unconfirmed `Quarantined` (bounded, visible leak).
 
+##### 3.2.1 Addendum R-20-1 — reclaim execution context model (Phase-20 ruling, 2026-09-12)
+
+G-19-1 is adjudicated. The ratified model for the hardware quiesce body
+is a **dedicated kernel reclaim thread**: a kernel-owned execution
+context, scheduled like any TCB, that owns the unlocked quiesce body.
+
+- **Caller-side drain points keep claim + enqueue only.** The
+  opportunistic drains (top of `SYS_CNODE_REVOKE` / `SYS_PROCESS_EXIT`)
+  claim the slot-keyed `PENDING_RECLAIM` entry under `CAP_SPACE`, enqueue
+  it for the reclaim thread, and return — they never run the body.
+- **The reclaim thread runs IF=1, non-IRQ.** It is the legal context for
+  the hardware body: DTE/context re-point, domain-scoped IOTLB flush,
+  and the bounded completion poll — a context where interrupts are
+  enabled and a bounded poll is lawful.
+- **Revalidation stays generation-exact.** After the unlocked body the
+  reclaim thread reacquires `CAP_SPACE` and re-observes the completion
+  record generation-exactly (same `slot_matches_handle` discipline as
+  REV-06); a stale-generation entry is a no-op, never a blind free.
+- **The software-only body remains legal in today's drain context** —
+  nothing in this addendum forces the thread to exist before hardware
+  work lands.
+
+**Rejected alternatives** (recorded, do not resurrect without a new
+ruling):
+
+- *Blocking bounded poll inside the caller's syscall context.* x86
+  syscall entry runs with IF masked (`SF_MASK`); enabling IF mid-syscall
+  invades a context that was not designed for interrupt re-entry.
+- *A softirq/deferred-work layer.* This kernel has no such layer and
+  inventing one for a single consumer is unjustified complexity.
+- *Polling under `CAP_SPACE`.* Forbidden verbatim by §3.2 ("no blocking
+  is allowed inside `CAP_SPACE`") — it would also re-serialize all
+  capability traffic behind hardware timing.
+
+**Status:** design ratified; implementation **DEFERRED** to the phase
+that enables `iommu-program` (building the thread today would be
+speculative — the software body is already legal). Any `iommu-program`
+enablement must implement this context first; the drain-points' contract
+then narrows to claim + enqueue.
+
 ### 3.3 §9.6-analogue hardware teardown
 
 After the quiescence gate, `DmaDomain` free executes in order:

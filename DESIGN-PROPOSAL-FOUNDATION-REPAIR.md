@@ -1661,7 +1661,7 @@ this section is the closure record.
 
 | Amendment | Final state |
 |---|---|
-| **A-19-1** kernel-initiated deferred quiesce (R0.6 §3.2) | **closed in software** — slot-keyed `PENDING_RECLAIM` queue + claim → release → unlocked body → reacquire → revalidate → free drain (19.9/19.13/19.14); the hardware body (DTE re-point / IOTLB flush / bounded poll) is **deferred-hardware** behind open item G-19-1 |
+| **A-19-1** kernel-initiated deferred quiesce (R0.6 §3.2) | **closed in software** — slot-keyed `PENDING_RECLAIM` queue + claim → release → unlocked body → reacquire → revalidate → free drain (19.9/19.13/19.14); the hardware body (DTE re-point / IOTLB flush / bounded poll) is **deferred-hardware** — context model ratified by Phase-20 ruling **R-20-1** (dedicated kernel reclaim thread; R0.6 §3.2.1 addendum), implementation deferred to the `iommu-program` phase |
 | **A-19-2** terminal Untyped rank 6 | **closed** (19.6) |
 | **A-19-3** ADR-0001 option C discharged | **closed** (19.3/19.4 — index-plus-generation internal reference; public CPtr unchanged) |
 | **A-19-4** created-cap rights intersection | **closed** (19.7) |
@@ -1669,9 +1669,9 @@ this section is the closure record.
 
 ### 7.3 Carry-over open items at close
 
-- **G-19-1** — IF=1 non-IRQ reclaim-thread context for the hardware quiesce body; re-adjudicate before any `iommu-program` enablement.
-- **G-19-2** — cross-CPU shootdown wiring for frame unmap (ruling 9 defers it).
-- **C2-N1** — unregistered-vs-destroyed VSpace deferral class (incl. the `CREATED_VSPACES`-full path), accepted as a documented deferral by review `b029a611`.
+- **G-19-1** — IF=1 non-IRQ reclaim-thread context for the hardware quiesce body; re-adjudicate before any `iommu-program` enablement. **Ruled by Phase-20 R-20-1** (2026-09-12, `R0_6_IOMMU_DESIGN.md` §3.2.1 addendum): dedicated kernel reclaim thread owns the unlocked body — IF=1, non-IRQ, legal bounded-poll context; caller-side drains keep claim + enqueue; revalidation re-observes generation-exactly. Implementation **deferred** to the `iommu-program` phase.
+- **G-19-2** — cross-CPU shootdown wiring for frame unmap (ruling 9 defers it). **Disposed by Phase 20.2** — the VSpace half already uses the acknowledged cross-CPU protocol (`unmap_page` → `flush_vspace_invalidations_batched`); TCG `-smp 4` evidence PASS for the shootdown leg, caller leg classified `VALIDATION-ENVIRONMENT-LIMITATION`. The GuestMemory (EPT/NPT) half survives as hardware-gated sub-item **G-19-2b** (INVEPT/ASID machinery does not exist in software).
+- **C2-N1** — unregistered-vs-destroyed VSpace deferral class (incl. the `CREATED_VSPACES`-full path), accepted as a documented deferral by review `b029a611`. **Resolved by Phase 20.3** — `VSpaceRegistration` tri-state + destruction-tombstone ring; NeverRegistered retains defers explicitly (no silent conflation).
 - **A-18-a** — no production `issue_dma_attachment` call site (post-IR attach path).
 - **A-18-c** — `attached_devices` has no production writer.
 - **A-18-b** — discharged by 19.18a (register maps for the whole DMA block pinned in the shared ABI twin); listed for completeness.
