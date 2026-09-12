@@ -816,6 +816,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             return Err("frame mapping missing in page tables");
                         }
                         Err(crate::mm::vmm::UnmapError::ShootdownFailed(err)) => {
+                            // F-20-4: PTE cleared, shootdown unproven —
+                            // mark the record pending so the reclaim pass
+                            // re-drives the shootdown instead of dropping
+                            // it on translate→None.
+                            frame_obj.mark_mapping_pending(mapping.vspace_root, mapping.user_vaddr);
                             crate::serial_println!(
                                 "[SYSCALL] SYS_FRAME_UNMAP: TLB shootdown failed ({:?}); frame not reclaimed",
                                 err
@@ -909,6 +914,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             return Err("frame mapping missing in page tables");
                         }
                         Err(crate::mm::vmm::UnmapError::ShootdownFailed(err)) => {
+                            // F-20-4: PTE cleared, shootdown unproven —
+                            // mark pending so reclaim re-drives the
+                            // shootdown rather than dropping the record.
+                            frame_obj.mark_mapping_pending(mapping.vspace_root, mapping.user_vaddr);
                             crate::serial_println!(
                                 "[SYSCALL] SYS_FRAME_PROTECT: TLB shootdown failed ({:?}); page left unmapped until re-map",
                                 err

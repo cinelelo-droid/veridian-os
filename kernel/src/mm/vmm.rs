@@ -492,18 +492,44 @@ impl PageTableManager {
         self.map_page_no_flush(virt, phys, flags)?;
 
         // Invalidate TLB for this page coherently across cores.
-        super::tlb::flush_vspace_invalidations_batched(
+        // F-20-9: a timed-out shootdown must not panic — the page is NEW
+        // (no remote CPU can hold a prior translation we must preserve),
+        // so rolling the PTE back and a local invlpg is the fail-closed
+        // exit; the caller propagates the error and the frame stays
+        // owned.
+        if let Err(error) = super::tlb::flush_vspace_invalidations_batched(
             self.pml4_phys,
             &[virt],
             super::tlb_protocol::ShootdownOperation::Map,
-        )
-        .unwrap_or_else(|error| {
-            panic!(
-                "[TLB] map shootdown failed before mapping became reclaimable: {:?}",
+        ) {
+            let _ = self.unmap_page_no_flush(virt);
+            unsafe {
+                core::arch::asm!("invlpg [{}]", in(reg) virt.as_u64(), options(nostack));
+            }
+            crate::serial_println!(
+                "[TLB] map shootdown failed ({:?}); PTE rolled back",
                 error
-            )
-        });
+            );
+            return Err("map shootdown failed; mapping rolled back");
+        }
         Ok(())
+    }
+
+    /// F-20-4: re-drive the acknowledged shootdown for a vaddr whose PTE
+    /// was already cleared by an earlier unmap whose shootdown timed
+    /// out. Takes the same page-table edit lock so the retry is ordered
+    /// against concurrent PTE edits; the flush itself touches no PTE.
+    /// `Ok` proves every affine CPU has invalidated the vaddr.
+    pub fn retry_vspace_shootdown(
+        pml4_phys: PhysAddr,
+        virt: VirtAddr,
+    ) -> Result<(), super::tlb::TlbShootdownError> {
+        let _page_table_edit = PAGE_TABLE_EDIT_LOCK.lock();
+        super::tlb::flush_vspace_invalidations_batched(
+            pml4_phys,
+            &[virt],
+            super::tlb_protocol::ShootdownOperation::Unmap,
+        )
     }
 
     /// Unmap a single 4 KiB page without flushing the TLB or marking stale.
@@ -912,6 +938,45 @@ pub fn self_test() {
         }
 
         crate::serial_println!("[VMM]   ✓ Map → write → translate → unmap cycle OK");
+    }
+
+    // F-20-9 (bringup-self-tests): a forced shootdown timeout must fail
+    // map_page with the PTE rolled back — never a panic, never a
+    // committed mapping.
+    #[cfg(feature = "bringup-self-tests")]
+    {
+        let test_virt = VirtAddr::new(0xFFFF_FE00_0000_0000);
+        let frame = PMM
+            .lock()
+            .allocate(0)
+            .expect("[F209] allocate frame");
+
+        crate::mm::tlb::test_set_force_timeout(true);
+        {
+            let mut vmm = VMM.lock();
+            assert!(
+                vmm.map_page(test_virt, frame, PageFlags::KERNEL_DATA).is_err(),
+                "[F209] map must fail on forced shootdown timeout"
+            );
+            assert!(
+                vmm.translate(test_virt).is_none(),
+                "[F209] rolled-back PTE must not be committed"
+            );
+        }
+        crate::mm::tlb::test_set_force_timeout(false);
+        {
+            let mut vmm = VMM.lock();
+            vmm.map_page(test_virt, frame, PageFlags::KERNEL_DATA)
+                .expect("[F209] map after recovery");
+            assert_eq!(
+                vmm.translate(test_virt),
+                Some(frame),
+                "[F209] post-recovery map must be visible"
+            );
+            vmm.unmap_page(test_virt).expect("[F209] cleanup unmap");
+        }
+        PMM.lock().free(frame, 0).expect("[F209] free frame");
+        crate::serial_println!("[F209] map shootdown rollback: PASS err + PTE-clear + remap-ok");
     }
 
     crate::serial_println!("[VMM] All self-tests passed ✓");

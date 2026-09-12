@@ -163,6 +163,13 @@ pub(crate) struct FrameMapping {
     pub user_vaddr: u64,
     pub map_flags: u64,
     pub mapper_cspace_root: ObjectHandle,
+    /// F-20-4: the PTE was cleared but the acknowledged shootdown timed
+    /// out. The record is shootdown-pending — the reclaim pass must
+    /// RE-DRIVE the shootdown for (vspace_root, user_vaddr) instead of
+    /// resolving `translate → None` and dropping it as stale bookkeeping
+    /// (the PTE is already gone, so translate can never prove the stale
+    /// remote TLB entry is gone).
+    pub shootdown_pending: bool,
 }
 
 #[derive(Clone)]
@@ -219,6 +226,7 @@ impl FrameObject {
             user_vaddr,
             map_flags,
             mapper_cspace_root,
+            shootdown_pending: false,
         };
         for slot in self.mappings.iter_mut() {
             if slot.is_none() {
@@ -250,6 +258,20 @@ impl FrameObject {
             }
         }
         false
+    }
+
+    /// F-20-4: mark the record for (vspace_root, user_vaddr)
+    /// shootdown-pending. Called when an unmap cleared the PTE but the
+    /// acknowledged shootdown timed out — the record must not be dropped
+    /// by the next pass's `translate → None` arm.
+    pub(crate) fn mark_mapping_pending(&mut self, vspace_root: PhysAddr, user_vaddr: u64) {
+        for slot in self.mappings.iter_mut() {
+            if let Some(m) = slot {
+                if m.vspace_root == vspace_root && m.user_vaddr == user_vaddr {
+                    m.shootdown_pending = true;
+                }
+            }
+        }
     }
 }
 
@@ -5161,6 +5183,29 @@ impl CapabilitySpace {
                 }
                 crate::mm::vmm::VSpaceRegistration::Registered => {}
             }
+            // F-20-4: a shootdown-pending record has its PTE already
+            // cleared by the original unmap — `translate` can never prove
+            // the stale remote TLB entry is gone. Re-drive the
+            // acknowledged shootdown for the recorded vaddr instead of
+            // falling into the stale-bookkeeping arm: ACK ⇒ the stale
+            // entry is proven gone and the record drops; timeout ⇒ the
+            // frame stays retained (bounded retry across reclaim passes;
+            // a permanently wedged CPU keeps the frame — the R0.1D
+            // bounded contract, fail-closed).
+            if m.shootdown_pending {
+                match crate::mm::vmm::PageTableManager::retry_vspace_shootdown(
+                    m.vspace_root,
+                    crate::mm::address::VirtAddr::new(m.user_vaddr),
+                ) {
+                    Ok(()) => {
+                        if let Some(frame) = self.frame_object_mut(obj_id) {
+                            frame.remove_mapping_exact(m);
+                        }
+                        continue;
+                    }
+                    Err(_) => return false,
+                }
+            }
             let mut vmm = crate::mm::vmm::PageTableManager::new_for_process(m.vspace_root);
             // C2-N2: translate before unmap — a stale record naming a
             // live VSpace whose PML4 phys was recycled must not remove a
@@ -5178,8 +5223,15 @@ impl CapabilitySpace {
                         }
                     }
                     Err(crate::mm::vmm::UnmapError::ShootdownFailed(_)) => {
-                        // R0.1D: shootdown unproven — the frame must not be
-                        // reused while a stale translation may persist.
+                        // R0.1D + F-20-4: the PTE is cleared but the
+                        // shootdown is unproven — mark the record pending
+                        // so the NEXT pass re-drives the shootdown rather
+                        // than dropping it on translate→None. The frame
+                        // must not be reused while a stale translation
+                        // may persist.
+                        if let Some(frame) = self.frame_object_mut(obj_id) {
+                            frame.mark_mapping_pending(m.vspace_root, m.user_vaddr);
+                        }
                         return false;
                     }
                 },

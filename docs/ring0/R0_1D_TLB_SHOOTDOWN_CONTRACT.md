@@ -77,3 +77,27 @@ requires the paired evidence.
 
 PCID, INVPCID, ASID abstraction, NUMA, CPU hotplug, page-table COW, table-level
 destruction/reclaim, and new huge pages remain out of scope.
+
+## F-20-4 update (Phase 20.6d): wedged-CPU semantics for retained records
+
+`unmap_page` clears the PTE BEFORE the acknowledged shootdown, so a timed-out
+unmap leaves a mapping record whose `translate` can never prove the stale remote
+TLB entry is gone. The record is now marked `shootdown_pending` (in the reclaim
+pass and in the `SYS_FRAME_UNMAP`/`SYS_FRAME_PROTECT` failure arms) and the next
+reclaim pass RE-DRIVES `retry_vspace_shootdown` for the recorded vaddr instead
+of dropping the record on `translate → None`:
+
+- **ACK on re-drive** — the stale entry is proven gone; the record drops and the
+  frame may be reclaimed.
+- **Timeout on re-drive** — the frame stays retained; each reclaim pass retries
+  (bounded work per pass, unbounded across passes). A permanently wedged CPU
+  keeps the frame retained forever: a bounded leak, never an unsafe free.
+- **Owner destroyed meanwhile** — the `Destroyed` arm drops the record without a
+  flush: the tables were already reclaimed, so no live TLB can translate through
+  them (the wedged CPU's stale entry names a dead address space).
+
+`map_page` no longer panics on a timed-out install-ack (F-20-9): the just-
+installed PTE is rolled back (`unmap_page_no_flush` + local `invlpg`) and the
+call returns `Err`. A remote CPU may hold a stale entry naming the still-owned
+frame; the failed map neither commits a PTE nor frees the frame, so the residual
+is the same bounded timeout contract, not a new hazard.

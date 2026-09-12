@@ -241,6 +241,13 @@ pub mod mm {
         pub static TRANSLATIONS: Mutex<BTreeMap<(u64, u64), u64>> =
             Mutex::new(BTreeMap::new());
 
+        /// F-20-4 seam: while set, `unmap_page` clears the PTE and then
+        /// reports `ShootdownFailed` (a "wedged CPU" that never ACKs),
+        /// and `retry_vspace_shootdown` fails. Clearing it models the CPU
+        /// recovering — the next retry ACKs.
+        pub static SHOOTDOWN_WEDGED: core::sync::atomic::AtomicBool =
+            core::sync::atomic::AtomicBool::new(false);
+
         /// Mirror of the kernel unmap outcome.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum UnmapError {
@@ -340,12 +347,22 @@ pub mod mm {
                     .insert((self.pml4_phys.as_u64(), virt.as_u64()), phys.as_u64());
             }
 
+            /// F-20-4 mirror: the PTE is removed FIRST, then the
+            /// shootdown is modelled — under `SHOOTDOWN_WEDGED` the PTE
+            /// is already gone when `ShootdownFailed` is returned,
+            /// exactly like production `unmap_page`.
             pub fn unmap_page(&mut self, virt: VirtAddr) -> Result<PhysAddr, UnmapError> {
-                TRANSLATIONS
+                let phys = TRANSLATIONS
                     .lock()
                     .remove(&(self.pml4_phys.as_u64(), virt.as_u64()))
                     .map(PhysAddr::new)
-                    .ok_or(UnmapError::NotMapped)
+                    .ok_or(UnmapError::NotMapped)?;
+                if SHOOTDOWN_WEDGED.load(core::sync::atomic::Ordering::Relaxed) {
+                    return Err(UnmapError::ShootdownFailed(
+                        crate::mm::tlb::TlbShootdownError::Timeout,
+                    ));
+                }
+                Ok(phys)
             }
 
             pub fn translate(&self, virt: VirtAddr) -> Option<PhysAddr> {
@@ -354,6 +371,20 @@ pub mod mm {
                     .get(&(self.pml4_phys.as_u64(), virt.as_u64()))
                     .copied()
                     .map(PhysAddr::new)
+            }
+
+            /// F-20-4 mirror of production `retry_vspace_shootdown`:
+            /// fails while `SHOOTDOWN_WEDGED` (wedged CPU), ACKs once
+            /// the seam clears (CPU recovered).
+            pub fn retry_vspace_shootdown(
+                _pml4_phys: PhysAddr,
+                _virt: VirtAddr,
+            ) -> Result<(), crate::mm::tlb::TlbShootdownError> {
+                if SHOOTDOWN_WEDGED.load(core::sync::atomic::Ordering::Relaxed) {
+                    Err(crate::mm::tlb::TlbShootdownError::Timeout)
+                } else {
+                    Ok(())
+                }
             }
         }
 
@@ -6092,6 +6123,7 @@ pub mod r20_c2n1;
 /// capability-bearing entry point — a recycled slot refuses a stale
 /// handle with zero mutation.
 pub mod r20_f20_2;
+pub mod r20_f20_4;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

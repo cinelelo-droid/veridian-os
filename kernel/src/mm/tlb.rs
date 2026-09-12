@@ -12,7 +12,7 @@ use crate::mm::address::{PhysAddr, VirtAddr};
 use crate::mm::tlb_protocol::{ShootdownOperation, ShootdownState};
 use crate::mm::tlb_targets::{MAX_TRACKED_CPUS, TRACKED_CPU_MASK};
 use crate::sched::tcb::ThreadState;
-#[cfg(feature = "r01d-tlb-ack")]
+#[cfg(any(feature = "r01d-tlb-ack", feature = "bringup-self-tests"))]
 use core::sync::atomic::AtomicBool;
 use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 use spin::Mutex;
@@ -275,6 +275,18 @@ pub unsafe fn send_tlb_shootdown_ipi(apic_id: u8) {
     unsafe { send_tlb_shootdown_ipi_apic(apic_id) }
 }
 
+/// F-20-9/F-20-4 test seam (bringup-self-tests only): forces every
+/// shootdown to report `TimedOut` — models a wedged CPU without needing
+/// a real non-ACKing AP. Drives the map_page rollback path and the
+/// shootdown-pending re-drive deterministically.
+#[cfg(feature = "bringup-self-tests")]
+static TLB_TEST_FORCE_TIMEOUT: AtomicBool = AtomicBool::new(false);
+
+#[cfg(feature = "bringup-self-tests")]
+pub fn test_set_force_timeout(v: bool) {
+    TLB_TEST_FORCE_TIMEOUT.store(v, Ordering::SeqCst);
+}
+
 /// The acknowledged replacement for the previous fire-and-forget shootdown.
 /// A successful return authorizes callers to reclaim a removed leaf frame.
 pub fn flush_vspace_invalidations_batched(
@@ -284,6 +296,14 @@ pub fn flush_vspace_invalidations_batched(
 ) -> Result<(), TlbShootdownError> {
     if pages.is_empty() {
         return Ok(());
+    }
+    #[cfg(feature = "bringup-self-tests")]
+    if TLB_TEST_FORCE_TIMEOUT.load(Ordering::SeqCst) {
+        return Err(TlbShootdownError::TimedOut {
+            id: 0,
+            target_mask: 0,
+            acknowledged_mask: 0,
+        });
     }
     let initiator = current_cpu_index();
     let local_bit = cpu_bit(initiator).ok_or(TlbShootdownError::UnsupportedCpu)?;
