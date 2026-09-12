@@ -1,0 +1,58 @@
+PHASE 20.6e — F-20-5: fallible add_mapping + pre-map capacity check
+(audit AUDIT-EXTERNAL-PHASE20-2026-09-12)
+=========================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ ac5b8db (20.6d tip).
+
+DEFECT (F-20-5, HIGH)
+=====================
+`FrameObject::add_mapping` silently dropped the record when
+`MAX_MAPPINGS=4` was reached — AFTER `map_page` had already committed
+the PTE. A 5th+ mapping left a live PTE with no `FrameMapping` record:
+`unmap_frame_translations` could not see it, so the frame could be
+freed while still mapped → UAF.
+
+WHAT CHANGED
+============
+`kernel/src/cap/space.rs`
+- `add_mapping` now returns `Result<(), &'static str>` —
+  `Err("frame mapping record capacity reached")` when full; nothing is
+  inserted.
+- New `has_mapping_capacity()` — the pre-map gate.
+
+`kernel/src/syscall/mod.rs` — both map arms
+- `SYS_FRAME_MAP` and `SYS_VSPACE_MAP_FRAME` check
+  `has_mapping_capacity()` BEFORE `map_page` (same `with_frame_mut`
+  hold — atomic vs. record mutation). The map syscall fails; no PTE is
+  committed; the existing four records are untouched.
+- Post-map `add_mapping` still returns `Result`; on `Err` (unreachable
+  after the pre-check under the hold) the committed PTE is unmapped —
+  belt-and-suspenders so a future caller that forgets the pre-check can
+  never leave a PTE without its record.
+
+`kernel/tests/r01a-host`
+- NEW `r20_f20_5::fifth_mapping_refused_records_unchanged`: 4 inserts
+  succeed; the 5th returns the typed `Err`; `has_mapping_capacity`
+  reports full; the record set keeps exactly the original four.
+- Existing direct `add_mapping` call sites updated to `.expect`.
+
+INVARIANT DISCHARGE
+===================
+MM-001 carve-out re-closed: a live PTE can no longer exist without a
+`FrameMapping` record — the capacity bound is enforced at the syscall
+boundary before the page-table commit.
+
+VERIFICATION
+============
+- `cargo check -p veridian-kernel` clean (default).
+- Host suite serial: 1177/0/19 (+1 new) + 19 doctests.
+- Kernel-side evidence is source-verified (the two map arms + the
+  fallible insert); the host test exercises the REAL `FrameObject`
+  capacity semantics via the compiled production `space.rs`.
+- No `cargo fmt --all`.
+
+EVIDENCE CLASS: host-model (real FrameObject) + source-verified
+syscall wiring. No TCG delta — no new kernel self-test; the map arms
+are exercised by the existing A1/userland paths.

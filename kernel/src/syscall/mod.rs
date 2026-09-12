@@ -745,10 +745,25 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 if vmm.translate(user_vaddr).is_some() {
                     return Err("virtual address already mapped");
                 }
+                // F-20-5: refuse BEFORE committing the PTE when the
+                // mapping-record slots are full — a PTE without a record
+                // is invisible to reclaim (frame freed while mapped).
+                if !frame_obj.has_mapping_capacity() {
+                    return Err("frame mapping record capacity reached");
+                }
 
                 vmm.map_page(user_vaddr, frame_obj.phys_base(), page_flags)
                     .map_err(|_| "page table allocation failed")?;
-                frame_obj.add_mapping(vspace_root, user_vaddr.as_u64(), frame.rdx, caller_root);
+                if frame_obj
+                    .add_mapping(vspace_root, user_vaddr.as_u64(), frame.rdx, caller_root)
+                    .is_err()
+                {
+                    // Defensive: unreachable after the pre-check under
+                    // this hold, but never leave a committed PTE without
+                    // its record.
+                    let _ = vmm.unmap_page(user_vaddr);
+                    return Err("frame mapping record capacity reached");
+                }
                 Ok(())
             });
 
@@ -2381,6 +2396,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 if vmm.translate(VirtAddr::new(user_vaddr)).is_some() {
                     return Err("virtual address already mapped");
                 }
+                // F-20-5: refuse BEFORE committing the PTE when the
+                // mapping-record slots are full.
+                if !frame_obj.has_mapping_capacity() {
+                    return Err("frame mapping record capacity reached");
+                }
 
                 // Adjust pte_flags for MMIO if not RAM
                 let mut final_pte_flags = pte_flags;
@@ -2395,7 +2415,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                 vmm.map_page(VirtAddr::new(user_vaddr), frame_phys, final_pte_flags)
                     .map_err(|_| "page table allocation failed")?;
-                frame_obj.add_mapping(target_vspace, user_vaddr, map_flags, caller_root);
+                if frame_obj
+                    .add_mapping(target_vspace, user_vaddr, map_flags, caller_root)
+                    .is_err()
+                {
+                    // Defensive: never leave a committed PTE without its
+                    // record (unreachable after the pre-check under this
+                    // hold).
+                    let _ = vmm.unmap_page(VirtAddr::new(user_vaddr));
+                    return Err("frame mapping record capacity reached");
+                }
 
                 Ok(())
             });

@@ -200,7 +200,7 @@ mod tests {
         space
             .frame_object_mut(frame_id)
             .expect("frame object")
-            .add_mapping(vspace, va.as_u64(), 0, root_h);
+            .add_mapping(vspace, va.as_u64(), 0, root_h).expect("add_mapping");
 
         space
             .revoke_cap_in_slot(root, 2)
@@ -243,7 +243,7 @@ mod tests {
         space
             .frame_object_mut(frame_id)
             .expect("frame object")
-            .add_mapping(vspace, va.as_u64(), 0, root_h);
+            .add_mapping(vspace, va.as_u64(), 0, root_h).expect("add_mapping");
 
         // VSpace dies first: tables walked, leaf unmapped, tombstoned.
         vmm::destroy_vspace(vspace, &space).expect("destroy_vspace");

@@ -250,7 +250,7 @@ mod tests {
         space
             .frame_object_mut(frame_id)
             .unwrap()
-            .add_mapping(vspace_root, 0x40_0000, 0x1, root_h);
+            .add_mapping(vspace_root, 0x40_0000, 0x1, root_h).expect("add_mapping");
 
         // Destroy the owning CSpace: the frame dies while the VSpace lives.
         let report = space.destroy_cspace(root).expect("destroy root");

@@ -6124,6 +6124,7 @@ pub mod r20_c2n1;
 /// handle with zero mutation.
 pub mod r20_f20_2;
 pub mod r20_f20_4;
+pub mod r20_f20_5;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

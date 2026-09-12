@@ -105,7 +105,7 @@ mod tests {
         space
             .frame_object_mut(frame_id)
             .expect("frame object")
-            .add_mapping(vspace, va.as_u64(), 0, root_h);
+            .add_mapping(vspace, va.as_u64(), 0, root_h).expect("add_mapping");
 
         // CPU wedged: the unmap clears the PTE, the shootdown times out.
         vmm::SHOOTDOWN_WEDGED.store(true, core::sync::atomic::Ordering::Relaxed);
@@ -170,7 +170,7 @@ mod tests {
         space
             .frame_object_mut(frame_id)
             .expect("frame object")
-            .add_mapping(vspace, va.as_u64(), 0, root_h);
+            .add_mapping(vspace, va.as_u64(), 0, root_h).expect("add_mapping");
 
         vmm::SHOOTDOWN_WEDGED.store(true, core::sync::atomic::Ordering::Relaxed);
         space

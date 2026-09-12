@@ -214,13 +214,23 @@ impl FrameObject {
         self.pmm_order
     }
 
+    /// F-20-5: `true` when a mapping slot is free. Map call sites must
+    /// check this BEFORE committing the PTE — a PTE without a record is
+    /// a frame the reclaim pass cannot see.
+    pub(crate) fn has_mapping_capacity(&self) -> bool {
+        self.mappings.iter().any(|slot| slot.is_none())
+    }
+
+    /// F-20-5: now fallible — returns `Err` when `MAX_MAPPINGS` records
+    /// already exist. Callers must pre-check `has_mapping_capacity`
+    /// before `map_page` (or roll back the committed PTE on `Err`).
     pub(crate) fn add_mapping(
         &mut self,
         vspace_root: PhysAddr,
         user_vaddr: u64,
         map_flags: u64,
         mapper_cspace_root: ObjectHandle,
-    ) {
+    ) -> Result<(), &'static str> {
         let mapping = FrameMapping {
             vspace_root,
             user_vaddr,
@@ -231,9 +241,10 @@ impl FrameObject {
         for slot in self.mappings.iter_mut() {
             if slot.is_none() {
                 *slot = Some(mapping);
-                break;
+                return Ok(());
             }
         }
+        Err("frame mapping record capacity reached")
     }
 
     pub(crate) fn remove_mapping_exact(&mut self, mapping: FrameMapping) -> bool {
