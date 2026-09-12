@@ -428,13 +428,21 @@ now evidence-backed through the domain lifecycle; its remaining work is
 hardware-bound (post-IR attach, fault delivery, DTE/IOTLB programming)
 plus the G-19-1/G-19-2 carry-overs absorbed by Phase 20.
 
-**Next phase: Phase 20 — R0.9 convergence gate (Track C).** The
-Caps/IPC/MM audit surface not covered by the Phase-19 reviews — IPC
-data paths under the generation-exact identity model, scheduler
-placement invariants (SCHED-001/002), and the non-DMA MM surface — gets
-its first adversarial pass, after a `KERNEL_INVARIANTS.md` refresh that
-re-baselines every row against post-Phase-19 source. Plan and rulings
-(R-20-1 reclaim-context model, R-20-2 audit scope) in
-`PLAN-PHASE20.md`. R0.7 (VT-d design, mirroring the Phase 15/16
-AMD-Vi pattern) remains the next Track-D candidate once Phase 20
-discharges or bounds the Track-C audit surface.
+**Phase 20 — R0.9 convergence gate (Track C): CLOSED CONFORMANT.**
+Verdict trail: external audit `c3a9189d` HOLD (F-20-1..F-20-10 over
+the previously-unaudited IPC/SCHED/MM surface) → corrective cycle
+20.6a–g → C1 re-review `cc2724f` CONFORMANT-WITH-FOLLOW-UPS → NF-C1-1
+structural-atomicity fix `1732597d` → C1F re-review `9c5ef7a`
+CONFORMANT. **All R0.9 invariants evidence-backed** (CAP/IPC/SCHED/MM
+rows; IPC-003/004 closed with no residual caveat). ABI amendment
+A-20-1 added `SYS_ERR_OBJECT_DESTROYED` (one discriminant, both twins,
+gated) under architect review. Accepted range `707ba970..1732597d`.
+Residual carry-over (unchanged, hardware-bound): G-19-1 (R-20-1 ruled:
+dedicated reclaim thread, impl deferred to `iommu-program`), G-19-2b
+(EPT/NPT shootdown), A-18-a/c + F-8 (post-IR attach/fault).
+
+**Next candidates:** R0.7 (VT-d design, mirroring the Phase 15/16
+AMD-Vi pattern — host-doable) or R0.10 (SMP/concurrency hardening —
+partially host-gated on I.3B KVM evidence; the lock-order and stress
+portions are not). With R0.9 closed, the C-track remainder for ABI
+freeze (R0.12, needs C+E) is R0.10 plus Track E services work.
