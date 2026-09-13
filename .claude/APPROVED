@@ -1,35 +1,40 @@
 APPROVED — VERIDIANOS PHASE 21, STEP 21.2: R0.10 EVIDENCE BUILD-OUT (STEP REVIEW)
 Date: 2026-09-13
-Reviewer: Devin (mandatory workflow step 3)
+Reviewer: Devin (mandatory workflow step 3) — independent pass;
+nothing from the implementer's own step-3 record (b9bb4791) trusted.
 Verdict: APPROVED — step 21.2 only. Covers commit
-4cbefd81 on hoplite/parion-f1e092d0. Verified independently: host
+4cbefd81 on hoplite/parion-f1e092d0. Independently re-derived: host
 suite re-run 1200/0/19 + 19 doctests on nightly-2026-09-02; all seven
-committed .log SHA-256s match sidecars; verifiers re-run —
+committed .log SHA-256s recomputed and match sidecars; markers grepped
+from committed logs (all [R01C1]/[PI]/[R02A1] present; r01c2 run1 #PF
+RIP=0x600000002, rerun #PF RIP=0xffffffff806c8080); verifiers re-run —
 verify-r01d-log.ps1 PASS (one verdict over runtime+timeout logs),
-verify-r01c2-log.ps1 FAIL on exactly the claimed missing markers;
-F-21-2-1 mechanism re-derived (switch_out_pending never consulted by
-destination pickup; publish at scheduler.rs:1863 precedes the deferred
-switch_to save). Contract §6 updated to name evidence per row;
-XCPU-7/L-IRQ-1 stay class (d) under I.3B HOLD. OPEN carried item:
-F-21-2-1 — remote-ready publish precedes deferred switch-out save;
-r01c2 verifier remains FAILING until resolved in 21.3+ corrective.
-Three doc-accuracy findings (line refs, toolchain label, verifier
-phrasing) corrected this pass. Full record: REVIEW.md.
+verify-r01c2-log.ps1 FAIL on exactly the two claimed missing markers;
+F-21-2-1 mechanism re-derived in source (publish scheduler.rs:1863
+precedes deferred switch_to save :3702; switch_out_pending :1994
+consulted only in deletion gates :3072/:3124; pick_next_inner :1756
+has no save-completion gate; nm confirms rerun RIP lands inside the
+.data THREADS region). Two doc-accuracy nits corrected this pass
+(sidecar "Match" vs recorded CompatibleDifference; §1.1 CNODE_POOL
+cell stale post-E60/E61). OPEN carried items: F-21-2-1 (r01c2 verifier
+still FAILING) and R-21.1-3 (edge-table completeness unproven) — both
+to 21.3. XCPU-7/L-IRQ-1 stay class (d) under I.3B HOLD. Full record:
+REVIEW.md.
 
 ---
 
 APPROVED — VERIDIANOS PHASE 21, STEP 21.1: R0_10_CONCURRENCY_CONTRACT (STEP REVIEW)
 Date: 2026-09-13
-Reviewer: Devin (mandatory workflow step 3)
+Reviewer: Devin (mandatory workflow step 3) — independent pass.
 Verdict: APPROVED — step 21.1 only. Covers commit
 87ce176c on hoplite/parion-f1e092d0. Verified: docs-only commit
-(contract +543, sidecar, ledger row); 27 static mutexes counted vs
-claim; all 7 sections present; 59-edge table at commit. One
-completeness finding (closed in 4cbefd8): the lexical scanner missed
-CDT->CNODE_POOL / THREADS->CNODE_POOL — caught by the 21.2 runtime
-monitor and amended as E60/E61 per the contract's discovered-edge
-rule; CNODE_POOL remains a pure sink. Scope: contract-step approval
-only — no phase or R0.10 gate claim. Full record: REVIEW.md.
+(contract +543, sidecar +97, ledger +1); contract has all 7 promised
+sections; §1.1 inventory = 27 static mutexes; edge table 59 rows at
+commit (now 61 after the 21.2 E60/E61 amendment — both edges verified
+real and blocking in source). Completeness caveat: the missed edges
+prove the lexical scan is not exhaustive — carried as R-21.1-3 to the
+21.3 audit. Scope: contract-step approval only — no phase or R0.10
+gate claim. Full record: REVIEW.md.
 
 ---
 
@@ -54,6 +59,42 @@ review. Full record: REVIEW.md.
 
 PRIOR APPROVALS (historical record — superseded for currency, kept for
 provenance; newest first):
+
+APPROVED — VERIDIANOS PHASE 21, STEP 21.2: R0.10 EVIDENCE BUILD-OUT (STEP REVIEW)
+Date: 2026-09-13
+Reviewer: Devin (mandatory workflow step 3)
+Verdict: APPROVED — step 21.2 only. Covers commit
+4cbefd81 on hoplite/parion-f1e092d0. Verified independently: host
+suite re-run 1200/0/19 + 19 doctests on nightly-2026-09-02; all seven
+committed .log SHA-256s match sidecars; verifiers re-run —
+verify-r01d-log.ps1 PASS (one verdict over runtime+timeout logs),
+verify-r01c2-log.ps1 FAIL on exactly the claimed missing markers;
+F-21-2-1 mechanism re-derived (switch_out_pending never consulted by
+destination pickup; publish at scheduler.rs:1863 precedes the deferred
+switch_to save). Contract §6 updated to name evidence per row;
+XCPU-7/L-IRQ-1 stay class (d) under I.3B HOLD. OPEN carried item:
+F-21-2-1 — remote-ready publish precedes deferred switch-out save;
+r01c2 verifier remains FAILING until resolved in 21.3+ corrective.
+Three doc-accuracy findings (line refs, toolchain label, verifier
+phrasing) corrected this pass. Full record: REVIEW.md.
+[Provenance: implementer's own step-3 record at b9bb4791 — superseded
+by the independent reviewer pass above; its claims were re-verified
+claim-by-claim and found accurate.]
+
+APPROVED — VERIDIANOS PHASE 21, STEP 21.1: R0_10_CONCURRENCY_CONTRACT (STEP REVIEW)
+Date: 2026-09-13
+Reviewer: Devin (mandatory workflow step 3)
+Verdict: APPROVED — step 21.1 only. Covers commit
+87ce176c on hoplite/parion-f1e092d0. Verified: docs-only commit
+(contract +543, sidecar, ledger row); 27 static mutexes counted vs
+claim; all 7 sections present; 59-edge table at commit. One
+completeness finding (closed in 4cbefd8): the lexical scanner missed
+CDT->CNODE_POOL / THREADS->CNODE_POOL — caught by the 21.2 runtime
+monitor and amended as E60/E61 per the contract's discovered-edge
+rule; CNODE_POOL remains a pure sink. Scope: contract-step approval
+only — no phase or R0.10 gate claim. Full record: REVIEW.md.
+[Provenance: implementer's own step-3 record at b9bb4791 — superseded
+by the independent reviewer pass above.]
 
 APPROVED — VERIDIANOS PHASE 6: COMPONENT WIRING (S3–S7, SOLO-INTEGRATION LINE)
 Date: 2026-09-05 (architect-of-record closure pass)

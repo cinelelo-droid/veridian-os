@@ -28,7 +28,7 @@ the single normative lock-order and protocol-inventory source.
 |---|---|---|---|
 | `CAP_SPACE` | `cap/space.rs:320` | The whole capability registry: CNode/Endpoint/Notification/TCB/Vm/Vcpu/GuestMemory/DmaDomain/Frame/Untyped tables, their generation counters, orphan cursor. The outermost production lock. | syscall dispatch arms, free-fn wrappers (`lookup_cap`, `cap_still_live`, `with_*_mut`, `destroy_cspace*`), reclaim drain/sweep holds, fastpath `try_lock` |
 | `CDT` | `cap/cdt.rs:17` | Capability derivation tree (edge validity, derive/create_root/revoke). Leaf: never acquires anything. | only under `CAP_SPACE` (or `CAP_SPACE`+`THREADS[peer]`), plus host tests |
-| `CNODE_POOL` | `cap/cnode.rs:30` | CNode backing-slot pool. Leaf. | under `CAP_SPACE` (`retype_into_slot`) and `without_interrupts` regions in `cnode.rs` |
+| `CNODE_POOL` | `cap/cnode.rs:30` | CNode backing-slot pool. Leaf. | under `CAP_SPACE` (`retype_into_slot`), under held `CDT` (cnode scans — E60), under `CAP_SPACE`+`THREADS` (IPC deposit — E61), and `without_interrupts` regions in `cnode.rs` |
 | `PENDING_RECLAIM` | `cap/space.rs:391` | Deferred DMA-domain reclaim queue (`Vec<(ObjectHandle, PinReason)>`, cap `MAX_DMA_DOMAINS`). | drain top (pop loop), enqueue/dedup, purge; also under `CAP_SPACE` (`orphan_sweep` enqueue) |
 | `CLAIMED_RECLAIM` | `cap/space.rs:490` | In-flight claimed-drain set. Leaf. | under `PENDING_RECLAIM` (`enqueue_pending_reclaim:476`) and under `CAP_SPACE` (claim/complete) |
 | `PMM` | `mm/pmm.rs:51` | Buddy allocator free-lists + reservation table. Near-leaf (only logging inside). | everywhere allocation happens: under `CAP_SPACE`, `PAGE_TABLE_EDIT_LOCK`, `VMM`, `SMOKE_MANAGER`, `BSP_HOST`, `IOMMU_SMOKE_TOPOLOGY`, and bare (free fns, init) |

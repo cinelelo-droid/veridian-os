@@ -97,7 +97,8 @@ alive under -no-shutdown; recorded in each *.cmd.txt with log SHA-256)
   boot-smoke-smp2          r02a1-topology-reconcile -smp 2, t=120s,
       sha256 e03023f3...f215c
       -> AP1 full startup stage sequence, logical/APIC mapping valid,
-         stable-topology reconciliation Match, registry serves IPC
+         topology reconciliation passed (classification recorded as
+         CompatibleDifference, not Match), registry serves IPC
 
   r01c2-migration-smp4     r01c2-smp-migration,r02a1-topology-reconcile
       init_features=r01c2-runtime   -smp 4
