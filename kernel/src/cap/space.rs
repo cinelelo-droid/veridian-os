@@ -2516,6 +2516,23 @@ impl CapabilitySpace {
         CLAIMED_RECLAIM.lock().clear();
     }
 
+    /// R-21-2 test seam: order-monitor keys for the private reclaim
+    /// statics so host tests can register them by address.
+    #[cfg(test)]
+    pub(crate) fn test_reclaim_monitor_keys() -> (usize, usize) {
+        (
+            PENDING_RECLAIM.monitor_key(),
+            CLAIMED_RECLAIM.monitor_key(),
+        )
+    }
+
+    /// R-21-2 test seam: raw `ORPHAN_STATE` (bit0 pending, rest epoch)
+    /// for the CAS interleave test.
+    #[cfg(test)]
+    pub(crate) fn test_orphan_state_raw() -> u64 {
+        ORPHAN_STATE.load(Ordering::Acquire)
+    }
+
     /// R0.6 §4.5: process a DMA fault against a `DmaDomain`.  This is the
     /// kernel-side path called by the IOMMU fault handler; host tests may
     /// inject a fault directly.  The first fault is recorded in the circular

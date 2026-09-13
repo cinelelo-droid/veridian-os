@@ -38,6 +38,13 @@ static CNODE_POOL: Mutex<CNodeMemoryPool> = Mutex::new(CNodeMemoryPool {
     initialized: false,
 });
 
+/// R-21-2 test seam: order-monitor key for the pool mutex (host harness
+/// only — the monitor registers private statics by address).
+#[cfg(test)]
+pub(crate) fn test_cnode_pool_monitor_key() -> usize {
+    CNODE_POOL.monitor_key()
+}
+
 fn alloc_slots(len: usize) -> Option<usize> {
     without_interrupts(|| {
         let mut pool = CNODE_POOL.lock();

@@ -6,6 +6,8 @@
 
 #[cfg(feature = "r01c2-smp-migration")]
 use core::sync::atomic::AtomicUsize;
+#[cfg(feature = "r01c1-runtime-mpmc")]
+use core::sync::atomic::AtomicU8;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 

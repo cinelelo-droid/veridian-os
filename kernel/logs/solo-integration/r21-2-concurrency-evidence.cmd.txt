@@ -1,0 +1,163 @@
+PHASE 21.2 — R0.10 evidence build-out: host interleaving tests + TCG
+-smp 2/4 fixtures against R0_10_CONCURRENCY_CONTRACT.md §6
+=========================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ 87ce176 (post-21.1 contract tip; plan
+reviewer-approved at 707fd3f + correctives).
+
+TASK (per PLAN-PHASE21 step table, 21.2)
+========================================
+Implement the §6 evidence rows marked for this step:
+  1. (a) host-model interleaving tests for the declared order rows and
+     the named delicate sites (deposit/commit vs timeout, orphan CAS,
+     claim/drain, destroy-vs-map, steal-vs-migration, reaper retry).
+  2. (b) TCG `-accel tcg -cpu max -smp 2/4` fixture re-runs where
+     marker protocols exist (r01c1, r01c2, r01d, PI, topology boot).
+  3. Rows needing real hardware stay class (d) with the exact missing
+     environment named — no TCG contention claims.
+
+HOST EVIDENCE (class a)
+=======================
+Harness: kernel/tests/r01a-host — extended with an armed lock-edge
+monitor (order_monitor in src/lib.rs: per-thread held-lock stack,
+declared-rank table, violation recording on every Mutex::lock),
+a PAGE_TABLE_EDIT_LOCK serializing the VMM model's map/unmap/destroy,
+and #[cfg(test)] lock-key/orphan-state seams in production cap/space.rs
++ cap/cnode.rs (compile only under the host facade; kernel's own
+cfg(test) never builds them — cargo check runs without --tests).
+
+New tests: kernel/tests/r01a-host/src/r21_2.rs — 11 tests
+  l_ord_1_monitor_flags_reversed_order            (monitor self-test)
+  l_ord_1_declared_order_holds_across_real_paths  (armed over real
+      cnode/space/vmm/scheduler paths — incl. E60 CDT->CNODE_POOL)
+  xcpu_3_deposit_commit_vs_timeout_purge          (no deliver-after-
+      timeout interleave, IPC timeout table)
+  xcpu_4_orphan_epoch_cas_never_loses_a_setter    (mid-revolution
+      setter survives the epoch CAS)
+  l_ord_7_claim_discipline_and_drainer_exclusion  (PENDING->CLAIMED
+      discipline, single-drainer gate, DmaDomain claim path — LIFE-4)
+  l_ord_3_destroy_serializes_against_concurrent_map (CAP_SPACE->EDIT->
+      PMM, edit-event log)
+  l_ord_8_register_destroy_interleave_tri_state   (CREATED->DESTROYED
+      tombstone order, VSpaceRegistration tri-state)
+  xcpu_6_steal_scan_skips_migrating_or_locked_candidates (F-20-1
+      revalidation model: skip flagged, skip locked, claim eligible)
+  l_ord_6_try_lock_never_blocks_while_holding     (carve-outs fail
+      closed — failed try records no edge)
+  l_ord_6_source_gates_pin_the_carveouts          (source-gates pin
+      try-only sites: try_fastpath_lookup, update_vspace_affinity,
+      timer_tick, reap_exited_thread, fastpath PI fallback)
+  life_3_pending_exit_table_is_bounded_and_exact  (reaper retry keeps
+      the record; table bounded by MAX_ONLINE_TLB_CPUS)
+
+RESULT: host suite green
+  cd /tmp && RUST_MIN_STACK=8388608 cargo +1.100.0 test \
+    --manifest-path kernel/tests/r01a-host/Cargo.toml --locked
+  -> 1200 passed / 0 failed / 19 ignored (+19 doctests)
+  (baseline at step start: 1189/0/19 — delta = the 11 r21_2 tests)
+
+CONTRACT AMENDMENT (same-commit rule honored)
+=============================================
+The armed monitor caught a real production edge absent from the 21.1
+edge table: CDT -> CNODE_POOL (cnode get/insert/remove inside
+revoke_cap_in_slot and object_referenced_valid under the held CDT,
+cap/space.rs + cap/cdt.rs) and THREADS -> CNODE_POOL along the same
+family. Amended as E60/E61 — order-consistent, CNODE_POOL remains a
+pure sink. Also scheduler.rs gained the missing feature-gated
+`AtomicU8` import (r01c1-runtime-mpmc had never compiled at this HEAD).
+
+TCG EVIDENCE (class b) — runner tools/run-r21-2-tcg.sh
+====================================================
+Backend: Windows-native QEMU via WSL interop
+  /mnt/c/Program Files/qemu/qemu-system-x86_64.exe
+  -accel tcg -cpu max -machine q35 -m 256M -serial stdio -no-reboot
+  -no-shutdown -drive fat:rw:<esp> -bios target/ovmf/OVMF.fd
+(exit 124 = expected: fixtures halt per contract while QEMU stays
+alive under -no-shutdown; recorded in each *.cmd.txt with log SHA-256)
+
+  r01d-ack-runtime-smp4    r01d-tlb-ack-runtime,r02a1-topology-reconcile
+      -smp 4, t=120s, log sha256 a28192c1...011ba
+      -> verify-r01d-log.ps1 PASS (normal acknowledged lifecycle)
+  r01d-ack-timeout-smp4    r01d-tlb-ack-timeout,r02a1-topology-reconcile
+      -smp 4, t=120s, log sha256 0e38f659...cead8
+      -> verify-r01d-log.ps1 PASS (terminal no-reclaim timeout)
+  r01c1-mpmc-smp4          r01c1-runtime-mpmc,r02a1-topology-reconcile
+      -smp 4, t=120s, log sha256 c7e62193...c110b2
+      -> all [R01C1] markers: queue init, single/multi producer,
+         capacity, wraparound, multi consumer, remote producer cpu=3,
+         real wakeup, remote consumer, runtime saturation — PASS
+  pi-selftest-smp4         pi-inheritance,bringup-self-tests,r02a1-
+      topology-reconcile -smp 4, t=120s, sha256 2922ab19...171f8
+      -> all [PI] markers PASS (donation established/removed, bounded
+         chain depth hop 4, timeout purge, exit purge, migration
+         effective-priority DEST_INSERT, donation-core complete)
+  boot-smoke-smp2          r02a1-topology-reconcile -smp 2, t=120s,
+      sha256 e03023f3...f215c
+      -> AP1 full startup stage sequence, logical/APIC mapping valid,
+         stable-topology reconciliation Match, registry serves IPC
+
+  r01c2-migration-smp4     r01c2-smp-migration,r02a1-topology-reconcile
+      init_features=r01c2-runtime   -smp 4
+      run 1 t=120s sha256 32377724...ac72d — wakeup, dup-wake,
+          BSP->AP3, AP3->BSP markers PASS; supervisor #PF executing
+          RIP=0x600000002 (a live migration message_id) mid-contention
+      run 2 t=150s sha256 0b28a605...b0b7b0fe — + bidirectional
+          contention PASS, then supervisor #PF executing inside .data
+          in the THREADS region (RIP 0xffffffff806c8080) during the
+          timeout-rollback phase
+      -> verify-r01c2-log.ps1 FAIL (honest): missing
+         "timeout rollback passed" + "all SMP ownership tests passed"
+
+FINDING F-21-2-1 — carried to 21.3 (recorded in contract §4.2)
+==============================================================
+Remote-ready publication precedes the deferred context save.
+reschedule_current_inner publishes PUSH_MAILBOXES[dst] + preemption
+IPI via enqueue_remote_ready (scheduler.rs:1861) BEFORE the outgoing
+thread's register save, which is deferred to switch_to in
+execute_switch (AUD-055). switch_out_pending is set at :1992 — after
+publish — and only cleared a switch later by clear_last_switched_out
+(:3538). Destination acceptance (drain_push_mailbox :1424-1450)
+clears is_migrating and enqueues; pick_next_inner's runnable test
+(Ready && !is_migrating, :1749-1759) has no save-completion gate.
+A destination CPU can switch_to the migrated thread while
+switch_ctx.rsp still references the pre-save stack -> ret consumes
+stale/overwritten data. Reproduced twice, race-dependent crash sites.
+Context: the composed r01c2 fixture had NEVER run end-to-end — prior
+evidence reached only "fixture registered" because init was never
+built with r01c2-runtime (runner now supports --init-features).
+This run was its first real execution. Fix is a follow-up, not a
+drive-by: gate destination delivery on save completion (set the flag
+before publish, defer drain delivery while set, or drive publish from
+the post-save path).
+
+VALIDATION-ENVIRONMENT LIMITATIONS (class d — unchanged)
+========================================================
+  XCPU-7 real multi-AP contention: KVM required — I.3B HOLD. TCG
+    markers prove protocol sequencing only, not contention freedom.
+  L-IRQ-1 IRQ-taken locks vs IF=1 thread-mode holds: needs real IRQ
+    injection/timing under KVM — I.3B HOLD. Mitigations documented
+    (dispatch IF=0 via IA32_FMASK=0x200, try-only IRQ paths, cli
+    guards); residual reaper window named in contract §6.
+  Hardware quiesce of APs: unavailable under TCG.
+
+VERIFICATION
+============
+  # host suite (neutral cwd dodges repo build-std; pinned toolchain):
+  cd /tmp && RUST_MIN_STACK=8388608 cargo +1.100.0 test \
+    --manifest-path .../kernel/tests/r01a-host/Cargo.toml --locked
+  # TCG fixtures:
+  tools/run-r21-2-tcg.sh --features <k> [--init-features <i>] \
+    --smp 4|2 --timeout 120|150 --run-root kernel/logs/r21-2/<name>
+  # verifiers (Windows powershell via WSL interop):
+  powershell.exe tools/verify-r01d-log.ps1 -LogPath <log>   -> PASS x2
+  powershell.exe tools/verify-r01c2-log.ps1 -LogPath <log>  -> FAIL
+      (missing timeout-rollback + aggregate markers; see F-21-2-1)
+
+NEXT
+====
+21.3 adversarial audit: rerun the source lock scanner against the
+contract edge table (incl. E60/E61), cycle search, ACK-path
+validation, lifecycle holes — and F-21-2-1 is a named open defect
+the audit/closure must carry (or resolve) before R0.10 closes.

@@ -147,16 +147,205 @@ impl<T> Mutex<T> {
         Self(std::sync::Mutex::new(value))
     }
 
+    /// R-21-2: identity key for the order monitor — the inner mutex's
+    /// address is stable for the lifetime of a static.
+    pub fn monitor_key(&self) -> usize {
+        &self.0 as *const _ as usize
+    }
+
     pub fn lock(&self) -> MutexGuard<'_, T> {
-        MutexGuard(self.0.lock().expect("host harness mutex poisoned"))
+        let key = self.monitor_key();
+        crate::order_monitor::before_acquire(key, crate::order_monitor::AcqKind::Block);
+        let inner = self.0.lock().expect("host harness mutex poisoned");
+        crate::order_monitor::after_acquire(key);
+        MutexGuard { inner, key }
     }
 
     pub fn try_lock(&self) -> Option<MutexGuard<'_, T>> {
-        self.0.try_lock().ok().map(MutexGuard)
+        let key = self.monitor_key();
+        match self.0.try_lock() {
+            Ok(inner) => {
+                crate::order_monitor::before_acquire(
+                    key,
+                    crate::order_monitor::AcqKind::Try,
+                );
+                crate::order_monitor::after_acquire(key);
+                Some(MutexGuard { inner, key })
+            }
+            Err(_) => None,
+        }
     }
 }
 
-pub struct MutexGuard<'a, T>(std::sync::MutexGuard<'a, T>);
+pub struct MutexGuard<'a, T> {
+    inner: std::sync::MutexGuard<'a, T>,
+    key: usize,
+}
+
+impl<T> Drop for MutexGuard<'_, T> {
+    fn drop(&mut self) {
+        crate::order_monitor::on_release(self.key);
+    }
+}
+
+/// R-21-2(a) / Phase 21.2 — runtime lock-edge monitor. Armed threads
+/// record every (held → acquired) edge through the harness `Mutex`
+/// facade and check blocking acquisitions against the rank table the
+/// test registers from `docs/ring0/R0_10_CONCURRENCY_CONTRACT.md` §3.1.
+/// A blocking edge with rank(held) >= rank(acquired) is recorded as a
+/// violation; try-edges are recorded for coverage but never violate
+/// (fail-closed acquisitions never wait). Unarmed threads pay one TLS
+/// read per lock. The monitor's own bookkeeping uses plain std mutexes
+/// and never goes through the facade, so it cannot recurse.
+pub mod order_monitor {
+    use std::cell::{Cell, RefCell};
+    use std::collections::BTreeMap;
+    use std::sync::Mutex as StdMutex;
+
+    /// How the acquisition was attempted.
+    #[derive(Clone, Copy, PartialEq, Eq, Debug)]
+    pub enum AcqKind {
+        Block,
+        Try,
+    }
+
+    #[derive(Clone, Copy)]
+    struct LockInfo {
+        name: &'static str,
+        rank: u32,
+    }
+
+    static REGISTRY: StdMutex<BTreeMap<usize, LockInfo>> = StdMutex::new(BTreeMap::new());
+    /// (held, acquired) → (kind, count). A later blocking sighting
+    /// upgrades a try-only record — the blocking form dominates.
+    static EDGES: StdMutex<BTreeMap<(usize, usize), (AcqKind, u64)>> =
+        StdMutex::new(BTreeMap::new());
+    static VIOLATIONS: StdMutex<Vec<(usize, usize)>> = StdMutex::new(Vec::new());
+
+    thread_local! {
+        static ARMED: Cell<bool> = const { Cell::new(false) };
+        static HELD: RefCell<Vec<usize>> = const { RefCell::new(Vec::new()) };
+    }
+
+    fn armed() -> bool {
+        ARMED.with(Cell::get)
+    }
+
+    /// Arm this thread: subsequent facade `lock`/`try_lock` calls record
+    /// their edges until `disarm`.
+    pub fn arm() {
+        ARMED.with(|a| a.set(true));
+    }
+
+    /// Disarm and drop this thread's held-set (call only with no facade
+    /// guards live).
+    pub fn disarm() {
+        ARMED.with(|a| a.set(false));
+        HELD.with(|h| h.borrow_mut().clear());
+    }
+
+    /// Register a lock's monitor key under a name and its §3.1 rank.
+    pub fn register(name: &'static str, key: usize, rank: u32) {
+        REGISTRY
+            .lock()
+            .expect("monitor registry poisoned")
+            .insert(key, LockInfo { name, rank });
+    }
+
+    pub fn name_of(key: usize) -> String {
+        REGISTRY
+            .lock()
+            .expect("monitor registry poisoned")
+            .get(&key)
+            .map(|i| i.name.to_string())
+            .unwrap_or_else(|| format!("{key:#x}"))
+    }
+
+    /// Clear observed edges and violations; registrations persist.
+    pub fn reset() {
+        EDGES.lock().expect("edges poisoned").clear();
+        VIOLATIONS.lock().expect("violations poisoned").clear();
+    }
+
+    /// `Mutex::lock` calls this before blocking; `Mutex::try_lock` calls it
+    /// on success. Records every held→acquired edge; a blocking edge with
+    /// rank(held) >= rank(acquired) is a §3.1 violation.
+    pub fn before_acquire(key: usize, kind: AcqKind) {
+        if !armed() {
+            return;
+        }
+        let held: Vec<usize> = HELD.with(|h| h.borrow().clone());
+        if held.is_empty() {
+            return;
+        }
+        let mut edges = EDGES.lock().expect("edges poisoned");
+        for held_key in held {
+            let entry = edges.entry((held_key, key)).or_insert((kind, 0));
+            if kind == AcqKind::Block {
+                entry.0 = AcqKind::Block;
+            }
+            entry.1 += 1;
+            let ranks = {
+                let reg = REGISTRY.lock().expect("registry poisoned");
+                (
+                    reg.get(&held_key).map(|i| i.rank),
+                    reg.get(&key).map(|i| i.rank),
+                )
+            };
+            if kind == AcqKind::Block {
+                if let (Some(held_rank), Some(acq_rank)) = ranks {
+                    if held_rank >= acq_rank {
+                        VIOLATIONS
+                            .lock()
+                            .expect("violations poisoned")
+                            .push((held_key, key));
+                    }
+                }
+            }
+        }
+    }
+
+    /// `Mutex::lock`/`try_lock` call this once the guard is live.
+    pub fn after_acquire(key: usize) {
+        if armed() {
+            HELD.with(|h| h.borrow_mut().push(key));
+        }
+    }
+
+    /// `MutexGuard::drop` calls this.
+    pub fn on_release(key: usize) {
+        if armed() {
+            HELD.with(|h| {
+                let mut held = h.borrow_mut();
+                if let Some(pos) = held.iter().rposition(|k| *k == key) {
+                    held.remove(pos);
+                }
+            });
+        }
+    }
+
+    /// Every observed edge, formatted `HELD -> ACQUIRED (kind xN)`.
+    pub fn observed() -> Vec<String> {
+        EDGES
+            .lock()
+            .expect("edges poisoned")
+            .iter()
+            .map(|((h, k), (kind, n))| {
+                format!("{} -> {} ({:?} x{})", name_of(*h), name_of(*k), kind, n)
+            })
+            .collect()
+    }
+
+    /// Every recorded order violation, formatted.
+    pub fn violations() -> Vec<String> {
+        VIOLATIONS
+            .lock()
+            .expect("violations poisoned")
+            .iter()
+            .map(|(h, k)| format!("{} -> {}", name_of(*h), name_of(*k)))
+            .collect()
+    }
+}
 
 /// Facade for spin::Once: hands out genuine &'static references on host
 /// by leaking the stored value (host tests may use std). The inner slot is
@@ -183,13 +372,13 @@ impl<T> Deref for MutexGuard<'_, T> {
     type Target = T;
 
     fn deref(&self) -> &Self::Target {
-        &self.0
+        &self.inner
     }
 }
 
 impl<T> DerefMut for MutexGuard<'_, T> {
     fn deref_mut(&mut self) -> &mut Self::Target {
-        &mut self.0
+        &mut self.inner
     }
 }
 
@@ -257,6 +446,37 @@ pub mod mm {
         /// Model translations keyed by (vspace_root, vaddr).
         pub static TRANSLATIONS: Mutex<BTreeMap<(u64, u64), u64>> =
             Mutex::new(BTreeMap::new());
+
+        /// Phase 21.2 mirror of production `PAGE_TABLE_EDIT_LOCK`
+        /// (`kernel/src/mm/vmm.rs:217`, F-20-3): every PTE edit and every
+        /// `destroy_vspace` walk serialize against it, so a map can never
+        /// interleave inside a destroy's leaf walk. `EDIT_SEQ` hands each
+        /// acquisition a ticket; `EDIT_EVENTS` logs (op, seq) so tests can
+        /// order a map against a destroy without instrumenting the lock.
+        pub static PAGE_TABLE_EDIT_LOCK: Mutex<()> = Mutex::new(());
+        pub static EDIT_SEQ: core::sync::atomic::AtomicU64 =
+            core::sync::atomic::AtomicU64::new(0);
+        pub static EDIT_EVENTS: Mutex<std::vec::Vec<EditEvent>> =
+            Mutex::new(std::vec::Vec::new());
+
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub enum EditOp {
+            Map,
+            Unmap,
+            Destroy,
+        }
+
+        #[derive(Clone, Copy, Debug)]
+        pub struct EditEvent {
+            pub op: EditOp,
+            pub root: u64,
+            pub va: u64,
+            pub seq: u64,
+        }
+
+        fn edit_log(op: EditOp, root: u64, va: u64, seq: u64) {
+            EDIT_EVENTS.lock().push(EditEvent { op, root, va, seq });
+        }
 
         /// F-20-4 seam: while set, `unmap_page` clears the PTE and then
         /// reports `ShootdownFailed` (a "wedged CPU" that never ACKs),
@@ -358,10 +578,14 @@ pub mod mm {
             }
 
             /// Seed a translation (tests stand in for `SYS_FRAME_MAP`).
+            /// Serialized under `PAGE_TABLE_EDIT_LOCK` like production.
             pub fn map_page(&mut self, virt: VirtAddr, phys: PhysAddr) {
+                let _edit = PAGE_TABLE_EDIT_LOCK.lock();
+                let seq = EDIT_SEQ.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
                 TRANSLATIONS
                     .lock()
                     .insert((self.pml4_phys.as_u64(), virt.as_u64()), phys.as_u64());
+                edit_log(EditOp::Map, self.pml4_phys.as_u64(), virt.as_u64(), seq);
             }
 
             /// F-20-4 mirror: the PTE is removed FIRST, then the
@@ -369,6 +593,17 @@ pub mod mm {
             /// is already gone when `ShootdownFailed` is returned,
             /// exactly like production `unmap_page`.
             pub fn unmap_page(&mut self, virt: VirtAddr) -> Result<PhysAddr, UnmapError> {
+                let _edit = PAGE_TABLE_EDIT_LOCK.lock();
+                let seq = EDIT_SEQ.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+                let r = self.unmap_page_locked(virt);
+                edit_log(EditOp::Unmap, self.pml4_phys.as_u64(), virt.as_u64(), seq);
+                r
+            }
+
+            /// `destroy_vspace`'s leaf walk runs with EDIT already held —
+            /// production takes the same per-leaf unmap path under the
+            /// walk-long hold.
+            fn unmap_page_locked(&mut self, virt: VirtAddr) -> Result<PhysAddr, UnmapError> {
                 let phys = TRANSLATIONS
                     .lock()
                     .remove(&(self.pml4_phys.as_u64(), virt.as_u64()))
@@ -434,6 +669,12 @@ pub mod mm {
             if vspace_registration_state(root) == VSpaceRegistration::Destroyed {
                 return Err("vspace already destroyed");
             }
+            // F-20-3 mirror: EDIT held across the whole walk — a
+            // concurrent map/unmap cannot interleave between the leaf
+            // scan and the removals.
+            let _edit = PAGE_TABLE_EDIT_LOCK.lock();
+            let seq = EDIT_SEQ.fetch_add(1, core::sync::atomic::Ordering::SeqCst);
+            edit_log(EditOp::Destroy, root.as_u64(), 0, seq);
             let leaves: Vec<u64> = {
                 let table = TRANSLATIONS.lock();
                 table
@@ -444,7 +685,7 @@ pub mod mm {
             };
             for va in leaves {
                 let phys = PageTableManager::new_for_process(root)
-                    .unmap_page(VirtAddr::new(va))
+                    .unmap_page_locked(VirtAddr::new(va))
                     .expect("model leaf present");
                 if space.cap_owns_phys(phys) {
                     // Cap-owned leaf: dies with the tables — no free.
@@ -498,6 +739,8 @@ pub mod mm {
                 ring.cursor = 0;
             }
             TRANSLATIONS.lock().clear();
+            EDIT_EVENTS.lock().clear();
+            EDIT_SEQ.store(0, core::sync::atomic::Ordering::SeqCst);
         }
     }
 
@@ -6222,6 +6465,12 @@ pub mod r20_f20_5;
 pub mod r20_f20_6;
 pub mod r20_f20_7;
 pub mod r20_nf_c1_1;
+
+/// Phase 21.2 / R-21-2: concurrency-contract evidence — lock-edge order
+/// monitor, named-site interleaves (deposit-vs-timeout, orphan epoch CAS,
+/// claim discipline, destroy-vs-map under EDIT, steal-scan model,
+/// try-fallback gates).
+pub mod r21_2;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

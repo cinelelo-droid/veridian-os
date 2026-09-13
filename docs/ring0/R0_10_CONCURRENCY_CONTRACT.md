@@ -171,7 +171,8 @@ for order-consistency but do not run in production builds.
 ```
 CAP_SPACE                                        (outermost production lock)
  ├─ CDT                        (leaf)
- ├─ CNODE_POOL                 (leaf; also taken bare under cli in cnode.rs)
+ ├─ CNODE_POOL                 (innermost leaf; also under CDT holds — cnode
+ │                              scans, and bare under cli in cnode.rs)
  ├─ PENDING_RECLAIM → CLAIMED_RECLAIM   (claim/drain pair)
  ├─ CLAIMED_RECLAIM            (leaf, under CAP_SPACE claim/complete)
  ├─ VIRTIO_DEVICES → { CORE_QUEUES, THREADS, SMOKE_MANAGER }
@@ -191,13 +192,16 @@ IOMMU_SMOKE_TOPOLOGY → {SMOKE_MANAGER, VMM, VIRTIO_DEVICES, PMM, SERIAL}   [fe
 SMOKE_MANAGER → {VMM, PMM, SERIAL}                                       [feature]
 VMM → {PAGE_TABLE_EDIT_LOCK, PMM, THREADS, TLB_COORDINATOR, CONSOLE, SERIAL}
 CORE_QUEUES[x] → {THREADS[i], SERIAL};  CORE_QUEUES → CREATED_VSPACES is try-only
-THREADS[i] → {CDT (under CAP_SPACE), CORE_QUEUES (init only / try), CAP_SPACE (try only)}
+THREADS[i] → {CDT (under CAP_SPACE), CNODE_POOL (under CAP_SPACE+THREADS),
+              CORE_QUEUES (init only / try), CAP_SPACE (try only)}
+CDT → CNODE_POOL               (cnode get/remove under the CDT guard)
 PMM → {SERIAL, CONSOLE}              (leaf logging)
 BSP_HOST / BSP_SVM → {PMM, SERIAL}   (VMX/SVM init+run paths)
 BOUND_INTERRUPTS → SERIAL            (leaf logging)
-Sinks: SERIAL, CONSOLE, DESTROYED_VSPACES, CLAIMED_RECLAIM, CDT,
-TLB_COORDINATOR, PENDING_EXIT_VSPACES, CNODE_POOL, VM_AUTHORITIES,
+Sinks: SERIAL, CONSOLE, DESTROYED_VSPACES, CLAIMED_RECLAIM, CNODE_POOL,
+TLB_COORDINATOR, PENDING_EXIT_VSPACES, VM_AUTHORITIES,
 PHASE2_BROKER, B1_TEST_DEVICE_TREE, vcpu.latch, R02BI1_FROZEN_TOPOLOGY
+(CDT is a sink only w.r.t. CNODE_POOL/SERIAL — E60/E56)
 ```
 
 ### 3.2 Complete verified edge table
@@ -266,6 +270,8 @@ locking inside the hold. `ctx`: production context classes from §2.
 | E57 | `A3_EXIT_BASELINE → {PMM, CAP_SPACE}` and `PMM → CAP_SPACE` | one statement `*A3_EXIT_BASELINE.lock() = Some((PMM.lock().free_frames(), registry_counts()))` main.rs:1017 — `#[cfg(feature="bringup-self-tests")]`, spawn-time, pre-scheduler-start | B | feature BOOT |
 | E58 | `PMM → {PAGE_TABLE_EDIT_LOCK, THREADS, TLB_COORDINATOR}` | `test_dma_window_validation` cleanup `vmm.unmap_page` under `PMM.lock()` syscall/mod.rs:5053 — `bringup-self-tests`, runs at main.rs:971 with APs parked-idle, pre-`scheduler::start()` | B | feature BOOT |
 | E59 | `R02BI1_FROZEN_TOPOLOGY` — leaf | smp.rs:396 | B | BOOT |
+| E60 | `CDT → CNODE_POOL` | `object_referenced{,_valid}` cnode scan space.rs:5848/5883 (`cnode.get` under the CDT guard); `revoke_cap_in_slot` scan 3497-3538 (`cnode.get`/`remove` under `cdt` 3484-3539); `destroy_cspace` teardown scans | B | DISPATCH |
+| E61 | `THREADS[i] → CNODE_POOL` | `ipc_deposit_and_commit` receiver `cnode_mut`/`insert` space.rs:3729-3738 (under CAP_SPACE+THREADS[peer]) | B (transitive) | DISPATCH |
 
 **Deliberately absent (non-edges, verified):**
 - `THREADS[i] → PAGE_TABLE_EDIT_LOCK` / `→ TLB_COORDINATOR` / `→ VMM`:
@@ -378,6 +384,30 @@ context) takes `CORE_QUEUES[dst]` + `THREADS[idx]` to move
 IF=0 already) + `THREADS[i].try_lock` steal scan (F-20-1 revalidates
 candidate under the guard). Timeout: `MIGRATION_EPOCH` +
 `rollback_expired_migrations` after queue release.
+
+**F-21-2-1 (defect found by the 21.2 TCG evidence run — carried to
+21.3):** remote-ready publication precedes the deferred context save.
+`reschedule_current_inner` publishes `PUSH_MAILBOXES[dst]` + the
+preemption IPI via `enqueue_remote_ready` (scheduler.rs:1861) while the
+outgoing thread's register save is still pending — the save is deferred
+to `switch_to` in `execute_switch` (AUD-055), and `switch_out_pending`
+is only *set* at scheduler.rs:1992 (after publish) and cleared one
+source switch later by `clear_last_switched_out` (3538). Destination
+acceptance (`drain_push_mailbox` delivery check, 1424-1450) clears
+`is_migrating` and enqueues; `pick_next_inner`'s runnable test
+(Ready && !is_migrating, 1749-1759) has no save-completion gate — so a
+destination CPU can `switch_to` the migrated thread while
+`switch_ctx.rsp` still references the pre-save stack: `ret` consumes
+whatever later execution wrote there. Reproduced twice under TCG
+`-smp 4` by the r01c2 composed fixture (first-ever full execution —
+init requires `r01c2-runtime`, which no prior run enabled):
+run 1 supervisor #PF executing `RIP=0x600000002` (a live
+`message_id`); run 2 supervisor #PF executing inside `.data` in the
+`THREADS` region during the timeout-rollback phase. Race-dependent
+crash sites. Fix direction (21.3+): gate destination acceptance on
+save completion — set `switch_out_pending` before publish and have the
+drain defer delivery while it is set, or drive the publish from the
+post-save path.
 
 ### 4.3 Timer events
 
@@ -512,27 +542,27 @@ now and stay unless 21.3 refutes.
 
 | Row | Invariant | Class | Evidence |
 |---|---|---|---|
-| L-ORD-1 | The declared order is acyclic: every blocking edge in §3.2 respects the §3.1 direction | (a) ▶ | host lock-edge monitor over the harness globals (order table checked at acquisition) — 21.2 |
-| L-ORD-2 | `CAP_SPACE → THREADS[peer]` deposit/commit atomicity (NF-C1-1): no peer state change between recheck and commit | (a) | existing `test_ipc_*`/`r20_nf_c1_1` + 21.2 interleave case |
-| L-ORD-3 | `CAP_SPACE → EDIT → PMM` in `destroy_vspace`; destroy-vs-map serialization under EDIT | (a) ▶ + existing | F-20-3 TCG evidence + 21.2 host order test |
+| L-ORD-1 | The declared order is acyclic: every blocking edge in §3.2 respects the §3.1 direction | (a) | `r21_2::l_ord_1_*` — armed lock-edge monitor over real harness paths + reversed-order self-test (r21-2) |
+| L-ORD-2 | `CAP_SPACE → THREADS[peer]` deposit/commit atomicity (NF-C1-1): no peer state change between recheck and commit | (a) | existing `test_ipc_*`/`r20_nf_c1_1` + `r21_2::xcpu_3_deposit_commit_vs_timeout_purge` |
+| L-ORD-3 | `CAP_SPACE → EDIT → PMM` in `destroy_vspace`; destroy-vs-map serialization under EDIT | (a) + existing | `r21_2::l_ord_3_destroy_serializes_against_concurrent_map` + F-20-3 TCG evidence |
 | L-ORD-4 | TLB coordinator release-before-THREADS; handler lock-free | (c) + existing (b) | source argument (§4.1) + r01d fixtures |
-| L-ORD-5 | `CORE_QUEUES → THREADS` queue-before-TCB; steal scan uses THREADS try-only | (a) ▶ | 21.2 host model over scheduler harness |
-| L-ORD-6 | try-lock carve-outs (X1/X5, PI `try_lock` fallbacks) never block while holding | (a) ▶ | host tests asserting fail-closed return on contention |
-| L-ORD-7 | `PENDING_RECLAIM → CLAIMED_RECLAIM` claim discipline; claimed entry never re-queued same-generation | (a) ▶ | host drain interleave test |
-| L-ORD-8 | `CREATED_VSPACES → DESTROYED_VSPACES` tombstone order | (a) ▶ | host register/destroy interleave test |
+| L-ORD-5 | `CORE_QUEUES → THREADS` queue-before-TCB; steal scan uses THREADS try-only | (a) | `r21_2::l_ord_1_declared_order_holds_across_real_paths` + `xcpu_6_*` steal-scan model + `l_ord_6_source_gates` |
+| L-ORD-6 | try-lock carve-outs (X1/X5, PI `try_lock` fallbacks) never block while holding | (a) | `r21_2::l_ord_6_*` — monitor + source gates pin the carve-outs |
+| L-ORD-7 | `PENDING_RECLAIM → CLAIMED_RECLAIM` claim discipline; claimed entry never re-queued same-generation | (a) | `r21_2::l_ord_7_claim_discipline_and_drainer_exclusion` |
+| L-ORD-8 | `CREATED_VSPACES → DESTROYED_VSPACES` tombstone order | (a) | `r21_2::l_ord_8_register_destroy_interleave_tri_state` |
 | L-IRQ-1 | IRQ-taken locks never held at IF=1 by preemptible kernel code | (d) | needs real IRQ injection under KVM — I.3B HOLD; mitigation documented in R-6, reaper window named |
-| XCPU-1 | Shootdown ACK completeness (exact mask + ID before reclaim) | (b) existing | r01d `-smp 4` fixtures + `verify-r01d-log.ps1` |
-| XCPU-2 | Mailbox/PULL_TASK identity + rollback | (a)/(b) existing | r01c1 host MPMC tests + `-smp 4` diagnostic |
-| XCPU-3 | Timer drain vs IPC delivery commit: no deliver-after-timeout | (a) ▶ | 21.2 host interleave (drain vs commit) |
-| XCPU-4 | Orphan epoch CAS: mid-revolution setter survives (no lost wakeup) | (a) ▶ | 21.2 host CAS interleave |
-| XCPU-5 | Reclaim drain: unlocked quiesce sees only the claimed snapshot; commit revalidates | (a) ▶ | 21.2 host drain interleave |
-| XCPU-6 | Steal-scan vs migration interplay: a candidate cannot be both stolen and mid-migration (F-20-1 revalidation) | (a) ▶ | 21.2 host model |
+| XCPU-1 | Shootdown ACK completeness (exact mask + ID before reclaim) | (b) | r01d `-smp 4` runtime+timeout fixtures + `verify-r01d-log.ps1` PASS (r21-2 re-run) |
+| XCPU-2 | Mailbox/PULL_TASK identity + rollback | (a)/(b) | r01c1 host MPMC tests + `r01c1-runtime-mpmc` `-smp 4` diagnostic PASS (r21-2); r01c2 composed fixture exposes F-21-2-1 — rollback untested at runtime |
+| XCPU-3 | Timer drain vs IPC delivery commit: no deliver-after-timeout | (a) | `r21_2::xcpu_3_deposit_commit_vs_timeout_purge` |
+| XCPU-4 | Orphan epoch CAS: mid-revolution setter survives (no lost wakeup) | (a) | `r21_2::xcpu_4_orphan_epoch_cas_never_loses_a_setter` |
+| XCPU-5 | Reclaim drain: unlocked quiesce sees only the claimed snapshot; commit revalidates | (a) | `r21_2::l_ord_7_claim_discipline_and_drainer_exclusion` (shared drain interleave) |
+| XCPU-6 | Steal-scan vs migration interplay: a candidate cannot be both stolen and mid-migration (F-20-1 revalidation) | (a) | `r21_2::xcpu_6_steal_scan_skips_migrating_or_locked_candidates` |
 | XCPU-7 | Multi-AP real contention on the order as a whole | (d) | KVM multi-AP required — I.3B HOLD; TCG proves markers, not contention freedom |
-| LIFE-1 | TCB ownership exclusivity (no dup queue/running/blocked) | (a)/(b) existing | SCHED-001/002 rows + r01c2 fixture |
+| LIFE-1 | TCB ownership exclusivity (no dup queue/running/blocked) | (a)/(b) | SCHED-001/002 rows + r01c2 `-smp 4` fixture: wakeup/dup-wake/BSP↔AP3/contention markers PASS; fixture FAILS overall (F-21-2-1, timeout-rollback phase) |
 | LIFE-2 | VSpaceRegistration tri-state fail-closed | (a) existing | r20_c2n1 host tests |
-| LIFE-3 | Exit reaper retry = liveness (record survives refused destroy) | (a) ▶ | 21.2 host retry test if harness-reachable, else (c) |
-| LIFE-4 | Broker/DmaDomain lifecycle ranks under drain | (a) ▶ | 21.2 host drain test (shared with XCPU-5) |
-| PI-1 | PI donation depth ≤4, effective≠base, single head-waiter, try-fallback | (a) | existing `pi_selftest`/design doc; live SMP (d) |
+| LIFE-3 | Exit reaper retry = liveness (record survives refused destroy) | (a) | `r21_2::life_3_pending_exit_table_is_bounded_and_exact` |
+| LIFE-4 | Broker/DmaDomain lifecycle ranks under drain | (a) | `r21_2::l_ord_7_*` drain/claim interleave over a real `DmaDomain` |
+| PI-1 | PI donation depth ≤4, effective≠base, single head-waiter, try-fallback | (a)/(b) | `pi-inheritance` + `bringup-self-tests` `-smp 4` re-run PASS — all `[PI]` markers (r21-2); live multi-AP contention still (d) |
 
 ## 7. Non-goals
 
