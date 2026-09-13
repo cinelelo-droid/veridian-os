@@ -53,7 +53,7 @@ New tests: kernel/tests/r01a-host/src/r21_2.rs — 11 tests
       the record; table bounded by MAX_ONLINE_TLB_CPUS)
 
 RESULT: host suite green
-  cd /tmp && RUST_MIN_STACK=8388608 cargo +1.100.0 test \
+  cd /tmp && RUST_MIN_STACK=8388608 cargo +nightly-2026-09-02 test \
     --manifest-path kernel/tests/r01a-host/Cargo.toml --locked
   -> 1200 passed / 0 failed / 19 ignored (+19 doctests)
   (baseline at step start: 1189/0/19 — delta = the 11 r21_2 tests)
@@ -79,10 +79,11 @@ alive under -no-shutdown; recorded in each *.cmd.txt with log SHA-256)
 
   r01d-ack-runtime-smp4    r01d-tlb-ack-runtime,r02a1-topology-reconcile
       -smp 4, t=120s, log sha256 a28192c1...011ba
-      -> verify-r01d-log.ps1 PASS (normal acknowledged lifecycle)
   r01d-ack-timeout-smp4    r01d-tlb-ack-timeout,r02a1-topology-reconcile
       -smp 4, t=120s, log sha256 0e38f659...cead8
-      -> verify-r01d-log.ps1 PASS (terminal no-reclaim timeout)
+      -> verify-r01d-log.ps1 -LogPath <runtime> -TimeoutLog <timeout>
+         PASS — one verdict covering both: "normal acknowledged
+         lifecycle plus terminal no-reclaim timeout"
   r01c1-mpmc-smp4          r01c1-runtime-mpmc,r02a1-topology-reconcile
       -smp 4, t=120s, log sha256 c7e62193...c110b2
       -> all [R01C1] markers: queue init, single/multi producer,
@@ -114,13 +115,14 @@ FINDING F-21-2-1 — carried to 21.3 (recorded in contract §4.2)
 ==============================================================
 Remote-ready publication precedes the deferred context save.
 reschedule_current_inner publishes PUSH_MAILBOXES[dst] + preemption
-IPI via enqueue_remote_ready (scheduler.rs:1861) BEFORE the outgoing
+IPI via enqueue_remote_ready (scheduler.rs:1863) BEFORE the outgoing
 thread's register save, which is deferred to switch_to in
-execute_switch (AUD-055). switch_out_pending is set at :1992 — after
+execute_switch (AUD-055). switch_out_pending is set at :1994 — after
 publish — and only cleared a switch later by clear_last_switched_out
-(:3538). Destination acceptance (drain_push_mailbox :1424-1450)
-clears is_migrating and enqueues; pick_next_inner's runnable test
-(Ready && !is_migrating, :1749-1759) has no save-completion gate.
+(:3521, clear at :3539). Destination acceptance (drain_push_mailbox
+delivery check :1425-1450) clears is_migrating and enqueues;
+pick_next_inner's runnable test (Ready && !is_migrating, :1750-1758)
+has no save-completion gate.
 A destination CPU can switch_to the migrated thread while
 switch_ctx.rsp still references the pre-save stack -> ret consumes
 stale/overwritten data. Reproduced twice, race-dependent crash sites.
@@ -145,13 +147,13 @@ VALIDATION-ENVIRONMENT LIMITATIONS (class d — unchanged)
 VERIFICATION
 ============
   # host suite (neutral cwd dodges repo build-std; pinned toolchain):
-  cd /tmp && RUST_MIN_STACK=8388608 cargo +1.100.0 test \
+  cd /tmp && RUST_MIN_STACK=8388608 cargo +nightly-2026-09-02 test \
     --manifest-path .../kernel/tests/r01a-host/Cargo.toml --locked
   # TCG fixtures:
   tools/run-r21-2-tcg.sh --features <k> [--init-features <i>] \
     --smp 4|2 --timeout 120|150 --run-root kernel/logs/r21-2/<name>
   # verifiers (Windows powershell via WSL interop):
-  powershell.exe tools/verify-r01d-log.ps1 -LogPath <log>   -> PASS x2
+  powershell.exe tools/verify-r01d-log.ps1 -LogPath <runtime> -TimeoutLog <timeout> -> PASS
   powershell.exe tools/verify-r01c2-log.ps1 -LogPath <log>  -> FAIL
       (missing timeout-rollback + aggregate markers; see F-21-2-1)
 

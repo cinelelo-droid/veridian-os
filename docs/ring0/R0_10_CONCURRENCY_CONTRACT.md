@@ -388,14 +388,15 @@ candidate under the guard). Timeout: `MIGRATION_EPOCH` +
 **F-21-2-1 (defect found by the 21.2 TCG evidence run — carried to
 21.3):** remote-ready publication precedes the deferred context save.
 `reschedule_current_inner` publishes `PUSH_MAILBOXES[dst]` + the
-preemption IPI via `enqueue_remote_ready` (scheduler.rs:1861) while the
+preemption IPI via `enqueue_remote_ready` (scheduler.rs:1863) while the
 outgoing thread's register save is still pending — the save is deferred
 to `switch_to` in `execute_switch` (AUD-055), and `switch_out_pending`
-is only *set* at scheduler.rs:1992 (after publish) and cleared one
-source switch later by `clear_last_switched_out` (3538). Destination
-acceptance (`drain_push_mailbox` delivery check, 1424-1450) clears
+is only *set* at scheduler.rs:1994 (after publish) and cleared one
+source switch later by `clear_last_switched_out` (3521, clear at 3539).
+Destination
+acceptance (`drain_push_mailbox` delivery check, 1403/1425-1450) clears
 `is_migrating` and enqueues; `pick_next_inner`'s runnable test
-(Ready && !is_migrating, 1749-1759) has no save-completion gate — so a
+(Ready && !is_migrating, 1750-1758) has no save-completion gate — so a
 destination CPU can `switch_to` the migrated thread while
 `switch_ctx.rsp` still references the pre-save stack: `ret` consumes
 whatever later execution wrote there. Reproduced twice under TCG

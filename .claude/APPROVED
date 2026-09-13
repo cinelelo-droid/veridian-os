@@ -1,3 +1,71 @@
+APPROVED — VERIDIANOS PHASE 21, STEP 21.2: R0.10 EVIDENCE BUILD-OUT (STEP REVIEW)
+Date: 2026-09-13
+Reviewer: Devin (mandatory workflow step 3)
+Verdict: APPROVED — step 21.2 only. Covers commit
+4cbefd81 on hoplite/parion-f1e092d0. Verified independently: host
+suite re-run 1200/0/19 + 19 doctests on nightly-2026-09-02; all seven
+committed .log SHA-256s match sidecars; verifiers re-run —
+verify-r01d-log.ps1 PASS (one verdict over runtime+timeout logs),
+verify-r01c2-log.ps1 FAIL on exactly the claimed missing markers;
+F-21-2-1 mechanism re-derived (switch_out_pending never consulted by
+destination pickup; publish at scheduler.rs:1863 precedes the deferred
+switch_to save). Contract §6 updated to name evidence per row;
+XCPU-7/L-IRQ-1 stay class (d) under I.3B HOLD. OPEN carried item:
+F-21-2-1 — remote-ready publish precedes deferred switch-out save;
+r01c2 verifier remains FAILING until resolved in 21.3+ corrective.
+Three doc-accuracy findings (line refs, toolchain label, verifier
+phrasing) corrected this pass. Full record: REVIEW.md.
+
+---
+
+APPROVED — VERIDIANOS PHASE 21, STEP 21.1: R0_10_CONCURRENCY_CONTRACT (STEP REVIEW)
+Date: 2026-09-13
+Reviewer: Devin (mandatory workflow step 3)
+Verdict: APPROVED — step 21.1 only. Covers commit
+87ce176c on hoplite/parion-f1e092d0. Verified: docs-only commit
+(contract +543, sidecar, ledger row); 27 static mutexes counted vs
+claim; all 7 sections present; 59-edge table at commit. One
+completeness finding (closed in 4cbefd8): the lexical scanner missed
+CDT->CNODE_POOL / THREADS->CNODE_POOL — caught by the 21.2 runtime
+monitor and amended as E60/E61 per the contract's discovered-edge
+rule; CNODE_POOL remains a pure sink. Scope: contract-step approval
+only — no phase or R0.10 gate claim. Full record: REVIEW.md.
+
+---
+
+APPROVED — VERIDIANOS PHASE 21, STEP 21.0: R0.10 PLAN + ROADMAP SYNC (STEP REVIEW)
+Date: 2026-09-12
+Reviewer: Devin (mandatory workflow step 3)
+Verdict: APPROVED — step 21.0 only. Covers commits
+707fd3f4fb7d9e37bb9e6ba35473ad1f449403fd (plan + roadmap sync) and
+9a0b72a0c859897c49f335d220719f61a9f493af (review corrective) on
+hoplite/parion-f1e092d0, base 8491ad9f (Phase-20 closure). Verified:
+docs-only diffs, base/range claims re-derived and accurate, plan meets
+architect spec (context, ordered steps, R-21-2 testable evidence rule,
+test plan), host-gated boundary and ≤4-CPU freeze declared, ledger rows
+per commit, porcelain clean. First pass found one factual error
+(`THREADS[1024]`; actual `MAX_THREADS = 256`,
+kernel/src/sched/scheduler.rs:24) — closed by corrective 9a0b72a
+(`THREADS[256]`, re-verified vs source). Scope: plan-step approval
+only — no phase or R0.10 gate claim; steps 21.1+ require per-step
+review. Full record: REVIEW.md.
+
+---
+
+PRIOR APPROVALS (historical record — superseded for currency, kept for
+provenance; newest first):
+
+APPROVED — VERIDIANOS PHASE 6: COMPONENT WIRING (S3–S7, SOLO-INTEGRATION LINE)
+Date: 2026-09-05 (architect-of-record closure pass)
+Reviewer: architect-of-record, review-until-clean loop per step (REVIEW-PHASE6.md)
+Verdict: APPROVED at sandbox fidelity — all sandbox-executable gates green
+(twin validator 13 PASS; boot evidence for the first real component and the
+provider-swap collection; consumer fuzz 4.5M+ iterations totality). Two
+host-gated items remain OPEN with NO waiver: WS4-CANON-1 23/23 (KVM-only)
+and PS1 twin native execution (PowerShell 5.1). Full record:
+kernel/docs/phase6/{LEDGER,MANIFEST,REVIEW}-PHASE6.md and
+kernel/logs/solo-integration/phase6-validator.cmd.txt.
+
 APPROVED — VERIDIANOS PHASE 4: USER-SPACE SANDBOXING & VIRTIO (IMPLEMENTATION REVIEW)
 Date: 2026-08-29 (fresh reviewer pass after R-1..R-8 remediation)
 Reviewer: independent fresh pass verifying runtime evidence against the repo
@@ -24,31 +92,3 @@ Provenance of prior approvals (kept on record; superseded by this approval):
 - .claude/APPROVED (previous contents, 2026-08-19): "APPROVED — VERIDIANOS PHASE 4" (original, based on false evidence) — superseded by this fresh pass.
 - kernel/logs/phase4/APPROVED-PHASE3-SNAPSHOT.txt: Phase 3 approval preserved verbatim.
 - .claude/APPROVED-I3B (2026-08-11): R0.2B-I.3B logical-topology approval (unchanged).
-
-APPROVED — VERIDIANOS PHASE 6: COMPONENT WIRING (S3–S7, SOLO-INTEGRATION LINE)
-Date: 2026-09-05 (architect-of-record closure pass)
-Reviewer: architect-of-record, review-until-clean loop per step (REVIEW-PHASE6.md)
-Verdict: APPROVED at sandbox fidelity — all sandbox-executable gates green
-(twin validator 13 PASS; boot evidence for the first real component and the
-provider-swap collection; consumer fuzz 4.5M+ iterations totality). Two
-host-gated items remain OPEN with NO waiver: WS4-CANON-1 23/23 (KVM-only)
-and PS1 twin native execution (PowerShell 5.1). Full record:
-kernel/docs/phase6/{LEDGER,MANIFEST,REVIEW}-PHASE6.md and
-kernel/logs/solo-integration/phase6-validator.cmd.txt.
-
-APPROVED — VERIDIANOS PHASE 21, STEP 21.0: R0.10 PLAN + ROADMAP SYNC (STEP REVIEW)
-Date: 2026-09-12
-Reviewer: Devin (mandatory workflow step 3)
-Verdict: APPROVED — step 21.0 only. Covers commits
-707fd3f4fb7d9e37bb9e6ba35473ad1f449403fd (plan + roadmap sync) and
-9a0b72a0c859897c49f335d220719f61a9f493af (review corrective) on
-hoplite/parion-f1e092d0, base 8491ad9f (Phase-20 closure). Verified:
-docs-only diffs, base/range claims re-derived and accurate, plan meets
-architect spec (context, ordered steps, R-21-2 testable evidence rule,
-test plan), host-gated boundary and ≤4-CPU freeze declared, ledger rows
-per commit, porcelain clean. First pass found one factual error
-(`THREADS[1024]`; actual `MAX_THREADS = 256`,
-kernel/src/sched/scheduler.rs:24) — closed by corrective 9a0b72a
-(`THREADS[256]`, re-verified vs source). Scope: plan-step approval
-only — no phase or R0.10 gate claim; steps 21.1+ require per-step
-review. Full record: REVIEW.md.
