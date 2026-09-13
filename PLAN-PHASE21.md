@@ -78,3 +78,4 @@ items found here become 21.4+ corrective work or named deferrals.
 |---|---|---|---|---|
 | 21.0 | done | this plan + roadmap sync | — | architect |
 | 21.0-fix | done | `THREADS[1024]` → `THREADS[256]` per step-3 review (actual `MAX_THREADS = 256`, `kernel/src/sched/scheduler.rs:24`) | — | reviewer |
+| 21.1 | done | `docs/ring0/R0_10_CONCURRENCY_CONTRACT.md` — 27 static mutexes + per-object latch + MPMC queues + atomics inventoried; 59-edge verified table; ratified partial order (CAP_SPACE outermost; fastpath try carve-out; TLB coordinator + delete_thread release exceptions); IRQ-context R-6 rule; cross-CPU + lifecycle state machines; per-invariant R-21-2 evidence classes. No order contradiction found — no stop-report triggered | `kernel/logs/solo-integration/r21-1-concurrency-contract.cmd.txt` | source-verified edge scan (lexical + transitive closure), every edge hand-classified prod/try/feature/test |

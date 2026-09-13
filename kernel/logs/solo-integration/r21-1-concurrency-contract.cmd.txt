@@ -1,0 +1,97 @@
+PHASE 21.1 — R0_10_CONCURRENCY_CONTRACT.md: complete lock/protocol inventory
++ ratified partial order (PLAN-PHASE21 R-21-1: contract before audit)
+=========================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ df9a9268 (post-21.0 tip; plan reviewer-approved
+at 707fd3f + corrective 9a0b72a + approval bbfed8e/df9a926).
+
+TASK (per PLAN-PHASE21 step table, 21.1)
+========================================
+Write the single normative concurrency contract for R0.10:
+  1. Complete static-lock/atomic inventory verified against source.
+  2. Every lock-pair edge (A->B acquired-while-held) with its site —
+     the resulting graph is the ratified partial order; any code edge
+     absent from the doc is a violation for the 21.3 audit.
+  3. Cross-CPU protocols with their protecting state machines.
+  4. Lifecycle state machines (thread, IPC wait/delivery, migration,
+     VSpaceRegistration tri-state, broker device, reclaim ranks).
+  5. Per-invariant evidence class per R-21-2 (a/b/c/d).
+
+METHOD (honest inventory, no assumptions)
+=========================================
+- Exhaustive static scan: 27 static Mutexes + 1 per-object Mutex
+  (Vcpu.latch, vm.rs:502) + 2 lock-free MPMC queues
+  (PUSH_MAILBOXES/PULL_REQUESTS, heapless::mpmc::Q8) + ~60 atomics +
+  spin::Once (PHASE2_STATE) + unsafe `static mut` per-CPU/init state.
+- Lexical held-guard analysis + transitive call-graph closure over all
+  kernel/src (two-pass scanner: guard-binding scope tracking, alias
+  resolution, `match`/`if let` scrutinee temporaries, closure/higher-
+  order helper capture, print-macro acquisitions
+  serial_print*/kprint*/fb_print* -> SERIAL/CONSOLE).
+- Every reported edge manually classified: production blocking /
+  production try-lock / feature-gated / test-only / scanner artifact.
+  False positives eliminated (guard-method calls on already-held
+  statics, `let x = LOCK.lock().method()` temporaries, string-literal
+  matches like "[SVM DEBUG] Npt::new() ok", `Tcb::reserved_placeholder`
+  branch-dependent PMM access).
+
+RESULT — NO STOP-AND-REPORT
+===========================
+No production blocking edge contradicts the previously ratified order.
+The graph is acyclic under the documented exceptions:
+  - CAP_SPACE is outermost; reverse-direction acquisitions exist ONLY
+    as try_lock (fastpath THREADS->CAP_SPACE, CREATED_VSPACES affinity)
+    or feature-gated boot statements (A3_EXIT_BASELINE/PMM->CAP_SPACE,
+    PMM->EDIT under bringup-self-tests, single-writer boot context).
+  - TLB_COORDINATOR release-before-THREADS preserved (X3).
+  - delete_thread release-before-VMM/TLB preserved (X4, F-20-3).
+  - CORE_QUEUES->CAP_SPACE deliberately absent (C1 timer purge).
+  - SERIAL/CONSOLE verified pure sinks (no outgoing edges).
+- Newly consolidated edges the doc now ratifies: EDIT->{THREADS,
+  COORD} via mark_inactive_threads_stale; CORE_QUEUES->THREADS
+  (49 sites); CAP_SPACE->{VIRTIO_DEVICES, VM_AUTHORITIES, PHASE2_BROKER,
+  reclaim pair, vcpu.latch}; VIRTIO_DEVICES->{CORE_QUEUES, THREADS,
+  SMOKE_MANAGER}; VMM->{EDIT, PMM, THREADS, COORD}; IOMMU feature
+  chain IOMMU_SMOKE_TOPOLOGY->SMOKE_MANAGER->VMM.
+
+RECORDED RISK (not a violation, tracked)
+========================================
+IRQ-context blocking acquisitions (BOUND_INTERRUPTS -> CAP_SPACE ->
+THREADS -> CORE_QUEUES chain in trigger_hardware_interrupt; blocking
+CORE_QUEUES in IPI 250/252 handlers) are safe iff every thread-mode
+hold of those locks runs IF=0. Dispatch is IF=0 (IA32_FMASK=0x200,
+syscall.rs:46); yield/block cli-guard their queue holds; timer_tick and
+the fault/steal diagnostics are try-only. Residual window: the
+post-switch reaper context — carried as row L-IRQ-1 (class (d),
+needs KVM IRQ injection to falsify).
+
+DELIVERABLE
+===========
+docs/ring0/R0_10_CONCURRENCY_CONTRACT.md
+  §1 inventory (mutexes/queues/atomics/static mut/Once, contexts)
+  §2 context classes + R-6 IRQ rule
+  §3 ratified order: tier DAG, 59-row verified edge table, 8 exceptions
+     (X1..X8), forbidden-edge list
+  §4 cross-CPU protocols (shootdown, mailbox/PULL_TASK, timer, orphan
+     epoch CAS, drain claim, exit reaper, AP bootstrap)
+  §5 lifecycle state machines (thread, IPC, migration, VSpace reg,
+     broker, reclaim ranks)
+  §6 evidence matrix — every invariant exactly one R-21-2 class;
+     (a)/(b) rows marked for 21.2, the rest (c)/(d) with reasons
+  §7 non-goals (no SMP-maturity claim, ≤4 CPU freeze, I.3B carry-over)
+
+VERIFICATION
+============
+  # edge inventory (scanner retained for the 21.3 audit):
+  python3 /home/leo1l/lockscan2.py kernel/src    # edge graph, v3 scanner
+  grep -n "static.*Mutex" kernel/src -r          # 27 mutex statics
+  # every §3.2 site re-read against source during classification.
+
+NEXT
+====
+21.2: implement (a)/(b) rows marked in §6 — host interleaving tests for
+the declared orders + the five named delicate sites; TCG -smp fixtures
+where marker protocols exist; remaining rows classified (d) with exact
+environment named.
