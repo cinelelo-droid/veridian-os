@@ -447,10 +447,22 @@ partially host-gated on I.3B KVM evidence; the lock-order and stress
 portions are not). With R0.9 closed, the C-track remainder for ABI
 freeze (R0.12, needs C+E) is R0.10 plus Track E services work.
 
-**Phase 21 — R0.10 (SMP/concurrency hardening) opened 2026-09-12.**
-Plan in `PLAN-PHASE21.md`: consolidated concurrency contract
-(lock-order graph + cross-CPU protocols + lifecycle state machines),
-evidence build-out under R-21-2 classes, then adversarial audit.
-Host-gated boundary declared up front: real multi-AP contention
-evidence stays KVM-gated under the I.3B HOLD; the phase closes what
-is software/TCG-provable and classifies the rest.
+**Phase 21 — R0.10 (SMP/concurrency hardening): CLOSED CONFORMANT**
+(`d75a669f`, 2026-09-14). The normative contract
+`docs/ring0/R0_10_CONCURRENCY_CONTRACT.md` ratifies the partial lock
+order (61 verified edges, 8 forbidden classes absent), the five
+cross-CPU protocols, and the lifecycle state machines. The
+adversarial cycle found and closed F-21-2-1 (migration publish now
+happens-after the deferred register save — r01c2 `-smp 4` green) and
+F-21-4-1 (idle-slot migration guard), plus lifecycle-transition doc
+gaps and the source-pin harness hygiene. Accepted range
+`707fd3f4..78abe4a4`. Honest boundary: TCG `-smp` markers prove
+protocol completion, not contention freedom — real multi-AP
+contention (XCPU-7) and IRQ-at-IF=1 (L-IRQ-1) remain KVM-gated under
+the I.3B HOLD; the ≤4-CPU profile is unchanged. Carried open:
+`LAST_SWITCHED_OUT` unguarded for `cpu>=4` on the raw-APIC path
+(pre-existing, out of audited scope).
+
+**C-track status for R0.12:** R0.9 + R0.10 both closed at the
+software/TCG boundary. Remaining before ABI freeze: Track E
+(Ring-3 services/ABI work) and the host-gated evidence tails.
