@@ -466,3 +466,12 @@ the I.3B HOLD; the ≤4-CPU profile is unchanged. Carried open:
 **C-track status for R0.12:** R0.9 + R0.10 both closed at the
 software/TCG boundary. Remaining before ABI freeze: Track E
 (Ring-3 services/ABI work) and the host-gated evidence tails.
+
+**Phase 22 — Track E (Ring-3 ABI contract + surface audit) opened
+2026-09-14.** Plan in `PLAN-PHASE22.md`: the normative Ring-3
+contract (`R0_E1_RING3_ABI_CONTRACT.md`) — full syscall table,
+register conventions, error taxonomy, boot capability environment,
+fault + notification models, versioning — then a wrapper-fidelity
+audit (`libveridian`, `vmm_smoke`) and an adversarial pass over the
+Ring-3-reachable surface. Contract is normative for conformance, not
+a freeze (R-22-1); R0.12 remains the freeze gate after C+E.
