@@ -197,11 +197,7 @@ mod tests {
             u64::MAX - 9
         );
 
-        let src = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../src/syscall/mod.rs"
-        ))
-        .expect("read syscall/mod.rs");
+        let src = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
         // SYS_CNODE_REVOKE: drain precedes the revoke, and retained>0 maps
         // to the pinned code.
         let arm = src.find("SYS_CNODE_REVOKE =>").expect("revoke arm");
@@ -713,11 +709,7 @@ mod tests {
     #[test]
     fn quiesce_body_cannot_touch_cap_space() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
-        let src = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../src/cap/space.rs"
-        ))
-        .expect("read space.rs");
+        let src = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
 
         let body_at = src
             .find("fn kernel_quiesce_dma_domain_unlocked")

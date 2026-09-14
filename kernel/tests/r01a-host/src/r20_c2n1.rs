@@ -337,11 +337,7 @@ mod tests {
     /// Mutation criterion: revert either site to the bool → pin fails.
     #[test]
     fn c2n1_production_wiring_is_pinned_by_source() {
-        let space_src = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../src/cap/space.rs"
-        ))
-        .expect("read cap/space.rs");
+        let space_src = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
         let uf = space_src
             .find("fn unmap_frame_translations")
             .expect("unmap_frame_translations");
@@ -356,11 +352,7 @@ mod tests {
             "both non-live arms exist"
         );
 
-        let sched_src = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../src/sched/scheduler.rs"
-        ))
-        .expect("read sched/scheduler.rs");
+        let sched_src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
         let dt = sched_src.find("pub fn delete_thread").expect("delete_thread");
         let window = &sched_src[dt..(dt + 9000).min(sched_src.len())];
         assert!(
@@ -370,11 +362,7 @@ mod tests {
             "delete_thread dispatches on the C2-N1 tri-state"
         );
 
-        let vmm_src = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../src/mm/vmm.rs"
-        ))
-        .expect("read mm/vmm.rs");
+        let vmm_src = crate::source_pins::read_anchor("kernel/src/mm/vmm.rs");
         assert!(
             vmm_src.contains("note_vspace_destroyed(root)"),
             "destroy_vspace tombstones the root"

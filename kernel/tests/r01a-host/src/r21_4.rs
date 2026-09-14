@@ -150,11 +150,7 @@ mod tests {
 
     #[test]
     fn f_21_2_1_publish_after_save_source_pins() {
-        let sched_src = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../src/sched/scheduler.rs"
-        ))
-        .expect("read scheduler.rs");
+        let sched_src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
 
         // 1. The running-thread migration decision stages; it must not
         //    publish anywhere in reschedule_current_inner.
@@ -246,11 +242,7 @@ mod tests {
     /// the idle guard must live there.
     #[test]
     fn idle_threads_never_enter_remote_migration() {
-        let sched_src = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../src/sched/scheduler.rs"
-        ))
-        .expect("read scheduler.rs");
+        let sched_src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
 
         let begin = fn_body(&sched_src, "fn begin_remote_migration");
         let guard = begin

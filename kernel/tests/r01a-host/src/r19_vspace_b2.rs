@@ -267,11 +267,7 @@ mod tests {
     /// assertions fail even though the model tests still pass.
     #[test]
     fn new2_production_wiring_is_pinned_by_source() {
-        let vmm_src = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../src/mm/vmm.rs"
-        ))
-        .expect("read mm/vmm.rs");
+        let vmm_src = crate::source_pins::read_anchor("kernel/src/mm/vmm.rs");
         let dv = vmm_src.find("pub fn destroy_vspace").expect("destroy_vspace");
         let window = &vmm_src[dv..(dv + 9000).min(vmm_src.len())];
         let check = window.find("cap_owns_phys").expect("cap-owned leaf check");
@@ -287,11 +283,7 @@ mod tests {
             "PMM must not be held across the walk (CAP_SPACE → PMM order)"
         );
 
-        let sched_src = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../src/sched/scheduler.rs"
-        ))
-        .expect("read sched/scheduler.rs");
+        let sched_src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
         let dt = sched_src.find("pub fn delete_thread").expect("delete_thread");
         // Window covers the whole body incl. the C2-N1 tri-state dispatch.
         let window = &sched_src[dt..(dt + 12000).min(sched_src.len())];

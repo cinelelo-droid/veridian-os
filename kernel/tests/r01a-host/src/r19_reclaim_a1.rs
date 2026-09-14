@@ -451,11 +451,7 @@ mod tests {
 
         // Source gate: in the real dispatch, record precedes destroy and
         // release sits on destroy's error path.
-        let src = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../src/syscall/mod.rs"
-        ))
-        .expect("read syscall/mod.rs");
+        let src = crate::source_pins::read_anchor("kernel/src/syscall/mod.rs");
         let arm = src.find("SYS_PROCESS_EXIT =>").expect("exit arm");
         let window = &src[arm..(arm + 6000).min(src.len())];
         let record = window.find("record_pending_exit").expect("record call");

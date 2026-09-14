@@ -908,11 +908,7 @@ mod tests {
     fn l_ord_6_source_gates_pin_the_carveouts() {
         // X1: inside try_fastpath_lookup the only blocking acquisition is
         // THREADS[current_idx]; every other lock is try-only.
-        let sys_src = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../src/arch/x86_64/syscall.rs"
-        ))
-        .expect("read syscall.rs");
+        let sys_src = crate::source_pins::read_anchor("kernel/src/arch/x86_64/syscall.rs");
         let body = fn_body(&sys_src, "fn try_fastpath_lookup");
         assert!(!body.contains("CAP_SPACE.lock()"), "blocking CAP_SPACE in fastpath");
         assert!(
@@ -932,11 +928,7 @@ mod tests {
         );
 
         // X5: update_vspace_affinity touches CREATED_VSPACES by try only.
-        let vmm_src = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../src/mm/vmm.rs"
-        ))
-        .expect("read vmm.rs");
+        let vmm_src = crate::source_pins::read_anchor("kernel/src/mm/vmm.rs");
         let affinity = fn_body(&vmm_src, "fn update_vspace_affinity");
         assert!(
             affinity.contains("CREATED_VSPACES.try_lock()"),
@@ -949,11 +941,7 @@ mod tests {
 
         // C1 (§4.3): timer_tick's in-hold window never names CAP_SPACE —
         // the IPC-timeout purge runs after the queue guard drops.
-        let sched_src = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../src/sched/scheduler.rs"
-        ))
-        .expect("read scheduler.rs");
+        let sched_src = crate::source_pins::read_anchor("kernel/src/sched/scheduler.rs");
         let tick = fn_body(&sched_src, "fn timer_tick(");
         let hold_start = tick
             .find("CORE_QUEUES[cpu].try_lock()")

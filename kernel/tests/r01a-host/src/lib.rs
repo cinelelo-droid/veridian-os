@@ -6004,14 +6004,24 @@ mod r02bi3ar2_model {
                 let a1_ref = &a1;
                 let tlb_ref = &tlb;
                 s.spawn(move || {
-                    let out = ctl_ref
-                        .help_commit_chain(
-                            epoch,
-                            || { a1_ref.fetch_add(1, Ordering::Relaxed); },
-                            || { tlb_ref.fetch_add(1, Ordering::Relaxed); },
-                        )
-                        .expect("commit failed");
-                    assert_eq!(out, OnlineCommitOutcome::Committed { epoch });
+                    // Production callers (smp.rs:1719/2239) treat a rejection
+                    // as "a concurrent helper is completing the chain" and
+                    // spin-wait for the committed word — the effects are
+                    // idempotent. A CAS loser that observes the already-
+                    // advanced state gets WrongState; that is the legitimate
+                    // concurrent-loser outcome, not a failure. Any other
+                    // rejection remains fatal here.
+                    match ctl_ref.help_commit_chain(
+                        epoch,
+                        || { a1_ref.fetch_add(1, Ordering::Relaxed); },
+                        || { tlb_ref.fetch_add(1, Ordering::Relaxed); },
+                    ) {
+                        Ok(out) => {
+                            assert_eq!(out, OnlineCommitOutcome::Committed { epoch });
+                        }
+                        Err(AdvanceRejected::WrongState { .. }) => {}
+                        Err(other) => panic!("commit rejected unexpectedly: {other:?}"),
+                    }
                 });
             }
         });
@@ -6478,6 +6488,13 @@ pub mod r21_2;
 /// ordering (stage in reschedule, publish only at the post-save hook,
 /// cancel on every revert) is pinned at the source level.
 pub mod r21_4;
+
+/// Phase 21.4c: repo-root resolution for source-pinning tests. Anchors
+/// resolve via `R01A_HOST_REPO_ROOT` (runtime override, then build-time
+/// stamp) falling back to the in-tree manifest-relative root; missing
+/// anchors report a wrong-invocation-root environment error rather than
+/// a pin violation.
+pub mod source_pins;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

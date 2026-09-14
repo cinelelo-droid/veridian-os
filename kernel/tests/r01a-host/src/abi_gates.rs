@@ -14,12 +14,13 @@
 //! `SYS_WAIT` is NOT POSIX here: it is the seL4-style notification wait
 //! (endpoint semantics), unrelated to waitpid.
 
-use std::fs;
+use crate::source_pins::read_anchor;
 
-const SHARED_ABI: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../shared/src/syscall_abi.rs");
-const KERNEL_ABI: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/syscall/abi.rs");
-const KERNEL_DISPATCH: &str =
-    concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/syscall/mod.rs");
+// Repo-root-relative anchors — resolved by `crate::source_pins` so a
+// copied harness can repoint them via R01A_HOST_REPO_ROOT.
+const SHARED_ABI: &str = "shared/src/syscall_abi.rs";
+const KERNEL_ABI: &str = "kernel/src/syscall/abi.rs";
+const KERNEL_DISPATCH: &str = "kernel/src/syscall/mod.rs";
 
 /// POSIX process/fd-model verbs that must never be kernel syscalls
 /// (environment-authoritative model; ARCH-DECISION-2 §4).
@@ -34,8 +35,7 @@ const BANNED_POSIX_NAMES: &[&str] = &[
 ];
 
 fn sys_names(path: &str) -> Vec<String> {
-    let src = fs::read_to_string(path)
-        .unwrap_or_else(|e| panic!("cannot read ABI source {path}: {e}"));
+    let src = read_anchor(path);
     let mut names = Vec::new();
     for line in src.lines() {
         let line = line.trim();
@@ -84,8 +84,7 @@ fn syscall_abi_contract_and_dispatch_do_not_drift() {
 
 #[test]
 fn kernel_syscall_numbering_is_dense_and_stable() {
-    let src = fs::read_to_string(KERNEL_ABI)
-        .unwrap_or_else(|e| panic!("cannot read kernel ABI source: {e}"));
+    let src = read_anchor(KERNEL_ABI);
     let mut numbers = Vec::new();
     for line in src.lines() {
         let line = line.trim();
@@ -126,8 +125,7 @@ fn kernel_syscall_numbering_is_dense_and_stable() {
 #[test]
 fn typed_error_values_are_equal_and_unique_in_both_twins() {
     fn sys_err_values(path: &str) -> std::collections::BTreeMap<String, u64> {
-        let src = fs::read_to_string(path)
-            .unwrap_or_else(|e| panic!("cannot read ABI source {path}: {e}"));
+        let src = read_anchor(path);
         let mut map = std::collections::BTreeMap::new();
         for line in src.lines() {
             let line = line.trim();
@@ -193,8 +191,7 @@ fn typed_error_values_are_equal_and_unique_in_both_twins() {
 /// mapping from either twin's doc fails the twin loop.
 #[test]
 fn sys_dma_map_argument_order_is_pinned() {
-    let dispatch = fs::read_to_string(KERNEL_DISPATCH)
-        .unwrap_or_else(|e| panic!("cannot read dispatcher: {e}"));
+    let dispatch = read_anchor(KERNEL_DISPATCH);
     let flat: String = dispatch.chars().filter(|c| !c.is_whitespace()).collect();
 
     // MAP arm: frame_cptr is read from RDX, iova from RSI — the ratified
@@ -215,8 +212,7 @@ fn sys_dma_map_argument_order_is_pinned() {
 
     // Both ABI twins document the same register mapping.
     for path in [KERNEL_ABI, SHARED_ABI] {
-        let src = fs::read_to_string(path)
-            .unwrap_or_else(|e| panic!("cannot read ABI source {path}: {e}"));
+        let src = read_anchor(path);
         let flat: String = src.chars().filter(|c| !c.is_whitespace()).collect();
         assert!(
             flat.contains("map(domain,iova,frame_cptr,len,perms)"),
