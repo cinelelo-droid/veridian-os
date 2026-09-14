@@ -204,7 +204,7 @@ PHASE2_BROKER, B1_TEST_DEVICE_TREE, vcpu.latch, R02BI1_FROZEN_TOPOLOGY
 (CDT is a sink only w.r.t. CNODE_POOL/SERIAL — E60/E56)
 ```
 
-### 3.2 Complete verified edge table
+### 3.2 Verified edge table — complete within the audited host+TCG surface; production-path completeness remains KVM-gated under I.3B
 
 `mode`: B = blocking `lock()`, T = `try_lock`, C = transitive via callee
 locking inside the hold. `ctx`: production context classes from §2.
@@ -509,8 +509,16 @@ or released by `*THREADS[i].lock() = None`) → `Ready` (enqueued on
 `CORE_QUEUES[assigned_cpu]`) → `Running` (`q.current` + `active_on_cpu`)
 → `BlockedOnSend/Receive/Notification/Exception` | `Suspended` |
 `Faulted` → `Ready` (unblock under CORE_QUEUES→THREADS) → terminal:
-`Inactive` + slot `None` via `delete_thread`. Migration adds
-`is_migrating` + `MigrationRequested → InTransit →
+`Inactive` + slot `None` via `delete_thread`. Additional audited
+transitions: `Suspended → Ready` (`resume_thread`, scheduler.rs:2678 —
+re-enqueues on `assigned_cpu` under CORE_QUEUES→THREADS);
+`Suspended` is entered from `Ready`/`BlockedOn*`/`Faulted`/`Running`
+(`suspend_thread`, scheduler.rs:2617-2644). Fault-reply exits
+(`fault_reply_thread`, gated on `Faulted|BlockedOnException` at
+scheduler.rs:2998): action 0 parks `Faulted|BlockedOnException →
+Inactive` (scheduler.rs:3011); actions 1–3 restart `Faulted|
+BlockedOnException → Ready` (scheduler.rs:3017/3048/3097). Migration
+adds `is_migrating` + `MigrationRequested → InTransit →
 QueuedAtDestination` (R0.1C.2 states). `dying` + `switch_out_pending`
 mark the reap path; `vcpu_run_active` (`ActiveVcpuGuard` atomic cell)
 pins the slot during vCPU runs.
