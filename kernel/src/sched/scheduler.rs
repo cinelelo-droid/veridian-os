@@ -145,6 +145,14 @@ pub struct CoreQueue {
     pub last_programmed_delay: u64,
     /// The thread index that currently owns the FPU state on this core.
     pub fpu_owner: Option<usize>,
+    /// F-21-2-1 (21.4a): a running thread's migration decision stages its
+    /// mailbox message here instead of publishing immediately. The
+    /// outgoing register save is deferred to `switch_to` (AUD-055), so the
+    /// message may only be handed to the destination after that save is
+    /// durable — the post-save hook `clear_last_switched_out` performs the
+    /// mailbox enqueue + IPI, which is the release edge. Rollback paths
+    /// cancel the staged message under this same queue lock.
+    pub staged_migration: Option<placement::MigrationMessage>,
 }
 
 impl CoreQueue {
@@ -158,6 +166,7 @@ impl CoreQueue {
             timer_queue: BinaryHeap::new(),
             last_programmed_delay: 0,
             fpu_owner: None,
+            staged_migration: None,
         }
     }
 }
@@ -1062,6 +1071,16 @@ fn begin_remote_migration(
     if source_cpu == target_cpu {
         return Err("migration target equals source");
     }
+    // R0.10: idle threads are per-CPU, not migratable. Every remote
+    // admission funnels through here (steal, affinity, direct, staged
+    // self-migration), so one guard covers all paths. A stolen idle whose
+    // assigned_cpu moved off its home CPU could be re-picked by the home
+    // CPU's unconditional idle fallback — do_switch_inner exempts idx<4
+    // from the migrated check — letting two CPUs restore one saved
+    // switch_ctx onto a single kernel stack (double execution).
+    if thread_idx < CORE_QUEUE_COUNT {
+        return Err("idle threads are per-CPU and cannot migrate");
+    }
     let mut thread = THREADS[thread_idx].lock();
     let entry = thread.as_mut().ok_or("thread not found")?;
     if entry.tcb.assigned_cpu as usize != source_cpu
@@ -1150,6 +1169,17 @@ fn rollback_timed_out_migration(
     let destination_cpu = entry.tcb.migration_destination.take();
     let _ = destination_cpu;
     drop(thread);
+    // F-21-2-1 (21.4a): if the message is still staged on the source — the
+    // decision reverted before the save-completion publication edge —
+    // cancel it so it can never be delivered after rollback. An
+    // already-published entry stays handled by destination-side staleness
+    // (sequence/is_migrating validation), unchanged.
+    if matches!(
+        source_queue.staged_migration,
+        Some(m) if m.tcb_id == thread_idx && m.sequence == sequence
+    ) {
+        source_queue.staged_migration = None;
+    }
     push_ready_back_inner(&mut source_queue, priority, thread_idx);
     #[cfg(feature = "r01c2-smp-migration")]
     if r01c2_is_rx(thread_idx) && R01C2_TIMEOUT_HELD_MESSAGE.load(Ordering::Acquire) == sequence {
@@ -1860,12 +1890,15 @@ fn reschedule_current_inner(q: &mut CoreQueue, cpu: usize) -> Option<PendingSwit
                         return do_switch_inner(q, cpu, cur_idx, next_idx);
                     }
                 };
-                if !enqueue_remote_ready(message) {
-                    // A bounded mailbox must not turn a runnable thread into a
-                    // lost thread. Restore the only source placement instead.
-                    rollback_remote_migration(cur_idx, cpu);
-                    push_ready_back_inner(q, pri, cur_idx);
-                }
+                // F-21-2-1 (21.4a): do NOT publish here. The outgoing
+                // thread's register save is deferred to switch_to in
+                // execute_switch (AUD-055); publishing now would let the
+                // destination restore a context that was never written.
+                // Stage the message on this queue — the post-save hook
+                // (clear_last_switched_out) performs the mailbox enqueue +
+                // IPI, which is the release edge. The destination needs no
+                // additional gate.
+                q.staged_migration = Some(message);
             }
         }
 
@@ -1873,7 +1906,18 @@ fn reschedule_current_inner(q: &mut CoreQueue, cpu: usize) -> Option<PendingSwit
         drain_push_mailbox(q, cpu);
 
         let next_idx = pick_next_inner(q);
-        return do_switch_inner(q, cpu, cur_idx, next_idx);
+        let pending = do_switch_inner(q, cpu, cur_idx, next_idx);
+        if pending.is_none() && q.staged_migration.is_some() {
+            // Defensive: a staged migration implies a real switch (the
+            // migrating thread is is_migrating and can never be re-picked
+            // as old==new). If no switch was produced regardless, cancel
+            // the staged publication and restore the migration bookkeeping
+            // — the thread stays Running on this CPU with its source
+            // placement intact.
+            q.staged_migration = None;
+            rollback_remote_migration(cur_idx, cpu);
+        }
+        return pending;
     }
     None
 }
@@ -2687,8 +2731,14 @@ pub fn set_affinity(thread_idx: usize, affinity_mask: u64) -> Result<(), &'stati
             {
                 let thread = THREADS[thread_idx].lock();
                 let entry = thread.as_ref().ok_or("thread not found")?;
+                // F-21-2-1 (21.4a): a staged in-flight migration must be
+                // rejected before remove/begin — the thread is not queued
+                // anywhere, and the begin-failure restore below would
+                // otherwise re-enqueue it while its staged message still
+                // publishes to the destination (double placement).
                 if entry.tcb.assigned_cpu as usize != current_cpu
                     || entry.tcb.state != ThreadState::Ready
+                    || entry.tcb.is_migrating
                 {
                     return Err("thread state changed during affinity migration");
                 }
@@ -3521,6 +3571,13 @@ fn reap_exited_thread(thread_idx: usize) {
 pub extern "C" fn clear_last_switched_out() {
     let cpu = crate::mm::tlb::current_cpu_index();
     let current_idx = current_thread_idx();
+    // F-21-2-1 (21.4a): a staged migration message may be published only
+    // after the outgoing register save is durable. This function is that
+    // post-save point on every entry path — the execute_switch tail for
+    // resumed threads, the entry trampolines for fresh ones, and the
+    // syscall fastpath. `save_completed` records the TCB slot whose
+    // deferred save this call just witnessed completing on this cpu.
+    let mut save_completed: Option<usize> = None;
     unsafe {
         if let Some(idx) = LAST_SWITCHED_OUT[cpu] {
             if Some(idx) == current_idx {
@@ -3537,8 +3594,41 @@ pub extern "C" fn clear_last_switched_out() {
                     // another cpu, which owns its flag now.
                     if entry.tcb.switch_out_pending == Some(cpu as u8) {
                         entry.tcb.switch_out_pending = None;
+                        save_completed = Some(idx);
                     }
                 }
+            }
+        }
+    }
+
+    // F-21-2-1 (21.4a): publication IS the release edge. The staged
+    // migration message is handed to the destination only here — after
+    // the save this cpu owed the outgoing thread has completed — so the
+    // destination never needs a save-completion gate. The staged slot is
+    // taken under CORE_QUEUES[cpu] alone (no other scheduler lock held
+    // at this point): bare acquisition, no new lock-order edge.
+    if let (Some(idx), true) = (save_completed, cpu < CORE_QUEUE_COUNT) {
+        // Queue acquisitions here must be IRQ-atomic: this hook also runs
+        // in the syscall fastpath where IF may be 1 — an inbound
+        // preemption IPI spins on CORE_QUEUES[cpu] inside yield_now while
+        // its preempted holder can never release it.
+        let staged = crate::arch::x86_64::interrupts::without_interrupts(|| {
+            let mut q = CORE_QUEUES[cpu].lock();
+            match q.staged_migration {
+                Some(m) if m.tcb_id == idx => q.staged_migration.take(),
+                _ => None,
+            }
+        });
+        if let Some(message) = staged {
+            if !enqueue_remote_ready(message) {
+                // Bounded-mailbox failure at publish time: restore the sole
+                // source placement rather than losing a runnable thread.
+                rollback_remote_migration(message.tcb_id, message.source_cpu);
+                let priority = priority_for_thread(message.tcb_id);
+                crate::arch::x86_64::interrupts::without_interrupts(|| {
+                    let mut q = CORE_QUEUES[cpu].lock();
+                    push_ready_back_inner(&mut q, priority, message.tcb_id);
+                });
             }
         }
     }

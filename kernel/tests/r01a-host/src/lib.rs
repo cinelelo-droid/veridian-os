@@ -6472,6 +6472,13 @@ pub mod r20_nf_c1_1;
 /// try-fallback gates).
 pub mod r21_2;
 
+/// Phase 21.4a / R-21-4a: F-21-2-1 corrective — publish-after-save for
+/// running-thread migration. The staged-slot discipline is modelled with
+/// production `placement::MigrationMessage` values, and the production
+/// ordering (stage in reschedule, publish only at the post-save hook,
+/// cancel on every revert) is pinned at the source level.
+pub mod r21_4;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

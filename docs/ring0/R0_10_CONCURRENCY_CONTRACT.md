@@ -385,30 +385,62 @@ IF=0 already) + `THREADS[i].try_lock` steal scan (F-20-1 revalidates
 candidate under the guard). Timeout: `MIGRATION_EPOCH` +
 `rollback_expired_migrations` after queue release.
 
-**F-21-2-1 (defect found by the 21.2 TCG evidence run — carried to
-21.3):** remote-ready publication precedes the deferred context save.
-`reschedule_current_inner` publishes `PUSH_MAILBOXES[dst]` + the
-preemption IPI via `enqueue_remote_ready` (scheduler.rs:1863) while the
-outgoing thread's register save is still pending — the save is deferred
-to `switch_to` in `execute_switch` (AUD-055), and `switch_out_pending`
-is only *set* at scheduler.rs:1994 (after publish) and cleared one
-source switch later by `clear_last_switched_out` (3521, clear at 3539).
-Destination
-acceptance (`drain_push_mailbox` delivery check, 1403/1425-1450) clears
-`is_migrating` and enqueues; `pick_next_inner`'s runnable test
-(Ready && !is_migrating, 1750-1758) has no save-completion gate — so a
-destination CPU can `switch_to` the migrated thread while
-`switch_ctx.rsp` still references the pre-save stack: `ret` consumes
-whatever later execution wrote there. Reproduced twice under TCG
-`-smp 4` by the r01c2 composed fixture (first-ever full execution —
-init requires `r01c2-runtime`, which no prior run enabled):
-run 1 supervisor #PF executing `RIP=0x600000002` (a live
-`message_id`); run 2 supervisor #PF executing inside `.data` in the
-`THREADS` region during the timeout-rollback phase. Race-dependent
-crash sites. Fix direction (21.3+): gate destination acceptance on
-save completion — set `switch_out_pending` before publish and have the
-drain defer delivery while it is set, or drive the publish from the
-post-save path.
+**F-21-2-1 (defect found by the 21.2 TCG evidence run — RESOLVED in
+21.4a, publish-after-save):** remote-ready publication preceded the
+deferred context save. `reschedule_current_inner` published
+`PUSH_MAILBOXES[dst]` + the preemption IPI while the outgoing thread's
+register save was still pending — the save is deferred to `switch_to`
+in `execute_switch` (AUD-055), so a destination CPU could `switch_to`
+the migrated thread while `switch_ctx.rsp` still referenced the
+pre-save stack: `ret` consumed whatever later execution wrote there.
+Reproduced twice under TCG `-smp 4` by the r01c2 composed fixture
+(first-ever full execution — init requires `r01c2-runtime`, which no
+prior run enabled): race-dependent supervisor #PF (run 1
+`RIP=0x600000002`, a live `message_id`; run 2 executing inside `.data`
+in the `THREADS` region).
+
+**Resolution (21.4a).** The decision *stages* the message:
+`reschedule_current_inner` writes `CoreQueue.staged_migration` under
+the source-queue lock instead of calling `enqueue_remote_ready`. The
+publish (mailbox enqueue + IPI) runs in `clear_last_switched_out`,
+strictly after the deferred `switch_to` save is durable — that hook is
+the post-save point on every path (execute_switch tail for resumed
+threads, entry trampolines for fresh threads, syscall fastpath), and it
+fires only when the pending-save flag of the staged owner was actually
+cleared (`switch_out_pending == Some(cpu)` → `save_completed`). The
+publication itself is the release edge; the destination needs no
+save-completion gate, and `pick_next_inner` is unchanged. Every revert
+cancels the staged slot: `rollback_timed_out_migration` takes it under
+the source-queue lock (sequence + tcb scoped), and the defensive
+do_switch-None path in `reschedule_current_inner` cancels before
+`rollback_remote_migration`. The mailbox failure at publish time rolls
+back + restores source placement exactly as before. `set_affinity`
+additionally rejects `is_migrating` threads before mutation so a staged
+in-flight migration cannot be double-placed by the begin-failure
+restore. No new lock-order edge: the staged slot lives inside the
+existing `CORE_QUEUES` guard, and the publish path acquires it bare
+(post-switch, no other scheduler lock held). Verified by r01c2 `-smp 4`
+(both previously-missing markers present, no #PF) plus host model +
+source-pin tests (`r21_4` module).
+
+**F-21-4-1 (related defect found while verifying the 21.4a fixture —
+RESOLVED in 21.4a):** idle threads (idx < `CORE_QUEUE_COUNT`) were
+migratable. Every TCB defaults `affinity_mask = u64::MAX` (tcb.rs:455),
+so the `PULL_TASK` steal scan could admit a queued idle thread —
+`begin_remote_migration` had no idle check — and the destination would
+accept + queue it. The home CPU's unconditional `idle_idx` fallback in
+`pick_next_inner` could then re-pick the same slot, and
+`do_switch_inner`'s `migrated` guard exempts `new_idx < 4` — two CPUs
+could `switch_to` one saved `switch_ctx` and run on a single kernel
+stack (double execution → race-dependent supervisor #PF). Surfaced in
+the instrumented r01c2 log as a staged `tcb_id=0` message (the staged
+slot correctly carried the anomalous decision; the anomaly was that the
+decision was reachable at all). Resolution: `begin_remote_migration`
+rejects `thread_idx < CORE_QUEUE_COUNT` — the single admission funnel
+for steal, affinity, direct, and staged self-migration — so an idle can
+never enter remote migration, and the `:1841` `assigned_cpu` reset plus
+the begin-failure restore still heal any already-displaced idle back to
+its home queue. Host regression: `r21_4::idle_threads_never_enter_remote_migration`.
 
 ### 4.3 Timer events
 
