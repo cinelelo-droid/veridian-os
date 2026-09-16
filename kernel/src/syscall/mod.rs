@@ -328,7 +328,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
         }
         SYS_RECV => {
-            // RDI = endpoint CPtr, RSI = optional out buffer, RDX = receive window
+            // RDI = endpoint CPtr, R14 = optional out buffer, RDX = receive window
             let endpoint_cap =
                 match lookup_typed_cptr(frame.rdi, CapType::Endpoint, CapRights::READ) {
                     Ok(cap) => cap,

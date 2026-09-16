@@ -81,3 +81,4 @@ deferrals.
 | Step | State | Summary | Sidecar | Verification |
 |---|---|---|---|---|
 | 22.0 | done | this plan + roadmap sync | — | architect |
+| 22.1 | done | `R0_E1_RING3_ABI_CONTRACT.md` normative (syscalls 0–69, error taxonomy, rights/types, boot env, fault+notification models, lifecycle, versioning, stability); `ABI_POLICY.md` refreshed; twin drift fixed (`SYS_RECV` R14, 4 MiB bootstrap untyped, `CAP_TYPE_DMA_DOMAIN=17` added matching kernel discriminant); dispatcher comment fix. Findings F-22-1..4 filed for 22.2/22.4. | r22-1-ring3-abi-contract | abi_gates replica green (parity 80, dense 0–69, 10 errs, DMA pin, INV-POSIX); `cargo check -p veridian-shared` clean |

@@ -22,6 +22,8 @@
 //! | R8       | arg5                |
 //! | R9       | arg6 (extended ABI) |
 //! | R12      | arg7 (extended ABI) |
+//! | R14      | IPC `RecvOutput` out-ptr (RECV/CALL/REPLY_RECV) |
+//! | R15      | IPC deadline in µs (SEND/RECV/CALL/REPLY_RECV; 0 = forever) |
 //! | RAX (out)| return value        |
 //!
 //! ## Error Convention
@@ -36,7 +38,7 @@
 //! |---|---|---|---|---|---|---|---|---|
 //! | `SYS_YIELD` | — | — | — | — | — | — | — | 0 |
 //! | `SYS_SEND` | ep_cptr | word0 | label | extra_count | extra_ptr | num_caps | caps_ptr | 0 / MAX |
-//! | `SYS_RECV` | ep_cptr | out_buf_ptr | — | — | — | — | — | word0 / MAX |
+//! | `SYS_RECV` | ep_cptr | — | recv_window | — | — | — | — | word0 / MAX |
 //! | `SYS_RETYPE` | ut_cptr | dest_cptr | obj_type | size_bits | count | — | — | 0 / MAX |
 //! | `SYS_PRINT` | str_ptr | str_len | — | — | — | — | — | 0 / MAX |
 //! | `SYS_THREAD_ID` | — | — | — | — | — | — | — | tid / MAX |
@@ -363,6 +365,10 @@ pub const CAP_TYPE_VIRTIO_DEVICE: u64 = 13;
 pub const CAP_TYPE_VM: u64 = 14;
 pub const CAP_TYPE_VCPU: u64 = 15;
 pub const CAP_TYPE_GUEST_MEMORY: u64 = 16;
+/// R0.6 (Phase 18): `DmaDomain` — kernel `CapType::DmaDomain`. Same legal
+/// rights set as the Vm family (`READ|WRITE|GRANT|REVOKE`); created by
+/// `SYS_DMA_DOMAIN_CREATE`, never retypeable from Untyped.
+pub const CAP_TYPE_DMA_DOMAIN: u64 = 17;
 
 // ── Capability Rights Bits ─────────────────────────────────────────
 
@@ -407,7 +413,7 @@ pub const REGISTRY_MAX_NAME_WORDS: usize = 4;
 /// Slot 0: self-capability (CNode pointing to root CNode itself).
 pub const CSPACE_SELF_SLOT: u64 = 0;
 
-/// Slot 1: bootstrap untyped memory (64 KiB).
+/// Slot 1: bootstrap untyped memory (4 MiB — kernel `BOOTSTRAP_UNTYPED_ORDER` = 10).
 pub const CSPACE_BOOTSTRAP_UNTYPED_SLOT: u64 = 1;
 pub const CSPACE_IOPORT_SLOT: u64 = 2;
 pub const CSPACE_INTERRUPT_SLOT: u64 = 3;
