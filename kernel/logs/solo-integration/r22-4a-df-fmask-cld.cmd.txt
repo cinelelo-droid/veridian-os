@@ -1,0 +1,62 @@
+# Phase 22.4a — F-22-11 (CRITICAL, gating): RFLAGS smuggling fix
+#
+# Defect (audit): IA32_FMASK = 0x200 masked IF only. On real hardware a
+# Ring-3 `std` leaves DF=1 across `syscall`; kernel `rep movsb` in
+# copy_from_user/copy_to_user then runs backwards, writing below the
+# kernel destination buffer — a kernel-corruption primitive reachable
+# via SYS_SEND/SYS_CALL extra-words, SYS_PRINT, SYS_POLICY_INJECT.
+# TF=1 gives a #DB-per-instruction livelock. The IDT door compounds it:
+# hardware interrupt delivery clears TF/NT/RF but NOT DF, so user DF=1
+# + IRQ/#PF hands DF=1 to the Rust handler.
+#
+# Fix:
+#   kernel/src/arch/x86_64/syscall.rs
+#     - IA32_FMASK 0x200 -> 0x47700 = IF|TF|DF|IOPL|NT|AC
+#       (the audit's 0x6400 is arithmetically wrong: sets bit 14 = NT
+#       but drops IF and IOPL; NOT used — named-bits value instead)
+#     - `cld` as the first instruction of `syscall_entry` (before
+#       swapgs/pushes): DF hygiene does not depend on the MSR alone.
+#   kernel/src/arch/x86_64/idt.rs
+#     - `cld` in isr_common_stub immediately after the conditional-
+#       swapgs `1:` label, before the register pushes (the IDT door).
+#
+# Mutation evidence:
+#   (a) source pins: kernel/tests/r01a-host/src/r22_4.rs —
+#       fmask_covers_df_tf_nt (literal 0x47700 + bit-level check),
+#       syscall_entry_starts_with_cld (first instruction in naked asm),
+#       isr_common_stub_clears_df_after_swapgs_branch (cld after "1:",
+#       before any push). Mutation criterion: dropping a required bit
+#       or either cld fails a pin.
+#   (b) TCG fixture: init --features r22-df-gate — Ring-3 `std`,
+#       pushfq readback proves DF=1 in user (R22-DF-USER-DF1), then
+#       SYS_PRINT (copy_from_user -> rep movsb path) emits
+#       R22-DF-GATE-F22-OK intact; `cld` restores DF.
+#
+# TCG fidelity finding (recorded, does not weaken the fix):
+#   The pre-fix mutation is NOT reproducible under QEMU TCG: DF=0 at
+#   dispatch() entry even with IA32_FMASK=0. Cause is a TCG emulation
+#   gap — env->eflags never carries the DF bit (it lives in env->df),
+#   so helper_syscall's `cpu_load_eflags(env, env->eflags & ~fmask, 0)`
+#   recomputes env->df = +1 (forward) unconditionally
+#   (target/i386/tcg/seg_helper.c + misc_helper.c). Real hardware
+#   clears only FMASK bits (SDM Vol.2 SYSCALL), so the primitive stands
+#   on hardware; TCG can only evidence the fix, not the pre-fix
+#   corruption. Host/pin evidence + TCG positive-output evidence are
+#   what this step provides; no hardware claim is made.
+#
+# Commands:
+#   cargo check -p veridian-kernel                     -> clean (warnings only)
+#   cargo build -p veridian-kernel --target x86_64-unknown-none -> ok
+#   cargo check (init, default + r22-df-gate)          -> clean
+#   python replica of r22_4 pins                       -> all green
+#     (cargo test r01a-host is env-blocked: root .cargo build-std ->
+#      E0152 duplicate lang item; pins replicated by exact source-text
+#      equivalence, same convention as 22.1/22.2/22.3)
+#   qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 4 \
+#     -serial stdio -drive format=raw,file=fat:rw:<esp> -bios OVMF.fd
+#     -> [init] R22-DF-USER-DF1 (DF provably set in Ring 3)
+#        [init] R22-DF-GATE-F22-OK (copy_from_user output intact)
+#        init proceeds normally, no panic.
+#   Control runs (FMASK=0x200, no entry cld; and FMASK=0):
+#     output still correct AND DF=0 at dispatch entry -> proves the
+#     TCG unconditional-DF-clear gap documented above.

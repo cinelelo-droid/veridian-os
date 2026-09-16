@@ -6496,6 +6496,12 @@ pub mod r21_4;
 /// a pin violation.
 pub mod source_pins;
 
+/// Phase 22.4a / F-22-11: RFLAGS-smuggling corrective pins — FMASK
+/// covers DF/TF/NT (plus IOPL/AC), `cld` first in `syscall_entry`, and
+/// `cld` after the conditional swapgs in `isr_common_stub` (the IDT
+/// door: delivery clears TF/NT/RF but never DF).
+pub mod r22_4;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

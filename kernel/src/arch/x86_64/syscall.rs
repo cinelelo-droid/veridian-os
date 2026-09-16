@@ -42,8 +42,17 @@ pub fn init_core(cpu_id: usize) {
         let lstar = syscall_entry as *const () as usize as u64;
         asm!("wrmsr", in("ecx") IA32_LSTAR, in("eax") lstar as u32, in("edx") (lstar >> 32) as u64 as u32);
 
-        // FMASK: Clear IF (interrupts disabled) upon syscall
-        let fmask = 0x200; // IF flag
+        // FMASK: RFLAGS bits masked at syscall entry (F-22-11, Phase
+        // 22.4a). IF (bit 9, 0x200) | TF (bit 8, 0x100) | DF (bit 10,
+        // 0x400) | IOPL (bits 12-13, 0x3000) | NT (bit 14, 0x4000) |
+        // AC (bit 18, 0x40000). DF/TF are the smuggling primitives:
+        // DF=1 reverses usercopy `rep movsb` (kernel-stack corruption),
+        // TF=1 livelocks on #DB-per-instruction; NT is masked
+        // defense-in-depth (iretq ignores it in 64-bit mode, but the
+        // flag must never cross the Ring-3 boundary). syscall_entry
+        // also emits `cld` so DF hygiene does not depend on this MSR
+        // alone.
+        let fmask = 0x47700;
         asm!("wrmsr", in("ecx") IA32_FMASK, in("eax") fmask, in("edx") 0);
 
         // GS_BASE & KERNEL_GS_BASE: Point to CPU_LOCAL[cpu_id] for stack switching
@@ -65,6 +74,11 @@ pub fn init() {
 #[unsafe(naked)]
 pub unsafe extern "C" fn syscall_entry() {
     core::arch::naked_asm!(
+        // F-22-11 (22.4a): DF is masked by IA32_FMASK on real hardware,
+        // but belt-and-suspenders `cld` first makes kernel DF hygiene
+        // unconditional — no Rust/compiled `rep movsb`/`stosb` on this
+        // path may ever inherit a Ring-3 DF=1.
+        "cld",
         // Switch to kernel stack
         "swapgs",
         "mov gs:[0], rsp",       // Save user RSP into GS base struct

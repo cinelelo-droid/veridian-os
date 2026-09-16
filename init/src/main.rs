@@ -2366,8 +2366,40 @@ fn sender_loop(endpoint_cptr: u64) -> ! {
     }
 }
 
+/// F-22-11 mutation fixture (Phase 22.4a): set DF in user space, then
+/// issue SYS_PRINT — a `copy_from_user` path implemented with
+/// `rep movsb`. With IA32_FMASK masking DF (plus `cld` at syscall
+/// entry) the kernel copy runs forward and the token prints intact;
+/// pre-fix the copy reads *backwards* below `ptr` and the token
+/// garbles — and kernel-stack memory below the destination buffer is
+/// corrupted. `cld` restores DF for the rest of init.
+#[cfg(feature = "r22-df-gate")]
+fn df_gate_probe() {
+    // Direct flag readback: std; pushfq shows whether DF actually set.
+    let flags_after_std: u64;
+    unsafe {
+        core::arch::asm!(
+            "std",
+            "pushfq",
+            "pop rax",
+            "cld",
+            out("rax") flags_after_std,
+        );
+    }
+    if flags_after_std & 0x400 != 0 {
+        print("[init] R22-DF-USER-DF1\n");
+    } else {
+        print("[init] R22-DF-USER-DF0\n");
+    }
+    unsafe { core::arch::asm!("std", options(nomem, nostack)) };
+    print("[init] R22-DF-GATE-F22-OK\n");
+    unsafe { core::arch::asm!("cld", options(nomem, nostack)) };
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
+    #[cfg(feature = "r22-df-gate")]
+    df_gate_probe();
     let tid = thread_id();
     if tid == u64::MAX {
         print("[init] failed to query thread id\n");

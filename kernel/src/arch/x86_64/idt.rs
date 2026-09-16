@@ -94,6 +94,11 @@ extern "C" fn isr_common_stub() {
         "jz 1f",
         "swapgs",
         "1:",
+        // F-22-11 (22.4a): the IDT door — interrupt/exception delivery
+        // clears TF/NT/RF in hardware but NOT DF. A Ring-3 thread
+        // holding DF=1 across an IRQ/#PF hands DF=1 to the Rust handler,
+        // where any compiled `rep movsb`/`stosb` would run backwards.
+        "cld",
 
         "push rax",
         "push rbx",
