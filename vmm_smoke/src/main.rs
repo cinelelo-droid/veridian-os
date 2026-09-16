@@ -26,9 +26,9 @@ use libveridian::syscalls::{
     vm_set_msr_intercept,
 };
 use libveridian::{
-    GMAP_PERM_EXEC, GMAP_PERM_READ, GMAP_PERM_WRITE, SYS_ERR_VM_DENIED, SYS_ERR_VM_INVALID,
-    SYS_ERR_VM_UNSUPPORTED, VM_BACKEND_SVM, VM_BACKEND_VMX, VCPU_RUN_EXIT_CPUID,
-    VCPU_RUN_EXIT_HALT,
+    CAP_TYPE_FRAME, GMAP_PERM_EXEC, GMAP_PERM_READ, GMAP_PERM_WRITE, SYS_ERR_VM_DENIED,
+    SYS_ERR_VM_INVALID, SYS_ERR_VM_UNSUPPORTED, VM_BACKEND_SVM, VM_BACKEND_VMX,
+    VCPU_RUN_EXIT_CPUID, VCPU_RUN_EXIT_HALT,
 };
 
 /// Minimal root CSpace layout (ADR-0005 + broker grant slot).
@@ -45,9 +45,6 @@ const VM_AUTHORITY_SLOT: u64 = 3;
 const VM_CAP_SLOT: u64 = 4;
 const GMEM_CAP_SLOT: u64 = 5;
 const VCPU_CAP_SLOT: u64 = 6;
-
-/// CapType::Frame (kernel/src/cap/capability.rs).
-const CAP_TYPE_FRAME: u64 = 7;
 
 #[panic_handler]
 fn panic(_: &PanicInfo) -> ! {

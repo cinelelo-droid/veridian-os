@@ -156,8 +156,13 @@ pub fn ipc_call(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutput, win
         core::arch::asm!(
             "syscall",
             inout("rax") SYS_CALL => word0,
-            inout("rdi") endpoint => out.badge,
-            inout("rsi") msg.words[0] => out.sender_tid,
+            // RDI/RSI are NOT defined outputs of SYS_CALL — the reply
+            // delivers word0/label/caps in RAX/RDX/R9/R12 only, so badge
+            // and sender_tid have no reply meaning. Mapping the stale
+            // registers into out.badge/out.sender_tid produced garbage
+            // (slowpath echoed inputs, fastpath zeros). Zero them below.
+            in("rdi") endpoint,
+            in("rsi") msg.words[0],
             inout("rdx") msg.info.label => out.label,
             inout("r10") extra_count => _,
             inout("r8") extra_ptr => _,
@@ -171,6 +176,8 @@ pub fn ipc_call(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutput, win
             options(nostack, preserves_flags)
         );
     }
+    out.badge = 0;
+    out.sender_tid = 0;
     out.words[0] = word0; // Return value of SYS_CALL is word0
     if out.extra_caps_count > 0 {
         out.cap_slots[0] = out_cap_slots_ptr;
@@ -186,11 +193,14 @@ pub fn ipc_receive_zero_copy(endpoint: u64, out: &mut RecvOutput, window: *mut u
             "syscall",
             inout("rax") SYS_RECV => ret,
             inout("rdi") endpoint => _,
-            inout("rsi") out as *mut RecvOutput as u64 => _,
+            inout("rsi") 0u64 => _,
             inout("rdx") window as u64 => _, // RDX holds the receive window!
             inout("r10") 0u64 => _,
             inout("r8") 0u64 => _,
             inout("r9") 0u64 => _,
+            // R14 is the RecvOutput pointer per the kernel dispatcher —
+            // the stale RSI convention never delivered the out struct.
+            inout("r14") out as *mut RecvOutput as u64 => _,
             in("r15") 0u64, // C1: block forever — never arm a deadline from stale user r15
             out("rcx") _,
             out("r11") _,
@@ -500,7 +510,10 @@ pub fn virtio_roundtrip_result(
 #[inline(always)]
 pub fn vm_create(authority_cptr: u64, dest_slot: u64, backend_hint: u64) -> Result<u64, u64> {
     let ret = unsafe { syscall(SYS_VM_CREATE, authority_cptr, 0, dest_slot, backend_hint, 0) };
-    if ret >= SYS_ERR_VM_UNSUPPORTED {
+    // The VM error band runs SYS_ERR_VM_INVALID (u64::MAX-5) upward —
+    // SYS_ERR_VM_DENIED/INVALID are numerically BELOW UNSUPPORTED, so a
+    // `>= SYS_ERR_VM_UNSUPPORTED` check would leak them into Ok().
+    if ret >= SYS_ERR_VM_INVALID {
         Err(ret)
     } else {
         Ok(ret)
@@ -512,7 +525,9 @@ pub fn vm_create(authority_cptr: u64, dest_slot: u64, backend_hint: u64) -> Resu
 #[inline(always)]
 pub fn vcpu_create(vm_cptr: u64, dest_slot: u64) -> Result<u64, u64> {
     let ret = unsafe { syscall(SYS_VCPU_CREATE, vm_cptr, 0, dest_slot, 0, 0) };
-    if ret == u64::MAX {
+    // Same band fix as vm_create: typed SYS_ERR_VM_* failures must not
+    // be mistaken for a vcpu index.
+    if ret >= SYS_ERR_VM_INVALID {
         Err(ret)
     } else {
         Ok(ret)

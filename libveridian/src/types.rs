@@ -28,23 +28,32 @@ pub use veridian_shared::slot_layout::{
 };
 pub const LLM_WORKER_COUNT: usize = 3;
 
-/// Core object types.
+/// Core object types — discriminants mirror kernel `CapType`
+/// (kernel/src/cap/capability.rs) / `CAP_TYPE_*` in
+/// `shared/src/syscall_abi.rs`. Phase 22.2 realignment: the previous
+/// enum had CNode/Tcb swapped and phantom Pml4/Pdpt/Pd/Pt variants that
+/// collided with the real IoPort/Interrupt/Policy discriminants.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
 pub enum CapType {
     Null = 0,
     Untyped = 1,
-    CNode = 2,
-    Tcb = 3,
+    Tcb = 2,
+    CNode = 3,
     Endpoint = 4,
     Notification = 5,
-    Frame = 6,
-    Pml4 = 7,
-    Pdpt = 8,
-    Pd = 9,
-    Pt = 10,
+    VSpace = 6,
+    Frame = 7,
+    IoPort = 8,
+    Interrupt = 9,
+    Policy = 10,
     IoMem = 11,
     SharedFrame = 12,
+    VirtioDevice = 13,
+    Vm = 14,
+    Vcpu = 15,
+    GuestMemory = 16,
+    DmaDomain = 17,
 }
 
 /// Userland representation of a Capability.

@@ -1,0 +1,129 @@
+PHASE 22.2 — wrapper-fidelity audit: libveridian/src/syscalls.rs +
+vmm_smoke vs R0_E1 contract + dispatcher (PLAN-PHASE22 R-22-2)
+=========================================================================
+
+BASE
+====
+hoplite/parion-f1e092d0 @ 9574476 (post-22.1 tip — normative contract
++ ABI_POLICY refresh committed).
+
+TASK (per PLAN-PHASE22 step table, 22.2)
+========================================
+Every wrapper's number/registers/error handling vs contract +
+kernel/src/syscall/mod.rs. Mismatches = findings; trivial fixed;
+nontrivial filed for the corrective cycle. vmm_smoke conventions noted.
+
+METHOD
+======
+- Line-by-line register audit of all 36 wrappers + syscall()/syscall7
+  primitives against the contract's per-syscall register maps.
+- Raw-asm sweep of every other userland crate for "syscall" sites:
+  init (2 files), roottask, roottask_exit, ipc_copyout, ipc_timeout,
+  provider_svc, vfs_server — all verified r14-out-ptr/r15-deadline
+  consistent.
+- Caller sweep for consumers of changed output semantics.
+- cargo check on every touched/consumer crate.
+
+RESULT — WRAPPER-BY-WRAPPER VERDICT
+===================================
+CONFORMANT (number + regs + errors match contract):
+  yield_now(0) ipc_send(1)* ipc_receive(2) retype(3) print(4)
+  thread_id(5) thread_arg0(6) tcb_configure(17) tcb_start(18)
+  tcb_create(19) cnode_revoke(23) signal(24) wait(25)
+  vspace_map_frame(30) ipc_reply_recv(34) set_affinity(38)
+  request_heap/vspace_map_anon(39) virtio_setup_queue(40)
+  virtio_notify(41) virtio_read_isr(42) virtio_get_status(43)
+  virtio_set_status(44) virtio_dma_map(45) virtio_dma_unmap(46)
+  virtio_bind(47) virtio_roundtrip_result(48) process_exit(49)
+  vcpu_run(52) vcpu_pause(53) gmem_map(54) gmem_unmap(55)
+  vm_inject_interrupt(56) vm_set_msr_intercept(57)
+  vm_set_io_intercept(58) vm_derive_gmem(59)
+  *ipc_send: extra_count = length-1 not clamped to <=7 — kernel fails
+   closed (u64::MAX); caller-side contract, noted not fixed.
+
+FIXED THIS STEP (trivial, no ABI change)
+========================================
+- F-22-3  libveridian::types::CapType realigned to kernel discriminants
+          (was: CNode/Tcb swapped at 2/3, phantom Pml4/Pdpt/Pd/Pt at
+          7-10 colliding with real VSpace/IoPort/Interrupt/Policy,
+          Frame=6 wrong vs kernel 7; missing 13-17). Metadata-only today
+          (kernel resolve_send_caps reads cptrs, not this struct) but
+          stamped into IPC-transfer Capability values — now correct.
+- F-22-5  ipc_receive_zero_copy put RecvOutput ptr in RSI — the RECV
+          arm reads frame.r14; RSI is dead input, so the out struct was
+          NEVER written. Moved to R14 (window stays RDX). Zero callers
+          today; dormant bug fixed before it had any.
+- F-22-6  ipc_call mapped post-syscall RDI/RSI into out.badge /
+          out.sender_tid. Neither register is a defined SYS_CALL output
+          (slowpath echoed the inputs: badge=ep cptr, tid=sent word0;
+          fastpath zeroes them). Now passed `in` only; fields zeroed —
+          replies carry word0/label/caps only (ADR-0010).
+- F-22-7  vm_create checked `ret >= SYS_ERR_VM_UNSUPPORTED` (MAX-3):
+          VM_DENIED (MAX-4) and VM_INVALID (MAX-5) are numerically LOWER
+          and leaked into Ok() as ~2^64 payloads. vcpu_create's
+          `ret == u64::MAX` had the same hole. Both now check
+          `>= SYS_ERR_VM_INVALID` (bottom of the VM band).
+- vmm_smoke: local CAP_TYPE_FRAME (correct value 7, drift-prone dup)
+          replaced by the shared/libveridian re-export.
+
+FILED FOR 22.3/22.4 (nontrivial — no silent change)
+===================================================
+- F-22-1  SYS_REPLY_RECV cannot carry reply extra-words (R8 = recv
+          window collides with SEND's R8=extra_ptr; dispatcher rejects
+          R10>0). Contract documents R10=0; ipc_reply_recv already
+          fails closed on length>1. A real reply-extra-words channel is
+          an ABI amendment — architect decision, not a fix.
+- F-22-2  IPC "receive window" (RECV RDX / REPLY_RECV R8 / CALL R13
+          echo) is validated + stored on the TCB but never consumed by
+          delivery — contract marks it provisional/reserved semantics.
+          Consume-or-remove is a corrective-cycle decision.
+- F-22-4  vmm_smoke `SELF_CNODE << 6 | slot` idiom: root radix is 12,
+          not 6 — the shift is vestigial and degenerates to the flat
+          slot because SELF_CNODE==0. Correct today; would silently
+          corrupt if ever applied to a nested-cnode cptr. Noted, not
+          rewritten (cosmetic; smoke-scope).
+- F-22-8  NEW: reply delivery to a NON-CALL reply target (SEND-origin
+          thread promoted to reply-blocked) reads the target's saved
+          RSI as its RecvOutput pointer (mod.rs ~3265) — for a SEND
+          frame, rsi is word0 PAYLOAD reinterpreted as a user pointer.
+          Deliberately exploited by the ipc_copyout fixture
+          (rsi=BAD_OUT_PTR -> typed SYS_ERR_IPC_COPYOUT). Now documented
+          in contract §3.6 item 13; semantic sanity of "word0-as-ptr"
+          is a 22.3 adversarial item.
+- F-22-9  coverage note (not a defect): no libveridian wrappers exist
+          for SYS_CNODE_COPY/MINT/MOVE (7/21/22), TCB_BIND_CURRENT/
+          SET_PRIORITY/BIND_THREAD/SUSPEND/RESUME/DELETE (12-16/20),
+          fault trio (26-28), VSPACE_CREATE(29), IOPORT_ENABLE(31),
+          INTERRUPT_BIND(32), POLICY_INJECT(35), IRQ_ACK(36),
+          TCB_MIGRATE(37), FRAME_MAP/UNMAP/PROTECT(8-10),
+          CSPACE_ROOT_RADIX(11), or the DMA block (60-66). init's raw
+          asm covers its needs; DMA surface is broker/test-side.
+- F-22-10 hygiene: syscall()/syscall7 leave r12-r15 stale; no callee
+          through those paths reads them today (verified). Zeroing them
+          is optional hardening, deferred to a corrective cycle.
+
+vmm_smoke audit: register use, error handling, and host-gated honesty
+all conformant. `describe_err` covers the full VM band. Intercept
+programming with flags=0 is a deliberate no-op smoke step — noted.
+
+STOP-AND-REPORT: not triggered. No discrepancy required changing the
+ABI convention — the two real register bugs were wrapper-side dead
+inputs, and R14/R15 remain the confirmed kernel convention everywhere.
+
+VERIFICATION
+============
+  cargo check -p libveridian -p vmm_smoke — clean.
+  cargo check -p vision_agent -p llm_agent -p vfs_server -p registry —
+    clean (CapType consumers; Endpoint=4 unchanged, Frame 6->7 metadata
+    correction).
+  grep sweep: no Pml4/Pdpt/Pd/Pt users; no caller reads out.badge /
+    out.sender_tid after ipc_call.
+  abi_gates replica still green (unchanged SYS_*/SYS_ERR_* surfaces).
+  NOT run: cargo fmt --all (per standing constraint). r01a-host cargo
+    test remains environment-bound on Windows (E0152 build-std).
+
+NEXT
+====
+22.3 adversarial audit: per-syscall argument validation, authority
+checks, error consistency — incl. F-22-8 word0-as-out-ptr semantics
+and F-22-2 window consumption.

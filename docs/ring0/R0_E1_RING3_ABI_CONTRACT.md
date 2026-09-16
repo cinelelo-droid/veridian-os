@@ -211,6 +211,16 @@ unknown-syscall arm.
 10. `SYS_DMA_ATTACH_DEVICE`/`DETACH_DEVICE` carry the device cptr in **R8**.
 11. `SYS_VIRTIO_SETUP_QUEUE` uses R9 (used_iova) — the only non-IPC syscall that consumes the extended arg registers besides the IPC family and `SYS_DMA_MAP`'s R8.
 12. `SYS_RETYPE`'s RSI is a **root-CNode slot index**; `SYS_CNODE_*`'s RSI is a **walked CNode cptr**. Do not conflate them.
+13. `SYS_REPLY_RECV` reply delivery to a **non-CALL reply target**
+    (`tx_frame.rax != SYS_CALL` — a SEND-origin thread promoted to
+    reply-blocked by chained delivery) treats the target's saved **RSI
+    as its `RecvOutput` pointer**: a non-zero RSI triggers a vspace
+    copyout whose failure returns `SYS_ERR_IPC_COPYOUT` to that target;
+    on success the target wakes with `RAX`=reply word0, `RDX`=reply
+    label, `R9`/`R12` reply-cap count/slot0, and `R8`/`R10`/`R13`/`R14`
+    echoing the server's registers. For CALL targets no copyout is
+    performed (register-only, item 4). The `ipc_copyout` fixture
+    deliberately exercises the RSI path.
 
 ## 4. Capability object types and rights
 
