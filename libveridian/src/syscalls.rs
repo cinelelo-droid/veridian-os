@@ -17,9 +17,17 @@ pub unsafe fn syscall(num: u64, arg1: u64, arg2: u64, arg3: u64, arg4: u64, arg5
             inout("r10") arg4 => _,
             inout("r8") arg5 => _,
             inout("r9") 0u64 => _,
+            // F-22-10 (22.4d): zero the extended/reserved inputs so a
+            // caller can never leak stale register values across the
+            // boundary; drop `preserves_flags` (the kernel does not
+            // guarantee flag preservation — conservative hygiene).
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _,
             out("rcx") _,
             out("r11") _,
-            options(nostack, preserves_flags)
+            options(nostack)
         );
     }
     ret
@@ -49,9 +57,14 @@ pub unsafe fn syscall7(
             inout("r8") arg5 => _,
             inout("r9") arg6 => _,
             inout("r12") arg7 => _,
+            // F-22-10 (22.4d): zero the remaining extended/reserved
+            // inputs; drop `preserves_flags` (conservative hygiene).
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _,
             out("rcx") _,
             out("r11") _,
-            options(nostack, preserves_flags)
+            options(nostack)
         );
     }
     ret

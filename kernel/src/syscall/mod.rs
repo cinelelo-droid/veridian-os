@@ -2287,7 +2287,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         rax: patch_rax,
                     });
                 }
-                _ => {
+                // F-22-15 (22.4d): actions RESTART(0)/RESUME(1) take no
+                // extra arguments; anything outside {0,1,2,3} is
+                // rejected here at dispatch, not left to the scheduler.
+                FAULT_REPLY_RESTART | FAULT_REPLY_RESUME => {
                     if frame.rdx != 0
                         || frame.r10 != 0
                         || frame.r8 != 0
@@ -2299,6 +2302,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         );
                         return u64::MAX;
                     }
+                }
+                _ => {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_FAULT_REPLY: action {} is not in {{0,1,2,3}}",
+                        frame.rsi
+                    );
+                    return u64::MAX;
                 }
             }
 
@@ -3931,7 +3941,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
             let target_tid = frame.rsi;
+            // F-22-16 (22.4d): bounds-check the target CPU at dispatch —
+            // do not rely on the scheduler's downstream rejection.
             let target_cpu = frame.rdx as usize;
+            if !crate::sched::placement::valid_cpu(target_cpu) {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_TCB_MIGRATE: target_cpu {} out of range",
+                    target_cpu
+                );
+                return u64::MAX;
+            }
             let target_idx = match scheduler::thread_idx_by_tid(target_tid) {
                 Some(idx) => idx,
                 None => {

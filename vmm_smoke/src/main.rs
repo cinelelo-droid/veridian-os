@@ -38,7 +38,8 @@ use libveridian::{
 /// In a real deployment that slot is populated by the broker; in the B1
 /// smoke build the absence of the grant is a host-gated failure and is
 /// reported as `SYS_ERR_VM_DENIED`.
-const SELF_CNODE: u64 = 0;
+// F-22-4 (22.4d): SELF_CNODE removed — CPtrs in this smoke client are
+// bare root-CNode slot indices (radix-0 self root).
 const UNTYPED_SLOT: u64 = 1;
 const BACKING_FRAME_SLOT: u64 = 2;
 const VM_AUTHORITY_SLOT: u64 = 3;
@@ -145,7 +146,9 @@ pub extern "C" fn _start() -> ! {
             print("\n");
 
             // 3. Derive the one-per-Vm GuestMemory cap.
-            let cptr = SELF_CNODE << 6 | VM_CAP_SLOT; // root cnode index 0, slot VM_CAP_SLOT
+            // F-22-4 (22.4d): SELF_CNODE == 0, so `SELF_CNODE << 6` was a
+            // vestigial no-op — the CPtr is just the root slot index.
+            let cptr = VM_CAP_SLOT; // root cnode slot VM_CAP_SLOT
             if let Err(e) = vm_derive_gmem(cptr, GMEM_CAP_SLOT) {
                 print("[vmm_smoke] vm_derive_gmem FAILED ");
                 print(describe_err(e));
@@ -155,8 +158,8 @@ pub extern "C" fn _start() -> ! {
             print("[vmm_smoke] gmem derived\n");
 
             // 4. Map the backing frame at GPA 0x0 with R/W/X.
-            let gmem_cptr = SELF_CNODE << 6 | GMEM_CAP_SLOT;
-            let frame_cptr = SELF_CNODE << 6 | BACKING_FRAME_SLOT;
+            let gmem_cptr = GMEM_CAP_SLOT;
+            let frame_cptr = BACKING_FRAME_SLOT;
             let perms = GMAP_PERM_READ | GMAP_PERM_WRITE | GMAP_PERM_EXEC;
             if let Err(e) = gmem_map(gmem_cptr, frame_cptr, 0, perms) {
                 print("[vmm_smoke] gmem_map FAILED ");
@@ -185,7 +188,7 @@ pub extern "C" fn _start() -> ! {
             //    this phase: the kernel returns VM_UNSUPPORTED rather than
             //    executing it.  The skeleton still observes the §9.4 entry
             //    contract and any ModelOnly path is not reachable here.
-            let vcpu_cptr = SELF_CNODE << 6 | VCPU_CAP_SLOT;
+            let vcpu_cptr = VCPU_CAP_SLOT;
             let mut exit = 0u64;
             let mut payload0 = 0u64;
             let mut payload1 = 0u64;
