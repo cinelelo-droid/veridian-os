@@ -140,6 +140,15 @@ pub unsafe extern "C" fn syscall_entry() {
         "mov r11, [rsp + 8]",    // user RFLAGS
         "mov rcx, [rsp + 16]",   // user RIP
         "mov rsp, [rsp]",        // user RSP
+        // F-22-12 invariant (verified 22.4b): IF=0 is guaranteed here —
+        // SYSCALL masked IF via IA32_FMASK and every kernel `sti` is a
+        // `was_enabled`-guarded restore, so only non-maskable vectors
+        // (NMI/#MC/#DF, all IST-stacked) can enter the swapgs→sysretq
+        // window, where GS.base is already the user's. Therefore:
+        // handlers reachable in the syscall-exit window must not
+        // perform gs-relative memory access. Staged RCX/R11 come only
+        // from the entry-pushed SyscallFrame (hardware-saved canonical
+        // values), so sysretq cannot #GP in-window.
         "swapgs",
         "sysretq",
 
@@ -182,6 +191,10 @@ pub unsafe extern "C" fn syscall_entry() {
         "mov rcx, [rsp + 120]",  // target user RIP
         "mov rsp, [rsp + 104]",  // target user RSP
 
+        // F-22-12 invariant (verified 22.4b): same exit window as the
+        // slowpath — IF=0 holds, and the staged frame fields are the
+        // target thread's own entry-saved (hardware-canonical) values.
+        // No handler reachable here may perform gs-relative access.
         "swapgs",
         "sysretq",
 

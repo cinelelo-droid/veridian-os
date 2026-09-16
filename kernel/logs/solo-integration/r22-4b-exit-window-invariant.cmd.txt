@@ -1,0 +1,74 @@
+# Phase 22.4b — F-22-12 (verification-first): swapgs→sysretq exit window
+#
+# Verification-first step: prove the residual is latent, then codify
+# the invariant. Both proofs PASSED — no STOP.
+#
+# PROOF 1 — IF=0 at every swapgs→sysretq.
+#   a) Entry: SYSCALL computes RFLAGS := user & ~IA32_FMASK; FMASK now
+#      0x47700 ⊇ IF (0x200) → IF=0 from the first kernel instruction.
+#   b) No sti can fire on the dispatch path: every kernel `sti` is a
+#      `was_enabled`-guarded restore (serial.rs:170-173,
+#      interrupts.rs:612-615, scheduler.rs:3819-3824). With IF=0 at
+#      entry, `was_enabled` is always false → no re-enable. The
+#      unconditional `sti` sites (smp.rs AP bootstrap :1965/:2179,
+#      arch/mod.rs:238 enable(), framebuffer.rs:309 conditional,
+#      halt_loop `cli;hlt`) are off the syscall path.
+#   c) Resumed threads: switch_to (context.rs:288) is a ret-based
+#      callee-saved switch — no popfq/iretq — so a resumed thread
+#      inherits the switcher's live RFLAGS. Switchers are syscall
+#      contexts (IF=0 via FMASK) or IRQ contexts (all IDT entries are
+#      GATE_INTERRUPT 0x8E — idt.rs:9,274 — hardware clears IF on
+#      delivery). fastpath_resume_trampoline (context.rs:218) reaches
+#      the same exit with IF=0.
+#   ⇒ Live IF=0 at slowpath exit (syscall.rs swapgs/sysretq), fastpath
+#   exit (:185-186), and the resume trampoline. Only non-maskable
+#   vectors (NMI v2 IST, #MC v18 IST, #DF v8 IST) can enter the window.
+#
+# PROOF 2 — staged RCX/R11/RSP canonical; sysretq cannot #GP in-window.
+#   a) sysretq #GPs only on non-canonical RCX (and non-canonical RSP on
+#      AMD). Staged values are read from the on-kernel-stack
+#      SyscallFrame: [rsp+8]/[rsp+16]/[rsp] (slowpath), [rsp+104]/
+#      [rsp+112]/[rsp+120] (fastpath, target's saved frame).
+#   b) Exhaustive write-site audit (grep user_rip=/user_rflags=/
+#      user_rsp= over kernel/src): NO post-entry assignment exists.
+#      Frame fields are written only by the entry prologue from
+#      hardware RCX/R11/RSP — the thread's own live user values,
+#      canonical by construction. The only struct literal
+#      (mod.rs:5313-5331) is `bringup-self-tests`-gated and dispatch-
+#      only — never sysretq'd. Kernel stacks are not user-writable.
+#   c) FAULT_REPLY patch (scheduler.rs:3052-3099) and RESTART_AT
+#      write switch_ctx/tcb.context → resume via user_mode_trampoline
+#      (swapgs + iretq, NOT the sysretq window); and all patch inputs
+#      are canonicalized at dispatch (mod.rs:2191-2288):
+#      validate_user_thread_entry (RIP ≤ USER_CANONICAL_TOP, non-zero),
+#      validate_user_stack_top (canonical+16-aligned),
+#      validate_user_rflags (allowed-bits mask + forced bit1|IF).
+#      TCB_CONFIGURE (mod.rs:1544-1557) uses the same validators.
+#   d) R11 staged rflags cannot fault sysretq (value load, no #GP).
+#   ⇒ sysretq cannot fault in-window; the window is reachable only by
+#   IST-stacked non-maskable vectors → residual = wrong-GS during
+#   NMI/#MC — latent today.
+#
+# Residual verification (no handler in the window touches gs:):
+#   - isr_common_stub body: register pushes only, zero gs access.
+#   - nmi_handler (interrupts.rs:70): serial_println only — port I/O.
+#   - machine_check_handler (:470) / double_fault_handler (:199):
+#     serial prints + halt_loop — no gs, no TCB/scheduler access.
+#   - usercopy gs:[16]/[96]/[104] armed only inside copy_from_user/
+#     copy_to_user bodies, zeroed on exit — never in the window.
+#   - current_cpu_index → LAPIC MMIO read (not gs-relative) — #NM
+#     cannot be raised in-window regardless.
+#
+# Changes (doc/comment only — no code semantics changed):
+#   - syscall.rs: invariant comment at slowpath AND fastpath exits.
+#   - context.rs: invariant comment at fastpath_resume_trampoline exit.
+#   - contract §1.1: entry/exit flag contract + named invariant.
+#   - PLAN-PHASE22.md carry-over + RING0_ROADMAP.md Phase-22 paragraph:
+#     "handlers reachable in the syscall-exit window must not perform
+#     gs-relative memory access".
+#
+# Commands:
+#   cargo check -p veridian-kernel -> clean (warnings only)
+#   grep audit: all sti sites was_enabled-guarded; all IDT entries
+#     GATE_INTERRUPT (0x8E); no post-entry frame-field writes.
+#   STOP condition: NOT triggered (both proofs hold).

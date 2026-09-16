@@ -475,3 +475,5 @@ fault + notification models, versioning — then a wrapper-fidelity
 audit (`libveridian`, `vmm_smoke`) and an adversarial pass over the
 Ring-3-reachable surface. Contract is normative for conformance, not
 a freeze (R-22-1); R0.12 remains the freeze gate after C+E.
+F-22-12 residual carry-over (22.4b): handlers reachable in the
+syscall-exit window must not perform gs-relative memory access.

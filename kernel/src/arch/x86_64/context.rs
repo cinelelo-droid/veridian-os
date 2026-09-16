@@ -267,6 +267,12 @@ pub unsafe extern "C" fn fastpath_resume_trampoline() {
         "mov r11, [rsp + 8]",    // user RFLAGS
         "mov rcx, [rsp + 16]",   // user RIP
         "mov rsp, [rsp]",        // user RSP
+        // F-22-12 invariant (verified 22.4b): reached via ret-based
+        // switch_to, which inherits the switcher's IF=0 (IRQ delivery
+        // uses interrupt gates; syscall entry masks IF via FMASK).
+        // Staged fields are the thread's own entry-saved values, so
+        // sysretq cannot #GP in-window. No handler reachable in this
+        // window may perform gs-relative memory access.
         "swapgs",
         "sysretq",
         clear_last_switched_out = sym crate::sched::scheduler::clear_last_switched_out,

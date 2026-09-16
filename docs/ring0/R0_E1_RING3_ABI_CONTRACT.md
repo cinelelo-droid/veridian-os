@@ -57,6 +57,27 @@ Rules:
   `N < 4096` names root slot `N`; larger CPtrs walk into nested CNodes
   (each level consumes 12 bits, least-significant first).
 
+### 1.1 Entry/exit flag contract (F-22-11 / F-22-12, Phase 22.4)
+
+- `IA32_FMASK = 0x47700` masks IF|TF|DF|IOPL|NT|AC at `syscall` entry;
+  `syscall_entry` additionally executes `cld` as its first instruction,
+  and `isr_common_stub` executes `cld` after the conditional `swapgs`
+  (IDT delivery clears TF/NT/RF but never DF). Userland may therefore
+  hold DF=1 in Ring 3 (e.g. after `std`) without consequence — the
+  kernel never inherits it. Note: QEMU TCG masks DF unconditionally at
+  `syscall` (an emulation gap, not the hardware contract).
+- **Exit-window invariant (residual, verified):** IF=0 at every
+  `swapgs`→`sysretq` — FMASK masks IF at entry, all in-kernel `sti`
+  sites are `was_enabled`-guarded restores, and IRQ delivery uses
+  interrupt gates — so only non-maskable vectors (NMI/#MC/#DF,
+  IST-stacked) can reach the window, where `GS.base` is already the
+  user's. **Handlers reachable in the syscall-exit window must not
+  perform gs-relative memory access.** The staged `RCX`/`R11` come only
+  from entry-saved `SyscallFrame` fields (hardware-canonical) or
+  validator-filtered values (`validate_user_thread_entry`,
+  `validate_user_stack_top`, `validate_user_rflags`), so `sysretq`
+  cannot `#GP` in-window.
+
 ## 2. Error convention
 
 All failures return `u64::MAX` (`0xFFFF_FFFF_FFFF_FFFF`) or a typed

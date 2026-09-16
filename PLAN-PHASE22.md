@@ -81,6 +81,12 @@ raw-APIC bound (cpu≥4), I.3B HOLD (KVM multi-AP), SharedFrame ABI
 deferral (R0.1B.4). New items become corrective work or named
 deferrals.
 
+F-22-12 residual invariant (22.4b): handlers reachable in the
+syscall-exit window (between `swapgs` and `sysretq`) must not perform
+gs-relative memory access — verified: NMI/#MC/#DF handlers print via
+serial only; usercopy `gs:[16]/[96]/[104]` slots are armed only inside
+copy paths; `isr_common_stub` performs no gs-relative access.
+
 ## Ledger
 
 | Step | State | Summary | Sidecar | Verification |
@@ -91,3 +97,4 @@ deferrals.
 | 22.3-brief | done | Architect: engagement brief `AUDIT-BRIEF-PHASE22-22.3.md` (18 axes, exclusions, pre-filed verify list); architect-filed F-22-11 + F-22-12 discovered while scoping (`0a3bfc99`) | — | architect |
 | 22.3 | done | GLM-5.3 adversarial audit (`e28a6a57`, `AUDIT-EXTERNAL-PHASE22-2026-09-16.md`): **HOLD — CORRECTIVE CYCLE**. Contract-vs-source fidelity high on all 18 axes; pre-filed items all confirmed. Findings: **F-22-11 CRITICAL** (gating — DF smuggling reverses usercopy `rep movsb` → kernel corruption primitive via SEND/CALL extra-words, PRINT, POLICY_INJECT; TF→#DB livelock; NT refuted for `iretq`); F-22-12 MEDIUM (exit-window, latent-GS + user-RSP push); F-22-13 MEDIUM (MAP_ANON `vaddr+size` overflow + no zeroing + no rollback); F-22-14/15/16 LOW (READ-right honesty, dispatch range checks). Audit's suggested FMASK `0x6400` is arithmetic-wrong — correct `0x47700`; audit also missed the IDT door for DF (no `cld` in `isr_common_stub`) — scope extended in 22.4a. | audit report | audit read-only; abi_gates source-equivalence (E0152 env-blocked harness excluded per brief) |
 | 22.4a | done | F-22-11 fixed: `IA32_FMASK` `0x200`→`0x47700` (IF\|TF\|DF\|IOPL\|NT\|AC — named bits; audit's `0x6400` rejected), `cld` first instruction of `syscall_entry`, `cld` in `isr_common_stub` after the conditional-swapgs `1:` label (IDT door). Pins added in `r22_4.rs`; TCG fixture `init --features r22-df-gate` (`std`→pushfq proves Ring-3 DF=1 → `SYS_PRINT` output intact). TCG fidelity finding: QEMU `helper_syscall` recomputes `env->df` from `env->eflags` which never carries DF → DF cleared unconditionally under TCG, so pre-fix corruption is not demonstrable under emulation (documented; fix required for real hardware regardless — SDM clears only FMASK bits). | r22-4a-df-fmask-cld | `cargo check -p veridian-kernel` clean; init check clean (default + r22-df-gate); pin replica green; TCG: `R22-DF-USER-DF1` + `R22-DF-GATE-F22-OK`, no panic |
+| 22.4b | done | F-22-12 verified (no STOP): (i) IF=0 at every `swapgs`→`sysretq` — FMASK masks IF at entry, all `sti` sites `was_enabled`-guarded, all IDT entries `GATE_INTERRUPT`, `switch_to` inherits switcher IF=0; (ii) staged RCX/R11/RSP come only from entry-saved `SyscallFrame` fields (no post-entry write site exists) or validator-filtered values → `sysretq` cannot `#GP` in-window. Residual (wrong-GS during NMI/#MC) codified as named invariant in code comments (slowpath + fastpath + resume trampoline), contract §1.1, plan carry-over, roadmap. No semantics changed — comments/docs only. | r22-4b-exit-window-invariant | `cargo check -p veridian-kernel` clean; grep audit of sti/gate/frame-write sites; proof text in sidecar |
