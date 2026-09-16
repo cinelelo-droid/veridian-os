@@ -1,0 +1,27 @@
+# Phase 22.4c — F-22-13 (MEDIUM): SYS_VSPACE_MAP_ANON hardening
+#
+# All changes inside the existing `vspace-map-anon` feature gate
+# (kernel/src/syscall/mod.rs ~:4002-4120); the feature-disabled arm is
+# unchanged.
+#
+# Fixes:
+#   1. Checked end bound — `user_vaddr.checked_add(size)` must satisfy
+#      `end <= USER_CANONICAL_TOP`; overflow or out-of-range returns
+#      u64::MAX (fail-closed). Previously `user_vaddr + size` could wrap
+#      into the canonical-lower or direct-map range, mapping pages at
+#      attacker-influenced non-user addresses.
+#   2. Frame zeroing — each PMM-allocated frame is zeroed via the
+#      direct map (`phys + DIRECT_MAP_OFFSET`, write_bytes PAGE_SIZE)
+#      before map_page; recycled-frame contents no longer leak into the
+#      new anonymous mapping.
+#   3. Partial-failure rollback — `mapped` counts committed pages; any
+#      mid-loop failure (already-mapped, PMM OOM, page-table OOM) unmaps
+#      every earlier page via unmap_page and frees the returned frame
+#      phys. A wedged unmap (shootdown failure) leaves the page mapped,
+#      so its frame is deliberately NOT freed — logged instead.
+#   Unchanged: the frame allocated for a page that fails to map is freed
+#   directly (pre-existing behavior retained).
+#
+# Commands:
+#   cargo check (kernel, default features)   -> clean
+#   cargo check --features vspace-map-anon   -> clean

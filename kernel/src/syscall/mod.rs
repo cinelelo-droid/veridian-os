@@ -4017,6 +4017,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: invalid vaddr");
                 return u64::MAX;
             }
+            // F-22-13 (22.4c): checked end bound — an unchecked
+            // `user_vaddr + size` can wrap into the canonical-lower or
+            // direct-map range, mapping pages outside user space.
+            if user_vaddr
+                .checked_add(size)
+                .map_or(true, |end| end > USER_CANONICAL_TOP)
+            {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_VSPACE_MAP_ANON: vaddr+size overflows canonical user range"
+                );
+                return u64::MAX;
+            }
 
             let caller_root = match scheduler::current_thread_idx() {
                 Some(idx) => match scheduler::with_tcb_mut(idx, |tcb| tcb.vspace_root) {
@@ -4040,19 +4052,49 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             let num_pages = size / PAGE_SIZE;
             let mut vmm = PageTableManager::new_for_process(caller_root);
 
+            // F-22-13 (22.4c): on any mid-loop failure, roll back every
+            // page already mapped — unmap returns the frame phys so the
+            // allocation is freed too. `mapped` counts pages committed.
+            // A wedged unmap (shootdown failure) leaves the page mapped,
+            // so its frame must NOT be freed — log and keep rolling back.
+            let rollback = |mapped: u64, vmm: &mut PageTableManager| {
+                for j in 0..mapped {
+                    let rv = user_vaddr + j * PAGE_SIZE;
+                    match vmm.unmap_page(VirtAddr::new(rv)) {
+                        Ok(old_phys) => {
+                            let _ = crate::mm::pmm::PMM.lock().free(old_phys, 0);
+                        }
+                        Err(_) => crate::serial_println!(
+                            "[SYSCALL] SYS_VSPACE_MAP_ANON: rollback unmap failed at {:#x}",
+                            rv
+                        ),
+                    }
+                }
+            };
+            let mut mapped = 0u64;
             for i in 0..num_pages {
                 let v = user_vaddr + i * PAGE_SIZE;
                 if vmm.translate(VirtAddr::new(v)).is_some() {
                     crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: vaddr already mapped");
+                    rollback(mapped, &mut vmm);
                     return u64::MAX;
                 }
                 let phys = match crate::mm::pmm::PMM.lock().allocate(0) {
                     Some(p) => p,
                     None => {
                         crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: OOM");
+                        rollback(mapped, &mut vmm);
                         return u64::MAX;
                     }
                 };
+                // F-22-13 (22.4c): anonymous frames must be zeroed before
+                // mapping — PMM hands out recycled frames whose stale
+                // contents would otherwise leak into the new mapping.
+                let frame_ptr = phys
+                    .as_u64()
+                    .checked_add(DIRECT_MAP_OFFSET)
+                    .expect("phys + direct-map offset overflows") as *mut u8;
+                unsafe { core::ptr::write_bytes(frame_ptr, 0, PAGE_SIZE as usize) };
                 if vmm
                     .map_page(VirtAddr::new(v), phys, pte_flags)
                     .is_err()
@@ -4060,8 +4102,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_ANON: page table OOM");
                     // Free the data frame we just allocated but couldn't map.
                     let _ = crate::mm::pmm::PMM.lock().free(phys, 0);
+                    rollback(mapped, &mut vmm);
                     return u64::MAX;
                 }
+                mapped += 1;
             }
                 0
             }
