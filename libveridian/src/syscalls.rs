@@ -139,7 +139,10 @@ pub fn ipc_receive(endpoint: u64, out: &mut RecvOutput) -> u64 {
 
 /// Send a message and immediately wait for a reply (Call).
 #[inline(always)]
-pub fn ipc_call(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutput, window: u64) {
+// F-22-2 (22.4e): `window` is vestigial — the receive-window ABI input
+// (CALL R13 / REPLY_RECV R8 / RECV RDX) is reserved and ignored by the
+// kernel (pass 0). The parameter is kept for API compatibility.
+pub fn ipc_call(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutput, _window: u64) {
     let extra_count = msg.info.length.saturating_sub(1) as u64;
     let extra_ptr = if extra_count > 0 {
         msg.words[1..].as_ptr() as u64
@@ -181,7 +184,7 @@ pub fn ipc_call(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutput, win
             inout("r8") extra_ptr => _,
             inout("r9") extra_caps => out.extra_caps_count,
             inout("r12") cptrs_ptr => out_cap_slots_ptr,
-            inout("r13") window => _,
+            inout("r13") 0u64 => _, // F-22-2: reserved — pass 0
             inout("r14") out as *mut RecvOutput as u64 => _,
             in("r15") 0u64, // C1: block forever — never arm a deadline from stale user r15
             out("rcx") _,
@@ -197,9 +200,11 @@ pub fn ipc_call(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutput, win
     }
 }
 
-/// Receive an IPC message utilizing the Zero-Copy IPC Window.
+/// Receive an IPC message. F-22-2 (22.4e): the `window` argument is
+/// vestigial — the kernel receive-window input (RECV RDX) is reserved
+/// and ignored; this wrapper passes 0. Kept for API compatibility.
 #[inline(always)]
-pub fn ipc_receive_zero_copy(endpoint: u64, out: &mut RecvOutput, window: *mut u8) -> u64 {
+pub fn ipc_receive_zero_copy(endpoint: u64, out: &mut RecvOutput, _window: *mut u8) -> u64 {
     let mut ret: u64;
     unsafe {
         core::arch::asm!(
@@ -207,7 +212,7 @@ pub fn ipc_receive_zero_copy(endpoint: u64, out: &mut RecvOutput, window: *mut u
             inout("rax") SYS_RECV => ret,
             inout("rdi") endpoint => _,
             inout("rsi") 0u64 => _,
-            inout("rdx") window as u64 => _, // RDX holds the receive window!
+            inout("rdx") 0u64 => _, // F-22-2: reserved — pass 0
             inout("r10") 0u64 => _,
             inout("r8") 0u64 => _,
             inout("r9") 0u64 => _,
@@ -229,12 +234,13 @@ pub fn ipc_reply_recv(
     endpoint: u64,
     msg: &MessageRegisters,
     out: &mut RecvOutput,
-    window: u64,
+    _window: u64,
 ) -> u64 {
     // Kernel ABI (post-T9): the reply direction carries word0 + label +
-    // caps only — there is no extra-words channel, and R8 is the RECEIVE
-    // WINDOW. Multi-word replies fail closed here instead of being
-    // silently dropped at the kernel boundary.
+    // caps only — there is no extra-words channel, and R8 is reserved
+    // (was the receive window; F-22-2 removed it). Multi-word replies
+    // fail closed here instead of being silently dropped at the kernel
+    // boundary.
     if msg.info.length > 1 {
         return u64::MAX;
     }
@@ -266,7 +272,7 @@ pub fn ipc_reply_recv(
             inout("rsi") msg.words[0] => sender_tid,
             inout("rdx") msg.info.label => label,
             in("r10") 0u64,
-            in("r8") window,
+            in("r8") 0u64, // F-22-2: reserved — pass 0
             inout("r9") extra_caps => out.extra_caps_count,
             inout("r12") cptrs_ptr => out_cap_slots_ptr,
             inout("r14") out as *mut RecvOutput as u64 => _,

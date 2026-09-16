@@ -328,7 +328,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
         }
         SYS_RECV => {
-            // RDI = endpoint CPtr, R14 = optional out buffer, RDX = receive window
+            // RDI = endpoint CPtr, R14 = optional out buffer, RDX = reserved (ignored)
             let endpoint_cap =
                 match lookup_typed_cptr(frame.rdi, CapType::Endpoint, CapRights::READ) {
                     Ok(cap) => cap,
@@ -340,7 +340,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             #[cfg(feature = "r01b-runtime-ipc")]
             r01b3_trace::event("RECV_ENTER", endpoint_cap, None, None);
             let out_ptr = frame.r14;
-            let recv_window = frame.rdx;
+            // F-22-2 (22.4e): RDX (receive window) is reserved — ignored.
+            // The field was validated and stored but never consumed by
+            // delivery; the TCB field and both stores are deleted.
 
             if let Err(err) = crate::mm::usercopy::validate_optional_user_output(
                 out_ptr,
@@ -352,18 +354,6 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             #[cfg(feature = "r01b-runtime-ipc")]
             r01b3_trace::event("RECV_VALIDATE_OUTPUT", endpoint_cap, None, None);
 
-            if recv_window != 0 {
-                if recv_window % crate::mm::address::PAGE_SIZE != 0
-                    || recv_window >= 0x8000_0000_0000
-                {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_RECV: invalid receive window {:#x}",
-                        recv_window
-                    );
-                    return u64::MAX;
-                }
-            }
-
             let receiver_idx = match scheduler::current_thread_idx() {
                 Some(idx) => idx,
                 None => {
@@ -371,14 +361,6 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
             };
-
-            scheduler::with_tcb_mut(receiver_idx, |tcb| {
-                tcb.ipc_receive_window = if recv_window != 0 {
-                    Some(recv_window)
-                } else {
-                    None
-                };
-            });
 
             let (result, sender) =
                 match crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
@@ -2941,7 +2923,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         } else {
                                             rx_frame.r12 = 0;
                                         }
-                                        rx_frame.r13 = frame.r13;
+                                        // F-22-2 (22.4e): R13 was the
+                                        // receive-window input — now
+                                        // reserved; pass 0, do not echo
+                                        // the caller's stale register.
+                                        rx_frame.r13 = 0;
                                         rx_frame.r14 = frame.r14;
                                     }
                                 },
@@ -3104,7 +3090,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
         }
         SYS_REPLY_RECV => {
-            // RDI = endpoint CPtr, RSI = word0, RDX = label, R8 = receive window
+            // RDI = endpoint CPtr, RSI = word0, RDX = label, R8 = reserved (ignored)
             let endpoint_cap =
                 match lookup_typed_cptr(frame.rdi, CapType::Endpoint, CapRights::READ) {
                     Ok(cap) => cap,
@@ -3114,18 +3100,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 };
 
-            let recv_window = frame.r8;
-            if recv_window != 0 {
-                if recv_window % crate::mm::address::PAGE_SIZE != 0
-                    || recv_window >= 0x8000_0000_0000
-                {
-                    crate::serial_println!(
-                        "[SYSCALL] SYS_REPLY_RECV: invalid receive window {:#x}",
-                        recv_window
-                    );
-                    return u64::MAX;
-                }
-            }
+            // F-22-2 (22.4e): R8 (receive window) is reserved — ignored.
+            // The field was validated and stored but never consumed by
+            // delivery; the TCB field and both stores are deleted.
 
             let server_idx = match scheduler::current_thread_idx() {
                 Some(idx) => idx,
@@ -3135,14 +3112,6 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             };
 
-            scheduler::with_tcb_mut(server_idx, |tcb| {
-                tcb.ipc_receive_window = if recv_window != 0 {
-                    Some(recv_window)
-                } else {
-                    None
-                };
-            });
-
             let extra_words = frame.r10 as usize;
             if extra_words > 0 {
                 crate::serial_println!("[SYSCALL] SYS_REPLY_RECV: reply extra words unsupported");
@@ -3150,22 +3119,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             let mut msg = MessageRegisters::one_word(frame.rdx, frame.rsi);
-            // In SYS_REPLY_RECV, we just assume words[1] and words[2] come from registers directly if extra_words > 0,
-            // or wait, where does libveridian put extra_words for SYS_REPLY_RECV?
-            // Ah, looking at `ipc_reply_recv`, it doesn't pass a pointer to extra words, it's just passing `msg.info.length` in R10.
-            // Wait, no, `ipc_reply_recv` puts `msg.words[1]` in `R9` and `msg.words[2]` in `R10`!
-            // Wait, the new `ipc_reply_recv` passes:
-            // R8 = window, R9 = extra_caps, R10 = extra_words, R12 = cap_transfer.
-            // But where are the extra words passed? They aren't!
-            // `ipc_reply_recv` doesn't pass `r8` (which was extra words pointer in `SYS_SEND`).
-            // So if `extra_words` > 0, `SYS_REPLY_RECV` won't be able to get them because `R8` is used for `window` and no register points to the extra words array!
-            // This is a bug in the new `ipc_reply_recv` signature compared to what the kernel expects for `SYS_SEND`.
-
-            // For now, let's just ignore extra_words for SYS_REPLY_RECV, or maybe let it copy if we pass a pointer?
-            // Actually, we can use `R10` for extra_words, `R9` for extra_caps, `R12` for `cap_transfer`, BUT we don't have a register for the extra words pointer `r8` because `r8` is used for the receive window!
-            // Let's just NOT support extra_words for SYS_REPLY_RECV for now. Or, we can use R11? No, R11 is destroyed by syscall.
-            // What if we don't need extra_words for SYS_REPLY_RECV? The reply is usually just OP_LOOKUP response (status OK, plus capability). Capability uses `R9` and `R12`.
-            // So we don't need extra words for the reply! `word0` and `label` are enough.
+            // ADR-0010: replies carry word0 + label + caps only — there
+            // is no reply extra-words channel (R10 must be 0 above; the
+            // former R8 receive-window input is now reserved/ignored).
 
             let extra_caps = frame.r9 as usize;
             if extra_caps > 0 {
@@ -3308,7 +3264,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                             tx_frame.rax = frame.rsi;
                                             tx_frame.r8 = frame.r8;
                                             tx_frame.r10 = frame.r10;
-                                            tx_frame.r13 = frame.r13;
+                                            // F-22-2 (22.4e): R13 is
+                                            // reserved — pass 0.
+                                            tx_frame.r13 = 0;
                                             tx_frame.r14 = frame.r14;
                                         }
                                     } else {
@@ -3322,7 +3280,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         tx_frame.rax = frame.rsi;
                                         tx_frame.r8 = frame.r8;
                                         tx_frame.r10 = frame.r10;
-                                        tx_frame.r13 = frame.r13;
+                                        tx_frame.r13 = 0;
                                         tx_frame.r14 = frame.r14;
                                     }
                                 },

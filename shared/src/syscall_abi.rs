@@ -38,7 +38,7 @@
 //! |---|---|---|---|---|---|---|---|---|
 //! | `SYS_YIELD` | — | — | — | — | — | — | — | 0 |
 //! | `SYS_SEND` | ep_cptr | word0 | label | extra_count | extra_ptr | num_caps | caps_ptr | 0 / MAX |
-//! | `SYS_RECV` | ep_cptr | — | recv_window | — | — | — | — | word0 / MAX |
+//! | `SYS_RECV` | ep_cptr | — | reserved† | — | — | — | — | word0 / MAX |
 //! | `SYS_RETYPE` | ut_cptr | dest_cptr | obj_type | size_bits | count | — | — | 0 / MAX |
 //! | `SYS_PRINT` | str_ptr | str_len | — | — | — | — | — | 0 / MAX |
 //! | `SYS_THREAD_ID` | — | — | — | — | — | — | — | tid / MAX |
@@ -233,11 +233,18 @@ pub const VM_BACKEND_SVM: u64 = 2;
 //   target's out-ptr in RSI) is gated to the complete slowpath
 //   (PLAN-PHASE10 10.1).
 // * ADR-0010 (RATIFIED-B, 2026-09-08): replies carry word0 + label +
-//   caps only — the REPLY_RECV receive window occupies R8, so reply
-//   extra-words are REJECTED fail-closed on both sides (the kernel arm
-//   and `ipc_reply_recv` on length > 1). Bulk reply data moves over the
-//   service chunk stream (ADR-0009) or a granted frame — never reply
-//   words. This asymmetry is the final contract.
+//   caps only — reply extra-words are REJECTED fail-closed on both
+//   sides (the kernel arm and `ipc_reply_recv` on length > 1). Bulk
+//   reply data moves over the service chunk stream (ADR-0009) or a
+//   granted frame — never reply words. This asymmetry is the final
+//   contract.
+// * F-22-2 (Phase 22.4e): the receive-window inputs — RECV RDX,
+//   REPLY_RECV R8, CALL R13 — were validated and stored but never
+//   consumed by delivery. The `ipc_receive_window` TCB field, both
+//   stores, and the validation are removed; the registers are
+//   reserved — ignored, callers pass 0 († in the table above). The
+//   kernel passes 0 into the woken peer's frame rather than echoing
+//   the caller's stale value.
 pub const SYS_ERR_IPC_TIMEOUT: u64 = u64::MAX - 1;
 pub const SYS_ERR_IPC_COPYOUT: u64 = u64::MAX - 2;
 

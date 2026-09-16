@@ -37,7 +37,7 @@ Entry is the `syscall` instruction; the kernel reads a saved
 | R8  | arg5 |
 | R9  | arg6 (extended) |
 | R12 | arg7 (extended) |
-| R13 | pass-through only (SYS_CALL echoes it into the woken server's frame; never consumed by the kernel) |
+| R13 | **reserved — ignored (pass 0)** (was the receive-window input on CALL/REPLY_RECV; removed F-22-2, Phase 22.4e — the kernel never consumes it and stores 0 into the woken peer's frame) |
 | R14 | IPC receive `RecvOutput` pointer (SYS_RECV / SYS_CALL / SYS_REPLY_RECV) |
 | R15 | IPC timeout/deadline in **microseconds** on the blocking IPC syscalls (SEND, RECV, CALL, REPLY_RECV); `0` = block forever |
 
@@ -114,7 +114,7 @@ listed.
 |---|---|---|---|---|
 | 0 | `SYS_YIELD` | — | 0 | none |
 | 1 | `SYS_SEND` | RDI=ep, RSI=word0, RDX=label, R10=extra_words(0..7), R8=extra_ptr, R9=extra_caps(0..3), R12=cptrs_ptr, R15=timeout | 0 on delivered; on block: 0 or wake-time `SYS_ERR_IPC_TIMEOUT` / `SYS_ERR_OBJECT_DESTROYED` / send error | Endpoint+WRITE; each transferred cap needs GRANT |
-| 2 | `SYS_RECV` | RDI=ep, RDX=recv_window, **R14=out_ptr**, R15=timeout | word0; `RecvOutput` copyout → R14 buffer; IPC_TIMEOUT / IPC_COPYOUT / OBJECT_DESTROYED | Endpoint+READ |
+| 2 | `SYS_RECV` | RDI=ep, RDX=**reserved — ignored (pass 0)**, **R14=out_ptr**, R15=timeout | word0; `RecvOutput` copyout → R14 buffer; IPC_TIMEOUT / IPC_COPYOUT / OBJECT_DESTROYED | Endpoint+READ |
 | 3 | `SYS_RETYPE` | RDI=ut_cptr, RSI=dest_slot (**root-CNode slot index**, not a walked cptr), RDX=obj_type, R10=size_bits, R8=count | 0 | Untyped+WRITE; dest slot must be empty; type gates per §7 |
 | 4 | `SYS_PRINT` | RDI=str_ptr, RSI=len (≤4096) | 0 | none (debug) |
 | 5 | `SYS_THREAD_ID` | — | caller tid | none |
@@ -142,11 +142,11 @@ listed.
 | 27 | `SYS_TCB_FAULT_REPLY` | RDI=tcb_cptr, RSI=action, RDX/R10/R8/R9/R12 per action | 0 | Tcb+WRITE, bound, isolation; see §6 |
 | 28 | `SYS_TCB_FAULT_GET_SNAPSHOT` | RDI=tcb_cptr, **RSI=out_ptr** to `FaultSnapshotAbi`, RDX/R10/R8/R9/R12=0 | 0 | Tcb+READ, bound, isolation |
 | 29 | `SYS_VSPACE_CREATE` | — | new VSpace PML4 phys addr | none (registered to caller's root) |
-| 30 | `SYS_VSPACE_MAP_FRAME` | RDI=frame_cptr, RSI=vspace_phys(0=self), RDX=vaddr, R10=flags | 0 | Frame **or** IoMem + WRITE; RAM→Frame only, non-RAM→IoMem only; cross-root needs REVOKE; vspace must be caller's or owned/TCB-authorized; W^X; `FRAME_MAP_WC` only affects non-RAM |
+| 30 | `SYS_VSPACE_MAP_FRAME` | RDI=frame_cptr, RSI=vspace_phys(0=self), RDX=vaddr, R10=flags | 0 | Frame **or** IoMem + WRITE; RAM→Frame only, non-RAM→IoMem only; cross-root needs REVOKE; vspace must be caller's or owned/TCB-authorized; W^X; `FRAME_MAP_WC` only affects non-RAM. **READ is not separately gated** — x86-64 has no user-write-only page (WRITE implies architectural readability); see §4 note |
 | 31 | `SYS_IOPORT_ENABLE` | RDI=tcb_cptr, RSI=ioport_cptr | 0 | Tcb+WRITE + isolation; IoPort+READ; installs the cap's port range on the target TCB (max 4 ranges, idempotent) |
 | 32 | `SYS_INTERRUPT_BIND` | RDI=interrupt_cptr, RSI=notif_cptr, RDX=badge | 0 | Interrupt+READ; Notification+WRITE; IRQ = cap range-start (`object_ref & 0xFFFF`); fails if IRQ already bound or registry full (16) |
-| 33 | `SYS_CALL` | SEND regs + R14=out_ptr, R15=timeout (R13 pass-through) | reply word0; RDX=reply label, R9=cap count, R12=cap slot0; IPC_TIMEOUT / OBJECT_DESTROYED / IPC_COPYOUT | Endpoint+WRITE; GRANT per transferred cap |
-| 34 | `SYS_REPLY_RECV` | RDI=ep, RSI=reply word0, RDX=reply label, **R10=0** (extra reply words rejected — ADR-0010), R8=recv_window, R9=reply_caps(0..3), R12=cptrs_ptr, R14=out_ptr, R15=timeout | next client's word0; wake: RDI=badge, RSI=sender_tid, RDX=label, R8≠0 iff extra words, R9=cap count, R12=cap slot0; copyout → R14 | Endpoint+READ; GRANT per reply cap |
+| 33 | `SYS_CALL` | SEND regs + R14=out_ptr, R15=timeout (R13 **reserved — ignored (pass 0)**) | reply word0; RDX=reply label, R9=cap count, R12=cap slot0; IPC_TIMEOUT / OBJECT_DESTROYED / IPC_COPYOUT | Endpoint+WRITE; GRANT per transferred cap |
+| 34 | `SYS_REPLY_RECV` | RDI=ep, RSI=reply word0, RDX=reply label, **R10=0** (extra reply words rejected — ADR-0010), R8=**reserved — ignored (pass 0)**, R9=reply_caps(0..3), R12=cptrs_ptr, R14=out_ptr, R15=timeout | next client's word0; wake: RDI=badge, RSI=sender_tid, RDX=label, R8≠0 iff extra words, R9=cap count, R12=cap slot0; copyout → R14 | Endpoint+READ; GRANT per reply cap |
 | 35 | `SYS_POLICY_INJECT` | RDI=policy_cptr, RSI=user ptr to `PolicyRules` | 0 | Policy+WRITE; `new_period≠0`, `new_budget≤new_period`, target tid must exist |
 | 36 | `SYS_IRQ_ACK` | RDI=interrupt_cptr | 0 | Interrupt+READ; unmasks the bound IRQ (`object_ref & 0xFFFF`) |
 | 37 | `SYS_TCB_MIGRATE` | RDI=policy_cptr, RSI=target_tid, RDX=target_cpu | 0 | Policy+WRITE; target tid live |
@@ -222,7 +222,7 @@ unknown-syscall arm.
 
 1. `SYS_RECV` output pointer is **R14**, not RSI. (The stale `RSI=out_buf_ptr` note in `shared/src/syscall_abi.rs`'s doc table and the `SYS_RECV` arm comment in `kernel/src/syscall/mod.rs` are corrected — R14 is authoritative.)
 2. `R15` = IPC deadline in µs on SEND/RECV/CALL/REPLY_RECV (`0`=forever). `SYS_WAIT` has **no** timeout input.
-3. `SYS_RECV` receive window is **RDX**; `SYS_REPLY_RECV` receive window is **R8** (and R8 therefore cannot carry reply extra-words — the reason ADR-0010 forbids them); `SYS_CALL` does not consume a window register at all — the client's R13/R14 are echoed into the woken server's frame.
+3. The receive-window inputs — `SYS_RECV` **RDX**, `SYS_REPLY_RECV` **R8**, `SYS_CALL` **R13** — are **reserved — ignored (pass 0)** (F-22-2, Phase 22.4e): the window was validated and stored on the TCB but never consumed by delivery; the field, both stores, and the validation are removed. The kernel stores **0** into the woken peer's frame R13 rather than echoing the caller's value.
 4. `SYS_CALL` reply delivery is register-only: RAX=word0, RDX=label, R9=cap count, R12=first deposited cap slot. The client's `RecvOutput` pointer is never written for the reply direction (replies carry no extra words — ADR-0010).
 5. `SYS_TCB_FAULT_GET_SNAPSHOT` copies out to **RSI** (pointer to `FaultSnapshotAbi`); all other arg regs must be 0.
 6. `SYS_TCB_FAULT_REPLY` extended args: action 2 → RDX=new RIP; action 3 → RDX=mask, R10=RIP, R8=RSP, R9=RFLAGS, R12=RAX (see §6).
@@ -238,9 +238,10 @@ unknown-syscall arm.
     as its `RecvOutput` pointer**: a non-zero RSI triggers a vspace
     copyout whose failure returns `SYS_ERR_IPC_COPYOUT` to that target;
     on success the target wakes with `RAX`=reply word0, `RDX`=reply
-    label, `R9`/`R12` reply-cap count/slot0, and `R8`/`R10`/`R13`/`R14`
-    echoing the server's registers. For CALL targets no copyout is
-    performed (register-only, item 4). The `ipc_copyout` fixture
+    label, `R9`/`R12` reply-cap count/slot0, `R8`/`R10`/`R14`
+    echoing the server's registers, and `R13`=0 (reserved input — the
+    server's value is not echoed, F-22-2). For CALL targets no copyout
+    is performed (register-only, item 4). The `ipc_copyout` fixture
     deliberately exercises the RSI path.
 
 ## 4. Capability object types and rights
@@ -284,6 +285,17 @@ are **not** retypeable — they are created by dedicated syscalls or
 installed by the kernel/broker. `IoMem` may only be carved from a
 "foreign" (non-usable-RAM) untyped; conversely usable-RAM untypeds
 cannot produce `IoMem`.
+
+**F-22-14 note (READ rights on frame mappings):** `SYS_VSPACE_MAP_FRAME`
+(row 30) requires WRITE on the Frame/IoMem cap and does not separately
+gate READ. On x86-64 this is complete, not a hole: the architecture has
+no user-write-only page — a `WRITABLE|USER` PTE is architecturally
+readable, so WRITE is necessary **and sufficient**; READ is implied.
+`SYS_FRAME_MAP` (row 8) differs deliberately: it can express a
+read-only mapping (flags without `FRAME_MAP_WRITE`), so it gates READ
+up front and then requires WRITE/EXECUTE per requested flag. The two
+surfaces are consistent — each gates exactly the rights the mapping
+can express.
 
 ## 5. Boot capability environment
 
@@ -463,8 +475,29 @@ invisible to the syscall contract).
 | Class | Surface |
 |---|---|
 | **Stable** (in use; numbers/discriminants fixed) | syscall numbers 0–39, 49; register convention §1; error codes `MAX`/`MAX-1`/`MAX-2`/`MAX-9`/`MAX-10`; cap types 0–11, 13; rights bits; boot slot layout §5; fault model §6; notification model §7; lifecycle §8 |
-| **Provisional** (contracted but flagged pending in ABI_POLICY) | VirtIO block 40–48 (device-facing, `virtio`-gated); VM block 50–59 (`SYS_VM_CREATE`..`SYS_VM_DERIVE_GMEM` + `SYS_ERR_VM_*`); DMA block 60–66 (+`SYS_ERR_DMA_*`); `SYS_VSPACE_MAP_ANON` (feature-gated concession); the IPC "receive window" input (validated and stored on the TCB but never consumed by delivery — reserved semantics); `SYS_VIRTIO_ROUNDTRIP_RESULT` (single-shot test verb); pending decisions: exit formats, queue/event model, snapshots, dirty tracking, huge pages, nested virt, APICv/AVIC |
+| **Provisional** (contracted but flagged pending in ABI_POLICY) | VirtIO block 40–48 (device-facing, `virtio`-gated); VM block 50–59 (`SYS_VM_CREATE`..`SYS_VM_DERIVE_GMEM` + `SYS_ERR_VM_*`); DMA block 60–66 (+`SYS_ERR_DMA_*`); `SYS_VSPACE_MAP_ANON` (feature-gated concession); `SYS_VIRTIO_ROUNDTRIP_RESULT` (single-shot test verb); pending decisions: exit formats, queue/event model, snapshots, dirty tracking, huge pages, nested virt, APICv/AVIC |
 | **Deferred** | `SharedFrame` (type 12) — the R0.1B.4 deferral stands: IPC has no authority to create mappings for SharedFrame; no syscall surface binds it. Reserved syscall numbers 67–69 and error codes `MAX-11+`. `SYS_TCB_MIGRATE`/`SYS_SET_AFFINITY`/`SYS_POLICY_INJECT` semantics are stable-surface but their scheduling effect is hardware-bound for full verification (I.3B) |
+
+### Recorded dispositions (Phase 22.4e)
+
+- **F-22-1 — formal deferral:** ADR-0010 register-only replies stand
+  (`SYS_REPLY_RECV` extra reply words remain rejected; the receive
+  direction's copyout is via `R14`). A multi-word reply channel would
+  be an ABI amendment — deferred pending an ADR; no free register
+  exists for a reply extra-words pointer without repurposing a
+  reserved one.
+- **F-22-2 — closed (removed):** the IPC "receive window" inputs are
+  reserved — ignored (pass 0); see §3.6 item 3. The Provisional table
+  no longer lists them — the semantic is deleted, not pending.
+- **F-22-8 — closed (documented):** `SYS_REPLY_RECV` delivery to a
+  non-CALL reply target interprets the target's saved RSI as its
+  `RecvOutput` pointer — confirmed as the ratified semantic (§3.6
+  item 13); no code change.
+- **F-22-9 — deferred to R0.8:** many syscalls lack `libveridian`
+  wrappers; wrapper coverage is completed where the consuming phase
+  (R0.8 driver domains, which also consume the DMA surface) exercises
+  it. Not a contract defect — the contract is normative regardless of
+  wrapper coverage.
 
 ### Amendment rule
 
