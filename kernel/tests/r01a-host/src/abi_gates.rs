@@ -21,6 +21,9 @@ use crate::source_pins::read_anchor;
 const SHARED_ABI: &str = "shared/src/syscall_abi.rs";
 const KERNEL_ABI: &str = "kernel/src/syscall/abi.rs";
 const KERNEL_DISPATCH: &str = "kernel/src/syscall/mod.rs";
+const KERNEL_CAPABILITY: &str = "kernel/src/cap/capability.rs";
+const KERNEL_CAP_SPACE: &str = "kernel/src/cap/space.rs";
+const KERNEL_SYSCALL_HELPERS: &str = "kernel/src/syscall/helpers.rs";
 
 /// POSIX process/fd-model verbs that must never be kernel syscalls
 /// (environment-authoritative model; ARCH-DECISION-2 §4).
@@ -225,4 +228,181 @@ fn sys_dma_map_argument_order_is_pinned() {
              expected RSI=iova RDX=frame_cptr"
         );
     }
+}
+
+// ─── R0.8 / Phase 24.2 pins ───────────────────────────────────────────
+//
+// The device/broker block (70–79, Provisional) and the `Authority` cap
+// type are contract-ahead-of-code rows ratified in Phase 23.3. These
+// gates pin the const surface and the structural rejections so the
+// contract rows cannot silently drift before dispatch lands in 24.3.
+
+fn const_value(path: &str, name: &str) -> Option<u64> {
+    let src = read_anchor(path);
+    for line in src.lines() {
+        let line = line.trim();
+        let Some(rest) = line.strip_prefix("pub const ") else {
+            continue;
+        };
+        let Some(eq) = rest.find('=') else {
+            continue;
+        };
+        let const_name: String = rest[..eq].trim_end().to_string();
+        let const_name = const_name
+            .strip_suffix(": u64")
+            .or_else(|| const_name.strip_suffix(": u8"))
+            .or_else(|| const_name.strip_suffix(": u32"))
+            .unwrap_or(&const_name)
+            .to_string();
+        if const_name != name {
+            continue;
+        }
+        let expr = rest[eq + 1..].trim_end_matches(';').trim();
+        if let Some(offset) = expr.strip_prefix("u64::MAX -") {
+            return Some(u64::MAX - offset.trim().parse::<u64>().expect("err offset"));
+        }
+        return expr.parse().ok();
+    }
+    None
+}
+
+/// Phase 24.2: `SYS_DEVICE_CLAIM` = 70 opens the device/broker block and
+/// 71–79 are pinned reserved in BOTH twins — the dense-numbering gate
+/// then holds the whole 0..79 surface contiguous. Mutation criterion:
+/// renumbering the claim op or deleting a reserved const fails value or
+/// density.
+#[test]
+fn device_claim_block_numbering_is_pinned() {
+    for path in [KERNEL_ABI, SHARED_ABI] {
+        assert_eq!(
+            const_value(path, "SYS_DEVICE_CLAIM"),
+            Some(70),
+            "{path}: SYS_DEVICE_CLAIM must be 70 (R0_E1 §3.7)"
+        );
+        for n in 71..=79u64 {
+            assert_eq!(
+                const_value(path, &format!("SYS_DEVICE_RESERVED_{n}")),
+                Some(n),
+                "{path}: device/broker block slot {n} must stay a named \
+                 reservation — no silent allocation in the Provisional block"
+            );
+        }
+    }
+}
+
+/// Phase 24.2: the `SYS_ERR_DEVICE_*` band occupies exactly
+/// `u64::MAX-11 ..= u64::MAX-15` in both twins (R0_E1 §2). The generic
+/// equality/uniqueness gate covers drift; this pins the contract values.
+#[test]
+fn device_claim_error_band_is_pinned() {
+    for (name, offset) in [
+        ("SYS_ERR_DEVICE_UNKNOWN", 11u64),
+        ("SYS_ERR_DEVICE_CLAIMED", 12),
+        ("SYS_ERR_DEVICE_INDETERMINATE", 13),
+        ("SYS_ERR_DEVICE_FAILED", 14),
+        ("SYS_ERR_CLAIM_INVALID", 15),
+    ] {
+        for path in [KERNEL_ABI, SHARED_ABI] {
+            assert_eq!(
+                const_value(path, name),
+                Some(u64::MAX - offset),
+                "{path}: {name} must be u64::MAX-{offset} (R0_E1 §2)"
+            );
+        }
+    }
+}
+
+/// Phase 24.2: `CapType::Authority` = 18 — kernel discriminant order is
+/// authoritative (the F-22-1x lesson): the shared `CAP_TYPE_AUTHORITY`
+/// const must equal 18 AND the kernel enum must declare `Authority = 18`.
+/// Grant classes pack into `object_ref` as u8 1/2/3 — pinned in the
+/// shared twin.
+#[test]
+fn authority_cap_type_and_grant_class_parity() {
+    assert_eq!(
+        const_value(SHARED_ABI, "CAP_TYPE_AUTHORITY"),
+        Some(18),
+        "shared twin: CAP_TYPE_AUTHORITY must be 18 (R0_E1 §4 row 18)"
+    );
+    for (name, value) in [
+        ("AUTHORITY_GRANT_VM_HOSTING", 1u64),
+        ("AUTHORITY_GRANT_DEVICE_DMA", 2),
+        ("AUTHORITY_GRANT_BROKER_FACING", 3),
+    ] {
+        assert_eq!(
+            const_value(SHARED_ABI, name),
+            Some(value),
+            "shared twin: {name} must be {value} (R0.8 §6 grant classes)"
+        );
+    }
+    let cap_src = read_anchor(KERNEL_CAPABILITY);
+    assert!(
+        cap_src.contains("Authority = 18"),
+        "kernel twin: CapType::Authority must keep discriminant 18"
+    );
+}
+
+/// Phase 24.2: the Authority structural properties are pinned at the
+/// exact enforcement points — unconditionally non-delegable over
+/// COPY/MINT (resolve_source_grantable), MOVE (move_cap_between_slots),
+/// and IPC deposit (deposit_ipc_caps_transactional); non-retypeable via
+/// absence from both `parse_cap_type` and `validate_retype_request`;
+/// fixed R|W at the insert funnel. Mutation criterion: deleting any one
+/// check fails this pin.
+#[test]
+fn authority_structural_gates_are_present() {
+    let space = read_anchor(KERNEL_CAP_SPACE);
+    let flat: String = space.chars().filter(|c| !c.is_whitespace()).collect();
+
+    // The three unconditional rejection sites + the funnel mask. (The
+    // flattened source strips whitespace inside string literals too, so
+    // the needles are whitespace-free.)
+    assert_eq!(
+        flat.matches("\"Authoritycapabilitiesarenotdelegable\"").count(),
+        2,
+        "cap/space.rs: the non-delegable rejection must cover BOTH \
+         resolve_source_grantable (COPY/MINT) and move_cap_between_slots"
+    );
+    assert!(
+        flat.contains("\"AuthoritycapabilitiesarenottransferableoverIPC\""),
+        "cap/space.rs: deposit_ipc_caps_transactional must reject \
+         Authority pre-commit"
+    );
+    assert!(
+        flat.contains("\"AuthoritycapabilityrightsexceedthefixedR|Wmask\""),
+        "cap/space.rs: the insert funnel must enforce the fixed R|W mask"
+    );
+
+    // Non-retypeable: no Authority arm in either decode point — a type
+    // that cannot be parsed or validated can never be retyped.
+    let helpers = read_anchor(KERNEL_SYSCALL_HELPERS);
+    let helpers_flat: String = helpers.chars().filter(|c| !c.is_whitespace()).collect();
+    let parse_fn_start = helpers_flat
+        .find("fnparse_cap_type")
+        .expect("parse_cap_type missing");
+    let parse_fn = &helpers_flat[parse_fn_start..];
+    assert!(
+        !parse_fn.contains("CapType::Authority"),
+        "parse_cap_type must NOT decode 18 — Authority is non-retypeable"
+    );
+    let validate_start = flat
+        .find("fnvalidate_retype_request")
+        .expect("validate_retype_request missing");
+    let validate_fn = &flat[validate_start..flat.len().min(validate_start + 3000)];
+    assert!(
+        !validate_fn.contains("CapType::Authority"),
+        "validate_retype_request must NOT have an Authority arm — \
+         non-retypeable per R0.8 §6"
+    );
+
+    // mint() itself rejects Authority unconditionally (defense in depth —
+    // an Authority can never carry GRANT anyway).
+    let cap_src = read_anchor(KERNEL_CAPABILITY);
+    let cap_flat: String = cap_src.chars().filter(|c| !c.is_whitespace()).collect();
+    let mint_start = cap_flat.find("pubfnmint(&self").expect("mint() missing");
+    let mint_fn = &cap_flat[mint_start..cap_flat.len().min(mint_start + 1200)];
+    assert!(
+        mint_fn.contains("CapType::Authority"),
+        "Capability::mint must reject Authority before the GRANT check"
+    );
 }

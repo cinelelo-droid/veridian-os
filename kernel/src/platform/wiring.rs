@@ -127,7 +127,7 @@ fn author_declared_resources(
             PlatformDevice::new(
                 DeviceId::platform(DECLARED_DEVICE_NAMESPACE, DECLARED_FRAMEBUFFER_DEVICE_ID),
                 DeviceType::Display,
-                DeviceCapabilities::empty(),
+                DeviceCapabilities::from_bits(0),
                 InterruptSource::LegacyIsaLine { line: 0 },
             )
             .try_with_mmio_window(phys, len)?,
@@ -140,7 +140,7 @@ fn author_declared_resources(
         PlatformDevice::new(
             DeviceId::platform(DECLARED_DEVICE_NAMESPACE, DECLARED_RESERVED_PAGE_DEVICE_ID),
             DeviceType::Generic(0x20), // documented tag: reserved page
-            DeviceCapabilities::empty(),
+            DeviceCapabilities::from_bits(0),
             InterruptSource::LegacyIsaLine { line: 0 },
         )
         .try_with_mmio_window(hints.reserved_page, 0x1000)?,

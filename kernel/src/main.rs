@@ -649,6 +649,7 @@ fn boot_resource_hints() -> crate::platform::wiring::BootResourceHints {
         .and_then(|info| {
             info.memory_map
                 .regions()
+                .iter()
                 .find(|region| region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable)
                 .map(|region| region.start)
         })

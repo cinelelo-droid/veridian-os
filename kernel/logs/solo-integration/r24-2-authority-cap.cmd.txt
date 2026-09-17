@@ -1,0 +1,111 @@
+# Phase 24.2 — `Authority` cap type 18 + twins/pins (STRUCTURAL ONLY)
+#
+# Scope honored: type + properties only. NO SYS_DEVICE_CLAIM dispatch,
+# no claim issuance, no ownership-gate checks (24.4), no contract edits,
+# no new users beyond tests. cargo fmt --all NOT run (R-24-5).
+#
+# Read first (in order):
+#   PLAN-PHASE24.md (R-24-1..6, DQ-24-3)
+#   docs/ring0/R0_8_DRIVER_DOMAINS.md §6 (authority-cap properties)
+#   docs/ring0/R0_E1_RING3_ABI_CONTRACT.md §4 row 18 + §3.7 row 70 + §2
+#   kernel/src/cap/capability.rs + cap/space.rs (delegation/retype paths)
+#   kernel/src/platform/ownership.rs (24.1 storage, DQ-24-3 carrier home)
+#
+# ── cap/capability.rs ────────────────────────────────────────────
+#   CapType::Authority = 18 (kernel discriminant order authoritative).
+#   is_authority(); family_mask() -> CapRights::RW (fixed R|W issuance
+#   mask; GRANT never legal); Display arm; GEN_NONE comment updated.
+#   Capability::mint() rejects Authority BEFORE the GRANT check —
+#   defense in depth: an Authority can never carry GRANT anyway.
+#
+# ── cap/space.rs (enforcement points) ────────────────────────────
+#   insert_cap_slot funnel (~line 1032): Authority with rights beyond
+#     R|W -> "Authority capability rights exceed the fixed R|W mask".
+#   resolve_source_grantable (~line 1618): unconditional Authority
+#     rejection BEFORE the GRANT check -> covers COPY and MINT.
+#   move_cap_between_slots (~line 3411): explicit Authority rejection —
+#     MOVE never consults GRANT, so the type check is required.
+#   deposit_ipc_caps_transactional pre-commit loop (~line 3638):
+#     unconditional Authority rejection before the GRANT check — the
+#     F-23-01 gate's structural half; receiver_root device-resource
+#     check lands in Phase 24.4.
+#   validate_retype_request: no Authority arm — catch-all
+#     "object type not supported by SYS_RETYPE" (fail-closed by
+#     omission); parse_cap_type in syscall/helpers.rs never decodes 18.
+#   Visibility: copy_cap_to_cnode_slot / move_cap_between_slots /
+#     validate_retype_request raised to pub(crate) for host tests
+#     (mint_cap_to_cnode_slot was already pub(crate)).
+#
+# ── DQ-24-3 binding carrier decision ─────────────────────────────
+#   SIDE RECORD, keyed by the cap instance's CDT identity
+#   (cdt_node, cdt_gen) — NOT a Capability field.
+#   Rationale: Capability is pinned <=40B incl. Option niche
+#   (compile-time assert); a (DeviceId,u32) field would bust it and
+#   object_ref is already owned per-family (IoMem handle, packed
+#   Interrupt range). (cdt_node,cdt_gen) is generation-exact under
+#   R-19-1: a recycled CDT node carries a new generation, so stale
+#   bindings can never alias (lookup fails closed).
+#   platform/ownership.rs gains DeviceBinding{cdt_node,cdt_gen,device,
+#   claim_gen} + DeviceBindingTable[64]; merged with OwnershipTable into
+#   ONE ClaimTables leaf mutex so 24.3 claim-install is atomic.
+#   Surface: binding_of (read under CAP_SPACE), bind_cap / rebind_cap /
+#   unbind_cap (reserved write paths — 24.3 install, 24.4 intra-domain
+#   propagation, 24.5 revoke sweep). reset_ownership clears both.
+#   NO callers outside the module — verified by grep.
+#
+# ── Twins ────────────────────────────────────────────────────────
+#   kernel/src/syscall/abi.rs + shared/src/syscall_abi.rs:
+#     SYS_DEVICE_CLAIM = 70 (+ SYS_DEVICE_RESERVED_71..=79) —
+#     contract-ahead-of-code, NO dispatch arm anywhere (grep-verified).
+#     SYS_ERR_DEVICE_UNKNOWN = MAX-11, SYS_ERR_DEVICE_CLAIMED = MAX-12,
+#     SYS_ERR_DEVICE_INDETERMINATE = MAX-13, SYS_ERR_DEVICE_FAILED =
+#     MAX-14, SYS_ERR_CLAIM_INVALID = MAX-15 (R0_E1 §2 band).
+#   shared twin additionally: CAP_TYPE_AUTHORITY = 18,
+#     AUTHORITY_GRANT_VM_HOSTING/DEVICE_DMA/BROKER_FACING = 1/2/3.
+#   platform/device_tree.rs: AuthorityGrantClass is now #[repr(u8)]
+#   with explicit =1/=2/=3 + as_u8()/from_u8() — the enum IS the
+#   packed object_ref encoding (no forked enum, per directive).
+#
+# ── Pins (kernel/tests/r01a-host) ────────────────────────────────
+#   abi_gates.rs (+4 tests):
+#     device_claim_block_numbering_is_pinned — 70 + reserved 71..=79
+#       in BOTH twins (dense gate then holds 0..79 contiguous).
+#     device_claim_error_band_is_pinned — the five MAX-11..15 consts in
+#       both twins (generic equality/uniqueness gate covers drift too).
+#     authority_cap_type_and_grant_class_parity — CAP_TYPE_AUTHORITY=18
+#       + grant classes 1/2/3 + kernel "Authority = 18" discriminant.
+#     authority_structural_gates_are_present — flattened-source pins on
+#       all four rejection sites + parse/validate absence + mint() arm.
+#     Existing dense-numbering + typed-error gates are dynamic scanners
+#       — they auto-cover the new consts (verified by pass).
+#   r24_2.rs (new, 8 REAL behavioral tests over path-included
+#   CapabilitySpace — the harness compiles kernel modules by path):
+#     inserts with fixed R|W / rejects wider stamps (funnel);
+#     COPY + MINT rejected via resolve_source_grantable (typed error
+#     text proves the type check fires before GRANT);
+#     MOVE rejected unconditionally; IPC deposit rejected pre-commit;
+#     validate_retype_request(Authority) -> catch-all error;
+#     mint() helper rejects; CDT-edge revoke removes the cap.
+#
+# ── 24.1 fallout fixed in this commit ────────────────────────────
+#   wiring.rs is #[cfg(feature="r02b-i1-logical-topology")] — the 24.1
+#   default-profile check never compiled it. Host mirror caught:
+#     DeviceCapabilities::empty() -> from_bits(0) (two sites);
+#     main.rs regions().find() -> regions().iter().find() (slice);
+#     host mirror platform/mod.rs gains `pub mod ownership` +
+#     re-exports. Feature-gated kernel check now green.
+#
+# Verification:
+#   cargo check -p veridian-kernel                                -> green
+#   cargo check -p veridian-kernel --features r02b-i1-logical-topology
+#                                                                 -> green
+#   cargo check -p veridian-shared -p libveridian -p vmm_smoke -p init
+#                                                                 -> green
+#   cargo test --lib (r01a-host, from neutral cwd — E0152 workaround):
+#     1226 passed, 0 failed (incl. 8 r24_2 + 9 abi_gates)
+#   grep: no SYS_DEVICE_CLAIM dispatch arm; no ownership/binding
+#     callers outside platform/ownership.rs; no contract-doc diffs.
+#
+# STOP conditions: none. DQ-24-3 resolved WITHOUT a cap-layout change —
+# the side-table carrier preserves the 40-byte Option<Capability>
+# assertion and adds generation-exactness for free via CDT identity.

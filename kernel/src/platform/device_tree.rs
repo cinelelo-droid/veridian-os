@@ -203,15 +203,37 @@ impl DeviceResources {
 }
 
 /// Grant classes for non-device authority records (R0.8 §6; discriminants
-/// mirror the contract's `Authority` cap grant-class field 1/2/3).
+/// ARE the contract's `Authority` cap `object_ref` grant-class field —
+/// R0_E1 §4 row 18 pins 1/2/3; `shared::syscall_abi::AUTHORITY_GRANT_*`
+/// carries the same values).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
 pub enum AuthorityGrantClass {
     /// Class 1 — VM-hosting authority (`SYS_VM_CREATE` input).
-    VmHosting,
+    VmHosting = 1,
     /// Class 2 — device-DMA authority (`SYS_DMA_DOMAIN_CREATE` input).
-    DeviceDma,
+    DeviceDma = 2,
     /// Class 3 — broker/claim-facing (the claim anchor class).
-    BrokerFacing,
+    BrokerFacing = 3,
+}
+
+impl AuthorityGrantClass {
+    /// The packed u8 carried in an `Authority` cap's `object_ref`.
+    #[must_use]
+    pub const fn as_u8(self) -> u8 {
+        self as u8
+    }
+
+    /// Fail-closed decode of the packed grant class (claim path, 24.3).
+    #[must_use]
+    pub const fn from_u8(value: u8) -> Option<Self> {
+        match value {
+            1 => Some(Self::VmHosting),
+            2 => Some(Self::DeviceDma),
+            3 => Some(Self::BrokerFacing),
+            _ => None,
+        }
+    }
 }
 
 /// A claimable non-device authority record (R0.8 §1.2; claim namespace 2).

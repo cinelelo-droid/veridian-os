@@ -207,6 +207,26 @@ pub const SYS_DMA_RESERVED_67: u64 = 67;
 pub const SYS_DMA_RESERVED_68: u64 = 68;
 pub const SYS_DMA_RESERVED_69: u64 = 69;
 
+// ── R0.8 device/broker block 70–79 (Phase 24, Provisional) ────────────
+// Contract-ahead-of-code: the consts pin dense numbering and the block
+// boundary; `SYS_DEVICE_CLAIM` dispatch lands in Phase 24.3.
+/// `SYS_DEVICE_CLAIM` (R0_E1 §3.7): `claim(target, dest_cnode, base_slot,
+/// access, anchor_slot)` — RDI=packed target (`ns<<56 | id`, bits 55:48
+/// reserved-zero → SYS_ERR_CLAIM_INVALID), RSI=target CNode cptr,
+/// RDX=base slot, R10=access (0=Exclusive, 1=Shared), R8=anchor slot →
+/// RAX=0, RDX=claim_generation.
+pub const SYS_DEVICE_CLAIM: u64 = 70;
+/// 71–79 reserved for the device/broker block.
+pub const SYS_DEVICE_RESERVED_71: u64 = 71;
+pub const SYS_DEVICE_RESERVED_72: u64 = 72;
+pub const SYS_DEVICE_RESERVED_73: u64 = 73;
+pub const SYS_DEVICE_RESERVED_74: u64 = 74;
+pub const SYS_DEVICE_RESERVED_75: u64 = 75;
+pub const SYS_DEVICE_RESERVED_76: u64 = 76;
+pub const SYS_DEVICE_RESERVED_77: u64 = 77;
+pub const SYS_DEVICE_RESERVED_78: u64 = 78;
+pub const SYS_DEVICE_RESERVED_79: u64 = 79;
+
 /// `SYS_VM_CREATE` backend hint / return encodings.
 pub const VM_BACKEND_AUTO: u64 = 0;
 pub const VM_BACKEND_VMX: u64 = 1;
@@ -275,6 +295,20 @@ pub const SYS_ERR_RECLAIM_RETAINED: u64 = u64::MAX - 9;
 /// complete — the object no longer exists. Distinct from
 /// SYS_ERR_IPC_TIMEOUT: the deadline did not fire, the peer is gone.
 pub const SYS_ERR_OBJECT_DESTROYED: u64 = u64::MAX - 10;
+
+// ── R0.8 typed device-claim errors (Phase 24; contract-ahead-of-code) ──
+/// Claim target not present in the frozen platform inventory.
+pub const SYS_ERR_DEVICE_UNKNOWN: u64 = u64::MAX - 11;
+/// Device already claimed under a live generation.
+pub const SYS_ERR_DEVICE_CLAIMED: u64 = u64::MAX - 12;
+/// A prior claim's revocation is indeterminate (cleanup unconfirmed) —
+/// re-claim is blocked until the lifecycle resolves (GCP-6).
+pub const SYS_ERR_DEVICE_INDETERMINATE: u64 = u64::MAX - 13;
+/// The device's lifecycle state is `Failed` (terminal).
+pub const SYS_ERR_DEVICE_FAILED: u64 = u64::MAX - 14;
+/// Malformed claim encoding: unknown namespace, non-zero reserved bits
+/// 55:48, bad slot window/access value, or unusable anchor slot.
+pub const SYS_ERR_CLAIM_INVALID: u64 = u64::MAX - 15;
 
 // ── R0.5 guest-memory map permission flags (Phase 14.2/A2) ─────────────
 pub const GMAP_PERM_READ: u64 = 1 << 0;
@@ -376,6 +410,23 @@ pub const CAP_TYPE_GUEST_MEMORY: u64 = 16;
 /// rights set as the Vm family (`READ|WRITE|GRANT|REVOKE`); created by
 /// `SYS_DMA_DOMAIN_CREATE`, never retypeable from Untyped.
 pub const CAP_TYPE_DMA_DOMAIN: u64 = 17;
+/// R0.8 (Phase 24): `Authority` — kernel `CapType::Authority`. A
+/// kernel-issued grant of a non-device capability class; issued ONLY by
+/// `SYS_DEVICE_CLAIM`. Non-retypeable, non-delegable over every channel
+/// (COPY/MINT/MOVE reject; IPC transfer rejects), mint-once per claim
+/// per class, generation-exact via the claim generation. Legal rights
+/// are exactly `READ|WRITE` — fixed at issuance, never `GRANT`.
+/// `object_ref` packs the u8 grant class (`AUTHORITY_GRANT_*`).
+pub const CAP_TYPE_AUTHORITY: u64 = 18;
+
+// ── R0.8 Authority grant classes (object_ref payload, §6) ────────────
+
+/// Grant class 1 — VM-hosting authority (`SYS_VM_CREATE` input).
+pub const AUTHORITY_GRANT_VM_HOSTING: u64 = 1;
+/// Grant class 2 — device-DMA authority (`SYS_DMA_DOMAIN_CREATE` input).
+pub const AUTHORITY_GRANT_DEVICE_DMA: u64 = 2;
+/// Grant class 3 — broker/claim-facing (the claim anchor class).
+pub const AUTHORITY_GRANT_BROKER_FACING: u64 = 3;
 
 // ── Capability Rights Bits ─────────────────────────────────────────
 

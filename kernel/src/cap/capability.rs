@@ -15,8 +15,8 @@ pub const CDT_NODE_NONE: u32 = u32::MAX;
 
 /// R-19-1 (§1.3): sentinel generation for capabilities that do not name a
 /// registry slot (`IoPort`, `Interrupt`, `Policy`, `SharedFrame`,
-/// `VirtioDevice`, `VSpace`, `Null`). Allocation never assigns `0`, so a
-/// `0` stamp can never collide with a live instance.
+/// `VirtioDevice`, `VSpace`, `Authority`, `Null`). Allocation never
+/// assigns `0`, so a `0` stamp can never collide with a live instance.
 pub const GEN_NONE: u32 = 0;
 
 /// R-19-1 (§1.3): a handle returned by `CapabilitySpace::alloc_*` — the
@@ -228,6 +228,20 @@ pub enum CapType {
     /// `VirtioDevice`-family grant or a `Vm` cap with `WRITE` (§2.3).
     /// Mappings are `Frame`-backed and perms-aware (A16-D-5).
     DmaDomain = 17,
+    /// R0.8 §6 authority object (R0_E1 §4 row 18): a kernel-issued grant
+    /// of a non-device capability class — `object_ref` packs the u8 grant
+    /// class (1=`VM_HOSTING`, 2=`DEVICE_DMA`, 3=`BROKER_FACING`).
+    ///
+    /// Structural properties (contract §6, enforced in `cap/space.rs`):
+    /// issued ONLY by `SYS_DEVICE_CLAIM` (Phase 24.3), non-retypeable
+    /// (`validate_retype_request` has no arm), non-delegable over every
+    /// channel (COPY/MINT/MOVE and IPC transfer reject unconditionally),
+    /// mint-once per claim per class, generation-exact via the claim
+    /// generation recorded in the CDT-anchored install set. Fixed `R|W`
+    /// rights at issuance — never `GRANT`, which is what makes the
+    /// unconditional delegation rejection indistinguishable from a
+    /// missing-rights rejection at the syscall boundary.
+    Authority = 18,
 }
 
 impl CapType {
@@ -246,16 +260,28 @@ impl CapType {
         matches!(self, Self::DmaDomain)
     }
 
+    /// R0.8 §6 `Authority` cap: the legal-rights set is exactly `R|W` —
+    /// fixed at issuance (R0_E1 §4 row 18). `GRANT` is never legal, which
+    /// is what makes the cap structurally non-delegable; the insert
+    /// funnel rejects any wider stamp.
+    #[inline]
+    pub const fn is_authority(self) -> bool {
+        matches!(self, Self::Authority)
+    }
+
     /// A-19-4 (§3.8): the legal-rights mask for the first capability of a
     /// newly created object of this type. Vm-family and `DmaDomain` caps
     /// are `R|W|G|V` (`EXECUTE` is never legal — the insert funnel
-    /// enforces it); every other retyped object gets the full mask.
+    /// enforces it); `Authority` is exactly `R|W` (R0.8 §6); every other
+    /// retyped object gets the full mask.
     #[inline]
     pub const fn family_mask(self) -> CapRights {
         if self.is_vm_family() {
             CapRights::VM_FAMILY
         } else if self.is_dma_domain() {
             CapRights::DMA_DOMAIN_FAMILY
+        } else if self.is_authority() {
+            CapRights::RW
         } else {
             CapRights::ALL
         }
@@ -319,6 +345,7 @@ impl fmt::Display for CapType {
             Self::Vcpu => write!(f, "Vcpu"),
             Self::GuestMemory => write!(f, "GuestMemory"),
             Self::DmaDomain => write!(f, "DmaDomain"),
+            Self::Authority => write!(f, "Authority"),
         }
     }
 }
@@ -418,7 +445,12 @@ impl Capability {
     /// The new capability has rights = self.rights ∩ new_rights.
     /// The badge is set to identify the client in IPC.
     /// Returns None if the source doesn't have GRANT right.
+    /// R0.8 §6: `Authority` is unconditionally non-delegable — rejected
+    /// before the rights check so no rights mask can ever mint one.
     pub fn mint(&self, new_rights: CapRights, badge: u64) -> Option<Self> {
+        if self.cap_type == CapType::Authority {
+            return None;
+        }
         if !self.rights.contains(CapRights::GRANT) {
             return None;
         }

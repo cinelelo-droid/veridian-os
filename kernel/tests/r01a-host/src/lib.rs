@@ -6502,6 +6502,11 @@ pub mod source_pins;
 /// door: delivery clears TF/NT/RF but never DF).
 pub mod r22_4;
 
+/// Phase 24.2 / R0.8 §6: `Authority` cap-type structural pins — fixed
+/// R|W funnel, unconditional non-delegability (COPY/MINT/MOVE/IPC),
+/// non-retypeable, CDT-edge generation exactness.
+pub mod r24_2;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

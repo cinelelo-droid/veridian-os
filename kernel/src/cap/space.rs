@@ -1024,6 +1024,15 @@ impl CapabilitySpace {
             return Err("EXECUTE is never legal on Vm-family or DmaDomain capabilities");
         }
 
+        // R0.8 §6 (R0_E1 §4 row 18): an `Authority` cap's rights are fixed
+        // `R|W` at issuance — `GRANT`/`REVOKE`/`EXECUTE` can never be
+        // legal on one. Fail closed at the funnel: a wider stamp is a
+        // kernel bug or a forged cap, never a delegation the contract
+        // permits (non-delegable is also enforced per-channel below).
+        if cap.cap_type == CapType::Authority && !CapRights::RW.contains(cap.rights) {
+            return Err("Authority capability rights exceed the fixed R|W mask");
+        }
+
         Self::ensure_root_cdt_node(&mut cap)?;
         let replaced = cnode.insert(slot, cap);
         debug_assert!(replaced.is_none());
@@ -1194,7 +1203,7 @@ impl CapabilitySpace {
         Ok(caps)
     }
 
-    fn validate_retype_request(
+    pub(crate) fn validate_retype_request(
         object_type: CapType,
         object_size_bits: u8,
         count: usize,
@@ -1603,6 +1612,13 @@ impl CapabilitySpace {
         if source_cap.cap_type == CapType::Null {
             return Err("source capability is null");
         }
+        // R0.8 §6: `Authority` caps are unconditionally non-delegable —
+        // rejected before the GRANT check so the property does not depend
+        // on the rights stamp (the insert funnel already forbids GRANT
+        // on Authority; this makes COPY/MINT rejection unconditional).
+        if source_cap.cap_type == CapType::Authority {
+            return Err("Authority capabilities are not delegable");
+        }
         if !source_cap.has_right(CapRights::GRANT) {
             return Err("source capability missing GRANT right");
         }
@@ -1612,7 +1628,7 @@ impl CapabilitySpace {
         Ok(source_cap)
     }
 
-    fn copy_cap_to_cnode_slot(
+    pub(crate) fn copy_cap_to_cnode_slot(
         &mut self,
         root_cnode_id: u64,
         source_cptr: u64,
@@ -3371,7 +3387,7 @@ impl CapabilitySpace {
         unsafe { vm::VcpuObject::pause(vcpu_ptr) }
     }
 
-    fn move_cap_between_slots(
+    pub(crate) fn move_cap_between_slots(
         &mut self,
         root_cnode_id: u64,
         source_cptr: u64,
@@ -3391,6 +3407,11 @@ impl CapabilitySpace {
             };
             if cap.cap_type == CapType::Null {
                 return Err("source capability is null");
+            }
+            // R0.8 §6: `Authority` is unconditionally non-delegable —
+            // MOVE does not consult GRANT, so the type check is explicit.
+            if cap.cap_type == CapType::Authority {
+                return Err("Authority capabilities are not delegable");
             }
         }
 
@@ -3609,6 +3630,14 @@ impl CapabilitySpace {
                 .ok_or("missing IPC capability during transfer")?;
             if cap.cap_type == CapType::Null {
                 return Err("null IPC capability during transfer");
+            }
+            // R0.8 §6 + F-23-01: `Authority` caps never transfer over IPC
+            // — unconditional, before the GRANT check, inside the
+            // pre-commit validation loop so rejection is atomic (no
+            // partial deposit). The device-resource receiver_root check
+            // lands here in Phase 24.4.
+            if cap.cap_type == CapType::Authority {
+                return Err("Authority capabilities are not transferable over IPC");
             }
             if !cap.has_right(CapRights::GRANT) {
                 return Err("IPC capability missing GRANT right");

@@ -35,6 +35,9 @@ pub mod iommu_wiring;
 pub mod memory;
 #[path = "../../../../src/platform/node.rs"]
 pub mod node;
+/// R0.8 Phase 24.1/24.2: device-ownership + cap-binding storage.
+#[path = "../../../../src/platform/ownership.rs"]
+pub mod ownership;
 #[path = "../../../../src/platform/provenance.rs"]
 pub mod provenance;
 #[path = "../../../../src/platform/query.rs"]
@@ -52,8 +55,10 @@ pub mod synthetic;
 pub use builder::PlatformGraphBuilder;
 pub use canonical::{CanonicalNode, CanonicalRelation, CanonicalRelationKind, CanonicalSnapshot};
 pub use device_tree::{
-    DeviceId, DeviceScope, DeviceTree, DeviceType, IommuUnit, IommuUnitId, PlatformDevice,
+    AuthorityGrantClass, AuthorityRecord, DeviceId, DeviceResources, DeviceScope, DeviceTree,
+    DeviceType, IommuUnit, IommuUnitId, MmioWindow, PlatformDevice,
 };
+pub use ownership::OwnershipRecord;
 pub use error::{PlatformError, Result};
 pub use graph::{NodeIter, PlatformGraph, RelationIter};
 pub use id::{node_capacity_is_representable, GraphId, NodeId, MAX_REPRESENTABLE_NODE_SLOTS};
