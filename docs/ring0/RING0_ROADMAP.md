@@ -496,3 +496,11 @@ R0.8-facing), including the F-22-9 wrapper-coverage deferral.
 Carried open: F-22-12 residual invariant (22.4b): handlers reachable
 in the syscall-exit window must not perform gs-relative memory
 access; F-22-1 deferral (ADR-0010 register-only replies).
+
+**Phase 23 — R0.8 design (driver-domain ownership + Ring-3 delivery
+contract) opened 2026-09-17.** Plan in `PLAN-PHASE23.md`: surface/gap
+audit, then the normative contract `R0_8_DRIVER_DOMAINS.md`
+(ownership model, delivery ABI, lifecycle, fault/recovery, security
+invariants, VMM Ring-3 model), ABI-amendment decisions under R-23-2
+(zero new syscall surface unless a gap is proven). Design phase only —
+implementation is Phase 24+.
