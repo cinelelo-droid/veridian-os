@@ -106,3 +106,4 @@ decides which wrappers are needed).
 | Step | State | Summary | Sidecar | Verification |
 |---|---|---|---|---|
 | 23.0 | done | this plan | — | architect |
+| 23.1 | done | `docs/ring0/R0_8_SURFACE_AUDIT.md`: broker inventory (zero syscall-reachable calls in production; PHASE2_BROKER custodies IOAPICs only), all Ring-3 device doors with authority chains, manifest↔platform join verdict (no shared key — `DeviceCapabilityRequest` is class-only, `PlatformDevice` has no resource fields), VCPU_RUN exit table + VMM loop shape + missing pieces, sandbox provenance invariants (device-broker/PM/virtio-core/GCP-6), gap list GAP-23-1..9 + DQ evidence table. Audit-only; no code/contract/test changes. | `kernel/logs/solo-integration/r23-1-surface-audit.cmd.txt` | source-level inventory; all caller claims verified by rg over kernel/src + tests; no build needed (no code touched) |

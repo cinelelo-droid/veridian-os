@@ -1,0 +1,107 @@
+# r23-1-surface-audit — Phase 23.1 (audit-only memo)
+# Base: hoplite/parion-f1e092d0 @ 7ad522a2 (includes Phase 23 plan).
+# Output: docs/ring0/R0_8_SURFACE_AUDIT.md — no code/contract/test changes.
+
+## Steps performed
+
+# 1. Sync
+git fetch origin && git checkout hoplite/parion-f1e092d0 && git pull --ff-only
+# -> HEAD 7ad522a2 (phase23 23.0 plan), clean tree.
+
+# 2. Read PLAN-PHASE23.md (rulings R-23-1..4, DQ-23-1..7, step table).
+
+# 3. (a) Broker inventory
+wc -l kernel/src/platform/broker/*.rs            # 1868 total, 9 modules
+grep "pub fn" kernel/src/platform/broker/*.rs    # full public surface
+rg "provision_device|deliver_mmio|deliver_irq|deliver_dma_domain|
+    issue_dma_attachment|clear_dma_attachment|bind_driver|activate_device|
+    activate_factory_device|revoke_device|release_provisioned|
+    bootstrap_devices|may_be_assigned|lifecycle_of" -g '*.rs'
+# Callers found:
+#   wiring.rs:337 broker_init -> PHASE2_BROKER (main.rs:615, boot S8)
+#   wiring.rs:103/203 freeze_from_madt -> device_tree gets IOAPIC devs only
+#   space.rs:2827 may_be_assigned (inside #[cfg(test)] arm of
+#     dma_domain_attach_device; not(test) arm -> UnsupportedBackend)
+#   space.rs:2986 clear_dma_attachment (cfg(test)+iommu-program arm of
+#     dma_domain_detach_device)
+#   boot_selftest.rs: local broker (provision/deliver_mmio/receive_mmio/
+#     revoke) under all(pci-program, iommu-program)
+#   handoff.rs:287 revoke_device is the HANDOFF table fn (mod.rs:5320),
+#     distinct from broker.revoke_device
+#   everything else: r01a-host tests + phase2-fuzz only
+# VERDICT: zero broker calls syscall-reachable in production builds.
+
+# 4. (b) Ring-3 doors — read each dispatcher arm in kernel/src/syscall/mod.rs
+#   30 VSPACE_MAP_FRAME (2327): Frame|IoMem + WRITE; MMIO gets NC/WT(+PAT);
+#     space.rs:2436 IoMem<->non-RAM polarity; no ownership check.
+#   31 IOPORT_ENABLE (2499): Tcb WRITE + IoPort READ + target isolation;
+#     tcb.allowed_io_ranges[4]; TSS IOPB.
+#   32 INTERRUPT_BIND (2591): Interrupt READ + Notification WRITE;
+#     irq = object_ref & 0xFFFF (range START only); BOUND_INTERRUPTS
+#     first-come; ioapic::configure_irq edge/active-high/fixed/apic0/masked.
+#   36 IRQ_ACK (3863): Interrupt READ; unmask(irq).
+#   40-47 SYS_VIRTIO_* (4095-4453): all #[cfg(feature="virtio")];
+#     VirtioDevice cap R/W per arm; kernel performs MMIO via handoff entry;
+#     DMA_MAP calls authority.authorize (4343); BIND (4419) needs only a
+#     writable CNode + mint-once latch (no device authority).
+#   48 ROUNDTRIP_RESULT: cfg(all(virtio,pci-program)); selftest + handoff
+#     revoke.
+#   50-59 VM block (4456+): VM_CREATE authority = tagged VirtioDevice
+#     (VM_AUTHORITY_TAG 1<<63, WRITE, live, CDT-valid); register_vm_authority
+#     / bind_vm_authority_to_cnode_slot have NO production caller.
+#   60-66 DMA block (4707+): DOMAIN_CREATE authority = tagged VirtioDevice
+#     or Vm +WRITE; domain unbound to devices; ATTACH/DETACH (64/65)
+#     not(test) arm -> UnsupportedBackend before the broker; GETFAULT regs.
+#   capability.rs:421 mint(): IoPort/Interrupt badge range-subdivision
+#     (child subset of parent, non-inverted); all other types copy
+#     object_ref verbatim — no ownership consultation anywhere.
+#   space.rs:1197 validate_retype_request: Endpoint/Notification/CNode/
+#     Tcb/Frame/IoMem only — Untyped NOT retypeable.
+#   space.rs:1348/1377/1399: new_foreign called ONLY in create_root_cspace
+#     (slot 20 = first non-Usable region, 4KiB; slot 21 = framebuffer).
+#     => No runtime door creates a foreign untyped over arbitrary phys.
+
+# 5. (c) manifest<->platform join
+#   component/types/capability_request.rs: DeviceCapabilityRequest =
+#     DeviceClass x DeviceAccess (abstract; no instance/BAR/IRQ).
+#   consumer.rs:157 capability_request_to_rights -> R|W only;
+#     :292 validate_declared_grants(parsed, RIGHTS_ALL) — vacuous at boot.
+#   consumer.rs:467 spawn_component -> Minimal root, no device provisioning.
+#   device_tree.rs:70 PlatformDevice = id + DeviceType + DeviceCapabilities
+#     + InterruptSource — NO MMIO/BAR field.
+#   wiring.rs freeze_from_madt: manifest authored from MADT only (CPUs +
+#     IOAPIC interrupt domains + IOAPICs-as-devices). No PCI/BAR data.
+#   => no shared key between request class and platform device; no join.
+
+# 6. (d) VCPU_RUN
+#   vm.rs:386 VmExit 14 classes; :416 encode -> RDX/R8/R9 (+RAX=0).
+#   vm.rs:873 run(): Parked->Entered->Parked; VMX/SVM ->
+#     UnsupportedBackendFeature (vmlaunch/vmrun host-gated); ModelOnly
+#     host-test only (Halt/Pause).
+#   mod.rs:4638 arm: enter_vcpu_run latch, CAP_SPACE dropped before run.
+#   vmm_smoke/src/main.rs: reference VMM skeleton; expects broker-installed
+#     VM authority at slot 3 (never installed -> VM_DENIED).
+
+# 7. (e) sandbox provenance (C:/Users/leo1l/)
+#   veridian-device-broker-sandbox/crates/device-broker-core/src/lib.rs
+#     (619 lines, sealed @143fb827): typestate lifecycle, drop bomb,
+#     registry/bootstrap; kernel port adds S6 deliver_* + attachment
+#     machinery + lifecycle_of + release_provisioned.
+#   veridian-platform-model-sandbox/docs/INVARIANTS.md: PM-I001..036 +
+#     PM-INV-010..022 (immutability, NodeId gen+GraphId, memory overlap
+#     policy, unique DeviceId, non-overlapping IOMMU scopes, unique
+#     (cpu,vector) routes, no heap/unsafe).
+#   veridian-virtio-core-sandbox/docs/INVARIANTS.md + PROVENANCE.md:
+#     FN/DS/DC/SQ/PQ/EN families (Ring-3 model obligations, not kernel).
+#   veridian-guest-control-proto-sandbox/docs/gcp-6-resource-grants.md,
+#     gcp-7-fault-transport.md, limits.md: supervisor-authoritative grant
+#     lifecycle; Active only after guest ACK; AuthorityRemovedAwaiting-
+#     Cleanup; RevokeIndeterminate never restores authority; bounded
+#     tables; epoch reconciliation on reconnect.
+
+## Result
+
+Memo written: docs/ring0/R0_8_SURFACE_AUDIT.md (sections a-f).
+No source, contract, or test files modified. No build/test run needed
+(audit-only); the Windows E0152 r01a-host issue is environmental — noted
+in the memo, not a finding.
