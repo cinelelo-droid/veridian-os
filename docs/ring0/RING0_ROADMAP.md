@@ -497,10 +497,16 @@ Carried open: F-22-12 residual invariant (22.4b): handlers reachable
 in the syscall-exit window must not perform gs-relative memory
 access; F-22-1 deferral (ADR-0010 register-only replies).
 
-**Phase 23 — R0.8 design (driver-domain ownership + Ring-3 delivery
-contract) opened 2026-09-17.** Plan in `PLAN-PHASE23.md`: surface/gap
-audit, then the normative contract `R0_8_DRIVER_DOMAINS.md`
-(ownership model, delivery ABI, lifecycle, fault/recovery, security
-invariants, VMM Ring-3 model), ABI-amendment decisions under R-23-2
-(zero new syscall surface unless a gap is proven). Design phase only —
-implementation is Phase 24+.
+**Phase 23 — R0.8 design CLOSED 2026-09-17, contract ratified
+(external C2 verdict CONFORMANT).** Deliverables:
+`docs/ring0/R0_8_SURFACE_AUDIT.md` (evidence base, GAP-23-1..9),
+`docs/ring0/R0_8_DRIVER_DOMAINS.md` (normative: ownership model,
+`SYS_DEVICE_CLAIM` semantics, DDENV + inventory publication, GCP-6
+indeterminate-revoke lifecycle, singleton IRQ rule, `Authority` cap
+grant classes, INV-DD-1..14, TCB split), R0_E1 amendments
+(`SYS_DEVICE_CLAIM`=70 block 70–79 Provisional, `SYS_ERR_DEVICE_*`=
+MAX-11..15, `CapType::Authority`=18, ownership+singleton gates on
+rows 1/3/7/21/22/32/33/34/36/47/50/60 incl. the IPC-deposit channel),
+`decisions/ADR-0011-device-claim-and-authority.md`. One corrective
+cycle (C1 F-23-01: IPC delegation gate) closed and verified.
+Contract-ahead-of-code — implementation is Phase 24.
