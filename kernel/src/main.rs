@@ -602,8 +602,10 @@ fn r02bi1_freeze_topology(topology: &acpi::madt::PlatformTopology) {
     // Phase 2 (PLAN-PHASE2-IMPL S7): freeze the canonical platform manifest
     // from the same MADT topology and install it for the DeviceBroker.
     // Fail-closed: rejection installs no state; sealed Phase 1 behavior is
-    // untouched either way.
-    match crate::platform::wiring::install_from_madt(topology) {
+    // untouched either way. The hints mirror the exact sources the
+    // SystemManager foreign untypeds (slots 20/21) are carved from, so a
+    // declared record bounds the same authority Ring 3 can already reach.
+    match crate::platform::wiring::install_from_madt(topology, &boot_resource_hints()) {
         Ok(true) => {
             crate::serial_println!(
                 "[PHASE2] platform manifest frozen ioapics={} mask={:#x} installed=true",
@@ -624,6 +626,36 @@ fn r02bi1_freeze_topology(topology: &acpi::madt::PlatformTopology) {
         }
         Ok(false) => crate::serial_println!("[PHASE2] platform manifest already installed"),
         Err(e) => crate::serial_println!("[PHASE2] platform manifest rejected error={:?}", e),
+    }
+}
+
+/// Compute the boot-derived declared-resource hints for
+/// `install_from_madt` (R0.8 Phase 24.1): the framebuffer extent (the
+/// pow2-rounded shape the slot-21 untyped takes, when a framebuffer is
+/// present) and the reserved/MMIO page base (the slot-20 source — first
+/// non-Usable memory-map region, fallback `0xFEC00000`).
+#[cfg(feature = "r02b-i1-logical-topology")]
+fn boot_resource_hints() -> crate::platform::wiring::BootResourceHints {
+    let boot_info = unsafe { crate::BOOT_INFO };
+    // Slot-21 shape: pow2-rounded framebuffer extent (cap/space.rs uses
+    // `size.next_power_of_two()` for the untyped's size_bits).
+    let framebuffer = boot_info.and_then(|info| {
+        info.framebuffer
+            .map(|fb| (fb.address, fb.size.next_power_of_two()))
+    });
+    // Slot-20 shape: first non-Usable memory-map region base, fallback
+    // 0xFEC00000 (same as cap/space.rs).
+    let reserved_page = boot_info
+        .and_then(|info| {
+            info.memory_map
+                .regions()
+                .find(|region| region.kind != veridian_shared::boot_info::MemoryRegionKind::Usable)
+                .map(|region| region.start)
+        })
+        .unwrap_or(0xFEC0_0000);
+    crate::platform::wiring::BootResourceHints {
+        framebuffer,
+        reserved_page,
     }
 }
 

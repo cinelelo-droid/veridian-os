@@ -1,0 +1,107 @@
+# Phase 24.1 — resource-bearing inventory + ownership storage (DATA MODEL ONLY)
+#
+# Scope honored: no new syscall, no gates, no contract edits, no test
+# changes, no behavioral change. The ownership map starts empty at boot
+# and nothing consults it outside the reserved API surface.
+#
+# Read first (in order):
+#   PLAN-PHASE24.md            (R-24-1..6, DQ-24-1..6)
+#   docs/ring0/R0_8_DRIVER_DOMAINS.md §1.1/§1.2 (owns() relation,
+#     resource-record mandate, PM-I020/PM-INV-022)
+#   docs/ring0/R0_8_SURFACE_AUDIT.md §c (PlatformDevice had no resource
+#     fields; manifest was MADT-only)
+#   kernel/src/platform/{device_tree,wiring,mod,error,interrupt}.rs
+#   kernel/src/platform/broker/* (manifest alias = DeviceTree<512>)
+#   kernel/src/cap/space.rs:1339-1410 (slot-20/21 foreign-untyped shape)
+#
+# ── device_tree.rs (data model) ──────────────────────────────────
+#   MmioWindow { phys, len } — const-validated at construction:
+#     len==0 -> EmptyInterval; phys+len overflow -> AddressOverflow;
+#     overlaps() = half-open interval test.
+#   DeviceResources — bounded fixed arrays, no heap:
+#     mmio: [MmioWindow; MAX_MMIO_WINDOWS=4], count-bounded;
+#     irq_sources: [InterruptSource; MAX_IRQ_SOURCES=2], deduped;
+#     dma_scope: Option<DeviceScope> (None = no DMA authority).
+#     push_mmio_window: capacity + intra-device overlap rejection
+#       (InvalidMemoryOverlap); push_irq_source: capacity + identity
+#       dedup (InvalidProperty).
+#   AuthorityGrantClass { VmHosting, DeviceDma, BrokerFacing } —
+#     mirrors contract grant-class field 1/2/3 (R0.8 §6).
+#   AuthorityRecord { id, grant_class } — claim namespace-2 target.
+#   PlatformDevice gains `resources: DeviceResources` (empty by default;
+#     constructor signature unchanged -> all existing call sites/tests
+#     compile unmodified). Builders: try_with_mmio_window /
+#     try_with_irq_source (validated, fail-closed) / with_dma_scope.
+#   DeviceTree gains authority_records: [Option; MAX_AUTHORITY_RECORDS=8]
+#     + register_authority_record (DuplicateDevice on id collision,
+#     DeviceCapacityExceeded on full) + authority_record()/authority_records().
+#   register_device is now the declare-time enforcement point and stays
+#     transactional (all checks before install, nothing silently dropped):
+#       DuplicateDevice; dma_scope must contain the device's own identity
+#       (InvalidProperty); dma_scope must not overlap a previously
+#       registered record's scope (IommuScopeCollision); every MMIO window
+#       globally non-overlapping vs all registered devices
+#       (InvalidMemoryOverlap — PM-INV-022 discipline on phys space).
+#
+# ── platform/ownership.rs (new, DQ-24-2) ─────────────────────────
+#   OwnershipTable — [Option<OwnershipRecord>; MAX_OWNERSHIP_RECORDS=64],
+#   no heap. Record = (DeviceId, claim_generation: u32, owner_root: u64)
+#   where owner_root is the owning CSpace's root-CNode registry id stored
+#   opaquely (platform layer stays cap-agnostic; no second copy in
+#   cap/space).
+#   Narrow surface:
+#     read-only (callable under CAP_SPACE — leaf Mutex, acquires nothing):
+#       owner_of(&DeviceId) -> Option<(gen, root)>
+#       is_owned_by(&DeviceId, root) -> bool
+#       is_owned(&DeviceId) -> bool
+#     reserved write path (NOT wired to any syscall — Phase 24.3+):
+#       grant_ownership(device, gen, root) -> Result<()>
+#         (DuplicateDevice on second live record — structural exclusivity)
+#       release_ownership(&device, gen) -> bool
+#         (exact-generation release for the future anchor-revoke coupling)
+#       reset_ownership() — called from broker_init so a re-init can never
+#         leak stale ownership; table starts empty at boot.
+#
+# ── wiring.rs (DQ-24-1 static authoring) ─────────────────────────
+#   BootResourceHints { framebuffer: Option<(u64,u64)>,
+#     reserved_page: u64 } — plain data passed in by main.rs because
+#   platform/ is #![forbid(unsafe_code)] and cannot touch BOOT_INFO.
+#   install_from_madt(topology, &hints): freeze_from_madt stays pure
+#   MADT (golden vectors untouched); author_declared_resources runs
+#   before PHASE2_STATE install — invalid records fail the whole install
+#   (fail-closed, no partial state).
+#   Declared records (namespace DECLARED_DEVICE_NAMESPACE=1, claim
+#   namespace 1 targets):
+#     id 0 DECLARED_TEST_DEVICE — MMIO [0xFE800000,+0x1000) (platform IO
+#       hole, non-overlapping all other records), declared IRQ singleton
+#       LegacyIsaLine{11}, DMA scope None — the TCG-path device.
+#     id 1 framebuffer — MMIO = (fb.address, fb.size.next_power_of_two()),
+#       mirrors slot-21 untyped exactly; omitted when no framebuffer.
+#     id 2 reserved page — MMIO = (first non-Usable memmap region start |
+#       fallback 0xFEC00000, 0x1000), mirrors slot-20 untyped exactly.
+#     authority record id 0 = AUTHORITY_RECORD_VIRTUALIZATION,
+#       VmHosting — claim namespace-2 target. Does NOT assert VMX/SVM
+#       presence: SYS_VM_CREATE's backend probe stays the fail-closed
+#       gate (R-24-3 — no hardware claims).
+#   broker_init() calls ownership::reset_ownership() (empty at boot).
+#
+# ── main.rs ──────────────────────────────────────────────────────
+#   boot_resource_hints() (same cfg gate as r02bi1_freeze_topology)
+#   derives hints from BOOT_INFO via the identical cap/space.rs sources;
+#   install_from_madt call site passes &hints. No other callers existed
+#   (host tests exercise freeze_from_madt — signature unchanged).
+#
+# Verification:
+#   cargo check -p veridian-kernel  -> clean (10.19s fresh compile;
+#     445 warnings — pre-existing dead-code class incl. the new
+#     unconsulted-by-design ownership surface)
+#   cargo check -p veridian-shared  -> clean
+#   cargo check -p libveridian      -> clean
+#   grep: no callers of ownership::* outside its own module; no
+#     install_from_madt callers besides main.rs:608
+#   cargo fmt --all NOT run (R-24-5)
+#   Windows r01a-host E0152 build-std issue: environmental, not run.
+#
+# STOP conditions: none. DQ-24-1 static authoring and DQ-24-2
+# broker/platform-layer ownership both landed as ruled; no contract
+# contradiction surfaced.

@@ -86,3 +86,4 @@ real passthrough/IRQ/IOMMU/vmlaunch evidence.
 | Step | State | Summary | Sidecar | Verification |
 |---|---|---|---|---|
 | 24.0 | done | this plan | — | architect |
+| 24.1 | done | resource-bearing inventory + ownership storage (data model): `MmioWindow`/`DeviceResources`/`AuthorityRecord` on `PlatformDevice`; fail-closed declare-time validation (PM-I020 + global MMIO/scope non-overlap at `register_device`); static authored records (TCG test device, framebuffer, reserved page, virtualization authority) via `BootResourceHints`; `platform/ownership.rs` `owns(DeviceId, gen) → OwningRoot` under leaf mutex, empty at boot | `r24-1-inventory-ownership.cmd.txt` | `cargo check` kernel+shared+libveridian green; no syscall/gate/behavior change |

@@ -22,7 +22,9 @@ use crate::platform::attributes::{
 use crate::platform::broker::PlatformManifest as BrokerManifest;
 use crate::platform::builder::PlatformGraphBuilder;
 use crate::platform::canonical::CanonicalSnapshot;
-use crate::platform::device_tree::{DeviceTree, DeviceType, PlatformDevice};
+use crate::platform::device_tree::{
+    AuthorityGrantClass, AuthorityRecord, DeviceId, DeviceTree, DeviceType, PlatformDevice,
+};
 use crate::platform::error::Result;
 use crate::platform::interrupt::InterruptSource;
 use crate::platform::node::{CpuNode, InterruptDomainNode, PlatformNode};
@@ -49,6 +51,111 @@ fn map_adapter_error(e: crate::platform::adapters::error::AdapterError) -> crate
 pub const PHASE2_MAX_NODES: usize = 80;
 /// Relation capacity (MADT wiring is sparse; slack for later phases).
 pub const PHASE2_MAX_RELATIONS: usize = 80;
+
+// ─── R0.8 / Phase 24.1: statically-declared resource records (DQ-24-1) ──
+// Authored data, not discovery — ACPI/PCI enumeration stays a
+// hardware-gated deferral (R-24-3). Namespace 0 is the MADT/IOAPIC
+// namespace; namespace `DECLARED_DEVICE_NAMESPACE` carries the declared
+// records a namespace-1 `SYS_DEVICE_CLAIM` target names by `identifier`.
+
+/// Device namespace for statically-declared (authored) device records.
+pub const DECLARED_DEVICE_NAMESPACE: u32 = 1;
+/// TCG-path declared test device identifier (claim target id).
+pub const DECLARED_TEST_DEVICE_ID: u64 = 0;
+/// Framebuffer device record identifier (bootinfo-derived).
+pub const DECLARED_FRAMEBUFFER_DEVICE_ID: u64 = 1;
+/// Reserved/MMIO page device record identifier (bootinfo-derived).
+pub const DECLARED_RESERVED_PAGE_DEVICE_ID: u64 = 2;
+/// Declared test device MMIO window: inside the platform IO hole below
+/// the IOAPIC range; non-overlapping with all other declared records.
+pub const DECLARED_TEST_DEVICE_MMIO_PHYS: u64 = 0xFE80_0000;
+/// Declared test device MMIO window length (one page).
+pub const DECLARED_TEST_DEVICE_MMIO_LEN: u64 = 0x1000;
+/// Declared test device IRQ singleton (ISA line 11 — unused by the
+/// standard QEMU q35 ISA allocation).
+pub const DECLARED_TEST_DEVICE_IRQ: u16 = 11;
+/// Authority-record id (claim namespace 2) for the virtualization grant
+/// (R0.8 §6 `VM_HOSTING`). Hardware capability is NOT asserted here —
+/// `SYS_VM_CREATE`'s backend probe remains the fail-closed gate.
+pub const AUTHORITY_RECORD_VIRTUALIZATION: u64 = 0;
+
+/// Boot-derived resource hints passed into `install_from_madt` by the
+/// caller (the platform module is `forbid(unsafe_code)` and cannot read
+/// `BOOT_INFO`; the caller mirrors the same sources the SystemManager
+/// foreign untypeds use, so a declared record exactly bounds the
+/// authority Ring 3 can already reach).
+pub struct BootResourceHints {
+    /// Framebuffer `(phys, len)` — len is the pow2-rounded extent of the
+    /// slot-21 untyped — when the boot carries a framebuffer.
+    pub framebuffer: Option<(u64, u64)>,
+    /// Reserved/MMIO page phys — the slot-20 untyped base (first
+    /// non-Usable memory-map region, fallback `0xFEC00000`).
+    pub reserved_page: u64,
+}
+
+/// Author the statically-declared resource-bearing records into the
+/// device tree (DQ-24-1). Runs inside `install_from_madt` — between the
+/// pure-MADT `freeze_from_madt` (golden vectors preserved) and the
+/// `PHASE2_STATE` install — so the broker's frozen inventory is
+/// resource-bearing before user space. Fail-closed: an invalid record
+/// rejects the whole install with no state installed.
+fn author_declared_resources(
+    device_tree: &mut BrokerManifest,
+    hints: &BootResourceHints,
+) -> Result<()> {
+    // Declared TCG test device: one MMIO window, one declared IRQ
+    // singleton, DMA scope None.
+    device_tree.register_device(
+        PlatformDevice::new(
+            DeviceId::platform(DECLARED_DEVICE_NAMESPACE, DECLARED_TEST_DEVICE_ID),
+            DeviceType::Generic(0x10), // documented tag: declared test device
+            DeviceCapabilities::from_bits(DeviceCapabilities::INTERRUPT),
+            InterruptSource::LegacyIsaLine {
+                line: DECLARED_TEST_DEVICE_IRQ,
+            },
+        )
+        .try_with_mmio_window(DECLARED_TEST_DEVICE_MMIO_PHYS, DECLARED_TEST_DEVICE_MMIO_LEN)?
+        .try_with_irq_source(InterruptSource::LegacyIsaLine {
+            line: DECLARED_TEST_DEVICE_IRQ,
+        })?,
+    )?;
+
+    // Framebuffer as a declared resource (when bootinfo carries one) —
+    // mirrors the slot-21 foreign untyped exactly.
+    if let Some((phys, len)) = hints.framebuffer {
+        device_tree.register_device(
+            PlatformDevice::new(
+                DeviceId::platform(DECLARED_DEVICE_NAMESPACE, DECLARED_FRAMEBUFFER_DEVICE_ID),
+                DeviceType::Display,
+                DeviceCapabilities::empty(),
+                InterruptSource::LegacyIsaLine { line: 0 },
+            )
+            .try_with_mmio_window(phys, len)?,
+        )?;
+    }
+
+    // The slot-20 reserved/MMIO page as a declared resource — mirrors the
+    // foreign untyped init already receives.
+    device_tree.register_device(
+        PlatformDevice::new(
+            DeviceId::platform(DECLARED_DEVICE_NAMESPACE, DECLARED_RESERVED_PAGE_DEVICE_ID),
+            DeviceType::Generic(0x20), // documented tag: reserved page
+            DeviceCapabilities::empty(),
+            InterruptSource::LegacyIsaLine { line: 0 },
+        )
+        .try_with_mmio_window(hints.reserved_page, 0x1000)?,
+    )?;
+
+    // Authority records (claim namespace 2): the virtualization grant.
+    // Static authoring per DQ-24-1 — VMX/SVM presence is probed at
+    // VM_CREATE, not asserted by this record.
+    device_tree.register_authority_record(AuthorityRecord::new(
+        AUTHORITY_RECORD_VIRTUALIZATION,
+        AuthorityGrantClass::VmHosting,
+    ))?;
+
+    Ok(())
+}
 
 /// Frozen Phase 2 platform state installed exactly once at boot.
 pub struct Phase2PlatformState {
@@ -337,6 +444,10 @@ pub static PHASE2_BROKER: spin::Mutex<Option<crate::platform::broker::DeviceBrok
 pub fn broker_init() -> core::result::Result<usize, &'static str> {
     let state = PHASE2_STATE.get().ok_or("platform state not installed")?;
     let count = state.device_tree.devices().count();
+    // R0.8 Phase 24.1: the ownership table starts empty at boot — no
+    // claims have been issued yet, and a re-init cannot leak stale
+    // ownership (nothing consults it outside tests until Phase 24.3+).
+    crate::platform::ownership::reset_ownership();
     let mut guard = PHASE2_BROKER.lock();
     if guard.is_none() {
         *guard = Some(crate::platform::broker::DeviceBroker::new(
@@ -353,13 +464,18 @@ pub fn broker_init() -> core::result::Result<usize, &'static str> {
 /// present; Err = fail-closed rejection (no state installed).
 pub fn install_from_madt(
     topology: &crate::acpi::madt::PlatformTopology,
+    hints: &BootResourceHints,
 ) -> core::result::Result<bool, crate::platform::error::PlatformError> {
     if PHASE2_STATE.get().is_some() {
         return Ok(false);
     }
     // Single-threaded pre-SMP context: the check-then-install sequence is
     // race-free at every call site (boot hook; host tests are serialized).
-    let state = freeze_from_madt(topology)?;
+    let mut state = freeze_from_madt(topology)?;
+    // R0.8 Phase 24.1: declared resource-bearing records are authored into
+    // the frozen inventory here — `freeze_from_madt` itself stays pure
+    // MADT (golden vectors preserved); invalid records fail the install.
+    author_declared_resources(&mut state.device_tree, hints)?;
     PHASE2_STATE.call_once(|| state);
     Ok(true)
 }
