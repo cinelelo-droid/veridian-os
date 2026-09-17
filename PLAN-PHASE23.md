@@ -92,6 +92,17 @@ enforcement. Nothing else: release is revocation-driven (GCP-6);
 discovery is declarative (DQ-23-2). Numbering/shape is 23.3's
 amendment to decide.
 
+**23.2 drafting dispositions (architect, on `f625e328`):** both
+flagged drafting decisions ACCEPTED — (a) `Bound→Active` keyed to
+first delivered-cap use (observable, zero new surface); (b)
+`VM_HOSTING` claimed against an inventory authority record (uniform
+claim op for devices and authorities). Carried to 23.3/impl:
+§1.4's "SystemManager-associated sub-domain" mechanism must be named
+concretely before or during implementation; §4.2's release path must
+be mechanically concrete (a claim-anchor cap or equivalent — verify
+the CDT topology supports a single-anchor revoke of the whole
+installed generation; if not, STOP-and-report).
+
 ## Step table
 
 | Step | Task | Depends |
