@@ -467,13 +467,32 @@ the I.3B HOLD; the ≤4-CPU profile is unchanged. Carried open:
 software/TCG boundary. Remaining before ABI freeze: Track E
 (Ring-3 services/ABI work) and the host-gated evidence tails.
 
-**Phase 22 — Track E (Ring-3 ABI contract + surface audit) opened
-2026-09-14.** Plan in `PLAN-PHASE22.md`: the normative Ring-3
-contract (`R0_E1_RING3_ABI_CONTRACT.md`) — full syscall table,
-register conventions, error taxonomy, boot capability environment,
-fault + notification models, versioning — then a wrapper-fidelity
-audit (`libveridian`, `vmm_smoke`) and an adversarial pass over the
-Ring-3-reachable surface. Contract is normative for conformance, not
-a freeze (R-22-1); R0.12 remains the freeze gate after C+E.
-F-22-12 residual carry-over (22.4b): handlers reachable in the
-syscall-exit window must not perform gs-relative memory access.
+**Phase 22 — Track E (Ring-3 ABI contract + surface audit): CLOSED
+CONFORMANT** (`REVIEW-EXTERNAL-PHASE22-C1-2026-09-16.md`, 2026-09-16).
+The normative Ring-3 contract `R0_E1_RING3_ABI_CONTRACT.md` is
+ratified: syscalls 0–69, register conventions incl. the explicit
+deviation list (R14 out-ptr, R15 deadline), error taxonomy, rights +
+cap types, boot capability environment, fault + notification models,
+lifecycle, versioning + stability classification (R-22-1: normative
+for conformance, not a freeze — R0.12 remains the freeze gate after
+C+E). The wrapper-fidelity audit fixed four real bugs
+(`ipc_receive_zero_copy` R14, `ipc_call` garbage outputs, VM
+error-band holes, `CapType` realignment). External adversarial audit
+`e28a6a57` returned HOLD → corrective 22.4a–e → C1 re-review
+CONFORMANT. Gating finding F-22-11 (CRITICAL, architect-filed during
+scoping): `IA32_FMASK` masked only IF — Ring-3 `std` reversed the
+usercopy `rep movsb` into a kernel-corruption primitive; fixed at
+`0x47700` + `cld` at both entry doors (syscall entry AND
+`isr_common_stub` — IDT delivery does not clear DF in hardware).
+Honest boundary: QEMU-TCG clears DF regardless of FMASK, so the
+primitive is not demonstrable under emulation — the fix stands on
+SDM semantics + pins for real hardware. Accepted range
+`ab9f3f11..722b46f1`.
+
+**Track-E position for R0.12:** the ABI surface now has a
+ratified-normative contract the freeze will consume; the remaining
+Track-E work is the Ring-3 services build-out (driver domains/VMM,
+R0.8-facing), including the F-22-9 wrapper-coverage deferral.
+Carried open: F-22-12 residual invariant (22.4b): handlers reachable
+in the syscall-exit window must not perform gs-relative memory
+access; F-22-1 deferral (ADR-0010 register-only replies).
