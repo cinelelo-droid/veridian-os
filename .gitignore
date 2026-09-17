@@ -49,3 +49,6 @@ kernel/logs/phase4/matrix/**/ovmf/
 kernel/logs/phase4/matrix/**/disks/
 target-phase5/
 kernel/tests/phase4-fuzz/fuzz/corpus/
+
+# TCG fixture build debris
+scratch/r22-4a-esp/
