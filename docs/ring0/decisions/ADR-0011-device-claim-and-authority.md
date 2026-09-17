@@ -82,6 +82,15 @@ A decisão tem quatro partes: **uma** operação de claim, release por
   com o código (registado no contrato §2/§9).
 - TCB: a porta só atende o perfil SystemManager; a tabela de posse fica
   na coluna kernel-enforced (R0.8 §9).
+- **Correcção C1 (F-23-01):** a revisão externa C1 identificou que o
+  gate de delegação cobria os verbos CNode (linhas 7/21/22) mas omitia a
+  transferência de caps por IPC (`SYS_SEND`/`CALL`/`REPLY_RECV` —
+  `deposit_ipc_caps_transactional`). O gate foi estendido: um cap de
+  recurso de dispositivo deposita só quando a raiz do receptor é o
+  `OwningRoot`; `Authority` é incondicionalmente não-transferível por
+  IPC; rejeição fail-closed antes do commit da mensagem. O canal que os
+  verbos CNode não cobrem fica assim fechado — INV-DD-3 vale nos dois
+  caminhos.
 
 Reabertura: por novo ADR se a Phase 24 provar que a âncora única não
 cobre um caso de teardown (ex.: claim com sub-domínios associados) — até

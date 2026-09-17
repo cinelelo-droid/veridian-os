@@ -97,7 +97,7 @@ for mapping but conferring no device authority.
 
 ### 1.4 Delegation gates
 
-`CNODE_COPY` / `CNODE_MINT` / `CNODE_MOVE` (ABI §3.1 rows 4–6) of a
+`CNODE_COPY` / `CNODE_MINT` / `CNODE_MOVE` (ABI §3.1 rows 7, 21, 22) of a
 device-resource cap to a CSpace whose root does not own the bound device
 under the current claim generation → **reject** (fail-closed `u64::MAX`).
 This closes the audit's bypass path (AUDIT §f, DQ-23-1 row): ownership
@@ -109,6 +109,21 @@ root's CSpace (dest CNode's root == OwningRoot). There is no multi-root
 domain notion in R0.8: a helper domain needing device access is a
 SystemManager policy matter (its own claim or a Shared shape per §1.5),
 not a delegation exception.
+
+**IPC transfer is a delegation channel under the identical rule** (C1
+corrective, F-23-01): the `extra_caps` path of `SYS_SEND` /
+`SYS_CALL` / `SYS_REPLY_RECV` deposits derived caps through
+`deposit_ipc_caps_transactional` (`cap/space.rs:3580`) — a cross-CSpace
+deposit the CNode verbs never touch. The gate lands there: a
+device-resource cap deposits into the receiver's CSpace only when the
+receiver root is the cap's OwningRoot; `Authority` caps are
+unconditionally non-transferable over IPC. Rejection is fail-closed
+**before message commit** — the send returns `u64::MAX`, the message is
+not delivered, no partial deposit (the same reject value as rows
+7/21/22). Same-root IPC transfer stays legal — it never leaves the
+domain. A driver holding an IoMem cap with `GRANT` therefore cannot
+launder it to a non-owning root over IPC; INV-DD-3 is closed on both
+channels.
 
 Rights degradation on legal delegation follows existing `mint` semantics
 (intersect, `GRANT`-gated); range subdivision for IoPort/Interrupt keeps
@@ -456,7 +471,7 @@ decision, not made here.
 |---|---|---|
 | INV-DD-1 | No device-resource cap exists without a live claim generation | creation gates §1.3 under `CAP_SPACE` |
 | INV-DD-2 | Exclusive ⇒ ≤1 live/indeterminate generation per device | ownership table, claim op §2.6 |
-| INV-DD-3 | Device-resource caps never reach a non-owning root | delegation gate §1.4 |
+| INV-DD-3 | Device-resource caps never reach a non-owning root | delegation gates §1.4 — CNode verbs **and** IPC deposit (`deposit_ipc_caps_transactional`) |
 | INV-DD-4 | Installed caps are `(device, generation)`-exact; stale generations fail typed | generation-exact identity (ABI §8) + claim record |
 | INV-DD-5 | Claim is all-or-nothing; partial windows unobservable | single `CAP_SPACE` commit/rollback §2.3 |
 | INV-DD-6 | IRQ delivery only on declared singleton sources; bind requires singleton caps | §5 + `deliver_irq` declared-source rule |

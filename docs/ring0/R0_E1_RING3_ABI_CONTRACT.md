@@ -81,7 +81,7 @@ Rules:
 ## 2. Error convention
 
 All failures return `u64::MAX` (`0xFFFF_FFFF_FFFF_FFFF`) or a typed
-error in the reserved band `u64::MAX-1 ..= u64::MAX-10`:
+error in the reserved band `u64::MAX-1 ..= u64::MAX-15`:
 
 | Value | Name | Semantics |
 |---|---|---|
@@ -120,7 +120,7 @@ listed.
 | # | Name | Args (in) | Returns | Auth |
 |---|---|---|---|---|
 | 0 | `SYS_YIELD` | — | 0 | none |
-| 1 | `SYS_SEND` | RDI=ep, RSI=word0, RDX=label, R10=extra_words(0..7), R8=extra_ptr, R9=extra_caps(0..3), R12=cptrs_ptr, R15=timeout | 0 on delivered; on block: 0 or wake-time `SYS_ERR_IPC_TIMEOUT` / `SYS_ERR_OBJECT_DESTROYED` / send error | Endpoint+WRITE; each transferred cap needs GRANT |
+| 1 | `SYS_SEND` | RDI=ep, RSI=word0, RDX=label, R10=extra_words(0..7), R8=extra_ptr, R9=extra_caps(0..3), R12=cptrs_ptr, R15=timeout | 0 on delivered; on block: 0 or wake-time `SYS_ERR_IPC_TIMEOUT` / `SYS_ERR_OBJECT_DESTROYED` / send error | Endpoint+WRITE; each transferred cap needs GRANT. **Ownership gate (R0.8 §1.4):** a device-resource cap deposits only into the CSpace of its OwningRoot (receiver root == OwningRoot); `Authority` caps never transfer — reject is fail-closed `u64::MAX` before commit, no partial deposit |
 | 2 | `SYS_RECV` | RDI=ep, RDX=**reserved — ignored (pass 0)**, **R14=out_ptr**, R15=timeout | word0; `RecvOutput` copyout → R14 buffer; IPC_TIMEOUT / IPC_COPYOUT / OBJECT_DESTROYED | Endpoint+READ |
 | 3 | `SYS_RETYPE` | RDI=ut_cptr, RSI=dest_slot (**root-CNode slot index**, not a walked cptr), RDX=obj_type, R10=size_bits, R8=count | 0 | Untyped+WRITE; dest slot must be empty; type gates per §7. **Ownership gate (R0.8 §1.3):** retype→IoMem over a range intersecting a *declared* device MMIO window requires the caller's root to own the device under a live claim generation — otherwise `u64::MAX`; undeclared foreign ranges unaffected |
 | 4 | `SYS_PRINT` | RDI=str_ptr, RSI=len (≤4096) | 0 | none (debug) |
@@ -152,8 +152,8 @@ listed.
 | 30 | `SYS_VSPACE_MAP_FRAME` | RDI=frame_cptr, RSI=vspace_phys(0=self), RDX=vaddr, R10=flags | 0 | Frame **or** IoMem + WRITE; RAM→Frame only, non-RAM→IoMem only; cross-root needs REVOKE; vspace must be caller's or owned/TCB-authorized; W^X; `FRAME_MAP_WC` only affects non-RAM. **READ is not separately gated** — x86-64 has no user-write-only page (WRITE implies architectural readability); see §4 note |
 | 31 | `SYS_IOPORT_ENABLE` | RDI=tcb_cptr, RSI=ioport_cptr | 0 | Tcb+WRITE + isolation; IoPort+READ; installs the cap's port range on the target TCB (max 4 ranges, idempotent) |
 | 32 | `SYS_INTERRUPT_BIND` | RDI=interrupt_cptr, RSI=notif_cptr, RDX=badge | 0 | Interrupt+READ; Notification+WRITE. **Singleton requirement (R0.8 §5):** the cap's IRQ range must be exactly one line (start==end) — a multi-line range fails closed `u64::MAX`; subdivide by `SYS_CNODE_MINT` first. IRQ = the singleton line; fails if IRQ already bound or registry full (16) |
-| 33 | `SYS_CALL` | SEND regs + R14=out_ptr, R15=timeout (R13 **reserved — ignored (pass 0)**) | reply word0; RDX=reply label, R9=cap count, R12=cap slot0; IPC_TIMEOUT / OBJECT_DESTROYED / IPC_COPYOUT | Endpoint+WRITE; GRANT per transferred cap |
-| 34 | `SYS_REPLY_RECV` | RDI=ep, RSI=reply word0, RDX=reply label, **R10=0** (extra reply words rejected — ADR-0010), R8=**reserved — ignored (pass 0)**, R9=reply_caps(0..3), R12=cptrs_ptr, R14=out_ptr, R15=timeout | next client's word0; wake: RDI=badge, RSI=sender_tid, RDX=label, R8≠0 iff extra words, R9=cap count, R12=cap slot0; copyout → R14 | Endpoint+READ; GRANT per reply cap |
+| 33 | `SYS_CALL` | SEND regs + R14=out_ptr, R15=timeout (R13 **reserved — ignored (pass 0)**) | reply word0; RDX=reply label, R9=cap count, R12=cap slot0; IPC_TIMEOUT / OBJECT_DESTROYED / IPC_COPYOUT | Endpoint+WRITE; GRANT per transferred cap. **Ownership gate (R0.8 §1.4):** identical to row 1 — device-resource caps deposit only into the OwningRoot's CSpace; `Authority` caps never transfer |
+| 34 | `SYS_REPLY_RECV` | RDI=ep, RSI=reply word0, RDX=reply label, **R10=0** (extra reply words rejected — ADR-0010), R8=**reserved — ignored (pass 0)**, R9=reply_caps(0..3), R12=cptrs_ptr, R14=out_ptr, R15=timeout | next client's word0; wake: RDI=badge, RSI=sender_tid, RDX=label, R8≠0 iff extra words, R9=cap count, R12=cap slot0; copyout → R14 | Endpoint+READ; GRANT per reply cap. **Ownership gate (R0.8 §1.4):** identical to row 1 — reply device-resource caps deposit only into the OwningRoot's CSpace; `Authority` caps never transfer |
 | 35 | `SYS_POLICY_INJECT` | RDI=policy_cptr, RSI=user ptr to `PolicyRules` | 0 | Policy+WRITE; `new_period≠0`, `new_budget≤new_period`, target tid must exist |
 | 36 | `SYS_IRQ_ACK` | RDI=interrupt_cptr | 0 | Interrupt+READ; unmasks the bound IRQ. **Singleton requirement (R0.8 §5):** same as row 32 — multi-line range caps fail closed |
 | 37 | `SYS_TCB_MIGRATE` | RDI=policy_cptr, RSI=target_tid, RDX=target_cpu | 0 | Policy+WRITE; target tid live |
@@ -236,14 +236,15 @@ unknown-syscall arm.
 7. `SYS_VCPU_RUN` returns the VmExit in **RDX/R8/R9**.
 8. `SYS_DMA_DOMAIN_GETFAULT` returns fault fields in **RSI/RDX/R10**.
 9. `SYS_DEVICE_CLAIM` (a) packs its claim target into **RDI** (namespace in
-   bits 63:56, id in bits 47:0 — §3.7), and (b) returns the claim
+   bits 63:56, id in bits 47:0 — §3.7; **bits 55:48 are reserved-zero —
+   non-zero → `SYS_ERR_CLAIM_INVALID`**), and (b) returns the claim
    generation in **RDX** (`RAX=0` + `RDX=claim_generation`).
 
 ### 3.7 Device/broker block (70–79) — Provisional (Phase 23.3, ADR-0011)
 
 | # | Name | Args (in) | Returns | Auth |
 |---|---|---|---|---|
-| 70 | `SYS_DEVICE_CLAIM` | RDI=target packed: bits 63:56=namespace (**0**=PCI-BDF, **1**=Platform device, **2**=Authority record), bits 47:0=id (PCI: `bus<<16\|dev<<11\|fn<<8`; platform/authority: record id); RSI=target CNode cptr (caller-addressed); RDX=base slot (window start); R10=access (0=Exclusive, 1=Shared→resolves Exclusive per R0.8 §1.5); R8=anchor slot in the **caller's** root CNode; R9, R11–R15=0 | `0` + **RDX=claim_generation**; typed `SYS_ERR_DEVICE_*`/`CLAIM_INVALID` (`MAX-11..15`), `u64::MAX` for cap/rights plumbing failures | **SystemManager root profile only.** Kernel mints the device's whole resource set into the target window — IoMem cap per declared MMIO window, singleton Interrupt cap per declared IRQ source, `DEVICE_DMA` Authority cap when the record declares DMA scope, pure `VirtioDevice` device handle — plus a revocable claim-anchor `Authority` cap (grant class `BROKER_FACING`) at R8; the entire installed set derives CDT-child of the anchor, so `SYS_CNODE_REVOKE(anchor)` is the release path (R0.8 §2/§4.2). All-or-nothing: any failure installs nothing |
+| 70 | `SYS_DEVICE_CLAIM` | RDI=target packed: bits 63:56=namespace (**0**=PCI-BDF, **1**=Platform device, **2**=Authority record), **bits 55:48=reserved-zero (non-zero → `SYS_ERR_CLAIM_INVALID`)**, bits 47:0=id (PCI: `bus<<16\|dev<<11\|fn<<8`; platform/authority: record id); RSI=target CNode cptr (caller-addressed); RDX=base slot (window start); R10=access (0=Exclusive, 1=Shared→resolves Exclusive per R0.8 §1.5); R8=anchor slot in the **caller's** root CNode; R9, R11–R15=0 | `0` + **RDX=claim_generation**; typed `SYS_ERR_DEVICE_*`/`CLAIM_INVALID` (`MAX-11..15`), `u64::MAX` for cap/rights plumbing failures | **SystemManager root profile only.** Kernel mints the device's whole resource set into the target window — IoMem cap per declared MMIO window, singleton Interrupt cap per declared IRQ source, `DEVICE_DMA` Authority cap when the record declares DMA scope, pure `VirtioDevice` device handle — plus a revocable claim-anchor `Authority` cap (grant class `BROKER_FACING`) at R8; the entire installed set derives CDT-child of the anchor, so `SYS_CNODE_REVOKE(anchor)` is the release path (R0.8 §2/§4.2). All-or-nothing: any failure installs nothing |
 | 71–79 | reserved | — | `u64::MAX` | never allocate without an A-20-1 amendment |
 
 Semantics are normative in `docs/ring0/R0_8_DRIVER_DOMAINS.md` §2 — this
@@ -464,8 +465,15 @@ Three syscalls + the exception-delivery path
   (GRANT on source, WRITE on dest); the source slot is cleared.
 - **IPC transfer** deposits *derived* caps into the receiver's CSpace:
   every transferred cap needs GRANT; deposited slots are reported in
-  `RecvOutput.cap_slots`/`extra_caps_count`. Committed transfers are
-  never rolled back (C3 copyout contract, §2 `MAX-2`).
+  `RecvOutput.cap_slots`/`extra_caps_count`. **Ownership gate
+  (R0.8 §1.4):** a device-resource cap (any cap carrying a
+  `(DeviceId, claim_generation)` binding) deposits only when the
+  receiver's CSpace root is the cap's OwningRoot; `Authority` caps are
+  unconditionally non-transferable. Rejection is fail-closed inside the
+  transactional deposit **before** message commit — the send returns
+  `u64::MAX`, the message is not delivered, no partial deposit.
+  Same-root (intra-domain) transfer stays legal. Committed transfers
+  are never rolled back (C3 copyout contract, §2 `MAX-2`).
 - **`SYS_CNODE_REVOKE`** invalidates the target's whole CDT subtree:
   authority is removed unconditionally first; reclamation is
   best-effort and deferred work is reported as
