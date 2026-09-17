@@ -1,0 +1,81 @@
+# r23-3-abi-amendments — Phase 23.3 sidecar (contract-space only)
+#
+# Scope: land the R0_8 §11 amendment candidates in R0_E1, write
+# ADR-0011, tick the R0_8 §11 list. NO code/twin/wrapper/test changes —
+# the shared/src twin files are contract-table mirrors; pin updates and
+# implementation land in Phase 24.
+
+git fetch origin && git checkout hoplite/parion-f1e092d0 && git pull --ff-only
+#   -> base af5011b8 present (23.2 dispositions + untracked debris fix)
+
+# ---- inputs re-read ----
+# docs/ring0/R0_8_DRIVER_DOMAINS.md   (§11 amendment list; §2.2 DMA row)
+# docs/ring0/R0_E1_RING3_ABI_CONTRACT.md (table/register/error/§9 conventions)
+# PLAN-PHASE23.md                     (DQ table + 23.2 dispositions:
+#   claim-anchor release direction + sub-domain naming debt)
+# docs/ring0/ABI_POLICY.md            (A-20-1 discipline; stale lines fixed)
+# docs/ring0/decisions/ADR-0005, ADR-0010  (PT ADR style model)
+
+# ---- CDT anchor-revoke verification (architect condition for R8) ----
+# rg kernel/src/cap/cdt.rs: derive(parent)/revoke(node) — global flat
+#   tree keyed by CdtNodeId; revoke frees node + ALL descendants.
+# rg kernel/src/cap/space.rs:
+#   mint_cap_to_cnode_slot:1615-1657 — source cap in caller root, child
+#     installed in dest CNode, CDT-derived from source's edge => the
+#     cross-CNode parent->child shape the claim needs already exists.
+#   revoke_cap_in_slot:3452+ — cdt.revoke(edge) then sweeps EVERY CNode
+#     removing caps whose (node,gen) is no longer valid => a single
+#     anchor revoke cascades the whole installed generation, regardless
+#     of which CSpace holds the caps.
+#   derive_cdt_node(parent,gen):887 — generation-exact parent check for
+#     kernel-side installs.
+#   bind_virtio_to_cnode_slot:1665 — today installs with a fresh CDT
+#     root edge; the claim path derives from the anchor instead.
+# VERDICT: single-anchor cascade of the whole generation IS expressible
+# with existing machinery. No STOP.
+
+# ---- R0_E1 amendments landed ----
+# §2   SYS_ERR_DEVICE_* = MAX-11..MAX-15 (UNKNOWN/CLAIMED/INDETERMINATE/
+#      FAILED/CLAIM_INVALID); free band moved to MAX-16+; Phase-24 twin
+#      pin note recorded.
+# §3   heading 0–69 -> 0–79; row 3 RETYPE IoMem declared-range ownership
+#      gate; rows 7/21/22 delegation gate (owner-CSpace only; Authority
+#      non-delegable); rows 32/36 singleton requirement; row 47
+#      VIRTIO_BIND claim-equivalent ownership; row 50 authority ->
+#      Authority+VM_HOSTING; row 60 -> Authority DEVICE_DMA|VM_HOSTING
+#      or Vm; rows 64/65 pure-handle note; §3.6 deviation item 9 (packed
+#      RDI target + RDX=claim_generation); NEW §3.7 device/broker block
+#      70–79 with row 70 full register/auth map; 71–79 reserved=MAX.
+# §4   CapType 18 Authority (R|W fixed; object_ref=u8 grant class
+#      1/2/3); VirtioDevice note: tag overload retired; Authority added
+#      to non-retypeable list.
+# §9   Provisional += device block + Authority + DEVICE_* errors;
+#      Deferred: reserved 71–79, MAX-16+; SharedFrame deferral
+#      reaffirmed for R0.8 models; new "Recorded amendments (Phase
+#      23.3 — ADR-0011)" block marking rows contract-ahead-of-code.
+
+# ---- R0_8 amendments ----
+# §2.1 anchor-slot input + CDT verdict recorded; §2.2 DMA row resolved
+#   to DEVICE_DMA authority cap (direction C: claims deliver authority,
+#   never domains); §3.1 DDENV dma_slot -> dma_authority_slot; §4.2
+#   step 3 = CNODE_REVOKE(anchor) cascade; §1.4 naming debt resolved:
+#   domain = exactly one CSpace root, OwningRoot = claim target root,
+#   delegation legal only inside it; §6 BROKER_FACING = claim anchor
+#   held by SystemManager (never in a driver window); §11 items 1–7
+#   ticked LANDED.
+
+# ---- new file ----
+# docs/ring0/decisions/ADR-0011-device-claim-and-authority.md
+#   (PT style per decisions/: contexto, opcao, alternativas rejeitadas,
+#    consequencias, reabertura)
+
+# ---- ABI_POLICY consistency ----
+# object list += Authority; error band MAX-1..MAX-15; syscalls 0–79;
+# provisional/deferred rows updated (stale receive-window provisional
+#   entry dropped — removed by F-22-2).
+
+# ---- verification ----
+# Contract-space only: no build, no tests. Every amended row re-checked
+# against the dispatcher mapping from 23.1. Anchor-revoke verified in
+# cdt.rs/space.rs (above) — no STOP. Windows r01a-host E0152 remains
+# environmental — noted, not a finding.

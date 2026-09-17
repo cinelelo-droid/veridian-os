@@ -102,11 +102,13 @@ device-resource cap to a CSpace whose root does not own the bound device
 under the current claim generation → **reject** (fail-closed `u64::MAX`).
 This closes the audit's bypass path (AUDIT §f, DQ-23-1 row): ownership
 cannot be laundered by copying an existing cap into an unprivileged
-domain. Delegation *within* the owning domain's own CSpace tree — and
-delegation **to a domain the SystemManager explicitly associates with the
-owner** (§2.4's sub-domain rule) — is the only legal shape; the claim's
-target root is the owner, and caps bound to it move only inside roots the
-ownership table records as the same domain.
+domain. Named concretely (23.3, resolving the 23.2 naming debt): a
+**domain is exactly one CSpace root** — the `OwningRoot` recorded at
+claim is the target CNode's root, and legal delegation stays inside that
+root's CSpace (dest CNode's root == OwningRoot). There is no multi-root
+domain notion in R0.8: a helper domain needing device access is a
+SystemManager policy matter (its own claim or a Shared shape per §1.5),
+not a delegation exception.
 
 Rights degradation on legal delegation follows existing `mint` semantics
 (intersect, `GRANT`-gated); range subdivision for IoPort/Interrupt keeps
@@ -134,10 +136,22 @@ and error codes are decided in 23.3 as an A-20-1 amendment.
 
 ### 2.1 Inputs
 
-- `DeviceId` (or inventory-authority identifier, §6) — the claim target.
+- `DeviceId` (or inventory-authority identifier, §6) — the claim target,
+  packed as `(namespace, id)` — the R0_E1 §3.7 encoding.
 - Target CNode cptr + base slot — a contiguous **slot window** in the
   target CSpace receiving the installed caps; window size is fixed by the
   device's resource record count (contract layout, §3.1).
+- **Anchor slot** in the *caller's* root CNode — the claim deposits a
+  revocable claim-anchor cap there (an `Authority` cap of grant class
+  `BROKER_FACING`, §6), and every installed cap derives **CDT-child of
+  the anchor**. `CNODE_REVOKE(anchor)` is therefore the release path —
+  §4.2 step 3 made mechanically concrete: one revoke cascades the whole
+  generation. (CDT verdict, verified 23.3: the derivation tree is a
+  global structure — `mint_cap_to_cnode_slot` already derives
+  cross-CNode children, `cdt.revoke` frees the subtree, and the
+  `revoke_cap_in_slot` sweep removes invalid caps from *every* CNode —
+  so a single-anchor cascade of the installed generation is expressible
+  with existing machinery. No STOP.)
 - Requested access (`Exclusive`; `Shared` per §1.5).
 
 ### 2.2 Installed set — atomic
@@ -149,7 +163,7 @@ caps bound `(DeviceId, claim_generation)`:
 |---|---|---|
 | MMIO caps (0..n) | IoMem, one per declared MMIO window | exact `(phys, len)` of the record — the new *source* that closes GAP-23-3 (no untyped round-trip; the kernel mints IoMem directly under ownership) |
 | IRQ cap | Interrupt, **singleton** per declared source | exact declared line(s); multi-source devices produce one singleton cap per source |
-| DMA authority | domain-bound DmaDomain **or** device-DMA authority cap | per DQ-23-6: pre-associated with the device identity — the production caller `issue_dma_attachment` lacked; a device declaring DMA scope receives DMA authority bound to that scope |
+| DMA authority | `DEVICE_DMA` Authority cap (type 18, §6) | per DQ-23-6 / **23.3 direction C** — uniform rule: *claims deliver authority, never domains.* The claimed domain runs `SYS_DMA_DOMAIN_CREATE` itself; the issued cap is pre-associated with the device's DMA scope — the production path `issue_dma_attachment` lacked |
 | Device handle | `VirtioDevice`-typed pure device handle (§6) | non-authority; identity + generation exact |
 | Authority caps | per §6 grant classes, when the claim carries them | e.g. VM_HOSTING for the virtualization record |
 
@@ -209,7 +223,7 @@ DDENV := {
         device_id, class, access, claim_generation,
         mmio_count, mmio[j] := { phys_base, len, cap_slot },
         irq_count,  irq[k]  := { declared_source_line, cap_slot },
-        dma_slot, handle_slot
+        dma_authority_slot, handle_slot
     }
 }
 ```
@@ -275,9 +289,11 @@ The observable coupling events, in order:
    CSpace teardown).
 2. SystemManager performs `SYS_DMA_DOMAIN_QUIESCE` (row 61) on the
    claimed domain — fail-closed `Quarantined` semantics already ratified.
-3. SystemManager revokes the claim's CDT subtree (resource caps, handle,
-   authority caps) via existing `CNODE_REVOKE` — or process teardown does
-   it via CSpace destruction.
+3. SystemManager revokes the claim's **anchor cap** via
+   `CNODE_REVOKE(anchor)` — the whole installed generation is CDT-child
+   of the anchor, so one revoke cascades every delivered cap
+   (resource caps, handle, authority caps); or process teardown does it
+   via CSpace destruction.
 4. **Kernel transition rule:** when (a) every delivered cap of the claim
    generation is dead *and* (b) DMA containment is confirmed
    (quiesce + R-19-3 drain complete), the broker moves the device to
@@ -344,7 +360,7 @@ discriminator**:
 |---|---|---|
 | `VM_HOSTING` | claim against the inventory's virtualization record (§1.2 authority records; the manifest's CPU nodes carry VMX/SVM capability) | `SYS_VM_CREATE` (row 50); `SYS_DMA_DOMAIN_CREATE` |
 | `DEVICE_DMA` | device claim, when the device declares DMA scope | `SYS_DMA_DOMAIN_CREATE` (domain creation authority for the claimed scope) |
-| `BROKER_FACING` | kernel-internal provisioning only | broker/native-session mediation; never reaches Ring 3 |
+| `BROKER_FACING` | every claim — deposited as the **claim anchor** in the caller's root CNode (§2.1) | broker/claim mediation: held only by the claiming SystemManager; never installed into a driver domain's window; revoking it releases the claim |
 
 Properties — all kernel-enforced:
 
@@ -488,19 +504,25 @@ can mask exactly the paths this contract defers.
 ## 11. Open items for 23.3 / deferrals
 
 For the ABI decision record (each becomes an existing-row mapping or an
-A-20-1 amendment):
+A-20-1 amendment) — **all seven landed in Phase 23.3 / ADR-0011:**
 
-1. **Claim op**: number, register map, typed-error set, classification.
-2. **Authority cap**: `CapType` discriminant + grant-class encoding
-   (badge vs typed field).
-3. **`INTERRUPT_BIND`/`IRQ_ACK` singleton requirement**: contract row
-   §5 → dispatch-side reject.
-4. **`SYS_VM_CREATE`/`DMA_DOMAIN_CREATE` authority rows**: re-point from
-   tagged-`VirtioDevice` to the authority cap (rows 50/60 amendments).
-5. **`SYS_VIRTIO_BIND` ownership-check row**: claim-equivalent semantics.
-6. **`SYS_RETYPE` IoMem declared-range gate**: creation-gate row.
-7. **Delegation-gate rows** for `CNODE_COPY`/`MINT`/`MOVE` on
-   device-resource caps.
+1. ~~**Claim op**: number, register map, typed-error set,
+   classification.~~ → **LANDED:** `SYS_DEVICE_CLAIM`=70, §3.7 block
+   70–79 Provisional; `SYS_ERR_DEVICE_*` = `MAX-11..15`.
+2. ~~**Authority cap**: `CapType` discriminant + grant-class
+   encoding.~~ → **LANDED:** `CapType::Authority`=18, grant class in
+   `object_ref` (1=VM_HOSTING, 2=DEVICE_DMA, 3=BROKER_FACING anchor),
+   rights `R|W`, non-retypeable/non-delegable/mint-once.
+3. ~~**`INTERRUPT_BIND`/`IRQ_ACK` singleton requirement**.~~ →
+   **LANDED:** rows 32/36 amended (multi-line → `u64::MAX`).
+4. ~~**`SYS_VM_CREATE`/`DMA_DOMAIN_CREATE` authority rows**.~~ →
+   **LANDED:** rows 50/60 re-pointed to `Authority` grant classes;
+   64/65 noted pure-handle.
+5. ~~**`SYS_VIRTIO_BIND` ownership-check row**.~~ → **LANDED:** row 47
+   claim-equivalent ownership.
+6. ~~**`SYS_RETYPE` IoMem declared-range gate**.~~ → **LANDED:** row 3.
+7. ~~**Delegation-gate rows** for `CNODE_COPY`/`MINT`/`MOVE`.~~ →
+   **LANDED:** rows 7/21/22 (ownership gate + Authority non-delegable).
 
 Named deferrals carried forward: MSI/MSI-X door, IRQ trigger/polarity/
 destination control, shared-IRQ semantics, Shared-access per-class
