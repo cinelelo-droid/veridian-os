@@ -2754,6 +2754,18 @@ impl CapabilitySpace {
             .map_err(DmaDomainError::CapSpace)?;
 
         let domain_handle = self.alloc_dma_domain()?;
+        // R0.8 §4 / Phase 24.5c: a creation authority carrying a claim
+        // binding (a delivered `DEVICE_DMA`/`VM_HOSTING` cap, or a bound
+        // device handle) links this domain's containment to that claim —
+        // the revoke-cleanup resolution consults it. `None` when the
+        // authority is unbound (today's VMM-path grants).
+        if let Some((device, claim_gen)) =
+            ownership::binding_of(authority_cap.cdt_node, authority_cap.cdt_gen)
+        {
+            if let Some(domain) = self.dma_domain_object_mut(domain_handle.id) {
+                domain.claim_binding = Some((device, claim_gen));
+            }
+        }
         // F-4: every post-allocation failure rolls the registry slot back —
         // mirrors `vm_create`; the orphan sweep is the backstop, not a
         // substitute for deterministic rollback.
@@ -2912,6 +2924,11 @@ impl CapabilitySpace {
             ));
         }
 
+        // R0.8 §4 / Phase 24.5c: a domain created under a claim's bound
+        // authority carries the claim's identity — a successful map is
+        // delivered-cap use, the `Bound → Active` edge.
+        let claim_binding = domain.claim_binding;
+
         // Reject overlapping IOVA ranges.
         for mapping in domain.mappings.iter() {
             let m_end = mapping.iova + mapping.len; // no overflow: both aligned
@@ -2943,6 +2960,12 @@ impl CapabilitySpace {
             .frame_object_mut(frame_cap.object_ref)
             .ok_or(DmaDomainError::CapSpace("Frame object missing"))?;
         frame.dma_ref_count = frame.dma_ref_count.checked_add(1).unwrap_or(u32::MAX);
+
+        // R0.8 §4 / Phase 24.5c: mark only after the mapping committed —
+        // a failed map is not delivered-cap use.
+        if let Some((device, claim_gen)) = claim_binding {
+            let _ = ownership::mark_claim_active(&device, claim_gen);
+        }
 
         Ok(())
     }
@@ -4317,6 +4340,14 @@ impl CapabilitySpace {
         let mut removed_ioport = false;
         let mut omitted = 0usize;
         let mut candidates: heapless::Vec<(CapType, ObjectHandle), 256> = heapless::Vec::new();
+        // R0.8 §4 / Phase 24.5c: the claims this sweep touches — every
+        // (device, generation) that lost a bound cap — and the subset
+        // whose `BROKER_FACING` anchor died (claim death). Deduped;
+        // bounded by the binding table's capacity.
+        let mut released: heapless::Vec<(DeviceId, u32), { ownership::MAX_DEVICE_BINDINGS }> =
+            heapless::Vec::new();
+        let mut anchor_dead: heapless::Vec<(DeviceId, u32), { ownership::MAX_DEVICE_BINDINGS }> =
+            heapless::Vec::new();
         for cnode_slot in self.cnodes.iter_mut() {
             let Some(cnode) = cnode_slot.object.as_mut() else {
                 continue;
@@ -4330,6 +4361,7 @@ impl CapabilitySpace {
                             removed_ioport = true;
                         }
                         cnode.remove(slot_idx);
+                        Self::note_swept_cap(&slot_cap, &mut released, &mut anchor_dead);
                         // §3.11.2: the caller's own root CNode is never a
                         // reclaim candidate — the revoke of its self-cap
                         // stands, but the object is refused to reclaim
@@ -4390,7 +4422,149 @@ impl CapabilitySpace {
             }
         }
 
+        // R0.8 §4 (Phase 24.5c): post-sweep claim resolution — the
+        // anchor-death ↔ driver-death endpoint. A claim whose delivered
+        // set is fully dead transitions on containment evidence:
+        // confirmed → `Revoked` (record released, re-claimable);
+        // unconfirmed → `RevokeIndeterminate` (GCP-6).
+        self.resolve_swept_claims(&released, &anchor_dead);
+
         Ok((removed_ioport, retained))
+    }
+
+    /// R0.8 §4 / Phase 24.5c sweep hygiene: a cap the revoke or teardown
+    /// sweep just removed drops its claim binding — the generation-exact
+    /// `(cdt_node, cdt_gen)` key means a recycled node can never drop a
+    /// new derivation's binding (§8/R-19-1). `released` collects every
+    /// claim that lost a cap; `anchor_dead` the subset whose
+    /// `BROKER_FACING` anchor died (claim death, §4.2 rule 3).
+    fn note_swept_cap(
+        slot_cap: &Capability,
+        released: &mut heapless::Vec<(DeviceId, u32), { ownership::MAX_DEVICE_BINDINGS }>,
+        anchor_dead: &mut heapless::Vec<(DeviceId, u32), { ownership::MAX_DEVICE_BINDINGS }>,
+    ) {
+        let Some(claim) = ownership::binding_of(slot_cap.cdt_node, slot_cap.cdt_gen) else {
+            return;
+        };
+        let _ = ownership::unbind_cap(slot_cap.cdt_node, slot_cap.cdt_gen);
+        if !released.contains(&claim) {
+            if released.push(claim).is_err() {
+                mark_orphan_work();
+            }
+        }
+        let is_broker_anchor = slot_cap.cap_type == CapType::Authority
+            && u8::try_from(slot_cap.object_ref)
+                .ok()
+                .and_then(AuthorityGrantClass::from_u8)
+                == Some(AuthorityGrantClass::BrokerFacing);
+        if is_broker_anchor && !anchor_dead.contains(&claim) {
+            let _ = anchor_dead.push(claim);
+        }
+    }
+
+    /// R0.8 §4 driver-death ↔ broker coupling (Phase 24.5c): resolve the
+    /// claims a sweep touched.
+    ///
+    /// Phase A — anchor death is unconditional claim death (§4.2 rule 3):
+    /// every bound edge still live outside the anchor's CDT subtree is
+    /// revoked and unbound, so cap-death never rests on the §1.4
+    /// confinement assumption alone. (In production a bound cap can only
+    /// live under the anchor or in the OwningRoot; the anchor's own
+    /// binding is what survives a driver teardown — the pre-sweep
+    /// coupling in `reclaim_pass` handles that case explicitly.)
+    ///
+    /// Phase B — a claim resolves only when its ENTIRE delivered set is
+    /// dead (`bindings_remaining` empty): a partial loss — a leaf
+    /// `CNODE_REVOKE` — leaves the record `Live`. Cap-death confirmed →
+    /// containment: confirmed → `Revoked` (release; re-claimable, §4.4);
+    /// unconfirmed → `RevokeIndeterminate` (GCP-6 — never restores
+    /// authority, blocks re-claim until late confirmation completes it).
+    ///
+    /// The transition names the swept generation exactly — a stale
+    /// binding can never transition a recycled claim.
+    fn resolve_swept_claims(
+        &mut self,
+        released: &heapless::Vec<(DeviceId, u32), { ownership::MAX_DEVICE_BINDINGS }>,
+        anchor_dead: &heapless::Vec<(DeviceId, u32), { ownership::MAX_DEVICE_BINDINGS }>,
+    ) {
+        for &(device, claim_gen) in anchor_dead.iter() {
+            Self::kill_claim_edges(&device, claim_gen);
+        }
+        for &(device, claim_gen) in released.iter() {
+            if ownership::owner_of(&device).map(|(live_gen, _)| live_gen) != Some(claim_gen) {
+                continue;
+            }
+            if ownership::bindings_remaining(&device, claim_gen) {
+                continue;
+            }
+            if self.claim_containment_confirmed(&device, claim_gen) {
+                let _ = ownership::release_ownership(&device, claim_gen);
+            } else {
+                let _ = ownership::mark_claim_indeterminate(&device, claim_gen);
+            }
+        }
+    }
+
+    /// Kill every still-live bound edge of `(device, claim_gen)` —
+    /// revokes the CDT edge and drops the binding. The caps themselves
+    /// are corpses after this (they can never resolve); the sweeps
+    /// collect them on their next pass — killing an edge is live
+    /// deferred sweep work, so it is flagged (REV-03's discipline: a
+    /// corpse left behind must never be silent).
+    fn kill_claim_edges(device: &DeviceId, claim_gen: u32) {
+        for (node, edge_gen) in ownership::claim_binding_keys(device, claim_gen) {
+            let mut cdt = CDT.lock();
+            if cdt.is_valid_at(node, edge_gen) {
+                cdt.revoke(node);
+                mark_orphan_work();
+            }
+            drop(cdt);
+            let _ = ownership::unbind_cap(node, edge_gen);
+        }
+    }
+
+    /// §4.2 containment evidence for a dying claim generation
+    /// (Phase 24.5c). The only outstanding-DMA surface the object model
+    /// can express is a `DmaDomain` created under the claim's bound
+    /// authority — while one is live the claim cannot be declared
+    /// contained (its own teardown eligibility — Quiesced or
+    /// confirmed-Quarantined, A-16-5 — is the evidence the pending
+    /// revoke waits on). No live referencing domain ⇒ every domain the
+    /// claim produced already reached a containment-confirming
+    /// teardown, or none could be created because the claim declared no
+    /// DMA scope (§4.2's vacuous case).
+    ///
+    /// Honesty boundary: this consults the software object's own
+    /// evidence chain, not fresh IOMMU interrogation — a domain that
+    /// cannot prove device re-point stays `Quarantined`/unconfirmed and
+    /// keeps the claim `Indeterminate` until an `iommu-program` backend
+    /// exists (§10's hardware-gated row).
+    fn claim_containment_confirmed(&self, device: &DeviceId, claim_gen: u32) -> bool {
+        !self.dma_domains.iter().any(|slot| {
+            slot.object.as_ref().map_or(false, |domain| {
+                domain.claim_binding == Some((*device, claim_gen))
+            })
+        })
+    }
+
+    /// GCP-6 pending completion (§4.3 — "a late confirmation can only
+    /// move the record to `Revoked`"): an `Indeterminate` claim parked
+    /// on containment evidence is re-checked when a `DmaDomain` that
+    /// referenced it finishes a confirming teardown. Cap-death is
+    /// already settled (bindings cannot regrow once the record left
+    /// `Live`), so the last live reference dropping is the evidence —
+    /// the record releases and the device becomes re-claimable.
+    /// Runs inside whatever hold the free path already had.
+    fn recheck_indeterminate_claim(&mut self, device: &DeviceId, claim_gen: u32) {
+        if ownership::claim_state(device) != Some(ClaimRecordState::Indeterminate) {
+            return;
+        }
+        if ownership::bindings_remaining(device, claim_gen) {
+            return;
+        }
+        if self.claim_containment_confirmed(device, claim_gen) {
+            let _ = ownership::complete_indeterminate_revoke(device, claim_gen);
+        }
     }
 
     /// Atomically derive and deposit up to three IPC capabilities.
@@ -5746,6 +5920,13 @@ impl CapabilitySpace {
         // the sweep feeds the reclaim worklist; it is bounded at 512 total
         // entries and on overflow truncates rather than failing the
         // destroy (a bookkeeping vector must never veto authority removal).
+        // R0.8 §4 / Phase 24.5c: claims the sweeps touch — every
+        // (device, generation) that lost a bound cap — plus the subset
+        // whose `BROKER_FACING` anchor died.
+        let mut released: heapless::Vec<(DeviceId, u32), { ownership::MAX_DEVICE_BINDINGS }> =
+            heapless::Vec::new();
+        let mut anchor_dead: heapless::Vec<(DeviceId, u32), { ownership::MAX_DEVICE_BINDINGS }> =
+            heapless::Vec::new();
         if destroying {
             let mut cdt = CDT.lock();
             for &id in scope.tree.iter() {
@@ -5755,8 +5936,29 @@ impl CapabilitySpace {
                 let slots = cnode.num_slots();
                 for i in 0..slots {
                     if let Some(cap) = cnode.remove(i) {
+                        Self::note_swept_cap(&cap, &mut released, &mut anchor_dead);
                         if Self::cap_edge_valid_with(&cap, &cdt) {
                             cdt.revoke(cap.cdt_node);
+                        }
+                    }
+                }
+            }
+            // R0.8 §4.2 driver-death coupling (Phase 24.5c): the destroyed
+            // root may be a claim's OwningRoot — its delivered set just
+            // died with the tree. "Driver death removes the claim anchor
+            // and all installed descendants": the `BROKER_FACING` anchor
+            // lives in the caller's root outside this tree (the broker's
+            // handle on the claim), so the claim's surviving bound edges
+            // must be revoked here — the total sweep below collects their
+            // corpses and drops their bindings uniformly.
+            if let Some(&root_id) = scope.tree.first() {
+                if let Some(root_gen) = space.registry_live_generation(CapType::CNode, root_id) {
+                    let packed_root = pack_owner_root(root_id, root_gen);
+                    for (device, claim_gen) in ownership::live_claims_of(packed_root) {
+                        for (node, edge_gen) in ownership::claim_binding_keys(&device, claim_gen) {
+                            if cdt.is_valid_at(node, edge_gen) {
+                                cdt.revoke(node);
+                            }
                         }
                     }
                 }
@@ -5773,6 +5975,7 @@ impl CapabilitySpace {
                 for i in 0..slots {
                     if let Some(cap) = cnode.remove(i) {
                         if !Self::cap_edge_valid_with(&cap, &cdt) {
+                            Self::note_swept_cap(&cap, &mut released, &mut anchor_dead);
                             if cap.cap_type == CapType::IoPort {
                                 report.removed_ioport = true;
                             }
@@ -6014,6 +6217,14 @@ impl CapabilitySpace {
                 space.release_preflight_latches(&latched);
                 return Err("root CNode still referenced after teardown");
             }
+        }
+
+        // R0.8 §4 (Phase 24.5c): resolve the claims whose caps the destroy
+        // sweeps removed. Runs after the ranked frees so a domain that
+        // completed teardown in this pass already reads as confirmed
+        // containment evidence.
+        if destroying {
+            space.resolve_swept_claims(&released, &anchor_dead);
         }
 
         Ok(report)
@@ -7157,6 +7368,10 @@ impl CapabilitySpace {
             report.quarantined += 1;
             return true;
         };
+        // R0.8 §4.3 (Phase 24.5c): the claim this domain was created under
+        // — its free is the late containment confirmation a parked
+        // `Indeterminate` revoke waits on.
+        let claim_binding = domain.claim_binding;
 
         match domain.lifecycle {
             crate::dma_domain::DmaDomainLifecycle::Quiesced => {}
@@ -7208,6 +7423,12 @@ impl CapabilitySpace {
         purge_pending_reclaim(domain_id);
         report.dma_domains_freed += 1;
         let _ = report.events.push((CapType::DmaDomain, domain_id, 3));
+        // R0.8 §4.3 (Phase 24.5c): reaching free means this domain
+        // completed a containment-confirming teardown — the late
+        // confirmation a claim parked `Indeterminate` on it waits for.
+        if let Some((device, claim_gen)) = claim_binding {
+            self.recheck_indeterminate_claim(&device, claim_gen);
+        }
         true
     }
 

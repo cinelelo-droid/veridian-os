@@ -6536,6 +6536,11 @@ pub mod r24_3;
 /// receiver_root gate (F-23-01), §5 singleton helper, VIRTIO_BIND
 /// claim-equivalent ownership.
 pub mod r24_4;
+/// Phase 24.5c / R0.8 §4 + GCP-6: lifecycle coupling — Bound→Active
+/// first-use, anchor-death/driver-death claim resolution, containment
+/// evaluation, Indeterminate tombstone + late confirmation, Failed
+/// terminal, generation-exact binding hygiene.
+pub mod r24_5c;
 
 /// Phase 24.5b: authority consumption re-point — VM_CREATE requires an
 /// Authority(VM_HOSTING)+WRITE cap (end-to-end through SYS_DEVICE_CLAIM

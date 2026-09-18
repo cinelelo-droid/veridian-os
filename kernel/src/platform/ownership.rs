@@ -28,16 +28,37 @@ pub const MAX_OWNERSHIP_RECORDS: usize = 64;
 /// generation, §2.6). `Indeterminate`/`Failed` persist as tombstones so
 /// the claim op can fail-closed on them (`DEVICE_INDETERMINATE` /
 /// `DEVICE_FAILED`).
+///
+/// R0.8 §4 splits the live record into the Ring-3-facing
+/// `Bound → Active` typestate facet ([`ClaimPhase`]) — claim install
+/// publishes `Bound`, the first successful delivered-cap verb edges it
+/// to `Active` ([`mark_claim_active`] via [`note_bound_cap_use`]).
+/// `Indeterminate` and `Failed` are terminal tombstones; the phase
+/// facet is frozen at its last value once either is recorded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClaimRecordState {
     /// A live claim generation owns the device.
     Live,
     /// GCP-6: the previous generation's revocation is indeterminate —
-    /// re-claim is blocked until the lifecycle resolves (24.5 wires the
-    /// transition; today no path marks it).
+    /// re-claim is blocked until containment evidence arrives
+    /// (`recheck_indeterminate_claim` completes the pending revoke).
     Indeterminate,
     /// Terminal lifecycle state — re-claim always fails.
     Failed,
+}
+
+/// R0.8 §4's Ring-3-facing claim typestate: `Bound` from claim install
+/// until the first successful delivered-cap verb, `Active` after.
+/// Carried on the record alongside [`ClaimRecordState`] so the broker
+/// can report "delivered but unused" vs "in use" for a live generation.
+/// `Revoked`/`RevokeIndeterminate`/`Failed` are expressed by the record
+/// state itself, not by this facet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClaimPhase {
+    /// Installed, no delivered cap has fired a verb yet.
+    Bound,
+    /// At least one delivered cap fired a verb successfully.
+    Active,
 }
 
 /// Pack a CSpace-root identity for `owner_root` storage: the full
@@ -67,10 +88,14 @@ pub struct OwnershipRecord {
     /// Lifecycle state (§4.1); only `Live` counts as "owned" for the
     /// read queries — the claim op consults [`Self::claim_state`].
     state: ClaimRecordState,
+    /// §4 Ring-3-facing typestate facet (`Bound → Active`); frozen at
+    /// its last value once a tombstone state is recorded.
+    phase: ClaimPhase,
 }
 
 impl OwnershipRecord {
-    /// Construct a live record.
+    /// Construct a live record. A freshly granted claim is `Bound` —
+    /// §4's delivered-but-unused typestate.
     #[must_use]
     pub const fn new(device: DeviceId, claim_generation: u32, owner_root: u64) -> Self {
         Self {
@@ -78,6 +103,7 @@ impl OwnershipRecord {
             claim_generation,
             owner_root,
             state: ClaimRecordState::Live,
+            phase: ClaimPhase::Bound,
         }
     }
 
@@ -104,6 +130,12 @@ impl OwnershipRecord {
     #[must_use]
     pub const fn claim_state(self) -> ClaimRecordState {
         self.state
+    }
+
+    /// The record's §4 typestate facet (`Bound`/`Active`).
+    #[must_use]
+    pub const fn phase(self) -> ClaimPhase {
+        self.phase
     }
 }
 
@@ -152,6 +184,41 @@ impl OwnershipTable {
         self.record_of(device).map(|record| record.claim_state())
     }
 
+    /// The exact-generation record's §4 typestate facet — the
+    /// Ring-3-facing `Bound`/`Active` projection the lifecycle coupling
+    /// consults. Generation-exact so a recycled claim cannot read the
+    /// previous epoch's phase.
+    #[must_use]
+    pub fn phase_of(&self, device: &DeviceId, claim_generation: u32) -> Option<ClaimPhase> {
+        self.records
+            .iter()
+            .flatten()
+            .find(|record| {
+                record.device() == *device && record.claim_generation() == claim_generation
+            })
+            .map(|record| record.phase())
+    }
+
+    /// Every LIVE claim owned by `owner_root` (packed via
+    /// [`pack_owner_root`]) — the driver-death coupling's enumeration:
+    /// destroying the OwningRoot's CSpace must also retire the claims it
+    /// carried, including the `BROKER_FACING` anchor living in the
+    /// caller's root outside the destroyed tree.
+    #[must_use]
+    pub fn live_claims_of(
+        &self,
+        owner_root: u64,
+    ) -> heapless::Vec<(DeviceId, u32), MAX_OWNERSHIP_RECORDS> {
+        self.records
+            .iter()
+            .flatten()
+            .filter(|record| {
+                record.owner_root() == owner_root && record.claim_state() == ClaimRecordState::Live
+            })
+            .map(|record| (record.device(), record.claim_generation()))
+            .collect()
+    }
+
     /// Whether `device` is currently owned by `root` under a live
     /// generation. Generation-exactness of caps is checked cap-side
     /// (R-19-1); this answers the coarse ownership question.
@@ -195,8 +262,25 @@ impl OwnershipTable {
         Ok(())
     }
 
-    /// Transition a live record to `Indeterminate` (GCP-6 — reserved for
-    /// the Phase 24.5 revoke-cleanup path). Returns false when no live
+    /// Edge the exact-generation LIVE record's §4 typestate facet to
+    /// `Active` — the first-delivered-cap-use transition (R0.8 §4).
+    /// Idempotent (`Active → Active` stays `Active`); returns false
+    /// when no live record matches the exact generation — tombstones
+    /// keep their frozen phase.
+    pub fn mark_active(&mut self, device: &DeviceId, claim_generation: u32) -> bool {
+        let Some(record) = self.records.iter_mut().flatten().find(|record| {
+            record.device() == *device
+                && record.claim_generation() == claim_generation
+                && record.state == ClaimRecordState::Live
+        }) else {
+            return false;
+        };
+        record.phase = ClaimPhase::Active;
+        true
+    }
+
+    /// Transition a live record to `Indeterminate` (GCP-6 — wired by
+    /// the Phase 24.5c revoke-cleanup path). Returns false when no live
     /// record matches the exact generation.
     pub fn mark_indeterminate(&mut self, device: &DeviceId, claim_generation: u32) -> bool {
         let Some(record) = self.records.iter_mut().flatten().find(|record| {
@@ -210,42 +294,59 @@ impl OwnershipTable {
         true
     }
 
-    /// Transition a record to terminal `Failed` (reserved for Phase
-    /// 24.5's lifecycle wiring). Returns false when no record matches.
+    /// Transition a record to terminal `Failed` (R0.8 §4 — matches any
+    /// record state, including a pending `Indeterminate`, since a
+    /// failed device is terminal regardless of cleanup progress).
+    /// Returns false when no record matches the exact generation.
     pub fn mark_failed(&mut self, device: &DeviceId, claim_generation: u32) -> bool {
-        let Some(record) = self
-            .records
-            .iter_mut()
-            .flatten()
-            .find(|record| {
-                record.device() == *device && record.claim_generation() == claim_generation
-            })
-        else {
+        let Some(record) = self.records.iter_mut().flatten().find(|record| {
+            record.device() == *device && record.claim_generation() == claim_generation
+        }) else {
             return false;
         };
         record.state = ClaimRecordState::Failed;
         true
     }
 
-    /// Release the exact-generation LIVE record for `device` (reserved
-    /// for the anchor-revoke → `Revoked` transition, Phase 24.5). A
-    /// tombstone (`Indeterminate`/`Failed`) is not releasable through
-    /// this path — it persists by definition. Returns false when no
-    /// matching live record exists.
+    /// GCP-6 pending completion (§4.3): an `Indeterminate` tombstone is
+    /// lifted when late containment confirmation arrives — "a late
+    /// confirmation can only move the record to `Revoked`", which is
+    /// removal here, same as `release` but sourced from the tombstone.
+    /// Returns false when no `Indeterminate` record matches the exact
+    /// generation — `Failed` is terminal and can never complete.
+    pub fn complete_indeterminate(&mut self, device: &DeviceId, claim_generation: u32) -> bool {
+        let Some(index) = self.records.iter().position(|entry| {
+            entry
+                .map(|record| {
+                    record.device() == *device
+                        && record.claim_generation() == claim_generation
+                        && record.claim_state() == ClaimRecordState::Indeterminate
+                })
+                .unwrap_or(false)
+        }) else {
+            return false;
+        };
+        self.records[index] = None;
+        self.count -= 1;
+        true
+    }
+
+    /// Release the exact-generation LIVE record for `device` (the
+    /// anchor-death → `Revoked` transition, Phase 24.5c). A tombstone
+    /// (`Indeterminate`/`Failed`) is not releasable through this path —
+    /// `Indeterminate` completes through [`Self::complete_indeterminate`];
+    /// `Failed` persists by definition. Returns false when no matching
+    /// live record exists.
     pub fn release(&mut self, device: &DeviceId, claim_generation: u32) -> bool {
-        let Some(index) = self
-            .records
-            .iter()
-            .position(|entry| {
-                entry
-                    .map(|record| {
-                        record.device() == *device
-                            && record.claim_generation() == claim_generation
-                            && record.claim_state() == ClaimRecordState::Live
-                    })
-                    .unwrap_or(false)
-            })
-        else {
+        let Some(index) = self.records.iter().position(|entry| {
+            entry
+                .map(|record| {
+                    record.device() == *device
+                        && record.claim_generation() == claim_generation
+                        && record.claim_state() == ClaimRecordState::Live
+                })
+                .unwrap_or(false)
+        }) else {
             return false;
         };
         self.records[index] = None;
@@ -419,6 +520,40 @@ impl DeviceBindingTable {
         true
     }
 
+    /// Whether any binding still references `(device, claim_gen)` —
+    /// the claim's installed-set liveness query: after the anchor dies
+    /// the CDT cascade + sweep unbind every delivered cap, so a live
+    /// residue means a bound cap survived outside the anchor subtree
+    /// (e.g. the broker-side anchor on a driver-death teardown, or a
+    /// bound cap outside the cascade). Consulted by the Phase 24.5c
+    /// lifecycle resolution: survivors make cap-death unconfirmed.
+    #[must_use]
+    pub fn bindings_remaining(&self, device: &DeviceId, claim_gen: u32) -> bool {
+        self.records
+            .iter()
+            .flatten()
+            .any(|record| record.device == *device && record.claim_gen == claim_gen)
+    }
+
+    /// Every cap identity still bound to `(device, claim_gen)` — the
+    /// survivor list the driver-death coupling revokes (the
+    /// `BROKER_FACING` anchor lives in the caller's root, outside the
+    /// dying OwningRoot's teardown reach, so it must be found through
+    /// the binding table rather than the cap graph).
+    #[must_use]
+    pub fn claim_binding_keys(
+        &self,
+        device: &DeviceId,
+        claim_gen: u32,
+    ) -> heapless::Vec<(u32, u32), MAX_DEVICE_BINDINGS> {
+        self.records
+            .iter()
+            .flatten()
+            .filter(|record| record.device == *device && record.claim_gen == claim_gen)
+            .map(|record| (record.cdt_node, record.cdt_gen))
+            .collect()
+    }
+
     /// Drop all bindings (boot/reset path).
     pub fn clear(&mut self) {
         self.records = [None; MAX_DEVICE_BINDINGS];
@@ -509,8 +644,32 @@ pub fn claim_state(device: &DeviceId) -> Option<ClaimRecordState> {
     CLAIM_TABLES.lock().ownership.claim_state(device)
 }
 
-/// Write path reserved for `SYS_DEVICE_CLAIM` (Phase 24.3). Not wired to
-/// any syscall yet.
+/// The exact-generation record's §4 typestate facet — the
+/// Ring-3-facing `Bound`/`Active` projection. Callable under
+/// `CAP_SPACE` (leaf lock).
+#[must_use]
+pub fn phase_of(device: &DeviceId, claim_generation: u32) -> Option<ClaimPhase> {
+    CLAIM_TABLES
+        .lock()
+        .ownership
+        .phase_of(device, claim_generation)
+}
+
+/// The driver-death enumeration (Phase 24.5c): every LIVE claim whose
+/// OwningRoot is `packed_owner_root` — the claims a CSpace teardown
+/// must retire alongside the dying root. Callable under `CAP_SPACE`
+/// (leaf lock); the caller drops the lock before taking CDT.
+#[must_use]
+pub fn live_claims_of(
+    packed_owner_root: u64,
+) -> heapless::Vec<(DeviceId, u32), MAX_OWNERSHIP_RECORDS> {
+    CLAIM_TABLES
+        .lock()
+        .ownership
+        .live_claims_of(packed_owner_root)
+}
+
+/// Write path reserved for `SYS_DEVICE_CLAIM` (Phase 24.3).
 pub fn grant_ownership(device: DeviceId, claim_generation: u32, root: u64) -> Result<()> {
     CLAIM_TABLES
         .lock()
@@ -518,8 +677,9 @@ pub fn grant_ownership(device: DeviceId, claim_generation: u32, root: u64) -> Re
         .grant(device, claim_generation, root)
 }
 
-/// Release path reserved for the anchor-revoke coupling (Phase 24.5).
-/// Not wired yet.
+/// §4.1 `Revoked` transition — the record's removal IS the
+/// cleanup-confirmed edge; called by the Phase 24.5c lifecycle
+/// resolution once cap-death AND containment are both confirmed.
 pub fn release_ownership(device: &DeviceId, claim_generation: u32) -> bool {
     CLAIM_TABLES
         .lock()
@@ -527,7 +687,34 @@ pub fn release_ownership(device: &DeviceId, claim_generation: u32) -> bool {
         .release(device, claim_generation)
 }
 
-/// GCP-6 transition reserved for the Phase 24.5 revoke path. Not wired.
+/// §4 `Bound → Active` edge — fires on the first successful verb of a
+/// delivered (binding-carrying) cap. Generation-exact; a stale cap can
+/// never activate a recycled claim (its binding names the dead
+/// generation). Returns false when the generation is not live.
+pub fn mark_claim_active(device: &DeviceId, claim_generation: u32) -> bool {
+    CLAIM_TABLES
+        .lock()
+        .ownership
+        .mark_active(device, claim_generation)
+}
+
+/// The first-use hook (Phase 24.5c): a delivered cap just fired a verb
+/// successfully. Looks up the cap's claim binding and edges the claim
+/// to `Active` — one leaf-lock hold so the binding read and the phase
+/// write cannot interleave. Unbound caps are not delivered caps: the
+/// lookup misses and nothing is marked.
+pub fn note_bound_cap_use(cdt_node: u32, cdt_gen: u32) {
+    let mut tables = CLAIM_TABLES.lock();
+    let Some((device, claim_gen)) = tables.bindings.binding_of(cdt_node, cdt_gen) else {
+        return;
+    };
+    let _ = tables.ownership.mark_active(&device, claim_gen);
+}
+
+/// GCP-6 transition — the Phase 24.5c lifecycle resolution marks the
+/// generation `Indeterminate` when cap-death is confirmed but
+/// containment evidence cannot be produced; re-claim blocks while the
+/// tombstone stands and the record never restores authority.
 pub fn mark_claim_indeterminate(device: &DeviceId, claim_generation: u32) -> bool {
     CLAIM_TABLES
         .lock()
@@ -535,7 +722,24 @@ pub fn mark_claim_indeterminate(device: &DeviceId, claim_generation: u32) -> boo
         .mark_indeterminate(device, claim_generation)
 }
 
-/// Terminal lifecycle transition reserved for Phase 24.5. Not wired.
+/// GCP-6 pending completion (§4.3): late containment confirmation moves
+/// the `Indeterminate` tombstone to `Revoked` — removal of the record,
+/// which makes the device re-claimable under a new generation. Called
+/// by `recheck_indeterminate_claim` when the last referencing
+/// `DmaDomain` completes its confirming teardown.
+pub fn complete_indeterminate_revoke(device: &DeviceId, claim_generation: u32) -> bool {
+    CLAIM_TABLES
+        .lock()
+        .ownership
+        .complete_indeterminate(device, claim_generation)
+}
+
+/// Terminal `Failed` transition (R0.8 §4). Present and functional, but
+/// no software path produces it in this phase: the only
+/// failure-observing machinery (DMA fault quarantine) lands on
+/// containment-unconfirmed, which the revoke path maps to GCP-6
+/// `Indeterminate`, not `Failed`. The hardware reset/recovery path is
+/// the deferred producer — recorded here so the wiring point exists.
 pub fn mark_claim_failed(device: &DeviceId, claim_generation: u32) -> bool {
     CLAIM_TABLES
         .lock()
@@ -567,8 +771,35 @@ pub fn binding_of(cdt_node: u32, cdt_gen: u32) -> Option<(DeviceId, u32)> {
     CLAIM_TABLES.lock().bindings.binding_of(cdt_node, cdt_gen)
 }
 
+/// Whether any cap is still bound to `(device, claim_gen)` — the
+/// cap-death confirmation the Phase 24.5c lifecycle resolution
+/// requires: `false` after the sweep means every delivered cap is gone.
+/// Callable under `CAP_SPACE` (leaf lock).
+#[must_use]
+pub fn bindings_remaining(device: &DeviceId, claim_gen: u32) -> bool {
+    CLAIM_TABLES
+        .lock()
+        .bindings
+        .bindings_remaining(device, claim_gen)
+}
+
+/// Every cap identity still bound to `(device, claim_gen)` — the
+/// driver-death coupling revokes the survivors (the `BROKER_FACING`
+/// anchor in the caller's root is the contract-required casualty).
+/// Callable under `CAP_SPACE` (leaf lock); callers drop the lock
+/// before taking CDT.
+#[must_use]
+pub fn claim_binding_keys(
+    device: &DeviceId,
+    claim_gen: u32,
+) -> heapless::Vec<(u32, u32), MAX_DEVICE_BINDINGS> {
+    CLAIM_TABLES
+        .lock()
+        .bindings
+        .claim_binding_keys(device, claim_gen)
+}
+
 /// Binding write path reserved for the claim install set (Phase 24.3).
-/// Not wired yet.
 pub fn bind_cap(
     cdt_node: u32,
     cdt_gen: u32,
@@ -581,9 +812,8 @@ pub fn bind_cap(
         .bind(cdt_node, cdt_gen, device, claim_generation)
 }
 
-/// Binding propagation reserved for the Phase 24.4 delegation gate
-/// (legal intra-domain derivation re-keys the binding to the child node).
-/// Not wired yet.
+/// Binding propagation for the Phase 24.4 delegation gate (legal
+/// intra-domain derivation re-keys the binding to the child node).
 pub fn rebind_cap(
     parent_node: u32,
     parent_gen: u32,
@@ -596,7 +826,9 @@ pub fn rebind_cap(
         .rebind(parent_node, parent_gen, child_node, child_gen)
 }
 
-/// Binding drop reserved for the Phase 24.5 revoke sweep. Not wired yet.
+/// Binding drop — the Phase 24.5c sweep hook: every cap the revoke or
+/// teardown sweep removes drops its binding here so a recycled CDT
+/// node can never alias the swept cap's claim.
 pub fn unbind_cap(cdt_node: u32, cdt_gen: u32) -> bool {
     CLAIM_TABLES.lock().bindings.unbind(cdt_node, cdt_gen)
 }

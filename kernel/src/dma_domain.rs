@@ -16,6 +16,7 @@ use crate::platform::broker::authority::{
     DeviceAttachmentToken, DmaDomainGeneration, DmaDomainId, DmaDomainToken, MemoryDomainId,
     MemoryDomainExhausted,
 };
+use crate::platform::device_tree::DeviceId;
 
 /// Registry capacity for `DmaDomain` objects (ADR-0001 index identity:
 /// `object_ref` is the 1-based index into the `CapabilitySpace` registry).
@@ -106,6 +107,16 @@ pub struct DmaDomainObject {
     pub quarantine_budget: u32,
     /// Optional notification object id for owner notification.
     pub notification: Option<u64>,
+    /// R0.8 §4 / Phase 24.5c: the `(DeviceId, claim generation)` claim
+    /// this domain was created under — the binding carried by the
+    /// creation-authority cap at `dma_domain_create` time (`None` when
+    /// the authority was unbound, e.g. a VMM-path grant). This is the
+    /// revoke-cleanup containment link: while a live domain names a
+    /// claim, the claim's DMA containment is unconfirmed by
+    /// construction; the domain's own teardown eligibility
+    /// (Quiesced / confirmed-Quarantined, A-16-5) is the evidence the
+    /// pending revoke waits on.
+    pub claim_binding: Option<(DeviceId, u32)>,
 }
 
 impl DmaDomainObject {
@@ -138,6 +149,7 @@ impl DmaDomainObject {
             fault_count: 0,
             quarantine_budget: DEFAULT_FAULT_BUDGET,
             notification: None,
+            claim_binding: None,
         })
     }
 

@@ -1,0 +1,138 @@
+# Phase 24.5c — lifecycle coupling (Active/Revoked/Indeterminate)
+#
+# Scope honored: Ring-3-observed broker typestate + driver-death↔
+# broker link + GCP-6 indeterminate revoke. Owned files:
+# kernel/src/cap/space.rs (revoke/sweep, first-use, anchor coupling),
+# kernel/src/platform/ownership.rs (mark_* surfaces + phase facet),
+# kernel/src/dma_domain.rs (claim_binding field). Minimal call-site
+# diffs in syscall/mod.rs — arms 30 (VSPACE_MAP_FRAME) and 32
+# (INTERRUPT_BIND) only. Arms 50/60/64/65, shared/, init/, loader/,
+# vmm_smoke/, stream A/B files UNTOUCHED. No contract-doc edits,
+# cargo fmt --all NOT run (R-24-5).
+#
+# Read first (in order):
+#   docs/ring0/R0_8_DRIVER_DOMAINS.md §4 (typestate + coupling),
+#   §4.2 (containment), §4.3 (GCP-6 indeterminate), §4.4 (re-provision)
+#   kernel/src/platform/ownership.rs — ClaimRecordState + mark_*
+#   cap/space.rs device_claim / revoke_cap_in_slot / reclaim_pass
+#   dma_domain quiesce/containment (§3.2, A-16-5 eligibility)
+#
+# ── platform/ownership.rs ────────────────────────────────────────
+#   ClaimPhase { Bound, Active } — the §4 Ring-3-facing typestate
+#   facet, stored per OwnershipRecord (generation-exact). Install
+#   publishes Bound (record::new defaults it); mark_active edges
+#   Bound→Active, idempotent, live-record-only (tombstones keep a
+#   frozen phase); phase_of(device, gen) is the query surface.
+#   New binding queries: bindings_remaining(device, gen) — the
+#   cap-death confirmation; claim_binding_keys(device, gen) — every
+#   still-bound (cdt_node, cdt_gen), the driver-death kill set;
+#   live_claims_of(packed_owner_root) — claims a destroyed root
+#   owned. mark_indeterminate/complete_indeterminate/release now
+#   carry the 24.5c transitions: complete_indeterminate removes an
+#   Indeterminate tombstone (late confirmation → Revoked per §4.3
+#   "a late confirmation can only move the record to Revoked");
+#   release rejects tombstones; mark_failed is terminal (matches
+#   any state incl. Indeterminate, never releasable/completable).
+#   Free fns: mark_claim_active, phase_of, note_bound_cap_use
+#   (binding lookup + mark under one leaf-lock hold — the hook the
+#   dispatched verbs call), bindings_remaining, claim_binding_keys,
+#   live_claims_of, complete_indeterminate_revoke.
+#
+# ── dma_domain.rs ────────────────────────────────────────────────
+#   DmaDomainObject.claim_binding: Option<(DeviceId, u32)> — the
+#   originating claim, recorded at create, consulted by the
+#   containment evaluation and the first-use edge. None for the
+#   existing unbound VMM-authority path.
+#
+# ── cap/space.rs ─────────────────────────────────────────────────
+#   dma_domain_create: after alloc, binding_of(authority_cap.cdt_*)
+#   → domain.claim_binding. Type-agnostic — a bound authority of
+#   any class links the domain; forward-compatible with the
+#   stream-B Authority(DeviceDma) re-point (arm 60 untouched).
+#   dma_domain_map: capture claim_binding pre-mutation; after the
+#   mapping commits + frame DMA-retain, mark_claim_active — the
+#   Bound→Active edge. A failed map never reaches it.
+#   note_swept_cap(slot_cap, released, anchor_dead): every cap the
+#   revoke or teardown sweep removes drops its generation-exact
+#   binding via unbind_cap (a recycled node can never drop a new
+#   derivation's binding); collects affected (device, gen); flags
+#   Authority+BrokerFacing deaths as anchor deaths. Wired at ALL
+#   THREE removal sites: revoke sweep, destroy tree-removal,
+#   destroy foreign sweep.
+#   resolve_swept_claims(released, anchor_dead) — post-sweep, both
+#   triggers (tail of revoke_cap_in_slot; end of reclaim_pass for
+#   the destroy trigger, after ranked frees so a domain freed in
+#   the same pass already reads confirmed):
+#     Phase A: anchor_dead claims → kill_claim_edges — every
+#       surviving bound edge revoked (foreign delivered caps, the
+#       caller-root anchor in the destroy case) + unbound; flagged
+#       via mark_orphan_work (corpses are deferred sweep work).
+#     Phase B: per released claim — owner_of==gen (stale-gen guard),
+#       bindings_remaining empty → containment: confirmed →
+#       release_ownership (Revoked = record absence, re-claimable);
+#       unconfirmed → mark_claim_indeterminate (GCP-6 tombstone).
+#   claim_containment_confirmed: no live DmaDomain carrying this
+#   (device, gen) claim_binding. Vacuous when the claim produced
+#   no domain (dma_scope=None case); software-object evidence only —
+#   a domain that cannot prove re-point (attached devices, no
+#   iommu-program backend) stays Quarantined/unconfirmed and keeps
+#   the claim Indeterminate (§10 honesty boundary).
+#   reclaim_pass destroy pre-kill: between tree-revoke and foreign
+#   sweep, under the same CDT guard — live_claims_of(pack destroyed
+#   root) → claim_binding_keys → cdt.revoke every survivor. The
+#   BROKER_FACING anchor lives in the caller's root OUTSIDE the
+#   destroyed tree; "driver death removes the claim anchor and all
+#   installed descendants" cannot rest on the §1.4 confinement
+#   assumption.
+#   free_dma_domain: capture claim_binding; after the object drops,
+#   recheck_indeterminate_claim — Indeterminate + bindings empty +
+#   containment confirmed → complete_indeterminate_revoke. Reaching
+#   free IS the late confirmation (A-16-5 eligibility already proved
+#   Quiesced or confirmed-Quarantined).
+#
+# ── syscall/mod.rs (arms 30/32 only) ─────────────────────────────
+#   VSPACE_MAP_FRAME: note_bound_cap_use(frame_cap.cdt_node/gen) on
+#   the committed-map arm. INTERRUPT_BIND: same on the bound-IRQ
+#   success path. Unbound caps miss the binding lookup → no-op.
+#   DMA map arm untouched — the hook lives in CapabilitySpace.
+#
+# ── Failed path (honest state) ───────────────────────────────────
+#   mark_failed/mark_claim_failed kept and generation-exact; the
+#   resolution never produces Failed and no current software path
+#   does (contract defers hardware-reset evidence). Documented as
+#   the contract-intended state — Failed is reachable only through
+#   the explicit mark surface, terminal forever (blocks re-claim,
+#   never completes/releases — pinned by test).
+#
+# ── host tests (kernel/tests/r01a-host/src/r24_5c.rs) ────────────
+#   12 behavioral tests: Bound publish; successful DMA map →
+#   Active; failed map stays Bound; note_bound_cap_use bound-vs-
+#   unbound polarity; anchor revoke → release + re-claim fresh gen
+#   (no-DMA device); anchor revoke + live claim domain →
+#   Indeterminate + bindings empty + DEVICE_INDETERMINATE on
+#   re-claim; orphan-sweep + drain → late confirmation → release →
+#   re-claim gen+1; attached-device domain without backend →
+#   Indeterminate persists through drains (honesty boundary);
+#   Failed terminal (re-claim DEVICE_FAILED, no complete/release);
+#   driver-death destroy → anchor swept from caller root +
+#   release + re-claim gen+1; swept keys dropped gen-exact /
+#   recycled-node no-alias; stale-gen mark_active rejected.
+#   Fixture note: dma_domain_create's authority predicate accepts
+#   Vm/tagged-VirtioDevice at this commit (Authority(DeviceDma)
+#   re-point is stream-B's arm); tests bind the creation authority
+#   into the claim via ownership::bind_cap — the state a delivered
+#   DEVICE_DMA authority carries — so every coupled path runs real
+#   code.
+#   abi_gates: lifecycle_coupling_is_wired — source-pins the phase
+#   surface, both sweep-note sites + resolution calls, both
+#   transitions, the containment read, the recheck, the create/map
+#   coupling, the driver-death enumeration, and both dispatch
+#   consults.
+#   r24_3 migration: reclaim_after_release_installs_next_generation
+#   now asserts the coupling released the record at anchor death
+#   (manual release_ownership removed).
+#
+# Verification: cargo check kernel default + r02b-i1-logical-topology,
+# shared, libveridian, vmm_smoke, init — all green. Host suite
+# (neutral cwd, RUST_MIN_STACK=8MiB): 1273 passed / 0 failed /
+# 19 ignored. No contract pins found wanting — no STOP.
