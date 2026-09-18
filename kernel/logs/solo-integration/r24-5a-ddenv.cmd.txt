@@ -1,0 +1,177 @@
+# Phase 24.5a — DDENV + inventory publication + init claim integration
+#
+# Lane A scope honored: shared/init/loader/component side only.
+# kernel/src/syscall/mod.rs, kernel/src/cap/space.rs,
+# kernel/src/cap/capability.rs, kernel/src/vm.rs, vmm_smoke/ —
+# all UNTOUCHED (streams B/C own those). No contract-doc edits.
+#
+# Read first (in order):
+#   docs/ring0/R0_8_DRIVER_DOMAINS.md §2 (claim op + §2.2 window order),
+#     §3.1 (DDENV), §3.2 (inventory publication + init-facing join),
+#     §6 (authority-cap model)
+#   docs/ring0/R0_E1_RING3_ABI_CONTRACT.md §3.7 row 70 (claim ABI)
+#   docs/ring0/decisions/ADR-0011-device-claim-and-authority.md
+#
+# ── shared/src/ddenv.rs (new) ─────────────────────────────────────
+#   The §3.1 DDENV wire contract, layout-frozen like slot_layout.rs:
+#   one page, magic `DDEV`, version 1, ≤8 device entries. Each entry:
+#   device_id, namespace, class (DDENV_CLASS_*), class_tag, access,
+#   claim_generation, mmio[]/irq[] with per-resource cap_slot,
+#   dma_authority_slot, handle_slot, grant_class.
+#   `device_window_len()` is the single source of the §2.2 install-order
+#   length (MMIO 0..n → IRQ singletons → DEVICE_DMA authority → handle);
+#   namespace-2 claims are exactly one slot (the grant cap).
+#   `Ddenv::corroborate()` writes an entry from a resolved claim: every
+#   cap_slot names the slot the claim actually installed — DDENV_SLOT_NONE
+#   (0xFFFF, never a valid radix-12 slot) marks absent resources;
+#   authority-only entries carry only grant_class + handle_slot — no
+#   fabricated device resources.
+#   DDENV_MAP_VADDR = 0x7FFF_FD00_0000: below the telemetry/inventory
+#   band (0x7FFF_FE00_0000/0x7FFF_FF00_0000), above ELF/heap/stack —
+#   collides with nothing a spawned domain maps.
+#
+# ── shared/src/inventory.rs (new) ─────────────────────────────────
+#   The §3.2 init-facing publication layout: one page, magic `INVT`,
+#   version 1, ≤16 claimable device records + ≤8 authority records.
+#   Per device: (namespace, device_id) identity, class/class_tag,
+#   declared MMIO windows, declared ISA IRQ lines, non_isa_irq_count
+#   (honesty field — MSI-only records are distinguishable from IRQ-less
+#   ones; the claim installs no cap for non-ISA sources, §5 deferral),
+#   has_dma_scope. Per authority record: record_id + grant_class.
+#   `InventoryPage::resolve()` is the §3.2 join: the instance selector
+#   (namespace, record_id) must hit a published record AND the record's
+#   (class, class_tag) must equal the request's expectation — else None
+#   (fail-closed; a request never resolves to an unverified record).
+#
+# ── shared/src/slot_layout.rs ─────────────────────────────────────
+#   CHILD_CSPACE_VMM_AUTHORITY_SLOT = 32 — cross-stream contract:
+#   vmm_smoke reads its VM_HOSTING Authority cap at cptr 32.
+#
+# ── kernel/src/loader/inventory.rs (new) + loader/mod.rs ──────────
+#   inventory::publish(&mut vspace) runs in spawn_user_process right
+#   after the telemetry-page mapping — the kernel's only directly
+#   loaded process is init/SystemManager. One PMM frame, serialized
+#   through the direct map, mapped PRESENT|USER (read-only; same flags
+#   as the telemetry page) at INVENTORY_MAP_VADDR = 0x7FFF_FE00_0000.
+#   Declarative publication — no query syscall (INV-DD-14).
+#   fill() compiles only under r02b-i1-logical-topology (the feature
+#   that installs PHASE2_STATE): publishes namespace-1 platform records
+#   and segment-0 PCI devices (the set a claim target can name;
+#   firmware-derived namespace-0 bookkeeping is unclaimable), plus every
+#   authority record. Without the feature — or with no installed state —
+#   the page carries zero records: the same "nothing is claimable" the
+#   claim path reports as DEVICE_UNKNOWN. The two fail-closed paths
+#   agree by construction.
+#
+# ── kernel/src/sched/scheduler.rs ─────────────────────────────────
+#   configure_user_thread: after binding cspace_root into the TCB and
+#   dropping the thread lock, register the bound root's profile as
+#   Minimal when it carries none. Why this hook: SYS_DEVICE_CLAIM gates
+#   on root_profile(target) — a bare retyped CNode has no contract
+#   OwningRoot and claims against it fail closed forever. The only path
+#   where a retyped CNode becomes a thread's CSpace root is
+#   SYS_TCB_CONFIGURE → configure_user_thread; a bound root IS a
+#   spawned-domain root (ADR-0005). Never clobbers an existing profile
+#   (SystemManager init root, kernel-minted Minimal roots skip).
+#   Lock order: CAP_SPACE is taken only after the THREADS lock drops —
+#   same order as elsewhere. This is the minimal loader/sched-side fix
+#   inside the lane boundary; cap/space.rs untouched.
+#
+# ── init/src/loader.rs ────────────────────────────────────────────
+#   DomainDeviceRequest: (namespace, record_id) instance selector +
+#   expected (class, class_tag) + access + child base_slot. The selector
+#   lives here because DeviceCapabilityRequest (kernel component model)
+#   is class×access-only and the manifest path does not reach init —
+#   DRIVER_DOMAINS is init's declarative manifest-of-record until it
+#   does (flag for the architect, not a contract gap).
+#   DriverDomainSpec: elf_name, init-root cnode/tcb slots, anchor_base
+#   (8 init-root slots reserved for claim anchors), stage_slot, requests.
+#   spawn_driver_domain order — deliberately resolve-first:
+#     1. Validate every request against the published page (magic +
+#        version gate; resolve(); window bounds [2..4096) never covering
+#        provisioned slots 0/1; pairwise window disjointness). Zero
+#        side effects on failure — a declared request is never silently
+#        skipped; spawn denied is the honest fail-closed path.
+#     2. VSpace + TCB + radix-12 CNode retype (the claim's target —
+#        init holds the child root cap at spec.cnode_slot).
+#     3. Minimal-root shape: self CNode cap at slot 0, bootstrap Untyped
+#        at slot 1 (ADR-0005 shape).
+#     4. ELF segments + stack via one staging slot: retype frame → map
+#        RW into init's VSpace at the scratch VA → fill → unmap →
+#        map into child → revoke the slot (existing loader pattern).
+#     5. tcb_create(arg0 = DDENV_MAP_VADDR) — the initial-RDI /
+#        THREAD_ARG0 channel; tcb_configure binds the root, which is
+#        where the Minimal registration hook lands (ordering matters:
+#        claims below need the registered OwningRoot).
+#     6. Per request: device_claim_target(ns,id) → device_claim(...,
+#        target_cnode_cptr=cnode_slot, base_slot, access,
+#        anchor_slot=anchor_base+i). On Ok(generation) the DDENV entry
+#        is corroborated against the record + window. On any failure:
+#        revoke every installed anchor (CDT cascade releases the claim,
+#        ownership record, and the installed caps) and abort — the
+#        thread never starts.
+#     7. DDENV authored through the scratch mapping, installed in the
+#        child VSpace with flags=0 → PRESENT|USER|NO_EXECUTE (read-only),
+#        stage slot revoked.
+#     8. tcb_set_priority + tcb_start last — nothing runs before the
+#        whole environment is delivered.
+#
+# ── init/src/main.rs ──────────────────────────────────────────────
+#   Spawn table step 6: iterate DRIVER_DOMAINS, find_file(elf_name),
+#   magic-check, spawn_driver_domain. Absent ELF = domain skipped —
+#   the same per-initramfs profile rule virtio_blk_driver.elf follows.
+#
+# ── production claims wired ───────────────────────────────────────
+#   vmm_smoke.elf: one request { ns=2, id=0, class=AUTHORITY,
+#     class_tag=VM_HOSTING, base=32 } → Authority cap at cptr 32
+#     (CHILD_CSPACE_VMM_AUTHORITY_SLOT), init-root slots cnode=250,
+#     tcb=251, anchors 400.., stage 420.
+#   tcg_driver.elf: one request { ns=1, id=0, class=GENERIC,
+#     class_tag=0x10, base=32 } → IoMem@32 (0xFE80_0000, 0x1000),
+#     Interrupt@33 (ISA line 11), VirtioDevice handle@34; cnode=260,
+#     tcb=261, anchors 408.., stage 421.
+#   Slot budget: 400..432 init-root window is free (agent endpoints
+#   end ~341, AGENT_MEM_GRANT_SLOT=490, frame windows ≥500/2820).
+#
+# ── flags / deviations for the architect (not STOPs) ──────────────
+#   * Feature gate: the authored inventory exists only under
+#     r02b-i1-logical-topology. Default builds publish a zero-record
+#     page — claims fail DEVICE_UNKNOWN identically. The publication is
+#     honest in both profiles; whether the manifest should build
+#     unconditionally is the architect's call.
+#   * Slot-1 untyped is SHARED, not dedicated: SYS_RETYPE cannot mint a
+#     dedicated Untyped (validate_retype_request excludes Untyped), so
+#     init mints its own bootstrap Untyped cap into the child root —
+#     the Minimal-shape slot stays, but the child draws from init's
+#     pool rather than the dedicated 4 MiB kernel Minimal roots get.
+#     A dedicated pool needs a kernel-side grant path (frozen syscall
+#     surface — out of lane scope).
+#   * tcg_driver.elf has no producer crate in this lane — the domain is
+#     declared; absent ELF = skipped until lane E stages it.
+#   * virtio_blk_driver keeps SYS_VIRTIO_BIND: the broker-attached PCI
+#     device is not an authored-inventory record; claim covers authored
+#     records. Whether the broker path migrates to claim in 24.6 is the
+#     architect's call.
+#   * vmm_smoke does not consume the DDENV block (it codes the fixed
+#     cptr 32 contract); the DDENV is still authored + delivered —
+#     arg0 is simply unused there.
+#
+# ── host tests (in-file, run via r01a-host harness) ───────────────
+#   kernel/tests/r01a-host/src/lib.rs: ddenv + inventory path-imports
+#   (the crate aliases itself as veridian_shared); syscall_abi facade
+#   extended with DEVICE_NS_*/CLAIM_ACCESS_*/AUTHORITY_GRANT_*.
+#   ddenv::tests — 5: frozen layout pins; §2.2 window order for
+#     no-DMA/DMA/worst-case; corroborate names installed slots
+#     (IoMem@base, Interrupt@base+1, handle@base+2); DMA authority
+#     before handle; authority claim = single-slot entry, no
+#     fabricated resources, generation propagated.
+#   inventory::tests — 4: page fit/alignment; device resolve;
+#     authority resolve; fail-closed matrix (absent record, class
+#     mismatch, tag mismatch, wrong grant class, authority-vs-device
+#     namespace confusion).
+#
+# Verification: cargo check kernel default + r02b-i1-logical-topology,
+# shared, libveridian, vmm_smoke, init — all green, no new warnings.
+# Host suite (neutral cwd, RUST_MIN_STACK=8MiB): 1269 passed / 0
+# failed / 19 ignored. TCG execution not run (QEMU/TCG smoke is 24.6
+# evidence scope).

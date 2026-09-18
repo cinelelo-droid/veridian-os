@@ -8,7 +8,9 @@
 pub mod boot_info;
 pub mod component_abi;
 pub mod d3_contract;
+pub mod ddenv;
 pub mod g3_contract;
+pub mod inventory;
 pub mod r05_vm_policy;
 pub mod r06_iommu_policy;
 pub mod slot_layout;

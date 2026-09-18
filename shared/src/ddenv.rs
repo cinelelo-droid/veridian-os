@@ -1,0 +1,415 @@
+//! # DDENV — the driver-domain environment block (R0.8 §3.1)
+//!
+//! Wire-level contract between `init` (the author), the loader (the
+//! mapper), and ring-3 driver domains (the readers). The loader maps one
+//! page of this layout read-only into a spawned driver domain's VSpace at
+//! [`DDENV_MAP_VADDR`] and delivers the address through the initial-arg0
+//! channel (`SYS_THREAD_ARG0`).
+//!
+//! Layout is contract-frozen like `slot_layout.rs`: versioned
+//! ([`DDENV_VERSION`]), plain `repr(C)` fixed arrays, serde-free, never
+//! silently extended. Every `cap_slot` value names a slot the claim
+//! actually installed (§2.2 window order: MMIO caps 0..n, one Interrupt
+//! singleton per declared ISA source, the DEVICE_DMA authority iff the
+//! record declares a DMA scope, then the device handle); a DDENV entry
+//! without its cap present is a loader bug, fail-closed at the driver.
+
+#![allow(dead_code)]
+
+/// Magic tag at the head of the block — `"DDEV"` little-endian.
+pub const DDENV_MAGIC: u32 = u32::from_le_bytes(*b"DDEV");
+/// Layout version. Any field-level change is a new version.
+pub const DDENV_VERSION: u32 = 1;
+
+/// Maximum device entries one DDENV page carries.
+pub const DDENV_MAX_DEVICES: usize = 8;
+/// Maximum MMIO windows per device entry (the inventory bound).
+pub const DDENV_MAX_MMIO: usize = 4;
+/// Maximum declared IRQ sources per device entry (the inventory bound).
+pub const DDENV_MAX_IRQ: usize = 2;
+
+/// `cap_slot`/`handle_slot`/`dma_authority_slot` value meaning "not
+/// installed" — never a valid CNode slot (child roots are radix-12).
+pub const DDENV_SLOT_NONE: u16 = 0xFFFF;
+
+/// Child-VSpace address the loader maps the DDENV page at. Chosen below
+/// the telemetry band (`0x7FFF_FF00_0000`) and above every agent
+/// image/heap region so it can never collide with a spawned ELF segment,
+/// the agent heap (`0x5000_…`), or the provisioned stack
+/// (`0x7FFF_FFFE_F000`..).
+pub const DDENV_MAP_VADDR: u64 = 0x0000_7FFF_FD00_0000;
+
+// ── `class` encoding (shared with the §3.2 inventory publication) ──────
+
+/// Authority-record entry — `grant_class` names the issued cap's class;
+/// `handle_slot` names the `Authority` cap's slot (for `VM_HOSTING` the
+/// entry carries only that grant cap).
+pub const DDENV_CLASS_AUTHORITY: u8 = 0;
+/// `DeviceType::Display` records.
+pub const DDENV_CLASS_DISPLAY: u8 = 1;
+/// `DeviceType::Storage` records.
+pub const DDENV_CLASS_STORAGE: u8 = 2;
+/// `DeviceType::Input` records.
+pub const DDENV_CLASS_INPUT: u8 = 3;
+/// `DeviceType::Network` records.
+pub const DDENV_CLASS_NETWORK: u8 = 4;
+/// `DeviceType::Serial` records.
+pub const DDENV_CLASS_SERIAL: u8 = 5;
+/// `DeviceType::Generic(tag)` records — `class_tag` carries the tag.
+pub const DDENV_CLASS_GENERIC: u8 = 6;
+
+/// §2.2 window length a claim installs for a device record:
+/// `mmio_count` IoMem caps + `irq_count` Interrupt singletons + one
+/// DEVICE_DMA authority iff `has_dma_scope` + the device handle.
+/// Namespace-2 (authority-record) claims always install exactly one
+/// slot — the grant cap — computed by the caller, not here.
+pub const fn device_window_len(mmio_count: u8, irq_count: u8, has_dma_scope: bool) -> u16 {
+    mmio_count as u16 + irq_count as u16 + has_dma_scope as u16 + 1
+}
+
+/// One claimed MMIO window (§2.2: one `IoMem` cap per declared window).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DdenvMmio {
+    /// Physical base of the window, exact from the inventory record.
+    pub phys_base: u64,
+    /// Window length in bytes.
+    pub len: u64,
+    /// Child-root slot the window's `IoMem` cap was installed at.
+    pub cap_slot: u16,
+    pub _reserved: [u8; 6],
+}
+
+/// One claimed IRQ singleton (§2.2: one `Interrupt` cap per declared ISA
+/// line; MSI/MSI-X sources install no cap — §5 deferral).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DdenvIrq {
+    /// The declared ISA line.
+    pub line: u16,
+    /// Child-root slot the singleton `Interrupt` cap was installed at.
+    pub cap_slot: u16,
+    pub _reserved: u32,
+}
+
+/// One claimed target — a device record (namespace 0/1) or an authority
+/// record (namespace 2). For namespace-2 claims the window is a single
+/// `Authority` cap: `handle_slot` names it, `grant_class` names its
+/// grant class, and the resource arrays are empty.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DdenvDevice {
+    /// Record identifier inside `namespace` (PCI-BDF packed
+    /// `bus<<16|dev<<11|fn<<8` for namespace 0; the platform/authority
+    /// record id otherwise).
+    pub device_id: u64,
+    /// The claim generation the installed caps and ownership record
+    /// share (`SYS_DEVICE_CLAIM` RDX return).
+    pub claim_generation: u32,
+    /// Claim namespace — `DEVICE_NS_*` (0=PCI-BDF, 1=platform, 2=authority).
+    pub namespace: u8,
+    /// `DDENV_CLASS_*` device class, or `DDENV_CLASS_AUTHORITY`.
+    pub class: u8,
+    /// `CLAIM_ACCESS_*` the claim was issued under.
+    pub access: u8,
+    /// `AUTHORITY_GRANT_*` when `class == DDENV_CLASS_AUTHORITY`; 0
+    /// otherwise.
+    pub grant_class: u8,
+    /// Number of valid `mmio` entries.
+    pub mmio_count: u8,
+    /// Number of valid `irq` entries.
+    pub irq_count: u8,
+    /// `DeviceType::Generic` tag when `class == DDENV_CLASS_GENERIC`;
+    /// 0 otherwise.
+    pub class_tag: u16,
+    /// Child-root slot of the `DEVICE_DMA` authority cap, or
+    /// [`DDENV_SLOT_NONE`] when the record declares no DMA scope.
+    pub dma_authority_slot: u16,
+    /// Child-root slot of the pure `VirtioDevice` handle for device
+    /// claims; of the `Authority` grant cap for namespace-2 claims;
+    /// [`DDENV_SLOT_NONE`] when neither was installed.
+    pub handle_slot: u16,
+    /// Declared MMIO windows, `mmio[0..mmio_count]` valid.
+    pub mmio: [DdenvMmio; DDENV_MAX_MMIO],
+    /// Claimed IRQ singletons, `irq[0..irq_count]` valid.
+    pub irq: [DdenvIrq; DDENV_MAX_IRQ],
+}
+
+/// The environment block — one read-only page at [`DDENV_MAP_VADDR`].
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ddenv {
+    /// [`DDENV_MAGIC`].
+    pub magic: u32,
+    /// [`DDENV_VERSION`].
+    pub version: u32,
+    /// Number of valid `devices` entries (≤ [`DDENV_MAX_DEVICES`]).
+    pub device_count: u32,
+    pub _reserved: u32,
+    /// Claimed targets in spawn-declaration order.
+    pub devices: [DdenvDevice; DDENV_MAX_DEVICES],
+}
+
+impl DdenvMmio {
+    const EMPTY: Self = Self {
+        phys_base: 0,
+        len: 0,
+        cap_slot: DDENV_SLOT_NONE,
+        _reserved: [0; 6],
+    };
+}
+
+impl DdenvIrq {
+    const EMPTY: Self = Self {
+        line: 0,
+        cap_slot: DDENV_SLOT_NONE,
+        _reserved: 0,
+    };
+}
+
+impl DdenvDevice {
+    const EMPTY: Self = Self {
+        device_id: 0,
+        claim_generation: 0,
+        namespace: 0,
+        class: 0,
+        access: 0,
+        grant_class: 0,
+        mmio_count: 0,
+        irq_count: 0,
+        class_tag: 0,
+        dma_authority_slot: DDENV_SLOT_NONE,
+        handle_slot: DDENV_SLOT_NONE,
+        mmio: [DdenvMmio::EMPTY; DDENV_MAX_MMIO],
+        irq: [DdenvIrq::EMPTY; DDENV_MAX_IRQ],
+    };
+}
+
+impl Ddenv {
+    /// A zeroed block with the header stamped — the author fills
+    /// `device_count` and the entries.
+    pub const fn new() -> Self {
+        Self {
+            magic: DDENV_MAGIC,
+            version: DDENV_VERSION,
+            device_count: 0,
+            _reserved: 0,
+            devices: [DdenvDevice::EMPTY; DDENV_MAX_DEVICES],
+        }
+    }
+}
+
+impl Default for Ddenv {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Ddenv {
+    /// Write `devices[i]` corroborating a successful claim — every
+    /// `cap_slot` names the slot the claim actually installed (§2.2
+    /// window order: MMIO caps at `base+0..n`, IRQ singletons next,
+    /// the DEVICE_DMA authority when the record declares a scope, the
+    /// handle last). For `ResolvedClaim::Authority` the window is the
+    /// single grant cap and `handle_slot` names it.
+    ///
+    /// `i` must be `< DDENV_MAX_DEVICES` and `resolved` must have come
+    /// from `page` — mismatched inputs are a caller bug.
+    pub fn corroborate(
+        &mut self,
+        i: usize,
+        page: &crate::inventory::InventoryPage,
+        resolved: crate::inventory::ResolvedClaim,
+        namespace: u8,
+        record_id: u64,
+        class: u8,
+        access: u8,
+        base_slot: u16,
+        generation: u32,
+    ) {
+        let entry = &mut self.devices[i];
+        *entry = DdenvDevice::EMPTY;
+        entry.device_id = record_id;
+        entry.namespace = namespace;
+        entry.class = class;
+        entry.access = access;
+        entry.claim_generation = generation;
+        match resolved {
+            crate::inventory::ResolvedClaim::Authority { index } => {
+                let rec = &page.authorities[index];
+                entry.grant_class = rec.grant_class;
+                entry.handle_slot = base_slot;
+            }
+            crate::inventory::ResolvedClaim::Device { index, .. } => {
+                let rec = &page.devices[index];
+                entry.class_tag = rec.class_tag;
+                entry.mmio_count = rec.mmio_count;
+                entry.irq_count = rec.irq_count;
+                let mut slot = base_slot;
+                for (j, window) in rec.mmio[..rec.mmio_count as usize].iter().enumerate() {
+                    entry.mmio[j] = DdenvMmio {
+                        phys_base: window.phys,
+                        len: window.len,
+                        cap_slot: slot,
+                        _reserved: [0; 6],
+                    };
+                    slot += 1;
+                }
+                for (k, &line) in rec.irq_lines[..rec.irq_count as usize].iter().enumerate() {
+                    entry.irq[k] = DdenvIrq {
+                        line,
+                        cap_slot: slot,
+                        _reserved: 0,
+                    };
+                    slot += 1;
+                }
+                if rec.has_dma_scope != 0 {
+                    entry.dma_authority_slot = slot;
+                    slot += 1;
+                }
+                entry.handle_slot = slot;
+            }
+        }
+    }
+}
+
+// Frozen-layout pins — the page must fit and every offset must be the
+// contract the readers' (driver-side) decode assumes.
+const _: () = assert!(core::mem::size_of::<DdenvMmio>() == 24);
+const _: () = assert!(core::mem::size_of::<DdenvIrq>() == 8);
+const _: () = assert!(core::mem::size_of::<DdenvDevice>() == 136);
+const _: () = assert!(core::mem::size_of::<Ddenv>() == 16 + 8 * 136);
+const _: () = assert!(core::mem::size_of::<Ddenv>() <= 4096);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn layout_offsets_are_frozen() {
+        assert_eq!(core::mem::size_of::<Ddenv>(), 1104);
+        assert_eq!(core::mem::align_of::<Ddenv>(), 8);
+        assert_eq!(DDENV_MAP_VADDR & 0xFFF, 0);
+        assert!(DDENV_MAP_VADDR < 0x0000_7FFF_FFFF_FFFF);
+    }
+
+    #[test]
+    fn window_len_matches_install_order() {
+        // TCG test device: 1 MMIO + 1 IRQ + no DMA + handle = 3 slots.
+        assert_eq!(device_window_len(1, 1, false), 3);
+        // Framebuffer: 1 MMIO + handle.
+        assert_eq!(device_window_len(1, 0, false), 2);
+        // Worst case: 4 MMIO + 2 IRQ + DMA + handle = 8.
+        assert_eq!(device_window_len(4, 2, true), 8);
+    }
+
+    fn sample_page() -> crate::inventory::InventoryPage {
+        let mut page = crate::inventory::InventoryPage::new();
+        page.devices[0] = crate::inventory::InvDevice {
+            device_id: 0,
+            namespace: 1,
+            class: DDENV_CLASS_GENERIC,
+            class_tag: 0x10,
+            mmio_count: 1,
+            irq_count: 1,
+            non_isa_irq_count: 0,
+            has_dma_scope: 0,
+            mmio: [
+                crate::inventory::InvMmio {
+                    phys: 0xFE80_0000,
+                    len: 0x1000,
+                },
+                crate::inventory::InvMmio { phys: 0, len: 0 },
+                crate::inventory::InvMmio { phys: 0, len: 0 },
+                crate::inventory::InvMmio { phys: 0, len: 0 },
+            ],
+            irq_lines: [11, 0],
+            _reserved: 0,
+        };
+        page.device_count = 1;
+        page.authorities[0] = crate::inventory::InvAuthority {
+            record_id: 0,
+            grant_class: 1,
+            _reserved: [0; 7],
+        };
+        page.authority_count = 1;
+        page
+    }
+
+    #[test]
+    fn corroborate_device_names_installed_slots() {
+        let page = sample_page();
+        let res = page
+            .resolve(1, 0, DDENV_CLASS_GENERIC, 0x10)
+            .unwrap();
+        let mut env = Ddenv::new();
+        env.device_count = 1;
+        env.corroborate(
+            0,
+            &page,
+            res,
+            1,
+            0,
+            DDENV_CLASS_GENERIC,
+            0,
+            64,
+            7,
+        );
+        let d = &env.devices[0];
+        assert_eq!(d.device_id, 0);
+        assert_eq!(d.namespace, 1);
+        assert_eq!(d.class, DDENV_CLASS_GENERIC);
+        assert_eq!(d.claim_generation, 7);
+        assert_eq!(d.mmio_count, 1);
+        assert_eq!(d.mmio[0].phys_base, 0xFE80_0000);
+        assert_eq!(d.mmio[0].len, 0x1000);
+        assert_eq!(d.mmio[0].cap_slot, 64);
+        assert_eq!(d.irq_count, 1);
+        assert_eq!(d.irq[0].line, 11);
+        assert_eq!(d.irq[0].cap_slot, 65);
+        assert_eq!(d.dma_authority_slot, DDENV_SLOT_NONE);
+        assert_eq!(d.handle_slot, 66);
+    }
+
+    #[test]
+    fn corroborate_dma_device_places_authority_before_handle() {
+        let mut page = sample_page();
+        page.devices[0].has_dma_scope = 1;
+        let res = page
+            .resolve(1, 0, DDENV_CLASS_GENERIC, 0x10)
+            .unwrap();
+        assert_eq!(
+            res,
+            crate::inventory::ResolvedClaim::Device {
+                index: 0,
+                window_len: 4
+            }
+        );
+        let mut env = Ddenv::new();
+        env.corroborate(0, &page, res, 1, 0, DDENV_CLASS_GENERIC, 0, 64, 1);
+        let d = &env.devices[0];
+        assert_eq!(d.dma_authority_slot, 66);
+        assert_eq!(d.handle_slot, 67);
+    }
+
+    #[test]
+    fn corroborate_authority_claim_names_single_slot() {
+        let page = sample_page();
+        let res = page
+            .resolve(2, 0, DDENV_CLASS_AUTHORITY, 1)
+            .unwrap();
+        let mut env = Ddenv::new();
+        env.corroborate(0, &page, res, 2, 0, DDENV_CLASS_AUTHORITY, 0, 32, 3);
+        let d = &env.devices[0];
+        assert_eq!(d.namespace, 2);
+        assert_eq!(d.class, DDENV_CLASS_AUTHORITY);
+        assert_eq!(d.grant_class, 1);
+        assert_eq!(d.claim_generation, 3);
+        // The window is exactly the grant cap — no fabricated device
+        // resources.
+        assert_eq!(d.handle_slot, 32);
+        assert_eq!(d.mmio_count, 0);
+        assert_eq!(d.irq_count, 0);
+        assert_eq!(d.dma_authority_slot, DDENV_SLOT_NONE);
+    }
+}

@@ -3,6 +3,7 @@
 //! Handles loading user binaries into memory and configuring their TCBs.
 
 pub mod elf;
+pub mod inventory;
 
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, VirtAddr};
 use crate::mm::vmm::{PageFlags, PageTableManager};
@@ -124,6 +125,11 @@ pub fn spawn_user_process(
         "[LOADER] Telemetry page mapped at virtual {:#x}",
         telemetry_user_va
     );
+
+    // R0.8 §3.2 (Phase 24.5a): publish the claimable platform inventory
+    // to the SystemManager — a read-only page at INVENTORY_MAP_VADDR,
+    // serialized from the boot-frozen authored tree. No query syscall.
+    inventory::publish(&mut vspace);
 
     #[cfg(feature = "r01c2-smp-migration")]
     let stack_tops = [
