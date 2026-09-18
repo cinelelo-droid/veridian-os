@@ -496,6 +496,17 @@ impl Capability {
     pub fn has_right(&self, right: CapRights) -> bool {
         self.rights.contains(right)
     }
+
+    /// R0.8 §5: the IRQ line this Interrupt cap names when its range is
+    /// exactly one line — `Some(line)` for `start == end`, `None` for a
+    /// multi-line range. `SYS_INTERRUPT_BIND`/`SYS_IRQ_ACK` fail closed
+    /// on `None` (the range encoding is `(end << 16) | start`, matching
+    /// mint()'s sub-range decoding).
+    pub const fn interrupt_singleton_line(&self) -> Option<u16> {
+        let start = (self.object_ref & 0xFFFF) as u16;
+        let end = ((self.object_ref >> 16) & 0xFFFF) as u16;
+        if start == end { Some(start) } else { None }
+    }
 }
 
 impl fmt::Debug for Capability {

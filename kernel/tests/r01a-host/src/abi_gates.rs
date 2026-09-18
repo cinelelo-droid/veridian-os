@@ -474,3 +474,89 @@ fn device_claim_dispatch_arm_is_wired() {
         );
     }
 }
+
+/// Phase 24.4: the R0.8 ownership gates are wired — every delegated
+/// device-resource cap is confined to its OwningRoot's CSpace under the
+/// live claim generation, the IPC deposit channel applies the identical
+/// receiver-root rule, retype→IoMem over a declared window requires
+/// ownership, INTERRUPT_BIND/IRQ_ACK reject multi-line ranges, and
+/// VIRTIO_BIND records claim-equivalent ownership. Mutation criterion:
+/// removing any gate or the rebind propagation fails this pin.
+#[test]
+fn ownership_gates_are_wired() {
+    let space = read_anchor(KERNEL_CAP_SPACE);
+    let flat: String = space.chars().filter(|c| !c.is_whitespace()).collect();
+
+    // §1.4 delegation gate exists and is consulted by all three verbs.
+    for needle in [
+        "fndelegation_binding_gate(",
+        "self.delegation_binding_gate(&source_cap,root_cnode_id,&dest_cnode_cap)?;",
+        "fndest_cnode_root_packed(",
+    ] {
+        assert!(
+            flat.contains(needle),
+            "cap/space.rs: delegation gate missing: {needle}"
+        );
+    }
+    // Legal derivations rebind the child (COPY and MINT paths).
+    assert!(
+        flat.matches("ownership::rebind_cap(source_cap.cdt_node,source_cap.cdt_gen,cdt_node,cdt_gen)")
+            .count()
+            >= 2,
+        "cap/space.rs: COPY and MINT must both rebind the derived child"
+    );
+    // IPC deposit: the receiver_root ownership check + rebind of the
+    // deposited children (F-23-01's structural half).
+    assert!(
+        flat.contains("pack_owner_root(receiver_root.id,receiver_root.generation)"),
+        "cap/space.rs: IPC deposit must compare the receiver root to the OwningRoot"
+    );
+    assert!(
+        flat.contains("source.cdt_node,source.cdt_gen,derived_nodes[index].0,derived_nodes[index].1"),
+        "cap/space.rs: IPC deposit must rebind each deposited child"
+    );
+    // §1.3 row 3: retype→IoMem consults the declared inventory and
+    // requires the caller's root to own the intersected device.
+    for needle in [
+        "ifletSome(tree)=claim_inventory_tree()",
+        "MmioWindow::new(target_phys,total_size)",
+        "ownership::is_owned_by(&device.id(),caller_packed)",
+    ] {
+        assert!(
+            flat.contains(needle),
+            "cap/space.rs: retype→IoMem declared-range gate missing: {needle}"
+        );
+    }
+    // §1.3 row 47: VIRTIO_BIND is claim-equivalent — grant + bind +
+    // unwind, latch preserved.
+    for needle in [
+        "ownership::claim_state(&device).is_some()",
+        "ownership::grant_ownership(device,claim_gen,dest_root_packed)",
+        "ownership::bind_cap(cap.cdt_node,cap.cdt_gen,device,claim_gen)",
+        "ownership::release_ownership(&device,claim_gen)",
+        "crate::virtio::handoff::mark_handed_off(device_handle)",
+    ] {
+        assert!(
+            flat.contains(needle),
+            "cap/space.rs: VIRTIO_BIND ownership gate missing: {needle}"
+        );
+    }
+
+    // §5: both dispatch arms consult the singleton helper before using
+    // the range start.
+    let dispatch = read_anchor(KERNEL_DISPATCH);
+    let dflat: String = dispatch.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(
+        dflat.matches("interrupt_cap.interrupt_singleton_line()").count() >= 2,
+        "syscall/mod.rs: INTERRUPT_BIND and IRQ_ACK must both reject \
+         multi-line ranges via interrupt_singleton_line()"
+    );
+
+    // The helper itself lives on Capability next to the range encoding.
+    let capability = read_anchor(KERNEL_CAPABILITY);
+    let cflat: String = capability.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(
+        cflat.contains("pubconstfninterrupt_singleton_line(&self)->Option<u16>"),
+        "capability.rs: interrupt_singleton_line must exist for the §5 gate"
+    );
+}

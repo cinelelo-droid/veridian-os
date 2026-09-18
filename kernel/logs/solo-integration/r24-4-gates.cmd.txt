@@ -1,0 +1,102 @@
+# Phase 24.4 — ownership gates (creation/delegation/IPC/IRQ/VIRTIO_BIND)
+#
+# Scope honored: the behavioral-change step — existing verbs start
+# enforcing R0.8 §1.3/§1.4/§5 ownership. VM_CREATE/DMA_DOMAIN_CREATE +
+# tagged-VirtioDevice authority path UNTOUCHED (re-scoped to 24.5).
+# No contract-doc edits, cargo fmt --all NOT run (R-24-5).
+#
+# Read first (in order):
+#   docs/ring0/R0_8_DRIVER_DOMAINS.md §1.3 (creation), §1.4 (delegation
+#     incl. the C1 IPC paragraph), §5 (singleton IRQ)
+#   R0_E1 amended rows: 3 (RETYPE IoMem), 7/21/22 (COPY/MINT/MOVE),
+#     1/33/34 (SEND/CALL/REPLY_RECV), 32/36 (INTERRUPT_BIND/IRQ_ACK),
+#     47 (VIRTIO_BIND)
+#   kernel/src/platform/ownership.rs — binding_of/rebind_cap wired here
+#
+# ── cap/space.rs ─────────────────────────────────────────────────
+#   dest_cnode_root_packed(caller_root_id, dest_cnode_cap):
+#     resolves the contract's literal "dest CNode's root" — a REGISTERED
+#     CSpace root (root_profile hit, generation-exact) is its own root;
+#     an interior CNode belongs to the caller's CSpace. Same resolution
+#     the claim op uses for OwningRoot.
+#   delegation_binding_gate(source, caller_root_id, dest_cnode_cap):
+#     binding_of(source.cdt) -> (device, bound_gen); Ok(None) when
+#     unbound (not a device-resource cap); else requires
+#     owner_of(device) == (bound_gen, dest_root_packed) — i.e. dest
+#     root == OwningRoot AND binding gen == live generation. A stale-
+#     generation binding (released + re-claimed) fails closed.
+#   Gate (a) row 3 — retype_into_slot, after the RAM/IoMem polarity
+#     check and BEFORE untyped.retype() moves the watermark:
+#     claim_inventory_tree() -> for each declared device whose
+#     MmioWindow overlaps [target_phys, +total_size) require
+#     is_owned_by(device, pack(caller root)). Undeclared foreign
+#     ranges untouched (INV-DD-12). No inventory -> no gate.
+#   Gate (b) rows 7/21/22 — copy/mint share the gate + a binding-slot
+#     preflight; a legal derivation rebind_cap's the child BEFORE
+#     insert (a binding-less device cap would launder past the gate);
+#     insert failure -> unbind_cap + CDT.revoke unwind. MOVE gates
+#     identically; the cap keeps its CDT identity so no rebind.
+#   Gate (c) rows 1/33/34 — deposit_ipc_caps_transactional:
+#     preflights binding capacity for the bound-cap count; in the
+#     pre-commit validation loop each bound cap requires
+#     owner_of(device) == (bound_gen, pack(receiver_root)); rejection
+#     is atomic before commit (no partial deposit). After the CDT
+#     prepare block (all fallible steps behind) each deposited child
+#     is rebind_cap'd so it stays confined.
+#   Gate (e) row 47 — bind_virtio_to_cnode_slot is claim-equivalent:
+#     handoff entry Bdf -> PciBdf::new -> DeviceId::pci; ANY existing
+#     ownership record (live/indeterminate/failed, any root) -> reject
+#     (row 47 names no typed error -> u64::MAX at dispatch; §1.5
+#     one-live-generation covers same-root repeats). Fresh
+#     allocate_claim_generation + grant_ownership keyed to the
+#     DESTINATION root (registered-root-aware, same helper); minted
+#     handle bind_cap'd after install; insert/bind failure -> remove
+#     cap + unbind + CDT revoke + release_ownership (latch untouched);
+#     mark_handed_off only on success.
+#
+# ── cap/capability.rs ────────────────────────────────────────────
+#   interrupt_singleton_line() -> Option<u16>: the §5 carrier —
+#   Some(line) iff (end<<16|start) has start == end. Lives next to
+#   mint()'s range decode (single owner of the encoding).
+#
+# ── syscall/mod.rs ───────────────────────────────────────────────
+#   INTERRUPT_BIND arm + IRQ_ACK arm: interrupt_singleton_line() —
+#   multi-line range caps fail closed u64::MAX (the audit's silent
+#   start-only behavior removed per §5). IRQ_ACK reads the range to
+#   resolve the bound line -> same gate.
+#
+# ── test-impact audit (DQ-24-6) ──────────────────────────────────
+#   init's IRQ paths already mint singletons before bind (0x0001_0001)
+#   — contract-compatible, no migration.
+#   init's slot-20/21 retype->IoMem test intersects the authored
+#   reserved-page/framebuffer declarations: under
+#   r02b-i1-logical-topology (the only profile with an inventory) the
+#   gate now requires init's root to own the device — the declared-
+#   resource polarity working as intended; init-side claiming lands
+#   in 24.5. Default builds carry no inventory -> gate inert.
+#   r19_identity_a3: its virtio bind is now claim-equivalent — added
+#   reset_ownership() beside reset_devices() (start+end) so the
+#   ownership/binding residue cannot alias a later fixture's caps.
+#   r24_3/r24_4: ClaimTablesCleanup drop-guard per test — resets the
+#   claim tables + test inventory under the held harness lock, even on
+#   panic (CDT.init recycles node identities, so stale binding keys
+#   could otherwise alias fresh caps — the observed failure mode).
+#   No contract pins found wanting — no STOP.
+#
+# ── host tests (kernel/tests/r01a-host/src/r24_4.rs) ─────────────
+#   16 behavioral tests: declared-window retype owner/non-owner/
+#   post-release + undeclared-range polarity; intra-domain COPY/MINT
+#   rebind-the-child; non-owning-root launder reject; OTHER registered
+#   root destination reject (the literal §1.4 reading); MOVE inside/
+#   outside owner; stale-generation reject; unbound-cap unaffected;
+#   IPC deposit owner/non-owner + rebound child + unbound unaffected;
+#   singleton helper truth table incl. the global range cap; VIRTIO_BIND
+#   ownership+binding record + second-bind reject.
+#   abi_gates: ownership_gates_are_wired — source-pins every gate site
+#   (delegation gate + both rebind sites, IPC receiver_root packing +
+#   deposit rebind, retype inventory scan, VIRTIO_BIND grant/bind/
+#   release/latch, both dispatch singleton consults, the helper).
+#
+# Verification: cargo check kernel default + r02b-i1-logical-topology,
+# shared, libveridian, vmm_smoke, init — all green. Host suite (neutral
+# cwd, RUST_MIN_STACK=8MiB): 1260 passed / 0 failed / 19 ignored.

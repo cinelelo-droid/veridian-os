@@ -222,6 +222,10 @@ mod tests {
     fn virtio_handoff_cap_has_live_cdt_edge_and_is_revocable() {
         let _g = TEST_LOCK.lock().unwrap();
         reset_devices();
+        // R0.8 §1.3: the bind is now claim-equivalent — it records
+        // ownership + a cap binding in the global claim tables; reset
+        // them so the residue cannot leak into other tests.
+        crate::platform::ownership::reset_ownership();
         let (mut space, root, _destination) = fresh_space();
 
         let handle = register_device(
@@ -271,5 +275,6 @@ mod tests {
             "the handoff cap is revocable through the CDT"
         );
         reset_devices();
+        crate::platform::ownership::reset_ownership();
     }
 }

@@ -2615,7 +2615,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                 };
 
-            let irq = (interrupt_cap.object_ref & 0xFFFF) as u8;
+            // R0.8 §5: the bound IRQ must be a singleton cap — a
+            // multi-line range fails closed instead of silently binding
+            // the range start.
+            let Some(irq) = interrupt_cap.interrupt_singleton_line() else {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_INTERRUPT_BIND: multi-line Interrupt range rejected"
+                );
+                return u64::MAX;
+            };
+            let irq = irq as u8;
             let badge = frame.rdx;
 
             let mut registry = BOUND_INTERRUPTS.lock();
@@ -3879,8 +3888,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         return u64::MAX;
                     }
                 };
-            let irq = (interrupt_cap.object_ref & 0xFFFF) as u8;
-            crate::arch::x86_64::ioapic::unmask(irq);
+            // R0.8 §5: same singleton rule as INTERRUPT_BIND — ACK
+            // resolves the bound line, so a range cap fails closed.
+            let Some(irq) = interrupt_cap.interrupt_singleton_line() else {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_IRQ_ACK: multi-line Interrupt range rejected"
+                );
+                return u64::MAX;
+            };
+            crate::arch::x86_64::ioapic::unmask(irq as u8);
             0
         }
         SYS_TCB_MIGRATE => {

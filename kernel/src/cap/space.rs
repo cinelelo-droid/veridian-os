@@ -33,7 +33,7 @@ use crate::platform::broker::policy::{
 };
 use crate::platform::device_tree::{
     AUTHORITY_RECORD_NAMESPACE, AuthorityGrantClass, DECLARED_DEVICE_NAMESPACE, DeviceId,
-    DeviceTree, MAX_IRQ_SOURCES, MAX_MMIO_WINDOWS,
+    DeviceTree, MAX_IRQ_SOURCES, MAX_MMIO_WINDOWS, MmioWindow,
 };
 use crate::platform::interrupt::{InterruptSource, PciBdf};
 #[cfg(test)]
@@ -1680,6 +1680,31 @@ impl CapabilitySpace {
             if in_usable {
                 return Err("Usable RAM cannot be retyped to IoMem");
             }
+            // R0.8 §1.3 (row 3): retyping over a *declared* device MMIO
+            // window is a device-resource creation — the caller's root
+            // must own the device under the live claim generation, else
+            // fail-closed. Undeclared foreign ranges carry no device
+            // authority and stay retype-legal (INV-DD-12). The check runs
+            // before the untyped's watermark moves — nothing is consumed
+            // on rejection.
+            if let Some(tree) = claim_inventory_tree() {
+                let retype_window = MmioWindow::new(target_phys, total_size)
+                    .map_err(|_| "invalid retype window")?;
+                let caller_packed =
+                    pack_owner_root(root_cnode.id, root_cnode.generation);
+                for device in tree.devices() {
+                    if device
+                        .resources()
+                        .mmio_windows()
+                        .any(|window| window.overlaps(retype_window))
+                        && !ownership::is_owned_by(&device.id(), caller_packed)
+                    {
+                        return Err(
+                            "IoMem retype over a declared device window requires ownership"
+                        );
+                    }
+                }
+            }
         } else {
             if !in_usable {
                 return Err("Non-RAM/Reserved memory can only be retyped to normal kernel objects");
@@ -1828,6 +1853,53 @@ impl CapabilitySpace {
         Ok(source_cap)
     }
 
+    /// The root a destination CNode belongs to: a registered CSpace
+    /// root is its own root (the cap's generation-exact handle); an
+    /// interior CNode belongs to the caller's CSpace — the same
+    /// resolution the claim op uses for `OwningRoot` (§1.4).
+    fn dest_cnode_root_packed(
+        &self,
+        caller_root_id: u64,
+        dest_cnode_cap: &Capability,
+    ) -> Result<u64, &'static str> {
+        if self.root_profile(dest_cnode_cap.object_handle()).is_some() {
+            return Ok(pack_owner_root(
+                dest_cnode_cap.object_ref,
+                dest_cnode_cap.object_gen,
+            ));
+        }
+        let caller_generation = self
+            .cnodes
+            .get((caller_root_id - 1) as usize)
+            .map(|slot| slot.generation)
+            .ok_or("invalid root CNode object")?;
+        Ok(pack_owner_root(caller_root_id, caller_generation))
+    }
+
+    /// R0.8 §1.4 (INV-DD-3): a cap carrying a device binding delegates
+    /// only inside its OwningRoot's CSpace under the live claim
+    /// generation. Returns the source's binding for the caller's rebind —
+    /// a legal derivation propagates it so the child stays confined.
+    /// An unbound cap is not a device-resource cap (`Ok(None)`).
+    fn delegation_binding_gate(
+        &self,
+        source: &Capability,
+        caller_root_id: u64,
+        dest_cnode_cap: &Capability,
+    ) -> Result<Option<(DeviceId, u32)>, &'static str> {
+        let Some(binding) = ownership::binding_of(source.cdt_node, source.cdt_gen) else {
+            return Ok(None);
+        };
+        let (device, bound_gen) = binding;
+        let dest_root_packed = self.dest_cnode_root_packed(caller_root_id, dest_cnode_cap)?;
+        match ownership::owner_of(&device) {
+            Some((live_gen, owner)) if live_gen == bound_gen && owner == dest_root_packed => {
+                Ok(Some(binding))
+            }
+            _ => Err("device-resource capability delegation is confined to the owning root"),
+        }
+    }
+
     pub(crate) fn copy_cap_to_cnode_slot(
         &mut self,
         root_cnode_id: u64,
@@ -1838,6 +1910,10 @@ impl CapabilitySpace {
         let source_cap = self.resolve_source_grantable(root_cnode_id, source_cptr)?;
         let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;
         self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)?;
+        let binding = self.delegation_binding_gate(&source_cap, root_cnode_id, &dest_cnode_cap)?;
+        if binding.is_some() && ownership::claim_capacity_free().1 == 0 {
+            return Err("device binding capacity exhausted");
+        }
 
         let mut child = source_cap
             .mint(source_cap.rights, source_cap.badge)
@@ -1846,7 +1922,23 @@ impl CapabilitySpace {
         child.cdt_node = cdt_node;
         child.cdt_gen = cdt_gen;
 
-        self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, child)
+        // §1.4: rebind before install — a bound child must never exist
+        // unbound (a binding-less device cap would launder past the gate).
+        if binding.is_some()
+            && ownership::rebind_cap(source_cap.cdt_node, source_cap.cdt_gen, cdt_node, cdt_gen)
+                .is_err()
+        {
+            CDT.lock().revoke(cdt_node);
+            return Err("device binding propagation failed");
+        }
+        if let Err(err) = self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, child) {
+            if binding.is_some() {
+                ownership::unbind_cap(cdt_node, cdt_gen);
+            }
+            CDT.lock().revoke(cdt_node);
+            return Err(err);
+        }
+        Ok(())
     }
 
     pub(crate) fn mint_cap_to_cnode_slot(
@@ -1861,6 +1953,10 @@ impl CapabilitySpace {
         let source_cap = self.resolve_source_grantable(root_cnode_id, source_cptr)?;
         let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;
         self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)?;
+        let binding = self.delegation_binding_gate(&source_cap, root_cnode_id, &dest_cnode_cap)?;
+        if binding.is_some() && ownership::claim_capacity_free().1 == 0 {
+            return Err("device binding capacity exhausted");
+        }
 
         let mut child = source_cap
             .mint(new_rights, badge)
@@ -1869,7 +1965,21 @@ impl CapabilitySpace {
         child.cdt_node = cdt_node;
         child.cdt_gen = cdt_gen;
 
-        self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, child)
+        if binding.is_some()
+            && ownership::rebind_cap(source_cap.cdt_node, source_cap.cdt_gen, cdt_node, cdt_gen)
+                .is_err()
+        {
+            CDT.lock().revoke(cdt_node);
+            return Err("device binding propagation failed");
+        }
+        if let Err(err) = self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, child) {
+            if binding.is_some() {
+                ownership::unbind_cap(cdt_node, cdt_gen);
+            }
+            CDT.lock().revoke(cdt_node);
+            return Err(err);
+        }
+        Ok(())
     }
 
     /// Broker-mediated VirtIO capability delivery (Phase 4 G3): constructs the
@@ -1892,9 +2002,57 @@ impl CapabilitySpace {
         let root_cnode_id = root_cnode.id;
         let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;
         self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)?;
+
+        // R0.8 §1.3 (row 47): VIRTIO_BIND is claim-equivalent for
+        // handoff-table devices — the named device joins the ownership
+        // table under a fresh claim generation keyed to the destination
+        // root, and the minted handle carries the binding. ANY existing
+        // record (live, indeterminate, failed — under any root) fails
+        // closed per §1.5 exclusivity; the mint-once latch stays as the
+        // second mechanism.
+        let device = {
+            let bdf = crate::virtio::handoff::with_entry(device_handle, |e| e.bdf)
+                .ok_or("virtio device handle unknown")?;
+            let bdf = PciBdf::new(bdf.segment, bdf.bus, bdf.device, bdf.function)
+                .map_err(|_| "virtio device BDF is out of contract")?;
+            DeviceId::pci(bdf)
+        };
+        if ownership::claim_state(&device).is_some() {
+            return Err("device ownership is already recorded");
+        }
         let cap = crate::virtio::handoff::mint_device_capability(device_handle, rights)
             .map_err(|_| "broker handoff rejected capability bind")?;
-        self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, cap)?;
+        let (ownership_free, binding_free) = ownership::claim_capacity_free();
+        if ownership_free == 0 || binding_free == 0 {
+            return Err("claim capacity exhausted");
+        }
+        let claim_gen =
+            ownership::allocate_claim_generation().ok_or("claim generation exhausted")?;
+        let dest_root_packed = self.dest_cnode_root_packed(root_cnode_id, &dest_cnode_cap)?;
+        ownership::grant_ownership(device, claim_gen, dest_root_packed)
+            .map_err(|_| "device ownership grant failed")?;
+        let mut cap = cap;
+        let installed = (|| -> Result<(), &'static str> {
+            Self::ensure_root_cdt_node(&mut cap)?;
+            self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, cap.clone())?;
+            ownership::bind_cap(cap.cdt_node, cap.cdt_gen, device, claim_gen)
+                .map_err(|_| "device binding failed")?;
+            Ok(())
+        })();
+        if installed.is_err() {
+            // Fail-safe unwind: drop the cap if it was installed, revoke
+            // the stamped node, unbind it, release the grant — the latch
+            // is NOT marked, so the handle stays bindable.
+            let _ = self
+                .cnode_mut(dest_cnode_cap.object_ref)
+                .and_then(|cn| cn.remove(dest_slot));
+            if cap.cdt_node != CDT_NODE_NONE {
+                ownership::unbind_cap(cap.cdt_node, cap.cdt_gen);
+                CDT.lock().revoke(cap.cdt_node);
+            }
+            ownership::release_ownership(&device, claim_gen);
+            return Err("virtio bind failed to install");
+        }
         crate::virtio::handoff::mark_handed_off(device_handle);
         Ok(())
     }
@@ -4001,7 +4159,7 @@ impl CapabilitySpace {
         dest_slot: usize,
     ) -> Result<(), &'static str> {
         let source_slot = usize::try_from(source_cptr).map_err(|_| "invalid source cptr")?;
-        {
+        let source_cap = {
             let Some(root_cnode) = self.cnode(root_cnode_id) else {
                 return Err("invalid root CNode object");
             };
@@ -4019,9 +4177,14 @@ impl CapabilitySpace {
             if cap.cap_type == CapType::Authority {
                 return Err("Authority capabilities are not delegable");
             }
-        }
+            cap
+        };
 
         let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;
+        // R0.8 §1.4: MOVE is a delegation channel under the identical
+        // rule — a bound cap moves only inside its OwningRoot's CSpace.
+        // The cap keeps its CDT identity, so the binding moves with it.
+        self.delegation_binding_gate(&source_cap, root_cnode_id, &dest_cnode_cap)?;
         let dest_cnode_id = dest_cnode_cap.object_ref;
 
         {
@@ -4228,6 +4391,20 @@ impl CapabilitySpace {
         let receiver = self
             .cnode(receiver_root.id)
             .ok_or("invalid receiver root CNode")?;
+        // R0.8 §1.4 (C1 / F-23-01): preflight binding capacity for every
+        // bound cap before validation — a legal deposit rebinds each
+        // derived child, and a mid-commit capacity failure would strand
+        // a partial deposit.
+        let bound_caps = caps[..count]
+            .iter()
+            .flatten()
+            .filter(|cap| {
+                ownership::binding_of(cap.cdt_node, cap.cdt_gen).is_some()
+            })
+            .count();
+        if bound_caps > 0 && ownership::claim_capacity_free().1 < bound_caps {
+            return Err("device binding capacity exhausted");
+        }
         let mut slots = [0u64; 3];
         let mut next_slot = 16usize;
         for index in 0..count {
@@ -4240,10 +4417,29 @@ impl CapabilitySpace {
             // R0.8 §6 + F-23-01: `Authority` caps never transfer over IPC
             // — unconditional, before the GRANT check, inside the
             // pre-commit validation loop so rejection is atomic (no
-            // partial deposit). The device-resource receiver_root check
-            // lands here in Phase 24.4.
+            // partial deposit).
             if cap.cap_type == CapType::Authority {
                 return Err("Authority capabilities are not transferable over IPC");
+            }
+            // R0.8 §1.4: a device-resource cap deposits only into its
+            // OwningRoot's CSpace under the live claim generation — the
+            // identical rule the CNode verbs enforce, applied to the IPC
+            // channel. The receiver's root is the deposit's literal
+            // destination root.
+            if let Some((device, bound_gen)) =
+                ownership::binding_of(cap.cdt_node, cap.cdt_gen)
+            {
+                let receiver_packed =
+                    pack_owner_root(receiver_root.id, receiver_root.generation);
+                match ownership::owner_of(&device) {
+                    Some((live_gen, owner))
+                        if live_gen == bound_gen && owner == receiver_packed => {}
+                    _ => {
+                        return Err(
+                            "device-resource capability deposits only into the owning root"
+                        );
+                    }
+                }
             }
             if !cap.has_right(CapRights::GRANT) {
                 return Err("IPC capability missing GRANT right");
@@ -4360,6 +4556,35 @@ impl CapabilitySpace {
                     }
                     return Err("IPC source capability became stale before commit");
                 }
+            }
+        }
+
+        // All validation passed and every fallible step is behind us —
+        // propagate each bound cap's device binding to its derived child
+        // so the deposited cap stays confined (the capacity was
+        // preflighted above; a failure here is unreachable but the
+        // propagation is still checked and unwound all-or-nothing).
+        for index in 0..count {
+            let source = caps[index].as_ref().expect("validated IPC cap");
+            if ownership::binding_of(source.cdt_node, source.cdt_gen).is_some()
+                && ownership::rebind_cap(
+                    source.cdt_node,
+                    source.cdt_gen,
+                    derived_nodes[index].0,
+                    derived_nodes[index].1,
+                )
+                .is_err()
+            {
+                for prev in derived_nodes.iter().take(index) {
+                    ownership::unbind_cap(prev.0, prev.1);
+                }
+                let mut cdt = CDT.lock();
+                for node in derived_nodes.iter().take(count) {
+                    if node.0 != CDT_NODE_NONE {
+                        cdt.revoke(node.0);
+                    }
+                }
+                return Err("device binding propagation failed");
             }
         }
 

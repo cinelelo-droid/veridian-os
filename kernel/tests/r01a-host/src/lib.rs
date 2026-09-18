@@ -6512,6 +6512,11 @@ pub mod r24_2;
 /// under the BROKER_FACING anchor, ownership/binding publication,
 /// generation allocation, anchor-revoke cascade, rollback.
 pub mod r24_3;
+/// Phase 24.4: the R0.8 ownership gates — RETYPE→IoMem declared range,
+/// COPY/MINT/MOVE delegation confinement + rebind, IPC deposit
+/// receiver_root gate (F-23-01), §5 singleton helper, VIRTIO_BIND
+/// claim-equivalent ownership.
+pub mod r24_4;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

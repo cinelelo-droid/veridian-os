@@ -112,6 +112,21 @@ mod tests {
         Box::leak(Box::new(tree))
     }
 
+
+    /// Resets the global claim tables and the test inventory when the
+    /// test ends — claim-installed bindings and ownership records are
+    /// residue no other test may observe (a later fixture's `CDT.init`
+    /// recycles node identities, so a stale binding key could alias a
+    /// fresh cap). Declared after the harness lock so it drops while
+    /// the lock is still held, even on panic.
+    struct ClaimTablesCleanup;
+    impl Drop for ClaimTablesCleanup {
+        fn drop(&mut self) {
+            ownership::reset_ownership();
+            *CLAIM_TEST_DEVICE_TREE.lock() = None;
+        }
+    }
+
     fn packed(ns: u64, id: u64) -> u64 {
         (ns << 56) | id
     }
@@ -236,6 +251,7 @@ mod tests {
     #[test]
     fn claim_rejects_non_systemmanager_caller() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cleanup = ClaimTablesCleanup;
         let (mut space, root, caller_cap) = fresh_space(2048);
         let minimal_root = space.test_create_cnode(4).expect("minimal root");
         let minimal_handle = space
@@ -259,6 +275,7 @@ mod tests {
     #[test]
     fn claim_rejects_out_of_contract_access() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cleanup = ClaimTablesCleanup;
         let (mut space, _root, caller_cap) = fresh_space(2048);
         let (_target, cptr) = add_target_root(&mut space, _root);
         let err = space
@@ -275,6 +292,7 @@ mod tests {
     #[test]
     fn claim_reports_unknown_records() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cleanup = ClaimTablesCleanup;
         let (mut space, root, caller_cap) = fresh_space(2048);
         let (_target, cptr) = add_target_root(&mut space, root);
         for target in [
@@ -299,6 +317,7 @@ mod tests {
     #[test]
     fn claim_distinguishes_plumbing_from_non_root_target() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cleanup = ClaimTablesCleanup;
         let (mut space, root, caller_cap) = fresh_space(2048);
         // cptr 10 is empty in the caller root.
         let err = space
@@ -332,6 +351,7 @@ mod tests {
     #[test]
     fn claim_rejects_occupied_window_and_anchor() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cleanup = ClaimTablesCleanup;
         let (mut space, root, caller_cap) = fresh_space(2048);
         let (target, cptr) = add_target_root(&mut space, root);
         // Occupy window slot 1 in the target.
@@ -374,6 +394,7 @@ mod tests {
     #[test]
     fn claim_installs_window_under_anchor() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cleanup = ClaimTablesCleanup;
         let (mut space, root, caller_cap) = fresh_space(2048);
         let (target, cptr) = add_target_root(&mut space, root);
         let claim_gen = space
@@ -432,6 +453,7 @@ mod tests {
     #[test]
     fn claim_installs_dma_authority() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cleanup = ClaimTablesCleanup;
         let (mut space, root, caller_cap) = fresh_space(2048);
         let (target, cptr) = add_target_root(&mut space, root);
         space
@@ -460,6 +482,7 @@ mod tests {
     #[test]
     fn authority_record_claim_installs_only_the_grant_cap() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cleanup = ClaimTablesCleanup;
         let (mut space, root, caller_cap) = fresh_space(2048);
         let (target, cptr) = add_target_root(&mut space, root);
         space
@@ -479,6 +502,7 @@ mod tests {
     #[test]
     fn pci_bdf_target_resolves() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cleanup = ClaimTablesCleanup;
         let (mut space, root, caller_cap) = fresh_space(2048);
         let (target, cptr) = add_target_root(&mut space, root);
         space
@@ -500,6 +524,7 @@ mod tests {
     #[test]
     fn reclaim_while_live_is_claimed() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cleanup = ClaimTablesCleanup;
         let (mut space, root, caller_cap) = fresh_space(2048);
         let (_target, cptr) = add_target_root(&mut space, root);
         space
@@ -548,6 +573,7 @@ mod tests {
     #[test]
     fn reclaim_after_release_installs_next_generation() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cleanup = ClaimTablesCleanup;
         let (mut space, root, caller_cap) = fresh_space(2048);
         let (target, cptr) = add_target_root(&mut space, root);
         let gen1 = space
@@ -581,6 +607,7 @@ mod tests {
     #[test]
     fn claim_fails_closed_on_lifecycle_tombstones() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cleanup = ClaimTablesCleanup;
         let (mut space, root, caller_cap) = fresh_space(2048);
         let (target, cptr) = add_target_root(&mut space, root);
         let claim_gen = space
@@ -611,6 +638,7 @@ mod tests {
     #[test]
     fn mid_install_failure_rolls_back_everything() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let _cleanup = ClaimTablesCleanup;
         // Fixture consumes 2 CDT nodes (self cap + target cap). The claim
         // needs 1 (anchor) + 3 (window derives) — capacity 5 lets the
         // anchor and two window caps land, then starves the last derive.
