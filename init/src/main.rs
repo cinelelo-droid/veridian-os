@@ -2655,6 +2655,27 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
             } else {
                 print("[init] File 'vfs_server.elf' not found in initramfs.\n");
             }
+
+            // 6. R0.8 Phase 24.5a: declarative driver domains — each
+            //    staged ELF spawns with its declared device requests
+            //    resolved against the published inventory and claimed
+            //    into its root CNode, and a read-only DDENV delivered at
+            //    DDENV_MAP_VADDR via the initial arg0. Absent ELF =
+            //    domain skipped (per-initramfs profile).
+            for spec in crate::loader::DRIVER_DOMAINS {
+                if let Some(domain_data) = archive.find_file(spec.elf_name) {
+                    let magic_ok = domain_data.len() >= 4
+                        && domain_data[0] == 0x7F
+                        && domain_data[1] == b'E'
+                        && domain_data[2] == b'L'
+                        && domain_data[3] == b'F';
+                    if magic_ok {
+                        crate::loader::spawn_driver_domain(domain_data, spec);
+                    } else {
+                        print("[init] Validation FAIL: invalid driver-domain ELF.\n");
+                    }
+                }
+            }
         } else {
             print("[init] WARNING: No initramfs provided to init process.\n");
         }

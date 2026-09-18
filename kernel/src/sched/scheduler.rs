@@ -2920,11 +2920,28 @@ pub fn configure_user_thread(
     );
     entry_slot.tcb.context = super::tcb::CpuContext::new_user(entry, user_stack_top);
     entry_slot.tcb.vspace_root = vspace;
+    let bound_root = cspace_root.as_ref().map(|cap| cap.object_handle());
     if let Some(root_cap) = cspace_root {
         entry_slot.tcb.set_cspace(root_cap);
     }
     entry_slot.tcb.state = ThreadState::Inactive;
     drop(thread);
+    // R0.8 Phase 24.5a: a CNode bound as a thread's CSpace root IS a
+    // spawned-domain root (ADR-0005). Register it `Minimal` when it
+    // carries no profile so SYS_DEVICE_CLAIM's §2.4 OwningRoot check
+    // resolves init-spawned driver domains — a bare CNode has no
+    // contract-defined OwningRoot and claims against it fail closed.
+    // Never clobbers an existing profile; runs after the thread lock
+    // drops (CAP_SPACE → THREADS is the established order elsewhere).
+    if let Some(handle) = bound_root {
+        let mut space = crate::cap::space::CAP_SPACE.lock();
+        if space.root_profile(handle).is_none() {
+            let _ = space.register_root_profile(
+                handle,
+                crate::cap::space::RootCspaceProfile::Minimal,
+            );
+        }
+    }
     r01e_trace_tcb("TCB_CONTEXT_INIT", thread_idx);
     Ok(())
 }

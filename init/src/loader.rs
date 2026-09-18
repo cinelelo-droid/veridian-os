@@ -1,6 +1,12 @@
 use crate::runtime::*;
 use core::mem::size_of;
 use core::sync::atomic::{AtomicUsize, Ordering};
+use veridian_shared::ddenv::*;
+use veridian_shared::inventory::*;
+use veridian_shared::syscall_abi::{
+    AUTHORITY_GRANT_VM_HOSTING, CLAIM_ACCESS_EXCLUSIVE, DEVICE_NS_AUTHORITY,
+    DEVICE_NS_PLATFORM,
+};
 
 #[repr(C, packed)]
 struct Elf64_Ehdr {
@@ -735,4 +741,391 @@ pub fn spawn_agent(
     }
 
     print("[loader] LLM Agent spawned successfully!\n");
+}
+
+// ── R0.8 §3: driver-domain spawn + claim integration (Phase 24.5a) ────
+//
+// A driver domain is a Minimal-shaped spawned domain whose root CNode
+// receives claimed device resources. init resolves each declared
+// request against the kernel-published inventory page
+// (INVENTORY_MAP_VADDR), issues SYS_DEVICE_CLAIM into the child root,
+// authors a DDENV corroborating the installed slots, maps it read-only
+// at DDENV_MAP_VADDR, and delivers its address as the child's initial
+// arg0 (SYS_THREAD_ARG0 read-back). Every failure aborts the spawn —
+// a declared request is never silently skipped.
+
+/// One declarative device request in a domain's spawn spec — the §3.2
+/// class×access + instance-selector join. Resolution requires the
+/// published record at `(namespace, record_id)` to exist AND to carry
+/// `(class, class_tag)`; a mismatch is a spec defect, fail-closed.
+#[derive(Clone, Copy)]
+pub struct DomainDeviceRequest {
+    /// Claim namespace: `DEVICE_NS_PCI_BDF`(0) / `DEVICE_NS_PLATFORM`(1)
+    /// / `DEVICE_NS_AUTHORITY`(2).
+    pub namespace: u8,
+    /// Record id inside the namespace (PCI-BDF packed for namespace 0).
+    pub record_id: u64,
+    /// Expected `DDENV_CLASS_*` of the published record.
+    pub class: u8,
+    /// Expected tag: `DeviceType::Generic` tag for devices,
+    /// `AUTHORITY_GRANT_*` for authority records, 0 for concrete classes.
+    pub class_tag: u16,
+    /// `CLAIM_ACCESS_*` the claim is issued under.
+    pub access: u8,
+    /// Child-root claim-window base slot.
+    pub base_slot: u16,
+}
+
+/// A declarative driver-domain spawn entry — init's manifest-of-record
+/// for claim-bearing domains while the kernel component-manifest path
+/// does not reach init. Absent ELF = domain skipped (per-initramfs
+/// profile, like `virtio_blk_driver.elf`).
+pub struct DriverDomainSpec {
+    /// Initramfs member name.
+    pub elf_name: &'static str,
+    /// Init-root slot holding the child root-CNode cap — the claim's
+    /// `target_cnode_cptr`.
+    pub cnode_slot: u64,
+    /// Init-root slot holding the child TCB cap.
+    pub tcb_slot: u64,
+    /// First of 8 init-root slots reserved for claim anchors (one per
+    /// request, `anchor_base + request_index`).
+    pub anchor_base: u64,
+    /// Init-root slot used to stage child pages (ELF/stack/DDENV).
+    pub stage_slot: u64,
+    /// Mint the bootstrap Untyped at child slot 1 (Minimal-root shape —
+    /// the domain retypes its own objects: notifications, frames).
+    pub grant_untyped: bool,
+    /// Declared device requests (≤ `DDENV_MAX_DEVICES`).
+    pub requests: &'static [DomainDeviceRequest],
+}
+
+/// The declarative driver-domain table.
+///
+/// Slot budget (init root CNode, radix 12): the `agent_idx`-style
+/// cnode/tcb pair continues from the existing spawns (idx 5, 6 →
+/// 250/251, 260/261); anchors and the staging slot live in the free
+/// 400..432 window between the agent self-endpoint/scratch band and
+/// `AGENT_MEM_GRANT_SLOT` (490).
+pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
+    // vmm_smoke: claims the VM_HOSTING authority record (ns=2,id=0).
+    // The issued Authority cap lands at cptr 32
+    // (CHILD_CSPACE_VMM_AUTHORITY_SLOT) — the cross-stream contract
+    // stream B codes against.
+    DriverDomainSpec {
+        elf_name: "vmm_smoke.elf",
+        cnode_slot: 250,
+        tcb_slot: 251,
+        anchor_base: 400,
+        stage_slot: 420,
+        grant_untyped: true,
+        requests: &[DomainDeviceRequest {
+            namespace: DEVICE_NS_AUTHORITY as u8,
+            record_id: 0,
+            class: DDENV_CLASS_AUTHORITY,
+            class_tag: AUTHORITY_GRANT_VM_HOSTING as u16,
+            access: CLAIM_ACCESS_EXCLUSIVE as u8,
+            base_slot: veridian_shared::slot_layout::CHILD_CSPACE_VMM_AUTHORITY_SLOT as u16,
+        }],
+    },
+    // tcg_driver: claims the declared TCG test device (ns=1,id=0) —
+    // the 24.6 demo claim→DDENV→driver path. Window at 32: IoMem@32,
+    // Interrupt@33, VirtioDevice handle@34.
+    DriverDomainSpec {
+        elf_name: "tcg_driver.elf",
+        cnode_slot: 260,
+        tcb_slot: 261,
+        anchor_base: 408,
+        stage_slot: 421,
+        grant_untyped: true,
+        requests: &[DomainDeviceRequest {
+            namespace: DEVICE_NS_PLATFORM as u8,
+            record_id: 0,
+            class: DDENV_CLASS_GENERIC,
+            class_tag: 0x10,
+            access: CLAIM_ACCESS_EXCLUSIVE as u8,
+            base_slot: 32,
+        }],
+    },
+];
+
+/// Spawn a driver domain: provision the Minimal-shaped root, resolve +
+/// claim every declared request, author + map the DDENV read-only, and
+/// start the thread with `arg0 = DDENV_MAP_VADDR`.
+pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) {
+    print("[loader] Spawning driver domain '");
+    print(spec.elf_name);
+    print("'...\n");
+    if elf_data.len() < size_of::<Elf64_Ehdr>() {
+        print("[loader] ELF too small\n");
+        return;
+    }
+    if spec.requests.len() > DDENV_MAX_DEVICES || spec.requests.len() > 8 {
+        print("[loader] domain declares too many requests\n");
+        return;
+    }
+    let ehdr = unsafe { &*(elf_data.as_ptr() as *const Elf64_Ehdr) };
+
+    // 1. Resolve every request against the published inventory BEFORE
+    //    creating objects — a spec that cannot resolve fails fast with
+    //    zero side effects (fail-closed: never spawn with a silently
+    //    dropped request).
+    let inventory = unsafe { &*(INVENTORY_MAP_VADDR as *const InventoryPage) };
+    if inventory.magic != INVENTORY_MAGIC || inventory.version != INVENTORY_VERSION {
+        print("[loader] inventory page absent or unknown version; spawn denied\n");
+        return;
+    }
+    let mut resolved = [None; DDENV_MAX_DEVICES];
+    for (i, req) in spec.requests.iter().enumerate() {
+        let Some(res) = inventory.resolve(
+            req.namespace,
+            req.record_id,
+            req.class,
+            req.class_tag,
+        ) else {
+            print("[loader] request does not resolve against inventory; spawn denied\n");
+            return;
+        };
+        let len = match res {
+            ResolvedClaim::Device { window_len, .. } => window_len,
+            ResolvedClaim::Authority { .. } => 1,
+        };
+        let base = req.base_slot as usize;
+        let end = base + len as usize;
+        // Slots 0 (self CNode) and 1 (bootstrap Untyped) are provisioned
+        // bootstrap state — a claim window may never cover them.
+        if base < 2 || end > 4096 {
+            print("[loader] request window out of child CNode range; denied\n");
+            return;
+        }
+        for (j, other) in spec.requests.iter().enumerate().take(i) {
+            let ob = other.base_slot as usize;
+            let olen = match resolved[j] {
+                Some(ResolvedClaim::Device { window_len, .. }) => window_len,
+                Some(ResolvedClaim::Authority { .. }) => 1,
+                None => 0,
+            };
+            let oe = ob + olen as usize;
+            if base < oe && ob < end {
+                print("[loader] request windows overlap; denied\n");
+                return;
+            }
+        }
+        resolved[i] = Some(res);
+    }
+
+    // 2. Child objects: VSpace + TCB + radix-12 root CNode. The cnode
+    //    cap lives in init's root at spec.cnode_slot — the claim's
+    //    target_cnode_cptr.
+    let vspace_phys = vspace_create();
+    if vspace_phys == u64::MAX {
+        print("[loader] Failed to create VSpace\n");
+        return;
+    }
+    if retype_tcb(spec.tcb_slot) == u64::MAX {
+        print("[loader] Failed to allocate TCB\n");
+        return;
+    }
+    if retype_cnode_into(spec.cnode_slot, 12) == u64::MAX {
+        print("[loader] Failed to allocate CNode\n");
+        return;
+    }
+
+    // 3. Minimal-root shape: self CNode cap at slot 0, bootstrap
+    //    Untyped at slot 1 (ADR-0005 — same shape the kernel's
+    //    create_minimal_root_cspace authors).
+    if cnode_mint(
+        spec.cnode_slot,
+        spec.cnode_slot,
+        0,
+        libveridian::types::CapRights::ALL.0,
+        0,
+    ) == u64::MAX
+    {
+        print("[loader] Failed to inject self CNode cap\n");
+        return;
+    }
+    if spec.grant_untyped
+        && cnode_mint(
+            CPTR_BOOTSTRAP_UNTYPED,
+            spec.cnode_slot,
+            1,
+            libveridian::types::CapRights::ALL.0,
+            0,
+        ) == u64::MAX
+    {
+        print("[loader] Failed to inject bootstrap Untyped\n");
+        return;
+    }
+
+    // 4. Map the ELF + stack through the staging slot — each frame cap
+    //    is revoked after the child mapping lands (the mapping lives in
+    //    the child's page tables; init keeps no cap).
+    const SCRATCH: u64 = 0x7000_0000_0000;
+    let stage = spec.stage_slot;
+    let phoff = ehdr.e_phoff as usize;
+    let phnum = ehdr.e_phnum as usize;
+    for i in 0..phnum {
+        let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();
+        if phdr_offset + size_of::<Elf64_Phdr>() > elf_data.len() {
+            print("[loader] Invalid program header offset\n");
+            return;
+        }
+        let phdr = unsafe { &*(elf_data.as_ptr().add(phdr_offset) as *const Elf64_Phdr) };
+        if phdr.p_type != 1 {
+            continue;
+        }
+        let start_page = phdr.p_vaddr & !0xFFF;
+        let end_page = (phdr.p_vaddr + phdr.p_memsz + 0xFFF) & !0xFFF;
+        for page_vaddr in (start_page..end_page).step_by(4096) {
+            if retype_frame_4k_into(stage) == u64::MAX
+                || frame_map(stage, SCRATCH, veridian_shared::syscall_abi::FRAME_MAP_WRITE)
+                    == u64::MAX
+            {
+                print("[loader] failed scratch frame\n");
+                return;
+            }
+            unsafe {
+                core::ptr::write_bytes(SCRATCH as *mut u8, 0, 4096);
+                let file_off_base = phdr.p_offset + (page_vaddr - phdr.p_vaddr);
+                let copy_file_end = phdr.p_offset + phdr.p_filesz;
+                for byte in 0..4096usize {
+                    let file_pos = file_off_base + byte as u64;
+                    if file_pos < copy_file_end {
+                        core::ptr::copy_nonoverlapping(
+                            elf_data.as_ptr().add(file_pos as usize),
+                            (SCRATCH + byte as u64) as *mut u8,
+                            1,
+                        );
+                    }
+                }
+            }
+            if frame_unmap(stage) == u64::MAX {
+                print("[loader] failed unmap scratch\n");
+                return;
+            }
+            let mut flags = 0;
+            if phdr.p_flags & 1 != 0 {
+                flags |= veridian_shared::syscall_abi::FRAME_MAP_EXEC;
+            }
+            if phdr.p_flags & 2 != 0 {
+                flags |= veridian_shared::syscall_abi::FRAME_MAP_WRITE;
+            }
+            if vspace_map_frame(stage, vspace_phys, page_vaddr, flags) == u64::MAX {
+                print("[loader] failed child mapping\n");
+                return;
+            }
+            let _ = cnode_revoke(stage);
+        }
+    }
+    let stack_pages = 4u64;
+    let stack_top = 0x7FFF_FFFF_0000;
+    let stack_start = stack_top - stack_pages * 4096;
+    for p in 0..stack_pages {
+        let page_vaddr = stack_start + p * 4096;
+        if retype_frame_4k_into(stage) == u64::MAX
+            || vspace_map_frame(
+                stage,
+                vspace_phys,
+                page_vaddr,
+                veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+            ) == u64::MAX
+        {
+            print("[loader] failed stack mapping\n");
+            return;
+        }
+        let _ = cnode_revoke(stage);
+    }
+
+    // 5. Thread: arg0 carries the DDENV address (SYS_THREAD_ARG0 is the
+    //    child's read-back door); configure binds the new root, which
+    //    registers it Minimal (the kernel's spawned-domain rule) so the
+    //    claims below have a contract OwningRoot.
+    if tcb_create(spec.tcb_slot, DDENV_MAP_VADDR) == u64::MAX {
+        print("[loader] failed to create domain TCB thread\n");
+        return;
+    }
+    if tcb_configure(spec.tcb_slot, ehdr.e_entry, stack_top, vspace_phys, spec.cnode_slot)
+        == u64::MAX
+    {
+        print("[loader] failed to configure domain TCB\n");
+        return;
+    }
+
+    // 6. Claims — one per declared request, anchors at
+    //    anchor_base+i in init's root. On any failure every anchor
+    //    already installed is revoked (the cascade releases the claim),
+    //    and the spawn aborts before the thread starts.
+    let mut env = Ddenv::new();
+    env.device_count = spec.requests.len() as u32;
+    let mut claimed = 0usize;
+    for (i, req) in spec.requests.iter().enumerate() {
+        let packed = libveridian::syscalls::device_claim_target(
+            req.namespace as u64,
+            req.record_id,
+        );
+        match libveridian::syscalls::device_claim(
+            packed,
+            spec.cnode_slot,
+            req.base_slot as u64,
+            req.access as u64,
+            spec.anchor_base + i as u64,
+        ) {
+            Ok(generation) => {
+                env.corroborate(
+                    i,
+                    inventory,
+                    resolved[i].unwrap(),
+                    req.namespace,
+                    req.record_id,
+                    req.class,
+                    req.access,
+                    req.base_slot,
+                    generation,
+                );
+                claimed += 1;
+            }
+            Err(_) => {
+                print("[loader] device claim failed; revoking anchors, spawn denied\n");
+                for j in 0..claimed {
+                    let _ = cnode_revoke(spec.anchor_base + j as u64);
+                }
+                return;
+            }
+        }
+    }
+
+    // 7. DDENV page: author through the scratch mapping, install
+    //    read-only at DDENV_MAP_VADDR, drop init's frame cap.
+    if retype_frame_4k_into(stage) == u64::MAX
+        || frame_map(stage, SCRATCH, veridian_shared::syscall_abi::FRAME_MAP_WRITE) == u64::MAX
+    {
+        print("[loader] failed DDENV staging frame\n");
+        for j in 0..claimed {
+            let _ = cnode_revoke(spec.anchor_base + j as u64);
+        }
+        return;
+    }
+    unsafe {
+        core::ptr::write(SCRATCH as *mut Ddenv, env);
+    }
+    if frame_unmap(stage) == u64::MAX
+        || vspace_map_frame(stage, vspace_phys, DDENV_MAP_VADDR, 0) == u64::MAX
+    {
+        print("[loader] failed DDENV child mapping\n");
+        for j in 0..claimed {
+            let _ = cnode_revoke(spec.anchor_base + j as u64);
+        }
+        return;
+    }
+    let _ = cnode_revoke(stage);
+
+    // 8. Start.
+    if tcb_set_priority(spec.tcb_slot, 128) == u64::MAX
+        || tcb_start(spec.tcb_slot) == u64::MAX
+    {
+        print("[loader] failed to start domain TCB\n");
+        return;
+    }
+    print("[loader] driver domain spawned successfully!\n");
 }

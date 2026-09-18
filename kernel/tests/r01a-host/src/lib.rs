@@ -31,11 +31,30 @@ pub mod g3_contract;
 #[path = "../../../../shared/src/slot_layout.rs"]
 pub mod slot_layout;
 
+// R0.8 Phase 24.5a: the DDENV + inventory-publication contracts — their
+// in-file tests (layout, §3.2 resolution, corroboration, fail-closed)
+// run under this harness.
+#[path = "../../../../shared/src/ddenv.rs"]
+pub mod ddenv;
+#[path = "../../../../shared/src/inventory.rs"]
+pub mod inventory;
+
 /// Host facade: the syscall-ABI surface referenced by included kernel
 /// sources. Source of truth is shared/src/syscall_abi.rs — keep in sync
 /// (the host crate aliases itself as `veridian_shared`).
 pub mod syscall_abi {
     pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
+
+    // §3.7 row 70 target namespaces + access encodings (24.5a).
+    pub const DEVICE_NS_PCI_BDF: u64 = 0;
+    pub const DEVICE_NS_PLATFORM: u64 = 1;
+    pub const DEVICE_NS_AUTHORITY: u64 = 2;
+    pub const CLAIM_ACCESS_EXCLUSIVE: u64 = 0;
+    pub const CLAIM_ACCESS_SHARED: u64 = 1;
+    /// `Authority` cap grant classes (R0.8 §6 / R0_E1 row 18).
+    pub const AUTHORITY_GRANT_VM_HOSTING: u64 = 1;
+    pub const AUTHORITY_GRANT_DEVICE_DMA: u64 = 2;
+    pub const AUTHORITY_GRANT_BROKER_FACING: u64 = 3;
 }
 
 use core::ops::{Deref, DerefMut};

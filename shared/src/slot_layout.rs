@@ -63,3 +63,9 @@ pub const CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT: u64 = 256;
 pub const CHILD_CSPACE_LLM_WORKER_START_NOTIF_BASE_SLOT: u64 = 272;
 /// Slot of the LLM workers' shared done-notification.
 pub const CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT: u64 = 288;
+/// R0.8 Phase 24.5: the `VM_HOSTING` `Authority` cap in a driver domain's
+/// CSpace — the claim window base for the `vmm_smoke` domain's
+/// namespace-2 claim (cross-stream contract: `vmm_smoke` reads its
+/// Authority cap at this cptr). Slots 0..32 stay free for the domain's
+/// own bootstrap shape (self CNode at 0, bootstrap Untyped at 1).
+pub const CHILD_CSPACE_VMM_AUTHORITY_SLOT: u64 = 32;
