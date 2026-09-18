@@ -645,6 +645,9 @@ fn authority_consumption_repoint_gates_are_present() {
             "vm.rs: retired tagged authority surface must not return: {retired}"
         );
     }
+}
+
+
 /// Phase 24.5c: the R0.8 Â§4 lifecycle coupling is wired â€” claim
 /// install publishes `Bound`, a delivered-cap's first successful use
 /// edges `Active`, the revoke/teardown sweeps drop every swept cap's
