@@ -31,12 +31,14 @@ use crate::platform::broker::error::BrokerError;
 use crate::platform::broker::policy::{
     IommuAcsEvidence, IommuAssignmentInput, IommuAssignmentResult, IommuUnsafeCapabilities,
 };
-#[cfg(test)]
-use crate::platform::device_tree::DeviceId;
-#[cfg(test)]
-use crate::platform::interrupt::PciBdf;
+use crate::platform::device_tree::{
+    AUTHORITY_RECORD_NAMESPACE, AuthorityGrantClass, DECLARED_DEVICE_NAMESPACE, DeviceId,
+    DeviceTree, MAX_IRQ_SOURCES, MAX_MMIO_WINDOWS,
+};
+use crate::platform::interrupt::{InterruptSource, PciBdf};
 #[cfg(test)]
 use crate::platform::iommu_wiring::{DeviceProtection, resolve_protection};
+use crate::platform::ownership::{self, ClaimRecordState, pack_owner_root};
 #[cfg(test)]
 use crate::platform::wiring::PHASE2_BROKER;
 #[cfg(test)]
@@ -130,7 +132,7 @@ const MAX_CSPACE_WALK_DEPTH: usize = 8;
 const MAX_MAPPINGS: usize = 4;
 
 /// Bootstrap distribution profile for a new process root CSpace (ADR-0005).
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RootCspaceProfile {
     /// Self CNode + one bootstrap Untyped. Enough for a process to retype
     /// its own objects; all further authority arrives by explicit
@@ -141,6 +143,16 @@ pub enum RootCspaceProfile {
     /// Untyped, and the reserved/MMIO and framebuffer regions. Reserved
     /// for the kernel loader's directly-loaded system process (init).
     SystemManager,
+}
+
+/// R0.8 §2.4 (Phase 24.3): one root CNode's creation-time profile,
+/// keyed by the generation-exact registry handle — a recycled root
+/// slot never inherits the dead root's profile.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct RootProfileRecord {
+    root_id: u64,
+    root_gen: u32,
+    profile: RootCspaceProfile,
 }
 
 const MAX_REGISTRY_CNODES: usize = 256;
@@ -357,6 +369,12 @@ pub struct CapabilitySpace {
     vcpus: [RegistrySlot<VcpuObject>; MAX_REGISTRY_VCPUS],
     gmems: [RegistrySlot<GuestMemoryObject>; MAX_REGISTRY_GMEMS],
     dma_domains: [RegistrySlot<DmaDomainObject>; MAX_REGISTRY_DMA_DOMAINS],
+    /// R0.8 §2.4 (Phase 24.3): the profile each root CNode was created
+    /// with — the `SYS_DEVICE_CLAIM` caller gate (SystemManager only)
+    /// and the claim-target-is-a-root check read it. One record per
+    /// CNode id; a recycled slot's stale record is evicted on
+    /// re-registration, so the bound equals the CNode registry's.
+    root_profiles: [Option<RootProfileRecord>; MAX_REGISTRY_CNODES],
     /// R-19-3 §3.7: persistent cursor for the bounded orphan sweep —
     /// flat index over all registry tables, wrapping around.
     orphan_cursor: usize,
@@ -701,6 +719,178 @@ pub(crate) fn drain_pending_reclaim() -> usize {
     freed
 }
 
+// ─── R0.8 §2 / R0_E1 §3.7 row 70: SYS_DEVICE_CLAIM (Phase 24.3) ─────
+
+/// The typed failure surface of `SYS_DEVICE_CLAIM` (R0_E1 §3.7 row 70).
+/// `CapPlumbing` is the row's generic `u64::MAX` channel — cptr
+/// resolution, rights, and storage-capacity failures — never conflated
+/// with the typed claim errors.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ClaimError {
+    /// `SYS_ERR_DEVICE_UNKNOWN` — no inventory record for the target.
+    Unknown,
+    /// `SYS_ERR_DEVICE_CLAIMED` — a live generation owns the device
+    /// (§2.6: under ANY root — a same-root duplicate is CLAIMED, not
+    /// idempotent success).
+    Claimed,
+    /// `SYS_ERR_DEVICE_INDETERMINATE` — a prior generation's revoke
+    /// cleanup is unconfirmed (GCP-6 §4.3).
+    Indeterminate,
+    /// `SYS_ERR_DEVICE_FAILED` — terminal lifecycle state (§4.1).
+    Failed,
+    /// `SYS_ERR_CLAIM_INVALID` — malformed claim encoding, a caller
+    /// without the SystemManager profile, a non-root target CNode, or
+    /// a bad slot window / unusable anchor slot (the ABI row's own
+    /// enumeration).
+    Invalid(&'static str),
+    /// `u64::MAX` — cap/rights plumbing failures.
+    CapPlumbing(&'static str),
+}
+
+impl ClaimError {
+    /// The §3.7 row-70 return value.
+    pub(crate) fn as_return_code(self) -> u64 {
+        match self {
+            Self::Unknown => crate::syscall::SYS_ERR_DEVICE_UNKNOWN,
+            Self::Claimed => crate::syscall::SYS_ERR_DEVICE_CLAIMED,
+            Self::Indeterminate => crate::syscall::SYS_ERR_DEVICE_INDETERMINATE,
+            Self::Failed => crate::syscall::SYS_ERR_DEVICE_FAILED,
+            Self::Invalid(_) => crate::syscall::SYS_ERR_CLAIM_INVALID,
+            Self::CapPlumbing(_) => u64::MAX,
+        }
+    }
+}
+
+/// The decoded §3.7 packed claim target (RDI).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ClaimTarget {
+    /// A device-record target — `DeviceId` names the inventory record
+    /// and is the ownership key.
+    Device(DeviceId),
+    /// An authority-record target (namespace 2): `id` names the record;
+    /// ownership is keyed on
+    /// `DeviceId::platform(AUTHORITY_RECORD_NAMESPACE, id)`.
+    Authority(u64),
+}
+
+impl ClaimTarget {
+    /// The `owns(DeviceId, gen)` key for this target — uniform across
+    /// device and authority-record claims.
+    fn ownership_key(self) -> DeviceId {
+        match self {
+            Self::Device(id) => id,
+            Self::Authority(record_id) => {
+                DeviceId::platform(AUTHORITY_RECORD_NAMESPACE, record_id)
+            }
+        }
+    }
+}
+
+/// One §2.2 window entry, in install order.
+#[derive(Clone, Copy)]
+enum ClaimSlot {
+    /// `IoMem` over an exact declared `(phys, 2^size_bits)` window.
+    IoMem { phys: u64, size_bits: u8 },
+    /// Singleton `Interrupt` cap for one declared ISA line.
+    Interrupt { line: u16 },
+    /// An `Authority` cap of the named grant class (`DEVICE_DMA` for
+    /// DMA-scoped devices; the record's own class for namespace-2
+    /// claims).
+    Authority(AuthorityGrantClass),
+    /// The pure `VirtioDevice` handle — identity + generation live in
+    /// the claim binding; `object_ref` carries the tagged packed
+    /// target for inspection.
+    DeviceHandle,
+}
+
+/// A claim-issued `VirtioDevice` handle carries the packed claim target
+/// under this marker — bit 48 sits inside the input encoding's
+/// reserved-zero field, so the stored `object_ref` can never alias a
+/// virtio handoff-table index or a `VM_AUTHORITY_TAG` ref (bit 63).
+const CLAIM_HANDLE_TAG: u64 = 1 << 48;
+
+/// Largest install window a claim can produce: every MMIO window + every
+/// IRQ singleton + the DMA authority + the device handle (§2.2).
+const MAX_CLAIM_WINDOW: usize = MAX_MMIO_WINDOWS + MAX_IRQ_SOURCES + 2;
+
+/// R0.8 Phase 24.3 host-test override: the claim inventory the op
+/// resolves (same shape as `B1_TEST_DEVICE_TREE` — `PHASE2_STATE` is a
+/// one-shot `spin::Once` shared with unrelated phase-2 tests).
+#[cfg(test)]
+pub(crate) static CLAIM_TEST_DEVICE_TREE: Mutex<
+    Option<&'static crate::platform::device_tree::DeviceTree<512>>,
+> = Mutex::new(None);
+
+/// The claim inventory: the frozen `DeviceTree` the topology wiring
+/// installed (Phase 24.1's authored records). With no inventory
+/// installed every lookup is absent — DEVICE_UNKNOWN — the fail-closed
+/// meaning of "nothing is claimable" (the default kernel profile
+/// installs no platform tree).
+#[cfg(all(feature = "r02b-i1-logical-topology", not(test)))]
+fn claim_inventory_tree() -> Option<&'static DeviceTree<512>> {
+    crate::platform::wiring::PHASE2_STATE
+        .get()
+        .map(|state| &state.device_tree)
+}
+
+/// `not(test)` without the topology feature: no inventory exists.
+#[cfg(all(not(feature = "r02b-i1-logical-topology"), not(test)))]
+fn claim_inventory_tree() -> Option<&'static DeviceTree<512>> {
+    None
+}
+
+/// `cfg(test)`: the synthetic tree wins; `PHASE2_STATE` (the host
+/// mirror mounts `wiring` unconditionally) is the fallback.
+#[cfg(test)]
+fn claim_inventory_tree() -> Option<&'static DeviceTree<512>> {
+    if let Some(tree) = *CLAIM_TEST_DEVICE_TREE.lock() {
+        return Some(tree);
+    }
+    crate::platform::wiring::PHASE2_STATE
+        .get()
+        .map(|state| &state.device_tree)
+}
+
+/// Decode the packed RDI claim target (§3.7 row 70):
+/// `ns<<56 | reserved<<48 | id` — ns ∈ {0=PCI-BDF, 1=Platform,
+/// 2=Authority record} (the twins' `DEVICE_NS_*` consts), bits 55:48
+/// reserved-zero, id names the record. Fail-closed on any
+/// out-of-contract bit pattern.
+pub(crate) fn decode_claim_target(packed: u64) -> Result<ClaimTarget, ClaimError> {
+    if (packed >> 48) & 0xFF != 0 {
+        return Err(ClaimError::Invalid(
+            "claim target reserved bits 55:48 are non-zero",
+        ));
+    }
+    let id = packed & 0xFFFF_FFFF_FFFF;
+    match packed >> 56 {
+        0 => {
+            // PCI packing (§3.7): `bus<<16 | dev<<11 | fn<<8` — bits
+            // 0..8 and 24..48 carry no contract meaning; a non-zero
+            // bit there is a malformed target, fail closed.
+            if (id & 0xFF) != 0 || (id >> 24) != 0 {
+                return Err(ClaimError::Invalid(
+                    "claim PCI-BDF id has non-contract bits set",
+                ));
+            }
+            let bdf = PciBdf::new(
+                0,
+                ((id >> 16) & 0xFF) as u8,
+                ((id >> 11) & 0x1F) as u8,
+                ((id >> 8) & 0x7) as u8,
+            )
+            .map_err(|_| ClaimError::Invalid("claim PCI-BDF id is out of range"))?;
+            Ok(ClaimTarget::Device(DeviceId::pci(bdf)))
+        }
+        1 => Ok(ClaimTarget::Device(DeviceId::platform(
+            DECLARED_DEVICE_NAMESPACE,
+            id,
+        ))),
+        2 => Ok(ClaimTarget::Authority(id)),
+        _ => Err(ClaimError::Invalid("claim target namespace is unknown")),
+    }
+}
+
 impl CapabilitySpace {
     pub const fn new() -> Self {
         Self {
@@ -714,6 +904,7 @@ impl CapabilitySpace {
             vcpus: [const { RegistrySlot::empty() }; MAX_REGISTRY_VCPUS],
             gmems: [const { RegistrySlot::empty() }; MAX_REGISTRY_GMEMS],
             dma_domains: [const { RegistrySlot::empty() }; MAX_REGISTRY_DMA_DOMAINS],
+            root_profiles: [None; MAX_REGISTRY_CNODES],
             orphan_cursor: 0,
         }
     }
@@ -1274,6 +1465,15 @@ impl CapabilitySpace {
         let root_cnode = CNode::new(ROOT_CNODE_RADIX_BITS, 0, 0)
             .ok_or("failed to create root CNode (slots pool full)")?;
         let root_handle = self.alloc_cnode(root_cnode)?;
+        // R0.8 §2.4: record the creation profile under the exact
+        // registry handle — the `SYS_DEVICE_CLAIM` caller gate reads it.
+        // A failure must not mint an unprofiled root (SystemManager
+        // would then be uncapable of its own provisioning verb): free
+        // the just-allocated slot — never roll back the generation.
+        if let Err(err) = self.register_root_profile(root_handle, profile) {
+            self.cnodes[(root_handle.id - 1) as usize].object = None;
+            return Err(err);
+        }
         let root_cnode_id = root_handle.id;
         let root_cap = Capability::for_object(CapType::CNode, CapRights::ALL, root_handle);
 
@@ -1697,6 +1897,412 @@ impl CapabilitySpace {
         self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, cap)?;
         crate::virtio::handoff::mark_handed_off(device_handle);
         Ok(())
+    }
+
+    // ─── R0.8 §2 / R0_E1 §3.7 row 70: SYS_DEVICE_CLAIM (Phase 24.3) ──
+
+    /// The caller's root profile, keyed on the exact registry handle —
+    /// `None` for a root this table never registered (a recycled CNode
+    /// can never satisfy the generation, so stale records fail closed).
+    pub(crate) fn root_profile(&self, root: ObjectHandle) -> Option<RootCspaceProfile> {
+        self.root_profiles
+            .iter()
+            .flatten()
+            .find(|rec| rec.root_id == root.id && rec.root_gen == root.generation)
+            .map(|rec| rec.profile)
+    }
+
+    /// Record `profile` for the freshly-created root `handle`. One
+    /// record per CNode id — a slot reuse evicts the dead generation's
+    /// record — so the table bound equals the CNode registry bound and
+    /// can never fill before it.
+    pub(crate) fn register_root_profile(
+        &mut self,
+        root: ObjectHandle,
+        profile: RootCspaceProfile,
+    ) -> Result<(), &'static str> {
+        let slot = self
+            .root_profiles
+            .iter_mut()
+            .find(|rec| rec.map_or(true, |r| r.root_id == root.id))
+            .ok_or("root profile table full")?;
+        *slot = Some(RootProfileRecord {
+            root_id: root.id,
+            root_gen: root.generation,
+            profile,
+        });
+        Ok(())
+    }
+
+    /// Insert `cap` as a CDT child of the claim anchor — the same
+    /// derive-and-install shape `mint_cap_to_cnode_slot` uses, minus
+    /// the GRANT/delegation checks (claim-issued caps are minted, not
+    /// delegated).
+    fn insert_derived_cap(
+        &mut self,
+        cnode_id: u64,
+        slot: usize,
+        mut cap: Capability,
+        anchor_node: u32,
+        anchor_gen: u32,
+    ) -> Result<Capability, &'static str> {
+        let (node, edge_gen) = Self::derive_cdt_node(anchor_node, anchor_gen)?;
+        cap.cdt_node = node;
+        cap.cdt_gen = edge_gen;
+        self.insert_cap_slot(cnode_id, slot, cap.clone())?;
+        Ok(cap)
+    }
+
+    /// Install one §2.2 window entry as a CDT child of the claim anchor.
+    /// An `IoMem` entry allocates its Frame/IoMem registry object first —
+    /// on a failed insert the object is freed directly, since the
+    /// anchor-revoke unwind only reaches objects a cap already names.
+    fn install_claim_slot(
+        &mut self,
+        cnode_id: u64,
+        slot: usize,
+        entry: ClaimSlot,
+        anchor_node: u32,
+        anchor_gen: u32,
+        owner_root: ObjectHandle,
+        packed_target: u64,
+    ) -> Result<Capability, &'static str> {
+        let cap = match entry {
+            ClaimSlot::IoMem { phys, size_bits } => {
+                let handle = self.alloc_frame(FrameObject {
+                    phys_base: PhysAddr::new(phys),
+                    size_bits,
+                    owner_cspace_root: owner_root,
+                    mappings: [None; MAX_MAPPINGS],
+                    dma_ref_count: 0,
+                    pmm_order: None,
+                })?;
+                let cap = Capability::for_object(CapType::IoMem, CapRights::ALL, handle);
+                return match self.insert_derived_cap(
+                    cnode_id,
+                    slot,
+                    cap,
+                    anchor_node,
+                    anchor_gen,
+                ) {
+                    Ok(cap) => Ok(cap),
+                    Err(err) => {
+                        self.frames[(handle.id - 1) as usize].object = None;
+                        Err(err)
+                    }
+                };
+            }
+            ClaimSlot::Interrupt { line } => {
+                // Singleton encoding (§5): `(end << 16) | start` with
+                // start == end — the singleton-bind row's only legal
+                // shape.
+                Capability::new(
+                    CapType::Interrupt,
+                    CapRights::ALL,
+                    ((line as u64) << 16) | line as u64,
+                )
+            }
+            ClaimSlot::Authority(class) => Capability::new(
+                CapType::Authority,
+                CapRights::RW,
+                class.as_u8() as u64,
+            ),
+            ClaimSlot::DeviceHandle => Capability::new(
+                CapType::VirtioDevice,
+                CapRights::ALL,
+                packed_target | CLAIM_HANDLE_TAG,
+            ),
+        };
+        self.insert_derived_cap(cnode_id, slot, cap, anchor_node, anchor_gen)
+    }
+
+    /// R0.8 §2 / ADR-0011: `SYS_DEVICE_CLAIM` — mint a device's whole
+    /// declared resource set into the target CNode window under
+    /// ownership, every installed cap CDT-child of the `BROKER_FACING`
+    /// anchor deposited at the caller-root slot `anchor_slot` (so one
+    /// `CNODE_REVOKE(anchor)` cascades the whole claim generation).
+    ///
+    /// Atomicity (§2.3): every fallible check runs before the first
+    /// mutation; a mid-install failure revokes the anchor subtree —
+    /// the CDT cascade plus the sweep removes every installed cap and
+    /// the reclaim pass frees minted registry objects. Ownership and
+    /// cap bindings publish only after the whole window installed.
+    /// Returns the claim generation (§2.5) for RDX write-back.
+    pub(crate) fn device_claim(
+        &mut self,
+        caller_root: &Capability,
+        packed_target: u64,
+        target_cnode_cptr: u64,
+        base_slot: u64,
+        access: u64,
+        anchor_slot: u64,
+    ) -> Result<u32, ClaimError> {
+        // 1. Decode — a malformed encoding fails closed before any state.
+        let target = decode_claim_target(packed_target)?;
+
+        // §1.5: Exclusive(0) and Shared(1) are the only encodings; a
+        // Shared claim resolves like Exclusive until a per-class
+        // sharing row is amended in.
+        if access > crate::syscall::CLAIM_ACCESS_SHARED {
+            return Err(ClaimError::Invalid("claim access value is out of contract"));
+        }
+
+        // 2. Caller gate (§2.4): the claim is init's provisioning verb —
+        // SystemManager root profile only.
+        if self.root_profile(caller_root.object_handle()) != Some(RootCspaceProfile::SystemManager)
+        {
+            return Err(ClaimError::Invalid(
+                "claim caller root lacks the SystemManager profile",
+            ));
+        }
+
+        // 3. Inventory resolution: the frozen device tree is the only
+        // claimable set — an absent record (or no installed inventory
+        // at all) is DEVICE_UNKNOWN.
+        let tree = claim_inventory_tree();
+        let (resources, authority_class) = match target {
+            ClaimTarget::Device(id) => {
+                let device = tree
+                    .and_then(|tree| tree.device(&id))
+                    .ok_or(ClaimError::Unknown)?;
+                (Some(*device.resources()), None)
+            }
+            ClaimTarget::Authority(record_id) => {
+                let record = tree
+                    .and_then(|tree| tree.authority_record(record_id))
+                    .ok_or(ClaimError::Unknown)?;
+                (None, Some(record.grant_class()))
+            }
+        };
+
+        // 4. Ownership/lifecycle (§2.6): Live → CLAIMED under ANY root
+        // (a same-root duplicate is CLAIMED, never idempotent success);
+        // Indeterminate/Failed are typed and terminal for this call.
+        // A removed record IS `Revoked` — re-claimable by absence.
+        let ownership_key = target.ownership_key();
+        match ownership::claim_state(&ownership_key) {
+            Some(ClaimRecordState::Live) => return Err(ClaimError::Claimed),
+            Some(ClaimRecordState::Indeterminate) => return Err(ClaimError::Indeterminate),
+            Some(ClaimRecordState::Failed) => return Err(ClaimError::Failed),
+            None => {}
+        }
+
+        // 5. Target resolution: the caller-addressed cptr must name a
+        // live CNode cap carrying WRITE — cap plumbing, u64::MAX.
+        let dest_cnode_cap = self
+            .resolve_dest_cnode(caller_root.object_ref, target_cnode_cptr)
+            .map_err(ClaimError::CapPlumbing)?;
+        if !self.cap_usable(&dest_cnode_cap) {
+            return Err(ClaimError::CapPlumbing(
+                "claim target CNode is dead or recycled",
+            ));
+        }
+        let target_root = dest_cnode_cap.object_handle();
+
+        // §1.4/§2.4: OwningRoot is "the target CNode's root" — defined
+        // only when the target IS a CSpace root. A bare CNode can be
+        // aliased by many roots, so no unique enclosing root exists to
+        // record; a non-root target has no contract-defined OwningRoot
+        // and fails closed.
+        if self.root_profile(target_root).is_none() {
+            return Err(ClaimError::Invalid(
+                "claim target CNode is not a registered CSpace root",
+            ));
+        }
+
+        // 6. The install plan, in §2.2 window order: IoMem per declared
+        // MMIO window, one singleton Interrupt per declared ISA source
+        // (§5: MSI/MSI-X sources deliver no cap until a contract
+        // amendment names the path), DEVICE_DMA authority iff the
+        // record declares a DMA scope, then the pure VirtioDevice
+        // handle. A namespace-2 claim installs only the record's
+        // Authority cap — an authority record is not a device.
+        let mut plan: heapless::Vec<ClaimSlot, MAX_CLAIM_WINDOW> = heapless::Vec::new();
+        if let Some(class) = authority_class {
+            let _ = plan.push(ClaimSlot::Authority(class));
+        }
+        if let Some(resources) = resources {
+            for window in resources.mmio_windows() {
+                let len = window.len();
+                if !len.is_power_of_two() {
+                    // The Frame/IoMem object model encodes extent as a
+                    // power-of-two exponent — a record whose declared
+                    // length is inexpressible can never be claimed.
+                    // The defect is permanent for this record, so the
+                    // claim is terminally unsatisfiable: DEVICE_FAILED,
+                    // recorded nowhere (it is a declare-time defect,
+                    // not a lifecycle transition).
+                    return Err(ClaimError::Failed);
+                }
+                let _ = plan.push(ClaimSlot::IoMem {
+                    phys: window.phys(),
+                    size_bits: len.trailing_zeros() as u8,
+                });
+            }
+            for source in resources.irq_sources() {
+                if let InterruptSource::LegacyIsaLine { line } = *source {
+                    let _ = plan.push(ClaimSlot::Interrupt { line });
+                }
+            }
+            if resources.dma_scope().is_some() {
+                let _ = plan.push(ClaimSlot::Authority(AuthorityGrantClass::DeviceDma));
+            }
+            let _ = plan.push(ClaimSlot::DeviceHandle);
+        }
+        let window_count = plan.len();
+
+        // 7. Preflight — every capacity/slot failure resolves BEFORE the
+        // first mutation (§2.3). The ABI's CLAIM_INVALID row covers a
+        // bad slot window / unusable anchor slot; resolution and
+        // capacity failures are u64::MAX plumbing.
+        let anchor_slot = usize::try_from(anchor_slot)
+            .map_err(|_| ClaimError::Invalid("claim anchor slot is out of range"))?;
+        self.destination_slot_is_empty(caller_root.object_ref, anchor_slot)
+            .map_err(|_| {
+                ClaimError::Invalid("claim anchor slot is occupied or out of range")
+            })?;
+
+        let base_slot = usize::try_from(base_slot)
+            .map_err(|_| ClaimError::Invalid("claim window base is out of range"))?;
+        let target_num_slots = self
+            .cnode(target_root.id)
+            .ok_or(ClaimError::CapPlumbing("claim target CNode object missing"))?
+            .num_slots();
+        if base_slot
+            .checked_add(window_count)
+            .map_or(true, |end| end > target_num_slots)
+        {
+            return Err(ClaimError::Invalid("claim window exceeds the target CNode"));
+        }
+        for i in 0..window_count {
+            self.destination_slot_is_empty(target_root.id, base_slot + i)
+                .map_err(|_| ClaimError::Invalid("claim window slot is occupied"))?;
+        }
+        // Self-claim corner: the anchor must not land inside the window
+        // it parents (only possible when target == caller root).
+        if target_root.id == caller_root.object_ref
+            && anchor_slot >= base_slot
+            && anchor_slot < base_slot + window_count
+        {
+            return Err(ClaimError::Invalid(
+                "claim anchor slot overlaps the install window",
+            ));
+        }
+        let (ownership_free, bindings_free) = ownership::claim_capacity_free();
+        if ownership_free == 0 || bindings_free < window_count + 1 {
+            return Err(ClaimError::CapPlumbing(
+                "claim bookkeeping storage is exhausted",
+            ));
+        }
+        if CDT.lock().available() < window_count + 1 {
+            return Err(ClaimError::CapPlumbing("CDT capacity exhausted for claim"));
+        }
+        let mmio_count = resources.map_or(0, |r| r.mmio_windows().count());
+        let free_frames = self
+            .frames
+            .iter()
+            .filter(|slot| slot.object.is_none() && slot.generation != GEN_RETIRED)
+            .count();
+        if free_frames < mmio_count {
+            return Err(ClaimError::CapPlumbing(
+                "frame registry exhausted for claim",
+            ));
+        }
+
+        // 8. Generation (§2.5): one fresh u32 per claim — allocated from
+        // the ownership table's leaf mutex. A generation burned by a
+        // failed install is a harmless gap; it can never be reused.
+        let claim_gen = ownership::allocate_claim_generation()
+            .ok_or(ClaimError::CapPlumbing("claim generation space exhausted"))?;
+
+        // 9. Anchor: Authority(BROKER_FACING), fixed R|W, into the
+        // caller's root — the funnel stamps it a CDT ROOT node, the
+        // subtree root every installed cap derives from (ADR-0011).
+        let anchor_cap = Capability::new(
+            CapType::Authority,
+            CapRights::RW,
+            AuthorityGrantClass::BrokerFacing.as_u8() as u64,
+        );
+        if let Err(err) = self.insert_cap_slot(caller_root.object_ref, anchor_slot, anchor_cap)
+        {
+            return Err(ClaimError::CapPlumbing(err));
+        }
+        let anchor = self
+            .cnode(caller_root.object_ref)
+            .and_then(|cnode| cnode.get(anchor_slot))
+            .ok_or(ClaimError::CapPlumbing(
+                "claim anchor slot lost after install",
+            ))?;
+        let (anchor_node, anchor_gen) = (anchor.cdt_node, anchor.cdt_gen);
+
+        // 10. Install — any failure unwinds through the anchor's own
+        // cascade: revoking it frees the subtree, the sweep removes the
+        // installed caps from every CNode, and the reclaim pass frees
+        // the minted registry objects. Zero observable partial state.
+        let mut installed: heapless::Vec<(u32, u32), MAX_CLAIM_WINDOW> = heapless::Vec::new();
+        let mut install_failed: Option<&'static str> = None;
+        for (i, entry) in plan.iter().enumerate() {
+            match self.install_claim_slot(
+                target_root.id,
+                base_slot + i,
+                *entry,
+                anchor_node,
+                anchor_gen,
+                target_root,
+                packed_target,
+            ) {
+                Ok(cap) => {
+                    let _ = installed.push((cap.cdt_node, cap.cdt_gen));
+                }
+                Err(err) => {
+                    install_failed = Some(err);
+                    break;
+                }
+            }
+        }
+        if let Some(err) = install_failed {
+            let _ = self.revoke_cap_in_slot(caller_root.object_ref, anchor_slot as u64);
+            return Err(ClaimError::CapPlumbing(err));
+        }
+
+        // 11. Publication — ownership then bindings, only after the
+        // whole window installed. Preflighted capacity makes these
+        // infallible in practice; a failure still unwinds fully.
+        if ownership::grant_ownership(
+            ownership_key,
+            claim_gen,
+            pack_owner_root(target_root.id, target_root.generation),
+        )
+        .is_err()
+        {
+            let _ = self.revoke_cap_in_slot(caller_root.object_ref, anchor_slot as u64);
+            return Err(ClaimError::CapPlumbing("claim ownership storage failed"));
+        }
+        let mut published: heapless::Vec<(u32, u32), { MAX_CLAIM_WINDOW + 1 }> =
+            heapless::Vec::new();
+        let _ = published.push((anchor_node, anchor_gen));
+        for &edge in installed.iter() {
+            let _ = published.push(edge);
+        }
+        let mut bind_failed = false;
+        for &(node, edge_gen) in published.iter() {
+            if ownership::bind_cap(node, edge_gen, ownership_key, claim_gen).is_err() {
+                bind_failed = true;
+                break;
+            }
+        }
+        if bind_failed {
+            // Roll back exactly what published: bindings first, then the
+            // ownership record, then the caps via the anchor cascade.
+            for &(node, edge_gen) in published.iter() {
+                let _ = ownership::unbind_cap(node, edge_gen);
+            }
+            let _ = ownership::release_ownership(&ownership_key, claim_gen);
+            let _ = self.revoke_cap_in_slot(caller_root.object_ref, anchor_slot as u64);
+            return Err(ClaimError::CapPlumbing("claim binding storage failed"));
+        }
+
+        Ok(claim_gen)
     }
 
     // ─── R0.5 Vm-family object model (Phase 14 / A1) ──────────────────

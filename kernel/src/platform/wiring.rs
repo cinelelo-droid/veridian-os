@@ -23,7 +23,8 @@ use crate::platform::broker::PlatformManifest as BrokerManifest;
 use crate::platform::builder::PlatformGraphBuilder;
 use crate::platform::canonical::CanonicalSnapshot;
 use crate::platform::device_tree::{
-    AuthorityGrantClass, AuthorityRecord, DeviceId, DeviceTree, DeviceType, PlatformDevice,
+    AuthorityGrantClass, AuthorityRecord, DECLARED_DEVICE_NAMESPACE, DeviceId, DeviceTree,
+    DeviceType, PlatformDevice,
 };
 use crate::platform::error::Result;
 use crate::platform::interrupt::InterruptSource;
@@ -55,11 +56,11 @@ pub const PHASE2_MAX_RELATIONS: usize = 80;
 // ─── R0.8 / Phase 24.1: statically-declared resource records (DQ-24-1) ──
 // Authored data, not discovery — ACPI/PCI enumeration stays a
 // hardware-gated deferral (R-24-3). Namespace 0 is the MADT/IOAPIC
-// namespace; namespace `DECLARED_DEVICE_NAMESPACE` carries the declared
-// records a namespace-1 `SYS_DEVICE_CLAIM` target names by `identifier`.
+// namespace; namespace `DECLARED_DEVICE_NAMESPACE` (defined in
+// `device_tree` so the claim decode sees it in every build profile)
+// carries the declared records a namespace-1 `SYS_DEVICE_CLAIM` target
+// names by `identifier`.
 
-/// Device namespace for statically-declared (authored) device records.
-pub const DECLARED_DEVICE_NAMESPACE: u32 = 1;
 /// TCG-path declared test device identifier (claim target id).
 pub const DECLARED_TEST_DEVICE_ID: u64 = 0;
 /// Framebuffer device record identifier (bootinfo-derived).

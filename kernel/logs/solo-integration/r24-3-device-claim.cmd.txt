@@ -1,0 +1,135 @@
+# Phase 24.3 — SYS_DEVICE_CLAIM dispatch + atomic install
+#
+# Scope honored: the claim op lands COMPLETE (R0.8 §2 / R0_E1 §3.7
+# row 70). Gates (24.4), DDENV/publication/lifecycle wiring (24.5)
+# stay later. No contract-doc edits, cargo fmt --all NOT run (R-24-5).
+#
+# Read first (in order):
+#   R0_E1_RING3_ABI_CONTRACT.md §3.7 row 70 + §2 (error band)
+#   docs/ring0/R0_8_DRIVER_DOMAINS.md §1.4/§2 (semantics, §2.6 matrix)
+#   docs/ring0/decisions/ADR-0011 (anchor-revoke design)
+#   kernel/src/platform/ownership.rs (ClaimTables from 24.1/24.2)
+#   kernel/src/cap/space.rs (mint/derive precedent, insert funnel)
+#
+# ── cap/space.rs ─────────────────────────────────────────────────
+#   Root profile table (§2.4 caller gate):
+#     RootProfileRecord{root_id, root_gen, profile}[256] on
+#     CapabilitySpace; register_root_profile keyed by the
+#     generation-exact ObjectHandle (slot reuse evicts the dead
+#     generation — a recycled CNode id never inherits a profile);
+#     create_root_cspace registers BEFORE returning, frees the CNode
+#     slot on failure (generation kept — R-19-1).
+#   Claim plumbing (module level):
+#     ClaimError{Unknown,Claimed,Indeterminate,Failed,Invalid(&str),
+#     CapPlumbing(&str)} -> as_return_code maps the five typed errors;
+#     CapPlumbing is the u64::MAX band (cptr/rights/capacity).
+#     ClaimTarget{Device(DeviceId) | Authority(u64 record_id)} +
+#     ownership_key() — ns-2 claims key ownership on
+#     DeviceId::platform(AUTHORITY_RECORD_NAMESPACE, id).
+#     decode_claim_target: bits 55:48 nonzero -> Invalid; ns 0 =
+#     PCI BDF (bits 0..8/24..47 must be zero; PciBdf::new validates);
+#     ns 1 = platform record id; ns 2 = authority record id; ns>=3
+#     Invalid.
+#     claim_inventory_tree() — 3-arm cfg accessor:
+#       not(test)+feature r02b-i1-logical-topology -> PHASE2_STATE tree
+#       not(test) without feature                    -> None (DEVICE_UNKNOWN)
+#       test -> CLAIM_TEST_DEVICE_TREE override, PHASE2_STATE fallback
+#     DECLARED_DEVICE_NAMESPACE/AUTHORITY_RECORD_NAMESPACE moved to
+#     device_tree.rs (unconditional); wiring.rs imports them.
+#   device_claim() — ordered pipeline, all fallible checks BEFORE the
+#     first mutation (§2.3):
+#       1 decode  2 access in {0,1}  3 SystemManager profile gate
+#       4 inventory resolve (absent -> DEVICE_UNKNOWN)
+#       5 lifecycle matrix: Live->CLAIMED (any root; same-root dup too)
+#         Indeterminate/Failed -> typed terminal; None -> claimable
+#       6 resolve_dest_cnode (WRITE) + cap_usable; target must be a
+#         REGISTERED root (§1.4 OwningRoot = "the target CNode's root" —
+#         a bare CNode has no unique enclosing root -> CLAIM_INVALID)
+#       7 install plan in §2.2 order: IoMem per declared window,
+#         singleton Interrupt per LegacyIsaLine (MSI/MSI-X deliver no
+#         cap until a contract amendment names the path), DEVICE_DMA
+#         iff dma_scope, VirtioDevice handle; ns-2 -> record's own
+#         Authority cap only (authority record is not a device)
+#       8 preflight: anchor slot empty/writable in caller root, window
+#         slots all empty + in-range, anchor-outside-window (self-claim
+#         corner), ownership/binding/CDT/frame capacity
+#       9 allocate_claim_generation() — u32 monotonic from 1; a burned
+#         generation is a gap, never reused
+#      10 anchor: Authority(BROKER_FACING) R|W into caller-root R8 —
+#         insert_cap_slot gives it a CDT ROOT node
+#      11 install: every window cap derive_cdt_node'd CHILD of the
+#         anchor; IoMem allocates a FrameObject (exact phys + pow2
+#         size_bits; non-pow2 declared len -> DEVICE_FAILED at plan
+#         time — the frame model is pow2, widening is forbidden);
+#         Interrupt encodes (line<<16)|line singleton; device handle is
+#         pure VirtioDevice with object_ref = packed_target|1<<48
+#         (never aliases a handoff index or the VM_AUTHORITY bit-63 tag)
+#      12 publish LAST: grant_ownership(device, gen, pack_owner_root(
+#         target_root.id, target_root.generation)) then bind_cap for
+#         anchor + every installed cap (cdt_node,cdt_gen -> device,gen)
+#     Unwind: mid-install failure -> revoke_cap_in_slot(anchor) —
+#     cascade frees the subtree, sweep removes installed caps, reclaim
+#     frees minted FrameObjects; publish-failure -> unbind all +
+#     release_ownership + same cascade. Zero observable partial state.
+#
+# ── syscall/mod.rs arm 70 ────────────────────────────────────────
+#   Reserved-zero check FIRST: r9/r12/r13/r14/r15 nonzero ->
+#   SYS_ERR_CLAIM_INVALID (R11 is architecturally clobbered at
+#   `syscall` entry — never captured by SyscallFrame, vacuous).
+#   current_cspace_root() -> caller root cap; CAP_SPACE;
+#   space.device_claim(&root, rdi, rsi, rdx, r10, r8); Ok -> frame.rdx
+#   = generation; Err -> as_return_code(). 71–79 reserved numbers fall
+#   through to the generic u64::MAX catch-all per contract.
+#
+# ── libveridian ──────────────────────────────────────────────────
+#   device_claim_target(ns, id) const packer; device_claim() asm
+#   wrapper: rdi=packed, rsi=target cptr, rdx=base slot (in->out gen),
+#   r10=access, r8=anchor slot, r9/r12-r15 zeroed; Ok(claim_gen u32) |
+#   Err(raw result).
+#
+# ── ownership.rs surface consumed ────────────────────────────────
+#   claim_state / claim_capacity_free / allocate_claim_generation /
+#   grant_ownership / release_ownership / bind_cap / unbind_cap /
+#   mark_claim_{indeterminate,failed} (tombstone hooks — 24.5 wires the
+#   transitions; today only the claim op reads the matrix).
+#
+# ── Pins (kernel/tests/r01a-host) ────────────────────────────────
+#   r24_3.rs — 16 REAL behavioral tests over path-included
+#   CapabilitySpace + authored DeviceTree fixture:
+#     decode: reserved bits, ns>=3, PCI non-contract bits, all 3 ns ok
+#     gate: Minimal caller -> CLAIM_INVALID; access=2 -> CLAIM_INVALID
+#     resolve: unknown platform/authority/PCI -> DEVICE_UNKNOWN;
+#       empty cptr -> u64::MAX; non-root CNode -> CLAIM_INVALID;
+#       occupied window/anchor slots -> CLAIM_INVALID
+#     install: §2.2 order IoMem/Interrupt-singleton/DeviceHandle;
+#       DMA-scoped device -> DEVICE_DMA cap; ns-2 -> lone grant cap;
+#       PCI-BDF target resolves; anchor = Authority(3) R|W at R8;
+#       ownership Live keyed to TARGET root handle; every cap + anchor
+#       bound (device,gen)
+#     §2.6: live dup -> CLAIMED (same- AND cross-root); revoke anchor
+#       cascades whole window; release_ownership -> reclaim -> gen+1;
+#       indeterminate/failed -> typed terminal errors
+#     rollback: CDT-starved last derive -> unwind leaves zero partial
+#       state (slots empty, anchor gone, no record, CDT count restored,
+#       ownership/binding tables free)
+#   abi_gates.rs +1: device_claim_dispatch_arm_is_wired — arm exists,
+#     reserved-reg gate, CLAIM_INVALID return, space.device_claim call,
+#     frame.rdx write-back, as_return_code mapping + pipeline needles.
+#
+# Verification:
+#   cargo check -p veridian-kernel                                -> green
+#   cargo check -p veridian-kernel --features r02b-i1-logical-topology
+#                                                                 -> green
+#   cargo check -p veridian-shared -p libveridian -p vmm_smoke -p init
+#                                                                 -> green
+#   cargo test --lib (r01a-host, neutral cwd — E0152 workaround):
+#     1243 passed, 0 failed, 19 ignored
+#     (16 r24_3 + 10 abi_gates incl. new dispatch pin)
+#
+# STOP conditions: none. Generation storage decision: u32 counter in
+# ClaimTables (one leaf mutex with ownership+bindings — atomic claim
+# snapshots); starts at 1, reset_ownership restarts (broker_init).
+# Re-claim reachability: Live->CLAIMED, tombstones typed-terminal,
+# Revoked-by-absence -> fresh generation; the Indeterminate/Failed
+# transitions exist as reserved hooks until 24.5 wires the revoke
+# coupling — the claim side is complete.

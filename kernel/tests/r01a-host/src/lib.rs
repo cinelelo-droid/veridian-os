@@ -6507,6 +6507,12 @@ pub mod r22_4;
 /// non-retypeable, CDT-edge generation exactness.
 pub mod r24_2;
 
+/// Phase 24.3 / R0.8 §2: `SYS_DEVICE_CLAIM` behavioral pins — decode,
+/// SystemManager gate, §2.6 lifecycle matrix, atomic window install
+/// under the BROKER_FACING anchor, ownership/binding publication,
+/// generation allocation, anchor-revoke cascade, rollback.
+pub mod r24_3;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

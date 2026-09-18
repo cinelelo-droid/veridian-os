@@ -216,6 +216,17 @@ pub const SYS_DMA_RESERVED_69: u64 = 69;
 /// RDX=base slot, R10=access (0=Exclusive, 1=Shared), R8=anchor slot →
 /// RAX=0, RDX=claim_generation.
 pub const SYS_DEVICE_CLAIM: u64 = 70;
+/// Packed-target namespace values (RDI bits 63:56): PCI-BDF device.
+pub const DEVICE_NS_PCI_BDF: u64 = 0;
+/// Packed-target namespace: statically-declared platform device record.
+pub const DEVICE_NS_PLATFORM: u64 = 1;
+/// Packed-target namespace: §6 authority record.
+pub const DEVICE_NS_AUTHORITY: u64 = 2;
+/// `DeviceAccess` encoding in R10: at most one live claim generation.
+pub const CLAIM_ACCESS_EXCLUSIVE: u64 = 0;
+/// `DeviceAccess` encoding: Shared — resolves like Exclusive until a
+/// per-class sharing row is amended in (R0.8 §1.5).
+pub const CLAIM_ACCESS_SHARED: u64 = 1;
 /// 71–79 reserved for the device/broker block.
 pub const SYS_DEVICE_RESERVED_71: u64 = 71;
 pub const SYS_DEVICE_RESERVED_72: u64 = 72;

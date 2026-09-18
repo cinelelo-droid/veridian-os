@@ -654,6 +654,66 @@ pub fn retype(
     unsafe { syscall(SYS_RETYPE, untyped_cptr, dest_slot, obj_type, size_bits, count) }
 }
 
+// ── R0.8 device/broker block (Phase 24.3) ────────────────────────────
+
+/// Pack a `SYS_DEVICE_CLAIM` target for `device_claim` (R0_E1 §3.7 row
+/// 70): `ns<<56 | id` — ns is `DEVICE_NS_*`, id is the record id
+/// (PCI-BDF `bus<<16|dev<<11|fn<<8`; platform/authority record id).
+/// Bits 55:48 must stay zero here — the kernel rejects them.
+#[inline(always)]
+pub const fn device_claim_target(namespace: u64, id: u64) -> u64 {
+    (namespace << 56) | (id & 0xFFFF_FFFF_FFFF)
+}
+
+/// `SYS_DEVICE_CLAIM` — claim a device's whole declared resource set
+/// into `target_cnode_cptr`'s window at `base_slot`, depositing the
+/// `BROKER_FACING` claim-anchor `Authority` cap at `anchor_slot` of the
+/// caller's root CNode. `access` is `CLAIM_ACCESS_*` (Shared resolves
+/// like Exclusive, R0.8 §1.5).
+///
+/// On success returns `Ok(claim_generation)` — the generation stamps
+/// every installed cap's binding and the ownership record. On failure
+/// returns the raw syscall result: a typed `SYS_ERR_DEVICE_*` /
+/// `SYS_ERR_CLAIM_INVALID` value, or `u64::MAX` for cap/rights
+/// plumbing failures.
+#[inline(always)]
+pub fn device_claim(
+    packed_target: u64,
+    target_cnode_cptr: u64,
+    base_slot: u64,
+    access: u64,
+    anchor_slot: u64,
+) -> Result<u32, u64> {
+    let mut ret: u64;
+    let mut generation: u64 = 0;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_DEVICE_CLAIM => ret,
+            inout("rdi") packed_target => _,
+            inout("rsi") target_cnode_cptr => _,
+            inout("rdx") base_slot => generation,
+            inout("r10") access => _,
+            inout("r8") anchor_slot => _,
+            // Reserved-zero registers (F-22-10 hygiene + the row-70
+            // contract): R9 and R12–R15 must read zero at dispatch.
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack)
+        );
+    }
+    if ret == 0 {
+        Ok(generation as u32)
+    } else {
+        Err(ret)
+    }
+}
+
 /// Exit the current process.  This syscall does not return on success.
 #[inline(always)]
 pub fn process_exit() -> ! {

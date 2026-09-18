@@ -4845,6 +4845,48 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             );
             crate::syscall::abi::SYS_ERR_DMA_UNSUPPORTED
         }
+        crate::syscall::abi::SYS_DEVICE_CLAIM => {
+            // R0.8 §2 / R0_E1 §3.7 row 70:
+            //   RDI = packed target (ns<<56 | reserved<<48 | id)
+            //   RSI = target CNode cptr (caller-addressed)
+            //   RDX = base slot (window start)
+            //   R10 = access (0=Exclusive, 1=Shared→Exclusive)
+            //   R8  = anchor slot in the caller's root CNode
+            //   R9, R12–R15 reserved-zero; R11 is architecturally
+            //   clobbered at `syscall` entry (holds the RFLAGS image)
+            //   and never captured by the frame — vacuous here.
+            // Out: RAX=0, RDX=claim_generation.
+            if frame.r9 != 0
+                || frame.r12 != 0
+                || frame.r13 != 0
+                || frame.r14 != 0
+                || frame.r15 != 0
+            {
+                return crate::syscall::abi::SYS_ERR_CLAIM_INVALID;
+            }
+            let caller_root = match current_cspace_root() {
+                Ok(root) => root,
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_DEVICE_CLAIM: {}", err);
+                    return u64::MAX;
+                }
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.device_claim(
+                &caller_root,
+                frame.rdi,
+                frame.rsi,
+                frame.rdx,
+                frame.r10,
+                frame.r8,
+            ) {
+                Ok(generation) => {
+                    frame.rdx = generation as u64;
+                    0
+                }
+                Err(err) => err.as_return_code(),
+            }
+        }
         _ => {
             crate::serial_println!("[SYSCALL] Unknown syscall: {}", syscall_num);
             u64::MAX // -1

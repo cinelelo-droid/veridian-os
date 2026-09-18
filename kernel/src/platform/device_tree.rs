@@ -70,6 +70,20 @@ pub const MAX_MMIO_WINDOWS: usize = 4;
 /// Maximum declared interrupt-source singletons per device record.
 pub const MAX_IRQ_SOURCES: usize = 2;
 
+/// `DeviceId::platform` namespace carrying the statically-declared
+/// (authored) device records — the records a namespace-1
+/// `SYS_DEVICE_CLAIM` target names by `identifier` (R0.8 §1.2 /
+/// Phase 24.1). Namespace 0 is reserved for firmware-derived
+/// (MADT/IOAPIC) records; declared records start at 1.
+pub const DECLARED_DEVICE_NAMESPACE: u32 = 1;
+
+/// `DeviceId::platform` namespace used as the ownership key for
+/// namespace-2 claim targets (§6 authority records). Authority records
+/// have no `DeviceId` of their own — the claim op keys
+/// `owns(DeviceId, gen)` on this synthesized identity so one record
+/// tracks each record's live generation exactly like a device's.
+pub const AUTHORITY_RECORD_NAMESPACE: u32 = 2;
+
 /// A physical MMIO window declared by a device record (R0.8 §1.2).
 ///
 /// Validity is enforced at construction (PM-I020): the interval must be

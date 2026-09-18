@@ -22,25 +22,62 @@ use crate::platform::error::{PlatformError, Result};
 /// Bounded ownership records (one live generation per device).
 pub const MAX_OWNERSHIP_RECORDS: usize = 64;
 
+/// R0.8 §4.1 lifecycle state carried by an ownership record (Phase 24.3).
+/// `Revoked` is not a stored state — release removes the record, which
+/// IS the cleanup-confirmed transition (a re-claim then installs a fresh
+/// generation, §2.6). `Indeterminate`/`Failed` persist as tombstones so
+/// the claim op can fail-closed on them (`DEVICE_INDETERMINATE` /
+/// `DEVICE_FAILED`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ClaimRecordState {
+    /// A live claim generation owns the device.
+    Live,
+    /// GCP-6: the previous generation's revocation is indeterminate —
+    /// re-claim is blocked until the lifecycle resolves (24.5 wires the
+    /// transition; today no path marks it).
+    Indeterminate,
+    /// Terminal lifecycle state — re-claim always fails.
+    Failed,
+}
+
+/// Pack a CSpace-root identity for `owner_root` storage: the full
+/// `(id, generation)` handle so a recycled root CNode can never alias a
+/// stale ownership record (R-19-1 exactness, stored opaquely as u64 —
+/// the platform layer stays cap-agnostic).
+#[must_use]
+pub const fn pack_owner_root(root_id: u64, root_generation: u32) -> u64 {
+    ((root_generation as u64) << 32) | root_id
+}
+
+/// Inverse of [`pack_owner_root`]: `(root_id, root_generation)`.
+#[must_use]
+pub const fn unpack_owner_root(packed: u64) -> (u64, u32) {
+    (packed & 0xFFFF_FFFF, (packed >> 32) as u32)
+}
+
 /// One ownership record: `device` is owned by the CSpace rooted at
 /// `owner_root` under `claim_generation`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct OwnershipRecord {
     device: DeviceId,
     claim_generation: u32,
-    /// Registry id of the owning domain's root CNode (cap-space identity;
-    /// the platform layer stores it as an opaque u64 to stay cap-agnostic).
+    /// Packed `(id, generation)` of the owning domain's root CNode —
+    /// see [`pack_owner_root`]. Opaque to the platform layer.
     owner_root: u64,
+    /// Lifecycle state (§4.1); only `Live` counts as "owned" for the
+    /// read queries — the claim op consults [`Self::claim_state`].
+    state: ClaimRecordState,
 }
 
 impl OwnershipRecord {
-    /// Construct a record.
+    /// Construct a live record.
     #[must_use]
     pub const fn new(device: DeviceId, claim_generation: u32, owner_root: u64) -> Self {
         Self {
             device,
             claim_generation,
             owner_root,
+            state: ClaimRecordState::Live,
         }
     }
 
@@ -56,10 +93,17 @@ impl OwnershipRecord {
         self.claim_generation
     }
 
-    /// The owning domain's root-CNode registry id.
+    /// The owning domain's root-CNode registry id (packed — use
+    /// [`unpack_owner_root`]).
     #[must_use]
     pub const fn owner_root(self) -> u64 {
         self.owner_root
+    }
+
+    /// The record's lifecycle state.
+    #[must_use]
+    pub const fn claim_state(self) -> ClaimRecordState {
+        self.state
     }
 }
 
@@ -80,14 +124,32 @@ impl OwnershipTable {
         }
     }
 
-    /// Return `(claim_generation, owner_root)` for `device`, if owned.
+    /// The device's record, if any state of one exists (Live or a
+    /// persisted tombstone).
     #[must_use]
-    pub fn owner_of(&self, device: &DeviceId) -> Option<(u32, u64)> {
+    fn record_of(&self, device: &DeviceId) -> Option<OwnershipRecord> {
         self.records
             .iter()
             .flatten()
             .find(|record| record.device() == *device)
+            .copied()
+    }
+
+    /// Return `(claim_generation, owner_root)` for `device`, if owned by
+    /// a LIVE generation (tombstone records are not ownership).
+    #[must_use]
+    pub fn owner_of(&self, device: &DeviceId) -> Option<(u32, u64)> {
+        self.record_of(device)
+            .filter(|record| record.claim_state() == ClaimRecordState::Live)
             .map(|record| (record.claim_generation(), record.owner_root()))
+    }
+
+    /// The device's lifecycle state for the claim op's §2.6 matrix —
+    /// `Some(Live)` → claimed, `Some(Indeterminate)` → cleanup
+    /// unconfirmed, `Some(Failed)` → terminal; `None` → claimable.
+    #[must_use]
+    pub fn claim_state(&self, device: &DeviceId) -> Option<ClaimRecordState> {
+        self.record_of(device).map(|record| record.claim_state())
     }
 
     /// Whether `device` is currently owned by `root` under a live
@@ -106,12 +168,21 @@ impl OwnershipTable {
         self.owner_of(device).is_some()
     }
 
+    /// Free record slots — claim preflights this so a capacity failure
+    /// can never strand a half-installed window (§2.3).
+    #[must_use]
+    pub fn free_slots(&self) -> usize {
+        MAX_OWNERSHIP_RECORDS - self.count
+    }
+
     /// Record ownership (reserved for `SYS_DEVICE_CLAIM`, Phase 24.3):
-    /// rejects a second live record for the same device — exclusivity is
-    /// structural (INV-DD-2). Re-claim after release installs a new
-    /// generation (INV-DD-13's `Revoked` path).
+    /// rejects when ANY record exists for the device — a `Live` record
+    /// is exclusivity (INV-DD-2); a persisted `Indeterminate`/`Failed`
+    /// tombstone is terminal for this call too (the claim op maps the
+    /// typed error before reaching here). Re-claim after release
+    /// installs a new generation (INV-DD-13's `Revoked` path).
     pub fn grant(&mut self, device: DeviceId, claim_generation: u32, root: u64) -> Result<()> {
-        if self.is_owned(&device) {
+        if self.record_of(&device).is_some() {
             return Err(PlatformError::DuplicateDevice);
         }
         let slot = self
@@ -124,9 +195,43 @@ impl OwnershipTable {
         Ok(())
     }
 
-    /// Release the exact-generation record for `device` (reserved for the
-    /// anchor-revoke → `Revoked` transition, Phase 24.5). Returns false
-    /// when no matching live record exists.
+    /// Transition a live record to `Indeterminate` (GCP-6 — reserved for
+    /// the Phase 24.5 revoke-cleanup path). Returns false when no live
+    /// record matches the exact generation.
+    pub fn mark_indeterminate(&mut self, device: &DeviceId, claim_generation: u32) -> bool {
+        let Some(record) = self.records.iter_mut().flatten().find(|record| {
+            record.device() == *device
+                && record.claim_generation() == claim_generation
+                && record.state == ClaimRecordState::Live
+        }) else {
+            return false;
+        };
+        record.state = ClaimRecordState::Indeterminate;
+        true
+    }
+
+    /// Transition a record to terminal `Failed` (reserved for Phase
+    /// 24.5's lifecycle wiring). Returns false when no record matches.
+    pub fn mark_failed(&mut self, device: &DeviceId, claim_generation: u32) -> bool {
+        let Some(record) = self
+            .records
+            .iter_mut()
+            .flatten()
+            .find(|record| {
+                record.device() == *device && record.claim_generation() == claim_generation
+            })
+        else {
+            return false;
+        };
+        record.state = ClaimRecordState::Failed;
+        true
+    }
+
+    /// Release the exact-generation LIVE record for `device` (reserved
+    /// for the anchor-revoke → `Revoked` transition, Phase 24.5). A
+    /// tombstone (`Indeterminate`/`Failed`) is not releasable through
+    /// this path — it persists by definition. Returns false when no
+    /// matching live record exists.
     pub fn release(&mut self, device: &DeviceId, claim_generation: u32) -> bool {
         let Some(index) = self
             .records
@@ -136,6 +241,7 @@ impl OwnershipTable {
                     .map(|record| {
                         record.device() == *device
                             && record.claim_generation() == claim_generation
+                            && record.claim_state() == ClaimRecordState::Live
                     })
                     .unwrap_or(false)
             })
@@ -324,6 +430,14 @@ impl DeviceBindingTable {
     pub const fn count(&self) -> usize {
         self.count
     }
+
+    /// Free binding slots — claim preflights `installed_caps + anchor`
+    /// against this so a capacity failure can never strand a
+    /// half-installed window (§2.3).
+    #[must_use]
+    pub fn free_slots(&self) -> usize {
+        MAX_DEVICE_BINDINGS - self.count
+    }
 }
 
 impl Default for DeviceBindingTable {
@@ -332,13 +446,18 @@ impl Default for DeviceBindingTable {
     }
 }
 
-/// The claim state: ownership relation + cap bindings under ONE leaf
-/// mutex, so the future claim path (24.3) installs both atomically.
-/// Leaf lock: acquires nothing else; callers hold `CAP_SPACE`.
+/// The claim state: ownership relation + cap bindings + the claim
+/// generation counter under ONE leaf mutex, so the claim path (24.3)
+/// installs both atomically. Leaf lock: acquires nothing else; callers
+/// hold `CAP_SPACE`.
 #[derive(Debug)]
 struct ClaimTables {
     ownership: OwnershipTable,
     bindings: DeviceBindingTable,
+    /// R0.8 §2.5: the per-claim generation allocator. Monotonic; every
+    /// claim stamps a fresh value so a stale generation can never name
+    /// a live one. Starts at 1 — 0 is reserved as "no generation".
+    next_claim_gen: u32,
 }
 
 impl ClaimTables {
@@ -346,7 +465,17 @@ impl ClaimTables {
         Self {
             ownership: OwnershipTable::new(),
             bindings: DeviceBindingTable::new(),
+            next_claim_gen: 1,
         }
+    }
+
+    /// Allocate the next claim generation. `None` on exhaustion —
+    /// fail-closed; with `MAX_OWNERSHIP_RECORDS` live records the u32
+    /// space is unreachable in practice.
+    fn allocate_generation(&mut self) -> Option<u32> {
+        let generation = self.next_claim_gen;
+        self.next_claim_gen = self.next_claim_gen.checked_add(1)?;
+        Some(generation)
     }
 }
 
@@ -371,6 +500,15 @@ pub fn is_owned(device: &DeviceId) -> bool {
     CLAIM_TABLES.lock().ownership.is_owned(device)
 }
 
+/// The device's lifecycle state for the §2.6 re-claim matrix
+/// (`Some(Live)` → claimed; `Some(Indeterminate)` → cleanup unconfirmed;
+/// `Some(Failed)` → terminal; `None` → claimable). Callable under
+/// `CAP_SPACE` (leaf lock).
+#[must_use]
+pub fn claim_state(device: &DeviceId) -> Option<ClaimRecordState> {
+    CLAIM_TABLES.lock().ownership.claim_state(device)
+}
+
 /// Write path reserved for `SYS_DEVICE_CLAIM` (Phase 24.3). Not wired to
 /// any syscall yet.
 pub fn grant_ownership(device: DeviceId, claim_generation: u32, root: u64) -> Result<()> {
@@ -387,6 +525,37 @@ pub fn release_ownership(device: &DeviceId, claim_generation: u32) -> bool {
         .lock()
         .ownership
         .release(device, claim_generation)
+}
+
+/// GCP-6 transition reserved for the Phase 24.5 revoke path. Not wired.
+pub fn mark_claim_indeterminate(device: &DeviceId, claim_generation: u32) -> bool {
+    CLAIM_TABLES
+        .lock()
+        .ownership
+        .mark_indeterminate(device, claim_generation)
+}
+
+/// Terminal lifecycle transition reserved for Phase 24.5. Not wired.
+pub fn mark_claim_failed(device: &DeviceId, claim_generation: u32) -> bool {
+    CLAIM_TABLES
+        .lock()
+        .ownership
+        .mark_failed(device, claim_generation)
+}
+
+/// R0.8 §2.5: allocate the next claim generation. Callable under
+/// `CAP_SPACE` (leaf lock); `None` is exhaustion (fail-closed).
+pub fn allocate_claim_generation() -> Option<u32> {
+    CLAIM_TABLES.lock().allocate_generation()
+}
+
+/// Claim-time capacity preflight: free ownership and binding slots, in
+/// that order. The install path checks these before mutating so a
+/// capacity failure can never strand a half-installed window (§2.3).
+#[must_use]
+pub fn claim_capacity_free() -> (usize, usize) {
+    let tables = CLAIM_TABLES.lock();
+    (tables.ownership.free_slots(), tables.bindings.free_slots())
 }
 
 /// Read-only binding query (DQ-24-3): `(DeviceId, claim_generation)` bound
@@ -433,9 +602,11 @@ pub fn unbind_cap(cdt_node: u32, cdt_gen: u32) -> bool {
 }
 
 /// Boot-install reset: both tables start empty (idempotent; called from
-/// `broker_init` so a re-init cannot leak stale ownership or bindings).
+/// `broker_init` so a re-init cannot leak stale ownership or bindings)
+/// and the claim-generation allocator restarts at 1.
 pub fn reset_ownership() {
     let mut tables = CLAIM_TABLES.lock();
     tables.ownership.clear();
     tables.bindings.clear();
+    tables.next_claim_gen = 1;
 }

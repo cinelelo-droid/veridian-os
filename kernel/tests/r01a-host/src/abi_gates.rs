@@ -406,3 +406,71 @@ fn authority_structural_gates_are_present() {
         "Capability::mint must reject Authority before the GRANT check"
     );
 }
+
+/// Phase 24.3: `SYS_DEVICE_CLAIM` is wired into kernel dispatch — the
+/// arm validates the reserved-zero registers, resolves the caller root,
+/// calls `CapabilitySpace::device_claim`, writes the claim generation to
+/// `frame.rdx` on success, and maps `ClaimError` through the typed band
+/// (`as_return_code`). Mutation criterion: removing the arm, the
+/// reserved-register gate, or the RDX write-back fails this pin.
+#[test]
+fn device_claim_dispatch_arm_is_wired() {
+    let dispatch = read_anchor(KERNEL_DISPATCH);
+    let flat: String = dispatch
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .collect();
+
+    assert!(
+        flat.contains("crate::syscall::abi::SYS_DEVICE_CLAIM=>{"),
+        "syscall/mod.rs: the SYS_DEVICE_CLAIM match arm must exist"
+    );
+    assert!(
+        flat.contains(
+            "frame.r9!=0||frame.r12!=0||frame.r13!=0||frame.r14!=0||frame.r15!=0"
+        ),
+        "syscall/mod.rs: reserved registers R9/R12-R15 must be checked \
+         for zero before the claim runs"
+    );
+    assert!(
+        flat.contains("returncrate::syscall::abi::SYS_ERR_CLAIM_INVALID;"),
+        "syscall/mod.rs: nonzero reserved registers must fail closed \
+         with SYS_ERR_CLAIM_INVALID"
+    );
+    assert!(
+        flat.contains("space.device_claim("),
+        "syscall/mod.rs: the arm must call CapabilitySpace::device_claim"
+    );
+    assert!(
+        flat.contains("frame.rdx=generationasu64;"),
+        "syscall/mod.rs: success must write the claim generation into \
+         RDX (the row-70 output register)"
+    );
+    assert!(
+        flat.contains("Err(err)=>err.as_return_code()"),
+        "syscall/mod.rs: ClaimError must map through as_return_code so \
+         the typed band reaches RAX"
+    );
+
+    // The op itself lives in cap/space — pin the structural gate order:
+    // decode -> access -> SystemManager profile -> inventory -> §2.6
+    // lifecycle -> target resolution -> preflight -> install -> publish.
+    let space = read_anchor(KERNEL_CAP_SPACE);
+    let space_flat: String = space.chars().filter(|c| !c.is_whitespace()).collect();
+    for needle in [
+        "lettarget=decode_claim_target(packed_target)?;",
+        "ifself.root_profile(caller_root.object_handle())!=Some(RootCspaceProfile::SystemManager)",
+        "lettree=claim_inventory_tree();",
+        "Some(ClaimRecordState::Live)=>returnErr(ClaimError::Claimed)",
+        "Some(ClaimRecordState::Indeterminate)=>returnErr(ClaimError::Indeterminate)",
+        "Some(ClaimRecordState::Failed)=>returnErr(ClaimError::Failed)",
+        "letclaim_gen=ownership::allocate_claim_generation()",
+        "ownership::grant_ownership(",
+        "ownership::bind_cap(",
+    ] {
+        assert!(
+            space_flat.contains(needle),
+            "cap/space.rs: claim pipeline step missing: {needle}"
+        );
+    }
+}
