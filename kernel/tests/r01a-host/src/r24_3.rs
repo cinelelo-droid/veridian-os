@@ -567,8 +567,10 @@ mod tests {
         (target, 11)
     }
 
-    /// §2.6 Revoked path: anchor-revoke releases the caps; the release
-    /// hook then drops the ownership record and the next claim mints a
+    /// §2.6 Revoked path: anchor-revoke releases the caps; the 24.5c
+    /// lifecycle coupling then resolves the claim — cap-death
+    /// confirmed and no DMA surface to contain — so the record is
+    /// released (Revoked = its absence) and the next claim mints a
     /// FRESH generation.
     #[test]
     fn reclaim_after_release_installs_next_generation() {
@@ -581,7 +583,9 @@ mod tests {
             .expect("first claim");
 
         // ADR-0011 release path: revoking the anchor cascades the whole
-        // claim generation out of the target CNode.
+        // claim generation out of the target CNode; the post-sweep
+        // resolution releases the ownership record (§4.2 — dev0
+        // declares no DMA scope, so containment is vacuously confirmed).
         space
             .revoke_cap_in_slot(root, 5)
             .expect("anchor revoke succeeds");
@@ -593,9 +597,11 @@ mod tests {
         }
         assert!(space.test_slot_cap(root, 5).is_none(), "anchor swept");
 
-        // 24.5 wires the coupling; the release surface itself exists now.
-        assert!(ownership::release_ownership(&device0(), gen1));
-        assert_eq!(ownership::claim_state(&device0()), None);
+        assert_eq!(
+            ownership::claim_state(&device0()),
+            None,
+            "the lifecycle coupling released the record at anchor death"
+        );
 
         let gen2 = space
             .device_claim(&caller_cap, packed(1, 0), cptr, 0, 0, 5)

@@ -24,6 +24,8 @@ const KERNEL_DISPATCH: &str = "kernel/src/syscall/mod.rs";
 const KERNEL_CAPABILITY: &str = "kernel/src/cap/capability.rs";
 const KERNEL_CAP_SPACE: &str = "kernel/src/cap/space.rs";
 const KERNEL_SYSCALL_HELPERS: &str = "kernel/src/syscall/helpers.rs";
+const KERNEL_OWNERSHIP: &str = "kernel/src/platform/ownership.rs";
+const KERNEL_DMA_DOMAIN: &str = "kernel/src/dma_domain.rs";
 
 /// POSIX process/fd-model verbs that must never be kernel syscalls
 /// (environment-authoritative model; ARCH-DECISION-2 §4).
@@ -558,5 +560,101 @@ fn ownership_gates_are_wired() {
     assert!(
         cflat.contains("pubconstfninterrupt_singleton_line(&self)->Option<u16>"),
         "capability.rs: interrupt_singleton_line must exist for the §5 gate"
+    );
+}
+
+/// Phase 24.5c: the R0.8 §4 lifecycle coupling is wired — claim
+/// install publishes `Bound`, a delivered-cap's first successful use
+/// edges `Active`, the revoke/teardown sweeps drop every swept cap's
+/// generation-exact binding and report anchor death, the post-sweep
+/// resolution releases on confirmed containment or tombstones
+/// `Indeterminate` (GCP-6), the claim↔domain link feeds both the
+/// containment read and the late-confirmation recheck, and `Failed`
+/// stays terminal. Mutation criterion: removing any hook, the
+/// binding drop, the driver-death enumeration, or either transition
+/// fails this pin.
+#[test]
+fn lifecycle_coupling_is_wired() {
+    let ownership = read_anchor(KERNEL_OWNERSHIP);
+    let oflat: String = ownership.chars().filter(|c| !c.is_whitespace()).collect();
+    for needle in [
+        "pubenumClaimPhase",
+        "Bound",
+        "Active",
+        "pubfnmark_claim_active(",
+        "pubfnphase_of(",
+        "pubfnnote_bound_cap_use(",
+        "pubfnbindings_remaining(",
+        "pubfnclaim_binding_keys(",
+        "pubfnlive_claims_of(",
+        "pubfnmark_claim_indeterminate(",
+        "pubfncomplete_indeterminate_revoke(",
+        "pubfnmark_claim_failed(",
+    ] {
+        assert!(
+            oflat.contains(needle),
+            "platform/ownership.rs: lifecycle surface missing: {needle}"
+        );
+    }
+
+    let space = read_anchor(KERNEL_CAP_SPACE);
+    let flat: String = space.chars().filter(|c| !c.is_whitespace()).collect();
+    for needle in [
+        // Sweep hygiene + anchor-death detection.
+        "fnnote_swept_cap(",
+        "ownership::unbind_cap(slot_cap.cdt_node,slot_cap.cdt_gen)",
+        "AuthorityGrantClass::BrokerFacing",
+        // Post-sweep resolution + both transitions.
+        "fnresolve_swept_claims(",
+        "ownership::release_ownership(&device,claim_gen)",
+        "ownership::mark_claim_indeterminate(&device,claim_gen)",
+        "fnkill_claim_edges(",
+        // Containment evidence + the late-confirmation recheck.
+        "fnclaim_containment_confirmed(",
+        "domain.claim_binding==Some((*device,claim_gen))",
+        "fnrecheck_indeterminate_claim(",
+        "ownership::complete_indeterminate_revoke(device,claim_gen)",
+        // The claim↔domain coupling at create + first-use at map.
+        "domain.claim_binding=Some((device,claim_gen));",
+        "ownership::mark_claim_active(&device,claim_gen);",
+        // Driver-death coupling: the destroyed root's claims lose
+        // their surviving bound edges (the caller-root anchor).
+        "ownership::live_claims_of(packed_root)",
+        "ownership::claim_binding_keys(&device,claim_gen)",
+    ] {
+        assert!(
+            flat.contains(needle),
+            "cap/space.rs: lifecycle coupling missing: {needle}"
+        );
+    }
+    // Both sweep sites feed the same bookkeeping.
+    assert!(
+        flat.matches("Self::note_swept_cap(&").count() >= 3,
+        "cap/space.rs: every cap-removal site must note the swept cap"
+    );
+    // Both triggers resolve at the tail.
+    assert!(
+        flat.matches("resolve_swept_claims(&released,&anchor_dead)").count() >= 2,
+        "cap/space.rs: revoke and destroy must both resolve swept claims"
+    );
+
+    // The domain object carries the claim link.
+    let domain = read_anchor(KERNEL_DMA_DOMAIN);
+    let dflat: String = domain.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(
+        dflat.contains("pubclaim_binding:Option<(DeviceId,u32)>"),
+        "dma_domain.rs: DmaDomainObject must carry claim_binding"
+    );
+
+    // The dispatched first-use verbs consult the hook.
+    let dispatch = read_anchor(KERNEL_DISPATCH);
+    let dispflat: String = dispatch.chars().filter(|c| !c.is_whitespace()).collect();
+    assert!(
+        dispflat
+            .matches("crate::platform::ownership::note_bound_cap_use(")
+            .count()
+            >= 2,
+        "syscall/mod.rs: VSPACE_MAP_FRAME and INTERRUPT_BIND must both \
+         consult note_bound_cap_use on success"
     );
 }

@@ -2485,7 +2485,17 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             });
 
             match mapped {
-                Some(Ok(())) => 0,
+                Some(Ok(())) => {
+                    // R0.8 §4 / Phase 24.5c: a delivered (bound) IoMem
+                    // cap's successful map is first use — edge the claim's
+                    // Ring-3 typestate Bound → Active. A failed map above
+                    // never reaches this arm.
+                    crate::platform::ownership::note_bound_cap_use(
+                        frame_cap.cdt_node,
+                        frame_cap.cdt_gen,
+                    );
+                    0
+                }
                 Some(Err(err)) => {
                     crate::serial_println!("[SYSCALL] SYS_VSPACE_MAP_FRAME: {}", err);
                     u64::MAX
@@ -2662,6 +2672,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     irq,
                     notification_cap.object_ref,
                     badge
+                );
+                // R0.8 §4 / Phase 24.5c: a delivered (bound) Interrupt
+                // cap's successful bind is first use — edge the claim's
+                // Ring-3 typestate Bound → Active.
+                crate::platform::ownership::note_bound_cap_use(
+                    interrupt_cap.cdt_node,
+                    interrupt_cap.cdt_gen,
                 );
                 0
             } else {

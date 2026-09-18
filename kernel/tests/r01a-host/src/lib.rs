@@ -6517,6 +6517,11 @@ pub mod r24_3;
 /// receiver_root gate (F-23-01), §5 singleton helper, VIRTIO_BIND
 /// claim-equivalent ownership.
 pub mod r24_4;
+/// Phase 24.5c / R0.8 §4 + GCP-6: lifecycle coupling — Bound→Active
+/// first-use, anchor-death/driver-death claim resolution, containment
+/// evaluation, Indeterminate tombstone + late confirmation, Failed
+/// terminal, generation-exact binding hygiene.
+pub mod r24_5c;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
