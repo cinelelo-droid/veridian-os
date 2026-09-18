@@ -54,6 +54,10 @@ pub enum CapType {
     Vcpu = 15,
     GuestMemory = 16,
     DmaDomain = 17,
+    /// R0.8 (Phase 24.2): kernel-issued grant of a non-device class —
+    /// `object_ref` packs the `AUTHORITY_GRANT_*` class. Non-retypeable,
+    /// non-delegable; issued only by `SYS_DEVICE_CLAIM`.
+    Authority = 18,
 }
 
 /// Userland representation of a Capability.

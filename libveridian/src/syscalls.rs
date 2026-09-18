@@ -715,6 +715,501 @@ pub fn device_claim(
     }
 }
 
+// ── R0.8 driver-domain / VMM consuming surface (Phase 24.5e — F-22-9) ──
+//
+// The F-22-9 deferral (contract §9): every verb a driver domain or VMM
+// calls gets a typed wrapper here. Conventions match the rest of the
+// file — `syscall`/`syscall7` zero the unused extended/reserved inputs
+// (F-22-10), `Ok` on the contract's success return, `Err(raw)` carrying
+// the typed error band (`SYS_ERR_DMA_*`/`SYS_ERR_VM_*`/`u64::MAX`).
+
+// ── CSpace derivation (rows 7/21/22) ─────────────────────────────────
+//
+// Device-resource caps stay inside their OwningRoot's CSpace
+// (R0.8 §1.4): these verbs are the legal intra-domain delegation path.
+// `cnode_mint` is also the IRQ range-subdivision door — a multi-line
+// Interrupt cap must be mint-split into singletons before
+// `interrupt_bind` (R0.8 §5 singleton row).
+
+/// Copy `src_cptr` into `dest_slot` of the CNode addressed by
+/// `dest_cnode_cptr` (root-CNode CPtr 0 = own root). Source needs GRANT;
+/// the clone keeps rights + badge and lands as a CDT child.
+#[inline(always)]
+pub fn cnode_copy(src_cptr: u64, dest_cnode_cptr: u64, dest_slot: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_CNODE_COPY, src_cptr, dest_cnode_cptr, dest_slot, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Mint a derived cap at `dest_slot` of `dest_cnode_cptr`: rights are
+/// `src.rights ∩ new_rights`, plus `badge`. For `IoPort`/`Interrupt`
+/// caps a non-zero badge is **range subdivision** encoding
+/// `child_start | child_end << 16` — the mechanism R0.8 §5 requires to
+/// turn a multi-line Interrupt range into bindable singletons.
+#[inline(always)]
+pub fn cnode_mint(
+    src_cptr: u64,
+    dest_cnode_cptr: u64,
+    dest_slot: u64,
+    new_rights: u64,
+    badge: u64,
+) -> Result<(), u64> {
+    let ret = unsafe {
+        syscall(
+            SYS_CNODE_MINT,
+            src_cptr,
+            dest_cnode_cptr,
+            dest_slot,
+            new_rights,
+            badge,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Move `src_cptr` into `dest_slot` of `dest_cnode_cptr`; the source
+/// slot is cleared. Same ownership gate as copy/mint.
+#[inline(always)]
+pub fn cnode_move(src_cptr: u64, dest_cnode_cptr: u64, dest_slot: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_CNODE_MOVE, src_cptr, dest_cnode_cptr, dest_slot, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Root CNode radix bits (12 — the 4096-slot boot CSpace contract).
+#[inline(always)]
+pub fn cspace_root_radix() -> u64 {
+    unsafe { syscall(SYS_CSPACE_ROOT_RADIX, 0, 0, 0, 0, 0) }
+}
+
+// ── Frame mappings (rows 8–10) ────────────────────────────────────────
+//
+// Distinct from row 30 `VSPACE_MAP_FRAME`: row 8 maps a `Frame` into the
+// caller's own VSpace and can express read-only mappings (it gates READ
+// up front); row 30 takes a target VSpace and accepts `Frame`/`IoMem`
+// with WRITE (the driver-domain MMIO path).
+
+/// Map a `Frame` cap into the caller's VSpace at `vaddr` with `flags`
+/// (`FRAME_MAP_WRITE`/`FRAME_MAP_EXEC`/`FRAME_MAP_WC`; W^X enforced).
+#[inline(always)]
+pub fn frame_map(frame_cptr: u64, vaddr: u64, flags: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_FRAME_MAP, frame_cptr, vaddr, flags, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Unmap a `Frame` cap's mappings; returns the unmapped vaddr.
+#[inline(always)]
+pub fn frame_unmap(frame_cptr: u64) -> Result<u64, u64> {
+    let ret = unsafe { syscall(SYS_FRAME_UNMAP, frame_cptr, 0, 0, 0, 0) };
+    if ret == u64::MAX { Err(ret) } else { Ok(ret) }
+}
+
+/// Re-protect a `Frame` mapping to `new_flags` (same rights gating as
+/// `frame_map`; REVOKE needed for non-owner mappings).
+#[inline(always)]
+pub fn frame_protect(frame_cptr: u64, new_flags: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_FRAME_PROTECT, frame_cptr, new_flags, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+// ── VSpace (rows 29–30) ───────────────────────────────────────────────
+
+/// Create a new VSpace registered to the caller's root; returns the new
+/// PML4 physical address used as `vspace_phys`/`vspace_root` elsewhere.
+#[inline(always)]
+pub fn vspace_create() -> Result<u64, u64> {
+    let ret = unsafe { syscall(SYS_VSPACE_CREATE, 0, 0, 0, 0, 0) };
+    if ret == u64::MAX { Err(ret) } else { Ok(ret) }
+}
+
+/// Full form of `vspace_map_frame`: map `frame_cptr` (Frame or IoMem,
+/// WRITE required) into the VSpace whose PML4 root is `vspace_phys`
+/// (`0` = caller's own VSpace; a foreign vspace must be owned or
+/// TCB-authorized). This is the driver-domain MMIO door — claimed IoMem
+/// caps map through here.
+#[inline(always)]
+pub fn vspace_map_frame_into(
+    frame_cptr: u64,
+    vspace_phys: u64,
+    vaddr: u64,
+    map_flags: u64,
+) -> Result<(), u64> {
+    // Kernel ABI: RDI=frame_cptr, RSI=vspace_phys (0=self), RDX=vaddr, R10=flags
+    let ret = unsafe {
+        syscall(
+            SYS_VSPACE_MAP_FRAME,
+            frame_cptr,
+            vspace_phys,
+            vaddr,
+            map_flags,
+            0,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+// ── TCB lifecycle (rows 12–16, 20) ────────────────────────────────────
+//
+// The recovery-loop surface beside the fault model below: a supervisor
+// domain binds, suspends/resumes, and deletes managed threads.
+
+/// Bind a `Tcb` cap to the calling thread.
+#[inline(always)]
+pub fn tcb_bind_current(tcb_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_TCB_BIND_CURRENT, tcb_cptr, 0, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Bind a `Tcb` cap to an existing live thread id.
+#[inline(always)]
+pub fn tcb_bind_thread(tcb_cptr: u64, target_tid: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_TCB_BIND_THREAD, tcb_cptr, target_tid, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Set a bound `Tcb`'s scheduling priority (0..=255).
+#[inline(always)]
+pub fn tcb_set_priority(tcb_cptr: u64, priority: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_TCB_SET_PRIORITY, tcb_cptr, priority, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Suspend a bound `Tcb`; cancels in-flight blocking IPC first.
+#[inline(always)]
+pub fn tcb_suspend(tcb_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_TCB_SUSPEND, tcb_cptr, 0, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Resume a suspended bound `Tcb`.
+#[inline(always)]
+pub fn tcb_resume(tcb_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_TCB_RESUME, tcb_cptr, 0, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Delete the thread bound to a `Tcb` cap and unbind the TCB object.
+#[inline(always)]
+pub fn tcb_delete(tcb_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_TCB_DELETE, tcb_cptr, 0, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+// ── Fault model (rows 26–28) — the recovery loop ─────────────────────
+//
+// Install the per-TCB handler endpoint once; on a fault the kernel
+// delivers `label=vector`, `words[0..4]=[rip, fault_addr, error_code,
+// rflags]` there (`RecvOutput.sender_tid` = faulted tid) and parks the
+// thread in `Faulted`. The loop reads the snapshot and replies with one
+// of the `FAULT_REPLY_*` actions.
+
+/// Install `ep_cptr` (Endpoint+WRITE) as the fault-handler endpoint for
+/// the thread bound to `tcb_cptr`.
+#[inline(always)]
+pub fn tcb_set_fault_handler(tcb_cptr: u64, ep_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_TCB_SET_FAULT_HANDLER, tcb_cptr, ep_cptr, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Copy the pending `FaultSnapshotAbi` of the thread bound to
+/// `tcb_cptr` into `out`. Fails when no fault is pending. All
+/// non-pointer argument registers must be zero at dispatch — the
+/// `syscall` path passes only RDI/RSI and zeroes the rest.
+#[inline(always)]
+pub fn tcb_fault_get_snapshot(tcb_cptr: u64, out: &mut FaultSnapshotAbi) -> Result<(), u64> {
+    let ret = unsafe {
+        syscall(
+            SYS_TCB_FAULT_GET_SNAPSHOT,
+            tcb_cptr,
+            out as *mut FaultSnapshotAbi as u64,
+            0,
+            0,
+            0,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// `SYS_TCB_FAULT_REPLY` — raw action form (contract §6). `action` is
+/// `FAULT_REPLY_*`; the remaining arguments map to RDX/R10/R8/R9/R12 in
+/// order and must be zero when the action does not consume them (the
+/// kernel fail-closes on non-zero reserved arguments).
+#[inline(always)]
+pub fn tcb_fault_reply(
+    tcb_cptr: u64,
+    action: u64,
+    rdx_arg: u64,
+    r10_arg: u64,
+    r8_arg: u64,
+    r9_arg: u64,
+    r12_arg: u64,
+) -> Result<(), u64> {
+    let ret = unsafe {
+        syscall7(
+            SYS_TCB_FAULT_REPLY,
+            tcb_cptr,
+            action,
+            rdx_arg,
+            r10_arg,
+            r8_arg,
+            r9_arg,
+            r12_arg,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// `FAULT_REPLY_RESTART` — faulted → `Inactive`; the thread needs an
+/// explicit reconfigure/start before it runs again.
+#[inline(always)]
+pub fn tcb_fault_reply_restart(tcb_cptr: u64) -> Result<(), u64> {
+    tcb_fault_reply(tcb_cptr, FAULT_REPLY_RESTART, 0, 0, 0, 0, 0)
+}
+
+/// `FAULT_REPLY_RESUME` — faulted → `Ready`, retrying the faulted
+/// context unchanged.
+#[inline(always)]
+pub fn tcb_fault_reply_resume(tcb_cptr: u64) -> Result<(), u64> {
+    tcb_fault_reply(tcb_cptr, FAULT_REPLY_RESUME, 0, 0, 0, 0, 0)
+}
+
+/// `FAULT_REPLY_RESTART_AT` — rebuild the user context at `new_rip`
+/// (user-canonical, non-zero) and transition to `Ready`.
+#[inline(always)]
+pub fn tcb_fault_reply_restart_at(tcb_cptr: u64, new_rip: u64) -> Result<(), u64> {
+    tcb_fault_reply(tcb_cptr, FAULT_REPLY_RESTART_AT, new_rip, 0, 0, 0, 0)
+}
+
+/// `FAULT_REPLY_PATCH_CONTEXT` — patch selected snapshot fields per
+/// `mask` (`FAULT_PATCH_*`) and transition to `Ready`. An argument for
+/// an unselected field must be `0`.
+#[inline(always)]
+pub fn tcb_fault_reply_patch_context(
+    tcb_cptr: u64,
+    mask: u64,
+    rip: u64,
+    rsp: u64,
+    rflags: u64,
+    rax: u64,
+) -> Result<(), u64> {
+    tcb_fault_reply(
+        tcb_cptr,
+        FAULT_REPLY_PATCH_CONTEXT,
+        mask,
+        rip,
+        rsp,
+        rflags,
+        rax,
+    )
+}
+
+// ── IRQ + I/O port (rows 31–32, 36) ───────────────────────────────────
+//
+// The driver-domain IRQ protocol (contract §7): `interrupt_bind` a
+// singleton Interrupt cap to a Notification, drain deliveries with
+// `wait`, re-arm the line with `irq_ack` (mask-on-arrival → ack).
+
+/// Install `ioport_cptr`'s port range on the TCB bound to `tcb_cptr`
+/// (max 4 ranges, idempotent). Tcb+WRITE + isolation; IoPort+READ.
+#[inline(always)]
+pub fn ioport_enable(tcb_cptr: u64, ioport_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_IOPORT_ENABLE, tcb_cptr, ioport_cptr, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Bind the singleton IRQ named by `interrupt_cptr` to
+/// `notification_cptr`; deliveries signal the notification with
+/// `badge` as the bits word. Interrupt+READ; Notification+WRITE.
+/// The cap's range must be exactly one line — subdivide multi-line
+/// ranges with `cnode_mint` first (R0.8 §5).
+#[inline(always)]
+pub fn interrupt_bind(
+    interrupt_cptr: u64,
+    notification_cptr: u64,
+    badge: u64,
+) -> Result<(), u64> {
+    let ret = unsafe {
+        syscall(
+            SYS_INTERRUPT_BIND,
+            interrupt_cptr,
+            notification_cptr,
+            badge,
+            0,
+            0,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Acknowledge (unmask) the bound line of singleton `interrupt_cptr`
+/// after the handler drained the notification.
+#[inline(always)]
+pub fn irq_ack(interrupt_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_IRQ_ACK, interrupt_cptr, 0, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+// ── DMA domains (rows 60–66) ──────────────────────────────────────────
+//
+// Typed `SYS_ERR_DMA_*` band (`u64::MAX-6 ..= u64::MAX-8`) plus generic
+// `u64::MAX` for cap-plumbing failures; `Err` carries the raw code.
+
+/// Create a `DmaDomain` from an `Authority` cap with grant class
+/// `AUTHORITY_GRANT_DEVICE_DMA` or `AUTHORITY_GRANT_VM_HOSTING` (or a
+/// `Vm` cap, WRITE), installed at `dest_slot` of the CNode addressed by
+/// `dest_cnode_cptr` (`0` = own root). Returns the 1-based domain id.
+#[inline(always)]
+pub fn dma_domain_create(
+    authority_cptr: u64,
+    dest_cnode_cptr: u64,
+    dest_slot: u64,
+) -> Result<u64, u64> {
+    let ret = unsafe {
+        syscall(
+            SYS_DMA_DOMAIN_CREATE,
+            authority_cptr,
+            dest_cnode_cptr,
+            dest_slot,
+            0,
+            0,
+        )
+    };
+    // Error band check mirrors vm_create: a valid domain id is a small
+    // 1-based index; every reachable failure is `SYS_ERR_DMA_*` or
+    // `u64::MAX`, all `>= SYS_ERR_DMA_INVALID`.
+    if ret >= SYS_ERR_DMA_INVALID {
+        Err(ret)
+    } else {
+        Ok(ret)
+    }
+}
+
+/// Cooperative pre-revocation quiesce — the DMA teardown ordering rule
+/// (R0.8 §4.2: quiesce + containment precede `Revoked`).
+#[inline(always)]
+pub fn dma_domain_quiesce(domain_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_DMA_DOMAIN_QUIESCE, domain_cptr, 0, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Map `frame_cptr` into `domain_cptr` at `iova` for `len` bytes with
+/// `perms` (DMA read/write bits). **Argument order is the ratified
+/// non-obvious one (R0.6 §2.6, F-6): RSI=iova precedes RDX=frame_cptr —
+/// do not transpose** (pinned by `abi_gates`). iova+len page-aligned,
+/// nonzero, non-overlapping, `len <= frame size`.
+#[inline(always)]
+pub fn dma_map(
+    domain_cptr: u64,
+    iova: u64,
+    frame_cptr: u64,
+    len: u64,
+    perms: u64,
+) -> Result<(), u64> {
+    let ret = unsafe {
+        syscall(
+            SYS_DMA_MAP,
+            domain_cptr,
+            iova, // RSI — iova (ratified order; not the frame)
+            frame_cptr, // RDX — frame_cptr
+            len,
+            perms,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Remove the mapping at `iova` for `len` bytes from `domain_cptr`.
+#[inline(always)]
+pub fn dma_unmap(domain_cptr: u64, iova: u64, len: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_DMA_UNMAP, domain_cptr, iova, len, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Attach `device_cptr` (a `VirtioDevice`+READ device handle) to
+/// `domain_cptr`. The device argument travels in **R8** (contract §3.6
+/// item 10). Host/virtio+broker profile only — other builds return
+/// `SYS_ERR_DMA_UNSUPPORTED`.
+#[inline(always)]
+pub fn dma_attach_device(domain_cptr: u64, device_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_DMA_ATTACH_DEVICE, domain_cptr, 0, 0, 0, device_cptr) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Detach `device_cptr` from `domain_cptr` (device cptr in R8 as in
+/// `dma_attach_device`).
+#[inline(always)]
+pub fn dma_detach_device(domain_cptr: u64, device_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_DMA_DETACH_DEVICE, domain_cptr, 0, 0, 0, device_cptr) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Fetch the recorded DMA fault of `domain_cptr`, if any. On success
+/// returns `(reason, iova, device_attachment_id)` — the register
+/// outputs RSI/RDX/R10 (contract §3.6 item 8). `Err(u64::MAX)` means no
+/// fault is recorded; a typed `SYS_ERR_DMA_*` is a real failure.
+#[inline(always)]
+pub fn dma_domain_getfault(domain_cptr: u64) -> Result<(u64, u64, u64), u64> {
+    let mut ret: u64;
+    let mut reason: u64 = 0;
+    let mut iova: u64 = 0;
+    let mut device_attachment_id: u64 = 0;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_DMA_DOMAIN_GETFAULT => ret,
+            in("rdi") domain_cptr,
+            lateout("rsi") reason,
+            lateout("rdx") iova,
+            lateout("r10") device_attachment_id,
+            // F-22-10 (22.4d): zero the extended/reserved inputs the
+            // outputs don't claim so no caller state leaks across.
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack)
+        );
+    }
+    if ret == 0 {
+        Ok((reason, iova, device_attachment_id))
+    } else {
+        Err(ret)
+    }
+}
+
+// ── Scheduling policy (rows 35, 37) — SystemManager surface ──────────
+//
+// Not part of the driver-domain/VMM consuming set; wrapped for surface
+// completeness (F-22-9 closure).
+
+/// Inject a dynamic scheduling `PolicyRules` update through a
+/// `Policy`+WRITE cap (`policy_cptr`). `rules` is read through a user
+/// pointer (RSI).
+#[inline(always)]
+pub fn policy_inject(policy_cptr: u64, rules: &PolicyRules) -> Result<(), u64> {
+    let ret = unsafe {
+        syscall(
+            SYS_POLICY_INJECT,
+            policy_cptr,
+            rules as *const PolicyRules as u64,
+            0,
+            0,
+            0,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
+/// Migrate thread `target_tid` to `target_cpu` under a `Policy`+WRITE
+/// cap.
+#[inline(always)]
+pub fn tcb_migrate(policy_cptr: u64, target_tid: u64, target_cpu: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_TCB_MIGRATE, policy_cptr, target_tid, target_cpu, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
 /// Exit the current process.  This syscall does not return on success.
 #[inline(always)]
 pub fn process_exit() -> ! {
