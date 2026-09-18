@@ -22,9 +22,10 @@ mod tests {
 
     use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
+    use crate::platform::device_tree::AuthorityGrantClass;
+
     fn fresh_space() -> (Box<CapabilitySpace>, u64, u64) {
         CDT.lock().init(2048);
-        vm::reset_vm_authorities();
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
         let mut space = Box::new(EMPTY);
         let root = space.test_create_cnode(6).expect("root CNode");
@@ -50,12 +51,10 @@ mod tests {
         2 | (slot << 6)
     }
 
-    fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) -> u64 {
-        let authority_ref = vm::register_vm_authority().expect("authority registration");
+    fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) {
         space
-            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 2, auth_slot, authority_ref)
-            .expect("authority mint");
-        authority_ref
+            .test_install_authority_cap(crate::cnode_h(&*space, root), 2, auth_slot, AuthorityGrantClass::VmHosting)
+            .expect("authority install");
     }
 
     fn create_vm(
@@ -170,7 +169,7 @@ mod tests {
         let _g = TEST_LOCK.lock().unwrap();
         let (mut space, root, dest) = fresh_space();
 
-        let _auth_ref = install_authority(&mut space, root, 4);
+        install_authority(&mut space, root, 4);
         let auth_cptr = dest_cptr(4);
 
         // Consume one authority to create a Vm (cap at destination slot 5).
@@ -249,10 +248,14 @@ mod tests {
 
         // One source authority is enough: DmaDomain creation does not
         // consume the source (§2.3: not mint-once). Pre-fill the registry.
-        let auth_ref = vm::register_vm_authority().expect("authority");
         space
-            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 2, 4, auth_ref)
-            .expect("mint");
+            .test_install_authority_cap(
+                crate::cnode_h(&*space, root),
+                2,
+                4,
+                AuthorityGrantClass::VmHosting,
+            )
+            .expect("authority install");
         let auth_cptr = dest_cptr(4);
 
         // Fill all 16 DmaDomain slots (5..20). Slot 0 is the dest CNode

@@ -30,9 +30,10 @@ mod tests {
 
     use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
+    use crate::platform::device_tree::AuthorityGrantClass;
+
     fn fresh_space() -> (Box<CapabilitySpace>, u64, u64) {
         CDT.lock().init(2048);
-        vm::reset_vm_authorities();
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
         let mut space = Box::new(EMPTY);
         let root = space.test_create_cnode(6).expect("root CNode");
@@ -58,12 +59,10 @@ mod tests {
         2 | (slot << 6)
     }
 
-    fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) -> u64 {
-        let authority_ref = vm::register_vm_authority().expect("authority registration");
+    fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) {
         space
-            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 2, auth_slot, authority_ref)
-            .expect("authority mint");
-        authority_ref
+            .test_install_authority_cap(crate::cnode_h(&*space, root), 2, auth_slot, AuthorityGrantClass::VmHosting)
+            .expect("authority install");
     }
 
     /// Create a model-only Vm + one vCPU.  Returns `(vm_id, vcpu_id, vcpu_cptr)`.
@@ -267,10 +266,9 @@ mod tests {
         let (mut space, root_a, root_b) = fresh_space();
 
         // A owns the Vm; the only GuestMemory cap lands in B's space.
-        let authority_ref = vm::register_vm_authority().expect("authority registration");
         space
-            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root_a), 0, 4, authority_ref)
-            .expect("authority mint into A");
+            .test_install_authority_cap(crate::cnode_h(&*space, root_a), 0, 4, AuthorityGrantClass::VmHosting)
+            .expect("authority install");
         space
             .vm_create(
                 crate::cnode_h(&*space, root_a),

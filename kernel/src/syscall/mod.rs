@@ -4470,7 +4470,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         #[cfg(all(feature = "virtio", feature = "pci-program"))]
         crate::syscall::abi::SYS_VIRTIO_ROUNDTRIP_RESULT => virtio_roundtrip_result(frame),
         crate::syscall::abi::SYS_VM_CREATE => {
-            // RDI = authority CPtr (tagged VirtioDevice grant, WRITE),
+            // RDI = authority CPtr (Authority cap, WRITE, grant class
+            // VM_HOSTING — R0.8 §6 / R0_E1 row 50),
             // RSI = destination CNode CPtr, RDX = destination slot,
             // R10 = backend hint (0=auto, 1=VMX, 2=SVM).
             // RAX (out) = backend kind (1|2) or MAX. Fail-closed: a
@@ -4721,8 +4722,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
         }
         crate::syscall::abi::SYS_DMA_DOMAIN_CREATE => {
-            // R0.6 §2.3: RDI = authority CPtr (tagged VirtioDevice grant or
-            // Vm cap, WRITE), RSI = destination CNode CPtr, RDX = slot.
+            // R0_E1 row 60 / R0.8 §6: RDI = authority CPtr — an Authority
+            // cap (WRITE) with grant class DEVICE_DMA or VM_HOSTING, or a
+            // Vm cap (WRITE) per the ratified row —
+            // RSI = destination CNode CPtr, RDX = slot.
             // RAX (out) = 1-based DmaDomain object id / MAX.
             let caller_root = match current_cspace_root() {
                 Ok(r) => r.object_handle(),

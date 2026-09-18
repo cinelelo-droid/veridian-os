@@ -1,0 +1,115 @@
+# Phase 24.5b — authority consumption: re-point rows 50/60 + retire
+# the tagged-VirtioDevice overload (IMPLEMENTER-B lane).
+#
+# Scope honored: syscall/mod.rs arms 50/60 (comments) + 64/65
+# verified unchanged, vm.rs, capability.rs VirtioDevice doc, the
+# vm/dma authority arms inside cap/space.rs (lane table assigns
+# "cap/space.rs (vm/dma arms)" to this lane — the predicates live
+# there), vmm_smoke, libveridian doc, kernel VM/DMA self-test call
+# sites. Arms 30/32, shared/ddenv, init/, loader/, contract docs:
+# UNTOUCHED. No cargo fmt --all (R-24-5).
+#
+# Read first (in order):
+#   docs/ring0/R0_E1_RING3_ABI_CONTRACT.md rows 50/60/64/65 +
+#     CapType table (Authority=18, VirtioDevice=13, Vm=14)
+#   docs/ring0/R0_8_DRIVER_DOMAINS.md §6 (authority-cap model,
+#     issuance exclusivity, non-delegable, fixed R|W, mint-once at
+#     ISSUANCE — no consumption semantic specified)
+#   docs/ring0/decisions/ADR-0011-device-claim-and-authority.md
+#   PLAN-PHASE24.md DQ-24-4 (caller migration), GAP-23-4 (the
+#     register_vm_authority/bind path was never called in production)
+#
+# ── vm.rs ────────────────────────────────────────────────────────
+#   DELETED: VM_AUTHORITY_TAG + VM_AUTHORITY_INDEX_MASK consts, the
+#   VM_AUTHORITIES registry + its ten functions (register, object_ref
+#   packing, is_/index lookup, claim_for_mint, claim_for_create,
+#   release, mint_capability, bind_to_cnode_slot, reset).
+#   KEPT: VmmError::AuthorityConsumed — repurposed: §1.1's "at most
+#   one Vm per VMM component instance" is now enforced as at most one
+#   LIVE Vm per grant identity. VmObject.authority_ref stores the
+#   packed (cdt_node<<32 | cdt_gen) — generation-exact grant identity,
+#   safe across CDT node recycling. A destroyed Vm frees the budget;
+#   the grant itself is claim-scoped (anchor-revoke kills it), not
+#   consumed — §6 specifies mint-once only at issuance.
+#
+# ── cap/capability.rs ────────────────────────────────────────────
+#   VirtioDevice doc: pure device handle (Virtio ops + DMA
+#   attach/detach); the authority-overload paragraph removed.
+#
+# ── cap/space.rs (vm/dma arms only) ──────────────────────────────
+#   lookup_vm_authority: was the tagged-VirtioDevice lookup; now
+#   requires CapType::Authority + object_ref==VmHosting + WRITE +
+#   valid CDT node/gen. Tagged caps reject by construction (not type
+#   18). NoAuthority -> SYS_ERR_VM_DENIED at dispatch; missing WRITE
+#   -> CapSpace -> same code.
+#   vm_create: claim/release calls deleted; one-live-Vm check keyed
+#   on packed authority_ref; Vm cap derives as CDT child of the
+#   authority cap; rights = Vm FAMILY mask — Authority rights are
+#   fixed R|W (verb gate, non-delegable) so A-19-4 masking is
+#   degenerate; masking by R|W would strand SYS_VM_DERIVE_GMEM
+#   (row 59 needs GRANT).
+#   lookup_dma_creation_authority: CapType::Authority with grant
+#   class DeviceDma|VmHosting, OR CapType::Vm — each +WRITE + valid
+#   CDT (ratified row-60 Vm route preserved exactly).
+#   dma_domain_create: domain rights = family mask under Authority
+#   source; created_cap_rights(A-19-4) under Vm source. Domain cap is
+#   a CDT child of the source cap.
+#   dma_domain_attach_device / detach_device: is_vm_authority_ref
+#   checks removed — VirtioDevice is always a pure device handle;
+#   high-bit object_refs resolve as nonexistent devices.
+#   test_install_authority_cap: #[cfg(test)]-only issuance seam —
+#   installs Authority(R|W, grant class) via the normal insert path
+#   (CDT root attached) so derived Vm/DmaDomain caps hang under it.
+#   Production issuance stays claim-only (§6).
+#
+# ── syscall/mod.rs ───────────────────────────────────────────────
+#   Arms 50/60 comments re-pointed (tagged-VirtioDevice ->
+#   Authority). No code change — dispatch already delegates to
+#   space.vm_create/dma_domain_create. Arms 64/65 verified: device-
+#   handle doc already correct, no tagged checks.
+#
+# ── vmm_smoke ────────────────────────────────────────────────────
+#   VM_AUTHORITY_SLOT(3) -> VMM_AUTHORITY_SLOT(32): the DDENV/init
+#   delivery slot for the claim-issued VM_HOSTING Authority cap
+#   (R0.8 §6, cross-stream contract). No fallback — absent cap ->
+#   SYS_VM_CREATE fails honestly with SYS_ERR_VM_DENIED + diagnostic.
+#
+# ── libveridian ──────────────────────────────────────────────────
+#   vm_create doc: tagged VirtioDevice grant -> Authority cap (type
+#   18, grant class 1, claim-issued, WRITE).
+#
+# ── test migration (DQ-24-4) ─────────────────────────────────────
+#   ~20 files / ~73 call sites: register_vm_authority + bind_... ->
+#   test_install_authority_cap seam (r05_*, r06_*, r19_*, r20_f20_2,
+#   r21_2 reset removal). r19_rights_a1 reworked: rights-reduced
+#   authority children are unconstructible under §6 (non-delegable) —
+#   A-19-4 masking coverage moved to the contract-legal Vm-cap route
+#   + minted-Vm derivations; the reduced-authority test now pins the
+#   family-mask behavior. r06_iommu_b1: high-bit VirtioDevice ref is
+#   now a nonexistent device handle -> InvalidState.
+#
+# ── r24_5b.rs (6 behavioral tests) ───────────────────────────────
+#   End-to-end claim path: device_claim on the authored
+#   virtualization record -> Authority(VM_HOSTING) installed in the
+#   VMM root -> SYS_VM_CREATE; Vm cap CDT-child of the claim-
+#   installed authority; authority_ref = packed grant identity.
+#   Negative matrix: missing/WRITE-less/tagged-shaped/wrong-class/
+#   Vm-cap-as-row-50 all -> NoAuthority->SYS_ERR_VM_DENIED.
+#   One-live-Vm per grant identity (AuthorityConsumed) + distinct
+#   grant gets its own budget.
+#   Row 60 all three routes (claim-issued DEVICE_DMA, seam VM_HOSTING,
+#   Vm cap) + family-mask vs A-19-4 rights split.
+#   Row 64 attach: Authority cap as device arg -> InvalidArgument;
+#   high-bit VirtioDevice -> InvalidState (phantom handle).
+#
+# ── abi_gates pin ────────────────────────────────────────────────
+#   authority_consumption_repoint_gates_are_present: source-pins the
+#   row-50 predicate (Authority/VmHosting/WRITE/require_valid_cdt),
+#   the row-60 predicate (Vm|Authority/DeviceDma|VmHosting/WRITE),
+#   the test seam's existence, and declaration-exact absence of the
+#   retired tagged surface in vm.rs + space.rs.
+#
+# Verification: cargo check kernel default + r02b-i1-logical-topology,
+# shared, libveridian, vmm_smoke, init — all green. Host suite
+# (neutral cwd, RUST_MIN_STACK=8MiB): 1266 passed / 0 failed / 19
+# ignored. No contract pins found wanting — no STOP.

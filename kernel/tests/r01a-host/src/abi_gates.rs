@@ -23,6 +23,7 @@ const KERNEL_ABI: &str = "kernel/src/syscall/abi.rs";
 const KERNEL_DISPATCH: &str = "kernel/src/syscall/mod.rs";
 const KERNEL_CAPABILITY: &str = "kernel/src/cap/capability.rs";
 const KERNEL_CAP_SPACE: &str = "kernel/src/cap/space.rs";
+const KERNEL_VM: &str = "kernel/src/vm.rs";
 const KERNEL_SYSCALL_HELPERS: &str = "kernel/src/syscall/helpers.rs";
 
 /// POSIX process/fd-model verbs that must never be kernel syscalls
@@ -559,4 +560,87 @@ fn ownership_gates_are_wired() {
         cflat.contains("pubconstfninterrupt_singleton_line(&self)->Option<u16>"),
         "capability.rs: interrupt_singleton_line must exist for the §5 gate"
     );
+}
+
+/// Phase 24.5b: rows 50/60 consume the `Authority` cap — the retired
+/// tagged-`VirtioDevice` overload is gone from `vm.rs`, and the space
+/// predicates pin the exact contract shapes. Mutation criterion:
+/// reintroducing the tagged path, dropping a type/class check, or
+/// removing the Vm route on row 60 fails this pin.
+#[test]
+fn authority_consumption_repoint_gates_are_present() {
+    let space = read_anchor(KERNEL_CAP_SPACE);
+    let flat: String = space.chars().filter(|c| !c.is_whitespace()).collect();
+
+    // Row 50: `lookup_vm_authority` requires CapType::Authority +
+    // VmHosting class + WRITE + a valid CDT node.
+    let vm_start = flat
+        .find("fnlookup_vm_authority")
+        .expect("lookup_vm_authority missing");
+    let vm_fn = &flat[vm_start..flat.len().min(vm_start + 1600)];
+    for needle in [
+        "CapType::Authority",
+        "AuthorityGrantClass::VmHosting",
+        "CapRights::WRITE",
+        "require_valid_cdt",
+    ] {
+        assert!(
+            vm_fn.contains(needle),
+            "cap/space.rs row 50 predicate missing: {needle}"
+        );
+    }
+
+    // Row 60: `lookup_dma_creation_authority` accepts Vm or Authority
+    // with DeviceDma|VmHosting, each +WRITE + valid CDT.
+    let dma_start = flat
+        .find("fnlookup_dma_creation_authority")
+        .expect("lookup_dma_creation_authority missing");
+    let dma_fn = &flat[dma_start..flat.len().min(dma_start + 1600)];
+    for needle in [
+        "CapType::Vm",
+        "CapType::Authority",
+        "AuthorityGrantClass::DeviceDma",
+        "AuthorityGrantClass::VmHosting",
+        "CapRights::WRITE",
+    ] {
+        assert!(
+            dma_fn.contains(needle),
+            "cap/space.rs row 60 predicate missing: {needle}"
+        );
+    }
+
+    // The test-only issuance seam exists; the retired tagged bind and
+    // tag check must not return anywhere in the space layer.
+    assert!(
+        flat.contains("fntest_install_authority_cap"),
+        "cap/space.rs: test-only Authority issuance seam missing"
+    );
+    for retired in ["bind_vm_authority_to_cnode_slot", "is_vm_authority_ref"] {
+        assert!(
+            !flat.contains(retired),
+            "cap/space.rs: retired tagged surface must not return: {retired}"
+        );
+    }
+
+    // The tagged registry/overload is gone from vm.rs entirely.
+    let vm = read_anchor(KERNEL_VM);
+    let vflat: String = vm.chars().filter(|c| !c.is_whitespace()).collect();
+    // Declaration-exact needles: doc comments may still name the
+    // retired surface when explaining the re-point.
+    for retired in [
+        "constVM_AUTHORITY_TAG",
+        "fnregister_vm_authority",
+        "fnclaim_vm_authority_for_create",
+        "fnclaim_vm_authority_for_mint",
+        "fnrelease_vm_authority_claim",
+        "fnmint_vm_authority_capability",
+        "VM_AUTHORITIES:",
+        "fnis_vm_authority_ref",
+        "fnvm_authority_object_ref",
+    ] {
+        assert!(
+            !vflat.contains(retired),
+            "vm.rs: retired tagged authority surface must not return: {retired}"
+        );
+    }
 }

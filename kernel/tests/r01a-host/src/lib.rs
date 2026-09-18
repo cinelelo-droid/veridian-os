@@ -6537,6 +6537,14 @@ pub mod r24_3;
 /// claim-equivalent ownership.
 pub mod r24_4;
 
+/// Phase 24.5b: authority consumption re-point — VM_CREATE requires an
+/// Authority(VM_HOSTING)+WRITE cap (end-to-end through SYS_DEVICE_CLAIM
+/// issuance and the test-only install seam), DMA_DOMAIN_CREATE accepts
+/// Authority(DEVICE_DMA|VM_HOSTING) or Vm per row 60, rows 64/65 take a
+/// pure VirtioDevice handle, and the retired tagged-`VirtioDevice`
+/// overload is gone.
+pub mod r24_5b;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

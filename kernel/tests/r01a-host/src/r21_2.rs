@@ -146,7 +146,6 @@ mod tests {
         setup_usable_ram();
         CDT.lock().init(2048);
         PMM.lock().reset();
-        crate::vm::reset_vm_authorities();
         scheduler::reset_pending_exits();
         CapabilitySpace::test_force_draining(false);
         CapabilitySpace::test_clear_pending_reclaim();

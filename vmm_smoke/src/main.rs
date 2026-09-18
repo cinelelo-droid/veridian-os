@@ -31,18 +31,20 @@ use libveridian::{
     VCPU_RUN_EXIT_CPUID, VCPU_RUN_EXIT_HALT,
 };
 
-/// Minimal root CSpace layout (ADR-0005 + broker grant slot).
+/// Minimal root CSpace layout (ADR-0005 + DDENV authority delivery).
 ///
-/// The loader / broker is expected to install the virtualization-authority
-/// `VirtioDevice` grant at `VM_AUTHORITY_SLOT` before this component runs.
-/// In a real deployment that slot is populated by the broker; in the B1
-/// smoke build the absence of the grant is a host-gated failure and is
-/// reported as `SYS_ERR_VM_DENIED`.
+/// `VMM_AUTHORITY_SLOT` (cptr 32) is where the DDENV/init path installs
+/// this component's `VM_HOSTING` `Authority` cap (R0.8 §6, R0_E1 row
+/// 50): init claims the inventory's virtualization record via
+/// `SYS_DEVICE_CLAIM` on behalf of the spawned driver domain, and the
+/// delivered cap lands at the agreed slot. If the claim/DDENV path is
+/// not present at runtime, the slot is empty and `SYS_VM_CREATE` fails
+/// honestly with `SYS_ERR_VM_DENIED` — there is no fallback grant.
 // F-22-4 (22.4d): SELF_CNODE removed — CPtrs in this smoke client are
 // bare root-CNode slot indices (radix-0 self root).
 const UNTYPED_SLOT: u64 = 1;
 const BACKING_FRAME_SLOT: u64 = 2;
-const VM_AUTHORITY_SLOT: u64 = 3;
+const VMM_AUTHORITY_SLOT: u64 = 32;
 const VM_CAP_SLOT: u64 = 4;
 const GMEM_CAP_SLOT: u64 = 5;
 const VCPU_CAP_SLOT: u64 = 6;
@@ -131,9 +133,11 @@ pub extern "C" fn _start() -> ! {
     }
     print("[vmm_smoke] backing frame retyped\n");
 
-    // 2. Create a Vm from the broker-granted virtualization authority.
+    // 2. Create a Vm under the DDENV-delivered `VM_HOSTING` authority
+    //    cap at `VMM_AUTHORITY_SLOT` (cptr 32 — installed by init's
+    //    `SYS_DEVICE_CLAIM` on this domain's behalf; R0.8 §6 / row 50).
     //    `vm_create` returns the selected backend on success (VMX=1, SVM=2).
-    match vm_create(VM_AUTHORITY_SLOT, VM_CAP_SLOT, 0 /* auto */) {
+    match vm_create(VMM_AUTHORITY_SLOT, VM_CAP_SLOT, 0 /* auto */) {
         Ok(backend) => {
             print("[vmm_smoke] vm_create OK backend=");
             match backend {
@@ -225,7 +229,7 @@ pub extern "C" fn _start() -> ! {
         Err(e) => {
             print("[vmm_smoke] vm_create FAILED ");
             print(describe_err(e));
-            print(" (broker virtualization authority is host-gated in B1)\n");
+            print(" (no VM_HOSTING authority at cptr 32 — DDENV claim path absent)\n");
         }
     }
 

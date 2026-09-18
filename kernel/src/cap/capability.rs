@@ -207,13 +207,12 @@ pub enum CapType {
     SharedFrame = 12,
     /// VirtIO Device capability bound to Broker-authorized DmaDomain.
     ///
-    /// Phase 14 / R0.5 §1.4 (named decision A1-D1): this is also the
-    /// device-family grant type that carries virtualization authority —
-    /// a `VirtioDevice` cap whose `object_ref` carries
-    /// `crate::vm::VM_AUTHORITY_TAG` names a kernel-registered
-    /// virtualization-authority object, never a device index. All
-    /// `SYS_VIRTIO_*` paths bound-check `object_ref` against the device
-    /// table and reject tagged refs.
+    /// R0.8 §6 / R0_E1 §4 row 13 (Phase 24.5b): a pure **device handle** —
+    /// identity + generation, authorizing the `SYS_VIRTIO_*` device verbs
+    /// and serving as the `SYS_DMA_ATTACH_DEVICE`/`DETACH` device
+    /// argument. The retired `VM_AUTHORITY_TAG` overload (a tagged
+    /// `VirtioDevice` cap carrying virtualization authority) no longer
+    /// exists; virtualization authority is the `Authority` type below.
     VirtioDevice = 13,
     /// Virtual machine object (R0.5 §1.1). Created only by
     /// `SYS_VM_CREATE` under a virtualization-authority grant.

@@ -23,6 +23,8 @@ mod tests {
 
     use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
+    use crate::platform::device_tree::AuthorityGrantClass;
+
     fn setup_usable_ram() {
         unsafe {
             crate::BOOT_INFO = None;
@@ -130,7 +132,7 @@ mod tests {
             .bind_virtio_to_cnode_slot(stale, 0, 1, 0xA1, CapRights::ALL)
             .is_err());
         assert!(space
-            .bind_vm_authority_to_cnode_slot(stale, 0, 1, 0xB2)
+            .test_install_authority_cap(stale, 0, 1, AuthorityGrantClass::VmHosting)
             .is_err());
     }
 

@@ -806,7 +806,7 @@ enum ClaimSlot {
 /// A claim-issued `VirtioDevice` handle carries the packed claim target
 /// under this marker — bit 48 sits inside the input encoding's
 /// reserved-zero field, so the stored `object_ref` can never alias a
-/// virtio handoff-table index or a `VM_AUTHORITY_TAG` ref (bit 63).
+/// virtio handoff-table index.
 const CLAIM_HANDLE_TAG: u64 = 1 << 48;
 
 /// Largest install window a claim can produce: every MMIO window + every
@@ -2520,10 +2520,15 @@ impl CapabilitySpace {
         Ok(())
     }
 
-    /// The §1.4/A1-D1 authority predicate for `SYS_VM_CREATE`: a
-    /// `VirtioDevice`-family grant whose `object_ref` names a live,
-    /// unconsumed virtualization-authority object (tagged — never a
-    /// device-table index), carrying `WRITE`, with a valid CDT node.
+    /// The §1.4/A1-D1 authority predicate for `SYS_VM_CREATE`, re-pointed
+    /// to the R0.8 §6 `Authority` cap (R0_E1 row 50): a type-18 cap whose
+    /// `object_ref` grant class is `VM_HOSTING`, carrying `WRITE`, with a
+    /// valid CDT node. Issuance is claim-only (§6 issuance exclusivity);
+    /// generation-exactness is the CDT — the claim's anchor-revoke
+    /// cascade kills stale authority caps (§2.5/§4.2), so no separate
+    /// live-registry check exists. The retired tagged-`VirtioDevice`
+    /// overload (`VM_AUTHORITY_TAG`) is rejected here by construction —
+    /// it is not `CapType::Authority`.
     fn lookup_vm_authority(
         &self,
         root_cnode_id: u64,
@@ -2532,7 +2537,8 @@ impl CapabilitySpace {
         let cap = self
             .lookup_slot_cap(root_cnode_id, authority_cptr)
             .ok_or(VmmError::NoAuthority)?;
-        if cap.cap_type != CapType::VirtioDevice || !crate::vm::is_vm_authority_ref(cap.object_ref)
+        if cap.cap_type != CapType::Authority
+            || cap.object_ref != AuthorityGrantClass::VmHosting.as_u8() as u64
         {
             return Err(VmmError::NoAuthority);
         }
@@ -2542,23 +2548,24 @@ impl CapabilitySpace {
             ));
         }
         Self::require_valid_cdt(&cap)?;
-        if !vm::vm_authority_is_live(cap.object_ref) {
-            return Err(VmmError::NoAuthority);
-        }
         Ok(cap)
     }
 
-    /// Kernel-provisioned handoff of a virtualization-authority grant into
-    /// `(dest_cnode, dest_slot)` — the `bind_virtio_to_cnode_slot`
-    /// analogue (A1-D1). Mint-once; the cap gets a CDT root via
-    /// `insert_cap_slot` so derived `Vm` caps hang under it (§1.4/§9.8).
-    #[allow(dead_code)] // the B1 consumer-provisioning path calls this
-    pub fn bind_vm_authority_to_cnode_slot(
+    /// TEST-ONLY issuance: install an `Authority` cap of `grant_class`
+    /// into `(dest_cnode, dest_slot)` — the host-test seam for R0.8 §6
+    /// authority delivery. Production authority caps are born ONLY inside
+    /// `SYS_DEVICE_CLAIM` (§6 issuance exclusivity); this helper lets the
+    /// r01a-host suite stage the same cap shape (`type 18`, fixed `R|W`,
+    /// grant-class `object_ref`, CDT root via `insert_cap_slot` so
+    /// derived `Vm` caps hang under it — §1.4/§9.8) without standing up
+    /// the claim/inventory machinery. Never compiled outside tests.
+    #[cfg(test)]
+    pub fn test_install_authority_cap(
         &mut self,
         root_cnode: ObjectHandle,
         dest_cnode_cptr: u64,
         dest_slot: usize,
-        authority_ref: u64,
+        grant_class: AuthorityGrantClass,
     ) -> Result<(), VmmError> {
         if !self.slot_matches_handle(CapType::CNode, root_cnode) {
             return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
@@ -2569,18 +2576,28 @@ impl CapabilitySpace {
             .map_err(VmmError::CapSpace)?;
         self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)
             .map_err(VmmError::CapSpace)?;
-        let cap = vm::mint_vm_authority_capability(authority_ref)?;
+        let cap = Capability::new(
+            CapType::Authority,
+            CapRights::RW,
+            grant_class.as_u8() as u64,
+        );
         self.insert_cap_slot(dest_cnode_cap.object_ref, dest_slot, cap)
             .map_err(VmmError::CapSpace)
     }
 
-    /// `SYS_VM_CREATE` — §2.1 `Vm::create` behind the §1.4 authority gate.
+    /// `SYS_VM_CREATE` — §2.1 `Vm::create` behind the §1.4 authority gate
+    /// (R0.8 §6 `Authority(VM_HOSTING)` cap — R0_E1 row 50).
     ///
     /// `backend`/`vm_state`/`gmem_state` come from `vm::probe_backend` +
     /// `vm::provision_*` (caller probed first — a probe failure creates
     /// nothing). Atomic under `CAP_SPACE`: every fallible check runs
-    /// before any registry/CDT/slot mutation; the authority claim rolls
-    /// back on failure. Returns the bound backend kind (`RAX` out).
+    /// before any registry/CDT/slot mutation; a mid-create failure rolls
+    /// the registry slots back. §6's mint-once is the claim's single-shot
+    /// issuance — the cap authorizes the verb while held, the
+    /// anchor-revoke cascade is the kill path, and §1.1's
+    /// one-`Vm`-per-instance is enforced as at most one live `Vm` per
+    /// grant identity (`AuthorityConsumed`). Returns the bound backend
+    /// kind (`RAX` out).
     pub(crate) fn vm_create(
         &mut self,
         root_cnode: ObjectHandle,
@@ -2596,14 +2613,24 @@ impl CapabilitySpace {
         }
         let root_cnode_id = root_cnode.id;
         let authority_cap = self.lookup_vm_authority(root_cnode_id, authority_cptr)?;
+        // §1.1 one-`Vm`-per-instance: the packed `(cdt_node, cdt_gen)`
+        // is the grant's generation-exact identity — a second live `Vm`
+        // under the same grant is refused. A destroyed `Vm` frees the
+        // budget (the grant itself stays claim-scoped, not consumed).
+        let authority_ref =
+            ((authority_cap.cdt_node as u64) << 32) | authority_cap.cdt_gen as u64;
+        if self.vms.iter().any(|slot| {
+            slot.object
+                .as_ref()
+                .is_some_and(|vm| vm.authority_ref == authority_ref)
+        }) {
+            return Err(VmmError::AuthorityConsumed);
+        }
         let dest_cnode_cap = self
             .resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)
             .map_err(VmmError::CapSpace)?;
         self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)
             .map_err(VmmError::CapSpace)?;
-
-        // Consume the grant (§1.1: at most one Vm per component instance).
-        vm::claim_vm_authority_for_create(authority_cap.object_ref)?;
 
         let mut gmem_id = 0u64;
         let mut vm_id = 0u64;
@@ -2621,7 +2648,7 @@ impl CapabilitySpace {
                 vcpu_table: [None; vm::MAX_VCPUS_PER_VM],
                 gmem_id,
                 run_cpu_mask: AtomicU64::new(0),
-                authority_ref: authority_cap.object_ref,
+                authority_ref,
                 irq_injection: vm::IrqInjectionState::default(),
                 msr_intercepts: heapless::Vec::new(),
                 io_intercepts: heapless::Vec::new(),
@@ -2631,16 +2658,20 @@ impl CapabilitySpace {
             if let Some(gmem) = Self::get_object_mut(&mut self.gmems, gmem_id) {
                 gmem.vm_id = vm_id;
             }
-            // §1.4: the Vm cap is a CDT child of the authority grant —
-            // revoking the grant cascade-kills every Vm it produced.
+            // §1.4: the Vm cap is a CDT child of the authority cap's
+            // node — revoking the claim's anchor cascade-kills every Vm
+            // it produced (§2.5 generation-exactness as CDT validity).
             let (cdt_node, cdt_gen) =
                 Self::derive_cdt_node(authority_cap.cdt_node, authority_cap.cdt_gen)
                     .map_err(VmmError::CapSpace)?;
-            // A-19-4 (§3.8): the first Vm cap never exceeds the authority
-            // grant's rights.
+            // The `Authority` cap's rights are fixed `R|W` — the verb
+            // gate, never a delegation ceiling (non-delegable, §6), so
+            // A-19-4 masking is degenerate: the Vm cap carries the family
+            // mask (R0_E1 row 14 `R|W|G|V`). Masking by the fixed `R|W`
+            // would strand `SYS_VM_DERIVE_GMEM` (row 59 needs `GRANT`).
             let mut vm_cap = Capability::for_object(
                 CapType::Vm,
-                created_cap_rights(CapType::Vm, authority_cap.rights),
+                CapType::Vm.family_mask(),
                 vm_handle,
             );
             vm_cap.cdt_node = cdt_node;
@@ -2652,24 +2683,24 @@ impl CapabilitySpace {
 
         if created.is_err() {
             // Fail-closed atomicity: no half-created object — registry
-            // entries roll back (their Drop frees provisioned pages) and
-            // the authority claim releases for retry.
+            // entries roll back (their Drop frees provisioned pages).
             if gmem_id != 0 {
                 self.gmems[(gmem_id - 1) as usize].object = None;
             }
             if vm_id != 0 {
                 self.vms[(vm_id - 1) as usize].object = None;
             }
-            vm::release_vm_authority_claim(authority_cap.object_ref);
         }
         created
     }
 
-    /// R0.6 §2.3 creation-authority predicate: the source cap must be a
-    /// `CapType::VirtioDevice` or `CapType::Vm` with `WRITE` and a valid
-    /// CDT node. A tagged `VirtioDevice` (VM authority grant) is accepted
-    /// because the device-family grant is the same source type used by
-    /// `SYS_VM_CREATE` (A16-D-3).
+    /// R0.6 §2.3 creation-authority predicate, re-pointed to R0.8 §6
+    /// (R0_E1 row 60): the source cap is either an `Authority` cap
+    /// (type 18) whose `object_ref` grant class is `DEVICE_DMA` or
+    /// `VM_HOSTING`, or a `Vm` cap — each carrying `WRITE` with a valid
+    /// CDT node. A `VirtioDevice` cap is a pure device handle and is
+    /// never creation authority (the retired `VM_AUTHORITY_TAG` overload
+    /// no longer exists).
     fn lookup_dma_creation_authority(
         &self,
         root_cnode_id: u64,
@@ -2678,29 +2709,32 @@ impl CapabilitySpace {
         let cap = self
             .lookup_slot_cap(root_cnode_id, authority_cptr)
             .ok_or(DmaDomainError::NoAuthority)?;
-        let valid_type = cap.cap_type == CapType::VirtioDevice || cap.cap_type == CapType::Vm;
+        let grant_class =
+            u8::try_from(cap.object_ref).ok().and_then(AuthorityGrantClass::from_u8);
+        let valid_type = cap.cap_type == CapType::Vm
+            || (cap.cap_type == CapType::Authority
+                && matches!(
+                    grant_class,
+                    Some(AuthorityGrantClass::DeviceDma | AuthorityGrantClass::VmHosting)
+                ));
         if !valid_type || !cap.has_right(CapRights::WRITE) {
             return Err(DmaDomainError::NoAuthority);
         }
         if cap.cdt_node == CDT_NODE_NONE || !CDT.lock().is_valid_at(cap.cdt_node, cap.cdt_gen) {
             return Err(DmaDomainError::CdtInvalid);
         }
-        // For a VirtioDevice source, reject raw device handles and accept
-        // only a tagged virtualization-authority grant, exactly as for
-        // `Vm::create` (A1-D1). A `Vm` cap is accepted directly.
-        if cap.cap_type == CapType::VirtioDevice && !crate::vm::is_vm_authority_ref(cap.object_ref)
-        {
-            return Err(DmaDomainError::NoAuthority);
-        }
         Ok(cap)
     }
 
-    /// `SYS_DMA_DOMAIN_CREATE` — R0.6 §2.3: create a `DmaDomain` cap as a
-    /// CDT child of a `VirtioDevice`-family grant or a `Vm` cap carrying
-    /// `WRITE`. The new cap's rights are the authority's masked against
-    /// the `R|W|G|V` family (A-19-4); `EXECUTE` is rejected by the insert
-    /// funnel. Creation is bounded by the `DmaDomain` registry capacity
-    /// (fail-closed `CapacityFull`).
+    /// `SYS_DMA_DOMAIN_CREATE` — R0.6 §2.3 + R0.8 §6 (R0_E1 row 60):
+    /// create a `DmaDomain` cap as a CDT child of an `Authority` cap
+    /// (`DEVICE_DMA` or `VM_HOSTING` grant class) or a `Vm` cap, each
+    /// carrying `WRITE`. Under an `Authority` source the new cap carries
+    /// the family mask (its fixed `R|W` is a verb gate, not a delegation
+    /// ceiling — same reasoning as `vm_create`); under a `Vm` source the
+    /// rights stay masked against the authority's (A-19-4). `EXECUTE` is
+    /// rejected by the insert funnel. Creation is bounded by the
+    /// `DmaDomain` registry capacity (fail-closed `CapacityFull`).
     pub(crate) fn dma_domain_create(
         &mut self,
         root_cnode: ObjectHandle,
@@ -2733,10 +2767,18 @@ impl CapabilitySpace {
             };
         // A-19-4 (§3.8, F-5): the first DmaDomain cap never exceeds the
         // creation authority's rights — a WRITE-only grant produces a
-        // non-delegable domain.
+        // non-delegable domain. An `Authority` cap's rights are fixed
+        // `R|W` at issuance (the verb gate, §6) and can never be
+        // rights-reduced, so the mask is degenerate there and the domain
+        // cap takes the family mask directly.
+        let domain_rights = if authority_cap.cap_type == CapType::Authority {
+            CapType::DmaDomain.family_mask()
+        } else {
+            created_cap_rights(CapType::DmaDomain, authority_cap.rights)
+        };
         let mut domain_cap = Capability::for_object(
             CapType::DmaDomain,
-            created_cap_rights(CapType::DmaDomain, authority_cap.rights),
+            domain_rights,
             domain_handle,
         );
         domain_cap.cdt_node = cdt_node;
@@ -3461,11 +3503,12 @@ impl CapabilitySpace {
 
     /// R0.6 §6: `SYS_DMA_ATTACH_DEVICE(domain_cptr, device_cptr)`.
     ///
-    /// Requires `WRITE` on the `DmaDomain` cap and a non-tagged
-    /// `VirtioDevice` cap as the §6.4 authority presentation.  The kernel
-    /// gathers the `IommuAssignmentInput` internally (A-17-a), consults the
-    /// `DeviceBroker` policy (A-17-b), and then enforces the §5.1 IR
-    /// precondition.  In Phase 18 the IR gate is always a typed
+    /// Requires `WRITE` on the `DmaDomain` cap and a `VirtioDevice` pure
+    /// device handle (R0_E1 row 64 — the retired `VM_AUTHORITY_TAG`
+    /// overload no longer exists) as the §6.4 authority presentation.
+    /// The kernel gathers the `IommuAssignmentInput` internally (A-17-a),
+    /// consults the `DeviceBroker` policy (A-17-b), and then enforces the
+    /// §5.1 IR precondition.  In Phase 18 the IR gate is always a typed
     /// `UnsupportedBackend` refusal — no real device is ever attached.
     pub(crate) fn dma_domain_attach_device(
         &mut self,
@@ -3501,11 +3544,6 @@ impl CapabilitySpace {
             }
             if !device_cap.has_right(CapRights::READ) {
                 return Err(DmaDomainError::NoAuthority);
-            }
-            if crate::vm::is_vm_authority_ref(device_cap.object_ref) {
-                return Err(DmaDomainError::InvalidArgument(
-                    "VirtioDevice cap is a VM authority ref",
-                ));
             }
 
             let (pci_bdf, device_id) = {
@@ -3681,11 +3719,6 @@ impl CapabilitySpace {
             }
             if !device_cap.has_right(CapRights::READ) {
                 return Err(DmaDomainError::NoAuthority);
-            }
-            if crate::vm::is_vm_authority_ref(device_cap.object_ref) {
-                return Err(DmaDomainError::InvalidArgument(
-                    "VirtioDevice cap is a VM authority ref",
-                ));
             }
 
             let device_id = {

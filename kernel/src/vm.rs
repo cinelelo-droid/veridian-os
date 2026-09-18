@@ -16,24 +16,18 @@
 //! R0.5 §1.4 requires "a device capability with `vmm` right" / "a
 //! `DmaDomain`/`Device`-family grant naming the virtualization feature"
 //! (ADR-0005 least-privilege; policy note `shared/src/r05_vm_policy.rs`).
-//! On this surface the only Device-family capability a component CSpace can
-//! hold is `CapType::VirtioDevice` — the broker-S6 device grant cap
-//! (`virtio/handoff.rs` `mint_device_capability` precedent). The
-//! `DmaDomain`/`Device` typestate objects are broker-internal and never
-//! appear as capabilities, and no manifest class names virtualization.
 //!
-//! The binding chosen: the authority token **is** a `VirtioDevice` cap whose
-//! `object_ref` carries [`VM_AUTHORITY_TAG`] — it names an entry of the
-//! kernel-registered [`VM_AUTHORITIES`] table (a virtualization-authority
-//! object), never a VirtIO device index. Every `SYS_VIRTIO_*` op
-//! bound-checks `object_ref < MAX_VIRTIO_DEVICES`, so a tagged ref is
-//! rejected there by construction. The cap is minted mint-once by
-//! [`mint_vm_authority_capability`] — kernel-side, explicit, revocable via
-//! its CDT subtree, never retypeable from Untyped. `SYS_VM_CREATE` requires
-//! all of: `CapType::VirtioDevice`, `WRITE` right, tagged ref, live and
-//! not-yet-consumed authority entry, valid CDT node. The grant is
-//! *consumed* by a successful create (§1.1: at most one `Vm` per VMM
-//! component instance); a failed create releases the claim for retry.
+//! R0.8 §6 / R0_E1 rows 50/60 (Phase 24.5b) ratified the dedicated
+//! **authority cap**: the predicate is now a `CapType::Authority` cap
+//! (type 18) carrying `WRITE` whose `object_ref` grant class is
+//! `VM_HOSTING` (1), with a valid CDT node. The kernel issues it only
+//! through `SYS_DEVICE_CLAIM` on the inventory's virtualization record —
+//! mint-once per claim generation, generation-exact, non-delegable,
+//! fixed `R|W` rights. `VirtioDevice` is a pure device handle again;
+//! the retired `VM_AUTHORITY_TAG` overload (a tagged `VirtioDevice` cap
+//! naming an entry of a kernel `VM_AUTHORITIES` table, consumed on
+//! create) no longer exists — the claim's anchor-revoke cascade is the
+//! kill path, so the cap itself needs no live/consumed registry.
 //!
 //! ## §9 fields landed here (used by A3/A4)
 //!
@@ -47,7 +41,6 @@ use core::sync::atomic::{AtomicU64, Ordering};
 
 use spin::Mutex;
 
-use crate::cap::capability::{CapRights, CapType, Capability};
 use crate::mm::address::PhysAddr;
 
 /// Registry capacities (ADR-0001 index identity: `object_ref` is the 1-based
@@ -57,39 +50,12 @@ pub const MAX_VCPUS: usize = 64;
 pub const MAX_GMEMS: usize = 16;
 /// §1.1 `vcpu_table` capacity: insertion order is creation order.
 pub const MAX_VCPUS_PER_VM: usize = 16;
-/// Kernel-registered virtualization-authority objects (A1-D1).
-pub const MAX_VM_AUTHORITIES: usize = 8;
 /// §2.1: max MSR intercept records per `Vm` / `Vcpu` (A2).
 pub const MAX_MSR_INTERCEPTS: usize = 16;
 /// §2.1: max I/O intercept records per `Vm` / `Vcpu` (A2).
 pub const MAX_IO_INTERCEPTS: usize = 16;
 /// §2.3: max tracked 4 KiB mappings per `GuestMemory` (A2 host-test model).
 pub const MAX_GMEM_MAPPINGS: usize = 16;
-
-/// High bit of `object_ref` marking a virtualization-authority grant.
-/// Device-table indices are far below this, so tagged refs can never
-/// resolve as `SYS_VIRTIO_*` handles.
-pub const VM_AUTHORITY_TAG: u64 = 1 << 63;
-
-/// Encode an authority-table index as a cap `object_ref` (1-based inside
-/// the tag so that `0` never collides with a valid ref).
-pub const fn vm_authority_object_ref(index: usize) -> u64 {
-    VM_AUTHORITY_TAG | (index as u64 + 1)
-}
-
-/// Whether an `object_ref` names a virtualization-authority object.
-pub const fn is_vm_authority_ref(object_ref: u64) -> bool {
-    object_ref & VM_AUTHORITY_TAG != 0
-}
-
-/// Decode the authority-table index from a tagged `object_ref`.
-pub fn vm_authority_index(object_ref: u64) -> Option<usize> {
-    if !is_vm_authority_ref(object_ref) {
-        return None;
-    }
-    let idx = (object_ref & !VM_AUTHORITY_TAG) as usize;
-    idx.checked_sub(1)
-}
 
 /// The hardware backend a `Vm` is bound to — selected at creation from
 /// CPUID, never switched (§1.1). `Vmx`/`Svm` are also the `SYS_VM_CREATE`
@@ -126,13 +92,14 @@ pub const VM_BACKEND_HINT_AUTO: u64 = 0;
 #[allow(dead_code)] // some variants are only produced by later steps
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VmmError {
-    /// The presented cap is not a live tagged virtualization authority.
+    /// The presented cap is not a `VM_HOSTING` `Authority` cap with
+    /// `WRITE` and a valid CDT node (R0.8 §6 / R0_E1 row 50).
     NoAuthority,
-    /// The authority grant was already consumed by a `Vm` create (§1.1:
-    /// at most one `Vm` per component instance).
+    /// The `VM_HOSTING` grant already produced a live `Vm` — §1.1's
+    /// "at most one `Vm` per VMM component instance": the grant's
+    /// single-`Vm` budget is consumed while that `Vm` exists (the
+    /// claim's exclusive generation keeps at most one grant live).
     AuthorityConsumed,
-    /// The authority grant was already handed off (mint-once).
-    AuthorityHandedOff,
     /// No `hypervisor-*` backend feature is compiled into this kernel.
     BackendNotCompiled(&'static str),
     /// The CPU does not expose the selected backend (CPUID/MSR probe).
@@ -195,7 +162,6 @@ impl VmmError {
             }
             Self::NoAuthority
             | Self::AuthorityConsumed
-            | Self::AuthorityHandedOff
             | Self::CdtInvalid
             | Self::CapSpace(_)
             | Self::RegistryFull(_)
@@ -220,9 +186,8 @@ impl VmmError {
     /// of a backend payload.
     pub const fn as_str(self) -> &'static str {
         match self {
-            Self::NoAuthority => "not a virtualization-authority grant",
-            Self::AuthorityConsumed => "virtualization authority already consumed",
-            Self::AuthorityHandedOff => "virtualization authority already handed off",
+            Self::NoAuthority => "not a VM_HOSTING authority cap",
+            Self::AuthorityConsumed => "VM_HOSTING grant already produced a live Vm",
             Self::BackendNotCompiled(_) => "hypervisor backend not compiled",
             Self::UnsupportedCpu => "cpu does not expose the virtualization backend",
             Self::DisabledByFirmware => "virtualization disabled by firmware",
@@ -479,7 +444,11 @@ pub struct VmObject {
     /// A-13-2: accumulated run-CPU history — OR'd at each successful
     /// `run()` entry; the §9.5 guest-root flush set.
     pub run_cpu_mask: AtomicU64,
-    /// The consumed authority grant's `object_ref` (§1.1 `cap` row).
+    /// The producing `Authority` cap's packed CDT identity —
+    /// `cdt_node << 32 | cdt_gen`, the generation-exact claim-instance
+    /// identity of the `VM_HOSTING` grant this `Vm` was created under
+    /// (R0.8 §6; §1.1 `cap` row). `SYS_VM_CREATE` refuses a second live
+    /// `Vm` under the same grant identity (§1.1 one-per-instance).
     pub authority_ref: u64,
     /// §1.1 interrupt-injection state.
     pub irq_injection: IrqInjectionState,
@@ -1089,142 +1058,6 @@ impl VcpuObject {
             _ => Err("no vcpu backend compiled"),
         }
     }
-}
-
-// ─── Virtualization-authority registry (A1-D1) ─────────────────────────
-
-/// A kernel-registered virtualization-authority source. Registered only by
-/// kernel provisioning code (the system manager / loader path — B1 wires
-/// the consumer handoff); `handed_off` enforces the mint-once handoff and
-/// `vm_created` enforces §1.1's one-`Vm`-per-grant consumption.
-#[derive(Debug, Clone, Copy)]
-pub struct VmAuthority {
-    active: bool,
-    handed_off: bool,
-    vm_created: bool,
-}
-
-static VM_AUTHORITIES: Mutex<[Option<VmAuthority>; MAX_VM_AUTHORITIES]> =
-    Mutex::new([None; MAX_VM_AUTHORITIES]);
-
-/// Register a virtualization-authority object; returns its tagged
-/// `object_ref`. Kernel-internal — this is the provisioning surface the
-/// consumer path (B1) uses before minting the grant into a CNode.
-#[allow(dead_code)] // consumed by the B1 provisioning path + host tests
-#[cfg(test)]
-/// Host-test seam: reset the authority table so each test starts with a
-/// clean slate. Only available under `#[cfg(test)]`.
-pub fn reset_vm_authorities() {
-    let mut table = VM_AUTHORITIES.lock();
-    *table = [None; MAX_VM_AUTHORITIES];
-}
-
-pub fn register_vm_authority() -> Result<u64, VmmError> {
-    let mut table = VM_AUTHORITIES.lock();
-    for (idx, slot) in table.iter_mut().enumerate() {
-        if slot.is_none() {
-            *slot = Some(VmAuthority {
-                active: true,
-                handed_off: false,
-                vm_created: false,
-            });
-            return Ok(vm_authority_object_ref(idx));
-        }
-    }
-    Err(VmmError::RegistryFull("vm authority table"))
-}
-
-/// Whether `object_ref` names a live authority entry — `active` only:
-/// a consumed grant (`vm_created`) is still live so that
-/// `SYS_VM_CREATE` reports the typed `AuthorityConsumed` rather than
-/// conflating it with "no such authority".
-pub fn vm_authority_is_live(object_ref: u64) -> bool {
-    let Some(idx) = vm_authority_index(object_ref) else {
-        return false;
-    };
-    let table = VM_AUTHORITIES.lock();
-    matches!(table.get(idx).copied().flatten(), Some(a) if a.active)
-}
-
-/// Mint-once claim for the handoff path: marks the entry `handed_off`.
-/// Returns the tagged `object_ref` on success.
-#[allow(dead_code)] // used via mint_vm_authority_capability (B1 + tests)
-pub fn claim_vm_authority_for_mint(object_ref: u64) -> Result<u64, VmmError> {
-    let Some(idx) = vm_authority_index(object_ref) else {
-        return Err(VmmError::NoAuthority);
-    };
-    let mut table = VM_AUTHORITIES.lock();
-    let entry = table
-        .get_mut(idx)
-        .and_then(Option::as_mut)
-        .ok_or(VmmError::NoAuthority)?;
-    if !entry.active {
-        return Err(VmmError::NoAuthority);
-    }
-    if entry.handed_off {
-        return Err(VmmError::AuthorityHandedOff);
-    }
-    entry.handed_off = true;
-    Ok(object_ref)
-}
-
-/// Consume the grant for `Vm` creation (§1.1 one-per-instance). The
-/// caller must roll back with [`release_vm_authority_claim`] if the
-/// create fails afterward.
-pub fn claim_vm_authority_for_create(object_ref: u64) -> Result<(), VmmError> {
-    let Some(idx) = vm_authority_index(object_ref) else {
-        return Err(VmmError::NoAuthority);
-    };
-    let mut table = VM_AUTHORITIES.lock();
-    let entry = table
-        .get_mut(idx)
-        .and_then(Option::as_mut)
-        .ok_or(VmmError::NoAuthority)?;
-    if !entry.active {
-        return Err(VmmError::NoAuthority);
-    }
-    if entry.vm_created {
-        return Err(VmmError::AuthorityConsumed);
-    }
-    entry.vm_created = true;
-    Ok(())
-}
-
-/// Undo [`claim_vm_authority_for_create`] on a failed create — the grant
-/// stays usable (failure, not consumption).
-pub fn release_vm_authority_claim(object_ref: u64) {
-    if let Some(idx) = vm_authority_index(object_ref) {
-        if let Some(Some(entry)) = VM_AUTHORITIES.lock().get_mut(idx) {
-            entry.vm_created = false;
-        }
-    }
-}
-
-/// The fixed rights a virtualization-authority cap is minted with — the
-/// `mint_device_capability` precedent (`virtio/handoff.rs:188`):
-/// `R|W|G|V`. `WRITE` is the "use this authority" bit `SYS_VM_CREATE`
-/// requires; `GRANT` permits controlled sub-delegation whose revocation
-/// scope is the CDT subtree.
-#[allow(dead_code)] // consumed by mint_vm_authority_capability (B1 + tests)
-pub const VM_AUTHORITY_MINT_RIGHTS: CapRights = CapRights::VM_FAMILY;
-
-/// Mint-once claim + capability construction for the handoff path — the
-/// `mint_device_capability` analogue for the virtualization grant.
-/// Kernel-side only; mint-once via `handed_off`. The returned cap still
-/// has `cdt_node == NONE`; the caller must install it through
-/// `CapabilitySpace::insert_cap_slot`, which attaches the CDT root the
-/// derived `Vm` cap needs (§1.4) and that makes revocation of the grant
-/// cascade (§9.8). Mint-once stays claimed even if the later insert
-/// fails (the grant is a single handoff; a failed bind consumes it —
-/// the `mint_device_capability` precedent).
-#[allow(dead_code)] // B1 wires the consumer provisioning; tests cover it
-pub fn mint_vm_authority_capability(authority_ref: u64) -> Result<Capability, VmmError> {
-    let object_ref = claim_vm_authority_for_mint(authority_ref)?;
-    Ok(Capability::new(
-        CapType::VirtioDevice,
-        VM_AUTHORITY_MINT_RIGHTS,
-        object_ref,
-    ))
 }
 
 // ─── Backend probe + provisioning ───────────────────────────────────────

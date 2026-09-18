@@ -522,10 +522,11 @@ pub fn virtio_roundtrip_result(
 
 // ── R0.5 common virtualization ABI (Phase 14) ──────────────────────────
 
-/// Create a `Vm` from a broker-granted virtualization-authority
-/// `VirtioDevice` capability.  On success, returns the selected backend
-/// (`VM_BACKEND_VMX`/`VM_BACKEND_SVM`) and installs the `Vm` cap at
-/// `dest_slot` of the root CNode.
+/// Create a `Vm` under a `VM_HOSTING` `Authority` capability (cap type
+/// 18, grant class 1 — kernel-issued via `SYS_DEVICE_CLAIM`, R0.8 §6 /
+/// R0_E1 row 50; must carry `WRITE`).  On success, returns the selected
+/// backend (`VM_BACKEND_VMX`/`VM_BACKEND_SVM`) and installs the `Vm`
+/// cap at `dest_slot` of the root CNode.
 #[inline(always)]
 pub fn vm_create(authority_cptr: u64, dest_slot: u64, backend_hint: u64) -> Result<u64, u64> {
     let ret = unsafe { syscall(SYS_VM_CREATE, authority_cptr, 0, dest_slot, backend_hint, 0) };

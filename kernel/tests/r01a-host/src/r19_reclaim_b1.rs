@@ -24,6 +24,8 @@ mod tests {
 
     use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
+    use crate::platform::device_tree::AuthorityGrantClass;
+
     const FULL_SWEEP: usize = usize::MAX;
 
     fn setup_usable_ram() {
@@ -55,7 +57,6 @@ mod tests {
         // this one.
         CapabilitySpace::test_clear_pending_reclaim();
         CapabilitySpace::test_set_orphan_work_pending(false);
-        vm::reset_vm_authorities();
         assert_eq!(CapabilitySpace::pending_reclaim_len(), 0);
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
         let mut space = Box::new(EMPTY);
@@ -326,10 +327,9 @@ mod tests {
     }
 
     fn install_authority(space: &mut CapabilitySpace, root: u64, slot: usize) {
-        let authority_ref = vm::register_vm_authority().expect("authority registration");
         space
-            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 0, slot, authority_ref)
-            .expect("authority mint");
+            .test_install_authority_cap(crate::cnode_h(&*space, root), 0, slot, AuthorityGrantClass::VmHosting)
+            .expect("authority install");
     }
 
     fn model_vm_create(space: &mut CapabilitySpace, root: u64, auth_cptr: u64, dest_slot: usize) -> u64 {
