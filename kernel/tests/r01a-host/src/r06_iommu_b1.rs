@@ -33,11 +33,12 @@ mod tests {
     use crate::platform::wiring::PHASE2_BROKER;
     use crate::virtio::handoff::register_device;
     use crate::virtio_tests::handoff::{create_broker_mmio_grant, create_mock_authority, create_mock_device};
-    use crate::vm;
 
     use crate::platform::attributes::DeviceCapabilities;
 
     use crate::HARNESS_TEST_LOCK as TEST_LOCK;
+
+    use crate::platform::device_tree::AuthorityGrantClass;
 
     // Covered and uncovered PCI BDFs used by the synthetic topology.
     const BDF_COVERED: Bdf = Bdf {
@@ -63,7 +64,6 @@ mod tests {
 
     fn fresh_space() -> (Box<CapabilitySpace>, u64, u64) {
         crate::cap::cdt::CDT.lock().init(2048);
-        vm::reset_vm_authorities();
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
         let mut space = Box::new(EMPTY);
         let root = space.test_create_cnode(6).expect("root CNode");
@@ -89,12 +89,10 @@ mod tests {
         2 | (slot << 6)
     }
 
-    fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) -> u64 {
-        let authority_ref = vm::register_vm_authority().expect("authority registration");
+    fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) {
         space
-            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 2, auth_slot, authority_ref)
-            .expect("authority mint");
-        authority_ref
+            .test_install_authority_cap(crate::cnode_h(&*space, root), 2, auth_slot, AuthorityGrantClass::VmHosting)
+            .expect("authority install");
     }
 
     fn create_dma_domain(
@@ -235,22 +233,25 @@ mod tests {
     }
 
     #[test]
-    fn attach_tagged_vm_authority_ref() {
+    fn attach_device_arg_is_a_pure_device_handle() {
+        // 24.5b: the tagged-authority overload is retired — a
+        // `VirtioDevice` cap carrying a high-bit `object_ref` is just a
+        // device handle naming a nonexistent device; rows 64/65 have no
+        // authority path at all.
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         reset_host_fixtures();
         let (mut space, root, dest) = fresh_space();
         install_authority(&mut space, root, 4);
         let auth_cptr = dest_cptr(4);
         let _domain_id = create_dma_domain(&mut space, root, auth_cptr, 5).unwrap();
-        
+
         let dma_cptr = dest_cptr(5);
 
-        let tagged = vm::vm_authority_object_ref(0);
-        let vm_auth_cap = Capability::new(CapType::VirtioDevice, CapRights::READ, tagged);
+        let vm_auth_cap = Capability::new(CapType::VirtioDevice, CapRights::READ, 1 << 63);
         space.test_insert_cap(dest, 6, vm_auth_cap).unwrap();
 
         let res = space.dma_domain_attach_device(crate::cnode_h(&*space, root), dma_cptr, dest_cptr(6));
-        assert!(matches!(res, Err(DmaDomainError::InvalidArgument(_))), "{:?}", res);
+        assert!(matches!(res, Err(DmaDomainError::InvalidState(_))), "{:?}", res);
     }
 
     #[test]

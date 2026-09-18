@@ -22,6 +22,8 @@ mod tests {
 
     use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
+    use crate::platform::device_tree::AuthorityGrantClass;
+
     fn setup_usable_ram() {
         unsafe {
             crate::BOOT_INFO = None;
@@ -50,7 +52,6 @@ mod tests {
         CapabilitySpace::test_force_draining(false);
         CapabilitySpace::test_clear_pending_reclaim();
         CapabilitySpace::test_set_orphan_work_pending(false);
-        vm::reset_vm_authorities();
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
         let mut space = Box::new(EMPTY);
         let root = space.test_create_cnode(6).expect("root CNode");
@@ -484,7 +485,6 @@ mod tests {
         CapabilitySpace::test_force_draining(false);
         CapabilitySpace::test_clear_pending_reclaim();
         CapabilitySpace::test_set_orphan_work_pending(false);
-        vm::reset_vm_authorities();
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
         let mut space = Box::new(EMPTY);
         let root = space.test_create_cnode(6).expect("root CNode");
@@ -503,10 +503,9 @@ mod tests {
                 Capability::new(CapType::CNode, CapRights::ALL, dest),
             )
             .expect("dest cnode cap"); // node 2
-        let authority_ref = vm::register_vm_authority().expect("authority");
         space
-            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 2, 4, authority_ref)
-            .expect("authority mint"); // node 3
+            .test_install_authority_cap(crate::cnode_h(&*space, root), 2, 4, AuthorityGrantClass::VmHosting)
+            .expect("authority install");
         // A sacrificial edge — freed later to give the retry a node.
         space
             .test_insert_cap(
@@ -542,10 +541,9 @@ mod tests {
     }
 
     fn install_authority(space: &mut CapabilitySpace, root: u64, slot: usize) {
-        let authority_ref = vm::register_vm_authority().expect("authority registration");
         space
-            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 0, slot, authority_ref)
-            .expect("authority mint");
+            .test_install_authority_cap(crate::cnode_h(&*space, root), 0, slot, AuthorityGrantClass::VmHosting)
+            .expect("authority install");
     }
 
     /// NEW-1 (19.10 regression): a still-referenced vCPU skipped by the

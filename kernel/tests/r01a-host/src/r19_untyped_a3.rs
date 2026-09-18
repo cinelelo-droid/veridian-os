@@ -15,7 +15,8 @@ mod tests {
     use crate::mm::address::{PhysAddr, VirtAddr};
     use crate::mm::pmm::PMM;
     use crate::mm::vmm;
-    use crate::vm::{self, GmemBackendState, VmBackendState, VmmBackend};
+    use crate::platform::device_tree::AuthorityGrantClass;
+    use crate::vm::{GmemBackendState, VmBackendState, VmmBackend};
 
     use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
@@ -42,7 +43,6 @@ mod tests {
         setup_usable_ram();
         CDT.lock().init(2048);
         PMM.lock().reset();
-        vm::reset_vm_authorities();
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
         let mut space = Box::new(EMPTY);
         let root = space.test_create_cnode(6).expect("root CNode");
@@ -65,11 +65,17 @@ mod tests {
     }
 
     fn install_authority(space: &mut CapabilitySpace, root: u64) {
-        let authority_ref = vm::register_vm_authority().expect("authority registration");
-        // Bind the authority into `root` itself at slot 3.
+        // TEST-ONLY issuance: install a `VM_HOSTING` `Authority` cap
+        // into `root` itself at slot 3 (production: SYS_DEVICE_CLAIM
+        // only — R0.8 §6).
         space
-            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 0, 3, authority_ref)
-            .expect("authority mint");
+            .test_install_authority_cap(
+                crate::cnode_h(&*space, root),
+                0,
+                3,
+                AuthorityGrantClass::VmHosting,
+            )
+            .expect("authority install");
     }
 
     fn create_dma_domain(space: &mut CapabilitySpace, root: u64, slot: usize) -> u64 {

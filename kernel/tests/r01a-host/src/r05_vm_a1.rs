@@ -13,9 +13,11 @@
 //! Covered here:
 //!   - CapType discriminants 14/15/16 + `is_vm_family` + Display
 //!   - the legal-rights mask: EXECUTE never lands on a Vm-family cap
-//!   - the §1.4/A1-D1 authority predicate (tagged VirtioDevice grant,
-//!     live entry, WRITE, valid CDT node) — every negative class
-//!   - mint-once handoff + §1.1 one-Vm-per-grant consumption
+//!   - the §1.4/A1-D1 authority predicate, re-pointed to the R0.8 §6
+//!     `Authority` cap (type 18, `VM_HOSTING` grant class, WRITE, valid
+//!     CDT node — Phase 24.5b) — every negative class, including the
+//!     retired tagged-`VirtioDevice` overload
+//!   - §1.1 one-live-`Vm`-per-grant budget (`AuthorityConsumed`)
 //!   - CDT ancestry: Vm cap is a child of the authority cap's node;
 //!     Vcpu and GuestMemory caps are children of the Vm cap's node;
 //!     revoking the grant invalidates the whole subtree (§9.8.1)
@@ -26,6 +28,7 @@ mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability, CDT_NODE_NONE};
     use crate::cap::cdt::CDT;
     use crate::cap::space::CapabilitySpace;
+    use crate::platform::device_tree::AuthorityGrantClass;
     use crate::vm::{self, GmemBackendState, VmBackendState, VmmBackend, VmmError};
 
     use crate::HARNESS_TEST_LOCK as TEST_LOCK;
@@ -63,14 +66,20 @@ mod tests {
         2 | (slot << 6)
     }
 
-    /// Register + mint an authority grant into `destination` at
-    /// `auth_slot`; returns the tagged `object_ref`.
-    fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) -> u64 {
-        let authority_ref = vm::register_vm_authority().expect("authority registration");
+    /// TEST-ONLY issuance: install a `VM_HOSTING` `Authority` cap into
+    /// `destination` at `auth_slot`. Production mints authority caps
+    /// only inside `SYS_DEVICE_CLAIM` (R0.8 §6 issuance exclusivity);
+    /// the test seam stages the same cap shape (type 18, fixed `R|W`,
+    /// grant-class `object_ref`, CDT root).
+    fn install_authority(space: &mut CapabilitySpace, root: u64, auth_slot: usize) {
         space
-            .bind_vm_authority_to_cnode_slot(crate::cnode_h(space, root), 2, auth_slot, authority_ref)
-            .expect("authority mint");
-        authority_ref
+            .test_install_authority_cap(
+                crate::cnode_h(space, root),
+                2,
+                auth_slot,
+                AuthorityGrantClass::VmHosting,
+            )
+            .expect("authority install");
     }
 
     fn model_vm_create(
@@ -150,8 +159,7 @@ mod tests {
             Err(VmmError::NoAuthority)
         );
 
-        // A device-family cap naming an UNTAGGED ref (a real device index,
-        // not an authority object) — the tag is the "vmm right".
+        // A pure device-handle cap — `VirtioDevice` is never authority.
         space
             .test_insert_cap(
                 2,
@@ -164,13 +172,14 @@ mod tests {
             Err(VmmError::NoAuthority)
         );
 
-        // A tagged ref naming an authority entry that was never registered.
-        let phantom = vm::vm_authority_object_ref(vm::MAX_VM_AUTHORITIES + 40);
+        // The retired tagged-`VirtioDevice` authority representation: a
+        // high-bit `object_ref` is just a device index now — never a
+        // grant (24.5b retirement, R0.8 §6).
         space
             .test_insert_cap(
                 2,
                 11,
-                Capability::new(CapType::VirtioDevice, CapRights::ALL, phantom),
+                Capability::new(CapType::VirtioDevice, CapRights::ALL, 1 << 63),
             )
             .unwrap();
         assert_eq!(
@@ -178,28 +187,55 @@ mod tests {
             Err(VmmError::NoAuthority)
         );
 
-        // A live authority cap WITHOUT WRITE — the "use this authority" bit.
-        let authority_ref = vm::register_vm_authority().unwrap();
+        // An `Authority` cap of the wrong grant class — `DEVICE_DMA`
+        // does not authorize `SYS_VM_CREATE` (row 50 is VM_HOSTING-only;
+        // object_ref 2 = DeviceDma).
         space
             .test_insert_cap(
                 2,
                 12,
-                Capability::new(CapType::VirtioDevice, CapRights::READ, authority_ref),
+                Capability::new(CapType::Authority, CapRights::RW, 2),
+            )
+            .unwrap();
+        assert_eq!(
+            model_vm_create(&mut space, root, dest_cptr(12), 3),
+            Err(VmmError::NoAuthority)
+        );
+
+        // An `Authority(VM_HOSTING)` cap WITHOUT WRITE — the verb bit.
+        space
+            .test_insert_cap(
+                2,
+                13,
+                Capability::new(CapType::Authority, CapRights::READ, 1),
             )
             .unwrap();
         assert!(matches!(
-            model_vm_create(&mut space, root, dest_cptr(12), 3),
+            model_vm_create(&mut space, root, dest_cptr(13), 3),
             Err(VmmError::CapSpace(_))
         ));
+
+        // A `Vm` cap is `SYS_DMA_DOMAIN_CREATE` authority (row 60),
+        // never `SYS_VM_CREATE` authority.
+        space
+            .test_insert_cap(2, 14, Capability::new(CapType::Vm, CapRights::VM_FAMILY, 1))
+            .unwrap();
+        assert_eq!(
+            model_vm_create(&mut space, root, dest_cptr(14), 3),
+            Err(VmmError::NoAuthority)
+        );
     }
 
     #[test]
-    fn vm_create_success_consumes_grant_and_derives_cdt_child() {
+    fn vm_create_success_records_grant_and_derives_cdt_child() {
         let _g = TEST_LOCK.lock().unwrap();
         let (mut space, root, _dest) = fresh_space();
-        let authority_ref = install_authority(&mut space, root, 4);
+        install_authority(&mut space, root, 4);
         let auth_cap = space.test_slot_cap(2, 4).expect("authority cap");
-        assert_eq!(auth_cap.cap_type, CapType::VirtioDevice);
+        assert_eq!(auth_cap.cap_type, CapType::Authority);
+        // Grant class VM_HOSTING = 1, fixed R|W (R0.8 §6 / R0_E1 row 18).
+        assert_eq!(auth_cap.object_ref, AuthorityGrantClass::VmHosting.as_u8() as u64);
+        assert_eq!(auth_cap.rights, CapRights::RW);
         assert_ne!(auth_cap.cdt_node, CDT_NODE_NONE);
 
         // §2.1 create → returns the bound backend kind (SVM = 2).
@@ -214,35 +250,25 @@ mod tests {
             assert!(cdt.is_valid_at(vm_cap.cdt_node, vm_cap.cdt_gen));
             assert_eq!(cdt.depth(vm_cap.cdt_node), cdt.depth(auth_cap.cdt_node) + 1);
         }
-        // §1.1: the object records the consumed grant; one GuestMemory
-        // object was created with it.
+        // §1.1: the object records the producing grant's packed CDT
+        // identity (node<<32|gen); one GuestMemory object was created
+        // with it.
         let vm = space.vm_object(vm_cap.object_ref).expect("vm object");
-        assert_eq!(vm.authority_ref, authority_ref);
+        assert_eq!(
+            vm.authority_ref,
+            ((auth_cap.cdt_node as u64) << 32) | auth_cap.cdt_gen as u64
+        );
         let gmem = space.gmem_object(vm.gmem_id).expect("gmem object");
         assert_eq!(gmem.vm_id, vm_cap.object_ref);
 
-        // §1.1: at most one Vm per grant — second create fails and leaves
-        // no object behind.
+        // §1.1: at most one live Vm per grant — a second create under
+        // the same authority fails and leaves no object behind.
         let before = space.test_vm_family_counts();
         assert_eq!(
             model_vm_create(&mut space, root, dest_cptr(4), 6),
             Err(VmmError::AuthorityConsumed)
         );
         assert_eq!(before, space.test_vm_family_counts());
-    }
-
-    #[test]
-    fn authority_handoff_is_mint_once() {
-        let _g = TEST_LOCK.lock().unwrap();
-        let (mut space, root, _dest) = fresh_space();
-        let authority_ref = vm::register_vm_authority().unwrap();
-        space
-            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&space, root), 2, 4, authority_ref)
-            .expect("first mint");
-        assert_eq!(
-            space.bind_vm_authority_to_cnode_slot(crate::cnode_h(&space, root), 2, 5, authority_ref),
-            Err(VmmError::AuthorityHandedOff)
-        );
     }
 
     #[test]

@@ -16,6 +16,8 @@ mod tests {
 
     use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
+    use crate::platform::device_tree::AuthorityGrantClass;
+
     /// Bigger than the registry: one call covers every slot once.
     const FULL_SWEEP: usize = usize::MAX;
 
@@ -42,7 +44,6 @@ mod tests {
         setup_usable_ram();
         CDT.lock().init(2048);
         PMM.lock().reset();
-        vm::reset_vm_authorities();
         CapabilitySpace::test_force_draining(false);
         CapabilitySpace::test_clear_pending_reclaim();
         CapabilitySpace::test_set_orphan_work_pending(false);
@@ -60,10 +61,9 @@ mod tests {
     }
 
     fn install_authority(space: &mut CapabilitySpace, root: u64, slot: usize) {
-        let authority_ref = vm::register_vm_authority().expect("authority registration");
         space
-            .bind_vm_authority_to_cnode_slot(crate::cnode_h(&*space, root), 0, slot, authority_ref)
-            .expect("authority mint");
+            .test_install_authority_cap(crate::cnode_h(&*space, root), 0, slot, AuthorityGrantClass::VmHosting)
+            .expect("authority install");
     }
 
     fn model_vm_create(
