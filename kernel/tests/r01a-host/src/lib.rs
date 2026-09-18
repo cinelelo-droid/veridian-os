@@ -6550,6 +6550,16 @@ pub mod r24_5c;
 /// overload is gone.
 pub mod r24_5b;
 
+/// Phase 24.6a / R0.8 §8 (INV-DD-1..14): adversarial host pins —
+/// re-claim matrix edge cases and front-gate ordering, binding
+/// propagation stress + capacity fail-closed/recovery, stale-generation
+/// negative space, anchor-vs-non-anchor Authority games, staged
+/// containment on the last claim-bound domain, claim↔VIRTIO_BIND
+/// exclusivity + generation-exact retype gating, DDENV corroboration
+/// against the real installed window, and recycled-identity registry
+/// exactness.
+pub mod r24_6a;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

@@ -20,10 +20,11 @@
 //!   dropped, so a recycled CDT node can never alias the dead
 //!   generation's binding.
 //!
-//! Fixture note: `dma_domain_create`'s authority predicate accepts
-//! `Vm`/tagged-`VirtioDevice` caps at this commit (the
-//! `Authority(DeviceDma)` re-point is stream-B's arm). The tests
-//! bind the creation-authority cap into the claim generation via
+//! Fixture note: `install_bound_authority` stages the
+//! `Authority(DeviceDma)` cap through the test-only
+//! `test_install_authority_cap` seam (the merged stream-B
+//! authority predicate accepts it directly) and binds the cap's
+//! CDT identity into the claim generation via
 //! `ownership::bind_cap` — exactly the state a delivered
 //! DEVICE_DMA authority carries — so the domain↔claim coupling,
 //! first-use edge, and containment evaluation all run the real
@@ -42,11 +43,11 @@ mod tests {
         DmaDomainGeneration, DmaDomainId, DmaDomainToken,
     };
     use crate::platform::device_tree::{
-        DeviceId, DeviceScope, DeviceTree, DeviceType, PlatformDevice, DECLARED_DEVICE_NAMESPACE,
+        AuthorityGrantClass, DeviceId, DeviceScope, DeviceTree, DeviceType, PlatformDevice,
+        DECLARED_DEVICE_NAMESPACE,
     };
     use crate::platform::interrupt::InterruptSource;
     use crate::platform::ownership::{self, ClaimPhase, ClaimRecordState};
-    use crate::vm;
 
     use crate::HARNESS_TEST_LOCK as TEST_LOCK;
 
@@ -120,7 +121,6 @@ mod tests {
         fn drop(&mut self) {
             ownership::reset_ownership();
             *CLAIM_TEST_DEVICE_TREE.lock() = None;
-            vm::reset_vm_authorities();
             CapabilitySpace::test_clear_pending_reclaim();
         }
     }
@@ -144,7 +144,6 @@ mod tests {
         CDT.lock().init(2048);
         PMM.lock().reset();
         ownership::reset_ownership();
-        vm::reset_vm_authorities();
         CapabilitySpace::test_clear_pending_reclaim();
         *CLAIM_TEST_DEVICE_TREE.lock() = Some(authored_tree());
         const EMPTY: CapabilitySpace = CapabilitySpace::new();
@@ -205,10 +204,10 @@ mod tests {
             .expect("self cap");
     }
 
-    /// Mint a DMA-creation authority into `root` at `slot` (through
-    /// the self cap at `SELF_SLOT`) and bind it to `(device, gen)` —
-    /// the state a delivered DEVICE_DMA authority carries once the
-    /// stream-B re-point lets the claim's own Authority cap create.
+    /// Install a DMA-creation authority into `root` at `AUTH_SLOT`
+    /// (through the self cap at `SELF_SLOT`, via the test-only
+    /// authority seam) and bind it to `(device, gen)` — the state a
+    /// delivered DEVICE_DMA authority carries.
     const SELF_SLOT: usize = 7;
     const AUTH_SLOT: usize = 8;
     const DOMAIN_SLOT: usize = 9;
@@ -220,15 +219,14 @@ mod tests {
         device: DeviceId,
         claim_gen: u32,
     ) -> Capability {
-        let authority_ref = vm::register_vm_authority().expect("authority registration");
         space
-            .bind_vm_authority_to_cnode_slot(
+            .test_install_authority_cap(
                 crate::cnode_h(space, root),
                 SELF_SLOT as u64,
                 AUTH_SLOT,
-                authority_ref,
+                AuthorityGrantClass::DeviceDma,
             )
-            .expect("authority mint");
+            .expect("authority install");
         let cap = space.test_slot_cap(root, AUTH_SLOT).expect("authority cap");
         ownership::bind_cap(cap.cdt_node, cap.cdt_gen, device, claim_gen)
             .expect("authority bound into the claim");
