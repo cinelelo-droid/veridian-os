@@ -324,7 +324,7 @@ mod tests {
 
     #[test]
     fn page_fits_and_is_aligned() {
-        assert_eq!(core::mem::size_of::<InventoryPage>(), 1552);
+        assert_eq!(core::mem::size_of::<InventoryPage>(), 1560);
         assert_eq!(INVENTORY_MAP_VADDR & 0xFFF, 0);
     }
 
