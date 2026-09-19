@@ -225,19 +225,24 @@ mod tests {
         assert!(domain_spec.contains("pubsync:Option<DomainSyncNotifs>"));
     }
 
-    /// The minted set a `service` block yields is EXACTLY the legacy
-    /// four-cap injection, remapped onto the DOMAIN_SERVICE_* band:
+    /// The minted set a `service` block yields is the legacy
+    /// four-cap injection remapped onto the DOMAIN_SERVICE_* band, plus
+    /// the 27.5 in-domain doorbell pair:
     /// (1) registry EP copy from `CPTR_REGISTRY_ENDPOINT` at WRITE,
     /// (2) service endpoint retyped at `service.endpoint_slot` and
     /// minted RW|GRANT, (3) provider TCB retyped at
     /// `service.provider_tcb_slot` and minted WRITE, (4) client
     /// endpoint retyped at `service.client_endpoint_slot` and minted
-    /// RW. No fifth mint, no other child slot.
+    /// RW|GRANT (27.5: the D3 HELLO deposits it — cap transfer needs
+    /// GRANT on the source), (5)/(6) the request/reply doorbell
+    /// notifications retyped at `service.req_notif_slot`/
+    /// `service.rsp_notif_slot` and minted ALL at child slots 100/101
+    /// (the pre-registration session's mailbox transport).
     #[test]
     fn service_mint_set_source_pin() {
         let block = service_mint_block();
-        // Exactly four mints into the child — one per contract slot.
-        assert_eq!(block.matches("cnode_mint(").count(), 4);
+        // Exactly six mints into the child — one per contract slot.
+        assert_eq!(block.matches("cnode_mint(").count(), 6);
         // (1) registry EP copy — a mint of init's existing cap (no
         // retype; the registry EP is shared), WRITE rights only.
         let reg = between(&block, "CPTR_REGISTRY_ENDPOINT", "u64::MAX");
@@ -253,17 +258,31 @@ mod tests {
         let tcb = between(&block, "service.provider_tcb_slot,", "u64::MAX");
         assert!(tcb.contains("DOMAIN_SERVICE_PROVIDER_TCB_SLOT"));
         assert!(tcb.contains("CapRights::WRITE.0"));
-        // (4) client endpoint — retyped then minted RW.
+        // (4) client endpoint — retyped then minted RW|GRANT (27.5: the
+        // D3 HELLO deposits it into the provider; IPC cap transfer
+        // requires GRANT on the source, so RW alone wedged the chain).
         assert!(block.contains("retype_endpoint(service.client_endpoint_slot)"));
         let client_ep = between(&block, "service.client_endpoint_slot,", "u64::MAX");
         assert!(client_ep.contains("DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT"));
-        assert!(client_ep.contains("CapRights::RW.0"));
+        assert!(client_ep.contains("CapRights::RW.0|libveridian::types::CapRights::GRANT.0"));
+        // (5)/(6) the doorbell pair — notifications retyped then
+        // minted ALL at 100/101.
+        assert!(block.contains("retype_notification(service.req_notif_slot)"));
+        let req_n = between(&block, "service.req_notif_slot,", "u64::MAX");
+        assert!(req_n.contains("DOMAIN_SERVICE_REQ_NOTIF_SLOT"));
+        assert!(req_n.contains("CapRights::ALL.0"));
+        assert!(block.contains("retype_notification(service.rsp_notif_slot)"));
+        let rsp_n = between(&block, "service.rsp_notif_slot,", "u64::MAX");
+        assert!(rsp_n.contains("DOMAIN_SERVICE_RSP_NOTIF_SLOT"));
+        assert!(rsp_n.contains("CapRights::ALL.0"));
         // Every DOMAIN_SERVICE_* constant names exactly one mint.
         for slot in [
             "DOMAIN_SERVICE_REGISTRY_SLOT",
             "DOMAIN_SERVICE_SELF_ENDPOINT_SLOT",
             "DOMAIN_SERVICE_PROVIDER_TCB_SLOT",
             "DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT",
+            "DOMAIN_SERVICE_REQ_NOTIF_SLOT",
+            "DOMAIN_SERVICE_RSP_NOTIF_SLOT",
         ] {
             assert_eq!(
                 block.matches(slot).count(),
@@ -302,7 +321,7 @@ mod tests {
         let block = service_mint_block();
         assert_eq!(
             block.matches("spawn_unwind(").count(),
-            4,
+            5,
             "each mint failure aborts through spawn_unwind (anchors revoked)"
         );
         // The minted caps must be readable by the domain ELF — the

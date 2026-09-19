@@ -6831,6 +6831,12 @@ pub mod r26_8;
 // refusal (F-18), and the verified IEC-after-IRTE ordering (F-12).
 pub mod r27_7;
 
+// ─── Phase 27.5 (p27/e-svc-tcg): service evidence runner + TCG runs —
+// the DQ-27-6 revoke-under-service choreography pins (slot/bit layout,
+// choreo stage order, bounded re-claim, svc dispatch, registry poll,
+// vfs pacing, driver probe sequence) + the runner surface.
+pub mod r27_5;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

@@ -250,10 +250,20 @@ mod tests {
             "class_tag:0x30",
             "access:CLAIM_ACCESS_EXCLUSIVEasu8",
             "base_slot:64",
-            "sync:None",
+            // 27.5 (DQ-27-6): the revoke-under-service sync channel —
+            // I2D@67/D2I@68 in the domain CNode, init-side at the
+            // 27.5 service choreography slots.
+            "init_i2d_slot:SVC_I2D_SLOT",
+            "child_i2d_slot:67",
+            "init_d2i_slot:SVC_D2I_SLOT",
+            "child_d2i_slot:68",
         ] {
             assert!(block.contains(token), "spec block missing {token}");
         }
+        assert!(
+            !block.contains("sync:None"),
+            "27.5: the vblk spec carries the revoke choreography channel"
+        );
     }
 
     /// The P26-R8 helper: `spec_claims_elf` folds the table — a spec

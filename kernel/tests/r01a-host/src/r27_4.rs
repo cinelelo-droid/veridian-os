@@ -145,8 +145,14 @@ mod tests {
             "blk registration must carry the spawn door, not a constant"
         );
         assert!(
-            reg.contains("ipc_call(s.registry,"),
+            reg.contains("call_deadline(s.registry,"),
             "registration must run on the minted registry EP"
+        );
+        // The CALL is deadline-armed: an unarmed ipc_call parks forever
+        // on a dropped reply — the 27.5 runs hit exactly that wedge.
+        assert!(
+            !reg.contains("ipc_call("),
+            "registry calls must carry an R15 deadline (call_deadline)"
         );
     }
 
@@ -204,37 +210,84 @@ mod tests {
             m.contains("\"[D3]ERRop=\"") && m.contains("\"reason=\""),
             "the typed marker shape is [D3] ERR op=… reason=…"
         );
-        // Pre-HELLO requests have no requester — the ERR is owed to the
-        // first HELLO deposit, never silently dropped.
+        // ── Phase A: the pre-registration session rides the minted
+        // doorbell pair (DOMAIN_SERVICE 100/101) + the in-vspace mailbox
+        // — no endpoint queues involved, so the legs can never wedge on
+        // a consumed-stale entry. Session state is `session_open`.
         assert!(
-            m.contains("staticmutPENDING_ERR:bool=false;"),
-            "the pre-HELLO pending-ERR latch must exist"
+            m.contains("constSVC_REQ_N:u64=DOMAIN_SERVICE_REQ_NOTIF_SLOT;")
+                && m.contains("constSVC_RSP_N:u64=DOMAIN_SERVICE_RSP_NOTIF_SLOT;"),
+            "the doorbell slots are the minted DOMAIN_SERVICE 100/101"
         );
-        let hello_arm = between(&server, "ifw0==d3::D3_OP_HELLO{", "continue;");
+        let phase_a = between(&server, "letmutsession_open=false;", "letdoor=slots().service_ep;");
         assert!(
-            hello_arm.contains("REQUESTER_EP=ep;") && hello_arm.contains("PENDING_ERR"),
-            "HELLO installs the requester and flushes the owed ERR"
+            phase_a.contains("let_=wait(SVC_REQ_N);")
+                && phase_a.contains("letreq=unsafe{SVC_REQ_MBX};"),
+            "phase A waits the request doorbell and reads the mailbox"
         );
         assert!(
-            hello_arm.contains("send_one(ep,d3::D3_OP_ERR)"),
-            "the deferred ERR flushes on the deposit"
+            phase_a.contains("ifw0==D3_SVC_HANDOFF{mbx_reply_word(d3::D3_OP_DONE);break;}"),
+            "HANDOFF ends phase A and yields the door loop"
         );
-        // Every reject path ends in a wire ERR (or its deferral).
-        let no_hello = between(&server, "iftarget==0{", "continue;");
+        let hello_a = between(&phase_a, "ifw0==d3::D3_OP_HELLO{", "continue;");
         assert!(
-            no_hello.contains("err_marker(w0,\"no-hello\")") && no_hello.contains("PENDING_ERR=true"),
-            "request-before-HELLO: marker + owed ERR"
+            hello_a.contains("session_open=true;")
+                && hello_a.contains("mbx_reply_word(d3::D3_OP_ACK);"),
+            "mailbox HELLO opens the session with ACK"
         );
-        // Unknown ops and oversized ranges still answer on the wire.
-        let catch_all = server.rfind("_=>{").expect("catch-all arm");
-        let unknown = &server[catch_all..];
+        let no_hello_a = between(&phase_a, "if!session_open{", "continue;");
+        assert!(
+            no_hello_a.contains("err_marker(w0,\"no-hello\")")
+                && no_hello_a.contains("mbx_reply_word(d3::D3_OP_ERR);"),
+            "pre-HELLO mailbox request: marker + wire ERR"
+        );
+        assert_eq!(
+            phase_a.matches("err_marker(w0,\"oversized-range\")").count(),
+            3,
+            "phase A oversized guards LOAD_RANGE, STORE_CHUNK, STORE_RANGE"
+        );
+        // The streamed LOAD reply ping-pongs on the request doorbell so
+        // a chunk never overwrites an unconsumed mailbox reply.
+        assert!(
+            server.contains("let_=wait(SVC_REQ_N);//consumed-ack"),
+            "mbx_send_chunked waits the consumed-ack between chunks"
+        );
+        // ── Phase B: the registered door loop — reply-bound
+        // (SYS_CALL+SYS_REPLY_RECV, the proven-reliable pair: the
+        // kernel's endpoint-queue replies decay late-boot, so replies
+        // ride the bound reply path and a staged LOAD_RANGE streams
+        // one u64 per D3_OP_NEXT call).
+        let door = between(&server, "letdoor=slots().service_ep;", "fnmbx_reply(");
+        assert!(
+            m.contains("staticmutSTREAM_LEN:usize=0;")
+                && m.contains("staticmutSTREAM_OFF:usize=0;"),
+            "the reply-bound NEXT-pull stream cursor must exist"
+        );
+        let hello_arm = between(&door, "d3::D3_OP_HELLO=>{", "d3::D3_OP_LOAD_RANGE=>{");
+        assert!(
+            hello_arm.contains("REQUESTER_EP=ep;") && hello_arm.contains("d3::D3_OP_ACK"),
+            "HELLO still records the requester and answers ACK"
+        );
+        assert!(
+            door.contains("w0=reply_recv_word(door,reply,&mutout);"),
+            "every dispatch replies via the bound SYS_REPLY_RECV"
+        );
+        assert!(
+            door.contains("STREAM_LEN=byte_len;")
+                && door.contains("d3::D3_OP_NEXT=>{")
+                && door.contains("}else{d3::D3_OP_DONE}"),
+            "LOAD_RANGE arms the NEXT pull terminated by DONE"
+        );
+        // Every reject path still answers with the wire ERR word.
+        let catch_all = door.rfind("_=>{").expect("catch-all arm");
+        let unknown = &door[catch_all..];
         assert!(
             unknown.contains("err_marker(w0,\"unknown-op\")")
-                && unknown.contains("send_one(target,d3::D3_OP_ERR)"),
+                && unknown.contains("d3::D3_OP_ERR"),
             "unknown op: marker + wire ERR"
         );
         assert_eq!(
-            server.matches("err_marker(w0,\"oversized-range\")").count(),
+            door.matches("err_marker(w0,\"oversized-range\")").count(),
             3,
             "oversized range guards LOAD_RANGE, STORE_CHUNK, STORE_RANGE"
         );
@@ -246,9 +299,10 @@ mod tests {
     fn err_legs_client_pin() {
         let m = d3b();
         let session = between(&m, "fndirect_service_session(", "//Writeleg");
-        // Leg order: request-before-HELLO → HELLO → asserted ERR.
+        // Leg order: request-before-HELLO → HELLO → asserted ERR — all
+        // on the mailbox transport (mbx_call), never the door endpoint.
         let pre_idx = session.find("letpre_hello=[d3::D3_OP_LOAD_RANGE").unwrap();
-        let hello_idx = session.find("hello_deposit(door,d3::D3_OP_HELLO,client);").unwrap();
+        let hello_idx = session.find("mbx_call(&[d3::D3_OP_HELLO").unwrap();
         let err1 = session.find("[D3]ERRlegno-hello:PASS").unwrap();
         assert!(
             pre_idx < hello_idx && hello_idx < err1,
