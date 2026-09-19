@@ -1,0 +1,175 @@
+timestamp=2026-09-19T12:28–13:0x UTC (see per-run sidecars for exact times)
+runner=evidence lane p26/l-milestone — new runner tools/run-r26-milestone-tcg.sh;
+       no kernel/init/driver source edits (zero kernel/src, init/src, crates/ changes)
+step=phase26 26.7: first production driver domain end-to-end under the claim model
+     + emulated IOMMU at hoplite/parion-f1e092d0 @ 1c47dd3 (+ lane runner commit)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86_64 6.2.0 TCG -cpu max,
+          q35, -m 256M, -smp 1, OVMF 4M pflash, isa-serial@0x3e8 irq=11,
+          virtio-blk-pci disable-legacy=on iommu_platform=on (1 MiB disk,
+          'VERIDIAN-G3-DMA:' pattern at sector 0)
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+         (P26-R6 triple; cargo check compose verified BEFORE first run — clean,
+          0 errors, ~988 pre-existing warnings)
+artifacts=kernel/logs/r26-7/run-{1..5}/logs/r26-milestone-tcg.{log,cmd.txt},
+          kernel/logs/r26-7/ir-on/logs/r26-milestone-tcg.{log,cmd.txt} (defect
+          reproduction), build debris (esp/ovmf/disks/target) gitignored.
+
+=====================================================================
+1) MILESTONE RUN — tools/run-r26-milestone-tcg.sh --intremap 0 x5
+   (IR-absent posture — see §2 for why; required chain carries no IR
+    markers and DQ-26-4 assumes IR unreachable under TCG)
+=====================================================================
+
+Initramfs: virtio_blk_driver.elf (domain-spawned via DRIVER_DOMAINS spec,
+cnode 270/tcb 271/anchor 416/base_slot 64) + tcg_driver.elf (r24-6b
+regression, cnode 260/tcb 261/anchor 408, init choreo thread toggles
+isa-serial IER for real GSI-11 edges) + registry.elf (Phase-11.4
+doomed-client reply test — the a1 wedge fix 14a3eb7 is an ancestor).
+
+Per-run table (external timeout 124 is the designed exit — guest idles
+in init after evidence):
+
+run  chainA  chainAr(reg)  chainB(vblk)  chainC(tcg)  fail_pats  terminal signature
+---  ------  -----------   ------------  -----------  ---------  ------------------
+1    ok      ok            ok            ok           none       [TCG-DRIVER] PASS -> post-exit #GP(0x400d20) -> idle
+2    ok      ok            ok            ok           none       identical
+3    ok      ok            ok            ok           none       identical
+4    ok      ok            ok            ok           none       identical
+5    ok      ok            ok            ok           none       identical
+
+  chainA/Ar/B/C = iter1_*_marker_chains=all_present_in_order on every run;
+  exit_status=0 in every sidecar; iter1_exit_status=124 (timeout) on every
+  run. Log sizes ~380-390 lines each; sha256 recorded per sidecar.
+
+Observed ordered chain (identical on all 5 runs; line numbers from run-1):
+
+  boot -> [PHASE2] platform manifest frozen ... installed=true
+       -> [R02A1] OBSERVE_BEFORE_SMP -> [PCI] device bdf=0000:00:03.0 (1af4:1042)
+       -> [IOMMU] program start confirm_te=true
+       -> caps segment=0 / prepared Root table / program start unit=0 / cap=
+       -> root table address written -> root table pointer accepted
+       -> context+iotlb invalidation ok -> faults cleared
+       -> translation enable requested -> translation enabled
+       -> [IOMMU] program complete dry_run=false te_enabled_units=1
+       -> PHASE3 selftest: roundtrip map ok -> readback ok -> unmap+flush ok
+          -> post-unmap fail-closed ok -> roundtrip PASS -> fault-path PASS
+       -> drain pass post-program -> [PHASE4] broker provisioned virtio-blk
+       -> [init] initramfs loaded -> [REG] reply-failure tolerated: PASS
+       -> [init] 'virtio_blk_driver.elf' claimed by a DRIVER_DOMAINS spec
+          — legacy spawn suppressed (P26-R8)
+       -> [loader] Spawning 'tcg_driver.elf' -> spawned ok
+          -> [init-tcg] choreo thread started
+       -> [loader] Spawning 'virtio_blk_driver.elf' -> spawned ok
+       -> [VBLK] boot arg0 -> VBLK_RDI_MATCH rdi=arg0=0x7ffffd000000
+          (entry-RDI == arg0 == DDENV_MAP_VADDR — both delivery doors agree)
+       -> VBLK_DDENV_CORROBORATED gen=2 handle=65 dma_auth=64
+          (spec tuple ns=PCI_BDF id=0x1800 GENERIC tag 0x30 EXCLUSIVE)
+       -> SYS_DMA_DOMAIN_CREATE: id=1 -> VBLK_DMA_DOMAIN_CREATED id=1 slot=66
+          (Authority(DEVICE_DMA)@64 exercised; domain lands handle+1 = 66)
+       -> VBLK_ATTACH_GATED attach=never gate=s5.1-ir (§5.1 boundary recorded)
+       -> virtio_get_status on claim-minted handle -> set_status 1->3->7
+       -> SYS_VIRTIO_DMA_MAP (IOVA 0x40020000 == G3_DMA_VADDR_BASE)
+       -> queue arm -> [PHASE4] ring-3 driver active
+       -> [PHASE4] dma translation verified (IOVA != HPA)
+       -> sector-0 read round-trip: pattern verify + FNV hash + used_idx==1
+          -> kernel cross-check -> [PHASE4] single round-trip PASS
+          (the driver's protocol sequence is read+verify+roundtrip_result;
+           the write leg is the runner's dd pre-fill of 'VERIDIAN-G3-DMA:'
+           at sector 0 — data lands through translated DMA and the guest
+           reads back exactly what the host wrote)
+       -> [PHASE4] revoke unmap+flush complete ranges=1
+       -> [PHASE4] iommu fault verified reason=dma-to-unmapped-iova
+          (post-revoke DMA faults closed deterministically)
+       -> [IOMMU] drain pass post-revoke -> [PHASE4] clean shutdown PASS
+  tcg regression (interleaved with the above on the cooperative scheduler;
+  its own order is pinned):
+       [TCG-DRIVER] boot arg0 -> TCG_RDI_MATCH -> claim corroborated gen=1
+       -> iomem mapped first=0x0 -> irq bound line=11 -> irq armed
+       -> [init-tcg] irq fired gen=1 (real GSI-11 edge via isa-serial IER)
+       -> irq notified badge=0x246b -> irq acked -> handle touched typed-err
+       -> [init-tcg] anchor revoked -> caps dead
+       -> re-claim gen=3 (init+driver) -> irq bound gen=2 (26.9j re-bind
+          through the fresh Interrupt singleton) -> iomem mapped -> gen2 caps live
+       -> [init-tcg] irq fired gen=2 -> choreography complete
+       -> irq notified gen2 -> irq acked gen2 -> [TCG-DRIVER] PASS
+       -> post-exit ring-3 #GP at RIP=0x400d20 CS=0x23 (documented
+          process_exit signature, not a fault)
+
+  Note on the gen numbers: tcg's re-claim is gen=3 here (vs gen=2 in lane
+  J evidence) because the generation counter is global — the vblk claim
+  consumed gen=2. 'irq bound gen=2' is the driver's own second-generation
+  label, not the cap generation. Chain asserts 're-claim gen=' prefix.
+
+=====================================================================
+2) REAL FINDING — kernel defect reproduced under intremap=on
+   (evidence: kernel/logs/r26-7/ir-on/logs/r26-milestone-tcg.{log,cmd.txt};
+    reported to coordinator, not fixed — out of this lane's scope)
+=====================================================================
+
+Same image, only difference is intel-iommu,intremap=on (the r25-11-era
+posture; QEMU 6.2's intremap default is 'auto' -> on, so omitting the
+property is equivalent).
+
+  log179: qemu-system-x86_64: Queued Invalidation enabled, should not use
+          register-based invalidation
+  log181: [PHASE3] iommu roundtrip FAIL reason=HardwareTimeout
+  log195: [PHASE4] broker provision FAILED reason=attach-context
+          HardwareTimeout
+  then:   KERNEL PANIC kernel/src/platform/broker/session.rs:41
+          'DriverSession dropped without being revoked by the broker'
+          -> [FATAL] System halted. Init never reached; all driver markers
+          absent.
+
+Mechanism (kernel defect, this head only): 26.9c/M-2 now enables the QI
+ring (IQA -> GCMD.QIE -> GSTS.QIES) inside enable_unit_ir — and IR
+enablement itself now SUCCEEDS on QEMU 6.2 (previously UnsafeToEnable;
+DQ-26-4 assumed IR unreachable under TCG). From the moment QIE latches,
+QEMU ignores ALL register-based invalidation: run_invalidate_plan's
+CCMD/IOTLB writes are refused and the IVT/ICC poll spins to
+HardwareTimeout. Every invalidation after IR arm is dead: the selftest
+map leg, then attach-context for 00:03.0.
+
+Second defect in the cascade: boot_selftest's attach-failure path
+returns without release_provisioned -> the DriverSession Drop bomb
+panics instead of failing soft -> boot halt. A selftest failure became
+fatal.
+
+Fix shape (kernel lane, not this one): once a unit's QI interface is
+armed, route context/IOTLB invalidation through QI descriptors too (or
+decline to arm QI); and unwind release_provisioned on the attach-fail
+path so a refused attach stays a soft failure.
+
+=====================================================================
+3) HARNESS NOTE (runner-only fix, no kernel touch)
+=====================================================================
+
+First run-3 attempt flagged chainA broken on
+"[loader] Spawning driver domain 'virtio_blk_driver.elf'..." — a serial
+INTERLEAVE artifact: the loader writes 'Spawning driver domain '<name>'
+and ''...'' as separate pieces and tcg_driver's boot print cut in
+between ('... orphaned on its own line). Marker shortened to
+"...domain 'virtio_blk_driver.elf" (and tcg's likewise); run-3 re-run
+clean. Same interleave split 'VBLK_DMA_DOMAIN_CREATED id=' from its tail
+('1 slot=66' two lines later) — detail greps corroborate id=1 slot=66.
+
+Runner also now exits nonzero on a broken chain, and the registry chain
+gates the verdict when --with-registry is on (was informational).
+
+=====================================================================
+SUMMARY
+=====================================================================
+milestone 26.7 = PASS, 5/5 deterministic under intremap=off:
+  production driver domain spawned end-to-end under the claim model —
+  spec claim -> DDENV (both doors, rdi=arg0) -> Authority(DEVICE_DMA)
+  -> DMA domain create -> §5.1 attach gate recorded -> claim-minted
+  VirtioDevice handle drives get_status -> DMA_MAP -> queue -> sector
+  round-trip through translated IOVA -> kernel cross-check -> revoke ->
+  fault-closed -> clean shutdown — PLUS registry wedge test and the full
+  tcg_driver r24-6b gen1+gen2 regression. Zero kernel-source edits.
+
+one REAL kernel finding (reported, unfixed by design): IR-on under
+QEMU 6.2 is newly reachable and broken — QI-armed units reject
+register-based invalidation -> HardwareTimeout cascade -> DriverSession
+panic halt. TCG milestone evidence therefore stands on the IR-absent
+posture every predecessor lane used; intremap=on repro kept in
+kernel/logs/r26-7/ir-on/ for the fixing lane.

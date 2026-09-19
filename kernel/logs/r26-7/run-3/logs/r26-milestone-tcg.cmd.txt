@@ -1,0 +1,32 @@
+timestamp_start=2026-09-19T13:06:00+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=
+virtio_blk=1
+registry=1
+smp=1
+timeout_s=240
+repeat=1
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=off
+disk_sha256=23e047f541d88dc78c984c426461a20172fe94d045a357a66a4d89a143d83312
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci iommu_platform=on, isa-serial@0x3e8 irq=11)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 13:06:00 up 50 min,  0 users,  load average: 0.04, 0.10, 0.08
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=off -drive format=raw,file=fat:rw:kernel/logs/r26-7/run-3/esp -chardev null,id=tcgirq -device isa-serial,iobase=0x3e8,irq=11,chardev=tcgirq -drive file=kernel/logs/r26-7/run-3/disks/test_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/r26-7/run-3/ovmf/OVMF_VARS-r26-7.fd -display none
+note=TCG emulated-evidence for the 26.7 milestone (production driver domain under the claim model + emulated IOMMU); not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainAr=present_in_order
+iter1_chainB=present_in_order
+iter1_chainC=present_in_order
+iter1_detail_found=VBLK_DDENV_CORROBORATED gen=
+iter1_detail_found=handle=65
+iter1_detail_found=dma_auth=64
+iter1_detail_found=VBLK_DMA_DOMAIN_CREATED id=
+iter1_detail_found=slot=66
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=41273733be7028f8f66357114eb502bbb8c92545eaac8a88b49f06dfe23b3e1a
+timestamp_end=2026-09-19T13:10:01+00:00
+exit_status=0
