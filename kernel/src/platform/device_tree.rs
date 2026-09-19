@@ -479,18 +479,34 @@ impl DeviceScope {
     }
 }
 
-/// A uniquely identified IOMMU unit and its firmware-derived device scope.
+/// Maximum firmware-derived scopes one [`IommuUnit`] record carries
+/// (mirrors the per-unit device-scope bound in `crate::acpi::dmar`).
+pub const MAX_IOMMU_SCOPES: usize = 16;
+
+/// A uniquely identified IOMMU unit and its firmware-derived device
+/// scopes. `scope` holds the first declared scope; additional scopes
+/// (multi-scope units — MULTISCOPE-REDUCTION-1 lifted in R0.7 step 25.6)
+/// live in `extra_scopes`. Coverage and overlap checks consult the full
+/// set via [`IommuUnit::scopes`]/[`IommuUnit::covers`]; `scope()` alone
+/// does not answer coverage.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct IommuUnit {
     id: IommuUnitId,
     scope: DeviceScope,
+    extra_scopes: [Option<DeviceScope>; MAX_IOMMU_SCOPES - 1],
+    extra_count: usize,
 }
 
 impl IommuUnit {
-    /// Construct an IOMMU unit policy record.
+    /// Construct an IOMMU unit policy record with one declared scope.
     #[must_use]
     pub const fn new(id: IommuUnitId, scope: DeviceScope) -> Self {
-        Self { id, scope }
+        Self {
+            id,
+            scope,
+            extra_scopes: [None; MAX_IOMMU_SCOPES - 1],
+            extra_count: 0,
+        }
     }
 
     /// Return the unique IOMMU unit identity.
@@ -499,10 +515,39 @@ impl IommuUnit {
         self.id
     }
 
-    /// Return the unit's managed-device scope.
+    /// Return the unit's first declared scope.
+    ///
+    /// Multi-scope units carry the remaining declarations in
+    /// `extra_scopes` — use [`Self::scopes`] or [`Self::covers`] for any
+    /// coverage question.
     #[must_use]
     pub const fn scope(self) -> DeviceScope {
         self.scope
+    }
+
+    /// Iterate every declared scope (first plus additional).
+    pub fn scopes(&self) -> impl Iterator<Item = &DeviceScope> + '_ {
+        core::iter::once(&self.scope).chain(
+            self.extra_scopes[..self.extra_count].iter().flatten(),
+        )
+    }
+
+    /// Append another declared scope to this unit's managed set
+    /// (bounded by [`MAX_IOMMU_SCOPES`]).
+    pub fn push_scope(&mut self, scope: DeviceScope) -> Result<()> {
+        if self.extra_count >= MAX_IOMMU_SCOPES - 1 {
+            return Err(PlatformError::IommuCapacityExceeded);
+        }
+        self.extra_scopes[self.extra_count] = Some(scope);
+        self.extra_count += 1;
+        Ok(())
+    }
+
+    /// Return whether any declared scope contains `device` — the
+    /// per-device coverage predicate (R0.7 P25-R6 scope-exactness).
+    #[must_use]
+    pub fn covers(&self, device: &DeviceId) -> bool {
+        self.scopes().any(|scope| scope.contains(*device))
     }
 }
 
@@ -667,12 +712,11 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
         {
             return Err(PlatformError::DuplicateIommuUnit);
         }
-        if self
-            .iommu_units
-            .iter()
-            .flatten()
-            .any(|existing| existing.scope().overlaps(unit.scope()))
-        {
+        if self.iommu_units.iter().flatten().any(|existing| {
+            existing
+                .scopes()
+                .any(|left| unit.scopes().any(|right| left.overlaps(*right)))
+        }) {
             return Err(PlatformError::IommuScopeCollision);
         }
         let slot = self
@@ -702,7 +746,7 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
         self.iommu_units
             .iter()
             .flatten()
-            .find(|unit| unit.scope().contains(*id))
+            .find(|unit| unit.covers(id))
             .map(|unit| unit.id())
     }
 

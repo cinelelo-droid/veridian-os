@@ -5,29 +5,38 @@
 //! broker-owned platform device tree BEFORE user-space exists, deterministically,
 //! with fail-closed rejection of duplicates and overlapping scopes.
 //!
-//! The platform model stores one [`DeviceScope`] per [`IommuUnit`] (sealed
-//! Phase 2 shape, unchanged by this module). A firmware unit with multiple
-//! explicit scopes is reduced to its first scope here; the authoritative
-//! per-device coverage remains in the IOMMU hardware discovery model
-//! (`kernel/src/iommu/`). This reduction does not affect the ownership proof,
-//! which concerns the unit set itself (ownership set == unit set).
+//! R0.7 step 25.6 lifted the Phase-3 MULTISCOPE-REDUCTION-1 single-scope
+//! reduction: the platform model now carries every scope a firmware unit
+//! declares ([`IommuUnit::scopes`], bounded by `MAX_IOMMU_SCOPES`), so
+//! coverage answers per-device against the complete set — the DMAR→inventory
+//! join the claim mint consumes (R0.7 P25-R6 / GAP-25-9/12, DQ-25-5).
+//! `include_all` units express `DeviceScope::PciSegment` as their coverage;
+//! their explicit scope entries still author endpoint records in the join.
 //!
-//! # Fail-closed reduction (C-9 / MULTISCOPE-REDUCTION-1)
+//! # Fail-closed coverage
 //!
-//! A device that appears ONLY in a dropped additional scope resolves to
-//! **no** platform IOMMU unit. [`resolve_protection`] maps that case to
+//! A device no declared scope contains resolves to **no** platform IOMMU
+//! unit: [`resolve_protection`] maps that case to
 //! [`DeviceProtection::Blocked`] (unprotected-deny), never to an
 //! unprotected-allow. No `DmaDomainAuthority` is bindable for such a device,
 //! so no mapping may be programmed for it.
 
 use heapless::Vec;
 
-use crate::platform::device_tree::{DeviceId, DeviceScope, DeviceTree, IommuUnit, IommuUnitId};
+use crate::platform::attributes::DeviceCapabilities;
+use crate::platform::device_tree::{
+    DeviceId, DeviceScope, DeviceTree, DeviceType, IommuUnit, IommuUnitId, PlatformDevice,
+    MAX_IOMMU_SCOPES,
+};
 use crate::platform::error::{PlatformError, Result};
-use crate::platform::interrupt::PciBdf;
+use crate::platform::interrupt::{InterruptSource, PciBdf};
 
 /// Maximum platform-model IOMMU units (mirrors `iommu::MAX_IOMMU_UNITS`).
 pub const MAX_PLATFORM_IOMMU_UNITS: usize = 8;
+
+/// `DeviceType::Generic` tag authored on DMAR-scope-derived PCI endpoint
+/// records (documented tag; the DMAR scope walk carries no class code).
+pub const DMAR_ENDPOINT_TYPE_TAG: u16 = 0x30;
 
 /// One firmware IOMMU device scope, reduced to PCI identity terms.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,15 +76,30 @@ fn scope_to_platform(segment: u16, scope: FirmwareIommuScope) -> Result<DeviceSc
     Ok(DeviceScope::Exact(DeviceId::Pci(bdf)))
 }
 
-/// Reduce one firmware unit to a single platform scope (fail-closed).
-fn unit_scope(unit: &FirmwareIommuUnit<'_>) -> Result<DeviceScope> {
+/// Express every scope a firmware unit declares (bounded, fail-closed).
+///
+/// An `include_all` unit's coverage is the whole segment — `PciSegment`
+/// alone answers coverage completely, so its explicit entries are not
+/// repeated on the unit record (they still author endpoint records via
+/// [`join_iommu_inventory`]). A non-include-all unit expresses each
+/// firmware scope verbatim; a scope-less one is malformed and rejected.
+fn unit_scopes(unit: &FirmwareIommuUnit<'_>) -> Result<Vec<DeviceScope, MAX_IOMMU_SCOPES>> {
+    let mut out = Vec::new();
     if unit.include_all {
-        return Ok(DeviceScope::PciSegment {
+        out.push(DeviceScope::PciSegment {
             segment: unit.segment,
-        });
+        })
+        .map_err(|_| PlatformError::IommuCapacityExceeded)?;
+        return Ok(out);
     }
-    let first = unit.scopes.first().ok_or(PlatformError::InvalidProperty)?;
-    scope_to_platform(unit.segment, *first)
+    for scope in unit.scopes {
+        out.push(scope_to_platform(unit.segment, *scope)?)
+            .map_err(|_| PlatformError::IommuCapacityExceeded)?;
+    }
+    if out.is_empty() {
+        return Err(PlatformError::InvalidProperty);
+    }
+    Ok(out)
 }
 
 /// Deterministically materialize firmware IOMMU units into platform records.
@@ -85,10 +109,10 @@ fn unit_scope(unit: &FirmwareIommuUnit<'_>) -> Result<DeviceScope> {
 /// tables yields identical ids. Every input unit yields exactly one record,
 /// so the registered ownership set equals the hardware unit set.
 ///
-/// **Multi-scope reduction:** a firmware unit with multiple explicit scopes is
-/// reduced to its FIRST scope; additional scopes are dropped (full multi-scope
-/// support is deferred — MULTISCOPE-REDUCTION-1). Devices present only in a
-/// dropped scope are NOT silently treated as covered: they resolve to
+/// **All declared scopes are expressed** (MULTISCOPE-REDUCTION-1 lifted in
+/// R0.7 step 25.6): the record's first scope plus up to
+/// `MAX_IOMMU_SCOPES - 1` additional scopes. Devices in any declared scope
+/// resolve as covered; devices in none remain
 /// [`DeviceProtection::Blocked`] via [`resolve_protection`].
 pub fn materialize_iommu_units<const N: usize>(
     units: &[FirmwareIommuUnit<'_>],
@@ -96,11 +120,71 @@ pub fn materialize_iommu_units<const N: usize>(
     let mut out = Vec::new();
     for (index, unit) in units.iter().enumerate() {
         let id = IommuUnitId::new(((unit.segment as u32) << 8) | (index as u32));
-        let scope = unit_scope(unit)?;
-        out.push(IommuUnit::new(id, scope))
+        let scopes = unit_scopes(unit)?;
+        let (first, rest) = scopes
+            .split_first()
+            .ok_or(PlatformError::InvalidProperty)?;
+        let mut record = IommuUnit::new(id, *first);
+        for scope in rest {
+            record.push_scope(*scope)?;
+        }
+        out.push(record)
             .map_err(|_| PlatformError::IommuCapacityExceeded)?;
     }
     Ok(out)
+}
+
+/// The DMAR→inventory join (R0.7 step 25.6 / GAP-25-9, P25-R6).
+///
+/// Registers every materialized unit into `tree` (fail-closed on duplicate
+/// ids or overlapping scopes — one device resolves to at most one unit),
+/// then authors a `DeviceId::Pci` endpoint record for each endpoint-scope
+/// entry, declaring `dma_scope = Exact(id)` — the populated scope the claim
+/// path's `Authority(DeviceDma)` mint reads.
+///
+/// Endpoint records are join-idempotent: a scope entry naming a device that
+/// already has a record (a static declaration, or a repeated DMAR entry)
+/// contributes nothing further. Bus-scope entries author no endpoint record
+/// — the `PciBus` unit scope covers their devices without enumerating them;
+/// devices claimable by name enter only through entries that name them
+/// (PCI-enumeration-driven records are a later lane's input).
+///
+/// Returns the number of endpoint records authored. Fail-closed: any
+/// rejection aborts the join — callers discard the partially-written tree.
+pub fn join_iommu_inventory<const N: usize>(
+    tree: &mut DeviceTree<N>,
+    units: &[FirmwareIommuUnit<'_>],
+) -> Result<usize> {
+    let records = materialize_iommu_units::<MAX_PLATFORM_IOMMU_UNITS>(units)?;
+    for record in records {
+        tree.register_iommu(record)?;
+    }
+
+    let mut authored = 0usize;
+    for unit in units {
+        for scope in unit.scopes {
+            if scope.bus_scope {
+                continue;
+            }
+            let bdf = PciBdf::new(unit.segment, scope.bus, scope.device, scope.function)
+                .map_err(|_| PlatformError::InvalidProperty)?;
+            let id = DeviceId::Pci(bdf);
+            if tree.device(&id).is_some() {
+                continue;
+            }
+            tree.register_device(
+                PlatformDevice::new(
+                    id,
+                    DeviceType::Generic(DMAR_ENDPOINT_TYPE_TAG),
+                    DeviceCapabilities::from_bits(DeviceCapabilities::DMA),
+                    InterruptSource::PciMsi { bdf, message: 0 },
+                )
+                .with_dma_scope(DeviceScope::exact(id)),
+            )?;
+            authored += 1;
+        }
+    }
+    Ok(authored)
 }
 
 /// Fail-closed device-protection outcome at the IOMMU boundary.
@@ -108,16 +192,16 @@ pub fn materialize_iommu_units<const N: usize>(
 pub enum DeviceProtection {
     /// The device resolves to exactly one IOMMU unit.
     Covered(IommuUnitId),
-    /// No unit covers this device (including a device present only in a dropped
-    /// additional scope): unprotected-deny, never unprotected-allow.
+    /// No declared unit scope contains this device: unprotected-deny,
+    /// never unprotected-allow.
     Blocked,
 }
 
 /// Resolve a device's protection state against the broker-owned unit set.
 ///
 /// `None` from [`DeviceTree::resolve_device_iommu`] is translated to
-/// [`DeviceProtection::Blocked`] so a device covered by no unit (or by a
-/// dropped scope only) is fail-closed, never passed through.
+/// [`DeviceProtection::Blocked`] so a device covered by no unit's declared
+/// scope is fail-closed, never passed through.
 pub fn resolve_protection<const N: usize>(
     tree: &DeviceTree<N>,
     device: &DeviceId,
