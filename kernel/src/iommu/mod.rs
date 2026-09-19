@@ -367,6 +367,16 @@ impl IommuManager {
             Err(AuthorityRejection::Rejected(_)) => return Err(IommuError::PermissionDenied),
         }
 
+        // Record capacity is checked BEFORE any hardware side effect
+        // (F-3, 25.13b): the in-memory record is bounded
+        // (MAX_DMA_MAPPINGS), and a `CapacityFull` push failure after
+        // the tables were programmed would leave a live translation no
+        // unmap/revoke/verify path could ever see. The manager lock is
+        // held for the whole call, so the check reserves the slot.
+        if self.domain(domain)?.mappings.is_full() {
+            return Err(IommuError::CapacityFull);
+        }
+
         // Program the second-level tables on the backend this domain's
         // devices actually resolve to (GAP-25-7): Intel-scope domains
         // program VT-d SLPTs, AMD-scope domains program AMD-Vi tables,
@@ -388,17 +398,38 @@ impl IommuManager {
             }
         }
 
-        // Record the mapping in-memory (bounded).
-        let domain = self.domain_mut(domain)?;
-        domain
-            .mappings
-            .push(DmaMapping {
-                iova,
-                hpa,
-                len,
-                perms,
-            })
-            .map_err(|_| IommuError::CapacityFull)?;
+        // Record the mapping in-memory (bounded). The pre-check above
+        // reserves the slot; if a push still fails the hardware leg is
+        // unwound — a live leaf is never left without its record (F-3).
+        let recorded = {
+            let domain = self.domain_mut(domain)?;
+            domain
+                .mappings
+                .push(DmaMapping {
+                    iova,
+                    hpa,
+                    len,
+                    perms,
+                })
+                .is_ok()
+        };
+        if !recorded {
+            match backend {
+                IommuBackendKind::IntelVtd => {
+                    if let Ok(aw) = self.domain_intel_aw(self.domain(domain)?) {
+                        let _ =
+                            intel_vtd::unmap_domain_range(self, root, iova, len, aw);
+                    }
+                    core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+                    let _ = intel_vtd::flush_domain(self, domain, Some((iova, len)));
+                }
+                IommuBackendKind::AmdVi => {
+                    let _ = amd_vi::unmap_domain_range(self, root, iova, len);
+                    let _ = amd_vi::flush_domain(self);
+                }
+            }
+            return Err(IommuError::CapacityFull);
+        }
         Ok(())
     }
 
