@@ -6329,6 +6329,10 @@ pub mod amd_encoding;
 #[path = "../../../src/iommu/intel_encoding.rs"]
 pub mod intel_encoding;
 
+// Phase 25.3: pure per-unit VT-d capability snapshot + probe policy (DQ-25-9).
+#[path = "../../../src/iommu/intel_caps.rs"]
+pub mod intel_caps;
+
 // Phase 4 S2: PCI model types by #[path]
 #[path = "../../../src/pci/device.rs"]
 pub mod pci_device;
@@ -6563,6 +6567,13 @@ pub mod r24_5b;
 /// against the real installed window, and recycled-identity registry
 /// exactness.
 pub mod r24_6a;
+
+/// Phase 25.3 / R0.7 DQ-25-9 (P25-R2/R4, GAP-25-11): CAP/ECAP capability
+/// probing — the cached per-unit snapshot (`VtdUnitCaps`), narrowest-legal
+/// AW selection over SAGAW∩MGAW, FRO-derived fault-record window (fixes
+/// the hardcoded 0x40/0x48 defect), ND→DID-width bound, and
+/// ECS-recorded-not-enabled policy.
+pub mod r25_3;
 
 /// Phase 25.6 / R0.7 P25-R6 (GAP-25-9/12, DQ-25-5): the DMAR→inventory
 /// join — multi-scope unit materialization (MULTISCOPE-REDUCTION-1
