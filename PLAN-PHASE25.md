@@ -67,6 +67,7 @@ implementation steps start.
 | 25.10 | Attach/detach Intel path: coverage → broker policy → IR check → `program_device_context` → bookkeeping; detach = quiesce + context-clear + domain-scoped invalidate. | plumbing host; behavior gated | 25.5, 25.8 |
 | 25.11 | QEMU `intel-iommu` emulated evidence: `iommu-smoke`/`iommu-program` run, register readback, translation roundtrip, fault-path selftest. | emulated (TCG) | 25.4–25.10 |
 | 25.12 | R0.7 gate evidence: real-hardware VT-d run (CAP/ECAP, enable, per-domain invalidate, IR, fault injection, attach/detach, passthrough probe) → `IOMMU_STATE.md` R0.7 section + roadmap flip. | **hardware** | 25.11 |
+| 25-rev | Read-only adversarial+fidelity review of 25.2–25.11 → `REVIEW-INTERNAL-PHASE25-2026-09-19.md` (verdict: DEVIATION — 5 major / 7 minor / 9 notes; IOTLB DR/DW+IAIG bit bugs, GCMD IRE-drop at attach, map-record-after-hw leak, dead quarantine arm, unreachable §5.1 gate). | review | this branch |
 
 Step numbering is provisional — the architect may re-scope. The
 design questions this plan must resolve are `DQ-25-1..10` and the gap
