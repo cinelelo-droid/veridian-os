@@ -1,0 +1,58 @@
+# r25-review — Phase 25 (25.2..25.11) read-only adversarial+fidelity review
+# Base: origin/hoplite/parion-f1e092d0 (119ec74).
+# Branch: p25/review-impl.
+# Output: REVIEW-INTERNAL-PHASE25-2026-09-19.md (verdict DEVIATION —
+#   5 major / 7 minor / 9 notes) + one ledger row in PLAN-PHASE25.md.
+#   No source, plan, or normative text modified (the single ledger row
+#   at the end of PLAN-PHASE25.md is the sanctioned edit).
+
+## Steps performed
+
+# 1. Branch
+git checkout -b p25/review-impl origin/hoplite/parion-f1e092d0
+
+# 2. Normative inputs read:
+#    - PLAN-PHASE25.md ledger rows 25.2..25.11 + P25-R1..R10
+#    - docs/ring0/R0_6_IOMMU_DESIGN.md §4.5, §5, §5.1, §5.2, §5.5, §6.5, §6.6
+#    - docs/ring0/R0_7_VTD_SURFACE_AUDIT.md GAP-25-1..14, DQ-25-1..10
+
+# 3. Fidelity pass — full-file reads of the audited surface:
+#    kernel/src/iommu/{intel_encoding,intel_caps,scope,tables,
+#      intel_invscope,intel_ir,fault,intel_vtd,mod,bounds,selftest}.rs
+#    kernel/src/{dma_domain.rs, cap/space.rs (DMA surface),
+#      platform/{wiring,iommu_wiring,device_tree}.rs,
+#      platform/broker/{policy,broker}.rs, acpi/dmar.rs,
+#      virtio/{boot_selftest,handoff}.rs, syscall/mod.rs (drain hook)}
+
+# 4. Encoding cross-reference (independent of the repo's golden vectors):
+#    QEMU hw/i386/intel_iommu_internal.h + Linux drivers/iommu/intel/iommu.h
+#    → every constant/extractor bit-checked. Found: IOTLB_DR/DW at 59/58
+#    (spec 49/48), IOTLB_IAIG_MASK at [57:56] (spec [58:57]); all other
+#    offsets/bits/formats bit-exact.
+
+# 5. Adversarial pass — multi-unit/multi-segment, DID aliasing, detach
+#    races (CAP_SPACE→SMOKE_MANAGER order verified), InvalidatePlan
+#    under-invalidation, IRTE sid aliasing, fault drain vs revoke,
+#    context-clear vs re-attach, RMRR-vs-Authorized ordering, golden-
+#    vector self-consistency vs spec correctness, QEMU-observed values
+#    vs code assumptions.
+
+# 6. Evidence claims check: kernel/logs/r25-11/logs/r25-11-tcg{,-smoke,
+#    -dry}.log + .cmd.txt sidecars re-read; register values recomputed.
+#    The iaig anomalies in the shipped log are themselves evidence of
+#    the IAIG mask bug; "IRTA/SIRTP still hardware evidence" claim
+#    flagged (enable fails before any IR MMIO write).
+
+# 7. Compile confirmations:
+cargo check -p veridian-kernel --target x86_64-unknown-none
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features "iommu-program,iommu-program-confirm"
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features "pci-program,iommu-program,iommu-program-confirm,virtio,r02b-i1-logical-topology"
+# all clean
+
+# 8. Deliverables:
+#    REVIEW-INTERNAL-PHASE25-2026-09-19.md (repo root)
+#    PLAN-PHASE25.md — one ledger row appended (only existing-file edit)
+#    kernel/logs/solo-integration/r25-review-impl.cmd.txt (this file)
+# Commit: "phase25 review: <desc>" ; push p25/review-impl only.
