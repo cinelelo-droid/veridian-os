@@ -136,9 +136,14 @@ fn author_declared_resources(
         })?,
     )?;
 
-    // Framebuffer as a declared resource (when bootinfo carries one) —
-    // mirrors the slot-21 foreign untyped exactly.
-    if let Some((phys, len)) = hints.framebuffer {
+    // Framebuffer as a declared resource (when bootinfo carries one).
+    // The declared window is a single page at the fb base — the claim
+    // anchor for ownership of the display device. The pixel buffer is
+    // NOT claimed through this window: MAP_FRAME maps one frame per
+    // call, so claimable IoMem windows are bounded to 4 KiB (26.5),
+    // and the buffer itself is reached through the slot-21 untyped +
+    // per-page map path the console already uses.
+    if let Some((phys, _len)) = hints.framebuffer {
         device_tree.register_device(
             PlatformDevice::new(
                 DeviceId::platform(DECLARED_DEVICE_NAMESPACE, DECLARED_FRAMEBUFFER_DEVICE_ID),
@@ -146,7 +151,7 @@ fn author_declared_resources(
                 DeviceCapabilities::from_bits(0),
                 InterruptSource::LegacyIsaLine { line: 0 },
             )
-            .try_with_mmio_window(phys, len)?,
+            .try_with_mmio_window(phys, 0x1000)?,
         )?;
     }
 
