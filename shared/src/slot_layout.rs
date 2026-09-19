@@ -69,3 +69,31 @@ pub const CHILD_CSPACE_LLM_WORKER_DONE_NOTIF_SLOT: u64 = 288;
 /// Authority cap at this cptr). Slots 0..32 stay free for the domain's
 /// own bootstrap shape (self CNode at 0, bootstrap Untyped at 1).
 pub const CHILD_CSPACE_VMM_AUTHORITY_SLOT: u64 = 32;
+
+// ── Phase 27.3 (P27-R5 / DQ-27-1(a)): domain-service plumbing ──────
+//
+// A claim-spawned domain's Minimal root fills slots 0 (self CNode) and
+// 1 (bootstrap Untyped), so the agent contract's registry@1/self-EP@3/
+// provider-TCB@4/client-EP@5 shape cannot carry the service surface —
+// CHILD_CSPACE_REGISTRY_SLOT=1 collides with the Untyped. A
+// `DriverDomainSpec.service` block therefore mints the same four caps
+// the legacy `spawn_virtio_driver` injects — registry endpoint copy,
+// service endpoint, provider TCB, client endpoint — into this
+// dedicated domain band, disjoint from every claim window a spec may
+// declare and from every constant above. The domain ELF reads these
+// cptrs directly (same contract status as the CHILD_CSPACE_* family).
+
+/// Registry endpoint copy (WRITE) — the domain registers and looks up
+/// services through it exactly like an agent's `CHILD_CSPACE_REGISTRY_SLOT`.
+pub const DOMAIN_SERVICE_REGISTRY_SLOT: u64 = 96;
+/// The service's receive door: the endpoint the domain registers under
+/// its service name (RW|GRANT — a copy is handed to each requester).
+pub const DOMAIN_SERVICE_SELF_ENDPOINT_SLOT: u64 = 97;
+/// Provider-server thread TCB — the domain configures and starts its
+/// provider loop on this cap (WRITE).
+pub const DOMAIN_SERVICE_PROVIDER_TCB_SLOT: u64 = 98;
+/// Client-role receive endpoint (RW) — the domain's own requester
+/// traffic (service replies, chunk streams) lands here, never on the
+/// service door; the provider and client roles must not share one
+/// receive endpoint (same rule as `CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT`).
+pub const DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT: u64 = 99;

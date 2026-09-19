@@ -1,0 +1,120 @@
+# r27-3-svcplumb — Phase 27.3: domain service plumbing (init/loader)
+# Base: origin/hoplite/parion-f1e092d0 (head 07f8d8c at lane start —
+#   post 26.10 merge).
+# Branch: p27/c-svcplumb.
+# Inputs: PLAN-PHASE27.md (architect-ratified; rulings P27-R1..R8;
+#   DQ-27-1 resolved to option (a) — DOMAIN_SERVICE_* + spec block).
+# Owned files: init/src/loader.rs (DomainServiceSpec + spec.service +
+#   DRIVER_DOMAINS vblk entry + spawn_driver_domain mint block),
+#   shared/src/slot_layout.rs (additive DOMAIN_SERVICE_* band),
+#   kernel/tests/r01a-host/src/r27_3.rs + lib.rs registration,
+#   PLAN-PHASE27.md ledger, this sidecar.
+# Not touched: docs/ring0/, shared/src/d3_contract.rs, kernel/src/
+#   (26.10 owns iommu — disjoint), crates/virtio-blk-driver (27.4),
+#   tools/ + service profile (27.5), tcg_driver/, vmm_smoke/.
+
+## Ruling applied — P27-R5 / DQ-27-1(a)
+
+# Service plumbing reaches a claim-spawned domain by spec extension +
+# loader mint. NOT DDENV (frozen schema, INV-DD-11) and NOT slot reuse
+# (domain slot 1 is bootstrap Untyped — CHILD_CSPACE_REGISTRY_SLOT=1
+# cannot carry the registry EP). New domain-shape DOMAIN_SERVICE_*
+# constants are additive to slot_layout.rs (24.5 VMM_AUTHORITY_SLOT
+# precedent — appended constants, no renumbering, no touched lines
+# above the new block).
+
+## Chosen bands (the audit)
+
+# Child CNode — DOMAIN_SERVICE_* band = 96..99:
+#   DOMAIN_SERVICE_REGISTRY_SLOT          = 96  (registry EP copy, WRITE)
+#   DOMAIN_SERVICE_SELF_ENDPOINT_SLOT     = 97  (service receive door,
+#                                                RW|GRANT)
+#   DOMAIN_SERVICE_PROVIDER_TCB_SLOT      = 98  (provider TCB, WRITE)
+#   DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT   = 99  (client receive EP, RW)
+# First aligned band above every occupied domain child slot:
+#   bootstrap 0/1, agent-shape constants 2..5, vmm authority 32,
+#   tcg claim window 32..34 + IRQ notif 40 + sync 41/42,
+#   vblk claim window 64/65 + driver DmaDomain 66,
+#   e1000 claim 32/33, LLM windows 256..258/272..274/288,
+#   broker device 320. Disjoint — proven by
+#   r27_3::domain_service_band_disjoint_from_everything.
+#
+# Init root — staging triple = 272..274 (endpoint/provider-TCB/client-EP):
+#   the vblk domain's own agent-stride tail (270/271 pair +2..+4 —
+#   the legacy provider TCB at 232 in the 230/231 stride is the
+#   precedent). Clear of: e1000 pair 280/281, e1000 staging 282..299,
+#   agent EP/scratch 300..341, vblk staging 342..399, anchor bands
+#   400..419 + 445..449, vmm staging 420..444, choreo 450..453,
+#   validate claim windows 460..464, tcg staging 465..489,
+#   AGENT_MEM_GRANT_SLOT 490. Registry EP needs no staging slot — it is
+#   minted as a copy of CPTR_REGISTRY_ENDPOINT (init-root 51).
+#   Proven by r27_3::service_init_root_slots_audit.
+
+## Minted set (spawn_driver_domain step 7.6, Some(service) gate)
+
+# Exactly four caps, mirroring the legacy spawn_virtio_driver
+# injections at CHILD_CSPACE_* slots:
+#   1. cnode_mint(CPTR_REGISTRY_ENDPOINT → child 96, WRITE)
+#   2. retype_endpoint(272) → cnode_mint(→ child 97, RW|GRANT)
+#   3. retype_tcb(273)      → cnode_mint(→ child 98, WRITE)
+#   4. retype_endpoint(274) → cnode_mint(→ child 99, RW)
+# Ordered after the sync install, before tcb_start — every slot exists
+# before the domain's first instruction. Each mint failure prints a
+# named marker and revokes the installed claim anchors (same
+# discipline as the sync block). Success prints
+#   [loader] domain service 'blk' plumbed
+# for the 27.5 evidence chain. Shape is orthogonal to requests/sync:
+# `service` is an independent Option on the spec.
+
+# Wired on the virtio_blk_driver.elf spec only:
+#   service = Some(DomainServiceSpec { name: "blk",
+#     endpoint_slot: 272, provider_tcb_slot: 273,
+#     client_endpoint_slot: 274 })
+# vmm_smoke/tcg_driver/e1000 specs carry service: None.
+
+# STOP-check disposition: the Minimal root CAN carry the minted
+# provider TCB — the loader retypes a blank TCB and mints the cap;
+# VSpace/CSpace binding happens domain-side at tcb_create/configure on
+# the child's own cap (identical to the legacy path, where
+# tcb_configure(slot, entry, 0, 0, 0) inherits the caller's spaces).
+# No improvisation needed.
+
+## Host pins (kernel/tests/r01a-host/src/r27_3.rs — 7 tests)
+
+#   domain_service_slot_values_pin — 96/97/98/99 constants in
+#   slot_layout.rs. domain_service_band_disjoint_from_everything —
+#   band vs all 18 contract constants + 9 occupied child ranges.
+#   virtio_blk_service_block_source_pin — spec block fields + exactly
+#   one service:Some / three service:None in the table.
+#   service_spec_shape_source_pin — DomainServiceSpec {name + 3
+#   init-root slots} as Option<DomainServiceSpec> on DriverDomainSpec.
+#   service_mint_set_source_pin — exactly 4 cnode_mint calls, the
+#   rights set above, each DOMAIN_SERVICE_* minted exactly once.
+#   service_mint_ordering_source_pin — Some-gated, after sync, before
+#   start, anchor-revoke failure discipline.
+#   service_init_root_slots_audit — 272..274 disjoint from the 20
+#   occupied init-root ranges.
+
+## Verification (host-only step — no TCG leg in 27.3)
+
+#   cargo check -p veridian-shared -p init -p libveridian
+#     --target x86_64-unknown-none        — green
+#   cargo check -p vmm_smoke --target x86_64-unknown-none — green
+#   cargo check -p veridian-kernel --target x86_64-unknown-none — green
+#   cargo check -p veridian-kernel --target x86_64-unknown-none
+#     --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+#     — green
+#   Host (cwd /tmp, RUST_MIN_STACK=16777216):
+#     1593 passed / 0 failed / 19 ignored (+19 doctests)
+#     = 1586 baseline + 7 new r27_3 pins.
+
+## Files changed
+
+#   shared/src/slot_layout.rs    DOMAIN_SERVICE_* band (additive tail)
+#   init/src/loader.rs           DomainServiceSpec, DriverDomainSpec
+#                                .service, DRIVER_DOMAINS (vblk block +
+#                                3x None), spawn_driver_domain mint
+#                                block, slot-budget doc line
+#   kernel/tests/r01a-host/src/r27_3.rs + lib.rs registration
+#   kernel/logs/solo-integration/r27-3-svcplumb.cmd.txt
+#   PLAN-PHASE27.md              ledger row 27.3

@@ -6789,6 +6789,14 @@ pub mod r26_j;
 // strict entry keeps the fail-closed refuse.
 pub mod r26_m;
 
+// ─── Phase 27.3 (P27-R5 / DQ-27-1(a)): domain-service plumbing —
+// DriverDomainSpec.service + the DOMAIN_SERVICE_* child band (96..99) +
+// the loader mint mirroring the legacy spawn_virtio_driver injections,
+// wired on the virtio_blk_driver.elf spec. Pins: band disjointness
+// against every slot_layout constant + every occupied domain/init-root
+// range, the spec block, and the exact minted four-cap set.
+pub mod r27_3;
+
 // ─── Phase 26.8 (stretch): second PCI device claim domain — the
 // e1000 claim-only stub on the QEMU default NIC at 00:02.0. The DMAR
 // join authors its endpoint record (GENERIC/0x30, dma_scope declared)

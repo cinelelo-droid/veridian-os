@@ -800,6 +800,31 @@ pub struct DomainSyncNotifs {
     pub child_d2i_slot: u64,
 }
 
+/// Phase 27.3 (P27-R5 / DQ-27-1(a)): optional domain-service plumbing —
+/// the claim-model counterpart of the legacy `spawn_virtio_driver`
+/// injections at `CHILD_CSPACE_*` slots. The Minimal root's slot 1 is
+/// bootstrap Untyped, so the service surface lives on the frozen
+/// `DOMAIN_SERVICE_*` band in the child CNode (slot_layout.rs); the
+/// fields below are the *init-root* slots staging the minted objects —
+/// the registry endpoint mint is a copy of `CPTR_REGISTRY_ENDPOINT` and
+/// needs no staging slot. Orthogonal to `requests`/`sync`: a domain may
+/// carry claims, a service, both, or neither.
+pub struct DomainServiceSpec {
+    /// Service name the domain registers (e.g. `"blk"`) — spec metadata;
+    /// the ELF performs the registration itself through the minted
+    /// registry endpoint.
+    pub name: &'static str,
+    /// Init-root slot the service's receive-door endpoint is retyped
+    /// into; minted RW|GRANT at `DOMAIN_SERVICE_SELF_ENDPOINT_SLOT`.
+    pub endpoint_slot: u64,
+    /// Init-root slot the provider-server TCB is retyped into; minted
+    /// WRITE at `DOMAIN_SERVICE_PROVIDER_TCB_SLOT`.
+    pub provider_tcb_slot: u64,
+    /// Init-root slot the client endpoint is retyped into; minted RW at
+    /// `DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT`.
+    pub client_endpoint_slot: u64,
+}
+
 /// A declarative driver-domain spawn entry — init's manifest-of-record
 /// for claim-bearing domains while the kernel component-manifest path
 /// does not reach init. Absent ELF = domain skipped (per-initramfs
@@ -829,6 +854,11 @@ pub struct DriverDomainSpec {
     /// Sync channel minted into the child before start when the spec
     /// carries a post-spawn choreography (see `start_domain_choreo`).
     pub sync: Option<DomainSyncNotifs>,
+    /// 27.3 (P27-R5): optional service plumbing — when `Some`, the
+    /// loader mints the four-cap service set (registry EP copy, service
+    /// endpoint, provider TCB, client endpoint) into the
+    /// `DOMAIN_SERVICE_*` child band before start.
+    pub service: Option<DomainServiceSpec>,
 }
 
 /// The declarative driver-domain table.
@@ -841,7 +871,10 @@ pub struct DriverDomainSpec {
 /// 342..399 / 420..444 / 465..489 — all inside the free bands around the
 /// agent self-endpoint/scratch range (300..341) and
 /// `AGENT_MEM_GRANT_SLOT` (490), and clear of the 24.6b choreography
-/// slots (450..453) and the validate-time claim windows (460..464).
+/// slots (450..453) and the validate-time claim windows (460..464);
+/// domain-service staging objects (27.3) occupy a spec's own stride
+/// tail (272..274 for the `270/271` pair — the legacy provider TCB at
+/// 232 in the `230/231` stride is the precedent).
 ///
 /// P26-R8: a spec here *claims* its initramfs member — init's legacy
 /// `spawn_virtio_driver`/`SYS_VIRTIO_BIND` dispatch consults
@@ -871,6 +904,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             base_slot: veridian_shared::slot_layout::CHILD_CSPACE_VMM_AUTHORITY_SLOT as u16,
         }],
         sync: None,
+        service: None,
     },
     // tcg_driver: claims the declared TCG test device (ns=1,id=0) —
     // the 24.6 demo claim→DDENV→driver path. Window at 32: IoMem@32,
@@ -899,6 +933,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             init_d2i_slot: TCG_D2I_SLOT,
             child_d2i_slot: 42,
         }),
+        service: None,
     },
     // virtio_blk_driver (P26-26.2): claims the DMAR-joined PCI
     // endpoint record for the emulated virtio-blk device at 00:03.0 —
@@ -932,6 +967,20 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             base_slot: 64,
         }],
         sync: None,
+        // 27.3 (P27-R5): the `blk` service plumbing — the loader mints
+        // the registry-EP copy, service endpoint, provider TCB, and
+        // client endpoint into the DOMAIN_SERVICE_* band (child cptrs
+        // 96..99), staged through init-root slots 272..274 (this
+        // domain's stride tail — the legacy provider TCB sits at 232
+        // in the 230/231 stride). The claim window owns 64/65 (and the
+        // driver's DmaDomain lands at 66) — disjoint by the r27_3
+        // audit pins.
+        service: Some(DomainServiceSpec {
+            name: "blk",
+            endpoint_slot: 272,
+            provider_tcb_slot: 273,
+            client_endpoint_slot: 274,
+        }),
     },
     // e1000_claim_stub (P26-26.8 stretch): claims the DMAR-joined PCI
     // endpoint record for the emulated e1000 NIC at 00:02.0 — QEMU's
@@ -962,6 +1011,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             base_slot: 32,
         }],
         sync: None,
+        service: None,
     },
 ];
 
@@ -1282,6 +1332,80 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
             }
             return false;
         }
+    }
+
+    // 7.6. Domain service (P27-R5 / 27.3): a spec carrying `service`
+    //      gets the legacy `spawn_virtio_driver` four-cap injection
+    //      minted into the DOMAIN_SERVICE_* band — a registry endpoint
+    //      copy (WRITE), the service receive-door endpoint (RW|GRANT),
+    //      the provider TCB (WRITE), and the client endpoint (RW) —
+    //      staged through the spec's init-root slots. Same rule as the
+    //      sync channel: every slot exists before the domain's first
+    //      instruction, and a failure aborts the spawn with the claim
+    //      anchors revoked.
+    if let Some(service) = &spec.service {
+        if cnode_mint(
+            CPTR_REGISTRY_ENDPOINT,
+            spec.cnode_slot,
+            veridian_shared::slot_layout::DOMAIN_SERVICE_REGISTRY_SLOT,
+            libveridian::types::CapRights::WRITE.0,
+            0,
+        ) == u64::MAX
+        {
+            print("[loader] failed to inject domain registry endpoint\n");
+            for j in 0..claimed {
+                let _ = cnode_revoke(spec.anchor_base + j as u64);
+            }
+            return false;
+        }
+        if retype_endpoint(service.endpoint_slot) == u64::MAX
+            || cnode_mint(
+                service.endpoint_slot,
+                spec.cnode_slot,
+                veridian_shared::slot_layout::DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
+                libveridian::types::CapRights::RW.0 | libveridian::types::CapRights::GRANT.0,
+                0,
+            ) == u64::MAX
+        {
+            print("[loader] failed to inject domain service endpoint\n");
+            for j in 0..claimed {
+                let _ = cnode_revoke(spec.anchor_base + j as u64);
+            }
+            return false;
+        }
+        if retype_tcb(service.provider_tcb_slot) == u64::MAX
+            || cnode_mint(
+                service.provider_tcb_slot,
+                spec.cnode_slot,
+                veridian_shared::slot_layout::DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
+                libveridian::types::CapRights::WRITE.0,
+                0,
+            ) == u64::MAX
+        {
+            print("[loader] failed to inject domain provider TCB\n");
+            for j in 0..claimed {
+                let _ = cnode_revoke(spec.anchor_base + j as u64);
+            }
+            return false;
+        }
+        if retype_endpoint(service.client_endpoint_slot) == u64::MAX
+            || cnode_mint(
+                service.client_endpoint_slot,
+                spec.cnode_slot,
+                veridian_shared::slot_layout::DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT,
+                libveridian::types::CapRights::RW.0,
+                0,
+            ) == u64::MAX
+        {
+            print("[loader] failed to inject domain client endpoint\n");
+            for j in 0..claimed {
+                let _ = cnode_revoke(spec.anchor_base + j as u64);
+            }
+            return false;
+        }
+        print("[loader] domain service '");
+        print(service.name);
+        print("' plumbed\n");
     }
 
     // 8. Start.

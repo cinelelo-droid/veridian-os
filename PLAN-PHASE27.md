@@ -204,6 +204,7 @@ merged — failures are findings, not this lane's scope).
 | Step | Description | Status | Commit |
 |---|---|---|---|
 | — | (plan draft — no implementation rows; the planning lane records no ledger row) | — | — |
+| 27.3 | Domain service plumbing: `DriverDomainSpec.service` (`DomainServiceSpec{ name + init-root staging slots }`) + `DOMAIN_SERVICE_*` child band 96..99 in `slot_layout.rs` + `spawn_driver_domain` mints the legacy four-cap set (registry EP copy WRITE@96, service EP RW|GRANT@97, provider TCB WRITE@98, client EP RW@99) — wired on the `virtio_blk_driver.elf` spec only; staged through init-root 272..274 (the 270/271 stride tail). Disjointness vs every contract constant + claim/stage/choreo/grant band proven by `r27_3` (7 pins); host 1593/0/19. Sidecar `r27-3-svcplumb`. | done (host) | `phase27 27.3:` |
 
 ## Sign-off
 
