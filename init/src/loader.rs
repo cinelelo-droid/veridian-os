@@ -4,8 +4,9 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use veridian_shared::ddenv::*;
 use veridian_shared::inventory::*;
 use veridian_shared::syscall_abi::{
-    AUTHORITY_GRANT_VM_HOSTING, CLAIM_ACCESS_EXCLUSIVE, DEVICE_NS_AUTHORITY,
-    DEVICE_NS_PLATFORM,
+    AUTHORITY_GRANT_VM_HOSTING, CAP_RIGHT_READ, CAP_RIGHT_WRITE, CLAIM_ACCESS_EXCLUSIVE,
+    CSPACE_IOPORT_SLOT, CSPACE_SELF_SLOT, DEVICE_NS_AUTHORITY, DEVICE_NS_PLATFORM,
+    SYS_IOPORT_ENABLE,
 };
 
 #[repr(C, packed)]
@@ -776,6 +777,27 @@ pub struct DomainDeviceRequest {
     pub base_slot: u16,
 }
 
+/// Init↔driver synchronization channel for a spec that carries a
+/// post-spawn choreography (Phase 24.6b TCG evidence only): init
+/// retypes two notifications into `init_i2d_slot`/`init_d2i_slot` of
+/// its own root and mints sibling caps into the child CNode at
+/// `child_i2d_slot`/`child_d2i_slot` before the domain starts. The
+/// child slot numbers are part of the domain's contract surface — the
+/// ELF codes against them.
+#[derive(Clone, Copy)]
+pub struct DomainSyncNotifs {
+    /// Init-root slot holding init's cap on the init→driver
+    /// notification (init signals; driver waits).
+    pub init_i2d_slot: u64,
+    /// Child CNode slot the driver's I2D cap lands at.
+    pub child_i2d_slot: u64,
+    /// Init-root slot holding init's cap on the driver→init
+    /// notification (driver signals; init waits).
+    pub init_d2i_slot: u64,
+    /// Child CNode slot the driver's D2I cap lands at.
+    pub child_d2i_slot: u64,
+}
+
 /// A declarative driver-domain spawn entry — init's manifest-of-record
 /// for claim-bearing domains while the kernel component-manifest path
 /// does not reach init. Absent ELF = domain skipped (per-initramfs
@@ -791,22 +813,31 @@ pub struct DriverDomainSpec {
     /// First of 8 init-root slots reserved for claim anchors (one per
     /// request, `anchor_base + request_index`).
     pub anchor_base: u64,
-    /// Init-root slot used to stage child pages (ELF/stack/DDENV).
+    /// First init-root slot of the domain's staging window: every
+    /// staged child page (ELF/stack/DDENV) consumes one slot — the
+    /// frame cap must outlive the mapping, since revoking it reclaims
+    /// the frame object and tears the child's PTE down (same rule as
+    /// `spawn_agent`'s `current_frame_slot` bump).
     pub stage_slot: u64,
     /// Mint the bootstrap Untyped at child slot 1 (Minimal-root shape —
     /// the domain retypes its own objects: notifications, frames).
     pub grant_untyped: bool,
     /// Declared device requests (≤ `DDENV_MAX_DEVICES`).
     pub requests: &'static [DomainDeviceRequest],
+    /// Sync channel minted into the child before start when the spec
+    /// carries a post-spawn choreography (see `start_domain_choreo`).
+    pub sync: Option<DomainSyncNotifs>,
 }
 
 /// The declarative driver-domain table.
 ///
 /// Slot budget (init root CNode, radix 12): the `agent_idx`-style
 /// cnode/tcb pair continues from the existing spawns (idx 5, 6 →
-/// 250/251, 260/261); anchors and the staging slot live in the free
-/// 400..432 window between the agent self-endpoint/scratch band and
-/// `AGENT_MEM_GRANT_SLOT` (490).
+/// 250/251, 260/261); anchors live at 400..416 and the per-page
+/// staging windows at 420..444 / 465..489 — all inside the free band
+/// between the agent self-endpoint/scratch range and
+/// `AGENT_MEM_GRANT_SLOT` (490), and clear of the 24.6b choreography
+/// slots (450..453) and the validate-time claim windows (460..464).
 pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // vmm_smoke: claims the VM_HOSTING authority record (ns=2,id=0).
     // The issued Authority cap lands at cptr 32
@@ -827,6 +858,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             access: CLAIM_ACCESS_EXCLUSIVE as u8,
             base_slot: veridian_shared::slot_layout::CHILD_CSPACE_VMM_AUTHORITY_SLOT as u16,
         }],
+        sync: None,
     },
     // tcg_driver: claims the declared TCG test device (ns=1,id=0) —
     // the 24.6 demo claim→DDENV→driver path. Window at 32: IoMem@32,
@@ -836,7 +868,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         cnode_slot: 260,
         tcb_slot: 261,
         anchor_base: 408,
-        stage_slot: 421,
+        stage_slot: 465,
         grant_untyped: true,
         requests: &[DomainDeviceRequest {
             namespace: DEVICE_NS_PLATFORM as u8,
@@ -846,23 +878,34 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             access: CLAIM_ACCESS_EXCLUSIVE as u8,
             base_slot: 32,
         }],
+        // 24.6b: the revoke/re-claim choreography channel — I2D@41,
+        // D2I@42 in the child's CNode (the driver retypes its own IRQ
+        // notification at 40; the claim window owns 32..35).
+        sync: Some(DomainSyncNotifs {
+            init_i2d_slot: TCG_I2D_SLOT,
+            child_i2d_slot: 41,
+            init_d2i_slot: TCG_D2I_SLOT,
+            child_d2i_slot: 42,
+        }),
     },
 ];
 
 /// Spawn a driver domain: provision the Minimal-shaped root, resolve +
 /// claim every declared request, author + map the DDENV read-only, and
-/// start the thread with `arg0 = DDENV_MAP_VADDR`.
-pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) {
+/// start the thread with `arg0 = DDENV_MAP_VADDR`. Returns `true` only
+/// when the domain was started — the caller uses it to decide whether
+/// a spec's choreography (`spec.sync`) may launch.
+pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
     print("[loader] Spawning driver domain '");
     print(spec.elf_name);
     print("'...\n");
     if elf_data.len() < size_of::<Elf64_Ehdr>() {
         print("[loader] ELF too small\n");
-        return;
+        return false;
     }
     if spec.requests.len() > DDENV_MAX_DEVICES || spec.requests.len() > 8 {
         print("[loader] domain declares too many requests\n");
-        return;
+        return false;
     }
     let ehdr = unsafe { &*(elf_data.as_ptr() as *const Elf64_Ehdr) };
 
@@ -873,7 +916,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) {
     let inventory = unsafe { &*(INVENTORY_MAP_VADDR as *const InventoryPage) };
     if inventory.magic != INVENTORY_MAGIC || inventory.version != INVENTORY_VERSION {
         print("[loader] inventory page absent or unknown version; spawn denied\n");
-        return;
+        return false;
     }
     let mut resolved = [None; DDENV_MAX_DEVICES];
     for (i, req) in spec.requests.iter().enumerate() {
@@ -884,7 +927,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) {
             req.class_tag,
         ) else {
             print("[loader] request does not resolve against inventory; spawn denied\n");
-            return;
+            return false;
         };
         let len = match res {
             ResolvedClaim::Device { window_len, .. } => window_len,
@@ -896,7 +939,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) {
         // bootstrap state — a claim window may never cover them.
         if base < 2 || end > 4096 {
             print("[loader] request window out of child CNode range; denied\n");
-            return;
+            return false;
         }
         for (j, other) in spec.requests.iter().enumerate().take(i) {
             let ob = other.base_slot as usize;
@@ -908,7 +951,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) {
             let oe = ob + olen as usize;
             if base < oe && ob < end {
                 print("[loader] request windows overlap; denied\n");
-                return;
+                return false;
             }
         }
         resolved[i] = Some(res);
@@ -920,15 +963,15 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) {
     let vspace_phys = vspace_create();
     if vspace_phys == u64::MAX {
         print("[loader] Failed to create VSpace\n");
-        return;
+        return false;
     }
     if retype_tcb(spec.tcb_slot) == u64::MAX {
         print("[loader] Failed to allocate TCB\n");
-        return;
+        return false;
     }
     if retype_cnode_into(spec.cnode_slot, 12) == u64::MAX {
         print("[loader] Failed to allocate CNode\n");
-        return;
+        return false;
     }
 
     // 3. Minimal-root shape: self CNode cap at slot 0, bootstrap
@@ -943,7 +986,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) {
     ) == u64::MAX
     {
         print("[loader] Failed to inject self CNode cap\n");
-        return;
+        return false;
     }
     if spec.grant_untyped
         && cnode_mint(
@@ -955,21 +998,21 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) {
         ) == u64::MAX
     {
         print("[loader] Failed to inject bootstrap Untyped\n");
-        return;
+        return false;
     }
 
-    // 4. Map the ELF + stack through the staging slot — each frame cap
-    //    is revoked after the child mapping lands (the mapping lives in
-    //    the child's page tables; init keeps no cap).
+    // 4. Map the ELF + stack through the staging window — one slot per
+    //    page, kept live: the cap is the frame object's only handle, so
+    //    revoking it would reclaim the frame and unmap the child page.
     const SCRATCH: u64 = 0x7000_0000_0000;
-    let stage = spec.stage_slot;
+    let mut stage = spec.stage_slot;
     let phoff = ehdr.e_phoff as usize;
     let phnum = ehdr.e_phnum as usize;
     for i in 0..phnum {
         let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();
         if phdr_offset + size_of::<Elf64_Phdr>() > elf_data.len() {
             print("[loader] Invalid program header offset\n");
-            return;
+            return false;
         }
         let phdr = unsafe { &*(elf_data.as_ptr().add(phdr_offset) as *const Elf64_Phdr) };
         if phdr.p_type != 1 {
@@ -983,7 +1026,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) {
                     == u64::MAX
             {
                 print("[loader] failed scratch frame\n");
-                return;
+                return false;
             }
             unsafe {
                 core::ptr::write_bytes(SCRATCH as *mut u8, 0, 4096);
@@ -1002,7 +1045,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) {
             }
             if frame_unmap(stage) == u64::MAX {
                 print("[loader] failed unmap scratch\n");
-                return;
+                return false;
             }
             let mut flags = 0;
             if phdr.p_flags & 1 != 0 {
@@ -1013,9 +1056,9 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) {
             }
             if vspace_map_frame(stage, vspace_phys, page_vaddr, flags) == u64::MAX {
                 print("[loader] failed child mapping\n");
-                return;
+                return false;
             }
-            let _ = cnode_revoke(stage);
+            stage += 1;
         }
     }
     let stack_pages = 4u64;
@@ -1032,9 +1075,9 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) {
             ) == u64::MAX
         {
             print("[loader] failed stack mapping\n");
-            return;
+            return false;
         }
-        let _ = cnode_revoke(stage);
+        stage += 1;
     }
 
     // 5. Thread: arg0 carries the DDENV address (SYS_THREAD_ARG0 is the
@@ -1043,13 +1086,13 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) {
     //    claims below have a contract OwningRoot.
     if tcb_create(spec.tcb_slot, DDENV_MAP_VADDR) == u64::MAX {
         print("[loader] failed to create domain TCB thread\n");
-        return;
+        return false;
     }
     if tcb_configure(spec.tcb_slot, ehdr.e_entry, stack_top, vspace_phys, spec.cnode_slot)
         == u64::MAX
     {
         print("[loader] failed to configure domain TCB\n");
-        return;
+        return false;
     }
 
     // 6. Claims — one per declared request, anchors at
@@ -1090,7 +1133,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) {
                 for j in 0..claimed {
                     let _ = cnode_revoke(spec.anchor_base + j as u64);
                 }
-                return;
+                return false;
             }
         }
     }
@@ -1104,7 +1147,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) {
         for j in 0..claimed {
             let _ = cnode_revoke(spec.anchor_base + j as u64);
         }
-        return;
+        return false;
     }
     unsafe {
         core::ptr::write(SCRATCH as *mut Ddenv, env);
@@ -1116,16 +1159,264 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) {
         for j in 0..claimed {
             let _ = cnode_revoke(spec.anchor_base + j as u64);
         }
-        return;
+        return false;
     }
-    let _ = cnode_revoke(stage);
+
+    // 7.5. Sync channel — a spec carrying a post-spawn choreography
+    //      declares a notification pair; mint both into the child
+    //      BEFORE start so the slots exist at its first instruction.
+    if let Some(sync) = spec.sync {
+        if retype_notification(sync.init_i2d_slot) == u64::MAX
+            || retype_notification(sync.init_d2i_slot) == u64::MAX
+            || cnode_mint(
+                sync.init_i2d_slot,
+                spec.cnode_slot,
+                sync.child_i2d_slot,
+                libveridian::types::CapRights::ALL.0,
+                0,
+            ) == u64::MAX
+            || cnode_mint(
+                sync.init_d2i_slot,
+                spec.cnode_slot,
+                sync.child_d2i_slot,
+                libveridian::types::CapRights::ALL.0,
+                0,
+            ) == u64::MAX
+        {
+            print("[loader] failed to install sync notifications\n");
+            for j in 0..claimed {
+                let _ = cnode_revoke(spec.anchor_base + j as u64);
+            }
+            return false;
+        }
+    }
 
     // 8. Start.
     if tcb_set_priority(spec.tcb_slot, 128) == u64::MAX
         || tcb_start(spec.tcb_slot) == u64::MAX
     {
         print("[loader] failed to start domain TCB\n");
-        return;
+        return false;
     }
     print("[loader] driver domain spawned successfully!\n");
+    true
+}
+
+// ── Phase 24.6b TCG revoke/re-claim choreography ────────────────────
+//
+// The claim→DDENV→driver path is exercised end-to-end under QEMU TCG.
+// init owns the `BROKER_FACING` anchors, so the
+// anchor-revoke → cap-death → fresh-re-claim half of the evidence
+// chain is driven from here on a dedicated helper thread (init's own
+// cspace/vspace), paced by the sync notifications minted at spawn.
+//
+// The IRQ evidence is real hardware-in-the-loop under TCG: the runner
+// (tools/run-r24-6b-tcg.sh) attaches a QEMU `isa-serial` at iobase
+// 0x3e8 wired to GSI 11 — the TCG test device's declared ISA line.
+// This thread toggles the UART's IER so its IRQ pin produces a rising
+// edge through the IOAPIC (vector 43 → mask-on-arrival → bound
+// notification signal), once for the first claim generation and once
+// after re-claim.
+
+/// Init-root slots reserved for the tcg_driver choreography: the two
+/// sync-notification caps, the choreography TCB, and the minted UART
+/// IoPort cap (ports 0x3e8–0x3e9). 450..453 sit in the free band
+/// between the domain anchor/stage window (400..421) and
+/// `AGENT_MEM_GRANT_SLOT` (490).
+const TCG_I2D_SLOT: u64 = 450;
+const TCG_D2I_SLOT: u64 = 451;
+const TCG_CHOREO_TCB: u64 = 452;
+const TCG_UART_IOPORT: u64 = 453;
+
+/// QEMU isa-serial ports the choreography programs (THR=0x3e8 unused
+/// for data — only the IER edge matters).
+const TCG_UART_IER: u16 = 0x3E9;
+
+// Stage bits — mirrored verbatim by tcg_driver/src/main.rs.
+const TCG_D2I_ARMED: u64 = 1 << 0;
+const TCG_D2I_PHASE_DONE: u64 = 1 << 1;
+const TCG_D2I_DEATH_OK: u64 = 1 << 2;
+const TCG_D2I_GEN2_ARMED: u64 = 1 << 3;
+const TCG_I2D_REVOKED: u64 = 1 << 0;
+const TCG_I2D_RECLAIMED: u64 = 1 << 1;
+
+unsafe fn outb(port: u16, value: u8) {
+    unsafe {
+        core::arch::asm!(
+            "out dx, al",
+            in("dx") port,
+            in("al") value,
+            options(nomem, nostack, preserves_flags)
+        );
+    }
+}
+
+/// One rising edge on the UART's IRQ output: drop IER, then enable the
+/// THR-empty interrupt — pending since reset, so GSI 11 asserts.
+fn uart_irq11_pulse() {
+    unsafe {
+        outb(TCG_UART_IER, 0x00);
+        outb(TCG_UART_IER, 0x02);
+    }
+}
+
+fn tcg_print_u64(mut n: u64) {
+    let mut buf = [0u8; 20];
+    let mut i = 20usize;
+    if n == 0 {
+        print("0");
+        return;
+    }
+    while n > 0 {
+        i -= 1;
+        buf[i] = b'0' + (n % 10) as u8;
+        n /= 10;
+    }
+    unsafe {
+        print(core::str::from_utf8_unchecked(&buf[i..]));
+    }
+}
+
+fn choreo_idle() -> ! {
+    loop {
+        yield_now();
+    }
+}
+
+/// Choreography thread body — `arg0` is a `*const DriverDomainSpec`
+/// naming the spawned tcg_driver domain (the table entry is 'static).
+fn tcg_choreo_thread() -> ! {
+    let spec = unsafe { &*(thread_arg0() as *const DriverDomainSpec) };
+    let Some(sync) = spec.sync else {
+        print("[init-tcg] choreo on a sync-less spec; idle\n");
+        choreo_idle();
+    };
+    let Some(req) = spec.requests.first() else {
+        choreo_idle();
+    };
+    print("[init-tcg] choreo up\n");
+
+    // Gen-1: driver bound + armed the line — fire it (real IOAPIC
+    // edge through the QEMU isa-serial at 0x3e8/irq=11).
+    let mut seen: u64 = 0;
+    loop {
+        let got = sys_wait(sync.init_d2i_slot);
+        if got == u64::MAX {
+            choreo_idle();
+        }
+        seen |= got;
+        if seen & TCG_D2I_ARMED != 0 {
+            break;
+        }
+    }
+    uart_irq11_pulse();
+    print("[init-tcg] irq fired gen=1\n");
+
+    // Driver finished its gen-1 exercises → anchor-revoke → cap-death.
+    loop {
+        if seen & TCG_D2I_PHASE_DONE != 0 {
+            break;
+        }
+        let got = sys_wait(sync.init_d2i_slot);
+        if got == u64::MAX {
+            choreo_idle();
+        }
+        seen |= got;
+    }
+    let _ = cnode_revoke(spec.anchor_base);
+    print("[init-tcg] anchor revoked\n");
+    sys_signal(sync.init_i2d_slot, TCG_I2D_REVOKED);
+
+    // Driver confirmed death across the whole window → fresh re-claim
+    // (same target/window, fresh anchor slot — the revoked anchor cap
+    // still occupies anchor_base), then report the new generation on
+    // the I2D channel (bits 8.. carry it).
+    loop {
+        if seen & TCG_D2I_DEATH_OK != 0 {
+            break;
+        }
+        let got = sys_wait(sync.init_d2i_slot);
+        if got == u64::MAX {
+            choreo_idle();
+        }
+        seen |= got;
+    }
+    let reclaim_anchor = spec.anchor_base + spec.requests.len() as u64;
+    let packed = libveridian::syscalls::device_claim_target(
+        req.namespace as u64,
+        req.record_id,
+    );
+    match libveridian::syscalls::device_claim(
+        packed,
+        spec.cnode_slot,
+        req.base_slot as u64,
+        req.access as u64,
+        reclaim_anchor,
+    ) {
+        Ok(gen2) => {
+            print("[init-tcg] re-claim gen=");
+            tcg_print_u64(gen2 as u64);
+            print("\n");
+            sys_signal(sync.init_i2d_slot, TCG_I2D_RECLAIMED | ((gen2 as u64) << 8));
+        }
+        Err(_) => {
+            print("[init-tcg] re-claim FAILED\n");
+            choreo_idle();
+        }
+    }
+
+    // Gen-2: driver verified the fresh caps and re-armed — fire again.
+    loop {
+        if seen & TCG_D2I_GEN2_ARMED != 0 {
+            break;
+        }
+        let got = sys_wait(sync.init_d2i_slot);
+        if got == u64::MAX {
+            choreo_idle();
+        }
+        seen |= got;
+    }
+    uart_irq11_pulse();
+    print("[init-tcg] irq fired gen=2\n");
+    print("[init-tcg] choreography complete\n");
+    choreo_idle();
+}
+
+/// Start the post-spawn choreography for a domain. Caller: the
+/// `DRIVER_DOMAINS` loop after `spawn_driver_domain` returns `true`.
+/// No-op for specs without a sync channel (`spec.sync == None`).
+pub fn start_domain_choreo(spec: &DriverDomainSpec) {
+    let Some(_sync) = spec.sync else {
+        return;
+    };
+    // Mint the UART port range (0x3e8–0x3e9) onto the choreo TCB.
+    let badge = (TCG_UART_IER - 1) as u64 | ((TCG_UART_IER as u64) << 16);
+    if cnode_mint(
+        CSPACE_IOPORT_SLOT,
+        CSPACE_SELF_SLOT,
+        TCG_UART_IOPORT,
+        CAP_RIGHT_READ | CAP_RIGHT_WRITE,
+        badge,
+    ) == u64::MAX
+    {
+        print("[init-tcg] UART ioport mint failed\n");
+        return;
+    }
+    if retype_tcb(TCG_CHOREO_TCB) == u64::MAX
+        || tcb_create(TCG_CHOREO_TCB, spec as *const DriverDomainSpec as u64) == u64::MAX
+        || tcb_configure(
+            TCG_CHOREO_TCB,
+            tcg_choreo_thread as *const () as u64,
+            0,
+            0,
+            0,
+        ) == u64::MAX
+        || unsafe { syscall(SYS_IOPORT_ENABLE, TCG_CHOREO_TCB, TCG_UART_IOPORT, 0, 0, 0) }
+            == u64::MAX
+        || tcb_start(TCG_CHOREO_TCB) == u64::MAX
+    {
+        print("[init-tcg] choreo thread provisioning failed\n");
+        return;
+    }
+    print("[init-tcg] choreo thread started\n");
 }

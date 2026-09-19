@@ -17,6 +17,10 @@ mod runtime;
 use libveridian::types::*;
 use runtime::*;
 use veridian_shared::syscall_abi::*;
+use veridian_shared::ddenv::DDENV_CLASS_GENERIC;
+use veridian_shared::inventory::{
+    InventoryPage, INVENTORY_MAGIC, INVENTORY_MAP_VADDR, INVENTORY_VERSION,
+};
 
 mod loader;
 mod registry_srv;
@@ -2670,7 +2674,13 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                         && domain_data[2] == b'L'
                         && domain_data[3] == b'F';
                     if magic_ok {
-                        crate::loader::spawn_driver_domain(domain_data, spec);
+                        // 24.6b: a successful spawn may carry a
+                        // choreography (revoke/re-claim evidence) —
+                        // `start_domain_choreo` no-ops for specs
+                        // without a sync channel.
+                        if crate::loader::spawn_driver_domain(domain_data, spec) {
+                            crate::loader::start_domain_choreo(spec);
+                        }
                     } else {
                         print("[init] Validation FAIL: invalid driver-domain ELF.\n");
                     }
@@ -3325,6 +3335,38 @@ fn validate_iomem() -> bool {
     print("[init] ✓ MMIO to Frame rejected correctly\n");
 
     // 3. Positive Retype: MMIO Untyped (slot 20) -> IoMem (slot 22)
+    //
+    // R0.8 §1.3 (24.6b wiring): when the published inventory declares
+    // the slot-20 reserved page as a device record (ns=1, id=2,
+    // Generic(0x20)), retyping its window is a device-resource
+    // creation gated on ownership — init claims the record into its
+    // own root first (IoMem@460, handle@461; anchor@462) and releases
+    // it via anchor-revoke after the map check. Profiles that publish
+    // no such record keep the direct retype path unchanged.
+    let mut reserved_claim_anchor = 0u64;
+    {
+        let inventory = unsafe { &*(INVENTORY_MAP_VADDR as *const InventoryPage) };
+        if inventory.magic == INVENTORY_MAGIC
+            && inventory.version == INVENTORY_VERSION
+            && inventory
+                .resolve(1, 2, DDENV_CLASS_GENERIC, 0x20)
+                .is_some()
+        {
+            match libveridian::syscalls::device_claim(
+                libveridian::syscalls::device_claim_target(DEVICE_NS_PLATFORM as u64, 2),
+                CSPACE_SELF_SLOT,
+                460,
+                CLAIM_ACCESS_EXCLUSIVE as u64,
+                462,
+            ) {
+                Ok(_) => reserved_claim_anchor = 462,
+                Err(_) => {
+                    print("[init] ERROR: reserved-page device claim failed\n");
+                    return false;
+                }
+            }
+        }
+    }
     let ret = unsafe { syscall(SYS_RETYPE, 20, 22, CAP_TYPE_IOMEM, 12, 1) };
     if ret == u64::MAX {
         print("[init] ERROR: Retyping MMIO to IoMem failed!\n");
@@ -3351,6 +3393,16 @@ fn validate_iomem() -> bool {
     if cnode_revoke(22) == u64::MAX {
         print("[init] ERROR: failed to revoke IoMem cap\n");
         return false;
+    }
+    if reserved_claim_anchor != 0 {
+        // Release the reserved-page claim: anchor revoke cascades the
+        // window (IoMem@460, handle@461) and frees the ownership
+        // record — the device is re-claimable afterwards.
+        if cnode_revoke(reserved_claim_anchor) == u64::MAX {
+            print("[init] ERROR: failed to release reserved-page claim\n");
+            return false;
+        }
+        print("[init] ✓ reserved-page claim released\n");
     }
 
     print("[init] Phase 7 Part 4 successful!\n");
@@ -5775,6 +5827,38 @@ fn validate_console_and_shell() -> bool {
     );
     if con_stack == u64::MAX {
         con_fail!("[init] console TCB configure failed\n");
+    }
+
+    // R0.8 §1.3 (24.6b wiring): the console retypes its slot-21
+    // framebuffer untyped to IoMem — when the inventory declares that
+    // framebuffer as a device record (ns=1, id=1, Display), the retype
+    // gate requires the *console's* root to own it. Claim it into the
+    // console's CNode (IoMem@22, handle@23) once the root is
+    // registered (post-configure); the anchor lives in init's root at
+    // 464. No declared record → the copy-then-retype path is unchanged.
+    {
+        let inventory = unsafe { &*(INVENTORY_MAP_VADDR as *const InventoryPage) };
+        if inventory.magic == INVENTORY_MAGIC
+            && inventory.version == INVENTORY_VERSION
+            && inventory
+                .resolve(
+                    DEVICE_NS_PLATFORM as u8,
+                    1,
+                    veridian_shared::ddenv::DDENV_CLASS_DISPLAY,
+                    0,
+                )
+                .is_some()
+            && libveridian::syscalls::device_claim(
+                libveridian::syscalls::device_claim_target(DEVICE_NS_PLATFORM as u64, 1),
+                CPTR_CON_CSPACE_ROOT,
+                22,
+                CLAIM_ACCESS_EXCLUSIVE as u64,
+                464,
+            )
+            .is_err()
+        {
+            print("[init] WARNING: framebuffer claim for console failed\n");
+        }
     }
 
     if retype_tcb(CPTR_SHELL_TCB) == u64::MAX {
