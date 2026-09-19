@@ -171,10 +171,15 @@ impl CpuContext {
     }
 
     /// Create a user-mode context (Ring 3).
-    pub fn new_user(entry: u64, stack_top: u64) -> Self {
+    ///
+    /// `initial_rdi` is the entry-register convention value delivered to
+    /// Ring 3 (R0.8 §3: DDENV vaddr for driver-domain spawns, 0 for the
+    /// regular convention).
+    pub fn new_user(entry: u64, stack_top: u64, initial_rdi: u64) -> Self {
         Self {
             rip: entry,
             rsp: stack_top,
+            rdi: initial_rdi,
             rflags: 0x202, // IF=1
             cs: USER_CS as u64,
             ss: USER_DS as u64,
@@ -470,8 +475,14 @@ impl Tcb {
     }
 
     /// Configure this TCB for user-mode execution.
-    pub fn configure_user(&mut self, entry: u64, stack_top: u64, vspace: PhysAddr) {
-        self.context = CpuContext::new_user(entry, stack_top);
+    pub fn configure_user(
+        &mut self,
+        entry: u64,
+        stack_top: u64,
+        vspace: PhysAddr,
+        initial_rdi: u64,
+    ) {
+        self.context = CpuContext::new_user(entry, stack_top, initial_rdi);
         self.vspace_root = vspace;
         self.state = ThreadState::Ready;
     }
