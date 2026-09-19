@@ -1030,6 +1030,52 @@ pub fn spec_claims_elf(elf_name: &str) -> bool {
 /// the same value for the SYS_THREAD_ARG0 read-back door). Returns
 /// `true` only when the domain was started — the caller uses it to
 /// decide whether a spec's choreography (`spec.sync`) may launch.
+/// P27 (27.7, F-26rev-5): bounded spawn rollback — on any failure after
+/// the first object is minted, tear down what was installed before
+/// returning, in reverse construction order. Every leg is best-effort:
+/// `cnode_revoke`/`tcb_delete` on an empty slot or unbound TCB is a
+/// kernel no-op, so a single helper covers every abort site.
+///
+/// Reachable (freed or fully released by the cascade):
+///   - claim anchors (`anchor_base..+claimed`) — revoking the
+///     BROKER_FACING anchor cascades the delivered caps and resolves the
+///     ownership claim in the same pass;
+///   - the child root CNode cap (`cnode_slot`) — CDT cascade kills the
+///     whole child cspace (self cap, untyped grant, delivered claim
+///     window, sync mints); reclaim frees the CNode object;
+///   - stage frames (`stage_slot..stage_hi`) — reclaim's unmap-then-free
+///     clears their child-VSpace translations before the slot clears;
+///   - the sync notification pair (`init_i2d_slot`/`init_d2i_slot`);
+///   - the bound thread via `tcb_delete` when `tcb_created` (delete is
+///     only valid once `tcb_create` bound a thread to the TCB object).
+///
+/// Residual bound the ring-3 ABI cannot reach (documented, not fixed):
+///   - the VSpace object — `vspace_create` returns a PML4 phys address,
+///     there is no SYS_VSPACE_DESTROY verb, so the page-table pages stay
+///     PMM-allocated and registry-listed until a kernel-side teardown
+///     path exists;
+///   - the retyped TCB object — `PinReason::SchedulerManaged`, never
+///     reclaimed by the cap system even after `tcb_delete` unbinds its
+///     thread.
+/// Bound: one orphaned VSpace + one TCB object per failed spawn.
+fn spawn_unwind(spec: &DriverDomainSpec, stage_hi: u64, claimed: usize, tcb_created: bool) {
+    for j in 0..claimed {
+        let _ = cnode_revoke(spec.anchor_base + j as u64);
+    }
+    if let Some(sync) = spec.sync {
+        let _ = cnode_revoke(sync.init_i2d_slot);
+        let _ = cnode_revoke(sync.init_d2i_slot);
+    }
+    for slot in spec.stage_slot..stage_hi {
+        let _ = cnode_revoke(slot);
+    }
+    if tcb_created {
+        let _ = tcb_delete(spec.tcb_slot);
+    }
+    let _ = cnode_revoke(spec.tcb_slot);
+    let _ = cnode_revoke(spec.cnode_slot);
+}
+
 pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
     print("[loader] Spawning driver domain '");
     print(spec.elf_name);
@@ -1102,10 +1148,12 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
     }
     if retype_tcb(spec.tcb_slot) == u64::MAX {
         print("[loader] Failed to allocate TCB\n");
+        spawn_unwind(spec, spec.stage_slot, 0, false);
         return false;
     }
     if retype_cnode_into(spec.cnode_slot, 12) == u64::MAX {
         print("[loader] Failed to allocate CNode\n");
+        spawn_unwind(spec, spec.stage_slot, 0, false);
         return false;
     }
 
@@ -1121,6 +1169,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
     ) == u64::MAX
     {
         print("[loader] Failed to inject self CNode cap\n");
+        spawn_unwind(spec, spec.stage_slot, 0, false);
         return false;
     }
     if spec.grant_untyped
@@ -1133,6 +1182,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
         ) == u64::MAX
     {
         print("[loader] Failed to inject bootstrap Untyped\n");
+        spawn_unwind(spec, spec.stage_slot, 0, false);
         return false;
     }
 
@@ -1147,6 +1197,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
         let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();
         if phdr_offset + size_of::<Elf64_Phdr>() > elf_data.len() {
             print("[loader] Invalid program header offset\n");
+            spawn_unwind(spec, stage, 0, false);
             return false;
         }
         let phdr = unsafe { &*(elf_data.as_ptr().add(phdr_offset) as *const Elf64_Phdr) };
@@ -1161,6 +1212,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
                     == u64::MAX
             {
                 print("[loader] failed scratch frame\n");
+                spawn_unwind(spec, stage + 1, 0, false);
                 return false;
             }
             unsafe {
@@ -1180,6 +1232,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
             }
             if frame_unmap(stage) == u64::MAX {
                 print("[loader] failed unmap scratch\n");
+                spawn_unwind(spec, stage + 1, 0, false);
                 return false;
             }
             let mut flags = 0;
@@ -1191,6 +1244,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
             }
             if vspace_map_frame(stage, vspace_phys, page_vaddr, flags) == u64::MAX {
                 print("[loader] failed child mapping\n");
+                spawn_unwind(spec, stage + 1, 0, false);
                 return false;
             }
             stage += 1;
@@ -1210,6 +1264,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
             ) == u64::MAX
         {
             print("[loader] failed stack mapping\n");
+            spawn_unwind(spec, stage + 1, 0, false);
             return false;
         }
         stage += 1;
@@ -1223,6 +1278,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
     //    rule) so the claims below have a contract OwningRoot.
     if tcb_create(spec.tcb_slot, DDENV_MAP_VADDR) == u64::MAX {
         print("[loader] failed to create domain TCB thread\n");
+        spawn_unwind(spec, stage, 0, false);
         return false;
     }
     if tcb_configure_rdi(
@@ -1235,6 +1291,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
     ) == u64::MAX
     {
         print("[loader] failed to configure domain TCB\n");
+        spawn_unwind(spec, stage, 0, true);
         return false;
     }
 
@@ -1272,10 +1329,8 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
                 claimed += 1;
             }
             Err(_) => {
-                print("[loader] device claim failed; revoking anchors, spawn denied\n");
-                for j in 0..claimed {
-                    let _ = cnode_revoke(spec.anchor_base + j as u64);
-                }
+                print("[loader] device claim failed; spawn denied\n");
+                spawn_unwind(spec, stage, claimed, true);
                 return false;
             }
         }
@@ -1287,9 +1342,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
         || frame_map(stage, SCRATCH, veridian_shared::syscall_abi::FRAME_MAP_WRITE) == u64::MAX
     {
         print("[loader] failed DDENV staging frame\n");
-        for j in 0..claimed {
-            let _ = cnode_revoke(spec.anchor_base + j as u64);
-        }
+        spawn_unwind(spec, stage + 1, claimed, true);
         return false;
     }
     unsafe {
@@ -1299,9 +1352,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
         || vspace_map_frame(stage, vspace_phys, DDENV_MAP_VADDR, 0) == u64::MAX
     {
         print("[loader] failed DDENV child mapping\n");
-        for j in 0..claimed {
-            let _ = cnode_revoke(spec.anchor_base + j as u64);
-        }
+        spawn_unwind(spec, stage + 1, claimed, true);
         return false;
     }
 
@@ -1327,9 +1378,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
             ) == u64::MAX
         {
             print("[loader] failed to install sync notifications\n");
-            for j in 0..claimed {
-                let _ = cnode_revoke(spec.anchor_base + j as u64);
-            }
+            spawn_unwind(spec, stage + 1, claimed, true);
             return false;
         }
     }
@@ -1413,6 +1462,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
         || tcb_start(spec.tcb_slot) == u64::MAX
     {
         print("[loader] failed to start domain TCB\n");
+        spawn_unwind(spec, stage + 1, claimed, true);
         return false;
     }
     print("[loader] driver domain spawned successfully!\n");
