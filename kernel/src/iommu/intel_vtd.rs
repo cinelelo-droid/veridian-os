@@ -24,10 +24,17 @@ use super::intel_caps::VtdUnitCaps;
 #[cfg(feature = "iommu-program")]
 use super::intel_encoding::{
     decode_frcd, encode_ccmd_domain, encode_ccmd_global, encode_frcd_release,
-    encode_iotlb_domain, encode_iotlb_global, fsts_fri, CCMD_ICC, FRCD_F, FSTS_PFO, FSTS_PPF,
-    GCMD_SRTP, GCMD_TE, GSTS_RTPS, GSTS_TES, IOTLB_IVT, VT_D_CAP_REG, VT_D_CCMD_REG,
-    VT_D_ECAP_REG, VT_D_FSTS_REG, VT_D_GCMD_REG, VT_D_GSTS_REG, VT_D_RTADDR_REG,
+    encode_iotlb_domain, encode_iotlb_global, encode_irta, encode_irte_fixed, fsts_fri,
+    vtd_source_id, CCMD_ICC, FRCD_F, FSTS_PFO, FSTS_PPF, GCMD_SRTP, GCMD_TE, GSTS_RTPS,
+    GSTS_TES, IOTLB_IVT, VT_D_CAP_REG, VT_D_CCMD_REG, VT_D_ECAP_REG, VT_D_FSTS_REG,
+    VT_D_GCMD_REG, VT_D_GSTS_REG, VT_D_IRTA_REG, VT_D_RTADDR_REG,
 };
+#[cfg(feature = "iommu-program")]
+use super::intel_ir::{
+    self, IRTE_ATTACH_DEST, IRTE_ATTACH_VECTOR, IrEnable, IrEnableError, IrRegs,
+};
+#[cfg(feature = "iommu-program")]
+use super::tables::IntelIrTable;
 
 #[cfg(feature = "iommu-program")]
 const POLL_LIMIT: usize = 1_000_000;
@@ -125,7 +132,7 @@ pub fn program_blocked_unit(
         context.as_u64()
     );
 
-    let regs = VtdRegs::map(unit.register_base)?;
+    let mut regs = VtdRegs::map(unit.register_base)?;
     // CAP/ECAP come from the per-unit cache populated at discovery; the
     // FRCD window is FRO-derived (the legacy 0x40/0x48 offsets collided
     // with FEADDR/FEUADDR and disagreed with QEMU's advertised FRO=0x220).
@@ -169,12 +176,42 @@ pub fn program_blocked_unit(
     clear_faults(&regs);
     crate::serial_println!("[IOMMU][VT-d] faults cleared");
 
-    let gcmd = regs.read32(VT_D_GCMD_REG) | GCMD_TE;
+    // §5.4 (R0.7 25.8, P25-R5): interrupt remapping is armed before TE
+    // goes live — allocate+zero the IRTE table, publish IRTA, then
+    // GCMD.SIRTP→GSTS.IRTPS and GCMD.IRE→GSTS.IES in spec order. A unit
+    // with ECAP.IR=0 (or a failed enable) keeps `ir` absent: blocked
+    // domains need no IR, and the §5.1 attach gate fails closed on it.
+    let gcmd_desired = match enable_unit_ir(manager, unit_index, &mut regs) {
+        Ok(Some(mask)) => {
+            crate::serial_println!(
+                "[IOMMU][VT-d] interrupt remapping enabled unit={}",
+                unit_index
+            );
+            mask
+        }
+        Ok(None) => {
+            crate::serial_println!(
+                "[IOMMU][VT-d] ECAP.IR=0 unit={} — IR absent; attach gate stays closed",
+                unit_index
+            );
+            GCMD_SRTP
+        }
+        Err(err) => {
+            crate::serial_println!(
+                "[IOMMU][VT-d] IR enable failed unit={} err={:?} — unit stays IR-absent",
+                unit_index,
+                err
+            );
+            GCMD_SRTP
+        }
+    };
+
     // QEMU (10.2) reads GCMD as 0 (write-through register), so a blind
-    // read-modify-write here would clear SRTP; re-assert both bits — SRTP is
-    // idempotent once RTPS is set and TE is the bit we intend to change.
-    let _ = gcmd;
-    regs.write32(VT_D_GCMD_REG, GCMD_SRTP | GCMD_TE);
+    // read-modify-write here would clear SRTP; `gcmd_desired` instead
+    // carries every committed bit — SRTP is idempotent once RTPS is set,
+    // SIRTP|IRE when IR was enabled above, and TE is the bit we intend
+    // to change.
+    regs.write32(VT_D_GCMD_REG, gcmd_desired | GCMD_TE);
     crate::serial_println!("[IOMMU][VT-d] translation enable requested");
     poll_status32(&regs, VT_D_GSTS_REG, GSTS_TES, GSTS_TES)?;
     manager.units[unit_index].translation_enabled = true;
@@ -547,6 +584,144 @@ pub fn program_device_context(
         regs.write32(VT_D_GCMD_REG, GCMD_SRTP | GCMD_TE);
         poll_status32(&regs, VT_D_GSTS_REG, GSTS_TES, GSTS_TES)?;
     }
+    Ok(())
+}
+
+// ── Interrupt remapping (R0.7 step 25.8, P25-R5, DQ-25-8) ─────────────
+// New region — coordinate around the in-flight context-model lane.
+
+#[cfg(feature = "iommu-program")]
+impl IrRegs for VtdRegs {
+    fn write_irta(&mut self, value: u64) {
+        self.write64(VT_D_IRTA_REG, value);
+    }
+
+    fn write_gcmd(&mut self, value: u32) {
+        self.write32(VT_D_GCMD_REG, value);
+    }
+
+    fn read_gsts(&mut self) -> u32 {
+        self.read32(VT_D_GSTS_REG)
+    }
+}
+
+/// §5.4 enable sequence for one unit: allocate + zero the IRTE table
+/// (direct-mapped — sized to the largest scope source-id; include-all
+/// units take the 2048-slot ceiling), publish IRTA, then drive
+/// SIRTP→IRTPS and IRE→IRES through `intel_ir::IrEnable`.
+///
+/// Returns `Ok(Some(gcmd_mask))` when IR is enabled — the mask carries
+/// SIRTP|IRE for the caller's later GCMD writes (desired-state
+/// register). `Ok(None)` means ECAP.IR=0: no register was written and
+/// the unit stays IR-absent, not failed — blocked domains don't need IR.
+/// `Err` means the sequence ran and failed; the unit likewise stays
+/// IR-absent and the §5.1 gate keeps refusing its devices.
+#[cfg(feature = "iommu-program")]
+fn enable_unit_ir(
+    manager: &mut IommuManager,
+    unit_index: usize,
+    regs: &mut VtdRegs,
+) -> Result<Option<u32>, IommuError> {
+    let (caps, max_sid) = {
+        let unit = &manager.units[unit_index];
+        let caps = unit.intel_caps.ok_or(IommuError::ProgramGuardFailed)?;
+        // Direct-mapped indexing needs a slot for every covered source-id:
+        // scoped units size to their largest scope sid; include-all units
+        // claim the whole encodable domain (source-ids above the table
+        // ceiling refuse at the gate — under-declaring is never allowed).
+        let max_sid = if unit.include_all {
+            intel_ir::IR_TABLE_MAX_SID
+        } else {
+            unit.scope_devices
+                .iter()
+                .map(|b| vtd_source_id(b.bus, b.device, b.function))
+                .max()
+                .unwrap_or(0)
+        };
+        (caps, max_sid)
+    };
+    if !caps.caps.interrupt_remap {
+        return Ok(None);
+    }
+    let size_sel =
+        intel_ir::ir_table_size_sel(max_sid).ok_or(IommuError::UnsafeToEnable)?;
+    let table = manager.allocate_table_block(
+        IommuTableKind::IntelIrTable,
+        intel_ir::ir_table_order(size_sel),
+    )?;
+    let irta = encode_irta(table.as_u64(), size_sel, caps.caps.eim);
+
+    let mut machine =
+        IrEnable::begin(true, irta, GCMD_SRTP, POLL_LIMIT).map_err(|_| IommuError::UnsafeToEnable)?;
+    machine.run(regs).map_err(|err| match err {
+        IrEnableError::InterruptRemapAbsent => IommuError::UnsafeToEnable,
+        IrEnableError::SirtpTimeout | IrEnableError::IreTimeout => IommuError::HardwareTimeout,
+    })?;
+
+    let unit = &mut manager.units[unit_index];
+    unit.tables.intel_ir = Some(IntelIrTable {
+        base: table,
+        size_sel,
+    });
+    unit.ir.mark_enabled();
+    Ok(Some(machine.gcmd_mask()))
+}
+
+/// §5.4 step 5: program the covering unit's IRTE slot for `bdf` before an
+/// attach returns — the direct-mapped index is the VT-d source-id, and
+/// the entry is a present, full-SID-verified remappable IRTE carrying the
+/// phase's parked delivery payload (`intel_ir` module docs, DQ-25-8).
+///
+/// Fail closed: no covering Intel unit, IR not enabled on it, a missing
+/// table, an out-of-table source-id, or a full sid set all refuse. The
+/// §5.2 G3 exception is preserved by the caller — IR-absent units skip
+/// this entirely rather than reaching the refusal here.
+#[cfg(feature = "iommu-program")]
+pub fn program_device_irte(manager: &mut IommuManager, bdf: Bdf) -> Result<(), IommuError> {
+    let unit_index = {
+        let mut found = None;
+        for (index, unit) in manager.units.iter().enumerate() {
+            if unit.backend != IommuBackendKind::IntelVtd {
+                continue;
+            }
+            if unit.covers(bdf) != super::IommuCoverage::Known {
+                continue;
+            }
+            found = Some(index);
+            break;
+        }
+        found.ok_or(IommuError::UnsupportedIommu)?
+    };
+    let (base, entries) = {
+        let unit = &manager.units[unit_index];
+        if !unit.ir.is_enabled() {
+            return Err(IommuError::UnsafeToEnable);
+        }
+        let table = unit.tables.intel_ir.ok_or(IommuError::ProgramGuardFailed)?;
+        (table.base, table.entries())
+    };
+    let sid = vtd_source_id(bdf.bus, bdf.device, bdf.function);
+    let index = intel_ir::irte_index(sid, entries).ok_or(IommuError::ProgramGuardFailed)?;
+    let [lo, hi] = encode_irte_fixed(sid, IRTE_ATTACH_VECTOR, IRTE_ATTACH_DEST);
+    unsafe {
+        let slots = (base.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
+        // hi (SID/SVT/SQ) first, then lo (P) — a live reader never sees a
+        // present entry whose source binding isn't committed yet.
+        core::ptr::write_volatile(slots.add(index as usize * 2 + 1), hi);
+        core::ptr::write_volatile(slots.add(index as usize * 2), lo);
+    }
+    fence(Ordering::SeqCst);
+    manager.units[unit_index]
+        .ir
+        .note_sid(sid)
+        .map_err(|_| IommuError::CapacityFull)?;
+    crate::serial_println!(
+        "[IOMMU][VT-d] IRTE programmed bdf={} sid={:#x} index={} table={:#x}",
+        bdf,
+        sid,
+        index,
+        base.as_u64()
+    );
     Ok(())
 }
 

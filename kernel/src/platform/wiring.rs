@@ -30,7 +30,7 @@ use crate::platform::builder::PlatformGraphBuilder;
 use crate::platform::canonical::CanonicalSnapshot;
 use crate::platform::device_tree::{
     AuthorityGrantClass, AuthorityRecord, DECLARED_DEVICE_NAMESPACE, DeviceId, DeviceTree,
-    DeviceType, PlatformDevice,
+    DeviceType, IommuUnitId, PlatformDevice,
 };
 use crate::platform::error::{PlatformError, Result};
 use crate::platform::interrupt::InterruptSource;
@@ -541,6 +541,28 @@ pub fn apply_dmar_inventory(
             .map_err(|_| PlatformError::IommuCapacityExceeded)?;
     }
     let endpoints = join_iommu_inventory(tree, units.as_slice())?;
+
+    // R0.7 25.8 (P25-R5): publish each joined unit's realized IR state —
+    // the manager's program outcome, keyed by the DRHD register base —
+    // onto its inventory record so the §5.1 attach gate reads the unit's
+    // actual state rather than an absent default. Without an `iommu`
+    // program pass nothing publishes and records stay absent (fail
+    // closed). `joined` counts only scope-bearing DRHDs — the join's own
+    // indexing (`(segment<<8)|index`) skips empty ones identically.
+    #[cfg(feature = "iommu")]
+    {
+        let mut joined = 0usize;
+        for (drhd, scopes) in dmar.drhds.iter().zip(drhd_scope_pool.iter()) {
+            if scopes.is_empty() {
+                continue;
+            }
+            let id = IommuUnitId::new(((drhd.segment as u32) << 8) | (joined as u32));
+            joined += 1;
+            if let Some(ir) = crate::iommu::ir_state_for_unit(drhd.register_base) {
+                tree.set_unit_ir(id, ir)?;
+            }
+        }
+    }
 
     let mut rmrr_scope_pool: Vec<Vec<FirmwareIommuScope, MAX_DEVICE_SCOPES>, MAX_DMAR_RMRRS> =
         Vec::new();
