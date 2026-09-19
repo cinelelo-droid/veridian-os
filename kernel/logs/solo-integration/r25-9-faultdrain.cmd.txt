@@ -103,7 +103,7 @@ cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
 
 # cargo check: clean under default + r02b-i1-logical-topology + iommu +
 #   iommu-program + pci-program; shared crates clean.
-# r01a-host: 1376 lib tests + 19 doctests, 0 failed — includes 15 new
+# r01a-host: 1391 lib tests + 19 doctests, 0 failed — includes 15 new
 #   r25_9 pins: FRCD→DmaFault translation ×3 classes + boundary table,
 #   context_domain_did presence rules, DID→domain resolution incl.
 #   unknown-DID=None, drain_order oldest-first/wrap/pass-budget/
