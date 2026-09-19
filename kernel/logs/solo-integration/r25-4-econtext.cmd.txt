@@ -133,3 +133,20 @@ closed. Backend resolution is per-device (device_backend /
 domain_table_backend); domain roots are lazy and kind-verified. Context
 entries consume cached caps.aw + DID bound; SLPT depth follows aw.
 Host suite: 1373/0/19.
+
+## Post-rebase note (f787d98 — 25.7/25.8/25.9 merged mid-lane)
+
+Branch rebased onto origin/hoplite/parion-f1e092d0 @ f787d98. Conflicts
+resolved by union: tables.rs keeps IntelIrTable (25.8) + the new
+IntelContextMap; intel_vtd.rs import list unions 25.8's IR/FRCD symbols
+with the SLPT/root encoders; mod.rs attach keeps 25.8's §5.4 IRTE step —
+now driven off the already-resolved covering unit_index (no second
+covers-scan), ordered before attach_device, fail closed.
+program_device_irte's find-loop re-pointed to covering_unit_index so the
+IR writer follows the same scope-exact rule.
+Re-verified post-rebase: all feature checks 0 errors; r01a-host
+1435/0/20 (upstream suite grew to 1423 + 12 r25_4 pins).
+audit_iommu_cfg_split.sh CHECK-2 still fails environment-wide
+(llvm-nm absent): program-path symbols counted manually via GNU nm —
+9 present in the iommu-program build, 0 in default. Every non-CHECK-2
+assertion passes.
