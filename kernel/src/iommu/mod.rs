@@ -5,6 +5,7 @@ pub mod amd_vi;
 pub mod bounds;
 pub mod domain;
 pub mod fault;
+pub mod intel_encoding;
 pub mod intel_vtd;
 #[cfg(feature = "iommu-program")]
 pub mod selftest;
