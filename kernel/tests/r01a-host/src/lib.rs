@@ -39,6 +39,11 @@ pub mod ddenv;
 #[path = "../../../../shared/src/inventory.rs"]
 pub mod inventory;
 
+/// Phase 24.8d (F-5): the pure inventory serialization core, mounted so
+/// the truncation pins exercise the exact production fill logic.
+#[path = "../../../src/loader/inventory_fill.rs"]
+pub mod inventory_fill;
+
 /// Host facade: the syscall-ABI surface referenced by included kernel
 /// sources. Source of truth is shared/src/syscall_abi.rs — keep in sync
 /// (the host crate aliases itself as `veridian_shared`).
@@ -6626,6 +6631,14 @@ pub mod r24_8b;
 /// on both doors (RDI + arg0 read-back); every non-driver spawn and the
 /// fault-reply re-entry paths keep initial `RDI = 0`.
 pub mod r24_8c;
+
+/// Phase 24.8d — review F-5 corrective: inventory `fill` overflow
+/// accounting (`dropped_*` counters + `InvDevice::overflow`) and
+/// fail-closed `resolve()` on truncated state, exercised through the
+/// mounted `inventory_fill` core against synthetic trees — plus the
+/// Phase-25.10 deferrals (post-program `IommuIrState` republication
+/// seam, virtio-handoff domain stamping).
+pub mod r24_8d;
 
 /// Phase 25.3 / R0.7 DQ-25-9 (P25-R2/R4, GAP-25-11): CAP/ECAP capability
 /// probing — the cached per-unit snapshot (`VtdUnitCaps`), narrowest-legal

@@ -4,6 +4,10 @@
 
 pub mod elf;
 pub mod inventory;
+/// Pure inventory serialization core — `#[path]`-mounted by the
+/// r01a-host harness, so it stays a private module here.
+#[cfg(feature = "r02b-i1-logical-topology")]
+mod inventory_fill;
 
 use crate::mm::address::{DIRECT_MAP_OFFSET, PAGE_SIZE, VirtAddr};
 use crate::mm::vmm::{PageFlags, PageTableManager};
