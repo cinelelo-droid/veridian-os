@@ -2651,26 +2651,33 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
 
             // ADR-0009 (PLAN-PHASE10 10.6): the separate VFS server agent —
             // present only in storage-profile initramfs images.
-            if let Some(vfs_data) = archive.find_file("vfs_server.elf") {
-                let magic_ok = vfs_data.len() >= 4
-                    && vfs_data[0] == 0x7F
-                    && vfs_data[1] == b'E'
-                    && vfs_data[2] == b'L'
-                    && vfs_data[3] == b'F';
-                if magic_ok {
-                    print("[init] Found and spawning 'vfs_server.elf' (VFS server)...\n");
-                    crate::loader::spawn_agent(
-                        vfs_data,
-                        crate::loader::AgentKind::VfsServer,
-                        None,
-                        4,
-                    );
-                } else {
-                    print("[init] Validation FAIL: Invalid 'vfs_server.elf'.\n");
+            // 27.5 pacing change: when the claim-spawned `blk` service
+            // domain runs, vfs_server must boot only AFTER `blk` is
+            // published — its bounded lookup (256 tries) cannot cover
+            // the domain's evidence legs. The spec's sync choreography
+            // consumes the staged ELF and spawns it on BLK_LIVE. The
+            // direct spawn below is only the no-service-domain
+            // fallback.
+            let vfs_elf: Option<&[u8]> = match archive.find_file("vfs_server.elf") {
+                Some(vfs_data) => {
+                    let magic_ok = vfs_data.len() >= 4
+                        && vfs_data[0] == 0x7F
+                        && vfs_data[1] == b'E'
+                        && vfs_data[2] == b'L'
+                        && vfs_data[3] == b'F';
+                    if magic_ok {
+                        crate::loader::stage_vfs_elf(vfs_data);
+                        Some(vfs_data)
+                    } else {
+                        print("[init] Validation FAIL: Invalid 'vfs_server.elf'.\n");
+                        None
+                    }
                 }
-            } else {
-                print("[init] File 'vfs_server.elf' not found in initramfs.\n");
-            }
+                None => {
+                    print("[init] File 'vfs_server.elf' not found in initramfs.\n");
+                    None
+                }
+            };
 
             // 6. R0.8 Phase 24.5a: declarative driver domains — each
             //    staged ELF spawns with its declared device requests
@@ -2678,6 +2685,7 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
             //    into its root CNode, and a read-only DDENV delivered at
             //    DDENV_MAP_VADDR via the initial arg0. Absent ELF =
             //    domain skipped (per-initramfs profile).
+            let mut svc_domain_up = false;
             for spec in crate::loader::DRIVER_DOMAINS {
                 if let Some(domain_data) = archive.find_file(spec.elf_name) {
                     let magic_ok = domain_data.len() >= 4
@@ -2691,11 +2699,35 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                         // `start_domain_choreo` no-ops for specs
                         // without a sync channel.
                         if crate::loader::spawn_driver_domain(domain_data, spec) {
+                            if spec.service.is_some() {
+                                svc_domain_up = true;
+                            }
                             crate::loader::start_domain_choreo(spec);
                         }
                     } else {
                         print("[init] Validation FAIL: invalid driver-domain ELF.\n");
                     }
+                }
+            }
+
+            // vfs_server spawn fallback — reached only when no service
+            // domain started (the service choreo otherwise owns the
+            // spawn, paced on `blk` publication). Under a broken claim
+            // path this still runs and the server's `blk` lookup fails
+            // honestly on the serial log.
+            if let Some(vfs_data) = vfs_elf {
+                if svc_domain_up {
+                    print(
+                        "[init] 'vfs_server.elf' spawn deferred to 'blk' publication (27.5 pacing)\n",
+                    );
+                } else {
+                    print("[init] Found and spawning 'vfs_server.elf' (VFS server)...\n");
+                    crate::loader::spawn_agent(
+                        vfs_data,
+                        crate::loader::AgentKind::VfsServer,
+                        None,
+                        3,
+                    );
                 }
             }
         } else {

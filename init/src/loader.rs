@@ -6,7 +6,7 @@ use veridian_shared::inventory::*;
 use veridian_shared::syscall_abi::{
     AUTHORITY_GRANT_VM_HOSTING, CAP_RIGHT_READ, CAP_RIGHT_WRITE, CLAIM_ACCESS_EXCLUSIVE,
     CSPACE_IOPORT_SLOT, CSPACE_SELF_SLOT, DEVICE_NS_AUTHORITY, DEVICE_NS_PCI_BDF,
-    DEVICE_NS_PLATFORM, SYS_IOPORT_ENABLE,
+    DEVICE_NS_PLATFORM, SYS_CALL, SYS_IOPORT_ENABLE,
 };
 
 #[repr(C, packed)]
@@ -464,6 +464,72 @@ pub fn spawn_agent(
         return;
     }
 
+    if agent_kind == AgentKind::VfsServer {
+        // 27.5: the "mounted + serving" doorbell — one notification
+        // object, init-root original at VFS_READY_NOTIF_SLOT plus this
+        // child copy, so the server signals readiness without a
+        // SYS_CALL reply-binding (spawn_agent children wedge on reply
+        // delivery under the P27 kernel — dbg4/dbg5 evidence).
+        if crate::runtime::retype_notification(VFS_READY_NOTIF_SLOT) == u64::MAX
+            || cnode_mint(
+                VFS_READY_NOTIF_SLOT,
+                cnode_slot,
+                libveridian::types::CHILD_CSPACE_READY_NOTIF_SLOT,
+                libveridian::types::CapRights::ALL.0,
+                0,
+            ) == u64::MAX
+        {
+            print("[loader] Failed to inject vfs ready notif\n");
+            return;
+        }
+        // The bridge mailbox frame (shared page) + request/reply
+        // doorbells — init maps the same frame at VFS_MBX_INIT_VADDR
+        // and forwards the server's mailbox ops onto the provider's
+        // door endpoint.
+        if crate::runtime::retype_frame_4k_into(VFS_MBX_FRAME_SLOT) == u64::MAX
+            || vspace_map_frame(
+                VFS_MBX_FRAME_SLOT,
+                vspace_phys,
+                libveridian::types::VFS_MBX_CHILD_VADDR,
+                veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+            ) == u64::MAX
+            || cnode_mint(
+                VFS_MBX_FRAME_SLOT,
+                cnode_slot,
+                libveridian::types::CHILD_CSPACE_MBX_FRAME_SLOT,
+                libveridian::types::CapRights::ALL.0,
+                0,
+            ) == u64::MAX
+        {
+            print("[loader] Failed to inject vfs mailbox frame\n");
+            return;
+        }
+        if crate::runtime::retype_endpoint(VFS_MBX_EP) == u64::MAX {
+            print("[loader] Failed to retype vfs bridge ep\n");
+            return;
+        }
+        if crate::runtime::retype_notification(VFS_MBX_REQ_NOTIF) == u64::MAX
+            || cnode_mint(
+                VFS_MBX_REQ_NOTIF,
+                cnode_slot,
+                libveridian::types::CHILD_CSPACE_MBX_REQ_NOTIF_SLOT,
+                libveridian::types::CapRights::ALL.0,
+                0,
+            ) == u64::MAX
+            || crate::runtime::retype_notification(VFS_MBX_RSP_NOTIF) == u64::MAX
+            || cnode_mint(
+                VFS_MBX_RSP_NOTIF,
+                cnode_slot,
+                libveridian::types::CHILD_CSPACE_MBX_RSP_NOTIF_SLOT,
+                libveridian::types::CapRights::ALL.0,
+                0,
+            ) == u64::MAX
+        {
+            print("[loader] Failed to inject vfs mailbox doorbells\n");
+            return;
+        }
+    }
+
     if agent_kind == AgentKind::Llm {
         let worker_tcb_root_base = 3500 + agent_idx * 32;
         let worker_notif_root_base = 3600 + agent_idx * 32;
@@ -823,6 +889,11 @@ pub struct DomainServiceSpec {
     /// Init-root slot the client endpoint is retyped into; minted RW at
     /// `DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT`.
     pub client_endpoint_slot: u64,
+    /// 27.5: init-root slots the in-domain request/reply doorbell
+    /// notifications are retyped into; minted ALL at
+    /// `DOMAIN_SERVICE_REQ_NOTIF_SLOT`/`DOMAIN_SERVICE_RSP_NOTIF_SLOT`.
+    pub req_notif_slot: u64,
+    pub rsp_notif_slot: u64,
 }
 
 /// A declarative driver-domain spawn entry — init's manifest-of-record
@@ -870,8 +941,9 @@ pub struct DriverDomainSpec {
 /// choreography slots) and the per-page staging windows at 282..299 /
 /// 342..399 / 420..444 / 465..489 — all inside the free bands around the
 /// agent self-endpoint/scratch range (300..341) and
-/// `AGENT_MEM_GRANT_SLOT` (490), and clear of the 24.6b choreography
-/// slots (450..453) and the validate-time claim windows (460..464);
+/// `AGENT_MEM_GRANT_SLOT` (490), and clear of the domain choreography
+/// slots (450..453 = 24.6b tcg; 454..457 = 27.5 service) and the
+/// validate-time claim windows (460..464);
 /// domain-service staging objects (27.3) occupy a spec's own stride
 /// tail (272..274 for the `270/271` pair — the legacy provider TCB at
 /// 232 in the `230/231` stride is the precedent).
@@ -950,12 +1022,12 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // computed off handle_slot+1) — or keeps the two-slot 26.2 shape
     // when the firmware routed no line. The handle mint keeps the
     // claim↔handoff join (26.1) VIRTIO_DEVICES entry index when the
-    // BDF is registered under pci-program. No sync choreography — the
-    // driver serves its block RPCs directly on the endpoint it opens
-    // itself.
+    // BDF is registered under pci-program. The sync channel drives the
+    // 27.5 revoke-under-service choreography (DQ-27-6); the IRQ cap
+    // (when authored) is the driver's interrupt-driven completion leg.
     // Anchor base 416 is the band tail — vmm_smoke staging starts at
     // 420, so headroom under this base is 416..419 (4 requests); the
-    // spec declares exactly one.
+    // spec declares exactly one (the 27.5 re-claim uses 417).
     DriverDomainSpec {
         elf_name: "virtio_blk_driver.elf",
         cnode_slot: 270,
@@ -971,7 +1043,18 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             access: CLAIM_ACCESS_EXCLUSIVE as u8,
             base_slot: 64,
         }],
-        sync: None,
+        // 27.5 (DQ-27-6): revoke-under-service choreography — the
+        // service spec additionally paces the staged vfs_server's
+        // spawn on `blk` publication (its bounded lookup can't outlast
+        // the domain's evidence legs). Child slots 67/68 sit between
+        // the claim window + evidence DmaDomain (64..66) and the
+        // DOMAIN_SERVICE_* band (96..99).
+        sync: Some(DomainSyncNotifs {
+            init_i2d_slot: SVC_I2D_SLOT,
+            child_i2d_slot: 67,
+            init_d2i_slot: SVC_D2I_SLOT,
+            child_d2i_slot: 68,
+        }),
         // 27.3 (P27-R5): the `blk` service plumbing — the loader mints
         // the registry-EP copy, service endpoint, provider TCB, and
         // client endpoint into the DOMAIN_SERVICE_* band (child cptrs
@@ -987,6 +1070,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             endpoint_slot: 272,
             provider_tcb_slot: 273,
             client_endpoint_slot: 274,
+            req_notif_slot: 275,
+            rsp_notif_slot: 276,
         }),
     },
     // e1000_claim_stub (P26-26.8 stretch): claims the DMAR-joined PCI
@@ -1426,8 +1511,10 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
     //      gets the legacy `spawn_virtio_driver` four-cap injection
     //      minted into the DOMAIN_SERVICE_* band — a registry endpoint
     //      copy (WRITE), the service receive-door endpoint (RW|GRANT),
-    //      the provider TCB (WRITE), and the client endpoint (RW) —
-    //      staged through the spec's init-root slots. Same rule as the
+    //      the provider TCB (WRITE), and the client endpoint (RW|GRANT —
+    //      the D3 HELLO deposits it into the provider, and IPC cap
+    //      transfer requires GRANT on the source) — staged through the
+    //      spec's init-root slots. Same rule as the
     //      sync channel: every slot exists before the domain's first
     //      instruction, and a failure aborts the spawn with the claim
     //      anchors revoked.
@@ -1475,11 +1562,36 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
                 service.client_endpoint_slot,
                 spec.cnode_slot,
                 veridian_shared::slot_layout::DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT,
-                libveridian::types::CapRights::RW.0,
+                libveridian::types::CapRights::RW.0 | libveridian::types::CapRights::GRANT.0,
                 0,
             ) == u64::MAX
         {
             print("[loader] failed to inject domain client endpoint\n");
+            spawn_unwind(spec, stage + 1, claimed, true);
+            return false;
+        }
+        // 27.5: the in-domain doorbell pair — mailbox request / reply
+        // notifications minted ALL into the domain band. They are the
+        // pre-registration session's transport (latching bits ride out
+        // any timing skew — nothing waits on an endpoint queue).
+        if retype_notification(service.req_notif_slot) == u64::MAX
+            || cnode_mint(
+                service.req_notif_slot,
+                spec.cnode_slot,
+                veridian_shared::slot_layout::DOMAIN_SERVICE_REQ_NOTIF_SLOT,
+                libveridian::types::CapRights::ALL.0,
+                0,
+            ) == u64::MAX
+            || retype_notification(service.rsp_notif_slot) == u64::MAX
+            || cnode_mint(
+                service.rsp_notif_slot,
+                spec.cnode_slot,
+                veridian_shared::slot_layout::DOMAIN_SERVICE_RSP_NOTIF_SLOT,
+                libveridian::types::CapRights::ALL.0,
+                0,
+            ) == u64::MAX
+        {
+            print("[loader] failed to inject domain svc doorbells\n");
             spawn_unwind(spec, stage + 1, claimed, true);
             return false;
         }
@@ -1525,6 +1637,76 @@ const TCG_I2D_SLOT: u64 = 450;
 const TCG_D2I_SLOT: u64 = 451;
 const TCG_CHOREO_TCB: u64 = 452;
 const TCG_UART_IOPORT: u64 = 453;
+
+/// Init-root slots for the 27.5 service-domain choreography: the sync
+/// notification pair, the choreography TCB, and a reserved no-op
+/// revoke target. SVC_DRAIN_SLOT exists because the driver's evidence
+/// DmaDomain (a CDT child of the claim authority) lands in
+/// `pending_reclaim` at anchor-revoke — `free_dma_domain` refuses a
+/// non-Quiesced domain — and `drain_pending_reclaim` only runs at the
+/// top of a subsequent SYS_CNODE_REVOKE. One revoke on an empty slot
+/// forces that drain so the claim leaves RevokeIndeterminate before
+/// the gen-2 re-claim.
+const SVC_I2D_SLOT: u64 = 454;
+const SVC_D2I_SLOT: u64 = 455;
+const SVC_CHOREO_TCB: u64 = 456;
+const SVC_DRAIN_SLOT: u64 = 457;
+/// 27.5: yield-only liveness pacer. `schedule_next_timer` programs
+/// `set_oneshot(0)` — the LAPIC timer OFF — whenever the last runnable
+/// thread blocks while no near timer event is pending; once the tick
+/// dies `local_ticks` freezes and every armed IPC deadline on the svc
+/// path hangs forever (`arm_ipc_timeout` pushes to the heap but never
+/// re-arms the hardware). A permanently-runnable thread keeps
+/// `ready_count > 0` at every switch, so the oneshot is always armed
+/// and armed waits always lapse.
+const SVC_PACER_TCB: u64 = 458;
+/// 27.5: init-root original of the vfs "mounted + serving" doorbell —
+/// spawn_agent mints a copy into the child's CSpace (slot
+/// CHILD_CSPACE_READY_NOTIF_SLOT) so the server signals readiness on a
+/// latching notification instead of an IPC reply-binding.
+const VFS_READY_NOTIF_SLOT: u64 = 459;
+/// init-root staging for the vfs mailbox bridge: the shared frame,
+/// the request/reply doorbell originals (child copies at
+/// CHILD_CSPACE_MBX_*_NOTIF_SLOT), the bridge's reply endpoint, and
+/// the bridge thread's TCB. Latching-notif + shared-memory transport —
+/// the same wedge-immune class the in-domain session uses.
+const VFS_MBX_FRAME_SLOT: u64 = 491;
+const VFS_MBX_REQ_NOTIF: u64 = 492;
+const VFS_MBX_RSP_NOTIF: u64 = 493;
+const VFS_MBX_EP: u64 = 494;
+const SVC_VFS_BRIDGE_TCB: u64 = 495;
+/// init's own mapping of the bridge mailbox page — request words at
+/// offset 0, reply words at offset 64.
+const VFS_MBX_INIT_VADDR: u64 = 0x0000_7500_0000_0000;
+/// Bridge request doorbell bits: 0 = a fresh request is posted, 1 = the
+/// requester consumed the current reply chunk (streaming ack).
+const VFS_MBX_REQ_POSTED: u64 = 1;
+const VFS_MBX_REQ_ACKED: u64 = 2;
+
+// 27.5 stage bits — mirrored verbatim by the driver's svc leg
+// (crates/virtio-blk-driver/src/main.rs, storage-d1 domain arm).
+// BLK_LIVE is consumed by the choreo thread to pace the vfs_server
+// spawn; LEGS_DONE/DEATH_OK/CONTINUITY_OK frame the teardown window.
+const SVC_D2I_BLK_LIVE: u64 = 1 << 0;
+const SVC_D2I_LEGS_DONE: u64 = 1 << 1;
+const SVC_D2I_DEATH_OK: u64 = 1 << 2;
+const SVC_D2I_CONTINUITY_OK: u64 = 1 << 3;
+const SVC_I2D_REVOKED: u64 = 1 << 0;
+const SVC_I2D_RECLAIMED: u64 = 1 << 1;
+/// Pacing release for the driver's vfs leg — signaled after the staged
+/// vfs_server spawn + `vfs` publication poll completes.
+const SVC_I2D_VFS_UP: u64 = 1 << 2;
+
+/// Staged `vfs_server.elf` (ptr,len) — recorded by init's main loop
+/// before the domain spawns start; consumed once by the service
+/// choreo at BLK_LIVE. (0,0) = absent.
+static mut VFS_STAGE: (u64, u64) = (0, 0);
+
+pub fn stage_vfs_elf(data: &[u8]) {
+    unsafe {
+        VFS_STAGE = (data.as_ptr() as u64, data.len() as u64);
+    }
+}
 
 /// QEMU isa-serial ports the choreography programs (THR=0x3e8 unused
 /// for data — only the IER edge matters).
@@ -1579,6 +1761,286 @@ fn choreo_idle() -> ! {
     loop {
         yield_now();
     }
+}
+
+/// 27.5: the pacer body — a yield loop plus a sparse heartbeat so the
+/// log can tell "kernel alive, threads blocked" from "kernel dead".
+/// ~2^24 yields lands a marker every few seconds under TCG.
+fn svc_pacer_thread() -> ! {
+    let mut n: u64 = 0;
+    loop {
+        yield_now();
+        n = n.wrapping_add(1);
+        if n.trailing_zeros() >= 19 {
+            print("[init-svc] pacer alive\n");
+        }
+    }
+}
+
+/// 27.5: endpoint IPC helpers for the vfs bridge — plain unarmed
+/// SYS_SEND/SYS_RECV on init's proven channel (armed deadlines never
+/// lapse late-boot; these must not be armed).
+fn init_send_words(ep: u64, words: &[u64; 8]) -> u64 {
+    let ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inlateout("rax") 1u64 => ret, // SYS_SEND
+            in("rdi") ep,
+            in("rsi") words[0],
+            in("rdx") 0u64,
+            inout("r10") 7u64 => _, // extra words: words[1..8]
+            inout("r8") words.as_ptr().add(1) as u64 => _,
+            in("r9") 0u64,
+            in("r12") 0u64,
+            inout("r15") 0u64 => _,
+            out("r13") _,    // kernel zeroes r13 on IPC delivery
+            out("rcx") _,
+            out("r11") _,
+            options(nostack)
+        );
+    }
+    ret
+}
+
+fn init_send_cap(ep: u64, word: u64, cap_slot: u64) -> u64 {
+    let cptrs = [cap_slot];
+    let ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inlateout("rax") 1u64 => ret, // SYS_SEND
+            in("rdi") ep,
+            in("rsi") word,
+            in("rdx") 0u64,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            in("r9") 1u64,
+            in("r12") cptrs.as_ptr() as u64,
+            inout("r15") 0u64 => _,
+            out("r13") _,    // kernel zeroes r13 on IPC delivery
+            out("rcx") _,
+            out("r11") _,
+            options(nostack)
+        );
+    }
+    ret
+}
+
+/// SYS_RECV landing the message in `out` (sender_tid, label, length,
+/// badge, words[0..8] at out[4..12], caps_count, cap_slots). Unarmed —
+/// blocks until delivery.
+/// 27.5: one unarmed `SYS_CALL` of an 8-word message — the bridge's
+/// provider-facing transport. The reply-bound wire carries word0 only
+/// (the proven-reliable init↔registry shape; endpoint-queue replies
+/// decay late-boot).
+fn init_call(ep: u64, words: &[u64; 8]) -> u64 {
+    let mut out = libveridian::types::RecvOutput::new();
+    let ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => ret,
+            in("rdi") ep,
+            in("rsi") words[0],
+            in("rdx") 0u64,
+            inout("r10") 7u64 => _,
+            inout("r8") words[1..].as_ptr() as u64 => _,
+            in("r9") 0u64,
+            in("r12") 0u64,
+            inout("r13") 0u64 => _,
+            inout("r14") &mut out as *mut libveridian::types::RecvOutput as u64 => _,
+            inout("r15") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    ret
+}
+
+fn init_recv_out(ep: u64, out: &mut [u64; 16]) -> u64 {
+    let ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inlateout("rax") 2u64 => ret, // SYS_RECV
+            in("rdi") ep,
+            in("rsi") 0u64,
+            in("rdx") 0u64,
+            inout("r14") out.as_mut_ptr() as u64 => _,
+            inout("r15") 0u64 => _,
+            out("r13") _,    // kernel zeroes r13 on IPC delivery
+            out("rcx") _,
+            out("r11") _,
+            options(nostack)
+        );
+    }
+    ret
+}
+
+/// 27.5: the vfs↔provider mailbox bridge — vfs posts D3 ops into the
+/// shared frame's request half (8 words at offset 0) and rings the
+/// REQ doorbell; this thread forwards each op onto the provider's
+/// phase-B door endpoint (arg0 = the spec's `endpoint_slot`, the same
+/// endpoint object registered as `blk`), collects replies on its own
+/// endpoint, writes the reply words at offset 64, and rings RSP.
+/// CHUNK streams are paced one-per-ack via the REQ doorbell's ACKED
+/// bit. Spawn_agent children can't drive endpoint IPC reliably under
+/// the P27 kernel (dbg4..7: armed waits never lapse, queued sends
+/// decay); init's channel is the proven one.
+fn svc_vfs_bridge_thread() -> ! {
+    let door = thread_arg0();
+    if crate::runtime::frame_map(
+        VFS_MBX_FRAME_SLOT,
+        VFS_MBX_INIT_VADDR,
+        veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+    ) == u64::MAX
+    {
+        print("[init-svc] vfs bridge: mailbox map failed\n");
+        choreo_idle();
+    }
+    print("[init-svc] vfs bridge up\n");
+    let req_mbx = VFS_MBX_INIT_VADDR as *const u64;
+    let rsp_mbx = (VFS_MBX_INIT_VADDR + 64) as *mut u64;
+    loop {
+        let got = sys_wait(VFS_MBX_REQ_NOTIF);
+        if got == u64::MAX {
+            choreo_idle();
+        }
+        if got & VFS_MBX_REQ_POSTED == 0 {
+            continue;
+        }
+        let mut req = [0u64; 8];
+        unsafe {
+            for i in 0..8 {
+                req[i] = core::ptr::read_volatile(req_mbx.add(i));
+            }
+        }
+        if req[0] == veridian_shared::d3_contract::D3_OP_LOAD_RANGE {
+            // Reply-bound stream: the door answers CHUNK, then each
+            // NEXT call pulls one u64 of the staged range; pack the
+            // mailbox's CHUNK replies and keep the DONE terminator.
+            let first = init_call(door, &req);
+            if first != veridian_shared::d3_contract::D3_OP_CHUNK {
+                unsafe {
+                    core::ptr::write_volatile(rsp_mbx, first);
+                }
+                let _ = sys_signal(VFS_MBX_RSP_NOTIF, 1);
+                continue;
+            }
+            let total_bytes = req[2] as usize * 512;
+            let mut off = 0usize;
+            while off < total_bytes {
+                let mut rsp = [0u64; 8];
+                rsp[0] = veridian_shared::d3_contract::D3_OP_CHUNK;
+                rsp[1] = off as u64;
+                for i in 0..6 {
+                    if off + i * 8 < total_bytes {
+                        rsp[2 + i] = init_call(
+                            door,
+                            &[veridian_shared::d3_contract::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0],
+                        );
+                    }
+                }
+                unsafe {
+                    for i in 0..8 {
+                        core::ptr::write_volatile(rsp_mbx.add(i), rsp[i]);
+                    }
+                }
+                let _ = sys_signal(VFS_MBX_RSP_NOTIF, 1);
+                loop {
+                    let ack = sys_wait(VFS_MBX_REQ_NOTIF);
+                    if ack == u64::MAX {
+                        choreo_idle();
+                    }
+                    if ack & VFS_MBX_REQ_ACKED != 0 {
+                        break;
+                    }
+                }
+                off += veridian_shared::d3_contract::D3_CHUNK_BYTES;
+            }
+            unsafe {
+                core::ptr::write_volatile(rsp_mbx, veridian_shared::d3_contract::D3_OP_DONE);
+            }
+            let _ = sys_signal(VFS_MBX_RSP_NOTIF, 1);
+            continue;
+        }
+        // Single-word replies: HELLO→ACK, STORE_CHUNK→ACK,
+        // STORE_RANGE→DONE/ERR, unknown→ERR.
+        let reply = init_call(door, &req);
+        unsafe {
+            core::ptr::write_volatile(rsp_mbx, reply);
+        }
+        let _ = sys_signal(VFS_MBX_RSP_NOTIF, 1);
+    }
+}
+
+/// 27.5: one `OP_LOOKUP` on the initramfs registry endpoint — the
+/// service-publication poll the service choreo uses to pace the
+/// driver's vfs leg. Returns true on a found reply (status 0 with a
+/// cap attached). The deposited endpoint copy lands in init's root —
+/// a dead cap is harmless here.
+fn registry_lookup_hit(name: &libveridian::ipc::ServiceName) -> bool {
+    let words = name.into_words();
+    let mut out = libveridian::types::RecvOutput::new();
+    let word0: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => word0,
+            in("rdi") CPTR_REGISTRY_ENDPOINT,
+            in("rsi") 2u64, // OP_LOOKUP (libveridian::ipc)
+            in("rdx") 0u64,
+            inout("r10") 4u64 => _, // extra words: the 4-word service name
+            inout("r8") words.as_ptr() as u64 => _,
+            in("r9") 0u64,
+            in("r12") 0u64,
+            inout("r13") 0u64 => _,
+            inout("r14") &mut out as *mut libveridian::types::RecvOutput as u64 => _,
+            // Never arm an IPC deadline on the choreo thread: an armed
+            // deadline leaves a stale TimerEvent that the expired-drain
+            // can attach to a LATER IPC block on this thread (a false
+            // timeout + orphaned endpoint entry — the same hazard the
+            // driver evidence path avoids with r15=0 everywhere).
+            inout("r15") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    word0 == 0 && out.extra_caps_count > 0
+}
+
+/// 27.5: one `OP_REGISTER` carrying an endpoint cap — the init-proxied
+/// `vfs` publication (the spawn_agent child's own SYS_CALL wedges on
+/// reply delivery under the P27 kernel, so the choreo registers on its
+/// behalf through the proven init channel). Returns true on status 0.
+fn registry_register_cap(name: &libveridian::ipc::ServiceName, cap_slot: u64) -> bool {
+    let words = name.into_words();
+    let cptrs = [cap_slot];
+    let mut out = libveridian::types::RecvOutput::new();
+    let word0: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_CALL => word0,
+            in("rdi") CPTR_REGISTRY_ENDPOINT,
+            in("rsi") 1u64, // OP_REGISTER (libveridian::ipc)
+            in("rdx") 0u64,
+            inout("r10") 4u64 => _,
+            inout("r8") words.as_ptr() as u64 => _,
+            in("r9") 1u64,
+            in("r12") cptrs.as_ptr() as u64,
+            inout("r13") 0u64 => _,
+            inout("r14") &mut out as *mut libveridian::types::RecvOutput as u64 => _,
+            inout("r15") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags)
+        );
+    }
+    word0 == 0 && out.words[0] == 0
 }
 
 /// Choreography thread body — `arg0` is a `*const DriverDomainSpec`
@@ -1680,6 +2142,202 @@ fn tcg_choreo_thread() -> ! {
     choreo_idle();
 }
 
+// ── Phase 27.5 service-domain choreography (DQ-27-6) ────────────────
+//
+// The `blk` service domain carries the same DomainSyncNotifs channel
+// shape as the tcg spec but no IRQ fixture — the leg under evidence is
+// claim teardown *while the service is live*: revoke the broker-facing
+// anchor after the full service chain is up (provider thread serving,
+// `blk` + `vfs` registered, vfs client leg PASSed), let the provider
+// observe dead caps, re-claim at a fresh generation, and confirm
+// service continuity resumes. The thread also paces the staged
+// vfs_server's spawn on BLK_LIVE — its `blk` lookup is bounded (256
+// tries), far shorter than the domain's evidence legs, so an early
+// spawn would race the publication and fail the mount.
+
+/// Choreography thread body — `arg0` is a `*const DriverDomainSpec`
+/// naming the spawned service domain (the table entry is 'static).
+fn svc_revoke_choreo_thread() -> ! {
+    let spec = unsafe { &*(thread_arg0() as *const DriverDomainSpec) };
+    let Some(sync) = spec.sync else {
+        print("[init-svc] choreo on a sync-less spec; idle\n");
+        choreo_idle();
+    };
+    let Some(req) = spec.requests.first() else {
+        choreo_idle();
+    };
+    print("[init-svc] choreo up\n");
+
+    // `blk` is registered → the staged vfs_server (if any) may boot —
+    // it finds the name on its first lookup, mounts THROUGH the
+    // provider, and registers `vfs` for the driver's client leg.
+    let mut seen: u64 = 0;
+    loop {
+        let got = sys_wait(sync.init_d2i_slot);
+        if got == u64::MAX {
+            choreo_idle();
+        }
+        seen |= got;
+        if seen & SVC_D2I_BLK_LIVE != 0 {
+            break;
+        }
+    }
+    let (vfs_ptr, vfs_len) = unsafe { VFS_STAGE };
+    if vfs_len != 0 {
+        print("[init-svc] blk live — spawning vfs_server.elf (paced)\n");
+        // BLK_LIVE is sent post-registration, so `blk` is published —
+        // and a reply-side cap deposit into an init thread dies on the
+        // CDT transfer budget anyway (dbg6). Hand the child the spec's
+        // door endpoint instead: init-root `endpoint_slot` is the same
+        // endpoint object the driver registered as `blk`. `vfs`
+        // publication below stays init-proxied (a spawn_agent child's
+        // SYS_CALL wedges on reply delivery under the P27 kernel).
+        let door_slot = spec
+            .service
+            .as_ref()
+            .map(|svc| svc.endpoint_slot)
+            .unwrap_or(u64::MAX);
+        if door_slot == u64::MAX {
+            print("[init-svc] no service door slot — vfs leg skipped\n");
+        } else {
+            let vfs_data = unsafe {
+                core::slice::from_raw_parts(vfs_ptr as *const u8, vfs_len as usize)
+            };
+            spawn_agent(vfs_data, AgentKind::VfsServer, None, 3);
+            // The bridge thread forwards the child's mailbox ops onto
+            // the door endpoint (arg0 = init-root door cap slot).
+            if retype_tcb(SVC_VFS_BRIDGE_TCB) == u64::MAX
+                || tcb_create(SVC_VFS_BRIDGE_TCB, door_slot) == u64::MAX
+                || tcb_configure(
+                    SVC_VFS_BRIDGE_TCB,
+                    svc_vfs_bridge_thread as *const () as u64,
+                    0,
+                    0,
+                    0,
+                ) == u64::MAX
+                || tcb_start(SVC_VFS_BRIDGE_TCB) == u64::MAX
+            {
+                print("[init-svc] vfs bridge thread provisioning failed\n");
+            }
+            // The server signals its mounted doorbell when its mount +
+            // HELLO leg is done; publish `vfs` (its self endpoint)
+            // through the init-proxied register so the driver's client
+            // leg still discovers the service by name.
+            let mut mounted = false;
+            for _ in 0..400_000 {
+                let got = sys_wait(VFS_READY_NOTIF_SLOT);
+                if got == u64::MAX {
+                    yield_now();
+                    continue;
+                }
+                if got & 1 != 0 {
+                    mounted = true;
+                    break;
+                }
+            }
+            if !mounted {
+                print("[init-svc] vfs ready notif not observed before bound\n");
+            }
+            let vfs_name = libveridian::ipc::ServiceName::from_str("vfs");
+            if registry_register_cap(&vfs_name, 330) {
+                print("[init-svc] vfs registered\n");
+            } else {
+                print("[init-svc] vfs registration failed\n");
+            }
+        }
+    }
+    sys_signal(sync.init_i2d_slot, SVC_I2D_VFS_UP);
+
+    // The whole pre-revoke chain is declared live (own-door session,
+    // `blk`+`vfs` registered, client read+write legs) → tear the claim.
+    loop {
+        if seen & SVC_D2I_LEGS_DONE != 0 {
+            break;
+        }
+        let got = sys_wait(sync.init_d2i_slot);
+        if got == u64::MAX {
+            choreo_idle();
+        }
+        seen |= got;
+    }
+    let _ = cnode_revoke(spec.anchor_base);
+    print("[init-svc] anchor revoked\n");
+    // The evidence DmaDomain under the claim can't free while non-
+    // Quiesced — it parks in pending_reclaim; drain_pending_reclaim
+    // runs at the top of the next SYS_CNODE_REVOKE, so a no-op revoke
+    // here clears the claim's RevokeIndeterminate before re-claim.
+    let _ = cnode_revoke(SVC_DRAIN_SLOT);
+    sys_signal(sync.init_i2d_slot, SVC_I2D_REVOKED);
+
+    loop {
+        if seen & SVC_D2I_DEATH_OK != 0 {
+            break;
+        }
+        let got = sys_wait(sync.init_d2i_slot);
+        if got == u64::MAX {
+            choreo_idle();
+        }
+        seen |= got;
+    }
+    // Re-claim at a fresh generation — same request target/window, the
+    // next anchor slot (anchor_base is still occupied by the revoked
+    // anchor's tombstone). Bounded retry: each attempt drains
+    // pending_reclaim first, so a still-Indeterminate claim resolves
+    // instead of failing the leg outright.
+    let reclaim_anchor = spec.anchor_base + spec.requests.len() as u64;
+    let packed = libveridian::syscalls::device_claim_target(
+        req.namespace as u64,
+        req.record_id,
+    );
+    let mut reclaimed: Option<u32> = None;
+    for _ in 0..64 {
+        match libveridian::syscalls::device_claim(
+            packed,
+            spec.cnode_slot,
+            req.base_slot as u64,
+            req.access as u64,
+            reclaim_anchor,
+        ) {
+            Ok(gen2) => {
+                reclaimed = Some(gen2);
+                break;
+            }
+            Err(_) => {
+                let _ = cnode_revoke(SVC_DRAIN_SLOT);
+                yield_now();
+            }
+        }
+    }
+    match reclaimed {
+        Some(gen2) => {
+            print("[init-svc] re-claim gen=");
+            tcg_print_u64(gen2 as u64);
+            print("\n");
+            sys_signal(
+                sync.init_i2d_slot,
+                SVC_I2D_RECLAIMED | ((gen2 as u64) << 8),
+            );
+        }
+        None => {
+            print("[init-svc] re-claim FAILED\n");
+            choreo_idle();
+        }
+    }
+
+    loop {
+        if seen & SVC_D2I_CONTINUITY_OK != 0 {
+            break;
+        }
+        let got = sys_wait(sync.init_d2i_slot);
+        if got == u64::MAX {
+            choreo_idle();
+        }
+        seen |= got;
+    }
+    print("[init-svc] service continuity confirmed; choreography complete\n");
+    choreo_idle();
+}
+
 /// Start the post-spawn choreography for a domain. Caller: the
 /// `DRIVER_DOMAINS` loop after `spawn_driver_domain` returns `true`.
 /// No-op for specs without a sync channel (`spec.sync == None`).
@@ -1687,6 +2345,37 @@ pub fn start_domain_choreo(spec: &DriverDomainSpec) {
     let Some(_sync) = spec.sync else {
         return;
     };
+    // 27.5: a service-carrying spec runs the revoke-under-service
+    // choreography — no UART fixture, its own TCB slot.
+    if spec.service.is_some() {
+        // Pacer first — the svc path's armed IPC waits are only as
+        // live as the timer pipeline, and the timer dies the moment
+        // every runnable thread is blocked.
+        if retype_tcb(SVC_PACER_TCB) == u64::MAX
+            || tcb_create(SVC_PACER_TCB, 0) == u64::MAX
+            || tcb_configure(SVC_PACER_TCB, svc_pacer_thread as *const () as u64, 0, 0, 0)
+                == u64::MAX
+            || tcb_start(SVC_PACER_TCB) == u64::MAX
+        {
+            print("[init-svc] pacer thread provisioning failed\n");
+        }
+        if retype_tcb(SVC_CHOREO_TCB) == u64::MAX
+            || tcb_create(SVC_CHOREO_TCB, spec as *const DriverDomainSpec as u64) == u64::MAX
+            || tcb_configure(
+                SVC_CHOREO_TCB,
+                svc_revoke_choreo_thread as *const () as u64,
+                0,
+                0,
+                0,
+            ) == u64::MAX
+            || tcb_start(SVC_CHOREO_TCB) == u64::MAX
+        {
+            print("[init-svc] choreo thread provisioning failed\n");
+            return;
+        }
+        print("[init-svc] choreo thread started\n");
+        return;
+    }
     // Mint the UART port range (0x3e8–0x3e9) onto the choreo TCB.
     let badge = (TCG_UART_IER - 1) as u64 | ((TCG_UART_IER as u64) << 16);
     if cnode_mint(

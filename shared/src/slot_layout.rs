@@ -97,3 +97,40 @@ pub const DOMAIN_SERVICE_PROVIDER_TCB_SLOT: u64 = 98;
 /// service door; the provider and client roles must not share one
 /// receive endpoint (same rule as `CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT`).
 pub const DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT: u64 = 99;
+/// 27.5: domain-internal request doorbell — the driver's pre-
+/// registration svc session posts requests in a shared mailbox and
+/// signals this notification. Notification bits latch (a signal ahead
+/// of the wait is never lost) and BlockedOnNotification sits outside
+/// every IPC-timeout/drain class, so the in-domain session transport
+/// cannot wedge on endpoint queue decay.
+pub const DOMAIN_SERVICE_REQ_NOTIF_SLOT: u64 = 100;
+/// 27.5: provider→driver reply doorbell paired with the mailbox, and
+/// the driver's chunk-consumed ack for streamed replies (the same
+/// latching discipline as DOMAIN_SERVICE_REQ_NOTIF_SLOT).
+pub const DOMAIN_SERVICE_RSP_NOTIF_SLOT: u64 = 101;
+
+/// 27.5: the `blk` provider door endpoint, minted into the vfs_server
+/// child's CSpace by the init choreo — a spawn_agent child's SYS_CALL
+/// wedges on reply delivery under the P27 kernel (dbg4/dbg5 evidence),
+/// so registry discovery/registration is init-proxied while provider
+/// traffic stays direct endpoint IPC.
+pub const CHILD_CSPACE_BLK_PROVIDER_SLOT: u64 = 6;
+/// The vfs server's "mounted + serving" doorbell — init retypes the
+/// notification into its own root and mints this child copy, so the
+/// server signals readiness without an IPC reply-binding.
+pub const CHILD_CSPACE_READY_NOTIF_SLOT: u64 = 7;
+
+/// 27.5: vfs-server mailbox bridge doorbells + frame — init retypes
+/// the originals into its own root at loader-staged slots and mints
+/// these child copies at spawn. The request doorbell paces vfs→init
+/// (bridge) postings, the reply doorbell the reverse; both are
+/// latching notifications, the same wedge-immunity class as the
+/// DOMAIN_SERVICE_*_NOTIF_SLOT pair.
+pub const CHILD_CSPACE_MBX_REQ_NOTIF_SLOT: u64 = 8;
+pub const CHILD_CSPACE_MBX_RSP_NOTIF_SLOT: u64 = 9;
+/// The shared bridge mailbox frame's cap in the child CSpace (the
+/// page is pre-mapped by the loader at VFS_MBX_CHILD_VADDR).
+pub const CHILD_CSPACE_MBX_FRAME_SLOT: u64 = 10;
+/// The vfs-side virtual address of the bridge mailbox page — init
+/// maps the same frame object at its own VFS_MBX_INIT_VADDR.
+pub const VFS_MBX_CHILD_VADDR: u64 = 0x0000_7400_0000_0000;

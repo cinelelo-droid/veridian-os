@@ -1016,7 +1016,9 @@ extern "C" fn rust_entry() -> ! {
 mod d3b {
     use super::*;
     use libveridian::ipc::{OP_LOOKUP, OP_REGISTER, RegisterRequest, ServiceName};
-    use libveridian::syscalls::{ipc_call, ipc_send, print, tcb_configure, tcb_create, tcb_start, yield_now};
+    use libveridian::syscalls::{
+        print, signal, tcb_configure, tcb_create, tcb_start, wait, yield_now,
+    };
     use libveridian::types::{
         CapRights, CapType, Capability, CHILD_CSPACE_REGISTRY_SLOT, CHILD_CSPACE_SELF_ENDPOINT_SLOT,
         CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT,
@@ -1025,7 +1027,8 @@ mod d3b {
     use veridian_shared::d3_contract as d3;
     use veridian_shared::slot_layout::{
         DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
-        DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
+        DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_REQ_NOTIF_SLOT,
+        DOMAIN_SERVICE_RSP_NOTIF_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
     };
 
     /// The D3a streamed bytes — the D3b client verifies its server-read
@@ -1044,6 +1047,10 @@ mod d3b {
     /// requester to answer — the provider names it on serial and owes
     /// the wire `D3_OP_ERR` to the first deposited requester.
     static mut PENDING_ERR: bool = false;
+    /// Phase-B reply-bound stream cursor: SYS_REPLY_RECV carries word0
+    /// only, so a staged LOAD_RANGE reply arms a per-word NEXT pull.
+    static mut STREAM_LEN: usize = 0;
+    static mut STREAM_OFF: usize = 0;
 
     /// 27.4 (P27-R5 consumer): the four-cap service set the spawn door
     /// minted. The legacy `spawn_virtio_driver` injection lands on the
@@ -1076,7 +1083,49 @@ mod d3b {
     /// no argument channel — same handoff pattern as PROVIDER_DRIVER).
     static mut SLOTS: ServiceSlots = SLOTS_LEGACY;
 
-    const OP_TIMEOUT_US: u64 = 5_000_000;
+    /// 27.5 (DQ-27-6): the revoke-under-service channel — the vblk
+    /// spec's `DomainSyncNotifs` mints this pair into the domain CNode
+    /// (I2D@67 / D2I@68, mirrored by the init-side choreo thread).
+    const SVC_I2D_SLOT: u64 = 67;
+    const SVC_D2I_SLOT: u64 = 68;
+    /// 27.5: the domain's own-door session rides an in-vspace mailbox
+    /// bridged by two minted notifications (DOMAIN_SERVICE_REQ/RSP
+    /// slots 100/101). Endpoint queues on this workload decay — the
+    /// r27-5/dbg logs show `reused before delivery` pops, orphaned
+    /// entries, and waiters the expired-drain never wakes — while
+    /// notification bits latch (a signal posted ahead of the wait is
+    /// consumed on entry, never lost) and BlockedOnNotification is
+    /// outside every IPC-drain class. The registered door endpoint
+    /// still serves real clients (vfs mount/reads, post-handoff door
+    /// probes) on the provider's phase-B loop.
+    const SVC_REQ_N: u64 = DOMAIN_SERVICE_REQ_NOTIF_SLOT;
+    const SVC_RSP_N: u64 = DOMAIN_SERVICE_RSP_NOTIF_SLOT;
+    static mut SVC_REQ_MBX: [u64; 8] = [0; 8];
+    static mut SVC_RSP_MBX: [u64; 8] = [0; 8];
+    /// Internal mailbox-only op: the driver's last phase-A message —
+    /// the provider answers DONE and moves to the registered door
+    /// loop. Never on the wire to real clients.
+    const D3_SVC_HANDOFF: u64 = 0x7e;
+
+    /// One mailbox round-trip: post the request, ring the request
+    /// doorbell, block on the reply doorbell, return reply word0. No
+    /// resend machinery — latched bits make the transport lossless.
+    fn mbx_call(req: &[u64; 8]) -> u64 {
+        unsafe {
+            SVC_REQ_MBX = *req;
+        }
+        let _ = signal(SVC_REQ_N, 1);
+        let _ = wait(SVC_RSP_N);
+        unsafe { SVC_RSP_MBX[0] }
+    }
+    const SVC_D2I_BLK_LIVE: u64 = 1 << 0;
+    const SVC_D2I_LEGS_DONE: u64 = 1 << 1;
+    const SVC_D2I_DEATH_OK: u64 = 1 << 2;
+    const SVC_D2I_CONTINUITY_OK: u64 = 1 << 3;
+    const SVC_I2D_REVOKED: u64 = 1 << 0;
+    const SVC_I2D_RECLAIMED: u64 = 1 << 1;
+    const SVC_I2D_VFS_UP: u64 = 1 << 2;
+
     const VFS_LOOKUP_RETRIES: u32 = 512;
 
     fn slots() -> ServiceSlots {
@@ -1115,9 +1164,19 @@ mod d3b {
             badge: 0,
         });
         reg_msg.info.extra_caps = 1;
-        let mut out = RecvOutput::new();
-        ipc_call(s.registry, &reg_msg, &mut out, 0);
-        if out.words[0] != 0 {
+        // Deadline-armed + bounded retry: a dropped reply must not
+        // wedge the registration, and a re-issued REGISTER is at worst
+        // a duplicate name (LOOKUP takes the first hit).
+        let mut registered = false;
+        for _ in 0..8 {
+            let mut out = RecvOutput::new();
+            if call_deadline(s.registry, &reg_msg, &mut out) == 0 {
+                registered = true;
+                break;
+            }
+            yield_now();
+        }
+        if !registered {
             print("[D3] FAIL reason=blk-register\n");
             park();
         }
@@ -1141,82 +1200,143 @@ mod d3b {
 
     /// Hand a server a copy of our client receive endpoint — the same
     /// cap deposit backs the provider `D3_OP_HELLO` and the vfs
-    /// `D3_VFS_HELLO`.
-    fn hello_deposit(server_ep: u64, op: u64, client_ep: u64) {
-        let mut hello = MessageRegisters::new();
-        hello.words[0] = op;
-        hello.info.length = 1;
-        hello.cap_transfer[0] = Some(Capability {
-            cap_type: CapType::Endpoint,
-            object_ref: client_ep,
-            rights: CapRights::ALL,
-            badge: 0,
-        });
-        hello.info.extra_caps = 1;
-        ipc_send(server_ep, &hello);
+    /// `D3_VFS_HELLO`. Returns the syscall result so a rejected cap
+    /// transfer (e.g. a source cap minted without GRANT) can never
+    /// wedge the session on a reply that will never come.
+    fn hello_deposit(server_ep: u64, op: u64, client_ep: u64) -> u64 {
+        let cptrs = [client_ep, 0, 0];
+        // Any nonzero return committed nothing — retry (see send_words);
+        // a live send that blocks returns 0 only on delivery.
+        for _ in 0..64 {
+            let ret: u64;
+            unsafe {
+                core::arch::asm!(
+                    "syscall",
+                    inlateout("rax") 1u64 => ret, // SYS_SEND
+                    in("rdi") server_ep,
+                    in("rsi") op,
+                    in("rdx") 0u64,
+                    inout("r10") 0u64 => _,
+                    inout("r8") 0u64 => _,
+                    in("r9") 1u64,
+                    in("r12") cptrs.as_ptr() as u64,
+                    inout("r15") IPC_REPLY_TIMEOUT_US => _,
+                    out("r13") _,    // kernel zeroes r13 on IPC delivery
+                    out("rcx") _,
+                    out("r11") _,
+                    options(nostack)
+                );
+            }
+            if ret == 0 {
+                return ret;
+            }
+            yield_now();
+        }
+        1
     }
 
-    /// RECV one word on `client_ep`; `expect == D3_OP_ERR` asserts an
-    /// ERR reply, anything else asserts the wire terminator arrived.
-    fn expect_reply(client_ep: u64, expect_err: bool, rx: &mut [u64; 16]) -> u64 {
-        let w = recv_words(client_ep, rx, OP_TIMEOUT_US);
-        if expect_err {
-            if w != d3::D3_OP_ERR {
-                print("[D3] FAIL reason=svc-expected-err\n");
-                park();
-            }
-        } else if w == u64::MAX {
-            print("[D3] FAIL reason=svc-timeout\n");
+    /// One deadline-bounded, filtered recv on `ep`: `Some(word0)` only
+    /// for a populated RecvOutput — a lapsed deadline, a dequeue reject,
+    /// or a bare wake (no message copied out) all return `None` so the
+    /// caller can resend instead of parking on a reply that never comes.
+    fn recv_reply(ep: u64, rx: &mut [u64; 16]) -> Option<u64> {
+        rx[2] = 0;
+        let w0 = recv_deadline(ep, rx, IPC_REPLY_TIMEOUT_US);
+        if w0 == u64::MAX
+            || w0 == veridian_shared::syscall_abi::SYS_ERR_IPC_TIMEOUT
+            || rx[2] == 0
+        {
+            return None;
+        }
+        Some(w0)
+    }
+
+    /// Send `req` to `door`, then wait on `client` for a reply word
+    /// `accepts`ed by the leg; a lapsed deadline re-sends the request —
+    /// every request here is idempotent (a chunk rewrites the same
+    /// stage window, a rejected op re-types its ERR). A reply the leg
+    /// `skips` (e.g. a stale ACK left by a resend) is consumed and
+    /// ignored; any other wrong-class wire reply is a typed FAIL.
+    fn exchange(
+        door: u64,
+        client: u64,
+        req: &[u64; 8],
+        rx: &mut [u64; 16],
+        accepts: fn(u64) -> bool,
+        skips: fn(u64) -> bool,
+    ) -> u64 {
+        let mut resends = 0u64;
+        if send_words(door, req) != 0 {
+            print("[D3] FAIL reason=svc-send\n");
             park();
         }
-        w
+        loop {
+            match recv_reply(client, rx) {
+                Some(w) if accepts(w) => return w,
+                Some(w) if skips(w) => continue,
+                Some(w) => {
+                    print("[D3] FAIL reason=svc-reply-class w=");
+                    print_u64(w);
+                    print("\n");
+                    park();
+                }
+                None => {
+                    resends += 1;
+                    print("[D3] reply deadline lapsed; resend ");
+                    print_u64(resends);
+                    print("\n");
+                    if send_words(door, req) != 0 {
+                        print("[D3] FAIL reason=svc-send\n");
+                        park();
+                    }
+                }
+            }
+        }
     }
 
-    /// 27.4 claim-arm session on the domain's own `blk` door — runs
-    /// BEFORE registration publishes the name, so this session is the
-    /// only requester (the single-requester discipline makes any
-    /// registered-path traffic race it):
+    /// 27.4 claim-arm session on the domain's own `blk` service — runs
+    /// BEFORE registration publishes the name, on the mailbox transport
+    /// (the registered door endpoint serves real clients only after the
+    /// HANDOFF). Legs:
     ///
     /// * ERR legs (typed provider marker + wire `D3_OP_ERR`):
-    ///   request-before-HELLO (its ERR is owed to the HELLO deposit),
-    ///   unknown op, oversized range;
+    ///   request-before-HELLO, unknown op, oversized range;
     /// * write leg (the storage-d1 profile never exercised it):
     ///   STORE_CHUNK stream + STORE_RANGE program a REAL
     ///   `VIRTIO_BLK_T_OUT` on the claim handle, then LOAD_RANGE reads
     ///   the sector back and byte-verifies — a device write through the
     ///   service boundary.
     fn direct_service_session(s: ServiceSlots, scratch_lba: u64) {
-        let door = s.service_ep;
-        let client = s.client_ep;
-        let mut rx = [0u64; 16];
-
-        // ERR leg 1 — request-before-HELLO: no requester EP exists yet,
-        // so the provider names the cause and owes the ERR to HELLO.
+        // ERR leg 1 — request-before-HELLO: the provider has no open
+        // session yet, so it names the cause (`reason=no-hello`) and
+        // the wire carries ERR.
         let pre_hello = [d3::D3_OP_LOAD_RANGE, 0, 1, 0, 0, 0, 0, 0];
-        if send_words(door, &pre_hello) != 0 {
-            print("[D3] FAIL reason=svc-send\n");
+        if mbx_call(&pre_hello) != d3::D3_OP_ERR {
+            print("[D3] FAIL reason=svc-no-hello-reply\n");
             park();
         }
-        hello_deposit(door, d3::D3_OP_HELLO, client);
-        expect_reply(client, true, &mut rx);
+        // HELLO opens the session (the cap-deposit HELLO still backs
+        // the door path for real clients — phase B installs it).
+        if mbx_call(&[d3::D3_OP_HELLO, 0, 0, 0, 0, 0, 0, 0]) != d3::D3_OP_ACK {
+            print("[D3] FAIL reason=svc-hello\n");
+            park();
+        }
         print("[D3] ERR leg no-hello: PASS\n");
 
         // ERR leg 2 — unknown op.
         let bogus = [0x7fu64, 0, 0, 0, 0, 0, 0, 0];
-        if send_words(door, &bogus) != 0 {
-            print("[D3] FAIL reason=svc-send\n");
+        if mbx_call(&bogus) != d3::D3_OP_ERR {
+            print("[D3] FAIL reason=svc-unknown-op-reply\n");
             park();
         }
-        expect_reply(client, true, &mut rx);
         print("[D3] ERR leg unknown-op: PASS\n");
 
         // ERR leg 3 — oversized range (count past D3_MAX_SECTORS).
         let oversized = [d3::D3_OP_LOAD_RANGE, 0, g3::D3_MAX_SECTORS + 1, 0, 0, 0, 0, 0];
-        if send_words(door, &oversized) != 0 {
-            print("[D3] FAIL reason=svc-send\n");
+        if mbx_call(&oversized) != d3::D3_OP_ERR {
+            print("[D3] FAIL reason=svc-oversized-reply\n");
             park();
         }
-        expect_reply(client, true, &mut rx);
         print("[D3] ERR leg oversized-range: PASS\n");
 
         // Write leg — one sector through the service boundary into the
@@ -1245,52 +1365,51 @@ mod d3b {
                     msg[2 + i] = u64::from_le_bytes(wb);
                 }
             }
-            if send_words(door, &msg) != 0 {
-                print("[D3] FAIL reason=svc-store-chunk\n");
+            if mbx_call(&msg) != d3::D3_OP_ACK {
+                print("[D3] FAIL reason=svc-store-ack\n");
                 park();
             }
             off += d3::D3_CHUNK_BYTES;
         }
         let store = [d3::D3_OP_STORE_RANGE, scratch_lba, 1, 0, 0, 0, 0, 0];
-        if send_words(door, &store) != 0 {
-            print("[D3] FAIL reason=svc-store-range\n");
-            park();
-        }
-        if expect_reply(client, false, &mut rx) != d3::D3_OP_DONE {
+        if mbx_call(&store) != d3::D3_OP_DONE {
             print("[D3] FAIL reason=svc-store-not-done\n");
             park();
         }
 
         // Read-back: LOAD_RANGE the sector and byte-verify — the write
-        // is real only if the device hands the same bytes back. Chunk
-        // payloads land 48-aligned, so the last message can overshoot
-        // the 512-byte stream tail; the buffer covers it.
+        // is real only if the device hands the same bytes back. The
+        // provider streams the chunks through the reply mailbox; each
+        // consumed chunk rings the request doorbell back so the
+        // mailbox is never overwritten unread.
         let load = [d3::D3_OP_LOAD_RANGE, scratch_lba, 1, 0, 0, 0, 0, 0];
-        if send_words(door, &load) != 0 {
-            print("[D3] FAIL reason=svc-load-range\n");
-            park();
-        }
         let mut echo = [0u8; 2048];
         let mut received = 0usize;
+        unsafe {
+            SVC_REQ_MBX = load;
+        }
+        let _ = signal(SVC_REQ_N, 1);
         loop {
-            let w0 = recv_words(client, &mut rx, OP_TIMEOUT_US);
-            if w0 == d3::D3_OP_DONE {
+            let _ = wait(SVC_RSP_N);
+            let rsp = unsafe { SVC_RSP_MBX };
+            if rsp[0] == d3::D3_OP_DONE {
                 break;
             }
-            if w0 != d3::D3_OP_CHUNK || w0 == u64::MAX {
+            if rsp[0] != d3::D3_OP_CHUNK {
                 print("[D3] FAIL reason=svc-readback-chunk\n");
                 park();
             }
-            let off = rx[5] as usize;
+            let off = rsp[1] as usize;
             if off + d3::D3_CHUNK_BYTES > echo.len() {
                 print("[D3] FAIL reason=svc-readback-range\n");
                 park();
             }
             for i in 0..d3::D3_CHUNK_DATA_WORDS {
-                let word = rx[6 + i];
+                let word = rsp[2 + i];
                 echo[off + i * 8..off + i * 8 + 8].copy_from_slice(&word.to_le_bytes());
             }
             received += d3::D3_CHUNK_BYTES;
+            let _ = signal(SVC_REQ_N, 1); // consumed — next chunk
         }
         if received >= 512 && echo[..512] == pattern[..512] {
             print("[D3] write leg via blk: PASS bytes=512\n");
@@ -1298,13 +1417,192 @@ mod d3b {
             print("[D3] write leg via blk: FAIL bytes-or-mismatch\n");
             park();
         }
+
+        // Hand the provider to the registered door — the domain's own
+        // session is done; phase-B traffic (vfs, door probes) rides the
+        // real endpoint from here.
+        if mbx_call(&[D3_SVC_HANDOFF, 0, 0, 0, 0, 0, 0, 0]) != d3::D3_OP_DONE {
+            print("[D3] FAIL reason=svc-handoff\n");
+            park();
+        }
+        let _ = s;
+    }
+
+    /// 27.5: one request round-trip on the domain's own `blk` door.
+    /// Deposits our client endpoint as the requester (single-requester
+    /// discipline — last HELLO wins), sends one LOAD_RANGE, and drains
+    /// to the terminal word: `D3_OP_DONE` behind a chunk stream on a
+    /// live claim, `D3_OP_ERR` once the claim is torn down. Returns
+    /// u64::MAX on timeout.
+    /// Door probe on the reply-bound channel: HELLO then LOAD_RANGE —
+    /// a live device answers CHUNK and the NEXT pull ends at DONE; on
+    /// dead caps the op fails typed (`reason=device-io`, wire ERR).
+    fn door_probe(s: ServiceSlots) -> u64 {
+        let hello = [d3::D3_OP_HELLO, 0, 0, 0, 0, 0, 0, 0];
+        if call_words(s.service_ep, &hello) != d3::D3_OP_ACK {
+            print("[D3] FAIL reason=svc-hello-deposit\n");
+            park();
+        }
+        let req = [d3::D3_OP_LOAD_RANGE, 0, 1, 0, 0, 0, 0, 0];
+        for _ in 0..16 {
+            let first = call_words(s.service_ep, &req);
+            // ERR covers both a dead handle (device-io) and a delivery
+            // whose extra words never landed — retryable in both cases;
+            // the window's serial markers name which actually fired.
+            if first != d3::D3_OP_CHUNK {
+                if first == d3::D3_OP_ERR {
+                    continue;
+                }
+                return first;
+            }
+            // 64 data words per sector + the DONE terminator.
+            for _ in 0..72 {
+                let res = call_words(
+                    s.service_ep,
+                    &[d3::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0],
+                );
+                if res == d3::D3_OP_DONE {
+                    return res;
+                }
+            }
+            return d3::D3_OP_ERR;
+        }
+        d3::D3_OP_ERR
+    }
+
+    /// 27.5 (DQ-27-6) revoke-under-service leg — domain arm only. Runs
+    /// with the service LIVE (`blk` registered, provider serving, vfs
+    /// mounted + one full client leg done). Handshake with init's
+    /// `svc_revoke_choreo_thread`:
+    ///   LEGS_DONE → init revokes the claim anchor (delivered caps +
+    ///     the evidence DmaDomain die) → REVOKED →
+    ///   dead-window probes (handle dead + door request types
+    ///     `reason=device-io`) → DEATH_OK → init re-claims at a fresh
+    ///     generation → RECLAIMED|gen<<8 →
+    ///   gen-2 probes (handle live + door DONE) + a second end-to-end
+    ///     vfs client leg → CONTINUITY_OK.
+    /// Never returns.
+    fn svc_revoke_leg(s: ServiceSlots, handle_slot: u64) -> ! {
+        // The door probes deposit our client endpoint as requester —
+        // the provider's REQUESTER_EP is a *slot number* in this shared
+        // CSpace, and IPC deposits land at fresh slots (never clobber),
+        // so vfs's deposited cap survives. Save the slot now and
+        // restore it after each probe so vfs traffic replies keep
+        // landing on vfs's endpoint. vfs's cap itself is IPC-delivered
+        // (not under the claim window) and rides out the revoke.
+        let requester_save = unsafe { REQUESTER_EP };
+
+        let _ = signal(SVC_D2I_SLOT, SVC_D2I_LEGS_DONE);
+        print("[D3] svc legs done\n");
+
+        let mut seen: u64 = 0;
+        while seen & SVC_I2D_REVOKED == 0 {
+            let got = wait(SVC_I2D_SLOT);
+            if got == u64::MAX {
+                print("[D3] FAIL reason=svc-i2d-wait\n");
+                park();
+            }
+            seen |= got;
+        }
+        print("[D3] svc revoke window open\n");
+
+        // Dead-window observation 1: the claim-minted handle is dead
+        // under us (the anchor cascade killed it).
+        match virtio_get_status(handle_slot) {
+            Err(()) => print("[D3] svc probe: claim handle dead\n"),
+            Ok(_) => {
+                print("[D3] FAIL reason=svc-handle-survived\n");
+                park();
+            }
+        }
+        // Dead-window observation 2: the provider observes dead caps —
+        // a live request fails its device op and the wire carries the
+        // typed ERR (provider prints `reason=device-io`).
+        if door_probe(s) == d3::D3_OP_ERR {
+            print("[D3] svc probe: dead-window door ERR: PASS\n");
+        } else {
+            print("[D3] FAIL reason=svc-dead-probe-not-err\n");
+            park();
+        }
+        unsafe {
+            REQUESTER_EP = requester_save;
+        }
+        let _ = signal(SVC_D2I_SLOT, SVC_D2I_DEATH_OK);
+
+        let mut gen2: u64 = 0;
+        loop {
+            let got = wait(SVC_I2D_SLOT);
+            if got == u64::MAX {
+                print("[D3] FAIL reason=svc-i2d-wait\n");
+                park();
+            }
+            seen |= got;
+            if seen & SVC_I2D_RECLAIMED != 0 {
+                gen2 = seen >> 8;
+                break;
+            }
+        }
+        print("[D3] svc re-claim gen=");
+        print_u64(gen2);
+        print("\n");
+
+        // Gen-2 observation 1: a fresh handle cap is live at the same
+        // slot — the re-claim re-minted the window.
+        match virtio_get_status(handle_slot) {
+            Ok(_) => print("[D3] svc probe: gen-2 handle live\n"),
+            Err(()) => {
+                print("[D3] FAIL reason=svc-gen2-handle-dead\n");
+                park();
+            }
+        }
+        // Gen-2: the claim window re-minted fresh caps at the same
+        // slots — but the provider's stored driver still points at
+        // gen-1 queue/device state (dead bindings), and the backend's
+        // virtqueue indices persist across generations: without a
+        // device reset the backend's last_avail already equals our
+        // fresh avail_idx and NOTIFY is a no-op. Reset the device,
+        // then re-init the block driver on the fresh handle so the
+        // service actually resumes on the new generation.
+        let _ = virtio_set_status(handle_slot, 0);
+        match VirtioBlkDriver::new(handle_slot, drv_ptr()) {
+            Ok(fresh) => unsafe {
+                PROVIDER_DRIVER = Some(fresh);
+            },
+            Err(_) => {
+                print("[D3] FAIL reason=svc-gen2-reinit\n");
+                park();
+            }
+        }
+        // Gen-2 observation 2: the provider serves on the re-claimed
+        // handle — the door answers with the chunk stream + DONE.
+        if door_probe(s) == d3::D3_OP_DONE {
+            print("[D3] svc probe: gen-2 door PASS\n");
+        } else {
+            print("[D3] FAIL reason=svc-gen2-probe-not-done\n");
+            park();
+        }
+        unsafe {
+            REQUESTER_EP = requester_save;
+        }
+
+        // Continuity end-to-end: the vfs server (registered before the
+        // revoke) still resolves and serves — a second client leg over
+        // the gen-2 claim is the resume evidence.
+        vfs_client_leg(s);
+        print("[D3] service continuity resumed gen=");
+        print_u64(gen2);
+        print("\n");
+        let _ = signal(SVC_D2I_SLOT, SVC_D2I_CONTINUITY_OK);
+        park();
     }
 
     /// The vfs evidence client: look `vfs` up, HELLO it with the client
     /// endpoint, then OPEN/READ/CLOSE `multisector.bin` and byte-verify
     /// the chunk stream against the D3a device-level truth.
     fn vfs_client_leg(s: ServiceSlots) {
-        // Look `vfs` up (bounded retry — the vfs_server must mount first).
+        // Look `vfs` up (bounded retry — the vfs_server must mount
+        // first). The CALL is deadline-armed — a dropped reply would
+        // otherwise block this thread forever with no marker.
         let mut vfs_ep = u64::MAX;
         for _ in 0..VFS_LOOKUP_RETRIES {
             let mut msg = MessageRegisters::new();
@@ -1316,7 +1614,10 @@ mod d3b {
             msg.words[4] = name_words[3];
             msg.info.length = 5;
             let mut out = RecvOutput::new();
-            ipc_call(s.registry, &msg, &mut out, 0);
+            if call_deadline(s.registry, &msg, &mut out) != 0 {
+                yield_now();
+                continue;
+            }
             if out.words[0] == 0 && out.extra_caps_count > 0 {
                 vfs_ep = out.cap_slots[0];
                 break;
@@ -1328,64 +1629,90 @@ mod d3b {
             park();
         }
 
-        // HELLO: hand the vfs server the client receive endpoint (a copy
-        // of the client endpoint travels with the SEND).
-        hello_deposit(vfs_ep, d3::D3_VFS_HELLO, s.client_ep);
+        // HELLO + OPEN + READ + CLOSE on the reply-bound channel —
+        // every request is a SYS_CALL, every reply the one-word wire
+        // (the stream pull rides D3_OP_NEXT). Bounded retry on a
+        // lapsed/dropped call.
+        let hello = [d3::D3_VFS_HELLO, 0, 0, 0, 0, 0, 0, 0];
+        if call_words(vfs_ep, &hello) != d3::D3_OP_ACK {
+            print("[D3] FAIL reason=svc-hello-deposit\n");
+            park();
+        }
 
-        // OPEN multisector.bin through the server.
-        let mut open_msg = MessageRegisters::new();
-        open_msg.words[0] = d3::D3_VFS_OPEN;
         let name_words = ServiceName::from_str("multisector.bin").into_words();
-        open_msg.words[1] = name_words[0];
-        open_msg.words[2] = name_words[1];
-        open_msg.words[3] = name_words[2];
-        open_msg.words[4] = name_words[3];
-        open_msg.info.length = 5;
-        ipc_send(vfs_ep, &open_msg);
-        let mut rx = [0u64; 16];
-        let handle = recv_words(s.client_ep, &mut rx, OP_TIMEOUT_US);
-        if handle == d3::D3_OP_ERR || handle == u64::MAX {
+        let open = [
+            d3::D3_VFS_OPEN,
+            name_words[0],
+            name_words[1],
+            name_words[2],
+            name_words[3],
+            0,
+            0,
+            0,
+        ];
+        let mut handle = u64::MAX;
+        for _ in 0..16 {
+            let w = call_words(vfs_ep, &open);
+            if w != u64::MAX && w != u64::MAX - 1 && w != d3::D3_OP_ERR {
+                handle = w;
+                break;
+            }
+            yield_now();
+        }
+        if handle == u64::MAX || handle == d3::D3_OP_ERR {
             print("[D3] FAIL reason=vfs-open\n");
             park();
         }
 
-        // READ 768 bytes through the server (the chunk stream).
-        let mut read_msg = MessageRegisters::new();
-        read_msg.words[0] = d3::D3_VFS_READ;
-        read_msg.words[1] = handle;
-        read_msg.words[2] = 768;
-        read_msg.info.length = 3;
-        ipc_send(vfs_ep, &read_msg);
-        let mut client_read = [0u8; 768];
-        let mut received = 0usize;
-        loop {
-            let w0 = recv_words(s.client_ep, &mut rx, OP_TIMEOUT_US);
-            if w0 == d3::D3_OP_DONE {
+        // READ 768 bytes: the reply-bound stream — CHUNK arms the pull,
+        // each NEXT carries one u64, DONE terminates.
+        let read = [d3::D3_VFS_READ, handle, 768, 0, 0, 0, 0, 0];
+        let mut first = u64::MAX;
+        for _ in 0..16 {
+            let w = call_words(vfs_ep, &read);
+            if w == d3::D3_OP_CHUNK {
+                first = w;
                 break;
             }
-            if w0 != d3::D3_OP_CHUNK || w0 == u64::MAX {
+            // A dropped-extra-words delivery answers ERR; retry.
+            if w != d3::D3_OP_ERR {
                 print("[D3] FAIL reason=vfs-read-chunk\n");
                 park();
             }
-            let off = rx[5] as usize;
-            if off + d3::D3_CHUNK_BYTES > client_read.len() {
-                print("[D3] FAIL reason=vfs-read-range\n");
+            yield_now();
+        }
+        if first != d3::D3_OP_CHUNK {
+            print("[D3] FAIL reason=vfs-read-chunk\n");
+            park();
+        }
+        let mut client_read = [0u8; 768];
+        let mut received = 0usize;
+        loop {
+            if received >= 768 {
+                break;
+            }
+            let w = call_words(vfs_ep, &[d3::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+            if w == d3::D3_OP_DONE {
+                print("[D3] read DONE at received=");
+                print_u64(received as u64);
+                print("\n");
+                break;
+            }
+            if w == d3::D3_OP_ERR || w == u64::MAX || w == u64::MAX - 1 {
+                print("[D3] FAIL reason=vfs-read-timeout\n");
                 park();
             }
-            for i in 0..d3::D3_CHUNK_DATA_WORDS {
-                let word = rx[6 + i];
-                client_read[off + i * 8..off + i * 8 + 8]
-                    .copy_from_slice(&word.to_le_bytes());
-            }
-            received += d3::D3_CHUNK_BYTES;
+            client_read[received..received + 8].copy_from_slice(&w.to_le_bytes());
+            received += 8;
+        }
+        if received < 768 {
+            print("[D3] FAIL reason=vfs-read-range\n");
+            park();
         }
 
         // CLOSE (fire-and-forget; the boot parks after the verdict).
-        let mut close_msg = MessageRegisters::new();
-        close_msg.words[0] = d3::D3_VFS_CLOSE;
-        close_msg.words[1] = handle;
-        close_msg.info.length = 2;
-        ipc_send(vfs_ep, &close_msg);
+        let close = [d3::D3_VFS_CLOSE, handle, 0, 0, 0, 0, 0, 0];
+        let _ = call_words(vfs_ep, &close);
 
         let truth = unsafe { &*(&raw const CLIENT_TRUTH) };
         if received >= 768 && client_read == *truth {
@@ -1400,6 +1727,9 @@ mod d3b {
         domain_arm: bool,
         scratch_lba: u64,
     ) -> ! {
+        // The claim-minted handle slot the svc leg probes — capture it
+        // before the driver moves into the provider's static.
+        let handle_slot = driver.borrow().cap_cptr;
         unsafe {
             PROVIDER_DRIVER = Some(driver.into_inner());
             SLOTS = if domain_arm {
@@ -1418,55 +1748,73 @@ mod d3b {
             spawn_provider(s);
             direct_service_session(s, scratch_lba);
             register_blk(s);
+            // 27.5 pacing: `blk` is published → the init choreo may
+            // spawn the staged vfs_server now; it paces us back via
+            // VFS_UP once `vfs` is registered (the 512-try lookup below
+            // could not cover spawn+mount+register otherwise).
+            let _ = signal(SVC_D2I_SLOT, SVC_D2I_BLK_LIVE);
+            let mut seen: u64 = 0;
+            while seen & SVC_I2D_VFS_UP == 0 {
+                let got = wait(SVC_I2D_SLOT);
+                if got == u64::MAX {
+                    print("[D3] FAIL reason=svc-i2d-wait\n");
+                    park();
+                }
+                seen |= got;
+            }
         } else {
             register_blk(s);
             spawn_provider(s);
         }
         vfs_client_leg(s);
+        if domain_arm {
+            // 27.5 (DQ-27-6): the revoke-under-service stretch — parks
+            // the thread after the continuity verdict.
+            svc_revoke_leg(s, handle_slot);
+        }
         park();
     }
 
-    /// The `blk` provider server thread: a pure RECV+SEND loop (no
-    /// reply-chain machinery — a gone or mid-send requester can never
-    /// wedge it). One device request per range (the D3a streaming), the
-    /// IPC carries the range in 8-word chunks. 27.4: every rejection
-    /// carries a typed serial marker and the wire `D3_OP_ERR`; a request
-    /// that precedes the HELLO deposit is named `no-hello` and its ERR
-    /// is owed to the first requester the deposit installs.
+    /// The `blk` provider server thread. Phase A (pre-registration)
+    /// runs the in-domain mailbox session — wait the request doorbell,
+    /// serve, post the reply + ring the reply doorbell — a transport
+    /// that cannot lose or orphan a wait. The domain's HANDOFF ends it:
+    /// phase B serves the registered door endpoint forever (vfs mount
+    /// traffic, door probes) with real endpoint IPC.
+    ///
+    /// One device request per range (the D3a streaming), the wire
+    /// carries the range in 8-word chunks. 27.4: every rejection
+    /// carries a typed serial marker and the wire `D3_OP_ERR`.
     #[unsafe(no_mangle)]
     pub extern "C" fn provider_server() -> ! {
-        let door = slots().service_ep;
-        let mut out = [0u64; 16];
+        // ── Phase A: mailbox session (the domain's own-door legs) ──
+        let mut session_open = false;
         loop {
-            let w0 = recv_words(door, &mut out, 0);
-            let target = unsafe { REQUESTER_EP };
+            let _ = wait(SVC_REQ_N);
+            let req = unsafe { SVC_REQ_MBX };
+            let w0 = req[0];
+            if w0 == D3_SVC_HANDOFF {
+                mbx_reply_word(d3::D3_OP_DONE);
+                break;
+            }
             if w0 == d3::D3_OP_HELLO {
-                // cap_slots[0] lands at out[13].
-                let ep = out[13];
-                unsafe {
-                    REQUESTER_EP = ep;
-                    if PENDING_ERR {
-                        PENDING_ERR = false;
-                        send_one(ep, d3::D3_OP_ERR);
-                    }
-                }
+                session_open = true;
+                mbx_reply_word(d3::D3_OP_ACK);
                 continue;
             }
-            if target == 0 {
+            if !session_open {
                 err_marker(w0, "no-hello");
-                unsafe {
-                    PENDING_ERR = true;
-                }
+                mbx_reply_word(d3::D3_OP_ERR);
                 continue;
             }
             match w0 {
                 d3::D3_OP_LOAD_RANGE => {
-                    let lba = out[5];
-                    let count = out[6];
+                    let lba = req[1];
+                    let count = req[2];
                     let byte_len = count as usize * 512;
                     if count == 0 || count > g3::D3_MAX_SECTORS || byte_len > 2048 {
                         err_marker(w0, "oversized-range");
-                        send_one(target, d3::D3_OP_ERR);
+                        mbx_reply_word(d3::D3_OP_ERR);
                         continue;
                     }
                     let ok = unsafe {
@@ -1486,34 +1834,35 @@ mod d3b {
                     };
                     if ok {
                         let stage = unsafe { &*(&raw const PROVIDER_STAGE) };
-                        send_chunked(target, &stage[..byte_len]);
-                        send_one(target, d3::D3_OP_DONE);
+                        mbx_send_chunked(&stage[..byte_len]);
+                        mbx_reply_word(d3::D3_OP_DONE);
                     } else {
                         err_marker(w0, "device-io");
-                        send_one(target, d3::D3_OP_ERR);
+                        mbx_reply_word(d3::D3_OP_ERR);
                     }
                 }
                 d3::D3_OP_STORE_CHUNK => {
-                    let off = out[5] as usize;
+                    let off = req[1] as usize;
                     if off + d3::D3_CHUNK_BYTES > 2048 {
                         err_marker(w0, "oversized-range");
-                        send_one(target, d3::D3_OP_ERR);
+                        mbx_reply_word(d3::D3_OP_ERR);
                         continue;
                     }
                     let stage = unsafe { &mut *(&raw mut PROVIDER_STAGE) };
                     for i in 0..d3::D3_CHUNK_DATA_WORDS {
-                        let word = out[6 + i];
+                        let word = req[2 + i];
                         stage[off + i * 8..off + i * 8 + 8]
                             .copy_from_slice(&word.to_le_bytes());
                     }
+                    mbx_reply_word(d3::D3_OP_ACK);
                 }
                 d3::D3_OP_STORE_RANGE => {
-                    let lba = out[5];
-                    let count = out[6];
+                    let lba = req[1];
+                    let count = req[2];
                     let byte_len = count as usize * 512;
                     if count == 0 || count > g3::D3_MAX_SECTORS || byte_len > 2048 {
                         err_marker(w0, "oversized-range");
-                        send_one(target, d3::D3_OP_ERR);
+                        mbx_reply_word(d3::D3_OP_ERR);
                         continue;
                     }
                     let ok = unsafe {
@@ -1528,21 +1877,230 @@ mod d3b {
                             .unwrap_or(false)
                     };
                     if ok {
-                        send_one(target, d3::D3_OP_DONE);
+                        mbx_reply_word(d3::D3_OP_DONE);
                     } else {
                         err_marker(w0, "device-io");
-                        send_one(target, d3::D3_OP_ERR);
+                        mbx_reply_word(d3::D3_OP_ERR);
                     }
                 }
                 _ => {
                     err_marker(w0, "unknown-op");
-                    send_one(target, d3::D3_OP_ERR);
+                    mbx_reply_word(d3::D3_OP_ERR);
                 }
             }
+        }
+
+        // ── Phase B: the registered door, forever — reply-bound ──
+        // SYS_REPLY_RECV carries word0 + label + caps only (F-22-2:
+        // there is no extra-words channel), so replies are one word
+        // and a staged LOAD_RANGE streams one u64 per D3_OP_NEXT
+        // call. The reply-binding is also the transport that survives
+        // the P27 kernel's endpoint-queue decay — dbg7..dbg10 showed
+        // queue-path replies decaying ("receiver slot N reused before
+        // delivery") where the registry's reply-bound path never did.
+        let door = slots().service_ep;
+        let mut out = [0u64; 16];
+        let mut w0 = recv_msg(door, &mut out);
+        loop {
+            let reply = match w0 {
+                d3::D3_OP_HELLO => {
+                    // cap_slots[0] lands at out[13] — kept for wire
+                    // continuity; reply-bound callers need no deposit.
+                    let ep = out[13];
+                    print("[D3] HELLO deposit slot=");
+                    print_u64(ep);
+                    print("\n");
+                    unsafe {
+                        REQUESTER_EP = ep;
+                    }
+                    d3::D3_OP_ACK
+                }
+                d3::D3_OP_LOAD_RANGE => {
+                    let lba = out[5];
+                    let count = out[6];
+                    let byte_len = count as usize * 512;
+                    if count == 0 || count > g3::D3_MAX_SECTORS || byte_len > 2048 {
+                        err_marker(w0, "oversized-range");
+                        d3::D3_OP_ERR
+                    } else {
+                        let verdict = unsafe {
+                            let driver = &mut *(&raw mut PROVIDER_DRIVER);
+                            driver
+                                .as_mut()
+                                .map(|driver| {
+                                    driver
+                                        .read_sectors(
+                                            lba,
+                                            count,
+                                            &mut PROVIDER_STAGE[..byte_len],
+                                        )
+                                        .err()
+                                })
+                                .flatten()
+                        };
+                        if verdict.is_none() {
+                            unsafe {
+                                STREAM_LEN = byte_len;
+                                STREAM_OFF = 0;
+                            }
+                            // CHUNK arms the caller's NEXT pull.
+                            d3::D3_OP_CHUNK
+                        } else {
+                            err_marker(w0, "device-io");
+                            print(" drv-err=");
+                            print_u64(verdict.unwrap() as u64);
+                            d3::D3_OP_ERR
+                        }
+                    }
+                }
+                d3::D3_OP_NEXT => {
+                    let off = unsafe { STREAM_OFF };
+                    let len = unsafe { STREAM_LEN };
+                    if off < len {
+                        unsafe {
+                            STREAM_OFF = off + 8;
+                        }
+                        let stage = unsafe { &*(&raw const PROVIDER_STAGE) };
+                        let mut b = [0u8; 8];
+                        b.copy_from_slice(&stage[off..off + 8]);
+                        u64::from_le_bytes(b)
+                    } else {
+                        d3::D3_OP_DONE
+                    }
+                }
+                d3::D3_OP_STORE_CHUNK => {
+                    let off = out[5] as usize;
+                    if off + d3::D3_CHUNK_BYTES > 2048 {
+                        err_marker(w0, "oversized-range");
+                        d3::D3_OP_ERR
+                    } else {
+                        let stage = unsafe { &mut *(&raw mut PROVIDER_STAGE) };
+                        for i in 0..d3::D3_CHUNK_DATA_WORDS {
+                            let word = out[6 + i];
+                            stage[off + i * 8..off + i * 8 + 8]
+                                .copy_from_slice(&word.to_le_bytes());
+                        }
+                        d3::D3_OP_ACK
+                    }
+                }
+                d3::D3_OP_STORE_RANGE => {
+                    let lba = out[5];
+                    let count = out[6];
+                    let byte_len = count as usize * 512;
+                    if count == 0 || count > g3::D3_MAX_SECTORS || byte_len > 2048 {
+                        err_marker(w0, "oversized-range");
+                        d3::D3_OP_ERR
+                    } else {
+                        let ok = unsafe {
+                            let driver = &mut *(&raw mut PROVIDER_DRIVER);
+                            driver
+                                .as_mut()
+                                .map(|driver| {
+                                    driver
+                                        .write_sectors(lba, &PROVIDER_STAGE[..byte_len])
+                                        .is_ok()
+                                })
+                                .unwrap_or(false)
+                        };
+                        if ok {
+                            d3::D3_OP_DONE
+                        } else {
+                            err_marker(w0, "device-io");
+                            d3::D3_OP_ERR
+                        }
+                    }
+                }
+                _ => {
+                    err_marker(w0, "unknown-op");
+                    d3::D3_OP_ERR
+                }
+            };
+            w0 = reply_recv_word(door, reply, &mut out);
+        }
+    }
+
+    /// Post a reply message into the mailbox and ring the reply
+    /// doorbell — the latching bit means the driver's wait consumes it
+    /// no matter how late it starts.
+    fn mbx_reply(msg: &[u64; 8]) {
+        unsafe {
+            SVC_RSP_MBX = *msg;
+        }
+        let _ = signal(SVC_RSP_N, 1);
+    }
+
+    /// Single-word reply variant (ERR/ACK/DONE/D3-class terminators).
+    fn mbx_reply_word(w0: u64) {
+        let mut msg = [0u64; 8];
+        msg[0] = w0;
+        mbx_reply(&msg);
+    }
+
+    /// Stream `data` as mailbox chunk messages (op + byte_off + 6 data
+    /// words), ping-ponging on the request doorbell so the driver
+    /// always consumes a chunk before the next lands.
+    fn mbx_send_chunked(data: &[u8]) {
+        let mut off = 0usize;
+        while off < data.len() {
+            let mut msg = [0u64; 8];
+            msg[0] = d3::D3_OP_CHUNK;
+            msg[1] = off as u64;
+            for i in 0..d3::D3_CHUNK_DATA_WORDS {
+                let base = off + i * 8;
+                if base + 8 <= data.len() {
+                    let mut word_bytes = [0u8; 8];
+                    word_bytes.copy_from_slice(&data[base..base + 8]);
+                    msg[2 + i] = u64::from_le_bytes(word_bytes);
+                }
+            }
+            mbx_reply(&msg);
+            let _ = wait(SVC_REQ_N); // consumed-ack
+            off += d3::D3_CHUNK_BYTES;
         }
     }
 
     /// Stream `data` as chunk messages (op + byte_off + 6 data words).
+    /// SYS_REPLY_RECV: reply `word` to the bound caller and block for
+    /// the next message on `ep`. Returns the next word0; `out` carries
+    /// its words (out[4..12]). Reply-bound delivery never touches the
+    /// endpoint send queue.
+    fn reply_recv_word(ep: u64, word: u64, out: &mut [u64; 16]) -> u64 {
+        let ret: u64;
+        unsafe {
+            core::arch::asm!(
+                "syscall",
+                inlateout("rax") 34u64 => ret, // SYS_REPLY_RECV
+                inout("rdi") ep => _,
+                inout("rsi") word => _,
+                inout("rdx") 0u64 => _,
+                inout("r10") 0u64 => _,
+                inout("r8") 0u64 => _,
+                inout("r9") 0u64 => _,
+                inout("r12") 0u64 => _,
+                inout("r14") out.as_mut_ptr() as u64 => _,
+                inout("r15") 0u64 => _,
+                out("r13") _,    // kernel zeroes r13 on IPC delivery
+                out("rcx") _,
+                out("r11") _,
+                options(nostack)
+            );
+        }
+        ret
+    }
+
+    /// A deadline-armed SYS_CALL of an 8-word message; returns the
+    /// reply's word0 (the caller's only reply channel — SYS_REPLY_RECV
+    /// carries one word). `u64::MAX`/`u64::MAX - 1` on error/timeout.
+    fn call_words(ep: u64, words: &[u64; 8]) -> u64 {
+        let mut msg = MessageRegisters::new();
+        for i in 0..8 {
+            msg.words[i] = words[i];
+        }
+        msg.info.length = 8;
+        let mut out = RecvOutput::new();
+        call_deadline(ep, &msg, &mut out)
+    }
+
     fn send_chunked(ep: u64, data: &[u8]) {
         let mut off = 0usize;
         while off < data.len() {
@@ -1566,54 +2124,99 @@ mod d3b {
 
     /// SYS_SEND of a full 8-word message (word0 in RSI, words[1..8] via
     /// the extra-words channel). Returns the syscall result (0 = delivered).
+    /// Every svc-path block carries the reply deadline in r15: a send
+    /// whose queue entry was orphaned (consumed by a dequeue reject or
+    /// a stale-entry pop) would otherwise hang forever — the armed
+    /// deadline lapses it into SYS_ERR_IPC_TIMEOUT and the retry
+    /// re-queues it. A nonzero return never committed anything, so the
+    /// bounded retry is honest.
     fn send_words(ep: u64, words: &[u64; 8]) -> u64 {
-        let ret: u64;
-        unsafe {
-            core::arch::asm!(
-                "syscall",
-                inlateout("rax") 1u64 => ret, // SYS_SEND
-                in("rdi") ep,
-                in("rsi") words[0],
-                in("rdx") 0u64,
-                in("r10") 7u64,
-                in("r8") words.as_ptr().add(1) as u64,
-                in("r9") 0u64,
-                in("r12") 0u64,
-                in("r15") OP_TIMEOUT_US,
-                out("rcx") _,
-                out("r11") _,
-                options(nostack)
-            );
+        for _ in 0..64 {
+            let ret: u64;
+            unsafe {
+                core::arch::asm!(
+                    "syscall",
+                    inlateout("rax") 1u64 => ret, // SYS_SEND
+                    in("rdi") ep,
+                    in("rsi") words[0],
+                    in("rdx") 0u64,
+                    inout("r10") 7u64 => _,
+                    inout("r8") words.as_ptr().add(1) as u64 => _,
+                    in("r9") 0u64,
+                    in("r12") 0u64,
+                    inout("r15") IPC_REPLY_TIMEOUT_US => _,
+                    out("r13") _,    // kernel zeroes r13 on IPC delivery
+                    out("rcx") _,
+                    out("r11") _,
+                    options(nostack)
+                );
+            }
+            if ret == 0 {
+                return ret;
+            }
+            yield_now();
         }
-        ret
+        1
     }
 
-    /// Single-word SEND (terminators/acks/errors).
+    /// Single-word SEND (terminators/acks/errors). Same armed-deadline
+    /// retry rule as send_words — a nonzero return never delivered
+    /// anything, and a wedged send-block lapses instead of parking the
+    /// provider.
     fn send_one(ep: u64, word: u64) -> u64 {
-        let ret: u64;
-        unsafe {
-            core::arch::asm!(
-                "syscall",
-                inlateout("rax") 1u64 => ret, // SYS_SEND
-                in("rdi") ep,
-                in("rsi") word,
-                in("rdx") 0u64,
-                in("r10") 0u64,
-                in("r8") 0u64,
-                in("r9") 0u64,
-                in("r12") 0u64,
-                in("r15") OP_TIMEOUT_US,
-                out("rcx") _,
-                out("r11") _,
-                options(nostack)
-            );
+        for _ in 0..64 {
+            let ret: u64;
+            unsafe {
+                core::arch::asm!(
+                    "syscall",
+                    inlateout("rax") 1u64 => ret, // SYS_SEND
+                    in("rdi") ep,
+                    in("rsi") word,
+                    in("rdx") 0u64,
+                    inout("r10") 0u64 => _,
+                    inout("r8") 0u64 => _,
+                    in("r9") 0u64,
+                    in("r12") 0u64,
+                    inout("r15") IPC_REPLY_TIMEOUT_US => _,
+                    out("r13") _,    // kernel zeroes r13 on IPC delivery
+                    out("rcx") _,
+                    out("r11") _,
+                    options(nostack)
+                );
+            }
+            if ret == 0 {
+                return ret;
+            }
+            yield_now();
         }
-        ret
+        1
+    }
+
+    /// Receive a real message: retry the dequeue until a populated
+    /// RecvOutput lands. Two non-deliveries are filtered:
+    ///   * `u64::MAX` — the kernel popped a stale queue entry
+    ///     ("reused before delivery") and consumed ours; nothing was
+    ///     delivered, so re-block for the real one;
+    ///   * `out[2] == 0` — a bare scheduler unblock woke the syscall
+    ///     with no pending message (rax is the preserved SYS_RECV
+    ///     number, not a word0). Every real send carries length >= 1.
+    /// Both leave this thread otherwise alive, so re-blocking is the
+    /// honest continuation.
+    fn recv_msg(ep: u64, out: &mut [u64; 16]) -> u64 {
+        loop {
+            out[2] = 0;
+            let w0 = recv_words(ep, out);
+            if w0 != u64::MAX && out[2] != 0 {
+                return w0;
+            }
+            yield_now();
+        }
     }
 
     /// SYS_RECV with the 128-byte RecvOutput landing in `out` (16 u64
-    /// words). Returns the received word0 (rax), or MAX on timeout/error.
-    fn recv_words(ep: u64, out: &mut [u64; 16], timeout_us: u64) -> u64 {
+    /// words). Returns the received word0 (rax), or MAX on error. Blocks
+    /// without a deadline — see send_words.
+    fn recv_words(ep: u64, out: &mut [u64; 16]) -> u64 {
         let ret: u64;
         unsafe {
             core::arch::asm!(
@@ -1622,8 +2225,9 @@ mod d3b {
                 in("rdi") ep,
                 in("rsi") 0u64,
                 in("rdx") 0u64,
-                in("r14") out.as_mut_ptr() as u64,
-                in("r15") timeout_us,
+                inout("r14") out.as_mut_ptr() as u64 => _,
+                inout("r15") 0u64 => _,
+                out("r13") _,    // kernel zeroes r13 on IPC delivery
                 out("rcx") _,
                 out("r11") _,
                 options(nostack)
@@ -1631,6 +2235,107 @@ mod d3b {
         }
         ret
     }
+
+    /// The one armed block on the svc path: a REAL µs deadline the leg
+    /// asked for — a lapsed wait returns SYS_ERR_IPC_TIMEOUT so a reply
+    /// that was lost to a stale queue entry becomes a resend instead of
+    /// a hang. The armed event can linger past a delivered message and
+    /// attach to a later block as a false timeout — recv_reply treats
+    /// it as a non-delivery and retries, so it is absorbed like any
+    /// other spurious wake.
+    fn recv_deadline(ep: u64, out: &mut [u64; 16], timeout_us: u64) -> u64 {
+        let ret: u64;
+        unsafe {
+            core::arch::asm!(
+                "syscall",
+                inlateout("rax") 2u64 => ret, // SYS_RECV
+                in("rdi") ep,
+                in("rsi") 0u64,
+                in("rdx") 0u64,
+                inout("r14") out.as_mut_ptr() as u64 => _,
+                inout("r15") timeout_us => _,
+                out("r13") _,    // kernel zeroes r13 on IPC delivery
+                out("rcx") _,
+                out("r11") _,
+                options(nostack)
+            );
+        }
+        ret
+    }
+
+    /// SYS_CALL with the IPC deadline armed — registry lookup/register
+    /// and any call that would otherwise park forever when a reply is
+    /// dropped. Returns the reply word0 (rax), or `u64::MAX` /
+    /// `u64::MAX - 1` on error/timeout — the caller retries, because a
+    /// timed-out CALL can leave the server holding a dropped reply.
+    fn call_deadline(ep: u64, msg: &MessageRegisters, out: &mut RecvOutput) -> u64 {
+        let extra_count = msg.info.length.saturating_sub(1) as u64;
+        let extra_ptr = if extra_count > 0 {
+            msg.words[1..].as_ptr() as u64
+        } else {
+            0
+        };
+        let extra_caps = msg.info.extra_caps as u64;
+        let mut cptrs = [0u64; 3];
+        for i in 0..msg.info.extra_caps.min(3) {
+            if let Some(ref cap) = msg.cap_transfer[i] {
+                cptrs[i] = cap.object_ref;
+            }
+        }
+        let cptrs_ptr = if extra_caps > 0 { cptrs.as_ptr() as u64 } else { 0 };
+        let ret: u64;
+        let cap_slot: u64;
+        let caps_count: u64;
+        unsafe {
+            core::arch::asm!(
+                "syscall",
+                inlateout("rax") 33u64 => ret, // SYS_CALL
+                in("rdi") ep,
+                in("rsi") msg.words[0],
+                inlateout("rdx") msg.info.label => out.label,
+                inout("r10") extra_count => _,
+                inout("r8") extra_ptr => _,
+                inlateout("r9") extra_caps => caps_count,
+                inlateout("r12") cptrs_ptr => cap_slot,
+                inout("r13") 0u64 => _,
+                inout("r14") out as *mut RecvOutput as u64 => _,
+                inout("r15") IPC_REPLY_TIMEOUT_US => _,
+                out("rcx") _,
+                out("r11") _,
+                options(nostack)
+            );
+        }
+        out.badge = 0;
+        out.sender_tid = 0;
+        out.words[0] = ret;
+        out.extra_caps_count = caps_count;
+        if caps_count > 0 {
+            out.cap_slots[0] = cap_slot;
+        }
+        ret
+    }
+
+    /// recv_msg with an armed deadline — returns SYS_ERR_IPC_TIMEOUT
+    /// (u64::MAX - 1) on lapse so the caller can resend the request
+    /// instead of hanging on a dropped reply.
+    fn recv_msg_deadline(ep: u64, out: &mut [u64; 16], timeout_us: u64) -> u64 {
+        loop {
+            out[2] = 0;
+            let w0 = recv_deadline(ep, out, timeout_us);
+            if w0 == u64::MAX - 1 {
+                return w0;
+            }
+            if w0 != u64::MAX && out[2] != 0 {
+                return w0;
+            }
+            yield_now();
+        }
+    }
+
+    /// Per-wait reply deadline for door legs (µs — the scheduler's
+    /// local_ticks domain). Generous under TCG; resends are idempotent
+    /// so a premature lapse only costs a duplicate request.
+    const IPC_REPLY_TIMEOUT_US: u64 = 400_000;
 
     fn park() -> ! {
         loop {

@@ -59,3 +59,10 @@ pub const D3_VFS_CLOSE: u64 = 0x43;
 pub const D3_CHUNK_DATA_WORDS: usize = 6;
 /// Data bytes per chunk message.
 pub const D3_CHUNK_BYTES: usize = D3_CHUNK_DATA_WORDS * 8;
+
+/// 27.5: stream-pull op for reply-bound transports — SYS_REPLY_RECV
+/// carries a single word, so a `D3_OP_CHUNK` reply after LOAD_RANGE /
+/// D3_VFS_READ arms a per-word pull: each `D3_OP_NEXT` request is
+/// answered with the next `u64` of the staged payload, and the reply
+/// past the end is `D3_OP_DONE`.
+pub const D3_OP_NEXT: u64 = 0x38;

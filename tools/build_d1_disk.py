@@ -17,7 +17,9 @@ WRITABLE_MASK = 1 << 3  # entry 3 (scratch.bin)
 FILES = (
     ("hello.txt", b"VERIDIAN-D1-FILE-CONTENT-0 hello from virtio-blk\n"),
     ("about.txt", b"VERIDIAN-D1-FILE-CONTENT-1 fixed-layout block-backed VFS\n"),
-    ("multisector.bin", b"VERIDIAN-D1-FILE-CONTENT-2 " + bytes(range(256)) * 3),
+    # 768 bytes exactly — the driver's dir-scan asserts byte_len == 768
+    # (the D3a streaming contract is 1.5 sectors).
+    ("multisector.bin", (b"VERIDIAN-D1-FILE-CONTENT-2 " + bytes(range(256)) * 3)[:768]),
     ("scratch.bin", b"VERIDIAN-D2-SCRATCH-INIT " + b"\x00" * (512 - 24)),
 )
 
