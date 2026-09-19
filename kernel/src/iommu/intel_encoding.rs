@@ -952,6 +952,26 @@ pub const fn encode_remappable_msi_address(index: u16, sub_valid: bool) -> u32 {
 /// When IR is enabled the MSI data field must be 0.
 pub const VTD_IR_MSI_DATA: u32 = 0;
 
+/// Decode an IRTE lo qword's present bit.
+pub const fn irte_present(lo: u64) -> bool {
+    lo & IRTE_P != 0
+}
+
+/// Decode an IRTE hi qword's source-id field (SID [15:0]).
+pub const fn irte_source_id(hi: u64) -> u16 {
+    (hi & IRTE_SID_MASK) as u16
+}
+
+/// Decode an IRTE hi qword's source-validation type (SVT [19:18]).
+pub const fn irte_svt(hi: u64) -> u8 {
+    ((hi >> IRTE_SVT_SHIFT) & 3) as u8
+}
+
+/// Decode an IRTE hi qword's source-id qualifier (SQ [17:16]).
+pub const fn irte_sq(hi: u64) -> u8 {
+    ((hi >> IRTE_SQ_SHIFT) & 3) as u8
+}
+
 // ---------------------------------------------------------------------------
 // Fault recording (FRCD) + FSTS — needed by step 25.9.
 // The FRCD register block is capability-located: `cap_frcd_offset(cap)`,
