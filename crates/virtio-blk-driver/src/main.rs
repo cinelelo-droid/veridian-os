@@ -3,13 +3,17 @@
 
 use core::panic::PanicInfo;
 use core::sync::atomic::{compiler_fence, Ordering};
+use libveridian::ddenv::{
+    DDENV_CLASS_GENERIC, DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_SLOT_NONE, DDENV_VERSION, Ddenv,
+};
 use libveridian::syscalls::{
-    print, virtio_dma_map, virtio_get_status, virtio_notify, virtio_read_isr, virtio_set_status,
-    virtio_setup_queue, yield_now,
+    dma_domain_create, print, thread_arg0, virtio_dma_map, virtio_get_status, virtio_notify,
+    virtio_read_isr, virtio_set_status, virtio_setup_queue, yield_now,
 };
 #[cfg(not(feature = "storage-d1"))]
 use libveridian::syscalls::virtio_roundtrip_result;
 use libveridian::types::CHILD_CSPACE_VIRTIO_DEVICE_SLOT;
+use libveridian::{CLAIM_ACCESS_EXCLUSIVE, DEVICE_NS_PCI_BDF};
 use veridian_shared::g3_contract as g3;
 
 /// VirtIO Split Descriptor (spec §2.6.5).
@@ -106,6 +110,42 @@ fn fail_and_park(msg: &str) -> ! {
     print(msg);
     loop {
         yield_now();
+    }
+}
+
+fn print_u64(mut n: u64) {
+    if n == 0 {
+        print("0");
+        return;
+    }
+    let mut buf = [0u8; 20];
+    let mut i = 20usize;
+    while n > 0 {
+        i -= 1;
+        buf[i] = b'0' + (n % 10) as u8;
+        n /= 10;
+    }
+    unsafe {
+        print(core::str::from_utf8_unchecked(&buf[i..]));
+    }
+}
+
+fn print_hex(mut n: u64) {
+    print("0x");
+    if n == 0 {
+        print("0");
+        return;
+    }
+    let mut buf = [0u8; 16];
+    let mut i = 16usize;
+    let hex = b"0123456789abcdef";
+    while n > 0 {
+        i -= 1;
+        buf[i] = hex[(n & 0xf) as usize];
+        n >>= 4;
+    }
+    unsafe {
+        print(core::str::from_utf8_unchecked(&buf[i..]));
     }
 }
 
@@ -750,9 +790,177 @@ fn run(mut driver: VirtioBlkDriver) -> ! {
     d3b::start_provider_and_client(driver)
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn _start(_arg0: u64, _arg1: u64) -> ! {
-    let cap_cptr = CHILD_CSPACE_VIRTIO_DEVICE_SLOT;
+// ── Phase 26.3 — driver-domain DDENV consumption ─────────────────────
+//
+// Two spawn doors can start this ELF. Under the 26.2 `DRIVER_DOMAINS`
+// spec, `spawn_driver_domain` claims the DMAR-joined PCI endpoint record
+// for 00:03.0 into this CNode (window at cptr 64: `Authority(DEVICE_DMA)`
+// then the working `VirtioDevice` handle) and delivers `DDENV_MAP_VADDR`
+// through BOTH doors — the initial-RDI entry register (24.8c) and
+// `SYS_THREAD_ARG0`. The legacy `spawn_virtio_driver`/`SYS_VIRTIO_BIND`
+// dispatch instead mints the broker handle at
+// `CHILD_CSPACE_VIRTIO_DEVICE_SLOT` and leaves initial RDI = 0.
+//
+// The cap source is picked by the doors: RDI = 0 (or a DDENV block that
+// does not resolve our entry) keeps the legacy slot — spec-less
+// profiles must keep the driver working. When both doors agree on
+// `DDENV_MAP_VADDR` the DDENV entry's `handle_slot`/`dma_authority_slot`
+// are the only cap source. Doors disagreeing on the contract address is
+// a spawn-contract breach — loud, never silently degraded.
+
+/// Raw `rdi` as delivered at thread entry — the R0.8 §3
+/// entry-register channel (`SYS_TCB_CONFIGURE` R9 → `CpuContext.rdi`).
+/// Written by the `_start` prologue below as its first instruction,
+/// before any Rust code can clobber the register; read once by
+/// `rust_entry`.
+static mut ENTRY_RDI: u64 = 0;
+
+core::arch::global_asm!(
+    // ELF entry per agent.ld (`ENTRY(_start)`). Nothing precedes the
+    // store — the captured value is the register image the kernel
+    // seeded, not an ABI-inferred argument.
+    ".global _start",
+    "_start:",
+    "mov qword ptr [rip + {slot}], rdi",
+    "jmp {entry}",
+    slot = sym ENTRY_RDI,
+    entry = sym rust_entry,
+);
+
+/// The claim identity this domain resolves inside its DDENV block —
+/// `DRIVER_DOMAINS`' declared request for `virtio_blk_driver.elf`
+/// (26.2): the DMAR-joined PCI endpoint record for 00:03.0, record id
+/// packed `bus<<16|dev<<11|fn<<8`, tag `DMAR_ENDPOINT_TYPE_TAG`.
+const CLAIM_NS: u8 = DEVICE_NS_PCI_BDF as u8;
+const CLAIM_RECORD_ID: u64 = 0x1800;
+const CLAIM_CLASS_TAG: u16 = 0x30;
+
+/// The DDENV device entry this driver runs on: every corroborated
+/// field the `SYS_VIRTIO_*` sequence consumes.
+struct ClaimedDevice {
+    /// Child-root slot of the claim-minted `VirtioDevice` handle.
+    handle_slot: u64,
+    /// Child-root slot of the `Authority(DEVICE_DMA)` cap —
+    /// `DDENV_SLOT_NONE` when the record declares no DMA scope.
+    dma_authority_slot: u64,
+    /// Claim generation the installed caps were minted under.
+    generation: u32,
+}
+
+/// Corroborate the DDENV block read through the entry-RDI address:
+/// header, then resolve our own device entry — the (namespace,
+/// record_id, class, class_tag, access) tuple init's spec claimed —
+/// and return the slots the claim actually installed. `None` means the
+/// block is not ours: the caller falls back to the legacy slot.
+fn corroborate_ddenv(ddenv_addr: u64) -> Option<ClaimedDevice> {
+    let ddenv = unsafe { &*(ddenv_addr as *const Ddenv) };
+    if ddenv.magic != DDENV_MAGIC || ddenv.version != DDENV_VERSION {
+        return None;
+    }
+    let count = (ddenv.device_count as usize).min(ddenv.devices.len());
+    let dev = ddenv.devices[..count].iter().find(|d| {
+        d.namespace == CLAIM_NS
+            && d.device_id == CLAIM_RECORD_ID
+            && d.class == DDENV_CLASS_GENERIC
+            && d.class_tag == CLAIM_CLASS_TAG
+            && d.access == CLAIM_ACCESS_EXCLUSIVE as u8
+    })?;
+    if dev.handle_slot == DDENV_SLOT_NONE {
+        return None;
+    }
+    Some(ClaimedDevice {
+        handle_slot: u64::from(dev.handle_slot),
+        dma_authority_slot: u64::from(dev.dma_authority_slot),
+        generation: dev.claim_generation,
+    })
+}
+
+/// DQ-26-4 evidence leg: exercise the claim-delivered
+/// `Authority(DEVICE_DMA)` through `SYS_DMA_DOMAIN_CREATE` — the only
+/// verb reachable under TCG. `SYS_DMA_ATTACH` stays §5.1-IR-gated
+/// (25.13b made the gate read the live unit state; the emulated
+/// intel-iommu cannot enable IR), so attach is never attempted — the
+/// `VBLK_ATTACH_GATED` marker records the boundary instead.
+fn dma_evidence_leg(dev: &ClaimedDevice) {
+    if dev.dma_authority_slot == u64::from(DDENV_SLOT_NONE) {
+        print("[VBLK] VBLK_DMA_NO_SCOPE\n");
+        return;
+    }
+    // The created DmaDomain lands at the first slot past the claim
+    // window (the handle is the window's last install).
+    let dest_slot = dev.handle_slot + 1;
+    match dma_domain_create(dev.dma_authority_slot, 0, dest_slot) {
+        Ok(id) => {
+            print("[VBLK] VBLK_DMA_DOMAIN_CREATED id=");
+            print_u64(id);
+            print(" slot=");
+            print_u64(dest_slot);
+            print("\n");
+        }
+        Err(err) => {
+            print("[VBLK] VBLK_DMA_DOMAIN_CREATE_FAILED err=");
+            print_hex(err);
+            print("\n");
+        }
+    }
+    print("[VBLK] VBLK_ATTACH_GATED attach=never gate=s5.1-ir\n");
+}
+
+extern "C" fn rust_entry() -> ! {
+    let entry_rdi = unsafe { ENTRY_RDI };
+    let arg0 = thread_arg0();
+    print("[VBLK] boot arg0=");
+    print_hex(arg0);
+    print(" rdi=");
+    print_hex(entry_rdi);
+    print("\n");
+
+    let cap_cptr = if entry_rdi == 0 {
+        // Every non-domain spawn keeps R9 = 0 (24.8c) — the legacy
+        // broker path provisioned this ELF.
+        print("[VBLK] VBLK_LEGACY_MODE reason=no-rdi\n");
+        CHILD_CSPACE_VIRTIO_DEVICE_SLOT
+    } else if entry_rdi != DDENV_MAP_VADDR || arg0 != DDENV_MAP_VADDR {
+        // Both delivery doors must agree on the contract address
+        // exactly; divergence is a spawn-contract breach, not a
+        // fallback case.
+        print("[VBLK] VBLK_RDI_MISMATCH rdi=");
+        print_hex(entry_rdi);
+        print(" arg0=");
+        print_hex(arg0);
+        print("\n");
+        fail_and_park("[VBLK] FAIL reason=rdi-door-divergence\n");
+    } else {
+        print("[VBLK] VBLK_RDI_MATCH rdi=arg0=");
+        print_hex(entry_rdi);
+        print("\n");
+        // DDENV reads through the rdi-delivered address — the
+        // entry-register channel is the contract surface under
+        // evidence; arg0 is the read-back door the MATCH marker
+        // checked.
+        match corroborate_ddenv(entry_rdi) {
+            Some(dev) => {
+                print("[VBLK] VBLK_DDENV_CORROBORATED gen=");
+                print_u64(u64::from(dev.generation));
+                print(" handle=");
+                print_u64(dev.handle_slot);
+                print(" dma_auth=");
+                print_u64(dev.dma_authority_slot);
+                print("\n");
+                dma_evidence_leg(&dev);
+                dev.handle_slot
+            }
+            None => {
+                // Doors agreed but the block did not resolve our entry
+                // — the spec's claim never installed. Keep the legacy
+                // slot behavior: other profiles still stage this ELF.
+                print("[VBLK] VBLK_DDENV_FAIL reason=unresolved\n");
+                print("[VBLK] VBLK_LEGACY_MODE reason=ddenv-parse\n");
+                CHILD_CSPACE_VIRTIO_DEVICE_SLOT
+            }
+        }
+    };
+
     let window = drv_ptr();
     if window.is_null() {
         #[cfg(not(feature = "storage-d1"))]

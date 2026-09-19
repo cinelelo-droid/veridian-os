@@ -6747,6 +6747,13 @@ pub mod r26_1;
 // disjoint from every existing allocation.
 pub mod r26_2;
 
+// ─── Phase 26.3: virtio-blk driver DDENV consumption — entry-RDI
+// capture (24.8c prologue pattern), both-doors corroboration markers,
+// DDENV-resolved handle/dma_authority slots replacing the hardcoded
+// broker slot, legacy fallback on RDI==0 / unresolved DDENV, and the
+// DQ-26-4 evidence leg (DMA_DOMAIN_CREATE reachable, ATTACH §5.1-gated).
+pub mod r26_3;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
