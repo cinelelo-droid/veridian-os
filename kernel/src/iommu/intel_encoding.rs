@@ -963,7 +963,11 @@ pub const VTD_IR_MSI_DATA: u32 = 0;
 /// FSTS (0x34) fields — sticky, write-1-to-clear.
 pub const FSTS_PFO: u32 = 1 << 0; // primary fault overflow
 pub const FSTS_PPF: u32 = 1 << 1; // primary pending fault
+pub const FSTS_AFO: u32 = 1 << 2; // advanced fault-log overflow (advanced log unused)
+pub const FSTS_APF: u32 = 1 << 3; // advanced fault-log pending
 pub const FSTS_IQE: u32 = 1 << 4; // invalidation-queue error
+pub const FSTS_ICE: u32 = 1 << 5; // invalidation-completion error
+pub const FSTS_ITE: u32 = 1 << 6; // invalidation timeout error
 pub const FSTS_FRI_MASK: u32 = 0xff << 8; // fault-record index of PPF
 
 /// Index of the FRCD register holding the pending fault.
