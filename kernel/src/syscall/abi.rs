@@ -408,6 +408,43 @@ pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
     evicted
 }
 
+/// 24.8b (IRQ_ACK ownership): is `ack_cap` a live authority over the
+/// line `bound` describes? Two regimes:
+///
+/// - `bound.claim = Some(c)` — the line was bound under a device claim;
+///   the acking cap must still be bound to that same claim
+///   (`ownership::binding_of` propagates through `rebind_cap`, so caps
+///   delegated inside the claim qualify). A cap whose edge was revoked
+///   or rebound to another claim — or an unclaimed singleton — fails.
+/// - `bound.claim = None` — the line was bound outside any claim (e.g.
+///   a singleton minted from the system-management global). The least-
+///   privilege check the object model supports there is "the presented
+///   cap is a live singleton edge for exactly this line": the ack cap's
+///   own `interrupt_singleton_line()` already pinned the same `bound.irq`,
+///   so what remains is edge liveness — `is_valid_at` rejects a
+///   revoked-but-not-yet-swept cap.
+///
+/// `CDT`/`CLAIM_TABLES` are leaf locks; taking them here is safe —
+/// `BOUND_INTERRUPTS` is not held while this runs.
+pub fn irq_ack_allowed(
+    bound: &BoundInterrupt,
+    ack_cap: &crate::cap::capability::Capability,
+) -> bool {
+    if !crate::cap::cdt::CDT
+        .lock()
+        .is_valid_at(ack_cap.cdt_node, ack_cap.cdt_gen)
+    {
+        return false;
+    }
+    match bound.claim {
+        Some((device, claim_gen)) => {
+            crate::platform::ownership::binding_of(ack_cap.cdt_node, ack_cap.cdt_gen)
+                == Some((device, claim_gen))
+        }
+        None => true,
+    }
+}
+
 /// Dispatches a system call.
 ///
 /// Called from the assembly trampoline in `arch::x86_64::syscall`.

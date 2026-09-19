@@ -4022,6 +4022,26 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 );
                 return u64::MAX;
             }
+            // 24.8b: the acked line must actually be bound, and the
+            // acking cap must be a live authority over it — for a
+            // claim-bound line that means a cap still bound to the same
+            // claim; a corpse or a foreign claim's cap cannot re-arm
+            // another domain's line.
+            let bound = {
+                let registry = BOUND_INTERRUPTS.lock();
+                registry.iter().flatten().find(|b| b.irq == irq).cloned()
+            };
+            let Some(bound) = bound else {
+                crate::serial_println!("[SYSCALL] SYS_IRQ_ACK: IRQ {} is not bound", irq);
+                return u64::MAX;
+            };
+            if !abi::irq_ack_allowed(&bound, &interrupt_cap) {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_IRQ_ACK: Interrupt cap is not a live authority over bound IRQ {}",
+                    irq
+                );
+                return u64::MAX;
+            }
             if let Err(err) = crate::arch::x86_64::ioapic::unmask(irq) {
                 crate::serial_println!("[SYSCALL] SYS_IRQ_ACK: IOAPIC refused IRQ {}: {}", irq, err);
                 return u64::MAX;
