@@ -29,14 +29,17 @@ use super::intel_encoding::{
     CCMD_ICC, FRCD_F, FSTS_PFO, FSTS_PPF, GCMD_QIE, GCMD_SRTP, GCMD_TE, GSTS_QIES,
     GSTS_RTPS, GSTS_TES, IOTLB_IVT, QI_QUEUE_ENTRIES, SLPT_ADDR_MASK, SLPT_PRESENT,
     VTD_IECTL_IM, VT_D_CAP_REG, VT_D_CCMD_REG, VT_D_ECAP_REG, VT_D_FSTS_REG,
-    VT_D_GCMD_REG, VT_D_GSTS_REG, VT_D_IECTL_REG, VT_D_IQA_REG, VT_D_IQT_REG,
+    VT_D_GCMD_REG, VT_D_GSTS_REG, VT_D_IECTL_REG, VT_D_IQH_REG, VT_D_IQA_REG,
+    VT_D_IQT_REG,
     VT_D_IRTA_REG, VT_D_RTADDR_REG, agaw_width, aw_to_level, ccmd_caig,
     context_entry_offset, decode_frcd, ecap_qi, encode_ccmd_domain,
     encode_ccmd_global, encode_context_entry, encode_frcd_release, encode_iqa,
     encode_iotlb_domain, encode_iotlb_global, encode_iotlb_page, encode_irta,
-    encode_irte_fixed, encode_qi_iec_global, encode_qi_iec_index, encode_qi_wait_sw,
-    encode_root_entry, encode_slpt_dir_entry, encode_slpt_leaf_entry, fsts_fri,
-    gcmd_write, iotlb_iaig, slpt_addr, slpt_index, vtd_source_id,
+    encode_irte_fixed, encode_qi_cc_domain, encode_qi_cc_global, encode_qi_iec_global,
+    encode_qi_iec_index, encode_qi_iotlb_domain, encode_qi_iotlb_global,
+    encode_qi_iotlb_page, encode_qi_wait_sw, encode_root_entry,
+    encode_slpt_dir_entry, encode_slpt_leaf_entry, fsts_fri, gcmd_write, iotlb_iaig,
+    qi_iqh_index, qi_iqt_tail, slpt_addr, slpt_index, vtd_source_id,
 };
 #[cfg(feature = "iommu-program")]
 use super::intel_invscope::{ContextScope, InvalidatePlan, IotlbScope};
@@ -212,7 +215,12 @@ pub fn program_blocked_unit(
     // R0.6 §5.5 (25.5): this is the one named global exception — the
     // initial boot blocked-domain setup, before any domain exists to
     // scope an invalidation to.
-    run_invalidate_plan(&regs, &caps, InvalidatePlan::boot_setup())?;
+    run_invalidate_plan(
+        &regs,
+        &caps,
+        manager.units[unit_index].tables.intel_invq,
+        InvalidatePlan::boot_setup(),
+    )?;
     crate::serial_println!("[IOMMU][VT-d] context+iotlb invalidation ok");
     clear_faults(&regs);
     crate::serial_println!("[IOMMU][VT-d] faults cleared");
@@ -545,8 +553,19 @@ fn validate_enable_guards(
 fn run_invalidate_plan(
     regs: &VtdRegs,
     caps: &VtdUnitCaps,
+    invq: Option<IntelInvQueue>,
     plan: InvalidatePlan,
 ) -> Result<(), IommuError> {
+    // 26.10a: `tables.intel_invq` is installed only once GSTS.QIES
+    // latches (M-2 arm) — on a QI-armed unit the register-based
+    // invalidation interface is non-functional (QEMU's intel-iommu
+    // models the strict refusal and ignores CCMD.ICC/IOTLB.IVT writes,
+    // leaving the completion bits stuck set), so the plan's descriptors
+    // route through the invalidation queue instead. QI-absent units
+    // keep the register interface — the only path they have.
+    if let Some(invq) = invq {
+        return run_invalidate_plan_qi(regs, caps, &invq, plan);
+    }
     if caps.caps.iva_offset == 0 {
         return Err(IommuError::UnsafeToEnable);
     }
@@ -586,6 +605,44 @@ fn run_invalidate_plan(
         plan.iotlb,
         caig,
         iaig
+    );
+    Ok(())
+}
+
+/// The §6.5.2.2-3 backend of `run_invalidate_plan` for QI-armed units
+/// (26.10a): context-cache + IOTLB invalidate descriptors — followed by
+/// `qi_submit_sync`'s drain Wait — through the unit's invalidation
+/// queue. The register-window guards don't apply here: nothing on this
+/// path touches CCMD/IOTLB/IVA.
+#[cfg(feature = "iommu-program")]
+fn run_invalidate_plan_qi(
+    regs: &VtdRegs,
+    caps: &VtdUnitCaps,
+    invq: &IntelInvQueue,
+    plan: InvalidatePlan,
+) -> Result<(), IommuError> {
+    let cc_qw0 = match plan.context {
+        ContextScope::Global(_) => encode_qi_cc_global(),
+        ContextScope::Domain(did) => encode_qi_cc_domain(did),
+    };
+    let iotlb = match plan.iotlb {
+        IotlbScope::Page { did, iva } => {
+            // `iva` is the encode_iva output — a page-selective
+            // descriptor's qw1 shares the IVA register layout.
+            encode_qi_iotlb_page(did, caps.caps.drain_read, caps.caps.drain_write, iva)
+        }
+        IotlbScope::Domain { did, .. } => {
+            encode_qi_iotlb_domain(did, caps.caps.drain_read, caps.caps.drain_write)
+        }
+        IotlbScope::Global(_) => {
+            encode_qi_iotlb_global(caps.caps.drain_read, caps.caps.drain_write)
+        }
+    };
+    qi_submit_sync(regs, invq, &[(cc_qw0, 0), iotlb])?;
+    crate::serial_println!(
+        "[IOMMU][VT-d] invalidate(QI) ctx={:?} iotlb={:?}",
+        plan.context,
+        plan.iotlb
     );
     Ok(())
 }
@@ -852,7 +909,12 @@ pub fn program_device_context(
     // P25-R4 (25.5): scope the invalidation to the domain whose context
     // entry was just written — DID = `domain_id.0`, the same value the
     // CE carries (encodability was already validated above).
-    run_invalidate_plan(&regs, &caps, InvalidatePlan::for_domain(Some(domain_id.0), &caps))?;
+    run_invalidate_plan(
+        &regs,
+        &caps,
+        manager.units[unit_index].tables.intel_invq,
+        InvalidatePlan::for_domain(Some(domain_id.0), &caps),
+    )?;
     clear_faults(&regs);
     if gsts & GSTS_TES == 0 {
         // Re-read GSTS: the SRTP write above may have latched RTPS, and
@@ -985,8 +1047,6 @@ fn enable_unit_ir(
         unit.tables.intel_invq = Some(IntelInvQueue {
             queue_base,
             status_base,
-            tail: 0,
-            marker: 0,
         });
     }
     // Global IEC invalidation at arm time: any interrupt-entry cache
@@ -998,42 +1058,55 @@ fn enable_unit_ir(
     Ok(Some(machine.gcmd_mask() | GCMD_QIE))
 }
 
-/// Submit one IEC descriptor + its mandatory Wait descriptor through the
+/// Submit `descs` + a mandatory drain Wait descriptor through the
 /// unit's invalidation queue and bounded-poll the SW status dword for
-/// completion (§6.5.2.7-8 — an IEC invalidation must be followed by a
-/// wait; the status write is the completion channel since IECTL stays
-/// masked).
+/// completion (§6.5.2.8 — the Wait's SW status write is the completion
+/// channel since IECTL stays masked; it also orders every earlier
+/// descriptor before the caller returns, so a returned Ok means the
+/// invalidation has reached the caches).
+///
+/// Stateless: the write position is read from IQH — hardware's
+/// next-fetch index — not a software tail. Every submission drains
+/// fully before returning, so on entry IQH == IQT == next free slot.
+/// Indices wrap at `QI_QUEUE_ENTRIES`.
 #[cfg(feature = "iommu-program")]
-fn qi_iec_sync(regs: &VtdRegs, invq: &mut IntelInvQueue, iec_qw0: u64) -> Result<(), IommuError> {
+fn qi_submit_sync(
+    regs: &VtdRegs,
+    invq: &IntelInvQueue,
+    descs: &[(u64, u64)],
+) -> Result<(), IommuError> {
     const MASK: usize = QI_QUEUE_ENTRIES - 1;
+    // A fixed nonzero marker is safe: the status dword is re-armed to 0
+    // before every submission, so a completed write can never alias a
+    // pre-armed read (a 0 marker could).
+    const MARKER: u32 = 0x51_00_51_00;
+    debug_assert!(descs.len() + 1 < QI_QUEUE_ENTRIES);
+    let head = qi_iqh_index(regs.read32(VT_D_IQH_REG));
     let queue = (invq.queue_base.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
     let status = (invq.status_base.as_u64() + DIRECT_MAP_OFFSET) as *mut u32;
-    // Skip a marker of 0 — the status page is zeroed, so 0 could alias a
-    // pre-write read and fake completion.
-    invq.marker = invq.marker.wrapping_add(1).max(1);
-    let marker = invq.marker;
     unsafe {
         core::ptr::write_volatile(status, 0);
-        let tail = invq.tail & MASK;
-        // Descriptors are 16 bytes (qw0, qw1): tail * 2 qwords.
-        core::ptr::write_volatile(queue.add(tail * 2), iec_qw0);
-        core::ptr::write_volatile(queue.add(tail * 2 + 1), 0);
-        let (wait_qw0, wait_qw1) =
-            encode_qi_wait_sw(invq.status_base.as_u64(), marker);
-        core::ptr::write_volatile(queue.add((tail + 1) * 2), wait_qw0);
-        core::ptr::write_volatile(queue.add((tail + 1) * 2 + 1), wait_qw1);
+        for (i, (qw0, qw1)) in descs.iter().enumerate() {
+            let index = (head + i) & MASK;
+            // Descriptors are 16 bytes (qw0, qw1): index * 2 qwords.
+            core::ptr::write_volatile(queue.add(index * 2), *qw0);
+            core::ptr::write_volatile(queue.add(index * 2 + 1), *qw1);
+        }
+        let wait_index = (head + descs.len()) & MASK;
+        let (wait_qw0, wait_qw1) = encode_qi_wait_sw(invq.status_base.as_u64(), MARKER);
+        core::ptr::write_volatile(queue.add(wait_index * 2), wait_qw0);
+        core::ptr::write_volatile(queue.add(wait_index * 2 + 1), wait_qw1);
     }
     // The descriptor writes are to ordinary (WB) memory — fence before
     // the IQT doorbell so the hardware never observes a torn tail.
     fence(Ordering::SeqCst);
-    invq.tail = (invq.tail + 2) & MASK;
-    regs.write32(VT_D_IQT_REG, (invq.tail << 4) as u32);
+    regs.write32(VT_D_IQT_REG, qi_iqt_tail(head + descs.len() + 1));
     fence(Ordering::SeqCst);
 
     let mut polls = POLL_LIMIT;
     loop {
         let observed = unsafe { core::ptr::read_volatile(status) };
-        if observed == marker {
+        if observed == MARKER {
             return Ok(());
         }
         if polls == 0 {
@@ -1044,6 +1117,12 @@ fn qi_iec_sync(regs: &VtdRegs, invq: &mut IntelInvQueue, iec_qw0: u64) -> Result
     }
 }
 
+/// One IEC descriptor + its mandatory Wait descriptor (§6.5.2.7-8).
+#[cfg(feature = "iommu-program")]
+fn qi_iec_sync(regs: &VtdRegs, invq: &IntelInvQueue, iec_qw0: u64) -> Result<(), IommuError> {
+    qi_submit_sync(regs, invq, &[(iec_qw0, 0)])
+}
+
 /// Global IEC invalidation for the whole unit — used once at IR arm and
 /// whenever an index-selective invalidation can't be scoped.
 #[cfg(feature = "iommu-program")]
@@ -1051,14 +1130,13 @@ fn iec_invalidate_global(
     manager: &mut IommuManager,
     unit_index: usize,
 ) -> Result<(), IommuError> {
-    let unit = &mut manager.units[unit_index];
+    let unit = &manager.units[unit_index];
     let invq = unit
         .tables
         .intel_invq
-        .as_mut()
         .ok_or(IommuError::ProgramGuardFailed)?;
     let regs = VtdRegs::map(unit.register_base)?;
-    qi_iec_sync(&regs, invq, encode_qi_iec_global())
+    qi_iec_sync(&regs, &invq, encode_qi_iec_global())
 }
 
 /// Index-selective IEC invalidation for IRTE slot `iidx` (`im` bits
@@ -1071,17 +1149,16 @@ fn iec_invalidate_irte(
     unit_index: usize,
     iidx: u16,
 ) -> Result<(), IommuError> {
-    let unit = &mut manager.units[unit_index];
+    let unit = &manager.units[unit_index];
     if !unit.ir.is_enabled() {
         return Ok(());
     }
     let invq = unit
         .tables
         .intel_invq
-        .as_mut()
         .ok_or(IommuError::ProgramGuardFailed)?;
     let regs = VtdRegs::map(unit.register_base)?;
-    qi_iec_sync(&regs, invq, encode_qi_iec_index(iidx, 0))
+    qi_iec_sync(&regs, &invq, encode_qi_iec_index(iidx, 0))
 }
 
 /// §5.4 step 5: program the covering unit's IRTE slot for `bdf` before an
@@ -1238,6 +1315,7 @@ pub fn unprogram_device_context(
     run_invalidate_plan(
         &regs,
         &caps,
+        manager.units[unit_index].tables.intel_invq,
         InvalidatePlan::for_domain(Some(did.unwrap_or(domain.0)), &caps),
     )?;
     crate::serial_println!(
@@ -1295,7 +1373,7 @@ pub fn flush_domain(
             }
             None => InvalidatePlan::for_domain(Some(domain.0), &caps),
         };
-        run_invalidate_plan(&regs, &caps, plan)?;
+        run_invalidate_plan(&regs, &caps, unit.tables.intel_invq, plan)?;
     }
     Ok(())
 }
@@ -1311,7 +1389,12 @@ pub fn flush_global(manager: &IommuManager) -> Result<(), IommuError> {
         }
         let regs = VtdRegs::map(unit.register_base)?;
         let caps = unit.intel_caps.ok_or(IommuError::ProgramGuardFailed)?;
-        run_invalidate_plan(&regs, &caps, InvalidatePlan::for_domain(None, &caps))?;
+        run_invalidate_plan(
+            &regs,
+            &caps,
+            unit.tables.intel_invq,
+            InvalidatePlan::for_domain(None, &caps),
+        )?;
     }
     Ok(())
 }
@@ -1499,9 +1582,10 @@ pub(crate) fn quarantine_device_context(root_table: PhysAddr, source_id: u16) ->
 fn fault_scoped_invalidate(
     regs: &VtdRegs,
     caps: &VtdUnitCaps,
+    invq: Option<IntelInvQueue>,
     did: Option<u16>,
 ) -> Result<(), IommuError> {
-    run_invalidate_plan(regs, caps, InvalidatePlan::for_domain(did, caps))
+    run_invalidate_plan(regs, caps, invq, InvalidatePlan::for_domain(did, caps))
 }
 
 /// One bounded drain pass over a unit's FRCD window. Per record: read +
@@ -1567,7 +1651,7 @@ pub fn drain_unit_faults(
         // §4.5 step 2 — device-quarantine re-point (extracts the DID).
         let did = quarantine_device_context(root_table, record.source_id);
         // §4.5 step 3 — domain-scoped invalidation.
-        fault_scoped_invalidate(&regs, &caps, did)?;
+        fault_scoped_invalidate(&regs, &caps, unit.tables.intel_invq, did)?;
         // §4.5 step 4 — log: deliver to the domain's fault log via the
         // storm-budget/quarantine path, or keep a kernel-level record.
         let fault = super::fault::fault_record_to_dma(&record, segment);

@@ -9,9 +9,10 @@
 //!
 //! Scalable-mode structures are encoded for completeness — the format must be
 //! expressible — but scalable mode stays deferred per P25-R2; nothing here
-//! selects a runtime mode. QI (queued-invalidation) descriptor encoders are
-//! likewise *not* included: the register interface (CCMD/IOTLB) is the ruling
-//! path (P25-R4) and QEMU `intel-iommu` supports it.
+//! selects a runtime mode. QI (queued-invalidation) descriptor encoders
+//! (§6.5.2) are included — once a unit's QI interface is armed the
+//! register-based invalidation interface is non-functional, so all
+//! invalidation traffic routes through the ring (26.10a).
 //!
 //! No `unsafe`, no MMIO access: this module describes formats; the MMIO layer
 //! (`intel_vtd.rs`) adopts these encoders from step 25.3 onward.
@@ -1178,4 +1179,109 @@ pub const fn encode_qi_wait_sw(status_phys: u64, status_data: u32) -> (u64, u64)
         QI_WAIT_TYPE | QI_WAIT_FN | QI_WAIT_SW | ((status_data as u64) << 32),
         status_phys & !0x3,
     )
+}
+
+// ---------------------------------------------------------------------------
+// Context-cache + IOTLB invalidate descriptors (§6.5.2.2-3, 26.10a). Once
+// GCMD.QIE is armed, the register-based interface (CCMD/IOTLB/IVA) is
+// non-functional — QEMU's intel-iommu models the strict refusal and ignores
+// the writes — so a QI-enabled unit must carry its context/IOTLB
+// invalidations through the descriptor ring.
+// ---------------------------------------------------------------------------
+
+/// Context-cache Invalidate descriptor (cc_inv_dsc), type field.
+pub const QI_CC_TYPE: u64 = 0x1;
+/// cc_inv_dsc granularity [5:4]: global — DID/SID/FM ignored.
+pub const QI_CC_GRAN_GLOBAL: u64 = 1 << 4;
+/// cc_inv_dsc granularity [5:4]: domain-selective (DID applies).
+pub const QI_CC_GRAN_DOMAIN: u64 = 2 << 4;
+/// cc_inv_dsc granularity [5:4]: device-selective (DID+SID+FM apply).
+pub const QI_CC_GRAN_DEVICE: u64 = 3 << 4;
+
+/// cc_inv_dsc qw0 for a global context-cache invalidation (qw1 = 0).
+pub const fn encode_qi_cc_global() -> u64 {
+    QI_CC_TYPE | QI_CC_GRAN_GLOBAL
+}
+
+/// cc_inv_dsc qw0 for a domain-selective invalidation of `did` (qw1 = 0).
+pub const fn encode_qi_cc_domain(did: u16) -> u64 {
+    QI_CC_TYPE | QI_CC_GRAN_DOMAIN | ((did as u64) << 16)
+}
+
+/// cc_inv_dsc qw0 for a device-selective invalidation: `did` at [31:16],
+/// `sid` (source-id) at [47:32], `fm` (function mask) at [49:48] — qw1 = 0.
+pub const fn encode_qi_cc_device(did: u16, sid: u16, fm: u8) -> u64 {
+    QI_CC_TYPE
+        | QI_CC_GRAN_DEVICE
+        | ((did as u64) << 16)
+        | ((sid as u64) << 32)
+        | (((fm as u64) & 0x3) << 48)
+}
+
+/// IOTLB Invalidate descriptor (iotlb_inv_dsc), type field.
+pub const QI_IOTLB_TYPE: u64 = 0x2;
+/// iotlb_inv_dsc granularity [5:4]: global — qw1 ignored.
+pub const QI_IOTLB_GRAN_GLOBAL: u64 = 1 << 4;
+/// iotlb_inv_dsc granularity [5:4]: domain-selective (DID applies).
+pub const QI_IOTLB_GRAN_DOMAIN: u64 = 2 << 4;
+/// iotlb_inv_dsc granularity [5:4]: page-selective — qw1 carries the
+/// IVA-register layout (`encode_iva` output is used verbatim).
+pub const QI_IOTLB_GRAN_PAGE: u64 = 3 << 4;
+/// iotlb_inv_dsc qw0 bit 6: drain-write request (CAP.DWD units require it).
+pub const QI_IOTLB_DW: u64 = 1 << 6;
+/// iotlb_inv_dsc qw0 bit 7: drain-read request (CAP.DRD units require it).
+pub const QI_IOTLB_DR: u64 = 1 << 7;
+
+const fn qi_iotlb_qw0(gran: u64, did: u16, drain_read: bool, drain_write: bool) -> u64 {
+    let mut v = QI_IOTLB_TYPE | gran | ((did as u64) << 16);
+    if drain_read {
+        v |= QI_IOTLB_DR;
+    }
+    if drain_write {
+        v |= QI_IOTLB_DW;
+    }
+    v
+}
+
+/// iotlb_inv_dsc for a global IOTLB+context-IOTLB invalidation (qw1 = 0).
+pub const fn encode_qi_iotlb_global(drain_read: bool, drain_write: bool) -> (u64, u64) {
+    (qi_iotlb_qw0(QI_IOTLB_GRAN_GLOBAL, 0, drain_read, drain_write), 0)
+}
+
+/// iotlb_inv_dsc for a domain-selective IOTLB invalidation of `did` (qw1 = 0).
+pub const fn encode_qi_iotlb_domain(
+    did: u16,
+    drain_read: bool,
+    drain_write: bool,
+) -> (u64, u64) {
+    (qi_iotlb_qw0(QI_IOTLB_GRAN_DOMAIN, did, drain_read, drain_write), 0)
+}
+
+/// iotlb_inv_dsc for a page-selective invalidation: `iva` is the
+/// `encode_iva` output — the descriptor's qw1 shares the IVA register
+/// layout (AM [5:0], IH bit 6, ADDR [63:12]).
+pub const fn encode_qi_iotlb_page(
+    did: u16,
+    drain_read: bool,
+    drain_write: bool,
+    iva: u64,
+) -> (u64, u64) {
+    (qi_iotlb_qw0(QI_IOTLB_GRAN_PAGE, did, drain_read, drain_write), iva)
+}
+
+// ---------------------------------------------------------------------------
+// Ring-position helpers (§10.4.7-8). IQH/IQT are byte offsets into the
+// descriptor ring — the descriptor index is the register value >> 4.
+// ---------------------------------------------------------------------------
+
+/// Descriptor index a raw IQH register read names (byte offset >> 4),
+/// wrapped into the 256-entry ring.
+pub const fn qi_iqh_index(iqh: u32) -> usize {
+    ((iqh >> 4) as usize) & (QI_QUEUE_ENTRIES - 1)
+}
+
+/// IQT register value announcing descriptor index `tail` as the new tail
+/// (byte offset = index << 4, wrapped into the ring).
+pub const fn qi_iqt_tail(tail: usize) -> u32 {
+    (((tail & (QI_QUEUE_ENTRIES - 1)) << 4) as u32)
 }
