@@ -6775,6 +6775,15 @@ pub mod r26_5;
 // the fixture's re-bind-before-ack source shape.
 pub mod r26_j;
 
+// ─── Phase 26 M / R0.8: domain-exit teardown pins ─────────────────────
+// `root CNode still referenced after teardown` defect lane. The
+// surviving edge was the spawner's bookkeeping cap
+// (`retype_cnode_into` → `spec.cnode_slot`), never claim-bound and
+// unreachable by the tree/claim sweeps; the domain-death destroy
+// entries now sever inbound edges naming the destroyed root while the
+// strict entry keeps the fail-closed refuse.
+pub mod r26_m;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
