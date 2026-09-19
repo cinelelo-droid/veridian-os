@@ -307,9 +307,14 @@ pub(crate) const FRAME_OBJECT_SIZE_BITS_4K: u8 = 12;
 /// bare object id — the IRQ path revalidates object generation + edge
 /// under the use-side `CAP_SPACE` hold, so a recycled slot or a revoked
 /// binding cap can never be signalled.
+///
+/// `irq` is the full u16 line identity (24.8b/F-1): a `LegacyIsaLine`
+/// is u16 wide, so the registry never narrows it — lines that exceed
+/// `arch::x86_64::ioapic::MAX_IRQ_LINE` are rejected upstream, never
+/// stored.
 #[derive(Clone)]
 pub struct BoundInterrupt {
-    pub irq: u8,
+    pub irq: u16,
     pub notification: crate::cap::capability::Capability,
     pub badge: u64,
 }

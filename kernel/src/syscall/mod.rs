@@ -23,6 +23,15 @@ use crate::mm::vmm::{PageFlags, PageTableManager};
 use crate::sched::scheduler;
 use crate::sched::tcb::{PendingIpc, ThreadState};
 
+// 24.8b/F-1: the declare-time bound (`platform::device_tree`) and the
+// register-time bound (`arch::x86_64::ioapic`) must be the same number —
+// an IRQ source admitted at declare time must be programmable by the
+// layer that binds it.
+const _: () = assert!(
+    crate::platform::device_tree::MAX_BINDABLE_IRQ_LINE
+        == crate::arch::x86_64::ioapic::MAX_IRQ_LINE
+);
+
 #[unsafe(no_mangle)]
 pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
     record_syscall();
@@ -2651,7 +2660,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 );
                 return u64::MAX;
             };
-            let irq = irq as u8;
+            // 24.8b/F-1: the line stays u16 end to end — a singleton
+            // outside the IOAPIC's RTE index space fails closed here
+            // instead of truncating to u8 and aliasing another line's
+            // redirection entry.
+            if irq >= crate::arch::x86_64::ioapic::MAX_IRQ_LINE {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_INTERRUPT_BIND: IRQ line {} exceeds the programmable bound {}",
+                    irq,
+                    crate::arch::x86_64::ioapic::MAX_IRQ_LINE
+                );
+                return u64::MAX;
+            }
             let badge = frame.rdx;
 
             let mut registry = BOUND_INTERRUPTS.lock();
@@ -2681,8 +2701,39 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             if bound_ok {
-                let vector = crate::arch::x86_64::pic::IRQ_BASE + irq;
-                crate::arch::x86_64::ioapic::configure_irq(irq, vector, 0, true);
+                // `irq < MAX_IRQ_LINE` implies `IRQ_BASE + irq` stays
+                // below 152 — the u8 vector cannot overflow.
+                let Ok(vector) =
+                    u8::try_from(u16::from(crate::arch::x86_64::pic::IRQ_BASE) + irq)
+                else {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} does not fit an IDT vector",
+                        irq
+                    );
+                    for slot in registry.iter_mut() {
+                        if slot.as_ref().map_or(false, |bound| bound.irq == irq) {
+                            *slot = None;
+                            break;
+                        }
+                    }
+                    return u64::MAX;
+                };
+                if let Err(err) =
+                    crate::arch::x86_64::ioapic::configure_irq(irq, vector, 0, true)
+                {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_INTERRUPT_BIND: IOAPIC refused IRQ {}: {}",
+                        irq,
+                        err
+                    );
+                    for slot in registry.iter_mut() {
+                        if slot.as_ref().map_or(false, |bound| bound.irq == irq) {
+                            *slot = None;
+                            break;
+                        }
+                    }
+                    return u64::MAX;
+                }
 
                 crate::serial_println!(
                     "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x}",
@@ -3930,7 +3981,21 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 );
                 return u64::MAX;
             };
-            crate::arch::x86_64::ioapic::unmask(irq as u8);
+            // 24.8b/F-1: no u16→u8 truncation — a line outside the
+            // IOAPIC's RTE index space fails closed rather than
+            // unmasking a different line's RTE.
+            if irq >= crate::arch::x86_64::ioapic::MAX_IRQ_LINE {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_IRQ_ACK: IRQ line {} exceeds the programmable bound {}",
+                    irq,
+                    crate::arch::x86_64::ioapic::MAX_IRQ_LINE
+                );
+                return u64::MAX;
+            }
+            if let Err(err) = crate::arch::x86_64::ioapic::unmask(irq) {
+                crate::serial_println!("[SYSCALL] SYS_IRQ_ACK: IOAPIC refused IRQ {}: {}", irq, err);
+                return u64::MAX;
+            }
             0
         }
         SYS_TCB_MIGRATE => {
@@ -5573,7 +5638,7 @@ pub fn trigger_hardware_interrupt(irq: u8) {
         registry
             .iter()
             .flatten()
-            .find(|bound| bound.irq == irq)
+            .find(|bound| bound.irq == u16::from(irq))
             .cloned()
     };
 

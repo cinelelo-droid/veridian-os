@@ -1,79 +1,124 @@
-//! # I/O APIC (Input/Output Advanced Programmable Interrupt Controller) Driver
+//! # I/O APIC Driver
 //!
-//! Replaces the legacy 8259 PIC for routing hardware interrupts (e.g. keyboard, serial).
-//! MMIO base address is typically 0xFEC00000.
+//! Configures hardware IRQ routing to processors.
+//! Controls which IRQ goes to which processor with which vector.
 
-use crate::mm::address::DIRECT_MAP_OFFSET;
+use core::ptr::{read_volatile, write_volatile};
 
-const IOAPIC_BASE: u64 = 0xFEC00000;
+/// I/O APIC Register Addresses (Memory Mapped I/O).
+/// `IOREGSEL` is the register select index (u8);
+/// `IOWIN` is the data window for the selected register.
+const IOREGSEL: usize = 0x00;
+const IOWIN: usize = 0x10;
 
-/// MMIO offsets for register selection and window access.
-const IOREGSEL: u64 = 0x00;
-const IOWIN: u64 = 0x10;
+/// I/O APIC Register IDs.
+const IOAPICID: u8 = 0x00;
+const IOAPICVER: u8 = 0x01;
+const IOAPICARB: u8 = 0x02;
+const IOREDTBL_BASE: u8 = 0x10; // Interrupt Redirection Table starts at 0x10
 
-/// I/O APIC Register Addresses.
-const IOREDTBL_BASE: u8 = 0x10;
+/// Largest IRQ line this register-select model can program (24.8b/F-1).
+/// An RTE occupies the register pair `IOREDTBL_BASE + 2*irq` — both
+/// indices must stay inside the u8 IOREGSEL space, so the last
+/// programmable line satisfies `0x10 + 2*irq + 1 == 0xFF`, i.e. `irq <=
+/// 119`. The IDT-vector bound (`IRQ_BASE + irq <= 0xFF`, i.e. `irq <=
+/// 223`) is looser — the RTE index is the real limit. Lines >= this
+/// bound fail closed instead of truncating to u8 and silently
+/// aliasing some other line's RTE.
+pub const MAX_IRQ_LINE: u16 = (0x100 - IOREDTBL_BASE as u16) / 2;
 
-/// Read a 32-bit register from the I/O APIC.
-pub unsafe fn read_register(reg: u8) -> u32 {
-    let ioapic = (IOAPIC_BASE + DIRECT_MAP_OFFSET) as *mut u32;
-    unsafe {
-        // Write register index to IOREGSEL
-        ioapic.add(IOREGSEL as usize / 4).write_volatile(reg as u32);
-        // Read register value from IOWIN
-        ioapic.add(IOWIN as usize / 4).read_volatile()
-    }
-}
-
-/// Write a 32-bit register to the I/O APIC.
-pub unsafe fn write_register(reg: u8, val: u32) {
-    let ioapic = (IOAPIC_BASE + DIRECT_MAP_OFFSET) as *mut u32;
-    unsafe {
-        // Write register index to IOREGSEL
-        ioapic.add(IOREGSEL as usize / 4).write_volatile(reg as u32);
-        // Write register value to IOWIN
-        ioapic.add(IOWIN as usize / 4).write_volatile(val);
-    }
-}
-
-/// Configure an Interrupt Redirection Table Entry (RTE).
+/// Write to an I/O APIC register.
 ///
-/// Each RTE is 64-bits and spans two 32-bit registers starting at 0x10 + 2*irq.
-pub fn configure_irq(irq: u8, vector: u8, dest_apic_id: u8, masked: bool) {
+/// Selects the register using IOREGSEL, then writes 32-bit data to IOWIN.
+/// # Safety
+/// Must be called with a valid base address. Only one CPU should program
+/// the I/O APIC at a time (caller must ensure mutual exclusion).
+pub unsafe fn write_register(base: *mut u8, reg: u8, data: u32) {
+    write_volatile(base.add(IOREGSEL) as *mut u32, reg as u32);
+    write_volatile(base.add(IOWIN) as *mut u32, data);
+}
+
+/// Read from an I/O APIC register.
+/// # Safety
+/// Must be called with a valid base address.
+pub unsafe fn read_register(base: *mut u8, reg: u8) -> u32 {
+    write_volatile(base.add(IOREGSEL) as *mut u32, reg as u32);
+    read_volatile(base.add(IOWIN) as *mut u32)
+}
+
+/// Get the I/O APIC base address (from ACPI MADT table, usually 0xFEC00000).
+/// Note: On real hardware this should be parsed from ACPI tables.
+/// For now we hardcode the standard PC AT compatible location.
+fn get_ioapic_base() -> *mut u8 {
+    0xFEC0_0000 as *mut u8
+}
+
+/// Configure an IRQ routing in the I/O APIC.
+///
+/// Arguments:
+/// - `irq`: IRQ number (0-119; see [`MAX_IRQ_LINE`])
+/// - `vector`: Interrupt vector on the CPU (IDT entry)
+/// - `dest_apic_id`: Target processor's APIC ID
+/// - `masked`: Whether to mask (disable) the IRQ initially
+///
+/// Fails closed (typed error, no register write) when `irq` exceeds the
+/// RTE index bound — the register-select index is a u8 and line numbers
+/// ≥ 120 would overflow `IOREDTBL_BASE + 2*irq` and write to a random
+/// RTE.
+pub fn configure_irq(irq: u16, vector: u8, dest_apic_id: u8, masked: bool) -> Result<(), &'static str> {
+    if irq >= MAX_IRQ_LINE {
+        return Err("ioapic: IRQ line exceeds the RTE index bound");
+    }
+    let irq = u8::try_from(irq).map_err(|_| "ioapic: IRQ line out of range")?;
+    let ioapic = get_ioapic_base();
+
+    // Calculate the Redirection Table Entry (RTE) index.
+    // Each RTE is 64 bits (two 32-bit registers).
+    // Post-check `irq < 120` makes `IOREDTBL_BASE + 2*irq + 1` ≤ 0xFF —
+    // the u8 register index cannot overflow.
     let low_reg = IOREDTBL_BASE + 2 * irq;
     let high_reg = IOREDTBL_BASE + 2 * irq + 1;
 
-    // Delivery Mode: 000 (Fixed)
-    // Destination Mode: 0 (Physical)
-    // Pin Polarity: 0 (Active High)
-    // Trigger Mode: 0 (Edge Triggered)
-    let mut low = vector as u32;
-    if masked {
-        low |= 1 << 16; // Bit 16: Mask
-    }
-
-    let high = (dest_apic_id as u32) << 24; // Bits 56-63: Destination APIC ID
+    // Construct the RTE values.
+    // Low 32 bits: Vector | Delivery Mode | Dest Mode | Polarity | Trigger | Mask
+    // High 32 bits: Destination APIC ID (bits 56-63)
+    let mask_bit = if masked { 1 << 16 } else { 0 };
+    let low_value = vector as u32 | mask_bit; // Edge-triggered, Active-High, Fixed
+    let high_value = (dest_apic_id as u32) << 24;
 
     unsafe {
-        write_register(low_reg, low);
-        write_register(high_reg, high);
+        write_register(ioapic, high_reg, high_value);
+        write_register(ioapic, low_reg, low_value);
     }
+    Ok(())
 }
 
-/// Mask a specific IRQ line.
-pub fn mask(irq: u8) {
+/// Mask an IRQ (disable it).
+pub fn mask(irq: u16) -> Result<(), &'static str> {
+    if irq >= MAX_IRQ_LINE {
+        return Err("ioapic: IRQ line exceeds the RTE index bound");
+    }
+    let irq = u8::try_from(irq).map_err(|_| "ioapic: IRQ line out of range")?;
+    let ioapic = get_ioapic_base();
     let low_reg = IOREDTBL_BASE + 2 * irq;
     unsafe {
-        let val = read_register(low_reg);
-        write_register(low_reg, val | (1 << 16));
+        let current = read_register(ioapic, low_reg);
+        write_register(ioapic, low_reg, current | (1 << 16));
     }
+    Ok(())
 }
 
-/// Unmask a specific IRQ line.
-pub fn unmask(irq: u8) {
+/// Unmask an IRQ (enable it).
+pub fn unmask(irq: u16) -> Result<(), &'static str> {
+    if irq >= MAX_IRQ_LINE {
+        return Err("ioapic: IRQ line exceeds the RTE index bound");
+    }
+    let irq = u8::try_from(irq).map_err(|_| "ioapic: IRQ line out of range")?;
+    let ioapic = get_ioapic_base();
     let low_reg = IOREDTBL_BASE + 2 * irq;
     unsafe {
-        let val = read_register(low_reg);
-        write_register(low_reg, val & !(1 << 16));
+        let current = read_register(ioapic, low_reg);
+        write_register(ioapic, low_reg, current & !(1 << 16));
     }
+    Ok(())
 }
