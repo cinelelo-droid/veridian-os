@@ -524,7 +524,7 @@ fn d1_fail(error: DriverError) -> ! {
 }
 
 #[cfg(not(feature = "storage-d1"))]
-fn run(mut driver: VirtioBlkDriver) -> ! {
+fn run(mut driver: VirtioBlkDriver, _domain_arm: bool) -> ! {
     let mut data = [0u8; 512];
     let read_result = driver.read_sector(g3::G3_SECTOR, &mut data);
     let used_idx = driver.observed_used_idx();
@@ -580,7 +580,7 @@ fn run(mut driver: VirtioBlkDriver) -> ! {
 }
 
 #[cfg(feature = "storage-d1")]
-fn run(mut driver: VirtioBlkDriver) -> ! {
+fn run(mut driver: VirtioBlkDriver, domain_arm: bool) -> ! {
     use veridian_vfs_proto::{
         BlockVfsTransport, BufferRef, FileMode, OpenFlags, PathRef, ProcessId, VfsClient,
         VfsError,
@@ -603,6 +603,9 @@ fn run(mut driver: VirtioBlkDriver) -> ! {
     let entry_count = u32::from_le_bytes(superblock[8..12].try_into().unwrap()) as usize;
     let mut multi_lba = 0u64;
     let mut multi_len = 0u64;
+    // 27.4: the claim-arm write leg stores through `blk` into the
+    // designated writable entry — capture its LBA from the same scan.
+    let mut scratch_lba = 0u64;
     for index in 0..entry_count {
         let base = 16 + index * 80;
         let name = &superblock[base..base + 64];
@@ -610,6 +613,9 @@ fn run(mut driver: VirtioBlkDriver) -> ! {
         if &name[..name_len] == b"multisector.bin" {
             multi_lba = u64::from_le_bytes(superblock[base + 64..base + 72].try_into().unwrap());
             multi_len = u64::from_le_bytes(superblock[base + 72..base + 80].try_into().unwrap());
+        }
+        if &name[..name_len] == b"scratch.bin" {
+            scratch_lba = u64::from_le_bytes(superblock[base + 64..base + 72].try_into().unwrap());
         }
     }
     if multi_lba == 0 || multi_len != 768 {
@@ -787,7 +793,7 @@ fn run(mut driver: VirtioBlkDriver) -> ! {
         let truth = &mut *(&raw mut d3b::CLIENT_TRUTH);
         truth.copy_from_slice(&streamed);
     }
-    d3b::start_provider_and_client(driver)
+    d3b::start_provider_and_client(driver, domain_arm, scratch_lba)
 }
 
 // ── Phase 26.3 — driver-domain DDENV consumption ─────────────────────
@@ -915,11 +921,11 @@ extern "C" fn rust_entry() -> ! {
     print_hex(entry_rdi);
     print("\n");
 
-    let cap_cptr = if entry_rdi == 0 {
+    let (cap_cptr, domain_arm) = if entry_rdi == 0 {
         // Every non-domain spawn keeps R9 = 0 (24.8c) — the legacy
         // broker path provisioned this ELF.
         print("[VBLK] VBLK_LEGACY_MODE reason=no-rdi\n");
-        CHILD_CSPACE_VIRTIO_DEVICE_SLOT
+        (CHILD_CSPACE_VIRTIO_DEVICE_SLOT, false)
     } else if entry_rdi != DDENV_MAP_VADDR || arg0 != DDENV_MAP_VADDR {
         // Both delivery doors must agree on the contract address
         // exactly; divergence is a spawn-contract breach, not a
@@ -948,7 +954,7 @@ extern "C" fn rust_entry() -> ! {
                 print_u64(dev.dma_authority_slot);
                 print("\n");
                 dma_evidence_leg(&dev);
-                dev.handle_slot
+                (dev.handle_slot, true)
             }
             None => {
                 // Doors agreed but the block did not resolve our entry —
@@ -995,7 +1001,7 @@ extern "C" fn rust_entry() -> ! {
     };
     #[cfg(feature = "storage-d1")]
     print("[D1] queue ready\n");
-    run(driver)
+    run(driver, domain_arm)
 }
 
 /// ADR-0009 §4 + the 10.6 addendum (PLAN-PHASE10 10.6): the D3b server
@@ -1017,6 +1023,10 @@ mod d3b {
         MessageRegisters, RecvOutput,
     };
     use veridian_shared::d3_contract as d3;
+    use veridian_shared::slot_layout::{
+        DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
+        DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
+    };
 
     /// The D3a streamed bytes — the D3b client verifies its server-read
     /// against this device-level truth.
@@ -1030,17 +1040,63 @@ mod d3b {
     /// The requester's receive endpoint (deposited by the HELLO cap
     /// transfer) — the provider SENDs chunks/DONE/ERR here.
     static mut REQUESTER_EP: u64 = 0;
+    /// 27.4 (P27-R4): a request that arrives before any HELLO has no
+    /// requester to answer — the provider names it on serial and owes
+    /// the wire `D3_OP_ERR` to the first deposited requester.
+    static mut PENDING_ERR: bool = false;
+
+    /// 27.4 (P27-R5 consumer): the four-cap service set the spawn door
+    /// minted. The legacy `spawn_virtio_driver` injection lands on the
+    /// agent `CHILD_CSPACE_*` slots; a claim-spawned domain's Minimal
+    /// root occupies slots 0/1 (self CNode + bootstrap Untyped), so the
+    /// 27.3 loader mints the same set onto the `DOMAIN_SERVICE_*` band.
+    /// The claim arm is the only arm where the domain slots exist.
+    #[derive(Clone, Copy)]
+    struct ServiceSlots {
+        registry: u64,
+        service_ep: u64,
+        provider_tcb: u64,
+        client_ep: u64,
+    }
+
+    const SLOTS_LEGACY: ServiceSlots = ServiceSlots {
+        registry: CHILD_CSPACE_REGISTRY_SLOT,
+        service_ep: CHILD_CSPACE_SELF_ENDPOINT_SLOT,
+        provider_tcb: CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT,
+        client_ep: CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT,
+    };
+    const SLOTS_DOMAIN: ServiceSlots = ServiceSlots {
+        registry: DOMAIN_SERVICE_REGISTRY_SLOT,
+        service_ep: DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
+        provider_tcb: DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
+        client_ep: DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT,
+    };
+
+    /// Written before the provider TCB starts (the provider thread has
+    /// no argument channel — same handoff pattern as PROVIDER_DRIVER).
+    static mut SLOTS: ServiceSlots = SLOTS_LEGACY;
 
     const OP_TIMEOUT_US: u64 = 5_000_000;
     const VFS_LOOKUP_RETRIES: u32 = 512;
 
-    pub fn start_provider_and_client(driver: core::cell::RefCell<VirtioBlkDriver>) -> ! {
-        unsafe {
-            PROVIDER_DRIVER = Some(driver.into_inner());
-        }
+    fn slots() -> ServiceSlots {
+        unsafe { SLOTS }
+    }
 
-        // Register `blk` — a copy of the self endpoint travels with the
-        // message; the registry hands copies to lookers-up.
+    /// 27.4 ERR taxonomy (P27-R4 / DQ-27-3): the wire keeps the
+    /// single-word `D3_OP_ERR`; the provider names every rejection on
+    /// serial so the evidence chain can tell the causes apart.
+    fn err_marker(op: u64, reason: &str) {
+        print("[D3] ERR op=");
+        print_hex(op);
+        print(" reason=");
+        print(reason);
+        print("\n");
+    }
+
+    /// Register `blk` — a copy of the service door endpoint travels
+    /// with the message; the registry hands copies to lookers-up.
+    fn register_blk(s: ServiceSlots) {
         let mut reg_msg = MessageRegisters::new();
         reg_msg.words[0] = OP_REGISTER;
         let req = RegisterRequest {
@@ -1054,37 +1110,200 @@ mod d3b {
         reg_msg.info.length = 5;
         reg_msg.cap_transfer[0] = Some(Capability {
             cap_type: CapType::Endpoint,
-            object_ref: CHILD_CSPACE_SELF_ENDPOINT_SLOT,
+            object_ref: s.service_ep,
             rights: CapRights::ALL,
             badge: 0,
         });
         reg_msg.info.extra_caps = 1;
         let mut out = RecvOutput::new();
-        ipc_call(CHILD_CSPACE_REGISTRY_SLOT, &reg_msg, &mut out, 0);
+        ipc_call(s.registry, &reg_msg, &mut out, 0);
         if out.words[0] != 0 {
             print("[D3] FAIL reason=blk-register\n");
             park();
         }
         print("[D3] blk provider registered\n");
+    }
 
-        // Spawn the provider server thread (the loader pre-provisioned
-        // its TCB; it inherits the driver's VSpace and CSpace, and its
-        // stack is auto-provisioned).
-        if tcb_create(CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT, 0) == u64::MAX
-            || tcb_configure(
-                CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT,
-                provider_server as *const () as u64,
-                0,
-                0,
-                0,
-            ) == u64::MAX
-            || tcb_start(CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT) != 0
+    /// Spawn the provider server thread (the spawn door pre-provisioned
+    /// its TCB; it inherits the driver's VSpace and CSpace, and its
+    /// stack is auto-provisioned).
+    fn spawn_provider(s: ServiceSlots) {
+        if tcb_create(s.provider_tcb, 0) == u64::MAX
+            || tcb_configure(s.provider_tcb, provider_server as *const () as u64, 0, 0, 0)
+                == u64::MAX
+            || tcb_start(s.provider_tcb) != 0
         {
             print("[D3] FAIL reason=provider-thread\n");
             park();
         }
         print("[D3] provider thread started\n");
+    }
 
+    /// Hand a server a copy of our client receive endpoint — the same
+    /// cap deposit backs the provider `D3_OP_HELLO` and the vfs
+    /// `D3_VFS_HELLO`.
+    fn hello_deposit(server_ep: u64, op: u64, client_ep: u64) {
+        let mut hello = MessageRegisters::new();
+        hello.words[0] = op;
+        hello.info.length = 1;
+        hello.cap_transfer[0] = Some(Capability {
+            cap_type: CapType::Endpoint,
+            object_ref: client_ep,
+            rights: CapRights::ALL,
+            badge: 0,
+        });
+        hello.info.extra_caps = 1;
+        ipc_send(server_ep, &hello);
+    }
+
+    /// RECV one word on `client_ep`; `expect == D3_OP_ERR` asserts an
+    /// ERR reply, anything else asserts the wire terminator arrived.
+    fn expect_reply(client_ep: u64, expect_err: bool, rx: &mut [u64; 16]) -> u64 {
+        let w = recv_words(client_ep, rx, OP_TIMEOUT_US);
+        if expect_err {
+            if w != d3::D3_OP_ERR {
+                print("[D3] FAIL reason=svc-expected-err\n");
+                park();
+            }
+        } else if w == u64::MAX {
+            print("[D3] FAIL reason=svc-timeout\n");
+            park();
+        }
+        w
+    }
+
+    /// 27.4 claim-arm session on the domain's own `blk` door — runs
+    /// BEFORE registration publishes the name, so this session is the
+    /// only requester (the single-requester discipline makes any
+    /// registered-path traffic race it):
+    ///
+    /// * ERR legs (typed provider marker + wire `D3_OP_ERR`):
+    ///   request-before-HELLO (its ERR is owed to the HELLO deposit),
+    ///   unknown op, oversized range;
+    /// * write leg (the storage-d1 profile never exercised it):
+    ///   STORE_CHUNK stream + STORE_RANGE program a REAL
+    ///   `VIRTIO_BLK_T_OUT` on the claim handle, then LOAD_RANGE reads
+    ///   the sector back and byte-verifies — a device write through the
+    ///   service boundary.
+    fn direct_service_session(s: ServiceSlots, scratch_lba: u64) {
+        let door = s.service_ep;
+        let client = s.client_ep;
+        let mut rx = [0u64; 16];
+
+        // ERR leg 1 — request-before-HELLO: no requester EP exists yet,
+        // so the provider names the cause and owes the ERR to HELLO.
+        let pre_hello = [d3::D3_OP_LOAD_RANGE, 0, 1, 0, 0, 0, 0, 0];
+        if send_words(door, &pre_hello) != 0 {
+            print("[D3] FAIL reason=svc-send\n");
+            park();
+        }
+        hello_deposit(door, d3::D3_OP_HELLO, client);
+        expect_reply(client, true, &mut rx);
+        print("[D3] ERR leg no-hello: PASS\n");
+
+        // ERR leg 2 — unknown op.
+        let bogus = [0x7fu64, 0, 0, 0, 0, 0, 0, 0];
+        if send_words(door, &bogus) != 0 {
+            print("[D3] FAIL reason=svc-send\n");
+            park();
+        }
+        expect_reply(client, true, &mut rx);
+        print("[D3] ERR leg unknown-op: PASS\n");
+
+        // ERR leg 3 — oversized range (count past D3_MAX_SECTORS).
+        let oversized = [d3::D3_OP_LOAD_RANGE, 0, g3::D3_MAX_SECTORS + 1, 0, 0, 0, 0, 0];
+        if send_words(door, &oversized) != 0 {
+            print("[D3] FAIL reason=svc-send\n");
+            park();
+        }
+        expect_reply(client, true, &mut rx);
+        print("[D3] ERR leg oversized-range: PASS\n");
+
+        // Write leg — one sector through the service boundary into the
+        // designated writable entry's first LBA (scratch.bin). The D2
+        // leg already overwrote this sector in-proc and nothing reads
+        // it afterward, so the image stays consistent for the vfs leg.
+        if scratch_lba == 0 {
+            print("[D3] FAIL reason=scratch-entry-missing\n");
+            park();
+        }
+        let mut pattern = [0u8; 512];
+        pattern[..22].copy_from_slice(b"VERIDIAN-P27-SVC-WRITE");
+        for (i, byte) in pattern.iter_mut().enumerate().skip(22) {
+            *byte = (i & 0xff) as u8;
+        }
+        let mut off = 0usize;
+        while off < pattern.len() {
+            let mut msg = [0u64; 8];
+            msg[0] = d3::D3_OP_STORE_CHUNK;
+            msg[1] = off as u64;
+            for i in 0..d3::D3_CHUNK_DATA_WORDS {
+                let base = off + i * 8;
+                if base + 8 <= pattern.len() {
+                    let mut wb = [0u8; 8];
+                    wb.copy_from_slice(&pattern[base..base + 8]);
+                    msg[2 + i] = u64::from_le_bytes(wb);
+                }
+            }
+            if send_words(door, &msg) != 0 {
+                print("[D3] FAIL reason=svc-store-chunk\n");
+                park();
+            }
+            off += d3::D3_CHUNK_BYTES;
+        }
+        let store = [d3::D3_OP_STORE_RANGE, scratch_lba, 1, 0, 0, 0, 0, 0];
+        if send_words(door, &store) != 0 {
+            print("[D3] FAIL reason=svc-store-range\n");
+            park();
+        }
+        if expect_reply(client, false, &mut rx) != d3::D3_OP_DONE {
+            print("[D3] FAIL reason=svc-store-not-done\n");
+            park();
+        }
+
+        // Read-back: LOAD_RANGE the sector and byte-verify — the write
+        // is real only if the device hands the same bytes back. Chunk
+        // payloads land 48-aligned, so the last message can overshoot
+        // the 512-byte stream tail; the buffer covers it.
+        let load = [d3::D3_OP_LOAD_RANGE, scratch_lba, 1, 0, 0, 0, 0, 0];
+        if send_words(door, &load) != 0 {
+            print("[D3] FAIL reason=svc-load-range\n");
+            park();
+        }
+        let mut echo = [0u8; 2048];
+        let mut received = 0usize;
+        loop {
+            let w0 = recv_words(client, &mut rx, OP_TIMEOUT_US);
+            if w0 == d3::D3_OP_DONE {
+                break;
+            }
+            if w0 != d3::D3_OP_CHUNK || w0 == u64::MAX {
+                print("[D3] FAIL reason=svc-readback-chunk\n");
+                park();
+            }
+            let off = rx[5] as usize;
+            if off + d3::D3_CHUNK_BYTES > echo.len() {
+                print("[D3] FAIL reason=svc-readback-range\n");
+                park();
+            }
+            for i in 0..d3::D3_CHUNK_DATA_WORDS {
+                let word = rx[6 + i];
+                echo[off + i * 8..off + i * 8 + 8].copy_from_slice(&word.to_le_bytes());
+            }
+            received += d3::D3_CHUNK_BYTES;
+        }
+        if received >= 512 && echo[..512] == pattern[..512] {
+            print("[D3] write leg via blk: PASS bytes=512\n");
+        } else {
+            print("[D3] write leg via blk: FAIL bytes-or-mismatch\n");
+            park();
+        }
+    }
+
+    /// The vfs evidence client: look `vfs` up, HELLO it with the client
+    /// endpoint, then OPEN/READ/CLOSE `multisector.bin` and byte-verify
+    /// the chunk stream against the D3a device-level truth.
+    fn vfs_client_leg(s: ServiceSlots) {
         // Look `vfs` up (bounded retry — the vfs_server must mount first).
         let mut vfs_ep = u64::MAX;
         for _ in 0..VFS_LOOKUP_RETRIES {
@@ -1097,7 +1316,7 @@ mod d3b {
             msg.words[4] = name_words[3];
             msg.info.length = 5;
             let mut out = RecvOutput::new();
-            ipc_call(CHILD_CSPACE_REGISTRY_SLOT, &msg, &mut out, 0);
+            ipc_call(s.registry, &msg, &mut out, 0);
             if out.words[0] == 0 && out.extra_caps_count > 0 {
                 vfs_ep = out.cap_slots[0];
                 break;
@@ -1110,18 +1329,8 @@ mod d3b {
         }
 
         // HELLO: hand the vfs server the client receive endpoint (a copy
-        // of the loader-provisioned client endpoint travels with the SEND).
-        let mut hello = MessageRegisters::new();
-        hello.words[0] = d3::D3_VFS_HELLO;
-        hello.info.length = 1;
-        hello.cap_transfer[0] = Some(Capability {
-            cap_type: CapType::Endpoint,
-            object_ref: CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT,
-            rights: CapRights::ALL,
-            badge: 0,
-        });
-        hello.info.extra_caps = 1;
-        ipc_send(vfs_ep, &hello);
+        // of the client endpoint travels with the SEND).
+        hello_deposit(vfs_ep, d3::D3_VFS_HELLO, s.client_ep);
 
         // OPEN multisector.bin through the server.
         let mut open_msg = MessageRegisters::new();
@@ -1134,7 +1343,7 @@ mod d3b {
         open_msg.info.length = 5;
         ipc_send(vfs_ep, &open_msg);
         let mut rx = [0u64; 16];
-        let handle = recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, &mut rx, OP_TIMEOUT_US);
+        let handle = recv_words(s.client_ep, &mut rx, OP_TIMEOUT_US);
         if handle == d3::D3_OP_ERR || handle == u64::MAX {
             print("[D3] FAIL reason=vfs-open\n");
             park();
@@ -1150,7 +1359,7 @@ mod d3b {
         let mut client_read = [0u8; 768];
         let mut received = 0usize;
         loop {
-            let w0 = recv_words(CHILD_CSPACE_VIRTIO_CLIENT_ENDPOINT_SLOT, &mut rx, OP_TIMEOUT_US);
+            let w0 = recv_words(s.client_ep, &mut rx, OP_TIMEOUT_US);
             if w0 == d3::D3_OP_DONE {
                 break;
             }
@@ -1184,84 +1393,149 @@ mod d3b {
         } else {
             print("[D3] client read via server: FAIL bytes-or-mismatch\n");
         }
+    }
+
+    pub fn start_provider_and_client(
+        driver: core::cell::RefCell<VirtioBlkDriver>,
+        domain_arm: bool,
+        scratch_lba: u64,
+    ) -> ! {
+        unsafe {
+            PROVIDER_DRIVER = Some(driver.into_inner());
+            SLOTS = if domain_arm {
+                SLOTS_DOMAIN
+            } else {
+                SLOTS_LEGACY
+            };
+        }
+        let s = slots();
+        if domain_arm {
+            print("[D3] domain service role on claim handle\n");
+            // Provider first: the claim-arm session on the domain's own
+            // door must complete before `blk` is published — once the
+            // registry hands the door out, a requester (vfs_server's
+            // mount) could claim the single REQUESTER_EP mid-leg.
+            spawn_provider(s);
+            direct_service_session(s, scratch_lba);
+            register_blk(s);
+        } else {
+            register_blk(s);
+            spawn_provider(s);
+        }
+        vfs_client_leg(s);
         park();
     }
 
     /// The `blk` provider server thread: a pure RECV+SEND loop (no
     /// reply-chain machinery — a gone or mid-send requester can never
     /// wedge it). One device request per range (the D3a streaming), the
-    /// IPC carries the range in 8-word chunks.
+    /// IPC carries the range in 8-word chunks. 27.4: every rejection
+    /// carries a typed serial marker and the wire `D3_OP_ERR`; a request
+    /// that precedes the HELLO deposit is named `no-hello` and its ERR
+    /// is owed to the first requester the deposit installs.
     #[unsafe(no_mangle)]
     pub extern "C" fn provider_server() -> ! {
+        let door = slots().service_ep;
         let mut out = [0u64; 16];
         loop {
-            let w0 = recv_words(CHILD_CSPACE_SELF_ENDPOINT_SLOT, &mut out, 0);
+            let w0 = recv_words(door, &mut out, 0);
             let target = unsafe { REQUESTER_EP };
-            match w0 {
-                d3::D3_OP_HELLO => {
-                    // cap_slots[0] lands at out[13].
-                    unsafe {
-                        REQUESTER_EP = out[13];
+            if w0 == d3::D3_OP_HELLO {
+                // cap_slots[0] lands at out[13].
+                let ep = out[13];
+                unsafe {
+                    REQUESTER_EP = ep;
+                    if PENDING_ERR {
+                        PENDING_ERR = false;
+                        send_one(ep, d3::D3_OP_ERR);
                     }
                 }
+                continue;
+            }
+            if target == 0 {
+                err_marker(w0, "no-hello");
+                unsafe {
+                    PENDING_ERR = true;
+                }
+                continue;
+            }
+            match w0 {
                 d3::D3_OP_LOAD_RANGE => {
                     let lba = out[5];
                     let count = out[6];
                     let byte_len = count as usize * 512;
-                    let ok = byte_len <= 2048
-                        && unsafe {
-                            let driver = &mut *(&raw mut PROVIDER_DRIVER);
-                            driver
-                                .as_mut()
-                                .map(|driver| {
-                                    driver
-                                        .read_sectors(
-                                            lba,
-                                            count,
-                                            &mut PROVIDER_STAGE[..byte_len],
-                                        )
-                                        .is_ok()
-                                })
-                                .unwrap_or(false)
-                        };
+                    if count == 0 || count > g3::D3_MAX_SECTORS || byte_len > 2048 {
+                        err_marker(w0, "oversized-range");
+                        send_one(target, d3::D3_OP_ERR);
+                        continue;
+                    }
+                    let ok = unsafe {
+                        let driver = &mut *(&raw mut PROVIDER_DRIVER);
+                        driver
+                            .as_mut()
+                            .map(|driver| {
+                                driver
+                                    .read_sectors(
+                                        lba,
+                                        count,
+                                        &mut PROVIDER_STAGE[..byte_len],
+                                    )
+                                    .is_ok()
+                            })
+                            .unwrap_or(false)
+                    };
                     if ok {
                         let stage = unsafe { &*(&raw const PROVIDER_STAGE) };
                         send_chunked(target, &stage[..byte_len]);
                         send_one(target, d3::D3_OP_DONE);
                     } else {
+                        err_marker(w0, "device-io");
                         send_one(target, d3::D3_OP_ERR);
                     }
                 }
                 d3::D3_OP_STORE_CHUNK => {
                     let off = out[5] as usize;
-                    if off + d3::D3_CHUNK_BYTES <= 2048 {
-                        let stage = unsafe { &mut *(&raw mut PROVIDER_STAGE) };
-                        for i in 0..d3::D3_CHUNK_DATA_WORDS {
-                            let word = out[6 + i];
-                            stage[off + i * 8..off + i * 8 + 8]
-                                .copy_from_slice(&word.to_le_bytes());
-                        }
+                    if off + d3::D3_CHUNK_BYTES > 2048 {
+                        err_marker(w0, "oversized-range");
+                        send_one(target, d3::D3_OP_ERR);
+                        continue;
+                    }
+                    let stage = unsafe { &mut *(&raw mut PROVIDER_STAGE) };
+                    for i in 0..d3::D3_CHUNK_DATA_WORDS {
+                        let word = out[6 + i];
+                        stage[off + i * 8..off + i * 8 + 8]
+                            .copy_from_slice(&word.to_le_bytes());
                     }
                 }
                 d3::D3_OP_STORE_RANGE => {
                     let lba = out[5];
                     let count = out[6];
                     let byte_len = count as usize * 512;
-                    let ok = byte_len <= 2048
-                        && unsafe {
-                            let driver = &mut *(&raw mut PROVIDER_DRIVER);
-                            driver
-                                .as_mut()
-                                .map(|driver| {
-                                    driver
-                                        .write_sectors(lba, &PROVIDER_STAGE[..byte_len])
-                                        .is_ok()
-                                })
-                                .unwrap_or(false)
-                        };
-                    send_one(target, if ok { d3::D3_OP_DONE } else { d3::D3_OP_ERR });
+                    if count == 0 || count > g3::D3_MAX_SECTORS || byte_len > 2048 {
+                        err_marker(w0, "oversized-range");
+                        send_one(target, d3::D3_OP_ERR);
+                        continue;
+                    }
+                    let ok = unsafe {
+                        let driver = &mut *(&raw mut PROVIDER_DRIVER);
+                        driver
+                            .as_mut()
+                            .map(|driver| {
+                                driver
+                                    .write_sectors(lba, &PROVIDER_STAGE[..byte_len])
+                                    .is_ok()
+                            })
+                            .unwrap_or(false)
+                    };
+                    if ok {
+                        send_one(target, d3::D3_OP_DONE);
+                    } else {
+                        err_marker(w0, "device-io");
+                        send_one(target, d3::D3_OP_ERR);
+                    }
                 }
                 _ => {
+                    err_marker(w0, "unknown-op");
                     send_one(target, d3::D3_OP_ERR);
                 }
             }

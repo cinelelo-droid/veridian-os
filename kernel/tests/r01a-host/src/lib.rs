@@ -6797,6 +6797,15 @@ pub mod r26_m;
 // range, the spec block, and the exact minted four-cap set.
 pub mod r27_3;
 
+// ─── Phase 27.4 (P27-R4 consumer): the virtio-blk `blk` service on
+// the claim-minted handle — the domain arm's provider thread, door,
+// and client endpoints consume the DOMAIN_SERVICE_* band (96..99);
+// ERR legs carry typed serial markers + the wire D3_OP_ERR; STORE_*
+// programs the real VIRTIO_BLK_T_OUT write verb. Pins: slot-set
+// selection, claim-arm ordering, the ERR taxonomy, write-leg wiring,
+// and the read-only vfs surface (DQ-27-7).
+pub mod r27_4;
+
 // ─── Phase 26.8 (stretch): second PCI device claim domain — the
 // e1000 claim-only stub on the QEMU default NIC at 00:02.0. The DMAR
 // join authors its endpoint record (GENERIC/0x30, dma_scope declared)

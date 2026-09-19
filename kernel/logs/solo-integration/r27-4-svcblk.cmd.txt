@@ -1,0 +1,129 @@
+# r27-4-svcblk — Phase 27.4: vblk `blk` service on the claim'd handle
+# Base: origin/hoplite/parion-f1e092d0 (head 461610b = 27.3 merge —
+#   domain service plumbing + DOMAIN_SERVICE_* band 96..99 in place).
+# Branch: p27/d-blk.
+# Inputs: PLAN-PHASE27.md 27.4 row; rulings P27-R4 (ERR taxonomy),
+#   P27-R5 consumer (DOMAIN_SERVICE_* band), P27-R6 (frozen wire),
+#   DQ-27-3 (typed markers on serial, wire keeps D3_OP_ERR),
+#   DQ-27-7 (D3_VFS_* stays OPEN/READ/CLOSE — no write op added).
+# Owned files: crates/virtio-blk-driver/src/main.rs (claim-arm
+#   service role), kernel/tests/r01a-host/src/r27_4.rs + lib.rs
+#   registration, PLAN-PHASE27.md ledger, this sidecar.
+# Not touched: docs/ring0/, shared/src/d3_contract.rs +
+#   shared/src/slot_layout.rs (additive-only rule honored — ZERO
+#   lines changed), init/, kernel/src/, tools/ + service profile
+#   (27.5), vfs_server/, tcg_driver/, vmm_smoke/.
+
+## What 27.4 wires (claim arm only)
+
+# rust_entry now returns (cap_cptr, domain_arm):
+#   entry_rdi == 0              → (CHILD_CSPACE_VIRTIO_DEVICE_SLOT,
+#                                 false) + VBLK_LEGACY_MODE no-rdi —
+#                                 byte-identical legacy behavior;
+#   rdi/arg0 divergence         → VBLK_RDI_MISMATCH + fail (unchanged);
+#   corroborate_ddenv resolved  → (dev.handle_slot, true) — the
+#                                 claim-minted handle, never slot 320.
+#
+# storage-d1 run() gains `domain_arm` + `scratch_lba` (the designated
+# writable entry's first LBA, found in the existing dir scan) and
+# tails into d3b::start_provider_and_client(driver, domain_arm,
+# scratch_lba). The non-d1 run() ignores the flag — legacy shape.
+#
+# d3b module is EXTENDED, not forked: a `ServiceSlots { registry,
+# service_ep, provider_tcb, client_ep }` value selected once —
+# SLOTS_LEGACY (CHILD_CSPACE_* 1/3/4/5) or SLOTS_DOMAIN
+# (DOMAIN_SERVICE_* 96/97/98/99) — and every door/TCB/EP reference in
+# the provider + client code goes through it. provider_server()
+# hardcodes no slot family (pin-enforced).
+
+## Ordering (single-requester discipline)
+
+# Domain arm: spawn_provider → direct_service_session → register_blk
+# → vfs_client_leg.
+#
+# The own-door session MUST run before OP_REGISTER publishes `blk`:
+# REQUESTER_EP is a single slot — once vfs_server's mount can HELLO
+# the door, its deposit would steal the requester mid-leg. Registering
+# only after the domain's own ERR/write legs complete makes the
+# evidence chain race-free. Legacy arm order (register → spawn) is
+# unchanged; the plan's 27.5 chain order is aspirational — the runner
+# composes whichever order lands.
+
+## ERR taxonomy (P27-R4 / DQ-27-3)
+
+# Wire keeps single-word D3_OP_ERR (frozen contract — untouched).
+# Provider-side typed marker names each cause:
+#   [D3] ERR op=<hex> reason=no-hello         — request before any
+#     HELLO deposit (no requester exists → PENDING_ERR latched; the
+#     first HELLO flushes the owed ERR to the deposited EP);
+#   [D3] ERR op=<hex> reason=unknown-op       — catch-all arm → ERR;
+#   [D3] ERR op=<hex> reason=oversized-range  — count==0 || count >
+#     D3_MAX_SECTORS || byte_len > 2048 on LOAD_RANGE / STORE_RANGE,
+#     or a STORE_CHUNK off past the 2048 stage;
+#   [D3] ERR op=<hex> reason=device-io        — driver read/write
+#     failure (the pre-existing failure reply, now typed).
+# Client asserts each wire ERR (expect_reply) and prints a named leg
+# PASS: `ERR leg no-hello|unknown-op|oversized-range: PASS`.
+
+## Write leg — real-wired (was: never exercised)
+
+# STORE_CHUNK stages into PROVIDER_STAGE[2048] (bounds-checked);
+# STORE_RANGE calls driver.write_sectors(lba, &stage[..byte_len]) —
+# the SAME VirtioBlkDriver instance the claim handle built — which
+# programs VIRTIO_BLK_T_OUT (the real device write verb). No stub.
+# Client leg: 512-byte pattern ("VERIDIAN-P27-SVC-WRITE" + fill) →
+# 11 STORE_CHUNKs (48B stride) → STORE_RANGE(scratch_lba, 1) → DONE →
+# LOAD_RANGE read-back → byte-verify → `[D3] write leg via blk: PASS
+# bytes=512`. A device write through the service boundary.
+# scratch.bin is the designated writable entry (WRITABLE_MASK bit 3);
+# the D2 leg already overwrote that sector in-proc, so the image stays
+# consistent for the vfs leg.
+
+## Client leg (vfs) — unchanged surface
+
+# vfs HELLO (cap deposit) → OPEN multisector.bin → READ 768 →
+# byte-verify vs CLIENT_TRUTH → CLOSE → `client read via server: PASS
+# bytes=768`. No D3_VFS_* write op exists or was added (DQ-27-7;
+# pin-enforced against d3_contract.rs).
+
+## Pins (r27_4 — 11 pins, all green)
+
+#   service_slot_sets_source_pin      SLOTS_DOMAIN/Legacy bind the
+#     exact constant families; domain_arm selects once.
+#   claim_arm_selection_source_pin    dev.handle_slot ↔ true arm;
+#     slot 320 ↔ false arm; flag reaches run().
+#   provider_door_sourcing_pin        provider RECVs slots().service_ep;
+#     no hardcoded family; spawn via s.provider_tcb.
+#   registration_slot_sourcing_pin    OP_REGISTER transfers the
+#     selected door on the selected registry EP.
+#   claim_arm_ordering_pin            domain: spawn → session →
+#     register; legacy keeps register → spawn.
+#   err_taxonomy_source_pin           four typed markers; PENDING_ERR
+#     latch + HELLO flush; each reject ends in wire ERR.
+#   err_legs_client_pin               client exercises all three legs.
+#   store_range_real_wired_pin        STORE_RANGE → write_sectors →
+#     VIRTIO_BLK_T_OUT; PROVIDER_DRIVER is the claim-handle driver.
+#   write_leg_client_pin              chunks → STORE_RANGE → read-back
+#     verify ordering + the PASS marker.
+#   vfs_surface_read_only_pin         no D3_VFS_WRITE anywhere;
+#     vfs leg never issues a write-class op.
+#   domain_service_constants_pin      96/97/98/99 frozen values.
+
+## Suite
+
+# cargo check kernel default + milestone triple
+#   (r02b-i1-logical-topology,pci-program,iommu-program-confirm): clean
+# cargo check shared/init/libveridian/vmm_smoke: clean
+# virtio-blk-driver plain + --features storage-d1: clean (dead-code
+#   warnings only — write_sectors is d1-gated; pre-existing)
+# host: 1604 passed / 0 failed / 19 ignored + 19 doctests
+#   (baseline 1593 + 11 new r27_4 pins)
+# TCG sanity — tools/run-r26-milestone-tcg.sh --run-root
+#   ~/runs/r27-4-sanity (intremap=on, QEMU 6.2 TCG, non-d1 domain
+#   spawn): `[loader] domain service 'blk' plumbed` → VBLK_RDI_MATCH
+#   → VBLK_DDENV_CORROBORATED gen=2 handle=65 → VBLK_DMA_DOMAIN_CREATED
+#   → VBLK_ATTACH_GATED → ring-3 driver active → dma translation
+#   verified → single round-trip PASS → revoke + iommu fault probe →
+#   clean shutdown / revocation PASS; tcg_driver gen2 chain retained.
+#   chains=ARBC all present_in_order; no FAIL/VBLK_LEGACY_MODE/
+#   MISMATCH markers. (The d1 service-profile run is 27.5's runner.)
