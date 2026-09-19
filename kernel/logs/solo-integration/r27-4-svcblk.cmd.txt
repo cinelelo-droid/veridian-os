@@ -116,10 +116,10 @@
 # cargo check shared/init/libveridian/vmm_smoke: clean
 # virtio-blk-driver plain + --features storage-d1: clean (dead-code
 #   warnings only — write_sectors is d1-gated; pre-existing)
-# host: 1604 passed / 0 failed / 19 ignored + 19 doctests
-#   (baseline 1593 + 11 new r27_4 pins)
+# host: 1612 passed / 0 failed / 19 ignored + 19 doctests
+#   (post-rebase baseline 1601 + 11 new r27_4 pins)
 # TCG sanity — tools/run-r26-milestone-tcg.sh --run-root
-#   ~/runs/r27-4-sanity (intremap=on, QEMU 6.2 TCG, non-d1 domain
+#   ~/runs/r27-4-sanity-v2 (intremap=on, QEMU 6.2 TCG, non-d1 domain
 #   spawn): `[loader] domain service 'blk' plumbed` → VBLK_RDI_MATCH
 #   → VBLK_DDENV_CORROBORATED gen=2 handle=65 → VBLK_DMA_DOMAIN_CREATED
 #   → VBLK_ATTACH_GATED → ring-3 driver active → dma translation
