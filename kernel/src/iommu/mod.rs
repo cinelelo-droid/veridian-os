@@ -1063,6 +1063,44 @@ pub fn attach_and_program_device(
     }
 }
 
+/// §6.6 / §3.2 detach (R0.7 25.10): the inverse of
+/// `attach_and_program_device`. Order matters — hardware de-program runs
+/// strictly before the assignment bookkeeping moves so a mid-detach
+/// fault still resolves a live DID→domain binding:
+///
+/// 1. `device_backend` resolves the scope-exact covering unit (uncovered
+///    or conflicting coverage refuses — nothing is de-programmed).
+/// 2. The assignment record must name `domain` — de-programming a
+///    context bound to a different domain would sever its live binding.
+/// 3. `unprogram_device_context` quiesces the device's DMA (re-points the
+///    context entry to the blocked posture), drops its IRTE, and runs
+///    the 25.5 domain-scoped invalidation on the covering unit.
+/// 4. `set_blocked_domain` re-points the assignment record to the blocked
+///    domain LAST — the device stays tracked, now denied, matching the
+///    boot posture `program_blocked_unit` established.
+///
+/// AMD-Vi refuses outright — no context-clear writer exists yet
+/// (fail closed, mirroring the attach arm).
+#[cfg(feature = "iommu-program")]
+pub fn detach_and_deprogram_device(
+    domain: DmaDomainId,
+    bdf: crate::pci::device::Bdf,
+) -> Result<(), IommuError> {
+    let mut manager = SMOKE_MANAGER.lock();
+    let (_unit_index, backend) = manager.device_backend(bdf)?;
+    match manager.assignments.iter().find(|a| a.bdf == bdf) {
+        Some(assignment) if assignment.domain == domain => {}
+        _ => return Err(IommuError::DomainNotFound),
+    }
+    match backend {
+        IommuBackendKind::IntelVtd => {
+            intel_vtd::unprogram_device_context(&mut manager, domain, bdf)?;
+        }
+        IommuBackendKind::AmdVi => return Err(IommuError::UnsupportedIommu),
+    }
+    manager.set_blocked_domain(bdf)
+}
+
 /// Phase-3-style readback over every mapped page of `domain`: leaf PTE must be
 /// present, address-match the recorded HPA, and differ from the IOVA
 /// (IOVA != HPA is itself an enforced property of this contract).
