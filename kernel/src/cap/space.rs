@@ -5080,6 +5080,12 @@ impl CapabilitySpace {
             drop(cdt);
             let _ = ownership::unbind_cap(node, edge_gen);
         }
+        // 24.8b/F-2 (lane J seam): the dying claim's bound IRQ lines die
+        // with it — evict every BOUND_INTERRUPTS entry recorded under
+        // this claim key so the lines return to circulation. Leaf call:
+        // the registry never takes CAP_SPACE, and `unbind_irq_lines_for_claim`
+        // takes only the registry lock.
+        crate::syscall::unbind_irq_lines_for_claim(*device, claim_gen);
     }
 
     /// §4.2 containment evidence for a dying claim generation

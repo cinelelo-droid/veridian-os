@@ -2674,6 +2674,35 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
             let badge = frame.rdx;
 
+            // 24.8b/F-2: a binding Interrupt cap must carry a live CDT
+            // edge — an edgeless cap is un-revokable, so binding it
+            // would create an entry only notification-death could free
+            // (and claim death could never reach). Fail closed instead.
+            if interrupt_cap.cdt_node == crate::cap::capability::CDT_NODE_NONE {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_INTERRUPT_BIND: Interrupt cap carries no CDT edge"
+                );
+                return u64::MAX;
+            }
+            // The claim this binding is owned by (None = bound outside a
+            // claim — lifecycle is then governed by edge/cap death).
+            let claim = crate::platform::ownership::binding_of(
+                interrupt_cap.cdt_node,
+                interrupt_cap.cdt_gen,
+            );
+
+            // 24.8b/F-2: reclaim zombie slots before testing
+            // "already bound" or exhaustion — a binding whose retained
+            // Notification cap is dead can never deliver again and must
+            // not wedge its line or slot.
+            for dead_irq in abi::reap_dead_bound_interrupts() {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_INTERRUPT_BIND: reaping dead binding on IRQ {}",
+                    dead_irq
+                );
+                let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
+            }
+
             let mut registry = BOUND_INTERRUPTS.lock();
             for slot in registry.iter() {
                 if let Some(bound) = slot {
@@ -2694,6 +2723,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         irq,
                         notification: notification_cap.clone(),
                         badge,
+                        claim,
                     });
                     bound_ok = true;
                     break;
@@ -5649,9 +5679,40 @@ pub fn trigger_hardware_interrupt(irq: u8) {
                 notif.signal_and_consume(bound.badge)
             });
 
-        if let Some(Some((thread_idx, val))) = delivered {
-            scheduler::with_tcb_mut(thread_idx, |tcb| tcb.notification_bits = val);
-            scheduler::unblock_thread(thread_idx);
+        match delivered {
+            Some(Some((thread_idx, val))) => {
+                scheduler::with_tcb_mut(thread_idx, |tcb| tcb.notification_bits = val);
+                scheduler::unblock_thread(thread_idx);
+            }
+            Some(None) => {
+                // Notification resolved but nothing consumed — the
+                // waiting state was simply absent; delivery is dropped.
+            }
+            None => {
+                // 24.8b/F-2: the retained Notification cap is dead — the
+                // binding can never deliver again. Evict the slot and
+                // mask the line so both return to circulation instead of
+                // silently wedging forever.
+                let mut registry = BOUND_INTERRUPTS.lock();
+                for slot in registry.iter_mut() {
+                    let same_entry = slot.as_ref().map_or(false, |entry| {
+                        entry.irq == bound.irq
+                            && entry.notification.cdt_node
+                                == bound.notification.cdt_node
+                            && entry.notification.cdt_gen
+                                == bound.notification.cdt_gen
+                    });
+                    if same_entry {
+                        *slot = None;
+                    }
+                }
+                drop(registry);
+                let _ = crate::arch::x86_64::ioapic::mask(bound.irq);
+                crate::serial_println!(
+                    "[IRQ] bound IRQ {} reclaimed: notification cap is dead",
+                    bound.irq
+                );
+            }
         }
     }
 }
