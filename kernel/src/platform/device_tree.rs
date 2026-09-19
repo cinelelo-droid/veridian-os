@@ -519,6 +519,24 @@ pub const MAX_IOMMU_SCOPES: usize = 16;
 /// failure, never silent truncation.
 pub const MAX_UNIT_IR_SIDS: usize = 32;
 
+/// Capacity of the post-freeze IR republication overlay (24.8d — the
+/// Phase-25.10 deferral): one entry per joined IOMMU unit. The DMAR
+/// join is bounded by `crate::acpi::dmar::MAX_DMAR_DRHDS` (8); the
+/// overlay only ever shadows registered unit ids.
+pub const MAX_IR_REPUBLISH: usize = 8;
+
+/// Post-freeze publication channel for realized IOMMU IR state (24.8d /
+/// Phase-25.10 deferral). The frozen `iommu_units` records are immutable
+/// once `PHASE2_STATE` installs — but `iommu::program` runs its program
+/// pass AFTER the freeze, so the install-time mirror is always
+/// `absent()`. Realized state lands in this bounded overlay keyed by
+/// `IommuUnitId`; [`DeviceTree::iommu_unit`] shadows a record's `ir`
+/// with the republished state when present. Nothing frozen is
+/// un-frozen: the authored records are untouched, and an absent overlay
+/// entry keeps the record's authored (absent) state — fail closed.
+static REPUBLISHED_UNIT_IR: spin::Mutex<[Option<(IommuUnitId, IommuIrState)>; MAX_IR_REPUBLISH]> =
+    spin::Mutex::new([None; MAX_IR_REPUBLISH]);
+
 /// §5.1 attach-gate verdict detail (R0.7 25.8, P25-R5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum IrAttachDeny {
@@ -1032,14 +1050,29 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
     }
 
     /// Return the registered unit record for `id` (the §5.1 gate reads
-    /// its published IR state through this — R0.7 25.8).
+    /// its published IR state through this — R0.7 25.8). The returned
+    /// record's `ir` is shadowed by the post-freeze republication
+    /// overlay when an entry exists (24.8d): the gate-facing read sees
+    /// the manager's realized program outcome, not just the install-time
+    /// mirror.
     #[must_use]
     pub fn iommu_unit(&self, id: IommuUnitId) -> Option<IommuUnit> {
-        self.iommu_units
+        let mut unit = self
+            .iommu_units
             .iter()
             .flatten()
             .find(|unit| unit.id() == id)
-            .copied()
+            .copied()?;
+        let republished = REPUBLISHED_UNIT_IR
+            .lock()
+            .iter()
+            .flatten()
+            .find(|(unit_id, _)| *unit_id == id)
+            .map(|(_, ir)| *ir);
+        if let Some(ir) = republished {
+            unit.set_ir_state(ir);
+        }
+        Some(unit)
     }
 
     /// Publish realized IR state onto a registered unit record
@@ -1055,6 +1088,45 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
         unit.set_ir_state(ir);
         Ok(())
     }
+
+    /// Record the unit's realized IR state post-freeze — the append/update
+    /// publication seam the 25.10 deferral asks for (24.8d). The frozen
+    /// `iommu_units` array is untouched; the overlay entry shadows the
+    /// record on `iommu_unit` reads. `Err(NodeNotFound)` when no unit in
+    /// THIS tree carries `id` (no phantom publication), and
+    /// `Err(IommuCapacityExceeded)` on a full overlay — a publication
+    /// never silently drops.
+    pub fn republish_unit_ir(&self, id: IommuUnitId, ir: IommuIrState) -> Result<()> {
+        if !self
+            .iommu_units
+            .iter()
+            .flatten()
+            .any(|unit| unit.id() == id)
+        {
+            return Err(PlatformError::NodeNotFound);
+        }
+        let mut overlay = REPUBLISHED_UNIT_IR.lock();
+        for slot in overlay.iter_mut() {
+            if matches!(slot, Some((unit_id, _)) if *unit_id == id) {
+                *slot = Some((id, ir));
+                return Ok(());
+            }
+        }
+        let slot = overlay
+            .iter_mut()
+            .find(|slot| slot.is_none())
+            .ok_or(PlatformError::IommuCapacityExceeded)?;
+        *slot = Some((id, ir));
+        Ok(())
+    }
+}
+
+/// Test-only: clear the post-freeze IR republication overlay. The
+/// overlay is a global seam shared by every `DeviceTree` (production has
+/// exactly one — `PHASE2_STATE`); host pins reset it under TEST_LOCK.
+#[cfg(test)]
+pub fn clear_republished_unit_ir() {
+    *REPUBLISHED_UNIT_IR.lock() = [None; MAX_IR_REPUBLISH];
 }
 
 impl<const MAX_DEVICES: usize> Default for DeviceTree<MAX_DEVICES> {

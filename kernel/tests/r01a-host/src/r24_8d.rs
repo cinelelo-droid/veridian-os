@@ -352,4 +352,150 @@ mod tests {
             "the claim installs one Interrupt cap per declared ISA source"
         );
     }
+
+    // ─── 25.10 deferral: post-program `IommuIrState` republication ─────
+    //
+    // The frozen tree's `ir` records were always `absent()` because
+    // `apply_dmar_inventory` runs before `iommu::program`. The seam:
+    // `DeviceTree::republish_unit_ir` writes a bounded overlay keyed by
+    // `IommuUnitId`, and `iommu_unit()` shadows the record's `ir` with it
+    // — append/update against the frozen tree, nothing un-frozen.
+
+    use crate::platform::device_tree::{IommuIrState, IommuUnitId, IrAttachDeny};
+
+    fn tree_with_unit() -> (DeviceTree<64>, IommuUnitId) {
+        let mut tree = DeviceTree::<64>::new();
+        let endpoint = crate::platform::iommu_wiring::FirmwareIommuScope {
+            bus: 0,
+            device: 4,
+            function: 0,
+            bus_scope: false,
+        };
+        let unit = crate::platform::iommu_wiring::FirmwareIommuUnit {
+            segment: 0,
+            include_all: false,
+            scopes: &[endpoint],
+        };
+        crate::platform::iommu_wiring::join_iommu_inventory(&mut tree, &[unit])
+            .expect("join authors the endpoint");
+        let id = IommuUnitId::new(0);
+        assert!(
+            tree.iommu_unit(id).is_some(),
+            "join registers the unit under (segment<<8)|0"
+        );
+        (tree, id)
+    }
+
+    /// Before any republish, the gate-facing read returns the authored
+    /// absent record — the seam's default is fail-closed.
+    #[test]
+    fn r24_8d_republish_overlay_default_is_absent() {
+        let _g = crate::HARNESS_TEST_LOCK.lock();
+        crate::platform::device_tree::clear_republished_unit_ir();
+        let (tree, id) = tree_with_unit();
+        let unit = tree.iommu_unit(id).expect("unit registered");
+        assert!(!unit.ir().is_enabled());
+        assert_eq!(
+            unit.ir().attach_verdict(0x0020),
+            Err(IrAttachDeny::NotEnabled)
+        );
+    }
+
+    /// Post-program republish shadows the frozen record: `iommu_unit`
+    /// returns the realized IR state, the §5.1 verdict flips per-sid,
+    /// and a second republish updates (not duplicates) the entry.
+    #[test]
+    fn r24_8d_republish_shadows_and_updates() {
+        let _g = crate::HARNESS_TEST_LOCK.lock();
+        crate::platform::device_tree::clear_republished_unit_ir();
+        let (tree, id) = tree_with_unit();
+        let sid = 0x0020u16; // vtd_source_id(bus 0, dev 4, fn 0)
+
+        let ir = IommuIrState::enabled(&[sid]).expect("provisioned sid set");
+        tree.republish_unit_ir(id, ir).expect("registered id publishes");
+        let unit = tree.iommu_unit(id).expect("unit registered");
+        assert!(unit.ir().is_enabled(), "shadowed read sees enabled");
+        assert_eq!(unit.ir().attach_verdict(sid), Ok(()));
+        assert_eq!(
+            unit.ir().attach_verdict(0x0021),
+            Err(IrAttachDeny::SourceIdNotProgrammed),
+            "unprovisioned sids still deny"
+        );
+
+        // Update path: a later republish replaces the entry in place.
+        let widened = IommuIrState::enabled(&[sid, 0x0021]).expect("wider provision");
+        tree.republish_unit_ir(id, widened).expect("update publishes");
+        assert_eq!(
+            tree.iommu_unit(id).unwrap().ir().attach_verdict(0x0021),
+            Ok(()),
+            "republished state replaces the prior entry"
+        );
+        // The frozen record itself is untouched — republish is a shadow.
+        let authored = tree
+            .iommu_units()
+            .find(|u| u.id() == id)
+            .expect("registered");
+        assert!(
+            !authored.ir().is_enabled(),
+            "the frozen record stays absent (nothing un-frozen)"
+        );
+        crate::platform::device_tree::clear_republished_unit_ir();
+    }
+
+    /// Republish validates against THIS tree's registered units — an id
+    /// the tree never joined is a typed refusal, not a phantom record.
+    #[test]
+    fn r24_8d_republish_rejects_unknown_unit() {
+        let _g = crate::HARNESS_TEST_LOCK.lock();
+        crate::platform::device_tree::clear_republished_unit_ir();
+        let (tree, _id) = tree_with_unit();
+        let bogus = IommuUnitId::new(0xFF);
+        assert!(
+            tree.republish_unit_ir(bogus, IommuIrState::enabled(&[1]).unwrap())
+                .is_err(),
+            "unknown unit id refuses publication"
+        );
+        assert!(
+            tree.iommu_unit(bogus).is_none(),
+            "no phantom unit materializes"
+        );
+        crate::platform::device_tree::clear_republished_unit_ir();
+    }
+
+    /// A unit the program pass never enabled republishes as absent —
+    /// the overlay mirrors the manager, never asserts more than it did.
+    #[test]
+    fn r24_8d_republish_of_absent_state_stays_absent() {
+        let _g = crate::HARNESS_TEST_LOCK.lock();
+        crate::platform::device_tree::clear_republished_unit_ir();
+        let (tree, id) = tree_with_unit();
+        tree.republish_unit_ir(id, IommuIrState::absent())
+            .expect("absent republish is legal");
+        assert!(!tree.iommu_unit(id).unwrap().ir().is_enabled());
+        crate::platform::device_tree::clear_republished_unit_ir();
+    }
+
+    /// Source pins on the production wiring: the program epilogue calls
+    /// the republish driver, the driver republishes each joined
+    /// (register_base → unit-id) pair, and the program pass provisions
+    /// declared-scope sids into the unit's IR record at enable time.
+    #[test]
+    fn r24_8d_republish_wiring_source_pins() {
+        let iommu_src = read_anchor("kernel/src/iommu/mod.rs");
+        assert!(
+            iommu_src.contains("platform::wiring::republish_dmar_unit_ir()"),
+            "iommu::program must republish realized IR state post-program"
+        );
+        assert!(
+            iommu_src.contains("intel_encoding::vtd_source_id(")
+                && iommu_src.contains("unit.ir.note_sid(sid)"),
+            "the program pass provisions declared-scope sids for the gate"
+        );
+        let wiring_src = read_anchor("kernel/src/platform/wiring.rs");
+        assert!(
+            wiring_src.contains("JOINED_DMAR_UNITS")
+                && wiring_src.contains("republish_unit_ir(id, ir)"),
+            "the wiring driver must walk the join's base→id registry"
+        );
+    }
 }
