@@ -331,11 +331,18 @@ extern "C" fn rust_entry() -> ! {
     print_u64(gen2 as u64);
     print("\n");
 
-    // Gen-2 caps are live: re-arm the IRQ line through the fresh
-    // Interrupt singleton and re-map the fresh IoMem. The IRQ binding
-    // registry still holds our notification (delivery survives
-    // claim-generation turnover — the bound object is ours, not a
-    // claim cap), so no re-bind is needed or legal.
+    // Gen-2 caps are live: re-bind the line through the fresh
+    // Interrupt singleton, then re-arm it. 24.8b/F-2 ties a bound
+    // line's lifecycle to the binding cap's claim — the anchor
+    // revoke swept our gen-1 binding into `kill_claim_edges`'s
+    // `unbind_irq_lines_for_claim`, so the line is back in
+    // circulation and this generation must bind it again under
+    // (device, gen2). The notification is still ours: the bound
+    // OBJECT survives turnover; the claim-keyed binding does not.
+    if interrupt_bind(IRQ_SLOT, IRQ_NOTIF_SLOT, IRQ_BADGE).is_err() {
+        fail("gen2 interrupt_bind");
+    }
+    print("[TCG-DRIVER] irq bound gen=2\n");
     if irq_ack(IRQ_SLOT).is_err() {
         fail("gen2 irq_ack arm");
     }
