@@ -1,0 +1,113 @@
+timestamp=2026-09-19T12:05:00Z
+runner=debug+fix lane (phase26 j — gen2 IRQ rebinding defect)
+step=r26-j — TCG-DRIVER FAIL gen2 irq_ack arm ("IRQ 11 is not bound")
+base=hoplite/parion-f1e092d0 @ beb15ca
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 6.2.0 TCG, OVMF 4M, -smp 1
+
+scope: reproduce the gen-2 IRQ-ack failure under
+  tools/run-r24-6b-tcg.sh --with-registry, attribute to one of the
+  coordinator's suspect classes, fix, and pin the
+  revoked→re-claimed IRQ lifecycle on the host suite.
+
+reproduction (unmodified beb15ca, TCG, --with-registry):
+  Clean repro on first boot, no instrumentation needed — the
+  unmodified kernel's own serial evidence is conclusive:
+    [init-tcg] anchor revoked
+    [TCG-DRIVER] caps dead
+    [init-tcg] re-claim gen=2
+    [TCG-DRIVER] re-claim gen=2
+    [SYSCALL] SYS_IRQ_ACK: IRQ 11 is not bound
+    [TCG-DRIVER] FAIL gen2 irq_ack arm
+  log: kernel/logs/r26-j/repro/logs/r24-6b-tcg.log
+  The failure line is syscall/mod.rs:4050 — reached only AFTER the
+  Interrupt cap lookup, the singleton check, and the MAX_IRQ_LINE
+  bound all passed: the gen-2 Interrupt cap WAS re-minted into the
+  window (suspect d ruled out), and the registry lookup missed before
+  irq_ack_allowed ran (suspect c ruled out — is_valid_at is never
+  reached).
+
+root cause — the fixture encodes a pre-24.8b assumption; the kernel
+behaviour is deliberate and pinned:
+  24.8b/F-2 records the (device, claim_gen) ownership key on every
+  bound line (SYS_INTERRUPT_BIND reads ownership::binding_of on the
+  presented Interrupt cap — syscall/mod.rs:2697) and sweeps dead
+  claims' lines: kill_claim_edges → unbind_irq_lines_for_claim
+  (cap/space.rs:5429 → syscall/abi.rs:347) evicts the BOUND_INTERRUPTS
+  entry and masks the line. The coordinator intel attributes the
+  regression to dce464f (26.1 claim↔handoff join); the actual eviction
+  predates it — 26.1 only made the sweep reachable in this fixture by
+  letting the doomed-client lane's run reach gen-2 at all (first boot
+  to do so with registry.elf staged; every earlier --with-registry
+  run wedged at the a1/a2 blockers, and pre-24.8b r24-6b evidence
+  passes because the sweep did not exist yet).
+  tcg_driver's gen-2 stage assumed the binding outlives its claim
+  ("the IRQ binding registry still holds our notification — no
+  re-bind is needed or legal", tcg_driver/src/main.rs). Post-24.8b
+  that is false in both halves: the binding dies with the claim AND
+  re-bind is legal — freed lines re-bind (r24_8b pin:
+  claim_death_unbinds_every_bound_line).
+  Why kernel-side preservation is wrong (checked, rejected): even if
+  the sweep kept the entry, IRQ_ACK's generation-exact ownership gate
+  (irq_ack_allowed, syscall/abi.rs:429) compares binding_of(ack_cap)
+  == bound.claim — the gen-2 cap binds (dev,gen2) vs the stale
+  entry's (dev,gen1) → "not a live authority". Keeping the line would
+  only move the failure, and would leave a line routing real IRQs
+  into a dead claim's notification — the exact hole the 24.8b audit
+  corrective closed. The binding also cannot be re-minted by the
+  claim path itself: it records the driver's OWN notification cap +
+  badge, which device_claim knows nothing about (suspect b is a
+  non-mechanism — only the domain that owns the notification can
+  bind).
+  Contract reading (R0.8 §4.4 + §5): every cap of the old generation
+  is permanently stale; the delivered Interrupt singleton is a
+  per-generation object, so the bind→ack pair is per-generation.
+  Not ambiguous → fixture-side fix, no contract question.
+
+fix (tcg_driver/src/main.rs — in-lane; zero kernel edits):
+  Gen-2 stage now re-binds through the fresh Interrupt singleton —
+  interrupt_bind(IRQ_SLOT, IRQ_NOTIF_SLOT, IRQ_BADGE) — before
+  irq_ack re-arms the line. The notification object is the driver's
+  own (outside the claim window; survives turnover), the fresh cap
+  binds the new generation, so the binding lands keyed (dev, gen2)
+  and irq_ack_allowed passes generation-exact. Stale comment block
+  rewritten to state the claim-keyed lifecycle.
+
+host pins (kernel/tests/r01a-host/src/r26_j.rs, 3 tests — drive the
+REAL device_claim/revoke_cap_in_slot path, r24_5c fixture shape):
+  r26_j_revoked_claim_line_dies_and_gen2_reclaim_rebinds —
+    claim→bind→anchor-revoke: the sweep itself evicts the line; a
+    stale gen-1 entry fails irq_ack_allowed (dead edge AND stale
+    claim key); gen-2 re-claim re-mints the singleton at the same
+    window slot; re-bind lands keyed (dev,gen2); the gen-2 cap acks,
+    the gen-1 cap and a stale gen-1 entry both fail; second revoke
+    sweeps the gen-2 binding too.
+  r26_j_no_binding_survives_without_a_live_claim —
+    the ACK-arm registry view after revoke (the fixture's verbatim
+    failure); foreign claim keys never match; the fresh cap's
+    binding names the new generation.
+  r26_j_tcg_driver_gen2_rebinds_before_ack —
+    source pin: gen-2 interrupt_bind precedes gen-2 irq_ack; the
+    falsified "no re-bind is needed or legal" claim stays gone.
+  Gen-1 non-weakening is pinned, not assumed: after revoke a gen-1
+  cap can never arm the line (dead edge + stale claim key both
+  fail-closed), and the second revoke proves the lifecycle is
+  per-generation, not per-device.
+
+evidence:
+  repro log  kernel/logs/r26-j/repro/logs/r24-6b-tcg.log (FAIL)
+  fixed log  kernel/logs/r26-j/fixed/logs/r24-6b-tcg.log — full
+    marker chain in order, exit 124 (fixture parks on hlt; timeout
+    semantics expected):
+      re-claim gen=2 → SYS_INTERRUPT_BIND bound IRQ 11 again →
+      irq bound gen=2 → gen2 caps live → irq fired gen=2 →
+      irq notified gen2 → irq acked gen2 → [TCG-DRIVER] PASS
+  host suite: 1551 pass / 0 fail / 19 ignored (baseline 1548 + 3
+    r26_j pins) + 19 doctests.
+  cargo check: veridian-kernel default + r02b-i1-logical-topology;
+    veridian-shared/init/libveridian/vmm_smoke/tcg_driver all green.
+
+out-of-lane notes:
+  residual "SYS_PROCESS_EXIT: cspace destroy: root CNode still
+    referenced after teardown" + trailing #GP dump at fixture exit is
+    the documented exit signature (main.rs:359-361 comment), not part
+    of this defect.
