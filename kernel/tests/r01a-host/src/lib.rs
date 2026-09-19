@@ -6333,6 +6333,11 @@ pub mod intel_encoding;
 #[path = "../../../src/iommu/intel_caps.rs"]
 pub mod intel_caps;
 
+// Phase 25.9: pure VT-d fault-drain policy core — FRCD→DmaFault translation,
+// drain ordering, per-domain budget, FSTS ack mask (P25-R8, DQ-25-7).
+#[path = "../../../src/iommu/fault.rs"]
+pub mod iommu_fault;
+
 // Phase 4 S2: PCI model types by #[path]
 #[path = "../../../src/pci/device.rs"]
 pub mod pci_device;
@@ -6587,6 +6592,12 @@ pub mod r25_6;
 // deny-list on the device tree, its precedence in the assignment policy,
 // and the attach-gate pin (RMRR-covered denied, sibling unaffected).
 pub mod r25_7;
+
+/// Phase 25.9 / R0.7 P25-R8 (GAP-25-10, DQ-25-7): the polled VT-d
+/// hardware-fault drain — FRCD→`DmaFault` translation per fault class,
+/// DID→domain resolution incl. unknown-DID, drain budgets, and the FSTS
+/// acknowledge ordering (no lost faults, no double-acked records).
+pub mod r25_9;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
