@@ -21,13 +21,34 @@ use super::cnode::CNode;
 use super::transfer_policy::destination_cnode_allows_insert;
 use super::untyped::{UntypedMemory, UntypedProvenance};
 use crate::dma_domain::{DmaDomainError, DmaDomainObject, MAX_DMA_DOMAINS};
-#[cfg(test)]
+#[cfg(feature = "iommu-program")]
 use crate::pci::device::Bdf;
-#[cfg(test)]
+#[cfg(any(
+    test,
+    all(
+        feature = "iommu-program",
+        feature = "virtio",
+        feature = "r02b-i1-logical-topology"
+    )
+))]
 use crate::platform::broker::authority::DeviceAttachmentId;
-#[cfg(test)]
+#[cfg(any(
+    test,
+    all(
+        feature = "iommu-program",
+        feature = "virtio",
+        feature = "r02b-i1-logical-topology"
+    )
+))]
 use crate::platform::broker::error::BrokerError;
-#[cfg(test)]
+#[cfg(any(
+    test,
+    all(
+        feature = "iommu-program",
+        feature = "virtio",
+        feature = "r02b-i1-logical-topology"
+    )
+))]
 use crate::platform::broker::policy::{
     IommuAcsEvidence, IommuAssignmentInput, IommuAssignmentResult, IommuUnsafeCapabilities,
 };
@@ -38,9 +59,23 @@ use crate::platform::device_tree::{
 use crate::platform::interrupt::{InterruptSource, PciBdf};
 use crate::platform::iommu_wiring::{DeviceProtection, resolve_protection};
 use crate::platform::ownership::{self, ClaimRecordState, pack_owner_root};
-#[cfg(test)]
+#[cfg(any(
+    test,
+    all(
+        feature = "iommu-program",
+        feature = "virtio",
+        feature = "r02b-i1-logical-topology"
+    )
+))]
 use crate::platform::wiring::PHASE2_BROKER;
-#[cfg(test)]
+#[cfg(any(
+    test,
+    all(
+        feature = "iommu-program",
+        feature = "virtio",
+        feature = "r02b-i1-logical-topology"
+    )
+))]
 use crate::platform::wiring::PHASE2_STATE;
 use crate::vm::{
     self, GmemBackendState, GuestMemoryObject, VcpuLatch, VcpuObject, VmBackendState, VmLifecycle,
@@ -600,21 +635,65 @@ fn kernel_quiesce_dma_domain_unlocked(
     Ok(())
 }
 
-/// F-16 (19.18b): detach re-point proof. Programs the IOMMU so the
-/// device's DTE/context no longer points at the detaching domain's
-/// second-level tables, then proves the IOTLB flush. NOT implemented in
-/// this phase — fails closed, so the bookkeeping mutation that follows
-/// it in `dma_domain_detach_device` (`?`) can never run without the
-/// hardware evidence it attests.
+/// R0.7 25.10: fold an `IommuError` from the attach/detach hardware leg
+/// into a `DmaDomainError` — coverage/capability absences stay
+/// `UnsupportedBackend`, state and guard failures are `InvalidState`, a
+/// full manager pool is `RegistryFull`.
+#[cfg(all(feature = "iommu-program", not(test)))]
+fn map_iommu_error(err: crate::iommu::IommuError) -> DmaDomainError {
+    match err {
+        crate::iommu::IommuError::UnsupportedIommu => DmaDomainError::UnsupportedBackend(
+            "no IOMMU unit covers this device",
+        ),
+        crate::iommu::IommuError::ConflictingIommuCoverage => {
+            DmaDomainError::UnsupportedBackend("conflicting IOMMU scopes claim this device")
+        }
+        crate::iommu::IommuError::ProgramGuardFailed => DmaDomainError::InvalidState(
+            "VT-d program guard refused (domain-id width, table shape, or unit state)",
+        ),
+        crate::iommu::IommuError::HardwareTimeout => {
+            DmaDomainError::InvalidState("VT-d register programming timed out")
+        }
+        crate::iommu::IommuError::UnsafeToEnable => {
+            DmaDomainError::InvalidState("VT-d unit failed its enable guards")
+        }
+        crate::iommu::IommuError::CapacityFull => {
+            DmaDomainError::RegistryFull("IOMMU manager pools are full")
+        }
+        crate::iommu::IommuError::DomainNotFound => {
+            DmaDomainError::InvalidState("domain id does not name a live IOMMU domain")
+        }
+        _ => DmaDomainError::InvalidState("IOMMU operation failed"),
+    }
+}
+
+/// F-16 (19.18b) / R0.7 25.10: the detach hardware leg —
+/// `iommu::detach_and_deprogram_device` quiesces `bdf`'s DMA (context
+/// entry re-pointed to the blocked posture), drops its IRTE, issues the
+/// 25.5 domain-scoped invalidation on the covering unit, and only then
+/// re-points the assignment bookkeeping to the blocked domain. `iommu_did`
+/// is the domain's materialized VT-d id — the record's proof that the
+/// attach path programmed it. Fail-closed: an uncovered/conflicting
+/// device or a record that names a different domain refuses before any
+/// state moves.
 #[cfg(feature = "iommu-program")]
-#[allow(dead_code)] // caller is cfg(test)-gated until A-18-c lands
-fn dma_detach_repoint_proven(
-    _device_id: crate::platform::DeviceId,
-    _domain_id: u64,
-) -> Result<(), DmaDomainError> {
-    Err(DmaDomainError::UnsupportedBackend(
-        "per-device DTE/context detach is not implemented in this phase",
-    ))
+#[allow(dead_code)] // production callers are all(iommu-program, virtio, r02b-i1)
+fn dma_detach_repoint_proven(bdf: Bdf, iommu_did: u16) -> Result<(), DmaDomainError> {
+    #[cfg(not(test))]
+    {
+        crate::iommu::detach_and_deprogram_device(crate::iommu::DmaDomainId(iommu_did), bdf)
+            .map_err(map_iommu_error)
+    }
+    // Host harness: `crate::iommu` mounts only the pure modules — there is
+    // no MMIO target to quiesce against, so the leg stays fail-closed and
+    // the record keeps its authority.
+    #[cfg(test)]
+    {
+        let _ = (bdf, iommu_did);
+        Err(DmaDomainError::UnsupportedBackend(
+            "device detach requires a real VT-d unit — host harness has none",
+        ))
+    }
 }
 
 /// R-19-3 §3.5: opportunistic drain (ruling 5, option 3). Runs at the top
@@ -3563,8 +3642,15 @@ impl CapabilitySpace {
     /// blanket `UnsupportedBackend` refusal to the covering unit's
     /// published IR state: attach proceeds only when IR is enabled AND
     /// the device's source-id IRTE is programmed; absent/unsupported
-    /// stays fail-closed.  The `not(test)` arm still refuses — the real
-    /// attach/detach path is step 25.10.
+    /// stays fail-closed.  R0.7 25.10 lands the
+    /// `iommu-program`+`virtio`+`r02b-i1-logical-topology` production arm
+    /// (the broker and frozen inventory exist only under the topology
+    /// feature): coverage → broker policy → IR check →
+    /// `program_device_context` → bookkeeping, with the DID stamped onto
+    /// `DmaDomainObject.iommu_domain` once the hardware leg succeeds.
+    /// The §6.5 predicate evidence has no production source yet, so the
+    /// policy verdict stays fail-closed `Blocked` in this phase — the
+    /// ordering and post-gate chain are complete behind it.
     pub(crate) fn dma_domain_attach_device(
         &mut self,
         root_cnode: ObjectHandle,
@@ -3575,7 +3661,306 @@ impl CapabilitySpace {
             return Err(DmaDomainError::CapSpace("CSpace root is dead or recycled"));
         }
         let root_cnode_id = root_cnode.id;
-        #[cfg(not(test))]
+
+        #[cfg(all(
+            not(test),
+            feature = "iommu-program",
+            feature = "virtio",
+            feature = "r02b-i1-logical-topology"
+        ))]
+        {
+            let domain_cap =
+                self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
+            let domain_id = domain_cap.object_ref;
+
+            let device_cap = self
+                .lookup_slot_cap(root_cnode_id, device_cptr)
+                .ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;
+            if device_cap.cap_type != CapType::VirtioDevice {
+                return Err(DmaDomainError::InvalidArgument(
+                    "device cap is not a VirtioDevice",
+                ));
+            }
+            if !device_cap.has_right(CapRights::READ) {
+                return Err(DmaDomainError::NoAuthority);
+            }
+
+            let (bdf, pci_bdf, device_id) = {
+                let Some(inner) = crate::virtio::handoff::with_entry(
+                    device_cap.object_ref,
+                    |entry| {
+                        if !entry.active {
+                            return None;
+                        }
+                        let bdf = entry.bdf;
+                        let pci_bdf =
+                            PciBdf::new(bdf.segment, bdf.bus, bdf.device, bdf.function).ok()?;
+                        Some((bdf, pci_bdf, DeviceId::Pci(pci_bdf)))
+                    },
+                ) else {
+                    return Err(DmaDomainError::InvalidState("VirtioDevice entry not found"));
+                };
+                inner.ok_or(DmaDomainError::InvalidState(
+                    "VirtioDevice entry is not active",
+                ))?
+            };
+
+            // A16-D-13 / §6.6: a device already recorded as attached to any
+            // domain cannot be attached to another until the previous domain is
+            // quiesced and detached.
+            let candidate_attachment_id =
+                DeviceAttachmentId::from_device_id(device_id).map_err(|_| {
+                    DmaDomainError::InvalidArgument("could not derive device attachment id")
+                })?;
+            if self
+                .dma_domains
+                .iter()
+                .filter_map(|s| s.object.as_ref())
+                .any(|d| {
+                    d.attached_devices
+                        .iter()
+                        .any(|t| t.attachment_id().get() == candidate_attachment_id.get())
+                })
+            {
+                return Err(DmaDomainError::InvalidState(
+                    "device already attached to a non-quiesced domain",
+                ));
+            }
+
+            // A-17-a: kernel-gathered `IommuAssignmentInput`; no caller data.
+            // R0.7 25.10: coverage/unit/RMRR/IR evidence is real — read from
+            // the frozen inventory. The §6.5 predicate fields (downstream-port
+            // P2P translation, ACS forwarding state, unsafe-capability set,
+            // peer-group integrity) have no production evidence source in
+            // this phase — the inventory carries no PCIe capability-chain
+            // walk or bus hierarchy — so they are honest unknowns and
+            // `evaluate` fail-closes them to `Blocked`. The ordering is the
+            // contract; fabricating the host-fixture defaults here would lie
+            // to the policy and widen the gate.
+            let (input, covering_ir) = {
+                let tree = PHASE2_STATE.get().map(|s| &s.device_tree);
+                let (coverage, iommu_unit, rmrr_covered) = match tree {
+                    Some(tree) => {
+                        let coverage = resolve_protection(tree, &device_id);
+                        let iommu_unit = tree.resolve_device_iommu(&device_id);
+                        // R0.7 25.7 (P25-R7): firmware RMRR deny entries are
+                        // part of the same inventory snapshot the coverage
+                        // verdict reads.
+                        let rmrr_covered = tree.rmrr_covers(&device_id);
+                        (coverage, iommu_unit, rmrr_covered)
+                    }
+                    None => (DeviceProtection::Blocked, None, false),
+                };
+                // R0.7 25.8 (P25-R5): the covering unit's published IR
+                // state — the gate's §5.1 evidence.
+                let covering_ir = tree.and_then(|tree| {
+                    iommu_unit.and_then(|id| tree.iommu_unit(id)).map(|u| u.ir())
+                });
+                let input = IommuAssignmentInput {
+                    device_id,
+                    bdf: Some(pci_bdf),
+                    coverage,
+                    iommu_unit,
+                    downstream_port_translates_p2p: false,
+                    acs: IommuAcsEvidence {
+                        peer_forwarding_disabled: None,
+                    },
+                    peer_group: None,
+                    peer_group_members_assigned: false,
+                    unsafe_capabilities: IommuUnsafeCapabilities {
+                        sriov_enabled: None,
+                        ari_enabled: None,
+                        ats_enabled: None,
+                        pri_enabled: None,
+                        pasid_enabled: None,
+                    },
+                    rmrr_covered,
+                    // DQ-25-6: no backend programs identity mappings in this
+                    // phase, so no caller requests the P25-R7 escape hatch.
+                    identity_map_policy: false,
+                };
+                (input, covering_ir)
+            };
+
+            // A-17-b: broker policy verdict — coverage, custody, lifecycle,
+            // and the §6.5 predicates, in that order.
+            let broker_result = {
+                let mut broker_guard = PHASE2_BROKER.lock();
+                let Some(broker) = broker_guard.as_mut() else {
+                    return Err(DmaDomainError::InvalidState(
+                        "device broker not initialized",
+                    ));
+                };
+                broker.may_be_assigned(&input)
+            };
+
+            match broker_result {
+                Ok(IommuAssignmentResult::Assignable)
+                | Ok(IommuAssignmentResult::AssignableWithPeerGroup { group: _ }) => {}
+                Ok(IommuAssignmentResult::Blocked(_)) => {
+                    return Err(DmaDomainError::InvalidState(
+                        "device assignment blocked by platform policy",
+                    ));
+                }
+                Err(BrokerError::UnknownDevice) => {
+                    return Err(DmaDomainError::InvalidState(
+                        "device not under broker custody",
+                    ));
+                }
+                Err(BrokerError::InvalidStateTransition) => {
+                    return Err(DmaDomainError::InvalidState(
+                        "device not in assignable lifecycle",
+                    ));
+                }
+                Err(_) => {
+                    return Err(DmaDomainError::InvalidState(
+                        "device broker refused assignment",
+                    ));
+                }
+            }
+
+            // §5.1 (R0.7 25.8, P25-R5): the covering unit's *published* IR
+            // state — attach proceeds only when the unit has IR enabled AND
+            // the device's source-id IRTE is programmed. Absent support, an
+            // unenabled unit, or a missing/mismatched entry all stay
+            // fail-closed `UnsupportedBackend`.
+            let source_id = crate::iommu::intel_encoding::vtd_source_id(
+                pci_bdf.bus(),
+                pci_bdf.device(),
+                pci_bdf.function(),
+            );
+            match covering_ir {
+                Some(ir) => match ir.attach_verdict(source_id) {
+                    Ok(()) => {}
+                    Err(crate::platform::device_tree::IrAttachDeny::NotEnabled) => {
+                        return Err(DmaDomainError::UnsupportedBackend(
+                            "interrupt remapping is a precondition for device assignment and the covering unit has not enabled IR",
+                        ));
+                    }
+                    Err(crate::platform::device_tree::IrAttachDeny::SourceIdNotProgrammed) => {
+                        return Err(DmaDomainError::UnsupportedBackend(
+                            "interrupt remapping is a precondition for device assignment and the device source-id is not in the unit's IR table",
+                        ));
+                    }
+                },
+                None => {
+                    return Err(DmaDomainError::UnsupportedBackend(
+                        "interrupt remapping is a precondition for device assignment and no covering unit publishes IR state",
+                    ));
+                }
+            }
+
+            // ── §6.4.1 presentation → hardware → bookkeeping (25.10) ────
+            //
+            // The broker issues the attachment token against the domain's
+            // live broker token; the iommu-side domain is created (first
+            // attach) bound to the authority that token builds, or reused
+            // via the stamped DID (re-attach — one domain ↔ one DID,
+            // P25-R4). `attach_and_program_device` runs the hardware leg;
+            // only after it succeeds does the object record the DID stamp
+            // and the attachment token. Every failure unwinds the issuance
+            // (`clear_dma_attachment`) so a retry is not wedged.
+            let (domain_token, memory_domain, bound_did) = {
+                let domain = self
+                    .dma_domain_object(domain_id)
+                    .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
+                (
+                    domain.broker_token(),
+                    domain.memory_domain,
+                    domain.iommu_domain,
+                )
+            };
+            let attachment_token = {
+                let domain = self
+                    .dma_domain_object(domain_id)
+                    .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
+                let mut broker_guard = PHASE2_BROKER.lock();
+                let Some(broker) = broker_guard.as_mut() else {
+                    return Err(DmaDomainError::InvalidState(
+                        "device broker not initialized",
+                    ));
+                };
+                broker
+                    .issue_dma_attachment(device_id, domain, domain_token)
+                    .map_err(|_| {
+                        DmaDomainError::InvalidState(
+                            "device attachment issuance refused by broker",
+                        )
+                    })?
+            };
+
+            fn unwind_issuance(
+                device_id: DeviceId,
+                domain_token: crate::platform::broker::authority::DmaDomainToken,
+            ) {
+                if let Some(broker) = PHASE2_BROKER.lock().as_mut() {
+                    let _ = broker.clear_dma_attachment(device_id, domain_token);
+                }
+            }
+
+            let iommu_did = match bound_did {
+                Some(did) => crate::iommu::DmaDomainId(did),
+                None => {
+                    let opened = crate::platform::broker::authority::DmaDomainAuthority::<
+                        { crate::iommu::MAX_AUTHORITY_RANGES },
+                    >::new(memory_domain, domain_token, attachment_token)
+                    .map_err(|_| {
+                        DmaDomainError::InvalidState(
+                            "attachment token does not bind to this domain",
+                        )
+                    })
+                    .and_then(|authority| {
+                        crate::iommu::open_authorized_domain(authority)
+                            .map_err(map_iommu_error)
+                    });
+                    match opened {
+                        Ok(did) => did,
+                        Err(err) => {
+                            unwind_issuance(device_id, domain_token);
+                            return Err(err);
+                        }
+                    }
+                }
+            };
+            if let Err(err) = crate::iommu::attach_and_program_device(iommu_did, bdf) {
+                unwind_issuance(device_id, domain_token);
+                return Err(map_iommu_error(err));
+            }
+
+            // Bookkeeping LAST — the DID stamp and the attachment record are
+            // the observable evidence of a completed hardware program. A
+            // failure here unwinds the hardware leg too, so the record and
+            // the context entry never diverge.
+            let domain = self
+                .dma_domain_object_mut(domain_id)
+                .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
+            let recorded = (|domain: &mut DmaDomainObject| {
+                domain.bind_iommu_did(iommu_did.0)?;
+                domain
+                    .attached_devices
+                    .push(attachment_token)
+                    .map_err(|_| {
+                        DmaDomainError::RegistryFull("attached device registry full")
+                    })?;
+                domain.lifecycle = crate::dma_domain::DmaDomainLifecycle::Active;
+                Ok::<(), DmaDomainError>(())
+            })(domain);
+            if let Err(err) = recorded {
+                let _ = crate::iommu::detach_and_deprogram_device(iommu_did, bdf);
+                unwind_issuance(device_id, domain_token);
+                return Err(err);
+            }
+            Ok(())
+        }
+
+        #[cfg(all(
+            not(test),
+            not(all(
+                feature = "iommu-program",
+                feature = "virtio",
+                feature = "r02b-i1-logical-topology"
+            ))
+        ))]
         {
             let _ = (root_cnode_id, domain_cptr, device_cptr);
             return Err(DmaDomainError::UnsupportedBackend(
@@ -3775,9 +4160,15 @@ impl CapabilitySpace {
     ///
     /// Requires `WRITE` on the `DmaDomain` cap and the matching
     /// `VirtioDevice` cap.  The device must already be recorded as attached.
-    /// Hardware re-point/flush/poll steps are behind the `iommu-program`
-    /// feature chain; the default profile has no attached devices and only
-    /// ever sees `InvalidState` or the bookkeeping-only success path.
+    /// R0.7 25.10 lands the
+    /// `iommu-program`+`virtio`+`r02b-i1-logical-topology` production arm
+    /// (the broker exists only under the topology feature): quiesce +
+    /// context-clear → IRTE drop → domain-scoped invalidate →
+    /// bookkeeping removal, hardware strictly before the record moves so a
+    /// mid-detach fault still resolves a live DID→domain binding. The
+    /// `iommu_domain` stamp is never cleared — one domain ↔ one DID.
+    /// Builds without the feature chain (and the host arm without
+    /// `iommu-program`) keep the fail-closed `UnsupportedBackend` refusal.
     pub(crate) fn dma_domain_detach_device(
         &mut self,
         root_cnode: ObjectHandle,
@@ -3788,7 +4179,103 @@ impl CapabilitySpace {
             return Err(DmaDomainError::CapSpace("CSpace root is dead or recycled"));
         }
         let root_cnode_id = root_cnode.id;
-        #[cfg(not(test))]
+
+        #[cfg(all(
+            not(test),
+            feature = "iommu-program",
+            feature = "virtio",
+            feature = "r02b-i1-logical-topology"
+        ))]
+        {
+            let domain_cap =
+                self.lookup_dma_domain_cap(root_cnode_id, domain_cptr, CapRights::WRITE)?;
+            let domain_id = domain_cap.object_ref;
+
+            let device_cap = self
+                .lookup_slot_cap(root_cnode_id, device_cptr)
+                .ok_or(DmaDomainError::CapSpace("no device cap at cptr"))?;
+            if device_cap.cap_type != CapType::VirtioDevice {
+                return Err(DmaDomainError::InvalidArgument(
+                    "device cap is not a VirtioDevice",
+                ));
+            }
+            if !device_cap.has_right(CapRights::READ) {
+                return Err(DmaDomainError::NoAuthority);
+            }
+
+            let (bdf, device_id) = {
+                let Some(inner) = crate::virtio::handoff::with_entry(
+                    device_cap.object_ref,
+                    |entry| {
+                        if !entry.active {
+                            return None;
+                        }
+                        let bdf = entry.bdf;
+                        let pci_bdf =
+                            PciBdf::new(bdf.segment, bdf.bus, bdf.device, bdf.function).ok()?;
+                        Some((bdf, DeviceId::Pci(pci_bdf)))
+                    },
+                ) else {
+                    return Err(DmaDomainError::InvalidState("VirtioDevice entry not found"));
+                };
+                inner.ok_or(DmaDomainError::InvalidState(
+                    "VirtioDevice entry is not active",
+                ))?
+            };
+
+            let attachment_id = DeviceAttachmentId::from_device_id(device_id).map_err(|_| {
+                DmaDomainError::InvalidArgument("could not derive device attachment id")
+            })?;
+
+            let domain = self
+                .dma_domain_object_mut(domain_id)
+                .ok_or(DmaDomainError::CapSpace("DmaDomain object missing"))?;
+            let domain_token = domain.broker_token();
+
+            // F-10: the recorded attachment is (device, domain,
+            // generation)-scoped — a record minted against a previous
+            // epoch of this domain cannot match the live broker token.
+            let pos = domain
+                .attached_devices
+                .iter()
+                .position(|t| {
+                    t.attachment_id() == attachment_id && t.domain() == domain_token
+                })
+                .ok_or(DmaDomainError::InvalidState(
+                    "device not attached to this domain",
+                ))?;
+
+            // R0.7 25.10: the recorded attachment implies a materialized
+            // DID — a record without one is a kernel-state inconsistency
+            // and stays fail-closed.
+            let iommu_did = domain.iommu_domain.ok_or(DmaDomainError::InvalidState(
+                "attachment record carries no IOMMU domain binding",
+            ))?;
+
+            // §6.6 order (hardware strictly before bookkeeping): the
+            // re-point + IRTE drop + domain-scoped invalidate must complete
+            // before the record moves — a fault landing mid-detach still
+            // resolves a live DID→domain binding via
+            // `dma_domain_by_iommu_did`.
+            dma_detach_repoint_proven(bdf, iommu_did)?;
+            domain.attached_devices.remove(pos);
+            if let Some(broker) = PHASE2_BROKER.lock().as_mut() {
+                // F-10: the clear is scoped to this domain's live
+                // broker token — a stale or foreign domain cannot
+                // re-arm the device's issuance.
+                let _ = broker.clear_dma_attachment(device_id, domain_token);
+            }
+            Ok(())
+        }
+
+        #[cfg(all(
+            not(test),
+            not(all(
+                feature = "iommu-program",
+                feature = "virtio",
+                feature = "r02b-i1-logical-topology"
+            ))
+        ))]
         {
             let _ = (root_cnode_id, domain_cptr, device_cptr);
             return Err(DmaDomainError::UnsupportedBackend(
@@ -3814,8 +4301,8 @@ impl CapabilitySpace {
                 return Err(DmaDomainError::NoAuthority);
             }
 
-            let device_id = {
-                let Some(device_id) =
+            let (bdf, device_id) = {
+                let Some(inner) =
                     crate::virtio::handoff::with_entry(device_cap.object_ref, |entry| {
                         if !entry.active {
                             return None;
@@ -3823,12 +4310,12 @@ impl CapabilitySpace {
                         let bdf = entry.bdf;
                         let pci_bdf =
                             PciBdf::new(bdf.segment, bdf.bus, bdf.device, bdf.function).ok()?;
-                        Some(DeviceId::Pci(pci_bdf))
+                        Some((bdf, DeviceId::Pci(pci_bdf)))
                     })
                 else {
                     return Err(DmaDomainError::InvalidState("VirtioDevice entry not found"));
                 };
-                device_id.ok_or(DmaDomainError::InvalidState(
+                inner.ok_or(DmaDomainError::InvalidState(
                     "VirtioDevice entry is not active",
                 ))?
             };
@@ -3870,6 +4357,7 @@ impl CapabilitySpace {
             {
                 let _ = pos;
                 let _ = domain_id;
+                let _ = bdf;
                 return Err(DmaDomainError::UnsupportedBackend(
                     "device detach requires a programmable IOMMU backend \
                      (iommu-program) — no DTE/context re-point proof exists",
@@ -3878,12 +4366,13 @@ impl CapabilitySpace {
 
             #[cfg(feature = "iommu-program")]
             {
-                // The re-point/flush proof is not implemented in this
-                // phase; the helper refuses fail-closed and the
-                // mutation below is unreachable until it lands. Do NOT
-                // move the mutation ahead of the `?` — the record must
-                // stay authoritative until hardware state is proven.
-                dma_detach_repoint_proven(device_id, domain_id)?;
+                // 25.10: the hardware leg is real now — the record must
+                // stay authoritative until hardware state is proven, so
+                // the mutation stays strictly behind the `?`.
+                let iommu_did = domain.iommu_domain.ok_or(DmaDomainError::InvalidState(
+                    "attachment record carries no IOMMU domain binding",
+                ))?;
+                dma_detach_repoint_proven(bdf, iommu_did)?;
                 domain.attached_devices.remove(pos);
                 if let Some(broker) = PHASE2_BROKER.lock().as_mut() {
                     // F-10: the clear is scoped to this domain's live
