@@ -498,4 +498,59 @@ mod tests {
             "the wiring driver must walk the join's base→id registry"
         );
     }
+
+    // ─── 25.10 deferral: handoff `iommu_domain` attach-path stamping ────
+
+    /// The attach path must stamp the materialized domain onto the
+    /// registered entry for `bdf`, and the stamping helper must live in
+    /// the handoff seam (not the syscall layer) so it is reachable the
+    /// moment the hardware leg completes.
+    #[test]
+    fn r24_8d_attach_stamps_handoff_entry_source_pins() {
+        let iommu_src = read_anchor("kernel/src/iommu/mod.rs");
+        assert!(
+            iommu_src.contains("crate::virtio::handoff::set_iommu_domain_for_bdf(bdf, domain)"),
+            "attach_and_program_device must stamp the entry's iommu_domain"
+        );
+        let handoff_src = read_anchor("kernel/src/virtio/handoff.rs");
+        assert!(
+            handoff_src.contains("pub fn set_iommu_domain_for_bdf(bdf: Bdf, domain: IommuDomainId)"),
+            "the bdf-keyed stamping seam must exist on the handoff table"
+        );
+        // Coherence audit (readers unchanged — they must keep consuming
+        // the entry's stamped domain, not a recomputed one).
+        let syscall_src = read_anchor("kernel/src/syscall/mod.rs");
+        for site in [
+            "and_then(|e| e.iommu_domain)",
+            "with_entry(handle, |e| e.iommu_domain)",
+        ] {
+            assert!(
+                syscall_src.contains(site),
+                "syscalls still read the stamped entry.iommu_domain: {site}"
+            );
+        }
+    }
+
+    // ─── 25.5 deferral: domain-scoped unmap epilogue flush ─────────────
+
+    /// The SYS_VIRTIO_DMA_UNMAP epilogue must invalidate the unmapped
+    /// domain's DID specifically (the 25.5 InvalidatePlan domain flush),
+    /// not the domain-less global wrapper.
+    #[test]
+    fn r24_8d_unmap_epilogue_is_domain_scoped_source_pin() {
+        let syscall_src = read_anchor("kernel/src/syscall/mod.rs");
+        assert!(
+            syscall_src.contains("crate::iommu::flush_iotlb_domain(domain)"),
+            "the unmap epilogue must flush the unmapped domain's DID"
+        );
+        assert!(
+            !syscall_src.contains("crate::iommu::flush_domain_iotlb()"),
+            "the domain-less global wrapper is retired from the unmap path"
+        );
+        let iommu_src = read_anchor("kernel/src/iommu/mod.rs");
+        assert!(
+            iommu_src.contains("pub fn flush_iotlb_domain(domain: DmaDomainId)"),
+            "the domain-scoped wrapper must exist next to the global one"
+        );
+    }
 }
