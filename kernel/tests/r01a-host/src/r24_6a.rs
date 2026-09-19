@@ -1186,10 +1186,12 @@ mod tests {
         space
             .device_claim(&caller_cap, packed(0, PCI_PACKED_A), cptr, 0, 0, 5)
             .expect("claim the PCI device");
+        // 24.8a F-6: the bind carries the §2.4 SystemManager gate —
+        // the SystemManager root calls, the domain root is the dest.
         let err = space
             .bind_virtio_to_cnode_slot(
-                crate::cnode_h(&space, target),
-                SELF_SLOT as u64,
+                crate::cnode_h(&space, root),
+                cptr,
                 20,
                 h1,
                 CapRights::RW | CapRights::REVOKE,
@@ -1211,8 +1213,8 @@ mod tests {
         .expect("second registration");
         space
             .bind_virtio_to_cnode_slot(
-                crate::cnode_h(&space, target),
-                SELF_SLOT as u64,
+                crate::cnode_h(&space, root),
+                cptr,
                 21,
                 h2,
                 CapRights::RW | CapRights::REVOKE,
@@ -1287,7 +1289,7 @@ mod tests {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _cleanup = ClaimTablesCleanup;
         let (mut space, root, _caller_cap) = fresh_space();
-        let (target, _cptr, target_handle) = add_root(&mut space, root, 10);
+        let (target, cptr, target_handle) = add_root(&mut space, root, 10);
         install_self_cap(&mut space, target, SELF_SLOT, target_handle);
         let handle = register_device(
             crate::virtio_tests::handoff::create_mock_device(),
@@ -1296,10 +1298,12 @@ mod tests {
             VIRTIO_DEV_BDF,
         )
         .expect("registration");
+        // 24.8a F-6: §2.4 SystemManager gate — SM root calls into the
+        // domain root's CSpace via its cptr.
         space
             .bind_virtio_to_cnode_slot(
-                crate::cnode_h(&space, target),
-                SELF_SLOT as u64,
+                crate::cnode_h(&space, root),
+                cptr,
                 20,
                 handle,
                 CapRights::RW | CapRights::REVOKE,

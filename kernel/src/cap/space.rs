@@ -2271,6 +2271,14 @@ impl CapabilitySpace {
         if !self.slot_matches_handle(CapType::CNode, root_cnode) {
             return Err("CSpace root is dead or recycled");
         }
+        // F-24.8a-6 (§2.4 hardening): VIRTIO_BIND is claim-equivalent
+        // (row 47) — the caller root must carry the SystemManager
+        // profile, the same gate SYS_DEVICE_CLAIM enforces. The R0.8
+        // table does not print the gate on this row — that is a
+        // contract gap; claim-equivalence makes it required authority.
+        if self.root_profile(root_cnode) != Some(RootCspaceProfile::SystemManager) {
+            return Err("virtio bind caller root lacks the SystemManager profile");
+        }
         let root_cnode_id = root_cnode.id;
         let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;
         self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)?;
