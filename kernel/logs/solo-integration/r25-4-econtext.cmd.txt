@@ -1,0 +1,135 @@
+# r25-4-econtext — Phase 25.4 (R0.7 GAP-25-2/6/7; P25-R3/R10, DQ-25-4)
+# Base: hoplite/parion-f1e092d0 @ 083d019 (merge p25/d-capeecap).
+# Branch: p25/e-context (created off origin/hoplite/parion-f1e092d0).
+# Scope honored: kernel/src/iommu/{tables.rs,scope.rs(new),mod.rs,
+#   intel_vtd.rs,selftest.rs,domain.rs}, r01a-host src/r25_4.rs +
+#   lib.rs includes, this sidecar, one PLAN-PHASE25.md ledger row.
+#   No docs/ring0/, space.rs, main.rs, iommu_wiring.rs, intel_encoding.rs
+#   edits — encoders consumed, not modified (parallel lanes untouched).
+#
+# Normative inputs read first:
+#   PLAN-PHASE25.md (step 25.4 row; P25-R3 per-bus context model,
+#     P25-R10 per-device unit→backend; DQ-25-4 both-tables fail-closed)
+#   docs/ring0/R0_7_VTD_SURFACE_AUDIT.md (GAP-25-2 dev:fn collision on
+#     the shared context page; GAP-25-6 segment-or-include_all pick is
+#     fail-open on a dropped scope; GAP-25-7 the three Intel-if-any picks)
+#   kernel/src/iommu/intel_encoding.rs (root_entry_offset,
+#     context_entry_offset (bytes), encode_root_entry,
+#     encode_context_entry, slpt_index/slpt_addr, encode_slpt_*,
+#     aw_to_level/agaw_width — all consumed, none edited)
+#   kernel/src/iommu/intel_caps.rs (VtdUnitCaps.aw — the 25.3-cached
+#     value this step adopts; did_supported DID-width bound, P25-R4)
+#
+# Context-table model (GAP-25-2, P25-R3):
+#   IommuUnitTables.intel_context (single shared page) ->
+#   intel_contexts: IntelContextMap — [Option<PhysAddr>; 256] indexed by
+#   bus. Root entry per covered bus -> that bus's private context table;
+#   context entries index context_entry_offset(dev,fn) WITHIN the bus,
+#   so the same dev:fn on two buses can no longer alias.
+#   write_blocked_root_table(manager, unit_index, topology) allocates a
+#   context page per covered bus (INCLUDE_ALL: scope-declared buses +
+#   every bus an enumerated same-segment device sits on; scoped unit:
+#   declared scope buses only). ensure_context_table allocates lazily —
+#   a bus never covered never gets a page. validate_enable_guards now
+#   walks every installed context table. Root entries use
+#   encode_root_entry (bit-identical to the old inline write).
+#
+# Scope-exact selection (GAP-25-6):
+#   New pure module iommu/scope.rs owns the resolution rules (mounted
+#   in r01a-host): UnitScope::covers is the production IommuUnit::covers
+#   predicate; claim() tags Scoped vs Wild (INCLUDE_ALL); a scoped claim
+#   outranks a wildcard on the same segment (VT-d: INCLUDE_ALL covers
+#   only unclaimed devices); two same-rank claims -> Conflicting; zero
+#   claims -> Uncovered. IommuBackendKind + IommuCoverage moved here and
+#   are re-exported from mod.rs (paths stable).
+#   IommuManager::covering_unit_index maps the resolution:
+#   Unit -> Ok(index), Uncovered -> UnsupportedIommu, Conflicting ->
+#   ConflictingIommuCoverage (new variant). program_device_context picks
+#   the covering unit only — a device in a dropped/uncovered scope is
+#   never programmed.
+#
+# Per-device backend resolution (GAP-25-7, P25-R10):
+#   The three "Intel-if-any" picks are gone:
+#     allocate_domain_root -> ensure_domain_root(domain, backend): roots
+#       are now lazy (create_blocked_domain / create_authorized_domain
+#       leave second_level_root=None); the recorded table-page kind must
+#       match the resolved backend — mismatch = ConflictingIommuCoverage.
+#     attach_and_program_device resolves device_backend(bdf) BEFORE the
+#       assignment is recorded — refused outright on uncovered/conflict;
+#       Intel -> program_device_context, AmdVi -> stays under the blocked
+#       DTE table (F-15-2 fail-closed no-op).
+#     verify_domain_translation / revoke_domain_mappings /
+#       map_iova / unmap_iova dispatch on domain_table_backend(domain) =
+#       unanimous backend over the domain's covering units; deviceless
+#       domains take the fabric's only backend and a mixed DMAR+IVRS
+#       posture fails closed (adapter's ConflictingAcpiIommuAuthorities
+#       rule preserved, DQ-25-4). selftest read_leaf_pte dispatches on the
+#       root's recorded table-page kind.
+#
+# AW adoption (25.3's cache consumed):
+#   program_device_context writes encode_context_entry(slpt, did,
+#   caps.aw) — QEMU resolves aw=1 (39-bit, 3-level); asserts caps.aw ==
+#   domain_intel_aw(domain) (unanimous AW over covering Intel units;
+#   deviceless -> fabric-unanimous) and caps.did_supported(did) (P25-R4).
+#   slpt_leaf/read_leaf_pte/map/unmap walk aw_to_level(aw) levels via the
+#   encoders; IOVA ceiling = agaw_width(aw). SELFTEST_IOVA_BASE lowered
+#   to 0x40_0000_0000 (256 GiB) so the roundtrip fits aw=1.
+#
+# Deferral notes:
+#   - program_device_context still rejects at covering unit backend !=
+#     IntelVtd (it is the VT-d context writer; AMD per-device programming
+#     remains the F-15-2 standing no-op).
+#   - audit_iommu_cfg_split.sh CHECK-2 symbol pass/fail is an environment
+#     gap (no llvm-nm on the box); verified by hand with GNU nm: program
+#     symbols present in the iommu-program binary, absent in default.
+#   - RMRR policy + TCG fixture lanes untouched per scope.
+
+## Commands + output tails
+
+# 0. base
+git log --oneline -1 origin/hoplite/parion-f1e092d0  # 083d019
+
+# 1. cargo check -p veridian-kernel --target x86_64-unknown-none
+#    (default / r02b-i1-logical-topology / iommu / iommu-program /
+#     pci-program — all five)
+    Finished `dev` profile ... (0 errors each; only pre-existing warnings)
+
+# 2. cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke \
+#      --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.43s
+
+# 3. tools/audit_iommu_cfg_split.sh — source checks PASS; CHECK-2 symbol
+#    scan unusable here (llvm-nm absent). GNU nm substitute:
+nm /tmp/prog.bin | grep -cE "program_blocked_unit|write_blocked_root_table|VtdRegs"   # 20
+nm /tmp/def.bin  | grep -cE "program_blocked_unit|write_blocked_root_table|VtdRegs"   # 0
+
+# 4. cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+#      --manifest-path $REPO/kernel/tests/r01a-host/Cargo.toml
+#    (in-tree `cargo test` hits the documented E0152 build-std quirk —
+#     driven from a neutral cwd per the harness header.)
+test r25_4::tests::amd_scope_wins_over_intel_wildcard ... ok
+test r25_4::tests::aw_parameterized_depth_and_width ... ok
+test r25_4::tests::context_table_install_is_idempotent ... ok
+test r25_4::tests::covers_semantics_pinned ... ok
+test r25_4::tests::mixed_table_resolves_per_device_backend ... ok
+test r25_4::tests::per_bus_context_tables_do_not_collide ... ok
+test r25_4::tests::per_bus_model_source_shape ... ok
+test r25_4::tests::same_rank_claims_conflict ... ok
+test r25_4::tests::scoped_claim_outranks_include_all ... ok
+test r25_4::tests::selection_source_shape ... ok
+test r25_4::tests::selftest_window_inside_narrowest_aw ... ok
+test r25_4::tests::uncovered_device_is_refused ... ok
+test result: ok. 1373 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+test result: ok. 19 passed; 0 failed; 0 ignored   (doctests)
+# -> baseline 1361 + 12 new r25_4 pins = 1373, 0 regressions, ignore
+#    count unchanged (19).
+
+## Result
+
+Per-bus context tables kill the dev:fn collision (IntelContextMap, lazy
+per-bus pages, blocked table per covered bus). Selection is scope-exact
+through iommu/scope.rs: scoped > INCLUDE_ALL, uncovered/conflicting fail
+closed. Backend resolution is per-device (device_backend /
+domain_table_backend); domain roots are lazy and kind-verified. Context
+entries consume cached caps.aw + DID bound; SLPT depth follows aw.
+Host suite: 1373/0/19.
