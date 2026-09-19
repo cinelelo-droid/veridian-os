@@ -1,0 +1,164 @@
+# PLAN-PHASE26 — first production driver domain under the claim model (R0.8 Track-E continuation)
+
+**Base:** `hoplite/parion-f1e092d0` @ `a5b5292` (post-merge of
+25.13a + 24.8d; 25.13b/25.13c in flight elsewhere).
+**Track:** R0.8 → Track-E — Ring-3 services build-out on the driver-domain
+claim model (RING0_ROADMAP: R0.7/R0.8 are the last Ring-0 surface
+contracts before the R0.12 ABI-freeze gate).
+
+**Why now:** Phase 24 delivered the claim machinery + DDENV + Authority
+caps + TCG evidence on a *declared platform test device* (tcg_driver,
+ns=1 id=0); Phase 25 delivered VT-d programming + the broker-provisioned
+virtio-blk handoff under the emulated IOMMU (25.11). The two surfaces
+have never been joined: a claim on a real PCI device mints an Authority
+cap + a *decorative* `VirtioDevice` handle that cannot drive any
+`SYS_VIRTIO_*` verb (adversarial F-9 note). The milestone — a production
+driver domain claiming its device through DDENV and doing end-to-end
+block I/O under TCG — is exactly the join.
+
+**What Phase 26 produces:** `virtio_blk_driver` spawned via
+`spawn_driver_domain` (not the legacy `spawn_virtio_driver`/`SYS_VIRTIO_BIND`
+path), claiming the DMAR-joined PCI record for the emulated virtio-blk
+(`0000:00:03.0`, namespace 0), receiving a *working* claim-bound
+`VirtioDevice` handle + `Authority(DEVICE_DMA)`, corroborating its DDENV
+block through both delivery doors, and completing a block read/write
+round-trip through the emulated device under translated DMA.
+
+Rulings marked *(provisional — architect owns)* are this plan's best
+read of the contract + audit; they need architect confirmation before
+implementation steps start.
+
+## Normative inputs (binding)
+
+- `docs/ring0/R0_8_DRIVER_DOMAINS.md` — the contract: §2 claim op/window,
+  §3.1 DDENV schema + §3.2 inventory publication, §4 lifecycle, §5 IRQ
+  singleton rule (MSI sources deliver no cap), §6 authority model,
+  §8 INV-DD-1..14, §10 evidence classes, §11 deferrals.
+- `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — rows 40–48 (`SYS_VIRTIO_*`),
+  47 claim-equivalence, 60 (`DMA_DOMAIN_CREATE` ← `Authority(DEVICE_DMA|
+  VM_HOSTING)`), 70 (`SYS_DEVICE_CLAIM`), §4 CapType table, §5 boot slots.
+- `docs/ring0/R0_6_IOMMU_DESIGN.md` — §5.1 IR precondition, §5.2 G3
+  documented bypass, §6.1–6.6 assignment predicates.
+- `REVIEW-EXTERNAL-PHASE24-{ADVERSARIAL,FIDELITY}-2026-09-19.md` and
+  `REVIEW-INTERNAL-PHASE25-2026-09-19.md` — residuals this phase picks up
+  (per-step in the Carries table).
+- `PLAN-PHASE24.md` / `PLAN-PHASE25.md` — format + lane discipline.
+
+## Rulings
+
+| ID | Ruling (provisional unless ratified) |
+|---|---|
+| P26-R1 | The contract is normative. No `docs/ring0/` text is rewritten by implementation lanes; divergences are flagged to the architect (R-24-6 carried). |
+| P26-R2 | One commit per step, sidecar per step (`kernel/logs/solo-integration/r26-*-*.cmd.txt`), ledger rows here only — no rows in PLAN-PHASE24/25. No `cargo fmt --all` (R-24-5 carried). |
+| P26-R3 | No hardware claims. TCG evidence proves the emulated path only (§10). QEMU's DMAR scopes the emulated virtio-blk — that is the authoring source for the claim target, not real enumeration. |
+| P26-R4 | The claim↔handoff join is opt-in by provenance: a PCI claim target with a registered `VIRTIO_DEVICES` entry mints the working handle (`object_ref` = table index, claim-bound); a PCI target without an entry keeps today's tagged-inert encoding. *Provisional.* |
+| P26-R5 | The claim-minted working handle consumes the `handed_off` latch (claim exclusivity makes a subsequent `SYS_VIRTIO_BIND` on the same BDF fail closed — symmetric with the existing `claim_state` check); revoke/re-claim semantics for the latch are settled in the join step (DQ-26-2). |
+| P26-R6 | The milestone run profile is the union `r02b-i1-logical-topology,pci-program,iommu-program-confirm` — the first run to compose the R0.8 inventory path with the R0.7 programming path. Composition must be verified before lane work fans out. |
+| P26-R7 | The PCI endpoint record's `PciMsi` source stays an MSI source: per §5 it delivers no Interrupt cap, and the DDENV entry publishes `non_isa_irq_count=1`. No fabricated ISA line is authored onto the PCI record for the milestone (DQ-26-1 covers whether a real INTx line should be authored). |
+| P26-R8 | When a `DRIVER_DOMAINS` spec claims the same ELF that `find_file("virtio_blk_driver.elf")` feeds to the legacy spawn, the domain spec wins and the legacy `SYS_VIRTIO_BIND` spawn is suppressed for it — otherwise init would bind-then-claim the same device and the second path fails closed on `claim_state`. |
+
+## Steps
+
+| Step | Description | Doability | Depends on |
+|---|---|---|---|
+| 26.1 | **Claim↔handoff join (kernel).** In `device_claim`'s plan builder (`cap/space.rs`): PCI target whose BDF matches an active `VIRTIO_DEVICES` entry → `ClaimSlot::DeviceHandle` mints `object_ref = index` (working handle) bound to `(DeviceId, gen)`; `mark_handed_off` on install; absent/mismatched entry keeps `packed_target\|CLAIM_HANDLE_TAG`. New `handoff::entry_index_for_bdf` accessor. Host pins: join mint + `SYS_VIRTIO_GET_STATUS` via claimed handle; VIRTIO_BIND-after-claim denied; claim-after-bind denied; revoke sweeps the working handle; absent-entry inert fallback. | host | — |
+| 26.2 | **Init domain spec for `virtio_blk_driver` (init).** New `DRIVER_DOMAINS` entry: namespace `DEVICE_NS_PCI_BDF`, `record_id` = PCI-packed `00:03.0` (`3<<11` = `0x1800`), `class = DDENV_CLASS_GENERIC`, `class_tag = 0x30` (`DMAR_ENDPOINT_TYPE_TAG`), `EXCLUSIVE`, fresh `base_slot` window; new cnode/tcb pair (270/271), `anchor_base` 416, and a staging band audited free of `AGENT_MEM_GRANT_SLOT`=490 and the choreo/validate slots (450..464). Suppress the legacy `spawn_virtio_driver` dispatch for a spec-claimed ELF (P26-R8). File-disjoint from 26.1 — parallel-capable; merged result only functions with 26.1. | host | 26.1 (semantic) |
+| 26.3 | **virtio-blk driver DDENV corroboration (crate).** `crates/virtio-blk-driver` reads the DDENV block through the initial-RDI door (24.8c carry — the entry-register convention) and corroborates `SYS_THREAD_ARG0` equality; resolves its device entry and uses `handle_slot`/`dma_authority_slot` from DDENV instead of the hardcoded `CHILD_CSPACE_VIRTIO_DEVICE_SLOT`=320; identical `SYS_VIRTIO_*` protocol thereafter. Optional evidence leg: `SYS_DMA_DOMAIN_CREATE` with the claim-delivered `Authority(DEVICE_DMA)` — CREATE succeeds under TCG; attach stays §5.1-gated (DQ-26-4). | host | 26.1, 26.2 |
+| 26.4 | **tcg_driver initial-RDI corroboration (24.8c carry).** Extend the TCG fixture to read the initial-RDI door and assert `RDI == arg0 == DDENV_MAP_VADDR` before `corroborate_ddenv` — closes the residual the 24.8c lane explicitly left out of lane. | host (TCG-visible) | — (parallel) |
+| 26.5 | **Pow2 multi-page IoMem residual (24.8a).** Resolve the claimable-but-unmappable class: either restrict claims to `size_bits==12` windows (reject larger declared windows fail-closed at plan time — recommended, minimal diff) or implement map-slice decomposition in `VSPACE_MAP_FRAME`. Touches `cap/space.rs` — serialize after 26.1 for file hygiene. | host | 26.1 (file ownership) |
+| 26.6 | **`map_domain_page` read:true disposition (F-20).** Document the hardware-constrained always-R SLPT leaf in `intel_vtd.rs`/`intel_encoding.rs` (+ audit note), or refuse W-only authorize requests — recommend document (VT-d cannot express W-without-R; matches Linux). | host | — (parallel) |
+| 26.7 | **TCG milestone evidence run.** New runner `tools/run-r26-*-tcg.sh` modeled on `run-r25-11-tcg.sh` + `run-r24-6b-tcg.sh`: kernel features `r02b-i1-logical-topology,pci-program,iommu-program-confirm` (P26-R6 — verify the triple composes via `cargo check` first), initramfs stages `virtio_blk_driver.elf` (domain-spawned; keep `registry.elf` excluded — wedge workaround stands) and optionally `tcg_driver.elf` for regression. Ordered marker chain: claim → DDENV corroborated (both doors) → working handle → `virtio_get_status` → `SYS_VIRTIO_DMA_MAP` → sector write+read round-trip PASS through the emulated virtio-blk under translated DMA. `.cmd.txt` sidecars per run. | emulated (TCG) | 26.1, 26.2, 26.3 |
+| 26.8 | *(optional stretch — architect decides)* Second PCI device claim domain: claim-only stub domain on the e1000 NIC (`0000:00:02.0`, also a DMAR endpoint scope) proving multi-PCI-device claiming — claim + DDENV corroborate + exit, no driver work. | host+TCG | 26.1, 26.2 pattern |
+| 26-rev | Internal adversarial + fidelity review of the phase (24.7/25-rev precedent). | review | 26.1–26.7 |
+
+Step numbering is provisional — the architect may re-scope. Lane
+discipline: disjoint file ownership per step (26.1/26.5 share
+`cap/space.rs` and are sequenced; the rest are disjoint), `git pull
+--rebase` before push, ledger rows appended at table end.
+
+## Carries — open deferrals dispositioned per step
+
+| Deferral / finding | Origin | Disposition |
+|---|---|---|
+| TCG fixture reads `arg0` only — initial-RDI door unverified | PLAN-PHASE24 ledger 24.8c | **Closed by 26.3 + 26.4** (production driver and fixture both corroborate both doors) |
+| Claim-installed `VirtioDevice` handle inert on `SYS_VIRTIO_*` (`object_ref` tagged) | REVIEW-EXTERNAL-24 adversarial F-9 (note) | **Closed by 26.1** for handoff-registered PCI devices; tagged encoding remains for unprovisioned targets |
+| Pow2 multi-page IoMem windows claimable but unmappable | 24.8a residual + adversarial F-3 | **Resolved by 26.5** — restrict or decompose per P26 ruling |
+| `map_domain_page` hardcodes `read: true` (W-only silently gains R) | REVIEW-INTERNAL-25 F-20 | **Closed by 26.6** — document or refuse |
+| TCG-side leftovers: `irq_count` honesty for non-ISA sources; non-pow2 declarations | coordinator note | **Folded:** DDENV `non_isa_irq_count` publication verified in 26.7's marker chain; non-pow2 residual is 26.5 |
+| REGISTRY wedge (Phase-11.4 doomed-client stall) | r24-6b runner note | **Left open** — no fix commit at head `a5b5292` (`git log --all` clean); 26.7 runner keeps the stage-only-needed-ELFs workaround |
+| `SYS_VIRTIO_*` use-verbs don't check OwningRoot on the handle | adversarial F-7 note | **Left open / DQ-26-3** — becomes live once 26.1 mints real handles |
+| Internal F-3/F-4/F-5 (map-record-after-hw leak, quarantine stub, §5.1 gate unreachable) | REVIEW-INTERNAL-25 majors | **Left open** — in-flight 25.13b/25.13c lanes, not re-scoped here |
+| Internal F-7..F-12 minors (register_iommu over-deny, scope_to_bdf phantoms, one-page VtdRegs::map, missing fences, IR bookkeeping, IEC) | REVIEW-INTERNAL-25 minors | **Left open** — corrective-wave scope, unchanged |
+| MSI/MSI-X door, IRQ trigger/polarity/destination, shared-IRQ semantics, Shared-access shapes, SharedFrame, async VMM channel, `Failed` hardware-reset, real-inventory authoring | contract §11 named deferrals | **Left open** — unchanged |
+| Per-domain VMM surface beyond `vmm_smoke`'s VM_HOSTING claim | milestone question | **Not owed this phase** — `vm_create` under TCG is backend-absent; DQ-26-6 records the boundary |
+| Second driver domain | milestone question | **Optional 26.8** — architect decides |
+| Real-hardware evidence (attach under real IR, real PCI enumeration feeding inventory) | §10 hardware-gated | **Left open** — user-owned per roadmap |
+
+## Design questions (provisional rulings — evidence may revise)
+
+- **DQ-26-1 IRQ leg on the production device:** the DMAR-joined record
+  for `00:03.0` declares only `PciMsi{bdf,0}` — §5 delivers no Interrupt
+  cap, so the production claim's IRQ-bind leg is structurally empty and
+  IRQ evidence stays on `tcg_driver`'s ISA line. The emulated device
+  asserts INTx (no MSI-X programming exists), so a `LegacyIsaLine{gsi}`
+  *could* be authored — but the PCI INTx→GSI route under q35 needs a
+  discovery read (PCI cfg 0x3C/0x3D + _PRT) and risks colliding with the
+  declared test device's line 11 (shared-IRQ is a §11 deferral).
+  Recommend: no fabricated line this phase; architect rules whether the
+  discovery leg is worth a stretch step.
+- **DQ-26-2 `handed_off` on claim-minted handles:** does a claim-set
+  latch persist across the claim's own revoke→re-claim cycle (blocking
+  gen-2's working handle), or is the latch released in the sweep?
+  Recommend: release on claim teardown — gen-N handle unusable by
+  construction, gen-N+1 must mint cleanly.
+- **DQ-26-3 OwningRoot on use-verbs:** now that claim mints a real
+  handle, should `SYS_VIRTIO_*` arms verify the caller root is the
+  handle's claim OwningRoot? Recommend no — cap possession is the check,
+  identical to the bind path; the binding table confines it to the
+  claiming generation. Flag for architect.
+- **DQ-26-4 DEVICE_DMA authority exercise:** the milestone delivers
+  `Authority(DEVICE_DMA)` into the domain; `SYS_DMA_DOMAIN_CREATE` works
+  but `SYS_DMA_ATTACH` is §5.1-IR-gated and unreachable under TCG. Is
+  CREATE+MAP evidence desired in-driver, or authority-delivery
+  sufficient? Recommend delivery + CREATE evidence; attach stays
+  hardware/deferred-lane.
+- **DQ-26-5 boot-time pre-attach:** `boot_selftest` attaches `00:03.0`
+  to a manager-level domain and authorizes the G3 window *before* the
+  domain claims it. Under TCG this stays required (the §5.2-documented
+  G3 path is the only reachable DMA route). Flag: on the claim-model
+  world the attach arguably belongs to the claiming domain — architect
+  note for the Track-E write-up, not a blocker.
+- **DQ-26-6 PCI record class/tag:** the spec must name
+  `GENERIC`/`0x30` (the DMAR-join tag) because `resolve()` joins on
+  (class, class_tag). Should the join author richer classes from the
+  probed PCI topology (00:03.0 is class 01/00 = Storage)? Probed PCI
+  data arrives after inventory freeze in today's ordering — recommend
+  keep `0x30` and record the authoring-fidelity question for Track-E.
+- **DQ-26-7 legacy spawn path:** suppress on spec-collision (P26-R8)
+  vs. remove `spawn_virtio_driver` outright. Recommend suppress — other
+  profiles still stage the ELF without a domain spec.
+
+## Out of scope
+
+Real-hardware steps (user-owned: 25.12 hardware run); MSI/MSI-X door and
+IRQ trigger/polarity (§11); shared-IRQ semantics; REGISTRY wedge fix
+(other lane — workaround stands); VT-d corrective internals covered by
+in-flight 25.13b/c; VMM build-out beyond the existing vmm_smoke claim;
+raw-MMIO driver model (claim would need declared BAR windows + driver
+transport rewrite — mediated `SYS_VIRTIO_*` is the TCG-demonstrable
+path); contract text edits.
+
+## Ledger
+
+| Step | Description | Status | Commit |
+|---|---|---|---|
+
+*(empty — draft plan)*
+
+## Sign-off
+
+| Role | Sign-off |
+|---|---|
+| PLANNING lane (this draft) | `phase26: PLAN-PHASE26 draft` |
+| ARCHITECT (rulings + step acceptance) | — |
+| RE-REVIEWER | — |

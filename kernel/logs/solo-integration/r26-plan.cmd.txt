@@ -1,0 +1,83 @@
+# r26-plan — PLAN-PHASE26 draft (planning lane, no implementation)
+#
+# Tasking: analyze R0.8/Track-E state post Phase-24 (driver domains,
+# 24.8a–d corrective wave) + Phase-25 (Intel VT-d, 25.13a merged,
+# 25.13b/c in flight) and produce a draft PLAN-PHASE26.md proposing the
+# next phase: first production driver domain under the claim model.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ a5b5292. Branch p26/plan-draft.
+
+## Steps performed
+
+git clone https://github.com/cinelelo-droid/veridian-os.git
+git checkout -b p26/plan-draft origin/hoplite/parion-f1e092d0
+
+## Normative inputs read
+
+- docs/ring0/R0_8_DRIVER_DOMAINS.md (§1–§11: claim op, DDENV schema,
+  inventory publication, lifecycle, IRQ singleton, authority model,
+  INV-DD-1..14, evidence classes, named deferrals)
+- docs/ring0/R0_6_IOMMU_DESIGN.md (syscalls 60–66, §5.1 IR gate,
+  §5.2 G3 bypass, §6 assignment predicates)
+- docs/ring0/R0_E1_RING3_ABI_CONTRACT.md (rows 40–48 SYS_VIRTIO_*,
+  row 47 claim-equivalent, row 60 authority mint, row 70 claim,
+  §4 CapType 18, §5 boot slots)
+- PLAN-PHASE24.md + PLAN-PHASE25.md (format: rulings, steps w/ deps,
+  ledger, sign-off; per-step lane sizing + sidecar convention)
+- REVIEW-EXTERNAL-PHASE24-{ADVERSARIAL,FIDELITY}-2026-09-19.md
+- REVIEW-INTERNAL-PHASE25-2026-09-19.md
+- kernel/src/cap/space.rs (claim plan builder ~2280–2700,
+  decode_claim_target ~940–976, CLAIM_HANDLE_TAG)
+- kernel/src/platform/{wiring.rs,device_tree.rs,iommu_wiring.rs}
+  (author_declared_resources; join_iommu_inventory authors
+  DeviceId::Pci endpoints w/ dma_scope + PciMsi source)
+- kernel/src/virtio/{handoff.rs,boot_selftest.rs}
+- init/src/{loader.rs,main.rs} (DRIVER_DOMAINS, spawn_driver_domain,
+  legacy spawn_virtio_driver dispatch at main.rs:2624)
+- tcg_driver/src/main.rs, crates/virtio-blk-driver/src/main.rs,
+  vmm_smoke/src/main.rs
+- tools/run-r24-6b-tcg.sh, tools/run-r25-11-tcg.sh
+- kernel/logs/r25-11/logs/*.log (PCI probe: virtio-blk-pci enumerated
+  at bdf 0000:00:03.0 vendor=1af4 device=1042)
+
+## Findings driving the proposed step list
+
+- The claim-installed VirtioDevice handle is decorative:
+  object_ref = packed_target|CLAIM_HANDLE_TAG (bit 48) rejects on every
+  SYS_VIRTIO_* verb bounds check (adversarial F-9). The join —
+  mint object_ref=VIRTIO_DEVICES index when the claimed PCI BDF has a
+  registered handoff entry — is the phase's enabling kernel step.
+- The DMAR join (25.6/25.6b) already authors DeviceId::Pci endpoint
+  records into the frozen inventory, and loader/inventory_fill.rs
+  publishes segment-0 PCI records under namespace 0 — the QEMU rig's
+  virtio-blk at 00:03.0 is a named claim target today under
+  pci-program,iommu-program-confirm (+r02b-i1 for the inventory tree;
+  feature triple previously uncomposed — P26-R6).
+- That record declares dma_scope (→ Authority(DEVICE_DMA) mints) and a
+  PciMsi IRQ source — §5 delivers no Interrupt cap for MSI sources, so
+  the claim window is [Authority, DeviceHandle]; IRQ-bind evidence stays
+  on tcg_driver's declared ISA line (DQ-26-1).
+- init's spawn_virtio_driver (SYS_VIRTIO_BIND → child slot 320) is
+  claim-equivalent (24.8a F-6): on the same device the two paths are
+  mutually exclusive — DRIVER_DOMAINS spec must suppress the legacy
+  dispatch for the shared ELF (P26-R8).
+- Under TCG, SYS_DMA_ATTACH is unreachable (§5.1 IR gate; QEMU's IOAPIC
+  sid > IR_TABLE_MAX_SID fails IR enable fail-closed, per r25-11 log) —
+  production DMA rides the §5.2-documented G3/handoff path; the
+  claim-delivered DEVICE_DMA authority is deliverable + CREATE-able but
+  not attachable under emulation.
+- REGISTRY wedge (Phase-11.4 doomed-client stall): no fix commit at
+  head — runner keeps the stage-only-needed-ELFs workaround (carry).
+
+## Artifacts
+
+- PLAN-PHASE26.md (draft; rulings P26-R1..R8 provisional pending
+  architect; ledger left empty)
+
+## Verification
+
+Planning artifact only — no code touched. One doability check run:
+`cargo check --target x86_64-unknown-none --features
+"r02b-i1-logical-topology,pci-program,iommu-program-confirm"` →
+Finished clean (warnings-only output); the P26-R6 milestone feature
+triple composes.
