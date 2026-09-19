@@ -290,10 +290,10 @@ fn ccmd_encodings_match_granularity_encoding() {
 #[test]
 fn iotlb_encodings_match_granularity_encoding() {
     assert_eq!(encode_iotlb_global(), 0x9000_0000_0000_0000);
-    // Domain-scoped with CAP-required drains: IVT|2<<60|DR|DW|DID<<32.
+    // Domain-scoped with CAP-required drains: IVT|2<<60|DR(49)|DW(48)|DID<<32.
     assert_eq!(
         encode_iotlb_domain(0x1234, true, true),
-        0xAC00_1234_0000_0000
+        0xA003_1234_0000_0000
     );
     assert_eq!(
         encode_iotlb_domain(0x1234, false, false),
@@ -306,9 +306,9 @@ fn iotlb_encodings_match_granularity_encoding() {
     );
     assert_eq!(
         encode_iotlb_page(0x1234, true, true),
-        0xBC00_1234_0000_0000
+        0xB003_1234_0000_0000
     );
-    assert_eq!(iotlb_iaig(3u64 << 56), 3);
+    assert_eq!(iotlb_iaig(3u64 << 57), 3);
     assert_eq!(encode_iotlb_global(), IOTLB_IVT | IOTLB_GLOBAL);
 }
 

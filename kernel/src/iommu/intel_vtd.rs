@@ -32,7 +32,7 @@ use super::intel_encoding::{
     encode_ccmd_domain, encode_ccmd_global, encode_context_entry, encode_frcd_release,
     encode_iotlb_domain, encode_iotlb_global, encode_iotlb_page, encode_irta,
     encode_irte_fixed, encode_root_entry, encode_slpt_dir_entry, encode_slpt_leaf_entry,
-    fsts_fri, iotlb_iaig, slpt_addr, slpt_index, vtd_source_id,
+    fsts_fri, gcmd_write, iotlb_iaig, slpt_addr, slpt_index, vtd_source_id,
 };
 #[cfg(feature = "iommu-program")]
 use super::intel_invscope::{ContextScope, InvalidatePlan, IotlbScope};
@@ -172,8 +172,11 @@ pub fn program_blocked_unit(
     fence(Ordering::SeqCst);
     crate::serial_println!("[IOMMU][VT-d] root table address written");
 
-    let gcmd = regs.read32(VT_D_GCMD_REG) | GCMD_SRTP;
-    regs.write32(VT_D_GCMD_REG, gcmd);
+    // GCMD is desired-state (§10.4.4): compose against latched GSTS so
+    // enables this write isn't changing carry forward — QEMU reads
+    // GCMD as 0, so a blind read-modify-write of the command register
+    // would implicitly clear them.
+    regs.write32(VT_D_GCMD_REG, gcmd_write(regs.read32(VT_D_GSTS_REG), GCMD_SRTP));
     poll_status32(&regs, VT_D_GSTS_REG, GSTS_RTPS, GSTS_RTPS)?;
     crate::serial_println!("[IOMMU][VT-d] root table pointer accepted");
 
@@ -215,12 +218,16 @@ pub fn program_blocked_unit(
         }
     };
 
-    // QEMU (10.2) reads GCMD as 0 (write-through register), so a blind
-    // read-modify-write here would clear SRTP; `gcmd_desired` instead
-    // carries every committed bit — SRTP is idempotent once RTPS is set,
-    // SIRTP|IRE when IR was enabled above, and TE is the bit we intend
-    // to change.
-    regs.write32(VT_D_GCMD_REG, gcmd_desired | GCMD_TE);
+    // QEMU (10.2) reads GCMD as 0 (write-through register), so the new
+    // bits come from `gcmd_desired` — every bit committed so far: SRTP
+    // is idempotent once RTPS is set, SIRTP|IRE when IR was enabled
+    // above — while `gcmd_write` carries forward any enable bits latched
+    // in GSTS that this write doesn't intend to change. TE is the bit
+    // being requested.
+    regs.write32(
+        VT_D_GCMD_REG,
+        gcmd_write(regs.read32(VT_D_GSTS_REG), gcmd_desired | GCMD_TE),
+    );
     crate::serial_println!("[IOMMU][VT-d] translation enable requested");
     poll_status32(&regs, VT_D_GSTS_REG, GSTS_TES, GSTS_TES)?;
     manager.units[unit_index].translation_enabled = true;
@@ -399,9 +406,10 @@ fn validate_enable_guards(
 /// selective IOTLB write, per the register-interface ordering. Each
 /// descriptor's validity bit (CCMD.ICC, IOTLB.IVT) is polled to zero
 /// with the existing bounded pattern before reuse. The CAIG/IAIG
-/// readback — the granularity hardware actually applied — is the
-/// completion check that stays hardware-gated: it is read and logged,
-/// never asserted (emulated units report the requested granularity).
+/// readback is the granularity hardware actually performed — QEMU
+/// writes it back at CCMD[60:59]/IOTLB[58:57] and it can differ from
+/// the request (coarser) — so it is logged for observation, never
+/// asserted against the requested IIRG/CIRG.
 #[cfg(feature = "iommu-program")]
 fn run_invalidate_plan(
     regs: &VtdRegs,
@@ -687,12 +695,12 @@ pub fn program_device_context(
         regs.write64(VT_D_RTADDR_REG, root.as_u64());
         core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
     }
-    let srtp_command = if gsts & GSTS_TES != 0 {
-        GCMD_SRTP | GCMD_TE
-    } else {
-        GCMD_SRTP
-    };
-    regs.write32(VT_D_GCMD_REG, srtp_command);
+    // GCMD is desired-state (§10.4.4): a write that omits a latched
+    // enable bit requests its disable — on an IR-armed unit SRTP-only
+    // would implicitly clear IRE/SIRTP while `ir.enabled` stays cached.
+    // Composing against latched GSTS keeps TE/IRE and the other enables
+    // this write doesn't intend to change.
+    regs.write32(VT_D_GCMD_REG, gcmd_write(gsts, GCMD_SRTP));
     poll_status32(&regs, VT_D_GSTS_REG, GSTS_RTPS, GSTS_RTPS)?;
     // P25-R4 (25.5): scope the invalidation to the domain whose context
     // entry was just written — DID = `domain_id.0`, the same value the
@@ -700,7 +708,13 @@ pub fn program_device_context(
     run_invalidate_plan(&regs, &caps, InvalidatePlan::for_domain(Some(domain_id.0), &caps))?;
     clear_faults(&regs);
     if gsts & GSTS_TES == 0 {
-        regs.write32(VT_D_GCMD_REG, GCMD_SRTP | GCMD_TE);
+        // Re-read GSTS: the SRTP write above may have latched RTPS, and
+        // the enable bits to carry forward are read fresh per §10.4.4.
+        let gsts_now = regs.read32(VT_D_GSTS_REG);
+        regs.write32(
+            VT_D_GCMD_REG,
+            gcmd_write(gsts_now, GCMD_SRTP | GCMD_TE),
+        );
         poll_status32(&regs, VT_D_GSTS_REG, GSTS_TES, GSTS_TES)?;
     }
     Ok(())

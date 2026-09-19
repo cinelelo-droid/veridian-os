@@ -64,8 +64,11 @@ pub enum IotlbScope {
     /// page-selective form (`None` when no IOVA range was supplied).
     Domain { did: u16, psi: Option<PsiDegrade> },
     /// Page-selective: `iva` is the pre-encoded IVA register value
-    /// (`encode_iva(addr, am, ih=true)` — IH set so stale non-leaf
-    /// page-walk-cache entries are invalidated with the leaves).
+    /// (`encode_iva(addr, am, ih=true)` — IH asserts non-leaf paging-
+    /// structure entries covering the range were not modified, so
+    /// hardware may preserve cached non-leaf entries; veridian's SLPT
+    /// only ever writes leaf PTEs, never frees/repoints intermediate
+    /// tables, which is exactly what licenses ih=true).
     Page { did: u16, iva: u64 },
 }
 

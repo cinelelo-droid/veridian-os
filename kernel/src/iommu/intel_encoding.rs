@@ -78,6 +78,22 @@ pub const GSTS_FLS: u32 = 1 << 29;
 pub const GSTS_RTPS: u32 = 1 << 30;
 pub const GSTS_TES: u32 = 1 << 31;
 
+/// GCMD preserve mask for the spec's serialized update recipe
+/// (§10.4.4): `GCMD = (GSTS & GCMD_PRESERVE_MASK) | new_bits`. Keeps
+/// the enable bits GSTS mirrors back (TE, EAFL, QIE, IRE, CFI, plus
+/// the reserved low field) and drops the one-shot command bits
+/// (SRTP, SFL, WBF, SIRTP) that complete-and-clear in hardware.
+pub const GCMD_PRESERVE_MASK: u32 = 0x96FF_FFFF;
+
+/// Compose a GCMD write: the latched enable bits observed in `gsts`
+/// carried forward, OR'd with the new command/request bits. GCMD is a
+/// desired-state register — an enable bit absent from a write is a
+/// request to disable that feature, so every write must carry forward
+/// the latched state it does not intend to change.
+pub const fn gcmd_write(gsts: u32, new_bits: u32) -> u32 {
+    (gsts & GCMD_PRESERVE_MASK) | new_bits
+}
+
 // ---------------------------------------------------------------------------
 // RTADDR (0x20) — root-table pointer + translation-table mode.
 // ---------------------------------------------------------------------------
@@ -108,9 +124,16 @@ pub const fn cap_did_width(cap: u64) -> u8 {
     4 + 2 * cap_nd(cap)
 }
 
-/// Maximum encodable domain id for this unit.
+/// Maximum encodable domain id for this unit. DID fields are 16 bits
+/// in every consumer (context entry, CCMD, IOTLB), so the bound caps
+/// at 0xFFFF even for a pathological ND=7 (reserved) decode.
 pub const fn cap_did_max(cap: u64) -> u32 {
-    (1u32 << cap_did_width(cap) as u32) - 1
+    let max = (1u32 << cap_did_width(cap) as u32) - 1;
+    if max > 0xffff {
+        0xffff
+    } else {
+        max
+    }
 }
 
 pub const fn cap_afl(cap: u64) -> bool {
@@ -747,12 +770,14 @@ pub const IOTLB_IIRG_MASK: u64 = 3 << 60;
 pub const IOTLB_GLOBAL: u64 = 1 << 60;
 pub const IOTLB_DOMAIN: u64 = 2 << 60;
 pub const IOTLB_PAGE: u64 = 3 << 60;
-/// DR: drain reads (required when CAP.DRD).
-pub const IOTLB_DR: u64 = 1 << 59;
-/// DW: drain writes (required when CAP.DWD).
-pub const IOTLB_DW: u64 = 1 << 58;
-/// IAIG [58:56]: read-only actual granularity applied.
-pub const IOTLB_IAIG_MASK: u64 = 3 << 56;
+/// DR: drain reads (required when CAP.DRD) — IOTLB bit 49
+/// (§10.4.8.1 Figure 10-50).
+pub const IOTLB_DR: u64 = 1 << 49;
+/// DW: drain writes (required when CAP.DWD) — IOTLB bit 48.
+pub const IOTLB_DW: u64 = 1 << 48;
+/// IAIG [58:57]: read-only actual granularity applied (§10.4.8.1
+/// Figure 10-50; QEMU writes back the performed granularity here).
+pub const IOTLB_IAIG_MASK: u64 = 3 << 57;
 pub const IOTLB_DID_SHIFT: u32 = 32;
 pub const IOTLB_DID_MASK: u64 = 0xffff;
 
@@ -789,12 +814,15 @@ pub const fn encode_iotlb_page(did: u16, drain_read: bool, drain_write: bool) ->
 
 /// IAIG: granularity actually applied (read IOTLB after IVT clears).
 pub const fn iotlb_iaig(value: u64) -> u8 {
-    ((value & IOTLB_IAIG_MASK) >> 56) as u8
+    ((value & IOTLB_IAIG_MASK) >> 57) as u8
 }
 
 /// IVA register fields.
 pub const IVA_ADDR_MASK: u64 = !0xFFF;
-/// IH: hint — invalidate non-leaf (interior) entries too.
+/// IH: invalidation hint — when set, software asserts it has NOT
+/// modified the non-leaf paging-structure entries covering ADDR/AM, so
+/// hardware may preserve cached non-leaf (paging-structure-cache)
+/// entries; when clear, hardware must invalidate non-leaf entries too.
 pub const IVA_IH: u64 = 1 << 6;
 /// AM [5:0]: address mask — flush size is 2^(AM) pages starting at ADDR.
 pub const IVA_AM_MASK: u64 = 0x3f;
