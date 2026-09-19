@@ -1,7 +1,7 @@
 timestamp=2026-09-19T12:05:00Z
 runner=debug+fix lane (phase26 j — gen2 IRQ rebinding defect)
 step=r26-j — TCG-DRIVER FAIL gen2 irq_ack arm ("IRQ 11 is not bound")
-base=hoplite/parion-f1e092d0 @ beb15ca
+base=hoplite/parion-f1e092d0 @ 5964f0e (rebased; repro + initial fix ran on beb15ca — head then was beb15ca, upstream merged p26/e + 26.5 mid-lane)
 toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 6.2.0 TCG, OVMF 4M, -smp 1
 
 scope: reproduce the gen-2 IRQ-ack failure under
@@ -19,7 +19,9 @@ reproduction (unmodified beb15ca, TCG, --with-registry):
     [SYSCALL] SYS_IRQ_ACK: IRQ 11 is not bound
     [TCG-DRIVER] FAIL gen2 irq_ack arm
   log: kernel/logs/r26-j/repro/logs/r24-6b-tcg.log
-  The failure line is syscall/mod.rs:4050 — reached only AFTER the
+  The failure line is syscall/mod.rs:4072 (4050 on the beb15ca
+  repro base; the p26/e m-4 BIND-arm recheck shifted it +22) —
+  reached only AFTER the
   Interrupt cap lookup, the singleton check, and the MAX_IRQ_LINE
   bound all passed: the gen-2 Interrupt cap WAS re-minted into the
   window (suspect d ruled out), and the registry lookup missed before
@@ -101,8 +103,14 @@ evidence:
       re-claim gen=2 → SYS_INTERRUPT_BIND bound IRQ 11 again →
       irq bound gen=2 → gen2 caps live → irq fired gen=2 →
       irq notified gen2 → irq acked gen2 → [TCG-DRIVER] PASS
-  host suite: 1551 pass / 0 fail / 19 ignored (baseline 1548 + 3
-    r26_j pins) + 19 doctests.
+  host suite: 1567 pass / 0 fail / 19 ignored on the rebased base
+    (1551 pre-rebase; upstream added 16 via r26_5/r26_9) + 19
+    doctests.
+  fixed/ evidence regenerated post-rebase on 5964f0e — upstream's
+    26.9g m-4 BIND-arm recheck (CAP_SPACE-hold + CDT-edge liveness
+    on the Interrupt cap) does not change the claim-keyed semantics:
+    the gen-2 re-bind still lands keyed (dev,gen2) and the run still
+    reaches PASS with the full marker chain.
   cargo check: veridian-kernel default + r02b-i1-logical-topology;
     veridian-shared/init/libveridian/vmm_smoke/tcg_driver all green.
 
