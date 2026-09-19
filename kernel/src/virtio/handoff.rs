@@ -189,6 +189,31 @@ pub fn set_iommu_domain(handle: u64, domain: IommuDomainId) -> Result<(), Handof
     Ok(())
 }
 
+/// Stamp the registered entry for `bdf` with the IOMMU domain the attach
+/// path just materialized (24.8d — Phase-25.10 deferral).
+/// `iommu::attach_and_program_device` calls this once the hardware leg
+/// bound the device to `domain`, so the entry's `iommu_domain` agrees
+/// with the claim cap's `DmaDomainObject.iommu_domain` and the
+/// SYS_VIRTIO_DMA_{MAP,UNMAP} / SETUP_QUEUE readers see the real DID
+/// instead of `None`. A missing entry is a no-op — the G3 boot selftest
+/// attaches BEFORE `register_device` and still stamps via the explicit
+/// `set_iommu_domain` afterwards. Re-attach re-stamps; detach leaves the
+/// stamp (mirroring `DmaDomainObject.iommu_domain`'s never-cleared
+/// semantics) so the revoke path can still unmap the domain.
+/// Returns `true` when an entry was stamped.
+#[cfg(feature = "iommu-program")]
+pub fn set_iommu_domain_for_bdf(bdf: Bdf, domain: IommuDomainId) -> bool {
+    let mut table = VIRTIO_DEVICES.lock();
+    let mut stamped = false;
+    for slot in table.iter_mut().flatten() {
+        if slot.bdf == bdf && slot.active {
+            slot.iommu_domain = Some(domain);
+            stamped = true;
+        }
+    }
+    stamped
+}
+
 /// Construct the `VirtioDevice` capability for an authorized ring-3
 /// process. REV-10: the cap is RETURNED, not inserted — the caller
 /// installs it through `CapabilitySpace::insert_cap_slot`, which stamps

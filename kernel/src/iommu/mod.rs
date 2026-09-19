@@ -1069,6 +1069,15 @@ pub fn flush_domain_iotlb() -> Result<(), IommuError> {
     SMOKE_MANAGER.lock().flush_iotlb()
 }
 
+/// Thread-safe wrapper for the domain-scoped IOTLB flush (P25-R4 /
+/// Phase-25.5 InvalidatePlan): on Intel the descriptors name `domain`'s
+/// DID instead of falling back to the §5.5 global flush. Callers holding
+/// a `DmaDomainId` prefer this over `flush_domain_iotlb`.
+#[cfg(feature = "iommu-program")]
+pub fn flush_iotlb_domain(domain: DmaDomainId) -> Result<(), IommuError> {
+    SMOKE_MANAGER.lock().flush_iotlb_domain(domain)
+}
+
 /// G3 debug: read-only VT-d fault register snapshot (FSTS, FRCD lo/hi) from
 /// the first Intel unit, for the bounded ISR-poll diagnostics.
 #[cfg(feature = "iommu-program")]
@@ -1124,7 +1133,17 @@ pub fn attach_and_program_device(
         // AMD-Vi has no per-device context writer yet (F-15-2): the
         // device stays under the blocked DTE table — fail closed.
         IommuBackendKind::AmdVi => Ok(()),
-    }
+    }?;
+    // 24.8d (Phase-25.10 deferral): the attach materialized `domain`'s
+    // DID for `bdf` — stamp it on the virtio handoff entry when one is
+    // already registered so `entry.iommu_domain` agrees with the cap's
+    // `DmaDomainObject.iommu_domain` (the SYS_VIRTIO_DMA_* readers and
+    // the revoke path consult it). Pre-registration attach (the G3 boot
+    // selftest orders attach before `register_device`) finds no entry —
+    // the explicit `handoff::set_iommu_domain` stamps it later.
+    #[cfg(feature = "virtio")]
+    crate::virtio::handoff::set_iommu_domain_for_bdf(bdf, domain);
+    Ok(())
 }
 
 /// §6.6 / §3.2 detach (R0.7 25.10): the inverse of
