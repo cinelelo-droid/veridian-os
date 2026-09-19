@@ -144,8 +144,9 @@ fn run_fault_path(manager: &IommuManager) -> Result<&'static str, IommuError> {
     for (index, unit) in manager.units.iter().enumerate() {
         match unit.backend {
             IommuBackendKind::IntelVtd => {
+                let caps = unit.intel_caps.as_ref().ok_or(IommuError::ProgramGuardFailed)?;
                 let (fsts, frcd_low, frcd_high) =
-                    super::intel_vtd::read_fault_regs(unit.register_base)?;
+                    super::intel_vtd::read_fault_regs(unit.register_base, caps)?;
                 super::fault::log_intel_fault_status(index, fsts, frcd_low, frcd_high);
                 if fsts != 0 {
                     hardware_fault = true;

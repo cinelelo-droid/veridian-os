@@ -5,6 +5,7 @@ pub mod amd_vi;
 pub mod bounds;
 pub mod domain;
 pub mod fault;
+pub mod intel_caps;
 pub mod intel_encoding;
 pub mod intel_vtd;
 #[cfg(feature = "iommu-program")]
@@ -21,6 +22,7 @@ use crate::pci::device::Bdf;
 use crate::pci::topology::PciTopology;
 
 use self::bounds::BoundsError;
+use self::intel_caps::VtdUnitCaps;
 pub use self::domain::{
     AuthorityRejection, DmaDomain, DmaDomainId, DmaDomainState, DmaMapping, DmaPerms, Hpa, Iova,
     MAX_AUTHORITY_RANGES,
@@ -98,6 +100,10 @@ pub struct IommuUnit {
     pub scope_devices: Vec<Bdf, MAX_IOMMU_UNIT_SCOPES>,
     pub tables: IommuUnitTables,
     pub translation_enabled: bool,
+    /// Cached VT-d capability snapshot + probe policy (DQ-25-9). Populated
+    /// by `intel_vtd` at discovery under `iommu-program`; `None` on AMD
+    /// units and in read-only profiles, where program paths fail closed.
+    pub intel_caps: Option<VtdUnitCaps>,
     /// AMD-Vi command-buffer ring tail cursor (byte offset, 16-byte aligned).
     /// Advanced by `amd_vi::flush_domain` so successive flushes never land on
     /// the same ring slot; read only in the iommu-program path.
@@ -119,6 +125,7 @@ impl IommuUnit {
             scope_devices: Vec::new(),
             tables: IommuUnitTables::empty(),
             translation_enabled: false,
+            intel_caps: None,
             cmd_tail: 0,
         }
     }
@@ -841,13 +848,13 @@ pub fn flush_domain_iotlb() -> Result<(), IommuError> {
 /// the first Intel unit, for the bounded ISR-poll diagnostics.
 #[cfg(feature = "iommu-program")]
 pub fn intel_fault_snapshot() -> Option<(u32, u64, u64)> {
-    let base = SMOKE_MANAGER
+    let (base, caps) = SMOKE_MANAGER
         .lock()
         .units
         .iter()
         .find(|u| u.backend == IommuBackendKind::IntelVtd)
-        .map(|u| u.register_base)?;
-    intel_vtd::read_fault_regs(base).ok()
+        .and_then(|u| u.intel_caps.map(|caps| (u.register_base, caps)))?;
+    intel_vtd::read_fault_regs(base, &caps).ok()
 }
 
 // ── G3 (Phase 4) runtime helpers ────────────────────────────────────────────
@@ -1001,15 +1008,15 @@ pub fn revoke_domain_mappings(domain: DmaDomainId) -> Result<usize, IommuError> 
 /// Snapshot of any nonzero VT-d fault state across units (FSTS or FRCD).
 #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
 pub fn nonzero_fault_snapshot() -> Option<(u32, u64, u64)> {
-    let units: heapless::Vec<u64, 4> = SMOKE_MANAGER
+    let units: heapless::Vec<(u64, VtdUnitCaps), 4> = SMOKE_MANAGER
         .lock()
         .units
         .iter()
         .filter(|u| u.backend == IommuBackendKind::IntelVtd)
-        .map(|u| u.register_base)
+        .filter_map(|u| u.intel_caps.map(|caps| (u.register_base, caps)))
         .collect();
-    for base in units.iter() {
-        if let Ok((fsts, lo, hi)) = intel_vtd::read_fault_regs(*base) {
+    for (base, caps) in units.iter() {
+        if let Ok((fsts, lo, hi)) = intel_vtd::read_fault_regs(*base, caps) {
             if fsts != 0 || lo != 0 || hi != 0 {
                 return Some((fsts, lo, hi));
             }
