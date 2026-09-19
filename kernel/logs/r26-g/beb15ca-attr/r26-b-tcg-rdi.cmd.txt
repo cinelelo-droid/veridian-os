@@ -1,0 +1,36 @@
+timestamp_start=2026-09-19T12:08:35+00:00
+features=r02b-i1-logical-topology
+init_features=
+smp=1
+timeout_s=120
+repeat=2
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, isa-serial@0x3e8 irq=11)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 12:08:35 up  1:09,  0 users,  load average: 0.80, 0.29, 0.16
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -chardev null,id=tcgirq -device isa-serial,iobase=0x3e8,irq=11,chardev=tcgirq -drive format=raw,file=fat:rw:/tmp/vos-beb15ca-attr/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=/tmp/vos-beb15ca-attr/ovmf/OVMF_VARS-r26-b.fd -display none
+note=TCG serial-marker evidence for the R0.8 claim path incl. 24.8c initial-RDI delivery; not a performance claim
+iter1_marker_missing=gen2 caps live
+iter1_marker_missing=irq fired gen=2
+iter1_marker_missing=choreography complete
+iter1_marker_missing=irq notified gen2
+iter1_marker_missing=irq acked gen2
+iter1_marker_missing=TCG-DRIVER] PASS
+iter1_driver_fail=[TCG-DRIVER] FAIL gen2 irq_ack arm
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chain=broken
+iter1_log_sha256=f9fe49050ba5776882e4e0cb162bb88a915e6f65a819c73601f4e438254b9b8b
+iter2_marker_missing=gen2 caps live
+iter2_marker_missing=irq fired gen=2
+iter2_marker_missing=choreography complete
+iter2_marker_missing=irq notified gen2
+iter2_marker_missing=irq acked gen2
+iter2_marker_missing=TCG-DRIVER] PASS
+iter2_driver_fail=[TCG-DRIVER] FAIL gen2 irq_ack arm
+iter2_exit_status=124
+iter2_timeout_status=timed_out
+iter2_marker_chain=broken
+iter2_log_sha256=fedbc77fc1a7c690d589edfc2b5602ba9227d737ab6b5645edd57a8d169c21af
+timestamp_end=2026-09-19T12:12:35+00:00
+exit_status=0
