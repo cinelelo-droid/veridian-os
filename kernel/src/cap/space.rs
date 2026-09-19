@@ -2437,9 +2437,12 @@ impl CapabilitySpace {
                 CapRights::RW,
                 class.as_u8() as u64,
             ),
+            // §4 row 13 (F-24.8a-5): the claim-installed device handle
+            // carries the fixed R|W|G|V mask — identical to the
+            // `SYS_VIRTIO_BIND` mint — not the unrestricted ALL stamp.
             ClaimSlot::DeviceHandle => Capability::new(
                 CapType::VirtioDevice,
-                CapRights::ALL,
+                CapRights::RWG | CapRights::REVOKE,
                 packed_target | CLAIM_HANDLE_TAG,
             ),
         };
