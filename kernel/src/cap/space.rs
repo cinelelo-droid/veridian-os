@@ -5277,6 +5277,7 @@ impl CapabilitySpace {
         if !candidates.is_empty() {
             let tree: heapless::Vec<u64, 64> = heapless::Vec::new();
             match self.reclaim_pass(ReclaimScope {
+                sever_inbound_root_edges: false,
                 candidates: &candidates,
                 tree: &tree,
             }) {
@@ -6597,6 +6598,14 @@ struct ReclaimScope<'a> {
     candidates: &'a heapless::Vec<(CapType, ObjectHandle), 256>,
     /// CNode ids being destroyed; empty for the revoke trigger.
     tree: &'a heapless::Vec<u64, 64>,
+    /// R26-M: sever foreign CDT edges naming the destroyed root itself.
+    /// Set on the domain-death paths (process exit, spawn rollback): the
+    /// domain is gone whether or not teardown completes, so a live edge
+    /// to its root is dead authority and must die with it rather than
+    /// trip the Phase-4 refuse.  Clear on the strict destroy entry — a
+    /// caller that can still be told "quiesce/handle it first" keeps the
+    /// fail-closed `root CNode still referenced` contract.
+    sever_inbound_root_edges: bool,
 }
 
 /// R-19-3 §3.7: why an unreferenced object is still not reclaimable.
@@ -6655,6 +6664,28 @@ impl CapabilitySpace {
     pub(crate) fn destroy_cspace(
         &mut self,
         root_cnode_id: u64,
+    ) -> Result<DestroyCspaceReport, &'static str> {
+        self.destroy_cspace_with(root_cnode_id, false)
+    }
+
+    /// R26-M: domain-death destroy — same pipeline as `destroy_cspace`,
+    /// but Phase 2b additionally severs foreign edges naming the
+    /// destroyed root.  Exit and spawn rollback cannot be refused out of
+    /// tearing the domain down (a refused `SYS_PROCESS_EXIT` leaves the
+    /// thread with no live cspace and no way to die cleanly), so the
+    /// Phase-4 refuse is reserved for entries where refusal is
+    /// meaningful.
+    pub(crate) fn destroy_cspace_on_exit(
+        &mut self,
+        root_cnode_id: u64,
+    ) -> Result<DestroyCspaceReport, &'static str> {
+        self.destroy_cspace_with(root_cnode_id, true)
+    }
+
+    fn destroy_cspace_with(
+        &mut self,
+        root_cnode_id: u64,
+        sever_inbound_root_edges: bool,
     ) -> Result<DestroyCspaceReport, &'static str> {
         let space = self;
         if space.cnode(root_cnode_id).is_none() {
@@ -6728,6 +6759,7 @@ impl CapabilitySpace {
         let mut report = space.reclaim_pass(ReclaimScope {
             candidates: &candidates,
             tree: &tree,
+            sever_inbound_root_edges,
         })?;
 
         // R-19-3 §3.7: bounded orphan sweep at the tail of a successful
@@ -6865,6 +6897,43 @@ impl CapabilitySpace {
                         for (node, edge_gen) in ownership::claim_binding_keys(&device, claim_gen) {
                             if cdt.is_valid_at(node, edge_gen) {
                                 cdt.revoke(node);
+                            }
+                        }
+                    }
+                    // R26-M: on the domain-death entries, sever foreign
+                    // edges that name the destroyed root itself.  The
+                    // tree revoke above kills the domain's own edges and
+                    // the claim revoke kills the claim's bound edges,
+                    // but neither reaches a cap minted into ANOTHER
+                    // CSpace naming this root — e.g. the spawner's
+                    // bookkeeping cap (`retype_cnode_into` at the
+                    // manifest's `cnode_slot`), whose edge hangs off the
+                    // spawner's own derivation node outside this tree.
+                    // A live edge to a dead domain's root is dead
+                    // authority; leaving it would keep
+                    // `object_referenced(root)` true and the Phase-4
+                    // refuse would strand the domain half-torn-down.
+                    // The total sweep below collects the corpses (and any
+                    // CDT descendants) through `note_swept_cap` like every
+                    // other severed cap.
+                    if scope.sever_inbound_root_edges {
+                        for cnode_slot in space.cnodes.iter() {
+                            let Some(cnode) = cnode_slot.object.as_ref() else {
+                                continue;
+                            };
+                            let slots = cnode.num_slots();
+                            for i in 0..slots {
+                                let Some(cap) = cnode.get(i) else {
+                                    continue;
+                                };
+                                if cap.cap_type == CapType::CNode
+                                    && cap.object_ref == root_id
+                                    && space.cap_names_live_object(&cap)
+                                    && cap.cdt_node != CDT_NODE_NONE
+                                    && Self::cap_edge_valid_with(&cap, &cdt)
+                                {
+                                    cdt.revoke(cap.cdt_node);
+                                }
                             }
                         }
                     }
@@ -7773,23 +7842,28 @@ pub(crate) fn process_exit_shared_sibling_gate(
 /// `cap_usable` revalidates the exact live instance inside the destroy's
 /// own hold, so a stale/recycled root id can never tear down the wrong
 /// CNode.
+/// R26-M: this is a domain-death entry — `destroy_cspace_on_exit` severs
+/// foreign edges naming the root, since a dead domain's teardown cannot
+/// refuse on a handle minted into another CSpace.
 pub fn destroy_cspace(root: &Capability) -> Result<DestroyCspaceReport, &'static str> {
     let mut space = CAP_SPACE.lock();
     if !space.cap_usable(root) {
         return Err("CSpace root is dead or recycled");
     }
-    space.destroy_cspace(root.object_ref)
+    space.destroy_cspace_on_exit(root.object_ref)
 }
 
 /// REV-01: handle-only destroy entry for kernel-owned roots (spawn
 /// bookkeeping retains an `ObjectHandle`, not a cap). Generation-exact
 /// inside the hold — a recycled slot is never torn down.
+/// R26-M: spawn rollback is a domain-death teardown too — the spawner's
+/// own bookkeeping cap (`cnode_slot`) is the inbound edge it severs.
 pub fn destroy_cspace_handle(root: ObjectHandle) -> Result<DestroyCspaceReport, &'static str> {
     let mut space = CAP_SPACE.lock();
     if !space.slot_matches_handle(CapType::CNode, root) {
         return Err("CSpace root is dead or recycled");
     }
-    space.destroy_cspace(root.id)
+    space.destroy_cspace_on_exit(root.id)
 }
 
 /// §9.8.3 scope: Vm-family and DmaDomain object types.  These object
