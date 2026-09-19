@@ -1,0 +1,109 @@
+timestamp=2026-09-19T12:0x:00Z   (see per-run sidecars for exact times)
+runner=evidence lane p26/k-tcgrecheck — measurement only, no code changes
+step=phase26 k: post-hotfix TCG recheck at hoplite/parion-f1e092d0 @ 1b5ab46
+     (ioapic physmap fix, BSP stack 4MiB, PHASE2_STATE-in-Once,
+      IEC/bridge/IRTE hotfixes all landed)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86_64 6.2.0 TCG -cpu max,
+          q35, -m 256M, -smp 1, OVMF 4M, isa-serial@0x3e8 irq=11
+artifacts=kernel/logs/r26-k/{run-1..5,registry}/logs/*, kernel/logs/r26-k/rdi/attempt-{1..5}.*
+
+=====================================================================
+1) BASELINE DETERMINISM — tools/run-r24-6b-tcg.sh x5 (release,
+   r02b-i1-logical-topology, tcg_driver.elf staged)
+=====================================================================
+
+per-run table (all runs 238-line serial logs, external timeout 124):
+
+run  madt_install  init  chain_to_PASS  stall_point / fault_signature
+---  -----------  ----  -------------  ------------------------------
+1    yes          yes   broken         FAIL gen2 irq_ack arm -> post-exit #GP
+2    yes          yes   broken         FAIL gen2 irq_ack arm -> post-exit #GP
+3    yes          yes   broken         FAIL gen2 irq_ack arm -> post-exit #GP
+4    yes          yes   broken         FAIL gen2 irq_ack arm -> post-exit #GP
+5    yes          yes   broken         FAIL gen2 irq_ack arm -> post-exit #GP
+
+  madt_install = "[PHASE2] platform manifest frozen ... installed=true"
+                 (install_from_madt / PHASE2_STATE.call_once completed)
+  init         = userland reached: init-tx/init-rx + tcg_driver boot print
+
+STALL RATE: 0/5.  No boot stall on any run.
+  - install_from_madt reached 5/5 — S7-LANDMINE did NOT fire.
+    No instruction-fetch #PF storm inside install_from_madt or
+    post-mm::init at kernel-text VAs anywhere in the logs.
+  - No data #PF at 0xfec00000 — the ioapic physmap hotfix (C-1)
+    holds; "[KERN] I/O APIC IRQ routing configured" prints clean.
+
+Determinism: the five logs are byte-identical modulo physmap layout
+  noise (initrd/initramfs phys addrs, PMM region bound, frame count,
+  LAPIC calib ticks, qemu pid). The functional trace is pinned:
+  every run dies at the SAME instruction of the SAME test step.
+
+Consistent terminal signature on all 5 (NOT S7, NOT ioapic):
+  [init-tcg] re-claim gen=2 / [TCG-DRIVER] re-claim gen=2
+  [SYSCALL] SYS_IRQ_ACK: Interrupt cap lookup failed: invalid capability pointer
+  [SYSCALL] SYS_IRQ_ACK: IRQ 11 is not bound
+  [TCG-DRIVER] FAIL gen2 irq_ack arm
+  [SYSCALL] SYS_PROCESS_EXIT: cspace destroy: root CNode still referenced after teardown
+  [#GP DEBUG] RIP=0x400f20 CS=0x23 err=0x0 RSP=0x7ffffffeff70  (userland)
+  GENERAL PROTECTION FAULT ... then qemu sits until 120s timeout.
+  i.e. gen-1 claim/irq path is fully clean (claim corroborated ->
+  iomem mapped -> irq bound -> irq armed -> irq fired gen=1 ->
+  notified -> acked -> handle touched -> anchor revoked -> caps dead
+  -> re-claim gen=2), then the gen2 IRQ ack arm fails deterministically
+  — the sibling lane's gen2 irq_ack bug reproduces WITHOUT registry
+  staged, 5/5. The post-exit #GP is in ring-3 (CS=0x23) in the
+  tcg_driver exit path after FAIL — secondary artifact, not a stall.
+
+Runner note (evidence of harness gap, no fix applied — not my lane):
+  run-r24-6b-tcg.sh marker scan dies on the FIRST missing marker
+  (set -e + pipefail over unguarded grep -nF) so the per-run .cmd.txt
+  sidecars truncate after note= and never record iter1_* results.
+  run-r26-b-tcg-rdi.sh already carries the || true guard (d703abb)
+  and its sidecars record the full missing-marker list correctly.
+  Serial .log files are complete in both cases.
+
+=====================================================================
+2) RDI MARKER — tools/run-r26-b-tcg-rdi.sh --run-root kernel/logs/r26-k
+   (--log rdi/attempt-N.log), 5 attempts
+=====================================================================
+
+TCG_RDI_MATCH captured in a COMPLETE ordered chain: NO (0/5) —
+  the chain cannot complete because the gen2 irq_ack FAIL (above)
+  blocks the six tail markers every attempt: gen2 caps live,
+  irq fired gen=2, choreography complete, irq notified gen2,
+  irq acked gen2, TCG-DRIVER] PASS.
+
+But the marker itself prints deterministically, 5/5 attempts:
+  [TCG-DRIVER] boot arg0=0x7ffffd000000 rdi=0x7ffffd000000
+  [TCG-DRIVER] TCG_RDI_MATCH rdi=arg0=0x7ffffd000000
+  observed boot arg0 = 0x7ffffd000000 ; entry-RDI = 0x7ffffd000000
+  — the two DDENV delivery doors agree on every attempt.
+  (Same values observed in all 5 baseline r24 runs too — the driver
+   prints TCG_RDI_MATCH there as well; the r24 script just doesn't
+   score it.)
+
+=====================================================================
+3) REGISTRY VARIANT — tools/run-r24-6b-tcg.sh --with-registry x1
+   (runs stable -> variant exercised; kernel/logs/r26-k/registry/)
+=====================================================================
+
+registry.elf spawned; Phase-11.4 doomed-client reply-failure self-test:
+  [reg-doomed] call timed out in reply-wait
+  [registry] reply-failure tolerated: re-arming receive
+  [REG] reply-failure tolerated: PASS
+  -> the historical 11.4 wedge did NOT reproduce at 1b5ab46.
+
+Reached gen2 stage: YES (re-claim gen=2 on both init-tcg and driver).
+FAIL gen2 irq_ack arm reproduces: YES — identical signature and
+  post-exit #GP as the baseline runs; timeout 124. (Sibling lane's
+  bug; this run is data only.)
+
+=====================================================================
+SUMMARY
+=====================================================================
+stall_rate=0/5 baseline, 0/5 rdi attempts, 0/1 registry — S7-LANDMINE
+  not observed; no new/different fault signature at boot. ioapic C-1
+  fix verified (no 0xfec00000 #PF). TCG_RDI_MATCH verified 10/10 boots
+  (rdi=arg0=0x7ffffd000000). Only open signature: deterministic
+  FAIL gen2 irq_ack arm + post-exit ring-3 #GP at RIP=0x400f20 —
+  6/6 tcg_driver boots incl. registry variant (owned by sibling lane).
