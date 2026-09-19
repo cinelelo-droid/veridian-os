@@ -6766,6 +6766,15 @@ pub mod r26_9;
 // record's pow2-rounded extent is the flagged live contract.
 pub mod r26_5;
 
+// ─── Phase 26 J (lane r26-j): revoked→re-claimed IRQ lifecycle — the
+// `gen2 irq_ack arm` defect pins. 24.8b/F-2 made bound lines
+// claim-keyed (`kill_claim_edges` sweeps them on anchor death), so a
+// re-claimed device must re-bind its line before re-arming; these pins
+// drive the real claim/revoke path for that lifecycle plus the gen-1
+// non-regression (a dead generation's cap can never arm the line) and
+// the fixture's re-bind-before-ack source shape.
+pub mod r26_j;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
