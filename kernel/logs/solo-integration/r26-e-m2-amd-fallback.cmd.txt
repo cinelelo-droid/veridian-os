@@ -1,0 +1,18 @@
+# r26-e m-2 — AMD-Vi assignments wedge quarantine/detach
+#
+# quarantine_domain returned Err(UnsupportedIommu) on the first non-Intel
+# covering unit — every later Intel device stayed live. detach_and_deprogram
+# returned the same Err, wedging detach entirely.
+#
+# Fix: quarantine skips non-Intel units (no Intel CE exists to clear; the
+# domain's Intel devices still quiesce). Detach falls back to bookkeeping —
+# the assignment still re-points to the blocked domain (denied, not wedged),
+# mirroring the attach arm's AMD fallback (device stays under blocked DTE).
+
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+    --release -- r26_9::
+# r26_9::m2_amd_units_fall_back_safely ok

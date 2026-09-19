@@ -108,4 +108,50 @@ mod tests {
             "note_sid must precede the volatile IRTE writes"
         );
     }
+
+    /// m-2: an AMD-Vi covering unit must not wedge quarantine or detach
+    /// — quarantine skips it (no Intel CE exists to clear) and detach
+    /// still re-points the assignment to the blocked domain.
+    #[test]
+    fn m2_amd_units_fall_back_safely() {
+        let modrs = read_anchor("kernel/src/iommu/mod.rs");
+        // quarantine_domain: no early Err on non-Intel covering units.
+        let quarantine = modrs
+            .find("fn quarantine_domain(")
+            .expect("quarantine_domain missing");
+        let flush = modrs[quarantine..]
+            .find("intel_vtd::flush_domain")
+            .map(|o| quarantine + o)
+            .expect("quarantine_domain body missing flush");
+        let body = &modrs[quarantine..flush];
+        assert!(
+            !body.contains("return Err(IommuError::UnsupportedIommu)"),
+            "quarantine must not wedge on AMD-Vi covering units"
+        );
+        assert!(
+            body.contains("no CE to clear; skipped"),
+            "AMD-Vi fallback in quarantine missing"
+        );
+        // detach: the AMD arm no longer returns UnsupportedIommu — it
+        // falls through to set_blocked_domain (denied, not wedged).
+        let detach = modrs
+            .find("fn detach_and_deprogram_device(")
+            .expect("detach_and_deprogram_device missing");
+        let body = &modrs[detach..];
+        let amd_arm = body
+            .find("IommuBackendKind::AmdVi =>")
+            .expect("detach AMD arm missing");
+        let arm_end = body[amd_arm..]
+            .find("manager.set_blocked_domain(bdf)")
+            .map(|o| amd_arm + o)
+            .expect("set_blocked_domain missing");
+        assert!(
+            !body[amd_arm..arm_end].contains("UnsupportedIommu"),
+            "AMD-Vi detach arm must not return UnsupportedIommu"
+        );
+        assert!(
+            body.contains("assignment blocked"),
+            "AMD-Vi detach fallback log missing"
+        );
+    }
 }

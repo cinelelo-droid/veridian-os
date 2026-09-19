@@ -163,6 +163,7 @@ path); contract text edits.
 | 26.9b | p26/e M-1: DMAR type-2 scope claims `secondary..=subordinate` behind the bridge (path-walked through PCI topology), never the parent `start_bus`; parser records full scope path; inventory under-claims to `Exact(bridge)` pre-probe; r25_13c/r25_7 pins corrected. | ✅ done | this commit |
 | 26.9c | p26/e M-2: IEC invalidation via queued-invalidation ring (IQA→GCMD.QIE→GSTS.QIES, IECTL masked) — global IEC+Wait at IR arm, index-selective IEC+Wait at every IRTE program/drop; ECAP.QI=0 refuses IR (fail closed); r26_9 pin. | ✅ done | this commit |
 | 26.9d | p26/e m-1: `note_sid` claims the sid slot before the volatile IRTE writes — CapacityFull can no longer orphan a live, untracked IRTE; r26_9 ordering pin. | ✅ done | this commit |
+| 26.9e | p26/e m-2: AMD-Vi covering units no longer wedge quarantine/detach — quarantine skips them (no Intel CE), detach still re-points the assignment to the blocked domain; r26_9 pin. | ✅ done | this commit |
 
 ## Sign-off
 
