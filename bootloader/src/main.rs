@@ -35,7 +35,13 @@ const KERNEL_PHYS_LOAD: u64 = 0x200000;
 /// Virtual address for the Higher Half kernel mapping.
 const KERNEL_VIRT_BASE: u64 = 0xFFFF_FFFF_8000_0000;
 
-const KERNEL_STACK_SIZE: u64 = 1024 * 1024;
+// 4 MiB: the Phase-2 platform install path (platform::wiring
+// install_from_madt) materializes the ~263 KiB device inventory through
+// several by-value temporaries in one release frame (~1.6 MiB observed);
+// 1 MiB silently overflowed into PMM-owned memory below the stack and
+// wedged the boot (S7-BLOCKER recurrence after the 25.6/25.7 inventory
+// growth).
+const KERNEL_STACK_SIZE: u64 = 4 * 1024 * 1024;
 
 /// S7a: physical ranges the bootloader allocates and must reserve for the
 /// kernel (bounded stash; drained into BootInfo.reserved_ranges before exit).
