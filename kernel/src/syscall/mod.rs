@@ -1528,6 +1528,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // RDX = user stack top
             // R10 = vspace root phys (0 => keep target current vspace)
             // R8  = cspace root CPtr (0 => keep target current cspace root)
+            // R9  = initial RDI for the new user context (0 => legacy zero;
+            //       R0.8 §3 delivers DDENV_MAP_VADDR here on driver-domain
+            //       spawns — the entry-register channel SYS_THREAD_ARG0
+            //       read-back corroborates)
             let tcb_cap = match lookup_typed_cptr(frame.rdi, CapType::Tcb, CapRights::WRITE) {
                 Ok(cap) => cap,
                 Err(err) => {
@@ -1681,6 +1685,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 final_stack_top,
                 vspace_root,
                 cspace_root_override,
+                frame.r9,
             ) {
                 Ok(()) => {
                     if let Some((old_vspace, old_phys, old_va)) = previous_provisioned {

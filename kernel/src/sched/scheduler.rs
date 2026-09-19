@@ -1653,7 +1653,7 @@ pub fn create_user_thread(
         tcb.effective_priority = priority;
     }
     tcb.state = ThreadState::Ready; // CRITICAL: Thread must be ready to be scheduled!
-    tcb.configure_user(entry, user_stack_top, vspace);
+    tcb.configure_user(entry, user_stack_top, vspace, rdi);
     tcb.kernel_stack_top = stack_top;
     tcb.assigned_cpu = 0; // Default to Core 0
     tcb.set_user_arg0(user_arg0);
@@ -2897,12 +2897,18 @@ pub fn request_current_thread_migration(
 }
 
 /// Configure user thread execution context.
+///
+/// `initial_rdi` seeds the delivered entry register (the
+/// `create_user_thread` rdi channel of the entry-register convention —
+/// R0.8 §3 driver-domain DDENV delivery; `0` keeps the regular
+/// convention of a zeroed initial `RDI`).
 pub fn configure_user_thread(
     thread_idx: usize,
     entry: u64,
     user_stack_top: u64,
     vspace: PhysAddr,
     cspace_root: Option<Capability>,
+    initial_rdi: u64,
 ) -> Result<(), &'static str> {
     let mut thread = THREADS[thread_idx].lock();
     let entry_slot = thread.as_mut().ok_or("thread not found")?;
@@ -2915,10 +2921,11 @@ pub fn configure_user_thread(
         entry_slot.tcb.kernel_stack_top,
         entry,
         user_stack_top,
-        0,
+        initial_rdi,
         0,
     );
-    entry_slot.tcb.context = super::tcb::CpuContext::new_user(entry, user_stack_top);
+    entry_slot.tcb.context =
+        super::tcb::CpuContext::new_user(entry, user_stack_top, initial_rdi);
     entry_slot.tcb.vspace_root = vspace;
     let bound_root = cspace_root.as_ref().map(|cap| cap.object_handle());
     if let Some(root_cap) = cspace_root {
@@ -3055,7 +3062,8 @@ pub fn fault_reply_thread(
                     0, // RDI
                     0, // RSI
                 );
-                entry.tcb.context = super::tcb::CpuContext::new_user(entry_point, user_stack_top);
+                entry.tcb.context =
+                    super::tcb::CpuContext::new_user(entry_point, user_stack_top, 0);
                 entry.tcb.context.rflags = user_rflags;
                 entry.tcb.context.rax = user_rax;
                 entry.tcb.pending_ipc = None;
@@ -3104,7 +3112,7 @@ pub fn fault_reply_thread(
                     0, // RDI
                     0, // RSI
                 );
-                entry.tcb.context = super::tcb::CpuContext::new_user(new_rip, new_rsp);
+                entry.tcb.context = super::tcb::CpuContext::new_user(new_rip, new_rsp, 0);
                 entry.tcb.context.rflags = new_rflags;
                 entry.tcb.context.rax = new_rax;
                 entry.tcb.pending_ipc = None;

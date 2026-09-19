@@ -751,9 +751,11 @@ pub fn spawn_agent(
 // request against the kernel-published inventory page
 // (INVENTORY_MAP_VADDR), issues SYS_DEVICE_CLAIM into the child root,
 // authors a DDENV corroborating the installed slots, maps it read-only
-// at DDENV_MAP_VADDR, and delivers its address as the child's initial
-// arg0 (SYS_THREAD_ARG0 read-back). Every failure aborts the spawn —
-// a declared request is never silently skipped.
+// at DDENV_MAP_VADDR, and delivers its address through the child's
+// initial RDI (the entry-register convention of R0.8 §3; arg0 /
+// SYS_THREAD_ARG0 carries the same value as the read-back door).
+// Every failure aborts the spawn — a declared request is never
+// silently skipped.
 
 /// One declarative device request in a domain's spawn spec — the §3.2
 /// class×access + instance-selector join. Resolution requires the
@@ -892,9 +894,10 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
 
 /// Spawn a driver domain: provision the Minimal-shaped root, resolve +
 /// claim every declared request, author + map the DDENV read-only, and
-/// start the thread with `arg0 = DDENV_MAP_VADDR`. Returns `true` only
-/// when the domain was started — the caller uses it to decide whether
-/// a spec's choreography (`spec.sync`) may launch.
+/// start the thread with initial `RDI = DDENV_MAP_VADDR` (arg0 carries
+/// the same value for the SYS_THREAD_ARG0 read-back door). Returns
+/// `true` only when the domain was started — the caller uses it to
+/// decide whether a spec's choreography (`spec.sync`) may launch.
 pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
     print("[loader] Spawning driver domain '");
     print(spec.elf_name);
@@ -1080,16 +1083,24 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
         stage += 1;
     }
 
-    // 5. Thread: arg0 carries the DDENV address (SYS_THREAD_ARG0 is the
-    //    child's read-back door); configure binds the new root, which
-    //    registers it Minimal (the kernel's spawned-domain rule) so the
-    //    claims below have a contract OwningRoot.
+    // 5. Thread: DDENV vaddr is delivered twice — initial RDI via
+    //    tcb_configure_rdi (the R0.8 §3 entry-register channel) and
+    //    arg0 via tcb_create (SYS_THREAD_ARG0 read-back door; both
+    //    doors agree on the same constant). Configure binds the new
+    //    root, which registers it Minimal (the kernel's spawned-domain
+    //    rule) so the claims below have a contract OwningRoot.
     if tcb_create(spec.tcb_slot, DDENV_MAP_VADDR) == u64::MAX {
         print("[loader] failed to create domain TCB thread\n");
         return false;
     }
-    if tcb_configure(spec.tcb_slot, ehdr.e_entry, stack_top, vspace_phys, spec.cnode_slot)
-        == u64::MAX
+    if tcb_configure_rdi(
+        spec.tcb_slot,
+        ehdr.e_entry,
+        stack_top,
+        vspace_phys,
+        spec.cnode_slot,
+        DDENV_MAP_VADDR,
+    ) == u64::MAX
     {
         print("[loader] failed to configure domain TCB\n");
         return false;
