@@ -48,14 +48,18 @@ pub unsafe fn read_register(base: *mut u8, reg: u8) -> u32 {
     read_volatile(base.add(IOWIN) as *mut u32)
 }
 
-/// Get the I/O APIC base address (from ACPI MADT table, usually 0xFEC00000).
-/// Note: On real hardware this should be parsed from ACPI tables.
-/// For now we hardcode the standard PC AT compatible location.
-fn get_ioapic_base() -> *mut u8 {
-    // Direct-map alias: mm::init step 4.5 deliberately drops the
-    // bootloader's 1-4 GiB identity entries (cache-alias hygiene on
-    // MMIO), so the raw phys address is unmapped at this point.
-    (0xFEC0_0000 + DIRECT_MAP_OFFSET) as *mut u8
+/// I/O APIC MMIO base — the *physical* address (ACPI MADT reports
+/// 0xFEC0_0000 on every PC-compatible machine this kernel runs on).
+pub const IOAPIC_PHYS: u64 = 0xFEC0_0000;
+
+/// The MMIO dereference path, translated through the physmap: the
+/// bootloader's 1-4 GiB identity entries are deliberately dropped in
+/// `mm::init` step 4.5 (cache-alias hygiene on MMIO), so dereferencing
+/// `IOAPIC_PHYS` raw is a guaranteed #PF — the mapped address is
+/// `IOAPIC_PHYS + DIRECT_MAP_OFFSET` (the same accessor shape the
+/// LAPIC/VT-d/HPET MMIO paths already use).
+fn ioapic_virt_base() -> *mut u8 {
+    (IOAPIC_PHYS + DIRECT_MAP_OFFSET) as *mut u8
 }
 
 /// Configure an IRQ routing in the I/O APIC.
@@ -75,7 +79,7 @@ pub fn configure_irq(irq: u16, vector: u8, dest_apic_id: u8, masked: bool) -> Re
         return Err("ioapic: IRQ line exceeds the RTE index bound");
     }
     let irq = u8::try_from(irq).map_err(|_| "ioapic: IRQ line out of range")?;
-    let ioapic = get_ioapic_base();
+    let ioapic = ioapic_virt_base();
 
     // Calculate the Redirection Table Entry (RTE) index.
     // Each RTE is 64 bits (two 32-bit registers).
@@ -104,7 +108,7 @@ pub fn mask(irq: u16) -> Result<(), &'static str> {
         return Err("ioapic: IRQ line exceeds the RTE index bound");
     }
     let irq = u8::try_from(irq).map_err(|_| "ioapic: IRQ line out of range")?;
-    let ioapic = get_ioapic_base();
+    let ioapic = ioapic_virt_base();
     let low_reg = IOREDTBL_BASE + 2 * irq;
     unsafe {
         let current = read_register(ioapic, low_reg);
@@ -119,7 +123,7 @@ pub fn unmask(irq: u16) -> Result<(), &'static str> {
         return Err("ioapic: IRQ line exceeds the RTE index bound");
     }
     let irq = u8::try_from(irq).map_err(|_| "ioapic: IRQ line out of range")?;
-    let ioapic = get_ioapic_base();
+    let ioapic = ioapic_virt_base();
     let low_reg = IOREDTBL_BASE + 2 * irq;
     unsafe {
         let current = read_register(ioapic, low_reg);

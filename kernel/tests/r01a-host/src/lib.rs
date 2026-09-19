@@ -6738,6 +6738,10 @@ pub mod r25_13c;
 // encoding.
 pub mod r26_1;
 
+// ─── Phase 26.9 (p26/e corrective hotfix): C-1 ioapic physmap deref
+// pin + source pins for the corrective majors/minors.
+pub mod r26_9;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
