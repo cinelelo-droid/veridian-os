@@ -176,4 +176,31 @@ mod tests {
             "AMD-Vi detach fallback log missing"
         );
     }
+
+    /// m-4: the SYS_INTERRUPT_BIND dedupe+insert must run under the same
+    /// CAP_SPACE hold as the cap liveness recheck — a cap killed in the
+    /// reap↔insert window otherwise lands a zombie binding the finished
+    /// sweep never revisits (bounded TOCTOU, 16 slots).
+    #[test]
+    fn m4_bind_insert_atomic_under_cap_space() {
+        let sc = read_anchor("kernel/src/syscall/mod.rs");
+        let bind = sc
+            .find("SYS_INTERRUPT_BIND")
+            .expect("SYS_INTERRUPT_BIND arm missing");
+        let body = &sc[bind..bind + 12_000.min(sc.len() - bind)];
+        // The lock and the liveness recheck exist.
+        assert!(body.contains("crate::cap::space::CAP_SPACE.lock()"));
+        assert!(body.contains("space.cap_usable(&notification_cap)"));
+        assert!(body.contains("space.cap_usable(&interrupt_cap)"));
+        // Order: CAP_SPACE acquired AFTER the reap, BEFORE the
+        // BOUND_INTERRUPTS dedupe+insert (lock order CAP_SPACE →
+        // BOUND_INTERRUPTS matches the claim sweep).
+        let reap = body.find("reap_dead_bound_interrupts()").unwrap();
+        let space_lock = body.find("CAP_SPACE.lock()").unwrap();
+        let registry = body.find("BOUND_INTERRUPTS.lock()").unwrap();
+        assert!(
+            reap < space_lock && space_lock < registry,
+            "reap → CAP_SPACE → BOUND_INTERRUPTS order required"
+        );
+    }
 }

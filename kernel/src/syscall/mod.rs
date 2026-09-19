@@ -2711,6 +2711,20 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
             }
 
+            // m-4 (26.9): recheck + dedupe + insert + program under ONE
+            // CAP_SPACE hold. The caps were validated pre-lock, but a
+            // cap killed in the reap↔insert window would otherwise
+            // produce a zombie binding the already-finished sweep can
+            // never reach — kill paths (claim sweep, revoke) hold
+            // CAP_SPACE, so this section serializes against all of them.
+            // Lock order CAP_SPACE → BOUND_INTERRUPTS matches the sweep.
+            let space = crate::cap::space::CAP_SPACE.lock();
+            if !space.cap_usable(&notification_cap) || !space.cap_usable(&interrupt_cap) {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_INTERRUPT_BIND: cap died between check and insert"
+                );
+                return u64::MAX;
+            }
             let mut registry = BOUND_INTERRUPTS.lock();
             for slot in registry.iter() {
                 if let Some(bound) = slot {
