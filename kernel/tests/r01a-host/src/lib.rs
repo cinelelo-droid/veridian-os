@@ -6560,6 +6560,13 @@ pub mod r24_5b;
 /// exactness.
 pub mod r24_6a;
 
+/// Phase 25.6 / R0.7 P25-R6 (GAP-25-9/12, DQ-25-5): the DMAR→inventory
+/// join — multi-scope unit materialization (MULTISCOPE-REDUCTION-1
+/// lifted), `join_iommu_inventory` endpoint authoring with populated
+/// `dma_scope`, scope-exact `resolve_protection` coverage, and the
+/// claim-path `Authority(DeviceDma)` mint gated on coverage.
+pub mod r25_6;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
