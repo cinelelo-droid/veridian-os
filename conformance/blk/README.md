@@ -12,7 +12,10 @@ against the driver implementation.
 Run the host leg with:
 
 ```text
-cargo run --bin blk-conf
+# from outside the repo's .cargo/config.toml search path (build-std is
+# kernel-only), as tools/validate_phase6.sh does for the other host crates:
+(cd / && cargo test --manifest-path "$REPO/conformance/blk/Cargo.toml")
+(cd / && cargo run  --manifest-path "$REPO/conformance/blk/Cargo.toml" --bin blk-conf)
 ```
 
 The fixed case order is:
