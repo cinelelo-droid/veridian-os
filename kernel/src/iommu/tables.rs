@@ -82,15 +82,14 @@ impl IntelContextMap {
 /// Queued-invalidation ring state for one VT-d unit (§6.5.2, 26.9
 /// M-2): `queue_base` is a 256-entry ring of 16-byte descriptors (one
 /// 4 KiB page, QS = 0), `status_base` a separate page whose dword 0
-/// receives Wait-descriptor SW status writes; `tail` is the software
-/// ring position (descriptor index mod 256) and `marker` the status
-/// value the most recent wait descriptor was armed to write.
+/// receives Wait-descriptor SW status writes. 26.10a: the struct is
+/// stateless — `qi_submit_sync` derives its write position from the
+/// IQH register and drains the ring before returning, so no software
+/// tail is kept here.
 #[derive(Debug, Clone, Copy)]
 pub struct IntelInvQueue {
     pub queue_base: PhysAddr,
     pub status_base: PhysAddr,
-    pub tail: usize,
-    pub marker: u32,
 }
 
 #[derive(Debug, Clone, Copy)]
