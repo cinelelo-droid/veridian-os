@@ -978,6 +978,22 @@ pub fn program(acpi_tables: &AcpiTables, pci_topology: &PciTopology) {
             crate::serial_println!("[IOMMU] program failed closed: {:?}", err);
         }
     }
+
+    // 25.11 emulated-lane evidence: one production drain pass after
+    // program + selftest — zero-fault state or hardware-recorded records
+    // alike. The manager guard is released first: drain_faults takes
+    // CAP_SPACE → SMOKE_MANAGER.
+    drop(manager);
+    let stats = drain_faults();
+    crate::serial_println!(
+        "[IOMMU] drain pass post-program records={} delivered={} unresolved={} marked={} deferred={} overflows={}",
+        stats.records,
+        stats.delivered,
+        stats.unresolved,
+        stats.marked,
+        stats.deferred,
+        stats.overflows,
+    );
 }
 
 fn is_page_aligned(value: u64) -> bool {
