@@ -65,6 +65,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "e1000_claim_stub"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+]
+
+[[package]]
 name = "generic-array"
 version = "0.14.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"

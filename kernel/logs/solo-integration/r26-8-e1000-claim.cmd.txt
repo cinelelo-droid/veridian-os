@@ -1,0 +1,203 @@
+# r26-8-e1000-claim — Phase 26.8 (stretch): second PCI-device claim
+# domain on the emulated e1000 NIC (claim + DDENV corroborate + exit —
+# no driver work)
+# Base: origin/hoplite/parion-f1e092d0 (head 49999bd at lane start).
+# Branch: p26/n-e1000.
+# Inputs: PLAN-PHASE26.md (architect-ratified; rulings P26-R1..R8) +
+#   the lane work order.
+# Owned files: init/src/loader.rs (DRIVER_DOMAINS 4th spec + slot-budget
+#   doc), crates/e1000-claim-stub/ (new crate + workspace member),
+#   tools/run-r26-n-e1000.sh (runner variant), kernel/logs/r26-n/,
+#   kernel/tests/r01a-host/src/r26_8.rs + lib.rs registration,
+#   PLAN-PHASE26.md ledger, this sidecar.
+# Not touched: cap/space.rs, tcg_driver/, crates/virtio-blk-driver,
+#   ioapic.rs, intel_*, docs/ring0/, canonical runners.
+
+## Target device: e1000 BDF determination
+
+# QEMU's q35 machine auto-instantiates an e1000-family NIC as the
+# default NIC — observed in the committed r25-11 boot log
+# (kernel/logs/r25-11/...: PCI/DMAR enumeration shows an e1000e,
+# 8086:10d3, at 0000:00:02.0) and re-verified in this lane's runs.
+# The variant runner makes the placement explicit
+# (`-netdev user,id=n0 -device e1000e,netdev=n0,addr=2.0`) so the BDF
+# is pinned, not auto-assigned.
+#
+# DMAR scope disposition: COVERED. The DRHD authors a type-1 endpoint
+# scope for it — evidence in every run:
+#   [IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x02 fn=0
+# (and the sibling virtio-blk scope at dev=0x03). Both scope lines
+# appear twice (DRHD parse + inventory join pass) in r26-n-e1000.r*.log.
+#
+# Packed record id: bus<<16 | dev<<11 | fn<<8 = 0x1000 (ns=PCI_BDF).
+
+## Steps performed
+
+# 1. Branch: git checkout -b p26/n-e1000 origin/hoplite/parion-f1e092d0
+
+# 2. crates/e1000-claim-stub — claim-only stub domain, modeled on the
+#    virtio-blk driver's 26.3 door:
+#      - no_std/no_main bin; 24.8c-style global_asm! prologue captures
+#        raw rdi into ENTRY_RDI before any Rust runs, then jmps
+#        rust_entry (same convention as crates/virtio-blk-driver).
+#      - constants pin the spec tuple: CLAIM_NS=DEVICE_NS_PCI_BDF (0),
+#        CLAIM_RECORD_ID=0x1000, CLAIM_CLASS_TAG=0x30,
+#        CLAIM_BASE_SLOT=32 (child cptr).
+#      - entry: prints [E1000] boot arg0=/rdi=; E1000_RDI_MATCH iff
+#        rdi == arg0 == DDENV_MAP_VADDR (0x7ffffd000000); else
+#        E1000_RDI_MISMATCH + E1000_CLAIM_FAIL.
+#      - corroborate_ddenv(): parses DDENV at the rdi-delivered vaddr,
+#        resolves own entry by the spec tuple; asserts the DMAR-endpoint
+#        record shape (mmio_count==0 && irq_count==0 — PciMsi source is
+#        non-ISA), dma_authority_slot==32, handle_slot==33 →
+#        E1000_DDENV_CORROBORATED gen=N.
+#      - handle probe: SYS_VIRTIO_GET_STATUS on slot 33 → u64::MAX →
+#        E1000_HANDLE_PROBE inert (P26-R4 tagged-inert — e1000 is not
+#        virtio, no VIRTIO_DEVICES entry → entry_index_for_bdf = None);
+#        any other result → E1000_HANDLE_UNEXPECTED + FAIL.
+#      - terminal: E1000_CLAIM_OK gen=N → process_exit() (26.9td's
+#        sever_inbound_root_edges makes exit clean — no refuse, no #GP).
+
+# 3. DRIVER_DOMAINS 4th spec (init/src/loader.rs):
+#      elf_name   = "e1000_claim_stub.elf"
+#      cnode_slot = 280, tcb_slot = 281   (continues 250/260/270 pairs)
+#      anchor_base = 445                  (new band 445..449, before
+#                                          choreo 450..453)
+#      stage_slot  = 282                  (band 282..299, between the
+#                                          domain pairs and agent
+#                                          scratch 300..341)
+#      requests = one DomainDeviceRequest:
+#        namespace = DEVICE_NS_PCI_BDF (0), record_id = 0x1000,
+#        class = DDENV_CLASS_GENERIC, class_tag = 0x30,
+#        access = CLAIM_ACCESS_EXCLUSIVE, base_slot = 32 (child cptr).
+#      sync = None.
+#    Slot-budget doc comment updated (anchors "400..420" → adds second
+#    band 445..449; staging bands now 282..299/342..399/420..444/
+#    465..489).
+
+## Slot audit (init root CNode, radix 12 = 4096 slots)
+
+# Occupied ranges before this spec:
+#   141                REG_DOOMED_TCB_SLOT
+#   200/201            AGENT_CNODE/AGENT_TCB (idx 0)
+#   210/211, 220/221   agent_idx 1,2 pairs
+#   230/231/232        legacy virtio driver cnode/tcb + provider TCB
+#   250/251            vmm_smoke domain pair
+#   260/261            tcg_driver domain pair
+#   270/271            virtio_blk domain pair
+#   300..341           agent self-endpoint/scratch (300/301+idx*10)
+#   342..399           virtio_blk staging (stage_slot 342)
+#   400..407           vmm_smoke anchors (anchor_base 400)
+#   408..415           tcg_driver anchors (anchor_base 408)
+#   416..419           virtio_blk anchors (anchor_base 416, 1 used)
+#   420..444           vmm_smoke staging (stage_slot 420)
+#   450..453           24.6b choreo (I2D/D2I/CHOREO_TCB/UART_IOPORT)
+#   460..464           validate-time claim windows
+#   465..489           tcg_driver staging (stage_slot 465)
+#   490                AGENT_MEM_GRANT_SLOT
+#
+# This spec: 280/281 (domain pair), 445..449 (anchor band, 1 used),
+#   282..299 (staging band). Disjoint from every occupied range above.
+#   base_slot 32 is in the CHILD's own CNode (tcg_driver's 32 lives in
+#   a different CNode — per-domain windows, not root allocations).
+
+## Host pins (kernel/tests/r01a-host/src/r26_8.rs — 9 tests)
+
+#   dmar_joined_e1000_record_resolves_to_two_slot_window — two-scope
+#   DRHD fixture (dev 2 + dev 3, mirroring the real QEMU DMAR) → join →
+#   fill_inventory_page → published record ns=0/id=0x1000/GENERIC/0x30,
+#   has_dma_scope=1, mmio=irq=non_isa=0 → resolve → window_len=2 →
+#   corroborate(base=32) → dma_authority 32 + handle 33 + generation.
+#   both_pci_endpoints_resolve_in_one_inventory — 0x1000 AND 0x1800
+#   both resolve from one published page (the multi-device claim).
+#   e1000_target_has_no_virtio_handoff_entry —
+#   entry_index_for_bdf(00:02.0) = None (P26-R4 inert-handle contract).
+#   resolve_fails_closed_on_neighbouring_identities — tag 0x10, id
+#   0x1800, ns=1 fail closed against the e1000 tuple.
+#   pci_bdf_record_id_packing_pin — 0x1000 == (0<<16)|(2<<11)|(0<<8).
+#   e1000_spec_fields_source_pin — every spec field token pinned.
+#   spec_slot_audit_no_collision — spec ranges (280..282, 445..450,
+#   282..300) disjoint from the 18 occupied ranges.
+#   driver_domains_table_pairs_disjoint_source_pin — all four specs'
+#   slot constants pinned in source.
+#   e1000_claim_stub_source_pin — stub markers/consts pinned.
+
+## Verification
+
+# cargo check --target x86_64-unknown-none — all green:
+#   -p veridian-kernel (default features)
+#   -p veridian-kernel --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+#   -p veridian-shared -p init -p libveridian -p vmm_smoke
+#   -p tcg_driver -p e1000-claim-stub
+# Host suite (cwd /tmp, RUST_MIN_STACK=16777216):
+#   1580 passed / 0 failed / 19 ignored — baseline 1571 + 9 new r26_8 pins.
+
+## TCG evidence (kernel/logs/r26-n/) — 3/3 iterations marker_chains=present_in_order
+
+# Runner: tools/run-r26-n-e1000.sh (variant of run-r25-11-tcg.sh —
+# canonical runners untouched). Features = P26-R6 milestone triple
+# r02b-i1-logical-topology,pci-program,iommu-program-confirm.
+# QEMU: -accel tcg -cpu max -machine q35 -m 256M -smp 1 -serial stdio
+#   -device intel-iommu,intremap=off
+#   -netdev user,id=n0 -device e1000e,netdev=n0,addr=2.0
+#   -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on
+#   + OVMF pflash + FAT ESP drive.
+#
+# Marker chains asserted present_in_order per iteration (see
+#   kernel/logs/r26-n/logs/r26-n-e1000.cmd.txt; logs .r1/.r2/.r3):
+#   DMAR   : scope bus=0x00 dev=0x02 fn=0 → scope dev=0x03 →
+#            [PHASE3] iommu roundtrip PASS → [PHASE4] broker provisioned
+#            virtio-blk
+#   VBLK   : spawn banner → VBLK_RDI_MATCH → VBLK_DDENV_CORROBORATED gen=1
+#   E1000  : spawn banner → boot arg0= → E1000_RDI_MATCH →
+#            E1000_DDENV_CORROBORATED gen=2 → E1000_HANDLE_PROBE inert →
+#            E1000_CLAIM_OK gen=2
+# Both claims coexist live: virtio-blk gen=1 handle=65/dma_auth=64 on
+# 00:03.0; e1000 gen=2 handle=33/dma_auth=32 on 00:02.0 — distinct
+# generations, distinct BDFs, distinct scopes. The e1000 claim does
+# NOT disturb the virtio-blk claim (blk corroborates gen=1 and
+# continues to DMA_DOMAIN_CREATED/ATTACH_GATED after e1000 exits).
+# Iterations end by timeout (124) as designed — services keep running;
+# the domain evidence is complete well before the deadline.
+
+## Upstream wedge finding (recorded, NOT this lane)
+
+# HEAD under iommu-program-confirm DETERMINISTICALLY wedges on this
+# box's QEMU 6.2: the kernel now enables interrupt remapping + the
+# queued-invalidation queue when ECAP advertises them
+# ([IOMMU][VT-d] QI enabled unit=0 / interrupt remapping enabled);
+# QEMU 6.2 logs "Queued Invalidation enabled, should not use
+# register-based invalidation" and ignores register-based invalidation
+# → [PHASE3] iommu roundtrip FAIL reason=HardwareTimeout →
+# [PHASE4] broker provision FAILED reason=attach-context → panic at
+# kernel/src/platform/broker/session.rs:41.
+# Proven not lane-attributable: reproduces on the r25-11 cmdline shape,
+# reproduces WITHOUT the r02b-i1 feature (kernel/logs/r26-n/logs/
+# r26-n-bisect-nor02b.log), and this lane makes zero kernel/src edits.
+# The committed green r25-11 evidence itself ran IR-absent
+# ("IR enable failed ... UnsafeToEnable") — IR/QI enablement landed
+# between then and HEAD.
+# Mitigation in THIS runner only: -device intel-iommu,intremap=off.
+# Sound for 26.8 because the claims install no Interrupt caps and the
+# DMAR endpoint scopes the join consumes are identical either way;
+# IR/IRE-leg coverage belongs to the s5.1-ir gate work, not this lane.
+# Coordinator should disposition: QI-only invalidation on QEMU 6.2, or
+# refuse IR when the platform can't honor the invalidation model.
+
+## Capacity findings
+
+# NONE. Two live EXCLUSIVE claims on distinct PCI endpoints coexist
+# (gen=1 @0x1800, gen=2 @0x1000); no BOUND/capacity/table bound was
+# hit — no claim-failure marker in any of the 3 iterations.
+
+## Files changed
+
+#   Cargo.toml                       workspace member += crates/e1000-claim-stub
+#   crates/e1000-claim-stub/{Cargo.toml,src/main.rs}   new stub crate
+#   init/src/loader.rs               DRIVER_DOMAINS 4th spec + doc
+#   kernel/tests/r01a-host/src/r26_8.rs + lib.rs       9 pins + registration
+#   tools/run-r26-n-e1000.sh         runner variant
+#   kernel/logs/r26-n/logs/r26-n-e1000.r{1,2,3}.log + .cmd.txt,
+#     r26-n-bisect-nor02b.{log,cmd.txt}                TCG + wedge evidence
+#   kernel/logs/solo-integration/r26-8-e1000-claim.cmd.txt
+#   PLAN-PHASE26.md                  ledger row 26.8

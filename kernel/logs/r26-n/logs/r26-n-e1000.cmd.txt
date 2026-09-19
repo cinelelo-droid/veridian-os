@@ -1,0 +1,26 @@
+timestamp_start=2026-09-19T13:37:17+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=
+smp=1
+timeout_s=150
+repeat=3
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, e1000e@00:02.0, virtio-blk-pci@00:03.0 iommu_platform=on)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 13:37:17 up 47 min,  0 users,  load average: 1.15, 1.10, 0.71
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=off -netdev user,id=n0 -device e1000e,netdev=n0,addr=2.0 -drive file=kernel/logs/r26-n/disks/test_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive format=raw,file=fat:rw:kernel/logs/r26-n/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/r26-n/ovmf/OVMF_VARS-r26-n.fd -display none
+note=TCG serial-marker evidence for multi-PCI-device claiming (26.8); not a performance claim
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=present_in_order
+iter1_log_sha256=4d1da9dc006ef9568fb786fc218fb56a56ba90e69de790db69929e9c6e64b141
+iter2_exit_status=124
+iter2_timeout_status=timed_out
+iter2_marker_chains=present_in_order
+iter2_log_sha256=abf5fcf105d75c3b433e626139d2f5f0ba183b9ab6dc9c09f52f0b8777302a85
+iter3_exit_status=124
+iter3_timeout_status=timed_out
+iter3_marker_chains=present_in_order
+iter3_log_sha256=708e683324bc673e28c89ec1a7129533b877c61fea3170221f795885e90c883c
+timestamp_end=2026-09-19T13:44:47+00:00
+exit_status=0
