@@ -6758,6 +6758,14 @@ pub mod r26_3;
 // pin + source pins for the corrective majors/minors.
 pub mod r26_9;
 
+// ─── Phase 26.5 (24.8a residual / adversarial F-3, ratified restrict):
+// the claim plan's IoMem gate admits exactly one shape — a 4 KiB-aligned
+// single page (size_bits == 12) — refused fail-closed at plan time as
+// DEVICE_FAILED for every other declared length (pow2 multi-page, non-
+// pow2 multiples). One-page claims mint unchanged; the framebuffer
+// record's pow2-rounded extent is the flagged live contract.
+pub mod r26_5;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

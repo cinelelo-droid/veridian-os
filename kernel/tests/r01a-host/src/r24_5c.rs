@@ -102,7 +102,7 @@ mod tests {
                 DeviceCapabilities::from_bits(0),
                 InterruptSource::LegacyIsaLine { line: 0 },
             )
-            .try_with_mmio_window(DEV1_MMIO_PHYS, 0x2000)
+            .try_with_mmio_window(DEV1_MMIO_PHYS, 0x1000) // 26.5: one-page claimable shape
             .expect("mmio window")
             .with_dma_scope(DeviceScope::exact(dev1_id)),
         )
