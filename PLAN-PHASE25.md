@@ -69,6 +69,7 @@ implementation steps start.
 | 25.11 | QEMU `intel-iommu` emulated evidence: `iommu-smoke`/`iommu-program` run, register readback, translation roundtrip, fault-path selftest. | emulated (TCG) | 25.4–25.10 |
 | 25.12 | R0.7 gate evidence: real-hardware VT-d run (CAP/ECAP, enable, per-domain invalidate, IR, fault injection, attach/detach, passthrough probe) → `IOMMU_STATE.md` R0.7 section + roadmap flip. | **hardware** | 25.11 |
 | 25-rev | Read-only adversarial+fidelity review of 25.2–25.11 → `REVIEW-INTERNAL-PHASE25-2026-09-19.md` (verdict: DEVIATION — 5 major / 7 minor / 9 notes; IOTLB DR/DW+IAIG bit bugs, GCMD IRE-drop at attach, map-record-after-hw leak, dead quarantine arm, unreachable §5.1 gate). | review | this branch |
+| 25.13c | DMAR-join/scope-model minors (audit F-7/F-8/F-9): `register_iommu` same-specificity-only rejection via `DeviceScope::specificity` lattice (Exact>PciBus>PciSegment/Namespace) + most-specific `resolve_device_iommu`; `dmar_scope_claim` classification (endpoint→Bdf, bridge→Bus claim, other→nothing) + `IommuUnit.scope_buses` + `ScopeClass::Bus` rank Scoped>Bus>Wild; `VtdRegs` capability-sized window (`intel_caps::register_block_len`, `covers` guards on all FRO/IRO-derived accesses). 14 r25_13c pins; 3 stale over-deny pins re-pointed to the new contract; r01a-host 1486/0/19. | ✅ done (host) | this branch |
 
 Step numbering is provisional — the architect may re-scope. The
 design questions this plan must resolve are `DQ-25-1..10` and the gap
