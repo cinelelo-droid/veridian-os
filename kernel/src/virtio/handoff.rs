@@ -332,6 +332,20 @@ pub fn revoke_device(device_handle: u64) -> Result<(), HandoffError> {
                     }
                     core::hint::spin_loop();
                 }
+                // 25.11 emulated-lane evidence: consume the record the
+                // doorbell made hardware log, through the production
+                // drain path (FRCD read → context quarantine → scoped
+                // invalidate → F release → FSTS ack).
+                let stats = crate::iommu::drain_faults();
+                crate::serial_println!(
+                    "[IOMMU] drain pass post-revoke records={} delivered={} unresolved={} marked={} deferred={} overflows={}",
+                    stats.records,
+                    stats.delivered,
+                    stats.unresolved,
+                    stats.marked,
+                    stats.deferred,
+                    stats.overflows,
+                );
                 (true, observed)
             }
             _ => (false, true),

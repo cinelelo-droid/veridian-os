@@ -154,13 +154,13 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
         Ok(g) => g,
         Err(err) => {
             crate::serial_println!("[PHASE4] broker deliver_mmio FAILED reason={:?} bar={:#x}", err, bar_phys);
-            let _ = broker.revoke_device(broker_session);
+            broker.release_provisioned(broker_session);
             return;
         }
     };
     if let Err(err) = broker_session.receive_mmio(mmio_grant) {
         crate::serial_println!("[PHASE4] broker receive_mmio FAILED reason={:?}", err);
-        let _ = broker.revoke_device(broker_session);
+        broker.release_provisioned(broker_session);
         return;
     }
     crate::serial_println!(
@@ -256,16 +256,15 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
         Ok(h) => h,
         Err(err) => {
             crate::serial_println!("[PHASE4] broker provision FAILED reason=register {:?}", err);
-            let _ = broker.revoke_device(broker_session);
+            broker.release_provisioned(broker_session);
             return;
         }
     };
     // The MMIO grant is now carried by the handoff entry; the broker
-    // session's lifecycle exit (revocation defuses the Drop bomb).
-    if let Err(err) = broker.revoke_device(broker_session) {
-        crate::serial_println!("[PHASE4] broker revoke FAILED reason={:?}", err);
-        return;
-    }
+    // session exits via release_provisioned — the F-11 legal exit for a
+    // ProvisionedState session that is never bound (revoke_device covers
+    // Bound/Active only).
+    broker.release_provisioned(broker_session);
     if let Err(err) = crate::virtio::handoff::authorize_range(
         handle,
         g3_contract::G3_DMA_VADDR_BASE,
