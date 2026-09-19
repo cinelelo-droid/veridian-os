@@ -88,9 +88,14 @@ pub struct DmaDomainObject {
     /// A-18-1: broker-level domain token minted at creation and verified
     /// against the attachment token at attach time.
     pub broker_token: DmaDomainToken,
-    /// A-18-1: IOMMU-side domain id; materialized only on the first
-    /// successful attach behind the `iommu` feature gate.  Stored as the
-    /// raw `iommu::domain::DmaDomainId.0` so the object is unconditional.
+    /// A-18-1 / R0.7 25.10 (P25-R4): IOMMU-side domain id — the VT-d
+    /// DID this domain's context entries carry. Materialized by
+    /// `bind_iommu_did` only after `program_device_context` succeeds on
+    /// the first attach. Stored as the raw `iommu::domain::DmaDomainId.0`
+    /// so the object is unconditional. Never cleared — one domain ↔ one
+    /// DID for the object's lifetime, and the binding deliberately
+    /// outlives the per-device `attached_devices` record so a mid-detach
+    /// fault still resolves a live DID→domain binding.
     pub iommu_domain: Option<u16>,
     /// Recorded IOVA mappings (host-testable second-level table).
     pub mappings: Vec<DmaMapping, MAX_DMA_DOMAIN_MAPPINGS>,
@@ -157,6 +162,33 @@ impl DmaDomainObject {
     /// Stored explicitly so the token is immutable after creation.
     pub const fn broker_token(&self) -> DmaDomainToken {
         self.broker_token
+    }
+
+    /// R0.7 25.10 (P25-R4, DQ-25-3): stamp the IOMMU-side domain id (the
+    /// VT-d DID) this domain was programmed under.
+    ///
+    /// One domain ↔ one DID: materialized once, at the first attach whose
+    /// `program_device_context` succeeded; a later attach to the same
+    /// domain re-stamps the same DID (idempotent `Ok`), and a request to
+    /// bind a different DID is a typed refusal — the DID namespace is the
+    /// manager's `domains` index, shared across units of the same family
+    /// (a domain's second-level root is per-unit-independent, so every
+    /// Intel unit that ever covers one of its devices carries the same
+    /// DID; multi-unit detachment never re-scopes a domain's DID).
+    /// The binding is never cleared — even the last device's detach keeps
+    /// it — so `dma_domain_by_iommu_did` keeps resolving the domain for a
+    /// fault that lands mid-detach.
+    pub fn bind_iommu_did(&mut self, did: u16) -> Result<(), DmaDomainError> {
+        match self.iommu_domain {
+            None => {
+                self.iommu_domain = Some(did);
+                Ok(())
+            }
+            Some(bound) if bound == did => Ok(()),
+            Some(_) => Err(DmaDomainError::InvalidState(
+                "domain already bound to a different IOMMU domain id",
+            )),
+        }
     }
 }
 
