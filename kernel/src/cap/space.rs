@@ -1931,10 +1931,96 @@ impl CapabilitySpace {
         Ok(source_cap)
     }
 
+    /// Whether `id` is a live registered CSpace root — a domain
+    /// boundary for the containment walk (F-24.8a-2).
+    fn is_live_registered_root(&self, id: u64) -> bool {
+        if id == 0 || id > MAX_REGISTRY_CNODES as u64 {
+            return false;
+        }
+        let Some(slot) = self.cnodes.get((id - 1) as usize) else {
+            return false;
+        };
+        if slot.object.is_none() {
+            return false;
+        }
+        self.root_profiles
+            .iter()
+            .flatten()
+            .any(|rec| rec.root_id == id && rec.root_gen == slot.generation)
+    }
+
+    /// F-24.8a-2 (§1.4): whether the CSpace rooted at `root_id`
+    /// physically contains the CNode object `target` — i.e. some CNode
+    /// of the tree holds a cap naming `target`. Iterative DFS over the
+    /// CNode object graph; the visited bitmap is registry-sized so
+    /// cycles terminate. A cap naming a DIFFERENT registered root is a
+    /// domain boundary — that root's whole subtree belongs to its own
+    /// CSpace, so the walk does not descend through it (otherwise every
+    /// spawned domain's interior would attribute to the parent that
+    /// holds its root cap, and no legal same-domain interior delegation
+    /// could survive).
+    fn cspace_reaches_cnode(&self, root_id: u64, target: u64) -> bool {
+        if root_id == 0
+            || root_id > MAX_REGISTRY_CNODES as u64
+            || target == 0
+            || target > MAX_REGISTRY_CNODES as u64
+        {
+            return false;
+        }
+        let mut visited = [0u64; MAX_REGISTRY_CNODES / 64];
+        let mut stack: heapless::Vec<u64, MAX_REGISTRY_CNODES> = heapless::Vec::new();
+        let seed = (root_id - 1) as usize;
+        visited[seed / 64] |= 1u64 << (seed % 64);
+        if stack.push(root_id).is_err() {
+            return true; // unreachable (registry-sized) — fail closed
+        }
+        while let Some(id) = stack.pop() {
+            let Some(cnode) = self.cnode(id) else {
+                continue;
+            };
+            for slot in 0..cnode.num_slots() {
+                let Some(cap) = cnode.get(slot) else {
+                    continue;
+                };
+                if cap.cap_type != CapType::CNode {
+                    continue;
+                }
+                if cap.object_ref == target {
+                    return true;
+                }
+                let child = cap.object_ref;
+                if child == 0 || child > MAX_REGISTRY_CNODES as u64 {
+                    continue;
+                }
+                if child != root_id && self.is_live_registered_root(child) {
+                    continue; // domain boundary — the subtree is not ours
+                }
+                let bit = (child - 1) as usize;
+                if visited[bit / 64] & (1u64 << (bit % 64)) != 0 {
+                    continue;
+                }
+                visited[bit / 64] |= 1u64 << (bit % 64);
+                if stack.push(child).is_err() {
+                    // Registry-bounded so unreachable — treat as
+                    // contained rather than drop a node mid-walk.
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     /// The root a destination CNode belongs to: a registered CSpace
-    /// root is its own root (the cap's generation-exact handle); an
-    /// interior CNode belongs to the caller's CSpace — the same
-    /// resolution the claim op uses for `OwningRoot` (§1.4).
+    /// root is its own root (the cap's generation-exact handle). An
+    /// interior CNode belongs to the registered root whose CSpace
+    /// physically contains it — reachability over the root registry's
+    /// CNode-cap edges, not the caller's root (F-24.8a-2: a cap
+    /// deposited into an interior node is addressable by every domain
+    /// whose tree reaches it, so attribution must name the containing
+    /// CSpace's root). One foreign container → that root; several →
+    /// unattributable, delegation fails closed; none (or only the
+    /// caller's own tree) → the caller's root — the same-CSpace interior
+    /// case is unchanged.
     fn dest_cnode_root_packed(
         &self,
         caller_root_id: u64,
