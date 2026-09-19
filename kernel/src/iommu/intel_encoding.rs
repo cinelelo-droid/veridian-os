@@ -124,9 +124,16 @@ pub const fn cap_did_width(cap: u64) -> u8 {
     4 + 2 * cap_nd(cap)
 }
 
-/// Maximum encodable domain id for this unit.
+/// Maximum encodable domain id for this unit. DID fields are 16 bits
+/// in every consumer (context entry, CCMD, IOTLB), so the bound caps
+/// at 0xFFFF even for a pathological ND=7 (reserved) decode.
 pub const fn cap_did_max(cap: u64) -> u32 {
-    (1u32 << cap_did_width(cap) as u32) - 1
+    let max = (1u32 << cap_did_width(cap) as u32) - 1;
+    if max > 0xffff {
+        0xffff
+    } else {
+        max
+    }
 }
 
 pub const fn cap_afl(cap: u64) -> bool {
@@ -812,7 +819,10 @@ pub const fn iotlb_iaig(value: u64) -> u8 {
 
 /// IVA register fields.
 pub const IVA_ADDR_MASK: u64 = !0xFFF;
-/// IH: hint — invalidate non-leaf (interior) entries too.
+/// IH: invalidation hint — when set, software asserts it has NOT
+/// modified the non-leaf paging-structure entries covering ADDR/AM, so
+/// hardware may preserve cached non-leaf (paging-structure-cache)
+/// entries; when clear, hardware must invalidate non-leaf entries too.
 pub const IVA_IH: u64 = 1 << 6;
 /// AM [5:0]: address mask — flush size is 2^(AM) pages starting at ADDR.
 pub const IVA_AM_MASK: u64 = 0x3f;
