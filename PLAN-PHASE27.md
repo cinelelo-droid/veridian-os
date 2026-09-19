@@ -32,9 +32,8 @@ the milestone-under-IR disposition (real attach or a named gate
 refusal), an IRQ-delivery leg on the production device, and a
 dispositioned sweep of the 26-rev notes + F-12..F-21 hardware notes.
 
-Rulings are marked **PROVISIONAL-RATIFIED (pending architect
-sign-off)** — this plan's best read of the contract + audits; they
-need architect confirmation before implementation steps start.
+Rulings are marked **RATIFIED (architect-signed)** — confirmed at
+plan acceptance.
 
 ## Normative inputs (binding)
 
@@ -64,7 +63,7 @@ need architect confirmation before implementation steps start.
 
 ## Rulings
 
-| ID | Ruling (PROVISIONAL-RATIFIED pending architect sign-off) |
+| ID | Ruling (RATIFIED — architect) |
 |---|---|
 | P27-R1 | The contract is normative. No `docs/ring0/` text is rewritten by implementation lanes; divergences are flagged to the architect (R-24-6 carried). `shared/src/d3_contract.rs` and `shared/src/slot_layout.rs` are contract-frozen files — additive-only edits, no renumbering. |
 | P27-R2 | One commit per step, sidecar per step (`kernel/logs/solo-integration/r27-*-*.cmd.txt`), ledger rows here only. No `cargo fmt --all` (R-24-5 carried). |
@@ -211,5 +210,5 @@ merged — failures are findings, not this lane's scope).
 | Role | Sign-off |
 |---|---|
 | PLANNING lane (this draft) | `phase27: PLAN-PHASE27 draft` |
-| ARCHITECT (rulings + step acceptance) | **pending** — all rulings PROVISIONAL-RATIFIED pending sign-off |
+| ARCHITECT (rulings + step acceptance) | **RATIFIED** — P27-R1..R8 confirmed; step order as drafted. DQ dispositions: DQ-27-1→(a) `DOMAIN_SERVICE_*` + spec block; DQ-27-2→reuse `storage-d1`; DQ-27-3→single-word `D3_OP_ERR` + typed markers, no amendment; DQ-27-4→capability walker (honest probing, fail-closed on un-probeable) — vacuous-truth rejected; DQ-27-5→`0x3C` gated on pin≠0 + no ISA collision; join-time ECAM doability checked in-lane, else post-probe amendment point; DQ-27-6→yes, revoke-under-service stretch leg on 27.5; DQ-27-7→client read-only, write evidence at the `blk` boundary; DQ-27-8→documented deferral, no code (serial is the evidence channel; the pixel path is independent of the anchor); DQ-27-9→`vfs` is the second service, 27.6 outranks another stub |
 | RE-REVIEWER | — |
