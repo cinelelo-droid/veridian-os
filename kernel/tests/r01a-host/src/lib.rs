@@ -6338,6 +6338,19 @@ pub mod intel_caps;
 #[path = "../../../src/iommu/fault.rs"]
 pub mod iommu_fault;
 
+// Phase 25.8: pure IR table model + §5.4 enable state machine (P25-R5).
+#[path = "../../../src/iommu/intel_ir.rs"]
+pub mod intel_ir;
+
+// Phase 25.8: `crate::iommu` shim — kernel sources under `#[cfg(test)]`
+// (e.g. the §5.1 attach gate in `cap::space`) name the production module
+// path `crate::iommu::intel_encoding`; the harness mounts those pure
+// modules flat, so the production path re-exports them here.
+pub mod iommu {
+    pub use crate::intel_encoding;
+    pub use crate::intel_ir;
+}
+
 // Phase 4 S2: PCI model types by #[path]
 #[path = "../../../src/pci/device.rs"]
 pub mod pci_device;
@@ -6598,6 +6611,12 @@ pub mod r25_7;
 /// DID→domain resolution incl. unknown-DID, drain budgets, and the FSTS
 /// acknowledge ordering (no lost faults, no double-acked records).
 pub mod r25_9;
+
+// ─── Phase 25.8 (R0.7 P25-R5, GAP-25-3, DQ-25-8): interrupt-remapping
+// data model — direct-mapped source-id→IRTE indexing, IRTA sizing, the
+// `intel_ir::IrEnable` §5.4 sequence on synthetic registers, published
+// `IommuIrState` verdicts, and the re-pointed §5.1 attach gate.
+pub mod r25_8;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

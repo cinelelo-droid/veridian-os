@@ -56,7 +56,7 @@ pub use builder::PlatformGraphBuilder;
 pub use canonical::{CanonicalNode, CanonicalRelation, CanonicalRelationKind, CanonicalSnapshot};
 pub use device_tree::{
     AuthorityGrantClass, AuthorityRecord, DeviceId, DeviceResources, DeviceScope, DeviceTree,
-    DeviceType, IommuUnit, IommuUnitId, MmioWindow, PlatformDevice,
+    DeviceType, IommuIrState, IommuUnit, IommuUnitId, IrAttachDeny, MmioWindow, PlatformDevice,
 };
 pub use ownership::OwnershipRecord;
 pub use error::{PlatformError, Result};
