@@ -339,7 +339,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     prev_line=0
     chain_ok=1
     for m in "${MARKERS[@]}"; do
-        line="$(grep -nF "$m" "$iter_log" | head -n1 | cut -d: -f1)"
+        line="$(grep -nF "$m" "$iter_log" | head -n1 | cut -d: -f1 || true)"
         if [[ -z "$line" ]]; then
             echo "iter${i}_marker_missing=$m" >> "$cmd_side"
             chain_ok=0
