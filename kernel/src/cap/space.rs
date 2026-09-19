@@ -2568,6 +2568,14 @@ impl CapabilitySpace {
         if let Some(resources) = resources {
             for window in resources.mmio_windows() {
                 let len = window.len();
+                // F-24.8a-4: belt under the declare-time shape check —
+                // every claimed window must decompose into 4 KiB-mappable
+                // slices (aligned base, page-multiple length). `MmioWindow`
+                // construction already enforces this; the re-check makes
+                // the claim's mappability requirement local and explicit.
+                if window.phys() % 4096 != 0 || len % 4096 != 0 {
+                    return Err(ClaimError::Failed);
+                }
                 if !len.is_power_of_two() {
                     // The Frame/IoMem object model encodes extent as a
                     // power-of-two exponent — a record whose declared
