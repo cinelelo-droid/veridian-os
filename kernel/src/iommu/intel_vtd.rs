@@ -399,9 +399,10 @@ fn validate_enable_guards(
 /// selective IOTLB write, per the register-interface ordering. Each
 /// descriptor's validity bit (CCMD.ICC, IOTLB.IVT) is polled to zero
 /// with the existing bounded pattern before reuse. The CAIG/IAIG
-/// readback — the granularity hardware actually applied — is the
-/// completion check that stays hardware-gated: it is read and logged,
-/// never asserted (emulated units report the requested granularity).
+/// readback is the granularity hardware actually performed — QEMU
+/// writes it back at CCMD[60:59]/IOTLB[58:57] and it can differ from
+/// the request (coarser) — so it is logged for observation, never
+/// asserted against the requested IIRG/CIRG.
 #[cfg(feature = "iommu-program")]
 fn run_invalidate_plan(
     regs: &VtdRegs,

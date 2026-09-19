@@ -308,7 +308,7 @@ fn iotlb_encodings_match_granularity_encoding() {
         encode_iotlb_page(0x1234, true, true),
         0xB003_1234_0000_0000
     );
-    assert_eq!(iotlb_iaig(3u64 << 56), 3);
+    assert_eq!(iotlb_iaig(3u64 << 57), 3);
     assert_eq!(encode_iotlb_global(), IOTLB_IVT | IOTLB_GLOBAL);
 }
 

@@ -752,8 +752,9 @@ pub const IOTLB_PAGE: u64 = 3 << 60;
 pub const IOTLB_DR: u64 = 1 << 49;
 /// DW: drain writes (required when CAP.DWD) — IOTLB bit 48.
 pub const IOTLB_DW: u64 = 1 << 48;
-/// IAIG [58:56]: read-only actual granularity applied.
-pub const IOTLB_IAIG_MASK: u64 = 3 << 56;
+/// IAIG [58:57]: read-only actual granularity applied (§10.4.8.1
+/// Figure 10-50; QEMU writes back the performed granularity here).
+pub const IOTLB_IAIG_MASK: u64 = 3 << 57;
 pub const IOTLB_DID_SHIFT: u32 = 32;
 pub const IOTLB_DID_MASK: u64 = 0xffff;
 
@@ -790,7 +791,7 @@ pub const fn encode_iotlb_page(did: u16, drain_read: bool, drain_write: bool) ->
 
 /// IAIG: granularity actually applied (read IOTLB after IVT clears).
 pub const fn iotlb_iaig(value: u64) -> u8 {
-    ((value & IOTLB_IAIG_MASK) >> 56) as u8
+    ((value & IOTLB_IAIG_MASK) >> 57) as u8
 }
 
 /// IVA register fields.
