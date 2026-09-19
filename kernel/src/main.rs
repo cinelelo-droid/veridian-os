@@ -508,7 +508,7 @@ fn r02a1_observe_before_smp(tables: &acpi::AcpiTables) {
     }
     crate::arch::x86_64::smp::r02a1_configure(&selected[..selected_len]);
     #[cfg(feature = "r02b-i1-logical-topology")]
-    r02bi1_freeze_topology(&topology);
+    r02bi1_freeze_topology(&topology, tables.dmar);
     let masks = crate::arch::x86_64::smp::r02a1_masks();
     crate::serial_println!(
         "[R02A1] OBSERVE_BEFORE_SMP pre-SMP topology observed selected_mask={:#x} tlb_online_mask={:#x} reconcile_online_mask={:#x}",
@@ -519,8 +519,34 @@ fn r02a1_observe_before_smp(tables: &acpi::AcpiTables) {
 }
 
 #[cfg(feature = "r02b-i1-logical-topology")]
-fn r02bi1_freeze_topology(topology: &acpi::madt::PlatformTopology) {
+fn r02bi1_freeze_topology(
+    topology: &acpi::madt::PlatformTopology,
+    dmar_desc: Option<acpi::sdt::SdtDescriptor>,
+) {
     use crate::arch::x86_64::smp_bootstrap_model as model;
+
+    // R0.7 25.6b: parse the DMAR here (the acpi layer owns unsafe table
+    // memory access) and carry the result into the platform install as a
+    // plain value. A missing or unparseable table is a `None` hint — the
+    // join stays a no-op and every PCI DMA resolution keeps its
+    // DEVICE_UNKNOWN/Blocked polarity.
+    let dmar = dmar_desc.and_then(|desc| match acpi::dmar::parse(desc) {
+        Ok(table) => {
+            crate::serial_println!(
+                "[R02BI1] DMAR parsed drhds={} rmrrs={}; join at platform install",
+                table.drhds.len(),
+                table.rmrrs.len()
+            );
+            Some(table)
+        }
+        Err(error) => {
+            crate::serial_println!(
+                "[R02BI1] DMAR parse rejected error={:?}; iommu join skipped",
+                error
+            );
+            None
+        }
+    });
 
     let mut input = model::NormalizedMadtTopology::valid();
     for cpu in &topology.cpus {
@@ -605,7 +631,7 @@ fn r02bi1_freeze_topology(topology: &acpi::madt::PlatformTopology) {
     // untouched either way. The hints mirror the exact sources the
     // SystemManager foreign untypeds (slots 20/21) are carved from, so a
     // declared record bounds the same authority Ring 3 can already reach.
-    match crate::platform::wiring::install_from_madt(topology, &boot_resource_hints()) {
+    match crate::platform::wiring::install_from_madt(topology, &boot_resource_hints(dmar)) {
         Ok(true) => {
             crate::serial_println!(
                 "[PHASE2] platform manifest frozen ioapics={} mask={:#x} installed=true",
@@ -634,8 +660,12 @@ fn r02bi1_freeze_topology(topology: &acpi::madt::PlatformTopology) {
 /// pow2-rounded shape the slot-21 untyped takes, when a framebuffer is
 /// present) and the reserved/MMIO page base (the slot-20 source — first
 /// non-Usable memory-map region, fallback `0xFEC00000`).
+/// R0.7 25.6b: `dmar` is the table parsed at the observe-before-SMP
+/// hook (or `None` when absent/unparseable).
 #[cfg(feature = "r02b-i1-logical-topology")]
-fn boot_resource_hints() -> crate::platform::wiring::BootResourceHints {
+fn boot_resource_hints(
+    dmar: Option<acpi::dmar::DmarTable>,
+) -> crate::platform::wiring::BootResourceHints {
     let boot_info = unsafe { crate::BOOT_INFO };
     // Slot-21 shape: pow2-rounded framebuffer extent (cap/space.rs uses
     // `size.next_power_of_two()` for the untyped's size_bits).
@@ -657,6 +687,7 @@ fn boot_resource_hints() -> crate::platform::wiring::BootResourceHints {
     crate::platform::wiring::BootResourceHints {
         framebuffer,
         reserved_page,
+        dmar,
     }
 }
 

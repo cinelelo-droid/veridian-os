@@ -1,6 +1,10 @@
 //! Minimal ACPI table discovery for read-only hardware probing.
 
-#[cfg(feature = "iommu")]
+// R0.7 25.6b: the DMAR parser also compiles under
+// `r02b-i1-logical-topology`, where the boot lane feeds parsed DRHD/RMRR
+// structures into `platform::wiring::install_from_madt` (the
+// DMAR→inventory join). `acpi` itself is the parent gate.
+#[cfg(any(feature = "iommu", feature = "r02b-i1-logical-topology"))]
 pub mod dmar;
 pub mod fadt;
 pub mod hpet;
