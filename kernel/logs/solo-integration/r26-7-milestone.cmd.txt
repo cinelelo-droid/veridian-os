@@ -2,7 +2,10 @@ timestamp=2026-09-19T12:28–13:0x UTC (see per-run sidecars for exact times)
 runner=evidence lane p26/l-milestone — new runner tools/run-r26-milestone-tcg.sh;
        no kernel/init/driver source edits (zero kernel/src, init/src, crates/ changes)
 step=phase26 26.7: first production driver domain end-to-end under the claim model
-     + emulated IOMMU at hoplite/parion-f1e092d0 @ 1c47dd3 (+ lane runner commit)
+     + emulated IOMMU. Evidence first collected at 1c47dd3, then RE-RUN on the
+     merged base 49999bd (lane-M domain-exit teardown fix landed mid-lane —
+     material to the post-PASS path): identical result set on both bases.
+     Final evidence is at 49999bd.
 toolchain=nightly-2026-09-02 (pinned), qemu-system-x86_64 6.2.0 TCG -cpu max,
           q35, -m 256M, -smp 1, OVMF 4M pflash, isa-serial@0x3e8 irq=11,
           virtio-blk-pci disable-legacy=on iommu_platform=on (1 MiB disk,
@@ -31,11 +34,15 @@ in init after evidence):
 
 run  chainA  chainAr(reg)  chainB(vblk)  chainC(tcg)  fail_pats  terminal signature
 ---  ------  -----------   ------------  -----------  ---------  ------------------
-1    ok      ok            ok            ok           none       [TCG-DRIVER] PASS -> post-exit #GP(0x400d20) -> idle
+1    ok      ok            ok            ok           none       [TCG-DRIVER] PASS -> [A3] process exit: thread 7 exiting -> idle
 2    ok      ok            ok            ok           none       identical
 3    ok      ok            ok            ok           none       identical
 4    ok      ok            ok            ok           none       identical
 5    ok      ok            ok            ok           none       identical
+  (At 1c47dd3 the tail was the pre-fix signature: PASS -> post-exit ring-3
+   #GP RIP=0x400d20 CS=0x23. Lane M's 02303a2 sever-on-domain-death fix
+   removes it — verified here: clean SYS_PROCESS_EXIT, no 'still
+   referenced', no #GP.)
 
   chainA/Ar/B/C = iter1_*_marker_chains=all_present_in_order on every run;
   exit_status=0 in every sidecar; iter1_exit_status=124 (timeout) on every
@@ -92,8 +99,8 @@ Observed ordered chain (identical on all 5 runs; line numbers from run-1):
           through the fresh Interrupt singleton) -> iomem mapped -> gen2 caps live
        -> [init-tcg] irq fired gen=2 -> choreography complete
        -> irq notified gen2 -> irq acked gen2 -> [TCG-DRIVER] PASS
-       -> post-exit ring-3 #GP at RIP=0x400d20 CS=0x23 (documented
-          process_exit signature, not a fault)
+       -> [A3] process exit: thread 7 exiting (clean teardown — lane M;
+          at 1c47dd3 this was the post-exit ring-3 #GP at RIP=0x400d20)
 
   Note on the gen numbers: tcg's re-claim is gen=3 here (vs gen=2 in lane
   J evidence) because the generation counter is global — the vblk claim
@@ -170,6 +177,7 @@ milestone 26.7 = PASS, 5/5 deterministic under intremap=off:
 one REAL kernel finding (reported, unfixed by design): IR-on under
 QEMU 6.2 is newly reachable and broken — QI-armed units reject
 register-based invalidation -> HardwareTimeout cascade -> DriverSession
-panic halt. TCG milestone evidence therefore stands on the IR-absent
+panic halt. Reproduced identically on 1c47dd3 and on merged base
+49999bd. TCG milestone evidence therefore stands on the IR-absent
 posture every predecessor lane used; intremap=on repro kept in
 kernel/logs/r26-7/ir-on/ for the fixing lane.

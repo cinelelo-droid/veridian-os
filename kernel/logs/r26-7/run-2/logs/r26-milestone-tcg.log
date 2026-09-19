@@ -203,7 +203,7 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [R02A1] stage sequence=4 logical_cpu_id=0 apic_id=0 stage=OnlinePublished online_mask=0x1 started_mask=0x1 ready_mask=0x1
 [KERN] Legacy 8259 PIC disabled
 [TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
-[SMP] LAPIC Timer calibrated: 627006 ticks per 10ms
+[SMP] LAPIC Timer calibrated: 627370 ticks per 10ms
 [KERN] Local APIC Timer configured on BSP
 [KERN] I/O APIC IRQ routing configured
 [R02BI3B] smp=1 semantics BspOnly mask=0x1 zero AP targets
@@ -334,9 +334,12 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [init-tx] frame multi-map test OK
 [SCHED] Created managed user thread "tcb-child" idx=10, stack_top=0xffffffff808f9fc0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdb000, top 0x7ffefffdc000
+[init-tcg] anchor revoked
 [PHASE4] dma translation verified (IOVA != HPA)
 [SYSCALL] SYS_FRAME_MAP: frame mapping across CSpace roots requires REVOKE share right
-[init-tcg] anchor revoked
+[SYSCALL] SYS_VSPACE_MAP_FRAME: invalid capability pointer
+[SYSCALL] SYS_IRQ_ACK: Interrupt cap lookup failed: invalid capability pointer
+[TCG-DRIVER] caps dead
 [PHASE4] single round-trip PASS
 [IOMMU][VT-d] invalidate ctx=Domain(2) iotlb=Page { did: 2, iva: 1073872960 } caig=1 iaig=3
 [IOMMU][VT-d] invalidate ctx=Domain(2) iotlb=Domain { did: 2, psi: None } caig=1 iaig=2
@@ -352,9 +355,6 @@ qemu-system-x86_64: virtio: zero sized buffers are not allowed
 [IOMMU][VT-d] drain pass records=1 delivered=0 unresolved=1 marked=0 deferred=0 overflow=0
 [IOMMU] drain pass post-revoke records=1 delivered=0 unresolved=1 marked=0 deferred=0 overflows=0
 [PHASE4] clean shutdown / revocation PASS
-[SYSCALL] SYS_VSPACE_MAP_FRAME: invalid capability pointer
-[SYSCALL] SYS_IRQ_ACK: Interrupt cap lookup failed: invalid capability pointer
-[TCG-DRIVER] caps dead
 [init-tcg] re-claim gen=3
 [TCG-DRIVER] re-claim gen=3
 [SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ 11 to Notification 3 with badge 0x246b
@@ -363,28 +363,44 @@ qemu-system-x86_64: virtio: zero sized buffers are not allowed
 [TCG-DRIVER] gen2 caps live
 [init-tcg] irq fired gen=2
 [init-tcg] choreography complete
-[SYSCALL] SYS_FRAME_UNMAP: frame is not mapped
 [TCG-DRIVER] irq notified gen2
 [TCG-DRIVER] irq acked gen2
 [TCG-DRIVER] PASS
-[SYSCALL] SYS_PROCESS_EXIT: cspace destroy: root CNode still referenced after teardown
+[A3] process exit: thread 7 exiting
+[SYSCALL] SYS_FRAME_UNMAP: frame is not mapped
 [SCHED] delete_thread: vspace 0x2a31000 was never registered — stack 0x2a71000 reclaim DEFERRED (lifecycle unproven)
 [init-tx] frame cross-root share test OK
 [init-tx] cnode mint OK
 [SYSCALL] SYS_CNODE_MINT: source capability missing GRANT right
 [init-tx] cnode mint negative test OK
-[#GP DEBUG] RIP=0x400d20 CS=0x23 err=0x0 RSP=0x7ffffffeffa8
-╔══════════════════════════════════════════╗
-║     GENERAL PROTECTION FAULT             ║
-╠══════════════════════════════════════════╣
-║ RIP:    0x0000000000400d20             ║
-║ RSP:    0x00007ffffffeffa8             ║
-║ CS:     0x0023                         ║
-║ Error:  0x0000000000000000             ║
-║ RAX:    0xffffffffffffffff             ║
-║ RBX:    0x0000000000000000             ║
-║ RCX:    0x0000000000400d19             ║
-║ RDX:    0x0000000000000000             ║
-╚══════════════════════════════════════════╝
-[DEBUG] Stack dump from RSP:
-qemu-system-x86_64: terminating on signal 15 from pid 14980 (timeout)
+[init-tx] cnode move OK
+[SYSCALL] SYS_CNODE_MOVE: source slot is empty
+[init-tx] cnode move negative test OK
+[init-tx] ipc cap transfer send OK
+[init-rx] received cap transfer OK
+[init-tx] cnode revoke OK
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[init-tx] cspace stress test OK
+[init-tx] notification test OK
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80899fc0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
+[init-tx] auto-provisioned stack OK
+[SYSCALL] SYS_TCB_FAULT_REPLY: action 7 is not in {0,1,2,3}
+[SYSCALL] SYS_TCB_FAULT_REPLY: thread is not faulted or blocked on exception
+[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: fault snapshot is not available
+[init-tx] fault handling test OK
+[SCHED] delete_thread: vspace 0x2a31000 was never registered — stack 0x2a5c000 reclaim DEFERRED (lifecycle unproven)
+[init-tx] --- Spawning Registry Service ---
+[VMM] Created new VSpace: PML4 at 0x2a65000, kernel entries copied from 0x2a31000
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80899fc0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
+[init-tx] --- Spawning Echo Service ---
+[VMM] Created new VSpace: PML4 at 0x2a59000, kernel entries copied from 0x2a31000
+[SCHED] Created managed user thread "tcb-child" idx=10, stack_top=0xffffffff808f9fc0
+[registry-srv] online
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdb000, top 0x7ffefffdc000
+[echo-srv] online
+[init-tx] --- Testing Registry Lookup ---
+[SYSCALL] SYS_SEND: receiver slot 4 reused before delivery
+[init-tx] registry lookup returned failure
+qemu-system-x86_64: terminating on signal 15 from pid 25954 (timeout)

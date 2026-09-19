@@ -8,13 +8,13 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [ INFO]: bootloader/src/main.rs@091: [BOOT] Kernel placed at phys 0x200000
 [ INFO]: bootloader/src/main.rs@096: [BOOT] Framebuffer: 1024x768 @ 0xc0000000
 [ INFO]: bootloader/src/main.rs@106: [BOOT] Loading initrd...
-[ INFO]: bootloader/src/main.rs@117: [BOOT] Initrd loaded: 300104 bytes at phys 0xd813000
+[ INFO]: bootloader/src/main.rs@117: [BOOT] Initrd loaded: 300104 bytes at phys 0xd80f000
 [ INFO]: bootloader/src/main.rs@126: [BOOT] Loading initramfs...
-[ INFO]: bootloader/src/main.rs@137: [BOOT] Initramfs loaded: 378880 bytes at phys 0xd759000
+[ INFO]: bootloader/src/main.rs@137: [BOOT] Initramfs loaded: 378880 bytes at phys 0xd755000
 [ INFO]: bootloader/src/main.rs@152: [BOOT] ACPI RSDP found at 0xfb7d000
-[ INFO]: bootloader/src/main.rs@167: [BOOT] Kernel stack: 0xd359000-0xd759000 (underflow guard 0xd159000-0xd359000)
+[ INFO]: bootloader/src/main.rs@167: [BOOT] Kernel stack: 0xd355000-0xd755000 (underflow guard 0xd155000-0xd355000)
 [ INFO]: bootloader/src/main.rs@177: [BOOT] Setting up page tables...
-[ INFO]: bootloader/src/main.rs@180: [BOOT] PML4 at 0xe9fd000
+[ INFO]: bootloader/src/main.rs@180: [BOOT] PML4 at 0xe90c000
 [ INFO]: bootloader/src/main.rs@216: [BOOT] Reserved ranges recorded: 13
 [ INFO]: bootloader/src/main.rs@234: [BOOT] Exiting boot services...
 [KERN] VeridianOS boot
@@ -33,7 +33,7 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [EXCEPTION] #BP Breakpoint at RIP=0xffffffff800022b1
 [KERN] Breakpoint handler returned successfully ✓
 [KERN] Initializing memory management...
-[VMM] PML4 at 0xe9fd000
+[VMM] PML4 at 0xe90c000
 [R02BI1] TLB logical targeting validated logical_id=0
 [MM] Total physical address space: 1024 MiB
 [PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
@@ -203,7 +203,7 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [R02A1] stage sequence=4 logical_cpu_id=0 apic_id=0 stage=OnlinePublished online_mask=0x1 started_mask=0x1 ready_mask=0x1
 [KERN] Legacy 8259 PIC disabled
 [TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
-[SMP] LAPIC Timer calibrated: 627458 ticks per 10ms
+[SMP] LAPIC Timer calibrated: 629521 ticks per 10ms
 [KERN] Local APIC Timer configured on BSP
 [KERN] I/O APIC IRQ routing configured
 [R02BI3B] smp=1 semantics BspOnly mask=0x1 zero AP targets
@@ -243,8 +243,8 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
   Awaiting init process...
 ═══════════════════════════════════════════════════
 [R02A1] OBSERVE_BEFORE_USERLAND selected_mask=0x1 online_mask=0x1 ready_mask=0x1
-[KERN] Found initrd at phys 0xd813000 (300104 bytes)
-[KERN] Found initramfs at phys 0xd759000 (378880 bytes)
+[KERN] Found initrd at phys 0xd80f000 (300104 bytes)
+[KERN] Found initramfs at phys 0xd755000 (378880 bytes)
 [LOADER] Spawning new user process...
 [ELF] Loading segment: VAddr 0x400000 - 0x43473e (53 pages) flags: P|U
 [ELF] Loading segment: VAddr 0x435000 - 0x43d398 (9 pages) flags: P|U|NX
@@ -266,10 +266,10 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [init-rx] receiver online
 [TIMER DEBUG] cpu=0 tick=3
 [init-tx] bootstrap IPC endpoint ready
+[init-rx] bootstrap IPC endpoint ready
 [init] Initramfs loaded successfully at ring 3!
 [init] Found and spawning 'registry.elf' (Naming Server)...
 [loader] Spawning agent...
-[init-rx] bootstrap IPC endpoint ready
 [VMM] Created new VSpace: PML4 at 0x2a49000, kernel entries copied from 0x2a31000
 [SCHED] Created managed user thread "tcb-child" idx=6, stack_top=0xffffffff80879fc0
 [loader] LLM Agent spawned successfully!
@@ -296,19 +296,23 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [loader] driver domain spawned successfully!
 [SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff808b9fc0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdf000, top 0x7ffefffe0000
-[init-tcg] choreo thread started
-[loader] Spawning driver domain 'virtio_blk_driver.elf'...
-[VMM] Created new VSpace: PML4 at 0x2a5e000, kernel entries copied from 0x2a31000
 [TCG-DRIVER] boot arg0=0x7ffffd000000 rdi=0x7ffffd000000
 [TCG-DRIVER] TCG_RDI_MATCH rdi=arg0=0x7ffffd000000
 [TCG-DRIVER] claim corroborated gen=1
+[init-tcg] choreo thread started
+[loader] Spawning driver domain 'virtio_blk_driver.elf'...
+[VMM] Created new VSpace: PML4 at 0x2a61000, kernel entries copied from 0x2a31000
 [TCG-DRIVER] iomem mapped first=0x0
 [SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ 11 to Notification 3 with badge 0x246b
-[init-tcg] choreo up
 [TCG-DRIVER] irq bound line=11
+[init-tcg] choreo up
 [TCG-DRIVER] irq armed
-[SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff808d9fc0
 [init-tcg] irq fired gen=1
+[TCG-DRIVER] irq notified badge=0x246b
+[TCG-DRIVER] irq acked
+[TCG-DRIVER] handle touched typed-err
+[SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff808d9fc0
+[init-tcg] anchor revoked
 [loader] driver domain spawned successfully!
 [SYSCALL] SYS_TCB_SUSPEND: TCB object is not bound to any thread
 [SYSCALL] SYS_TCB_START: TCB object is not bound to any thread
@@ -317,29 +321,26 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [SCHED] Created managed user thread "tcb-child" idx=10, stack_top=0xffffffff808f9fc0
 [SYSCALL] SYS_TCB_CREATE: TCB object already bound to a thread
 [SYSCALL] SYS_TCB_START: thread has not been configured
-[TCG-DRIVER] irq notified badge=0x246b
-[TCG-DRIVER] irq acked
-[TCG-DRIVER] handle touched typed-err
+[SYSCALL] SYS_TCB_DELETE: TCB object is not bound to any thread
+[SYSCALL] SYS_TCB_RESUME: thread is not suspended
+[SYSCALL] SYS_VSPACE_MAP_FRAME: invalid capability pointer
+[SYSCALL] SYS_IRQ_ACK: Interrupt cap lookup failed: invalid capability pointer
+[TCG-DRIVER] caps dead
 [VBLK] boot arg0=0x7ffffd000000 rdi=0x7ffffd000000
 [VBLK] VBLK_RDI_MATCH rdi=arg0=0x7ffffd000000
 [VBLK] VBLK_DDENV_CORROBORATED gen=2 handle=65 dma_auth=64
 [DMA] SYS_DMA_DOMAIN_CREATE: id=1
-[VBLK] VBLK_DMA_DOMAIN_CREATED id=[SYSCALL] SYS_TCB_DELETE: TCB object is not bound to any thread
-[SYSCALL] SYS_TCB_RESUME: thread is not suspended
 [SYSCALL] SYS_FRAME_PROTECT: W^X policy forbids WRITE+EXEC mappings
-[init-tx] frame multi-map test OK
-1 slot=66
+[init-tcg] re-claim gen=3[VBLK] VBLK_DMA_DOMAIN_CREATED id=1 slot=66
 [VBLK] VBLK_ATTACH_GATED attach=never gate=s5.1-ir
 [PHASE4] ring-3 driver active
 [IOMMU][VT-d] invalidate ctx=Domain(2) iotlb=Page { did: 2, iva: 1073872960 } caig=1 iaig=3
+[init-tx] frame multi-map test OK
 [SCHED] Created managed user thread "tcb-child" idx=10, stack_top=0xffffffff808f9fc0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdb000, top 0x7ffefffdc000
-[init-tcg] anchor revoked
 [PHASE4] dma translation verified (IOVA != HPA)
 [SYSCALL] SYS_FRAME_MAP: frame mapping across CSpace roots requires REVOKE share right
-[SYSCALL] SYS_VSPACE_MAP_FRAME: invalid capability pointer
-[SYSCALL] SYS_IRQ_ACK: Interrupt cap lookup failed: invalid capability pointer
-[TCG-DRIVER] caps dead
+
 [PHASE4] single round-trip PASS
 [IOMMU][VT-d] invalidate ctx=Domain(2) iotlb=Page { did: 2, iva: 1073872960 } caig=1 iaig=3
 [IOMMU][VT-d] invalidate ctx=Domain(2) iotlb=Domain { did: 2, psi: None } caig=1 iaig=2
@@ -349,13 +350,12 @@ qemu-system-x86_64: Interrupt Mask set, irq is not generated
 qemu-system-x86_64: vtd_iommu_translate: detected translation failure (dev=00:03:00, iova=0x40020180)
 qemu-system-x86_64: New fault is not recorded due to compression of faults
 qemu-system-x86_64: virtio: zero sized buffers are not allowed
-[PHASE4] iommu fault verified reason=dma-to-unmapped-iova fsts=0x00000002 frcd=0x40020000:0xc000000600000018
+[PHASE4] iommu fault verified reason=dma-to-unmapped-iova fsts=0x00000000 frcd=0x40020000:0xc000000600000018
 [IOMMU][VT-d] invalidate ctx=Domain(2) iotlb=Domain { did: 2, psi: None } caig=1 iaig=2
 [IOMMU][VT-d] drain unresolved unit=0 frcd=0 did=Some(2) reason=0x0106 iova=0x40020000 sid=0x0018
 [IOMMU][VT-d] drain pass records=1 delivered=0 unresolved=1 marked=0 deferred=0 overflow=0
 [IOMMU] drain pass post-revoke records=1 delivered=0 unresolved=1 marked=0 deferred=0 overflows=0
 [PHASE4] clean shutdown / revocation PASS
-[init-tcg] re-claim gen=3
 [TCG-DRIVER] re-claim gen=3
 [SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ 11 to Notification 3 with badge 0x246b
 [TCG-DRIVER] irq bound gen=2
@@ -366,19 +366,41 @@ qemu-system-x86_64: virtio: zero sized buffers are not allowed
 [TCG-DRIVER] irq notified gen2
 [TCG-DRIVER] irq acked gen2
 [TCG-DRIVER] PASS
-[SYSCALL] SYS_PROCESS_EXIT: cspace destroy: root CNode still referenced after teardown
-[#GP DEBUG] RIP=0x400d20 CS=0x23 err=0x0 RSP=0x7ffffffeffa8
-╔══════════════════════════════════════════╗
-║     GENERAL PROTECTION FAULT             ║
-╠══════════════════════════════════════════╣
-║ RIP:    0x0000000000400d20             ║
-║ RSP:    0x00007ffffffeffa8             ║
-║ CS:     0x0023                         ║
-║ Error:  0x0000000000000000             ║
-║ RAX:    0xffffffffffffffff             ║
-║ RBX:    0x0000000000000000             ║
-║ RCX:    0x0000000000400d19             ║
-║ RDX:    0x0000000000000000             ║
-╚══════════════════════════════════════════╝
-[DEBUG] Stack dump from RSP:
-qemu-system-x86_64: terminating on signal 15 from pid 13564 (timeout)
+[A3] process exit: thread 7 exiting
+[SYSCALL] SYS_FRAME_UNMAP: frame is not mapped
+[SCHED] delete_thread: vspace 0x2a31000 was never registered — stack 0x2a71000 reclaim DEFERRED (lifecycle unproven)
+[init-tx] frame cross-root share test OK
+[init-tx] cnode mint OK
+[SYSCALL] SYS_CNODE_MINT: source capability missing GRANT right
+[init-tx] cnode mint negative test OK
+[init-tx] cnode move OK
+[SYSCALL] SYS_CNODE_MOVE: source slot is empty
+[init-tx] cnode move negative test OK
+[init-tx] ipc cap transfer send OK
+[init-rx] received cap transfer OK
+[init-tx] cnode revoke OK
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[init-tx] cspace stress test OK
+[init-tx] notification test OK
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80899fc0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
+[init-tx] auto-provisioned stack OK
+[SYSCALL] SYS_TCB_FAULT_REPLY: action 7 is not in {0,1,2,3}
+[SYSCALL] SYS_TCB_FAULT_REPLY: thread is not faulted or blocked on exception
+[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: fault snapshot is not available
+[init-tx] fault handling test OK
+[SCHED] delete_thread: vspace 0x2a31000 was never registered — stack 0x2a5c000 reclaim DEFERRED (lifecycle unproven)
+[init-tx] --- Spawning Registry Service ---
+[VMM] Created new VSpace: PML4 at 0x2a60000, kernel entries copied from 0x2a31000
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80899fc0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
+[init-tx] --- Spawning Echo Service ---
+[VMM] Created new VSpace: PML4 at 0x2a59000, kernel entries copied from 0x2a31000
+[registry-srv] online
+[SCHED] Created managed user thread "tcb-child" idx=10, stack_top=0xffffffff808f9fc0
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdb000, top 0x7ffefffdc000
+[echo-srv] online
+[init-tx] --- Testing Registry Lookup ---
+[SYSCALL] SYS_SEND: receiver slot 4 reused before delivery
+[init-tx] registry lookup returned failure
+qemu-system-x86_64: terminating on signal 15 from pid 24583 (timeout)

@@ -8,13 +8,13 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [ INFO]: bootloader/src/main.rs@091: [BOOT] Kernel placed at phys 0x200000
 [ INFO]: bootloader/src/main.rs@096: [BOOT] Framebuffer: 1024x768 @ 0xc0000000
 [ INFO]: bootloader/src/main.rs@106: [BOOT] Loading initrd...
-[ INFO]: bootloader/src/main.rs@117: [BOOT] Initrd loaded: 300104 bytes at phys 0xd81f000
+[ INFO]: bootloader/src/main.rs@117: [BOOT] Initrd loaded: 300104 bytes at phys 0xd811000
 [ INFO]: bootloader/src/main.rs@126: [BOOT] Loading initramfs...
-[ INFO]: bootloader/src/main.rs@137: [BOOT] Initramfs loaded: 378880 bytes at phys 0xd765000
+[ INFO]: bootloader/src/main.rs@137: [BOOT] Initramfs loaded: 378880 bytes at phys 0xd757000
 [ INFO]: bootloader/src/main.rs@152: [BOOT] ACPI RSDP found at 0xfb7d000
-[ INFO]: bootloader/src/main.rs@167: [BOOT] Kernel stack: 0xd365000-0xd765000 (underflow guard 0xd165000-0xd365000)
+[ INFO]: bootloader/src/main.rs@167: [BOOT] Kernel stack: 0xd357000-0xd757000 (underflow guard 0xd157000-0xd357000)
 [ INFO]: bootloader/src/main.rs@177: [BOOT] Setting up page tables...
-[ INFO]: bootloader/src/main.rs@180: [BOOT] PML4 at 0xe9fd000
+[ INFO]: bootloader/src/main.rs@180: [BOOT] PML4 at 0xe903000
 [ INFO]: bootloader/src/main.rs@216: [BOOT] Reserved ranges recorded: 13
 [ INFO]: bootloader/src/main.rs@234: [BOOT] Exiting boot services...
 [KERN] VeridianOS boot
@@ -22,7 +22,7 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [KERN] BootInfo validated (magic=0x564552494449414e)
 [KERN] Framebuffer: 1024x768 @ 0xc0000000 (stride=1024, bpp=4)
 [KERN] Framebuffer console initialized
-[KERN] Memory map: 123 entries
+[KERN] Memory map: 125 entries
 [KERN] Total usable RAM: 196 MiB
 [KERN] Initializing architecture layer...
 [KERN] x86_64 architecture initialized
@@ -33,7 +33,7 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [EXCEPTION] #BP Breakpoint at RIP=0xffffffff800022b1
 [KERN] Breakpoint handler returned successfully ✓
 [KERN] Initializing memory management...
-[VMM] PML4 at 0xe9fd000
+[VMM] PML4 at 0xe903000
 [R02BI1] TLB logical targeting validated logical_id=0
 [MM] Total physical address space: 1024 MiB
 [PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
@@ -42,22 +42,21 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [PMM init] region: 0x100000 - 0x806000
 [PMM init] region: 0x808000 - 0x810000
 [PMM init] region: 0x1500000 - 0xbf36000
-[PMM init] region: 0xbf56000 - 0xd15e000
+[PMM init] region: 0xbf56000 - 0xd151000
 [PMM init] region: 0xfe00000 - 0xfe92000
 [PMM] reservation self-test passed (17 ranges)
-[KERN] PMM: 43186 frames available (168 MiB usable)
+[KERN] PMM: 43173 frames available (168 MiB usable)
 [VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
 [VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
 [PMM] Switched to Direct Physical Map for metadata access
 [PMM] F-20-10: double-free detector live (64914 frames, 8120 bytes bitmap)
 [PMM] live-table audit clean (13 frames)
 [PMM] Buddy Allocator Statistics:
-[PMM]   Total: 43186 frames (168 MiB)
-[PMM]   Free:  43177 frames (168 MiB)
+[PMM]   Total: 43173 frames (168 MiB)
+[PMM]   Free:  43164 frames (168 MiB)
 [PMM]   Used:  9 frames (36 KiB)
-[PMM]   Color 0 Order 0: 1 blocks × 4 KiB = 4 KiB
-[PMM]   Color 0 Order 2: 2 blocks × 16 KiB = 32 KiB
-[PMM]   Color 0 Order 3: 2 blocks × 32 KiB = 64 KiB
+[PMM]   Color 0 Order 2: 1 blocks × 16 KiB = 16 KiB
+[PMM]   Color 0 Order 3: 1 blocks × 32 KiB = 32 KiB
 [PMM]   Color 0 Order 4: 3 blocks × 64 KiB = 192 KiB
 [PMM]   Color 0 Order 5: 3 blocks × 128 KiB = 384 KiB
 [PMM]   Color 0 Order 6: 2 blocks × 256 KiB = 512 KiB
@@ -77,7 +76,7 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [VMM]   ✓ Map → write → translate → unmap cycle OK
 [VMM] All self-tests passed ✓
 [KERN] Memory management initialized ✓
-[TELEMETRY] Shared telemetry page initialized at phys 0xbf35000
+[TELEMETRY] Shared telemetry page initialized at phys 0xbf30000
 [ACPI] RSDP found phys=0xfb7d000 revision=0 rsdt=0xfb7c000 xsdt=0x0
 [ACPI] table FACP found phys=0xfb78000 length=244
 [ACPI] table APIC found phys=0xfb77000 length=120
@@ -138,7 +137,7 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=3 enum_id=0 path_len=1
 [IOMMU][VT-d] DRHD segment=0 base=0xfed90000 include_all=false scopes=8
 [IOMMU][VT-d] caps segment=0 cap=0x00d2008c22260206 ecap=0x0000000000000f42 sagaw=0x02 mgaw=39 did_width=16 aw=1 psi=true nfr=1 frcd_off=0x220 iotlb_off=0xf8 ir=false ecs=false smts=false
-[IOMMU][VT-d] prepared Root table segment=0 root=0xbf1c000 contexts=per-bus programmed=false
+[IOMMU][VT-d] prepared Root table segment=0 root=0x2a29000 contexts=per-bus programmed=false
 [IOMMU] IVRS missing
 [IOMMU] backend=IntelVtd units=1
 [IOMMU] backend=AmdVi units=0
@@ -152,7 +151,7 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [IOMMU] device bdf=0000:00:1f.2 domain=0 state=Blocked programmed=false
 [IOMMU] device bdf=0000:00:1f.3 domain=0 state=Blocked programmed=false
 [IOMMU][VT-d] program start unit=0 segment=0 base=0xfed90000 confirm_te=true
-[IOMMU][VT-d] root table=0xbf1c000 context tables=1 default_context_present=false
+[IOMMU][VT-d] root table=0x2a29000 context tables=1 default_context_present=false
 [IOMMU][VT-d] cap=0x00d2008c22260206 ecap=0x0000000000000f42 gsts=0x00000000
 [IOMMU][VT-d] unit=0 fault status clear
 [IOMMU][VT-d] root table address written
@@ -166,13 +165,13 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [IOMMU] program summary dry_run=false devices=7 blocked=7 gpu_blocked=0 intel_units=1 amd_units=0 te_enabled_units=1
 [IOMMU] summary units=1 domains=1 assignments=7 table_pages=2
 [IOMMU] default policy=blocked
-[IOMMU] prepared table kind=IntelRootTable phys=0xbf1c000 aligned_4k=true zeroed=true programmed=false
-[IOMMU] prepared table kind=IntelContextTable phys=0xbf1d000 aligned_4k=true zeroed=true programmed=false
+[IOMMU] prepared table kind=IntelRootTable phys=0x2a29000 aligned_4k=true zeroed=true programmed=false
+[IOMMU] prepared table kind=IntelContextTable phys=0x2a2a000 aligned_4k=true zeroed=true programmed=false
 [IOMMU] program complete dry_run=false te_enabled_units=1
 [PHASE3] iommu self-test start
-[PHASE3] iommu roundtrip window iova=0x4000000000 len=0x4000 pages=4 hpa=0xbf1e000
+[PHASE3] iommu roundtrip window iova=0x4000000000 len=0x4000 pages=4 hpa=0x2a2b000
 [IOMMU] authorized guest-candidate domain id=1 root=deferred
-[IOMMU] domain id=1 root=0xbf1f000 backend=IntelVtd
+[IOMMU] domain id=1 root=0x2a2c000 backend=IntelVtd
 [IOMMU][VT-d] invalidate ctx=Domain(1) iotlb=Page { did: 1, iva: 274877907010 } caig=1 iaig=3
 [PHASE3] iommu roundtrip map ok domain=1
 [PHASE3] iommu roundtrip readback ok
@@ -191,8 +190,8 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [PHASE4] virtio-pci transport initialized
 [PHASE4] broker MMIO grant issued base=0x800000000 len=0x10000
 [IOMMU] authorized guest-candidate domain id=2 root=deferred
-[IOMMU] domain id=2 root=0x2a23000 backend=IntelVtd
-[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=2 aw=1 slpt=0x2a23000 ce@0xbf1d180
+[IOMMU] domain id=2 root=0x2a30000 backend=IntelVtd
+[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=2 aw=1 slpt=0x2a30000 ce@0x2a2a180
 [IOMMU][VT-d] invalidate ctx=Domain(2) iotlb=Domain { did: 2, psi: None } caig=1 iaig=2
 [PHASE4] broker provisioned virtio-blk
 [CAP] Initializing capability system...
@@ -204,7 +203,7 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [R02A1] stage sequence=4 logical_cpu_id=0 apic_id=0 stage=OnlinePublished online_mask=0x1 started_mask=0x1 ready_mask=0x1
 [KERN] Legacy 8259 PIC disabled
 [TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
-[SMP] LAPIC Timer calibrated: 638244 ticks per 10ms
+[SMP] LAPIC Timer calibrated: 627220 ticks per 10ms
 [KERN] Local APIC Timer configured on BSP
 [KERN] I/O APIC IRQ routing configured
 [R02BI3B] smp=1 semantics BspOnly mask=0x1 zero AP targets
@@ -244,8 +243,8 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
   Awaiting init process...
 ═══════════════════════════════════════════════════
 [R02A1] OBSERVE_BEFORE_USERLAND selected_mask=0x1 online_mask=0x1 ready_mask=0x1
-[KERN] Found initrd at phys 0xd81f000 (300104 bytes)
-[KERN] Found initramfs at phys 0xd765000 (378880 bytes)
+[KERN] Found initrd at phys 0xd811000 (300104 bytes)
+[KERN] Found initramfs at phys 0xd757000 (378880 bytes)
 [LOADER] Spawning new user process...
 [ELF] Loading segment: VAddr 0x400000 - 0x43473e (53 pages) flags: P|U
 [ELF] Loading segment: VAddr 0x435000 - 0x43d398 (9 pages) flags: P|U|NX
@@ -271,7 +270,7 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [init] Found and spawning 'registry.elf' (Naming Server)...
 [init-rx] bootstrap IPC endpoint ready
 [loader] Spawning agent...
-[VMM] Created new VSpace: PML4 at 0xd13c000, kernel entries copied from 0x2a24000
+[VMM] Created new VSpace: PML4 at 0x2a49000, kernel entries copied from 0x2a31000
 [SCHED] Created managed user thread "tcb-child" idx=6, stack_top=0xffffffff80879fc0
 [loader] LLM Agent spawned successfully!
 [registry] Received IPC! op=OP_LOOKUP
@@ -279,7 +278,7 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80899fc0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
 [reg-doomed] call timed out in reply-wait
-[SCHED] delete_thread: vspace 0x2a24000 was never registered — stack 0x2a44000 reclaim DEFERRED (lifecycle unproven)
+[SCHED] delete_thread: vspace 0x2a31000 was never registered — stack 0x2a51000 reclaim DEFERRED (lifecycle unproven)
 [registry] Received IPC! op=OP_LOOKUP
 [registry] Returning error status! Words: UNKNOWN
 [SYSCALL] SYS_REPLY_RECV: reply target 7 not waiting for server
@@ -292,14 +291,14 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [init] 'virtio_blk_driver.elf' claimed by a DRIVER_DOMAINS spec — legacy spawn suppressed (P26-R8)
 [init] File 'vfs_server.elf' not found in initramfs.
 [loader] Spawning driver domain 'tcg_driver.elf'...
-[VMM] Created new VSpace: PML4 at 0x2a47000, kernel entries copied from 0x2a24000
+[VMM] Created new VSpace: PML4 at 0x2a54000, kernel entries copied from 0x2a31000
 [SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80899fc0
 [loader] driver domain spawned successfully!
 [SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff808b9fc0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdf000, top 0x7ffefffe0000
 [init-tcg] choreo thread started
 [loader] Spawning driver domain 'virtio_blk_driver.elf'...
-[VMM] Created new VSpace: PML4 at 0x2a51000, kernel entries copied from 0x2a24000
+[VMM] Created new VSpace: PML4 at 0x2a5e000, kernel entries copied from 0x2a31000
 [TCG-DRIVER] boot arg0=0x7ffffd000000 rdi=0x7ffffd000000
 [TCG-DRIVER] TCG_RDI_MATCH rdi=arg0=0x7ffffd000000
 [TCG-DRIVER] claim corroborated gen=1
@@ -336,11 +335,12 @@ BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x
 [SCHED] Created managed user thread "tcb-child" idx=10, stack_top=0xffffffff808f9fc0
 [SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdb000, top 0x7ffefffdc000
 [init-tcg] anchor revoked
-[PHASE4] dma translation verified (IOVA != HPA)
 [SYSCALL] SYS_FRAME_MAP: frame mapping across CSpace roots requires REVOKE share right
 [SYSCALL] SYS_VSPACE_MAP_FRAME: invalid capability pointer
 [SYSCALL] SYS_IRQ_ACK: Interrupt cap lookup failed: invalid capability pointer
 [TCG-DRIVER] caps dead
+[PHASE4] dma translation verified (IOVA != HPA)
+[init-tcg] re-claim gen=3
 [PHASE4] single round-trip PASS
 [IOMMU][VT-d] invalidate ctx=Domain(2) iotlb=Page { did: 2, iva: 1073872960 } caig=1 iaig=3
 [IOMMU][VT-d] invalidate ctx=Domain(2) iotlb=Domain { did: 2, psi: None } caig=1 iaig=2
@@ -356,7 +356,8 @@ qemu-system-x86_64: virtio: zero sized buffers are not allowed
 [IOMMU][VT-d] drain pass records=1 delivered=0 unresolved=1 marked=0 deferred=0 overflow=0
 [IOMMU] drain pass post-revoke records=1 delivered=0 unresolved=1 marked=0 deferred=0 overflows=0
 [PHASE4] clean shutdown / revocation PASS
-[init-tcg] re-claim gen=3
+[SYSCALL] SYS_SEND: receiver slot 10 reused before delivery
+[init-tx] cross-root worker call failed (map share)
 [TCG-DRIVER] re-claim gen=3
 [SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ 11 to Notification 3 with badge 0x246b
 [TCG-DRIVER] irq bound gen=2
@@ -367,19 +368,5 @@ qemu-system-x86_64: virtio: zero sized buffers are not allowed
 [TCG-DRIVER] irq notified gen2
 [TCG-DRIVER] irq acked gen2
 [TCG-DRIVER] PASS
-[SYSCALL] SYS_PROCESS_EXIT: cspace destroy: root CNode still referenced after teardown
-[#GP DEBUG] RIP=0x400d20 CS=0x23 err=0x0 RSP=0x7ffffffeffa8
-╔══════════════════════════════════════════╗
-║     GENERAL PROTECTION FAULT             ║
-╠══════════════════════════════════════════╣
-║ RIP:    0x0000000000400d20             ║
-║ RSP:    0x00007ffffffeffa8             ║
-║ CS:     0x0023                         ║
-║ Error:  0x0000000000000000             ║
-║ RAX:    0xffffffffffffffff             ║
-║ RBX:    0x0000000000000000             ║
-║ RCX:    0x0000000000400d19             ║
-║ RDX:    0x0000000000000000             ║
-╚══════════════════════════════════════════╝
-[DEBUG] Stack dump from RSP:
-qemu-system-x86_64: terminating on signal 15 from pid 20837 (timeout)
+[A3] process exit: thread 7 exiting
+qemu-system-x86_64: terminating on signal 15 from pid 27332 (timeout)
