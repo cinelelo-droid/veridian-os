@@ -6700,6 +6700,13 @@ pub mod r25_10;
 // DID-width bound clamped to the 16-bit hardware field.
 pub mod r25_13a;
 
+// ─── Phase 25.13c (internal audit F-7/F-8/F-9): DMAR join precedence —
+// include-all + scoped units join (scoped>wild), same-specificity
+// overlap still rejects; bridge scopes claim their bus (no phantom
+// BDFs, non-PCI scopes claim nothing); capability-sized VtdRegs window
+// (`register_block_len`) for out-of-page FRO/IRO placements.
+pub mod r25_13c;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

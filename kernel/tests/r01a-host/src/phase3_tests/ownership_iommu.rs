@@ -184,6 +184,10 @@ fn negative_duplicate_unit_id_rejected() {
     );
 }
 
+/// 25.13c / F-7: a segment-wide unit plus an exact scope inside it is
+/// precedence (the canonical DMAR shape), not a collision — the exact
+/// unit owns its device while the segment unit keeps the rest. Only
+/// same-specificity overlap is still a fail-closed collision.
 #[test]
 fn negative_overlapping_scope_rejected() {
     let mut tree = DeviceTree::<512>::new();
@@ -196,7 +200,35 @@ fn negative_overlapping_scope_rejected() {
         DeviceScope::Exact(DeviceId::Pci(PciBdf::new(0, 0, 0, 0).unwrap())),
     );
     tree.register_iommu(a).expect("segment scope");
-    assert_eq!(tree.register_iommu(b), Err(PlatformError::IommuScopeCollision));
+    tree.register_iommu(b)
+        .expect("exact scope inside the segment joins under precedence");
+
+    // Same-rank overlap — two units both claiming the whole segment —
+    // remains conflicting authority and is rejected.
+    let c = crate::platform::device_tree::IommuUnit::new(
+        IommuUnitId::new(2),
+        DeviceScope::PciSegment { segment: 0 },
+    );
+    assert_eq!(
+        tree.register_iommu(c),
+        Err(PlatformError::IommuScopeCollision)
+    );
+
+    // The exact claim outranks the wildcard on the shared device.
+    tree.register_device(PlatformDevice::new(
+        DeviceId::Pci(PciBdf::new(0, 0, 0, 0).unwrap()),
+        DeviceType::Generic(0),
+        DeviceCapabilities::from_bits(0),
+        InterruptSource::PciMsi {
+            bdf: PciBdf::new(0, 0, 0, 0).unwrap(),
+            message: 0,
+        },
+    ))
+    .expect("device registers");
+    assert_eq!(
+        tree.resolve_device_iommu(&DeviceId::Pci(PciBdf::new(0, 0, 0, 0).unwrap())),
+        Some(IommuUnitId::new(1))
+    );
 }
 
 #[test]

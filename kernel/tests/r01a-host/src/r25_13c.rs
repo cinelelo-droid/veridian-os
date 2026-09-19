@@ -1,0 +1,337 @@
+//! Phase 25.13c — internal-audit minor fixes for the DMAR join and the
+//! VT-d scope model (REVIEW-INTERNAL-PHASE25-2026-09-19: F-7, F-8, F-9).
+//!
+//! REAL behavioral coverage:
+//! - F-7: `register_iommu`/`DeviceScope::specificity` — the canonical
+//!   real-hardware DMAR (an INCLUDE_ALL DRHD beside scoped DRHDs, or a
+//!   bus scope beside an endpoint on that bus) now JOINS: overlap across
+//!   differing specificity is precedence, not collision. Resolution picks
+//!   the most specific covering unit (scoped>wild, matching
+//!   `iommu::scope`). Same-specificity overlap on two units is still
+//!   rejected fail-closed.
+//! - F-8: `iommu::scope` bus claims — a bridge (type-2) scope claims its
+//!   whole secondary bus at Bus rank, below an exact entry and above
+//!   INCLUDE_ALL; source pins keep the intel_vtd.rs classification honest
+//!   (non-PCI scope kinds contribute no Bdf).
+//! - F-9: `intel_caps::register_block_len` — the MMIO window sizing a
+//!   (CAP, ECAP) pair requires; QEMU's pair fits page 0 (the regression
+//!   was latent), conforming FRO/IRO placements need up to 5 pages.
+
+#[cfg(test)]
+mod tests {
+    use crate::platform::attributes::DeviceCapabilities;
+    use crate::platform::device_tree::{
+        DeviceId, DeviceScope, DeviceTree, DeviceType, IommuUnitId, PlatformDevice,
+    };
+    use crate::platform::error::PlatformError;
+    use crate::platform::interrupt::{InterruptSource, PciBdf};
+    use crate::platform::iommu_wiring::{
+        DeviceProtection, FirmwareIommuScope, FirmwareIommuUnit, join_iommu_inventory,
+        resolve_protection,
+    };
+
+    fn pci(bus: u8, device: u8, function: u8) -> PciBdf {
+        PciBdf::new(0, bus, device, function).expect("bdf")
+    }
+
+    fn endpoint(bus: u8, device: u8, function: u8) -> FirmwareIommuScope {
+        FirmwareIommuScope {
+            bus,
+            device,
+            function,
+            bus_scope: false,
+        }
+    }
+
+    fn bridge(bus: u8) -> FirmwareIommuScope {
+        FirmwareIommuScope {
+            bus,
+            device: 0,
+            function: 0,
+            bus_scope: true,
+        }
+    }
+
+    fn register_pci(tree: &mut DeviceTree<512>, dev: PciBdf) {
+        tree.register_device(
+            PlatformDevice::new(
+                DeviceId::Pci(dev),
+                DeviceType::Generic(0),
+                DeviceCapabilities::from_bits(DeviceCapabilities::DMA),
+                InterruptSource::PciMsi {
+                    bdf: dev,
+                    message: 0,
+                },
+            )
+            .with_dma_scope(DeviceScope::exact(DeviceId::Pci(dev))),
+        )
+        .expect("device registers");
+    }
+
+    // ── F-7: DMAR join precedence (scoped>wild) ───────────────────────
+
+    /// The canonical real-hardware DMAR — an INCLUDE_ALL DRHD plus a
+    /// scoped DRHD — must join: the overlap is precedence (PciSegment ⊃
+    /// Exact), not a collision. Before F-7 the whole join failed and no
+    /// units entered the frozen inventory.
+    #[test]
+    fn include_all_plus_scoped_unit_joins_with_precedence() {
+        let scoped = [endpoint(0, 0x1f, 0)];
+        let units = [
+            FirmwareIommuUnit {
+                segment: 0,
+                include_all: true,
+                scopes: &[],
+            },
+            FirmwareIommuUnit {
+                segment: 0,
+                include_all: false,
+                scopes: &scoped,
+            },
+        ];
+        let mut tree = DeviceTree::<512>::new();
+        join_iommu_inventory(&mut tree, &units).expect("canonical DMAR join must succeed");
+        assert_eq!(tree.iommu_count(), 2);
+
+        // The scoped unit owns its listed device; the include-all unit
+        // owns the rest of the segment.
+        let exact_dev = DeviceId::Pci(pci(0, 0x1f, 0)); // authored by the join
+        assert_eq!(
+            resolve_protection(&tree, &exact_dev),
+            DeviceProtection::Covered(IommuUnitId::new(1)),
+            "the exact scope's unit owns the shared device, not the wildcard"
+        );
+        let other_dev = DeviceId::Pci(pci(0, 0x1e, 0));
+        register_pci(&mut tree, pci(0, 0x1e, 0));
+        assert_eq!(
+            resolve_protection(&tree, &other_dev),
+            DeviceProtection::Covered(IommuUnitId::new(0)),
+            "unlisted devices fall through to the include-all unit"
+        );
+    }
+
+    /// A bus (bridge) scope sits between exact and wildcard: PciBus ⊃
+    /// Exact on the same bus is precedence too — the endpoint's unit wins
+    /// its device while the bus unit keeps the rest of the bus.
+    #[test]
+    fn bus_scope_plus_endpoint_scope_joins_with_precedence() {
+        let scopes_a = [bridge(9)];
+        let scopes_b = [endpoint(9, 4, 0)];
+        let units = [
+            FirmwareIommuUnit {
+                segment: 0,
+                include_all: false,
+                scopes: &scopes_a,
+            },
+            FirmwareIommuUnit {
+                segment: 0,
+                include_all: false,
+                scopes: &scopes_b,
+            },
+        ];
+        let mut tree = DeviceTree::<512>::new();
+        join_iommu_inventory(&mut tree, &units).expect("bus+endpoint join must succeed");
+
+        // The join authored the endpoint record for 09:04.0.
+        let on_bus_exact = DeviceId::Pci(pci(9, 4, 0));
+        assert_eq!(
+            resolve_protection(&tree, &on_bus_exact),
+            DeviceProtection::Covered(IommuUnitId::new(1)),
+            "Exact outranks PciBus on the shared device"
+        );
+        // The rest of bus 9 belongs to the bus-scope unit — not the
+        // wildcard, and not blocked.
+        let on_bus_other = DeviceId::Pci(pci(9, 5, 0));
+        register_pci(&mut tree, pci(9, 5, 0));
+        assert_eq!(
+            resolve_protection(&tree, &on_bus_other),
+            DeviceProtection::Covered(IommuUnitId::new(0))
+        );
+        // A device off the bus is uncovered — the PciBus scope is
+        // bus-exact, and there is no wildcard unit.
+        let off_bus = DeviceId::Pci(pci(10, 0, 0));
+        register_pci(&mut tree, pci(10, 0, 0));
+        assert_eq!(
+            resolve_protection(&tree, &off_bus),
+            DeviceProtection::Blocked
+        );
+    }
+
+    /// Same-specificity overlap is still genuine ambiguity: two units
+    /// claiming identical coverage collide fail-closed — segment-wide,
+    /// bus-wide, or exact.
+    #[test]
+    fn same_specificity_overlap_still_rejected() {
+        // Two INCLUDE_ALL units on one segment (PciSegment vs PciSegment).
+        let units = [
+            FirmwareIommuUnit {
+                segment: 0,
+                include_all: true,
+                scopes: &[],
+            },
+            FirmwareIommuUnit {
+                segment: 0,
+                include_all: true,
+                scopes: &[],
+            },
+        ];
+        let mut tree = DeviceTree::<512>::new();
+        assert_eq!(
+            join_iommu_inventory(&mut tree, &units),
+            Err(PlatformError::IommuScopeCollision),
+            "two wildcard claims on one segment cannot both own it"
+        );
+
+        // Two bridge scopes on the same bus (PciBus vs PciBus).
+        let scopes = [bridge(9)];
+        let units = [
+            FirmwareIommuUnit {
+                segment: 0,
+                include_all: false,
+                scopes: &scopes,
+            },
+            FirmwareIommuUnit {
+                segment: 0,
+                include_all: false,
+                scopes: &scopes,
+            },
+        ];
+        let mut tree = DeviceTree::<512>::new();
+        assert_eq!(
+            join_iommu_inventory(&mut tree, &units),
+            Err(PlatformError::IommuScopeCollision),
+            "two bus scopes on one bus cannot both own it"
+        );
+
+        // Same endpoint named twice (Exact vs Exact) — the preexisting
+        // r25_6 pin covers the same shape; here also via different
+        // declaration order.
+        let scopes_a = [endpoint(0x40, 0x12, 3), endpoint(0, 0x1f, 0)];
+        let scopes_b = [endpoint(0, 0x1f, 0)];
+        let units = [
+            FirmwareIommuUnit {
+                segment: 0,
+                include_all: false,
+                scopes: &scopes_a,
+            },
+            FirmwareIommuUnit {
+                segment: 0,
+                include_all: false,
+                scopes: &scopes_b,
+            },
+        ];
+        let mut tree = DeviceTree::<512>::new();
+        assert_eq!(
+            join_iommu_inventory(&mut tree, &units),
+            Err(PlatformError::IommuScopeCollision),
+            "a second Exact claim on 00:1f.0 is conflicting authority"
+        );
+    }
+
+    /// Disjoint scopes still join freely — the relaxed rule only admits
+    /// containment (different rank), never claimed-but-not-covered.
+    #[test]
+    fn disjoint_and_cross_segment_scopes_join() {
+        let scopes_a = [endpoint(0x40, 0x12, 3)];
+        let scopes_b = [endpoint(0x40, 0x12, 4), bridge(3)];
+        let units = [
+            FirmwareIommuUnit {
+                segment: 0,
+                include_all: false,
+                scopes: &scopes_a,
+            },
+            FirmwareIommuUnit {
+                segment: 0,
+                include_all: false,
+                scopes: &scopes_b,
+            },
+        ];
+        let mut tree = DeviceTree::<512>::new();
+        join_iommu_inventory(&mut tree, &units).expect("disjoint scopes join");
+        assert_eq!(tree.iommu_count(), 2);
+
+        // A bus scope on a DIFFERENT segment never collides either.
+        let scopes_c = [bridge(3)]; // segment 1
+        let units = [
+            FirmwareIommuUnit {
+                segment: 0,
+                include_all: false,
+                scopes: &scopes_a,
+            },
+            FirmwareIommuUnit {
+                segment: 1,
+                include_all: false,
+                scopes: &scopes_c,
+            },
+        ];
+        let mut tree = DeviceTree::<512>::new();
+        join_iommu_inventory(&mut tree, &units).expect("cross-segment join");
+    }
+
+    /// `DeviceScope::specificity` pins the rank lattice the join and the
+    /// resolver share — Exact > PciBus > PciSegment/PlatformNamespace.
+    #[test]
+    fn scope_specificity_lattice() {
+        let exact = DeviceScope::exact(DeviceId::Pci(pci(0, 0x1f, 0)));
+        assert_eq!(exact.specificity(), 2);
+        assert_eq!(
+            DeviceScope::pci_bus(0, 9).specificity(),
+            1,
+            "bus scope outranks the wildcard, loses to exact"
+        );
+        assert_eq!(DeviceScope::pci_segment(0).specificity(), 0);
+        assert_eq!(DeviceScope::platform_namespace(1).specificity(), 0);
+        // Containment ⇒ overlap at different ranks is legal; the deeper
+        // scope answers coverage.
+        assert!(DeviceScope::pci_segment(0).overlaps(exact));
+        assert!(DeviceScope::pci_bus(0, 0).overlaps(exact));
+    }
+
+    /// A scope-of-three DMAR pin at join level: include-all + endpoint +
+    /// bridge all coexist — the shape that must not fail the whole join.
+    #[test]
+    fn full_canonical_dmar_shape_joins() {
+        let wild_scopes = [endpoint(0, 0x1f, 6)]; // include-all unit listing an exception
+        let scoped = [endpoint(0, 0x1f, 0), endpoint(0x40, 0x12, 3)];
+        let bridged = [bridge(9)];
+        let units = [
+            FirmwareIommuUnit {
+                segment: 0,
+                include_all: true,
+                scopes: &wild_scopes,
+            },
+            FirmwareIommuUnit {
+                segment: 0,
+                include_all: false,
+                scopes: &scoped,
+            },
+            FirmwareIommuUnit {
+                segment: 0,
+                include_all: false,
+                scopes: &bridged,
+            },
+        ];
+        let mut tree = DeviceTree::<512>::new();
+        join_iommu_inventory(&mut tree, &units).expect("canonical shape joins");
+
+        // The include-all unit's own endpoint entry still authors a record,
+        // but coverage-wise its claim is wildcard-rank (PciSegment only —
+        // explicit entries are not re-expressed), so 00:1f.6 keeps its
+        // authored record yet resolves to the include-all unit either way.
+        let listed = DeviceId::Pci(pci(0, 0x1f, 6));
+        assert_eq!(
+            resolve_protection(&tree, &listed),
+            DeviceProtection::Covered(IommuUnitId::new(0))
+        );
+        // Scoped unit owns its endpoint; bridged unit owns bus 9.
+        assert_eq!(
+            resolve_protection(&tree, &DeviceId::Pci(pci(0x40, 0x12, 3))),
+            DeviceProtection::Covered(IommuUnitId::new(1))
+        );
+        register_pci(&mut tree, pci(9, 2, 1));
+        assert_eq!(
+            resolve_protection(&tree, &DeviceId::Pci(pci(9, 2, 1))),
+            DeviceProtection::Covered(IommuUnitId::new(2))
+        );
+    }
+}

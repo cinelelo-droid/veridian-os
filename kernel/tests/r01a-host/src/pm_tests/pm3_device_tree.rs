@@ -116,38 +116,114 @@ fn unknown_devices_have_no_iommu_resolution() {
     assert_eq!(tree.resolve_iommu(&unknown), None);
 }
 
+/// 25.13c / F-7: cross-specificity overlap is precedence, not collision —
+/// a segment-wide unit may coexist with bus/exact units inside it, and the
+/// more specific scope owns the shared devices. Only same-specificity
+/// overlap remains a fail-closed collision.
 #[test]
-fn overlapping_iommu_scopes_are_rejected_before_publication() {
-    let mut tree: DeviceTree<4> = DeviceTree::new();
+fn cross_specificity_overlap_is_precedence_not_collision() {
+    let mut tree: DeviceTree<8> = DeviceTree::new();
     tree.register_iommu(IommuUnit::new(
         IommuUnitId::new(1),
         DeviceScope::pci_segment(0),
     ))
     .expect("segment IOMMU");
-    for scope in [
+    // Deeper scopes inside the segment are legal (each joins as its own
+    // unit) — the DMAR canonical shape.
+    tree.register_iommu(IommuUnit::new(
+        IommuUnitId::new(2),
         DeviceScope::pci_bus(0, 3),
+    ))
+    .expect("bus scope inside the segment joins");
+    tree.register_iommu(IommuUnit::new(
+        IommuUnitId::new(3),
         DeviceScope::exact(DeviceId::pci(bdf(3, 4))),
-    ] {
-        assert_eq!(
-            tree.register_iommu(IommuUnit::new(IommuUnitId::new(2), scope)),
-            Err(PlatformError::IommuScopeCollision)
-        );
-        assert_eq!(tree.iommu_count(), 1);
-    }
+    ))
+    .expect("exact scope inside the bus joins");
+    assert_eq!(tree.iommu_count(), 3);
+
+    // Resolution: the most specific covering scope owns each device.
+    let on_bus = pci_device(3, 4, 1);
+    let on_bus_id = on_bus.id();
+    tree.register_device(on_bus).expect("bus device");
+    assert_eq!(
+        tree.resolve_device_iommu(&on_bus_id),
+        Some(IommuUnitId::new(3)),
+        "Exact outranks PciBus and PciSegment"
+    );
+    let off_bus_dev = pci_device(5, 1, 2);
+    let off_bus_id = off_bus_dev.id();
+    tree.register_device(off_bus_dev).expect("segment device");
+    assert_eq!(
+        tree.resolve_device_iommu(&off_bus_id),
+        Some(IommuUnitId::new(1)),
+        "unclaimed devices fall to the segment unit"
+    );
 }
 
+/// Same-specificity overlap between two units is still genuine ambiguity:
+/// identical coverage under two authorities rejects before publication.
 #[test]
-fn exact_and_namespace_scope_collisions_are_deterministic() {
-    let mut tree: DeviceTree<4> = DeviceTree::new();
+fn same_specificity_iommu_scopes_are_rejected_before_publication() {
+    let mut tree: DeviceTree<8> = DeviceTree::new();
+    tree.register_iommu(IommuUnit::new(
+        IommuUnitId::new(1),
+        DeviceScope::pci_segment(0),
+    ))
+    .expect("segment IOMMU");
+    assert_eq!(
+        tree.register_iommu(IommuUnit::new(
+            IommuUnitId::new(2),
+            DeviceScope::pci_segment(0),
+        )),
+        Err(PlatformError::IommuScopeCollision),
+        "a second segment-wide claim on segment 0 collides"
+    );
+    assert_eq!(tree.iommu_count(), 1);
+    tree.register_iommu(IommuUnit::new(
+        IommuUnitId::new(3),
+        DeviceScope::pci_bus(0, 3),
+    ))
+    .expect("bus IOMMU");
+    assert_eq!(
+        tree.register_iommu(IommuUnit::new(
+            IommuUnitId::new(4),
+            DeviceScope::pci_bus(0, 3),
+        )),
+        Err(PlatformError::IommuScopeCollision),
+        "a second claim on bus 3 collides"
+    );
+}
+
+/// 25.13c / F-7: an exact platform scope inside a namespace scope is
+/// precedence (the namespace unit covers the namespace except the named
+/// device, which the exact unit owns). Namespace-vs-namespace remains a
+/// deterministic same-rank collision.
+#[test]
+fn namespace_scope_collisions_are_deterministic() {
+    let mut tree: DeviceTree<8> = DeviceTree::new();
     tree.register_iommu(IommuUnit::new(
         IommuUnitId::new(1),
         DeviceScope::exact(DeviceId::platform(4, 9)),
     ))
     .expect("exact platform IOMMU");
+    tree.register_iommu(IommuUnit::new(
+        IommuUnitId::new(2),
+        DeviceScope::platform_namespace(4),
+    ))
+    .expect("namespace scope containing the exact claim joins");
+    // Same-rank overlap is still a deterministic collision, both orders.
     assert_eq!(
         tree.register_iommu(IommuUnit::new(
-            IommuUnitId::new(2),
+            IommuUnitId::new(3),
             DeviceScope::platform_namespace(4),
+        )),
+        Err(PlatformError::IommuScopeCollision)
+    );
+    assert_eq!(
+        tree.register_iommu(IommuUnit::new(
+            IommuUnitId::new(4),
+            DeviceScope::exact(DeviceId::platform(4, 9)),
         )),
         Err(PlatformError::IommuScopeCollision)
     );

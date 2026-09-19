@@ -506,6 +506,25 @@ impl DeviceScope {
             | (Self::PlatformNamespace { .. }, Self::PciBus { .. }) => false,
         }
     }
+
+    /// Specificity rank for scope-conflict resolution (R0.7 25.13c / F-7).
+    ///
+    /// The containment lattice is strict: `Exact` (one device) is inside
+    /// `PciBus` (one bus) is inside `PciSegment` (a whole segment group),
+    /// and `Exact` on a platform identity is inside `PlatformNamespace`.
+    /// Overlapping scopes of DIFFERENT rank are legal — the deeper scope's
+    /// unit owns the shared devices, matching the manager model's
+    /// scoped>wild precedence (`crate::iommu::scope`); same-rank overlap
+    /// between two units names identical coverage under two authorities —
+    /// genuine ambiguity, rejected fail-closed at `register_iommu`.
+    #[must_use]
+    pub const fn specificity(self) -> u8 {
+        match self {
+            Self::Exact(_) => 2,
+            Self::PciBus { .. } => 1,
+            Self::PciSegment { .. } | Self::PlatformNamespace { .. } => 0,
+        }
+    }
 }
 
 /// Maximum firmware-derived scopes one [`IommuUnit`] record carries
@@ -811,8 +830,11 @@ impl IommuUnitId {
 /// A bounded static device and IOMMU topology.
 ///
 /// Both device and IOMMU storage are bounded by `MAX_DEVICES`; no dynamic
-/// allocation is used. IOMMU scopes are checked pairwise on registration, so
-/// a successful lookup can return at most one owning unit.
+/// allocation is used. IOMMU scopes are checked pairwise on registration:
+/// same-specificity overlaps are rejected, while a more specific scope may
+/// legally sit inside a less specific one (F-7) — per-device resolution
+/// then picks the most specific covering unit, so a lookup still returns
+/// at most one owning unit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeviceTree<const MAX_DEVICES: usize> {
     devices: [Option<PlatformDevice>; MAX_DEVICES],
@@ -941,8 +963,16 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
         self.authority_records.iter().flatten()
     }
 
-    /// Register an IOMMU unit after rejecting duplicate IDs and overlapping
-    /// scopes.
+    /// Register an IOMMU unit after rejecting duplicate IDs and genuinely
+    /// ambiguous scopes.
+    ///
+    /// Overlap policy (R0.7 25.13c / F-7): scopes of DIFFERENT specificity
+    /// may overlap — the canonical real-hardware DMAR (an INCLUDE_ALL DRHD
+    /// beside scoped DRHDs) materializes as `PciSegment` beside `PciBus`/
+    /// `Exact` entries, and the more specific scope wins resolution. Only
+    /// same-specificity overlap between two units is rejected: identical
+    /// coverage claimed by two authorities is conflicting authority
+    /// (fail-closed `IommuScopeCollision`).
     pub fn register_iommu(&mut self, unit: IommuUnit) -> Result<()> {
         if self
             .iommu_units
@@ -953,9 +983,10 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
             return Err(PlatformError::DuplicateIommuUnit);
         }
         if self.iommu_units.iter().flatten().any(|existing| {
-            existing
-                .scopes()
-                .any(|left| unit.scopes().any(|right| left.overlaps(*right)))
+            existing.scopes().any(|left| {
+                unit.scopes()
+                    .any(|right| left.overlaps(*right) && left.specificity() == right.specificity())
+            })
         }) {
             return Err(PlatformError::IommuScopeCollision);
         }
@@ -1016,15 +1047,28 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
             .copied()
     }
 
-    /// Resolve a registered device to its unique IOMMU unit, if scoped.
+    /// Resolve a registered device to its IOMMU unit, if scoped.
+    ///
+    /// Multiple registered units can cover one device only across
+    /// differing specificity (registration rejects same-specificity
+    /// overlap): the unit owning the MOST specific covering scope wins —
+    /// the same scoped>wild precedence the manager applies in
+    /// `iommu::scope::resolve_covering` (F-7).
     #[must_use]
     pub fn resolve_device_iommu(&self, id: &DeviceId) -> Option<IommuUnitId> {
         self.device(id)?;
         self.iommu_units
             .iter()
             .flatten()
-            .find(|unit| unit.covers(id))
-            .map(|unit| unit.id())
+            .filter_map(|unit| {
+                unit.scopes()
+                    .filter(|scope| scope.contains(*id))
+                    .map(|scope| scope.specificity())
+                    .max()
+                    .map(|specificity| (specificity, unit.id()))
+            })
+            .max_by_key(|(specificity, _)| *specificity)
+            .map(|(_, unit_id)| unit_id)
     }
 
     /// Alias for [`Self::resolve_device_iommu`] used by topology policy code.
