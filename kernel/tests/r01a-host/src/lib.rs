@@ -6693,6 +6693,13 @@ pub mod r25_5;
 // invalidate plan, DID-width refusals, and re-attach after detach.
 pub mod r25_10;
 
+// ─── Phase 25.13a (internal-audit corrective): VT-d register-encoding
+// fixes — IOTLB DR/DW at spec positions 49/48, IAIG readback decode at
+// [58:57] against QEMU's writeback values, GCMD desired-state
+// composition (latched enables carried), CCMD CAIG confirmed, and the
+// DID-width bound clamped to the 16-bit hardware field.
+pub mod r25_13a;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
