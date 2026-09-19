@@ -40,8 +40,16 @@ const KERNEL_VIRT_BASE: u64 = 0xFFFF_FFFF_8000_0000;
 // several by-value temporaries in one release frame (~1.6 MiB observed);
 // 1 MiB silently overflowed into PMM-owned memory below the stack and
 // wedged the boot (S7-BLOCKER recurrence after the 25.6/25.7 inventory
-// growth).
+// growth). Confirmed live on this lane: ~1.06 MiB measured under TCG,
+// underflow landing on the loader page tables UEFI places directly below
+// the base (live PTs at 0xd742000-0xd748000 under a 0xd749000 base) —
+// zeroed live PTEs → instruction-fetch #PF storm → triple fault.
 const KERNEL_STACK_SIZE: u64 = 4 * 1024 * 1024;
+/// Dead-band below the stack base, allocated contiguously in the same
+/// LOADER_DATA block so residual underflow can only reach mapped,
+/// never-PMM-imported loader pages — never live frames UEFI may place
+/// adjacent.
+const KERNEL_STACK_GUARD_SIZE: u64 = 2 * 1024 * 1024;
 
 /// S7a: physical ranges the bootloader allocates and must reserve for the
 /// kernel (bounded stash; drained into BootInfo.reserved_ranges before exit).
@@ -145,14 +153,25 @@ fn main() -> Status {
     }
 
     // ── Step 4: Allocate kernel stack ──────────────────────────────────
-    let stack_pages = (KERNEL_STACK_SIZE as usize + 4095) / 4096;
-    let stack_phys =
+    // [guard][stack] as ONE contiguous block: adjacency is guaranteed, so
+    // any residual underflow lands on dead loader pages instead of live
+    // page-table frames. The whole block is LOADER_DATA → the kernel PMM
+    // never imports it, and it is recorded in reserved_ranges regardless.
+    let stack_pages = ((KERNEL_STACK_GUARD_SIZE + KERNEL_STACK_SIZE) as usize + 4095) / 4096;
+    let stack_block_phys =
         boot::allocate_pages(AllocateType::AnyPages, MemoryType::LOADER_DATA, stack_pages)
             .expect("[BOOT] Failed to allocate kernel stack")
             .as_ptr() as u64;
+    let stack_phys = stack_block_phys + KERNEL_STACK_GUARD_SIZE;
     let stack_top = stack_phys + KERNEL_STACK_SIZE;
-    log::info!("[BOOT] Kernel stack: {:#x}-{:#x}", stack_phys, stack_top);
-    PendingReservedSink::push(stack_phys, stack_top);
+    log::info!(
+        "[BOOT] Kernel stack: {:#x}-{:#x} (underflow guard {:#x}-{:#x})",
+        stack_phys,
+        stack_top,
+        stack_block_phys,
+        stack_phys
+    );
+    PendingReservedSink::push(stack_block_phys, stack_top);
 
     // ── Step 5: Set up page tables ─────────────────────────────────────
     log::info!("[BOOT] Setting up page tables...");
