@@ -575,6 +575,10 @@ pub fn unmap_domain_range(
         let leaf = unsafe { slpt_leaf(manager, root, iova.0 + page * PAGE_SIZE, aw)? };
         unsafe { core::ptr::write_volatile(leaf, 0) };
     }
+    // F-10 (25.13b): the cleared leaves must be globally visible before
+    // the caller's invalidate drops their cached copies — the same
+    // ordering the map path fences before `flush_domain`.
+    fence(Ordering::SeqCst);
     Ok(())
 }
 
@@ -934,6 +938,7 @@ pub fn unprogram_device_context(
     unprogram_device_irte(manager, unit_index, bdf)?;
 
     let regs = VtdRegs::map(register_base)?;
+    fence(Ordering::SeqCst);
     run_invalidate_plan(
         &regs,
         &caps,
@@ -1129,6 +1134,9 @@ pub(crate) fn quarantine_device_context(root_table: PhysAddr, source_id: u16) ->
             // DID/address-width.
             core::ptr::write_volatile(context.add(ce_index), 0);
             core::ptr::write_volatile(context.add(ce_index + 1), 0);
+            // F-10 (25.13b): fence before the caller's invalidate so the
+            // not-present CE is visible before stale translations drop.
+            fence(Ordering::SeqCst);
         }
         did
     }
