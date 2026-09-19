@@ -153,7 +153,19 @@ pub struct CoreQueue {
     /// mailbox enqueue + IPI, which is the release edge. Rollback paths
     /// cancel the staged message under this same queue lock.
     pub staged_migration: Option<placement::MigrationMessage>,
+    /// IPC waiters whose deadline fired but whose endpoint/notification
+    /// queue purge could not run because CAP_SPACE was held at the time
+    /// (a caller blocked mid-syscall may still hold it inside a
+    /// match-scrutinee guard). The purge is retried on each timer tick;
+    /// entries that linger are harmless — pop-time revalidation (T4c.2)
+    /// rejects a waiter that already returned SYS_ERR_IPC_TIMEOUT.
+    pub deferred_ipc_purge: [usize; MAX_DEFERRED_IPC_PURGE],
+    pub deferred_ipc_purge_len: usize,
 }
+
+/// Bound on deferred IPC-queue purges retained per core (see
+/// `CoreQueue::deferred_ipc_purge`).
+pub const MAX_DEFERRED_IPC_PURGE: usize = 16;
 
 impl CoreQueue {
     pub const fn new(idle_idx: usize) -> Self {
@@ -167,6 +179,8 @@ impl CoreQueue {
             last_programmed_delay: 0,
             fpu_owner: None,
             staged_migration: None,
+            deferred_ipc_purge: [0; MAX_DEFERRED_IPC_PURGE],
+            deferred_ipc_purge_len: 0,
         }
     }
 }
@@ -2073,6 +2087,11 @@ pub fn timer_tick(_tick: u64) {
     // released (CAP_SPACE never under CORE_QUEUES).
     let mut ipc_timeouts: [usize; 8] = [0; 8];
     let mut ipc_timeout_count = 0usize;
+    // Deferred backlog plus this tick's expiries: pulled out of the queue
+    // lock so the apply phase runs with no run-queue lock held.
+    let mut purge_backlog: [usize; MAX_DEFERRED_IPC_PURGE + 8] =
+        [0; MAX_DEFERRED_IPC_PURGE + 8];
+    let mut purge_backlog_len = 0usize;
     if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
         let elapsed = q.last_programmed_delay;
         q.local_ticks += elapsed;
@@ -2080,6 +2099,17 @@ pub fn timer_tick(_tick: u64) {
         // Awaken expired timers — F-20-1: extracted so the drain is
         // directly drivable by the bringup self-test.
         drain_expired_timer_events(&mut q, &mut ipc_timeouts, &mut ipc_timeout_count);
+
+        let deferred = q.deferred_ipc_purge_len.min(purge_backlog.len());
+        purge_backlog[..deferred].copy_from_slice(&q.deferred_ipc_purge[..deferred]);
+        q.deferred_ipc_purge_len = 0;
+        purge_backlog_len = deferred;
+        for i in 0..ipc_timeout_count {
+            if purge_backlog_len < purge_backlog.len() {
+                purge_backlog[purge_backlog_len] = ipc_timeouts[i];
+                purge_backlog_len += 1;
+            }
+        }
 
         pending = timer_tick_inner(&mut q, cpu, elapsed);
 
@@ -2098,13 +2128,39 @@ pub fn timer_tick(_tick: u64) {
     // (CAP_SPACE must never be taken under a CORE_QUEUES lock — the same
     // law delete_thread follows). A later sender can then never deliver
     // into a waiter that already returned SYS_ERR_IPC_TIMEOUT.
-    for i in 0..ipc_timeout_count {
+    //
+    // The purge is gated on CAP_SPACE being immediately free: a thread
+    // descheduled inside a blocking IPC handler may still hold CAP_SPACE
+    // (the syscall match-scrutinee guard), so a hard lock here would spin
+    // forever on a holder that can only release after this IRQ returns.
+    // When the lock is busy the waiter stays queued for a later tick —
+    // pop-time revalidation already rejects stale waiters, so deferral
+    // is safe.
+    for i in 0..purge_backlog_len {
+        let idx = purge_backlog[i];
         // C2-D7 (feature `pi-inheritance`): a timed-out waiter's donation
         // ends in the same critical path — release its recorded edge before
         // the queue purge clears the queue-side bookkeeping.
         #[cfg(feature = "pi-inheritance")]
-        pi_release_donation(ipc_timeouts[i]);
-        crate::cap::space::remove_thread_from_ipc_queues(ipc_timeouts[i]);
+        pi_release_donation(idx);
+        if crate::cap::space::CAP_SPACE.try_lock().is_some() {
+            // CAP_SPACE was free on this CPU instants ago: no local holder
+            // can appear while the IRQ handler runs, and a remote holder
+            // always makes progress, so the internal lock() below is a
+            // bounded spin rather than a deadlock.
+            crate::cap::space::remove_thread_from_ipc_queues(idx);
+        } else if let Some(mut q) = CORE_QUEUES[cpu].try_lock() {
+            let dlen = q.deferred_ipc_purge_len;
+            if dlen < MAX_DEFERRED_IPC_PURGE {
+                q.deferred_ipc_purge[dlen] = idx;
+                q.deferred_ipc_purge_len = dlen + 1;
+            }
+            // Queue full: drop the entry — the waiter's pop-time
+            // revalidation keeps the endpoint correct.
+        }
+        // CORE_QUEUES busy: leave for a later tick (entry is lost this
+        // round only if the re-lock failed AND the backlog was empty —
+        // acceptable: revalidation is the correctness floor).
     }
 
     // Run outside a core-queue lock: timeout recovery may need to acquire the
