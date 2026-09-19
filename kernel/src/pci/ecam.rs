@@ -216,6 +216,19 @@ pub fn mcfg_entry_for_bus(entries: &[McfgEntry], bus: u8) -> Option<&McfgEntry> 
         .find(|e| bus >= e.start_bus && bus <= e.end_bus)
 }
 
+/// 27.6 (P27-R7 / DQ-27-5): read the endpoint's INTx dword through the
+/// ECAM window — `0x3D` is the Interrupt Pin byte (0 = the device raises
+/// no INTx) and `0x3C` the Interrupt Line byte (the firmware-routed GSI;
+/// 0 = unrouted). Returns `(pin, line)` — the raw config bytes; the
+/// join's gates (pin != 0, line != 0 and bindable, no ISA-singleton
+/// collision) decide whether a `LegacyIsaLine` may be authored:
+/// authored, never fabricated. An absent function reads back as
+/// all-ones, which the bindability gate refuses.
+pub fn read_intx_route(entry: &McfgEntry, bdf: Bdf) -> Result<(u8, u8), PciError> {
+    let dword = read_config_u32(entry, bdf, 0x3c)?;
+    Ok((((dword >> 8) & 0xff) as u8, (dword & 0xff) as u8))
+}
+
 /// Read a contiguous little-endian config-space dump of up to 256 bytes for
 /// `bdf` through the ECAM window (used by VirtIO vendor-capability parsing).
 pub fn read_config_dump(entry: &McfgEntry, bdf: Bdf) -> [u8; 256] {

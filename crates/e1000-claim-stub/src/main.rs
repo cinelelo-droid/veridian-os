@@ -31,7 +31,8 @@
 use core::panic::PanicInfo;
 
 use libveridian::ddenv::{
-    Ddenv, DDENV_CLASS_GENERIC, DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_SLOT_NONE, DDENV_VERSION,
+    Ddenv, DDENV_CLASS_GENERIC, DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_MAX_IRQ, DDENV_SLOT_NONE,
+    DDENV_VERSION,
 };
 use libveridian::syscalls::{print, process_exit, thread_arg0, virtio_get_status};
 use libveridian::{CLAIM_ACCESS_EXCLUSIVE, DEVICE_NS_PCI_BDF};
@@ -125,16 +126,26 @@ fn corroborate_ddenv(ddenv_addr: u64) -> Option<ClaimedDevice> {
             && d.class_tag == CLAIM_CLASS_TAG
             && d.access == CLAIM_ACCESS_EXCLUSIVE as u8
     })?;
-    // The DMAR-join endpoint record declares no MMIO/ISA-IRQ but does
-    // declare a DMA scope — the installed window is authority + handle.
-    if dev.mmio_count != 0 || dev.irq_count != 0 {
+    // The DMAR-join endpoint record declares no MMIO and does declare a
+    // DMA scope; 27.6 (P27-R7) may additionally have authored one
+    // `LegacyIsaLine` from the probed INTx dword. Corroborate the §2.2
+    // window order rather than a fixed shape: irq[i] install at
+    // base+mmio+i, the DMA authority at base+mmio+irq_count, the device
+    // handle last.
+    if dev.mmio_count != 0 || dev.irq_count as usize > DDENV_MAX_IRQ {
         return None;
     }
     if dev.dma_authority_slot == DDENV_SLOT_NONE || dev.handle_slot == DDENV_SLOT_NONE {
         return None;
     }
-    if u64::from(dev.dma_authority_slot) != CLAIM_BASE_SLOT
-        || u64::from(dev.handle_slot) != CLAIM_BASE_SLOT + 1
+    for k in 0..dev.irq_count as usize {
+        if u64::from(dev.irq[k].cap_slot) != CLAIM_BASE_SLOT + k as u64 {
+            return None;
+        }
+    }
+    let dma_slot = CLAIM_BASE_SLOT + dev.irq_count as u64;
+    if u64::from(dev.dma_authority_slot) != dma_slot
+        || u64::from(dev.handle_slot) != dma_slot + 1
     {
         return None;
     }

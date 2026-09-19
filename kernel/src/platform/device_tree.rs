@@ -1061,6 +1061,35 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
             .copied()
     }
 
+    /// Declare one interrupt-source singleton on an already-registered
+    /// record (27.6 / P27-R7): the DMAR-join's post-authoring hook for a
+    /// probed endpoint INTx line. Idempotent — re-declaring an identical
+    /// source is an `Ok(false)` no-op; bounds and bindability stay in
+    /// [`DeviceResources::push_irq_source`]. On a fresh declaration the
+    /// record's INTERRUPT capability bit is set to match. `Err` when no
+    /// record names `id`.
+    pub fn author_irq_source(&mut self, id: &DeviceId, source: InterruptSource) -> Result<bool> {
+        let Some(device) = self
+            .devices
+            .iter_mut()
+            .flatten()
+            .find(|device| device.id() == *id)
+        else {
+            return Err(PlatformError::InvalidProperty);
+        };
+        if device
+            .resources
+            .irq_sources()
+            .any(|existing| *existing == source)
+        {
+            return Ok(false);
+        }
+        device.resources.push_irq_source(source)?;
+        device.capabilities =
+            DeviceCapabilities::from_bits(device.capabilities.bits() | DeviceCapabilities::INTERRUPT);
+        Ok(true)
+    }
+
     /// Resolve a registered device to its IOMMU unit, if scoped.
     ///
     /// Multiple registered units can cover one device only across

@@ -6806,6 +6806,14 @@ pub mod r27_3;
 // and the read-only vfs surface (DQ-27-7).
 pub mod r27_4;
 
+// ─── Phase 27.6 (P27-R7 / DQ-27-5): the IRQ leg's authoring slice —
+// the DMAR→inventory join authors `LegacyIsaLine` for each type-1 PCI
+// endpoint scope from its ECAM-probed INTx dword (pin/line gates +
+// ISA-singleton collision, fail-closed with journaled verdicts), and
+// the §2.2 window grows the delivered Interrupt cap into the domain's
+// DDENV. Driver-side bind/completion is deferred to the 27.5 lane.
+pub mod r27_6;
+
 // ─── Phase 26.8 (stretch): second PCI device claim domain — the
 // e1000 claim-only stub on the QEMU default NIC at 00:02.0. The DMAR
 // join authors its endpoint record (GENERIC/0x30, dma_scope declared)

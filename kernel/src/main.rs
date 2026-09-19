@@ -508,7 +508,7 @@ fn r02a1_observe_before_smp(tables: &acpi::AcpiTables) {
     }
     crate::arch::x86_64::smp::r02a1_configure(&selected[..selected_len]);
     #[cfg(feature = "r02b-i1-logical-topology")]
-    r02bi1_freeze_topology(&topology, tables.dmar);
+    r02bi1_freeze_topology(&topology, tables.dmar, tables.mcfg.as_ref());
     let masks = crate::arch::x86_64::smp::r02a1_masks();
     crate::serial_println!(
         "[R02A1] OBSERVE_BEFORE_SMP pre-SMP topology observed selected_mask={:#x} tlb_online_mask={:#x} reconcile_online_mask={:#x}",
@@ -522,6 +522,7 @@ fn r02a1_observe_before_smp(tables: &acpi::AcpiTables) {
 fn r02bi1_freeze_topology(
     topology: &acpi::madt::PlatformTopology,
     dmar_desc: Option<acpi::sdt::SdtDescriptor>,
+    mcfg: Option<&acpi::mcfg::McfgTable>,
 ) {
     use crate::arch::x86_64::smp_bootstrap_model as model;
 
@@ -631,13 +632,31 @@ fn r02bi1_freeze_topology(
     // untouched either way. The hints mirror the exact sources the
     // SystemManager foreign untypeds (slots 20/21) are carved from, so a
     // declared record bounds the same authority Ring 3 can already reach.
-    match crate::platform::wiring::install_from_madt(topology, &boot_resource_hints(dmar)) {
+    match crate::platform::wiring::install_from_madt(topology, &boot_resource_hints(dmar, mcfg)) {
         Ok(true) => {
             crate::serial_println!(
                 "[PHASE2] platform manifest frozen ioapics={} mask={:#x} installed=true",
                 topology.io_apics.len(),
                 crate::platform::wiring::installed_mask().unwrap_or(0)
             );
+            // 27.6 (P27-R7 / DQ-27-5): name every type-1 endpoint
+            // scope's IRQ-authoring verdict — the journal is the
+            // platform module's fail-closed audit trail (probed INTx
+            // gate outcomes; authored, never fabricated).
+            for (bdf, verdict) in crate::platform::wiring::ENDPOINT_IRQ_VERDICTS
+                .lock()
+                .iter()
+                .copied()
+            {
+                crate::serial_println!(
+                    "[P27-IRQ] author bdf seg={} bus={:#04x} dev={:#04x} fn={} verdict={:?}",
+                    bdf.segment(),
+                    bdf.bus(),
+                    bdf.device(),
+                    bdf.function(),
+                    verdict
+                );
+            }
             // S8: broker ownership BEFORE user-space (PC-7 5.1-5.4; init-order
             // proof in kernel/logs/phase2/s8/OWNERSHIP-AUDIT.md).
             match crate::platform::wiring::broker_init() {
@@ -662,10 +681,89 @@ fn r02bi1_freeze_topology(
 /// non-Usable memory-map region, fallback `0xFEC00000`).
 /// R0.7 25.6b: `dmar` is the table parsed at the observe-before-SMP
 /// hook (or `None` when absent/unparseable).
+/// 27.6 (P27-R7 / DQ-27-5): probe every type-1 DMAR endpoint scope's
+/// INTx dword (`0x3D` pin / `0x3C` line) through the ECAM window so the
+/// join authors `LegacyIsaLine` from probed bytes only. Join-time reads
+/// are legal here — this collector runs inside `run_phase11a_probe`
+/// after `acpi::probe` (the MCFG is parsed, the VMM and direct map are
+/// live) and immediately before `pci::probe`, which exercises the
+/// identical `map_ecam_page` → volatile-read machinery; no post-probe
+/// amendment point is needed. A scope without a covering MCFG entry,
+/// an invalid BDF, or a failed ECAM read contributes no probe — the
+/// join verdicts that endpoint `Unprobed` and authors nothing for it.
+#[cfg(all(feature = "r02b-i1-logical-topology", feature = "pci"))]
+fn collect_endpoint_irq_probes(
+    dmar: Option<&acpi::dmar::DmarTable>,
+    mcfg: Option<&acpi::mcfg::McfgTable>,
+) -> heapless::Vec<
+    crate::platform::iommu_wiring::EndpointIrqProbe,
+    { crate::platform::iommu_wiring::MAX_IRQ_PROBES },
+> {
+    use crate::platform::iommu_wiring::{EndpointIrqProbe, MAX_IRQ_PROBES};
+
+    let mut probes: heapless::Vec<EndpointIrqProbe, MAX_IRQ_PROBES> = heapless::Vec::new();
+    let (Some(dmar), Some(mcfg)) = (dmar, mcfg) else {
+        return probes;
+    };
+    for drhd in dmar.drhds.iter() {
+        for scope in drhd.scopes.iter() {
+            if scope.scope_type != acpi::dmar::DMAR_SCOPE_TYPE_ENDPOINT {
+                continue;
+            }
+            let Some(entry) = mcfg.entries.iter().find(|entry| {
+                entry.segment_group == drhd.segment
+                    && scope.bus >= entry.start_bus
+                    && scope.bus <= entry.end_bus
+            }) else {
+                continue;
+            };
+            let Ok(bdf) = crate::platform::interrupt::PciBdf::new(
+                drhd.segment,
+                scope.bus,
+                scope.device,
+                scope.function,
+            ) else {
+                continue;
+            };
+            let pci_bdf = pci::device::Bdf {
+                segment: drhd.segment,
+                bus: scope.bus,
+                device: scope.device,
+                function: scope.function,
+            };
+            if let Ok((pin, line)) = pci::ecam::read_intx_route(entry, pci_bdf) {
+                crate::serial_println!(
+                    "[P27-IRQ] probe {} pin={} line={}",
+                    pci_bdf,
+                    pin,
+                    line
+                );
+                let _ = probes.push(EndpointIrqProbe { bdf, pin, line });
+            }
+        }
+    }
+    probes
+}
+
+/// `pci`-less twin: no ECAM exists in the build, so the join keeps its
+/// probe-free `Unprobed` verdicts and authors nothing.
+#[cfg(all(feature = "r02b-i1-logical-topology", not(feature = "pci")))]
+fn collect_endpoint_irq_probes(
+    _dmar: Option<&acpi::dmar::DmarTable>,
+    _mcfg: Option<&acpi::mcfg::McfgTable>,
+) -> heapless::Vec<
+    crate::platform::iommu_wiring::EndpointIrqProbe,
+    { crate::platform::iommu_wiring::MAX_IRQ_PROBES },
+> {
+    heapless::Vec::new()
+}
+
 #[cfg(feature = "r02b-i1-logical-topology")]
 fn boot_resource_hints(
     dmar: Option<acpi::dmar::DmarTable>,
+    mcfg: Option<&acpi::mcfg::McfgTable>,
 ) -> crate::platform::wiring::BootResourceHints {
+    let endpoint_irq = collect_endpoint_irq_probes(dmar.as_ref(), mcfg);
     let boot_info = unsafe { crate::BOOT_INFO };
     // Slot-21 shape: pow2-rounded framebuffer extent (cap/space.rs uses
     // `size.next_power_of_two()` for the untyped's size_bits). m-3
@@ -700,6 +798,7 @@ fn boot_resource_hints(
         framebuffer,
         reserved_page,
         dmar,
+        endpoint_irq,
     }
 }
 

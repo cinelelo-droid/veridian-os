@@ -26,7 +26,7 @@ use heapless::Vec;
 use crate::platform::attributes::DeviceCapabilities;
 use crate::platform::device_tree::{
     DeviceId, DeviceScope, DeviceTree, DeviceType, IommuUnit, IommuUnitId, PlatformDevice,
-    RmrrDenyEntry, MAX_IOMMU_SCOPES,
+    RmrrDenyEntry, MAX_BINDABLE_IRQ_LINE, MAX_IOMMU_SCOPES,
 };
 use crate::platform::error::{PlatformError, Result};
 use crate::platform::interrupt::{InterruptSource, PciBdf};
@@ -185,6 +185,152 @@ pub fn join_iommu_inventory<const N: usize>(
         }
     }
     Ok(authored)
+}
+
+/// Maximum type-1 endpoint IRQ probes/verdicts: every scope of every
+/// DRHD could be an endpoint scope (`MAX_DMAR_DRHDS` ×
+/// `MAX_DEVICE_SCOPES` — mirrored numerically here so this module stays
+/// `crate::acpi`-free; `wiring.rs` const-asserts the parity).
+pub const MAX_IRQ_PROBES: usize = 8 * 16;
+
+/// 27.6 (P27-R7 / DQ-27-5): one type-1 DMAR endpoint scope's INTx
+/// config bytes, probed through the ECAM window by the caller — the
+/// platform model is `forbid(unsafe_code)`, so the volatile read lives
+/// in `pci::ecam` and only the raw bytes cross this boundary.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EndpointIrqProbe {
+    /// The endpoint record's PCI identity (the BDF the join authors).
+    pub bdf: PciBdf,
+    /// Interrupt Pin byte (config `0x3D`) — 0 means the device raises
+    /// no INTx at all.
+    pub pin: u8,
+    /// Interrupt Line byte (config `0x3C`) — the firmware-routed GSI;
+    /// 0 means the firmware routed none.
+    pub line: u8,
+}
+
+/// The join's per-endpoint IRQ-authoring outcome, journaled so the
+/// caller's serial markers can name the decision for every type-1
+/// scope (platform modules do not log).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EndpointIrqVerdict {
+    /// `LegacyIsaLine{line}` authored onto the record — the claim path
+    /// now mints an Interrupt cap for it.
+    Authored {
+        /// The authored ISA line (the probed 0x3C GSI).
+        line: u16,
+    },
+    /// The record already declared this exact line (a repeated scope);
+    /// the authoring pass stays idempotent.
+    AlreadyDeclared {
+        /// The already-declared ISA line.
+        line: u16,
+    },
+    /// No probe reached this endpoint (no covering MCFG entry, an ECAM
+    /// read error, or an invalid BDF): nothing was provably readable,
+    /// so nothing is authored.
+    Unprobed,
+    /// `0x3D` pin == 0 — the device raises no INTx line at all.
+    PinAbsent {
+        /// The probed 0x3C line byte (carried for evidence).
+        line: u8,
+    },
+    /// pin != 0 but `0x3C` line == 0 — the firmware routed no GSI.
+    LineAbsent {
+        /// The probed 0x3D pin byte (carried for evidence).
+        pin: u8,
+    },
+    /// `line >= MAX_BINDABLE_IRQ_LINE` — unprogrammable by the IRQ
+    /// path; an absent function's all-ones read lands here too.
+    Unbindable {
+        /// The probed line value.
+        line: u16,
+    },
+    /// Another record already declares this ISA line — shared-IRQ is
+    /// the §11 deferral; authored, never silently shared.
+    IsaCollision {
+        /// The colliding ISA line.
+        line: u16,
+    },
+    /// The record's declared-source list is full (`MAX_IRQ_SOURCES`).
+    SourceCapacity,
+    /// No record names the BDF (defensive — a completed join authored
+    /// it; a rejected install never reaches the consumer).
+    RecordAbsent,
+}
+
+/// Whether any registered record declares `line` — as a §1.2
+/// irq_source or as the PM-2 primary source — as a `LegacyIsaLine`
+/// singleton (27.6's ISA-collision gate; a zero-line placeholder is
+/// not a declaration).
+fn isa_line_declared<const N: usize>(tree: &DeviceTree<N>, line: u16) -> bool {
+    tree.devices().any(|device| {
+        device
+            .resources()
+            .irq_sources()
+            .any(|source| {
+                matches!(source, InterruptSource::LegacyIsaLine { line: declared } if *declared == line)
+            })
+            || matches!(device.interrupt_source(), InterruptSource::LegacyIsaLine { line: declared } if declared == line && line != 0)
+    })
+}
+
+/// 27.6 / P27-R7 / DQ-27-5: author `LegacyIsaLine{gsi}` onto each
+/// type-1 endpoint record from its probed INTx dword — gated on a
+/// proven pin (`0x3D` != 0), a firmware-routed line (`0x3C` != 0 and
+/// < [`MAX_BINDABLE_IRQ_LINE`]), and no collision with an
+/// already-declared ISA singleton (shared-IRQ stays the §11
+/// deferral). Fail-closed per endpoint: a refusal authors nothing for
+/// that record; `verdicts` journals every decision, in `endpoints`
+/// order, for the caller's markers.
+pub fn author_endpoint_irqs<const N: usize>(
+    tree: &mut DeviceTree<N>,
+    endpoints: &[PciBdf],
+    probes: &[EndpointIrqProbe],
+    verdicts: &mut Vec<(PciBdf, EndpointIrqVerdict), MAX_IRQ_PROBES>,
+) {
+    for &bdf in endpoints {
+        let _ = verdicts.push((bdf, author_one(tree, bdf, probes)));
+    }
+}
+
+/// Evaluate the gates for one endpoint and author when they pass.
+fn author_one<const N: usize>(
+    tree: &mut DeviceTree<N>,
+    bdf: PciBdf,
+    probes: &[EndpointIrqProbe],
+) -> EndpointIrqVerdict {
+    let Some(probe) = probes.iter().find(|probe| probe.bdf == bdf) else {
+        return EndpointIrqVerdict::Unprobed;
+    };
+    if probe.pin == 0 {
+        return EndpointIrqVerdict::PinAbsent { line: probe.line };
+    }
+    if probe.line == 0 {
+        return EndpointIrqVerdict::LineAbsent { pin: probe.pin };
+    }
+    let line = probe.line as u16;
+    if line >= MAX_BINDABLE_IRQ_LINE {
+        return EndpointIrqVerdict::Unbindable { line };
+    }
+    let id = DeviceId::Pci(bdf);
+    let Some(device) = tree.device(&id) else {
+        return EndpointIrqVerdict::RecordAbsent;
+    };
+    if device.resources().irq_sources().any(|source| {
+        matches!(source, InterruptSource::LegacyIsaLine { line: declared } if *declared == line)
+    }) {
+        return EndpointIrqVerdict::AlreadyDeclared { line };
+    }
+    if isa_line_declared(tree, line) {
+        return EndpointIrqVerdict::IsaCollision { line };
+    }
+    match tree.author_irq_source(&id, InterruptSource::LegacyIsaLine { line }) {
+        Ok(true) => EndpointIrqVerdict::Authored { line },
+        Ok(false) => EndpointIrqVerdict::AlreadyDeclared { line },
+        Err(PlatformError::DeviceCapacityExceeded) => EndpointIrqVerdict::SourceCapacity,
+        Err(_) => EndpointIrqVerdict::RecordAbsent,
+    }
 }
 
 /// One firmware reserved-memory region (DMAR RMRR) reduced to PCI

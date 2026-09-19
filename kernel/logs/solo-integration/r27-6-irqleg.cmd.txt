@@ -1,0 +1,192 @@
+# r27-6-irqleg — Phase 27.6 (authoring slice): IRQ leg on the
+# production device — record authoring + cap delivery.
+# Base: origin/hoplite/parion-f1e092d0 (head 461610b — post 27.3).
+# Branch: p27/i-irqleg.
+# Inputs: PLAN-PHASE27.md row 27.6; rulings P27-R7 (authored, never
+#   fabricated — minted only from probed config space, fail-closed on
+#   absent/zero/collision) + DQ-27-5 disposition (trust cfg 0x3C gated
+#   on pin!=0 + no ISA-singleton collision; join-time ECAM doability
+#   checked in-lane, else post-probe amendment point).
+# ARCHITECT RE-SCOPE honored: crates/virtio-blk-driver NOT touched —
+#   domain-side IRQ bind/completion is the 27.5 evidence lane. The
+#   evidence horizon here ends at "Interrupt cap minted + delivered in
+#   the domain's DDENV" (which the §2.2 claim path reaches on its own
+#   once the source is declared).
+# Owned files: kernel/src/platform/{device_tree,iommu_wiring,wiring}.rs
+#   (author_irq_source mutator; EndpointIrqProbe/EndpointIrqVerdict +
+#   author_endpoint_irqs gated pass; BootResourceHints.endpoint_irq +
+#   ENDPOINT_IRQ_VERDICTS journal + apply_dmar_inventory_with_irq),
+#   kernel/src/pci/ecam.rs (read_intx_route), kernel/src/main.rs
+#   (collect_endpoint_irq_probes + hints/journal plumbing + markers),
+#   init/src/loader.rs (spec comments + [loader] claim delivered
+#   marker), kernel/tests/r01a-host/src/r27_6.rs + lib.rs, this
+#   sidecar, PLAN-PHASE27.md ledger.
+# Collateral outside the letter of the lane (flagged):
+#   crates/e1000-claim-stub/src/main.rs corroborate_ddenv — its fixed
+#   "mmio==0 && irq_count==0 && dma==base && handle==base+1" asserts
+#   encoded the pre-27.6 record shape; under 27.6 the e1000 record may
+#   legitimately carry an authored ISA line, so the check now
+#   corroborates the §2.2 window order (irq[i]@base+mmio+i, dma@
+#   base+mmio+irq_count, handle last). The assert was stale, not a
+#   real invariant — this is the task's anticipated "fix if the assert
+#   is too strict" case applied to the stub crate (the vblk driver
+#   already computes dest_slot = handle_slot+1 and needed no change).
+# Not touched: docs/ring0/, crates/virtio-blk-driver/ (27.4 lane),
+#   tcg_driver/, vmm_smoke/ specs, service block, tools/.
+
+## Doability answer — DQ-27-5: JOIN-TIME authoring, no amendment point
+
+# install_from_madt runs inside r02bi1_freeze_topology, which
+# r02a1_observe_before_smp calls within run_phase11a_probe — AFTER
+# acpi::probe (MCFG parsed into tables.mcfg) and ~3 statements BEFORE
+# pci::probe(&tables). pci::probe itself reads the same config space
+# through ecam::read_config_u32 → map_ecam_page (VMM.lock()
+# .map_page_no_flush + DIRECT_MAP_OFFSET volatile read) — so the ECAM
+# machinery, the VMM, and the direct map are all live at join time;
+# the probe needed no new infrastructure. Pinned host-side by
+# r27_6::join_time_probe_ordering_pin (call-order positions inside
+# run_phase11a_probe). The unsafe volatile stays in pci::ecam —
+# platform/ is forbid(unsafe_code), so the raw bytes cross the
+# boundary as BootResourceHints.endpoint_irq probes and every gated
+# decision is pure/host-testable.
+
+## Authoring (P27-R7)
+
+# For each type-1 (ENDPOINT) DMAR scope the collector reads config
+# dword 0x3C through the MCFG-covered ECAM window: pin = byte@0x3D,
+# line = byte@0x3C (the firmware-routed GSI). Gates, evaluated per
+# endpoint in DMAR order:
+#   pin == 0                          -> PinAbsent (no INTx raised)
+#   pin != 0 && line == 0             -> LineAbsent (firmware unrouted)
+#   line >= MAX_BINDABLE_IRQ_LINE(120)-> Unbindable (absent-function
+#                                        all-ones readback lands here)
+#   line already declared on ANY record
+#     (irq_source or PM-2 primary; the GSI-11 fixture, the IOAPIC's
+#      line-0 placeholder excluded)
+#                                   -> IsaCollision (shared-IRQ is the
+#                                      §11 deferral — never silently
+#                                      shared)
+#   record already declares the line  -> AlreadyDeclared (idempotent)
+#   record missing / source list full -> RecordAbsent / SourceCapacity
+#   all pass                          -> Authored: push_irq_source +
+#                                      INTERRUPT capability bit.
+# Every endpoint's verdict is journaled into ENDPOINT_IRQ_VERDICTS;
+# main.rs prints `[P27-IRQ] probe <bdf> pin=.. line=..` at collection
+# and `[P27-IRQ] author bdf seg=.. bus=.. dev=.. fn=.. verdict=..`
+# after install. Type-2 (bridge) scopes are not evaluated at all.
+# join_iommu_inventory's signature is unchanged; apply_dmar_inventory
+# remains as a probe-free wrapper for the ~15 existing call sites.
+
+## Window audit (delivery)
+
+# vblk claim window at child base 64: the record keeps dma_scope, and
+# an authored line prepends one Interrupt slot in §2.2 order →
+# Interrupt@64, Authority(DEVICE_DMA)@65, VirtioDevice handle@66, the
+# driver's own DmaDomain at handle+1 = 67. Disjointness vs every
+# occupied band — claims 32..34, DOMAIN_SERVICE 96..99, choreo
+# 40..42, LLM windows 256../272../288, broker device 320, anchors
+# 416.., staging 342..399, choreo 450.., grant 490 — pinned by
+# r27_6::enlarged_vblk_window_is_disjoint_from_everything. The DDENV
+# schema needed NO change: corroborate already carries irq[k]
+# ={line,cap_slot} in window order; device_window_len(0,1,true)=3.
+
+## TCG leg — tools/run-r26-milestone-tcg.sh (q35, intel-iommu,
+#   features r02b-i1-logical-topology,pci-program,iommu-program-confirm)
+
+# Probes and verdicts (quoted verbatim from the serial log):
+#   [P27-IRQ] probe 0000:00:00.0 pin=0 line=255
+#   [P27-IRQ] probe 0000:00:01.0 pin=0 line=255
+#   [P27-IRQ] probe 0000:00:02.0 pin=1 line=11
+#   [P27-IRQ] probe 0000:00:03.0 pin=1 line=11
+#   [P27-IRQ] probe 0000:00:1f.0 pin=0 line=255
+#   [P27-IRQ] probe 0000:00:1f.2 pin=1 line=10
+#   [P27-IRQ] probe 0000:00:1f.3 pin=1 line=10
+#   [P27-IRQ] author bdf seg=0 bus=0x00 dev=0x00 fn=0 verdict=PinAbsent { line: 255 }
+#   [P27-IRQ] author bdf seg=0 bus=0x00 dev=0x01 fn=0 verdict=PinAbsent { line: 255 }
+#   [P27-IRQ] author bdf seg=0 bus=0x00 dev=0x02 fn=0 verdict=IsaCollision { line: 11 }
+#   [P27-IRQ] author bdf seg=0 bus=0x00 dev=0x03 fn=0 verdict=IsaCollision { line: 11 }
+#   [P27-IRQ] author bdf seg=0 bus=0x00 dev=0x1f fn=0 verdict=PinAbsent { line: 255 }
+#   [P27-IRQ] author bdf seg=0 bus=0x00 dev=0x1f fn=2 verdict=Authored { line: 10 }
+#   [P27-IRQ] author bdf seg=0 bus=0x00 dev=0x1f fn=3 verdict=IsaCollision { line: 10 }
+#
+# Expected-GSI note (the step's documentation ask): the plan predicted
+# PIRQA→GSI 16..23 territory for virtio-blk INTx under q35. Under the
+# pinned QEMU 6.2 + OVMF stack that is NOT what firmware programs —
+# the PIIX3 PIRQ-link defaults route 00:02.0 and 00:03.0 INTx to GSI
+# 11 and the 00:1f.x southbridge functions to GSI 10. GSI-11 IS the
+# fixture UART singleton's declared line, so the claimed endpoints
+# refuse correctly via IsaCollision (§11 shared-IRQ stays deferred);
+# 00:1f.2 gets the same lane's positive authoring proof
+# (Authored{10}); 00:1f.3 collides with the just-authored line-10
+# singleton — both directions of the collision gate exercised in one
+# boot. No fabricated markers.
+#
+# Cap delivery: the vblk claim legitimately delivers the no-IRQ
+# window — `[loader] claim delivered gen=2 base=64 mmio=0 dma@64
+# handle@65` — while the tcg declared device delivers its Interrupt
+# cap in-window: `[loader] claim delivered gen=1 base=32 mmio=1
+# irq=11@33 handle@34` — the Interrupt-cap install/deliver mechanics
+# proven end-to-end on the same boot. The authored→published→claimed
+# chain for a DMAR endpoint is proven host-side by
+# r27_6::authored_line_delivers_interrupt_cap_into_ddenv
+# (apply_dmar_inventory_with_irq → fill_inventory_page irq_lines →
+# resolve window_len=3 → corroborate irq[0]={16,64} dma@65 handle@66).
+#
+# Run verdict: iter1 all four marker chains present_in_order, exit 124
+# (designed), sidecar exit_status=0.
+
+## Host pins (kernel/tests/r01a-host/src/r27_6.rs — 17 tests)
+
+# Gate semantics: authored_when_all_gates_pass (source + INTERRUPT
+# bit), pin_absent_refuses, unrouted_line_refuses,
+# unbindable_line_refuses (all-ones ghost read), isa_collision_
+# with_declared_singleton_refuses (GSI-11 fixture), second_endpoint_
+# on_same_line_refuses (authored-vs-authored collision),
+# repeated_scope_is_idempotent (AlreadyDeclared),
+# unprobed_endpoint_authors_nothing, bridge_scope_is_not_evaluated
+# (type-2 never probed), probe_free_join_unchanged (two-arg
+# apply_dmar_inventory signature stability).
+# Delivery: authored_line_delivers_interrupt_cap_into_ddenv (full
+# publish→resolve→corroborate chain at base 64),
+# unprobed_window_keeps_two_slot_shape (schema tolerates both shapes),
+# enlarged_vblk_window_is_disjoint_from_everything (slot audit incl.
+# spec-source tokens).
+# Source pins: join_time_probe_ordering_pin (doability — the
+# r02a1_observe_before_smp call precedes pci::probe inside
+# run_phase11a_probe), hints_and_journal_wiring_pin
+# (endpoint_irq/ENDPOINT_IRQ_VERDICTS/apply_dmar_inventory_with_irq/
+# collector + markers), intx_route_decode_pin (0x3C dword decode),
+# delivery_marker_pin ([loader] claim delivered + irq=line@slot).
+
+## Verification
+
+#   cargo check -p veridian-kernel --target x86_64-unknown-none — green
+#   same + --features r02b-i1-logical-topology,pci-program,
+#     iommu-program-confirm — green
+#   cargo check -p veridian-shared -p libveridian -p init -p vmm_smoke
+#     -p tcg_driver -p e1000_claim_stub -p virtio-blk-driver — green
+#   Host (cwd /tmp, RUST_MIN_STACK=16777216):
+#     1610 passed / 0 failed / 19 ignored (+19 doctests)
+#     = 1593 27.3 baseline + 17 new r27_6 pins.
+#   TCG: tools/run-r26-milestone-tcg.sh --run-root /tmp/r27-6-tcg —
+#     1/1 iterations, all chains in order, verdicts as quoted above.
+
+## Files changed
+
+#   kernel/src/platform/device_tree.rs   author_irq_source mutator
+#   kernel/src/platform/iommu_wiring.rs  EndpointIrqProbe,
+#     EndpointIrqVerdict, MAX_IRQ_PROBES, author_endpoint_irqs,
+#     isa_line_declared
+#   kernel/src/platform/wiring.rs        BootResourceHints.endpoint_irq,
+#     ENDPOINT_IRQ_VERDICTS journal, apply_dmar_inventory_with_irq +
+#     probe-free wrapper, install_from_madt wiring, bound parity assert
+#   kernel/src/pci/ecam.rs               read_intx_route (0x3C dword)
+#   kernel/src/main.rs                   collect_endpoint_irq_probes
+#     (pci/nopci twins), mcfg plumbing, probe/author markers
+#   init/src/loader.rs                   vblk+e1000 spec comments,
+#     [loader] claim delivered marker
+#   crates/e1000-claim-stub/src/main.rs  corroborate_ddenv → §2.2
+#     window-order formula (flagged collateral — stale shape asserts)
+#   kernel/tests/r01a-host/src/r27_6.rs + lib.rs registration
+#   kernel/logs/solo-integration/r27-6-irqleg.cmd.txt
+#   PLAN-PHASE27.md                      ledger row 27.6

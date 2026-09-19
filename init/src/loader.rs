@@ -935,19 +935,24 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         }),
         service: None,
     },
-    // virtio_blk_driver (P26-26.2): claims the DMAR-joined PCI
-    // endpoint record for the emulated virtio-blk device at 00:03.0 —
-    // the record id is the PCI-BDF packing `bus<<16|dev<<11|fn<<8`
-    // (0x1800) and `class_tag` is the tag `join_iommu_inventory`
-    // stamps on DMAR-scope-derived endpoints
-    // (`DMAR_ENDPOINT_TYPE_TAG` = 0x30). The record carries no MMIO or
-    // ISA-IRQ (its PciMsi source is non-ISA) but does declare a DMA
-    // scope, so the claim window is two slots at cptr 64:
-    // Authority(DEVICE_DMA)@64, working VirtioDevice handle@65 — the
-    // claim↔handoff join (26.1) mints the handle with the
-    // VIRTIO_DEVICES entry index when the BDF is registered under
-    // pci-program. No sync choreography — the driver serves its
-    // block RPCs directly on the endpoint it opens itself.
+    // virtio_blk_driver (P26-26.2, IRQ leg 27.6): claims the DMAR-joined
+    // PCI endpoint record for the emulated virtio-blk device at
+    // 00:03.0 — the record id is the PCI-BDF packing
+    // `bus<<16|dev<<11|fn<<8` (0x1800) and `class_tag` is the tag
+    // `join_iommu_inventory` stamps on DMAR-scope-derived endpoints
+    // (`DMAR_ENDPOINT_TYPE_TAG` = 0x30). The record carries no MMIO
+    // but does declare a DMA scope — and 27.6 (P27-R7) now authors one
+    // `LegacyIsaLine` onto it when the probed INTx dword gates pass
+    // (pin != 0, routed 0x3C line, no ISA-singleton collision). The
+    // claim window therefore runs three slots deep at cptr 64 when the
+    // line is authored: Interrupt@64, Authority(DEVICE_DMA)@65,
+    // VirtioDevice handle@66 (the driver's DmaDomain lands at 67,
+    // computed off handle_slot+1) — or keeps the two-slot 26.2 shape
+    // when the firmware routed no line. The handle mint keeps the
+    // claim↔handoff join (26.1) VIRTIO_DEVICES entry index when the
+    // BDF is registered under pci-program. No sync choreography — the
+    // driver serves its block RPCs directly on the endpoint it opens
+    // itself.
     // Anchor base 416 is the band tail — vmm_smoke staging starts at
     // 420, so headroom under this base is 416..419 (4 requests); the
     // spec declares exactly one.
@@ -972,9 +977,11 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // client endpoint into the DOMAIN_SERVICE_* band (child cptrs
         // 96..99), staged through init-root slots 272..274 (this
         // domain's stride tail — the legacy provider TCB sits at 232
-        // in the 230/231 stride). The claim window owns 64/65 (and the
-        // driver's DmaDomain lands at 66) — disjoint by the r27_3
-        // audit pins.
+        // in the 230/231 stride). The claim window owns 64..67 (27.6's
+        // authored Interrupt slot + DMA authority + handle; the
+        // driver's DmaDomain lands at 67) — disjoint from the service
+        // band, anchors 416.., staging 342..399, choreo 450.., and the
+        // grant 490 by the r27_3/r27_6 audit pins.
         service: Some(DomainServiceSpec {
             name: "blk",
             endpoint_slot: 272,
@@ -986,9 +993,11 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // endpoint record for the emulated e1000 NIC at 00:02.0 — QEMU's
     // default q35 NIC (8086:10d3), covered by the DRHD's explicit
     // type-1 scope (r25-11 log: scope bus=0/dev=2/fn=0). Same record
-    // shape as the virtio-blk claim: GENERIC/`0x30`, no MMIO, no ISA
-    // IRQ (PciMsi source is non-ISA), dma_scope declared → two-slot
-    // window at cptr 32: Authority(DEVICE_DMA)@32 + device handle@33.
+    // shape as the virtio-blk claim: GENERIC/`0x30`, no MMIO, dma_scope
+    // declared, and 27.6's gated authoring may add one `LegacyIsaLine`
+    // from the probed INTx dword → window at cptr 32 is three slots
+    // when the line is authored (Interrupt@32, Authority(DEVICE_DMA)@33,
+    // device handle@34), else the two-slot 26.8 shape.
     // e1000 is not virtio — no VIRTIO_DEVICES entry — so P26-R4 keeps
     // the handle tagged-inert; the stub corroborates DDENV and exits.
     // Anchor base 445 opens the second anchor band (445..449, bounded
@@ -1332,6 +1341,31 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
                     generation,
                 );
                 claimed += 1;
+                // 27.6 (P27-R7): name the delivered claim window — when
+                // the join authored a probed ISA line onto the record,
+                // the claim-installed Interrupt cap shows up here as
+                // an `irq=<line>@<slot>` pair (the authoring slice's
+                // delivery evidence ends at this DDENV view).
+                print("[loader] claim delivered gen=");
+                tcg_print_u64(u64::from(generation));
+                print(" base=");
+                tcg_print_u64(u64::from(req.base_slot));
+                let entry = &env.devices[i];
+                print(" mmio=");
+                tcg_print_u64(u64::from(entry.mmio_count));
+                for k in 0..(entry.irq_count as usize).min(entry.irq.len()) {
+                    print(" irq=");
+                    tcg_print_u64(u64::from(entry.irq[k].line));
+                    print("@");
+                    tcg_print_u64(u64::from(entry.irq[k].cap_slot));
+                }
+                if entry.dma_authority_slot != DDENV_SLOT_NONE {
+                    print(" dma@");
+                    tcg_print_u64(u64::from(entry.dma_authority_slot));
+                }
+                print(" handle@");
+                tcg_print_u64(u64::from(entry.handle_slot));
+                print("\n");
             }
             Err(_) => {
                 print("[loader] device claim failed; spawn denied\n");

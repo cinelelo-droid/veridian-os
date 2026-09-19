@@ -33,10 +33,10 @@ use crate::platform::device_tree::{
     DeviceType, IommuUnitId, PlatformDevice,
 };
 use crate::platform::error::{PlatformError, Result};
-use crate::platform::interrupt::InterruptSource;
+use crate::platform::interrupt::{InterruptSource, PciBdf};
 use crate::platform::iommu_wiring::{
-    FirmwareIommuScope, FirmwareIommuUnit, FirmwareRmrr, join_iommu_inventory,
-    register_rmrr_deny_list,
+    EndpointIrqProbe, EndpointIrqVerdict, FirmwareIommuScope, FirmwareIommuUnit, FirmwareRmrr,
+    MAX_IRQ_PROBES, author_endpoint_irqs, join_iommu_inventory, register_rmrr_deny_list,
 };
 use crate::platform::node::{CpuNode, InterruptDomainNode, PlatformNode};
 use crate::platform::provenance::{FirmwareSource, Provenance};
@@ -107,7 +107,28 @@ pub struct BootResourceHints {
     /// author the P25-R7 deny list. `None` leaves the join a no-op —
     /// same `DEVICE_UNKNOWN` polarity as before the join existed.
     pub dmar: Option<DmarTable>,
+    /// 27.6 (P27-R7 / DQ-27-5): the probed INTx dword per type-1 DMAR
+    /// endpoint scope — the caller reads `0x3D`/`0x3C` through the ECAM
+    /// window (the volatile access stays in `pci::ecam`); the join
+    /// authors `LegacyIsaLine` only from these probed bytes, never
+    /// fabricated. Empty = nothing probed → every type-1 endpoint
+    /// verdicts `Unprobed` and no IRQ source is authored.
+    pub endpoint_irq: Vec<EndpointIrqProbe, MAX_IRQ_PROBES>,
 }
+
+/// 27.6 IRQ-authoring journal: the verdict the join recorded for every
+/// type-1 DMAR endpoint scope at `install_from_madt` — read by the
+/// caller for its serial markers (platform modules are
+/// `forbid(unsafe_code)` and cannot log themselves). Cleared and
+/// rewritten per install attempt.
+pub static ENDPOINT_IRQ_VERDICTS: spin::Mutex<
+    Vec<(PciBdf, EndpointIrqVerdict), MAX_IRQ_PROBES>,
+> = spin::Mutex::new(Vec::new());
+
+// `iommu_wiring` stays `crate::acpi`-free so `MAX_IRQ_PROBES` mirrors
+// the DMAR bounds numerically — pin the parity here where the real
+// constants are in scope.
+const _: () = assert!(MAX_IRQ_PROBES >= MAX_DMAR_DRHDS * MAX_DEVICE_SCOPES);
 
 /// Author the statically-declared resource-bearing records into the
 /// device tree (DQ-24-1). Runs inside `install_from_madt` — between the
@@ -559,6 +580,28 @@ pub fn apply_dmar_inventory(
     tree: &mut BrokerManifest,
     dmar: &DmarTable,
 ) -> Result<(usize, usize)> {
+    // Probe-free entry (host fixtures and pre-27.6 callers): no
+    // `EndpointIrqProbe` reaches the join, so every type-1 endpoint
+    // verdicts `Unprobed` — the discarded journal mirrors the authoring
+    // pass running with nothing to author.
+    let mut verdicts = Vec::new();
+    apply_dmar_inventory_with_irq(tree, dmar, &[], &mut verdicts)
+}
+
+/// [`apply_dmar_inventory`] plus the 27.6 endpoint-IRQ authoring pass
+/// (P27-R7 / DQ-27-5): after `join_iommu_inventory` guarantees every
+/// type-1 scope's record exists, each endpoint's probed `0x3C`/`0x3D`
+/// dword is evaluated by [`author_endpoint_irqs`] — `LegacyIsaLine`
+/// authored only from the probed bytes (pin != 0, routed line != 0,
+/// bindable, no ISA-singleton collision). `probes` carries the caller's
+/// ECAM reads; `verdicts` journals one verdict per endpoint scope, in
+/// DMAR order, for the caller's markers.
+pub fn apply_dmar_inventory_with_irq(
+    tree: &mut BrokerManifest,
+    dmar: &DmarTable,
+    probes: &[EndpointIrqProbe],
+    verdicts: &mut Vec<(PciBdf, EndpointIrqVerdict), MAX_IRQ_PROBES>,
+) -> Result<(usize, usize)> {
     let mut drhd_scope_pool: Vec<Vec<FirmwareIommuScope, MAX_DEVICE_SCOPES>, MAX_DMAR_DRHDS> =
         Vec::new();
     for drhd in dmar.drhds.iter() {
@@ -619,6 +662,24 @@ pub fn apply_dmar_inventory(
                 .map_err(|_| PlatformError::IommuCapacityExceeded)?;
         }
     }
+
+    // 27.6 (P27-R7 / DQ-27-5): endpoint IRQ authoring — every type-1
+    // scope's record now exists (the join just ran), so evaluate its
+    // probed INTx dword and author `LegacyIsaLine` under the gates.
+    // Fail-closed per endpoint: a refusal authors nothing for that
+    // record; the verdict journal carries the reason.
+    let mut endpoint_bdfs: Vec<PciBdf, MAX_IRQ_PROBES> = Vec::new();
+    for drhd in dmar.drhds.iter() {
+        for scope in drhd.scopes.iter() {
+            if scope.scope_type != DMAR_SCOPE_TYPE_ENDPOINT {
+                continue;
+            }
+            if let Ok(bdf) = PciBdf::new(drhd.segment, scope.bus, scope.device, scope.function) {
+                let _ = endpoint_bdfs.push(bdf);
+            }
+        }
+    }
+    author_endpoint_irqs(tree, endpoint_bdfs.as_slice(), probes, verdicts);
 
     let mut rmrr_scope_pool: Vec<Vec<FirmwareIommuScope, MAX_DEVICE_SCOPES>, MAX_DMAR_RMRRS> =
         Vec::new();
@@ -683,8 +744,18 @@ pub fn install_from_madt(
         // is published (P25-R6/P25-R7). No DMAR → no-op join → the claim
         // path keeps its DEVICE_UNKNOWN polarity.
         if let Some(dmar) = &hints.dmar {
-            // Note: no logging here — platform modules are forbid(unsafe_code).
-            apply_dmar_inventory(&mut state.device_tree, dmar)?;
+            // Note: no logging here — platform modules are forbid(unsafe_code);
+            // 27.6's per-endpoint verdicts journal into
+            // `ENDPOINT_IRQ_VERDICTS` so the caller can name each
+            // authoring decision in its serial markers.
+            let mut verdicts = ENDPOINT_IRQ_VERDICTS.lock();
+            verdicts.clear();
+            apply_dmar_inventory_with_irq(
+                &mut state.device_tree,
+                dmar,
+                &hints.endpoint_irq,
+                &mut verdicts,
+            )?;
         }
         Ok::<_, crate::platform::error::PlatformError>(state)
     })?;
