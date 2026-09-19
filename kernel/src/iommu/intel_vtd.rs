@@ -20,41 +20,13 @@ use super::{DmaPerms, Hpa, Iova};
 use super::{IommuBackendKind, IommuError, IommuManager, IommuTableKind, IommuUnit};
 
 #[cfg(feature = "iommu-program")]
-const VT_D_CAP_REG: u64 = 0x08;
+use super::intel_caps::VtdUnitCaps;
 #[cfg(feature = "iommu-program")]
-const VT_D_ECAP_REG: u64 = 0x10;
-#[cfg(feature = "iommu-program")]
-const VT_D_GCMD_REG: u64 = 0x18;
-#[cfg(feature = "iommu-program")]
-const VT_D_GSTS_REG: u64 = 0x1c;
-#[cfg(feature = "iommu-program")]
-const VT_D_RTADDR_REG: u64 = 0x20;
-#[cfg(feature = "iommu-program")]
-const VT_D_CCMD_REG: u64 = 0x28;
-#[cfg(feature = "iommu-program")]
-const VT_D_FSTS_REG: u64 = 0x34;
-#[cfg(feature = "iommu-program")]
-const VT_D_FRCD_LOW_REG: u64 = 0x40;
-#[cfg(feature = "iommu-program")]
-const VT_D_FRCD_HIGH_REG: u64 = 0x48;
-
-#[cfg(feature = "iommu-program")]
-const GCMD_TE: u32 = 1 << 31;
-#[cfg(feature = "iommu-program")]
-const GCMD_SRTP: u32 = 1 << 30;
-#[cfg(feature = "iommu-program")]
-const GSTS_TES: u32 = 1 << 31;
-#[cfg(feature = "iommu-program")]
-const GSTS_RTPS: u32 = 1 << 30;
-
-#[cfg(feature = "iommu-program")]
-const CCMD_ICC: u64 = 1 << 63;
-#[cfg(feature = "iommu-program")]
-const CCMD_GLOBAL: u64 = 1 << 61;
-#[cfg(feature = "iommu-program")]
-const IOTLB_IVT: u64 = 1 << 63;
-#[cfg(feature = "iommu-program")]
-const IOTLB_GLOBAL: u64 = 1 << 60;
+use super::intel_encoding::{
+    CCMD_ICC, GCMD_SRTP, GCMD_TE, GSTS_RTPS, GSTS_TES, IOTLB_IVT, VT_D_CAP_REG, VT_D_CCMD_REG,
+    VT_D_ECAP_REG, VT_D_FSTS_REG, VT_D_GCMD_REG, VT_D_GSTS_REG, VT_D_RTADDR_REG,
+    encode_ccmd_global, encode_iotlb_global,
+};
 
 #[cfg(feature = "iommu-program")]
 const POLL_LIMIT: usize = 1_000_000;
@@ -78,6 +50,13 @@ pub fn discover_units(dmar: &DmarTable, manager: &mut IommuManager) -> Result<()
         for scope in drhd.scopes.iter() {
             unit.add_scope_device(scope_to_bdf(drhd.segment, *scope));
         }
+
+        // DQ-25-9: decode CAP/ECAP once here and cache the snapshot on the
+        // unit; decision paths read the cache, never re-read MMIO. The MMIO
+        // probe itself is gated on `iommu-program` — in read-only profiles
+        // `intel_caps` stays None and program paths fail closed.
+        #[cfg(feature = "iommu-program")]
+        probe_unit_caps(&mut unit);
 
         let root = manager.allocate_table_page(IommuTableKind::IntelRootTable)?;
         let context = manager.allocate_table_page(IommuTableKind::IntelContextTable)?;
@@ -140,16 +119,23 @@ pub fn program_blocked_unit(
     );
 
     let regs = VtdRegs::map(unit.register_base)?;
-    let cap = regs.read64(VT_D_CAP_REG);
-    let ecap = regs.read64(VT_D_ECAP_REG);
+    // CAP/ECAP come from the per-unit cache populated at discovery; the
+    // FRCD window is FRO-derived (the legacy 0x40/0x48 offsets collided
+    // with FEADDR/FEUADDR and disagreed with QEMU's advertised FRO=0x220).
+    let caps = unit
+        .intel_caps
+        .ok_or(IommuError::ProgramGuardFailed)?;
     let gsts = regs.read32(VT_D_GSTS_REG);
     let fsts = regs.read32(VT_D_FSTS_REG);
-    let frcd_low = regs.read64(VT_D_FRCD_LOW_REG);
-    let frcd_high = regs.read64(VT_D_FRCD_HIGH_REG);
+    let frcd0 = caps
+        .frcd_offset(0)
+        .ok_or(IommuError::ProgramGuardFailed)?;
+    let frcd_low = regs.read64(frcd0);
+    let frcd_high = regs.read64(frcd0 + 8);
     crate::serial_println!(
         "[IOMMU][VT-d] cap={:#018x} ecap={:#018x} gsts={:#010x}",
-        cap,
-        ecap,
+        caps.cap,
+        caps.ecap,
         gsts
     );
     super::fault::log_intel_fault_status(unit_index, fsts, frcd_low, frcd_high);
@@ -171,7 +157,7 @@ pub fn program_blocked_unit(
 
     context_global_invalidate(&regs)?;
     crate::serial_println!("[IOMMU][VT-d] context invalidation ok");
-    iotlb_global_invalidate(&regs, ecap)?;
+    iotlb_global_invalidate(&regs, &caps)?;
     crate::serial_println!("[IOMMU][VT-d] iotlb invalidation ok");
     clear_faults(&regs);
     crate::serial_println!("[IOMMU][VT-d] faults cleared");
@@ -195,6 +181,57 @@ fn scope_to_bdf(segment: u16, scope: DeviceScope) -> Bdf {
         bus: scope.bus,
         device: scope.device,
         function: scope.function,
+    }
+}
+
+/// Read-only CAP/ECAP probe of one unit's register block; caches the
+/// decoded snapshot + selected AW on the unit (DQ-25-9). Failures leave
+/// `intel_caps` unset so later program paths fail closed.
+#[cfg(feature = "iommu-program")]
+fn probe_unit_caps(unit: &mut IommuUnit) {
+    let probed = match VtdRegs::map(unit.register_base) {
+        Ok(regs) => Ok(super::intel_caps::probe(
+            regs.read64(VT_D_CAP_REG),
+            regs.read64(VT_D_ECAP_REG),
+        )),
+        Err(err) => Err(err),
+    };
+    match probed {
+        Ok(Some(caps)) => {
+            unit.intel_caps = Some(caps);
+            crate::serial_println!(
+                "[IOMMU][VT-d] caps segment={} cap={:#018x} ecap={:#018x} sagaw={:#04x} mgaw={} did_width={} aw={} psi={} nfr={} frcd_off={:#x} iotlb_off={:#x} ir={} ecs={} smts={}",
+                unit.segment,
+                caps.cap,
+                caps.ecap,
+                caps.caps.sagaw,
+                caps.caps.mgaw,
+                caps.caps.did_width,
+                caps.aw,
+                caps.caps.psi,
+                caps.caps.fault_regs,
+                caps.caps.frcd_offset,
+                caps.caps.iotlb_offset,
+                caps.caps.interrupt_remap,
+                caps.ecs,
+                caps.caps.scalable
+            );
+        }
+        Ok(None) => {
+            crate::serial_println!(
+                "[IOMMU][VT-d] caps segment={} base={:#x} rejected: no legal AGAW in SAGAW<=MGAW; unit unprogrammable",
+                unit.segment,
+                unit.register_base
+            );
+        }
+        Err(err) => {
+            crate::serial_println!(
+                "[IOMMU][VT-d] caps probe failed segment={} base={:#x}: {:?}",
+                unit.segment,
+                unit.register_base,
+                err
+            );
+        }
     }
 }
 
@@ -249,18 +286,17 @@ fn validate_enable_guards(root: PhysAddr, context: PhysAddr) -> Result<(), Iommu
 
 #[cfg(feature = "iommu-program")]
 fn context_global_invalidate(regs: &VtdRegs) -> Result<(), IommuError> {
-    regs.write64(VT_D_CCMD_REG, CCMD_ICC | CCMD_GLOBAL);
+    regs.write64(VT_D_CCMD_REG, encode_ccmd_global());
     poll_status64(regs, VT_D_CCMD_REG, CCMD_ICC, 0)
 }
 
 #[cfg(feature = "iommu-program")]
-fn iotlb_global_invalidate(regs: &VtdRegs, ecap: u64) -> Result<(), IommuError> {
-    let offset = (((ecap >> 8) & 0x3ff) * 16) as u64;
-    if offset == 0 {
+fn iotlb_global_invalidate(regs: &VtdRegs, caps: &VtdUnitCaps) -> Result<(), IommuError> {
+    if caps.caps.iva_offset == 0 {
         return Err(IommuError::UnsafeToEnable);
     }
-    let iotlb_reg = offset + 8;
-    regs.write64(iotlb_reg, IOTLB_IVT | IOTLB_GLOBAL);
+    let iotlb_reg = caps.caps.iotlb_offset;
+    regs.write64(iotlb_reg, encode_iotlb_global());
     poll_status64(regs, iotlb_reg, IOTLB_IVT, 0)
 }
 
@@ -428,7 +464,7 @@ pub fn program_device_context(
         }
         found.ok_or(IommuError::UnsupportedIommu)?
     };
-    let (root, context) = {
+    let (root, context, caps) = {
         let unit = &manager.units[unit_index];
         (
             unit.tables
@@ -437,6 +473,7 @@ pub fn program_device_context(
             unit.tables
                 .intel_context
                 .ok_or(IommuError::ProgramGuardFailed)?,
+            unit.intel_caps.ok_or(IommuError::ProgramGuardFailed)?,
         )
     };
     if !root.is_aligned() || !context.is_aligned() || !second_level_root.is_aligned() {
@@ -497,8 +534,7 @@ pub fn program_device_context(
     regs.write32(VT_D_GCMD_REG, srtp_command);
     poll_status32(&regs, VT_D_GSTS_REG, GSTS_RTPS, GSTS_RTPS)?;
     context_global_invalidate(&regs)?;
-    let ecap = regs.read64(VT_D_ECAP_REG);
-    iotlb_global_invalidate(&regs, ecap)?;
+    iotlb_global_invalidate(&regs, &caps)?;
     clear_faults(&regs);
     if gsts & GSTS_TES == 0 {
         regs.write32(VT_D_GCMD_REG, GCMD_SRTP | GCMD_TE);
@@ -507,15 +543,19 @@ pub fn program_device_context(
     Ok(())
 }
 
-/// Read-only snapshot of the VT-d fault status registers (FSTS + FRCD) for
-/// the fault-path proof. No MMIO writes.
+/// Read-only snapshot of the VT-d fault status registers (FSTS + FRCD0)
+/// for the fault-path proof. No MMIO writes. The FRCD window is located
+/// via the cached CAP.FRO-derived offset, never the legacy 0x40/0x48.
 #[cfg(feature = "iommu-program")]
-pub fn read_fault_regs(base: u64) -> Result<(u32, u64, u64), IommuError> {
+pub fn read_fault_regs(base: u64, caps: &VtdUnitCaps) -> Result<(u32, u64, u64), IommuError> {
+    let frcd0 = caps
+        .frcd_offset(0)
+        .ok_or(IommuError::ProgramGuardFailed)?;
     let regs = VtdRegs::map(base)?;
     Ok((
         regs.read32(VT_D_FSTS_REG),
-        regs.read64(VT_D_FRCD_LOW_REG),
-        regs.read64(VT_D_FRCD_HIGH_REG),
+        regs.read64(frcd0),
+        regs.read64(frcd0 + 8),
     ))
 }
 
@@ -528,9 +568,9 @@ pub fn flush_domain(manager: &IommuManager) -> Result<(), IommuError> {
             continue;
         }
         let regs = VtdRegs::map(unit.register_base)?;
-        let ecap = regs.read64(VT_D_ECAP_REG);
+        let caps = unit.intel_caps.ok_or(IommuError::ProgramGuardFailed)?;
         context_global_invalidate(&regs)?;
-        iotlb_global_invalidate(&regs, ecap)?;
+        iotlb_global_invalidate(&regs, &caps)?;
     }
     Ok(())
 }
