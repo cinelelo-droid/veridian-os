@@ -834,13 +834,14 @@ pub struct DriverDomainSpec {
 /// The declarative driver-domain table.
 ///
 /// Slot budget (init root CNode, radix 12): the `agent_idx`-style
-/// cnode/tcb pair continues from the existing spawns (idx 5, 6, 7 →
-/// 250/251, 260/261, 270/271); anchors live at 400..420 and the
-/// per-page staging windows at 342..399 / 420..444 / 465..489 — all
-/// inside the free bands around the agent self-endpoint/scratch range
-/// (300..341) and `AGENT_MEM_GRANT_SLOT` (490), and clear of the
-/// 24.6b choreography slots (450..453) and the validate-time claim
-/// windows (460..464).
+/// cnode/tcb pair continues from the existing spawns (idx 5, 6, 7, 8 →
+/// 250/251, 260/261, 270/271, 280/281); anchors live at 400..420 (with a
+/// second band at 445..449 between the vmm_smoke staging tail and the
+/// choreography slots) and the per-page staging windows at 282..299 /
+/// 342..399 / 420..444 / 465..489 — all inside the free bands around the
+/// agent self-endpoint/scratch range (300..341) and
+/// `AGENT_MEM_GRANT_SLOT` (490), and clear of the 24.6b choreography
+/// slots (450..453) and the validate-time claim windows (460..464).
 ///
 /// P26-R8: a spec here *claims* its initramfs member — init's legacy
 /// `spawn_virtio_driver`/`SYS_VIRTIO_BIND` dispatch consults
@@ -929,6 +930,36 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             class_tag: 0x30,
             access: CLAIM_ACCESS_EXCLUSIVE as u8,
             base_slot: 64,
+        }],
+        sync: None,
+    },
+    // e1000_claim_stub (P26-26.8 stretch): claims the DMAR-joined PCI
+    // endpoint record for the emulated e1000 NIC at 00:02.0 — QEMU's
+    // default q35 NIC (8086:10d3), covered by the DRHD's explicit
+    // type-1 scope (r25-11 log: scope bus=0/dev=2/fn=0). Same record
+    // shape as the virtio-blk claim: GENERIC/`0x30`, no MMIO, no ISA
+    // IRQ (PciMsi source is non-ISA), dma_scope declared → two-slot
+    // window at cptr 32: Authority(DEVICE_DMA)@32 + device handle@33.
+    // e1000 is not virtio — no VIRTIO_DEVICES entry — so P26-R4 keeps
+    // the handle tagged-inert; the stub corroborates DDENV and exits.
+    // Anchor base 445 opens the second anchor band (445..449, bounded
+    // by the 24.6b choreo slots at 450); staging at 282..299 sits
+    // directly above the domain pair and below the agent
+    // endpoint/scratch band (300..341).
+    DriverDomainSpec {
+        elf_name: "e1000_claim_stub.elf",
+        cnode_slot: 280,
+        tcb_slot: 281,
+        anchor_base: 445,
+        stage_slot: 282,
+        grant_untyped: true,
+        requests: &[DomainDeviceRequest {
+            namespace: DEVICE_NS_PCI_BDF as u8,
+            record_id: 0x1000,
+            class: DDENV_CLASS_GENERIC,
+            class_tag: 0x30,
+            access: CLAIM_ACCESS_EXCLUSIVE as u8,
+            base_slot: 32,
         }],
         sync: None,
     },
