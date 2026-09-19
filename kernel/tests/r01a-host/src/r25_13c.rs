@@ -19,6 +19,11 @@
 
 #[cfg(test)]
 mod tests {
+    use crate::iommu_scope::{
+        CoveringResolution, IommuBackendKind, IommuCoverage, ScopeClass, UnitScope,
+        resolve_covering,
+    };
+    use crate::pci::device::Bdf;
     use crate::platform::attributes::DeviceCapabilities;
     use crate::platform::device_tree::{
         DeviceId, DeviceScope, DeviceTree, DeviceType, IommuUnitId, PlatformDevice,
@@ -29,6 +34,7 @@ mod tests {
         DeviceProtection, FirmwareIommuScope, FirmwareIommuUnit, join_iommu_inventory,
         resolve_protection,
     };
+    use crate::source_pins::read_anchor;
 
     fn pci(bus: u8, device: u8, function: u8) -> PciBdf {
         PciBdf::new(0, bus, device, function).expect("bdf")
@@ -333,5 +339,137 @@ mod tests {
             resolve_protection(&tree, &DeviceId::Pci(pci(9, 2, 1))),
             DeviceProtection::Covered(IommuUnitId::new(2))
         );
+    }
+
+    // ── F-8: bridge scopes claim a bus; non-PCI scopes claim nothing ──
+
+    fn bdf(bus: u8, device: u8, function: u8) -> Bdf {
+        Bdf {
+            segment: 0,
+            bus,
+            device,
+            function,
+        }
+    }
+
+    fn scoped_unit<'a>(devices: &'a [Bdf], buses: &'a [u8]) -> UnitScope<'a> {
+        UnitScope {
+            backend: IommuBackendKind::IntelVtd,
+            segment: 0,
+            include_all: false,
+            devices,
+            buses,
+        }
+    }
+
+    /// A bridge (type-2) scope claims every requester on its secondary
+    /// bus at Bus rank — the coverage `DeviceScope::PciBus` expresses on
+    /// the inventory side, so both models agree.
+    #[test]
+    fn bridge_scope_claims_whole_bus() {
+        let buses = [9u8];
+        let unit = scoped_unit(&[], &buses);
+        assert_eq!(
+            unit.claim(bdf(9, 0, 0)),
+            Some(ScopeClass::Bus),
+            "every requester on the covered bus is a bus claim"
+        );
+        assert_eq!(unit.claim(bdf(9, 0x1f, 7)), Some(ScopeClass::Bus));
+        assert_eq!(unit.covers(bdf(9, 4, 0)), IommuCoverage::Known);
+        // Off-bus devices get no claim — the phantom bridge BDF is gone.
+        assert_eq!(unit.claim(bdf(8, 0, 0)), None);
+        assert_eq!(unit.covers(bdf(0, 0, 0)), IommuCoverage::Unknown);
+        assert_eq!(
+            unit.covers(Bdf {
+                segment: 1,
+                bus: 9,
+                device: 0,
+                function: 0
+            }),
+            IommuCoverage::Missing,
+            "bus claims never cross segments"
+        );
+    }
+
+    /// Resolution: Bus outranks Wild, loses to Scoped — the same
+    /// precedence the inventory's `resolve_device_iommu` applies, so the
+    /// two coverage models agree on ownership.
+    #[test]
+    fn bus_claim_rank_between_exact_and_wild() {
+        let buses = [9u8];
+        let wild = UnitScope {
+            backend: IommuBackendKind::IntelVtd,
+            segment: 0,
+            include_all: true,
+            devices: &[],
+            buses: &[],
+        };
+        let bus_unit = scoped_unit(&[], &buses);
+        let exact_devs = [bdf(9, 4, 0)];
+        let exact = scoped_unit(&exact_devs, &[]);
+
+        // Bus claim beats the wildcard for bridged devices.
+        let units = [wild, bus_unit];
+        assert_eq!(
+            resolve_covering(&units, bdf(9, 7, 0)),
+            CoveringResolution::Unit(1)
+        );
+        assert_eq!(
+            resolve_covering(&units, bdf(8, 0, 0)),
+            CoveringResolution::Unit(0),
+            "unclaimed buses still fall to INCLUDE_ALL"
+        );
+
+        // An exact entry inside the bus's coverage wins that device.
+        let units = [bus_unit, exact];
+        assert_eq!(
+            resolve_covering(&units, bdf(9, 4, 0)),
+            CoveringResolution::Unit(1)
+        );
+        assert_eq!(
+            resolve_covering(&units, bdf(9, 5, 0)),
+            CoveringResolution::Unit(0)
+        );
+    }
+
+    /// Two units bus-claiming the same bus remain conflicting authority —
+    /// only cross-rank overlap is precedence.
+    #[test]
+    fn same_bus_claims_conflict() {
+        let buses = [9u8];
+        let units = [scoped_unit(&[], &buses), scoped_unit(&[], &buses)];
+        assert_eq!(
+            resolve_covering(&units, bdf(9, 4, 0)),
+            CoveringResolution::Conflicting
+        );
+    }
+
+    /// intel_vtd side — the classification pins: endpoint scopes mint a
+    /// Bdf, bridge scopes a Bus claim, and every other scope kind mints
+    /// NOTHING (a type-3 IOAPIC/HPET scope can never Scoped-claim a real
+    /// PCI device at its bdf).
+    #[test]
+    fn dmar_scope_classification_source_shape() {
+        let vtd = read_anchor("kernel/src/iommu/intel_vtd.rs");
+        for needle in [
+            "enum DmarScopeClaim",
+            "fn dmar_scope_claim(",
+            "DMAR_SCOPE_TYPE_ENDPOINT => DmarScopeClaim::Device",
+            "DMAR_SCOPE_TYPE_BRIDGE => DmarScopeClaim::Bus(scope.bus)",
+            "_ => DmarScopeClaim::None",
+            "unit.add_scope_bus(bus)",
+        ] {
+            assert!(vtd.contains(needle), "intel_vtd.rs missing {needle}");
+        }
+        assert!(
+            !vtd.contains("fn scope_to_bdf"),
+            "the every-scope-is-a-Bdf conversion is gone"
+        );
+        // The inventory side drops the same non-endpoint kinds.
+        let wiring = read_anchor("kernel/src/platform/wiring.rs");
+        assert!(wiring.contains("_ => return None"));
+        let modrs = read_anchor("kernel/src/iommu/mod.rs");
+        assert!(modrs.contains("pub scope_buses: Vec<u8, MAX_IOMMU_UNIT_SCOPES>"));
+        assert!(modrs.contains("fn add_scope_bus("));
     }
 }

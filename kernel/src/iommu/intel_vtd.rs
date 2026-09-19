@@ -3,7 +3,9 @@
 #[cfg(feature = "iommu-program")]
 use core::sync::atomic::{Ordering, fence};
 
-use crate::acpi::dmar::{DeviceScope, DmarTable};
+use crate::acpi::dmar::{
+    DMAR_SCOPE_TYPE_BRIDGE, DMAR_SCOPE_TYPE_ENDPOINT, DeviceScope, DmarTable,
+};
 use crate::mm::address::PAGE_SIZE;
 #[cfg(feature = "iommu-program")]
 use crate::mm::address::{DIRECT_MAP_OFFSET, PhysAddr, VirtAddr};
@@ -63,7 +65,14 @@ pub fn discover_units(dmar: &DmarTable, manager: &mut IommuManager) -> Result<()
         );
 
         for scope in drhd.scopes.iter() {
-            unit.add_scope_device(scope_to_bdf(drhd.segment, *scope));
+            // F-8 (25.13c): only PCI-addressable scope kinds author
+            // manager-side coverage — matching the platform tree's
+            // `dmar_scope_to_firmware`, which drops the same kinds.
+            match dmar_scope_claim(drhd.segment, *scope) {
+                DmarScopeClaim::Device(bdf) => unit.add_scope_device(bdf),
+                DmarScopeClaim::Bus(bus) => unit.add_scope_bus(bus),
+                DmarScopeClaim::None => {}
+            }
         }
 
         // DQ-25-9: decode CAP/ECAP once here and cache the snapshot on the
@@ -235,12 +244,33 @@ pub fn program_blocked_unit(
     Ok(())
 }
 
-fn scope_to_bdf(segment: u16, scope: DeviceScope) -> Bdf {
-    Bdf {
-        segment,
-        bus: scope.bus,
-        device: scope.device,
-        function: scope.function,
+/// The coverage one DMAR device-scope entry contributes to a unit
+/// (R0.7 25.13c / F-8). Mirrors `platform::wiring::dmar_scope_to_firmware`
+/// — the inventory and manager coverage models must agree:
+///   * type 1 (endpoint) → one exact requester `Bdf`;
+///   * type 2 (bridge/sub-hierarchy) → the scope's `bus` field names the
+///     secondary bus; EVERY requester on it is claimed (bus-rank claim,
+///     never a phantom Bdf minted from the bridge's own devfn);
+///   * any other kind (type 3 IOAPIC/HPET, ACPI-namespace, reserved) →
+///     no PCI requester exists to claim — contributes nothing, so a
+///     non-PCI scope can never Scoped-claim a real device at its bdf.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DmarScopeClaim {
+    Device(Bdf),
+    Bus(u8),
+    None,
+}
+
+fn dmar_scope_claim(segment: u16, scope: DeviceScope) -> DmarScopeClaim {
+    match scope.scope_type {
+        DMAR_SCOPE_TYPE_ENDPOINT => DmarScopeClaim::Device(Bdf {
+            segment,
+            bus: scope.bus,
+            device: scope.device,
+            function: scope.function,
+        }),
+        DMAR_SCOPE_TYPE_BRIDGE => DmarScopeClaim::Bus(scope.bus),
+        _ => DmarScopeClaim::None,
     }
 }
 
@@ -336,6 +366,10 @@ fn write_blocked_root_table(
                     .scope_devices
                     .iter()
                     .any(|scope| scope.bus == bus)
+                    || manager.units[unit_index]
+                        .scope_buses
+                        .iter()
+                        .any(|scope_bus| *scope_bus == bus)
                     || pci_topology.devices.iter().any(|device| {
                         device.bdf.segment == segment && device.bdf.bus == bus
                     })
@@ -344,6 +378,10 @@ fn write_blocked_root_table(
                     .scope_devices
                     .iter()
                     .any(|scope| scope.bus == bus)
+                    || manager.units[unit_index]
+                        .scope_buses
+                        .iter()
+                        .any(|scope_bus| *scope_bus == bus)
             };
             if !covered {
                 continue;
@@ -768,6 +806,14 @@ fn enable_unit_ir(
             unit.scope_devices
                 .iter()
                 .map(|b| vtd_source_id(b.bus, b.device, b.function))
+                // A bus claim covers every requester on it — size for the
+                // bus's largest source-id (dev 31, fn 7), not a phantom
+                // bridge BDF (F-8).
+                .chain(
+                    unit.scope_buses
+                        .iter()
+                        .map(|bus| vtd_source_id(*bus, 0x1f, 0x7)),
+                )
                 .max()
                 .unwrap_or(0)
         };

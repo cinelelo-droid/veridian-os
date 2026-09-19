@@ -44,6 +44,7 @@ mod tests {
             segment,
             include_all,
             devices,
+            buses: &[],
         }
     }
 
@@ -53,6 +54,7 @@ mod tests {
             segment,
             include_all,
             devices,
+            buses: &[],
         }
     }
 
