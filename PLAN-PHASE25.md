@@ -43,6 +43,7 @@ implementation steps start.
 | 25.1 | VT-d surface/design-prep audit memo | ✅ done | this commit |
 | 25.6 | DMAR→inventory join: MULTISCOPE-REDUCTION-1 lifted — units express all declared scopes; `join_iommu_inventory` authors `DeviceId::Pci` endpoints with `dma_scope`; claim mints `Authority(DeviceDma)` only on scope-exact `resolve_protection` coverage (PCI). DMAR→install boot feed deferred to the boot lane (install_from_madt input is main.rs-owned). | ✅ done (host) | 1110f02..6111aca |
 | 25.2 | `intel_encoding.rs` pure encoders/decoders + golden-vector host tests | ✅ done | this commit |
+| 25.3 | CAP/ECAP probing: `intel_caps.rs` pure probe-policy module; `IommuUnit.intel_caps: Option<VtdUnitCaps>` cached at discovery (iommu-program-gated probe; DQ-25-9 answered = per-unit cached snapshot on the unit, `IommuUnitTables` untouched). Decision paths read the cache, not MMIO: IOTLB offset from ECAP.IRO, FRCD window FRO-derived (0x40/0x48→FEADDR-collision defect fixed at all read sites). AW = narrowest SAGAW∩MGAW recorded for 25.4/25.5; DID width cached for P25-R4; ECS/SMTS recorded-not-enabled (P25-R2). r01a-host: 1361/0/19. | ✅ done (host) | 61604e1..HEAD |
 
 ## Steps
 

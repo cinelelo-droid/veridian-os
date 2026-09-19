@@ -1,0 +1,147 @@
+# r25-3-capeecap — Phase 25.3 (R0.7 DQ-25-9, P25-R2/R4; GAP-25-11)
+# Base: hoplite/parion-f1e092d0 @ 148e199 (merge p25/a-encoders).
+# Branch: p25/d-capeecap (created off origin/hoplite/parion-f1e092d0).
+# Scope honored: kernel/src/iommu/intel_caps.rs (new), IommuUnit
+#   intel_caps field + intel_fault_snapshot/nonzero_fault_snapshot
+#   callers (mod.rs), intel_vtd.rs discovery/probe/FRCD-read sites,
+#   selftest.rs read_fault_regs call-site, r01a-host src/r25_3.rs +
+#   lib.rs includes, this sidecar, one PLAN-PHASE25.md ledger row.
+#   No intel_encoding.rs / docs/ring0/ / main.rs / wiring.rs / space.rs
+#   edits — intel_encoding consumed, not modified (parallel lane).
+#
+# Normative inputs read first:
+#   PLAN-PHASE25.md (step 25.3 row; P25-R2 scalable deferred, P25-R4
+#     DID-width + PSI invalidation scope, P25-R9 consume encoders)
+#   docs/ring0/R0_7_VTD_SURFACE_AUDIT.md (GAP-25-11 no capability
+#     probing, DQ-25-9 per-unit cached state, d.4/d.5 pure decision
+#     functions, GAP-25-4 scalable design-deferred)
+#   kernel/src/iommu/intel_encoding.rs (CAP/ECAP extractors + VtdCaps —
+#     the consumed surface: decode_caps, cap_sagaw/cap_mgaw/cap_did_*,
+#     cap_psi, cap_nfr, cap_fro/cap_frcd_offset/frcd_reg_offset,
+#     ecap_iro/ecap_iotlb_reg_offset, ecap_ir/ecap_ecs/ecap_smts)
+#   kernel/src/iommu/intel_vtd.rs (the re-read pattern: :258 IOTLB
+#     offset recomputed from ECAP per call, :500/:531 ECAP re-read;
+#     the FRCD defect: VT_D_FRCD_LOW_REG=0x40/HIGH=0x48)
+#
+# DQ-25-9 answer implemented — cached-caps struct on the unit:
+#   kernel/src/iommu/intel_caps.rs::VtdUnitCaps { cap, ecap (raw pair),
+#   caps: VtdCaps (decoded snapshot), ecs (ECAP.ECS recorded-only),
+#   aw (selected context-entry AW) } — Copy, stored as
+#   IommuUnit.intel_caps: Option<VtdUnitCaps>.
+#   IommuUnitTables untouched: the audit's extension point was for
+#   table *ownership*; capability state is not a table page.
+#   intel_caps.rs is pure const-fn/no-unsafe like intel_encoding.rs —
+#   host-mounted in r01a-host for the policy pins.
+#
+# Probe placement (P25 "probe itself gated"):
+#   intel_vtd::probe_unit_caps (iommu-program only) runs inside
+#   discover_units per DRHD — VtdRegs::map + read CAP/ECAP +
+#   intel_caps::probe, caches the snapshot on the unit and logs the
+#   decoded fields. Under iommu/iommu-smoke intel_caps stays None;
+#   program paths treat None as fail-closed (ProgramGuardFailed).
+#   A rejected decode (SAGAW names no AGAW <= MGAW) keeps the unit
+#   record pushed with caps=None — coverage bookkeeping stays honest,
+#   programming refuses.
+#
+# AW selection policy (select_aw): narrowest spec-named AGAW
+#   {30,39,48,57,64} that is SAGAW-advertised AND <= MGAW. QEMU
+#   (SAGAW={39,48}, MGAW=48) -> AW=1/39-bit, recorded on the unit for
+#   25.4/25.5 adoption — context programming is NOT re-pointed here
+#   (the SLPT walker is still 4-level; AW adoption is a later lane).
+#   Note: intel_encoding::agaw_width answers indexable-coverage bits
+#   (30+9*aw = 66 at aw=4); intel_caps::agaw_guest_width carries the
+#   spec-named widths so SAGAW={64}+MGAW=64 stays legal.
+#
+# Decision functions now read the cache, not MMIO:
+#   iotlb_global_invalidate(regs, caps) uses caps.iotlb_offset
+#     (ECAP.IRO*16+8) — the :258 recompute is gone; iva_offset==0 stays
+#     UnsafeToEnable.
+#   program_blocked_unit / program_device_context / flush_domain take
+#     the unit's cached caps (no more ECAP re-reads at :143, :500, :531).
+#   CCMD/IOTLB writes now go through encode_ccmd_global() /
+#     encode_iotlb_global(); VT_D_*_REG / GCMD_* / GSTS_* / CCMD_ICC /
+#     IOTLB_IVT literals replaced by intel_encoding imports (GAP-25-8
+#     call-site adoption for the owned sites).
+#
+# FRCD defect fix (flagged by the 25.2 lane):
+#   VT_D_FRCD_LOW_REG/HIGH_REG constants deleted; every read site now
+#   uses caps.frcd_offset(index) = CAP.FRO*16 + index*16 —
+#   read_fault_regs(base, caps) reads FRCD0 at FRO-derived offset
+#   (QEMU: 0x220, not 0x40/0x48 which are FEADDR/FEUADDR).
+#   Callers updated: program_blocked_unit log read, selftest
+#   run_fault_path, intel_fault_snapshot, nonzero_fault_snapshot
+#   (collects (base, caps) pairs under the lock, unchanged lock
+#   discipline). NFR bounds the index — frcd_offset returns None past
+#   the probed record count.
+#
+# Deferral notes (for the record, not STOPs):
+#   * ECS/SMTS are recorded on the snapshot (ecs field + caps.scalable);
+#     nothing selects RTADDR.SMT — scalable stays deferred per P25-R2.
+#   * Context programming keeps AW=2/4-level SLPT until 25.4/25.5 adopt
+#     the recorded aw; recording-only is per the step's wording.
+#   * DID width is cached (did_width/did_max/did_supported) for P25-R4's
+#     domain-scoped invalidation in 25.5; no call site consumes it yet.
+#   * IR is surfaced on caps.interrupt_remap for 25.8's gate; no IRTE
+#     table is allocated here.
+#
+# r01a-host pins (src/r25_3.rs, 11 tests): QEMU-vector field decode;
+#   narrowest-legal AW selection incl. 30/39/48/57/64 ladder, SAGAW>MGAW
+#   and SAGAW=0 rejections; FRO->FRCD window incl. != FEADDR collision
+#   pin + NFR scaling; ND->DID width/did_supported bound; IR surfaced;
+#   ECS recorded while SMTS separate; probe totality on degenerate
+#   inputs; VtdUnitCaps Copy-ness for cache-by-value.
+
+## Commands + output tails
+
+# 1. cargo check -p veridian-kernel --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.11s
+
+# 2. cargo check -p veridian-kernel --target x86_64-unknown-none \
+#      --features r02b-i1-logical-topology
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2.24s
+
+# 3. cargo check -p veridian-kernel --target x86_64-unknown-none \
+#      --features iommu-program
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 12.61s
+#    (iommu-program-gated probe + adoption paths all compile; warnings
+#     in iommu/ are pre-existing E0133 unsafe-op-in-unsafe-fn lints in
+#     untouched code.)
+
+# 4. cargo check -p veridian-kernel --target x86_64-unknown-none \
+#      --features iommu   (extra rigor: read-only profile, probe gated out)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.09s
+
+# 5. cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke \
+#      --target x86_64-unknown-none
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.38s
+
+# 6. cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+#      --manifest-path $REPO/kernel/tests/r01a-host/Cargo.toml
+#    (in-tree `cargo test` hits the documented E0152 build-std quirk —
+#     driven from a neutral cwd per the harness header.)
+test r25_3::tests::did_width_bounds_domain_invalidation ... ok
+test r25_3::tests::ecs_is_recorded_never_enabled ... ok
+test r25_3::tests::frcd_window_is_capability_derived_not_hardcoded ... ok
+test r25_3::tests::frcd_window_scales_with_nfr ... ok
+test r25_3::tests::probe_caches_raw_and_decoded_state ... ok
+test r25_3::tests::probe_is_total_over_register_pairs ... ok
+test r25_3::tests::qemu_cap_decodes_all_probed_fields ... ok
+test r25_3::tests::qemu_ecap_variants_surface_ir_and_scalable ... ok
+test r25_3::tests::select_aw_is_narrowest_legal_agaw ... ok
+test r25_3::tests::select_aw_rejects_when_no_legal_agaw ... ok
+test r25_3::tests::vtd_unit_caps_is_copy_for_per_unit_caching ... ok
+test result: ok. 1361 passed; 0 failed; 19 ignored; 0 measured; 0 filtered out
+test result: ok. 19 passed; 0 failed; 0 ignored   (doctests)
+# -> baseline 1350 + 11 new r25_3 pins = 1361, 0 regressions, ignore
+#    count unchanged (19).
+
+## Result
+
+kernel/src/iommu/intel_caps.rs — pure probe-policy module (const fns, no
+unsafe, no MMIO): VtdUnitCaps cached snapshot {cap, ecap, caps, ecs, aw},
+select_aw (narrowest SAGAW ∩ MGAW), probe (decode+policy, None = unit
+unprogrammable), frcd_offset (FRO-derived, NFR-bounded), did_supported.
+intel_vtd.rs probes CAP/ECAP once per DRHD at discovery (iommu-program)
+and every decision site reads the cache; the FRCD 0x40/0x48 defect is
+fixed at all four read sites. mod.rs IommuUnit carries intel_caps. Host
+suite: 1361/0/19.
