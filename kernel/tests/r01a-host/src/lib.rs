@@ -6649,6 +6649,12 @@ pub mod r25_8;
 // caching-mode), and descriptor bit patterns through the 25.2 encoders.
 pub mod r25_5;
 
+// ─── Phase 25.10 (R0.7 GAP-25-13, P25-R4/R5): Intel attach/detach —
+// DID materialization onto `DmaDomainObject.iommu_domain`,
+// hardware-before-bookkeeping detach ordering, the domain-scoped
+// invalidate plan, DID-width refusals, and re-attach after detach.
+pub mod r25_10;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

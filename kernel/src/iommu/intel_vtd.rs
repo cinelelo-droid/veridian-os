@@ -837,6 +837,104 @@ pub fn program_device_irte(manager: &mut IommuManager, bdf: Bdf) -> Result<(), I
     Ok(())
 }
 
+/// §5.1/§6.6 inverse of `program_device_irte` for detach: when the
+/// covering unit's IR is enabled and this source-id's slot was programmed,
+/// write the IRTE's present bit off first (a not-present entry can never
+/// deliver a stale remapping), then clear its binding qword. The
+/// published `sids` record is deliberately kept: it is the provision
+/// record the §5.1 attach gate reads — dropping it would make a detached
+/// device permanently unattachable (the gate runs before the slot's
+/// re-programming). A unit without IR, or a sid never programmed, has
+/// nothing to drop.
+#[cfg(feature = "iommu-program")]
+fn unprogram_device_irte(
+    manager: &mut IommuManager,
+    unit_index: usize,
+    bdf: Bdf,
+) -> Result<(), IommuError> {
+    let sid = vtd_source_id(bdf.bus, bdf.device, bdf.function);
+    if !manager.units[unit_index].ir.sid_programmed(sid) {
+        return Ok(());
+    }
+    let table = manager.units[unit_index]
+        .tables
+        .intel_ir
+        .ok_or(IommuError::ProgramGuardFailed)?;
+    let index = intel_ir::irte_index(sid, table.entries())
+        .ok_or(IommuError::ProgramGuardFailed)?;
+    unsafe {
+        let slots = (table.base.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
+        // lo (P) first — not-present immediately; then the binding qword.
+        core::ptr::write_volatile(slots.add(index as usize * 2), 0);
+        core::ptr::write_volatile(slots.add(index as usize * 2 + 1), 0);
+    }
+    fence(Ordering::SeqCst);
+    crate::serial_println!(
+        "[IOMMU][VT-d] IRTE cleared bdf={} sid={:#x} index={}",
+        bdf,
+        sid,
+        index
+    );
+    Ok(())
+}
+
+/// §6.6/§3.2 detach leg on the covering Intel unit (R0.7 25.10):
+///
+/// 1. **Quiesce + context-clear** — `quarantine_device_context` re-points
+///    the device's context entry to the blocked posture (a not-present
+///    CE, the same shape `write_blocked_root_table` installs). *Quiesce
+///    at this layer* (§3.2 step 1): after the re-point the device cannot
+///    install new translations — a further DMA request faults against
+///    the blocked context. A caller that also stops bus-mastering does
+///    so as a cooperating precondition; it is not the gate.
+/// 2. **IRTE drop** — the device's programmed interrupt-remap entry is
+///    cleared (when the unit has IR enabled).
+/// 3. **Domain-scoped invalidate** — the 25.5 `InvalidatePlan` for the
+///    DID the cleared CE carried, falling back to `domain` when the slot
+///    was already not-present (a device quarantined by the fault path
+///    detaches identically). `run_invalidate_plan`'s completion poll is
+///    §3.2 step 3's bounded wait. The flush runs only on this device's
+///    covering unit — the only unit whose caches can hold translations
+///    the detached context installed.
+#[cfg(feature = "iommu-program")]
+pub fn unprogram_device_context(
+    manager: &mut IommuManager,
+    domain: super::DmaDomainId,
+    bdf: Bdf,
+) -> Result<(), IommuError> {
+    let unit_index = manager.covering_unit_index(bdf)?;
+    if manager.units[unit_index].backend != IommuBackendKind::IntelVtd {
+        return Err(IommuError::UnsupportedIommu);
+    }
+    let (root, caps, register_base) = {
+        let unit = &manager.units[unit_index];
+        (
+            unit.tables.intel_root.ok_or(IommuError::ProgramGuardFailed)?,
+            unit.intel_caps.ok_or(IommuError::ProgramGuardFailed)?,
+            unit.register_base,
+        )
+    };
+    let source_id = vtd_source_id(bdf.bus, bdf.device, bdf.function);
+
+    let did = quarantine_device_context(root, source_id);
+    unprogram_device_irte(manager, unit_index, bdf)?;
+
+    let regs = VtdRegs::map(register_base)?;
+    run_invalidate_plan(
+        &regs,
+        &caps,
+        InvalidatePlan::for_domain(Some(did.unwrap_or(domain.0)), &caps),
+    )?;
+    crate::serial_println!(
+        "[IOMMU][VT-d] context cleared bdf={} sid={:#x} did={:?} unit={}",
+        bdf,
+        source_id,
+        did,
+        unit_index
+    );
+    Ok(())
+}
+
 /// Read-only snapshot of the VT-d fault status registers (FSTS + FRCD0)
 /// for the fault-path proof. No MMIO writes. The FRCD window is located
 /// via the cached CAP.FRO-derived offset, never the legacy 0x40/0x48.
