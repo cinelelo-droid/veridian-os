@@ -747,10 +747,11 @@ pub const IOTLB_IIRG_MASK: u64 = 3 << 60;
 pub const IOTLB_GLOBAL: u64 = 1 << 60;
 pub const IOTLB_DOMAIN: u64 = 2 << 60;
 pub const IOTLB_PAGE: u64 = 3 << 60;
-/// DR: drain reads (required when CAP.DRD).
-pub const IOTLB_DR: u64 = 1 << 59;
-/// DW: drain writes (required when CAP.DWD).
-pub const IOTLB_DW: u64 = 1 << 58;
+/// DR: drain reads (required when CAP.DRD) — IOTLB bit 49
+/// (§10.4.8.1 Figure 10-50).
+pub const IOTLB_DR: u64 = 1 << 49;
+/// DW: drain writes (required when CAP.DWD) — IOTLB bit 48.
+pub const IOTLB_DW: u64 = 1 << 48;
 /// IAIG [58:56]: read-only actual granularity applied.
 pub const IOTLB_IAIG_MASK: u64 = 3 << 56;
 pub const IOTLB_DID_SHIFT: u32 = 32;
