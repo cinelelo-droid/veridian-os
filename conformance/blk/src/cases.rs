@@ -7,6 +7,7 @@ pub const CASE_COUNT: usize = 10;
 pub struct Config {
     pub scratch_lba: u64,
     pub backing_sectors: u64,
+    pub fresh_provider: bool,
 }
 
 pub struct Verdict {
@@ -149,22 +150,32 @@ fn store_chunk_message(pattern: &[u8; 512], byte_off: usize) -> [u64; 8] {
 
 pub fn run_all<L: D3Link>(link: &mut L, cfg: &Config) -> [Verdict; CASE_COUNT] {
     let (no_hello, hello) = {
-        let sent = send(link, [d3::D3_OP_LOAD_RANGE, 0, 1, 0, 0, 0, 0, 0]);
+        let sent = if cfg.fresh_provider {
+            send(link, [d3::D3_OP_LOAD_RANGE, 0, 1, 0, 0, 0, 0, 0])
+        } else {
+            Ok(())
+        };
         let hello_result = link.hello();
-        let received = if hello_result.is_ok() {
+        let received = if hello_result.is_ok() && cfg.fresh_provider {
             match link.recv() {
                 Ok(msg) if msg[0] == d3::D3_OP_ERR => Ok(()),
                 Ok(_) => Err("expected ERR after HELLO"),
                 Err(_) => Err("missing pending ERR"),
             }
+        } else if hello_result.is_ok() {
+            Ok(())
         } else {
             Err("HELLO failed")
         };
-        let no_hello = match (sent, &hello_result, received) {
-            (Ok(()), Ok(()), Ok(())) => pass("no-hello"),
-            (Err(reason), _, _) => fail("no-hello", reason),
-            (_, Err(_), _) => fail("no-hello", "HELLO failed"),
-            (_, _, Err(reason)) => fail("no-hello", reason),
+        let no_hello = if !cfg.fresh_provider && hello_result.is_ok() {
+            skip("no-hello", "provider already has a requester")
+        } else {
+            match (sent, &hello_result, received) {
+                (Ok(()), Ok(()), Ok(())) => pass("no-hello"),
+                (Err(reason), _, _) => fail("no-hello", reason),
+                (_, Err(_), _) => fail("no-hello", "HELLO failed"),
+                (_, _, Err(reason)) => fail("no-hello", reason),
+            }
         };
         let hello = if hello_result.is_ok() {
             pass("hello")

@@ -11,6 +11,7 @@ fn run_with_mutation(mutation: Mutation) -> [super::cases::Verdict; super::cases
         &Config {
             scratch_lba: 8,
             backing_sectors: 64,
+            fresh_provider: true,
         },
     )
 }

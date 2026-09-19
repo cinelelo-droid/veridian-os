@@ -18,6 +18,28 @@ Run the host leg with:
 (cd / && cargo run  --manifest-path "$REPO/conformance/blk/Cargo.toml" --bin blk-conf)
 ```
 
+## TCG leg
+
+The TCG leg runs the same cases against the live Ring-3 `blk` provider:
+
+```text
+PATH=/home/ubuntu/qemu-new/bin:$PATH \
+  tools/run-blk-conf-tcg.sh --intremap 0 --repeat 1 \
+  --run-root kernel/logs/r28-2/tcg
+```
+
+The wrapper copies the Phase-27 TCG runner, injects a build of
+`conformance/blk-tcg-client`, and stages that ELF as `vfs_server.elf`.
+The existing init profile then launches it as agent index 4 with the
+registry and self-endpoint slots it needs. The wrapper extracts the
+`[BLK-CONF]` output to `blk-conf-table.txt`.
+
+The live provider has already deposited a requester endpoint during the
+driver's in-process evidence session. Therefore the TCG client sets
+`fresh_provider: false`; the `no-hello` case is reported as
+`SKIP:provider already has a requester` while still HELLOing before the
+remaining cases.
+
 The fixed case order is:
 
 1. `no-hello`

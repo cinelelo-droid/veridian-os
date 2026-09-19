@@ -13,6 +13,7 @@ fn main() -> ExitCode {
         &Config {
             scratch_lba: 8,
             backing_sectors: 64,
+            fresh_provider: true,
         },
     );
     let mut output = String::new();
