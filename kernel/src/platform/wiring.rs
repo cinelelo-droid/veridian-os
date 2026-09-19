@@ -14,6 +14,12 @@
 //! continues with the sealed Phase 1 behavior. No heap, fixed capacities,
 //! `forbid(unsafe_code)` (module root).
 
+use heapless::Vec;
+
+use crate::acpi::dmar::{
+    DmarTable, DMAR_SCOPE_TYPE_BRIDGE, DMAR_SCOPE_TYPE_ENDPOINT, MAX_DEVICE_SCOPES,
+    MAX_DMAR_DRHDS, MAX_DMAR_RMRRS,
+};
 use crate::acpi::madt::{ApicInterface, CpuAvailability, CpuDescriptor, PlatformTopology};
 use crate::platform::PlatformManifest;
 use crate::platform::attributes::{
@@ -26,8 +32,12 @@ use crate::platform::device_tree::{
     AuthorityGrantClass, AuthorityRecord, DECLARED_DEVICE_NAMESPACE, DeviceId, DeviceTree,
     DeviceType, PlatformDevice,
 };
-use crate::platform::error::Result;
+use crate::platform::error::{PlatformError, Result};
 use crate::platform::interrupt::InterruptSource;
+use crate::platform::iommu_wiring::{
+    FirmwareIommuScope, FirmwareIommuUnit, FirmwareRmrr, join_iommu_inventory,
+    register_rmrr_deny_list,
+};
 use crate::platform::node::{CpuNode, InterruptDomainNode, PlatformNode};
 use crate::platform::provenance::{FirmwareSource, Provenance};
 // Phase 5 C1: adapter framework imports (only when pci-program is enabled).
@@ -92,6 +102,11 @@ pub struct BootResourceHints {
     /// Reserved/MMIO page phys — the slot-20 untyped base (first
     /// non-Usable memory-map region, fallback `0xFEC00000`).
     pub reserved_page: u64,
+    /// The parsed DMAR when firmware supplied one and it parsed cleanly
+    /// (R0.7 25.6b): DRHD units join the inventory and RMRR windows
+    /// author the P25-R7 deny list. `None` leaves the join a no-op —
+    /// same `DEVICE_UNKNOWN` polarity as before the join existed.
+    pub dmar: Option<DmarTable>,
 }
 
 /// Author the statically-declared resource-bearing records into the
@@ -458,6 +473,108 @@ pub fn broker_init() -> core::result::Result<usize, &'static str> {
     Ok(count)
 }
 
+// ─── R0.7 / Phase 25.6b: DMAR → inventory join (GAP-25-9 last mile) ──
+
+/// Translate one DMAR device-scope entry into PCI identity terms.
+///
+/// Returns `None` for scope kinds that do not name PCI devices
+/// (IOAPIC/HPET/ACPI-namespace and reserved types): they stay preserved
+/// in the raw parse but cannot author PCI coverage, so skipping them
+/// under-declares and remains fail-closed — devices whose scope is
+/// skipped resolve `DeviceProtection::Blocked`, never `Covered`.
+fn dmar_scope_to_firmware(scope: &crate::acpi::dmar::DeviceScope) -> Option<FirmwareIommuScope> {
+    let bus_scope = match scope.scope_type {
+        DMAR_SCOPE_TYPE_ENDPOINT => false,
+        DMAR_SCOPE_TYPE_BRIDGE => true,
+        _ => return None,
+    };
+    Some(FirmwareIommuScope {
+        bus: scope.bus,
+        device: scope.device,
+        function: scope.function,
+        bus_scope,
+    })
+}
+
+/// Feed a parsed DMAR into the frozen inventory (R0.7 25.6b + 25.7):
+/// DRHD units join via `join_iommu_inventory`, RMRR windows author the
+/// P25-R7 deny list via `register_rmrr_deny_list`.
+///
+/// Two passes per structure kind so translated scope pools live in fixed
+/// buffers while units/RMRRs borrow them — no heap. A DRHD whose scopes
+/// all translate to `None` (e.g. a unit scoping only IOAPICs) registers
+/// no unit and authors nothing. Any `Err` aborts the install — callers
+/// discard the partially-written tree; coverage stays
+/// `DEVICE_UNKNOWN`/`Blocked` downstream.
+///
+/// Returns `(endpoint records authored, deny entries registered)`.
+pub fn apply_dmar_inventory(
+    tree: &mut BrokerManifest,
+    dmar: &DmarTable,
+) -> Result<(usize, usize)> {
+    let mut drhd_scope_pool: Vec<Vec<FirmwareIommuScope, MAX_DEVICE_SCOPES>, MAX_DMAR_DRHDS> =
+        Vec::new();
+    for drhd in dmar.drhds.iter() {
+        let mut scopes = Vec::new();
+        for scope in drhd.scopes.iter() {
+            if let Some(scope) = dmar_scope_to_firmware(scope) {
+                scopes
+                    .push(scope)
+                    .map_err(|_| PlatformError::IommuCapacityExceeded)?;
+            }
+        }
+        drhd_scope_pool
+            .push(scopes)
+            .map_err(|_| PlatformError::IommuCapacityExceeded)?;
+    }
+    let mut units: Vec<FirmwareIommuUnit, MAX_DMAR_DRHDS> = Vec::new();
+    for (drhd, scopes) in dmar.drhds.iter().zip(drhd_scope_pool.iter()) {
+        if scopes.is_empty() {
+            continue;
+        }
+        units
+            .push(FirmwareIommuUnit {
+                segment: drhd.segment,
+                include_all: drhd.include_all,
+                scopes: scopes.as_slice(),
+            })
+            .map_err(|_| PlatformError::IommuCapacityExceeded)?;
+    }
+    let endpoints = join_iommu_inventory(tree, units.as_slice())?;
+
+    let mut rmrr_scope_pool: Vec<Vec<FirmwareIommuScope, MAX_DEVICE_SCOPES>, MAX_DMAR_RMRRS> =
+        Vec::new();
+    for rmrr in dmar.rmrrs.iter() {
+        let mut scopes = Vec::new();
+        for scope in rmrr.scopes.iter() {
+            if let Some(scope) = dmar_scope_to_firmware(scope) {
+                scopes
+                    .push(scope)
+                    .map_err(|_| PlatformError::IommuCapacityExceeded)?;
+            }
+        }
+        rmrr_scope_pool
+            .push(scopes)
+            .map_err(|_| PlatformError::IommuCapacityExceeded)?;
+    }
+    let mut rmrrs: Vec<FirmwareRmrr, MAX_DMAR_RMRRS> = Vec::new();
+    for (rmrr, scopes) in dmar.rmrrs.iter().zip(rmrr_scope_pool.iter()) {
+        if scopes.is_empty() {
+            continue;
+        }
+        rmrrs
+            .push(FirmwareRmrr {
+                segment: rmrr.segment,
+                base: rmrr.base,
+                limit: rmrr.limit,
+                scopes: scopes.as_slice(),
+            })
+            .map_err(|_| PlatformError::IommuCapacityExceeded)?;
+    }
+    let deny_entries = register_rmrr_deny_list(tree, rmrrs.as_slice())?;
+    Ok((endpoints, deny_entries))
+}
+
 /// Freeze from the MADT topology and install in one step (S7a-5: avoids the
 /// extra by-value staging copy that doubled peak boot-stack usage — the
 /// 256 KiB BSP stack overflowed with the naive hook; see S7-BLOCKER.md and
@@ -477,6 +594,14 @@ pub fn install_from_madt(
     // the frozen inventory here — `freeze_from_madt` itself stays pure
     // MADT (golden vectors preserved); invalid records fail the install.
     author_declared_resources(&mut state.device_tree, hints)?;
+    // R0.7 25.6b: when firmware supplied a parseable DMAR, its DRHD
+    // units and RMRR deny entries join the inventory before the state
+    // is published (P25-R6/P25-R7). No DMAR → no-op join → the claim
+    // path keeps its DEVICE_UNKNOWN polarity.
+    if let Some(dmar) = &hints.dmar {
+        // Note: no logging here — platform modules are forbid(unsafe_code).
+        apply_dmar_inventory(&mut state.device_tree, dmar)?;
+    }
     PHASE2_STATE.call_once(|| state);
     Ok(true)
 }

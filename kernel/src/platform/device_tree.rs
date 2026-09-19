@@ -551,6 +551,62 @@ impl IommuUnit {
     }
 }
 
+/// A preserved firmware reserved-memory region (DMAR RMRR) reduced to its
+/// deny-relevant identity: the device `scope` the window is reserved for
+/// and the `[base, limit]` physical address range.
+///
+/// Devices covered by an RMRR scope require identity-mapped DMA through
+/// the reserved window; the backend does not program identity mappings
+/// (R0.7 P25-R7 — deferred per DQ-25-6), so coverage is a deny verdict at
+/// the assignment gate. The entry preserves the window bounds so a later
+/// identity-mapping lane needs no re-parse.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RmrrDenyEntry {
+    scope: DeviceScope,
+    base: u64,
+    limit: u64,
+}
+
+impl RmrrDenyEntry {
+    /// Construct a deny entry; `base > limit` is malformed and rejected.
+    pub fn new(scope: DeviceScope, base: u64, limit: u64) -> Result<Self> {
+        if base > limit {
+            return Err(PlatformError::InvalidProperty);
+        }
+        Ok(Self { scope, base, limit })
+    }
+
+    /// The device scope the reserved window applies to.
+    #[must_use]
+    pub const fn scope(self) -> DeviceScope {
+        self.scope
+    }
+
+    /// Reserved window base (inclusive physical address).
+    #[must_use]
+    pub const fn base(self) -> u64 {
+        self.base
+    }
+
+    /// Reserved window limit (inclusive physical address).
+    #[must_use]
+    pub const fn limit(self) -> u64 {
+        self.limit
+    }
+
+    /// Whether this entry's scope contains `device` (P25-R7 deny
+    /// predicate; `scope` answers coverage like an IOMMU unit scope).
+    #[must_use]
+    pub fn covers(&self, device: &DeviceId) -> bool {
+        self.scope.contains(*device)
+    }
+}
+
+/// Maximum preserved RMRR deny entries in the static inventory (mirrors
+/// the `MAX_DMAR_STRUCTURES` bound: a DMAR cannot carry more remap
+/// structures, so RMRR-scope entries are strictly fewer in practice).
+pub const MAX_RMRR_DENY_ENTRIES: usize = 32;
+
 /// Maximum claimable authority records in the static inventory (R0.8 §1.2).
 pub const MAX_AUTHORITY_RECORDS: usize = 8;
 
@@ -582,9 +638,11 @@ pub struct DeviceTree<const MAX_DEVICES: usize> {
     devices: [Option<PlatformDevice>; MAX_DEVICES],
     iommu_units: [Option<IommuUnit>; MAX_DEVICES],
     authority_records: [Option<AuthorityRecord>; MAX_AUTHORITY_RECORDS],
+    rmrr_deny: [Option<RmrrDenyEntry>; MAX_RMRR_DENY_ENTRIES],
     device_count: usize,
     iommu_count: usize,
     authority_count: usize,
+    rmrr_deny_count: usize,
 }
 
 impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
@@ -595,9 +653,11 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
             devices: [None; MAX_DEVICES],
             iommu_units: [None; MAX_DEVICES],
             authority_records: [None; MAX_AUTHORITY_RECORDS],
+            rmrr_deny: [None; MAX_RMRR_DENY_ENTRIES],
             device_count: 0,
             iommu_count: 0,
             authority_count: 0,
+            rmrr_deny_count: 0,
         }
     }
 
@@ -727,6 +787,43 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
         *slot = Some(unit);
         self.iommu_count += 1;
         Ok(())
+    }
+
+    /// Register a preserved RMRR deny entry (R0.7 P25-R7).
+    ///
+    /// An identical entry is already registered — re-registration is a
+    /// no-op (`Ok(false)`), mirroring the join's per-device idempotency.
+    /// Capacity exhaustion fails closed (`IommuCapacityExceeded`); a
+    /// truncated deny-list would silently under-deny, which is never
+    /// allowed.
+    pub fn register_rmrr_deny(&mut self, entry: RmrrDenyEntry) -> Result<bool> {
+        if self.rmrr_deny.iter().flatten().any(|e| *e == entry) {
+            return Ok(false);
+        }
+        let slot = self
+            .rmrr_deny
+            .iter_mut()
+            .find(|entry| entry.is_none())
+            .ok_or(PlatformError::IommuCapacityExceeded)?;
+        *slot = Some(entry);
+        self.rmrr_deny_count += 1;
+        Ok(true)
+    }
+
+    /// Whether any registered RMRR deny entry's scope contains `device`.
+    /// This is the P25-R7 deny-list predicate the assignment gate gathers
+    /// into `IommuAssignmentInput::rmrr_covered`.
+    #[must_use]
+    pub fn rmrr_covers(&self, id: &DeviceId) -> bool {
+        self.rmrr_deny
+            .iter()
+            .flatten()
+            .any(|entry| entry.covers(id))
+    }
+
+    /// Iterate the preserved RMRR deny entries without allocating.
+    pub fn rmrr_deny_entries(&self) -> impl Iterator<Item = &RmrrDenyEntry> + '_ {
+        self.rmrr_deny.iter().flatten()
     }
 
     /// Return a registered device record, if present.

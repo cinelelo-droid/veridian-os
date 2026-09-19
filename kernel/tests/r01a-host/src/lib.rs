@@ -6582,6 +6582,12 @@ pub mod r25_3;
 /// claim-path `Authority(DeviceDma)` mint gated on coverage.
 pub mod r25_6;
 
+// ─── Phase 25.6b/25.7 (R0.7 VT-d): DMAR→inventory boot wiring
+// (`apply_dmar_inventory` join into `install_from_madt`), the RMRR
+// deny-list on the device tree, its precedence in the assignment policy,
+// and the attach-gate pin (RMRR-covered denied, sibling unaffected).
+pub mod r25_7;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

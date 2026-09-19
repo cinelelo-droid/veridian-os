@@ -3633,13 +3633,17 @@ impl CapabilitySpace {
                 let tree = test_tree
                     .as_deref()
                     .or_else(|| PHASE2_STATE.get().map(|s| &s.device_tree));
-                let (coverage, iommu_unit) = match tree {
+                let (coverage, iommu_unit, rmrr_covered) = match tree {
                     Some(tree) => {
                         let coverage = resolve_protection(tree, &device_id);
                         let iommu_unit = tree.resolve_device_iommu(&device_id);
-                        (coverage, iommu_unit)
+                        // R0.7 25.7 (P25-R7): firmware RMRR deny entries are
+                        // part of the same inventory snapshot the coverage
+                        // verdict reads.
+                        let rmrr_covered = tree.rmrr_covers(&device_id);
+                        (coverage, iommu_unit, rmrr_covered)
                     }
-                    None => (DeviceProtection::Blocked, None),
+                    None => (DeviceProtection::Blocked, None, false),
                 };
                 IommuAssignmentInput {
                     device_id,
@@ -3665,6 +3669,10 @@ impl CapabilitySpace {
                         pri_enabled: Some(false),
                         pasid_enabled: Some(false),
                     },
+                    rmrr_covered,
+                    // DQ-25-6: no backend programs identity mappings in this
+                    // phase, so no caller requests the P25-R7 escape hatch.
+                    identity_map_policy: false,
                 }
             };
 

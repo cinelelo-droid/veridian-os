@@ -18,6 +18,12 @@ const DMAR_STRUCT_RMRR: u16 = 1;
 const DMAR_STRUCT_ATSR: u16 = 2;
 const DMAR_STRUCT_RHSA: u16 = 3;
 
+/// DMAR device-scope `scope_type`: a single PCI endpoint.
+pub const DMAR_SCOPE_TYPE_ENDPOINT: u8 = 1;
+/// DMAR device-scope `scope_type`: a PCI sub-hierarchy rooted at a bridge;
+/// every device on the scope's start bus is covered.
+pub const DMAR_SCOPE_TYPE_BRIDGE: u8 = 2;
+
 #[derive(Debug)]
 pub struct DmarTable {
     pub host_address_width: u8,

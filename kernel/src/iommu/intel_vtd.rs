@@ -71,9 +71,15 @@ pub fn discover_units(dmar: &DmarTable, manager: &mut IommuManager) -> Result<()
         manager.push_unit(unit)?;
     }
 
+    // R0.7 25.7 (P25-R7): RMRRs are consumed by the platform inventory
+    // as assignment deny-list entries (`register_rmrr_deny_list`) —
+    // devices under an RMRR scope need identity-mapped DMA through the
+    // reserved window, which no backend programs in this phase. The VT-d
+    // unit-discovery path preserves the window bounds and denies the
+    // scope at the assignment gate rather than translating it.
     for rmrr in dmar.rmrrs.iter() {
         crate::serial_println!(
-            "[IOMMU][VT-d] RMRR preserved as deny-list candidate segment={} base={:#x} limit={:#x}",
+            "[IOMMU][VT-d] RMRR registered as deny-list scope segment={} base={:#x} limit={:#x}",
             rmrr.segment,
             rmrr.base,
             rmrr.limit

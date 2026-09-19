@@ -462,6 +462,8 @@ fn make_policy_input() -> IommuAssignmentInput {
             pri_enabled: Some(false),
             pasid_enabled: Some(false),
         },
+        rmrr_covered: false,
+        identity_map_policy: false,
     }
 }
 
@@ -722,6 +724,8 @@ fn make_broker_may_be_assigned_input(device_id: DeviceId) -> IommuAssignmentInpu
             pri_enabled: Some(false),
             pasid_enabled: Some(false),
         },
+        rmrr_covered: false,
+        identity_map_policy: false,
     }
 }
 
