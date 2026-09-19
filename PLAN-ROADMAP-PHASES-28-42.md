@@ -591,7 +591,7 @@ K class; both are logistics decisions for the user).
 
 | DQ | Question | Default if unanswered |
 |---|---|---|
-| DQ-RM-1 | Sandbox QEMU 6.2 vs local ≥ 9.x build: which is the reference T environment from Phase 28 on? (affects 27.2 re-run, SVM/NPT-under-TCG, IR posture) | Build ≥ 9.x locally; keep 6.2 results as historical |
+| DQ-RM-1 | Sandbox QEMU 6.2 vs local ≥ 9.x build: which is the reference T environment from Phase 28 on? (affects 27.2 re-run, SVM/NPT-under-TCG, IR posture) | **ANSWERED (28.4 pre-run, `kernel/logs/r28-dq/NOTES.md`):** QEMU 9.2.0 built; it reproduces the 27.1 chains and the same `s5.1-ir` gate — the IOAPIC `bus=0xff` DMAR scope is structural in QEMU (`Q35_PSEUDO_BUS_PLATFORM`), so 27.2 stays (b) on any QEMU. **DQ-29-1:** TCG (6.2 and 9.2) exposes `svm`+`npt` but **not nRIP-save**; `svm.rs` refuses SVM guests without NRIPS (no byte-advance fallback) → Phases 29–33 runtime evidence is **K-only**; TCG keeps the IOMMU/claim/service legs and H keeps the models. |
 | DQ-RM-2 | Single LDD (all devices in one Linux) vs per-device LDDs? | Single LDD until Phase 35 proves teardown; per-class split is a 1.x topic |
 | DQ-RM-3 | vsock (needs guest `vhost_vsock`-free virtio-vsock — upstream, fine) vs virtio-console channels for `vbridge`? | vsock (multiplexed streams for free) |
 | DQ-RM-4 | Does `vfs` gain write-through (D3 VFS ops amendment) in this roadmap? | No — VFS stays RO; the Linux side is where files are written |

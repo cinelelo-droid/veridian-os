@@ -1,0 +1,31 @@
+Usage:
+  tools/run-r26-milestone-tcg.sh [options]
+
+Options:
+  --features FEATURES   Kernel features (default:
+                        r02b-i1-logical-topology,pci-program,iommu-program-confirm
+                        — the P26-R6 milestone triple)
+  --init-features F     init-crate features
+  --virtio-blk 0|1      Attach virtio-blk-pci device (default: 1)
+  --with-registry       Stage registry.elf — runs the Phase-11.4
+                        doomed-client reply test (default: ON — the a1
+                        wedge fix is merged; a wedge here is a finding)
+  --no-registry         Do not stage registry.elf
+  --intremap 0|1        Pass intremap=on to intel-iommu (default: 1).
+                        With IR enabled the kernel arms the QI ring
+                        (M-2); QEMU 6.2 then refuses ALL register-based
+                        CCMD/IOTLB invalidation and every later
+                        run_invalidate_plan call HardwareTimeouts.
+                        0 reproduces the IR-absent posture every prior
+                        TCG lane ran under.
+  --smp N               QEMU -smp N (default: 1 — TCG cannot do SMP>1)
+  --repeat N            Number of boot iterations (default: 1)
+  --timeout SECONDS     External timeout per iteration (default: 240)
+  --memory MiB          QEMU RAM (default: 256)
+  --log PATH            Serial log base path (required unless RUN_ROOT set)
+  --esp DIR             Temporary ESP directory (required unless RUN_ROOT set)
+  --run-root DIR        Artifact root; defaults log/esp/ovmf under it
+  --skip-build          Reuse already-built ESP contents
+  --debug               Debug build for kernel/init (default: release)
+  --show-display        Do not pass -display none
+help_rc=0
