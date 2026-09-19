@@ -136,7 +136,7 @@ listed.
 | 14 | `SYS_TCB_BIND_THREAD` | RDI=tcb_cptr, RSI=target_tid | 0 | Tcb+WRITE; target tid nonzero+live; isolation; rebind needs REVOKE |
 | 15 | `SYS_TCB_SUSPEND` | RDI=tcb_cptr | 0 | Tcb+WRITE, bound, isolation; cancels in-flight blocking IPC first |
 | 16 | `SYS_TCB_RESUME` | RDI=tcb_cptr | 0 | Tcb+WRITE, bound, isolation |
-| 17 | `SYS_TCB_CONFIGURE` | RDI=tcb_cptr, RSI=entry, RDX=stack_top(0=auto), R10=vspace_root_phys(0=keep), R8=cspace_cptr(0=keep) | provisioned stack top (auto) or 0 | Tcb+WRITE, bound, isolation; R8 cap: CNode+READ; entry must be nonzero user-canonical; nonzero stack must be 16-byte aligned |
+| 17 | `SYS_TCB_CONFIGURE` | RDI=tcb_cptr, RSI=entry, RDX=stack_top(0=auto), R10=vspace_root_phys(0=keep), R8=cspace_cptr(0=keep), R9=initial_rdi(0=none) | provisioned stack top (auto) or 0 | Tcb+WRITE, bound, isolation; R8 cap: CNode+READ; entry must be nonzero user-canonical; nonzero stack must be 16-byte aligned. R9 seeds the thread's initial RDI (R0.8 §3 DDENV delivery for loader-spawned driver domains; 0 preserves the legacy rdi=0 entry state) |
 | 18 | `SYS_TCB_START` | RDI=tcb_cptr | 0 | Tcb+WRITE, bound, isolation |
 | 19 | `SYS_TCB_CREATE` | RDI=tcb_cptr (must be **unbound**), RSI=arg0, RDX=0 | new tid | Tcb+WRITE; thread inherits caller's CSpace+VSpace roots and TCB-object priority |
 | 20 | `SYS_TCB_DELETE` | RDI=tcb_cptr | 0 | Tcb+WRITE, bound, isolation; unbinds the TCB object after deleting the thread |
