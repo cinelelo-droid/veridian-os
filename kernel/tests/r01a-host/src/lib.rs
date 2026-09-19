@@ -6351,6 +6351,17 @@ pub mod iommu {
     pub use crate::intel_ir;
 }
 
+// Phase 25.4: pure per-device scope resolution + coverage rules
+// (GAP-25-6/7 — scoped claim outranks INCLUDE_ALL, uncovered/conflicting
+// fail closed).
+#[path = "../../../src/iommu/scope.rs"]
+pub mod iommu_scope;
+
+// Phase 25.4: prepared-table ownership record — IntelContextMap is the
+// per-bus context-table model (GAP-25-2).
+#[path = "../../../src/iommu/tables.rs"]
+pub mod iommu_tables;
+
 // Phase 4 S2: PCI model types by #[path]
 #[path = "../../../src/pci/device.rs"]
 pub mod pci_device;
@@ -6599,6 +6610,15 @@ pub mod r25_3;
 /// `dma_scope`, scope-exact `resolve_protection` coverage, and the
 /// claim-path `Authority(DeviceDma)` mint gated on coverage.
 pub mod r25_6;
+
+/// Phase 25.4 / R0.7 P25-R3 + P25-R10 (GAP-25-2/6/7): the per-bus VT-d
+/// context-table model (IntelContextMap — two buses' same dev:fn can
+/// never collide), scope-exact covering-unit selection (uncovered
+/// refused, scoped outranks INCLUDE_ALL, same-rank conflicts fail
+/// closed), and per-device backend resolution on mixed DMAR+IVRS
+/// fabrics — plus source pins on the kernel gluing (covering_unit_index,
+/// domain_table_backend, ensure_domain_root, cached caps.aw adoption).
+pub mod r25_4;
 
 // ─── Phase 25.6b/25.7 (R0.7 VT-d): DMAR→inventory boot wiring
 // (`apply_dmar_inventory` join into `install_from_madt`), the RMRR

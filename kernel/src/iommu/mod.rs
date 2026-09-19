@@ -11,6 +11,7 @@ pub mod intel_ir;
 pub mod intel_vtd;
 #[cfg(feature = "iommu-program")]
 pub mod selftest;
+pub mod scope;
 pub mod tables;
 
 use heapless::Vec;
@@ -25,6 +26,9 @@ use crate::pci::topology::PciTopology;
 use self::bounds::BoundsError;
 use self::intel_caps::VtdUnitCaps;
 use crate::platform::device_tree::IommuIrState;
+use self::scope::UnitScope;
+#[cfg(feature = "iommu-program")]
+use self::scope::{CoveringResolution, resolve_device_backend};
 pub use self::domain::{
     AuthorityRejection, DmaDomain, DmaDomainId, DmaDomainState, DmaMapping, DmaPerms, Hpa, Iova,
     MAX_AUTHORITY_RANGES,
@@ -52,6 +56,9 @@ pub enum IommuError {
     ProgramGuardFailed,
     HardwareTimeout,
     UnsafeToEnable,
+    /// Two same-rank scope claims, or a domain whose devices resolve to
+    /// different backends — ambiguous authority, fail closed (GAP-25-7).
+    ConflictingIommuCoverage,
 }
 
 impl From<BoundsError> for IommuError {
@@ -63,18 +70,10 @@ impl From<BoundsError> for IommuError {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IommuBackendKind {
-    IntelVtd,
-    AmdVi,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum IommuCoverage {
-    Known,
-    Unknown,
-    Missing,
-}
+// Backend kind + per-device coverage live in `scope` (Phase 25.4):
+// the resolution rules are host-pinned there; these re-exports keep the
+// `iommu::IommuBackendKind` / `iommu::IommuCoverage` paths stable.
+pub use self::scope::{IommuBackendKind, IommuCoverage};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IommuTableKind {
@@ -148,14 +147,19 @@ impl IommuUnit {
         }
     }
 
+    /// The scope snapshot this unit contributes to `scope` resolution
+    /// (GAP-25-6): borrows the scope list, copies the rest.
+    pub(crate) fn as_scope(&self) -> UnitScope<'_> {
+        UnitScope {
+            backend: self.backend,
+            segment: self.segment,
+            include_all: self.include_all,
+            devices: self.scope_devices.as_slice(),
+        }
+    }
+
     pub fn covers(&self, bdf: Bdf) -> IommuCoverage {
-        if bdf.segment != self.segment {
-            return IommuCoverage::Missing;
-        }
-        if self.include_all || self.scope_devices.iter().any(|known| *known == bdf) {
-            return IommuCoverage::Known;
-        }
-        IommuCoverage::Unknown
+        self.as_scope().covers(bdf)
     }
 }
 
@@ -265,16 +269,18 @@ impl IommuManager {
         }
 
         let id = DmaDomainId(self.domains.len() as u16);
-        let root = self.allocate_domain_root(DmaDomainState::Blocked)?;
-        let domain = DmaDomain::new(id, DmaDomainState::Blocked, Some(root));
+        // Blocked domains deny via not-present context entries — no
+        // second-level root is needed, and deferring allocation keeps the
+        // domain vendor-agnostic until a device pins its backend
+        // (GAP-25-7).
+        let domain = DmaDomain::new(id, DmaDomainState::Blocked, None);
         self.domains
             .push(domain)
             .map_err(|_| IommuError::CapacityFull)?;
         self.blocked_domain = Some(id);
         crate::serial_println!(
-            "[IOMMU] domain id={} state=Blocked root={:#x}",
-            id.0,
-            root.as_u64()
+            "[IOMMU] domain id={} state=Blocked root=deferred",
+            id.0
         );
         Ok(id)
     }
@@ -360,26 +366,23 @@ impl IommuManager {
             Err(AuthorityRejection::Rejected(_)) => return Err(IommuError::PermissionDenied),
         }
 
-        // Program the second-level tables (Intel VT-d; AMD-Vi in Step 8).
-        let root = {
-            let domain = self.domain(domain)?;
-            domain.second_level_root.ok_or(IommuError::DomainNotFound)?
-        };
-        let has_intel = self
-            .units
-            .iter()
-            .any(|unit| unit.backend == IommuBackendKind::IntelVtd);
-        let has_amd = self
-            .units
-            .iter()
-            .any(|unit| unit.backend == IommuBackendKind::AmdVi);
-        if has_intel {
-            intel_vtd::map_domain_range(self, root, iova, hpa, len, perms)?;
-            core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
-            intel_vtd::flush_domain(self)?;
-        } else if has_amd {
-            amd_vi::map_domain_range(self, root, iova, hpa, len, perms)?;
-            amd_vi::flush_domain(self)?;
+        // Program the second-level tables on the backend this domain's
+        // devices actually resolve to (GAP-25-7): Intel-scope domains
+        // program VT-d SLPTs, AMD-scope domains program AMD-Vi tables,
+        // and a domain whose devices straddle vendors fails closed.
+        let backend = self.domain_table_backend(self.domain(domain)?)?;
+        let root = self.ensure_domain_root(domain, backend)?;
+        match backend {
+            IommuBackendKind::IntelVtd => {
+                let aw = self.domain_intel_aw(self.domain(domain)?)?;
+                intel_vtd::map_domain_range(self, root, iova, hpa, len, perms, aw)?;
+                core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+                intel_vtd::flush_domain(self)?;
+            }
+            IommuBackendKind::AmdVi => {
+                amd_vi::map_domain_range(self, root, iova, hpa, len, perms)?;
+                amd_vi::flush_domain(self)?;
+            }
         }
 
         // Record the mapping in-memory (bounded).
@@ -414,25 +417,20 @@ impl IommuManager {
         if self.domain(domain)?.authority.is_none() {
             return Err(IommuError::PermissionDenied);
         }
-        // Clear the second-level tables (Intel VT-d; AMD-Vi in Step 8).
-        let root = {
-            let domain = self.domain(domain)?;
-            domain.second_level_root.ok_or(IommuError::DomainNotFound)?
-        };
-        let has_intel = self
-            .units
-            .iter()
-            .any(|unit| unit.backend == IommuBackendKind::IntelVtd);
-        let has_amd = self
-            .units
-            .iter()
-            .any(|unit| unit.backend == IommuBackendKind::AmdVi);
-        if has_intel {
-            intel_vtd::unmap_domain_range(self, root, iova, len)?;
-            intel_vtd::flush_domain(self)?;
-        } else if has_amd {
-            amd_vi::unmap_domain_range(self, root, iova, len)?;
-            amd_vi::flush_domain(self)?;
+        // Clear the second-level tables on the domain's resolved backend
+        // (GAP-25-7).
+        let backend = self.domain_table_backend(self.domain(domain)?)?;
+        let root = self.ensure_domain_root(domain, backend)?;
+        match backend {
+            IommuBackendKind::IntelVtd => {
+                let aw = self.domain_intel_aw(self.domain(domain)?)?;
+                intel_vtd::unmap_domain_range(self, root, iova, len, aw)?;
+                intel_vtd::flush_domain(self)?;
+            }
+            IommuBackendKind::AmdVi => {
+                amd_vi::unmap_domain_range(self, root, iova, len)?;
+                amd_vi::flush_domain(self)?;
+            }
         }
 
         // Remove the in-memory record when present.
@@ -482,16 +480,18 @@ impl IommuManager {
         authority: DmaDomainAuthority<MAX_AUTHORITY_RANGES>,
     ) -> Result<DmaDomainId, IommuError> {
         let id = DmaDomainId(self.domains.len() as u16);
-        let root = self.allocate_domain_root(DmaDomainState::GuestCandidate)?;
-        let mut domain = DmaDomain::new(id, DmaDomainState::GuestCandidate, Some(root));
+        // Root allocation is deferred until the domain's backend is known
+        // — either via an assigned device's covering unit or, for a
+        // deviceless domain, the single-backend-fabric rule in
+        // `domain_table_backend` (GAP-25-7).
+        let mut domain = DmaDomain::new(id, DmaDomainState::GuestCandidate, None);
         domain.bind_authority(authority);
         self.domains
             .push(domain)
             .map_err(|_| IommuError::CapacityFull)?;
         crate::serial_println!(
-            "[IOMMU] authorized guest-candidate domain id={} root={:#x}",
-            id.0,
-            root.as_u64()
+            "[IOMMU] authorized guest-candidate domain id={} root=deferred",
+            id.0
         );
         Ok(id)
     }
@@ -649,22 +649,158 @@ impl IommuManager {
         self.blocked_domain = None;
     }
 
-    fn allocate_domain_root(&mut self, state: DmaDomainState) -> Result<PhysAddr, IommuError> {
-        let has_intel = self
-            .units
-            .iter()
-            .any(|unit| unit.backend == IommuBackendKind::IntelVtd);
-        let has_amd = self
-            .units
-            .iter()
-            .any(|unit| unit.backend == IommuBackendKind::AmdVi);
+    /// Every unit's scope view, in `units` order — the input to
+    /// `scope::resolve_covering`.
+    #[cfg(feature = "iommu-program")]
+    fn unit_scopes(&self) -> Vec<UnitScope<'_>, MAX_IOMMU_UNITS> {
+        let mut views = Vec::new();
+        for unit in self.units.iter() {
+            let _ = views.push(unit.as_scope());
+        }
+        views
+    }
 
-        let kind = match (state, has_intel, has_amd) {
-            (_, true, _) => IommuTableKind::IntelSecondLevelRoot,
-            (_, false, true) => IommuTableKind::AmdPageTableRoot,
-            _ => return Err(IommuError::UnsupportedIommu),
+    /// The single unit that owns `bdf` under scope-exact rules
+    /// (GAP-25-6): uncovered and conflicting claims both fail closed.
+    #[cfg(feature = "iommu-program")]
+    pub(crate) fn covering_unit_index(&self, bdf: Bdf) -> Result<usize, IommuError> {
+        match scope::resolve_covering(self.unit_scopes().as_slice(), bdf) {
+            CoveringResolution::Unit(index) => Ok(index),
+            CoveringResolution::Uncovered => Err(IommuError::UnsupportedIommu),
+            CoveringResolution::Conflicting => Err(IommuError::ConflictingIommuCoverage),
+        }
+    }
+
+    /// GAP-25-7 (P25-R10): the backend of the unit covering `bdf` —
+    /// per-device unit→backend resolution, not "Intel-if-any".
+    #[cfg(feature = "iommu-program")]
+    fn device_backend(&self, bdf: Bdf) -> Result<(usize, IommuBackendKind), IommuError> {
+        match resolve_device_backend(self.unit_scopes().as_slice(), bdf) {
+            Ok(resolved) => Ok(resolved),
+            Err(CoveringResolution::Uncovered) => Err(IommuError::UnsupportedIommu),
+            Err(CoveringResolution::Conflicting) => Err(IommuError::ConflictingIommuCoverage),
+            Err(CoveringResolution::Unit(_)) => Err(IommuError::ProgramGuardFailed),
+        }
+    }
+
+    /// The backend a domain's second-level tables must be in: the
+    /// unanimous backend of its assigned devices' covering units. A
+    /// deviceless domain uses the fabric's only backend when all units
+    /// agree; on a mixed DMAR+IVRS posture it fails closed — the
+    /// `ConflictingAcpiIommuAuthorities` rule (DQ-25-4).
+    #[cfg(feature = "iommu-program")]
+    fn domain_table_backend(&self, domain: &DmaDomain) -> Result<IommuBackendKind, IommuError> {
+        let mut resolved: Option<IommuBackendKind> = None;
+        for assignment in self
+            .assignments
+            .iter()
+            .filter(|entry| entry.domain == domain.id)
+        {
+            let (_, backend) = self.device_backend(assignment.bdf)?;
+            match resolved {
+                None => resolved = Some(backend),
+                Some(existing) if existing == backend => {}
+                Some(_) => return Err(IommuError::ConflictingIommuCoverage),
+            }
+        }
+        match resolved {
+            Some(backend) => Ok(backend),
+            None => {
+                // Deviceless domain: single-backend fabric → that backend;
+                // zero units or a mixed posture → fail closed.
+                let mut kinds = self.units.iter().map(|unit| unit.backend);
+                match kinds.next() {
+                    Some(first) if kinds.all(|kind| kind == first) => Ok(first),
+                    Some(_) => Err(IommuError::ConflictingIommuCoverage),
+                    None => Err(IommuError::UnsupportedIommu),
+                }
+            }
+        }
+    }
+
+    /// The SLPT depth contract for `domain` (Phase 25.4, adopting the
+    /// 25.3-cached `intel_caps.aw`): the unanimous AW across the Intel
+    /// units covering the domain's devices; a deviceless domain falls
+    /// back to the Intel fabric's unanimous AW. Two covering units with
+    /// different AWs would program one SLPT root at two depths →
+    /// ConflictingIommuCoverage. No Intel units → UnsupportedIommu.
+    #[cfg(feature = "iommu-program")]
+    fn domain_intel_aw(&self, domain: &DmaDomain) -> Result<u8, IommuError> {
+        let mut aw: Option<u8> = None;
+        for assignment in self
+            .assignments
+            .iter()
+            .filter(|entry| entry.domain == domain.id)
+        {
+            let index = self.covering_unit_index(assignment.bdf)?;
+            let unit = &self.units[index];
+            if unit.backend == IommuBackendKind::IntelVtd {
+                let unit_aw = unit
+                    .intel_caps
+                    .ok_or(IommuError::ProgramGuardFailed)?
+                    .aw;
+                match aw {
+                    None => aw = Some(unit_aw),
+                    Some(existing) if existing == unit_aw => {}
+                    Some(_) => return Err(IommuError::ConflictingIommuCoverage),
+                }
+            }
+        }
+        if aw.is_none() {
+            for unit in self
+                .units
+                .iter()
+                .filter(|unit| unit.backend == IommuBackendKind::IntelVtd)
+            {
+                let unit_aw = unit
+                    .intel_caps
+                    .ok_or(IommuError::ProgramGuardFailed)?
+                    .aw;
+                match aw {
+                    None => aw = Some(unit_aw),
+                    Some(existing) if existing == unit_aw => {}
+                    Some(_) => return Err(IommuError::ConflictingIommuCoverage),
+                }
+            }
+        }
+        aw.ok_or(IommuError::UnsupportedIommu)
+    }
+
+    /// The domain's second-level root, allocating it on first use under
+    /// `backend` (GAP-25-7): roots are backend-format objects, so the
+    /// recorded table kind must match — a mismatch means the domain is
+    /// straddling vendors and fails closed.
+    #[cfg(feature = "iommu-program")]
+    fn ensure_domain_root(
+        &mut self,
+        domain: DmaDomainId,
+        backend: IommuBackendKind,
+    ) -> Result<PhysAddr, IommuError> {
+        let kind = match backend {
+            IommuBackendKind::IntelVtd => IommuTableKind::IntelSecondLevelRoot,
+            IommuBackendKind::AmdVi => IommuTableKind::AmdPageTableRoot,
         };
-        self.allocate_table_page(kind)
+        if let Some(root) = self.domain(domain)?.second_level_root {
+            return match self
+                .table_pages
+                .iter()
+                .find(|page| page.phys == root)
+                .map(|page| page.kind)
+            {
+                Some(recorded) if recorded == kind => Ok(root),
+                Some(_) => Err(IommuError::ConflictingIommuCoverage),
+                None => Err(IommuError::ProgramGuardFailed),
+            };
+        }
+        let root = self.allocate_table_page(kind)?;
+        self.domain_mut(domain)?.second_level_root = Some(root);
+        crate::serial_println!(
+            "[IOMMU] domain id={} root={:#x} backend={:?}",
+            domain.0,
+            root.as_u64(),
+            backend
+        );
+        Ok(root)
     }
 
     fn assign_device(
@@ -886,35 +1022,28 @@ pub fn attach_and_program_device(
     bdf: crate::pci::device::Bdf,
 ) -> Result<(), IommuError> {
     let mut manager = SMOKE_MANAGER.lock();
-    let second_level_root = {
-        let d = manager.domain(domain)?;
-        d.second_level_root.ok_or(IommuError::DomainNotFound)?
-    };
+    // Resolve BEFORE recording the assignment (GAP-25-6/7): a device no
+    // unit covers, or one claimed by conflicting scopes, is refused
+    // outright — it is never attached and never programmed.
+    let (unit_index, backend) = manager.device_backend(bdf)?;
     // §5.4 step 5 (R0.7 25.8, P25-R5): when the covering Intel unit has IR
     // enabled, the device's source-id IRTE must be programmed *before* the
-    // attach returns — a failed entry refuses the attach (fail closed).
+    // attach completes — a failed entry refuses the attach (fail closed).
     // IR-absent units keep the §5.2 documented exception: the G3 fixed
     // window runs DMA-translation-only (the §5.1 syscall gate already
     // refuses passthrough claims on such units).
-    let covering_ir = manager
-        .units
-        .iter()
-        .find(|u| u.backend == IommuBackendKind::IntelVtd && u.covers(bdf) == IommuCoverage::Known)
-        .map(|u| u.ir.is_enabled());
-    if covering_ir == Some(true) {
+    if backend == IommuBackendKind::IntelVtd && manager.units[unit_index].ir.is_enabled() {
         intel_vtd::program_device_irte(&mut manager, bdf)?;
     }
     manager.attach_device(domain, bdf)?;
-    // Prefer the Intel backend when present (q35 + intel-iommu); AMD-Vi falls
-    // back to the same call once its per-device context writer lands.
-    if manager
-        .units
-        .iter()
-        .any(|u| u.backend == IommuBackendKind::IntelVtd)
-    {
-        intel_vtd::program_device_context(&mut manager, domain, bdf, second_level_root)
-    } else {
-        Ok(())
+    let second_level_root = manager.ensure_domain_root(domain, backend)?;
+    match backend {
+        IommuBackendKind::IntelVtd => {
+            intel_vtd::program_device_context(&mut manager, domain, bdf, second_level_root)
+        }
+        // AMD-Vi has no per-device context writer yet (F-15-2): the
+        // device stays under the blocked DTE table — fail closed.
+        IommuBackendKind::AmdVi => Ok(()),
     }
 }
 
@@ -923,19 +1052,20 @@ pub fn attach_and_program_device(
 /// (IOVA != HPA is itself an enforced property of this contract).
 #[cfg(feature = "iommu-program")]
 pub fn verify_domain_translation(domain: DmaDomainId) -> Result<(), IommuError> {
-    let has_intel = SMOKE_MANAGER
-        .lock()
-        .units
-        .iter()
-        .any(|u| u.backend == IommuBackendKind::IntelVtd);
+    let manager = SMOKE_MANAGER.lock();
+    // Walk the domain's tables in the format of the backend its devices
+    // resolve to (GAP-25-7), never "Intel-if-any".
+    let backend = manager.domain_table_backend(manager.domain(domain)?)?;
+    let aw = match backend {
+        IommuBackendKind::IntelVtd => manager.domain_intel_aw(manager.domain(domain)?)?,
+        IommuBackendKind::AmdVi => 0,
+    };
     let walk = |root: PhysAddr, iova: u64| -> Result<u64, IommuError> {
-        if has_intel {
-            intel_vtd::read_leaf_pte(root, iova)
-        } else {
-            amd_vi::read_leaf_pte(root, iova)
+        match backend {
+            IommuBackendKind::IntelVtd => intel_vtd::read_leaf_pte(root, iova, aw),
+            IommuBackendKind::AmdVi => amd_vi::read_leaf_pte(root, iova),
         }
     };
-    let mut manager = SMOKE_MANAGER.lock();
     let root = manager
         .domain(domain)?
         .second_level_root
@@ -979,16 +1109,23 @@ pub fn verify_domain_translation(domain: DmaDomainId) -> Result<(), IommuError> 
 /// mark anything revoked before this returns Ok.
 #[cfg(feature = "iommu-program")]
 pub fn revoke_domain_mappings(domain: DmaDomainId) -> Result<usize, IommuError> {
-    let has_intel = SMOKE_MANAGER
-        .lock()
-        .units
-        .iter()
-        .any(|u| u.backend == IommuBackendKind::IntelVtd);
+    // Backend of the domain's own devices (GAP-25-7): the post-revoke
+    // walk must read that backend's PTE format.
+    let (backend, aw) = {
+        let manager = SMOKE_MANAGER.lock();
+        let backend = manager.domain_table_backend(manager.domain(domain)?)?;
+        let aw = match backend {
+            IommuBackendKind::IntelVtd => {
+                manager.domain_intel_aw(manager.domain(domain)?)?
+            }
+            IommuBackendKind::AmdVi => 0,
+        };
+        (backend, aw)
+    };
     let walk = |root: PhysAddr, iova: u64| -> Result<u64, IommuError> {
-        if has_intel {
-            intel_vtd::read_leaf_pte(root, iova)
-        } else {
-            amd_vi::read_leaf_pte(root, iova)
+        match backend {
+            IommuBackendKind::IntelVtd => intel_vtd::read_leaf_pte(root, iova, aw),
+            IommuBackendKind::AmdVi => amd_vi::read_leaf_pte(root, iova),
         }
     };
 

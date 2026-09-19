@@ -104,7 +104,7 @@ fn run_roundtrip(manager: &mut IommuManager) -> Result<(), IommuError> {
         .ok_or(IommuError::DomainNotFound)?;
     for page in 0..SELFTEST_IOVA_PAGES {
         let iova = SELFTEST_IOVA_BASE + page * PAGE_SIZE;
-        let leaf = read_leaf_pte(manager, root, iova)?;
+        let leaf = read_leaf_pte(manager, domain, root, iova)?;
         if leaf & 1 == 0 {
             return Err(IommuError::ProgramGuardFailed);
         }
@@ -124,7 +124,7 @@ fn run_roundtrip(manager: &mut IommuManager) -> Result<(), IommuError> {
     // Post-unmap: leaf PTE must be not-present (translation fails).
     for page in 0..SELFTEST_IOVA_PAGES {
         let iova = SELFTEST_IOVA_BASE + page * PAGE_SIZE;
-        let leaf = read_leaf_pte(manager, root, iova)?;
+        let leaf = read_leaf_pte(manager, domain, root, iova)?;
         if leaf & 1 != 0 {
             return Err(IommuError::ProgramGuardFailed);
         }
@@ -203,15 +203,26 @@ fn build_test_authority() -> Result<DmaDomainAuthority<MAX_AUTHORITY_RANGES>, Io
     Ok(authority)
 }
 
-/// Dispatch the read-only leaf walk to the active backend.
-fn read_leaf_pte(manager: &IommuManager, root: PhysAddr, iova: u64) -> Result<u64, IommuError> {
-    let has_intel = manager
-        .units
+/// Dispatch the read-only leaf walk to the backend the root was allocated
+/// for (GAP-25-7): the recorded table-page kind decides, not "Intel-if-any".
+/// Intel walks run at the domain's resolved SLPT depth (`intel_caps.aw`).
+fn read_leaf_pte(
+    manager: &IommuManager,
+    domain: super::DmaDomainId,
+    root: PhysAddr,
+    iova: u64,
+) -> Result<u64, IommuError> {
+    match manager
+        .table_pages
         .iter()
-        .any(|unit| unit.backend == IommuBackendKind::IntelVtd);
-    if has_intel {
-        super::intel_vtd::read_leaf_pte(root, iova)
-    } else {
-        super::amd_vi::read_leaf_pte(root, iova)
+        .find(|page| page.phys == root)
+        .map(|page| page.kind)
+    {
+        Some(super::IommuTableKind::IntelSecondLevelRoot) => {
+            let aw = manager.domain_intel_aw(manager.domain(domain)?)?;
+            super::intel_vtd::read_leaf_pte(root, iova, aw)
+        }
+        Some(super::IommuTableKind::AmdPageTableRoot) => super::amd_vi::read_leaf_pte(root, iova),
+        _ => Err(IommuError::ProgramGuardFailed),
     }
 }
