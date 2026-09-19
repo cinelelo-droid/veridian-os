@@ -2647,18 +2647,20 @@ impl CapabilitySpace {
         if let Some(resources) = resources {
             for window in resources.mmio_windows() {
                 let len = window.len();
-                // F-24.8a-4: belt under the declare-time shape check —
-                // every claimed window must decompose into 4 KiB-mappable
-                // slices (aligned base, page-multiple length). `MmioWindow`
-                // construction already enforces this; the re-check makes
-                // the claim's mappability requirement local and explicit.
-                if window.phys() % 4096 != 0 || len % 4096 != 0 {
-                    return Err(ClaimError::Failed);
-                }
-                if !len.is_power_of_two() {
-                    // The Frame/IoMem object model encodes extent as a
-                    // power-of-two exponent — a record whose declared
-                    // length is inexpressible can never be claimed.
+                // F-24.8a-4 / 26.5 (ratified restrict): the claim mints
+                // one IoMem cap per declared window, and
+                // `SYS_VSPACE_MAP_FRAME` serves `size_bits == 12` frames
+                // only — so the sole claimable shape is a 4 KiB-aligned
+                // window of exactly one page. `MmioWindow` construction
+                // already enforces the aligned base and page-multiple
+                // length; the re-check makes the claim's mappability
+                // requirement local and explicit, and closes the F-3
+                // residual — a pow2 multi-page window (or any other
+                // shape the one-frame map model cannot serve, pow2 or
+                // not) is refused at plan time rather than minting an
+                // unmappable `size_bits > 12` cap. Map-slice
+                // decomposition stays deferred (P26 sign-off).
+                if window.phys() % 4096 != 0 || len != 4096 {
                     // The defect is permanent for this record, so the
                     // claim is terminally unsatisfiable: DEVICE_FAILED,
                     // recorded nowhere (it is a declare-time defect,
