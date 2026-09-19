@@ -26,10 +26,13 @@ use super::intel_caps::VtdUnitCaps;
 #[cfg(feature = "iommu-program")]
 use super::intel_encoding::{
     CCMD_ICC, FRCD_F, FSTS_PFO, FSTS_PPF, GCMD_SRTP, GCMD_TE, GSTS_RTPS, GSTS_TES,
-    IOTLB_IVT, VT_D_CAP_REG, VT_D_CCMD_REG, VT_D_ECAP_REG, VT_D_FSTS_REG, VT_D_GCMD_REG,
-    VT_D_GSTS_REG, VT_D_IRTA_REG, VT_D_RTADDR_REG, decode_frcd, encode_ccmd_domain,
-    encode_ccmd_global, encode_frcd_release, encode_iotlb_domain, encode_iotlb_global,
-    encode_irta, encode_irte_fixed, encode_root_entry, fsts_fri, vtd_source_id,
+    IOTLB_IVT, SLPT_ADDR_MASK, SLPT_PRESENT, VT_D_CAP_REG, VT_D_CCMD_REG, VT_D_ECAP_REG,
+    VT_D_FSTS_REG, VT_D_GCMD_REG, VT_D_GSTS_REG, VT_D_IRTA_REG, VT_D_RTADDR_REG,
+    agaw_width, aw_to_level, context_entry_offset, decode_frcd, encode_ccmd_domain,
+    encode_ccmd_global, encode_context_entry, encode_frcd_release, encode_iotlb_domain,
+    encode_iotlb_global, encode_irta, encode_irte_fixed, encode_root_entry,
+    encode_slpt_dir_entry, encode_slpt_leaf_entry, fsts_fri, slpt_addr, slpt_index,
+    vtd_source_id,
 };
 #[cfg(feature = "iommu-program")]
 use super::intel_ir::{
@@ -413,45 +416,51 @@ fn clear_faults(regs: &VtdRegs) {
 }
 
 // --- Second-level page table (SLPT) programming (Objective 1) ----------------
-// 4-level IA-32e-style walk (PML4 -> PDPT -> PD -> PT), 4 KiB leaf pages.
+// N-level IA-32e-style walk, 4 KiB leaf pages. The depth is the covering
+// unit's cached `intel_caps.aw` (Phase 25.3/25.4): QEMU `intel-iommu`
+// resolves aw=1 (39-bit guest width, 3 levels), not the previously
+// hardcoded aw=2/4-level.
 
+/// IOVA ceiling for an SLPT of `aw` context depth: `agaw_width` bits of
+/// guest address; saturates at u64::MAX for aw=4 (66-bit width).
 #[cfg(feature = "iommu-program")]
-const SLPT_PRESENT: u64 = 1 << 0;
-#[cfg(feature = "iommu-program")]
-const SLPT_RW: u64 = 1 << 1;
-#[cfg(feature = "iommu-program")]
-const SLPT_48BIT_MASK: u64 = 0x0000_FFFF_FFFF_FFFF;
-#[cfg(feature = "iommu-program")]
-const SLPT_ADDR_MASK: u64 = 0x000F_FFFF_FFFF_F000;
+fn slpt_iova_limit(aw: u8) -> u64 {
+    let width = agaw_width(aw);
+    if width >= 64 {
+        u64::MAX
+    } else {
+        (1u64 << width) - 1
+    }
+}
 
 /// Walk (and allocate) the second-level table rooted at `root` down to the
-/// leaf PTE for `iova`. Fail-closed on address overflow or allocation failure.
+/// leaf PTE for `iova` at `aw_to_level(aw)` depth. Fail-closed on address
+/// overflow or allocation failure.
 /// (Inside the sealed `iommu-program` exception surface.)
 #[cfg(feature = "iommu-program")]
 unsafe fn slpt_leaf(
     manager: &mut IommuManager,
     root: PhysAddr,
     iova: u64,
+    aw: u8,
 ) -> Result<*mut u64, IommuError> {
-    if iova > SLPT_48BIT_MASK {
+    if iova > slpt_iova_limit(aw) {
         return Err(IommuError::AddressOverflow);
     }
     let mut table = root.as_u64() + DIRECT_MAP_OFFSET;
-    for level in (1..=3usize).rev() {
-        let shift = 12 + 9 * level;
-        let index = ((iova >> shift) & 0x1FF) as usize;
+    for level in (1..aw_to_level(aw)).rev() {
+        let index = slpt_index(iova, level);
         let entry_ptr = (table as *mut u64).add(index);
         let entry = core::ptr::read_volatile(entry_ptr);
         if entry & SLPT_PRESENT == 0 {
             let next = manager.allocate_table_page(IommuTableKind::IntelSecondLevelRoot)?;
-            core::ptr::write_volatile(entry_ptr, next.as_u64() | SLPT_PRESENT | SLPT_RW);
+            core::ptr::write_volatile(entry_ptr, encode_slpt_dir_entry(next.as_u64()));
             table = next.as_u64() + DIRECT_MAP_OFFSET;
         } else {
-            table = (entry & SLPT_ADDR_MASK) + DIRECT_MAP_OFFSET;
+            table = slpt_addr(entry) + DIRECT_MAP_OFFSET;
         }
     }
-    let index = ((iova >> 12) & 0x1FF) as usize;
-    Ok((table as *mut u64).add(index))
+    Ok((table as *mut u64).add(slpt_index(iova, 0)))
 }
 
 /// Program one 4 KiB second-level mapping (leaf PTE).
@@ -462,26 +471,25 @@ fn map_domain_page(
     iova: Iova,
     hpa: Hpa,
     perms: DmaPerms,
+    aw: u8,
 ) -> Result<(), IommuError> {
-    let leaf = unsafe { slpt_leaf(manager, root, iova.0)? };
-    let mut flags = SLPT_PRESENT;
-    if perms.write {
-        flags |= SLPT_RW;
-    }
-    unsafe { core::ptr::write_volatile(leaf, hpa.0 | flags) };
+    let leaf = unsafe { slpt_leaf(manager, root, iova.0, aw)? };
+    let entry = encode_slpt_leaf_entry(hpa.0, true, perms.write);
+    unsafe { core::ptr::write_volatile(leaf, entry) };
     #[cfg(feature = "storage-d1")]
     crate::serial_println!(
         "[D1] VT-d leaf iova={:#x} hpa={:#x} pte={:#x}",
         iova.0,
         hpa.0,
-        hpa.0 | flags
+        entry
     );
     Ok(())
 }
 
 /// Map a page-aligned IOVA range into the domain's second-level tables.
 /// The caller (IommuManager::map_iova) has already validated alignment +
-/// overflow; `len` is a non-zero multiple of the page size.
+/// overflow; `len` is a non-zero multiple of the page size. `aw` is the
+/// domain's resolved SLPT depth (the covering units' `intel_caps.aw`).
 #[cfg(feature = "iommu-program")]
 pub fn map_domain_range(
     manager: &mut IommuManager,
@@ -490,6 +498,7 @@ pub fn map_domain_range(
     hpa: Hpa,
     len: u64,
     perms: DmaPerms,
+    aw: u8,
 ) -> Result<(), IommuError> {
     let pages = len / PAGE_SIZE;
     for page in 0..pages {
@@ -499,47 +508,50 @@ pub fn map_domain_range(
             Iova(iova.0 + page * PAGE_SIZE),
             Hpa(hpa.0 + page * PAGE_SIZE),
             perms,
+            aw,
         )?;
     }
     Ok(())
 }
 
-/// Unmap a page-aligned IOVA range (clear leaf PTEs).
+/// Unmap a page-aligned IOVA range (clear leaf PTEs) at `aw` depth.
 #[cfg(feature = "iommu-program")]
 pub fn unmap_domain_range(
     manager: &mut IommuManager,
     root: PhysAddr,
     iova: Iova,
     len: u64,
+    aw: u8,
 ) -> Result<(), IommuError> {
     let pages = len / PAGE_SIZE;
     for page in 0..pages {
-        let leaf = unsafe { slpt_leaf(manager, root, iova.0 + page * PAGE_SIZE)? };
+        let leaf = unsafe { slpt_leaf(manager, root, iova.0 + page * PAGE_SIZE, aw)? };
         unsafe { core::ptr::write_volatile(leaf, 0) };
     }
     Ok(())
 }
 
-/// Read-only walk of the second-level table: return the leaf PTE value for
-/// `iova`, or 0 when any level is not present. No allocation, no MMIO writes.
+/// Read-only walk of the second-level table at `aw_to_level(aw)` depth:
+/// return the leaf PTE value for `iova`, or 0 when any level is not
+/// present. No allocation, no MMIO writes.
 /// Used by the boot-time self-test to verify map/unmap read-back.
 #[cfg(feature = "iommu-program")]
-pub fn read_leaf_pte(root: PhysAddr, iova: u64) -> Result<u64, IommuError> {
-    if iova > SLPT_48BIT_MASK {
+pub fn read_leaf_pte(root: PhysAddr, iova: u64, aw: u8) -> Result<u64, IommuError> {
+    if iova > slpt_iova_limit(aw) {
         return Err(IommuError::AddressOverflow);
     }
     let mut table = root.as_u64() + DIRECT_MAP_OFFSET;
-    for level in (1..=3usize).rev() {
-        let shift = 12 + 9 * level;
-        let index = ((iova >> shift) & 0x1FF) as usize;
+    for level in (1..aw_to_level(aw)).rev() {
+        let index = slpt_index(iova, level);
         let entry = unsafe { core::ptr::read_volatile((table as *const u64).add(index)) };
         if entry & SLPT_PRESENT == 0 {
             return Ok(0);
         }
-        table = (entry & SLPT_ADDR_MASK) + DIRECT_MAP_OFFSET;
+        table = slpt_addr(entry) + DIRECT_MAP_OFFSET;
     }
-    let index = ((iova >> 12) & 0x1FF) as usize;
-    Ok(unsafe { core::ptr::read_volatile((table as *const u64).add(index)) })
+    Ok(unsafe {
+        core::ptr::read_volatile((table as *const u64).add(slpt_index(iova, 0)))
+    })
 }
 
 /// Program a Root Entry (bus) -> Context Entry (device/function) pair routing
@@ -575,6 +587,12 @@ pub fn program_device_context(
         return Err(IommuError::ProgramGuardFailed);
     }
 
+    // Depth contract: the unit's cached AW must match the domain's
+    // resolved SLPT depth — otherwise context and tables would disagree.
+    if manager.domain_intel_aw(manager.domain(domain_id)?)? != caps.aw {
+        return Err(IommuError::ConflictingIommuCoverage);
+    }
+
     // GAP-25-2: this bus's own context table — a dev:fn slot can no
     // longer alias a device on another bus.
     let context = ensure_context_table(manager, unit_index, bdf.bus)?;
@@ -594,19 +612,23 @@ pub fn program_device_context(
         // SLPTPTR + P; qword 1 contains DID[23:8] and AW[2:0].  The prior
         // implementation reversed these qwords, which QEMU correctly treated
         // as an invalid/unmapped context and prevented device DMA completion.
+        //
+        // The AW is the covering unit's cached capability choice
+        // (intel_caps.aw, DQ-25-9) — it must equal the domain's SLPT
+        // depth contract or the tables would mix depths; the DID must fit
+        // the unit's ND-derived DID width (P25-R4).
         let ce_base = (context.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
-        let ce_offset = ((bdf.device as usize) << 3 | bdf.function as usize) * 2;
-        let did = domain_id.0 as u64;
-        let ce_low: u64 = second_level_root.as_u64() | 1;
-        // Legacy context AW encoding is level-minus-2: AW=2 selects the
-        // four-level/48-bit SLPT (the QEMU VT-d model decodes level as
-        // 2 + AW). AW=4 is invalid context programming, despite the
-        // capability's SAGAW bit numbering also containing a value 4.
-        let ce_high: u64 = (did << 8) | 2;
+        let ce_offset = context_entry_offset(bdf.device, bdf.function) / 8;
+        let did = domain_id.0;
+        if !caps.did_supported(did) {
+            return Err(IommuError::ProgramGuardFailed);
+        }
+        let [ce_low, ce_high] = encode_context_entry(second_level_root.as_u64(), did, caps.aw);
         crate::serial_println!(
-            "[IOMMU][VT-d] context programmed bdf={} did={} slpt={:#x} ce@{:#x}",
+            "[IOMMU][VT-d] context programmed bdf={} did={} aw={} slpt={:#x} ce@{:#x}",
             bdf,
             did,
+            caps.aw,
             second_level_root.as_u64(),
             context.as_u64() + ((ce_offset * 8) as u64)
         );

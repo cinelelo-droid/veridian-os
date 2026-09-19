@@ -374,7 +374,8 @@ impl IommuManager {
         let root = self.ensure_domain_root(domain, backend)?;
         match backend {
             IommuBackendKind::IntelVtd => {
-                intel_vtd::map_domain_range(self, root, iova, hpa, len, perms)?;
+                let aw = self.domain_intel_aw(self.domain(domain)?)?;
+                intel_vtd::map_domain_range(self, root, iova, hpa, len, perms, aw)?;
                 core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
                 intel_vtd::flush_domain(self)?;
             }
@@ -422,7 +423,8 @@ impl IommuManager {
         let root = self.ensure_domain_root(domain, backend)?;
         match backend {
             IommuBackendKind::IntelVtd => {
-                intel_vtd::unmap_domain_range(self, root, iova, len)?;
+                let aw = self.domain_intel_aw(self.domain(domain)?)?;
+                intel_vtd::unmap_domain_range(self, root, iova, len, aw)?;
                 intel_vtd::flush_domain(self)?;
             }
             IommuBackendKind::AmdVi => {
@@ -716,6 +718,54 @@ impl IommuManager {
         }
     }
 
+    /// The SLPT depth contract for `domain` (Phase 25.4, adopting the
+    /// 25.3-cached `intel_caps.aw`): the unanimous AW across the Intel
+    /// units covering the domain's devices; a deviceless domain falls
+    /// back to the Intel fabric's unanimous AW. Two covering units with
+    /// different AWs would program one SLPT root at two depths →
+    /// ConflictingIommuCoverage. No Intel units → UnsupportedIommu.
+    #[cfg(feature = "iommu-program")]
+    fn domain_intel_aw(&self, domain: &DmaDomain) -> Result<u8, IommuError> {
+        let mut aw: Option<u8> = None;
+        for assignment in self
+            .assignments
+            .iter()
+            .filter(|entry| entry.domain == domain.id)
+        {
+            let index = self.covering_unit_index(assignment.bdf)?;
+            let unit = &self.units[index];
+            if unit.backend == IommuBackendKind::IntelVtd {
+                let unit_aw = unit
+                    .intel_caps
+                    .ok_or(IommuError::ProgramGuardFailed)?
+                    .aw;
+                match aw {
+                    None => aw = Some(unit_aw),
+                    Some(existing) if existing == unit_aw => {}
+                    Some(_) => return Err(IommuError::ConflictingIommuCoverage),
+                }
+            }
+        }
+        if aw.is_none() {
+            for unit in self
+                .units
+                .iter()
+                .filter(|unit| unit.backend == IommuBackendKind::IntelVtd)
+            {
+                let unit_aw = unit
+                    .intel_caps
+                    .ok_or(IommuError::ProgramGuardFailed)?
+                    .aw;
+                match aw {
+                    None => aw = Some(unit_aw),
+                    Some(existing) if existing == unit_aw => {}
+                    Some(_) => return Err(IommuError::ConflictingIommuCoverage),
+                }
+            }
+        }
+        aw.ok_or(IommuError::UnsupportedIommu)
+    }
+
     /// The domain's second-level root, allocating it on first use under
     /// `backend` (GAP-25-7): roots are backend-format objects, so the
     /// recorded table kind must match — a mismatch means the domain is
@@ -1006,9 +1056,13 @@ pub fn verify_domain_translation(domain: DmaDomainId) -> Result<(), IommuError> 
     // Walk the domain's tables in the format of the backend its devices
     // resolve to (GAP-25-7), never "Intel-if-any".
     let backend = manager.domain_table_backend(manager.domain(domain)?)?;
+    let aw = match backend {
+        IommuBackendKind::IntelVtd => manager.domain_intel_aw(manager.domain(domain)?)?,
+        IommuBackendKind::AmdVi => 0,
+    };
     let walk = |root: PhysAddr, iova: u64| -> Result<u64, IommuError> {
         match backend {
-            IommuBackendKind::IntelVtd => intel_vtd::read_leaf_pte(root, iova),
+            IommuBackendKind::IntelVtd => intel_vtd::read_leaf_pte(root, iova, aw),
             IommuBackendKind::AmdVi => amd_vi::read_leaf_pte(root, iova),
         }
     };
@@ -1057,13 +1111,20 @@ pub fn verify_domain_translation(domain: DmaDomainId) -> Result<(), IommuError> 
 pub fn revoke_domain_mappings(domain: DmaDomainId) -> Result<usize, IommuError> {
     // Backend of the domain's own devices (GAP-25-7): the post-revoke
     // walk must read that backend's PTE format.
-    let backend = {
+    let (backend, aw) = {
         let manager = SMOKE_MANAGER.lock();
-        manager.domain_table_backend(manager.domain(domain)?)?
+        let backend = manager.domain_table_backend(manager.domain(domain)?)?;
+        let aw = match backend {
+            IommuBackendKind::IntelVtd => {
+                manager.domain_intel_aw(manager.domain(domain)?)?
+            }
+            IommuBackendKind::AmdVi => 0,
+        };
+        (backend, aw)
     };
     let walk = |root: PhysAddr, iova: u64| -> Result<u64, IommuError> {
         match backend {
-            IommuBackendKind::IntelVtd => intel_vtd::read_leaf_pte(root, iova),
+            IommuBackendKind::IntelVtd => intel_vtd::read_leaf_pte(root, iova, aw),
             IommuBackendKind::AmdVi => amd_vi::read_leaf_pte(root, iova),
         }
     };
