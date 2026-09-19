@@ -203,15 +203,19 @@ fn build_test_authority() -> Result<DmaDomainAuthority<MAX_AUTHORITY_RANGES>, Io
     Ok(authority)
 }
 
-/// Dispatch the read-only leaf walk to the active backend.
+/// Dispatch the read-only leaf walk to the backend the root was allocated
+/// for (GAP-25-7): the recorded table-page kind decides, not "Intel-if-any".
 fn read_leaf_pte(manager: &IommuManager, root: PhysAddr, iova: u64) -> Result<u64, IommuError> {
-    let has_intel = manager
-        .units
+    match manager
+        .table_pages
         .iter()
-        .any(|unit| unit.backend == IommuBackendKind::IntelVtd);
-    if has_intel {
-        super::intel_vtd::read_leaf_pte(root, iova)
-    } else {
-        super::amd_vi::read_leaf_pte(root, iova)
+        .find(|page| page.phys == root)
+        .map(|page| page.kind)
+    {
+        Some(super::IommuTableKind::IntelSecondLevelRoot) => {
+            super::intel_vtd::read_leaf_pte(root, iova)
+        }
+        Some(super::IommuTableKind::AmdPageTableRoot) => super::amd_vi::read_leaf_pte(root, iova),
+        _ => Err(IommuError::ProgramGuardFailed),
     }
 }

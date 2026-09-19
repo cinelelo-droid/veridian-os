@@ -554,20 +554,14 @@ pub fn program_device_context(
     bdf: Bdf,
     second_level_root: PhysAddr,
 ) -> Result<(), IommuError> {
-    let unit_index = {
-        let mut found = None;
-        for (index, unit) in manager.units.iter().enumerate() {
-            if unit.backend != IommuBackendKind::IntelVtd {
-                continue;
-            }
-            if unit.segment != bdf.segment && !unit.include_all {
-                continue;
-            }
-            found = Some(index);
-            break;
-        }
-        found.ok_or(IommuError::UnsupportedIommu)?
-    };
+    // Scope-exact selection (GAP-25-6): the covering unit — and only the
+    // covering unit — programs the context. A device outside every scope,
+    // or claimed by conflicting scopes, fails closed. A device covered by
+    // an AMD-Vi unit cannot be programmed here at all.
+    let unit_index = manager.covering_unit_index(bdf)?;
+    if manager.units[unit_index].backend != IommuBackendKind::IntelVtd {
+        return Err(IommuError::UnsupportedIommu);
+    }
     let (root, caps) = {
         let unit = &manager.units[unit_index];
         (
@@ -740,20 +734,13 @@ fn enable_unit_ir(
 /// this entirely rather than reaching the refusal here.
 #[cfg(feature = "iommu-program")]
 pub fn program_device_irte(manager: &mut IommuManager, bdf: Bdf) -> Result<(), IommuError> {
-    let unit_index = {
-        let mut found = None;
-        for (index, unit) in manager.units.iter().enumerate() {
-            if unit.backend != IommuBackendKind::IntelVtd {
-                continue;
-            }
-            if unit.covers(bdf) != super::IommuCoverage::Known {
-                continue;
-            }
-            found = Some(index);
-            break;
-        }
-        found.ok_or(IommuError::UnsupportedIommu)?
-    };
+    // Scope-exact selection (GAP-25-6): the covering unit, and only the
+    // covering unit, owns this device's IRTE — uncovered or conflicting
+    // claims refuse before the IR state is even consulted.
+    let unit_index = manager.covering_unit_index(bdf)?;
+    if manager.units[unit_index].backend != IommuBackendKind::IntelVtd {
+        return Err(IommuError::UnsupportedIommu);
+    }
     let (base, entries) = {
         let unit = &manager.units[unit_index];
         if !unit.ir.is_enabled() {
