@@ -1005,6 +1005,45 @@ pub fn revoke_domain_mappings(domain: DmaDomainId) -> Result<usize, IommuError> 
     Ok(snapshot.len())
 }
 
+/// Phase 25.9 / P25-R8 + DQ-25-7 (GAP-25-10): polled hardware-fault
+/// drain over every Intel unit — the only hardware-fault feed this phase
+/// (no fault IRQ is routed, GAP-23-5 precedent). Invoked at the
+/// DMA-family syscall boundary so GETFAULT/attach/quiesce observe
+/// everything hardware recorded before they run.
+///
+/// Lock order is CAP_SPACE → SMOKE_MANAGER — the same direction the
+/// dma_domain_* handlers already take (cap handler → iommu manager), so
+/// the drain never inverts the pair. Each unit pass follows the R0.6
+/// §4.5 sequence and is bounded by `fault::FAULT_DRAIN_PASS_BUDGET`;
+/// residue keeps FSTS.PPF set so the next boundary continues the drain.
+#[cfg(feature = "iommu-program")]
+pub fn drain_faults() -> fault::DrainStats {
+    let mut space = crate::cap::space::CAP_SPACE.lock();
+    let manager = SMOKE_MANAGER.lock();
+    let mut budget = fault::DomainDrainBudget::new();
+    let mut total = fault::DrainStats::default();
+    for index in 0..manager.units.len() {
+        match intel_vtd::drain_unit_faults(&manager, index, &mut space, &mut budget) {
+            Ok(stats) => total.merge(&stats),
+            Err(err) => {
+                crate::serial_println!("[IOMMU][VT-d] drain unit={} failed: {:?}", index, err)
+            }
+        }
+    }
+    if total.records != 0 || total.overflows != 0 {
+        crate::serial_println!(
+            "[IOMMU][VT-d] drain pass records={} delivered={} unresolved={} marked={} deferred={} overflow={}",
+            total.records,
+            total.delivered,
+            total.unresolved,
+            total.marked,
+            total.deferred,
+            total.overflows
+        );
+    }
+    total
+}
+
 /// Snapshot of any nonzero VT-d fault state across units (FSTS or FRCD).
 #[cfg(all(feature = "iommu-program", feature = "pci-program"))]
 pub fn nonzero_fault_snapshot() -> Option<(u32, u64, u64)> {

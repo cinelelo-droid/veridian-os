@@ -3391,6 +3391,21 @@ impl CapabilitySpace {
         ORPHAN_STATE.load(Ordering::Acquire)
     }
 
+    /// Phase 25.9 (P25-R8 / DQ-25-7): resolve a hardware-programmed VT-d
+    /// domain id — the `iommu_domain` binding the attach path
+    /// materializes — to the live `DmaDomainObject` registry id.  A DID
+    /// no live domain claims resolves to `None`; the fault drain keeps
+    /// those as kernel-level records, never panics.
+    pub(crate) fn dma_domain_by_iommu_did(&self, did: u16) -> Option<u64> {
+        self.dma_domains
+            .iter()
+            .enumerate()
+            .find_map(|(index, slot)| match slot.object.as_ref() {
+                Some(object) if object.iommu_domain == Some(did) => Some(index as u64 + 1),
+                _ => None,
+            })
+    }
+
     /// R0.6 §4.5: process a DMA fault against a `DmaDomain`.  This is the
     /// kernel-side path called by the IOMMU fault handler; host tests may
     /// inject a fault directly.  The first fault is recorded in the circular

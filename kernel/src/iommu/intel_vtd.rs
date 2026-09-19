@@ -23,9 +23,10 @@ use super::{IommuBackendKind, IommuError, IommuManager, IommuTableKind, IommuUni
 use super::intel_caps::VtdUnitCaps;
 #[cfg(feature = "iommu-program")]
 use super::intel_encoding::{
-    CCMD_ICC, GCMD_SRTP, GCMD_TE, GSTS_RTPS, GSTS_TES, IOTLB_IVT, VT_D_CAP_REG, VT_D_CCMD_REG,
+    decode_frcd, encode_ccmd_domain, encode_ccmd_global, encode_frcd_release,
+    encode_iotlb_domain, encode_iotlb_global, fsts_fri, CCMD_ICC, FRCD_F, FSTS_PFO, FSTS_PPF,
+    GCMD_SRTP, GCMD_TE, GSTS_RTPS, GSTS_TES, IOTLB_IVT, VT_D_CAP_REG, VT_D_CCMD_REG,
     VT_D_ECAP_REG, VT_D_FSTS_REG, VT_D_GCMD_REG, VT_D_GSTS_REG, VT_D_RTADDR_REG,
-    encode_ccmd_global, encode_iotlb_global,
 };
 
 #[cfg(feature = "iommu-program")]
@@ -657,4 +658,205 @@ impl VtdRegs {
     fn write64(&self, offset: u64, value: u64) {
         unsafe { core::ptr::write_volatile(self.ptr(offset), value) }
     }
+}
+
+// --- Hardware-fault drain (Phase 25.9, P25-R8 / DQ-25-7 / GAP-25-10) ----
+// Polled pass per P25-R8 — no fault IRQ is routed this phase (GAP-23-5
+// precedent). Per record, the R0.6 §4.5 ratified order: read → re-point
+// the faulting device's context to the blocked table → domain-scoped
+// invalidation → log into the domain's fault_log → release the record.
+// FSTS bits are acked only after every consumed record is released.
+
+/// §4.5 step 2 — the device-quarantine action: re-point the faulting
+/// requester's context entry to the blocked table (a not-present CE; the
+/// same posture `write_blocked_root_table` installs for unattached
+/// devices). Walks the requester's *root* entry so the per-bus context
+/// pointer is honored under either context-table topology, then clears
+/// the CE so the device cannot install new translations. Returns the DID
+/// the entry was programmed with while present.
+#[cfg(feature = "iommu-program")]
+fn quarantine_device_context(root_table: PhysAddr, source_id: u16) -> Option<u16> {
+    use super::intel_encoding::{context_entry_offset, root_entry_ctp};
+
+    let bus = (source_id >> 8) as u8;
+    let device = ((source_id >> 3) & 0x1f) as u8;
+    let function = (source_id & 0x7) as u8;
+    unsafe {
+        let root_entries = (root_table.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
+        let re_lo = core::ptr::read_volatile(root_entries.add(bus as usize * 2));
+        if !super::intel_encoding::root_entry_present(re_lo) {
+            return None;
+        }
+        let context = (root_entry_ctp(re_lo) + DIRECT_MAP_OFFSET) as *mut u64;
+        let ce_index = context_entry_offset(device, function) / 8;
+        let ce_lo = core::ptr::read_volatile(context.add(ce_index));
+        let ce_hi = core::ptr::read_volatile(context.add(ce_index + 1));
+        let did = super::fault::context_domain_did(re_lo, ce_lo, ce_hi);
+        if did.is_some() {
+            // Present → re-point to blocked: clear the low qword (the
+            // present bit) first so a half-written CE reads as
+            // not-present — fails closed — never present with a zeroed
+            // DID/address-width.
+            core::ptr::write_volatile(context.add(ce_index), 0);
+            core::ptr::write_volatile(context.add(ce_index + 1), 0);
+        }
+        did
+    }
+}
+
+/// §4.5 step 3 — context-cache + IOTLB invalidation scoped to the
+/// faulting domain (P25-R4). A DID the unit cannot encode — or no DID at
+/// all (the fault never resolved through a domain) — falls back to the
+/// §5.5 global form.
+#[cfg(feature = "iommu-program")]
+fn fault_scoped_invalidate(
+    regs: &VtdRegs,
+    caps: &VtdUnitCaps,
+    did: Option<u16>,
+) -> Result<(), IommuError> {
+    let scoped = did.filter(|did| caps.did_supported(*did));
+    let ccmd = match scoped {
+        Some(did) => encode_ccmd_domain(did),
+        None => encode_ccmd_global(),
+    };
+    regs.write64(VT_D_CCMD_REG, ccmd);
+    poll_status64(regs, VT_D_CCMD_REG, CCMD_ICC, 0)?;
+    if caps.caps.iva_offset == 0 {
+        return Err(IommuError::UnsafeToEnable);
+    }
+    let iotlb = match scoped {
+        Some(did) => encode_iotlb_domain(did, caps.caps.drain_read, caps.caps.drain_write),
+        None => encode_iotlb_global(),
+    };
+    regs.write64(caps.caps.iotlb_offset, iotlb);
+    poll_status64(regs, caps.caps.iotlb_offset, IOTLB_IVT, 0)
+}
+
+/// One bounded drain pass over a unit's FRCD window. Per record: read +
+/// decode → `quarantine_device_context` → `fault_scoped_invalidate` →
+/// `fault_record_to_dma` → `dma_domain_process_fault` on the resolved
+/// domain (DID → `DmaDomainObject.iommu_domain`; an unbound DID stays a
+/// kernel-level record, never a panic) → FRCD.F release. Records beyond
+/// `FAULT_DRAIN_PASS_BUDGET` keep FSTS.PPF set for the next pass; FSTS is
+/// acked last so no fault is lost or double-acked.
+#[cfg(feature = "iommu-program")]
+pub fn drain_unit_faults(
+    manager: &IommuManager,
+    unit_index: usize,
+    space: &mut crate::cap::space::CapabilitySpace,
+    budget: &mut super::fault::DomainDrainBudget,
+) -> Result<super::fault::DrainStats, IommuError> {
+    let mut stats = super::fault::DrainStats::default();
+    let unit = &manager.units[unit_index];
+    if unit.backend != IommuBackendKind::IntelVtd {
+        return Ok(stats);
+    }
+    let (caps, root_table) = match (unit.intel_caps, unit.tables.intel_root) {
+        (Some(caps), Some(root)) => (caps, root),
+        _ => return Ok(stats),
+    };
+    let segment = unit.segment;
+    let nfr = caps.caps.fault_regs;
+    let regs = VtdRegs::map(unit.register_base)?;
+
+    let fsts = regs.read32(VT_D_FSTS_REG);
+    let mut pending: heapless::Vec<u8, 256> = heapless::Vec::new();
+    if fsts & FSTS_PPF != 0 {
+        for index in 0..nfr {
+            let Some(offset) = caps.frcd_offset(index) else {
+                break;
+            };
+            if regs.read64(offset + 8) & FRCD_F != 0 {
+                let _ = pending.push(index);
+            }
+        }
+    }
+    // Non-record status bits (PFO/IQE/ICE/ITE) are still acked below
+    // even when no FRCD work exists.
+    if fsts == 0 {
+        return Ok(stats);
+    }
+
+    let order = super::fault::drain_order(fsts_fri(fsts), nfr, &pending);
+    for &index in order.iter() {
+        let Some(offset) = caps.frcd_offset(index) else {
+            continue;
+        };
+        // §4.5 step 1 — read the record.
+        let record = decode_frcd(regs.read64(offset), regs.read64(offset + 8));
+        // §4.5 step 2 — device-quarantine re-point (extracts the DID).
+        let did = quarantine_device_context(root_table, record.source_id);
+        // §4.5 step 3 — domain-scoped invalidation.
+        fault_scoped_invalidate(&regs, &caps, did)?;
+        // §4.5 step 4 — log: deliver to the domain's fault log via the
+        // storm-budget/quarantine path, or keep a kernel-level record.
+        let fault = super::fault::fault_record_to_dma(&record, segment);
+        match did.and_then(|did| space.dma_domain_by_iommu_did(did)) {
+            Some(object) if budget.admit(object) => {
+                space.dma_domain_process_fault(
+                    object,
+                    fault.reason,
+                    fault.iova,
+                    fault.device_attachment_id,
+                );
+                stats.delivered += 1;
+            }
+            Some(object) => {
+                stats.marked += 1;
+                crate::serial_println!(
+                    "[IOMMU][VT-d] drain mark unit={} frcd={} domain_obj={} reason={:#06x} sid={:#06x} — per-domain budget",
+                    unit_index,
+                    index,
+                    object,
+                    fault.reason,
+                    record.source_id
+                );
+            }
+            None => {
+                stats.unresolved += 1;
+                crate::serial_println!(
+                    "[IOMMU][VT-d] drain unresolved unit={} frcd={} did={:?} reason={:#06x} iova={:#x} sid={:#06x}",
+                    unit_index,
+                    index,
+                    did,
+                    fault.reason,
+                    fault.iova,
+                    record.source_id
+                );
+            }
+        }
+        // §4.5 step 5 — release the record (W1C on FRCD.F), once only.
+        regs.write64(offset + 8, encode_frcd_release());
+        stats.records += 1;
+    }
+    stats.deferred = pending.len().saturating_sub(order.len()) as u32;
+
+    // §4.5 tail — FSTS acknowledge last. Re-scan the window before acking
+    // PPF: hardware may have recorded during the pass, and a record is
+    // never acked before it is consumed.
+    let mut pending_remain = stats.deferred != 0;
+    if !pending_remain {
+        for index in 0..nfr {
+            let Some(offset) = caps.frcd_offset(index) else {
+                break;
+            };
+            if regs.read64(offset + 8) & FRCD_F != 0 {
+                pending_remain = true;
+                break;
+            }
+        }
+    }
+    let fsts_now = regs.read32(VT_D_FSTS_REG);
+    if fsts_now & FSTS_PFO != 0 {
+        stats.overflows += 1;
+        crate::serial_println!(
+            "[IOMMU][VT-d] drain unit={} FSTS.PFO overflow — hardware dropped fault records",
+            unit_index
+        );
+    }
+    let ack = super::fault::fsts_ack_mask(fsts_now, pending_remain);
+    if ack != 0 {
+        regs.write32(VT_D_FSTS_REG, ack);
+    }
+    Ok(stats)
 }
