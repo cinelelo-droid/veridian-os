@@ -516,9 +516,18 @@ pub fn republish_dmar_unit_ir() -> usize {
 /// under-declares and remains fail-closed — devices whose scope is
 /// skipped resolve `DeviceProtection::Blocked`, never `Covered`.
 fn dmar_scope_to_firmware(scope: &crate::acpi::dmar::DeviceScope) -> Option<FirmwareIommuScope> {
+    // M-1 (26.9/corrective review): a type-2 (sub-hierarchy) record's
+    // `bus` is the bridge's PARENT bus — the covered range is its
+    // secondary..=subordinate span, which this layer cannot read (the
+    // inventory join runs before PCI probe and stays unsafe-free).
+    // `bus_scope = true` here minted `DeviceScope::PciBus{bus}` — a bus
+    // claim on the WRONG bus — so a sub-hierarchy scope under-claims to
+    // `Exact(bridge)` instead: the bridge the record names is still
+    // covered, downstream devices resolve Blocked until the manager
+    // side authors the true range from `pci_topology` (its claim is
+    // the authoritative coverage; under-claim never over-claims).
     let bus_scope = match scope.scope_type {
-        DMAR_SCOPE_TYPE_ENDPOINT => false,
-        DMAR_SCOPE_TYPE_BRIDGE => true,
+        DMAR_SCOPE_TYPE_ENDPOINT | DMAR_SCOPE_TYPE_BRIDGE => false,
         _ => return None,
     };
     Some(FirmwareIommuScope {

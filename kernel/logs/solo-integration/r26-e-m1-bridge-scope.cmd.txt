@@ -1,0 +1,27 @@
+# r26-e M-1 — DMAR type-2 sub-hierarchy scope claims the bridge's parent bus
+#
+# Corrective review (REVIEW-INTERNAL-CORRECTIVE-2026-09-19.md): a Bus-scope
+# DMAR record's start_bus is the bridge's PARENT bus per spec, not the covered
+# range; coverage = secondary..=subordinate BEHIND the bridge.
+#
+# Fix: DMAR parser records the full PCI path + truncation flag; ECAM probe
+# captures bridge secondary/subordinate bus numbers; dmar_scope_claim walks the
+# path through the probed topology and mints BridgeSubHierarchy{bridge,first,
+# last} (bridge claimed exactly + secondary..=subordinate bus claims), with
+# fail-closed under-claim to Exact(first-hop) on any unresolved hop. Inventory
+# side (apply_dmar_inventory) under-claims type-2 to Exact(bridge) since it
+# runs pre-probe and cannot read bus numbers. Pins r25_13c:370/:453 corrected
+# to the subordinate-range model; r25_7 bridge-join test corrected.
+
+cargo check -p veridian-kernel --target x86_64-unknown-none
+cargo check -p veridian-kernel --target x86_64-unknown-none --features r02b-i1-logical-topology
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+    --release -- r25_13c:: r25_7:: dmar_ivrs
+# r25_13c::bridge_scope_claims_subordinate_range ok
+# r25_13c::dmar_scope_classification_source_shape ok
+# r25_7::dmar_join_bridge_scope_covers_bridge_exactly ok
+# dmar_ivrs suite ok

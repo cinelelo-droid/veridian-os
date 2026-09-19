@@ -160,6 +160,7 @@ path); contract text edits.
 | 26.1 | claim↔handoff join: `device_claim` on a PCI-BDF target naming an ACTIVE `VIRTIO_DEVICES` entry mints the working `VirtioDevice` handle (`object_ref` = table index, bound via existing publication); install consumes the mint-once latch (`mark_handed_off`), the sweep's `release_swept_handoff_latch` frees it on teardown so gen-N+1 re-claim mints cleanly; `handoff::entry_index_for_bdf` + `release_handed_off` added; entry-less/inactive targets keep tagged-inert encoding. Host pins: r26_1 (7 tests) — mint+resolution+binding, bind↔claim mutual exclusion, revoke→latch release→re-claim, inert fallback, exact index, verb-arm source pin. | ✅ done (host) | this branch |
 | 26.6 | F-20 doc: `map_domain_page` doc comment states the VT-d SLPT leaf cannot express write-without-read (hardware constraint, matches Linux) — read is hardwired in `encode_slpt_leaf_entry`; no behavior change. | ✅ done | this branch |
 | 26.9a | p26/e C-1: ioapic MMIO derefs through physmap (`IOAPIC_PHYS + DIRECT_MAP_OFFSET` via `ioapic_virt_base()`); raw-phys base removed from all three sites; r26_9 host pin. | ✅ done | this commit |
+| 26.9b | p26/e M-1: DMAR type-2 scope claims `secondary..=subordinate` behind the bridge (path-walked through PCI topology), never the parent `start_bus`; parser records full scope path; inventory under-claims to `Exact(bridge)` pre-probe; r25_13c/r25_7 pins corrected. | ✅ done | this commit |
 
 ## Sign-off
 

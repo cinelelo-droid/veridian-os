@@ -363,22 +363,29 @@ mod tests {
         }
     }
 
-    /// A bridge (type-2) scope claims every requester on its secondary
-    /// bus at Bus rank — the coverage `DeviceScope::PciBus` expresses on
-    /// the inventory side, so both models agree.
+    /// A bridge (type-2) scope claims every requester on EVERY bus in
+    /// its secondary..=subordinate range at Bus rank — M-1 (26.9
+    /// corrective review): the DMAR record's `bus` is the bridge's
+    /// parent bus, not coverage, so a resolved sub-hierarchy claims the
+    /// whole range behind the bridge, one bus entry per covered bus.
+    /// The parent bus itself is never claimed.
     #[test]
-    fn bridge_scope_claims_whole_bus() {
-        let buses = [9u8];
+    fn bridge_scope_claims_subordinate_range() {
+        // Bridge with secondary=9, subordinate=11 — a real range.
+        let buses = [9u8, 10, 11];
         let unit = scoped_unit(&[], &buses);
-        assert_eq!(
-            unit.claim(bdf(9, 0, 0)),
-            Some(ScopeClass::Bus),
-            "every requester on the covered bus is a bus claim"
-        );
-        assert_eq!(unit.claim(bdf(9, 0x1f, 7)), Some(ScopeClass::Bus));
-        assert_eq!(unit.covers(bdf(9, 4, 0)), IommuCoverage::Known);
-        // Off-bus devices get no claim — the phantom bridge BDF is gone.
+        for bus in [9u8, 10, 11] {
+            assert_eq!(
+                unit.claim(bdf(bus, 0, 0)),
+                Some(ScopeClass::Bus),
+                "every requester on covered bus {bus} is a bus claim"
+            );
+            assert_eq!(unit.claim(bdf(bus, 0x1f, 7)), Some(ScopeClass::Bus));
+            assert_eq!(unit.covers(bdf(bus, 4, 0)), IommuCoverage::Known);
+        }
+        // The bridge's parent bus (the DMAR start_bus) is NOT coverage.
         assert_eq!(unit.claim(bdf(8, 0, 0)), None);
+        assert_eq!(unit.covers(bdf(8, 0, 0)), IommuCoverage::Unknown);
         assert_eq!(unit.covers(bdf(0, 0, 0)), IommuCoverage::Unknown);
         assert_eq!(
             unit.covers(Bdf {
@@ -446,9 +453,12 @@ mod tests {
     }
 
     /// intel_vtd side — the classification pins: endpoint scopes mint a
-    /// Bdf, bridge scopes a Bus claim, and every other scope kind mints
-    /// NOTHING (a type-3 IOAPIC/HPET scope can never Scoped-claim a real
-    /// PCI device at its bdf).
+    /// Bdf, bridge scopes resolve through the probed topology to the
+    /// bridge's secondary..=subordinate range (`BridgeSubHierarchy`,
+    /// M-1 — the record's start bus is the bridge's parent bus, never
+    /// the claimed coverage), and every other scope kind mints NOTHING
+    /// (a type-3 IOAPIC/HPET scope can never Scoped-claim a real PCI
+    /// device at its bdf).
     #[test]
     fn dmar_scope_classification_source_shape() {
         let vtd = read_anchor("kernel/src/iommu/intel_vtd.rs");
@@ -456,19 +466,37 @@ mod tests {
             "enum DmarScopeClaim",
             "fn dmar_scope_claim(",
             "DMAR_SCOPE_TYPE_ENDPOINT => DmarScopeClaim::Device",
-            "DMAR_SCOPE_TYPE_BRIDGE => DmarScopeClaim::Bus(scope.bus)",
+            "DMAR_SCOPE_TYPE_BRIDGE => bridge_scope_claim(segment, scope, topology)",
+            "BridgeSubHierarchy {",
+            "device.base_header_type() != 0x01",
+            "device.secondary_bus, device.subordinate_bus",
+            "first: secondary",
+            "last: subordinate",
             "_ => DmarScopeClaim::None",
             "unit.add_scope_bus(bus)",
+            "unit.add_scope_device(bridge)",
         ] {
             assert!(vtd.contains(needle), "intel_vtd.rs missing {needle}");
         }
+        // The parent-bus-as-coverage model must not return.
+        assert!(
+            !vtd.contains("DmarScopeClaim::Bus("),
+            "a type-2 scope never claims its start bus — it is the bridge's parent bus"
+        );
         assert!(
             !vtd.contains("fn scope_to_bdf"),
             "the every-scope-is-a-Bdf conversion is gone"
         );
-        // The inventory side drops the same non-endpoint kinds.
+        // The inventory side drops the same non-endpoint kinds, and a
+        // type-2 scope under-claims to the bridge's Exact BDF there —
+        // the wrong `PciBus{start_bus}` mint stays out.
         let wiring = read_anchor("kernel/src/platform/wiring.rs");
         assert!(wiring.contains("_ => return None"));
+        assert!(wiring.contains("DMAR_SCOPE_TYPE_ENDPOINT | DMAR_SCOPE_TYPE_BRIDGE => false"));
+        assert!(
+            !wiring.contains("DMAR_SCOPE_TYPE_BRIDGE => true"),
+            "sub-hierarchy scopes never mint PciBus{{start_bus}}"
+        );
         let modrs = read_anchor("kernel/src/iommu/mod.rs");
         assert!(modrs.contains("pub scope_buses: Vec<u8, MAX_IOMMU_UNIT_SCOPES>"));
         assert!(modrs.contains("fn add_scope_bus("));

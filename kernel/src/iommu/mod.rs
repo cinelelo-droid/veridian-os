@@ -255,7 +255,7 @@ impl IommuManager {
                 crate::serial_println!("[IOMMU] DMAR found phys={:#x}", desc.phys);
                 let dmar =
                     crate::acpi::dmar::parse(desc).map_err(|_| IommuError::InvalidAcpiTable)?;
-                intel_vtd::discover_units(&dmar, self)?;
+                intel_vtd::discover_units(&dmar, pci_topology, self)?;
             }
             None => crate::serial_println!("[IOMMU] DMAR missing"),
         }

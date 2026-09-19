@@ -19,8 +19,8 @@
 #[cfg(test)]
 mod tests {
     use crate::acpi::dmar::{
-        DeviceScope as DmarDeviceScope, DmarTable, Drhd, Rmrr, DMAR_SCOPE_TYPE_BRIDGE,
-        DMAR_SCOPE_TYPE_ENDPOINT,
+        DeviceScope as DmarDeviceScope, DeviceScopePath, DmarTable, Drhd, Rmrr,
+        DMAR_SCOPE_TYPE_BRIDGE, DMAR_SCOPE_TYPE_ENDPOINT,
     };
     use crate::cap::capability::{CapRights, CapType, Capability};
     use crate::cap::space::CapabilitySpace;
@@ -56,6 +56,13 @@ mod tests {
         PciBdf::new(0, bus, device, function).expect("bdf")
     }
 
+    fn single_hop_path(device: u8, function: u8) -> heapless::Vec<DeviceScopePath, 8> {
+        let mut path = heapless::Vec::new();
+        path.push(DeviceScopePath { device, function })
+            .expect("one-hop path fits");
+        path
+    }
+
     fn raw_endpoint(bus: u8, device: u8, function: u8) -> DmarDeviceScope {
         DmarDeviceScope {
             scope_type: DMAR_SCOPE_TYPE_ENDPOINT,
@@ -63,6 +70,8 @@ mod tests {
             bus,
             device,
             function,
+            path: single_hop_path(device, function),
+            path_truncated: false,
         }
     }
 
@@ -73,6 +82,8 @@ mod tests {
             bus,
             device: 0,
             function: 0,
+            path: single_hop_path(0, 0),
+            path_truncated: false,
         }
     }
 
@@ -83,6 +94,8 @@ mod tests {
             bus,
             device,
             function,
+            path: single_hop_path(device, function),
+            path_truncated: false,
         }
     }
 
@@ -107,7 +120,7 @@ mod tests {
             scopes: heapless::Vec::new(),
         };
         for scope in scopes {
-            drhd.scopes.push(*scope).expect("scope bound");
+            drhd.scopes.push(scope.clone()).expect("scope bound");
         }
         table.drhds.push(drhd).expect("drhd bound");
     }
@@ -120,7 +133,7 @@ mod tests {
             scopes: heapless::Vec::new(),
         };
         for scope in scopes {
-            rmrr.scopes.push(*scope).expect("scope bound");
+            rmrr.scopes.push(scope.clone()).expect("scope bound");
         }
         table.rmrrs.push(rmrr).expect("rmrr bound");
     }
@@ -238,37 +251,32 @@ mod tests {
         );
     }
 
-    /// A bridge (bus-scope) DRHD entry registers the unit but authors no
-    /// endpoint record; devices on that bus still resolve Covered.
+    /// A bridge (type-2) DRHD entry registers the unit and claims the
+    /// bridge function exactly — M-1 (26.9): the record's start bus is
+    /// the bridge's PARENT bus, and this layer cannot read the
+    /// secondary..=subordinate span (the join runs pre-probe, unsafe-
+    /// free), so the inventory under-claims to `Exact(bridge)` and the
+    /// manager side authors the true range from the PCI topology.
     #[test]
-    fn dmar_join_bridge_scope_covers_bus_without_records() {
+    fn dmar_join_bridge_scope_covers_bridge_exactly() {
         let mut table = dmar_table();
         push_drhd(&mut table, &[raw_bridge(7)]);
         let mut tree = DeviceTree::<512>::new();
         let (endpoints, _) = apply_dmar_inventory(&mut tree, &table).expect("join");
-        assert_eq!(endpoints, 0);
-        assert_eq!(tree.iommu_count(), 1);
-        // Bus-scope coverage needs no authored endpoint record: an
-        // unregistered device on bus 7 resolves through the unit scope;
-        // a device on another bus stays Blocked.
-        let on_bus = DeviceId::Pci(bdf(7, 9, 3));
-        tree.register_device(
-            PlatformDevice::new(
-                on_bus,
-                DeviceType::Generic(0),
-                DeviceCapabilities::from_bits(DeviceCapabilities::DMA),
-                InterruptSource::PciMsi {
-                    bdf: bdf(7, 9, 3),
-                    message: 0,
-                },
-            )
-            .with_dma_scope(DeviceScope::exact(on_bus)),
-        )
-        .unwrap();
         assert_eq!(
-            tree.resolve_device_iommu(&on_bus),
+            endpoints, 1,
+            "the bridge function itself authors an exact endpoint record"
+        );
+        assert_eq!(tree.iommu_count(), 1);
+        // The named bridge (07:00.0) resolves Covered by the unit.
+        assert_eq!(
+            tree.resolve_device_iommu(&DeviceId::Pci(bdf(7, 0, 0))),
             Some(IommuUnitId::new(0))
         );
+        // Nothing else on the parent bus is claimed — start_bus is a
+        // reachability coordinate, not coverage; the true downstream
+        // range is authored manager-side once the topology is probed.
+        assert_eq!(tree.resolve_device_iommu(&DeviceId::Pci(bdf(7, 9, 3))), None);
         assert_eq!(
             resolve_protection(&tree, &DeviceId::Pci(bdf(8, 9, 3))),
             DeviceProtection::Blocked

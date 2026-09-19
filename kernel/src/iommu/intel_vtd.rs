@@ -12,7 +12,6 @@ use crate::mm::address::{DIRECT_MAP_OFFSET, PhysAddr, VirtAddr};
 #[cfg(feature = "iommu-program")]
 use crate::mm::vmm::{PageFlags, VMM};
 use crate::pci::device::Bdf;
-#[cfg(feature = "iommu-program")]
 use crate::pci::topology::PciTopology;
 
 #[cfg(feature = "iommu-program")]
@@ -48,7 +47,11 @@ use super::tables::IntelIrTable;
 #[cfg(feature = "iommu-program")]
 const POLL_LIMIT: usize = 1_000_000;
 
-pub fn discover_units(dmar: &DmarTable, manager: &mut IommuManager) -> Result<(), IommuError> {
+pub fn discover_units(
+    dmar: &DmarTable,
+    pci_topology: &PciTopology,
+    manager: &mut IommuManager,
+) -> Result<(), IommuError> {
     for drhd in dmar.drhds.iter() {
         if drhd.register_base & (PAGE_SIZE - 1) != 0 {
             crate::serial_println!(
@@ -68,9 +71,20 @@ pub fn discover_units(dmar: &DmarTable, manager: &mut IommuManager) -> Result<()
             // F-8 (25.13c): only PCI-addressable scope kinds author
             // manager-side coverage — matching the platform tree's
             // `dmar_scope_to_firmware`, which drops the same kinds.
-            match dmar_scope_claim(drhd.segment, *scope) {
+            match dmar_scope_claim(drhd.segment, scope, pci_topology) {
                 DmarScopeClaim::Device(bdf) => unit.add_scope_device(bdf),
-                DmarScopeClaim::Bus(bus) => unit.add_scope_bus(bus),
+                DmarScopeClaim::BridgeSubHierarchy {
+                    bridge,
+                    first,
+                    last,
+                } => {
+                    // The bridge function itself is claimed exactly;
+                    // coverage is its secondary..=subordinate range.
+                    unit.add_scope_device(bridge);
+                    for bus in first..=last {
+                        unit.add_scope_bus(bus);
+                    }
+                }
                 DmarScopeClaim::None => {}
             }
         }
@@ -257,14 +271,26 @@ pub fn program_blocked_unit(
 ///   * any other kind (type 3 IOAPIC/HPET, ACPI-namespace, reserved) →
 ///     no PCI requester exists to claim — contributes nothing, so a
 ///     non-PCI scope can never Scoped-claim a real device at its bdf.
+///
+/// A type-2 (PCI sub-hierarchy) record names a BRIDGE on its start bus
+/// — `scope.bus` is the bridge's parent bus, never the claimed coverage
+/// (M-1, corrective review). The covered range is the sub-hierarchy
+/// BEHIND the bridge: its secondary..=subordinate bus numbers, resolved
+/// by walking the declared PCI path through the probed topology.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum DmarScopeClaim {
     Device(Bdf),
-    Bus(u8),
+    /// A resolved sub-hierarchy: the bridge function (claimed exactly,
+    /// on the parent bus) plus its secondary..=subordinate bus range.
+    BridgeSubHierarchy { bridge: Bdf, first: u8, last: u8 },
     None,
 }
 
-fn dmar_scope_claim(segment: u16, scope: DeviceScope) -> DmarScopeClaim {
+fn dmar_scope_claim(
+    segment: u16,
+    scope: &DeviceScope,
+    topology: &PciTopology,
+) -> DmarScopeClaim {
     match scope.scope_type {
         DMAR_SCOPE_TYPE_ENDPOINT => DmarScopeClaim::Device(Bdf {
             segment,
@@ -272,9 +298,70 @@ fn dmar_scope_claim(segment: u16, scope: DeviceScope) -> DmarScopeClaim {
             device: scope.device,
             function: scope.function,
         }),
-        DMAR_SCOPE_TYPE_BRIDGE => DmarScopeClaim::Bus(scope.bus),
+        DMAR_SCOPE_TYPE_BRIDGE => bridge_scope_claim(segment, scope, topology),
         _ => DmarScopeClaim::None,
     }
+}
+
+/// Resolve a type-2 (sub-hierarchy) scope through the probed PCI
+/// topology. `scope.bus` is the parent bus of the FIRST path hop; each
+/// later hop is reached via the previous bridge's secondary bus; the
+/// covered range is the LAST hop's secondary..=subordinate buses.
+///
+/// Fail-closed under-claim in every unresolved direction — a truncated
+/// path, a missing hop, a non-bridge hop, or an unconfigured/
+/// impossible bus range all fall back to claiming just the first path
+/// hop (the bridge the record names) as an exact device, never the
+/// parent bus.
+fn bridge_scope_claim(
+    segment: u16,
+    scope: &DeviceScope,
+    topology: &PciTopology,
+) -> DmarScopeClaim {
+    let fallback = DmarScopeClaim::Device(Bdf {
+        segment,
+        bus: scope.bus,
+        device: scope.device,
+        function: scope.function,
+    });
+    if scope.path.is_empty() || scope.path_truncated {
+        return fallback;
+    }
+    let mut bus = scope.bus;
+    for (hop_index, hop) in scope.path.iter().enumerate() {
+        let bdf = Bdf {
+            segment,
+            bus,
+            device: hop.device,
+            function: hop.function,
+        };
+        let last = hop_index + 1 == scope.path.len();
+        let Some(device) = topology.devices.iter().find(|d| d.bdf == bdf) else {
+            return fallback;
+        };
+        if device.base_header_type() != 0x01 {
+            return fallback;
+        }
+        let (Some(secondary), Some(subordinate)) =
+            (device.secondary_bus, device.subordinate_bus)
+        else {
+            return fallback;
+        };
+        // Firmware-assigned bus numbers must be nonzero and ordered —
+        // an unconfigured or impossible bridge cannot anchor a claim.
+        if secondary == 0 || secondary > subordinate {
+            return fallback;
+        }
+        if last {
+            return DmarScopeClaim::BridgeSubHierarchy {
+                bridge: bdf,
+                first: secondary,
+                last: subordinate,
+            };
+        }
+        bus = secondary;
+    }
+    fallback
 }
 
 /// Read-only CAP/ECAP probe of one unit's register block; caches the
