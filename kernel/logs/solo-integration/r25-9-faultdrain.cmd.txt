@@ -1,0 +1,116 @@
+# r25-9-faultdrain — Phase 25.9 (GAP-25-10, P25-R8, DQ-25-7)
+# Base: origin/hoplite/parion-f1e092d0.
+# Branch: p25/f-faultdrain.
+# Output: polled VT-d hardware-fault drain — per-unit FSTS/FRCD drain in
+#   intel_vtd.rs composed of a pure policy core in iommu/fault.rs
+#   (FRCD→DmaFault translation, oldest-first ordering, per-domain
+#   delivery budget, FSTS ack mask), the DID→DmaDomainObject resolver
+#   dma_domain_by_iommu_did in cap/space.rs, the iommu::drain_faults
+#   entry in iommu/mod.rs, and the invocation at the DMA-family syscall
+#   boundary in syscall/mod.rs. r01a-host pins in r25_9.rs.
+
+## Steps performed
+
+# 1. Branch
+git checkout -b p25/f-faultdrain origin/hoplite/parion-f1e092d0
+
+# 2. Normative inputs read:
+#    - PLAN-PHASE25.md step 25.9 row, P25-R8 (polled drain, no IRQ route
+#      this phase — GAP-23-5 precedent), DQ-25-7.
+#    - docs/ring0/R0_7_VTD_SURFACE_AUDIT.md GAP-25-10, DQ-25-7.
+#    - docs/ring0/R0_6_IOMMU_DESIGN.md §4.3–4.6 — ratified fault
+#      sequence: read record → re-point faulting device context to the
+#      blocked table → domain-scoped IOTLB invalidation → log into the
+#      domain's fault_log → W1C the record's F bit → ack FSTS; any step
+#      failure quarantines the domain and preserves the object.
+#      "The log must happen before the clear so a lost fault cannot be
+#      hidden." Default quarantine budget 1 (A16-D-8); Quarantined is
+#      terminal.
+#    - kernel/src/iommu/{fault,intel_vtd,intel_encoding,intel_caps,mod}.rs,
+#      dma_domain.rs, cap/space.rs fault surface, syscall/mod.rs.
+
+# 3. Constraint map:
+#    - FRCD carries NO DID. Domain resolution recovers the DID from the
+#      faulting requester's root→context pair
+#      (intel_encoding::context_entry_did on CE hi[23:8]) — read BEFORE
+#      the entry is re-pointed, so DID extraction and §4.5 step-2
+#      quarantine are one table walk.
+#    - IommuUnit.intel_caps is the cached VtdUnitCaps (25.3): FRCD
+#      window is caps.frcd_offset(i) bounded by NFR
+#      (caps.caps.fault_regs) — no hardcoded 0x40/0x48.
+#    - DmaDomainObject.iommu_domain is materialized by the attach lane
+#      (25.10); today nothing populates it in production, so the drain
+#      treats an unclaimed DID as a kernel-level record (serial mark),
+#      never a panic — pinned host-side.
+#    - Lock order: cap handlers already take CAP_SPACE then
+#      SMOKE_MANAGER (e.g. dma_domain_map → map_domain_iova). The drain
+#      keeps CAP_SPACE → SMOKE_MANAGER, same direction, no inversion.
+#    - Lane-avoidance: intel_vtd.rs additions are append-only (a new
+#      section after VtdRegs); no program/table-site or backend-
+#      resolution edits (p25/e-context); no main.rs/wiring.rs or
+#      assignment-policy touch (p25/c-rmrr). intel_encoding.rs got only
+#      the three missing FSTS status-bit constants (AFO/APF/ICE/ITE).
+
+# 4. Decisions:
+#    - §4.5 ordering, mapped: read64 FRCD lo+hi → decode_frcd →
+#      quarantine_device_context (reads root entry P, walks CTP, reads
+#      CE, extracts DID via context_domain_did, then re-points: CE lo
+#      cleared first so a half-written CE reads not-present — fails
+#      closed) → fault_scoped_invalidate (CCMD domain-scoped, or global
+#      when the DID is absent/unsupported; IOTLB domain-scoped with
+#      drain_read/drain_write from cached caps, or global; IVA=0 unit →
+#      UnsafeToEnable like the existing invalidate path) →
+#      fault_record_to_dma → dma_domain_process_fault → write64
+#      encode_frcd_release() (FRCD.F W1C) → FSTS ack LAST.
+#    - DmaFault.reason packing: [7:0] FR verbatim (notification word0
+#      keeps its meaning), [8] T, [10:9] AT, [11] PP, [31:12] PV,
+#      [34:32] fault class (translation/IR/scalable-PASID).
+#    - device_attachment_id: SID → PciBdf(segment, bus=SID>>8,
+#      dev=SID>>3&0x1f, fn=SID&7) → DeviceAttachmentId::from_device_id
+#      — the exact shape of attached_devices tokens.
+#    - Storm budget ("marks rather than floods"): per pass per unit at
+#      most FAULT_DRAIN_PASS_BUDGET=8 records consumed; residue keeps F
+#      set → PPF stays → next boundary continues (idempotent re-poll).
+#      Per domain per pass at most FAULT_DRAIN_DOMAIN_BUDGET=4
+#      (=MAX_DMA_FAULT_LOG) process_fault deliveries; excess records are
+#      still consumed/released but only kernel-serial-marked. FSTS.PFO
+#      observed → counted + serial, never hidden.
+#    - Invocation point: drain_faults() at the DMA-family syscall
+#      boundary (SYS_DMA_DOMAIN_CREATE..SYS_DMA_RESERVED_69) in
+#      dispatch — the point the existing code makes natural: GETFAULT,
+#      attach, quiesce, map all see a fully-drained log before running.
+#      Documented alternative (timer/idle pump) rejected: no DMA-family
+#      syscall would ever force a drain, so GETFAULT could observe a
+#      stale empty log.
+#    - drain_order: hardware FRI names the oldest pending record; the
+#      pass rotates the ascending pending set to start at the first
+#      index ≥ FRI, wraps modulo NFR, bounded by the pass budget.
+
+## Commands (verification transcript)
+
+cargo check -p veridian-kernel --target x86_64-unknown-none
+cargo check -p veridian-kernel --target x86_64-unknown-none --features r02b-i1-logical-topology
+cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu
+cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+cargo check -p veridian-kernel --target x86_64-unknown-none --features pci-program
+cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke --target x86_64-unknown-none
+cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+# (E0152 duplicate-lang-item workaround: run via --manifest-path from
+# /tmp, same as the documented harness note.)
+
+## Result
+
+# cargo check: clean under default + r02b-i1-logical-topology + iommu +
+#   iommu-program + pci-program; shared crates clean.
+# r01a-host: 1376 lib tests + 19 doctests, 0 failed — includes 15 new
+#   r25_9 pins: FRCD→DmaFault translation ×3 classes + boundary table,
+#   context_domain_did presence rules, DID→domain resolution incl.
+#   unknown-DID=None, drain_order oldest-first/wrap/pass-budget/
+#   idempotent re-poll, DomainDrainBudget marks-not-floods, FSTS ack
+#   mask (PPF held while pending remains; status bits acked; reserved
+#   bits never written), FRCD release = W1C F alone, drained delivery →
+#   quarantine at budget, unresolved DID leaves domains untouched.
+# Hardware-gated: the MMIO walker itself (drain_unit_faults) and the
+#   syscall-boundary invocation compile-gated on iommu-program; on-box
+#   evidence is 25.11/25.12's lane.
