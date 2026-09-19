@@ -6784,6 +6784,16 @@ pub mod r26_j;
 // strict entry keeps the fail-closed refuse.
 pub mod r26_m;
 
+// ─── Phase 26.8 (stretch): second PCI device claim domain — the
+// e1000 claim-only stub on the QEMU default NIC at 00:02.0. The DMAR
+// join authors its endpoint record (GENERIC/0x30, dma_scope declared)
+// alongside virtio-blk's; both resolve in one published inventory —
+// the multi-PCI-device claim contract — while P26-R4 keeps the e1000
+// handle tagged-inert (no VIRTIO_DEVICES entry). Pins: two-scope DRHD
+// fixture resolve/corroborate shape, packed-BDF identity, spec source,
+// and the slot-audit disjointness of the new domain's windows.
+pub mod r26_8;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
