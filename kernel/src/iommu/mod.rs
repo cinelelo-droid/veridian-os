@@ -7,6 +7,7 @@ pub mod domain;
 pub mod fault;
 pub mod intel_caps;
 pub mod intel_encoding;
+pub mod intel_ir;
 pub mod intel_vtd;
 #[cfg(feature = "iommu-program")]
 pub mod selftest;
@@ -23,6 +24,7 @@ use crate::pci::topology::PciTopology;
 
 use self::bounds::BoundsError;
 use self::intel_caps::VtdUnitCaps;
+use crate::platform::device_tree::IommuIrState;
 pub use self::domain::{
     AuthorityRejection, DmaDomain, DmaDomainId, DmaDomainState, DmaMapping, DmaPerms, Hpa, Iova,
     MAX_AUTHORITY_RANGES,
@@ -78,6 +80,7 @@ pub enum IommuCoverage {
 pub enum IommuTableKind {
     IntelRootTable,
     IntelContextTable,
+    IntelIrTable,
     IntelSecondLevelRoot,
     AmdDeviceTable,
     AmdCommandBuffer,
@@ -108,6 +111,11 @@ pub struct IommuUnit {
     /// Advanced by `amd_vi::flush_domain` so successive flushes never land on
     /// the same ring slot; read only in the iommu-program path.
     pub cmd_tail: u64,
+    /// The unit's realized interrupt-remapping state (R0.7 25.8, P25-R5):
+    /// `intel_vtd::program_blocked_unit` marks it enabled after the §5.4
+    /// sequence completes and records each programmed source-id. Absent
+    /// (the default) means the §5.1 attach gate fails closed on this unit.
+    pub ir: IommuIrState,
 }
 
 impl IommuUnit {
@@ -127,6 +135,7 @@ impl IommuUnit {
             translation_enabled: false,
             intel_caps: None,
             cmd_tail: 0,
+            ir: IommuIrState::absent(),
         }
     }
 
@@ -881,6 +890,20 @@ pub fn attach_and_program_device(
         let d = manager.domain(domain)?;
         d.second_level_root.ok_or(IommuError::DomainNotFound)?
     };
+    // §5.4 step 5 (R0.7 25.8, P25-R5): when the covering Intel unit has IR
+    // enabled, the device's source-id IRTE must be programmed *before* the
+    // attach returns — a failed entry refuses the attach (fail closed).
+    // IR-absent units keep the §5.2 documented exception: the G3 fixed
+    // window runs DMA-translation-only (the §5.1 syscall gate already
+    // refuses passthrough claims on such units).
+    let covering_ir = manager
+        .units
+        .iter()
+        .find(|u| u.backend == IommuBackendKind::IntelVtd && u.covers(bdf) == IommuCoverage::Known)
+        .map(|u| u.ir.is_enabled());
+    if covering_ir == Some(true) {
+        intel_vtd::program_device_irte(&mut manager, bdf)?;
+    }
     manager.attach_device(domain, bdf)?;
     // Prefer the Intel backend when present (q35 + intel-iommu); AMD-Vi falls
     // back to the same call once its per-device context writer lands.
@@ -1043,6 +1066,22 @@ pub fn drain_faults() -> fault::DrainStats {
     }
     total
 }
+
+/// Realized IR state of the Intel unit at `register_base` — `None` when
+/// no such unit exists. `apply_dmar_inventory` calls this at install to
+/// publish the manager's program outcome onto the frozen inventory
+/// records, so the §5.1 gate reads the unit's actual IR state (R0.7
+/// 25.8). `ir` stays absent when the program pass never ran or IR was
+/// never enabled — readers treat both as fail-closed.
+pub fn ir_state_for_unit(register_base: u64) -> Option<IommuIrState> {
+    SMOKE_MANAGER
+        .lock()
+        .units
+        .iter()
+        .find(|u| u.backend == IommuBackendKind::IntelVtd && u.register_base == register_base)
+        .map(|u| u.ir)
+}
+
 
 /// Snapshot of any nonzero VT-d fault state across units (FSTS or FRCD).
 #[cfg(all(feature = "iommu-program", feature = "pci-program"))]

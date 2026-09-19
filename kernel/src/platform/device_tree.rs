@@ -483,18 +483,131 @@ impl DeviceScope {
 /// (mirrors the per-unit device-scope bound in `crate::acpi::dmar`).
 pub const MAX_IOMMU_SCOPES: usize = 16;
 
+/// Maximum programmed source-ids a unit's published IR state carries
+/// (R0.7 25.8). IRTE indexing is direct-mapped (slot == source-id) and
+/// the table is bounded separately (≤2048 slots); this bound models the
+/// per-unit attach set, not the table — a fuller set is a capacity
+/// failure, never silent truncation.
+pub const MAX_UNIT_IR_SIDS: usize = 32;
+
+/// §5.1 attach-gate verdict detail (R0.7 25.8, P25-R5).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum IrAttachDeny {
+    /// The unit has not enabled interrupt remapping — ECAP.IR absent or
+    /// the §5.4 sequence never completed. Fail closed.
+    NotEnabled,
+    /// IR is enabled but no IRTE is programmed for this source-id
+    /// (including a programmed entry bound to a different source-id).
+    SourceIdNotProgrammed,
+}
+
+/// A unit's published interrupt-remapping state — the §5.1 precondition
+/// evidence the attach gate consults (R0.7 25.8, P25-R5, DQ-25-8).
+///
+/// `absent()` is the construction-time default: no evidence that ECAP.IR
+/// exists or that `GCMD.IRE` completed. `mark_enabled` + `note_sid`
+/// publish the realized state (the manager's record at install; fixtures
+/// build it directly). Enabled-without-a-programmed-source-id still
+/// denies attach — presence AND entry are required.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IommuIrState {
+    enabled: bool,
+    sids: [u16; MAX_UNIT_IR_SIDS],
+    sid_count: usize,
+}
+
+impl IommuIrState {
+    /// No IR evidence — the fail-closed default.
+    #[must_use]
+    pub const fn absent() -> Self {
+        Self {
+            enabled: false,
+            sids: [0; MAX_UNIT_IR_SIDS],
+            sid_count: 0,
+        }
+    }
+
+    /// Enabled state carrying the given programmed source-id set.
+    /// `Err(IommuCapacityExceeded)` when the set exceeds
+    /// [`MAX_UNIT_IR_SIDS`] — a truncated set would under-deny silently.
+    pub fn enabled(sids: &[u16]) -> Result<Self> {
+        if sids.len() > MAX_UNIT_IR_SIDS {
+            return Err(PlatformError::IommuCapacityExceeded);
+        }
+        let mut state = Self::absent();
+        state.enabled = true;
+        let mut i = 0usize;
+        while i < sids.len() {
+            state.sids[i] = sids[i];
+            i += 1;
+        }
+        state.sid_count = sids.len();
+        Ok(state)
+    }
+
+    /// Whether interrupt remapping is enabled on the unit (the
+    /// `GCMD.IRE`→`GSTS.IES` sequence completed).
+    #[must_use]
+    pub const fn is_enabled(&self) -> bool {
+        self.enabled
+    }
+
+    /// Record the unit as IR-enabled (the §5.4 sequence completed).
+    pub fn mark_enabled(&mut self) {
+        self.enabled = true;
+    }
+
+    /// Whether `source_id` has a programmed IRTE slot recorded.
+    #[must_use]
+    pub fn sid_programmed(&self, source_id: u16) -> bool {
+        self.sids[..self.sid_count].contains(&source_id)
+    }
+
+    /// Record a programmed IRTE slot for `source_id` (idempotent).
+    /// `Err(IommuCapacityExceeded)` when the set is full — the caller
+    /// must treat the attach as refused (fail closed).
+    pub fn note_sid(&mut self, source_id: u16) -> Result<()> {
+        if self.sid_programmed(source_id) {
+            return Ok(());
+        }
+        if self.sid_count >= MAX_UNIT_IR_SIDS {
+            return Err(PlatformError::IommuCapacityExceeded);
+        }
+        self.sids[self.sid_count] = source_id;
+        self.sid_count += 1;
+        Ok(())
+    }
+
+    /// The §5.1 verdict for `source_id`: `Ok` iff the unit has IR
+    /// enabled AND the source-id's IRTE is programmed.
+    pub fn attach_verdict(&self, source_id: u16) -> core::result::Result<(), IrAttachDeny> {
+        if !self.enabled {
+            return Err(IrAttachDeny::NotEnabled);
+        }
+        if !self.sid_programmed(source_id) {
+            return Err(IrAttachDeny::SourceIdNotProgrammed);
+        }
+        Ok(())
+    }
+}
+
 /// A uniquely identified IOMMU unit and its firmware-derived device
 /// scopes. `scope` holds the first declared scope; additional scopes
 /// (multi-scope units — MULTISCOPE-REDUCTION-1 lifted in R0.7 step 25.6)
 /// live in `extra_scopes`. Coverage and overlap checks consult the full
 /// set via [`IommuUnit::scopes`]/[`IommuUnit::covers`]; `scope()` alone
 /// does not answer coverage.
+///
+/// `ir` carries the published §5.1 IR state (R0.7 25.8): absent at
+/// registration, published by the DMAR join when the manager's program
+/// pass reports realized IR state for the unit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct IommuUnit {
     id: IommuUnitId,
     scope: DeviceScope,
     extra_scopes: [Option<DeviceScope>; MAX_IOMMU_SCOPES - 1],
     extra_count: usize,
+    ir: IommuIrState,
 }
 
 impl IommuUnit {
@@ -506,6 +619,7 @@ impl IommuUnit {
             scope,
             extra_scopes: [None; MAX_IOMMU_SCOPES - 1],
             extra_count: 0,
+            ir: IommuIrState::absent(),
         }
     }
 
@@ -548,6 +662,25 @@ impl IommuUnit {
     #[must_use]
     pub fn covers(&self, device: &DeviceId) -> bool {
         self.scopes().any(|scope| scope.contains(*device))
+    }
+
+    /// The unit's published §5.1 IR state (absent unless published).
+    #[must_use]
+    pub const fn ir(&self) -> IommuIrState {
+        self.ir
+    }
+
+    /// Publish realized IR state onto this record (install-time mirror
+    /// of the manager's program outcome; fixtures set it directly).
+    pub fn set_ir_state(&mut self, ir: IommuIrState) {
+        self.ir = ir;
+    }
+
+    /// Builder: publish an enabled IR state carrying `sids` (test
+    /// fixtures / synthetic inventories — see `IommuIrState::enabled`).
+    pub fn with_ir_enabled(mut self, sids: &[u16]) -> Result<Self> {
+        self.ir = IommuIrState::enabled(sids)?;
+        Ok(self)
     }
 }
 
@@ -867,6 +1000,31 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
     /// Iterate registered IOMMU units without allocating.
     pub fn iommu_units(&self) -> impl Iterator<Item = &IommuUnit> + '_ {
         self.iommu_units.iter().flatten()
+    }
+
+    /// Return the registered unit record for `id` (the §5.1 gate reads
+    /// its published IR state through this — R0.7 25.8).
+    #[must_use]
+    pub fn iommu_unit(&self, id: IommuUnitId) -> Option<IommuUnit> {
+        self.iommu_units
+            .iter()
+            .flatten()
+            .find(|unit| unit.id() == id)
+            .copied()
+    }
+
+    /// Publish realized IR state onto a registered unit record
+    /// (`apply_dmar_inventory` mirrors the manager's program outcome at
+    /// install). `Err(NodeNotFound)` when no unit carries `id`.
+    pub fn set_unit_ir(&mut self, id: IommuUnitId, ir: IommuIrState) -> Result<()> {
+        let unit = self
+            .iommu_units
+            .iter_mut()
+            .flatten()
+            .find(|unit| unit.id() == id)
+            .ok_or(PlatformError::NodeNotFound)?;
+        unit.set_ir_state(ir);
+        Ok(())
     }
 }
 
