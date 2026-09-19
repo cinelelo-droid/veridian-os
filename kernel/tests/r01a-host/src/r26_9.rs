@@ -40,4 +40,54 @@ mod tests {
             "raw-phys IOAPIC base dereference"
         );
     }
+
+    /// M-2: IRTE writes are invisible to the interrupt-entry cache until
+    /// an IEC invalidation runs through the queued-invalidation
+    /// interface (§6.5.2.7-8) — the pin locks in the QI queue, the
+    /// IEC + Wait-descriptor submission, and its presence at every IRTE
+    /// program/drop site and at IR arm.
+    #[test]
+    fn m2_irte_writes_ended_by_iec_invalidation() {
+        let vtd = read_anchor("kernel/src/iommu/intel_vtd.rs");
+        for needle in [
+            "fn qi_iec_sync(",
+            "fn iec_invalidate_irte(",
+            "fn iec_invalidate_global(",
+            "encode_qi_iec_index(iidx, 0)",
+            "encode_qi_iec_global()",
+            "VT_D_IQA_REG",
+            "VT_D_IQT_REG",
+            "VT_D_IECTL_REG, VTD_IECTL_IM",
+            "GSTS_QIES",
+            "IommuTableKind::IntelInvQueue",
+            "IommuTableKind::IntelInvStatus",
+        ] {
+            assert!(vtd.contains(needle), "intel_vtd.rs missing {needle}");
+        }
+        // Every IRTE program/drop path submits the selective invalidate.
+        assert!(
+            vtd.matches("iec_invalidate_irte(manager, unit_index, index as u16)")
+                .count()
+                >= 2,
+            "program and drop sites must both invalidate the IEC"
+        );
+        let enc = read_anchor("kernel/src/iommu/intel_encoding.rs");
+        for needle in [
+            "pub const QI_IEC_TYPE: u64 = 0x4;",
+            "pub const QI_WAIT_TYPE: u64 = 0x5;",
+            "pub const fn encode_qi_iec_global()",
+            "pub const fn encode_qi_iec_index(",
+            "pub const fn encode_qi_wait_sw(",
+            "pub const fn encode_iqa(",
+            "pub const VTD_IECTL_IM",
+        ] {
+            assert!(enc.contains(needle), "intel_encoding.rs missing {needle}");
+        }
+        let modrs = read_anchor("kernel/src/iommu/mod.rs");
+        assert!(modrs.contains("IntelInvQueue,"));
+        assert!(modrs.contains("IntelInvStatus,"));
+        let tables = read_anchor("kernel/src/iommu/tables.rs");
+        assert!(tables.contains("pub struct IntelInvQueue"));
+        assert!(tables.contains("pub intel_invq: Option<IntelInvQueue>"));
+    }
 }

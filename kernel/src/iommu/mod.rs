@@ -81,6 +81,10 @@ pub enum IommuTableKind {
     IntelRootTable,
     IntelContextTable,
     IntelIrTable,
+    /// Queued-invalidation descriptor ring (§6.5.2) — one 4 KiB page.
+    IntelInvQueue,
+    /// Wait-descriptor status-write page for the invalidation queue.
+    IntelInvStatus,
     IntelSecondLevelRoot,
     AmdDeviceTable,
     AmdCommandBuffer,

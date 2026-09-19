@@ -26,14 +26,17 @@ use super::{IommuBackendKind, IommuError, IommuManager, IommuTableKind, IommuUni
 use super::intel_caps::VtdUnitCaps;
 #[cfg(feature = "iommu-program")]
 use super::intel_encoding::{
-    CCMD_ICC, FRCD_F, FSTS_PFO, FSTS_PPF, GCMD_SRTP, GCMD_TE, GSTS_RTPS, GSTS_TES,
-    IOTLB_IVT, SLPT_ADDR_MASK, SLPT_PRESENT, VT_D_CAP_REG, VT_D_CCMD_REG, VT_D_ECAP_REG,
-    VT_D_FSTS_REG, VT_D_GCMD_REG, VT_D_GSTS_REG, VT_D_IRTA_REG, VT_D_RTADDR_REG,
-    agaw_width, aw_to_level, ccmd_caig, context_entry_offset, decode_frcd,
-    encode_ccmd_domain, encode_ccmd_global, encode_context_entry, encode_frcd_release,
+    CCMD_ICC, FRCD_F, FSTS_PFO, FSTS_PPF, GCMD_QIE, GCMD_SRTP, GCMD_TE, GSTS_QIES,
+    GSTS_RTPS, GSTS_TES, IOTLB_IVT, QI_QUEUE_ENTRIES, SLPT_ADDR_MASK, SLPT_PRESENT,
+    VTD_IECTL_IM, VT_D_CAP_REG, VT_D_CCMD_REG, VT_D_ECAP_REG, VT_D_FSTS_REG,
+    VT_D_GCMD_REG, VT_D_GSTS_REG, VT_D_IECTL_REG, VT_D_IQA_REG, VT_D_IQT_REG,
+    VT_D_IRTA_REG, VT_D_RTADDR_REG, agaw_width, aw_to_level, ccmd_caig,
+    context_entry_offset, decode_frcd, ecap_qi, encode_ccmd_domain,
+    encode_ccmd_global, encode_context_entry, encode_frcd_release, encode_iqa,
     encode_iotlb_domain, encode_iotlb_global, encode_iotlb_page, encode_irta,
-    encode_irte_fixed, encode_root_entry, encode_slpt_dir_entry, encode_slpt_leaf_entry,
-    fsts_fri, gcmd_write, iotlb_iaig, slpt_addr, slpt_index, vtd_source_id,
+    encode_irte_fixed, encode_qi_iec_global, encode_qi_iec_index, encode_qi_wait_sw,
+    encode_root_entry, encode_slpt_dir_entry, encode_slpt_leaf_entry, fsts_fri,
+    gcmd_write, iotlb_iaig, slpt_addr, slpt_index, vtd_source_id,
 };
 #[cfg(feature = "iommu-program")]
 use super::intel_invscope::{ContextScope, InvalidatePlan, IotlbScope};
@@ -42,7 +45,7 @@ use super::intel_ir::{
     self, IRTE_ATTACH_DEST, IRTE_ATTACH_VECTOR, IrEnable, IrEnableError, IrRegs,
 };
 #[cfg(feature = "iommu-program")]
-use super::tables::IntelIrTable;
+use super::tables::{IntelInvQueue, IntelIrTable};
 
 #[cfg(feature = "iommu-program")]
 const POLL_LIMIT: usize = 1_000_000;
@@ -943,13 +946,142 @@ fn enable_unit_ir(
         IrEnableError::SirtpTimeout | IrEnableError::IreTimeout => IommuError::HardwareTimeout,
     })?;
 
+    // M-2 (26.9): the queued-invalidation interface is required before
+    // any IRTE is programmed — IEC invalidations submit only through it.
+    // A unit with ECAP.IR but no ECAP.QI cannot flush stale interrupt
+    // routes at all, so IR stays absent rather than arming a unit whose
+    // IRTE writes could never reach the cache.
+    if !ecap_qi(caps.ecap) {
+        crate::serial_println!(
+            "[IOMMU][VT-d] ECAP.QI=0 unit={} — cannot invalidate IEC; IR stays absent",
+            unit_index
+        );
+        return Err(IommuError::UnsafeToEnable);
+    }
+    let queue_base = manager.allocate_table_page(IommuTableKind::IntelInvQueue)?;
+    let status_base = manager.allocate_table_page(IommuTableKind::IntelInvStatus)?;
+    regs.write64(VT_D_IQA_REG, encode_iqa(queue_base.as_u64(), 0));
+    fence(Ordering::SeqCst);
+    // IECTL.IM stays masked: completion is the Wait descriptor's SW
+    // status write, never the invalidation-event interrupt.
+    regs.write32(VT_D_IECTL_REG, VTD_IECTL_IM);
+    regs.write32(
+        VT_D_GCMD_REG,
+        gcmd_write(regs.read32(VT_D_GSTS_REG), machine.gcmd_mask() | GCMD_QIE),
+    );
+    poll_status32(regs, VT_D_GSTS_REG, GSTS_QIES, GSTS_QIES)?;
+    crate::serial_println!(
+        "[IOMMU][VT-d] QI enabled unit={} queue={:#x}",
+        unit_index,
+        queue_base.as_u64()
+    );
+
+    {
+        let unit = &mut manager.units[unit_index];
+        unit.tables.intel_ir = Some(IntelIrTable {
+            base: table,
+            size_sel,
+        });
+        unit.tables.intel_invq = Some(IntelInvQueue {
+            queue_base,
+            status_base,
+            tail: 0,
+            marker: 0,
+        });
+    }
+    // Global IEC invalidation at arm time: any interrupt-entry cache
+    // state carried from pre-kernel execution is invalidated before the
+    // first device IRTE is programmed.
+    iec_invalidate_global(manager, unit_index)?;
+
+    manager.units[unit_index].ir.mark_enabled();
+    Ok(Some(machine.gcmd_mask() | GCMD_QIE))
+}
+
+/// Submit one IEC descriptor + its mandatory Wait descriptor through the
+/// unit's invalidation queue and bounded-poll the SW status dword for
+/// completion (§6.5.2.7-8 — an IEC invalidation must be followed by a
+/// wait; the status write is the completion channel since IECTL stays
+/// masked).
+#[cfg(feature = "iommu-program")]
+fn qi_iec_sync(regs: &VtdRegs, invq: &mut IntelInvQueue, iec_qw0: u64) -> Result<(), IommuError> {
+    const MASK: usize = QI_QUEUE_ENTRIES - 1;
+    let queue = (invq.queue_base.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
+    let status = (invq.status_base.as_u64() + DIRECT_MAP_OFFSET) as *mut u32;
+    // Skip a marker of 0 — the status page is zeroed, so 0 could alias a
+    // pre-write read and fake completion.
+    invq.marker = invq.marker.wrapping_add(1).max(1);
+    let marker = invq.marker;
+    unsafe {
+        core::ptr::write_volatile(status, 0);
+        let tail = invq.tail & MASK;
+        // Descriptors are 16 bytes (qw0, qw1): tail * 2 qwords.
+        core::ptr::write_volatile(queue.add(tail * 2), iec_qw0);
+        core::ptr::write_volatile(queue.add(tail * 2 + 1), 0);
+        let (wait_qw0, wait_qw1) =
+            encode_qi_wait_sw(invq.status_base.as_u64(), marker);
+        core::ptr::write_volatile(queue.add((tail + 1) * 2), wait_qw0);
+        core::ptr::write_volatile(queue.add((tail + 1) * 2 + 1), wait_qw1);
+    }
+    // The descriptor writes are to ordinary (WB) memory — fence before
+    // the IQT doorbell so the hardware never observes a torn tail.
+    fence(Ordering::SeqCst);
+    invq.tail = (invq.tail + 2) & MASK;
+    regs.write32(VT_D_IQT_REG, (invq.tail << 4) as u32);
+    fence(Ordering::SeqCst);
+
+    let mut polls = POLL_LIMIT;
+    loop {
+        let observed = unsafe { core::ptr::read_volatile(status) };
+        if observed == marker {
+            return Ok(());
+        }
+        if polls == 0 {
+            return Err(IommuError::HardwareTimeout);
+        }
+        polls -= 1;
+        core::hint::spin_loop();
+    }
+}
+
+/// Global IEC invalidation for the whole unit — used once at IR arm and
+/// whenever an index-selective invalidation can't be scoped.
+#[cfg(feature = "iommu-program")]
+fn iec_invalidate_global(
+    manager: &mut IommuManager,
+    unit_index: usize,
+) -> Result<(), IommuError> {
     let unit = &mut manager.units[unit_index];
-    unit.tables.intel_ir = Some(IntelIrTable {
-        base: table,
-        size_sel,
-    });
-    unit.ir.mark_enabled();
-    Ok(Some(machine.gcmd_mask()))
+    let invq = unit
+        .tables
+        .intel_invq
+        .as_mut()
+        .ok_or(IommuError::ProgramGuardFailed)?;
+    let regs = VtdRegs::map(unit.register_base)?;
+    qi_iec_sync(&regs, invq, encode_qi_iec_global())
+}
+
+/// Index-selective IEC invalidation for IRTE slot `iidx` (`im` bits
+/// scale the span). A no-op on IR-absent units — with no IR, nothing
+/// was programmed and nothing can be cached. `ir.enabled` without an
+/// invalidation queue is a program-guard violation (M-2).
+#[cfg(feature = "iommu-program")]
+fn iec_invalidate_irte(
+    manager: &mut IommuManager,
+    unit_index: usize,
+    iidx: u16,
+) -> Result<(), IommuError> {
+    let unit = &mut manager.units[unit_index];
+    if !unit.ir.is_enabled() {
+        return Ok(());
+    }
+    let invq = unit
+        .tables
+        .intel_invq
+        .as_mut()
+        .ok_or(IommuError::ProgramGuardFailed)?;
+    let regs = VtdRegs::map(unit.register_base)?;
+    qi_iec_sync(&regs, invq, encode_qi_iec_index(iidx, 0))
 }
 
 /// §5.4 step 5: program the covering unit's IRTE slot for `bdf` before an
@@ -993,8 +1125,13 @@ pub fn program_device_irte(manager: &mut IommuManager, bdf: Bdf) -> Result<(), I
         .ir
         .note_sid(sid)
         .map_err(|_| IommuError::CapacityFull)?;
+    // M-2 (26.9): the written entry reaches the interrupt-entry cache
+    // only through an IEC invalidation — without it silicon keeps the
+    // stale (empty or stale-remap) route. Index-selective: IM=0 covers
+    // exactly this slot.
+    iec_invalidate_irte(manager, unit_index, index as u16)?;
     crate::serial_println!(
-        "[IOMMU][VT-d] IRTE programmed bdf={} sid={:#x} index={} table={:#x}",
+        "[IOMMU][VT-d] IRTE programmed+IEC bdf={} sid={:#x} index={} table={:#x}",
         bdf,
         sid,
         index,
@@ -1035,9 +1172,15 @@ pub(crate) fn unprogram_device_irte(
         core::ptr::write_volatile(slots.add(index as usize * 2 + 1), 0);
     }
     fence(Ordering::SeqCst);
+    // M-2 (26.9): dropping the IRTE needs the same IEC invalidation as
+    // programming it — the cached route outlives the table write
+    // otherwise. The sid record is forgotten only after the invalidate
+    // lands, so a failed flush keeps the honest programmed claim for a
+    // retry.
+    iec_invalidate_irte(manager, unit_index, index as u16)?;
     manager.units[unit_index].ir.forget_sid(sid);
     crate::serial_println!(
-        "[IOMMU][VT-d] IRTE cleared bdf={} sid={:#x} index={}",
+        "[IOMMU][VT-d] IRTE cleared+IEC bdf={} sid={:#x} index={}",
         bdf,
         sid,
         index

@@ -79,6 +79,20 @@ impl IntelContextMap {
     }
 }
 
+/// Queued-invalidation ring state for one VT-d unit (§6.5.2, 26.9
+/// M-2): `queue_base` is a 256-entry ring of 16-byte descriptors (one
+/// 4 KiB page, QS = 0), `status_base` a separate page whose dword 0
+/// receives Wait-descriptor SW status writes; `tail` is the software
+/// ring position (descriptor index mod 256) and `marker` the status
+/// value the most recent wait descriptor was armed to write.
+#[derive(Debug, Clone, Copy)]
+pub struct IntelInvQueue {
+    pub queue_base: PhysAddr,
+    pub status_base: PhysAddr,
+    pub tail: usize,
+    pub marker: u32,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct IommuUnitTables {
     pub intel_root: Option<PhysAddr>,
@@ -89,6 +103,10 @@ pub struct IommuUnitTables {
     /// sequence ran — `None` marks the unit IR-absent (fail closed at the
     /// §5.1 attach gate).
     pub intel_ir: Option<IntelIrTable>,
+    /// Queued-invalidation ring — allocated only on units whose IR
+    /// enable sequence programmed it; IEC invalidations submit through
+    /// it. `ir.enabled` without a queue is a program guard violation.
+    pub intel_invq: Option<IntelInvQueue>,
     pub amd_device: Option<PhysAddr>,
     pub amd_command: Option<PhysAddr>,
     pub amd_event: Option<PhysAddr>,
@@ -100,6 +118,7 @@ impl IommuUnitTables {
             intel_root: None,
             intel_contexts: IntelContextMap::new(),
             intel_ir: None,
+            intel_invq: None,
             amd_device: None,
             amd_command: None,
             amd_event: None,
