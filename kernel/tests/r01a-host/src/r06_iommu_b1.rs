@@ -625,6 +625,8 @@ mod tests {
                 pri_enabled: None,
                 pasid_enabled: None,
             },
+            rmrr_covered: false,
+            identity_map_policy: false,
         }), Err(BrokerError::InvalidStateTransition));
     }
 

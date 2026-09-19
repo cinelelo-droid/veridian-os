@@ -45,6 +45,11 @@ pub enum IommuAssignmentReason {
     UnsafePasid,
     /// An unsafe capability state is unknown or unsettled.
     UnknownUnsafeCapabilityState,
+    /// A firmware RMRR deny entry covers the device: its DMA must
+    /// identity-map the reserved window, and no backend in this phase
+    /// programs identity mappings (R0.7 P25-R7, DQ-25-6). Precedes every
+    /// other verdict.
+    RmrrRequiresIdentityMap,
 }
 
 /// Output of the IOMMU assignment policy.
@@ -109,6 +114,14 @@ pub struct IommuAssignmentInput {
     pub peer_group_members_assigned: bool,
     /// Evidence for the unsafe SR-IOV/ARI/ATS/PRI/PASID capabilities.
     pub unsafe_capabilities: IommuUnsafeCapabilities,
+    /// Whether a firmware RMRR deny entry covers the device (R0.7
+    /// P25-R7), gathered from `DeviceTree::rmrr_covers`.
+    pub rmrr_covered: bool,
+    /// Whether the caller intends an identity-map translation policy.
+    /// The P25-R7 escape hatch making an RMRR-covered device
+    /// assignable; no caller in this phase sets it (DQ-25-6 defers
+    /// identity-mapping until a target device requires it).
+    pub identity_map_policy: bool,
 }
 
 /// Pure evaluator for the ratified IOMMU assignment contract.
@@ -121,6 +134,14 @@ impl IommuAssignmentPolicy {
     /// named by §6.2–§6.5 and any ambiguity or missing evidence returns
     /// `Blocked`.
     pub fn evaluate(input: &IommuAssignmentInput) -> IommuAssignmentResult {
+        // RMRR deny-list precedes every §6 predicate (R0.7 P25-R7): a
+        // device under a firmware reserved-memory region needs
+        // identity-mapped DMA through it, and absent an identity-map
+        // policy (DQ-25-6) no later verdict can let it through.
+        if input.rmrr_covered && !input.identity_map_policy {
+            return IommuAssignmentResult::Blocked(IommuAssignmentReason::RmrrRequiresIdentityMap);
+        }
+
         // §6.2 Predicate 1: firmware IOMMU coverage.
         match input.coverage {
             DeviceProtection::Covered(expected) => {
