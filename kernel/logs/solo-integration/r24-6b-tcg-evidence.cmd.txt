@@ -1,0 +1,115 @@
+# Phase 24.6b — TCG evidence for the R0.8 claim path (lane E)
+#
+# Scope honored: claim → DDENV → driver boot → IRQ bind→notify→ack →
+# anchor revoke → cap-death → re-claim(new generation) under QEMU TCG
+# with `r02b-i1-logical-topology` enabled. No contract text touched;
+# kernel/ untouched.
+#
+# Read first (in order):
+#   PLAN-PHASE24.md (24.6b, R-24-1..7)
+#   docs/ring0/R0_8_DRIVER_DOMAINS.md §§1,3,4,7 (claim/DDENV/lifecycle)
+#   init/src/loader.rs (DRIVER_DOMAINS, spawn_driver_domain, choreo)
+#   tcg_driver/src/main.rs, tools/run-r24-6b-tcg.sh
+#
+# ── tcg_driver/ (new crate, agent.ld shape like vmm_smoke) ───────
+#   _start reads arg0 = DDENV_MAP_VADDR; corroborate_ddenv() asserts
+#   EVERY field against the declared record (ns=1,id=0, GENERIC,
+#   tag 0x10, EXCLUSIVE, phys 0xFE80_0000/0x1000, cap slots 32/33/34,
+#   dma DDENV_SLOT_NONE). Then: retype own Notification@40 from the
+#   bootstrap Untyped → vspace_map_frame_into IoMem@32 → volatile read
+#   → interrupt_bind(Interrupt@33, notif@40, badge 0x246B) → irq_ack arm
+#   → wait/notified → irq_ack → virtio_get_status(handle@34) →
+#   PHASE_DONE → wait I2D_REVOKED → probe all three claim slots must
+#   Err → DEATH_OK → wait I2D_RECLAIMED → gen2 = (bits>>8) != gen1 →
+#   irq_ack re-arm on gen-2 Interrupt cap (BOUND_INTERRUPTS keeps the
+#   bound notification alive across generations — re-bind is refused
+#   by design) → IoMem re-map → GEN2_ARMED → notified gen2 → ack →
+#   PASS → process_exit.
+#
+# ── init wiring (the only init edits) ────────────────────────────
+#   loader.rs:
+#     DomainSyncNotifs{init_i2d,child_i2d,init_d2i,child_d2i} +
+#     DriverDomainSpec.sync — tcg spec carries Some({450,41,451,42}),
+#     vmm_smoke None.
+#     spawn_driver_domain -> bool; step 7.5 mints both notifications
+#     into the child BEFORE start (slots must exist at first instr).
+#     FIX (first-ever execution of spawn_driver_domain): per-page
+#     staging slot bump replaces cnode_revoke(stage) — SYS_CNODE_REVOKE
+#     kills the cap AND reclaims the frame object, unmapping the child
+#     page just installed; every domain would have faulted at entry
+#     (observed: PF at 0x400450 = e_entry before the fix). Mirrors
+#     spawn_agent's current_frame_slot bump. tcg stage window 465..489.
+#     tcg_choreo_thread (slot 452): outb() on the QEMU isa-serial at
+#     0x3e8 — THR-empty pending at reset so IER 0x00→0x02 is a real
+#     rising edge on GSI 11 → IOAPIC → vector 43 → mask-on-arrival →
+#     bound notification. Sequence: wait D2I_ARMED → pulse →
+#     "irq fired gen=1" → wait PHASE_DONE → cnode_revoke(anchor 408)
+#     → "anchor revoked" → signal I2D_REVOKED → wait DEATH_OK →
+#     device_claim(..., anchor 409) → "re-claim gen=N" →
+#     I2D_RECLAIMED|gen<<8 → wait GEN2_ARMED → pulse → gen=2 → done.
+#     start_domain_choreo(): IoPort cap badge (0x3e8|0x3e9<<16)@453,
+#     retype_tcb+create(spec ptr arg)+configure(inherit)+
+#     SYS_IOPORT_ENABLE+start; no-op when spec.sync is None.
+#   main.rs:
+#     domain loop calls start_domain_choreo(spec) when spawn returned.
+#     Coordinator blocker (option (a) taken — small, in-lane): authored
+#     reserved-page (ns=1,id=2) and framebuffer (ns=1,id=1) records
+#     overlap init's slot-20/21 untypeds, so validate_iomem /
+#     validate_console_and_shell retypes fail closed under this
+#     profile. Fix: claim the declared record into the OWNING root
+#     before the retype — init claims reserved-page into its own root
+#     (claim window 460/461, anchor 462) before the slot-20→IoMem
+#     retype and releases it via anchor revoke after cleanup;
+#     validate_console_and_shell claims the framebuffer into the
+#     console's registered root (window 22/23, anchor 464) after
+#     tcb_configure. Both gated on inventory resolve → zero behavior
+#     change without the feature.
+#
+# ── tools/run-r24-6b-tcg.sh (new, r21-2 precedent) ───────────────
+#   -accel tcg -cpu max -machine q35 -smp 1 -m 256M, serial stdio,
+#   timeout-124 semantics, --run-root layout (logs/esp/ovmf/target).
+#   Kernel built --features r02b-i1-logical-topology (stays gated).
+#   -chardev null,id=tcgirq -device isa-serial,iobase=0x3e8,irq=11 —
+#   the declared TCG test device's ISA line 11.
+#   Release default: debug kernel overflows the BSP 256KiB stack in
+#   install_from_madt (wiring.rs's own S7-BLOCKER comment; double
+#   fault observed) — kernel-side, pre-existing, out of lane.
+#   initramfs = tcg_driver.elf ONLY. registry/llm/vision/vfs absent:
+#   the Phase 11.4 registry reply-failure test wedges boot on this
+#   profile (doomed-client 50us IPC deadline never lands; init spins a
+#   2,000,000-yield loop) — REPRODUCED on the unmodified baseline
+#   a7b6c1a under the same profile (both TCG and KVM), so it is a
+#   pre-existing defect outside this lane, not a fixture artifact.
+#   Ordered marker scan appended to this file's sibling .cmd.txt at
+#   kernel/logs/r24-6b/logs/r24-6b-tcg.cmd.txt.
+#
+# ── Evidence (kernel/logs/r24-6b/logs/r24-6b-tcg.log) ────────────
+#   [INVENTORY] published 3 devices + 1 authority
+#   domain spawned → [TCG-DRIVER] boot arg0=0x7ffffd000000
+#   claim corroborated gen=1 → iomem mapped → SYS_INTERRUPT_BIND
+#   "Bound IRQ 11 to Notification 3 badge 0x246b" → irq bound/armed →
+#   choreo IER pulse → REAL GSI-11 edge → irq notified badge=0x246b →
+#   acked → handle touched (SYS_VIRTIO_GET_STATUS unimplemented on this
+#   profile -> typed err; cap delivery itself proven by DDENV).
+#   anchor revoked → driver probes: VSPACE_MAP_FRAME + IRQ_ACK both
+#   "invalid capability pointer" → caps dead → re-claim gen=2 (NEW
+#   GENERATION — resolve_swept_claims released ownership) → gen2 caps
+#   live → second real edge → notified/acked gen2 → PASS.
+#   Post-PASS "cspace destroy: root CNode still referenced" + GP dump:
+#   process_exit refusal while init's live gen-2 anchor references the
+#   domain root — the expected signature, evidence that anchors pin
+#   domain teardown.
+#   iter1_marker_chain=present_in_order (18 markers, ordered).
+#
+# ── Verification ────────────────────────────────────────────────
+#   cargo check -p veridian-kernel (default + r02b-i1-logical-topology)
+#     -p veridian-shared -p init -p libveridian -p vmm_smoke  -> green
+#   tcg_driver builds+links under agent.ld flags               -> green
+#   r01a-host via neutral-cwd --manifest-path workaround:
+#     1314 passed + 19 ignored + 19 doctests, 0 failed
+#   QEMU TCG run EXECUTED: log above, marker chain verified.
+#
+# STOP conditions: none reached in-lane. Out-of-lane pre-existing
+# defects documented (not fixed): REG doomed-client deadline stall;
+# debug-build install_from_madt stack overflow; SYS_VIRTIO_GET_STATUS
+# absent from this profile's dispatch.

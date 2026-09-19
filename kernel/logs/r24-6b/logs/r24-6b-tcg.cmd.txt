@@ -1,0 +1,18 @@
+timestamp_start=2026-09-19T07:22:01+00:00
+features=r02b-i1-logical-topology
+init_features=
+smp=1
+timeout_s=150
+repeat=1
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, isa-serial@0x3e8 irq=11)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 07:22:01 up 51 min,  0 users,  load average: 0.04, 0.24, 0.37
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -chardev null,id=tcgirq -device isa-serial,iobase=0x3e8,irq=11,chardev=tcgirq -drive format=raw,file=fat:rw:kernel/logs/r24-6b/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/r24-6b/ovmf/OVMF_VARS-r24-6b.fd -display none
+note=TCG serial-marker evidence for the R0.8 claim path; not a performance claim
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chain=present_in_order
+iter1_log_sha256=22be02c403ff77e58ec6e39c6e30ecd0a98a01993f4d087f1cfeae1891b0b7bd
+timestamp_end=2026-09-19T07:24:31+00:00
+exit_status=0
