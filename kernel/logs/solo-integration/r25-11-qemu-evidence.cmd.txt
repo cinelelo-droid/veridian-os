@@ -1,0 +1,145 @@
+# r25-11-qemu-evidence — Phase 25.11 (R0.7 VT-d emulated evidence, TCG)
+# Base: origin/hoplite/parion-f1e092d0 (04a2032).
+# Branch: p25/j-qemu-evidence.
+# Output: TCG (emulated — NOT hardware) evidence for the Intel VT-d
+#   path: DMAR discovery → per-unit CAP/ECAP readback → root/context
+#   programming → boot-setup global invalidate → GCMD.TE enable →
+#   selftest SLPT translation roundtrip → virtio attach + real device
+#   DMA roundtrip → revoke unmap → induced fault (FSTS/FRCD) →
+#   production drain_faults() consumption. Runner:
+#   tools/run-r25-11-tcg.sh (TCG variant of run-iommu-kvm.sh, modeled
+#   on run-r24-6b-tcg.sh conventions). Raw logs + per-run sidecars
+#   (command, exit status, sha256) under kernel/logs/r25-11/logs/.
+
+## Steps performed
+
+# 1. Branch + toolchain
+git checkout -b p25/j-qemu-evidence origin/hoplite/parion-f1e092d0
+# rust-toolchain.toml pinned nightly-2026-09-02 via rustup; QEMU
+# qemu-system-x86_64 6.2.0 + ovmf 2022.02.
+
+# 2. Normative inputs read:
+#    - PLAN-PHASE25.md step 25.11 row + rulings P25-R2 (legacy mode,
+#      ECS fail-close), P25-R3 (per-bus contexts), P25-R4 (DID-scoped
+#      invalidation, PSI), P25-R5 (IR before attach), P25-R7 (RMRR
+#      deny), P25-R8 (polled FSTS/FRCD drain), P25-R10 (per-device
+#      unit→backend resolve).
+#    - docs/ring0/R0_6_IOMMU_DESIGN.md §4.5/§5; R0_7_VTD_SURFACE_AUDIT.
+#    - tools/run-iommu-kvm.sh, tools/run-r24-6b-tcg.sh (staging rules:
+#      registry.elf wedges boot under r02b-i1-logical-topology — stage
+#      only the ELFs the lane needs), kernel/src/iommu/*, main.rs
+#      feature gating, virtio/handoff.rs + boot_selftest.rs,
+#      crates/virtio-blk-driver.
+
+# 3. Runner: tools/run-r25-11-tcg.sh — TCG, q35, -accel tcg -cpu max.
+#    QEMU 6.2's intel-iommu has NO `dma-translation` property (added
+#    ~7.x as an opt-out for IR-only operation); DMA translation is
+#    unconditional under GCMD.TE on 6.2. The script probes
+#    `-device intel-iommu,help` and appends the property only when
+#    advertised; the committed runs used `intel-iommu,intremap=on`.
+#    initramfs stages virtio_blk_driver.elf only. Per-log sidecar
+#    <log>.cmd.txt records command/exit/sha256 (run-iommu-kvm.sh
+#    conventions); ordered marker chain enforced.
+
+# 4. Three feature tiers, each 1 iteration, TCG, q35, -cpu max:
+#    a. smoke  (--features iommu-smoke, no virtio driver):
+#       read-only discovery + blocked-domain assignment.
+#       kernel/logs/r25-11/logs/r25-11-tcg-smoke.log
+#       sha256=ebb6aa685ed6eade4d87dc921273ac4d3611cbb813dc93afa0c080eb4f9cf7b8
+#    b. dry    (--features iommu-program, no virtio driver):
+#       caps probe + blocked programming + drain; TE NOT enabled.
+#       kernel/logs/r25-11/logs/r25-11-tcg-dry.log
+#       sha256=d63d39b421b647e89400848ce82d54a3704545fba366a3e946b3c47bbe02b0a9
+#    c. confirm(--features pci-program,iommu-program-confirm,
+#       virtio_blk_driver.elf staged): full evidence chain incl.
+#       TE enable + device DMA + induced fault. 
+#       kernel/logs/r25-11/logs/r25-11-tcg.log
+#       sha256=27a3b85f3a93a69cc0c837c33215b7112dac5cc065ee995a2cbc2f7f05d24a61
+#    All three: marker_chain=present_in_order, exit=124 (designed
+#    timeout — kernel parks; -no-shutdown/-no-reboot).
+
+# 5. Evidence observed (TCG, from the committed logs):
+#    - DMAR: [ACPI] table DMAR phys=0xfb74000 len=128; DRHD segment=0
+#      base=0xfed90000 include_all=false scopes=8 — type=3 IOAPIC
+#      (bus=0xff:00.0, sid 0xff00) + type=1 PCI scopes bus0 dev
+#      0/1/2/3/1f.0/1f.2/1f.3.
+#    - CAP/ECAP readback: cap=0x00d2008c22260206 ecap=0x0000000000f00f4a
+#      → sagaw=0x02 mgaw=39 did_width=16 aw=1 psi=true nfr=1
+#      frcd_off=0x220 iotlb_off=0xf8 ir=true ecs=false smts=false
+#      (VtdUnitCaps fields logged per unit).
+#    - Root/context programming: RTADDR write → GCMD.SRTP → GSTS.RTPS;
+#      per-bus context tables (2); blocked-domain CEs written.
+#    - Boot-setup invalidate: global CCMD/IOTLB plan executes;
+#      CAIG/IAIG readback logged but not asserted (hardware-gated,
+#      per 25.5).
+#    - IR: enable attempted; returned UnsafeToEnable — QEMU's IOAPIC
+#      scope source-id 0xff00 (65280) exceeds IR_TABLE_MAX_SID=2047
+#      (pinned by r01a-host r25_8.rs: IR_TABLE_MAX_SIZE_SEL==10).
+#      Unit stays IR-absent — designed fail-closed, emulated-platform-
+#      gated; IRTA/SIRTP not exercised (also hardware-gated upstream).
+#    - TE: GCMD.TE asserted → GSTS.TES read back set (confirm tier).
+#    - Translation roundtrip: selftest builds a DMA domain + SLPT,
+#      maps IOVA→HPA, walks to the leaf PTE —
+#      "[PHASE4] iommu selftest roundtrip PASS".
+#    - Device attach: broker provisioned virtio-blk →
+#      program_device_context (did=2, scope-exact unit) → domain-scoped
+#      invalidate → driver maps IOVA window via SYS_VIRTIO_DMA_MAP →
+#      real translated DMA read through the emulated IOMMU —
+#      "[PHASE4] virtio blk round-trip PASS".
+#    - Fault path (induced, honest): revoke unmaps the window, arms the
+#      queue doorbell, then a final doorbell hits the now-unmapped
+#      IOVA — QEMU reports
+#      "vtd_iova_to_slpte: detected slpte permission error
+#       (iova=0x40020180, level=0x1, slpte=0x0, write=0)" and
+#      "vtd_iommu_translate: detected translation failure
+#       (dev=00:03:00)"; kernel logs
+#      "[PHASE4] iommu fault verified reason=dma-to-unmapped-iova
+#       fsts=0x00000002 frcd=0x40020000:0xc000000600000018"
+#      (FSTS.PPF set, real FRCD payload — sid=0x0018 reason=0x0106
+#      iova=0x40020000, better than the old KVM run's frcd=0x0:0x0).
+#    - Drain: drain_faults() consumed the record via the production
+#      path — FRCD read → context quarantine → domain-scoped
+#      invalidate → F release → FSTS W1C ack;
+#      "[IOMMU][VT-d] drain unresolved unit=0 frcd=0 did=Some(2)
+#       reason=0x0106 iova=0x40020000 sid=0x0018" then
+#      records=1 delivered=0 unresolved=1. delivered=0 is honest: DID 2
+#      is the manager-level selftest domain (open_authorized_domain),
+#      not a cap-space DmaDomainObject — no delivery target exists;
+#      quarantine+invalidate+ack still ran.
+#    - Clean state: post-program drain pass (wired in-lane, manager
+#      guard dropped first — CAP_SPACE→SMOKE_MANAGER order)
+#      records=0; shutdown PASS.
+
+# 6. In-lane fix (one real bug, commit `phase25 25.11: fix ...`):
+#    virtio/boot_selftest.rs called broker.revoke_device() on a
+#    ProvisionedState session at 4 sites — revoke_device is
+#    Bound/Active-only since 2591d49 (phase19 F-11); the legal exit is
+#    release_provisioned. The stale call sites wedged the selftest at
+#    "broker revoke FAILED reason=InvalidStateTransition" before
+#    authorize_range/set_iommu_domain ran. Fixed → full evidence
+#    chain above. No docs/ring0/ normative text touched.
+
+## Result
+
+# cargo check: clean (0 errors) under default, r02b-i1-logical-topology,
+#   iommu, iommu-program, pci-program, pci-program+iommu-program-confirm;
+#   veridian-shared/init/libveridian/vmm_smoke clean.
+# r01a-host (neutral cwd /tmp, RUST_MIN_STACK=16777216): 1442/0/19 —
+#   baseline held, zero regressions (one flaky run showed 19 ipc
+#   timing failures; two repeat runs clean at baseline).
+# QEMU TCG runs: 3/3 marker chains present_in_order, exit=124 designed
+#   timeout each; commands/sha256s above and in per-log .cmd.txt
+#   sidecars.
+
+## Hardware-gated (not emulated-evidence):
+#   - CAIG/IAIG granularity readback (logged, never asserted).
+#   - IR enable on this emulated unit (IOAPIC sid 0xff00 > table max;
+#     fail-closed by design) — IRTA/SIRTP programming remains
+#     real-hardware evidence for 25.12.
+#   - Everything else (TE, SLPT roundtrip, attach DMA, induced fault,
+#     drain) is emulated evidence only — no hardware claims.
+
+cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+# (E0152 duplicate-lang-item workaround: run via --manifest-path from
+# /tmp, same as the documented harness note.)
