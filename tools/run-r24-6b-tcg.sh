@@ -34,6 +34,7 @@ esp_dir=""
 run_root="${RUN_ROOT:-}"
 skip_build=0
 display_none=1
+with_registry=0
 
 usage() {
     cat <<'USAGE'
@@ -51,6 +52,8 @@ Options:
   --esp DIR             Temporary ESP directory (required unless RUN_ROOT set)
   --run-root DIR        Artifact root; defaults log/esp/ovmf under it
   --skip-build          Reuse already-built ESP contents
+  --with-registry       Also stage registry.elf (runs the Phase-11.4
+                        doomed-client reply-failure self-test at boot)
   --debug               Debug build for kernel/init (default: release —
                         debug kernel overflows the BSP stack in
                         install_from_madt under this profile)
@@ -73,6 +76,7 @@ while [[ $# -gt 0 ]]; do
         --esp) esp_dir="${2:?}"; shift 2 ;;
         --run-root) run_root="${2:?}"; shift 2 ;;
         --skip-build) skip_build=1; shift ;;
+        --with-registry) with_registry=1; shift ;;
         --release) build_mode="release"; shift ;;
         --debug) build_mode="debug"; shift ;;
         --show-display) display_none=0; shift ;;
@@ -149,19 +153,21 @@ build_disk() {
     with_rustflags "-C link-arg=-Tinit/linker.ld -C link-arg=--entry=_start -C link-arg=-z -C link-arg=max-page-size=4096 -C relocation-model=static -C code-model=small -C link-arg=-static -C link-arg=--no-dynamic-linker" \
         cargo "${init_args[@]}"
 
-    # Only tcg_driver.elf is staged. registry/llm/vision/vfs are all
-    # deliberately absent: the Phase 11.4 registry reply-failure test
-    # that runs when registry.elf is present wedges boot on this
-    # profile (doomed-client deadline never lands; init spins a
-    # 2,000,000-iteration yield loop) — reproduced on the unmodified
-    # baseline — and llm/vision/vfs are unrelated to the claim path.
+    # tcg_driver is always staged. registry.elf is staged only under
+    # --with-registry: its presence runs the Phase-11.4 doomed-client
+    # reply-failure self-test (which historically wedged this profile).
+    # llm/vision/vfs stay absent — unrelated to the claim path.
     # init falls through the not-found lines straight to DRIVER_DOMAINS.
 
-    # tcg_driver: always release — the dev-profile ELF exceeds the
-    # bootstrap-untyped headroom init's loader retypes pages from
+    # tcg_driver/registry: always release — the dev-profile ELF exceeds
+    # the bootstrap-untyped headroom init's loader retypes pages from
     # (same sizing rule as virtio-blk-driver in run-phase4-virtio.sh).
     with_rustflags "$AGENT_RUSTFLAGS" \
         cargo build -p tcg_driver --target x86_64-unknown-none --release
+    if [[ "$with_registry" -eq 1 ]]; then
+        with_rustflags "$AGENT_RUSTFLAGS" \
+            cargo build -p registry --target x86_64-unknown-none --release
+    fi
 
     local target_dir="$cargo_target/x86_64-unknown-none/${build_mode}"
     local uefi_dir="$cargo_target/x86_64-unknown-uefi/${build_mode}"
@@ -172,8 +178,13 @@ build_disk() {
         mkdir -p "$stage"
     fi
 
+    local tar_entries=(tcg_driver.elf)
     cp "$cargo_target/x86_64-unknown-none/release/tcg_driver" "$stage/tcg_driver.elf"
-    (cd "$stage" && tar --format=ustar -cf initramfs.tar tcg_driver.elf)
+    if [[ "$with_registry" -eq 1 ]]; then
+        cp "$cargo_target/x86_64-unknown-none/release/registry" "$stage/registry.elf"
+        tar_entries+=(registry.elf)
+    fi
+    (cd "$stage" && tar --format=ustar -cf initramfs.tar "${tar_entries[@]}")
 
     local kernel_elf="${target_dir}/veridian-kernel"
     local kernel_bin="${target_dir}/veridian-kernel.bin"
