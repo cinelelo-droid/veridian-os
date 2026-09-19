@@ -78,6 +78,22 @@ pub const GSTS_FLS: u32 = 1 << 29;
 pub const GSTS_RTPS: u32 = 1 << 30;
 pub const GSTS_TES: u32 = 1 << 31;
 
+/// GCMD preserve mask for the spec's serialized update recipe
+/// (§10.4.4): `GCMD = (GSTS & GCMD_PRESERVE_MASK) | new_bits`. Keeps
+/// the enable bits GSTS mirrors back (TE, EAFL, QIE, IRE, CFI, plus
+/// the reserved low field) and drops the one-shot command bits
+/// (SRTP, SFL, WBF, SIRTP) that complete-and-clear in hardware.
+pub const GCMD_PRESERVE_MASK: u32 = 0x96FF_FFFF;
+
+/// Compose a GCMD write: the latched enable bits observed in `gsts`
+/// carried forward, OR'd with the new command/request bits. GCMD is a
+/// desired-state register — an enable bit absent from a write is a
+/// request to disable that feature, so every write must carry forward
+/// the latched state it does not intend to change.
+pub const fn gcmd_write(gsts: u32, new_bits: u32) -> u32 {
+    (gsts & GCMD_PRESERVE_MASK) | new_bits
+}
+
 // ---------------------------------------------------------------------------
 // RTADDR (0x20) — root-table pointer + translation-table mode.
 // ---------------------------------------------------------------------------
