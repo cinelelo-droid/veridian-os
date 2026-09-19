@@ -36,7 +36,6 @@ use crate::platform::device_tree::{
     DeviceTree, MAX_IRQ_SOURCES, MAX_MMIO_WINDOWS, MmioWindow,
 };
 use crate::platform::interrupt::{InterruptSource, PciBdf};
-#[cfg(test)]
 use crate::platform::iommu_wiring::{DeviceProtection, resolve_protection};
 use crate::platform::ownership::{self, ClaimRecordState, pack_owner_root};
 #[cfg(test)]
@@ -2218,18 +2217,31 @@ impl CapabilitySpace {
         // claimable set — an absent record (or no installed inventory
         // at all) is DEVICE_UNKNOWN.
         let tree = claim_inventory_tree();
-        let (resources, authority_class) = match target {
+        let (resources, authority_class, dma_covered) = match target {
             ClaimTarget::Device(id) => {
                 let device = tree
                     .and_then(|tree| tree.device(&id))
                     .ok_or(ClaimError::Unknown)?;
-                (Some(*device.resources()), None)
+                // P25-R6 (DMAR→inventory join): a PCI endpoint mints DMA
+                // authority only when a registered IOMMU unit's declared
+                // scope contains it — `resolve_protection` scope-exactness,
+                // never segment-or-include-all or declaration alone. DMAR
+                // never scopes `Platform` ids, so their declared scope
+                // continues to gate the mint directly.
+                let dma_covered = match id {
+                    DeviceId::Pci(_) => matches!(
+                        tree.map(|tree| resolve_protection(tree, &id)),
+                        Some(DeviceProtection::Covered(_))
+                    ),
+                    DeviceId::Platform { .. } => true,
+                };
+                (Some(*device.resources()), None, dma_covered)
             }
             ClaimTarget::Authority(record_id) => {
                 let record = tree
                     .and_then(|tree| tree.authority_record(record_id))
                     .ok_or(ClaimError::Unknown)?;
-                (None, Some(record.grant_class()))
+                (None, Some(record.grant_class()), false)
             }
         };
 
@@ -2272,8 +2284,9 @@ impl CapabilitySpace {
         // MMIO window, one singleton Interrupt per declared ISA source
         // (§5: MSI/MSI-X sources deliver no cap until a contract
         // amendment names the path), DEVICE_DMA authority iff the
-        // record declares a DMA scope, then the pure VirtioDevice
-        // handle. A namespace-2 claim installs only the record's
+        // record declares a DMA scope and (PCI endpoints — P25-R6) an
+        // IOMMU unit's scope covers the device, then the pure
+        // VirtioDevice handle. A namespace-2 claim installs only the record's
         // Authority cap — an authority record is not a device.
         let mut plan: heapless::Vec<ClaimSlot, MAX_CLAIM_WINDOW> = heapless::Vec::new();
         if let Some(class) = authority_class {
@@ -2302,7 +2315,7 @@ impl CapabilitySpace {
                     let _ = plan.push(ClaimSlot::Interrupt { line });
                 }
             }
-            if resources.dma_scope().is_some() {
+            if resources.dma_scope().is_some() && dma_covered {
                 let _ = plan.push(ClaimSlot::Authority(AuthorityGrantClass::DeviceDma));
             }
             let _ = plan.push(ClaimSlot::DeviceHandle);

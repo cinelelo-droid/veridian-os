@@ -39,7 +39,9 @@ pub mod graph;
 pub mod id;
 /// Strongly typed interrupt sources, routes, and the bounded interrupt router.
 pub mod interrupt;
-/// Phase 3: deterministic reduction of firmware IOMMU units into the model.
+/// Phase 3: deterministic materialization of firmware IOMMU units into the
+/// model (all declared scopes expressed — R0.7 25.6 lifted the single-scope
+/// reduction).
 pub mod iommu_wiring;
 mod memory;
 /// Typed platform nodes (CPU, memory, device, interrupt controller) and semantic keys.
