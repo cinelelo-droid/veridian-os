@@ -1,0 +1,139 @@
+# r27-plan — PLAN-PHASE27 draft (planning lane, no implementation)
+#
+# Tasking: draft PLAN-PHASE27.md continuing Track-E after the merged
+# Phase-26 wave (claim-model production driver domain proven; 26.10
+# QI-invalidation + boot_selftest attach-fail corrective in flight).
+# Propose ordering + lane boundaries for: 26.10 consumption, the
+# virtio-blk driver -> real `blk` block service, next §11-deferral
+# evaluation vs a second service, and the 26-rev/F-12..F-21 triage.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ 1e8d0f1. Branch p27/plan.
+
+## Steps performed
+
+# (pre-existing clone) git fetch origin
+git checkout -b p27/plan origin/hoplite/parion-f1e092d0
+
+## Normative inputs read
+
+- PLAN-PHASE26.md (format + ratified rulings P26-R1..R8, step ledger,
+  carries, DQ-26 dispositions, sign-off shape)
+- PLAN-PHASE25.md (format precedent + ledger conventions)
+- REVIEW-INTERNAL-PHASE26-2026-09-19.md (verdict SOUND 0c/0M/2m/6n —
+  F-1/F-2 minors already fixed at 1e8d0f1; F-3..F-9 notes to triage;
+  §4 evidence-claims table; §6 dispositions)
+- REVIEW-INTERNAL-PHASE25-2026-09-19.md (F-12..F-21 hardware notes table
+  + fidelity rows; F-12 closed by 26.9c, F-20 closed by 26.6)
+- REVIEW-INTERNAL-CORRECTIVE-2026-09-19.md (verdict + C-1/M-1..M-4 —
+  all landed via the p26/e corrective wave, context only)
+- docs/ring0/R0_8_DRIVER_DOMAINS.md (§1 ownership/inventory/freeze +
+  §1.5 Shared, §2 claim op + atomic install + anchor cascade, §3.1
+  DDENV frozen schema + §3.2 inventory publication, §4 lifecycle +
+  GCP-6, §5 IRQ singleton + named deferrals, §6 authority classes,
+  §7.3 SharedFrame, §8 INV-DD-1..14, §10 evidence classes, §11 carried
+  deferrals)
+- docs/ring0/R0_6_IOMMU_DESIGN.md (§5.1 IR precondition, §5.2 G3
+  bypass, §5.4 IR sequence, §5.5 invalidation scope, §6.1-6.5
+  predicates, A-18-1/§6.4.1 cap-mediated attach presentation)
+- docs/ring0/R0_E1_RING3_ABI_CONTRACT.md (rows 32/36 singleton rules,
+  40-48 SYS_VIRTIO_*, 50-59 VM block, 60-66 DMA block incl. 64/65
+  attach/detach on pure device handle, 70 SYS_DEVICE_CLAIM encoding,
+  CapType 18, SYS_ERR_DEVICE_* MAX-11..15)
+- docs/ring0/RING0_ROADMAP.md (R0.8/R0.12 Track-E positioning)
+- shared/src/slot_layout.rs (frozen CHILD_CSPACE_* agent layout vs the
+  domain Minimal shape — the service-plumbing slot collision)
+- shared/src/d3_contract.rs (frozen D3 wire contract — single-word
+  D3_OP_ERR, 48-byte chunks, HELLO cap deposit)
+- shared/src/g3_contract.rs + shared/src/syscall_abi.rs (G3 window
+  vaddr/len + IPC verb numbers)
+- init/src/loader.rs (spawn_virtio_driver legacy injections —
+  registry@1/self-EP@3/provider-TCB@4/client-EP@5/handle@320;
+  DRIVER_DOMAINS table; spawn_driver_domain Minimal shape — no service
+  plumbing; DomainSyncNotifs choreography channel)
+- init/src/main.rs (dispatch order: registry -> llm -> vision -> vblk
+  legacy w/ P26-R8 suppression -> vfs_server -> DRIVER_DOMAINS loop)
+- crates/virtio-blk-driver/src/main.rs (claim entry doors, DDENV
+  corroborate, dma_evidence_leg/VBLK_ATTACH_GATED, non-d1 run() +
+  kernel verdict path, storage-d1 run() + d3b provider/client module,
+  DriverError -> D1/PHASE4 fail marker taxonomy)
+- crates/virtio-blk-driver/Cargo.toml (storage-d1 feature =>
+  dep:veridian-vfs-proto)
+- vfs_server/src/main.rs (blk lookup -> HELLO -> BlockVfsTransport
+  mount-through-provider -> vfs register -> OPEN/READ/CLOSE serve loop;
+  provider read/write closures already wired to STORE_* ops)
+- crates/veridian-vfs-core/src/error.rs (VfsError typed taxonomy —
+  stays in-proc; the D3 wire carries single-word ERR only)
+- kernel/src/platform/broker/policy.rs (IommuAssignmentPolicy::evaluate
+  — every missing/None evidence field fails closed: p2p=false,
+  acs=None, unsafe caps None => Blocked)
+- kernel/src/platform/broker/broker.rs (may_be_assigned composition,
+  provision_device lifecycle)
+- kernel/src/cap/space.rs (~4060-4130: the SYS_DMA_ATTACH input gather
+  — honest-unknown fields hardcoded today)
+- kernel/src/main.rs (run_phase11a_probe ordering: acpi probe -> r02bi1
+  topology -> install_from_madt/broker_init -> iommu::program's own
+  pci::probe_into — PCI enumeration data postdates the manifest freeze;
+  the DMAR-join authors endpoints from ACPI scope data, not probe)
+- kernel/src/pci/ecam.rs (read_config_u32/read_config_dump exist —
+  cfg 0x3C/0x3D reads feasible; ordering at join time is DQ'd)
+- kernel/src/virtio/boot_selftest.rs, kernel/src/syscall/mod.rs,
+  kernel/src/iommu/intel_vtd.rs (storage-d1 kernel-feature footprint:
+  markers only — D1_FAULT_LOGGED, leaf PTE print)
+- libveridian/src/syscalls.rs (tcb_create/tcb_configure/retype/vspace_*
+  wrappers the driver service path uses)
+- tools/run-r26-milestone-tcg.sh (milestone runner: marker chains,
+  --intremap 0|1, --with-registry, repeat/sidecar discipline)
+- tools/run-r26-n-e1000.sh (second-domain runner precedent)
+- tools/run-phase4-virtio.sh (--storage-d1 staging: driver feature +
+  vfs_server.elf + registry.elf + build_d1_disk.py image)
+- kernel/logs/solo-integration/r26-plan.cmd.txt (sidecar format)
+- kernel/logs/solo-integration/r26-7-milestone.cmd.txt (IR-on defect
+  narrative: QI-arm + register-invalidation wedge + attach-fail
+  drop-bomb — the two defects 26.10 addresses)
+- kernel/logs/solo-integration/storage-d1.cmd.txt (D1 evidence record:
+  provider/vfs/client chain on the legacy spawn)
+- kernel/logs/r26-7/ir-on/logs/r26-milestone-tcg.cmd.txt (repro record)
+
+## Findings driving the proposed step list
+
+- The claim-model spawn is service-blind: spawn_driver_domain builds a
+  Minimal root (self CNode@0 + bootstrap Untyped@1 + claim window +
+  optional sync notifs) — no registry endpoint, self endpoint, provider
+  TCB, or client endpoint. The domain's slot 1 *collides* with
+  CHILD_CSPACE_REGISTRY_SLOT=1: the existing d3b provider path cannot
+  run under the claim model without a plumbing decision (DQ-27-1).
+- The D3 service surface already exists and is frozen
+  (shared/d3_contract.rs): vfs_server mounts through `blk`, serves
+  OPEN/READ/CLOSE; the driver's provider thread serves LOAD/STORE. The
+  write leg (STORE_*) was never exercised end-to-end — new evidence.
+- Attach under TCG is layered-gated, not just IR-gated: even with
+  26.10's QI fix making IR arm cleanly on QEMU 6.2,
+  SYS_DMA_ATTACH_DEVICE still hits §6.5 honest-unknowns
+  (downstream_port_translates_p2p=false, acs=None, all unsafe caps
+  None -> Blocked). A real attach needs the capability-chain evidence
+  gatherer (or an architect ruling on root-complex semantics) — 27.2 is
+  conditional on what 27.1 records.
+- IRQ leg feasibility: the 00:03.0 record declares only PciMsi (no
+  deliverable Interrupt cap). Authoring LegacyIsaLine from cfg 0x3C/0x3D
+  at DMAR-join time is the TCG-reachable slice of the real-inventory
+  deferral — honest authoring, fail-closed on absent/colliding lines;
+  ordering (join runs before the iommu PCI probe) is DQ-27-5's doability
+  check.
+- Second-service evaluation: e1000's tagged-inert handle has no verb
+  surface (raw-MMIO driver model stays P26 out-of-scope); `vfs` is the
+  second service once the blk boundary is up — the deferral leg wins.
+
+## Artifacts
+
+- PLAN-PHASE27.md (draft; rulings P27-R1..R8 PROVISIONAL-RATIFIED
+  pending architect sign-off; ledger intentionally empty — a plan
+  records no implementation row)
+
+## Verification
+
+Planning artifact only — no code touched. Doability checks run:
+`cargo check -p veridian-kernel --target x86_64-unknown-none --features
+"r02b-i1-logical-topology,pci-program,iommu-program-confirm"` ->
+Finished clean (warnings only): the milestone triple still composes at
+this base. QEMU 6.2.0 confirmed on this box — the intremap=on
+constraints documented in the 26.7 narrative apply verbatim.

@@ -1,0 +1,215 @@
+# PLAN-PHASE27 — the claim-model block service + milestone-under-IR disposition (R0.8 Track-E continuation)
+
+**Base:** `hoplite/parion-f1e092d0` @ `1e8d0f1` (post-merge of the
+full Phase-26 wave including the 26-rev minors `BIND` hold fix +
+vblk unresolved-DDENV termination; the **26.10 corrective — QI-ring
+invalidation for QI-armed units + `boot_selftest` attach-fail leak —
+is in flight, not yet at this base**).
+**Track:** R0.8 → Track-E — Ring-3 services build-out on the
+driver-domain claim model (RING0_ROADMAP: R0.8 is the last Ring-0
+surface contract before the R0.12 ABI-freeze gate).
+
+**Why now:** Phase 26 proved the claim model end-to-end — a production
+driver domain (`virtio_blk_driver`) spawned via `spawn_driver_domain`,
+claiming the DMAR-joined PCI endpoint `0000:00:03.0`, corroborating
+DDENV through both doors, driving a working claim-minted
+`VirtioDevice` handle through a sector round-trip under translated
+DMA (26.7, 5/5 IR-absent posture), plus a second coexisting PCI claim
+(e1000 stub, 26.8). Two open edges remain on that evidence: (a) the
+driver owns the device but exposes **no service boundary** — the
+existing `blk` provider role (ADR-0009 §4 / 10.6 addendum, D3 wire
+contract) only runs on the *legacy* spawn because the claim spawn
+provisions a Minimal root with no registry/service endpoints; (b)
+every TCG run stands on `--intremap 0` because QI-armed units wedge
+under QEMU 6.2 — the in-flight 26.10 corrective may finally make the
+`VBLK_ATTACH_GATED` boundary reachable end-to-end.
+
+**What Phase 27 produces:** the `blk` block service on the claim'd
+domain — registry-published service, provider thread serving the D3
+chunk protocol over the claim-minted handle, `vfs` mounted through it,
+multi-request read **and** write legs, and a named ERR taxonomy — plus
+the milestone-under-IR disposition (real attach or a named gate
+refusal), an IRQ-delivery leg on the production device, and a
+dispositioned sweep of the 26-rev notes + F-12..F-21 hardware notes.
+
+Rulings are marked **PROVISIONAL-RATIFIED (pending architect
+sign-off)** — this plan's best read of the contract + audits; they
+need architect confirmation before implementation steps start.
+
+## Normative inputs (binding)
+
+- `docs/ring0/R0_8_DRIVER_DOMAINS.md` — §1.5 shared shapes, §2 claim
+  op, §3.1 DDENV (frozen schema) + §3.2 inventory publication, §4
+  lifecycle, §5 IRQ singleton/declared-source rules + named IRQ
+  deferrals, §6 authority model, §7.3 SharedFrame disposition, §8
+  INV-DD-1..14, §10 evidence classes, §11 carried deferrals.
+- `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — rows 32/36 (Interrupt
+  singleton rules), 40–48 (`SYS_VIRTIO_*`), 60–66 (DMA family incl.
+  64/65 attach/detach on the pure device handle), 70 (claim),
+  `SYS_ERR_DEVICE_*`/`CLAIM_INVALID`, CapType 18.
+- `docs/ring0/R0_6_IOMMU_DESIGN.md` — §5.1 IR precondition, §5.2 G3
+  documented bypass, §5.4 IR sequence, §6.1–6.5 assignment predicates
+  (cap-mediated presentation per A-18-1/§6.4.1).
+- `shared/src/d3_contract.rs` — the frozen D3 wire contract
+  (`D3_OP_HELLO/LOAD_RANGE/CHUNK/STORE_CHUNK/STORE_RANGE/DONE/ERR`,
+  `D3_VFS_HELLO/OPEN/READ/CLOSE`, 48-byte chunks over SEND+RECV).
+- `shared/src/slot_layout.rs` — frozen child-CSpace slots (registry@1,
+  self-EP@3, provider-TCB@4, client-EP@5, device@320 — the *agent*
+  shape; the domain Minimal shape fills 0/1 differently).
+- `PLAN-PHASE26.md` + `REVIEW-INTERNAL-PHASE26-2026-09-19.md` — format
+  precedent + the 26-rev findings this phase must disposition.
+- `REVIEW-INTERNAL-PHASE25-2026-09-19.md` — F-12..F-21 carried notes.
+- `kernel/logs/solo-integration/r26-7-milestone.cmd.txt` — the IR-on
+  defect narrative the 26.10 corrective targets.
+
+## Rulings
+
+| ID | Ruling (PROVISIONAL-RATIFIED pending architect sign-off) |
+|---|---|
+| P27-R1 | The contract is normative. No `docs/ring0/` text is rewritten by implementation lanes; divergences are flagged to the architect (R-24-6 carried). `shared/src/d3_contract.rs` and `shared/src/slot_layout.rs` are contract-frozen files — additive-only edits, no renumbering. |
+| P27-R2 | One commit per step, sidecar per step (`kernel/logs/solo-integration/r27-*-*.cmd.txt`), ledger rows here only. No `cargo fmt --all` (R-24-5 carried). |
+| P27-R3 | No hardware claims. TCG evidence proves the emulated path only (§10). QEMU's DMAR scopes + PCI config space are the authoring sources for PCI-derived facts — never fabricated records. |
+| P27-R4 | The service evidence runs on the **existing D3 contract unchanged** — HELLO/LOAD_RANGE/CHUNK/STORE_CHUNK/STORE_RANGE/DONE/ERR and the VFS ops. ERR taxonomy evidence = provider-side typed markers; the wire's single-word `D3_OP_ERR` stays unless the architect amends (DQ-27-3). |
+| P27-R5 | Service plumbing reaches a claim-spawned domain by **spec extension + loader mint**, not DDENV (frozen schema, INV-DD-11) and not slot reuse (domain slot 1 is bootstrap Untyped — `CHILD_CSPACE_REGISTRY_SLOT`=1 cannot carry the registry EP there). New domain-shape `DOMAIN_SERVICE_*` slot constants are additive to `slot_layout.rs` (24.5's `VMM_AUTHORITY_SLOT` precedent). DQ-27-1 carries the alternatives. |
+| P27-R6 | The service milestone profile composes the existing surfaces: kernel `r02b-i1-logical-topology,pci-program,iommu-program-confirm` + driver `storage-d1` + initramfs `registry.elf` + `vfs_server.elf`. No new kernel feature flag unless evidence shows the composition conflicts (DQ-27-2). |
+| P27-R7 | The IRQ leg is authored, never fabricated: `LegacyIsaLine` for a PCI endpoint may only be minted from probed config space (pin + firmware-routed line), fail-closed when the line is absent/zero or collides with an already-declared singleton — shared-IRQ stays a §11 deferral (DQ-27-5). |
+| P27-R8 | 26.10's outcomes are consumed, not presumed: 27.1 records the disposition evidence first; 27.2's real-attach leg runs only when the recorded gate chain actually reaches attach under TCG. |
+
+## Steps
+
+| Step | Description | Doability | Depends on |
+|---|---|---|---|
+| 27.1 | **26.10 intake — milestone under IR.** On the merged base carrying the QI-invalid + attach-fail corrective: `tools/run-r26-milestone-tcg.sh --intremap 1 --repeat 5 --run-root ...`. Record per layer: (i) QI-armed units no longer `HardwareTimeout` on context/IOTLB invalidation; (ii) `boot_selftest` attach-failure fails soft (no `DriverSession` drop-bomb panic); (iii) the claim'd-domain `SYS_DMA_ATTACH_DEVICE` reaches its first refusing gate (§6.5 evidence / §5.1 verdict / success). Disposition (a): attach reachable → 27.2 activates. Disposition (b): still gated → the ledger names the refusing gate (e.g. `Blocked(DownstreamPortNoP2pTranslation)`/`UnknownAcsState`/`UnknownUnsafeCapabilityState`) and `VBLK_ATTACH_GATED` stands. Runner default note: keep evidence posture explicit — `--intremap 0` runs remain the baseline comparison (5x each posture if (a)). | emulated (TCG) | 26.10 merged |
+| 27.2 | **(conditional — 27.1 outcome a) claim-domain attach.** The driver's `dma_evidence_leg` attempts `SYS_DMA_ATTACH_DEVICE(domain@handle+1, device@handle)` — the §6.4.1 cap-mediated presentation — preceded by the missing §6.3/§6.5 evidence gather: a PCI capability-chain walk (ECAM `read_config_*` exists) filling `IommuAssignmentInput` {acs, unsafe sriov/ari/ats/pri/pasid, peer group} + a ruling on root-complex-attached `downstream_port_translates_p2p` semantics (DQ-27-4 — QEMU's virtio-blk-pci is root-complex-attached: no ACS cap, no peer path). On attach success: `SYS_DMA_MAP` a frame into the claim-created domain and run the sector round-trip through *that* domain's IOVA — the first non-G3 DMA path under TCG (§5.2 bypass superseded in evidence). Markers: `VBLK_ATTACH_REAL`/`VBLK_ATTACH_REFUSED gate=<name>` + domain-DMA round-trip chain. Host pins for the gatherer + verdict mapping. | host + TCG | 27.1(a) |
+| 27.3 | **Domain service plumbing (init/loader).** `DriverDomainSpec` gains an optional `service` block (name + slot set): the loader mints — into new `DOMAIN_SERVICE_*` child slots (P27-R5) — a copy of the registry endpoint (WRITE), a self endpoint (RW|GRANT — the service's receive door), a provider TCB, and a client endpoint (RW), mirroring the legacy `spawn_virtio_driver` injections at `CHILD_CSPACE_*` slots. Wired on the `virtio_blk_driver.elf` spec first; shape must stay orthogonal to `requests`/`sync`. Slot-audit disjointness pin against every existing band (claims@64/65, anchors 416.., staging 342..399, choreo 450.., grant 490). Host pins. | host | — |
+| 27.4 | **vblk `blk` service on the claim'd handle.** Under the domain spawn (RDI door), the driver takes the provider role: register `blk` through the minted registry EP, spawn the provider thread on the service EP, serve the D3 protocol over the claim-minted handle (`SYS_VIRTIO_*` unchanged — already proven on claim handles by 26.7). ERR surface exercised: unknown op → `D3_OP_ERR`; oversized range → `D3_OP_ERR`; request-before-HELLO → `D3_OP_ERR`; provider-side typed markers name the cause (`[D3] ERR op=… reason=…`). Main thread becomes the service evidence client: `vfs` HELLO → OPEN `multisector.bin` → READ chunk stream → byte-verify vs device-level truth → CLOSE; **plus the write leg the storage-d1 profile never exercised** — STORE_CHUNK/STORE_RANGE through `blk`, then read-back verify (a device write through the service boundary). DDENV-slot sourcing unchanged (handle from corroborated entry, never 320). Host pins + source pins. | host | 27.3 |
+| 27.5 | **Service evidence runner + TCG runs.** New `tools/run-r27-svc-tcg.sh` on the 26.7 runner: kernel triple (P27-R6), driver `--features storage-d1`, initramfs stages `registry.elf` + `vfs_server.elf` + the domain ELFs, `build_d1_disk.py` image. Ordered chains: boot spine → domain spawn → RDI/DDENV → `[D3] blk provider registered` → provider thread → `[D3] vfs server: mount ok` → `[VFS] registered` → client read PASS → write leg PASS → named ERR legs → PHASE4 revoke tail + clean-shutdown PASS; tcg_driver regression chain retained. N=5 `--intremap 0` (and `--intremap 1` alongside when 27.1(a) holds). `.cmd.txt` sidecars per run; failure-pattern scan includes `VBLK_LEGACY_MODE`/`MISMATCH`/`spawn denied`/`<unimplemented-ERR>`. | emulated (TCG) | 27.3, 27.4 |
+| 27.6 | **IRQ leg on the production device (§11-adjacent: real-inventory authoring slice).** The DMAR-join authors, for each type-1 PCI endpoint scope, `LegacyIsaLine{gsi}` from probed config space — ECAM `read_config_*` on `0x3C` (firmware-routed line) gated on `0x3D` pin ≠ 0 — fail-closed on absent/zero/collision with a declared ISA singleton (P27-R7). The vblk record then delivers a singleton Interrupt cap (window grows one slot → DDENV assert + spec window update); the driver binds it and runs request completion through the bound Notification + `IRQ_ACK` instead of the poll loop. Under q35/TCG, virtio-blk INTx routes via PIRQ to GSIs 16–23 (no collision with the fixture's GSI-11 UART — the DQ-26-1 caution re-scoped). Ordering: authoring runs at join time inside `install_from_madt`; the ECAM read path at that point is a doability check (DQ-27-5). Host pins + TCG leg showing an interrupt-driven completion marker. **Largest step — architect may descope to its own phase.** | host + TCG | — (parallel-safe vs 27.3–27.5: disjoint files) |
+| 27.7 | **Residuals sweep — 26-rev notes + F-12..F-21 dispositions.** Per-item dispositions in the Carries table; code/pin legs only where named: F-4 follow-up pin (deferred latch-release window), F-5 spawn-rollback unwind (bounded — unwind steps 2–5 of `spawn_driver_domain`), F-15 storm-bound pin, F-16 ND=7 `did_supported` clamp, F-17/F-18 manager-entry documentation pins. All others → documented deferral with reason. | host | — |
+| 27-rev | Internal adversarial + fidelity review of the phase (24.7/25-rev/26-rev precedent). | review | all |
+
+Step numbering is provisional — the architect may re-scope. Lane
+discipline: disjoint file ownership (27.3 `init/` + `shared/slot_layout.rs`;
+27.4 `crates/virtio-blk-driver/` + `shared/d3_contract.rs` docs only;
+27.5 `tools/` + `kernel/logs/`; 27.2 `kernel/src/iommu|platform/broker` +
+driver touch — sequence after 27.4 on the driver file; 27.6
+`kernel/src/platform|acpi|pci` + `init/` spec window — sequence against
+27.3 on `loader.rs`), `git pull --rebase` before push, ledger rows
+appended at table end.
+
+## Carries — open deferrals + findings dispositioned
+
+| Deferral / finding | Origin | Disposition |
+|---|---|---|
+| Claim-spawned domain has no registry/service endpoints, provider TCB, or client EP | this plan's analysis (Minimal root vs `CHILD_CSPACE_*` agent shape) | **Closed by 27.3** (P27-R5 spec-extension + loader mint) |
+| `blk` provider role exists only under the legacy spawn | `crates/virtio-blk-driver` `#[cfg(storage-d1)]` d3b module | **Closed by 27.4** |
+| Write leg never exercised over the D3 service boundary | storage-d1 evidence (read-only client) | **Closed by 27.4/27.5** (STORE_* + read-back) |
+| ERR taxonomy: single-word `D3_OP_ERR`, no typed wire codes | `d3_contract.rs` frozen wire | **Partially closed** — 27.4 names typed provider-side markers; wire codes stay single-word absent an architect amendment (DQ-27-3) |
+| `--intremap 1` wedge: QI-armed unit refuses register invalidation; attach-fail drop-bomb panic | 26.7/26.8 ledger + 26-rev F-9 | **26.10 in flight → consumed by 27.1**; both postures recorded |
+| `SYS_DMA_ATTACH` unreachable under TCG — §5.1 gate; deeper: §6.5 honest-unknown inputs (`acs=None`, unsafe caps `None`, `p2p=false`) → `Blocked` | DQ-26-4 + `policy.rs` gather at `cap/space.rs:~4076` | **Consumed by 27.1**; real attach only via 27.2 conditional + architect ruling on root-complex semantics |
+| 26-rev F-3 (`entry_index_for_bdf` skips `handed_off`) | REVIEW-INTERNAL-26 note | **No code** — defense-in-depth documented |
+| 26-rev F-4 (latch release deferred on `kill_claim_edges`-only teardown) | note | **27.7** — follow-up pin names the window |
+| 26-rev F-5 (no spawn rollback of pre-claim objects) | note | **27.7** — unwind steps 2–5 or documented bound |
+| 26-rev F-6 (r26_3/r26_9 source-shape pins can't see code motion) | note | **27.7** — documented; TCG legs carry behavior |
+| 26-rev F-7 (`CDT_NODE_NONE` sever skip is dead code) | note | **Documented** — no funnel produces one (verified) |
+| 26-rev F-8 (fb console dead under TCG from 26.5 restrict) | note — architect-owned | **DQ-27-8** — trim declaration vs per-window exception |
+| REVIEW-INTERNAL-25 F-12 (no IEC invalidate after IRTE writes) | note | **Closed by 26.9c** (QI IEC landed) — verify + record |
+| F-13 (lost-fault window needs IRQ-driven drain) | note | **Deferred** — IRQ-driven drain is itself a §5/§11 IRQ-door item |
+| F-14 (only first fault per domain recorded) | note | **27.7** — pin documents the bound |
+| F-15 (`did=None` → per-record global invalidate, ≤8/pass) | note | **27.7** — storm-bound pin |
+| F-16 (ND=7 `cap_did_width`>16-bit CE field) | note | **27.7** — clamp fix, host pin |
+| F-17 (manager-level `attach_and_program_device` lacks §5.1 check) | note | **27.7** — document the boundary (G3 exception is deliberate) |
+| F-18 (`assign_device` silently re-points existing records) | note | **27.7** — document or manager-side quiesce check |
+| F-19 (ARI fn≥8 sid aliasing) | note | **Documented** — unreachable via unsafe-caps policy |
+| F-21 (drain lock order) | note | **Documented** — verified safe, no action |
+| MSI/MSI-X door; IRQ trigger/polarity/destination; shared-IRQ semantics; Shared-access shapes (§1.5); SharedFrame (§7.3); async VMM channel/exit deadline; `Failed` hardware-reset | contract §11 named deferrals | **Left open** — evaluation recommends the INTx authoring slice (27.6) over MSI door (contract-amendment-class) and VMM items (Track-E-orthogonal); shared-IRQ and the rest unchanged |
+| Real-inventory authoring sources (Phase-24 deferral) | §11 + DQ-26-6 | **Partially consumed by 27.6** — PCI cfg authoring for the IRQ field only; richer class authoring still open |
+| REGISTRY wedge workaround (Phase-11.4) | carried | **Watch item** — a1 fix merged (`14a3eb7`); registry is default-on in the 26.7 runner and required by the service profile |
+| `SYS_VIRTIO_*` OwningRoot check on use-verbs | DQ-26-3 ratified no | **Left open** — unchanged; binding-table confinement stands |
+| Real-hardware evidence (attach under real IR, real PCI inventory) | §10 hardware-gated | **Left open** — user-owned per roadmap |
+
+## Design questions (provisional rulings — evidence may revise)
+
+- **DQ-27-1 Service plumbing shape:** the domain Minimal root occupies
+  slots 0 (self CNode) and 1 (bootstrap Untyped), while the agent
+  contract puts registry@1, self-EP@3, provider-TCB@4, client-EP@5 —
+  the same ELF cannot name both layouts. Options: (a) new frozen
+  `DOMAIN_SERVICE_*` constants in `slot_layout.rs` + a `service` block
+  on `DriverDomainSpec` (recommended — additive, mirrors the legacy
+  injections, keeps DDENV untouched); (b) DDENV schema bump carrying
+  service slots (INV-DD-11 allows versioned extension but couples the
+  device block to IPC plumbing — rejected); (c) child self-provisioning
+  from its Untyped (endpoints/TCB are retypeable, but the registry EP
+  copy must be init-minted regardless and TCB needs its own VSpace
+  identity — half the plumbing still needs the loader).
+- **DQ-27-2 Feature composition:** the `storage-d1` driver feature
+  today implies the legacy evidence shape (client truth + d3b split).
+  Options: reuse `storage-d1` and accept its marker family under the
+  claim profile (recommended — the D1/D3 markers are evidence labels,
+  not contract), vs a new `claim-svc` feature duplicating the gate.
+  Kernel-side `storage-d1` adds only marker prints — composing it with
+  the milestone triple is the doability check.
+- **DQ-27-3 ERR taxonomy reach:** the D3 wire's `D3_OP_ERR` is a
+  single-word terminator; `VfsError`'s typed codes stay in-proc.
+  Delivering typed wire errors is a `d3_contract.rs` amendment — flag
+  to architect; the step otherwise proves typed *markers* on the
+  provider side and `D3_OP_ERR` on the wire (P27-R4).
+- **DQ-27-4 Root-complex attach semantics:** a TCG attach needs the
+  §6.5 predicates fed — QEMU's `virtio-blk-pci` at `00:03.0` is
+  root-complex-attached (no downstream port → no p2p path; no ACS cap;
+  no SR-IOV/ARI/ATS/PRI/PASID). Does the platform author vacuous-truth
+  evidence (policy ruling — contract-visible) or does the capability
+  walker return `Some(false)` per field (honest probing)? Recommend the
+  walker; the vacuous-truth ruling is architect-owned.
+- **DQ-27-5 IRQ authoring trust + ordering:** authoring
+  `LegacyIsaLine{gsi}` from cfg `0x3C` trusts firmware routing (OVMF
+  programs it under UEFI boot); `0x3D` pin==0 or `0x3C`==0 → declare
+  nothing. The alternative (_PRT AML parsing) is a project, not a
+  step — rejected. Ordering: the join runs inside `install_from_madt`
+  before the `iommu-program` PCI probe pass — doability check that
+  ECAM reads are legal at join time; if not, the authoring moves to a
+  post-probe amendment hook (contract-visible — flag to architect).
+- **DQ-27-6 Revoke-under-service:** should the vblk spec gain a
+  tcg-style `sync` choreography to exercise claim teardown with a live
+  service (revoke → provider thread observes dead caps → gen-2 re-claim
+  → service continuity)? Recommended as a stretch leg on 27.5 —
+  lifecycle evidence the milestone lacks.
+- **DQ-27-7 VFS write surface:** the provider-level STORE_* path is
+  wired; `vfs_server` exposes no client write op (`D3_VFS_*` carries
+  OPEN/READ/CLOSE only). Keep client-side read-only this phase
+  (recommended — write evidence sits at the `blk` boundary) vs adding
+  `D3_VFS_WRITE` (contract amendment).
+- **DQ-27-8 Framebuffer collateral:** F-8's dead console under the
+  26.5 restrict still needs its ruling — trim the declared window to
+  4 KiB vs a per-window exception; architect-owned, carried open.
+- **DQ-27-9 Second service evaluation:** recorded — the e1000 claim is
+  a stub by construction (tagged-inert handle: no `SYS_VIRTIO_*`
+  surface; a real NIC path needs the raw-MMIO driver model, P26
+  out-of-scope); `vfs` *is* the second service once 27.4/27.5 land.
+  The deferral leg (27.6) outranks another service stub this phase.
+
+## Out of scope
+
+Real-hardware steps (user-owned); MSI/MSI-X door + trigger/polarity/
+destination + shared-IRQ semantics (§11 — evaluated, deferred);
+SharedFrame + async VMM channel + `Failed` hardware-reset (VMM-track
+or hardware-gated); rich PCI class authoring beyond the IRQ leg
+(DQ-26-6 stays open); raw-MMIO driver model (a real e1000 driver needs
+declared BAR windows + a non-virtio transport — P26 out-of-scope,
+unchanged); `docs/ring0/` text; `D3_VFS_WRITE`/`d3_contract.rs` wire
+changes (amendment-class); REGISTRY wedge internals (fix already
+merged — failures are findings, not this lane's scope).
+
+## Ledger
+
+| Step | Description | Status | Commit |
+|---|---|---|---|
+| — | (plan draft — no implementation rows; the planning lane records no ledger row) | — | — |
+
+## Sign-off
+
+| Role | Sign-off |
+|---|---|
+| PLANNING lane (this draft) | `phase27: PLAN-PHASE27 draft` |
+| ARCHITECT (rulings + step acceptance) | **pending** — all rulings PROVISIONAL-RATIFIED pending sign-off |
+| RE-REVIEWER | — |
