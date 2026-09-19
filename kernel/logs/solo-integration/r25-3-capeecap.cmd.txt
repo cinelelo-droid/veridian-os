@@ -115,6 +115,11 @@
 #      --target x86_64-unknown-none
     Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.38s
 
+# 5b. cargo check -p veridian-kernel --target x86_64-unknown-none \
+#      --features pci-program   (covers the iommu-program+pci-program
+#      nonzero_fault_snapshot cfg pair)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 4.54s
+
 # 6. cd /tmp && RUST_MIN_STACK=16777216 cargo test \
 #      --manifest-path $REPO/kernel/tests/r01a-host/Cargo.toml
 #    (in-tree `cargo test` hits the documented E0152 build-std quirk —
