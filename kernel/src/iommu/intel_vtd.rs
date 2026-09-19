@@ -557,6 +557,13 @@ unsafe fn slpt_leaf(
 }
 
 /// Program one 4 KiB second-level mapping (leaf PTE).
+///
+/// Phase 26.6 (F-20): a VT-d SLPT leaf carries only R and W permission
+/// bits — write-without-read is inexpressible in hardware (the W bit
+/// has no meaning on a non-present/non-readable leaf; Linux maps the
+/// same way). `read: true` is therefore hardwired in the leaf encoding
+/// and a `perms` of write-only lands as read+write. This documents the
+/// constraint; it is not a behavior change.
 #[cfg(feature = "iommu-program")]
 fn map_domain_page(
     manager: &mut IommuManager,
