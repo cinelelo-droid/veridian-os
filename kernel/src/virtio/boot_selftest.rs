@@ -173,6 +173,7 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
         Ok(id) => id,
         Err(err) => {
             crate::serial_println!("[PHASE4] broker provision FAILED reason=mem-id {:?}", err);
+            broker.release_provisioned(broker_session);
             return;
         }
     };
@@ -180,6 +181,7 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
         Ok(id) => id,
         Err(err) => {
             crate::serial_println!("[PHASE4] broker provision FAILED reason=dom-id {:?}", err);
+            broker.release_provisioned(broker_session);
             return;
         }
     };
@@ -190,6 +192,7 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
         Ok(id) => id,
         Err(err) => {
             crate::serial_println!("[PHASE4] broker provision FAILED reason=att-id {:?}", err);
+            broker.release_provisioned(broker_session);
             return;
         }
     };
@@ -201,6 +204,7 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
         Ok(id) => id,
         Err(err) => {
             crate::serial_println!("[PHASE4] broker provision FAILED reason=identity {:?}", err);
+            broker.release_provisioned(broker_session);
             return;
         }
     };
@@ -219,6 +223,7 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
         Ok(a) => a,
         Err(err) => {
             crate::serial_println!("[PHASE4] broker provision FAILED reason=auth {:?}", err);
+            broker.release_provisioned(broker_session);
             return;
         }
     };
@@ -227,6 +232,7 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
         Ok(a) => a,
         Err(reason) => {
             crate::serial_println!("[PHASE4] broker provision FAILED reason={}", reason);
+            broker.release_provisioned(broker_session);
             return;
         }
     };
@@ -235,6 +241,7 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
         Ok(d) => d,
         Err(err) => {
             crate::serial_println!("[PHASE4] broker provision FAILED reason=domain {:?}", err);
+            broker.release_provisioned(broker_session);
             return;
         }
     };
@@ -244,6 +251,11 @@ pub fn run_boot_test(mcfg_entries: &[McfgEntry], topology: &PciTopology) {
             "[PHASE4] broker provision FAILED reason=attach-context {:?}",
             err
         );
+        // 26.10b (F-11): every early return past `provision_device` ends
+        // the session through release_provisioned — a dropped
+        // ProvisionedState DriverSession panics on drop (the observed
+        // intremap=on cascade), so failure here fails soft, never halts.
+        broker.release_provisioned(broker_session);
         return;
     }
 

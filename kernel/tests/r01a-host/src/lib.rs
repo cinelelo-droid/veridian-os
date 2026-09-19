@@ -6758,6 +6758,11 @@ pub mod r26_3;
 // pin + source pins for the corrective majors/minors.
 pub mod r26_9;
 
+// ─── Phase 26.10 (p26/o-qi): intremap=on cascade pins — QI descriptor
+// encoders/submit path (26.10a) + boot_selftest session-release leak
+// (26.10b).
+pub mod r26_10;
+
 // ─── Phase 26.5 (24.8a residual / adversarial F-3, ratified restrict):
 // the claim plan's IoMem gate admits exactly one shape — a 4 KiB-aligned
 // single page (size_bits == 12) — refused fail-closed at plan time as
