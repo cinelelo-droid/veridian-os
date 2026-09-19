@@ -1,0 +1,117 @@
+timestamp=2026-09-19T12:20:00Z
+runner=debug lane (cross-phase hygiene — no plan row; labelled phase26 a1)
+step=r26-a1 — Phase-11.4 registry doomed-client wedge (24.6b ledger: documented-not-fixed)
+base=hoplite/parion-f1e092d0 @ b41c924
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 6.2.0 TCG, OVMF 4M, -smp 1
+
+scope: reproduce the wedge WITH registry.elf staged under
+  r02b-i1-logical-topology (tools/run-r24-6b-tcg.sh --with-registry),
+  classify real liveness bug vs TCG-timing artifact, fix, re-stage,
+  prove boot passes 11.4 under TCG.
+
+reproduction (unmodified b41c924, TCG):
+  Boot never reached userland — TWO earlier latent defects on this base
+  blocked the fixture before 11.4 could even run:
+
+  BUG-A (boot): BSP stack overflow in install_from_madt. The Phase-2
+    install chain builds Phase2PlatformState (~262 KiB, grew with the
+    25.6 multi-scope IommuUnit + 25.7 RMRR-deny inventory) through a
+    by-value call_once closure; measured peak frame ~1.63 MiB against a
+    1 MiB KERNEL_STACK_SIZE -> overflow scribbles into PMM-usable memory
+    below the stack -> cascading page faults -> #DF -> triple fault.
+    (S7-BLOCKER resurfacing — the lane's 256 KiB-era fix no longer fits.)
+    fix: bootloader KERNEL_STACK_SIZE 1 MiB -> 4 MiB AND wiring.rs builds
+    the state inside the Once via try_call_once (no by-value staging
+    copy). Host Once facade gained try_call_once to match spin::Once.
+
+  BUG-B (boot): IOAPIC physmap regression from 5e83dd6 (24.8b) —
+    get_ioapic_base() returned the bare physical address 0xFEC00000,
+    but mm step 4.5 deliberately unmaps identity PDPT entries 1-3
+    (1-4 GiB) -> deterministic #PF write fault in ioapic::configure_irq.
+    fix: restored the DIRECT_MAP_OFFSET alias (matches LAPIC handling).
+
+  With A+B fixed the wedge reproduces exactly as documented: doomed
+  client (idx=7, prio 200) arms its 50 ms IPC deadline, blocks in
+  reply-wait, and the system freezes at the deadline — no further output.
+
+root cause — REAL liveness bug, not a TCG-timing artifact:
+  Instrumented run (serial probes, since reverted):
+    ipc-arm   idx=7 local_ticks=10001 timeout_us=50000 deadline=60001
+    ipc-expire idx=7 local_ticks=60001 deadline=60001   <- deadline fired
+    purge     idx=7                                    <- then deadlock:
+    (nothing after — purge-done, doomed resume, even further ticks absent)
+  The timer machinery is correct: the expiry drain flips
+  BlockedOnReceive -> Ready + ipc_timed_out on schedule. The wedge is the
+  post-drain purge: timer_tick calls cap::space::remove_thread_from_ipc_queues
+  in IRQ context, which hard-locks CAP_SPACE — and CAP_SPACE is already
+  held BY THE DOOMED THREAD ITSELF: the syscall/mod.rs SYS_CALL slowpath
+  evaluates `CAP_SPACE.lock().ipc_deposit_and_commit(...)` as a match
+  SCRUTINEE, so the MutexGuard temporary lives across the match arms —
+  including the block_current() call inside them. A descheduled holder
+  can only release the lock after this same IRQ returns -> the IRQ spins
+  forever -> whole-core wedge. Deterministic on any timescale: it fires
+  whenever an IPC deadline expires mid-wait under the slowpath arm, TCG
+  or KVM (24.6b reproduced it on both). The 50 ms deadline is NOT
+  over-tight — the reply could never arrive anyway: the replier's
+  SYS_REPLY path also needs CAP_SPACE, which the caller holds while
+  blocked, so the wait is unserveable regardless of timeout value.
+
+fix (scheduler.rs — inside this lane; syscall/ and cap/space.rs avoided
+per lane boundaries — see STOP note):
+  timer_tick's IPC-timeout purge no longer hard-locks CAP_SPACE. The
+  expiry drain now merges fresh timeouts with a per-core deferred backlog
+  (new CoreQueue::deferred_ipc_purge). The apply phase gates on
+  CAP_SPACE.try_lock(): free -> purge runs inline; held -> the waiter is
+  re-stashed and retried each tick. Deferral is safe: the wake itself
+  needs no purge (Ready + ipc_timed_out are set in the drain), and
+  pop-time revalidation (T4c.2) already rejects a stale waiter entry.
+
+post-fix run (kernel/logs/r26-a1/final/logs/r26-a1-doomed-tcg.log):
+    [reg-doomed] call timed out in reply-wait     <- doomed resumed,
+                                                     observed the timeout
+    [REG] reply-failure tolerated: PASS           <- 11.4 gate satisfied
+    ...boot continues through every tcg_driver stage to the documented
+    terminal signature (process_exit cspace-destroy refusal + GP dump —
+    same end state as r24-6b's own evidence run).
+  Instrumented variant (logs/r26-a1-wedge-instrumented.log) shows the
+  mechanism directly: purge deferred at expiry (CAP held), doomed thread
+  switched in, SYS_ERR_IPC_TIMEOUT returned (word0=0xfffffffffffffffe),
+  deferred purge applied on the following tick once the guard dropped.
+
+surfaced defect (NEW, pre-existing, out-of-lane — documented not fixed):
+  tcg_driver gen-2: [TCG-DRIVER] FAIL gen2 irq_ack arm — "SYS_IRQ_ACK:
+  IRQ 11 is not bound". The gen1 IRQ binding does not survive the
+  anchor-revoke/re-claim cycle on this base once the registry stage has
+  run (24.6b's tcg_driver-only run PASSed gen2; that run never executed
+  the 11.4 path). First boot to reach this stage with registry.elf
+  staged; likely belongs to the IRQ-binding/claim teardown lanes.
+
+STOP note (per lane discipline — reported, NOT edited):
+  kernel/src/syscall/mod.rs SYS_CALL slowpath (the SYS_RECV and
+  SYS_REPLY_RECV receiver-present arms): the `match CAP_SPACE.lock().
+  ipc_deposit_and_commit(...)` scrutinee keeps the CAP_SPACE guard alive
+  across block_current — i.e. a descheduled thread holds the global cap
+  lock. Effects: (a) IRQ-context CAP_SPACE acquisition deadlocks
+  (mitigated by this lane's deferral); (b) the peer's reply path cannot
+  acquire CAP_SPACE while the caller waits — the reply is starved for
+  the entire block, so reply-wait deadlines are architecturally
+  unserveable under this arm. Correct fix belongs to the merging
+  syscall lanes: bind the match scrutinee result to a `let` so the guard
+  drops before the arms (or restructure so block_current runs after the
+  CAP_SPACE hold ends).
+
+verification:
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none
+  exit=0 (default features)
+  cmd: cargo check -p veridian-kernel --target x86_64-unknown-none
+       --features r02b-i1-logical-topology
+  exit=0
+  cmd: cargo check -p veridian-shared -p init -p libveridian
+       --target x86_64-unknown-none
+  exit=0
+  cmd: cd /tmp && RUST_MIN_STACK=16777216 cargo test
+       --manifest-path kernel/tests/r01a-host/Cargo.toml
+  exit=0 — 1486 passed / 0 failed / 19 ignored (+19 doctests) — baseline
+  cmd: RUN_ROOT=kernel/logs/r26-a1/final
+       tools/run-r24-6b-tcg.sh --with-registry --timeout 280
+  boot proceeds past 11.4 with registry.elf staged — PASS marker above.

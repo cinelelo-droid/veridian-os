@@ -59,3 +59,10 @@ scratch/r22-4a-esp/
 kernel/logs/r24-6b/**/build-stage/
 kernel/logs/r24-6b/**/esp/
 kernel/logs/r24-6b/**/ovmf/
+
+# Phase 26 doomed-client evidence serial logs (wedge fix proof).
+!kernel/logs/r26-a1/**/*.log
+# run-root build/staging outputs are not evidence.
+kernel/logs/r26-a1/**/esp/
+kernel/logs/r26-a1/**/ovmf/
+kernel/logs/r26-a1/**/target/
