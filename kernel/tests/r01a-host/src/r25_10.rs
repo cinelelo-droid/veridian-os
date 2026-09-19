@@ -18,9 +18,11 @@
 //!     cap layer keeps `dma_detach_repoint_proven` strictly before
 //!     `attached_devices.remove` and `clear_dma_attachment`.
 //!   - **Attach ordering** (source-pinned): coverage/broker policy →
-//!     §5.1 IR verdict → issuance → `attach_and_program_device` →
+//!     §5.1 live IR gate (`attach_gate_program_irte`, 25.13b) →
+//!     issuance → `attach_and_program_device` →
 //!     bookkeeping (`bind_iommu_did` then `attached_devices.push`),
-//!     with every post-gate failure unwinding the issuance.
+//!     with every post-gate failure unwinding the issuance AND the
+//!     gate-programmed IRTE.
 //!   - **Detach invalidation scope**: the covering unit's cached caps
 //!     feed `InvalidatePlan::for_domain(Some(did))` — domain-scoped
 //!     descriptors, named global fallbacks only.
@@ -347,24 +349,28 @@ mod tests {
         let src = read_anchor("kernel/src/cap/space.rs");
         let fn_start = pos(&src, "pub(crate) fn dma_domain_attach_device");
         let tail = &src[fn_start..];
-        // coverage → broker policy → §5.1 IR check → issuance →
-        // program_device_context → bookkeeping.
+        // coverage → broker policy → §5.1 live IR gate → issuance →
+        // program_device_context → bookkeeping (25.13b, F-5: the gate
+        // leg programs+records the IRTE on the unit's live `ir` state,
+        // then runs the verdict — the frozen tree is never consulted).
         let policy = pos(tail, "broker.may_be_assigned(&input)");
-        let ir_gate = pos(tail, "ir.attach_verdict(source_id)");
+        let ir_gate = pos(tail, "crate::iommu::attach_gate_program_irte(bdf)");
         let issuance = pos(tail, "issue_dma_attachment(device_id, domain, domain_token)");
         let program = pos(tail, "crate::iommu::attach_and_program_device(iommu_did, bdf)");
         let stamp = pos(tail, "domain.bind_iommu_did(iommu_did.0)");
         let record = pos(tail, "push(attachment_token)");
         assert!(
             policy < ir_gate && ir_gate < issuance && issuance < program,
-            "attach gate order must be policy → IR check → issuance → program"
+            "attach gate order must be policy → live IR gate → issuance → program"
         );
         assert!(
             program < stamp && stamp < record,
             "the DID stamp and attachment record trail the hardware leg"
         );
-        // Every post-issuance failure unwinds the minted token.
+        // Every post-issuance failure unwinds the minted token AND the
+        // gate-programmed IRTE (a denied attach leaves no route behind).
         assert!(tail.contains("unwind_issuance(device_id, domain_token)"));
+        assert!(tail.contains("crate::iommu::unprogram_irte_for_attach(bdf)"));
     }
 
     // ── re-attach after detach ──────────────────────────────────────────

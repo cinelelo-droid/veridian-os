@@ -1220,6 +1220,57 @@ pub fn attach_and_program_device(
     Ok(())
 }
 
+/// §5.1 attach gate on the LIVE manager state (R0.7 25.13b, F-5).
+///
+/// The frozen inventory's `IommuIrState` can never name a sid that is
+/// only recorded during attach — a verdict on it is circular (the only
+/// `note_sid` writer was inside the gated attach, and the tree is never
+/// republished). This leg instead runs the real sequence the §5.1
+/// predicate checks, on the covering unit's live `ir` record:
+///
+///   coverage → IRTE program → sid record → `attach_verdict`
+///
+/// `program_device_irte` writes the device's IRTE and records the sid;
+/// `attach_verdict` then reads that record, so a legal first attach
+/// passes. A refused verdict unwinds the freshly-programmed IRTE (plus
+/// its sid record) — a denied attach leaves no interrupt route behind.
+/// Non-Intel coverage and IR-off units refuse `UnsupportedIommu` /
+/// `UnsafeToEnable` (fail closed, same polarity the frozen gate had).
+/// Context programming (`attach_and_program_device`) still runs after
+/// this leg — the gate proves the route; the attach binds it.
+#[cfg(feature = "iommu-program")]
+pub fn attach_gate_program_irte(bdf: crate::pci::device::Bdf) -> Result<(), IommuError> {
+    let mut manager = SMOKE_MANAGER.lock();
+    let unit_index = manager.covering_unit_index(bdf)?;
+    if manager.units[unit_index].backend != IommuBackendKind::IntelVtd {
+        return Err(IommuError::UnsupportedIommu);
+    }
+    intel_vtd::program_device_irte(&mut manager, bdf)?;
+    let sid = intel_encoding::vtd_source_id(bdf.bus, bdf.device, bdf.function);
+    match manager.units[unit_index].ir.attach_verdict(sid) {
+        Ok(()) => Ok(()),
+        Err(_) => {
+            // §6.6: a refused verdict never leaves the IRTE programmed —
+            // the slot and its sid record unwind together.
+            let _ = intel_vtd::unprogram_device_irte(&mut manager, unit_index, bdf);
+            Err(IommuError::UnsafeToEnable)
+        }
+    }
+}
+
+/// Unwind counterpart of `attach_gate_program_irte` (R0.7 25.13b, F-5):
+/// drop `bdf`'s IRTE on its covering unit after a post-gate attach step
+/// failed and no detach leg can reach it. No-op when the device has no
+/// coverage or no programmed slot.
+#[cfg(feature = "iommu-program")]
+pub fn unprogram_irte_for_attach(bdf: crate::pci::device::Bdf) {
+    let mut manager = SMOKE_MANAGER.lock();
+    let Ok(unit_index) = manager.covering_unit_index(bdf) else {
+        return;
+    };
+    let _ = intel_vtd::unprogram_device_irte(&mut manager, unit_index, bdf);
+}
+
 /// §6.6 / §3.2 detach (R0.7 25.10): the inverse of
 /// `attach_and_program_device`. Order matters — hardware de-program runs
 /// strictly before the assignment bookkeeping moves so a mid-detach
