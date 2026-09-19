@@ -668,10 +668,22 @@ fn boot_resource_hints(
 ) -> crate::platform::wiring::BootResourceHints {
     let boot_info = unsafe { crate::BOOT_INFO };
     // Slot-21 shape: pow2-rounded framebuffer extent (cap/space.rs uses
-    // `size.next_power_of_two()` for the untyped's size_bits).
+    // `size.next_power_of_two()` for the untyped's size_bits). m-3
+    // (26.9): `MmioWindow::new` rejects a base/len that isn't
+    // page-aligned — firmware GOP bases are not guaranteed 4 KiB — so
+    // the declared window is the aligned span COVERING the framebuffer
+    // (base aligned down, end aligned up), still pow2-rounded to match
+    // the untyped's shape. The alignment reject itself is unchanged.
     let framebuffer = boot_info.and_then(|info| {
-        info.framebuffer
-            .map(|fb| (fb.address, fb.size.next_power_of_two()))
+        info.framebuffer.and_then(|fb| {
+            let base = fb.address & !(mm::address::PAGE_SIZE - 1);
+            let end = fb
+                .address
+                .checked_add(fb.size)?
+                .checked_add(mm::address::PAGE_SIZE - 1)?
+                & !(mm::address::PAGE_SIZE - 1);
+            Some((base, (end - base).next_power_of_two()))
+        })
     });
     // Slot-20 shape: first non-Usable memory-map region base, fallback
     // 0xFEC00000 (same as cap/space.rs).

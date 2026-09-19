@@ -109,6 +109,28 @@ mod tests {
         );
     }
 
+    /// m-3: the framebuffer hint must produce a page-aligned window that
+    /// covers the declared region — an unaligned GOP base must not fail
+    /// `MmioWindow::new` (and kill the whole manifest install); the
+    /// covering span (base aligned down, end aligned up) is what gets
+    /// mapped.
+    #[test]
+    fn m3_framebuffer_hint_covers_aligned_span() {
+        let main = read_anchor("kernel/src/main.rs");
+        for needle in [
+            "fb.address & !(mm::address::PAGE_SIZE - 1)",
+            ".checked_add(mm::address::PAGE_SIZE - 1)?",
+            "Some((base, (end - base).next_power_of_two()))",
+        ] {
+            assert!(main.contains(needle), "main.rs missing {needle}");
+        }
+        // The raw unaligned tuple must not return.
+        assert!(
+            !main.contains("info.framebuffer\n            .map(|fb| (fb.address, fb.size.next_power_of_two()))"),
+            "unaligned framebuffer hint shape"
+        );
+    }
+
     /// m-2: an AMD-Vi covering unit must not wedge quarantine or detach
     /// — quarantine skips it (no Intel CE exists to clear) and detach
     /// still re-points the assignment to the blocked domain.
