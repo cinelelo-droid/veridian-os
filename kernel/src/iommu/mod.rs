@@ -81,6 +81,10 @@ pub enum IommuTableKind {
     IntelRootTable,
     IntelContextTable,
     IntelIrTable,
+    /// Queued-invalidation descriptor ring (§6.5.2) — one 4 KiB page.
+    IntelInvQueue,
+    /// Wait-descriptor status-write page for the invalidation queue.
+    IntelInvStatus,
     IntelSecondLevelRoot,
     AmdDeviceTable,
     AmdCommandBuffer,
@@ -255,7 +259,7 @@ impl IommuManager {
                 crate::serial_println!("[IOMMU] DMAR found phys={:#x}", desc.phys);
                 let dmar =
                     crate::acpi::dmar::parse(desc).map_err(|_| IommuError::InvalidAcpiTable)?;
-                intel_vtd::discover_units(&dmar, self)?;
+                intel_vtd::discover_units(&dmar, pci_topology, self)?;
             }
             None => crate::serial_println!("[IOMMU] DMAR missing"),
         }
@@ -978,7 +982,17 @@ impl IommuManager {
             let unit_index = self.covering_unit_index(assignment.bdf)?;
             let unit = &self.units[unit_index];
             if unit.backend != IommuBackendKind::IntelVtd {
-                return Err(IommuError::UnsupportedIommu);
+                // m-2 (26.9): AMD-Vi units have no context-clear writer
+                // this phase — erroring wedged the whole quarantine
+                // (every later Intel device stayed live). Skipping is
+                // the fail-safe fallback: the device keeps its record,
+                // the domain's Intel devices still quiesce, and nothing
+                // claims an AMD quiesce that never ran.
+                crate::serial_println!(
+                    "[IOMMU] quarantine: non-Intel covering unit for {} — no CE to clear; skipped",
+                    assignment.bdf
+                );
+                continue;
             }
             let Some(root) = unit.tables.intel_root else {
                 // No root table was ever programmed on this unit — no CE
@@ -1309,8 +1323,10 @@ pub fn unprogram_irte_for_attach(bdf: crate::pci::device::Bdf) {
 ///    domain LAST — the device stays tracked, now denied, matching the
 ///    boot posture `program_blocked_unit` established.
 ///
-/// AMD-Vi refuses outright — no context-clear writer exists yet
-/// (fail closed, mirroring the attach arm).
+/// AMD-Vi has no context-clear writer yet (mirroring the attach arm), so
+/// its detach leg is the bookkeeping alone — `set_blocked_domain` still
+/// re-points the assignment to the blocked domain (the device ends
+/// denied, never wedged on an unactionable error).
 #[cfg(feature = "iommu-program")]
 pub fn detach_and_deprogram_device(
     domain: DmaDomainId,
@@ -1326,7 +1342,16 @@ pub fn detach_and_deprogram_device(
         IommuBackendKind::IntelVtd => {
             intel_vtd::unprogram_device_context(&mut manager, domain, bdf)?;
         }
-        IommuBackendKind::AmdVi => return Err(IommuError::UnsupportedIommu),
+        IommuBackendKind::AmdVi => {
+            // m-2 (26.9): fail-safe fallback — no AMD de-program path
+            // exists, but the blocked-domain re-point still denies the
+            // device. An Err here wedged detach without improving the
+            // security posture.
+            crate::serial_println!(
+                "[IOMMU] detach on AMD-Vi unit bdf={} — no DTE quiesce; assignment blocked",
+                bdf
+            );
+        }
     }
     manager.set_blocked_domain(bdf)
 }

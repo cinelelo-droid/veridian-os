@@ -9,6 +9,11 @@ pub const MAX_DMAR_STRUCTURES: usize = 32;
 pub const MAX_DMAR_DRHDS: usize = 8;
 pub const MAX_DMAR_RMRRS: usize = 8;
 pub const MAX_DEVICE_SCOPES: usize = 16;
+/// PCI-path hops retained per device-scope record. A DMAR path lists
+/// the {device,function} pairs from the record's start bus down to the
+/// covered function/bridge; deeper-than-this hierarchies truncate and
+/// can only ever under-claim (fail closed).
+pub const MAX_SCOPE_PATH: usize = 8;
 
 const DMAR_HEADER_LEN: usize = SDT_HEADER_LEN + 12;
 const REMAP_HEADER_LEN: usize = 4;
@@ -20,8 +25,10 @@ const DMAR_STRUCT_RHSA: u16 = 3;
 
 /// DMAR device-scope `scope_type`: a single PCI endpoint.
 pub const DMAR_SCOPE_TYPE_ENDPOINT: u8 = 1;
-/// DMAR device-scope `scope_type`: a PCI sub-hierarchy rooted at a bridge;
-/// every device on the scope's start bus is covered.
+/// DMAR device-scope `scope_type`: a PCI sub-hierarchy rooted at a bridge.
+/// The record's `bus` is the bridge's *parent* bus (where the first path
+/// hop sits); the covered range is the sub-hierarchy BEHIND the bridge —
+/// its secondary..=subordinate bus numbers — never `bus` itself.
 pub const DMAR_SCOPE_TYPE_BRIDGE: u8 = 2;
 
 #[derive(Debug)]
@@ -57,13 +64,35 @@ pub struct Rmrr {
     pub scopes: Vec<DeviceScope, MAX_DEVICE_SCOPES>,
 }
 
+/// One {device,function} hop in a DMAR device-scope PCI path: the
+/// function reached by reading config space at `device.function` on the
+/// bus the previous hop's secondary-bus register names (the record's
+/// `bus` for path[0]).
 #[derive(Debug, Clone, Copy)]
+pub struct DeviceScopePath {
+    pub device: u8,
+    pub function: u8,
+}
+
+#[derive(Debug, Clone)]
 pub struct DeviceScope {
     pub scope_type: u8,
     pub enumeration_id: u8,
+    /// The record's START BUS. For a type-1 (endpoint) scope this is the
+    /// endpoint's own bus; for a type-2 (sub-hierarchy) scope it is the
+    /// covered bridge's PARENT bus — a reachability coordinate, never
+    /// coverage itself.
     pub bus: u8,
+    /// path[0] split out — the scope's {device,function} on `bus`.
     pub device: u8,
     pub function: u8,
+    /// The declared PCI path, entry 0 = path[0] (the {device,function}
+    /// pair duplicated above). Truncated at `MAX_SCOPE_PATH`.
+    pub path: Vec<DeviceScopePath, MAX_SCOPE_PATH>,
+    /// The declared path exceeded `MAX_SCOPE_PATH` — a truncated path
+    /// cannot resolve a sub-hierarchy's covered bridge, so consumers
+    /// must refuse rather than walk a partial chain.
+    pub path_truncated: bool,
 }
 
 pub fn parse(desc: SdtDescriptor) -> Result<DmarTable, AcpiError> {
@@ -250,13 +279,30 @@ fn parse_device_scopes(
         let device = bytes[offset + 6];
         let function = bytes[offset + 7];
 
+        // Path pairs start at +6: each {dev,fn} hop sits on the bus the
+        // previous hop's secondary-bus register names (`bus` for path[0]).
+        let declared_path_len = (length - 6) / 2;
+        let mut path = Vec::new();
+        let mut path_truncated = false;
+        for hop in 0..declared_path_len {
+            let entry = DeviceScopePath {
+                device: bytes[offset + 6 + 2 * hop],
+                function: bytes[offset + 6 + 2 * hop + 1],
+            };
+            if path.push(entry).is_err() {
+                path_truncated = true;
+                break;
+            }
+        }
+
         crate::serial_println!(
-            "[IOMMU][VT-d] device scope type={} bus={:#04x} dev={:#04x} fn={} enum_id={}",
+            "[IOMMU][VT-d] device scope type={} bus={:#04x} dev={:#04x} fn={} enum_id={} path_len={}",
             scope_type,
             bus,
             device,
             function,
-            enumeration_id
+            enumeration_id,
+            declared_path_len
         );
 
         if scopes
@@ -266,6 +312,8 @@ fn parse_device_scopes(
                 bus,
                 device,
                 function,
+                path,
+                path_truncated,
             })
             .is_err()
         {

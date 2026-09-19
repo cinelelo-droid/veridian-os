@@ -1115,3 +1115,67 @@ pub const VTD_FR_PASID_ENTRY_P: u8 = 0x59;
 pub const VTD_FR_PASID_TABLE_ENTRY_INV: u8 = 0x5b;
 /// Scalable-mode translated output in the interrupt address range.
 pub const VTD_FR_SM_INTERRUPT_ADDR: u8 = 0x87;
+
+// ---------------------------------------------------------------------------
+// Queued-invalidation interface (§6.5.2, §10.4.7-10.4.9) — the only IEC
+// invalidation path. The kernel programs a 256-entry descriptor ring
+// (one 4 KiB page of 16-byte descriptors), publishes IQA, then enables
+// the interface with GCMD.QIE. IQT is a byte offset into the ring
+// (descriptor index << 4); hardware writes IQH as it retires entries.
+// ---------------------------------------------------------------------------
+
+/// IECTL.IM — mask the invalidation-event interrupt. Completion is read
+/// off the Wait descriptor's SW status write, so the optional interrupt
+/// stays masked.
+pub const VTD_IECTL_IM: u32 = 1 << 31;
+
+/// Invalidation-queue descriptor count for one 4 KiB page of 16-byte
+/// descriptors (queue-size select QS = 0 encodes 256 entries, §10.4.7).
+pub const QI_QUEUE_ENTRIES: usize = 256;
+
+/// Invalidation Queue Address register (§10.4.7): bits [63:12] hold the
+/// queue base (naturally 4 KiB-aligned), [2:0] the size select.
+pub const fn encode_iqa(queue_base: u64, qs: u8) -> u64 {
+    (queue_base & SLPT_ADDR_MASK) | ((qs as u64) & 0x7)
+}
+
+/// Interrupt Entry Cache Invalidate descriptor, type field (§6.5.2.7).
+pub const QI_IEC_TYPE: u64 = 0x4;
+/// IEC granularity bit: CLEAR = global IEC invalidation, SET = index-
+/// selective (IIDX/IM fields apply). Linux's `qi_global_iec` likewise
+/// submits a bare type word.
+pub const QI_IEC_SELECTIVE: u64 = 1 << 4;
+/// Invalidation Wait descriptor, type field (§6.5.2.8).
+pub const QI_WAIT_TYPE: u64 = 0x5;
+/// Wait-descriptor SW bit: write `status_data` to the 4-byte-aligned
+/// address in qw1 on completion — the polled completion channel.
+pub const QI_WAIT_SW: u64 = 1 << 5;
+/// Wait-descriptor FN bit: fence — descriptors submitted after this
+/// wait must not be processed until it completes.
+pub const QI_WAIT_FN: u64 = 1 << 6;
+
+/// IEC descriptor qw0 for a GLOBAL interrupt-entry-cache invalidation.
+pub const fn encode_qi_iec_global() -> u64 {
+    QI_IEC_TYPE
+}
+
+/// IEC descriptor qw0 for an index-selective invalidation covering
+/// `2^im` IRTE slots starting at `iidx` (IIDX bits [47:32], IM bits
+/// [31:27]). Single-entry invalidation is `im = 0`.
+pub const fn encode_qi_iec_index(iidx: u16, im: u8) -> u64 {
+    QI_IEC_TYPE
+        | QI_IEC_SELECTIVE
+        | (((im as u64) & 0x1f) << 27)
+        | ((iidx as u64) << 32)
+}
+
+/// Wait descriptor (§6.5.2.8) for synchronous completion: qw0 carries
+/// type|FN|SW and the 32-bit status data at [63:32]; qw1 is the status
+/// write's physical address (must be 4-byte aligned). IF stays clear —
+/// no invalidation-event interrupt is requested.
+pub const fn encode_qi_wait_sw(status_phys: u64, status_data: u32) -> (u64, u64) {
+    (
+        QI_WAIT_TYPE | QI_WAIT_FN | QI_WAIT_SW | ((status_data as u64) << 32),
+        status_phys & !0x3,
+    )
+}

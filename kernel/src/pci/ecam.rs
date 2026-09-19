@@ -11,6 +11,10 @@ const COMMAND_STATUS_OFFSET: u16 = 0x04;
 const CLASS_REVISION_OFFSET: u16 = 0x08;
 const HEADER_TYPE_OFFSET: u16 = 0x0c;
 const BAR0_OFFSET: u16 = 0x10;
+/// Type-1 (PCI-to-PCI bridge) header: primary/secondary/subordinate bus
+/// numbers + secondary latency, one dword at 0x18 — [7:0] primary,
+/// [15:8] secondary, [23:16] subordinate.
+const BUS_NUMBERS_OFFSET: u16 = 0x18;
 const INVALID_VENDOR_ID: u16 = 0xffff;
 
 pub fn enumerate(mcfg: &McfgTable) -> Result<PciTopology, PciError> {
@@ -97,6 +101,18 @@ fn read_device(entry: &McfgEntry, bdf: Bdf) -> Result<Option<PciDevice>, PciErro
     let class_code = (class_revision >> 24) as u8;
     let header_type = ((header >> 16) & 0xff) as u8;
 
+    // Bus numbers exist only on a type-1 header; on any other layout
+    // the dword aliases BAR registers and must not be read as buses.
+    let (secondary_bus, subordinate_bus) = if header_type & 0x7f == 0x01 {
+        let bus_numbers = read_config_u32(entry, bdf, BUS_NUMBERS_OFFSET)?;
+        (
+            Some(((bus_numbers >> 8) & 0xff) as u8),
+            Some(((bus_numbers >> 16) & 0xff) as u8),
+        )
+    } else {
+        (None, None)
+    };
+
     let bars = read_bars(entry, bdf, header_type)?;
 
     Ok(Some(PciDevice {
@@ -112,6 +128,8 @@ fn read_device(entry: &McfgEntry, bdf: Bdf) -> Result<Option<PciDevice>, PciErro
         },
         revision_id,
         header_type,
+        secondary_bus,
+        subordinate_bus,
         bars,
     }))
 }

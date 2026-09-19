@@ -57,6 +57,11 @@ pub struct PciDevice {
     pub class: PciClass,
     pub revision_id: u8,
     pub header_type: u8,
+    /// Configured secondary/subordinate bus numbers (type-1 header
+    /// registers 0x18/0x19) — `Some` only for PCI-to-PCI bridges.
+    /// Unconfigured bridges report `secondary == 0`.
+    pub secondary_bus: Option<u8>,
+    pub subordinate_bus: Option<u8>,
     pub bars: [Option<PciBar>; 6],
 }
 

@@ -1,0 +1,22 @@
+# r26-e m-4 — SYS_INTERRUPT_BIND reap↔insert TOCTOU
+#
+# The bind path reaped dead slots, then deduped+inserted under a fresh
+# BOUND_INTERRUPTS lock — a notification/interrupt cap killed between the
+# pre-checks and the insert landed a zombie binding the already-finished
+# sweep would never revisit (16-slot registry, permanent-wedge class).
+#
+# Fix: dedupe + insert + IRQ program now run under ONE CAP_SPACE hold
+# (lock order CAP_SPACE → BOUND_INTERRUPTS, matching the claim sweep),
+# with cap_usable rechecks for both caps inside the hold — kill paths
+# (claim sweep / revoke) hold CAP_SPACE, so the insert serializes against
+# every death path.
+
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features r02b-i1-logical-topology
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+    --release -- r26_9::
+# r26_9::m4_bind_insert_atomic_under_cap_space ok

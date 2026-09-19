@@ -1,0 +1,23 @@
+# r26-e M-2 — IEC invalidation after IRTE writes (VT-d §6.5.2)
+#
+# VT_D_IECTL_REG was defined but never used — IRTE program/drop wrote table
+# entries without invalidating the interrupt-entry cache, leaving stale routes.
+#
+# Fix: queued-invalidation interface brought up at IR arm (256-entry ring page
+# + status page, IQA→GCMD.QIE→GSTS.QIES, IECTL.IM masked), a global IEC +
+# Wait(SW) flush at arm, and index-selective IEC + Wait(SW) at every IRTE
+# program/drop site — bounded-poll on the status dword. ECAP.QI=0 units refuse
+# IR enable (no way to invalidate → fail closed). Descriptor encoders in
+# intel_encoding.rs; ring state in IntelInvQueue on the unit tables.
+#
+# Descriptor layouts verified against Intel VT-d spec Rev 3.0 figures and
+# Linux 6.6 (QI_IEC_TYPE=0x4, SELECTIVE=bit4, IM<<27, IIDX<<32; WAIT=0x5,
+# FN=bit6, SW=bit5, status_data<<32, qw1=status phys 4-aligned).
+
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+    --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml \
+    --release -- r26_9::
+# r26_9::m2_irte_writes_ended_by_iec_invalidation ok
