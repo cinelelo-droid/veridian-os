@@ -1,0 +1,89 @@
+# r26-1-claim-handoff-join — Phase 26.1 (claim↔handoff join) + 26.6
+# (map_domain_page read:true disposition = document, folded in for slot
+# economy)
+# Base: origin/hoplite/parion-f1e092d0 (head 3af5130).
+# Branch: p26/d-join.
+# Inputs: PLAN-PHASE26.md (architect-ratified; rulings P26-R1..R8,
+#   DQ-26-2/3 resolved) + the lane work order.
+# Owned files: kernel/src/cap/space.rs (claim-plan region + sweep),
+#   kernel/src/virtio/handoff.rs, kernel/tests/r01a-host/src/r26_1.rs,
+#   kernel/tests/r01a-host/src/lib.rs (module registration),
+#   kernel/src/iommu/intel_vtd.rs (doc comment only),
+#   PLAN-PHASE26.md Ledger.
+# Not touched: init/src/, tcg_driver/ (sibling lanes), docs/ring0/.
+
+## Steps performed
+
+# 1. Branch
+git checkout -b p26/d-join origin/hoplite/parion-f1e092d0
+
+# 2. Normative inputs: PLAN-PHASE26.md rulings P26-R4 (opt-in
+#    provenance), P26-R5 (mint-once latch lifecycle), P26-R6 (milestone
+#    profile), DQ-26-2 (latch released in claim teardown), DQ-26-3 (no
+#    OwningRoot check on SYS_VIRTIO_* use-verbs — cap possession +
+#    binding-table confinement is the check). No normative text edited.
+
+# 3. 26.1 — the join. `ClaimSlot::DeviceHandle` now carries
+#    `handoff_index: Option<u64>`: the plan builder resolves a PCI-BDF
+#    claim target through the new read-only accessor
+#    `handoff::entry_index_for_bdf` (active entries only). `Some(i)`
+#    mints the working handle — `object_ref = i`, the exact index shape
+#    the SYS_VIRTIO_* verbs resolve; `None` keeps the tagged-inert
+#    `packed_target | CLAIM_HANDLE_TAG` encoding unchanged (platform,
+#    authority, and missing/mismatched/inactive PCI entries all fall
+#    here). The cap is bound to (DeviceId, gen) by the existing step-11
+#    publication loop — the multi-binding table from 24.8a covers it,
+#    verified (bindings_of returns the full edge set; bind_cap rejects
+#    only exact duplicates). Binding records confine the handle's
+#    delegation to the owning root as with any claim cap.
+#    P26-R5: `install_claim_slot` calls `mark_handed_off` on a
+#    successfully installed working handle (cfg-paired helper — no
+#    handoff table exists on non-virtio profiles). The sweep's
+#    `note_swept_cap` now runs `release_swept_handoff_latch` FIRST —
+#    before the bindings read — so mid-install unwind (which sweeps the
+#    handle cap before bindings are published) releases too; the latch
+#    distinguishes encodings by the CLAIM_HANDLE_TAG bit, and releasing
+#    a still-live-elsewhere handle's latch stays sound because a second
+#    mint must still pass claim_state. `handoff::release_handed_off`
+#    clears the latch; inactive entries stay mint-blocked through
+#    `active` regardless. NO OwningRoot check was added on the verb
+#    path (DQ-26-3).
+
+# 4. 26.6 — F-20 documented at map_domain_page (kernel/src/iommu/
+#    intel_vtd.rs): the VT-d SLPT leaf cannot express write-without-
+#    read; `encode_slpt_leaf_entry(.., true, perms.write)` hardwires
+#    read — matches Linux. Comment only, no behavior change.
+
+# 5. Host pins — kernel/tests/r01a-host/src/r26_1.rs (registered in
+#    lib.rs), TEST_LOCK + ClaimTablesCleanup conventions:
+#    - claim on an ACTIVE entry → working handle (untagged object_ref =
+#      index, R|W|G|V mask), with_entry resolution succeeds (the exact
+#      shape SYS_VIRTIO_GET_STATUS performs), binding recorded, latch
+#      set;
+#    - VIRTIO_BIND on the same BDF after claim → Err(claim_state) and
+#      the latch independently → Err(AlreadyHandedOff); claim after
+#      bind → Err(Claimed) (symmetric direction pinned);
+#    - anchor revoke sweeps the gen-1 handle (slot empty, corpse
+#      unusable), latch released, gen-2 re-claim mints working again;
+#    - PCI claim with no/mismatched entry → tagged-inert encoding
+#      preserved, with_entry resolves nothing (verbs fail closed);
+#      revoked entry likewise stays inert;
+#    - second registered device claims object_ref = 1 (not off-by-one);
+#    - source pin: the GET_STATUS arm indexes cap.object_ref bounded by
+#      MAX_VIRTIO_DEVICES on e.active, no OwningRoot text in the arm.
+
+# 6. Verification run
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+#   → 1532 passed / 0 failed / 19 ignored (1525 baseline + 7 new pins)
+cargo check -p veridian-kernel --target x86_64-unknown-none
+#   → clean (warnings pre-existing)
+cargo check -p veridian-kernel --target x86_64-unknown-none \
+  --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+#   → clean; the P26-R6 milestone triple composes
+cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke \
+  --target x86_64-unknown-none
+#   → clean (init memcpy lints pre-existing)
+
+# Commits: `phase26 26.1:` (join + pins), `phase26 26.6:` (doc).
+# Evidence is TCG/emulated-target only; no hardware claims made.

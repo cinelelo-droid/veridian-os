@@ -257,6 +257,33 @@ pub fn mark_handed_off(device_handle: u64) {
     }
 }
 
+/// Phase 26.1 / P26-R4 (claim↔handoff join, opt-in provenance): the
+/// table index of the ACTIVE entry registered for PCI `bdf`, consulted
+/// by the claim plan builder. Read-only on the table — `None` when no
+/// active entry names the BDF (the claim keeps the tagged-inert handle
+/// encoding for such a target).
+pub fn entry_index_for_bdf(bdf: Bdf) -> Option<usize> {
+    let table = VIRTIO_DEVICES.lock();
+    table
+        .iter()
+        .position(|slot| slot.as_ref().map_or(false, |e| e.active && e.bdf == bdf))
+}
+
+/// Phase 26.1 / P26-R5 (DQ-26-2): release the mint-once latch — the
+/// claim-teardown sweep calls this when a working `VirtioDevice` handle
+/// cap dies (the live cap was the latch's whole reason), so a gen-N+1
+/// re-claim mints cleanly. A missing entry is a no-op; an inactive
+/// (revoked) entry stays mint-blocked through `active` regardless.
+pub fn release_handed_off(device_handle: u64) {
+    let mut table = VIRTIO_DEVICES.lock();
+    let idx = device_handle as usize;
+    if idx < MAX_VIRTIO_DEVICES {
+        if let Some(e) = table[idx].as_mut() {
+            e.handed_off = false;
+        }
+    }
+}
+
 /// Record the driver's mapped DMA window (kernel-side round-trip verification
 /// reads back through these recorded HPAs). Only while active.
 pub fn record_window(handle: u64, window: DmaWindow) -> Result<(), HandoffError> {

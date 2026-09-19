@@ -881,16 +881,24 @@ enum ClaimSlot {
     /// DMA-scoped devices; the record's own class for namespace-2
     /// claims).
     Authority(AuthorityGrantClass),
-    /// The pure `VirtioDevice` handle — identity + generation live in
-    /// the claim binding; `object_ref` carries the tagged packed
-    /// target for inspection.
-    DeviceHandle,
+    /// The `VirtioDevice` handle — identity + generation live in the
+    /// claim binding. P26-R4 (claim↔handoff join): `handoff_index =
+    /// Some(i)` — the claim target's BDF matched an ACTIVE
+    /// `VIRTIO_DEVICES` entry at plan time — mints the WORKING handle
+    /// (`object_ref` = the table index the `SYS_VIRTIO_*` verbs
+    /// resolve); `None` keeps the tagged-inert encoding (`object_ref`
+    /// = `packed_target | CLAIM_HANDLE_TAG`, for inspection only).
+    DeviceHandle { handoff_index: Option<u64> },
 }
 
-/// A claim-issued `VirtioDevice` handle carries the packed claim target
-/// under this marker — bit 48 sits inside the input encoding's
-/// reserved-zero field, so the stored `object_ref` can never alias a
-/// virtio handoff-table index.
+/// A claim-issued `VirtioDevice` handle with no active handoff-table
+/// entry carries the packed claim target under this marker — bit 48
+/// sits inside the input encoding's reserved-zero field, so the stored
+/// `object_ref` can never alias a virtio handoff-table index. P26-R4:
+/// a claim whose PCI-BDF target names an ACTIVE `VIRTIO_DEVICES` entry
+/// mints the working handle instead — untagged `object_ref` = entry
+/// index — and the tag's absence is exactly how the sweep tells the two
+/// encodings apart (`release_swept_handoff_latch`).
 const CLAIM_HANDLE_TAG: u64 = 1 << 48;
 
 /// Largest install window a claim can produce: every MMIO window + every
@@ -933,6 +941,33 @@ fn claim_inventory_tree() -> Option<&'static DeviceTree<512>> {
     crate::platform::wiring::PHASE2_STATE
         .get()
         .map(|state| &state.device_tree)
+}
+
+/// P26-R4 (opt-in provenance): the `VIRTIO_DEVICES` table index a
+/// PCI-BDF claim target resolves to — `Some` only when an ACTIVE
+/// registered entry names the same BDF. Every other target (platform
+/// records, authority records, PCI devices with a missing/mismatched
+/// or inactive entry) yields `None` — the claim keeps the tagged-inert
+/// handle encoding unchanged.
+#[cfg(any(feature = "virtio", test))]
+fn claim_handoff_index(target: &ClaimTarget) -> Option<u64> {
+    let ClaimTarget::Device(DeviceId::Pci(bdf)) = *target else {
+        return None;
+    };
+    crate::virtio::handoff::entry_index_for_bdf(crate::pci::device::Bdf {
+        segment: bdf.segment(),
+        bus: bdf.bus(),
+        device: bdf.device(),
+        function: bdf.function(),
+    })
+    .map(|index| index as u64)
+}
+
+/// No handoff table exists on non-virtio profiles — every claim handle
+/// stays tagged-inert.
+#[cfg(not(any(feature = "virtio", test)))]
+fn claim_handoff_index(_target: &ClaimTarget) -> Option<u64> {
+    None
 }
 
 /// Decode the packed RDI claim target (§3.7 row 70):
@@ -2448,14 +2483,47 @@ impl CapabilitySpace {
             // §4 row 13 (F-24.8a-5): the claim-installed device handle
             // carries the fixed R|W|G|V mask — identical to the
             // `SYS_VIRTIO_BIND` mint — not the unrestricted ALL stamp.
-            ClaimSlot::DeviceHandle => Capability::new(
+            // P26-R4: `Some` mints the working handle — `object_ref` is
+            // the `VIRTIO_DEVICES` index the use-verbs index — `None`
+            // keeps the tagged-inert packed target.
+            ClaimSlot::DeviceHandle { handoff_index } => Capability::new(
                 CapType::VirtioDevice,
                 CapRights::RWG | CapRights::REVOKE,
-                packed_target | CLAIM_HANDLE_TAG,
+                match handoff_index {
+                    Some(index) => index,
+                    None => packed_target | CLAIM_HANDLE_TAG,
+                },
             ),
         };
-        self.insert_derived_cap(cnode_id, slot, cap, anchor_node, anchor_gen)
+        let installed = self.insert_derived_cap(cnode_id, slot, cap, anchor_node, anchor_gen)?;
+        // P26-R5: the claim-minted working handle consumes the entry's
+        // mint-once latch on install — `SYS_VIRTIO_BIND` on the same
+        // BDF then fails closed for the claim's life (claim exclusivity
+        // is the `claim_state` record; the latch is the symmetric
+        // mechanism the bind path already consults). A mid-install
+        // unwind or claim teardown releases it — the sweep's
+        // `release_swept_handoff_latch`.
+        Self::claim_handle_installed(&entry);
+        Ok(installed)
     }
+
+    /// P26-R5 latch arm for a successfully installed claim slot —
+    /// `mark_handed_off` when the slot minted a working handle. Gated
+    /// like `claim_handoff_index`: no handoff table exists on
+    /// non-virtio profiles (`handoff_index` is always `None` there).
+    #[cfg(any(feature = "virtio", test))]
+    fn claim_handle_installed(entry: &ClaimSlot) {
+        if let ClaimSlot::DeviceHandle {
+            handoff_index: Some(index),
+        } = *entry
+        {
+            crate::virtio::handoff::mark_handed_off(index);
+        }
+    }
+
+    /// Non-virtio profiles mint no working handles — nothing to latch.
+    #[cfg(not(any(feature = "virtio", test)))]
+    fn claim_handle_installed(_entry: &ClaimSlot) {}
 
     /// R0.8 §2 / ADR-0011: `SYS_DEVICE_CLAIM` — mint a device's whole
     /// declared resource set into the target CNode window under
@@ -2610,7 +2678,14 @@ impl CapabilitySpace {
             if resources.dma_scope().is_some() && dma_covered {
                 let _ = plan.push(ClaimSlot::Authority(AuthorityGrantClass::DeviceDma));
             }
-            let _ = plan.push(ClaimSlot::DeviceHandle);
+            // P26-R4 (claim↔handoff join): a PCI-BDF target whose BDF
+            // names an ACTIVE `VIRTIO_DEVICES` entry mints the working
+            // handle — `object_ref` is the entry's table index so the
+            // `SYS_VIRTIO_*` verbs resolve it exactly like a
+            // `SYS_VIRTIO_BIND` mint; every other target keeps the
+            // tagged-inert encoding.
+            let handoff_index = claim_handoff_index(&target);
+            let _ = plan.push(ClaimSlot::DeviceHandle { handoff_index });
         }
         let window_count = plan.len();
 
@@ -5234,6 +5309,12 @@ impl CapabilitySpace {
         released: &mut heapless::Vec<(DeviceId, u32), { ownership::MAX_DEVICE_BINDINGS }>,
         anchor_dead: &mut heapless::Vec<(DeviceId, u32), { ownership::MAX_DEVICE_BINDINGS }>,
     ) {
+        // P26-R5 / DQ-26-2: a swept WORKING `VirtioDevice` handle
+        // releases its entry's mint-once latch — the dead cap was the
+        // latch's whole reason, so a gen-N+1 re-claim mints cleanly.
+        // Runs before the binding read on purpose: an install-unwind
+        // sweep sees no bindings yet and must still release.
+        Self::release_swept_handoff_latch(slot_cap);
         let claims = ownership::bindings_of(slot_cap.cdt_node, slot_cap.cdt_gen);
         if claims.is_empty() {
             return;
@@ -5259,6 +5340,27 @@ impl CapabilitySpace {
             }
         }
     }
+
+    /// P26-R5 / DQ-26-2: release the handoff table's mint-once latch
+    /// when a swept cap is a WORKING `VirtioDevice` handle — an
+    /// untagged `object_ref` is a `VIRTIO_DEVICES` index, the shape the
+    /// claim mint and `SYS_VIRTIO_BIND` share (a tagged-inert claim
+    /// handle's `CLAIM_HANDLE_TAG` bit excludes it here). Releasing a
+    /// live-elsewhere handle's latch is still sound: a second mint must
+    /// also pass `claim_state`, which stays `Live` until the claim's
+    /// ownership record resolves in `resolve_swept_claims`.
+    #[cfg(any(feature = "virtio", test))]
+    fn release_swept_handoff_latch(slot_cap: &Capability) {
+        if slot_cap.cap_type == CapType::VirtioDevice
+            && slot_cap.object_ref & CLAIM_HANDLE_TAG == 0
+        {
+            crate::virtio::handoff::release_handed_off(slot_cap.object_ref);
+        }
+    }
+
+    /// No handoff table exists on non-virtio profiles — nothing releases.
+    #[cfg(not(any(feature = "virtio", test)))]
+    fn release_swept_handoff_latch(_slot_cap: &Capability) {}
 
     /// R0.8 §4 driver-death ↔ broker coupling (Phase 24.5c): resolve the
     /// claims a sweep touched.

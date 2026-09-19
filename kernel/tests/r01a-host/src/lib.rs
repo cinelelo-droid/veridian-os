@@ -6716,6 +6716,14 @@ pub mod r25_13b;
 // (`register_block_len`) for out-of-page FRO/IRO placements.
 pub mod r25_13c;
 
+// ─── Phase 26.1 (P26-R4/R5, DQ-26-2/3): claim↔handoff join — a claim
+// on a PCI-BDF target naming an ACTIVE VIRTIO_DEVICES entry mints the
+// working handle (object_ref = table index, bound through the existing
+// publication machinery), install consumes the mint-once latch, claim
+// teardown releases it, and entry-less targets keep the tagged-inert
+// encoding.
+pub mod r26_1;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

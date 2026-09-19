@@ -157,8 +157,8 @@ path); contract text edits.
 
 | Step | Description | Status | Commit |
 |---|---|---|---|
+| 26.1 | claim↔handoff join: `device_claim` on a PCI-BDF target naming an ACTIVE `VIRTIO_DEVICES` entry mints the working `VirtioDevice` handle (`object_ref` = table index, bound via existing publication); install consumes the mint-once latch (`mark_handed_off`), the sweep's `release_swept_handoff_latch` frees it on teardown so gen-N+1 re-claim mints cleanly; `handoff::entry_index_for_bdf` + `release_handed_off` added; entry-less/inactive targets keep tagged-inert encoding. Host pins: r26_1 (7 tests) — mint+resolution+binding, bind↔claim mutual exclusion, revoke→latch release→re-claim, inert fallback, exact index, verb-arm source pin. | ✅ done (host) | this branch |
 
-*(empty — draft plan)*
 
 ## Sign-off
 
