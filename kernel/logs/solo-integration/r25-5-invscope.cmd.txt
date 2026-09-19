@@ -1,0 +1,117 @@
+# r25-5-invscope — Phase 25.5 (GAP-25-1, P25-R4, DQ-25-3)
+# Base: origin/hoplite/parion-f1e092d0 (faff658, post-25.4 merge).
+# Branch: p25/h-invscope.
+# Output: domain-scoped (DID) + page-selective (PSI) VT-d invalidation
+#   per R0.6 §5.5 — a pure scope-selection module
+#   (iommu/intel_invscope.rs) deciding {context, iotlb} descriptor
+#   granularity per unit from the cached VtdUnitCaps, executed by
+#   intel_vtd::run_invalidate_plan; rewired at program_blocked_unit
+#   (§5.5's named boot exception), program_device_context, map_iova/
+#   unmap_iova (flush_domain(domain, range)), the 25.9 fault drain
+#   (fault_scoped_invalidate on the shared plan), plus a flush_global
+#   for callers carrying no domain identity. r01a-host pins in r25_5.rs.
+
+## Steps performed
+
+# 1. Branch
+git checkout -b p25/h-invscope origin/hoplite/parion-f1e092d0
+#    (verified: no other p25 lane merged since faff658 — git fetch clean)
+
+# 2. Normative inputs read:
+#    - PLAN-PHASE25.md step 25.5 row; ruling P25-R4 (DID scope + PSI
+#      where CAP.PSI/ECAP allows; global = §5.5 fallback only;
+#      DID source = cap's iommu_domain); DQ-25-3.
+#    - docs/ring0/R0_7_VTD_SURFACE_AUDIT.md GAP-25-1 (global-only
+#      invalidation defect at flush_domain/program_device_context/
+#      program_blocked_unit) + host-doability item (d).5.
+#    - docs/ring0/R0_6_IOMMU_DESIGN.md §5.5: unmap/quiesce must name
+#      the domain and, where supported, the IOVA range; global is
+#      legal only for no-per-domain hardware or initial boot
+#      blocked-domain setup; never the default.
+#    - kernel/src/iommu/{intel_vtd,intel_encoding,intel_caps,mod,
+#      fault,selftest}.rs; dma_domain.rs iommu_domain field;
+#      invalidate-site audit across kernel/src (grep ccmd/iotlb/
+#      invalidate): all VT-d invalidates flow through the four sites
+#      rewired; amd_vi.rs has its own domain-tagged INVALIDATE_IOMMU_
+#      PAGES (untouched — out of lane scope).
+
+# 3. Constraint map:
+#    - DID = DmaDomainId.0 — the value program_device_context already
+#      writes into the context entry; on the cap object it is
+#      DmaDomainObject.iommu_domain (populated by the 25.10 attach
+#      lane; the drain tolerates unbound DIDs today). No dma_domain.rs
+#      change was needed — the manager layer already owns the id.
+#    - IommuUnit.intel_caps (25.3) carries cap/ecap raw words +
+#      decoded VtdCaps — did_supported bounds the ND-derived width,
+#      cap_mamv(cap) bounds IVA.AM, caps.psi/caching_mode/drain_*
+#      gate the PSI and global escalations. VtdCaps has no mamv field
+#      (25.2-lane file); the policy reads cap_mamv(unit.cap) instead.
+#    - CAP.CM (caching mode): hardware may hold entries untagged by
+#      DID — domain-selective descriptors cannot reach them, so BOTH
+#      CCMD and IOTLB escalate to global (named reason CachingMode).
+#      QEMU's CAP has CM=0/PSI=1, so scoped invalidates fire on QEMU;
+#      CM units take the capability-forced fallback on real hardware.
+#    - PSI coverage: one IVA invalidates a 2^AM-page aligned window;
+#      covering_am picks the minimal AM ≤ CAP.MAMV, else the plan
+#      degrades to domain scope (PsiDegrade recorded) — never under-
+#      invalidates. IH=1 on every page descriptor so non-leaf
+#      page-walk caches are swept with the leaves. A bounded per-page
+#      IVA burst for multi-window ranges is a documented future
+#      tightening, not needed for the §5.5 contract.
+#    - Completion: each descriptor's validity bit is polled (CCMD.ICC,
+#      IOTLB.IVT → 0, bounded POLL_LIMIT) before reuse — same pattern
+#      as the pre-25.5 globals. The CAIG/IAIG readback (granularity
+#      hardware actually applied) is the completion-check that must
+#      stay hardware-gated: run_invalidate_plan reads and serial-logs
+#      it, never asserts (emulated units report the request back).
+#    - Register order for PSI: IVA (offset ECAP.IRO) written BEFORE
+#      the IOTLB descriptor that consumes it.
+
+# 4. Call-site wiring (all sites audited):
+#    - program_blocked_unit → InvalidatePlan::boot_setup() — the one
+#      named §5.5 global exception (no domain exists yet to name).
+#    - program_device_context → for_domain(Some(domain_id.0)); the DID
+#      was already did_supported-checked before the CE write.
+#    - map_iova/unmap_iova → flush_domain(domain, Some((iova,len))) —
+#      PSI fires where the unit's PSI/MAMV cover the range.
+#    - flush_domain(manager, domain, range) iterates Intel units with
+#      the per-unit plan; flush_global(manager) keeps §5.5's NoDomain
+#      fallback for the domain-less flush_iotlb() + smoke epilogue.
+#    - revoke_domain_mappings + the roundtrip selftest → the new
+#      manager.flush_iotlb_domain(domain).
+#    - fault_scoped_invalidate (25.9) → shared for_domain plan; same
+#      domain-or-global behavior + the CM escalation.
+#    - syscall/mod.rs SYS_VIRTIO_DMA_UNMAP epilogue calls the
+#      domain-less flush_domain_iotlb() — file not owned by this lane;
+#      its unmap_domain_iova already scoped-flushes, so the trailing
+#      call is a redundant (still-correct) global fallback. Left as-is.
+
+## Commands (verification transcript)
+
+cargo check -p veridian-kernel --target x86_64-unknown-none
+cargo check -p veridian-kernel --target x86_64-unknown-none --features r02b-i1-logical-topology
+cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu
+cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+cargo check -p veridian-kernel --target x86_64-unknown-none --features pci-program
+cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke --target x86_64-unknown-none
+cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+# (E0152 duplicate-lang-item workaround: run via --manifest-path from
+# /tmp, same as the documented harness note.)
+
+## Result
+
+# cargo check: clean under default + r02b-i1-logical-topology + iommu +
+#   iommu-program + pci-program; shared crates clean.
+# r01a-host: baseline measured 1416 lib tests / 0 failed / 19 doctests
+#   on this checkout (the 1435 figure in the 25.4 ledger row predates
+#   this base's count); post-change 1429/0/19 doctests — +13 new
+#   r25_5 pins: DID→domain scoping, NoDomain/BootSetup/DidWidthExceeded/
+#   CachingMode named fallbacks, PSI upgrade + PsiDegrade on
+#   uncoverable/PSI-less units, covering_am/window-base edges,
+#   CCMD/IOTLB/IVA bit patterns through the 25.2 encoders, ND-derived
+#   DID-width boundary.
+# Hardware-gated: run_invalidate_plan's MMIO sequence itself (and the
+#   CAIG/IAIG applied-granularity readback — logged, never asserted)
+#   is compile-gated on iommu-program; QEMU evidence is 25.11/25.12's
+#   lane.

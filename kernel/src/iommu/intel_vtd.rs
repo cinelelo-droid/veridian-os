@@ -28,12 +28,14 @@ use super::intel_encoding::{
     CCMD_ICC, FRCD_F, FSTS_PFO, FSTS_PPF, GCMD_SRTP, GCMD_TE, GSTS_RTPS, GSTS_TES,
     IOTLB_IVT, SLPT_ADDR_MASK, SLPT_PRESENT, VT_D_CAP_REG, VT_D_CCMD_REG, VT_D_ECAP_REG,
     VT_D_FSTS_REG, VT_D_GCMD_REG, VT_D_GSTS_REG, VT_D_IRTA_REG, VT_D_RTADDR_REG,
-    agaw_width, aw_to_level, context_entry_offset, decode_frcd, encode_ccmd_domain,
-    encode_ccmd_global, encode_context_entry, encode_frcd_release, encode_iotlb_domain,
-    encode_iotlb_global, encode_irta, encode_irte_fixed, encode_root_entry,
-    encode_slpt_dir_entry, encode_slpt_leaf_entry, fsts_fri, slpt_addr, slpt_index,
-    vtd_source_id,
+    agaw_width, aw_to_level, ccmd_caig, context_entry_offset, decode_frcd,
+    encode_ccmd_domain, encode_ccmd_global, encode_context_entry, encode_frcd_release,
+    encode_iotlb_domain, encode_iotlb_global, encode_iotlb_page, encode_irta,
+    encode_irte_fixed, encode_root_entry, encode_slpt_dir_entry, encode_slpt_leaf_entry,
+    fsts_fri, iotlb_iaig, slpt_addr, slpt_index, vtd_source_id,
 };
+#[cfg(feature = "iommu-program")]
+use super::intel_invscope::{ContextScope, InvalidatePlan, IotlbScope};
 #[cfg(feature = "iommu-program")]
 use super::intel_ir::{
     self, IRTE_ATTACH_DEST, IRTE_ATTACH_VECTOR, IrEnable, IrEnableError, IrRegs,
@@ -175,10 +177,11 @@ pub fn program_blocked_unit(
     poll_status32(&regs, VT_D_GSTS_REG, GSTS_RTPS, GSTS_RTPS)?;
     crate::serial_println!("[IOMMU][VT-d] root table pointer accepted");
 
-    context_global_invalidate(&regs)?;
-    crate::serial_println!("[IOMMU][VT-d] context invalidation ok");
-    iotlb_global_invalidate(&regs, &caps)?;
-    crate::serial_println!("[IOMMU][VT-d] iotlb invalidation ok");
+    // R0.6 §5.5 (25.5): this is the one named global exception — the
+    // initial boot blocked-domain setup, before any domain exists to
+    // scope an invalidation to.
+    run_invalidate_plan(&regs, &caps, InvalidatePlan::boot_setup())?;
+    crate::serial_println!("[IOMMU][VT-d] context+iotlb invalidation ok");
     clear_faults(&regs);
     crate::serial_println!("[IOMMU][VT-d] faults cleared");
 
@@ -391,20 +394,56 @@ fn validate_enable_guards(
     Ok(())
 }
 
+/// Execute one `intel_invscope` plan on `regs` (P25-R4): CCMD first,
+/// then the IOTLB descriptor — IVA is written *before* the page-
+/// selective IOTLB write, per the register-interface ordering. Each
+/// descriptor's validity bit (CCMD.ICC, IOTLB.IVT) is polled to zero
+/// with the existing bounded pattern before reuse. The CAIG/IAIG
+/// readback — the granularity hardware actually applied — is the
+/// completion check that stays hardware-gated: it is read and logged,
+/// never asserted (emulated units report the requested granularity).
 #[cfg(feature = "iommu-program")]
-fn context_global_invalidate(regs: &VtdRegs) -> Result<(), IommuError> {
-    regs.write64(VT_D_CCMD_REG, encode_ccmd_global());
-    poll_status64(regs, VT_D_CCMD_REG, CCMD_ICC, 0)
-}
-
-#[cfg(feature = "iommu-program")]
-fn iotlb_global_invalidate(regs: &VtdRegs, caps: &VtdUnitCaps) -> Result<(), IommuError> {
+fn run_invalidate_plan(
+    regs: &VtdRegs,
+    caps: &VtdUnitCaps,
+    plan: InvalidatePlan,
+) -> Result<(), IommuError> {
     if caps.caps.iva_offset == 0 {
         return Err(IommuError::UnsafeToEnable);
     }
-    let iotlb_reg = caps.caps.iotlb_offset;
-    regs.write64(iotlb_reg, encode_iotlb_global());
-    poll_status64(regs, iotlb_reg, IOTLB_IVT, 0)
+    let ccmd = match plan.context {
+        ContextScope::Global(_) => encode_ccmd_global(),
+        ContextScope::Domain(did) => encode_ccmd_domain(did),
+    };
+    regs.write64(VT_D_CCMD_REG, ccmd);
+    poll_status64(regs, VT_D_CCMD_REG, CCMD_ICC, 0)?;
+    let caig = ccmd_caig(regs.read64(VT_D_CCMD_REG));
+    match plan.iotlb {
+        IotlbScope::Page { did, iva } => {
+            regs.write64(caps.caps.iva_offset, iva);
+            regs.write64(
+                caps.caps.iotlb_offset,
+                encode_iotlb_page(did, caps.caps.drain_read, caps.caps.drain_write),
+            );
+        }
+        IotlbScope::Domain { did, .. } => regs.write64(
+            caps.caps.iotlb_offset,
+            encode_iotlb_domain(did, caps.caps.drain_read, caps.caps.drain_write),
+        ),
+        IotlbScope::Global(_) => {
+            regs.write64(caps.caps.iotlb_offset, encode_iotlb_global())
+        }
+    }
+    poll_status64(regs, caps.caps.iotlb_offset, IOTLB_IVT, 0)?;
+    let iaig = iotlb_iaig(regs.read64(caps.caps.iotlb_offset));
+    crate::serial_println!(
+        "[IOMMU][VT-d] invalidate ctx={:?} iotlb={:?} caig={} iaig={}",
+        plan.context,
+        plan.iotlb,
+        caig,
+        iaig
+    );
+    Ok(())
 }
 
 #[cfg(feature = "iommu-program")]
@@ -655,8 +694,10 @@ pub fn program_device_context(
     };
     regs.write32(VT_D_GCMD_REG, srtp_command);
     poll_status32(&regs, VT_D_GSTS_REG, GSTS_RTPS, GSTS_RTPS)?;
-    context_global_invalidate(&regs)?;
-    iotlb_global_invalidate(&regs, &caps)?;
+    // P25-R4 (25.5): scope the invalidation to the domain whose context
+    // entry was just written — DID = `domain_id.0`, the same value the
+    // CE carries (encodability was already validated above).
+    run_invalidate_plan(&regs, &caps, InvalidatePlan::for_domain(Some(domain_id.0), &caps))?;
     clear_faults(&regs);
     if gsts & GSTS_TES == 0 {
         regs.write32(VT_D_GCMD_REG, GCMD_SRTP | GCMD_TE);
@@ -812,18 +853,49 @@ pub fn read_fault_regs(base: u64, caps: &VtdUnitCaps) -> Result<(u32, u64, u64),
     ))
 }
 
-/// Flush the IOTLB + context cache across every Intel unit (global
-/// invalidation is the fail-closed safe choice until per-domain ids are wired).
+/// Flush the IOTLB + context cache across every Intel unit, scoped to
+/// `domain` (P25-R4 / R0.6 §5.5): DID-scoped descriptors — the IOTLB
+/// additionally page-selective when `range` names the IOVA range and
+/// CAP.PSI/MAMV can cover it in one IVA. The global form fires only as
+/// the documented per-unit fallback (`intel_invscope::GlobalScopeReason`):
+/// CAP.CM caching-mode units, or a DID that exceeds the ND-derived
+/// domain-id width — the latter cannot occur here since attach checks
+/// `did_supported` before programming.
 #[cfg(feature = "iommu-program")]
-pub fn flush_domain(manager: &IommuManager) -> Result<(), IommuError> {
+pub fn flush_domain(
+    manager: &IommuManager,
+    domain: super::DmaDomainId,
+    range: Option<(Iova, u64)>,
+) -> Result<(), IommuError> {
     for unit in manager.units.iter() {
         if unit.backend != IommuBackendKind::IntelVtd {
             continue;
         }
         let regs = VtdRegs::map(unit.register_base)?;
         let caps = unit.intel_caps.ok_or(IommuError::ProgramGuardFailed)?;
-        context_global_invalidate(&regs)?;
-        iotlb_global_invalidate(&regs, &caps)?;
+        let plan = match range {
+            Some((iova, len)) => {
+                InvalidatePlan::for_iova_range(Some(domain.0), iova.0, len, &caps)
+            }
+            None => InvalidatePlan::for_domain(Some(domain.0), &caps),
+        };
+        run_invalidate_plan(&regs, &caps, plan)?;
+    }
+    Ok(())
+}
+
+/// The §5.5 global fallback for callers that carry no domain identity
+/// (`flush_iotlb`, the read-only smoke epilogue). Anything with a
+/// `DmaDomainId` in scope must call `flush_domain` instead.
+#[cfg(feature = "iommu-program")]
+pub fn flush_global(manager: &IommuManager) -> Result<(), IommuError> {
+    for unit in manager.units.iter() {
+        if unit.backend != IommuBackendKind::IntelVtd {
+            continue;
+        }
+        let regs = VtdRegs::map(unit.register_base)?;
+        let caps = unit.intel_caps.ok_or(IommuError::ProgramGuardFailed)?;
+        run_invalidate_plan(&regs, &caps, InvalidatePlan::for_domain(None, &caps))?;
     }
     Ok(())
 }
@@ -951,31 +1023,16 @@ fn quarantine_device_context(root_table: PhysAddr, source_id: u16) -> Option<u16
 }
 
 /// §4.5 step 3 — context-cache + IOTLB invalidation scoped to the
-/// faulting domain (P25-R4). A DID the unit cannot encode — or no DID at
-/// all (the fault never resolved through a domain) — falls back to the
-/// §5.5 global form.
+/// faulting domain (P25-R4, shared `intel_invscope` plan since 25.5).
+/// A DID the unit cannot encode — or no DID at all (the fault never
+/// resolved through a domain) — falls back to the §5.5 global form.
 #[cfg(feature = "iommu-program")]
 fn fault_scoped_invalidate(
     regs: &VtdRegs,
     caps: &VtdUnitCaps,
     did: Option<u16>,
 ) -> Result<(), IommuError> {
-    let scoped = did.filter(|did| caps.did_supported(*did));
-    let ccmd = match scoped {
-        Some(did) => encode_ccmd_domain(did),
-        None => encode_ccmd_global(),
-    };
-    regs.write64(VT_D_CCMD_REG, ccmd);
-    poll_status64(regs, VT_D_CCMD_REG, CCMD_ICC, 0)?;
-    if caps.caps.iva_offset == 0 {
-        return Err(IommuError::UnsafeToEnable);
-    }
-    let iotlb = match scoped {
-        Some(did) => encode_iotlb_domain(did, caps.caps.drain_read, caps.caps.drain_write),
-        None => encode_iotlb_global(),
-    };
-    regs.write64(caps.caps.iotlb_offset, iotlb);
-    poll_status64(regs, caps.caps.iotlb_offset, IOTLB_IVT, 0)
+    run_invalidate_plan(regs, caps, InvalidatePlan::for_domain(did, caps))
 }
 
 /// One bounded drain pass over a unit's FRCD window. Per record: read +

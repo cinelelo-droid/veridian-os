@@ -6342,6 +6342,11 @@ pub mod iommu_fault;
 #[path = "../../../src/iommu/intel_ir.rs"]
 pub mod intel_ir;
 
+// Phase 25.5: pure invalidation-scope policy — R0.6 §5.5's domain/IOVA
+// scoping with named global fallbacks (P25-R4, GAP-25-1).
+#[path = "../../../src/iommu/intel_invscope.rs"]
+pub mod intel_invscope;
+
 // Phase 25.8: `crate::iommu` shim — kernel sources under `#[cfg(test)]`
 // (e.g. the §5.1 attach gate in `cap::space`) name the production module
 // path `crate::iommu::intel_encoding`; the harness mounts those pure
@@ -6637,6 +6642,12 @@ pub mod r25_9;
 // `intel_ir::IrEnable` §5.4 sequence on synthetic registers, published
 // `IommuIrState` verdicts, and the re-pointed §5.1 attach gate.
 pub mod r25_8;
+
+// ─── Phase 25.5 (R0.7 P25-R4, GAP-25-1, DQ-25-3): invalidation-scope
+// policy — DID-scoped descriptors with PSI page-selective upgrades, the
+// named §5.5 global fallbacks (boot setup, no domain, DID-width,
+// caching-mode), and descriptor bit patterns through the 25.2 encoders.
+pub mod r25_5;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

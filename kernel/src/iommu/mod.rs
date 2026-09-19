@@ -7,6 +7,7 @@ pub mod domain;
 pub mod fault;
 pub mod intel_caps;
 pub mod intel_encoding;
+pub mod intel_invscope;
 pub mod intel_ir;
 pub mod intel_vtd;
 #[cfg(feature = "iommu-program")]
@@ -377,7 +378,9 @@ impl IommuManager {
                 let aw = self.domain_intel_aw(self.domain(domain)?)?;
                 intel_vtd::map_domain_range(self, root, iova, hpa, len, perms, aw)?;
                 core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
-                intel_vtd::flush_domain(self)?;
+                // P25-R4 (25.5): the invalidate names the domain and,
+                // where CAP.PSI covers it, the mapped IOVA range itself.
+                intel_vtd::flush_domain(self, domain, Some((iova, len)))?;
             }
             IommuBackendKind::AmdVi => {
                 amd_vi::map_domain_range(self, root, iova, hpa, len, perms)?;
@@ -425,7 +428,7 @@ impl IommuManager {
             IommuBackendKind::IntelVtd => {
                 let aw = self.domain_intel_aw(self.domain(domain)?)?;
                 intel_vtd::unmap_domain_range(self, root, iova, len, aw)?;
-                intel_vtd::flush_domain(self)?;
+                intel_vtd::flush_domain(self, domain, Some((iova, len)))?;
             }
             IommuBackendKind::AmdVi => {
                 amd_vi::unmap_domain_range(self, root, iova, len)?;
@@ -464,11 +467,24 @@ impl IommuManager {
     }
 
     /// Real `flush_iotlb`: issue IOTLB + context-cache invalidation across
-    /// every unit (Intel VT-d in Step 7; AMD-Vi in Step 8).
+    /// every unit (Intel VT-d in Step 7; AMD-Vi in Step 8). Carries no
+    /// domain identity, so the Intel side is the §5.5 global fallback —
+    /// callers holding a `DmaDomainId` must use `flush_iotlb_domain`.
     #[cfg(feature = "iommu-program")]
     pub fn flush_iotlb(&mut self) -> Result<(), IommuError> {
         crate::serial_println!("[IOMMU] flush_iotlb: issuing hardware invalidation");
-        intel_vtd::flush_domain(self)?;
+        intel_vtd::flush_global(self)?;
+        amd_vi::flush_domain(self)?;
+        Ok(())
+    }
+
+    /// Domain-scoped `flush_iotlb` (P25-R4): the Intel descriptors name
+    /// `domain`'s DID — the same value its context entries carry. Callers
+    /// that also know the IOVA range prefer the scoped flush inside
+    /// `map_iova`/`unmap_iova`, which may go page-selective.
+    #[cfg(feature = "iommu-program")]
+    pub fn flush_iotlb_domain(&mut self, domain: DmaDomainId) -> Result<(), IommuError> {
+        intel_vtd::flush_domain(self, domain, None)?;
         amd_vi::flush_domain(self)?;
         Ok(())
     }
@@ -1144,7 +1160,7 @@ pub fn revoke_domain_mappings(domain: DmaDomainId) -> Result<usize, IommuError> 
     for &(iova, len) in snapshot.iter() {
         let mut manager = SMOKE_MANAGER.lock();
         manager.unmap_iova(domain, Iova(iova), len)?;
-        manager.flush_iotlb()?;
+        manager.flush_iotlb_domain(domain)?;
     }
 
     // Post-unmap fail-closed proof: no former leaf may still be present.
