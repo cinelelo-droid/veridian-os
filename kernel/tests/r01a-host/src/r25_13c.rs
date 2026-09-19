@@ -19,6 +19,7 @@
 
 #[cfg(test)]
 mod tests {
+    use crate::intel_caps::register_block_len;
     use crate::iommu_scope::{
         CoveringResolution, IommuBackendKind, IommuCoverage, ScopeClass, UnitScope,
         resolve_covering,
@@ -471,5 +472,67 @@ mod tests {
         let modrs = read_anchor("kernel/src/iommu/mod.rs");
         assert!(modrs.contains("pub scope_buses: Vec<u8, MAX_IOMMU_UNIT_SCOPES>"));
         assert!(modrs.contains("fn add_scope_bus("));
+    }
+
+    // ── F-9: capability-sized MMIO window ─────────────────────────────
+
+    /// QEMU's emulated unit (cap=0x00d2008c22260206, ecap=0xf00f4a) keeps
+    /// FRCD at 0x220 (one NFR record) and IVA/IOTLB at 0xf0 — inside page
+    /// 0, which is why the single-page map never faulted on the rig.
+    #[test]
+    fn register_block_len_fits_qemu_in_one_page() {
+        let cap = 0x00d2_008c_2226_0206u64;
+        let ecap = 0x0000_0000_00f0_0f4au64;
+        let len = register_block_len(cap, ecap);
+        assert_eq!(len, 0x230, "FRO=0x22*16 + NFR=1*16; IVA block ends 0x100");
+        assert!(len <= 4096, "QEMU's window fits page 0");
+    }
+
+    /// Conforming hardware can place the FRCD window at the top of the
+    /// 10-bit FRO space: FRO=0x3ff → 0x3ff0; NFR records extend it past
+    /// page 0. The map must cover the whole window — 4 pages for one
+    /// record, 5 for NFR=255.
+    #[test]
+    fn register_block_len_covers_out_of_page_frcd() {
+        // FRO=0x3ff at CAP[33:24]; NFR=0 encoded at CAP[47:40] → 1 record.
+        let cap = (0x3ffu64 << 24) & !(0xffu64 << 40);
+        let len = register_block_len(cap, 0);
+        assert_eq!(len, 0x4000, "FRO*16 + 16 = 0x3ff0 + 0x10");
+        assert!(len > 4096, "past the single-page window");
+
+        // NFR=0xfe → 255 records → window ends at 0x4fe0 (5 pages). The
+        // 0xff encoding (256 records) is outside `cap_nfr`'s u8 range —
+        // that extractor's width is the encfix lane's audit region.
+        let cap = (0x3ffu64 << 24) | (0xfeu64 << 40);
+        assert_eq!(register_block_len(cap, 0), 0x4fe0);
+    }
+
+    /// The IVA/IOTLB pair follows ECAP.IRO*16 and ends at +16 — an IRO
+    /// beyond the FRCD window's end drives the extent instead.
+    #[test]
+    fn register_block_len_covers_out_of_page_iotlb() {
+        // IRO=0x200 → IVA at 0x2000, pair ends 0x2010; tiny FRO.
+        let cap = 0x10u64 << 24; // FRO=0x10 → FRCD at 0x100, NFR=1 → 0x110
+        let ecap = 0x200u64 << 8; // IRO=0x200
+        assert_eq!(register_block_len(cap, ecap), 0x2010);
+        assert!(register_block_len(cap, ecap) > 4096);
+    }
+
+    /// The VtdRegs window honors the computed length: `map` extends the
+    /// mapping past page 0 and every capability-derived access is gated
+    /// by `covers` — no out-of-window MMIO is reachable.
+    #[test]
+    fn vtd_regs_window_source_shape() {
+        let vtd = read_anchor("kernel/src/iommu/intel_vtd.rs");
+        for needle in [
+            "fn extend_window(",
+            "fn covers(&self, offset: u64, len: u64) -> bool",
+            "super::intel_caps::register_block_len(cap, ecap)",
+            "!regs.covers(caps.caps.iva_offset, 16)",
+            "!regs.covers(frcd0, 16)",
+            "!regs.covers(offset, 16)",
+        ] {
+            assert!(vtd.contains(needle), "intel_vtd.rs missing {needle}");
+        }
     }
 }
