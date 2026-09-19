@@ -75,3 +75,12 @@ kernel/logs/r26-7/**/esp/
 kernel/logs/r26-7/**/ovmf/
 kernel/logs/r26-7/**/disks/
 kernel/logs/r26-7/**/target/
+
+# Phase 27.1 intake evidence serial logs (milestone under IR disposition).
+!kernel/logs/r27-1/**/*.log
+# run-root build/staging outputs are not evidence.
+kernel/logs/r27-1/**/build-stage/
+kernel/logs/r27-1/**/esp/
+kernel/logs/r27-1/**/ovmf/
+kernel/logs/r27-1/**/disks/
+kernel/logs/r27-1/**/target/

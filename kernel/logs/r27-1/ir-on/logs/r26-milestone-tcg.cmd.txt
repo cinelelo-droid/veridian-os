@@ -1,0 +1,84 @@
+timestamp_start=2026-09-19T14:35:50+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=
+virtio_blk=1
+registry=1
+smp=1
+timeout_s=240
+repeat=5
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+disk_sha256=23e047f541d88dc78c984c426461a20172fe94d045a357a66a4d89a143d83312
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci iommu_platform=on, isa-serial@0x3e8 irq=11)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 14:35:50 up 3 min,  0 users,  load average: 0.74, 0.25, 0.09
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:kernel/logs/r27-1/ir-on/esp -chardev null,id=tcgirq -device isa-serial,iobase=0x3e8,irq=11,chardev=tcgirq -drive file=kernel/logs/r27-1/ir-on/disks/test_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/r27-1/ir-on/ovmf/OVMF_VARS-r26-7.fd -display none
+note=TCG emulated-evidence for the 26.7 milestone (production driver domain under the claim model + emulated IOMMU); not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainAr=present_in_order
+iter1_chainB=present_in_order
+iter1_chainC=present_in_order
+iter1_detail_found=VBLK_DDENV_CORROBORATED gen=
+iter1_detail_found=handle=65
+iter1_detail_found=dma_auth=64
+iter1_detail_found=VBLK_DMA_DOMAIN_CREATED id=
+iter1_detail_found=slot=66
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=77e89a3b347e6163ceb6527fd687c5654b6d0e3d3f02444b0fdcd0acb695056c
+iter2_chainA=present_in_order
+iter2_chainAr=present_in_order
+iter2_chainB=present_in_order
+iter2_chainC=present_in_order
+iter2_detail_found=VBLK_DDENV_CORROBORATED gen=
+iter2_detail_found=handle=65
+iter2_detail_found=dma_auth=64
+iter2_detail_found=VBLK_DMA_DOMAIN_CREATED id=
+iter2_detail_found=slot=66
+iter2_exit_status=124
+iter2_timeout_status=timed_out
+iter2_marker_chains=all_present_in_order
+iter2_log_sha256=ae38e9283211c846c1b38a7658a768127311c7289e0b411251732153718f3f86
+iter3_chainA=present_in_order
+iter3_chainAr=present_in_order
+iter3_chainB=present_in_order
+iter3_chainC=present_in_order
+iter3_detail_found=VBLK_DDENV_CORROBORATED gen=
+iter3_detail_found=handle=65
+iter3_detail_found=dma_auth=64
+iter3_detail_found=VBLK_DMA_DOMAIN_CREATED id=
+iter3_detail_found=slot=66
+iter3_exit_status=124
+iter3_timeout_status=timed_out
+iter3_marker_chains=all_present_in_order
+iter3_log_sha256=beb474c10f9487e773eb064de23f2b0cf08d488524bf90903098fba189da633c
+iter4_chainA=present_in_order
+iter4_chainAr=present_in_order
+iter4_chainB=present_in_order
+iter4_chainC=present_in_order
+iter4_detail_found=VBLK_DDENV_CORROBORATED gen=
+iter4_detail_found=handle=65
+iter4_detail_found=dma_auth=64
+iter4_detail_found=VBLK_DMA_DOMAIN_CREATED id=
+iter4_detail_found=slot=66
+iter4_exit_status=124
+iter4_timeout_status=timed_out
+iter4_marker_chains=all_present_in_order
+iter4_log_sha256=ef520d545f22e7777d96d1882e182669b1e3b0e5865a83992a494b3cef26362d
+iter5_chainA=present_in_order
+iter5_chainAr=present_in_order
+iter5_chainB=present_in_order
+iter5_chainC=present_in_order
+iter5_detail_found=VBLK_DDENV_CORROBORATED gen=
+iter5_detail_found=handle=65
+iter5_detail_found=dma_auth=64
+iter5_detail_found=VBLK_DMA_DOMAIN_CREATED id=
+iter5_detail_found=slot=66
+iter5_exit_status=124
+iter5_timeout_status=timed_out
+iter5_marker_chains=all_present_in_order
+iter5_log_sha256=e143d2a518396197c78ecbaa18c6a13237190b86876bf252a2a6638577bde36c
+timestamp_end=2026-09-19T14:55:50+00:00
+exit_status=0

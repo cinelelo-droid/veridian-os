@@ -1,0 +1,407 @@
+[2J[01;01H[=3h[2J[01;01HBdsDxe: failed to load Boot0001 "UEFI QEMU DVD-ROM QM00005 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x2,0xFFFF,0x0): Not Found
+BdsDxe: failed to load Boot0002 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x3,0x0): Not Found
+BdsDxe: loading Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+BdsDxe: starting Boot0003 "UEFI QEMU HARDDISK QM00001 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x0,0xFFFF,0x0)
+[ INFO]: bootloader/src/main.rs@078: [BOOT] VeridianOS Bootloader v0.1.0
+[ INFO]: bootloader/src/main.rs@081: [BOOT] Loading kernel...
+[ INFO]: bootloader/src/main.rs@084: [BOOT] Kernel loaded: 7916392 bytes
+[ INFO]: bootloader/src/main.rs@091: [BOOT] Kernel placed at phys 0x200000
+[ INFO]: bootloader/src/main.rs@096: [BOOT] Framebuffer: 1024x768 @ 0xc0000000
+[ INFO]: bootloader/src/main.rs@106: [BOOT] Loading initrd...
+[ INFO]: bootloader/src/main.rs@117: [BOOT] Initrd loaded: 300248 bytes at phys 0xd81f000
+[ INFO]: bootloader/src/main.rs@126: [BOOT] Loading initramfs...
+[ INFO]: bootloader/src/main.rs@137: [BOOT] Initramfs loaded: 378880 bytes at phys 0xd765000
+[ INFO]: bootloader/src/main.rs@152: [BOOT] ACPI RSDP found at 0xfb7d000
+[ INFO]: bootloader/src/main.rs@167: [BOOT] Kernel stack: 0xd365000-0xd765000 (underflow guard 0xd165000-0xd365000)
+[ INFO]: bootloader/src/main.rs@177: [BOOT] Setting up page tables...
+[ INFO]: bootloader/src/main.rs@180: [BOOT] PML4 at 0xe9e6000
+[ INFO]: bootloader/src/main.rs@216: [BOOT] Reserved ranges recorded: 13
+[ INFO]: bootloader/src/main.rs@234: [BOOT] Exiting boot services...
+[KERN] VeridianOS boot
+[KERN] Validating BootInfo...
+[KERN] BootInfo validated (magic=0x564552494449414e)
+[KERN] Framebuffer: 1024x768 @ 0xc0000000 (stride=1024, bpp=4)
+[KERN] Framebuffer console initialized
+[KERN] Memory map: 123 entries
+[KERN] Total usable RAM: 196 MiB
+[KERN] Initializing architecture layer...
+[KERN] x86_64 architecture initialized
+[KERN]   GDT: 6 entries loaded (Null, KCode, KData, UData, UCode, TSS)
+[KERN]   TSS: IST[0] configured for Double Fault isolation
+[KERN]   IDT: 256 vectors installed
+[KERN] Testing breakpoint exception (int3)...
+[EXCEPTION] #BP Breakpoint at RIP=0xffffffff800022b1
+[KERN] Breakpoint handler returned successfully ✓
+[KERN] Initializing memory management...
+[VMM] PML4 at 0xe9e6000
+[R02BI1] TLB logical targeting validated logical_id=0
+[MM] Total physical address space: 1024 MiB
+[PMM init] Cache Coloring: 1 colors detected (L3 max: 0 bytes)
+[PMM init] kernel start phys: 0x200000, end phys: 0x2a1d000
+[PMM init] region: 0x1000 - 0xa0000
+[PMM init] region: 0x100000 - 0x806000
+[PMM init] region: 0x808000 - 0x810000
+[PMM init] region: 0x1500000 - 0xbf36000
+[PMM init] region: 0xbf56000 - 0xd15e000
+[PMM init] region: 0xfe00000 - 0xfe92000
+[PMM] reservation self-test passed (17 ranges)
+[KERN] PMM: 43186 frames available (168 MiB usable)
+[VMM] Setting up Direct Physical Map: 1 GiB at 0xffff800000000000
+[VMM] Direct Physical Map: 1024 MiB mapped (1 PDPT entries)
+[PMM] Switched to Direct Physical Map for metadata access
+[PMM] F-20-10: double-free detector live (64914 frames, 8120 bytes bitmap)
+[PMM] live-table audit clean (13 frames)
+[PMM] Buddy Allocator Statistics:
+[PMM]   Total: 43186 frames (168 MiB)
+[PMM]   Free:  43177 frames (168 MiB)
+[PMM]   Used:  9 frames (36 KiB)
+[PMM]   Color 0 Order 0: 1 blocks × 4 KiB = 4 KiB
+[PMM]   Color 0 Order 2: 2 blocks × 16 KiB = 32 KiB
+[PMM]   Color 0 Order 3: 2 blocks × 32 KiB = 64 KiB
+[PMM]   Color 0 Order 4: 3 blocks × 64 KiB = 192 KiB
+[PMM]   Color 0 Order 5: 3 blocks × 128 KiB = 384 KiB
+[PMM]   Color 0 Order 6: 2 blocks × 256 KiB = 512 KiB
+[PMM]   Color 0 Order 7: 3 blocks × 512 KiB = 1536 KiB
+[PMM]   Color 0 Order 8: 4 blocks × 1024 KiB = 4096 KiB
+[PMM]   Color 0 Order 9: 1 blocks × 2048 KiB = 2048 KiB
+[PMM]   Color 0 Order 10: 40 blocks × 4096 KiB = 163840 KiB
+[PMM] Running self-tests...
+[PMM]   ✓ Allocated 100 unique, aligned frames
+[PMM]   ✓ Freed 100 frames, count restored
+[PMM]   ✓ Order-4 (64 KiB) block allocated at 0xbf20000
+[PMM]   ✓ Buddy coalescing verified
+[PMM] All self-tests passed ✓
+[VMM] Running self-tests...
+[VMM]   ✓ Kernel base 0xffffffff80000000 → phys 0x200000
+[VMM]   ✓ Direct map 0xffff800000200000 → phys 0x200000
+[VMM]   ✓ Map → write → translate → unmap cycle OK
+[VMM] All self-tests passed ✓
+[KERN] Memory management initialized ✓
+[TELEMETRY] Shared telemetry page initialized at phys 0xbf35000
+[ACPI] RSDP found phys=0xfb7d000 revision=0 rsdt=0xfb7c000 xsdt=0x0
+[ACPI] table FACP found phys=0xfb78000 length=244
+[ACPI] table APIC found phys=0xfb77000 length=120
+[ACPI] table HPET found phys=0xfb76000 length=56
+[ACPI] table MCFG found phys=0xfb75000 length=60
+[ACPI] table DMAR found phys=0xfb74000 length=128
+[ACPI] table WAET found phys=0xfb73000 length=40
+[ACPI] table BGRT found phys=0xfb72000 length=56
+[ACPI] RSDT found phys=0xfb7c000 tables=7
+[ACPI] table MCFG found phys=0xfb75000
+[ACPI] MCFG entry segment=0 base=0xb0000000 buses=0x00-0xff end=0xbfffffff
+[ACPI] table DMAR found phys=0xfb74000 length=128
+[ACPI] table IVRS missing
+[ACPI] table APIC found phys=0xfb77000 length=120
+[ACPI] table HPET found phys=0xfb76000 length=56
+[ACPI] table FACP found phys=0xfb78000 length=244
+[ACPI] HPET descriptor frozen phys=0xfed00000 vendor=0x8086 rev=1
+[ACPI] PM timer descriptor frozen space=SystemIo addr=0x608 width=24
+[ACPI] probe complete root=RSDT tables=7 mcfg=true madt=true dmar=true ivrs=false hpet=true pm_timer=true
+[R02A1] stage sequence=1 logical_cpu_id=0 apic_id=0 stage=Discovered online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[R02A1] stage sequence=2 logical_cpu_id=0 apic_id=0 stage=Selected online_mask=0x0 started_mask=0x0 ready_mask=0x0
+[IOMMU][VT-d] haw=39 flags=0x00
+[IOMMU][VT-d] device scope type=3 bus=0xff dev=0x00 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x00 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x01 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x02 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x03 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=2 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=3 enum_id=0 path_len=1
+[IOMMU][VT-d] DRHD segment=0 base=0xfed90000 include_all=false scopes=8
+[R02BI1] DMAR parsed drhds=1 rmrrs=0; join at platform install
+[R02BI3B] smp=1 semantics BspOnly mask=0x1 zero AP targets
+[R02BI3B] topology freeze boot_candidate_count=1 selected_mask=0x1 topology_epoch=1
+[R02BI1] topology plan validated selected_mask=0x1 topology_epoch=1
+[R02BI1] topology frozen logical_id=0 apic_id=0 selected_mask=0x1 topology_epoch=1 compatibility=BspOnly
+[PHASE2] platform manifest frozen ioapics=1 mask=0x1 installed=true
+[PHASE2] device broker initialized devices=11 ownership-before-userland=true
+[R02A1] OBSERVE_BEFORE_SMP pre-SMP topology observed selected_mask=0x1 tlb_online_mask=0x1 reconcile_online_mask=0x0
+[PCI] ECAM segment=0 base=0xb0000000 buses=0x00-0xff
+[PCI] device bdf=0000:00:00.0 vendor=8086 device=29c0 class=06 subclass=00 prog_if=00 rev=00 header=00 command=0007 status=0000
+[PCI] device bdf=0000:00:01.0 vendor=1234 device=1111 class=03 subclass=00 prog_if=00 rev=02 header=00 command=0007 status=0000
+[PCI] device bdf=0000:00:02.0 vendor=8086 device=10d3 class=02 subclass=00 prog_if=00 rev=00 header=00 command=0007 status=0010
+[PCI] device bdf=0000:00:03.0 vendor=1af4 device=1042 class=01 subclass=00 prog_if=00 rev=01 header=00 command=0007 status=0010
+[PCI] device bdf=0000:00:1f.0 vendor=8086 device=2918 class=06 subclass=01 prog_if=00 rev=02 header=80 command=0007 status=0000
+[PCI] device bdf=0000:00:1f.2 vendor=8086 device=2922 class=01 subclass=06 prog_if=01 rev=02 header=80 command=0007 status=0010
+[PCI] device bdf=0000:00:1f.3 vendor=8086 device=2930 class=0c subclass=05 prog_if=00 rev=02 header=80 command=0007 status=0000
+[IOMMU] program start confirm_te=true
+[IOMMU] DMAR found phys=0xfb74000
+[IOMMU][VT-d] haw=39 flags=0x00
+[IOMMU][VT-d] device scope type=3 bus=0xff dev=0x00 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x00 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x01 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x02 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x03 fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=0 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=2 enum_id=0 path_len=1
+[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x1f fn=3 enum_id=0 path_len=1
+[IOMMU][VT-d] DRHD segment=0 base=0xfed90000 include_all=false scopes=8
+[IOMMU][VT-d] caps segment=0 cap=0x00d2008c22260206 ecap=0x0000000000000f42 sagaw=0x02 mgaw=39 did_width=16 aw=1 psi=true nfr=1 frcd_off=0x220 iotlb_off=0xf8 ir=false ecs=false smts=false
+[IOMMU][VT-d] prepared Root table segment=0 root=0xbf1c000 contexts=per-bus programmed=false
+[IOMMU] IVRS missing
+[IOMMU] backend=IntelVtd units=1
+[IOMMU] backend=AmdVi units=0
+[IOMMU] program blocked domains start confirm_te=true
+[IOMMU] domain id=0 state=Blocked root=deferred
+[IOMMU] device bdf=0000:00:00.0 domain=0 state=Blocked programmed=false
+[IOMMU] device bdf=0000:00:01.0 domain=0 state=Blocked programmed=false
+[IOMMU] device bdf=0000:00:02.0 domain=0 state=Blocked programmed=false
+[IOMMU] device bdf=0000:00:03.0 domain=0 state=Blocked programmed=false
+[IOMMU] device bdf=0000:00:1f.0 domain=0 state=Blocked programmed=false
+[IOMMU] device bdf=0000:00:1f.2 domain=0 state=Blocked programmed=false
+[IOMMU] device bdf=0000:00:1f.3 domain=0 state=Blocked programmed=false
+[IOMMU][VT-d] program start unit=0 segment=0 base=0xfed90000 confirm_te=true
+[IOMMU][VT-d] root table=0xbf1c000 context tables=1 default_context_present=false
+[IOMMU][VT-d] cap=0x00d2008c22260206 ecap=0x0000000000000f42 gsts=0x00000000
+[IOMMU][VT-d] unit=0 fault status clear
+[IOMMU][VT-d] root table address written
+[IOMMU][VT-d] root table pointer accepted
+[IOMMU][VT-d] invalidate ctx=Global(BootSetup) iotlb=Global(BootSetup) caig=1 iaig=1
+[IOMMU][VT-d] context+iotlb invalidation ok
+[IOMMU][VT-d] faults cleared
+[IOMMU][VT-d] ECAP.IR=0 unit=0 — IR absent; attach gate stays closed
+[IOMMU][VT-d] translation enable requested
+[IOMMU][VT-d] translation enabled
+[IOMMU] program summary dry_run=false devices=7 blocked=7 gpu_blocked=0 intel_units=1 amd_units=0 te_enabled_units=1
+[IOMMU] summary units=1 domains=1 assignments=7 table_pages=2
+[IOMMU] default policy=blocked
+[IOMMU] prepared table kind=IntelRootTable phys=0xbf1c000 aligned_4k=true zeroed=true programmed=false
+[IOMMU] prepared table kind=IntelContextTable phys=0xbf1d000 aligned_4k=true zeroed=true programmed=false
+[IOMMU] program complete dry_run=false te_enabled_units=1
+[PHASE3] iommu self-test start
+[PHASE3] iommu roundtrip window iova=0x4000000000 len=0x4000 pages=4 hpa=0xbf1e000
+[IOMMU] authorized guest-candidate domain id=1 root=deferred
+[IOMMU] domain id=1 root=0xbf1f000 backend=IntelVtd
+[IOMMU][VT-d] invalidate ctx=Domain(1) iotlb=Page { did: 1, iva: 274877907010 } caig=1 iaig=3
+[PHASE3] iommu roundtrip map ok domain=1
+[PHASE3] iommu roundtrip readback ok
+[IOMMU][VT-d] invalidate ctx=Domain(1) iotlb=Page { did: 1, iva: 274877907010 } caig=1 iaig=3
+[IOMMU][VT-d] invalidate ctx=Domain(1) iotlb=Domain { did: 1, psi: None } caig=1 iaig=2
+[PHASE3] iommu roundtrip unmap+flush ok
+[PHASE3] iommu roundtrip post-unmap fail-closed ok
+[PHASE3] iommu roundtrip PASS
+[IOMMU][VT-d] unit=0 fault status clear
+[PHASE3] iommu fault-path substitution=unit-level (deterministic hardware fault deferred to G2 QEMU boot test)
+[PHASE3] iommu fault-path method=unit-level
+[PHASE3] iommu fault-path PASS
+[PHASE3] iommu self-test complete
+[IOMMU] drain pass post-program records=0 delivered=0 unresolved=0 marked=0 deferred=0 overflows=0
+[IOMMU] republished unit IR state units=1
+[PHASE4] virtio-pci transport initialized
+[PHASE4] broker MMIO grant issued base=0x800000000 len=0x10000
+[IOMMU] authorized guest-candidate domain id=2 root=deferred
+[IOMMU] domain id=2 root=0x2a23000 backend=IntelVtd
+[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=2 aw=1 slpt=0x2a23000 ce@0xbf1d180
+[IOMMU][VT-d] invalidate ctx=Domain(2) iotlb=Domain { did: 2, psi: None } caig=1 iaig=2
+[PHASE4] broker provisioned virtio-blk
+[CAP] Initializing capability system...
+[CAP] CDT initialized (2048 slots)
+[SCHED] Initializing scheduler...
+[SCHED] Initialized heapless scheduler on BSP
+[SCHED] Scheduler initialized with boot/idle thread
+[R02A1] stage sequence=3 logical_cpu_id=0 apic_id=0 stage=SchedulerReady online_mask=0x0 started_mask=0x1 ready_mask=0x0
+[R02A1] stage sequence=4 logical_cpu_id=0 apic_id=0 stage=OnlinePublished online_mask=0x1 started_mask=0x1 ready_mask=0x1
+[KERN] Legacy 8259 PIC disabled
+[TIMER] PIT initialized at ~100 Hz (divisor=11931, IRQ 0 → vector 32)
+[SMP] LAPIC Timer calibrated: 638588 ticks per 10ms
+[KERN] Local APIC Timer configured on BSP
+[KERN] I/O APIC IRQ routing configured
+[R02BI3B] smp=1 semantics BspOnly mask=0x1 zero AP targets
+[R02BI3B] AP target iteration complete attempts=0
+[KERN] Interrupts enabled (STI)
+[R02A1] OBSERVE_AFTER_INIT_SIPI AP startup stages captured selected_mask=0x1 started_mask=0x1 ready_mask=0x1 online_mask=0x1 tlb_online_mask=0x1
+[R02A1] AP startup stages captured
+[R02A1] OBSERVE_AFTER_AP_BARRIER AP startup barrier completed selected_mask=0x1 online_mask=0x1 ready_mask=0x1
+[R02A1] AP startup barrier completed
+[ACPI] RSDP found phys=0xfb7d000 revision=0 rsdt=0xfb7c000 xsdt=0x0
+[ACPI] table FACP found phys=0xfb78000 length=244
+[ACPI] table APIC found phys=0xfb77000 length=120
+[ACPI] table HPET found phys=0xfb76000 length=56
+[ACPI] table MCFG found phys=0xfb75000 length=60
+[ACPI] table DMAR found phys=0xfb74000 length=128
+[ACPI] table WAET found phys=0xfb73000 length=40
+[ACPI] table BGRT found phys=0xfb72000 length=56
+[ACPI] RSDT found phys=0xfb7c000 tables=7
+[ACPI] table MCFG found phys=0xfb75000
+[ACPI] MCFG entry segment=0 base=0xb0000000 buses=0x00-0xff end=0xbfffffff
+[ACPI] table DMAR found phys=0xfb74000 length=128
+[ACPI] table IVRS missing
+[ACPI] table APIC found phys=0xfb77000 length=120
+[ACPI] table HPET found phys=0xfb76000 length=56
+[ACPI] table FACP found phys=0xfb78000 length=244
+[ACPI] HPET descriptor frozen phys=0xfed00000 vendor=0x8086 rev=1
+[ACPI] PM timer descriptor frozen space=SystemIo addr=0x608 width=24
+[R02A1] logical/APIC mapping validated=true selected_mask=0x1
+[R02A1] stable online topology compared classification=CompatibleDifference selected_mask=0x1 online_mask=0x1 ready_mask=0x1 tlb_online_mask=0x1
+[R02A1] topology reconciliation passed
+[R02BI1] logical topology integration passed
+[KERN] System call interface (syscall/sysret) configured
+
+═══════════════════════════════════════════════════
+  VeridianOS Phase V: Userland Transition
+  Syscalls + ELF Loader initialized
+  Awaiting init process...
+═══════════════════════════════════════════════════
+[R02A1] OBSERVE_BEFORE_USERLAND selected_mask=0x1 online_mask=0x1 ready_mask=0x1
+[KERN] Found initrd at phys 0xd81f000 (300248 bytes)
+[KERN] Found initramfs at phys 0xd765000 (378880 bytes)
+[LOADER] Spawning new user process...
+[ELF] Loading segment: VAddr 0x400000 - 0x43473e (53 pages) flags: P|U
+[ELF] Loading segment: VAddr 0x435000 - 0x43d428 (9 pages) flags: P|U|NX
+[ELF] Loading segment: VAddr 0x43d428 - 0x43d5f8 (1 pages) flags: P|W|U|NX
+[LOADER] Telemetry page mapped at virtual 0x7fffff000000
+[INVENTORY] published 10 devices + 1 authority records at virtual 0x7ffffe000000
+[LOADER] User stack allocated at 0x700000000000
+[LOADER] User stack allocated at 0x700000010000
+[LOADER] Initramfs mapped at virtual 0x600000000000 (378880 bytes)
+[LOADER] User entry point: 0x411330
+[CAP] Created MMIO/Reserved Untyped at slot 20 for phys 0x0
+[CAP] Created Framebuffer Untyped at slot 21 for phys 0xc0000000 (size_bits=22)
+[SCHED] Created user thread "init-tx" idx=4, stack_top=0xffffffff80839f40
+[SCHED] Created user thread "init-rx" idx=5, stack_top=0xffffffff80859f40
+[LOADER] Process spawned and scheduled
+[SCHED] Scheduler started — preemptive multitasking active
+[TIMER DEBUG] cpu=0 tick=1
+[TIMER DEBUG] cpu=0 tick=2
+[init-rx] receiver online
+[TIMER DEBUG] cpu=0 tick=3
+[init-tx] bootstrap IPC endpoint ready
+[init] Initramfs loaded successfully at ring 3!
+[init-rx] bootstrap IPC endpoint ready
+[init] Found and spawning 'registry.elf' (Naming Server)...
+[loader] Spawning agent...
+[VMM] Created new VSpace: PML4 at 0xd13c000, kernel entries copied from 0x2a24000
+[SCHED] Created managed user thread "tcb-child" idx=6, stack_top=0xffffffff80879f40
+[loader] LLM Agent spawned successfully!
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80899f40
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
+[reg-doomed] call timed out in reply-wait
+[SCHED] delete_thread: vspace 0x2a24000 was never registered — stack 0x2a44000 reclaim DEFERRED (lifecycle unproven)
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[SYSCALL] SYS_REPLY_RECV: reply target 7 not waiting for server
+[registry] reply-failure tolerated: re-arming receive
+[registry] Received IPC! op=OP_LOOKUP
+[registry] Returning error status! Words: UNKNOWN
+[REG] reply-failure tolerated: PASS
+[init] File 'llm_agent.elf' not found in initramfs.
+[init] File 'vision_agent.elf' not found in initramfs.
+[init] 'virtio_blk_driver.elf' claimed by a DRIVER_DOMAINS spec — legacy spawn suppressed (P26-R8)
+[init] File 'vfs_server.elf' not found in initramfs.
+[loader] Spawning driver domain 'tcg_driver.elf'...
+[VMM] Created new VSpace: PML4 at 0x2a47000, kernel entries copied from 0x2a24000
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80899f40
+[loader] driver domain spawned successfully!
+[SCHED] Created managed user thread "tcb-child" idx=8, stack_top=0xffffffff808b9f40
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdf000, top 0x7ffefffe0000
+[init-tcg] choreo thread started
+[loader] Spawning driver domain 'virtio_blk_driver.elf'...
+[VMM] Created new VSpace: PML4 at 0x2a51000, kernel entries copied from 0x2a24000
+[TCG-DRIVER] boot arg0=0x7ffffd000000 rdi=0x7ffffd000000
+[TCG-DRIVER] TCG_RDI_MATCH rdi=arg0=0x7ffffd000000
+[TCG-DRIVER] claim corroborated gen=1
+[TCG-DRIVER] iomem mapped first=0x0
+[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ 11 to Notification 3 with badge 0x246b
+[init-tcg] choreo up
+[TCG-DRIVER] irq bound line=11
+[TCG-DRIVER] irq armed
+[init-tcg] irq fired gen=1
+[SCHED] Created managed user thread "tcb-child" idx=9, stack_top=0xffffffff808d9f40
+[TCG-DRIVER] irq notified badge=0x246b
+[TCG-DRIVER] irq acked
+[TCG-DRIVER] handle touched typed-err
+[loader] driver domain spawned successfully!
+[SYSCALL] SYS_TCB_SUSPEND: TCB object is not bound to any thread
+[SYSCALL] SYS_TCB_START: TCB object is not bound to any thread
+[SYSCALL] SYS_TCB_CONFIGURE: cannot configure running thread
+[SYSCALL] SYS_TCB_START: thread is already started/active
+[SCHED] Created managed user thread "tcb-child" idx=10, stack_top=0xffffffff808f9f40
+[SYSCALL] SYS_TCB_CREATE: TCB object already bound to a thread
+[VBLK] boot arg0=0x7ffffd000000 rdi=0x7ffffd000000
+[VBLK] VBLK_RDI_MATCH rdi=arg0=0x7ffffd000000
+[VBLK] VBLK_DDENV_CORROBORATED gen=2 handle=65 dma_auth=64
+[DMA] SYS_DMA_DOMAIN_CREATE: id=1
+[SYSCALL] SYS_TCB_START: thread has not been configured
+[SYSCALL] SYS_TCB_DELETE: TCB object is not bound to any thread
+[SYSCALL] SYS_TCB_RESUME: thread is not suspended
+[SYSCALL] SYS_FRAME_PROTECT: W^X policy forbids WRITE+EXEC mappings
+[init-tcg] anchor revoked
+[VBLK] VBLK_DMA_DOMAIN_CREATED id=1 slot=66
+[VBLK] VBLK_ATTACH_GATED attach=never gate=s5.1-ir
+[PHASE4] ring-3 driver active
+[IOMMU][VT-d] invalidate ctx=Domain(2) iotlb=Page { did: 2, iva: 1073872960 } caig=1 iaig=3
+[init-tx] frame multi-map test OK
+[SCHED] Created managed user thread "tcb-child" idx=10, stack_top=0xffffffff808f9f40
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdb000, top 0x7ffefffdc000
+[SYSCALL] SYS_VSPACE_MAP_FRAME: invalid capability pointer
+[SYSCALL] SYS_IRQ_ACK: Interrupt cap lookup failed: invalid capability pointer
+[TCG-DRIVER] caps dead
+[PHASE4] dma translation verified (IOVA != HPA)
+[SYSCALL] SYS_FRAME_MAP: frame mapping across CSpace roots requires REVOKE share right
+[init-tcg] re-claim gen=3
+[PHASE4] single round-trip PASS
+[IOMMU][VT-d] invalidate ctx=Domain(2) iotlb=Page { did: 2, iva: 1073872960 } caig=1 iaig=3
+[IOMMU][VT-d] invalidate ctx=Domain(2) iotlb=Domain { did: 2, psi: None } caig=1 iaig=2
+[PHASE4] revoke unmap+flush complete ranges=1
+qemu-system-x86_64: vtd_iova_to_slpte: detected slpte permission error (iova=0x40020180, level=0x1, slpte=0x0, write=0)
+qemu-system-x86_64: Interrupt Mask set, irq is not generated
+qemu-system-x86_64: vtd_iommu_translate: detected translation failure (dev=00:03:00, iova=0x40020180)
+qemu-system-x86_64: New fault is not recorded due to compression of faults
+qemu-system-x86_64: virtio: zero sized buffers are not allowed
+[PHASE4] iommu fault verified reason=dma-to-unmapped-iova fsts=0x00000002 frcd=0x40020000:0xc000000600000018
+[IOMMU][VT-d] invalidate ctx=Domain(2) iotlb=Domain { did: 2, psi: None } caig=1 iaig=2
+[IOMMU][VT-d] drain unresolved unit=0 frcd=0 did=Some(2) reason=0x0106 iova=0x40020000 sid=0x0018
+[IOMMU][VT-d] drain pass records=1 delivered=0 unresolved=1 marked=0 deferred=0 overflow=0
+[IOMMU] drain pass post-revoke records=1 delivered=0 unresolved=1 marked=0 deferred=0 overflows=0
+[PHASE4] clean shutdown / revocation PASS
+[TCG-DRIVER] re-claim gen=3
+[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ 11 to Notification 3 with badge 0x246b
+[TCG-DRIVER] irq bound gen=2
+[TCG-DRIVER] iomem mapped first=0x0
+[TCG-DRIVER] gen2 caps live
+[init-tcg] irq fired gen=2
+[init-tcg] choreography complete
+[TCG-DRIVER] irq notified gen2
+[TCG-DRIVER] irq acked gen2
+[TCG-DRIVER] PASS
+[A3] process exit: thread 7 exiting
+[SYSCALL] SYS_FRAME_UNMAP: frame is not mapped
+[SCHED] delete_thread: vspace 0x2a24000 was never registered — stack 0x2a64000 reclaim DEFERRED (lifecycle unproven)
+[init-tx] frame cross-root share test OK
+[init-tx] cnode mint OK
+[SYSCALL] SYS_CNODE_MINT: source capability missing GRANT right
+[init-tx] cnode mint negative test OK
+[init-tx] cnode move OK
+[SYSCALL] SYS_CNODE_MOVE: source slot is empty
+[init-tx] cnode move negative test OK
+[init-tx] ipc cap transfer send OK
+[init-rx] received cap transfer OK
+[init-tx] cnode revoke OK
+[SYSCALL] SYS_RETYPE: destination slot already occupied
+[init-tx] cspace stress test OK
+[init-tx] notification test OK
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80899f40
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
+[init-tx] auto-provisioned stack OK
+[SYSCALL] SYS_TCB_FAULT_REPLY: action 7 is not in {0,1,2,3}
+[SYSCALL] SYS_TCB_FAULT_REPLY: thread is not faulted or blocked on exception
+[SYSCALL] SYS_TCB_FAULT_GET_SNAPSHOT: fault snapshot is not available
+[init-tx] fault handling test OK
+[SCHED] delete_thread: vspace 0x2a24000 was never registered — stack 0x2a47000 reclaim DEFERRED (lifecycle unproven)
+[init-tx] --- Spawning Registry Service ---
+[VMM] Created new VSpace: PML4 at 0x2a55000, kernel entries copied from 0x2a24000
+[SCHED] Created managed user thread "tcb-child" idx=7, stack_top=0xffffffff80899f40
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffe1000, top 0x7ffefffe2000
+[init-tx] --- Spawning Echo Service ---
+[VMM] Created new VSpace: PML4 at 0x2a4c000, kernel entries copied from 0x2a24000
+[registry-srv] online
+[SCHED] Created managed user thread "tcb-child" idx=10, stack_top=0xffffffff808f9f40
+[SYSCALL] SYS_TCB_CONFIGURE: auto-provisioned stack at VA 0x7ffefffdb000, top 0x7ffefffdc000
+[echo-srv] online
+[init-tx] --- Testing Registry Lookup ---
+[SYSCALL] SYS_SEND: receiver slot 4 reused before delivery
+[init-tx] registry lookup returned failure
+qemu-system-x86_64: terminating on signal 15 from pid 14078 (timeout)
