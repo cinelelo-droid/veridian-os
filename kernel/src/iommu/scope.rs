@@ -10,12 +10,17 @@
 //!
 //! Rules (the "scope-exact" contract):
 //!   * a unit claims a device only when `segment` matches AND the device
-//!     is either listed in the unit's device scope or the unit is
-//!     INCLUDE_ALL (`UnitScope::claim`);
-//!   * an explicit scope claim outranks an INCLUDE_ALL claim on the same
-//!     segment — VT-d semantics: INCLUDE_ALL covers only devices not
-//!     otherwise claimed, so a scoped DRHD sitting beside an INCLUDE_ALL
-//!     unit must own its listed devices;
+//!     is either listed in the unit's device scope, on a bus the unit's
+//!     bridge (sub-hierarchy) scopes cover, or the unit is INCLUDE_ALL
+//!     (`UnitScope::claim`);
+//!   * claims rank by specificity (R0.7 25.13c / F-7/F-8): an exact
+//!     device entry (Scoped) outranks a bus-scope claim, which outranks
+//!     an INCLUDE_ALL (Wild) claim on the same segment — VT-d semantics:
+//!     wildcards cover only unclaimed devices, and a bus-scope DRHD owns
+//!     its bridged hierarchy except where an exact scope names a device
+//!     inside it. The ranks mirror the platform model's
+//!     `DeviceScope::specificity` (Exact > PciBus > PciSegment), so the
+//!     manager and the inventory agree on which unit owns a device;
 //!   * two same-rank claims on the same device is a conflicting-authority
 //!     posture → [`CoveringResolution::Conflicting`] (fail closed, the
 //!     `ConflictingAcpiIommuAuthorities` precedent from DQ-25-4);
@@ -44,24 +49,46 @@ pub enum IommuCoverage {
     Missing,
 }
 
-/// How a unit claims a device when [`IommuCoverage::Known`].
+/// How a unit claims a device when [`IommuCoverage::Known`], ranked by
+/// specificity — `resolve_covering` picks the highest-ranking claim and
+/// fails closed when two units tie at the best rank.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScopeClass {
-    /// Explicitly listed in the unit's device scope.
+    /// Explicitly listed in the unit's device scope (DMAR endpoint).
     Scoped,
+    /// Covered by a bridge/sub-hierarchy scope's bus claim (DMAR type 2 —
+    /// the scope's `bus` field names the secondary bus; every requester on
+    /// it is claimed, matching `DeviceScope::PciBus` coverage inventory-side).
+    Bus,
     /// Claimed only via INCLUDE_ALL.
     Wild,
 }
 
+impl ScopeClass {
+    /// Resolution precedence: exact device > bus scope > wildcard.
+    const fn rank(self) -> u8 {
+        match self {
+            Self::Scoped => 2,
+            Self::Bus => 1,
+            Self::Wild => 0,
+        }
+    }
+}
+
 /// The unit-and-backend snapshot one `IommuUnit` contributes to scope
-/// resolution. `devices` borrows the unit's scope list; everything else
-/// copies.
+/// resolution. `devices`/`buses` borrow the unit's scope lists; everything
+/// else copies.
 #[derive(Debug, Clone, Copy)]
 pub struct UnitScope<'a> {
     pub backend: IommuBackendKind,
     pub segment: u16,
     pub include_all: bool,
+    /// Exact requesters this unit claims (DMAR endpoint scopes).
     pub devices: &'a [Bdf],
+    /// Buses this unit claims wholesale via bridge/sub-hierarchy scopes
+    /// (R0.7 25.13c / F-8 — a type-2 scope covers every requester on its
+    /// secondary bus without minting a phantom BDF for the bridge itself).
+    pub buses: &'a [u8],
 }
 
 impl<'a> UnitScope<'a> {
@@ -71,7 +98,10 @@ impl<'a> UnitScope<'a> {
         if self.segment != bdf.segment {
             return IommuCoverage::Missing;
         }
-        if self.include_all || self.devices.iter().any(|known| *known == bdf) {
+        if self.include_all
+            || self.devices.iter().any(|known| *known == bdf)
+            || self.buses.iter().any(|bus| *bus == bdf.bus)
+        {
             return IommuCoverage::Known;
         }
         IommuCoverage::Unknown
@@ -85,6 +115,9 @@ impl<'a> UnitScope<'a> {
         }
         if self.devices.iter().any(|known| *known == bdf) {
             return Some(ScopeClass::Scoped);
+        }
+        if self.buses.iter().any(|bus| *bus == bdf.bus) {
+            return Some(ScopeClass::Bus);
         }
         if self.include_all {
             return Some(ScopeClass::Wild);
@@ -110,36 +143,30 @@ pub enum CoveringResolution {
 /// docs. The returned index addresses `units`, so the caller recovers
 /// the unit it snapshotted.
 pub fn resolve_covering(units: &[UnitScope<'_>], bdf: Bdf) -> CoveringResolution {
-    let mut scoped: Option<usize> = None;
-    let mut wild: Option<usize> = None;
-    let mut scoped_many = false;
-    let mut wild_many = false;
+    let mut best: Option<(u8, usize)> = None; // (claim rank, unit index)
+    let mut tied = false;
     for (index, unit) in units.iter().enumerate() {
-        match unit.claim(bdf) {
-            Some(ScopeClass::Scoped) => {
-                if scoped.is_some() {
-                    scoped_many = true;
-                }
-                scoped = Some(index);
+        let Some(class) = unit.claim(bdf) else {
+            continue;
+        };
+        let rank = class.rank();
+        match best {
+            Some((top, _)) if rank < top => {}
+            Some((top, _)) if rank == top => tied = true,
+            _ => {
+                best = Some((rank, index));
+                tied = false;
             }
-            Some(ScopeClass::Wild) => {
-                if wild.is_some() {
-                    wild_many = true;
-                }
-                wild = Some(index);
-            }
-            None => {}
         }
     }
-    // A scoped claim beats wildcards; within a class, two claims mean
-    // conflicting authority. Two wildcards without any scoped claim are
-    // conflicting too (two INCLUDE_ALL units on one segment cannot both
-    // own the device).
-    if scoped_many || (scoped.is_none() && wild_many) {
+    // The most specific claim wins; two claims at the best rank mean
+    // conflicting authority (two INCLUDE_ALL units, two units scoping the
+    // same bus, or duplicate exact entries can never both own a device).
+    if tied {
         return CoveringResolution::Conflicting;
     }
-    match scoped.or(wild) {
-        Some(index) => CoveringResolution::Unit(index),
+    match best {
+        Some((_, index)) => CoveringResolution::Unit(index),
         None => CoveringResolution::Uncovered,
     }
 }

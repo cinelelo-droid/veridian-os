@@ -3,7 +3,9 @@
 #[cfg(feature = "iommu-program")]
 use core::sync::atomic::{Ordering, fence};
 
-use crate::acpi::dmar::{DeviceScope, DmarTable};
+use crate::acpi::dmar::{
+    DMAR_SCOPE_TYPE_BRIDGE, DMAR_SCOPE_TYPE_ENDPOINT, DeviceScope, DmarTable,
+};
 use crate::mm::address::PAGE_SIZE;
 #[cfg(feature = "iommu-program")]
 use crate::mm::address::{DIRECT_MAP_OFFSET, PhysAddr, VirtAddr};
@@ -63,7 +65,14 @@ pub fn discover_units(dmar: &DmarTable, manager: &mut IommuManager) -> Result<()
         );
 
         for scope in drhd.scopes.iter() {
-            unit.add_scope_device(scope_to_bdf(drhd.segment, *scope));
+            // F-8 (25.13c): only PCI-addressable scope kinds author
+            // manager-side coverage — matching the platform tree's
+            // `dmar_scope_to_firmware`, which drops the same kinds.
+            match dmar_scope_claim(drhd.segment, *scope) {
+                DmarScopeClaim::Device(bdf) => unit.add_scope_device(bdf),
+                DmarScopeClaim::Bus(bus) => unit.add_scope_bus(bus),
+                DmarScopeClaim::None => {}
+            }
         }
 
         // DQ-25-9: decode CAP/ECAP once here and cache the snapshot on the
@@ -152,6 +161,9 @@ pub fn program_blocked_unit(
     let frcd0 = caps
         .frcd_offset(0)
         .ok_or(IommuError::ProgramGuardFailed)?;
+    if !regs.covers(frcd0, 16) {
+        return Err(IommuError::ProgramGuardFailed);
+    }
     let frcd_low = regs.read64(frcd0);
     let frcd_high = regs.read64(frcd0 + 8);
     crate::serial_println!(
@@ -235,12 +247,33 @@ pub fn program_blocked_unit(
     Ok(())
 }
 
-fn scope_to_bdf(segment: u16, scope: DeviceScope) -> Bdf {
-    Bdf {
-        segment,
-        bus: scope.bus,
-        device: scope.device,
-        function: scope.function,
+/// The coverage one DMAR device-scope entry contributes to a unit
+/// (R0.7 25.13c / F-8). Mirrors `platform::wiring::dmar_scope_to_firmware`
+/// — the inventory and manager coverage models must agree:
+///   * type 1 (endpoint) → one exact requester `Bdf`;
+///   * type 2 (bridge/sub-hierarchy) → the scope's `bus` field names the
+///     secondary bus; EVERY requester on it is claimed (bus-rank claim,
+///     never a phantom Bdf minted from the bridge's own devfn);
+///   * any other kind (type 3 IOAPIC/HPET, ACPI-namespace, reserved) →
+///     no PCI requester exists to claim — contributes nothing, so a
+///     non-PCI scope can never Scoped-claim a real device at its bdf.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DmarScopeClaim {
+    Device(Bdf),
+    Bus(u8),
+    None,
+}
+
+fn dmar_scope_claim(segment: u16, scope: DeviceScope) -> DmarScopeClaim {
+    match scope.scope_type {
+        DMAR_SCOPE_TYPE_ENDPOINT => DmarScopeClaim::Device(Bdf {
+            segment,
+            bus: scope.bus,
+            device: scope.device,
+            function: scope.function,
+        }),
+        DMAR_SCOPE_TYPE_BRIDGE => DmarScopeClaim::Bus(scope.bus),
+        _ => DmarScopeClaim::None,
     }
 }
 
@@ -336,6 +369,10 @@ fn write_blocked_root_table(
                     .scope_devices
                     .iter()
                     .any(|scope| scope.bus == bus)
+                    || manager.units[unit_index]
+                        .scope_buses
+                        .iter()
+                        .any(|scope_bus| *scope_bus == bus)
                     || pci_topology.devices.iter().any(|device| {
                         device.bdf.segment == segment && device.bdf.bus == bus
                     })
@@ -344,6 +381,10 @@ fn write_blocked_root_table(
                     .scope_devices
                     .iter()
                     .any(|scope| scope.bus == bus)
+                    || manager.units[unit_index]
+                        .scope_buses
+                        .iter()
+                        .any(|scope_bus| *scope_bus == bus)
             };
             if !covered {
                 continue;
@@ -418,6 +459,11 @@ fn run_invalidate_plan(
 ) -> Result<(), IommuError> {
     if caps.caps.iva_offset == 0 {
         return Err(IommuError::UnsafeToEnable);
+    }
+    // F-9: the IVA+IOTLB pair must sit inside the mapped window — a caps
+    // snapshot that outruns the map refuses rather than writes OOB.
+    if !regs.covers(caps.caps.iva_offset, 16) {
+        return Err(IommuError::ProgramGuardFailed);
     }
     let ccmd = match plan.context {
         ContextScope::Global(_) => encode_ccmd_global(),
@@ -772,6 +818,14 @@ fn enable_unit_ir(
             unit.scope_devices
                 .iter()
                 .map(|b| vtd_source_id(b.bus, b.device, b.function))
+                // A bus claim covers every requester on it — size for the
+                // bus's largest source-id (dev 31, fn 7), not a phantom
+                // bridge BDF (F-8).
+                .chain(
+                    unit.scope_buses
+                        .iter()
+                        .map(|bus| vtd_source_id(*bus, 0x1f, 0x7)),
+                )
                 .max()
                 .unwrap_or(0)
         };
@@ -964,6 +1018,9 @@ pub fn read_fault_regs(base: u64, caps: &VtdUnitCaps) -> Result<(u32, u64, u64),
         .frcd_offset(0)
         .ok_or(IommuError::ProgramGuardFailed)?;
     let regs = VtdRegs::map(base)?;
+    if !regs.covers(frcd0, 16) {
+        return Err(IommuError::ProgramGuardFailed);
+    }
     Ok((
         regs.read32(VT_D_FSTS_REG),
         regs.read64(frcd0),
@@ -1043,6 +1100,10 @@ fn poll_status64(regs: &VtdRegs, offset: u64, mask: u64, expected: u64) -> Resul
 #[cfg(feature = "iommu-program")]
 struct VtdRegs {
     base: u64,
+    /// Bytes mapped at `base` (a `PAGE_SIZE` multiple). Every access must
+    /// satisfy `offset + size <= mapped` — capability-derived offsets
+    /// (FRO/IRO windows) are checked via `covers` before use (F-9).
+    mapped: u64,
 }
 
 #[cfg(feature = "iommu-program")]
@@ -1057,24 +1118,70 @@ impl VtdRegs {
             return Err(IommuError::InvalidAcpiTable);
         }
         let page_phys = base & !(PAGE_SIZE - 1);
-        let virt = page_phys
-            .checked_add(DIRECT_MAP_OFFSET)
-            .ok_or(IommuError::AddressOverflow)?;
+        let mut regs = Self {
+            base: page_phys,
+            mapped: 0,
+        };
+        // F-9 (25.13c): the window is capability-sized, not one page.
+        // Bootstrap order is fixed by the spec — CAP/ECAP live at
+        // 0x08/0x10 on page 0, so map page 0, read them, then extend to
+        // `register_block_len` bytes so the FRCD window (CAP.FRO*16 +
+        // NFR*16) and the IVA/IOTLB pair (ECAP.IRO*16 .. +16) are covered.
+        // QEMU's unit (FRO=0x22 → 0x220, IRO=0xf → 0xf0) fits page 0, so
+        // the single-page map was never exercised wrongly on the rig;
+        // conforming hardware may place either block up to ~0x3ff0, past
+        // the first page.
+        regs.extend_window(PAGE_SIZE)?;
+        let cap = regs.read64(VT_D_CAP_REG);
+        let ecap = regs.read64(VT_D_ECAP_REG);
+        regs.extend_window(super::intel_caps::register_block_len(cap, ecap))?;
+        Ok(regs)
+    }
+
+    /// Extend the mapped window to cover `end` bytes from `base`
+    /// (idempotent — pages already mapped are not remapped). On failure
+    /// the object still covers only the pages actually mapped: callers
+    /// propagate the error and no out-of-window access is reachable.
+    fn extend_window(&mut self, end: u64) -> Result<(), IommuError> {
         let flags = PageFlags::PRESENT
             | PageFlags::WRITABLE
             | PageFlags::NO_CACHE
             | PageFlags::WRITE_THROUGH
             | PageFlags::NO_EXECUTE;
-        VMM.lock()
-            .map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(page_phys), flags)
-            .map_err(|_| IommuError::OutOfMemory)?;
-        Ok(Self { base: page_phys })
+        while self.mapped < end {
+            let phys = self
+                .base
+                .checked_add(self.mapped)
+                .ok_or(IommuError::AddressOverflow)?;
+            let virt = phys
+                .checked_add(DIRECT_MAP_OFFSET)
+                .ok_or(IommuError::AddressOverflow)?;
+            VMM.lock()
+                .map_page_no_flush(VirtAddr::new(virt), PhysAddr::new(phys), flags)
+                .map_err(|_| IommuError::OutOfMemory)?;
+            self.mapped += PAGE_SIZE;
+        }
+        Ok(())
+    }
+
+    /// Whether `[offset, offset + len)` lies inside the mapped window —
+    /// the fail-closed guard on capability-derived offsets (F-9): a caps
+    /// snapshot disagreeing with what `map` covered must refuse rather
+    /// than read/write out of the window.
+    fn covers(&self, offset: u64, len: u64) -> bool {
+        offset
+            .checked_add(len)
+            .map_or(false, |end| end <= self.mapped)
     }
 
     fn ptr<T>(&self, offset: u64) -> *mut T {
         debug_assert!(
             self.base & (PAGE_SIZE - 1) == 0,
             "VT-d register base must be 4 KiB aligned"
+        );
+        debug_assert!(
+            offset + (core::mem::size_of::<T>() as u64) <= self.mapped,
+            "VT-d register access outside the mapped window"
         );
         (self.base + offset + DIRECT_MAP_OFFSET) as *mut T
     }
@@ -1190,6 +1297,11 @@ pub fn drain_unit_faults(
             let Some(offset) = caps.frcd_offset(index) else {
                 break;
             };
+            // F-9: an offset past the mapped window ends the scan — no
+            // out-of-window read, and unmarked records keep PPF set.
+            if !regs.covers(offset, 16) {
+                break;
+            }
             if regs.read64(offset + 8) & FRCD_F != 0 {
                 let _ = pending.push(index);
             }
@@ -1206,6 +1318,9 @@ pub fn drain_unit_faults(
         let Some(offset) = caps.frcd_offset(index) else {
             continue;
         };
+        if !regs.covers(offset, 16) {
+            continue;
+        }
         // §4.5 step 1 — read the record.
         let record = decode_frcd(regs.read64(offset), regs.read64(offset + 8));
         // §4.5 step 2 — device-quarantine re-point (extracts the DID).
@@ -1265,6 +1380,9 @@ pub fn drain_unit_faults(
             let Some(offset) = caps.frcd_offset(index) else {
                 break;
             };
+            if !regs.covers(offset, 16) {
+                break;
+            }
             if regs.read64(offset + 8) & FRCD_F != 0 {
                 pending_remain = true;
                 break;

@@ -66,6 +66,27 @@ pub const fn agaw_guest_width(aw: u8) -> u8 {
     }
 }
 
+/// Byte length of the MMIO window a unit with this CAP/ECAP pair
+/// requires (R0.7 25.13c / F-9): `max(CAP.FRO*16 + NFR*16,
+/// ECAP.IRO*16 + 16)` — the base page plus the two capability-located
+/// blocks that can sit past page 0 (the NFR-record FRCD window, and the
+/// IVA+IOTLB register pair at IRO*16). `VtdRegs::map` must cover at
+/// least this many bytes; FRO/IRO are 10-bit fields, so the result is
+/// bounded by ~0x5000 (5 pages). QEMU's unit (FRO=0x22 → FRCD at 0x220,
+/// IRO=0xf → IVA at 0xf0) fits inside page 0 — the single-page mapping
+/// was never wrong on the emulation rig; conforming hardware may place
+/// either block up to offset 0x3ff0.
+pub const fn register_block_len(cap: u64, ecap: u64) -> u64 {
+    let frcd_end =
+        intel_encoding::cap_frcd_offset(cap) + (intel_encoding::cap_nfr(cap) as u64) * 16;
+    let iotlb_end = intel_encoding::ecap_iva_reg_offset(ecap) + 16;
+    if frcd_end > iotlb_end {
+        frcd_end
+    } else {
+        iotlb_end
+    }
+}
+
 /// AW-selection policy: the narrowest adjusted guest-address width that
 /// is both advertised in SAGAW and within the unit's reported MGAW.
 /// `None` when SAGAW names no width MGAW can carry — such a unit cannot

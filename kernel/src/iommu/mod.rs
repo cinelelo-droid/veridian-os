@@ -100,7 +100,14 @@ pub struct IommuUnit {
     pub segment: u16,
     pub register_base: u64,
     pub include_all: bool,
+    /// Exact requesters claimed by endpoint scopes (F-8: only DMAR
+    /// type-1 entries land here — non-PCI scope kinds contribute nothing).
     pub scope_devices: Vec<Bdf, MAX_IOMMU_UNIT_SCOPES>,
+    /// Buses claimed wholesale by bridge/sub-hierarchy scopes (DMAR
+    /// type-2): every requester on a listed bus is a bus-class claim —
+    /// `iommu::scope` ranks it below an exact entry and above
+    /// INCLUDE_ALL (F-8/R0.7 25.13c).
+    pub scope_buses: Vec<u8, MAX_IOMMU_UNIT_SCOPES>,
     pub tables: IommuUnitTables,
     pub translation_enabled: bool,
     /// Cached VT-d capability snapshot + probe policy (DQ-25-9). Populated
@@ -131,6 +138,7 @@ impl IommuUnit {
             register_base,
             include_all,
             scope_devices: Vec::new(),
+            scope_buses: Vec::new(),
             tables: IommuUnitTables::empty(),
             translation_enabled: false,
             intel_caps: None,
@@ -148,6 +156,19 @@ impl IommuUnit {
         }
     }
 
+    /// Record a bridge/sub-hierarchy scope's covered bus (F-8): deduped
+    /// and bounded like `add_scope_device` — a truncated bus claim
+    /// under-declares coverage, which resolves Uncovered downstream
+    /// (fail closed).
+    pub fn add_scope_bus(&mut self, bus: u8) {
+        if self.scope_buses.iter().any(|known| *known == bus) {
+            return;
+        }
+        if self.scope_buses.push(bus).is_err() {
+            crate::serial_println!("[IOMMU] unit scope bus storage full; scopes truncated");
+        }
+    }
+
     /// The scope snapshot this unit contributes to `scope` resolution
     /// (GAP-25-6): borrows the scope list, copies the rest.
     pub(crate) fn as_scope(&self) -> UnitScope<'_> {
@@ -156,6 +177,7 @@ impl IommuUnit {
             segment: self.segment,
             include_all: self.include_all,
             devices: self.scope_devices.as_slice(),
+            buses: self.scope_buses.as_slice(),
         }
     }
 
