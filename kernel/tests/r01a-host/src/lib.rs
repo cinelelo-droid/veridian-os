@@ -6325,6 +6325,10 @@ pub mod iommu_bounds;
 #[path = "../../../src/iommu/amd_encoding.rs"]
 pub mod amd_encoding;
 
+// Phase 3: pure Intel VT-d table/register encoders (bit-exact golden vectors).
+#[path = "../../../src/iommu/intel_encoding.rs"]
+pub mod intel_encoding;
+
 // Phase 4 S2: PCI model types by #[path]
 #[path = "../../../src/pci/device.rs"]
 pub mod pci_device;

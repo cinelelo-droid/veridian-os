@@ -42,6 +42,7 @@ implementation steps start.
 |---|---|---|---|
 | 25.1 | VT-d surface/design-prep audit memo | ✅ done | this commit |
 | 25.6 | DMAR→inventory join: MULTISCOPE-REDUCTION-1 lifted — units express all declared scopes; `join_iommu_inventory` authors `DeviceId::Pci` endpoints with `dma_scope`; claim mints `Authority(DeviceDma)` only on scope-exact `resolve_protection` coverage (PCI). DMAR→install boot feed deferred to the boot lane (install_from_madt input is main.rs-owned). | ✅ done (host) | 1110f02..6111aca |
+| 25.2 | `intel_encoding.rs` pure encoders/decoders + golden-vector host tests | ✅ done | this commit |
 
 ## Steps
 
