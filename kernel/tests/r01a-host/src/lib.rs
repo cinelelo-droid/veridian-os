@@ -387,6 +387,20 @@ impl<T: 'static> Once<T> {
         }
         guard.unwrap()
     }
+    /// Facade for spin::Once::try_call_once — the closure runs under the
+    /// slot lock, so a failure leaves the Once uninitialized.
+    pub fn try_call_once<E>(
+        &self,
+        f: impl FnOnce() -> Result<T, E>,
+    ) -> Result<&'static T, E> {
+        let mut guard = self.0.lock();
+        if let Some(v) = *guard {
+            return Ok(v);
+        }
+        let leaked: &'static T = Box::leak(Box::new(f()?));
+        *guard = Some(leaked);
+        Ok(leaked)
+    }
     pub fn get(&self) -> Option<&'static T> {
         *self.0.lock()
     }

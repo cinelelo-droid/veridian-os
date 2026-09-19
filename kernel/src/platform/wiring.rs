@@ -653,20 +653,27 @@ pub fn install_from_madt(
     }
     // Single-threaded pre-SMP context: the check-then-install sequence is
     // race-free at every call site (boot hook; host tests are serialized).
-    let mut state = freeze_from_madt(topology)?;
-    // R0.8 Phase 24.1: declared resource-bearing records are authored into
-    // the frozen inventory here — `freeze_from_madt` itself stays pure
-    // MADT (golden vectors preserved); invalid records fail the install.
-    author_declared_resources(&mut state.device_tree, hints)?;
-    // R0.7 25.6b: when firmware supplied a parseable DMAR, its DRHD
-    // units and RMRR deny entries join the inventory before the state
-    // is published (P25-R6/P25-R7). No DMAR → no-op join → the claim
-    // path keeps its DEVICE_UNKNOWN polarity.
-    if let Some(dmar) = &hints.dmar {
-        // Note: no logging here — platform modules are forbid(unsafe_code).
-        apply_dmar_inventory(&mut state.device_tree, dmar)?;
-    }
-    PHASE2_STATE.call_once(|| state);
+    // Build inside the Once: `Phase2PlatformState` is ~262 KiB, so staging
+    // it as a local and moving it through `call_once`'s by-value closure
+    // chain multiplies peak boot-stack usage (S7-BLOCKER recurred after the
+    // 25.6 multi-scope IommuUnit + 25.7 RMRR-deny inventory growth).
+    PHASE2_STATE.try_call_once(|| {
+        let mut state = freeze_from_madt(topology)?;
+        // R0.8 Phase 24.1: declared resource-bearing records are authored
+        // into the frozen inventory here — `freeze_from_madt` itself stays
+        // pure MADT (golden vectors preserved); invalid records fail the
+        // install.
+        author_declared_resources(&mut state.device_tree, hints)?;
+        // R0.7 25.6b: when firmware supplied a parseable DMAR, its DRHD
+        // units and RMRR deny entries join the inventory before the state
+        // is published (P25-R6/P25-R7). No DMAR → no-op join → the claim
+        // path keeps its DEVICE_UNKNOWN polarity.
+        if let Some(dmar) = &hints.dmar {
+            // Note: no logging here — platform modules are forbid(unsafe_code).
+            apply_dmar_inventory(&mut state.device_tree, dmar)?;
+        }
+        Ok::<_, crate::platform::error::PlatformError>(state)
+    })?;
     Ok(true)
 }
 
