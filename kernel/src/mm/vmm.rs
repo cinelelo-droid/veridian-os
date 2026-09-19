@@ -742,6 +742,65 @@ impl PageTableManager {
         }
     }
 
+    /// S7-diagnostic: walk the ACTIVE PML4 hierarchy and collect every
+    /// page-table frame (PML4/PDPT/PD/PT nodes — mapped leaf pages
+    /// excluded). For each, ask the PMM whether that frame is also on a
+    /// free list: a hit means the allocator would hand a live page table
+    /// to the next `alloc_zeroed_table` — the S7 corruption vector.
+    /// Prints per-hit detail via the lock-free emergency UART path.
+    /// Returns (frames checked, frames found free).
+    pub fn audit_active_tables_vs_free_list(&self) -> (usize, usize) {
+        let mut frames: [u64; 512] = [0; 512];
+        let mut count = 0usize;
+        let mut push = |f: u64| {
+            let f = f & PTE_ADDR_MASK;
+            if frames[..count].contains(&f) || count == frames.len() {
+                return;
+            }
+            frames[count] = f;
+            count += 1;
+        };
+        unsafe {
+            let pml4 = Self::table_at(self.pml4_phys);
+            push(self.pml4_phys.as_u64());
+            for e in pml4.entries.iter().copied() {
+                if !PageTable::pte_present(e) || PageTable::pte_huge(e) {
+                    continue;
+                }
+                let pdpt_phys = PageTable::pte_addr(e);
+                push(pdpt_phys.as_u64());
+                let pdpt = Self::table_at(pdpt_phys);
+                for e2 in pdpt.entries.iter().copied() {
+                    if !PageTable::pte_present(e2) || PageTable::pte_huge(e2) {
+                        continue;
+                    }
+                    let pd_phys = PageTable::pte_addr(e2);
+                    push(pd_phys.as_u64());
+                    let pd = Self::table_at(pd_phys);
+                    for e3 in pd.entries.iter().copied() {
+                        if !PageTable::pte_present(e3) || PageTable::pte_huge(e3) {
+                            continue;
+                        }
+                        push(PageTable::pte_addr(e3).as_u64());
+                    }
+                }
+            }
+        }
+        let mut hits = 0usize;
+        {
+            let pmm = PMM.lock();
+            for &f in &frames[..count] {
+                if pmm.free_list_contains(f) {
+                    hits += 1;
+                    crate::serial::emergency_write_str("[VMM] LIVE-PT-ON-FREE-LIST phys=0x");
+                    crate::serial::emergency_write_hex(f);
+                    crate::serial::emergency_write_str("\n");
+                }
+            }
+        }
+        (count, hits)
+    }
+
     /// Allocate a zeroed page for use as a page table.
     /// Returns `None` when the PMM is exhausted (no panic) so that
     /// `map_page` can propagate the error to syscall callers instead of

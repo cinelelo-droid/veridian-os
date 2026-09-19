@@ -74,8 +74,33 @@ pub fn init(boot_info: &'static BootInfo) {
         let stack_size = boot_info.kernel_stack_size;
         let mut reserved: [(u64, u64); 32] = [(0, 0); 32];
         let mut rc = 0usize;
-        let stack_base = stack_top.saturating_sub(stack_size);
-        reserved[rc] = (stack_base, stack_top);
+        // S7: the live boot stack must never be importable as free frames.
+        // Primary: the bootloader hands down its exact [top-size, top).
+        // Fail-closed fallback (handoff absent/zero): probe %rsp — this
+        // frame is on the boot stack right now — and reserve a generous
+        // band around it (heavily biased below: stacks underflow downward).
+        let (stack_base, stack_end) = if stack_top != 0 && stack_size != 0 {
+            (stack_top - stack_size, stack_top)
+        } else {
+            let rsp: u64;
+            unsafe {
+                core::arch::asm!("mov {}, rsp", out(reg) rsp, options(nomem, nostack));
+            }
+            let rsp_phys = if rsp >= address::DIRECT_MAP_OFFSET {
+                rsp - address::DIRECT_MAP_OFFSET
+            } else {
+                rsp
+            };
+            crate::serial_println!(
+                "[PMM] WARNING: boot-info stack handoff absent — probing %rsp ({:#x}) for the live-stack reservation",
+                rsp_phys
+            );
+            (
+                rsp_phys.saturating_sub(16 * 1024 * 1024) & !0xFFFu64,
+                rsp_phys.saturating_add(4 * 1024 * 1024),
+            )
+        };
+        reserved[rc] = (stack_base, stack_end);
         rc += 1;
         if let (Some(s), Some(sz)) = (boot_info.initrd_start, boot_info.initrd_size) {
             reserved[rc] = (s, s + sz);
@@ -188,6 +213,23 @@ pub fn init(boot_info: &'static BootInfo) {
     // From now on, free block metadata is accessed via DIRECT_MAP_OFFSET
     // instead of identity mapping.
     pmm::set_direct_map_ready();
+
+    // S7-diagnostic: every frame the active page-table tree references
+    // must be PMM-owned — a hit means the allocator still holds a live
+    // table frame and the next alloc_zeroed_table would zero it in place.
+    {
+        let vmm = vmm::VMM.lock();
+        let (checked, hits) = vmm.audit_active_tables_vs_free_list();
+        if hits == 0 {
+            crate::serial_println!("[PMM] live-table audit clean ({} frames)", checked);
+        } else {
+            crate::serial_println!(
+                "[PMM] LIVE TABLE ON FREE LIST: {} of {} frames free — PMM corruption hazard",
+                hits,
+                checked
+            );
+        }
+    }
 
     // Step 5: Print PMM statistics
     {

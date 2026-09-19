@@ -482,6 +482,32 @@ impl BuddyAllocator {
         Ok(())
     }
 
+    /// S7-diagnostic: true when `phys` falls inside any block currently on
+    /// a free list (any order — a large free block covers interior pages).
+    /// O(#free blocks); boot-time diagnostics only.
+    pub fn free_list_contains(&self, phys: u64) -> bool {
+        for color in 0..self.num_colors {
+            for order in 0..MAX_ORDER {
+                let size = Self::block_size(order);
+                let mut head = self.free_lists[color][order];
+                let mut hops = 0usize;
+                while head != 0 {
+                    hops += 1;
+                    if hops > self.free_frames + 1 {
+                        return false; // corrupt list — verify_reservations reports it
+                    }
+                    if phys >= head && phys < head + size {
+                        return true;
+                    }
+                    unsafe {
+                        head = (*Self::phys_to_ptr::<FreeBlock>(head)).next;
+                    }
+                }
+            }
+        }
+        false
+    }
+
     #[inline]
     fn get_color(&self, addr: u64) -> usize {
         ((addr >> PAGE_SHIFT) as usize) % self.num_colors
