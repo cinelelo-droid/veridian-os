@@ -52,3 +52,10 @@ kernel/tests/phase4-fuzz/fuzz/corpus/
 
 # TCG fixture build debris
 scratch/r22-4a-esp/
+
+# Phase 24.6b TCG evidence serial logs are tracked (claim-path proof).
+!kernel/logs/r24-6b/**/*.log
+# run-root build/staging outputs are not evidence.
+kernel/logs/r24-6b/**/build-stage/
+kernel/logs/r24-6b/**/esp/
+kernel/logs/r24-6b/**/ovmf/
