@@ -2974,7 +2974,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // commit — recheck, deposit, reply link, frame
                         // writes and the user copy all run inside ONE
                         // combined hold (CAP_SPACE → THREADS[rx]).
-                        match crate::cap::space::CAP_SPACE
+                        //
+                        // Scrutinee-bound via `let`: the match arms below
+                        // call `block_current`, and a scrutinee temporary
+                        // lives until the match ends — binding the Result
+                        // first drops the CAP_SPACE guard before any arm
+                        // runs, so a descheduled caller never holds it.
+                        let reply_commit = crate::cap::space::CAP_SPACE
                             .lock()
                             .ipc_deposit_and_commit(
                                 rx_idx,
@@ -3063,7 +3069,8 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                         rx_frame.r14 = frame.r14;
                                     }
                                 },
-                            ) {
+                            );
+                        match reply_commit {
                             Ok(..) => {
                                 scheduler::unblock_thread(rx_idx);
                                 // PLAN-PHASE10 10.1 (review-by-boot): pair the
