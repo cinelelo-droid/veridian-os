@@ -1,0 +1,80 @@
+# r25-6b-dmar-install — Phase 25.6b last-mile boot wiring (GAP-25-9)
+# Base: hoplite/parion-f1e092d0 @ fb6d8b4 (25.6 + 25.2 + 25.3 merged).
+# Branch: p25/c-rmrr (shared with 25.7 — one lane, two items).
+# Output: join_iommu_inventory has a production caller — parsed DMAR
+#   scopes reach inventory authoring inside install_from_madt under
+#   r02b-i1-logical-topology. RMRR windows ride the same feed into the
+#   25.7 deny list (see r25-7-rmrr-deny.cmd.txt).
+
+## Steps performed
+
+# 1. The deferral being landed (from r25-6-dmar-join.cmd.txt):
+#    "install_from_madt signature and BootResourceHints are owned by
+#    main.rs; acpi::dmar is iommu-gated; platform::wiring behind
+#    r02b-i1 — no verified profile compiles both." This step is that
+#    wiring.
+
+# 2. Feature surface: acpi::dmar now compiles under
+#    any(iommu, r02b-i1-logical-topology) — the parser must exist in
+#    the profile that feeds the install. Scope-type constants
+#    DMAR_SCOPE_TYPE_ENDPOINT (1) / DMAR_SCOPE_TYPE_BRIDGE (2) exported
+#    from the parser module (adapters keep their private copies; the
+#    wiring layer consumes the parser-home ones).
+
+# 3. Carrier: BootResourceHints gains `pub dmar: Option<DmarTable>`
+#    (an owned plain value — platform is forbid(unsafe_code) and cannot
+#    read table memory; parse happens in main.rs's acpi layer).
+#    r02bi1_freeze_topology gains `dmar_desc: Option<SdtDescriptor>`;
+#    r02a1_observe_before_smp passes tables.dmar; parse success logs
+#    "[R02BI1] DMAR parsed drhds={} rmrrs={}; join at platform
+#    install", parse failure logs a rejection and yields None.
+#    boot_resource_hints(dmar) sets the field.
+
+# 4. Join: install_from_madt calls new `apply_dmar_inventory` (pub —
+#    host-pinned directly, see r25-7-rmrr-deny.cmd.txt) after
+#    author_declared_resources, before PHASE2_STATE.call_once. Two
+#    fixed-buffer passes: translate DMAR scope entries, then lend them
+#    to FirmwareIommuUnit/FirmwareRmrr slices.
+#    - scope_type ENDPOINT -> bus_scope=false; BRIDGE -> bus_scope=
+#      true; any other kind (IOAPIC/HPET/ACPI-ns/reserved) translates
+#      to None and is SKIPPED — under-declaring coverage stays
+#      fail-closed (the device resolves Blocked, never Covered), and
+#      legitimate non-PCI scopes don't abort the whole install.
+#    - DRHDs whose scopes all skip register no unit (a unit must own
+#      >=1 scope). join_iommu_inventory's own rules (dup ids, scope
+#      collisions, malformed BDFs) abort the install.
+#    - RMRRs with >=1 translated scope author deny entries via
+#      register_rmrr_deny_list; empty-scope RMRRs skip; malformed
+#      (base>limit) RMRRs abort the install.
+#    - No serial logging inside wiring — platform modules are
+#      forbid(unsafe_code) and serial_println expands to unsafe asm;
+#      the DMAR presence line is emitted in main.rs instead.
+
+# 5. Fail-closed posture preserved: hints.dmar == None -> no-op join ->
+#    same DEVICE_UNKNOWN polarity as before; parse Err -> None; join
+#    Err -> install_from_madt Err -> PHASE2_STATE untouched (sealed
+#    Phase-1 behavior).
+
+## Verification (from the workorder)
+
+# cargo check -p veridian-kernel --target x86_64-unknown-none
+#   -> Finished dev profile (441 warnings, preexisting class).
+# cargo check -p veridian-kernel --target x86_64-unknown-none \
+#     --features r02b-i1-logical-topology
+#   -> Finished dev profile (363 warnings). First attempt failed with
+#     3 errors: serial_println in forbid(unsafe_code) wiring.rs —
+#     removed, logging moved to main.rs.
+# cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke \
+#     --target x86_64-unknown-none
+#   -> Finished dev profile.
+# (host suite from OUTSIDE the repo — root .cargo/config.toml
+#  build-std collides with host core):
+# cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+#     --manifest-path .../kernel/tests/r01a-host/Cargo.toml
+#   -> 1339 passed / 0 failed / 19 ignored (merged baseline 1324 +
+#      15 new r25_7 pins covering this wiring + the deny list).
+#   Zero regressions.
+
+## Commit
+
+# 192a51e  phase25 25.6b: join parsed DMAR into install_from_madt
