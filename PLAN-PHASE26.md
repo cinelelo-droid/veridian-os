@@ -1,7 +1,8 @@
 # PLAN-PHASE26 — first production driver domain under the claim model (R0.8 Track-E continuation)
 
-**Base:** `hoplite/parion-f1e092d0` @ `a5b5292` (post-merge of
-25.13a + 24.8d; 25.13b/25.13c in flight elsewhere).
+**Base:** `hoplite/parion-f1e092d0` @ `f1bf987` (post-merge of the
+full 25.13 corrective wave: 25.13a encodings, 25.13b attach/quarantine
+control-surface, 25.13c DMAR-join minors).
 **Track:** R0.8 → Track-E — Ring-3 services build-out on the driver-domain
 claim model (RING0_ROADMAP: R0.7/R0.8 are the last Ring-0 surface
 contracts before the R0.12 ABI-freeze gate).
@@ -87,8 +88,9 @@ discipline: disjoint file ownership per step (26.1/26.5 share
 | TCG-side leftovers: `irq_count` honesty for non-ISA sources; non-pow2 declarations | coordinator note | **Folded:** DDENV `non_isa_irq_count` publication verified in 26.7's marker chain; non-pow2 residual is 26.5 |
 | REGISTRY wedge (Phase-11.4 doomed-client stall) | r24-6b runner note | **Left open** — no fix commit at head `a5b5292` (`git log --all` clean); 26.7 runner keeps the stage-only-needed-ELFs workaround |
 | `SYS_VIRTIO_*` use-verbs don't check OwningRoot on the handle | adversarial F-7 note | **Left open / DQ-26-3** — becomes live once 26.1 mints real handles |
-| Internal F-3/F-4/F-5 (map-record-after-hw leak, quarantine stub, §5.1 gate unreachable) | REVIEW-INTERNAL-25 majors | **Left open** — in-flight 25.13b/25.13c lanes, not re-scoped here |
-| Internal F-7..F-12 minors (register_iommu over-deny, scope_to_bdf phantoms, one-page VtdRegs::map, missing fences, IR bookkeeping, IEC) | REVIEW-INTERNAL-25 minors | **Left open** — corrective-wave scope, unchanged |
+| Internal F-3/F-4/F-5 (map-record-after-hw leak, quarantine stub, §5.1 gate unreachable) + F-10/F-11 (fences, IR bookkeeping) | REVIEW-INTERNAL-25 majors | **Closed by 25.13b** (merged `b1c3b57` — live-IR gate, domain-wide CE quarantine, record pre-reserve) |
+| Internal F-7/F-8/F-9 (register_iommu over-deny, scope_to_bdf phantoms, one-page VtdRegs::map) | REVIEW-INTERNAL-25 minors | **Closed by 25.13c** (merged `f1bf987`) |
+| Internal F-12 (no IEC invalidation after IRTE writes), F-13..F-19/F-21 notes | REVIEW-INTERNAL-25 minors/notes | **Left open** — hardware-relevant only |
 | MSI/MSI-X door, IRQ trigger/polarity/destination, shared-IRQ semantics, Shared-access shapes, SharedFrame, async VMM channel, `Failed` hardware-reset, real-inventory authoring | contract §11 named deferrals | **Left open** — unchanged |
 | Per-domain VMM surface beyond `vmm_smoke`'s VM_HOSTING claim | milestone question | **Not owed this phase** — `vm_create` under TCG is backend-absent; DQ-26-6 records the boundary |
 | Second driver domain | milestone question | **Optional 26.8** — architect decides |
@@ -118,16 +120,19 @@ discipline: disjoint file ownership per step (26.1/26.5 share
   claiming generation. Flag for architect.
 - **DQ-26-4 DEVICE_DMA authority exercise:** the milestone delivers
   `Authority(DEVICE_DMA)` into the domain; `SYS_DMA_DOMAIN_CREATE` works
-  but `SYS_DMA_ATTACH` is §5.1-IR-gated and unreachable under TCG. Is
+  but `SYS_DMA_ATTACH` is §5.1-IR-gated and stays unreachable under TCG
+  (25.13b made the gate read the live unit state — the emulated unit
+  still can't enable IR: QEMU IOAPIC sid > table max). Is
   CREATE+MAP evidence desired in-driver, or authority-delivery
   sufficient? Recommend delivery + CREATE evidence; attach stays
   hardware/deferred-lane.
 - **DQ-26-5 boot-time pre-attach:** `boot_selftest` attaches `00:03.0`
   to a manager-level domain and authorizes the G3 window *before* the
   domain claims it. Under TCG this stays required (the §5.2-documented
-  G3 path is the only reachable DMA route). Flag: on the claim-model
-  world the attach arguably belongs to the claiming domain — architect
-  note for the Track-E write-up, not a blocker.
+  G3 path is the only reachable DMA route — §5.1 remains IR-gated even
+  post-25.13b). Flag: on the claim-model world the attach arguably
+  belongs to the claiming domain — architect note for the Track-E
+  write-up, not a blocker.
 - **DQ-26-6 PCI record class/tag:** the spec must name
   `GENERIC`/`0x30` (the DMAR-join tag) because `resolve()` joins on
   (class, class_tag). Should the join author richer classes from the

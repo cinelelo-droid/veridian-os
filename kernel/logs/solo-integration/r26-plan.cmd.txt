@@ -5,7 +5,9 @@
 # 25.13b/c in flight) and produce a draft PLAN-PHASE26.md proposing the
 # next phase: first production driver domain under the claim model.
 #
-# Base: origin/hoplite/parion-f1e092d0 @ a5b5292. Branch p26/plan-draft.
+# Base: origin/hoplite/parion-f1e092d0 @ f1bf987 (rebased — 25.13b
+# attach/quarantine control-surface + 25.13c DMAR-join minors merged
+# mid-draft; plan carries updated accordingly). Branch p26/plan-draft.
 
 ## Steps performed
 
