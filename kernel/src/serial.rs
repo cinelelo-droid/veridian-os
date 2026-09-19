@@ -112,6 +112,27 @@ impl fmt::Write for SerialPort {
     }
 }
 
+/// Lock-free emergency write to COM1 — bypasses the `SERIAL` mutex so it
+/// can report from inside exception handlers even when a preempted
+/// `serial_print!` still holds the lock (the normal path would deadlock
+/// and leave the machine hung with no diagnostics). Safe to call from
+/// `forbid(unsafe_code)` modules; bytes interleave with in-flight prints.
+pub fn emergency_write_str(s: &str) {
+    SerialPort::new(COM1_PORT).write_string(s);
+}
+
+/// Emergency-write a u64 as 16 hex digits (no fmt machinery, no lock).
+pub fn emergency_write_hex(v: u64) {
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut buf = [0u8; 16];
+    for i in 0..16 {
+        buf[i] = HEX[((v >> ((15 - i) * 4)) & 0xF) as usize];
+    }
+    if let Ok(s) = core::str::from_utf8(&buf) {
+        emergency_write_str(s);
+    }
+}
+
 // ─── x86 Port I/O Primitives ───────────────────────────────────────────
 
 /// Write a byte to an I/O port.
