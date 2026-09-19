@@ -20,13 +20,22 @@
 //!
 //! Layout is contract-frozen like `slot_layout.rs`/`ddenv.rs`:
 //! versioned, `repr(C)` fixed arrays, serde-free.
+//!
+//! Version 2 (24.8d, review F-5): truncation is now published instead
+//! of silent. `dropped_devices`/`dropped_authorities` count claimable
+//! records that did not fit the fixed arrays, and `InvDevice::overflow`
+//! flags a record whose declared MMIO/ISA-IRQ set exceeds its published
+//! window. `resolve()` fails closed on any of it: a truncated page must
+//! never under-publish the claimable set — the published set must equal
+//! the set the kernel's claim path will install.
 
 #![allow(dead_code)]
 
 /// Magic tag at the head of the page — `"INVT"` little-endian.
 pub const INVENTORY_MAGIC: u32 = u32::from_le_bytes(*b"INVT");
 /// Layout version. Any field-level change is a new version.
-pub const INVENTORY_VERSION: u32 = 1;
+/// 2: `dropped_*` header counters + `InvDevice::overflow` (24.8d, F-5).
+pub const INVENTORY_VERSION: u32 = 2;
 
 /// SystemManager-VSpace address the kernel maps the page at — below the
 /// telemetry page (`0x7FFF_FF00_0000`), above the DDENV band.
@@ -83,8 +92,20 @@ pub struct InvDevice {
     pub mmio: [InvMmio; INVENTORY_MAX_MMIO],
     /// Declared ISA lines in record order.
     pub irq_lines: [u16; INVENTORY_MAX_IRQ],
-    pub _reserved: u32,
+    /// `INV_DEV_*` overflow bits — nonzero means this record's declared
+    /// resources exceed what its arrays publish, and `resolve()` refuses
+    /// it (fail closed).
+    pub overflow: u32,
 }
+
+/// `InvDevice::overflow` bit: declared MMIO windows exceeded
+/// [`INVENTORY_MAX_MMIO`]. Structurally unreachable while
+/// `MAX_MMIO_WINDOWS <= INVENTORY_MAX_MMIO` (asserted at the fill site).
+pub const INV_DEV_MMIO_TRUNCATED: u32 = 1 << 0;
+/// `InvDevice::overflow` bit: declared ISA IRQ lines exceeded
+/// [`INVENTORY_MAX_IRQ`]. Structurally unreachable while
+/// `MAX_IRQ_SOURCES <= INVENTORY_MAX_IRQ` (asserted at the fill site).
+pub const INV_DEV_IRQ_TRUNCATED: u32 = 1 << 1;
 
 /// One claimable authority record (namespace 2).
 #[repr(C)]
@@ -109,6 +130,13 @@ pub struct InventoryPage {
     pub device_count: u32,
     /// Number of valid `authorities` entries.
     pub authority_count: u32,
+    /// Claimable device records that did not fit `devices` (v2, F-5):
+    /// nonzero means the published set is incomplete — `resolve()`
+    /// refuses every device claim against such a page.
+    pub dropped_devices: u32,
+    /// Claimable authority records that did not fit `authorities` —
+    /// same fail-closed rule for namespace-2 claims.
+    pub dropped_authorities: u32,
     /// Claimable device records.
     pub devices: [InvDevice; INVENTORY_MAX_DEVICES],
     /// Claimable authority records.
@@ -128,7 +156,7 @@ impl InvDevice {
         has_dma_scope: 0,
         mmio: [InvMmio { phys: 0, len: 0 }; INVENTORY_MAX_MMIO],
         irq_lines: [0; INVENTORY_MAX_IRQ],
-        _reserved: 0,
+        overflow: 0,
     };
 }
 
@@ -149,6 +177,8 @@ impl InventoryPage {
             version: INVENTORY_VERSION,
             device_count: 0,
             authority_count: 0,
+            dropped_devices: 0,
+            dropped_authorities: 0,
             devices: [InvDevice::EMPTY; INVENTORY_MAX_DEVICES],
             authorities: [InvAuthority::EMPTY; INVENTORY_MAX_AUTHORITIES],
         }
@@ -200,6 +230,12 @@ impl InventoryPage {
         class_tag: u16,
     ) -> Option<ResolvedClaim> {
         if namespace == crate::syscall_abi::DEVICE_NS_AUTHORITY as u8 {
+            // v2 (F-5): a truncated authority set corroborates nothing —
+            // fail the claim closed rather than silently resolve a
+            // subset of the claimable records.
+            if self.dropped_authorities != 0 {
+                return None;
+            }
             let count = (self.authority_count as usize).min(INVENTORY_MAX_AUTHORITIES);
             let index = self.authorities[..count]
                 .iter()
@@ -212,11 +248,17 @@ impl InventoryPage {
             }
             Some(ResolvedClaim::Authority { index })
         } else {
+            if self.dropped_devices != 0 {
+                return None;
+            }
             let count = (self.device_count as usize).min(INVENTORY_MAX_DEVICES);
             let index = self.devices[..count]
                 .iter()
                 .position(|d| d.namespace == namespace && d.device_id == record_id)?;
             let rec = &self.devices[index];
+            if rec.overflow != 0 {
+                return None;
+            }
             if class != rec.class || class_tag != rec.class_tag {
                 return None;
             }
@@ -236,7 +278,7 @@ impl InventoryPage {
 const _: () = assert!(core::mem::size_of::<InvMmio>() == 16);
 const _: () = assert!(core::mem::size_of::<InvDevice>() == 88);
 const _: () = assert!(core::mem::size_of::<InvAuthority>() == 16);
-const _: () = assert!(core::mem::size_of::<InventoryPage>() == 16 + 16 * 88 + 8 * 16);
+const _: () = assert!(core::mem::size_of::<InventoryPage>() == 24 + 16 * 88 + 8 * 16);
 const _: () = assert!(core::mem::size_of::<InventoryPage>() <= 4096);
 
 #[cfg(test)]
@@ -268,7 +310,7 @@ mod tests {
                 InvMmio { phys: 0, len: 0 },
             ],
             irq_lines: [11, 0],
-            _reserved: 0,
+            overflow: 0,
         };
         page.device_count = 1;
         page.authorities[0] = InvAuthority {
@@ -282,7 +324,7 @@ mod tests {
 
     #[test]
     fn page_fits_and_is_aligned() {
-        assert_eq!(core::mem::size_of::<InventoryPage>(), 1552);
+        assert_eq!(core::mem::size_of::<InventoryPage>(), 1560);
         assert_eq!(INVENTORY_MAP_VADDR & 0xFFF, 0);
     }
 

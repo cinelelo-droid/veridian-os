@@ -475,6 +475,39 @@ pub fn broker_init() -> core::result::Result<usize, &'static str> {
 
 // ─── R0.7 / Phase 25.6b: DMAR → inventory join (GAP-25-9 last mile) ──
 
+/// Joined-unit registry for the 24.8d post-program republish (Phase-25.10
+/// deferral): `apply_dmar_inventory` computes each record's
+/// `IommuUnitId` BEFORE `iommu::program` runs, so the republication
+/// driver needs the `register_base → IommuUnitId` map the join
+/// produced — recorded here, bounded by the DRHD bound it mirrors.
+#[cfg(feature = "iommu")]
+static JOINED_DMAR_UNITS: spin::Mutex<Vec<(u64, IommuUnitId), MAX_DMAR_DRHDS>> =
+    spin::Mutex::new(Vec::new());
+
+/// 24.8d / Phase-25.10 deferral: republish each joined unit's realized
+/// IR state onto the frozen inventory record. The join ran before the
+/// program pass, so the install-time mirror is always `absent()`; this
+/// writes the manager's real outcome through the post-freeze overlay
+/// seam (`DeviceTree::republish_unit_ir`) — append/update, nothing
+/// frozen is un-frozen, and a unit the manager never discovered simply
+/// keeps its absent record (fail closed). Returns the count republished.
+#[cfg(feature = "iommu")]
+pub fn republish_dmar_unit_ir() -> usize {
+    let Some(state) = PHASE2_STATE.get() else {
+        return 0;
+    };
+    let mut republished = 0usize;
+    let joined = JOINED_DMAR_UNITS.lock();
+    for (register_base, id) in joined.iter().copied() {
+        if let Some(ir) = crate::iommu::ir_state_for_unit(register_base) {
+            if state.device_tree.republish_unit_ir(id, ir).is_ok() {
+                republished += 1;
+            }
+        }
+    }
+    republished
+}
+
 /// Translate one DMAR device-scope entry into PCI identity terms.
 ///
 /// Returns `None` for scope kinds that do not name PCI devices
@@ -551,6 +584,8 @@ pub fn apply_dmar_inventory(
     // indexing (`(segment<<8)|index`) skips empty ones identically.
     #[cfg(feature = "iommu")]
     {
+        let mut joined_ids = JOINED_DMAR_UNITS.lock();
+        joined_ids.clear();
         let mut joined = 0usize;
         for (drhd, scopes) in dmar.drhds.iter().zip(drhd_scope_pool.iter()) {
             if scopes.is_empty() {
@@ -561,6 +596,13 @@ pub fn apply_dmar_inventory(
             if let Some(ir) = crate::iommu::ir_state_for_unit(drhd.register_base) {
                 tree.set_unit_ir(id, ir)?;
             }
+            // 24.8d: keep the base→id pair so the post-program republish
+            // names the frozen record without re-parsing the DMAR. The
+            // registry is bounded by the same DRHD bound that bounds the
+            // join, so the push can only fail on a join/registry drift.
+            joined_ids
+                .push((drhd.register_base, id))
+                .map_err(|_| PlatformError::IommuCapacityExceeded)?;
         }
     }
 

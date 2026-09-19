@@ -549,6 +549,40 @@ impl IommuManager {
             match self.units[index].backend {
                 IommuBackendKind::IntelVtd => {
                     intel_vtd::program_blocked_unit(self, index, pci_topology, options)?;
+                    // 24.8d (Phase-25.10 deferral): once a unit's IR is
+                    // enabled, its declared-scope source-ids are
+                    // provisioned in the published `ir` record — the
+                    // direct-mapped IRTE table was sized to cover every
+                    // scope sid, so each slot exists and commits at
+                    // attach. The §5.1 gate reads this provision record
+                    // BEFORE the attach leg programs the slot; the
+                    // attach-time `note_sid` re-note is idempotent.
+                    // A sid with no slot is skipped (unreachable — the
+                    // table sized itself from this very scope set), and
+                    // a full provision set logs rather than over-claim.
+                    let unit = &mut self.units[index];
+                    if unit.ir.is_enabled() {
+                        let entries = unit
+                            .tables
+                            .intel_ir
+                            .map(|table| table.entries())
+                            .unwrap_or(0);
+                        for bdf in unit.scope_devices.iter() {
+                            let sid = intel_encoding::vtd_source_id(
+                                bdf.bus,
+                                bdf.device,
+                                bdf.function,
+                            );
+                            if intel_ir::irte_index(sid, entries).is_some()
+                                && unit.ir.note_sid(sid).is_err()
+                            {
+                                crate::serial_println!(
+                                    "[IOMMU][VT-d] IR provision record full sid={:#x}",
+                                    sid
+                                );
+                            }
+                        }
+                    }
                 }
                 IommuBackendKind::AmdVi => {
                     amd_vi::program_blocked_unit(self, index, pci_topology, options)?;
@@ -994,6 +1028,20 @@ pub fn program(acpi_tables: &AcpiTables, pci_topology: &PciTopology) {
         stats.deferred,
         stats.overflows,
     );
+
+    // 24.8d (Phase-25.10 deferral): the DMAR→inventory join ran before
+    // this pass, so the frozen records' install-time mirror is always
+    // `absent()`. Republish each joined unit's realized IR state through
+    // the post-freeze overlay seam (`platform::wiring`) — the §5.1 gate
+    // reads the program outcome, not the absent default.
+    #[cfg(feature = "r02b-i1-logical-topology")]
+    {
+        let republished = crate::platform::wiring::republish_dmar_unit_ir();
+        crate::serial_println!(
+            "[IOMMU] republished unit IR state units={}",
+            republished
+        );
+    }
 }
 
 fn is_page_aligned(value: u64) -> bool {
@@ -1019,6 +1067,15 @@ pub fn unmap_domain_iova(domain: DmaDomainId, iova: Iova, len: u64) -> Result<()
 /// Thread-safe wrapper for flushing IOMMU IOTLB cache.
 pub fn flush_domain_iotlb() -> Result<(), IommuError> {
     SMOKE_MANAGER.lock().flush_iotlb()
+}
+
+/// Thread-safe wrapper for the domain-scoped IOTLB flush (P25-R4 /
+/// Phase-25.5 InvalidatePlan): on Intel the descriptors name `domain`'s
+/// DID instead of falling back to the §5.5 global flush. Callers holding
+/// a `DmaDomainId` prefer this over `flush_domain_iotlb`.
+#[cfg(feature = "iommu-program")]
+pub fn flush_iotlb_domain(domain: DmaDomainId) -> Result<(), IommuError> {
+    SMOKE_MANAGER.lock().flush_iotlb_domain(domain)
 }
 
 /// G3 debug: read-only VT-d fault register snapshot (FSTS, FRCD lo/hi) from
@@ -1076,7 +1133,17 @@ pub fn attach_and_program_device(
         // AMD-Vi has no per-device context writer yet (F-15-2): the
         // device stays under the blocked DTE table — fail closed.
         IommuBackendKind::AmdVi => Ok(()),
-    }
+    }?;
+    // 24.8d (Phase-25.10 deferral): the attach materialized `domain`'s
+    // DID for `bdf` — stamp it on the virtio handoff entry when one is
+    // already registered so `entry.iommu_domain` agrees with the cap's
+    // `DmaDomainObject.iommu_domain` (the SYS_VIRTIO_DMA_* readers and
+    // the revoke path consult it). Pre-registration attach (the G3 boot
+    // selftest orders attach before `register_device`) finds no entry —
+    // the explicit `handoff::set_iommu_domain` stamps it later.
+    #[cfg(feature = "virtio")]
+    crate::virtio::handoff::set_iommu_domain_for_bdf(bdf, domain);
+    Ok(())
 }
 
 /// §6.6 / §3.2 detach (R0.7 25.10): the inverse of

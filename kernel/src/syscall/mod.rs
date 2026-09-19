@@ -4579,7 +4579,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         {
                             return u64::MAX;
                         }
-                        if crate::iommu::flush_domain_iotlb().is_err() {
+                        // 24.8d (25.5 deferral): scope the epilogue
+                        // flush to the unmapped domain's DID — the
+                        // domain-less global wrapper was redundant but
+                        // correct; the domain-scoped plan is tighter.
+                        if crate::iommu::flush_iotlb_domain(domain).is_err() {
                             return u64::MAX;
                         }
                     }

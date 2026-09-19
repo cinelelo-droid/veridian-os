@@ -324,7 +324,7 @@ mod tests {
                 crate::inventory::InvMmio { phys: 0, len: 0 },
             ],
             irq_lines: [11, 0],
-            _reserved: 0,
+            overflow: 0,
         };
         page.device_count = 1;
         page.authorities[0] = crate::inventory::InvAuthority {
