@@ -1,0 +1,43 @@
+timestamp=2026-09-19T13:55–14:30 UTC
+runner=corrective lane p26/o-qi — defect 2 of the r26-7 intremap=on cascade
+step=phase26 26.10b: release the provisioned broker session on every
+     boot_selftest early return (DriverSession drop-bomb)
+base=0e79ea0 (hoplite/parion-f1e092d0), commit 7261d49
+
+=====================================================================
+DEFECT (repro on kernel/logs/r26-7/ir-on/, L194/L203)
+=====================================================================
+virtio/boot_selftest.rs: once broker.provision_device succeeds, eight
+early-return legs (mem-id, dom-id, att-id, identity, auth, manager
+authority, domain open, attach-context) returned WITHOUT
+release_provisioned — the ProvisionedState DriverSession hit its Drop
+panic 'dropped without being revoked' (platform/broker/session.rs:41)
+-> kernel panic -> [FATAL] System halted before init. The attach-context
+failure produced by defect 1 was the trigger that exposed it.
+
+=====================================================================
+FIX + AUDIT
+=====================================================================
+All 8 leaking arms now call broker.release_provisioned(broker_session)
+before return — the F-11 legal exit for a ProvisionedState session
+(fail-soft, never halt). Audit of every return in run_boot_test:
+  * pre-provision returns (device absent / ecam / command write /
+    cap-parse / bar-absent): no session exists — clean.
+  * provision_device Err arm: no session was minted — clean.
+  * deliver_mmio / receive_mmio / register_device arms: already released.
+  * authorize_range / set_iommu_domain legs: session already exited at
+    the success-path release — legal.
+  * broker_session is the only DriverSession in the leg; no other
+    session types provision here. register_device's &mut leg untouched.
+
+=====================================================================
+EVIDENCE
+=====================================================================
+Under --intremap 1 the attach leg now succeeds, so the fixed arms are
+not exercised by the happy path — the leak is pinned at the source:
+r26_10::boot_selftest_releases_provisioned_session_on_all_early_returns
+asserts release-before-return ordering inside every named failure arm
+plus the full call count (>=12 including the success path). Combined
+with defect 1, the previously fatal cascade now runs to [PHASE4] broker
+provisioned virtio-blk -> round-trip PASS -> clean shutdown PASS, 3/3
+(kernel/logs/r26-10/ir-on/). Host suite 1577/0/19.
