@@ -173,7 +173,9 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
         32 => super::timer::timer_tick(), // Local APIC Timer tick
         33..=47 => {
             let irq = (frame.vector - 32) as u8;
-            super::ioapic::mask(irq); // Mask IRQ on IOAPIC to prevent storm
+            // Mask IRQ on IOAPIC to prevent storm (dispatch lines are
+            // 1..=15 — inside the RTE index bound — so this cannot fail).
+            let _ = super::ioapic::mask(u16::from(irq));
             crate::syscall::trigger_hardware_interrupt(irq);
             unsafe {
                 // Send EOI to Local APIC

@@ -307,15 +307,143 @@ pub(crate) const FRAME_OBJECT_SIZE_BITS_4K: u8 = 12;
 /// bare object id — the IRQ path revalidates object generation + edge
 /// under the use-side `CAP_SPACE` hold, so a recycled slot or a revoked
 /// binding cap can never be signalled.
+///
+/// `irq` is the full u16 line identity (24.8b/F-1): a `LegacyIsaLine`
+/// is u16 wide, so the registry never narrows it — lines that exceed
+/// `arch::x86_64::ioapic::MAX_IRQ_LINE` are rejected upstream, never
+/// stored.
+/// `claim` records the `(device, claim_gen)` ownership key the binding
+/// Interrupt cap carried at bind time (`ownership::binding_of`), or
+/// `None` for a cap bound outside a claim (e.g. a singleton minted from
+/// the system-management global). It is what ties the binding's
+/// lifecycle to the claim's: `cap::space::kill_claim_edges` unbinds
+/// every entry whose recorded claim died (24.8b/F-2).
 #[derive(Clone)]
 pub struct BoundInterrupt {
-    pub irq: u8,
+    pub irq: u16,
     pub notification: crate::cap::capability::Capability,
     pub badge: u64,
+    pub claim: Option<(crate::platform::device_tree::DeviceId, u32)>,
 }
 
+/// The bound-IRQ registry is a leaf lock: entries may be created or
+/// reclaimed while other locks are held, but `BOUND_INTERRUPTS` code
+/// never takes `CAP_SPACE` or `CDT` itself — liveness checks run in a
+/// snapshot-then-evict phase so the claim sweep (which holds
+/// `CAP_SPACE`) can call `unbind_irq_lines_for_claim` safely.
 pub static BOUND_INTERRUPTS: Mutex<[Option<BoundInterrupt>; 16]> =
     Mutex::new([const { None }; 16]);
+
+/// 24.8b/F-2: drop every line bound under `claim` — called from the
+/// claim-revoke sweep (`cap::space::kill_claim_edges`) when the claim's
+/// anchor dies. Each freed line is masked so the hardware stops
+/// delivering for a domain that no longer exists, and the slot returns
+/// to circulation (re-claim + re-bind of the same line works). Returns
+/// the freed lines so the host harness can assert on the eviction.
+///
+/// The IOAPIC mask is bare-metal-only: the host harness does not mount
+/// `crate::arch`, so the MMIO call is gated on `target_os = "none"`
+/// while the registry eviction — the part under test — always runs.
+pub fn unbind_irq_lines_for_claim(
+    device: crate::platform::device_tree::DeviceId,
+    claim_gen: u32,
+) -> heapless::Vec<u16, 16> {
+    let mut evicted = heapless::Vec::new();
+    {
+        let mut registry = BOUND_INTERRUPTS.lock();
+        for slot in registry.iter_mut() {
+            let owned_by_claim = slot
+                .as_ref()
+                .map_or(false, |bound| bound.claim == Some((device, claim_gen)));
+            if owned_by_claim {
+                if let Some(bound) = slot.take() {
+                    let _ = evicted.push(bound.irq);
+                }
+            }
+        }
+    }
+    #[cfg(target_os = "none")]
+    for irq in evicted.iter() {
+        let _ = crate::arch::x86_64::ioapic::mask(*irq);
+    }
+    evicted
+}
+
+/// 24.8b/F-2: reclaim registry slots whose retained Notification cap is
+/// already dead — such a binding can never deliver again, and leaving
+/// it would wedge the slot and the line (the audit's "permanent
+/// exhaustion" hole). Returns the freed lines for the caller to mask;
+/// masking stays with the caller because `crate::arch` is not mounted
+/// by the host harness.
+///
+/// Two-phase because `cap_still_live` needs `CAP_SPACE`, which is never
+/// taken while `BOUND_INTERRUPTS` is held (lock order: `CAP_SPACE` →
+/// `BOUND_INTERRUPTS` in the sweep).
+pub fn reap_dead_bound_interrupts() -> heapless::Vec<u16, 16> {
+    let mut evicted = heapless::Vec::new();
+    let mut snapshot = heapless::Vec::<BoundInterrupt, 16>::new();
+    {
+        let registry = BOUND_INTERRUPTS.lock();
+        for bound in registry.iter().flatten() {
+            let _ = snapshot.push(bound.clone());
+        }
+    }
+    for bound in snapshot {
+        if crate::cap::space::cap_still_live(&bound.notification) {
+            continue;
+        }
+        let mut registry = BOUND_INTERRUPTS.lock();
+        for slot in registry.iter_mut() {
+            let same_entry = slot.as_ref().map_or(false, |entry| {
+                entry.irq == bound.irq
+                    && entry.notification.cdt_node == bound.notification.cdt_node
+                    && entry.notification.cdt_gen == bound.notification.cdt_gen
+            });
+            if same_entry {
+                *slot = None;
+                let _ = evicted.push(bound.irq);
+            }
+        }
+    }
+    evicted
+}
+
+/// 24.8b (IRQ_ACK ownership): is `ack_cap` a live authority over the
+/// line `bound` describes? Two regimes:
+///
+/// - `bound.claim = Some(c)` — the line was bound under a device claim;
+///   the acking cap must still be bound to that same claim
+///   (`ownership::binding_of` propagates through `rebind_cap`, so caps
+///   delegated inside the claim qualify). A cap whose edge was revoked
+///   or rebound to another claim — or an unclaimed singleton — fails.
+/// - `bound.claim = None` — the line was bound outside any claim (e.g.
+///   a singleton minted from the system-management global). The least-
+///   privilege check the object model supports there is "the presented
+///   cap is a live singleton edge for exactly this line": the ack cap's
+///   own `interrupt_singleton_line()` already pinned the same `bound.irq`,
+///   so what remains is edge liveness — `is_valid_at` rejects a
+///   revoked-but-not-yet-swept cap.
+///
+/// `CDT`/`CLAIM_TABLES` are leaf locks; taking them here is safe —
+/// `BOUND_INTERRUPTS` is not held while this runs.
+pub fn irq_ack_allowed(
+    bound: &BoundInterrupt,
+    ack_cap: &crate::cap::capability::Capability,
+) -> bool {
+    if !crate::cap::cdt::CDT
+        .lock()
+        .is_valid_at(ack_cap.cdt_node, ack_cap.cdt_gen)
+    {
+        return false;
+    }
+    match bound.claim {
+        Some((device, claim_gen)) => {
+            crate::platform::ownership::binding_of(ack_cap.cdt_node, ack_cap.cdt_gen)
+                == Some((device, claim_gen))
+        }
+        None => true,
+    }
+}
 
 /// Dispatches a system call.
 ///

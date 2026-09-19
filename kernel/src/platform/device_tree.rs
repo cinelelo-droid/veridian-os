@@ -69,6 +69,17 @@ pub enum DeviceType {
 pub const MAX_MMIO_WINDOWS: usize = 4;
 /// Maximum declared interrupt-source singletons per device record.
 pub const MAX_IRQ_SOURCES: usize = 2;
+/// Largest IRQ line the kernel's singleton-bind path can program
+/// (24.8b/F-1). The bound is the x86_64 IOAPIC's register-select
+/// arithmetic: a redirection-table entry for line `n` occupies the u8
+/// IOREGSEL pair `IOREDTBL_BASE(0x10) + 2*n`, so `n` must stay < 120
+/// (line 119 is the last whose pair ends at 0xFF). The IDT-vector
+/// bound `IRQ_BASE(32) + n <= 0xFF` is looser. `arch::x86_64::ioapic::
+/// MAX_IRQ_LINE` carries the same number derived from the register
+/// arithmetic; the two are asserted equal at the syscall layer. A
+/// `LegacyIsaLine` beyond this bound cannot be programmed or bound —
+/// it is rejected here, at declare time, fail-closed.
+pub const MAX_BINDABLE_IRQ_LINE: u16 = 120;
 
 /// `DeviceId::platform` namespace carrying the statically-declared
 /// (authored) device records — the records a namespace-1
@@ -197,7 +208,15 @@ impl DeviceResources {
     }
 
     /// Append a declared interrupt-source singleton (bounded, deduplicated).
+    /// A `LegacyIsaLine` must name a line the IRQ path can actually
+    /// program — `line >= MAX_BINDABLE_IRQ_LINE` fails closed so no
+    /// unbindable line can ever reach a claim (24.8b/F-1).
     pub fn push_irq_source(&mut self, source: InterruptSource) -> Result<()> {
+        if let InterruptSource::LegacyIsaLine { line } = source {
+            if line >= MAX_BINDABLE_IRQ_LINE {
+                return Err(PlatformError::InvalidProperty);
+            }
+        }
         if self.irq_count >= MAX_IRQ_SOURCES {
             return Err(PlatformError::DeviceCapacityExceeded);
         }

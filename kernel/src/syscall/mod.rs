@@ -23,6 +23,15 @@ use crate::mm::vmm::{PageFlags, PageTableManager};
 use crate::sched::scheduler;
 use crate::sched::tcb::{PendingIpc, ThreadState};
 
+// 24.8b/F-1: the declare-time bound (`platform::device_tree`) and the
+// register-time bound (`arch::x86_64::ioapic`) must be the same number —
+// an IRQ source admitted at declare time must be programmable by the
+// layer that binds it.
+const _: () = assert!(
+    crate::platform::device_tree::MAX_BINDABLE_IRQ_LINE
+        == crate::arch::x86_64::ioapic::MAX_IRQ_LINE
+);
+
 #[unsafe(no_mangle)]
 pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
     record_syscall();
@@ -2651,8 +2660,48 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 );
                 return u64::MAX;
             };
-            let irq = irq as u8;
+            // 24.8b/F-1: the line stays u16 end to end — a singleton
+            // outside the IOAPIC's RTE index space fails closed here
+            // instead of truncating to u8 and aliasing another line's
+            // redirection entry.
+            if irq >= crate::arch::x86_64::ioapic::MAX_IRQ_LINE {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_INTERRUPT_BIND: IRQ line {} exceeds the programmable bound {}",
+                    irq,
+                    crate::arch::x86_64::ioapic::MAX_IRQ_LINE
+                );
+                return u64::MAX;
+            }
             let badge = frame.rdx;
+
+            // 24.8b/F-2: a binding Interrupt cap must carry a live CDT
+            // edge — an edgeless cap is un-revokable, so binding it
+            // would create an entry only notification-death could free
+            // (and claim death could never reach). Fail closed instead.
+            if interrupt_cap.cdt_node == crate::cap::capability::CDT_NODE_NONE {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_INTERRUPT_BIND: Interrupt cap carries no CDT edge"
+                );
+                return u64::MAX;
+            }
+            // The claim this binding is owned by (None = bound outside a
+            // claim — lifecycle is then governed by edge/cap death).
+            let claim = crate::platform::ownership::binding_of(
+                interrupt_cap.cdt_node,
+                interrupt_cap.cdt_gen,
+            );
+
+            // 24.8b/F-2: reclaim zombie slots before testing
+            // "already bound" or exhaustion — a binding whose retained
+            // Notification cap is dead can never deliver again and must
+            // not wedge its line or slot.
+            for dead_irq in abi::reap_dead_bound_interrupts() {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_INTERRUPT_BIND: reaping dead binding on IRQ {}",
+                    dead_irq
+                );
+                let _ = crate::arch::x86_64::ioapic::mask(dead_irq);
+            }
 
             let mut registry = BOUND_INTERRUPTS.lock();
             for slot in registry.iter() {
@@ -2674,6 +2723,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         irq,
                         notification: notification_cap.clone(),
                         badge,
+                        claim,
                     });
                     bound_ok = true;
                     break;
@@ -2681,8 +2731,39 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             if bound_ok {
-                let vector = crate::arch::x86_64::pic::IRQ_BASE + irq;
-                crate::arch::x86_64::ioapic::configure_irq(irq, vector, 0, true);
+                // `irq < MAX_IRQ_LINE` implies `IRQ_BASE + irq` stays
+                // below 152 — the u8 vector cannot overflow.
+                let Ok(vector) =
+                    u8::try_from(u16::from(crate::arch::x86_64::pic::IRQ_BASE) + irq)
+                else {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_INTERRUPT_BIND: IRQ {} does not fit an IDT vector",
+                        irq
+                    );
+                    for slot in registry.iter_mut() {
+                        if slot.as_ref().map_or(false, |bound| bound.irq == irq) {
+                            *slot = None;
+                            break;
+                        }
+                    }
+                    return u64::MAX;
+                };
+                if let Err(err) =
+                    crate::arch::x86_64::ioapic::configure_irq(irq, vector, 0, true)
+                {
+                    crate::serial_println!(
+                        "[SYSCALL] SYS_INTERRUPT_BIND: IOAPIC refused IRQ {}: {}",
+                        irq,
+                        err
+                    );
+                    for slot in registry.iter_mut() {
+                        if slot.as_ref().map_or(false, |bound| bound.irq == irq) {
+                            *slot = None;
+                            break;
+                        }
+                    }
+                    return u64::MAX;
+                }
 
                 crate::serial_println!(
                     "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x}",
@@ -3930,7 +4011,41 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 );
                 return u64::MAX;
             };
-            crate::arch::x86_64::ioapic::unmask(irq as u8);
+            // 24.8b/F-1: no u16→u8 truncation — a line outside the
+            // IOAPIC's RTE index space fails closed rather than
+            // unmasking a different line's RTE.
+            if irq >= crate::arch::x86_64::ioapic::MAX_IRQ_LINE {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_IRQ_ACK: IRQ line {} exceeds the programmable bound {}",
+                    irq,
+                    crate::arch::x86_64::ioapic::MAX_IRQ_LINE
+                );
+                return u64::MAX;
+            }
+            // 24.8b: the acked line must actually be bound, and the
+            // acking cap must be a live authority over it — for a
+            // claim-bound line that means a cap still bound to the same
+            // claim; a corpse or a foreign claim's cap cannot re-arm
+            // another domain's line.
+            let bound = {
+                let registry = BOUND_INTERRUPTS.lock();
+                registry.iter().flatten().find(|b| b.irq == irq).cloned()
+            };
+            let Some(bound) = bound else {
+                crate::serial_println!("[SYSCALL] SYS_IRQ_ACK: IRQ {} is not bound", irq);
+                return u64::MAX;
+            };
+            if !abi::irq_ack_allowed(&bound, &interrupt_cap) {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_IRQ_ACK: Interrupt cap is not a live authority over bound IRQ {}",
+                    irq
+                );
+                return u64::MAX;
+            }
+            if let Err(err) = crate::arch::x86_64::ioapic::unmask(irq) {
+                crate::serial_println!("[SYSCALL] SYS_IRQ_ACK: IOAPIC refused IRQ {}: {}", irq, err);
+                return u64::MAX;
+            }
             0
         }
         SYS_TCB_MIGRATE => {
@@ -5573,7 +5688,7 @@ pub fn trigger_hardware_interrupt(irq: u8) {
         registry
             .iter()
             .flatten()
-            .find(|bound| bound.irq == irq)
+            .find(|bound| bound.irq == u16::from(irq))
             .cloned()
     };
 
@@ -5584,9 +5699,40 @@ pub fn trigger_hardware_interrupt(irq: u8) {
                 notif.signal_and_consume(bound.badge)
             });
 
-        if let Some(Some((thread_idx, val))) = delivered {
-            scheduler::with_tcb_mut(thread_idx, |tcb| tcb.notification_bits = val);
-            scheduler::unblock_thread(thread_idx);
+        match delivered {
+            Some(Some((thread_idx, val))) => {
+                scheduler::with_tcb_mut(thread_idx, |tcb| tcb.notification_bits = val);
+                scheduler::unblock_thread(thread_idx);
+            }
+            Some(None) => {
+                // Notification resolved but nothing consumed — the
+                // waiting state was simply absent; delivery is dropped.
+            }
+            None => {
+                // 24.8b/F-2: the retained Notification cap is dead — the
+                // binding can never deliver again. Evict the slot and
+                // mask the line so both return to circulation instead of
+                // silently wedging forever.
+                let mut registry = BOUND_INTERRUPTS.lock();
+                for slot in registry.iter_mut() {
+                    let same_entry = slot.as_ref().map_or(false, |entry| {
+                        entry.irq == bound.irq
+                            && entry.notification.cdt_node
+                                == bound.notification.cdt_node
+                            && entry.notification.cdt_gen
+                                == bound.notification.cdt_gen
+                    });
+                    if same_entry {
+                        *slot = None;
+                    }
+                }
+                drop(registry);
+                let _ = crate::arch::x86_64::ioapic::mask(bound.irq);
+                crate::serial_println!(
+                    "[IRQ] bound IRQ {} reclaimed: notification cap is dead",
+                    bound.irq
+                );
+            }
         }
     }
 }

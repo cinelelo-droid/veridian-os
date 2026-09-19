@@ -225,9 +225,10 @@ pub fn init_interrupts() {
 
     // Configure basic IRQ routing in the I/O APIC
     // Keyboard (IRQ 1) -> Vector 33, directed to BSP (APIC ID 0)
-    ioapic::configure_irq(1, 33, 0, false);
+    // (lines 1 and 4 are inside the RTE index bound — infallible here).
+    let _ = ioapic::configure_irq(1, 33, 0, false);
     // Serial port (IRQ 4) -> Vector 36, directed to BSP (APIC ID 0)
-    ioapic::configure_irq(4, 36, 0, false);
+    let _ = ioapic::configure_irq(4, 36, 0, false);
     crate::serial_println!("[KERN] I/O APIC IRQ routing configured");
 
     // Boot secondary cores (APs)
