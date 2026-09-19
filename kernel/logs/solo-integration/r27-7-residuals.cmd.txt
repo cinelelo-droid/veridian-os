@@ -1,0 +1,99 @@
+timestamp=2026-09-19T14:45:00Z
+runner=implementation lane (phase27 step 27.7 — residuals sweep)
+step=r27-7 — Carries-table residuals: small code legs + pins +
+  documented deferrals
+base=hoplite/parion-f1e092d0 @ 07f8d8c (post-6d30efd head)
+toolchain=nightly-2026-09-02 (pinned), host-only (no TCG legs this step)
+
+scope: disposition each Carries item exactly as ruled — F-4 pin, F-5
+unwind, F-14/F-15 bounds pins, F-16 clamp, F-17 boundary doc, F-18
+quiesce check, F-12 verify, documented one-liners for the rest.
+
+commands:
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+  cargo check -p veridian-kernel --target x86_64-unknown-none \
+      --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+  cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke \
+      --target x86_64-unknown-none
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+      --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+
+dispositions (per-item):
+  26-rev F-4 (latch release deferred on kill_claim_edges-only teardown):
+    PINNED — r27_7::f4_latch_release_is_sweep_only_and_the_window_is_bounded.
+    The window: `release_swept_handoff_latch` runs only inside
+    `note_swept_cap` (corpse sweep); `kill_claim_edges` kills edges +
+    unbinds + flags `mark_orphan_work` but releases no latch — a bound
+    corpse outside the anchor's subtree (F-24.8a-1 retype-bound edges)
+    waits for the flagged next pass. Bound: re-claim unaffected (claim
+    mint marks, never consults); only SYS_VIRTIO_BIND sees transient
+    AlreadyHandedOff — fail-closed, closes at next flagged sweep.
+  26-rev F-5 (no spawn rollback of pre-claim objects):
+    CLOSED (bounded) — `spawn_unwind` in init/src/loader.rs tears down
+    every minted object on post-mint abort: claim anchors (release the
+    claim + cascade delivered caps), sync-notification pair, stage
+    frames (reclaim's unmap-then-free clears child-VSpace PTEs), bound
+    thread via tcb_delete, child root CNode cap (CDT cascade). Wired at
+    every `return false` after vspace_create. Documented residual
+    (ring-3 cannot reach): the VSpace object (no SYS_VSPACE_DESTROY
+    verb — page-table pages stay PMM-allocated) and the retyped TCB
+    object (PinReason::SchedulerManaged — never cap-reclaimed). Bound:
+    one orphaned VSpace + one TCB object per failed spawn.
+    Pin: r27_7::f5_spawn_unwind_covers_every_post_mint_abort.
+  REVIEW-25 F-12 (IEC after IRTE): VERIFIED closed by 26.9c —
+    program_device_irte fences then iec_invalidate_irte (index-selective)
+    after the volatile writes; unprogram_device_irte IECs before
+    forget_sid. Pin: r27_7::f12_every_irte_write_is_iec_invalidated.
+  REVIEW-25 F-14 (first fault per domain): PINNED —
+    r27_7::f14_first_fault_per_domain_is_the_documented_bound. The
+    fault_log.is_empty() gate keeps the post-mortem record;
+    fault_count.saturating_add keeps the running total — the dedupe is
+    deliberate.
+  REVIEW-25 F-15 (did=None → per-record global invalidate, ≤8/pass):
+    PINNED — r27_7::f15_drain_storm_is_bounded_and_marked. Budget const
+    8, drain_order capacity-bound, stats.deferred truncation marker,
+    PPF held set while residue remains.
+  REVIEW-25 F-16 (ND=7 cap_did_width > 16-bit CE field): CLOSED —
+    intel_caps::probe clamps did_width to 16 (did_max already clamped
+    at 0xffff by 25.13a). Pin:
+    r27_7::f16_probe_clamps_did_width_to_the_ce_field.
+  REVIEW-25 F-17 (manager attach lacks §5.1 check): DOCUMENTED — doc
+    comment on attach_and_program_device names the boundary: the gated
+    path is the claim-domain one (attach_gate_program_irte →
+    attach_verdict + unwind); the bypass serves the G3 boot selftest
+    (§5.2 exception). Pin:
+    r27_7::f17_attach_boundary_is_documented_and_the_gate_is_the_claim_path.
+  REVIEW-25 F-18 (assign_device silent re-point): CLOSED — manager-side
+    quiesce check: a live attached→attached re-point between distinct
+    domains refuses UnsafeToEnable; legal re-keys are same-domain,
+    unpark-from-blocked, park-into-blocked (the detach leg, which
+    quiesces first). Pin: r27_7::f18_assign_device_refuses_unquiesced_repoint.
+
+documented one-liners (no code — Carries "documented" items):
+  26-rev F-3: entry_index_for_bdf skipping handed_off is defense-in-depth
+    — grant_ownership records before mark_handed_off, claim_state gates
+    first; the latch is correctly not load-bearing. No code.
+  26-rev F-6: r26_3/r26_9 source-shape pins can't see code motion —
+    accepted convention; TCG legs carry the behavioral evidence.
+  26-rev F-7: the CDT_NODE_NONE sever skip is unreachable — no funnel
+    produces a NONE-edged cap naming a dead root (verified: insert stamps
+    root edges, MOVE preserves, IPC-transfer derives).
+  26-rev F-8 (DQ-27-8): fb console dead under TCG from the 26.5 restrict
+    — documented deferral, architect-owned (trim declaration vs
+    per-window exception); serial is the evidence channel. NO code.
+  REVIEW-25 F-13: residual lost-fault window needs IRQ-driven drain —
+    deferred (it is itself a §5/§11 IRQ-door item); second rescan + PFO
+    observation is the shipped bound.
+  REVIEW-25 F-19: ARI fn≥8 sid aliasing — unreachable: unsafe-caps
+    policy refuses all-5-None before any attach; attach unreachable
+    under TCG regardless.
+  REVIEW-25 F-21: drain lock order CAP_SPACE → SMOKE_MANAGER verified
+    safe — no inversion anywhere; no action.
+
+flags: none — every Carries item dispositioned as ruled; F-12 verified
+  (not merely assumed); no hands-off files touched (intel_vtd.rs /
+  intel_encoding.rs read for pins only).
+
+suite: host 1594 passed / 0 failed / 19 ignored (1586 baseline + 8 new
+  pins) + 19 doctests; cargo check green (kernel default + milestone
+  triple; shared/init/libveridian/vmm_smoke).

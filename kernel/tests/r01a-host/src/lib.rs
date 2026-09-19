@@ -6807,6 +6807,13 @@ pub mod r27_3;
 // and the slot-audit disjointness of the new domain's windows.
 pub mod r26_8;
 
+// ─── Phase 27.7 (p27/h-residuals): residuals sweep pins — the deferred
+// latch-release window (F-4), spawn rollback coverage (F-5), the
+// first-fault/drain-storm bounds (F-14/F-15), the did_width CE-field
+// clamp (F-16), the §5.1 attach boundary (F-17), the unquiesced re-point
+// refusal (F-18), and the verified IEC-after-IRTE ordering (F-12).
+pub mod r27_7;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
