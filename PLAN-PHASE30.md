@@ -41,7 +41,12 @@ Rulings are marked **PROPOSED** — planning lane; the architect ratifies.
   teardown ordering, currency records).
 - `kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md` §3 (kernel gains no
   device model / boot protocol / decoder), §4 (stock Linux — the payload
-  is the unmodified Buildroot pair in `kernel/payloads/linux/`).
+  is the unmodified pair in `kernel/payloads/linux/` — checked at
+  planning time: Alpine `linux-virt` **6.6.14**, boot protocol **2.15**
+  (`HdrS`, `code32_start=0x100000`, `xloadflags=0x3b` incl.
+  `XLF_KERNEL_64|CAN_BE_LOADED_ABOVE_4G`, relocatable), *not* Buildroot
+  as `docs/phase-11_5-linux-guest-payload.md` describes; the doc is
+  corrected in 30.7).
 - `PLAN-PHASE29.md` — the exit encoding, the register door (A-29-1) and
   the host-tick pin are consumed as facts here.
 - `shared/src/slot_layout.rs` — additive only; `vmm` gets its own slot
@@ -86,6 +91,7 @@ Rulings are marked **PROPOSED** — planning lane; the architect ratifies.
 | Item | Source | Disposition here |
 |---|---|---|
 | Roadmap R-30-4 (16-bit entry) | PLAN-ROADMAP | **superseded** by P30-R4 (32-bit entry; no BIOS in the `vmm`) |
+| "Buildroot pair" wording (roadmap, `docs/phase-11_5-*`) | P11.5 | payload is Alpine `linux-virt` 6.6.14 + a hand-made initramfs; wording corrected in 30.7; the `-virt` flavour already carries virtio-pci/vsock (needed by Phase 31 — confirm via `/proc/config.gz` at 30.5) |
 | A-29-1 6-register struct | PLAN-PHASE29 | insufficient for a protected-mode entry → A-30-1 |
 | F-28-2 agent-4 slot overflow | PLAN-PHASE28 | not on this path (`vmm` spawns via `DRIVER_DOMAINS`, idx 5–8 band), but the same radix-12 budget motivates A-30-2 |
 | Forced-exit doorbell (`SYS_VCPU_KICK`) | R0_8 §7.1 item 4 | still deferred → Phase 36; P30-R6 lives with tick-bounded latency |
@@ -95,10 +101,16 @@ Rulings are marked **PROPOSED** — planning lane; the architect ratifies.
 
 ## Design questions (provisional)
 
-- **DQ-30-1 Large frames.** Does `SYS_RETYPE` produce 2 MiB Frame objects
-  today, and does `GuestMemory::map` accept them as a single PDE? Decides
-  A-30-2 (i) vs (ii). Verify at entry by reading `kernel/src/cap/*`
-  retype sizes — not assumed either way here.
+- **DQ-30-1 Large frames — ANSWERED (planning pre-read, `89e16f0`).**
+  No: `cap/space.rs` refuses Frame retype with `size_bits != 12` and
+  `count != 1` ("Frame retype expects size_bits=12" / "supports count=1
+  only"); `GuestMemory::map` calls `Npt::map_4k`/`Ept::map_4k` only
+  (`vm.rs`). A-30-2 (i) is therefore **not available** without a Frame
+  object change; the plan defaults to (ii) `SYS_GMEM_MAP_RANGE` walking a
+  caller-owned CNode of 4 KiB frames (the kernel already has
+  `Npt::map_range_4k` as the internal helper), with (iii) as the
+  no-amendment fallback. Either way the `vmm` needs a second-level CNode
+  for ≥32 768 Frame caps — that CNode is a 30.1 deliverable.
 - **DQ-30-2 Where the guest console goes.** Serial-log mirror (`[VMM]`
   prefix) is enough for the marker; a registry stream (`console`) is a
   Phase-31 transport question. Default: mirror only.
