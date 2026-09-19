@@ -367,6 +367,16 @@ impl IommuManager {
             Err(AuthorityRejection::Rejected(_)) => return Err(IommuError::PermissionDenied),
         }
 
+        // Record capacity is checked BEFORE any hardware side effect
+        // (F-3, 25.13b): the in-memory record is bounded
+        // (MAX_DMA_MAPPINGS), and a `CapacityFull` push failure after
+        // the tables were programmed would leave a live translation no
+        // unmap/revoke/verify path could ever see. The manager lock is
+        // held for the whole call, so the check reserves the slot.
+        if self.domain(domain)?.mappings.is_full() {
+            return Err(IommuError::CapacityFull);
+        }
+
         // Program the second-level tables on the backend this domain's
         // devices actually resolve to (GAP-25-7): Intel-scope domains
         // program VT-d SLPTs, AMD-scope domains program AMD-Vi tables,
@@ -388,17 +398,38 @@ impl IommuManager {
             }
         }
 
-        // Record the mapping in-memory (bounded).
-        let domain = self.domain_mut(domain)?;
-        domain
-            .mappings
-            .push(DmaMapping {
-                iova,
-                hpa,
-                len,
-                perms,
-            })
-            .map_err(|_| IommuError::CapacityFull)?;
+        // Record the mapping in-memory (bounded). The pre-check above
+        // reserves the slot; if a push still fails the hardware leg is
+        // unwound — a live leaf is never left without its record (F-3).
+        let recorded = {
+            let domain = self.domain_mut(domain)?;
+            domain
+                .mappings
+                .push(DmaMapping {
+                    iova,
+                    hpa,
+                    len,
+                    perms,
+                })
+                .is_ok()
+        };
+        if !recorded {
+            match backend {
+                IommuBackendKind::IntelVtd => {
+                    if let Ok(aw) = self.domain_intel_aw(self.domain(domain)?) {
+                        let _ =
+                            intel_vtd::unmap_domain_range(self, root, iova, len, aw);
+                    }
+                    core::sync::atomic::fence(core::sync::atomic::Ordering::SeqCst);
+                    let _ = intel_vtd::flush_domain(self, domain, Some((iova, len)));
+                }
+                IommuBackendKind::AmdVi => {
+                    let _ = amd_vi::unmap_domain_range(self, root, iova, len);
+                    let _ = amd_vi::flush_domain(self);
+                }
+            }
+            return Err(IommuError::CapacityFull);
+        }
         Ok(())
     }
 
@@ -901,6 +932,49 @@ impl IommuManager {
             .ok_or(IommuError::DomainNotFound)
     }
 
+    /// R0.6 §4.5 step 2/3 for a whole domain (R0.7 25.13b, F-4):
+    /// quiesce+clear the context entry of EVERY device still assigned to
+    /// `domain` — siblings share the stamped DID and the blast radius, so
+    /// clearing only the faulting requester would leave the rest live
+    /// while the domain reads Quarantined. Each device's covering unit
+    /// resolves scope-exactly; a unit without a programmed root table
+    /// cannot hold a live CE and is skipped. The 25.5 domain-scoped
+    /// `InvalidatePlan` then runs once via `flush_domain` (DID-scoped on
+    /// every Intel unit — the only units that can cache these
+    /// translations). Borrows the manager — the drain caller already
+    /// holds `SMOKE_MANAGER`, so this never re-locks it. Any failure →
+    /// `Err` → the caller leaves `containment_confirmed` false (fail
+    /// closed). `Ok(n)` = n context entries provably cleared.
+    #[cfg(feature = "iommu-program")]
+    pub(crate) fn quarantine_domain(&self, domain: DmaDomainId) -> Result<usize, IommuError> {
+        let mut quiesced = 0usize;
+        for assignment in self
+            .assignments
+            .iter()
+            .filter(|entry| entry.domain == domain)
+        {
+            let unit_index = self.covering_unit_index(assignment.bdf)?;
+            let unit = &self.units[unit_index];
+            if unit.backend != IommuBackendKind::IntelVtd {
+                return Err(IommuError::UnsupportedIommu);
+            }
+            let Some(root) = unit.tables.intel_root else {
+                // No root table was ever programmed on this unit — no CE
+                // can exist to clear.
+                continue;
+            };
+            let sid = intel_encoding::vtd_source_id(
+                assignment.bdf.bus,
+                assignment.bdf.device,
+                assignment.bdf.function,
+            );
+            intel_vtd::quarantine_device_context(root, sid);
+            quiesced += 1;
+        }
+        intel_vtd::flush_domain(self, domain, None)?;
+        Ok(quiesced)
+    }
+
     fn log_backend_counts(&self) {
         let intel = self
             .units
@@ -1144,6 +1218,57 @@ pub fn attach_and_program_device(
     #[cfg(feature = "virtio")]
     crate::virtio::handoff::set_iommu_domain_for_bdf(bdf, domain);
     Ok(())
+}
+
+/// §5.1 attach gate on the LIVE manager state (R0.7 25.13b, F-5).
+///
+/// The frozen inventory's `IommuIrState` can never name a sid that is
+/// only recorded during attach — a verdict on it is circular (the only
+/// `note_sid` writer was inside the gated attach, and the tree is never
+/// republished). This leg instead runs the real sequence the §5.1
+/// predicate checks, on the covering unit's live `ir` record:
+///
+///   coverage → IRTE program → sid record → `attach_verdict`
+///
+/// `program_device_irte` writes the device's IRTE and records the sid;
+/// `attach_verdict` then reads that record, so a legal first attach
+/// passes. A refused verdict unwinds the freshly-programmed IRTE (plus
+/// its sid record) — a denied attach leaves no interrupt route behind.
+/// Non-Intel coverage and IR-off units refuse `UnsupportedIommu` /
+/// `UnsafeToEnable` (fail closed, same polarity the frozen gate had).
+/// Context programming (`attach_and_program_device`) still runs after
+/// this leg — the gate proves the route; the attach binds it.
+#[cfg(feature = "iommu-program")]
+pub fn attach_gate_program_irte(bdf: crate::pci::device::Bdf) -> Result<(), IommuError> {
+    let mut manager = SMOKE_MANAGER.lock();
+    let unit_index = manager.covering_unit_index(bdf)?;
+    if manager.units[unit_index].backend != IommuBackendKind::IntelVtd {
+        return Err(IommuError::UnsupportedIommu);
+    }
+    intel_vtd::program_device_irte(&mut manager, bdf)?;
+    let sid = intel_encoding::vtd_source_id(bdf.bus, bdf.device, bdf.function);
+    match manager.units[unit_index].ir.attach_verdict(sid) {
+        Ok(()) => Ok(()),
+        Err(_) => {
+            // §6.6: a refused verdict never leaves the IRTE programmed —
+            // the slot and its sid record unwind together.
+            let _ = intel_vtd::unprogram_device_irte(&mut manager, unit_index, bdf);
+            Err(IommuError::UnsafeToEnable)
+        }
+    }
+}
+
+/// Unwind counterpart of `attach_gate_program_irte` (R0.7 25.13b, F-5):
+/// drop `bdf`'s IRTE on its covering unit after a post-gate attach step
+/// failed and no detach leg can reach it. No-op when the device has no
+/// coverage or no programmed slot.
+#[cfg(feature = "iommu-program")]
+pub fn unprogram_irte_for_attach(bdf: crate::pci::device::Bdf) {
+    let mut manager = SMOKE_MANAGER.lock();
+    let Ok(unit_index) = manager.covering_unit_index(bdf) else {
+        return;
+    };
+    let _ = intel_vtd::unprogram_device_irte(&mut manager, unit_index, bdf);
 }
 
 /// §6.6 / §3.2 detach (R0.7 25.10): the inverse of

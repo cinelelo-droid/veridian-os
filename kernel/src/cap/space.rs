@@ -3713,6 +3713,10 @@ impl CapabilitySpace {
         reason: u64,
         iova: u64,
         device_attachment_id: u64,
+        // The only `iommu-program` caller (`drain_unit_faults`) already
+        // holds `SMOKE_MANAGER` — the quarantine leg borrows it rather
+        // than re-locking (CAP_SPACE → SMOKE_MANAGER order preserved).
+        #[cfg(feature = "iommu-program")] manager: &crate::iommu::IommuManager,
     ) {
         // Record the first fault and increment the count, then release the
         // borrow so the quarantine attempt can re-borrow `self`.
@@ -3751,7 +3755,11 @@ impl CapabilitySpace {
                 if fault_count >= budget {
                     // Enter the transient Faulted state while attempting the
                     // device-quarantine action (§4.5 step 2/3).
-                    let success = self.dma_domain_attempt_quarantine(domain_id);
+                    let success = self.dma_domain_attempt_quarantine(
+                        domain_id,
+                        #[cfg(feature = "iommu-program")]
+                        manager,
+                    );
                     (crate::dma_domain::DmaDomainLifecycle::Quarantined, success)
                 } else {
                     (crate::dma_domain::DmaDomainLifecycle::Faulted, false)
@@ -3797,7 +3805,21 @@ impl CapabilitySpace {
     /// context and flush the domain-scoped IOTLB.  Returns `true` only when
     /// the complete sequence can be proven.  In the default (TCG-only) build
     /// no `iommu-program` backend is compiled, so the attempt fails closed.
-    fn dma_domain_attempt_quarantine(&mut self, domain_id: u64) -> bool {
+    ///
+    /// R0.7 25.13b (F-4): under `iommu-program` the leg is real — the
+    /// manager quiesces+clears the context entries of EVERY device still
+    /// assigned to the domain's stamped DID (siblings included: same
+    /// domain, same DID, same blast radius) and runs the domain-scoped
+    /// `InvalidatePlan`; `containment_confirmed` is set only when the
+    /// whole sequence proves out. A domain that never materialized a DID
+    /// could never have been programmed — contained by construction
+    /// unless its `attached_devices` records claim otherwise (an
+    /// inconsistent pair fails closed).
+    fn dma_domain_attempt_quarantine(
+        &mut self,
+        domain_id: u64,
+        #[cfg(feature = "iommu-program")] manager: &crate::iommu::IommuManager,
+    ) -> bool {
         let Some(domain) = self.dma_domain_object(domain_id) else {
             return false;
         };
@@ -3806,21 +3828,17 @@ impl CapabilitySpace {
         // Without a programmed backend the transition is not provable.
         #[cfg(feature = "iommu-program")]
         {
-            for &token in domain.attached_devices.iter() {
-                let _ = token;
-                // F-15-2 / F-15-8: real DTE/context re-point and IOTLB flush
-                // evidence lives here and is host-gated.
+            match domain.iommu_domain {
+                Some(did) => manager
+                    .quarantine_domain(crate::iommu::DmaDomainId(did))
+                    .is_ok(),
+                None => domain.attached_devices.is_empty(),
             }
         }
 
         #[cfg(not(feature = "iommu-program"))]
         {
             let _ = domain_id;
-            return false;
-        }
-
-        #[cfg(feature = "iommu-program")]
-        {
             false
         }
     }
@@ -3950,7 +3968,7 @@ impl CapabilitySpace {
             // `evaluate` fail-closes them to `Blocked`. The ordering is the
             // contract; fabricating the host-fixture defaults here would lie
             // to the policy and widen the gate.
-            let (input, covering_ir) = {
+            let input = {
                 let tree = PHASE2_STATE.get().map(|s| &s.device_tree);
                 let (coverage, iommu_unit, rmrr_covered) = match tree {
                     Some(tree) => {
@@ -3964,12 +3982,13 @@ impl CapabilitySpace {
                     }
                     None => (DeviceProtection::Blocked, None, false),
                 };
-                // R0.7 25.8 (P25-R5): the covering unit's published IR
-                // state — the gate's §5.1 evidence.
-                let covering_ir = tree.and_then(|tree| {
-                    iommu_unit.and_then(|id| tree.iommu_unit(id)).map(|u| u.ir())
-                });
-                let input = IommuAssignmentInput {
+                // R0.7 25.13b (F-5): the §5.1 gate no longer consults this
+                // frozen snapshot — its `IommuIrState` can never name a sid
+                // that is only recorded by `program_device_irte` during
+                // attach (circularity). The gate leg below runs
+                // program→record→verdict on the covering unit's LIVE `ir`
+                // state via `iommu::attach_gate_program_irte`.
+                IommuAssignmentInput {
                     device_id,
                     bdf: Some(pci_bdf),
                     coverage,
@@ -3991,8 +4010,7 @@ impl CapabilitySpace {
                     // DQ-25-6: no backend programs identity mappings in this
                     // phase, so no caller requests the P25-R7 escape hatch.
                     identity_map_policy: false,
-                };
-                (input, covering_ir)
+                }
             };
 
             // A-17-b: broker policy verdict — coverage, custody, lifecycle,
@@ -4032,35 +4050,26 @@ impl CapabilitySpace {
                 }
             }
 
-            // §5.1 (R0.7 25.8, P25-R5): the covering unit's *published* IR
-            // state — attach proceeds only when the unit has IR enabled AND
-            // the device's source-id IRTE is programmed. Absent support, an
-            // unenabled unit, or a missing/mismatched entry all stay
-            // fail-closed `UnsupportedBackend`.
-            let source_id = crate::iommu::intel_encoding::vtd_source_id(
-                pci_bdf.bus(),
-                pci_bdf.device(),
-                pci_bdf.function(),
-            );
-            match covering_ir {
-                Some(ir) => match ir.attach_verdict(source_id) {
-                    Ok(()) => {}
-                    Err(crate::platform::device_tree::IrAttachDeny::NotEnabled) => {
-                        return Err(DmaDomainError::UnsupportedBackend(
-                            "interrupt remapping is a precondition for device assignment and the covering unit has not enabled IR",
-                        ));
+            // §5.1 IR gate on LIVE runtime state (R0.7 25.13b, F-5):
+            // `attach_gate_program_irte` programs the device's IRTE on the
+            // covering unit, records the sid on the unit's live `ir`, and
+            // runs `attach_verdict` on that record — coverage → policy →
+            // IRTE program → record → verdict, before any issuance or
+            // context programming. A refused verdict unwinds the IRTE
+            // inside the leg; post-gate failures unwind the sid record via
+            // `unprogram_irte_for_attach` (or the detach leg once an
+            // assignment exists). Gate refusals keep their historical
+            // fail-closed `UnsupportedBackend` face.
+            if let Err(err) = crate::iommu::attach_gate_program_irte(bdf) {
+                return Err(match err {
+                    crate::iommu::IommuError::UnsafeToEnable
+                    | crate::iommu::IommuError::UnsupportedIommu => {
+                        DmaDomainError::UnsupportedBackend(
+                            "interrupt remapping is a precondition for device assignment and the covering unit refused the device's IRTE",
+                        )
                     }
-                    Err(crate::platform::device_tree::IrAttachDeny::SourceIdNotProgrammed) => {
-                        return Err(DmaDomainError::UnsupportedBackend(
-                            "interrupt remapping is a precondition for device assignment and the device source-id is not in the unit's IR table",
-                        ));
-                    }
-                },
-                None => {
-                    return Err(DmaDomainError::UnsupportedBackend(
-                        "interrupt remapping is a precondition for device assignment and no covering unit publishes IR state",
-                    ));
-                }
+                    other => map_iommu_error(other),
+                });
             }
 
             // ── §6.4.1 presentation → hardware → bookkeeping (25.10) ────
@@ -4129,6 +4138,10 @@ impl CapabilitySpace {
                     match opened {
                         Ok(did) => did,
                         Err(err) => {
+                            // F-5: the gate's IRTE must not survive a
+                            // post-gate refusal — no detach leg can reach
+                            // it yet (no assignment was ever recorded).
+                            crate::iommu::unprogram_irte_for_attach(bdf);
                             unwind_issuance(device_id, domain_token);
                             return Err(err);
                         }
@@ -4136,6 +4149,12 @@ impl CapabilitySpace {
                 }
             };
             if let Err(err) = crate::iommu::attach_and_program_device(iommu_did, bdf) {
+                // Detach re-keys any assignment `attach_device` recorded
+                // (and drops the IRTE through `unprogram_device_context`);
+                // `unprogram_irte_for_attach` is the backstop for partial
+                // states where no assignment exists for detach to match.
+                let _ = crate::iommu::detach_and_deprogram_device(iommu_did, bdf);
+                crate::iommu::unprogram_irte_for_attach(bdf);
                 unwind_issuance(device_id, domain_token);
                 return Err(map_iommu_error(err));
             }

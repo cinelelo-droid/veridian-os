@@ -575,6 +575,10 @@ pub fn unmap_domain_range(
         let leaf = unsafe { slpt_leaf(manager, root, iova.0 + page * PAGE_SIZE, aw)? };
         unsafe { core::ptr::write_volatile(leaf, 0) };
     }
+    // F-10 (25.13b): the cleared leaves must be globally visible before
+    // the caller's invalidate drops their cached copies — the same
+    // ordering the map path fences before `flush_domain`.
+    fence(Ordering::SeqCst);
     Ok(())
 }
 
@@ -854,14 +858,14 @@ pub fn program_device_irte(manager: &mut IommuManager, bdf: Bdf) -> Result<(), I
 /// §5.1/§6.6 inverse of `program_device_irte` for detach: when the
 /// covering unit's IR is enabled and this source-id's slot was programmed,
 /// write the IRTE's present bit off first (a not-present entry can never
-/// deliver a stale remapping), then clear its binding qword. The
-/// published `sids` record is deliberately kept: it is the provision
-/// record the §5.1 attach gate reads — dropping it would make a detached
-/// device permanently unattachable (the gate runs before the slot's
-/// re-programming). A unit without IR, or a sid never programmed, has
-/// nothing to drop.
+/// deliver a stale remapping), then clear its binding qword, then drop
+/// the published `sids` record (F-11 — a kept record would read as a
+/// programmed claim for a slot the hardware no longer carries; the 25.13b
+/// attach ordering re-programs + re-records before the next verdict, so
+/// re-attach stays possible without the stale claim). A unit without IR,
+/// or a sid never programmed, has nothing to drop.
 #[cfg(feature = "iommu-program")]
-fn unprogram_device_irte(
+pub(crate) fn unprogram_device_irte(
     manager: &mut IommuManager,
     unit_index: usize,
     bdf: Bdf,
@@ -883,6 +887,7 @@ fn unprogram_device_irte(
         core::ptr::write_volatile(slots.add(index as usize * 2 + 1), 0);
     }
     fence(Ordering::SeqCst);
+    manager.units[unit_index].ir.forget_sid(sid);
     crate::serial_println!(
         "[IOMMU][VT-d] IRTE cleared bdf={} sid={:#x} index={}",
         bdf,
@@ -934,6 +939,7 @@ pub fn unprogram_device_context(
     unprogram_device_irte(manager, unit_index, bdf)?;
 
     let regs = VtdRegs::map(register_base)?;
+    fence(Ordering::SeqCst);
     run_invalidate_plan(
         &regs,
         &caps,
@@ -1105,7 +1111,7 @@ impl VtdRegs {
 /// the CE so the device cannot install new translations. Returns the DID
 /// the entry was programmed with while present.
 #[cfg(feature = "iommu-program")]
-fn quarantine_device_context(root_table: PhysAddr, source_id: u16) -> Option<u16> {
+pub(crate) fn quarantine_device_context(root_table: PhysAddr, source_id: u16) -> Option<u16> {
     use super::intel_encoding::{context_entry_offset, root_entry_ctp};
 
     let bus = (source_id >> 8) as u8;
@@ -1129,6 +1135,9 @@ fn quarantine_device_context(root_table: PhysAddr, source_id: u16) -> Option<u16
             // DID/address-width.
             core::ptr::write_volatile(context.add(ce_index), 0);
             core::ptr::write_volatile(context.add(ce_index + 1), 0);
+            // F-10 (25.13b): fence before the caller's invalidate so the
+            // not-present CE is visible before stale translations drop.
+            fence(Ordering::SeqCst);
         }
         did
     }
@@ -1213,6 +1222,7 @@ pub fn drain_unit_faults(
                     fault.reason,
                     fault.iova,
                     fault.device_attachment_id,
+                    manager,
                 );
                 stats.delivered += 1;
             }

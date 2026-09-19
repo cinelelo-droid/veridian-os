@@ -1,0 +1,170 @@
+# r25-13b-attachfix — Phase 25.13b (attach/quarantine control-surface
+#   majors + adjacent minors, lane N)
+# Base: origin/hoplite/parion-f1e092d0 @ 01393fb.
+# Branch: p25/n-attachfix.
+# Scope: the five assigned findings from the internal audit
+#   REVIEW-INTERNAL-PHASE25-2026-09-19.md — F-3 (map_iova record-after-
+#   program atomicity), F-4 (dma_domain_attempt_quarantine stub),
+#   F-5 (§5.1 gate circularity on the frozen tree), F-10 (missing
+#   fences before invalidate on unmap/quiesce/detach legs), F-11
+#   (stale ir.sids after unprogram) — under the architect rulings in
+#   the work order.
+
+## Steps performed
+
+# 1. Branch + read
+git fetch origin && git checkout -b p25/n-attachfix origin/hoplite/parion-f1e092d0
+# rust-toolchain.toml pins nightly-2026-09-02.
+# Read: audit findings (file:line cites), iommu/{mod,intel_vtd,domain}.rs,
+#   cap/space.rs dma_domain_{process_fault,attempt_quarantine,
+#   attach_device,detach_device}, platform/device_tree.rs
+#   IommuIrState::{note_sid,sid_programmed,attach_verdict},
+#   platform/broker/authority.rs, r01a-host mounts + r25_8/9/10 pins.
+
+# 2. Commit 2b93c2e — F-3 (iommu/mod.rs map_iova)
+#    - `domain.mappings.is_full()` pre-check BEFORE
+#      `domain_table_backend`/`ensure_domain_root`/`map_domain_range`:
+#      the manager lock is held for the whole call, so the check
+#      reserves the bounded slot (MAX_DMA_MAPPINGS=4 vs cap-side 16 —
+#      the pre-check is what makes the post-hw push unfailable).
+#    - If the push still fails, the hardware leg unwinds: per-backend
+#      `unmap_domain_range` → SeqCst fence → domain-scoped
+#      `flush_domain`/`amd_vi::flush_domain` → `CapacityFull`. A live
+#      leaf is never left without its record.
+
+# 3. Commit 6e0e836 — F-4 (real quarantine under iommu-program)
+#    - IommuManager::quarantine_domain(&self, DmaDomainId) -> Result<
+#      usize>: iterates EVERY assignment still bound to the domain's
+#      stamped DID (siblings share the blast radius), resolves each
+#      device's covering unit scope-exactly (non-Intel → Unsupported-
+#      Iommu fail-closed; no programmed root → vacuous skip), clears
+#      each CE via intel_vtd::quarantine_device_context, then runs the
+#      25.5 domain-scoped InvalidatePlan via flush_domain(.., None).
+#      Any Err → caller leaves containment_confirmed=false.
+#    - space.rs: dma_domain_process_fault gains a `#[cfg(feature =
+#      "iommu-program")] manager: &IommuManager` param — drain_unit_faults
+#      already holds SMOKE_MANAGER (CAP_SPACE → SMOKE_MANAGER lock order;
+#      never re-locked). The iommu-program arm of attempt_quarantine is
+#      now real; the not(iommu-program) arm still fails closed. Domain
+#      with no stamped DID is contained by construction unless
+#      attached_devices records claim otherwise (inconsistent → false).
+#    - intel_vtd.rs: quarantine_device_context made pub(crate);
+#      drain_unit_faults passes `manager` through to process_fault.
+
+# 4. Commit 87692b5 — F-5 (§5.1 gate circularity — live-state verdict)
+#    - Ruling taken: reorder — the gate reads the LIVE runtime record,
+#      not the frozen inventory. New `iommu::attach_gate_program_irte`
+#      (iommu-program): covering_unit_index → Intel backend required →
+#      intel_vtd::program_device_irte (writes IRTE + records sid on the
+#      unit's live `ir`) → `units[i].ir.attach_verdict(sid)` on that
+#      record → verdict refusal unwinds the IRTE (unprogram_device_irte
+#      drops slot + record). Non-Intel coverage/IR-off/refusal keep the
+#      fail-closed UnsupportedBackend face at the syscall surface.
+#    - space.rs production arm order is now: coverage/input →
+#      broker.may_be_assigned → attach_gate_program_irte →
+#      issue_dma_attachment → open/reuse domain →
+#      attach_and_program_device → bind_iommu_did + attached_devices.push
+#      + lifecycle=Active. Post-gate failures unwind the IRTE:
+#      open_authorized_domain err → unprogram_irte_for_attach + unwind_
+#      issuance; attach_and_program err → detach_and_deprogram_device
+#      (assignment re-key + IRTE via unprogram_device_context) +
+#      unprogram_irte_for_attach backstop (covers the no-assignment
+#      partial states where detach refuses) + unwind_issuance; the
+#      bookkeeping-failure unwind still runs detach+issuance (the IRTE
+#      drop rides inside unprogram_device_context).
+#    - attach_and_program_device keeps its internal IRTE leg — the
+#      G3/boot-selftest IR-absent exception path is unchanged.
+#    - The #[cfg(test)] arm keeps the frozen B1_TEST_DEVICE_TREE gate
+#      (fixtures publish IR state) — r25_8 pins untouched.
+#    - r25_10 pin updated: cap_attach_orders_gate_then_hardware_then_
+#      bookkeeping now anchors the live-gate ordering.
+
+# 5. Commit 1dd9caa — F-10 (SeqCst fences before invalidate)
+#    - intel_vtd::unmap_domain_range: fence after the leaf-clear loop.
+#    - intel_vtd::quarantine_device_context: fence after the CE lo/hi
+#      clears, before the caller's scoped invalidate.
+#    - intel_vtd::unprogram_device_context: explicit fence before
+#      run_invalidate_plan (self-evident ordering for source pins).
+#    - The F-3 failed-push unwind fences between its unmap and flush.
+#      Map path's mod.rs:~380 fence remains the precedent.
+
+# 6. Commit a31a060 — F-11 (stale ir.sids)
+#    - platform/device_tree.rs: IommuIrState::forget_sid — positional
+#      remove + copy_within shift + sid_count-=1; absent sid is a no-op.
+#    - intel_vtd::unprogram_device_irte: clears lo → hi → fence →
+#      forget_sid(sid); fn is now pub(crate) for the attach unwind leg.
+#      A kept record would read as a programmed claim for a slot the
+#      hardware no longer carries; re-attach re-programs via the gate.
+#    - r25_10 pins updated (drops-the-record semantics).
+
+# 7. Commit 02f8f0c — r01a-host pins (r25_13b.rs, 11 tests)
+#    - Source pins: map_iova pre-check before program + failed-push
+#      unwind ordering (unmap→fence→flush→err); quarantine_domain
+#      iterates the DID's assignments → quarantine_device_context →
+#      flush_domain(None); attempt_quarantine borrows the manager and
+#      confirms only on Ok; drain threads manager into process_fault;
+#      attach_gate_program_irte orders cover→program→verdict→unwind;
+#      program_device_irte orders write→fence→note_sid; cap arm orders
+#      policy→gate→issuance→program→bookkeeping + post-gate IRTE
+#      unwind present; fences inside all three legs; IRTE clear order
+#      lo→hi→fence→forget_sid.
+#    - Live tests: DmaDomain.mappings at MAX_DMA_MAPPINGS refuses the
+#      push (the bound the pre-check guards); IommuIrState verdict
+#      refuses an unrecorded sid and admits it once note_sid lands
+#      (legal first attach passes); forget_sid drops the claim and
+#      note_sid restores it.
+#    - No fake IOMMU backend exists in the host harness (intel_vtd.rs
+#      is not mounted — MMIO legs are hardware-gated), so F-4's sibling
+#      sweep is source-pinned rather than exercised.
+#    - r25_10 pins updated for the architect-reversed contracts:
+#      gate ordering anchors the live leg; unprogram pin asserts the
+#      record drops; reattach pin asserts drop→reprogram semantics.
+
+## Commands (verification transcript)
+
+# cargo check matrix (x86_64-unknown-none):
+for f in "" r02b-i1-logical-topology iommu iommu-program pci-program \
+         "pci-program,r02b-i1-logical-topology"; do
+  cargo check -p veridian-kernel --target x86_64-unknown-none \
+      ${f:+--features "$f"}
+done
+# → clean (0 errors) under all six tiers; the last tier is the extra
+#   combo that actually compiles the production attach arm
+#   (not(test)+iommu-program+virtio+r02b-i1-logical-topology).
+
+cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke \
+    --target x86_64-unknown-none
+# → clean (0 errors).
+
+# Host suite from neutral cwd:
+cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+# → test result: ok. 1469 passed; 0 failed; 19 ignored (lib tests),
+#   plus 19 doctests ok. Baseline ≥1454/0/19 met; zero regressions.
+
+## Result
+
+# Commits: 2b93c2e (F-3), 6e0e836 (F-4), 87692b5 (F-5), 1dd9caa (F-10),
+#   a31a060 (F-11), 02f8f0c (pins) — one per finding + the pin commit,
+#   matching the per-finding/per-pins convention of prior lanes.
+# cargo check: clean under default, r02b-i1-logical-topology, iommu,
+#   iommu-program, pci-program, and pci-program+r02b-i1-logical-topology
+#   (production-arm combo); shared crates clean.
+# r01a-host: 1469/0/19 + 19 doctests — includes 11 new r25_13b pins and
+#   3 updated r25_10 pins for the reversed contracts.
+# Cross-region touches (flagged): cap/space.rs production arm of
+#   dma_domain_attach_device (gate leg + unwind arms — inside "adjacent
+#   dma-domain methods" ownership) and the dma_domain_process_fault
+#   signature (cfg'd manager param — adjacent to the owned ~3511–3613
+#   block; sole production caller drain_unit_faults updated in
+#   intel_vtd.rs). intel_vtd.rs unprogram_device_irte made pub(crate)
+#   for the gate's unwind leg. No edits to docs/ring0/, the
+#   IommuIrState-republish seam (ir_state_for_unit/set_unit_ir), or
+#   other lanes' regions (cap/space.rs ~1679–2300/4243/1860/2153,
+#   loader/inventory.rs, virtio/handoff.rs, intel_encoding.rs,
+#   intel_ir.rs, GCMD/SRTP writes ~690–695).
+# Hardware-gated: quarantine_domain's CE-clear loop, the IRTE program/
+#   unprogram legs, and invalidate polls are iommu-program-gated MMIO —
+#   on-box evidence is 25.11/25.12's lane; host coverage is
+#   source-pinned + live IommuIrState/DmaDomain semantics.
+# Deferrals/STOPs: none. Not run: cargo fmt --all (forbidden).

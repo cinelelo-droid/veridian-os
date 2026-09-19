@@ -18,9 +18,11 @@
 //!     cap layer keeps `dma_detach_repoint_proven` strictly before
 //!     `attached_devices.remove` and `clear_dma_attachment`.
 //!   - **Attach ordering** (source-pinned): coverage/broker policy →
-//!     §5.1 IR verdict → issuance → `attach_and_program_device` →
+//!     §5.1 live IR gate (`attach_gate_program_irte`, 25.13b) →
+//!     issuance → `attach_and_program_device` →
 //!     bookkeeping (`bind_iommu_did` then `attached_devices.push`),
-//!     with every post-gate failure unwinding the issuance.
+//!     with every post-gate failure unwinding the issuance AND the
+//!     gate-programmed IRTE.
 //!   - **Detach invalidation scope**: the covering unit's cached caps
 //!     feed `InvalidatePlan::for_domain(Some(did))` — domain-scoped
 //!     descriptors, named global fallbacks only.
@@ -28,9 +30,9 @@
 //!     program (source pin: the guard sits ahead of the volatile CE
 //!     writes) — an ND-derived overflow DID is a typed refusal.
 //!   - **Re-attach after detach**: issuance clears with an epoch bump
-//!     (the re-minted token is distinct), the IR sid record survives
-//!     the IRTE drop so the §5.1 gate stays passable, and the domain's
-//!     stamped DID rebinds cleanly.
+//!     (the re-minted token is distinct), the IR sid record drops with
+//!     the IRTE (25.13b, F-11) and re-attach re-programs + re-records
+//!     it, and the domain's stamped DID rebinds cleanly.
 
 #[cfg(test)]
 mod tests {
@@ -293,7 +295,7 @@ mod tests {
     }
 
     #[test]
-    fn unprogram_irte_clears_present_first_and_keeps_the_sid_record() {
+    fn unprogram_irte_clears_present_first_and_drops_the_sid_record() {
         let src = read_anchor("kernel/src/iommu/intel_vtd.rs");
         let fn_start = pos(&src, "fn unprogram_device_irte");
         // Slice to the next pub fn so a later definition cannot satisfy
@@ -306,10 +308,13 @@ mod tests {
         let lo = pos(body, "index as usize * 2), 0");
         let hi = pos(body, "index as usize * 2 + 1), 0");
         assert!(lo < hi, "IRTE lo (present) must clear before hi");
-        // The sid record survives — re-attach's §5.1 gate needs it.
+        // 25.13b (F-11): the sid record DROPS with the slot — a kept
+        // record reads as a programmed claim for hardware that no longer
+        // carries it. Re-attach re-programs + re-records via the gate leg.
+        let forget = pos(body, "forget_sid(sid)");
         assert!(
-            !body.contains("sid_count") && !body.contains("take()"),
-            "the sid record must persist across the IRTE drop"
+            hi < forget,
+            "the sid record drops after the slot clears"
         );
     }
 
@@ -347,24 +352,28 @@ mod tests {
         let src = read_anchor("kernel/src/cap/space.rs");
         let fn_start = pos(&src, "pub(crate) fn dma_domain_attach_device");
         let tail = &src[fn_start..];
-        // coverage → broker policy → §5.1 IR check → issuance →
-        // program_device_context → bookkeeping.
+        // coverage → broker policy → §5.1 live IR gate → issuance →
+        // program_device_context → bookkeeping (25.13b, F-5: the gate
+        // leg programs+records the IRTE on the unit's live `ir` state,
+        // then runs the verdict — the frozen tree is never consulted).
         let policy = pos(tail, "broker.may_be_assigned(&input)");
-        let ir_gate = pos(tail, "ir.attach_verdict(source_id)");
+        let ir_gate = pos(tail, "crate::iommu::attach_gate_program_irte(bdf)");
         let issuance = pos(tail, "issue_dma_attachment(device_id, domain, domain_token)");
         let program = pos(tail, "crate::iommu::attach_and_program_device(iommu_did, bdf)");
         let stamp = pos(tail, "domain.bind_iommu_did(iommu_did.0)");
         let record = pos(tail, "push(attachment_token)");
         assert!(
             policy < ir_gate && ir_gate < issuance && issuance < program,
-            "attach gate order must be policy → IR check → issuance → program"
+            "attach gate order must be policy → live IR gate → issuance → program"
         );
         assert!(
             program < stamp && stamp < record,
             "the DID stamp and attachment record trail the hardware leg"
         );
-        // Every post-issuance failure unwinds the minted token.
+        // Every post-issuance failure unwinds the minted token AND the
+        // gate-programmed IRTE (a denied attach leaves no route behind).
         assert!(tail.contains("unwind_issuance(device_id, domain_token)"));
+        assert!(tail.contains("crate::iommu::unprogram_irte_for_attach(bdf)"));
     }
 
     // ── re-attach after detach ──────────────────────────────────────────
@@ -400,17 +409,20 @@ mod tests {
     }
 
     #[test]
-    fn sid_record_persists_so_reattach_gate_stays_passable() {
-        // The detach drops the IRTE slot but keeps `ir.sids` — the §5.1
-        // verdict for a still-enabled unit with a programmed sid stays
-        // permissive, so a subsequent attach re-programs the slot
-        // instead of refusing.
+    fn sid_record_drops_on_unprogram_and_reattach_reprograms() {
+        // 25.13b (F-11): unprogram now drops `ir.sids` with the slot —
+        // the §5.1 verdict refuses the cleared sid until a re-attach
+        // re-programs it (program→record→verdict), so no stale
+        // "programmed" claim survives.
         let sid: u16 = (0 << 8) | (9 << 3) | 2;
         let mut state = IommuIrState::enabled(&[sid]).unwrap();
         assert!(state.attach_verdict(sid).is_ok());
-        // Simulated detach: the sid record is untouched; re-polling the
-        // gate keeps returning proceed.
-        state.note_sid(sid).unwrap(); // idempotent re-note is a no-op
+        // Simulated detach: the record drops with the slot.
+        state.forget_sid(sid);
+        assert!(!state.sid_programmed(sid));
+        assert!(state.attach_verdict(sid).is_err());
+        // Simulated re-attach: program→record restores the pass.
+        state.note_sid(sid).unwrap();
         assert!(state.attach_verdict(sid).is_ok());
     }
 }
