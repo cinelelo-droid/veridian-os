@@ -188,10 +188,13 @@ mod tests {
             .find("SYS_INTERRUPT_BIND")
             .expect("SYS_INTERRUPT_BIND arm missing");
         let body = &sc[bind..bind + 12_000.min(sc.len() - bind)];
-        // The lock and the liveness recheck exist.
+        // The lock and the liveness recheck exist — `cap_usable` for the
+        // registry-backed Notification cap, CDT-edge validity for the
+        // non-registry Interrupt cap (its liveness is the edge, as in
+        // `irq_ack_allowed`).
         assert!(body.contains("crate::cap::space::CAP_SPACE.lock()"));
         assert!(body.contains("space.cap_usable(&notification_cap)"));
-        assert!(body.contains("space.cap_usable(&interrupt_cap)"));
+        assert!(body.contains("is_valid_at(interrupt_cap.cdt_node"));
         // Order: CAP_SPACE acquired AFTER the reap, BEFORE the
         // BOUND_INTERRUPTS dedupe+insert (lock order CAP_SPACE →
         // BOUND_INTERRUPTS matches the claim sweep).

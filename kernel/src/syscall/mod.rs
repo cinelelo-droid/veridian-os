@@ -2718,8 +2718,16 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // never reach — kill paths (claim sweep, revoke) hold
             // CAP_SPACE, so this section serializes against all of them.
             // Lock order CAP_SPACE → BOUND_INTERRUPTS matches the sweep.
+            // The notification cap is registry-backed, so `cap_usable`
+            // is its full liveness; the Interrupt cap is non-registry
+            // (the line is packed in `object_ref`), so its liveness is
+            // its CDT edge — the same `is_valid_at` check
+            // `irq_ack_allowed` applies to ack caps.
             let space = crate::cap::space::CAP_SPACE.lock();
-            if !space.cap_usable(&notification_cap) || !space.cap_usable(&interrupt_cap) {
+            let interrupt_edge_live = crate::cap::cdt::CDT
+                .lock()
+                .is_valid_at(interrupt_cap.cdt_node, interrupt_cap.cdt_gen);
+            if !space.cap_usable(&notification_cap) || !interrupt_edge_live {
                 crate::serial_println!(
                     "[SYSCALL] SYS_INTERRUPT_BIND: cap died between check and insert"
                 );
