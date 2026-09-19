@@ -26,7 +26,7 @@ use heapless::Vec;
 use crate::platform::attributes::DeviceCapabilities;
 use crate::platform::device_tree::{
     DeviceId, DeviceScope, DeviceTree, DeviceType, IommuUnit, IommuUnitId, PlatformDevice,
-    MAX_IOMMU_SCOPES,
+    RmrrDenyEntry, MAX_IOMMU_SCOPES,
 };
 use crate::platform::error::{PlatformError, Result};
 use crate::platform::interrupt::{InterruptSource, PciBdf};
@@ -182,6 +182,61 @@ pub fn join_iommu_inventory<const N: usize>(
                 .with_dma_scope(DeviceScope::exact(id)),
             )?;
             authored += 1;
+        }
+    }
+    Ok(authored)
+}
+
+/// One firmware reserved-memory region (DMAR RMRR) reduced to PCI
+/// identity terms. Scopes use the same [`FirmwareIommuScope`] reduction
+/// as DRHD device scopes: an endpoint scope names one device, a bridge
+/// (`bus_scope`) scope names its whole downstream bus.
+///
+/// The window `[base, limit]` is preserved verbatim — P25-R7's
+/// "documented preserve": deny entries carry it so a future
+/// identity-mapping lane (deferred per DQ-25-6) needs no DMAR re-parse.
+#[derive(Clone, Copy, Debug)]
+pub struct FirmwareRmrr<'a> {
+    /// PCI segment group the region belongs to.
+    pub segment: u16,
+    /// Reserved window base (inclusive physical address).
+    pub base: u64,
+    /// Reserved window limit (inclusive physical address).
+    pub limit: u64,
+    /// The devices the window is reserved for (must be non-empty — an
+    /// RMRR scoping nobody is malformed firmware input).
+    pub scopes: &'a [FirmwareIommuScope],
+}
+
+/// The RMRR→deny-list authoring path (R0.7 step 25.7 / GAP-25-5,
+/// P25-R7, DQ-25-6).
+///
+/// Every scope of every firmware RMRR becomes a [`RmrrDenyEntry`] on the
+/// tree: a device covered by an RMRR scope requires identity-mapped DMA
+/// through the reserved window, which no backend programs in this phase —
+/// so the assignment gate denies it (see
+/// `crate::platform::broker::policy::IommuAssignmentPolicy`). The deny
+/// list is advisory metadata only; nothing here programs translations.
+///
+/// Fail-closed: a scope-less or `base > limit` RMRR rejects the whole
+/// list (callers discard the partially-written tree); capacity
+/// exhaustion likewise rejects rather than truncating the deny set.
+/// Returns the number of entries newly registered (identical repeats are
+/// idempotent no-ops via [`DeviceTree::register_rmrr_deny`]).
+pub fn register_rmrr_deny_list<const N: usize>(
+    tree: &mut DeviceTree<N>,
+    rmrrs: &[FirmwareRmrr<'_>],
+) -> Result<usize> {
+    let mut authored = 0usize;
+    for rmrr in rmrrs {
+        if rmrr.scopes.is_empty() || rmrr.base > rmrr.limit {
+            return Err(PlatformError::InvalidProperty);
+        }
+        for scope in rmrr.scopes {
+            let scope = scope_to_platform(rmrr.segment, *scope)?;
+            if tree.register_rmrr_deny(RmrrDenyEntry::new(scope, rmrr.base, rmrr.limit)?)? {
+                authored += 1;
+            }
         }
     }
     Ok(authored)
