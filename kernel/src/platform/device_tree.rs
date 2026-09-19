@@ -625,6 +625,20 @@ impl IommuIrState {
         Ok(())
     }
 
+    /// Drop `source_id` from the programmed-IRTE record (unprogram/
+    /// detach). Afterwards `attach_verdict` refuses the sid until a
+    /// re-attach re-programs the slot — the record never claims a slot
+    /// the hardware no longer carries (R0.7 25.13b, F-11).
+    pub fn forget_sid(&mut self, source_id: u16) {
+        if let Some(index) = self.sids[..self.sid_count]
+            .iter()
+            .position(|&sid| sid == source_id)
+        {
+            self.sids.copy_within(index + 1..self.sid_count, index);
+            self.sid_count -= 1;
+        }
+    }
+
     /// The §5.1 verdict for `source_id`: `Ok` iff the unit has IR
     /// enabled AND the source-id's IRTE is programmed.
     pub fn attach_verdict(&self, source_id: u16) -> core::result::Result<(), IrAttachDeny> {

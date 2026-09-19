@@ -858,14 +858,14 @@ pub fn program_device_irte(manager: &mut IommuManager, bdf: Bdf) -> Result<(), I
 /// §5.1/§6.6 inverse of `program_device_irte` for detach: when the
 /// covering unit's IR is enabled and this source-id's slot was programmed,
 /// write the IRTE's present bit off first (a not-present entry can never
-/// deliver a stale remapping), then clear its binding qword. The
-/// published `sids` record is deliberately kept: it is the provision
-/// record the §5.1 attach gate reads — dropping it would make a detached
-/// device permanently unattachable (the gate runs before the slot's
-/// re-programming). A unit without IR, or a sid never programmed, has
-/// nothing to drop.
+/// deliver a stale remapping), then clear its binding qword, then drop
+/// the published `sids` record (F-11 — a kept record would read as a
+/// programmed claim for a slot the hardware no longer carries; the 25.13b
+/// attach ordering re-programs + re-records before the next verdict, so
+/// re-attach stays possible without the stale claim). A unit without IR,
+/// or a sid never programmed, has nothing to drop.
 #[cfg(feature = "iommu-program")]
-fn unprogram_device_irte(
+pub(crate) fn unprogram_device_irte(
     manager: &mut IommuManager,
     unit_index: usize,
     bdf: Bdf,
@@ -887,6 +887,7 @@ fn unprogram_device_irte(
         core::ptr::write_volatile(slots.add(index as usize * 2 + 1), 0);
     }
     fence(Ordering::SeqCst);
+    manager.units[unit_index].ir.forget_sid(sid);
     crate::serial_println!(
         "[IOMMU][VT-d] IRTE cleared bdf={} sid={:#x} index={}",
         bdf,
