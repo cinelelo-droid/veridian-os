@@ -168,7 +168,7 @@ mod tests {
 
     /// `cap_cptr` is sourced from the doors: the DDENV `handle_slot` on
     /// the corroborated arm, `CHILD_CSPACE_VIRTIO_DEVICE_SLOT` only on
-    /// the two legacy arms — and the `SYS_VIRTIO_*` sequence downstream
+    /// the no-RDI legacy arm — and the `SYS_VIRTIO_*` sequence downstream
     /// is untouched (`VirtioBlkDriver::new(cap_cptr, window)`).
     #[test]
     fn cap_source_selection_source_pin() {
@@ -178,19 +178,24 @@ mod tests {
             f.contains("dev.handle_slot"),
             "the DDENV handle_slot must be the domain-mode cap source"
         );
-        // The broker slot may appear only on the two fallback arms inside
-        // rust_entry — never inside corroborate_ddenv or the DMA leg.
+        // The broker slot may appear only on the no-RDI fallback arm
+        // inside rust_entry — never inside corroborate_ddenv or the DMA
+        // leg. An unresolved DDENV under a matching door pair is a
+        // spawn-contract breach and must terminate, not run the empty
+        // legacy slot (26-rev minor-1).
         let entry = flat(&between(&src, "fn rust_entry(", "mod d3b"));
         let arms: Vec<&str> = f.matches("VBLK_LEGACY_MODE").collect();
-        assert_eq!(arms.len(), 2, "exactly two legacy-mode arms exist");
+        assert_eq!(arms.len(), 1, "exactly one legacy-mode arm exists (no-rdi)");
         assert_eq!(
             entry.matches("CHILD_CSPACE_VIRTIO_DEVICE_SLOT").count(),
-            2,
-            "the legacy slot constant must appear only on the two fallback arms"
+            1,
+            "the legacy slot constant must appear only on the no-rdi arm"
         );
-        for token in ["VBLK_LEGACY_MODEreason=no-rdi", "VBLK_LEGACY_MODEreason=ddenv-parse"] {
-            assert!(f.contains(token), "missing legacy-mode arm: {token}");
-        }
+        assert!(f.contains("VBLK_LEGACY_MODEreason=no-rdi"), "missing no-rdi arm");
+        assert!(
+            f.contains("FAILreason=ddenv-unresolved"),
+            "unresolved DDENV under MATCH must fail, not fall back"
+        );
         assert!(
             entry.contains("VirtioBlkDriver::new(cap_cptr,window)"),
             "the driver must run on the door-selected cap_cptr"

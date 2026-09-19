@@ -2692,13 +2692,6 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 );
                 return u64::MAX;
             }
-            // The claim this binding is owned by (None = bound outside a
-            // claim — lifecycle is then governed by edge/cap death).
-            let claim = crate::platform::ownership::binding_of(
-                interrupt_cap.cdt_node,
-                interrupt_cap.cdt_gen,
-            );
-
             // 24.8b/F-2: reclaim zombie slots before testing
             // "already bound" or exhaustion — a binding whose retained
             // Notification cap is dead can never deliver again and must
@@ -2733,6 +2726,15 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 );
                 return u64::MAX;
             }
+            // The claim this binding is owned by (None = bound outside a
+            // claim — lifecycle is then governed by edge/cap death). Read
+            // under the hold: kill/rebind paths take CAP_SPACE, so the
+            // just-rechecked edge maps to its current claim, not a stale
+            // one.
+            let claim = crate::platform::ownership::binding_of(
+                interrupt_cap.cdt_node,
+                interrupt_cap.cdt_gen,
+            );
             let mut registry = BOUND_INTERRUPTS.lock();
             for slot in registry.iter() {
                 if let Some(bound) = slot {

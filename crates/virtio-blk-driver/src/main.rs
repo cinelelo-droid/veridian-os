@@ -951,12 +951,12 @@ extern "C" fn rust_entry() -> ! {
                 dev.handle_slot
             }
             None => {
-                // Doors agreed but the block did not resolve our entry
-                // — the spec's claim never installed. Keep the legacy
-                // slot behavior: other profiles still stage this ELF.
+                // Doors agreed but the block did not resolve our entry —
+                // the spec's claim never installed. Under MATCH this is a
+                // spawn-contract breach: a spec'd domain has no slot 320,
+                // so the legacy path would run dead while marked.
                 print("[VBLK] VBLK_DDENV_FAIL reason=unresolved\n");
-                print("[VBLK] VBLK_LEGACY_MODE reason=ddenv-parse\n");
-                CHILD_CSPACE_VIRTIO_DEVICE_SLOT
+                fail_and_park("[VBLK] FAIL reason=ddenv-unresolved\n");
             }
         }
     };
