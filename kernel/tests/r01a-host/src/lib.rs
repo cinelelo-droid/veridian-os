@@ -6602,6 +6602,15 @@ pub mod r24_5b;
 /// exactness.
 pub mod r24_6a;
 
+
+/// Phase 24.8a corrective pins (merged 24.7a/24.7b audits): bound
+/// retype-minted IoMem caps (F-1), destination-CNode own-root
+/// attribution incl. foreign/shared interior nodes (F-2), MMIO window
+/// shape at declare/claim/map (F-3), corpse-cap liveness on the cptr
+/// walk (F-4), claim-installed DeviceHandle fixed R|W|G|V (F-5), and
+/// the §2.4 SystemManager gate on VIRTIO_BIND (F-6).
+pub mod r24_8a;
+
 /// Phase 24.8b (adversarial audit majors): IRQ lifecycle pins — the u16
 /// line bound (declare-time `push_irq_source` gate + IOAPIC RTE-index
 /// bound + no u8 truncation at BIND/ACK), lifecycle-driven
@@ -6617,6 +6626,7 @@ pub mod r24_8b;
 /// on both doors (RDI + arg0 read-back); every non-driver spawn and the
 /// fault-reply re-entry paths keep initial `RDI = 0`.
 pub mod r24_8c;
+
 /// Phase 25.3 / R0.7 DQ-25-9 (P25-R2/R4, GAP-25-11): CAP/ECAP capability
 /// probing — the cached per-unit snapshot (`VtdUnitCaps`), narrowest-legal
 /// AW selection over SAGAW∩MGAW, FRO-derived fault-record window (fixes

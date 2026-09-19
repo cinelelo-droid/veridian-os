@@ -164,6 +164,12 @@ const MIN_CNODE_RADIX_BITS: u8 = 4;
 const MAX_CNODE_RADIX_BITS: u8 = 12;
 const MAX_CSPACE_WALK_DEPTH: usize = 8;
 const MAX_MAPPINGS: usize = 4;
+/// F-24.8a-1: a retype IoMem window is always exactly one 4 KiB page
+/// (`size_bits=12, count=1`) and declared windows are aligned
+/// page-multiples that never overlap each other — so `covered` holds at
+/// most one device in practice. The bound is defensive slack against
+/// future window-model changes; overflow fails closed.
+const MAX_RETYPE_COVERED_DEVICES: usize = 8;
 
 /// Bootstrap distribution profile for a new process root CSpace (ADR-0005).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1754,6 +1760,12 @@ impl CapabilitySpace {
             .ok_or("retype size overflow")?;
 
         let in_usable = is_address_in_usable_ram(target_phys, total_size);
+        // F-24.8a-1 (§1.3): the declared devices a retype IoMem window
+        // covers, each with the caller's live claim generation — the set
+        // the installed cap is bound to below. Empty for every non-IoMem
+        // type and for undeclared/overlap-free windows.
+        let mut covered: heapless::Vec<(DeviceId, u32), MAX_RETYPE_COVERED_DEVICES> =
+            heapless::Vec::new();
         if object_type == CapType::IoMem {
             if in_usable {
                 return Err("Usable RAM cannot be retyped to IoMem");
@@ -1771,17 +1783,34 @@ impl CapabilitySpace {
                 let caller_packed =
                     pack_owner_root(root_cnode.id, root_cnode.generation);
                 for device in tree.devices() {
-                    if device
+                    if !device
                         .resources()
                         .mmio_windows()
                         .any(|window| window.overlaps(retype_window))
-                        && !ownership::is_owned_by(&device.id(), caller_packed)
                     {
-                        return Err(
-                            "IoMem retype over a declared device window requires ownership"
-                        );
+                        continue;
+                    }
+                    match ownership::owner_of(&device.id()) {
+                        Some((claim_gen, owner)) if owner == caller_packed => {
+                            if covered.push((device.id(), claim_gen)).is_err() {
+                                return Err(
+                                    "IoMem retype window covers too many declared devices"
+                                );
+                            }
+                        }
+                        _ => {
+                            return Err(
+                                "IoMem retype over a declared device window requires ownership"
+                            );
+                        }
                     }
                 }
+            }
+            // §2.3-shaped preflight: the covered set binds one record per
+            // device — a capacity failure must reject before the untyped
+            // is consumed, not strand a half-bound cap.
+            if covered.len() > ownership::claim_capacity_free().1 {
+                return Err("device binding capacity exhausted");
             }
         } else {
             if !in_usable {
@@ -1828,7 +1857,7 @@ impl CapabilitySpace {
         // REVOKE is always granted, EXECUTE comes from the family mask.
         let created_rights = created_cap_rights(object_type, source_rights);
 
-        let new_cap = match object_type {
+        let mut new_cap = match object_type {
             CapType::Endpoint => {
                 let handle = self.alloc_endpoint(IpcEndpoint::new())?;
                 self.endpoints[(handle.id - 1) as usize].parent = parent_ref;
@@ -1883,6 +1912,42 @@ impl CapabilitySpace {
             _ => unreachable!("validated by validate_retype_request"),
         };
 
+        // F-24.8a-1 (§1.3/INV-DD-3/INV-DD-4): a retype cap over covered
+        // declared windows is a delivered device-resource cap — it enters
+        // the same `DeviceBindingTable` the claim path uses, one record
+        // per covered `(DeviceId, claim_generation)`, so delegation gates
+        // confine it to the OwningRoot and revoke cascades kill it.
+        // Binding capacity was preflighted before the untyped consumed.
+        if !covered.is_empty() {
+            Self::ensure_root_cdt_node(&mut new_cap)?;
+            let (node, edge_gen) = (new_cap.cdt_node, new_cap.cdt_gen);
+            if let Err(err) = self.insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone())
+            {
+                CDT.lock().revoke(node);
+                return Err(err);
+            }
+            for &(device, claim_gen) in covered.iter() {
+                if ownership::bind_cap(node, edge_gen, device, claim_gen).is_err() {
+                    // Unreachable after the preflight — unwind fully so a
+                    // partially-bound cap never stands: slot, bindings,
+                    // edge, minted frame object.
+                    let _ = self
+                        .cnode_mut(root_cnode_id)
+                        .and_then(|cnode| cnode.remove(dest_slot));
+                    let _ = ownership::unbind_cap(node, edge_gen);
+                    CDT.lock().revoke(node);
+                    if let Some(slot) = self
+                        .frames
+                        .get_mut(new_cap.object_ref.saturating_sub(1) as usize)
+                    {
+                        slot.object = None;
+                    }
+                    return Err("device binding failed");
+                }
+            }
+            return Ok(new_cap);
+        }
+
         self.insert_cap_slot(root_cnode_id, dest_slot, new_cap.clone())?;
         Ok(new_cap)
     }
@@ -1931,10 +1996,96 @@ impl CapabilitySpace {
         Ok(source_cap)
     }
 
+    /// Whether `id` is a live registered CSpace root — a domain
+    /// boundary for the containment walk (F-24.8a-2).
+    fn is_live_registered_root(&self, id: u64) -> bool {
+        if id == 0 || id > MAX_REGISTRY_CNODES as u64 {
+            return false;
+        }
+        let Some(slot) = self.cnodes.get((id - 1) as usize) else {
+            return false;
+        };
+        if slot.object.is_none() {
+            return false;
+        }
+        self.root_profiles
+            .iter()
+            .flatten()
+            .any(|rec| rec.root_id == id && rec.root_gen == slot.generation)
+    }
+
+    /// F-24.8a-2 (§1.4): whether the CSpace rooted at `root_id`
+    /// physically contains the CNode object `target` — i.e. some CNode
+    /// of the tree holds a cap naming `target`. Iterative DFS over the
+    /// CNode object graph; the visited bitmap is registry-sized so
+    /// cycles terminate. A cap naming a DIFFERENT registered root is a
+    /// domain boundary — that root's whole subtree belongs to its own
+    /// CSpace, so the walk does not descend through it (otherwise every
+    /// spawned domain's interior would attribute to the parent that
+    /// holds its root cap, and no legal same-domain interior delegation
+    /// could survive).
+    fn cspace_reaches_cnode(&self, root_id: u64, target: u64) -> bool {
+        if root_id == 0
+            || root_id > MAX_REGISTRY_CNODES as u64
+            || target == 0
+            || target > MAX_REGISTRY_CNODES as u64
+        {
+            return false;
+        }
+        let mut visited = [0u64; MAX_REGISTRY_CNODES / 64];
+        let mut stack: heapless::Vec<u64, MAX_REGISTRY_CNODES> = heapless::Vec::new();
+        let seed = (root_id - 1) as usize;
+        visited[seed / 64] |= 1u64 << (seed % 64);
+        if stack.push(root_id).is_err() {
+            return true; // unreachable (registry-sized) — fail closed
+        }
+        while let Some(id) = stack.pop() {
+            let Some(cnode) = self.cnode(id) else {
+                continue;
+            };
+            for slot in 0..cnode.num_slots() {
+                let Some(cap) = cnode.get(slot) else {
+                    continue;
+                };
+                if cap.cap_type != CapType::CNode {
+                    continue;
+                }
+                if cap.object_ref == target {
+                    return true;
+                }
+                let child = cap.object_ref;
+                if child == 0 || child > MAX_REGISTRY_CNODES as u64 {
+                    continue;
+                }
+                if child != root_id && self.is_live_registered_root(child) {
+                    continue; // domain boundary — the subtree is not ours
+                }
+                let bit = (child - 1) as usize;
+                if visited[bit / 64] & (1u64 << (bit % 64)) != 0 {
+                    continue;
+                }
+                visited[bit / 64] |= 1u64 << (bit % 64);
+                if stack.push(child).is_err() {
+                    // Registry-bounded so unreachable — treat as
+                    // contained rather than drop a node mid-walk.
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
     /// The root a destination CNode belongs to: a registered CSpace
-    /// root is its own root (the cap's generation-exact handle); an
-    /// interior CNode belongs to the caller's CSpace — the same
-    /// resolution the claim op uses for `OwningRoot` (§1.4).
+    /// root is its own root (the cap's generation-exact handle). An
+    /// interior CNode belongs to the registered root whose CSpace
+    /// physically contains it — reachability over the root registry's
+    /// CNode-cap edges, not the caller's root (F-24.8a-2: a cap
+    /// deposited into an interior node is addressable by every domain
+    /// whose tree reaches it, so attribution must name the containing
+    /// CSpace's root). One foreign container → that root; several →
+    /// unattributable, delegation fails closed; none (or only the
+    /// caller's own tree) → the caller's root — the same-CSpace interior
+    /// case is unchanged.
     fn dest_cnode_root_packed(
         &self,
         caller_root_id: u64,
@@ -1946,6 +2097,35 @@ impl CapabilitySpace {
                 dest_cnode_cap.object_gen,
             ));
         }
+        let target = dest_cnode_cap.object_ref;
+        let mut foreign: Option<u64> = None;
+        for rec in self.root_profiles.iter().flatten() {
+            if rec.root_id == caller_root_id {
+                continue;
+            }
+            let handle = ObjectHandle {
+                id: rec.root_id,
+                generation: rec.root_gen,
+            };
+            if !self.slot_matches_handle(CapType::CNode, handle) {
+                continue;
+            }
+            if !self.cspace_reaches_cnode(rec.root_id, target) {
+                continue;
+            }
+            match foreign {
+                None => foreign = Some(pack_owner_root(rec.root_id, rec.root_gen)),
+                Some(prev) if prev == pack_owner_root(rec.root_id, rec.root_gen) => {}
+                Some(_) => {
+                    return Err(
+                        "destination CNode is reachable from multiple CSpace roots"
+                    );
+                }
+            }
+        }
+        if let Some(packed) = foreign {
+            return Ok(packed);
+        }
         let caller_generation = self
             .cnodes
             .get((caller_root_id - 1) as usize)
@@ -1954,28 +2134,38 @@ impl CapabilitySpace {
         Ok(pack_owner_root(caller_root_id, caller_generation))
     }
 
-    /// R0.8 §1.4 (INV-DD-3): a cap carrying a device binding delegates
+    /// R0.8 §1.4 (INV-DD-3): a cap carrying device bindings delegates
     /// only inside its OwningRoot's CSpace under the live claim
-    /// generation. Returns the source's binding for the caller's rebind —
-    /// a legal derivation propagates it so the child stays confined.
-    /// An unbound cap is not a device-resource cap (`Ok(None)`).
+    /// generation — EVERY bound claim must still be live and owned by
+    /// the destination's root (F-24.8a-1: a retype cap may carry one
+    /// binding per covered device; all share the OwningRoot by
+    /// construction). Returns the binding count for the caller's rebind
+    /// preflight — a legal derivation propagates every binding so the
+    /// child stays confined. An unbound cap is not a device-resource
+    /// cap (`Ok(None)`).
     fn delegation_binding_gate(
         &self,
         source: &Capability,
         caller_root_id: u64,
         dest_cnode_cap: &Capability,
-    ) -> Result<Option<(DeviceId, u32)>, &'static str> {
-        let Some(binding) = ownership::binding_of(source.cdt_node, source.cdt_gen) else {
+    ) -> Result<Option<usize>, &'static str> {
+        let bindings = ownership::bindings_of(source.cdt_node, source.cdt_gen);
+        if bindings.is_empty() {
             return Ok(None);
-        };
-        let (device, bound_gen) = binding;
-        let dest_root_packed = self.dest_cnode_root_packed(caller_root_id, dest_cnode_cap)?;
-        match ownership::owner_of(&device) {
-            Some((live_gen, owner)) if live_gen == bound_gen && owner == dest_root_packed => {
-                Ok(Some(binding))
-            }
-            _ => Err("device-resource capability delegation is confined to the owning root"),
         }
+        let dest_root_packed = self.dest_cnode_root_packed(caller_root_id, dest_cnode_cap)?;
+        for (device, bound_gen) in bindings.iter().copied() {
+            match ownership::owner_of(&device) {
+                Some((live_gen, owner))
+                    if live_gen == bound_gen && owner == dest_root_packed => {}
+                _ => {
+                    return Err(
+                        "device-resource capability delegation is confined to the owning root"
+                    );
+                }
+            }
+        }
+        Ok(Some(bindings.len()))
     }
 
     pub(crate) fn copy_cap_to_cnode_slot(
@@ -1989,8 +2179,10 @@ impl CapabilitySpace {
         let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;
         self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)?;
         let binding = self.delegation_binding_gate(&source_cap, root_cnode_id, &dest_cnode_cap)?;
-        if binding.is_some() && ownership::claim_capacity_free().1 == 0 {
-            return Err("device binding capacity exhausted");
+        if let Some(count) = binding {
+            if ownership::claim_capacity_free().1 < count {
+                return Err("device binding capacity exhausted");
+            }
         }
 
         let mut child = source_cap
@@ -2032,8 +2224,10 @@ impl CapabilitySpace {
         let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;
         self.destination_slot_is_empty(dest_cnode_cap.object_ref, dest_slot)?;
         let binding = self.delegation_binding_gate(&source_cap, root_cnode_id, &dest_cnode_cap)?;
-        if binding.is_some() && ownership::claim_capacity_free().1 == 0 {
-            return Err("device binding capacity exhausted");
+        if let Some(count) = binding {
+            if ownership::claim_capacity_free().1 < count {
+                return Err("device binding capacity exhausted");
+            }
         }
 
         let mut child = source_cap
@@ -2076,6 +2270,14 @@ impl CapabilitySpace {
     ) -> Result<(), &'static str> {
         if !self.slot_matches_handle(CapType::CNode, root_cnode) {
             return Err("CSpace root is dead or recycled");
+        }
+        // F-24.8a-6 (§2.4 hardening): VIRTIO_BIND is claim-equivalent
+        // (row 47) — the caller root must carry the SystemManager
+        // profile, the same gate SYS_DEVICE_CLAIM enforces. The R0.8
+        // table does not print the gate on this row — that is a
+        // contract gap; claim-equivalence makes it required authority.
+        if self.root_profile(root_cnode) != Some(RootCspaceProfile::SystemManager) {
+            return Err("virtio bind caller root lacks the SystemManager profile");
         }
         let root_cnode_id = root_cnode.id;
         let dest_cnode_cap = self.resolve_dest_cnode(root_cnode_id, dest_cnode_cptr)?;
@@ -2243,9 +2445,12 @@ impl CapabilitySpace {
                 CapRights::RW,
                 class.as_u8() as u64,
             ),
+            // §4 row 13 (F-24.8a-5): the claim-installed device handle
+            // carries the fixed R|W|G|V mask — identical to the
+            // `SYS_VIRTIO_BIND` mint — not the unrestricted ALL stamp.
             ClaimSlot::DeviceHandle => Capability::new(
                 CapType::VirtioDevice,
-                CapRights::ALL,
+                CapRights::RWG | CapRights::REVOKE,
                 packed_target | CLAIM_HANDLE_TAG,
             ),
         };
@@ -2374,6 +2579,14 @@ impl CapabilitySpace {
         if let Some(resources) = resources {
             for window in resources.mmio_windows() {
                 let len = window.len();
+                // F-24.8a-4: belt under the declare-time shape check —
+                // every claimed window must decompose into 4 KiB-mappable
+                // slices (aligned base, page-multiple length). `MmioWindow`
+                // construction already enforces this; the re-check makes
+                // the claim's mappability requirement local and explicit.
+                if window.phys() % 4096 != 0 || len % 4096 != 0 {
+                    return Err(ClaimError::Failed);
+                }
                 if !len.is_power_of_two() {
                     // The Frame/IoMem object model encodes extent as a
                     // power-of-two exponent — a record whose declared
@@ -5002,22 +5215,29 @@ impl CapabilitySpace {
         released: &mut heapless::Vec<(DeviceId, u32), { ownership::MAX_DEVICE_BINDINGS }>,
         anchor_dead: &mut heapless::Vec<(DeviceId, u32), { ownership::MAX_DEVICE_BINDINGS }>,
     ) {
-        let Some(claim) = ownership::binding_of(slot_cap.cdt_node, slot_cap.cdt_gen) else {
+        let claims = ownership::bindings_of(slot_cap.cdt_node, slot_cap.cdt_gen);
+        if claims.is_empty() {
             return;
-        };
-        let _ = ownership::unbind_cap(slot_cap.cdt_node, slot_cap.cdt_gen);
-        if !released.contains(&claim) {
-            if released.push(claim).is_err() {
-                mark_orphan_work();
-            }
         }
+        let _ = ownership::unbind_cap(slot_cap.cdt_node, slot_cap.cdt_gen);
         let is_broker_anchor = slot_cap.cap_type == CapType::Authority
             && u8::try_from(slot_cap.object_ref)
                 .ok()
                 .and_then(AuthorityGrantClass::from_u8)
                 == Some(AuthorityGrantClass::BrokerFacing);
-        if is_broker_anchor && !anchor_dead.contains(&claim) {
-            let _ = anchor_dead.push(claim);
+        // A swept edge may carry one binding per covered device
+        // (F-24.8a-1) — every claim it named loses a cap and enters
+        // `released`; only the BROKER_FACING anchor's own (single) claim
+        // can enter `anchor_dead`.
+        for claim in claims.iter().copied() {
+            if !released.contains(&claim) {
+                if released.push(claim).is_err() {
+                    mark_orphan_work();
+                }
+            }
+            if is_broker_anchor && !anchor_dead.contains(&claim) {
+                let _ = anchor_dead.push(claim);
+            }
         }
     }
 
@@ -5167,13 +5387,11 @@ impl CapabilitySpace {
         // bound cap before validation — a legal deposit rebinds each
         // derived child, and a mid-commit capacity failure would strand
         // a partial deposit.
-        let bound_caps = caps[..count]
+        let bound_caps: usize = caps[..count]
             .iter()
             .flatten()
-            .filter(|cap| {
-                ownership::binding_of(cap.cdt_node, cap.cdt_gen).is_some()
-            })
-            .count();
+            .map(|cap| ownership::bindings_of(cap.cdt_node, cap.cdt_gen).len())
+            .sum();
         if bound_caps > 0 && ownership::claim_capacity_free().1 < bound_caps {
             return Err("device binding capacity exhausted");
         }
@@ -5198,18 +5416,19 @@ impl CapabilitySpace {
             // identical rule the CNode verbs enforce, applied to the IPC
             // channel. The receiver's root is the deposit's literal
             // destination root.
-            if let Some((device, bound_gen)) =
-                ownership::binding_of(cap.cdt_node, cap.cdt_gen)
-            {
+            let cap_bindings = ownership::bindings_of(cap.cdt_node, cap.cdt_gen);
+            if !cap_bindings.is_empty() {
                 let receiver_packed =
                     pack_owner_root(receiver_root.id, receiver_root.generation);
-                match ownership::owner_of(&device) {
-                    Some((live_gen, owner))
-                        if live_gen == bound_gen && owner == receiver_packed => {}
-                    _ => {
-                        return Err(
-                            "device-resource capability deposits only into the owning root"
-                        );
+                for (device, bound_gen) in cap_bindings.iter().copied() {
+                    match ownership::owner_of(&device) {
+                        Some((live_gen, owner))
+                            if live_gen == bound_gen && owner == receiver_packed => {}
+                        _ => {
+                            return Err(
+                                "device-resource capability deposits only into the owning root"
+                            );
+                        }
                     }
                 }
             }
@@ -5338,7 +5557,7 @@ impl CapabilitySpace {
         // propagation is still checked and unwound all-or-nothing).
         for index in 0..count {
             let source = caps[index].as_ref().expect("validated IPC cap");
-            if ownership::binding_of(source.cdt_node, source.cdt_gen).is_some()
+            if !ownership::bindings_of(source.cdt_node, source.cdt_gen).is_empty()
                 && ownership::rebind_cap(
                     source.cdt_node,
                     source.cdt_gen,

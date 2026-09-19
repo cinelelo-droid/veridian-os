@@ -112,13 +112,23 @@ impl MmioWindow {
     /// only meaningful below `mmio_count`).
     const EMPTY: Self = Self { phys: 0, len: 0 };
 
-    /// Construct a validated window: `len > 0`, `phys + len` non-overflowing.
+    /// Construct a validated window: `len > 0`, `phys + len`
+    /// non-overflowing, and — F-24.8a-4 (§1.3/§2.2 hardening) — the
+    /// window is claimable only as pages: `phys` is 4 KiB-aligned and
+    /// `len` a nonzero 4 KiB multiple so every 4 KiB slice is mappable
+    /// by the `size_bits=12`-only map path. Non-power-of-two multiples
+    /// (e.g. three pages) are legal at declare time — the claim plan's
+    /// pow2 gate rejects them terminally — but a misaligned or
+    /// sub-page-shaped window can never be mapped and fails closed here.
     pub const fn new(phys: u64, len: u64) -> Result<Self> {
         if len == 0 {
             return Err(PlatformError::EmptyInterval);
         }
         if phys.checked_add(len).is_none() {
             return Err(PlatformError::AddressOverflow);
+        }
+        if phys % 4096 != 0 || len % 4096 != 0 {
+            return Err(PlatformError::InvalidProperty);
         }
         Ok(Self { phys, len })
     }

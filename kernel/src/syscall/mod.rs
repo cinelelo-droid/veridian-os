@@ -2452,6 +2452,14 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
 
                 let frame_phys = frame_obj.phys_base();
+                // F-24.8a-4: a frame whose physical base carries low bits
+                // below the page boundary can never map safely — its bits
+                // would contaminate PTE flags at the write. Declare-time
+                // window shape already prevents this; the syscall-level
+                // guard makes the invariant local and fail-closed.
+                if frame_phys.as_u64() & 0xFFF != 0 {
+                    return Err("frame physical base is not page-aligned");
+                }
                 let is_ram =
                     crate::cap::space::is_address_in_usable_ram(frame_phys.as_u64(), PAGE_SIZE);
                 if is_ram {

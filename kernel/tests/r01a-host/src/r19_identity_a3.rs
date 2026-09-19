@@ -8,7 +8,7 @@
 mod tests {
     use crate::cap::capability::{CapRights, CapType, Capability, CDT_NODE_NONE};
     use crate::cap::cdt::CDT;
-    use crate::cap::space::CapabilitySpace;
+    use crate::cap::space::{CapabilitySpace, RootCspaceProfile};
     use crate::pci::device::Bdf;
     use crate::virtio::handoff::{register_device, reset_devices};
     use crate::virtio_tests::handoff::{
@@ -227,6 +227,13 @@ mod tests {
         // them so the residue cannot leak into other tests.
         crate::platform::ownership::reset_ownership();
         let (mut space, root, _destination) = fresh_space();
+        // 24.8a F-6: the bind carries the §2.4 SystemManager gate.
+        space
+            .register_root_profile(
+                crate::cnode_h(&*space, root),
+                RootCspaceProfile::SystemManager,
+            )
+            .expect("caller root registers SystemManager");
 
         let handle = register_device(
             create_mock_device(),

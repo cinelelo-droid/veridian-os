@@ -1,0 +1,139 @@
+# r24-8a-claim-hardening — Phase 24.8a corrective lane (claim/cap-space
+# majors + minors from the merged audits)
+# Base: origin/hoplite/parion-f1e092d0 (head 119ec74).
+# Branch: p24/i-claim-hardening.
+# Inputs: REVIEW-EXTERNAL-PHASE24-FIDELITY-2026-09-19.md +
+#   REVIEW-EXTERNAL-PHASE24-ADVERSARIAL-2026-09-19.md, architect rulings
+#   on fidelity F-1/F-2/F-5 and adversarial F-3/F-4/F-6.
+# Owned files: kernel/src/cap/space.rs, kernel/src/platform/device_tree.rs
+#   (MmioWindow::new region only). Cross-lane touches flagged below.
+
+## Steps performed
+
+# 1. Branch
+git checkout -b p24/i-claim-hardening origin/hoplite/parion-f1e092d0
+
+# 2. Normative inputs: docs/ring0/R0_8_DRIVER_DOMAINS.md §1.3-§1.5,
+#    §2.1-§2.6, §4 row 13/47, §8 INV-DD-*; both audit reports; the six
+#    binding rulings. R0.8 normative text NOT edited.
+
+# 3. F-1 (fidelity, major) — retype-minted IoMem caps are bound.
+#    The existing §1.3 gate (retype_into_slot) already requires the
+#    caller to be OwningRoot at the live generation for EVERY declared
+#    window the retype range overlaps; the installed cap now enters the
+#    claim's DeviceBindingTable for each covered
+#    (DeviceId, claim_generation), stamped with a real CDT edge before
+#    install, with full unwind on any failure (slot restored, bindings
+#    dropped, edge revoked, frame object freed — no cap, no residue).
+#    Carrier generalized to multiple bindings per (cdt_node,cdt_gen)
+#    edge in platform/ownership.rs: bindings_of returns the whole set,
+#    rebind propagates all (capacity fail-closed with unwind), unbind
+#    drops all, note_bound_cap_use edges every bound claim Active,
+#    delegation_binding_gate requires EVERY bound claim's owner to be
+#    the destination root, note_swept_cap releases every named claim.
+#    In practice covered ≤ 1 (register_device rejects cross-device MMIO
+#    overlap and retype windows are single 4 KiB pages), but the
+#    carrier is correct for the general case per the ruling.
+#    MAX_RETYPE_COVERED_DEVICES=8 preflights the Vec bound.
+#    abi_gates needle updated: is_owned_by → owner_of + bind_cap shape.
+
+# 4. F-2 (fidelity, major) — dest_cnode_root_packed resolves the
+#    destination's OWN owning root. Registered-root CNode → itself
+#    (unchanged). Interior CNode → the registered root whose CSpace
+#    physically contains it: cspace_reaches_cnode walks the registry's
+#    CNode-cap edges iteratively (registry-sized visited bitmap, cycles
+#    terminate) and treats a DIFFERENT registered root as a domain
+#    boundary — a parent holding a domain's root cap does not thereby
+#    own its interior (without that rule every spawned domain's tree
+#    attributes to init). One foreign container → that root; two
+#    distinct containers → Err (unattributable, fail closed); none →
+#    caller's packed root (same-CSpace interior case preserved). The
+#    IPC-deposit confinement inherits identical semantics through the
+#    shared gate path.
+
+# 5. F-3 (adversarial, major) — IoMem window shape, fail closed.
+#    Declare: MmioWindow::new rejects phys%4096!=0 and
+#    len==0||len%4096!=0 (non-pow2 page multiples still declare —
+#    e.g. 3 pages). Claim: plan belt re-checks alignment before the
+#    existing pow2 gate → unmappable windows report DEVICE_FAILED.
+#    Map: SYS_VSPACE_MAP_FRAME arm asserts frame phys page-alignment;
+#    map_page_no_flush rejects unaligned phys AND the PTE write masks
+#    phys to PTE_ADDR_MASK so low bits can never OR into flags.
+#    Residual (flagged): a pow2 len>4096 window still claims but
+#    yields a size_bits>12 cap the 4 KiB-only map path rejects —
+#    per-slice decomposition is a map-path extension, out of scope.
+
+# 6. F-4 (adversarial, minor) — PIN ONLY. The head already carries the
+#    resolution: lookup_slot_cap checks cap_names_live_object &&
+#    cap_edge_valid on EVERY walk level (space.rs ~:1432), so a corpse
+#    cap (edge-dead or object-dead) resolves like an empty slot and
+#    every metadata verb funneling through lookup_typed_cptr inherits
+#    it. Audited head 7da8bfb lacked it; current head 119ec74 has it.
+#    Zero syscall/mod.rs INTERRUPT-arm edits → zero IRQ-lane conflict.
+
+# 7. F-5 (fidelity, minor) — install_claim_slot ClaimSlot::DeviceHandle
+#    stamps CapRights::RWG|REVOKE (fixed R|W|G|V, §4 row 13) matching
+#    the SYS_VIRTIO_BIND mint at mod.rs:4466.
+
+# 8. F-6 (adversarial, minor) — bind_virtio_to_cnode_slot requires
+#    RootCspaceProfile::SystemManager on the caller root (after the
+#    liveness check, before the handoff/ownership mutation). Contract
+#    gap noted: R0_E1 row 47 prints no profile gate; claim-equivalence
+#    (§2.4) makes it required authority — implemented fail-closed per
+#    the ruling. Existing fixtures calling bind from a Minimal caller
+#    repointed: r19_identity_a3 registers SM on its caller root;
+#    r24_6a's two tests now bind via the SM root with the domain root
+#    as destination cptr (the production shape — init binds the device
+#    cap into the driver's CSpace; ownership still lands on the
+#    domain's packed root).
+
+## r01a-host pins (kernel/tests/r01a-host/src/r24_8a.rs, 17 tests)
+#
+#   F-1: retype_iomem_over_owned_window_installs_bound_cap (winning
+#     shape — bound to live claim gen); bound_retype_cap_dies_on_
+#     anchor_revoke (INV-DD-4: binding dropped, corpse unresolvable,
+#     claim released); bound_retype_cap_delegation_confined (INV-DD-3:
+#     foreign-root reject + intra-domain child keeps the binding);
+#     retype_iomem_undeclared_stays_unbound (INV-DD-12 unaffected);
+#     multi_binding_edge_carrier_semantics + multi_binding_gate_
+#     checks_every_claim (carrier + every-claim gate).
+#   F-2: bound_cap_into_foreign_interior_cnode_rejected; bound_cap_
+#     into_own_interior_cnode_allowed (legitimate case preserved);
+#     bound_cap_into_shared_interior_fails_closed (two foreign
+#     containers → unattributable); move_bound_cap_into_foreign_
+#     interior_rejected (MOVE arm identical rule).
+#   F-3: mmio_window_shape_validation (aligned/nonzero/page-multiple
+#     declare gate incl. non-pow2 multiple acceptance);
+#     claim_rejects_unmappable_window (0x3000 pow2-violating window →
+#     ClaimError::Failed, no lifecycle record);
+#     map_path_phys_alignment_guards_wired (source pin: vmm.rs
+#     alignment reject + PTE_ADDR_MASK write, mod.rs arm guard).
+#   F-4: corpse_cap_never_resolves + dead_intermediate_cnode_stops_walk
+#     (edge-dead caps resolve as empty; use-side cap_usable agrees).
+#   F-5: claim_device_handle_rights_fixed_rwgv (slot-2 handle carries
+#     R|W|G|V, never EXECUTE).
+#   F-6: virtio_bind_requires_system_manager_profile (Minimal caller
+#     rejected BEFORE ownership mutation; SM retry binds; ownership
+#     lands under the destination root).
+
+## Verification
+#
+#   cargo check -p veridian-kernel --target x86_64-unknown-none
+#     (default + r02b-i1-logical-topology) — green
+#   cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke
+#     --target x86_64-unknown-none — green
+#   host suite (neutral cwd):
+#     cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+#       <repo>/kernel/tests/r01a-host/Cargo.toml
+#     → 1459 passed / 0 failed / 19 ignored (baseline ≥1442 + 17 new
+#     pins); doctests 19 pass, 1 ignored.
+#
+#   Cross-lane file touches (flagged for the merge lane):
+#     kernel/src/platform/ownership.rs — binding carrier (required by
+#       F-1; platform-shared file).
+#     kernel/src/mm/vmm.rs — map belt (ruled F-3).
+#     kernel/src/syscall/mod.rs — ONE alignment guard in the MAP_FRAME
+#       arm (~:2441); the IRQ lane owns this file — conflict point is
+#       the single added `frame_phys & 0xFFF` check.
+#   STOP/deferrals: none. F-4 pin-only (already resolved at head).
+#   No contract pin found wanting — no STOP conditions.

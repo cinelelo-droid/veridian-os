@@ -519,11 +519,14 @@ fn ownership_gates_are_wired() {
         "cap/space.rs: IPC deposit must rebind each deposited child"
     );
     // Â§1.3 row 3: retypeâ†’IoMem consults the declared inventory and
-    // requires the caller's root to own the intersected device.
+    // requires the caller's root to own the intersected device under a
+    // live claim generation; F-24.8a-1: the installed cap is bound to
+    // every covered (DeviceId, claim_generation).
     for needle in [
         "ifletSome(tree)=claim_inventory_tree()",
         "MmioWindow::new(target_phys,total_size)",
-        "ownership::is_owned_by(&device.id(),caller_packed)",
+        "ownership::owner_of(&device.id())",
+        "ownership::bind_cap(node,edge_gen,device,claim_gen)",
     ] {
         assert!(
             flat.contains(needle),

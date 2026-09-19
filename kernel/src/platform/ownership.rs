@@ -446,8 +446,12 @@ impl DeviceBindingTable {
         }
     }
 
-    /// `(DeviceId, claim_generation)` bound to the cap instance at
-    /// `(cdt_node, cdt_gen)`, if any.
+    /// The first `(DeviceId, claim_generation)` bound to the cap instance
+    /// at `(cdt_node, cdt_gen)`, if any. A cap edge may carry several
+    /// bindings (Phase 24.8a: an IoMem retype cap covers every declared
+    /// device window it overlaps) — this is the confinement-gate view,
+    /// sufficient because all bindings of one edge share the same
+    /// OwningRoot by construction.
     #[must_use]
     pub fn binding_of(&self, cdt_node: u32, cdt_gen: u32) -> Option<(DeviceId, u32)> {
         self.records
@@ -457,17 +461,45 @@ impl DeviceBindingTable {
             .map(|record| (record.device(), record.claim_generation()))
     }
 
-    /// Whether `(device, claim_gen)` exactly matches the cap's binding.
+    /// EVERY `(DeviceId, claim_generation)` bound to the cap instance at
+    /// `(cdt_node, cdt_gen)` — the sweep/propagation view: a multi-bound
+    /// edge (F-24.8a-1) must release or rebind every claim it names, so
+    /// lifecycle paths iterate this list rather than the first match.
+    #[must_use]
+    pub fn bindings_of(
+        &self,
+        cdt_node: u32,
+        cdt_gen: u32,
+    ) -> heapless::Vec<(DeviceId, u32), MAX_DEVICE_BINDINGS> {
+        self.records
+            .iter()
+            .flatten()
+            .filter(|record| record.cdt_node == cdt_node && record.cdt_gen == cdt_gen)
+            .map(|record| (record.device(), record.claim_generation()))
+            .collect()
+    }
+
+    /// Whether `(device, claim_gen)` exactly matches one of the cap's
+    /// bindings.
     #[must_use]
     pub fn bound_to(&self, cdt_node: u32, cdt_gen: u32, device: &DeviceId, claim_gen: u32) -> bool {
-        self.binding_of(cdt_node, cdt_gen)
-            .map(|(d, g)| d == *device && g == claim_gen)
-            .unwrap_or(false)
+        self.records
+            .iter()
+            .flatten()
+            .any(|record| {
+                record.cdt_node == cdt_node
+                    && record.cdt_gen == cdt_gen
+                    && record.device == *device
+                    && record.claim_gen == claim_gen
+            })
     }
 
     /// Bind a cap instance to `(device, claim_gen)` (reserved for the
-    /// `SYS_DEVICE_CLAIM` install path, Phase 24.3). A CDT identity binds
-    /// at most once — a recycled node carries a new generation.
+    /// `SYS_DEVICE_CLAIM` install path, Phase 24.3 — and for
+    /// retype-minted IoMem caps since Phase 24.8a). One CDT identity
+    /// may bind to several devices (a retype window can cover several
+    /// declared windows); only an exact `(edge, device, gen)` duplicate
+    /// is rejected — a recycled node carries a new generation.
     pub fn bind(
         &mut self,
         cdt_node: u32,
@@ -475,7 +507,13 @@ impl DeviceBindingTable {
         device: DeviceId,
         claim_gen: u32,
     ) -> Result<()> {
-        if self.binding_of(cdt_node, cdt_gen).is_some() {
+        let exact_dup = self.records.iter().flatten().any(|record| {
+            record.cdt_node == cdt_node
+                && record.cdt_gen == cdt_gen
+                && record.device == device
+                && record.claim_gen == claim_gen
+        });
+        if exact_dup {
             return Err(PlatformError::DuplicateDevice);
         }
         let slot = self
@@ -488,10 +526,12 @@ impl DeviceBindingTable {
         Ok(())
     }
 
-    /// Propagate a parent cap's binding to a derived child node
+    /// Propagate ALL of a parent cap's bindings to a derived child node
     /// (reserved for the Phase 24.4 delegation gate: a legal intra-domain
     /// COPY/MINT of a device-resource cap keeps the binding so the child
-    /// is also confined; the binding never crosses OwningRoots).
+    /// is also confined; the binding never crosses OwningRoots). Atomic:
+    /// capacity is preflighted and a mid-loop failure unwinds the child
+    /// edge's partial set.
     pub fn rebind(
         &mut self,
         parent_node: u32,
@@ -499,25 +539,41 @@ impl DeviceBindingTable {
         child_node: u32,
         child_gen: u32,
     ) -> Result<()> {
-        let Some((device, claim_gen)) = self.binding_of(parent_node, parent_gen) else {
+        let parent_bindings = self.bindings_of(parent_node, parent_gen);
+        if parent_bindings.is_empty() {
             return Err(PlatformError::InvalidProperty);
-        };
-        self.bind(child_node, child_gen, device, claim_gen)
+        }
+        if self.free_slots() < parent_bindings.len() {
+            return Err(PlatformError::DeviceCapacityExceeded);
+        }
+        for (device, claim_gen) in parent_bindings.iter().copied() {
+            if self.bind(child_node, child_gen, device, claim_gen).is_err() {
+                // Unreachable after the capacity preflight (the child
+                // edge is fresh, so no exact duplicate is possible) —
+                // unwind defensively so a partial set never stands.
+                let _ = self.unbind(child_node, child_gen);
+                return Err(PlatformError::DeviceCapacityExceeded);
+            }
+        }
+        Ok(())
     }
 
-    /// Drop the binding for a swept cap identity (reserved for the
+    /// Drop EVERY binding of a swept cap identity (reserved for the
     /// Phase 24.5 revoke sweep; returns false when nothing was bound).
+    /// A multi-bound edge releases every claim it carried.
     pub fn unbind(&mut self, cdt_node: u32, cdt_gen: u32) -> bool {
-        let Some(index) = self.records.iter().position(|entry| {
-            entry
+        let mut removed = false;
+        for entry in self.records.iter_mut() {
+            if entry
                 .map(|record| record.cdt_node == cdt_node && record.cdt_gen == cdt_gen)
                 .unwrap_or(false)
-        }) else {
-            return false;
-        };
-        self.records[index] = None;
-        self.count -= 1;
-        true
+            {
+                *entry = None;
+                self.count -= 1;
+                removed = true;
+            }
+        }
+        removed
     }
 
     /// Whether any binding still references `(device, claim_gen)` —
@@ -699,16 +755,16 @@ pub fn mark_claim_active(device: &DeviceId, claim_generation: u32) -> bool {
 }
 
 /// The first-use hook (Phase 24.5c): a delivered cap just fired a verb
-/// successfully. Looks up the cap's claim binding and edges the claim
-/// to `Active` — one leaf-lock hold so the binding read and the phase
-/// write cannot interleave. Unbound caps are not delivered caps: the
-/// lookup misses and nothing is marked.
+/// successfully. Looks up the cap's claim bindings and edges every
+/// claim it names to `Active` — a multi-bound edge (F-24.8a-1)
+/// activates all covered claims in one leaf-lock hold so the binding
+/// read and the phase writes cannot interleave. Unbound caps are not
+/// delivered caps: the lookup misses and nothing is marked.
 pub fn note_bound_cap_use(cdt_node: u32, cdt_gen: u32) {
     let mut tables = CLAIM_TABLES.lock();
-    let Some((device, claim_gen)) = tables.bindings.binding_of(cdt_node, cdt_gen) else {
-        return;
-    };
-    let _ = tables.ownership.mark_active(&device, claim_gen);
+    for (device, claim_gen) in tables.bindings.bindings_of(cdt_node, cdt_gen) {
+        let _ = tables.ownership.mark_active(&device, claim_gen);
+    }
 }
 
 /// GCP-6 transition — the Phase 24.5c lifecycle resolution marks the
@@ -769,6 +825,19 @@ pub fn claim_capacity_free() -> (usize, usize) {
 #[must_use]
 pub fn binding_of(cdt_node: u32, cdt_gen: u32) -> Option<(DeviceId, u32)> {
     CLAIM_TABLES.lock().bindings.binding_of(cdt_node, cdt_gen)
+}
+
+/// Read-only binding query: EVERY `(DeviceId, claim_generation)` bound to
+/// the cap instance at `(cdt_node, cdt_gen)` — empty when unbound. A
+/// retype-minted IoMem cap can carry one binding per covered declared
+/// device (F-24.8a-1); lifecycle paths must observe the whole set.
+/// Callable under `CAP_SPACE` (leaf lock).
+#[must_use]
+pub fn bindings_of(
+    cdt_node: u32,
+    cdt_gen: u32,
+) -> heapless::Vec<(DeviceId, u32), MAX_DEVICE_BINDINGS> {
+    CLAIM_TABLES.lock().bindings.bindings_of(cdt_node, cdt_gen)
 }
 
 /// Whether any cap is still bound to `(device, claim_gen)` — the

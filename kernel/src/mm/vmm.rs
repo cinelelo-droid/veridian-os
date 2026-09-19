@@ -429,6 +429,13 @@ impl PageTableManager {
             );
         }
 
+        // F-24.8a-4: a physical base with bits set below the page
+        // boundary would silently contaminate the PTE's low flag bits
+        // (the write ORs phys into the entry) — refuse it outright.
+        if phys.as_u64() & 0xFFF != 0 {
+            return Err("physical address is not page-aligned");
+        }
+
         let pml4_idx = virt.pml4_index();
         let pdpt_idx = virt.pdpt_index();
         let pd_idx = virt.pd_index();
@@ -477,8 +484,10 @@ impl PageTableManager {
             }
             let pt = Self::table_at(PageTable::pte_addr(pd.entries[pd_idx]));
 
-            // Set the final PTE
-            pt.entries[pt_idx] = phys.as_u64() | flags.bits();
+            // Set the final PTE — mask phys to the address field so no
+            // out-of-range or stray bit can ever bleed into PTE flags
+            // (alignment is rejected above; the mask is the belt).
+            pt.entries[pt_idx] = (phys.as_u64() & PTE_ADDR_MASK) | flags.bits();
         }
         Ok(())
     }
