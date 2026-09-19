@@ -932,6 +932,49 @@ impl IommuManager {
             .ok_or(IommuError::DomainNotFound)
     }
 
+    /// R0.6 §4.5 step 2/3 for a whole domain (R0.7 25.13b, F-4):
+    /// quiesce+clear the context entry of EVERY device still assigned to
+    /// `domain` — siblings share the stamped DID and the blast radius, so
+    /// clearing only the faulting requester would leave the rest live
+    /// while the domain reads Quarantined. Each device's covering unit
+    /// resolves scope-exactly; a unit without a programmed root table
+    /// cannot hold a live CE and is skipped. The 25.5 domain-scoped
+    /// `InvalidatePlan` then runs once via `flush_domain` (DID-scoped on
+    /// every Intel unit — the only units that can cache these
+    /// translations). Borrows the manager — the drain caller already
+    /// holds `SMOKE_MANAGER`, so this never re-locks it. Any failure →
+    /// `Err` → the caller leaves `containment_confirmed` false (fail
+    /// closed). `Ok(n)` = n context entries provably cleared.
+    #[cfg(feature = "iommu-program")]
+    pub(crate) fn quarantine_domain(&self, domain: DmaDomainId) -> Result<usize, IommuError> {
+        let mut quiesced = 0usize;
+        for assignment in self
+            .assignments
+            .iter()
+            .filter(|entry| entry.domain == domain)
+        {
+            let unit_index = self.covering_unit_index(assignment.bdf)?;
+            let unit = &self.units[unit_index];
+            if unit.backend != IommuBackendKind::IntelVtd {
+                return Err(IommuError::UnsupportedIommu);
+            }
+            let Some(root) = unit.tables.intel_root else {
+                // No root table was ever programmed on this unit — no CE
+                // can exist to clear.
+                continue;
+            };
+            let sid = intel_encoding::vtd_source_id(
+                assignment.bdf.bus,
+                assignment.bdf.device,
+                assignment.bdf.function,
+            );
+            intel_vtd::quarantine_device_context(root, sid);
+            quiesced += 1;
+        }
+        intel_vtd::flush_domain(self, domain, None)?;
+        Ok(quiesced)
+    }
+
     fn log_backend_counts(&self) {
         let intel = self
             .units

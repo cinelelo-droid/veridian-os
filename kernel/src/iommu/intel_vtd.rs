@@ -1105,7 +1105,7 @@ impl VtdRegs {
 /// the CE so the device cannot install new translations. Returns the DID
 /// the entry was programmed with while present.
 #[cfg(feature = "iommu-program")]
-fn quarantine_device_context(root_table: PhysAddr, source_id: u16) -> Option<u16> {
+pub(crate) fn quarantine_device_context(root_table: PhysAddr, source_id: u16) -> Option<u16> {
     use super::intel_encoding::{context_entry_offset, root_entry_ctp};
 
     let bus = (source_id >> 8) as u8;
@@ -1213,6 +1213,7 @@ pub fn drain_unit_faults(
                     fault.reason,
                     fault.iova,
                     fault.device_attachment_id,
+                    manager,
                 );
                 stats.delivered += 1;
             }

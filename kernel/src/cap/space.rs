@@ -3713,6 +3713,10 @@ impl CapabilitySpace {
         reason: u64,
         iova: u64,
         device_attachment_id: u64,
+        // The only `iommu-program` caller (`drain_unit_faults`) already
+        // holds `SMOKE_MANAGER` — the quarantine leg borrows it rather
+        // than re-locking (CAP_SPACE → SMOKE_MANAGER order preserved).
+        #[cfg(feature = "iommu-program")] manager: &crate::iommu::IommuManager,
     ) {
         // Record the first fault and increment the count, then release the
         // borrow so the quarantine attempt can re-borrow `self`.
@@ -3751,7 +3755,11 @@ impl CapabilitySpace {
                 if fault_count >= budget {
                     // Enter the transient Faulted state while attempting the
                     // device-quarantine action (§4.5 step 2/3).
-                    let success = self.dma_domain_attempt_quarantine(domain_id);
+                    let success = self.dma_domain_attempt_quarantine(
+                        domain_id,
+                        #[cfg(feature = "iommu-program")]
+                        manager,
+                    );
                     (crate::dma_domain::DmaDomainLifecycle::Quarantined, success)
                 } else {
                     (crate::dma_domain::DmaDomainLifecycle::Faulted, false)
@@ -3797,7 +3805,21 @@ impl CapabilitySpace {
     /// context and flush the domain-scoped IOTLB.  Returns `true` only when
     /// the complete sequence can be proven.  In the default (TCG-only) build
     /// no `iommu-program` backend is compiled, so the attempt fails closed.
-    fn dma_domain_attempt_quarantine(&mut self, domain_id: u64) -> bool {
+    ///
+    /// R0.7 25.13b (F-4): under `iommu-program` the leg is real — the
+    /// manager quiesces+clears the context entries of EVERY device still
+    /// assigned to the domain's stamped DID (siblings included: same
+    /// domain, same DID, same blast radius) and runs the domain-scoped
+    /// `InvalidatePlan`; `containment_confirmed` is set only when the
+    /// whole sequence proves out. A domain that never materialized a DID
+    /// could never have been programmed — contained by construction
+    /// unless its `attached_devices` records claim otherwise (an
+    /// inconsistent pair fails closed).
+    fn dma_domain_attempt_quarantine(
+        &mut self,
+        domain_id: u64,
+        #[cfg(feature = "iommu-program")] manager: &crate::iommu::IommuManager,
+    ) -> bool {
         let Some(domain) = self.dma_domain_object(domain_id) else {
             return false;
         };
@@ -3806,21 +3828,17 @@ impl CapabilitySpace {
         // Without a programmed backend the transition is not provable.
         #[cfg(feature = "iommu-program")]
         {
-            for &token in domain.attached_devices.iter() {
-                let _ = token;
-                // F-15-2 / F-15-8: real DTE/context re-point and IOTLB flush
-                // evidence lives here and is host-gated.
+            match domain.iommu_domain {
+                Some(did) => manager
+                    .quarantine_domain(crate::iommu::DmaDomainId(did))
+                    .is_ok(),
+                None => domain.attached_devices.is_empty(),
             }
         }
 
         #[cfg(not(feature = "iommu-program"))]
         {
             let _ = domain_id;
-            return false;
-        }
-
-        #[cfg(feature = "iommu-program")]
-        {
             false
         }
     }
