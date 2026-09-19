@@ -295,13 +295,15 @@ mod tests {
             sync_idx < svc_idx && svc_idx < start_idx,
             "order: sync channel → service mint → start"
         );
-        // Failure discipline mirrors the sync block — claim anchors
-        // are revoked before the denied return.
+        // Failure discipline mirrors the sync block — every mint
+        // failure aborts through `spawn_unwind` (27.7 / 26-rev F-5),
+        // which revokes the installed claim anchors before the denied
+        // return.
         let block = service_mint_block();
         assert_eq!(
-            block.matches("cnode_revoke(spec.anchor_base+jasu64)").count(),
+            block.matches("spawn_unwind(").count(),
             4,
-            "each mint failure revokes the installed claim anchors"
+            "each mint failure aborts through spawn_unwind (anchors revoked)"
         );
         // The minted caps must be readable by the domain ELF — the
         // serial marker names the registered service for the 27.5

@@ -1066,6 +1066,11 @@ fn spawn_unwind(spec: &DriverDomainSpec, stage_hi: u64, claimed: usize, tcb_crea
         let _ = cnode_revoke(sync.init_i2d_slot);
         let _ = cnode_revoke(sync.init_d2i_slot);
     }
+    if let Some(svc) = &spec.service {
+        let _ = cnode_revoke(svc.endpoint_slot);
+        let _ = cnode_revoke(svc.provider_tcb_slot);
+        let _ = cnode_revoke(svc.client_endpoint_slot);
+    }
     for slot in spec.stage_slot..stage_hi {
         let _ = cnode_revoke(slot);
     }
@@ -1402,9 +1407,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
         ) == u64::MAX
         {
             print("[loader] failed to inject domain registry endpoint\n");
-            for j in 0..claimed {
-                let _ = cnode_revoke(spec.anchor_base + j as u64);
-            }
+            spawn_unwind(spec, stage + 1, claimed, true);
             return false;
         }
         if retype_endpoint(service.endpoint_slot) == u64::MAX
@@ -1417,9 +1420,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
             ) == u64::MAX
         {
             print("[loader] failed to inject domain service endpoint\n");
-            for j in 0..claimed {
-                let _ = cnode_revoke(spec.anchor_base + j as u64);
-            }
+            spawn_unwind(spec, stage + 1, claimed, true);
             return false;
         }
         if retype_tcb(service.provider_tcb_slot) == u64::MAX
@@ -1432,9 +1433,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
             ) == u64::MAX
         {
             print("[loader] failed to inject domain provider TCB\n");
-            for j in 0..claimed {
-                let _ = cnode_revoke(spec.anchor_base + j as u64);
-            }
+            spawn_unwind(spec, stage + 1, claimed, true);
             return false;
         }
         if retype_endpoint(service.client_endpoint_slot) == u64::MAX
@@ -1447,9 +1446,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
             ) == u64::MAX
         {
             print("[loader] failed to inject domain client endpoint\n");
-            for j in 0..claimed {
-                let _ = cnode_revoke(spec.anchor_base + j as u64);
-            }
+            spawn_unwind(spec, stage + 1, claimed, true);
             return false;
         }
         print("[loader] domain service '");

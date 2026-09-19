@@ -33,8 +33,10 @@ dispositions (per-item):
     every minted object on post-mint abort: claim anchors (release the
     claim + cascade delivered caps), sync-notification pair, stage
     frames (reclaim's unmap-then-free clears child-VSpace PTEs), bound
-    thread via tcb_delete, child root CNode cap (CDT cascade). Wired at
-    every `return false` after vspace_create. Documented residual
+    thread via tcb_delete, service-mint staging slots (27.3 legs — merged mid-flight,
+    their partial anchor-only aborts upgraded to the full unwind),
+    child root CNode cap (CDT cascade). Wired at every `return false`
+    after vspace_create. Documented residual
     (ring-3 cannot reach): the VSpace object (no SYS_VSPACE_DESTROY
     verb — page-table pages stay PMM-allocated) and the retyped TCB
     object (PinReason::SchedulerManaged — never cap-reclaimed). Bound:
@@ -94,6 +96,6 @@ flags: none — every Carries item dispositioned as ruled; F-12 verified
   (not merely assumed); no hands-off files touched (intel_vtd.rs /
   intel_encoding.rs read for pins only).
 
-suite: host 1594 passed / 0 failed / 19 ignored (1586 baseline + 8 new
-  pins) + 19 doctests; cargo check green (kernel default + milestone
+suite: host 1601 passed / 0 failed / 19 ignored (1593 post-27.3-merge
+  baseline + 8 new pins) + 19 doctests; cargo check green (kernel default + milestone
   triple; shared/init/libveridian/vmm_smoke).
