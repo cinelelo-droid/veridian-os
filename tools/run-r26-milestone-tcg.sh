@@ -425,9 +425,9 @@ CHAIN_A=(
     "[PHASE4] broker provisioned virtio-blk"
     "[init] Initramfs loaded successfully at ring 3!"
     "[init] 'virtio_blk_driver.elf' claimed by a DRIVER_DOMAINS spec"
-    "[loader] Spawning driver domain 'tcg_driver.elf'..."
+    "[loader] Spawning driver domain 'tcg_driver.elf"
     "[init-tcg] choreo thread started"
-    "[loader] Spawning driver domain 'virtio_blk_driver.elf'..."
+    "[loader] Spawning driver domain 'virtio_blk_driver.elf"
 )
 CHAIN_A_REGISTRY=(
     "[init] Found and spawning 'registry.elf' (Naming Server)..."
