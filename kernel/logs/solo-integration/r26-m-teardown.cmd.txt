@@ -1,0 +1,89 @@
+timestamp=2026-09-19T12:35:00Z
+runner=debug+fix lane (phase26 m — domain-exit teardown defect)
+step=r26-m — post-exit "root CNode still referenced after teardown"
+  + ring-3 #GP on every tcg_driver boot after its terminal stage
+base=hoplite/parion-f1e092d0 @ 1c47dd3 (p26/k-tcgrecheck + p26/g-s7landmine merged)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 6.2.0 TCG, OVMF 4M, -smp 1
+
+scope: root-cause which edge survives exit teardown, what the #GP is,
+  fix so the teardown sweeps ALL edges on the exit path, host pins,
+  TCG evidence of exit → teardown → PASS with no defect.
+
+reproduction (unmodified 1c47dd3 + one instrumented Phase-4 print,
+TCG, --with-registry):
+  Deterministic. The instrumented refuse line names the survivor:
+    [TCG-DRIVER] PASS
+    [DBG] root-ref survives: cnode=1 slot=260 gen=1 cdt=(64, 1)
+    [SYSCALL] SYS_PROCESS_EXIT: cspace destroy: root CNode still
+            referenced after teardown
+    [#GP DEBUG] RIP=0x400d20 CS=0x23 err=0x0 (hlt in
+            libveridian::process_exit's dead-man loop)
+  log: kernel/logs/r26-m/repro/logs/r24-6b-tcg.log
+
+root cause:
+  The survivor is init's own bookkeeping cap — cnode 1 = init's root,
+  slot 260 = spec.cnode_slot in init's DRIVER_DOMAINS manifest.
+  spawn_driver_domain (init/src/loader.rs) retypes the child's root
+  CNode into init's root at that slot; the cap's CDT edge is a root
+  edge of init's space (node 64), NOT inside the child's tree and NOT
+  claim-bound. The exit destroy's Phase 2b revokes (a) the tree's own
+  edges and (b) claim_binding_keys of claims OwningRoot-ed on the
+  destroyed root — the bookkeeping cap belongs to neither class, so
+  object_referenced(CNode, root) stays true and Phase 4 refuses.
+  On refusal SYS_PROCESS_EXIT returns u64::MAX; the fixture's
+  process_exit then spins hlt in ring-3 → privileged-instruction #GP
+  (RIP is the hlt site; moves between builds — 0x400f20 on the r26-k
+  binary, 0x400d20 on this one). Kernel teardown bug, not a fixture
+  exit-sequence bug — the dead-man hlt after a refused exit is the
+  documented signature.
+  Secondary damage on the refuse path: released/anchor_dead are
+  computed but resolve_swept_claims sits AFTER the Phase-4 return, so
+  a refused exit also left the claim record Live and its bound IRQ
+  line registered — orphan state.
+
+fix (kernel/src/cap/space.rs — in-lane):
+  ReclaimScope carries sever_inbound_root_edges; reclaim_pass's
+  destroy arm, right after the OwningRoot claim-binding revoke, scans
+  every CNode for a live edged cap naming the destroyed root and
+  revokes it — the same authority removal the claim sweep applies to
+  bound edges — and the total sweep below collects the corpses through
+  note_swept_cap (so derived descendants die by cascade).
+  Scoped to the domain-death entries only: the pub destroy_cspace
+  (SYS_PROCESS_EXIT) and destroy_cspace_handle (spawn rollback — same
+  latent defect shape) route through destroy_cspace_on_exit. A refused
+  exit is a wedge, not a contract — the domain is gone either way.
+  The strict space.destroy_cspace keeps the fail-closed refuse, so
+  the B-3 latch-release pin (r19_b4) is untouched and the REV-05
+  retain-on-foreign-ref semantics for interior objects are unchanged.
+
+host pins (kernel/tests/r01a-host/src/r26_m.rs, 4 tests — r26_j
+fixture shape, dev0 = the TCG test device):
+  r26_m_exit_destroy_severs_foreign_root_cap —
+    claim installed + IRQ bound under it; exit-mode destroy: Ok, the
+    bookkeeping slot is swept, object_referenced(root) false, root
+    object freed, broker anchor severed from the caller root, claim
+    released (re-claimable), bound line evicted by kill_claim_edges.
+  r26_m_exit_destroy_cascades_through_derived_root_caps —
+    a cap derived from the bookkeeping cap into a second foreign
+    CSpace dies with its parent edge — the "cap minted into ANOTHER
+    domain's space" hypothesis, pinned transitively.
+  r26_m_strict_destroy_still_refuses_foreign_root_cap —
+    strict entry keeps the pinned Err, severs nothing, leaves the
+    claim Live for retry.
+  r26_m_exit_entries_route_through_severing_destroy —
+    source pin: sever_inbound_root_edges exists, SYS_PROCESS_EXIT
+    routes through the severing entry.
+
+evidence:
+  repro log  kernel/logs/r26-m/repro/logs/r24-6b-tcg.log (refuse + #GP,
+             instrumented — names the surviving cap)
+  fixed log  kernel/logs/r26-m/fixed/logs/r24-6b-tcg.log — full
+    marker chain to [TCG-DRIVER] PASS, then
+      [A3] process exit: thread 7 exiting
+    with NO "still referenced" report and NO #GP; QEMU parks at the
+    120s timeout as usual (exit 124 = expected kill).
+  host suite: 1571 pass / 0 fail / 19 ignored (1567 baseline + 4 new)
+    + 19 doctests.
+  cargo check: veridian-kernel default + milestone triple
+    (r02b-i1-logical-topology,pci-program,iommu-program-confirm);
+    veridian-shared/init/libveridian/vmm_smoke/tcg_driver all green.
