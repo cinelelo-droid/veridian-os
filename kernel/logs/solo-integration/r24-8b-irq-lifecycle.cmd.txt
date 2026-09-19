@@ -1,0 +1,120 @@
+# r24-8b-irq-lifecycle — Phase 24.8b (IRQ lifecycle majors, lane J)
+# Base: origin/hoplite/parion-f1e092d0 @ 119ec74.
+# Branch: p24/j-irq-lifecycle.
+# Scope: the three IRQ-surface majors from the merged adversarial audit
+#   REVIEW-EXTERNAL-PHASE24-ADVERSARIAL-2026-09-19.md (F-1 line-identity
+#   truncation, F-2 immortal BOUND_INTERRUPTS, IRQ_ACK ownership gap),
+#   under the architect rulings in the work order.
+
+## Steps performed
+
+# 1. Branch + read
+git checkout -b p24/j-irq-lifecycle origin/hoplite/parion-f1e092d0
+# rust-toolchain.toml pins nightly-2026-09-02.
+# Read: audit findings (file:line cites), syscall/{abi.rs,mod.rs}
+#   BIND/ACK arms + BOUND_INTERRUPTS, arch/x86_64/{ioapic,idt,mod}.rs,
+#   platform/{device_tree,interrupt,ownership}.rs, cap/space.rs
+#   kill_claim_edges + sweep funnels, shared/src/syscall_abi.rs rows.
+
+# 2. Commit f31affe — F-1 line identity (no u16→u8 truncation)
+#    - ioapic.rs: configure_irq/mask/unmask take the full u16 line and
+#      return Result; new `pub const MAX_IRQ_LINE: u16 = (0x100 -
+#      IOREDTBL_BASE)/2` = 120 — the RTE pair IOREDTBL_BASE+2*irq must
+#      stay inside the u8 IOREGSEL space (line 119 → regs 0xFE/0xFF;
+#      the IRQ_BASE+irq vector bound 223 is looser). Out-of-range lines
+#      fail closed before any register write; all narrowing goes through
+#      u8::try_from — no `irq as u8` remains on the path.
+#    - device_tree.rs push_irq_source region: declare-time gate —
+#      `LegacyIsaLine{line >= MAX_BINDABLE_IRQ_LINE}` → typed
+#      PlatformError::InvalidProperty, fail-closed (the same check the
+#      dedup error already used; no new variant needed).
+#    - mod.rs: BIND arm rejects irq >= MAX_IRQ_LINE before the
+#      registry insert (entry rolled back if vector convert or
+#      configure_irq fails); ACK arm re-checks the bound; compile-time
+#      const assert pins device_tree's bound == ioapic's bound.
+#    - abi.rs: BoundInterrupt.irq widened u8 → u16.
+#    - Call-site adaptation in unowned arch files (flagged for
+#      coordinator): arch/x86_64/mod.rs 2× configure_irq calls now
+#      `let _ =` (lines 1/4 are statically in-bound), idt.rs mask call
+#      `u16::from(irq)` + `let _ =`.
+
+# 3. Commit 7b2ddfc — F-2 BOUND_INTERRUPTS is not immortal
+#    Implemented lifecycle-driven unbind (contract has no
+#    SYS_INTERRUPT_UNBIND row — rows 71–79 are generic
+#    SYS_DEVICE_RESERVED_*; none invented, per ruling).
+#    (a) claim death → unbind: BoundInterrupt gains
+#        `claim: Option<(DeviceId, u32)>` recorded at BIND via
+#        `ownership::binding_of(interrupt_cap edge)`. abi.rs
+#        `unbind_irq_lines_for_claim(device, gen)` evicts every entry
+#        under the key and masks the freed lines (ioapic call gated
+#        `target_os = "none"` — host harness mounts abi.rs without
+#        crate::arch). Wired via a one-line hook at the END of
+#        cap::space::kill_claim_edges (the sanctioned seam; anchor-
+#        revoke, destroy-sweep and driver-death all funnel through it).
+#        BOUND_INTERRUPTS is a leaf lock — the sweep holds CAP_SPACE,
+#        unbind takes only the registry, no lock cycle.
+#    (b) dead notification → reclaim: `reap_dead_bound_interrupts()`
+#        snapshot-then-evict (cap_still_live needs CAP_SPACE, never
+#        taken under the registry lock); BIND arm reaps before the
+#        already-bound/exhaustion checks so zombie slots cannot wedge
+#        a line or the table. `trigger_hardware_interrupt`'s dead-cap
+#        path (was: silent drop) now evicts the slot + masks the line.
+#    - BIND also rejects an Interrupt cap with no CDT edge (un-revokable
+#      cap = un-reclaimable binding).
+#    - Freed line re-binds (entry None → insert path unchanged);
+#      16-slot table kept; exhaustion remains `u64::MAX` (typed per the
+#      ABI's error channel — no IRQ-specific row exists to cite).
+
+# 4. Commit a17ba1f — IRQ_ACK ownership
+#    - abi.rs `irq_ack_allowed(bound, ack_cap)`: claim-bound line admits
+#      only a cap still bound to the same claim (binding_of propagates
+#      through rebind_cap, so delegated claim-internal caps qualify;
+#      foreign claim, unbound, or dead-edge caps fail). Non-claim line
+#      admits a live-edge singleton for the line (least privilege the
+#      object model supports — `is_valid_at` gates revoked-but-unswept
+#      caps; init's separately-minted CPTR_KB_IRQ keeps working).
+#    - ACK arm: after singleton+range gates, looks up the binding
+#      (absent → fail) then applies irq_ack_allowed before unmask.
+
+# 5. Commit 0933ab5 — r01a-host pins
+#    kernel/tests/r01a-host/src/r24_8b.rs (+mod in lib.rs): 6 pins —
+#    behavioral (declare bound boundary+capacity/dedup intact, claim-
+#    death eviction is claim-key-exact incl. generation + re-bind works,
+#    dead-notification reap + idempotent, ack-allowed matrix incl.
+#    dead-edge and edgeless rejects) + source-shape (no `irq as u8` on
+#    BIND/ACK/ioapic, MAX_IRQ_LINE bound at every ioapic entry point,
+#    kill_claim_edges calls unbind_irq_lines_for_claim, no
+#    SYS_INTERRUPT_UNBIND row invented, 16-slot registry + typed
+#    exhaustion + reap-before-exhaustion).
+#    Fixture note: cap_still_live/reap read the global CAP_SPACE, so the
+#    pins install notifications into CAP_SPACE under HARNESS_TEST_LOCK
+#    and reset it on exit.
+
+## Verification
+
+cd ~/repos/veridian-os
+cargo check -p veridian-kernel --target x86_64-unknown-none                          # green
+cargo check -p veridian-kernel --target x86_64-unknown-none --features r02b-i1-logical-topology  # green
+cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke --target x86_64-unknown-none  # green
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+    --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+#   → 1448 passed / 0 failed / 19 ignored (baseline 1442 + 6 new pins)
+
+## Out-of-lane touches (flagged for coordinator)
+
+# - kernel/src/cap/space.rs: one-line call at end of kill_claim_edges
+#   (the sanctioned revoke-sweep seam; disjoint from the other lane's
+#   ~1679–2300 + ~4243 regions).
+# - kernel/src/arch/x86_64/{mod.rs,idt.rs}: signature adaptation only —
+#   Result/`u16::from` at the three pre-existing ioapic call sites.
+# - kernel/tests/r01a-host/src/{r24_8b.rs,lib.rs}: lane pin convention
+#   (every implementation lane pins its own surface).
+
+## Flags / deferrals
+
+# - Claim-install bound (space.rs ~2153–2161, other lane's region): a
+#   plan could carry a line ≥120 — declare-time bound covers authored
+#   records, but if a claim plan can bypass push_irq_source entirely
+#   that lane should bound lines at install too. BIND re-check still
+#   fail-closes the syscall surface regardless.
+# - No STOPs hit; no docs/ring0 text touched; no `cargo fmt --all`.
