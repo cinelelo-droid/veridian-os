@@ -917,8 +917,30 @@ impl IommuManager {
         state: DmaDomainState,
     ) -> Result<(), IommuError> {
         let _ = self.domain(domain)?;
+        let blocked = self.blocked_domain;
         for assignment in self.assignments.iter_mut() {
             if assignment.bdf == bdf {
+                // P27 (27.7, REV-25 F-18): a live attached→attached
+                // re-point between distinct domains must not silently
+                // re-key the record — the device was never quiesced for
+                // the move (`detach_and_deprogram_device` runs
+                // `unprogram_device_context` BEFORE re-pointing into the
+                // blocked domain, which is why the park leg is legal).
+                // Legal re-points: idempotent same-domain refresh, unpark
+                // out of the blocked domain, park into the blocked
+                // domain. Anything else refuses — detach first.
+                let legal_repoint = assignment.domain == domain
+                    || Some(assignment.domain) == blocked
+                    || Some(domain) == blocked;
+                if !legal_repoint {
+                    crate::serial_println!(
+                        "[IOMMU] re-point bdf={} {}→{} refused (not quiesced)",
+                        bdf,
+                        assignment.domain.0,
+                        domain.0
+                    );
+                    return Err(IommuError::UnsafeToEnable);
+                }
                 assignment.domain = domain;
                 assignment.state = state;
                 assignment.hardware_programmed = false;
@@ -1215,6 +1237,15 @@ pub fn open_authorized_domain(
 /// Attach `bdf` to `domain` and program the real Root→Context routing so the
 /// device's DMA requests are translated through the authorized domain's
 /// second-level tables. Replaces the Phase-3 memory-only assignment.
+///
+/// P27 (27.7, REV-25 F-17) — §5.1 boundary: this manager-level attach does
+/// NOT run the §5.1 attach verdict; the gated path is the claim-domain one
+/// (`dma_domain_attach_device` → `attach_gate_program_irte`, which programs
+/// the IRTE then runs `attach_verdict`, unwinding both on refusal). The one
+/// caller this bypass serves is the G3 boot selftest
+/// (`virtio::boot_selftest`), which attaches before any claim exists — the
+/// bypass is the documented §5.2 exception for IR-absent/boot-fixed windows,
+/// not a hole in the claim path.
 #[cfg(feature = "iommu-program")]
 pub fn attach_and_program_device(
     domain: DmaDomainId,

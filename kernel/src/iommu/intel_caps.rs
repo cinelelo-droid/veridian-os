@@ -105,7 +105,15 @@ pub const fn select_aw(caps: &VtdCaps) -> Option<u8> {
 /// Probe policy over a CAP/ECAP register pair: decode the snapshot and
 /// select the context-entry AW. `None` when no legal AGAW exists.
 pub const fn probe(cap: u64, ecap: u64) -> Option<VtdUnitCaps> {
-    let caps = intel_encoding::decode_caps(cap, ecap);
+    let mut caps = intel_encoding::decode_caps(cap, ecap);
+    // P27 (27.7, REV-25 F-16): the context-entry DID field is 16 bits —
+    // a CAP.ND=7 unit reports an 18-bit domain-id width, which nothing
+    // the CE can express. `did_max` already clamps at 0xffff (25.13a);
+    // clamp the recorded width to the same bound so the unit's caps
+    // never describe a domain-id range the hardware cannot carry.
+    if caps.did_width > 16 {
+        caps.did_width = 16;
+    }
     let aw = match select_aw(&caps) {
         Some(aw) => aw,
         None => return None,
