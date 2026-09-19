@@ -52,11 +52,11 @@ implementation steps start.
 | P26-R1 | The contract is normative. No `docs/ring0/` text is rewritten by implementation lanes; divergences are flagged to the architect (R-24-6 carried). |
 | P26-R2 | One commit per step, sidecar per step (`kernel/logs/solo-integration/r26-*-*.cmd.txt`), ledger rows here only — no rows in PLAN-PHASE24/25. No `cargo fmt --all` (R-24-5 carried). |
 | P26-R3 | No hardware claims. TCG evidence proves the emulated path only (§10). QEMU's DMAR scopes the emulated virtio-blk — that is the authoring source for the claim target, not real enumeration. |
-| P26-R4 | The claim↔handoff join is opt-in by provenance: a PCI claim target with a registered `VIRTIO_DEVICES` entry mints the working handle (`object_ref` = table index, claim-bound); a PCI target without an entry keeps today's tagged-inert encoding. *Provisional.* |
-| P26-R5 | The claim-minted working handle consumes the `handed_off` latch (claim exclusivity makes a subsequent `SYS_VIRTIO_BIND` on the same BDF fail closed — symmetric with the existing `claim_state` check); revoke/re-claim semantics for the latch are settled in the join step (DQ-26-2). |
-| P26-R6 | The milestone run profile is the union `r02b-i1-logical-topology,pci-program,iommu-program-confirm` — the first run to compose the R0.8 inventory path with the R0.7 programming path. Composition must be verified before lane work fans out. |
-| P26-R7 | The PCI endpoint record's `PciMsi` source stays an MSI source: per §5 it delivers no Interrupt cap, and the DDENV entry publishes `non_isa_irq_count=1`. No fabricated ISA line is authored onto the PCI record for the milestone (DQ-26-1 covers whether a real INTx line should be authored). |
-| P26-R8 | When a `DRIVER_DOMAINS` spec claims the same ELF that `find_file("virtio_blk_driver.elf")` feeds to the legacy spawn, the domain spec wins and the legacy `SYS_VIRTIO_BIND` spawn is suppressed for it — otherwise init would bind-then-claim the same device and the second path fails closed on `claim_state`. |
+| P26-R4 | **Ratified.** The claim↔handoff join is opt-in by provenance: a PCI claim target with a registered `VIRTIO_DEVICES` entry mints the working handle (`object_ref` = table index, claim-bound); a PCI target without an entry keeps today's tagged-inert encoding. |
+| P26-R5 | **Ratified.** The claim-minted working handle consumes the `handed_off` latch (claim exclusivity makes a subsequent `SYS_VIRTIO_BIND` on the same BDF fail closed — symmetric with the existing `claim_state` check). DQ-26-2 resolved: the latch is **released on claim teardown** — gen-N's handle dies by construction, gen-N+1 must mint cleanly. |
+| P26-R6 | **Ratified.** The milestone run profile is the union `r02b-i1-logical-topology,pci-program,iommu-program-confirm` — the first run to compose the R0.8 inventory path with the R0.7 programming path. Composition must be verified (by `cargo check` under the triple) before lane work fans out. |
+| P26-R7 | **Ratified.** The PCI endpoint record's `PciMsi` source stays an MSI source: per §5 it delivers no Interrupt cap, and the DDENV entry publishes `non_isa_irq_count=1`. DQ-26-1 resolved: **no fabricated ISA line** this phase — INTx→GSI discovery (cfg 0x3C/0x3D + _PRT) is deferred; IRQ evidence stays on tcg_driver's declared ISA line. |
+| P26-R8 | **Ratified.** When a `DRIVER_DOMAINS` spec claims the same ELF that `find_file("virtio_blk_driver.elf")` feeds to the legacy spawn, the domain spec wins and the legacy `SYS_VIRTIO_BIND` spawn is suppressed for it (DQ-26-7 resolved: suppress, don't remove — other profiles stage the ELF without a spec). |
 
 ## Steps
 
@@ -165,5 +165,5 @@ path); contract text edits.
 | Role | Sign-off |
 |---|---|
 | PLANNING lane (this draft) | `phase26: PLAN-PHASE26 draft` |
-| ARCHITECT (rulings + step acceptance) | — |
+| ARCHITECT (rulings + step acceptance) | **Ratified 2026-09-19** (coordinator session): R1–R8 ratified. Step dispositions: 26.5 = **restrict** claims to `size_bits==12` IoMem windows, fail-closed at plan time (no map-slice decomposition this phase); 26.6 = **document** hardware-constrained always-R SLPT leaf (VT-d cannot express W-without-R; matches Linux). DQ-26-3 resolved: **no** OwningRoot check on `SYS_VIRTIO_*` use-verbs — cap possession is the check, confined to the claiming generation by the binding table. DQ-26-4 resolved: in-driver `Authority(DEVICE_DMA)` delivery + `SYS_DMA_DOMAIN_CREATE` evidence; `DMA_ATTACH` stays §5.1-gated (unreachable under TCG — recorded boundary). DQ-26-5 recorded as Track-E note, not a blocker. DQ-26-6 resolved: keep `0x30`; richer-class authoring deferred. 26.8 = stretch, launches only if slots allow post-26.7. |
 | RE-REVIEWER | — |
