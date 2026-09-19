@@ -59,6 +59,18 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
         scheduler::take_ipc_object_destroyed()
     }
 
+    // Phase 25.9 (P25-R8, DQ-25-7): polled VT-d fault drain at the
+    // DMA-family syscall boundary — the only hardware-fault feed this
+    // phase (no IRQ route, GAP-23-5 precedent). Draining here lets
+    // GETFAULT/attach/quiesce observe every hardware-recorded fault
+    // before they run.
+    #[cfg(feature = "iommu-program")]
+    if (crate::syscall::abi::SYS_DMA_DOMAIN_CREATE..=crate::syscall::abi::SYS_DMA_RESERVED_69)
+        .contains(&syscall_num)
+    {
+        crate::iommu::drain_faults();
+    }
+
     let ret = match syscall_num {
         SYS_SEND => {
             // RDI = endpoint CPtr
