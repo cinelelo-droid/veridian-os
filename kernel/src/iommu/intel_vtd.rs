@@ -1112,6 +1112,14 @@ pub fn program_device_irte(manager: &mut IommuManager, bdf: Bdf) -> Result<(), I
     };
     let sid = vtd_source_id(bdf.bus, bdf.device, bdf.function);
     let index = intel_ir::irte_index(sid, entries).ok_or(IommuError::ProgramGuardFailed)?;
+    // m-1 (26.9): claim the sid slot BEFORE the volatile writes — a
+    // CapacityFull after them would leave a live, untracked IRTE (an
+    // orphan route nothing can drop). Recording first keeps every error
+    // edge pre-write.
+    manager.units[unit_index]
+        .ir
+        .note_sid(sid)
+        .map_err(|_| IommuError::CapacityFull)?;
     let [lo, hi] = encode_irte_fixed(sid, IRTE_ATTACH_VECTOR, IRTE_ATTACH_DEST);
     unsafe {
         let slots = (base.as_u64() + DIRECT_MAP_OFFSET) as *mut u64;
@@ -1121,10 +1129,6 @@ pub fn program_device_irte(manager: &mut IommuManager, bdf: Bdf) -> Result<(), I
         core::ptr::write_volatile(slots.add(index as usize * 2), lo);
     }
     fence(Ordering::SeqCst);
-    manager.units[unit_index]
-        .ir
-        .note_sid(sid)
-        .map_err(|_| IommuError::CapacityFull)?;
     // M-2 (26.9): the written entry reaches the interrupt-entry cache
     // only through an IEC invalidation — without it silicon keeps the
     // stale (empty or stale-remap) route. Index-selective: IM=0 covers

@@ -90,4 +90,22 @@ mod tests {
         assert!(tables.contains("pub struct IntelInvQueue"));
         assert!(tables.contains("pub intel_invq: Option<IntelInvQueue>"));
     }
+
+    /// m-1: `note_sid` must claim the sid BEFORE the volatile IRTE
+    /// writes — a CapacityFull after them left a live, untracked IRTE
+    /// (an orphan route nothing could drop).
+    #[test]
+    fn m1_note_sid_before_irte_writes() {
+        let vtd = read_anchor("kernel/src/iommu/intel_vtd.rs");
+        let note = vtd
+            .find(".note_sid(sid)")
+            .expect("note_sid call missing");
+        let write = vtd
+            .find("write_volatile(slots.add(index as usize * 2 + 1), hi)")
+            .expect("IRTE hi write missing");
+        assert!(
+            note < write,
+            "note_sid must precede the volatile IRTE writes"
+        );
+    }
 }
