@@ -894,6 +894,12 @@ pub struct DomainServiceSpec {
     /// `DOMAIN_SERVICE_REQ_NOTIF_SLOT`/`DOMAIN_SERVICE_RSP_NOTIF_SLOT`.
     pub req_notif_slot: u64,
     pub rsp_notif_slot: u64,
+    /// 27.5 IRQ leg: init-root slot the domain's interrupt-target
+    /// notification is retyped into; minted ALL at
+    /// `DOMAIN_SERVICE_IRQ_NOTIF_SLOT`. The driver binds the claim
+    /// window's `Interrupt` cap to it when the record authored a
+    /// `LegacyIsaLine` (27.6); unbound it sits inert.
+    pub irq_notif_slot: u64,
 }
 
 /// A declarative driver-domain spawn entry — init's manifest-of-record
@@ -1072,6 +1078,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             client_endpoint_slot: 274,
             req_notif_slot: 275,
             rsp_notif_slot: 276,
+            irq_notif_slot: 277,
         }),
     },
     // e1000_claim_stub (P26-26.8 stretch): claims the DMAR-joined PCI
@@ -1587,6 +1594,16 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
                 service.rsp_notif_slot,
                 spec.cnode_slot,
                 veridian_shared::slot_layout::DOMAIN_SERVICE_RSP_NOTIF_SLOT,
+                libveridian::types::CapRights::ALL.0,
+                0,
+            ) == u64::MAX
+            // 27.5/27.6 IRQ leg target — bound by the driver only when
+            // the claim window delivered an Interrupt cap.
+            || retype_notification(service.irq_notif_slot) == u64::MAX
+            || cnode_mint(
+                service.irq_notif_slot,
+                spec.cnode_slot,
+                veridian_shared::slot_layout::DOMAIN_SERVICE_IRQ_NOTIF_SLOT,
                 libveridian::types::CapRights::ALL.0,
                 0,
             ) == u64::MAX

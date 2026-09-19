@@ -92,11 +92,13 @@ mod tests {
         let src = read_anchor(VBLK_MAIN);
         let entry = flat(&between(&src, "fn rust_entry(", "mod d3b"));
         assert!(
-            entry.contains("(dev.handle_slot,true)"),
-            "the corroborated DDENV entry supplies the claim handle + domain arm"
+            entry.contains("(dev.handle_slot,dev.irq_slot,true)"),
+            "the corroborated DDENV entry supplies the claim handle + irq slot + domain arm"
         );
         assert!(
-            entry.contains("(CHILD_CSPACE_VIRTIO_DEVICE_SLOT,false)"),
+            entry.contains(
+                "(CHILD_CSPACE_VIRTIO_DEVICE_SLOT,u64::from(DDENV_SLOT_NONE),false)"
+            ),
             "the no-RDI arm keeps the broker slot + legacy arm"
         );
         assert!(

@@ -108,6 +108,11 @@ pub const DOMAIN_SERVICE_REQ_NOTIF_SLOT: u64 = 100;
 /// the driver's chunk-consumed ack for streamed replies (the same
 /// latching discipline as DOMAIN_SERVICE_REQ_NOTIF_SLOT).
 pub const DOMAIN_SERVICE_RSP_NOTIF_SLOT: u64 = 101;
+/// 27.5 conditional IRQ leg (27.6): when the claim's record authors a
+/// `LegacyIsaLine`, the enlarged window installs an `Interrupt` cap and
+/// the driver binds it to this minted notification, then completes one
+/// request interrupt-driven (Notification wait + IRQ_ACK).
+pub const DOMAIN_SERVICE_IRQ_NOTIF_SLOT: u64 = 102;
 
 /// 27.5: the `blk` provider door endpoint, minted into the vfs_server
 /// child's CSpace by the init choreo — a spawn_agent child's SYS_CALL

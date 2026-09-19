@@ -50,7 +50,9 @@ mod tests {
         let start = src[..elf_idx]
             .rfind("DriverDomainSpec {")
             .expect("spec literal opens before its elf_name");
-        src[start..elf_idx + 1800].to_string()
+        // Byte-sliced — non-ASCII spec comments shift the byte count,
+        // keep slack well past the service block's last field.
+        src[start..elf_idx + 2200].to_string()
     }
 
     /// The `spec.service` mint block inside `spawn_driver_domain`.
@@ -168,7 +170,7 @@ mod tests {
     // ── Spec entry pins ────────────────────────────────────────────
 
     /// The vblk spec carries exactly the audited service block — name
-    /// `blk`, init-root staging slots 272..274 — and every other spec
+    /// `blk`, init-root staging slots 272..277 — and every other spec
     /// explicitly carries `service: None` (the plumbing is opt-in per
     /// spec, orthogonal to `requests`/`sync`).
     #[test]
@@ -180,6 +182,9 @@ mod tests {
             "endpoint_slot:272",
             "provider_tcb_slot:273",
             "client_endpoint_slot:274",
+            "req_notif_slot:275",
+            "rsp_notif_slot:276",
+            "irq_notif_slot:277",
         ] {
             assert!(block.contains(token), "vblk spec block missing {token}");
         }
@@ -241,8 +246,8 @@ mod tests {
     #[test]
     fn service_mint_set_source_pin() {
         let block = service_mint_block();
-        // Exactly six mints into the child — one per contract slot.
-        assert_eq!(block.matches("cnode_mint(").count(), 6);
+        // Exactly seven mints into the child — one per contract slot.
+        assert_eq!(block.matches("cnode_mint(").count(), 7);
         // (1) registry EP copy — a mint of init's existing cap (no
         // retype; the registry EP is shared), WRITE rights only.
         let reg = between(&block, "CPTR_REGISTRY_ENDPOINT", "u64::MAX");
@@ -275,6 +280,13 @@ mod tests {
         let rsp_n = between(&block, "service.rsp_notif_slot,", "u64::MAX");
         assert!(rsp_n.contains("DOMAIN_SERVICE_RSP_NOTIF_SLOT"));
         assert!(rsp_n.contains("CapRights::ALL.0"));
+        // (7) the IRQ-leg notification — minted ALL at 102; the driver
+        // binds the claim window's Interrupt cap to it when 27.6
+        // authored a line, otherwise it sits inert.
+        assert!(block.contains("retype_notification(service.irq_notif_slot)"));
+        let irq_n = between(&block, "service.irq_notif_slot,", "u64::MAX");
+        assert!(irq_n.contains("DOMAIN_SERVICE_IRQ_NOTIF_SLOT"));
+        assert!(irq_n.contains("CapRights::ALL.0"));
         // Every DOMAIN_SERVICE_* constant names exactly one mint.
         for slot in [
             "DOMAIN_SERVICE_REGISTRY_SLOT",
@@ -334,14 +346,14 @@ mod tests {
 
     /// The init-root staging slots the service block consumes are
     /// proven disjoint from the table's other allocations and from
-    /// every neighbouring range the r26_2/r26_8 audits named — 272..274
+    /// every neighbouring range the r26_2/r26_8 audits named — 272..277
     /// sit in the vblk domain's own stride tail, clear of the e1000
     /// pair at 280/281 and the staging band at 282..299.
     #[test]
     fn service_init_root_slots_audit() {
         // [lo, hi) ranges this spec's service plumbing owns in the
         // init root CNode.
-        let svc_ranges: [(u64, u64); 1] = [(272, 275)];
+        let svc_ranges: [(u64, u64); 1] = [(272, 278)];
         // Occupied init-root ranges — the r26_8 audit list plus this
         // spec's own pair (the stride tail is disjoint from its pair
         // by construction, pinned anyway).
@@ -381,6 +393,9 @@ mod tests {
             "endpoint_slot:272",
             "provider_tcb_slot:273",
             "client_endpoint_slot:274",
+            "req_notif_slot:275",
+            "rsp_notif_slot:276",
+            "irq_notif_slot:277",
         ] {
             assert!(block.contains(token), "audited value missing from spec: {token}");
         }

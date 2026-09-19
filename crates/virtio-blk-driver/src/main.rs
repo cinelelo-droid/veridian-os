@@ -7,8 +7,9 @@ use libveridian::ddenv::{
     DDENV_CLASS_GENERIC, DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_SLOT_NONE, DDENV_VERSION, Ddenv,
 };
 use libveridian::syscalls::{
-    dma_domain_create, print, thread_arg0, virtio_dma_map, virtio_get_status, virtio_notify,
-    virtio_read_isr, virtio_set_status, virtio_setup_queue, yield_now,
+    dma_domain_create, interrupt_bind, irq_ack, print, thread_arg0, virtio_dma_map,
+    virtio_get_status, virtio_notify, virtio_read_isr, virtio_set_status, virtio_setup_queue, wait,
+    yield_now,
 };
 #[cfg(not(feature = "storage-d1"))]
 use libveridian::syscalls::virtio_roundtrip_result;
@@ -172,6 +173,9 @@ enum DriverError {
     /// ADR-0009: a streaming request outside `1..=g3::D3_MAX_SECTORS`
     /// sectors, or a buffer whose length disagrees with the count.
     InvalidRange,
+    /// 27.5 IRQ leg: the bound notification never delivered the badge
+    /// within the bounded wait, or the arming IRQ_ACK failed.
+    IrqWait,
 }
 
 /// Single-threaded queue-0 driver. The raw window pointer is never promoted to
@@ -185,6 +189,10 @@ struct VirtioBlkDriver {
     /// Completed streaming reads (the D3 evidence counts the transport's
     /// device requests per operation).
     read_ops: u64,
+    /// Set only inside the 27.5 IRQ evidence leg — (Interrupt cap,
+    /// bound notification). When `Some`, request completion waits on
+    /// the bound notification instead of polling the used ring.
+    irq: Option<(u64, u64)>,
 }
 
 impl VirtioBlkDriver {
@@ -223,6 +231,7 @@ impl VirtioBlkDriver {
             avail_idx: 0,
             used_idx: 0,
             read_ops: 0,
+            irq: None,
         };
         unsafe {
             // Descriptor chain: header(dev-reads) -> data(dev-writes) -> status.
@@ -324,22 +333,45 @@ impl VirtioBlkDriver {
             self.write::<u16>(g3::OFF_AVAIL + 2, self.avail_idx);
         }
 
+        // 27.5 IRQ leg: when `irq` is armed, IRQ_ACK unmasks the line
+        // BEFORE the doorbell so a fast completion can't race the wait.
+        if let Some((irq_cap, _)) = self.irq {
+            irq_ack(irq_cap).map_err(|_| DriverError::IrqWait)?;
+        }
         virtio_notify(self.cap_cptr, 0).map_err(|_| DriverError::Notify)?;
 
-        // Bounded completion polling: ISR reads plus volatile memory observation.
         let expected_used = self.used_idx.wrapping_add(1);
-        let mut spins = 0u64;
-        while unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used
-            && spins < 10_000_000
-        {
-            spins += 1;
-            if spins & 0x3ff == 0 {
-                let _ = virtio_read_isr(self.cap_cptr);
+        if let Some((irq_cap, notif)) = self.irq {
+            // Interrupt-driven completion: bounded poll of the latching
+            // notification (SYS_WAIT drains pending bits, returns MAX
+            // when none are posted).
+            let mut seen = false;
+            for _ in 0..10_000_000 {
+                if wait(notif) & VBLK_IRQ_BADGE != 0 {
+                    seen = true;
+                    break;
+                }
+                yield_now();
             }
-            core::hint::spin_loop();
-        }
-        if unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used {
-            return Err(DriverError::PollTimeout);
+            let _ = irq_ack(irq_cap);
+            if !seen {
+                return Err(DriverError::IrqWait);
+            }
+        } else {
+            // Bounded completion polling: ISR reads plus volatile memory observation.
+            let mut spins = 0u64;
+            while unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used
+                && spins < 10_000_000
+            {
+                spins += 1;
+                if spins & 0x3ff == 0 {
+                    let _ = virtio_read_isr(self.cap_cptr);
+                }
+                core::hint::spin_loop();
+            }
+            if unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used {
+                return Err(DriverError::PollTimeout);
+            }
         }
         compiler_fence(Ordering::Acquire);
 
@@ -503,6 +535,9 @@ fn default_driver_error(error: DriverError) -> ! {
         DriverError::InvalidRange => {
             fail_and_park("[PHASE4] streaming range rejected\n")
         }
+        DriverError::IrqWait => {
+            fail_and_park("[PHASE4] irq-driven wait FAILED\n")
+        }
     }
 }
 
@@ -520,6 +555,7 @@ fn d1_fail(error: DriverError) -> ! {
         DriverError::BadUsedGeometry => fail_and_park("[D1] FAIL reason=used-geometry\n"),
         DriverError::BlockStatus => fail_and_park("[D1] FAIL reason=block-status\n"),
         DriverError::InvalidRange => fail_and_park("[D3] FAIL reason=invalid-stream-range\n"),
+        DriverError::IrqWait => fail_and_park("[D1] FAIL reason=irq-wait\n"),
     }
 }
 
@@ -849,9 +885,16 @@ struct ClaimedDevice {
     /// Child-root slot of the `Authority(DEVICE_DMA)` cap —
     /// `DDENV_SLOT_NONE` when the record declares no DMA scope.
     dma_authority_slot: u64,
+    /// Child-root slot of the claim-window `Interrupt` cap —
+    /// `DDENV_SLOT_NONE` when the record authored no `LegacyIsaLine`
+    /// (27.6 gates: pin!=0, routed line, no ISA-singleton collision).
+    irq_slot: u64,
     /// Claim generation the installed caps were minted under.
     generation: u32,
 }
+
+/// 27.5 IRQ leg badge — the bound notification's arrival bits.
+const VBLK_IRQ_BADGE: u64 = 0x2476;
 
 /// Corroborate the DDENV block read through the entry-RDI address:
 /// header, then resolve our own device entry — the (namespace,
@@ -877,6 +920,11 @@ fn corroborate_ddenv(ddenv_addr: u64) -> Option<ClaimedDevice> {
     Some(ClaimedDevice {
         handle_slot: u64::from(dev.handle_slot),
         dma_authority_slot: u64::from(dev.dma_authority_slot),
+        irq_slot: if dev.irq_count > 0 {
+            u64::from(dev.irq[0].cap_slot)
+        } else {
+            u64::from(DDENV_SLOT_NONE)
+        },
         generation: dev.claim_generation,
     })
 }
@@ -912,6 +960,38 @@ fn dma_evidence_leg(dev: &ClaimedDevice) {
     print("[VBLK] VBLK_ATTACH_GATED attach=never gate=s5.1-ir\n");
 }
 
+/// 27.5 conditional IRQ leg: `irq_slot` is the claim-window Interrupt
+/// cap's child slot when the DMAR authoring accepted the probed line
+/// (27.6 fail-closed gates). On an authored line the leg binds the cap
+/// to the minted IRQ notification, arms it with IRQ_ACK, and completes
+/// one 1-sector READ waiting on the notification — `VBLK_IRQ_DRIVEN`.
+/// Un-authored records (pin=0, unrouted, ISA-collision) mint no cap —
+/// the leg reports `VBLK_IRQ_ABSENT` instead of fabricating the leg.
+#[cfg(feature = "storage-d1")]
+fn irq_evidence_leg(driver: &mut VirtioBlkDriver, irq_slot: u64) {
+    if irq_slot == u64::from(DDENV_SLOT_NONE) {
+        print("[VBLK] VBLK_IRQ_ABSENT reason=no-authored-line\n");
+        return;
+    }
+    let notif = veridian_shared::slot_layout::DOMAIN_SERVICE_IRQ_NOTIF_SLOT;
+    if interrupt_bind(irq_slot, notif, VBLK_IRQ_BADGE).is_err() {
+        print("[VBLK] VBLK_IRQ_ABSENT reason=bind-failed\n");
+        return;
+    }
+    driver.irq = Some((irq_slot, notif));
+    let mut buf = [0u8; 512];
+    let ok = driver.read_sectors(0, 1, &mut buf).is_ok();
+    driver.irq = None;
+    if ok {
+        print("[VBLK] VBLK_IRQ_DRIVEN\n");
+    } else {
+        fail_and_park("[VBLK] FAIL reason=irq-driven-read\n");
+    }
+}
+
+#[cfg(not(feature = "storage-d1"))]
+fn irq_evidence_leg(_driver: &mut VirtioBlkDriver, _irq_slot: u64) {}
+
 extern "C" fn rust_entry() -> ! {
     let entry_rdi = unsafe { ENTRY_RDI };
     let arg0 = thread_arg0();
@@ -921,11 +1001,11 @@ extern "C" fn rust_entry() -> ! {
     print_hex(entry_rdi);
     print("\n");
 
-    let (cap_cptr, domain_arm) = if entry_rdi == 0 {
+    let (cap_cptr, irq_slot, domain_arm) = if entry_rdi == 0 {
         // Every non-domain spawn keeps R9 = 0 (24.8c) — the legacy
         // broker path provisioned this ELF.
         print("[VBLK] VBLK_LEGACY_MODE reason=no-rdi\n");
-        (CHILD_CSPACE_VIRTIO_DEVICE_SLOT, false)
+        (CHILD_CSPACE_VIRTIO_DEVICE_SLOT, u64::from(DDENV_SLOT_NONE), false)
     } else if entry_rdi != DDENV_MAP_VADDR || arg0 != DDENV_MAP_VADDR {
         // Both delivery doors must agree on the contract address
         // exactly; divergence is a spawn-contract breach, not a
@@ -954,7 +1034,7 @@ extern "C" fn rust_entry() -> ! {
                 print_u64(dev.dma_authority_slot);
                 print("\n");
                 dma_evidence_leg(&dev);
-                (dev.handle_slot, true)
+                (dev.handle_slot, dev.irq_slot, true)
             }
             None => {
                 // Doors agreed but the block did not resolve our entry —
@@ -990,7 +1070,7 @@ extern "C" fn rust_entry() -> ! {
     #[cfg(feature = "storage-d1")]
     print("[D1] driver alive\n");
 
-    let driver = match VirtioBlkDriver::new(cap_cptr, window) {
+    let mut driver = match VirtioBlkDriver::new(cap_cptr, window) {
         Ok(driver) => driver,
         Err(error) => {
             #[cfg(not(feature = "storage-d1"))]
@@ -1001,6 +1081,13 @@ extern "C" fn rust_entry() -> ! {
     };
     #[cfg(feature = "storage-d1")]
     print("[D1] queue ready\n");
+    // 27.5 conditional IRQ leg (27.6 merged): when the claim window
+    // carried a minted Interrupt cap, bind it to the domain's IRQ
+    // notification and complete one request interrupt-driven
+    // (Notification wait + IRQ_ACK). Absent cap → honest ABSENT marker.
+    if domain_arm {
+        irq_evidence_leg(&mut driver, irq_slot);
+    }
     run(driver, domain_arm)
 }
 

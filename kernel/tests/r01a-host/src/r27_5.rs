@@ -422,4 +422,33 @@ mod tests {
             ],
         );
     }
+    /// The 27.5 conditional IRQ leg (27.6): when the claim's record
+    /// authored a LegacyIsaLine the enlarged window mints an Interrupt
+    /// cap — the driver binds it to the minted IRQ notification, arms
+    /// with IRQ_ACK before the doorbell, waits on the bound badge, and
+    /// acks on completion (`VBLK_IRQ_DRIVEN`). Un-authored records mint
+    /// no cap — the leg reports `VBLK_IRQ_ABSENT` honestly instead of
+    /// fabricating. The pinned shape: DDENV irq_count selects the slot,
+    /// `irq` is Some only inside the leg, and completion is the bounded
+    /// notification poll — never the used-ring spin.
+    #[test]
+    fn driver_irq_leg_pinned() {
+        let flat_src = flat(&read_anchor(DRIVER));
+        for token in [
+            "irq_slot:u64",
+            "irq:Option<(u64,u64)>",
+            "VBLK_IRQ_DRIVEN",
+            "VBLK_IRQ_ABSENT",
+            "interrupt_bind(irq_slot,",
+            "irq_ack(irq_cap)",
+            "wait(notif)&VBLK_IRQ_BADGE",
+            "DOMAIN_SERVICE_IRQ_NOTIF_SLOT",
+        ] {
+            assert!(flat_src.contains(token), "driver missing {token}");
+        }
+        // The IRQ wait path is conditional — the polled loop remains
+        // the default completion path.
+        assert!(flat_src.contains("ifletSome((irq_cap,notif))=self.irq{"));
+        assert!(flat_src.contains("PollTimeout"));
+    }
 }

@@ -453,6 +453,7 @@ CHAIN_B=(
     "VBLK_ATTACH_GATED"
     "[D1] driver alive"
     "[D1] queue ready"
+    "[VBLK] VBLK_IRQ"
     "[D1] blk status ok"
     "[D1] superblock magic VRD1FS"
     "[D1] VFS mount ok"
