@@ -6602,6 +6602,14 @@ pub mod r24_5b;
 /// exactness.
 pub mod r24_6a;
 
+/// Phase 24.8b (adversarial audit majors): IRQ lifecycle pins — the u16
+/// line bound (declare-time `push_irq_source` gate + IOAPIC RTE-index
+/// bound + no u8 truncation at BIND/ACK), lifecycle-driven
+/// `BOUND_INTERRUPTS` unbind (claim-death sweep + dead-notification
+/// reclaim, no new syscall row), and IRQ_ACK ownership (same-claim or
+/// live-edge authority, fail-closed).
+pub mod r24_8b;
+
 /// Phase 24.8c / F-3 corrective: DDENV initial-RDI delivery pins —
 /// `SYS_TCB_CONFIGURE` arg6/R9 threads `initial_rdi` through
 /// `configure_user_thread` into the delivered switch frame and the
@@ -6609,7 +6617,6 @@ pub mod r24_6a;
 /// on both doors (RDI + arg0 read-back); every non-driver spawn and the
 /// fault-reply re-entry paths keep initial `RDI = 0`.
 pub mod r24_8c;
-
 /// Phase 25.3 / R0.7 DQ-25-9 (P25-R2/R4, GAP-25-11): CAP/ECAP capability
 /// probing — the cached per-unit snapshot (`VtdUnitCaps`), narrowest-legal
 /// AW selection over SAGAW∩MGAW, FRO-derived fault-record window (fixes
