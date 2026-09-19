@@ -34,6 +34,10 @@ The existing init profile then launches it as agent index 4 with the
 registry and self-endpoint slots it needs. The wrapper extracts the
 `[BLK-CONF]` output to `blk-conf-table.txt`.
 
+**Status:** the TCG leg is BLOCKED by F-28-2 (below); `expected/native-tcg.txt`
+is not pinned until the agent-4 spawn path works. Evidence of the blocked
+run: `kernel/logs/r28-2/tcg/logs/`.
+
 The live provider has already deposited a requester endpoint during the
 driver's in-process evidence session. Therefore the TCG client sets
 `fresh_provider: false`; the `no-hello` case is reported as
@@ -54,6 +58,17 @@ The fixed case order is:
 10. `device-io`
 
 ## Findings
+
+**F-28-2** — `init` cannot spawn any agent at `agent_idx = 4`
+(`vfs_server.elf`): `loader.rs` allocates PT_LOAD frames from
+`FRAME_ALLOC_START + agent_idx * 1000` = slot 4500, outside the radix-12
+root CNode (4096 slots) → `[SYSCALL] SYS_RETYPE: destination slot out of
+range` / `[loader] failed to allocate frame`. The idx-3 frame band (3500..4499)
+likewise runs through the worker TCB/notification bands at
+`3500 + idx*32` / `3600 + idx*32`. Observed on
+`89e16f0` with the r26 runner profile (`kernel/logs/r28-2/tcg/logs/r26-milestone-tcg.log`).
+Any profile that stages `vfs_server.elf` hits this; the fix belongs to
+the init lane (not touched here).
 
 **F-28-1** — `d3_contract.rs` documents `D3_OP_ACK` as the intermediate
 `STORE_CHUNK` ack, while the 27.4 provider (a pure RECV+SEND loop) sends

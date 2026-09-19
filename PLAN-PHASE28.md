@@ -90,6 +90,7 @@ source edits (28.4b is the only kernel-touching leg and is conditional).
 | G-19-2b EPT/NPT shootdown | P19 | → Phase 41 (Intel) / 37 (AMD) |
 | F-22-12, F-22-1 | P22 | → Phase 39 |
 | In-kernel Linux-smoke device models (RING0_SCOPE) | P7 legacy | frozen by ARCH-DECISION-3 §3; removed Phase 39 |
+| **F-28-2** `init` agent_idx 4 (`vfs_server.elf`) frame slots start at 4500 > radix-12 root CNode → spawn fails (`conformance/blk/README.md`) | 28.2b pre-run | blocks the BLK-CONF TCG leg and any `vfs_server.elf` profile; fix is an init-lane change (re-band `FRAME_ALLOC_START + idx*1000`), scheduled as **28.2c** after the Phase-27 ledger closes |
 | `vfs` write-through / `D3_VFS_WRITE` | P27 out-of-scope | stays amendment-class; DQ-RM-4 default = no |
 
 ## Design questions (provisional — evidence may revise)
