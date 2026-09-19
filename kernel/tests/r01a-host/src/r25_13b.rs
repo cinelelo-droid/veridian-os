@@ -247,15 +247,20 @@ mod tests {
     }
 
     #[test]
-    fn program_device_irte_records_the_sid_after_the_write() {
+    fn program_device_irte_records_the_sid_before_the_write() {
+        // m-1 (26.9): the sid record moved BEFORE the volatile writes —
+        // a CapacityFull after them orphaned a live, untracked IRTE.
+        // The verdict still reads the record (it runs post-program); the
+        // pinned invariant is now record → write → fence → invalidate.
         let src = read_anchor("kernel/src/iommu/intel_vtd.rs");
         let body = cfg_body(&src, "pub fn program_device_irte(");
+        let record = pos(body, "note_sid(sid)");
         let write = pos(body, "write_volatile");
         let fence = pos(body, "fence(Ordering::SeqCst)");
-        let record = pos(body, "note_sid(sid)");
+        let iec = pos(body, "iec_invalidate_irte");
         assert!(
-            write < fence && fence < record,
-            "IRTE write → fence → sid record — the verdict then reads the record"
+            record < write && write < fence && fence < iec,
+            "sid record → IRTE write → fence → IEC invalidate — the verdict then reads the record"
         );
     }
 
