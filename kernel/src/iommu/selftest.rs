@@ -118,7 +118,7 @@ fn run_roundtrip(manager: &mut IommuManager) -> Result<(), IommuError> {
     crate::serial_println!("[PHASE3] iommu roundtrip readback ok");
 
     manager.unmap_iova(domain, Iova(SELFTEST_IOVA_BASE), SELFTEST_IOVA_LEN)?;
-    manager.flush_iotlb()?;
+    manager.flush_iotlb_domain(domain)?;
     crate::serial_println!("[PHASE3] iommu roundtrip unmap+flush ok");
 
     // Post-unmap: leaf PTE must be not-present (translation fails).
