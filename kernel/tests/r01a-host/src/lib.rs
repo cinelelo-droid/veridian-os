@@ -6700,6 +6700,15 @@ pub mod r25_10;
 // DID-width bound clamped to the 16-bit hardware field.
 pub mod r25_13a;
 
+// ─── Phase 25.13b (R0.7 internal audit, F-3/F-4/F-5/F-10/F-11): the
+// attach/quarantine control-surface fixes — map_iova record atomicity
+// (pre-check + full unwind), real sibling-CE quarantine with
+// containment confirmation, the §5.1 gate reading live runtime IR
+// state (program→record→verdict), SeqCst fences before invalidate on
+// the unmap/quiesce/detach legs, and `forget_sid` dropping the stale
+// record on unprogram.
+pub mod r25_13b;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
