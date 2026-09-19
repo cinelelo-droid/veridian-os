@@ -5,6 +5,8 @@
 
 use core::ptr::{read_volatile, write_volatile};
 
+use crate::mm::address::DIRECT_MAP_OFFSET;
+
 /// I/O APIC Register Addresses (Memory Mapped I/O).
 /// `IOREGSEL` is the register select index (u8);
 /// `IOWIN` is the data window for the selected register.
@@ -50,7 +52,10 @@ pub unsafe fn read_register(base: *mut u8, reg: u8) -> u32 {
 /// Note: On real hardware this should be parsed from ACPI tables.
 /// For now we hardcode the standard PC AT compatible location.
 fn get_ioapic_base() -> *mut u8 {
-    0xFEC0_0000 as *mut u8
+    // Direct-map alias: mm::init step 4.5 deliberately drops the
+    // bootloader's 1-4 GiB identity entries (cache-alias hygiene on
+    // MMIO), so the raw phys address is unmapped at this point.
+    (0xFEC0_0000 + DIRECT_MAP_OFFSET) as *mut u8
 }
 
 /// Configure an IRQ routing in the I/O APIC.
