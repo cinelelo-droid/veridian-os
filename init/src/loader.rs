@@ -5,8 +5,8 @@ use veridian_shared::ddenv::*;
 use veridian_shared::inventory::*;
 use veridian_shared::syscall_abi::{
     AUTHORITY_GRANT_VM_HOSTING, CAP_RIGHT_READ, CAP_RIGHT_WRITE, CLAIM_ACCESS_EXCLUSIVE,
-    CSPACE_IOPORT_SLOT, CSPACE_SELF_SLOT, DEVICE_NS_AUTHORITY, DEVICE_NS_PLATFORM,
-    SYS_IOPORT_ENABLE,
+    CSPACE_IOPORT_SLOT, CSPACE_SELF_SLOT, DEVICE_NS_AUTHORITY, DEVICE_NS_PCI_BDF,
+    DEVICE_NS_PLATFORM, SYS_IOPORT_ENABLE,
 };
 
 #[repr(C, packed)]
@@ -834,12 +834,21 @@ pub struct DriverDomainSpec {
 /// The declarative driver-domain table.
 ///
 /// Slot budget (init root CNode, radix 12): the `agent_idx`-style
-/// cnode/tcb pair continues from the existing spawns (idx 5, 6 →
-/// 250/251, 260/261); anchors live at 400..416 and the per-page
-/// staging windows at 420..444 / 465..489 — all inside the free band
-/// between the agent self-endpoint/scratch range and
-/// `AGENT_MEM_GRANT_SLOT` (490), and clear of the 24.6b choreography
-/// slots (450..453) and the validate-time claim windows (460..464).
+/// cnode/tcb pair continues from the existing spawns (idx 5, 6, 7 →
+/// 250/251, 260/261, 270/271); anchors live at 400..420 and the
+/// per-page staging windows at 342..399 / 420..444 / 465..489 — all
+/// inside the free bands around the agent self-endpoint/scratch range
+/// (300..341) and `AGENT_MEM_GRANT_SLOT` (490), and clear of the
+/// 24.6b choreography slots (450..453) and the validate-time claim
+/// windows (460..464).
+///
+/// P26-R8: a spec here *claims* its initramfs member — init's legacy
+/// `spawn_virtio_driver`/`SYS_VIRTIO_BIND` dispatch consults
+/// [`spec_claims_elf`] and suppresses that path when a spec matches
+/// (profiles that stage the ELF without a spec keep the legacy door;
+/// with a spec the claim is the only device-delivery door and profile
+/// composition decides whether the claimable record exists — P26-R6's
+/// r02b inventory + pci-program + iommu triple).
 pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // vmm_smoke: claims the VM_HOSTING authority record (ns=2,id=0).
     // The issued Authority cap lands at cptr 32
@@ -890,7 +899,49 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             child_d2i_slot: 42,
         }),
     },
+    // virtio_blk_driver (P26-26.2): claims the DMAR-joined PCI
+    // endpoint record for the emulated virtio-blk device at 00:03.0 —
+    // the record id is the PCI-BDF packing `bus<<16|dev<<11|fn<<8`
+    // (0x1800) and `class_tag` is the tag `join_iommu_inventory`
+    // stamps on DMAR-scope-derived endpoints
+    // (`DMAR_ENDPOINT_TYPE_TAG` = 0x30). The record carries no MMIO or
+    // ISA-IRQ (its PciMsi source is non-ISA) but does declare a DMA
+    // scope, so the claim window is two slots at cptr 64:
+    // Authority(DEVICE_DMA)@64, working VirtioDevice handle@65 — the
+    // claim↔handoff join (26.1) mints the handle with the
+    // VIRTIO_DEVICES entry index when the BDF is registered under
+    // pci-program. No sync choreography — the driver serves its
+    // block RPCs directly on the endpoint it opens itself.
+    // Anchor base 416 is the band tail — vmm_smoke staging starts at
+    // 420, so headroom under this base is 416..419 (4 requests); the
+    // spec declares exactly one.
+    DriverDomainSpec {
+        elf_name: "virtio_blk_driver.elf",
+        cnode_slot: 270,
+        tcb_slot: 271,
+        anchor_base: 416,
+        stage_slot: 342,
+        grant_untyped: true,
+        requests: &[DomainDeviceRequest {
+            namespace: DEVICE_NS_PCI_BDF as u8,
+            record_id: 0x1800,
+            class: DDENV_CLASS_GENERIC,
+            class_tag: 0x30,
+            access: CLAIM_ACCESS_EXCLUSIVE as u8,
+            base_slot: 64,
+        }],
+        sync: None,
+    },
 ];
+
+/// P26-R8: does a `DRIVER_DOMAINS` spec claim this initramfs member?
+/// A spec-claimed ELF is provisioned by `spawn_driver_domain` — the
+/// claim is the device-delivery door — so init's legacy
+/// `spawn_virtio_driver`/`SYS_VIRTIO_BIND` dispatch must suppress it
+/// (an ELF with no spec keeps the legacy path).
+pub fn spec_claims_elf(elf_name: &str) -> bool {
+    DRIVER_DOMAINS.iter().any(|spec| spec.elf_name == elf_name)
+}
 
 /// Spawn a driver domain: provision the Minimal-shaped root, resolve +
 /// claim every declared request, author + map the DDENV read-only, and

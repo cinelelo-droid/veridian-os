@@ -2621,6 +2621,12 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
             // 4. Spawn the ring-3 virtio-blk driver ONLY when its ELF was
             //    staged into this profile's initramfs (G3 runs). Absent file
             //    keeps every other boot marker-free.
+            //
+            //    P26-R8: when a DRIVER_DOMAINS spec claims this ELF the
+            //    domain spec wins — the claim path delivers the device,
+            //    so the legacy SYS_VIRTIO_BIND spawn is suppressed for
+            //    it. Conditional on spec-collision only: profiles that
+            //    stage the ELF without a spec keep this legacy spawn.
             if let Some(driver_data) = archive.find_file("virtio_blk_driver.elf") {
                 let magic_ok = driver_data.len() >= 4
                     && driver_data[0] == 0x7F
@@ -2628,10 +2634,16 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     && driver_data[2] == b'L'
                     && driver_data[3] == b'F';
                 if magic_ok {
-                    print(
-                        "[init] Found and spawning 'virtio_blk_driver.elf' (ring-3 virtio-blk)...\n",
-                    );
-                    crate::loader::spawn_virtio_driver(driver_data);
+                    if crate::loader::spec_claims_elf("virtio_blk_driver.elf") {
+                        print(
+                            "[init] 'virtio_blk_driver.elf' claimed by a DRIVER_DOMAINS spec — legacy spawn suppressed (P26-R8)\n",
+                        );
+                    } else {
+                        print(
+                            "[init] Found and spawning 'virtio_blk_driver.elf' (ring-3 virtio-blk)...\n",
+                        );
+                        crate::loader::spawn_virtio_driver(driver_data);
+                    }
                 } else {
                     print("[init] Validation FAIL: Invalid 'virtio_blk_driver.elf'.\n");
                 }

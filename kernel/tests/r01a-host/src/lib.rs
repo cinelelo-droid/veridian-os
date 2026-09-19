@@ -6738,6 +6738,15 @@ pub mod r25_13c;
 // encoding.
 pub mod r26_1;
 
+// ─── Phase 26.2 (P26-R8): init DRIVER_DOMAINS spec for
+// virtio_blk_driver.elf — claims the DMAR-joined 00:03.0 endpoint
+// record (ns=0, record_id 0x1800 = bus<<16|dev<<11|fn<<8, GENERIC/0x30,
+// EXCLUSIVE, 2-slot window @64/65) — plus the spec-collision
+// suppression of the legacy spawn_virtio_driver/SYS_VIRTIO_BIND path,
+// and the slot-audit pins proving the declared init-root windows are
+// disjoint from every existing allocation.
+pub mod r26_2;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
