@@ -3559,8 +3559,12 @@ impl CapabilitySpace {
     /// overload no longer exists) as the §6.4 authority presentation.
     /// The kernel gathers the `IommuAssignmentInput` internally (A-17-a),
     /// consults the `DeviceBroker` policy (A-17-b), and then enforces the
-    /// §5.1 IR precondition.  In Phase 18 the IR gate is always a typed
-    /// `UnsupportedBackend` refusal — no real device is ever attached.
+    /// §5.1 IR precondition.  R0.7 step 25.8 re-pointed that gate from the
+    /// blanket `UnsupportedBackend` refusal to the covering unit's
+    /// published IR state: attach proceeds only when IR is enabled AND
+    /// the device's source-id IRTE is programmed; absent/unsupported
+    /// stays fail-closed.  The `not(test)` arm still refuses — the real
+    /// attach/detach path is step 25.10.
     pub(crate) fn dma_domain_attach_device(
         &mut self,
         root_cnode: ObjectHandle,
@@ -3640,7 +3644,7 @@ impl CapabilitySpace {
             }
 
             // A-17-a: kernel-gathered `IommuAssignmentInput`; no caller data.
-            let input = {
+            let (input, covering_ir) = {
                 // B1 host tests may install a synthetic device tree directly
                 // (see `B1_TEST_DEVICE_TREE`) because `PHASE2_STATE` is a
                 // one-shot `spin::Once` shared with unrelated phase-2 tests.
@@ -3660,7 +3664,12 @@ impl CapabilitySpace {
                     }
                     None => (DeviceProtection::Blocked, None, false),
                 };
-                IommuAssignmentInput {
+                // R0.7 25.8 (P25-R5): the covering unit's published IR
+                // state — the gate's §5.1 evidence.
+                let covering_ir = tree.and_then(|tree| {
+                    iommu_unit.and_then(|id| tree.iommu_unit(id)).map(|u| u.ir())
+                });
+                let input = IommuAssignmentInput {
                     device_id,
                     bdf: Some(pci_bdf),
                     coverage,
@@ -3688,7 +3697,8 @@ impl CapabilitySpace {
                     // DQ-25-6: no backend programs identity mappings in this
                     // phase, so no caller requests the P25-R7 escape hatch.
                     identity_map_policy: false,
-                }
+                };
+                (input, covering_ir)
             };
 
             // A-17-b: broker-issued `DmaDomainAuthority` is enforced through the
@@ -3729,11 +3739,35 @@ impl CapabilitySpace {
                 }
             }
 
-            // §5.1 IR precondition: no interrupt-remapping implementation exists
-            // in Phase 18, so real-device attach always refuses fail-closed.
-            Err(DmaDomainError::UnsupportedBackend(
-                "interrupt remapping is a precondition for device assignment and is not available in this phase",
-            ))
+            // §5.1 (R0.7 25.8, P25-R5): the gate is re-pointed from the
+            // honest-absent refusal to the covering unit's *published* IR
+            // state — attach proceeds only when the unit has IR enabled
+            // AND the device's source-id IRTE is programmed. Absent
+            // support, an unenabled unit, or a missing/mismatched entry
+            // all stay fail-closed `UnsupportedBackend`.
+            let source_id = crate::iommu::intel_encoding::vtd_source_id(
+                pci_bdf.bus(),
+                pci_bdf.device(),
+                pci_bdf.function(),
+            );
+            match covering_ir {
+                Some(ir) => match ir.attach_verdict(source_id) {
+                    Ok(()) => Ok(()),
+                    Err(crate::platform::device_tree::IrAttachDeny::NotEnabled) => {
+                        Err(DmaDomainError::UnsupportedBackend(
+                            "interrupt remapping is a precondition for device assignment and the covering unit has not enabled IR",
+                        ))
+                    }
+                    Err(crate::platform::device_tree::IrAttachDeny::SourceIdNotProgrammed) => {
+                        Err(DmaDomainError::UnsupportedBackend(
+                            "interrupt remapping is a precondition for device assignment and the device source-id is not in the unit's IR table",
+                        ))
+                    }
+                },
+                None => Err(DmaDomainError::UnsupportedBackend(
+                    "interrupt remapping is a precondition for device assignment and no covering unit publishes IR state",
+                )),
+            }
         }
     }
 
