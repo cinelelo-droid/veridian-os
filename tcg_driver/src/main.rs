@@ -8,8 +8,13 @@
 //! address arrives via `thread_arg0` (`DDENV_MAP_VADDR`).
 //!
 //! Evidence chain this domain emits (serial markers, `[TCG-DRIVER]`
-//! prefix, consumed by tools/run-r24-6b-tcg.sh):
-//!   claim corroborated → iomem mapped → irq bound → irq armed
+//! prefix, consumed by tools/run-r24-6b-tcg.sh /
+//! tools/run-r26-b-tcg-rdi.sh):
+//!   boot arg0= rdi= → TCG_RDI_MATCH (24.8c: initial RDI = arg0 =
+//!   DDENV_MAP_VADDR — the R9 entry-register door and the
+//!   SYS_THREAD_ARG0 read-back door agree) → claim corroborated
+//!   (DDENV read through the rdi-delivered address) → iomem mapped
+//!   → irq bound → irq armed
 //!   → irq notified (real GSI-11 delivery via a QEMU isa-serial
 //!   0x3e8/irq=11 programmed by init's choreography thread)
 //!   → irq acked → handle touched → caps dead (anchor-revoke)
@@ -26,7 +31,7 @@
 use core::panic::PanicInfo;
 
 use libveridian::ddenv::{
-    Ddenv, DDENV_CLASS_GENERIC, DDENV_MAGIC, DDENV_SLOT_NONE, DDENV_VERSION,
+    Ddenv, DDENV_CLASS_GENERIC, DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_SLOT_NONE, DDENV_VERSION,
 };
 use libveridian::syscalls::{
     interrupt_bind, irq_ack, print, process_exit, retype, signal, thread_arg0, virtio_get_status,
@@ -178,13 +183,52 @@ fn touch_iomem(iomem_slot: u64, vaddr: u64) -> bool {
     true
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn _start() -> ! {
+/// Raw `rdi` as delivered at thread entry — the R0.8 §3
+/// entry-register channel (`SYS_TCB_CONFIGURE` R9 → `CpuContext.rdi`).
+/// Written by the `_start` prologue below as its first instruction,
+/// before any Rust code can clobber the register; read once by
+/// `rust_entry`.
+static mut ENTRY_RDI: u64 = 0;
+
+core::arch::global_asm!(
+    // ELF entry per agent.ld (`ENTRY(_start)`). Nothing precedes the
+    // store — the captured value is the register image the kernel
+    // seeded, not an ABI-inferred argument.
+    ".global _start",
+    "_start:",
+    "mov qword ptr [rip + {slot}], rdi",
+    "jmp {entry}",
+    slot = sym ENTRY_RDI,
+    entry = sym rust_entry,
+);
+
+extern "C" fn rust_entry() -> ! {
+    let entry_rdi = unsafe { ENTRY_RDI };
+    let arg0 = thread_arg0();
     print("[TCG-DRIVER] boot arg0=");
-    print_hex(thread_arg0());
+    print_hex(arg0);
+    print(" rdi=");
+    print_hex(entry_rdi);
     print("\n");
 
-    let gen1 = corroborate_ddenv(thread_arg0());
+    // 24.8c: both delivery doors must agree on DDENV_MAP_VADDR.
+    if entry_rdi == DDENV_MAP_VADDR && arg0 == DDENV_MAP_VADDR {
+        print("[TCG-DRIVER] TCG_RDI_MATCH rdi=arg0=");
+        print_hex(entry_rdi);
+        print("\n");
+    } else {
+        print("[TCG-DRIVER] TCG_RDI_MISMATCH rdi=");
+        print_hex(entry_rdi);
+        print(" arg0=");
+        print_hex(arg0);
+        print("\n");
+        fail("initial-rdi/arg0 divergence");
+    }
+
+    // DDENV corroboration reads through the rdi-delivered address —
+    // the entry-register channel is the contract surface under
+    // evidence; arg0 is the read-back door the MATCH marker checked.
+    let gen1 = corroborate_ddenv(entry_rdi);
     print("[TCG-DRIVER] claim corroborated gen=");
     print_u64(gen1 as u64);
     print("\n");
