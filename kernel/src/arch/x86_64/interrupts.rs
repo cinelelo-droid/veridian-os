@@ -197,6 +197,14 @@ pub extern "C" fn device_not_available_handler(_frame: &InterruptFrame) {
 
 /// Double Fault (#DF, vector 8) — ALWAYS uses IST to guarantee clean stack
 pub extern "C" fn double_fault_handler(frame: &InterruptFrame) {
+    // Lock-free emit BEFORE any locked print: a #DF arriving while the
+    // preempted context still holds the SERIAL mutex deadlocks the normal
+    // path -- the emergency write is the only record that survives.
+    crate::serial::emergency_write_str("\n[#DF-EMERG] rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str(" rsp=0x");
+    crate::serial::emergency_write_hex(frame.rsp);
+    crate::serial::emergency_write_str("\n");
     crate::serial_println!("╔══════════════════════════════════════════╗");
     crate::serial_println!("║         DOUBLE FAULT EXCEPTION           ║");
     crate::serial_println!("╠══════════════════════════════════════════╣");
@@ -365,6 +373,18 @@ pub extern "C" fn page_fault_handler(frame: &InterruptFrame) {
     unsafe {
         core::arch::asm!("mov {}, cr2", out(reg) faulting_address, options(nomem, nostack));
     }
+
+    // Lock-free emit BEFORE any locked print -- a #PF taken inside a
+    // serial critical section would otherwise deadlock with no record.
+    crate::serial::emergency_write_str("\n[#PF-EMERG] cr2=0x");
+    crate::serial::emergency_write_hex(faulting_address);
+    crate::serial::emergency_write_str(" rip=0x");
+    crate::serial::emergency_write_hex(frame.rip);
+    crate::serial::emergency_write_str(" rsp=0x");
+    crate::serial::emergency_write_hex(frame.rsp);
+    crate::serial::emergency_write_str(" err=0x");
+    crate::serial::emergency_write_hex(frame.error_code);
+    crate::serial::emergency_write_str("\n");
 
     #[cfg(feature = "r01e-tcb-pf-diagnostic")]
     crate::sched::scheduler::r01e_note_page_fault(frame, faulting_address);

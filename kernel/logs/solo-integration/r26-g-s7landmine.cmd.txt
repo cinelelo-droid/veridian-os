@@ -1,0 +1,72 @@
+timestamp=2026-09-19T12:15:00Z
+runner=Devin (p26/g-s7landmine lane)
+change=S7 PMM/boot-stack landmine — root cause refined + fixed:
+  (a) PRIMARY MECHANISM (corrects S7-BLOCKER.md's PMM-import theory):
+      freeze_from_madt legitimately consumes >1 MiB of BSP boot stack
+      (giant by-value PlatformGraphBuilder<80,80> + DeviceTree<512> +
+      PlatformManifest in one release frame; ~1.06 MiB measured live —
+      rsp phys 0xd73a438 vs stack base 0xd749000). The 1 MiB stack
+      underflowed ~60 KiB below its base onto the loader page tables
+      UEFI allocated directly beneath it (live PTs at
+      0xd742000-0xd748000 + 0xd73c000 — proof: reserved-range + PT
+      dump in diag2/r26-b-tcg-rdi.log). Writes smashed pd_kernel[0]'s
+      table → kernel text unmapped → instruction-fetch #PF at
+      semantic_form (qemu-dbg.log.gz: v=0e e=0010 CR2=IP) → isr_14's
+      own page also dead → nested pushes hit unmapped direct-map page
+      (0xffff80000d739ff8) → #DF → triple fault. Coin flip = where
+      OVMF parks the PT cluster relative to the stack each boot.
+      PMM import itself is airtight at head — audit reports 13 live
+      table frames, ZERO on free lists — residual was pure underflow.
+  (b) FIX (3 commits):
+      1. serial: lock-free emergency_write_str/hex + cr2/rip/rsp emit
+         at #PF/#DF entry (serial_print! deadlocks when faulting inside
+         the locked-window — that's why S7 stalls were silent).
+      2. mm: live-table-vs-free-list audit post-set_direct_map_ready
+         (walks active PML4, checks every PT frame against buddy free
+         lists — zero hits at head and post-fix) + mm::init stack
+         reservation fail-closed: primary BootInfo kernel_stack_top/
+         size handoff, else %rsp-probe fallback reserving
+         [rsp_phys-16MiB, rsp_phys+4MiB] around the live stack.
+      3. bootloader: [2 MiB guard][4 MiB stack] as ONE contiguous
+         LOADER_DATA block — adjacency guaranteed, so any residual
+         underflow lands on dead never-imported loader pages instead of
+         whatever OVMF places below the stack this boot.
+      (Upstream a1 d3d3906 landed the same 4 MiB raise during the lane;
+       my commit rebased on top adds the guard band + the fail-closed
+       kernel-side belts it lacks.)
+kernel_features=default + r02b-i1-logical-topology
+backend=Hoplite-Modal-sandbox-TCG
+accel=tcg cpu=max machine=q35 mem=256M smp=1 ovmf=4M timeout=120s
+evidence_dir=kernel/logs/r26-g/
+exit_status=124 on all runs (expected kill; guests never exit)
+baseline=head d703abb, 5/5 S7-class stalls
+  baseline/logs/r26-b-tcg-rdi.r{1..5}.log — random stall points
+  post-mm::init (silent: serial-lock deadlock masked the fault chain)
+post_fix=head beb15ca + s7 lane commits, N=10, 10/10 DETERMINISTIC:
+  every run: audit clean (13 frames) → installed=true →
+  OBSERVE_AFTER_INIT_SIPI (AP startup complete) → terminates at the
+  SAME marker: [TCG-DRIVER] FAIL gen2 irq_ack arm.
+  ZERO #PF/#DF EMERG lines across all 10 runs. No S7-family stalls.
+residual (NOT this lane):
+  gen2 irq_ack arm = deterministic userspace driver-domain bug —
+  cap re-claim generation turnover (cap/syscall lane). Attribution run:
+  bare beb15ca (NO s7 commits) fails at the identical marker
+  (beb15ca-attr/r*.log) — pre-existing upstream, orthogonal to PMM.
+  The earlier 0xfec00000 ioapic data-#PF (p26/e-critical's bug) is
+  fixed upstream in 97df90d (in the rebased base).
+gates=
+  cargo check kernel default / +r02b-i1-logical-topology /
+    +pci-program,iommu-program-confirm / veridian-shared / init /
+    libveridian / vmm_smoke / veridian-bootloader: all EXIT:0
+  r01a-host (neutral CWD, RUST_MIN_STACK=16M): 1567/0/20 (bar ≥1532/0/19)
+audit_findings=
+  live-table audit: 13 frames, clean at head AND post-fix — import path
+    was never the vector at this head (S7-BLOCKER.md's hypothesis was
+    correct in shape: live-state adjacency; wrong in mechanism: it was
+    stack underflow INTO loader PTs, not PMM re-import OF them)
+  reserved_ranges import keeps kernel image/initramfs/loader PTs safe —
+    verified via diag2 reserved+PT dump
+  rsp-probe fallback is reserve-only (no allocation); fires only when
+    handoff fields are absent/zero
+stops=
+  none hit; ioapic lane's fix (97df90d) consumed via rebase as directed
