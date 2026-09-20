@@ -10,6 +10,68 @@
 //! per range, D3a) is preserved by the provider's staging buffer: the
 //! whole range moves over the device in ONE request, then the IPC carries
 //! it in chunks.
+//!
+//! ## A-31-BLK — the v1.1 amendment (status: **PROPOSED — pending
+//! architect ratification at the 31.6 merge**)
+//!
+//! Additive only: every v1 op code keeps its value and its row — no
+//! renumber, no v1 row re-speced. The block disposes two Phase-30
+//! findings — F-30-05-2 (pull-cursor lifetime unspecified) and
+//! F-30-05-4 (no session close op) — and names the device-fault
+//! semantics the 31.7 provider corrective is judged against.
+//!
+//! **Session teardown — `D3_OP_CLOSE`.** Words `[op]`. On an open
+//! epoch the provider lapses the armed pull cursor, clears the
+//! `session_tid` binding, and replies `D3_OP_ACK`; subsequent non-HELLO
+//! ops take the typed `no-hello`/`D3_OP_ERR` refusal until a fresh
+//! `D3_OP_HELLO` opens a new epoch (the cleared binding means any
+//! sender may open it). CLOSE is idempotent on the epoch itself: with
+//! no open session it still replies `D3_OP_ACK` — the requested
+//! post-state already holds, and a retried CLOSE after a dropped ACK
+//! converges instead of reading a refusal for a teardown that already
+//! happened (the same resend-safety the same-sender re-HELLO carries).
+//! A CLOSE from a sender other than the bound `session_tid` on an open
+//! epoch is the typed `busy`/`D3_OP_ERR` — the epoch dies only by its
+//! opener's hand; session-boundary ops (HELLO, CLOSE) are the
+//! tid-checked set, and the 28.8 ride-along doctrine applies to stream
+//! ops only. There is no in-flight work to drain — every request on
+//! the reply-bound door is a synchronous call/reply — so teardown is
+//! immediate. Uncommitted staged bytes are stage state, not epoch
+//! state: they persist verbatim into the next epoch under the
+//! torn-store rules, which are unchanged.
+//!
+//! **Pull-cursor lifetime (F-30-05-2, made normative).** The pull arms
+//! when a successful `D3_OP_LOAD_RANGE` is answered `D3_OP_CHUNK` (and
+//! identically on the vfs side at `D3_VFS_READ`). It lapses at the
+//! earliest of: the pull reaching the staged end — the `D3_OP_NEXT`
+//! whose offset sits at/past `len` replies `D3_OP_DONE`, and a lapsed
+//! cursor is exactly that state, so an idle NEXT is always DONE; the
+//! arrival of any op that is not `D3_OP_NEXT` — the stream is thereby
+//! abandoned, and the arriving op is dispatched on its own merits,
+//! never answered with residual stream words; any `D3_OP_ERR` reply;
+//! `D3_OP_CLOSE`; or the epoch otherwise ending. A lapsed cursor
+//! serves nothing: a later `D3_OP_NEXT` sees `D3_OP_DONE`, never stale
+//! bytes. A `D3_OP_LOAD_RANGE` issued while a pull is armed abandons
+//! the old stream — it is itself a non-NEXT op — and on success arms
+//! the fresh cursor.
+//!
+//! **Device-fault semantics (named for the 31.7 corrective).** A
+//! device error is per-op, never session-poisoning: it answers its own
+//! op `D3_OP_ERR` (`reason=device-io`) and nothing more. The session
+//! stays open and the provider MUST keep answering subsequent ops on
+//! their merits — a healthy device serves the next request normally, a
+//! still-faulting device answers `device-io` again — promptly and
+//! typed, never silence. To hold that guarantee the provider MUST
+//! leave the virtqueue consistent after every request outcome: consume
+//! each used entry the device published, on success AND on the
+//! `PollTimeout`/`BadUsedGeometry`/`BlockStatus` error paths, and
+//! return the shared descriptor chain to its resting shape on every
+//! exit. The observed F-30-05-1 modes — wedge and sticky `device-io` —
+//! are the defect shape (the driver advances its consumed-cursor only
+//! on the success path, so a published-but-errored entry leaves it
+//! permanently behind the device's published index); after the
+//! corrective lands, a persistent `device-io` means the device itself
+//! still faults, never stale driver state.
 
 /// vfs_server → `blk` provider: words `[op, lba, count]` — the provider
 /// performs ONE `read_sectors(lba, count)` into its staging buffer, then
@@ -66,3 +128,10 @@ pub const D3_CHUNK_BYTES: usize = D3_CHUNK_DATA_WORDS * 8;
 /// answered with the next `u64` of the staged payload, and the reply
 /// past the end is `D3_OP_DONE`.
 pub const D3_OP_NEXT: u64 = 0x38;
+
+/// vfs_server → `blk` provider: words `[op]` — closes the bound door
+/// epoch (v1.1 / A-31-BLK). Lapses the armed pull cursor, clears the
+/// `session_tid` binding, replies `D3_OP_ACK`; idempotent on a dead
+/// epoch (still ACK); `busy`/`D3_OP_ERR` on a foreign-tid close. See
+/// the amendment block in the module doc.
+pub const D3_OP_CLOSE: u64 = 0x39;
