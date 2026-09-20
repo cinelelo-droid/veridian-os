@@ -6989,6 +6989,11 @@ pub mod r28_5;
 // never touch the agent frame band).
 pub mod r29_5;
 
+// ─── Phase 29.3 (p29/c-vmm): DQ-29-1 QMP probe artifact + the kernel-side
+// NRIPS gate pin — the `VcpuObject::run` SVM arm stays fail-closed before
+// any guest state is touched.
+pub mod r29_3;
+pub mod r29_4;
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
