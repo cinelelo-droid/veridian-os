@@ -1,0 +1,115 @@
+timestamp=2026-09-20T06:40:00Z
+runner=28.5 scaffolding-retirement lane (p28/e-retire) — svc-profile bridge + pacer retirement
+base=hoplite/parion-f1e092d0 @ 6ae35e7 (28.4 milestone merged + green)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 6.2.0 TCG, OVMF 4M, -smp 1
+
+scope: retire the 27.5 svc-profile scaffolding now that 28.4 (vfs as a
+  claims-free DRIVER_DOMAINS peer over direct endpoint IPC) is merged —
+  gated pacer deletion (P28-R7) + svc-profile bridge wiring deletion +
+  the 27-rev F-8 dead-state sweep. Agent profile keeps its mailbox
+  transport (DQ-28-3a): spawn_agent's VfsServer mint leg, the vfs
+  agent arm, and the unconditional direct-spawn fallback are retained.
+
+====================================================================
+GATE (P28-R7) — pacerless, pre-deletion:
+  tree: pacer mint commented out at start_domain_choreo,
+        svc_pacer_thread left dead; nothing else touched.
+  command: tools/run-r28-svc-tcg.sh --repeat 2 --intremap {0,1}
+           --run-root kernel/logs/r28-5/pacerless-intremap-{0,1}
+  pacerless-intremap-0: iter1+iter2 marker_chains=all_present_in_order,
+    order_pairs=all_honored, 0 fail-pattern hits, IPC_TIMEOUT_ARMED +
+    IPC_TIMEOUT_FIRED both observed per run, designed timeout-124 exits.
+  pacerless-intremap-1: same — 2/2 green, deadline lapses firing.
+  verdict: GREEN — armed IPC deadlines lapse pacerless (28.3's
+    push_timer_event re-arm carries the timer pipeline); deletion
+    authorized. Committed as the gate-evidence commit BEFORE any
+    deletion (auditable ordering per lane discipline).
+  note: the runner exited non-zero after the last iteration because
+    the script file was edited mid-run (bash re-read at a shifted
+    offset — line 700 syntax error); both iterations' logs + verdict
+    rows were already written; timestamp_end/exit_status were restored
+    to the sidecars by hand.
+
+====================================================================
+DELETIONS (post-gate):
+
+init/loader.rs:
+- SVC_PACER_TCB const + the retype/create/configure/start mint block
+- svc_pacer_thread (the yield loop — F-12 workaround)
+- VFS_STAGE static + stage_vfs_elf (staging consumed by the choreo)
+- the choreo vfs leg: paced spawn_agent + SVC_VFS_BRIDGE_TCB +
+  svc_vfs_bridge_thread spawn + VFS_READY_NOTIF wait + the
+  init-proxied registry_register_cap("vfs")
+- VFS_MBX_EP mint (unused on the domain path — F-8) +
+  SVC_VFS_BRIDGE_TCB const + VFS_MBX_INIT_VADDR / VFS_MBX_REQ_POSTED /
+  VFS_MBX_REQ_ACKED staging statics
+- bridge-only helpers: init_send_words / init_send_cap / init_call /
+  init_recv_out; dead registry helpers registry_lookup_hit /
+  registry_register_cap; SYS_CALL syscall-abi import
+choreo (reduced): wait SVC_D2I_BLK_LIVE -> unconditional
+  sys_signal(init_i2d_slot, SVC_I2D_VFS_UP) -> the revoke-under-
+  service tail — identical timing to the milestone profile, where
+  VFS_STAGE was already empty.
+
+init/main.rs:
+- svc_domain_up deferred-spawn coupling deleted (the
+  spec.service.is_some() -> svc_domain_up leg and the post-loop
+  deferred branch); vfs_server.elf is an ordinary DRIVER_DOMAINS
+  entry — 27-rev F-11 closed by construction. The spawn_agent
+  VfsServer call is now the unconditional agent-profile fallback,
+  gated upstream by spec_claims_elf("vfs_server.elf").
+
+crates/virtio-blk-driver (storage-d1 arm) — 27-rev F-8 sweep:
+- REQUESTER_EP static + both `REQUESTER_EP = requester_save` restores
+  + the `REQUESTER_EP = ep` write in the HELLO deposit + the
+  requester_save locals — dead since F-13's bounded lookup replaced
+  the save/restore binding.
+- PENDING_ERR static — never read.
+
+vfs_server/src/main.rs:
+- write-only CLIENT_EP static + its HELLO-arm write (F-8).
+- comment updates naming the retired init-side pairing (choreo-
+  proxied registration gone; mailbox transport kept).
+
+shared/src/slot_layout.rs (contract-frozen, additive-only):
+- doc text marks CHILD_CSPACE_MBX_{FRAME,REQ_NOTIF,RSP_NOTIF} +
+  VFS_MBX_CHILD_VADDR as agent-profile transport (28.5); the frozen
+  constants are not removed.
+
+retained (DQ-28-3a — the agent fallback is NOT deleted):
+  spawn_agent VfsServer arm still retypes/mints VFS_READY_NOTIF_SLOT,
+  VFS_MBX_FRAME_SLOT (mapped at VFS_MBX_CHILD_VADDR +
+  CHILD_CSPACE_MBX_FRAME_SLOT), VFS_MBX_REQ_NOTIF/VFS_MBX_RSP_NOTIF
+  doorbells; vfs_server's agent arm still speaks the mailbox;
+  init main still direct-spawns the agent when no spec claims the
+  ELF. The agent arm's end-to-end liveness awaits the 28.6
+  endpoint-decay diagnosis — the transport contract is unchanged.
+
+====================================================================
+POST-DELETION EVIDENCE:
+  command: tools/run-r28-svc-tcg.sh --repeat 2 --intremap {0,1}
+           --run-root kernel/logs/r28-5/intremap-{0,1}
+  intremap-0: iter1+iter2 marker_chains=all_present_in_order,
+    order_pairs=all_honored, 0 fail-pattern hits (spawn denied/mbx/
+    mailbox/bridge absent on the vfs path), designed timeout-124 exits.
+  intremap-1: same — 2/2 green.
+  runner note: the script's fail-pattern scan now proves the retired
+    wiring's absence post-deletion (its own "mbx"/"bridge" markers are
+    gone from the milestone logs).
+
+suite:
+  cargo check clean — veridian-kernel default + milestone triple
+    (r02b-i1-logical-topology,pci-program,iommu-program-confirm),
+    init/vfs_server/virtio-blk-driver (+storage-d1)/veridian-shared/
+    libveridian/vmm_smoke for x86_64-unknown-none.
+  host suite: 1704 passed / 0 failed / 19 ignored + 19 doctests
+    (baseline >= 1697/0/19).
+  pins: r28_5.rs (7 tests) — pacer absence, bridge-wiring absence,
+    domain-path VFS_MBX-free mint audit, agent-path retention, dead-
+    state absence, choreo reduced to the pacing edge, slot_layout doc.
+    r27_4/r27_5 stale structural pins retargeted to the post-
+    retirement shape; r28_1 audit rows updated for the retired slots.
+
+findings closed by this step: 27-rev F-8 (dead state), F-11
+  (svc_domain_up coupling), F-12 tail (pacer workaround deleted post-
+  gate), F-6/F-7 (bridge reply warts — consumed with the leg).
