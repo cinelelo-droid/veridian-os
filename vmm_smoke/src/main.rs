@@ -37,12 +37,13 @@ use core::panic::PanicInfo;
 use core::ptr;
 
 use libveridian::syscalls::{
-    frame_unmap, gmem_map, gmem_unmap, print, process_exit, retype, thread_id, vcpu_create,
-    vcpu_pause, vcpu_read_nrip, vcpu_reg_read, vcpu_reg_write, vcpu_regs, vcpu_run, vcpu_set_rip,
-    vm_create, vm_derive_gmem, vm_set_io_intercept, vm_set_msr_intercept, vspace_map_frame,
+    cnode_move, frame_unmap, gmem_map, gmem_map_range, gmem_unmap, print, process_exit, retype,
+    thread_id, vcpu_create, vcpu_pause, vcpu_read_nrip, vcpu_reg_read, vcpu_reg_write, vcpu_regs,
+    vcpu_run, vcpu_set_rip, vm_create, vm_derive_gmem, vm_set_io_intercept, vm_set_msr_intercept,
+    vspace_map_frame,
 };
 use libveridian::{
-    CAP_TYPE_FRAME, FRAME_MAP_WRITE, GMAP_PERM_EXEC, GMAP_PERM_READ, GMAP_PERM_WRITE,
+    CAP_TYPE_CNODE, CAP_TYPE_FRAME, FRAME_MAP_WRITE, GMAP_PERM_EXEC, GMAP_PERM_READ, GMAP_PERM_WRITE,
     IO_INTERCEPT_OUT, IO_INTERCEPT_SIZE_1, IO_INTERCEPT_SIZE_SHIFT, MSR_INTERCEPT_READ,
     MSR_INTERCEPT_WRITE, SYS_ERR_VM_DENIED, SYS_ERR_VM_INVALID, SYS_ERR_VM_UNSUPPORTED,
     VCPU_REGS_OP_READ, VCPU_REGS_OP_WRITE, VCPU_REG_END, VCPU_REG_NRIP, VCPU_REG_RAX,
@@ -269,6 +270,110 @@ pub extern "C" fn _start() -> ! {
                 process_exit();
             }
             print("[vmm_smoke] gmem mapped at GPA 0x0 + 0x1000 (0x2000 unmapped)\n");
+
+            // ── 4b. A-30-2 (row 73): SYS_GMEM_MAP_RANGE bulk map ──────
+            // Mint a second-level CNode from the bootstrap untyped and
+            // fill it with 4 KiB Frame caps until the grant exhausts —
+            // the achieved count IS the DQ-30-6 ceiling evidence on the
+            // TCG profile (domain untyped is 4 MiB ⇒ ~1 Ki frames, far
+            // below the 32 MiB floor; 128 MiB stays the K-run target).
+            // The door walks the window once and pushes ONE tracker
+            // interval; per-gpa `SYS_GMEM_UNMAP` then splits it.
+            {
+                const WIN_CN_SLOT: u64 = 7;
+                const TMP_FRAME_SLOT: u64 = 8;
+                const WIN_RADIX_BITS: u64 = 10;
+                const WIN_SLOTS: u64 = 1 << WIN_RADIX_BITS;
+                const GPA_BULK_BASE: u64 = 0x0400_0000; // 64 MiB GPA
+                let rc =
+                    retype(UNTYPED_SLOT, WIN_CN_SLOT, CAP_TYPE_CNODE, WIN_RADIX_BITS, 1);
+                if rc != 0 {
+                    print("[vmm_smoke] r30-2 window cnode retype FAILED rc=");
+                    print_u64(rc);
+                    print("\n");
+                    process_exit();
+                }
+                print("[vmm_smoke] r30-2 window cnode minted (radix 10)\n");
+                let mut n: u64 = 0;
+                while n < WIN_SLOTS {
+                    if retype(UNTYPED_SLOT, TMP_FRAME_SLOT, CAP_TYPE_FRAME, 12, 1) != 0 {
+                        break; // grant exhausted — the real ceiling
+                    }
+                    if cnode_move(TMP_FRAME_SLOT, WIN_CN_SLOT, n).is_err() {
+                        print("[vmm_smoke] r30-2 window cnode_move FAILED\n");
+                        process_exit();
+                    }
+                    n += 1;
+                }
+                print("[vmm_smoke] r30-2 window frames=");
+                print_u64(n);
+                print("\n");
+                // The bootstrap untyped is MINTED into every driver
+                // domain — one shared object, one shared watermark — so
+                // a sibling's retypes interleave the frame phys run.
+                // The door commits the contiguous prefix each call;
+                // loop at `slot_base += ret` until the window is covered
+                // or the 16-extent tracker fills (whichever comes first
+                // is the DQ-30-6 ceiling on this profile).
+                let mut mapped: u64 = 0;
+                let mut intervals: u64 = 0;
+                let mut broke = false;
+                while mapped < n {
+                    match gmem_map_range(
+                        GMEM_CAP_SLOT,
+                        WIN_CN_SLOT,
+                        GPA_BULK_BASE + mapped * 0x1000,
+                        perms,
+                        n - mapped,
+                        mapped,
+                    ) {
+                        Ok(k) => {
+                            mapped += k;
+                            intervals += 1;
+                        }
+                        Err(e) => {
+                            print("[vmm_smoke] r30-2 map_range stop rc=");
+                            print_u64(e);
+                            print("\n");
+                            broke = true;
+                            break;
+                        }
+                    }
+                }
+                if mapped == 0 {
+                    print("[vmm_smoke] r30-2 gmem_map_range FAILED (nothing mapped)\n");
+                    process_exit();
+                }
+                print("[vmm_smoke] r30-2 gmem_map_range mapped=");
+                print_u64(mapped);
+                print(" intervals=");
+                print_u64(intervals);
+                if broke {
+                    print(" partial");
+                }
+                print("\n");
+                // Overlap refusal: the same window over the same GPA
+                // range must fail — the interval tracker refuses it.
+                if gmem_map_range(GMEM_CAP_SLOT, WIN_CN_SLOT, GPA_BULK_BASE, perms, n, 0).is_err()
+                {
+                    print("[vmm_smoke] r30-2 overlap refused\n");
+                } else {
+                    print("[vmm_smoke] r30-2 overlap NOT refused\n");
+                }
+                // Head + tail + interior unmaps must all succeed —
+                // interval shrink/split against the bulk-tracked range.
+                let ok_unmaps = gmem_unmap(GMEM_CAP_SLOT, GPA_BULK_BASE).is_ok()
+                    && gmem_unmap(GMEM_CAP_SLOT, GPA_BULK_BASE + (mapped - 1) * 0x1000)
+                        .is_ok()
+                    && gmem_unmap(GMEM_CAP_SLOT, GPA_BULK_BASE + (mapped / 2) * 0x1000)
+                        .is_ok();
+                if ok_unmaps {
+                    print("[vmm_smoke] r30-2 unmap head+tail+interior ok\n");
+                } else {
+                    print("[vmm_smoke] r30-2 unmap FAILED\n");
+                    process_exit();
+                }
+            }
 
             // 5. Create a Vcpu.
             if let Err(e) = vcpu_create(vm_cptr, VCPU_CAP_SLOT) {

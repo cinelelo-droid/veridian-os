@@ -54,7 +54,10 @@ pub const MAX_VCPUS_PER_VM: usize = 16;
 pub const MAX_MSR_INTERCEPTS: usize = 16;
 /// §2.1: max I/O intercept records per `Vm` / `Vcpu` (A2).
 pub const MAX_IO_INTERCEPTS: usize = 16;
-/// §2.3: max tracked 4 KiB mappings per `GuestMemory` (A2 host-test model).
+/// §2.3: max tracked mapping *intervals* per `GuestMemory` —
+/// A-30-2/DQ-30-5(a): the tracker is extent-compact (one entry per
+/// contiguous gpa→hpa run), so this bounds extents, not pages. An
+/// interior `unmap_4k` split consumes one extra slot.
 pub const MAX_GMEM_MAPPINGS: usize = 16;
 
 /// The hardware backend a `Vm` is bound to — selected at creation from
@@ -510,6 +513,69 @@ pub struct VcpuObject {
     pub backend_state: VcpuBackendState,
 }
 
+/// §2.3 guest-memory mapping record — A-30-2 interval-compact form
+/// (DQ-30-5(a)): one entry per contiguous gpa interval backed by a
+/// physically contiguous hpa run under uniform `perms`.
+/// `SYS_GMEM_MAP` commits the `len_pages == 1` case;
+/// `SYS_GMEM_MAP_RANGE` commits one entry for its whole window.
+///
+/// The §9 teardown consumer (`unmap_frame_translations` in cap::space)
+/// needs a frame→gpa reverse lookup per dying `FrameObject`: under the
+/// interval form it resolves by hpa-range match — `phys_base ∈
+/// [hpa_base, hpa_end)` ⇒ `gpa = gpa_base + phys − hpa_base`. Frame
+/// objects ↔ physical pages are bijective under the allocator's
+/// disjoint carve, so the map-time hpa snapshot identifies the
+/// translation regardless of any post-map cap-slot mutation (the
+/// window caps are consumed for hpa + liveness at call time only).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GmemMapping {
+    /// First guest-physical address of the interval (4 KiB aligned).
+    pub gpa_base: u64,
+    /// Host-physical base of the contiguous backing run.
+    pub hpa_base: u64,
+    /// Interval length in 4 KiB pages.
+    pub len_pages: u32,
+    /// `GMAP_PERM_*` mask.
+    pub perms: u8,
+}
+
+impl GmemMapping {
+    /// One past the last gpa — cannot overflow for a committed entry
+    /// (`map_range` overflow-checks `gpa_base + len·4KiB` before push).
+    pub const fn gpa_end(&self) -> u64 {
+        self.gpa_base + self.len_pages as u64 * 4096
+    }
+
+    /// One past the last hpa — same committed-entry invariant.
+    pub const fn hpa_end(&self) -> u64 {
+        self.hpa_base + self.len_pages as u64 * 4096
+    }
+
+    /// True iff `gpa` lies inside `[gpa_base, gpa_end)`.
+    pub const fn covers_gpa(&self, gpa: u64) -> bool {
+        gpa >= self.gpa_base && gpa < self.gpa_end()
+    }
+
+    /// True iff `hpa` lies inside `[hpa_base, hpa_end)` — the
+    /// frame-death consult key (a dying `FrameObject`'s `phys_base`).
+    pub const fn covers_hpa(&self, hpa: u64) -> bool {
+        hpa >= self.hpa_base && hpa < self.hpa_end()
+    }
+}
+
+/// r30_2 host-pin seam (`cfg(test)` only): when the counter is below a
+/// `ModelOnly` `map_range`'s page count the call reports failure — the
+/// production `unmap_range_reverse` then runs under the host suite and
+/// `GMEM_UNWIND_TRACE` records each per-page unmap gpa in call order.
+#[cfg(test)]
+pub static GMEM_MAP_RANGE_FAIL_AFTER: AtomicU64 = AtomicU64::new(u64::MAX);
+#[cfg(test)]
+pub static GMEM_UNWIND_TRACE: Mutex<heapless::Vec<u64, 512>> = Mutex::new(heapless::Vec::new());
+#[cfg(test)]
+fn gmem_unwind_trace(gpa: u64) {
+    let _ = GMEM_UNWIND_TRACE.lock().push(gpa);
+}
+
 /// §1.3 `GuestMemory` — the `Vm`-owned guest-physical address space.
 /// Created inside `SYS_VM_CREATE`; its cap is produced only by
 /// `SYS_VM_DERIVE_GMEM` as a CDT child of the `Vm` cap.
@@ -517,9 +583,11 @@ pub struct VcpuObject {
 pub struct GuestMemoryObject {
     /// Owning `Vm` object id.
     pub vm_id: u64,
-    /// §2.3 tracked 4 KiB mappings (gpa, frame object_ref, perms) —
-    /// used by `ModelOnly` for host tests and kept in sync by real backends.
-    pub mappings: heapless::Vec<(u64, u64, u8), MAX_GMEM_MAPPINGS>,
+    /// §2.3 tracked mappings — A-30-2 interval-compact [`GmemMapping`]
+    /// extents (see its doc). Kept in sync with the backend tables on
+    /// every map/unmap; a tracker-divergent failure is refused before
+    /// the backend write, never after.
+    pub mappings: heapless::Vec<GmemMapping, MAX_GMEM_MAPPINGS>,
     /// §9.5 guest-TLB flush set: the owning `Vm`'s run-CPU history is
     /// copied here (and updated at every `run()` entry) so the flush can
     /// be issued even after the `Vm` object has been freed.
@@ -529,21 +597,46 @@ pub struct GuestMemoryObject {
 }
 
 impl GuestMemoryObject {
-    /// §2.3 `GuestMemory::map(gpa, hpa, perms)` — one 4 KiB page.
-    /// `frame_ref` is the backing `Frame` object id for the abstract tracker.
+    /// §2.3 `GuestMemory::map(gpa, hpa, perms)` — one 4 KiB page;
+    /// the `len_pages == 1` case of [`Self::map_range`]. The backing
+    /// frame's object id is not stored — teardown re-derives the gpa
+    /// from the hpa snapshot (see [`GmemMapping`]).
     /// The root pointer (EPTP/N_CR3) is NOT written here; run time installs it.
-    pub fn map_4k(
+    pub fn map_4k(&mut self, gpa: u64, hpa: PhysAddr, perms: u8) -> Result<(), VmmError> {
+        self.map_range(gpa, hpa, 1, perms)
+    }
+
+    /// §2.3 `SYS_GMEM_MAP_RANGE` (A-30-2, row 73) — map `pages`
+    /// contiguous 4 KiB translations `gpa_base + i·4KiB → hpa_base +
+    /// i·4KiB` under uniform `perms`, committing ONE tracker interval.
+    ///
+    /// Atomicity: every check (alignment, arithmetic overflow, perms
+    /// once up front, range-overlap refusal, tracker capacity) runs
+    /// before any backend write. A mid-map backend failure unwinds the
+    /// range in map-reverse order — the backend does not report its
+    /// partial-mapped prefix, so the unwind sweeps the whole range and
+    /// `unmap_4k` on a never-mapped tail page is a harmless `BadMapping`
+    /// (`map_4k_inner` writes each PTE unconditionally, so a tail PTE
+    /// that pre-existed the call is the only case the sweep could
+    /// disturb; the overlap refusal above makes that impossible).
+    pub fn map_range(
         &mut self,
-        gpa: u64,
-        hpa: PhysAddr,
-        frame_ref: u64,
+        gpa_base: u64,
+        hpa_base: PhysAddr,
+        pages: u64,
         perms: u8,
     ) -> Result<(), VmmError> {
-        if (gpa & 0xfff) != 0 || (hpa.as_u64() & 0xfff) != 0 {
+        if (gpa_base & 0xfff) != 0 || (hpa_base.as_u64() & 0xfff) != 0 {
             return Err(VmmError::InvalidGpa);
         }
-        if self.mappings.iter().any(|(g, _, _)| *g == gpa) {
-            return Err(VmmError::InvalidMapping("gpa already mapped"));
+        if pages == 0 || pages > u32::MAX as u64 {
+            return Err(VmmError::InvalidArgument("map range page count"));
+        }
+        let len_bytes = pages * 4096; // pages ≤ u32::MAX — cannot overflow
+        if gpa_base.checked_add(len_bytes).is_none()
+            || hpa_base.as_u64().checked_add(len_bytes).is_none()
+        {
+            return Err(VmmError::InvalidGpa);
         }
         if (perms & !0x7) != 0 {
             return Err(VmmError::InvalidArgument("reserved map perms bits"));
@@ -551,10 +644,41 @@ impl GuestMemoryObject {
         if perms == 0 {
             return Err(VmmError::InvalidArgument("map perms must be non-zero"));
         }
+        // Range-overlap refusal (superset of the old exact-gpa dup
+        // check): no committed interval may intersect [gpa_base, end).
+        if self
+            .mappings
+            .iter()
+            .any(|iv| gpa_base < iv.gpa_end() && iv.gpa_base < gpa_base + len_bytes)
+        {
+            return Err(VmmError::InvalidMapping("gpa range overlaps a mapped interval"));
+        }
+        // Tracker-capacity preflight BEFORE the backend walk — a full
+        // tracker here must fail closed rather than strand backend PTEs
+        // the list cannot see (the §9 teardown consult reads this list).
+        if self.mappings.is_full() {
+            return Err(VmmError::OutOfMemory("gmem mapping tracker"));
+        }
 
-        // Translate R0.5 §2.3 permission bits to EPT/NPT perms.
-        #[cfg(feature = "hypervisor-vmx")]
-        let ept_perms = match perms & 0x7 {
+        if let Err(err) = self.backend_map_range(gpa_base, hpa_base, len_bytes, perms) {
+            self.unmap_range_reverse(gpa_base, pages);
+            return Err(err);
+        }
+
+        self.mappings
+            .push(GmemMapping {
+                gpa_base,
+                hpa_base: hpa_base.as_u64(),
+                len_pages: pages as u32,
+                perms,
+            })
+            .map_err(|_| VmmError::OutOfMemory("gmem mapping tracker"))
+    }
+
+    /// R0.5 §2.3 perm bits → `EptPerms`. Shared by `map_4k`/`map_range`.
+    #[cfg(feature = "hypervisor-vmx")]
+    fn ept_perms_for(perms: u8) -> Result<crate::arch::x86_64::vmx::EptPerms, VmmError> {
+        Ok(match perms & 0x7 {
             0 => return Err(VmmError::InvalidArgument("map perms must be non-zero")),
             0x7 => crate::arch::x86_64::vmx::EptPerms::rwx(),
             p if p == (crate::syscall::GMAP_PERM_READ | crate::syscall::GMAP_PERM_WRITE) as u8 => {
@@ -570,9 +694,13 @@ impl GuestMemoryObject {
             p if p == crate::syscall::GMAP_PERM_WRITE as u8 => crate::arch::x86_64::vmx::EptPerms::w(),
             p if p == crate::syscall::GMAP_PERM_EXEC as u8 => crate::arch::x86_64::vmx::EptPerms::x(),
             _ => return Err(VmmError::InvalidArgument("reserved map perms bits")),
-        };
-        #[cfg(feature = "hypervisor-svm")]
-        let npt_perms = match perms & 0x7 {
+        })
+    }
+
+    /// R0.5 §2.3 perm bits → `NptPerms`. Shared by `map_4k`/`map_range`.
+    #[cfg(feature = "hypervisor-svm")]
+    fn npt_perms_for(perms: u8) -> Result<crate::arch::x86_64::svm::NptPerms, VmmError> {
+        Ok(match perms & 0x7 {
             0 => return Err(VmmError::InvalidArgument("map perms must be non-zero")),
             0x7 => crate::arch::x86_64::svm::NptPerms::rwx(),
             p if p == (crate::syscall::GMAP_PERM_READ | crate::syscall::GMAP_PERM_WRITE) as u8 => {
@@ -588,30 +716,72 @@ impl GuestMemoryObject {
             p if p == crate::syscall::GMAP_PERM_WRITE as u8 => crate::arch::x86_64::svm::NptPerms::w(),
             p if p == crate::syscall::GMAP_PERM_EXEC as u8 => crate::arch::x86_64::svm::NptPerms::x(),
             _ => return Err(VmmError::InvalidArgument("reserved map perms bits")),
-        };
-
-        match &mut self.backend_state {
-            GmemBackendState::ModelOnly => {}
-            #[cfg(feature = "hypervisor-vmx")]
-            GmemBackendState::Vmx { ept } => {
-                ept.map_4k(gpa, hpa, ept_perms)
-                    .map_err(|_| VmmError::InvalidMapping("ept map_4k failed"))?;
-            }
-            #[cfg(feature = "hypervisor-svm")]
-            GmemBackendState::Svm { npt } => {
-                npt.map_4k(gpa, hpa, npt_perms)
-                    .map_err(|_| VmmError::InvalidMapping("npt map_4k failed"))?;
-            }
-            #[allow(unreachable_patterns)]
-            _ => return Err(VmmError::BackendNotCompiled("no gmem backend compiled")),
-        }
-
-        self.mappings
-            .push((gpa, frame_ref, perms))
-            .map_err(|_| VmmError::OutOfMemory("gmem mapping tracker"))
+        })
     }
 
-    /// §2.3 `GuestMemory::unmap(gpa)` — remove one 4 KiB mapping.
+    /// Backend dispatch for [`Self::map_range`]: one contiguous
+    /// `len_bytes` run on the bound second-level table.
+    fn backend_map_range(
+        &mut self,
+        gpa_base: u64,
+        hpa_base: PhysAddr,
+        len_bytes: u64,
+        perms: u8,
+    ) -> Result<(), VmmError> {
+        match &mut self.backend_state {
+            GmemBackendState::ModelOnly => {
+                // r30_2 host-pin seam: an injected mid-map failure runs
+                // the production unwind loop under the host suite.
+                #[cfg(test)]
+                if GMEM_MAP_RANGE_FAIL_AFTER.load(Ordering::Relaxed) < len_bytes / 4096 {
+                    return Err(VmmError::InvalidMapping("model map_range injected failure"));
+                }
+                Ok(())
+            }
+            #[cfg(feature = "hypervisor-vmx")]
+            GmemBackendState::Vmx { ept } => ept
+                .map_range_4k(gpa_base, hpa_base, len_bytes, Self::ept_perms_for(perms)?)
+                .map_err(|_| VmmError::InvalidMapping("ept map_range_4k failed")),
+            #[cfg(feature = "hypervisor-svm")]
+            GmemBackendState::Svm { npt } => npt
+                .map_range_4k(gpa_base, hpa_base, len_bytes, Self::npt_perms_for(perms)?)
+                .map_err(|_| VmmError::InvalidMapping("npt map_range_4k failed")),
+            #[allow(unreachable_patterns)]
+            _ => Err(VmmError::BackendNotCompiled("no gmem backend compiled")),
+        }
+    }
+
+    /// Best-effort per-page unmap of `[gpa_base, gpa_base +
+    /// pages·4KiB)` in map-REVERSE order — the `map_range` failure
+    /// unwind. `unmap_4k` on a never-mapped tail page returns
+    /// `BadMapping` and is ignored; the sweep is bounded by the window
+    /// CNode's radix (≤ 4096 pages) and never recurses.
+    fn unmap_range_reverse(&mut self, gpa_base: u64, pages: u64) {
+        for i in (0..pages).rev() {
+            let gpa = gpa_base + i * 4096; // gpa_end was overflow-checked
+            #[cfg(test)]
+            gmem_unwind_trace(gpa);
+            match &mut self.backend_state {
+                GmemBackendState::ModelOnly => {}
+                #[cfg(feature = "hypervisor-vmx")]
+                GmemBackendState::Vmx { ept } => {
+                    let _ = ept.unmap_4k(gpa);
+                }
+                #[cfg(feature = "hypervisor-svm")]
+                GmemBackendState::Svm { npt } => {
+                    let _ = npt.unmap_4k(gpa);
+                }
+                #[allow(unreachable_patterns)]
+                _ => {}
+            }
+        }
+    }
+
+    /// §2.3 `GuestMemory::unmap(gpa)` — remove one 4 KiB translation.
+    /// Interval-compact tracker: an interior removal splits the extent
+    /// into two entries, consuming one extra slot — a tracker at
+    /// capacity refuses BEFORE the backend walk so the list never
+    /// diverges from the backend tables.
     pub fn unmap_4k(&mut self, gpa: u64) -> Result<(), VmmError> {
         if (gpa & 0xfff) != 0 {
             return Err(VmmError::InvalidGpa);
@@ -619,8 +789,13 @@ impl GuestMemoryObject {
         let pos = self
             .mappings
             .iter()
-            .position(|(g, _, _)| *g == gpa)
+            .position(|iv| iv.covers_gpa(gpa))
             .ok_or(VmmError::InvalidMapping("no mapping for gpa"))?;
+        let iv = self.mappings[pos];
+        let interior = gpa != iv.gpa_base && gpa != iv.gpa_end() - 4096;
+        if interior && self.mappings.is_full() {
+            return Err(VmmError::OutOfMemory("gmem mapping tracker (split needs a slot)"));
+        }
 
         match &mut self.backend_state {
             GmemBackendState::ModelOnly => {}
@@ -638,7 +813,33 @@ impl GuestMemoryObject {
             _ => return Err(VmmError::BackendNotCompiled("no gmem backend compiled")),
         }
 
-        self.mappings.remove(pos);
+        if iv.len_pages == 1 {
+            self.mappings.remove(pos);
+        } else if gpa == iv.gpa_base {
+            // Head shrink: the interval now starts one page later.
+            self.mappings[pos] = GmemMapping {
+                gpa_base: iv.gpa_base + 4096,
+                hpa_base: iv.hpa_base + 4096,
+                len_pages: iv.len_pages - 1,
+                perms: iv.perms,
+            };
+        } else if gpa == iv.gpa_end() - 4096 {
+            // Tail shrink.
+            self.mappings[pos].len_pages = iv.len_pages - 1;
+        } else {
+            // Interior split: [gpa_base, gpa) keeps `pos`, the
+            // [gpa+4KiB, gpa_end) remainder inserts behind it.
+            let left_pages = ((gpa - iv.gpa_base) / 4096) as u32;
+            let right = GmemMapping {
+                gpa_base: gpa + 4096,
+                hpa_base: iv.hpa_base + (gpa - iv.gpa_base) + 4096,
+                len_pages: iv.len_pages - left_pages - 1,
+                perms: iv.perms,
+            };
+            self.mappings[pos].len_pages = left_pages;
+            // Preflighted above — the insert cannot run out of slots.
+            let _ = self.mappings.insert(pos + 1, right);
+        }
         Ok(())
     }
 

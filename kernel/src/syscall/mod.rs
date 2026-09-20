@@ -4986,6 +4986,40 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        crate::syscall::abi::SYS_GMEM_MAP_RANGE => {
+            // A-30-2 (row 73) — bulk guest-RAM map over a caller-owned
+            // window CNode.  RDI = gmem CPtr (WRITE), RSI = window CNode
+            // CPtr (WRITE), RDX = gpa base, R10 = perms, R8 = page
+            // count, R9 = window slot base; RAX = 0 or the typed
+            // SYS_ERR_VM_* code with a serial line; on success RDX =
+            // pages committed (the maximal contiguous prefix run — the
+            // caller re-issues at slot_base += ret to cover the rest).
+            // Each call commits at most one interval-compact tracker
+            // entry (P30-R5 / DQ-30-5(a)).
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_handle(),
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.gmem_map_range(
+                caller_root,
+                frame.rdi,
+                frame.rsi,
+                frame.rdx,
+                frame.r8,
+                frame.r9,
+                frame.r10 as u8,
+            ) {
+                Ok(pages) => {
+                    frame.rdx = pages;
+                    0
+                }
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_GMEM_MAP_RANGE: {}", err.as_str());
+                    err.as_return_code()
+                }
+            }
+        }
         crate::syscall::abi::SYS_VCPU_REGS => {
             // A-29-1 (row 71) — the VMM register door.  RDI = vcpu CPtr
             // (WRITE), RSI = op (VCPU_REGS_OP_*), RDX = reg_id

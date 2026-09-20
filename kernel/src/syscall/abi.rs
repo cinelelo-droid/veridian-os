@@ -165,6 +165,20 @@ pub const SYS_DEVICE_RESERVED_71: u64 = 71;
 pub const SYS_VCPU_REGS: u64 = 71;
 pub const SYS_DEVICE_RESERVED_72: u64 = 72;
 pub const SYS_DEVICE_RESERVED_73: u64 = 73;
+/// `SYS_GMEM_MAP_RANGE` (A-30-2, row 73 — the bulk guest-RAM door,
+/// Phase 30.2): walk a caller-owned *window* CNode's Frame caps (4 KiB,
+/// WRITE) from `slot_base` and commit the maximal contiguous-phys
+/// PREFIX run (capped at `page_count`) — the caller re-issues at
+/// `slot_base += ret` to cover a window a shared untyped interleaved.
+/// Scalars in, scalars out — no user pointer (P30-R4):
+///   RDI = gmem CPtr (WRITE), RSI = window CNode CPtr (WRITE),
+///   RDX = gpa base (4 KiB aligned) → committed pages on success,
+///   R10 = perms (`GMAP_PERM_*`), R8 = page count, R9 = window slot
+///   base, RAX = 0 / err.
+/// All checks precede any backend write; a mid-map backend failure
+/// unwinds the mapped prefix in map-reverse order (P30-R5 /
+/// DQ-30-5(a) interval-compact tracker — ≤ one entry per call).
+pub const SYS_GMEM_MAP_RANGE: u64 = 73;
 pub const SYS_DEVICE_RESERVED_74: u64 = 74;
 pub const SYS_DEVICE_RESERVED_75: u64 = 75;
 pub const SYS_DEVICE_RESERVED_76: u64 = 76;
