@@ -603,6 +603,17 @@ fn domain_read_range(ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsResult
             if w == D3_OP_DONE || w == D3_OP_ERR || w == u64::MAX || w == u64::MAX - 1 {
                 // Early DONE (underrun) or a lapsed pull — the stream
                 // cursor state is uncertain; restart the whole range.
+                //
+                // 28.8 (28-rev F-7): the check is a VALUE test on a raw
+                // data word, so the terminator alphabet aliases payload —
+                // a data word equal to D3_OP_DONE (0x35), D3_OP_ERR
+                // (0x37), u64::MAX or u64::MAX-1 terminates the read
+                // early and forces a whole-range retry. That is a
+                // wire-protocol restriction on the D3 NEXT-stream:
+                // payload words in the sentinel set are unrepresentable.
+                // No protocol change this phase — documented so a future
+                // framing (e.g. tagged words) is a deliberate contract
+                // change, not a silent fix.
                 complete = false;
                 break;
             }

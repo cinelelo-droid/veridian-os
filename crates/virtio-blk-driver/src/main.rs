@@ -1977,6 +1977,14 @@ mod d3b {
         // Same-sender re-HELLO is idempotent (a retried HELLO after a
         // dropped ACK must not wedge the bound requester). There is no
         // session-close op — one requester per door epoch.
+        //
+        // 28.8 (28-rev F-6): the binding is single-*opener*, not
+        // per-op. Once a session is open, only the HELLO arm enforces
+        // `out[0] == session_tid` — ops from other tids ride the open
+        // session deliberately: `door_probe` (the broker's liveness
+        // probe) is exactly such a ride-along, and per-op tid checks
+        // would break it by design. The session tid names who opened
+        // the door epoch, not who may issue ops inside it.
         let mut session_open = false;
         let mut session_tid: u64 = 0;
         let mut w0 = recv_msg(door, &mut out);

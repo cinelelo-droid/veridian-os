@@ -1,0 +1,64 @@
+# r28-8 — 28-rev findings closeout (corrective lane)
+# lane: p28/h-corrective (base hoplite/parion-f1e092d0)
+# scope: F-1 (MAJOR — deposit-time producer class + state sanity gate on
+#        all three pending-consume arms), F-3 (loud timer-queue refusal +
+#        stale-occupant eviction), F-4 (deposit-time sender identity +
+#        unified u64::MAX failure shape), F-5..F-8 doc dispositions.
+#
+# commands:
+#   cargo check -p veridian-kernel --target x86_64-unknown-none
+#   cargo check -p veridian-kernel --target x86_64-unknown-none \
+#       --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+#   cargo check --bin virtio-blk-driver \
+#       --manifest-path crates/virtio-blk-driver/Cargo.toml \
+#       --target x86_64-unknown-none
+#   cargo check --bin vfs_server \
+#       --manifest-path vfs_server/Cargo.toml \
+#       --target x86_64-unknown-none
+#   cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+#       --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+#   ./tools/run-r28-svc-tcg.sh --intremap 0 --repeat 1 \
+#       --run-root kernel/logs/r28-8/tcg/intremap-0
+#   ./tools/run-r28-svc-tcg.sh --intremap 1 --repeat 1 \
+#       --run-root kernel/logs/r28-8/tcg/intremap-1
+#
+# results:
+#   cargo check: green — kernel default + milestone triple; vfs/blk crates
+#   host suite: 1714 passed / 0 failed / 19 ignored (+19 doctests)
+#     r28_8.rs: 9 pins — F-1 deposit-class producers+consume, F-3 refusal
+#     + stale-eviction, F-4 deposit-time tid, F-5..F-8 doc dispositions
+#   TCG intremap=0: chains=ARBVCP all_present_in_order; exit 124 (designed)
+#   TCG intremap=1: chains=ARBVCP all_present_in_order; exit 124 (designed)
+#     IPC_TIMEOUT_REFUSED: 0 occurrences both postures (eviction keeps the
+#     refusal for genuinely-live saturation); IPC_TIMEOUT_ARMED/FIRED
+#     cadence ~680/run; tail KERNEL PANIC smp.rs:2328 = pre-existing F-10
+#     (offline-core migrate; documented deferral, identical in baseline)
+#
+# ─── F-1 mechanism ───────────────────────────────────────────────────
+# PendingIpc gains is_call + sender_tid + sender_gen, stamped at deposit
+# by the producer that knows the intent:
+#   SYS_SEND        mod.rs   is_call=false
+#   SYS_CALL        mod.rs   is_call=true
+#   fault-forward   interrupts.rs is_call=false
+#   kernel self-tests sched/mod.rs is_call=false (identity = MAX)
+# Consume arms (SYS_RECV, REPLY_RECV owed, REPLY_RECV no-owed) call the
+# shared pair_pending_call helper: re-pairs iff pending.is_call AND the
+# producer passes the state sanity gate (generation match AND either
+# already BlockedOnReceive bound to this receiver, or free of queue
+# links in Running/Ready). On gate failure the binding is skipped and a
+# "pending-consume: CALL producer {} failed the pair gate" marker is
+# emitted — a re-blocked SYS_SEND producer in a foreign CALL can no
+# longer fabricate a reply binding off its live frame.
+#
+# ─── F-3 failure shape ───────────────────────────────────────────────
+# arm_ipc_timeout: bool. On genuinely-live saturation (post-eviction)
+# emits IPC_TIMEOUT_REFUSED, pre-marks ipc_timed_out, returns false;
+# every arm+block site takes the SYS_ERR_IPC_TIMEOUT path instead of
+# blocking — identical leftover-clear as a real lapse via
+# take_ipc_timeout. Stale-occupant eviction in push_timer_event reclaims
+# delivery-resolved leftovers before reporting full.
+#
+# ─── F-4 failure shape ───────────────────────────────────────────────
+# Delivered identity = deposit-time identity: all three consume arms
+# report pending.sender_tid; failure convention is u64::MAX everywhere
+# (the Received arms capture tcb.tid inside the commit closure).

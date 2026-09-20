@@ -584,9 +584,21 @@ fn handle_user_fault(frame: &InterruptFrame, fault_addr: u64) -> bool {
             receiver_idx,
             delivered_msg,
         }) => {
+            // 28.8 (28-rev F-1/F-4): deposit-time class + identity — a
+            // fault forward is a send (no reply capability; the faulted
+            // thread is resumed by SYS_TCB_FAULT_REPLY, not the IPC
+            // reply binding). Captured before the receiver's TCB hold.
+            let (sender_tid, sender_gen) =
+                crate::sched::scheduler::with_tcb_mut(current_idx, |t| {
+                    (t.tid, t.generation)
+                })
+                .unwrap_or((u64::MAX, 0));
             crate::sched::scheduler::with_tcb_mut(receiver_idx, |tcb| {
                 tcb.pending_ipc = Some(crate::sched::tcb::PendingIpc {
                     sender_idx: current_idx,
+                    is_call: false,
+                    sender_tid,
+                    sender_gen,
                     message: delivered_msg,
                     cap_slots: [0; 3],
                     cap_count: 0,

@@ -255,22 +255,27 @@ mod tests {
 
     // ── Structural pins on the production call sites ──────────────────
 
-    /// `push_timer_event` is the sole `timer_queue` enqueue path: the
-    /// heap `push` appears exactly once in the scheduler — inside the
-    /// helper — and the helper re-programs the oneshot under the
-    /// caller's queue lock via the pinned decision functions.
+    /// `push_timer_event` is the sole `timer_queue` enqueue path: every
+    /// heap `push` in the scheduler lives inside the helper (the F-3
+    /// saturation arm may retry once after evicting stale occupants),
+    /// and the helper re-programs the oneshot under the caller's queue
+    /// lock via the pinned decision functions.
     #[test]
     fn sole_enqueue_path_is_push_timer_event() {
         let sched = flat(&read_anchor(SCHEDULER));
-        assert_eq!(
-            sched.matches(".timer_queue.push(").count(),
-            1,
-            "timer_queue.push must appear exactly once — inside push_timer_event"
-        );
         let helper = flat_between(
             &sched,
             "fnpush_timer_event(q:&mutCoreQueue,event:TimerEvent)",
             "pubfnarm_ipc_timeout",
+        );
+        // Every timer_queue.push in the scheduler must live inside the
+        // helper — the F-3 saturation path retries once after evicting
+        // stale occupants, so the count is 2+, never a site elsewhere.
+        let total = sched.matches(".timer_queue.push(").count();
+        let inside = helper.matches(".timer_queue.push(").count();
+        assert!(
+            total >= 1 && total == inside,
+            "timer_queue.push sites must all be inside push_timer_event (total={total}, inside={inside})"
         );
         assert_in_order(
             &helper,

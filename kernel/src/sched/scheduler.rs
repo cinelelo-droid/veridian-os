@@ -2365,7 +2365,17 @@ pub fn block_current(state: ThreadState) {
 /// produces.
 pub(crate) fn push_timer_event(q: &mut CoreQueue, event: TimerEvent) -> Result<(), TimerEvent> {
     use crate::arch::Timer;
-    q.timer_queue.push(event)?;
+    if q.timer_queue.push(event).is_err() {
+        // 28.8 (28-rev F-3): the queue's stale occupants — events left
+        // behind by waits that already resolved by delivery — can never
+        // fire (the drain's deadline+wait_seq gate rejects them) but
+        // hold a slot until their deadline lapses. Reclaim them before
+        // reporting saturation: full must mean MAX_TIMERS *live* arms,
+        // not accumulated garbage, or a busy IPC loop would wedge every
+        // later armed wait.
+        evict_stale_timer_events(q);
+        q.timer_queue.push(event)?;
+    }
     if let Some(head) = q.timer_queue.peek() {
         if timer_rearm::head_needs_oneshot(head.deadline, q.local_ticks, q.last_programmed_delay) {
             let delay = timer_rearm::head_delay(head.deadline, q.local_ticks);
@@ -2374,6 +2384,38 @@ pub(crate) fn push_timer_event(q: &mut CoreQueue, event: TimerEvent) -> Result<(
         }
     }
     Ok(())
+}
+
+/// 28.8 (28-rev F-3): an armed event is live only while it still names
+/// its wait — the thread is IPC-blocked and its stamped
+/// (deadline, wait_seq) pair matches what `arm_ipc_timeout` recorded.
+/// A wait resolved by delivery clears `ipc_deadline` on resume and
+/// re-arms stamp a new pair; the queued event is then a stale occupant
+/// the drain would reject at expiry.
+fn timer_event_live(evt: &TimerEvent) -> bool {
+    let thread = THREADS[evt.thread_idx].lock();
+    match thread.as_ref() {
+        Some(entry) => matches!(
+            entry.tcb.state,
+            ThreadState::BlockedOnSend | ThreadState::BlockedOnReceive
+        ) && entry.tcb.ipc_deadline == evt.deadline
+            && entry.tcb.ipc_wait_seq == evt.wait_seq,
+        None => false,
+    }
+}
+
+/// 28.8 (28-rev F-3): drop every stale occupant in `q.timer_queue`,
+/// keeping only events that still name a live armed wait. Runs under
+/// the caller's CORE_QUEUES hold; THREADS locks nest under it in the
+/// same order `drain_expired_timer_events` already establishes.
+fn evict_stale_timer_events(q: &mut CoreQueue) {
+    let mut rebuilt: BinaryHeap<TimerEvent, Max, MAX_TIMERS> = BinaryHeap::new();
+    for evt in q.timer_queue.iter() {
+        if timer_event_live(evt) {
+            let _ = rebuilt.push(*evt);
+        }
+    }
+    q.timer_queue = rebuilt;
 }
 
 /// C1 (PLAN-PHASE7 7.4): arm the current thread's IPC-block timeout.
@@ -2388,9 +2430,22 @@ pub(crate) fn push_timer_event(q: &mut CoreQueue, event: TimerEvent) -> Result<(
 /// pass follows. IPC_TIMEOUT_ARMED is the armed leg of the lapse
 /// evidence; the fired leg (IPC_TIMEOUT_FIRED) is emitted by
 /// `timer_tick` when the drain collects the lapsed waiter.
-pub fn arm_ipc_timeout(timeout_us: u64) {
+///
+/// 28.8 (28-rev F-3): a `timer_queue` push that fails after the
+/// stale-occupant eviction (see `push_timer_event`) refuses loudly —
+/// `IPC_TIMEOUT_REFUSED` is emitted and the caller gets `false`. A
+/// refused arm means >MAX_TIMERS waits are genuinely armed on this core:
+/// the requested bounded wait cannot be honored, so the caller must NOT
+/// enter the block (it would be an unbounded, unobservable wait) and
+/// instead takes the typed SYS_ERR_IPC_TIMEOUT path — the same failure
+/// shape as a lapsed deadline. The thread is pre-marked `ipc_timed_out`
+/// so the caller's consume runs the same leftover-clear as a real
+/// timeout resume.
+/// Callers treat `true` as armed-or-unneeded (r15 == 0 never reaches
+/// here; no current thread means no wait exists to bound).
+pub fn arm_ipc_timeout(timeout_us: u64) -> bool {
     let cpu = crate::mm::tlb::current_cpu_index();
-    let Some(idx) = current_thread_idx() else { return };
+    let Some(idx) = current_thread_idx() else { return true };
     let mut q = CORE_QUEUES[cpu].lock();
     let deadline = q.local_ticks.saturating_add(timeout_us);
     let wait_seq = q.next_wait_seq;
@@ -2401,11 +2456,16 @@ pub fn arm_ipc_timeout(timeout_us: u64) {
         wait_seq,
     })
     .is_ok();
-    if pushed {
-        if let Some(entry) = THREADS[idx].lock().as_mut() {
+    if let Some(entry) = THREADS[idx].lock().as_mut() {
+        if pushed {
             entry.tcb.ipc_deadline = deadline;
             entry.tcb.ipc_wait_seq = wait_seq;
             entry.tcb.ipc_timed_out = false;
+        } else {
+            // The wait can never lapse — mark it timed-out so the
+            // caller's resume check reports the typed error and clears
+            // IPC leftovers exactly as a drained deadline would.
+            entry.tcb.ipc_timed_out = true;
         }
     }
     drop(q);
@@ -2415,7 +2475,14 @@ pub fn arm_ipc_timeout(timeout_us: u64) {
             idx,
             deadline
         );
+    } else {
+        crate::serial_println!(
+            "[SCHED] IPC_TIMEOUT_REFUSED idx={} deadline={}",
+            idx,
+            deadline
+        );
     }
+    pushed
 }
 
 /// C1: consume the timed-out flag from the resumed handler. True means the

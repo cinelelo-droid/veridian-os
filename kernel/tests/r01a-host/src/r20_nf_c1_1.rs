@@ -120,6 +120,9 @@ mod tests {
             |tcb, cap_slots, cap_count| {
                 tcb.pending_ipc = Some(PendingIpc {
                     sender_idx: 0,
+                    is_call: false,
+                    sender_tid: 0xC0DE,
+                    sender_gen: 0,
                     message: MessageRegisters::empty(),
                     cap_slots,
                     cap_count,
@@ -162,6 +165,9 @@ mod tests {
             |tcb, cap_slots, cap_count| {
                 tcb.pending_ipc = Some(PendingIpc {
                     sender_idx: 0,
+                    is_call: false,
+                    sender_tid: 0xC0DE,
+                    sender_gen: 0,
                     message: MessageRegisters::empty(),
                     cap_slots,
                     cap_count,
@@ -219,6 +225,9 @@ mod tests {
                 commit_ran = true;
                 tcb.pending_ipc = Some(PendingIpc {
                     sender_idx: 0,
+                    is_call: false,
+                    sender_tid: 0xC0DE,
+                    sender_gen: 0,
                     message: MessageRegisters::empty(),
                     cap_slots,
                     cap_count,
@@ -278,6 +287,9 @@ mod tests {
                     tcb.reply_thread = Some(1);
                     tcb.pending_ipc = Some(PendingIpc {
                         sender_idx: 1,
+                        is_call: false,
+                        sender_tid: 0xC0DE,
+                        sender_gen: 0,
                         message: MessageRegisters::empty(),
                         cap_slots,
                         cap_count,

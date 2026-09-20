@@ -1044,8 +1044,15 @@ pub mod sched {
 
         /// Mirror of `sched::tcb::PendingIpc` — the payload a commit
         /// installs on a blocked receiver.
+        ///
+        /// 28.8 (28-rev F-1/F-4): `is_call` is the deposit-time reply
+        /// class the consume arms pair on; `sender_tid`/`sender_gen` are
+        /// the deposit-time identity the delivered word carries.
         pub struct PendingIpc {
             pub sender_idx: usize,
+            pub is_call: bool,
+            pub sender_tid: u64,
+            pub sender_gen: u64,
             pub message: crate::ipc::message::MessageRegisters,
             pub cap_slots: [u64; 3],
             pub cap_count: usize,
@@ -6928,6 +6935,13 @@ pub mod r28_1;
 // doors, F-9/F-10 dispositions, 27.8b asm carry-over verify, and the
 // F-22-9 wrapper-coverage pin.
 pub mod r28_7;
+
+// ─── Phase 28.8 (p28/h-corrective): the 28-rev closeout — F-1
+// deposit-time producer class + state sanity gate on all three
+// pending-consume arms, F-3 loud timer-queue saturation refusal,
+// F-4 deposit-time delivered identity, and the F-5/F-6/F-7/F-8
+// documented dispositions.
+pub mod r28_8;
 
 
 // ─── Phase 28.2: vfs_server domain arm (P28-R5 / DQ-28-2a / DQ-28-9a) ──

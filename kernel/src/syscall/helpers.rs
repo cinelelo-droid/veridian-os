@@ -6,10 +6,6 @@ use crate::mm::vmm::{PageFlags, PageTableManager};
 use crate::sched::scheduler;
 use veridian_shared::syscall_abi::FaultSnapshotAbi;
 
-pub(super) fn thread_tid(thread_idx: usize) -> Option<u64> {
-    scheduler::with_tcb_mut(thread_idx, |tcb| tcb.tid)
-}
-
 pub(super) fn current_cspace_root() -> Result<Capability, &'static str> {
     let idx = scheduler::current_thread_idx().ok_or("no current thread")?;
     let root = scheduler::with_tcb_mut(idx, |tcb| tcb.cspace_root.clone())
