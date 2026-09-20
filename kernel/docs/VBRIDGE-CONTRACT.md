@@ -1,11 +1,16 @@
 # VBRIDGE-CONTRACT — the `vbridge` guest↔`vmm` wire (v1)
 
-Status: **PROPOSED** — planning-lane draft (PLAN-PHASE30 step 30.4,
-ruling P30-R8). The architect ratifies by editing this header (the AD3
-pattern: the lane presents, the architect signs; the lane never
-self-ratifies). On ratification this wire is **frozen at R0.12** and
-versioned from v1 — DQ-LDD-1's recorded disposition: a contract that
-crosses a trust boundary, never a `vmm`-private protocol.
+Status: **RATIFIED** — architect-signed at merge `4daad66`. This wire
+is **frozen at R0.12** and versioned from v1 — DQ-LDD-1's recorded
+disposition: a contract that crosses a trust boundary, never a
+`vmm`-private protocol.
+
+DQ dispositions (architect): DQ-VB-1 FUNC envelope (one fh-routed
+dispatch; class >=2 reservable). DQ-VB-2 permit-but-refusable
+(parallel ATTACH unless FUNCTION_BUSY). DQ-VB-3 PING/PONG kept in v1
+(the K-exit evidence line depends on it). DQ-VB-4 epoch rides the wire
+in HELLO_ACK. DQ-VB-5 asymmetry ratified — reserved fields hard-fail,
+teardown reason tolerated-but-reserved.
 
 Normative anchors: ARCH-DECISION-3 — R-LDD-3 (`vbridge` is the only
 project-authored guest code), R-LDD-4 (the guest is hostile input —
