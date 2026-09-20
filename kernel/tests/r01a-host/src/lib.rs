@@ -6943,6 +6943,14 @@ pub mod r28_7;
 // documented dispositions.
 pub mod r28_8;
 
+// ─── Phase 29.1 (p29/a-charter): the LDD charter — ARCH-DECISION-3
+// ported from the roadmap branch and adapted to the merged tree.
+// Pins: every `SYS_*` name the charter cites exists in `shared/` (no
+// phantom doors; future mechanism doors are named by amendment suffix,
+// never the `SYS_` prefix), the R-LDD-1..9 + DQ-LDD-1..4 doc shape, the
+// PROPOSED status header, and the ARCH-DECISION-2 "refined by" line.
+pub mod r29_1;
+
 
 // ─── Phase 28.2: vfs_server domain arm (P28-R5 / DQ-28-2a / DQ-28-9a) ──
 // The 27.4 ServiceSlots pattern ported to the claims-free vfs domain:

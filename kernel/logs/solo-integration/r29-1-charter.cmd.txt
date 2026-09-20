@@ -1,0 +1,62 @@
+# r29-1-charter — Phase 29.1: the LDD charter (ARCH-DECISION-3) port
+# Base: origin/hoplite/parion-f1e092d0 (head ae5678a — the ratified
+#   PLAN-PHASE29 commit; Phase-28 closure base cf7216e carried).
+# Branch: p29/a-charter.
+# Inputs: PLAN-PHASE29.md step 29.1 + rulings P29-R1..R10 (architect-
+#   ratified; DQ-29-* dispositions recorded in the sign-off block);
+#   port source `git show origin/devin/1789847903-roadmap-phases-28-42:
+#   kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md`.
+# Owned files: kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md (new,
+#   PROPOSED — the architect ratifies by editing the status header),
+#   kernel/docs/ARCH-DECISION-2.md (status header only: one "refined by
+#   ARCH-DECISION-3" line; body untouched),
+#   kernel/tests/r01a-host/src/r29_1.rs + lib.rs registration,
+#   PLAN-PHASE29.md ledger, this sidecar.
+# Not touched: docs/ring0/ (normative text frozen, P29-R1),
+#   conformance/ (29.2's lane), vmm_smoke/ + init/ (other lanes),
+#   shared/ (additive-only — untouched; every cited SYS_* already
+#   exists).
+
+## Adaptations applied to the ported text (per the 29.1 row)
+
+# * "from Phase 28" → Phase 28 closed the service machinery on the
+#   merged tree (claim'd `blk` provider domain, claims-free `vfs`
+#   domain, domain↔domain IPC, single-opener doors); Phase 29 is the
+#   pivot point — §1 thesis and the ruling preamble ("From Phase 29").
+# * BLK-CONF references point at step 29.2, not a prior phase
+#   (R-LDD-1 fixture row + R-LDD-7 step 1; §4 records the charter at
+#   29.1 / BLK-CONF at 29.2).
+# * R-LDD-1's fixture reclassification names the merged DRIVER_DOMAINS
+#   reality: `virtio_blk_driver.elf` (claim'd blk provider domain),
+#   `e1000_claim_stub.elf` (claim-only fixture), `vfs_server.elf`
+#   (claims-free service domain, requests=&[]).
+# * R-LDD-2's "same DOMAIN_SERVICE_* band" cites the shipped 27.3/28.1
+#   plumbing (child cptrs 96..102 minted by 27.3, reused claims-free
+#   by 28.1).
+# * R-LDD-9 aligns to R0_8 §10 conventions (host-provable /
+#   TCG-provable / hardware-gated) with the roadmap's K refinement
+#   named inside hardware-gated and the K-pending record rule.
+# * §3 gains name the future mechanism doors by amendment suffix
+#   (GMEM_MAP_IOMEM / VCPU_KICK / A-36-2 / Phase-38 leaves), never the
+#   SYS_ prefix — the SYS_* allocation is the amendment's, not this
+#   charter's (P29-R10). Pin `every_cited_sys_name_exists_in_shared`
+#   enforces it: every SYS_* token in the doc resolves to a `pub const`
+#   in shared/src/ — no phantom doors.
+
+## Doc-shape + cross-reference
+
+# * Status header: PROPOSED (planning lane, Phase 29.1) — presented for
+#   architect signature; not self-ratified.
+# * Rulings R-LDD-1..9 + open questions DQ-LDD-1..4 intact from the
+#   roadmap draft (planning-lane defaults preserved).
+# * ARCH-DECISION-2 status header gained exactly one "Refined by
+#   ARCH-DECISION-3" line; body untouched.
+
+## Commands run
+
+#   cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+#     --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+#   → 1721 passed / 0 failed / 19 ignored (+19 doctests)
+#     (base 1714 + 7 new r29_1 pins)
+#   cargo check -p veridian-kernel --target x86_64-unknown-none
+#   → green (warnings only, pre-existing)
