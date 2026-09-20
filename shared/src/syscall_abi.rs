@@ -411,7 +411,7 @@ pub const VCPU_REGS_OP_WRITE: u64 = 1;
 pub const VCPU_REGS_OP_SET_RIP: u64 = 2;
 pub const VCPU_REGS_OP_READ_NRIP: u64 = 3;
 // `reg_id` (RDX): the closed enumeration, in `SvmExitFrame` field order
-// for the 14 frame-held GPRs, then the VMCB-held `RSP`, then
+// for the 15 frame-held GPRs, then the VMCB-held `RSP`, then
 // `RIP`/`RFLAGS`/`NRIP` (NRIP is read-only — `WRITE`/`SET_RIP` never
 // target it). Unallocated ids (>= `VCPU_REG_END`) → SYS_ERR_VM_INVALID.
 // Closed-extensible: A-30-1's sreg block (row 72, `SYS_VCPU_SREGS`)

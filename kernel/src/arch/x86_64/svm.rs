@@ -1200,7 +1200,7 @@ impl VmcbPage {
     }
 
     /// Guest `RSP` from the save area (A-29-1 `SYS_VCPU_REGS` — RSP is
-    /// VMCB-held; the `SvmExitFrame` carries only the other 14 GPRs).
+    /// VMCB-held; the `SvmExitFrame` carries only the other 15 GPRs).
     pub fn read_guest_rsp(&self) -> Result<u64, SvmError> {
         self.read_u64(VMCB_SAVE_RSP)
     }

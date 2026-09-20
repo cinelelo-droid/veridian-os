@@ -2024,7 +2024,7 @@ impl VcpuObject {
 
     /// One door write — `NRIP` refuses typed-invalid before dispatch
     /// (the hardware field is informative, not authored).  SVM writes
-    /// land in `frame` for the 14 GPRs (the run arm pushes `frame.rax`
+    /// land in `frame` for the 15 GPRs (the run arm pushes `frame.rax`
     /// into the VMCB at each entry — door writes ride that load) and in
     /// the VMCB save area for `RSP`/`RIP`/`RFLAGS`.
     fn reg_write(&mut self, reg: VcpuReg, value: u64) -> Result<(), VmmError> {

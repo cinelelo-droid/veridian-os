@@ -1,7 +1,7 @@
 # VBRIDGE-CONTRACT — the `vbridge` guest↔`vmm` wire (v1)
 
-Status: **RATIFIED** — architect-signed at merge `4daad66` (PLAN-PHASE30
-step 30.4, ruling P30-R8). This wire
+Status: **RATIFIED** — architect-signed at merge `e1887bf` (PROPOSED at
+`4daad66`; PLAN-PHASE30 step 30.4, ruling P30-R8). This wire
 is **frozen at R0.12** and versioned from v1 — DQ-LDD-1's recorded
 disposition: a contract that crosses a trust boundary, never a
 `vmm`-private protocol.
