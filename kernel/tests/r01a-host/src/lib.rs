@@ -7047,6 +7047,16 @@ pub mod r30_4;
 // §9 teardown rank order on ModelOnly, and the structural pins on
 // r30-k/NOTES.md, the carries table, and the docs/ring0 tails.
 pub mod r30_6;
+
+// ─── Phase 31.5 (p31/5-vb1): the VB1 codec harness — the vmm-side
+// session machine + mirrored connector double over the frozen
+// vbridge_contract wire (P31-R7), mounted verbatim host-side like
+// `vmm_boot`. r31_5 pins: §3/§5 legality matrix, §5.2 tag rules, the
+// N8 value-level pins (per-op codes + min payloads literal), and the
+// seeded decode+session fuzz leg.
+#[path = "../../../../vmm_smoke/src/vb1/mod.rs"]
+pub mod vmm_vb1;
+pub mod r31_5;
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
