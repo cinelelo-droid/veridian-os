@@ -7044,6 +7044,15 @@ pub mod r30_2;
 pub mod vmm_boot;
 pub mod r30_3;
 
+// ─── Phase 31.1 (p31/1-transport): the phase-spine transport — the
+// `vmm_smoke` `virtio` module tree (GuestMem, split-virtqueue engine,
+// virtio-pci device-model core) mounted host-side and pinned for
+// bounds, chain walking, negotiation ordering, capability layout, and
+// notify-page→queue decode. H-class only; runtime legs are K-parked.
+#[path = "../../../../vmm_smoke/src/virtio/mod.rs"]
+pub mod vmm_virtio;
+pub mod r31_1;
+
 // ─── Phase 30.4 (p30/a-vbridge): the VB1 frozen-wire contract — doc +
 // shared consts + codec pins (P30-R8, DQ-LDD-1 disposition).
 pub mod r30_4;
