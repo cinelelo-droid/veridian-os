@@ -1,0 +1,57 @@
+# r29-7c — phase 29, corrective step 29.7c: F-29-03 idx-3 partial-spawn
+# residual → demand-based fail-closed band budget (corrective lane)
+#
+# Tasking: REVIEW-INTERNAL-PHASE29-2026-09-20.md F-29-03 (minor) —
+# AGENT_MAX_IDX=3 admits an idx-3 agent whose staging demand exceeds
+# the 32-page gap before the populated Llm@1 worker band (3532): the
+# spawn died inside SYS_RETYPE mid-staging. Fix: compute the real
+# staged-page requirement up front and fail-closed
+# `[loader] agent spawn refused: band budget` BEFORE the first retype.
+#
+# Base: p29/f-corrective @ d797b18 (29.7b). One commit; no PR/merge.
+
+## Mechanism (init/src/loader.rs)
+
+- `agent_staged_pages(elf_data, safetensors_data)` — the real demand:
+  every PT_LOAD's page span ((vaddr&!0xFFF)..(vaddr+memsz+0xFFF)/4096,
+  the staging loop's own arithmetic) + safetensors image pages +
+  AGENT_STACK_PAGES. `None` on an unreadable header → the existing
+  `ELF too small` path keeps its meaning.
+- `agent_frame_budget(agent_idx, kind)` — distance from the band
+  floor (500 + idx*1000) to the nearest populated-or-reserved
+  claimant: radix top (4096), next agent band floor, populated Llm
+  worker bands (3500/3600 + j*32 — via LLM_BANDS_POPULATED bitmap,
+  plus the current spawn when kind==Llm since its arm writes before
+  the frame loop), every declared DRIVER_DOMAINS stage window
+  (282/342/420/465/600), VIRTIO_DRIVER_FRAME_BASE (2820). Transient
+  validation windows (P8@3100, VM pager@3700, CPTR_*) deliberately
+  excluded — freed before spawns run.
+- The Llm arm commits `LLM_BANDS_POPULATED` bit idx before filling —
+  a partially-written band still occupies slots.
+- Refusal ordering pinned: idx bound → band budget → banner → first
+  retype. Pre-side-effect by construction.
+
+## The bound on this tree (r29_5::demand_based_bound_arithmetic)
+
+idx0 registry → 100 (vfs stage window 600)    demand 37  ✓
+idx1 llm      → 1000 (idx-2 band floor)       demand 46  ✓
+idx2 vision   → 320  (virtio window 2820)     demand 38  ✓
+idx3 vfs fb   → 32   (Llm@1 TCB floor 3532)   demand 42  → refused
+idx3 vfs fb   → 596  (radix top, no llm.elf)  demand 42  ✓
+
+The declared boot never spawns vfs@3 (DRIVER_DOMAINS claims
+vfs_server.elf first — the fallback arm is dormant), so the refusal
+binds only on profiles where the fallback is live.
+
+## Pins
+
+- r29_5::idx3_band_worker_headroom — doc corrected (demand now
+  exceeds the gap — that IS the finding).
+- r29_5::demand_based_bound_arithmetic — modeled demand-vs-budget.
+- r29_7::band_budget_demand_is_real_pin / _claimants_pin /
+  band_budget_refusal_is_pre_side_effect_pin — source pins.
+
+## Gates
+
+cargo check -p init --target x86_64-unknown-none → clean.
+Host suite r29_* filter: 43/0 incl. the new pins.

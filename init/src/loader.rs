@@ -52,6 +52,24 @@ const FRAME_ALLOC_START: u64 = 500;
 /// frame-band base is the bound that bites first.
 const AGENT_MAX_IDX: u64 = 3;
 const AGENT_MEM_GRANT_SLOT: u64 = 490;
+/// 29.7c (29-rev F-29-03): the agent frame-band stride and the staging
+/// demand's fixed terms — the idx bound alone admits an agent whose
+/// band cannot hold it (idx 3's run ends at a populated Llm worker
+/// band floor), so `spawn_agent` budgets the real demand up front.
+const AGENT_FRAME_STRIDE: u64 = 1000;
+const AGENT_STACK_PAGES: u64 = 4;
+/// Radix-12 init root CNode — the outermost frame-band bound.
+const INIT_ROOT_SLOTS: u64 = 4096;
+/// The Llm arm's worker-band floors (must mirror the arm's arithmetic).
+const LLM_WORKER_TCB_BASE: u64 = 3500;
+const LLM_WORKER_NOTIF_BASE: u64 = 3600;
+const LLM_WORKER_BAND_STRIDE: u64 = 32;
+/// 29.7c: bit `idx` records that a spawned Llm agent's worker bands
+/// (`3500/3600 + idx*32`) are populated — set where the arm commits
+/// them. An absent `llm_agent.elf` leaves the bit clear and idx-3's
+/// band its full run to the radix top, so the budget is computed from
+/// what is actually claimed, not the static maximum.
+static LLM_BANDS_POPULATED: AtomicUsize = AtomicUsize::new(0);
 /// Phase-12 12.1 (A1): cursor over `AGENT_MEM_UNTYPED_SLOTS`. A source
 /// that fails this fixed-shape request (4 KiB Frame, count 1) is dead for
 /// every later request — the kernel untyped watermark is monotone and
@@ -369,6 +387,84 @@ pub enum AgentKind {
     VfsServer,
 }
 
+/// 29.7c (29-rev F-29-03): pages `spawn_agent` will stage into the
+/// `FRAME_ALLOC_START + idx*AGENT_FRAME_STRIDE` band — every PT_LOAD's
+/// page span (the staging loop's own arithmetic) plus the safetensors
+/// image and the stack. `None` only when the ELF header is unreadable;
+/// the caller then falls through to the existing `ELF too small` path.
+fn agent_staged_pages(elf_data: &[u8], safetensors_data: Option<&[u8]>) -> Option<u64> {
+    if elf_data.len() < size_of::<Elf64_Ehdr>() {
+        return None;
+    }
+    let ehdr = unsafe { &*(elf_data.as_ptr() as *const Elf64_Ehdr) };
+    let phoff = ehdr.e_phoff as usize;
+    let phnum = ehdr.e_phnum as usize;
+    let mut pages = 0u64;
+    for i in 0..phnum {
+        let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();
+        if phdr_offset + size_of::<Elf64_Phdr>() > elf_data.len() {
+            continue; // malformed phdr — the staging loop refuses it
+        }
+        let phdr = unsafe { &*(elf_data.as_ptr().add(phdr_offset) as *const Elf64_Phdr) };
+        if phdr.p_type == 1 {
+            let start_page = phdr.p_vaddr & !0xFFF;
+            let end_page = (phdr.p_vaddr + phdr.p_memsz + 0xFFF) & !0xFFF;
+            pages += (end_page - start_page) / 4096;
+        }
+    }
+    if let Some(safetensors) = safetensors_data {
+        pages += (safetensors.len() as u64 + 0xFFF) / 4096;
+    }
+    Some(pages + AGENT_STACK_PAGES)
+}
+
+/// 29.7c (29-rev F-29-03): init-root slots an agent's frame band may
+/// consume — the distance from its floor to the nearest slot claimed
+/// by something else. Claimed means populated-or-reserved:
+///   - reserved: the radix top, the next agent band's floor (bands are
+///     per-idx reservations whatever the boot order), every declared
+///     `DRIVER_DOMAINS` stage window, the virtio-driver window at
+///     `VIRTIO_DRIVER_FRAME_BASE`;
+///   - populated: the Llm worker bands (`3500/3600 + j*32`) whose arm
+///     already committed them — including this spawn's own when
+///     `kind == Llm`, since the arm writes them before the frame loop.
+/// Transient validation windows (P8 init image 3100, VM pager 3700,
+/// the CPTR_* test slots) are deliberately absent: they are freed
+/// before the spawn sequence runs — counting them would refuse
+/// agents on windows that no longer exist.
+fn agent_frame_budget(agent_idx: u64, agent_kind: AgentKind) -> u64 {
+    let base = FRAME_ALLOC_START + agent_idx * AGENT_FRAME_STRIDE;
+    let mut limit = INIT_ROOT_SLOTS;
+    if agent_idx < AGENT_MAX_IDX {
+        limit = limit.min(FRAME_ALLOC_START + (agent_idx + 1) * AGENT_FRAME_STRIDE);
+    }
+    let populated = LLM_BANDS_POPULATED.load(Ordering::Acquire);
+    for j in 0..=AGENT_MAX_IDX {
+        let claimed =
+            populated & (1usize << j) != 0 || (agent_kind == AgentKind::Llm && j == agent_idx);
+        if !claimed {
+            continue;
+        }
+        for floor in [
+            LLM_WORKER_TCB_BASE + j * LLM_WORKER_BAND_STRIDE,
+            LLM_WORKER_NOTIF_BASE + j * LLM_WORKER_BAND_STRIDE,
+        ] {
+            if floor >= base {
+                limit = limit.min(floor);
+            }
+        }
+    }
+    for spec in DRIVER_DOMAINS {
+        if spec.stage_slot >= base {
+            limit = limit.min(spec.stage_slot);
+        }
+    }
+    if VIRTIO_DRIVER_FRAME_BASE >= base {
+        limit = limit.min(VIRTIO_DRIVER_FRAME_BASE);
+    }
+    limit.saturating_sub(base)
+}
+
 pub fn spawn_agent(
     elf_data: &[u8],
     agent_kind: AgentKind,
@@ -382,6 +478,19 @@ pub fn spawn_agent(
         print("[loader] agent spawn refused: idx bound\n");
         return;
     }
+
+    // 29.7c (29-rev F-29-03): `idx bound` alone admits a band that
+    // cannot hold the demand — idx 3's run ends at the populated Llm
+    // worker-band floor (3532 when llm@1 spawned), 32 pages in. Budget
+    // the true staged demand up front and refuse pre-side-effect, like
+    // the bound above — a malformed ELF takes the `ELF too small` path.
+    if let Some(demand) = agent_staged_pages(elf_data, safetensors_data) {
+        if demand > agent_frame_budget(agent_idx, agent_kind) {
+            print("[loader] agent spawn refused: band budget\n");
+            return;
+        }
+    }
+
     let cnode_slot = 200 + agent_idx * 10;
     let tcb_slot = 201 + agent_idx * 10;
 
@@ -542,8 +651,13 @@ pub fn spawn_agent(
     }
 
     if agent_kind == AgentKind::Llm {
-        let worker_tcb_root_base = 3500 + agent_idx * 32;
-        let worker_notif_root_base = 3600 + agent_idx * 32;
+        // 29.7c (F-29-03): commit the bands as populated up front —
+        // they bound every later agent's frame budget whether or not
+        // the arm below completes (a partially-written band still
+        // occupies slots).
+        LLM_BANDS_POPULATED.fetch_or(1usize << agent_idx, Ordering::AcqRel);
+        let worker_tcb_root_base = LLM_WORKER_TCB_BASE + agent_idx * LLM_WORKER_BAND_STRIDE;
+        let worker_notif_root_base = LLM_WORKER_NOTIF_BASE + agent_idx * LLM_WORKER_BAND_STRIDE;
         for worker in 0..libveridian::types::LLM_WORKER_COUNT as u64 {
             let root_tcb_slot = worker_tcb_root_base + worker;
             let child_tcb_slot = libveridian::types::CHILD_CSPACE_LLM_WORKER_TCB_BASE_SLOT + worker;
@@ -606,7 +720,7 @@ pub fn spawn_agent(
     let phnum = ehdr.e_phnum as usize;
 
     let scratch_base = 0x7000_0000_0000;
-    let mut current_frame_slot = FRAME_ALLOC_START + agent_idx * 1000;
+    let mut current_frame_slot = FRAME_ALLOC_START + agent_idx * AGENT_FRAME_STRIDE;
 
     for i in 0..phnum {
         let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();
@@ -747,7 +861,7 @@ pub fn spawn_agent(
     }
 
     // Allocate stack
-    let stack_pages = 4;
+    let stack_pages = AGENT_STACK_PAGES;
     let stack_top = 0x7FFF_FFFF_0000;
     let stack_start = stack_top - (stack_pages * 4096);
 

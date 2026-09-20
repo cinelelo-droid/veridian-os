@@ -20,6 +20,16 @@
 //! every byte against the loopback image on host). These pins hold
 //! the honest-marking contract at the source (the TCG table is
 //! already pinned verbatim by `expected/native-tcg.txt`).
+//!
+//! F-29-03 — `AGENT_MAX_IDX = 3` admits an idx-3 agent whose staged
+//! demand can exceed the band's true run (vfs fallback's ~42 pages vs
+//! the 32-page gap to the populated Llm@1 worker band at 3532) → the
+//! spawn died mid-staging inside SYS_RETYPE. The fix budgets the real
+//! staged-page demand against the populated-or-reserved limit and
+//! refuses `[loader] agent spawn refused: band budget` before the
+//! first side effect. `loader.rs` is not host-mountable — these are
+//! source pins; the demand-vs-budget arithmetic is modeled for real
+//! in r29_5::demand_based_bound_arithmetic.
 
 #[cfg(test)]
 mod tests {
@@ -184,6 +194,88 @@ mod tests {
         assert!(
             client.contains("b'V'") && client.contains("b'R'"),
             "D1_LBA0_PREFIX pins the VRD1FS signature"
+        );
+    }
+
+    // ── F-29-03: pre-side-effect band-budget refusal ──────────────
+
+    const LOADER: &str = "init/src/loader.rs";
+
+    /// The demand is the real staged-page count: every PT_LOAD's page
+    /// span (the staging loop's own `(vaddr&!0xFFF)..(vaddr+memsz)`
+    /// arithmetic), the safetensors image, and the stack — computed
+    /// before anything is retyped.
+    #[test]
+    fn band_budget_demand_is_real_pin() {
+        let src = flat(&read_anchor(LOADER));
+        let body = between(&read_anchor(LOADER), "fn agent_staged_pages", "fn agent_frame_budget");
+        let body = flat(&body);
+        for needle in [
+            "phdr.p_type==1",
+            "p_vaddr&!0xFFF",
+            "p_memsz+0xFFF",
+            "AGENT_STACK_PAGES",
+            "safetensors.len()",
+        ] {
+            assert!(
+                body.contains(needle),
+                "agent_staged_pages must sum PT_LOAD spans + safetensors \
+                 + stack (missing {needle})"
+            );
+        }
+        let _ = src;
+    }
+
+    /// The budget is populated-or-reserved claimants, not the static
+    /// max: next band floor, radix top, DRIVER_DOMAINS stage windows,
+    /// the virtio-driver window — and the Llm worker bands only where
+    /// `LLM_BANDS_POPULATED` (or this spawn's own Llm arm) claims them.
+    #[test]
+    fn band_budget_claimants_pin() {
+        let loader = read_anchor(LOADER);
+        let body = between(&loader, "fn agent_frame_budget", "pub fn spawn_agent");
+        let body = flat(&body);
+        for needle in [
+            "INIT_ROOT_SLOTS",
+            "AGENT_FRAME_STRIDE",
+            "LLM_BANDS_POPULATED.load",
+            "LLM_WORKER_TCB_BASE",
+            "LLM_WORKER_NOTIF_BASE",
+            "DRIVER_DOMAINS",
+            "VIRTIO_DRIVER_FRAME_BASE",
+            "agent_kind==AgentKind::Llm",
+        ] {
+            assert!(
+                body.contains(needle),
+                "agent_frame_budget must account for {needle}"
+            );
+        }
+        // The Llm arm commits its bands as populated before filling.
+        assert!(
+            flat(&loader).contains("LLM_BANDS_POPULATED.fetch_or(1usize<<agent_idx"),
+            "the Llm arm must mark its worker bands populated before \
+             the frame loop so later agents see the reservation"
+        );
+    }
+
+    /// The refusal is pre-side-effect and pre-banner: `band budget`
+    /// sits between `idx bound` and `Spawning agent...` — before the
+    /// first retype, before the name is even printed.
+    #[test]
+    fn band_budget_refusal_is_pre_side_effect_pin() {
+        let loader = read_anchor(LOADER);
+        let idx_refusal = loader
+            .find("agent spawn refused: idx bound")
+            .expect("idx bound refusal");
+        let band_refusal = loader
+            .find("agent spawn refused: band budget")
+            .expect("band budget refusal — the F-29-03 fix");
+        let banner = loader.find("Spawning agent").expect("spawn banner");
+        assert!(
+            idx_refusal < band_refusal && band_refusal < banner,
+            "band budget refusal must run after the idx bound and \
+             before the first side effect (the banner precedes all \
+             retypes)"
         );
     }
 }

@@ -127,8 +127,12 @@ mod tests {
     /// 3632..3635), so an idx-3 agent may stage at most 32 pages
     /// (3500..3531) before touching the idx-1 worker TCB band and 596
     /// before the radix top. The in-tree idx-3 user is the vfs
-    /// agent-profile fallback, whose staged footprint is ~13 slots
-    /// (9 PT_LOAD + 4 stack on the 29.5 build) — inside the budget.
+    /// agent-profile fallback — and on the 29.7 build its demand
+    /// (~40 staged pages) EXCEEDS the 32-page gap, which is exactly
+    /// 29-rev F-29-03: 29.7c converts that mid-staging collision into
+    /// the pre-side-effect `band budget` refusal (demand-based bound
+    /// below). The arithmetic here is the constraint the demand check
+    /// enforces.
     #[test]
     fn idx3_band_worker_headroom() {
         let idx3_base = FRAME_ALLOC_START + 3 * AGENT_FRAME_STRIDE;
@@ -148,6 +152,69 @@ mod tests {
             WORKER_NOTIF_BASE + AGENT_MAX_IDX * WORKER_STRIDE + LLM_WORKER_COUNT
                 < ROOT_SLOTS
         );
+    }
+
+    /// F-29-03 (29.7c): the demand-based bound, modeled — the budget is
+    /// the distance from the band floor to the nearest
+    /// populated-or-reserved claimant, not the static max. The declared
+    /// boot yields: idx 0 → 100 (vfs domain stage window at 600), idx 1
+    /// → 1000 (idx-2 band floor; own worker bands sit above it), idx 2
+    /// → 320 (virtio-driver window at 2820), idx 3 → 32 with Llm@1's
+    /// bands populated / 596 with none. Only populated Llm bands bite —
+    /// an initramfs without `llm_agent.elf` leaves idx 3 its full run.
+    #[test]
+    fn demand_based_bound_arithmetic() {
+        /// Mirrors `agent_frame_budget` in init/src/loader.rs.
+        fn budget(idx: u64, kind_is_llm: bool, llm_populated: u64) -> u64 {
+            let base = FRAME_ALLOC_START + idx * AGENT_FRAME_STRIDE;
+            let mut limit = ROOT_SLOTS;
+            if idx < AGENT_MAX_IDX {
+                limit = limit.min(FRAME_ALLOC_START + (idx + 1) * AGENT_FRAME_STRIDE);
+            }
+            for j in 0..=AGENT_MAX_IDX {
+                let claimed = llm_populated & (1 << j) != 0 || (kind_is_llm && j == idx);
+                if !claimed {
+                    continue;
+                }
+                for floor in [
+                    WORKER_TCB_BASE + j * WORKER_STRIDE,
+                    WORKER_NOTIF_BASE + j * WORKER_STRIDE,
+                ] {
+                    if floor >= base {
+                        limit = limit.min(floor);
+                    }
+                }
+            }
+            // Declared DRIVER_DOMAINS stage windows above the floor.
+            for stage_slot in [282, 342, 420, 465, 600] {
+                if stage_slot >= base {
+                    limit = limit.min(stage_slot);
+                }
+            }
+            const VIRTIO_DRIVER_FRAME_BASE: u64 = 2820;
+            if VIRTIO_DRIVER_FRAME_BASE >= base {
+                limit = limit.min(VIRTIO_DRIVER_FRAME_BASE);
+            }
+            limit - base
+        }
+
+        // Declared boot: llm@1 populates bits 0b0010 when its ELF ships.
+        const LLM_AT_1: u64 = 0b0010;
+        assert_eq!(budget(0, false, LLM_AT_1), 100, "idx0 → vfs domain window");
+        assert_eq!(budget(1, true, LLM_AT_1), 1000, "idx1 → idx-2 band floor");
+        assert_eq!(budget(2, false, LLM_AT_1), 320, "idx2 → virtio window");
+        assert_eq!(budget(3, false, LLM_AT_1), 32, "idx3 → Llm@1 TCB floor");
+        // No llm_agent.elf in the initramfs → no bands committed.
+        assert_eq!(budget(3, false, 0), 596, "idx3 → radix top");
+        // The declared agents' staged demands (release build, 29.7c:
+        // registry 37, llm 46 incl. safetensors, vision 38, vfs 42)
+        // fit everywhere except the refusal case the fix exists for.
+        assert!(37 <= budget(0, false, LLM_AT_1));
+        assert!(46 <= budget(1, true, LLM_AT_1));
+        assert!(38 <= budget(2, false, LLM_AT_1));
+        // F-29-03's exact scenario: vfs@3's 42 > 32 → `band budget`.
+        assert!(42 > budget(3, false, LLM_AT_1));
+        assert!(42 <= budget(3, false, 0));
     }
 
     // ── The fail-closed guard ───────────────────────────────────
