@@ -171,7 +171,11 @@ mod tests {
             );
         }
         let vfs = flat(&read_anchor(VFS_SERVER));
-        for kept in ["VFS_MBX_CHILD_VADDR", "CHILD_CSPACE_MBX_FRAME_SLOT"] {
+        for kept in [
+            "VFS_MBX_CHILD_VADDR",
+            "CHILD_CSPACE_MBX_REQ_NOTIF_SLOT",
+            "CHILD_CSPACE_MBX_RSP_NOTIF_SLOT",
+        ] {
             assert!(
                 vfs.contains(kept),
                 "vfs agent arm must keep the mailbox half: {kept}"
