@@ -1,0 +1,185 @@
+# r28-1-cfspec — Phase 28.1: claims-free service-domain spec shape
+# Base: origin/hoplite/parion-f1e092d0 (head db6a110 — the ratified
+#   PLAN-PHASE28 commit).
+# Branch: p28/a-spec.
+# Inputs: PLAN-PHASE28.md (architect-ratified; rulings P28-R1..R8;
+#   DQ-28-1 → zero-entry DDENV at the uniform RDI door;
+#   DQ-28-3(a) → bridge/mailbox transport retained for the agent
+#   profile only; P28-R5 → spec-level generalization, not a contract
+#   change).
+# Owned files: init/src/loader.rs (DRIVER_DOMAINS vfs entry +
+#   inventory-door gate + slot-budget doc), init/src/main.rs
+#   (spec_claims_elf gate on the staged agent path),
+#   kernel/tests/r01a-host/src/r28_1.rs + lib.rs registration +
+#   r27_3.rs count pin, PLAN-PHASE28.md ledger, this sidecar.
+# Not touched: docs/ring0/, kernel/src/ (28.3 owns sched),
+#   shared/src/{slot_layout,ddenv}.rs (additive-only — untouched: the
+#   DOMAIN_SERVICE_* band and zero-entry Ddenv::new() already serve),
+#   vfs_server/src/ (domain arm is 28.2), tools/ + svc profile (28.4).
+
+## Ruling applied — P28-R5 / DQ-28-1
+
+# The claims-free domain is a spec-level generalization, not a
+# contract change: `spawn_driver_domain` accepts `requests=&[]` —
+# resolve loop no-ops, claim loop no-ops, no claim window and no
+# `Authority` cap is minted — while the DDENV is still authored
+# (Ddenv::new() + env.device_count = spec.requests.len() → 0,
+# magic/version intact) and mapped read-only at DDENV_MAP_VADDR, the
+# uniform RDI door. A service domain carries no claim window and no
+# Authority.
+
+## Loader acceptance (the only functional change)
+
+# The inventory magic/version door is now gated on
+# `!spec.requests.is_empty()`: a claims-free spec has nothing to
+# resolve, so it carries no inventory dependency — an absent/unmapped
+# inventory page can never deny a pure-service domain. The bound check
+# (`requests.len() > DDENV_MAX_DEVICES || > 8`) already admits empty.
+# Resolve loop + claim loop both iterate `spec.requests` — empty ⇒
+# zero iterations, zero mints, zero anchors. `resolved[..]` stays
+# unwritten and unread.
+#
+# Everything downstream is unchanged and spec-shape-agnostic: CNode/
+# TCB/VSpace provisioned, Minimal-root mints (self@0; untyped@1 under
+# grant_untyped), ELF/stack staging per page, DDENV authored + mapped,
+# sync mints gated on `Some(sync)` (vfs: None — skipped),
+# service mints gated on `Some(service)` (vfs: Some — the seven
+# DOMAIN_SERVICE_* mints fire identically to blk's), tcb_start last.
+# spawn_unwind covers the svc staging set on any post-mint abort
+# (claimed == 0 → no anchor revokes; the svc-slot revocation covers
+# 242..247).
+
+## Chosen bands (the audit — complete, not sampled)
+
+# Init root — the skipped idx-4 stride 240..249:
+#   the pair formula 200 + idx*10 never consumed idx 4 (agents run
+#   idx 0..3 → 200/210/220/230, claim domains idx 5..8 → 250..281;
+#   idx-9's pair 290/291 sits inside e1000's staging band 282..299).
+#     cnode_slot       = 240
+#     tcb_slot         = 241
+#     service staging  = 242..247  (the 272..277 pattern — endpoint,
+#                                 provider TCB, client EP, req/rsp/irq
+#                                 notif triple)
+#     anchor_base      = 248       (declared for shape uniformity;
+#                                 never minted — zero requests)
+#   Proven disjoint vs every occupied init-root band by
+#   r28_1::vfs_domain_init_root_band_audit — the 42-row table:
+#   bootstrap/test contract 0..50, registry 51..54 + reply 70,
+#   P8 60..63, shmem 68/95..98/114..115, P7+kb 80..93,
+#   test-registry 120..132, doomed 141, pager/P5 170..173,
+#   agent pairs 200..231 + legacy provider 232, domain pairs
+#   250/260/270/280, vblk svc 272..277, e1000 stage 282..299,
+#   agent EP/scratch 300..341, vblk stage 342..399, anchor windows
+#   400..407/408..415/416..419/445..449, vmm stage 420..444,
+#   choreo+pacer+vfs-ready 450..459, validate claims 460..464,
+#   tcg stage 465..489, grant 490, vfs mbx 491..494 + bridge 495,
+#   frame-staging floors 500+/1500+/2500+/3500+/3700+ (idx*1000
+#   strides) + legacy virtio drv 2820+ + P8 image 3100+,
+#   console 1000..1039, rodata 1200/1300, shell 2000..2039, llm worker
+#   TCB/notif bands 3532../3632...
+#
+#   Staging window = 600..639 (stage_slot 600):
+#   the free band above the agent frame floor (FRAME_ALLOC_START=500;
+#   the registry's idx-0 stride uses ~a dozen slots) and below the
+#   console objects at 1000... ~80 slots of headroom against registry
+#   ELF growth; vfs LOAD+stack+DDENV ≈ 34 slots.
+#
+# Child CNode — vfs receives exactly {0, 1, 96..102}:
+#   self CNode@0, bootstrap Untyped@1 (grant_untyped), and the
+#   DOMAIN_SERVICE_* set (registry EP copy@96, svc EP@97, provider
+#   TCB@98, client EP@99, req notif@100, rsp notif@101, irq notif@102).
+#   No claim window, no Authority, no sync pair — proven by
+#   r28_1::vfs_domain_child_band_audit (96..102 clears every occupied
+#   child band: bootstrap 0/1, agent contract 2..10, claim windows
+#   32..42, vblk 64..66 + sync 67/68, DMA evidence 69, LLM windows
+#   256..288, broker device 320) + the spec declares no `base_slot`.
+
+## Spec entry (DRIVER_DOMAINS, fifth and last)
+
+#   DriverDomainSpec {
+#     elf_name: "vfs_server.elf",
+#     cnode_slot: 240, tcb_slot: 241, anchor_base: 248,
+#     stage_slot: 600, grant_untyped: true,
+#     requests: &[],                 // claims-free
+#     sync: None,                    // no post-spawn choreography —
+#                                    // start_domain_choreo early-returns
+#     service: Some(DomainServiceSpec { name: "vfs", 242..247 }),
+#   }
+#
+# Ordering: vfs is the last table entry — the domain loop spawns it
+# after blk's claim legs so the domain's bounded `blk` lookup (28.2)
+# can resolve under the 256-try contract.
+
+## Agent profile retained (DQ-28-3a)
+
+# `spec_claims_elf("vfs_server.elf")` now gates `stage_vfs_elf` in
+# main (the P26-R8 suppression model): a spec'd ELF suppresses the
+# staged spawn_agent door. The staging + VFS_MBX_* mailbox + bridge +
+# choreo spawn_agent leg all survive verbatim — a profile whose spec
+# table drops the vfs entry keeps the agent transport. The blk choreo
+# self-skips: `VFS_STAGE` keeps len 0 → the `vfs_len != 0` leg never
+# fires an agent spawn; `SVC_I2D_VFS_UP` still signals on the vblk
+# spec's own choreography.
+
+## Host pins (kernel/tests/r01a-host/src/r28_1.rs — 9 tests)
+
+#   vfs_spec_block_source_pin — every spec field verbatim.
+#   driver_domains_table_shape_pin — 5 specs, 2 service carriers
+#   (blk+vfs), 3 None opt-outs, vfs last, exactly one `requests:&[]`.
+#   zero_request_acceptance_source_pin — inventory door gated on
+#   !spec.requests.is_empty(); both loops iterate spec.requests;
+#   device_count = spec.requests.len(); device_claim has exactly one
+#   call site (inside the requests loop).
+#   zero_entry_ddenv_uniform_door_pin — behavioral: Ddenv::new()
+#   stamps magic/version + device_count=0; source: the DDENV
+#   write+map block is unconditional (no spec gate, no Option gate)
+#   and ordered claims → DDENV → service → start.
+#   vfs_child_footprint_pin — DOMAIN_SERVICE_* = 96..102; the only
+#   bootstrap mints are self@0 + untyped@1 (grant_untyped); the
+#   service block is exactly 7 cnode_mints, never into 0/1.
+#   sync_less_spec_spawns_no_choreo_pin — start_domain_choreo
+#   early-returns on `spec.sync == None` (vfs launches no choreo).
+#   agent_profile_path_retained_source_pin — the spec_claims_elf gate
+#   + stage_vfs_elf + spawn_agent(VfsServer,3) + `vfs_len != 0` guard
+#   all present.
+#   vfs_domain_init_root_band_audit — 240..250 + 600..640 disjoint vs
+#   the complete 42-row occupied table + every audited value appears
+#   exactly once in the spec table.
+#   vfs_domain_child_band_audit — 96..102 disjoint vs every occupied
+#   child band; the spec declares no base_slot.
+#
+#   r27_3::virtio_blk_service_block_source_pin count updated 1→2
+#   service:Some (blk + vfs); None stays 3.
+
+## Verification (host-only step — no TCG leg in 28.1)
+
+#   cargo check -p veridian-kernel --target x86_64-unknown-none — green
+#   cargo check -p veridian-kernel --target x86_64-unknown-none
+#     --features iommu-program — green
+#   cargo check -p veridian-kernel --target x86_64-unknown-none
+#     --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+#     — green
+#   cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke
+#     --target x86_64-unknown-none — green
+#   Host (cwd /tmp, RUST_MIN_STACK=16777216):
+#     1651 passed / 0 failed / 19 ignored (+19 doctests)
+#     = 1642 baseline + 9 new r28_1 pins.
+
+## Files changed
+
+#   init/src/loader.rs           vfs DRIVER_DOMAINS entry (fifth),
+#                                inventory-door gate, slot-budget doc
+#   init/src/main.rs             spec_claims_elf gate on vfs staging
+#   kernel/tests/r01a-host/src/r28_1.rs (new) + lib.rs registration +
+#                                r27_3.rs count pin
+#   kernel/logs/solo-integration/r28-1-cfspec.cmd.txt
+#   PLAN-PHASE28.md              ledger row 28.1
+
+## Interim state (expected)
+
+# vfs_server.elf domain-spawned today runs the agent-shaped arm — RDI
+# is DDENV_MAP_VADDR, not the mailbox — so the domain's first
+# instructions read a zero-entry DDENV rather than a mailbox; the
+# domain-arm port (ServiceSlots selection + registry lookup + serve
+# loop) is step 28.2, TCG evidence 28.4. This step is the spec +
+# loader acceptance + pins only, per the ratified step row.

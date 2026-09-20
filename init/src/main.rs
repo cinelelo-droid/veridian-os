@@ -2689,8 +2689,23 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                         && vfs_data[2] == b'L'
                         && vfs_data[3] == b'F';
                     if magic_ok {
-                        crate::loader::stage_vfs_elf(vfs_data);
-                        Some(vfs_data)
+                        // 28.1 (P28-R5 / DQ-28-1): a `DRIVER_DOMAINS`
+                        // spec claims 'vfs_server.elf' — the domain loop
+                        // below spawns it claims-free — so the staged
+                        // spawn_agent door suppresses like the vblk
+                        // legacy path (P26-R8). The staging + bridge
+                        // wiring stay for a profile whose spec table
+                        // drops the entry (the agent profile keeps the
+                        // mailbox transport, DQ-28-3a).
+                        if crate::loader::spec_claims_elf("vfs_server.elf") {
+                            print(
+                                "[init] 'vfs_server.elf' claimed by a DRIVER_DOMAINS spec — staged agent spawn suppressed (P26-R8)\n",
+                            );
+                            None
+                        } else {
+                            crate::loader::stage_vfs_elf(vfs_data);
+                            Some(vfs_data)
+                        }
                     } else {
                         print("[init] Validation FAIL: Invalid 'vfs_server.elf'.\n");
                         None

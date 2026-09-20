@@ -6843,6 +6843,16 @@ pub mod r27_8;
 // vfs pacing, driver probe sequence) + the runner surface.
 pub mod r27_5;
 
+// ─── Phase 28.1 (P28-R5 / DQ-28-1): the claims-free service-domain
+// spec shape — vfs_server.elf joins DRIVER_DOMAINS with requests=&[]
+// + a `vfs` service block, spawn_driver_domain accepts zero requests
+// (inventory door skipped, loops no-op, zero-entry DDENV still
+// authored at DDENV_MAP_VADDR), and the service mints still fire on
+// service=Some. Pins: the spec block, the complete init-root
+// disjointness audit (240-stride + 600..639 staging), the child-side
+// band audit, and the zero-request spawn path.
+pub mod r28_1;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
