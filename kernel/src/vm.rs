@@ -140,6 +140,11 @@ pub enum VmmError {
     InvalidVector,
     /// A mapping already exists or no mapping exists for unmap.
     InvalidMapping(&'static str),
+    /// A required hardware capability bit is absent on the probed
+    /// backend — e.g. the `nrips` (next-RIP save) gate on the SVM run
+    /// arm (P29-R5). The payload names the capability verbatim so the
+    /// serial log and the host pins see the same token.
+    MissingCapability(&'static str),
     /// A backend translation row is not yet implementable in this step.
     UnsupportedBackendFeature(&'static str),
     /// The vCPU is being torn down (dying latch is set) and refuses run.
@@ -157,9 +162,12 @@ impl VmmError {
     pub const fn as_return_code(self) -> u64 {
         use crate::syscall;
         match self {
-            Self::UnsupportedBackendFeature(_) | Self::BackendNotCompiled(_) | Self::UnsupportedCpu | Self::DisabledByFirmware | Self::ProbeFailed(_) => {
-                syscall::SYS_ERR_VM_UNSUPPORTED
-            }
+            Self::UnsupportedBackendFeature(_)
+            | Self::MissingCapability(_)
+            | Self::BackendNotCompiled(_)
+            | Self::UnsupportedCpu
+            | Self::DisabledByFirmware
+            | Self::ProbeFailed(_) => syscall::SYS_ERR_VM_UNSUPPORTED,
             Self::NoAuthority
             | Self::AuthorityConsumed
             | Self::CdtInvalid
@@ -207,6 +215,7 @@ impl VmmError {
             Self::InvalidMsr => "invalid msr intercept parameters",
             Self::InvalidVector => "invalid interrupt vector",
             Self::InvalidMapping(s) => s,
+            Self::MissingCapability(s) => s,
             Self::UnsupportedBackendFeature(s) => s,
             Self::VcpuDying => "vcpu is dying",
             Self::VcpuNotParked => "vcpu is not parked",
@@ -279,6 +288,11 @@ pub enum VmBackendState {
         caps: crate::arch::x86_64::svm::SvmCapabilities,
         /// Next ASID to hand to a new `Vcpu` (1-based; 0 is host-reserved).
         next_asid: u32,
+        /// Vm-owned IOPM/MSRPM permission bitmaps (P29-R6): the
+        /// `SYS_VM_SET_*_INTERCEPT` control ops program bits here at
+        /// call time; the run arm only points each vcpu's VMCB at the
+        /// pages, so intercept edits between runs are honored.
+        maps: crate::arch::x86_64::svm::SvmInterceptBitmaps,
     },
 }
 
@@ -297,6 +311,15 @@ pub enum VcpuBackendState {
     Svm {
         vmcb: crate::arch::x86_64::svm::VmcbPage,
         asid: u32,
+        /// Guest GPR frame persisted across `svm_vmrun_stub` entries
+        /// (P29-R6) — the register file the VMM writes once A-29-1
+        /// (`SYS_VCPU_REGS`) lands.
+        frame: crate::arch::x86_64::svm::SvmExitFrame,
+        /// Whether the cold-boot guest state (real mode, `RIP=0` — the
+        /// bare-payload convention) has been installed on the VMCB.
+        /// Installed at first entry only; later entries keep the state
+        /// the guest accumulated.
+        booted: bool,
     },
 }
 
@@ -729,7 +752,9 @@ impl VmObject {
         }
         // Fail-closed: decide backend support before mutating model state
         // so an unsupported backend does not leave a half-applied record.
-        match &self.backend_state {
+        // Phase 29: SVM programs the Vm-owned MSRPM pair at call time
+        // (P29-R6); VMX keeps the staged model until its vmlaunch leg.
+        match &mut self.backend_state {
             VmBackendState::ModelOnly => {}
             #[cfg(feature = "hypervisor-vmx")]
             VmBackendState::Vmx { .. } => {
@@ -738,10 +763,9 @@ impl VmObject {
                 ));
             }
             #[cfg(feature = "hypervisor-svm")]
-            VmBackendState::Svm { .. } => {
-                return Err(VmmError::UnsupportedBackendFeature(
-                    "per-MSR bitmap indexing not implemented in A2",
-                ));
+            VmBackendState::Svm { maps, .. } => {
+                maps.intercept_msr(msr, read, write, true)
+                    .map_err(|_| VmmError::InvalidMsr)?;
             }
             #[allow(unreachable_patterns)]
             _ => return Err(VmmError::BackendNotCompiled("no vm backend compiled")),
@@ -784,7 +808,11 @@ impl VmObject {
             return Err(VmmError::InvalidPort);
         }
         // Fail-closed: decide backend support before mutating model state.
-        match &self.backend_state {
+        // Phase 29: SVM programs the Vm-owned IOPM bits at call time. The
+        // IOPM is per-port and direction-blind — the IN/OUT flag narrows
+        // which *exits the VMM cares about*, the hardware still traps
+        // both directions (the restriction is recorded in svm.rs).
+        match &mut self.backend_state {
             VmBackendState::ModelOnly => {}
             #[cfg(feature = "hypervisor-vmx")]
             VmBackendState::Vmx { .. } => {
@@ -793,10 +821,8 @@ impl VmObject {
                 ));
             }
             #[cfg(feature = "hypervisor-svm")]
-            VmBackendState::Svm { .. } => {
-                return Err(VmmError::UnsupportedBackendFeature(
-                    "per-port I/O bitmap indexing not implemented in A2",
-                ));
+            VmBackendState::Svm { maps, .. } => {
+                maps.intercept_io_range(port, size as u16, true);
             }
             #[allow(unreachable_patterns)]
             _ => return Err(VmmError::BackendNotCompiled("no vm backend compiled")),
@@ -933,13 +959,12 @@ impl VcpuObject {
                     ))
                 }
                 #[cfg(feature = "hypervisor-svm")]
-                VcpuBackendState::Svm { .. } => {
-                    // SVM VMCB was already written by the A2 control-plane
-                    // ops; real vmrun is host-gated in A3.
-                    Err(VmmError::UnsupportedBackendFeature(
-                        "SVM vmrun is host-gated in A3",
-                    ))
-                }
+                VcpuBackendState::Svm {
+                    vmcb,
+                    asid,
+                    frame,
+                    booted,
+                } => svm_vcpu_run(vcpu, vm, gmem, cpu, vmcb, *asid, frame, booted),
                 #[allow(unreachable_patterns)]
                 _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
             }
@@ -1194,9 +1219,12 @@ pub(crate) fn provision_vm_state(probe: &BackendProbe) -> Result<VmBackendState,
                 let caps = probe
                     .svm_caps
                     .ok_or(VmmError::ProbeFailed("missing svm capabilities"))?;
+                let maps = crate::arch::x86_64::svm::SvmInterceptBitmaps::new()
+                    .map_err(|_| VmmError::OutOfMemory("vm iopm/msrpm bitmaps"))?;
                 return Ok(VmBackendState::Svm {
                     caps,
                     next_asid: 1,
+                    maps,
                 });
             }
             #[cfg(not(feature = "hypervisor-svm"))]
@@ -1252,7 +1280,9 @@ pub(crate) fn provision_vcpu_state(vm: &mut VmObject) -> Result<VcpuBackendState
     match &mut vm.backend_state {
         VmBackendState::ModelOnly => Ok(VcpuBackendState::ModelOnly),
         #[cfg(feature = "hypervisor-svm")]
-        VmBackendState::Svm { caps, next_asid } => {
+        VmBackendState::Svm {
+            caps, next_asid, ..
+        } => {
             if *next_asid >= caps.asid_count {
                 return Err(VmmError::VcpuTableFull);
             }
@@ -1263,7 +1293,12 @@ pub(crate) fn provision_vcpu_state(vm: &mut VmObject) -> Result<VcpuBackendState
             vmcb
                 .set_asid(asid)
                 .map_err(|_| VmmError::ProbeFailed("vmcb asid"))?;
-            Ok(VcpuBackendState::Svm { vmcb, asid })
+            Ok(VcpuBackendState::Svm {
+                vmcb,
+                asid,
+                frame: crate::arch::x86_64::svm::SvmExitFrame::zeroed(),
+                booted: false,
+            })
         }
         #[cfg(feature = "hypervisor-vmx")]
         VmBackendState::Vmx { caps } => {
@@ -1290,4 +1325,313 @@ pub fn record_run_cpu(vm: &VmObject, gmem: &GuestMemoryObject, cpu: u8) {
 #[allow(dead_code)] // wired by the 14.4 teardown pass
 pub fn run_cpu_history(vm: &VmObject) -> u64 {
     vm.run_cpu_mask.load(Ordering::Acquire)
+}
+
+// ─── Phase 29 (P29-R5/R6): the Ring-3 `SYS_VCPU_RUN` SVM arm ───────────
+//
+// One `svm_vmrun_stub` entry per run, one total translation — every SVM
+// `EXITCODE` maps to exactly one `VmExit` (unmapped codes →
+// `Unknown{raw}`; the table never panics and never silently resumes).
+// The `VM_SVM_EXIT_*` constants are numeric twins of `svm.rs`'s private
+// `SVM_EXIT_*` table — svm.rs is not host-mountable, so `r29_4` pins the
+// literals against svm.rs's source to keep the two tables in lockstep.
+
+/// Twin of `svm.rs::SVM_EXIT_CPUID`.
+pub const VM_SVM_EXIT_CPUID: u64 = 0x072;
+/// Twin of `svm.rs::SVM_EXIT_HLT`.
+pub const VM_SVM_EXIT_HLT: u64 = 0x078;
+/// Twin of `svm.rs::SVM_EXIT_IOIO`.
+pub const VM_SVM_EXIT_IOIO: u64 = 0x07b;
+/// Twin of `svm.rs::SVM_EXIT_MSR`.
+pub const VM_SVM_EXIT_MSR: u64 = 0x07c;
+/// Twin of `svm.rs::SVM_EXIT_SHUTDOWN`.
+pub const VM_SVM_EXIT_SHUTDOWN: u64 = 0x07f;
+/// Twin of `svm.rs::SVM_EXIT_NPF`.
+pub const VM_SVM_EXIT_NPF: u64 = 0x400;
+/// Twin of `svm.rs::SVM_EXIT_INVALID` — the `vmrun` consistency-check
+/// refusal sentinel. Falls through to `Unknown{raw}` in the table; the
+/// named constant exists for the pin test and the K-leg log.
+#[allow(dead_code)]
+pub const VM_SVM_EXIT_INVALID: u64 = u64::MAX;
+/// Exception intercepts occupy `0x40..=0x5f` (`0x40` + vector) per APM.
+pub const VM_SVM_EXIT_EXCP_BASE: u64 = 0x40;
+/// Last exception-intercept exit code (`0x40` + 31).
+pub const VM_SVM_EXIT_EXCP_MAX: u64 = 0x5f;
+/// A physical host interrupt arrived during guest execution (DQ-29-8).
+pub const VM_SVM_EXIT_INTR: u64 = 0x60;
+/// A physical NMI arrived during guest execution.
+pub const VM_SVM_EXIT_NMI: u64 = 0x61;
+/// Virtual-interrupt window: a pending `V_IRQ` became deliverable.
+pub const VM_SVM_EXIT_VINTR: u64 = 0x64;
+
+/// The #VMEXIT record `svm_vmrun_stub` left in the VMCB (plus the exit
+/// frame's guest GPRs), projected into a plain struct so the
+/// translation is host-testable — `svm.rs` cannot mount under
+/// `r01a-host`.
+#[derive(Debug, Clone, Copy)]
+#[allow(dead_code)] // `exitintinfo`/`rip`/`nrip` ride the record for the K legs
+pub struct SvmExitRecord {
+    /// `VMCB_CONTROL_EXITCODE`.
+    pub exitcode: u64,
+    /// `VMCB_CONTROL_EXITINFO1` — IOIO attributes / MSR direction /
+    /// exception error code / NPF fault bits.
+    pub exitinfo1: u64,
+    /// `VMCB_CONTROL_EXITINFO2` — fault GPA for `Npf`.
+    pub exitinfo2: u64,
+    /// `VMCB_CONTROL_EXITINTINFO`.
+    pub exitintinfo: u64,
+    /// `VMCB_SAVE_RIP` — guest RIP at the exit.
+    pub rip: u64,
+    /// `VMCB_CONTROL_NRIP` — valid only because the run arm gates on
+    /// `caps.features.nrips` first (P29-R5).
+    pub nrip: u64,
+    /// Guest `RAX` (read from the VMCB save area, not the frame).
+    pub rax: u64,
+    /// Guest `RCX` — the MSR index for `EXIT_MSR`.
+    pub rcx: u64,
+    /// Guest `RDX` — the high half of a `WRMSR` value.
+    pub rdx: u64,
+    /// Host LAPIC vector resolved for `EXIT_INTR`, or the delivered
+    /// virtual vector for `EXIT_VINTR`; `0` when nothing was pending.
+    pub vector: u8,
+}
+
+/// The single, total SVM `EXITCODE` → `VmExit` mapping (P29-R6). Every
+/// code maps to exactly one variant; an unmapped or malformed record
+/// becomes `Unknown{raw}` — never a panic, never a silent resume.
+pub fn svm_exitcode_to_vmexit(record: &SvmExitRecord) -> VmExit {
+    match record.exitcode {
+        VM_SVM_EXIT_CPUID => VmExit::Cpuid {
+            leaf: record.rax as u32,
+            subleaf: record.rcx as u32,
+        },
+        VM_SVM_EXIT_IOIO => {
+            let info = record.exitinfo1;
+            // IOIO attribute word (APM): size one-hot at bits [6:4],
+            // port at [31:16], bit 0 = IN (clear means OUT).
+            let size_code = ((info >> 4) & 0x7) as u8;
+            let size = match size_code {
+                1 => 1u8,
+                2 => 2,
+                4 => 4,
+                // A malformed attribute word is reported as `Unknown`
+                // carrying it verbatim — the table never invents a size.
+                _ => return VmExit::Unknown { raw: info },
+            };
+            let port = ((info >> 16) & 0xffff) as u16;
+            let write = (info & 0x1) == 0;
+            let value = if write {
+                record.rax & ((1u64 << (size as u64 * 8)) - 1)
+            } else {
+                0
+            };
+            VmExit::Io {
+                port,
+                size,
+                write,
+                value,
+            }
+        }
+        VM_SVM_EXIT_MSR => {
+            // exitinfo1 bit 0: 1 = WRMSR, 0 = RDMSR. The MSR index lives
+            // in guest RCX; a write's value is guest RDX:RAX.
+            let write = (record.exitinfo1 & 0x1) != 0;
+            VmExit::Msr {
+                index: record.rcx as u32,
+                write,
+                value: if write {
+                    (record.rdx << 32) | (record.rax & 0xffff_ffff)
+                } else {
+                    0
+                },
+            }
+        }
+        VM_SVM_EXIT_NPF => {
+            // Nested #PF code (APM): P(0) RW(1) US(2) RSV(3) ID(4).
+            let access = if (record.exitinfo1 & (1 << 4)) != 0 {
+                MemAccess::Exec
+            } else if (record.exitinfo1 & (1 << 1)) != 0 {
+                MemAccess::Write
+            } else {
+                MemAccess::Read
+            };
+            VmExit::Npf {
+                gpa: record.exitinfo2,
+                access,
+            }
+        }
+        VM_SVM_EXIT_HLT => VmExit::Halt,
+        VM_SVM_EXIT_SHUTDOWN => VmExit::Shutdown,
+        VM_SVM_EXIT_INTR | VM_SVM_EXIT_VINTR => VmExit::ExternalInterrupt {
+            vector: record.vector,
+        },
+        VM_SVM_EXIT_NMI => VmExit::ExternalInterrupt { vector: 2 },
+        c if (VM_SVM_EXIT_EXCP_BASE..=VM_SVM_EXIT_EXCP_MAX).contains(&c) => {
+            let vector = (c - VM_SVM_EXIT_EXCP_BASE) as u8;
+            // Vectors that push an architectural error code (DF, TS,
+            // NP, SS, GP, PF, AC, CP) carry it in exitinfo1.
+            let has_error_code = matches!(vector, 8 | 10 | 11 | 12 | 13 | 14 | 17 | 21);
+            VmExit::Exception {
+                vector,
+                error_code: if has_error_code {
+                    Some(record.exitinfo1)
+                } else {
+                    None
+                },
+            }
+        }
+        // `VM_SVM_EXIT_INVALID` (a VMCB consistency failure — a kernel
+        // programming bug, not a guest instruction) and every
+        // unallocated code both land here, carrying the raw code.
+        other => VmExit::Unknown { raw: other },
+    }
+}
+
+/// Fold an `SvmError` into the `VmmError` taxonomy for the run arm —
+/// capability gaps keep their name; everything else is a probe failure.
+#[cfg(feature = "hypervisor-svm")]
+fn svm_err_to_vmm(err: crate::arch::x86_64::svm::SvmError) -> VmmError {
+    match err {
+        crate::arch::x86_64::svm::SvmError::MissingCapability(name) => {
+            VmmError::MissingCapability(name)
+        }
+        crate::arch::x86_64::svm::SvmError::OutOfMemory(kind) => VmmError::OutOfMemory(kind),
+        crate::arch::x86_64::svm::SvmError::UnsupportedCpu => VmmError::UnsupportedCpu,
+        crate::arch::x86_64::svm::SvmError::SvmDisabledByBios => VmmError::DisabledByFirmware,
+        _ => VmmError::ProbeFailed("svm run arm"),
+    }
+}
+
+/// Phase 29 (P29-R5/R6): the SVM arm of `VcpuObject::run`, split out so
+/// the capability gates are auditable in isolation. The NRIPS/NP gates
+/// fire BEFORE any guest state or VMCB control field is touched — a
+/// refused entry returns the typed `MissingCapability` error and writes
+/// no currency records (§9.5).
+///
+/// Past the gates the arm is K-complete: the Vm-owned IOPM/MSRPM, the
+/// `GuestMemory` NPT root, the pending `V_IRQ` window, one
+/// `svm_vmrun_stub` entry under masked host interrupts, and the closed
+/// exit-code translation. It executes unmodified the first session the
+/// AMD nested-KVM box exists (K-pending — box provisioning user-owned).
+#[cfg(feature = "hypervisor-svm")]
+fn svm_vcpu_run(
+    vcpu: *mut VcpuObject,
+    vm: *mut VmObject,
+    gmem: *mut GuestMemoryObject,
+    cpu: u8,
+    vmcb: &mut crate::arch::x86_64::svm::VmcbPage,
+    asid: u32,
+    frame: &mut crate::arch::x86_64::svm::SvmExitFrame,
+    booted: &mut bool,
+) -> Result<VmExit, VmmError> {
+    use crate::arch::x86_64::svm;
+
+    // P29-R5: typed capability refusals BEFORE any guest state is
+    // touched. TCG's `qemu64,+svm,+npt` profile CPU advertises svm+npt
+    // but not nrip-save (DQ-29-1) — the second gate is what fires on the
+    // T-class refusal leg.
+    let (caps, iopm_pa, msrpm_pa) = match unsafe { &(*vm).backend_state } {
+        VmBackendState::Svm { caps, maps, .. } => (*caps, maps.iopm_phys(), maps.msrpm_phys()),
+        _ => return Err(VmmError::ProbeFailed("svm vcpu on non-svm vm")),
+    };
+    if !caps.features.nested_paging {
+        return Err(VmmError::MissingCapability("np"));
+    }
+    if !caps.features.nrips {
+        return Err(VmmError::MissingCapability("nrips"));
+    }
+    let ncr3 = match unsafe { &(*gmem).backend_state } {
+        GmemBackendState::Svm { npt } => npt.ncr3(),
+        _ => return Err(VmmError::ProbeFailed("svm vcpu on non-svm gmem")),
+    };
+    if cpu != 0 {
+        // Per-CPU host-save pages are a later phase; the bound is named
+        // rather than a silent mis-run.
+        return Err(VmmError::UnsupportedBackendFeature("svm run arm is BSP-only"));
+    }
+    let hsave_pa = svm::ensure_bsp_host_svm().map_err(svm_err_to_vmm)?;
+
+    // Cold-boot state at first entry only — real mode at GPA 0 (the
+    // bare-payload convention). Accumulated guest state is never reset.
+    if !*booted {
+        vmcb.set_guest_boot_real_mode().map_err(svm_err_to_vmm)?;
+        *booted = true;
+    }
+
+    // Control fields are rewritten every entry: idempotent, and honors
+    // intercept edits made between runs. TLB control 0x3 flushes this
+    // guest ASID's entries so `GMEM_MAP`/`UNMAP` edits are visible at
+    // the next entry without touching host translations.
+    vmcb.set_intercepts_basic().map_err(svm_err_to_vmm)?;
+    // DQ-29-8: arm INTR/NMI so a host tick exits as
+    // `VmExit::ExternalInterrupt{vector}` with the LAPIC vector —
+    // `Timer` stays reserved for Phase 36.
+    vmcb.set_intr_intercepts().map_err(svm_err_to_vmm)?;
+    vmcb.set_iopm_base(iopm_pa).map_err(svm_err_to_vmm)?;
+    vmcb.set_msrpm_base(msrpm_pa).map_err(svm_err_to_vmm)?;
+    vmcb.set_tsc_offset(0).map_err(svm_err_to_vmm)?;
+    vmcb.set_tlb_control(0x3).map_err(svm_err_to_vmm)?;
+    vmcb.set_nested_paging(true, ncr3).map_err(svm_err_to_vmm)?;
+    vmcb.set_asid(asid).map_err(svm_err_to_vmm)?;
+    if caps.features.vmcb_clean {
+        vmcb.set_clean_bits(0).map_err(svm_err_to_vmm)?;
+    }
+    // Consume the pending injected vector: `Vm::inject_interrupt`
+    // latched `irq_injection.pending_vector` (and already armed the
+    // VMCB); re-arm idempotently so control ops between runs win.
+    let pending = unsafe { (*vm).irq_injection.pending_vector };
+    match pending {
+        Some(vector) => {
+            vmcb.set_int_vector(vector as u32).map_err(svm_err_to_vmm)?;
+            vmcb.set_int_control(1 << 8).map_err(svm_err_to_vmm)?; // V_IRQ
+        }
+        None => {
+            vmcb.set_int_vector(0).map_err(svm_err_to_vmm)?;
+            vmcb.set_int_control(0).map_err(svm_err_to_vmm)?;
+        }
+    }
+    unsafe { (*vm).irq_injection.pending_vector = None; }
+    // §9.4: the pause marker was already honored — `pause()` armed the
+    // HLT intercept on this VMCB at set time.
+    unsafe { (*vcpu).pause_pending = false; }
+    vmcb.set_guest_rax(frame.rax).map_err(svm_err_to_vmm)?;
+
+    // One vmrun per SYS_VCPU_RUN (P29-R6). Host interrupts stay masked
+    // across the entry so a preempting tick parks in the LAPIC IRR —
+    // its vector is readable below — then dispatches normally once the
+    // guard drops (DQ-29-8: `ExternalInterrupt`, never `Timer`).
+    let (_stub_status, lapic_vector) = crate::arch::x86_64::interrupts::without_interrupts(|| {
+        let status = unsafe { svm::svm_vmrun_stub(vmcb.phys(), hsave_pa, frame) };
+        (status, svm::lapic_exit_vector())
+    });
+    // Guest RAX lives in the VMCB save area post-exit; the frame's rax
+    // slot holds the host's VMSAVE'd value instead.
+    frame.rax = vmcb.read_guest_rax().map_err(svm_err_to_vmm)?;
+
+    let raw_exitcode = vmcb.read_exitcode().map_err(svm_err_to_vmm)?;
+    let vector = if raw_exitcode == VM_SVM_EXIT_VINTR {
+        // The delivered virtual vector, not a host line.
+        vmcb.read_int_vector().map_err(svm_err_to_vmm)? as u8
+    } else {
+        lapic_vector
+    };
+    let record = SvmExitRecord {
+        exitcode: raw_exitcode,
+        exitinfo1: vmcb.read_exitinfo1().map_err(svm_err_to_vmm)?,
+        exitinfo2: vmcb.read_exitinfo2().map_err(svm_err_to_vmm)?,
+        exitintinfo: vmcb.read_exitintinfo().map_err(svm_err_to_vmm)?,
+        rip: vmcb.read_rip().map_err(svm_err_to_vmm)?,
+        nrip: vmcb.read_nrip().map_err(svm_err_to_vmm)?,
+        rax: frame.rax,
+        rcx: frame.rcx,
+        rdx: frame.rdx,
+        vector,
+    };
+    if raw_exitcode == VM_SVM_EXIT_VINTR {
+        // The pending virtual interrupt was consumed by hardware — drop
+        // V_IRQ so the next entry does not re-inject it.
+        let _ = vmcb.set_int_vector(0);
+        let _ = vmcb.set_int_control(0);
+    }
+    Ok(svm_exitcode_to_vmexit(&record))
 }

@@ -1,0 +1,5 @@
+{"execute":"qmp_capabilities"}
+{"execute":"query-cpu-model-expansion","arguments":{"type":"static","model":{"name":"qemu64"}}}
+{"execute":"query-cpu-model-expansion","arguments":{"type":"static","model":{"name":"EPYC"}}}
+{"execute":"query-cpu-model-expansion","arguments":{"type":"static","model":{"name":"max"}}}
+{"execute":"quit"}
