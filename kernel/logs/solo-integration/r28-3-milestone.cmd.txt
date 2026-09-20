@@ -1,0 +1,26 @@
+timestamp=2026-09-20T02:52:00+00:00
+runner=Devin implementation lane p28/c-f12 (session devin-06b6ff1337134e57959ae22cd846dee2)
+step=28.3 F-12 — milestone sanity after the timer-queue re-arm fix
+kernel_features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+backend=QEMU-TCG (qemu-system-x86_64 6.2.0, -accel tcg -cpu max, q35,
+  intel-iommu intremap=on, virtio-blk-pci iommu_platform=on,
+  isa-serial@0x3e8 irq=11, OVMF pflash) — emulated evidence, no
+  hardware claim.
+
+purpose: no-scheduler-regression sanity for the 28.3 push-re-arm fix
+  (push_timer_event + fastpath r15 decline) against the 26.7
+  milestone profile (claim-model driver domain + gen-2 tcg regression
+  + registry doomed-client leg).
+
+run (repeat=1, timeout=300s):
+  command: RUN_ROOT=kernel/logs/r28-3/milestone \
+    ./tools/run-r26-milestone-tcg.sh --repeat 1 --timeout 300
+  iter1: exit=124 chains=ARBC → all_present_in_order
+         log kernel/logs/r28-3/milestone/logs/r26-milestone-tcg.log
+         sha256 863644652b5248c91d8fd35fc33beda2eabef6a2b2b5c0536492b13c22f599ad
+
+lapse_evidence:
+  [SCHED] IPC_TIMEOUT_ARMED ×3, IPC_TIMEOUT_FIRED idx=7 →
+  [reg-doomed] call timed out in reply-wait → [REG] reply-failure
+  tolerated: PASS — armed-deadline lapse intact in the milestone
+  profile.

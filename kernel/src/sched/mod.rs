@@ -16,6 +16,7 @@ pub mod placement;
 pub mod sc;
 pub mod scheduler;
 pub mod tcb;
+pub mod timer_rearm;
 
 use crate::mm::address::PhysAddr;
 use tcb::{Tcb, ThreadState};
@@ -207,12 +208,14 @@ fn test_ipc_timeout_stale_event() {
     {
         let mut q = scheduler::CORE_QUEUES[cpu].lock();
         let expired_deadline = q.local_ticks;
-        q.timer_queue
-            .push(scheduler::TimerEvent {
+        scheduler::push_timer_event(
+            &mut q,
+            scheduler::TimerEvent {
                 deadline: expired_deadline,
                 thread_idx: slot,
-            })
-            .expect("timer queue has room");
+            },
+        )
+        .expect("timer queue has room");
         let before = q.ready_count;
         scheduler::drain_expired_timer_events(&mut q, &mut ipc_timeouts, &mut ipc_timeout_count);
         assert_eq!(
@@ -233,12 +236,14 @@ fn test_ipc_timeout_stale_event() {
     {
         let mut q = scheduler::CORE_QUEUES[cpu].lock();
         let expired_deadline = q.local_ticks;
-        q.timer_queue
-            .push(scheduler::TimerEvent {
+        scheduler::push_timer_event(
+            &mut q,
+            scheduler::TimerEvent {
                 deadline: expired_deadline,
                 thread_idx: slot,
-            })
-            .expect("timer queue has room");
+            },
+        )
+        .expect("timer queue has room");
         let before = q.ready_count;
         scheduler::drain_expired_timer_events(&mut q, &mut ipc_timeouts, &mut ipc_timeout_count);
         assert_eq!(
