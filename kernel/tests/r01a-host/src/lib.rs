@@ -6853,6 +6853,14 @@ pub mod r27_5;
 // band audit, and the zero-request spawn path.
 pub mod r28_1;
 
+// ─── Phase 28.2: vfs_server domain arm (P28-R5 / DQ-28-2a / DQ-28-9a) ──
+// The 27.4 ServiceSlots pattern ported to the claims-free vfs domain:
+// DOMAIN_SERVICE_* band selection, OP_LOOKUP cap-deposit for `blk`,
+// lookup-then-register ordering, reply-bound provider legs, main-thread
+// serve on the svc door, zero-entry DDENV corroboration, and the
+// single-requester busy/no-session ERR contract.
+pub mod r28_2;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
