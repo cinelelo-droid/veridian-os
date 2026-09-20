@@ -4881,12 +4881,97 @@ impl CapabilitySpace {
             return Err(VmmError::InvalidArgument("frame size must be 4 KiB"));
         }
         let hpa = frame.phys_base();
-        let frame_ref = frame_cap.object_ref;
 
         let gmem = self
             .gmem_object_mut(gmem_cap.object_ref)
             .ok_or(VmmError::GmemNotFound)?;
-        gmem.map_4k(gpa, hpa, frame_ref, perms)
+        gmem.map_4k(gpa, hpa, perms)
+    }
+
+    /// A-30-2 (row 73) `SYS_GMEM_MAP_RANGE` — bulk guest-RAM map over a
+    /// caller-owned *window* CNode: `window_cptr` resolves a CNode whose
+    /// `slot_base .. slot_base + page_count` slots must each hold a live
+    /// 4 KiB `Frame` cap (WRITE + valid CDT, generation-exact object);
+    /// their `phys_base`s must form one strictly ascending contiguous
+    /// run — the single backing interval `Npt::map_range_4k` programs.
+    /// All checks (cap shape, liveness, contiguity, gpa arithmetic,
+    /// perms, overlap, tracker capacity) precede any backend write; a
+    /// mid-map backend failure unwinds the range in map-reverse order
+    /// inside `GuestMemoryObject::map_range`. Success commits ONE
+    /// interval-compact tracker entry (DQ-30-5(a)).
+    pub(crate) fn gmem_map_range(
+        &mut self,
+        root_cnode: ObjectHandle,
+        gmem_cptr: u64,
+        window_cptr: u64,
+        gpa_base: u64,
+        page_count: u64,
+        slot_base: u64,
+        perms: u8,
+    ) -> Result<(), VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
+        let gmem_cap = self
+            .lookup_slot_cap(root_cnode_id, gmem_cptr)
+            .ok_or(VmmError::GmemNotFound)?;
+        if gmem_cap.cap_type != CapType::GuestMemory || !gmem_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace("guest-memory cap missing WRITE"));
+        }
+        Self::require_valid_cdt(&gmem_cap)?;
+
+        let window_cap = self
+            .lookup_slot_cap(root_cnode_id, window_cptr)
+            .ok_or(VmmError::CapSpace("window cnode cap not found"))?;
+        if window_cap.cap_type != CapType::CNode || !window_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace("window cap is not a writable CNode"));
+        }
+        Self::require_valid_cdt(&window_cap)?;
+        let window = self
+            .cnode(window_cap.object_ref)
+            .ok_or(VmmError::CapSpace("window cnode object missing"))?;
+        let window_slots = window.num_slots() as u64;
+        if page_count == 0 || slot_base >= window_slots || page_count > window_slots - slot_base {
+            return Err(VmmError::InvalidArgument("map window out of cnode bounds"));
+        }
+
+        // Walk the window before touching the gmem object: every slot
+        // must be a live 4 KiB Frame cap and the phys bases must form
+        // one ascending contiguous run — one tracker interval is all
+        // the door commits (DQ-30-5(a)).
+        let mut hpa_base = 0u64;
+        for i in 0..page_count {
+            let cap = window
+                .get((slot_base + i) as usize)
+                .ok_or(VmmError::InvalidMapping("window slot is empty"))?;
+            if cap.cap_type != CapType::Frame || !cap.has_right(CapRights::WRITE) {
+                return Err(VmmError::CapSpace("window slot is not a writable Frame cap"));
+            }
+            Self::require_valid_cdt(&cap)?;
+            if !self.cap_names_live_object(&cap) {
+                return Err(VmmError::InvalidMapping("window frame cap is stale"));
+            }
+            let frame = self
+                .frame_object(cap.object_ref)
+                .ok_or(VmmError::InvalidMapping("window frame object missing"))?;
+            if frame.size_bits() != crate::syscall::FRAME_OBJECT_SIZE_BITS_4K {
+                return Err(VmmError::InvalidMapping("window frame is not 4KiB"));
+            }
+            let hpa = frame.phys_base().as_u64();
+            if i == 0 {
+                hpa_base = hpa;
+            } else if hpa != hpa_base + i * 4096 {
+                return Err(VmmError::InvalidMapping(
+                    "window frames are not physically contiguous",
+                ));
+            }
+        }
+
+        let gmem = self
+            .gmem_object_mut(gmem_cap.object_ref)
+            .ok_or(VmmError::GmemNotFound)?;
+        gmem.map_range(gpa_base, PhysAddr::new(hpa_base), page_count, perms)
     }
 
     /// `SYS_GMEM_UNMAP` — §2.3: remove a 4 KiB guest-physical mapping.
@@ -7564,14 +7649,21 @@ impl CapabilitySpace {
                 }
             }
         }
-        // (b) GuestMemory translations naming this frame's slot.
+        // (b) GuestMemory translations backed by this frame's page.
+        // A-30-2 (DQ-30-5(a)) interval-compact consult: a dying frame's
+        // `phys_base` inside an interval's hpa run ⇒ that page is the
+        // translated backing at `gpa = gpa_base + (phys − hpa_base)`.
+        // Frame objects ↔ physical pages are bijective under the
+        // allocator's disjoint carve, so the map-time hpa snapshot is
+        // the identity — post-map window-slot mutation cannot forge it.
+        let phys = phys_base.as_u64();
         for gmem_slot in self.gmems.iter_mut() {
             let Some(gmem) = gmem_slot.object.as_mut() else {
                 continue;
             };
             let mut gpas: heapless::Vec<u64, { vm::MAX_GMEM_MAPPINGS }> = heapless::Vec::new();
-            for &(gpa, frame_ref, _) in gmem.mappings.iter() {
-                if frame_ref == obj_id && gpas.push(gpa).is_err() {
+            for iv in gmem.mappings.iter() {
+                if iv.covers_hpa(phys) && gpas.push(iv.gpa_base + (phys - iv.hpa_base)).is_err() {
                     return false;
                 }
             }
