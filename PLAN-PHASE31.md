@@ -61,7 +61,7 @@ hit first.
    `hvc0` console, vsock connect, VB1 HELLO/PING-PONG) — executable-
    shaped invocations, self-labeled "not evidence".
 
-Rulings are marked **PROPOSED** — planning lane; the architect ratifies.
+Rulings are marked **RATIFIED** — architect signed at the `p31/plan` ratification commit.
 
 ## Normative inputs (binding)
 
@@ -148,7 +148,7 @@ Rulings are marked **PROPOSED** — planning lane; the architect ratifies.
 
 ## Rulings
 
-| ID | Ruling (PROPOSED — architect ratifies) |
+| ID | Ruling (RATIFIED) |
 |---|---|
 | P31-R1 | Enter on the Phase-30 closure base `d58a0ac` or later. P27-R1..R3/P28-R3/P29-R1/P30-R1..R3 carry verbatim: contracts normative; `d3_contract.rs`/`slot_layout.rs`/`ddenv.rs` additive-only; no hardware claims; TCG proves the emulated path only; `docs/ring0/` normative text is not edited (status-tail appends are bookkeeping, not contract text). The roadmap draft's P31-R1 (`/init` marker on K at entry) is unmeetable — DQ-30-8 re-sequenced the boot milestone to the first K-capable phase; this phase never holds open waiting on the box (DQ-29-5(a)). |
 | P31-R2 | **All virtio configuration structures live in an I/O-port BAR; the only guest MMIO the `vmm` accepts is the notification doorbell** (roadmap P31-R2 kept verbatim). Modern virtio-pci (`VIRTIO_F_VERSION_1`) allows `virtio_pci_cap.bar` to name an I/O BAR; common-cfg/ISR/device-cfg accesses therefore arrive as fully-decoded `Io` exits (port\|size\|write in R8, value in R9 — verified on the merged tree). The notify structure lives in a separate *memory* BAR whose pages are never `GMEM_MAP`ped: a guest write is an `Npf` exit whose GPA identifies the queue (`notify_off_multiplier` = one page per queue); the write value is irrelevant. Any other `Npf` stays fatal. If DQ-31-1 (capacity) or the K run falsifies the I/O-BAR assumption for Linux's modern driver, the fallback is the transitional legacy I/O interface (`virtio_pci_legacy`) — **never an instruction decoder**. |
@@ -271,5 +271,5 @@ v3 rows append after ratification); ledger rows in PLAN-PHASE30 (closed).
 | Role | Sign-off |
 |---|---|
 | PLANNING lane (this draft) | `phase31: PLAN-PHASE31 draft` |
-| ARCHITECT (rulings + DQ dispositions) | — |
+| ARCHITECT (rulings + DQ dispositions) | **RATIFIED** — P31-R1..R10 signed. DQ dispositions: DQ-31-1 → **(a)** bump `MAX_IO_INTERCEPTS` 16→64 — dispositioned internal-capacity change on row 58 (the row's contract is "record one (port,flags) entry, refuse when full"; the bound is implementation, not ABI text — no A-31-1 row text needed, the disposition is recorded here); (b) stands as the in-flight fallback if the bump turns out structural. DQ-31-2 → **(a)** `vmm_smoke/src/{virtio,vb1}/` — DQ-30-3(a) vehicle-crate doctrine carries. DQ-31-3 → **park** A-30-1 row 72 (`SYS_VCPU_SREGS`) until the first K-capable phase; `VCPU_REG_END=19` stays reserved, the space stays closed-extensible; trigger = first K-capable phase opens. DQ-31-4 → **corrective lane now** (31.8) — both findings are the bounded-resource class the 128 MiB K boot hits first and both fixes are host-pinnable; for F-30-06-1 prefer bounded-table sizing with a fail-closed note — drain-into-revoke only if sizing proves structural. DQ-31-5 → **recorded residual**, no action (theoretical for the boot path). DQ-31-6 → **adopt** — vsock model reads host CID from spawn spec, default 2. DQ-31-7 → **adopt** — the amendment lives as an additive `v1.1` block inside `shared/src/d3_contract.rs` (consts + doc text co-located; no second doc to drift). DQ-31-8 → **carry** `vbridge` daemon + `tools/linux-guest/` recipe to the first K-capable phase — authored-but-unexecutable is the DQ-30-3 dead-code shape. Amendments: **A-31-0 verified** — no new ABI row this phase; **A-31-BLK** is drafted at 31.6 and its text is ratified at that step's merge (the 30.4 VBRIDGE pattern); A-30-1 row 72 named-not-consumed. |
 | RE-REVIEWER | — |
