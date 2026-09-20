@@ -6982,6 +6982,13 @@ pub mod r28_4;
 // retained (DQ-28-3a).
 pub mod r28_5;
 
+// ─── Phase 29.5 (DQ-29-6a / F-28-2): the agent-band fail-closed
+// bound — spawn_agent refuses agent_idx > AGENT_MAX_IDX by name before
+// any retype — and the domain-path non-overflow disposition (the
+// five-spec DRIVER_DOMAINS windows stay inside the radix-12 root and
+// never touch the agent frame band).
+pub mod r29_5;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

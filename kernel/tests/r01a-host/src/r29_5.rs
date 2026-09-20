@@ -1,0 +1,348 @@
+//! Phase 29.5 (DQ-29-6a / F-28-2): the agent-band fail-closed bound and
+//! the domain-path non-overflow disposition.
+//!
+//! F-28-2 (roadmap-lane live repro on `vfs_server.elf`-as-agent-4):
+//! `spawn_agent`'s frame band runs `FRAME_ALLOC_START + agent_idx*1000`
+//! upward one init-root slot per staged page; at idx ≥ 4 the base
+//! itself (4500) is outside the radix-12 init root CNode (4096 slots)
+//! and the first `SYS_RETYPE` kills a partial spawn. The disposition on
+//! the merged tree: (i) the defect is unreachable on the domain path —
+//! the five-spec `DRIVER_DOMAINS` table stages through explicit
+//! `stage_slot` windows, never an `agent_idx` band (P29-R9); (ii) the
+//! latent agent-path defect gets a fail-closed bound — `agent_idx >
+//! AGENT_MAX_IDX` refuses with `[loader] agent spawn refused: idx
+//! bound` before any retype.
+//!
+//! Pins below: the bound arithmetic (which bound bites first), the
+//! refusal-marker + guard ordering, the declared agent set staying
+//! inside both bounds, and the domain-path non-overflow.
+
+#[cfg(test)]
+mod tests {
+    use crate::source_pins::read_anchor;
+
+    const INIT_LOADER: &str = "init/src/loader.rs";
+    const INIT_MAIN: &str = "init/src/main.rs";
+
+    /// Init root CNode: radix 12 → 4096 slots
+    /// (`kernel/src/cap/space.rs` ROOT_CNODE_RADIX_BITS).
+    const ROOT_SLOTS: u64 = 4096;
+    const FRAME_ALLOC_START: u64 = 500;
+    const AGENT_FRAME_STRIDE: u64 = 1000;
+    /// The value the loader must declare — `(4096-1-500)/1000` = 3.
+    const AGENT_MAX_IDX: u64 = 3;
+    /// Llm arm worker bands (`spawn_agent`'s Llm arm only): worker TCBs
+    /// `3500 + idx*32 + w` for `w` in `0..LLM_WORKER_COUNT`, worker
+    /// notifications `3600 + idx*32 + w`, plus the done notification at
+    /// `3600 + idx*32 + LLM_WORKER_COUNT`.
+    const WORKER_TCB_BASE: u64 = 3500;
+    const WORKER_NOTIF_BASE: u64 = 3600;
+    const WORKER_STRIDE: u64 = 32;
+    const LLM_WORKER_COUNT: u64 = 3;
+
+    fn flat(src: &str) -> String {
+        src.chars().filter(|c| !c.is_whitespace()).collect()
+    }
+
+    /// Slice `src[start_marker..end_marker)` — panics when absent.
+    fn between(src: &str, start_marker: &str, end_marker: &str) -> String {
+        let start = src
+            .find(start_marker)
+            .unwrap_or_else(|| panic!("{start_marker} not found"));
+        let rest = &src[start..];
+        let end = rest
+            .find(end_marker)
+            .unwrap_or_else(|| panic!("{end_marker} not found after {start_marker}"));
+        rest[..end].to_string()
+    }
+
+    /// `spawn_agent`'s body text, flattened (r28_1 idiom).
+    fn spawn_agent_body() -> String {
+        flat(&between(
+            &read_anchor(INIT_LOADER),
+            "pub fn spawn_agent(",
+            "LLM Agent spawned successfully",
+        ))
+    }
+
+    /// `spawn_driver_domain`'s body text, flattened.
+    fn spawn_domain_body() -> String {
+        flat(&between(
+            &read_anchor(INIT_LOADER),
+            "pub fn spawn_driver_domain",
+            "driver domain spawned successfully",
+        ))
+    }
+
+    /// The `pub static DRIVER_DOMAINS:` table text, flattened.
+    fn driver_domains_table() -> String {
+        flat(&between(
+            &read_anchor(INIT_LOADER),
+            "pub static DRIVER_DOMAINS:",
+            "P26-R8: does a `DRIVER_DOMAINS` spec claim",
+        ))
+    }
+
+    // ── The bound arithmetic ────────────────────────────────────
+
+    /// AGENT_MAX_IDX is the largest index whose frame-band BASE still
+    /// lands inside the radix-12 root CNode: `500 + idx*1000 <= 4095`
+    /// ⇒ idx ≤ 3. At idx 4 the base itself (4500) is out of range — the
+    /// roadmap lane's F-28-2 live repro — so the very first staged-page
+    /// `SYS_RETYPE` fails mid-spawn. Of the idx-scaled bands, the frame
+    /// base bites first: the Llm worker bands stay in range through
+    /// idx 15 (last notif 3600+15*32+3 = 4083) and the
+    /// cnode/tcb/endpoint strides through idx 379 (301+10*379 = 4091).
+    #[test]
+    fn agent_max_idx_is_the_radix_bound() {
+        for idx in 0..=AGENT_MAX_IDX {
+            assert!(
+                FRAME_ALLOC_START + idx * AGENT_FRAME_STRIDE < ROOT_SLOTS,
+                "idx {idx} frame base in range"
+            );
+        }
+        assert_eq!(FRAME_ALLOC_START + AGENT_MAX_IDX * AGENT_FRAME_STRIDE, 3500);
+        // idx 4 = F-28-2: the band base alone is out of range.
+        assert_eq!(FRAME_ALLOC_START + 4 * AGENT_FRAME_STRIDE, 4500);
+        assert!(FRAME_ALLOC_START + 4 * AGENT_FRAME_STRIDE >= ROOT_SLOTS);
+
+        // Worker-band bound (Llm arm): last notification slot is
+        // 3600 + idx*32 + 3 — in range through idx 15, so it never
+        // bites before the frame base does.
+        let worker_bound = (ROOT_SLOTS - 1 - (WORKER_NOTIF_BASE + LLM_WORKER_COUNT))
+            / WORKER_STRIDE;
+        assert_eq!(worker_bound, 15);
+        assert!(worker_bound > AGENT_MAX_IDX);
+        // CNode/TCB/endpoint/scratch strides: last slot 301 + idx*10 —
+        // in range through idx 379.
+        let pair_bound = (ROOT_SLOTS - 1 - 301) / 10;
+        assert_eq!(pair_bound, 379);
+        assert!(pair_bound > AGENT_MAX_IDX);
+    }
+
+    /// The idx-3 band's residual hazard, quantified: its frame-band
+    /// floor (3500) IS the worker-band floor — `3500 + 0*32`. The band
+    /// is therefore only clear of the *populated* worker bands: the
+    /// declared set puts Llm at idx 1 (TCBs 3532..3534, notifs
+    /// 3632..3635), so an idx-3 agent may stage at most 32 pages
+    /// (3500..3531) before touching the idx-1 worker TCB band and 596
+    /// before the radix top. The in-tree idx-3 user is the vfs
+    /// agent-profile fallback, whose staged footprint is ~13 slots
+    /// (9 PT_LOAD + 4 stack on the 29.5 build) — inside the budget.
+    #[test]
+    fn idx3_band_worker_headroom() {
+        let idx3_base = FRAME_ALLOC_START + 3 * AGENT_FRAME_STRIDE;
+        assert_eq!(idx3_base, WORKER_TCB_BASE, "idx-3 floor = worker floor");
+        // Declared Llm@1 worker bands.
+        let llm_tcb_lo = WORKER_TCB_BASE + WORKER_STRIDE; // 3532
+        let llm_notif_lo = WORKER_NOTIF_BASE + WORKER_STRIDE; // 3632
+        assert_eq!(
+            llm_tcb_lo - idx3_base,
+            32,
+            "idx-3 page budget before the declared worker TCB band"
+        );
+        assert_eq!(llm_notif_lo - idx3_base, 132, "notif-band headroom");
+        assert_eq!(ROOT_SLOTS - idx3_base, 596, "radix-top headroom");
+        // A Llm at any legal idx keeps its own worker bands in range.
+        assert!(
+            WORKER_NOTIF_BASE + AGENT_MAX_IDX * WORKER_STRIDE + LLM_WORKER_COUNT
+                < ROOT_SLOTS
+        );
+    }
+
+    // ── The fail-closed guard ───────────────────────────────────
+
+    /// The guard is the first thing `spawn_agent` does: the named
+    /// refusal marker precedes EVERY root-CNode mutation in the body
+    /// (and precedes the "Spawning agent..." banner, so the refusal is
+    /// never shadowed by a spawn line). The bound is the named const —
+    /// the pin ties the source declaration to the arithmetic above.
+    #[test]
+    fn refusal_guard_shape_source_pin() {
+        let body = spawn_agent_body();
+        let src = flat(&read_anchor(INIT_LOADER));
+        assert!(
+            src.contains("constAGENT_MAX_IDX:u64=3;"),
+            "AGENT_MAX_IDX must be declared as 3"
+        );
+        assert!(
+            body.contains("ifagent_idx>AGENT_MAX_IDX{"),
+            "guard gates on the named bound"
+        );
+        assert!(
+            body.contains("[loader]agentspawnrefused:idxbound"),
+            "named refusal marker"
+        );
+        assert!(
+            body.contains("refused:idxbound\\n\");return;}"),
+            "refusal returns before any spawn work"
+        );
+        let marker_idx = body
+            .find("agentspawnrefused:idxbound")
+            .expect("marker present");
+        for first_effect in [
+            "vspace_create(",
+            "retype_tcb(",
+            "retype_cnode_into(",
+            "retype_endpoint(",
+            "retype_frame_4k_into(",
+            "retype_notification(",
+            "cnode_mint(",
+            "Spawningagent",
+        ] {
+            let idx = body
+                .find(first_effect)
+                .unwrap_or_else(|| panic!("{first_effect} present in spawn_agent"));
+            assert!(
+                marker_idx < idx,
+                "refusal must precede {first_effect} — no partial spawn"
+            );
+        }
+    }
+
+    /// The declared agent set stays inside the bound: every
+    /// `spawn_agent(` call site in `main.rs` passes a literal index and
+    /// the set is exactly {0, 1, 2, 3} — registry@0, llm@1, vision@2,
+    /// vfs-fallback@3. A profile adding a literal 4 would trip both
+    /// this pin and the runtime guard.
+    #[test]
+    fn declared_agent_set_within_bound_pin() {
+        let main = flat(&read_anchor(INIT_MAIN));
+        let mut idxs = Vec::new();
+        let mut rest = main.as_str();
+        while let Some(pos) = rest.find("spawn_agent(") {
+            let call = &rest[pos..];
+            let end = call.find(");").expect("spawn_agent call closes");
+            let args = &call[..end];
+            // Last comma-separated non-empty field before `)` is the
+            // literal index (calls end `...,<idx>,)`).
+            let last = args
+                .rsplit(',')
+                .find(|s| !s.is_empty())
+                .expect("an index argument");
+            let idx: u64 = last
+                .parse()
+                .unwrap_or_else(|_| panic!("spawn_agent index literal: {last}"));
+            idxs.push(idx);
+            rest = &call[end + 2..];
+        }
+        idxs.sort_unstable();
+        assert_eq!(idxs, vec![0, 1, 2, 3], "declared agent indices");
+        assert!(
+            idxs.iter().all(|i| *i <= AGENT_MAX_IDX),
+            "every declared index is inside the bound"
+        );
+    }
+
+    // ── Domain-path non-overflow (F-28-2 unreachable) ───────────
+
+    /// `spawn_driver_domain` never computes the agent band: its staging
+    /// cursor derives from the spec's declared `stage_slot`, and the
+    /// body names no `agent_idx`/`FRAME_ALLOC_START`/`*1000` stride —
+    /// the F-28-2 arithmetic is unreachable on the domain path by
+    /// construction (P29-R9: the BLK-CONF client rides this door too).
+    #[test]
+    fn domain_path_never_uses_agent_band_pin() {
+        let body = spawn_domain_body();
+        assert!(
+            body.contains("letmutstage=spec.stage_slot;"),
+            "staging derives from the spec window"
+        );
+        assert!(!body.contains("agent_idx"), "no agent index on the domain path");
+        assert!(
+            !body.contains("FRAME_ALLOC_START"),
+            "no agent frame band on the domain path"
+        );
+        assert!(!body.contains("*1000"), "no idx stride on the domain path");
+    }
+
+    /// The merged five-spec `DRIVER_DOMAINS` table stays inside the
+    /// radix-12 root CNode AND inside its audited disjoint windows
+    /// (r28_1): every declared init-root slot < 4096, and the five
+    /// specs' footprints — pair, service tail, anchor window, staging
+    /// window — are pairwise disjoint. The windows here are the audit
+    /// values: e1000 282..300, vblk 342..400, vmm_smoke 420..445, tcg
+    /// 465..490, vfs 600..640 (anchor windows 400..408 / 408..416 /
+    /// 416..420 / 445..450, vfs's declared-never-minted 248).
+    #[test]
+    fn driver_domains_windows_in_bounds_and_disjoint() {
+        let table = driver_domains_table();
+        assert_eq!(table.matches("elf_name:").count(), 5, "five-spec table");
+
+        // Every numeric slot field declared in the table is < 4096.
+        // Field shapes in the flattened table: `name:digits` — collect
+        // every digits-run immediately after a ':'.
+        let bytes = table.as_bytes();
+        for (i, b) in bytes.iter().enumerate() {
+            if *b == b':' {
+                let mut j = i + 1;
+                let mut val: u64 = 0;
+                let mut any = false;
+                while j < bytes.len() && bytes[j].is_ascii_digit() {
+                    val = val * 10 + u64::from(bytes[j] - b'0');
+                    any = true;
+                    j += 1;
+                }
+                if any {
+                    assert!(
+                        val < ROOT_SLOTS,
+                        "declared slot {val} (byte {i}) exceeds the radix-12 root"
+                    );
+                }
+            }
+        }
+
+        // Per-spec init-root ranges (the r28_1 audit values, extended
+        // to a full pairwise check): (lo, hi) per owned region.
+        let ranges: [(u64, u64, &str); 15] = [
+            (250, 252, "vmm_smoke pair"),
+            (260, 262, "tcg pair"),
+            (270, 272, "vblk pair"),
+            (272, 278, "vblk service tail"),
+            (280, 282, "e1000 pair"),
+            (282, 300, "e1000 staging"),
+            (342, 400, "vblk staging"),
+            (400, 408, "vmm_smoke anchors"),
+            (408, 416, "tcg anchors"),
+            (416, 420, "vblk anchors"),
+            (420, 445, "vmm_smoke staging"),
+            (445, 450, "e1000 anchors"),
+            (465, 490, "tcg staging"),
+            (240, 250, "vfs pair + service tail + declared anchor"),
+            (600, 640, "vfs staging"),
+        ];
+        for (lo, hi, name) in ranges {
+            assert!(hi <= ROOT_SLOTS, "{name} exceeds the root bound");
+            assert!(lo < hi, "{name} is a real window");
+        }
+        for (i, (lo, hi, name)) in ranges.iter().enumerate() {
+            for (o_lo, o_hi, o_name) in ranges.iter().skip(i + 1) {
+                assert!(
+                    hi <= o_lo || lo >= o_hi,
+                    "domain range {name} [{lo},{hi}) collides with {o_name} [{o_lo},{o_hi})"
+                );
+            }
+        }
+
+        // And the spec table's declared bases are the audited window
+        // starts — the audit ran on the declared numbers.
+        for token in [
+            "stage_slot:600",
+            "stage_slot:465",
+            "stage_slot:342",
+            "stage_slot:282",
+            "stage_slot:420",
+            "anchor_base:400",
+            "anchor_base:408",
+            "anchor_base:416",
+            "anchor_base:445",
+            "anchor_base:248",
+        ] {
+            assert_eq!(
+                table.matches(token).count(),
+                1,
+                "audited base appears exactly once: {token}"
+            );
+        }
+    }
+}

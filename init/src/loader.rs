@@ -42,6 +42,15 @@ struct Elf64_Phdr {
 const AGENT_CNODE_SLOT: u64 = 200;
 const AGENT_TCB_SLOT: u64 = 201;
 const FRAME_ALLOC_START: u64 = 500;
+/// 29.5 (DQ-29-6a, F-28-2): fail-closed `agent_idx` bound. The agent
+/// frame band starts at `FRAME_ALLOC_START + idx*1000` and bumps one
+/// init-root slot per staged page, so the radix-12 root CNode (4096
+/// slots) admits idx ≤ 3 — at idx 4 the band base itself (4500) is
+/// out of range and the first `SYS_RETYPE` dies mid-spawn. The Llm
+/// worker bands (`3500/3600 + idx*32`) stay in range through idx 15
+/// and the cnode/tcb/endpoint strides through idx 379 — the
+/// frame-band base is the bound that bites first.
+const AGENT_MAX_IDX: u64 = 3;
 const AGENT_MEM_GRANT_SLOT: u64 = 490;
 /// Phase-12 12.1 (A1): cursor over `AGENT_MEM_UNTYPED_SLOTS`. A source
 /// that fails this fixed-shape request (4 KiB Frame, count 1) is dead for
@@ -366,6 +375,13 @@ pub fn spawn_agent(
     safetensors_data: Option<&[u8]>,
     agent_idx: u64,
 ) {
+    // 29.5 (DQ-29-6a): refuse an out-of-band index BEFORE any retype —
+    // a 5th agent is refused by name here, never lost inside
+    // `SYS_RETYPE` halfway through a partial spawn (F-28-2).
+    if agent_idx > AGENT_MAX_IDX {
+        print("[loader] agent spawn refused: idx bound\n");
+        return;
+    }
     let cnode_slot = 200 + agent_idx * 10;
     let tcb_slot = 201 + agent_idx * 10;
 
