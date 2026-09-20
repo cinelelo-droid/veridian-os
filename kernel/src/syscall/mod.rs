@@ -1226,9 +1226,47 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 return u64::MAX;
             }
 
+            // P28/28.7 (DQ-28-4): the thread's VSpace is lifecycle-bound
+            // to its binders — capture the root before the slot clears so
+            // a last-binder delete reclaims it below.
+            let bound_vspace = scheduler::with_tcb_mut(target_idx, |tcb| tcb.vspace_root)
+                .unwrap_or(PhysAddr::ZERO);
+
             if let Err(err) = scheduler::delete_thread(target_idx) {
                 crate::serial_println!("[SYSCALL] SYS_TCB_DELETE: {}", err);
                 return u64::MAX;
+            }
+
+            // P28/28.7 (DQ-28-4): kernel-side teardown bound to the
+            // lifecycle — a VSpace dies with its last bound thread, the
+            // same contract the SYS_PROCESS_EXIT reaper already applies.
+            // This is what makes the failed-spawn orphan reachable: init's
+            // `spawn_unwind` deletes the bound TCB and the child VSpace
+            // goes with it. Registered roots only — C2-N1 treats a
+            // never-registered root's lifecycle as unproven. Best-effort:
+            // a refusal (still-active root, concurrent binder) is logged
+            // and retained, never folded into the delete's result.
+            if bound_vspace != PhysAddr::ZERO
+                && crate::mm::vmm::vspace_registration_state(bound_vspace)
+                    == crate::mm::vmm::VSpaceRegistration::Registered
+                && !(0..scheduler::MAX_THREADS).any(|idx| {
+                    scheduler::with_tcb_mut(idx, |tcb| tcb.vspace_root == bound_vspace)
+                        .unwrap_or(false)
+                })
+            {
+                match crate::mm::vmm::destroy_vspace(bound_vspace) {
+                    Ok(report) => crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_DELETE: last-binder VSpace {:#x} reclaimed ({} leaf + {} table frames)",
+                        bound_vspace.as_u64(),
+                        report.leaf_frames,
+                        report.table_frames
+                    ),
+                    Err(reason) => crate::serial_println!(
+                        "[SYSCALL] SYS_TCB_DELETE: VSpace {:#x} retained ({})",
+                        bound_vspace.as_u64(),
+                        reason
+                    ),
+                }
             }
 
             let clear_result =

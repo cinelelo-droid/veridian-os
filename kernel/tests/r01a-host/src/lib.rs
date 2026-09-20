@@ -6853,6 +6853,13 @@ pub mod r27_5;
 // band audit, and the zero-request spawn path.
 pub mod r28_1;
 
+// ─── Phase 28.7 (p28/g-residuals): residuals sweep — DQ-28-4 kernel-side
+// lifecycle teardown (conditional TCB pin, SYS_TCB_DELETE last-binder
+// hook, spawn-order), DQ-28-9(a) single-requester busy marker on both
+// doors, F-9/F-10 dispositions, 27.8b asm carry-over verify, and the
+// F-22-9 wrapper-coverage pin.
+pub mod r28_7;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

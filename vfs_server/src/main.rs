@@ -126,14 +126,30 @@ fn serve(
 ) -> ! {
     let mut client = VfsClient::new(ProcessId::new(7), transport);
     let mut out = [0u64; 16];
+    // 28.7/DQ-28-9(a): the pinned single-requester contract — the first
+    // HELLO binds the session to its sender tid (`out[0]` is the
+    // kernel-written sender field); a foreign-sender HELLO gets the
+    // typed `busy` rejection while the binding stands. Same-sender
+    // re-HELLO is idempotent (a retried HELLO after a dropped ACK must
+    // not wedge the bound requester); there is no session-close op —
+    // one requester per door epoch.
+    let mut session_tid: u64 = 0;
+    let mut session_open = false;
     let mut w0 = recv_out(CHILD_CSPACE_SELF_ENDPOINT_SLOT, &mut out, 0);
     loop {
         let reply = match w0 {
             D3_VFS_HELLO => {
-                unsafe {
-                    CLIENT_EP = out[13];
+                if session_open && out[0] != session_tid {
+                    print("[D3] vfs ERR op=0x40 reason=busy\n");
+                    D3_OP_ERR
+                } else {
+                    session_open = true;
+                    session_tid = out[0];
+                    unsafe {
+                        CLIENT_EP = out[13];
+                    }
+                    D3_OP_ACK
                 }
-                D3_OP_ACK
             }
             D3_VFS_OPEN => {
                 let name = name_from_words(&out[5..9]);

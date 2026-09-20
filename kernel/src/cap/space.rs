@@ -7153,7 +7153,10 @@ impl CapabilitySpace {
                         }
                     }
                     CapType::Tcb => {
-                        continue;
+                        if !space.free_residual_object(cap_type, handle, &mut report) {
+                            report.retained += 1;
+                            mark_orphan_work();
+                        }
                     }
                     CapType::Frame | CapType::IoMem => {
                         if space.object_referenced(cap_type, handle) {
@@ -7224,6 +7227,12 @@ impl CapabilitySpace {
             CapType::CNode => {
                 self.cnodes[slot_idx].object = None;
                 report.cnodes += 1;
+            }
+            CapType::Tcb => {
+                // A3: the object is ordinary residue once no thread is
+                // bound — `reclaim_pins` retains the bound/live case.
+                self.tcbs[slot_idx].object = None;
+                report.tcbs += 1;
             }
             CapType::Endpoint => {
                 // F-20-6 drain-and-fail: every queued waiter is popped
@@ -7542,9 +7551,21 @@ impl CapabilitySpace {
         }
         let obj_id = handle.id;
         match cap_type {
-            // TCB lifecycle is scheduler-owned (A3); the cap system never
-            // frees a Tcb object.
-            CapType::Tcb => Some(PinReason::SchedulerManaged),
+            // A3: the scheduler owns a *bound* TCB's lifecycle — the pin
+            // survives only while the object names a live thread. An
+            // unbound shell (thread deleted or reaped, or retype-only)
+            // is ordinary cap-reclaim residue — 28.7/DQ-28-4 makes the
+            // failed-spawn orphan reachable this way.
+            CapType::Tcb => {
+                let bound_live = self
+                    .tcb(obj_id)
+                    .and_then(|tcb| tcb.bound_thread_idx())
+                    .map(|idx| {
+                        crate::sched::scheduler::with_tcb_mut(idx, |_| ()).is_some()
+                    })
+                    .unwrap_or(false);
+                bound_live.then_some(PinReason::SchedulerManaged)
+            }
             CapType::Vcpu => {
                 if self.any_thread_active_vcpu_is(obj_id) {
                     return Some(PinReason::VcpuInFlight);
@@ -7661,7 +7682,7 @@ impl CapabilitySpace {
             CapType::Vm => self.free_vm(handle, report),
             CapType::DmaDomain => self.free_dma_domain(handle, report),
             CapType::GuestMemory => self.free_gmem(handle, report),
-            CapType::CNode | CapType::Endpoint | CapType::Notification => {
+            CapType::CNode | CapType::Endpoint | CapType::Notification | CapType::Tcb => {
                 self.free_residual_object(cap_type, handle, report)
             }
             CapType::Frame | CapType::IoMem => self.free_frame_object(cap_type, handle, report),

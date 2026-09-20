@@ -886,8 +886,10 @@ pub struct DomainServiceSpec {
     /// Init-root slot the provider-server TCB is retyped into; minted
     /// WRITE at `DOMAIN_SERVICE_PROVIDER_TCB_SLOT`.
     pub provider_tcb_slot: u64,
-    /// Init-root slot the client endpoint is retyped into; minted RW at
-    /// `DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT`.
+    /// Init-root slot the client endpoint is retyped into; minted
+    /// RW|GRANT at `DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT` (the D3 HELLO
+    /// deposits it into the provider — IPC cap transfer needs GRANT on
+    /// the source).
     pub client_endpoint_slot: u64,
     /// 27.5: init-root slots the in-domain request/reply doorbell
     /// notifications are retyped into; minted ALL at
@@ -899,6 +901,13 @@ pub struct DomainServiceSpec {
     /// `DOMAIN_SERVICE_IRQ_NOTIF_SLOT`. The driver binds the claim
     /// window's `Interrupt` cap to it when the record authored a
     /// `LegacyIsaLine` (27.6); unbound it sits inert.
+    /// 28.7/F-10 — documented-inert by ruling: mint-on-demand was
+    /// weighed and rejected — the mint is unconditional so the
+    /// DOMAIN_SERVICE band shape is identical for every service spec
+    /// (IRQ-bearing claim or not), and the consume-side gate
+    /// (`irq_slot == DDENV_SLOT_NONE → VBLK_IRQ_ABSENT`) makes the
+    /// unused object provably inert — one Notification per service
+    /// domain, bounded.
     pub irq_notif_slot: u64,
 }
 
@@ -1199,15 +1208,17 @@ pub fn spec_claims_elf(elf_name: &str) -> bool {
 ///   - the bound thread via `tcb_delete` when `tcb_created` (delete is
 ///     only valid once `tcb_create` bound a thread to the TCB object).
 ///
-/// Residual bound the ring-3 ABI cannot reach (documented, not fixed):
-///   - the VSpace object — `vspace_create` returns a PML4 phys address,
-///     there is no SYS_VSPACE_DESTROY verb, so the page-table pages stay
-///     PMM-allocated and registry-listed until a kernel-side teardown
-///     path exists;
-///   - the retyped TCB object — `PinReason::SchedulerManaged`, never
-///     reclaimed by the cap system even after `tcb_delete` unbinds its
-///     thread.
-/// Bound: one orphaned VSpace + one TCB object per failed spawn.
+/// Residual bound the ring-3 ABI cannot reach (28.7/DQ-28-4 narrowed it
+/// to the pre-bind window): a VSpace is phys-addressed — no cap names
+/// it and no destroy verb exists — so the kernel reclaims it only
+/// through the last-binder hook on SYS_TCB_DELETE (the same lifecycle
+/// contract the process-exit reaper applies). A spawn aborted before
+/// `tcb_configure` bound the child VSpace therefore still orphans it:
+/// bound = one VSpace per spawn failing at `tcb_create`/`tcb_configure`
+/// (the only post-`vspace_create` steps that can fail before the bind).
+/// Every post-bind abort now reclaims VSpace + CNode + mints + frames;
+/// the TCB object's `SchedulerManaged` pin is conditional on a live
+/// binding, so `tcb_delete`'s unbind drops it into ordinary reclaim.
 fn spawn_unwind(spec: &DriverDomainSpec, stage_hi: u64, claimed: usize, tcb_created: bool) {
     for j in 0..claimed {
         let _ = cnode_revoke(spec.anchor_base + j as u64);
@@ -1301,14 +1312,9 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
         resolved[i] = Some(res);
     }
 
-    // 2. Child objects: VSpace + TCB + radix-12 root CNode. The cnode
+    // 2. Child objects: TCB cap + radix-12 root CNode. The cnode
     //    cap lives in init's root at spec.cnode_slot — the claim's
     //    target_cnode_cptr.
-    let vspace_phys = vspace_create();
-    if vspace_phys == u64::MAX {
-        print("[loader] Failed to create VSpace\n");
-        return false;
-    }
     if retype_tcb(spec.tcb_slot) == u64::MAX {
         print("[loader] Failed to allocate TCB\n");
         spawn_unwind(spec, spec.stage_slot, 0, false);
@@ -1349,7 +1355,45 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
         return false;
     }
 
-    // 4. Map the ELF + stack through the staging window — one slot per
+    // 4. VSpace + bound thread, BEFORE staging — 28.7/DQ-28-4: the
+    //    configure binds the VSpace to the thread the moment both exist,
+    //    so every post-bind abort unwinds through SYS_TCB_DELETE's
+    //    last-binder teardown and reclaims the VSpace. DDENV vaddr is
+    //    delivered twice — initial RDI via tcb_configure_rdi (the R0.8 §3
+    //    entry-register channel) and arg0 via tcb_create
+    //    (SYS_THREAD_ARG0 read-back door; both doors agree on the same
+    //    constant). Configure binds the new root, which registers it
+    //    Minimal (the kernel's spawned-domain rule) so the claims below
+    //    have a contract OwningRoot.
+    let vspace_phys = vspace_create();
+    if vspace_phys == u64::MAX {
+        print("[loader] Failed to create VSpace\n");
+        spawn_unwind(spec, spec.stage_slot, 0, false);
+        return false;
+    }
+    let stack_pages = 4u64;
+    let stack_top = 0x7FFF_FFFF_0000;
+    let stack_start = stack_top - stack_pages * 4096;
+    if tcb_create(spec.tcb_slot, DDENV_MAP_VADDR) == u64::MAX {
+        print("[loader] failed to create domain TCB thread\n");
+        spawn_unwind(spec, spec.stage_slot, 0, true);
+        return false;
+    }
+    if tcb_configure_rdi(
+        spec.tcb_slot,
+        ehdr.e_entry,
+        stack_top,
+        vspace_phys,
+        spec.cnode_slot,
+        DDENV_MAP_VADDR,
+    ) == u64::MAX
+    {
+        print("[loader] failed to configure domain TCB\n");
+        spawn_unwind(spec, spec.stage_slot, 0, true);
+        return false;
+    }
+
+    // 5. Map the ELF + stack through the staging window — one slot per
     //    page, kept live: the cap is the frame object's only handle, so
     //    revoking it would reclaim the frame and unmap the child page.
     const SCRATCH: u64 = 0x7000_0000_0000;
@@ -1360,7 +1404,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
         let phdr_offset = phoff + i * size_of::<Elf64_Phdr>();
         if phdr_offset + size_of::<Elf64_Phdr>() > elf_data.len() {
             print("[loader] Invalid program header offset\n");
-            spawn_unwind(spec, stage, 0, false);
+            spawn_unwind(spec, stage, 0, true);
             return false;
         }
         let phdr = unsafe { &*(elf_data.as_ptr().add(phdr_offset) as *const Elf64_Phdr) };
@@ -1375,7 +1419,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
                     == u64::MAX
             {
                 print("[loader] failed scratch frame\n");
-                spawn_unwind(spec, stage + 1, 0, false);
+                spawn_unwind(spec, stage + 1, 0, true);
                 return false;
             }
             unsafe {
@@ -1395,7 +1439,7 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
             }
             if frame_unmap(stage) == u64::MAX {
                 print("[loader] failed unmap scratch\n");
-                spawn_unwind(spec, stage + 1, 0, false);
+                spawn_unwind(spec, stage + 1, 0, true);
                 return false;
             }
             let mut flags = 0;
@@ -1407,15 +1451,12 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
             }
             if vspace_map_frame(stage, vspace_phys, page_vaddr, flags) == u64::MAX {
                 print("[loader] failed child mapping\n");
-                spawn_unwind(spec, stage + 1, 0, false);
+                spawn_unwind(spec, stage + 1, 0, true);
                 return false;
             }
             stage += 1;
         }
     }
-    let stack_pages = 4u64;
-    let stack_top = 0x7FFF_FFFF_0000;
-    let stack_start = stack_top - stack_pages * 4096;
     for p in 0..stack_pages {
         let page_vaddr = stack_start + p * 4096;
         if retype_frame_4k_into(stage) == u64::MAX
@@ -1427,35 +1468,10 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
             ) == u64::MAX
         {
             print("[loader] failed stack mapping\n");
-            spawn_unwind(spec, stage + 1, 0, false);
+            spawn_unwind(spec, stage + 1, 0, true);
             return false;
         }
         stage += 1;
-    }
-
-    // 5. Thread: DDENV vaddr is delivered twice — initial RDI via
-    //    tcb_configure_rdi (the R0.8 §3 entry-register channel) and
-    //    arg0 via tcb_create (SYS_THREAD_ARG0 read-back door; both
-    //    doors agree on the same constant). Configure binds the new
-    //    root, which registers it Minimal (the kernel's spawned-domain
-    //    rule) so the claims below have a contract OwningRoot.
-    if tcb_create(spec.tcb_slot, DDENV_MAP_VADDR) == u64::MAX {
-        print("[loader] failed to create domain TCB thread\n");
-        spawn_unwind(spec, stage, 0, false);
-        return false;
-    }
-    if tcb_configure_rdi(
-        spec.tcb_slot,
-        ehdr.e_entry,
-        stack_top,
-        vspace_phys,
-        spec.cnode_slot,
-        DDENV_MAP_VADDR,
-    ) == u64::MAX
-    {
-        print("[loader] failed to configure domain TCB\n");
-        spawn_unwind(spec, stage, 0, true);
-        return false;
     }
 
     // 6. Claims — one per declared request, anchors at
@@ -1655,7 +1671,9 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
                 0,
             ) == u64::MAX
             // 27.5/27.6 IRQ leg target — bound by the driver only when
-            // the claim window delivered an Interrupt cap.
+            // the claim window delivered an Interrupt cap. 28.7/F-10:
+            // unconditional by ruling (uniform band shape); inert when
+            // unbound — one Notification object, documented bound.
             || retype_notification(service.irq_notif_slot) == u64::MAX
             || cnode_mint(
                 service.irq_notif_slot,

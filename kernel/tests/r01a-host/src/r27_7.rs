@@ -126,9 +126,12 @@ mod tests {
     /// `retype_notification`), stage frames (reclaim's unmap-then-free
     /// clears the child VSpace PTEs), the bound thread (`tcb_delete`
     /// once `tcb_create` ran), and the child root CNode cap (CDT
-    /// cascade). The documented residual: the VSpace object (no
-    /// SYS_VSPACE_DESTROY verb) and the retyped TCB object
-    /// (SchedulerManaged, never cap-reclaimed).
+    /// cascade). The residual 28.7/DQ-28-4 narrowed to the pre-bind
+    /// window: a VSpace is phys-addressed (no cap, no destroy verb), so
+    /// only a spawn failing at `tcb_create`/`tcb_configure` — before the
+    /// bind — still orphans one; post-bind aborts reclaim it through
+    /// SYS_TCB_DELETE's last-binder teardown, and the TCB object's
+    /// SchedulerManaged pin is now conditional on a live binding.
     #[test]
     fn f5_spawn_unwind_covers_every_post_mint_abort() {
         let src = read_anchor("init/src/loader.rs");
