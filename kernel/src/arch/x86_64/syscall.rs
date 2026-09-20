@@ -468,7 +468,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             crate::sched::scheduler::LAST_SWITCHED_OUT[cpu] = Some(current_idx);
         }
         current_entry.tcb.reply_thread = Some(receiver_idx);
-        receiver_entry.tcb.reply_thread = Some(current_idx);
+        receiver_entry.tcb.reply_owed = Some(current_idx);
         // C2-D3 (feature `pi-inheritance`): the caller now reply-waits on the
         // receiver — record the donation on the already-held entries. The
         // receiver is being made runnable, so it is never a mid-chain donor
@@ -553,7 +553,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             return 0;
         }
 
-        let reply_idx = match current_entry.tcb.reply_thread.take() {
+        let reply_idx = match current_entry.tcb.reply_owed.take() {
             Some(idx) => idx,
             None => return 0,
         };
@@ -561,7 +561,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         let mut client_lock = match THREADS[reply_idx].try_lock() {
             Some(lk) => lk,
             None => {
-                current_entry.tcb.reply_thread = Some(reply_idx);
+                current_entry.tcb.reply_owed = Some(reply_idx);
                 return 0;
             }
         };
@@ -569,33 +569,33 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             Some(entry) => entry,
             None => {
                 drop(client_lock);
-                current_entry.tcb.reply_thread = Some(reply_idx);
+                current_entry.tcb.reply_owed = Some(reply_idx);
                 return 0;
             }
         };
 
         if client_entry.tcb.is_migrating {
             drop(client_lock);
-            current_entry.tcb.reply_thread = Some(reply_idx);
+            current_entry.tcb.reply_owed = Some(reply_idx);
             return 0;
         }
 
         if client_entry.tcb.assigned_cpu != current_entry.tcb.assigned_cpu {
             drop(client_lock);
-            current_entry.tcb.reply_thread = Some(reply_idx);
+            current_entry.tcb.reply_owed = Some(reply_idx);
             return 0;
         }
 
         if client_entry.tcb.state != ThreadState::BlockedOnReceive {
             drop(client_lock);
-            current_entry.tcb.reply_thread = Some(reply_idx);
+            current_entry.tcb.reply_owed = Some(reply_idx);
             return 0;
         }
 
         let tx_frame_addr = client_entry.tcb.syscall_frame;
         if tx_frame_addr == 0 {
             drop(client_lock);
-            current_entry.tcb.reply_thread = Some(reply_idx);
+            current_entry.tcb.reply_owed = Some(reply_idx);
             return 0;
         }
         let tx_frame = unsafe { &mut *(tx_frame_addr as *mut crate::syscall::SyscallFrame) };
@@ -607,7 +607,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             // construction — register-only for SYS_CALL clients and
             // no-out_ptr receivers alike.
             drop(client_lock);
-            current_entry.tcb.reply_thread = Some(reply_idx);
+            current_entry.tcb.reply_owed = Some(reply_idx);
             return 0;
         }
 
@@ -620,7 +620,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             }
             _ => {
                 drop(client_lock);
-                current_entry.tcb.reply_thread = Some(reply_idx);
+                current_entry.tcb.reply_owed = Some(reply_idx);
                 return 0;
             }
         };
@@ -629,7 +629,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             Some(lk) => lk,
             None => {
                 drop(client_lock);
-                current_entry.tcb.reply_thread = Some(reply_idx);
+                current_entry.tcb.reply_owed = Some(reply_idx);
                 return 0;
             }
         };
@@ -642,7 +642,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             }
             _ => {
                 drop(client_lock);
-                current_entry.tcb.reply_thread = Some(reply_idx);
+                current_entry.tcb.reply_owed = Some(reply_idx);
                 return 0;
             }
         };
@@ -651,7 +651,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             Some(ep) => ep,
             None => {
                 drop(client_lock);
-                current_entry.tcb.reply_thread = Some(reply_idx);
+                current_entry.tcb.reply_owed = Some(reply_idx);
                 return 0;
             }
         };
@@ -675,7 +675,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
                     Some(lk) => lk,
                     None => {
                         drop(client_lock);
-                        current_entry.tcb.reply_thread = Some(reply_idx);
+                        current_entry.tcb.reply_owed = Some(reply_idx);
                         return 0;
                     }
                 };
@@ -756,7 +756,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             Some(lk) => lk,
             None => {
                 drop(client_lock);
-                current_entry.tcb.reply_thread = Some(reply_idx);
+                current_entry.tcb.reply_owed = Some(reply_idx);
                 return 0;
             }
         };
@@ -765,7 +765,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             None => {
                 drop(next_client_lock);
                 drop(client_lock);
-                current_entry.tcb.reply_thread = Some(reply_idx);
+                current_entry.tcb.reply_owed = Some(reply_idx);
                 return 0;
             }
         };
@@ -773,7 +773,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         if next_client_entry.tcb.assigned_cpu != current_entry.tcb.assigned_cpu {
             drop(next_client_lock);
             drop(client_lock);
-            current_entry.tcb.reply_thread = Some(reply_idx);
+            current_entry.tcb.reply_owed = Some(reply_idx);
             return 0;
         }
 
@@ -781,7 +781,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         if next_frame_addr == 0 {
             drop(next_client_lock);
             drop(client_lock);
-            current_entry.tcb.reply_thread = Some(reply_idx);
+            current_entry.tcb.reply_owed = Some(reply_idx);
             return 0;
         }
         let next_frame = unsafe { &mut *(next_frame_addr as *mut crate::syscall::SyscallFrame) };
@@ -791,7 +791,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             None => {
                 drop(next_client_lock);
                 drop(client_lock);
-                current_entry.tcb.reply_thread = Some(reply_idx);
+                current_entry.tcb.reply_owed = Some(reply_idx);
                 return 0;
             }
         };
@@ -802,7 +802,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
         {
             drop(next_client_lock);
             drop(client_lock);
-            current_entry.tcb.reply_thread = Some(reply_idx);
+            current_entry.tcb.reply_owed = Some(reply_idx);
             return 0;
         }
 
@@ -836,7 +836,7 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
 
         // Next client becomes BlockedOnReceive (waiting for server reply)
         next_client_entry.tcb.state = ThreadState::BlockedOnReceive;
-        current_entry.tcb.reply_thread = Some(next_client_idx);
+        current_entry.tcb.reply_owed = Some(next_client_idx);
         next_client_entry.tcb.reply_thread = Some(current_idx);
         // C2-D3 (feature `pi-inheritance`): the next client now reply-waits
         // on the server — record the donation edge, then re-donate any new

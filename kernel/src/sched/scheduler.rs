@@ -121,6 +121,13 @@ pub const MAX_TIMERS: usize = 256;
 pub struct TimerEvent {
     pub deadline: u64,
     pub thread_idx: usize,
+    /// Sequence tag assigned by `arm_ipc_timeout` from the owning core's
+    /// `next_wait_seq`. `local_ticks` only advances on timer ticks, so
+    /// calls armed in the same tick window share a `deadline` value —
+    /// without the tag a `TimerEvent` left queued by a completed call is
+    /// indistinguishable from the thread's currently armed wait and the
+    /// drain would time out a healthy block.
+    pub wait_seq: u64,
 }
 
 impl core::cmp::Ord for TimerEvent {
@@ -162,6 +169,10 @@ pub struct CoreQueue {
     /// rejects a waiter that already returned SYS_ERR_IPC_TIMEOUT.
     pub deferred_ipc_purge: [usize; MAX_DEFERRED_IPC_PURGE],
     pub deferred_ipc_purge_len: usize,
+    /// Monotonic sequence source for `TimerEvent::wait_seq` — bumped on
+    /// every `arm_ipc_timeout` so each armed wait is uniquely named even
+    /// when `local_ticks` is frozen and deadlines collide.
+    pub next_wait_seq: u64,
 }
 
 /// Bound on deferred IPC-queue purges retained per core (see
@@ -182,6 +193,7 @@ impl CoreQueue {
             staged_migration: None,
             deferred_ipc_purge: [0; MAX_DEFERRED_IPC_PURGE],
             deferred_ipc_purge_len: 0,
+            next_wait_seq: 1,
         }
     }
 }
@@ -2239,6 +2251,8 @@ pub(crate) fn drain_expired_timer_events(
     while let Some(evt) = q.timer_queue.peek() {
         if evt.deadline <= q.local_ticks {
             let thread_idx = evt.thread_idx;
+            let evt_deadline = evt.deadline;
+            let evt_wait_seq = evt.wait_seq;
             q.timer_queue.pop();
             let mut is_ipc_timeout = false;
             let priority = {
@@ -2246,7 +2260,18 @@ pub(crate) fn drain_expired_timer_events(
                 match thread.as_mut() {
                     Some(entry) => {
                         match entry.tcb.state {
-                            ThreadState::BlockedOnSend | ThreadState::BlockedOnReceive => {
+                            // The event must still name the wait that armed
+                            // it: `ipc_deadline` is cleared on every resume,
+                            // and `ipc_wait_seq` is re-stamped on every arm —
+                            // an event left queued by a call that already
+                            // completed can share the live wait's deadline
+                            // (`local_ticks` is frozen between ticks) but
+                            // never its sequence tag. A stale event must not
+                            // poison an unrelated, unarmed, or re-armed block.
+                            ThreadState::BlockedOnSend | ThreadState::BlockedOnReceive
+                                if entry.tcb.ipc_deadline == evt_deadline
+                                    && entry.tcb.ipc_wait_seq == evt_wait_seq =>
+                            {
                                 is_ipc_timeout = true;
                                 entry.tcb.ipc_timed_out = true;
                                 entry.tcb.ipc_deadline = 0;
@@ -2368,14 +2393,18 @@ pub fn arm_ipc_timeout(timeout_us: u64) {
     let Some(idx) = current_thread_idx() else { return };
     let mut q = CORE_QUEUES[cpu].lock();
     let deadline = q.local_ticks.saturating_add(timeout_us);
+    let wait_seq = q.next_wait_seq;
+    q.next_wait_seq = q.next_wait_seq.wrapping_add(1);
     let pushed = push_timer_event(&mut q, TimerEvent {
         deadline,
         thread_idx: idx,
+        wait_seq,
     })
     .is_ok();
     if pushed {
         if let Some(entry) = THREADS[idx].lock().as_mut() {
             entry.tcb.ipc_deadline = deadline;
+            entry.tcb.ipc_wait_seq = wait_seq;
             entry.tcb.ipc_timed_out = false;
         }
     }
@@ -3343,6 +3372,7 @@ pub fn delete_thread(thread_idx: usize) -> Result<(), &'static str> {
         entry.tcb.pending_ipc = None;
         entry.tcb.pending_send_error = None;
         entry.tcb.reply_thread = None;
+        entry.tcb.reply_owed = None;
         entry.tcb.notification_bits = 0;
         entry.tcb.prev_ready = None;
         entry.tcb.next_ready = None;

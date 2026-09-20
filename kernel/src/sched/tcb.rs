@@ -230,6 +230,15 @@ pub struct Tcb {
     /// permanent lost wakeup, never an ambiguous success.
     pub ipc_object_destroyed: bool,
 
+    /// Sequence tag of the most recently armed IPC wait, copied from the
+    /// owning core's `next_wait_seq` by `arm_ipc_timeout`. Paired with
+    /// `ipc_deadline` it uniquely names the wait: `local_ticks` only
+    /// advances on timer ticks, so two calls armed between ticks share
+    /// a deadline value — a `TimerEvent` left queued by a completed call
+    /// can carry the same deadline as a live wait, and the drain needs
+    /// the sequence tag to tell them apart.
+    pub ipc_wait_seq: u64,
+
     /// Thread priority (0 = lowest, 255 = highest).
     pub priority: u8,
 
@@ -277,8 +286,20 @@ pub struct Tcb {
     /// Pointer/address of the saved SyscallFrame on the thread's kernel stack while blocked.
     pub syscall_frame: u64,
 
-    /// Thread index of a client thread blocked on SYS_CALL expecting a reply from this server thread.
+    /// Caller-side reply link: the server thread this thread is
+    /// reply-waiting on after a SYS_CALL delivery. T4c.3 revalidates
+    /// `reply_thread == Some(server)` before a reply commits. Stale once
+    /// the reply lands — cleared on timeout, destroy, death, and
+    /// stale-receiver requeue.
     pub reply_thread: Option<usize>,
+
+    /// Receiver-side reply link: the client thread this thread owes a
+    /// reply to, installed when a SYS_CALL delivers into this thread's
+    /// receive and consumed by SYS_REPLY_RECV's reply leg. Held
+    /// separately from `reply_thread`: a serving thread may itself
+    /// block on a nested SYS_CALL — the owed binding must survive the
+    /// nested wait so the reply still reaches the original client.
+    pub reply_owed: Option<usize>,
 
     /// C2 priority inheritance (PLAN-PHASE11 11.1, feature `pi-inheritance`).
     /// Effective priority: `max(priority, donated)` — the base `priority`
@@ -412,6 +433,7 @@ impl Tcb {
             ipc_deadline: 0,
             ipc_timed_out: false,
             ipc_object_destroyed: false,
+            ipc_wait_seq: 0,
             priority: 128, // Default: middle priority
             fault_handler: None,
             tid,
@@ -428,6 +450,7 @@ impl Tcb {
             allowed_io_ranges: [(0, 0); 4],
             syscall_frame: 0,
             reply_thread: None,
+            reply_owed: None,
             #[cfg(feature = "pi-inheritance")]
             effective_priority: 128,
             #[cfg(feature = "pi-inheritance")]

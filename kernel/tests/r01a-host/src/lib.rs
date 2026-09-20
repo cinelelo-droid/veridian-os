@@ -6881,6 +6881,14 @@ pub mod r28_2;
 // r15. Decision-fn truth tables + model pins + call-site structure.
 pub mod r28_3;
 
+// ─── Phase 28.4 (p28/d-tcg): the domain↔domain milestone's kernel
+// corrections — `reply_owed` splits the receiver-side reply link off
+// `reply_thread` so a serving thread's nested calls can't clobber the
+// reply it owes, a dead reply target drops the binding instead of
+// re-binding it, and the drain only times out the wait that armed the
+// event (`ipc_deadline == evt.deadline`).
+pub mod r28_4;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
