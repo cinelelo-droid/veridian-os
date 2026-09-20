@@ -342,6 +342,9 @@ fn test_ipc_commit_window_recheck() {
         .generation;
     let pending = tcb::PendingIpc {
         sender_idx: 0,
+        is_call: false,
+        sender_tid: u64::MAX,
+        sender_gen: 0,
         message: crate::ipc::message::MessageRegisters::empty(),
         cap_slots: [0; 3],
         cap_count: 0,
@@ -514,6 +517,9 @@ fn test_ipc_deposit_commit_atomicity() {
             tcb.reply_owed = Some(me);
             tcb.set_pending_ipc(tcb::PendingIpc {
                 sender_idx: me,
+                is_call: false,
+                sender_tid: u64::MAX,
+                sender_gen: 0,
                 message: crate::ipc::message::MessageRegisters::empty(),
                 cap_slots,
                 cap_count,
@@ -554,6 +560,9 @@ fn test_ipc_deposit_commit_atomicity() {
             commit_ran = true;
             tcb.set_pending_ipc(tcb::PendingIpc {
                 sender_idx: me,
+                is_call: false,
+                sender_tid: u64::MAX,
+                sender_gen: 0,
                 message: crate::ipc::message::MessageRegisters::empty(),
                 cap_slots,
                 cap_count,
@@ -592,6 +601,9 @@ fn test_ipc_deposit_commit_atomicity() {
             commit_ran = true;
             tcb.set_pending_ipc(tcb::PendingIpc {
                 sender_idx: me,
+                is_call: false,
+                sender_tid: u64::MAX,
+                sender_gen: 0,
                 message: crate::ipc::message::MessageRegisters::empty(),
                 cap_slots,
                 cap_count,

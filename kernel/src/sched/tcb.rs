@@ -84,6 +84,19 @@ pub struct CpuContext {
 #[derive(Debug, Clone)]
 pub struct PendingIpc {
     pub sender_idx: usize,
+    /// 28.8 (28-rev F-1): the producer's reply-capability class, recorded
+    /// at deposit where the sender's intent is known. Consume sites
+    /// re-pair the reply binding iff this is set — the producer's *live*
+    /// syscall frame is never consulted (it can re-block inside a
+    /// foreign SYS_CALL between deposit and consume).
+    pub is_call: bool,
+    /// 28.8 (28-rev F-4): the producer's identity and slot generation,
+    /// captured at deposit. The delivered `out[0]`/rsi tid is the
+    /// deposit-time identity — a died-and-reused sender slot cannot
+    /// substitute its new occupant's tid, and the re-pair gate refuses
+    /// a sender whose generation moved on.
+    pub sender_tid: u64,
+    pub sender_gen: u64,
     pub message: MessageRegisters,
     /// Receiver CSpace slots committed before this pending delivery was made
     /// visible. An empty receipt means the message transferred no caps.

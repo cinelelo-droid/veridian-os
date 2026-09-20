@@ -250,6 +250,9 @@ mod tests {
     /// HELLO while open takes the typed `busy` marker + wire ERR;
     /// same-sender re-HELLO stays idempotent. `door_probe` sends no
     /// HELLO — the provider's own threads are not requesters.
+    /// 28.8 (28-rev F-6): the binding is single-*opener* — ops inside an
+    /// open session are ride-alongs by contract (`door_probe` relies on
+    /// it), so the tid gate lives ONLY in the HELLO arm.
     #[test]
     fn dq28_9_single_requester_contract_on_blk_door() {
         let vblk = read_anchor("crates/virtio-blk-driver/src/main.rs");
@@ -267,6 +270,14 @@ mod tests {
         assert!(
             server.contains("out[0] != session_tid"),
             "busy gate must compare the kernel-delivered sender tid"
+        );
+        // F-6 (28-rev): single-opener — the tid compare lives only on the
+        // HELLO arm; ops inside an open session are ride-alongs, so the
+        // compare appears exactly once in the door loop.
+        assert_eq!(
+            server.matches("out[0] != session_tid").count(),
+            1,
+            "tid gate must be HELLO-only — ride-along ops carry no per-op check"
         );
 
         // Probes never HELLO — they ride the requester's open session.

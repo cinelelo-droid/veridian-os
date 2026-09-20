@@ -90,9 +90,19 @@ bugs become visible (baseline runs never survived long enough to reach either):
   did its job (no wrong delivery), but the stale entry remains a corruption
   source and cost the pager-test recv. Racy — needs a queued member deleted
   while linked and a same-slot reuse before the entry is popped; absent in
-  the two earlier fixed runs where the same test passed. A correct fix is
-  dequeue-on-teardown, which needs a TCB→queues back-reference that does not
-  exist today — **documented deferral** (structural, exceeds the 28.6 bound).
+  the two earlier fixed runs where the same test passed. **28.8 (28-rev
+  F-5) correction — the real defect is a check-then-link TOCTOU, not a
+  missing back-reference:** `push_send`/`push_recv` read `entry.tcb.dying`
+  under a THREADS lock (`endpoint.rs:79–89`), drop it, then write
+  `tail.next_blocked`/`*_tail` at `:91–107` under fresh locks — a
+  `TCB_DELETE` can mark dying, sweep every queue (`cap/space.rs:6180–6191`,
+  delete purge at `sched/scheduler.rs:3299`), and free the slot *between*
+  the guard and the link writes, leaving an entry linked after the sweep.
+  A correct fix must **close the guard→link window** — take the link under
+  the same THREADS hold as the dying check, or recheck dying post-link and
+  unlink. A TCB→queues back-reference alone is insufficient: it lets delete
+  re-sweep, but the link can still land after that re-sweep — the window is
+  the defect. **Documented deferral** (structural, exceeds the 28.6 bound).
 - **AI-daemon panic under `-smp 1`.** init's imbalance heuristic calls
   `SYS_TCB_MIGRATE` to "core 1"; if the target thread is Running the syscall
   is refused gracefully (`only a non-running Ready thread may migrate`), and

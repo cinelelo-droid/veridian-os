@@ -134,10 +134,18 @@ mod tests {
             5,
             "all receiver-side reply links go through reply_owed"
         );
+        // 28.8 (28-rev F-1): the three pending-consume installs collapsed
+        // into the shared `pair_pending_call` gate — one install site,
+        // three callers.
         assert_eq!(
             syscall.matches("tcb.reply_owed=Some(pending.sender_idx)").count(),
+            1,
+            "resumed-receiver reply links go through reply_owed inside pair_pending_call"
+        );
+        assert_eq!(
+            syscall.matches("pair_pending_call(&pending").count(),
             3,
-            "resumed-receiver reply links go through reply_owed"
+            "all three pending-consume arms route through the shared gate"
         );
         // The dead-target path drops the binding — it must NOT re-store
         // a reply target that can never accept it.
@@ -156,11 +164,12 @@ mod tests {
             2,
             "migrating + commit-refused restores keep reply_owed"
         );
-        // Caller-side pairings — pending-sender resumes + the new
-        // chained-commit site (chained_commit_pairs_caller_link).
+        // Caller-side pairings — the pending-sender resume pairs inside
+        // `pair_pending_call` (receiver_idx is the resumed receiver), plus
+        // the SYS_RECV Received-arm closure.
         assert_eq!(
-            syscall.matches("tcb.reply_thread=Some(resumed_idx)").count(),
-            3,
+            syscall.matches("tcb.reply_thread=Some(receiver_idx)").count(),
+            2,
             "caller-side pair links stay on reply_thread"
         );
         assert_eq!(
