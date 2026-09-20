@@ -1,4 +1,4 @@
-timestamp_start=2026-09-19T22:09:41+00:00
+timestamp_start=2026-09-19T23:16:02+00:00
 features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
 init_features=
 virtio_blk=1
@@ -12,7 +12,7 @@ disk_sha256=f2be37a426162ddc3f683a25dfddaa632388fade60165f101f7d6434fad99149
 backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci iommu_platform=on, isa-serial@0x3e8 irq=11)
 host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
 cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
-load_avg= 22:09:41 up  6:48,  0 users,  load average: 0.79, 0.89, 1.03
+load_avg= 23:16:02 up  7:54,  0 users,  load average: 1.26, 0.62, 0.74
 command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=off -drive format=raw,file=fat:rw:kernel/logs/r27-5/intremap-0/esp -chardev null,id=tcgirq -device isa-serial,iobase=0x3e8,irq=11,chardev=tcgirq -drive file=kernel/logs/r27-5/intremap-0/disks/test_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/r27-5/intremap-0/ovmf/OVMF_VARS-r27-5.fd -display none
 note=TCG emulated-evidence for the 27.5 service step (claim-spawned blk service + revoke-under-service stretch + emulated IOMMU); not hardware, not a performance claim
 iter1_chainA=present_in_order
@@ -32,7 +32,7 @@ iter1_detail_found=[init-svc] re-claim gen=
 iter1_exit_status=124
 iter1_timeout_status=timed_out
 iter1_marker_chains=all_present_in_order
-iter1_log_sha256=aa842d7070ca7d08f1518c29c5b50f2c2dcaa29dfdd5920ee7bacc6f019e021f
+iter1_log_sha256=ca739f933d9306b2d1886e9bba7ac724e3d0b8364ca01a29877c7210f7657c85
 iter2_chainA=present_in_order
 iter2_chainAr=present_in_order
 iter2_chainB=present_in_order
@@ -50,7 +50,7 @@ iter2_detail_found=[init-svc] re-claim gen=
 iter2_exit_status=124
 iter2_timeout_status=timed_out
 iter2_marker_chains=all_present_in_order
-iter2_log_sha256=d5f4b99e1dde196721ce92cff61e47641f33aa2fb9abd617b7df52c1ed838136
+iter2_log_sha256=dfc139160bf60c226259e148479083f3e2416f9c934073ce1790211654b48fad
 iter3_chainA=present_in_order
 iter3_chainAr=present_in_order
 iter3_chainB=present_in_order
@@ -68,7 +68,7 @@ iter3_detail_found=[init-svc] re-claim gen=
 iter3_exit_status=124
 iter3_timeout_status=timed_out
 iter3_marker_chains=all_present_in_order
-iter3_log_sha256=276b122f54c800fca07ec846421c234ee818adf821f696c8fa5a6b8aab5436d2
+iter3_log_sha256=c55392607d665b2af30d59af6f3bfcb5c48bbecfffb1c3d4e1bc4ebb3b6c754c
 iter4_chainA=present_in_order
 iter4_chainAr=present_in_order
 iter4_chainB=present_in_order
@@ -86,7 +86,7 @@ iter4_detail_found=[init-svc] re-claim gen=
 iter4_exit_status=124
 iter4_timeout_status=timed_out
 iter4_marker_chains=all_present_in_order
-iter4_log_sha256=5d73fc165997ce4558242db2850fa71dc9a93f1fc2ef80d846c24fa2b0dc567e
+iter4_log_sha256=c66848d8534162566b33450a1a8d2e2ba296abf05ec4220f58341ba53c823f63
 iter5_chainA=present_in_order
 iter5_chainAr=present_in_order
 iter5_chainB=present_in_order
@@ -104,6 +104,6 @@ iter5_detail_found=[init-svc] re-claim gen=
 iter5_exit_status=124
 iter5_timeout_status=timed_out
 iter5_marker_chains=all_present_in_order
-iter5_log_sha256=52d283e5789904a2e0a9bedbeedf108f7ce87d51eaaf1668d9df1b077a632c7a
-timestamp_end=2026-09-19T22:34:42+00:00
+iter5_log_sha256=c2a14367c9ef574eff346a9dc8c970645af883942cb3128df3de0759ca3248b3
+timestamp_end=2026-09-19T23:41:03+00:00
 exit_status=0
