@@ -135,3 +135,17 @@ regista-se.
 
 Higiene de gate (sem mudança de código): `cargo check` com `hypervisor` e
 com `hypervisor-linux-smoke` — 0 erros em ambos (2026-09-06).
+
+## Phase-29 status note (2026-09-20, PLAN-PHASE29 29.6 — status text only)
+
+The Ring-3 VMM track is reopened (R0.8 Track-B, Ring-3 arm — the LDD
+pivot, ARCH-DECISION-3 ratified): `vmm_smoke` drives `SYS_VM_CREATE` →
+`SYS_VCPU_RUN` on the SVM backend, and the run arm's NRIPS precondition
+is fail-closed with the total EXITCODE→`VmExit` table in
+`kernel/src/vm.rs`. QEMU TCG advertises `svm`+`npt` but no `nrip-save`
+(DQ-29-1, `kernel/logs/r29-dq/`), so all SVM runtime rows stay
+**host-gated (K)** verbatim — the real `vmrun` exit matrix, the
+host-tick `ExternalInterrupt` preemption pin (DQ-29-8), and live
+pause/teardown are K-pending on the AMD nested-KVM box
+(`kernel/logs/r29-k/`, user-owned provisioning). VMX rows unchanged
+(Phase-41 Intel matrix).

@@ -510,3 +510,40 @@ rows 1/3/7/21/22/32/33/34/36/47/50/60 incl. the IPC-deposit channel),
 `decisions/ADR-0011-device-claim-and-authority.md`. One corrective
 cycle (C1 F-23-01: IPC delegation gate) closed and verified.
 Contract-ahead-of-code — implementation is Phase 24.
+
+## Phase-28 close-out and Phase-29 direction (2026-09-20)
+
+**Phase 28 — R0.8 Track-E continuation (Ring-3 service machinery):
+CLOSED.** The claims-free service domain landed: `vfs` as an ordinary
+`DRIVER_DOMAINS` entry with `requests=&[]` riding
+`spawn_driver_domain` + the `DOMAIN_SERVICE_*` band (96..102) and
+domain↔domain IPC on the reply-bound door wire — the milestone profile
+green on TCG (`chains=ARBVCP`, intremap ×{0,1}). Three real IPC
+corrections the scaffolding had hidden were closed inside the phase:
+the `reply_owed`/`reply_thread` split (a serving thread's nested
+SYS_CALL no longer clobbers the owed binding), the reply-validation
+pairing on both delivery paths, and the `wait_seq` alias fix for
+same-window deadline arms — plus the F-12 armed-deadline correction,
+the 28.6 agent endpoint-decay fix, the 28.7 lifecycle teardown, and
+the 28.8 review-majors corrective. Suite 1714/0/19 + 19 doctests at the
+phase base (`cf7216e`).
+
+**Phase 29 — the LDD pivot (in flight).** R-RM-1 adopted
+(`PLAN-ROADMAP-PHASES-28-42.md`): no new native device drivers — every
+new device class arrives via a Ring-3 VMM running stock Linux with the
+device passed through, publishing on the same D3 service wire. Track B
+(hypervisor) reopens for the Ring-3 path only.
+`kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md` (the LDD charter,
+R-LDD-1..9) is **RATIFIED** (architect, 29.1 merge `d74f3ee`). BLK-CONF
+v1 — `conformance/blk/` + `blk-tcg-client` on the reply-bound domain
+wire — is the executable CRIT-DECAY (d) oracle, green on H+T (10/10
+host, N=3 × intremap{0,1} TCG `pinned_match`, `verdict=PASS`). DQ-29-1
+answered on-box: QEMU TCG advertises `svm`+`npt` but **not**
+`nrip-save`, and the SVM run arm's NRIPS precondition is fail-closed
+(P29-R5) — every Ring-3 `vmrun` runtime leg is **class K** (AMD
+nested-KVM box, provisioning user-owned); TCG carries the fail-closed
+refusal leg only (PASS-by-refusal). The K legs — real `vmrun` exit
+matrix, host-tick `ExternalInterrupt` preemption pin (DQ-29-8), live
+pause/teardown — are parked with exact invocations at
+`kernel/logs/r29-k/` and execute as a `29-k` evidence step when the box
+lands. The I.3B HOLD is unchanged (same missing K substrate).
