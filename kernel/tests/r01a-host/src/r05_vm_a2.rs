@@ -118,7 +118,8 @@ mod tests {
         {
             let gmem = space.gmem_object(gmem_id).unwrap();
             assert_eq!(gmem.mappings.len(), 1);
-            assert_eq!(gmem.mappings[0].0, 0x1000);
+            assert_eq!(gmem.mappings[0].gpa_base, 0x1000);
+            assert_eq!(gmem.mappings[0].len_pages, 1);
         }
 
         // Duplicate GPA is rejected without changing state.

@@ -4890,15 +4890,17 @@ impl CapabilitySpace {
 
     /// A-30-2 (row 73) `SYS_GMEM_MAP_RANGE` — bulk guest-RAM map over a
     /// caller-owned *window* CNode: `window_cptr` resolves a CNode whose
-    /// `slot_base .. slot_base + page_count` slots must each hold a live
-    /// 4 KiB `Frame` cap (WRITE + valid CDT, generation-exact object);
-    /// their `phys_base`s must form one strictly ascending contiguous
-    /// run — the single backing interval `Npt::map_range_4k` programs.
-    /// All checks (cap shape, liveness, contiguity, gpa arithmetic,
-    /// perms, overlap, tracker capacity) precede any backend write; a
-    /// mid-map backend failure unwinds the range in map-reverse order
-    /// inside `GuestMemoryObject::map_range`. Success commits ONE
-    /// interval-compact tracker entry (DQ-30-5(a)).
+    /// `slot_base .. slot_base + page_count` slots hold 4 KiB `Frame`
+    /// caps (WRITE + valid CDT, generation-exact object).  The door
+    /// commits the maximal contiguous-phys PREFIX run (capped at
+    /// `page_count`) — the one backing interval `Npt::map_range_4k`
+    /// programs — and returns the committed page count; the caller
+    /// re-issues at `slot_base += ret` to cover a window a shared
+    /// untyped interleaved.  All checks (cap shape, liveness, gpa
+    /// arithmetic, perms, overlap, tracker capacity) precede any backend
+    /// write; a mid-map backend failure unwinds the range in
+    /// map-reverse order inside `GuestMemoryObject::map_range`.
+    /// Success commits ONE interval-compact tracker entry (DQ-30-5(a)).
     pub(crate) fn gmem_map_range(
         &mut self,
         root_cnode: ObjectHandle,
@@ -4908,7 +4910,7 @@ impl CapabilitySpace {
         page_count: u64,
         slot_base: u64,
         perms: u8,
-    ) -> Result<(), VmmError> {
+    ) -> Result<u64, VmmError> {
         if !self.slot_matches_handle(CapType::CNode, root_cnode) {
             return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
         }
@@ -4936,11 +4938,17 @@ impl CapabilitySpace {
             return Err(VmmError::InvalidArgument("map window out of cnode bounds"));
         }
 
-        // Walk the window before touching the gmem object: every slot
-        // must be a live 4 KiB Frame cap and the phys bases must form
-        // one ascending contiguous run — one tracker interval is all
-        // the door commits (DQ-30-5(a)).
+        // Walk the window before touching the gmem object: slots must be
+        // live 4 KiB Frame caps whose phys bases form one ascending
+        // contiguous run — one tracker interval is all the door commits
+        // (DQ-30-5(a)).  The untyped a domain fills its window from may
+        // be shared across domains, so a foreign retype can interleave
+        // the run mid-fill; the door therefore commits the maximal
+        // contiguous PREFIX run (capped at `page_count`) and returns the
+        // committed length — the caller re-issues the door at
+        // `slot_base += ret` to cover the rest, one interval per call.
         let mut hpa_base = 0u64;
+        let mut run_pages = 1u64;
         for i in 0..page_count {
             let cap = window
                 .get((slot_base + i) as usize)
@@ -4962,16 +4970,16 @@ impl CapabilitySpace {
             if i == 0 {
                 hpa_base = hpa;
             } else if hpa != hpa_base + i * 4096 {
-                return Err(VmmError::InvalidMapping(
-                    "window frames are not physically contiguous",
-                ));
+                break;
             }
+            run_pages = i + 1;
         }
 
         let gmem = self
             .gmem_object_mut(gmem_cap.object_ref)
             .ok_or(VmmError::GmemNotFound)?;
-        gmem.map_range(gpa_base, PhysAddr::new(hpa_base), page_count, perms)
+        gmem.map_range(gpa_base, PhysAddr::new(hpa_base), run_pages, perms)?;
+        Ok(run_pages)
     }
 
     /// `SYS_GMEM_UNMAP` — §2.3: remove a 4 KiB guest-physical mapping.

@@ -72,7 +72,7 @@
 //! | `SYS_VCPU_RUN` | vcpu_cptr | — | — | — | — | — | — | 0 / MAX |
 //! | `SYS_VCPU_PAUSE` | vcpu_cptr | — | — | — | — | — | — | 0 / MAX |
 //! | `SYS_GMEM_MAP` | gmem_cptr | frame_cptr | gpa | perms | — | — | — | 0 / MAX |
-//! | `SYS_GMEM_MAP_RANGE` | gmem_cptr | win_cn | gpa_base | perms | pages | slot0 | — | 0 / MAX |
+//! | `SYS_GMEM_MAP_RANGE` | gmem_cptr | win_cn | gpa_base→pages | perms | pages | slot0 | — | 0 / MAX |
 //! | `SYS_GMEM_UNMAP` | gmem_cptr | gpa | — | — | — | — | — | 0 / MAX |
 //! | `SYS_VM_INJECT_INTERRUPT` | vm_cptr | vector | — | — | — | — | — | 0 / MAX |
 //! | `SYS_VM_SET_MSR_INTERCEPT` | vm_cptr | msr | flags | — | — | — | — | 0 / MAX |
@@ -255,23 +255,26 @@ pub const SYS_DEVICE_RESERVED_73: u64 = 73;
 /// Phase 30.2 — architect allocation ratified in PLAN-PHASE30). The
 /// `SYS_DEVICE_RESERVED_73` name stays pinned.
 ///
-/// Walks a caller-owned *window* CNode's `slot_base .. slot_base +
-/// page_count` slots — each must be a live 4 KiB `Frame` cap (WRITE +
-/// valid CDT) whose `phys_base`s form one strictly ascending
-/// contiguous run — and maps the whole run into the guest in one
-/// translation (`Npt::map_range_4k`). Scalars in, scalar out — no
-/// user pointer (P30-R4 / DQ-30-2):
+/// Walks a caller-owned *window* CNode from `slot_base` — each visited
+/// slot must be a live 4 KiB `Frame` cap (WRITE + valid CDT) — and
+/// commits the maximal contiguous-phys PREFIX run (capped at
+/// `page_count`) into the guest in one translation
+/// (`Npt::map_range_4k`). RDX returns the committed page count; the
+/// caller re-issues at `slot_base += ret`, `gpa_base += ret * 4096` to
+/// cover a window whose backing a shared untyped interleaved — each
+/// call commits ≤1 interval (P30-R5 / DQ-30-5(a)). Scalars in,
+/// scalars out — no user pointer (P30-R4 / DQ-30-2):
 ///   RDI = gmem CPtr (WRITE), RSI = window CNode CPtr (WRITE),
-///   RDX = gpa base (4 KiB aligned), R10 = perms (`GMAP_PERM_*`),
-///   R8 = page count, R9 = window slot base, RAX = 0 / err.
-/// Refusals: non-contiguous or non-Frame window slots →
-/// `SYS_ERR_VM_INVALID`; gpa-range overlap with a committed interval →
+///   RDX = gpa base (4 KiB aligned) → committed pages on success,
+///   R10 = perms (`GMAP_PERM_*`), R8 = page count, R9 = window slot
+///   base, RAX = 0 / err.
+/// Refusals: empty/non-Frame/non-WRITE window slot, stale cap, or
+/// non-4KiB frame at the visited head → `SYS_ERR_VM_INVALID` /
+/// `SYS_ERR_VM_DENIED`; gpa-range overlap with a committed interval →
 /// `SYS_ERR_VM_INVALID`; window out of cnode bounds / page_count 0 →
-/// `SYS_ERR_VM_INVALID`; missing `WRITE`/CDT/cap shape → the usual
-/// `SYS_ERR_VM_DENIED`/`SYS_ERR_VM_INVALID` bands. All checks precede
-/// any backend write; a mid-map backend failure unwinds the mapped
-/// prefix in map-reverse order (P30-R5 / DQ-30-5(a): one
-/// interval-compact tracker entry per window).
+/// `SYS_ERR_VM_INVALID`. All checks precede any backend write; a
+/// mid-map backend failure unwinds the mapped prefix in map-reverse
+/// order.
 pub const SYS_GMEM_MAP_RANGE: u64 = 73;
 pub const SYS_DEVICE_RESERVED_74: u64 = 74;
 pub const SYS_DEVICE_RESERVED_75: u64 = 75;

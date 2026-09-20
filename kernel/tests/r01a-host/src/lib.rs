@@ -7026,6 +7026,10 @@ pub mod r29_7;
 // create-time defaults, refusal shapes, §9.5 untouched).
 pub mod r30_1;
 
+// ─── Phase 30.2 (p30/d-gmemrange): A-30-2 row 73 bulk guest-RAM door —
+// window-CNode walk, interval-compact tracker (DQ-30-5(a)), unwind.
+pub mod r30_2;
+
 // ─── Phase 30.3 (p30/e-boot): guest-boot artifact builders — the
 // `vmm_smoke` `boot` module tree mounted host-side and exercised
 // against the real checked-in payloads (bzImage field pins, zero-page

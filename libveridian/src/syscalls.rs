@@ -691,10 +691,14 @@ pub fn gmem_map(gmem_cptr: u64, frame_cptr: u64, gpa: u64, perms: u64) -> Result
     if ret == 0 { Ok(()) } else { Err(ret) }
 }
 
-/// A-30-2 (row 73): bulk-map `page_count` contiguous 4 KiB frames held in
-/// the *window* CNode `window_cptr` at `slot_base .. slot_base + page_count`
-/// into `gmem` at `gpa_base` (one contiguous gpa→hpa interval).
-/// `perms` is a bitmask of `GMAP_PERM_*`, validated once for the range.
+/// A-30-2 (row 73): bulk-map the maximal contiguous-phys prefix run held
+/// in the *window* CNode `window_cptr`, starting at `slot_base` and capped
+/// at `page_count` slots, into `gmem` at `gpa_base` (one contiguous
+/// gpa→hpa interval). `perms` is a bitmask of `GMAP_PERM_*`, validated
+/// once for the range. On success returns the committed page count —
+/// re-issue at `slot_base += ret`, `gpa_base += ret * 4096` to cover a
+/// window a shared untyped interleaved (each call commits ≤1 tracker
+/// interval).
 #[inline(always)]
 pub fn gmem_map_range(
     gmem_cptr: u64,
@@ -703,20 +707,33 @@ pub fn gmem_map_range(
     perms: u64,
     page_count: u64,
     slot_base: u64,
-) -> Result<(), u64> {
-    let ret = unsafe {
-        syscall7(
-            SYS_GMEM_MAP_RANGE,
-            gmem_cptr,
-            window_cptr,
-            gpa_base,
-            perms,
-            page_count,
-            slot_base,
-            0,
-        )
-    };
-    if ret == 0 { Ok(()) } else { Err(ret) }
+) -> Result<u64, u64> {
+    let mut ret: u64;
+    let mut pages: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_GMEM_MAP_RANGE => ret,
+            in("rdi") gmem_cptr,
+            in("rsi") window_cptr,
+            // rdx is kernel-written across the boundary (committed page
+            // count) — inout so LLVM cannot cache a stale value.
+            inout("rdx") gpa_base => pages,
+            // r8–r15 are kernel-written across the boundary — inout so
+            // LLVM cannot cache stale values (r27_8 pin).
+            inout("r10") perms => _,
+            inout("r8") page_count => _,
+            inout("r9") slot_base => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags),
+        );
+    }
+    if ret == 0 { Ok(pages) } else { Err(ret) }
 }
 
 /// Unmap a 4 KiB guest-physical page from a `GuestMemory`.

@@ -4991,10 +4991,11 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             // window CNode.  RDI = gmem CPtr (WRITE), RSI = window CNode
             // CPtr (WRITE), RDX = gpa base, R10 = perms, R8 = page
             // count, R9 = window slot base; RAX = 0 or the typed
-            // SYS_ERR_VM_* code with a serial line.  The door walks the
-            // window's Frame caps (4 KiB, WRITE, valid CDT, contiguous
-            // hpas), validates perms once, and commits one
-            // interval-compact tracker entry (P30-R5 / DQ-30-5(a)).
+            // SYS_ERR_VM_* code with a serial line; on success RDX =
+            // pages committed (the maximal contiguous prefix run — the
+            // caller re-issues at slot_base += ret to cover the rest).
+            // Each call commits at most one interval-compact tracker
+            // entry (P30-R5 / DQ-30-5(a)).
             let caller_root = match current_cspace_root() {
                 Ok(r) => r.object_handle(),
                 Err(_) => return u64::MAX,
@@ -5009,7 +5010,10 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 frame.r9,
                 frame.r10 as u8,
             ) {
-                Ok(()) => 0,
+                Ok(pages) => {
+                    frame.rdx = pages;
+                    0
+                }
                 Err(err) => {
                     crate::serial_println!("[VM] SYS_GMEM_MAP_RANGE: {}", err.as_str());
                     err.as_return_code()

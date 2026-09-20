@@ -336,6 +336,7 @@ mod tests {
         let ut_id = install_untyped(&mut space, root, 1, 0xA0_0000, 20, 5);
         let frame_cap = retype_frame_cap(&mut space, root, ut_id, 2);
         let frame_id = frame_cap.object_ref;
+        let frame_phys = space.frame_object(frame_id).unwrap().phys_base().as_u64();
 
         space
             .gmem_map(crate::cnode_h(&*space, root), 5, 2, 0x40_0000, 0x3)
@@ -345,7 +346,7 @@ mod tests {
             .unwrap()
             .mappings
             .iter()
-            .any(|(_, fr, _)| *fr == frame_id));
+            .any(|iv| iv.covers_hpa(frame_phys)));
 
         // Destroy `root`: the gmem survives via the foreign cap, but the
         // frame must be unmapped from it before the slot clears.
@@ -361,7 +362,7 @@ mod tests {
                 .unwrap()
                 .mappings
                 .iter()
-                .all(|(_, fr, _)| *fr != frame_id),
+                .all(|iv| !iv.covers_hpa(frame_phys)),
             "the live gmem must not translate a reclaimed frame"
         );
 
