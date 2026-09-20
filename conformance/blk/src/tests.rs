@@ -5,7 +5,7 @@ use veridian_shared::d3_contract as d3;
 use super::{
     cases::{Config, Outcome, run_all},
     link::{D3Link, LinkError, Observability},
-    loopback::{LoopbackLink, LoopbackProvider, Mutation},
+    loopback::{LOOPBACK_PINS, LoopbackLink, LoopbackProvider, Mutation},
     table::render,
 };
 
@@ -19,6 +19,10 @@ fn run_with_mutation(mutation: Mutation) -> [super::cases::Verdict; super::cases
             fresh_provider: true,
             lba0_prefix: None,
             expected_image_byte: Some(crate::loopback::image_byte),
+            scratch_lba_b: 9,
+            scratch_lba_c: 10,
+            content_pins: LOOPBACK_PINS,
+            image_byte: crate::loopback::image_byte,
         },
     )
 }
@@ -27,6 +31,12 @@ fn rendered(verdicts: &[super::cases::Verdict]) -> String {
     let mut output = String::new();
     render(verdicts, &mut output).expect("String formatting cannot fail");
     output
+}
+
+fn case_failed(verdicts: &[super::cases::Verdict], name: &str) -> bool {
+    verdicts
+        .iter()
+        .any(|verdict| verdict.case == name && matches!(verdict.outcome, Outcome::Fail(_)))
 }
 
 #[test]
@@ -92,6 +102,9 @@ struct DoorWireSim {
     pending: Option<[u64; 8]>,
     stream_armed: bool,
     stream_off: u64,
+    /// The sim's sender identity for the 30.5 session-epoch legs —
+    /// the door-wire analogue of a kernel-delivered tid.
+    tid: u64,
 }
 
 impl DoorWireSim {
@@ -103,6 +116,7 @@ impl DoorWireSim {
             pending: None,
             stream_armed: false,
             stream_off: 0,
+            tid: 1,
         }
     }
 
@@ -125,7 +139,7 @@ impl DoorWireSim {
     /// stream terminal, and a bare DONE/ERR queues as the op's answer.
     fn step(&mut self, msg: [u64; 8]) -> Option<u64> {
         let mut replies = VecDeque::new();
-        self.provider.step(msg, &mut replies);
+        self.provider.step(msg, self.tid, &mut replies);
         if replies.is_empty() {
             // The door refuses an unbound op with ERR as its reply.
             self.pending = Some([d3::D3_OP_ERR, 0, 0, 0, 0, 0, 0, 0]);
@@ -213,6 +227,26 @@ impl D3Link for DoorWireSim {
     fn observability(&self) -> Observability {
         Observability::DOOR_WIRE
     }
+
+    /// 30.5: same shape as the real DoorLink — only terminal words
+    /// `send` already captured; an armed pull is requester-driven.
+    fn recv_unsolicited(&mut self) -> Result<[u64; 8], LinkError> {
+        self.pending.take().ok_or(LinkError::Timeout)
+    }
+
+    /// The provider's pull cursor resets on the next LOAD_RANGE;
+    /// abandoning drops the requester-side arm plus any staged tail.
+    fn abandon_stream(&mut self) {
+        self.stream_armed = false;
+        self.staged.clear();
+        self.staged_terminal = None;
+    }
+
+    /// 30.5: a foreign sender's HELLO answers on its own reply slot —
+    /// the provider sees a tid that is not this link's bound sender.
+    fn foreign_hello(&mut self) -> Result<u64, LinkError> {
+        Ok(self.provider.hello_reply(!self.tid))
+    }
 }
 
 /// The wire-shaped run: all ten cases pass with the unobservable
@@ -230,12 +264,16 @@ fn door_wire_cells_mark_unobservable_and_payload_is_checked() {
             fresh_provider: true,
             lba0_prefix: None,
             expected_image_byte: Some(crate::loopback::image_byte),
+            scratch_lba_b: 9,
+            scratch_lba_c: 10,
+            content_pins: LOOPBACK_PINS,
+            image_byte: crate::loopback::image_byte,
         },
     );
     let table = rendered(&verdicts);
     assert!(
-        table.contains("summary\tpass=10 fail=0 skip=0"),
-        "the wire-shaped run passes all ten cases:\n{table}"
+        table.contains("summary\tpass=21 fail=0 skip=0"),
+        "the wire-shaped run passes all twenty-one cases:\n{table}"
     );
     // The synthesized sub-assertions are honestly marked: the load
     // cases skip chunk-offset + chunk-pad + terminator + post-term,
@@ -279,6 +317,10 @@ fn door_wire_wrong_payload_fails_load_cases() {
             fresh_provider: true,
             lba0_prefix: None,
             expected_image_byte: Some(crate::loopback::image_byte),
+            scratch_lba_b: 9,
+            scratch_lba_c: 10,
+            content_pins: LOOPBACK_PINS,
+            image_byte: crate::loopback::image_byte,
         },
     );
     assert!(verdicts.iter().any(|verdict| {
@@ -287,4 +329,32 @@ fn door_wire_wrong_payload_fails_load_cases() {
     assert!(verdicts.iter().any(|verdict| {
         verdict.case == "load-max-range" && matches!(verdict.outcome, Outcome::Fail(_))
     }));
+}
+
+/// 30.5: the content pin must observe payload — under CorruptPayload
+/// `load-content-pinned` fails. (29.7b made the v1 load legs
+/// content-checked too, so they fail alongside — the pin proves the
+/// *pinned-LBA* bytes specifically are observed.)
+#[test]
+fn payload_corruption_fails_content_pin() {
+    let verdicts = run_with_mutation(Mutation::CorruptPayload);
+    assert!(case_failed(&verdicts, "load-content-pinned"));
+    assert!(case_failed(&verdicts, "load-single-sector"));
+}
+
+/// 30.5: a provider that ACKs a foreign-tid HELLO (no busy rejection)
+/// must fail the epoch case.
+#[test]
+fn foreign_hello_ack_fails_foreign_tid_case() {
+    let verdicts = run_with_mutation(Mutation::NoBusyOnForeignHello);
+    assert!(case_failed(&verdicts, "foreign-tid-hello"));
+}
+
+/// 30.5: under the strict contract reading (payload-bearing HELLO →
+/// ERR) the malformed-HELLO leg fails — the mutation proves the case
+/// observes the door's HELLO validation.
+#[test]
+fn strict_hello_fails_malformed_leg() {
+    let verdicts = run_with_mutation(Mutation::StrictHello);
+    assert!(case_failed(&verdicts, "adv-hello-malformed"));
 }

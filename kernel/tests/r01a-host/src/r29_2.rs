@@ -38,6 +38,8 @@ mod tests {
 
     /// The ten-case list is the ported oracle verbatim — same names,
     /// same order, `expect_err`/`expect_done` zero-payload contract.
+    /// 30.5 (P30-R7): v2's eleven cases append after `device-io`; the
+    /// v1 names and order are untouched.
     #[test]
     fn blk_conf_case_list_ported() {
         let cases = read_anchor(CASES);
@@ -55,10 +57,25 @@ mod tests {
         ] {
             assert!(cases.contains(name), "case {name} must be ported");
         }
+        for name in [
+            "load-content-pinned",
+            "reconnect-re-hello",
+            "foreign-tid-hello",
+            "adv-next-idle",
+            "adv-ops-after-terminal",
+            "adv-hello-malformed",
+            "adv-interleave-restages",
+            "torn-store-partial",
+            "torn-store-commit-rejected",
+            "torn-store-failed-chunk",
+            "device-err-recovery",
+        ] {
+            assert!(cases.contains(name), "v2 case {name} missing");
+        }
         let flat_cases = flat(&cases);
         assert!(
-            flat_cases.contains("CASE_COUNT:usize=10"),
-            "case count stays ten"
+            flat_cases.contains("CASE_COUNT:usize=21"),
+            "v2 grows the case list additively to twenty-one"
         );
         // DQ-29-3: the fresh-provider knob exists and the TCG config
         // sets it true (door_probe no longer HELLOs).
@@ -81,12 +98,13 @@ mod tests {
         );
     }
 
-    /// The pinned host table is ten PASS + the summary row.
+    /// The pinned host table is the v1 ten + v2's eleven PASS rows +
+    /// the summary row (30.5 additive — v1 rows untouched).
     #[test]
     fn loopback_expected_table_pinned() {
         let expected = read_anchor(LOOPBACK_EXPECTED);
-        assert_eq!(expected.matches("\tPASS").count(), 10);
-        assert!(expected.contains("summary\tpass=10 fail=0 skip=0"));
+        assert_eq!(expected.matches("\tPASS").count(), 21);
+        assert!(expected.contains("summary\tpass=21 fail=0 skip=0"));
     }
 
     /// The TCG client is adapted to the reply-bound door wire: HELLO

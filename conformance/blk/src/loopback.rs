@@ -43,12 +43,25 @@ pub enum Mutation {
     NoErrOnOversized,
     /// Provider never emits the STORE_CHUNK ack (contract violation).
     NoAckOnStoreChunk,
+    /// Provider corrupts CHUNK payload bytes (30.5 — proves the v2
+    /// content-pinned leg observes payload, not just framing).
+    CorruptPayload,
+    /// Provider ACKs a foreign-tid HELLO instead of rejecting it busy
+    /// (30.5 — proves the single-requester binding is observed).
+    NoBusyOnForeignHello,
+    /// Provider rejects a HELLO carrying payload words (the strict
+    /// reading of the contract's `[op] + cap` shape — 30.5).
+    StrictHello,
 }
 
 pub struct LoopbackProvider {
     pub image: Vec<u8>,
     pub stage: [u8; 2048],
     pub requester_deposited: bool,
+    /// 30.5: the door epoch's bound sender — `requester_deposited`
+    /// tracks session openness; `session_tid` is who opened it (the
+    /// DQ-28-9a single-requester binding the real door enforces).
+    pub session_tid: Option<u64>,
     pub pending_err: bool,
     mutation: Mutation,
 }
@@ -64,6 +77,7 @@ impl LoopbackProvider {
             image,
             stage: [0; 2048],
             requester_deposited: false,
+            session_tid: None,
             pending_err: false,
             mutation: Mutation::None,
         }
@@ -111,6 +125,9 @@ impl LoopbackProvider {
                     msg[2 + i] = u64::from_le_bytes(bytes);
                 }
             }
+            if self.mutation == Mutation::CorruptPayload {
+                msg[2] ^= 0xff;
+            }
             self.emit(queue, msg);
             offset += d3::D3_CHUNK_BYTES;
         }
@@ -126,17 +143,50 @@ impl LoopbackProvider {
         (end <= self.image.len()).then_some((start, byte_len))
     }
 
+    /// 30.5: the HELLO decision isolated from any link's queue — the
+    /// reply word the *calling* sender observes. ACK binds the epoch
+    /// to that sender; an open epoch rejects a foreign sender's HELLO
+    /// busy (DQ-28-9a). Same-sender re-HELLO is idempotent.
+    pub fn hello_reply(&mut self, sender_tid: u64) -> u64 {
+        match self.session_tid {
+            Some(bound) if bound != sender_tid => {
+                if self.mutation == Mutation::NoBusyOnForeignHello {
+                    d3::D3_OP_ACK
+                } else {
+                    d3::D3_OP_ERR
+                }
+            }
+            _ => {
+                self.session_tid = Some(sender_tid);
+                self.requester_deposited = true;
+                d3::D3_OP_ACK
+            }
+        }
+    }
+
     /// `pub(crate)` so `tests::DoorWireSim` can adapt the provider to
     /// the door wire's observability shape (29.7b).
-    pub(crate) fn step(&mut self, msg: [u64; 8], replies: &mut VecDeque<[u64; 8]>) {
+    pub(crate) fn step(
+        &mut self,
+        msg: [u64; 8],
+        sender_tid: u64,
+        replies: &mut VecDeque<[u64; 8]>,
+    ) {
         if msg[0] == d3::D3_OP_HELLO {
-            self.requester_deposited = true;
-            if self.pending_err {
+            if self.mutation == Mutation::StrictHello && msg[1..].iter().any(|word| *word != 0) {
+                self.emit_err(replies, "strict-hello");
+                return;
+            }
+            let word = self.hello_reply(sender_tid);
+            // The deferred pre-HELLO ERR flushes only on a binding
+            // (ACK) HELLO — a busy rejection does not open the epoch.
+            if word == d3::D3_OP_ACK && self.pending_err {
                 self.pending_err = false;
                 self.emit_err(replies, "no-hello");
             }
-            // Contract: HELLO's reply is an ACK on the door wire.
-            self.emit(replies, [d3::D3_OP_ACK, 0, 0, 0, 0, 0, 0, 0]);
+            // Contract: HELLO's reply is an ACK on the door wire (ERR
+            // when the epoch is already bound to another sender).
+            self.emit(replies, [word, 0, 0, 0, 0, 0, 0, 0]);
             return;
         }
         if !self.requester_deposited {
@@ -199,6 +249,11 @@ impl LoopbackProvider {
                 self.image[start..start + byte_len].copy_from_slice(&self.stage[..byte_len]);
                 self.emit_done(replies);
             }
+            // 30.5: NEXT on the reply-bound wire is the stream pull —
+            // the model folds the pull into whole-CHUNK messages, so a
+            // bare NEXT observes the cursor at its end: the contract's
+            // past-end terminator is D3_OP_DONE.
+            d3::D3_OP_NEXT => self.emit_done(replies),
             _ => self.emit_err(replies, "unknown-op"),
         }
     }
@@ -206,6 +261,9 @@ impl LoopbackProvider {
 
 pub struct LoopbackLink {
     pub provider: LoopbackProvider,
+    /// This link's sender identity — the loopback analogue of the door
+    /// wire's kernel-delivered sender tid (30.5 session-epoch legs).
+    pub tid: u64,
     to_provider: VecDeque<[u64; 8]>,
     to_requester: VecDeque<[u64; 8]>,
 }
@@ -218,6 +276,7 @@ impl LoopbackLink {
     pub fn with_provider(provider: LoopbackProvider) -> Self {
         Self {
             provider,
+            tid: 1,
             to_provider: VecDeque::new(),
             to_requester: VecDeque::new(),
         }
@@ -233,7 +292,7 @@ impl D3Link for LoopbackLink {
         self.to_provider.push_back(*msg);
         let queued_before = self.to_requester.len();
         while let Some(next) = self.to_provider.pop_front() {
-            self.provider.step(next, &mut self.to_requester);
+            self.provider.step(next, self.tid, &mut self.to_requester);
         }
         // Reply-bound drain: HELLO and a successful STORE_CHUNK reply
         // with ACK on the door wire — the requester ignores it, so the
@@ -267,4 +326,61 @@ impl D3Link for LoopbackLink {
         // a case asserts is provider-emitted data.
         Observability::ALL
     }
+
+    fn recv_unsolicited(&mut self) -> Result<[u64; 8], LinkError> {
+        self.recv()
+    }
+
+    fn abandon_stream(&mut self) {
+        // The eager model already queued the stream's CHUNKs plus the
+        // trailing DONE — drain exactly that tail so the next op's
+        // replies are not smeared.
+        while matches!(self.to_requester.front(), Some(msg) if msg[0] == d3::D3_OP_CHUNK) {
+            self.to_requester.pop_front();
+        }
+        if matches!(self.to_requester.front(), Some(msg) if msg[0] == d3::D3_OP_DONE) {
+            self.to_requester.pop_front();
+        }
+    }
+
+    fn foreign_hello(&mut self) -> Result<u64, LinkError> {
+        // A sender distinct from this link's bound identity; its reply
+        // is returned directly (the foreign SYS_CALL's own reply slot).
+        Ok(self.provider.hello_reply(!self.tid))
+    }
 }
+
+const fn loopback_sector(lba: usize) -> [u8; 512] {
+    let mut sector = [0u8; 512];
+    let mut i = 0;
+    while i < 512 {
+        sector[i] = image_byte(lba * 512 + i);
+        i += 1;
+    }
+    sector
+}
+
+const LOOPBACK_LBA0: [u8; 512] = loopback_sector(0);
+const LOOPBACK_LBA3: [u8; 512] = loopback_sector(3);
+const LOOPBACK_LBA9: [u8; 512] = loopback_sector(9);
+
+/// Content pins for the host leg — the model's deterministic image
+/// (30.5: `expect` is the whole sector — the host drain is cheap, so
+/// the pins are byte-for-byte, not prefixes).
+pub const LOOPBACK_PINS: &[crate::cases::ContentPin] = &[
+    crate::cases::ContentPin {
+        lba: 0,
+        sectors: 1,
+        expect: &LOOPBACK_LBA0,
+    },
+    crate::cases::ContentPin {
+        lba: 3,
+        sectors: 1,
+        expect: &LOOPBACK_LBA3,
+    },
+    crate::cases::ContentPin {
+        lba: 9,
+        sectors: 1,
+        expect: &LOOPBACK_LBA9,
+    },
+];

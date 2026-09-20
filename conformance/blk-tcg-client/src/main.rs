@@ -36,6 +36,8 @@
 //! `Observability::DOOR_WIRE`, the cases mark the synthesized
 //! sub-assertions `n/a-wire`, and the load cases verify payload
 //! content against the deterministic D1 superblock prefix.
+//! 30.5 adds the v2 legs' machinery: a foreign-tid HELLO sibling, the
+//! bounded `send_once` probe, `recv_unsolicited`/`abandon_stream`.
 
 #![no_std]
 #![no_main]
@@ -48,11 +50,14 @@ use blk_conf::link::{D3Link, LinkError, Observability};
 use blk_conf::table::render;
 use libveridian::ddenv::{DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_VERSION, Ddenv};
 use libveridian::ipc::{OP_LOOKUP, ServiceName};
-use libveridian::syscalls::{print, thread_arg0, yield_now};
+use libveridian::syscalls::{
+    print, signal, tcb_configure, tcb_create, tcb_start, thread_arg0, yield_now,
+};
 use libveridian::types::{CapRights, CapType, Capability, MessageRegisters, RecvOutput};
 use veridian_shared::d3_contract as d3;
 use veridian_shared::slot_layout::{
-    DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT, DOMAIN_SERVICE_REGISTRY_SLOT,
+    DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
+    DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_REQ_NOTIF_SLOT,
 };
 
 /// Reply deadline for every reply-bound leg — the same 27.5 bound the
@@ -74,6 +79,17 @@ const IMAGE_SECTORS: u64 = 16384;
 /// Writable scratch past the D1 files (superblock@0, files@1..5);
 /// store-readback splices one sector here and reads it back.
 const SCRATCH_LBA: u64 = 64;
+/// Second writable scratch — the v2 interleave/torn legs keep their
+/// writes here so their staged-state claims never depend on v1's
+/// store-readback residue at sector 64.
+const SCRATCH_LBA_B: u64 = 65;
+/// Third writable scratch — the rejected-commit leg lands the stage
+/// that survived its ERR here before checking the refused target.
+const SCRATCH_LBA_C: u64 = 66;
+/// 30.5: one-shot probe deadline for the post-device-fault leg —
+/// comfortably past any healthy reply yet orders under the wedged
+/// provider's would-be hang.
+const PROBE_TIMEOUT_US: u64 = 50_000;
 
 /// 29.7b (F-29-02): the D1 superblock's deterministic 16-byte prefix
 /// — `VRD1FS\0\0` + file_count(4) + writable_mask(8), both LE u32 —
@@ -82,6 +98,8 @@ const SCRATCH_LBA: u64 = 64;
 const D1_LBA0_PREFIX: [u8; 16] = [
     b'V', b'R', b'D', b'1', b'F', b'S', 0, 0, 4, 0, 0, 0, 8, 0, 0, 0,
 ];
+
+mod d1_pins;
 
 const NEXT_MSG: [u64; 8] = [d3::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0];
 const DONE_MSG: [u64; 8] = [d3::D3_OP_DONE, 0, 0, 0, 0, 0, 0, 0];
@@ -93,7 +111,10 @@ const ERR_MSG: [u64; 8] = [d3::D3_OP_ERR, 0, 0, 0, 0, 0, 0, 0];
 const CALL_ERROR: u64 = u64::MAX;
 const CALL_TIMEOUT: u64 = u64::MAX - 1;
 
-const AGENT_OUTPUT_BYTES: usize = 1024;
+const AGENT_OUTPUT_BYTES: usize = 2048;
+/// Bounded spin for the foreign-tid leg's reply — generous headroom
+/// over one door SYS_CALL + one notification signal.
+const FOREIGN_REPLY_SPINS: u32 = 1 << 20;
 
 /// Raw `rdi` as delivered at thread entry (`SYS_TCB_CONFIGURE` R9 →
 /// `CpuContext.rdi`). Written by the `_start` prologue as its first
@@ -154,32 +175,75 @@ impl DoorLink {
     }
 }
 
+/// 30.5 foreign-tid leg: a sibling thread issues HELLO on the provider
+/// door — the door binds the epoch by sender tid, so only a real second
+/// thread is a foreign requester (the client cannot forge a tid). Its
+/// SYS_CALL reply lands here; `DOMAIN_SERVICE_REQ_NOTIF_SLOT` wakes the
+/// main thread. The minted provider-TCB slot (98) is used once.
+static mut FOREIGN_EP: u64 = 0;
+static mut FOREIGN_REPLY: u64 = u64::MAX;
+
+extern "C" fn foreign_hello_thread() -> ! {
+    let ep = unsafe { FOREIGN_EP };
+    let word = door_hello(ep);
+    unsafe {
+        FOREIGN_REPLY = word;
+    }
+    let _ = signal(DOMAIN_SERVICE_REQ_NOTIF_SLOT, 1);
+    park()
+}
+
+/// Bounded wait for the foreign thread's reply — polling the static
+/// the sibling writes; a faulted sibling surfaces as Timeout instead
+/// of a hung run (the sibling's notification signal is diagnostic
+/// only, and SYS_WAIT has no deadline form).
+fn await_foreign_reply() -> Result<u64, LinkError> {
+    for _ in 0..FOREIGN_REPLY_SPINS {
+        let word = unsafe { FOREIGN_REPLY };
+        if word != u64::MAX {
+            return Ok(word);
+        }
+        yield_now();
+    }
+    Err(LinkError::Timeout)
+}
+
+/// One door-wire HELLO (cap deposit + reply-bound call); returns the
+/// raw reply word0 — the caller decides whether ACK or ERR is the
+/// conforming answer. Lapsed calls retry (a resend is idempotent: a
+/// same-requester HELLO re-ACKs).
+fn door_hello(provider_ep: u64) -> u64 {
+    let mut msg = MessageRegisters::new();
+    msg.words[0] = d3::D3_OP_HELLO;
+    msg.info.length = 1;
+    msg.cap_transfer[0] = Some(Capability {
+        cap_type: CapType::Endpoint,
+        object_ref: DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT,
+        rights: CapRights::ALL,
+        badge: 0,
+    });
+    msg.info.extra_caps = 1;
+    let mut word = u64::MAX;
+    for _ in 0..OP_RETRIES {
+        word = call_deadline(provider_ep, &msg, &mut RecvOutput::new());
+        if word != CALL_ERROR && word != CALL_TIMEOUT {
+            break;
+        }
+        yield_now();
+    }
+    word
+}
+
 impl D3Link for DoorLink {
     fn hello(&mut self) -> Result<(), LinkError> {
-        let mut msg = MessageRegisters::new();
-        msg.words[0] = d3::D3_OP_HELLO;
-        msg.info.length = 1;
-        msg.cap_transfer[0] = Some(Capability {
-            cap_type: CapType::Endpoint,
-            object_ref: DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT,
-            rights: CapRights::ALL,
-            badge: 0,
-        });
-        msg.info.extra_caps = 1;
-        // A same-requester HELLO is idempotent under resend (the
-        // provider re-ACKs), so a lapsed call retries.
-        for _ in 0..OP_RETRIES {
-            let mut out = RecvOutput::new();
-            match call_deadline(self.provider_ep, &msg, &mut out) {
-                d3::D3_OP_ACK => return Ok(()),
-                CALL_ERROR | CALL_TIMEOUT => yield_now(),
-                // ERR here is the provider's `busy`/`no-session`
-                // refusal — on a fresh provider that is itself a
-                // divergence, so the harness sees the failure.
-                _ => return Err(LinkError::Closed),
-            }
+        match door_hello(self.provider_ep) {
+            d3::D3_OP_ACK => Ok(()),
+            CALL_TIMEOUT | CALL_ERROR => Err(LinkError::Timeout),
+            // ERR here is the provider's `busy`/`no-session`
+            // refusal — on a fresh provider that is itself a
+            // divergence, so the harness sees the failure.
+            _ => Err(LinkError::Closed),
         }
-        Err(LinkError::Timeout)
     }
 
     fn send(&mut self, words: &[u64; 8]) -> Result<(), LinkError> {
@@ -268,6 +332,73 @@ impl D3Link for DoorLink {
         // the terminator payload, and post-terminal quiet are all
         // synthesized by `recv`, never wire-observed (29.7b).
         Observability::DOOR_WIRE
+    }
+
+    /// 30.5: the foreign-tid leg — spawn the sibling on the minted
+    /// provider-TCB slot; its HELLO's kernel-delivered sender tid
+    /// differs from this thread's, which is the leg's entire point.
+    /// The sibling's reply word comes back over statics + the domain's
+    /// request notification (minted, unused by this claims-free spec).
+    fn foreign_hello(&mut self) -> Result<u64, LinkError> {
+        unsafe {
+            FOREIGN_EP = self.provider_ep;
+            FOREIGN_REPLY = u64::MAX;
+        }
+        // Stack top 0 → the kernel auto-provisions one in this domain's
+        // vspace (SYS_TCB_CONFIGURE); vspace/cspace 0 keep the domain's.
+        if tcb_create(DOMAIN_SERVICE_PROVIDER_TCB_SLOT, 0) == u64::MAX
+            || tcb_configure(
+                DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
+                foreign_hello_thread as *const () as u64,
+                0,
+                0,
+                0,
+            ) == u64::MAX
+            || tcb_start(DOMAIN_SERVICE_PROVIDER_TCB_SLOT) == u64::MAX
+        {
+            return Err(LinkError::Closed);
+        }
+        await_foreign_reply()
+    }
+
+    /// 30.5: a single bounded attempt for the post-fault probe — a
+    /// wedged provider answers nothing, and that absence must fail the
+    /// case fast rather than burn the retry budget (the ai_daemon IPI
+    /// residual fires mid-spin otherwise).
+    fn send_once(&mut self, words: &[u64; 8]) -> Result<(), LinkError> {
+        match call_words_deadline(self.provider_ep, words, PROBE_TIMEOUT_US) {
+            d3::D3_OP_ACK => Ok(()),
+            d3::D3_OP_DONE => {
+                self.pending = Some(DONE_MSG);
+                Ok(())
+            }
+            d3::D3_OP_ERR => {
+                self.pending = Some(ERR_MSG);
+                Ok(())
+            }
+            d3::D3_OP_CHUNK => {
+                self.stream_armed = true;
+                self.stream_off = 0;
+                Ok(())
+            }
+            CALL_ERROR | CALL_TIMEOUT => Err(LinkError::Timeout),
+            _ => Err(LinkError::Closed),
+        }
+    }
+
+    /// Reply-bound wire: nothing arrives unasked — only the terminal
+    /// words `send` captured. An armed pull is requester-driven, so an
+    /// armed-but-unpulled stream reads as idle here (correctly: the
+    /// provider pushes nothing).
+    fn recv_unsolicited(&mut self) -> Result<[u64; 8], LinkError> {
+        self.pending.take().ok_or(LinkError::Timeout)
+    }
+
+    /// The provider's pull cursor resets on the next LOAD_RANGE (the
+    /// contract is silent on its lifetime); abandoning drops the
+    /// requester-side arm only.
+    fn abandon_stream(&mut self) {
+        self.stream_armed = false;
     }
 }
 
@@ -364,6 +495,10 @@ extern "C" fn rust_entry() -> ! {
             // superblock prefix on LBA-0 loads.
             lba0_prefix: Some(&D1_LBA0_PREFIX),
             expected_image_byte: None,
+            scratch_lba_b: SCRATCH_LBA_B,
+            scratch_lba_c: SCRATCH_LBA_C,
+            content_pins: d1_pins::D1_PINS,
+            image_byte: d1_pins::d1_image_byte,
         },
     );
     let mut output = PrefixedOutput::new();
@@ -425,10 +560,27 @@ fn call_words(ep: u64, words: &[u64; 8]) -> u64 {
     call_deadline(ep, &msg, &mut out)
 }
 
+/// `call_words` with an explicit reply deadline — the post-fault
+/// probes bound a lapsed call tightly (PROBE_TIMEOUT_US) instead of
+/// paying the full IPC_REPLY_TIMEOUT_US per attempt.
+fn call_words_deadline(ep: u64, words: &[u64; 8], timeout_us: u64) -> u64 {
+    let mut msg = MessageRegisters::new();
+    for i in 0..8 {
+        msg.words[i] = words[i];
+    }
+    msg.info.length = 8;
+    let mut out = RecvOutput::new();
+    call_deadline_us(ep, &msg, &mut out, timeout_us)
+}
+
 /// SYS_CALL with the IPC deadline armed. Returns the reply word0
 /// (rax), or `u64::MAX` / `u64::MAX - 1` on error/timeout. Ported
 /// verbatim from the 28.x `call_deadline` the vfs domain arm carries.
 fn call_deadline(ep: u64, msg: &MessageRegisters, out: &mut RecvOutput) -> u64 {
+    call_deadline_us(ep, msg, out, IPC_REPLY_TIMEOUT_US)
+}
+
+fn call_deadline_us(ep: u64, msg: &MessageRegisters, out: &mut RecvOutput, timeout_us: u64) -> u64 {
     let extra_count = msg.info.length.saturating_sub(1) as u64;
     let extra_ptr = if extra_count > 0 {
         msg.words[1..].as_ptr() as u64
@@ -459,7 +611,7 @@ fn call_deadline(ep: u64, msg: &MessageRegisters, out: &mut RecvOutput) -> u64 {
             inlateout("r12") cptrs_ptr => cap_slot,
             inout("r13") 0u64 => _,
             inout("r14") out as *mut RecvOutput as u64 => _,
-            inout("r15") IPC_REPLY_TIMEOUT_US => _,
+            inout("r15") timeout_us => _,
             out("rcx") _,
             out("r11") _,
             options(nostack)

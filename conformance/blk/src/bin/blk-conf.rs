@@ -18,6 +18,10 @@ fn main() -> ExitCode {
             // every returned byte.
             lba0_prefix: None,
             expected_image_byte: Some(blk_conf::loopback::image_byte),
+            scratch_lba_b: 9,
+            scratch_lba_c: 10,
+            content_pins: blk_conf::loopback::LOOPBACK_PINS,
+            image_byte: blk_conf::loopback::image_byte,
         },
     );
     let mut output = String::new();

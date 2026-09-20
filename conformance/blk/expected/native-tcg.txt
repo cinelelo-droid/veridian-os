@@ -12,5 +12,16 @@ store-readback	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-term
 store-chunk-oversized	PASS	n/a-wire:term-payload,post-term
 unknown-op	PASS	n/a-wire:term-payload,post-term
 device-io	PASS	n/a-wire:term-payload,post-term
-summary	pass=10 fail=0 skip=0
-verdict=PASS
+load-content-pinned	PASS	n/a-wire:chunk-offset,chunk-pad
+reconnect-re-hello	PASS	n/a-wire:term-payload,post-term
+foreign-tid-hello	PASS	n/a-wire:term-payload,post-term
+adv-next-idle	PASS	n/a-wire:term-payload,post-term
+adv-ops-after-terminal	PASS	n/a-wire:term-payload,post-term
+adv-hello-malformed	PASS	n/a-wire:term-payload,post-term
+adv-interleave-restages	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-term
+torn-store-partial	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-term
+torn-store-commit-rejected	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-term
+torn-store-failed-chunk	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-term
+device-err-recovery	FAIL:recovery load not served
+summary	pass=20 fail=1 skip=0
+verdict=FAIL
