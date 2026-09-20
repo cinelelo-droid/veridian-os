@@ -213,6 +213,7 @@ fn test_ipc_timeout_stale_event() {
             scheduler::TimerEvent {
                 deadline: expired_deadline,
                 thread_idx: slot,
+                wait_seq: 7,
             },
         )
         .expect("timer queue has room");
@@ -226,21 +227,65 @@ fn test_ipc_timeout_stale_event() {
         assert!(q.timer_queue.is_empty(), "expired event was drained");
     }
 
-    // Scenario B — real timeout: still IPC-blocked at expiry → marked
-    // timed-out, Ready, enqueued once, collected for the post-lock purge.
+    // Scenario A' — a stale event landing on a thread blocked in a
+    // LATER wait that happens to carry the SAME deadline must not fire:
+    // `local_ticks` is frozen between ticks, so an armed call that
+    // completed and a live wait armed in the same window share the
+    // deadline value — only the wait sequence tag tells them apart.
+    // (28.4: same-deadline leftovers must not poison a serving thread's
+    // next armed call — the r28-4 iter4 evidence.)
+    let expired_deadline = scheduler::CORE_QUEUES[cpu].lock().local_ticks;
     {
         let mut e = scheduler::THREADS[slot].lock();
-        e.as_mut().unwrap().tcb.state = ThreadState::BlockedOnReceive;
-        e.as_mut().unwrap().tcb.ipc_deadline = 1;
+        let t = &mut e.as_mut().unwrap().tcb;
+        t.state = ThreadState::BlockedOnReceive;
+        t.ipc_deadline = expired_deadline;
+        t.ipc_wait_seq = 9;
     }
     {
         let mut q = scheduler::CORE_QUEUES[cpu].lock();
-        let expired_deadline = q.local_ticks;
         scheduler::push_timer_event(
             &mut q,
             scheduler::TimerEvent {
                 deadline: expired_deadline,
                 thread_idx: slot,
+                wait_seq: 4,
+            },
+        )
+        .expect("timer queue has room");
+        let before = q.ready_count;
+        scheduler::drain_expired_timer_events(&mut q, &mut ipc_timeouts, &mut ipc_timeout_count);
+        assert_eq!(
+            q.ready_count, before,
+            "stale TimerEvent must not wake a differently-armed block"
+        );
+        assert_eq!(ipc_timeout_count, 0, "stale event is not an IPC timeout");
+        assert!(q.timer_queue.is_empty(), "expired event was drained");
+        assert_eq!(
+            scheduler::THREADS[slot].lock().as_ref().unwrap().tcb.state,
+            ThreadState::BlockedOnReceive,
+            "the live block survives a stale event"
+        );
+    }
+
+    // Scenario B — real timeout: still IPC-blocked on the SAME armed
+    // wait (deadline + sequence tag) at expiry → marked timed-out,
+    // Ready, enqueued once, collected for the post-lock purge.
+    {
+        let mut e = scheduler::THREADS[slot].lock();
+        let t = &mut e.as_mut().unwrap().tcb;
+        t.state = ThreadState::BlockedOnReceive;
+        t.ipc_deadline = expired_deadline;
+        t.ipc_wait_seq = 9;
+    }
+    {
+        let mut q = scheduler::CORE_QUEUES[cpu].lock();
+        scheduler::push_timer_event(
+            &mut q,
+            scheduler::TimerEvent {
+                deadline: expired_deadline,
+                thread_idx: slot,
+                wait_seq: 9,
             },
         )
         .expect("timer queue has room");
@@ -378,13 +423,21 @@ fn test_ipc_commit_window_recheck() {
         t.ipc_timed_out = true;
         t.pending_ipc = Some(pending);
         t.reply_thread = Some(slot);
+        t.reply_owed = Some(slot);
         t.pending_send_error = Some(u64::MAX);
     });
     assert!(scheduler::take_ipc_timeout(), "seeded timeout must report");
     scheduler::with_tcb_mut(me, |t| {
         assert!(t.pending_ipc.is_none(), "timeout clears pending_ipc");
         assert!(t.reply_thread.is_none(), "timeout clears reply_thread");
+        assert!(
+            t.reply_owed == Some(slot),
+            "the owed reply link survives a timeout of the thread's own wait"
+        );
         assert!(t.pending_send_error.is_none(), "timeout clears send error");
+    });
+    scheduler::with_tcb_mut(me, |t| {
+        t.reply_owed = None;
     });
 
     assert!(scheduler::delete_thread(slot).is_ok(), "probe cleanup");
@@ -458,7 +511,7 @@ fn test_ipc_deposit_commit_atomicity() {
         |_| Ok(([Some(src.clone()), None, None], 1)),
         |tcb, cap_slots, cap_count| {
             committed = true;
-            tcb.reply_thread = Some(me);
+            tcb.reply_owed = Some(me);
             tcb.set_pending_ipc(tcb::PendingIpc {
                 sender_idx: me,
                 message: crate::ipc::message::MessageRegisters::empty(),
@@ -474,7 +527,7 @@ fn test_ipc_deposit_commit_atomicity() {
         let entry = scheduler::THREADS[slot].lock();
         let tcb = &entry.as_ref().unwrap().tcb;
         assert!(tcb.pending_ipc.is_some(), "pending_ipc installed");
-        assert_eq!(tcb.reply_thread, Some(me), "reply link installed");
+        assert_eq!(tcb.reply_owed, Some(me), "reply link installed");
     }
     assert_eq!(
         occupied_slots(&crate::cap::space::CAP_SPACE.lock()),
@@ -564,6 +617,7 @@ fn test_ipc_deposit_commit_atomicity() {
     scheduler::with_tcb_mut(slot, |t| {
         t.pending_ipc = None;
         t.reply_thread = None;
+        t.reply_owed = None;
     });
     assert!(scheduler::delete_thread(slot).is_ok(), "probe cleanup");
     crate::serial_println!(

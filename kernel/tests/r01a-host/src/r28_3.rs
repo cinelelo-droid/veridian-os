@@ -292,8 +292,8 @@ mod tests {
         );
         assert_eq!(
             sched_mod.matches("scheduler::push_timer_event(").count(),
-            2,
-            "both self-test pushes route through push_timer_event"
+            3,
+            "all self-test pushes route through push_timer_event"
         );
     }
 

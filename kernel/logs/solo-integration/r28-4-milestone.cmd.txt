@@ -1,0 +1,117 @@
+timestamp=2026-09-20T05:10:00Z
+runner=28.4 TCG evidence lane (p28/d-tcg) — the domain<->domain milestone
+base=hoplite/parion-f1e092d0 @ b535b6a (28.1/28.2/28.3/28.7 all merged)
+toolchain=nightly-2026-09-02 (pinned), qemu-system-x86 6.2.0 TCG, OVMF 4M, -smp 1
+
+scope: run the 28.4 chain on the 27.5 runner shape —
+  kernel triple r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+  storage-d1 driver, registry.elf + domain-spawned virtio_blk_driver.elf +
+  vfs_server.elf, build_d1_disk.py image; ordered chain boot spine →
+  vblk domain spawn → DDENV corroborated → blk registered → vfs domain
+  spawn (zero claims) → vfs domain-side blk lookup → mount-over-direct-
+  endpoint IPC → vfs registered → vfs_client_leg (HELLO→OPEN
+  multisector.bin→READ byte-verify→CLOSE) → named ERR legs →
+  revoke-under-service tail → clean shutdown; N=5 x intremap {0,1}.
+
+result: PASS both postures after THREE REAL KERNEL FIXES (below); smoke
+  log kernel/logs/r28-4/smoke-ir1/logs/r28-4-svc-tcg.log; evidence roots
+  kernel/logs/r28-4/intremap-{0,1}/ with per-run .cmd.txt sidecars.
+  An intremap-0 iteration on the intermediate kernel (split applied,
+  pairing/wait_seq not yet) reproduced the chained-client hole as
+  `FAIL reason=svc-hello-deposit` — kept below as the defect's
+  reproduction record.
+
+====================================================================
+BUG 1 (kernel — reply-link roles were aliased on one TCB field):
+`reply_thread` carried BOTH the receiver-side "client I owe a reply
+to" (installed on SYS_CALL/SEND delivery, consumed by SYS_REPLY_RECV's
+reply leg, restored on commit failure) AND the caller-side "server I
+reply-wait on" (the 10.1 pairing T4c.3 revalidates). Under the 27.5
+mailbox shape no serving thread ever made a nested call mid-request,
+so the collision never fired. On the 28.4 wire vfs is a true nested
+server: its serve loop holds reply_owed=vblk-client after the READ
+delivers, then issues its own blk-door SYS_CALL which overwrote the
+single field with reply_thread=provider. The READ reply validated the
+owed binding against the wrong field — `reply target 7 not waiting
+for server` — and the kernel RE-STORED the dead binding, so every
+retry re-wedged the door in a non-blocking `unknown-op` spin until the
+client's deadline fired `FAIL reason=vfs-read-chunk`.
+Fix: `Tcb::reply_owed` is the receiver-side obligation (all delivery
+installs, the reply-leg take, migrating/commit-refused restores,
+fastpath restore sites); `reply_thread` remains the caller-side wait
+link. Companion change in the same leg: a reply target that is not
+waiting on this server (timed out, recycled, dead) now DROPS the
+consumed binding instead of re-binding it — re-storing could only
+re-wedge behind a caller that is never coming back. Death and
+stale-receiver requeue clear both.
+Files: sched/tcb.rs, syscall/mod.rs, arch/x86_64/syscall.rs,
+       sched/scheduler.rs (delete_thread), sched/mod.rs (F-20-8 case-4
+       seeds/asserts the owed link survives take_ipc_timeout).
+
+BUG 2 (kernel — caller link missing on two IPC delivery paths):
+the reply leg's T4c.3 check requires the target's `reply_thread` to
+name the replying server. Two delivery paths transitioned a SYS_CALL
+caller to BlockedOnReceive WITHOUT installing it:
+  (a) the REPLY_RECV chained-client commit — a queued send popped as
+      `next_client` set state=BlockedOnReceive but no reply_thread
+      (the code comment admitted "this arm predates the 10.1
+      caller-side pairing"). Observed: vfs's OP_REGISTER queued behind
+      the vblk lookup storm, chained in link-less; registry's reply →
+      `reply target 12 not waiting` → vfs's call burned its deadline →
+      retried OP_REGISTER succeeded, but vblk's HELLO had already
+      lapsed → `FAIL reason=svc-hello-deposit` (intremap-0 iter4
+      reproduction).
+  (b) a pending-sender resume arm (syscall/mod.rs ~3809) — same
+      missing pair on the third delivery shape.
+  (c) the arch fastpath chain wrote the server's owed link into
+      `reply_thread` — post-split it must be `reply_owed`, else the
+      chained client's next reply finds no owed binding.
+Fixes: install `reply_thread = Some(server/resumed)` on both slowpath
+sites; fastpath 839 receiver-side write → `reply_owed`.
+
+BUG 3 (kernel — same-deadline stale-event aliasing):
+`arm_ipc_timeout` computes `deadline = local_ticks + timeout_us`, and
+`local_ticks` only advances on timer ticks — every call armed inside
+one tick window shares a deadline value (observed: 15x
+IPC_TIMEOUT_ARMED idx=12 deadline=517001). A TimerEvent left queued by
+a completed call then carries the SAME deadline as the thread's live
+wait — the deadline-equality drain guard cannot tell them apart, so a
+stale event can still time out a healthy block (pre-guard it poisoned
+unarmed reply_recvs: 17x IPC_TIMEOUT_FIRED alternating
+op=fffffffffffffffe unknown-op in the first post-fix smoke).
+Fix: per-core monotone `next_wait_seq` stamps each push
+(`TimerEvent.wait_seq`, `Tcb.ipc_wait_seq`); the drain fires only when
+`ipc_deadline == evt.deadline && ipc_wait_seq == evt.wait_seq`.
+Files: sched/scheduler.rs, sched/tcb.rs, sched/mod.rs (F-20-1
+scenario A' now exercises same-deadline/different-seq).
+
+Pins: kernel/tests/r01a-host r28_4 (10 tests) — field split, reply-leg
+consume sites, chained-commit pairing, fastpath chain pairing,
+timeout/death clear semantics, arm stamping, drain ordering;
+r28_3 push-count pin 2→3; suite 1697/0/19 (+19 doctests).
+
+====================================================================
+chain as observed (green run shape):
+  [boot spine: IOMMU ctx, DMA domain, hooks]
+  domain_spawned_count=3 (vblk, vfs, doomed)
+  VBLK_DDENV_CORROBORATED → claim legs → [D3] blk provider registered
+  [loader] Spawning driver domain 'vfs_server.elf' (zero claims —
+       inventory door skipped, no claim window mints)
+  [VFS] alive → VFS_RDI_MATCH → VFS_DDENV_CORROBORATED devices=0 →
+       VFS_DOMAIN_ARM → provider tcb minted-unused slot=98 →
+       blk door resolved (OP_LOOKUP cap-deposit) → blk provider
+       endpoint ok (HELLO) → [D3] vfs server: mount ok →
+       vfs registered → [VFS] serving
+  vfs_client_leg: HELLO→OPEN multisector.bin→READ stream byte-verify→
+       CLOSE → [D3] client read via server: PASS bytes=768
+  named ERR legs: no-hello / unknown-op / oversized-range /
+       device-io / no-session / busy — all green
+  revoke-under-service tail: dead-window door ERR PASS → re-claim
+       gen=2 → gen-2 handle live/door PASS → service continuity
+       resumed gen=4 → choreography complete → timeout-124 (designed)
+absence proof: `spawn denied`, `mbx`, `mailbox`, `bridge` never appear
+  on the vfs path (fail-scan green).
+IPC_TIMEOUT_FIRED = 1/run expected: the doomed-client 50ms leg
+  (post-28.3 behaviour); `reply target N not waiting for server` =
+  the dead-binding drop (informational, bounded).
+IRQ leg stays VBLK_IRQ_ABSENT (documented q35 GSI-11 QEMU boundary).

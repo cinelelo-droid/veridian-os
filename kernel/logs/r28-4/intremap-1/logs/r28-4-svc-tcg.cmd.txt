@@ -1,0 +1,169 @@
+timestamp_start=2026-09-20T04:55:05+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=
+virtio_blk=1
+registry=1
+smp=1
+timeout_s=300
+repeat=5
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+disk_sha256=f2be37a426162ddc3f683a25dfddaa632388fade60165f101f7d6434fad99149
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci iommu_platform=on, isa-serial@0x3e8 irq=11)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 04:55:05 up  1:54,  0 users,  load average: 1.23, 1.37, 1.31
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:kernel/logs/r28-4/intremap-1/esp -chardev null,id=tcgirq -device isa-serial,iobase=0x3e8,irq=11,chardev=tcgirq -drive file=kernel/logs/r28-4/intremap-1/disks/test_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/r28-4/intremap-1/ovmf/OVMF_VARS-r28-4.fd -display none
+note=TCG emulated-evidence for the 28.4 domain<->domain milestone (claims-free vfs domain mounting blk over direct endpoint IPC + revoke-under-service tail + emulated IOMMU); not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainAr=present_in_order
+iter1_chainB=present_in_order
+iter1_chainV=present_in_order
+iter1_chainC=present_in_order
+iter1_order_pair_ok=[loader] Spawning driver domain 'vfs_server.elf@348 -> [VFS] alive@379
+iter1_order_pair_ok=[D3] blk provider registered@522 -> blk door resolved@527
+iter1_order_pair_ok=[D3] vfs registered@736 -> [D3] client read via server: PASS@854
+iter1_order_pairs=all_honored
+iter1_detail_found=VBLK_DDENV_CORROBORATED gen=
+iter1_detail_found=handle=65
+iter1_detail_found=dma_auth=64
+iter1_detail_found=VBLK_DMA_DOMAIN_CREATED id=
+iter1_detail_found=slot=69
+iter1_detail_found=00007ffffd000000
+iter1_detail_found=client_ep=
+iter1_detail_found=reason=no-hello
+iter1_detail_found=reason=unknown-op
+iter1_detail_found=reason=oversized-range
+iter1_detail_found=reason=device-io
+iter1_detail_found=[init-svc] re-claim gen=
+iter1_detail_found=[SCHED] IPC_TIMEOUT_ARMED
+iter1_detail_found=[SCHED] IPC_TIMEOUT_FIRED
+iter1_claim_delivered_count=2
+iter1_client_leg_count=2
+iter1_domain_spawned_count=3
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=all_present_in_order
+iter1_log_sha256=30edbbb8b85122b7f7e2904873dca84f06b27ecc8ef958cbeabe8d1d52e9a61c
+iter2_chainA=present_in_order
+iter2_chainAr=present_in_order
+iter2_chainB=present_in_order
+iter2_chainV=present_in_order
+iter2_chainC=present_in_order
+iter2_order_pair_ok=[loader] Spawning driver domain 'vfs_server.elf@347 -> [VFS] alive@379
+iter2_order_pair_ok=[D3] blk provider registered@521 -> blk door resolved@522
+iter2_order_pair_ok=[D3] vfs registered@730 -> [D3] client read via server: PASS@851
+iter2_order_pairs=all_honored
+iter2_detail_found=VBLK_DDENV_CORROBORATED gen=
+iter2_detail_found=handle=65
+iter2_detail_found=dma_auth=64
+iter2_detail_found=VBLK_DMA_DOMAIN_CREATED id=
+iter2_detail_found=slot=69
+iter2_detail_found=00007ffffd000000
+iter2_detail_found=client_ep=
+iter2_detail_found=reason=no-hello
+iter2_detail_found=reason=unknown-op
+iter2_detail_found=reason=oversized-range
+iter2_detail_found=reason=device-io
+iter2_detail_found=[init-svc] re-claim gen=
+iter2_detail_found=[SCHED] IPC_TIMEOUT_ARMED
+iter2_detail_found=[SCHED] IPC_TIMEOUT_FIRED
+iter2_claim_delivered_count=2
+iter2_client_leg_count=2
+iter2_domain_spawned_count=3
+iter2_exit_status=124
+iter2_timeout_status=timed_out
+iter2_marker_chains=all_present_in_order
+iter2_log_sha256=f99edc19fa39fdd927fb0802b182d400b2530b2d4dcc303ca43aefc9b547f5d1
+iter3_chainA=present_in_order
+iter3_chainAr=present_in_order
+iter3_chainB=present_in_order
+iter3_chainV=present_in_order
+iter3_chainC=present_in_order
+iter3_order_pair_ok=[loader] Spawning driver domain 'vfs_server.elf@348 -> [VFS] alive@370
+iter3_order_pair_ok=[D3] blk provider registered@520 -> blk door resolved@523
+iter3_order_pair_ok=[D3] vfs registered@732 -> [D3] client read via server: PASS@852
+iter3_order_pairs=all_honored
+iter3_detail_found=VBLK_DDENV_CORROBORATED gen=
+iter3_detail_found=handle=65
+iter3_detail_found=dma_auth=64
+iter3_detail_found=VBLK_DMA_DOMAIN_CREATED id=
+iter3_detail_found=slot=69
+iter3_detail_found=00007ffffd000000
+iter3_detail_found=client_ep=
+iter3_detail_found=reason=no-hello
+iter3_detail_found=reason=unknown-op
+iter3_detail_found=reason=oversized-range
+iter3_detail_found=reason=device-io
+iter3_detail_found=[init-svc] re-claim gen=
+iter3_detail_found=[SCHED] IPC_TIMEOUT_ARMED
+iter3_detail_found=[SCHED] IPC_TIMEOUT_FIRED
+iter3_claim_delivered_count=2
+iter3_client_leg_count=2
+iter3_domain_spawned_count=3
+iter3_exit_status=124
+iter3_timeout_status=timed_out
+iter3_marker_chains=all_present_in_order
+iter3_log_sha256=58706c93d60d33a5b5ac5d51e50140d74f0aea8dd3f50300a1aa9ddc9609aaab
+iter4_chainA=present_in_order
+iter4_chainAr=present_in_order
+iter4_chainB=present_in_order
+iter4_chainV=present_in_order
+iter4_chainC=present_in_order
+iter4_order_pair_ok=[loader] Spawning driver domain 'vfs_server.elf@346 -> [VFS] alive@374
+iter4_order_pair_ok=[D3] blk provider registered@527 -> blk door resolved@531
+iter4_order_pair_ok=[D3] vfs registered@743 -> [D3] client read via server: PASS@859
+iter4_order_pairs=all_honored
+iter4_detail_found=VBLK_DDENV_CORROBORATED gen=
+iter4_detail_found=handle=65
+iter4_detail_found=dma_auth=64
+iter4_detail_found=VBLK_DMA_DOMAIN_CREATED id=
+iter4_detail_found=slot=69
+iter4_detail_found=00007ffffd000000
+iter4_detail_found=client_ep=
+iter4_detail_found=reason=no-hello
+iter4_detail_found=reason=unknown-op
+iter4_detail_found=reason=oversized-range
+iter4_detail_found=reason=device-io
+iter4_detail_found=[init-svc] re-claim gen=
+iter4_detail_found=[SCHED] IPC_TIMEOUT_ARMED
+iter4_detail_found=[SCHED] IPC_TIMEOUT_FIRED
+iter4_claim_delivered_count=2
+iter4_client_leg_count=2
+iter4_domain_spawned_count=3
+iter4_exit_status=124
+iter4_timeout_status=timed_out
+iter4_marker_chains=all_present_in_order
+iter4_log_sha256=b46bbdfb05b30247e7f047653983520b29f79a4314849cc3aab0aaa1e358a953
+iter5_chainA=present_in_order
+iter5_chainAr=present_in_order
+iter5_chainB=present_in_order
+iter5_chainV=present_in_order
+iter5_chainC=present_in_order
+iter5_order_pair_ok=[loader] Spawning driver domain 'vfs_server.elf@348 -> [VFS] alive@370
+iter5_order_pair_ok=[D3] blk provider registered@520 -> blk door resolved@521
+iter5_order_pair_ok=[D3] vfs registered@731 -> [D3] client read via server: PASS@852
+iter5_order_pairs=all_honored
+iter5_detail_found=VBLK_DDENV_CORROBORATED gen=
+iter5_detail_found=handle=65
+iter5_detail_found=dma_auth=64
+iter5_detail_found=VBLK_DMA_DOMAIN_CREATED id=
+iter5_detail_found=slot=69
+iter5_detail_found=00007ffffd000000
+iter5_detail_found=client_ep=
+iter5_detail_found=reason=no-hello
+iter5_detail_found=reason=unknown-op
+iter5_detail_found=reason=oversized-range
+iter5_detail_found=reason=device-io
+iter5_detail_found=[init-svc] re-claim gen=
+iter5_detail_found=[SCHED] IPC_TIMEOUT_ARMED
+iter5_detail_found=[SCHED] IPC_TIMEOUT_FIRED
+iter5_claim_delivered_count=2
+iter5_client_leg_count=2
+iter5_domain_spawned_count=3
+iter5_exit_status=124
+iter5_timeout_status=timed_out
+iter5_marker_chains=all_present_in_order
+iter5_log_sha256=aeb0cf337c293c98810cdff361926e5df61233474ab6997c36beb8ea71ce80ac
+timestamp_end=2026-09-20T05:20:06+00:00
+exit_status=0

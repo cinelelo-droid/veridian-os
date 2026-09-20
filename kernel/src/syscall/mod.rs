@@ -506,7 +506,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                     if is_syscall {
                         scheduler::with_tcb_mut(receiver_idx, |tcb| {
-                            tcb.reply_thread = Some(sender_idx)
+                            tcb.reply_owed = Some(sender_idx)
                         });
                         // C2-D3 (feature `pi-inheritance`): the caller now
                         // reply-waits on the receiver — publish the donation.
@@ -609,7 +609,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                     if is_syscall {
                         scheduler::with_tcb_mut(resumed_idx, |tcb| {
-                            tcb.reply_thread = Some(pending.sender_idx)
+                            tcb.reply_owed = Some(pending.sender_idx)
                         });
                         scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
                             tcb.state = ThreadState::BlockedOnReceive;
@@ -2987,7 +2987,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     ))
                                 },
                                 |tcb, cap_slots, cap_count| {
-                                    tcb.reply_thread = Some(sender_idx);
+                                    tcb.reply_owed = Some(sender_idx);
                                     tcb.set_pending_ipc(PendingIpc {
                                         sender_idx,
                                         message: msg.clone(),
@@ -3071,7 +3071,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     ))
                                 },
                                 |tcb, cap_slots, cap_count| {
-                                    tcb.reply_thread = Some(sender_idx);
+                                    tcb.reply_owed = Some(sender_idx);
                                     let rx_frame = unsafe {
                                         &mut *(tcb.syscall_frame as *mut SyscallFrame)
                                     };
@@ -3225,6 +3225,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // T4d: requeue the popped receiver before requeuing the sender.
                         scheduler::with_tcb_mut(rx_idx, |tcb| {
                             tcb.reply_thread = None;
+                            tcb.reply_owed = None;
                         });
                         let _ =
                             crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
@@ -3254,6 +3255,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     // T4d: requeue the popped receiver before requeuing the sender.
                     scheduler::with_tcb_mut(rx_idx, |tcb| {
                         tcb.reply_thread = None;
+                        tcb.reply_owed = None;
                     });
                     let _ = crate::cap::space::with_endpoint_mut(&endpoint_cap, |ep| {
                         ep.push_recv(rx_idx)
@@ -3346,7 +3348,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
             }
 
             let reply_idx =
-                scheduler::with_tcb_mut(server_idx, |tcb| tcb.reply_thread.take()).flatten();
+                scheduler::with_tcb_mut(server_idx, |tcb| tcb.reply_owed.take()).flatten();
 
             if let Some(tx_idx) = reply_idx {
                 // T4c.3: revalidate the reply target before any deposit or
@@ -3367,19 +3369,22 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 };
 
                 if !tx_ok {
+                    // The owed binding is already consumed by the take
+                    // above — a non-waiting target (timed out, recycled,
+                    // dead) can never accept this reply, so the binding
+                    // is dropped rather than restored: re-queueing it
+                    // would wedge every later reply behind a caller
+                    // that is never coming back.
                     crate::serial_println!(
                         "[SYSCALL] SYS_REPLY_RECV: reply target {} not waiting for server",
                         tx_idx
                     );
-                    scheduler::with_tcb_mut(server_idx, |tcb| {
-                        tcb.reply_thread = Some(tx_idx);
-                    });
                     return u64::MAX;
                 }
 
                 if tx_migrating {
                     scheduler::with_tcb_mut(server_idx, |tcb| {
-                        tcb.reply_thread = Some(tx_idx);
+                        tcb.reply_owed = Some(tx_idx);
                     });
                     arm_ipc_timeout_from_frame(frame); scheduler::block_current(ThreadState::BlockedOnReceive); if ipc_timed_out() { return SYS_ERR_IPC_TIMEOUT; } if ipc_object_destroyed() { return SYS_ERR_OBJECT_DESTROYED; }
                     return unsafe { core::ptr::read_volatile(&frame.rax) };
@@ -3492,7 +3497,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                 err.message()
                             );
                             scheduler::with_tcb_mut(server_idx, |tcb| {
-                                tcb.reply_thread = Some(tx_idx)
+                                tcb.reply_owed = Some(tx_idx)
                             });
                             return u64::MAX;
                         }
@@ -3586,6 +3591,9 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     };
                                     if is_syscall {
                                         tcb.state = ThreadState::BlockedOnReceive;
+                                        // PLAN-PHASE10 10.1: pair the
+                                        // caller-side reply link (T4c.3).
+                                        tcb.reply_thread = Some(server_idx);
                                     }
                                 },
                             ) {
@@ -3615,7 +3623,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
 
                                 if next_is_syscall {
                                     scheduler::with_tcb_mut(server_idx, |tcb| {
-                                        tcb.reply_thread = Some(next_idx)
+                                        tcb.reply_owed = Some(next_idx)
                                     });
                                     // C2-D3 (feature `pi-inheritance`): the
                                     // chained client now reply-waits on the
@@ -3758,7 +3766,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             };
                             if is_syscall {
                                 scheduler::with_tcb_mut(server_idx, |tcb| {
-                                    tcb.reply_thread = Some(sender_idx)
+                                    tcb.reply_owed = Some(sender_idx)
                                 });
                                 // C2-D3 (feature `pi-inheritance`): the
                                 // caller now reply-waits on the server —
@@ -3795,10 +3803,13 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                                     .unwrap_or(false);
                                 if is_syscall {
                                     scheduler::with_tcb_mut(resumed_idx, |tcb| {
-                                        tcb.reply_thread = Some(pending.sender_idx)
+                                        tcb.reply_owed = Some(pending.sender_idx)
                                     });
                                     scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
-                                        tcb.state = ThreadState::BlockedOnReceive
+                                        tcb.state = ThreadState::BlockedOnReceive;
+                                        // PLAN-PHASE10 10.1: pair the caller-side
+                                        // reply link (T4c.3).
+                                        tcb.reply_thread = Some(resumed_idx);
                                     });
                                     // C2-D3 (feature `pi-inheritance`): the
                                     // pending client now reply-waits on the
@@ -3949,7 +3960,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             };
                         if is_syscall {
                             scheduler::with_tcb_mut(server_idx, |tcb| {
-                                tcb.reply_thread = Some(sender_idx)
+                                tcb.reply_owed = Some(sender_idx)
                             });
                             // C2-D3 (feature `pi-inheritance`): the caller
                             // now reply-waits on the server — publish the
@@ -4009,7 +4020,7 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                             .unwrap_or(false);
                             if is_syscall {
                                 scheduler::with_tcb_mut(resumed_idx, |tcb| {
-                                    tcb.reply_thread = Some(pending.sender_idx)
+                                    tcb.reply_owed = Some(pending.sender_idx)
                                 });
                                 scheduler::with_tcb_mut(pending.sender_idx, |tcb| {
                                     tcb.state = ThreadState::BlockedOnReceive;
