@@ -691,6 +691,34 @@ pub fn gmem_map(gmem_cptr: u64, frame_cptr: u64, gpa: u64, perms: u64) -> Result
     if ret == 0 { Ok(()) } else { Err(ret) }
 }
 
+/// A-30-2 (row 73): bulk-map `page_count` contiguous 4 KiB frames held in
+/// the *window* CNode `window_cptr` at `slot_base .. slot_base + page_count`
+/// into `gmem` at `gpa_base` (one contiguous gpa→hpa interval).
+/// `perms` is a bitmask of `GMAP_PERM_*`, validated once for the range.
+#[inline(always)]
+pub fn gmem_map_range(
+    gmem_cptr: u64,
+    window_cptr: u64,
+    gpa_base: u64,
+    perms: u64,
+    page_count: u64,
+    slot_base: u64,
+) -> Result<(), u64> {
+    let ret = unsafe {
+        syscall7(
+            SYS_GMEM_MAP_RANGE,
+            gmem_cptr,
+            window_cptr,
+            gpa_base,
+            perms,
+            page_count,
+            slot_base,
+            0,
+        )
+    };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
 /// Unmap a 4 KiB guest-physical page from a `GuestMemory`.
 #[inline(always)]
 pub fn gmem_unmap(gmem_cptr: u64, gpa: u64) -> Result<(), u64> {
