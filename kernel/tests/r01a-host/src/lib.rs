@@ -39,6 +39,11 @@ pub mod ddenv;
 #[path = "../../../../shared/src/inventory.rs"]
 pub mod inventory;
 
+// Phase 30.4: the VB1 `vbridge` frozen-wire contract — mounted so the
+// r30_4 pins exercise the real codec/consts, not a copy.
+#[path = "../../../../shared/src/vbridge_contract.rs"]
+pub mod vbridge_contract;
+
 /// Phase 24.8d (F-5): the pure inventory serialization core, mounted so
 /// the truncation pins exercise the exact production fill logic.
 #[path = "../../../src/loader/inventory_fill.rs"]
@@ -7008,6 +7013,10 @@ pub mod r29_4;
 // HYPERVISOR_STATE paragraph are pinned, and the F-22-9 wrapper-coverage
 // list is present (informational).
 pub mod r29_6;
+
+// ─── Phase 30.4 (p30/a-vbridge): the VB1 frozen-wire contract — doc +
+// shared consts + codec pins (P30-R8, DQ-LDD-1 disposition).
+pub mod r30_4;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
