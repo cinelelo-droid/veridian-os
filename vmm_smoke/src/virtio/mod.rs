@@ -22,12 +22,18 @@
 //!   one port over RX/TX queues, the §5.3.4 cfg image, and the
 //!   [`console::ConsoleSink`] hvc0-mirror interface — a trait the K leg
 //!   binds to the `[VMM][hvc0]` door, never a print.
+//! - [`vsock`] — the virtio-vsock device model (31.4; spec §5.10):
+//!   guest CID 3 ↔ host CID from the spawn spec, RX/TX/event queues
+//!   over the engine, `STREAM`-only type, per-connection `buf_alloc`/
+//!   `fwd_cnt` credit accounting, and the `VsockConn`/`VsockEndpoint`
+//!   surface the VB1 accepter binds in-process at the K phase.
 //!
 //! No `alloc`, no `unsafe`, no guest instruction executed — evidence
-//! class H only (host pins `r31_1`/`r31_3`); every runtime leg is
-//! K-parked.
+//! class H only (host pins `r31_1`/`r31_3`/`r31_4`); every runtime leg
+//! is K-parked.
 
 pub mod console;
 pub mod guestmem;
 pub mod pci;
 pub mod queue;
+pub mod vsock;
