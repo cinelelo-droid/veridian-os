@@ -7041,6 +7041,12 @@ pub mod r30_3;
 // ─── Phase 30.4 (p30/a-vbridge): the VB1 frozen-wire contract — doc +
 // shared consts + codec pins (P30-R8, DQ-LDD-1 disposition).
 pub mod r30_4;
+
+// ─── Phase 30.6 (p30/f-sweep): Vm-family door sweep + K-readiness +
+// carries + status tails — §9.5 refused-ops currency pins, never-entered
+// §9 teardown rank order on ModelOnly, and the structural pins on
+// r30-k/NOTES.md, the carries table, and the docs/ring0 tails.
+pub mod r30_6;
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
