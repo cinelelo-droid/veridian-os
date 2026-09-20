@@ -1,0 +1,79 @@
+# r28-rev — Phase 28 read-only internal adversarial + fidelity review
+# Base: origin/hoplite/parion-f1e092d0 head 329cbca (28.1..28.6 merge chain;
+#   28.7 residuals landed mid-phase per merge order).
+# Branch: p28/rev (review lane — one report file + one ledger row + this
+#   sidecar; no source, plan, or normative text modified).
+# Inputs: PLAN-PHASE28.md (rulings P28-R1..R8, DQ-28-1..9, step ledger),
+#   kernel/logs/r28-6/DIAGNOSIS.md, REVIEW-INTERNAL-PHASE27-2026-09-20.md
+#   precedent.
+
+## Commands run
+
+# Setup (repo already cloned at ~/repos/veridian-os):
+cd ~/repos/veridian-os
+git checkout -b p28/rev origin/hoplite/parion-f1e092d0   # head 329cbca
+
+# Full host suite re-run (/tmp cwd per E0152 workaround):
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+# Result: 1705 passed / 0 failed / 19 ignored + 19 doctests — GREEN,
+#   matching the merged 28.6 ledger claim exactly (+65 over the 27-rev
+#   1640 baseline).
+
+# Diff inventory / hygiene:
+git log --oneline                          # phase range db6a110..329cbca
+git diff --stat db6a110..HEAD              # 80 files, substantive only
+git diff --name-only db6a110..HEAD -- docs/# empty — docs/ring0 untouched
+bash -n tools/run-r28-svc-tcg.sh           # HEAD parses clean
+
+# IPC split + pending-consume audit (every reply_thread/reply_owed site):
+grep -rn "reply_owed\|reply_thread" kernel/src/ | ...
+#   → 5 receiver-side owed-stores, 3 pending-consume owed-stores,
+#     2 restore sites, 3+3+2+1 caller-side stores; delete_thread clears
+#     both fields (scheduler.rs:3374-3375); take_ipc_timeout preserves
+#     reply_owed (host-pinned).
+#   pending_ipc producers: SYS_SEND mod.rs:263, SYS_CALL :2994,
+#     fault-forward interrupts.rs:588 (Faulted state, stale-frame class).
+#   pending-consume arms: exactly 3 — mod.rs:583, :3792, :4015 — all carry
+#     the 28.6 fix; each reads producer's LIVE syscall_frame for is_syscall
+#     (F-1).
+
+# Timer subsystem audit:
+grep -rn "timer_queue.push\|timer_queue.pop" kernel/src/
+#   → push_timer_event (scheduler.rs:2366) is the sole push; drain is the
+#     sole pop; arm_ipc_timeout (:2391) self-core only; stamps deadline/
+#     seq ONLY on push success (F-3 silent full-queue no-arm); timer_tick
+#     try_lock fallback re-arms 10us without touching last_programmed_delay.
+
+# Blocked-thread immobility (kills axes 2/3 cross-core variants):
+#   migrate_thread_core + set_affinity both require state==Ready &&
+#   active_on_cpu.is_none() — queue-linked threads cannot migrate.
+
+# delete_thread + VSpace hook:
+#   purge :3299 → refuse gates :3328/:3338 (fire only on core-slot owners /
+#   vCPU-run threads — never queue-linked → refuse-path lost-wakeup dead);
+#   fields cleared :3372-3380; SYS_TCB_DELETE hook mod.rs:1235-1273
+#   (last-binder, post-free scan, refuse logs+retains — matches
+#   reap_exited_thread contract scheduler.rs:3646+).
+
+# push_send/push_recv dying-guard TOCTOU (F-5 — mechanism under deferral a):
+#   endpoint.rs:79-89 checks entry.tcb.dying under THREADS lock, drops it,
+#   links at :91-107 under fresh locks — delete can interleave.
+
+# Busy/single-requester contract:
+#   vfs serve() binds all ops to session_tid (vfs_server/src/main.rs:445-536);
+#   blk door binds HELLO only — foreign-tid ops serviced mid-session on
+#   global PROVIDER_STAGE/STREAM_* (crates/virtio-blk-driver/src/main.rs:
+#   1980-2104; r28_7 pin blesses probes riding the session — F-6).
+
+# Evidence claims:
+#   r28-4 intremap-{0,1}: 5 iters each, all chains=ARBVCP, per-iter sha256.
+#   r28-5 intremap-{0,1} post-deletion: 2/2 each, ARMED/FIRED present.
+#   r28-5 pacerless: ONLY intremap-0 exists; ir1 invocation died on
+#     'run-r28-svc-tcg.sh: line 700: syntax error' appended to the ir0
+#     out.txt (script mid-edit during capture) — ledger overclaim F-2.
+
+# vfs stream sentinels: vfs_server/src/main.rs:603 checks DONE/ERR/MAX/
+#   MAX-1 mid-pull — data-word aliasing aborts reads deterministically (F-7).
+
+# Deliverable: REVIEW-INTERNAL-PHASE28-2026-09-20.md (this lane's report).
