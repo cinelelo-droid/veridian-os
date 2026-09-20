@@ -7061,6 +7061,14 @@ pub mod r31_1;
 // the builder surface the 31.3/31.4 device-model lanes extend in-step.
 pub mod r31_2;
 
+// ─── Phase 31.3 (p31/3-console): the virtio-console device model —
+// §5.3.4 cfg bounds, RX/TX packet shapes over the 31.1 engine, the
+// negotiated feature set (SIZE offered; MULTIPORT/EMERG_WRITE never),
+// the reset path, and the console-surface hostile cases on top of
+// `r31_2::host`. H-class only; the `console=hvc0` leg is K-parked in
+// kernel/logs/r31-k/NOTES.md.
+pub mod r31_3;
+
 // ─── Phase 30.4 (p30/a-vbridge): the VB1 frozen-wire contract — doc +
 // shared consts + codec pins (P30-R8, DQ-LDD-1 disposition).
 pub mod r30_4;
