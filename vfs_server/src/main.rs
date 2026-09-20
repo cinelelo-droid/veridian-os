@@ -1,16 +1,34 @@
 //! The separate VFS server (ADR-0009 + the PLAN-PHASE10 10.6 addendum).
 //!
-//! Boots as an initramfs agent (agent idx 4 — the registry/llm/vision
-//! pattern). Looks the block provider up as `blk`, HELLOs it with a copy
-//! of this server's receive endpoint, mounts the fixed-layout VRD1FS
-//! THROUGH the provider, registers itself as `vfs`, and serves
-//! open/read/close to clients. Per the addendum, data crosses the IPC in
-//! bounded 8-word register chunks over pure SEND+RECV (no reply-chain
-//! machinery on this path); the device-level streaming (one virtio-blk
-//! request per range) stays at the provider. Single-threaded and
-//! single-client: the serve loop and the provider transport calls are
+//! Two spawn doors start this ELF. Under the agent profile
+//! (`spawn_agent`, idx 3/4) it keeps the 27.5 shape: the `blk` door
+//! endpoint is minted by the init choreo, every provider hop rides the
+//! init-bridge mailbox (`VFS_MBX_*` — a spawn_agent child's endpoint
+//! IPC decays late-boot under the P27 kernel), `vfs` registration is
+//! choreo-proxied off the READY doorbell, and the serve loop RECVs on
+//! `CHILD_CSPACE_SELF_ENDPOINT_SLOT`.
+//!
+//! Under the 28.1 claims-free `DRIVER_DOMAINS` spec (`requests=&[]`,
+//! `service=Some{name:"vfs"}`) the domain arm (28.2, the 27.4
+//! `ServiceSlots` pattern) selects the minted `DOMAIN_SERVICE_*` band:
+//! registry EP@96 resolves `blk` by `OP_LOOKUP` (the cap-deposit reply
+//! path the 27.4 register leg proved), provider hops become direct
+//! reply-bound `SYS_CALL`/`D3_OP_NEXT` legs on the looked-up door —
+//! the mailbox transport is never touched on this arm — `vfs`
+//! self-registers through the same registry EP (`OP_REGISTER` carrying
+//! the service door cap), and the serve loop runs on the svc door
+//! EP@97 on the MAIN thread (DQ-28-2a: the minted provider TCB@98 is
+//! unused-by-design). DDENV consumption reduces to magic/version +
+//! `device_count == 0` corroboration — the spec declares no claims.
+//!
+//! Per the addendum, data crosses the IPC in bounded 8-word register
+//! chunks; the device-level streaming (one virtio-blk request per
+//! range) stays at the provider. Single-threaded and single-client:
+//! the serve loop and the provider transport calls are
 //! phase-separated, so the one receive endpoint never multiplexes
-//! concurrent traffic.
+//! concurrent traffic — and the DQ-28-9a pinned single-requester
+//! contract makes that boundary a typed ERR (`busy`/`no-session`)
+//! rather than a silent alias.
 
 #![no_std]
 #![no_main]
@@ -18,26 +36,46 @@
 use core::arch::asm;
 use core::panic::PanicInfo;
 
-use libveridian::syscalls::{print, signal, wait, yield_now};
+use libveridian::ddenv::{DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_VERSION, Ddenv};
+use libveridian::ipc::{OP_LOOKUP, OP_REGISTER, RegisterRequest, ServiceName};
+use libveridian::syscalls::{print, signal, thread_arg0, wait, yield_now};
 use libveridian::types::{
-    CHILD_CSPACE_MBX_REQ_NOTIF_SLOT, CHILD_CSPACE_MBX_RSP_NOTIF_SLOT,
-    CHILD_CSPACE_READY_NOTIF_SLOT, CHILD_CSPACE_SELF_ENDPOINT_SLOT, VFS_MBX_CHILD_VADDR,
+    Capability, CapRights, CapType, CHILD_CSPACE_MBX_REQ_NOTIF_SLOT,
+    CHILD_CSPACE_MBX_RSP_NOTIF_SLOT, CHILD_CSPACE_READY_NOTIF_SLOT,
+    CHILD_CSPACE_REGISTRY_SLOT, CHILD_CSPACE_SELF_ENDPOINT_SLOT,
+    CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT, MessageRegisters, RecvOutput,
+    VFS_MBX_CHILD_VADDR,
 };
 use veridian_shared::d3_contract::{
     D3_CHUNK_BYTES, D3_CHUNK_DATA_WORDS, D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR, D3_OP_HELLO,
     D3_OP_ACK, D3_OP_LOAD_RANGE, D3_OP_STORE_CHUNK, D3_OP_STORE_RANGE, D3_VFS_CLOSE,
     D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ, D3_OP_NEXT,
 };
+use veridian_shared::slot_layout::{
+    DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
+    DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
+};
 use veridian_vfs_proto::{
     BlockVfsTransport, BufferRef, FileDescriptor, FileMode, OpenFlags, PathRef, ProcessId,
     VfsClient, VfsError, VfsResult,
 };
 
-/// Fail-visible deadline for every provider hop (C1 typed timeouts).
-const OP_TIMEOUT_US: u64 = 5_000_000;
+/// Reply deadline for the domain arm's reply-bound legs — the same
+/// 27.5-bound the driver's door legs carry (lapse ⇒ resend an
+/// idempotent request instead of parking on a dropped reply).
+const IPC_REPLY_TIMEOUT_US: u64 = 400_000;
+/// Bounded `blk` lookup: the vfs domain is the last DRIVER_DOMAINS
+/// entry (spawn order is the pacing), but blk's own pre-registration
+/// legs still run — a lapsed/missed lookup retries with a yield.
+const BLK_LOOKUP_RETRIES: u32 = 4096;
+/// Bounded retry on a lapsed or refused provider hop (a dropped reply
+/// or a dropped-extra-words delivery is retryable; every request below
+/// is idempotent at the leg level).
+const PROVIDER_RETRIES: u32 = 16;
 
 /// The evidence client's receive endpoint (deposited by the D3_VFS_HELLO
-/// cap transfer) — every client-facing response SENDs here.
+/// cap transfer) — kept for wire continuity; the reply-bound wire needs
+/// no deposit.
 static mut CLIENT_EP: u64 = 0;
 
 #[panic_handler]
@@ -47,17 +85,126 @@ fn panic(_: &PanicInfo) -> ! {
     }
 }
 
-#[unsafe(no_mangle)]
-pub extern "C" fn _start() -> ! {
-    print("[VFS] alive\n");
+/// Raw `rdi` as delivered at thread entry — the R0.8 §3 entry-register
+/// channel (`SYS_TCB_CONFIGURE` R9 → `CpuContext.rdi`). Written by the
+/// `_start` prologue as its first instruction, before any Rust code can
+/// clobber the register; read once by `rust_entry`.
+static mut ENTRY_RDI: u64 = 0;
 
-    // 1. The `blk` door endpoint is minted into this CSpace by the init
-    //    choreo (a spawn_agent child's SYS_CALL wedges on reply delivery
-    //    under the P27 kernel — the registry lookup and the `vfs`
-    //    registration are init-proxied; every provider hop below is
-    //    still direct endpoint IPC). Poll the slot with the HELLO send
-    //    itself: an unminted slot fails the cap lookup fast, a live one
-    //    delivers to the provider's phase-B door loop.
+core::arch::global_asm!(
+    // ELF entry per agent.ld (`ENTRY(_start)`). Nothing precedes the
+    // store — the captured value is the register image the kernel
+    // seeded, not an ABI-inferred argument.
+    ".global _start",
+    "_start:",
+    "mov qword ptr [rip + {slot}], rdi",
+    "jmp {entry}",
+    slot = sym ENTRY_RDI,
+    entry = sym rust_entry,
+);
+
+/// 28.2 (P28-R5 consumer): the service slot set. The agent arm keeps
+/// the `CHILD_CSPACE_*` contract (`spawn_agent` provisions it); a
+/// claim-spawned domain's Minimal root fills slots 0/1 (self CNode +
+/// bootstrap Untyped), so the `service = Some` spec mints the same
+/// four-cap set onto the `DOMAIN_SERVICE_*` band. `provider_tcb` is
+/// minted-but-unused on this ELF (DQ-28-2a: the main thread serves);
+/// the REQ/RSP/IRQ notifications (100..102) stay minted-inert — vfs
+/// has no pre-registration session and no claim IRQ.
+#[derive(Clone, Copy)]
+struct ServiceSlots {
+    registry: u64,
+    service_ep: u64,
+    provider_tcb: u64,
+    client_ep: u64,
+}
+
+const SLOTS_LEGACY: ServiceSlots = ServiceSlots {
+    registry: CHILD_CSPACE_REGISTRY_SLOT,
+    service_ep: CHILD_CSPACE_SELF_ENDPOINT_SLOT,
+    provider_tcb: CHILD_CSPACE_VIRTIO_PROVIDER_TCB_SLOT,
+    client_ep: 0, // the agent arm owns no separate client endpoint
+};
+const SLOTS_DOMAIN: ServiceSlots = ServiceSlots {
+    registry: DOMAIN_SERVICE_REGISTRY_SLOT,
+    service_ep: DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
+    provider_tcb: DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
+    client_ep: DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT,
+};
+
+/// 28.2: the claims-free DDENV corroboration — the domain arm exists
+/// iff the doors delivered `DDENV_MAP_VADDR` AND the block reads back
+/// as a well-formed zero-entry env (the spec declared no requests, so
+/// any device entry means the wrong domain spawned us). Nothing is
+/// resolved out of it — there is nothing to resolve.
+fn corroborate_ddenv_zero(ddenv_addr: u64) -> bool {
+    let ddenv = unsafe { &*(ddenv_addr as *const Ddenv) };
+    ddenv.magic == DDENV_MAGIC && ddenv.version == DDENV_VERSION && ddenv.device_count == 0
+}
+
+extern "C" fn rust_entry() -> ! {
+    print("[VFS] alive\n");
+    let entry_rdi = unsafe { ENTRY_RDI };
+    let arg0 = thread_arg0();
+    print("[VFS] boot arg0=");
+    print_num(arg0);
+    print(" rdi=");
+    print_num(entry_rdi);
+    print("\n");
+
+    let domain_arm = if entry_rdi == 0 {
+        // Every non-domain spawn keeps R9 = 0 — the staged agent path
+        // provisioned this ELF (mailbox transport, proxied register).
+        print("[VFS] VFS_LEGACY_MODE reason=no-rdi\n");
+        false
+    } else if entry_rdi != DDENV_MAP_VADDR || arg0 != DDENV_MAP_VADDR {
+        // Both delivery doors must agree on the contract address
+        // exactly; divergence is a spawn-contract breach, not a
+        // fallback case.
+        print("[VFS] VFS_RDI_MISMATCH rdi=");
+        print_num(entry_rdi);
+        print(" arg0=");
+        print_num(arg0);
+        print("\n");
+        print("[VFS] FAIL reason=rdi-door-divergence\n");
+        park();
+    } else {
+        print("[VFS] VFS_RDI_MATCH rdi=arg0=");
+        print_num(entry_rdi);
+        print("\n");
+        if corroborate_ddenv_zero(entry_rdi) {
+            print("[VFS] VFS_DDENV_CORROBORATED devices=0\n");
+            true
+        } else {
+            // The doors agreed on the contract address but the block
+            // is not the claims-free shape — the agent slots don't
+            // exist under a Minimal root, so there is no fallback.
+            print("[VFS] VFS_DDENV_FAIL reason=nonzero-entry\n");
+            print("[VFS] FAIL reason=ddenv-not-claims-free\n");
+            park();
+        }
+    };
+
+    let s = if domain_arm {
+        SLOTS_DOMAIN
+    } else {
+        SLOTS_LEGACY
+    };
+    if domain_arm {
+        domain_boot(s)
+    } else {
+        agent_boot()
+    }
+}
+
+/// The agent arm — the 27.5 shape, unchanged: `blk` door minted into
+/// this CSpace by the init choreo, provider hops over the VFS_MBX_*
+/// mailbox (the spawn_agent endpoint-decay workaround), `vfs`
+/// registered by the choreo proxy off the READY doorbell.
+fn agent_boot() -> ! {
+    // 1. Poll the minted blk-door slot with the HELLO send itself: an
+    //    unminted slot fails the cap lookup fast, a live one delivers
+    //    to the provider's phase-B door loop.
     let hello = mbx_call([D3_OP_HELLO, 0, 0, 0, 0, 0, 0, 0]);
     if hello[0] != D3_OP_ACK {
         print("[VFS] FAIL reason=blk-door\n");
@@ -96,15 +243,172 @@ pub extern "C" fn _start() -> ! {
     signal(CHILD_CSPACE_READY_NOTIF_SLOT, 1);
     print("[VFS] serving\n");
 
-    serve(transport)
+    serve(transport, SLOTS_LEGACY.service_ep)
 }
 
-/// The client-facing loop (SEND+RECV only, the addendum's chunk
-/// discipline): OPEN resolves against the mounted transport, READ streams
-/// the file bytes back as chunk messages terminated by DONE, CLOSE
-/// releases the handle. Responses SEND to the client's HELLO endpoint.
+/// The domain arm (28.2, the 27.4 ServiceSlots pattern + DQ-28-2a):
+/// resolve `blk` through the minted registry EP (cap-deposit reply),
+/// HELLO + mount over direct reply-bound endpoint legs, self-register
+/// `vfs` through the same EP, then serve on the minted door — all on
+/// the main thread; the minted provider TCB@98 stays unused. Ordering
+/// is pinned: lookup BEFORE register (a name published before its
+/// provider is mounted would hand requesters a dead door).
+fn domain_boot(s: ServiceSlots) -> ! {
+    print("[VFS] VFS_DOMAIN_ARM slots=domain-service\n");
+    // DQ-28-2a evidence: the spec minted the provider TCB and the
+    // client EP anyway; the main thread serves reply-bound, so both
+    // caps stay unbound.
+    print("[VFS] provider tcb minted-unused slot=");
+    print_num(s.provider_tcb);
+    print(" client_ep=");
+    print_num(s.client_ep);
+    print("\n");
+
+    // 1. `blk` resolution: OP_LOOKUP on the minted registry EP — the
+    //    cap-deposit reply path proven by 27.4's register leg.
+    let blk_ep = lookup_service(s.registry, "blk");
+    print("[VFS] blk door resolved slot=");
+    print_num(blk_ep);
+    print("\n");
+
+    // 2. HELLO the provider on the looked-up door — a plain SYS_CALL
+    //    (reply-bound: no cap deposit needed); bounded retry since the
+    //    door is published before its phase-B loop necessarily owns it.
+    let hello = [D3_OP_HELLO, 0, 0, 0, 0, 0, 0, 0];
+    let mut acked = false;
+    for _ in 0..PROVIDER_RETRIES {
+        if call_words(blk_ep, &hello) == D3_OP_ACK {
+            acked = true;
+            break;
+        }
+        yield_now();
+    }
+    if !acked {
+        print("[VFS] FAIL reason=blk-hello\n");
+        park();
+    }
+    print("[VFS] blk provider endpoint ok\n");
+
+    // 3. Mount the fixed-layout FS THROUGH the looked-up door — the
+    //    provider hops are direct reply-bound SYS_CALL/D3_OP_NEXT legs
+    //    (the mailbox transport is the agent arm's, not this arm's).
+    let mut mounted = None;
+    for _ in 0..8 {
+        match BlockVfsTransport::new(
+            move |lba, count, buf| domain_read_range(blk_ep, lba, count, buf),
+            move |lba, data| domain_write_range(blk_ep, lba, data),
+        ) {
+            Ok(transport) => {
+                mounted = Some(transport);
+                break;
+            }
+            Err(_) => {
+                print("[VFS] mount retry\n");
+                yield_now();
+            }
+        }
+    }
+    let Some(transport) = mounted else {
+        print("[VFS] FAIL reason=mount\n");
+        park();
+    };
+    print("[D3] vfs server: mount ok\n");
+
+    // 4. `vfs` self-registers through the registry EP — a copy of the
+    //    service door cap travels with the message (same wire shape as
+    //    the vblk domain's `blk` registration in 27.4/27.5).
+    register_vfs(s);
+    print("[VFS] serving\n");
+
+    // 5. The serve loop runs on the minted svc door, main thread
+    //    (DQ-28-2a) — HELLO gate + reply-bound wire + typed ERR
+    //    taxonomy + the DQ-28-9a single-requester contract.
+    serve(transport, s.service_ep)
+}
+
+/// OP_LOOKUP `name` on the domain's minted registry endpoint. The
+/// reply's cap deposit is a fresh CSpace slot holding the provider's
+/// door endpoint copy. Deadline-armed + bounded: a dropped reply
+/// retries rather than parking, and a spec-mate that never registers
+/// fails visible instead of hanging the domain.
+fn lookup_service(registry: u64, name: &str) -> u64 {
+    let name_words = ServiceName::from_str(name).into_words();
+    for _ in 0..BLK_LOOKUP_RETRIES {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = OP_LOOKUP;
+        msg.words[1] = name_words[0];
+        msg.words[2] = name_words[1];
+        msg.words[3] = name_words[2];
+        msg.words[4] = name_words[3];
+        msg.info.length = 5;
+        let mut out = RecvOutput::new();
+        if call_deadline(registry, &msg, &mut out) != 0 {
+            yield_now();
+            continue;
+        }
+        if out.words[0] == 0 && out.extra_caps_count > 0 {
+            return out.cap_slots[0];
+        }
+        yield_now();
+    }
+    print("[VFS] FAIL reason=blk-lookup\n");
+    park();
+}
+
+/// Register `vfs` — a copy of the service door endpoint travels with
+/// the message; the registry hands copies to lookers-up. Same wire
+/// shape as the vblk domain's 27.4 `register_blk`.
+fn register_vfs(s: ServiceSlots) {
+    let mut reg_msg = MessageRegisters::new();
+    reg_msg.words[0] = OP_REGISTER;
+    let req = RegisterRequest {
+        name: ServiceName::from_str("vfs"),
+    };
+    let req_words = req.name.into_words();
+    reg_msg.words[1] = req_words[0];
+    reg_msg.words[2] = req_words[1];
+    reg_msg.words[3] = req_words[2];
+    reg_msg.words[4] = req_words[3];
+    reg_msg.info.length = 5;
+    reg_msg.cap_transfer[0] = Some(Capability {
+        cap_type: CapType::Endpoint,
+        object_ref: s.service_ep,
+        rights: CapRights::ALL,
+        badge: 0,
+    });
+    reg_msg.info.extra_caps = 1;
+    // Deadline-armed + bounded retry: a dropped reply must not wedge
+    // the registration, and a re-issued REGISTER is at worst a
+    // duplicate name (LOOKUP takes the first hit).
+    let mut registered = false;
+    for _ in 0..8 {
+        let mut out = RecvOutput::new();
+        if call_deadline(s.registry, &reg_msg, &mut out) == 0 {
+            registered = true;
+            break;
+        }
+        yield_now();
+    }
+    if !registered {
+        print("[VFS] FAIL reason=vfs-register\n");
+        park();
+    }
+    print("[D3] vfs registered\n");
+}
+
+/// The client-facing loop (reply-bound SYS_REPLY_RECV): OPEN resolves
+/// against the mounted transport, READ streams the file bytes back as
+/// chunk messages terminated by DONE, CLOSE releases the handle.
 /// The pending-READ stage: SYS_REPLY_RECV carries a single word, so a
 /// satisfied read arms a per-word `D3_OP_NEXT` pull.
+///
+/// 28.2 (DQ-28-9a): the pinned single-requester contract — the first
+/// HELLO opens the session bound to its `sender_tid`; a second
+/// requester's HELLO (or any op from a foreign tid while a session is
+/// open) is a typed `busy` ERR, and any op ahead of the first HELLO is
+/// a typed `no-session` ERR — both name their cause on serial and
+/// carry the wire `D3_OP_ERR`. A same-requester HELLO re-ACKs
+/// (idempotent under resend).
 static mut RD_STAGE: [u8; 2048] = [0; 2048];
 static mut RD_LEN: usize = 0;
 static mut RD_OFF: usize = 0;
@@ -118,29 +422,37 @@ fn print_num(v: u64) {
     print(core::str::from_utf8(&b).unwrap_or("??"));
 }
 
+/// 28.2 typed-ERR taxonomy (the 27.4 shape): the wire keeps the
+/// single-word `D3_OP_ERR`; every rejection names its cause on serial
+/// so the evidence chain can tell them apart.
+fn err_marker(op: u64, reason: &str) {
+    print("[D3] ERR op=");
+    print_num(op);
+    print(" reason=");
+    print(reason);
+    print("\n");
+}
+
 fn serve(
     transport: BlockVfsTransport<
         impl FnMut(u64, u64, &mut [u8]) -> VfsResult<()>,
         impl FnMut(u64, &[u8]) -> VfsResult<()>,
     >,
+    door: u64,
 ) -> ! {
     let mut client = VfsClient::new(ProcessId::new(7), transport);
     let mut out = [0u64; 16];
-    // 28.7/DQ-28-9(a): the pinned single-requester contract — the first
-    // HELLO binds the session to its sender tid (`out[0]` is the
-    // kernel-written sender field); a foreign-sender HELLO gets the
-    // typed `busy` rejection while the binding stands. Same-sender
-    // re-HELLO is idempotent (a retried HELLO after a dropped ACK must
-    // not wedge the bound requester); there is no session-close op —
-    // one requester per door epoch.
-    let mut session_tid: u64 = 0;
     let mut session_open = false;
-    let mut w0 = recv_out(CHILD_CSPACE_SELF_ENDPOINT_SLOT, &mut out, 0);
+    let mut session_tid: u64 = 0;
+    let mut w0 = recv_out(door, &mut out, 0);
     loop {
         let reply = match w0 {
             D3_VFS_HELLO => {
                 if session_open && out[0] != session_tid {
-                    print("[D3] vfs ERR op=0x40 reason=busy\n");
+                    // DQ-28-9a: one requester owns the session — a
+                    // second HELLO is the typed busy rejection, never a
+                    // silent re-bind of the staging cursor.
+                    err_marker(w0, "busy");
                     D3_OP_ERR
                 } else {
                     session_open = true;
@@ -150,6 +462,14 @@ fn serve(
                     }
                     D3_OP_ACK
                 }
+            }
+            _ if !session_open => {
+                err_marker(w0, "no-session");
+                D3_OP_ERR
+            }
+            _ if out[0] != session_tid => {
+                err_marker(w0, "busy");
+                D3_OP_ERR
             }
             D3_VFS_OPEN => {
                 let name = name_from_words(&out[5..9]);
@@ -161,14 +481,18 @@ fn serve(
                 );
                 match response {
                     Ok(fd) => fd.0 as u64,
-                    Err(_) => D3_OP_ERR,
+                    Err(_) => {
+                        err_marker(w0, "open-failed");
+                        D3_OP_ERR
+                    }
                 }
             }
             D3_VFS_READ => {
                 // A zero-len read is a dropped-extra-words delivery —
                 // callers retry on ERR until the args land.
                 if out[6] == 0 {
-                    w0 = reply_one(CHILD_CSPACE_SELF_ENDPOINT_SLOT, D3_OP_ERR, &mut out);
+                    err_marker(w0, "short-args");
+                    w0 = reply_one(door, D3_OP_ERR, &mut out);
                     continue;
                 }
                 let fd = FileDescriptor::new(out[5] as i32);
@@ -184,7 +508,10 @@ fn serve(
                         // CHUNK arms the caller's per-word NEXT pull.
                         D3_OP_CHUNK
                     }
-                    Err(_) => D3_OP_ERR,
+                    Err(_) => {
+                        err_marker(w0, "read-failed");
+                        D3_OP_ERR
+                    }
                 }
             }
             D3_OP_NEXT => {
@@ -207,9 +534,12 @@ fn serve(
                 let _ = client.close(fd);
                 0
             }
-            _ => D3_OP_ERR,
+            _ => {
+                err_marker(w0, "unknown-op");
+                D3_OP_ERR
+            }
         };
-        w0 = reply_one(CHILD_CSPACE_SELF_ENDPOINT_SLOT, reply, &mut out);
+        w0 = reply_one(door, reply, &mut out);
     }
 }
 
@@ -248,7 +578,166 @@ fn name_from_words(words: &[u64]) -> [u8; 32] {
     name
 }
 
-// ── Provider chunk protocol over the init-bridge mailbox ─────────────
+// ── Domain-arm provider transport: direct reply-bound endpoint legs ──
+// 28.2: on the domain arm every provider hop is a deadline-armed
+// SYS_CALL on the looked-up `blk` door — the mailbox transport is the
+// agent arm's (endpoint queues do not decay on the domain path). A
+// LOAD_RANGE answers CHUNK and arms the provider's per-word NEXT pull;
+// a dropped reply means the provider may have advanced its stream
+// cursor, so the only idempotent re-drive is the whole range.
+
+fn domain_read_range(ep: u64, lba: u64, count: u64, buf: &mut [u8]) -> VfsResult<()> {
+    for _ in 0..PROVIDER_RETRIES {
+        let first = call_words(ep, &[D3_OP_LOAD_RANGE, lba, count, 0, 0, 0, 0, 0]);
+        if first != D3_OP_CHUNK {
+            // ERR covers a typed rejection and a dropped-extra-words
+            // delivery alike; a lapsed call (MAX) is the same retry.
+            yield_now();
+            continue;
+        }
+        // The provider streams exactly `count * 512` bytes — the pull
+        // must consume ALL of them even when the caller's buffer is
+        // short, or the cursor never reaches DONE.
+        let stream = count as usize * 512;
+        let mut off = 0usize;
+        let mut complete = true;
+        while off < stream {
+            let w = call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+            if w == D3_OP_DONE || w == D3_OP_ERR || w == u64::MAX || w == u64::MAX - 1 {
+                // Early DONE (underrun) or a lapsed pull — the stream
+                // cursor state is uncertain; restart the whole range.
+                complete = false;
+                break;
+            }
+            let n = core::cmp::min(8, buf.len().saturating_sub(off));
+            if n > 0 {
+                buf[off..off + n].copy_from_slice(&w.to_le_bytes()[..n]);
+            }
+            off += 8;
+        }
+        if !complete {
+            yield_now();
+            continue;
+        }
+        // Drain the terminator.
+        if call_words(ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]) == D3_OP_DONE {
+            return Ok(());
+        }
+        yield_now();
+    }
+    Err(VfsError::IoError)
+}
+
+fn domain_write_range(ep: u64, lba: u64, data: &[u8]) -> VfsResult<()> {
+    if data.is_empty() || data.len() % 512 != 0 {
+        return Err(VfsError::IoError);
+    }
+    let mut off = 0usize;
+    while off < data.len() {
+        let mut msg = [0u64; 8];
+        msg[0] = D3_OP_STORE_CHUNK;
+        msg[1] = off as u64;
+        for i in 0..D3_CHUNK_DATA_WORDS {
+            let base = off + i * 8;
+            let mut word_bytes = [0u8; 8];
+            word_bytes.copy_from_slice(&data[base..base + 8]);
+            msg[2 + i] = u64::from_le_bytes(word_bytes);
+        }
+        // A resend rewrites the same stage window — idempotent.
+        let mut acked = false;
+        for _ in 0..PROVIDER_RETRIES {
+            if call_words(ep, &msg) == D3_OP_ACK {
+                acked = true;
+                break;
+            }
+            yield_now();
+        }
+        if !acked {
+            return Err(VfsError::IoError);
+        }
+        off += D3_CHUNK_BYTES;
+    }
+    for _ in 0..PROVIDER_RETRIES {
+        if call_words(
+            ep,
+            &[D3_OP_STORE_RANGE, lba, (data.len() / 512) as u64, 0, 0, 0, 0, 0],
+        ) == D3_OP_DONE
+        {
+            return Ok(());
+        }
+        yield_now();
+    }
+    Err(VfsError::IoError)
+}
+
+/// A deadline-armed SYS_CALL of an 8-word message; returns the reply's
+/// word0 (the caller's only reply channel — SYS_REPLY_RECV carries one
+/// word). `u64::MAX`/`u64::MAX - 1` on error/timeout — the caller
+/// retries, because a timed-out CALL can leave the server holding a
+/// dropped reply.
+fn call_words(ep: u64, words: &[u64; 8]) -> u64 {
+    let mut msg = MessageRegisters::new();
+    for i in 0..8 {
+        msg.words[i] = words[i];
+    }
+    msg.info.length = 8;
+    let mut out = RecvOutput::new();
+    call_deadline(ep, &msg, &mut out)
+}
+
+/// SYS_CALL with the IPC deadline armed — registry lookup/register and
+/// every provider leg that would otherwise park forever when a reply
+/// is dropped. Returns the reply word0 (rax), or `u64::MAX` /
+/// `u64::MAX - 1` on error/timeout. Ported verbatim from the 27.4
+/// driver's `call_deadline`.
+fn call_deadline(ep: u64, msg: &MessageRegisters, out: &mut RecvOutput) -> u64 {
+    let extra_count = msg.info.length.saturating_sub(1) as u64;
+    let extra_ptr = if extra_count > 0 {
+        msg.words[1..].as_ptr() as u64
+    } else {
+        0
+    };
+    let extra_caps = msg.info.extra_caps as u64;
+    let mut cptrs = [0u64; 3];
+    for i in 0..msg.info.extra_caps.min(3) {
+        if let Some(ref cap) = msg.cap_transfer[i] {
+            cptrs[i] = cap.object_ref;
+        }
+    }
+    let cptrs_ptr = if extra_caps > 0 { cptrs.as_ptr() as u64 } else { 0 };
+    let ret: u64;
+    let cap_slot: u64;
+    let caps_count: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inlateout("rax") 33u64 => ret, // SYS_CALL
+            in("rdi") ep,
+            in("rsi") msg.words[0],
+            inlateout("rdx") msg.info.label => out.label,
+            inout("r10") extra_count => _,
+            inout("r8") extra_ptr => _,
+            inlateout("r9") extra_caps => caps_count,
+            inlateout("r12") cptrs_ptr => cap_slot,
+            inout("r13") 0u64 => _,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            inout("r15") IPC_REPLY_TIMEOUT_US => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack)
+        );
+    }
+    out.badge = 0;
+    out.sender_tid = 0;
+    out.words[0] = ret;
+    out.extra_caps_count = caps_count;
+    if caps_count > 0 {
+        out.cap_slots[0] = cap_slot;
+    }
+    ret
+}
+
+// ── Provider chunk protocol over the init-bridge mailbox (agent arm) ─
 // The mailbox page (request half at offset 0, reply half at offset 64)
 // is pre-mapped at VFS_MBX_CHILD_VADDR; the REQ doorbell paces posts
 // (bit 0) and per-chunk consumed acks (bit 1), the RSP doorbell marks
@@ -256,6 +745,7 @@ fn name_from_words(words: &[u64]) -> [u8; 32] {
 // provider's door endpoint — spawn_agent children can't drive endpoint
 // IPC reliably under the P27 kernel (armed waits never lapse, queued
 // sends decay), so this leg rides the wedge-immune latching transport.
+// The domain arm never touches this transport (28.2).
 
 const MBX_REQ_POSTED: u64 = 1;
 const MBX_REQ_ACKED: u64 = 2;
@@ -358,79 +848,7 @@ fn provider_write_range(_ep: u64, lba: u64, data: &[u8]) -> VfsResult<()> {
     Ok(())
 }
 
-/// Stream `data` as chunk messages terminated by a DONE message.
-fn send_chunked(ep: u64, data: &[u8]) {
-    let mut off = 0usize;
-    while off < data.len() {
-        let mut msg = [0u64; 8];
-        msg[0] = D3_OP_CHUNK;
-        msg[1] = off as u64;
-        for i in 0..D3_CHUNK_DATA_WORDS {
-            let base = off + i * 8;
-            if base + 8 <= data.len() {
-                let mut word_bytes = [0u8; 8];
-                word_bytes.copy_from_slice(&data[base..base + 8]);
-                msg[2 + i] = u64::from_le_bytes(word_bytes);
-            }
-        }
-        if send_words(ep, &msg) != 0 {
-            return;
-        }
-        off += D3_CHUNK_BYTES;
-    }
-    send_one(ep, D3_OP_DONE);
-}
-
 // ── Raw IPC wrappers (explicit R15 deadlines — the C1 discipline) ─────────
-
-/// SYS_SEND of a full 8-word message (word0 in RSI, words[1..8] via the
-/// extra-words channel). Returns the syscall result (0 = delivered).
-fn send_words(ep: u64, words: &[u64; 8]) -> u64 {
-    let ret: u64;
-    unsafe {
-        asm!(
-            "syscall",
-            inlateout("rax") 1u64 => ret, // SYS_SEND
-            in("rdi") ep,
-            in("rsi") words[0],
-            in("rdx") 0u64,
-            inout("r10") 7u64 => _, // extra words: words[1..8]
-            inout("r8") words.as_ptr().add(1) as u64 => _,
-            inout("r9") 0u64 => _,
-            inout("r12") 0u64 => _,
-            inout("r15") OP_TIMEOUT_US => _,
-            out("r13") _, // kernel zeroes r13 on IPC delivery
-            out("rcx") _,
-            out("r11") _,
-            options(nostack)
-        );
-    }
-    ret
-}
-
-/// Single-word SEND (terminators/acks).
-fn send_one(ep: u64, word: u64) -> u64 {
-    let ret: u64;
-    unsafe {
-        asm!(
-            "syscall",
-            inlateout("rax") 1u64 => ret, // SYS_SEND
-            in("rdi") ep,
-            in("rsi") word,
-            in("rdx") 0u64,
-            inout("r10") 0u64 => _,
-            inout("r8") 0u64 => _,
-            inout("r9") 0u64 => _,
-            inout("r12") 0u64 => _,
-            inout("r15") OP_TIMEOUT_US => _,
-            out("r13") _, // kernel zeroes r13 on IPC delivery
-            out("rcx") _,
-            out("r11") _,
-            options(nostack)
-        );
-    }
-    ret
-}
 
 /// SYS_RECV with the 128-byte RecvOutput landing in `out` (16 u64 words:
 /// sender_tid, label, length, badge, words[0..8], caps_count, slots).

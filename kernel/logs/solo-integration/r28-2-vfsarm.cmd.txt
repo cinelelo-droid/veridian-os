@@ -1,0 +1,175 @@
+# r28-2-vfsarm — Phase 28.2: vfs_server domain arm (ServiceSlots port)
+# Base: origin/hoplite/parion-f1e092d0 (head 919b47f — 28.1 merged).
+# Branch: p28/b-vfsarm.
+# Inputs: PLAN-PHASE28.md (28.2 row; architect-ratified dispositions:
+#   DQ-28-2 → (a) main thread serves, provider TCB minted-unused;
+#   DQ-28-9 → (a) pinned single-requester + typed busy ERR; P28-R4 →
+#   D3 wire unchanged / no D3_VFS_WRITE; P28-R8 → VFS_MBX_* mailbox +
+#   bridge stay the agent-profile transport).
+# Owned files: vfs_server/src/main.rs (the arm split + domain boot +
+#   shared serve loop), kernel/tests/r01a-host/src/r28_2.rs (new) +
+#   lib.rs registration, PLAN-PHASE28.md ledger, this sidecar.
+# Not touched: docs/ring0/, kernel/src/ (28.3 owns sched), init/
+#   (28.1's spec is unchanged — the mint set already covers this arm),
+#   shared/src/{slot_layout,ddenv,d3_contract}.rs (frozen — verified
+#   unrenumbered, zero additions needed), crates/virtio-blk-driver/
+#   (the blk door contract is the consumed surface, not ours),
+#   tools/ + svc profile (28.4), mailbox/bridge retirement (28.5).
+
+## Ruling applied — DQ-28-2a + DQ-28-9a, the 27.4 pattern
+
+# vfs_server now boots two arms off the uniform RDI door, selected
+# exactly like vblk's 27.4 split:
+#
+#   entry_rdi == 0                                   → agent arm
+#     (every non-domain spawn keeps R9 = 0; the staged
+#      spawn_agent profile — VFS_LEGACY_MODE no-rdi)
+#   rdi != DDENV_MAP_VADDR || arg0 != DDENV_MAP_VADDR
+#     → VFS_RDI_MISMATCH + FAIL + park (spawn-contract
+#       breach, never a fallback)
+#   corroborate_ddenv_zero(rdi)                      → domain arm
+#     (magic + version + device_count == 0 — the
+#      claims-free corroboration; nothing is resolved)
+#   else VFS_DDENV_FAIL reason=nonzero-entry + FAIL + park
+#
+# The asm capture is the vblk idiom verbatim: global_asm `_start`
+# stores rdi→ENTRY_RDI as its first instruction, jmps rust_entry;
+# arg0 cross-checks via SYS_THREAD_ARG0 (both doors must agree on the
+# contract address exactly).
+
+## Domain-arm shape (what changed vs the agent arm)
+
+# SLOTS_DOMAIN binds the minted band: registry EP@96, svc door EP@97,
+# provider TCB@98 (minted-unused per DQ-28-2a — the file carries no
+# tcb_* call; the serve loop never leaves the main thread), client
+# EP@99. The REQ/RSP/IRQ notifs (100..102) stay minted-inert — the
+# loader's seven-cap mint is unconditional on service=Some (F-10 wart,
+# 28.7's disposition); DOMAIN_DMA_EVIDENCE@69 is absent — that slot is
+# only a SYS_DMA_DOMAIN_CREATE destination and vfs claims nothing.
+#
+# domain_boot ordering (pinned):
+#   1. lookup_service(EP96, "blk") — OP_LOOKUP, deadline-armed
+#      SYS_CALL, reply word0==0 && extra_caps>0 deposits the provider
+#      door at cap_slots[0]; BLK_LOOKUP_RETRIES=4096 bounded (vfs is
+#      the last DRIVER_DOMAINS entry but blk's pre-registration legs
+#      still run).
+#   2. HELLO the looked-up door via call_words (reply-bound; the cap
+#      deposit on HELLO is continuity-optional on blk's door).
+#   3. BlockVfsTransport::new(domain_read_range, domain_write_range) —
+#      every hop is a SYS_CALL/D3_OP_NEXT leg on the looked-up door;
+#      the mailbox transport is never referenced on this arm.
+#   4. register_vfs — OP_REGISTER on EP96 carrying cap_transfer[0] =
+#      Endpoint(service_ep, ALL) — same wire shape as vblk's 27.4
+#      `blk` registration.
+#   5. serve(transport, EP97) — the main thread.
+#
+# The NEXT-pull hazard is handled the only safe way: a dropped NEXT
+# reply means the provider's stream cursor advanced, so the transport
+# restarts the WHOLE LOAD_RANGE (never resends NEXT); the pull also
+# consumes the full count*512 stream even when the caller's buffer is
+# short, or the cursor never reaches DONE.
+
+## Serve loop (shared by both arms)
+
+# serve(transport, door) keeps the reply-bound SYS_REPLY_RECV wire and
+# gains the pinned contract:
+#   HELLO gate:    pre-HELLO ops → err_marker "no-session" + D3_OP_ERR
+#   single-        first HELLO binds session_tid = out[0] (the real
+#   requester:     sender_tid); foreign-tid HELLO or foreign-tid op →
+#                  "busy" + D3_OP_ERR; same-tid HELLO re-ACKs
+#                  (blk's gen-2 continuity leg HELLOs twice from one
+#                  thread — unconditional busy would break that
+#                  evidence)
+#   taxonomy:      open-failed / short-args / read-failed /
+#                  unknown-op all carry serial markers + wire ERR.
+# The HELLO cap-deposit read (CLIENT_EP=out[13]) stays for wire
+# continuity; the reply-bound wire needs no deposit.
+
+## Pins (r28_2.rs — 13 tests)
+
+#   entry_rdi_capture_source_pin        global-asm _start→ENTRY_RDI→rust_entry
+#   arm_selection_source_pin            no-rdi→legacy / mismatch→FAIL /
+#                                       corroborate→domain, slot dispatch
+#   service_slot_sets_source_pin        SLOTS_DOMAIN=DOMAIN_SERVICE_*,
+#                                       SLOTS_LEGACY=CHILD_CSPACE_*,
+#                                       band values 96..102
+#   zero_entry_corroborate_source_pin   magic+version+device_count==0
+#                                       only; no devices[/claim tokens
+#   lookup_then_register_ordering_pin   lookup → HELLO → mount →
+#                                       register → serve
+#   blk_lookup_cap_deposit_pin          OP_LOOKUP + cap_slots[0]
+#                                       deposit + bounded retries
+#   vfs_self_register_source_pin        OP_REGISTER + Endpoint cap
+#                                       transfer of s.service_ep
+#   provider_transport_domain_arm_pin   call_deadline (rax=33, r15
+#                                       deadline); domain arm carries
+#                                       no mbx_/VFS_MBX token; NEXT
+#                                       restart-whole-range discipline
+#   main_thread_serves_pin              no tcb_create/configure/start
+#                                       anywhere; door is a serve()
+#                                       parameter
+#   single_requester_contract_pin       session_tid binding + busy /
+#                                       no-session typed ERRs
+#   reply_bound_wire_pin                reply_one=SYS_REPLY_RECV(34);
+#                                       serve carries no send_* helper
+#   agent_arm_retained_pin              mbx_call/mbx_post/mbx_wait_rsp +
+#                                       READY notif + legacy door intact
+#   frozen_contract_discipline_pin      d3/slot_layout/ddenv values
+#                                       unrenumbered; no D3_VFS_WRITE;
+#                                       vfs consumes only declared
+#                                       DOMAIN_SERVICE_* names
+
+## Verification (host-only step — TCG leg is 28.4)
+
+#   cargo check -p veridian-kernel --target x86_64-unknown-none — green
+#   cargo check -p veridian-kernel --target x86_64-unknown-none
+#     --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+#     — green
+#   cargo check -p vfs_server -p veridian-shared -p init -p libveridian
+#     -p vmm_smoke --target x86_64-unknown-none — green (vfs_server:
+#     zero warnings — the pre-existing dead send_* helpers dropped with
+#     the port, and OP_TIMEOUT_US went with them)
+#   Host (cwd /tmp, RUST_MIN_STACK=16777216):
+#     1664 passed / 0 failed / 19 ignored (+19 doctests)
+#     = 1651 baseline + 13 new r28_2 pins.
+
+## Files changed
+
+#   vfs_server/src/main.rs          ENTRY_RDI/global_asm entry, arm
+#                                   select, ServiceSlots (legacy +
+#                                   domain), domain_boot (lookup→HELLO
+#                                   →mount→register→serve),
+#                                   lookup_service/register_vfs,
+#                                   call_deadline/call_words port,
+#                                   domain_read_range/write_range
+#                                   (reply-bound), serve() +session
+#                                   gate +door param, err_marker,
+#                                   agent arm preserved (mbx_* intact)
+#   kernel/tests/r01a-host/src/r28_2.rs (new) + lib.rs registration
+#   kernel/logs/solo-integration/r28-2-vfsarm.cmd.txt
+#   PLAN-PHASE28.md                 ledger row 28.2
+
+## Handoff notes for 28.4 (TCG milestone leg)
+
+#   Serial markers to expect on the domain arm, in order:
+#     [VFS] alive / boot arg0=<DDENV_MAP_VADDR> rdi=<same>
+#     [VFS] VFS_RDI_MATCH rdi=arg0=00007fffd000000
+#     [VFS] VFS_DDENV_CORROBORATED devices=0
+#     [VFS] VFS_DOMAIN_ARM slots=domain-service
+#     [VFS] provider tcb minted-unused slot=98 client_ep=99
+#     [VFS] blk door resolved slot=<cap_slots[0] value>
+#     [VFS] blk provider endpoint ok
+#     [D3] vfs server: mount ok
+#     [D3] vfs registered
+#     [VFS] serving
+#   Failure sentinels: VFS_RDI_MISMATCH / VFS_DDENV_FAIL /
+#     reason=blk-lookup / blk-hello / mount / vfs-register.
+#   The vfs door is single-requester by contract: the evidence client's
+#   HELLO binds session_tid; a second requester's HELLO (or any
+#   foreign-tid op) answers ERR with `reason=busy` on serial, and any
+#   pre-HELLO op answers `reason=no-session` — plan TCG legs
+#   accordingly (one requester per serve lifetime; the gen-2
+#   continuity leg re-HELLOs fine from the SAME tid).
+#   The IRQ notif@102 mint is present-but-inert for vfs (F-10 wart —
+#   28.7 disposition); DMA_EVIDENCE@69 is absent (no dma_authority
+#   claim on this spec).

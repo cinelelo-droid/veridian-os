@@ -287,9 +287,13 @@ mod tests {
     fn dq28_9_single_requester_contract_on_vfs_door() {
         let vfs = read_anchor("vfs_server/src/main.rs");
         let serve = fn_body(&vfs, "fn serve(");
-        for needle in ["session_tid", "reason=busy", "out[0] != session_tid"] {
+        for needle in ["session_tid", "err_marker(w0, \"busy\")", "out[0] != session_tid"] {
             assert!(serve.contains(needle), "vfs door missing {needle}");
         }
+        // The marker helper is where the typed `reason=` text is emitted —
+        // `busy` must reach serial verbatim through it.
+        let marker = fn_body(&vfs, "fn err_marker(");
+        assert!(marker.contains("reason="), "err_marker lost the reason field");
     }
 
     /// F-9: the DomainServiceSpec doc for the client endpoint names
