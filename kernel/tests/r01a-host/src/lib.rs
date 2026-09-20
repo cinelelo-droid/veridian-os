@@ -6831,6 +6831,12 @@ pub mod r26_8;
 // refusal (F-18), and the verified IEC-after-IRTE ordering (F-12).
 pub mod r27_7;
 
+// ─── Phase 27.8 (p27/f-corrective): internal-review majors — the
+// phase-B door loop's HELLO-gate parity with the mailbox loop (F-1)
+// and the tree-wide userspace syscall-asm write-surface audit (F-2:
+// no `in()` on kernel-written r8–r15; r13 always declared).
+pub mod r27_8;
+
 // ─── Phase 27.5 (p27/e-svc-tcg): service evidence runner + TCG runs —
 // the DQ-27-6 revoke-under-service choreography pins (slot/bit layout,
 // choreo stage order, bounded re-claim, svc dispatch, registry poll,

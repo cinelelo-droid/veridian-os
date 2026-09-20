@@ -1987,10 +1987,17 @@ mod d3b {
         // delivery") where the registry's reply-bound path never did.
         let door = slots().service_ep;
         let mut out = [0u64; 16];
+        // The 27.4 HELLO-first contract binds the door loop exactly as
+        // it binds the mailbox loop: the session opens on HELLO and
+        // every other op ahead of it is a typed rejection
+        // (`no-hello` marker + D3_OP_ERR) — never dispatched, so a
+        // pre-HELLO STORE_RANGE can never commit a disk write.
+        let mut session_open = false;
         let mut w0 = recv_msg(door, &mut out);
         loop {
             let reply = match w0 {
                 d3::D3_OP_HELLO => {
+                    session_open = true;
                     // cap_slots[0] lands at out[13] — kept for wire
                     // continuity; reply-bound callers need no deposit.
                     let ep = out[13];
@@ -2001,6 +2008,10 @@ mod d3b {
                         REQUESTER_EP = ep;
                     }
                     d3::D3_OP_ACK
+                }
+                _ if !session_open => {
+                    err_marker(w0, "no-hello");
+                    d3::D3_OP_ERR
                 }
                 d3::D3_OP_LOAD_RANGE => {
                     let lba = out[5];
