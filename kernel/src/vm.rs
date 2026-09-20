@@ -318,11 +318,6 @@ pub enum VcpuBackendState {
         /// (P29-R6) — the register file the VMM reads and writes through
         /// the A-29-1 `SYS_VCPU_REGS` door.
         frame: crate::arch::x86_64::svm::SvmExitFrame,
-        /// Whether the cold-boot guest state (real mode, `RIP=0` — the
-        /// bare-payload convention) has been installed on the VMCB.
-        /// Installed at first entry only; later entries keep the state
-        /// the guest accumulated.
-        booted: bool,
     },
 }
 
@@ -962,12 +957,9 @@ impl VcpuObject {
                     ))
                 }
                 #[cfg(feature = "hypervisor-svm")]
-                VcpuBackendState::Svm {
-                    vmcb,
-                    asid,
-                    frame,
-                    booted,
-                } => svm_vcpu_run(vcpu, vm, gmem, cpu, vmcb, *asid, frame, booted),
+                VcpuBackendState::Svm { vmcb, asid, frame } => {
+                    svm_vcpu_run(vcpu, vm, gmem, cpu, vmcb, *asid, frame)
+                }
                 #[allow(unreachable_patterns)]
                 _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
             }
@@ -1298,11 +1290,18 @@ pub(crate) fn provision_vcpu_state(vm: &mut VmObject) -> Result<VcpuBackendState
             vmcb
                 .set_asid(asid)
                 .map_err(|_| VmmError::ProbeFailed("vmcb asid"))?;
+            // DQ-30-1(b): the cold-boot guest state (real mode,
+            // `RIP=0`, `EFER.SVME` armed — the 29.7 fix) is authored at
+            // vcpu-create, not at first entry — door writes
+            // (`SYS_VCPU_REGS`) before the first `SYS_VCPU_RUN` stick,
+            // and `VCPU_RUN` never touches guest state.
+            vmcb
+                .set_guest_boot_real_mode()
+                .map_err(svm_err_to_vmm)?;
             Ok(VcpuBackendState::Svm {
                 vmcb,
                 asid,
                 frame: crate::arch::x86_64::svm::SvmExitFrame::zeroed(),
-                booted: false,
             })
         }
         #[cfg(feature = "hypervisor-vmx")]
@@ -1527,7 +1526,6 @@ fn svm_vcpu_run(
     vmcb: &mut crate::arch::x86_64::svm::VmcbPage,
     asid: u32,
     frame: &mut crate::arch::x86_64::svm::SvmExitFrame,
-    booted: &mut bool,
 ) -> Result<VmExit, VmmError> {
     use crate::arch::x86_64::svm;
 
@@ -1556,13 +1554,11 @@ fn svm_vcpu_run(
     }
     let hsave_pa = svm::ensure_bsp_host_svm().map_err(svm_err_to_vmm)?;
 
-    // Cold-boot state at first entry only — real mode at GPA 0 (the
-    // bare-payload convention). Accumulated guest state is never reset.
-    if !*booted {
-        vmcb.set_guest_boot_real_mode().map_err(svm_err_to_vmm)?;
-        *booted = true;
-    }
-
+    // DQ-30-1(b): the cold-boot guest state was authored at vcpu-create
+    // (`provision_vcpu_state`) — `VCPU_RUN` never touches guest state,
+    // so a VMM's `SYS_VCPU_REGS` program survives entry and accumulated
+    // state is never reset.
+    //
     // Control fields are rewritten every entry: idempotent, and honors
     // intercept edits made between runs. TLB control 0x3 flushes this
     // guest ASID's entries so `GMEM_MAP`/`UNMAP` edits are visible at

@@ -1224,8 +1224,10 @@ impl VmcbPage {
 
     /// Cold-boot state for a Ring-3-run vCPU (P29-R5/R6): real mode, all
     /// segments based at 0, `RIP=0` so the first guest fetch is `GPA 0`
-    /// of the guest NPT — the bare-payload convention. Called once per
-    /// vcpu at first entry; later entries keep accumulated state.
+    /// of the guest NPT — the bare-payload convention. Called once at
+    /// vcpu-create (`provision_vcpu_state`, DQ-30-1(b)); `SYS_VCPU_RUN`
+    /// never touches guest state, so `SYS_VCPU_REGS` door writes and
+    /// accumulated guest state survive every entry.
     pub fn set_guest_boot_real_mode(&mut self) -> Result<(), SvmError> {
         self.set_guest_segments_real_mode()?;
         self.set_guest_cr0(CR0_ET | CR0_NE)?; // PE=0: real mode
