@@ -8,6 +8,12 @@ default = ["experimental-multiprocess"]
 experimental-multiprocess = []
 r01c2-runtime = []
 r22-df-gate = []
+# 29.2 (DQ-29-2a): the BLK-CONF profile stages conformance's client as
+# `vfs_server.elf` — the real `vfs` service never registers, so the
+# vblk spec's revoke-under-service choreography is suppressed entirely
+# (the provider door stays live on the fresh claim generation for the
+# whole run; the driver parks at wait-for-VFS_UP with no FAIL noise).
+blk-conf-profile = []
 
 [dependencies]
 veridian-shared = { path = "../shared" }

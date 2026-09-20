@@ -2076,6 +2076,18 @@ pub fn start_domain_choreo(spec: &DriverDomainSpec) {
     let Some(_sync) = spec.sync else {
         return;
     };
+    // 29.2 (DQ-29-2a): under the blk-conf profile the ELF named
+    // 'vfs_server.elf' is the BLK-CONF client, not a vfs service —
+    // `vfs` never registers, so the revoke-under-service choreography
+    // has nothing to pace. Suppress it entirely: the provider door
+    // stays live on the fresh claim generation for the whole run (a
+    // mid-run revoke would confound the oracle), and the driver parks
+    // at wait-for-VFS_UP with no FAIL noise.
+    #[cfg(feature = "blk-conf-profile")]
+    if spec.service.is_some() {
+        print("[init-svc] svc choreo suppressed (blk-conf profile)\n");
+        return;
+    }
     // 27.5: a service-carrying spec runs the revoke-under-service
     // choreography — no UART fixture, its own TCB slot.
     if spec.service.is_some() {

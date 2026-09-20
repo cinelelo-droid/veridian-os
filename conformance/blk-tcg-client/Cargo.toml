@@ -1,0 +1,16 @@
+[package]
+name = "blk-conf-tcg-client"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[dependencies]
+libveridian = { path = "../../libveridian" }
+veridian-shared = { path = "../../shared" }
+blk-conf = { path = "../blk", default-features = false }
+
+[profile.release]
+panic = "abort"
+lto = true
+opt-level = "s"

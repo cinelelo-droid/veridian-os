@@ -6982,6 +6982,13 @@ pub mod r28_4;
 // retained (DQ-28-3a).
 pub mod r28_5;
 
+// ─── Phase 29.2 (p29/b-blkconf): BLK-CONF v1 oracle port — the
+// conformance/blk case/link/table/loopback suite lands on the merged
+// tree and the client is staged as a claims-free domain
+// (vfs_server.elf, blk-conf-profile) on the reply-bound door wire
+// (P29-R4 ACK contract, DQ-29-2a staging, DQ-29-3 fresh_provider).
+pub mod r29_2;
+
 // ─── Phase 29.5 (DQ-29-6a / F-28-2): the agent-band fail-closed
 // bound — spawn_agent refuses agent_idx > AGENT_MAX_IDX by name before
 // any retype — and the domain-path non-overflow disposition (the
