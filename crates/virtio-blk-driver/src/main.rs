@@ -1305,8 +1305,8 @@ mod d3b {
                     in("rdx") 0u64,
                     inout("r10") 0u64 => _,
                     inout("r8") 0u64 => _,
-                    in("r9") 1u64,
-                    in("r12") cptrs.as_ptr() as u64,
+                    inout("r9") 1u64 => _,
+                    inout("r12") cptrs.as_ptr() as u64 => _,
                     inout("r15") IPC_REPLY_TIMEOUT_US => _,
                     out("r13") _,    // kernel zeroes r13 on IPC delivery
                     out("rcx") _,
@@ -2240,8 +2240,8 @@ mod d3b {
                     in("rdx") 0u64,
                     inout("r10") 7u64 => _,
                     inout("r8") words.as_ptr().add(1) as u64 => _,
-                    in("r9") 0u64,
-                    in("r12") 0u64,
+                    inout("r9") 0u64 => _,
+                    inout("r12") 0u64 => _,
                     inout("r15") IPC_REPLY_TIMEOUT_US => _,
                     out("r13") _,    // kernel zeroes r13 on IPC delivery
                     out("rcx") _,
@@ -2273,8 +2273,8 @@ mod d3b {
                     in("rdx") 0u64,
                     inout("r10") 0u64 => _,
                     inout("r8") 0u64 => _,
-                    in("r9") 0u64,
-                    in("r12") 0u64,
+                    inout("r9") 0u64 => _,
+                    inout("r12") 0u64 => _,
                     inout("r15") IPC_REPLY_TIMEOUT_US => _,
                     out("r13") _,    // kernel zeroes r13 on IPC delivery
                     out("rcx") _,
@@ -2320,9 +2320,13 @@ mod d3b {
             core::arch::asm!(
                 "syscall",
                 inlateout("rax") 2u64 => ret, // SYS_RECV
-                in("rdi") ep,
-                in("rsi") 0u64,
-                in("rdx") 0u64,
+                inout("rdi") ep => _,
+                inout("rsi") 0u64 => _,
+                inout("rdx") 0u64 => _,
+                inout("r10") 0u64 => _,
+                inout("r8") 0u64 => _,
+                inout("r9") 0u64 => _,
+                inout("r12") 0u64 => _,
                 inout("r14") out.as_mut_ptr() as u64 => _,
                 inout("r15") 0u64 => _,
                 out("r13") _,    // kernel zeroes r13 on IPC delivery
@@ -2347,9 +2351,13 @@ mod d3b {
             core::arch::asm!(
                 "syscall",
                 inlateout("rax") 2u64 => ret, // SYS_RECV
-                in("rdi") ep,
-                in("rsi") 0u64,
-                in("rdx") 0u64,
+                inout("rdi") ep => _,
+                inout("rsi") 0u64 => _,
+                inout("rdx") 0u64 => _,
+                inout("r10") 0u64 => _,
+                inout("r8") 0u64 => _,
+                inout("r9") 0u64 => _,
+                inout("r12") 0u64 => _,
                 inout("r14") out.as_mut_ptr() as u64 => _,
                 inout("r15") timeout_us => _,
                 out("r13") _,    // kernel zeroes r13 on IPC delivery

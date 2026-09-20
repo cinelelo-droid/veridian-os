@@ -104,7 +104,8 @@ pub fn ipc_send(endpoint: u64, msg: &MessageRegisters) {
             inout("r8") extra_ptr => _,
             inout("r9") extra_caps => _,
             inout("r12") cptrs_ptr => _,
-            in("r15") 0u64, // C1: block forever — never arm a deadline from stale user r15
+            inout("r15") 0u64 => _, // C1: block forever — never arm a deadline from stale user r15
+            out("r13") _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -126,8 +127,13 @@ pub fn ipc_receive(endpoint: u64, out: &mut RecvOutput) -> u64 {
             inout("rdi") endpoint => _badge,
             inout("rsi") 0u64 => _sender_tid,
             inout("rdx") 0u64 => _label,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
             inout("r14") out as *mut RecvOutput as u64 => _,
-            in("r15") 0u64, // C1: block forever — never arm a deadline from stale user r15
+            inout("r15") 0u64 => _, // C1: block forever — never arm a deadline from stale user r15
+            out("r13") _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -186,7 +192,7 @@ pub fn ipc_call(endpoint: u64, msg: &MessageRegisters, out: &mut RecvOutput, _wi
             inout("r12") cptrs_ptr => out_cap_slots_ptr,
             inout("r13") 0u64 => _, // F-22-2: reserved — pass 0
             inout("r14") out as *mut RecvOutput as u64 => _,
-            in("r15") 0u64, // C1: block forever — never arm a deadline from stale user r15
+            inout("r15") 0u64 => _, // C1: block forever — never arm a deadline from stale user r15
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -218,8 +224,10 @@ pub fn ipc_receive_zero_copy(endpoint: u64, out: &mut RecvOutput, _window: *mut 
             inout("r9") 0u64 => _,
             // R14 is the RecvOutput pointer per the kernel dispatcher —
             // the stale RSI convention never delivered the out struct.
+            inout("r12") 0u64 => _,
             inout("r14") out as *mut RecvOutput as u64 => _,
-            in("r15") 0u64, // C1: block forever — never arm a deadline from stale user r15
+            inout("r15") 0u64 => _, // C1: block forever — never arm a deadline from stale user r15
+            out("r13") _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -271,12 +279,13 @@ pub fn ipc_reply_recv(
             inout("rdi") endpoint => badge,
             inout("rsi") msg.words[0] => sender_tid,
             inout("rdx") msg.info.label => label,
-            in("r10") 0u64,
-            in("r8") 0u64, // F-22-2: reserved — pass 0
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _, // F-22-2: reserved — pass 0
             inout("r9") extra_caps => out.extra_caps_count,
             inout("r12") cptrs_ptr => out_cap_slots_ptr,
             inout("r14") out as *mut RecvOutput as u64 => _,
-            in("r15") 0u64, // C1: block forever — never arm a deadline from stale user r15
+            inout("r15") 0u64 => _, // C1: block forever — never arm a deadline from stale user r15
+            out("r13") _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags)
@@ -576,6 +585,7 @@ pub fn vcpu_run(
             lateout("rdx") rdx,
             lateout("r8") r8,
             lateout("r9") r9,
+            out("r13") _,
             out("rcx") _,
             out("r11") _,
             options(nostack, preserves_flags),

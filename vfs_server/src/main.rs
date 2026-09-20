@@ -380,8 +380,8 @@ fn send_words(ep: u64, words: &[u64; 8]) -> u64 {
             in("rdx") 0u64,
             inout("r10") 7u64 => _, // extra words: words[1..8]
             inout("r8") words.as_ptr().add(1) as u64 => _,
-            in("r9") 0u64,
-            in("r12") 0u64,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
             inout("r15") OP_TIMEOUT_US => _,
             out("r13") _, // kernel zeroes r13 on IPC delivery
             out("rcx") _,
@@ -404,8 +404,8 @@ fn send_one(ep: u64, word: u64) -> u64 {
             in("rdx") 0u64,
             inout("r10") 0u64 => _,
             inout("r8") 0u64 => _,
-            in("r9") 0u64,
-            in("r12") 0u64,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
             inout("r15") OP_TIMEOUT_US => _,
             out("r13") _, // kernel zeroes r13 on IPC delivery
             out("rcx") _,
@@ -425,9 +425,13 @@ fn recv_out(ep: u64, out: &mut [u64; 16], timeout_us: u64) -> u64 {
         asm!(
             "syscall",
             inlateout("rax") 2u64 => ret, // SYS_RECV
-            in("rdi") ep,
-            in("rsi") 0u64,
-            in("rdx") 0u64,
+            inout("rdi") ep => _,
+            inout("rsi") 0u64 => _,
+            inout("rdx") 0u64 => _,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
             inout("r14") out.as_mut_ptr() as u64 => _,
             inout("r15") timeout_us => _,
             out("r13") _, // kernel zeroes r13 on IPC delivery

@@ -1808,8 +1808,8 @@ fn init_send_words(ep: u64, words: &[u64; 8]) -> u64 {
             in("rdx") 0u64,
             inout("r10") 7u64 => _, // extra words: words[1..8]
             inout("r8") words.as_ptr().add(1) as u64 => _,
-            in("r9") 0u64,
-            in("r12") 0u64,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
             inout("r15") 0u64 => _,
             out("r13") _,    // kernel zeroes r13 on IPC delivery
             out("rcx") _,
@@ -1832,8 +1832,8 @@ fn init_send_cap(ep: u64, word: u64, cap_slot: u64) -> u64 {
             in("rdx") 0u64,
             inout("r10") 0u64 => _,
             inout("r8") 0u64 => _,
-            in("r9") 1u64,
-            in("r12") cptrs.as_ptr() as u64,
+            inout("r9") 1u64 => _,
+            inout("r12") cptrs.as_ptr() as u64 => _,
             inout("r15") 0u64 => _,
             out("r13") _,    // kernel zeroes r13 on IPC delivery
             out("rcx") _,
@@ -1860,11 +1860,11 @@ fn init_call(ep: u64, words: &[u64; 8]) -> u64 {
             inout("rax") SYS_CALL => ret,
             in("rdi") ep,
             in("rsi") words[0],
-            in("rdx") 0u64,
+            inout("rdx") 0u64 => _,
             inout("r10") 7u64 => _,
             inout("r8") words[1..].as_ptr() as u64 => _,
-            in("r9") 0u64,
-            in("r12") 0u64,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
             inout("r13") 0u64 => _,
             inout("r14") &mut out as *mut libveridian::types::RecvOutput as u64 => _,
             inout("r15") 0u64 => _,
@@ -1882,9 +1882,13 @@ fn init_recv_out(ep: u64, out: &mut [u64; 16]) -> u64 {
         core::arch::asm!(
             "syscall",
             inlateout("rax") 2u64 => ret, // SYS_RECV
-            in("rdi") ep,
-            in("rsi") 0u64,
-            in("rdx") 0u64,
+            inout("rdi") ep => _,
+            inout("rsi") 0u64 => _,
+            inout("rdx") 0u64 => _,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
             inout("r14") out.as_mut_ptr() as u64 => _,
             inout("r15") 0u64 => _,
             out("r13") _,    // kernel zeroes r13 on IPC delivery
@@ -2008,11 +2012,11 @@ fn registry_lookup_hit(name: &libveridian::ipc::ServiceName) -> bool {
             inout("rax") SYS_CALL => word0,
             in("rdi") CPTR_REGISTRY_ENDPOINT,
             in("rsi") 2u64, // OP_LOOKUP (libveridian::ipc)
-            in("rdx") 0u64,
+            inout("rdx") 0u64 => _,
             inout("r10") 4u64 => _, // extra words: the 4-word service name
             inout("r8") words.as_ptr() as u64 => _,
-            in("r9") 0u64,
-            in("r12") 0u64,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
             inout("r13") 0u64 => _,
             inout("r14") &mut out as *mut libveridian::types::RecvOutput as u64 => _,
             // Never arm an IPC deadline on the choreo thread: an armed
@@ -2044,11 +2048,11 @@ fn registry_register_cap(name: &libveridian::ipc::ServiceName, cap_slot: u64) ->
             inout("rax") SYS_CALL => word0,
             in("rdi") CPTR_REGISTRY_ENDPOINT,
             in("rsi") 1u64, // OP_REGISTER (libveridian::ipc)
-            in("rdx") 0u64,
+            inout("rdx") 0u64 => _,
             inout("r10") 4u64 => _,
             inout("r8") words.as_ptr() as u64 => _,
-            in("r9") 1u64,
-            in("r12") cptrs.as_ptr() as u64,
+            inout("r9") 1u64 => _,
+            inout("r12") cptrs.as_ptr() as u64 => _,
             inout("r13") 0u64 => _,
             inout("r14") &mut out as *mut libveridian::types::RecvOutput as u64 => _,
             inout("r15") 0u64 => _,

@@ -86,4 +86,69 @@ mod tests {
             "gate arm must sit between HELLO and the first dispatching arm"
         );
     }
+
+    // ── F-2: userspace syscall-asm write surface ────────────────────
+
+    /// Every audited userspace file — the tree-wide F-2 inventory.
+    const AUDITED: &[&str] = &[
+        "crates/virtio-blk-driver/src/main.rs",
+        "crates/e1000-claim-stub/src/main.rs",
+        "vfs_server/src/main.rs",
+        "init/src/main.rs",
+        "init/src/loader.rs",
+        "init/src/registry_srv.rs",
+        "init/src/runtime.rs",
+        "libveridian/src/syscalls.rs",
+        "ipc_copyout/src/main.rs",
+        "ipc_timeout/src/main.rs",
+        "provider_svc/src/main.rs",
+        "roottask/src/main.rs",
+        "roottask_exit/src/main.rs",
+        "tcg_driver/src/main.rs",
+    ];
+
+    /// The registers the kernel may write on IPC delivery / reply, or
+    /// reads as delivery inputs (r14 out-ptr, r15 deadline). `in()` on
+    /// any of them lets LLVM cache a stale value across the syscall —
+    /// the miscompile class 27.5 diagnosed. r13 must additionally be
+    /// named on every syscall site: the kernel zeroes it on delivery,
+    /// so an undeclared r13 is an undeclared clobber.
+    const KERNEL_WRITTEN: &[&str] = &["r8", "r9", "r10", "r12", "r13", "r14", "r15"];
+
+    /// Grep-style audit: in each audited file, every `asm!` block that
+    /// issues `syscall` must carry no `in("rN")` on r8–r15 and must
+    /// name r13 somewhere in its operand list.
+    #[test]
+    fn no_in_on_kernel_written_regs_pin() {
+        for file in AUDITED {
+            let src = flat(&read_anchor(file));
+            let mut rest = src.as_str();
+            while let Some(at) = rest.find("asm!(") {
+                let body = &rest[at + 5..];
+                // The closing paren is followed by `;` or `}` — inner
+                // parens (operands/options) always end before `,` or `)`.
+                let bytes = body.as_bytes();
+                let end = (0..bytes.len().saturating_sub(1))
+                    .find(|&i| bytes[i] == b')' && (bytes[i + 1] == b';' || bytes[i + 1] == b'}'))
+                    .unwrap_or_else(|| panic!("{file}: unterminated asm! at byte {at}"));
+                let block = &body[..end];
+                rest = &body[end + 1..];
+                if !block.contains("\"syscall\"") {
+                    continue; // trampoline/probe blocks — not syscall sites
+                }
+                for reg in KERNEL_WRITTEN {
+                    assert!(
+                        !block.contains(&format!("in(\"{reg}\")")),
+                        "{file}: `in(\"{reg}\")` on a syscall site — kernel-written \
+                         regs must be inout(_)=>_ or an explicit clobber"
+                    );
+                }
+                assert!(
+                    block.contains("\"r13\""),
+                    "{file}: syscall site must declare r13 (kernel zeroes it on IPC \
+                     delivery)"
+                );
+            }
+        }
+    }
 }
