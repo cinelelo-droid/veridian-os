@@ -7002,6 +7002,13 @@ pub mod r29_5;
 pub mod r29_3;
 pub mod r29_4;
 
+// ─── Phase 29.6 (p29/e-carries): the doc-only sweep — r29-k NOTES names
+// every parked K leg with its invocation + log destination, the carries
+// re-affirmations land in the plan, the RING0_ROADMAP status tail and
+// HYPERVISOR_STATE paragraph are pinned, and the F-22-9 wrapper-coverage
+// list is present (informational).
+pub mod r29_6;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

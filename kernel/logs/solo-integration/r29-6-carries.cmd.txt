@@ -1,0 +1,78 @@
+# r29-6-carries — phase 29, step 29.6: K-parked runtime legs + carries
+# sweep + roadmap tail (doc-only + host pins; implementation lane)
+#
+# Tasking: PLAN-PHASE29.md step 29.6 row + P29-R1 (docs/ring0/ normative
+# text never edited — the RING0_ROADMAP status-tail append is
+# bookkeeping) + the architect's sign-off DQ dispositions.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ 2101bc0 (29.1, 29.2,
+# 29.3+29.4, 29.5 all merged).
+# Branch p29/e-carries. One commit; no PR/merge.
+
+## Steps performed
+
+git checkout -b p29/e-carries origin/hoplite/parion-f1e092d0  # 2101bc0
+
+## Normative inputs read
+
+- PLAN-PHASE29.md — 29.6 row, P29-R1..R10, the carries table, DQ-29-7
+  (e1000 rulings stay OPEN, decided at Phase-32 planning), DQ-29-8
+  (host tick -> ExternalInterrupt), the carries rows to sweep.
+- kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md — RATIFIED header.
+- kernel/logs/r29-dq/NOTES.md — DQ-29-1 verbatim (TCG svm+npt, no
+  nrip-save on qemu64,+svm,+npt / max; vmx=false; Intel-only box).
+- kernel/logs/r29-4/NOTES.md — the TCG PASS-by-refusal chain.
+- vmm_smoke/A-29-1-DRAFT.md — SYS_VCPU_REGS (proposed row 71) draft.
+- conformance/blk/README.md — oracle scope.
+- tools/run-qemu-linux-kvm.sh — the K-leg accel/cpu profile
+  (-accel kvm, -cpu host,+nx,+xsave,+svm,+npt,+nrip-save).
+- tools/run-r29-4-tcg.sh — the runner shape the K legs reuse.
+- kernel/src/vm.rs — svm_vcpu_run gates + svm_exitcode_to_vmexit.
+- vmm_smoke/src/main.rs + payload/blob.asm — the exit program and the
+  no-RIP-advance bound (without A-29-1 the matrix cannot progress past
+  the first intercepting instruction — recorded verbatim in NOTES).
+- libveridian/src/syscalls.rs — Vm-family wrapper inventory.
+- docs/ring0/RING0_ROADMAP.md tail, docs/ring0/HYPERVISOR_STATE.md.
+
+## What landed
+
+- kernel/logs/r29-k/NOTES.md — the four parked K legs (K-1 refusal-leg
+  re-run under KVM; K-2 real vmrun exit matrix; K-3 host-tick
+  ExternalInterrupt pin per DQ-29-8; K-4 live pause/teardown), each
+  K-pending (AMD box provisioning — user-owned), with the AMD host
+  preflight, the run-qemu-linux-kvm.sh-style accel/cpu profile on the
+  r29-4 runner shape, an exact copy-paste build+launch block, and the
+  log destination kernel/logs/r29-k/. Also the F-22-9 wrapper table
+  (10/10 Vm-family rows covered; missing: none) and the carries
+  re-affirmations.
+- PLAN-PHASE29.md carries table — dated "Swept at 29.6 (2026-09-20)"
+  notes on the two 28.6 deferral rows (carried, not scheduled), the
+  F-13/F-15 row (carried open, unchanged), the e1000 row (DQ-28-7/
+  DQ-29-7 re-affirmed verbatim — rulings stay OPEN, decided at the
+  passthrough phase's planning); F-22-9 row -> Done at 29.6.
+- docs/ring0/RING0_ROADMAP.md — status-tail append ONLY (P29-R1):
+  Phase-28 row (claims-free service domain + IPC corrections closed)
+  + Phase-29 direction paragraph (LDD pivot ratified, DQ-29-1 answer,
+  BLK-CONF v1 green H+T, K-parked legs). No normative text edited.
+- docs/ring0/HYPERVISOR_STATE.md — one-paragraph Phase-29 status note:
+  Ring-3 VMM track reopened; TCG svm+npt/no-nrips; SVM runtime rows
+  stay "host-gated (K)" verbatim; VMX rows unchanged.
+- kernel/tests/r01a-host/src/r29_6.rs — 5 structural pins (NOTES legs +
+  invocations + destination; carries annotations; roadmap tail markers;
+  hypervisor paragraph; F-22-9 list presence); wired in lib.rs.
+
+## Gates
+
+- cargo check -p veridian-kernel --target x86_64-unknown-none: green.
+- cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke
+  -p vfs_server --target x86_64-unknown-none: green.
+- cargo check -p veridian-kernel --target x86_64-unknown-none
+  --features r02b-i1-logical-topology,pci-program,iommu-program-confirm:
+  green (milestone triple).
+- Host suite (cd /tmp, RUST_MIN_STACK=16777216): 1748/0/19 + 19
+  doctests (base 1743 + 5 new r29_6 pins, all green).
+
+## Evidence class
+
+Doc-only + host pins. No runtime claim; every K leg stays K-pending
+(AMD nested-KVM box provisioning — user-owned).
