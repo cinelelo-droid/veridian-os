@@ -9,7 +9,13 @@
 //!   GPA 0x2000 deliberately unmapped) → `SYS_VCPU_CREATE` →
 //!   intercept programming (`SYS_VM_SET_IO_INTERCEPT` port 0xE9,
 //!   `SYS_VM_SET_MSR_INTERCEPT` MSR 0xC0010114 read+write) →
-//!   bounded `SYS_VCPU_RUN` loop → `SYS_VCPU_PAUSE` → unmap → exit.
+//!   bounded `SYS_VCPU_RUN` loop → `SYS_VCPU_REGS` door chain (30.1) →
+//!   `SYS_VM_INJECT_INTERRUPT` callable leg + refused lifecycle ops
+//!   (30.6 sweep) → `SYS_VCPU_PAUSE` on the never-entered vcpu →
+//!   ordered `SYS_GMEM_UNMAP` (incl. re-unmap refusal) → exit; the
+//!   `SYS_PROCESS_EXIT` §9 teardown of the never-entered Vm family is
+//!   chained on `[TEARDOWN]` markers (freed vCPU/Vm, §9.5 masks,
+//!   host-gated gmem flush quarantine).
 //!
 //! Evidence classes (P29-R8): on this TCG box the profile CPU has SVM
 //! and NP but no NRIP-save (DQ-29-1), so the run arm's hard precondition
@@ -37,15 +43,16 @@ use core::panic::PanicInfo;
 use core::ptr;
 
 use libveridian::syscalls::{
-    cnode_move, frame_unmap, gmem_map, gmem_map_range, gmem_unmap, print, process_exit, retype,
-    thread_id, vcpu_create, vcpu_pause, vcpu_read_nrip, vcpu_reg_read, vcpu_reg_write, vcpu_regs,
-    vcpu_run, vcpu_set_rip, vm_create, vm_derive_gmem, vm_set_io_intercept, vm_set_msr_intercept,
-    vspace_map_frame,
+    cnode_move, cnode_revoke, frame_unmap, gmem_map, gmem_map_range, gmem_unmap, print,
+    process_exit, retype, thread_id, vcpu_create, vcpu_pause, vcpu_read_nrip, vcpu_reg_read,
+    vcpu_reg_write, vcpu_regs, vcpu_run, vcpu_set_rip, vm_create, vm_derive_gmem,
+    vm_inject_interrupt, vm_set_io_intercept, vm_set_msr_intercept, vspace_map_frame,
 };
 use libveridian::{
     CAP_TYPE_CNODE, CAP_TYPE_FRAME, FRAME_MAP_WRITE, GMAP_PERM_EXEC, GMAP_PERM_READ, GMAP_PERM_WRITE,
     IO_INTERCEPT_OUT, IO_INTERCEPT_SIZE_1, IO_INTERCEPT_SIZE_SHIFT, MSR_INTERCEPT_READ,
-    MSR_INTERCEPT_WRITE, SYS_ERR_VM_DENIED, SYS_ERR_VM_INVALID, SYS_ERR_VM_UNSUPPORTED,
+    MSR_INTERCEPT_WRITE, SYS_ERR_RECLAIM_RETAINED, SYS_ERR_VM_DENIED, SYS_ERR_VM_INVALID,
+    SYS_ERR_VM_UNSUPPORTED,
     VCPU_REGS_OP_READ, VCPU_REGS_OP_WRITE, VCPU_REG_END, VCPU_REG_NRIP, VCPU_REG_RAX,
     VCPU_REG_RIP, VCPU_RUN_EXIT_CPUID, VCPU_RUN_EXIT_DEBUG, VCPU_RUN_EXIT_EPT_VIOLATION,
     VCPU_RUN_EXIT_EXCEPTION, VCPU_RUN_EXIT_EXTERNAL_INTERRUPT, VCPU_RUN_EXIT_HALT,
@@ -75,6 +82,9 @@ const VMM_AUTHORITY_SLOT: u64 = 32;
 const VM_CAP_SLOT: u64 = 4;
 const GMEM_CAP_SLOT: u64 = 5;
 const VCPU_CAP_SLOT: u64 = 6;
+/// Root slot of the 30.2 bulk-map window CNode — dropped before exit so
+/// its ~1 Ki frame caps stay outside the destroy pass's candidate bound.
+const WIN_CN_SLOT: u64 = 7;
 
 /// Scratch VA used to stage the blob into its backing frame before the
 /// frame is mapped as guest memory (same convention as the TCG driver's
@@ -280,7 +290,6 @@ pub extern "C" fn _start() -> ! {
             // The door walks the window once and pushes ONE tracker
             // interval; per-gpa `SYS_GMEM_UNMAP` then splits it.
             {
-                const WIN_CN_SLOT: u64 = 7;
                 const TMP_FRAME_SLOT: u64 = 8;
                 const WIN_RADIX_BITS: u64 = 10;
                 const WIN_SLOTS: u64 = 1 << WIN_RADIX_BITS;
@@ -559,18 +568,99 @@ pub extern "C" fn _start() -> ! {
                 }
             }
 
-            // 8. Pause the vCPU, unmap, and exit cleanly — process exit
-            //    runs the §9 teardown pass and destroys this CSpace.
+            // ── 7c. `SYS_VM_INJECT_INTERRUPT` callable leg (30.6) ──
+            //     Acceptance/ordering evidence only: the door lands the
+            //     pending vector on `irq_injection` and the SVM half
+            //     writes VMCB int_vector/V_IRQ (host memory — runs fine
+            //     under TCG), but its runtime effect is K-parked: a real
+            //     vmrun is needed to observe injection.  Discharges the
+            //     F-22-9 "not on this leg" wrapper-coverage gap.  The
+            //     wrong-typed call is the refused lifecycle op for §9.5.
+            match vm_inject_interrupt(vm_cptr, 0x40) {
+                Ok(()) => print("[vmm_smoke] vm_inject_interrupt accepted vector=0x40\n"),
+                Err(e) => {
+                    print("[vmm_smoke] vm_inject_interrupt FAILED ");
+                    print(describe_err(e));
+                    print("\n");
+                }
+            }
+            match vm_inject_interrupt(vcpu_cptr, 0x40) {
+                Err(e) => {
+                    print("[vmm_smoke] vm_inject_interrupt refused on non-vm ");
+                    print(describe_err(e));
+                    print("\n");
+                }
+                Ok(()) => print("[vmm_smoke] vm_inject_interrupt on non-vm NOT refused\n"),
+            }
+
+            // 8. `SYS_VCPU_PAUSE` on the never-entered vcpu (30.6 leg),
+            //    plus a refused lifecycle op on the wrong cap type, then
+            //    ordered unmaps and exit — process exit runs the §9
+            //    teardown pass and destroys this CSpace.
             if let Err(e) = vcpu_pause(vcpu_cptr) {
                 print("[vmm_smoke] vcpu_pause FAILED ");
                 print(describe_err(e));
                 print("\n");
             } else {
-                print("[vmm_smoke] vcpu paused\n");
+                print("[vmm_smoke] vcpu paused (never-entered)\n");
             }
-            let _ = gmem_unmap(gmem_cptr, GPA_BLOB);
-            let _ = gmem_unmap(gmem_cptr, GPA_SCRATCH);
+            match vcpu_pause(vm_cptr) {
+                Err(e) => {
+                    print("[vmm_smoke] vcpu_pause refused on non-vcpu ");
+                    print(describe_err(e));
+                    print("\n");
+                }
+                Ok(()) => print("[vmm_smoke] vcpu_pause on non-vcpu NOT refused\n"),
+            }
+
+            // 8b. `SYS_GMEM_UNMAP` ordering leg (30.6): the two
+            //     individually-mapped GPAs unmap in order, and the
+            //     re-unmap of an already-unmapped GPA must refuse — the
+            //     interval tracker rejects a GPA with no mapping.
+            match gmem_unmap(gmem_cptr, GPA_BLOB) {
+                Ok(()) => print("[vmm_smoke] gmem_unmap GPA 0x0 ok\n"),
+                Err(e) => {
+                    print("[vmm_smoke] gmem_unmap GPA 0x0 FAILED ");
+                    print(describe_err(e));
+                    print("\n");
+                }
+            }
+            match gmem_unmap(gmem_cptr, GPA_SCRATCH) {
+                Ok(()) => print("[vmm_smoke] gmem_unmap GPA 0x1000 ok\n"),
+                Err(e) => {
+                    print("[vmm_smoke] gmem_unmap GPA 0x1000 FAILED ");
+                    print(describe_err(e));
+                    print("\n");
+                }
+            }
+            match gmem_unmap(gmem_cptr, GPA_BLOB) {
+                Err(e) => {
+                    print("[vmm_smoke] gmem_unmap re-unmap refused ");
+                    print(describe_err(e));
+                    print("\n");
+                }
+                Ok(()) => print("[vmm_smoke] gmem_unmap re-unmap NOT refused\n"),
+            }
             let _ = GPA_UNMAPPED; // documentation constant — never mapped
+
+            // 8c. Drop the 30.2 window CNode from the root tree before
+            //     exit (30.6): its ~1 Ki live frame caps overflow the
+            //     destroy pass's 256-candidate preflight ("cspace
+            //     object overflow") — observed on the first sweep run.
+            //     Revoking the cap is Phase-A unconditional; the orphan
+            //     cnode + its frames drain under the R-19-3 sweeps, and
+            //     the Vm family then tears down inside the bound.
+            match cnode_revoke(WIN_CN_SLOT) {
+                0 => print("[vmm_smoke] window cnode revoked\n"),
+                rc if rc == SYS_ERR_RECLAIM_RETAINED => {
+                    print("[vmm_smoke] window cnode revoked (reclaim retained)\n");
+                }
+                rc => {
+                    print("[vmm_smoke] window cnode revoke FAILED rc=");
+                    print_u64(rc);
+                    print("\n");
+                }
+            }
         }
         Err(e) => {
             print("[vmm_smoke] vm_create FAILED ");
