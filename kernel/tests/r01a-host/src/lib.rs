@@ -7021,6 +7021,11 @@ pub mod r29_6;
 // agent-band refusal is demand-based and pre-side-effect (F-29-03).
 pub mod r29_7;
 
+// ─── Phase 30.1 (p30/c-vcpuregs): A-29-1 row 71 — the SYS_VCPU_REGS
+// register door (closed reg-id space, op dispatch, DQ-30-1(b)
+// create-time defaults, refusal shapes, §9.5 untouched).
+pub mod r30_1;
+
 // ─── Phase 30.4 (p30/a-vbridge): the VB1 frozen-wire contract — doc +
 // shared consts + codec pins (P30-R8, DQ-LDD-1 disposition).
 pub mod r30_4;

@@ -31,14 +31,15 @@ use core::ptr;
 
 use libveridian::syscalls::{
     frame_unmap, gmem_map, gmem_unmap, print, process_exit, retype, thread_id, vcpu_create,
-    vcpu_pause, vcpu_run, vm_create, vm_derive_gmem, vm_set_io_intercept, vm_set_msr_intercept,
-    vspace_map_frame,
+    vcpu_pause, vcpu_read_nrip, vcpu_reg_read, vcpu_reg_write, vcpu_regs, vcpu_run, vcpu_set_rip,
+    vm_create, vm_derive_gmem, vm_set_io_intercept, vm_set_msr_intercept, vspace_map_frame,
 };
 use libveridian::{
     CAP_TYPE_FRAME, FRAME_MAP_WRITE, GMAP_PERM_EXEC, GMAP_PERM_READ, GMAP_PERM_WRITE,
     IO_INTERCEPT_OUT, IO_INTERCEPT_SIZE_1, IO_INTERCEPT_SIZE_SHIFT, MSR_INTERCEPT_READ,
     MSR_INTERCEPT_WRITE, SYS_ERR_VM_DENIED, SYS_ERR_VM_INVALID, SYS_ERR_VM_UNSUPPORTED,
-    VCPU_RUN_EXIT_CPUID, VCPU_RUN_EXIT_DEBUG, VCPU_RUN_EXIT_EPT_VIOLATION,
+    VCPU_REGS_OP_READ, VCPU_REGS_OP_WRITE, VCPU_REG_END, VCPU_REG_NRIP, VCPU_REG_RAX,
+    VCPU_REG_RIP, VCPU_RUN_EXIT_CPUID, VCPU_RUN_EXIT_DEBUG, VCPU_RUN_EXIT_EPT_VIOLATION,
     VCPU_RUN_EXIT_EXCEPTION, VCPU_RUN_EXIT_EXTERNAL_INTERRUPT, VCPU_RUN_EXIT_HALT,
     VCPU_RUN_EXIT_INVALID_INSTRUCTION, VCPU_RUN_EXIT_IO, VCPU_RUN_EXIT_MSR,
     VCPU_RUN_EXIT_NESTED_PAGING_FAILURE, VCPU_RUN_EXIT_NPF, VCPU_RUN_EXIT_PAUSE,
@@ -354,6 +355,96 @@ pub extern "C" fn _start() -> ! {
                 print("[vmm_smoke] guest exit matrix observed (K-class)\n");
             } else if ran_exits {
                 print("[vmm_smoke] guest exits all-UNKNOWN — consistency check?\n");
+            }
+
+            // ── 7b. A-29-1 (row 71): SYS_VCPU_REGS register door ─────
+            //     The vcpu was created but refused at run — it is parked
+            //     and the door serves it.  Under DQ-30-1(b) the create
+            //     arm already authored the real-mode defaults, so writes
+            //     land in the VMCB/frame image and would stick across a
+            //     real entry (K-parked on TCG — never claimed).
+            {
+                let mut out = 0u64;
+                match vcpu_reg_write(vcpu_cptr, VCPU_REG_RAX, 0xa1a1) {
+                    Ok(()) => match vcpu_reg_read(vcpu_cptr, VCPU_REG_RAX) {
+                        Ok(v) if v == 0xa1a1 => {
+                            print("[vmm_smoke] vcpu_regs rax write+read-back 0xa1a1\n");
+                        }
+                        Ok(v) => {
+                            print("[vmm_smoke] vcpu_regs rax MISMATCH ");
+                            print_hex(v);
+                            print("\n");
+                        }
+                        Err(e) => {
+                            print("[vmm_smoke] vcpu_regs rax read FAILED ");
+                            print(describe_err(e));
+                            print("\n");
+                        }
+                    },
+                    Err(e) => {
+                        print("[vmm_smoke] vcpu_regs rax write FAILED ");
+                        print(describe_err(e));
+                        print("\n");
+                    }
+                }
+                match vcpu_set_rip(vcpu_cptr, 0x1000) {
+                    Ok(()) => match vcpu_reg_read(vcpu_cptr, VCPU_REG_RIP) {
+                        Ok(v) if v == 0x1000 => {
+                            print("[vmm_smoke] vcpu_regs rip write+read-back 0x1000\n");
+                        }
+                        Ok(v) => {
+                            print("[vmm_smoke] vcpu_regs rip MISMATCH ");
+                            print_hex(v);
+                            print("\n");
+                        }
+                        Err(e) => {
+                            print("[vmm_smoke] vcpu_regs rip read FAILED ");
+                            print(describe_err(e));
+                            print("\n");
+                        }
+                    },
+                    Err(e) => {
+                        print("[vmm_smoke] vcpu_regs set_rip FAILED ");
+                        print(describe_err(e));
+                        print("\n");
+                    }
+                }
+                match vcpu_read_nrip(vcpu_cptr) {
+                    Ok(v) => {
+                        print("[vmm_smoke] vcpu_regs nrip read ");
+                        print_hex(v);
+                        print("\n");
+                    }
+                    Err(e) => {
+                        print("[vmm_smoke] vcpu_regs nrip read FAILED ");
+                        print(describe_err(e));
+                        print("\n");
+                    }
+                }
+                // Refusals: unknown reg-id, NRIP write, unallocated op —
+                // all typed SYS_ERR_VM_INVALID.
+                match vcpu_regs(vcpu_cptr, VCPU_REGS_OP_READ, VCPU_REG_END, 0, &mut out) {
+                    Err(SYS_ERR_VM_INVALID) => {
+                        print("[vmm_smoke] vcpu_regs unallocated reg refused\n");
+                    }
+                    other => {
+                        print("[vmm_smoke] vcpu_regs unalloc reg NOT refused\n");
+                        let _ = other;
+                    }
+                }
+                match vcpu_regs(vcpu_cptr, VCPU_REGS_OP_WRITE, VCPU_REG_NRIP, 0xdead, &mut out)
+                {
+                    Err(SYS_ERR_VM_INVALID) => {
+                        print("[vmm_smoke] vcpu_regs nrip write refused\n");
+                    }
+                    _ => print("[vmm_smoke] vcpu_regs nrip write NOT refused\n"),
+                }
+                match vcpu_regs(vcpu_cptr, 4, VCPU_REG_RAX, 0, &mut out) {
+                    Err(SYS_ERR_VM_INVALID) => {
+                        print("[vmm_smoke] vcpu_regs unallocated op refused\n");
+                    }
+                    _ => print("[vmm_smoke] vcpu_regs unalloc op NOT refused\n"),
+                }
             }
 
             // 8. Pause the vCPU, unmap, and exit cleanly — process exit
