@@ -954,6 +954,13 @@ pub struct DriverDomainSpec {
 /// tail (272..274 for the `270/271` pair — the legacy provider TCB at
 /// 232 in the `230/231` stride is the precedent).
 ///
+/// 28.1 (P28-R5): the claims-free `vfs_server.elf` service domain takes
+/// the skipped idx-4 stride — pair 240/241, service staging tail
+/// 242..247, anchor base 248 declared but never minted (zero requests).
+/// Its staging window is the fresh band 600..639 (above the agent
+/// frame-staging floor 500 + idx*1000, below the console objects at
+/// 1000..).
+///
 /// P26-R8: a spec here *claims* its initramfs member — init's legacy
 /// `spawn_virtio_driver`/`SYS_VIRTIO_BIND` dispatch consults
 /// [`spec_claims_elf`] and suppresses that path when a spec matches
@@ -1115,6 +1122,42 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         sync: None,
         service: None,
     },
+    // vfs_server (28.1, P28-R5 / DQ-28-1): the first claims-free
+    // service domain — `requests = &[]`, so the resolve door no-ops,
+    // no claim window and no `Authority` cap is minted, and the DDENV
+    // is authored with `device_count == 0` under the uniform
+    // DDENV_MAP_VADDR RDI door (the domain cannot tell which arm it
+    // booted without reading env — a missing page would invent a
+    // second boot contract). The `vfs` service set mints the same
+    // DOMAIN_SERVICE_* band as `blk`.
+    // Slots: the skipped idx-4 stride (240..249) — the pair formula
+    // 200 + idx*10 the table never consumed (agents run idx 0..3 →
+    // 200..231, claim domains idx 5..8 → 250..281). Pair 240/241, the
+    // service staging tail 242..247 (the 272..277 pattern), and anchor
+    // base 248 declared for shape uniformity but never minted (zero
+    // requests). The staging window 600..639 sits in the free band
+    // above the agent frame-staging floor (FRAME_ALLOC_START=500 +
+    // idx*1000 strides — the registry uses ~a dozen slots) and below
+    // the console objects (CPTR_CON_* at 1000..).
+    DriverDomainSpec {
+        elf_name: "vfs_server.elf",
+        cnode_slot: 240,
+        tcb_slot: 241,
+        anchor_base: 248,
+        stage_slot: 600,
+        grant_untyped: true,
+        requests: &[],
+        sync: None,
+        service: Some(DomainServiceSpec {
+            name: "vfs",
+            endpoint_slot: 242,
+            provider_tcb_slot: 243,
+            client_endpoint_slot: 244,
+            req_notif_slot: 245,
+            rsp_notif_slot: 246,
+            irq_notif_slot: 247,
+        }),
+    },
 ];
 
 /// P26-R8: does a `DRIVER_DOMAINS` spec claim this initramfs member?
@@ -1208,9 +1251,14 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
     // 1. Resolve every request against the published inventory BEFORE
     //    creating objects — a spec that cannot resolve fails fast with
     //    zero side effects (fail-closed: never spawn with a silently
-    //    dropped request).
+    //    dropped request). 28.1 (P28-R5 / DQ-28-1): a claims-free spec
+    //    (`requests = &[]`) has nothing to resolve — the inventory door
+    //    is skipped outright so a pure-service domain carries no
+    //    inventory dependency (an absent page cannot deny it).
     let inventory = unsafe { &*(INVENTORY_MAP_VADDR as *const InventoryPage) };
-    if inventory.magic != INVENTORY_MAGIC || inventory.version != INVENTORY_VERSION {
+    if !spec.requests.is_empty()
+        && (inventory.magic != INVENTORY_MAGIC || inventory.version != INVENTORY_VERSION)
+    {
         print("[loader] inventory page absent or unknown version; spawn denied\n");
         return false;
     }
