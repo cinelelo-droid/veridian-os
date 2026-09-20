@@ -44,6 +44,12 @@ pub mod inventory;
 #[path = "../../../../shared/src/vbridge_contract.rs"]
 pub mod vbridge_contract;
 
+// Phase 31.6: the D3 provider wire contract — mounted so the r31_6
+// pins assert the real const values (appended, never renumbered), not
+// a text copy.
+#[path = "../../../../shared/src/d3_contract.rs"]
+pub mod d3_contract;
+
 /// Phase 24.8d (F-5): the pure inventory serialization core, mounted so
 /// the truncation pins exercise the exact production fill logic.
 #[path = "../../../src/loader/inventory_fill.rs"]
@@ -7047,6 +7053,14 @@ pub mod r30_4;
 // §9 teardown rank order on ModelOnly, and the structural pins on
 // r30-k/NOTES.md, the carries table, and the docs/ring0 tails.
 pub mod r30_6;
+
+// ─── Phase 31.6 (p31/6-blkamend): the A-31-BLK additive v1.1 amendment
+// of the D3 wire contract (DQ-31-7 — consts + doc text co-located in
+// shared/src/d3_contract.rs, PROPOSED pending architect ratification at
+// merge). Pins: D3_OP_CLOSE appended never renumbered, the doc↔consts
+// bijection total over the extended set, the ERR refusal shape
+// unchanged, the amendment's normative text present.
+pub mod r31_6;
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

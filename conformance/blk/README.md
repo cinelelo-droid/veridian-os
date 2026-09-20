@@ -176,3 +176,48 @@ The preexisting roadmap-branch findings (F-28-1 store-ack divergence,
 F-28-2 agent-band spawn overflow) do not apply to the merged
 domain-spawn path: the provider ACKs per the contract, and the
 claims-free spec spawns the client off the agent index band entirely.
+
+## BLK-CONF v3 — scoped at 31.6, ordered after ratification
+
+The v1.1 amendment (A-31-BLK — the `shared/src/d3_contract.rs` module
+doc, PROPOSED at 31.6 and architect-ratified at merge) appends
+`D3_OP_CLOSE`, makes the pull-cursor lifetime normative, and names the
+device fault per-op rather than session-poisoning. The suite's additive
+pattern (P30-R7) carries: v3 rows append after the 21, no v1/v2 row is
+re-speced, and `expected/` gains the new lines only when they actually
+run — the rows below are a scope draft until the merged provider
+implements the op (they ride 31.7's TCG evidence, per the plan's
+ordering).
+
+Draft row list (the v3 author refines against the ratified text):
+
+22. `close-epoch-teardown` — on the bound session `D3_OP_CLOSE` →
+    `D3_OP_ACK`; a post-close op (the NEXT probe) answers the typed
+    `no-hello` `D3_OP_ERR` — the epoch is dead.
+23. `close-idempotent` — CLOSE with no open epoch → `D3_OP_ACK` (the
+    post-state already holds; resend-safe teardown). On a fresh
+    provider the leg doubles as close-before-HELLO.
+24. `close-lapses-armed-pull` — arm a pull (partially drained LOAD),
+    CLOSE → ACK, re-HELLO → ACK, NEXT → `D3_OP_DONE`: no stale stream
+    words cross the epoch boundary.
+25. `close-clears-tid-binding` — after CLOSE, a foreign-tid HELLO ACKs
+    (the binding is cleared, not just the open flag) and the old
+    sender's ops take `no-hello`.
+26. `foreign-tid-close-busy` — a foreign-tid CLOSE on an open epoch →
+    `D3_OP_ERR` (`busy`); the bound session keeps serving.
+27. `non-next-op-lapses-pull` — arm a pull, issue a valid non-NEXT op
+    (`STORE_CHUNK`, or a same-sender re-HELLO), then NEXT →
+    `D3_OP_DONE`. The interleave lapse is contract now, not provider
+    accident — this row FAILS against the un-corrected provider, which
+    is exactly why v3 is ordered after ratification + 31.7.
+28. `err-reply-lapses-pull` — arm a pull, an oversized `LOAD_RANGE` →
+    `D3_OP_ERR`, then NEXT → `D3_OP_DONE`.
+
+Companion changes at v3 time (31.7's file ownership): the loopback
+model gains `D3_OP_CLOSE` plus the lapse discipline so host and TCG
+run the same table; `device-err-recovery` (row 21) re-pins its verdict
+from the recorded `FAIL: recovery load not served` to the corrected
+observed verdict under the per-op fault semantics — the pinned-FAIL
+record stays in the log history; and F-30-05-5's wider `image_byte`
+alphabet lands with the loopback extension (a period > 256 generator
+covers the stage-source bug class TCG caught).
