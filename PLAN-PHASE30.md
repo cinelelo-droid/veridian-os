@@ -67,7 +67,7 @@ second provider).
    "not on this leg" gap), the carries sweep, and the
    RING0_ROADMAP/HYPERVISOR_STATE status tails.
 
-Rulings are marked **PROPOSED** — planning lane; the architect ratifies.
+Rulings are marked **RATIFIED** — architect signed at merge `a530397`+ratification commit.
 
 **Milestone selection (the evaluation the task asked for):**
 - **(a) the contract+mechanism milestone — CHOSEN.** Everything the
@@ -319,5 +319,5 @@ pending 29.7).
 | Role | Sign-off |
 |---|---|
 | PLANNING lane (this draft) | `phase30: PLAN-PHASE30 draft` |
-| ARCHITECT (rulings + step acceptance) | (provisional — architect owns) |
+| ARCHITECT (rulings + step acceptance) | **RATIFIED** — P30-R1..R9 signed. DQ dispositions: DQ-30-1 → **(b)** `set_guest_boot_real_mode` moves to vcpu-create as defaults — door writes stick, blob/Linux unify, VCPU_RUN stops touching guest state; whichever of 29.7/30.1 lands second carries the SVME line. DQ-30-2 → **the draft controls** — scalars-in/scalars-out, no user pointer. DQ-30-3 → **(a)** grow `vmm_smoke`; no empty `vmm/` crate. DQ-30-4 → **additive proceed**; re-pin if 29.7 lands mid-phase. DQ-30-5 → **conditional accepted** — the 30.2 lane names the §9 teardown consumer set first: per-gpa consumer ⇒ (a) interval-compact tracker; no consumer ⇒ (b) backend-managed elision; (c) static 32 768-entry growth remains rejected. DQ-30-6 → **floor ≥ 32 MiB contiguous or the leg records the real ceiling** as an honesty row — never silently shrink. DQ-30-7 → **`vmm_smoke/src/boot/*` + `vmm_smoke/BOOT-SPEC.md`**. DQ-30-8 → **phase numbers stable**; Phase 31 opens with the boot milestone when K lands; parked legs execute as `30-k` steps without re-planning. Amendments: **A-29-1 row 71 ratified** for 30.1 (architect allocation per DQ-29-4 stands); **A-30-2 row 73 allocated**, implementation gated on the DQ-30-5 consumer-set finding; A-30-1 row 72 named-not-consumed. |
 | RE-REVIEWER | — |
