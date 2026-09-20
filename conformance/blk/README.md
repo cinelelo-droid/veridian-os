@@ -62,6 +62,22 @@ The fixed case order is:
 9. `unknown-op`
 10. `device-io`
 
+### Observability (29.7b — 29-rev F-29-02)
+
+Each transport declares which sub-assertions are observable on it
+(`D3Link::observability`). On the reply-bound door wire
+(`Observability::DOOR_WIRE`) the cells the client synthesizes —
+chunk offsets, padding acceptance, the terminator's payload echo,
+and post-terminal quiet — are unobservable and are reported on the
+verdict line as `n/a-wire:<cells>` instead of asserting vacuously.
+Where the wire can observe — the pulled payload — the cases check it:
+`check_load_content` verifies the D1 image's deterministic LBA-0
+header prefix plus a non-zero body on TCG, and every byte against
+the loopback image on host. The door-wire-shaped host simulation
+(`DoorWireSim` in `conformance/blk/src/tests.rs`) reproduces the
+frame-pull shape and pins the same `n/a-wire` cells the TCG table
+carries.
+
 ## Findings
 
 None on this tree — the roadmap-branch findings (F-28-1 store-ack

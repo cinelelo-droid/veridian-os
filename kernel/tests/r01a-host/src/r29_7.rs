@@ -8,6 +8,18 @@
 //! (`svm.rs` is not host-mountable — these are source pins plus a
 //! sweep of every `set_guest_efer` call site, the review's "audit
 //! EVERY guest-state writer" made mechanical).
+//!
+//! F-29-02 — the TCG client printed `PASS` on cells the reply-bound
+//! door wire cannot observe (chunk-offset synthesis, padding
+//! acceptance, terminator-payload echo, post-terminal quiet — all
+//! synthesized inside `DoorLink`), and load cases never checked the
+//! received payload. The fix declares each transport's
+//! `Observability`, reports unobservable checks as `n/a-wire:<cells>`
+//! on the verdict line, and checks payload content where the wire
+//! can observe it (D1's LBA-0 header prefix + non-zero body on TCG;
+//! every byte against the loopback image on host). These pins hold
+//! the honest-marking contract at the source (the TCG table is
+//! already pinned verbatim by `expected/native-tcg.txt`).
 
 #[cfg(test)]
 mod tests {
@@ -77,6 +89,101 @@ mod tests {
             callsites, armed,
             "a new `set_guest_efer` call site appeared — audit it for \
              the SVME class (expected every writer to arm or inherit it)"
+        );
+    }
+
+    // ── F-29-02: door-wire observability + real payload checks ────
+
+    const CASES: &str = "conformance/blk/src/cases.rs";
+    const TABLE: &str = "conformance/blk/src/table.rs";
+    const TCG_CLIENT: &str = "conformance/blk-tcg-client/src/main.rs";
+
+    /// The TCG client declares the door-wire observability class —
+    /// the four synthesized checks are exactly the review's set:
+    /// chunk offsets, chunk padding, the terminator payload, and
+    /// post-terminal quiet.
+    #[test]
+    fn tcg_client_declares_door_wire_observability_pin() {
+        let src = flat(&read_anchor(TCG_CLIENT));
+        assert!(
+            src.contains("Observability::DOOR_WIRE"),
+            "DoorLink::observability must return the DOOR_WIRE class \
+             (the synthesized checks are unobservable on the wire)"
+        );
+        // And the DOOR_WIRE set itself names the four synthesized cells.
+        let link = flat(&read_anchor("conformance/blk/src/link.rs"));
+        for cell in [
+            "chunk_offset", "chunk_pad", "terminator_payload", "post_terminal",
+        ] {
+            assert!(
+                link.contains(cell),
+                "Observability::{cell} field renamed — keep the \
+                 DOOR_WIRE set in sync with the synthesized cells"
+            );
+        }
+    }
+
+    /// Unobservable checks are reported, not silently asserted: each
+    /// case's `obs.xxx` gate must convert a skipped check into the
+    /// matching `NA_*` bit so the verdict line can carry
+    /// `n/a-wire:`.
+    #[test]
+    fn unobservable_cells_reported_not_asserted_pin() {
+        let src = flat(&read_anchor(CASES));
+        for (gate, bit) in [
+            ("obs.chunk_offset", "NA_CHUNK_OFFSET"),
+            ("obs.chunk_pad", "NA_CHUNK_PAD"),
+            ("obs.terminator_payload", "NA_TERMINATOR_PAYLOAD"),
+            ("obs.post_terminal", "NA_POST_TERMINAL"),
+        ] {
+            assert!(
+                src.contains(&format!("if{gate}")),
+                "the {gate} checks must be observability-gated"
+            );
+            assert!(
+                src.contains(bit),
+                "{bit} must exist and be applied where {gate} is false"
+            );
+        }
+        // And the verdict line carries the marker.
+        let table = flat(&read_anchor(TABLE));
+        assert!(
+            table.contains("n/a-wire"),
+            "verdict lines must render `n/a-wire:` when checks were \
+             skipped — silent vacuous PASS was the finding"
+        );
+    }
+
+    /// Load cases must check received payload where the wire can
+    /// observe it: `check_load_content` runs on every successful
+    /// load, and the TCG client pins the D1 image's deterministic
+    /// LBA-0 header (VRD1FS\0\0 + file_count 4 + writable mask 8).
+    #[test]
+    fn load_cases_check_payload_pin() {
+        let src = flat(&read_anchor(CASES));
+        // check_load_content gates both pure-load cases; store-readback
+        // has its own (stronger) pattern-equality check.
+        let applications = src.matches("check_load_content(cfg,").count();
+        assert!(
+            applications >= 2,
+            "check_load_content should gate load-single and load-max \
+             (found {applications})"
+        );
+        assert!(
+            src.contains("output[..pattern.len()]!=pattern"),
+            "store-readback must compare the read-back bytes to the \
+             stored pattern"
+        );
+        let client = flat(&read_anchor(TCG_CLIENT));
+        assert!(
+            client.contains("expected_image_byte:None")
+                && client.contains("lba0_prefix:Some(&D1_LBA0_PREFIX)"),
+            "the TCG client checks the deterministic D1 LBA-0 header \
+             prefix plus non-zero body (the D1 body isn't byte-pinned)"
+        );
+        assert!(
+            client.contains("b'V'") && client.contains("b'R'"),
+            "D1_LBA0_PREFIX pins the VRD1FS signature"
         );
     }
 }

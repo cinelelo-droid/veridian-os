@@ -30,7 +30,12 @@
 //!     `send` reifies them into the pending queue for `recv`.
 //!
 //! The `D3Link` shape is unchanged, so `conformance/blk`'s cases run
-//! identical logic on the loopback and on this wire.
+//! identical logic on the loopback and on this wire — but the wire's
+//! observability is honestly narrower (29.7b / 29-rev F-29-02): one
+//! reply word per door call means `DoorLink` reports
+//! `Observability::DOOR_WIRE`, the cases mark the synthesized
+//! sub-assertions `n/a-wire`, and the load cases verify payload
+//! content against the deterministic D1 superblock prefix.
 
 #![no_std]
 #![no_main]
@@ -39,7 +44,7 @@ use core::fmt::Write;
 use core::panic::PanicInfo;
 
 use blk_conf::cases::{Config, Outcome};
-use blk_conf::link::{D3Link, LinkError};
+use blk_conf::link::{D3Link, LinkError, Observability};
 use blk_conf::table::render;
 use libveridian::ddenv::{DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_VERSION, Ddenv};
 use libveridian::ipc::{OP_LOOKUP, ServiceName};
@@ -69,6 +74,14 @@ const IMAGE_SECTORS: u64 = 16384;
 /// Writable scratch past the D1 files (superblock@0, files@1..5);
 /// store-readback splices one sector here and reads it back.
 const SCRATCH_LBA: u64 = 64;
+
+/// 29.7b (F-29-02): the D1 superblock's deterministic 16-byte prefix
+/// — `VRD1FS\0\0` + file_count(4) + writable_mask(8), both LE u32 —
+/// pinned from `tools/build_d1_disk.py`. The `load-*` cases verify it
+/// byte-for-byte on the pulled payload.
+const D1_LBA0_PREFIX: [u8; 16] = [
+    b'V', b'R', b'D', b'1', b'F', b'S', 0, 0, 4, 0, 0, 0, 8, 0, 0, 0,
+];
 
 const NEXT_MSG: [u64; 8] = [d3::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0];
 const DONE_MSG: [u64; 8] = [d3::D3_OP_DONE, 0, 0, 0, 0, 0, 0, 0];
@@ -249,6 +262,13 @@ impl D3Link for DoorLink {
         }
         Ok(msg)
     }
+
+    fn observability(&self) -> Observability {
+        // One reply word per door call — the chunk offset, the padding,
+        // the terminator payload, and post-terminal quiet are all
+        // synthesized by `recv`, never wire-observed (29.7b).
+        Observability::DOOR_WIRE
+    }
 }
 
 struct PrefixedOutput {
@@ -340,6 +360,10 @@ extern "C" fn rust_entry() -> ! {
             // DQ-29-3: honest on the merged provider — door_probe no
             // longer HELLOs, so `no-hello` runs live.
             fresh_provider: true,
+            // 29.7b: the D1 image is deterministic — verify the
+            // superblock prefix on LBA-0 loads.
+            lba0_prefix: Some(&D1_LBA0_PREFIX),
+            expected_image_byte: None,
         },
     );
     let mut output = PrefixedOutput::new();

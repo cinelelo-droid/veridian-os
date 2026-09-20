@@ -14,6 +14,10 @@ fn main() -> ExitCode {
             scratch_lba: 8,
             backing_sectors: 64,
             fresh_provider: true,
+            // 29.7b: the loopback image is byte-deterministic — check
+            // every returned byte.
+            lba0_prefix: None,
+            expected_image_byte: Some(blk_conf::loopback::image_byte),
         },
     );
     let mut output = String::new();
