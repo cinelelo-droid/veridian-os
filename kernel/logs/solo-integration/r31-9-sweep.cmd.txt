@@ -1,0 +1,72 @@
+timestamp=2026-09-20T21:20:00Z
+runner=phase31 implementation lane (p31/9-sweep) — step 31.9
+change=K-record + carries + doc-tails sweep (the 30.6 analog — doc-only
+  + structural H pins; file surfaces settled by lanes 31.1–31.8):
+  (i) kernel/logs/r31-k/NOTES.md final form — r30-k legs K-1..K-5 +
+  the A-29-1 full traversal (Cpuid→Io→Msr→Msr→Npf→Halt) + the §9.5
+  pin + the F-22-9 wrapper table carried verbatim (runner block kept
+  in a details fold; per-leg 31.9 delta notes — the 31.8 bounded-
+  resource landings touch K-4/K-5 context only, teardown text
+  unchanged); Phase-31 legs kept the lanes' naming (31-K1 console,
+  31-K2 vsock connect, 31-K3 VB1 HELLO·PING-PONG, 31-K4 transport
+  reset) and gained run-ready 31-K5 (virtio-pci enumeration at
+  CF8/CFC — ≲40-entry intercept program inside DQ-31-1(a)'s
+  MAX_IO_INTERCEPTS=64) + 31-K6 (the Npf-only-on-notify-pages
+  histogram gate — the P31-R2 check the K log must show). Every leg
+  keeps "K-pending — not evidence".
+  (ii) Carries sweep — PLAN-PHASE31.md carries table: every open
+  finding now carries a current disposition (F-30-05-1/-2/-4/-5
+  discharged at 31.6/31.7; F-30-05-3 recorded residual; N6 +
+  F-30-06-1 discharged at 31.8; N9 architect-owned recorded only;
+  N10 recorded, no code change; the forced-exit doorbell /
+  MSI-X-authored-IRQ / async-VMM-channel row recorded as the Phase-36
+  honesty note; new row carries the 31.2 four observed-behaviour pins
+  + the 31.3 RX-doorbell note verbatim to 31-rev's attention list).
+  (iii) Doc tails (status-tail appends only, no normative text) —
+  docs/ring0/RING0_ROADMAP.md gained the Phase-30 close-out row +
+  Phase-31 direction paragraph; docs/ring0/HYPERVISOR_STATE.md gained
+  the Phase-31 paragraph naming vmm_smoke/src/virtio/ +
+  vmm_smoke/src/vb1/ with evidence class H; all SVM runtime rows stay
+  "host-gated (K)" verbatim.
+  (iv) Hygiene absorbs (30-rev N-notes, per-file):
+    N1 kernel/src/vm.rs ×2 + kernel/src/syscall/abi.rs +
+      shared/src/syscall_abi.rs — "the other 14"→"the other 15"
+      (SvmExitFrame carries 15 GPRs; RSP is VMCB-held). The merge
+      d58a0ac half was already landed — these were the remaining
+      sites.
+    N3 shared/src/vbridge_contract.rs — header "(PROPOSED — architect
+      ratifies)"→"(RATIFIED — merge `e1887bf`)".
+    N4 conformance/blk/src/table.rs:27 banner →"BLK-CONF v3"; the two
+      byte-pinned expected/ banners (loopback-host.txt,
+      native-tcg.txt) re-pinned v1→v3 with it. BLK-CONF v1 stale
+      label gone; the v3 28-case table is the live one.
+    N5 libveridian/src/syscalls.rs:618 — vcpu_regs doc "(unchanged
+      reg_id input for writes)"→"(0 for writes)" (kernel returns
+      Ok(0)).
+    N7 vmm_smoke/src/boot/bzimage.rs — PROTOCOL_MIN 0x0200→0x020F +
+      the stale doc lines re-worded: the accessors read fixed 2.15
+      offsets, so an image below 2.15 is refused instead of being
+      read past its own header extent.
+  No doc tail contradicted merged reality — nothing flagged.
+pins=kernel/tests/r01a-host/src/r31_9.rs — 6 structural pins
+  (r30_6 pattern; read files, assert shapes, no behavior):
+  r31_k_notes_names_every_parked_leg_and_labels_each_pending,
+  r30_k_record_stays_intact_for_the_carry_diff,
+  carries_sweep_leaves_no_finding_without_a_disposition,
+  carries_sweep_records_the_31_9_dispositions,
+  status_tails_record_phase_30_closure_and_phase_31_direction,
+  hygiene_absorbs_landed_and_stale_text_gone.
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none: EXIT:0
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm: EXIT:0
+  cargo test (r01a-host, /tmp, RUST_MIN_STACK=16777216):
+    1940 passed / 0 failed / 19 ignored (+19 doctests) —
+    baseline 1934/0/19, +6, none removed.
+  blk-conf host suite (conformance/blk, /tmp):
+    13 passed / 0 failed — the N4 banner re-pin keeps
+    loopback_matches_pinned_table green.
+note=Doc-only + structural H sweep — no guest-visible behavior
+  changed. K legs stay K-pending (AMD nested-KVM box, user-owned);
+  TCG bound unchanged (DQ-29-1: no nrip-save under QEMU 6.2 TCG).

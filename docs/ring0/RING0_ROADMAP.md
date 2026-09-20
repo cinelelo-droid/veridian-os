@@ -583,3 +583,35 @@ wording correction:** the checked-in guest payload is Alpine
 "Buildroot pair" — corrected here and noted on
 `docs/phase-11_5-linux-guest-payload.md`; the `-virt` flavour already
 carries virtio-pci/vsock (Phase-31 prerequisite).
+
+## Phase-30 close-out and Phase-31 direction (2026-09-20)
+
+**Phase 30 — the pre-K contract+mechanism phase: CLOSED.** The 30-rev
+internal review returned SOUND (0/0/0/10n) and merged at `e94a773`
+(`REVIEW-INTERNAL-PHASE30-2026-09-20.md`), with the N1/N2 note-fix at
+`d58a0ac`; host suite 1812/0/19 + 19 doctests at phase base. Delivered:
+the A-29-1 register door (`SYS_VCPU_REGS`, row 71) and A-30-2 bulk map
+(`SYS_GMEM_MAP_RANGE`, row 73) — both TCG-evidenced as door mechanics,
+runtime effect K-parked — the ratified VB1 frozen wire
+(`VBRIDGE-CONTRACT.md` + `shared/src/vbridge_contract.rs`), the
+guest-boot artifact builders (`vmm_smoke/src/boot/*`), BLK-CONF v2
+additive hardening, and the 30.6 door sweep with §9.5 currency
+cleanliness. Every guest-instruction leg stayed K-parked in
+`kernel/logs/r30-k/NOTES.md`.
+
+**Phase 31 — the paravirtual-transport phase (in flight).** The
+K-gated reconciliation of the roadmap's P31 (`PLAN-PHASE31.md`): the
+virtio-pci transport + split-virtqueue engine + `GuestMem`, the
+virtio-console and virtio-vsock device models (`vmm_smoke/src/virtio/`),
+the P31-R8 hostile-input suite gating them, and the VB1 codec harness
+(`vmm_smoke/src/vb1/`) over the ratified wire — all host-pinned
+(evidence class H); every guest-instruction leg stays K-parked in
+`kernel/logs/r31-k/NOTES.md` (r30-k legs carried verbatim). No new ABI
+row is allocated (A-31-0 verified); `MAX_IO_INTERCEPTS` 16→64 is the
+sole kernel-surface disposition (DQ-31-1(a)). The phase also lands the
+open-finding correctives: F-30-05-1 provider fix + the ratified
+A-31-BLK `D3_OP_CLOSE`/pull-lapse wire text (BLK-CONF v3, 28/28 on
+TCG), and the N6+F-30-06-1 bounded-resource teardown pair. The boot
+milestone stays re-sequenced to the first K-capable phase (DQ-30-8);
+the `vbridge` daemon + `tools/linux-guest/` recipe carry there
+(DQ-31-8).

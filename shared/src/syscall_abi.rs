@@ -432,7 +432,7 @@ pub const VCPU_REG_R13: u64 = 12;
 pub const VCPU_REG_R14: u64 = 13;
 pub const VCPU_REG_R15: u64 = 14;
 /// `RSP` — architecturally a GPR but VMCB-held (the `SvmExitFrame`
-/// carries the other 14).
+/// carries the other 15).
 pub const VCPU_REG_RSP: u64 = 15;
 pub const VCPU_REG_RIP: u64 = 16;
 pub const VCPU_REG_RFLAGS: u64 = 17;

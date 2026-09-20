@@ -171,3 +171,24 @@ stay **host-gated (K)** verbatim — real `vmrun` exits, injection
 observation, and live-entry teardown are K-pending on the AMD
 nested-KVM box (`kernel/logs/r30-k/`, user-owned provisioning). VMX
 rows unchanged (Phase-41 Intel matrix).
+
+## Phase-31 status note (2026-09-20, PLAN-PHASE31 31.9 — status text only)
+
+Phase 31 is the paravirtual-transport phase, reconciled to the K-gated
+tree. Landed host-side (evidence class H — host pins plus the P31-R8
+hostile-input suite, no guest instruction executed): the virtio-pci
+transport + split-virtqueue engine + `GuestMem`, the virtio-console and
+virtio-vsock device models (`vmm_smoke/src/virtio/`), and the VB1 codec
+harness (`vmm_smoke/src/vb1/`) over the ratified frozen wire — the
+phase's paravirtual-transport model crates, dormant-compiled into
+`vmm_smoke` pending the K substrate. Correctives landed: the F-30-05-1
+provider fix + the ratified A-31-BLK `D3_OP_CLOSE`/pull-cursor-lapse
+wire text (BLK-CONF v3 28/28 on TCG), the N6+F-30-06-1
+bounded-resource teardown pair, and `MAX_IO_INTERCEPTS` 16→64
+(DQ-31-1(a)). All SVM runtime rows stay **host-gated (K)** verbatim —
+the guest legs (virtio-pci enumeration at CF8/CFC, `console=hvc0`, the
+AF_VSOCK connect + VB1 HELLO/PING-PONG, the notify-page-only `Npf`
+histogram gate) are K-pending on the AMD nested-KVM box, recorded
+run-ready in `kernel/logs/r31-k/NOTES.md` with the r30-k legs carried
+verbatim (user-owned provisioning). VMX rows unchanged (Phase-41 Intel
+matrix).

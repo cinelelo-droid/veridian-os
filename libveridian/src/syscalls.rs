@@ -615,7 +615,7 @@ pub fn vcpu_pause(vcpu_cptr: u64) -> Result<(), u64> {
 /// `VCPU_REG_*` (ignored by `SET_RIP`/`READ_NRIP` — the op names the
 /// register), `value` is the write value for `WRITE`/`SET_RIP`. On
 /// `Ok`, `out` carries the register value for `READ`/`READ_NRIP`
-/// (unchanged `reg_id` input for writes). Scalars only — no user
+/// (0 for writes). Scalars only — no user
 /// pointer crosses the boundary (P30-R4 / DQ-30-2). Typed
 /// `SYS_ERR_VM_*` on failure.
 #[inline(always)]
