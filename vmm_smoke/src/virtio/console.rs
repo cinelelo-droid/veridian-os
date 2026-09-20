@@ -491,19 +491,30 @@ impl<'a> VirtioConsole<'a> {
     }
 
     /// Iterate the chain's data descriptors — every validated desc
-    /// except an indirect table's outer shell (a `Direct`-table entry
-    /// accompanying `Indirect` entries; its own WRITE flag does not
-    /// describe a data buffer — spec §2.7.5.3).
+    /// except an indirect table's outer shell. The engine pushes the
+    /// shell into scratch as the last `TableKind::Direct` entry
+    /// immediately before the table's `Indirect` entries, so the shell
+    /// is exactly that last `Direct` desc iff any `Indirect` desc
+    /// exists (spec §2.7.5.3: the shell's `addr`/`len` name the table
+    /// itself — never data bytes — and its `WRITE` flag carries no
+    /// direction meaning). A `Direct` desc ahead of the shell is legal
+    /// chain data in a mixed chain and stays.
     fn data_descs(descs: &[Option<ValidatedDesc>]) -> impl Iterator<Item = ValidatedDesc> + '_ {
-        let has_indirect = descs
+        let shell = if descs
             .iter()
             .flatten()
-            .any(|d| d.table == TableKind::Indirect);
-        descs.iter().flatten().filter_map(move |d| {
-            if has_indirect && d.table == TableKind::Direct {
+            .any(|d| d.table == TableKind::Indirect)
+        {
+            descs.iter()
+                .rposition(|d| matches!(d, Some(d) if d.table == TableKind::Direct))
+        } else {
+            None
+        };
+        descs.iter().enumerate().filter_map(move |(i, d)| {
+            if Some(i) == shell {
                 None
             } else {
-                Some(*d)
+                *d
             }
         })
     }

@@ -7124,6 +7124,14 @@ pub mod r31_7;
 // carries table dispositioned, the docs/ring0 status tails, and the
 // 30-rev hygiene absorbs. Structural pins only.
 pub mod r31_9;
+
+// ─── Phase 31.10 (p31/10-corrective): the 31-rev corrective — vsock
+// + console indirect-chain consumption (shell-aware `data_descs`),
+// CtrlBackpressure NEEDS_RESET at the pend bound, modular u32 credit
+// math, stale-Pending::Data on slot reuse, and the MAX_BUF_DESCS
+// data-desc bound. Self-contained pin file on the r31_2::host
+// builder surface.
+pub mod r31_10;
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
