@@ -331,6 +331,14 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
             return 0; // fastpath doesn't support extra words/caps
         }
 
+        // F-12 (PLAN-PHASE28 28.3): an armed CALL (r15 = timeout µs)
+        // must take the slowpath — the fastpath never pushes a
+        // TimerEvent and its resume path has no ipc_timed_out check,
+        // so a deadline armed here could never lapse.
+        if frame.r15 != 0 {
+            return 0;
+        }
+
         let root_cnode = match current_entry.tcb.cspace_root.as_ref() {
             Some(cap) if cap.cap_type == crate::cap::capability::CapType::CNode => {
                 cap.object_handle()
@@ -525,6 +533,14 @@ pub extern "C" fn try_fastpath_lookup(frame: &mut crate::syscall::SyscallFrame) 
     } else if frame.rax == 34 {
         // SYS_REPLY_RECV
         if frame.r10 != 0 || frame.r9 != 0 {
+            return 0;
+        }
+
+        // F-12 (PLAN-PHASE28 28.3): an armed REPLY_RECV (r15 = deadline
+        // for the next-client wait) must take the slowpath — the
+        // fastpath never pushes a TimerEvent and its resume path has
+        // no ipc_timed_out check, so the deadline could never lapse.
+        if frame.r15 != 0 {
             return 0;
         }
 

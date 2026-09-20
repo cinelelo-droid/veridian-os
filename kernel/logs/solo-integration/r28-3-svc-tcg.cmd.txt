@@ -1,0 +1,60 @@
+timestamp=2026-09-20T02:34:20+00:00
+runner=Devin implementation lane p28/c-f12 (session devin-06b6ff1337134e57959ae22cd846dee2)
+step=28.3 F-12 — timer_queue push sites re-arm the LAPIC oneshot
+kernel_features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+backend=QEMU-TCG (qemu-system-x86_64 6.2.0, -accel tcg -cpu max, q35,
+  intel-iommu intremap=on, virtio-blk-pci iommu_platform=on,
+  isa-serial@0x3e8 irq=11, OVMF pflash) — emulated evidence, no
+  hardware claim.
+
+change_under_test:
+  kernel/src/sched/scheduler.rs — new push_timer_event() is the sole
+    timer_queue enqueue; after the heap push it re-programs the oneshot
+    when the post-push head precedes the armed instant
+    (local_ticks + last_programmed_delay) or the hardware is masked
+    (last_programmed_delay == 0). arm_ipc_timeout routes through it and
+    emits [SCHED] IPC_TIMEOUT_ARMED; timer_tick emits the fired leg
+    [SCHED] IPC_TIMEOUT_FIRED per freshly-lapsed waiter. Pops need no
+    push-side help (drain only runs inside timer_tick, which always
+    re-arms). SVC_PACER_TCB left in place — P28-R7 gate is 28.5.
+  kernel/src/sched/timer_rearm.rs — new pure decision fns
+    (armed_point / head_needs_oneshot / head_delay), host-pinned.
+  kernel/src/sched/mod.rs — the two F-20-1 self-test pushes now route
+    through push_timer_event.
+  kernel/src/arch/x86_64/syscall.rs — try_fastpath_lookup declines
+    frame.r15 != 0 in both the SYS_CALL and SYS_REPLY_RECV arms: the
+    fastpath never pushed a TimerEvent and its resume path has no
+    ipc_timed_out check, so an armed op there could never lapse.
+
+run_1 (repeat=2, timeout=300s):
+  command: RUN_ROOT=kernel/logs/r28-3/svc-timeout \
+    ./tools/run-r27-svc-tcg.sh --repeat 2 --timeout 300
+  iter1: exit=124 chains=ARBC → all_present_in_order
+         log kernel/logs/r28-3/svc-timeout/logs/r27-svc-tcg.r1.log
+         sha256 de6882fc051b65299763c94ebc7cfb5e8a17aa1136e471a579a103585319bb23
+  iter2: exit=124 chains=A!RBC — chain A's literal ordered scan tripped
+         on a serial-interleave artifact: '[loader] Spawning driver
+         domain '' split around a concurrent '[TCG-DRIVER] boot arg0='
+         line (two serial producers, pre-existing race). Substance
+         passed: the driver spawned and every CHAIN_B leg plus chains
+         R and C present in order. All four chains' content verified
+         by inspection.
+         log kernel/logs/r28-3/svc-timeout/logs/r27-svc-tcg.r2.log
+         sha256 04dcca9f8d0ddb171fbe2b47b9a11ac412963449c477fede321a5280081eb7e7
+
+run_2 (repeat=1, timeout=300s, second clean sample):
+  command: RUN_ROOT=kernel/logs/r28-3/svc-timeout-r3 \
+    CARGO_TARGET_DIR=kernel/logs/r28-3/svc-timeout/target \
+    ./tools/run-r27-svc-tcg.sh --repeat 1 --timeout 300 --skip-build \
+    --esp kernel/logs/r28-3/svc-timeout/esp
+  iter1: exit=124 chains=ARBC → all_present_in_order
+         log kernel/logs/r28-3/svc-timeout-r3/logs/r27-svc-tcg.log
+         sha256 a658e93cc9d9d0d0cdfe89ae245b7dd264bbed9ab48af6003fce3021e32fb41c
+
+lapse_evidence (all three svc boots):
+  [SCHED] IPC_TIMEOUT_ARMED ×258 — every armed wait now visibly enqueues
+    (e.g. idx=7 deadline=58001 — the doomed client's 50ms r15 arm).
+  [SCHED] IPC_TIMEOUT_FIRED idx=7 → [reg-doomed] call timed out in
+    reply-wait → [REG] reply-failure tolerated: PASS — the armed
+    deadline lapsed end-to-end: queue expiry, typed
+    SYS_ERR_IPC_TIMEOUT to userland, chain-asserted.

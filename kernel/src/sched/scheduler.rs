@@ -14,6 +14,7 @@ use spin::Mutex;
 use super::placement::{self, ThreadPlacement, CORE_QUEUE_COUNT};
 use super::sc::SchedContext;
 use super::tcb::{Tcb, ThreadState};
+use super::timer_rearm;
 use crate::arch::CpuContext;
 use crate::cap::capability::Capability;
 use crate::mm::address::{PhysAddr, VirtAddr};
@@ -2123,6 +2124,13 @@ pub fn timer_tick(_tick: u64) {
         crate::arch::TimerImpl::set_oneshot(10); // Try again very soon (10us)
     }
 
+    // F-12 (PLAN-PHASE28 28.3) evidence: a typed IPC deadline actually
+    // lapsed — the fired leg paired with IPC_TIMEOUT_ARMED in
+    // arm_ipc_timeout. Printed post-queue-lock, before the purge.
+    for i in 0..ipc_timeout_count {
+        crate::serial_println!("[SCHED] IPC_TIMEOUT_FIRED idx={}", ipc_timeouts[i]);
+    }
+
     // C1 (PLAN-PHASE7 7.4): purge IPC-timed-out waiters from every
     // endpoint/notification wait queue with NO scheduler lock held
     // (CAP_SPACE must never be taken under a CORE_QUEUES lock — the same
@@ -2319,29 +2327,65 @@ pub fn block_current(state: ThreadState) {
     restore_interrupts(irq_was_enabled);
 }
 
+/// F-12 (PLAN-PHASE28 28.3): the sole `timer_queue` enqueue path.
+/// `schedule_next_timer` programs the LAPIC oneshot only on scheduler
+/// passes (tick, switch, start); a push that lands while the hardware is
+/// masked, or that installs a head earlier than the armed instant, must
+/// re-program it here, under the caller's queue lock — no later pass is
+/// guaranteed before this CPU halts, and a stranded head deadline can
+/// never lapse. A push behind the armed instant is left alone: the
+/// pending IRQ fires first and the tick re-arms. Pop is safe unaided —
+/// `drain_expired_timer_events` runs only inside `timer_tick`, which
+/// always re-arms through `schedule_next_timer` or the switch it
+/// produces.
+pub(crate) fn push_timer_event(q: &mut CoreQueue, event: TimerEvent) -> Result<(), TimerEvent> {
+    use crate::arch::Timer;
+    q.timer_queue.push(event)?;
+    if let Some(head) = q.timer_queue.peek() {
+        if timer_rearm::head_needs_oneshot(head.deadline, q.local_ticks, q.last_programmed_delay) {
+            let delay = timer_rearm::head_delay(head.deadline, q.local_ticks);
+            q.last_programmed_delay = delay;
+            crate::arch::TimerImpl::set_oneshot(delay);
+        }
+    }
+    Ok(())
+}
+
 /// C1 (PLAN-PHASE7 7.4): arm the current thread's IPC-block timeout.
 /// Called by a blocking IPC handler BEFORE block_current when the caller
 /// supplied a non-zero R15 timeout (microseconds). Records the absolute
 /// deadline in the owning core's local-tick domain and enqueues the
 /// timer-queue wake. The timer infrastructure existed but had NO user —
 /// this is its first.
+///
+/// F-12 (PLAN-PHASE28 28.3): the push goes through `push_timer_event`,
+/// so an armed deadline re-programs the oneshot even when no scheduler
+/// pass follows. IPC_TIMEOUT_ARMED is the armed leg of the lapse
+/// evidence; the fired leg (IPC_TIMEOUT_FIRED) is emitted by
+/// `timer_tick` when the drain collects the lapsed waiter.
 pub fn arm_ipc_timeout(timeout_us: u64) {
     let cpu = crate::mm::tlb::current_cpu_index();
     let Some(idx) = current_thread_idx() else { return };
     let mut q = CORE_QUEUES[cpu].lock();
     let deadline = q.local_ticks.saturating_add(timeout_us);
-    let pushed = q
-        .timer_queue
-        .push(TimerEvent {
-            deadline,
-            thread_idx: idx,
-        })
-        .is_ok();
+    let pushed = push_timer_event(&mut q, TimerEvent {
+        deadline,
+        thread_idx: idx,
+    })
+    .is_ok();
     if pushed {
         if let Some(entry) = THREADS[idx].lock().as_mut() {
             entry.tcb.ipc_deadline = deadline;
             entry.tcb.ipc_timed_out = false;
         }
+    }
+    drop(q);
+    if pushed {
+        crate::serial_println!(
+            "[SCHED] IPC_TIMEOUT_ARMED idx={} deadline={}",
+            idx,
+            deadline
+        );
     }
 }
 

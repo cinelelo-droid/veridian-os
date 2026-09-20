@@ -1308,6 +1308,12 @@ pub mod placement;
 #[path = "../../../src/sched/pi.rs"]
 pub mod pi;
 
+// Phase 28.3 / F-12: the push-side oneshot re-arm decision — pure and
+// dependency-free, included verbatim so the r28_3 pins exercise the
+// exact production logic.
+#[path = "../../../src/sched/timer_rearm.rs"]
+pub mod timer_rearm;
+
 #[path = "../../../src/mm/tlb_targets.rs"]
 pub mod tlb_targets;
 
@@ -6868,6 +6874,12 @@ pub mod r28_7;
 // serve on the svc door, zero-entry DDENV corroboration, and the
 // single-requester busy/no-session ERR contract.
 pub mod r28_2;
+
+// ─── Phase 28.3 (p28/c-f12): F-12 — every `timer_queue` push site
+// re-arms the LAPIC oneshot when the pushed deadline precedes the armed
+// instant or the hardware is masked; the armed-ops fastpath declines
+// r15. Decision-fn truth tables + model pins + call-site structure.
+pub mod r28_3;
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
