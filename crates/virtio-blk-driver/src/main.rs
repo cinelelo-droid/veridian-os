@@ -1129,13 +1129,6 @@ mod d3b {
     /// The provider's staging buffer (the whole range moves over the
     /// device in ONE request, then the IPC carries it in chunks).
     static mut PROVIDER_STAGE: [u8; 2048] = [0; 2048];
-    /// The requester's receive endpoint (deposited by the HELLO cap
-    /// transfer) — the provider SENDs chunks/DONE/ERR here.
-    static mut REQUESTER_EP: u64 = 0;
-    /// 27.4 (P27-R4): a request that arrives before any HELLO has no
-    /// requester to answer — the provider names it on serial and owes
-    /// the wire `D3_OP_ERR` to the first deposited requester.
-    static mut PENDING_ERR: bool = false;
     /// Phase-B reply-bound stream cursor: SYS_REPLY_RECV carries word0
     /// only, so a staged LOAD_RANGE reply arms a per-word NEXT pull.
     static mut STREAM_LEN: usize = 0;
@@ -1570,15 +1563,6 @@ mod d3b {
     ///     vfs client leg → CONTINUITY_OK.
     /// Never returns.
     fn svc_revoke_leg(s: ServiceSlots, handle_slot: u64) -> ! {
-        // The door probes deposit our client endpoint as requester —
-        // the provider's REQUESTER_EP is a *slot number* in this shared
-        // CSpace, and IPC deposits land at fresh slots (never clobber),
-        // so vfs's deposited cap survives. Save the slot now and
-        // restore it after each probe so vfs traffic replies keep
-        // landing on vfs's endpoint. vfs's cap itself is IPC-delivered
-        // (not under the claim window) and rides out the revoke.
-        let requester_save = unsafe { REQUESTER_EP };
-
         let _ = signal(SVC_D2I_SLOT, SVC_D2I_LEGS_DONE);
         print("[D3] svc legs done\n");
 
@@ -1610,9 +1594,6 @@ mod d3b {
         } else {
             print("[D3] FAIL reason=svc-dead-probe-not-err\n");
             park();
-        }
-        unsafe {
-            REQUESTER_EP = requester_save;
         }
         let _ = signal(SVC_D2I_SLOT, SVC_D2I_DEATH_OK);
 
@@ -1667,9 +1648,6 @@ mod d3b {
         } else {
             print("[D3] FAIL reason=svc-gen2-probe-not-done\n");
             park();
-        }
-        unsafe {
-            REQUESTER_EP = requester_save;
         }
 
         // Continuity end-to-end: the vfs server (registered before the
@@ -1831,14 +1809,14 @@ mod d3b {
             // Provider first: the claim-arm session on the domain's own
             // door must complete before `blk` is published — once the
             // registry hands the door out, a requester (vfs_server's
-            // mount) could claim the single REQUESTER_EP mid-leg.
+            // mount) could claim the single-requester binding mid-leg.
             spawn_provider(s);
             direct_service_session(s, scratch_lba);
             register_blk(s);
-            // 27.5 pacing: `blk` is published → the init choreo may
-            // spawn the staged vfs_server now; it paces us back via
-            // VFS_UP once `vfs` is registered (the 512-try lookup below
-            // could not cover spawn+mount+register otherwise).
+            // 27.5 pacing: `blk` is published → the init choreo
+            // releases our vfs leg via VFS_UP (28.5: vfs is a domain
+            // peer; the bounded lookup below covers its
+            // mount+register).
             let _ = signal(SVC_D2I_SLOT, SVC_D2I_BLK_LIVE);
             let mut seen: u64 = 0;
             while seen & SVC_I2D_VFS_UP == 0 {
@@ -2011,15 +1989,12 @@ mod d3b {
                     } else {
                         session_open = true;
                         session_tid = out[0];
-                        // cap_slots[0] lands at out[13] — kept for wire
-                        // continuity; reply-bound callers need no deposit.
-                        let ep = out[13];
+                        // cap_slots[0] lands at out[13] — the
+                        // reply-bound wire needs no deposit (27-rev
+                        // F-8: nothing consumes the slot).
                         print("[D3] HELLO deposit slot=");
-                        print_u64(ep);
+                        print_u64(out[13]);
                         print("\n");
-                        unsafe {
-                            REQUESTER_EP = ep;
-                        }
                         d3::D3_OP_ACK
                     }
                 }

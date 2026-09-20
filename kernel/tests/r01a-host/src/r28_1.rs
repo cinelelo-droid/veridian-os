@@ -287,22 +287,21 @@ mod tests {
     }
 
     /// The agent-profile path survives intact (DQ-28-3a): main gates
-    /// `stage_vfs_elf` + the `spawn_agent` fallback on
-    /// `spec_claims_elf("vfs_server.elf")` — a profile whose spec table
-    /// drops the vfs entry keeps the mailbox transport, and the blk
-    /// choreo's `vfs_len != 0` leg self-skips once staging is
-    /// suppressed.
+    /// the `spawn_agent` fallback on `spec_claims_elf("vfs_server.elf")`
+    /// — a profile whose spec table drops the vfs entry keeps the
+    /// mailbox transport. 28.5 removed the choreo's staged-ELF leg
+    /// (the domain path carries no `VFS_STAGE` at all): an unclaimed
+    /// ELF is spawned directly at boot.
     #[test]
     fn agent_profile_path_retained_source_pin() {
         let main = flat(&read_anchor(INIT_MAIN));
         assert!(main.contains("ifcrate::loader::spec_claims_elf(\"vfs_server.elf\")"));
-        assert!(main.contains("crate::loader::stage_vfs_elf(vfs_data)"));
         assert!(main.contains("AgentKind::VfsServer"));
         assert!(main.contains("spawn_agent("));
         let loader = flat(&read_anchor(INIT_LOADER));
         assert!(
-            loader.contains("ifvfs_len!=0{"),
-            "blk choreo keeps the staged-ELF guard (self-skip when claimed)"
+            !loader.contains("VFS_STAGE"),
+            "the choreo's staged-ELF leg is deleted (28.5)"
         );
         assert!(loader.contains("fnstart_domain_choreo"));
     }
@@ -347,11 +346,11 @@ mod tests {
             (416, 420, "virtio_blk anchor window 416..419"),
             (420, 445, "vmm_smoke staging band 420..444"),
             (445, 450, "e1000 anchor window 445..449"),
-            (450, 460, "choreo slots 450..457 + SVC_PACER_TCB 458 + VFS_READY_NOTIF 459"),
+            (450, 460, "choreo slots 450..457 + VFS_READY_NOTIF 459 (458 pacer retired 28.5)"),
             (460, 465, "validate-time claim windows 460..464"),
             (465, 490, "tcg_driver staging band 465..489"),
             (490, 491, "AGENT_MEM_GRANT_SLOT 490"),
-            (491, 496, "vfs mailbox 491..494 + svc bridge TCB 495"),
+            (491, 496, "vfs mailbox 491..493 agent-profile transport (494/495 retired 28.5)"),
             (500, 600, "agent frame-staging floor (FRAME_ALLOC_START=500 + idx*1000 strides)"),
             (1000, 1040, "console objects CPTR_CON_* 1000..1039"),
             (1200, 1240, "test-registry rodata staging 1200..1239"),

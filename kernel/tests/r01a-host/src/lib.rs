@@ -6889,6 +6889,14 @@ pub mod r28_3;
 // event (`ipc_deadline == evt.deadline`).
 pub mod r28_4;
 
+// ─── Phase 28.5 (p28/e-retire): svc-profile scaffolding retirement —
+// pacer mint/thread deleted behind the P28-R7 pacerless-green gate,
+// the init-side mailbox bridge wiring (staging, choreo-paced spawn,
+// bridge thread, proxied registration, svc_domain_up coupling) and the
+// 27-rev F-8 dead state all swept; agent-profile mailbox transport
+// retained (DQ-28-3a).
+pub mod r28_5;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

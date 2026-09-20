@@ -73,10 +73,6 @@ const BLK_LOOKUP_RETRIES: u32 = 4096;
 /// is idempotent at the leg level).
 const PROVIDER_RETRIES: u32 = 16;
 
-/// The evidence client's receive endpoint (deposited by the D3_VFS_HELLO
-/// cap transfer) — kept for wire continuity; the reply-bound wire needs
-/// no deposit.
-static mut CLIENT_EP: u64 = 0;
 
 #[panic_handler]
 fn panic(_: &PanicInfo) -> ! {
@@ -457,9 +453,6 @@ fn serve(
                 } else {
                     session_open = true;
                     session_tid = out[0];
-                    unsafe {
-                        CLIENT_EP = out[13];
-                    }
                     D3_OP_ACK
                 }
             }
