@@ -40,7 +40,10 @@ it — so the unblock had no correct target. When the recorded sender had
 
 The fix removes the unconditional sender unblock; a delivered send's sender
 never needs a wake here, and a queued sender is always woken by the arm that
-popped it.
+popped it. The identical `unblock_thread(pending.sender_idx)` in the two
+`SYS_REPLY_RECV` pending-consume arms shares the same wrong assumption (the
+pending producer was running at deposit — same callsite class, same one-line
+deletion) and was removed too.
 
 ## Instrumentation used (removed after the run)
 
@@ -48,8 +51,10 @@ popped it.
 `syscall/mod.rs`: post-push relink detectors, foreign-pop detectors, an
 unblock trace (`cur=` attribution), and resume-time queue-membership checks
 (head-field test — sole members have clean links). Evidence:
-`kernel/logs/r28-6/decay-seed-instrumented.log` (seed + wedge capture) and
-`kernel/logs/r28-6/fix-verify/logs/r28-4-svc-tcg.log` (clean fixed run).
+`kernel/logs/r28-6/decay-seed-instrumented.log` (seed + wedge capture),
+`kernel/logs/r28-6/fix-verify/logs/r28-4-svc-tcg.log` (SYS_RECV-arm fix,
+clean run), and `kernel/logs/r28-6/fix-verify-siblings/logs/r28-4-svc-tcg.log`
+(same fix extended to the two SYS_REPLY_RECV consume arms, post-28.5 rebase).
 
 ## Host pin
 
@@ -102,7 +107,8 @@ bugs become visible (baseline runs never survived long enough to reach either):
 
 The corruption family — a queue-linked thread whose queue reference outlives
 its membership (readied without pop, or deleted without dequeue) — is now
-closed at the SYS_RECV callsite, but the queue model has no membership check
+closed at all three pending-consume callsites, but the queue model has no
+membership check
 at push/pop/teardown time and no link-vs-field consistency assertion. Cheap
 defense-in-depth candidates: `unblock_thread` refuses to ready a thread still
 named by an IPC queue; `push_*` refuses/relinks an already-linked node; TCB

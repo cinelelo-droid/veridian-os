@@ -21,6 +21,9 @@ disposition=FIX LANDED (small root cause): SYS_RECV pending-consume arm ran
   unblock_thread(pending.sender_idx) unconditionally; a delivered send's
   sender never blocked and may be queue-linked on another endpoint ->
   ready-without-unlink -> re-push self-loop -> stale-head pops -> wedge.
+  Same wrong assumption deleted in both SYS_REPLY_RECV pending-consume arms.
+post-rebase=ea2714d (merged 28.5); verify run fix-verify-siblings green.
+host_post_rebase=1705/0/19
 exposed_defects=
   1) init ai_daemon imbalance -> SYS_TCB_MIGRATE to offline core under -smp 1
      -> smp.rs frozen-topology panic when target is Ready (racy; also takes
