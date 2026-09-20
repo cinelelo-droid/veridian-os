@@ -22,6 +22,13 @@ adv-interleave-restages	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-t
 torn-store-partial	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-term
 torn-store-commit-rejected	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-term
 torn-store-failed-chunk	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-term
-device-err-recovery	FAIL:recovery load not served
-summary	pass=20 fail=1 skip=0
-verdict=FAIL
+device-err-recovery	PASS	n/a-wire:term-payload,post-term
+close-epoch-teardown	PASS	n/a-wire:term-payload,post-term
+close-idempotent	PASS	n/a-wire:term-payload,post-term
+close-lapses-armed-pull	PASS	n/a-wire:term-payload,post-term
+close-clears-tid-binding	PASS	n/a-wire:term-payload,post-term
+foreign-tid-close-busy	PASS	n/a-wire:term-payload,post-term
+non-next-op-lapses-pull	PASS	n/a-wire:term-payload,post-term
+err-reply-lapses-pull	PASS	n/a-wire:term-payload,post-term
+summary	pass=28 fail=0 skip=0
+verdict=PASS

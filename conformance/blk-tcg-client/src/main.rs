@@ -38,6 +38,10 @@
 //! content against the deterministic D1 superblock prefix.
 //! 30.5 adds the v2 legs' machinery: a foreign-tid HELLO sibling, the
 //! bounded `send_once` probe, `recv_unsolicited`/`abandon_stream`.
+//! 31.7 (A-31-BLK v1.1) adds the v3 legs: `D3_OP_CLOSE` on the door
+//! plus a persistent foreign-op sibling (HELLO + CLOSE from a second
+//! tid — the domain spec mints one provider-TCB slot, so the sibling
+//! serves every foreign op off a notification-driven request word).
 
 #![no_std]
 #![no_main]
@@ -51,13 +55,14 @@ use blk_conf::table::render;
 use libveridian::ddenv::{DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_VERSION, Ddenv};
 use libveridian::ipc::{OP_LOOKUP, ServiceName};
 use libveridian::syscalls::{
-    print, signal, tcb_configure, tcb_create, tcb_start, thread_arg0, yield_now,
+    print, signal, tcb_configure, tcb_create, tcb_start, thread_arg0, wait, yield_now,
 };
 use libveridian::types::{CapRights, CapType, Capability, MessageRegisters, RecvOutput};
 use veridian_shared::d3_contract as d3;
 use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
     DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_REQ_NOTIF_SLOT,
+    DOMAIN_SERVICE_RSP_NOTIF_SLOT,
 };
 
 /// Reply deadline for every reply-bound leg — the same 27.5 bound the
@@ -162,6 +167,10 @@ struct DoorLink {
     stream_armed: bool,
     /// Byte offset of the pull cursor — the synthesized CHUNK header.
     stream_off: u64,
+    /// 31.7: the foreign-op sibling is spawned once — the domain spec
+    /// mints a single provider-TCB slot (98), so the parked thread
+    /// serves every foreign leg off FOREIGN_REQ.
+    foreign_spawned: bool,
 }
 
 impl DoorLink {
@@ -171,26 +180,76 @@ impl DoorLink {
             pending: None,
             stream_armed: false,
             stream_off: 0,
+            foreign_spawned: false,
         }
+    }
+
+    /// 31.7: run one op on the foreign sibling — spawned once on the
+    /// minted provider-TCB slot; its kernel-delivered sender tid
+    /// differs from this thread's, which is the leg's entire point.
+    /// The sibling's reply word comes back over statics + the domain's
+    /// request notification (minted, unused by this claims-free spec).
+    fn foreign_op(&mut self, op: u64) -> Result<u64, LinkError> {
+        if !self.foreign_spawned {
+            unsafe {
+                FOREIGN_EP = self.provider_ep;
+            }
+            // Stack top 0 → the kernel auto-provisions one in this
+            // domain's vspace (SYS_TCB_CONFIGURE); vspace/cspace 0
+            // keep the domain's.
+            if tcb_create(DOMAIN_SERVICE_PROVIDER_TCB_SLOT, 0) == u64::MAX
+                || tcb_configure(
+                    DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
+                    foreign_op_thread as *const () as u64,
+                    0,
+                    0,
+                    0,
+                ) == u64::MAX
+                || tcb_start(DOMAIN_SERVICE_PROVIDER_TCB_SLOT) == u64::MAX
+            {
+                return Err(LinkError::Closed);
+            }
+            self.foreign_spawned = true;
+        }
+        unsafe {
+            FOREIGN_REQ = op;
+            FOREIGN_REPLY = u64::MAX;
+        }
+        // Post the request (notification bits latch — a signal ahead
+        // of the sibling's wait is never lost) and await its reply.
+        let _ = signal(DOMAIN_SERVICE_RSP_NOTIF_SLOT, 1);
+        await_foreign_reply()
     }
 }
 
-/// 30.5 foreign-tid leg: a sibling thread issues HELLO on the provider
-/// door — the door binds the epoch by sender tid, so only a real second
-/// thread is a foreign requester (the client cannot forge a tid). Its
-/// SYS_CALL reply lands here; `DOMAIN_SERVICE_REQ_NOTIF_SLOT` wakes the
-/// main thread. The minted provider-TCB slot (98) is used once.
+/// 30.5 foreign-tid leg, generalized at 31.7: a sibling thread issues
+/// session-boundary ops on the provider door — the door binds the
+/// epoch by sender tid, so only a real second thread is a foreign
+/// requester (the client cannot forge a tid). The spec mints ONE
+/// provider-TCB slot (98), so the sibling persists: each foreign op
+/// posts its op word to FOREIGN_REQ + RSP_NOTIF@101, the reply lands
+/// on FOREIGN_REPLY + REQ_NOTIF@100 wakes the main thread.
 static mut FOREIGN_EP: u64 = 0;
+static mut FOREIGN_REQ: u64 = 0;
 static mut FOREIGN_REPLY: u64 = u64::MAX;
 
-extern "C" fn foreign_hello_thread() -> ! {
+extern "C" fn foreign_op_thread() -> ! {
     let ep = unsafe { FOREIGN_EP };
-    let word = door_hello(ep);
-    unsafe {
-        FOREIGN_REPLY = word;
+    loop {
+        let _ = wait(DOMAIN_SERVICE_RSP_NOTIF_SLOT);
+        let op = unsafe { FOREIGN_REQ };
+        // HELLO carries the endpoint cap deposit; every other op is a
+        // bare reply-bound call (the reply is the op's own answer).
+        let word = if op == d3::D3_OP_HELLO {
+            door_hello(ep)
+        } else {
+            call_words(ep, &[op, 0, 0, 0, 0, 0, 0, 0])
+        };
+        unsafe {
+            FOREIGN_REPLY = word;
+        }
+        let _ = signal(DOMAIN_SERVICE_REQ_NOTIF_SLOT, 1);
     }
-    let _ = signal(DOMAIN_SERVICE_REQ_NOTIF_SLOT, 1);
-    park()
 }
 
 /// Bounded wait for the foreign thread's reply — polling the static
@@ -334,31 +393,33 @@ impl D3Link for DoorLink {
         Observability::DOOR_WIRE
     }
 
-    /// 30.5: the foreign-tid leg — spawn the sibling on the minted
-    /// provider-TCB slot; its HELLO's kernel-delivered sender tid
-    /// differs from this thread's, which is the leg's entire point.
-    /// The sibling's reply word comes back over statics + the domain's
-    /// request notification (minted, unused by this claims-free spec).
     fn foreign_hello(&mut self) -> Result<u64, LinkError> {
-        unsafe {
-            FOREIGN_EP = self.provider_ep;
-            FOREIGN_REPLY = u64::MAX;
+        self.foreign_op(d3::D3_OP_HELLO)
+    }
+
+    /// 31.7 (A-31-BLK v1.1): the teardown op — one reply-bound call;
+    /// the ACK is this call's own answer. Resend-safe (CLOSE is
+    /// idempotent), so the lapse-retry loop matches `send`.
+    fn close(&mut self) -> Result<u64, LinkError> {
+        for _ in 0..OP_RETRIES {
+            match call_words(self.provider_ep, &[d3::D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]) {
+                word @ (d3::D3_OP_ACK | d3::D3_OP_ERR) => {
+                    // Teardown lapses the pull — the requester-side
+                    // arm is dead too.
+                    self.stream_armed = false;
+                    return Ok(word);
+                }
+                CALL_ERROR | CALL_TIMEOUT => yield_now(),
+                _ => return Err(LinkError::Closed),
+            }
         }
-        // Stack top 0 → the kernel auto-provisions one in this domain's
-        // vspace (SYS_TCB_CONFIGURE); vspace/cspace 0 keep the domain's.
-        if tcb_create(DOMAIN_SERVICE_PROVIDER_TCB_SLOT, 0) == u64::MAX
-            || tcb_configure(
-                DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
-                foreign_hello_thread as *const () as u64,
-                0,
-                0,
-                0,
-            ) == u64::MAX
-            || tcb_start(DOMAIN_SERVICE_PROVIDER_TCB_SLOT) == u64::MAX
-        {
-            return Err(LinkError::Closed);
-        }
-        await_foreign_reply()
+        Err(LinkError::Timeout)
+    }
+
+    /// 31.7: a foreign tid's CLOSE on the open epoch — the sibling's
+    /// reply word is the provider's typed busy ERR on conformance.
+    fn foreign_close(&mut self) -> Result<u64, LinkError> {
+        self.foreign_op(d3::D3_OP_CLOSE)
     }
 
     /// 30.5: a single bounded attempt for the post-fault probe — a

@@ -74,8 +74,8 @@ mod tests {
         }
         let flat_cases = flat(&cases);
         assert!(
-            flat_cases.contains("CASE_COUNT:usize=21"),
-            "v2 grows the case list additively to twenty-one"
+            flat_cases.contains("CASE_COUNT:usize=28"),
+            "v3 grows the case list additively to twenty-eight (31.7)"
         );
         // DQ-29-3: the fresh-provider knob exists and the TCG config
         // sets it true (door_probe no longer HELLOs).
@@ -98,13 +98,14 @@ mod tests {
         );
     }
 
-    /// The pinned host table is the v1 ten + v2's eleven PASS rows +
-    /// the summary row (30.5 additive — v1 rows untouched).
+    /// The pinned host table is the v1 ten + v2's eleven + v3's seven
+    /// PASS rows + the summary row (30.5/31.7 additive — v1/v2 rows
+    /// untouched).
     #[test]
     fn loopback_expected_table_pinned() {
         let expected = read_anchor(LOOPBACK_EXPECTED);
-        assert_eq!(expected.matches("\tPASS").count(), 21);
-        assert!(expected.contains("summary\tpass=21 fail=0 skip=0"));
+        assert_eq!(expected.matches("\tPASS").count(), 28);
+        assert!(expected.contains("summary\tpass=28 fail=0 skip=0"));
     }
 
     /// The TCG client is adapted to the reply-bound door wire: HELLO

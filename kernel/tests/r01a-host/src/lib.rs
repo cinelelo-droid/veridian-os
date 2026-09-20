@@ -7111,6 +7111,12 @@ pub mod r31_5;
 // packet-vs-buffer bounds, event-queue transport reset, and the
 // P31-R8 malformed-input battery for the vsock surface.
 pub mod r31_4;
+
+// ─── Phase 31.7 (p31/7-blkfix): the F-30-05-1 provider corrective —
+// every published used entry consumed on success AND error exits, the
+// shared chain restored, D3_OP_CLOSE teardown + pull lapse on the door,
+// and the conformance v3 legs (re-pinned recovery verdict).
+pub mod r31_7;
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

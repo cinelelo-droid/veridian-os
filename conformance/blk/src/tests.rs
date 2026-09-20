@@ -247,6 +247,19 @@ impl D3Link for DoorWireSim {
     fn foreign_hello(&mut self) -> Result<u64, LinkError> {
         Ok(self.provider.hello_reply(!self.tid))
     }
+
+    /// 31.7 (A-31-BLK v1.1): the teardown op — its reply is the call's
+    /// own answer on the door wire.
+    fn close(&mut self) -> Result<u64, LinkError> {
+        self.step([d3::D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0])
+            .ok_or(LinkError::Closed)
+    }
+
+    /// 31.7: a foreign sender's CLOSE — answered directly like
+    /// `foreign_hello`.
+    fn foreign_close(&mut self) -> Result<u64, LinkError> {
+        Ok(self.provider.close_reply(!self.tid))
+    }
 }
 
 /// The wire-shaped run: all ten cases pass with the unobservable
@@ -272,8 +285,8 @@ fn door_wire_cells_mark_unobservable_and_payload_is_checked() {
     );
     let table = rendered(&verdicts);
     assert!(
-        table.contains("summary\tpass=21 fail=0 skip=0"),
-        "the wire-shaped run passes all twenty-one cases:\n{table}"
+        table.contains("summary\tpass=28 fail=0 skip=0"),
+        "the wire-shaped run passes all twenty-eight cases:\n{table}"
     );
     // The synthesized sub-assertions are honestly marked: the load
     // cases skip chunk-offset + chunk-pad + terminator + post-term,
@@ -357,4 +370,32 @@ fn foreign_hello_ack_fails_foreign_tid_case() {
 fn strict_hello_fails_malformed_leg() {
     let verdicts = run_with_mutation(Mutation::StrictHello);
     assert!(case_failed(&verdicts, "adv-hello-malformed"));
+}
+
+/// 31.7: a provider that ACKs a foreign-tid CLOSE (the epoch dies by
+/// a foreign hand) must fail the busy-close leg.
+#[test]
+fn foreign_close_ack_fails_busy_case() {
+    let verdicts = run_with_mutation(Mutation::NoBusyOnForeignClose);
+    assert!(case_failed(&verdicts, "foreign-tid-close-busy"));
+}
+
+/// 31.7: a provider that refuses a dead-epoch CLOSE (strict reading —
+/// ERR where the contract demands idempotent ACK) must fail the
+/// idempotence leg.
+#[test]
+fn strict_close_fails_idempotent_leg() {
+    let verdicts = run_with_mutation(Mutation::StrictClose);
+    assert!(case_failed(&verdicts, "close-idempotent"));
+}
+
+/// 31.7: a provider whose pull cursor survives non-NEXT ops (the
+/// un-amended shape) must fail the lapse legs — a NEXT after the
+/// interleaving op serves residual staged words instead of DONE.
+#[test]
+fn sticky_pull_fails_lapse_legs() {
+    let verdicts = run_with_mutation(Mutation::StickyPull);
+    assert!(case_failed(&verdicts, "non-next-op-lapses-pull"));
+    assert!(case_failed(&verdicts, "err-reply-lapses-pull"));
+    assert!(case_failed(&verdicts, "close-lapses-armed-pull"));
 }

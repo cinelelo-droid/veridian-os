@@ -457,7 +457,12 @@ CHAIN_A=(
     "[init] 'vfs_server.elf' claimed by a DRIVER_DOMAINS spec"
     "[loader] Spawning driver domain 'tcg_driver.elf"
     "[init-tcg] choreo thread started"
-    "[loader] Spawning driver domain 'virtio_blk_driver.elf"
+    # Tear-proof tail for the same reason as "'vfs" below: TCG
+    # interleaved the driver's boot-arg print mid-marker (observed at
+    # 31.7 iter 2 — "domain '<TCG-DRIVER> boot arg0=…\n
+    # virtio_blk_driver.elf'..."), so the marker is the line's tail;
+    # the '[init] claimed' line ends `' claimed`, never `'...`.
+    "blk_driver.elf'..."
     "[loader] domain service 'blk' plumbed"
     "[init-svc] svc choreo suppressed"
     "[loader] Spawning driver domain 'vfs_server.elf"
@@ -665,9 +670,10 @@ for ((i = 1; i <= repeat_n; i++)); do
     # no mailbox/bridge transport exists to print.
     # `reason=no-session` would mean the DQ-28-9a single-requester
     # binding fired — every requester here is pinned singleton. The
-    # 30.5 exception: `reason=busy` is EXPECTED exactly once (the
-    # foreign-tid leg's typed rejection), so it moved out of this list
-    # into a count gate below. The post-exit [#GP] after TCG-DRIVER
+    # 30.5 exception: `reason=busy` is EXPECTED exactly twice — the
+    # 30.5 foreign-tid HELLO leg and the 31.7 foreign-tid CLOSE leg
+    # (A-31-BLK v1.1's busy teardown refusal) — so it moved out of
+    # this list into a count gate below. The post-exit [#GP] after TCG-DRIVER
     # PASS is the documented process_exit signature, not a failure; an
     # IPC_TIMEOUT_FIRED is the post-28.3 armed-deadline lapse —
     # expected, not a wedge.
@@ -699,8 +705,8 @@ for ((i = 1; i <= repeat_n; i++)); do
     done
     echo "iter${i}_claim_delivered_count=$(grep -cF "claim delivered" "$iter_log" || true)" >> "$cmd_side"
     busy_n="$(grep -cF 'reason=busy' "$iter_log" || true)"
-    if [[ "$busy_n" -eq 1 ]]; then
-        echo "iter${i}_busy_gate=exactly_once" >> "$cmd_side"
+    if [[ "$busy_n" -eq 2 ]]; then
+        echo "iter${i}_busy_gate=exactly_twice" >> "$cmd_side"
     else
         echo "iter${i}_busy_gate=UNEXPECTED count=$busy_n" >> "$cmd_side"
     fi
