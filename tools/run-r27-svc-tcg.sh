@@ -578,7 +578,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     # driver-created DmaDomain lands at handle+1 (66), the service
     # band is minted at 96..99, the sync notifs at 67/68, and the
     # typed ERR reasons name each rejection leg.
-    for detail in "VBLK_DDENV_CORROBORATED gen=" "handle=65" "dma_auth=64" "VBLK_DMA_DOMAIN_CREATED id=" "slot=66" "reason=no-hello" "reason=unknown-op" "reason=oversized-range" "reason=device-io" "[init-svc] re-claim gen="; do
+    for detail in "VBLK_DDENV_CORROBORATED gen=" "handle=65" "dma_auth=64" "VBLK_DMA_DOMAIN_CREATED id=" "slot=69" "reason=no-hello" "reason=unknown-op" "reason=oversized-range" "reason=device-io" "[init-svc] re-claim gen="; do
         line="$(grep -nF "$detail" "$iter_log" | head -n1 || true)"
         if [[ -n "$line" ]]; then
             echo "iter${i}_detail_found=$detail" >> "$cmd_side"
