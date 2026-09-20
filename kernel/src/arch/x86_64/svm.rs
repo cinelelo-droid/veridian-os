@@ -66,6 +66,7 @@ const VMCB_CONTROL_INTERCEPT_DR_READ: usize = 0x004;
 const VMCB_CONTROL_INTERCEPT_DR_WRITE: usize = 0x006;
 const VMCB_CONTROL_INTERCEPT_EXCEPTIONS: usize = 0x008;
 const VMCB_CONTROL_INTERCEPT_MISC1: usize = 0x00c;
+const VMCB_CONTROL_INTERCEPT_MISC2: usize = 0x010;
 const VMCB_CONTROL_IOPM_BASE_PA: usize = 0x040;
 const VMCB_CONTROL_MSRPM_BASE_PA: usize = 0x048;
 const VMCB_CONTROL_TSC_OFFSET: usize = 0x050;
@@ -112,6 +113,10 @@ const SVM_INTERCEPT_IOIO: u64 = 1 << 27;
 const SVM_INTERCEPT_MSR: u64 = 1 << 28;
 const SVM_INTERCEPT_SHUTDOWN: u64 = 1 << 31;
 const SVM_INTERCEPT_VMRUN: u64 = 1 << 32;
+// MISC2 intercepts (APM Vol. 2, VMCB offsets 0x010-0x013): INTR = bit 32
+// of the combined intercept word, NMI = bit 33.
+const SVM_INTERCEPT_INTR: u32 = 1 << 0;
+const SVM_INTERCEPT_NMI: u32 = 1 << 1;
 
 const DRY_RUN_ASID: u32 = 1;
 const DRY_RUN_GUEST_RIP: u64 = 0x1000;
@@ -328,6 +333,7 @@ pub struct VmcbSegment {
 }
 
 #[repr(C)]
+#[derive(Debug)]
 pub struct SvmExitFrame {
     pub rax: u64,
     pub rbx: u64,
@@ -347,7 +353,10 @@ pub struct SvmExitFrame {
 }
 
 impl SvmExitFrame {
-    const fn zeroed() -> Self {
+    /// `pub(crate)` for the Phase-29 Ring-3 `SYS_VCPU_RUN` arm (P29-R6):
+    /// the per-vcpu exit frame persists across `svm_vmrun_stub` entries so
+    /// guest GPR state accumulates honestly between runs.
+    pub(crate) const fn zeroed() -> Self {
         Self {
             rax: 0,
             rbx: 0,
@@ -1105,6 +1114,24 @@ impl VmcbPage {
         self.write_u32(0x64, vector)
     }
 
+    /// Read `int_vector` back — the delivered virtual vector reported
+    /// for a `VINTR` exit.
+    pub fn read_int_vector(&self) -> Result<u32, SvmError> {
+        self.read_u32(0x64)
+    }
+
+    /// Phase 29 (DQ-29-8): arm the MISC2 INTR/NMI intercepts so a host
+    /// tick during `VMRUN` produces `EXIT_INTR`/`EXIT_NMI` rather than
+    /// being silently merged into the next unrelated exit. Kept out of
+    /// `set_intercepts_basic` — that set is shared with the earlier
+    /// in-kernel smoke paths whose behavior is frozen.
+    pub(crate) fn set_intr_intercepts(&mut self) -> Result<(), SvmError> {
+        self.write_u32(
+            VMCB_CONTROL_INTERCEPT_MISC2,
+            SVM_INTERCEPT_INTR | SVM_INTERCEPT_NMI,
+        )
+    }
+
     /// §9.4 `Vcpu::pause` — arm or disarm the HLT intercept.
     pub(crate) fn set_hlt_intercept(&mut self, enable: bool) -> Result<(), SvmError> {
         let mut misc1 = self.read_u64(VMCB_CONTROL_INTERCEPT_MISC1)?;
@@ -1163,6 +1190,46 @@ impl VmcbPage {
 
     pub fn set_guest_rax(&mut self, value: u64) -> Result<(), SvmError> {
         self.write_u64(VMCB_SAVE_RAX, value)
+    }
+
+    /// Guest `RAX` from the save area — the value the #VMEXIT actually
+    /// captured (the `SvmExitFrame`'s `rax` slot holds the host's
+    /// VMSAVE'd value instead).
+    pub fn read_guest_rax(&self) -> Result<u64, SvmError> {
+        self.read_u64(VMCB_SAVE_RAX)
+    }
+
+    /// TSC offset at control `0x50` (Phase 29: pinned to 0 so guest time
+    /// reads are unscaled — an honest absence of a TSC model).
+    pub fn set_tsc_offset(&mut self, value: u64) -> Result<(), SvmError> {
+        self.write_u64(VMCB_CONTROL_TSC_OFFSET, value)
+    }
+
+    /// VMCB clean-bits mask (0 = every field rewritten each entry —
+    /// conservative while the Ring-3 arm is young).
+    pub fn set_clean_bits(&mut self, value: u32) -> Result<(), SvmError> {
+        self.write_u32(VMCB_CONTROL_CLEAN_BITS, value)
+    }
+
+    /// Cold-boot state for a Ring-3-run vCPU (P29-R5/R6): real mode, all
+    /// segments based at 0, `RIP=0` so the first guest fetch is `GPA 0`
+    /// of the guest NPT — the bare-payload convention. Called once per
+    /// vcpu at first entry; later entries keep accumulated state.
+    pub fn set_guest_boot_real_mode(&mut self) -> Result<(), SvmError> {
+        self.set_guest_segments_real_mode()?;
+        self.set_guest_cr0(CR0_ET | CR0_NE)?; // PE=0: real mode
+        self.set_guest_cr3(0)?;
+        self.set_guest_cr4(CR4_MCE)?;
+        self.set_guest_dr6(DR6_RESET)?;
+        self.set_guest_dr7(DR7_RESET)?;
+        self.set_guest_cpl(0)?;
+        self.set_guest_efer(0)?;
+        self.set_guest_rip(0)?;
+        self.set_guest_rsp(0)?;
+        self.set_guest_rflags(GUEST_RFLAGS_RESERVED)?;
+        self.set_guest_rax(0)?;
+        self.set_guest_cr2(0)?;
+        self.set_guest_pat(DEFAULT_PAT)
     }
 
     pub fn set_guest_cr2(&mut self, value: u64) -> Result<(), SvmError> {
@@ -3653,7 +3720,15 @@ fn write_vm_hsave_pa(phys: u64) -> Result<u64, SvmError> {
 /// supplied. VMLOAD/VMSAVE cover the SVM state that VMRUN does not switch
 /// automatically; the host save page is the same page programmed into
 /// VM_HSAVE_PA during explicit SVM init.
-unsafe fn svm_vmrun_stub(vmcb_pa: u64, host_save_pa: u64, frame: *mut SvmExitFrame) -> u64 {
+///
+/// `pub(crate)` for the Phase-29 Ring-3 `SYS_VCPU_RUN` arm (P29-R6): the
+/// R0.5 `Vcpu` path reuses exactly this entry — one vmrun implementation,
+/// no second path.
+pub(crate) unsafe fn svm_vmrun_stub(
+    vmcb_pa: u64,
+    host_save_pa: u64,
+    frame: *mut SvmExitFrame,
+) -> u64 {
     let status: u64;
     // INVARIANT: the manual slot arithmetic below reads the 9-push block
     // as [rsp]=rdx(host_save_pa), [rsp+8]=rsi(frame), [rsp+16]=rdi(vmcb_pa)
@@ -3734,4 +3809,166 @@ unsafe fn svm_vmrun_stub(vmcb_pa: u64, host_save_pa: u64, frame: *mut SvmExitFra
         );
     }
     status
+}
+
+// ─── Phase 29 (P29-R5/R6): Ring-3 SYS_VCPU_RUN plumbing ─────────────────
+//
+// The Ring-3 Vcpu run arm (crate::vm) reuses exactly this plumbing — one
+// vmrun implementation, no second entry path. The items below are
+// visibility plumbing only: no behavior change to the in-kernel smoke
+// paths, which stay frozen per charter §3.
+
+/// Idempotent host-SVM enablement for the Ring-3 `SYS_VCPU_RUN` arm:
+/// `VM_CR` lock gate, `EFER.SVME`, the BSP host-save page, and
+/// `VM_HSAVE_PA` — the host half of `init_bsp_svm` without the smoke
+/// VMCB (each Ring-3 vcpu carries its own). Returns the host-save
+/// physical address `svm_vmrun_stub` needs. BSP-only in this phase:
+/// the host-save page is a per-CPU resource and only BSP's is
+/// provisioned — the vm.rs arm refuses other CPUs first.
+pub(crate) fn ensure_bsp_host_svm() -> Result<u64, SvmError> {
+    let mut host = BSP_SVM.lock();
+    if host.state == SvmInitState::Enabled {
+        return match host.hsave.as_ref() {
+            Some(hsave) => Ok(hsave.phys.as_u64()),
+            // An Enabled host with no host-save page is contradictory
+            // state — fail closed rather than guess.
+            None => Err(SvmError::MissingCapability("svm host save state")),
+        };
+    }
+    validate_vm_cr()?;
+    enable_svme()?;
+    let hsave = host.ensure_hsave()?;
+    let hsave_pa = hsave.phys.as_u64();
+    write_vm_hsave_pa(hsave_pa)?;
+    host.state = SvmInitState::Enabled;
+    Ok(hsave_pa)
+}
+
+/// Highest-priority host LAPIC vector that is in-service (ISR) or
+/// pending (IRR) — a best-effort diagnostic for `EXIT_INTR` records
+/// (DQ-29-8). The vm.rs arm calls this inside `without_interrupts` so a
+/// tick that preempted the guest is still parked in the IRR. `0` when
+/// the line already drained through the host IDT or no LAPIC line is
+/// raised; the VMM-side `ExternalInterrupt` then carries vector 0.
+pub(crate) fn lapic_exit_vector() -> u8 {
+    unsafe {
+        let lapic = (0xFEE0_0000u64 + DIRECT_MAP_OFFSET) as *const u32;
+        // ISR 0x100..=0x170 then IRR 0x200..=0x270: 8 registers of 32
+        // bits each, 16-byte stride — bit i of window w is vector
+        // w * 32 + i (highest window first = highest vector).
+        for window in (0..8usize).rev() {
+            let isr = lapic.add((0x100 + window * 0x10) / 4).read_volatile();
+            if isr != 0 {
+                return (window * 32 + 31 - isr.leading_zeros() as usize) as u8;
+            }
+        }
+        for window in (0..8usize).rev() {
+            let irr = lapic.add((0x200 + window * 0x10) / 4).read_volatile();
+            if irr != 0 {
+                return (window * 32 + 31 - irr.leading_zeros() as usize) as u8;
+            }
+        }
+        0
+    }
+}
+
+/// Vm-owned SVM permission bitmaps for the Ring-3 `SYS_VCPU_RUN` arm
+/// (P29-R6, R0.5 §2.1). The IOPM is one bit per 16-bit port (the
+/// architectural 12 KiB map inside a 16 KiB allocation); the MSRPM is
+/// two bits per MSR over three architectural 8K-MSR ranges — read bit at
+/// position `2*(msr & 3)`, write at `+1` (APM 24593 §15.11). Zeroed at
+/// provisioning = intercept nothing; `SYS_VM_SET_*_INTERCEPT` programs
+/// bits at control-plane time so the run arm only points the VMCB at the
+/// pages.
+#[derive(Debug)]
+pub struct SvmInterceptBitmaps {
+    iopm: SvmPage,
+    msrpm: SvmPage,
+}
+
+/// MSRPM range bases — each range covers `MSRPM_RANGE_MSRS` MSRs in
+/// 2048 bytes (2 bits per MSR). The fourth architectural range
+/// (`0xC001_4000+`) is reserved in AMD's layout and stays unprogrammable.
+const MSRPM_RANGE_BASES: [u32; 3] = [0x0, 0xc000_0000, 0xc001_0000];
+const MSRPM_RANGE_MSRS: u32 = 0x2000;
+const MSRPM_RANGE_BYTES: usize = 2048;
+
+impl SvmInterceptBitmaps {
+    /// Allocate both bitmaps zeroed (intercept nothing) — called from
+    /// `crate::vm::provision_vm_state` when the Vm selects the SVM
+    /// backend.
+    pub fn new() -> Result<Self, SvmError> {
+        Ok(Self {
+            iopm: SvmPage::new_zeroed_order("vm-iopm", IOPM_ORDER)?,
+            msrpm: SvmPage::new_zeroed_order("vm-msrpm", MSRPM_ORDER)?,
+        })
+    }
+
+    pub fn iopm_phys(&self) -> u64 {
+        self.iopm.phys.as_u64()
+    }
+
+    pub fn msrpm_phys(&self) -> u64 {
+        self.msrpm.phys.as_u64()
+    }
+
+    fn set_iopm_bit(&mut self, port: u16, intercept: bool) {
+        unsafe {
+            let byte = (self.iopm.virt as *mut u8).add((port >> 3) as usize);
+            if intercept {
+                *byte |= 1 << (port & 7);
+            } else {
+                *byte &= !(1 << (port & 7));
+            }
+        }
+    }
+
+    /// Arm (or disarm) the IOPM bits covering `port..port + len` (the
+    /// range saturates at the architecturally last port). The IOPM is
+    /// per-port and direction-blind — `SYS_VM_SET_IO_INTERCEPT`'s
+    /// IN/OUT flag narrows *reported* exits but the hardware map still
+    /// traps both directions (APM 24593 §15.10); that is an honest
+    /// contract-side restriction recorded in the method contract.
+    pub fn intercept_io_range(&mut self, port: u16, len: u16, intercept: bool) {
+        let end = (port as u32).saturating_add(len as u32).min(0x1_0000);
+        for p in port as u32..end {
+            self.set_iopm_bit(p as u16, intercept);
+        }
+    }
+
+    /// Arm (or disarm) the MSRPM pair for `msr`. `Err(BadBitmap)` when
+    /// the index falls outside the three programmable ranges — the
+    /// control plane reports the typed refusal rather than silently
+    /// skipping the intercept.
+    pub fn intercept_msr(
+        &mut self,
+        msr: u32,
+        read: bool,
+        write: bool,
+        intercept: bool,
+    ) -> Result<(), SvmError> {
+        let (range, base) = MSRPM_RANGE_BASES
+            .iter()
+            .enumerate()
+            .find(|(_, base)| msr >= **base && msr < **base + MSRPM_RANGE_MSRS)
+            .map(|(i, b)| (i, *b))
+            .ok_or(SvmError::BadBitmap("svm-msrpm range"))?;
+        let byte_off =
+            range * MSRPM_RANGE_BYTES + ((msr - base) / 4) as usize;
+        let bit = 2 * ((msr & 3) as u8);
+        unsafe {
+            let byte = (self.msrpm.virt as *mut u8).add(byte_off);
+            if intercept && read {
+                *byte |= 1 << bit;
+            } else if !intercept {
+                *byte &= !(1 << bit);
+            }
+            if intercept && write {
+                *byte |= 1 << (bit + 1);
+            } else if !intercept {
+                *byte &= !(1 << (bit + 1));
+            }
+        }
+        Ok(())
+    }
 }

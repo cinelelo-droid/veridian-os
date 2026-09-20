@@ -1,34 +1,49 @@
-//! Phase 14.5 / B1 — minimal Ring-3 VMM consumer skeleton.
+//! Phase 29 (29.4) — `vmm_smoke` bare-payload runner.
 //!
-//! This component exercises the full R0.5 Vm-family lifecycle from user
-//! mode: authority acquisition, Vm creation, GuestMemory derivation and
-//! mapping, Vcpu creation, run/pause, and clean process exit (which
-//! triggers the §9 teardown pass).
+//! Exercises the full R0.5 Vm-family path from ring 3 against the
+//! checked-in 16-bit payload blob (P29-R7 — the blob is data, no
+//! assembler dependency):
 //!
-//! Real VMX/SVM execution is host-gated.  The skeleton logs the backend
-//! kind and any typed error so the evidence honestly distinguishes:
+//!   authority → `SYS_VM_CREATE` → `SYS_VM_DERIVE_GMEM` →
+//!   `SYS_GMEM_MAP` × 2 (GPA 0 = blob page, GPA 0x1000 = scratch;
+//!   GPA 0x2000 deliberately unmapped) → `SYS_VCPU_CREATE` →
+//!   intercept programming (`SYS_VM_SET_IO_INTERCEPT` port 0xE9,
+//!   `SYS_VM_SET_MSR_INTERCEPT` MSR 0xC0010114 read+write) →
+//!   bounded `SYS_VCPU_RUN` loop → `SYS_VCPU_PAUSE` → unmap → exit.
 //!
-//! - `VM_BACKEND_VMX` / `VM_BACKEND_SVM` from `vm_create`  
-//!   → real hardware (or QEMU/TCG emulated hardware) evidence.
-//! - `SYS_ERR_VM_UNSUPPORTED` / `SYS_ERR_VM_DENIED` / `SYS_ERR_VM_INVALID`  
-//!   → host-gated / missing authority / malformed argument.
-//! - Success up to but not including a real `vmlaunch`/`vmrun`  
-//!   → ModelOnly is a host-test backend and is not reachable from ring 3.
+//! Evidence classes (P29-R8): on this TCG box the profile CPU has SVM
+//! and NP but no NRIP-save (DQ-29-1), so the run arm's hard precondition
+//! (P29-R5) refuses `SYS_VCPU_RUN` with `MissingCapability("nrips")`
+//! → `SYS_ERR_VM_UNSUPPORTED`. That refusal is the pinned PASS marker;
+//! the real vmrun exit matrix stays K-pending until the AMD nested-KVM
+//! box lands, and the legs below run unmodified there.
+//!
+//! Per DQ-29-4 the `SYS_VCPU_RUN` wire today is RAX=0, RDX=kind,
+//! R8=payload0, R9=payload1 — R8 is NOT guest NRIP yet (that packing is
+//! the A-29-1 `SYS_VCPU_REGS` amendment, drafted in
+//! `vmm_smoke/A-29-1-DRAFT.md`). Payloads below are printed as `p0`/`p1`.
 
 #![no_std]
 #![no_main]
 
 use core::panic::PanicInfo;
+use core::ptr;
 
 use libveridian::syscalls::{
-    gmem_map, gmem_unmap, print, process_exit, retype, thread_id, vcpu_create, vcpu_pause,
-    vcpu_run, vm_create, vm_derive_gmem, vm_inject_interrupt, vm_set_io_intercept,
-    vm_set_msr_intercept,
+    frame_unmap, gmem_map, gmem_unmap, print, process_exit, retype, thread_id, vcpu_create,
+    vcpu_pause, vcpu_run, vm_create, vm_derive_gmem, vm_set_io_intercept, vm_set_msr_intercept,
+    vspace_map_frame,
 };
 use libveridian::{
-    CAP_TYPE_FRAME, GMAP_PERM_EXEC, GMAP_PERM_READ, GMAP_PERM_WRITE, SYS_ERR_VM_DENIED,
-    SYS_ERR_VM_INVALID, SYS_ERR_VM_UNSUPPORTED, VM_BACKEND_SVM, VM_BACKEND_VMX,
-    VCPU_RUN_EXIT_CPUID, VCPU_RUN_EXIT_HALT,
+    CAP_TYPE_FRAME, FRAME_MAP_WRITE, GMAP_PERM_EXEC, GMAP_PERM_READ, GMAP_PERM_WRITE,
+    IO_INTERCEPT_OUT, IO_INTERCEPT_SIZE_1, IO_INTERCEPT_SIZE_SHIFT, MSR_INTERCEPT_READ,
+    MSR_INTERCEPT_WRITE, SYS_ERR_VM_DENIED, SYS_ERR_VM_INVALID, SYS_ERR_VM_UNSUPPORTED,
+    VCPU_RUN_EXIT_CPUID, VCPU_RUN_EXIT_DEBUG, VCPU_RUN_EXIT_EPT_VIOLATION,
+    VCPU_RUN_EXIT_EXCEPTION, VCPU_RUN_EXIT_EXTERNAL_INTERRUPT, VCPU_RUN_EXIT_HALT,
+    VCPU_RUN_EXIT_INVALID_INSTRUCTION, VCPU_RUN_EXIT_IO, VCPU_RUN_EXIT_MSR,
+    VCPU_RUN_EXIT_NESTED_PAGING_FAILURE, VCPU_RUN_EXIT_NPF, VCPU_RUN_EXIT_PAUSE,
+    VCPU_RUN_EXIT_SHUTDOWN, VCPU_RUN_EXIT_TIMER, VCPU_RUN_EXIT_UNKNOWN, VM_BACKEND_SVM,
+    VM_BACKEND_VMX,
 };
 
 /// Minimal root CSpace layout (ADR-0005 + DDENV authority delivery).
@@ -43,11 +58,41 @@ use libveridian::{
 // F-22-4 (22.4d): SELF_CNODE removed — CPtrs in this smoke client are
 // bare root-CNode slot indices (radix-0 self root).
 const UNTYPED_SLOT: u64 = 1;
-const BACKING_FRAME_SLOT: u64 = 2;
+/// Backing frame for guest-physical page `GPA_BLOB` (0x0).
+const BLOB_FRAME_SLOT: u64 = 2;
+/// Backing frame for guest-physical page `GPA_SCRATCH` (0x1000).
+const SCRATCH_FRAME_SLOT: u64 = 3;
 const VMM_AUTHORITY_SLOT: u64 = 32;
 const VM_CAP_SLOT: u64 = 4;
 const GMEM_CAP_SLOT: u64 = 5;
 const VCPU_CAP_SLOT: u64 = 6;
+
+/// Scratch VA used to stage the blob into its backing frame before the
+/// frame is mapped as guest memory (same convention as the TCG driver's
+/// MMIO window).
+const STAGE_VADDR: u64 = 0x0000_4000_0000_0000;
+
+/// Guest-physical addresses: blob page at 0, writable scratch page at
+/// 0x1000, and 0x2000 left unmapped on purpose — the payload's load
+/// from [0x2000] is the `VmExit::Npf` leg.
+const GPA_BLOB: u64 = 0x0;
+const GPA_SCRATCH: u64 = 0x1000;
+const GPA_UNMAPPED: u64 = 0x2000;
+
+/// Intercept programming (P29-R6 — the bitmaps are programmed by the
+/// kernel at control-op time so the K legs run unmodified):
+/// - `OUT` to debug port `0xE9`, 1 byte.
+/// - `MSR_VM_CR` (`0xC0010114`), read + write.
+const DEBUG_IO_PORT: u16 = 0x00e9;
+const GUEST_MSR: u32 = 0xc001_0114;
+
+/// The checked-in bare payload — `vmm_smoke/payload/blob.bin`
+/// (listing: `blob.asm`). 4 KiB, 16-bit real mode, RIP 0.
+const BLOB: &[u8; 4096] = include_bytes!("../payload/blob.bin");
+
+/// Bound on the exit loop — defense against a non-terminating guest;
+/// the blob's `HLT` ends the sequence well inside this limit.
+const MAX_EXITS: u32 = 8;
 
 #[panic_handler]
 fn panic(_: &PanicInfo) -> ! {
@@ -106,9 +151,56 @@ fn describe_err(code: u64) -> &'static str {
 fn describe_exit(kind: u64) -> &'static str {
     match kind {
         VCPU_RUN_EXIT_HALT => "HALT",
+        VCPU_RUN_EXIT_PAUSE => "PAUSE",
+        VCPU_RUN_EXIT_IO => "IO",
+        VCPU_RUN_EXIT_MSR => "MSR",
         VCPU_RUN_EXIT_CPUID => "CPUID",
-        _ => "OTHER",
+        VCPU_RUN_EXIT_EXCEPTION => "EXCEPTION",
+        VCPU_RUN_EXIT_EPT_VIOLATION => "EPT_VIOLATION",
+        VCPU_RUN_EXIT_NPF => "NPF",
+        VCPU_RUN_EXIT_SHUTDOWN => "SHUTDOWN",
+        VCPU_RUN_EXIT_INVALID_INSTRUCTION => "INVALID_INSTRUCTION",
+        VCPU_RUN_EXIT_EXTERNAL_INTERRUPT => "EXTERNAL_INTERRUPT",
+        VCPU_RUN_EXIT_TIMER => "TIMER",
+        VCPU_RUN_EXIT_NESTED_PAGING_FAILURE => "NESTED_PAGING_FAILURE",
+        VCPU_RUN_EXIT_DEBUG => "DEBUG",
+        VCPU_RUN_EXIT_UNKNOWN => "UNKNOWN",
+        _ => "UNRECOGNIZED",
     }
+}
+
+/// Carve one 4 KiB `Frame` cap out of the bootstrap untyped.
+fn retype_frame(dest_slot: u64, tag: &str) -> bool {
+    let rc = retype(UNTYPED_SLOT, dest_slot, CAP_TYPE_FRAME, 12, 1);
+    if rc != 0 {
+        print("[vmm_smoke] retype frame ");
+        print(tag);
+        print(" FAILED rc=");
+        print_u64(rc);
+        print("\n");
+        return false;
+    }
+    true
+}
+
+/// Stage `BLOB` into the backing frame behind `frame_cptr` by mapping
+/// that frame into this process's VSpace at `STAGE_VADDR`.
+fn stage_blob(frame_cptr: u64) -> bool {
+    let rc = vspace_map_frame(frame_cptr, STAGE_VADDR, FRAME_MAP_WRITE);
+    if rc != 0 {
+        print("[vmm_smoke] vspace_map_frame(stage) FAILED rc=");
+        print_u64(rc);
+        print("\n");
+        return false;
+    }
+    // SAFETY: the frame is 4 KiB, mapped writable at STAGE_VADDR, and
+    // BLOB is exactly 4 KiB — ranges are disjoint and in bounds.
+    unsafe {
+        ptr::copy_nonoverlapping(BLOB.as_ptr(), STAGE_VADDR as *mut u8, BLOB.len());
+    }
+    let _ = frame_unmap(frame_cptr);
+    print("[vmm_smoke] payload staged (4096B at GPA 0)\n");
+    true
 }
 
 #[unsafe(no_mangle)]
@@ -117,43 +209,35 @@ pub extern "C" fn _start() -> ! {
     print_u64(thread_id());
     print("\n");
 
-    // 1. Carve a 4 KiB backing frame from the bootstrap untyped.
-    let rc = retype(
-        UNTYPED_SLOT,
-        BACKING_FRAME_SLOT,
-        CAP_TYPE_FRAME,
-        12, // 4 KiB
-        1,
-    );
-    if rc != 0 {
-        print("[vmm_smoke] retype frame FAILED rc=");
-        print_u64(rc);
-        print("\n");
+    // 1. Carve the two 4 KiB backing frames: GPA 0 (blob) and GPA
+    //    0x1000 (scratch). GPA 0x2000 is deliberately left unmapped —
+    //    the blob's load from it is the NPF leg.
+    if !retype_frame(BLOB_FRAME_SLOT, "blob") || !retype_frame(SCRATCH_FRAME_SLOT, "scratch") {
         process_exit();
     }
-    print("[vmm_smoke] backing frame retyped\n");
+    if !stage_blob(BLOB_FRAME_SLOT) {
+        process_exit();
+    }
+    print("[vmm_smoke] backing frames retyped (GPA 0 + 0x1000)\n");
 
     // 2. Create a Vm under the DDENV-delivered `VM_HOSTING` authority
     //    cap at `VMM_AUTHORITY_SLOT` (cptr 32 — installed by init's
     //    `SYS_DEVICE_CLAIM` on this domain's behalf; R0.8 §6 / row 50).
-    //    `vm_create` returns the selected backend on success (VMX=1, SVM=2).
+    //    `vm_create` returns the selected backend on success (VMX=1,
+    //    SVM=2).
     match vm_create(VMM_AUTHORITY_SLOT, VM_CAP_SLOT, 0 /* auto */) {
         Ok(backend) => {
             print("[vmm_smoke] vm_create OK backend=");
             match backend {
                 VM_BACKEND_VMX => print("VMX"),
                 VM_BACKEND_SVM => print("SVM"),
-                _ => {
-                    print_u64(backend);
-                }
+                _ => print_u64(backend),
             }
             print("\n");
 
             // 3. Derive the one-per-Vm GuestMemory cap.
-            // F-22-4 (22.4d): SELF_CNODE == 0, so `SELF_CNODE << 6` was a
-            // vestigial no-op — the CPtr is just the root slot index.
-            let cptr = VM_CAP_SLOT; // root cnode slot VM_CAP_SLOT
-            if let Err(e) = vm_derive_gmem(cptr, GMEM_CAP_SLOT) {
+            let vm_cptr = VM_CAP_SLOT;
+            if let Err(e) = vm_derive_gmem(vm_cptr, GMEM_CAP_SLOT) {
                 print("[vmm_smoke] vm_derive_gmem FAILED ");
                 print(describe_err(e));
                 print("\n");
@@ -161,20 +245,25 @@ pub extern "C" fn _start() -> ! {
             }
             print("[vmm_smoke] gmem derived\n");
 
-            // 4. Map the backing frame at GPA 0x0 with R/W/X.
+            // 4. Map both backing frames as guest memory (R/W/X).
             let gmem_cptr = GMEM_CAP_SLOT;
-            let frame_cptr = BACKING_FRAME_SLOT;
             let perms = GMAP_PERM_READ | GMAP_PERM_WRITE | GMAP_PERM_EXEC;
-            if let Err(e) = gmem_map(gmem_cptr, frame_cptr, 0, perms) {
-                print("[vmm_smoke] gmem_map FAILED ");
+            if let Err(e) = gmem_map(gmem_cptr, BLOB_FRAME_SLOT, GPA_BLOB, perms) {
+                print("[vmm_smoke] gmem_map GPA 0 FAILED ");
                 print(describe_err(e));
                 print("\n");
                 process_exit();
             }
-            print("[vmm_smoke] gmem mapped at GPA 0x0\n");
+            if let Err(e) = gmem_map(gmem_cptr, SCRATCH_FRAME_SLOT, GPA_SCRATCH, perms) {
+                print("[vmm_smoke] gmem_map GPA 0x1000 FAILED ");
+                print(describe_err(e));
+                print("\n");
+                process_exit();
+            }
+            print("[vmm_smoke] gmem mapped at GPA 0x0 + 0x1000 (0x2000 unmapped)\n");
 
             // 5. Create a Vcpu.
-            if let Err(e) = vcpu_create(cptr, VCPU_CAP_SLOT) {
+            if let Err(e) = vcpu_create(vm_cptr, VCPU_CAP_SLOT) {
                 print("[vmm_smoke] vcpu_create FAILED ");
                 print(describe_err(e));
                 print("\n");
@@ -182,39 +271,85 @@ pub extern "C" fn _start() -> ! {
             }
             print("[vmm_smoke] vcpu created\n");
 
-            // 6. Program intercepts (best-effort; real application logic lives
-            //    in a full VMM, not this skeleton).
-            let _ = vm_set_msr_intercept(cptr, 0xc000_0080, 0);
-            let _ = vm_set_io_intercept(cptr, 0x80, 0);
-            let _ = vm_inject_interrupt(cptr, 0x20);
+            // 6. Program the intercept set the payload provokes
+            //    (P29-R6). Bitmaps live on the Vm; the run arm points
+            //    each VMCB at them.
+            if let Err(e) = vm_set_io_intercept(
+                vm_cptr,
+                DEBUG_IO_PORT,
+                IO_INTERCEPT_OUT | (IO_INTERCEPT_SIZE_1 << IO_INTERCEPT_SIZE_SHIFT),
+            ) {
+                print("[vmm_smoke] set_io_intercept FAILED ");
+                print(describe_err(e));
+                print("\n");
+                process_exit();
+            }
+            if let Err(e) = vm_set_msr_intercept(
+                vm_cptr,
+                GUEST_MSR,
+                MSR_INTERCEPT_READ | MSR_INTERCEPT_WRITE,
+            ) {
+                print("[vmm_smoke] set_msr_intercept FAILED ");
+                print(describe_err(e));
+                print("\n");
+                process_exit();
+            }
+            print("[vmm_smoke] intercepts armed: io=0xe9/1b-out msr=0xc0010114/rw\n");
 
-            // 7. Run the vCPU.  Real VMX/SVM vmlaunch/vmrun is host-gated in
-            //    this phase: the kernel returns VM_UNSUPPORTED rather than
-            //    executing it.  The skeleton still observes the §9.4 entry
-            //    contract and any ModelOnly path is not reachable here.
+            // 7. Bounded `SYS_VCPU_RUN` loop (P29-R6). On TCG the first
+            //    entry hits the P29-R5 precondition: the profile CPU has
+            //    SVM+NP but no NRIP-save, so the kernel returns
+            //    MissingCapability("nrips") -> SYS_ERR_VM_UNSUPPORTED —
+            //    the pinned PASS-by-refusal marker below. On the AMD
+            //    nested-KVM box these legs run unmodified: each Ok
+            //    returns one guest #VMEXIT (kind in RDX, payloads
+            //    R8/R9) and the loop resumes the guest until HLT.
             let vcpu_cptr = VCPU_CAP_SLOT;
-            let mut exit = 0u64;
-            let mut payload0 = 0u64;
-            let mut payload1 = 0u64;
-            match vcpu_run(vcpu_cptr, &mut exit, &mut payload0, &mut payload1) {
-                Ok(()) => {
-                    print("[vmm_smoke] vcpu_run exit=");
-                    print(describe_exit(exit));
-                    print(" p0=");
-                    print_hex(payload0);
-                    print(" p1=");
-                    print_hex(payload1);
-                    print("\n");
-                }
-                Err(e) => {
-                    print("[vmm_smoke] vcpu_run FAILED ");
-                    print(describe_err(e));
-                    print(" (real VMX/SVM is host-gated in B1)\n");
+            let mut ran_exits = false;
+            for i in 0..MAX_EXITS {
+                let mut exit = 0u64;
+                let mut p0 = 0u64;
+                let mut p1 = 0u64;
+                match vcpu_run(vcpu_cptr, &mut exit, &mut p0, &mut p1) {
+                    Ok(()) => {
+                        ran_exits = true;
+                        print("[vmm_smoke] vcpu_run[");
+                        print_u64(i as u64);
+                        print("] exit=");
+                        print(describe_exit(exit));
+                        print(" p0=");
+                        print_hex(p0);
+                        print(" p1=");
+                        print_hex(p1);
+                        print("\n");
+                        // Halt/Shutdown end the payload program; any
+                        // other exit resumes the guest.
+                        if exit == VCPU_RUN_EXIT_HALT || exit == VCPU_RUN_EXIT_SHUTDOWN {
+                            break;
+                        }
+                    }
+                    Err(SYS_ERR_VM_UNSUPPORTED) => {
+                        // TCG profile refusal — pinned marker for the
+                        // T-class evidence leg (P29-R5/P29-R8).
+                        print("[VMM] VCPU_RUN refused: nrips\n");
+                        break;
+                    }
+                    Err(e) => {
+                        print("[vmm_smoke] vcpu_run FAILED ");
+                        print(describe_err(e));
+                        print(" rc=");
+                        print_hex(e);
+                        print("\n");
+                        break;
+                    }
                 }
             }
+            if ran_exits {
+                print("[vmm_smoke] guest exit matrix observed (K-class)\n");
+            }
 
-            // 8. Pause the vCPU, then cleanly exit.  `SYS_PROCESS_EXIT` will
-            //    invoke the kernel teardown path and destroy this CSpace.
+            // 8. Pause the vCPU, unmap, and exit cleanly — process exit
+            //    runs the §9 teardown pass and destroys this CSpace.
             if let Err(e) = vcpu_pause(vcpu_cptr) {
                 print("[vmm_smoke] vcpu_pause FAILED ");
                 print(describe_err(e));
@@ -222,9 +357,9 @@ pub extern "C" fn _start() -> ! {
             } else {
                 print("[vmm_smoke] vcpu paused\n");
             }
-
-            // Demonstrate unmap before exit (optional lifecycle step).
-            let _ = gmem_unmap(gmem_cptr, 0);
+            let _ = gmem_unmap(gmem_cptr, GPA_BLOB);
+            let _ = gmem_unmap(gmem_cptr, GPA_SCRATCH);
+            let _ = GPA_UNMAPPED; // documentation constant — never mapped
         }
         Err(e) => {
             print("[vmm_smoke] vm_create FAILED ");
