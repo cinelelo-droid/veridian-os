@@ -40,9 +40,7 @@ choreo-proxied registration, pacer thread), and the deferred-residuals
 sweep (spawn_unwind's VSpace/TCB orphan → architect ruling; the 27-rev
 minors).
 
-Rulings are marked **(provisional — architect owns)** — this plan's
-best read of the contract + reviews; they need architect confirmation
-before implementation steps start.
+Rulings **RATIFIED (architect-signed)** — confirmed at plan acceptance.
 
 **Milestone selection (the evaluation the task asked for):**
 - **(a) another service/domain milestone — CHOSEN.** Track-E's
@@ -117,7 +115,7 @@ before implementation steps start.
 
 ## Rulings
 
-| ID | Ruling (provisional — architect owns) |
+| ID | Ruling (RATIFIED — architect) |
 |---|---|
 | P28-R1 | The contract is normative. No `docs/ring0/` text is rewritten by implementation lanes; divergences are flagged to the architect (R-24-6 carried). `shared/src/d3_contract.rs`, `shared/src/slot_layout.rs`, `shared/src/ddenv.rs` are contract-frozen — additive-only, no renumbering. |
 | P28-R2 | One commit per step, sidecar per step (`kernel/logs/solo-integration/r28-*-*.cmd.txt`), ledger rows here only. No `cargo fmt --all` (R-24-5 carried). |
@@ -289,5 +287,5 @@ registry-as-domain bootstrap work (DQ-28-8); 24.7 external review
 | Role | Sign-off |
 |---|---|
 | PLANNING lane (this draft) | `phase28: PLAN-PHASE28 draft` |
-| ARCHITECT (rulings + step acceptance) | **pending-architect** — P28-R1..R8 provisional; DQ-28-1..9 await disposition |
+| ARCHITECT (rulings + step acceptance) | **RATIFIED** — P28-R1..R8 confirmed; steps as drafted. DQ dispositions: DQ-28-1→zero-entry DDENV (uniform door); DQ-28-2→(a) main thread serves, provider minted-unused; DQ-28-3→(a) bridge retained for agent profile only; DQ-28-4→(b) kernel-side teardown bound to lifecycle if tractable, else (c) documented bound — NO new verb this phase (ABI-freeze-relevant: ruled deliberate); DQ-28-5→bounded diagnosis as drafted; DQ-28-6→evidence gate as drafted (pacer deleted only after green pacerless runs); DQ-28-7→e1000 deferred to Phase-29 headline; the two rulings (BAR authoring point, G3 scope extension) stay OPEN — decide at P29 planning, not prematurely; DQ-28-8→registry stays agent; DQ-28-9→(a) pinned single-requester + typed busy ERR |
 | RE-REVIEWER | — |
