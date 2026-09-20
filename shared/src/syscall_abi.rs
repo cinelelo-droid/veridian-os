@@ -227,8 +227,27 @@ pub const CLAIM_ACCESS_EXCLUSIVE: u64 = 0;
 /// `DeviceAccess` encoding: Shared — resolves like Exclusive until a
 /// per-class sharing row is amended in (R0.8 §1.5).
 pub const CLAIM_ACCESS_SHARED: u64 = 1;
-/// 71–79 reserved for the device/broker block.
+/// 72–79 reserved for the device/broker block; row 71 is consumed by
+/// A-29-1 (`SYS_VCPU_REGS`, Phase 30.1 — architect allocation ratified
+/// in PLAN-PHASE30). The `SYS_DEVICE_RESERVED_71` name stays pinned.
 pub const SYS_DEVICE_RESERVED_71: u64 = 71;
+/// `SYS_VCPU_REGS` (A-29-1, row 71 — the VMM register door, Phase 30.1):
+/// a read/write door over the guest register image the kernel already
+/// holds (`SvmExitFrame` GPRs + VMCB `RSP`/`RIP`/`RFLAGS`/`NRIP`).
+/// Scalars in, scalars out — no user pointer (P30-R4 / DQ-30-2):
+///   RDI = vcpu CPtr (WRITE), RSI = op (`VCPU_REGS_OP_*`),
+///   RDX = reg_id (`VCPU_REG_*`; ignored by ops 2/3 — the op names the
+///   register), R10 = value (ops 1/2), RAX = 0 / err,
+///   RDX(out) = register value (ops 0/3).
+/// Refusals: unallocated op or reg-id → `SYS_ERR_VM_INVALID`; `NRIP`
+/// writes → `SYS_ERR_VM_INVALID` (read-only hardware field); a dying or
+/// non-`Parked` vCPU → `SYS_ERR_VM_INVALID` (the register file is owned
+/// by an in-flight entry); missing `WRITE`/CDT/cap shape → the usual
+/// `SYS_ERR_VM_DENIED`/`SYS_ERR_VM_INVALID` bands. Under DQ-30-1(b) the
+/// guest-state defaults are authored at `SYS_VCPU_CREATE`, so door
+/// writes before the first entry stick — `SYS_VCPU_RUN` never touches
+/// guest state.
+pub const SYS_VCPU_REGS: u64 = 71;
 pub const SYS_DEVICE_RESERVED_72: u64 = 72;
 pub const SYS_DEVICE_RESERVED_73: u64 = 73;
 pub const SYS_DEVICE_RESERVED_74: u64 = 74;
@@ -355,6 +374,47 @@ pub const VCPU_RUN_EXIT_TIMER: u64 = 12;
 pub const VCPU_RUN_EXIT_NESTED_PAGING_FAILURE: u64 = 13;
 pub const VCPU_RUN_EXIT_DEBUG: u64 = 14;
 pub const VCPU_RUN_EXIT_UNKNOWN: u64 = 15;
+
+// ── A-29-1 `SYS_VCPU_REGS` op + reg-id encoding (Phase 30.1, row 71) ──
+// `op` (RSI): ops 0/3 return the register value in RDX on success; ops
+// 1/2 take the value in R10. Op 2 (`SET_RIP`) is the draft's
+// "advance RIP := NRIP" verb — it ignores `reg_id` and writes the VMCB
+// `RIP` field directly; op 3 likewise ignores `reg_id`.
+pub const VCPU_REGS_OP_READ: u64 = 0;
+pub const VCPU_REGS_OP_WRITE: u64 = 1;
+pub const VCPU_REGS_OP_SET_RIP: u64 = 2;
+pub const VCPU_REGS_OP_READ_NRIP: u64 = 3;
+// `reg_id` (RDX): the closed enumeration, in `SvmExitFrame` field order
+// for the 14 frame-held GPRs, then the VMCB-held `RSP`, then
+// `RIP`/`RFLAGS`/`NRIP` (NRIP is read-only — `WRITE`/`SET_RIP` never
+// target it). Unallocated ids (>= `VCPU_REG_END`) → SYS_ERR_VM_INVALID.
+// Closed-extensible: A-30-1's sreg block (row 72, `SYS_VCPU_SREGS`)
+// appends at `VCPU_REG_END` without renumbering.
+pub const VCPU_REG_RAX: u64 = 0;
+pub const VCPU_REG_RBX: u64 = 1;
+pub const VCPU_REG_RCX: u64 = 2;
+pub const VCPU_REG_RDX: u64 = 3;
+pub const VCPU_REG_RSI: u64 = 4;
+pub const VCPU_REG_RDI: u64 = 5;
+pub const VCPU_REG_RBP: u64 = 6;
+pub const VCPU_REG_R8: u64 = 7;
+pub const VCPU_REG_R9: u64 = 8;
+pub const VCPU_REG_R10: u64 = 9;
+pub const VCPU_REG_R11: u64 = 10;
+pub const VCPU_REG_R12: u64 = 11;
+pub const VCPU_REG_R13: u64 = 12;
+pub const VCPU_REG_R14: u64 = 13;
+pub const VCPU_REG_R15: u64 = 14;
+/// `RSP` — architecturally a GPR but VMCB-held (the `SvmExitFrame`
+/// carries the other 14).
+pub const VCPU_REG_RSP: u64 = 15;
+pub const VCPU_REG_RIP: u64 = 16;
+pub const VCPU_REG_RFLAGS: u64 = 17;
+/// `NRIP` — the VMCB next-RIP field; meaningful under NRIP-save,
+/// read-only at the door (op 3, or op 0 read).
+pub const VCPU_REG_NRIP: u64 = 18;
+/// One past the last allocated reg-id — the first unallocated id.
+pub const VCPU_REG_END: u64 = 19;
 
 // ── Fault Reply Actions ────────────────────────────────────────────
 
