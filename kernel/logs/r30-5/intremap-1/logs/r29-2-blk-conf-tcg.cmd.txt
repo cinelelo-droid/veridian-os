@@ -1,0 +1,122 @@
+timestamp_start=2026-09-20T17:03:08+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm
+init_features=blk-conf-profile
+virtio_blk=1
+registry=1
+smp=1
+timeout_s=360
+repeat=3
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+iommu_device=intel-iommu,intremap=on
+disk_sha256=f2be37a426162ddc3f683a25dfddaa632388fade60165f101f7d6434fad99149
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci iommu_platform=on, isa-serial@0x3e8 irq=11)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 17:03:08 up  4:20,  0 users,  load average: 1.11, 0.46, 0.23
+command=qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:kernel/logs/r30-5/intremap-1/esp -chardev null,id=tcgirq -device isa-serial,iobase=0x3e8,irq=11,chardev=tcgirq -drive file=kernel/logs/r30-5/intremap-1/disks/test_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/r30-5/intremap-1/ovmf/OVMF_VARS-r29-2.fd -display none
+note=TCG emulated-evidence for the 29.2 BLK-CONF oracle leg (conformance client staged as vfs_server.elf on the claims-free spec, reply-bound door wire, svc choreo suppressed); not hardware, not a performance claim
+iter1_chainA=present_in_order
+iter1_chainAr=present_in_order
+iter1_chainB=present_in_order
+iter1_chainCONF=present_in_order
+iter1_chainC=present_in_order
+iter1_blkconf_table=pinned_match
+iter1_blkconf_verdict=NOT_PASS
+iter1_order_pair_ok=[loader] Spawning driver domain 'vfs_server.elf@343 -> [BLK-CONF] alive@374
+iter1_order_pair_ok=[D3] blk provider registered@527 -> [BLK-CONF] blk provider endpoint ok@535
+iter1_order_pairs=all_honored
+iter1_fail_pattern=FAIL:1220:[BLK-CONF] device-err-recovery	FAIL:recovery load not served
+iter1_fail_pattern=PANIC:1228:║            KERNEL PANIC                          ║
+iter1_detail_found=VBLK_DDENV_CORROBORATED gen=
+iter1_detail_found=handle=65
+iter1_detail_found=dma_auth=64
+iter1_detail_found=VBLK_DMA_DOMAIN_CREATED id=
+iter1_detail_found=slot=69
+iter1_detail_missing=00007ffffd000000
+iter1_detail_missing=client_ep=
+iter1_detail_found=reason=no-hello
+iter1_detail_found=reason=unknown-op
+iter1_detail_found=reason=oversized-range
+iter1_detail_found=reason=device-io
+iter1_detail_missing=[init-svc] re-claim gen=
+iter1_detail_found=[SCHED] IPC_TIMEOUT_ARMED
+iter1_detail_found=[SCHED] IPC_TIMEOUT_FIRED
+iter1_claim_delivered_count=2
+iter1_busy_gate=exactly_once
+iter1_blkconf_pass_count=0
+iter1_domain_spawned_count=3
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=BROKEN
+iter1_log_sha256=86a478d9af02783778fc07e57386f468a450dc4a1f8cdab4865ed3ec2dda7255
+iter2_chainA=present_in_order
+iter2_chainAr=present_in_order
+iter2_chainB=present_in_order
+iter2_chainCONF=present_in_order
+iter2_chainC_marker_out_of_order=irq notified gen2@390
+iter2_chainC=broken
+iter2_blkconf_table=pinned_match
+iter2_blkconf_verdict=NOT_PASS
+iter2_order_pair_ok=[loader] Spawning driver domain 'vfs_server.elf@344 -> [BLK-CONF] alive@368
+iter2_order_pair_ok=[D3] blk provider registered@516 -> [BLK-CONF] blk provider endpoint ok@525
+iter2_order_pairs=all_honored
+iter2_fail_pattern=FAIL:1215:[BLK-CONF] device-err-recovery	FAIL:recovery load not served
+iter2_fail_pattern=PANIC:1223:║            KERNEL PANIC                          ║
+iter2_detail_found=VBLK_DDENV_CORROBORATED gen=
+iter2_detail_found=handle=65
+iter2_detail_found=dma_auth=64
+iter2_detail_found=VBLK_DMA_DOMAIN_CREATED id=
+iter2_detail_found=slot=69
+iter2_detail_missing=00007ffffd000000
+iter2_detail_missing=client_ep=
+iter2_detail_found=reason=no-hello
+iter2_detail_found=reason=unknown-op
+iter2_detail_found=reason=oversized-range
+iter2_detail_found=reason=device-io
+iter2_detail_missing=[init-svc] re-claim gen=
+iter2_detail_found=[SCHED] IPC_TIMEOUT_ARMED
+iter2_detail_found=[SCHED] IPC_TIMEOUT_FIRED
+iter2_claim_delivered_count=2
+iter2_busy_gate=exactly_once
+iter2_blkconf_pass_count=0
+iter2_domain_spawned_count=3
+iter2_exit_status=124
+iter2_timeout_status=timed_out
+iter2_marker_chains=BROKEN
+iter2_log_sha256=0b7b6d54c3eb22e2145268d4cdf851a15790e53ccbe0de566613b52b6a19820b
+iter3_chainA=present_in_order
+iter3_chainAr=present_in_order
+iter3_chainB=present_in_order
+iter3_chainCONF=present_in_order
+iter3_chainC=present_in_order
+iter3_blkconf_table=pinned_match
+iter3_blkconf_verdict=NOT_PASS
+iter3_order_pair_ok=[loader] Spawning driver domain 'vfs_server.elf@343 -> [BLK-CONF] alive@367
+iter3_order_pair_ok=[D3] blk provider registered@516 -> [BLK-CONF] blk provider endpoint ok@518
+iter3_order_pairs=all_honored
+iter3_fail_pattern=FAIL:1214:[BLK-CONF] device-err-recovery	FAIL:recovery load not served
+iter3_fail_pattern=PANIC:1222:║            KERNEL PANIC                          ║
+iter3_detail_found=VBLK_DDENV_CORROBORATED gen=
+iter3_detail_found=handle=65
+iter3_detail_found=dma_auth=64
+iter3_detail_found=VBLK_DMA_DOMAIN_CREATED id=
+iter3_detail_found=slot=69
+iter3_detail_missing=00007ffffd000000
+iter3_detail_missing=client_ep=
+iter3_detail_found=reason=no-hello
+iter3_detail_found=reason=unknown-op
+iter3_detail_found=reason=oversized-range
+iter3_detail_found=reason=device-io
+iter3_detail_missing=[init-svc] re-claim gen=
+iter3_detail_found=[SCHED] IPC_TIMEOUT_ARMED
+iter3_detail_found=[SCHED] IPC_TIMEOUT_FIRED
+iter3_claim_delivered_count=2
+iter3_busy_gate=exactly_once
+iter3_blkconf_pass_count=0
+iter3_domain_spawned_count=3
+iter3_exit_status=124
+iter3_timeout_status=timed_out
+iter3_marker_chains=BROKEN
+iter3_log_sha256=ee63dbe09f33b6e3c2041a9c4dd7d3d96d343a6fe7b81843d1a3d37931c1a7e2
+timestamp_end=2026-09-20T17:21:09+00:00
+exit_status=1

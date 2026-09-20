@@ -52,4 +52,34 @@ pub trait D3Link {
     /// sub-assertions this link cannot carry and mark the cell
     /// `n/a-wire` for them.
     fn observability(&self) -> Observability;
+    /// 30.5: answers "did the provider push an unsolicited reply?" On
+    /// the reply-bound door wire nothing arrives unasked — an armed
+    /// NEXT pull is requester-driven, not a pending message — so this
+    /// surfaces only terminal words `send` already captured. The eager
+    /// loopback model has no lazy pull, so its queue pop IS this.
+    fn recv_unsolicited(&mut self) -> Result<[u64; 8], LinkError>;
+    /// 30.5: hang up on an armed load stream without draining it. The
+    /// contract is silent on pull-cursor lifetime; the merged provider
+    /// resets it on the next LOAD_RANGE, so abandoning is safe (the
+    /// finding is recorded in README). The eager model drains its
+    /// queued CHUNK..DONE tail here instead.
+    fn abandon_stream(&mut self);
+
+    /// 30.5: a single bounded attempt — no retries, short deadline.
+    /// The device-fault legs use it for the post-ERR probe: a provider
+    /// that never answers is itself the finding, and it must fail the
+    /// case fast instead of hanging the suite on the retry budget.
+    /// `Ok(())` means the door delivered *a* reply word — the caller
+    /// inspects `recv_unsolicited`/the armed state for which.
+    fn send_once(&mut self, msg: &[u64; 8]) -> Result<(), LinkError> {
+        self.send(msg)
+    }
+
+    /// 30.5: issue a HELLO from a sender that is not this session's
+    /// bound requester; returns the raw reply word delivered to that
+    /// foreign sender (`D3_OP_ACK`/`D3_OP_ERR`). The bound session's
+    /// own stream is untouched — on the real door wire the foreign
+    /// sender's reply rides its own SYS_CALL reply slot, so the model
+    /// returns the word directly instead of queueing it.
+    fn foreign_hello(&mut self) -> Result<u64, LinkError>;
 }

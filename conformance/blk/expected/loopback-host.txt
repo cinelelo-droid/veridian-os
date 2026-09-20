@@ -9,4 +9,15 @@ store-readback	PASS
 store-chunk-oversized	PASS
 unknown-op	PASS
 device-io	PASS
-summary	pass=10 fail=0 skip=0
+load-content-pinned	PASS
+reconnect-re-hello	PASS
+foreign-tid-hello	PASS
+adv-next-idle	PASS
+adv-ops-after-terminal	PASS
+adv-hello-malformed	PASS
+adv-interleave-restages	PASS
+torn-store-partial	PASS
+torn-store-commit-rejected	PASS
+torn-store-failed-chunk	PASS
+device-err-recovery	PASS
+summary	pass=21 fail=0 skip=0

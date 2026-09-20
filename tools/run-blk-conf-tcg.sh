@@ -1,7 +1,13 @@
 #!/usr/bin/env bash
-# run-blk-conf-tcg.sh — Phase 29.2 BLK-CONF v1 oracle TCG leg: the
-# conformance/blk client ELF runs the 10-case D3 wire suite against the
-# live Ring-3 `blk` provider under emulated IOMMU (QEMU/TCG).
+# run-blk-conf-tcg.sh — BLK-CONF oracle TCG leg (29.2 v1; 30.5 v2):
+# the conformance/blk client ELF runs the D3 wire suite — v1's 10
+# pinned cases plus 30.5's additive 11 (content-pinned loads, the
+# reconnect/foreign-tid epoch legs, adversarial ops, torn-STORE legs)
+# — against the live Ring-3 `blk` provider under emulated IOMMU
+# (QEMU/TCG). P30-R7: v2 rows append after `device-io`; no v1 row is
+# rewritten. 30.5's foreign-tid leg deliberately draws the door's one
+# `reason=busy` marker, so the fail-pattern scan carries a count gate
+# (exactly one busy per iteration) instead of a bare absence check.
 #
 # Derived from tools/run-r28-svc-tcg.sh (same kernel milestone triple,
 # domain spawn doors, tcg regression chain, --run-root artifact layout,
@@ -34,7 +40,7 @@
 #     vfs-lookup FAIL and no mid-run revoke)
 #   * the BLK-CONF client's own program order: domain-arm (RDI door +
 #     zero-entry DDENV) → `blk` OP_LOOKUP on registry@96 → reply-bound
-#     HELLO depositing client-EP@99 → the 10-case suite → the
+#     HELLO depositing client-EP@99 → the v2 21-case suite → the
 #     `[BLK-CONF]` verdict table + verdict=PASS
 #   * tcg_driver regression (the full 24.6b chain incl. gen-2 re-bind)
 #     unchanged — runs concurrently with the conformance evidence
@@ -656,13 +662,16 @@ for ((i = 1; i <= repeat_n; i++)); do
     # leg expects it (the driver FAILs out otherwise). `spawn denied`,
     # `mbx`, `mailbox`, `bridge` are the 28.4/28.5 absence proof: under the
     # claims-free spec the vfs path has no inventory door to deny and
-    # no mailbox/bridge transport exists to print. `reason=busy` /
+    # no mailbox/bridge transport exists to print.
     # `reason=no-session` would mean the DQ-28-9a single-requester
     # binding fired — every requester here is pinned singleton. The
-    # post-exit [#GP] after TCG-DRIVER PASS is the documented
-    # process_exit signature, not a failure; an IPC_TIMEOUT_FIRED is
-    # the post-28.3 armed-deadline lapse — expected, not a wedge.
-    for failpat in "FAIL" "PANIC" "panic" "unhandled" "MISMATCH" "VBLK_LEGACY_MODE" "VFS_LEGACY_MODE" "VBLK_RDI_MISMATCH" "VFS_RDI_MISMATCH" "VFS_DDENV_FAIL" "spawn denied" "spawn deferred" "blk live — spawning" "claim failed" "VBLK_DMA_DOMAIN_CREATE_FAILED" "VBLK_DDENV_FAIL" "re-claim FAILED" "choreo thread provisioning failed" "D3_OP_ERR" "mbx" "mailbox" "bridge" "reason=busy" "reason=no-session" "reason=blk-lookup" "reason=blk-hello" "reason=mount" "reason=vfs-register" "reason=vfs-lookup" "reason=blk-register" "reason=svc-i2d-wait" "reason=svc-handle-survived" "reason=svc-dead-probe-not-err" "reason=svc-gen2-handle-dead" "reason=svc-gen2-probe-not-done"; do
+    # 30.5 exception: `reason=busy` is EXPECTED exactly once (the
+    # foreign-tid leg's typed rejection), so it moved out of this list
+    # into a count gate below. The post-exit [#GP] after TCG-DRIVER
+    # PASS is the documented process_exit signature, not a failure; an
+    # IPC_TIMEOUT_FIRED is the post-28.3 armed-deadline lapse —
+    # expected, not a wedge.
+    for failpat in "FAIL" "PANIC" "panic" "unhandled" "MISMATCH" "VBLK_LEGACY_MODE" "VFS_LEGACY_MODE" "VBLK_RDI_MISMATCH" "VFS_RDI_MISMATCH" "VFS_DDENV_FAIL" "spawn denied" "spawn deferred" "blk live — spawning" "claim failed" "VBLK_DMA_DOMAIN_CREATE_FAILED" "VBLK_DDENV_FAIL" "re-claim FAILED" "choreo thread provisioning failed" "D3_OP_ERR" "mbx" "mailbox" "bridge" "reason=no-session" "reason=blk-lookup" "reason=blk-hello" "reason=mount" "reason=vfs-register" "reason=vfs-lookup" "reason=blk-register" "reason=svc-i2d-wait" "reason=svc-handle-survived" "reason=svc-dead-probe-not-err" "reason=svc-gen2-handle-dead" "reason=svc-gen2-probe-not-done"; do
         hit="$(grep -nF "$failpat" "$iter_log" | head -n1 || true)"
         if [[ -n "$hit" ]]; then
             echo "iter${i}_fail_pattern=${failpat}:${hit}" >> "$cmd_side"
@@ -689,6 +698,12 @@ for ((i = 1; i <= repeat_n; i++)); do
         fi
     done
     echo "iter${i}_claim_delivered_count=$(grep -cF "claim delivered" "$iter_log" || true)" >> "$cmd_side"
+    busy_n="$(grep -cF 'reason=busy' "$iter_log" || true)"
+    if [[ "$busy_n" -eq 1 ]]; then
+        echo "iter${i}_busy_gate=exactly_once" >> "$cmd_side"
+    else
+        echo "iter${i}_busy_gate=UNEXPECTED count=$busy_n" >> "$cmd_side"
+    fi
     echo "iter${i}_blkconf_pass_count=$(grep -cF 'verdict=PASS' "$iter_log" || true)" >> "$cmd_side"
     echo "iter${i}_domain_spawned_count=$(grep -cF "driver domain spawned successfully" "$iter_log" || true)" >> "$cmd_side"
 
