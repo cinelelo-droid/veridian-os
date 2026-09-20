@@ -1919,7 +1919,7 @@ fn svm_vcpu_run(
 // ─── Phase 30.1 (A-29-1, row 71): the SYS_VCPU_REGS register door ────
 //
 // A scalar read/write door over the guest register image the kernel
-// already holds — the 14 `SvmExitFrame` GPRs, the VMCB-held
+// already holds — the 15 `SvmExitFrame` GPRs, the VMCB-held
 // `RSP`/`RIP`/`RFLAGS`, and read-only `NRIP` (P30-R4 / DQ-30-2: no user
 // pointer crosses the boundary).  The door is a pure field accessor:
 // it never touches §9.5 currency records, never latches for run, and
@@ -1968,7 +1968,7 @@ pub enum VcpuReg {
     R14 = crate::syscall::VCPU_REG_R14,
     R15 = crate::syscall::VCPU_REG_R15,
     /// `RSP` — architecturally a GPR, but VMCB-held (the exit frame
-    /// carries the other 14).
+    /// carries the other 15).
     Rsp = crate::syscall::VCPU_REG_RSP,
     Rip = crate::syscall::VCPU_REG_RIP,
     Rflags = crate::syscall::VCPU_REG_RFLAGS,

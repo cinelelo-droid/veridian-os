@@ -1,7 +1,7 @@
 alive
 domain-arm
 blk provider endpoint ok
-BLK-CONF v1
+BLK-CONF v3
 no-hello	PASS
 hello	PASS
 load-single-sector	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-term

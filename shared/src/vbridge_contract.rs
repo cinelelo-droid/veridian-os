@@ -6,7 +6,7 @@
 //! the AF_VSOCK-over-virtio-vsock binding (roadmap R-31-1/R-31-2). Per
 //! DQ-LDD-1's recorded disposition the wire is a versioned contract
 //! frozen at R0.12, never a `vmm`-private protocol; the normative text
-//! is `kernel/docs/VBRIDGE-CONTRACT.md` (PROPOSED — architect ratifies).
+//! is `kernel/docs/VBRIDGE-CONTRACT.md` (RATIFIED — merge `e1887bf`).
 //! Both ends treat the peer as hostile (EN-03, R-LDD-4): typed errors,
 //! no silent success, no raw pointers.
 //!

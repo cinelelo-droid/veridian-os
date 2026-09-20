@@ -62,8 +62,10 @@ pub const HDR_MIN_END: usize = KERNEL_INFO_OFFSET_OFF + 4;
 pub const BOOT_FLAG_MAGIC: u16 = 0xAA55;
 /// `header` value "HdrS" (0x202), little-endian as stored.
 pub const HDRS_MAGIC: u32 = 0x5372_6448;
-/// Lowest protocol we will boot (bzImage exists at ≥ 2.00).
-pub const PROTOCOL_MIN: u16 = 0x0200;
+/// Lowest protocol we will boot — the accessors read fixed 2.15
+/// offsets, so an image below 2.15 is refused rather than read past
+/// its own header extent (30-rev N7).
+pub const PROTOCOL_MIN: u16 = 0x020F;
 
 // ── loadflags bits (0x211) ───────────────────────────────────────────
 pub const LOADED_HIGH: u8 = 1 << 0;
@@ -89,7 +91,8 @@ pub enum BzError {
     BadBootFlag(u16),
     /// `header` != "HdrS" — not a protocol ≥ 2.00 image.
     BadHeaderMagic(u32),
-    /// Protocol < 2.00 (zImage-era) — unsupported.
+    /// Protocol < 2.15 — unsupported (the accessors read fixed 2.15
+    /// offsets).
     ProtocolTooOld(u16),
     /// `(setup_sects + 1) * 512` runs past EOF — the protected-mode
     /// kernel would be empty/absent.
@@ -137,7 +140,7 @@ pub struct BzImage<'a> {
 
 impl<'a> BzImage<'a> {
     /// Validate the image: minimum length for the 2.15 header, the two
-    /// magics, protocol ≥ 2.00, and the setup region inside the file.
+    /// magics, protocol ≥ 2.15, and the setup region inside the file.
     pub fn parse(image: &'a [u8]) -> Result<Self, BzError> {
         let len = image.len();
         if len < HDR_MIN_END {

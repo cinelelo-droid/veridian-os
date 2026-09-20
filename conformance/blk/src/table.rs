@@ -24,7 +24,7 @@ fn render_wire_na(wire_na: u8, out: &mut impl Write) -> fmt::Result {
 }
 
 pub fn render(verdicts: &[Verdict], out: &mut impl Write) -> fmt::Result {
-    writeln!(out, "BLK-CONF v1")?;
+    writeln!(out, "BLK-CONF v3")?;
     let mut pass = 0;
     let mut fail = 0;
     let mut skip = 0;

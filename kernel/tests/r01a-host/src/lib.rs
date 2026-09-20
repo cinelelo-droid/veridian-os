@@ -7117,6 +7117,13 @@ pub mod r31_4;
 // shared chain restored, D3_OP_CLOSE teardown + pull lapse on the door,
 // and the conformance v3 legs (re-pinned recovery verdict).
 pub mod r31_7;
+
+// ─── Phase 31.9 (p31/9-sweep): the K-record + carries + doc-tails
+// sweep (the 30.6 analog) — r31-k/NOTES.md final form with the r30-k
+// legs carried verbatim and the Phase-31 guest legs run-ready, the
+// carries table dispositioned, the docs/ring0 status tails, and the
+// 30-rev hygiene absorbs. Structural pins only.
+pub mod r31_9;
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
