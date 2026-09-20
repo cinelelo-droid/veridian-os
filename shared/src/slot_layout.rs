@@ -114,6 +114,15 @@ pub const DOMAIN_SERVICE_RSP_NOTIF_SLOT: u64 = 101;
 /// request interrupt-driven (Notification wait + IRQ_ACK).
 pub const DOMAIN_SERVICE_IRQ_NOTIF_SLOT: u64 = 102;
 
+/// 27.8 (F-4): the claim-evidence `SYS_DMA_DOMAIN_CREATE` destination.
+/// Deriving it as `handle_slot + 1` collided with the domain sync pair
+/// (67/68) on the authored (IRQ-bearing) claim shape — handle@66 →
+/// dest 67 = `child_i2d_slot`. The child-CNode map is 0/1 Minimal root,
+/// claim window at most 64..=66, sync pair 67/68, service band +
+/// notifs 96..=102 — 69 is the first slot above the sync pair that no
+/// lane occupies.
+pub const DOMAIN_DMA_EVIDENCE_SLOT: u64 = 69;
+
 /// 27.5: the `blk` provider door endpoint, minted into the vfs_server
 /// child's CSpace by the init choreo — a spawn_agent child's SYS_CALL
 /// wedges on reply delivery under the P27 kernel (dbg4/dbg5 evidence),

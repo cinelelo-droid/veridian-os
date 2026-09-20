@@ -940,9 +940,11 @@ fn dma_evidence_leg(dev: &ClaimedDevice) {
         print("[VBLK] VBLK_DMA_NO_SCOPE\n");
         return;
     }
-    // The created DmaDomain lands at the first slot past the claim
-    // window (the handle is the window's last install).
-    let dest_slot = dev.handle_slot + 1;
+    // The created DmaDomain lands at DOMAIN_DMA_EVIDENCE_SLOT — the
+    // first child slot above the sync pair (67/68) and below the
+    // service band. Deriving off the handle collided with
+    // child_i2d_slot on the authored claim shape (handle@66 → 67).
+    let dest_slot = veridian_shared::slot_layout::DOMAIN_DMA_EVIDENCE_SLOT;
     match dma_domain_create(dev.dma_authority_slot, 0, dest_slot) {
         Ok(id) => {
             print("[VBLK] VBLK_DMA_DOMAIN_CREATED id=");

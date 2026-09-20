@@ -1053,8 +1053,9 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // service spec additionally paces the staged vfs_server's
         // spawn on `blk` publication (its bounded lookup can't outlast
         // the domain's evidence legs). Child slots 67/68 sit between
-        // the claim window + evidence DmaDomain (64..66) and the
-        // DOMAIN_SERVICE_* band (96..99).
+        // the claim window (64..66) and the DOMAIN_SERVICE_* band
+        // (96..102); the driver's evidence DmaDomain lands at 69
+        // (DOMAIN_DMA_EVIDENCE_SLOT — 27.8/F-4).
         sync: Some(DomainSyncNotifs {
             init_i2d_slot: SVC_I2D_SLOT,
             child_i2d_slot: 67,
@@ -1066,11 +1067,11 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // client endpoint into the DOMAIN_SERVICE_* band (child cptrs
         // 96..99), staged through init-root slots 272..274 (this
         // domain's stride tail — the legacy provider TCB sits at 232
-        // in the 230/231 stride). The claim window owns 64..67 (27.6's
-        // authored Interrupt slot + DMA authority + handle; the
-        // driver's DmaDomain lands at 67) — disjoint from the service
-        // band, anchors 416.., staging 342..399, choreo 450.., and the
-        // grant 490 by the r27_3/r27_6 audit pins.
+        // in the 230/231 stride). The claim window owns 64..66 (27.6's
+        // authored Interrupt slot + DMA authority + handle) — disjoint
+        // from the service band, the sync pair 67/68, the evidence
+        // DmaDomain slot 69, anchors 416.., staging 342..399, choreo
+        // 450.., and the grant 490 by the r27_3/r27_6 audit pins.
         service: Some(DomainServiceSpec {
             name: "blk",
             endpoint_slot: 272,

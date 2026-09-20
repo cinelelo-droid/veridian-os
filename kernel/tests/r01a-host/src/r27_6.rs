@@ -408,31 +408,56 @@ mod tests {
     }
 
     /// The enlarged-window audit: the claim-installed slots plus the
-    /// driver's own DmaDomain (handle+1) stay disjoint from every other
-    /// occupied child-cptr band — claims 32..34, DOMAIN_SERVICE 96..99,
-    /// the choreo/sync slots, the LLM windows, the broker device slot,
-    /// and the init-side anchors/staging/grant bands.
+    /// driver's own DmaDomain (DOMAIN_DMA_EVIDENCE_SLOT = 69 — a fixed
+    /// disjoint slot, never handle+1 which collided with the sync pair
+    /// on the authored shape) stay disjoint from every other occupied
+    /// child-cptr band — claims 32..34, the domain sync pair 67/68,
+    /// DOMAIN_SERVICE + notifs 96..102, the choreo/sync slots, the LLM
+    /// windows, the broker device slot, and the init-side
+    /// anchors/staging/grant bands.
     #[test]
     fn enlarged_vblk_window_is_disjoint_from_everything() {
-        // Authored shape: Interrupt@64, DMA auth@65, handle@66,
-        // DmaDomain@67 (driver-computed handle+1).
-        let window: core::ops::RangeInclusive<u64> = 64..=67;
-        let occupied: [(u64, u64, &str); 9] = [
+        // Authored shape: Interrupt@64, DMA auth@65, handle@66.
+        let window: core::ops::RangeInclusive<u64> = 64..=66;
+        let evidence = veridian_shared::slot_layout::DOMAIN_DMA_EVIDENCE_SLOT;
+        let occupied: [(u64, u64, &str); 10] = [
             (0, 7, "domain bootstrap + agent scratch/EP slots"),
             (32, 35, "tcg_driver claim window"),
             (40, 43, "tcg_driver IRQ notif + 24.6b sync pair"),
-            (96, 100, "DOMAIN_SERVICE band"),
+            (67, 69, "vblk domain sync pair (child_i2d/child_d2i)"),
+            (96, 103, "DOMAIN_SERVICE band + req/rsp/irq notifs"),
             (256, 260, "LLM worker TCB window"),
             (272, 276, "LLM worker start-notif window"),
             (288, 290, "LLM done notification"),
             (320, 322, "broker VirtioDevice slot"),
             (272, 275, "init-root service staging (272..274, root space)"),
         ];
-        for s in window {
-            for (lo, hi, name) in occupied {
-                assert!(s < lo || s >= hi, "claim slot {s} collides with {name} [{lo},{hi})");
+        for s in window.clone() {
+            for (lo, hi, name) in occupied.iter() {
+                assert!(s < *lo || s >= *hi, "claim slot {s} collides with {name} [{lo},{hi})");
             }
         }
+        // F-4: the evidence DmaDomain destination is disjoint from the
+        // claim window and the whole occupied band — and is sourced
+        // from the shared constant, not handle_slot + 1.
+        for (lo, hi, name) in occupied.iter() {
+            assert!(
+                evidence < *lo || evidence >= *hi,
+                "evidence slot {evidence} collides with {name} [{lo},{hi})"
+            );
+        }
+        assert!(
+            !window.contains(&evidence),
+            "evidence slot {evidence} must sit outside the claim window"
+        );
+        let vblk = flat(&read_anchor("crates/virtio-blk-driver/src/main.rs"));
+        let leg = &vblk[vblk.find("fndma_evidence_leg(").expect("dma_evidence_leg")..];
+        let leg = &leg[..leg.find("fnirq_evidence_leg(").expect("irq leg")];
+        assert!(
+            leg.contains("letdest_slot=veridian_shared::slot_layout::DOMAIN_DMA_EVIDENCE_SLOT;")
+                && !leg.contains("handle_slot+1") && !leg.contains("handle_slot + 1"),
+            "dma_evidence_leg must source its destination from DOMAIN_DMA_EVIDENCE_SLOT"
+        );
         // The init-side bands the task audit lists: anchors 416..,
         // staging 342..399, choreo 450.., grant 490 — all init-root or
         // disjoint child slots; assert the constants haven't drifted.
