@@ -39,6 +39,12 @@
 #[allow(dead_code)]
 mod boot;
 
+// Phase 31.1 — the virtio-pci transport + split-virtqueue engine
+// (P31-R2..R5). Same discipline as `boot`: pure `no_std` guest-RAM
+// data code, host-pinned by `r31_1`, dormant-compiled here.
+#[allow(dead_code)]
+mod virtio;
+
 use core::panic::PanicInfo;
 use core::ptr;
 

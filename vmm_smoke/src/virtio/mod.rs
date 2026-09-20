@@ -1,0 +1,27 @@
+//! Phase 31.1 — virtio-pci transport + split-virtqueue engine for the
+//! VMM domain (DQ-31-2: `vmm_smoke` is the vehicle crate; mounted
+//! host-side via `#[path]` like `boot/`, dormant-compiled until the
+//! first K-capable phase).
+//!
+//! Three pieces, all pure `core` byte-level machines:
+//!
+//! - [`guestmem`] — `GuestMem`, the single bounds-checked path into
+//!   guest RAM (P31-R5: the VMM's own `VSPACE_MAP_FRAME` mapping of the
+//!   frames it `GMEM_MAP`ped; `read_obj`/`write_obj`/`copy_in`/`copy_out`,
+//!   typed errors, no raw pointer arithmetic outside it — there is none
+//!   inside either);
+//! - [`queue`] — the split-virtqueue engine (P31-R4: `desc`/`avail`/`used`
+//!   accessors, chain walking with the full validation set, indirect one
+//!   level deep, `EVENT_IDX` suppression; every violation a named
+//!   [`queue::VirtqError`], never a panic, never a silent drop);
+//! - [`pci`] — the virtio-pci device-model core (P31-R2/R3: config-space
+//!   image + capability list, common-cfg/ISR/device-cfg in an I/O BAR,
+//!   notify in a never-mapped memory BAR, MSI-X table/PBA in a RAM-backed
+//!   BAR, the §3.1.1 negotiation machine, doorbell `gpa → queue` decode).
+//!
+//! No `alloc`, no `unsafe`, no guest instruction executed — evidence
+//! class H only (host pins `r31_1`); every runtime leg is K-parked.
+
+pub mod guestmem;
+pub mod pci;
+pub mod queue;
