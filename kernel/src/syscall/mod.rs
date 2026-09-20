@@ -620,9 +620,12 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                         // reply-waits on the receiver — publish the donation.
                         #[cfg(feature = "pi-inheritance")]
                         scheduler::pi_note_reply_wait(pending.sender_idx, resumed_idx);
-                    } else {
-                        scheduler::unblock_thread(pending.sender_idx);
                     }
+                    // A pending_ipc producer was running when it deposited —
+                    // a delivered send/call never blocks, and a queued sender
+                    // is woken by the Received arm that pops it. There is no
+                    // waiter to unblock here; waking the sender would resume
+                    // it while it may be queue-linked on another endpoint.
 
                     let Some(sender_tid) = thread_tid(pending.sender_idx) else {
                         crate::serial_println!(
