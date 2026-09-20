@@ -1,0 +1,129 @@
+# r27-rev-internal-review — Phase 27 read-only internal adversarial + fidelity review
+# Base: origin/hoplite/parion-f1e092d0 head 3317101 (27.5 ledger refresh).
+# Branch: p27/rev (review lane — one report file + one ledger row + this sidecar;
+#   no source, plan, or normative text modified).
+# Inputs: PLAN-PHASE27.md (rulings P27-R4/R5/R6/R7, step ledger), all merged
+#   phase27 diffs af424a3^..3317101 (25 commits incl. 26.10a/b tail),
+#   REVIEW-INTERNAL-PHASE26-2026-09-19.md precedent.
+
+## Commands run
+
+# Compile claims (clean, warnings only — pre-existing lint noise):
+cargo check -p veridian-kernel --target x86_64-unknown-none
+cargo check -p veridian-kernel --target x86_64-unknown-none --features iommu-program
+
+# Full host suite re-run (all pins incl. r27_3/r27_4/r27_5/r27_6/r27_7 +
+#   r26_10; /tmp cwd per E0152 workaround):
+cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+  --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+# Result: 1640 passed / 0 failed / 19 ignored + 19 doctests — GREEN.
+
+# Diff inventory / fidelity probes:
+git log --oneline af424a3^..HEAD            # 25 commits
+git diff af424a3^..HEAD --stat            # shared/, init/, vblk, vfs, kernel, tools, tests
+git diff af424a3^..HEAD -- shared/src/d3_contract.rs   # additive-only (+D3_OP_NEXT)
+git diff af424a3^..HEAD -- shared/src/slot_layout.rs   # additive-only (+DOMAIN_SERVICE_*)
+git merge-base --is-ancestor 1e8d0f1 af424a3           # architect fix PRE-DATES phase range
+#   → 1e8d0f1 (BIND under CAP_SPACE hold; ddenv-unresolved terminate) is an
+#   ANCESTOR of the phase surface — not phase-27 work; audited as base.
+
+# IPC asm audit — kernel write surface on IPC delivery
+#   (kernel/src/syscall/mod.rs ~3076-3093 recv-side, ~3424-3447 caller-reply,
+#    ~3570+ reply_recv, ~3930+):
+#   receive-class delivery (SYS_RECV / caller-wake of SYS_CALL / next-request
+#   of SYS_REPLY_RECV) writes receiver rsi=sender_tid, rdi=badge, rdx=label,
+#   r8,r9,r10,r12=cap_slot, r13=0, r14 passthrough. SYS_SEND writes rax only.
+#   Audit rule: every RECEIVE-class asm site must declare r8..r15 effects;
+#   `in()` on any kernel-written reg lets LLVM cache a live value → the
+#   miscompile class this phase fixed. SYS_SEND `in()` sites are SAFE.
+grep -rn 'in("' init/src/loader.rs crates/virtio-blk-driver/src/main.rs \
+    vfs_server/src/main.rs init/src/main.rs | grep -v inlateout
+#   → 81 in() operands; triaged by syscall number at each site:
+#     SAFE  (SYS_SEND / SYS_SIGNAL / SYS_WAIT / SYS_REPLY-only word):
+#       loader init_send_words:1800, init_send_cap:1825; vblk hello_deposit:1303,
+#       send_words:2220, send_one:2253, mbx signal/wait legs.
+#     HAZARD — SYS_RECV helpers (rsi/rdi/rdx `in()` + r8/r9/r10/r12 undeclared):
+#       vblk recv_words:2306, recv_deadline:2333 (recv_msg:2292 → recv_words);
+#       vfs_server recv_out:425 (serve entry at :129);
+#       loader init_recv_out:1879 (defined-never-called);
+#       PRE-EXISTING (not phase-introduced): init/main.rs:812
+#       echo_srv_recv_word, main.rs:1683 r01b3_recv_with_output `in("r14")`.
+#     HAZARD — SYS_CALL helpers (`in()` on rdx/r9/r12, all reply-written;
+#       rsi/rdi `in()` is SAFE on CALL — reply delivery does not write them):
+#       loader init_call:1854, registry_lookup_hit:2001, registry_register_cap:2036
+#       (all phase-NEW code; register_cap's `in("r12") cptrs.as_ptr()` is a
+#       cached pointer exactly like the fixed defect).
+#     CLEAN: vblk reply_recv_word:2154, call_deadline:2358 (+call_words:2181
+#       via it), vfs reply_one:202 — fully `inout(_)=>_` r8..r15 + `out("r13")`.
+
+# Claim install order vs DDENV §2.2 (kernel/src/cap/space.rs device_claim,
+#   step-6 plan ~2540+): Authority(class) → IoMem/window (4KiB-aligned
+#   one-page only, ClaimError::Failed on unmappable shape) → Interrupt per
+#   LegacyIsaLine → Authority(DeviceDma) iff dma_scope && dma_covered →
+#   DeviceHandle; full window-emptiness + anchor-outside-window + ownership/
+#   CDT/frame preflight BEFORE first mutation (§2.3). Order corroborated.
+#   No kernel/src/cap/space.rs diff inside the phase range — window growth
+#   is emergent: 27.6 authoring populates irq_sources() → plan pushes the
+#   Interrupt slot.
+
+# vblk authored-shape slot arithmetic (crates/virtio-blk-driver/src/main.rs):
+#   claim base 64; authored line ⇒ Interrupt@64, DeviceDma@65, Handle@66
+#   → dma_evidence_leg:945 `dest_slot = dev.handle_slot + 1` = 67 =
+#   spec.sync.child_i2d_slot → first authored posture fails
+#   VBLK_DMA_DOMAIN_CREATE_FAILED (fail-closed, latent — TCG never authors:
+#   IsaCollision on the shipped fixture).
+
+# qi_submit_sync (kernel/src/iommu/intel_vtd.rs ~1060): stateless IQH-derived
+#   head + appended drain-Wait (MARKER 0x51005100, status re-armed to 0 before
+#   each submit), fence before IQT write, bounded poll → HardwareTimeout.
+#   Every caller path holds SMOKE_MANAGER (mod.rs:210 lock sites enumerated);
+#   drain_faults runs at syscall boundary only (syscall/mod.rs:80,
+#   virtio/handoff.rs:391) — no IRQ-context re-entry → no self-deadlock.
+#   Concurrency + wraparound attack KILLED.
+
+# IRQ authoring gates (kernel/src/platform/iommu_wiring.rs:286 author_one):
+#   Unprobed → PinAbsent → LineAbsent → Unbindable(>=MAX_BINDABLE_IRQ_LINE) →
+#   RecordAbsent → AlreadyDeclared → IsaCollision → author_irq_source;
+#   one verdict pushed per endpoint — journal complete, all fail-closed,
+#   pin!=0 precedes line check (0xFF mid-scan ⇒ pin 0xFF≠0, line 0xFF →
+#   Unbindable, journaled — never authored).
+#   Shipped logs confirm: verdict=IsaCollision{line:11} on 00:02.0/00:03.0,
+#   Authored{line:10} on 00:1f.2, PinAbsent elsewhere; VBLK_IRQ_ABSENT
+#   reason=no-authored-line honest on all 10 runs. IRQ bind/ack/driven
+#   completion path never executed under TCG — untested, not falsified.
+
+# assign_device refusal (kernel/src/iommu/mod.rs:917+): legal_repoint =
+#   same-domain || source==blocked || target==blocked; attached→attached
+#   across distinct domains → UnsafeToEnable refuse (detach quiesces first).
+#   The dangerous shape refused; park/unpark/idempotent remain legal.
+
+## Verdict
+
+# REVISE — 0 critical, 4 major, 8 minor, 3 notes.
+# F-1 major: phase-B door loop serves LOAD_RANGE/STORE_RANGE/NEXT/
+#   STORE_CHUNK with NO HELLO gate — pre-HELLO STORE_RANGE commits disk
+#   writes; violates ratified 27.4 "request-before-HELLO → D3_OP_ERR"
+#   (crates/virtio-blk-driver/src/main.rs:1990-2106 vs phase-A gate :1892).
+# F-2 major: IPC asm fix incomplete — the miscompile class persists on
+#   receive-class helpers incl. NEW code (vblk 2306/2333; vfs 425;
+#   loader 1854/1879/2001/2036; pre-existing main.rs 812/1683).
+# F-3 major: spawn_unwind omits req/rsp/irq notif slots 275..277 —
+#   aborted service spawn orphans 3 Notification objects and wedges
+#   respawn on occupied 275 (init/src/loader.rs:1162-1183 vs mint
+#   :1584-1610); 27.7 ledger + r27_7 pin overclaim "every post-mint
+#   spawn object".
+# F-4 major(latent): authored-line claim shape ⇒ DmaDomain dest
+#   handle+1 = 67 = child_i2d_slot → VBLK_DMA_DOMAIN_CREATE_FAILED on
+#   the first authored posture; r27_6 disjointness pin omits sync 67/68
+#   (vblk:945; loader spec child_i2d_slot=67).
+# Minors: stream-state aliasing (PROVIDER_STAGE/STREAM_* + vfs RD_*),
+#   bridge swallows NEXT reply word, bridge ACKED-drain eats POSTED,
+#   dead code (PENDING_ERR/REQUESTER_EP/init_send_words/init_recv_out/
+#   VFS_MBX_EP@494), doc-drift client-EP RW→RW|GRANT, unconditional
+#   IRQ_NOTIF@102 mint, service-no-sync ⇒ vfs-silent-absent fallback,
+#   SVC_PACER papers over kernel timer-arm liveness defect.
+# Notes: latent-bug fixes surfaced (vfs idx4→3 — vfs had never spawned;
+#   795→768-byte disk fixture); PLAN-PHASE27.md carries a committed
+#   `||||||| parent of c2c284c` conflict-residue line in the ledger;
+#   TCG honesty holds (ABSENT markers, gated attach).
+# Report: REVIEW-INTERNAL-PHASE27-2026-09-20.md at repo root.
