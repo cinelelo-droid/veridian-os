@@ -1,0 +1,110 @@
+# r27-8 — corrective lane: REVIEW-INTERNAL-PHASE27-2026-09-20.md dispositions
+# lane: p27/f-corrective (base hoplite/parion-f1e092d0 @9606296+)
+# scope: 4 majors (F-1..F-4) fixed per commits 27.8a..27.8d; minors/notes
+# dispositioned below per review §6.
+#
+# commands:
+#   cargo check -p veridian-kernel --target x86_64-unknown-none
+#   cargo check -p veridian-kernel --target x86_64-unknown-none \
+#       --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+#   cargo check --bin virtio-blk-driver \
+#       --manifest-path crates/virtio-blk-driver/Cargo.toml \
+#       --target x86_64-unknown-none            # plain
+#   cargo check --bin virtio-blk-driver \
+#       --manifest-path crates/virtio-blk-driver/Cargo.toml \
+#       --target x86_64-unknown-none --features storage-d1
+#   cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke \
+#       -p vfs_server --target x86_64-unknown-none
+#   cd /tmp && RUST_MIN_STACK=16777216 cargo test \
+#       --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+#   tools/run-r27-svc-tcg.sh --intremap 0 --repeat 2
+#   tools/run-r27-svc-tcg.sh --intremap 1 --repeat 2
+#
+# results:
+#   cargo check: green, all crates + both tiers
+#   host suite: 1642 passed / 0 failed / 19 ignored (+19 doctests)
+#     = baseline 1640 + r27_8 (2 new pins)
+#   TCG: see ledger + kernel/logs/r27-8/intremap-{0,1}/
+#
+# majors (fixed — one commit each):
+#   F-1 (27.8a): phase-B door loop gains the 27.4 HELLO gate — `session_open`
+#     latched on D3_OP_HELLO; any non-HELLO op pre-HELLO → typed marker
+#     `no-hello` + D3_OP_ERR, never commits a disk write. Matches the
+#     phase-A mailbox gate semantics exactly. Host pin
+#     r27_8::door_loop_hello_gate_parity_pin asserts both loops gate
+#     identically (gate precedes LOAD_RANGE/STORE_*/NEXT dispatch).
+#   F-2 (27.8b): IPC asm audit tree-wide — 54 asm!-syscall blocks across
+#     14 audited userspace files; every register the kernel writes on
+#     delivery (rdi/rsi/rdx/r8/r9/r10/r12 on RECV & REPLY_RECV; +r13,r14 on
+#     CALL replies) is `inout(_)=>_` or an explicit clobber — never `in()`;
+#     r13 declared clobbered everywhere it isn't already an operand. Fixed
+#     helpers: vblk hello_deposit/send_words/send_one/recv_words/
+#     recv_deadline; vfs send_words/send_one/recv_out; loader
+#     init_send_words/init_send_cap/init_call/init_recv_out/
+#     registry_lookup_hit/registry_register_cap; init/main echo_srv,
+#     shmem_srv, reg_doomed_client, console_srv, shell; registry_srv;
+#     libveridian ipc_send/ipc_receive/ipc_call/ipc_receive_zero_copy/
+#     ipc_reply_recv/vcpu_run; test crates' generic syscallN helpers
+#     (unused r8-r15 → declared out-clobber). Host pin
+#     r27_8::no_in_on_kernel_written_regs_pin scans every asm!-syscall
+#     block under the 14 audited files: zero `in("r8..r15")`, `"r13"`
+#     present per block. Kernel naked_asm trampolines excluded by rule
+#     (kernel is the writer).
+#   F-3 (27.8c): spawn_unwind now revokes the full svc object set — added
+#     req_notif_slot(275)/rsp_notif_slot(276)/irq_notif_slot(277)
+#     cnode_revoke calls alongside anchors/sync-pair/stage-frames/tcb/
+#     cnode; revokes stay `let _ =` idempotent. r27_7 coverage pin needle
+#     list updated to name the complete slot set (renamed
+#     "F-5 (26-rev) + F-3 (27-rev)"): anchors + sync pair + six svc slots
+#     (272..277) + stage frames + tcb + cnode.
+#   F-4 (27.8d): dma_evidence_leg destination no longer derived off the
+#     claim handle — handle+1 landed on child_i2d_slot(67) whenever an
+#     authored line existed. New shared/src/slot_layout.rs const
+#     DOMAIN_DMA_EVIDENCE_SLOT=69 (first free child slot above the sync
+#     pair 67/68, below DOMAIN_SERVICE band 96-99 + notifs 100-102);
+#     additive-only per lane discipline. r27_6 disjointness pin rewritten:
+#     asserts 69 vs claim window 64..=66, sync pair, svc band, notif band,
+#     and every occupied row; source pin on dma_evidence_leg asserts the
+#     const is used and no handle+1 arithmetic remains.
+#
+# minors — disposition per review §6 ("bundle into the next residuals
+# sweep"): documented deferrals, no code change this lane.
+#   F-5  stream aliasing (global STAGE/LEN/OFF, unkeyed NEXT → DONE):
+#        deferred — next residuals sweep; needs requester-keyed stream
+#        state or door serialization; shipped evidence is single-producer.
+#   F-6  bridge discards NEXT-returned word (control token lands as data):
+#        deferred — next residuals sweep; bridge needs reply-class
+#        filtering on the door pull path.
+#   F-7  bridge drain consumed|=got eats non-acked POSTED bit: deferred —
+#        next residuals sweep; latching-notif transport keeps it
+#        wedge-free today.
+#   F-8  dead state (PENDING_ERR never read; REQUESTER_EP write-only;
+#        init_send_words/init_recv_out/VFS_MBX_EP unused): deferred — next
+#        residuals sweep; cleanup-only. Note: F-1 makes the pre-HELLO gate
+#        real, so PENDING_ERR latching is permanently dead — delete or
+#        wire deliberately at sweep.
+#   F-9  spec doc drift RW→RW|GRANT on client EP mint: deferred — next
+#        residuals sweep; code is correct (GRANT required for the HELLO
+#        cap deposit), spec text at loader.rs:878 + PLAN 27.3 row to be
+#        corrected at sweep.
+#   F-10 unconditional IRQ_NOTIF@102 mint on every service arm: deferred —
+#        next residuals sweep; inert (driver binds only when a cap
+#        exists); gate mint on authored-line presence at sweep.
+#   F-11 svc_domain_up vs sync-less service specs (vfs silently unspawned):
+#        deferred — next residuals sweep; latent coupling, current spec
+#        unaffected.
+#   F-12 SVC_PACER_TCB load-bearing workaround for schedule_next_timer
+#        LAPIC-oneshot disarm (armed IPC deadlines freeze): deferred —
+#        kernel defect deserves its own disposition (flag to architect);
+#        workaround documented + cheap, keep.
+#
+# notes:
+#   F-13 positive — vfs idx4→3 and build_d1_disk.py [:768] are real
+#        latent repairs shipped in 27.5; no action.
+#   F-14 done — the committed `||||||| parent of c2c284c` conflict-marker
+#        fragment between the 27.6 and 27.5 ledger rows is deleted in the
+#        minors commit.
+#   F-15 honesty record — IRQ bind/ack leg fully implemented but never
+#        exercised under TCG (all runs IsaCollision/PinAbsent →
+#        VBLK_IRQ_ABSENT); needs a line-authoring posture; recorded, no
+#        action.
