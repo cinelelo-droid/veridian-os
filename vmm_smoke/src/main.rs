@@ -39,6 +39,13 @@
 #[allow(dead_code)]
 mod boot;
 
+// Phase 31.5 — the VB1 `vbridge` codec harness: the vmm-side session
+// machine + connector double over the frozen `vbridge_contract` consts
+// (P31-R7; host pins `r31_5` mount the tree). Dormant-compiled like
+// `boot/` — the live wire arrives with the K-phase vsock binding.
+#[allow(dead_code)]
+mod vb1;
+
 use core::panic::PanicInfo;
 use core::ptr;
 

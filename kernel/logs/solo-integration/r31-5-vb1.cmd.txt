@@ -1,0 +1,154 @@
+# r31-5-vb1 — phase 31, step 31.5: the VB1 codec harness — vmm-side
+# session machine + mirrored connector double, round-trip + fuzz.
+# Evidence class H only (K legs parked per the phase's gate).
+#
+# Tasking: PLAN-PHASE31.md step 31.5 row + rulings (P31-R7 mounts the
+# frozen vbridge contract; P31-R9 lane discipline: one commit, this
+# sidecar, one ledger row, no fmt --all, no docs/ring0/ normative text,
+# pull --rebase before push, no PR — orchestrator merges). The contract
+# is ratified-frozen at R0.12 — pinned against, never edited. 30-rev
+# note N8 discharged here: r30_4 bound the token sets; r31_5 binds the
+# per-op numeric codes + the min-payload column literal vs the consts.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ 6454c7f (ratified PLAN-PHASE31
+# merge). Branch p31/5-vb1. One commit; no PR/merge.
+#
+# Disjoint ownership honoured: vmm_smoke/src/vb1/ (new), vmm_smoke/
+# src/main.rs (only `mod vb1;` — dormant-compiled like boot/), kernel/
+# tests/r01a-host/src/r31_5.rs + the lib.rs mount of both the pin
+# module and (via #[path], verbatim) vmm_smoke/src/vb1/mod.rs — the
+# same mount mechanism vmm_boot uses. shared/src/vbridge_contract.rs
+# untouched; read-only as tasked.
+
+## Steps performed
+
+git pull --ff-only origin hoplite/parion-f1e092d0   # 6454c7f
+git checkout -b p31/5-vb1
+
+## Normative inputs read
+
+- PLAN-PHASE31.md — the step row (session machine + connector double +
+  pins + fuzz), P31-R7 (the harness compiles the shared consts file —
+  no second copy), P31-R9 (lane discipline), the carries (30-rev N8 is
+  this lane's value-pin discharge).
+- kernel/docs/VBRIDGE-CONTRACT.md (frozen R0.12) — §2 stream/16-byte
+  header, §3 lifecycle (CLOSED→HELLO→OPEN→CLOSING→CLOSED both ends;
+  HELLO_ACK carries epoch), §4 export/attach/detach, §5 op table (15
+  rows, per-class op spaces) + §5.1 payload grammar + §5.2 tag rules,
+  §6 ERR taxonomy (closed 1..=11, at-most-one-ERR, ERRs never answer
+  ERRs, response-class violations close), §7 validation order.
+- shared/src/vbridge_contract.rs — the consts + codec fns pinned
+  against (VB_OPS_V1, op_min_payload, negotiate_version, …).
+- kernel/tests/r01a-host/src/lib.rs (vmm_boot #[path] mount) + r30_4.rs
+  (pin style) + source_pins.rs (anchor reads) — conventions.
+
+## Built
+
+- vmm_smoke/src/vb1/mod.rs — module root; mounts the contract verbatim:
+  `#[path = "../../../shared/src/vbridge_contract.rs"] pub mod contract`.
+  vmm_smoke stays dep-free of veridian-shared (both ends include the
+  file by path, per the contract's own mechanism).
+- codec.rs — total stream decode (Need/Frame/Fatal), Emit (bounded
+  payload cap = 8+VB_ERR_DETAIL_MAX), the §5 shape tables
+  (flow/dir_legal/response_op keyed on (class,op) — per-class op spaces
+  collide numerically), TagTable (VB_MAX_INFLIGHT-bounded; overflow →
+  typed VB_ERR_INFLIGHT_FULL, never a drop), mint_tag, the local-consumer
+  Event ring, FeedReport, and pump_frames — the shared feed loop both
+  endpoints ride.
+- session.rs — the accepter machine: AState{Closed,Hello,Open,Closing};
+  Accepter owns the epoch counter (accept/absorb thread it across
+  reconnects; HELLO_ACK carries base+1); §7 order membership →
+  direction → state → tags → fields; export/handle tables; send_*
+  surface (attach/detach/func_req/ping/bye) minting bounded tags;
+  close() surfaces every abandoned in-flight request as VB_ERR_FAULT.
+- connector.rs — the guest double: CState{Closed,Connecting,HelloSent,
+  Open,Closing}; re-dial off Closed with last_epoch surviving teardown
+  (a HELLO_ACK whose epoch does not advance is the stale-epoch wire
+  artifact → BAD_STATE+close); exports learned from EXPORT_ACK,
+  fhs minted on ATTACH; a deferred-FUNC_REQ mode parks request-ids so
+  the inbound window is reachable; the same §7 order inbound (EN-03 is
+  symmetric).
+- pipe.rs — Q<N> bounded FIFO + Wire<N> in-process stream pair; pump
+  shuttles to quiescence, delivering a dying endpoint's last emit
+  before killing the wire (ordered-stream teardown semantics — the
+  BYE_ACK reaches the initiator).
+
+## Pins (kernel/tests/r01a-host/src/r31_5.rs — 26 pins)
+
+- op_codes_and_min_payloads_are_literal — every VB_OP_* == its §5 hex
+  literal and op_min_payload == its table cell (15/15 rows; the N8
+  discharge), holes → None, the vb1 mount agrees entry-wise.
+- binding_and_bound_consts_literal — magic/version/features/header/
+  payload/name/detail/inflight/tag/classes/func-classes/bye-reasons/
+  vsock binding, all literal.
+- err_space_closed_and_literal — codes exactly 1..=11.
+- doc_op_table_values_match_consts — doc §5's `(0xNNNN)` + `| min |`
+  cells read back per row vs the consts. No divergence found.
+- op_shape_tables_match_contract — flow/dir_legal/response_op reproduce
+  the §5 dir + answered-by columns for all 15 ops.
+- pre_hello_nonhello_ops_are_bad_state; second_hello_is_bad_state;
+  post_bye_ops_are_bad_state_then_close (crossed BYE still earns
+  BYE_ACK; matched BYE_ACK ends it); direction_violations_are_bad_state
+  (both ends; req-class survive, resp-class close);
+  hello_version_negotiation_is_typed (disjoint→UNSUPPORTED_VERSION+
+  close; overlap→v1, features masked to VB_FEATURES_V1);
+  framing_failures_err_then_close (bad magic / oversize → unattributed
+  ERR then close).
+- tag_zero_on_request_is_malformed;
+  unmatched_response_tag_is_req_unknown_then_close (incl. ERR-tag-0
+  exemption + ERRs-never-answer-ERRs);
+  wrong_response_kind_is_bad_state (PONG answering an ATTACH);
+  inflight_window_full_is_typed (65th parked request → INFLIGHT_FULL;
+  parked-tag reuse → BAD_STATE); outbound_window_is_bounded (65th
+  send → typed local refusal);
+  pong_nonce_mismatch_is_malformed (nonce echo enforced verbatim).
+- full_session_round_trip — HELLO→EXPORT→ATTACH→FUNC_REQ/RESP→PING/
+  PONG→DETACH→BYE over the pipe, every emitted frame field-checked;
+  function_unknown_matrix; function_busy_when_declined (DQ-VB-2);
+  export_field_rules (reserved class → UNKNOWN_OP; name_len exact-
+  consume + VB_NAME_MAX → MALFORMED; dup live name → BAD_STATE);
+  epoch_bumps_and_dead_epoch_ids_die (monotonic epochs; dead-epoch ids
+  unknown; non-advancing HELLO_ACK epoch → BAD_STATE+close);
+  abandoned_inflight_requests_surface_fault (§3.6 local surface);
+  all_err_codes_reachable (1..=11 each produced, bijection total).
+- fuzz_decode_totality — 10⁶ seeded draws, Need/Frame/Fatal all hit,
+  every Frame internally consistent.
+- fuzz_session_totality — 10⁶ seeded frames+noise through both
+  endpoints; every emitted byte re-decodes to well-formed frames;
+  closed states stay inside the closed enums.
+
+Fuzz legs: decode 1,000,000 iters seed 0x13579BDF2468ACE0 (splitmix64);
+session 1,000,000 iters seed 0xF00DCAFE12345678 (splitmix64). No
+panic; every outcome typed.
+
+## Findings during the lane
+
+- Harness bug caught by the round-trip pin: the accepter's send_req
+  emitted VB_CLASS_CTL unconditionally — a FUNC_REQ went out as a
+  class-0 op-0x0001 frame (HELLO to the connector → BAD_STATE loop).
+  send_req now takes the class; send_func_req emits VB_CLASS_FUNC.
+- Pipe semantics: pump originally killed the wire on first close,
+  dropping the dying side's final emit (BYE_ACK never arrived —
+  initiator stuck CLOSING). pump now drains to quiescence first —
+  ordered-stream teardown.
+- Connector connect() accepts Closed (re-dial): last_epoch must
+  outlive the stream for the stale-epoch rule to bind.
+- Contract text ↔ consts: no divergence — doc §5 codes/mins match the
+  consts on all 15 ops; ERR space contiguous 1..=11 as tabled.
+
+## Gates
+
+- cargo check -p vmm_smoke --target x86_64-unknown-none: green.
+- cargo check -p veridian-kernel --target x86_64-unknown-none: green.
+- cargo check -p veridian-kernel -p veridian-shared -p init
+  -p libveridian -p vmm_smoke -p vfs_server
+  --features r02b-i1-logical-topology,pci-program,iommu-program-confirm:
+  green.
+- Host suite (cd /tmp, RUST_MIN_STACK=16777216): 1841/0/19 + 19
+  doctests (baseline 1812/0/19 at d58a0ac; +26 r31_5 pins, +3 already
+  merged elsewhere). Baseline not decreased.
+
+## Evidence class
+
+Host pins only (H) — byte-pipe harness, in-process pair; the AF_VSOCK/
+virtio-vsock binding stays K-parked. No runtime claim.

@@ -7056,10 +7056,10 @@ pub mod r30_6;
 
 // ─── Phase 31.6 (p31/6-blkamend): the A-31-BLK additive v1.1 amendment
 // of the D3 wire contract (DQ-31-7 — consts + doc text co-located in
-// shared/src/d3_contract.rs, PROPOSED pending architect ratification at
-// merge). Pins: D3_OP_CLOSE appended never renumbered, the doc↔consts
-// bijection total over the extended set, the ERR refusal shape
-// unchanged, the amendment's normative text present.
+// shared/src/d3_contract.rs, RATIFIED at merge). Pins: D3_OP_CLOSE
+// appended never renumbered, the doc↔consts bijection total over the
+// extended set, the ERR refusal shape unchanged, the amendment's
+// normative text present.
 pub mod r31_6;
 
 // ─── Phase 31.8 (p31/8-bounded): bounded-resource teardown corrective —
@@ -7067,6 +7067,16 @@ pub mod r31_6;
 // bounded-retain drain (N6), the `destroy_cspace` candidate-table
 // resize (F-30-06-1), and `MAX_IO_INTERCEPTS` 16→64 (DQ-31-1(a)).
 pub mod r31_8;
+
+// ─── Phase 31.5 (p31/5-vb1): the VB1 codec harness — the vmm-side
+// session machine + mirrored connector double over the frozen
+// vbridge_contract wire (P31-R7), mounted verbatim host-side like
+// `vmm_boot`. r31_5 pins: §3/§5 legality matrix, §5.2 tag rules, the
+// N8 value-level pins (per-op codes + min payloads literal), and the
+// seeded decode+session fuzz leg.
+#[path = "../../../../vmm_smoke/src/vb1/mod.rs"]
+pub mod vmm_vb1;
+pub mod r31_5;
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
