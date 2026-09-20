@@ -1,0 +1,13 @@
+timestamp=2026-09-20T14:22:38Z
+runner=phase30 implementation lane (p30/c-vcpuregs) — step 30.1
+change=A-29-1 register door SYS_VCPU_REGS (row 71): closed VcpuReg space (19 ids, SvmExitFrame order + VMCB-held RSP/RIP/RFLAGS/NRIP, VCPU_REG_END=19 append point for A-30-1), ops 0=read/1=write/2=set-RIP/3=read-NRIP scalars-in/scalars-out (DQ-30-2), refusal shapes dying->VcpuDying/non-Parked->VcpuNotParked, NRIP write + unalloc id/op -> SYS_ERR_VM_INVALID; DQ-30-1(b): set_guest_boot_real_mode (+EFER.SVME from 29.7) relocated to provision_vcpu_state — VCPU_RUN never touches guest state; booted field/plumbing removed.
+kernel_features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm
+backend=QEMU-TCG (qemu-system-x86_64 6.2.0, -accel tcg -cpu qemu64,+svm,+npt, q35, smp=1, mem=256M, ovmf 4M)
+exit_status=124 (designed timeout; guest idles post-evidence)
+verdict=PASS — 18-marker CHAIN_A in order: boot spine -> vm_create/gmem/vcpu_create/intercepts -> [VM] SYS_VCPU_RUN: nrips + [VMM] VCPU_RUN refused: nrips (identical to 29.4) -> six vcpu_regs door markers on the created-but-refused vcpu (rax write+read-back 0xa1a1, set-rip+read-back 0x1000, nrip read 0x0, unalloc-reg/nrip-write/unalloc-op typed-invalid refusals) -> vcpu paused -> clean teardown
+evidence=kernel/logs/r30-1/{NOTES.md,r30-1-tcg.log,r30-1-tcg.cmd.txt}
+gates=
+  cargo check veridian-kernel x86_64-unknown-none: default + milestone triple + hypervisor-svm + triple|svm — all EXIT:0
+  cargo check veridian-shared,init,libveridian,vmm_smoke,vfs_server — EXIT:0
+  r01a-host (neutral CWD /tmp, RUST_MIN_STACK=16777216): 1780/0/19 (base 1770 + 10 new r30_1 pins)
+note=TCG-class evidence only (P30-R3): no vmrun exit matrix observed; door-write-survives-entry and NRIP semantics under real exits are K-parked (AMD nested-KVM box, user-owned). Late KERNEL PANIC (init AI-DAEMON smp-1 migration artifact) at byte 43449 > last marker 14572 — post-window, recorded not hidden.
