@@ -634,7 +634,9 @@ pub fn vcpu_regs(
             in("rdi") vcpu_cptr,
             in("rsi") op,
             inout("rdx") reg_id => *out,
-            in("r10") value,
+            // inout, not in: r10 is kernel-written across the boundary
+            // (r27_8 pin — `in()` would let LLVM cache a stale value).
+            inout("r10") value => _,
             lateout("r8") _,
             lateout("r9") _,
             out("r13") _,
