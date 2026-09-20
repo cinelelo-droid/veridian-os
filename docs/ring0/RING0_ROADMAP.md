@@ -547,3 +547,39 @@ matrix, host-tick `ExternalInterrupt` preemption pin (DQ-29-8), live
 pause/teardown — are parked with exact invocations at
 `kernel/logs/r29-k/` and execute as a `29-k` evidence step when the box
 lands. The I.3B HOLD is unchanged (same missing K substrate).
+
+## Phase-29 close-out and Phase-30 direction (2026-09-20)
+
+**Phase 29 — the LDD pivot: CLOSED.** The corrective lane 29.7a–d
+merged (`fc4233f`): F-29-01 `EFER.SVME` cold-boot arming, F-29-02
+honest door-wire observability, F-29-03 demand-based band budget, and
+the 29-rev notes dispositions (F-29-04/05/07) all landed — the plan's
+"closed pending 29.7" condition is met.
+
+**Phase 30 — the pre-K contract+mechanism phase (in flight).** Every
+Ring-3-VMM prerequisite that is host/TCG-provable lands now; every
+guest-instruction leg stays K-parked. T-evidenced under TCG: the
+A-29-1 `SYS_VCPU_REGS` register door (**row 71** — scalars in/out over
+a closed `VcpuReg` space, create-authored guest defaults per
+DQ-30-1(b)) and the A-30-2 `SYS_GMEM_MAP_RANGE` bulk map (**row 73** —
+interval-compact tracker, ratified prefix-commit semantics; the TCG
+ceiling of 976 pages ≈ 3.81 MiB was accepted as the DQ-30-6 honesty
+row — bootstrap-untyped capacity, not the door). Also landed: the
+`vbridge` VB1 frozen wire contract (PROPOSED for ratification per
+DQ-LDD-1), the guest-boot artifact builders (`vmm_smoke/src/boot/*` +
+`BOOT-SPEC.md`), BLK-CONF v2 additive hardening (+11 cases, findings
+recorded not papered), and the 30.6 Vm-family door sweep —
+`SYS_VM_INJECT_INTERRUPT` callable leg (acceptance/ordering only;
+runtime effect K-parked — discharges the F-22-9 coverage gap),
+never-entered `SYS_VCPU_PAUSE`, ordered `SYS_GMEM_UNMAP` + re-unmap
+refusal, and §9 teardown of a never-entered Vm with §9.5 currency
+cleanliness (refused RUN + refused lifecycle ops write no records —
+the P29-R5 pin extended; `kernel/logs/r30-6/`). The K legs carry
+verbatim into `kernel/logs/r30-k/NOTES.md` — K-1..K-4 plus the A-29-1
+full traversal (`Cpuid→Io→Msr→Msr→Npf→Halt`, now answerable through
+row 71) and the K-5 map-range live-map sanity leg. **Buildroot→Alpine
+wording correction:** the checked-in guest payload is Alpine
+`linux-virt` 6.6.14 + a hand-made `init`-only initramfs, not a
+"Buildroot pair" — corrected here and noted on
+`docs/phase-11_5-linux-guest-payload.md`; the `-virt` flavour already
+carries virtio-pci/vsock (Phase-31 prerequisite).

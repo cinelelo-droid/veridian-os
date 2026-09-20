@@ -8345,8 +8345,8 @@ impl CapabilitySpace {
             return false;
         }
         let vcpu_id = handle.id;
-        let (vm_id, table_slot) = if let Some(vcpu) = self.vcpu_object_mut(vcpu_id) {
-            (vcpu.vm_id, vcpu.table_slot)
+        let (vm_id, table_slot, was_entered) = if let Some(vcpu) = self.vcpu_object_mut(vcpu_id) {
+            (vcpu.vm_id, vcpu.table_slot, vcpu.ever_entered)
         } else {
             crate::serial_println!("[TEARDOWN] vCPU {} not found in registry", vcpu_id);
             report.quarantined += 1;
@@ -8378,6 +8378,14 @@ impl CapabilitySpace {
 
         self.vcpus[(vcpu_id - 1) as usize].object = None;
         report.vcpus_freed += 1;
+        // §9 evidence (30.6): a never-entered vCPU frees silently on the
+        // SVM path — this line is the serial record that detach ran and
+        // `ever_entered` stayed false (currency untouched).
+        crate::serial_println!(
+            "[TEARDOWN] vCPU {} freed ever_entered={}",
+            vcpu_id,
+            was_entered
+        );
         let _ = report.events.push((CapType::Vcpu, vcpu_id, rank));
         true
     }
@@ -8445,6 +8453,13 @@ impl CapabilitySpace {
 
         self.vms[(vm_id - 1) as usize].object = None;
         report.vms_freed += 1;
+        // §9.5 evidence (30.6): the run-CPU history at free time — empty
+        // on the TCG refusal leg since no entry ever succeeded.
+        crate::serial_println!(
+            "[TEARDOWN] Vm {} freed run_cpu_mask={:#x}",
+            vm_id,
+            run_cpu_mask
+        );
         let _ = report.events.push((CapType::Vm, vm_id, 2));
         true
     }
@@ -8470,6 +8485,14 @@ impl CapabilitySpace {
         };
 
         if let Some(gmem) = self.gmem_object_mut(gmem_id) {
+            // §9.5 evidence (30.6): print the accumulated flush set
+            // BEFORE the backend attempt so the record exists even on
+            // the host-gated (SVM quarantine) path.
+            crate::serial_println!(
+                "[TEARDOWN] GuestMemory {} flush_cpu_mask={:#x}",
+                gmem_id,
+                run_cpu_mask
+            );
             match gmem.teardown() {
                 Err(reason) => {
                     crate::serial_println!(
