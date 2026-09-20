@@ -1,0 +1,132 @@
+# r31-4-vsock — phase 31, step 31.4: the virtio-vsock device model
+# (spec §5.10) + the VsockConn surface + the r31_4 hostile pins.
+# Evidence class H only — the guest legs are recorded verbatim in
+# kernel/logs/r31-k/NOTES.md (K-parked per P31-R6).
+#
+# Tasking: PLAN-PHASE31.md row 31.4 + rulings — P31-R4 hostile-input
+# doctrine (routed-and-illegal → named error + DEVICE_NEEDS_RESET,
+# status-0 sole recovery; unroutable → named error, device clean),
+# P31-R8 (every device lane extends the r31_2 hostile suite in-step),
+# P31-R9 (lane discipline: ONE commit, this sidecar, ONE ledger row,
+# never cargo fmt --all, never docs/ring0/, pull --rebase before push,
+# no PR — orchestrator merges). DQ-31-6 ratified: the model reads its
+# host CID from the spawn surface (VsockDevice::new(host_cid, ..)),
+# default 2.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ ≥05e0795 (31.1+31.2 merged).
+# Branch p31/4-vsock. One commit; no PR.
+
+## Steps performed
+
+git pull --ff-only origin hoplite/parion-f1e092d0
+git checkout -b p31/4-vsock
+
+## Normative inputs read
+
+- PLAN-PHASE31.md — row 31.4 (guest CID 3 ↔ host CID default 2;
+  RX/TX/event queues; TYPE_STREAM only; buf_alloc/fwd_cnt honoured;
+  SEQPACKET/dgram not offered; VsockConn connect-from-guest surface;
+  the hostile list: malformed headers, bogus cids, non-stream ops,
+  credit violations), rulings P31-R4/R8/R9, carries (DQ-31-1/6/8).
+- Linux uapi virtio_vsock.h + virtio 1.3 §5.10 — the 8 B devcfg
+  (le64 guest_cid), the 44 B header layout, the op/flag/event sets,
+  the credit rule (tx_cnt - peer_fwd_cnt < peer_buf_alloc).
+- vmm_smoke/src/virtio/{pci,queue,guestmem}.rs — the 31.1 surfaces
+  this model rides (io_read/io_write/cfg_read/cfg_write/
+  notify_decode/service_doorbell/queue_engine/raise_queue_irq;
+  pop_avail/complete into caller scratch; GuestMem LeScalar/copy_in/
+  copy_out).
+- kernel/tests/r01a-host/src/r31_2.rs — the `host` builder surface
+  every device lane reuses (bars/negotiate/queue_enable/post_avail/
+  doorbell/msix/expect_nr/assert_alive/dev_reset pattern).
+- shared/src/vbridge_contract.rs — VB_VSOCK_PORT=1024,
+  VB_VSOCK_HOST_CID=2, VB_VSOCK_GUEST_CID=3 (the consts r31_4 pins
+  the model's values against).
+- kernel/logs/r30-k/NOTES.md — the K-park pattern the new file
+  carries forward.
+
+## Ownership boundary honoured
+
+Owned files only: vmm_smoke/src/virtio/vsock.rs (new),
+vmm_smoke/src/virtio/mod.rs (+1 pub mod line + doc line),
+kernel/tests/r01a-host/src/r31_4.rs (new),
+kernel/tests/r01a-host/src/lib.rs (+1 pub mod line),
+kernel/logs/r31-k/NOTES.md (new — the vsock+VB1 legs; K-C1 is a
+placeholder-reserved section for the console lane), PLAN-PHASE31.md
+(+1 ledger row), this sidecar. console.rs / vb1 internals / kernel
+sources / docs/ring0 — untouched (concurrent lanes + norms).
+
+## What landed
+
+- vsock.rs: VsockDevice{pci: VirtioPciDevice<3>, host_cid, conns[8],
+  parked_rx[8], parked_ev[4], pending FIFO[16] Ctrl|Data, pkt[4140]};
+  VsockHdr decode/encode; VsockError closed enum (19 variants incl.
+  the full hostile taxonomy); ByteQ bounded FIFO; VsockConn
+  (peer_cid/peer_port/local_port/state/peer_shut/our_shut/shut_sent/
+  rx/tx/peer_buf_alloc/peer_fwd_cnt/tx_cnt/peer_tx_cnt/fwd_cnt/
+  credit_dirty/rst_pending/data_queued); VsockEndpoint trait +
+  NullEndpoint; VsockOutcome{qid,chains,completed,injects[16]}.
+- Dispatch: REQUEST→verdict paths; RST→PeerReset/absorb-on-dead;
+  others→on_conn_pkt or RST-on-dead; SHUTDOWN merges peer_shut →
+  Closing → conn frees only via sync_conns once our SHUTDOWN is on
+  the wire; RW→InboundShut→CreditExceeded→rx.push→Data; CREDIT_UPDATE
+  refreshes the window → credit-resume flush; CREDIT_REQUEST→queues
+  CREDIT_UPDATE.
+- Flush: pending FIFO drains into parked RX buffers — Ctrl emits
+  headers, Data chops min(tx.len, peer credit, buffer room), stall
+  breaks head-of-line, RxBufTooSmall when the buffer can't hold a
+  data packet; reset_event delivers into parked event buffers.
+- VsockConn verbs for the endpoint: send/recv/shutdown/rst; all
+  outbound motion re-enters the wire through sync_conns (never silent).
+
+## r31_4 pins (19 fns)
+
+device_identity; seqpacket_never_offered; buffer_parking_and_gating;
+connect_accept_path; connect_refuse_path; connect_table_bounds
+(table-full RST + DupRequest+NR + reset clears the table);
+rw_inbound_and_credit_update; rw_outbound_credit_stall_and_chop
+(buf_alloc=0 stall → CREDIT_UPDATE resume → multi-buffer chop);
+credit_violation (5000>4096 → CreditExceeded+NR);
+teardown_race_matrix (RST absorb/reply/peer-shut accumulate/dup
+SHUTDOWN idempotent/RW-after-shut→InboundShut);
+shutdown_full_close; endpoint_rst_abort; malformed_header_battery
+(short/LenMismatch/PacketTooLarge/BadType×3/BadOp×4/BadFlags×2/
+LenOnCtrl); bogus_cids_and_ports (dst 4×/src 3×/port-0 2×);
+descriptor_direction (TX writable / RX+event non-writable);
+packet_vs_buffer_bounds (RxBufTooSmall); event_queue_semantics
+(park/arm/fill {id=0,len=4}/undersized→EventBufTooSmall);
+msix_injection_path (Inject{addr,data} through VsockOutcome.injects);
+error_taxonomy (closed enum, redacted Display, discriminant equality).
+
+## Findings during the lane
+
+- gather_read filled the whole staging buffer for the header leg —
+  every packet read `ShortPacket{have:total}`; the header gather now
+  slices `pkt[..44]` exactly.
+- A fully-shut connection was dropped in the SHUTDOWN handler before
+  `sync_conns` could emit the endpoint's answering SHUTDOWN — the
+  conn now stays in the table and frees in sync_conns after the emit.
+- Host pins exercise the RESPONSE/RST bytes out of parked guest-RAM
+  buffers — the wire bytes are the pin, not the internals.
+
+## Gates
+
+- cargo check -p veridian-kernel --target x86_64-unknown-none: EXIT 0.
+- cargo check -p veridian-kernel -p veridian-shared -p init
+  -p libveridian -p vmm_smoke -p vfs_server
+  --features r02b-i1-logical-topology,pci-program,iommu-program-confirm:
+  EXIT 0.
+- Host suite (cd /tmp, RUST_MIN_STACK=16777216 cargo test
+  --manifest-path kernel/tests/r01a-host/Cargo.toml):
+  **1915 passed / 0 failed / 19 ignored** + 19 doctests.
+  Baseline 1896/0/19 → +19, none removed.
+- rustfmt --edition 2021 on the two owned files only (P31-R9).
+
+## Evidence class
+
+H only. No guest instruction ran (no Devin box can run one — the
+DQ-29-1 bound). K legs recorded verbatim in kernel/logs/r31-k/
+NOTES.md: K-VS1 (AF_VSOCK connect CID3→2:1024), K-VS2 (VB1
+HELLO/PING-PONG over the conn), K-VS3 (transport-reset recovery).
+TCG proves emulated path only; no hardware claims; A-31-0 stands —
+no new ABI row this step.

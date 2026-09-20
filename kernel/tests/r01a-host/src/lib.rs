@@ -7102,6 +7102,15 @@ pub mod r31_8;
 #[path = "../../../../vmm_smoke/src/vb1/mod.rs"]
 pub mod vmm_vb1;
 pub mod r31_5;
+
+// ─── Phase 31.4 (p31/4-vsock): the virtio-vsock device model —
+// `vmm_virtio::vsock` driven through the 31.1 transport on the
+// r31_2::host builder surface. r31_4 pins: the connect/refuse/RST
+// state machine under out-of-order + duplicate teardown packets,
+// `buf_alloc`/`fwd_cnt` credit accounting (incl. the stalled window),
+// packet-vs-buffer bounds, event-queue transport reset, and the
+// P31-R8 malformed-input battery for the vsock surface.
+pub mod r31_4;
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
