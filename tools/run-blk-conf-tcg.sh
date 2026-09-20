@@ -455,7 +455,11 @@ CHAIN_A=(
     "[loader] domain service 'blk' plumbed"
     "[init-svc] svc choreo suppressed"
     "[loader] Spawning driver domain 'vfs_server.elf"
-    "[loader] domain service 'vfs' plumbed"
+    # Prefix-tolerant on purpose: the client's spawn window is noisy
+    # (tcg cleanup + SYSCALL warns) and serial tearing split this line
+    # mid-print on a green run — "[loader] domain service 'vfs" is the
+    # tear-proof head of the single emit.
+    "[loader] domain service 'vfs"
 )
 # NB: "[loader] driver domain spawned successfully!" is per-spawn —
 # a first-match chain scan can't name the vfs instance. Its count is
@@ -620,7 +624,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         table_out="$run_root/blk-conf-table.r${i}.txt"
     fi
     if [[ -n "$run_root" ]]; then
-        sed -n 's/.*\[BLK-CONF\] //p' "$iter_log" > "$table_out"
+        sed -n 's/.*\[BLK-CONF\] //p' "$iter_log" | tr -d '\r' > "$table_out"
         if [[ -f "$EXPECTED_TABLE" ]]; then
             if diff -u "$EXPECTED_TABLE" "$table_out" > "$run_root/blk-conf-table.r${i}.diff" 2>&1; then
                 echo "iter${i}_blkconf_table=pinned_match" >> "$cmd_side"
