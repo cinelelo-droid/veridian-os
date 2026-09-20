@@ -124,3 +124,15 @@ Derivation re-verified: radix-12 root CNode = 4096 slots. Frame band base `500+i
 1. `svm.rs`: `set_guest_efer(EFER_SVME)` in `set_guest_boot_real_mode` (one line; F-29-01).
 2. `conformance/blk` README + ledger wording: state which assertions are wire-vacuous on the reply-bound leg (F-29-02); optionally note the `K-class` marker's any-exit semantics (F-29-06).
 3. Ledger rows: mark lane-local counts or restate as cumulative (F-29-04); optionally a one-word refresh of the AD2 refined-by line (F-29-05).
+
+## Dispositions — corrective lane (29.7, branch `p29/f-corrective`)
+
+| # | Disposition | Where |
+|---|---|---|
+| F-29-01 | **Fixed** — `set_guest_boot_real_mode` arms `EFER_SVME`; every guest-EFER writer audited (5/5 keep SVME armed). Pins `r29_7::cold_boot_arms_svme_source_pin` + `every_guest_efer_writer_keeps_svme_pin`. The "executes unmodified" claim is honest again. | `svm.rs:1230`; `29.7a` |
+| F-29-02 | **Fixed** — `D3Link::observability` declares `DOOR_WIRE` on the TCG client; unobservable cells render `n/a-wire:<cells>` instead of vacuous PASS; load cases check payload (D1 LBA-0 prefix + non-zero body on TCG, byte-exact vs loopback image on host). `expected/native-tcg.txt` re-pinned; TCG legs re-run intremap 0 AND 1 — `pinned_match`, `verdict=PASS` both. | `conformance/blk*`; `29.7b` |
+| F-29-03 | **Fixed** — `spawn_agent` budgets `agent_staged_pages` (PT_LOAD spans + safetensors + stack) against `agent_frame_budget` (nearest populated-or-reserved claimant) and refuses `band budget` before the first retype. | `init/src/loader.rs`; `29.7c` |
+| F-29-04 | **Fixed** — ledger rows 29.1/29.2/29.5 mark the counts lane-local. | `PLAN-PHASE29.md`; `29.7d` |
+| F-29-05 | **Fixed** — AD2 refined-by line now reads "RATIFIED at Phase 29.1". | `ARCH-DECISION-2.md`; `29.7d` |
+| F-29-06 | **Fixed** — the `(K-class)` matrix marker now requires at least one named (non-`UNKNOWN`) exit; an all-UNKNOWN stream prints `guest exits all-UNKNOWN — consistency check?` instead. | `vmm_smoke/src/main.rs`; `29.7d` |
+| F-29-07 | **Recorded — no fix needed** — already honest in the 29.2 logs + runner; reproduced identically under 29.7b's re-runs (` drv-err=8` glue before `[BLK-CONF] BLK-CONF v1`, tear-proof prefix matching). | `kernel/logs/r29-7/` |

@@ -1,7 +1,7 @@
 # ARCH-DECISION-2 — VeridianOS target architecture (scaffolding model)
 
 Status: RATIFIED (owner + architect). Supersedes the three-option framing.
-Refined by ARCH-DECISION-3 (`ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md`) — the LDD charter (PROPOSED at Phase 29.1; binds on ratification).
+Refined by ARCH-DECISION-3 (`ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md`) — the LDD charter (RATIFIED at Phase 29.1).
 
 ## 1. Thesis
 Option 3 as mechanism, Option 2 as destination.

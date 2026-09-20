@@ -25,7 +25,15 @@ use std::collections::VecDeque;
 
 use veridian_shared::{d3_contract as d3, g3_contract as g3};
 
-use crate::link::{D3Link, LinkError};
+use crate::link::{D3Link, LinkError, Observability};
+
+/// The generated image's content — byte `index` of the disk every
+/// `LoopbackProvider` serves. The `load-*` cases verify every
+/// returned byte against it (29.7b: the payload check the door-wire
+/// prefix spot-check approximates).
+pub const fn image_byte(index: usize) -> u8 {
+    (index as u8).wrapping_mul(3).wrapping_add(1)
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Mutation {
@@ -50,7 +58,7 @@ impl LoopbackProvider {
         let len = backing_sectors.saturating_mul(512) as usize;
         let mut image = vec![0; len];
         for (index, byte) in image.iter_mut().enumerate() {
-            *byte = (index as u8).wrapping_mul(3).wrapping_add(1);
+            *byte = image_byte(index);
         }
         Self {
             image,
@@ -118,7 +126,9 @@ impl LoopbackProvider {
         (end <= self.image.len()).then_some((start, byte_len))
     }
 
-    fn step(&mut self, msg: [u64; 8], replies: &mut VecDeque<[u64; 8]>) {
+    /// `pub(crate)` so `tests::DoorWireSim` can adapt the provider to
+    /// the door wire's observability shape (29.7b).
+    pub(crate) fn step(&mut self, msg: [u64; 8], replies: &mut VecDeque<[u64; 8]>) {
         if msg[0] == d3::D3_OP_HELLO {
             self.requester_deposited = true;
             if self.pending_err {
@@ -250,5 +260,11 @@ impl D3Link for LoopbackLink {
 
     fn recv(&mut self) -> Result<[u64; 8], LinkError> {
         self.to_requester.pop_front().ok_or(LinkError::Timeout)
+    }
+
+    fn observability(&self) -> Observability {
+        // The loopback link carries whole queued frames — every field
+        // a case asserts is provider-emitted data.
+        Observability::ALL
     }
 }

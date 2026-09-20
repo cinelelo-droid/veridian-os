@@ -1,0 +1,45 @@
+# r29-7d — phase 29, corrective step 29.7d: note dispositions +
+# ledger row (corrective lane)
+#
+# Tasking: REVIEW-INTERNAL-PHASE29-2026-09-20.md notes F-29-04..07 —
+# fix the trivially-correct ones, record the rest; verify the 29.4
+# "executes unmodified" wording post-F-29-01; ONE row at END of
+# PLAN-PHASE29.md.
+#
+# Base: p29/f-corrective @ 1973019 (29.7c). One commit; no PR/merge.
+
+## Dispositions
+
+F-29-04 FIXED — PLAN-PHASE29.md rows 29.1/29.2/29.5 now mark the
+host counts lane-local (1714 base + the step's own pins; cumulative
+counts are the merged ledger's).
+
+F-29-05 FIXED — ARCH-DECISION-2.md:4 refined-by line now reads
+"RATIFIED at Phase 29.1" (AD3 ratified at merge d74f3ee; the stale
+"PROPOSED … binds on ratification" wording is gone).
+
+F-29-06 FIXED — vmm_smoke/src/main.rs run-loop tail: the
+`guest exit matrix observed (K-class)` marker now requires at least
+one NAMED exit (`exit != VCPU_RUN_EXIT_UNKNOWN`); a nonempty
+all-UNKNOWN stream — the consistency-check refusal signature —
+prints `guest exits all-UNKNOWN — consistency check?` instead, so
+the recorded matrix can't be claimed by a refused run.
+
+F-29-07 RECORDED (no fix) — the ` drv-err=8` serial-interleave glue
+before `[BLK-CONF] BLK-CONF v1` is already honestly handled (runner
+matches tear-proof prefixes); it reproduced identically in the
+29.7b intremap-{0,1} boots. Disposition lives in the review's new
+Dispositions table.
+
+29.4 "executes unmodified" VERIFIED — the ledger row claims only
+"exit matrix K-pending"; the step-spec wording "the K legs run
+unmodified" and vm.rs's "executes unmodified the first session the
+AMD nested-KVM box exists" are honest again now that the cold-boot
+VMCB arms SVME (29.7a) — VMRUN no longer refuses before guest code.
+
+Ledger: ONE 29.7 row appended at END of the PLAN-PHASE29.md table
+(after 29-rev, before Sign-off).
+
+## Gates
+
+cargo check -p vmm_smoke --target x86_64-unknown-none → clean.

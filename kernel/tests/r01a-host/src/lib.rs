@@ -7014,10 +7014,16 @@ pub mod r29_4;
 // list is present (informational).
 pub mod r29_6;
 
+// ─── Phase 29.7 (p29/f-corrective): the 29-rev findings closed — the
+// cold-boot VMCB arms guest EFER.SVME (F-29-01, source pin + writer
+// audit), the door-wire verdicts mark unobservable sub-assertions
+// `n/a-wire` and load cases check payload content (F-29-02), and the
+// agent-band refusal is demand-based and pre-side-effect (F-29-03).
+pub mod r29_7;
+
 // ─── Phase 30.4 (p30/a-vbridge): the VB1 frozen-wire contract — doc +
 // shared consts + codec pins (P30-R8, DQ-LDD-1 disposition).
 pub mod r30_4;
-
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

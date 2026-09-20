@@ -1223,7 +1223,11 @@ impl VmcbPage {
         self.set_guest_dr6(DR6_RESET)?;
         self.set_guest_dr7(DR7_RESET)?;
         self.set_guest_cpl(0)?;
-        self.set_guest_efer(0)?;
+        // APM Vol 2 §15.5.1: VMRUN's guest-state consistency check
+        // requires `EFER.SVME = 1` — every guest-state path in this
+        // file keeps it armed; a VMCB with it clear exits
+        // `VMEXIT_INVALID` before the first guest instruction.
+        self.set_guest_efer(EFER_SVME)?;
         self.set_guest_rip(0)?;
         self.set_guest_rsp(0)?;
         self.set_guest_rflags(GUEST_RFLAGS_RESERVED)?;

@@ -1,0 +1,58 @@
+# r29-7a — phase 29, corrective step 29.7a: F-29-01 guest EFER=0 in the
+# cold-boot VMCB path (corrective lane)
+#
+# Tasking: REVIEW-INTERNAL-PHASE29-2026-09-20.md F-29-01 (major) —
+# `set_guest_boot_real_mode` wrote guest `EFER = 0`, so `SVME=0` fails
+# the VMRUN guest-state consistency check (APM Vol 2 §15.5.1) and the
+# parked Ring-3 run arm would produce `VMEXIT_INVALID` → `Unknown{raw}`
+# on the AMD box, not the recorded exit matrix. Latent under TCG (the
+# nrips gate refuses first). Fix: cold-boot init arms `EFER_SVME` +
+# audit EVERY guest-state writer for the same class + host pin.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ 478203d (merged review).
+# Branch p29/f-corrective. One commit per finding; no PR/merge.
+
+## Audit — every guest-EFER writer in svm.rs
+
+grep -n "set_guest_efer" kernel/src/arch/x86_64/svm.rs
+→ 1175  the setter (`fn set_guest_efer(&mut self, value)`)
+→ 1230  `self.set_guest_efer(EFER_SVME)` — cold boot (WAS `set_guest_efer(0)` — the bug)
+→ 1610  `vmcb.set_guest_efer(guest_efer)` — prepare_vmcb_minimal_smoke
+         inherits the host MSR value; host SVME is armed by
+         ensure_bsp_host_svm (3689) before any guest runs
+→ 1669  `vmcb.set_guest_efer(EFER_SVME)` — prepare_vmcb_synthetic_smoke
+→ 2541  `vmcb.set_guest_efer(self.msrs.efer | EFER_SVME)` — MSR-emulation
+         state merge (guest may toggle SCE/LME/NXE, never SVME)
+→ 2834  `vmcb.set_guest_efer(EFER_SVME)` — prepare_vmcb_linux_guest
+
+All vmrun entries (2879 linux smoke, 3405 synthetic smoke, and the
+Ring-3 arm via vm.rs svm_vcpu_run → set_guest_boot_real_mode at first
+entry) consume a VMCB prepared by one of these — no other writer
+exists. 4 correct + 1 wrong matches the review's count; after the fix
+every writer keeps SVME armed.
+
+## Fix
+
+kernel/src/arch/x86_64/svm.rs:1230
+-    self.set_guest_efer(0)?;
++    // APM Vol 2 §15.5.1: VMRUN's guest-state consistency check
++    // requires `EFER.SVME = 1` — every guest-state path in this
++    // file keeps it armed; a VMCB with it clear exits
++    // `VMEXIT_INVALID` before the first guest instruction.
++    self.set_guest_efer(EFER_SVME)?;
+
+## Pin (class H — source pin; svm.rs is not host-mountable)
+
+kernel/tests/r01a-host/src/r29_7.rs (new) + lib.rs registration:
+- cold_boot_arms_svme_source_pin — the function body carries
+  `set_guest_efer(EFER_SVME)` and no `set_guest_efer(0)`.
+- every_guest_efer_writer_keeps_svme_pin — sweeps ALL call sites:
+  each is `EFER_SVME`, `self.msrs.efer | EFER_SVME`, or host-inherited
+  `guest_efer`; a new call site or a `set_guest_efer(0)` fails.
+
+## Gates
+
+cargo check -p veridian-kernel --target x86_64-unknown-none → clean
+same --features r02b-i1-logical-topology,pci-program,iommu-program-confirm → clean
+same --features hypervisor-svm + triple → clean (svm.rs compiles in)
+cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server → clean

@@ -1,5 +1,10 @@
+use std::collections::VecDeque;
+
+use veridian_shared::d3_contract as d3;
+
 use super::{
     cases::{Config, Outcome, run_all},
+    link::{D3Link, LinkError, Observability},
     loopback::{LoopbackLink, LoopbackProvider, Mutation},
     table::render,
 };
@@ -12,6 +17,8 @@ fn run_with_mutation(mutation: Mutation) -> [super::cases::Verdict; super::cases
             scratch_lba: 8,
             backing_sectors: 64,
             fresh_provider: true,
+            lba0_prefix: None,
+            expected_image_byte: Some(crate::loopback::image_byte),
         },
     )
 }
@@ -63,5 +70,221 @@ fn missing_store_chunk_ack_fails_store_readback() {
     let verdicts = run_with_mutation(Mutation::NoAckOnStoreChunk);
     assert!(verdicts.iter().any(|verdict| {
         verdict.case == "store-readback" && matches!(verdict.outcome, Outcome::Fail(_))
+    }));
+}
+
+// ── 29.7b (F-29-02): the door-wire observability shape ──────────────
+
+/// A `D3Link` over `LoopbackProvider` with the door wire's
+/// observability: each op's emitted frames collapse to the door
+/// answer, CHUNK data words stage for per-word pulls, terminal words
+/// re-enter as single-word frames — the shape `blk-tcg-client`'s
+/// `DoorLink` implements on the real provider. Lets the host suite
+/// exercise the `n/a-wire` markings and the payload checks on a
+/// wire-shaped link without TCG.
+struct DoorWireSim {
+    provider: LoopbackProvider,
+    /// Payload words awaiting pull (all CHUNK frames' data).
+    staged: VecDeque<u64>,
+    /// The stream's terminal word (the pull answer past the end).
+    staged_terminal: Option<u64>,
+    /// A terminal word owed to `recv` as a frame.
+    pending: Option<[u64; 8]>,
+    stream_armed: bool,
+    stream_off: u64,
+}
+
+impl DoorWireSim {
+    fn new(backing_sectors: u64) -> Self {
+        Self {
+            provider: LoopbackProvider::new(backing_sectors),
+            staged: VecDeque::new(),
+            staged_terminal: None,
+            pending: None,
+            stream_armed: false,
+            stream_off: 0,
+        }
+    }
+
+    /// Pull one staged word; past the end returns the stream terminal.
+    /// An exhausted stream with no terminal word is a wire lapse — the
+    /// pull gets no answer (`None`), it does not fabricate DONE.
+    fn pull(&mut self) -> Option<u64> {
+        if let Some(word) = self.staged.pop_front() {
+            return Some(word);
+        }
+        if let Some(terminal) = self.staged_terminal.take() {
+            self.stream_armed = false;
+            return Some(terminal);
+        }
+        None
+    }
+
+    /// Collapse one provider step into the wire shape: CHUNK frames'
+    /// data words stage for pulls, a trailing DONE/ERR becomes the
+    /// stream terminal, and a bare DONE/ERR queues as the op's answer.
+    fn step(&mut self, msg: [u64; 8]) -> Option<u64> {
+        let mut replies = VecDeque::new();
+        self.provider.step(msg, &mut replies);
+        if replies.is_empty() {
+            // The door refuses an unbound op with ERR as its reply.
+            self.pending = Some([d3::D3_OP_ERR, 0, 0, 0, 0, 0, 0, 0]);
+            return Some(d3::D3_OP_ERR);
+        }
+        let mut answer = None;
+        let mut saw_chunk = false;
+        while let Some(frame) = replies.pop_front() {
+            match frame[0] {
+                d3::D3_OP_ACK => answer = Some(d3::D3_OP_ACK),
+                d3::D3_OP_CHUNK => {
+                    if !saw_chunk {
+                        // The stream's first frame is the call's reply.
+                        answer = Some(d3::D3_OP_CHUNK);
+                    }
+                    saw_chunk = true;
+                    self.staged.extend(frame[2..].iter().copied());
+                }
+                word @ (d3::D3_OP_DONE | d3::D3_OP_ERR) if saw_chunk => {
+                    self.staged_terminal = Some(word);
+                }
+                word @ (d3::D3_OP_DONE | d3::D3_OP_ERR) => {
+                    answer = Some(word);
+                    if self.pending.is_none() {
+                        self.pending = Some([word, 0, 0, 0, 0, 0, 0, 0]);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if saw_chunk {
+            self.stream_armed = true;
+            self.stream_off = 0;
+        }
+        answer
+    }
+}
+
+impl D3Link for DoorWireSim {
+    fn hello(&mut self) -> Result<(), LinkError> {
+        match self.step([d3::D3_OP_HELLO, 0, 0, 0, 0, 0, 0, 0]) {
+            Some(d3::D3_OP_ACK) => Ok(()),
+            _ => Err(LinkError::Closed),
+        }
+    }
+
+    fn send(&mut self, msg: &[u64; 8]) -> Result<(), LinkError> {
+        self.step(*msg).map(|_| ()).ok_or(LinkError::Closed)
+    }
+
+    /// The door wire's recv shape: a queued terminal word, else a
+    /// CHUNK message synthesized from per-word pulls.
+    fn recv(&mut self) -> Result<[u64; 8], LinkError> {
+        if let Some(queued) = self.pending.take() {
+            return Ok(queued);
+        }
+        if !self.stream_armed {
+            return Err(LinkError::Timeout);
+        }
+        let mut msg = [0u64; 8];
+        msg[0] = d3::D3_OP_CHUNK;
+        msg[1] = self.stream_off;
+        let mut filled = 0usize;
+        while filled < d3::D3_CHUNK_DATA_WORDS {
+            let Some(word) = self.pull() else {
+                self.stream_armed = false;
+                return Err(LinkError::Timeout);
+            };
+            if word == d3::D3_OP_DONE || word == d3::D3_OP_ERR {
+                self.stream_armed = false;
+                let terminal = [word, 0, 0, 0, 0, 0, 0, 0];
+                if filled == 0 {
+                    return Ok(terminal);
+                }
+                self.pending = Some(terminal);
+                return Ok(msg);
+            }
+            msg[2 + filled] = word;
+            filled += 1;
+            self.stream_off += 8;
+        }
+        Ok(msg)
+    }
+
+    fn observability(&self) -> Observability {
+        Observability::DOOR_WIRE
+    }
+}
+
+/// The wire-shaped run: all ten cases pass with the unobservable
+/// sub-assertions marked `n/a-wire`, and the content check proves the
+/// pulled payload carried the image — the contract the re-pinned
+/// `native-tcg.txt` records.
+#[test]
+fn door_wire_cells_mark_unobservable_and_payload_is_checked() {
+    let mut link = DoorWireSim::new(64);
+    let verdicts = run_all(
+        &mut link,
+        &Config {
+            scratch_lba: 8,
+            backing_sectors: 64,
+            fresh_provider: true,
+            lba0_prefix: None,
+            expected_image_byte: Some(crate::loopback::image_byte),
+        },
+    );
+    let table = rendered(&verdicts);
+    assert!(
+        table.contains("summary\tpass=10 fail=0 skip=0"),
+        "the wire-shaped run passes all ten cases:\n{table}"
+    );
+    // The synthesized sub-assertions are honestly marked: the load
+    // cases skip chunk-offset + chunk-pad + terminator + post-term,
+    // the ERR cases skip terminator + post-term.
+    assert!(
+        table.contains(
+            "load-single-sector\tPASS\tn/a-wire:chunk-offset,chunk-pad,term-payload,post-term"
+        ),
+        "load cells carry the full n/a-wire list:\n{table}"
+    );
+    assert!(
+        table.contains("load-zero-count\tPASS\tn/a-wire:term-payload,post-term"),
+        "ERR cells carry the terminator marks:\n{table}"
+    );
+    assert!(
+        table.contains("store-readback\tPASS\tn/a-wire:chunk-offset,chunk-pad,term-payload,post-term"),
+        "store-readback carries the load-leg marks:\n{table}"
+    );
+    // no-hello/hello are pure op words — nothing unobservable.
+    assert!(
+        table.contains("no-hello\tPASS\n"),
+        "op-word-only cases carry no n/a-wire cell:\n{table}"
+    );
+}
+
+/// The content check is real on the wire: a provider whose pulled
+/// payload diverges from the image fails the load cases, not just the
+/// framing.
+#[test]
+fn door_wire_wrong_payload_fails_load_cases() {
+    let mut link = DoorWireSim::new(64);
+    // Corrupt every staged byte the provider would serve.
+    for byte in link.provider.image.iter_mut() {
+        *byte = 0xA5;
+    }
+    let verdicts = run_all(
+        &mut link,
+        &Config {
+            scratch_lba: 8,
+            backing_sectors: 64,
+            fresh_provider: true,
+            lba0_prefix: None,
+            expected_image_byte: Some(crate::loopback::image_byte),
+        },
+    );
+    assert!(verdicts.iter().any(|verdict| {
+        verdict.case == "load-single-sector" && matches!(verdict.outcome, Outcome::Fail(_))
+    }));
+    assert!(verdicts.iter().any(|verdict| {
+        verdict.case == "load-max-range" && matches!(verdict.outcome, Outcome::Fail(_))
     }));
 }

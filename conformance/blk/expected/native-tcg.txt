@@ -4,13 +4,13 @@ blk provider endpoint ok
 BLK-CONF v1
 no-hello	PASS
 hello	PASS
-load-single-sector	PASS
-load-max-range	PASS
-load-zero-count	PASS
-load-oversized	PASS
-store-readback	PASS
-store-chunk-oversized	PASS
-unknown-op	PASS
-device-io	PASS
+load-single-sector	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-term
+load-max-range	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-term
+load-zero-count	PASS	n/a-wire:term-payload,post-term
+load-oversized	PASS	n/a-wire:term-payload,post-term
+store-readback	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-term
+store-chunk-oversized	PASS	n/a-wire:term-payload,post-term
+unknown-op	PASS	n/a-wire:term-payload,post-term
+device-io	PASS	n/a-wire:term-payload,post-term
 summary	pass=10 fail=0 skip=0
 verdict=PASS
