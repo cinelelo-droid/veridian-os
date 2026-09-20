@@ -1,9 +1,14 @@
 # ARCH-DECISION-3 — The Linux Driver Domain (LDD) charter
 
-Status: PROPOSED (planning lane, Phase 29.1). Refines ARCH-DECISION-2;
-supersedes nothing. Becomes normative on architect ratification — the
-architect ratifies by editing this status header; the planning lane does
-not self-ratify.
+Status: RATIFIED (architect, Phase 29.1 merge @ d74f3ee). Refines
+ARCH-DECISION-2; supersedes nothing. Normative from Phase 29 onward.
+
+DQ dispositions (architect): DQ-LDD-1 Frozen (versioned) — vbridge wire
+is a frozen contract at R0.12. DQ-LDD-2 Pure obligation + conformance
+test; kernel check only if the Phase-39 audit demands it. DQ-LDD-3
+Kept — native virtio_blk_driver stays buildable as recovery provider
+(CRIT-DECAY c). DQ-LDD-4 Buildroot for Phases 28–37; revisit at
+Phase-38 entry.
 
 ## 1. Thesis
 
