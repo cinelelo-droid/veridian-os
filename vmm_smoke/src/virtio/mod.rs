@@ -17,11 +17,17 @@
 //! - [`pci`] — the virtio-pci device-model core (P31-R2/R3: config-space
 //!   image + capability list, common-cfg/ISR/device-cfg in an I/O BAR,
 //!   notify in a never-mapped memory BAR, MSI-X table/PBA in a RAM-backed
-//!   BAR, the §3.1.1 negotiation machine, doorbell `gpa → queue` decode).
+//!   BAR, the §3.1.1 negotiation machine, doorbell `gpa → queue` decode);
+//! - [`console`] — the virtio-console device model (31.3, spec §5.3):
+//!   one port over RX/TX queues, the §5.3.4 cfg image, and the
+//!   [`console::ConsoleSink`] hvc0-mirror interface — a trait the K leg
+//!   binds to the `[VMM][hvc0]` door, never a print.
 //!
 //! No `alloc`, no `unsafe`, no guest instruction executed — evidence
-//! class H only (host pins `r31_1`); every runtime leg is K-parked.
+//! class H only (host pins `r31_1`/`r31_3`); every runtime leg is
+//! K-parked.
 
+pub mod console;
 pub mod guestmem;
 pub mod pci;
 pub mod queue;
