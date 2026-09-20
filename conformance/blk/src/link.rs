@@ -82,4 +82,17 @@ pub trait D3Link {
     /// sender's reply rides its own SYS_CALL reply slot, so the model
     /// returns the word directly instead of queueing it.
     fn foreign_hello(&mut self) -> Result<u64, LinkError>;
+
+    /// 31.7 (A-31-BLK v1.1): issue `D3_OP_CLOSE` as this link's bound
+    /// sender; returns the raw reply word — `D3_OP_ACK` for both an
+    /// open-epoch teardown and a dead-epoch resend (idempotent), or a
+    /// refusal word a diverging provider emits. The reply rides the
+    /// call's own reply slot, so it never enters the `recv` stream.
+    fn close(&mut self) -> Result<u64, LinkError>;
+
+    /// 31.7: a CLOSE from a sender that is not the bound requester —
+    /// the foreign HELLO discipline applied to the teardown op: the
+    /// reply rides the foreign sender's own reply slot and comes back
+    /// directly (`D3_OP_ERR` busy on a conforming open epoch).
+    fn foreign_close(&mut self) -> Result<u64, LinkError>;
 }

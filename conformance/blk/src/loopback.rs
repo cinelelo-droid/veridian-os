@@ -31,8 +31,13 @@ use crate::link::{D3Link, LinkError, Observability};
 /// `LoopbackProvider` serves. The `load-*` cases verify every
 /// returned byte against it (29.7b: the payload check the door-wire
 /// prefix spot-check approximates).
+/// 31.7 (F-30-05-5): the alphabet widened past its period-256
+/// blindness — folding `index >> 8` into the byte gives the generator
+/// a 64 KiB period, so staging the wrong LBA can no longer produce
+/// identical bytes on the host leg's 32 KiB image (the stage-source
+/// bug class the first TCG run caught).
 pub const fn image_byte(index: usize) -> u8 {
-    (index as u8).wrapping_mul(3).wrapping_add(1)
+    (index.wrapping_mul(3).wrapping_add(1) ^ (index >> 8)) as u8
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -52,6 +57,18 @@ pub enum Mutation {
     /// Provider rejects a HELLO carrying payload words (the strict
     /// reading of the contract's `[op] + cap` shape — 30.5).
     StrictHello,
+    /// Provider ACKs a foreign-tid CLOSE on an open epoch — the epoch
+    /// dies by a foreign hand (31.7 — proves `foreign-tid-close-busy`
+    /// observes the busy rejection).
+    NoBusyOnForeignClose,
+    /// Provider answers a dead-epoch CLOSE with ERR instead of the
+    /// contract's idempotent ACK (31.7 — proves `close-idempotent`).
+    StrictClose,
+    /// Provider's pull cursor survives non-NEXT ops — the un-amended
+    /// shape (31.7 — proves the lapse legs observe the cursor's
+    /// lifetime: a NEXT after a non-NEXT op serves a residual staged
+    /// word instead of DONE).
+    StickyPull,
 }
 
 pub struct LoopbackProvider {
@@ -63,6 +80,13 @@ pub struct LoopbackProvider {
     /// DQ-28-9a single-requester binding the real door enforces).
     pub session_tid: Option<u64>,
     pub pending_err: bool,
+    /// 31.7 (A-31-BLK v1.1): the provider-side pull cursor. The eager
+    /// fold keeps it at its end (`pull_off == pull_len` — the stream's
+    /// bytes were all delivered at LOAD_RANGE time); the StickyPull
+    /// mutation leaves it standing so the v3 lapse legs are provable
+    /// on the host model.
+    pull_off: usize,
+    pull_len: usize,
     mutation: Mutation,
 }
 
@@ -79,6 +103,8 @@ impl LoopbackProvider {
             requester_deposited: false,
             session_tid: None,
             pending_err: false,
+            pull_off: 0,
+            pull_len: 0,
             mutation: Mutation::None,
         }
     }
@@ -164,6 +190,37 @@ impl LoopbackProvider {
         }
     }
 
+    /// 31.7 (A-31-BLK v1.1): the CLOSE decision — same isolation as
+    /// `hello_reply`. On an open epoch the bound sender's CLOSE lapses
+    /// the armed pull, clears the binding, and ACKs; a dead epoch
+    /// still ACKs (idempotent teardown); a foreign tid on an open
+    /// epoch is the `busy` ERR and the epoch survives.
+    pub fn close_reply(&mut self, sender_tid: u64) -> u64 {
+        match self.session_tid {
+            Some(bound) if bound != sender_tid => {
+                if self.mutation == Mutation::NoBusyOnForeignClose {
+                    self.session_tid = None;
+                    self.requester_deposited = false;
+                    d3::D3_OP_ACK
+                } else {
+                    d3::D3_OP_ERR
+                }
+            }
+            Some(_) => {
+                self.session_tid = None;
+                self.requester_deposited = false;
+                d3::D3_OP_ACK
+            }
+            None => {
+                if self.mutation == Mutation::StrictClose {
+                    d3::D3_OP_ERR
+                } else {
+                    d3::D3_OP_ACK
+                }
+            }
+        }
+    }
+
     /// `pub(crate)` so `tests::DoorWireSim` can adapt the provider to
     /// the door wire's observability shape (29.7b).
     pub(crate) fn step(
@@ -172,6 +229,13 @@ impl LoopbackProvider {
         sender_tid: u64,
         replies: &mut VecDeque<[u64; 8]>,
     ) {
+        // 31.7 (A-31-BLK v1.1): the armed pull lapses on the arrival
+        // of any op that is not D3_OP_NEXT — HELLO and CLOSE included.
+        // The StickyPull mutation withholds the lapse so the v3 legs
+        // observe the cursor's lifetime on the host model too.
+        if msg[0] != d3::D3_OP_NEXT && self.mutation != Mutation::StickyPull {
+            self.pull_off = self.pull_len;
+        }
         if msg[0] == d3::D3_OP_HELLO {
             if self.mutation == Mutation::StrictHello && msg[1..].iter().any(|word| *word != 0) {
                 self.emit_err(replies, "strict-hello");
@@ -186,6 +250,13 @@ impl LoopbackProvider {
             }
             // Contract: HELLO's reply is an ACK on the door wire (ERR
             // when the epoch is already bound to another sender).
+            self.emit(replies, [word, 0, 0, 0, 0, 0, 0, 0]);
+            return;
+        }
+        // 31.7: CLOSE is a session-boundary op like HELLO — it dispatches
+        // before the deposit gate (a dead-epoch close still answers ACK).
+        if msg[0] == d3::D3_OP_CLOSE {
+            let word = self.close_reply(sender_tid);
             self.emit(replies, [word, 0, 0, 0, 0, 0, 0, 0]);
             return;
         }
@@ -211,6 +282,15 @@ impl LoopbackProvider {
                 self.stage[..byte_len].copy_from_slice(&self.image[start..start + byte_len]);
                 self.emit_chunks(replies, &self.stage[..byte_len]);
                 self.emit_done(replies);
+                // A successful LOAD_RANGE arms the pull cursor. The
+                // eager fold delivers the stream whole, so the cursor
+                // lands at its end; StickyPull leaves it standing.
+                self.pull_len = byte_len;
+                self.pull_off = if self.mutation == Mutation::StickyPull {
+                    0
+                } else {
+                    byte_len
+                };
             }
             d3::D3_OP_STORE_CHUNK => {
                 let offset = msg[1] as usize;
@@ -252,8 +332,29 @@ impl LoopbackProvider {
             // 30.5: NEXT on the reply-bound wire is the stream pull —
             // the model folds the pull into whole-CHUNK messages, so a
             // bare NEXT observes the cursor at its end: the contract's
-            // past-end terminator is D3_OP_DONE.
-            d3::D3_OP_NEXT => self.emit_done(replies),
+            // past-end terminator is D3_OP_DONE. Under StickyPull the
+            // un-lapsed cursor stands: NEXT serves a residual staged
+            // CHUNK frame — the pre-amendment shape the v3 legs reject.
+            d3::D3_OP_NEXT => {
+                if self.pull_off < self.pull_len {
+                    let chunk_end = (self.pull_off + d3::D3_CHUNK_BYTES).min(self.pull_len);
+                    let mut frame = [0u64; 8];
+                    frame[0] = d3::D3_OP_CHUNK;
+                    frame[1] = self.pull_off as u64;
+                    for i in 0..d3::D3_CHUNK_DATA_WORDS {
+                        let start = self.pull_off + i * 8;
+                        if start + 8 <= chunk_end {
+                            let mut bytes = [0u8; 8];
+                            bytes.copy_from_slice(&self.stage[start..start + 8]);
+                            frame[2 + i] = u64::from_le_bytes(bytes);
+                        }
+                    }
+                    self.emit(replies, frame);
+                    self.pull_off = chunk_end;
+                } else {
+                    self.emit_done(replies);
+                }
+            }
             _ => self.emit_err(replies, "unknown-op"),
         }
     }
@@ -347,6 +448,29 @@ impl D3Link for LoopbackLink {
         // A sender distinct from this link's bound identity; its reply
         // is returned directly (the foreign SYS_CALL's own reply slot).
         Ok(self.provider.hello_reply(!self.tid))
+    }
+
+    /// 31.7: CLOSE's reply rides the call's own reply slot — consume
+    /// exactly the frame this op emitted (ACK on open-epoch teardown
+    /// and dead-epoch resend alike) rather than leaving it for `recv`.
+    fn close(&mut self) -> Result<u64, LinkError> {
+        self.to_provider
+            .push_back([d3::D3_OP_CLOSE, 0, 0, 0, 0, 0, 0, 0]);
+        let queued_before = self.to_requester.len();
+        while let Some(next) = self.to_provider.pop_front() {
+            self.provider.step(next, self.tid, &mut self.to_requester);
+        }
+        match self.to_requester.remove(queued_before) {
+            Some(frame) => Ok(frame[0]),
+            None => Err(LinkError::Closed),
+        }
+    }
+
+    /// 31.7: a foreign sender's CLOSE — same discipline as
+    /// `foreign_hello`: the provider sees a tid that is not this
+    /// link's, and the word comes back directly.
+    fn foreign_close(&mut self) -> Result<u64, LinkError> {
+        Ok(self.provider.close_reply(!self.tid))
     }
 }
 

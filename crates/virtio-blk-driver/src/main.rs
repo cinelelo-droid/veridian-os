@@ -313,6 +313,12 @@ impl VirtioBlkDriver {
     /// the data descriptor's length carries the byte count, per spec §2.4).
     fn read_sectors(&mut self, sector: u64, count: u64, output: &mut [u8]) -> Result<(), DriverError> {
         Self::check_range(count, output.len())?;
+        // 31.7 (A-31-BLK v1.1): drain any entries the device already
+        // published — including a late completion of a predecessor
+        // that timed out — BEFORE this request can complete, so
+        // `expected_used` names THIS request's entry, never a stale
+        // one (reconciling after notify would race a fast device).
+        self.reconcile_used();
         let data_desc = g3::OFF_DESC + core::mem::size_of::<SplitDesc>() as u64;
         unsafe {
             // Request header: type=0 READ, reserved=0, followed by the sector.
@@ -336,9 +342,13 @@ impl VirtioBlkDriver {
         // 27.5 IRQ leg: when `irq` is armed, IRQ_ACK unmasks the line
         // BEFORE the doorbell so a fast completion can't race the wait.
         if let Some((irq_cap, _)) = self.irq {
-            irq_ack(irq_cap).map_err(|_| DriverError::IrqWait)?;
+            if irq_ack(irq_cap).is_err() {
+                return Err(self.request_failed(data_desc, DriverError::IrqWait));
+            }
         }
-        virtio_notify(self.cap_cptr, 0).map_err(|_| DriverError::Notify)?;
+        if virtio_notify(self.cap_cptr, 0).is_err() {
+            return Err(self.request_failed(data_desc, DriverError::Notify));
+        }
 
         let expected_used = self.used_idx.wrapping_add(1);
         if let Some((irq_cap, notif)) = self.irq {
@@ -355,7 +365,7 @@ impl VirtioBlkDriver {
             }
             let _ = irq_ack(irq_cap);
             if !seen {
-                return Err(DriverError::IrqWait);
+                return Err(self.request_failed(data_desc, DriverError::IrqWait));
             }
         } else {
             // Bounded completion polling: ISR reads plus volatile memory observation.
@@ -370,7 +380,7 @@ impl VirtioBlkDriver {
                 core::hint::spin_loop();
             }
             if unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used {
-                return Err(DriverError::PollTimeout);
+                return Err(self.request_failed(data_desc, DriverError::PollTimeout));
             }
         }
         compiler_fence(Ordering::Acquire);
@@ -381,10 +391,10 @@ impl VirtioBlkDriver {
             if elem.id != u32::from(g3::CHAIN_HEAD)
                 || elem.len != (count * g3::DATA_LEN + g3::STATUS_LEN) as u32
             {
-                return Err(DriverError::BadUsedGeometry);
+                return Err(self.request_failed(data_desc, DriverError::BadUsedGeometry));
             }
             if self.read::<u8>(g3::OFF_STATUS) != g3::VIRTIO_BLK_S_OK {
-                return Err(DriverError::BlockStatus);
+                return Err(self.request_failed(data_desc, DriverError::BlockStatus));
             }
             for (index, byte) in output.iter_mut().enumerate() {
                 *byte = self.read::<u8>(g3::OFF_DATA + index as u64);
@@ -427,6 +437,10 @@ impl VirtioBlkDriver {
             input.len() as u64 / g3::DATA_LEN,
             input.len(),
         )?;
+        // 31.7 (A-31-BLK v1.1): same drain-before-submit as
+        // read_sectors — a predecessor's late completion must be
+        // consumed before this request's baseline is fixed.
+        self.reconcile_used();
         let data_desc = g3::OFF_DESC + core::mem::size_of::<SplitDesc>() as u64;
         unsafe {
             let mut desc = self.read::<SplitDesc>(data_desc);
@@ -450,7 +464,9 @@ impl VirtioBlkDriver {
             self.write::<u16>(g3::OFF_AVAIL + 2, self.avail_idx);
         }
 
-        virtio_notify(self.cap_cptr, 0).map_err(|_| DriverError::Notify)?;
+        if virtio_notify(self.cap_cptr, 0).is_err() {
+            return Err(self.request_failed(data_desc, DriverError::Notify));
+        }
 
         let expected_used = self.used_idx.wrapping_add(1);
         let mut spins = 0u64;
@@ -464,13 +480,9 @@ impl VirtioBlkDriver {
             core::hint::spin_loop();
         }
         if unsafe { self.read::<u16>(g3::OFF_USED + 2) } != expected_used {
-            return Err(DriverError::PollTimeout);
+            return Err(self.request_failed(data_desc, DriverError::PollTimeout));
         }
         compiler_fence(Ordering::Acquire);
-        // The completion is observed — the device is done with the chain;
-        // restore the data descriptor to the READ (device-writable) shape,
-        // the chain's resting state.
-        unsafe { self.restore_data_desc_write(data_desc) };
 
         unsafe {
             let used_slot = u64::from(self.used_idx % g3::G3_QUEUE_SIZE);
@@ -480,14 +492,39 @@ impl VirtioBlkDriver {
                 || (elem.len != g3::STATUS_LEN as u32
                     && elem.len != (payload + g3::STATUS_LEN as u32))
             {
-                return Err(DriverError::BadUsedGeometry);
+                return Err(self.request_failed(data_desc, DriverError::BadUsedGeometry));
             }
             if self.read::<u8>(g3::OFF_STATUS) != g3::VIRTIO_BLK_S_OK {
-                return Err(DriverError::BlockStatus);
+                return Err(self.request_failed(data_desc, DriverError::BlockStatus));
             }
         }
         self.used_idx = expected_used;
+        // The completion is observed — the device is done with the chain;
+        // restore the data descriptor to the READ (device-writable) shape,
+        // the chain's resting state.
+        unsafe { self.restore_data_desc_write(data_desc) };
         Ok(())
+    }
+
+    /// 31.7 (A-31-BLK v1.1): reconcile the consumed-cursor with the
+    /// device's published used index — every entry the device posted is
+    /// consumed, including the late completion of a request that already
+    /// timed out. A published-but-unconsumed entry is the F-30-05-1 wedge:
+    /// it leaves `used_idx` permanently behind the device, and the next
+    /// request's poll then answers on the stale slot (bad geometry / stale
+    /// status — the sticky `device-io` companion mode).
+    fn reconcile_used(&mut self) {
+        self.used_idx = self.observed_used_idx();
+    }
+
+    /// Every request-failure exit runs the same restore (A-31-BLK v1.1:
+    /// "the virtqueue consistent on every outcome") — the consumed-cursor
+    /// reconciles against whatever the device published and the shared
+    /// descriptor chain returns to its resting shape.
+    fn request_failed(&mut self, data_desc: u64, error: DriverError) -> DriverError {
+        self.reconcile_used();
+        unsafe { self.restore_data_desc_write(data_desc) };
+        error
     }
 
     /// Restore the data descriptor to device-writable (the READ shape) —
@@ -1985,10 +2022,24 @@ mod d3b {
         // probe) is exactly such a ride-along, and per-op tid checks
         // would break it by design. The session tid names who opened
         // the door epoch, not who may issue ops inside it.
+        // 31.7 (A-31-BLK v1.1): the session boundary ops are HELLO and
+        // the appended D3_OP_CLOSE — teardown lapses the armed pull,
+        // clears the binding, and ACKs (idempotent on a dead epoch); a
+        // foreign-tid CLOSE is the same typed `busy` refusal a foreign
+        // HELLO takes. The pull cursor lapses on the arrival of ANY op
+        // that is not D3_OP_NEXT — the stream is thereby abandoned and
+        // the arriving op dispatches on its own merits (ratified text:
+        // a lapsed cursor serves DONE forever, never stale bytes).
         let mut session_open = false;
         let mut session_tid: u64 = 0;
         let mut w0 = recv_msg(door, &mut out);
         loop {
+            if w0 != d3::D3_OP_NEXT {
+                unsafe {
+                    STREAM_LEN = 0;
+                    STREAM_OFF = 0;
+                }
+            }
             let reply = match w0 {
                 d3::D3_OP_HELLO => {
                     if session_open && out[0] != session_tid {
@@ -2003,6 +2054,25 @@ mod d3b {
                         print("[D3] HELLO deposit slot=");
                         print_u64(out[13]);
                         print("\n");
+                        d3::D3_OP_ACK
+                    }
+                }
+                d3::D3_OP_CLOSE => {
+                    // v1.1 teardown: the bound sender's CLOSE lapses the
+                    // armed pull (already lapsed above — the op is
+                    // non-NEXT), clears the epoch, and ACKs; dead-epoch
+                    // CLOSE still ACKs (resend-safe teardown). Only the
+                    // bound opener may close — foreign tid on an open
+                    // epoch is the `busy` refusal.
+                    if session_open && out[0] != session_tid {
+                        err_marker(w0, "busy");
+                        d3::D3_OP_ERR
+                    } else {
+                        if session_open {
+                            print("[D3] CLOSE epoch-teardown\n");
+                        }
+                        session_open = false;
+                        session_tid = 0;
                         d3::D3_OP_ACK
                     }
                 }

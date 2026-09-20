@@ -50,7 +50,8 @@ The wrapper extracts the `[BLK-CONF]` output to `blk-conf-table.txt` and
 diffs it against `expected/native-tcg.txt` (pinned fresh on this tree).
 
 The fixed case order is (v1's 10 rows are pinned verbatim; 30.5's
-v2 rows append — P30-R7 strictly additive):
+v2 rows append — P30-R7 strictly additive; 31.7's v3 rows append
+after the 21):
 
 1. `no-hello`
 2. `hello`
@@ -73,13 +74,21 @@ v2 rows append — P30-R7 strictly additive):
 19. `torn-store-commit-rejected`
 20. `torn-store-failed-chunk`
 21. `device-err-recovery`
+22. `close-epoch-teardown`
+23. `close-idempotent`
+24. `close-lapses-armed-pull`
+25. `close-clears-tid-binding`
+26. `foreign-tid-close-busy`
+27. `non-next-op-lapses-pull`
+28. `err-reply-lapses-pull`
 
 Execution order differs from row order on two points: the five
-NEXT-probe legs (12–16) run before the legs that leave a pull armed
-(the provider's pull cursor survives interleaved ops — contract
-silence, see Findings), and the two device-fault legs (`device-io`,
-`device-err-recovery`) run last — a real device error can poison
-provider state, so nothing after them can be smeared.
+NEXT-probe legs (12–16) run before the legs that leave a pull armed,
+and the two device-fault legs (`device-io`, `device-err-recovery`)
+run last — a real device error can poison provider state, so nothing
+after them can be smeared. (The v3 close/lapse legs execute after the
+arm-leaving legs and before the device-fault pair; each leaves the
+session re-HELLO'd and unarmed.)
 
 ### v2 hardening (30.5 — P30-R7)
 
@@ -149,14 +158,21 @@ carries.
   loopback model's eager answer aside (the host leg stays green; the
   divergence is real, not an artifact). Not fixed here —
   `crates/virtio-blk-driver` is outside this lane's ownership; named
-  for the architect.
+  for the architect. **Disposed at 31.7**: the driver's request error
+  exits funnel through `request_failed` — the used cursor reconciles
+  against the device's published index and the descriptor chain
+  restores on every outcome — the row re-pins to `PASS` (the
+  pinned-FAIL record stays in the r30-5 log history).
 - **F-30-05-2 — pull-cursor lifetime is unspecified.**
   `d3_contract.rs` arms the NEXT pull on CHUNK and ends it on DONE
   but never says when the cursor lapses; the merged provider resets
   `STREAM_OFF`/`STREAM_LEN` only on a successful LOAD_RANGE, so an
   abandoned stream stays armed across unrelated ops until the next
   load. The v2 legs pin that reset — every arm-leaving leg is
-  followed by another LOAD.
+  followed by another LOAD. **Disposed at 31.7**: A-31-BLK v1.1 made
+  the lifetime normative (lapses on DONE/ERR/CLOSE/any non-NEXT op);
+  the door loop zeroes the stream statics on every non-NEXT arrival
+  and the v3 lapse legs pin it.
 - **F-30-05-3 — LBA5 (scratch.bin) is unpinnable on TCG.** The
   provider's own svc write leg rewrites it to
   "VERIDIAN-P27-SVC-WRITE" before the client runs; `D1_PINS`
@@ -165,59 +181,67 @@ carries.
 - **F-30-05-4 — no close op.** The contract defines no session-close
   primitive: "close → re-HELLO" reduces to same-sender idempotent
   re-HELLO. Epoch teardown per se is untestable at the wire level.
+  **Disposed at 31.7**: the ratified A-31-BLK v1.1 amendment appended
+  `D3_OP_CLOSE`; the provider implements it (lapse + clear + ACK,
+  idempotent, foreign-tid → `busy`) and the v3 rows pin it.
 - **F-30-05-5 — loopback stage-source blindness.** The loopback
   `image_byte` has period 256, so staging the wrong LBA is invisible
   on host — the first TCG run caught exactly that (the torn legs
   staged from a scratch sector an earlier leg had committed over).
   Recorded so the next lane knows host-only iteration is not
-  sufficient for stage-dependent cases.
+  sufficient for stage-dependent cases. **Disposed at 31.7**:
+  `image_byte` folds `index >> 8` into the byte — the generator's
+  period widens to 64 KiB, past every staged window.
 
 The preexisting roadmap-branch findings (F-28-1 store-ack divergence,
 F-28-2 agent-band spawn overflow) do not apply to the merged
 domain-spawn path: the provider ACKs per the contract, and the
 claims-free spec spawns the client off the agent index band entirely.
 
-## BLK-CONF v3 — scoped at 31.6, ordered after ratification
+## BLK-CONF v3 — landed at 31.7 under the ratified amendment
 
 The v1.1 amendment (A-31-BLK — the `shared/src/d3_contract.rs` module
-doc, PROPOSED at 31.6 and architect-ratified at merge) appends
-`D3_OP_CLOSE`, makes the pull-cursor lifetime normative, and names the
-device fault per-op rather than session-poisoning. The suite's additive
-pattern (P30-R7) carries: v3 rows append after the 21, no v1/v2 row is
-re-speced, and `expected/` gains the new lines only when they actually
-run — the rows below are a scope draft until the merged provider
-implements the op (they ride 31.7's TCG evidence, per the plan's
-ordering).
+doc, PROPOSED at 31.6, architect-ratified at merge, judged at 31.7)
+appends `D3_OP_CLOSE`, makes the pull-cursor lifetime normative, and
+names the device fault per-op rather than session-poisoning. The
+suite's additive pattern (P30-R7) carried through: v3 rows appended
+after the 21, no v1/v2 row re-speced, `expected/` gained the new lines
+where they run.
 
-Draft row list (the v3 author refines against the ratified text):
+Landed row list (as shipped on the corrected provider):
 
 22. `close-epoch-teardown` — on the bound session `D3_OP_CLOSE` →
     `D3_OP_ACK`; a post-close op (the NEXT probe) answers the typed
-    `no-hello` `D3_OP_ERR` — the epoch is dead.
-23. `close-idempotent` — CLOSE with no open epoch → `D3_OP_ACK` (the
-    post-state already holds; resend-safe teardown). On a fresh
-    provider the leg doubles as close-before-HELLO.
+    `no-hello` `D3_OP_ERR` — the epoch is dead; a fresh HELLO
+    re-binds and serves.
+23. `close-idempotent` — a second CLOSE on the dead epoch still
+    `D3_OP_ACK`s (the post-state already holds; resend-safe
+    teardown); re-HELLO rebinds.
 24. `close-lapses-armed-pull` — arm a pull (partially drained LOAD),
     CLOSE → ACK, re-HELLO → ACK, NEXT → `D3_OP_DONE`: no stale stream
     words cross the epoch boundary.
 25. `close-clears-tid-binding` — after CLOSE, a foreign-tid HELLO ACKs
-    (the binding is cleared, not just the open flag) and the old
-    sender's ops take `no-hello`.
+    (the binding is cleared, not just the open flag), the foreign
+    sender's own CLOSE ACKs its own epoch, the old sender rebinds.
 26. `foreign-tid-close-busy` — a foreign-tid CLOSE on an open epoch →
     `D3_OP_ERR` (`busy`); the bound session keeps serving.
-27. `non-next-op-lapses-pull` — arm a pull, issue a valid non-NEXT op
-    (`STORE_CHUNK`, or a same-sender re-HELLO), then NEXT →
-    `D3_OP_DONE`. The interleave lapse is contract now, not provider
-    accident — this row FAILS against the un-corrected provider, which
-    is exactly why v3 is ordered after ratification + 31.7.
+27. `non-next-op-lapses-pull` — arm a pull, a valid `STORE_CHUNK`
+    interleaves mid-stream, then NEXT → `D3_OP_DONE`. The interleave
+    lapse is contract now, not provider accident.
 28. `err-reply-lapses-pull` — arm a pull, an oversized `LOAD_RANGE` →
     `D3_OP_ERR`, then NEXT → `D3_OP_DONE`.
 
-Companion changes at v3 time (31.7's file ownership): the loopback
-model gains `D3_OP_CLOSE` plus the lapse discipline so host and TCG
-run the same table; `device-err-recovery` (row 21) re-pins its verdict
-from the recorded `FAIL: recovery load not served` to the corrected
-observed verdict under the per-op fault semantics — the pinned-FAIL
-record stays in the log history; and F-30-05-5's wider `image_byte`
-alphabet lands with the loopback extension (a period > 256 generator
-covers the stage-source bug class TCG caught).
+Companion changes landed at 31.7: the loopback model gained
+`D3_OP_CLOSE` (`close_reply`) plus the provider-side pull cursor and
+lapse discipline so host and TCG run the same table — with the
+`StickyPull`/`StrictClose`/`NoBusyOnForeignClose` mutations each
+proving its leg on host; `device-err-recovery` (row 21) re-pinned its
+verdict from the recorded `FAIL: recovery load not served` to the
+corrected observed `PASS` under the per-op fault semantics — the
+pinned-FAIL record stays in the log history (r30-5 evidence); and
+F-30-05-5's wider `image_byte` alphabet landed (`index>>8` folded in —
+a 64 KiB period generator covers the stage-source bug class TCG
+caught). The TCG client runs the foreign legs off ONE persistent
+sibling thread (FOREIGN_REQ dispatch on RSP_NOTIF/REQ_NOTIF), and the
+runner's typed-`busy` gate expects exactly two (30.5's foreign HELLO +
+31.7's foreign CLOSE).

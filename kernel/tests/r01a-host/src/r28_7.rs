@@ -272,12 +272,14 @@ mod tests {
             "busy gate must compare the kernel-delivered sender tid"
         );
         // F-6 (28-rev): single-opener — the tid compare lives only on the
-        // HELLO arm; ops inside an open session are ride-alongs, so the
-        // compare appears exactly once in the door loop.
+        // session-boundary arms; ops inside an open session are
+        // ride-alongs. A-31-BLK v1.1 (ratified, 31.7) extended the
+        // boundary set {HELLO, CLOSE}: the compare now appears exactly
+        // twice — once per boundary op, never on stream ops.
         assert_eq!(
             server.matches("out[0] != session_tid").count(),
-            1,
-            "tid gate must be HELLO-only — ride-along ops carry no per-op check"
+            2,
+            "tid gate must live on the boundary ops only — ride-along ops carry no per-op check"
         );
 
         // Probes never HELLO — they ride the requester's open session.

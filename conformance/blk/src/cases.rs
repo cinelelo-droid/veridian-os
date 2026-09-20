@@ -2,10 +2,10 @@ use veridian_shared::{d3_contract as d3, g3_contract as g3};
 
 use crate::link::{D3Link, LinkError, Observability};
 
-/// v1's pinned 10 + v2's additive 11 (P30-R7 — no v1 row is
-/// weakened or re-speced; the new legs append after `device-io`
-/// in the rendered table).
-pub const CASE_COUNT: usize = 21;
+/// v1's pinned 10 + v2's additive 11 + v3's seven close/lapse legs
+/// (P30-R7 — no v1/v2 row is weakened or re-speced; the new legs
+/// append after `device-err-recovery` in the rendered table).
+pub const CASE_COUNT: usize = 28;
 
 /// 29.7b (29-rev F-29-02): bits reported as `n/a-wire` on the verdict
 /// cell — the sub-assertions the transport could not carry (P29-R4:
@@ -804,6 +804,231 @@ pub fn run_all<L: D3Link>(link: &mut L, cfg: &Config) -> [Verdict; CASE_COUNT] {
         }
     };
 
+    // ── v3 legs (31.7 — A-31-BLK v1.1 is ratified; P30-R7 additive,
+    // appended after the 21 rows) — the CLOSE teardown set, the
+    // foreign-tid close, and the pull-cursor lapse legs. Execution
+    // order keeps the v2 rule: these run after the arm-leaving legs
+    // and BEFORE the device-fault pair — every leg leaves the session
+    // re-HELLO'd and unarmed so device_io's fault lands on a clean
+    // epoch.
+
+    // (v3.1) The teardown verb: the bound sender's CLOSE ACKs, the
+    // epoch dies (a post-close NEXT takes the typed no-hello ERR), a
+    // fresh HELLO re-binds, and the new epoch serves.
+    let close_epoch_teardown = {
+        let result = link
+            .close()
+            .map_err(|_| "CLOSE leg failed")
+            .and_then(|word| {
+                if word == d3::D3_OP_ACK {
+                    Ok(())
+                } else {
+                    Err("CLOSE not ACKed")
+                }
+            })
+            .and_then(|_| after_close_reopen(link, obs));
+        match result {
+            Ok(na) => pass("close-epoch-teardown", na),
+            Err(reason) => fail("close-epoch-teardown", reason, 0),
+        }
+    };
+
+    // (v3.2) Idempotent teardown: a second CLOSE on the dead epoch
+    // still ACKs (resend-safety — the post-state already holds), then
+    // the same re-HELLO/serve probe proves a fresh epoch opens.
+    let close_idempotent = {
+        let result = link
+            .close()
+            .map_err(|_| "CLOSE leg failed")
+            .and_then(|word| {
+                if word == d3::D3_OP_ACK {
+                    Ok(())
+                } else {
+                    Err("first CLOSE not ACKed")
+                }
+            })
+            .and_then(|_| link.close().map_err(|_| "CLOSE leg failed"))
+            .and_then(|word| {
+                if word == d3::D3_OP_ACK {
+                    Ok(())
+                } else {
+                    Err("dead-epoch CLOSE not ACKed")
+                }
+            })
+            .and_then(|_| after_close_reopen(link, obs));
+        match result {
+            Ok(na) => pass("close-idempotent", na),
+            Err(reason) => fail("close-idempotent", reason, 0),
+        }
+    };
+
+    // (v3.3) CLOSE lapses the armed pull: a partially-drained LOAD's
+    // stream is abandoned requester-side (the pull stands armed on
+    // the provider), the CLOSE teardown ACKs, and on the fresh epoch
+    // a NEXT answers DONE — never a stale stream word across the
+    // epoch boundary.
+    let close_lapses_armed_pull = {
+        let result = send(link, [d3::D3_OP_LOAD_RANGE, 0, 1, 0, 0, 0, 0, 0])
+            .and_then(|_| recv(link))
+            .and_then(|msg| {
+                if msg[0] == d3::D3_OP_CHUNK {
+                    Ok(())
+                } else {
+                    Err("arm load not served")
+                }
+            })
+            .and_then(|_| {
+                link.abandon_stream();
+                link.close().map_err(|_| "CLOSE leg failed")
+            })
+            .and_then(|word| {
+                if word == d3::D3_OP_ACK {
+                    Ok(())
+                } else {
+                    Err("CLOSE not ACKed")
+                }
+            })
+            .and_then(|_| after_close_reopen(link, obs));
+        match result {
+            Ok(na) => pass("close-lapses-armed-pull", na),
+            Err(reason) => fail("close-lapses-armed-pull", reason, 0),
+        }
+    };
+
+    // (v3.4) The cleared binding is observable: on the dead epoch the
+    // old sender's NEXT takes the typed no-hello ERR, a FOREIGN tid's
+    // HELLO then ACKs (the binding cleared, not just the open flag),
+    // the foreign sender's own CLOSE ACKs its own epoch, and the
+    // original sender re-binds — the new epoch serves.
+    let close_clears_tid_binding = {
+        let result = link
+            .close()
+            .map_err(|_| "CLOSE leg failed")
+            .and_then(|word| {
+                if word == d3::D3_OP_ACK {
+                    Ok(())
+                } else {
+                    Err("CLOSE not ACKed")
+                }
+            })
+            .and_then(|_| send(link, NEXT_MSG))
+            .and_then(|_| link.foreign_hello().map_err(|_| "foreign HELLO leg failed"))
+            .and_then(|word| {
+                if word == d3::D3_OP_ACK {
+                    Ok(())
+                } else {
+                    Err("foreign HELLO after CLOSE not ACKed")
+                }
+            })
+            .and_then(|_| link.foreign_close().map_err(|_| "foreign CLOSE leg failed"))
+            .and_then(|word| {
+                if word == d3::D3_OP_ACK {
+                    Ok(())
+                } else {
+                    Err("foreign own-epoch CLOSE not ACKed")
+                }
+            })
+            .and_then(|_| link.hello().map_err(|_| "re-HELLO failed"))
+            .and_then(|_| expect_err(link, obs))
+            .and_then(|na| {
+                send(link, NEXT_MSG)
+                    .and_then(|_| expect_done(link, obs))
+                    .map(|na2| na | na2)
+            });
+        match result {
+            Ok(na) => pass("close-clears-tid-binding", na),
+            Err(reason) => fail("close-clears-tid-binding", reason, 0),
+        }
+    };
+
+    // (v3.5) The epoch dies only by its opener's hand: a foreign tid's
+    // CLOSE on the open epoch takes the typed busy ERR, and the bound
+    // session keeps serving (NEXT answers DONE).
+    let foreign_tid_close_busy = {
+        let result = link
+            .foreign_close()
+            .map_err(|_| "foreign CLOSE leg failed")
+            .and_then(|word| {
+                if word == d3::D3_OP_ERR {
+                    Ok(())
+                } else {
+                    Err("foreign CLOSE not rejected")
+                }
+            })
+            .and_then(|_| send(link, NEXT_MSG).and_then(|_| expect_done(link, obs)));
+        match result {
+            Ok(na) => pass("foreign-tid-close-busy", na),
+            Err(reason) => fail("foreign-tid-close-busy", reason, 0),
+        }
+    };
+
+    // (v3.6) Any non-NEXT op lapses the armed pull: a valid
+    // STORE_CHUNK interleaves mid-stream (the pull stands armed
+    // provider-side after the requester's abandon), then a NEXT
+    // answers DONE — never residual staged words.
+    let non_next_op_lapses_pull = {
+        let fill = [PAT_A; 512];
+        let result = send(link, [d3::D3_OP_LOAD_RANGE, 0, 1, 0, 0, 0, 0, 0])
+            .and_then(|_| recv(link))
+            .and_then(|msg| {
+                if msg[0] == d3::D3_OP_CHUNK {
+                    Ok(())
+                } else {
+                    Err("arm load not served")
+                }
+            })
+            .and_then(|_| {
+                link.abandon_stream();
+                send(link, store_chunk_message(&fill, 0))
+            })
+            .and_then(|_| send(link, NEXT_MSG).and_then(|_| expect_done(link, obs)));
+        match result {
+            Ok(na) => pass("non-next-op-lapses-pull", na),
+            Err(reason) => fail("non-next-op-lapses-pull", reason, 0),
+        }
+    };
+
+    // (v3.7) An ERR reply lapses the armed pull too: an oversized
+    // LOAD_RANGE is refused, then a NEXT answers DONE — a refusal
+    // never leaves the stream armed.
+    let err_reply_lapses_pull = {
+        let result = send(link, [d3::D3_OP_LOAD_RANGE, 0, 1, 0, 0, 0, 0, 0])
+            .and_then(|_| recv(link))
+            .and_then(|msg| {
+                if msg[0] == d3::D3_OP_CHUNK {
+                    Ok(())
+                } else {
+                    Err("arm load not served")
+                }
+            })
+            .and_then(|_| {
+                link.abandon_stream();
+                send(
+                    link,
+                    [
+                        d3::D3_OP_LOAD_RANGE,
+                        0,
+                        g3::D3_MAX_SECTORS + 1,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                    ],
+                )
+            })
+            .and_then(|_| expect_err(link, obs))
+            .and_then(|na| {
+                send(link, NEXT_MSG)
+                    .and_then(|_| expect_done(link, obs))
+                    .map(|na2| na | na2)
+            });
+        match result {
+            Ok(na) => pass("err-reply-lapses-pull", na),
+            Err(reason) => fail("err-reply-lapses-pull", reason, 0),
+        }
+    };
+
     // (iv) torn-STORE, device level — the last leg executed: an
     // out-of-bounds STORE_RANGE must reply the typed ERR *and the
     // provider must keep serving* — the contract has no poisoned-queue
@@ -866,5 +1091,31 @@ pub fn run_all<L: D3Link>(link: &mut L, cfg: &Config) -> [Verdict; CASE_COUNT] {
         torn_store_commit_rejected,
         torn_store_failed_chunk,
         device_err_recovery,
+        close_epoch_teardown,
+        close_idempotent,
+        close_lapses_armed_pull,
+        close_clears_tid_binding,
+        foreign_tid_close_busy,
+        non_next_op_lapses_pull,
+        err_reply_lapses_pull,
     ]
+}
+
+/// 31.7 (A-31-BLK v1.1): the post-teardown re-open sequence the v3
+/// close legs share — on the dead epoch a NEXT takes the typed
+/// no-hello ERR (the door wire queues it as the call's pending word;
+/// the eager model defers it into the binding HELLO's flush), a fresh
+/// HELLO re-binds, the ERR is observed, and the new epoch serves
+/// (NEXT → DONE).
+fn after_close_reopen<L: D3Link>(
+    link: &mut L,
+    obs: Observability,
+) -> Result<u8, &'static str> {
+    send(link, NEXT_MSG)?;
+    link.hello().map_err(|_| "re-HELLO failed")?;
+    expect_err(link, obs).and_then(|na| {
+        send(link, NEXT_MSG)
+            .and_then(|_| expect_done(link, obs))
+            .map(|na2| na | na2)
+    })
 }

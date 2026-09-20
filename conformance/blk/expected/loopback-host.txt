@@ -20,4 +20,11 @@ torn-store-partial	PASS
 torn-store-commit-rejected	PASS
 torn-store-failed-chunk	PASS
 device-err-recovery	PASS
-summary	pass=21 fail=0 skip=0
+close-epoch-teardown	PASS
+close-idempotent	PASS
+close-lapses-armed-pull	PASS
+close-clears-tid-binding	PASS
+foreign-tid-close-busy	PASS
+non-next-op-lapses-pull	PASS
+err-reply-lapses-pull	PASS
+summary	pass=28 fail=0 skip=0
