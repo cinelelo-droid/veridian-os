@@ -273,6 +273,9 @@ mod tests {
     /// `MissingCapability` gates fire BEFORE any VMCB control field or
     /// guest state is written, and before `svm_vmrun_stub` is ever
     /// reached. Currency records stay `result.is_ok()`-gated in `run()`.
+    /// Under DQ-30-1(b) (Phase 30.1) `set_guest_boot_real_mode` moved to
+    /// `provision_vcpu_state`, so the first VMCB write in the run arm is
+    /// `set_intercepts_basic` — `VCPU_RUN` never touches guest state.
     #[test]
     fn nrips_precondition_precedes_guest_state() {
         let vm = read_anchor("kernel/src/vm.rs");
@@ -287,12 +290,12 @@ mod tests {
         let np = pos("MissingCapability(\"np\")");
         let nrips = pos("MissingCapability(\"nrips\")");
         let ncr3 = pos("npt.ncr3()");
-        let first_vmcb_write = pos("vmcb.set_guest_boot_real_mode()");
+        let first_vmcb_write = pos("vmcb.set_intercepts_basic()");
         let stub = pos("svm_vmrun_stub(");
         assert!(
             np < nrips && nrips < ncr3 && ncr3 < first_vmcb_write && first_vmcb_write < stub,
             "svm_vcpu_run must order np -> nrips -> ncr3 -> vmcb writes -> vmrun \
-             (np={np} nrips={nrips} ncr3={ncr3} boot={first_vmcb_write} stub={stub})"
+             (np={np} nrips={nrips} ncr3={ncr3} write={first_vmcb_write} stub={stub})"
         );
         // The gates must not touch the VMCB, the frame, the IRQ window,
         // or the pause flag — nothing guest-visible precedes them.

@@ -5075,6 +5075,53 @@ impl CapabilitySpace {
         unsafe { vm::VcpuObject::pause(vcpu_ptr) }
     }
 
+    /// A-29-1 (row 71) `SYS_VCPU_REGS` — the register door over a parked
+    /// vCPU's kernel-held image (`SvmExitFrame` GPRs + VMCB
+    /// `RSP`/`RIP`/`RFLAGS`/`NRIP`; see `vm::VcpuObject::regs`).  Scalars
+    /// only (P30-R4 / DQ-30-2): `op` is `VCPU_REGS_OP_*`, `reg_id` is
+    /// `VCPU_REG_*` (ignored by `SET_RIP`/`READ_NRIP`), `value` feeds
+    /// `WRITE`/`SET_RIP`; the returned u64 carries the read value.
+    ///
+    /// The door takes the vCPU latch for the whole op — a dying or
+    /// in-flight (`Entered`) vCPU owns its register file, so the door
+    /// refuses it typed-invalid rather than racing an entry.  Door ops
+    /// never touch §9.5 currency records (`last_cpu`/`cpu_history`).
+    pub(crate) fn vcpu_regs(
+        &mut self,
+        root_cnode: ObjectHandle,
+        vcpu_cptr: u64,
+        op: u64,
+        reg_id: u64,
+        value: u64,
+    ) -> Result<u64, VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
+        let vcpu_cap = self
+            .lookup_slot_cap(root_cnode_id, vcpu_cptr)
+            .ok_or(VmmError::VcpuNotFound)?;
+        if vcpu_cap.cap_type != CapType::Vcpu || !vcpu_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace("vcpu cap missing WRITE"));
+        }
+        Self::require_valid_cdt(&vcpu_cap)?;
+
+        let vcpu = self
+            .vcpu_object_mut(vcpu_cap.object_ref)
+            .ok_or(VmmError::VcpuNotFound)?;
+        // Lock order: `CAP_SPACE` → vCPU latch (mirror of vcpu_pause).
+        let vcpu_ptr = vcpu as *mut VcpuObject;
+        let latch_ptr = unsafe { core::ptr::addr_of!((*vcpu_ptr).latch) };
+        let latch = unsafe { &*latch_ptr }.lock();
+        if latch.dying {
+            return Err(VmmError::VcpuDying);
+        }
+        if latch.run_state != vm::VcpuRunState::Parked {
+            return Err(VmmError::VcpuNotParked);
+        }
+        unsafe { vm::VcpuObject::regs(vcpu_ptr, op, reg_id, value) }
+    }
+
     pub(crate) fn move_cap_between_slots(
         &mut self,
         root_cnode_id: u64,

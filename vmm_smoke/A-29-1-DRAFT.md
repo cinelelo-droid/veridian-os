@@ -5,6 +5,17 @@ in the 29.4 lane doc only; `docs/ring0/` normative tables are untouched
 (contract-frozen). Row 71 is the architect-allocated number per DQ-29-4
 (R0_E1 next-free row).
 
+> **Status update (Phase 30.1): consumed/ratified.** The register door
+> half of this draft landed on row 71 per the architect's DQ
+> dispositions (DQ-30-2 = this draft's scalar encoding; DQ-30-1(b) moved
+> `set_guest_boot_real_mode` — with the 29.7 `EFER.SVME` arming — to
+> `SYS_VCPU_CREATE`/`provision_vcpu_state`, so door writes before the
+> first entry stick). Allocation recorded here; the normative
+> `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` table append is flagged for
+> the architect's 30.6 doc pass. **Residual:** the draft's second half —
+> `SYS_VCPU_RUN` exit-payload repacking (`R8` := NRIP for RIP-advance) —
+> is NOT landed by 30.1; it remains draft text pending its own row.
+
 ## Motivation (DQ-29-4)
 
 `SYS_VCPU_RUN` (row 52) returns `RAX=0, RDX=exit_kind, R8=payload0,

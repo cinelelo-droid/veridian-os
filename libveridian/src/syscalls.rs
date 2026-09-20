@@ -609,6 +609,80 @@ pub fn vcpu_pause(vcpu_cptr: u64) -> Result<(), u64> {
     if ret == 0 { Ok(()) } else { Err(ret) }
 }
 
+/// `SYS_VCPU_REGS` (A-29-1, row 71) — the VMM register door over the
+/// kernel-held guest image (`SvmExitFrame` GPRs + VMCB
+/// `RSP`/`RIP`/`RFLAGS`/`NRIP`). `op` is `VCPU_REGS_OP_*`, `reg_id` is
+/// `VCPU_REG_*` (ignored by `SET_RIP`/`READ_NRIP` — the op names the
+/// register), `value` is the write value for `WRITE`/`SET_RIP`. On
+/// `Ok`, `out` carries the register value for `READ`/`READ_NRIP`
+/// (unchanged `reg_id` input for writes). Scalars only — no user
+/// pointer crosses the boundary (P30-R4 / DQ-30-2). Typed
+/// `SYS_ERR_VM_*` on failure.
+#[inline(always)]
+pub fn vcpu_regs(
+    vcpu_cptr: u64,
+    op: u64,
+    reg_id: u64,
+    value: u64,
+    out: &mut u64,
+) -> Result<(), u64> {
+    let mut ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_VCPU_REGS => ret,
+            in("rdi") vcpu_cptr,
+            in("rsi") op,
+            inout("rdx") reg_id => *out,
+            // inout, not in: r10 is kernel-written across the boundary
+            // (r27_8 pin — `in()` would let LLVM cache a stale value).
+            inout("r10") value => _,
+            lateout("r8") _,
+            lateout("r9") _,
+            out("r13") _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack, preserves_flags),
+        );
+    }
+    if ret == 0 {
+        Ok(())
+    } else {
+        Err(ret)
+    }
+}
+
+/// `SYS_VCPU_REGS` op `READ` — read one allocated `VCPU_REG_*` slot.
+#[inline(always)]
+pub fn vcpu_reg_read(vcpu_cptr: u64, reg_id: u64) -> Result<u64, u64> {
+    let mut out = 0u64;
+    vcpu_regs(vcpu_cptr, VCPU_REGS_OP_READ, reg_id, 0, &mut out).map(|_| out)
+}
+
+/// `SYS_VCPU_REGS` op `WRITE` — write one writable `VCPU_REG_*` slot
+/// (`NRIP` is read-only — the kernel refuses with `SYS_ERR_VM_INVALID`).
+#[inline(always)]
+pub fn vcpu_reg_write(vcpu_cptr: u64, reg_id: u64, value: u64) -> Result<(), u64> {
+    let mut out = 0u64;
+    vcpu_regs(vcpu_cptr, VCPU_REGS_OP_WRITE, reg_id, value, &mut out)
+}
+
+/// `SYS_VCPU_REGS` op `SET_RIP` — the draft's "advance RIP" verb:
+/// writes the VMCB `RIP` field; `reg_id` is ignored.
+#[inline(always)]
+pub fn vcpu_set_rip(vcpu_cptr: u64, rip: u64) -> Result<(), u64> {
+    let mut out = 0u64;
+    vcpu_regs(vcpu_cptr, VCPU_REGS_OP_SET_RIP, 0, rip, &mut out)
+}
+
+/// `SYS_VCPU_REGS` op `READ_NRIP` — read the VMCB next-RIP field
+/// (meaningful under NRIP-save; `reg_id` is ignored).
+#[inline(always)]
+pub fn vcpu_read_nrip(vcpu_cptr: u64) -> Result<u64, u64> {
+    let mut out = 0u64;
+    vcpu_regs(vcpu_cptr, VCPU_REGS_OP_READ_NRIP, 0, 0, &mut out).map(|_| out)
+}
+
 /// Map a 4 KiB backing `Frame` into a `GuestMemory` at `gpa`.
 /// `perms` is a bitmask of `GMAP_PERM_*`.
 #[inline(always)]

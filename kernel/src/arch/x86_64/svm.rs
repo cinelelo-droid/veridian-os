@@ -1199,6 +1199,17 @@ impl VmcbPage {
         self.read_u64(VMCB_SAVE_RAX)
     }
 
+    /// Guest `RSP` from the save area (A-29-1 `SYS_VCPU_REGS` — RSP is
+    /// VMCB-held; the `SvmExitFrame` carries only the other 14 GPRs).
+    pub fn read_guest_rsp(&self) -> Result<u64, SvmError> {
+        self.read_u64(VMCB_SAVE_RSP)
+    }
+
+    /// Guest `RFLAGS` from the save area (A-29-1 `SYS_VCPU_REGS`).
+    pub fn read_guest_rflags(&self) -> Result<u64, SvmError> {
+        self.read_u64(VMCB_SAVE_RFLAGS)
+    }
+
     /// TSC offset at control `0x50` (Phase 29: pinned to 0 so guest time
     /// reads are unscaled — an honest absence of a TSC model).
     pub fn set_tsc_offset(&mut self, value: u64) -> Result<(), SvmError> {
@@ -1213,8 +1224,10 @@ impl VmcbPage {
 
     /// Cold-boot state for a Ring-3-run vCPU (P29-R5/R6): real mode, all
     /// segments based at 0, `RIP=0` so the first guest fetch is `GPA 0`
-    /// of the guest NPT — the bare-payload convention. Called once per
-    /// vcpu at first entry; later entries keep accumulated state.
+    /// of the guest NPT — the bare-payload convention. Called once at
+    /// vcpu-create (`provision_vcpu_state`, DQ-30-1(b)); `SYS_VCPU_RUN`
+    /// never touches guest state, so `SYS_VCPU_REGS` door writes and
+    /// accumulated guest state survive every entry.
     pub fn set_guest_boot_real_mode(&mut self) -> Result<(), SvmError> {
         self.set_guest_segments_real_mode()?;
         self.set_guest_cr0(CR0_ET | CR0_NE)?; // PE=0: real mode
