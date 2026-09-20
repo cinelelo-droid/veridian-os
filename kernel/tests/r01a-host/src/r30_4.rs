@@ -304,18 +304,22 @@ mod tests {
 
     // ── Doc shape ───────────────────────────────────────────────────
 
-    /// The doc presents PROPOSED for architect ratification (the AD3
-    /// pattern — the lane never self-ratifies) and records the freeze /
-    /// version claims P30-R8 names.
+    /// The doc records architect ratification (flipped from the lane's
+    /// PROPOSED by the architect's own commit — the AD3 pattern) plus the
+    /// DQ-VB dispositions, and carries the freeze / version claims
+    /// P30-R8 names.
     #[test]
-    fn doc_is_proposed_and_claims_the_freeze() {
+    fn doc_is_ratified_with_dq_dispositions() {
         let doc = read_anchor(DOC);
         let header_end = doc.find("## 1.").expect("§1 exists");
         let header = &doc[..header_end];
-        assert!(header.contains("PROPOSED"), "status header must be PROPOSED");
         assert!(
-            !header.contains("Status: RATIFIED") && !header.contains("Status: **RATIFIED**"),
-            "the lane must not self-ratify"
+            header.contains("Status: **RATIFIED**"),
+            "status header must be RATIFIED post-merge"
+        );
+        assert!(
+            header.contains("DQ dispositions (architect)"),
+            "header must record the DQ-VB dispositions"
         );
         for needle in [
             "frozen at R0.12",
