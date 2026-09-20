@@ -131,7 +131,7 @@ Rulings are marked **PROPOSED** — planning lane; the architect ratifies.
 
 ## Rulings
 
-| ID | Ruling (PROPOSED) |
+| ID | Ruling (RATIFIED — architect) |
 |---|---|
 | P29-R1 | Enter only on the Phase-28 closure base `cf7216e` or later; P27-R1..R3/P28-R3 carry verbatim: contracts normative, `d3_contract.rs`/`slot_layout.rs`/`ddenv.rs` additive-only, no hardware claims, TCG proves the emulated path only. `docs/ring0/` normative text is not edited; the RING0_ROADMAP status-tail append in 29.6 is bookkeeping, not contract text. |
 | P29-R2 | One commit per step, sidecar per step (`kernel/logs/solo-integration/r29-*-*.cmd.txt`), ledger rows here only. No `cargo fmt --all`. No PR/merge — the lane branch is the deliverable. |
@@ -278,5 +278,6 @@ MSI/MSI-X and IRQ trigger/polarity (Phase 36); passthrough and any
 | Role | Sign-off |
 |---|---|
 | PLANNING lane (this draft) | `phase29: PLAN-PHASE29 draft` |
+| ARCHITECT (rulings + step acceptance) | **RATIFIED** — P29-R1..R10 confirmed; steps as drafted (29.3 folded into 29.4's lane — the probe answered in planning, the artifact lands with it). DQ dispositions: DQ-29-1→answered, recorded; DQ-29-2→(a) client staged as `vfs_server.elf` in the dedicated conf profile (zero spec-table cost, F-28-2 unreachable by construction); DQ-29-3→`fresh_provider: true` pinned fresh, vfs-dependent chains dropped from the conf profile; DQ-29-4→exit packing R8/R9 as drafted, filed with A-29-1 (row 71 allocated by me at amendment time); DQ-29-5→(a) close at H+T, K legs code-landed + parked; DQ-29-6→(a) fail-closed `AGENT_MAX_IDX` bound + pin; DQ-29-7→e1000 rulings stay OPEN, decided at the Phase-32 (passthrough) planning — recorded, no P29 step; DQ-29-8→host tick surfaces as `ExternalInterrupt`, `Timer` reserved for Phase 36 |
 | ARCHITECT (rulings + step acceptance) | (provisional — architect owns) |
 | RE-REVIEWER | — |
