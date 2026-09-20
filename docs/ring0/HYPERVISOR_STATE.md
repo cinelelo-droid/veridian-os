@@ -149,3 +149,25 @@ host-tick `ExternalInterrupt` preemption pin (DQ-29-8), and live
 pause/teardown are K-pending on the AMD nested-KVM box
 (`kernel/logs/r29-k/`, user-owned provisioning). VMX rows unchanged
 (Phase-41 Intel matrix).
+
+## Phase-30 status note (2026-09-20, PLAN-PHASE30 30.6 — status text only)
+
+Phase 30 is the pre-K contract+mechanism phase. T-evidenced under TCG
+(`kernel/logs/r30-1/`, `r30-2/`, `r30-6/`): the A-29-1 register door
+(`SYS_VCPU_REGS`, row 71 — ops 0–3 scalars in/out over the closed
+`VcpuReg` space on a created-but-refused vcpu; NRIP read-only, door
+writes survive create-time defaults per DQ-30-1(b)) and the A-30-2
+bulk map (`SYS_GMEM_MAP_RANGE`, row 73 — interval-compact tracker,
+prefix-commit returns committed pages in RDX, overlap refusal,
+head/tail/interior per-gpa unmaps). The 30.6 sweep added:
+`SYS_VM_INJECT_INTERRUPT` callable on the Vm cap (acceptance/ordering
+only — the injection's runtime effect is K-parked), `SYS_VCPU_PAUSE`
+on the never-entered vcpu, ordered `SYS_GMEM_UNMAP` incl. re-unmap
+refusal, and §9 teardown of the never-entered Vm family with the §9.5
+masks at `0x0` on serial (`[TEARDOWN] vCPU freed ever_entered=false`,
+`Vm freed run_cpu_mask`, `GuestMemory flush_cpu_mask`, then the
+expected host-gated SVM gmem-flush quarantine). All SVM runtime rows
+stay **host-gated (K)** verbatim — real `vmrun` exits, injection
+observation, and live-entry teardown are K-pending on the AMD
+nested-KVM box (`kernel/logs/r30-k/`, user-owned provisioning). VMX
+rows unchanged (Phase-41 Intel matrix).

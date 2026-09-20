@@ -7,6 +7,14 @@ requested. The default VeridianOS boot, `hypervisor-smoke`, and
 
 ## Payload Shape
 
+> Correction (2026-09-20, PLAN-PHASE30 30.6): the payload that the LDD
+> track actually carries is **Alpine `linux-virt` 6.6.14** + a hand-made
+> `init`-only initramfs — not a Buildroot pair (see `vmm_smoke/BOOT-SPEC.md`
+> for the checked-in bytes and `docs/ring0/RING0_ROADMAP.md`'s Phase-30
+> paragraph). The `-virt` flavour already carries virtio-pci/vsock (the
+> Phase-31 prerequisite). The Buildroot text below is the historical
+> Phase-11.5 record, left in place.
+
 Use Buildroot first. Alpine netboot can work later, but Buildroot keeps this
 phase small and reproducible because it can produce a monolithic-ish `bzImage`
 and a tiny `initramfs.cpio` with no disk or network dependency.
