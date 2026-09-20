@@ -51,7 +51,7 @@
 
 use super::guestmem::{GuestMem, MemError};
 use super::pci::{InjectDecision, VirtioPciDevice, VirtioPciError};
-use super::queue::{AvailChain, ValidatedDesc};
+use super::queue::{AvailChain, TableKind, ValidatedDesc, VirtqError};
 
 // ── Device identity (spec §5.10.1/§5.10.2 + QEMU's PCI convention) ──
 
@@ -529,15 +529,21 @@ impl VsockConn {
     pub fn tx_free(&self) -> usize {
         self.tx.free()
     }
-    /// Bytes we may still send under the peer's advertised window
-    /// (`peer_buf_alloc - (tx_cnt - peer_fwd_cnt)`, saturated at 0).
+    /// Bytes we may still send under the peer's advertised window —
+    /// `peer_buf_alloc - (tx_cnt - peer_fwd_cnt)`, saturated at 0. The
+    /// counters are spec u32 and wrap by design past 4 GiB, so the
+    /// in-flight difference is modular; a `peer_fwd_cnt` ahead of
+    /// `tx_cnt` (hostile or wrapped) reads as max-inflight, never
+    /// negative.
     pub fn peer_credit(&self) -> u64 {
-        let inflight = u64::from(self.tx_cnt) - u64::from(self.peer_fwd_cnt.min(self.tx_cnt));
+        let inflight = u64::from(self.tx_cnt.wrapping_sub(self.peer_fwd_cnt));
         u64::from(self.peer_buf_alloc).saturating_sub(inflight)
     }
-    /// Bytes the peer may still send us under our advertised window.
+    /// Bytes the peer may still send us under our advertised window —
+    /// `VSOCK_RX_CAP - (peer_tx_cnt - fwd_cnt)` with the same modular
+    /// u32 difference.
     pub fn our_credit(&self) -> u64 {
-        let inflight = u64::from(self.peer_tx_cnt) - u64::from(self.fwd_cnt);
+        let inflight = u64::from(self.peer_tx_cnt.wrapping_sub(self.fwd_cnt));
         (VSOCK_RX_CAP as u64).saturating_sub(inflight)
     }
     /// The `fwd_cnt` we advertise (bytes consumed so far).
@@ -615,6 +621,16 @@ impl VsockConn {
     /// Endpoint introspection — the pending RST abort flag.
     pub fn rst_pending(&self) -> bool {
         self.rst_pending
+    }
+
+    /// Counter seeding for the host pin suite — the r31_10 credit-wrap
+    /// pins install a post-4 GiB counter state directly rather than
+    /// streaming 4 GiB through the wire. `cfg(test)`: absent from the
+    /// vehicle build.
+    #[cfg(test)]
+    pub fn seed_rx_counters(&mut self, peer_tx_cnt: u32, fwd_cnt: u32) {
+        self.peer_tx_cnt = peer_tx_cnt;
+        self.fwd_cnt = fwd_cnt;
     }
 }
 
@@ -752,6 +768,26 @@ impl Pend {
         self.len += 1;
         Ok(())
     }
+    /// Push, latching `NEEDS_RESET` on `pci` when the FIFO is full —
+    /// a `CtrlBackpressure` failure. The model could not even queue
+    /// the protocol answer it owes, and absorbing the drop would
+    /// leave a popped-never-completed TX chain with no guest-visible
+    /// recovery — the same disposition `on_conn_pkt` gives every
+    /// internal-invariant arm of the identical error. Field-disjoint
+    /// (`pending`/`pci`) so a live `conns` borrow may cross the call.
+    fn pend(
+        &mut self,
+        p: Pending,
+        pci: &mut VirtioPciDevice<'_, VSOCK_NQ>,
+    ) -> Result<(), VsockError> {
+        match self.push(p) {
+            Ok(()) => Ok(()),
+            Err(e) => {
+                pci.set_needs_reset();
+                Err(e)
+            }
+        }
+    }
     fn pop(&mut self) -> Option<Pending> {
         if self.len == 0 {
             return None;
@@ -782,6 +818,28 @@ impl Pend {
             i += 1;
         }
         false
+    }
+    /// Drop every `Data(slot)` marker — called when a conn slot is
+    /// allocated so a marker pushed under a previous owner can never
+    /// head-of-line the FIFO behind the fresh conn's empty `tx`.
+    /// Order of the surviving entries is preserved.
+    fn drop_data(&mut self, slot: usize) {
+        let mut w = 0usize;
+        let mut i = 0;
+        while i < self.len {
+            let p = self.buf[(self.head + i) % MAX_PENDING];
+            if !matches!(p, Some(Pending::Data(s)) if s == slot) {
+                self.buf[(self.head + w) % MAX_PENDING] = p;
+                w += 1;
+            }
+            i += 1;
+        }
+        // Vacate the tail slots the compaction shrank past.
+        while w < self.len {
+            self.buf[(self.head + w) % MAX_PENDING] = None;
+            w += 1;
+        }
+        self.len = w;
     }
     fn clear(&mut self) {
         self.buf = [None; MAX_PENDING];
@@ -987,7 +1045,7 @@ impl<'a> VsockDevice<'a> {
     /// (`fwd_cnt = 0` here is the dead-tuple/new-conn case, which the
     /// peer ignores on RST-class packets).
     fn emit_hdr(&mut self, dst: &VsockHdr, op: u16, flags: u32) -> Result<(), VsockError> {
-        self.pending.push(Pending::Ctrl(VsockHdr {
+        self.pending.pend(Pending::Ctrl(VsockHdr {
             src_cid: self.host_cid,
             dst_cid: dst.src_cid,
             src_port: dst.dst_port,
@@ -998,12 +1056,59 @@ impl<'a> VsockDevice<'a> {
             flags,
             buf_alloc: VSOCK_RX_CAP as u32,
             fwd_cnt: 0,
-        }))
+        }), &mut self.pci)
     }
 
     /// Queue an RST answering `hdr`'s tuple.
     fn emit_rst(&mut self, dst: &VsockHdr) -> Result<(), VsockError> {
         self.emit_hdr(dst, VIRTIO_VSOCK_OP_RST, 0)
+    }
+
+    /// The chain's validated prefix of `scratch` — `pop_avail`'s
+    /// `walk_chain` bound `chain.len` to the scratch length
+    /// (`ScratchTooSmall` otherwise), so this is a re-check, not trust.
+    fn chain_descs<'s>(
+        &mut self,
+        scratch: &'s [Option<ValidatedDesc>],
+        chain: &AvailChain,
+    ) -> Result<&'s [Option<ValidatedDesc>], VsockError> {
+        scratch.get(..chain.len).ok_or_else(|| {
+            self.fail(VsockError::Transport(VirtioPciError::Queue(
+                VirtqError::ScratchTooSmall {
+                    need: chain.len,
+                    have: scratch.len(),
+                },
+            )))
+        })
+    }
+
+    /// Iterate a chain's data descriptors — every validated desc except
+    /// an indirect table's outer shell. The engine pushes the shell
+    /// into scratch as the last `TableKind::Direct` entry immediately
+    /// before the table's `Indirect` entries, so the shell is exactly
+    /// that last `Direct` desc iff any `Indirect` desc exists (spec
+    /// §2.7.5.3: the shell's `addr`/`len` name the table itself — never
+    /// packet bytes — and its `WRITE` flag carries no direction
+    /// meaning). A `Direct` desc ahead of the shell is legal chain data
+    /// in a mixed chain and stays.
+    fn data_descs(descs: &[Option<ValidatedDesc>]) -> impl Iterator<Item = ValidatedDesc> + '_ {
+        let shell = if descs
+            .iter()
+            .flatten()
+            .any(|d| d.table == TableKind::Indirect)
+        {
+            descs.iter()
+                .rposition(|d| matches!(d, Some(d) if d.table == TableKind::Direct))
+        } else {
+            None
+        };
+        descs.iter().enumerate().filter_map(move |(i, d)| {
+            if Some(i) == shell {
+                None
+            } else {
+                *d
+            }
+        })
     }
 
     /// Write `bytes` across a parked buffer's descriptors (each a
@@ -1023,34 +1128,33 @@ impl<'a> VsockDevice<'a> {
         Ok(())
     }
 
-    /// Read `out` from a TX chain's descriptors, `skip` chain bytes
-    /// in. Returns the count actually copied (≤ `out.len()`).
+    /// Read `out` from a TX chain's data descriptors, `skip` chain
+    /// payload bytes in. Returns the count actually copied
+    /// (≤ `out.len()`).
     fn gather_read(
         mem: &GuestMem,
-        scratch: &[Option<ValidatedDesc>],
-        chain: &AvailChain,
+        descs: &[Option<ValidatedDesc>],
         skip: u64,
         out: &mut [u8],
     ) -> Result<usize, VsockError> {
         let mut skipped = 0u64;
         let mut filled = 0usize;
-        let mut i = 0;
-        while i < chain.len && filled < out.len() {
-            let Some(d) = scratch[i] else {
+        for d in Self::data_descs(descs) {
+            if filled >= out.len() {
                 break;
-            };
+            }
             if skipped + u64::from(d.len) <= skip {
                 skipped += u64::from(d.len);
-                i += 1;
                 continue;
             }
-            let d_off = (skip - skipped) as usize;
+            // Past the skip point the offset saturates to 0 — `skipped`
+            // overshoots `skip` after a partially-read desc.
+            let d_off = skip.saturating_sub(skipped) as usize;
             let room = (d.len as usize - d_off).min(out.len() - filled);
             mem.copy_out(d.addr + d_off as u64, &mut out[filled..filled + room])
                 .map_err(|source| VsockError::Mem { source })?;
             filled += room;
             skipped += u64::from(d.len);
-            i += 1;
         }
         Ok(filled)
     }
@@ -1094,23 +1198,26 @@ impl<'a> VsockDevice<'a> {
         }
     }
 
-    /// Copy a chain's descriptor geometry into a `ParkedBuf`;
-    /// `Err(())` when the chain out-runs `MAX_BUF_DESCS`.
-    fn park_buf(scratch: &[Option<ValidatedDesc>], chain: &AvailChain) -> Result<ParkedBuf, ()> {
-        if chain.len > MAX_BUF_DESCS {
-            return Err(());
-        }
-        let mut descs = [None; MAX_BUF_DESCS];
-        let mut i = 0;
-        while i < chain.len {
-            descs[i] = scratch[i];
-            i += 1;
+    /// Copy a chain's data-descriptor geometry into a `ParkedBuf` —
+    /// the indirect shell is never parked (it names the table, not a
+    /// writable range). `Err(())` when the chain carries more than
+    /// `MAX_BUF_DESCS` data descriptors; a shell does not count
+    /// against the bound.
+    fn park_buf(descs: &[Option<ValidatedDesc>], chain: &AvailChain) -> Result<ParkedBuf, ()> {
+        let mut out = [None; MAX_BUF_DESCS];
+        let mut n = 0usize;
+        for d in Self::data_descs(descs) {
+            if n >= MAX_BUF_DESCS {
+                return Err(());
+            }
+            out[n] = Some(d);
+            n += 1;
         }
         Ok(ParkedBuf {
             head: chain.head,
             cap: chain.total_bytes,
-            descs,
-            ndescs: chain.len,
+            descs: out,
+            ndescs: n,
         })
     }
 
@@ -1183,10 +1290,14 @@ impl<'a> VsockDevice<'a> {
         Ok(out)
     }
 
-    /// RX-queue chain: every descriptor must be device-writable, then
-    /// the buffer parks. A full park ring — or a chain that out-runs
-    /// `MAX_BUF_DESCS` — hands the buffer back with an empty (`len =
-    /// 0`) completion: the driver reposts; nothing is silently held.
+    /// RX-queue chain: every data descriptor must be device-writable
+    /// (an indirect shell names the table, not a buffer, and is not
+    /// gated or parked), then the buffer parks. A full park ring — or
+    /// a chain carrying more than `MAX_BUF_DESCS` data descriptors —
+    /// hands the buffer back with an empty (`len = 0`) completion:
+    /// the driver reposts; nothing is silently held, and an oversized
+    /// chain consumed with an empty completion cannot livelock the
+    /// avail ring the way a repost-and-refail loop would.
     fn on_rx_chain(
         &mut self,
         mem: &mut GuestMem,
@@ -1194,16 +1305,13 @@ impl<'a> VsockDevice<'a> {
         scratch: &[Option<ValidatedDesc>],
         out: &mut VsockOutcome,
     ) -> Result<(), VsockError> {
-        let mut i = 0;
-        while i < chain.len {
-            if let Some(d) = scratch[i] {
-                if !d.writable {
-                    return Err(self.fail(VsockError::RxDescNotWritable { index: d.index }));
-                }
+        let descs = self.chain_descs(scratch, chain)?;
+        for d in Self::data_descs(descs) {
+            if !d.writable {
+                return Err(self.fail(VsockError::RxDescNotWritable { index: d.index }));
             }
-            i += 1;
         }
-        match Self::park_buf(scratch, chain) {
+        match Self::park_buf(descs, chain) {
             Ok(b) => {
                 if self.parked_rx.is_full() {
                     self.complete_irq(mem, Q_RX, chain.head, 0, out)?;
@@ -1218,8 +1326,9 @@ impl<'a> VsockDevice<'a> {
         Ok(())
     }
 
-    /// EVENT-queue chain: buffers park exactly like RX; when a
-    /// `TRANSPORT_RESET` is armed the buffer is filled immediately.
+    /// EVENT-queue chain: buffers park exactly like RX (the indirect
+    /// shell is neither gated nor parked); when a `TRANSPORT_RESET` is
+    /// armed the buffer is filled immediately.
     fn on_ev_chain(
         &mut self,
         mem: &mut GuestMem,
@@ -1227,16 +1336,13 @@ impl<'a> VsockDevice<'a> {
         scratch: &[Option<ValidatedDesc>],
         out: &mut VsockOutcome,
     ) -> Result<(), VsockError> {
-        let mut i = 0;
-        while i < chain.len {
-            if let Some(d) = scratch[i] {
-                if !d.writable {
-                    return Err(self.fail(VsockError::RxDescNotWritable { index: d.index }));
-                }
+        let descs = self.chain_descs(scratch, chain)?;
+        for d in Self::data_descs(descs) {
+            if !d.writable {
+                return Err(self.fail(VsockError::RxDescNotWritable { index: d.index }));
             }
-            i += 1;
         }
-        match Self::park_buf(scratch, chain) {
+        match Self::park_buf(descs, chain) {
             Ok(b) => {
                 if self.reset_event {
                     self.fill_event(mem, b, out)?;
@@ -1283,28 +1389,22 @@ impl<'a> VsockDevice<'a> {
         ep: &mut E,
         out: &mut VsockOutcome,
     ) -> Result<(), VsockError> {
-        let mut i = 0;
-        while i < chain.len {
-            if let Some(d) = scratch[i] {
-                if d.writable {
-                    return Err(self.fail(VsockError::TxDescWritable { index: d.index }));
-                }
+        let descs = self.chain_descs(scratch, chain)?;
+        for d in Self::data_descs(descs) {
+            if d.writable {
+                return Err(self.fail(VsockError::TxDescWritable { index: d.index }));
             }
-            i += 1;
         }
         let total = chain.total_bytes;
         if total < VSOCK_HDR_LEN {
             return Err(self.fail(VsockError::ShortPacket { have: total }));
         }
         // Header first — exactly 44 bytes across the descriptor
-        // boundary (the payload leg gathers separately).
-        let got = Self::gather_read(
-            mem,
-            scratch,
-            chain,
-            0,
-            &mut self.pkt[..VSOCK_HDR_LEN as usize],
-        )?;
+        // boundary (the payload leg gathers separately). `data_descs`
+        // skips an indirect shell — its `len` is already excluded from
+        // `total_bytes`, and its `addr` names the table, never packet
+        // bytes.
+        let got = Self::gather_read(mem, descs, 0, &mut self.pkt[..VSOCK_HDR_LEN as usize])?;
         if got as u64 != VSOCK_HDR_LEN {
             return Err(self.fail(VsockError::ShortPacket { have: got as u64 }));
         }
@@ -1365,8 +1465,7 @@ impl<'a> VsockDevice<'a> {
         if hdr.op == VIRTIO_VSOCK_OP_RW && hdr.len > 0 {
             let got = Self::gather_read(
                 mem,
-                scratch,
-                chain,
+                descs,
                 VSOCK_HDR_LEN,
                 &mut self.pkt[VSOCK_HDR_LEN as usize..],
             )?;
@@ -1436,6 +1535,10 @@ impl<'a> VsockDevice<'a> {
         self.emit_hdr(hdr, VIRTIO_VSOCK_OP_RESPONSE, 0)?;
         let mut conn = VsockConn::new(hdr.src_cid, hdr.src_port, hdr.dst_port, hdr);
         ep.on_conn(&mut conn, ConnEvent::Accepted);
+        // A `Data(slot)` marker outliving the slot's previous owner
+        // would head-of-line the FIFO behind the fresh conn's empty
+        // staging — drop it as part of the alloc.
+        self.pending.drop_data(slot);
         self.conns[slot] = Some(conn);
         // Whatever the callback staged (data / shutdown / rst) queues
         // behind the RESPONSE in FIFO order.
@@ -1486,8 +1589,11 @@ impl<'a> VsockDevice<'a> {
                     }
                     // The credit rule: the peer may have at most
                     // `buf_alloc` bytes in flight past our `fwd_cnt`.
-                    let would =
-                        u64::from(c.peer_tx_cnt) + u64::from(hdr.len) - u64::from(c.fwd_cnt);
+                    // The counters are spec u32 and wrap past 4 GiB —
+                    // the in-flight difference is modular, then the
+                    // packet's add lands in u64.
+                    let inflight = u64::from(c.peer_tx_cnt.wrapping_sub(c.fwd_cnt));
+                    let would = inflight + u64::from(hdr.len);
                     if would > VSOCK_RX_CAP as u64 {
                         return Err(self.fail(VsockError::CreditExceeded {
                             have: would,
@@ -1537,7 +1643,7 @@ impl<'a> VsockDevice<'a> {
                     Some(c) => c.fwd_cnt,
                     None => return Err(self.fail(VsockError::CtrlBackpressure)),
                 };
-                self.pending.push(Pending::Ctrl(VsockHdr {
+                self.pending.pend(Pending::Ctrl(VsockHdr {
                     src_cid: self.host_cid,
                     dst_cid: hdr.src_cid,
                     src_port: hdr.dst_port,
@@ -1548,7 +1654,7 @@ impl<'a> VsockDevice<'a> {
                     flags: 0,
                     buf_alloc: VSOCK_RX_CAP as u32,
                     fwd_cnt,
-                }))
+                }), &mut self.pci)
             }
             _ => {
                 // `dispatch` already excluded every other op; fail
@@ -1704,13 +1810,13 @@ impl<'a> VsockDevice<'a> {
                     buf_alloc: VSOCK_RX_CAP as u32,
                     fwd_cnt: c.fwd_cnt,
                 };
-                self.pending.push(Pending::Ctrl(hdr))?;
+                self.pending.pend(Pending::Ctrl(hdr), &mut self.pci)?;
                 self.conns[i] = None;
                 i += 1;
                 continue;
             }
             if c.data_queued && !self.pending.has_data(i) {
-                self.pending.push(Pending::Data(i))?;
+                self.pending.pend(Pending::Data(i), &mut self.pci)?;
                 c.data_queued = false;
             }
             if c.our_shut != c.shut_sent {
@@ -1727,7 +1833,7 @@ impl<'a> VsockDevice<'a> {
                     fwd_cnt: c.fwd_cnt,
                 };
                 c.shut_sent = c.our_shut;
-                self.pending.push(Pending::Ctrl(hdr))?;
+                self.pending.pend(Pending::Ctrl(hdr), &mut self.pci)?;
             }
             if c.credit_dirty {
                 c.credit_dirty = false;
@@ -1743,7 +1849,7 @@ impl<'a> VsockDevice<'a> {
                     buf_alloc: VSOCK_RX_CAP as u32,
                     fwd_cnt: c.fwd_cnt,
                 };
-                self.pending.push(Pending::Ctrl(hdr))?;
+                self.pending.pend(Pending::Ctrl(hdr), &mut self.pci)?;
             }
             // Both directions fully shut → the connection closes (the
             // endpoint's own SHUTDOWN completed the pair).

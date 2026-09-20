@@ -1,0 +1,34 @@
+alive
+domain-arm
+blk provider endpoint ok
+BLK-CONF v3
+no-hello	PASS
+hello	PASS
+load-single-sector	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-term
+load-max-range	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-term
+load-zero-count	PASS	n/a-wire:term-payload,post-term
+load-oversized	PASS	n/a-wire:term-payload,post-term
+store-readback	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-term
+store-chunk-oversized	PASS	n/a-wire:term-payload,post-term
+unknown-op	PASS	n/a-wire:term-payload,post-term
+device-io	PASS	n/a-wire:term-payload,post-term
+load-content-pinned	PASS	n/a-wire:chunk-offset,chunk-pad
+reconnect-re-hello	PASS	n/a-wire:term-payload,post-term
+foreign-tid-hello	PASS	n/a-wire:term-payload,post-term
+adv-next-idle	PASS	n/a-wire:term-payload,post-term
+adv-ops-after-terminal	PASS	n/a-wire:term-payload,post-term
+adv-hello-malformed	PASS	n/a-wire:term-payload,post-term
+adv-interleave-restages	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-term
+torn-store-partial	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-term
+torn-store-commit-rejected	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-term
+torn-store-failed-chunk	PASS	n/a-wire:chunk-offset,chunk-pad,term-payload,post-term
+device-err-recovery	PASS	n/a-wire:term-payload,post-term
+close-epoch-teardown	PASS	n/a-wire:term-payload,post-term
+close-idempotent	PASS	n/a-wire:term-payload,post-term
+close-lapses-armed-pull	PASS	n/a-wire:term-payload,post-term
+close-clears-tid-binding	PASS	n/a-wire:term-payload,post-term
+foreign-tid-close-busy	PASS	n/a-wire:term-payload,post-term
+non-next-op-lapses-pull	PASS	n/a-wire:term-payload,post-term
+err-reply-lapses-pull	PASS	n/a-wire:term-payload,post-term
+summary	pass=28 fail=0 skip=0
+verdict=PASS
