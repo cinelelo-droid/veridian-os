@@ -7053,6 +7053,14 @@ pub mod r30_3;
 pub mod vmm_virtio;
 pub mod r31_1;
 
+// ─── Phase 31.2 (p31/2-hostile): the P31-R8 hostile-input gate —
+// descriptor/chain/avail-ring/indirect/queue-enable/negotiation/status/
+// doorbell/MSI-X/decode adversarial cases driven at the real 31.1
+// machines; every routed violation = a named VirtqError/VirtioPciError
+// + DEVICE_NEEDS_RESET, the model alive + resettable. `r31_2::host` is
+// the builder surface the 31.3/31.4 device-model lanes extend in-step.
+pub mod r31_2;
+
 // ─── Phase 30.4 (p30/a-vbridge): the VB1 frozen-wire contract — doc +
 // shared consts + codec pins (P30-R8, DQ-LDD-1 disposition).
 pub mod r30_4;
