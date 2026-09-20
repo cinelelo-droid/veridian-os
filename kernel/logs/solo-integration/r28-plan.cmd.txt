@@ -1,0 +1,126 @@
+# r28-plan — PLAN-PHASE28 draft (planning lane, no implementation)
+#
+# Tasking: draft PLAN-PHASE28.md continuing Track-E after the merged
+# Phase-27 wave (claim'd blk service + DOMAIN_SERVICE_* plumbing +
+# QI-ring invalidation + INTx authoring + 27.8 review-majors corrective
+# landed; suite 1642/0/19). Evaluate and propose ordering + lane
+# boundaries for: the next Track-E milestone (service/domain vs
+# contract-closeout vs kernel residuals vs host-doable §11), the F-12
+# LAPIC-oneshot defect, the spawn_unwind residual, and the carried
+# deferrals.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ 46fff1c. Branch p28/plan.
+
+## Steps performed
+
+# (pre-existing clone, clean tree) git fetch origin
+git checkout -b p28/plan origin/hoplite/parion-f1e092d0
+
+## Normative inputs read
+
+- PLAN-PHASE27.md (format precedent + ratified rulings P27-R1..R8,
+  step ledger incl. 27.8 corrective rows, carries, DQ-27 dispositions,
+  sign-off shape)
+- PLAN-PHASE26.md (format precedent + P26-R* ratifications + carries
+  table shape)
+- REVIEW-INTERNAL-PHASE27-2026-09-20.md (verdict REVISE 0c/4M/8m/3n —
+  F-1..F-4 majors fixed by 27.8; F-5..F-12 minors deferred to the next
+  residuals sweep = this phase's 28.7; F-13/F-15 notes; §5
+  test-coverage critique binding on r28_* pin design)
+- REVIEW-INTERNAL-PHASE26-2026-09-19.md (verdict SOUND 0c/0M/2m/6n;
+  F-1/F-2 fixed at 1e8d0f1; F-3..F-9 notes — all dispositioned in
+  27.7's sweep per the 27 ledger)
+- docs/ring0/RING0_ROADMAP.md (R0.8 last Ring-0 surface contract;
+  C+E before R0.12 ABI freeze; C closed at R0.9+R0.10 → Track-E is
+  the remaining convergence leg; Track-E position = Ring-3 services
+  build-out incl. F-22-9 wrapper-coverage)
+- docs/ring0/R0_8_DRIVER_DOMAINS.md (§5 IRQ singleton + named
+  deferrals — MSI/trigger/polarity/shared-IRQ are amendment-class;
+  §7.3 SharedFrame architect-level; §10 evidence classes; §11 carried
+  deferrals incl. real-inventory authoring partially consumed by 27.6)
+- docs/ring0/R0_E1_RING3_ABI_CONTRACT.md (ABI-amendment discipline;
+  §9 F-22-1/F-22-9 deferrals; Provisional 70–79 block status)
+- docs/ring0/ABI_POLICY.md (Provisional classification; freeze is
+  R0.12's job)
+- shared/src/slot_layout.rs (CHILD_CSPACE_* agent band vs
+  DOMAIN_SERVICE_* 96..102 + DOMAIN_DMA_EVIDENCE_SLOT=69; additive-only)
+- shared/src/d3_contract.rs + shared/src/ddenv.rs (frozen wire +
+  zero-entry DDENV authoring semantics)
+- init/src/loader.rs (spawn_driver_domain request resolve → claim →
+  DDENV → sync/svc mints → thread start; spawn_unwind residual —
+  VSpace has no destroy verb, TCB object is SchedulerManaged;
+  DomainServiceSpec fields; SVC_PACER_TCB + VFS_MBX_* bridge +
+  svc_domain_up coupling)
+- init/src/main.rs (dispatch order: registry → agents → legacy vblk
+  suppression → vfs fallback → DRIVER_DOMAINS loop)
+- vfs_server/src/main.rs (agent shape at HEAD: blk door init-minted,
+  provider hops over VFS_MBX_* mailbox, vfs registered by choreo
+  proxy, serve on CHILD_CSPACE_SELF_ENDPOINT_SLOT; comments name the
+  spawn_agent endpoint-decay defect)
+- crates/virtio-blk-driver/src/main.rs (ServiceSlots arm split,
+  register_blk cap-transfer on the WRITE registry EP, vfs_client_leg
+  OP_LOOKUP cap-deposit reply — domain↔registry cap flow both ways is
+  proven machinery; phase-B door loop; err_marker taxonomy)
+- kernel/src/sched/scheduler.rs (schedule_next_timer :2175 —
+  set_oneshot(0) disarms when queue empty; arm_ipc_timeout :2328 —
+  pushes TimerEvent, never re-arms hardware; execute_switch :3857
+  re-arms on switch — the wedge path is push-without-rearm on
+  non-switch arming edges)
+- kernel/src/ipc/endpoint.rs (queued-send/receive surface for the
+  28.6 diagnosis)
+- kernel/src/platform/wiring.rs (author_declared_resources — static
+  record authoring at install_from_madt; the model a post-probe BAR
+  authoring hook would extend)
+- tools/run-r27-svc-tcg.sh (runner shape 28.4 extends; CHAIN scans +
+  fail-pattern list + .cmd.txt per-iter records)
+- kernel/logs/solo-integration/r27-plan.cmd.txt (sidecar format)
+- kernel/logs/solo-integration/r27-8-review-majors.cmd.txt (27.8
+  dispositions; F-5..F-12 explicitly deferred to this sweep)
+- git log hoplite/parion-f1e092d0 (phase-27 merge surface; aed0499
+  commit msg records the endpoint-decay + armed-deadline defects that
+  forced the reply-bound wire)
+
+## Findings driving the proposed step list
+
+- Milestone selection: (a) service/domain milestone wins — Track-E's
+  remaining R0.12 work is the services build-out and the claim model
+  has exactly one provider + zero non-device domains; (b) contract
+  closeout is premature (only SYS_VSPACE_DESTROY is ABI-shaped —
+  carried as DQ-28-4); (c) kernel defects fold in as steps (28.3,
+  28.6, 28.7), not the milestone; (d) §11 remainder is
+  amendment-class or hardware-gated — e1000 raw-MMIO evaluated in
+  DQ-28-7 and deferred (TCG ceiling = register-read only: INTx
+  IsaCollides on GSI-11, attach §5.1-gated, ring DMA needs a G3-scope
+  ruling, BAR authoring needs a post-freeze amendment point).
+- Claims-free domain is mechanically small: spawn_driver_domain's
+  resolve loop no-ops on requests=&[], DDENV authors a zero-entry
+  block unconditionally, the DOMAIN_SERVICE_* mint is
+  claims-independent. The real work is the vfs_server arm split
+  (27.4 pattern) + domain-side blk lookup + the retirement.
+- Both IPC-liveness defects are documented workaround-bearing: F-12
+  (SVC_PACER_TCB comment names the mechanism — push-without-rearm)
+  and the spawn_agent endpoint decay (aed0499 msg + vfs comments).
+  vfs-as-domain escapes the second by construction (domain IPC is
+  healthy — proven every svc run), so 28.6 is bounded diagnosis, not
+  a milestone blocker.
+- spawn_unwind residual confirmed: VSpace is a bare PML4 phys (no
+  cap, no verb) + SchedulerManaged TCB — a fix is an architect ruling
+  (ABI amendment vs kernel-side teardown vs documented bound).
+
+## Artifacts
+
+- PLAN-PHASE28.md (draft; rulings P28-R1..R8 provisional pending
+  architect sign-off; DQ-28-1..9 provisional rulings; ledger
+  intentionally empty — a plan records no implementation row)
+
+## Verification
+
+Planning artifact only — no code touched. Doability checks run:
+`cargo check -p veridian-kernel --target x86_64-unknown-none --features
+"r02b-i1-logical-topology,pci-program,iommu-program-confirm"` →
+Finished clean (warnings only): the milestone triple still composes at
+this base. Zero-request spawn + zero-entry DDENV authoring verified by
+inspection (resolve loop / env write unconditional). Registry
+cap-transfer + cap-deposit reply on the domain's WRITE registry EP
+verified against shipped code (register_blk / vfs_client_leg).
+QEMU 6.2.0 on this box — intremap postures per the 27.x convention.

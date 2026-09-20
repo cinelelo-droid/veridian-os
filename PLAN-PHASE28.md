@@ -1,0 +1,293 @@
+# PLAN-PHASE28 — vfs as the first claims-free service domain + the IPC-liveness corrections the service scaffolding was hiding (R0.8 Track-E continuation)
+
+**Base:** `hoplite/parion-f1e092d0` @ `46fff1c` (post-merge of the full
+Phase-27 wave including the 27.8 review-majors corrective — door-loop
+HELLO gate, tree-wide IPC asm fix, `spawn_unwind` notif coverage, and
+`DOMAIN_DMA_EVIDENCE_SLOT` off the sync band).
+**Track:** R0.8 → Track-E — Ring-3 services build-out on the
+driver-domain claim model (RING0_ROADMAP: R0.8 is the last Ring-0
+surface contract before the R0.12 ABI-freeze gate; the C-track closed
+at R0.9 + R0.10, so Track-E services work is the remaining convergence
+leg).
+
+**Why now:** Phase 27 proved a claim-spawned domain can *serve* —
+`virtio_blk_driver` publishes `blk` on its minted door, serves the D3
+chunk protocol over the claim'd handle with a typed ERR taxonomy, and
+survives revoke-under-service. But the phase also documented the seam
+between what the claim model carries and what still rides scaffolding:
+`vfs_server` still boots as a `spawn_agent` child and reaches `blk`
+only through an init-owned mailbox bridge, because (a) a claim domain
+spawn had no way to be a *pure* service (every spec carried device
+requests, and the only service consumer was an agent) and (b) two
+kernel IPC-liveness defects forced the evidence wire into its current
+shape — the armed-deadline freeze (F-12, `SVC_PACER_TCB` is a
+load-bearing workaround) and the spawn_agent endpoint-queue decay that
+makes agent children unable to drive endpoint IPC late-boot (the
+bridge + reply-bound wire exist because of it). The next Track-E
+evidence is therefore twofold: prove the service model generalizes to
+a domain with no device claim at all, and pull the kernel defects the
+scaffolding was compensating for into the open.
+
+**What Phase 28 produces:** `vfs` served from a claim-model domain —
+`vfs_server.elf` spawned via `spawn_driver_domain` on a claims-free
+`service`-only spec, resolving `blk` through its own minted registry
+endpoint and mounting over **domain↔domain IPC** (no init bridge on
+this path), registering `vfs` and serving `D3_VFS_*` on its own door —
+plus the F-12 kernel correction (armed IPC deadlines lapse without a
+runnable thread), a bounded diagnosis of the agent endpoint-decay
+defect, retirement of the svc-profile scaffolding (mailbox bridge,
+choreo-proxied registration, pacer thread), and the deferred-residuals
+sweep (spawn_unwind's VSpace/TCB orphan → architect ruling; the 27-rev
+minors).
+
+Rulings are marked **(provisional — architect owns)** — this plan's
+best read of the contract + reviews; they need architect confirmation
+before implementation steps start.
+
+**Milestone selection (the evaluation the task asked for):**
+- **(a) another service/domain milestone — CHOSEN.** Track-E's
+  remaining R0.12 work *is* the Ring-3 services build-out; the claim
+  model today carries exactly one provider and zero non-device
+  domains. `vfs`-as-domain is the highest-value next proof: a
+  claims-free spec shape, the first domain↔domain service traffic
+  (vfs→blk mount inside a domain; the evidence client's →vfs leg in
+  the other), registry-mediated discovery *between* domains, and the
+  27.5 scaffolding comes down as part of the deliverable — the service
+  fabric stops being an init-bridged special case.
+- **(b) contract closeout for ABI freeze** — premature as a phase of
+  its own: the only ABI-shaped item surfaced by the residuals is
+  `SYS_VSPACE_DESTROY` (spawn_unwind's VSpace orphan), which this plan
+  carries as DQ-28-4; the Provisional 70–79 block keeps accruing
+  evidence through service phases like this one. Recorded, not
+  scheduled.
+- **(c) deferred kernel defects** — folded in as steps, not the
+  milestone: F-12 (28.3) is a real fix (it dictated the 27.5 evidence
+  architecture); the endpoint decay gets a bounded diagnosis leg
+  (28.6); the spawn_unwind residual needs an architect ruling (28.7).
+  Corrective-class work, no contract surface of its own.
+- **(d) §11 host-doable items** — the remaining §11 rows are
+  amendment-class (MSI/MSI-X door, trigger/polarity/destination,
+  shared-IRQ — all need contract text first → DQ'd, not stepped),
+  hardware-gated (`Failed` reset), or VMM-track (async VMM channel).
+  The real-inventory remainder (BAR/class authoring) exists to serve
+  the raw-MMIO e1000 path — evaluated in DQ-28-7 and deferred: under
+  TCG its ceiling this phase would be a register-read (IRQ lines
+  IsaCollide on the GSI-11 fixture; attach stays §5.1-gated; ring DMA
+  needs a G3-scope ruling) — recommended Phase-29 headline, not a
+  step here.
+
+## Normative inputs (binding)
+
+- `docs/ring0/R0_8_DRIVER_DOMAINS.md` — §1.5 shapes, §2 claim op +
+  window order, §3.1 DDENV (frozen schema) + §3.2 publication, §4
+  lifecycle, §5 IRQ singleton/declared-source rules + named deferrals,
+  §6 authority model, §8 INV-DD-1..14, §10 evidence classes, §11
+  carried deferrals.
+- `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — rows 32/36 (Interrupt
+  singleton), 40–48 (`SYS_VIRTIO_*`), 60–66 (DMA family), 70 (claim),
+  CapType 18, `SYS_ERR_DEVICE_*`; §9 deferred register-only replies +
+  F-22-9 wrapper coverage; ABI-amendment discipline (A-20-1/R-22-2).
+- `shared/src/d3_contract.rs` — frozen D3 wire (HELLO/LOAD_RANGE/
+  CHUNK/STORE_CHUNK/STORE_RANGE/DONE/ERR/NEXT + `D3_VFS_*`).
+- `shared/src/slot_layout.rs` — frozen child-CSpace contract:
+  `CHILD_CSPACE_*` agent band vs `DOMAIN_SERVICE_*` 96..102 +
+  `DOMAIN_DMA_EVIDENCE_SLOT`=69; additive-only.
+- `shared/src/ddenv.rs` — DDENV schema; `device_window_len` /
+  zero-entry authoring semantics (INV-DD-11 boot-frozen).
+- `init/src/loader.rs` — `spawn_driver_domain` (request resolve →
+  claim → DDENV → sync/svc mints → thread start), `spawn_unwind`
+  (post-mint rollback incl. the notif triple — its documented
+  residual is a 28.7 item), `DRIVER_DOMAINS`/`DomainServiceSpec`,
+  the 27.5 bridge + `svc_domain_up` suppression + `SVC_PACER_TCB`.
+- `vfs_server/src/main.rs` — current agent shape: `blk` door minted
+  by init, provider hops over `VFS_MBX_*` mailbox, `vfs` registered
+  by choreo proxy, serve loop on `CHILD_CSPACE_SELF_ENDPOINT_SLOT`.
+- `crates/virtio-blk-driver/src/main.rs` — the 27.4 arm-split
+  precedent (`ServiceSlots`: `DOMAIN_SERVICE_*` vs `CHILD_CSPACE_*`),
+  `vfs_client_leg` (the milestone's evidence client), door loop.
+- `kernel/src/sched/scheduler.rs` — `schedule_next_timer`,
+  `arm_ipc_timeout`, `timer_queue` (the F-12 surface);
+  `kernel/src/ipc/endpoint.rs` — the endpoint-queue decay surface.
+- `REVIEW-INTERNAL-PHASE27-2026-09-20.md` — F-5..F-15 dispositions
+  this phase sweeps; test-coverage critique (§5) is binding on pin
+  design.
+- `PLAN-PHASE27.md` — format precedent + the ratified DQ table.
+- `tools/run-r27-svc-tcg.sh` — runner shape this phase extends;
+  `kernel/logs/r27-*/` — the shipped marker chains.
+
+## Rulings
+
+| ID | Ruling (provisional — architect owns) |
+|---|---|
+| P28-R1 | The contract is normative. No `docs/ring0/` text is rewritten by implementation lanes; divergences are flagged to the architect (R-24-6 carried). `shared/src/d3_contract.rs`, `shared/src/slot_layout.rs`, `shared/src/ddenv.rs` are contract-frozen — additive-only, no renumbering. |
+| P28-R2 | One commit per step, sidecar per step (`kernel/logs/solo-integration/r28-*-*.cmd.txt`), ledger rows here only. No `cargo fmt --all` (R-24-5 carried). |
+| P28-R3 | No hardware claims. TCG evidence proves the emulated path only (§10). Authored inventory facts come from probed/firmware sources, never fabricated (P27-R7 carried). |
+| P28-R4 | The D3 wire is unchanged. vfs serves the frozen contract as-is (`D3_VFS_*`, reply-bound shape); `D3_VFS_WRITE` stays unimplemented (DQ-27-7 carried). Typed ERR evidence remains provider-side markers. |
+| P28-R5 | The claims-free domain is a spec-level generalization, not a contract change: `spawn_driver_domain` accepts `requests=&[]`, authors a zero-entry DDENV at `DDENV_MAP_VADDR` (uniform RDI door), and mints the `DOMAIN_SERVICE_*` set. A service domain carries no claim window and no `Authority`. |
+| P28-R6 | The milestone profile composes existing surfaces: kernel `r02b-i1-logical-topology,pci-program,iommu-program-confirm`, driver `storage-d1`, initramfs `registry.elf` + domain ELFs. No new kernel feature flag unless the composition conflicts (P27-R6 carried). |
+| P28-R7 | The F-12 correction is evidence-gated: the kernel fix lands first; `SVC_PACER_TCB` is deleted only after the milestone profile runs green pacerless under TCG (armed IPC deadlines lapse, resends fire). If the fix regresses, the pacer stays and the failure is a finding. |
+| P28-R8 | Scaffolding retirement is scoped to the svc milestone profile. The `VFS_MBX_*` mailbox + bridge remain the transport for the *agent* vfs profile (non-domain spawns) unless the architect rules full delete (DQ-28-3). |
+
+## Steps
+
+| Step | Description | Doability | Depends on |
+|---|---|---|---|
+| 28.1 | **Claims-free service-domain spec shape (init/loader).** `DRIVER_DOMAINS` entry for `vfs_server.elf` with `requests=&[]` + `service` block (`DomainServiceSpec{name:"vfs"}`); spawn accepts zero requests — the resolve loop no-ops, no claim windows minted, DDENV authors a zero-entry block. Fresh init-root band for the domain (cnode/tcb + svc staging incl. notif triple) audited disjoint from every occupied row — claim window 64/65, `DOMAIN_DMA_EVIDENCE_SLOT`=69, sync 67/68, svc band 96..102 (child-side), init-root staging 270..277, stage 342..399, anchors 416.., choreo 450..459, grant 490, mbx 491..495, agent bands — per the r27_6-pin lesson the audit table must be complete, not sampled. Slot-audit pin (`r28_1`) + zero-request spawn pins. | host | — |
+| 28.2 | **vfs_server domain arm.** The 27.4 `ServiceSlots` pattern ported to vfs_server: domain arm selects `DOMAIN_SERVICE_*` slots (registry@96, svc EP@97, provider TCB@98, client EP@99, REQ/RSP notifs), agent arm keeps `CHILD_CSPACE_*` for the fallback profile. On the domain arm: `blk` resolved by `OP_LOOKUP` on the minted registry EP (cap-deposit reply path proven by 27.4's own register leg), provider hops become direct reply-bound `SYS_CALL`/`D3_OP_NEXT` legs on the looked-up door — mailbox transport unused; `vfs` self-registers through the registry EP; the serve loop runs on the svc EP (main thread serves directly — no provider TCB needed on this arm, or spawned per spec — DQ-28-2). DDENV read kept to magic/version/`device_count==0` corroboration. Host pins (`r28_2`): arm selection, lookup-then-register ordering, zero-entry corroborate, frozen-file append-only discipline. | host | 28.1 |
+| 28.3 | **F-12 — armed-deadline liveness correction (kernel).** Root-cause and fix the armed-IPC-deadline freeze: `schedule_next_timer` can program `set_oneshot(0)` (LAPIC off) on a queue that later gains a timer event — `arm_ipc_timeout` pushes `TimerEvent` into `timer_queue` without re-arming the hardware (`sched/scheduler.rs:2175-2210,2328-2348`), so any arming path that doesn't go through a subsequent `schedule_next_timer` leaves a frozen deadline. Fix shape: every `timer_queue` push site re-arms the oneshot when the pushed deadline precedes `last_programmed_delay` (or when the hardware is disarmed), under the queue lock already held; the invariant to pin is *non-empty `timer_queue` ⇒ armed oneshot*. Audit every `timer_queue.push`/`pop` site for the same edge (migration-deadline users included). Markers: `IPC_TIMEOUT_ARMED`/fired leg evidence on the svc wire. Do NOT delete the pacer here — 28.5 retires it behind evidence (P28-R7). Host pins (`r28_3`) + `cargo check` triple. | host | — (parallel-safe: `kernel/src/sched` disjoint from init/crate files) |
+| 28.4 | **TCG evidence — the domain↔domain milestone.** `tools/run-r28-svc-tcg.sh` on the 27.5 runner: kernel triple (P28-R6), `storage-d1` driver, `registry.elf` + domain ELFs (`virtio_blk_driver.elf`, `vfs_server.elf` — now domain-spawned), `build_d1_disk.py` image. Ordered chains: boot spine → vblk domain spawn → DDENV corroborated → `blk` registered → **vfs domain spawn (zero claims)** → vfs's domain-side `blk` lookup → mount-through-`blk` over direct endpoint IPC → `vfs` registered → evidence client leg (vblk main thread's `vfs_client_leg` unchanged: HELLO→OPEN `multisector.bin`→READ stream byte-verify→CLOSE) → named ERR legs → revoke-under-service tail (27.5 choreography retained on the vblk spec) → clean-shutdown PASS. Fail-pattern scan adds `spawn denied`, `mbx`, `mailbox`, `bridge` absence-proof on the vfs path. N=5 × `--intremap {0,1}`. `.cmd.txt` sidecars per run. | emulated (TCG) | 28.1, 28.2, 28.3 |
+| 28.5 | **Scaffolding retirement (init/loader + crate).** Once 28.4 is green: delete the svc-profile bridge wiring — `VFS_MBX_*` staging/mint leg, the bridge thread spawn, the choreo-proxied `vfs` registration, the `svc_domain_up` deferred-spawn coupling (vfs is now an ordinary `DRIVER_DOMAINS` entry — F-11 closed by construction) — and the `SVC_PACER_TCB` mint + `svc_pacer_thread` body (F-12 workaround, retired per P28-R7's evidence gate: re-run the milestone profile pacerless, N=2/posture, deadlines lapse, chains green — **then** delete). 27-rev F-8 dead state swept here: `PENDING_ERR`, write-only `REQUESTER_EP`, dead `init_send_words`/`init_recv_out`, unused `VFS_MBX_EP` mint on the domain path. Frozen `CHILD_CSPACE_MBX_*`/`VFS_MBX_*` constants are not removed (additive-only file) — documented as agent-profile transport. | host + TCG | 28.4 |
+| 28.6 | **Agent endpoint-decay — bounded diagnosis.** The second defect the 27.5 wire hides: a `spawn_agent` child's endpoint IPC decays late-boot (queued sends / CALL reply delivery wedge — the reason the bridge + reply-bound wire exist; `vfs_server` comments name it at HEAD). Bounded leg: reproduce on a host-model or instrumented TCG harness — a dedicated `spawn_agent` child running a CALL/SEND+RECV loop past the decay onset; bisect the mechanism (endpoint queue vs reply-binding vs spawn-shape provisioning delta vs the domain path, which demonstrably does NOT decay — the vblk domain drives registry/door IPC every run). Disposition: root cause small → fix + retire the workaround class; root cause structural → documented deferral naming the mechanism, and the agent-vs-domain provisioning difference recorded as the constraint. Explicitly bounded — this step diagnoses first, fixes only if cheap. | host + TCG | 28.4 (rides the milestone runner; standalone instrumented run acceptable) |
+| 28.7 | **Residuals sweep — spawn-lifecycle residual + 27-rev minors.** (i) `spawn_unwind`'s documented residual — one orphaned VSpace (`vspace_create` returns a bare PML4 phys — no cap, no destroy verb) + one `SchedulerManaged` TCB object per failed spawn — goes to architect ruling: `SYS_VSPACE_DESTROY` verb design (authority model: who may destroy a phys-addressed VSpace), kernel-side teardown bound to CNode/TCB-object death, or permanent documented bound (DQ-28-4). (ii) 27-rev minors: F-5 stream aliasing (requester-keyed staging on badge vs pinned single-requester contract — disposition with a pin either way); F-6/F-7 bridge shape warts (consumed by 28.5's retirement — verify); F-9 `DomainServiceSpec` doc drift (RW→RW|GRANT text fix); F-10 unconditional `IRQ_NOTIF` mint (mint-on-demand vs documented inert); F-11 closed by 28.5; F-13 IRQ-driven fault drain stays deferred (§11 IRQ door); F-15 IRQ-leg-never-exercised honesty record re-affirmed. (iii) Verify the 27.8b tree-wide asm pass covered the two pre-existing carry-over sites (`init/src/main.rs:812`, `:1683`). (iv) F-22-9 wrapper check for any verb this phase's domains touch. Per-item dispositions in the Carries table; pins only where named. | host | — |
+| 28-rev | Internal adversarial + fidelity review of the phase (24.7/25-rev/26-rev/27-rev precedent). | review | all |
+
+Step numbering is provisional — the architect may re-scope. Lane
+discipline: disjoint file ownership (28.1 `init/src/loader.rs` spec
+table + `shared/slot_layout.rs` audit + `r28_1` pins; 28.2
+`vfs_server/` + `crates/veridian-vfs-*` docs only; 28.3
+`kernel/src/sched/` + `r28_3` pins; 28.4 `tools/` + `kernel/logs/`;
+28.5 `init/src/loader.rs` + `init/src/main.rs` — sequence after 28.1
+(same files); 28.6 `kernel/src/ipc/` + a fixture child — disjoint
+from 28.3's sched surface but both kernel: sequence anyway for review
+hygiene; 28.7 pins/docs cross-cutting, lands last before review),
+`git pull --rebase` before push, ledger rows appended at table end.
+
+## Carries — open deferrals + findings dispositioned
+
+| Deferral / finding | Origin | Disposition |
+|---|---|---|
+| `vfs_server` boots as a `spawn_agent` child and reaches `blk` only through the init mailbox bridge | 27.5 evidence architecture (endpoint-decay workaround) | **Closed by 28.1/28.2/28.4** — vfs becomes a served domain; the milestone profile never builds the bridge |
+| Armed IPC deadlines can freeze when the last runnable thread blocks with no near timer event; `SVC_PACER_TCB` is a load-bearing workaround | 27-rev F-12 (kernel `schedule_next_timer`/`arm_ipc_timeout` re-arm edge) | **Closed by 28.3 + 28.5** — kernel fix + pacerless TCG evidence gate, then delete |
+| `spawn_agent` child endpoint IPC decays late-boot (the defect the reply-bound wire + bridge compensate for) | 27.5 lane record (`aed0499`), `vfs_server` source comments | **28.6** — bounded diagnosis; fix-if-small else documented deferral naming the mechanism |
+| `spawn_unwind` residual: one orphaned VSpace (no `SYS_VSPACE_DESTROY` — VSpace is not a cap) + one `SchedulerManaged` TCB per failed spawn | 27.7 documented bound | **28.7 → DQ-28-4** — architect ruling on the ABI-amendment-class verb vs kernel-side teardown vs permanent bound |
+| 27-rev F-5 stream aliasing (globals not requester-keyed) | 27-rev | **28.7** — disposition: requester-keyed staging or pinned single-requester contract |
+| 27-rev F-6/F-7 bridge reply-discard + bit-consumption warts | 27-rev | **Consumed by 28.5** on the milestone profile; verify |
+| 27-rev F-8 dead state (`PENDING_ERR`, `REQUESTER_EP`, dead helpers, `VFS_MBX_EP`) | 27-rev | **Closed by 28.5** |
+| 27-rev F-9 `DomainServiceSpec` doc drift | 27-rev | **Closed by 28.7** (doc text) |
+| 27-rev F-10 unconditional IRQ-notif mint | 27-rev | **28.7** — mint-on-demand or documented-inert disposition |
+| 27-rev F-11 `svc_domain_up` coupling | 27-rev | **Closed by 28.5** — vfs is an ordinary domain entry |
+| F-13 IRQ-driven fault drain | 25-rev carried | **Left open** — itself a §5/§11 IRQ-door item |
+| F-15 IRQ bind/ack leg never executed (every TCG line `IsaCollision`/`PinAbsent` — QEMU routes 00:02.0/00:03.0 INTx onto the GSI-11 UART fixture) | 27-rev honesty record | **Left open** — needs a posture that authors a non-colliding line; the implemented leg stands untested-but-honest |
+| MSI/MSI-X door; IRQ trigger/polarity/destination; shared-IRQ semantics; Shared-access shapes (§1.5); SharedFrame (§7.3); async VMM channel/exit deadline; `Failed` hardware-reset | contract §11 named deferrals | **Left open** — amendment-class (architect) or hardware-gated; evaluated in the milestone-selection block |
+| Real-inventory authoring remainder (BAR/class codes — the part 27.6's IRQ slice did not consume) | §11 + DQ-26-6 | **Deferred to the e1000 phase** — DQ-28-7 records it needs a post-freeze authoring-point ruling (INV-DD-11) + the 26.5 window-size restrict revisit |
+| Raw-MMIO driver model (e1000 real NIC: BAR windows + non-virtio transport + ring DMA + IRQ) | P26/P27 out-of-scope | **Deferred — recommended Phase-29 headline** (DQ-28-7); TCG ceiling analysis recorded there |
+| `SYS_VIRTIO_*` OwningRoot check on use-verbs | DQ-26-3 ratified no | **Left open** — binding-table confinement stands |
+| DQ-27-8 framebuffer console dead under TCG (26.5 restrict collateral) | 26-rev note — architect-owned | **Left open** — unchanged |
+| REGISTRY wedge workaround (Phase-11.4) | carried | **Watch item** — a1 fix merged; registry remains an agent (DQ-28-8 records why it isn't moved this phase) |
+| 25.12 real-hardware run; 24.7 formal external review | user-owned | **Left open** — user-owned |
+| F-22-9 wrapper coverage (`libveridian` verbs the consuming phase needs) | ABI contract §9 | **28.7** — coverage check for verbs the vfs-domain leg touches |
+| 27.8b pre-existing IPC-asm carry-over sites (`init/src/main.rs:812` `echo_srv_recv_word`, `:1683` `r01b3_recv_with_output`) | 27-rev F-2 note | **28.7** — verify the tree-wide pass covered them; pin if not |
+
+## Design questions (provisional rulings — evidence may revise)
+
+- **DQ-28-1 Claims-free domain env shape:** a `service`-only spec
+  authors a zero-entry DDENV (`device_count==0`, magic/version
+  intact) at the usual `DDENV_MAP_VADDR` — uniform RDI door, honest
+  corroborate — vs. skipping the DDENV page entirely for
+  deviceless domains. Recommend the zero-entry block: the domain's
+  entry convention stays identical (spawn can't tell which arm it
+  booted without reading env), and a missing page invents a second
+  boot contract for no gain.
+- **DQ-28-2 Provider thread on the vfs domain arm:** `DomainServiceSpec`
+  mints a provider TCB at slot 98, but vfs's only job is serving —
+  its main thread can serve directly (no evidence-client leg like
+  vblk's). Options: (a) main thread serves on the svc EP, provider
+  TCB minted but unused (recommended — simplest; the mint is
+  spec-uniform); (b) spawn the provider per the uniform shape
+  (keeps one code path but adds a thread for nothing); (c) spec
+  flag to skip the provider mint (one more spec field for a
+  cosmetic saving).
+- **DQ-28-3 Bridge retention:** the `VFS_MBX_*` mailbox + bridge
+  remain the only working transport for the *agent-profile* vfs
+  spawn (endpoint IPC decays there — that's the defect 28.6
+  diagnoses). Options: (a) retain bridge for the agent profile,
+  unwire it on the milestone profile (recommended — the bridge is
+  scaffolding for a live defect, not dead code, until 28.6's
+  disposition lands); (b) delete outright and accept the agent
+  profile's vfs being non-functional; (c) delete after 28.6's
+  fix if it lands this phase. Architect decides the fallback
+  contract.
+- **DQ-28-4 `SYS_VSPACE_DESTROY`:** the spawn_unwind residual
+  needs a VSpace teardown path. Options: (a) new syscall verb —
+  but VSpace is a bare phys address, not a cap: the verb needs an
+  authority design (any caller knowing the phys could destroy a
+  foreign VSpace — a real contract question, not a small row);
+  (b) kernel-side teardown bound to the owning CNode's destroy or
+  the dead TCB's lifecycle (no new ABI, but the orphan VSpace was
+  never bound to a live object — kernel tracking needed);
+  (c) permanent documented bound (one VSpace+TCB pair per failed
+  spawn — bounded, init-only, not unbounded). Recommend (b) as the
+  no-ABI-amendment path if tractable; **architect-owned** — this
+  is the ABI-freeze-relevant row.
+- **DQ-28-5 Endpoint-decay step bound:** 28.6 is scoped diagnosis +
+  fix-if-small, not a mandate to rewrite the IPC layer. If the
+  mechanism is structural (e.g. the endpoint-queue design itself),
+  the disposition is a documented deferral + the recorded
+  agent-vs-domain provisioning delta as the operative constraint.
+  Alternatives: fold diagnosis into 28.5 (rejected — retirement
+  shouldn't wait on an open-ended investigation), or defer without
+  diagnosis (rejected — the defect dictated the wire shape; leaving
+  it unexplained mis-prices the workaround).
+- **DQ-28-6 Pacer evidence gate:** retire `SVC_PACER_TCB` only after
+  the milestone profile runs green without it — recommended gate:
+  28.4 lands with the pacer still minted (fix in kernel, workaround
+  in place), 28.5 removes the mint and re-runs N=2/posture
+  pacerless; an `IPC deadline` lapse marker on the svc wire is the
+  positive evidence the LAPIC is armed (previously impossible).
+- **DQ-28-7 Second-transport timing (recorded evaluation):** the
+  raw-MMIO e1000 domain is the honest Phase-29 candidate — a real
+  NIC driver needs (i) BAR-window authoring: PCI probe data
+  postdates the inventory freeze, so BAR authoring needs a
+  post-probe amendment hook (INV-DD-11 boot-frozen — contract-visible)
+  or a declared-fixture record (weaker: names TCG-fixed addresses,
+  not probed ones); (ii) the 26.5 window-size restrict revisited or
+  a per-page BAR-slice declaration (e1000 BAR0 = 128 KiB); (iii)
+  ring DMA: claim-domain attach is §5.1-gated under TCG — the G3
+  bypass route needs a ruling on whether it extends to a second
+  endpoint; (iv) IRQ leg: 00:02.0's INTx IsaCollides on GSI-11 like
+  vblk's. TCG ceiling this phase would be MMIO register-read
+  evidence — real but thin for a headline. Recommend: defer; the
+  two rulings it needs (authoring point + G3 scope) are architect's
+  and could be pre-decided for Phase 29.
+- **DQ-28-8 Registry-as-domain:** with vfs moved, `registry.elf` is
+  the last service-role `spawn_agent` consumer in the milestone
+  profile (llm/vision aren't staged). Options: leave registry an
+  agent (recommended — domains register through it; a domain can't
+  publish "registry" for itself, and the lookup path needs it live
+  before the service legs run — self-hosting the naming service is
+  a bootstrap-order project, not a step), or port it later.
+- **DQ-28-9 Multi-requester service surface:** F-5's aliasing means
+  the published doors are single-requester by construction today.
+  Options: (a) pin the single-requester contract + a typed
+  `busy`/`no-session` ERR marker when a second requester HELLOs
+  (recommended — honest boundary, cheap); (b) requester-keyed
+  staging (badge-keyed `PROVIDER_STAGE` — real provider work,
+  defensible as its own step). Architect decides the contract's
+  concurrency claim.
+
+## Out of scope
+
+Real-hardware steps (user-owned: 25.12); MSI/MSI-X door + IRQ
+trigger/polarity/destination + shared-IRQ semantics (§11 —
+amendment-class, evaluated and deferred); SharedFrame + async VMM
+channel + `Failed` hardware-reset (VMM-track or hardware-gated);
+raw-MMIO e1000 driver implementation (DQ-28-7 — recommended Phase-29
+milestone pending two architect rulings); the full endpoint-queue
+redesign (28.6 is bounded diagnosis + fix-if-small); `docs/ring0/`
+text; `D3_VFS_WRITE`/`d3_contract.rs` wire changes (amendment-class);
+registry-as-domain bootstrap work (DQ-28-8); 24.7 external review
+(user-owned).
+
+## Ledger
+
+| Step | Description | Status | Commit |
+|---|---|---|---|
+| — | (plan draft — no implementation rows; the planning lane records no ledger row) | — | — |
+
+## Sign-off
+
+| Role | Sign-off |
+|---|---|
+| PLANNING lane (this draft) | `phase28: PLAN-PHASE28 draft` |
+| ARCHITECT (rulings + step acceptance) | **pending-architect** — P28-R1..R8 provisional; DQ-28-1..9 await disposition |
+| RE-REVIEWER | — |
