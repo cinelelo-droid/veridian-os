@@ -306,6 +306,7 @@ pub extern "C" fn _start() -> ! {
             //    R8/R9) and the loop resumes the guest until HLT.
             let vcpu_cptr = VCPU_CAP_SLOT;
             let mut ran_exits = false;
+            let mut named_exit = false;
             for i in 0..MAX_EXITS {
                 let mut exit = 0u64;
                 let mut p0 = 0u64;
@@ -313,6 +314,7 @@ pub extern "C" fn _start() -> ! {
                 match vcpu_run(vcpu_cptr, &mut exit, &mut p0, &mut p1) {
                     Ok(()) => {
                         ran_exits = true;
+                        named_exit |= exit != VCPU_RUN_EXIT_UNKNOWN;
                         print("[vmm_smoke] vcpu_run[");
                         print_u64(i as u64);
                         print("] exit=");
@@ -344,8 +346,14 @@ pub extern "C" fn _start() -> ! {
                     }
                 }
             }
-            if ran_exits {
+            // F-29-06: the matrix marker requires at least one NAMED
+            // exit — a stream of UNKNOWN (e.g. a VMEXIT_INVALID
+            // consistency-check refusal on real hardware) is not the
+            // recorded matrix and gets its own marker.
+            if ran_exits && named_exit {
                 print("[vmm_smoke] guest exit matrix observed (K-class)\n");
+            } else if ran_exits {
+                print("[vmm_smoke] guest exits all-UNKNOWN — consistency check?\n");
             }
 
             // 8. Pause the vCPU, unmap, and exit cleanly — process exit
