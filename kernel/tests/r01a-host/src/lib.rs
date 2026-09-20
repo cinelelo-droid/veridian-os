@@ -7026,6 +7026,14 @@ pub mod r29_7;
 // create-time defaults, refusal shapes, §9.5 untouched).
 pub mod r30_1;
 
+// ─── Phase 30.3 (p30/e-boot): guest-boot artifact builders — the
+// `vmm_smoke` `boot` module tree mounted host-side and exercised
+// against the real checked-in payloads (bzImage field pins, zero-page
+// field-by-field, GDT decode, ACPI sig/checksum/bounds, entry state).
+#[path = "../../../../vmm_smoke/src/boot/mod.rs"]
+pub mod vmm_boot;
+pub mod r30_3;
+
 // ─── Phase 30.4 (p30/a-vbridge): the VB1 frozen-wire contract — doc +
 // shared consts + codec pins (P30-R8, DQ-LDD-1 disposition).
 pub mod r30_4;

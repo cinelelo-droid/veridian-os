@@ -26,6 +26,13 @@
 #![no_std]
 #![no_main]
 
+// Phase 30.3 — the guest-boot artifact builders (`BOOT-SPEC.md`). Pure
+// `no_std` data code, host-pinned by `r30_3`; the door leg above is the
+// TCG evidence, these modules are consumed by the K-phase Linux runner.
+// Dormant here by design — evidence-pinned code, not parked text.
+#[allow(dead_code)]
+mod boot;
+
 use core::panic::PanicInfo;
 use core::ptr;
 
