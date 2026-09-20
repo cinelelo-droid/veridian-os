@@ -7061,6 +7061,12 @@ pub mod r30_6;
 // bijection total over the extended set, the ERR refusal shape
 // unchanged, the amendment's normative text present.
 pub mod r31_6;
+
+// ─── Phase 31.8 (p31/8-bounded): bounded-resource teardown corrective —
+// `map_range` interval coalescing, the interior-on-full `unmap_4k`
+// bounded-retain drain (N6), the `destroy_cspace` candidate-table
+// resize (F-30-06-1), and `MAX_IO_INTERCEPTS` 16→64 (DQ-31-1(a)).
+pub mod r31_8;
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

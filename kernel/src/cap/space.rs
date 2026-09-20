@@ -209,6 +209,29 @@ const MAX_REGISTRY_GMEMS: usize = vm::MAX_GMEMS;
 // R0.6 (Phase 18 / A1): DmaDomain object registry.
 const MAX_REGISTRY_DMA_DOMAINS: usize = MAX_DMA_DOMAINS;
 
+/// F-30-06-1 / 31.8: `destroy_cspace` Phase-2 candidate-table bound.
+/// Sized past the whole registry population (256+256+256+256+256+12288
+/// +16+64+16+16 = 13680 live objects — dedup means candidates are at
+/// most the live objects plus stale-generation duplicates), so a real
+/// bulk-window teardown — ~1 Ki live frame caps now, ~32 K caps at the
+/// K target over the same ≤12288-object frame registry — cannot trip
+/// it. A pathological tree of stale-generation or non-registry caps
+/// can still exceed the bound; the push stays fail-closed
+/// (`cspace object overflow`) rather than truncating — a truncated
+/// preflight would silently skip candidates the fail-closed gates
+/// must see.
+const MAX_DESTROY_CANDIDATES: usize = 16384;
+
+/// F-30-06-1 / 31.8: the `destroy_cspace` candidate workspace — shared
+/// static because the sized table is far too large for a kernel stack.
+/// Every destroy entry runs under `CAP_SPACE`, so at most one pass
+/// uses it at a time; the lock is strictly leafward
+/// (`CAP_SPACE` → `DESTROY_CANDIDATES` → {CDT, vCPU, PENDING_RECLAIM}),
+/// never the reverse.
+static DESTROY_CANDIDATES: Mutex<
+    heapless::Vec<(CapType, ObjectHandle), MAX_DESTROY_CANDIDATES>,
+> = Mutex::new(heapless::Vec::new());
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct FrameMapping {
     pub vspace_root: PhysAddr,
@@ -5418,7 +5441,7 @@ impl CapabilitySpace {
             let tree: heapless::Vec<u64, 64> = heapless::Vec::new();
             match self.reclaim_pass(ReclaimScope {
                 sever_inbound_root_edges: false,
-                candidates: &candidates,
+                candidates: &candidates[..],
                 tree: &tree,
             }) {
                 Ok(report) => {
@@ -6734,8 +6757,9 @@ impl DestroyCspaceReport {
 struct ReclaimScope<'a> {
     /// Objects that just lost authority — every cap in the destroyed tree
     /// for `destroy_cspace`; every cap the revoke sweep removed for
-    /// `revoke_cap_in_slot`.
-    candidates: &'a heapless::Vec<(CapType, ObjectHandle), 256>,
+    /// `revoke_cap_in_slot`. A slice so the destroy workspace and the
+    /// revoke trigger's 256-entry local share one pass.
+    candidates: &'a [(CapType, ObjectHandle)],
     /// CNode ids being destroyed; empty for the revoke trigger.
     tree: &'a heapless::Vec<u64, 64>,
     /// R26-M: sever foreign CDT edges naming the destroyed root itself.
@@ -6866,7 +6890,12 @@ impl CapabilitySpace {
         // re-checked per cap inside the reference predicates.
         // REV-06: dedup is the full identity triple — two generations of
         // one slot are distinct candidates, never merged.
-        let mut candidates: heapless::Vec<(CapType, ObjectHandle), 256> = heapless::Vec::new();
+        // F-30-06-1 (31.8): the table is the shared `DESTROY_CANDIDATES`
+        // workspace sized past the whole registry population — the
+        // 256-entry predecessor refused real bulk-window teardowns.
+        // Still fail-closed on true overflow.
+        let mut candidates = DESTROY_CANDIDATES.lock();
+        candidates.clear();
         for &id in tree.iter() {
             let Some(cnode) = space.cnode(id) else {
                 continue;
@@ -6897,7 +6926,7 @@ impl CapabilitySpace {
         }
 
         let mut report = space.reclaim_pass(ReclaimScope {
-            candidates: &candidates,
+            candidates: &candidates[..],
             tree: &tree,
             sever_inbound_root_edges,
         })?;
@@ -8222,7 +8251,7 @@ impl CapabilitySpace {
     /// must never refuse a pass on the recycled occupant's account.
     fn park_preflight(
         &mut self,
-        candidates: &heapless::Vec<(CapType, ObjectHandle), 256>,
+        candidates: &[(CapType, ObjectHandle)],
     ) -> Result<heapless::Vec<u64, 256>, &'static str> {
         let mut latched: heapless::Vec<u64, 256> = heapless::Vec::new();
         let mut vm_ids: heapless::Vec<u64, 64> = heapless::Vec::new();
@@ -8612,7 +8641,7 @@ impl CapabilitySpace {
     /// REV-06: a stale candidate is skipped — it names a dead instance.
     fn dma_domain_teardown_preflight(
         &self,
-        candidates: &heapless::Vec<(CapType, ObjectHandle), 256>,
+        candidates: &[(CapType, ObjectHandle)],
         tree: &heapless::Vec<u64, 64>,
     ) -> Result<(), &'static str> {
         for &(cap_type, handle) in candidates.iter() {

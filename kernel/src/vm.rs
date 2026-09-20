@@ -53,11 +53,17 @@ pub const MAX_VCPUS_PER_VM: usize = 16;
 /// §2.1: max MSR intercept records per `Vm` / `Vcpu` (A2).
 pub const MAX_MSR_INTERCEPTS: usize = 16;
 /// §2.1: max I/O intercept records per `Vm` / `Vcpu` (A2).
-pub const MAX_IO_INTERCEPTS: usize = 16;
+/// 31.8 / DQ-31-1(a): raised 16→64 — an internal `heapless::Vec` bound;
+/// the only behavior edge is the refuse-when-full boundary.
+pub const MAX_IO_INTERCEPTS: usize = 64;
 /// §2.3: max tracked mapping *intervals* per `GuestMemory` —
 /// A-30-2/DQ-30-5(a): the tracker is extent-compact (one entry per
 /// contiguous gpa→hpa run), so this bounds extents, not pages. An
-/// interior `unmap_4k` split consumes one extra slot.
+/// interior `unmap_4k` split consumes one extra slot. 31.8 / N6: a
+/// `map_range` commit that abuts a same-perms interval on BOTH the gpa
+/// and hpa axes coalesces into it without consuming a slot (a commit
+/// that bridges two intervals fuses all three and frees one), so bulk
+/// mapping pressure does not fill the tracker.
 pub const MAX_GMEM_MAPPINGS: usize = 16;
 
 /// The hardware backend a `Vm` is bound to — selected at creation from
@@ -646,17 +652,49 @@ impl GuestMemoryObject {
         }
         // Range-overlap refusal (superset of the old exact-gpa dup
         // check): no committed interval may intersect [gpa_base, end).
+        let new_gpa_end = gpa_base + len_bytes;
         if self
             .mappings
             .iter()
-            .any(|iv| gpa_base < iv.gpa_end() && iv.gpa_base < gpa_base + len_bytes)
+            .any(|iv| gpa_base < iv.gpa_end() && iv.gpa_base < new_gpa_end)
         {
             return Err(VmmError::InvalidMapping("gpa range overlaps a mapped interval"));
         }
+        // 31.8 / N6 interval coalescing: a commit that abuts a live
+        // interval on BOTH axes — gpa-adjacent AND hpa-adjacent, same
+        // perms — merges into it in place instead of consuming a slot;
+        // a commit that lands between two such intervals fuses all
+        // three into one and frees the absorbed slot. Shrinks the
+        // exhaustion surface a later interior `unmap_4k` split needs a
+        // free slot under. The merge is committed only after the
+        // backend walk below succeeds — the tracker still never
+        // diverges from the tables.
+        let new_hpa_end = hpa_base.as_u64() + len_bytes;
+        let left = self.mappings.iter().position(|iv| {
+            iv.perms == perms && iv.gpa_end() == gpa_base && iv.hpa_end() == hpa_base.as_u64()
+        });
+        let right = self.mappings.iter().position(|iv| {
+            iv.perms == perms && iv.gpa_base == new_gpa_end && iv.hpa_base == new_hpa_end
+        });
+        // `len_pages` is u32 — a merge that would not fit falls back to
+        // the separate-interval path below.
+        let merged_len = match (left, right) {
+            (Some(l), Some(r)) => {
+                self.mappings[l].len_pages as u64
+                    + pages
+                    + self.mappings[r].len_pages as u64
+            }
+            (Some(l), None) => self.mappings[l].len_pages as u64 + pages,
+            (None, Some(r)) => pages + self.mappings[r].len_pages as u64,
+            (None, None) => 0,
+        };
+        let coalesce = merged_len != 0 && merged_len <= u32::MAX as u64;
         // Tracker-capacity preflight BEFORE the backend walk — a full
         // tracker here must fail closed rather than strand backend PTEs
         // the list cannot see (the §9 teardown consult reads this list).
-        if self.mappings.is_full() {
+        // A coalescing commit consumes no slot (a bridge merge frees
+        // one), so it skips this gate.
+        if !coalesce && self.mappings.is_full() {
             return Err(VmmError::OutOfMemory("gmem mapping tracker"));
         }
 
@@ -665,14 +703,39 @@ impl GuestMemoryObject {
             return Err(err);
         }
 
-        self.mappings
-            .push(GmemMapping {
-                gpa_base,
-                hpa_base: hpa_base.as_u64(),
-                len_pages: pages as u32,
-                perms,
-            })
-            .map_err(|_| VmmError::OutOfMemory("gmem mapping tracker"))
+        match (left, right) {
+            (Some(l), Some(r)) if coalesce => {
+                // Bridge: the left interval absorbs the new run and the
+                // right interval whole.
+                self.mappings[l].len_pages = merged_len as u32;
+                self.mappings.remove(r);
+                Ok(())
+            }
+            (Some(l), None) if coalesce => {
+                // Extend the adjacent interval's tail in place.
+                self.mappings[l].len_pages = merged_len as u32;
+                Ok(())
+            }
+            (None, Some(r)) if coalesce => {
+                // Prepend: the adjacent interval's base moves down.
+                self.mappings[r] = GmemMapping {
+                    gpa_base,
+                    hpa_base: hpa_base.as_u64(),
+                    len_pages: merged_len as u32,
+                    perms,
+                };
+                Ok(())
+            }
+            _ => self
+                .mappings
+                .push(GmemMapping {
+                    gpa_base,
+                    hpa_base: hpa_base.as_u64(),
+                    len_pages: pages as u32,
+                    perms,
+                })
+                .map_err(|_| VmmError::OutOfMemory("gmem mapping tracker")),
+        }
     }
 
     /// R0.5 §2.3 perm bits → `EptPerms`. Shared by `map_4k`/`map_range`.
@@ -782,6 +845,21 @@ impl GuestMemoryObject {
     /// into two entries, consuming one extra slot — a tracker at
     /// capacity refuses BEFORE the backend walk so the list never
     /// diverges from the backend tables.
+    ///
+    /// 31.8 / N6 — the interior-on-full refusal is *transient* (the
+    /// PTE stays live, the tracker is untouched), and its consumer set
+    /// is exactly two:
+    /// - `SYS_GMEM_UNMAP` (`gmem_unmap`) — the caller sees `Err` and may
+    ///   retry once a slot frees;
+    /// - `unmap_frame_translations` (frame death in `cap::space`) — a
+    ///   failed consult retains the dying frame fail-closed: a bounded
+    ///   leak, never a free under a live PTE. The retained frame is
+    ///   re-driven by the orphan sweep and drains as soon as a slot
+    ///   frees — via a coalesced `map_range`, a whole-interval unmap
+    ///   (boundary shrinks never need a slot), or the GuestMemory's own
+    ///   teardown, which retires the tracker wholesale.
+    /// Residual: a GuestMemory whose tracker stays saturated keeps the
+    /// frame retained until its own death — bounded, never unsafe.
     pub fn unmap_4k(&mut self, gpa: u64) -> Result<(), VmmError> {
         if (gpa & 0xfff) != 0 {
             return Err(VmmError::InvalidGpa);
