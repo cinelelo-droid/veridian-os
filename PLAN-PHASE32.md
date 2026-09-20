@@ -54,7 +54,7 @@ on the AMD box.
    Phase-32 guest legs recorded run-ready (32-K1..32-K5), self-labeled
    "not evidence".
 
-Rulings are marked **PROPOSED** — planning lane; the architect ratifies.
+Rulings are marked **RATIFIED** — architect-signed at merge.
 
 ## Normative inputs (binding)
 
@@ -182,7 +182,7 @@ Rulings are marked **PROPOSED** — planning lane; the architect ratifies.
 
 ## Rulings
 
-| ID | Ruling (PROPOSED) |
+| ID | Ruling (RATIFIED) |
 |---|---|
 | P32-R1 | Enter on the Phase-31 closure base `8fab519` or later. P27-R1..R3/P28-R3/P29-R1/P30-R1..R3/P31-R1..R10 carry verbatim: contracts normative; contract files additive-only; no hardware claims; TCG proves the emulated path only; `docs/ring0/` normative text is not edited (status-tail appends are bookkeeping). The roadmap draft's K-assuming milestone premise is unmeetable — DQ-30-8's re-sequence and the P31-R6 doctrine carry: this phase never holds open waiting on the box. |
 | P32-R2 | **The `vmm` claims like any driver domain** (roadmap kept, target changed). Its `DRIVER_DOMAINS` spec gains the PCI request for the **e1000 endpoint `0000:00:02.0`** (ns=0, record id `0x1000`, `0x30`, EXCLUSIVE) beside the VM_HOSTING authority — not `00:03.0`: DQ-32-3 records why e1000 is the target (R-LDD-1's named fixture; claiming it displaces no provider — the blk chain, 27.5 choreo, and BLK-CONF evidence are untouched; its refusal of a second claimer is free exclusivity evidence). The pt request is profile-gated so non-pt profiles' claim posture is byte-identical (DQ-32-9). |
@@ -198,7 +198,7 @@ Rulings are marked **PROPOSED** — planning lane; the architect ratifies.
 
 ## Amendments named by this plan (ratification required before the step that consumes them)
 
-| ID | Row | Content (PROPOSED — architect ratifies) |
+| ID | Row | Content (RATIFIED — architect-signed at merge) |
 |---|---|---|
 | **A-32-1 `SYS_GMEM_MAP_IOMEM`** | 74 | RDI=gmem_cptr, RSI=iomem_cptr, RDX=gpa, R10=perms (`GMAP_PERM_READ\|WRITE`; EXEC refused). Maps one claim-minted IoMem page (`size_bits==12` — the only claimable shape, 26.5) into the guest NPT as a **UC leaf** (PWT\|PCD — `NptPerms::pte_bits` gains memory-type bits; the gap is real: `svm.rs:479-537` emits USER\|PRESENT\|WRITE\|NX only; `DEFAULT_PAT` already makes guest-PAT index 3 UC — the leaf chooses the host-side type). Gates: IoMem cap + WRITE + valid CDT + `owner_cspace_root == caller root` (live claim generation = CDT liveness); exclusivity per P32-R7 (second `GuestMemory` → typed refusal); `GMEM_UNMAP(gpa)` (row 55, GPA-keyed) removes it; §9 teardown order gains "IoMem guest-unmaps precede claim-anchor revoke". `0` on success; typed `SYS_ERR_*` on rights/ownership/exclusivity/shape. |
 | **A-32-4 `SYS_DEVICE_CFG`** | 75 | RDI=device_cptr (the claim-minted handle — **resolution covers both mints**: a working handle → `VIRTIO_DEVICES` entry BDF; a **tagged-inert handle** → packed-target decode (PCI namespace only, `bus\|dev\|fn` in the id bits — required for e1000; refusal otherwise), RSI=offset (dword-aligned `<0x1000`), RDX=dir (0=read,1=write), R10=value. **Reads: any offset** of the claimed function's cfg space over `pci::ecam` (read machinery exists). **Writes: `PCI_COMMAND` masked to `IO\|MEM\|BME\|INTX_DISABLE` only** — all other offsets/bits typed refusal. Ownership: the caller's root must own the handle's claim generation (CDT liveness + owner match — same gate shape as A-32-1). Why a door and not an IoMem window: the ECAM range covers the whole bus — an IoMem over it would leak every function's config space. Alternative rejected: a static snapshot in DDENV (cannot follow `PCI_COMMAND`/status; and DDENV is fixed-shape). |
@@ -282,5 +282,5 @@ K-capable phase).
 | Role | Sign-off |
 |---|---|
 | PLANNING lane (this draft) | `phase32: PLAN-PHASE32 draft` |
-| ARCHITECT (rulings P32-R1..R11, amendments A-32-1/A-32-4 + row allocation, DQ dispositions incl. DQ-28-7/DQ-29-7 close-out) | — (ratification seat) |
+| ARCHITECT (rulings P32-R1..R11, amendments A-32-1/A-32-4 + row allocation, DQ dispositions incl. DQ-28-7/DQ-29-7 close-out) | **RATIFIED** — P32-R1..R11 signed; A-32-1 (row 74) + A-32-4 (row 75) texts ratified as written, rows consumed; row 72 stays parked (DQ-31-3 trigger unmet); 76/77–79 untouched. DQ dispositions: DQ-32-1 → **accept+record** (Phase-36 revisit); DQ-32-2 → **in A-32-1 scope** — `NptPerms` memory-type bits land with the door, UC leaf verified by read-back (32-K4/32-rev); DQ-32-3 → **e1000 `00:02.0`** as recommended — R-LDD-1's named fixture, displaces no provider, tagged-inert is the honest non-virtio shape; DQ-32-4 → **keep the narrow mask** (IO\|MEM\|BME\|INTX_DISABLE only — Phase-33 histogram may widen); DQ-32-5 → **(a) accept attach-gated** — verdicts recorded honestly with the real gate named; the PCIe cap-chain/topology evidence work is named a Phase-33-or-37 candidate; no G3-bypass extension, no §5.2 widening; DQ-32-6 → **adopt both** — BAR authoring at the join-time probe leg (pre-publish, INV-DD-11 preserved), 26.5 restrict kept, per-page `len=0x1000` slices ≤4 windows, read-only probes only, shadow advertises the declared extent; full-BAR coverage + `MAX_MMIO_WINDOWS` revisit = Phase-33 residual; DQ-32-7 → **(a) relocate** `DECLARED_TEST_DEVICE_IRQ` off line 11 — the implementation lane proves the chosen line free via the IRQ journal and re-pins every committed log naming line 11; DQ-32-8 → **adopt** packed-target decode for PCI-namespace tagged-inert handles; DQ-32-9 → **adopt** the `pt` init-feature gate on the vmm's PCI request — every non-pt profile stays byte-identical; the double-claim refusal demo is the lane's call inside the pt run; DQ-32-10 → **record un-mirrored** — no ring-3 port-I/O door this phase. **DQ-28-7 + DQ-29-7 CLOSED** via the carries-table sub-dispositions (authoring leg; restrict kept; no G3 extension; GSI-11 relocation). |
 | RE-REVIEWER | — |
