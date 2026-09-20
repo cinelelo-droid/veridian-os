@@ -2316,6 +2316,69 @@ mod tests {
         assert_eq!(THREADS[3].lock().as_ref().unwrap().tcb.prev_blocked, None);
     }
 
+    /// R-28-6: the agent endpoint-decay mechanism, pinned at the queue
+    /// layer. Every queue a thread can block on — endpoint send, endpoint
+    /// recv, notification wait — shares the same `prev_blocked`/`next_blocked`
+    /// pair, and membership is tracked only in the queue's head/tail fields:
+    /// a sole member's own links are empty. The confirmed seed (fixed in
+    /// `SYS_RECV`'s pending-consume arm) was an unconditional
+    /// `unblock_thread(pending.sender_idx)` — a sender that delivered
+    /// without blocking could be re-woken after it had re-blocked on a
+    /// different queue. When any wake path readies a still-queue-linked
+    /// thread and it re-blocks, the second push overwrites its links while
+    /// the first queue's head/tail still name it: the next pop on the stale
+    /// queue returns a live thread that is not waiting there ("receiver
+    /// slot N reused before delivery") and strands every waiter queued
+    /// behind it ("queued sends decay").
+    #[test]
+    fn ipc_stale_link_repush_corrupts_both_endpoint_queues() {
+        let _serial = TEST_LOCK.lock().expect("test lock");
+        reset_threads();
+        for index in 0..4 {
+            install_thread(index);
+        }
+        let mut ep_a = IpcEndpoint::new();
+        let mut ep_b = IpcEndpoint::new();
+
+        // Threads 1 and 2 recv-block on ep_a, in order.
+        assert!(matches!(ep_a.receive(1), ReceiveResult::Blocked));
+        assert!(matches!(ep_a.receive(2), ReceiveResult::Blocked));
+        assert_eq!(ep_a.recv_head(), Some(1));
+
+        // Model the confirmed seed: a wake path marks the queue-linked
+        // waiter Ready without popping/unlinking it (the queue field keeps
+        // naming it; a sole member's own links are already empty).
+        THREADS[1].lock().as_mut().unwrap().tcb.state = ThreadState::Ready;
+
+        // Thread 1 resumes and re-blocks on a different endpoint — its link
+        // pair is overwritten while ep_a's recv_head still names it.
+        assert!(matches!(ep_b.receive(1), ReceiveResult::Blocked));
+
+        // A sender on ep_a pops the stale head: returns thread 1, which is
+        // queued on ep_b — the syscall-layer revalidation either rejects it
+        // ("reused before delivery") or, when the state happens to match,
+        // deposits into a waiter on the wrong endpoint.
+        let popped = ep_a.pop_recv().expect("stale head still pops");
+        assert_eq!(popped.idx, 1);
+
+        // The head-pop unlinked 1 using its *current* (ep_b) links: ep_a's
+        // queue now reports empty while thread 2 remains linked behind it —
+        // the waiter is unreachable and its senders can never deliver.
+        assert_eq!(ep_a.recv_head(), None);
+        assert_eq!(
+            THREADS[2].lock().as_ref().unwrap().tcb.prev_blocked,
+            Some(1)
+        );
+        assert_eq!(
+            THREADS[2].lock().as_ref().unwrap().tcb.state,
+            ThreadState::BlockedOnReceive
+        );
+
+        // The same stale pop cleared 1's links in place: ep_b still names 1
+        // as its recv head, so a second pop hands the same thread out again.
+        assert_eq!(ep_b.pop_recv().map(|p| p.idx), Some(1));
+    }
+
     #[test]
     fn scheduler_placement_rejects_duplicate_or_invalid_cpu_locations() {
         assert!(placement::placement_is_valid(None, None));
