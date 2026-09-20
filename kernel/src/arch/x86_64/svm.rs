@@ -1199,6 +1199,17 @@ impl VmcbPage {
         self.read_u64(VMCB_SAVE_RAX)
     }
 
+    /// Guest `RSP` from the save area (A-29-1 `SYS_VCPU_REGS` — RSP is
+    /// VMCB-held; the `SvmExitFrame` carries only the other 14 GPRs).
+    pub fn read_guest_rsp(&self) -> Result<u64, SvmError> {
+        self.read_u64(VMCB_SAVE_RSP)
+    }
+
+    /// Guest `RFLAGS` from the save area (A-29-1 `SYS_VCPU_REGS`).
+    pub fn read_guest_rflags(&self) -> Result<u64, SvmError> {
+        self.read_u64(VMCB_SAVE_RFLAGS)
+    }
+
     /// TSC offset at control `0x50` (Phase 29: pinned to 0 so guest time
     /// reads are unscaled — an honest absence of a TSC model).
     pub fn set_tsc_offset(&mut self, value: u64) -> Result<(), SvmError> {

@@ -4986,6 +4986,29 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        crate::syscall::abi::SYS_VCPU_REGS => {
+            // A-29-1 (row 71) — the VMM register door.  RDI = vcpu CPtr
+            // (WRITE), RSI = op (VCPU_REGS_OP_*), RDX = reg_id
+            // (VCPU_REG_*; ignored by SET_RIP/READ_NRIP), R10 = value
+            // (WRITE/SET_RIP).  On success RAX=0 and RDX carries the
+            // read value for READ/READ_NRIP.  Scalars in, scalars out —
+            // no user pointer crosses the boundary (P30-R4 / DQ-30-2).
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_handle(),
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.vcpu_regs(caller_root, frame.rdi, frame.rsi, frame.rdx, frame.r10) {
+                Ok(value) => {
+                    frame.rdx = value;
+                    0
+                }
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_VCPU_REGS: {}", err.as_str());
+                    err.as_return_code()
+                }
+            }
+        }
         crate::syscall::abi::SYS_DMA_DOMAIN_CREATE => {
             // R0_E1 row 60 / R0.8 §6: RDI = authority CPtr — an Authority
             // cap (WRITE) with grant class DEVICE_DMA or VM_HOSTING, or a

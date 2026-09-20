@@ -302,7 +302,10 @@ pub enum VmBackendState {
 #[derive(Debug)]
 pub enum VcpuBackendState {
     /// Host-test model object — never installed by the syscall path.
-    ModelOnly,
+    /// `regs` is the door-visible register image (A-29-1, row 71): the
+    /// honest seam the host pins exercise — real backends keep the same
+    /// image split across `SvmExitFrame` and the VMCB save area.
+    ModelOnly { regs: [u64; VCPU_REG_IMAGE_LEN] },
     #[cfg(feature = "hypervisor-vmx")]
     Vmx {
         vmcs: crate::arch::x86_64::vmx::Vmcs,
@@ -312,8 +315,8 @@ pub enum VcpuBackendState {
         vmcb: crate::arch::x86_64::svm::VmcbPage,
         asid: u32,
         /// Guest GPR frame persisted across `svm_vmrun_stub` entries
-        /// (P29-R6) — the register file the VMM writes once A-29-1
-        /// (`SYS_VCPU_REGS`) lands.
+        /// (P29-R6) — the register file the VMM reads and writes through
+        /// the A-29-1 `SYS_VCPU_REGS` door.
         frame: crate::arch::x86_64::svm::SvmExitFrame,
         /// Whether the cold-boot guest state (real mode, `RIP=0` — the
         /// bare-payload convention) has been installed on the VMCB.
@@ -706,7 +709,7 @@ impl VmObject {
     /// and the `int_vector` field directly; VMX/ModelOnly stage for run.
     pub fn inject_interrupt_vcpu(vcpu: &mut VcpuObject, vector: u8) -> Result<(), VmmError> {
         match &mut vcpu.backend_state {
-            VcpuBackendState::ModelOnly => {
+            VcpuBackendState::ModelOnly { .. } => {
                 vcpu.staged_inject = Some(vector);
                 Ok(())
             }
@@ -896,7 +899,7 @@ impl VcpuObject {
 
             // Branch on the actual backend.
             match unsafe { &mut (*vcpu).backend_state } {
-                VcpuBackendState::ModelOnly => {
+                VcpuBackendState::ModelOnly { .. } => {
                     // ModelOnly: `pause` is consumed immediately; a real guest
                     // would stop at the next interceptable point, but the
                     // model treats run entry itself as the interceptable point.
@@ -1000,7 +1003,7 @@ impl VcpuObject {
         unsafe { (*vcpu).pause_pending = true; }
 
         match unsafe { &mut (*vcpu).backend_state } {
-            VcpuBackendState::ModelOnly => Ok(()),
+            VcpuBackendState::ModelOnly { .. } => Ok(()),
             #[cfg(feature = "hypervisor-svm")]
             VcpuBackendState::Svm { vmcb, .. } => {
                 vmcb.set_hlt_intercept(true)
@@ -1052,7 +1055,7 @@ impl VcpuObject {
         }
 
         match &mut self.backend_state {
-            VcpuBackendState::ModelOnly => {
+            VcpuBackendState::ModelOnly { .. } => {
                 crate::serial_println!(
                     "[TEARDOWN] ModelOnly vCPU detached on cpu {}",
                     current_cpu
@@ -1278,7 +1281,9 @@ pub(crate) fn provision_gmem_state(probe: &BackendProbe) -> Result<GmemBackendSt
 /// `VmcbPage` + ASID (SVM, ASIDs allocated from the `Vm`'s pool).
 pub(crate) fn provision_vcpu_state(vm: &mut VmObject) -> Result<VcpuBackendState, VmmError> {
     match &mut vm.backend_state {
-        VmBackendState::ModelOnly => Ok(VcpuBackendState::ModelOnly),
+        VmBackendState::ModelOnly => Ok(VcpuBackendState::ModelOnly {
+            regs: model_reg_image(),
+        }),
         #[cfg(feature = "hypervisor-svm")]
         VmBackendState::Svm {
             caps, next_asid, ..
@@ -1634,4 +1639,247 @@ fn svm_vcpu_run(
         let _ = vmcb.set_int_control(0);
     }
     Ok(svm_exitcode_to_vmexit(&record))
+}
+
+// ─── Phase 30.1 (A-29-1, row 71): the SYS_VCPU_REGS register door ────
+//
+// A scalar read/write door over the guest register image the kernel
+// already holds — the 14 `SvmExitFrame` GPRs, the VMCB-held
+// `RSP`/`RIP`/`RFLAGS`, and read-only `NRIP` (P30-R4 / DQ-30-2: no user
+// pointer crosses the boundary).  The door is a pure field accessor:
+// it never touches §9.5 currency records, never latches for run, and
+// never authors state at entry — under DQ-30-1(b) the real-mode
+// defaults are installed at vcpu-create, so a VMM's pre-entry register
+// program survives the first `SYS_VCPU_RUN`.
+
+/// One slot per allocated reg-id — `VCPU_REG_END` ids.
+pub const VCPU_REG_IMAGE_LEN: usize = crate::syscall::VCPU_REG_END as usize;
+
+/// The ModelOnly image's create-time `RFLAGS` — the honest mirror of
+/// the SVM arm's create-time real-mode defaults (DQ-30-1(b)).  The
+/// svm.rs-side constant (`GUEST_RFLAGS_RESERVED`) is module-private, so
+/// vm.rs carries the twin literal — r30_1 pins them equal.
+pub const VM_GUEST_RFLAGS_RESERVED: u64 = 1 << 1;
+
+/// The ModelOnly register image installed at `provision_vcpu_state`
+/// (vcpu-create): real-mode `RFLAGS`, everything else zero.
+pub const fn model_reg_image() -> [u64; VCPU_REG_IMAGE_LEN] {
+    let mut regs = [0u64; VCPU_REG_IMAGE_LEN];
+    regs[crate::syscall::VCPU_REG_RFLAGS as usize] = VM_GUEST_RFLAGS_RESERVED;
+    regs
+}
+
+/// A-29-1: the closed reg-id space.  Discriminants are the ABI
+/// `VCPU_REG_*` values — the decode is total over `0..VCPU_REG_END` and
+/// closed-extensible (A-30-1's sreg block appends at `VCPU_REG_END`
+/// without renumbering).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[repr(u64)]
+#[allow(dead_code)] // `Nrip` is read through the door, never written
+pub enum VcpuReg {
+    Rax = crate::syscall::VCPU_REG_RAX,
+    Rbx = crate::syscall::VCPU_REG_RBX,
+    Rcx = crate::syscall::VCPU_REG_RCX,
+    Rdx = crate::syscall::VCPU_REG_RDX,
+    Rsi = crate::syscall::VCPU_REG_RSI,
+    Rdi = crate::syscall::VCPU_REG_RDI,
+    Rbp = crate::syscall::VCPU_REG_RBP,
+    R8 = crate::syscall::VCPU_REG_R8,
+    R9 = crate::syscall::VCPU_REG_R9,
+    R10 = crate::syscall::VCPU_REG_R10,
+    R11 = crate::syscall::VCPU_REG_R11,
+    R12 = crate::syscall::VCPU_REG_R12,
+    R13 = crate::syscall::VCPU_REG_R13,
+    R14 = crate::syscall::VCPU_REG_R14,
+    R15 = crate::syscall::VCPU_REG_R15,
+    /// `RSP` — architecturally a GPR, but VMCB-held (the exit frame
+    /// carries the other 14).
+    Rsp = crate::syscall::VCPU_REG_RSP,
+    Rip = crate::syscall::VCPU_REG_RIP,
+    Rflags = crate::syscall::VCPU_REG_RFLAGS,
+    /// `NRIP` — the VMCB next-RIP field; read-only at the door.
+    Nrip = crate::syscall::VCPU_REG_NRIP,
+}
+
+impl VcpuReg {
+    /// The whole allocated space, indexed by id:
+    /// `ALL[i].as_u64() == i` — the space is dense by construction.
+    pub const ALL: [VcpuReg; VCPU_REG_IMAGE_LEN] = [
+        Self::Rax,
+        Self::Rbx,
+        Self::Rcx,
+        Self::Rdx,
+        Self::Rsi,
+        Self::Rdi,
+        Self::Rbp,
+        Self::R8,
+        Self::R9,
+        Self::R10,
+        Self::R11,
+        Self::R12,
+        Self::R13,
+        Self::R14,
+        Self::R15,
+        Self::Rsp,
+        Self::Rip,
+        Self::Rflags,
+        Self::Nrip,
+    ];
+
+    /// Decode an ABI reg-id; `None` at and above `VCPU_REG_END` — the
+    /// door reports those as `SYS_ERR_VM_INVALID`.
+    pub const fn from_u64(id: u64) -> Option<Self> {
+        if id >= crate::syscall::VCPU_REG_END {
+            return None;
+        }
+        Some(Self::ALL[id as usize])
+    }
+
+    /// The ABI id of this register — equal to the discriminant.
+    pub const fn as_u64(self) -> u64 {
+        self as u64
+    }
+}
+
+impl VcpuObject {
+    /// A-29-1 (row 71): one register-door op on this vCPU's image.
+    /// `CapabilitySpace::vcpu_regs` already resolved the cap shape and
+    /// holds the vCPU latch (`dying` / non-`Parked` refused), so the
+    /// register file is stable for the whole op.  Returns the read
+    /// value for `VCPU_REGS_OP_READ`/`_READ_NRIP`, `0` for writes.
+    ///
+    /// # Safety
+    /// `vcpu` must point to a pinned, live `VcpuObject` (the latch
+    /// protocol above).
+    pub unsafe fn regs(
+        vcpu: *mut VcpuObject,
+        op: u64,
+        reg_id: u64,
+        value: u64,
+    ) -> Result<u64, VmmError> {
+        use crate::syscall as a;
+        let vcpu = unsafe { &mut *vcpu };
+        match op {
+            a::VCPU_REGS_OP_READ | a::VCPU_REGS_OP_WRITE => {
+                let reg =
+                    VcpuReg::from_u64(reg_id).ok_or(VmmError::InvalidArgument("vcpu reg id"))?;
+                if op == a::VCPU_REGS_OP_READ {
+                    vcpu.reg_read(reg)
+                } else {
+                    vcpu.reg_write(reg, value)?;
+                    Ok(0)
+                }
+            }
+            // Ops 2/3 name the register — `reg_id` is ignored.
+            a::VCPU_REGS_OP_SET_RIP => {
+                vcpu.reg_write(VcpuReg::Rip, value)?;
+                Ok(0)
+            }
+            a::VCPU_REGS_OP_READ_NRIP => vcpu.reg_read(VcpuReg::Nrip),
+            _ => Err(VmmError::InvalidArgument("vcpu regs op")),
+        }
+    }
+
+    /// One door read — ModelOnly serves its image; SVM reads the
+    /// `SvmExitFrame` GPRs and the VMCB save area (`RSP`/`RIP`/`RFLAGS`/
+    /// `NRIP`).
+    fn reg_read(&mut self, reg: VcpuReg) -> Result<u64, VmmError> {
+        match &mut self.backend_state {
+            VcpuBackendState::ModelOnly { regs } => Ok(regs[reg.as_u64() as usize]),
+            #[cfg(feature = "hypervisor-svm")]
+            VcpuBackendState::Svm { vmcb, frame, .. } => Ok(match reg {
+                VcpuReg::Rax => frame.rax,
+                VcpuReg::Rbx => frame.rbx,
+                VcpuReg::Rcx => frame.rcx,
+                VcpuReg::Rdx => frame.rdx,
+                VcpuReg::Rsi => frame.rsi,
+                VcpuReg::Rdi => frame.rdi,
+                VcpuReg::Rbp => frame.rbp,
+                VcpuReg::R8 => frame.r8,
+                VcpuReg::R9 => frame.r9,
+                VcpuReg::R10 => frame.r10,
+                VcpuReg::R11 => frame.r11,
+                VcpuReg::R12 => frame.r12,
+                VcpuReg::R13 => frame.r13,
+                VcpuReg::R14 => frame.r14,
+                VcpuReg::R15 => frame.r15,
+                VcpuReg::Rsp => vmcb
+                    .read_guest_rsp()
+                    .map_err(|_| VmmError::ProbeFailed("vcpu regs vmcb rsp"))?,
+                VcpuReg::Rip => vmcb
+                    .read_rip()
+                    .map_err(|_| VmmError::ProbeFailed("vcpu regs vmcb rip"))?,
+                VcpuReg::Rflags => vmcb
+                    .read_guest_rflags()
+                    .map_err(|_| VmmError::ProbeFailed("vcpu regs vmcb rflags"))?,
+                VcpuReg::Nrip => vmcb
+                    .read_nrip()
+                    .map_err(|_| VmmError::ProbeFailed("vcpu regs vmcb nrip"))?,
+            }),
+            #[cfg(feature = "hypervisor-vmx")]
+            VcpuBackendState::Vmx { .. } => Err(VmmError::UnsupportedBackendFeature(
+                "vmx register door is host-gated",
+            )),
+            #[allow(unreachable_patterns)]
+            _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
+        }
+    }
+
+    /// One door write — `NRIP` refuses typed-invalid before dispatch
+    /// (the hardware field is informative, not authored).  SVM writes
+    /// land in `frame` for the 14 GPRs (the run arm pushes `frame.rax`
+    /// into the VMCB at each entry — door writes ride that load) and in
+    /// the VMCB save area for `RSP`/`RIP`/`RFLAGS`.
+    fn reg_write(&mut self, reg: VcpuReg, value: u64) -> Result<(), VmmError> {
+        if reg == VcpuReg::Nrip {
+            return Err(VmmError::InvalidArgument("vcpu reg nrip is read-only"));
+        }
+        match &mut self.backend_state {
+            VcpuBackendState::ModelOnly { regs } => {
+                regs[reg.as_u64() as usize] = value;
+                Ok(())
+            }
+            #[cfg(feature = "hypervisor-svm")]
+            VcpuBackendState::Svm { vmcb, frame, .. } => {
+                match reg {
+                    VcpuReg::Rax => frame.rax = value,
+                    VcpuReg::Rbx => frame.rbx = value,
+                    VcpuReg::Rcx => frame.rcx = value,
+                    VcpuReg::Rdx => frame.rdx = value,
+                    VcpuReg::Rsi => frame.rsi = value,
+                    VcpuReg::Rdi => frame.rdi = value,
+                    VcpuReg::Rbp => frame.rbp = value,
+                    VcpuReg::R8 => frame.r8 = value,
+                    VcpuReg::R9 => frame.r9 = value,
+                    VcpuReg::R10 => frame.r10 = value,
+                    VcpuReg::R11 => frame.r11 = value,
+                    VcpuReg::R12 => frame.r12 = value,
+                    VcpuReg::R13 => frame.r13 = value,
+                    VcpuReg::R14 => frame.r14 = value,
+                    VcpuReg::R15 => frame.r15 = value,
+                    VcpuReg::Rsp => vmcb
+                        .set_guest_rsp(value)
+                        .map_err(|_| VmmError::ProbeFailed("vcpu regs vmcb rsp"))?,
+                    VcpuReg::Rip => vmcb
+                        .set_guest_rip(value)
+                        .map_err(|_| VmmError::ProbeFailed("vcpu regs vmcb rip"))?,
+                    VcpuReg::Rflags => vmcb
+                        .set_guest_rflags(value)
+                        .map_err(|_| VmmError::ProbeFailed("vcpu regs vmcb rflags"))?,
+                    // The door-level check refuses NRIP first; kept for
+                    // totality.
+                    VcpuReg::Nrip => {
+                        return Err(VmmError::InvalidArgument("vcpu reg nrip is read-only"));
+                    }
+                }
+                Ok(())
+            }
+            #[cfg(feature = "hypervisor-vmx")]
+            VcpuBackendState::Vmx { .. } => Err(VmmError::UnsupportedBackendFeature(
+                "vmx register door is host-gated",
+            )),
+            #[allow(unreachable_patterns)]
+            _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
+        }
+    }
 }
