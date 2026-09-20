@@ -1518,20 +1518,18 @@ mod d3b {
     }
 
     /// 27.5: one request round-trip on the domain's own `blk` door.
-    /// Deposits our client endpoint as the requester (single-requester
-    /// discipline — last HELLO wins), sends one LOAD_RANGE, and drains
-    /// to the terminal word: `D3_OP_DONE` behind a chunk stream on a
-    /// live claim, `D3_OP_ERR` once the claim is torn down. Returns
-    /// u64::MAX on timeout.
-    /// Door probe on the reply-bound channel: HELLO then LOAD_RANGE —
-    /// a live device answers CHUNK and the NEXT pull ends at DONE; on
-    /// dead caps the op fails typed (`reason=device-io`, wire ERR).
+    /// Sends one LOAD_RANGE and drains to the terminal word:
+    /// `D3_OP_DONE` behind a chunk stream on a live claim, `D3_OP_ERR`
+    /// once the claim is torn down. Returns u64::MAX on timeout.
+    /// Door probe on the reply-bound channel: LOAD_RANGE only — a live
+    /// device answers CHUNK and the NEXT pull ends at DONE; on dead
+    /// caps the op fails typed (`reason=device-io`, wire ERR).
+    /// 28.7/DQ-28-9: no HELLO — the single-requester binding would mark
+    /// a foreign-sender HELLO `busy`. The probes are the provider
+    /// domain's own threads sharing its door, not requesters; they ride
+    /// the requester's open session (the choreo mounts vfs before any
+    /// probe runs) and never touch the requester binding.
     fn door_probe(s: ServiceSlots) -> u64 {
-        let hello = [d3::D3_OP_HELLO, 0, 0, 0, 0, 0, 0, 0];
-        if call_words(s.service_ep, &hello) != d3::D3_OP_ACK {
-            print("[D3] FAIL reason=svc-hello-deposit\n");
-            park();
-        }
         let req = [d3::D3_OP_LOAD_RANGE, 0, 1, 0, 0, 0, 0, 0];
         for _ in 0..16 {
             let first = call_words(s.service_ep, &req);
@@ -1994,22 +1992,36 @@ mod d3b {
         // every other op ahead of it is a typed rejection
         // (`no-hello` marker + D3_OP_ERR) — never dispatched, so a
         // pre-HELLO STORE_RANGE can never commit a disk write.
+        // 28.7/DQ-28-9(a): the pinned single-requester contract — the
+        // first HELLO binds the session to its sender tid; a HELLO from
+        // any other tid while the session is open gets the typed
+        // `busy` rejection (marker + wire ERR) and the binding stands.
+        // Same-sender re-HELLO is idempotent (a retried HELLO after a
+        // dropped ACK must not wedge the bound requester). There is no
+        // session-close op — one requester per door epoch.
         let mut session_open = false;
+        let mut session_tid: u64 = 0;
         let mut w0 = recv_msg(door, &mut out);
         loop {
             let reply = match w0 {
                 d3::D3_OP_HELLO => {
-                    session_open = true;
-                    // cap_slots[0] lands at out[13] — kept for wire
-                    // continuity; reply-bound callers need no deposit.
-                    let ep = out[13];
-                    print("[D3] HELLO deposit slot=");
-                    print_u64(ep);
-                    print("\n");
-                    unsafe {
-                        REQUESTER_EP = ep;
+                    if session_open && out[0] != session_tid {
+                        err_marker(w0, "busy");
+                        d3::D3_OP_ERR
+                    } else {
+                        session_open = true;
+                        session_tid = out[0];
+                        // cap_slots[0] lands at out[13] — kept for wire
+                        // continuity; reply-bound callers need no deposit.
+                        let ep = out[13];
+                        print("[D3] HELLO deposit slot=");
+                        print_u64(ep);
+                        print("\n");
+                        unsafe {
+                            REQUESTER_EP = ep;
+                        }
+                        d3::D3_OP_ACK
                     }
-                    d3::D3_OP_ACK
                 }
                 _ if !session_open => {
                     err_marker(w0, "no-hello");

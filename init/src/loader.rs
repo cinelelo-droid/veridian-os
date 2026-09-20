@@ -886,8 +886,10 @@ pub struct DomainServiceSpec {
     /// Init-root slot the provider-server TCB is retyped into; minted
     /// WRITE at `DOMAIN_SERVICE_PROVIDER_TCB_SLOT`.
     pub provider_tcb_slot: u64,
-    /// Init-root slot the client endpoint is retyped into; minted RW at
-    /// `DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT`.
+    /// Init-root slot the client endpoint is retyped into; minted
+    /// RW|GRANT at `DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT` (the D3 HELLO
+    /// deposits it into the provider — IPC cap transfer needs GRANT on
+    /// the source).
     pub client_endpoint_slot: u64,
     /// 27.5: init-root slots the in-domain request/reply doorbell
     /// notifications are retyped into; minted ALL at
@@ -899,6 +901,13 @@ pub struct DomainServiceSpec {
     /// `DOMAIN_SERVICE_IRQ_NOTIF_SLOT`. The driver binds the claim
     /// window's `Interrupt` cap to it when the record authored a
     /// `LegacyIsaLine` (27.6); unbound it sits inert.
+    /// 28.7/F-10 — documented-inert by ruling: mint-on-demand was
+    /// weighed and rejected — the mint is unconditional so the
+    /// DOMAIN_SERVICE band shape is identical for every service spec
+    /// (IRQ-bearing claim or not), and the consume-side gate
+    /// (`irq_slot == DDENV_SLOT_NONE → VBLK_IRQ_ABSENT`) makes the
+    /// unused object provably inert — one Notification per service
+    /// domain, bounded.
     pub irq_notif_slot: u64,
 }
 
@@ -1662,7 +1671,9 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
                 0,
             ) == u64::MAX
             // 27.5/27.6 IRQ leg target — bound by the driver only when
-            // the claim window delivered an Interrupt cap.
+            // the claim window delivered an Interrupt cap. 28.7/F-10:
+            // unconditional by ruling (uniform band shape); inert when
+            // unbound — one Notification object, documented bound.
             || retype_notification(service.irq_notif_slot) == u64::MAX
             || cnode_mint(
                 service.irq_notif_slot,
