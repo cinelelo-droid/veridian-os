@@ -1147,6 +1147,11 @@ pub fn spec_claims_elf(elf_name: &str) -> bool {
 ///   - stage frames (`stage_slot..stage_hi`) — reclaim's unmap-then-free
 ///     clears their child-VSpace translations before the slot clears;
 ///   - the sync notification pair (`init_i2d_slot`/`init_d2i_slot`);
+///   - the service mint set (`endpoint_slot`/`provider_tcb_slot`/
+///     `client_endpoint_slot`) AND the notification triple
+///     (`req_notif_slot`/`rsp_notif_slot`/`irq_notif_slot`) — a missed
+///     notif orphan wedges the next respawn of the same spec at its
+///     `retype_notification` (occupied slot);
 ///   - the bound thread via `tcb_delete` when `tcb_created` (delete is
 ///     only valid once `tcb_create` bound a thread to the TCB object).
 ///
@@ -1171,6 +1176,9 @@ fn spawn_unwind(spec: &DriverDomainSpec, stage_hi: u64, claimed: usize, tcb_crea
         let _ = cnode_revoke(svc.endpoint_slot);
         let _ = cnode_revoke(svc.provider_tcb_slot);
         let _ = cnode_revoke(svc.client_endpoint_slot);
+        let _ = cnode_revoke(svc.req_notif_slot);
+        let _ = cnode_revoke(svc.rsp_notif_slot);
+        let _ = cnode_revoke(svc.irq_notif_slot);
     }
     for slot in spec.stage_slot..stage_hi {
         let _ = cnode_revoke(slot);

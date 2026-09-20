@@ -118,13 +118,17 @@ mod tests {
         );
     }
 
-    /// F-5 (26-rev): `spawn_unwind` rolls back every object a failed
-    /// spawn minted — anchors (releasing claims), the sync-notification
-    /// pair, stage frames (reclaim's unmap-then-free clears the child
-    /// VSpace PTEs), the bound thread (`tcb_delete` once `tcb_create`
-    /// ran), and the child root CNode cap (CDT cascade). The documented
-    /// residual: the VSpace object (no SYS_VSPACE_DESTROY verb) and the
-    /// retyped TCB object (SchedulerManaged, never cap-reclaimed).
+    /// F-5 (26-rev) + F-3 (27-rev): `spawn_unwind` rolls back every
+    /// object a failed spawn minted — anchors (releasing claims), the
+    /// sync-notification pair, the service mint set (endpoint /
+    /// provider_tcb / client_endpoint) AND the notification triple
+    /// (req/rsp/irq — an orphaned notif wedges the respawn at its
+    /// `retype_notification`), stage frames (reclaim's unmap-then-free
+    /// clears the child VSpace PTEs), the bound thread (`tcb_delete`
+    /// once `tcb_create` ran), and the child root CNode cap (CDT
+    /// cascade). The documented residual: the VSpace object (no
+    /// SYS_VSPACE_DESTROY verb) and the retyped TCB object
+    /// (SchedulerManaged, never cap-reclaimed).
     #[test]
     fn f5_spawn_unwind_covers_every_post_mint_abort() {
         let src = read_anchor("init/src/loader.rs");
@@ -136,6 +140,9 @@ mod tests {
             "cnode_revoke(svc.endpoint_slot)",
             "cnode_revoke(svc.provider_tcb_slot)",
             "cnode_revoke(svc.client_endpoint_slot)",
+            "cnode_revoke(svc.req_notif_slot)",
+            "cnode_revoke(svc.rsp_notif_slot)",
+            "cnode_revoke(svc.irq_notif_slot)",
             "spec.stage_slot..stage_hi",
             "tcb_delete(spec.tcb_slot)",
             "cnode_revoke(spec.tcb_slot)",
