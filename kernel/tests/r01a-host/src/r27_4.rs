@@ -267,8 +267,8 @@ mod tests {
         );
         let hello_arm = between(&door, "d3::D3_OP_HELLO=>{", "d3::D3_OP_LOAD_RANGE=>{");
         assert!(
-            hello_arm.contains("REQUESTER_EP=ep;") && hello_arm.contains("d3::D3_OP_ACK"),
-            "HELLO still records the requester and answers ACK"
+            hello_arm.contains("d3::D3_OP_ACK"),
+            "HELLO still answers ACK (the write-only REQUESTER_EP record is gone — 28.5)"
         );
         assert!(
             door.contains("w0=reply_recv_word(door,reply,&mutout);"),

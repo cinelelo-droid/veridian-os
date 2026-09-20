@@ -140,11 +140,18 @@ pub const CHILD_CSPACE_READY_NOTIF_SLOT: u64 = 7;
 /// (bridge) postings, the reply doorbell the reverse; both are
 /// latching notifications, the same wedge-immunity class as the
 /// DOMAIN_SERVICE_*_NOTIF_SLOT pair.
+///
+/// 28.5: agent-profile transport only. The milestone profile spawns
+/// vfs_server as a claims-free DRIVER_DOMAINS entry (direct endpoint
+/// IPC — the init-side bridge thread + staging are deleted); these
+/// slots are provisioned solely by `spawn_agent`'s VfsServer arm for
+/// a profile whose spec table drops the vfs entry (DQ-28-3a).
 pub const CHILD_CSPACE_MBX_REQ_NOTIF_SLOT: u64 = 8;
 pub const CHILD_CSPACE_MBX_RSP_NOTIF_SLOT: u64 = 9;
 /// The shared bridge mailbox frame's cap in the child CSpace (the
-/// page is pre-mapped by the loader at VFS_MBX_CHILD_VADDR).
+/// page is pre-mapped by the loader at VFS_MBX_CHILD_VADDR —
+/// agent-profile transport, see above).
 pub const CHILD_CSPACE_MBX_FRAME_SLOT: u64 = 10;
-/// The vfs-side virtual address of the bridge mailbox page — init
-/// maps the same frame object at its own VFS_MBX_INIT_VADDR.
+/// The vfs-side virtual address of the bridge mailbox page —
+/// agent-profile transport (28.5); the domain path maps no mailbox.
 pub const VFS_MBX_CHILD_VADDR: u64 = 0x0000_7400_0000_0000;

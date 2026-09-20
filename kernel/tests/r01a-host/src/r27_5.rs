@@ -86,7 +86,7 @@ mod tests {
         let band = flat_between(
             &src,
             "constSVC_I2D_SLOT",
-            "staticmutVFS_STAGE",
+            "constTCG_UART_IER",
         );
         for slot in ["450", "451", "452", "453", "460", "461", "462", "463", "464"] {
             assert!(
@@ -148,17 +148,11 @@ mod tests {
         assert_in_order(
             &body,
             &[
-                // wait BLK_LIVE → paced vfs spawn → bridge thread on
-                // the door endpoint → ready doorbell → init-proxied
-                // vfs registration → VFS_UP (idx 3: idx 4 put frame
-                // staging at slot 4500, past the 4096-slot root cnode —
-                // vfs had never actually spawned)
+                // wait BLK_LIVE → unconditional VFS_UP release (28.5
+                // retired the paced spawn/bridge/proxied register —
+                // vfs is an ordinary domain and registers `vfs`
+                // itself; r28_5 pins the absence)
                 "SVC_D2I_BLK_LIVE",
-                "spawn_agent(vfs_data,AgentKind::VfsServer,None,3)",
-                "svc_vfs_bridge_threadas*const()",
-                "sys_wait(VFS_READY_NOTIF_SLOT)",
-                "registry_register_cap(&vfs_name,330)",
-                "[init-svc]vfsregistered",
                 "sys_signal(sync.init_i2d_slot,SVC_I2D_VFS_UP)",
                 // wait LEGS_DONE → anchor revoke → drain → REVOKED
                 "SVC_D2I_LEGS_DONE",
@@ -246,50 +240,45 @@ mod tests {
         }
     }
 
-    /// `registry_lookup_hit` is a bounded OP_LOOKUP on the initramfs
-    /// registry endpoint — the choreo's only poll.
+    /// `registry_lookup_hit` was a bounded OP_LOOKUP on the
+    /// initramfs registry endpoint — the retired choreo's only poll.
+    /// 28.5 deleted it with the bridge wiring (r28_5 pins the
+    /// absence); this pin guards against its silent return.
     #[test]
     fn registry_lookup_hit_pinned() {
-        let body = flat_between(
-            &read_anchor(INIT_LOADER),
-            "fnregistry_lookup_hit(",
-            "fntcg_choreo_thread",
+        let src = flat(&read_anchor(INIT_LOADER));
+        assert!(
+            !src.contains("fnregistry_lookup_hit("),
+            "the bridge-only lookup helper stayed deleted (28.5)"
         );
-        for token in [
-            "CPTR_REGISTRY_ENDPOINT",
-            "4u64",          // the 4-word service name
-            "word0==0&&out.extra_caps_count>0",
-        ] {
-            assert!(body.contains(token), "lookup helper missing {token}");
-        }
     }
 
     // ── vfs pacing in main ───────────────────────────────────────────
 
-    /// The vfs spawn is staged before the domain loop and consumed by
-    /// the choreo (or the post-loop fallback) — never the unconditional
-    /// early spawn.
+    /// The vfs spawn is an ordinary DRIVER_DOMAINS entry (28.5
+    /// retired the staged/paced deferral — F-11 closed by
+    /// construction): a `spec_claims_elf` gate suppresses the agent
+    /// spawn when a spec claims the ELF, and the post-loop
+    /// `spawn_agent` fallback runs unconditionally otherwise.
     #[test]
     fn vfs_spawn_pacing_pinned() {
         let src = flat(&read_anchor(INIT_MAIN));
         for token in [
-            "crate::loader::stage_vfs_elf(vfs_data)",
-            "letmutsvc_domain_up=false;",
-            "ifspec.service.is_some(){svc_domain_up=true;}",
+            "crate::loader::spec_claims_elf(\"vfs_server.elf\")",
             "crate::loader::spawn_agent(vfs_data,crate::loader::AgentKind::VfsServer,None,3,)",
         ] {
             assert!(src.contains(token), "init main missing {token}");
         }
-        // The deferred/fallback print is post-domain-loop.
+        // The agent fallback sits post-domain-loop.
         let choreo = src
             .find("crate::loader::start_domain_choreo(spec)")
             .expect("domain loop drives the choreo");
-        let deferred = src
-            .find("'vfs_server.elf'spawndeferredto'blk'publication")
-            .expect("deferred print exists");
+        let fallback = src
+            .find("crate::loader::spawn_agent(vfs_data")
+            .expect("agent fallback exists");
         assert!(
-            deferred > choreo,
-            "the vfs deferred print is post-domain-loop"
+            fallback > choreo,
+            "the vfs agent fallback is post-domain-loop"
         );
     }
 
@@ -368,12 +357,8 @@ mod tests {
                 "signal(SVC_D2I_SLOT,SVC_D2I_CONTINUITY_OK)",
             ],
         );
-        // REQUESTER_EP is a slot number in the shared CSpace — the leg
-        // saves and restores it around each door probe.
-        assert!(
-            body.matches("REQUESTER_EP=requester_save").count() >= 2,
-            "REQUESTER_EP restored after each probe"
-        );
+        // REQUESTER_EP (a vestigial save/restore binding) is dead
+        // state — 28.5 deleted it (r28_5 pins the absence).
     }
 
     // ── Runner ───────────────────────────────────────────────────────

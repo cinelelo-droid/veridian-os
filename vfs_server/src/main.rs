@@ -1,12 +1,15 @@
 //! The separate VFS server (ADR-0009 + the PLAN-PHASE10 10.6 addendum).
 //!
 //! Two spawn doors start this ELF. Under the agent profile
-//! (`spawn_agent`, idx 3/4) it keeps the 27.5 shape: the `blk` door
-//! endpoint is minted by the init choreo, every provider hop rides the
-//! init-bridge mailbox (`VFS_MBX_*` — a spawn_agent child's endpoint
-//! IPC decays late-boot under the P27 kernel), `vfs` registration is
-//! choreo-proxied off the READY doorbell, and the serve loop RECVs on
-//! `CHILD_CSPACE_SELF_ENDPOINT_SLOT`.
+//! (`spawn_agent`, idx 3/4) it keeps the 27.5 shape: `spawn_agent`
+//! mints the mailbox frame + REQ/RSP doorbells, every provider hop
+//! rides the mailbox (`VFS_MBX_*` — a spawn_agent child's endpoint
+//! IPC decays late-boot under the P27 kernel), and the serve loop
+//! RECVs on `CHILD_CSPACE_SELF_ENDPOINT_SLOT`. The init-side bridge
+//! machinery this arm once paired with (staged spawn, bridge thread,
+//! choreo-proxied `vfs` registration off the READY doorbell) is
+//! retired by 28.5 — the transport stays, the agent arm's end-to-end
+//! liveness awaits the 28.6 endpoint-decay diagnosis.
 //!
 //! Under the 28.1 claims-free `DRIVER_DOMAINS` spec (`requests=&[]`,
 //! `service=Some{name:"vfs"}`) the domain arm (28.2, the 27.4
@@ -73,10 +76,6 @@ const BLK_LOOKUP_RETRIES: u32 = 4096;
 /// is idempotent at the leg level).
 const PROVIDER_RETRIES: u32 = 16;
 
-/// The evidence client's receive endpoint (deposited by the D3_VFS_HELLO
-/// cap transfer) — kept for wire continuity; the reply-bound wire needs
-/// no deposit.
-static mut CLIENT_EP: u64 = 0;
 
 #[panic_handler]
 fn panic(_: &PanicInfo) -> ! {
@@ -153,8 +152,8 @@ extern "C" fn rust_entry() -> ! {
     print("\n");
 
     let domain_arm = if entry_rdi == 0 {
-        // Every non-domain spawn keeps R9 = 0 — the staged agent path
-        // provisioned this ELF (mailbox transport, proxied register).
+        // Every non-domain spawn keeps R9 = 0 — the spawn_agent path
+        // provisioned this ELF (mailbox transport).
         print("[VFS] VFS_LEGACY_MODE reason=no-rdi\n");
         false
     } else if entry_rdi != DDENV_MAP_VADDR || arg0 != DDENV_MAP_VADDR {
@@ -197,10 +196,10 @@ extern "C" fn rust_entry() -> ! {
     }
 }
 
-/// The agent arm — the 27.5 shape, unchanged: `blk` door minted into
-/// this CSpace by the init choreo, provider hops over the VFS_MBX_*
-/// mailbox (the spawn_agent endpoint-decay workaround), `vfs`
-/// registered by the choreo proxy off the READY doorbell.
+/// The agent arm — the 27.5 shape, unchanged transport: `blk` door
+/// resolved through the spawn_agent-minted VFS_MBX_* mailbox (the
+/// spawn_agent endpoint-decay workaround). The choreo-proxied `vfs`
+/// registration it once signaled on READY is retired (28.5).
 fn agent_boot() -> ! {
     // 1. Poll the minted blk-door slot with the HELLO send itself: an
     //    unminted slot fails the cap lookup fast, a live one delivers
@@ -238,8 +237,9 @@ fn agent_boot() -> ! {
     };
     print("[D3] vfs server: mount ok\n");
 
-    // 3. Signal the mounted doorbell — the choreo publishes `vfs`
-    //    through its own registry channel on this latching mark.
+    // 3. Signal the mounted doorbell — retained for contract
+    //    stability; the choreo proxy that once consumed it is
+    //    retired (28.5), so `vfs` stays unpublished on this arm.
     signal(CHILD_CSPACE_READY_NOTIF_SLOT, 1);
     print("[VFS] serving\n");
 
@@ -457,9 +457,6 @@ fn serve(
                 } else {
                     session_open = true;
                     session_tid = out[0];
-                    unsafe {
-                        CLIENT_EP = out[13];
-                    }
                     D3_OP_ACK
                 }
             }

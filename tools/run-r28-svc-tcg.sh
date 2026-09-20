@@ -15,6 +15,11 @@
 # "vfs" → main-thread serve). The mailbox bridge never exists on this
 # path; the absence is scanned, not assumed.
 #
+# 28.5: the svc-profile bridge wiring + pacer are deleted outright —
+# the run's `mbx`/`mailbox`/`bridge`/pacer fail-patterns now prove their
+# absence post-retirement, and the chain has no choreo-paced vfs spawn
+# at all (the vfs domain self-registers). Everything else is unchanged.
+#
 # What the run exercises on the emulated intel-iommu, in one boot:
 #   * the full 26.7 boot spine (manifest freeze → DMAR join →
 #     program-confirm → PHASE3 selftest → broker provision)
@@ -40,9 +45,9 @@
 #   * registry.elf staged (both domains resolve/register through it;
 #     also runs the doomed-client reply test — a deadline lapse
 #     firing IPC_TIMEOUT_FIRED is the post-28.3 expected behavior)
-#   * vfs_server.elf staged and spec-claimed — the staged agent spawn
-#     is suppressed (P26-R8); the choreo's paced-spawn leg self-skips
-#     (VFS_STAGE stays empty)
+#   * vfs_server.elf staged and spec-claimed — the agent spawn is
+#     suppressed (P26-R8); 28.5 deleted the choreo's paced-spawn leg
+#     outright (VFS_STAGE no longer exists)
 #
 # TCG only — no KVM claims. Timeout-124 is the designed exit for a
 # userspace-booted run (the guest idles in init after evidence markers).
@@ -153,7 +158,7 @@ command -v uptime >/dev/null || die "uptime not found"
 if [[ -n "$run_root" ]]; then
     mkdir -p "$run_root"/{logs,esp,ovmf,disks}
     [[ -n "$esp_dir" ]] || esp_dir="$run_root/esp"
-    [[ -n "$log_path" ]] || log_path="$run_root/logs/r28-4-svc-tcg.log"
+    [[ -n "$log_path" ]] || log_path="$run_root/logs/r28-5-svc-tcg.log"
     : "${CARGO_TARGET_DIR:=$run_root/target}"
     export CARGO_TARGET_DIR
 fi
@@ -184,7 +189,7 @@ build_disk() {
     local cargo_target="${CARGO_TARGET_DIR:-$project_root/target}"
 
     log "=================================================="
-    log "=   VeridianOS R28-4 Domain<->Domain TCG Builder   ="
+    log "=   VeridianOS R28-5 Domain<->Domain TCG Builder   ="
     log "=================================================="
     log "[BUILD] CARGO_TARGET_DIR=$cargo_target"
     log "[BUILD] mode=$build_mode features=$features init_features=$init_features"
@@ -217,7 +222,7 @@ build_disk() {
     # vmm_smoke stay absent.
     local stage="$run_root/build-stage"
     if [[ -z "$run_root" ]]; then
-        stage="$(mktemp -d /tmp/veridian-r28-4-stage.XXXXXX)"
+        stage="$(mktemp -d /tmp/veridian-r28-5-stage.XXXXXX)"
     else
         mkdir -p "$stage"
     fi
@@ -271,10 +276,10 @@ build_disk() {
 find_ovmf_args() {
     local ovmf_vars_runtime
     if [[ -n "$run_root" ]]; then
-        ovmf_vars_runtime="$run_root/ovmf/OVMF_VARS-r28-4.fd"
+        ovmf_vars_runtime="$run_root/ovmf/OVMF_VARS-r28-5.fd"
         mkdir -p "$run_root/ovmf"
     else
-        ovmf_vars_runtime="$(mktemp /tmp/OVMF_VARS-r28-4.XXXXXX.fd)"
+        ovmf_vars_runtime="$(mktemp /tmp/OVMF_VARS-r28-5.XXXXXX.fd)"
     fi
 
     local code="" vars=""
@@ -329,7 +334,7 @@ iommu_device="intel-iommu"
 blk_img_args=()
 blk_disk=""
 if [[ "$virtio_blk" -eq 1 ]]; then
-    blk_disk="${run_root:-target-r28-4}/disks/test_blk.img"
+    blk_disk="${run_root:-target-r28-5}/disks/test_blk.img"
     mkdir -p "$(dirname "$blk_disk")"
     python3 tools/build_d1_disk.py "$blk_disk"
     blk_img_args=(-drive "file=$blk_disk,if=none,id=testdrv,format=raw" -device "virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on")
@@ -393,7 +398,7 @@ load_avg="$(uptime 2>/dev/null)"
     echo "cpu_model=$cpu_model"
     echo "load_avg=$load_avg"
     echo "command=$full_cmd"
-    echo "note=TCG emulated-evidence for the 28.4 domain<->domain milestone (claims-free vfs domain mounting blk over direct endpoint IPC + revoke-under-service tail + emulated IOMMU); not hardware, not a performance claim"
+    echo "note=TCG emulated-evidence for the 28.5 scaffolding-retirement milestone (claims-free vfs domain mounting blk over direct endpoint IPC + revoke-under-service tail + emulated IOMMU); not hardware, not a performance claim"
 } > "$cmd_side"
 
 # ── Ordered marker chains ────────────────────────────────────────────
@@ -500,7 +505,7 @@ CHAIN_B=(
     "[D3] service continuity resumed gen="
     "[init-svc] service continuity confirmed; choreography complete"
 )
-# CHAIN_V is the 28.4 milestone leg — the vfs domain's own program
+# CHAIN_V is the milestone leg — the vfs domain's own program
 # order (28.2's arm): uniform RDI door → zero-entry DDENV corroborate
 # → the DOMAIN_SERVICE band → `blk` resolved through the minted
 # registry EP (cap-deposit reply) → HELLO + mount on direct
@@ -638,7 +643,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     # RDI_MISMATCH is a spawn-contract breach; D3_OP_ERR is the wire
     # ERR word — the typed ERR legs prove it arrives ONLY where the
     # leg expects it (the driver FAILs out otherwise). `spawn denied`,
-    # `mbx`, `mailbox`, `bridge` are the 28.4 absence proof: under the
+    # `mbx`, `mailbox`, `bridge` are the 28.4/28.5 absence proof: under the
     # claims-free spec the vfs path has no inventory door to deny and
     # no mailbox/bridge transport exists to print. `reason=busy` /
     # `reason=no-session` would mean the DQ-28-9a single-requester

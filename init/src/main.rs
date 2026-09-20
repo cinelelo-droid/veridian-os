@@ -2674,13 +2674,11 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
 
             // ADR-0009 (PLAN-PHASE10 10.6): the separate VFS server agent —
             // present only in storage-profile initramfs images.
-            // 27.5 pacing change: when the claim-spawned `blk` service
-            // domain runs, vfs_server must boot only AFTER `blk` is
-            // published — its bounded lookup (256 tries) cannot cover
-            // the domain's evidence legs. The spec's sync choreography
-            // consumes the staged ELF and spawns it on BLK_LIVE. The
-            // direct spawn below is only the no-service-domain
-            // fallback.
+            // 28.5: vfs runs as an ordinary DRIVER_DOMAINS entry on the
+            // milestone profile; the staged-spawn choreography and the
+            // deferred-spawn coupling are retired. The direct spawn
+            // below is the agent-profile fallback (mailbox transport
+            // retained, DQ-28-3a).
             let vfs_elf: Option<&[u8]> = match archive.find_file("vfs_server.elf") {
                 Some(vfs_data) => {
                     let magic_ok = vfs_data.len() >= 4
@@ -2691,19 +2689,15 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                     if magic_ok {
                         // 28.1 (P28-R5 / DQ-28-1): a `DRIVER_DOMAINS`
                         // spec claims 'vfs_server.elf' — the domain loop
-                        // below spawns it claims-free — so the staged
+                        // below spawns it claims-free — so the
                         // spawn_agent door suppresses like the vblk
-                        // legacy path (P26-R8). The staging + bridge
-                        // wiring stay for a profile whose spec table
-                        // drops the entry (the agent profile keeps the
-                        // mailbox transport, DQ-28-3a).
+                        // legacy path (P26-R8).
                         if crate::loader::spec_claims_elf("vfs_server.elf") {
                             print(
-                                "[init] 'vfs_server.elf' claimed by a DRIVER_DOMAINS spec — staged agent spawn suppressed (P26-R8)\n",
+                                "[init] 'vfs_server.elf' claimed by a DRIVER_DOMAINS spec — agent spawn suppressed (P26-R8)\n",
                             );
                             None
                         } else {
-                            crate::loader::stage_vfs_elf(vfs_data);
                             Some(vfs_data)
                         }
                     } else {
@@ -2723,7 +2717,6 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
             //    into its root CNode, and a read-only DDENV delivered at
             //    DDENV_MAP_VADDR via the initial arg0. Absent ELF =
             //    domain skipped (per-initramfs profile).
-            let mut svc_domain_up = false;
             for spec in crate::loader::DRIVER_DOMAINS {
                 if let Some(domain_data) = archive.find_file(spec.elf_name) {
                     let magic_ok = domain_data.len() >= 4
@@ -2737,9 +2730,6 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                         // `start_domain_choreo` no-ops for specs
                         // without a sync channel.
                         if crate::loader::spawn_driver_domain(domain_data, spec) {
-                            if spec.service.is_some() {
-                                svc_domain_up = true;
-                            }
                             crate::loader::start_domain_choreo(spec);
                         }
                     } else {
@@ -2748,25 +2738,19 @@ pub extern "C" fn _start(initramfs_ptr: *const u8, initramfs_size: usize) -> ! {
                 }
             }
 
-            // vfs_server spawn fallback — reached only when no service
-            // domain started (the service choreo otherwise owns the
-            // spawn, paced on `blk` publication). Under a broken claim
-            // path this still runs and the server's `blk` lookup fails
-            // honestly on the serial log.
+            // vfs_server agent-profile fallback — reached only when no
+            // DRIVER_DOMAINS spec claims the ELF (the domain loop above
+            // already spawned it claims-free otherwise). Under a broken
+            // claim path this still runs and the server's `blk` lookup
+            // fails honestly on the serial log.
             if let Some(vfs_data) = vfs_elf {
-                if svc_domain_up {
-                    print(
-                        "[init] 'vfs_server.elf' spawn deferred to 'blk' publication (27.5 pacing)\n",
-                    );
-                } else {
-                    print("[init] Found and spawning 'vfs_server.elf' (VFS server)...\n");
-                    crate::loader::spawn_agent(
-                        vfs_data,
-                        crate::loader::AgentKind::VfsServer,
-                        None,
-                        3,
-                    );
-                }
+                print("[init] Found and spawning 'vfs_server.elf' (VFS server)...\n");
+                crate::loader::spawn_agent(
+                    vfs_data,
+                    crate::loader::AgentKind::VfsServer,
+                    None,
+                    3,
+                );
             }
         } else {
             print("[init] WARNING: No initramfs provided to init process.\n");
