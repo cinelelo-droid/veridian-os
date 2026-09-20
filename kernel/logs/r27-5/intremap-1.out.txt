@@ -33,25 +33,25 @@ workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
    Compiling compiler_builtins v0.1.160 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/compiler-builtins/compiler-builtins)
    Compiling core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
    Compiling proc-macro2 v1.0.106
-   Compiling unicode-ident v1.0.24
    Compiling quote v1.0.45
+   Compiling unicode-ident v1.0.24
    Compiling syn v1.0.109
    Compiling syn v2.0.117
    Compiling ptr_meta_derive v0.2.0
    Compiling uefi-macros v0.17.0
    Compiling alloc v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
-   Compiling bit_field v0.10.3
-   Compiling ptr_meta v0.2.0
-   Compiling bitflags v2.11.1
    Compiling uguid v2.2.1
-   Compiling cfg-if v1.0.4
+   Compiling ptr_meta v0.2.0
+   Compiling bit_field v0.10.3
+   Compiling bitflags v2.11.1
    Compiling log v0.4.29
+   Compiling cfg-if v1.0.4
    Compiling veridian-shared v0.1.0 (/home/ubuntu/repos/veridian-os/shared)
    Compiling ucs2 v0.3.3
    Compiling uefi-raw v0.9.0
    Compiling uefi v0.33.0
    Compiling veridian-bootloader v0.1.0 (/home/ubuntu/repos/veridian-os/bootloader)
-    Finished `release` profile [optimized] target(s) in 17.64s
+    Finished `release` profile [optimized] target(s) in 15.10s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
@@ -86,14 +86,14 @@ workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
    Compiling heapless v0.8.0
    Compiling veridian-kernel v0.1.0 (/home/ubuntu/repos/veridian-os/kernel)
    Compiling alloc v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/alloc)
-   Compiling byteorder v1.5.0
    Compiling scopeguard v1.2.0
+   Compiling byteorder v1.5.0
    Compiling stable_deref_trait v1.2.1
    Compiling log v0.4.29
    Compiling veridian-shared v0.1.0 (/home/ubuntu/repos/veridian-os/shared)
    Compiling lock_api v0.4.14
-   Compiling spin v0.9.8
    Compiling hash32 v0.3.1
+   Compiling spin v0.9.8
 warning: unnecessary parentheses around block return value
     --> kernel/src/iommu/intel_encoding.rs:1286:5
      |
@@ -868,17 +868,17 @@ warning: variable does not need to be mutable
     |         help: remove this `mut`
 
 warning: function `ipc_self_test` is never used
-    --> kernel/src/main.rs:1200:4
+    --> kernel/src/main.rs:1299:4
      |
-1200 | fn ipc_self_test() {
+1299 | fn ipc_self_test() {
      |    ^^^^^^^^^^^^^
      |
      = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 warning: function `timer_verification` is never used
-    --> kernel/src/main.rs:1330:4
+    --> kernel/src/main.rs:1429:4
      |
-1330 | fn timer_verification() {}
+1429 | fn timer_verification() {}
      |    ^^^^^^^^^^^^^^^^^^
 
 warning: type alias `IntCtrl` is never used
@@ -2719,17 +2719,14 @@ warning: multiple associated items are never used
 245 |     pub const fn remove(&mut self, flag: u32) {
     |                  ^^^^^^
 
-warning: associated items `HOTPLUG` and `bits` are never used
+warning: associated constant `HOTPLUG` is never used
    --> kernel/src/platform/attributes.rs:269:15
     |
 263 | impl DeviceCapabilities {
-    | ----------------------- associated items in this implementation
+    | ----------------------- associated constant in this implementation
 ...
 269 |     pub const HOTPLUG: u32 = 1 << 2;
     |               ^^^^^^^
-...
-281 |     pub const fn bits(self) -> u32 {
-    |                  ^^^^
 
 warning: struct `InterruptCapabilities` is never constructed
    --> kernel/src/platform/attributes.rs:299:12
@@ -2835,17 +2832,14 @@ warning: variants `Network`, `Storage`, `Input`, and `Serial` are never construc
    |
    = note: `DeviceType` has derived impls for the traits `Debug` and `Clone`, but these are intentionally ignored during dead code analysis
 
-warning: methods `capabilities` and `interrupt_source` are never used
+warning: method `capabilities` is never used
    --> kernel/src/platform/device_tree.rs:353:18
     |
 319 | impl PlatformDevice {
-    | ------------------- methods in this implementation
+    | ------------------- method in this implementation
 ...
 353 |     pub const fn capabilities(self) -> DeviceCapabilities {
     |                  ^^^^^^^^^^^^
-...
-359 |     pub const fn interrupt_source(self) -> InterruptSource {
-    |                  ^^^^^^^^^^^^^^^^
 
 warning: variant `PlatformNamespace` is never constructed
    --> kernel/src/platform/device_tree.rs:414:5
@@ -2939,16 +2933,16 @@ warning: multiple methods are never used
 1050 |     pub fn rmrr_deny_entries(&self) -> impl Iterator<Item = &RmrrDenyEntry> + '_ {
      |            ^^^^^^^^^^^^^^^^^
 ...
-1090 |     pub fn resolve_iommu(&self, id: &DeviceId) -> Option<IommuUnitId> {
+1119 |     pub fn resolve_iommu(&self, id: &DeviceId) -> Option<IommuUnitId> {
      |            ^^^^^^^^^^^^^
 ...
-1096 |     pub fn resolve_interrupt_source(&self, id: &DeviceId) -> Option<InterruptSource> {
+1125 |     pub fn resolve_interrupt_source(&self, id: &DeviceId) -> Option<InterruptSource> {
      |            ^^^^^^^^^^^^^^^^^^^^^^^^
 ...
-1106 |     pub fn iommu_units(&self) -> impl Iterator<Item = &IommuUnit> + '_ {
+1135 |     pub fn iommu_units(&self) -> impl Iterator<Item = &IommuUnit> + '_ {
      |            ^^^^^^^^^^^
 ...
-1117 |     pub fn iommu_unit(&self, id: IommuUnitId) -> Option<IommuUnit> {
+1146 |     pub fn iommu_unit(&self, id: IommuUnitId) -> Option<IommuUnit> {
      |            ^^^^^^^^^^
 
 warning: multiple variants are never constructed
@@ -3710,21 +3704,27 @@ warning: methods `id`, `bundle`, `driver`, `receive_irq`, and `transition` are n
    |                   ^^^^^^^^^^
 
 warning: fields `manifest` and `cpu_apic_ids` are never read
-   --> kernel/src/platform/wiring.rs:184:9
+   --> kernel/src/platform/wiring.rs:205:9
     |
-182 | pub struct Phase2PlatformState {
+203 | pub struct Phase2PlatformState {
     |            ------------------- fields in this struct
-183 |     /// Immutable canonical manifest (see manifest_immutability proof, S5).
-184 |     pub manifest: PlatformManifest<PHASE2_MAX_NODES, PHASE2_MAX_RELATIONS>,
+204 |     /// Immutable canonical manifest (see manifest_immutability proof, S5).
+205 |     pub manifest: PlatformManifest<PHASE2_MAX_NODES, PHASE2_MAX_RELATIONS>,
     |         ^^^^^^^^
 ...
-189 |     pub cpu_apic_ids: [u32; 64],
+210 |     pub cpu_apic_ids: [u32; 64],
     |         ^^^^^^^^^^^^
 
-warning: function `install` is never used
-   --> kernel/src/platform/wiring.rs:695:8
+warning: function `apply_dmar_inventory` is never used
+   --> kernel/src/platform/wiring.rs:579:8
     |
-695 | pub fn install(state: Phase2PlatformState) -> bool {
+579 | pub fn apply_dmar_inventory(
+    |        ^^^^^^^^^^^^^^^^^^^^
+
+warning: function `install` is never used
+   --> kernel/src/platform/wiring.rs:766:8
+    |
+766 | pub fn install(state: Phase2PlatformState) -> bool {
     |        ^^^^^^^
 
 warning: constant `ACPI_RSDP_V1_LENGTH` is never used
@@ -9584,8 +9584,8 @@ warning: method `get` is never used
     |            ^^^
 
 For more information about this error, try `rustc --explain E0133`.
-warning: `veridian-kernel` (bin "veridian-kernel") generated 990 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 54 suggestions)
-    Finished `release` profile [optimized] target(s) in 26.67s
+warning: `veridian-kernel` (bin "veridian-kernel") generated 991 warnings (run `cargo fix --bin "veridian-kernel" -p veridian-kernel` to apply 54 suggestions)
+    Finished `release` profile [optimized] target(s) in 24.24s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
@@ -9687,27 +9687,27 @@ warning: function `tcb_migrate` is never used
     |               ^^^^^^^^^^^
 
 warning: function `init_send_words` is never used
-    --> init/src/loader.rs:1749:4
+    --> init/src/loader.rs:1800:4
      |
-1749 | fn init_send_words(ep: u64, words: &[u64; 8]) -> u64 {
+1800 | fn init_send_words(ep: u64, words: &[u64; 8]) -> u64 {
      |    ^^^^^^^^^^^^^^^
 
 warning: function `init_send_cap` is never used
-    --> init/src/loader.rs:1772:4
+    --> init/src/loader.rs:1823:4
      |
-1772 | fn init_send_cap(ep: u64, word: u64, cap_slot: u64) -> u64 {
+1823 | fn init_send_cap(ep: u64, word: u64, cap_slot: u64) -> u64 {
      |    ^^^^^^^^^^^^^
 
 warning: function `init_recv_out` is never used
-    --> init/src/loader.rs:1828:4
+    --> init/src/loader.rs:1879:4
      |
-1828 | fn init_recv_out(ep: u64, out: &mut [u64; 16]) -> u64 {
+1879 | fn init_recv_out(ep: u64, out: &mut [u64; 16]) -> u64 {
      |    ^^^^^^^^^^^^^
 
 warning: function `registry_lookup_hit` is never used
-    --> init/src/loader.rs:1950:4
+    --> init/src/loader.rs:2001:4
      |
-1950 | fn registry_lookup_hit(name: &libveridian::ipc::ServiceName) -> bool {
+2001 | fn registry_lookup_hit(name: &libveridian::ipc::ServiceName) -> bool {
      |    ^^^^^^^^^^^^^^^^^^^
 
 warning: suspicious definition of the runtime `memset` symbol used by the standard library
@@ -9734,7 +9734,7 @@ warning: suspicious definition of the runtime `memcpy` symbol used by the standa
     = help: allow this lint if the signature is compatible
 
 warning: `init` (bin "init") generated 15 warnings (run `cargo fix --bin "init" -p init` to apply 1 suggestion)
-    Finished `release` profile [optimized] target(s) in 14.61s
+    Finished `release` profile [optimized] target(s) in 13.33s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
@@ -9776,97 +9776,97 @@ workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
    Compiling libveridian v0.1.0 (/home/ubuntu/repos/veridian-os/libveridian)
    Compiling virtio-blk-driver v0.1.0 (/home/ubuntu/repos/veridian-os/crates/virtio-blk-driver)
 warning: value assigned to `gen2` is never read
-    --> crates/virtio-blk-driver/src/main.rs:1532:29
+    --> crates/virtio-blk-driver/src/main.rs:1619:29
      |
-1532 |         let mut gen2: u64 = 0;
+1619 |         let mut gen2: u64 = 0;
      |                             ^ this value is reassigned later and never used
 ...
-1541 |                 gen2 = seen >> 8;
+1628 |                 gen2 = seen >> 8;
      |                 ---------------- `gen2` is overwritten here before the previous value is read
      |
      = note: `#[warn(unused_assignments)]` (part of `#[warn(unused)]`) on by default
 
 warning: methods `observed_used_idx` and `snapshot_data` are never used
-   --> crates/virtio-blk-driver/src/main.rs:477:8
+   --> crates/virtio-blk-driver/src/main.rs:509:8
     |
-190 | impl VirtioBlkDriver {
+198 | impl VirtioBlkDriver {
     | -------------------- methods in this implementation
 ...
-477 |     fn observed_used_idx(&self) -> u16 {
+509 |     fn observed_used_idx(&self) -> u16 {
     |        ^^^^^^^^^^^^^^^^^
 ...
-481 |     fn snapshot_data(&self, output: &mut [u8; 512]) {
+513 |     fn snapshot_data(&self, output: &mut [u8; 512]) {
     |        ^^^^^^^^^^^^^
     |
     = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
 
 warning: static `PENDING_ERR` is never used
-    --> crates/virtio-blk-driver/src/main.rs:1049:16
+    --> crates/virtio-blk-driver/src/main.rs:1136:16
      |
-1049 |     static mut PENDING_ERR: bool = false;
+1136 |     static mut PENDING_ERR: bool = false;
      |                ^^^^^^^^^^^
 
 warning: field `client_ep` is never read
-    --> crates/virtio-blk-driver/src/main.rs:1066:9
+    --> crates/virtio-blk-driver/src/main.rs:1153:9
      |
-1062 |     struct ServiceSlots {
+1149 |     struct ServiceSlots {
      |            ------------ field in this struct
 ...
-1066 |         client_ep: u64,
+1153 |         client_ep: u64,
      |         ^^^^^^^^^
      |
      = note: `ServiceSlots` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
 
 warning: function `hello_deposit` is never used
-    --> crates/virtio-blk-driver/src/main.rs:1206:8
+    --> crates/virtio-blk-driver/src/main.rs:1293:8
      |
-1206 |     fn hello_deposit(server_ep: u64, op: u64, client_ep: u64) -> u64 {
+1293 |     fn hello_deposit(server_ep: u64, op: u64, client_ep: u64) -> u64 {
      |        ^^^^^^^^^^^^^
 
 warning: function `recv_reply` is never used
-    --> crates/virtio-blk-driver/src/main.rs:1242:8
+    --> crates/virtio-blk-driver/src/main.rs:1329:8
      |
-1242 |     fn recv_reply(ep: u64, rx: &mut [u64; 16]) -> Option<u64> {
+1329 |     fn recv_reply(ep: u64, rx: &mut [u64; 16]) -> Option<u64> {
      |        ^^^^^^^^^^
 
 warning: function `exchange` is never used
-    --> crates/virtio-blk-driver/src/main.rs:1260:8
+    --> crates/virtio-blk-driver/src/main.rs:1347:8
      |
-1260 |     fn exchange(
+1347 |     fn exchange(
      |        ^^^^^^^^
 
 warning: function `send_chunked` is never used
-    --> crates/virtio-blk-driver/src/main.rs:2104:8
+    --> crates/virtio-blk-driver/src/main.rs:2191:8
      |
-2104 |     fn send_chunked(ep: u64, data: &[u8]) {
+2191 |     fn send_chunked(ep: u64, data: &[u8]) {
      |        ^^^^^^^^^^^^
 
 warning: function `send_words` is never used
-    --> crates/virtio-blk-driver/src/main.rs:2133:8
+    --> crates/virtio-blk-driver/src/main.rs:2220:8
      |
-2133 |     fn send_words(ep: u64, words: &[u64; 8]) -> u64 {
+2220 |     fn send_words(ep: u64, words: &[u64; 8]) -> u64 {
      |        ^^^^^^^^^^
 
 warning: function `send_one` is never used
-    --> crates/virtio-blk-driver/src/main.rs:2166:8
+    --> crates/virtio-blk-driver/src/main.rs:2253:8
      |
-2166 |     fn send_one(ep: u64, word: u64) -> u64 {
+2253 |     fn send_one(ep: u64, word: u64) -> u64 {
      |        ^^^^^^^^
 
 warning: function `recv_deadline` is never used
-    --> crates/virtio-blk-driver/src/main.rs:2246:8
+    --> crates/virtio-blk-driver/src/main.rs:2333:8
      |
-2246 |     fn recv_deadline(ep: u64, out: &mut [u64; 16], timeout_us: u64) -> u64 {
+2333 |     fn recv_deadline(ep: u64, out: &mut [u64; 16], timeout_us: u64) -> u64 {
      |        ^^^^^^^^^^^^^
 
 warning: function `recv_msg_deadline` is never used
-    --> crates/virtio-blk-driver/src/main.rs:2321:8
+    --> crates/virtio-blk-driver/src/main.rs:2408:8
      |
-2321 |     fn recv_msg_deadline(ep: u64, out: &mut [u64; 16], timeout_us: u64) -> u64 {
+2408 |     fn recv_msg_deadline(ep: u64, out: &mut [u64; 16], timeout_us: u64) -> u64 {
      |        ^^^^^^^^^^^^^^^^^
 
 warning: `virtio-blk-driver` (bin "virtio-blk-driver") generated 12 warnings
-    Finished `release` profile [optimized] target(s) in 16.67s
+    Finished `release` profile [optimized] target(s) in 14.17s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
@@ -9897,7 +9897,7 @@ warning: profiles for the non root package will be ignored, specify profiles at 
 package:   /home/ubuntu/repos/veridian-os/crates/e1000-claim-stub/Cargo.toml
 workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
    Compiling tcg_driver v0.1.0 (/home/ubuntu/repos/veridian-os/tcg_driver)
-    Finished `release` profile [optimized] target(s) in 0.20s
+    Finished `release` profile [optimized] target(s) in 0.18s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
@@ -9928,7 +9928,7 @@ warning: profiles for the non root package will be ignored, specify profiles at 
 package:   /home/ubuntu/repos/veridian-os/crates/e1000-claim-stub/Cargo.toml
 workspace: /home/ubuntu/repos/veridian-os/Cargo.toml
    Compiling registry v0.1.0 (/home/ubuntu/repos/veridian-os/registry)
-    Finished `release` profile [optimized] target(s) in 0.18s
+    Finished `release` profile [optimized] target(s) in 0.17s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 warning: profiles for the non root package will be ignored, specify profiles at the workspace root:
@@ -9992,14 +9992,14 @@ warning: function `send_one` is never used
     |    ^^^^^^^^
 
 warning: `vfs_server` (bin "vfs_server") generated 5 warnings
-    Finished `release` profile [optimized] target(s) in 0.28s
+    Finished `release` profile [optimized] target(s) in 0.27s
 warning: the following packages contain code that will be rejected by a future version of Rust: core v0.0.0 (/home/ubuntu/.rustup/toolchains/nightly-2026-09-02-x86_64-unknown-linux-gnu/lib/rustlib/src/rust/library/core)
 note: to see what the problems were, use the option `--future-incompat-report`, or run `cargo report future-incompatibilities --id 1`
 [IMAGE] Staged ESP at kernel/logs/r27-5/intremap-1/esp:
         EFI/BOOT/BOOTX64.EFI (38912 bytes)
-        EFI/veridian/init.elf (310376 bytes)
-        EFI/veridian/initramfs.tar (593920 bytes)
-        EFI/veridian/kernel.bin (7916392 bytes)
+        EFI/veridian/init.elf (310544 bytes)
+        EFI/veridian/initramfs.tar (604160 bytes)
+        EFI/veridian/kernel.bin (7920488 bytes)
 path=kernel/logs/r27-5/intremap-1/disks/test_blk.img
 bytes=8388608
 sha256=f2be37a426162ddc3f683a25dfddaa632388fade60165f101f7d6434fad99149
@@ -10010,13 +10010,13 @@ file=scratch.bin bytes=513 content_sha256=f8548a2539774722fc46459c583831cbd9565b
 [QEMU] Command: qemu-system-x86_64 -accel tcg -cpu max -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=on -drive format=raw,file=fat:rw:kernel/logs/r27-5/intremap-1/esp -chardev null,id=tcgirq -device isa-serial,iobase=0x3e8,irq=11,chardev=tcgirq -drive file=kernel/logs/r27-5/intremap-1/disks/test_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/r27-5/intremap-1/ovmf/OVMF_VARS-r27-5.fd -display none
 [QEMU] log=kernel/logs/r27-5/intremap-1/logs/r27-svc-tcg.log timeout=300s features=r02b-i1-logical-topology,pci-program,iommu-program-confirm smp=1 repeat=5 registry=1
 [QEMU] iteration 1/5 log=kernel/logs/r27-5/intremap-1/logs/r27-svc-tcg.r1.log
-[QEMU] iteration 1 exit=124 chains=ARBC log_sha256=fb0f05411ad83c4047cb1dee08b173ea3532be0e1db9927965475a276e8a73fe
+[QEMU] iteration 1 exit=124 chains=ARBC log_sha256=7d623808333c6e4bd4e88bee398174ebca7da69cf1e8ca07fe3348b74b7d0c02
 [QEMU] iteration 2/5 log=kernel/logs/r27-5/intremap-1/logs/r27-svc-tcg.r2.log
-[QEMU] iteration 2 exit=124 chains=ARBC log_sha256=ebd2eee93cac02187c4e75e2d98acd51a06270c9a90db4215af9b064119035cf
+[QEMU] iteration 2 exit=124 chains=ARBC log_sha256=1a47d101a38b19d0ead3058dc745653828397bddf268f47c8b68edb3f551dccc
 [QEMU] iteration 3/5 log=kernel/logs/r27-5/intremap-1/logs/r27-svc-tcg.r3.log
-[QEMU] iteration 3 exit=124 chains=ARBC log_sha256=a34365c84a675fdb72d73a5e27a57858c193f0662abecd166bf9dc27858b79c1
+[QEMU] iteration 3 exit=124 chains=ARBC log_sha256=f0d425b6b4284adb666092e29d608b4888daedc1a311efe27752281740979842
 [QEMU] iteration 4/5 log=kernel/logs/r27-5/intremap-1/logs/r27-svc-tcg.r4.log
-[QEMU] iteration 4 exit=124 chains=ARBC log_sha256=6c6711eee483821e5469d4794fba993ea777f0755931086dc9e097fb70c9d12c
+[QEMU] iteration 4 exit=124 chains=ARBC log_sha256=406050fee5717e690e4f5e66b59a3093dc32c5ca8907655c1476562bf228253c
 [QEMU] iteration 5/5 log=kernel/logs/r27-5/intremap-1/logs/r27-svc-tcg.r5.log
-[QEMU] iteration 5 exit=124 chains=ARBC log_sha256=39f9950ff66ac985ddf08b4b509a7fd7c9eeddcbf70f38cbb44569a89472de8f
+[QEMU] iteration 5 exit=124 chains=ARBC log_sha256=bdc99d540bf29075d38a779f1dab2cf44eb671546a3a40716ec5889e6ed25c54
 [DONE] sidecar=kernel/logs/r27-5/intremap-1/logs/r27-svc-tcg.cmd.txt
