@@ -1,7 +1,7 @@
 # ARCH-DECISION-3 — The Linux Driver Domain (LDD) charter
 
-Status: RATIFIED (architect, Phase 29.1 merge @ d74f3ee). Refines
-ARCH-DECISION-2; supersedes nothing. Normative from Phase 29 onward.
+Status: RATIFIED (architect, Phase 29.1 merge @ d74f3ee). Refines ARCH-DECISION-2;
+supersedes nothing. Normative from Phase 29 onward.
 
 DQ dispositions (architect): DQ-LDD-1 Frozen (versioned) — vbridge wire
 is a frozen contract at R0.12. DQ-LDD-2 Pure obligation + conformance

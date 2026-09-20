@@ -136,20 +136,21 @@ mod tests {
         }
     }
 
-    /// The status header presents the rulings as PROPOSED — ratification
-    /// is the architect's edit, never the lane's.
+    /// The status header records architect ratification (flipped from the
+    /// lane's PROPOSED by the architect's own commit) plus the DQ
+    /// dispositions.
     #[test]
-    fn status_header_is_proposed_not_self_ratified() {
+    fn status_header_is_ratified_with_dq_dispositions() {
         let doc = read_anchor(CHARTER);
         let header_end = doc.find("## 1.").expect("charter §1 exists");
         let header = &doc[..header_end];
         assert!(
-            header.contains("Status: PROPOSED"),
-            "charter status header must be PROPOSED"
+            header.contains("Status: RATIFIED"),
+            "charter status header must be RATIFIED post-merge"
         );
         assert!(
-            !header.contains("RATIFIED"),
-            "charter must not self-ratify"
+            header.contains("DQ dispositions (architect)"),
+            "header must record the DQ-LDD dispositions"
         );
         assert!(
             header.contains("Refines ARCH-DECISION-2"),
