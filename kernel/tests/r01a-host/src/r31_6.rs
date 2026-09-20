@@ -1,8 +1,8 @@
 //! Phase 31.6 (p31/6-blkamend): the A-31-BLK additive `v1.1` amendment
-//! of the D3 provider wire contract — PROPOSED text inside
+//! of the D3 provider wire contract — RATIFIED text inside
 //! `shared/src/d3_contract.rs` (DQ-31-7: consts + doc text co-located,
-//! no second doc to drift), architect-ratified at merge per the 30.4
-//! VBRIDGE pattern. The block appends `D3_OP_CLOSE` to the closed
+//! no second doc to drift); the architect flipped PROPOSED→RATIFIED at
+//! merge per the 30.4 VBRIDGE pattern. The block appends `D3_OP_CLOSE` to the closed
 //! provider op space (F-30-05-4), makes the pull-cursor lifetime
 //! normative (F-30-05-2: arms on a `D3_OP_CHUNK` reply, lapses on
 //! DONE/ERR/CLOSE or any non-NEXT op), and names device faults per-op —
@@ -23,8 +23,8 @@
 //!   surfaces.
 //! * **ERR shape unchanged** — the refusal space stays the single
 //!   `D3_OP_ERR` word at 0x37; no new `*ERR*` const exists.
-//! * **Amendment shape** — the block is present, marked PROPOSED for
-//!   the 31.6-merge ratification, and names both findings it disposes.
+//! * **Amendment shape** — the block is present, marked RATIFIED
+//!   (flipped at the 31.6 merge), and names both findings it disposes.
 //! * **v1 text byte-stable** — the v1 module doc survives verbatim and
 //!   the contract still cites no `D3_VFS_WRITE`.
 
@@ -258,19 +258,19 @@ mod tests {
 
     // ── Amendment block shape ──────────────────────────────────────
 
-    /// The v1.1 block is present in the module doc, carries its
-    /// PROPOSED status line for the merge-time ratification (the 30.4
-    /// pattern), and names the findings it disposes plus the normative
-    /// mechanisms — lapse triggers, idempotent teardown, per-op
-    /// device-fault.
+    /// The v1.1 block is present in the module doc and carries its
+    /// RATIFIED status line (the architect flips PROPOSED→RATIFIED at
+    /// the merge — the 30.4 VBRIDGE precedent); the block names the
+    /// findings it disposes plus the normative mechanisms — lapse
+    /// triggers, idempotent teardown, per-op device-fault.
     #[test]
-    fn amendment_block_present_and_proposed() {
+    fn amendment_block_present_and_ratified() {
         let src = read_anchor(D3_CONTRACT);
         for needle in [
             "A-31-BLK",
             "v1.1",
-            "PROPOSED — pending",
-            "architect ratification at the 31.6 merge",
+            "RATIFIED —",
+            "architect-signed at merge",
             "F-30-05-2",
             "F-30-05-4",
             "F-30-05-1",

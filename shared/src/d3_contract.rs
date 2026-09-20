@@ -11,8 +11,8 @@
 //! whole range moves over the device in ONE request, then the IPC carries
 //! it in chunks.
 //!
-//! ## A-31-BLK — the v1.1 amendment (status: **PROPOSED — pending
-//! architect ratification at the 31.6 merge**)
+//! ## A-31-BLK — the v1.1 amendment (status: **RATIFIED —
+//! architect-signed at merge `ef29ed4`**)
 //!
 //! Additive only: every v1 op code keeps its value and its row — no
 //! renumber, no v1 row re-speced. The block disposes two Phase-30
