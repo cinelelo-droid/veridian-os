@@ -1,0 +1,30 @@
+use std::process::ExitCode;
+
+use blk_conf::{
+    cases::{Config, Outcome, run_all},
+    loopback::LoopbackLink,
+    table::render,
+};
+
+fn main() -> ExitCode {
+    let mut link = LoopbackLink::new(64);
+    let verdicts = run_all(
+        &mut link,
+        &Config {
+            scratch_lba: 8,
+            backing_sectors: 64,
+            fresh_provider: true,
+        },
+    );
+    let mut output = String::new();
+    render(&verdicts, &mut output).expect("rendering the conformance table cannot fail");
+    print!("{output}");
+    if verdicts
+        .iter()
+        .any(|verdict| matches!(verdict.outcome, Outcome::Fail(_)))
+    {
+        ExitCode::from(1)
+    } else {
+        ExitCode::SUCCESS
+    }
+}

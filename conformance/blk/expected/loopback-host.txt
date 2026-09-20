@@ -1,0 +1,12 @@
+BLK-CONF v1
+no-hello	PASS
+hello	PASS
+load-single-sector	PASS
+load-max-range	PASS
+load-zero-count	PASS
+load-oversized	PASS
+store-readback	PASS
+store-chunk-oversized	PASS
+unknown-op	PASS
+device-io	PASS
+summary	pass=10 fail=0 skip=0
