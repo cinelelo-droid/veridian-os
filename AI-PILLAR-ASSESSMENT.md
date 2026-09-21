@@ -204,3 +204,21 @@ chartered.
 - **Top 3 gaps:** (G1) GiB-scale weight memory + bulk staging door;
   (G2) the engine itself — tokenizer, model format, transformer decode;
   (G3) the ASSIST service contract + a client that reaches it.
+
+## 8. Architect disposition (ratified at merge `b357917`)
+
+- **G5 ruled: (a) native-pillar-service carve-out.** R-LDD-6 ("applications
+  live in the LDD") governs *user software and drivers*; the personal
+  assistant is a named OS pillar, not an application — it runs as a
+  claims-free service domain (`assistant`) in the kernel's own service
+  fabric. An LDD-hosted engine may exist later ONLY as an ASSIST-CONF
+  conformance oracle (K-parked), never as the identity. Recorded into
+  ARCH-DECISION-4's charter when G1 lands.
+- **Engine option: (A) Rust-native `no_std`** on `microtensor-core` +
+  `microtensor-kv-cache` — CPU-only, SMP-sharded, policy-bounded.
+  LDD-bridge option (C) held as the K-class oracle only.
+- **Track G adopted** parallel to the 28–42 spine; G1 (charter) starts
+  when a lane slot is free — it does not preempt kernel phases.
+- Model-size policy ratified in principle: "sized to hardware" means a
+  declared per-profile RAM budget, fail-closed like every other bound;
+  concrete model choice stays open until the box's limits are known.
