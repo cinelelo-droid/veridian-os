@@ -178,3 +178,9 @@ is the exit criterion the "recognizable OS" phrase actually means.
 U1 closed by this commit. Next Track-U work item: **U2 `userland_rt`
 crate + program template** — pure host work, schedulable when a lane
 slot frees; it must not starve kernel phases.
+
+**ARCHITECT addendum (binding):** the console wire contract is
+**D3-patterned** — the `console` domain serves a byte-stream contract
+cloned from the D3 epoch/reply-bound discipline (new ops family
+inside the existing D3 envelope, not a new wire machinery). The
+surveyor's "architect rules at U1" pick is resolved here.
