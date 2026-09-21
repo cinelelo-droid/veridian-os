@@ -35,10 +35,11 @@ use crate::platform::device_tree::{
 use crate::platform::error::{PlatformError, Result};
 use crate::platform::interrupt::{InterruptSource, PciBdf};
 use crate::platform::iommu_wiring::{
-    EndpointBarProbe, EndpointIrqProbe, EndpointIrqVerdict, EndpointMmioVerdict,
-    FirmwareIommuScope, FirmwareIommuUnit, FirmwareRmrr, MAX_BAR_PROBES, MAX_IRQ_PROBES,
-    MAX_MMIO_VERDICTS, author_endpoint_bars, author_endpoint_irqs, join_iommu_inventory,
-    register_rmrr_deny_list,
+    EndpointBarProbe, EndpointChainProbe, EndpointIrqProbe, EndpointIrqVerdict,
+    EndpointMmioVerdict, EndpointSec65Verdict, FirmwareIommuScope, FirmwareIommuUnit,
+    FirmwareRmrr, MAX_BAR_PROBES, MAX_CHAIN_PROBES, MAX_IRQ_PROBES, MAX_MMIO_VERDICTS,
+    MAX_SEC65_VERDICTS, author_endpoint_bars, author_endpoint_irqs, author_endpoint_sec65,
+    join_iommu_inventory, register_rmrr_deny_list,
 };
 use crate::platform::node::{CpuNode, InterruptDomainNode, PlatformNode};
 use crate::platform::provenance::{FirmwareSource, Provenance};
@@ -128,6 +129,15 @@ pub struct BootResourceHints {
     /// every type-1 endpoint verdicts `Unprobed` and no window is
     /// authored.
     pub endpoint_bars: Vec<EndpointBarProbe, MAX_BAR_PROBES>,
+    /// 33.1 (P33-R2 / P33-R3 / DQ-33-1(a)): the typed §6.5 chain
+    /// evidence per type-1 DMAR endpoint scope — the caller derives it
+    /// from a `PciTopology` walk + real ECAM capability reads in
+    /// `pci::capchain` (the volatile access stays out of this module);
+    /// the join authors each probe onto the endpoint record verbatim.
+    /// Empty = nothing probed → every type-1 endpoint verdicts
+    /// `Unprobed` and the claim path keeps its honest-unknown
+    /// fail-closed defaults.
+    pub endpoint_chains: Vec<EndpointChainProbe, MAX_CHAIN_PROBES>,
 }
 
 /// 27.6 IRQ-authoring journal: the verdict the join recorded for every
@@ -145,6 +155,15 @@ pub static ENDPOINT_IRQ_VERDICTS: spin::Mutex<
 /// serial markers. Cleared and rewritten per install attempt.
 pub static ENDPOINT_MMIO_VERDICTS: spin::Mutex<
     Vec<(PciBdf, EndpointMmioVerdict), MAX_MMIO_VERDICTS>,
+> = spin::Mutex::new(Vec::new());
+
+/// 33.1 §6.5-authoring journal: the chain-verdict outcome the join
+/// recorded for every type-1 DMAR endpoint scope at
+/// `install_from_madt` — sibling of [`ENDPOINT_IRQ_VERDICTS`] /
+/// [`ENDPOINT_MMIO_VERDICTS`], read by the caller for its `P33-CHAIN`
+/// serial markers. Cleared and rewritten per install attempt.
+pub static ENDPOINT_SEC65_VERDICTS: spin::Mutex<
+    Vec<(PciBdf, EndpointSec65Verdict), MAX_SEC65_VERDICTS>,
 > = spin::Mutex::new(Vec::new());
 
 // `iommu_wiring` stays `crate::acpi`-free so `MAX_IRQ_PROBES` mirrors
@@ -586,6 +605,25 @@ fn dmar_scope_to_firmware(scope: &crate::acpi::dmar::DeviceScope) -> Option<Firm
     })
 }
 
+/// The DMAR's type-1 endpoint scopes' BDF list — the DMAR-order list
+/// the join's per-endpoint authoring passes (27.6 IRQ, 32.2 BAR, 33.1
+/// §6.5 chain) all evaluate. Bounded by `MAX_IRQ_PROBES`; invalid
+/// scopes drop out.
+pub fn dmar_endpoint_bdfs(dmar: &DmarTable) -> Vec<PciBdf, MAX_IRQ_PROBES> {
+    let mut endpoint_bdfs: Vec<PciBdf, MAX_IRQ_PROBES> = Vec::new();
+    for drhd in dmar.drhds.iter() {
+        for scope in drhd.scopes.iter() {
+            if scope.scope_type != DMAR_SCOPE_TYPE_ENDPOINT {
+                continue;
+            }
+            if let Ok(bdf) = PciBdf::new(drhd.segment, scope.bus, scope.device, scope.function) {
+                let _ = endpoint_bdfs.push(bdf);
+            }
+        }
+    }
+    endpoint_bdfs
+}
+
 /// Feed a parsed DMAR into the frozen inventory (R0.7 25.6b + 25.7):
 /// DRHD units join via `join_iommu_inventory`, RMRR windows author the
 /// P25-R7 deny list via `register_rmrr_deny_list`.
@@ -712,17 +750,7 @@ pub fn apply_dmar_inventory_with_probes(
     // probed INTx dword and author `LegacyIsaLine` under the gates.
     // Fail-closed per endpoint: a refusal authors nothing for that
     // record; the verdict journal carries the reason.
-    let mut endpoint_bdfs: Vec<PciBdf, MAX_IRQ_PROBES> = Vec::new();
-    for drhd in dmar.drhds.iter() {
-        for scope in drhd.scopes.iter() {
-            if scope.scope_type != DMAR_SCOPE_TYPE_ENDPOINT {
-                continue;
-            }
-            if let Ok(bdf) = PciBdf::new(drhd.segment, scope.bus, scope.device, scope.function) {
-                let _ = endpoint_bdfs.push(bdf);
-            }
-        }
-    }
+    let endpoint_bdfs = dmar_endpoint_bdfs(dmar);
     author_endpoint_irqs(tree, endpoint_bdfs.as_slice(), probes, verdicts);
 
     // 32.2 (P32-R3 / DQ-32-6): endpoint BAR-window authoring — the
@@ -794,14 +822,18 @@ pub fn install_from_madt(
         // path keeps its DEVICE_UNKNOWN polarity.
         if let Some(dmar) = &hints.dmar {
             // Note: no logging here — platform modules are forbid(unsafe_code);
-            // 27.6's per-endpoint IRQ verdicts and 32.2's per-BAR MMIO
-            // verdicts journal into `ENDPOINT_IRQ_VERDICTS` /
-            // `ENDPOINT_MMIO_VERDICTS` so the caller can name each
-            // authoring decision in its serial markers.
+            // 27.6's per-endpoint IRQ verdicts, 32.2's per-BAR MMIO
+            // verdicts, and 33.1's per-endpoint §6.5 chain verdicts
+            // journal into `ENDPOINT_IRQ_VERDICTS` /
+            // `ENDPOINT_MMIO_VERDICTS` / `ENDPOINT_SEC65_VERDICTS` so
+            // the caller can name each authoring decision in its serial
+            // markers.
             let mut verdicts = ENDPOINT_IRQ_VERDICTS.lock();
             let mut mmio_verdicts = ENDPOINT_MMIO_VERDICTS.lock();
+            let mut chain_verdicts = ENDPOINT_SEC65_VERDICTS.lock();
             verdicts.clear();
             mmio_verdicts.clear();
+            chain_verdicts.clear();
             apply_dmar_inventory_with_probes(
                 &mut state.device_tree,
                 dmar,
@@ -810,6 +842,20 @@ pub fn install_from_madt(
                 &mut verdicts,
                 &mut mmio_verdicts,
             )?;
+            // 33.1 (P33-R2 / DQ-33-1(a)): the §6.5 chain-evidence
+            // authoring leg — the same endpoint-scope list the IRQ/MMIO
+            // passes evaluated, the same pre-publish window
+            // (INV-DD-11). `apply_dmar_inventory_with_probes`'s call
+            // shape is pinned, so the pass rides as a sibling call:
+            // `author_endpoint_sec65` stamps each probed endpoint's
+            // typed verdict onto its record; unprobed scopes keep the
+            // record's fail-closed defaults.
+            author_endpoint_sec65(
+                &mut state.device_tree,
+                dmar_endpoint_bdfs(dmar).as_slice(),
+                &hints.endpoint_chains,
+                &mut chain_verdicts,
+            );
         }
         Ok::<_, crate::platform::error::PlatformError>(state)
     })?;

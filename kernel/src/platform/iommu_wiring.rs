@@ -25,8 +25,9 @@ use heapless::Vec;
 
 use crate::platform::attributes::DeviceCapabilities;
 use crate::platform::device_tree::{
-    DeviceId, DeviceScope, DeviceTree, DeviceType, IommuUnit, IommuUnitId, MmioWindow,
-    PlatformDevice, RmrrDenyEntry, MAX_BINDABLE_IRQ_LINE, MAX_IOMMU_SCOPES, MAX_MMIO_WINDOWS,
+    ChainVerdict, DeviceId, DeviceScope, DeviceTree, DeviceType, IommuUnit, IommuUnitId,
+    MmioWindow, PlatformDevice, RmrrDenyEntry, Sec65Evidence, MAX_BINDABLE_IRQ_LINE,
+    MAX_IOMMU_SCOPES, MAX_MMIO_WINDOWS,
 };
 use crate::platform::error::{PlatformError, Result};
 use crate::platform::interrupt::{InterruptSource, PciBdf};
@@ -729,5 +730,98 @@ pub fn resolve_protection<const N: usize>(
     match tree.resolve_device_iommu(device) {
         Some(id) => DeviceProtection::Covered(id),
         None => DeviceProtection::Blocked,
+    }
+}
+
+/// Maximum §6.5 chain probes/verdicts: one per type-1 endpoint scope —
+/// the same DMAR bound as [`MAX_IRQ_PROBES`].
+pub const MAX_CHAIN_PROBES: usize = MAX_IRQ_PROBES;
+
+/// Per-endpoint §6.5 verdict journal bound (one outcome per endpoint
+/// scope, in scope order).
+pub const MAX_SEC65_VERDICTS: usize = MAX_CHAIN_PROBES;
+
+/// 33.1 (P33-R2 / P33-R3 / DQ-33-1(a)): one type-1 DMAR endpoint
+/// scope's §6.5 cap-chain evidence — the typed product of
+/// `pci::capchain`'s read-only ECAM walk, carried across the unsafe
+/// boundary as a plain value like the INTx/BAR probes. The join
+/// authors it onto the endpoint record verbatim; the claim path maps
+/// it 1:1 onto `IommuAssignmentInput`'s predicate fields.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EndpointChainProbe {
+    /// The endpoint record's PCI identity (the BDF the join authors).
+    pub bdf: PciBdf,
+    /// The walk's evidence product for this endpoint.
+    pub evidence: Sec65Evidence,
+}
+
+/// The join's per-endpoint §6.5 authoring outcome — the sibling journal
+/// of [`EndpointIrqVerdict`]/[`EndpointMmioVerdict`], emitted as
+/// `P33-CHAIN` markers by the caller (platform modules do not log).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EndpointSec65Verdict {
+    /// Chain evidence authored onto the record — the claim path's
+    /// §6.5 input now reads the walk's verdict.
+    Authored {
+        /// The authored chain verdict.
+        verdict: ChainVerdict,
+    },
+    /// The record already declared identical evidence (a repeated
+    /// scope); the authoring pass stays idempotent.
+    AlreadyDeclared {
+        /// The already-declared chain verdict.
+        verdict: ChainVerdict,
+    },
+    /// No probe reached this endpoint (no covering MCFG entry, an
+    /// absent function, or an unreadable chain): nothing provably
+    /// readable, so nothing is authored and the record keeps its
+    /// honest-unknown fail-closed defaults.
+    Unprobed,
+    /// The walk produced evidence conflicting with what the record
+    /// already carries — refused; authored evidence never silently
+    /// diverges.
+    Conflict,
+    /// No record names the BDF (defensive — a completed join authored
+    /// it; a rejected install never reaches the consumer).
+    RecordAbsent,
+}
+
+/// 33.1 / P33-R2: author each type-1 endpoint's probed §6.5 cap-chain
+/// evidence onto its record — the read-only inventory pass, sibling of
+/// [`author_endpoint_irqs`]/[`author_endpoint_bars`]. Fail-closed per
+/// endpoint: an unprobed scope authors nothing (the claim path keeps
+/// the honest-unknown literals); `verdicts` journals every decision, in
+/// `endpoints` order, for the caller's `P33-CHAIN` markers.
+pub fn author_endpoint_sec65<const N: usize>(
+    tree: &mut DeviceTree<N>,
+    endpoints: &[PciBdf],
+    probes: &[EndpointChainProbe],
+    verdicts: &mut Vec<(PciBdf, EndpointSec65Verdict), MAX_SEC65_VERDICTS>,
+) {
+    for &bdf in endpoints {
+        let _ = verdicts.push((bdf, author_sec65_one(tree, bdf, probes)));
+    }
+}
+
+/// Author one endpoint's probed chain evidence, journalling the outcome.
+fn author_sec65_one<const N: usize>(
+    tree: &mut DeviceTree<N>,
+    bdf: PciBdf,
+    probes: &[EndpointChainProbe],
+) -> EndpointSec65Verdict {
+    let Some(probe) = probes.iter().find(|probe| probe.bdf == bdf) else {
+        return EndpointSec65Verdict::Unprobed;
+    };
+    match tree.author_sec65_evidence(&DeviceId::Pci(bdf), probe.evidence) {
+        Ok(true) => EndpointSec65Verdict::Authored {
+            verdict: probe.evidence.verdict,
+        },
+        Ok(false) => EndpointSec65Verdict::AlreadyDeclared {
+            verdict: probe.evidence.verdict,
+        },
+        // `NodeNotFound` — no record names the scope; `InvalidProperty`
+        // — a conflicting re-authorization refused.
+        Err(PlatformError::NodeNotFound) => EndpointSec65Verdict::RecordAbsent,
+        Err(_) => EndpointSec65Verdict::Conflict,
     }
 }

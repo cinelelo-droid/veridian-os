@@ -1,5 +1,6 @@
 //! PCIe ECAM read-only enumeration.
 
+pub mod capchain;
 pub mod device;
 pub mod ecam;
 pub mod topology;

@@ -4199,14 +4199,15 @@ impl CapabilitySpace {
 
             // A-17-a: kernel-gathered `IommuAssignmentInput`; no caller data.
             // R0.7 25.10: coverage/unit/RMRR/IR evidence is real — read from
-            // the frozen inventory. The §6.5 predicate fields (downstream-port
-            // P2P translation, ACS forwarding state, unsafe-capability set,
-            // peer-group integrity) have no production evidence source in
-            // this phase — the inventory carries no PCIe capability-chain
-            // walk or bus hierarchy — so they are honest unknowns and
-            // `evaluate` fail-closes them to `Blocked`. The ordering is the
-            // contract; fabricating the host-fixture defaults here would lie
-            // to the policy and widen the gate.
+            // the frozen inventory. 33.1 (P33-R2 / DQ-33-1(a)): the §6.5
+            // predicate fields (downstream-port P2P translation, ACS
+            // forwarding state, unsafe-capability set, peer-group key) are
+            // now real too — read from the endpoint record's authored
+            // cap-chain evidence (`pci::capchain`'s ECAM walk, authored at
+            // join). A record the walk never reached — unprobed or absent
+            // — keeps the honest-unknown fail-closed shape `evaluate`
+            // blocks exactly as the pre-33.1 literals did; nothing
+            // silently widens the gate.
             let input = {
                 let tree = PHASE2_STATE.get().map(|s| &s.device_tree);
                 let (coverage, iommu_unit, rmrr_covered) = match tree {
@@ -4221,6 +4222,12 @@ impl CapabilitySpace {
                     }
                     None => (DeviceProtection::Blocked, None, false),
                 };
+                // The §6.5 fields follow the record's authored evidence
+                // verbatim; `FAIL_CLOSED` is the unprobed/absent shape.
+                let sec65 = tree.map_or(
+                    crate::platform::device_tree::Sec65Assignment::FAIL_CLOSED,
+                    |tree| tree.sec65_assignment(&device_id),
+                );
                 // R0.7 25.13b (F-5): the §5.1 gate no longer consults this
                 // frozen snapshot — its `IommuIrState` can never name a sid
                 // that is only recorded by `program_device_irte` during
@@ -4232,18 +4239,18 @@ impl CapabilitySpace {
                     bdf: Some(pci_bdf),
                     coverage,
                     iommu_unit,
-                    downstream_port_translates_p2p: false,
+                    downstream_port_translates_p2p: sec65.downstream_port_translates_p2p,
                     acs: IommuAcsEvidence {
-                        peer_forwarding_disabled: None,
+                        peer_forwarding_disabled: sec65.acs_peer_forwarding_disabled,
                     },
-                    peer_group: None,
+                    peer_group: sec65.peer_group,
                     peer_group_members_assigned: false,
                     unsafe_capabilities: IommuUnsafeCapabilities {
-                        sriov_enabled: None,
-                        ari_enabled: None,
-                        ats_enabled: None,
-                        pri_enabled: None,
-                        pasid_enabled: None,
+                        sriov_enabled: sec65.unsafe_caps.sriov_enabled,
+                        ari_enabled: sec65.unsafe_caps.ari_enabled,
+                        ats_enabled: sec65.unsafe_caps.ats_enabled,
+                        pri_enabled: sec65.unsafe_caps.pri_enabled,
+                        pasid_enabled: sec65.unsafe_caps.pasid_enabled,
                     },
                     rmrr_covered,
                     // DQ-25-6: no backend programs identity mappings in this

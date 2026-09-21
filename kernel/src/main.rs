@@ -681,6 +681,24 @@ fn r02bi1_freeze_topology(
                     verdict
                 );
             }
+            // 33.1 (P33-R2 / DQ-33-1(a)): name every type-1 endpoint
+            // scope's §6.5 chain-evidence verdict — sibling of the
+            // IRQ/MMIO journals above (the read-only capchain walk's
+            // authoring outcome per endpoint).
+            for (bdf, verdict) in crate::platform::wiring::ENDPOINT_SEC65_VERDICTS
+                .lock()
+                .iter()
+                .copied()
+            {
+                crate::serial_println!(
+                    "[P33-CHAIN] author bdf seg={} bus={:#04x} dev={:#04x} fn={} verdict={:?}",
+                    bdf.segment(),
+                    bdf.bus(),
+                    bdf.device(),
+                    bdf.function(),
+                    verdict
+                );
+            }
             // S8: broker ownership BEFORE user-space (PC-7 5.1-5.4; init-order
             // proof in kernel/logs/phase2/s8/OWNERSHIP-AUDIT.md).
             match crate::platform::wiring::broker_init() {
@@ -849,6 +867,78 @@ fn collect_endpoint_bar_probes(
     heapless::Vec::new()
 }
 
+/// 33.1 (P33-R2 / P33-R3 / DQ-33-1(a)): §6.5 chain-probe sibling of
+/// [`collect_endpoint_irq_probes`]/[`collect_endpoint_bar_probes`] —
+/// the same type-1 DMAR endpoint scope walk, but each endpoint's
+/// upstream chain must be derived from an enumerated topology and this
+/// collector runs inside `run_phase11a_probe` BEFORE `pci::probe` —
+/// the only enumeration this phase — so it builds its own read-only
+/// `PciTopology` (a second `enumerate_into`; pure reads, no writes)
+/// and lets [`pci::capchain::probe_endpoint`] walk the real capability
+/// sets through the ECAM window. A scope without a covering MCFG
+/// entry, an absent function, or an unreadable chain contributes no
+/// probe — the join verdicts that endpoint `Unprobed` and authors
+/// nothing for it.
+#[cfg(all(feature = "r02b-i1-logical-topology", feature = "pci"))]
+fn collect_endpoint_chain_probes(
+    dmar: Option<&acpi::dmar::DmarTable>,
+    mcfg: Option<&acpi::mcfg::McfgTable>,
+) -> heapless::Vec<
+    crate::platform::iommu_wiring::EndpointChainProbe,
+    { crate::platform::iommu_wiring::MAX_CHAIN_PROBES },
+> {
+    use crate::platform::iommu_wiring::{EndpointChainProbe, MAX_CHAIN_PROBES};
+
+    let mut probes: heapless::Vec<EndpointChainProbe, MAX_CHAIN_PROBES> = heapless::Vec::new();
+    let (Some(dmar), Some(mcfg)) = (dmar, mcfg) else {
+        return probes;
+    };
+    let mut topology = pci::topology::PciTopology::new();
+    if pci::ecam::enumerate_into(mcfg, &mut topology).is_err() {
+        crate::serial_println!("[P33-CHAIN] topology enumeration failed; chain probes empty");
+        return probes;
+    }
+    for drhd in dmar.drhds.iter() {
+        for scope in drhd.scopes.iter() {
+            if scope.scope_type != acpi::dmar::DMAR_SCOPE_TYPE_ENDPOINT {
+                continue;
+            }
+            let Ok(bdf) = crate::platform::interrupt::PciBdf::new(
+                drhd.segment,
+                scope.bus,
+                scope.device,
+                scope.function,
+            ) else {
+                continue;
+            };
+            let pci_bdf = pci::device::Bdf {
+                segment: drhd.segment,
+                bus: scope.bus,
+                device: scope.device,
+                function: scope.function,
+            };
+            if let Some(evidence) = pci::capchain::probe_endpoint(&topology, mcfg, pci_bdf) {
+                crate::serial_println!("[P33-CHAIN] probe {} verdict={:?}", pci_bdf, evidence.verdict);
+                let _ = probes.push(EndpointChainProbe { bdf, evidence });
+            }
+        }
+    }
+    probes
+}
+
+/// `pci`-less twin: no ECAM exists in the build, so the join keeps its
+/// probe-free `Unprobed` verdicts and authors nothing.
+#[cfg(all(feature = "r02b-i1-logical-topology", not(feature = "pci")))]
+fn collect_endpoint_chain_probes(
+    _dmar: Option<&acpi::dmar::DmarTable>,
+    _mcfg: Option<&acpi::mcfg::McfgTable>,
+) -> heapless::Vec<
+    crate::platform::iommu_wiring::EndpointChainProbe,
+    { crate::platform::iommu_wiring::MAX_CHAIN_PROBES },
+> {
+    heapless::Vec::new()
+}
+
 /// `pci`-less twin: no ECAM exists in the build, so the join keeps its
 /// probe-free `Unprobed` verdicts and authors nothing.
 #[cfg(all(feature = "r02b-i1-logical-topology", not(feature = "pci")))]
@@ -869,6 +959,7 @@ fn boot_resource_hints(
 ) -> crate::platform::wiring::BootResourceHints {
     let endpoint_irq = collect_endpoint_irq_probes(dmar.as_ref(), mcfg);
     let endpoint_bars = collect_endpoint_bar_probes(dmar.as_ref(), mcfg);
+    let endpoint_chains = collect_endpoint_chain_probes(dmar.as_ref(), mcfg);
     let boot_info = unsafe { crate::BOOT_INFO };
     // Slot-21 shape: pow2-rounded framebuffer extent (cap/space.rs uses
     // `size.next_power_of_two()` for the untyped's size_bits). m-3
@@ -905,6 +996,7 @@ fn boot_resource_hints(
         dmar,
         endpoint_irq,
         endpoint_bars,
+        endpoint_chains,
     }
 }
 

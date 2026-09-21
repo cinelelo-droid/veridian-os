@@ -160,8 +160,9 @@ impl MmioWindow {
 }
 
 /// The bounded resource list a device record declares (R0.8 §1.2 /
-/// Phase 24.1): MMIO windows, declared IRQ-source singletons, and the DMA
-/// scope the device's DMA authority may cover (`None` = no DMA).
+/// Phase 24.1): MMIO windows, declared IRQ-source singletons, the DMA
+/// scope the device's DMA authority may cover (`None` = no DMA), and
+/// the §6.5 cap-chain evidence the join authored (33.1 / P33-R2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeviceResources {
     mmio: [MmioWindow; MAX_MMIO_WINDOWS],
@@ -169,6 +170,7 @@ pub struct DeviceResources {
     irq_sources: [InterruptSource; MAX_IRQ_SOURCES],
     irq_count: usize,
     dma_scope: Option<DeviceScope>,
+    sec65: Option<Sec65Evidence>,
 }
 
 impl DeviceResources {
@@ -181,6 +183,7 @@ impl DeviceResources {
             irq_sources: [InterruptSource::LegacyIsaLine { line: 0 }; MAX_IRQ_SOURCES],
             irq_count: 0,
             dma_scope: None,
+            sec65: None,
         }
     }
 
@@ -242,6 +245,159 @@ impl DeviceResources {
     /// `register_device` where the device identity is known).
     pub fn set_dma_scope(&mut self, scope: DeviceScope) {
         self.dma_scope = Some(scope);
+    }
+
+    /// The §6.5 cap-chain evidence authored at join (33.1 / P33-R2):
+    /// `None` when the walk never reached this record — the claim path
+    /// reads that as the honest-unknown fail-closed shape.
+    #[must_use]
+    pub const fn sec65(&self) -> Option<Sec65Evidence> {
+        self.sec65
+    }
+}
+
+/// 33.1 (P33-R2 / DQ-33-1(a)): the typed verdict the cap-chain walk in
+/// `pci::capchain` derives for one endpoint's upstream path. Authored
+/// onto the endpoint's [`DeviceResources`] at join — read-only
+/// evidence, never post-publish mutable (INV-DD-11) — and consumed by
+/// the claim path's `IommuAssignmentInput` assembly.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChainVerdict {
+    /// No upstream bridge exists above the endpoint — it hangs off the
+    /// segment's root bus. Peer-to-peer traffic is always
+    /// root-complex-mediated, and the IOMMU translates it.
+    RootComplexIntegrated,
+    /// The nearest downstream port provably enforces IOMMU translation
+    /// for peer-to-peer traffic: a root port (its only egress is the
+    /// root complex — P2P can only go upstream) or a switch downstream
+    /// port with ACS P2P Request Redirect supported and enabled.
+    TranslatedPort {
+        /// The translating downstream port.
+        port_bdf: PciBdf,
+    },
+    /// The nearest downstream port can forward peer-to-peer traffic
+    /// without root-complex mediation (a switch downstream port whose
+    /// ACS redirect is absent or not enabled), or its ACS state could
+    /// not be read — translation enforcement is unproven.
+    UntranslatedPort {
+        /// The port where P2P can bypass the IOMMU (or is unsettled).
+        at: PciBdf,
+    },
+    /// The walk could not resolve a downstream port: the bus is
+    /// bridge-invisible (firmware scoped it but no enumerated bridge
+    /// claims it), a type-1 bridge carries no readable PCIe capability,
+    /// an endpoint-class function wears a bridge header, or the hop
+    /// bound was exhausted.
+    ChainBreak {
+        /// The function where the walk stopped.
+        at: PciBdf,
+    },
+}
+
+/// The §6.5 unsafe-capability enable evidence (SR-IOV/ARI/ATS/PRI/PASID).
+/// `Some(bool)` is the probed enable state; `None` is unknown — an
+/// unprobed device, an unreadable capability list, or a malformed
+/// extended-capability chain — which the assignment policy evaluates
+/// fail-closed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Sec65UnsafeCaps {
+    /// SR-IOV Control bit 0 (VF Enable).
+    pub sriov_enabled: Option<bool>,
+    /// ARI Control bits 1:0 (MFVC / ACS Function Groups Enable).
+    pub ari_enabled: Option<bool>,
+    /// ATS Control bit 0 (Enable).
+    pub ats_enabled: Option<bool>,
+    /// PRI Control bit 0 (Enable).
+    pub pri_enabled: Option<bool>,
+    /// PASID Control bit 0 (Enable).
+    pub pasid_enabled: Option<bool>,
+}
+
+impl Sec65UnsafeCaps {
+    /// Every capability provably absent or inactive.
+    pub const ALL_INACTIVE: Self = Self {
+        sriov_enabled: Some(false),
+        ari_enabled: Some(false),
+        ats_enabled: Some(false),
+        pri_enabled: Some(false),
+        pasid_enabled: Some(false),
+    };
+
+    /// No capability state provably known.
+    pub const UNKNOWN: Self = Self {
+        sriov_enabled: None,
+        ari_enabled: None,
+        ats_enabled: None,
+        pri_enabled: None,
+        pasid_enabled: None,
+    };
+}
+
+/// The §6.5 evidence product the cap-chain walk authors onto an
+/// endpoint record (33.1 / P33-R2): the chain verdict plus the
+/// per-field derivations the claim path maps 1:1 onto
+/// `IommuAssignmentInput`'s predicate fields via [`Self::assignment`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sec65Evidence {
+    /// Upstream-chain verdict — governs `downstream_port_translates_p2p`.
+    pub verdict: ChainVerdict,
+    /// The endpoint's own PCI_EXP Device/Port type when it carries the
+    /// PCIe capability; `None` on conventional PCI or an unreadable
+    /// capability list.
+    pub pcie_devtype: Option<u8>,
+    /// ACS-derived peer-forwarding state on the upstream path:
+    /// `Some(true)` when forwarding is provably disabled — including
+    /// vacuously, on integrated/root-port paths where no forwarding
+    /// mechanism exists to bypass with; `None` = unknown.
+    pub acs_peer_forwarding_disabled: Option<bool>,
+    /// The five unsafe capabilities' probed enable state.
+    pub unsafe_caps: Sec65UnsafeCaps,
+    /// Multifunction peer-group key — `Some` when sibling functions
+    /// share this record's (segment, bus, device): same-slot functions
+    /// alias one requester-ID domain absent ACS source validation.
+    pub peer_group: Option<u64>,
+}
+
+/// The §6.5 field bundle `IommuAssignmentInput` gathers — derived 1:1
+/// from a record's authored [`Sec65Evidence`]; the absent/unprobed
+/// shape is the honest-unknown fail-closed default (P33-R2).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sec65Assignment {
+    /// Whether the upstream path provably translates P2P traffic.
+    pub downstream_port_translates_p2p: bool,
+    /// ACS peer-forwarding-disabled evidence (`None` = unknown).
+    pub acs_peer_forwarding_disabled: Option<bool>,
+    /// Unsafe-capability enable evidence.
+    pub unsafe_caps: Sec65UnsafeCaps,
+    /// Peer-group key, if the device is multifunction-clustered.
+    pub peer_group: Option<u64>,
+}
+
+impl Sec65Assignment {
+    /// The honest-unknown shape for records carrying no authored
+    /// evidence — identical to the pre-33.1 claim-path literals.
+    pub const FAIL_CLOSED: Self = Self {
+        downstream_port_translates_p2p: false,
+        acs_peer_forwarding_disabled: None,
+        unsafe_caps: Sec65UnsafeCaps::UNKNOWN,
+        peer_group: None,
+    };
+}
+
+impl Sec65Evidence {
+    /// Derive the §6.5 input bundle from authored evidence (1:1 onto
+    /// `IommuAssignmentInput`'s predicate fields).
+    #[must_use]
+    pub const fn assignment(&self) -> Sec65Assignment {
+        Sec65Assignment {
+            downstream_port_translates_p2p: matches!(
+                self.verdict,
+                ChainVerdict::RootComplexIntegrated | ChainVerdict::TranslatedPort { .. }
+            ),
+            acs_peer_forwarding_disabled: self.acs_peer_forwarding_disabled,
+            unsafe_caps: self.unsafe_caps,
+            peer_group: self.peer_group,
+        }
     }
 }
 
@@ -1129,6 +1285,42 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
         };
         device.resources.push_mmio_window(window)?;
         Ok(true)
+    }
+
+    /// Author the endpoint's §6.5 cap-chain evidence (33.1 / P33-R2):
+    /// the join's post-authoring hook for the walk's typed product.
+    /// Idempotent — re-authoring identical evidence (a repeated DMAR
+    /// scope) is an `Ok(false)` no-op; a conflicting re-authorization
+    /// refuses `InvalidProperty` — read-only evidence never silently
+    /// diverges. `Err(NodeNotFound)` when no record names `id`.
+    pub fn author_sec65_evidence(&mut self, id: &DeviceId, evidence: Sec65Evidence) -> Result<bool> {
+        let Some(device) = self
+            .devices
+            .iter_mut()
+            .flatten()
+            .find(|device| device.id() == *id)
+        else {
+            return Err(PlatformError::NodeNotFound);
+        };
+        match device.resources.sec65 {
+            None => {
+                device.resources.sec65 = Some(evidence);
+                Ok(true)
+            }
+            Some(existing) if existing == evidence => Ok(false),
+            Some(_) => Err(PlatformError::InvalidProperty),
+        }
+    }
+
+    /// The §6.5 assignment bundle the claim path gathers for `id` —
+    /// the record's authored cap-chain evidence mapped 1:1 (33.1 /
+    /// P33-R2); `FAIL_CLOSED` honest-unknown when the record is absent
+    /// or the walk never probed it.
+    #[must_use]
+    pub fn sec65_assignment(&self, id: &DeviceId) -> Sec65Assignment {
+        self.device(id)
+            .and_then(|device| device.resources().sec65())
+            .map_or(Sec65Assignment::FAIL_CLOSED, |e| e.assignment())
     }
 
     /// Resolve a registered device to its IOMMU unit, if scoped.
