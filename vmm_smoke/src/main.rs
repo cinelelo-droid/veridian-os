@@ -60,6 +60,15 @@ mod virtio;
 #[allow(dead_code)]
 mod pt;
 
+// Phase 32.4 — the TCG leg driver for the pt model: `pt_leg::run`
+// self-detects the pt-armed claim in the DDENV (init `pt` feature,
+// DQ-32-9) and drives the model's verbs through `RealDoor`, the live
+// syscall-door shim. Under non-pt profiles the DDENV has no e1000
+// entry and run() returns without emitting a byte — the non-pt serial
+// stream is unchanged. Declared per the 32.4 scope grant (the thin
+// runtime shim lives here as `pt_leg`'s `RealDoor`).
+mod pt_leg;
+
 use core::panic::PanicInfo;
 use core::ptr;
 
@@ -682,6 +691,14 @@ pub extern "C" fn _start() -> ! {
                     print("\n");
                 }
             }
+
+            // 8d. Phase 32.4 pt leg — fires only when the initramfs
+            //     profile armed the vmm spec's e1000 request (init
+            //     feature `pt`): drives the pt model's verbs against
+            //     the live claim caps, then the GCP-6 revoke/re-claim
+            //     handshake with init's choreo. Absent DDENV entry →
+            //     silent return, other profiles byte-identical.
+            pt_leg::run(vm_cptr, gmem_cptr);
         }
         Err(e) => {
             print("[vmm_smoke] vm_create FAILED ");
