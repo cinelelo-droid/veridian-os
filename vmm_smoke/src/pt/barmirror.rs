@@ -132,25 +132,32 @@ pub struct BarMirror {
     installed: [Installed; BAR_COUNT],
 }
 
-/// Window index → (bar owner, page offset) proof helper: a window's
-/// `phys_base` inside `[bar_base, bar_base + 4 pages)` assigns it.
+/// Window index → (bar owner, page offset) proof helper (33.3 /
+/// DQ-33-3): a BAR's span is its declared page run — the window's
+/// `phys_base` inside `[bar_base, bar_base + span_pages*PAGE)` —
+/// assigned consecutively from the base. `span_pages` is the BAR's
+/// ADVERTISED extent (`declared_len / PAGE`); a curated BAR
+/// (`declared_len == 0`) binds nothing even though its pages exist
+/// among the claim's windows.
 fn derive_span(
     windows: &[ClaimedWindow],
     used: &mut [bool; MAX_CLAIM_WINDOWS],
     bar_base: u64,
+    span_pages: u8,
 ) -> BarSpan {
     let mut span = BarSpan::default();
+    let extent = u64::from(span_pages) * PAGE;
     for (i, w) in windows.iter().enumerate() {
         if used[i] {
             continue;
         }
-        let in_run = w.phys_base >= bar_base && w.phys_base < bar_base + 4 * PAGE;
+        let in_run = w.phys_base >= bar_base && w.phys_base < bar_base + extent;
         let next_page = if span.count == 0 {
             w.phys_base == bar_base
         } else {
             w.phys_base == bar_base + u64::from(span.count) * PAGE
         };
-        if in_run && next_page && span.count < 4 {
+        if in_run && next_page && span.count < span_pages {
             if span.count == 0 {
                 span.start = i as u8;
             }
@@ -163,9 +170,9 @@ fn derive_span(
 
 impl BarMirror {
     /// Build the mirror from the claim-time shadow's decoded BARs and
-    /// the DDENV-published window set. Windows are assigned to BARs by
-    /// physical address — the 32.2 authoring leg declared them as the
-    /// BAR's first ≤4 pages in order.
+    /// the DDENV-published per-page window set (33.3: one
+    /// `ClaimedWindow` per IoMem cap). Windows are assigned to BARs by
+    /// physical address inside each BAR's advertised extent.
     #[must_use]
     pub fn new(shadow: &CfgShadow, windows: &[ClaimedWindow]) -> Self {
         let mut stored = [ClaimedWindow {
@@ -182,8 +189,10 @@ impl BarMirror {
             kinds[bar] = shadow.bar_kind(bar);
             match kinds[bar] {
                 BarKind::Mem32 | BarKind::Mem64 => {
-                    let base = shadow.bar_base(bar) & !(4 * PAGE - 1);
-                    spans[bar] = derive_span(&stored[..count], &mut used, base);
+                    let base = shadow.bar_base(bar) & !(PAGE - 1);
+                    let pages = (shadow.declared_len(bar) / PAGE as u32)
+                        .min(MAX_CLAIM_WINDOWS as u32) as u8;
+                    spans[bar] = derive_span(&stored[..count], &mut used, base, pages);
                 }
                 _ => {}
             }

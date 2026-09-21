@@ -769,15 +769,20 @@ fn collect_endpoint_irq_probes(
     probes
 }
 
-/// 32.2 (P32-R3 / DQ-32-6): BAR-dword probe sibling of
-/// [`collect_endpoint_irq_probes`] — the same type-1 DMAR endpoint
-/// scope walk, reading the six BAR dwords `0x10..0x24` READ-ONLY
-/// through the ECAM window (no `0xFFFFFFFF` size-probe writes this
-/// phase). Same legality envelope: inside `run_phase11a_probe` after
+/// 32.2 (P32-R3 / DQ-32-6), extended by 33.3 (DQ-33-3): BAR-dword
+/// probe sibling of [`collect_endpoint_irq_probes`] — the same type-1
+/// DMAR endpoint scope walk, reading the six BAR dwords `0x10..0x24`
+/// through the ECAM window. 33.3 adds the size probe: each dword is
+/// written `0xFFFFFFFF`, read back (the mask), then restored — the
+/// only truthful way to learn a BAR's real extent. The device is not
+/// decoding at this point (pre-`pci::probe`, COMMAND untouched), so
+/// the transient all-ones never reaches an active address window.
+/// Same legality envelope: inside `run_phase11a_probe` after
 /// `acpi::probe`, before `pci::probe`. A scope without a covering
 /// MCFG entry, an invalid BDF, or a failed ECAM read contributes no
 /// probe — the join verdicts that endpoint `Unprobed` and authors no
-/// windows for it.
+/// windows for it; a BAR whose size-probe write or mask read fails
+/// carries a zero mask and verdicts `BarUnsized`.
 #[cfg(all(feature = "r02b-i1-logical-topology", feature = "pci"))]
 fn collect_endpoint_bar_probes(
     dmar: Option<&acpi::dmar::DmarTable>,
@@ -819,17 +824,48 @@ fn collect_endpoint_bar_probes(
                 function: scope.function,
             };
             if let Ok(bars) = pci::ecam::read_bar_dwords(entry, pci_bdf) {
+                // 33.3: arm every BAR dword (write all-ones), read the
+                // size masks back, then restore the originals. A
+                // refused write/read leaves `masks[i] = 0` —
+                // `BarUnsized`, never a guessed extent.
+                let mut masks = [0u32; 6];
+                let mut armed = false;
+                for index in 0..6 {
+                    let offset = 0x10 + index as u16 * 4;
+                    armed |= pci::ecam::write_config_u32(
+                        entry,
+                        pci_bdf,
+                        offset,
+                        0xFFFF_FFFF,
+                    )
+                    .is_ok();
+                }
+                if armed {
+                    if let Ok(read_back) = pci::ecam::read_bar_dwords(entry, pci_bdf) {
+                        masks = read_back;
+                    }
+                }
+                for index in 0..6 {
+                    let offset = 0x10 + index as u16 * 4;
+                    let _ = pci::ecam::write_config_u32(entry, pci_bdf, offset, bars[index]);
+                }
                 crate::serial_println!(
-                    "[P32-MMIO] probe {} bars=0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x}",
+                    "[P32-MMIO] probe {} bars=0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} masks=0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x} 0x{:08x}",
                     pci_bdf,
                     bars[0],
                     bars[1],
                     bars[2],
                     bars[3],
                     bars[4],
-                    bars[5]
+                    bars[5],
+                    masks[0],
+                    masks[1],
+                    masks[2],
+                    masks[3],
+                    masks[4],
+                    masks[5]
                 );
-                let _ = probes.push(EndpointBarProbe { bdf, bars });
+                let _ = probes.push(EndpointBarProbe { bdf, bars, masks });
             }
         }
     }

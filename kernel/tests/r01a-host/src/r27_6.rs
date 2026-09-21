@@ -352,8 +352,8 @@ mod tests {
         let ResolvedClaim::Device { window_len, .. } = resolved else {
             panic!("device claim expected");
         };
-        // §2.2: mmio(0) + irq(1) + dma(1) + handle(1).
-        assert_eq!(window_len, device_window_len(0, 1, true));
+        // §2.2 (33.3): 0 mmio pages + irq(1) + dma(1) + handle(1).
+        assert_eq!(window_len, device_window_len(&[], 1, true));
         assert_eq!(window_len, 3);
 
         let mut env = Ddenv::new();

@@ -7211,6 +7211,13 @@ pub mod r32_7;
 // absorbs — cap-walk ≥0x40 lower bound + read-side Misaligned gate.
 pub mod r33_2;
 
+// ─── Phase 33.3 (p33/3-surface): the e1000 driver-coherence surface —
+// DQ-33-3 per-page claim mint (N-cap slicing, bound honesty), DQ-33-2
+// I/O-BAR deny-and-document, DQ-33-4 curated excision (MSI/MSI-X out
+// of the guest chain, BAR1/BAR3 unassigned, PCI_EXP real-and-RO),
+// P33-R4 Excised drop class, ≥32-page mirror spans.
+pub mod r33_3;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

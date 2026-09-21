@@ -129,8 +129,27 @@ mod tests {
     }
 
     fn bar_probe(bdf: PciBdf, bars: [u32; PCI_BAR_SLOTS]) -> EndpointBarProbe {
-        EndpointBarProbe { bdf, bars }
+        EndpointBarProbe {
+            bdf,
+            bars,
+            masks: [0; PCI_BAR_SLOTS],
+        }
     }
+
+    /// Probe carrying real size masks (33.3): `masks[i]` is the
+    /// size-probe read-back for BAR dword `i`.
+    fn bar_probe_sized(
+        bdf: PciBdf,
+        bars: [u32; PCI_BAR_SLOTS],
+        masks: [u32; PCI_BAR_SLOTS],
+    ) -> EndpointBarProbe {
+        EndpointBarProbe { bdf, bars, masks }
+    }
+
+    /// The 16 KiB mem32 mask — `~(0x4000-1)` in the address bits.
+    const MASK_16K: u32 = 0xFFFF_C000;
+    /// The 128 KiB mem32 mask — `~(0x20000-1)` (the real e1000 BAR0).
+    const MASK_128K: u32 = 0xFFFE_0000;
 
     /// Register the relocated declared test-device fixture — the exact
     /// record `author_declared_resources` installs (namespace 1, id 0,
@@ -331,17 +350,20 @@ mod tests {
 
     // ── DQ-32-6: BAR decode + per-page window authoring ────────────
 
-    /// A 32-bit memory BAR authors its first `min(4, MAX_MMIO_WINDOWS)`
-    /// pages as single-page windows in page order — the 26.5 restrict
-    /// is honored per page (`len=0x1000`), and the record's declared
-    /// windows land contiguously from the BAR base.
+    /// A 32-bit memory BAR authors ONE `MmioWindow` covering its whole
+    /// probed extent (33.3 / DQ-33-3) — the fabricated ≤4-page prefix
+    /// is gone; the record describes the real device.
     #[test]
-    fn memory_bar_authors_first_four_pages() {
+    fn memory_bar_authors_whole_extent() {
         let e = bdf(0, 2, 0);
         let (tree, _, mmio) = join_with_probes(
             &[raw_endpoint(0, 2, 0)],
             &[],
-            &[bar_probe(e, [0xFE40_0000, 0, 0, 0, 0, 0])],
+            &[bar_probe_sized(
+                e,
+                [0xFE40_0000, 0, 0, 0, 0, 0],
+                [MASK_16K, 0, 0, 0, 0, 0],
+            )],
         );
         assert_eq!(
             mmio.as_slice(),
@@ -363,14 +385,95 @@ mod tests {
         );
         assert_eq!(
             mmio_windows(&tree, e),
-            vec![
-                (0xFE40_0000, 0x1000),
-                (0xFE40_1000, 0x1000),
-                (0xFE40_2000, 0x1000),
-                (0xFE40_3000, 0x1000)
-            ],
-            "windows declared in BAR order, first four pages, len=0x1000"
+            vec![(0xFE40_0000, 0x4000)],
+            "ONE window at the BAR's real 16 KiB extent"
         );
+    }
+
+    /// The real e1000 shape: BAR0's probed 128 KiB extent authors one
+    /// 32-page window — the §33.3 evidence the TCG leg consumes.
+    #[test]
+    fn e1000_bar0_authors_128kib_extent() {
+        let e = bdf(0, 2, 0);
+        let (tree, _, mmio) = join_with_probes(
+            &[raw_endpoint(0, 2, 0)],
+            &[],
+            &[bar_probe_sized(
+                e,
+                [0xC10A_0000, 0xC108_0000, 0x6061, 0xC10C_0000, 0, 0],
+                [MASK_128K, MASK_128K, 0xFFFF_FFC0, 0xFFFF_C000, 0, 0],
+            )],
+        );
+        assert_eq!(
+            mmio.as_slice()[0],
+            (
+                e,
+                EndpointMmioVerdict::BarWindow {
+                    bar: 0,
+                    phys: 0xC10A_0000,
+                    pages: 32
+                }
+            ),
+            "BAR0 authors its real 128 KiB / 32-page extent"
+        );
+        assert_eq!(
+            mmio.as_slice()[1],
+            (
+                e,
+                EndpointMmioVerdict::BarWindow {
+                    bar: 1,
+                    phys: 0xC108_0000,
+                    pages: 32
+                }
+            ),
+            "BAR1 authors too — the record stays honest (curation is guest-facing only)"
+        );
+        assert_eq!(
+            mmio.as_slice()[2],
+            (e, EndpointMmioVerdict::BarIo { bar: 2, port: 0x6060 }),
+            "BAR2's I/O port is recorded, never authored"
+        );
+        assert_eq!(
+            mmio.as_slice()[3],
+            (
+                e,
+                EndpointMmioVerdict::BarWindow {
+                    bar: 3,
+                    phys: 0xC10C_0000,
+                    pages: 4
+                }
+            ),
+            "BAR3 (MSI-X window BAR) authors its 16 KiB extent"
+        );
+        assert_eq!(
+            mmio_windows(&tree, e),
+            vec![
+                (0xC10A_0000, 0x2_0000),
+                (0xC108_0000, 0x2_0000),
+                (0xC10C_0000, 0x4000)
+            ],
+            "three authored windows — 68 pages, 3 of 4 record slots"
+        );
+    }
+
+    /// A memory BAR whose size-probe mask never landed (all-zero
+    /// read-back — write refused, or the BAR isn't really
+    /// programmable) verdicts `BarUnsized` and authors NOTHING —
+    /// 33.3's replacement for the fabricated ≤4-page prefix.
+    #[test]
+    fn unsized_memory_bar_journals_barunsized() {
+        let e = bdf(0, 2, 0);
+        let (tree, _, mmio) = join_with_probes(
+            &[raw_endpoint(0, 2, 0)],
+            &[],
+            &[bar_probe(e, [0xFE40_0000, 0, 0, 0, 0, 0])],
+        );
+        assert_eq!(
+            mmio.as_slice()[0],
+            (e, EndpointMmioVerdict::BarUnsized { bar: 0 }),
+            "no mask → no fabricated extent"
+        );
+        assert!(mmio_windows(&tree, e).is_empty());
     }
 
     /// An I/O BAR (bit 0 set) journals `BarIo` with its port base and
@@ -381,7 +484,11 @@ mod tests {
         let (tree, _, mmio) = join_with_probes(
             &[raw_endpoint(0, 2, 0)],
             &[],
-            &[bar_probe(e, [0x0000_C001, 0, 0, 0, 0, 0])],
+            &[bar_probe_sized(
+                e,
+                [0x0000_C001, 0, 0, 0, 0, 0],
+                [0xFFFF_FFC0, 0, 0, 0, 0, 0],
+            )],
         );
         assert_eq!(
             mmio.as_slice(),
@@ -429,7 +536,11 @@ mod tests {
         let (tree, _, mmio) = join_with_probes(
             &[raw_endpoint(0, 2, 0)],
             &[],
-            &[bar_probe(e, [0xFE40_0800, 0, 0, 0, 0, 0])],
+            &[bar_probe_sized(
+                e,
+                [0xFE40_0800, 0, 0, 0, 0, 0],
+                [MASK_16K, 0, 0, 0, 0, 0],
+            )],
         );
         assert_eq!(
             mmio.as_slice()[0],
@@ -466,14 +577,20 @@ mod tests {
     }
 
     /// A 64-bit memory BAR merges its high dword from the next slot —
-    /// which is then NOT evaluated as a BAR of its own.
+    /// which is then NOT evaluated as a BAR of its own. The size mask
+    /// spans both dwords: `masks[1]` carries the upper extent bits.
     #[test]
     fn mem64_bar_consumes_high_slot() {
         let e = bdf(0, 2, 0);
         let (tree, _, mmio) = join_with_probes(
             &[raw_endpoint(0, 2, 0)],
             &[],
-            &[bar_probe(e, [0x0000_0004, 0x0000_0001, 0, 0, 0, 0])],
+            &[bar_probe_sized(
+                e,
+                [0x0000_0004, 0x0000_0001, 0, 0, 0, 0],
+                // 16 KiB extent: low mask ~(0x4000-1)|type, high all-ones.
+                [0xFFFF_C004, 0xFFFF_FFFF, 0, 0, 0, 0],
+            )],
         );
         assert_eq!(
             mmio.as_slice(),
@@ -495,20 +612,29 @@ mod tests {
         );
         assert_eq!(
             mmio_windows(&tree, e)[0],
-            (0x1_0000_0000, 0x1000)
+            (0x1_0000_0000, 0x4000)
         );
     }
 
-    /// `MAX_MMIO_WINDOWS` capacity bound: a second memory BAR whose
-    /// first page would exceed the record's window list verdicts
-    /// `WindowBound` and authors nothing for it.
+    /// `MAX_MMIO_WINDOWS` capacity bound: a FIFTH memory BAR's window
+    /// would exceed the record's four-slot list — `WindowBound` and
+    /// nothing authored for it (33.3: each BAR consumes one slot at
+    /// its whole extent, so the bound is hit by BAR count, not pages).
     #[test]
-    fn second_memory_bar_hits_window_bound() {
+    fn fifth_memory_bar_hits_window_bound() {
         let e = bdf(0, 2, 0);
         let (tree, _, mmio) = join_with_probes(
             &[raw_endpoint(0, 2, 0)],
             &[],
-            &[bar_probe(e, [0xFE40_0000, 0xFE50_0000, 0, 0, 0, 0])],
+            &[bar_probe_sized(
+                e,
+                [
+                    0xFE40_0000, 0xFE50_0000, 0xFE60_0000, 0xFE70_0000, 0xFE80_0000, 0,
+                ],
+                [
+                    MASK_16K, MASK_16K, MASK_16K, MASK_16K, MASK_16K, 0,
+                ],
+            )],
         );
         assert_eq!(
             mmio.as_slice(),
@@ -521,10 +647,31 @@ mod tests {
                         pages: 4
                     }
                 ),
-                (e, EndpointMmioVerdict::WindowBound { bar: 1 }),
-                (e, EndpointMmioVerdict::BarAbsent { bar: 2 }),
-                (e, EndpointMmioVerdict::BarAbsent { bar: 3 }),
-                (e, EndpointMmioVerdict::BarAbsent { bar: 4 }),
+                (
+                    e,
+                    EndpointMmioVerdict::BarWindow {
+                        bar: 1,
+                        phys: 0xFE50_0000,
+                        pages: 4
+                    }
+                ),
+                (
+                    e,
+                    EndpointMmioVerdict::BarWindow {
+                        bar: 2,
+                        phys: 0xFE60_0000,
+                        pages: 4
+                    }
+                ),
+                (
+                    e,
+                    EndpointMmioVerdict::BarWindow {
+                        bar: 3,
+                        phys: 0xFE70_0000,
+                        pages: 4
+                    }
+                ),
+                (e, EndpointMmioVerdict::WindowBound { bar: 4 }),
                 (e, EndpointMmioVerdict::BarAbsent { bar: 5 }),
             ],
         );
@@ -536,12 +683,12 @@ mod tests {
     }
 
     /// A window overlapping an already-declared window (another
-    /// record's declared MMIO) stops the BAR at the first colliding
-    /// page — `BarWindow{pages: prefix}` then `BarConflict` naming the
-    /// refused page's base. Global non-overlap (PM-INV-022) holds
-    /// post-registration.
+    /// record's declared MMIO) refuses the BAR's whole extent
+    /// atomically (33.3) — `BarConflict` names the refused window's
+    /// base; no partial prefix is declared. Global non-overlap
+    /// (PM-INV-022) holds post-registration.
     #[test]
-    fn overlapping_page_conflicts_at_first_slice() {
+    fn overlapping_window_conflicts_atomically() {
         let mut tree = DeviceTree::<512>::new();
         // A pre-existing record owns the BAR's page 2 (0xFE40_2000).
         tree.register_device(
@@ -564,7 +711,11 @@ mod tests {
             &mut tree,
             &table,
             &[],
-            &[bar_probe(e, [0xFE40_0000, 0, 0, 0, 0, 0])],
+            &[bar_probe_sized(
+                e,
+                [0xFE40_0000, 0, 0, 0, 0, 0],
+                [MASK_16K, 0, 0, 0, 0, 0],
+            )],
             &mut verdicts,
             &mut mmio_verdicts,
         )
@@ -574,17 +725,9 @@ mod tests {
             &[
                 (
                     e,
-                    EndpointMmioVerdict::BarWindow {
-                        bar: 0,
-                        phys: 0xFE40_0000,
-                        pages: 2
-                    }
-                ),
-                (
-                    e,
                     EndpointMmioVerdict::BarConflict {
                         bar: 0,
-                        phys: 0xFE40_2000
+                        phys: 0xFE40_0000
                     }
                 ),
                 (e, EndpointMmioVerdict::BarAbsent { bar: 1 }),
@@ -594,10 +737,9 @@ mod tests {
                 (e, EndpointMmioVerdict::BarAbsent { bar: 5 }),
             ],
         );
-        assert_eq!(
-            mmio_windows(&tree, e),
-            vec![(0xFE40_0000, 0x1000), (0xFE40_1000, 0x1000)],
-            "only the conflict-free prefix was authored"
+        assert!(
+            mmio_windows(&tree, e).is_empty(),
+            "the colliding BAR authors nothing — atomic per BAR"
         );
     }
 
@@ -626,7 +768,11 @@ mod tests {
         author_endpoint_bars(
             &mut tree,
             &[e],
-            &[bar_probe(e, [0xFE40_0000, 0, 0, 0, 0, 0])],
+            &[bar_probe_sized(
+                e,
+                [0xFE40_0000, 0, 0, 0, 0, 0],
+                [MASK_16K, 0, 0, 0, 0, 0],
+            )],
             &mut mmio,
         );
         assert_eq!(
@@ -648,42 +794,48 @@ mod tests {
     }
 
     /// The verdict journal is bounded: every endpoint emits at most
-    /// `1 + 2*PCI_BAR_SLOTS` entries (a BAR yields `BarWindow` +
-    /// `BarConflict` at most) — `MAX_MMIO_VERDICTS` covers probes ×
-    /// slots with no truncation.
+    /// `1 + 2*PCI_BAR_SLOTS` entries (33.3: atomic — one entry per BAR,
+    /// the bound is loose but still correct) — `MAX_MMIO_VERDICTS`
+    /// covers probes × slots with no truncation.
     #[test]
     fn verdict_journal_bound_covers_worst_case() {
         assert!(MAX_MMIO_VERDICTS >= MAX_BAR_PROBES * (1 + 2 * PCI_BAR_SLOTS));
-        // Six memory BARs on one endpoint: BAR0 authors 4 pages,
-        // BAR1..5 each WindowBound — 1 + 5 entries, within bound.
+        // Six memory BARs on one endpoint: BAR0..3 author their whole
+        // extents, BAR4 hits WindowBound, BAR5 too — 6 entries total,
+        // within bound.
         let e = bdf(0, 2, 0);
         let (tree, _, mmio) = join_with_probes(
             &[raw_endpoint(0, 2, 0)],
             &[],
-            &[bar_probe(
+            &[bar_probe_sized(
                 e,
                 [
                     0xFE40_0000, 0xFE50_0000, 0xFE60_0000, 0xFE70_0000, 0xFE80_0000, 0xFE90_0000,
                 ],
+                [MASK_16K; 6],
             )],
         );
-        // 0xFE80_0000 collides with nothing here (no declared fixture),
-        // so every later BAR is WindowBound, not BarConflict.
-        assert_eq!(mmio.len(), 1 + 5);
+        // Six mem BARs: four author (the record's bound), BAR4 and
+        // BAR5 hit WindowBound — exactly one verdict per BAR.
+        assert_eq!(mmio.len(), 6);
         assert_eq!(mmio_windows(&tree, e).len(), 4);
     }
 
     /// Delivery: authored windows publish into the InventoryPage
     /// `mmio[]` in record order (≤ `INVENTORY_MAX_MMIO`), the claim
-    /// window covers all four IoMem + irq + DMA + handle slots, and
-    /// `Ddenv::corroborate` installs consecutive cap slots.
+    /// window covers the window's per-page IoMem run + irq + DMA +
+    /// handle slots, and `Ddenv::corroborate` steps slots by pages.
     #[test]
     fn authored_windows_deliver_iomem_slots_into_ddenv() {
         let e = bdf(0, 2, 0); // claim-encoding 0x1000 (bus<<16|dev<<11|fn<<8)
         let (tree, _, _) = join_with_probes(
             &[raw_endpoint(0, 2, 0)],
             &[probe(e, 1, 11)],
-            &[bar_probe(e, [0xFE40_0000, 0, 0, 0, 0, 0])],
+            &[bar_probe_sized(
+                e,
+                [0xFE40_0000, 0, 0, 0, 0, 0],
+                [MASK_16K, 0, 0, 0, 0, 0],
+            )],
         );
         let mut page = InventoryPage::new();
         fill_inventory_page(&mut page, &tree);
@@ -691,12 +843,10 @@ mod tests {
             .iter()
             .find(|d| d.device_id == 0x1000)
             .expect("the endpoint record publishes");
-        assert_eq!(rec.mmio_count, 4);
-        assert_eq!(rec.overflow, 0, "four windows fit INVENTORY_MAX_MMIO");
-        for (j, w) in rec.mmio[..4].iter().enumerate() {
-            assert_eq!(w.phys, 0xFE40_0000 + j as u64 * 0x1000);
-            assert_eq!(w.len, 0x1000);
-        }
+        assert_eq!(rec.mmio_count, 1, "33.3: one window, whole extent");
+        assert_eq!(rec.overflow, 0);
+        assert_eq!(rec.mmio[0].phys, 0xFE40_0000);
+        assert_eq!(rec.mmio[0].len, 0x4000);
         assert_eq!(rec.irq_count, 1);
         assert_eq!(rec.irq_lines[0], 11);
         assert_eq!(rec.has_dma_scope, 1);
@@ -707,8 +857,11 @@ mod tests {
         let ResolvedClaim::Device { window_len, .. } = resolved else {
             panic!("device claim expected");
         };
-        // §2.2: mmio(4) + irq(1) + dma(1) + handle(1) = 7.
-        assert_eq!(window_len, device_window_len(4, 1, true));
+        // §2.2 (33.3): mmio(4 pages) + irq(1) + dma(1) + handle(1) = 7.
+        assert_eq!(
+            window_len,
+            device_window_len(&rec.mmio[..rec.mmio_count as usize], 1, true)
+        );
         assert_eq!(window_len, 7);
 
         let mut env = Ddenv::new();
@@ -724,12 +877,12 @@ mod tests {
             1,
         );
         let entry = &env.devices[0];
-        assert_eq!(entry.mmio_count, 4);
-        for (j, m) in entry.mmio[..4].iter().enumerate() {
-            assert_eq!(m.phys_base, 0xFE40_0000 + j as u64 * 0x1000);
-            assert_eq!(m.len, 0x1000);
-            assert_eq!(u64::from(m.cap_slot), 64 + j as u64, "IoMem caps land consecutively");
-        }
+        assert_eq!(entry.mmio_count, 1);
+        // The single DDENV entry names the FIRST page's cap slot; the
+        // claim's page run occupies slots 64..68.
+        assert_eq!(entry.mmio[0].phys_base, 0xFE40_0000);
+        assert_eq!(entry.mmio[0].len, 0x4000);
+        assert_eq!(u64::from(entry.mmio[0].cap_slot), 64);
         assert_eq!(entry.irq[0].cap_slot, 68);
         assert_eq!(entry.dma_authority_slot, 69);
         assert_eq!(entry.handle_slot, 70);
@@ -745,8 +898,22 @@ mod tests {
 
     // ── Source pins: probe leg, journal plumbing, marker strings ───
 
-    /// The read-only probe: `read_bar_dwords` exists with exactly six
-    /// `0x10..0x24` dword reads and no write path (DQ-32-6).
+    /// The READ leg stays read-only: `read_bar_dwords` exists with
+    /// six `0x10..0x24` dword reads and no write path (DQ-32-6). 33.3
+    /// moves the size-probe arming into main.rs's collect leg
+    /// (`write_config_u32` all-ones → `read_bar_dwords` → restore).
+    #[test]
+    fn main_rs_probe_arms_then_restores_pin() {
+        let main = flat(&read_anchor(MAIN));
+        assert!(
+            main.contains("pci::ecam::write_config_u32(entry,pci_bdf,offset,0xFFFF_FFFF,)"),
+            "main.rs missing the all-ones size-probe arm"
+        );
+        assert!(
+            main.contains("masks=0x{:08x}"),
+            "the probe marker carries the size masks"
+        );
+    }
     #[test]
     fn ecam_bar_probe_is_read_only_pin() {
         let src = flat(&read_anchor(ECAM));
@@ -803,10 +970,11 @@ mod tests {
             "BarWindow{",
             "bar:u8,",
             "phys:u64,",
-            "pages:u8,",
+            "pages:u32,",
             "BarIo{",
             "port:u32,",
             "BarAbsent{",
+            "BarUnsized{",
             "BarUnaligned{",
             "BarReserved{",
             "BarConflict{",

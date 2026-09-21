@@ -610,7 +610,8 @@ mod tests {
         assert_eq!(ownership::binding_of(stale_key.0, stale_key.1), None);
         assert_eq!(ownership::claim_state(&device0()), None);
         assert_eq!(ownership::claim_state(&device1()), None);
-        assert_eq!(ownership::claim_capacity_free(), (64, 64));
+        // 33.3: the binding table grew to cover the 72-cap e1000 claim.
+        assert_eq!(ownership::claim_capacity_free(), (64, 128));
     }
 
     // ── §B Binding propagation stress ─────────────────────────────
@@ -771,8 +772,8 @@ mod tests {
         let (_of2, bf2) = ownership::claim_capacity_free();
         assert_eq!(bf2, 0, "table is at MAX_DEVICE_BINDINGS");
         assert_eq!(
-            MAX_DEVICE_BINDINGS, 64,
-            "the pinned contract constant"
+            MAX_DEVICE_BINDINGS, 128,
+            "the pinned contract constant (33.3: covers 72-cap claims)"
         );
 
         // A bound copy fails closed — no partial propagation.
@@ -1383,7 +1384,7 @@ mod tests {
             mmio: [
                 InvMmio {
                     phys: DEV1_MMIO_PHYS,
-                    len: 0x2000,
+                    len: 0x1000,
                 },
                 InvMmio { phys: 0, len: 0 },
                 InvMmio { phys: 0, len: 0 },
@@ -1507,8 +1508,14 @@ mod tests {
         // The sentinels the readers decode.
         assert_eq!(DDENV_SLOT_NONE, 0xFFFF);
         assert_eq!(crate::ddenv::DDENV_MAGIC, u32::from_le_bytes(*b"DDEV"));
-        assert_eq!(crate::ddenv::device_window_len(1, 1, false), 3);
-        assert_eq!(crate::ddenv::device_window_len(1, 0, true), 3);
+        // 33.3: the window_len helper now takes the mmio slice — one
+        // IoMem cap per PAGE of each window.
+        let one_page = [crate::inventory::InvMmio {
+            phys: 0xFE80_0000,
+            len: 0x1000,
+        }];
+        assert_eq!(crate::ddenv::device_window_len(&one_page, 1, false), 3);
+        assert_eq!(crate::ddenv::device_window_len(&one_page, 0, true), 3);
         let _ = InvAuthority::EMPTY;
         let _ = AUTHORITY_RECORD_NAMESPACE;
     }

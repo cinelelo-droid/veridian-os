@@ -653,11 +653,11 @@ mod tests {
         assert_eq!(window.len(), 0x3000);
     }
 
-    /// The claim-side belt: a declarable 3-page (non-pow2) window can
-    /// never install — the plan's pow2 gate reports DEVICE_FAILED.
-    /// And an unaligned window never reaches the plan at all.
+    /// 33.3 lifted the pow2 gate: a declarable 3-page (non-pow2)
+    /// window now mints three per-page `size_bits == 12` IoMem caps.
+    /// An unaligned window still never reaches the plan at all.
     #[test]
-    fn r24_8a_claim_rejects_unmappable_window() {
+    fn r24_8a_claim_mints_unmappable_shape_as_pages() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _cleanup = ClaimTablesCleanup;
         setup_usable_ram();
@@ -692,15 +692,29 @@ mod tests {
         space
             .test_insert_cap(root, 0, caller_cap.clone())
             .expect("root self cap");
+        space
+            .device_claim(&caller_cap, packed(1, 0), 0, 10, 0, 5)
+            .expect("a page-multiple window claims (33.3: pow2 gate lifted)");
+        // Three per-page IoMem caps in declared order, then the
+        // handle (the fixture's record carries no IRQ source).
+        for p in 0..3usize {
+            let cap = space
+                .test_slot_cap(root, 10 + p)
+                .expect("per-page IoMem cap");
+            assert_eq!(cap.cap_type, CapType::IoMem);
+            let frame = space
+                .frame_object(cap.object_ref)
+                .expect("claim-minted frame");
+            assert_eq!(frame.size_bits(), crate::syscall::FRAME_OBJECT_SIZE_BITS_4K);
+            assert_eq!(
+                frame.phys_base().as_u64(),
+                DEV0_MMIO_PHYS + p as u64 * 0x1000
+            );
+        }
         assert_eq!(
-            space.device_claim(&caller_cap, packed(1, 0), 0, 10, 0, 5),
-            Err(ClaimError::Failed),
-            "non-pow2 declared window cannot claim (belt under declare)"
-        );
-        assert_eq!(
-            ownership::claim_state(&device0()),
-            None,
-            "a shape-failed claim records no lifecycle state"
+            space.test_slot_cap(root, 13).map(|c| c.cap_type),
+            Some(CapType::VirtioDevice),
+            "the device handle trails the page run"
         );
     }
 

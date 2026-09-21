@@ -58,16 +58,35 @@ pub const DDENV_CLASS_SERIAL: u8 = 5;
 /// `DeviceType::Generic(tag)` records — `class_tag` carries the tag.
 pub const DDENV_CLASS_GENERIC: u8 = 6;
 
-/// §2.2 window length a claim installs for a device record:
-/// `mmio_count` IoMem caps + `irq_count` Interrupt singletons + one
-/// DEVICE_DMA authority iff `has_dma_scope` + the device handle.
-/// Namespace-2 (authority-record) claims always install exactly one
-/// slot — the grant cap — computed by the caller, not here.
-pub const fn device_window_len(mmio_count: u8, irq_count: u8, has_dma_scope: bool) -> u16 {
-    mmio_count as u16 + irq_count as u16 + has_dma_scope as u16 + 1
+/// §2.2 window length a claim installs for a device record: one IoMem
+/// cap PER PAGE of each declared MMIO window (33.3 / DQ-33-3 —
+/// multi-page windows slice at mint) + `irq_count` Interrupt
+/// singletons + one DEVICE_DMA authority iff `has_dma_scope` + the
+/// device handle. `mmio` is the record's declared window list
+/// (`mmio[0..mmio_count]`); each window contributes `len / 4096`
+/// slots. Namespace-2 (authority-record) claims always install
+/// exactly one slot — the grant cap — computed by the caller, not
+/// here. Saturates rather than wraps: an over-`u16` program can never
+/// alias a small claim window.
+pub const fn device_window_len(mmio: &[crate::inventory::InvMmio], irq_count: u8, has_dma_scope: bool) -> u16 {
+    let mut slots = irq_count as u16 + has_dma_scope as u16 + 1;
+    let mut i = 0usize;
+    while i < mmio.len() {
+        let pages = mmio[i].len / 4096;
+        let pages16 = if pages > u16::MAX as u64 {
+            u16::MAX
+        } else {
+            pages as u16
+        };
+        slots = slots.saturating_add(pages16);
+        i += 1;
+    }
+    slots
 }
 
-/// One claimed MMIO window (§2.2: one `IoMem` cap per declared window).
+/// One claimed MMIO window (§2.2: one `IoMem` cap per PAGE of the
+/// window — `cap_slot` names the first page's slot and the run
+/// occupies `len / 4096` consecutive slots).
 #[repr(C)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DdenvMmio {
@@ -75,7 +94,7 @@ pub struct DdenvMmio {
     pub phys_base: u64,
     /// Window length in bytes.
     pub len: u64,
-    /// Child-root slot the window's `IoMem` cap was installed at.
+    /// Child-root slot the window's FIRST `IoMem` cap was installed at.
     pub cap_slot: u16,
     pub _reserved: [u8; 6],
 }
@@ -253,7 +272,15 @@ impl Ddenv {
                         cap_slot: slot,
                         _reserved: [0; 6],
                     };
-                    slot += 1;
+                    // 33.3 (DQ-33-3): the claim installs one IoMem cap
+                    // per PAGE of the window — the entry's cap_slot is
+                    // the first page's slot and the run extends
+                    // `len / 4096` slots; the next resource lands after
+                    // the whole run.
+                    let pages = window.len / 4096;
+                    slot = slot.saturating_add(
+                        u16::try_from(pages).unwrap_or(u16::MAX),
+                    );
                 }
                 for (k, &line) in rec.irq_lines[..rec.irq_count as usize].iter().enumerate() {
                     entry.irq[k] = DdenvIrq {
@@ -295,12 +322,26 @@ mod tests {
 
     #[test]
     fn window_len_matches_install_order() {
-        // TCG test device: 1 MMIO + 1 IRQ + no DMA + handle = 3 slots.
-        assert_eq!(device_window_len(1, 1, false), 3);
-        // Framebuffer: 1 MMIO + handle.
-        assert_eq!(device_window_len(1, 0, false), 2);
-        // Worst case: 4 MMIO + 2 IRQ + DMA + handle = 8.
-        assert_eq!(device_window_len(4, 2, true), 8);
+        let one = [crate::inventory::InvMmio {
+            phys: 0xFE80_0000,
+            len: 0x1000,
+        }];
+        // TCG test device: 1 page of MMIO + 1 IRQ + no DMA + handle = 3.
+        assert_eq!(device_window_len(&one, 1, false), 3);
+        // Framebuffer: 1 page of MMIO + handle.
+        assert_eq!(device_window_len(&one, 0, false), 2);
+        // Multi-page (33.3): one 4-page window = 4 IoMem caps.
+        let four_page = [crate::inventory::InvMmio {
+            phys: 0xFE80_0000,
+            len: 0x4000,
+        }];
+        assert_eq!(device_window_len(&four_page, 0, false), 5);
+        // Worst case: 4 windows of 1 page + 2 IRQ + DMA + handle = 8.
+        let four = [crate::inventory::InvMmio {
+            phys: 0xFE80_0000,
+            len: 0x1000,
+        }; 4];
+        assert_eq!(device_window_len(&four, 2, true), 8);
     }
 
     fn sample_page() -> crate::inventory::InventoryPage {

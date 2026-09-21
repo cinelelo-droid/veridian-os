@@ -91,7 +91,22 @@ mod tests {
     }
 
     fn bar_probe(bdf: PciBdf, bars: [u32; PCI_BAR_SLOTS]) -> EndpointBarProbe {
-        EndpointBarProbe { bdf, bars }
+        EndpointBarProbe {
+            bdf,
+            bars,
+            masks: [0; PCI_BAR_SLOTS],
+        }
+    }
+
+    /// 33.3: probes carry the real size-probe read-backs; the overflow
+    /// pins use a 16 KiB extent (the arithmetic they exercise is
+    /// `phys + len`, not the per-page walk that ran out of space).
+    fn bar_probe_sized(
+        bdf: PciBdf,
+        bars: [u32; PCI_BAR_SLOTS],
+        masks: [u32; PCI_BAR_SLOTS],
+    ) -> EndpointBarProbe {
+        EndpointBarProbe { bdf, bars, masks }
     }
 
     /// The production join path with both probe kinds — the exact
@@ -141,11 +156,10 @@ mod tests {
 
     // ── m-32-1: top-of-space BAR bases refuse typed, never wrap ────
 
-    /// A BAR base whose page walk runs out of u64 space partway:
-    /// `first` anchors legal windows but a later `phys + page*0x1000`
-    /// slice cannot exist — the journal carries the constructible
-    /// prefix (`BarWindow{pages:2}`) then the `BarRangeOverflow`
-    /// terminal, and nothing is authored at a wrapped low phys.
+    /// A BAR base whose whole-extent check overflows u64
+    /// (`phys + len` wraps): under 33.3's atomic authoring the verdict
+    /// is `BarRangeOverflow` naming the BAR's base, and NOTHING is
+    /// authored — no constructible prefix, no wrapped window.
     /// (`0xFFFF_FFFF_FFFF_D000` is the review's threshold input.)
     #[test]
     fn bar_walk_at_u64_top_journals_range_overflow() {
@@ -154,19 +168,16 @@ mod tests {
         let (tree, _, mmio) = join_with_probes(
             &[raw_endpoint(0, 2, 0)],
             &[],
-            &[bar_probe(e, [lo, hi, 0, 0, 0, 0])],
+            &[bar_probe_sized(
+                e,
+                [lo, hi, 0, 0, 0, 0],
+                // 16 KiB extent mask (lo dword carries the type bits).
+                [0xFFFF_C004, 0xFFFF_FFFF, 0, 0, 0, 0],
+            )],
         );
         assert_eq!(
             mmio.as_slice(),
             &[
-                (
-                    e,
-                    EndpointMmioVerdict::BarWindow {
-                        bar: 0,
-                        phys: 0xFFFF_FFFF_FFFF_D000,
-                        pages: 2
-                    }
-                ),
                 (
                     e,
                     EndpointMmioVerdict::BarRangeOverflow {
@@ -180,34 +191,34 @@ mod tests {
                 (e, EndpointMmioVerdict::BarAbsent { bar: 5 }),
             ],
         );
-        assert_eq!(
-            mmio_windows(&tree, e),
-            vec![
-                (0xFFFF_FFFF_FFFF_D000, 0x1000),
-                (0xFFFF_FFFF_FFFF_E000, 0x1000)
-            ],
-            "only the constructible prefix is declared — no wrapped window"
+        assert!(
+            mmio_windows(&tree, e).is_empty(),
+            "the overflowing window authors nothing at all"
         );
     }
 
     /// The review's literal pin input `phys = u64::MAX - 0xFFF`: the
-    /// very first page cannot exist — `BarUnaligned`, nothing
-    /// authored, and (the point of m-32-1) a typed verdict instead of
-    /// a wrap/panic.
+    /// base is page-aligned but the window's end cannot exist —
+    /// `BarRangeOverflow` (33.3: the whole `phys + len` arithmetic),
+    /// nothing authored, a typed verdict instead of a wrap/panic.
     #[test]
-    fn bar_base_past_last_page_refuses_unaligned() {
+    fn bar_base_past_last_page_journals_range_overflow() {
         let e = bdf(0, 2, 0);
         let (lo, hi) = mem64_pair(u64::MAX - 0xFFF);
         let (tree, _, mmio) = join_with_probes(
             &[raw_endpoint(0, 2, 0)],
             &[],
-            &[bar_probe(e, [lo, hi, 0, 0, 0, 0])],
+            &[bar_probe_sized(
+                e,
+                [lo, hi, 0, 0, 0, 0],
+                [0xFFFF_F004, 0xFFFF_FFFF, 0, 0, 0, 0],
+            )],
         );
         assert_eq!(
             mmio.as_slice()[0],
             (
                 e,
-                EndpointMmioVerdict::BarUnaligned {
+                EndpointMmioVerdict::BarRangeOverflow {
                     bar: 0,
                     phys: u64::MAX - 0xFFF
                 }
@@ -216,9 +227,8 @@ mod tests {
         assert!(mmio_windows(&tree, e).is_empty());
     }
 
-    /// The neighboring aligned base whose first page is legal but
-    /// whose walk overflows immediately after — `BarWindow{pages:1}`
-    /// then `BarRangeOverflow`; the `MmioWindow` contract itself is
+    /// The neighboring aligned base whose extent end overflows too —
+    /// `BarRangeOverflow`; the `MmioWindow` contract itself is
     /// unchanged (its own fail-closed reject stays pinned at r32_2).
     #[test]
     fn bar_walk_overflow_after_first_page() {
@@ -227,34 +237,26 @@ mod tests {
         let (tree, _, mmio) = join_with_probes(
             &[raw_endpoint(0, 2, 0)],
             &[],
-            &[bar_probe(e, [lo, hi, 0, 0, 0, 0])],
+            &[bar_probe_sized(
+                e,
+                [lo, hi, 0, 0, 0, 0],
+                [0xFFFF_C004, 0xFFFF_FFFF, 0, 0, 0, 0],
+            )],
         );
         assert_eq!(
-            mmio.as_slice()[..2],
-            [
-                (
-                    e,
-                    EndpointMmioVerdict::BarWindow {
-                        bar: 0,
-                        phys: 0xFFFF_FFFF_FFFF_E000,
-                        pages: 1
-                    }
-                ),
-                (
-                    e,
-                    EndpointMmioVerdict::BarRangeOverflow {
-                        bar: 0,
-                        phys: 0xFFFF_FFFF_FFFF_E000
-                    }
-                ),
-            ],
+            mmio.as_slice()[0],
+            (
+                e,
+                EndpointMmioVerdict::BarRangeOverflow {
+                    bar: 0,
+                    phys: 0xFFFF_FFFF_FFFF_E000
+                }
+            ),
         );
-        assert_eq!(
-            mmio_windows(&tree, e),
-            vec![(0xFFFF_FFFF_FFFF_E000, 0x1000)]
-        );
+        assert!(mmio_windows(&tree, e).is_empty());
         // The page-1 window (`0xFFFF_FFFF_FFFF_F000 + 0x1000`) cannot
-        // exist — the walk's terminal is the verdict, not a wrap.
+        // exist — the extent check's terminal is the verdict, not a
+        // wrap.
         assert!(MmioWindow::new(0xFFFF_FFFF_FFFF_F000, 0x1000).is_err());
     }
 

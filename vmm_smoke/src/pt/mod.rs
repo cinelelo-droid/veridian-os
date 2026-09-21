@@ -65,16 +65,17 @@ pub mod cfgshadow;
 pub mod ioapic;
 pub mod teardown;
 
-/// A claim-minted IoMem window as the DDENV publishes it: the physical
-/// base the authoring leg recorded and the child-root cap slot the
-/// claim installed. The model maps these pages only — the kernel's
-/// `owner_cspace_root` gate does the rest.
+/// A claim-minted IoMem window as the DDENV publishes it, EXPANDED to
+/// page granularity (33.3 / DQ-33-3): the claim installs one
+/// `size_bits == 12` IoMem cap per 4 KiB page of each declared window,
+/// so each `ClaimedWindow` is one page — `phys_base` the page's
+/// physical base, `cap_slot` its child-root slot. The model maps these
+/// pages only — the kernel's `owner_cspace_root` gate does the rest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ClaimedWindow {
-    /// Physical base of the declared window (first page of the BAR's
-    /// authored window run).
+    /// Physical base of the page.
     pub phys_base: u64,
-    /// Child-root slot of the window's `IoMem` cap.
+    /// Child-root slot of the page's `IoMem` cap.
     pub cap_slot: u64,
 }
 
@@ -108,8 +109,11 @@ pub struct ClaimSet {
     pub generation: u32,
 }
 
-/// Declared-window capacity — the inventory's `MAX_MMIO_WINDOWS` bound.
-pub const MAX_CLAIM_WINDOWS: usize = 4;
+/// Claimed-page capacity (33.3 / DQ-33-3): one entry per IoMem cap the
+/// claim can install — sized to the claim plan's page budget (the
+/// e1000's BAR0 32 + BAR1 32 + BAR3 4 = 68 pages, plus slack), not the
+/// inventory's per-record window count.
+pub const MAX_CLAIM_WINDOWS: usize = 72;
 
 /// `GMAP_PERM_READ | GMAP_PERM_WRITE` — the only legal perms for an
 /// IoMem leaf (`SYS_GMEM_MAP_IOMEM` refuses EXEC).
