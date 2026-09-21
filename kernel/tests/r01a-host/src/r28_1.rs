@@ -14,7 +14,9 @@
 //! The vfs domain's init-root band is the skipped idx-4 stride
 //! (240..249: pair 240/241, service staging tail 242..247 — the
 //! 272..277 pattern — anchor base 248 declared but never minted) plus
-//! the fresh staging window 600..639; the audit below is complete (the
+//! the fresh staging window 600..639 — real demand reaches 641 (38
+//! ELF pages + 4 stack, found by G4 when the assistant band took
+//! 640+); the audit below is complete (the
 //! r27_6 lesson: the table covers every occupied init-root band, not a
 //! sample). The domain arm port of vfs_server is 28.2 — this step pins
 //! only the spec, the loader acceptance, and the bands.
@@ -313,13 +315,13 @@ mod tests {
 
     /// The vfs domain's init-root footprint — the 240-stride
     /// (240..250: pair + service tail + declared-unused anchor base)
-    /// and the 600..639 staging window — proven disjoint from every
+    /// and the 600..641 real staging span — proven disjoint from every
     /// occupied init-root band (the r27_6 lesson: the table names ALL
     /// of them, not a sample).
     #[test]
     fn vfs_domain_init_root_band_audit() {
         // [lo, hi) ranges this spec owns in the init root CNode.
-        let vfs_ranges: [(u64, u64); 2] = [(240, 250), (600, 640)];
+        let vfs_ranges: [(u64, u64); 2] = [(240, 250), (600, 643)];
         // Every occupied init-root band — the r26_8 + r27_3 audit
         // lists extended with the contract bands they sampled and the
         // ranges 27.x steps added since (complete table).
@@ -355,7 +357,7 @@ mod tests {
             (490, 491, "AGENT_MEM_GRANT_SLOT 490"),
             (491, 496, "vfs mailbox 491..493 agent-profile transport (494/495 retired 28.5)"),
             (500, 600, "agent frame-staging floor (FRAME_ALLOC_START=500 + idx*1000 strides)"),
-            (640, 649, "assistant domain stride 640..648 (G3: pair+service tail+declared anchor)"),
+            (643, 652, "assistant domain stride 643..651 (G4: above vfs's real 600..642 stage span)"),
             (704, 832, "assistant staging band 704..831"),
             (1000, 1040, "console objects CPTR_CON_* 1000..1039"),
             (1200, 1240, "test-registry rodata staging 1200..1239"),
@@ -414,9 +416,9 @@ mod tests {
             (0, 2, "domain bootstrap self CNode/Untyped"),
             (2, 11, "agent contract band (registry/scratch/EPs/provider)"),
             (32, 43, "claim windows 32.. (vmm auth / tcg / e1000) + tcg extras 40..42"),
-            (64, 67, "virtio_blk claim window 64..66"),
-            (67, 69, "virtio_blk sync pair 67/68"),
-            (69, 70, "DOMAIN_DMA_EVIDENCE_SLOT 69"),
+            (64, 71, "virtio_blk claim window 64..70 (P33 per-page IoMem)"),
+            (71, 73, "virtio_blk sync pair 71/72 (relocated off the grown window)"),
+            (73, 74, "DOMAIN_DMA_EVIDENCE_SLOT 73"),
             (256, 289, "LLM windows 256..258 + 272..274 + 288"),
             (320, 321, "broker VirtioDevice slot"),
         ];

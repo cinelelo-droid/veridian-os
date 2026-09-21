@@ -60,6 +60,12 @@ pub mod inventory_fill;
 /// (the host crate aliases itself as `veridian_shared`).
 pub mod syscall_abi {
     pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
+    // G4 declared-grant contract (mirrors shared/src/syscall_abi.rs).
+    pub const AGENT_MEM_SLOT_BYTES: u64 = 4 * 1024 * 1024;
+    pub const AGENT_MEM_POOL_BYTES: u64 =
+        AGENT_MEM_SLOT_BYTES * AGENT_MEM_UNTYPED_SLOTS.len() as u64;
+    pub const ASSISTANT_WEIGHT_BASE: u64 = 0x6000_0000_0000;
+    pub const ASSISTANT_WEIGHT_BYTES: u64 = AGENT_MEM_SLOT_BYTES;
 
     // §3.7 row 70 target namespaces + access encodings (24.5a).
     pub const DEVICE_NS_PCI_BDF: u64 = 0;
@@ -6998,7 +7004,8 @@ pub mod r27_5;
 // (inventory door skipped, loops no-op, zero-entry DDENV still
 // authored at DDENV_MAP_VADDR), and the service mints still fire on
 // service=Some. Pins: the spec block, the complete init-root
-// disjointness audit (240-stride + 600..639 staging), the child-side
+// disjointness audit (240-stride + 600..642 staging — the real
+// vfs ELF+stack span), the child-side
 // band audit, and the zero-request spawn path.
 pub mod r28_1;
 
@@ -7350,6 +7357,14 @@ pub mod r35_1;
 // door wiring (hardware leg, claim-side verdict, drain retirement)
 // pinned on source.
 pub mod r35_2;
+
+// ─── Track G4 (ai/g4-staging): the declared per-domain memory grant
+// (DriverDomainSpec.mem_grant, fail-closed band validation +
+// ADR-0005-pool provisioning) and the assistant's paged vfs staging
+// leg into it — source pins plus the budget lattice.
+pub mod g4_staging;
+
+
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the

@@ -411,23 +411,24 @@ mod tests {
     }
 
     /// The enlarged-window audit: the claim-installed slots plus the
-    /// driver's own DmaDomain (DOMAIN_DMA_EVIDENCE_SLOT = 69 — a fixed
+    /// driver's own DmaDomain (DOMAIN_DMA_EVIDENCE_SLOT = 73 — a fixed
     /// disjoint slot, never handle+1 which collided with the sync pair
     /// on the authored shape) stay disjoint from every other occupied
-    /// child-cptr band — claims 32..34, the domain sync pair 67/68,
+    /// child-cptr band — claims 32..34, the domain sync pair 71/72,
     /// DOMAIN_SERVICE + notifs 96..102, the choreo/sync slots, the LLM
     /// windows, the broker device slot, and the init-side
     /// anchors/staging/grant bands.
     #[test]
     fn enlarged_vblk_window_is_disjoint_from_everything() {
-        // Authored shape: Interrupt@64, DMA auth@65, handle@66.
-        let window: core::ops::RangeInclusive<u64> = 64..=66;
+        // Grown shape (P33 per-page IoMem mint): blk's two windows
+        // stage five pages 64..68, DMA auth@69, handle@70.
+        let window: core::ops::RangeInclusive<u64> = 64..=70;
         let evidence = veridian_shared::slot_layout::DOMAIN_DMA_EVIDENCE_SLOT;
         let occupied: [(u64, u64, &str); 10] = [
             (0, 7, "domain bootstrap + agent scratch/EP slots"),
             (32, 35, "tcg_driver claim window"),
             (40, 43, "tcg_driver IRQ notif + 24.6b sync pair"),
-            (67, 69, "vblk domain sync pair (child_i2d/child_d2i)"),
+            (71, 73, "vblk domain sync pair (child_i2d/child_d2i, relocated)"),
             (96, 103, "DOMAIN_SERVICE band + req/rsp/irq notifs"),
             (256, 260, "LLM worker TCB window"),
             (272, 276, "LLM worker start-notif window"),

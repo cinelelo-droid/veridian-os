@@ -3,7 +3,8 @@
 //! The step is mostly tooling (`tools/run-r27-svc-tcg.sh`), but it adds
 //! one real code surface: the DQ-27-6 revoke-under-service
 //! choreography. The vblk spec gains a `DomainSyncNotifs` channel
-//! (I2D@67 / D2I@68 in the domain CNode, init-side 454/455) and init
+//! (I2D@71 / D2I@72 in the domain CNode — relocated off the grown
+//! 64..70 claim window, init-side 454/455) and init
 //! runs `svc_revoke_choreo_thread`: it paces the staged vfs_server's
 //! spawn on `blk` publication (the server's bounded lookup cannot
 //! outlast the domain's evidence legs — spawn_agent at BLK_LIVE, then
@@ -118,9 +119,9 @@ mod tests {
         for token in [
             "sync:Some(DomainSyncNotifs{",
             "init_i2d_slot:SVC_I2D_SLOT",
-            "child_i2d_slot:67",
+            "child_i2d_slot:71",
             "init_d2i_slot:SVC_D2I_SLOT",
-            "child_d2i_slot:68",
+            "child_d2i_slot:72",
             // The 27.3 service block is preserved (DOMAIN_SERVICE_*
             // band 96..99 + the 272..274 stride tail).
             "service:Some(DomainServiceSpec{",
@@ -291,8 +292,8 @@ mod tests {
         let src = read_anchor(DRIVER);
         let flat_src = flat(&src);
         for token in [
-            "constSVC_I2D_SLOT:u64=67;",
-            "constSVC_D2I_SLOT:u64=68;",
+            "constSVC_I2D_SLOT:u64=71;",
+            "constSVC_D2I_SLOT:u64=72;",
             "constSVC_D2I_BLK_LIVE:u64=1<<0;",
             "constSVC_D2I_LEGS_DONE:u64=1<<1;",
             "constSVC_D2I_DEATH_OK:u64=1<<2;",

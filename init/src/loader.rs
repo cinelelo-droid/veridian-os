@@ -4,6 +4,7 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use veridian_shared::ddenv::*;
 use veridian_shared::inventory::*;
 use veridian_shared::syscall_abi::{
+    AGENT_MEM_POOL_BYTES, ASSISTANT_WEIGHT_BASE, ASSISTANT_WEIGHT_BYTES,
     AUTHORITY_GRANT_VM_HOSTING, CAP_RIGHT_READ, CAP_RIGHT_WRITE, CLAIM_ACCESS_EXCLUSIVE,
     CSPACE_IOPORT_SLOT, CSPACE_SELF_SLOT, DEVICE_NS_AUTHORITY, DEVICE_NS_PCI_BDF,
     DEVICE_NS_PLATFORM, SYS_IOPORT_ENABLE,
@@ -60,6 +61,18 @@ const FRAME_ALLOC_START: u64 = 500;
 /// frame-band base is the bound that bites first.
 const AGENT_MAX_IDX: u64 = 3;
 const AGENT_MEM_GRANT_SLOT: u64 = 490;
+/// G4 (R-AI-4): per-spec grant store — the CNode that holds a domain
+/// grant's frame caps for the domain's lifetime. The child gets mapped
+/// memory, never caps; the caps live here because a revoked frame's
+/// mappings die with it (`unmap_frame_translations` runs on the
+/// reclaim pass) — `provision_zeroed_region`'s per-page revoke works
+/// for nothing that must stay mapped (latent agent-path defect,
+/// flagged to the spine; the domain path does not share it).
+const GRANT_STORE_CNODE_SLOT: u64 = 498;
+/// Store capacity: the kernel caps CNode retypes at radix 12 → 4096
+/// frame caps = 16 MiB of grant pages; the validator pins the bound.
+const GRANT_STORE_RADIX_BITS: u64 = 12;
+const GRANT_MAX_PAGES: u64 = 1 << GRANT_STORE_RADIX_BITS;
 /// 29.7c (29-rev F-29-03): the agent frame-band stride and the staging
 /// demand's fixed terms — the idx bound alone admits an agent whose
 /// band cannot hold it (idx 3's run ends at a populated Llm worker
@@ -324,6 +337,14 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
 /// frame cap so the CNode slot is recycled — the mapping lives in the
 /// child's page tables and the FrameObject registry, and the child holds
 /// mapped memory, not caps.
+///
+/// KNOWN DEFECT (found by the G4 domain-grant lane): the reclaim pass
+/// unmaps a frame's recorded translations when its last cap dies
+/// (`unmap_frame_translations` — unmap-then-free), so the per-page
+/// revoke unmaps what was just mapped and the child faults on first
+/// touch. The domain path uses `provision_domain_grant` (caps parked in
+/// a store CNode); whether agents actually needed their heaps was never
+/// proven by committed evidence — flagged for the spine, untouched here.
 fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u64) -> bool {
     const SCRATCH: u64 = 0x7000_0000_0000;
     let pages = size / 4096;
@@ -373,6 +394,78 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
         }
         if libveridian::syscalls::cnode_revoke(frame_slot) == u64::MAX {
             print("[loader] failed to recycle agent-memory grant slot\n");
+            return false;
+        }
+    }
+    true
+}
+
+/// G4 (R-AI-4): provision a domain's declared memory grant — zeroed RW
+/// pages from the ADR-0005 pool, mapped into the child VSpace, with the
+/// frame cap of every page MOVED into the store CNode (init keeps the
+/// authority so the mappings persist; the child holds memory, not
+/// caps). Fail-closed: any failure revokes the store — unmapping every
+/// page that landed — and refuses the spawn.
+fn provision_domain_grant(vspace_phys: u64, base: u64, size: u64) -> bool {
+    const SCRATCH: u64 = 0x7000_0000_0000;
+    let pages = size / 4096;
+    if retype_cnode_into(GRANT_STORE_CNODE_SLOT, GRANT_STORE_RADIX_BITS) == u64::MAX {
+        print("[loader] grant store cnode retype failed\n");
+        return false;
+    }
+    for p in 0..pages {
+        let page_vaddr = base + p * 4096;
+        let mut placed = false;
+        let mut src_idx = AGENT_MEM_NEXT_SRC.load(Ordering::Relaxed);
+        while src_idx < veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS.len() {
+            if crate::runtime::retype_frame_4k_from_into(
+                veridian_shared::syscall_abi::AGENT_MEM_UNTYPED_SLOTS[src_idx],
+                AGENT_MEM_GRANT_SLOT,
+            ) != u64::MAX
+            {
+                placed = true;
+                break;
+            }
+            src_idx += 1;
+        }
+        AGENT_MEM_NEXT_SRC.store(src_idx, Ordering::Relaxed);
+        if !placed {
+            print("[loader] agent-memory untypeds exhausted\n");
+            cnode_revoke(GRANT_STORE_CNODE_SLOT);
+            return false;
+        }
+        if frame_map(
+            AGENT_MEM_GRANT_SLOT,
+            SCRATCH,
+            veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+        ) == u64::MAX
+        {
+            print("[loader] failed scratch map for domain grant\n");
+            cnode_revoke(GRANT_STORE_CNODE_SLOT);
+            return false;
+        }
+        unsafe { core::ptr::write_bytes(SCRATCH as *mut u8, 0, 4096) };
+        if frame_unmap(AGENT_MEM_GRANT_SLOT) == u64::MAX {
+            print("[loader] failed scratch unmap for domain grant\n");
+            cnode_revoke(GRANT_STORE_CNODE_SLOT);
+            return false;
+        }
+        if vspace_map_frame(
+            AGENT_MEM_GRANT_SLOT,
+            vspace_phys,
+            page_vaddr,
+            veridian_shared::syscall_abi::FRAME_MAP_WRITE,
+        ) == u64::MAX
+        {
+            print("[loader] failed to map grant page into child vspace\n");
+            cnode_revoke(GRANT_STORE_CNODE_SLOT);
+            return false;
+        }
+        // The cap moves into the store BEFORE the next page's retype
+        // reuses the slot — the object stays alive, the mapping stands.
+        if cnode_move(AGENT_MEM_GRANT_SLOT, GRANT_STORE_CNODE_SLOT, p) == u64::MAX {
+            print("[loader] failed to park grant frame cap\n");
+            cnode_revoke(GRANT_STORE_CNODE_SLOT);
             return false;
         }
     }
@@ -1078,6 +1171,59 @@ pub struct DriverDomainSpec {
     /// endpoint, provider TCB, client endpoint) into the
     /// `DOMAIN_SERVICE_*` child band before start.
     pub service: Option<DomainServiceSpec>,
+    /// G4 (R-AI-4): optional declared memory grant — when `Some`, the
+    /// loader validates the window against the ADR-0005 pool's audited
+    /// bands and the domain-VSpace grant range, then pre-provisions it
+    /// zeroed+RW into the child before the claim loop. Fail-closed: an
+    /// invalid window or an exhausted pool refuses the spawn, and the
+    /// grant is the domain's whole budget — it holds mapped memory, not
+    /// caps, so it can never grow it.
+    pub mem_grant: Option<DomainMemGrant>,
+}
+
+/// G4 (R-AI-4): a spec-declared memory grant — a page-aligned, zeroed,
+/// RW child-VSpace window the loader provisions from the ADR-0005
+/// agent-memory pool (the same fabric `spawn_agent` uses for its heaps
+/// and the 29.7c staging fix). `bytes` is the domain's declared budget;
+/// the audit validates the band (page-aligned, non-zero, fits the pool,
+/// inside the grant window) and the domain refuses any staging stream
+/// that would overrun it.
+#[derive(Clone, Copy)]
+pub struct DomainMemGrant {
+    /// Page-aligned child VSpace base of the granted window.
+    pub base: u64,
+    /// Granted byte count — page-aligned, non-zero, ≤ the whole
+    /// [`AGENT_MEM_POOL_BYTES`] pool (the audit also requires the window
+    /// to sit inside the domain grant band, below the DDENV page).
+    pub bytes: u64,
+}
+
+/// The domain-VSpace band a `mem_grant` window may occupy: at/above the
+/// reserved weight-payload anchor `0x6000…` (the safetensors staging
+/// convention — init/src/runtime.rs) and strictly below the DDENV map
+/// page. Both ELF images and stacks live far below; nothing else a
+/// domain spec can reach lands in this band.
+const GRANT_WINDOW_BASE: u64 = 0x6000_0000_0000;
+
+/// The `mem_grant` validator — the band-side half of R-AI-4's
+/// fail-closed budget (the pool-side half is `provision_zeroed_region`
+/// returning false on untyped exhaustion). A grant is legal when it is
+/// page-aligned, non-zero, fits inside the whole ADR-0005 pool on its
+/// own (no declared grant can exceed the pool it draws from), and sits
+/// entirely inside the grant band with no wraparound.
+fn mem_grant_in_band(grant: &DomainMemGrant) -> bool {
+    grant.base % 4096 == 0
+        && grant.base >= GRANT_WINDOW_BASE
+        && grant.bytes % 4096 == 0
+        && grant.bytes != 0
+        && grant.bytes <= AGENT_MEM_POOL_BYTES
+        // One parked frame cap per page — a declaration beyond the
+        // store's radix capacity could never provision.
+        && grant.bytes / 4096 <= GRANT_MAX_PAGES
+        && grant
+            .base
+            .checked_add(grant.bytes)
+            .is_some_and(|end| end <= DDENV_MAP_VADDR)
 }
 
 /// The vmm spec's second request — present only under `pt` (32.4 /
@@ -1143,7 +1289,9 @@ const VMM_SYNC: Option<DomainSyncNotifs> = None;
 /// 242..247, anchor base 248 declared but never minted (zero requests).
 /// Its staging window is the fresh band 600..639 (above the agent
 /// frame-staging floor 500 + idx*1000, below the console objects at
-/// 1000..).
+/// 1000..) — though its real demand is 38 ELF pages + 4 stack =
+/// 600..641, two slots past the declared bound (G4 found the
+/// collision when the assistant band first occupied 640+).
 ///
 /// P26-R8: a spec here *claims* its initramfs member — init's legacy
 /// `spawn_virtio_driver`/`SYS_VIRTIO_BIND` dispatch consults
@@ -1200,6 +1348,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         ],
         sync: VMM_SYNC,
         service: None,
+        mem_grant: None,
     },
     // tcg_driver: claims the declared TCG test device (ns=1,id=0) —
     // the 24.6 demo claim→DDENV→driver path. Window at 32: IoMem@32,
@@ -1229,6 +1378,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             child_d2i_slot: 42,
         }),
         service: None,
+        mem_grant: None,
     },
     // virtio_blk_driver (P26-26.2, IRQ leg 27.6): claims the DMAR-joined
     // PCI endpoint record for the emulated virtio-blk device at
@@ -1269,25 +1419,27 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         // 27.5 (DQ-27-6): revoke-under-service choreography — the
         // service spec additionally paces the staged vfs_server's
         // spawn on `blk` publication (its bounded lookup can't outlast
-        // the domain's evidence legs). Child slots 67/68 sit between
-        // the claim window (64..66) and the DOMAIN_SERVICE_* band
+        // the domain's evidence legs). Child slots 71/72 sit above
+        // the grown claim window (64..70 under P33's per-page IoMem
+        // mint — the 64..66 shape the pair was authored against) and
+        // below the DOMAIN_SERVICE_* band
         // (96..102); the driver's evidence DmaDomain lands at 69
         // (DOMAIN_DMA_EVIDENCE_SLOT — 27.8/F-4).
         sync: Some(DomainSyncNotifs {
             init_i2d_slot: SVC_I2D_SLOT,
-            child_i2d_slot: 67,
+            child_i2d_slot: 71,
             init_d2i_slot: SVC_D2I_SLOT,
-            child_d2i_slot: 68,
+            child_d2i_slot: 72,
         }),
         // 27.3 (P27-R5): the `blk` service plumbing — the loader mints
         // the registry-EP copy, service endpoint, provider TCB, and
         // client endpoint into the DOMAIN_SERVICE_* band (child cptrs
         // 96..99), staged through init-root slots 272..274 (this
         // domain's stride tail — the legacy provider TCB sits at 232
-        // in the 230/231 stride). The claim window owns 64..66 (27.6's
+        // in the 230/231 stride). The claim window owns 64..70 (27.6's
         // authored Interrupt slot + DMA authority + handle) — disjoint
-        // from the service band, the sync pair 67/68, the evidence
-        // DmaDomain slot 69, anchors 416.., staging 342..399, choreo
+        // from the service band, the sync pair 71/72, the evidence
+        // DmaDomain slot 73, anchors 416.., staging 342..399, choreo
         // 450.., and the grant 490 by the r27_3/r27_6 audit pins.
         service: Some(DomainServiceSpec {
             name: "blk",
@@ -1298,6 +1450,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             rsp_notif_slot: 276,
             irq_notif_slot: 277,
         }),
+        mem_grant: None,
     },
     // e1000_claim_stub (P26-26.8 stretch): claims the DMAR-joined PCI
     // endpoint record for the emulated e1000 NIC at 00:02.0 — QEMU's
@@ -1352,6 +1505,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         }],
         sync: None,
         service: None,
+        mem_grant: None,
     },
     // assistant (Track G3 / R-AI-1): the AI pillar's claims-free
     // service domain — `requests = &[]` exactly like vfs, so the
@@ -1360,30 +1514,42 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // DOMAIN_SERVICE_* band (96..102) the blk/vfs carriers use. The
     // binary serves the ASSIST v1 wire (`shared::assist_contract`)
     // against a labeled stub engine — real weights are a G5 lane.
+    // G4 (R-AI-4): the declared weight budget — a 4 MiB zeroed RW
+    // grant at ASSISTANT_WEIGHT_BASE (the 0x6000… payload band)
+    // provisioned from the ADR-0005 pool before the (empty) claim
+    // loop; the domain stages `model.gguf` into it through the vfs
+    // READ stream and refuses any blob that would overrun it.
     // Slots: the nominal idx-9 pair (290/291) is NOT free — e1000's
     // staging band occupies 282..299 — so the assistant stride moved
-    // into the free band above the vfs staging window: pair 640/641,
-    // service staging tail 642..647, anchor base 648 declared for
-    // shape uniformity but never minted (zero requests), staging
-    // window 704..831 (the ELF's fabricated-weight arenas make it the
-    // largest domain image; 128 slots is generous headroom).
+    // into the free band above the vfs staging window's REAL span —
+    // vfs's ELF is 38 pages + 4 stack + DDENV = stage covers
+    // 600..642, three slots past its declared window, so the
+    // assistant band sits at 643+: pair 643/644, service staging tail
+    // 645..650, anchor base 651 declared for shape uniformity but
+    // never minted (zero requests), staging window 704..831 (the
+    // ELF's fabricated-weight arenas make it the largest domain
+    // image; 128 slots is generous headroom).
     DriverDomainSpec {
         elf_name: "assistant.elf",
-        cnode_slot: 640,
-        tcb_slot: 641,
-        anchor_base: 648,
+        cnode_slot: 643,
+        tcb_slot: 644,
+        anchor_base: 651,
         stage_slot: 704,
         grant_untyped: true,
         requests: &[],
         sync: None,
         service: Some(DomainServiceSpec {
             name: "assistant",
-            endpoint_slot: 642,
-            provider_tcb_slot: 643,
-            client_endpoint_slot: 644,
-            req_notif_slot: 645,
-            rsp_notif_slot: 646,
-            irq_notif_slot: 647,
+            endpoint_slot: 645,
+            provider_tcb_slot: 646,
+            client_endpoint_slot: 647,
+            req_notif_slot: 648,
+            rsp_notif_slot: 649,
+            irq_notif_slot: 650,
+        }),
+        mem_grant: Some(DomainMemGrant {
+            base: ASSISTANT_WEIGHT_BASE,
+            bytes: ASSISTANT_WEIGHT_BYTES,
         }),
     },
     // vfs_server (28.1, P28-R5 / DQ-28-1): the first claims-free
@@ -1402,7 +1568,9 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // requests). The staging window 600..639 sits in the free band
     // above the agent frame-staging floor (FRAME_ALLOC_START=500 +
     // idx*1000 strides — the registry uses ~a dozen slots) and below
-    // the console objects (CPTR_CON_* at 1000..).
+    // the console objects (CPTR_CON_* at 1000..). Its real span runs
+    // to 641 — the assistant band opens at 642 to keep the overflow
+    // slot-free (G4).
     DriverDomainSpec {
         elf_name: "vfs_server.elf",
         cnode_slot: 240,
@@ -1421,6 +1589,7 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
             rsp_notif_slot: 246,
             irq_notif_slot: 247,
         }),
+        mem_grant: None,
     },
 ];
 
@@ -1565,6 +1734,16 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
             }
         }
         resolved[i] = Some(res);
+    }
+
+    // 1.5. G4 (R-AI-4): a declared `mem_grant` must validate BEFORE any
+    //    object exists — the audit refuses the spawn outright rather
+    //    than running a domain on a partial or out-of-band budget.
+    if let Some(grant) = &spec.mem_grant {
+        if !mem_grant_in_band(grant) {
+            print("[loader] domain memory grant out of band; spawn denied\n");
+            return false;
+        }
     }
 
     // 2. Child objects: TCB cap + radix-12 root CNode. The cnode
@@ -1727,6 +1906,25 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
             return false;
         }
         stage += 1;
+    }
+
+    // 5.5. Declared memory grant (G4 / R-AI-4): provision the spec's
+    //    zeroed RW window from the dedicated ADR-0005 pool, per-page
+    //    retype→scratch-zero→map→park — the frame caps live in the
+    //    store CNode for the domain's lifetime (a revoked frame's
+    //    mappings die with it). The grant consumes no spec staging
+    //    slots: it stages every page through AGENT_MEM_GRANT_SLOT and
+    //    moves it into the store behind itself. Exhaustion refuses — a
+    //    domain must never run on a partial budget.
+    if let Some(grant) = &spec.mem_grant {
+        if !provision_domain_grant(vspace_phys, grant.base, grant.bytes) {
+            print("[loader] memory grant provisioning failed; spawn denied\n");
+            spawn_unwind(spec, stage, 0, true);
+            return false;
+        }
+        print("[loader] memory grant provisioned bytes=");
+        tcg_print_u64(grant.bytes);
+        print("\n");
     }
 
     // 6. Claims — one per declared request, anchors at

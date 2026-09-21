@@ -38,17 +38,22 @@ use assistant_decode::{
     TinyTransformer,
 };
 use libveridian::ddenv::{Ddenv, DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_VERSION};
-use libveridian::ipc::{RegisterRequest, ServiceName, OP_REGISTER};
+use libveridian::ipc::{RegisterRequest, ServiceName, OP_LOOKUP, OP_REGISTER};
 use libveridian::syscalls::{
     print, signal, tcb_configure, tcb_create, tcb_start, thread_arg0, wait, yield_now,
 };
 use libveridian::types::{
-    CapRights, CapType, Capability, MessageRegisters, RecvOutput,
+    CapRights, CapType, Capability, MessageRegisters, RecvOutput, ASSISTANT_WEIGHT_BASE,
+    ASSISTANT_WEIGHT_BYTES,
 };
 use microtensor_core::{DispatchPolicy, PlatformFeatures};
 use microtensor_kv_cache::layout::KvShape;
 use microtensor_kv_cache::ring::RingKvCache;
 use veridian_shared::assist_contract as ac;
+use veridian_shared::d3_contract::{
+    D3_OP_ACK, D3_OP_CHUNK, D3_OP_DONE, D3_OP_ERR, D3_OP_NEXT, D3_VFS_CLOSE,
+    D3_VFS_HELLO, D3_VFS_OPEN, D3_VFS_READ,
+};
 use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
     DOMAIN_SERVICE_REGISTRY_SLOT, DOMAIN_SERVICE_REQ_NOTIF_SLOT,
@@ -562,6 +567,15 @@ extern "C" fn rust_entry() -> ! {
     }
     print("[ASSIST] ASSIST_DDENV_CORROBORATED devices=0\n");
 
+    // G4 (R-AI-4): stage the model blob into the declared grant first —
+    // the leg needs only the vfs door, not the engine machinery, and
+    // its markers land before anything downstream can race them. A
+    // file on the blk-hosted fs through the vfs domain door, every
+    // landed word bound-checked against ASSISTANT_WEIGHT_BYTES.
+    // Non-fatal by design: a profile without vfs skips; a blob that
+    // overruns is refused; the door still serves either way.
+    stage_weights();
+
     // Provider thread first: it owns the engine + session table and
     // starts answering the mailbox immediately. The minted provider
     // TCB@98 inherits this domain's VSpace/CSpace (stack
@@ -638,6 +652,207 @@ fn register_assistant() {
     }
     print("[ASSIST] ASSIST_REGISTERED name=assistant\n");
     let _ = DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT;
+}
+
+// ── G4: weight staging (R-AI-4 declared budget, standard fabric) ─────
+//
+// The loader pre-provisioned the declared grant — a zeroed, RW window
+// at ASSISTANT_WEIGHT_BASE, ASSISTANT_WEIGHT_BYTES, drawn from the
+// ADR-0005 agent-memory pool and mapped before our first instruction
+// (the spec's `mem_grant`; a spawn whose declaration is invalid or
+// unprovisionable is denied outright, so a running domain holds the
+// whole declared band). We hold mapped memory, not caps — there is no
+// door by which the region grows; the grant IS the budget, and every
+// staged word is bound-checked against it before it lands.
+//
+// The staging path is deliberately the standard fabric (R-AI-5): the
+// blob is an ordinary file on the blk-hosted fs — vfs serves it
+// through the registered domain door in ≤2048-byte READ windows, each
+// answered word-for-word by D3_OP_NEXT pulls. A bulk-map door would
+// be an ABI amendment — the architect's seat, not this lane; the paged
+// pull is the honest shape today.
+//
+// Fail-closed: a stream that would overrun the grant is refused
+// mid-pull — the fd closes, `WGT_REFUSED` reports it, and the staged
+// prefix is never parsed. Profiles without a vfs (the G3 image)
+// record `WGT_SKIP` — the domain still serves.
+
+/// Bounded vfs lookup — the assistant spawns before `vfs_server` in
+/// table order, so the lookup retries across vfs's mount+register
+/// window (the blk driver's client leg runs the same discipline).
+/// Bounded-but-generous: the assistant spawns ahead of vfs in the
+/// DRIVER_DOMAINS order, so the lookup has to cover vfs's whole
+/// spawn+mount+register window under TCG (the yield gives the
+/// scheduler the cycles to get it there). Exhaustion is honest —
+/// `WGT_SKIP reason=vfs-absent`, never a hang.
+const VFS_LOOKUP_RETRIES: u32 = 1 << 22;
+/// vfs read window — the server's RD_STAGE bound (D3_VFS_READ caps at
+/// 2048 bytes; every landed pull is bound-checked before it writes).
+const VFS_READ_WINDOW: u64 = 2048;
+/// The staged blob — fabricated by `tools/build_d1_disk.py
+/// --with-model` (a valid GGUF v3 header, zero tensors, one metadata
+/// key) so the leg ends in a real `GgufFile::parse`.
+const WGT_FILE: &str = "model.gguf";
+
+fn stage_weights() {
+    let base = ASSISTANT_WEIGHT_BASE as usize;
+    let cap = ASSISTANT_WEIGHT_BYTES as usize;
+
+    // Corroborate the grant end-to-end: a read-write probe on the
+    // first and last words — a short or missing grant faults here
+    // (fail-visible, not silent).
+    unsafe {
+        let first = base as *mut u64;
+        let last = (base + cap - 8) as *mut u64;
+        first.write(0xA555_4475_6E74_0001);
+        last.write(0xA555_4475_6E74_0002);
+        let ok = first.read() == 0xA555_4475_6E74_0001
+            && last.read() == 0xA555_4475_6E74_0002;
+        first.write(0);
+        last.write(0);
+        if !ok {
+            print("[ASSIST] WGT_FAIL reason=grant-probe\n");
+            return;
+        }
+    }
+    print("[ASSIST] WGT_GRANT base=");
+    print_hex(ASSISTANT_WEIGHT_BASE);
+    print(" bytes=");
+    print_dec(ASSISTANT_WEIGHT_BYTES);
+    print("\n");
+
+    // Look `vfs` up — deadline-armed calls only, bounded retry.
+    let mut vfs_ep = u64::MAX;
+    for _ in 0..VFS_LOOKUP_RETRIES {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = OP_LOOKUP;
+        let name = ServiceName::from_str("vfs").into_words();
+        msg.words[1] = name[0];
+        msg.words[2] = name[1];
+        msg.words[3] = name[2];
+        msg.words[4] = name[3];
+        msg.info.length = 5;
+        let mut out = RecvOutput::new();
+        if call_deadline(DOMAIN_SERVICE_REGISTRY_SLOT, &msg, &mut out) != 0 {
+            yield_now();
+            continue;
+        }
+        if out.words[0] == 0 && out.extra_caps_count > 0 {
+            vfs_ep = out.cap_slots[0];
+            break;
+        }
+        yield_now();
+    }
+    if vfs_ep == u64::MAX {
+        print("[ASSIST] WGT_SKIP reason=vfs-absent\n");
+        return;
+    }
+    if call_words(vfs_ep, &[D3_VFS_HELLO, 0, 0, 0, 0, 0, 0, 0]) != D3_OP_ACK {
+        print("[ASSIST] WGT_SKIP reason=vfs-hello\n");
+        return;
+    }
+    let mut open = [0u64; 8];
+    open[0] = D3_VFS_OPEN;
+    let name = ServiceName::from_str(WGT_FILE).into_words();
+    open[1] = name[0];
+    open[2] = name[1];
+    open[3] = name[2];
+    open[4] = name[3];
+    let fd = call_words(vfs_ep, &open);
+    if fd == D3_OP_ERR {
+        print("[ASSIST] WGT_SKIP reason=vfs-open\n");
+        return;
+    }
+    print("[ASSIST] WGT_OPEN name=model.gguf fd=");
+    print_dec(fd);
+    print("\n");
+
+    // Windowed pull: READ arms the server stage; NEXT pulls one u64 at
+    // a time until DONE. Each word writes 8 bytes — bound-checked
+    // against the declared budget BEFORE the store. At a full grant
+    // the window shrinks to nothing, so the leg issues an 8-byte probe
+    // read: DONE means the blob is exactly the budget (boundary-exact
+    // Ok); a word means it overruns — refuse.
+    let mut off = 0usize;
+    loop {
+        let room = cap - off;
+        let want = if room == 0 {
+            8
+        } else {
+            (room as u64).min(VFS_READ_WINDOW)
+        };
+        if call_words(vfs_ep, &[D3_VFS_READ, fd, want, 0, 0, 0, 0, 0]) != D3_OP_CHUNK {
+            let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+            print("[ASSIST] WGT_FAIL reason=vfs-read\n");
+            return;
+        }
+        let mut window_words = 0usize;
+        loop {
+            let w = call_words(vfs_ep, &[D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0]);
+            if w == D3_OP_DONE {
+                break;
+            }
+            if w == D3_OP_ERR || w == u64::MAX || w == u64::MAX - 1 {
+                let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+                print("[ASSIST] WGT_FAIL reason=vfs-pull\n");
+                return;
+            }
+            if off + 8 > cap {
+                let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+                print("[ASSIST] WGT_REFUSED reason=over-budget\n");
+                return;
+            }
+            unsafe {
+                ((base + off) as *mut u64).write(w);
+            }
+            off += 8;
+            window_words += 1;
+        }
+        if window_words == 0 {
+            break; // stream reached EOF inside this window
+        }
+    }
+    let _ = call_words(vfs_ep, &[D3_VFS_CLOSE, fd, 0, 0, 0, 0, 0, 0]);
+    print("[ASSIST] WGT_STAGED bytes=");
+    print_dec(off as u64);
+    print("\n");
+
+    // The hand-off is the zero-copy surface the engine sees: a
+    // contiguous &[u8] over the staged range.
+    let staged =
+        unsafe { core::slice::from_raw_parts(base as *const u8, off) };
+    match assistant_model::GgufFile::parse(staged) {
+        Ok(g) => {
+            let named = matches!(
+                g.get_str(b"general.name"),
+                Ok(Some(v)) if v == b"g4stub".as_slice()
+            );
+            print("[ASSIST] WGT_MODEL_OK bytes=");
+            print_dec(off as u64);
+            print(" tensors=");
+            print_dec(g.tensor_count());
+            print(" meta=");
+            print_dec(g.metadata_count());
+            if named {
+                print(" name=g4stub");
+            }
+            print("\n");
+        }
+        Err(_) => print("[ASSIST] WGT_FAIL reason=gguf-parse\n"),
+    }
+}
+
+/// A deadline-armed SYS_CALL of an 8-word message; returns the reply's
+/// word0 (the reply-bound door's only channel — SYS_REPLY_RECV carries
+/// one word). Same shape as the blk driver's `call_words`.
+fn call_words(ep: u64, words: &[u64; 8]) -> u64 {
+    let mut msg = MessageRegisters::new();
+    for i in 0..8 {
+        msg.words[i] = words[i];
+    }
+    msg.info.length = 8;
+    let mut out = RecvOutput::new();
+    call_deadline(ep, &msg, &mut out)
 }
 
 // ── Evidence session (mailbox legs) ─────────────────────────────────

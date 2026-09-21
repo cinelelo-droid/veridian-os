@@ -118,10 +118,11 @@ pub const DOMAIN_SERVICE_IRQ_NOTIF_SLOT: u64 = 102;
 /// Deriving it as `handle_slot + 1` collided with the domain sync pair
 /// (67/68) on the authored (IRQ-bearing) claim shape — handle@66 →
 /// dest 67 = `child_i2d_slot`. The child-CNode map is 0/1 Minimal root,
-/// claim window at most 64..=66, sync pair 67/68, service band +
-/// notifs 96..=102 — 69 is the first slot above the sync pair that no
-/// lane occupies.
-pub const DOMAIN_DMA_EVIDENCE_SLOT: u64 = 69;
+/// the grown claim window runs 64..=70 under P33's per-page IoMem mint
+/// (sync pair relocated to 71/72 — the same drift class the 33.4 flag
+/// recorded for the pt spec), service band + notifs 96..=102 — 73 is
+/// the first slot above both that no lane occupies.
+pub const DOMAIN_DMA_EVIDENCE_SLOT: u64 = 73;
 
 /// 27.5: the `blk` provider door endpoint, minted into the vfs_server
 /// child's CSpace by the init choreo — a spawn_agent child's SYS_CALL

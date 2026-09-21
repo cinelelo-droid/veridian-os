@@ -137,7 +137,7 @@ mod tests {
             (2, 6, "agent scratch/self-EP/provider/client slots"),
             (32, 35, "tcg_driver claim window (32..34) + vmm/e1000 base 32"),
             (40, 43, "tcg_driver IRQ notif + sync pair"),
-            (64, 67, "virtio_blk claim window 64/65 + DmaDomain 66"),
+            (64, 71, "virtio_blk claim window 64..70 (P33 per-page IoMem mint)"),
             (256, 259, "LLM worker TCB window (3 wide)"),
             (272, 275, "LLM worker start-notif window (3 wide)"),
             (288, 289, "LLM done notification"),

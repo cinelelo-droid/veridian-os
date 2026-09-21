@@ -251,12 +251,13 @@ mod tests {
             "access:CLAIM_ACCESS_EXCLUSIVEasu8",
             "base_slot:64",
             // 27.5 (DQ-27-6): the revoke-under-service sync channel —
-            // I2D@67/D2I@68 in the domain CNode, init-side at the
+            // I2D@71/D2I@72 in the domain CNode (above the grown
+            // claim window), init-side at the
             // 27.5 service choreography slots.
             "init_i2d_slot:SVC_I2D_SLOT",
-            "child_i2d_slot:67",
+            "child_i2d_slot:71",
             "init_d2i_slot:SVC_D2I_SLOT",
-            "child_d2i_slot:68",
+            "child_d2i_slot:72",
         ] {
             assert!(block.contains(token), "spec block missing {token}");
         }
