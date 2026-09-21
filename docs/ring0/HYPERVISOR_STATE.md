@@ -192,3 +192,34 @@ histogram gate) are K-pending on the AMD nested-KVM box, recorded
 run-ready in `kernel/logs/r31-k/NOTES.md` with the r30-k legs carried
 verbatim (user-owned provisioning). VMX rows unchanged (Phase-41 Intel
 matrix).
+
+## Phase-32 status note (2026-09-21, PLAN-PHASE32 32.7 — status text only)
+
+Phase 32 is the passthrough-mechanism phase — the `vmm` claims a real
+PCI endpoint (the e1000 `0000:00:02.0`, P32-R2/DQ-32-3) like any
+driver domain and hands it to a guest. Landed: the A-32-1
+`SYS_GMEM_MAP_IOMEM` door (row 74 — claim-minted IoMem pages guest-map
+as UC NPT leaves, `NptPerms` memory-type bits) and the A-32-4
+`SYS_DEVICE_CFG` door (row 75 — config-space reads + masked
+`PCI_COMMAND` writes); the join-time BAR-window authoring leg
+(per-page `len=0x1000` slices, read-only probes — DQ-32-6) with the
+GSI-11 relocation freeing the e1000's INTx route (DQ-32-7); and the
+`vmm_smoke/src/pt/` passthrough device model — config-space shadow +
+write whitelist + drop histogram, BAR mirror, the RAM-backed IOAPIC
+INTx model, INV-PT-1 bookkeeping, and the teardown orderer (evidence
+class H — host pins, no guest instruction executed). T-evidenced under
+the `pt` TCG profile (`kernel/logs/r32-4/`, `r32-6/`, both IR
+postures): the claim set minted and DDENV-corroborated, a real e1000
+`STATUS` read through the vmm's own IoMem mapping, `GMEM_MAP_IOMEM`
+accept + typed refusals, the honest `DMA_ATTACH_DEVICE` refusal
+(`VirtioDevice entry not found` — the tagged-inert handle resolution,
+P32-R9/DQ-32-5), Interrupt bind + INTx inject/EOI/ACK machinery, and
+the teardown/re-claim sequence (GCP-6, no `RevokeIndeterminate`). All
+SVM runtime rows stay **host-gated (K)** verbatim — the
+guest-observation legs 32-K1..32-K5 (the bare payload's `STATUS` read
+at the guest-chosen BAR GPA, the INTx chain end-to-end, the attach
+status question, the UC-leaf read-back, live-guest teardown/re-claim)
+are K-pending on the AMD nested-KVM box, recorded run-ready in
+`kernel/logs/r32-k/NOTES.md` with the r31-k legs carried verbatim
+(user-owned provisioning). VMX rows unchanged (Phase-41 Intel
+matrix).

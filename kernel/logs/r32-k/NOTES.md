@@ -5,7 +5,9 @@ this file is evidence. It is the run-ready record the plan requires:
 when the box exists, these legs execute as the phase's `r32-k`
 evidence step without re-planning (P32-R8 — the P31-R6 shape carried).
 Serial logs + `.cmd.txt` sidecars land in `kernel/logs/r32-k/`
-(force-add — `*.log` is gitignored). Final form at lane **32.5**:
+(force-add — `*.log` is gitignored). Final form at lane **32.5**
+(verified final at **32.7** — the sweep lane appended the 31-rev
+n-31-1(i) absorb in the carries section below):
 `kernel/logs/r31-k/NOTES.md` legs **K-1..K-5** (+ the A-29-1 full
 traversal `Cpuid→Io→Msr→Msr→Npf→Halt`, the §9.5 currency pin, and the
 F-22-9 wrapper table) and **31-K1..31-K6** are carried verbatim below
@@ -935,6 +937,17 @@ a status-tail append is 32.7's surface.
 - F-13/F-15 (IRQ fault drain / bind-ack leg unexecuted) — F-15's
   substance IS 32-K2's end-to-end leg: still K-pending, carried
   unchanged.
+- **32.7 absorb** — the 31-rev attention item n-31-1(i) is recorded
+  into this record (ruled accept-as-documented at 31-rev; the note
+  was never carried): virtio doorbell writes are **not
+  status-gated** — a post-`NEEDS_RESET` doorbell still services live
+  queues. The model is pure mechanism; **the VMM dispatcher owns
+  gating.** The dispatcher-side expectation applies to the
+  virtio-model legs on the K boot (31-K1/31-K2/31-K5 — and 31-K6's
+  histogram stays the honesty gate on *where* doorbells land): the
+  vmm's dispatch loop, not the model, is expected to stop feeding
+  doorbells to a `NEEDS_RESET` device — observe and record that
+  behaviour verbatim, promote nothing.
 - MSI/MSI-X-authored IRQs, trigger/polarity, `SYS_VCPU_KICK`, async
   VMM channel → Phase 36 (unchanged); e1000 BAR0 full coverage +
   the I/O BAR port-I/O door → Phase-33 residuals (DQ-32-6/DQ-32-10);

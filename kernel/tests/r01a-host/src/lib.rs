@@ -7195,6 +7195,14 @@ pub mod r32_5;
 // states the T leg produces, witness-before-door, and the exact
 // MAX_STEPS bound. The T-side order pin rides the r32-6 logs.
 pub mod r32_6;
+
+// ─── Phase 32.7 (p32/7-sweep): the carries + doc-tails sweep — the
+// 31.9 analog: r32-k final form verified, every carries row
+// re-dispositioned, the docs/ring0 status tails + the AD-3 R-LDD-5
+// status line appended, the config-write histogram committed, and the
+// 31-rev attention-item absorb landed. Structural pins only — read
+// files, assert shapes, no behaviour execution.
+pub mod r32_7;
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

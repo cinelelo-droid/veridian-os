@@ -615,3 +615,51 @@ TCG), and the N6+F-30-06-1 bounded-resource teardown pair. The boot
 milestone stays re-sequenced to the first K-capable phase (DQ-30-8);
 the `vbridge` daemon + `tools/linux-guest/` recipe carry there
 (DQ-31-8).
+
+## Phase-31 close-out and Phase-32 direction (2026-09-21)
+
+**Phase 31 — the paravirtual-transport phase: CLOSED.** The 31-rev
+internal review returned REVISE (0C/2M/6m/6n —
+`REVIEW-INTERNAL-PHASE31-2026-09-20.md`) and the corrective lane 31.10
+merged (`bb58374`, merge `8fab519`): vsock shell-aware indirect-chain
+consumption (M-31-1), pend-saturation `NEEDS_RESET` (M-31-2), the four
+minor closes, and the TCG raw-log commit convention restored
+(`kernel/logs/r31-10/`). Host suite 1952/0/19 + 19 doctests at the
+Phase-32 base. Delivered host-side (class H): the virtio-pci transport
++ split-virtqueue engine + `GuestMem`, the virtio-console and
+virtio-vsock models (`vmm_smoke/src/virtio/`), and the VB1 codec
+harness (`vmm_smoke/src/vb1/`) over the ratified wire — plus the
+F-30-05-1/A-31-BLK corrective (BLK-CONF v3 28/28 on TCG), the
+N6+F-30-06-1 bounded-resource pair, and `MAX_IO_INTERCEPTS` 16→64.
+Every guest-instruction leg stayed K-parked in
+`kernel/logs/r31-k/NOTES.md` — carried verbatim into `r32-k`.
+
+**Phase 32 — the passthrough-mechanism phase (in flight).** The other
+half of the LDD thesis (`PLAN-PHASE32.md`): the `vmm` claims a real
+PCI endpoint exactly as `virtio_blk_driver` did — the e1000
+`0000:00:02.0` (P32-R2/DQ-32-3, displaces no provider) — and hands it
+to a guest. Landed mechanisms: **A-32-1 `SYS_GMEM_MAP_IOMEM` (row
+74)** — claim-minted IoMem pages guest-mapped as UC NPT leaves
+(`NptPerms` gained memory-type bits, DQ-32-2) — and **A-32-4
+`SYS_DEVICE_CFG` (row 75)** — the config-space read/masked-write door
+with the dual handle resolution (working entry + tagged-inert
+packed-target decode, DQ-32-8); join-time real-inventory BAR authoring
+(per-page `len=0x1000` slices ≤`MAX_MMIO_WINDOWS`, read-only probes,
+DQ-32-6) and the GSI-11 freeing relocation `DECLARED_TEST_DEVICE_IRQ`
+11→5 (DQ-32-7(a)); the `vmm_smoke/src/pt/` passthrough device model —
+config-space shadow + whitelist + drop histogram (P32-R4), BAR mirror
+over `GMEM_MAP_IOMEM` (P32-R3), the RAM-backed IOAPIC INTx chain
+(P32-R6), INV-PT-1 bookkeeping (P32-R5), and the teardown orderer
+(32.6). T-evidenced under the `pt` TCG profile
+(`tools/run-r32-pt-tcg.sh`, both IR postures): the full claim set
+minted + DDENV-corroborated, the real e1000 `STATUS` read through the
+vmm's own IoMem mapping, the door's typed refusals exercised, and the
+honest attach verdict recorded verbatim — `attach=never` with the real
+gate named (`VirtioDevice entry not found` at tagged-inert handle
+resolution, upstream of the §6.5 `Blocked` — P32-R9/DQ-32-5; the PCIe
+cap-chain/topology evidence work is the recorded Phase-33-or-37
+candidate). The guest-observation legs 32-K1..32-K5 — bare-payload
+`STATUS` read at the guest-chosen GPA (the phase's exit criterion),
+the INTx chain end-to-end, the attach status question, the UC-leaf
+read-back, live-guest teardown/re-claim — are K-parked run-ready in
+`kernel/logs/r32-k/NOTES.md`, self-labeled not-evidence (P32-R8).
