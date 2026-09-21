@@ -363,6 +363,7 @@ VMM_MARKERS=(
     "[vmm_smoke] pt ioapic re-inject ok"
     "[vmm_smoke] pt teardown plan steps="
     "[vmm_smoke] pt teardown run ok"
+    "[vmm_smoke] pt teardown order="
     "[vmm_smoke] pt legs done"
     "[vmm_smoke] pt caps dead (cfg+irq+iomem refused)"
     "[vmm_smoke] pt gen2 caps live gen="
@@ -379,6 +380,20 @@ STUB_MARKERS=(
     "[loader] device claim failed"
     "DEVICE_CLAIMED"
     "; spawn denied"
+)
+# 32.6 — the teardown/kill-switch order pin. The teardown→re-claim
+# sequence crosses the vmm/init domain boundary, so it needs its own
+# chain (the per-domain chains above can't pin the interleave).
+TD_ORDER_MARKERS=(
+    "[vmm_smoke] pt teardown plan steps=12"
+    "[vmm_smoke] pt teardown run ok"
+    "[vmm_smoke] pt teardown order="
+    "[vmm_smoke] pt legs done"
+    "[init-pt] anchor revoked"
+    "[vmm_smoke] pt caps dead (cfg+irq+iomem refused)"
+    "[init-pt] re-claim gen="
+    "[vmm_smoke] pt gen2 caps live gen="
+    "[init-pt] choreography complete"
 )
 
 check_chain() {
@@ -427,7 +442,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         fi
     } >> "$cmd_side"
 
-    for chain in KERNEL LOADER VMM INITPT STUB; do
+    for chain in KERNEL LOADER VMM INITPT STUB TD_ORDER; do
         eval "markers=(\"\${${chain}_MARKERS[@]}\")"
         if ! out="$(check_chain "$chain" "$iter_log" "${markers[@]}")"; then
             chain_ok=0
@@ -454,6 +469,31 @@ for ((i = 1; i <= repeat_n; i++)); do
                     ;;
             esac
         done
+    fi
+
+    # 32.6 — the observed teardown order, exact-pinned (the run's
+    # GPAs and leg slots are constants): DMA unmaps of the two RAM
+    # pages → IoMem mirror leaves → RAM leaves → frame frees. The
+    # quiesce control leg precedes them (unwitnessed); attach refused
+    # → no detach; anchor init-owned → no revoke leg.
+    order_line="$(grep -F 'pt teardown order=' "$iter_log" | head -n1)"
+    order_line="${order_line%$'\r'}" # serial stream is CRLF
+    want_order="[vmm_smoke] pt teardown order=D@0x8000000,D@0x8001000,I@0x8004000,I@0x8005000,I@0x8006000,I@0x8007000,R@0x8000000,R@0x8001000,F@0x34,F@0x35,F@0x36"
+    if [[ "$order_line" != "$want_order" ]]; then
+        chain_ok=0
+        echo "iter${i}_teardown_order_unexpected=${order_line:-missing}" >> "$cmd_side"
+    fi
+
+    # 32.6 / GCP-6 — the re-claim succeeded with no RevokeIndeterminate
+    # surfaced: each claim retry drains pending_reclaim via one extra
+    # CNODE_REVOKE on the (always empty) PT_DRAIN_SLOT, and the kernel
+    # prints `target slot is empty` per attempt. Exactly one such line
+    # exists — the choreo's standing post-revoke drain — so the claim
+    # that printed `re-claim gen=N` went through first-attempt.
+    drains="$(grep -cF 'SYS_CNODE_REVOKE: target slot is empty' "$iter_log")"
+    if [[ "$drains" != "1" ]]; then
+        chain_ok=0
+        echo "iter${i}_reclaim_drain_lines=$drains" >> "$cmd_side"
     fi
 
     # Absence checks: no FAILED/NOT-refused/panic noise on the pt leg —

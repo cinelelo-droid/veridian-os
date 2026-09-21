@@ -7187,6 +7187,14 @@ pub mod r32_3;
 // run-ready + the K-runner delta + the two open items). Structural
 // pins only — read files, assert shapes, no behaviour execution.
 pub mod r32_5;
+
+// ─── Phase 32.6 (p32/6-teardown): teardown/kill-switch order pinning —
+// the 32.3 orderer asserted on a mocked syscall log: the verbatim
+// QUIESCE→DETACH→DMA_UNMAP→GMEM_UNMAP(IoMem→RAM)→free→revoke sequence,
+// skip-on-absent legs, halt-on-refusal at every position, the partial
+// states the T leg produces, witness-before-door, and the exact
+// MAX_STEPS bound. The T-side order pin rides the r32-6 logs.
+pub mod r32_6;
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
