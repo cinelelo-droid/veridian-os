@@ -1,0 +1,206 @@
+# AI-PILLAR-ASSESSMENT — the native-AI pillar: current state, gaps, proposed workstream
+
+Status: survey + proposal (read-only lane `ai/survey`, 2026-09-21). Doc-only;
+normative for nothing until the architect rules on it. Evidence base: the merged
+tree at `efe58fc` (phase-34/34.2 head).
+
+The directive under assessment: VeridianOS's pillars are *secure microkernel +
+native AI* — a personal assistant running on the machine, on open-source models
+sized to the hardware. The Linux guest (Ring-3 VMM, the LDD of
+`kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md`) is the adoption/driver
+bridge, not the identity.
+
+## 1. What exists today — the honest inventory
+
+Three artefacts carry the name "AI". None of them is a model.
+
+### 1.1 `llm_agent` — matmul microbenchmark + cap-transfer demo, not an engine
+
+`llm_agent/src/main.rs` (714 lines) is a `spawn_agent` child (kind `Llm`,
+agent_idx 1, `init/src/main.rs:2598–2620`). Boot sequence:
+
+1. Heap: 16 MiB pre-provisioned by the loader at `AGENT_HEAP_BASE`
+   `0x5000_0000_0000` (ADR-0005 grant, `LLM_HEAP_SIZE` in
+   `shared/src/syscall_abi.rs:655`). No untyped authority — mapped memory,
+   not caps.
+2. SMP worker band: `LLM_WORKER_COUNT = 3` worker TCBs minted into child
+   slots 256+ (`CHILD_CSPACE_LLM_WORKER_*`, `shared/src/slot_layout.rs:61–65`),
+   configured on pre-provisioned stacks, pinned to APs via `set_affinity`
+   mask `0b1110`. Job dispatch is a generation counter + per-worker start
+   notifications + a shared done notification — row-sliced matmul shards.
+3. Self-tests: `microtensor-kv-cache` smoke, `microtensor-core` smoke, then
+   `run_microtensor_validation` — f32 and INT4 matmul, scalar vs AVX2, on
+   synthetic 16×16 tensors plus 32/64/256 square benches (rdtsc cycles,
+   checksum, backend name printed).
+4. Weights demo: `Tensor::from_safetensors_ptr` reads ONE raw f32 tensor
+   out of `dummy.safetensors` (16×16 of all-1.0, `tools/generate_dummy.py`)
+   the loader staged page-by-page at `0x6000_0000_0000`.
+5. Registry: `OP_REGISTER` as `llm_agent`, depositing its endpoint.
+6. One-shot IPC: blocks on its endpoint; on `OP_PROCESS` + a Frame cap it
+   maps the frame at `0x6100_0000_0000`, prints the contained string,
+   then `yield_now()`s forever.
+
+It has **no tokenizer, no multi-tensor model format, no transformer forward
+pass, no sampler, no decode loop, no request service**. The endpoint serves
+exactly one message once at boot. `microtensor.rs` (in-crate, 681 lines) is a
+2-D f32 tensor lib: owned/mapped storage, scalar and AVX2/FMA 64-tiled GEMM
+(runtime-gated on raw CPUID + XGETBV), INT4 weight-only matmul
+(per-tensor/per-group scales), bias/ReLU/sigmoid/tanh — kernels, not a model.
+
+### 1.2 `vision_agent` — the producer half of the frame-handoff demo
+
+`vision_agent/src/main.rs` (109 lines): heap (2 MiB grant), `OP_LOOKUP` retry
+loop for `llm_agent`, writes `Matriz de Visao Pronta` into its scratch frame,
+`ipc_call` `OP_PROCESS` with the Frame cap (ALL rights — REVOKE+GRANT required
+for the cross-CSpace transfer), idles. No image data, no vision pipeline; it is
+the zero-copy IPC witness.
+
+### 1.3 `ai_daemon` — a telemetry heuristic, not a model
+
+`init/src/main.rs:3199–3330` — an in-init Ring-3 thread (not a domain): reads
+the shared telemetry page (`0x7FFF_FF00_0000`, per-core context-switch
+counters), and past a 30%-imbalance threshold calls `SYS_TCB_MIGRATE` +
+`SYS_POLICY_INJECT` (budget/period/priority-cap `PolicyRules`) on a receiver
+TID. Threshold rule, no inference. Carries a recorded defect: migrate-to-
+offline-core panic under `-smp 1` (28.6(b) deferral; `REVIEW-INTERNAL-PHASE28`
+F-10).
+
+### 1.4 The two real libraries (the keepers)
+
+- `crates/microtensor-core` — `#![no_std]`, zero-dep, feature-gated
+  (`portable`/`int4`/`cache-tiling` default; `avx2`, `avx512-vnni` off):
+  INT4 pack/unpack, per-row + grouped symmetric quant, scalar + tiled +
+  AVX2 kernels, VNNI stub, dispatch policy, `run_microtensor_core_smoke`.
+  `VERIDIANOS_INTEGRATION_CONTRACT.md` is a written contract: no alloc on
+  the hot path, AVX2 only behind per-thread XSAVE/XRSTOR + XCR0 + a
+  *kernel-provided feature proxy* (raw CPUID in Ring 3 is named a defect —
+  it leaks features the loader chose to hide).
+- `crates/microtensor-kv-cache` — `#![no_std]`, `#![deny(unsafe_code)]`:
+  `KvShape`/`KvLayout` offset math, `KvMemoryPlan` byte planning
+  (F32/F16/BF16/I8/U8), ring, paged blocks, multi-sequence KV with
+  eviction policies, ring3 adapter + smoke. Real KV-cache substrate —
+  currently exercised only by its smoke entry.
+
+### 1.5 Kernel SIMD support — mostly already landed
+
+`kernel/src/arch/x86_64/context.rs` sets `CR0.TS` on every user entry;
+`interrupts.rs:136` `#NM` handler does per-core lazy-FPU handoff with
+per-TCB `FpuState` (4 KiB, `sched/tcb.rs:119–142`), `xsave64`/`fxsave64`
+selected at runtime, XCR0 = X87|SSE|AVX when the hardware offers it
+(`init_fpu`, context.rs:325+). The contract's kernel-side AVX2 prerequisite
+is largely satisfied; the missing piece is the **feature-proxy door** — the
+agent still executes raw `CPUID`/`XGETBV` in Ring 3
+(`llm_agent/src/microtensor.rs:542–560`).
+
+## 2. The service fabric the assistant rides — what exists vs what's missing
+
+| Need | Exists today | Missing |
+|---|---|---|
+| Service discovery | `registry` agent — 32 slots, OP_REGISTER (deposits endpoint) / OP_LOOKUP (returns cap), reply-failure-tolerant loop | — |
+| Request wire | Rendezvous IPC, 8 u64 words + ≤3 caps; `SYS_CALL` reply-bound door + typed deadlines; D3 contract (`shared/src/d3_contract.rs`): HELLO session-bind, LOAD→CHUNK/`D3_OP_NEXT` pull-stream, STORE, DONE/ACK/ERR, CLOSE epoch semantics | An **ASSIST wire family** (prompt in / token stream out / abort / close) — D3 is the template, not the contract |
+| Domain home | `DRIVER_DOMAINS` declarative spawn: `DriverDomainSpec` with `requests=&[]` + `service=Some{...}` (the `vfs_server` 28.1 shape) mints the `DOMAIN_SERVICE_*` band (96..102): registry EP, service door, provider TCB, client EP, req/rsp/irq notifs | A spec entry needs somewhere to declare *memory demand* — today's staging is ELF pages + 4 KiB frames only |
+| Heap | ADR-0005 grants: 5×4 MiB dedicated untypeds (`AGENT_MEM_UNTYPED_SLOTS`); LLM 16 MiB / vision 2 MiB; `SYS_VSPACE_MAP_ANON` exists but dev-gated | **GiB-scale weight memory** — see gap G1 |
+| Weight staging | initramfs tar member (`dummy.safetensors`) → loader copies 4 KiB at a time through a scratch window into child vspace at `0x6000…` | A staging path for GiB-class blobs — initramfs tar and per-page scratch copy do not scale; the honest path is a model file on `blk` read through `vfs` (D3 `D3_VFS_READ`) into pre-mapped frames — but 48 B/chunk pull is for small reads; bulk weight loading wants a read-only SharedFrame/IoMem-style window or a large-frame map door |
+| Parallelism | 3-worker notification-fanned row-slicing, `set_affinity`, `SYS_POLICY_INJECT` budget/period/priority | A *policy*: inference must not starve the fabric — bounded budget, yield-class scheduling; core-count discovery beyond the 4-slot telemetry struct |
+| Console client | in-init console server + shell (`help/echo/mem/ps/cap`, `execute_command`, init/src/main.rs:5115+) | An `ask`/`agent` client command that does OP_LOOKUP + the ASSIST wire; today the shell speaks no IPC |
+| Device claim (accelerator future) | `SYS_DEVICE_CLAIM` → IoMem pages + Interrupt + `Authority(DEVICE_DMA)` + `DmaDomain` (e1000/pt precedent, INV-PT-1) | GPU *compute* is not a device function the LDD doctrine assigns natively — Phase-38 territory, HW/K class |
+
+## 3. Gap list (ranked)
+
+- **G1 — Memory model for GiB-scale weights.** A real 1–3 B-class Q4 model is
+  ~0.7–2.5 GiB; current ceilings are 16 MiB heap, a 20 MiB agent-grant pool,
+  4 KiB-frame staging, and a 256 MiB TCG QEMU profile. Required: a declared
+  large-memory grant for a domain (untyped budget + possibly 2 MiB
+  frame/NPT-leaf support — the same primitive Phase 38 wants for GPU BARs),
+  and a bulk weight-delivery path (vfs-hosted model file + large mapping,
+  or read-only shared weight window). This is the pillar's hardest
+  pre-existing-fabric gap; nothing in the claim model blocks it but no door
+  serves it yet.
+- **G2 — No inference engine.** Tokenizer (BPE/SentencePiece-class), a real
+  model container (GGUF or multi-tensor safetensors), transformer forward
+  (embed/RoPE/attention/norm/softmax/logit sample), autoregressive decode,
+  KV-cache wiring. `microtensor-core` + `microtensor-kv-cache` cover the
+  GEMM and KV blocks — roughly the bottom 15% of an engine; everything from
+  tensor-graph upward is absent. Rust-native `no_std` engines exist (e.g.
+  `candle` has a no_std core path; `llama2.rs`-class minimal ports) — port
+  assessment is a named step, not assumed.
+- **G3 — No assistant service contract or client.** No ASSIST wire ops, no
+  prompt/session/stream semantics, no shell command that reaches a service.
+  Cheap to build (D3 is the proven template) but it is a *frozen-at-R0.12*
+  surface — it must be designed once, correctly.
+- **G4 — Feature proxy.** Contract requires kernel-mediated CPU-feature
+  reporting for Ring 3 (raw CPUID/XGETBV in agents today).
+- **G5 — Doctrine tension to rule on.** R-LDD-6: "Applications live in the
+  LDD." A personal assistant is arguably a *pillar service* (peer of
+  `registry`/`vfs`, not an app), but that is an architect ruling, not this
+  lane's call. Options to decide: (a) assistant declared a first-class
+  native service (pillar carve-out); (b) assistant hosted in the LDD
+  (violates the pillar's intent); (c) both — native core + LDD bridge for
+  capability comparison.
+
+## 4. Architecture options for the engine
+
+| Option | Shape | Verdict |
+|---|---|---|
+| **A — native Rust engine in a service domain** | `assistant_svc` (or evolved `llm_agent`) as a claims-free `DRIVER_DOMAINS` entry + `service=Some{name:"assistant"}`; engine = `microtensor-core` GEMM + `microtensor-kv-cache` + new crates (tokenizer, model-format, decode). CPU-only. | **Recommended pillar path.** Rides existing fabric verbatim; H-evidenced today, T-evidenced when memory lands; no new kernel mechanism required for a first milestone (small model, modest context). |
+| **B — llama.cpp-class C++ port** | Hostile to `no_std` (libc/threads/mmap); INV-POSIX bans the substrate in native userland | Rejected for native; lives only inside the LDD (option C). |
+| **C — LDD bridge (Ollama-style)** | Inference in the Linux guest (`llama.cpp`/Ollama), `vbridge`-style export over virtio-vsock, republished on the registry as `assistant` | Legitimate **reference/oracle + interim** path — INV-SYM-clean (a provider is a provider), but **K-parked** until the guest runs on the nested-KVM box, and it must never be the pillar's identity. Recommend it as a *conformance oracle* (ASSIST-CONF drives either backend identically). |
+
+Recommended shape: **A as the pillar, C as an optional K-class comparison
+leg** — mirroring how `virtio_blk_driver` (native fixture) vs the LDD `blk`
+provider keep each other honest under one conformance suite.
+
+## 5. Proposed workstream — Track G (AI pillar)
+
+Parallel track, not a number on the R0.x spine; the spine's phase numbers
+28–42 are claimed by `PLAN-ROADMAP-PHASES-28-42.md`. Track G steps number
+`G1…` and cite evidence classes per R-LDD-9 (H host / T TCG / K nested-KVM /
+HW bare metal; K legs parked, never absent).
+
+| Step | Deliverable | Class | Depends on |
+|---|---|---|---|
+| G1 | **AI charter doc** (`kernel/docs/ARCH-DECISION-4-NATIVE-AI-PILLAR.md` candidate): rules on G5 (native service carve-out), honesty boundary, engine option ruling (A primary / C oracle), model-size policy ("sized to hardware" = declared RAM budget per profile, fail-closed like every other bound). | doc | architect |
+| G2 | **Engine-core crates (H):** `assistant-tokenizer` (BPE over vocab blob), `assistant-model` (safetensors-multi-tensor or GGUF-v3 reader, zero-copy over mapped weights), `assistant-decode` (transformer forward + sampler on `microtensor-core` + `microtensor-kv-cache`). Host-pinned by a tiny reference model (llama2.c-scale `stories`-class, ~tens of MB) — token-for-token vs a reference dump. | H | — |
+| G3 | **ASSIST wire contract + service skeleton (H→T):** `shared/src/assist_contract.rs` — HELLO/session-bind, `PROMPT` (bounded prompt words + pull for longer), `TOKEN`/`NEXT` stream, `DONE/ERR`, `ABORT`, `CLOSE` — the D3 epoch/lapse discipline cloned; `assistant_svc` domain spec (claims-free, `service=Some{"assistant"}`), domain registers, serves a *stub* model (echo/fixed-token engine behind the real wire) on TCG. | H+T | G1 |
+| G4 | **Memory + staging (H+T):** declared weight memory for the domain — DDSPEC memory field or DDENV-published grant; model file on `blk` via `vfs` with a bulk path (large-frame or shared-window door — an ABI amendment on the order of A-32-1, architect's seat); profile RAM policy (TCG stays 256 MiB ⇒ smallest real model only; box profile declares GiBs). | H+T | G3 |
+| G5 | **Real small model end-to-end on TCG:** sub-1B instruct-class quantized model (candidate set: Llama-3.2-1B-Instruct-Q4, Qwen2.5-0.5B/1.5B-Instruct, TinyLlama-1.1B — selection gated on the profile's RAM budget and measured tok/s; Zen-4 7500F note: AVX-512 exists on the box — the `avx512-vnni` stub becomes interesting later, never default). Acceptance = the shell `ask` command returns a streamed answer; tok/s + load time recorded, not gated. | T | G2+G4 |
+| G6 | **SMP + policy:** worker-band inference on 2–4 cores with `SYS_POLICY_INJECT` budget caps (never starves the fabric); kernel feature proxy replaces Ring-3 CPUID (contract §9.3; an ABI amendment). | H+T | G5 |
+| G7 (K-parked) | **LDD bridge oracle:** same ASSIST wire served by a guest-side llama.cpp behind `vbridge`/vsock; ASSIST-CONF conformance suite drives both providers identically (CRIT-DECAY (d) shape). Every leg needs a running guest → class K, pending box provisioning. | K | Phase-33/34 LDD legs + box |
+| G8 (far) | **Accelerator path:** RX 7600 compute is GPU-class device work — under LDD doctrine it arrives via passthrough into the guest (Phase-38 hardware leg) or a future native compute driver; not a 28–42 deliverable. Recorded as parked, HW class. | HW | Phase 38+ |
+
+Placement: G1–G3 can start **now** (doc + host work, no kernel dependency).
+G4 lands after the Phase-34 attach work settles (it borrows the same
+claim/grant machinery conceptually). G5 is realistically parallel to the
+roadmap's Phase 35–37 window; G7 is K-gated behind the box; G8 is post-38.
+The lane stays off `PLAN-PHASE*.md` — its plan doc is a Track-G plan when
+chartered.
+
+## 6. Honesty boundary (standing)
+
+- Nothing in this repo runs a model end-to-end. `llm_agent` is a matmul
+  microbenchmark and a cap-transfer demo; `vision_agent` its peer witness;
+  `ai_daemon` a threshold heuristic. Any claim of "working AI" before a
+  real token loop produces text on evidence (T minimum) is false.
+- CPU-only inference is the honest near-term path. GPU compute on the
+  RX 7600 requires passthrough/compute plumbing far beyond current scope.
+- Evidence classes are never promoted: a T-evidenced assistant is not HW
+  evidence; K legs stay K-pending until the nested-KVM box exists.
+- Model choice is a later decision gated on the box's actual RAM/CPU and a
+  declared per-profile memory budget — candidates are named as candidates.
+
+## 7. Top-line answers
+
+- **What the crates are:** `llm_agent` = SMP matmul benchmark + zero-copy
+  IPC demo with two real `no_std` libraries underneath (INT4 GEMM core,
+  KV-cache substrate). `vision_agent` = a 109-line frame-handoff witness.
+  No inference engine, no model, no assistant protocol exists.
+- **Recommended shape:** a claims-free service domain (`vfs_server`-
+  template) named `assistant` on a new ASSIST wire contract, serving a
+  Rust-native `no_std` engine built on the two existing crates — CPU-only,
+  SMP-sharded, policy-bounded; LDD-hosted inference as an optional K-class
+  conformance oracle, never the identity.
+- **Placement:** new Track G, parallel to the 28–42 spine; G1–G3 start now
+  (H/doc), G4–G5 land in the Phase 35–37 window, G7 K-parked, G8 post-38.
+- **Top 3 gaps:** (G1) GiB-scale weight memory + bulk staging door;
+  (G2) the engine itself — tokenizer, model format, transformer decode;
+  (G3) the ASSIST service contract + a client that reaches it.
