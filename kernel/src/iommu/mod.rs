@@ -36,7 +36,9 @@ pub use self::domain::{
 };
 use self::tables::IommuUnitTables;
 #[cfg(feature = "iommu-program")]
-use crate::platform::broker::authority::{DmaDomainAuthority, DmaPermissions};
+use crate::platform::broker::authority::DmaPermissions;
+#[cfg(any(feature = "iommu-program", test))]
+use crate::platform::broker::authority::DmaDomainAuthority;
 
 pub const MAX_IOMMU_UNITS: usize = 8;
 pub const MAX_IOMMU_UNIT_SCOPES: usize = 32;
@@ -547,11 +549,39 @@ impl IommuManager {
     }
 
     /// Create a `GuestCandidate` domain bound to a broker-issued authority.
-    #[cfg(feature = "iommu-program")]
+    ///
+    /// P34.6 / m-34-2: a post-open refusal (unauthorized, unsafe, attach
+    /// fail) orphans the record the open pushed — still `GuestCandidate`,
+    /// bound to this same domain token, named by no assignment, mapping
+    /// nothing. Reclaim it (rebinding the fresh authority — the retired
+    /// issuance's attachment token is dead) rather than pushing one orphan
+    /// per attempt: `MAX_DMA_DOMAINS` stays a live-domain ceiling, never a
+    /// per-attempt leak a looping refused attach could drain to a global
+    /// `CapacityFull` wedge.
+    #[cfg(any(feature = "iommu-program", test))]
     pub fn create_authorized_domain(
         &mut self,
         authority: DmaDomainAuthority<MAX_AUTHORITY_RANGES>,
     ) -> Result<DmaDomainId, IommuError> {
+        let assignments = &self.assignments;
+        let orphan = self.domains.iter().position(|domain| {
+            domain.state == DmaDomainState::GuestCandidate
+                && domain.mappings.is_empty()
+                && domain
+                    .authority
+                    .map(|bound| bound.domain_token() == authority.domain_token())
+                    .unwrap_or(false)
+                && !assignments.iter().any(|a| a.domain == domain.id)
+        });
+        if let Some(index) = orphan {
+            let domain = &mut self.domains[index];
+            domain.bind_authority(authority);
+            crate::serial_println!(
+                "[IOMMU] reclaimed orphan guest-candidate domain id={} (refused-attach record)",
+                domain.id.0
+            );
+            return Ok(domain.id);
+        }
         let id = DmaDomainId(self.domains.len() as u16);
         // Root allocation is deferred until the domain's backend is known
         // — either via an assigned device's covering unit or, for a
@@ -1036,7 +1066,19 @@ impl IommuManager {
         if !self.domain(live_did)?.mappings.is_empty() || held_binding_queue_armed(bdf) {
             return Err(IommuError::UnsafeToEnable);
         }
-        self.detach_and_deprogram(live_did, bdf)?;
+        // P34.6 / n-34-3: a mid-sequence refusal (CE cleared, IRTE dropped,
+        // then a leg failed) is a different shape from a gate refusal — the
+        // record still names live_did while hardware is partially parked.
+        // Journal it distinctly; the next attempt re-runs the idempotent tail.
+        self.detach_and_deprogram(live_did, bdf).map_err(|err| {
+            crate::serial_println!(
+                "[P34-RELEASE-FAIL] bdf={} old_did={} err={:?} — mid-sequence refusal",
+                bdf,
+                live_did.0,
+                err
+            );
+            err
+        })?;
         let new_did = self
             .blocked_domain
             .ok_or(IommuError::ProgramGuardFailed)?;
@@ -1418,6 +1460,45 @@ pub fn attach_and_program_device(
     Ok(())
 }
 
+/// P34.6 (M-34-1): provenance token for the §5.1 gate → post-gate unwind
+/// pair. `slot_preexisted` records whether `bdf`'s sid already carried a
+/// programmed claim when the gate ran — a boot-provisioned IRTE (PHASE4
+/// `note_sid`-provisioned, or a prior gate's surviving slot) — versus a
+/// slot the gate itself created. The unwind consumes the lease and skips
+/// the teardown when the slot pre-dated the gate: same sid ⇒ the encoded
+/// IRTE is identical, so preserving it restores the pre-gate state
+/// exactly — a refused release of a live boot-held binding keeps the
+/// device's MSI route instead of silently severing it.
+#[derive(Debug, Clone, Copy)]
+#[cfg(any(feature = "iommu-program", test))]
+pub struct GateIrteLease {
+    bdf: Bdf,
+    slot_preexisted: bool,
+}
+
+#[cfg(any(feature = "iommu-program", test))]
+impl GateIrteLease {
+    /// Capture pre-gate provenance — call BEFORE `program_device_irte`
+    /// (its `note_sid` would erase the distinction).
+    pub(crate) fn capture(ir: &IommuIrState, bdf: Bdf) -> Self {
+        let sid = intel_encoding::vtd_source_id(bdf.bus, bdf.device, bdf.function);
+        Self {
+            bdf,
+            slot_preexisted: ir.sid_programmed(sid),
+        }
+    }
+
+    pub const fn bdf(self) -> Bdf {
+        self.bdf
+    }
+
+    /// `true` when the sid's slot already carried a programmed claim before
+    /// the gate ran — the unwind must preserve it.
+    pub const fn slot_preexisted(self) -> bool {
+        self.slot_preexisted
+    }
+}
+
 /// §5.1 attach gate on the LIVE manager state (R0.7 25.13b, F-5).
 ///
 /// The frozen inventory's `IommuIrState` can never name a sid that is
@@ -1430,27 +1511,37 @@ pub fn attach_and_program_device(
 ///
 /// `program_device_irte` writes the device's IRTE and records the sid;
 /// `attach_verdict` then reads that record, so a legal first attach
-/// passes. A refused verdict unwinds the freshly-programmed IRTE (plus
-/// its sid record) — a denied attach leaves no interrupt route behind.
-/// Non-Intel coverage and IR-off units refuse `UnsupportedIommu` /
-/// `UnsafeToEnable` (fail closed, same polarity the frozen gate had).
-/// Context programming (`attach_and_program_device`) still runs after
-/// this leg — the gate proves the route; the attach binds it.
+/// passes. A refused verdict unwinds the IRTE only when the gate created
+/// the slot (the `GateIrteLease` provenance — M-34-1): a slot that
+/// pre-dated the gate stays programmed, byte-identical to what it
+/// replaced. Non-Intel coverage and IR-off units refuse
+/// `UnsupportedIommu` / `UnsafeToEnable` (fail closed, same polarity the
+/// frozen gate had). Context programming (`attach_and_program_device`)
+/// still runs after this leg — the gate proves the route; the attach
+/// binds it.
 #[cfg(feature = "iommu-program")]
-pub fn attach_gate_program_irte(bdf: crate::pci::device::Bdf) -> Result<(), IommuError> {
+pub fn attach_gate_program_irte(
+    bdf: crate::pci::device::Bdf,
+) -> Result<GateIrteLease, IommuError> {
     let mut manager = SMOKE_MANAGER.lock();
     let unit_index = manager.covering_unit_index(bdf)?;
     if manager.units[unit_index].backend != IommuBackendKind::IntelVtd {
         return Err(IommuError::UnsupportedIommu);
     }
+    // M-34-1 provenance: capture BEFORE program — `program_device_irte`'s
+    // `note_sid` would erase the pre-existing-slot distinction.
+    let lease = GateIrteLease::capture(&manager.units[unit_index].ir, bdf);
     intel_vtd::program_device_irte(&mut manager, bdf)?;
     let sid = intel_encoding::vtd_source_id(bdf.bus, bdf.device, bdf.function);
     match manager.units[unit_index].ir.attach_verdict(sid) {
-        Ok(()) => Ok(()),
+        Ok(()) => Ok(lease),
         Err(_) => {
-            // §6.6: a refused verdict never leaves the IRTE programmed —
-            // the slot and its sid record unwind together.
-            let _ = intel_vtd::unprogram_device_irte(&mut manager, unit_index, bdf);
+            // §6.6: a refused verdict never leaves an IRTE the gate itself
+            // created behind — but a slot that pre-dated the gate is
+            // restored, not torn down (identical encode = same payload).
+            if !lease.slot_preexisted() {
+                let _ = intel_vtd::unprogram_device_irte(&mut manager, unit_index, bdf);
+            }
             Err(IommuError::UnsafeToEnable)
         }
     }
@@ -1458,14 +1549,25 @@ pub fn attach_gate_program_irte(bdf: crate::pci::device::Bdf) -> Result<(), Iomm
 
 /// Unwind counterpart of `attach_gate_program_irte` (R0.7 25.13b, F-5):
 /// drop `bdf`'s IRTE on its covering unit after a post-gate attach step
-/// failed and no detach leg can reach it. No-op when the device has no
-/// coverage or no programmed slot.
+/// failed and no detach leg can reach it. Provenance-gated by the
+/// `GateIrteLease` (M-34-1): a slot that pre-dated the gate is preserved
+/// (identical re-encode = restore), so a refused release keeps a live
+/// boot-held binding's MSI route. No-op when the device has no coverage
+/// or no programmed slot.
 #[cfg(feature = "iommu-program")]
-pub fn unprogram_irte_for_attach(bdf: crate::pci::device::Bdf) {
+pub fn unprogram_irte_for_attach(lease: GateIrteLease) {
     let mut manager = SMOKE_MANAGER.lock();
+    let bdf = lease.bdf();
     let Ok(unit_index) = manager.covering_unit_index(bdf) else {
         return;
     };
+    if lease.slot_preexisted() {
+        crate::serial_println!(
+            "[IOMMU][VT-d] IRTE preserved bdf={} — slot pre-dated the gate (refused clean)",
+            bdf
+        );
+        return;
+    }
     let _ = intel_vtd::unprogram_device_irte(&mut manager, unit_index, bdf);
 }
 

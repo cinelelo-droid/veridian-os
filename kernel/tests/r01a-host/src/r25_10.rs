@@ -376,7 +376,7 @@ mod tests {
         // Every post-issuance failure unwinds the minted token AND the
         // gate-programmed IRTE (a denied attach leaves no route behind).
         assert!(tail.contains("unwind_issuance(device_id, domain_token)"));
-        assert!(tail.contains("crate::iommu::unprogram_irte_for_attach(bdf)"));
+        assert!(tail.contains("crate::iommu::unprogram_irte_for_attach(irte_lease)"));
     }
 
     // ── re-attach after detach ──────────────────────────────────────────

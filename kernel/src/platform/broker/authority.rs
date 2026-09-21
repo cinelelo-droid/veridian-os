@@ -484,6 +484,15 @@ impl<const MAX_RANGES: usize> DmaDomainAuthority<MAX_RANGES> {
         self.attachment
     }
 
+    /// The domain token bound into this authority — the orphan-reclaim key
+    /// for a refused attach's domain record (P34.6 / m-34-2): a re-open
+    /// presents a fresh attachment token, so reclaim keys on the domain
+    /// token that survives across attempts.
+    #[cfg(any(feature = "iommu-program", test))]
+    pub(crate) fn domain_token(self) -> DmaDomainToken {
+        self.domain
+    }
+
     #[cfg(not(target_os = "none"))]
     pub fn new_for_test(
         memory_domain: MemoryDomainId,

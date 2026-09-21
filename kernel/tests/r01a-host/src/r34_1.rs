@@ -423,7 +423,7 @@ mod tests {
         let blocked = tail.find("==self.blocked_domain").unwrap();
         let foreign = tail.find("IommuError::PermissionDenied").unwrap();
         let live = tail.find("IommuError::UnsafeToEnable").unwrap();
-        let detach = tail.find("self.detach_and_deprogram(live_did,bdf)?;").unwrap();
+        let detach = tail.find("self.detach_and_deprogram(live_did,bdf)").unwrap();
         let marker = tail.find("\"[P34-RELEASE]").unwrap();
         assert!(
             absent < blocked && blocked < foreign && foreign < live && live < detach && detach < marker,

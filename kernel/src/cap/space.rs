@@ -4333,22 +4333,27 @@ impl CapabilitySpace {
             // covering unit, records the sid on the unit's live `ir`, and
             // runs `attach_verdict` on that record — coverage → policy →
             // IRTE program → record → verdict, before any issuance or
-            // context programming. A refused verdict unwinds the IRTE
-            // inside the leg; post-gate failures unwind the sid record via
+            // context programming. A refused verdict unwinds inside the
+            // leg; post-gate failures unwind the sid record via
             // `unprogram_irte_for_attach` (or the detach leg once an
-            // assignment exists). Gate refusals keep their historical
+            // assignment exists), provenance-gated by the returned
+            // `GateIrteLease` (M-34-1): a slot that pre-dated the gate is
+            // preserved, not torn down. Gate refusals keep their historical
             // fail-closed `UnsupportedBackend` face.
-            if let Err(err) = crate::iommu::attach_gate_program_irte(bdf) {
-                return Err(match err {
-                    crate::iommu::IommuError::UnsafeToEnable
-                    | crate::iommu::IommuError::UnsupportedIommu => {
-                        DmaDomainError::UnsupportedBackend(
-                            "interrupt remapping is a precondition for device assignment and the covering unit refused the device's IRTE",
-                        )
-                    }
-                    other => map_iommu_error(other),
-                });
-            }
+            let irte_lease = match crate::iommu::attach_gate_program_irte(bdf) {
+                Ok(lease) => lease,
+                Err(err) => {
+                    return Err(match err {
+                        crate::iommu::IommuError::UnsafeToEnable
+                        | crate::iommu::IommuError::UnsupportedIommu => {
+                            DmaDomainError::UnsupportedBackend(
+                                "interrupt remapping is a precondition for device assignment and the covering unit refused the device's IRTE",
+                            )
+                        }
+                        other => map_iommu_error(other),
+                    });
+                }
+            };
 
             // ── §6.4.1 presentation → hardware → bookkeeping (25.10) ────
             //
@@ -4403,6 +4408,14 @@ impl CapabilitySpace {
                 domain_token: crate::platform::broker::authority::DmaDomainToken,
             ) {
                 if let Some(broker) = PHASE2_BROKER.lock().as_mut() {
+                    // n-34-4: the `let _ =` is safe ONLY because token
+                    // equality is unfailable on this path — the same
+                    // `domain_token` object was presented to
+                    // `issue_dma_attachment`, so the recorded
+                    // `attachment_domain` always names it. A path that
+                    // re-binds or re-mints between issue and unwind would
+                    // turn this silent ignore into a permanent
+                    // `attachment_issued` wedge.
                     let _ = broker.clear_dma_attachment(device_id, domain_token);
                 }
             }
@@ -4425,10 +4438,11 @@ impl CapabilitySpace {
                     match opened {
                         Ok(did) => did,
                         Err(err) => {
-                            // F-5: the gate's IRTE must not survive a
+                            // F-5: a gate-created IRTE must not survive a
                             // post-gate refusal — no detach leg can reach
                             // it yet (no assignment was ever recorded).
-                            crate::iommu::unprogram_irte_for_attach(bdf);
+                            // The lease preserves a pre-gate slot (M-34-1).
+                            crate::iommu::unprogram_irte_for_attach(irte_lease);
                             unwind_issuance(device_id, domain_token);
                             return Err(err);
                         }
@@ -4458,25 +4472,30 @@ impl CapabilitySpace {
             // then fails closed at `assign_device`'s re-point legality,
             // byte-identical to every pre-release refusal.
             //
-            // On release refusal the post-gate unwind runs verbatim —
-            // `unprogram_irte_for_attach` drops the IRTE the §5.1 gate
-            // programmed (no detach leg can reach it: the live
-            // assignment never moved), `unwind_issuance` clears the
-            // attachment token, `Err` returns — the boot binding stays
-            // byte-identical. A released-then-failed attach leaves the
-            // device parked in the blocked domain (DQ-34-4(a): no
-            // best-effort restore of a binding the claim just retired).
+            // On release refusal the post-gate unwind runs —
+            // `unprogram_irte_for_attach` drops a gate-created IRTE
+            // through the lease (a slot that pre-dated the gate is
+            // preserved, byte-identical; the live assignment never
+            // moved), `unwind_issuance` clears the attachment token,
+            // `Err` returns — the boot binding stays byte-identical
+            // INCLUDING its MSI route (M-34-1). A released-then-failed
+            // attach leaves the device parked in the blocked domain
+            // (DQ-34-4(a): no best-effort restore of a binding the claim
+            // just retired) and un-stamps the handoff entry's stale DID
+            // (m-34-1: parked = denied to `SYS_VIRTIO_DMA_MAP`).
             // The release's IRTE drop is re-armed inside
             // `attach_and_program_device` itself (the IR-on leg programs
             // before `attach_device`), and `set_iommu_domain_for_bdf`
             // re-stamps the handoff entry on success (P34-R3).
+            let mut released_held = false;
             if let Some(live_did) = crate::iommu::assignment_domain(bdf) {
                 if self.dma_domain_by_iommu_did(live_did.0).is_none() {
                     if let Err(err) = crate::iommu::release_held_binding(bdf, live_did) {
-                        crate::iommu::unprogram_irte_for_attach(bdf);
+                        crate::iommu::unprogram_irte_for_attach(irte_lease);
                         unwind_issuance(device_id, domain_token);
                         return Err(map_iommu_error(err));
                     }
+                    released_held = true;
                 }
             }
 
@@ -4484,9 +4503,21 @@ impl CapabilitySpace {
                 // Detach re-keys any assignment `attach_device` recorded
                 // (and drops the IRTE through `unprogram_device_context`);
                 // `unprogram_irte_for_attach` is the backstop for partial
-                // states where no assignment exists for detach to match.
+                // states where no assignment exists for detach to match —
+                // the lease keeps it provenance-gated (M-34-1).
                 let _ = crate::iommu::detach_and_deprogram_device(iommu_did, bdf);
-                crate::iommu::unprogram_irte_for_attach(bdf);
+                crate::iommu::unprogram_irte_for_attach(irte_lease);
+                // m-34-1: a released-then-failed attach parks the device
+                // in the blocked domain; the handoff entry still stamped
+                // with the retired DID would let SYS_VIRTIO_DMA_MAP plant
+                // guest IOVAs into a dead capless SLPT ledger. Parked =
+                // denied — clear the stamp (the Some-check in
+                // `dma_map_and_record` refuses on None). Scoped to
+                // `released_held`: an attach failure with no release kept
+                // the stamp's target live (or never stamped).
+                if released_held {
+                    let _ = crate::virtio::handoff::clear_iommu_domain_for_bdf(bdf);
+                }
                 unwind_issuance(device_id, domain_token);
                 return Err(map_iommu_error(err));
             }

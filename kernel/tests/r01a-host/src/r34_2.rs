@@ -848,7 +848,7 @@ mod tests {
         let refusal_arm = &flat[release..attach];
 
         let unprogram = refusal_arm
-            .find("iommu::unprogram_irte_for_attach(bdf);")
+            .find("iommu::unprogram_irte_for_attach(irte_lease);")
             .expect("IRTE drop");
         let unwind = refusal_arm.find("unwind_issuance(device_id,domain_token);").expect("issuance unwind");
         let ret = refusal_arm
@@ -914,9 +914,11 @@ mod tests {
     /// P34-R3 door-side honesty: the release itself touches no handoff
     /// stamp — `set_iommu_domain_for_bdf` lives inside
     /// `attach_and_program_device` (re-stamps on success), and the
-    /// production arm contains no manual stamp clearing (the stale-but-
-    /// inert window between release and re-attach is the ratified
-    /// shape, not a bug to paper over).
+    /// production arm contains no manual stamping (the stale-but-inert
+    /// window between release and re-attach is the ratified shape; the
+    /// P34.6/m-34-1 released-then-failed park arm CLEARS the stamp —
+    /// `clear_iommu_domain_for_bdf` under `released_held` — which the
+    /// r34_6 pins own).
     #[test]
     fn handoff_stamp_follows_attach_not_release() {
         let iommu_src = read_anchor(IOMMU_MOD);
