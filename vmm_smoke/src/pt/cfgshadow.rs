@@ -50,6 +50,10 @@ pub const COMMAND_OFF: usize = 0x04;
 pub const STATUS_OFF: usize = 0x06;
 /// Capability-list pointer byte.
 pub const CAP_PTR_OFF: usize = 0x34;
+/// First legal capability offset — caps live above the 64-byte
+/// type-0 header; a `next`/initial pointer below it is malformed
+/// (it would walk header dwords as caps).
+pub const CAP_MIN_OFF: usize = 0x40;
 /// `INTERRUPT_LINE` byte.
 pub const INT_LINE_OFF: usize = 0x3C;
 /// `INTERRUPT_PIN` byte.
@@ -291,7 +295,7 @@ impl CfgShadow {
         }
 
         // Capability-list walk — dword-aligned `next` pointers above
-        // the type-0 header, bounded, loop-guarded.
+        // the type-0 header (>= `CAP_MIN_OFF`), bounded, loop-guarded.
         let mut caps = [0u8; CAP_RECORD_MAX];
         let mut cap_count = 0usize;
         let mut msix = None;
@@ -299,7 +303,10 @@ impl CfgShadow {
         let mut ptr = image[CAP_PTR_OFF] & 0xFC;
         let mut steps = 0usize;
         while ptr != 0 {
-            if usize::from(ptr) + 4 > CFG_BYTES || steps >= CAP_WALK_BOUND {
+            if usize::from(ptr) < CAP_MIN_OFF
+                || usize::from(ptr) + 4 > CFG_BYTES
+                || steps >= CAP_WALK_BOUND
+            {
                 cap_walk_truncated = true;
                 break;
             }
@@ -429,6 +436,9 @@ impl CfgShadow {
         }
         if off.checked_add(sz).ok_or(ShadowError::OutOfRange { offset, size })? > CFG_BYTES {
             return Err(ShadowError::OutOfRange { offset, size });
+        }
+        if off % sz != 0 {
+            return Err(ShadowError::Misaligned { offset, size });
         }
         let mut buf = [0u8; 4];
         buf[..sz].copy_from_slice(&self.image[off..off + sz]);

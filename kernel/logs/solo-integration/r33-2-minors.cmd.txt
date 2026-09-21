@@ -1,0 +1,69 @@
+# r33-2-minors — Phase 33.2 (P33-R6 lane discipline): 32-rev corrective
+# (m-32-1/m-32-2) + n-32-3 hygiene absorbs.
+timestamp=2026-09-21T05:30Z
+lane_branch=p33/2-minors
+base=hoplite/parion-f1e092d0 @ 7501f79 (plan ratify merge head)
+
+## Scope (PLAN-PHASE33.md row 33.2, ratified)
+m-32-1 kernel/src/platform/iommu_wiring.rs author_bar_pages:
+  `phys + page*0x1000` could wrap for a BAR base >= ~0xFFFF_FFFF_FFFF_D000
+  (the "cannot overflow" comment was false). Fixed: `checked_add` chained
+  into `MmioWindow::new`; a mid-walk exhaustion now journals the authored
+  prefix (BarWindow{pages}) then the new typed terminal
+  `EndpointMmioVerdict::BarRangeOverflow{bar, phys}` — the honest verdict
+  class (the BAR base IS aligned; it is the RANGE that overflows the u64
+  space, so BarUnaligned would misname it). Enum headroom under
+  MAX_MMIO_VERDICTS unchanged (<=2 entries per BAR).
+m-32-2 vmm_smoke/src/pt/barmirror.rs unmap_bar: a door refusal at page p
+  left installed[bar]={old_gpa, mapped:true} over the whole run; a retry
+  re-walked freed leaves and wedged at page 0. Fixed: Installed gains
+  the surviving-suffix length `pages` — the refused leaf is absent
+  door-side (the door's only unmap refusal), so the BAR keeps residual
+  p+1.. installed; installed_leaves + the Overlap interval honor the
+  shrunken run, UnmapFailed.page stays span-absolute. Retry resumes at
+  the suffix and converges; reprogram converges via its embedded unmap.
+n-32-3 absorbs vmm_smoke/src/pt/cfgshadow.rs:
+  (i) cap-list walk gains the >=0x40 lower bound — CAP_MIN_OFF; a chain
+      pointing into header space (initial cap_ptr or a next link) now
+      truncates via cap_walk_truncated instead of walking header dwords
+      as caps.
+  (ii) read() gains the write path's Misaligned gate (off % size != 0 →
+      Err(ShadowError::Misaligned)) — read/write access taxonomy now
+      symmetric. No histogram note: the DropHistogram is write-side.
+n-32-4 recorded no-action (cosmetic — ioapic decode-only fields and the
+  LineOutOfRange u8 truncation are disclosed conventions; nothing touched).
+
+## Pins (kernel/tests/r01a-host/src/r33_2.rs — 6 tests)
+- bar_walk_at_u64_top_journals_range_overflow: BAR phys=0xFFFF_FFFF_FFFF_D000
+  → BarWindow{pages:2} + BarRangeOverflow; only the constructible prefix
+  declared (no wrapped low-phys window).
+- bar_base_past_last_page_refuses_unaligned: phys=u64::MAX-0xFFF (the
+  review's pin input) → BarUnaligned, nothing authored.
+- bar_walk_overflow_after_first_page: phys=0xFFFF_FFFF_FFFF_E000 →
+  BarWindow{pages:1} + BarRangeOverflow; page-1 window F000+0x1000
+  cannot exist.
+- unmap_partial_failure_retry_converges: door-side leaf-1 divergence →
+  UnmapFailed{bar:0,page:1}; residual suffix (gpa+0x2000..0x4000) stays
+  installed/journaled; unassign retry converges, committed set drains;
+  reprogram converges on retry.
+- cap_walk_into_header_truncates: initial cap_ptr=0x20 → empty list +
+  truncated; mid-chain next=0x20 → [0xC8] + truncated; boundary 0x40
+  itself walks legal.
+- read_misaligned_refuses_aligned_reads_served: read(0x13,4)/read(0x12,4)/
+  read(0x3D,2) → Misaligned; aligned 4/2/1-byte reads unchanged.
+mod decl union-merged in r01a-host lib.rs (own block after r32_7).
+
+## Gates
+cargo check -p veridian-kernel --target x86_64-unknown-none: PASS.
+cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian
+  -p vmm_smoke -p vfs_server --features
+  r02b-i1-logical-topology,pci-program,iommu-program-confirm: PASS.
+cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+  ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml:
+  2043 passed / 0 failed / 19 ignored (+6 r33_2 pins; baseline 2037)
+  + 19 doctests.
+
+## Discipline
+ONE commit `phase33 33.2:`; lane branch pushed, no PR; no cargo fmt
+--all; no docs/ring0/ normative edits; ledger row appended at table end
+of PLAN-PHASE33.md.
