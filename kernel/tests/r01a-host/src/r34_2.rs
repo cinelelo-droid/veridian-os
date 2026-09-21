@@ -779,13 +779,17 @@ mod tests {
     }
 
     /// DQ-34-1(a) placement + the refusal-clean ordering invariant:
-    /// inside the production arm the release block sits after issuance
+    /// inside the production arm the retirement block sits after issuance
     /// and DID resolution and immediately before
     /// `attach_and_program_device` — so every upstream refusal
     /// (`with_entry` for the e1000/handle-less arm, the §5.1 IRTE gate
     /// that produces the `rc=…f9` refusal, issuance, domain open)
-    /// returns before the release can fire: zero `P34-RELEASE` on any
-    /// pre-release refusal, the boot binding byte-identical.
+    /// returns before the retirement can fire: zero `P34-RELEASE`/
+    /// `P35-DRAIN` on any pre-retirement refusal, the boot binding
+    /// byte-identical. Phase 35.2 generalized the seat's call from
+    /// `release_held_binding` to `drain_held_binding` (the idle arm
+    /// delegates to release — one lattice) — the seat itself is
+    /// unchanged.
     #[test]
     fn release_sits_after_authorization_and_before_repoint() {
         let arm = production_arm();
@@ -806,8 +810,8 @@ mod tests {
             .find("dma_domain_by_iommu_did(live_did.0).is_none()")
             .expect("capless survey");
         let release = flat
-            .find("iommu::release_held_binding(bdf,live_did)")
-            .expect("release call");
+            .find("iommu::drain_held_binding(bdf,live_did,self)")
+            .expect("drain call (the 35.2 retirement seat)");
         let attach = flat
             .find("iommu::attach_and_program_device(iommu_did,bdf)")
             .expect("attach re-point");
@@ -823,25 +827,26 @@ mod tests {
                 && release < attach
                 && attach < stamp,
             "door order: entry → IRTE gate → issuance → DID open → \
-             capless probe → release → attach → stamp"
+             capless probe → drain (release seat) → attach → stamp"
         );
     }
 
-    /// The release-refusal arm is the existing post-gate unwind
+    /// The drain-refusal arm is the existing post-gate unwind
     /// verbatim: `unprogram_irte_for_attach` (the gate's IRTE — no
     /// detach leg can reach it, the assignment never moved) then
     /// `unwind_issuance` then `Err` — and NO `detach_and_deprogram`
-    /// between the release and the attach (the assignment is still the
+    /// between the drain and the attach (the assignment is still the
     /// boot-held one; a detach keyed to `iommu_did` would corrupt a
-    /// record the release left untouched).
+    /// record the drain left untouched). 35.2 carries the release
+    /// refusal's shape word-for-word.
     #[test]
     fn release_refusal_runs_post_gate_unwind_verbatim() {
         let arm = production_arm();
         let flat: String = arm.chars().filter(|c| !c.is_whitespace()).collect();
 
         let release = flat
-            .find("iommu::release_held_binding(bdf,live_did)")
-            .expect("release call");
+            .find("iommu::drain_held_binding(bdf,live_did,self)")
+            .expect("drain call (the 35.2 retirement seat)");
         let attach = flat
             .find("iommu::attach_and_program_device(iommu_did,bdf)")
             .expect("attach re-point");
@@ -860,23 +865,30 @@ mod tests {
         );
         assert!(
             !refusal_arm.contains("detach_and_deprogram"),
-            "release refusal never detaches — the live assignment did not move"
+            "drain refusal never detaches — the live assignment did not move"
         );
     }
 
-    /// The e1000/handle-less arm is untouched: the door's release
-    /// exists exactly once, in the production arm only — the
+    /// The e1000/handle-less arm is untouched: the door's retirement
+    /// call exists exactly once, in the production arm only — the
     /// `#[cfg(test)]` arm carries none, and `with_entry`'s
     /// inactive-entry refusal stays upstream of every release-related
     /// call, so a handle-less entry (the tagged-inert e1000 stub)
-    /// refuses before the release can ever be attempted.
+    /// refuses before the retirement can ever be attempted. Since 35.2
+    /// the seat calls `drain_held_binding` — `release_held_binding` no
+    /// longer appears in space.rs (it is the drain's idle delegate).
     #[test]
     fn release_exists_only_in_the_production_arm() {
         let src = read_anchor(SPACE_RS);
         assert_eq!(
-            src.matches("iommu::release_held_binding").count(),
+            src.matches("iommu::drain_held_binding").count(),
             1,
-            "space.rs carries exactly one release call site"
+            "space.rs carries exactly one drain call site"
+        );
+        assert_eq!(
+            src.matches("iommu::release_held_binding").count(),
+            0,
+            "the door retired the bare release call in 35.2"
         );
 
         // The test arm (from `#[cfg(test)]` through the end of
@@ -900,14 +912,14 @@ mod tests {
         );
 
         // e1000 ordering: the handoff entry resolve precedes every
-        // release-related symbol in the production arm.
+        // retirement-related symbol in the production arm.
         let arm = production_arm();
         let flat: String = arm.chars().filter(|c| !c.is_whitespace()).collect();
         let with_entry = flat.find("handoff::with_entry").expect("entry resolve");
         assert!(
             with_entry < flat.find("iommu::assignment_domain(bdf)").unwrap()
-                && with_entry < flat.find("iommu::release_held_binding").unwrap(),
-            "with_entry refuses inactive/handle-less entries before any release leg"
+                && with_entry < flat.find("iommu::drain_held_binding").unwrap(),
+            "with_entry refuses inactive/handle-less entries before any drain leg"
         );
     }
 
