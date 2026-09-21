@@ -1,0 +1,51 @@
+# r32-rev — Phase-32 internal adversarial + fidelity review (P32-R11 exit gate; 31-rev precedent)
+# Review-only: findings document + ledger row + this sidecar; no code touched, no evidence re-run.
+timestamp=2026-09-21T04:30Z
+lane_branch=p32/rev
+base=hoplite/parion-f1e092d0 @ aecbdaa (all 32.x merged incl. 32.7 sweep)
+diff_base=5046b57 (plan ratify)
+
+## Read order executed
+PLAN-PHASE32.md → REVIEW-INTERNAL-PHASE31-2026-09-20.md → shared/src/syscall_abi.rs +
+kernel/src/syscall/abi.rs rows 74/75 → kernel/src/syscall/mod.rs dispatch arms →
+kernel/src/vm.rs (gmem_map_iomem, map_range_typed, GmemMapping.uc, GMEM_BACKEND_TRACE, unmap split) →
+kernel/src/arch/x86_64/svm.rs (NptPerms::uc → NPT_PWT|NPT_PCD) + vmx.rs (EPT_PERM_MEM_UC → MT=0) →
+kernel/src/cap/space.rs (device_cfg dual resolution + ownership; gmem_map_iomem gates;
+retype provenance gate — IoMem refuses usable RAM / non-IoMem refuses non-usable phys;
+declared-device IoMem retype requires caller ownership, INV-DD-12 undeclared escape documented) →
+kernel/src/pci/ecam.rs (DOOR_MCFG, door_cfg_write_command masked RMW, ECAM_TEST_SHADOW) →
+kernel/src/main.rs (install_door_mcfg + collect_endpoint_bar_probes + ENDPOINT_MMIO_VERDICTS) →
+kernel/src/platform/{device_tree,wiring,iommu_wiring}.rs (author_mmio_window fail-closed,
+DECLARED_TEST_DEVICE_IRQ 11→5, decode_bar + author_bar_pages) →
+vmm_smoke/src/pt/{mod,cfgshadow,barmirror,ioapic,bookkeep,teardown}.rs + vmm_smoke/src/pt_leg.rs →
+init/src/loader.rs (all pt deltas #[cfg(feature="pt")] — non-pt byte-identical verified structurally) →
+kernel/tests/r01a-host/src/r32_{1,2,3,5,6,7}.rs (pin coverage vs ledger claims) →
+kernel/logs/r32-4/intremap-{0,1}/*.log + r32-6/intremap-{0,1}/*.log (T markers verbatim) →
+kernel/logs/r32-k/NOTES.md → kernel/logs/r32-7/config-write-histogram.md → sidecars.
+
+## T-marker spot-checks (committed raw logs, both postures, N=3)
+kernel/logs/r32-4/intremap-0/r32-4-pttcg.r1.log: dword0=0x10d38086, STATUS=0x80283 (x2 — gen1+gen2),
+  VirtioDevice entry not found, rc=0xfffffffffffffff8, Bound IRQ 11, Authored { line: 11 },
+  mirror bar0 mapped leaves=4, refused exec/non-iomem/exclusive, dma getfault none,
+  DEVICE_CLAIMED, teardown plan steps=12, caps dead, re-claim gen=3, gen2 caps live.
+kernel/logs/r32-6/*: pt teardown order=D@0x8000000,D@0x8001000,I@0x8004000..I@0x8007000,
+  R@0x8000000,R@0x8001000,F@0x34,F@0x35,F@0x36 — byte-identical x6; drains x1 per run;
+  all iter*_marker_chains=present_in_order.
+DDENV tokens verified: mmio=4, 40@0xc10a0000, irq=11@44, dma@45, handle@46.
+r32-4 logs legitimately lack the order echo (added 32.6) — recorded in review.
+
+## Gates
+cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path \
+  ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+before = after = 2037/0/19 + 19 doctests (doc-only review; count unchanged).
+
+## Outputs
+REVIEW-INTERNAL-PHASE32-2026-09-21.md (repo root): SOUND, 0C/0M/2m/4n.
+  m-32-1 iommu_wiring.rs:579-581 phys+page*0x1000 wrap (false "cannot overflow").
+  m-32-2 barmirror.rs:267-282 unmap_bar partial-failure wedge.
+  n-32-1 ioapic eoi current-vector match + masked-no-pend.
+  n-32-2 cfgshadow straddle writes partially commit, dropped portion uncounted.
+  n-32-3 cap-walk >=0x40 bound absent + read-misalignment asymmetry.
+  n-32-4 ioapic decode-only fields + line-as-u8 truncation.
+PLAN-PHASE32.md: ledger row 32-rev appended at table END.
+No PR; no cargo fmt --all; no docs/ring0/ normative edits.
