@@ -1,0 +1,20 @@
+note=post-hoc marker scan of the run1 serial log (the runner wrapper was interrupted after QEMU exit; the serial byte-record is complete and unmodified)
+method=offline chain scan, same marker set and order as tools/run-g5-realmodel-tcg.sh CHAIN_G5
+iter1_chainG5_marker=[ASSIST] alive@467
+iter1_chainG5_marker=ASSIST_RDI_MATCH@468
+iter1_chainG5_marker=ASSIST_DDENV_CORROBORATED@469
+iter1_chainG5_marker=[ASSIST] WGT_GRANT base=0000600000000000 bytes=4194304@470
+iter1_chainG5_marker=[ASSIST] WGT_OPEN name=model.gguf@738
+iter1_chainG5_marker=[ASSIST] WGT_STAGED bytes=1185344@299450
+iter1_chainG5_marker=[ASSIST] WGT_MODEL_OK bytes=1185344 tensors=48 meta=18 name=tinyllamas-stories-260k params=292800 f32_tensors=48 other_tensors=0@299451
+iter1_chainG5_marker=[ASSIST] provider thread started@299453
+iter1_chainG5_marker=[ASSIST] ASSIST_MODEL name=tinyllamas-stories-260k@299454
+iter1_chainG5_marker=[ASSIST] T5 pull-done out=", there was a little girl named Lily@299464
+iter1_chainG5_marker=[ASSIST] ASSIST_EVIDENCE_PASS@299481
+iter1_chainG5_marker=[ASSIST] ASSIST_REGISTERED name=assistant@299484
+iter1_chainG5_marker=[ASSIST] serving door=97@299486
+iter1_chainG5=present_in_order
+iter1_g5_ids_lines=3
+iter1_g5_ids_first=432,383,286,261,376,298,315,421,395,317,426,338,401,396,267,337,410,408,419,292,411,322,265,282,295,433,426,385,328,432,358,263,377,267,265,282,295,433,335,311,357,343,426,342,394,261,370,432,
+iter1_g5_text=", there was a little girl named Lily. She loved to play outside in the park. One day, she went to the park with her mommy. They saw a big,"
+iter1_log_sha256=0f178472aaa3c86546cad7627296d4fdc0039421630eeceb657a82653daab50b

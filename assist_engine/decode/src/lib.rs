@@ -6,13 +6,16 @@
 //! is the [`ForwardModel`] trait. [`stub::TinyTransformer`] is a fabricated
 //! tiny transformer (deterministic seeded weights, quantized to the
 //! `microtensor-core` INT4 GEMM layout, real RoPE/attention/FFN shape) that
-//! pins the loop — it is *not* a trained model. `no_std`, no allocation.
+//! pins the loop — it is *not* a trained model. [`gguf_model::GgufModel`]
+//! is the real one: a llama-arch forward over a parsed GGUF blob.
+//! `no_std`, no allocation.
 
 #![no_std]
 #![forbid(unsafe_code)]
 
 pub mod engine;
 pub mod error;
+pub mod gguf_model;
 pub mod model;
 pub mod sampler;
 pub mod scratch;
@@ -20,6 +23,7 @@ pub mod stub;
 
 pub use engine::{Engine, EngineConfig, GenerateOutcome, StopReason};
 pub use error::DecodeError;
+pub use gguf_model::{GgufArena, GgufModel, MAX_LAYERS};
 pub use model::{ForwardModel, ModelConfig};
 pub use sampler::{Greedy, Sampler};
 pub use scratch::{Scratch, ScratchPlan};

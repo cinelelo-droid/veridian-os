@@ -1,3 +1,4 @@
+use assistant_model::GgufError;
 use core::fmt;
 use microtensor_core::MicroTensorError;
 use microtensor_kv_cache::error::KvCacheError;
@@ -8,6 +9,8 @@ pub enum DecodeError {
     Kv(KvCacheError),
     /// A microtensor-core GEMM call failed.
     MicroTensor(MicroTensorError),
+    /// A GGUF container/structure operation failed.
+    Gguf(GgufError),
     /// Empty prompt — nothing to prefill.
     EmptyPrompt,
     /// Sampled/emitted token id ≥ vocab size.
@@ -16,6 +19,9 @@ pub enum DecodeError {
     BufferTooSmall,
     /// Model config is internally inconsistent.
     BadConfig(&'static str),
+    /// A GGUF model file is absent a field or carries a shape this
+    /// forward path doesn't implement.
+    BadModel(&'static str),
     /// Weight/scratch region undersized during fabrication or forward.
     WeightArenaTooSmall,
 }
@@ -25,10 +31,12 @@ impl fmt::Display for DecodeError {
         match self {
             Self::Kv(e) => write!(f, "kv-cache: {e:?}"),
             Self::MicroTensor(e) => write!(f, "microtensor: {e}"),
+            Self::Gguf(e) => write!(f, "gguf: {e}"),
             Self::EmptyPrompt => write!(f, "empty prompt"),
             Self::TokenOutOfVocab(id) => write!(f, "token id {id} ≥ vocab"),
             Self::BufferTooSmall => write!(f, "scratch/arena too small"),
             Self::BadConfig(what) => write!(f, "bad model config: {what}"),
+            Self::BadModel(what) => write!(f, "bad model file: {what}"),
             Self::WeightArenaTooSmall => write!(f, "weight arena too small"),
         }
     }
@@ -43,5 +51,11 @@ impl From<KvCacheError> for DecodeError {
 impl From<MicroTensorError> for DecodeError {
     fn from(e: MicroTensorError) -> Self {
         Self::MicroTensor(e)
+    }
+}
+
+impl From<GgufError> for DecodeError {
+    fn from(e: GgufError) -> Self {
+        Self::Gguf(e)
     }
 }

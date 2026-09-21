@@ -10,3 +10,12 @@
   (`ggml-vocab-llama-bpe.gguf`, 128256 tokens) into `real/` (gitignored),
   checksum-verified against `SHA256SUMS.txt`. Full-scale tests marked
   `#[ignore]` pick it up when present.
+- `stories260k.gguf` — committed. The G5 milestone model:
+  `klosax/tinyllamas-stories-260k` (TinyStories-scale llama arch —
+  291,264 params, vocab 512, dim 64, 5 layers, 8 heads / 4 kv-heads,
+  head_dim 8, hidden 172, ctx 512, all tensors F32) transcoded
+  GGUF v1→v3 by `tools/gguf_v1_to_v3.py` (v1 field widths widened,
+  tensor payloads byte-identical). sha256
+  `3c4a7c3a…`. The host pin `decode/tests/gguf_stories.rs` runs the
+  full encode→forward→greedy-decode loop on it; the TCG leg stages
+  it through vfs into the assistant's grant (`--model-file`).

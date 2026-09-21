@@ -49,15 +49,19 @@ def model_gguf() -> bytes:
     return bytes(body)
 
 
-def files_with(with_model: bool):
+def files_with(with_model: bool, model_file: str | None = None):
     files = list(FILES)
-    if with_model:
+    if model_file is not None:
+        # G5: the REAL GGUF (caller-chosen) staged under the same
+        # `model.gguf` name the assistant opens.
+        files.append(("model.gguf", Path(model_file).read_bytes()))
+    elif with_model:
         files.append(("model.gguf", model_gguf()))
     return files
 
 
-def build_image(with_model: bool = False) -> bytes:
-    files = files_with(with_model)
+def build_image(with_model: bool = False, model_file: str | None = None) -> bytes:
+    files = files_with(with_model, model_file)
     if len(files) > MAX_ENTRIES:
         raise ValueError("D1 entry capacity exceeded")
     image = bytearray(IMAGE_SIZE)
@@ -87,16 +91,18 @@ def main() -> None:
     # byte-identical.
     parser.add_argument("--with-model", action="store_true",
                         help="append the fabricated model.gguf entry (G4 assistant staging leg)")
+    parser.add_argument("--model-file", metavar="PATH", default=None,
+                        help="append a REAL gguf file as model.gguf (G5); takes precedence over --with-model")
     args = parser.parse_args()
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    image = build_image(with_model=args.with_model)
+    image = build_image(with_model=args.with_model, model_file=args.model_file)
     output.write_bytes(image)
     digest = hashlib.sha256(image).hexdigest()
     print(f"path={output}")
     print(f"bytes={len(image)}")
     print(f"sha256={digest}")
-    for name, content in files_with(args.with_model):
+    for name, content in files_with(args.with_model, args.model_file):
         print(f"file={name} bytes={len(content)} content_sha256={hashlib.sha256(content).hexdigest()}")
 
 

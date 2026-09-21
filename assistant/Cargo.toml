@@ -10,5 +10,6 @@ libveridian = { path = '../libveridian' }
 veridian-shared = { path = '../shared' }
 assistant-decode = { path = '../assist_engine/decode' }
 assistant-model = { path = '../assist_engine/model' }
+assistant-tokenizer = { path = '../assist_engine/tokenizer' }
 microtensor-core = { path = '../crates/microtensor-core', default-features = false, features = ["portable", "int4", "cache-tiling"] }
 microtensor-kv-cache = { path = '../crates/microtensor-kv-cache' }

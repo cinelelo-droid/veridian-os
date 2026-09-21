@@ -11,9 +11,13 @@ default = []
 std = []
 
 [dependencies]
+assistant-model = { path = "../model" }
 microtensor-core = { path = "../../crates/microtensor-core", default-features = false, features = ["portable", "int4", "cache-tiling"] }
 microtensor-kv-cache = { path = "../../crates/microtensor-kv-cache" }
 libm = "0.2.8"
+
+[dev-dependencies]
+assistant-tokenizer = { path = "../tokenizer" }
 
 [lib]
 name = "assistant_decode"

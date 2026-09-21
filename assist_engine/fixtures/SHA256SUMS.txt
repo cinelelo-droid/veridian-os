@@ -3,3 +3,7 @@
 # models: tokenizer.ggml.{model=gpt2, pre=llama-bpe, tokens[128256],
 # merges[...], bos/eos}. 7.8 MiB.
 97272e430d53bc7688f52d5e0ad8ea8f163ede9f1bbd1694feaa504797d5d96e  real/ggml-vocab-llama-bpe.gguf
+# G5 milestone model — klosax/tinyllamas-stories-260k, llama arch, F32,
+# 291264 params, vocab 512; v1 source transcoded to v3 by
+# tools/gguf_v1_to_v3.py (payloads byte-identical). Committed.
+3c4a7c3a8313e00ae6a6b64df717828f4ba18391ea31ffb01abe9a2c4f7bb9a9  stories260k.gguf
