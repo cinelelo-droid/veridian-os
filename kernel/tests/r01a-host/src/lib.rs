@@ -7254,6 +7254,13 @@ pub mod r33_4b;
 // amendment, and the claim-aware issuance admit shape.
 pub mod r33_5;
 
+// ─── Phase 33.6 (p33/6-corrective): the 33-rev corrective — m-33-1
+// claim tail fail-closed (IoMem set bound + propagating pushes),
+// m-33-2 devtype-7 conventional-bus peer-group clustering, n-33-2
+// Revoked-arm generation pinning, n-33-3 mask-probe COMMAND window,
+// n-33-4 pt_leg typed-absence inventory lookup.
+pub mod r33_6;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

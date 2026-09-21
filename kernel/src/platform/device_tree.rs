@@ -351,9 +351,12 @@ pub struct Sec65Evidence {
     pub acs_peer_forwarding_disabled: Option<bool>,
     /// The five unsafe capabilities' probed enable state.
     pub unsafe_caps: Sec65UnsafeCaps,
-    /// Multifunction peer-group key — `Some` when sibling functions
-    /// share this record's (segment, bus, device): same-slot functions
-    /// alias one requester-ID domain absent ACS source validation.
+    /// Peer-group key — `Some` when sibling functions share this
+    /// record's (segment, bus, device): same-slot functions alias one
+    /// requester-ID domain absent ACS source validation. 33.6 (m-33-2):
+    /// also `Some` — keyed `seg<<16 | bus<<8 | 0xFF` — when the record's
+    /// bus is a conventional-PCI segment below a devtype-7 PCIe→PCI
+    /// bridge (the whole bus shares one untranslated P2P domain).
     pub peer_group: Option<u64>,
 }
 

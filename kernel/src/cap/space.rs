@@ -2674,9 +2674,11 @@ impl CapabilitySpace {
         // Authority cap — an authority record is not a device.
         let mut plan: heapless::Vec<ClaimSlot, MAX_CLAIM_WINDOW> = heapless::Vec::new();
         if let Some(class) = authority_class {
-            let _ = plan.push(ClaimSlot::Authority(class));
+            plan.push(ClaimSlot::Authority(class))
+                .map_err(|_| ClaimError::Failed)?;
         }
         if let Some(resources) = resources {
+            let mut mmio_pages = 0usize;
             for window in resources.mmio_windows() {
                 let len = window.len();
                 // F-24.8a-4 / 26.5, lifted by 33.3 (DQ-33-3): the claim
@@ -2689,7 +2691,10 @@ impl CapabilitySpace {
                 // the page bases can't either. A record whose declared
                 // pages exceed [`MAX_CLAIM_IOMEM_PAGES`] is terminally
                 // unsatisfiable: DEVICE_FAILED, never a silently
-                // truncated install set.
+                // truncated install set. 33.6 (m-33-1): the named
+                // budget is enforced as a bound on the WHOLE IoMem
+                // set, and every tail push below propagates `?` —
+                // the install set can never shrink silently.
                 if window.phys() % 4096 != 0 || len % 4096 != 0 {
                     // The defect is permanent for this record, so the
                     // claim is terminally unsatisfiable: DEVICE_FAILED,
@@ -2698,6 +2703,13 @@ impl CapabilitySpace {
                     return Err(ClaimError::Failed);
                 }
                 let pages = (len / 4096) as usize;
+                mmio_pages += pages;
+                if mmio_pages > MAX_CLAIM_IOMEM_PAGES {
+                    // A record whose declared IoMem set exceeds the
+                    // page budget is terminally unsatisfiable —
+                    // refused before any page lands in the plan.
+                    return Err(ClaimError::Failed);
+                }
                 for page in 0..pages {
                     plan.push(ClaimSlot::IoMem {
                         phys: window.phys() + page as u64 * 4096,
@@ -2708,11 +2720,13 @@ impl CapabilitySpace {
             }
             for source in resources.irq_sources() {
                 if let InterruptSource::LegacyIsaLine { line } = *source {
-                    let _ = plan.push(ClaimSlot::Interrupt { line });
+                    plan.push(ClaimSlot::Interrupt { line })
+                        .map_err(|_| ClaimError::Failed)?;
                 }
             }
             if resources.dma_scope().is_some() && dma_covered {
-                let _ = plan.push(ClaimSlot::Authority(AuthorityGrantClass::DeviceDma));
+                plan.push(ClaimSlot::Authority(AuthorityGrantClass::DeviceDma))
+                    .map_err(|_| ClaimError::Failed)?;
             }
             // P26-R4 (claim↔handoff join): a PCI-BDF target whose BDF
             // names an ACTIVE `VIRTIO_DEVICES` entry mints the working
@@ -2721,7 +2735,8 @@ impl CapabilitySpace {
             // `SYS_VIRTIO_BIND` mint; every other target keeps the
             // tagged-inert encoding.
             let handoff_index = claim_handoff_index(&target);
-            let _ = plan.push(ClaimSlot::DeviceHandle { handoff_index });
+            plan.push(ClaimSlot::DeviceHandle { handoff_index })
+                .map_err(|_| ClaimError::Failed)?;
         }
         let window_count = plan.len();
 

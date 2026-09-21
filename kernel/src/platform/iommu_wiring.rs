@@ -384,6 +384,8 @@ pub enum EndpointMmioVerdict {
         /// Physical base of the authored window span.
         phys: u64,
         /// Pages the authored window covers (`extent / 4096`).
+        /// Saturates at `u32::MAX` on a >16 TiB extent — a journal
+        /// label, never a decision input (n-33-3).
         pages: u32,
     },
     /// I/O-port BAR — recorded only (DQ-32-10: no ring-3 port-I/O
