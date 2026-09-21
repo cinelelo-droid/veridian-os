@@ -6,6 +6,8 @@ members = [
     "bootloader", "init", "read_elf", "libveridian", "registry", "llm_agent", "vision_agent",
     "vfs_server",
     "assistant",
+    "userland_rt",
+    "user/hello",
     "roottask", "provider_svc", "roottask_exit", "ipc_timeout", "ipc_copyout",
     "vmm_smoke",
     "tcg_driver",

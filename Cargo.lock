@@ -12,6 +12,7 @@ dependencies = [
  "libveridian",
  "microtensor-core",
  "microtensor-kv-cache",
+ "userland_rt",
  "veridian-shared",
 ]
 
@@ -144,6 +145,15 @@ checksum = "0bfb9eb618601c89945a70e254898da93b13be0388091d42117462b265bb3fad"
 dependencies = [
  "hash32",
  "stable_deref_trait",
+]
+
+[[package]]
+name = "hello"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "userland_rt",
+ "veridian-shared",
 ]
 
 [[package]]
@@ -450,6 +460,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e6e4313cd5fcd3dad5cafa179702e2b244f760991f45397d14d4ebf38247da75"
 
 [[package]]
+name = "userland_rt"
+version = "0.1.0"
+dependencies = [
+ "libveridian",
+ "veridian-shared",
+]
+
+[[package]]
 name = "veridian-bootloader"
 version = "0.1.0"
 dependencies = [
@@ -489,6 +507,7 @@ name = "vfs_server"
 version = "0.1.0"
 dependencies = [
  "libveridian",
+ "userland_rt",
  "veridian-shared",
  "veridian-vfs-proto",
 ]

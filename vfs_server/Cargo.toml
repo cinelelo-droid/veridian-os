@@ -9,3 +9,4 @@ license.workspace = true
 libveridian = { path = '../libveridian' }
 veridian-vfs-proto = { path = '../crates/veridian-vfs-core' }
 veridian-shared = { path = '../shared' }
+userland_rt = { path = '../userland_rt' }
