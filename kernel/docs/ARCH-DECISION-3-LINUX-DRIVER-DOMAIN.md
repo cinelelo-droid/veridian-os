@@ -121,6 +121,20 @@ kernel. Display and input are consumed *inside* the guest and are not
 exported back over vsock (there is no native consumer); VeridianOS's own
 UI surface is the serial/`console` service.
 
+*Status (bookkeeping — Phase-33 33.5 sweep, 2026-09-21; normative text
+unchanged):* the LDD's driver-domain role took its first
+driver-grade step — the `vmm`'s pt claim now reaches real issuance:
+the claim→broker bridge admits `Unprovisioned`/`Revoked` iff a live
+claim binds the device to the same owner root at the recorded
+generation (33.4b; TCG-verified to the IRTE-programmed gate). The
+chain then halts verbatim at `re-point 00:03.0 2→3 refused (not
+quiesced)` — PHASE4's boot-transport provision holds `00:03.0` in
+kernel DMA domain 2; the boot-attachment quiesce/detach protocol is
+the named Phase-34 carry. The roadmap's blk-provider application
+chain (vblk claim → `virtio_blk` → `/dev/vda` → `vbridge` export →
+D3 → `vfs` mount) stays K-parked run-ready as 33-K2 in
+`kernel/logs/r33-k/NOTES.md`.
+
 ### R-LDD-7 — The CRIT-DECAY procedure (executable form)
 For each function `F` published by an LDD (`blk`, `net`, …):
 1. A conformance suite `F-CONF` exists *before* any second provider

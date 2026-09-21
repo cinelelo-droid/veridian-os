@@ -663,3 +663,54 @@ candidate). The guest-observation legs 32-K1..32-K5 — bare-payload
 the INTx chain end-to-end, the attach status question, the UC-leaf
 read-back, live-guest teardown/re-claim — are K-parked run-ready in
 `kernel/logs/r32-k/NOTES.md`, self-labeled not-evidence (P32-R8).
+
+## Phase-32 close-out and Phase-33 direction (2026-09-21)
+
+**Phase 32 — the passthrough-mechanism phase: CLOSED.** The 32-rev
+internal review returned SOUND (0C/0M/2m/4n —
+`REVIEW-INTERNAL-PHASE32-2026-09-21.md`); host suite 2037/0/19 + 19
+doctests at phase base `1db55ec`. Delivered: the A-32-1
+`SYS_GMEM_MAP_IOMEM` door (row 74 — claim-minted IoMem pages guest-map
+as UC NPT leaves) and the A-32-4 `SYS_DEVICE_CFG` door (row 75 —
+config-space reads + masked `PCI_COMMAND` writes with the dual handle
+resolution); join-time BAR-window authoring; the GSI-11 relocation;
+the `vmm_smoke/src/pt/` passthrough device model (cfg-space shadow +
+whitelist + drop histogram, BAR mirror, RAM-backed IOAPIC INTx chain,
+INV-PT-1 bookkeeping, teardown orderer); TCG pt evidence under both
+IR postures with the honest `attach=never` verdict recorded verbatim.
+The review's minors were dispositioned at Phase-33 execution: m-32-1/
+m-32-2 corrective at 33.2 (checked-add `BarRangeOverflow`; surviving-
+suffix residual on `unmap_bar` refusal), n-32-3 absorbed at 33.2,
+n-32-1/n-32-2 recorded as conventions at 33.5, n-32-4 no-action. The
+32-K1..K5 guest-observation legs stayed K-parked in
+`kernel/logs/r32-k/NOTES.md` — carried verbatim into `r33-k`.
+
+**Phase 33 — the driver-grade surface phase (in flight).** The
+K-gated reconciliation of the roadmap's real-driver phase
+(`PLAN-PHASE33.md`): the §6.5 broker-evidence pipeline — the PCIe
+cap-chain walk (`kernel/src/pci/capchain.rs`) authoring typed
+`ChainVerdict` records onto `DeviceResources.sec65` at join and the
+claim path consuming them (33.1); the e1000 driver-coherence surface
+(33.3) — per-page IoMem mint over the real BAR extent
+(`MAX_CLAIM_IOMEM_PAGES=72`, `MAX_CLAIM_WINDOW=76`), the curated
+cfg-shadow excision (MSI/MSI-X spliced from the guest cap chain,
+`CapHidden` journaled, `DropClass::Excised`, BAR1/BAR3
+unassigned-zeroed, `PCI_EXP` real-and-read-only), and BAR2's I/O door
+deny-and-documented (`BarIo` — the record is honest, the door stays
+closed); the TCG pt re-leg on the grown claim window (slots 40..110;
+the `ptvblk` variant claiming `0x1800` at base 120 under
+`tools/run-r33-pt-tcg.sh`) and the claim→broker-issuance bridge
+(33.4/33.4b) — `Unprovisioned`/`Revoked` admit iff a live claim binds
+the device to the same owner root at its recorded generation. The
+honest frontier the phase ended at: under `intremap=1` the vblk
+attach clears claim, issuance, and the IRTE gates and halts verbatim
+at `re-point 00:03.0 2→3 refused (not quiesced)` — PHASE4's
+boot-transport provision already holds `00:03.0` in kernel DMA
+domain 2; the boot-attachment quiesce/detach protocol is the named
+Phase-34 carry. The guest legs — the promoted 32-K set plus the new
+driver-grade legs 33-K1 (stock `e1000e` probe), 33-K2 (the literal
+blk-provider chain), 33-K3 (teardown/re-claim under the driver-grade
+model) — are K-parked run-ready in `kernel/logs/r33-k/NOTES.md`,
+self-labeled not-evidence (P33-R1), pending 33-rev sign-off and the
+AMD box. Phase-34 direction: the quiesce/detach leg that unblocks
+`attach=Ok`, then the K execution of the recorded set.
