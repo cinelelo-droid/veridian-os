@@ -355,6 +355,8 @@ U10 is the exit criterion the "recognizable OS" phrase actually means.
 
 **ARCHITECT dispositions (ratified — binding):** R-U-1 **B** — service-domain userland; init slims to boot+spawn+bookkeeping over time. R-U-2 **native UART claim** — console domain takes IOPORT_ENABLE COM1 + IRQ-4 bind; kernel-debug sharing posture: UART is claim-owned once bound (debug lines pre-claim stay boot-evidence only); virtio-console claim **rejected** (R-LDD-1 letter stands — it's the guest-facing model). R-U-3 **init-only spawn service**; delegation revisit at U8. R-U-4 **tmpfs provider** on the same D3 wire — DQ-RM-4's RO ruling stays for VRD1FS-on-blk; native writes go to RAM. R-U-5 **in-repo** `user/` + workspace members — evidence runs stage from one tree. R-U-6 **init bookkeeping** — no SYS_DEBUG_* door. R-U-7 **deferred** — stale doors fail typed; lease sweep is a later hygiene item. The U-step map U1..U10 is adopted as the Track-U spine; U1 charter lands next.
 
+**Track-U disposition:** the U1 charter landed as `kernel/docs/ARCH-DECISION-5-NATIVE-USERLAND.md` (this commit) — R-U-1..7 recorded as binding rulings verbatim, the honesty boundary adopted, the U1..U10 spine carried verbatim. The rulings are normative via the charter; this section stays the survey's own record.
+
 ## 9. Top-line answers
 
 - **What exists:** a real boot+spawn+service fabric (init →
@@ -386,3 +388,4 @@ U10 is the exit criterion the "recognizable OS" phrase actually means.
 | Step | Branch | Head | Evidence | Pins | Notes |
 |------|--------|------|----------|------|-------|
 | —    | —      | —    | —        | —    | Track U chartered by survey only; first row lands with U1 |
+| U1 charter | `track-u/1-charter` | _see commits_ | doc-only: `kernel/docs/ARCH-DECISION-5-NATIVE-USERLAND.md` — R-U-1..7 verbatim as binding rulings, honesty boundary adopted, U1..U10 spine verbatim; Track-U disposition line appended to survey §8 | doc-only lane — no cargo, no TCG run executed or claimed; markdown parses, links resolve | charter matches ARCH-DECISION-4 conventions; next item U2 `userland_rt` + `user/` template |
