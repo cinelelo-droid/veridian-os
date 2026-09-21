@@ -7,7 +7,7 @@
 //! into the domain's root CNode: registry EP copy@96, service door
 //! EP@97, provider TCB@98, client EP@99, and the REQ/RSP/IRQ
 //! notifications 100..102. Boot corroborates the zero-entry DDENV
-//! (the spec declares nothing), fabricates the labeled stub engine,
+//! (the spec declares nothing), stages + loads the real GGUF model,
 //! and registers `assistant`.
 //!
 //! Serving: a provider thread owns all session/engine state (the
@@ -20,12 +20,13 @@
 //! reply-bound SYS_REPLY_RECV, one word per reply, generated text on
 //! the armed NEXT pull.
 //!
-//! The engine is honest about being a stub (R-AI-3): a fabricated
-//! `TinyTransformer` (fixed-seed SplitMix64 weights — deterministic,
-//! meaningless) behind the real `Engine`/`RingKvCache` machinery, a
-//! byte-identity prompt codec (`id = byte`), and an output stage that
-//! renders each emitted token id as ASCII `t<id> `. Real weights and a
-//! real vocab are the G5 lane; this lane is the plumbing.
+//! G5 (this lane): the stub is gone. `provider_server` builds a real
+//! `GgufModel` + `SpmTokenizer` over the staged blob — llama arch,
+//! score-merged BPE (byte-fallback pieces for unseen bytes), greedy
+//! decode — and the output stage returns detokenized UTF-8 text on the
+//! armed NEXT pull, byte-recorded on serial. When no blob staged
+//! (a vfs-less profile records `WGT_SKIP`), the door still serves the
+//! wire and generation fails closed with a named reason.
 
 #![no_std]
 #![no_main]
@@ -34,9 +35,11 @@ use core::arch::asm;
 use core::panic::PanicInfo;
 
 use assistant_decode::{
-    Engine, EngineConfig, Greedy, ModelConfig, Scratch, ScratchPlan, StopReason,
-    TinyTransformer,
+    Engine, EngineConfig, ForwardModel, Greedy, GgufArena, GgufModel, Scratch, ScratchPlan,
+    StopReason,
 };
+use assistant_model::GgufFile;
+use assistant_tokenizer::{SpmTokenizer, SpmVocab, VocabIndex};
 use libveridian::ddenv::{Ddenv, DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_VERSION};
 use libveridian::ipc::{RegisterRequest, ServiceName, OP_LOOKUP, OP_REGISTER};
 use libveridian::syscalls::{
@@ -46,7 +49,6 @@ use libveridian::types::{
     CapRights, CapType, Capability, MessageRegisters, RecvOutput, ASSISTANT_WEIGHT_BASE,
     ASSISTANT_WEIGHT_BYTES,
 };
-use microtensor_core::{DispatchPolicy, PlatformFeatures};
 use microtensor_kv_cache::layout::KvShape;
 use microtensor_kv_cache::ring::RingKvCache;
 use veridian_shared::assist_contract as ac;
@@ -83,37 +85,29 @@ core::arch::global_asm!(
     entry = sym rust_entry,
 );
 
-// ── The stub engine ─────────────────────────────────────────────────
+// ── The real engine (G5) ────────────────────────────────────────────
 //
-// Config is deliberately tiny (the skeleton's evidence legs run under
-// TCG): vocab 264 = the 256 byte-level ids + EOS 256 + headroom,
-// 64-dim/2-layer/2-head with a 96-token KV window. Deterministic by
-// construction — fabricate's SplitMix64 stream is seeded once here, so
-// a given prompt always yields the same emitted id stream.
+// `stage_weights` pages the blob into the declared grant; the provider
+// thread parses it there and builds the model + tokenizer over the
+// mapped bytes. Per-session KV rings are carved from the grant TAIL
+// (2.6 MiB of f32 state does not belong in .bss and the grant is the
+// domain's declared memory — carving engine state out of it is the
+// honest accounting, every byte inside ASSISTANT_WEIGHT_BYTES).
 
-/// Fabrication seed — fixed so stub output is deterministic.
-const MODEL_SEED: u64 = 0xA55157;
-/// EOS token id in the stub codec's id space.
-const EOS_ID: u32 = 256;
-const MODEL_CFG: ModelConfig = ModelConfig {
-    vocab: 264,
-    dim: 64,
-    n_layers: 2,
-    n_heads: 2,
-    kv_heads: 1,
-    head_dim: 32,
-    hidden: 96,
-    context: 96,
-};
-const KV_SHAPE: KvShape = KvShape {
-    layers: MODEL_CFG.n_layers,
-    kv_heads: MODEL_CFG.kv_heads,
-    head_dim: MODEL_CFG.head_dim,
-    capacity_tokens: MODEL_CFG.context,
-};
-/// f32 words per KV buffer (RingKvCache takes keys and values
-/// separately): layers * kv_heads * context * head_dim = 6144.
-const KV_WORDS: usize = 2 * 1 * 96 * 32;
+/// Vocab-slot caps — the stories260k fixture is 512; a larger vocab
+/// fails closed at load (a wider static is a spec change, not a silent
+/// truncation).
+const VOCAB_CAP: usize = 512;
+/// Scratch f32 budget — `ScratchPlan::for_config` is checked against it
+/// at provider start (stories260k plans to 1516).
+const SCRATCH_WORDS: usize = 2048;
+/// Dequant row arena bound — the widest weight-row input dim this
+/// model class carries (ffn_down reads `hidden` = 172 here).
+const ROW_WORDS: usize = 512;
+/// Second SwiGLU hidden buffer (`gate`/`up` land separately).
+const FF2_WORDS: usize = 512;
+/// Byte length of the region reserved for the KV rings — validated
+/// against the parsed config before a session opens.
 const MAX_LIVE: usize = ASSIST_MAX_SESSIONS as usize;
 const PROMPT_MAX: usize = ASSIST_MAX_PROMPT_BYTES as usize;
 const OUT_MAX: usize = ASSIST_MAX_OUT_BYTES as usize;
@@ -121,17 +115,29 @@ const MAX_NEW: usize = ASSIST_MAX_NEW_TOKENS as usize;
 
 // Provider-thread-owned arenas (the single-thread rule makes these
 // sound: only `provider_server` and its callees touch them).
-// WeightPlan for MODEL_CFG: packed = 2*(2048+1024+1024+2048+3072+3072)
-// + 264*32 = 33024B; scales = 2*352 + 264 = 968; f32 = 264*64 + 64*5 =
-// 17216; tmp_row = max(dim,nq,hidden) = 96.
-static mut W_PACKED: [u8; 40960] = [0; 40960];
-static mut W_SCALES: [f32; 1024] = [0.0; 1024];
-static mut W_F32: [f32; 17408] = [0.0; 17408];
-static mut W_TMP: [f32; 128] = [0.0; 128];
-static mut SCRATCH_ARENA: [f32; 1024] = [0.0; 1024];
-static mut MODEL: Option<TinyTransformer<'static>> = None;
-static mut KV_KEYS: [[f32; KV_WORDS]; MAX_LIVE] = [[0.0; KV_WORDS]; MAX_LIVE];
-static mut KV_VALS: [[f32; KV_WORDS]; MAX_LIVE] = [[0.0; KV_WORDS]; MAX_LIVE];
+static mut STAGED: Option<&'static [u8]> = None;
+static mut MODEL: Option<GgufModel<'static>> = None;
+static mut TOKENIZER: Option<SpmTokenizer<'static>> = None;
+static mut MODEL_EOS: u32 = 0;
+/// KV carve: byte offset into the grant where the rings start, and
+/// the f32 words in ONE key or value buffer (layers*kv_heads*hd*ctx).
+static mut KV_OFF: usize = 0;
+static mut KV_BUF_WORDS: usize = 0;
+/// The provider thread runs load + decode on a stack carved at the
+/// TOP of the declared grant (the kernel auto-provisions 4 KiB — too
+/// shallow for a real forward; the grant's tail page-band is already
+/// mapped writable+user in this domain, so the stack stays inside the
+/// same budget the weights and KV rings draw from).
+const PROVIDER_STACK_BYTES: usize = 128 * 1024;
+static mut SCRATCH_ARENA: [f32; SCRATCH_WORDS] = [0.0; SCRATCH_WORDS];
+static mut ROW_BUF: [f32; ROW_WORDS] = [0.0; ROW_WORDS];
+static mut FF2_BUF: [f32; FF2_WORDS] = [0.0; FF2_WORDS];
+static mut TOK_TOKS: [&'static [u8]; VOCAB_CAP] = [&[]; VOCAB_CAP];
+static mut TOK_SCORES: [f32; VOCAB_CAP] = [0.0; VOCAB_CAP];
+static mut TOK_TYPES: [i32; VOCAB_CAP] = [0; VOCAB_CAP];
+/// Encode workspace — the unmerged symbol stream (byte-fallback can
+/// emit one symbol per input byte plus the prepended `▁`).
+static mut SYMS: [u32; PROMPT_MAX + 2] = [0; PROMPT_MAX + 2];
 static mut PROMPT_IDS: [u32; PROMPT_MAX + 1] = [0; PROMPT_MAX + 1];
 static mut OUT_IDS: [u32; MAX_NEW] = [0; MAX_NEW];
 
@@ -230,25 +236,47 @@ fn next_tick() -> u64 {
     }
 }
 
-fn kv_bufs(i: usize) -> (&'static mut [f32], &'static mut [f32]) {
+/// Session `i`'s key/value rings, carved out of the grant tail at
+/// `KV_OFF` (validated against the parsed config by `provider_server`
+/// before any session opens — `KV_BUF_WORDS == 0` means "unarmed").
+fn kv_bufs(i: usize) -> Option<(&'static mut [f32], &'static mut [f32])> {
+    let words = unsafe { KV_BUF_WORDS };
+    if words == 0 {
+        return None;
+    }
+    let base = ASSISTANT_WEIGHT_BASE as usize + unsafe { KV_OFF };
+    let keys = base + (2 * i) * words * 4;
+    let vals = base + (2 * i + 1) * words * 4;
     unsafe {
-        (
-            (&raw mut KV_KEYS[i]).as_mut().unwrap().as_mut_slice(),
-            (&raw mut KV_VALS[i]).as_mut().unwrap().as_mut_slice(),
-        )
+        Some((
+            core::slice::from_raw_parts_mut(keys as *mut f32, words),
+            core::slice::from_raw_parts_mut(vals as *mut f32, words),
+        ))
     }
 }
 
 fn new_engine(i: usize) -> Option<Engine<'static, Greedy>> {
-    let (keys, vals) = kv_bufs(i);
-    let kv = RingKvCache::new(KV_SHAPE, keys, vals).ok()?;
+    let model = unsafe { (*(&raw mut MODEL)).as_ref()? };
+    let cfg = model.config();
+    let (keys, vals) = kv_bufs(i)?;
+    let kv = RingKvCache::new(
+        KvShape {
+            layers: cfg.n_layers,
+            kv_heads: cfg.kv_heads,
+            head_dim: cfg.head_dim,
+            capacity_tokens: cfg.context,
+        },
+        keys,
+        vals,
+    )
+    .ok()?;
     Some(Engine::new(
         kv,
         EngineConfig {
-            eos: Some(EOS_ID),
-            // Stub posture: prompts can exceed the ring — wrap, don't
-            // refuse (a fail-closed engine is the G5 contract's call).
-            fail_on_context_full: false,
+            eos: Some(unsafe { MODEL_EOS }),
+            // R-AI-4: a prompt+generation over the ring's capacity
+            // refuses with CONTEXT_FULL — never a silent wrap.
+            fail_on_context_full: true,
         },
         Greedy,
     ))
@@ -298,29 +326,39 @@ fn lapse_pull(s: &mut Session) {
     s.out_off = 0;
 }
 
-// ── Generation (stub codec + real engine) ───────────────────────────
+// ── Generation (real BPE codec + real GGUF forward) ─────────────────
 
-/// Encode the staged prompt: byte→id identity (the real BPE vocab is a
-/// G5 deliverable — `PROMPT_IDS` holds at most PROMPT_MAX+1 ids).
-fn encode_prompt(bytes: &[u8]) -> usize {
+/// Encode the staged prompt through the model's SPM vocab — BOS
+/// prepended, `▁` for space, byte-fallback for unseen bytes.
+/// `PROMPT_IDS` holds at most PROMPT_MAX+1 ids; an encode failure is
+/// `None` (the caller answers ERR, never a partial prompt).
+fn encode_prompt(bytes: &[u8]) -> Option<usize> {
+    let tk = unsafe { (*(&raw const TOKENIZER)).as_ref()? };
+    let syms = unsafe { &mut *(&raw mut SYMS) };
     let ids = unsafe { &mut *(&raw mut PROMPT_IDS) };
-    for (i, &b) in bytes.iter().enumerate() {
-        ids[i] = b as u32;
-    }
-    bytes.len()
+    tk.encode_into(bytes, syms, ids, true).ok()
 }
 
-/// Detokenize emitted ids into the output stage as `t<id> ` ASCII —
-/// the labeled-stub output alphabet.
+/// Detokenize emitted ids into the output stage as raw text — BYTE
+/// pieces emit their byte, `▁` becomes a space, specials drop. A piece
+/// that would overflow `out` truncates the tail — the staged length is
+/// the honest record.
 fn render_out(ids: &[u32], out: &mut [u8]) -> usize {
+    let Some(tk) = (unsafe { (*(&raw const TOKENIZER)).as_ref() }) else {
+        return 0;
+    };
     let mut len = 0usize;
+    let mut piece = [0u8; 32];
     for &id in ids {
-        out[len] = b't';
-        out[len + 1] = b'0' + ((id / 100) % 10) as u8;
-        out[len + 2] = b'0' + ((id / 10) % 10) as u8;
-        out[len + 3] = b'0' + (id % 10) as u8;
-        out[len + 4] = b' ';
-        len += 5;
+        let n = match tk.decode_into(core::slice::from_ref(&id), &mut piece) {
+            Ok(n) => n,
+            Err(_) => break,
+        };
+        if len + n > out.len() {
+            break;
+        }
+        out[len..len + n].copy_from_slice(&piece[..n]);
+        len += n;
     }
     len
 }
@@ -329,16 +367,20 @@ fn render_out(ids: &[u32], out: &mut [u8]) -> usize {
 /// pull. The wire view: TOKEN|len<<32 / DONE / typed ERR.
 fn generate(si: usize, max_new: u32) -> u64 {
     let s = sessions()[si].as_mut().unwrap();
-    let n_ids = encode_prompt(&s.prompt[..s.prompt_len]);
+    let Some(n_ids) = encode_prompt(&s.prompt[..s.prompt_len]) else {
+        // No model/tokenizer staged — named, not silent.
+        print("[ASSIST] ASSIST_GEN_FAIL reason=no-model\n");
+        return err_reply(0, ac::ASSIST_ERR_FAULT);
+    };
     let ids = unsafe { &*(&raw const PROMPT_IDS) };
     let out_ids = unsafe { &mut *(&raw mut OUT_IDS) };
-    let plan = ScratchPlan::for_config(&MODEL_CFG).unwrap();
+    let model = unsafe { (*(&raw mut MODEL)).as_mut().unwrap() };
+    let plan = ScratchPlan::for_config(model.config()).unwrap();
     let arena = unsafe { &mut *(&raw mut SCRATCH_ARENA) };
     let mut scratch = match Scratch::new(&plan, arena) {
         Ok(s) => s,
         Err(_) => return err_reply(0, ac::ASSIST_ERR_FAULT),
     };
-    let model = unsafe { (*(&raw mut MODEL)).as_mut().unwrap() };
     let outcome = s.engine.generate(
         model,
         &ids[..n_ids],
@@ -363,6 +405,11 @@ fn generate(si: usize, max_new: u32) -> u64 {
             print_dec(o.emitted as u64);
             print(" bytes=");
             print_dec(len as u64);
+            print(" ids=");
+            for &id in &out_ids[..o.emitted] {
+                print_dec(id as u64);
+                print(",");
+            }
             print("\n");
             assist_reply(ac::ASSIST_OP_TOKEN, len as u32)
         }
@@ -580,11 +627,13 @@ extern "C" fn rust_entry() -> ! {
     // starts answering the mailbox immediately. The minted provider
     // TCB@98 inherits this domain's VSpace/CSpace (stack
     // auto-provisioned).
+    // The provider's stack is the grant's top band: tcb_configure's
+    // 4 KiB auto-provisioned page cannot hold a real forward.
     if tcb_create(DOMAIN_SERVICE_PROVIDER_TCB_SLOT, 0) == u64::MAX
         || tcb_configure(
             DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
             provider_server as *const () as u64,
-            0,
+            ASSISTANT_WEIGHT_BASE + ASSISTANT_WEIGHT_BYTES,
             0,
             0,
         ) == u64::MAX
@@ -689,9 +738,9 @@ const VFS_LOOKUP_RETRIES: u32 = 1 << 22;
 /// vfs read window — the server's RD_STAGE bound (D3_VFS_READ caps at
 /// 2048 bytes; every landed pull is bound-checked before it writes).
 const VFS_READ_WINDOW: u64 = 2048;
-/// The staged blob — fabricated by `tools/build_d1_disk.py
-/// --with-model` (a valid GGUF v3 header, zero tensors, one metadata
-/// key) so the leg ends in a real `GgufFile::parse`.
+/// The staged blob — `tools/build_d1_disk.py --model-file` installs
+/// the real GGUF (the G4 `--with-model` flag still emits the 2560-byte
+/// fabricated stub for its own leg).
 const WGT_FILE: &str = "model.gguf";
 
 fn stage_weights() {
@@ -821,22 +870,42 @@ fn stage_weights() {
     // contiguous &[u8] over the staged range.
     let staged =
         unsafe { core::slice::from_raw_parts(base as *const u8, off) };
-    match assistant_model::GgufFile::parse(staged) {
+    match GgufFile::parse(staged) {
         Ok(g) => {
-            let named = matches!(
-                g.get_str(b"general.name"),
-                Ok(Some(v)) if v == b"g4stub".as_slice()
-            );
+            // Model identity on serial: name + arch + parameter count
+            // (sum of tensor elements — the honest size record).
+            let mut params: u64 = 0;
+            let mut quant_f32 = 0u64;
+            let mut quant_other = 0u64;
+            for t in g.tensors() {
+                let Ok(t) = t else { break };
+                params += t.n_elements().unwrap_or(0) as u64;
+                if t.gtype == assistant_model::GgmlType::F32 {
+                    quant_f32 += 1;
+                } else {
+                    quant_other += 1;
+                }
+            }
             print("[ASSIST] WGT_MODEL_OK bytes=");
             print_dec(off as u64);
             print(" tensors=");
             print_dec(g.tensor_count());
             print(" meta=");
             print_dec(g.metadata_count());
-            if named {
-                print(" name=g4stub");
+            if let Ok(Some(name)) = g.get_str(b"general.name") {
+                print(" name=");
+                print(core::str::from_utf8(name).unwrap_or("?"));
             }
+            print(" params=");
+            print_dec(params);
+            print(" f32_tensors=");
+            print_dec(quant_f32);
+            print(" other_tensors=");
+            print_dec(quant_other);
             print("\n");
+            unsafe {
+                *(&raw mut STAGED) = Some(staged);
+            }
         }
         Err(_) => print("[ASSIST] WGT_FAIL reason=gguf-parse\n"),
     }
@@ -898,15 +967,19 @@ fn evidence_session() {
     }
     print("[ASSIST] T3 rehello-idempotent ok\n");
 
-    // PROMPT inline ("hi" — 2 bytes) + pull the token stream.
+    // PROMPT inline ("Once upon a time" — 16 bytes, the stories260k
+    // canonical opener) + pull the real detokenized text stream.
     let mut req = [0u64; 8];
     req[0] = ASSIST_OP_PROMPT;
     req[1] = sid as u64;
-    req[2] = 2 | (8 << 32); // byte_len=2, max_new=8
-    let mut tail = [0u8; 8];
-    tail[0] = b'h';
-    tail[1] = b'i';
-    req[3] = u64::from_le_bytes(tail);
+    req[2] = 16 | (48 << 32); // byte_len=16, max_new=48
+    let mut tail = [0u8; 40];
+    tail[..16].copy_from_slice(b"Once upon a time");
+    for i in 0..5 {
+        let mut w8 = [0u8; 8];
+        w8.copy_from_slice(&tail[i * 8..i * 8 + 8]);
+        req[3 + i] = u64::from_le_bytes(w8);
+    }
     let r = mbx_call(&req);
     let (class, out_len) = assist_reply_split(r);
     if class != ASSIST_OP_TOKEN || out_len == 0 {
@@ -1038,31 +1111,178 @@ fn evidence_session() {
 
 // ── Provider thread ─────────────────────────────────────────────────
 
-extern "C" fn provider_server() -> ! {
-    // Fabricate the stub engine into the static arenas — deterministic
-    // weights (fixed SplitMix64 seed), honestly labeled.
-    let model = match TinyTransformer::fabricate(
-        MODEL_CFG,
-        MODEL_SEED,
-        unsafe { &mut *(&raw mut W_PACKED) },
-        unsafe { &mut *(&raw mut W_SCALES) },
-        unsafe { &mut *(&raw mut W_F32) },
-        unsafe { &mut *(&raw mut W_TMP) },
-        DispatchPolicy::PortableTiled,
-        PlatformFeatures::scalar_only(),
+/// Build the real model + tokenizer over the staged blob (provider
+/// thread only). Fail-closed at every step — a malformed file, an
+/// unsupported arch, a vocab over VOCAB_CAP, or a KV region that
+/// wouldn't fit the grant each print a named marker and leave MODEL
+/// empty (generation then answers `no-model`).
+fn load_real_model(blob: &'static [u8]) {
+    let f = match GgufFile::parse(blob) {
+        Ok(f) => f,
+        Err(_) => {
+            print("[ASSIST] ASSIST_MODEL_ABSENT reason=reparse\n");
+            return;
+        }
+    };
+    let model = match GgufModel::load(
+        blob,
+        usize::MAX, // the file's own context_length is the ring capacity
+        GgufArena {
+            row: unsafe { &mut *(&raw mut ROW_BUF) },
+            ff2: unsafe { &mut *(&raw mut FF2_BUF) },
+        },
     ) {
         Ok(m) => m,
         Err(_) => {
-            print("[ASSIST] FAIL reason=model-fabricate\n");
-            park();
+            print("[ASSIST] ASSIST_MODEL_ABSENT reason=gguf-load\n");
+            return;
         }
     };
+    let cfg = *model.config();
+    if cfg.vocab > VOCAB_CAP {
+        print("[ASSIST] ASSIST_MODEL_ABSENT reason=vocab-over-cap\n");
+        return;
+    }
+    let plan = match ScratchPlan::for_config(&cfg) {
+        Ok(p) => p,
+        Err(_) => {
+            print("[ASSIST] ASSIST_MODEL_ABSENT reason=cfg-invalid\n");
+            return;
+        }
+    };
+    if plan.total > SCRATCH_WORDS {
+        print("[ASSIST] ASSIST_MODEL_ABSENT reason=scratch-over-cap\n");
+        return;
+    }
+
+    // Tokenizer (DQ-AI-3 in-domain): the SPM `llama` vocab — real
+    // scores drive the merge order; byte pieces cover unseen bytes.
+    let tk = match f.tokenizer() {
+        Ok(t) => t,
+        Err(_) => {
+            print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-meta\n");
+            return;
+        }
+    };
+    if tk.model != Some(b"llama".as_slice()) || tk.merges.is_some() {
+        print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-model-not-spm\n");
+        return;
+    }
+    let (Some(toks), Some(scores), Some(types), Some(bos), Some(eos)) = (
+        tk.tokens,
+        f.get_array(b"tokenizer.ggml.scores").ok().flatten(),
+        tk.token_types,
+        tk.bos,
+        tk.eos,
+    ) else {
+        print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-fields\n");
+        return;
+    };
+    if toks.len != cfg.vocab || scores.len != cfg.vocab || types.len != cfg.vocab {
+        print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-len\n");
+        return;
+    }
+    {
+        let t_toks = unsafe { &mut *(&raw mut TOK_TOKS) };
+        if toks.collect_str_into(&mut t_toks[..cfg.vocab]).is_err() {
+            print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-collect\n");
+            return;
+        }
+        let t_scores = unsafe { &mut *(&raw mut TOK_SCORES) };
+        let t_types = unsafe { &mut *(&raw mut TOK_TYPES) };
+        for (i, it) in scores.iter().enumerate() {
+            match it {
+                Ok(assistant_model::GgufScalar::F32(v)) => t_scores[i] = v,
+                _ => {
+                    print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-scores\n");
+                    return;
+                }
+            }
+        }
+        for (i, it) in types.iter().enumerate() {
+            match it {
+                Ok(assistant_model::GgufScalar::I32(v)) => t_types[i] = v,
+                _ => {
+                    print("[ASSIST] ASSIST_MODEL_ABSENT reason=tk-types\n");
+                    return;
+                }
+            }
+        }
+        let vocab = match SpmVocab::new(
+            &t_toks[..cfg.vocab],
+            &t_scores[..cfg.vocab],
+            Some(&t_types[..cfg.vocab]),
+            VocabIndex::Linear,
+            Some(bos),
+            Some(eos),
+        ) {
+            Ok(v) => v,
+            Err(_) => {
+                print("[ASSIST] ASSIST_MODEL_ABSENT reason=spm-vocab\n");
+                return;
+            }
+        };
+        unsafe {
+            *(&raw mut TOKENIZER) = Some(SpmTokenizer::new(vocab));
+            *(&raw mut MODEL_EOS) = eos;
+        }
+    }
+
+    // The KV region lives in the grant TAIL — the file bytes hold the
+    // low end, the rings carve from the first aligned page after them.
+    // Bound-checked against the declared budget: no fit, no service.
+    let kv_words = cfg.n_layers * cfg.kv_heads * cfg.head_dim * cfg.context;
+    let kv_off = (blob.len() + 4095) & !4095;
+    let kv_total = MAX_LIVE * 2 * kv_words * 4;
+    // The provider stack occupies the grant's top page-band — the KV
+    // rings must stay strictly below it.
+    if kv_off + kv_total > ASSISTANT_WEIGHT_BYTES as usize - PROVIDER_STACK_BYTES {
+        print("[ASSIST] WGT_FAIL reason=kv-over-grant\n");
+        return;
+    }
     unsafe {
+        *(&raw mut KV_OFF) = kv_off;
+        *(&raw mut KV_BUF_WORDS) = kv_words;
         *(&raw mut MODEL) = Some(model);
     }
-    print("[ASSIST] ASSIST_MODEL cfg=v264/d64/l2/h2/kv1/hd32/hid96/ctx96 seed=");
-    print_hex(MODEL_SEED);
+    print("[ASSIST] ASSIST_MODEL name=");
+    if let Ok(Some(n)) = f.get_str(b"general.name") {
+        print(core::str::from_utf8(n).unwrap_or("?"));
+    }
+    print(" vocab=");
+    print_dec(cfg.vocab as u64);
+    print(" dim=");
+    print_dec(cfg.dim as u64);
+    print(" layers=");
+    print_dec(cfg.n_layers as u64);
+    print(" heads=");
+    print_dec(cfg.n_heads as u64);
+    print(" kv_heads=");
+    print_dec(cfg.kv_heads as u64);
+    print(" head_dim=");
+    print_dec(cfg.head_dim as u64);
+    print(" hidden=");
+    print_dec(cfg.hidden as u64);
+    print(" ctx=");
+    print_dec(cfg.context as u64);
+    print(" kv_bytes=");
+    print_dec(kv_total as u64);
+    print(" stack_bytes=");
+    print_dec(PROVIDER_STACK_BYTES as u64);
+    print(" grant_used=");
+    print_dec((kv_off + kv_total + PROVIDER_STACK_BYTES) as u64);
     print("\n");
+}
+
+extern "C" fn provider_server() -> ! {
+    // G5: build the real engine over whatever `stage_weights` staged.
+    // A vfs-less profile leaves STAGED empty — the door still serves
+    // the wire and generation fails closed with `no-model`.
+    let staged = unsafe { *(&raw const STAGED) };
+    match staged {
+        Some(blob) => load_real_model(blob),
+        None => print("[ASSIST] ASSIST_MODEL_ABSENT reason=no-staged-blob\n"),
+    }
 
     // ── Phase A: the in-domain mailbox session ──
     loop {
