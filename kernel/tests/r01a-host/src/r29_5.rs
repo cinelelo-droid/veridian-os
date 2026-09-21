@@ -185,8 +185,11 @@ mod tests {
                     }
                 }
             }
-            // Declared DRIVER_DOMAINS stage windows above the floor.
-            for stage_slot in [282, 342, 420, 465, 600] {
+            // Declared DRIVER_DOMAINS stage windows above the floor
+            // (the G3 assistant domain's 704 never binds: it sits
+            // below every agent band floor ≥1500 and loses to vfs's
+            // 600 under the idx-0 min).
+            for stage_slot in [282, 342, 420, 465, 600, 704] {
                 if stage_slot >= base {
                     limit = limit.min(stage_slot);
                 }
@@ -323,18 +326,19 @@ mod tests {
         assert!(!body.contains("*1000"), "no idx stride on the domain path");
     }
 
-    /// The merged five-spec `DRIVER_DOMAINS` table stays inside the
+    /// The merged six-spec `DRIVER_DOMAINS` table stays inside the
     /// radix-12 root CNode AND inside its audited disjoint windows
-    /// (r28_1): every declared init-root slot < 4096, and the five
+    /// (r28_1): every declared init-root slot < 4096, and the six
     /// specs' footprints — pair, service tail, anchor window, staging
     /// window — are pairwise disjoint. The windows here are the audit
     /// values: e1000 282..300, vblk 342..400, vmm_smoke 420..445, tcg
-    /// 465..490, vfs 600..640 (anchor windows 400..408 / 408..416 /
-    /// 416..420 / 445..450, vfs's declared-never-minted 248).
+    /// 465..490, vfs 600..640, assistant 704..832 (anchor windows
+    /// 400..408 / 408..416 / 416..420 / 445..450, the declared-
+    /// never-minted 248 / 648).
     #[test]
     fn driver_domains_windows_in_bounds_and_disjoint() {
         let table = driver_domains_table();
-        assert_eq!(table.matches("elf_name:").count(), 5, "five-spec table");
+        assert_eq!(table.matches("elf_name:").count(), 6, "six-spec table");
 
         // Every numeric slot field declared in the table is < 4096.
         // Field shapes in the flattened table: `name:digits` — collect
@@ -361,7 +365,7 @@ mod tests {
 
         // Per-spec init-root ranges (the r28_1 audit values, extended
         // to a full pairwise check): (lo, hi) per owned region.
-        let ranges: [(u64, u64, &str); 15] = [
+        let ranges: [(u64, u64, &str); 17] = [
             (250, 252, "vmm_smoke pair"),
             (260, 262, "tcg pair"),
             (270, 272, "vblk pair"),
@@ -377,6 +381,8 @@ mod tests {
             (465, 490, "tcg staging"),
             (240, 250, "vfs pair + service tail + declared anchor"),
             (600, 640, "vfs staging"),
+            (640, 649, "assistant pair + service tail + declared anchor"),
+            (704, 832, "assistant staging"),
         ];
         for (lo, hi, name) in ranges {
             assert!(hi <= ROOT_SLOTS, "{name} exceeds the root bound");
@@ -399,11 +405,13 @@ mod tests {
             "stage_slot:342",
             "stage_slot:282",
             "stage_slot:420",
+            "stage_slot:704",
             "anchor_base:400",
             "anchor_base:408",
             "anchor_base:416",
             "anchor_base:445",
             "anchor_base:248",
+            "anchor_base:648",
         ] {
             assert_eq!(
                 table.matches(token).count(),
