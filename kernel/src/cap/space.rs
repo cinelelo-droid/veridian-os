@@ -604,6 +604,12 @@ struct DmaDomainClaim {
     post_lifecycle: crate::dma_domain::DmaDomainLifecycle,
     /// Containment flag the commit step writes back.
     post_containment_confirmed: bool,
+    /// P35.2 (the milestone arm): `Some` when the hardware quiesce leg
+    /// already ran at claim time — inside `claim_drain_entry` under the
+    /// caller's CAP_SPACE hold (CAP_SPACE → SMOKE_MANAGER, the
+    /// `drain_faults` precedent; DQ-35-2(a)). The unlocked step consumes
+    /// the verdict verbatim, never re-decides it.
+    hardware_quiesce: Option<Result<(), DmaDomainError>>,
 }
 
 /// What `claim_drain_entry` decided for a popped queue entry.
@@ -622,10 +628,10 @@ enum ClaimOutcome {
 /// cap space — so "no `CAP_SPACE`" is compile-time, not conventional
 /// (the signature has no `&mut CapabilitySpace` and the body cannot
 /// lock it). The body MUST stay non-blocking: no waits, no polls, no
-/// hardware I/O. Hardware DTE re-point / IOTLB flush / bounded poll
-/// require the IF=1 non-IRQ reclaim-thread context — open item G-19-1,
-/// re-adjudicated before any `iommu-program` enablement; the hook is
-/// structurally ready for it.
+/// hardware I/O — P35-R2 keeps it that way: the milestone arm's
+/// hardware leg lives in `quiesce_attached_hardware_leg` and runs in
+/// the door-boundary callers (DQ-35-2(a) dispositions G-19-1 — the
+/// `drain_faults` MMIO precedent), never inside this body.
 fn kernel_quiesce_dma_domain_unlocked(
     claim: &mut DmaDomainClaim,
 ) -> Result<(), DmaDomainError> {
@@ -645,9 +651,10 @@ fn kernel_quiesce_dma_domain_unlocked(
     }
 
     // §3.2 step 1: re-point each attached device to the blocked context.
-    // Hardware DTE/context programming is behind the `iommu-program`
-    // gate; without a backend, any attached device is unprovable and
-    // therefore fail-closed.
+    // The hardware leg lives in the milestone callers (P35-R2 — never
+    // inside this body); without it, any attached device is unprovable
+    // and therefore fail-closed — the software-model refusal is
+    // byte-identical on every non-milestone build.
     if claim.has_attached_devices {
         claim.post_lifecycle = crate::dma_domain::DmaDomainLifecycle::Quarantined;
         claim.post_containment_confirmed = false;
@@ -662,6 +669,57 @@ fn kernel_quiesce_dma_domain_unlocked(
     claim.post_lifecycle = crate::dma_domain::DmaDomainLifecycle::Quiesced;
     claim.post_containment_confirmed = true;
     Ok(())
+}
+
+/// Phase 35.2 (P35-R2 + DQ-35-2(a)): the `has_attached_devices` arm's
+/// hardware leg — `iommu::quiesce_domain_devices` over the domain's
+/// stamped DID (`iommu_domain` — the attach path's proof that the DID
+/// was programmed). Called door-side (`kernel_quiesce_dma_domain`) or
+/// claim-side (`claim_drain_entry`); both run under the caller's
+/// CAP_SPACE hold, so the leg's SMOKE_MANAGER take keeps the
+/// CAP_SPACE → SMOKE_MANAGER order verbatim — never inside
+/// `kernel_quiesce_dma_domain_unlocked`, which stays the pure software
+/// transition.
+///
+/// Terminals are honest-or-absent: proof (`Ok`) writes `terminal` +
+/// `containment_confirmed` — `Quiesced` at the §3.2 door,
+/// `Quarantined` in the drain (the shared CE-clear sequence IS the
+/// quarantine posture); any failure — the leg's `Err`, or an attached
+/// domain with no stamped DID (unprovable by construction) — writes
+/// the byte-identical `Quarantined` + unconfirmed terminal.
+#[cfg(all(
+    not(test),
+    feature = "iommu-program",
+    feature = "virtio",
+    feature = "r02b-i1-logical-topology"
+))]
+fn quiesce_attached_hardware_leg(
+    claim: &mut DmaDomainClaim,
+    iommu_did: Option<u16>,
+    terminal: crate::dma_domain::DmaDomainLifecycle,
+) -> Result<(), DmaDomainError> {
+    let result = match iommu_did {
+        Some(did) => {
+            crate::iommu::quiesce_domain_devices(crate::iommu::DmaDomainId(did))
+                .map(|_| ())
+                .map_err(map_iommu_error)
+        }
+        // The DID stamp precedes every attachment record, so `None` is
+        // unreachable by construction — typed as an absent domain rather
+        // than silently widened to a vacuous success.
+        None => Err(map_iommu_error(crate::iommu::IommuError::DomainNotFound)),
+    };
+    match result {
+        Ok(()) => {
+            claim.post_lifecycle = terminal;
+            claim.post_containment_confirmed = true;
+        }
+        Err(_) => {
+            claim.post_lifecycle = crate::dma_domain::DmaDomainLifecycle::Quarantined;
+            claim.post_containment_confirmed = false;
+        }
+    }
+    result
 }
 
 /// R0.7 25.10: fold an `IommuError` from the attach/detach hardware leg
@@ -728,10 +786,12 @@ fn dma_detach_repoint_proven(bdf: Bdf, iommu_did: u16) -> Result<(), DmaDomainEr
 /// R-19-3 §3.5: opportunistic drain (ruling 5, option 3). Runs at the top
 /// of `SYS_CNODE_REVOKE` / `SYS_PROCESS_EXIT`, BEFORE either takes
 /// `CAP_SPACE` — never from a reclaim pass and never from an interrupt
-/// handler (§3.11/5). Per entry: pop → §3.2 quiesce sequence (the
-/// software-model lifecycle transition; hardware re-point/flush/poll stay
-/// `iommu-program`-gated) → re-enter `CAP_SPACE` to free. A quiesce
-/// failure leaves `Quarantined` with `containment_confirmed = false`,
+/// handler (§3.11/5). Per entry: pop → §3.2 quiesce sequence → re-enter
+/// `CAP_SPACE` to free. P35.2: under the milestone arm an attached
+/// domain's quiesce is the hardware leg, run inside `claim_drain_entry`
+/// under the claim's own CAP_SPACE hold (DQ-35-2(a) — the door-boundary
+/// `drain_faults` precedent); the claim snapshot carries its verdict.
+/// A quiesce failure leaves `Quarantined` with `containment_confirmed = false`,
 /// which the existing A-16-5 gate already treats as a bounded leak.
 pub(crate) fn drain_pending_reclaim() -> usize {
     if DRAINING.swap(true, Ordering::Acquire) {
@@ -769,11 +829,16 @@ pub(crate) fn drain_pending_reclaim() -> usize {
             }
         };
         // (b) QUIESCE with NO CAP_SPACE held — the body sees only the
-        // claimed snapshot. Software-model: pure lifecycle transition,
-        // non-blocking. Hardware steps stay `iommu-program`-gated
-        // (G-19-1: they require an IF=1 non-IRQ context).
+        // claimed snapshot. 35.2: the milestone arm's hardware leg ran
+        // at claim time inside `claim_drain_entry` (under that hold's
+        // CAP_SPACE → SMOKE_MANAGER order); the snapshot carries the
+        // verdict and this step consumes it — every other claim keeps
+        // the pure software transition.
         let quiesced = snapshot.already_eligible
-            || kernel_quiesce_dma_domain_unlocked(&mut snapshot).is_ok();
+            || match snapshot.hardware_quiesce {
+                Some(result) => result.is_ok(),
+                None => kernel_quiesce_dma_domain_unlocked(&mut snapshot).is_ok(),
+            };
         // (c) REACQUIRE + REVALIDATE + FREE under CAP_SPACE.
         let done = {
             let mut space = CAP_SPACE.lock();
@@ -3595,10 +3660,13 @@ impl CapabilitySpace {
     /// R0.6 §3.2: `SYS_DMA_DOMAIN_QUIESCE`.  Kernel-enforced quiescence of
     /// a `DmaDomain`.  The domain cap must have `WRITE`.
     ///
-    /// Without an `iommu-program` backend, the only success path is a
+    /// Without the milestone arm, the only success path is a
     /// domain with no attached devices: there is no device context to
     /// re-point and no cached IOTLB state.  Any attached device makes the
-    /// quiesce fail-closed to `Quarantined` (no containment).
+    /// quiesce fail-closed to `Quarantined` (no containment). P35.2:
+    /// under the milestone arm the attached case runs the hardware leg
+    /// (`quiesce_attached_hardware_leg`) — `Quiesced` +
+    /// `containment_confirmed` iff the primitive proved (P35-R2).
     pub(crate) fn dma_domain_quiesce(
         &mut self,
         root_cnode: ObjectHandle,
@@ -3678,7 +3746,46 @@ impl CapabilitySpace {
             already_eligible: false,
             post_lifecycle: lifecycle,
             post_containment_confirmed: false,
+            hardware_quiesce: None,
         };
+        // P35.2 (i) / DQ-35-2(a): under the milestone arm the attached
+        // case runs the hardware quiesce leg right here — the door holds
+        // CAP_SPACE and the leg takes SMOKE_MANAGER in the established
+        // order. `Quiesced`+confirmed lands only on proof; failure
+        // writes the byte-identical `Quarantined`+unconfirmed terminal.
+        // Every other shape — no attached devices, a non-quiesceable
+        // lifecycle, or any non-milestone build — keeps the software
+        // transition verbatim.
+        #[cfg(all(
+            not(test),
+            feature = "iommu-program",
+            feature = "virtio",
+            feature = "r02b-i1-logical-topology"
+        ))]
+        let result = if claim.has_attached_devices
+            && matches!(
+                claim.pre_lifecycle,
+                crate::dma_domain::DmaDomainLifecycle::Created
+                    | crate::dma_domain::DmaDomainLifecycle::Active
+            )
+        {
+            let iommu_did = self
+                .dma_domain_object(domain_id)
+                .and_then(|domain| domain.iommu_domain);
+            quiesce_attached_hardware_leg(
+                &mut claim,
+                iommu_did,
+                crate::dma_domain::DmaDomainLifecycle::Quiesced,
+            )
+        } else {
+            kernel_quiesce_dma_domain_unlocked(&mut claim)
+        };
+        #[cfg(not(all(
+            not(test),
+            feature = "iommu-program",
+            feature = "virtio",
+            feature = "r02b-i1-logical-topology"
+        )))]
         let result = kernel_quiesce_dma_domain_unlocked(&mut claim);
         if let Some(domain) = self.dma_domain_object_mut(domain_id) {
             domain.lifecycle = claim.post_lifecycle;
@@ -3723,13 +3830,39 @@ impl CapabilitySpace {
         if CLAIMED_RECLAIM.lock().push(handle).is_err() {
             return ClaimOutcome::Retain; // bounded == table; unreachable
         }
-        ClaimOutcome::Claimed(DmaDomainClaim {
+        let mut claim = DmaDomainClaim {
             pre_lifecycle: domain.lifecycle,
             has_attached_devices: !domain.attached_devices.is_empty(),
             already_eligible: eligible,
             post_lifecycle: domain.lifecycle,
             post_containment_confirmed: domain.containment_confirmed,
-        })
+            hardware_quiesce: None,
+        };
+        // P35.2 (ii) / DQ-35-2(a): the deferred-drain arm — under the
+        // milestone triple an attached domain's quiesce runs the hardware
+        // leg at this ratified door boundary, inside the claim's own
+        // CAP_SPACE hold (CAP_SPACE → SMOKE_MANAGER — the `drain_faults`
+        // precedent). Proof commits `Quarantined`+confirmed — the shared
+        // CE-clear sequence IS the quarantine posture — so
+        // `complete_drain_entry` frees the revoked domain (the
+        // permanent-wedge arm closes); a refusal writes the
+        // byte-identical unconfirmed terminal and the entry retains.
+        // The lifecycle gate above bounds a claimed non-eligible entry
+        // to Created|Active.
+        #[cfg(all(
+            not(test),
+            feature = "iommu-program",
+            feature = "virtio",
+            feature = "r02b-i1-logical-topology"
+        ))]
+        if !claim.already_eligible && claim.has_attached_devices {
+            claim.hardware_quiesce = Some(quiesce_attached_hardware_leg(
+                &mut claim,
+                domain.iommu_domain,
+                crate::dma_domain::DmaDomainLifecycle::Quarantined,
+            ));
+        }
+        ClaimOutcome::Claimed(claim)
     }
 
     /// REV-08 / ruling 12 — drain step 3 (REACQUIRE + REVALIDATE + FREE)
@@ -4449,14 +4582,14 @@ impl CapabilitySpace {
                     }
                 }
             };
-            // ── P34-R2 / DQ-34-1(a): the claim-authorized release of a
-            // boot-held binding runs at exactly this point — after the
-            // claim authorization is transitively proven
-            // (`issue_dma_attachment` succeeded under the 33.4b
-            // same-owner live-generation predicate) and the target DID
-            // is resolved or bound (`bound_did` reuse or
+            // ── P34-R2 / DQ-34-1(a), generalized per DQ-35-3(a) (35.2):
+            // the claim-authorized retirement of a boot-held binding
+            // runs at exactly this point — after the claim authorization
+            // is transitively proven (`issue_dma_attachment` succeeded
+            // under the 33.4b same-owner live-generation predicate) and
+            // the target DID is resolved or bound (`bound_did` reuse or
             // `open_authorized_domain`), immediately before
-            // `attach_and_program_device` re-arms what the release
+            // `attach_and_program_device` re-arms what the retirement
             // drops. ─────────────────────────────────────────────────
             //
             // The door's leg of the predicate is the capless survey:
@@ -4464,33 +4597,45 @@ impl CapabilitySpace {
             // when NO CSpace `DmaDomainObject` stamps it —
             // `dma_domain_by_iommu_did` resolving `None` is the
             // CSpace-absence proof. The {blocked} member of the
-            // exclusion set lives inside `release_held_binding` (the
+            // exclusion set lives inside the manager lattice (the
             // blocked DID is never stamped, so it reaches the call and
-            // no-ops `Ok` — already-detached needs no release). A
+            // no-ops `Ok` — already-detached needs no retirement). A
             // stamped DID (a claim-bound `DmaDomainObject` already owns
-            // the live binding) skips the release entirely; the attach
+            // the live binding) skips the drain entirely; the attach
             // then fails closed at `assign_device`'s re-point legality,
             // byte-identical to every pre-release refusal.
             //
-            // On release refusal the post-gate unwind runs —
+            // 35.2 (iii): `drain_held_binding` is the release arm
+            // generalized — the gate prefix is verbatim release's, an
+            // idle binding delegates to `release_held_binding`, and a
+            // LIVE held binding (an armed queue or recorded mappings)
+            // runs the disarm→revoke→fault-probe→detach handshake. The
+            // caller's own CAP_SPACE hold (`self`) is threaded through
+            // so the probe's closing `drain_faults` pass delivers under
+            // the CAP_SPACE → SMOKE_MANAGER order.
+            //
+            // On the handshake's typed refusal the post-gate unwind runs
+            // exactly as a release refusal today —
             // `unprogram_irte_for_attach` drops a gate-created IRTE
             // through the lease (a slot that pre-dated the gate is
             // preserved, byte-identical; the live assignment never
             // moved), `unwind_issuance` clears the attachment token,
             // `Err` returns — the boot binding stays byte-identical
-            // INCLUDING its MSI route (M-34-1). A released-then-failed
-            // attach leaves the device parked in the blocked domain
-            // (DQ-34-4(a): no best-effort restore of a binding the claim
-            // just retired) and un-stamps the handoff entry's stale DID
-            // (m-34-1: parked = denied to `SYS_VIRTIO_DMA_MAP`).
-            // The release's IRTE drop is re-armed inside
-            // `attach_and_program_device` itself (the IR-on leg programs
-            // before `attach_device`), and `set_iommu_domain_for_bdf`
-            // re-stamps the handoff entry on success (P34-R3).
+            // INCLUDING its MSI route (M-34-1 — the drain arm sits
+            // post-gate, so its refusals preserve pre-gate IRTEs). A
+            // retired-then-failed attach leaves the device parked in the
+            // blocked domain (DQ-34-4(a): no best-effort restore of a
+            // binding the claim just retired) and un-stamps the handoff
+            // entry's stale DID (m-34-1: parked = denied to
+            // `SYS_VIRTIO_DMA_MAP`). The retirement's IRTE drop is
+            // re-armed inside `attach_and_program_device` itself (the
+            // IR-on leg programs before `attach_device`), and
+            // `set_iommu_domain_for_bdf` re-stamps the handoff entry on
+            // success (P34-R3).
             let mut released_held = false;
             if let Some(live_did) = crate::iommu::assignment_domain(bdf) {
                 if self.dma_domain_by_iommu_did(live_did.0).is_none() {
-                    if let Err(err) = crate::iommu::release_held_binding(bdf, live_did) {
+                    if let Err(err) = crate::iommu::drain_held_binding(bdf, live_did, self) {
                         crate::iommu::unprogram_irte_for_attach(irte_lease);
                         unwind_issuance(device_id, domain_token);
                         return Err(map_iommu_error(err));

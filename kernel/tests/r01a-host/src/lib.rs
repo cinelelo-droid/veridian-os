@@ -7345,6 +7345,12 @@ pub mod r34_6;
 // arm, and the probe-leg ordering + typed refusals pinned on source.
 pub mod r35_1;
 
+// ─── Phase 35.2: the door arms — quiesce/drain/attach retirement ────
+// keeps the #[cfg(test)] arm byte-identical live and the milestone
+// door wiring (hardware leg, claim-side verdict, drain retirement)
+// pinned on source.
+pub mod r35_2;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

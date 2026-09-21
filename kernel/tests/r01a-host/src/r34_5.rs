@@ -218,10 +218,12 @@ mod tests {
     }
 
     /// The release seat is preserved in source: the door-side survey
-    /// (`assignment_domain` naming a capless live DID) calls
-    /// `release_held_binding` inside `dma_domain_attach_device`, and
-    /// the manager journals `[P34-RELEASE]` — the mechanism the
-    /// re-pointed prerequisite names.
+    /// (`assignment_domain` naming a capless live DID) calls the
+    /// retirement arm inside `dma_domain_attach_device`, and the
+    /// manager journals `[P34-RELEASE]` — the mechanism the
+    /// re-pointed prerequisite names. Phase 35.2 generalized the seat's
+    /// call to `drain_held_binding`; the idle arm still delegates to
+    /// `release_held_binding`, so the journal lands verbatim.
     #[test]
     fn release_seat_shape_preserved_in_source() {
         let iommu = read_anchor("kernel/src/iommu/mod.rs");
@@ -235,7 +237,7 @@ mod tests {
         let space = read_anchor("kernel/src/cap/space.rs");
         for needle in [
             "crate::iommu::assignment_domain(bdf)",
-            "crate::iommu::release_held_binding(bdf, live_did)",
+            "crate::iommu::drain_held_binding(bdf, live_did, self)",
         ] {
             assert!(space.contains(needle), "cap/space.rs missing `{needle}`");
         }
