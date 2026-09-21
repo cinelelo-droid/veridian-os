@@ -7181,6 +7181,12 @@ pub mod r32_2;
 #[path = "../../../../vmm_smoke/src/pt/mod.rs"]
 pub mod vmm_pt;
 pub mod r32_3;
+
+// ─── Phase 32.5 (p32/5-krec): the guest-observation milestone record —
+// r32-k/NOTES.md created (r31-k legs carried verbatim + 32-K1..K-5
+// run-ready + the K-runner delta + the two open items). Structural
+// pins only — read files, assert shapes, no behaviour execution.
+pub mod r32_5;
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
