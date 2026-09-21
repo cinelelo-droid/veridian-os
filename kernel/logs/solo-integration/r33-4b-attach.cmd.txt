@@ -1,0 +1,106 @@
+Phase 33.4b — claim→broker-issuance gap: diagnose + bridge (lane 33.4b)
+Branch: p33/4b-attach off hoplite/parion-f1e092d0 (0144834)
+
+The 33.4 finding (ptvblk, intremap=1): SYS_DMA_ATTACH_DEVICE on the
+working-handle vblk returned "device attachment issuance refused by
+broker" (space.rs:4370 → broker.issue_dma_attachment Err). Architect's
+hypothesis: the claim path never provisions the broker lifecycle table.
+
+DIAGNOSIS (instrumented, N=1, kernel/logs/r33-4b/diag-ir1/):
+  P33-ATTACH marker added at the refusal site (space.rs), printing the
+  BrokerError variant + broker.lifecycle_of(device) at refusal. TCG:
+    [P33-ATTACH] refused dev=Pci(00:03.0)
+                 err=InvalidStateTransition lifecycle=Some(Unprovisioned)
+    [DMA] SYS_DMA_ATTACH_DEVICE: device attachment issuance refused by broker
+    → pt vblk attach refused rc=0xfffffffffffffff8
+  Hypothesis confirmed exactly: the device IS in the broker manifest
+  (find_index succeeds), may_be_assigned passes Unprovisioned, and the
+  issue gate refuses because nothing ever provisions a claimed device —
+  device_claim mints caps + Authority(DeviceDma) + the handoff handle
+  and publishes ownership/bindings, but never touches PHASE2_BROKER.
+  (Grep confirms: the only provision_device caller in the tree is the
+  boot selftest's private §5.2 broker, not PHASE2_BROKER.)
+
+DISPOSITION: (b) — issue_dma_attachment consults the ownership ledger.
+  (a) is dead on arrival: provision_device calls deliver_dma_domain
+  → issued_dma=true → may_be_assigned refuses attach upstream with
+  ResourceAlreadyDelivered; making it work needs a new lifecycle state
+  = contract rework. (c) not needed — the ledger already carries the
+  whole claim truth (owner root + generation + cap bindings).
+
+BRIDGE (kernel/src/platform/broker/broker.rs, issue_dma_attachment):
+  state ∉ {Provisioned, Bound, Active} now fails via a match:
+    Failed → refused verbatim (terminal, no claim revives it);
+    Unprovisioned | Revoked → admitted iff
+      ownership::owner_of(device) is Some (a LIVE claim record) AND
+      domain.claim_binding = Some((bound_dev, bound_gen)) AND
+      owner_of(bound_dev) == Some((bound_gen, same owner root))
+    — the claim-minted Authority(DeviceDma) is the domain binding;
+    the bound claim must be live, at its recorded generation, and held
+    by the SAME owner root as the device being attached.
+  Provisioned/Bound/Active arm verbatim — the non-claim flow is
+  byte-identical (provision → bind → activate → deliver unchanged,
+  issue_dma_attachment admits unbound domains as before).
+  §6.6 single-issuance + F-10 presented-token and scoped-clear checks
+  unchanged downstream.
+  The P33-ATTACH marker stays — future refusals name their class.
+
+PIN (kernel/tests/r01a-host/src/r33_4b.rs, 10 tests):
+  claim_never_provisions_broker_lifecycle — the diagnosis pinned;
+  bridge_admits_same_owner_bound_domain — THE ptvblk shape (domain
+    bound to the nic claim, attach the vblk, same owner root) +
+    single-issuance + scoped-clear + epoch-bump under the claim arm;
+  bridge_admits_self_bound_domain; unbound_domain_refused;
+  unclaimed_device_refused; foreign_owner_bound_claim_refused;
+  stale_bound_claim_generation_refused;
+  failed_lifecycle_stays_terminal_under_claim;
+  non_claim_flow_issue_unchanged; bridge_shape_source_pins.
+  Real device_claim fixtures (r25_6 pattern) + real DeviceBroker over
+  the same 4-device manifest. Union-merge lib.rs decl.
+
+TCG VERDICTS (tools/run-r33-pt-tcg.sh, ptvblk, intremap=1, N=3 —
+kernel/logs/r33-4b/ir1/r33-4-pttcg.r{1,2,3}.log, all marker_chains=OK):
+    [DMA] SYS_DMA_ATTACH_DEVICE: VirtioDevice entry not found
+    → pt attach refused Door rc=0xfffffffffffffff8      (e1000 leg —
+      tagged-inert refusal at with_entry, unchanged as required)
+    [IOMMU][VT-d] IRTE programmed+IEC bdf=0000:00:03.0 index=24
+    [IOMMU] authorized guest-candidate domain id=3 root=deferred
+      ← issuance SUCCEEDS under the bridge (no P33-ATTACH refusal)
+    [IOMMU] re-point bdf=0000:00:03.0 2→3 refused (not quiesced)
+    [IOMMU][VT-d] IRTE cleared+IEC bdf=0000:00:03.0
+    [DMA] SYS_DMA_ATTACH_DEVICE: VT-d unit failed its enable guards
+    → pt vblk attach refused rc=0xfffffffffffffff8
+  attach=Ok did NOT materialize — the next honest verdict surfaces one
+  gate deeper: PHASE4's boot-time virtio transport already attached
+  00:03.0 to kernel DMA domain id=2 ("broker provisioned virtio-blk"
+  via the §5.2 boot-fixed private broker), and re-pointing the device
+  context to the vmm's domain 3 requires the device quiesced. A
+  claim-side detach/quiesce protocol for the boot attachment is Phase
+  34 scope — not a claim→broker issuance bridge. Deterministic across
+  all three boots.
+
+pt regression sanity (pt profile, intremap=1, N=1 —
+kernel/logs/r33-4b/pt-ir1/): marker_chains=OK — identical verdicts
+(e1000 attach refuses at with_entry rc=0xfffffffffffffff8, corroborate
+mmio=68 + irq=11@108 + dma@109 + handle@110, teardown order pinned,
+re-claim gen=3). First attempt (kept at pt-ir1-interleaved/) hit a
+serial-print interleave — the loader's async TCB-retype failure cut
+the ddenv corroborate line mid-print (continuation at the next line
+carries every token); flake surface, not a regression.
+
+Notes:
+  * QEMU-side attach of the boot-transport device is the residual gate;
+    the claim→broker gap itself is closed (issuance now reaches the IOMMU
+    re-point gate honestly instead of refusing on lifecycle).
+  * The claim arm only admits when BOTH the device's claim and the
+    domain's bound claim are live at the same owner root — an unbound
+    domain over a claimed device still refuses InvalidStateTransition.
+
+Gates:
+  cargo check -p veridian-kernel --target x86_64-unknown-none    OK
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server
+    --features r02b-i1-logical-topology,pci-program,iommu-program-confirm
+                                                                 OK
+  host suite: 2101 passed / 0 failed / 19 ignored
+    (baseline 2091/0/19 → +10) + 19 doctests

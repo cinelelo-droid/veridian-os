@@ -7240,6 +7240,14 @@ pub mod r33_3;
 // Structural pins + disjointness — TCG evidence rides the r33-4 logs.
 pub mod r33_4;
 
+// ─── Phase 33.4b (p33/4b-attach): the claim→broker-issuance gap —
+// claim mints caps/ownership but never provisions PHASE2_BROKER, so
+// issue_dma_attachment refused Unprovisioned with InvalidStateTransition.
+// Bridge (b): Unprovisioned/Revoked + a live same-owner claim binding
+// on the presenting domain admits issuance; Failed stays terminal; the
+// Provisioned/Bound/Active arm is verbatim.
+pub mod r33_4b;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
