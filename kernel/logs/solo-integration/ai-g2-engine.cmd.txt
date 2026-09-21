@@ -1,0 +1,57 @@
+timestamp=2026-09-21T13:05:00Z
+runner=ai/g2-engine lane — Track-G step G2: the native engine crates
+branch=ai/g2-engine off hoplite/parion-f1e092d0 head ba2b6af
+change=
+  assist_engine/ (new top dir; userland crates, NOT kernel — no
+    kernel/ change of any kind):
+    tokenizer/  assistant-tokenizer — no_std + #![forbid(unsafe_code)],
+      zero-dep byte-level BPE: bytes.rs (GPT-2 byte→codepoint table,
+      const-evaluated), pretok.rs (hand-rolled GPT-2 + llama-bpe regex
+      pretokenizers on char classes — no regex crate), vocab.rs
+      (borrowed tokens + resolved merge rules sorted for binary search,
+      optional O(log V) sorted index), bpe.rs (encode_into/decode_into
+      arena-only; BOS optional; every bound fail-closed).
+    model/      assistant-model — no_std + forbid(unsafe) GGUF v3
+      reader, zero-copy over &[u8]: full metadata walk (12 value types
+      + arrays), tensor infos with alignment check
+      (general.alignment, default 32, pow2), data-bounds at parse,
+      GgmlType::{F32,F16,Q4_0,Q4_1,Q5_0,Q5_1,Q8_0,I8..F64} decoded —
+      K-quants rejected UnsupportedGgmlType; tokenizer() surface
+      returns the tokenizer.ggml.* group; collect_str_into feeds the
+      tokenizer's borrowed vocab.
+    decode/     assistant-decode — no_std + forbid(unsafe): Engine
+      (prefill/decode loop, StopReason {Eos,MaxNewTokens,ContextFull,
+      OutputFull}, ContextFull fail-closed default — sliding window
+      is opt-in), Sampler trait + Greedy argmax, ForwardModel trait
+      (one forward path; the MODEL appends its own K/V per layer so
+      RoPE position = kv.len_tokens() and a token attends to itself),
+      ScratchPlan/Scratch arena carve, TinyTransformer fabricated
+      (SplitMix64 weights → real INT4 quantize → microtensor-core
+      dispatch path; declared stub, per R-AI-3 honesty).
+    fixtures/   tiny-bpe.gguf (committed 3346B real-format GGUF v3:
+      267 tokens + 9 merges + F32 + Q4_0 tensor; deterministic
+      generator make_tiny_bpe_gguf.py) + fetch-vocab.sh +
+      SHA256SUMS.txt for the real 128256-token llama-bpe vocab
+      (gitignored; #[ignore] full-scale test picks it up).
+  Cargo.toml  workspace members += the 3 new crates.
+gate=
+  cargo check -p assistant-{tokenizer,model,decode} host ✓ AND
+    --target x86_64-unknown-none ✓ (build-std workspace config).
+  cd /tmp && cargo test --manifest-path .../{tokenizer,model,decode}
+    → 8+10(1 ignored)+0 / 14+0 / 8+0 all green (40 pins total).
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path
+    ~/repos/veridian-os/kernel/tests/r01a-host/Cargo.toml
+    → 2141 passed / 0 failed / 19 ignored — baseline unchanged.
+  NOTE: workspace .cargo/config.toml forces build-std globally; host
+    tests must run from /tmp (same convention as r01a-host).
+verification=
+  kernel/docs/ARCH-DECISION-4-NATIVE-AI-PILLAR.md — R-AI-1..5 binding.
+  crates/microtensor-core/src/{dispatch,quant,kernels,api}.rs —
+    INT4 row-packed GEMM surface; GGUF q4_0 wire layout ≠ it (gap
+    noted for G4: repack pass or q4_0-native kernel).
+  crates/microtensor-kv-cache/src/{ring,multi,layout}.rs —
+    RingKvCache chosen (per-(layer,head) push = real streaming);
+    MultiSeqKvCache only has all-layers push.
+  assist_engine/fixtures — pinned ids [259,264] for "hello world";
+    real vocab hash-verified 97272e43… (fetch script, not committed).
+  AI-PILLAR-ASSESSMENT.md — ## G-ledger row appended at end.

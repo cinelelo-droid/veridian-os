@@ -222,3 +222,9 @@ chartered.
 - Model-size policy ratified in principle: "sized to hardware" means a
   declared per-profile RAM budget, fail-closed like every other bound;
   concrete model choice stays open until the box's limits are known.
+
+## G-ledger
+
+| Step | Branch | Head | Evidence | Pins | Notes |
+|------|--------|------|----------|------|-------|
+| G2 engine crates | `ai/g2-engine` | _see commits_ | host H-class: `assist_engine/` — `assistant-tokenizer` (GGUF-embedded byte-level BPE, hand-rolled GPT-2/llama-bpe pretokenizers), `assistant-model` (GGUF v3 zero-copy reader, fail-closed, q4_0/q8_0/f16/f32), `assistant-decode` (prefill/decode loop, `ForwardModel` owns KV append, `ContextFull` fail-closed; `TinyTransformer` fabricated INT4 weights over `microtensor-core` dispatch + `RingKvCache`) | 40 green (18 tok + 14 model + 8 decode; +1 ignored real-vocab 128256-token pin via fetch-vocab.sh); `cargo check` clean host + `x86_64-unknown-none`; r01a-host 2141/0/19 unchanged | no_std + `#![forbid(unsafe_code)]`, zero runtime alloc (arena/borrowed); gap for G4: GGUF q4_0 block layout ≠ microtensor INT4 packed-rows → needs repack or a q4_0-native kernel; GGUF vocab chosen over tokenizer.json (single container, what candidate GGUFs ship) |

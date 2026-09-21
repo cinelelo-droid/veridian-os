@@ -1,0 +1,5 @@
+# Real reference artifacts fetched by fetch-vocab.sh (never committed).
+# ggml-vocab-llama-bpe.gguf — llama.cpp's vocab-only GGUF v3 for Llama-3-class
+# models: tokenizer.ggml.{model=gpt2, pre=llama-bpe, tokens[128256],
+# merges[...], bos/eos}. 7.8 MiB.
+97272e430d53bc7688f52d5e0ad8ea8f163ede9f1bbd1694feaa504797d5d96e  real/ggml-vocab-llama-bpe.gguf
