@@ -2424,6 +2424,21 @@ fn pt_choreo_thread() -> ! {
     }
     let _ = cnode_revoke(pt_anchor);
     print("[init-pt] anchor revoked\n");
+    // 35.3 (DQ-35-4(a)): under ptvblk the vblk claim's anchor falls in
+    // the same sweep — the claim dies while the PHASE4-held binding
+    // the vmm drove live stays live-claimless (cap death releases
+    // only the handoff mint latch), so the gen-2 claim's attach is
+    // the drain leg.
+    #[cfg(feature = "ptvblk")]
+    if let Some((vreq_index, _)) = spec
+        .requests
+        .iter()
+        .enumerate()
+        .find(|(_, r)| r.namespace == DEVICE_NS_PCI_BDF as u8 && r.record_id == 0x1800)
+    {
+        let _ = cnode_revoke(spec.anchor_base + vreq_index as u64);
+        print("[init-pt] vblk anchor revoked\n");
+    }
     let _ = cnode_revoke(PT_DRAIN_SLOT);
     sys_signal(sync.init_i2d_slot, PT_I2D_REVOKED);
 
@@ -2470,6 +2485,51 @@ fn pt_choreo_thread() -> ! {
             print("[init-pt] re-claim gen=");
             tcg_print_u64(gen2 as u64);
             print("\n");
+            // 35.3 (DQ-35-4(a)): under ptvblk the vblk record re-claims
+            // gen-2 into the next free anchor — the fresh claim's
+            // working handle is the drain leg's attach vehicle. Same
+            // bounded-retry discipline as the e1000's re-claim; a
+            // failure is printed verbatim, never silently skipped.
+            #[cfg(feature = "ptvblk")]
+            if let Some((_, vreq)) = spec
+                .requests
+                .iter()
+                .enumerate()
+                .find(|(_, r)| r.namespace == DEVICE_NS_PCI_BDF as u8 && r.record_id == 0x1800)
+            {
+                let vpacked = libveridian::syscalls::device_claim_target(
+                    vreq.namespace as u64,
+                    vreq.record_id,
+                );
+                let vblk_anchor = spec.anchor_base + spec.requests.len() as u64 + 1;
+                let mut vgen2: Option<u32> = None;
+                for _ in 0..64 {
+                    match libveridian::syscalls::device_claim(
+                        vpacked,
+                        spec.cnode_slot,
+                        vreq.base_slot as u64,
+                        vreq.access as u64,
+                        vblk_anchor,
+                    ) {
+                        Ok(g) => {
+                            vgen2 = Some(g);
+                            break;
+                        }
+                        Err(_) => {
+                            let _ = cnode_revoke(PT_DRAIN_SLOT);
+                            yield_now();
+                        }
+                    }
+                }
+                match vgen2 {
+                    Some(g) => {
+                        print("[init-pt] vblk re-claim gen=");
+                        tcg_print_u64(g as u64);
+                        print("\n");
+                    }
+                    None => print("[init-pt] vblk re-claim FAILED\n"),
+                }
+            }
             sys_signal(
                 sync.init_i2d_slot,
                 PT_I2D_RECLAIMED | ((gen2 as u64) << 8),

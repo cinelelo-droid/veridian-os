@@ -1,0 +1,109 @@
+timestamp=2026-09-21T18:59:00Z
+runner=phase35 lane 35.3 (p35/3-tcg) — THE milestone: the TCG lifecycle
+  verdict leg on the 35.1+35.2 landed arms (quiesce_domain_devices +
+  drain_held_binding + the door legs); record what the door returns,
+  never inflate.
+base=hoplite/parion-f1e092d0 head c58f8ea (35.1+35.2 merged)
+runner_file=tools/run-r35-pt-tcg.sh — copy of run-r34-pt-tcg.sh with the
+  phase-35 marker set: per-iteration `iter{N}_p35_evidence=`
+  serial-line-numbered captures of [P35-DRAIN] / [P35-PROBE] /
+  [P35-DRAIN-FAIL] / [P35-QUIESCE] / [P34-RELEASE] / IRTE
+  programmed+IEC / IRTE cleared+IEC / context cleared / context
+  programmed / re-point on bdf=0000:00:03.0; `iter{N}_vblk_verbatim=`
+  captures of `pt vblk live`/`gen1 handle`/`gen2`/`[init-pt] vblk`;
+  `iter{N}_p35_{drain,quiesce}_count` + `p34_release_count`; posture
+  pins — zero release + zero drain + zero quiesce + zero sever
+  asserted under `pt` (the live-binding non-sever pin) and under
+  ptvblk+intremap=0 (the side-effect-free IR-gate refusal — the
+  live-held binding the gen-1 legs planted untouched); under
+  ptvblk+intremap=1 the verdict is recorded verbatim
+  (`iter{N}_p35_verdict=attach_ok|attach_refused|no_attach_line
+  drain_at=.. attach_at=.. quiesce_at=.. detach_at=..`), pinned only
+  for internal consistency (attach=Ok without a PRIOR drain/release
+  journal = anomaly; attach=Ok→quiesce=Ok→detach ordering; committed
+  attach without detach = anomaly). VMM chain gains `pt vblk live`
+  (dma_phase, gen-1), `pt vblk gen1 handle dead` (post-revoke probe),
+  `pt vblk attach` (the post-RECLAIMED drain leg); INITPT chain gains
+  `[init-pt] vblk anchor revoked` + `[init-pt] vblk re-claim gen=`
+  under ptvblk.
+fixture=TCG qemu64,+svm,+npt -machine q35 -device
+  intel-iommu,intremap={on,off} e1000e@00:02.0 virtio-blk-pci@00:03.0
+  iommu_platform; N=3 per cell; timeout-124 is the designed exit.
+evidence=kernel/logs/r35-3/{pt,ptvblk}/{intremap-0,intremap-1}/
+  r{1,2,3}.log + out.txt + cmd.txt
+
+drain cell (DQ-35-4(a)) — the ruled fixture, implemented literally:
+  the vmm's gen-1 vblk claim drives the PHASE4-held capless binding
+  live through the claim's working VirtioDevice handle —
+  `virtio_dma_map(handle, 0x4002_0000, 0x1000, rw)` lands the
+  claim-authorized G3 window on held domain-1 (`[PHASE4] dma
+  translation verified (IOVA != HPA)`) and `virtio_setup_queue`
+  arms the doorbell surface — and never attaches gen-1; the GCP-6
+  choreo anchor-revokes the vblk claim while the binding is live
+  (cap death clears only the mint latch — armed/mapped/iommu_domain
+  persist claimless); the gen-2 re-claim re-mints the domain (the
+  gen-1 domain cap died with the anchor — a CDT child of the claim
+  authority) + re-maps + attaches — the drain leg.
+
+MILESTONE VERDICT — ptvblk + intremap=1 (3/3 identical shape, the
+full drain shape — not the refused floor):
+  [vmm_smoke] pt vblk live map iova=0x40020000
+  [vmm_smoke] pt vblk live armed
+  [init-pt] vblk anchor revoked
+  [vmm_smoke] pt vblk gen1 handle dead
+  [init-pt] vblk re-claim gen=5
+  [vmm_smoke] pt vblk gen2 domain cptr=115
+  [vmm_smoke] pt vblk gen2 dma_map iova=0x8000000 ok
+  [vmm_smoke] pt vblk gen2 dma_map iova=0x8001000 ok
+  [P35-PROBE] bdf=0000:00:03.0 fsts=0x00000002
+      frcd=0x40020000:0xc000000600000018   (the fault-probe doorbell on
+      the live-held binding — revoked window faults verbatim)
+  [P35-PROBE] bdf=0000:00:03.0 did=1 observed=true records=1
+  [P35-DRAIN] bdf=0000:00:03.0 old_did=1 new_did=0 disarmed=true
+      revoked=1 probe=true   (the live drain — disarm + revoke +
+      probe on the genuinely live capless binding)
+  [vmm_smoke] pt vblk attach=Ok            (the drained attach — the
+      milestone's full shape)
+  [P35-QUIESCE] did=2 cleared=1           (the row-61 hardware arm)
+  [vmm_smoke] pt vblk quiesce=Ok
+  [vmm_smoke] pt vblk detach=Ok
+  [vmm_smoke] pt vblk gen2 quiesce=Ok      (settle — leaves the
+      re-minted domain Quiesced for cspace destroy)
+  verdict rows: iter{1,2,3}_p35_verdict=attach_ok drain_at=564/564/562
+      release_at=none attach_at=569/569/567 quiesce_at=572/572/570
+      detach_at=576/576/574; iter{1,2,3}_marker_chains=
+      present_in_order; exit=124 (designed).
+
+ptvblk + intremap=0 (3/3): the live drive lands the same (live map +
+  armed + revoke-live + re-claim gen=5 + gen-2 domain/maps), then
+  `pt vblk attach refused rc=0xfffffffffffffff9` — the §5.1 IRTE gate
+  refuses PRE-DRAIN; zero [P35-DRAIN]/[P35-QUIESCE]/[P34-RELEASE] and
+  zero IRTE-clear/context-clear/re-point on 00:03.0 across all three
+  logs (the planted live-held binding untouched — the side-effect-
+  free refusal pin holds); `pt vblk gen2 quiesce=Ok` settles the
+  unattached domain; iter{1,2,3}_marker_chains=present_in_order.
+
+pt + intremap=1 (3/3) and pt + intremap=0 (3/3): byte-identical
+  non-regression — the vblk legs never fire (no DDENV 0x1800 entry);
+  zero `vblk`, zero [P35-DRAIN]/[P35-QUIESCE]/[P34-RELEASE], zero
+  sever markers on 00:03.0 in all six logs; the PHASE4 boot binding
+  keeps driving domain-1 byte-identical;
+  iter{1,2,3}_marker_chains=present_in_order in both cells.
+
+notable leg-internal fix this lane (recorded, not laundered): the
+  gen-2 arc's first draft re-used frame-cptrs 116/117 after the gen-1
+  teardown's `F@0x74/0x75` frees — `SYS_DMA_MAP: no Frame cap at
+  cptr` rc=…f8 on iter1 of a discarded probe run; the arc now re-mints
+  the copies (`copy-dma0/copy-dma1`) before mapping and settles the
+  domain Quiesced on every posture (the cspace-destroy gate at
+  SYS_PROCESS_EXIT refuses non-Quiesced DmaDomains — a leftover
+  Created domain otherwise surfaces `DmaDomain not quiesced` + a GP
+  tail; the landed run shows neither).
+
+gates: `cargo check -p veridian-kernel --target x86_64-unknown-none
+  --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+  hypervisor-svm` clean (warnings only); `-p veridian-shared -p init
+  -p libveridian -p vmm_smoke -p vfs_server` clean; host suite
+  2186 passed / 0 failed / 19 ignored (+19 doctests) — baseline held.
+N-per-cell: 3/3 in all four cells (12 boots, zero serial-interleave
+  retries needed — no broken chain carried the flake signature).
