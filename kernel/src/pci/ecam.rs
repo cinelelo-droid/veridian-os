@@ -292,6 +292,16 @@ pub fn read_bar_dwords(entry: &McfgEntry, bdf: Bdf) -> Result<[u32; 6], PciError
     Ok(bars)
 }
 
+/// 33.1 (P33-R3 / DQ-33-1(a)): one aligned config-space dword anywhere
+/// in the 4 KiB ECAM window — `config_phys` already gates the
+/// `<= 0x0FFC` aligned bound, so the extended-capability list
+/// (`>= 0x100`, outside [`read_config_dump`]'s 256-byte window) reads
+/// through it read-only. The §6.5 capchain walk bounds its own hop
+/// count on top of this addressing bound.
+pub fn read_config_dword(entry: &McfgEntry, bdf: Bdf, offset: u16) -> Result<u32, PciError> {
+    read_config_u32(entry, bdf, offset)
+}
+
 /// Read a contiguous little-endian config-space dump of up to 256 bytes for
 /// `bdf` through the ECAM window (used by VirtIO vendor-capability parsing).
 pub fn read_config_dump(entry: &McfgEntry, bdf: Bdf) -> [u8; 256] {

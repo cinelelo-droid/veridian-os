@@ -6499,6 +6499,12 @@ pub mod pci {
     #[cfg(test)]
     #[path = "../../../../src/pci/ecam.rs"]
     pub mod ecam;
+    // Phase 33.1 (P33-R3 / DQ-33-1(a)): the §6.5 capability-chain walk —
+    // mounted beside topology/ecam under the same cfg(test) envelope; it
+    // reads the shadow-backed `ecam` readers, never real config space.
+    #[cfg(test)]
+    #[path = "../../../../src/pci/capchain.rs"]
+    pub mod capchain;
 }
 
 // Phase 4 S1: transport-neutral VirtIO core/queue/device-model port by #[path]
@@ -7203,6 +7209,14 @@ pub mod r32_6;
 // 31-rev attention-item absorb landed. Structural pins only — read
 // files, assert shapes, no behaviour execution.
 pub mod r32_7;
+
+// ─── Phase 33.1 (p33/1-capwalk): the §6.5 evidence pipeline — PCIe
+// cap-chain walk over real ECAM config space (standard + extended
+// capabilities), the typed ChainVerdict authored onto the endpoint's
+// DeviceResources at join, the P33-CHAIN verdict journal, and the claim
+// path consuming the record's evidence with fail-closed defaults for
+// unprobed records.
+pub mod r33_1;
 
 // ─── Phase 33.2 (p33/2-minors): the 32-rev corrective — m-32-1
 // top-of-space BAR base → checked_add + the BarRangeOverflow terminal;
