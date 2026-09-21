@@ -125,26 +125,29 @@ mod tests {
             "agent-mem pool: five disjoint 4 MiB untypeds at 24..28"
         );
         let loader = read_anchor(LOADER);
-        let prov = loader
-            .find("fn provision_zeroed_region(")
-            .expect("provision_zeroed_region present");
-        let prov_tail = &loader[prov..];
-        let prov_end = prov_tail[1..]
-            .find("\nfn ")
-            .map(|p| p + 1)
-            .unwrap_or(prov_tail.len());
-        let prov_body = &prov_tail[..prov_end];
-        assert!(
-            prov_body.contains("syscall_abi::AGENT_MEM_UNTYPED_SLOTS"),
-            "provision_zeroed_region is the AGENT_MEM consumer"
-        );
+        // The pool's consumers are exactly the two provisioning
+        // paths: the agent-heap shape and the G4 domain grant (the
+        // assistant's declared weight window — the pool is the AI
+        // pillar's budget source).
+        let consumer_spans: Vec<(usize, usize)> = ["fn provision_zeroed_region(", "fn provision_domain_grant("]
+            .iter()
+            .map(|sig| {
+                let start = loader.find(sig).unwrap_or_else(|| panic!("{sig} present"));
+                let tail = &loader[start..];
+                let end = tail[1..]
+                    .find("\nfn ")
+                    .map(|p| p + 1)
+                    .unwrap_or(tail.len());
+                (start, start + end)
+            })
+            .collect();
         for (n, (m, _)) in loader
             .match_indices("syscall_abi::AGENT_MEM_UNTYPED_SLOTS")
             .enumerate()
         {
             assert!(
-                (prov..prov + prov_end).contains(&m),
-                "qualified AGENT_MEM use #{n} lives inside provision_zeroed_region (offset {m})"
+                consumer_spans.iter().any(|(s, e)| (*s..*e).contains(&m)),
+                "qualified AGENT_MEM use #{n} lives inside a pool consumer (offset {m})"
             );
         }
     }

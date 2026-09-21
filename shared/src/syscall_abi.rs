@@ -651,6 +651,29 @@ pub struct PolicyRules {
 /// concession. Children get mapped memory, not caps — they cannot unmap,
 /// share, or grow the grant.
 pub const AGENT_MEM_UNTYPED_SLOTS: [u64; 5] = [24, 25, 26, 27, 28];
+/// Bytes each [`AGENT_MEM_UNTYPED_SLOTS`] retype can cover (one
+/// FRAME_UNTYPED_ORDER window, 4 MiB) — a declared domain memory grant
+/// is validated against this pool total.
+pub const AGENT_MEM_SLOT_BYTES: u64 = 4 * 1024 * 1024;
+/// Pool total the ADR-0005 agent-memory untypeds can provision
+/// (5 × 4 MiB) — the audit bound every declared domain grant shares
+/// with the agent heap/staging draws.
+pub const AGENT_MEM_POOL_BYTES: u64 =
+    AGENT_MEM_SLOT_BYTES * AGENT_MEM_UNTYPED_SLOTS.len() as u64;
+/// Declared weight-staging grant for the `assistant` domain (G4 /
+/// R-AI-4): the loader pre-provisions this zeroed, RW range inside the
+/// child's VSpace before the claim loop — mapped memory, never caps —
+/// and the domain stages its model blob into it through the vfs READ
+/// stream. Fail-closed both ways: the spawn refuses an invalid or
+/// unprovisionable declaration, the domain refuses a stream that would
+/// overrun the grant. The address follows the established convention —
+/// `0x6000…` is the reserved weight-payload band in any child VSpace
+/// (init/src/runtime.rs: safetensors/initramfs payload mappings stage
+/// there for agents).
+pub const ASSISTANT_WEIGHT_BASE: u64 = 0x6000_0000_0000;
+/// Declared bytes at [`ASSISTANT_WEIGHT_BASE`] — the assistant
+/// domain's whole staging budget.
+pub const ASSISTANT_WEIGHT_BYTES: u64 = AGENT_MEM_SLOT_BYTES;
 pub const AGENT_HEAP_BASE: u64 = 0x5000_0000_0000;
 pub const LLM_HEAP_SIZE: u64 = 16 * 1024 * 1024;
 pub const VISION_HEAP_SIZE: u64 = 2 * 1024 * 1024;

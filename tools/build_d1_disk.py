@@ -24,12 +24,47 @@ FILES = (
 )
 
 
-def build_image() -> bytes:
+def model_gguf() -> bytes:
+    """G4 staging evidence: a fabricated `model.gguf` the assistant
+    domain streams through the vfs door into its declared memory grant
+    and hands to `assistant_model::GgufFile::parse` zero-copy. Valid
+    GGUF v3: magic + version + tensor_count=0 + one KV pair
+    (`general.name` = "g4stub", STRING vtype 8), padded to a 2560-byte
+    blob so the pull spans two 2048-byte READ windows (an 8-aligned
+    length keeps `staged_words * 8 == byte_len`)."""
+    body = bytearray()
+    body += struct.pack("<I", 0x46554747)  # "GGUF" magic
+    body += struct.pack("<I", 3)  # version
+    body += struct.pack("<Q", 0)  # tensor_count
+    body += struct.pack("<Q", 1)  # metadata_count
+    key = b"general.name"
+    body += struct.pack("<Q", len(key)) + key
+    body += struct.pack("<I", 8)  # GGUF value type STRING
+    val = b"g4stub"
+    body += struct.pack("<Q", len(val)) + val
+    target = 2560
+    if len(body) > target or target % 8:
+        raise ValueError("model.gguf stub exceeds its staged window")
+    body += b"\x00" * (target - len(body))
+    return bytes(body)
+
+
+def files_with(with_model: bool):
+    files = list(FILES)
+    if with_model:
+        files.append(("model.gguf", model_gguf()))
+    return files
+
+
+def build_image(with_model: bool = False) -> bytes:
+    files = files_with(with_model)
+    if len(files) > MAX_ENTRIES:
+        raise ValueError("D1 entry capacity exceeded")
     image = bytearray(IMAGE_SIZE)
     image[:8] = MAGIC
-    struct.pack_into("<II", image, 8, len(FILES), WRITABLE_MASK)
+    struct.pack_into("<II", image, 8, len(files), WRITABLE_MASK)
     next_lba = 1
-    for index, (name, content) in enumerate(FILES):
+    for index, (name, content) in enumerate(files):
         encoded = name.encode("ascii")
         if not encoded or len(encoded) > 63:
             raise ValueError(f"invalid D1 file name: {name!r}")
@@ -47,16 +82,21 @@ def build_image() -> bytes:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Build the deterministic Veridian D1 raw disk image")
     parser.add_argument("output", nargs="?", default="target/d1/storage-d1.img")
+    # G4: opt-in `model.gguf` staging blob for the assistant's declared
+    # weight-grant leg. Default off so every other lane's image stays
+    # byte-identical.
+    parser.add_argument("--with-model", action="store_true",
+                        help="append the fabricated model.gguf entry (G4 assistant staging leg)")
     args = parser.parse_args()
     output = Path(args.output)
     output.parent.mkdir(parents=True, exist_ok=True)
-    image = build_image()
+    image = build_image(with_model=args.with_model)
     output.write_bytes(image)
     digest = hashlib.sha256(image).hexdigest()
     print(f"path={output}")
     print(f"bytes={len(image)}")
     print(f"sha256={digest}")
-    for name, content in FILES:
+    for name, content in files_with(args.with_model):
         print(f"file={name} bytes={len(content)} content_sha256={hashlib.sha256(content).hexdigest()}")
 
 

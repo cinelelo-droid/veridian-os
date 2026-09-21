@@ -332,9 +332,9 @@ mod tests {
     /// specs' footprints — pair, service tail, anchor window, staging
     /// window — are pairwise disjoint. The windows here are the audit
     /// values: e1000 282..300, vblk 342..400, vmm_smoke 420..445, tcg
-    /// 465..490, vfs 600..640, assistant 704..832 (anchor windows
-    /// 400..408 / 408..416 / 416..420 / 445..450, the declared-
-    /// never-minted 248 / 648).
+    /// 465..490, vfs 600..643, assistant 643..652 + 704..832 (anchor
+    /// windows 400..408 / 408..416 / 416..420 / 445..450, the
+    /// declared-never-minted 248 / 651).
     #[test]
     fn driver_domains_windows_in_bounds_and_disjoint() {
         let table = driver_domains_table();
@@ -380,8 +380,8 @@ mod tests {
             (445, 450, "e1000 anchors"),
             (465, 490, "tcg staging"),
             (240, 250, "vfs pair + service tail + declared anchor"),
-            (600, 640, "vfs staging"),
-            (640, 649, "assistant pair + service tail + declared anchor"),
+            (600, 643, "vfs staging — real demand 38p+4s+DDENV = 600..642"),
+            (643, 652, "assistant pair + service tail + declared anchor"),
             (704, 832, "assistant staging"),
         ];
         for (lo, hi, name) in ranges {
@@ -411,7 +411,7 @@ mod tests {
             "anchor_base:416",
             "anchor_base:445",
             "anchor_base:248",
-            "anchor_base:648",
+            "anchor_base:651",
         ] {
             assert_eq!(
                 table.matches(token).count(),

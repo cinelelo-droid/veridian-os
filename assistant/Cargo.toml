@@ -9,5 +9,6 @@ license.workspace = true
 libveridian = { path = '../libveridian' }
 veridian-shared = { path = '../shared' }
 assistant-decode = { path = '../assist_engine/decode' }
+assistant-model = { path = '../assist_engine/model' }
 microtensor-core = { path = '../crates/microtensor-core', default-features = false, features = ["portable", "int4", "cache-tiling"] }
 microtensor-kv-cache = { path = '../crates/microtensor-kv-cache' }

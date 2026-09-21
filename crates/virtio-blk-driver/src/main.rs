@@ -978,7 +978,7 @@ fn dma_evidence_leg(dev: &ClaimedDevice) {
         return;
     }
     // The created DmaDomain lands at DOMAIN_DMA_EVIDENCE_SLOT — the
-    // first child slot above the sync pair (67/68) and below the
+    // first child slot above the sync pair (71/72) and below the
     // service band. Deriving off the handle collided with
     // child_i2d_slot on the authored claim shape (handle@66 → 67).
     let dest_slot = veridian_shared::slot_layout::DOMAIN_DMA_EVIDENCE_SLOT;
@@ -1204,9 +1204,11 @@ mod d3b {
 
     /// 27.5 (DQ-27-6): the revoke-under-service channel — the vblk
     /// spec's `DomainSyncNotifs` mints this pair into the domain CNode
-    /// (I2D@67 / D2I@68, mirrored by the init-side choreo thread).
-    const SVC_I2D_SLOT: u64 = 67;
-    const SVC_D2I_SLOT: u64 = 68;
+    /// (I2D@71 / D2I@72, mirrored by the init-side choreo thread —
+    /// moved above the grown claim window when P33's per-page IoMem
+    /// mint stretched blk's claim span to 64..70).
+    const SVC_I2D_SLOT: u64 = 71;
+    const SVC_D2I_SLOT: u64 = 72;
     /// 27.5: the domain's own-door session rides an in-vspace mailbox
     /// bridged by two minted notifications (DOMAIN_SERVICE_REQ/RSP
     /// slots 100/101). Endpoint queues on this workload decay — the
