@@ -8,6 +8,14 @@ use veridian_shared::syscall_abi::{
     CSPACE_IOPORT_SLOT, CSPACE_SELF_SLOT, DEVICE_NS_AUTHORITY, DEVICE_NS_PCI_BDF,
     DEVICE_NS_PLATFORM, SYS_IOPORT_ENABLE,
 };
+/// 32.4: the claim-refusal names the `pt` arm prints on the claim-fail
+/// line (the staged double-claim records `DEVICE_CLAIMED` verbatim).
+#[cfg(feature = "pt")]
+use veridian_shared::syscall_abi::{
+    SYS_ERR_CLAIM_INVALID, SYS_ERR_DEVICE_CLAIMED, SYS_ERR_DEVICE_FAILED,
+    SYS_ERR_DEVICE_INDETERMINATE, SYS_ERR_DEVICE_UNKNOWN, SYS_ERR_OBJECT_DESTROYED,
+    SYS_ERR_RECLAIM_RETAINED,
+};
 
 #[repr(C, packed)]
 struct Elf64_Ehdr {
@@ -1072,6 +1080,30 @@ pub struct DriverDomainSpec {
     pub service: Option<DomainServiceSpec>,
 }
 
+/// The vmm spec's second request — present only under `pt` (32.4 /
+/// DQ-32-9): the DMAR-joined PCI endpoint record for the e1000 at
+/// 00:02.0 (PCI-BDF packed id `0x1000`, `class_tag` `0x30`) claimed
+/// EXCLUSIVE at child base_slot **40**: IoMem@40..43 (the ≤4 BAR0 page
+/// slices the 32.2 leg authors), Interrupt@44 when the INTx leg lands,
+/// `Authority(DEVICE_DMA)`@45, tagged-inert handle@46. Anchors at
+/// 400/401 (re-claim uses 402). Compiled out of every non-pt profile —
+/// the request list is the single-element hosting claim it always was.
+
+/// The vmm spec's sync channel — armed only under `pt` (the GCP-6
+/// teardown/re-claim choreography needs init↔domain doorbells; the
+/// anchor lives init-side at `anchor_base + request_index`). Child
+/// slots 48/49 sit between the pt claim window (40..46) and the pt
+/// leg's own objects (50..55).
+#[cfg(feature = "pt")]
+const VMM_SYNC: Option<DomainSyncNotifs> = Some(DomainSyncNotifs {
+    init_i2d_slot: PT_I2D_SLOT,
+    child_i2d_slot: 48,
+    init_d2i_slot: PT_D2I_SLOT,
+    child_d2i_slot: 49,
+});
+#[cfg(not(feature = "pt"))]
+const VMM_SYNC: Option<DomainSyncNotifs> = None;
+
 /// The declarative driver-domain table.
 ///
 /// Slot budget (init root CNode, radix 12): the `agent_idx`-style
@@ -1083,7 +1115,8 @@ pub struct DriverDomainSpec {
 /// agent self-endpoint/scratch range (300..341) and
 /// `AGENT_MEM_GRANT_SLOT` (490), and clear of the domain choreography
 /// slots (450..453 = 24.6b tcg; 454..457 = 27.5 service) and the
-/// validate-time claim windows (460..464);
+/// validate-time claim windows (460..464); the pt choreo band (494..497)
+/// sits between the vfs mailbox (491..493) and FRAME_ALLOC_START (500);
 /// domain-service staging objects (27.3) occupy a spec's own stride
 /// tail (272..274 for the `270/271` pair — the legacy provider TCB at
 /// 232 in the `230/231` stride is the precedent).
@@ -1106,7 +1139,8 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // vmm_smoke: claims the VM_HOSTING authority record (ns=2,id=0).
     // The issued Authority cap lands at cptr 32
     // (CHILD_CSPACE_VMM_AUTHORITY_SLOT) — the cross-stream contract
-    // stream B codes against.
+    // stream B codes against. Under the `pt` feature the request list
+    // and sync channel come from the gated consts above (DQ-32-9).
     DriverDomainSpec {
         elf_name: "vmm_smoke.elf",
         cnode_slot: 250,
@@ -1114,15 +1148,26 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         anchor_base: 400,
         stage_slot: 420,
         grant_untyped: true,
-        requests: &[DomainDeviceRequest {
-            namespace: DEVICE_NS_AUTHORITY as u8,
-            record_id: 0,
-            class: DDENV_CLASS_AUTHORITY,
-            class_tag: AUTHORITY_GRANT_VM_HOSTING as u16,
-            access: CLAIM_ACCESS_EXCLUSIVE as u8,
-            base_slot: veridian_shared::slot_layout::CHILD_CSPACE_VMM_AUTHORITY_SLOT as u16,
-        }],
-        sync: None,
+        requests: &[
+            DomainDeviceRequest {
+                namespace: DEVICE_NS_AUTHORITY as u8,
+                record_id: 0,
+                class: DDENV_CLASS_AUTHORITY,
+                class_tag: AUTHORITY_GRANT_VM_HOSTING as u16,
+                access: CLAIM_ACCESS_EXCLUSIVE as u8,
+                base_slot: veridian_shared::slot_layout::CHILD_CSPACE_VMM_AUTHORITY_SLOT as u16,
+            },
+            #[cfg(feature = "pt")]
+            DomainDeviceRequest {
+                namespace: DEVICE_NS_PCI_BDF as u8,
+                record_id: 0x1000,
+                class: DDENV_CLASS_GENERIC,
+                class_tag: 0x30,
+                access: CLAIM_ACCESS_EXCLUSIVE as u8,
+                base_slot: 40,
+            },
+        ],
+        sync: VMM_SYNC,
         service: None,
     },
     // tcg_driver: claims the declared TCG test device (ns=1,id=0) —
@@ -1657,8 +1702,20 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
                 tcg_print_u64(u64::from(entry.handle_slot));
                 print("\n");
             }
-            Err(_) => {
-                print("[loader] device claim failed; spawn denied\n");
+            Err(code) => {
+                print("[loader] device claim failed");
+                // 32.4: under `pt` the refusal is named — the staged
+                // stub's deliberate double-claim records DEVICE_CLAIMED
+                // verbatim (P32-R7, T-visible). Other profiles keep the
+                // bare line byte-for-byte.
+                #[cfg(feature = "pt")]
+                {
+                    print(" reason=");
+                    print(claim_error_name(code));
+                }
+                #[cfg(not(feature = "pt"))]
+                let _ = code;
+                print("; spawn denied\n");
                 spawn_unwind(spec, stage, claimed, true);
                 return false;
             }
@@ -1885,6 +1942,36 @@ const VFS_READY_NOTIF_SLOT: u64 = 459;
 const VFS_MBX_FRAME_SLOT: u64 = 491;
 const VFS_MBX_REQ_NOTIF: u64 = 492;
 const VFS_MBX_RSP_NOTIF: u64 = 493;
+
+/// 32.4 (DQ-32-9): init-root slots for the pt-profile vmm choreography —
+/// the sync pair, the choreography TCB, and the no-op drain target.
+/// PT_DRAIN_SLOT exists for the same reason SVC_DRAIN_SLOT does: the
+/// vmm's evidence DmaDomain is a CDT child of the claim's DEVICE_DMA
+/// authority and lands in `pending_reclaim` at anchor-revoke
+/// (`free_dma_domain` refuses non-Quiesced); `drain_pending_reclaim`
+/// runs at the top of the next SYS_CNODE_REVOKE, so one revoke on an
+/// empty slot clears the claim's RevokeIndeterminate before re-claim.
+/// 494..497 sit between the vfs mailbox band and FRAME_ALLOC_START.
+#[cfg(feature = "pt")]
+const PT_I2D_SLOT: u64 = 494;
+#[cfg(feature = "pt")]
+const PT_D2I_SLOT: u64 = 495;
+#[cfg(feature = "pt")]
+const PT_CHOREO_TCB: u64 = 496;
+#[cfg(feature = "pt")]
+const PT_DRAIN_SLOT: u64 = 497;
+
+// pt stage bits — mirrored verbatim by vmm_smoke's pt leg (pt_leg.rs).
+#[cfg(feature = "pt")]
+const PT_D2I_LEGS_DONE: u64 = 1 << 0;
+#[cfg(feature = "pt")]
+const PT_D2I_DEATH_OK: u64 = 1 << 1;
+#[cfg(feature = "pt")]
+const PT_D2I_GEN2_OK: u64 = 1 << 2;
+#[cfg(feature = "pt")]
+const PT_I2D_REVOKED: u64 = 1 << 0;
+#[cfg(feature = "pt")]
+const PT_I2D_RECLAIMED: u64 = 1 << 1;
 
 // 27.5 stage bits — mirrored verbatim by the driver's svc leg
 // (crates/virtio-blk-driver/src/main.rs, storage-d1 domain arm).
@@ -2185,6 +2272,136 @@ fn svc_revoke_choreo_thread() -> ! {
     choreo_idle();
 }
 
+// ── Phase 32.4 pt-profile choreography (DQ-32-9) ─────────────────────
+//
+// Under the `pt` feature the vmm spec claims the e1000 endpoint record
+// (request index 1, anchor at anchor_base+1) AND carries a sync
+// channel. The anchor is init-owned, so the GCP-6 teardown/re-claim
+// evidence runs here: the driver signals LEGS_DONE when its pt legs
+// finish, init revokes *the pt request's* anchor (request 0's
+// VM_HOSTING anchor stays live — the Vm family survives the leg),
+// drains pending_reclaim via the empty-slot revoke trick, then
+// re-claims the same target at a fresh generation into the same
+// window (40..46).
+
+/// 32.4: decode a `SYS_DEVICE_CLAIM` refusal for the serial log — the
+/// pt profile's deliberate double-claim (the staged stub races the
+/// vmm's e1000 request) records its verdict as a name, not a bare code.
+#[cfg(feature = "pt")]
+fn claim_error_name(code: u64) -> &'static str {
+    match code {
+        SYS_ERR_RECLAIM_RETAINED => "RECLAIM_RETAINED",
+        SYS_ERR_OBJECT_DESTROYED => "OBJECT_DESTROYED",
+        SYS_ERR_DEVICE_UNKNOWN => "DEVICE_UNKNOWN",
+        SYS_ERR_DEVICE_CLAIMED => "DEVICE_CLAIMED",
+        SYS_ERR_DEVICE_INDETERMINATE => "DEVICE_INDETERMINATE",
+        SYS_ERR_DEVICE_FAILED => "DEVICE_FAILED",
+        SYS_ERR_CLAIM_INVALID => "CLAIM_INVALID",
+        _ => "UNNAMED",
+    }
+}
+
+/// Choreography thread body — `arg0` is a `*const DriverDomainSpec`
+/// naming the spawned vmm domain (the table entry is 'static).
+#[cfg(feature = "pt")]
+fn pt_choreo_thread() -> ! {
+    let spec = unsafe { &*(thread_arg0() as *const DriverDomainSpec) };
+    let Some(sync) = spec.sync else {
+        print("[init-pt] choreo on a sync-less spec; idle\n");
+        choreo_idle();
+    };
+    // The pt request is the LAST one on the spec — its anchor is
+    // anchor_base + len - 1; the re-claim takes the next free slot.
+    let Some(req) = spec.requests.last() else {
+        choreo_idle();
+    };
+    print("[init-pt] choreo up\n");
+
+    // The vmm finished its gen-1 pt legs → revoke the pt anchor.
+    let mut seen: u64 = 0;
+    loop {
+        let got = sys_wait(sync.init_d2i_slot);
+        if got == u64::MAX {
+            choreo_idle();
+        }
+        seen |= got;
+        if seen & PT_D2I_LEGS_DONE != 0 {
+            break;
+        }
+    }
+    let _ = cnode_revoke(spec.anchor_base + spec.requests.len() as u64 - 1);
+    print("[init-pt] anchor revoked\n");
+    let _ = cnode_revoke(PT_DRAIN_SLOT);
+    sys_signal(sync.init_i2d_slot, PT_I2D_REVOKED);
+
+    // The vmm confirmed cap death across the window → fresh re-claim
+    // (same target/window, next anchor slot). Bounded retry: each
+    // attempt drains pending_reclaim first, so a still-Indeterminate
+    // claim resolves instead of failing the leg outright (GCP-6).
+    loop {
+        if seen & PT_D2I_DEATH_OK != 0 {
+            break;
+        }
+        let got = sys_wait(sync.init_d2i_slot);
+        if got == u64::MAX {
+            choreo_idle();
+        }
+        seen |= got;
+    }
+    let reclaim_anchor = spec.anchor_base + spec.requests.len() as u64;
+    let packed = libveridian::syscalls::device_claim_target(
+        req.namespace as u64,
+        req.record_id,
+    );
+    let mut reclaimed: Option<u32> = None;
+    for _ in 0..64 {
+        match libveridian::syscalls::device_claim(
+            packed,
+            spec.cnode_slot,
+            req.base_slot as u64,
+            req.access as u64,
+            reclaim_anchor,
+        ) {
+            Ok(gen2) => {
+                reclaimed = Some(gen2);
+                break;
+            }
+            Err(_) => {
+                let _ = cnode_revoke(PT_DRAIN_SLOT);
+                yield_now();
+            }
+        }
+    }
+    match reclaimed {
+        Some(gen2) => {
+            print("[init-pt] re-claim gen=");
+            tcg_print_u64(gen2 as u64);
+            print("\n");
+            sys_signal(
+                sync.init_i2d_slot,
+                PT_I2D_RECLAIMED | ((gen2 as u64) << 8),
+            );
+        }
+        None => {
+            print("[init-pt] re-claim FAILED\n");
+            choreo_idle();
+        }
+    }
+
+    loop {
+        if seen & PT_D2I_GEN2_OK != 0 {
+            break;
+        }
+        let got = sys_wait(sync.init_d2i_slot);
+        if got == u64::MAX {
+            choreo_idle();
+        }
+        seen |= got;
+    }
+    print("[init-pt] choreography complete\n");
+    choreo_idle();
+}
+
 /// Start the post-spawn choreography for a domain. Caller: the
 /// `DRIVER_DOMAINS` loop after `spawn_driver_domain` returns `true`.
 /// No-op for specs without a sync channel (`spec.sync == None`).
@@ -2202,6 +2419,28 @@ pub fn start_domain_choreo(spec: &DriverDomainSpec) {
     #[cfg(feature = "blk-conf-profile")]
     if spec.service.is_some() {
         print("[init-svc] svc choreo suppressed (blk-conf profile)\n");
+        return;
+    }
+    // 32.4 (DQ-32-9): under `pt` the vmm spec runs its own claim
+    // teardown/re-claim choreography — no UART fixture (that's
+    // tcg_driver's) and no service band.
+    #[cfg(feature = "pt")]
+    if spec.elf_name == "vmm_smoke.elf" {
+        if retype_tcb(PT_CHOREO_TCB) == u64::MAX
+            || tcb_create(PT_CHOREO_TCB, spec as *const DriverDomainSpec as u64) == u64::MAX
+            || tcb_configure(
+                PT_CHOREO_TCB,
+                pt_choreo_thread as *const () as u64,
+                0,
+                0,
+                0,
+            ) == u64::MAX
+            || tcb_start(PT_CHOREO_TCB) == u64::MAX
+        {
+            print("[init-pt] choreo thread provisioning failed\n");
+            return;
+        }
+        print("[init-pt] choreo thread started\n");
         return;
     }
     // 27.5: a service-carrying spec runs the revoke-under-service

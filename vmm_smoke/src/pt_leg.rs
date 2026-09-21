@@ -1,0 +1,895 @@
+//! Phase 32.4 — the pt profile's TCG leg driver.
+//!
+//! Self-detected, not feature-gated: `run` reads this domain's DDENV
+//! page and fires only when the e1000 PCI endpoint claim is present
+//! (the init `pt` feature arms the vmm spec's second request —
+//! ns=`DEVICE_NS_PCI_BDF`, record_id `0x1000`). Under every other
+//! profile the entry is absent and `run` returns silently — a non-pt
+//! run emits zero pt output, so its byte stream is unchanged.
+//!
+//! The legs drive the pt model (`crate::pt` — the 32.3 cfgshadow /
+//! barmirror / ioapic / bookkeep / teardown set) through [`RealDoor`],
+//! the thin libveridian shim the model's `PtDoor` trait was written
+//! against: every model verb issues exactly one real syscall door on
+//! the live claim caps, so the serial log records the kernel's own
+//! answers under TCG. `unsafe` is used only where the task forces it —
+//! the DDENV dereference and the volatile MMIO reads (the `pt/` model
+//! itself stays `forbid(unsafe_code)`).
+//!
+//! Child-CNode layout for the pt claim (spec `base_slot` 40):
+//! `IoMem@40..43` (the ≤4 BAR0 page slices the 32.2 authoring leg
+//! declared), `Interrupt@44` (when the record authors a line),
+//! `Authority(DEVICE_DMA)@45`, tagged-inert device handle@46.
+//! Choreo doorbells: I2D@48 (init→vmm), D2I@49 (vmm→init) — minted by
+//! the spec's `DomainSyncNotifs` under `pt`. Leg objects: IRQ-target
+//! Notification@50, evidence DmaDomain@51, DMA frames@52/53, IOAPIC
+//! page frame@54, scratch Frame@55.
+//!
+//! GCP-6 handshake (anchor is init-owned at `anchor_base+1`):
+//! legs done → `LEGS_DONE` → init revokes the pt anchor → `REVOKED` →
+//! vmm probes cap death → `DEATH_OK` → init re-claims gen-2 →
+//! `RECLAIMED|gen<<8` → vmm probes gen-2 caps live → `GEN2_OK` → exit.
+
+use core::mem::MaybeUninit;
+use core::ptr;
+
+use crate::pt::barmirror::{Aperture, BarMirror, MirrorError};
+use crate::pt::bookkeep::{BookError, PtBook};
+use crate::pt::cfgshadow::{CfgShadow, ShadowError, WriteVerdict, BAR_COUNT};
+use crate::pt::ioapic::{self, EoiOutcome, IoApic, NotifyOutcome};
+use crate::pt::teardown;
+use crate::pt::{
+    ClaimSet, ClaimedIrq, ClaimedWindow, PtDoor, GMAP_RW, MAX_CLAIM_WINDOWS,
+};
+use crate::{print_hex, print_u64};
+use libveridian::ddenv::{Ddenv, DDENV_CLASS_GENERIC, DDENV_MAP_VADDR, DDENV_SLOT_NONE};
+use libveridian::syscalls::{
+    cnode_copy, cnode_revoke, device_cfg, device_cfg_read, device_cfg_write_command,
+    dma_attach_device, dma_detach_device, dma_domain_create, dma_domain_getfault,
+    dma_domain_quiesce, dma_map, dma_unmap, gmem_map, gmem_map_iomem, gmem_unmap,
+    interrupt_bind, irq_ack, print, process_exit, signal, vm_inject_interrupt,
+    vspace_map_frame, wait,
+};
+use libveridian::{
+    DEVICE_CFG_DIR_WRITE, FRAME_MAP_WRITE, GMAP_PERM_EXEC, GMAP_PERM_READ,
+    GMAP_PERM_WRITE, SYS_ERR_RECLAIM_RETAINED,
+};
+
+/// Choreo doorbells (the spec's `DomainSyncNotifs` child slots — the
+/// claim window itself occupies 40..46, the spec's `base_slot` = 40).
+///
+/// The I2D object doubles as the IRQ leg's bind target: the model's
+/// `IoApic::bind` only wires the kernel-side IRQ→notification
+/// association (`notify` drives `vm_inject`, never `signal`), and the
+/// choreo waits mask their own bits, so the leg badge can never alias
+/// a choreo word. This is the only notification cap the domain owns.
+const PT_I2D_SLOT: u64 = 48;
+const PT_D2I_SLOT: u64 = 49;
+/// The leg's own slot landings — above the claim window.
+///
+/// The domain untyped is a bump allocator already watermark-exhausted
+/// by the §8c window mints (revoke cannot lower a watermark), so no
+/// fresh retype can succeed here. The leg instead `cnode_copy`s the
+/// already-minted blob/scratch Frame caps into its own slots — copies
+/// are cap-space edits, not untyped draws — and reuses slot 48 (above)
+/// as the bind target. `dma_domain_create` mints the domain cap
+/// kernel-side; the only fresh object the leg ever needed.
+const PT_DMA_DOMAIN_SLOT: u64 = 51;
+const PT_DMA_FRAME0_SLOT: u64 = 52;
+const PT_DMA_FRAME1_SLOT: u64 = 53;
+const PT_IOAPIC_FRAME_SLOT: u64 = 54;
+const PT_TMP_FRAME_SLOT: u64 = 55;
+/// Root-CNode cptr (radix-0 self root) — the `cnode_copy` destination.
+const ROOT_CN_SLOT: u64 = 0;
+/// `main`'s backing frames — unmapped from gmem by §8 before the leg
+/// runs, so their caps are free to alias.
+const BLOB_FRAME_SLOT: u64 = 2;
+const SCRATCH_FRAME_SLOT: u64 = 3;
+
+// Stage bits — mirrored verbatim from `init/src/loader.rs` (the pt
+// choreo arm). D2I is vmm→init; I2D is init→vmm.
+const PT_D2I_LEGS_DONE: u64 = 1 << 0;
+const PT_D2I_DEATH_OK: u64 = 1 << 1;
+const PT_D2I_GEN2_OK: u64 = 1 << 2;
+const PT_I2D_REVOKED: u64 = 1 << 0;
+const PT_I2D_RECLAIMED: u64 = 1 << 1;
+/// Bits 8.. of the RECLAIMED signal carry the new generation.
+const PT_GEN_SHIFT: u64 = 8;
+
+/// Own-vspace staging addresses for the direct-MMIO read and the
+/// IOAPIC page — disjoint from `main`'s STAGE_VADDR band.
+const PT_MMIO_VADDR: u64 = 0x0000_5000_0000_0000;
+const PT_MMIO_VADDR_GEN2: u64 = PT_MMIO_VADDR + 0x1000;
+const PT_IOAPIC_VADDR: u64 = 0x0000_5000_0002_0000;
+
+/// Guest-physical band for the pt legs — clear of the 30.2 bulk window
+/// at 0x0400_0000 (≤ ~1 Ki pages ≈ 4 MiB) and of the blob/scratch GPAs.
+const PT_RAM_GPA0: u64 = 0x0800_0000;
+const PT_RAM_GPA1: u64 = 0x0800_1000;
+/// Guest MMIO aperture the BAR mirror validates against.
+const PT_APERTURE_LO: u64 = 0x0800_4000;
+const PT_APERTURE_HI: u64 = 0x0801_0000;
+/// GPA the shadow's BAR0 write programs — start of the aperture.
+const PT_MIRROR_GPA: u64 = PT_APERTURE_LO;
+/// GPAs used by the typed-refusal legs (each refused before install).
+const PT_REFUSE_GPA_A: u64 = 0x0800_8000;
+const PT_REFUSE_GPA_B: u64 = 0x0800_9000;
+
+/// The e1000's `STATUS` register offset inside BAR0 (82574-family).
+const E1000_STATUS_OFF: u64 = 0x08;
+
+/// IRQ-notification badge the ioapic legs bind with.
+const PT_IRQ_BADGE: u64 = 0x32;
+/// The INTx vector the leg's RTE programs (≥0x10, fixed delivery).
+const PT_IRQ_VECTOR: u8 = 0x50;
+
+/// The thin runtime shim the pt model's `PtDoor` binds against — each
+/// method issues exactly one libveridian door call on the real claim
+/// caps. `dma_domain_create` lands the minted domain at the leg's
+/// reserved slot and reports that cptr as the domain handle (the
+/// kernel's 1-based id is bookkeeping, not the cap).
+struct RealDoor {
+    /// Claim-minted device handle cptr (tagged-inert on e1000).
+    device: u64,
+    /// `GuestMemory` cptr the IoMem/RAM leaves map into.
+    gmem: u64,
+    /// `Vm` cptr `vm_inject` targets.
+    vm: u64,
+    /// Child cptr `SYS_DMA_DOMAIN_CREATE` lands the domain cap at.
+    dma_slot: u64,
+}
+
+impl PtDoor for RealDoor {
+    fn device_cfg_read(&mut self, offset: u16) -> Result<u32, u64> {
+        device_cfg_read(self.device, u64::from(offset))
+    }
+    fn device_cfg_write_command(&mut self, command: u16) -> Result<(), u64> {
+        device_cfg_write_command(self.device, u32::from(command))
+    }
+    fn gmem_map_iomem(&mut self, iomem_cptr: u64, gpa: u64, perms: u64) -> Result<(), u64> {
+        gmem_map_iomem(self.gmem, iomem_cptr, gpa, perms)
+    }
+    fn gmem_unmap(&mut self, gpa: u64) -> Result<(), u64> {
+        gmem_unmap(self.gmem, gpa)
+    }
+    fn dma_domain_create(&mut self, authority_cptr: u64) -> Result<u64, u64> {
+        dma_domain_create(authority_cptr, 0, self.dma_slot).map(|_id| self.dma_slot)
+    }
+    fn dma_map(
+        &mut self,
+        domain: u64,
+        iova: u64,
+        frame_cptr: u64,
+        len: u64,
+        perms: u64,
+    ) -> Result<(), u64> {
+        dma_map(domain, iova, frame_cptr, len, perms)
+    }
+    fn dma_unmap(&mut self, domain: u64, iova: u64, len: u64) -> Result<(), u64> {
+        dma_unmap(domain, iova, len)
+    }
+    fn dma_attach(&mut self, domain: u64, device: u64) -> Result<(), u64> {
+        dma_attach_device(domain, device)
+    }
+    fn dma_detach(&mut self, domain: u64, device: u64) -> Result<(), u64> {
+        dma_detach_device(domain, device)
+    }
+    fn dma_quiesce(&mut self, domain: u64) -> Result<(), u64> {
+        dma_domain_quiesce(domain)
+    }
+    fn interrupt_bind(&mut self, irq: u64, notification: u64, badge: u64) -> Result<(), u64> {
+        interrupt_bind(irq, notification, badge)
+    }
+    fn irq_ack(&mut self, irq: u64) -> Result<(), u64> {
+        irq_ack(irq)
+    }
+    fn vm_inject(&mut self, vector: u8) -> Result<(), u64> {
+        vm_inject_interrupt(self.vm, vector)
+    }
+    fn frame_free(&mut self, frame_cptr: u64) -> Result<(), u64> {
+        match cnode_revoke(frame_cptr) {
+            0 | SYS_ERR_RECLAIM_RETAINED => Ok(()),
+            code => Err(code),
+        }
+    }
+    fn anchor_revoke(&mut self, anchor_cptr: u64) -> Result<(), u64> {
+        match cnode_revoke(anchor_cptr) {
+            0 | SYS_ERR_RECLAIM_RETAINED => Ok(()),
+            code => Err(code),
+        }
+    }
+}
+
+fn leg_fail(tag: &str, code: u64) -> ! {
+    print("[vmm_smoke] pt FAIL ");
+    print(tag);
+    print(" rc=");
+    print_hex(code);
+    print("\n");
+    process_exit();
+}
+
+fn verdict_name(v: WriteVerdict) -> &'static str {
+    match v {
+        WriteVerdict::BarProbe { .. } => "BarProbe",
+        WriteVerdict::BarProgram { .. } => "BarProgram",
+        WriteVerdict::CommandForwarded { .. } => "CommandForwarded",
+        WriteVerdict::MsixShadowed => "MsixShadowed",
+        WriteVerdict::StatusIgnored => "StatusIgnored",
+        WriteVerdict::Dropped { .. } => "Dropped",
+    }
+}
+
+fn mirror_err_name(e: MirrorError) -> &'static str {
+    match e {
+        MirrorError::IoBarUnmirrored { .. } => "IoBarUnmirrored",
+        MirrorError::BarAbsent { .. } => "BarAbsent",
+        MirrorError::NoWindows { .. } => "NoWindows",
+        MirrorError::Misaligned { .. } => "Misaligned",
+        MirrorError::RangeOverflow { .. } => "RangeOverflow",
+        MirrorError::OutsideAperture { .. } => "OutsideAperture",
+        MirrorError::Overlap { .. } => "Overlap",
+        MirrorError::MapFailed { .. } => "MapFailed",
+        MirrorError::UnmapFailed { .. } => "UnmapFailed",
+    }
+}
+
+fn book_err_name(e: BookError) -> &'static str {
+    match e {
+        BookError::Set(_) => "Set",
+        BookError::Unequal { .. } => "Unequal",
+        BookError::AlreadyAttached => "AlreadyAttached",
+        BookError::OutOfOrder { .. } => "OutOfOrder",
+        BookError::LogFull => "LogFull",
+        BookError::Door { .. } => "Door",
+    }
+}
+
+fn shadow_err_name(e: ShadowError) -> &'static str {
+    match e {
+        ShadowError::NoDevice => "NoDevice",
+        _ => "ShadowError",
+    }
+}
+
+fn tear_err_name(e: teardown::TearError) -> &'static str {
+    match e {
+        teardown::TearError::PlanOverflow => "PlanOverflow",
+        teardown::TearError::Witness { .. } => "Witness",
+        teardown::TearError::Door { .. } => "Door",
+    }
+}
+
+fn inject_err_name(e: ioapic::InjectError) -> &'static str {
+    match e {
+        ioapic::InjectError::LineOutOfRange { .. } => "LineOutOfRange",
+        ioapic::InjectError::ShortPage => "ShortPage",
+        ioapic::InjectError::Door { .. } => "Door",
+    }
+}
+
+/// `cnode_copy` an existing Frame cap into a leg slot — the only
+/// object-acquisition path the exhausted untyped leaves open.
+fn copy_frame(slot: u64, src: u64, tag: &str) {
+    if let Err(rc) = cnode_copy(src, ROOT_CN_SLOT, slot) {
+        leg_fail(tag, rc);
+    }
+}
+
+/// Volatile 32-bit read at `vaddr` — the MMIO door's consumer side.
+/// SAFETY: caller guarantees the page is mapped (IoMem UC leaf) at
+/// `vaddr` and `vaddr + 4` stays inside it.
+unsafe fn rd32(vaddr: u64) -> u32 {
+    unsafe { ptr::read_volatile(vaddr as *const u32) }
+}
+
+// The domain's TCB stack is init-provisioned at a handful of pages —
+// the pt model's structures (PtBook's three 64-entry page sets, the
+// CfgShadow image, the TearPlan step array) overflow it outright
+// (PF-EMERG on the first frame push — the debug-boot lesson). They
+// live in bss instead; the leg is single-threaded and runs once.
+static mut PT_BOOK: MaybeUninit<PtBook> = MaybeUninit::uninit();
+static mut PT_SHADOW: MaybeUninit<CfgShadow> = MaybeUninit::uninit();
+static mut PT_MIRROR: MaybeUninit<BarMirror> = MaybeUninit::uninit();
+static mut PT_IOAPIC: MaybeUninit<IoApic> = MaybeUninit::uninit();
+static mut PT_PLAN: MaybeUninit<teardown::TearPlan> = MaybeUninit::uninit();
+
+
+static mut PT_DOOR: MaybeUninit<RealDoor> = MaybeUninit::uninit();
+static mut PT_SET: MaybeUninit<ClaimSet> = MaybeUninit::uninit();
+
+// SAFETY on every accessor below: the leg is single-threaded and runs
+// once — each static is written exactly once in `ddenv_phase`/`cfg`
+// before any reader, and no two borrows coexist across phases.
+fn set() -> &'static ClaimSet {
+    unsafe { &*(ptr::addr_of!(PT_SET) as *const ClaimSet) }
+}
+fn door() -> &'static mut RealDoor {
+    unsafe { (*ptr::addr_of_mut!(PT_DOOR)).assume_init_mut() }
+}
+fn book() -> &'static mut PtBook {
+    unsafe { (*ptr::addr_of_mut!(PT_BOOK)).assume_init_mut() }
+}
+fn shadow() -> &'static mut CfgShadow {
+    unsafe { (*ptr::addr_of_mut!(PT_SHADOW)).assume_init_mut() }
+}
+fn mirror() -> &'static mut BarMirror {
+    unsafe { (*ptr::addr_of_mut!(PT_MIRROR)).assume_init_mut() }
+}
+fn ioapic_dev() -> &'static mut IoApic {
+    unsafe { (*ptr::addr_of_mut!(PT_IOAPIC)).assume_init_mut() }
+}
+fn plan() -> &'static mut teardown::TearPlan {
+    unsafe { (*ptr::addr_of_mut!(PT_PLAN)).assume_init_mut() }
+}
+
+/// The pt evidence leg — runs iff the DDENV carries the pt claim.
+/// `vm_cptr`/`gmem_cptr` are main.rs's live Vm family caps. Every phase
+/// is `#[inline(never)]`: the domain stack is 16 KiB and the model's
+/// fat structures live in bss, so no single frame exceeds ~7 KiB.
+pub fn run(vm_cptr: u64, gmem_cptr: u64) {
+    if !ddenv_phase(vm_cptr, gmem_cptr) {
+        return; // non-pt profile — silent skip, byte stream unchanged
+    }
+    cfg_phase();
+    iomem_phase(gmem_cptr);
+    mirror_phase();
+    dma_phase(gmem_cptr);
+    irq_phase();
+    teardown_phase();
+    choreo_phase(gmem_cptr);
+}
+
+/// Phase A — DDENV corroboration: find the pt claim entry, build the
+/// ClaimSet + RealDoor + PtBook into the statics, echo the window.
+#[inline(never)]
+fn ddenv_phase(vm_cptr: u64, gmem_cptr: u64) -> bool {
+    let env = unsafe { &*(DDENV_MAP_VADDR as *const Ddenv) };
+    let count = (env.device_count as usize).min(env.devices.len());
+    let dev = env.devices[..count].iter().find(|d| {
+        d.namespace == 0 && d.device_id == 0x1000 && d.class == DDENV_CLASS_GENERIC
+    });
+    let Some(dev) = dev.copied() else {
+        return false;
+    };
+
+    let mut windows = [ClaimedWindow {
+        phys_base: 0,
+        cap_slot: 0,
+    }; MAX_CLAIM_WINDOWS];
+    let wc = usize::from(dev.mmio_count).min(MAX_CLAIM_WINDOWS);
+    for (i, w) in windows.iter_mut().enumerate().take(wc) {
+        w.phys_base = dev.mmio[i].phys_base;
+        w.cap_slot = u64::from(dev.mmio[i].cap_slot);
+    }
+    let set = ClaimSet {
+        device_handle: u64::from(dev.handle_slot),
+        windows,
+        window_count: wc,
+        irq: if dev.irq_count > 0 && dev.irq[0].cap_slot != DDENV_SLOT_NONE {
+            Some(ClaimedIrq {
+                line: dev.irq[0].line,
+                cap_slot: u64::from(dev.irq[0].cap_slot),
+            })
+        } else {
+            None
+        },
+        dma_authority: (dev.dma_authority_slot != DDENV_SLOT_NONE)
+            .then_some(u64::from(dev.dma_authority_slot)),
+        // The claim anchor is init-owned (anchor_base+1) — the choreo
+        // thread owns the revoke, never this domain.
+        anchor: None,
+        generation: dev.claim_generation,
+    };
+
+    print("[vmm_smoke] pt ddenv corroborated dev=");
+    print_hex(dev.device_id);
+    print(" gen=");
+    print_u64(u64::from(dev.claim_generation));
+    print(" mmio=");
+    print_u64(wc as u64);
+    for w in set.windows.iter().take(wc) {
+        print(" ");
+        print_u64(w.cap_slot);
+        print("@");
+        print_hex(w.phys_base);
+    }
+    match &set.irq {
+        Some(irq) => {
+            print(" irq=");
+            print_u64(u64::from(irq.line));
+            print("@");
+            print_u64(irq.cap_slot);
+        }
+        None => print(" irq=none"),
+    }
+    match set.dma_authority {
+        Some(slot) => {
+            print(" dma@");
+            print_u64(slot);
+        }
+        None => print(" dma=none"),
+    }
+    print(" handle@");
+    print_u64(set.device_handle);
+    print("\n");
+    if wc == 0 || set.irq.is_none() || set.dma_authority.is_none() {
+        leg_fail("ddenv-window-incomplete", u64::from(dev.mmio_count));
+    }
+
+    unsafe {
+        (*ptr::addr_of_mut!(PT_SET)).write(set);
+        (*ptr::addr_of_mut!(PT_DOOR)).write(RealDoor {
+            device: set.device_handle,
+            gmem: gmem_cptr,
+            vm: vm_cptr,
+            dma_slot: PT_DMA_DOMAIN_SLOT,
+        });
+        (*ptr::addr_of_mut!(PT_BOOK)).write(PtBook::new());
+    }
+    true
+}
+
+/// Phase B — SYS_DEVICE_CFG on the real function + CfgShadow build.
+#[inline(never)]
+fn cfg_phase() {
+    match door().device_cfg_read(0x00) {
+        Ok(dword) => {
+            print("[vmm_smoke] pt cfg dword0=");
+            print_hex(u64::from(dword));
+            print(" vendor=");
+            print_hex(u64::from(dword & 0xffff));
+            print(" device=");
+            print_hex(u64::from(dword >> 16));
+            if dword & 0xffff == 0x8086 && dword >> 16 == 0x10d3 {
+                print(" (e1000 real)\n");
+            } else {
+                print(" UNEXPECTED\n");
+            }
+        }
+        Err(code) => leg_fail("cfg-read0", code),
+    }
+    // Masked-write door: read PCI_COMMAND, write back the masked bits
+    // (a zero-change write — exercises the door without touching state).
+    match door().device_cfg_read(0x04) {
+        Ok(dword) => match door().device_cfg_write_command((dword as u16) & 0x0407) {
+            Ok(()) => print("[vmm_smoke] pt cfg command write ok\n"),
+            Err(code) => leg_fail("cfg-write-command", code),
+        },
+        Err(code) => leg_fail("cfg-read4", code),
+    }
+    // Hostile writes/reads — typed refusals recorded verbatim.
+    match device_cfg(set().device_handle, 0x00, DEVICE_CFG_DIR_WRITE, 0) {
+        Ok(_) => print("[vmm_smoke] pt cfg off0 write NOT refused\n"),
+        Err(code) => {
+            print("[vmm_smoke] pt cfg write refused off=0x00 rc=");
+            print_hex(code);
+            print("\n");
+        }
+    }
+    match door().device_cfg_read(0x1000) {
+        Ok(_) => print("[vmm_smoke] pt cfg read 0x1000 NOT refused\n"),
+        Err(code) => {
+            print("[vmm_smoke] pt cfg read refused off=0x1000 rc=");
+            print_hex(code);
+            print("\n");
+        }
+    }
+
+    // The 32.2 leg authored `wc` one-page windows off BAR0 — the
+    // declared extent the probe mask advertises is wc * 4 KiB.
+    let mut declared_len = [0u32; BAR_COUNT];
+    declared_len[0] = (set().window_count as u32) * 0x1000;
+    let built = match CfgShadow::build(door(), declared_len) {
+        Ok(s) => s,
+        Err(e) => {
+            print("[vmm_smoke] pt shadow build FAILED ");
+            print(shadow_err_name(e));
+            print("\n");
+            process_exit();
+        }
+    };
+    unsafe { (*ptr::addr_of_mut!(PT_SHADOW)).write(built) };
+    print("[vmm_smoke] pt cfg shadow built caps=");
+    print_u64(shadow().capabilities().len() as u64);
+    print(" msix=");
+    print_u64(shadow().msix_cap().is_some() as u64);
+    print(" intline=");
+    print_u64(u64::from(shadow().interrupt_line()));
+    print(" intpin=");
+    print_u64(u64::from(shadow().interrupt_pin()));
+    print("\n");
+}
+
+/// Phase C — VSPACE_MAP_FRAME of the claim IoMem (the real MMIO read)
+/// + the GMEM_MAP_IOMEM typed refusals (pre-mirror, windows unmapped).
+#[inline(never)]
+fn iomem_phase(gmem_cptr: u64) {
+    let rc = vspace_map_frame(set().windows[0].cap_slot, PT_MMIO_VADDR, FRAME_MAP_WRITE);
+    if rc != 0 {
+        leg_fail("vspace-map-iomem", rc);
+    }
+    print("[vmm_smoke] pt iomem vspace map ok phys=");
+    print_hex(set().windows[0].phys_base);
+    print("\n");
+    let status = unsafe { rd32(PT_MMIO_VADDR + E1000_STATUS_OFF) };
+    print("[vmm_smoke] pt iomem STATUS=");
+    print_hex(u64::from(status));
+    print("\n");
+
+    // EXEC refused: the UC-leaf path never grants X.
+    match door().gmem_map_iomem(
+        set().windows[0].cap_slot,
+        PT_REFUSE_GPA_A,
+        GMAP_PERM_READ | GMAP_PERM_WRITE | GMAP_PERM_EXEC,
+    ) {
+        Ok(()) => {
+            let _ = gmem_unmap(gmem_cptr, PT_REFUSE_GPA_A);
+            print("[vmm_smoke] pt gmem_map_iomem exec NOT refused\n");
+        }
+        Err(code) => {
+            print("[vmm_smoke] pt gmem_map_iomem refused exec rc=");
+            print_hex(code);
+            print("\n");
+        }
+    }
+    // Non-IoMem cap refused: a plain Frame carries the wrong cap type.
+    copy_frame(PT_TMP_FRAME_SLOT, SCRATCH_FRAME_SLOT, "copy-tmp");
+    match door().gmem_map_iomem(PT_TMP_FRAME_SLOT, PT_REFUSE_GPA_A, GMAP_RW) {
+        Ok(()) => {
+            let _ = gmem_unmap(gmem_cptr, PT_REFUSE_GPA_A);
+            print("[vmm_smoke] pt gmem_map_iomem non-iomem NOT refused\n");
+        }
+        Err(code) => {
+            print("[vmm_smoke] pt gmem_map_iomem refused non-iomem rc=");
+            print_hex(code);
+            print("\n");
+        }
+    }
+    // Foreign-root IoMem is structurally unreachable in-domain — the
+    // claim mints caller-root-owned caps only, and §1.4 blocks the
+    // transfer. Recorded verbatim, never claimed (r32_1 host pins hold
+    // that gate).
+    print("[vmm_smoke] pt gmem_map_iomem foreign-window UNREACHABLE (own-root caps only)\n");
+}
+
+/// Phase D — BAR mirror: guest BAR0 write → per-page GMEM_MAP_IOMEM,
+/// then the same-hpa exclusivity refusal.
+#[inline(never)]
+fn mirror_phase() {
+    // BarMirror copies the window slice at construction — no borrow
+    // outlives the call.
+    let built = BarMirror::new(shadow(), &set().windows[..set().window_count]);
+    unsafe { (*ptr::addr_of_mut!(PT_MIRROR)).write(built) };
+    let aperture = Aperture {
+        lo: PT_APERTURE_LO,
+        hi: PT_APERTURE_HI,
+    };
+    match shadow().write(door(), 0x10, 4, PT_MIRROR_GPA as u32) {
+        Ok(v) => {
+            print("[vmm_smoke] pt shadow bar0 write verdict=");
+            print(verdict_name(v));
+            print("\n");
+        }
+        Err(e) => {
+            print("[vmm_smoke] pt shadow bar0 write FAILED ");
+            print(shadow_err_name(e));
+            print("\n");
+            process_exit();
+        }
+    }
+    match mirror().program(door(), 0, PT_MIRROR_GPA, aperture) {
+        Ok(()) => {
+            let leaves = mirror().page_count(0);
+            print("[vmm_smoke] pt mirror bar0 mapped leaves=");
+            print_u64(leaves as u64);
+            print(" gpa=");
+            print_hex(PT_MIRROR_GPA);
+            print("\n");
+            for i in 0..leaves {
+                if book()
+                    .note_iomem_map(PT_MIRROR_GPA + (i as u64) * 0x1000)
+                    .is_err()
+                {
+                    print("[vmm_smoke] pt book note_iomem FAIL\n");
+                    process_exit();
+                }
+            }
+        }
+        Err(e) => {
+            print("[vmm_smoke] pt mirror program FAILED ");
+            print(mirror_err_name(e));
+            print("\n");
+            process_exit();
+        }
+    }
+    // Exclusivity: the same IoMem page at a second GPA must refuse —
+    // the kernel's all-gmems hpa scan catches it (P32-R7).
+    match door().gmem_map_iomem(set().windows[0].cap_slot, PT_REFUSE_GPA_B, GMAP_RW) {
+        Ok(()) => {
+            let _ = gmem_unmap(door().gmem, PT_REFUSE_GPA_B);
+            print("[vmm_smoke] pt gmem_map_iomem exclusive NOT refused\n");
+        }
+        Err(code) => {
+            print("[vmm_smoke] pt gmem_map_iomem refused exclusive rc=");
+            print_hex(code);
+            print("\n");
+        }
+    }
+}
+
+/// Phase E — DMA domain: create + identity IOVA maps + the attach
+/// attempt on the tagged-inert handle (P32-R9 refusal, verbatim).
+#[inline(never)]
+fn dma_phase(gmem_cptr: u64) {
+    copy_frame(PT_DMA_FRAME0_SLOT, BLOB_FRAME_SLOT, "copy-dma0");
+    copy_frame(PT_DMA_FRAME1_SLOT, SCRATCH_FRAME_SLOT, "copy-dma1");
+    for (i, (gpa, slot)) in [
+        (PT_RAM_GPA0, PT_DMA_FRAME0_SLOT),
+        (PT_RAM_GPA1, PT_DMA_FRAME1_SLOT),
+    ]
+    .iter()
+    .enumerate()
+    {
+        if let Err(code) = gmem_map(gmem_cptr, *slot, *gpa, GMAP_PERM_READ | GMAP_PERM_WRITE) {
+            leg_fail(if i == 0 { "gmem-map-ram0" } else { "gmem-map-ram1" }, code);
+        }
+        if book().note_gmem_map(*gpa).is_err() {
+            print("[vmm_smoke] pt book note_gmem FAIL\n");
+            process_exit();
+        }
+        print("[vmm_smoke] pt gmem_map ram gpa=");
+        print_hex(*gpa);
+        print(" ok\n");
+    }
+    let Some(dma_auth) = set().dma_authority else {
+        leg_fail("no-dma-authority", 0);
+    };
+    match door().dma_domain_create(dma_auth) {
+        Ok(domain_cptr) => {
+            print("[vmm_smoke] pt dma domain created cptr=");
+            print_u64(domain_cptr);
+            print("\n");
+        }
+        Err(code) => leg_fail("dma-domain-create", code),
+    }
+    for (gpa, slot) in [
+        (PT_RAM_GPA0, PT_DMA_FRAME0_SLOT),
+        (PT_RAM_GPA1, PT_DMA_FRAME1_SLOT),
+    ] {
+        match book().dma_map(door(), PT_DMA_DOMAIN_SLOT, gpa, slot, 0x1000, GMAP_RW) {
+            Ok(()) => {
+                print("[vmm_smoke] pt dma_map iova=gpa ok gpa=");
+                print_hex(gpa);
+                print("\n");
+            }
+            Err(e) => {
+                print("[vmm_smoke] pt dma_map FAILED ");
+                print(book_err_name(e));
+                print("\n");
+                process_exit();
+            }
+        }
+    }
+    match dma_domain_getfault(PT_DMA_DOMAIN_SLOT) {
+        Ok((reason, iova, id)) => {
+            print("[vmm_smoke] pt dma fault recorded reason=");
+            print_u64(reason);
+            print(" iova=");
+            print_hex(iova);
+            print(" id=");
+            print_u64(id);
+            print("\n");
+        }
+        Err(_) => print("[vmm_smoke] pt dma getfault none\n"),
+    }
+    match book().attach(door(), PT_DMA_DOMAIN_SLOT, set().device_handle) {
+        Ok(()) => print("[vmm_smoke] pt attach COMMITTED (unexpected)\n"),
+        Err(e) => {
+            print("[vmm_smoke] pt attach refused ");
+            print(book_err_name(e));
+            if let BookError::Door { code } = e {
+                print(" rc=");
+                print_hex(code);
+            }
+            print("\n");
+        }
+    }
+}
+
+/// Phase F — Interrupt leg: BIND on the authored line + the IOAPIC
+/// notify/EOI chain through the real notification object.
+#[inline(never)]
+fn irq_phase() {
+    let Some(irq) = set().irq else {
+        print("[vmm_smoke] pt irq leg skipped (no authored line)\n");
+        return;
+    };
+    copy_frame(PT_IOAPIC_FRAME_SLOT, BLOB_FRAME_SLOT, "copy-ioapic");
+    let rc = vspace_map_frame(PT_IOAPIC_FRAME_SLOT, PT_IOAPIC_VADDR, FRAME_MAP_WRITE);
+    if rc != 0 {
+        leg_fail("vspace-map-ioapic", rc);
+    }
+    let page = unsafe { &mut *(PT_IOAPIC_VADDR as *mut [u8; ioapic::PAGE_BYTES]) };
+    page.fill(0);
+    unsafe { (*ptr::addr_of_mut!(PT_IOAPIC)).write(IoApic::new()) };
+    match ioapic_dev().bind(door(), irq.cap_slot, irq.line, PT_I2D_SLOT, PT_IRQ_BADGE) {
+        Ok(()) => {
+            print("[vmm_smoke] pt irq bound line=");
+            print_u64(u64::from(irq.line));
+            print(" pin=");
+            print_u64(u64::from(ioapic_dev().bound_pin()));
+            print("\n");
+        }
+        Err(e) => {
+            print("[vmm_smoke] pt irq bind FAILED ");
+            print(inject_err_name(e));
+            print("\n");
+            process_exit();
+        }
+    }
+    // RTE: pin=line, fixed delivery, level-triggered, vector 0x50,
+    // physical dest 0 — written to the flat register file page.
+    let rte_lo: u32 = u32::from(PT_IRQ_VECTOR) | (1 << 15); // level=1, fixed, unmasked
+    if ioapic::program_rte(page, ioapic_dev().bound_pin(), rte_lo, 0).is_err() {
+        print("[vmm_smoke] pt ioapic program_rte FAILED\n");
+        process_exit();
+    }
+    match ioapic_dev().notify(door(), page) {
+        Ok(NotifyOutcome::Injected { pin, vector }) => {
+            print("[vmm_smoke] pt ioapic injected pin=");
+            print_u64(u64::from(pin));
+            print(" vector=");
+            print_hex(u64::from(vector));
+            print("\n");
+        }
+        Ok(other) => {
+            print("[vmm_smoke] pt ioapic notify outcome=");
+            print(match other {
+                NotifyOutcome::Unbound => "unbound",
+                NotifyOutcome::Masked { .. } => "masked",
+                NotifyOutcome::Coalesced { .. } => "coalesced",
+                NotifyOutcome::UnsupportedDelivery { .. } => "unsupported-delivery",
+                NotifyOutcome::LogicalDest { .. } => "logical-dest",
+                NotifyOutcome::BogusVector { .. } => "bogus-vector",
+                NotifyOutcome::Injected { .. } => "injected",
+            });
+            print("\n");
+        }
+        Err(e) => {
+            print("[vmm_smoke] pt ioapic notify FAILED ");
+            print(inject_err_name(e));
+            print("\n");
+            process_exit();
+        }
+    }
+    match ioapic_dev().notify(door(), page) {
+        Ok(NotifyOutcome::Coalesced { .. }) => {
+            print("[vmm_smoke] pt ioapic second notify coalesced\n")
+        }
+        _ => print("[vmm_smoke] pt ioapic second notify NOT coalesced\n"),
+    }
+    match ioapic_dev().eoi(door(), page, PT_IRQ_VECTOR) {
+        Ok(EoiOutcome::Acked { pins }) => {
+            print("[vmm_smoke] pt ioapic eoi acked pins=");
+            print_hex(u64::from(pins));
+            print("\n");
+        }
+        _ => print("[vmm_smoke] pt ioapic eoi NOT acked\n"),
+    }
+    match ioapic_dev().notify(door(), page) {
+        Ok(NotifyOutcome::Injected { .. }) => {
+            print("[vmm_smoke] pt ioapic re-inject ok\n")
+        }
+        _ => print("[vmm_smoke] pt ioapic re-inject NOT delivered\n"),
+    }
+}
+
+/// Phase G — the model's ordered teardown plan over the real doors.
+#[inline(never)]
+fn teardown_phase() {
+    // The book's sets are borrowed for the TearInput but `run` needs
+    // `&mut book` for the order witness — take copies (PageSet is Copy).
+    let (ram_set, iomem_set, dma_set) = {
+        let (r, i, d) = book().sets();
+        (*r, *i, *d)
+    };
+    let frames = [PT_DMA_FRAME0_SLOT, PT_DMA_FRAME1_SLOT, PT_IOAPIC_FRAME_SLOT];
+    let input = teardown::TearInput {
+        domain: Some(PT_DMA_DOMAIN_SLOT),
+        attached: book().attached(),
+        device: set().device_handle,
+        dma: &dma_set,
+        iomem: &iomem_set,
+        ram: &ram_set,
+        frames: &frames,
+        anchor: None, // init-owned — the choreo owns the revoke
+    };
+    let built = match teardown::plan(&input) {
+        Ok(p) => p,
+        Err(e) => {
+            print("[vmm_smoke] pt teardown plan FAILED ");
+            print(tear_err_name(e));
+            print("\n");
+            process_exit();
+        }
+    };
+    unsafe { (*ptr::addr_of_mut!(PT_PLAN)).write(built) };
+    print("[vmm_smoke] pt teardown plan steps=");
+    print_u64(plan().steps().len() as u64);
+    print("\n");
+    match teardown::run(door(), plan(), Some(book())) {
+        Ok(()) => print("[vmm_smoke] pt teardown run ok\n"),
+        Err(e) => {
+            print("[vmm_smoke] pt teardown run FAILED ");
+            print(tear_err_name(e));
+            print("\n");
+            process_exit();
+        }
+    }
+}
+
+/// Phase H — GCP-6 handshake: anchor revoke (init-side) → cap-death
+/// probes → gen-2 re-claim → fresh-cap probes.
+#[inline(never)]
+fn choreo_phase(gmem_cptr: u64) {
+    signal(PT_D2I_SLOT, PT_D2I_LEGS_DONE);
+    print("[vmm_smoke] pt legs done\n");
+    let mut i2d_seen: u64 = 0;
+    while i2d_seen & PT_I2D_REVOKED == 0 {
+        i2d_seen |= wait(PT_I2D_SLOT);
+    }
+    // Death probes: every claim cap must be refused now.
+    let cfg_dead = device_cfg_read(set().device_handle, 0x00).is_err();
+    let irq_dead = set()
+        .irq
+        .map(|irq| irq_ack(irq.cap_slot).is_err())
+        .unwrap_or(true);
+    let iomem_dead = gmem_map_iomem(
+        gmem_cptr,
+        set().windows[0].cap_slot,
+        0x0900_0000,
+        GMAP_RW,
+    )
+    .is_err();
+    if cfg_dead && irq_dead && iomem_dead {
+        print("[vmm_smoke] pt caps dead (cfg+irq+iomem refused)\n");
+    } else {
+        print("[vmm_smoke] pt cap death INCOMPLETE cfg=");
+        print_u64(cfg_dead as u64);
+        print(" irq=");
+        print_u64(irq_dead as u64);
+        print(" iomem=");
+        print_u64(iomem_dead as u64);
+        print("\n");
+    }
+    signal(PT_D2I_SLOT, PT_D2I_DEATH_OK);
+    while i2d_seen & PT_I2D_RECLAIMED == 0 {
+        i2d_seen |= wait(PT_I2D_SLOT);
+    }
+    let gen2 = (i2d_seen >> PT_GEN_SHIFT) as u32;
+    if gen2 == 0 || gen2 == set().generation {
+        print("[vmm_smoke] pt gen2 BAD generation\n");
+        process_exit();
+    }
+    // Gen-2 probes: the re-claimed window's caps answer the real doors.
+    match device_cfg_read(set().device_handle, 0x00) {
+        Ok(dword) if dword == 0x10d3_8086 => {}
+        _ => {
+            print("[vmm_smoke] pt gen2 cfg read FAILED\n");
+            process_exit();
+        }
+    }
+    let rc = vspace_map_frame(set().windows[0].cap_slot, PT_MMIO_VADDR_GEN2, FRAME_MAP_WRITE);
+    if rc != 0 {
+        leg_fail("gen2-vspace-map", rc);
+    }
+    let status2 = unsafe { rd32(PT_MMIO_VADDR_GEN2 + E1000_STATUS_OFF) };
+    print("[vmm_smoke] pt gen2 caps live gen=");
+    print_u64(u64::from(gen2));
+    print(" STATUS=");
+    print_hex(u64::from(status2));
+    print("\n");
+    signal(PT_D2I_SLOT, PT_D2I_GEN2_OK);
+    print("[vmm_smoke] pt leg complete\n");
+}

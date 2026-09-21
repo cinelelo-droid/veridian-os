@@ -14,6 +14,10 @@ r22-df-gate = []
 # (the provider door stays live on the fresh claim generation for the
 # whole run; the driver parks at wait-for-VFS_UP with no FAIL noise).
 blk-conf-profile = []
+# 32.4 (DQ-32-9): the pt profile — arms the vmm spec's second device
+# request (the e1000 PCI endpoint record) + its claim choreography.
+# Every non-pt profile's spec stays byte-identical.
+pt = []
 
 [dependencies]
 veridian-shared = { path = "../shared" }

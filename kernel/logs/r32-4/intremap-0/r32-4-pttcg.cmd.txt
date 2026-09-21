@@ -1,0 +1,29 @@
+timestamp_start=2026-09-21T03:16:01+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm
+init_features=pt
+intremap=0
+iommu_device=intel-iommu,intremap=off
+smp=1
+timeout_s=120
+repeat=3
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu qemu64,+svm,+npt, q35, intel-iommu intremap=0, e1000e@00:02.0)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 03:16:01 up  1:49,  0 users,  load average: 1.16, 1.30, 1.02
+command=qemu-system-x86_64 -accel tcg -cpu qemu64,+svm,+npt -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=off -netdev user,id=n0 -device e1000e,netdev=n0,addr=2.0 -drive format=raw,file=fat:rw:kernel/logs/r32-4/intremap-0/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/r32-4/intremap-0/ovmf/OVMF_VARS-r32-4.fd -display none
+note=TCG serial-marker evidence for 32.4 (the pt profile): the vmm domain claims e1000 00:02.0 as a driver domain would (init feature pt, DQ-32-9) and the staged vmm_smoke drives the 32.3 pt model's verbs on the real claim caps — cfg reads (0x8086:0x10d3), VSPACE_MAP_FRAME + volatile e1000 STATUS read, GMEM_MAP_IOMEM accept + typed refusals, DMA domain+map+attach-refusal, IRQ bind, ordered teardown, GCP-6 re-claim. The stub is staged so the double-claim resolves DEVICE_CLAIMED verbatim. Interrupt delivery and guest-observation stay K-parked.
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_marker_chains=present_in_order
+iter1_log_sha256=33eff8f1271bed15411b227f1449276fc88d0caf5068014ee346f551c1c54c6d
+iter2_exit_status=124
+iter2_timeout_status=timed_out
+iter2_marker_chains=present_in_order
+iter2_log_sha256=32aa45da03abd5e1f3b59763fcf08deed795e04f74728a62bb07f898337ddf3a
+iter3_exit_status=124
+iter3_timeout_status=timed_out
+iter3_marker_chains=present_in_order
+iter3_log_sha256=e86eaf864e77362bb3906ea1c6b95b846b470d94412fa52b1fda5032538cd5b6
+timestamp_end=2026-09-21T03:22:01+00:00
+exit_status=0
