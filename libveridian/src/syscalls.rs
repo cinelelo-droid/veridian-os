@@ -609,6 +609,19 @@ pub fn vcpu_pause(vcpu_cptr: u64) -> Result<(), u64> {
     if ret == 0 { Ok(()) } else { Err(ret) }
 }
 
+/// `SYS_VCPU_KICK` (A-36-1, row 76) — the async vCPU interrupt door.
+/// Kicks a resident `Vcpu` out of its in-flight `vmrun` (kick IPI →
+/// armed INTR intercept → the consuming run reports exit class 16
+/// `VCPU_RUN_EXIT_KICK`); a parked `Vcpu` consumes the flag at its
+/// next `vcpu_run`.  Coalesced: a repeat kick while latched is `Ok`.
+/// Returns once the kernel has latched the flag (and posted the IPI
+/// when resident) — the exit itself is observed by the consuming run.
+#[inline(always)]
+pub fn vcpu_kick(vcpu_cptr: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_VCPU_KICK, vcpu_cptr, 0, 0, 0, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
 /// `SYS_VCPU_REGS` (A-29-1, row 71) — the VMM register door over the
 /// kernel-held guest image (`SvmExitFrame` GPRs + VMCB
 /// `RSP`/`RIP`/`RFLAGS`/`NRIP`). `op` is `VCPU_REGS_OP_*`, `reg_id` is

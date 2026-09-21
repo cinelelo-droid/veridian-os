@@ -37,7 +37,7 @@
 //! the §9.5 guest-root flush set). The §9 teardown pass itself lands in
 //! 14.4 inside `destroy_cspace`.
 
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
 
 use spin::Mutex;
 
@@ -393,6 +393,9 @@ pub enum VmExit {
     NestedPagingFailure,
     Debug,
     Pause,
+    /// A-36-1 (DQ-36-2(a)): the run observed a `SYS_VCPU_KICK` — parked
+    /// consume at entry, or the resident-IPI exit fold on SVM.
+    Kick,
     Unknown { raw: u64 },
 }
 
@@ -446,6 +449,7 @@ impl VmExit {
             VmExit::NestedPagingFailure => (a::VCPU_RUN_EXIT_NESTED_PAGING_FAILURE, 0, 0),
             VmExit::Debug => (a::VCPU_RUN_EXIT_DEBUG, 0, 0),
             VmExit::Unknown { raw } => (a::VCPU_RUN_EXIT_UNKNOWN, raw, 0),
+            VmExit::Kick => (a::VCPU_RUN_EXIT_KICK, 0, 0),
         }
     }
 }
@@ -515,9 +519,26 @@ pub struct VcpuObject {
     /// For VMX/SVM this also stages an HLT/MTF intercept to be applied at
     /// the vCPU entry (real hardware execution is host-gated in A3).
     pub pause_pending: bool,
+    /// A-36-1 (DQ-36-1(a)) kick flag: set by `VcpuObject::kick`, consumed
+    /// by the next `run` — at entry for a parked vCPU, at the SVM exit
+    /// fold for a resident one (the kick IPI forces the in-flight
+    /// `vmrun` out through the armed INTR intercept). Atomic because the
+    /// door never spins on `latch` — `run` holds it across the whole
+    /// in-flight span, so a latch-taking kick could never observe
+    /// `Entered` and would instead spin-hold `CAP_SPACE` system-wide.
+    pub kick_pending: AtomicBool,
+    /// A-36-1 resident mirror: the logical cpu this vCPU is currently
+    /// `Entered` on (`VCPU_RESIDENT_NONE` while `Parked`). Written under
+    /// the latch by `run` at entry/exit, read lock-free by the kick door
+    /// to target the resident IPI — the latch itself cannot serve the
+    /// door (see `kick_pending`).
+    pub resident_cpu: AtomicU8,
     /// Backend payload (feature-gated; `ModelOnly` only in host tests).
     pub backend_state: VcpuBackendState,
 }
+
+/// A-36-1: `resident_cpu` sentinel for "no in-flight run".
+pub const VCPU_RESIDENT_NONE: u8 = u8::MAX;
 
 /// §2.3 guest-memory mapping record — A-30-2 interval-compact form
 /// (DQ-30-5(a)): one entry per contiguous gpa interval backed by a
@@ -1246,6 +1267,11 @@ impl VcpuObject {
         let latch_ptr = unsafe { &(*vcpu).latch };
         let mut latch = latch_ptr.lock();
 
+        // A-36-1: `entered_backend` distinguishes a backend arm actually
+        // dispatched (§9.5 currency written on `Ok`) from a kick consumed
+        // at entry — the latter reports `Kick` having run no guest, so no
+        // currency is written (the same rule a refused arm follows).
+        let mut entered_backend = false;
         let result = (|| -> Result<VmExit, VmmError> {
             // Refuse a dying vCPU; the teardown path (14.4) owns the latch
             // and will drain live runs before freeing the object.
@@ -1261,7 +1287,17 @@ impl VcpuObject {
             // Latch to `Entered` for the whole in-flight span, including the
             // refused-entry cases that follow.
             latch.run_state = VcpuRunState::Entered { cpu, runner };
+            // A-36-1: publish the resident cpu for the kick door, then
+            // consume a kick latched while `Parked` (or racing into the
+            // entry window) — the run reports `Kick` with no backend
+            // entry. A kick latched mid-flight is instead consumed at
+            // the backend's own consume point (the SVM exit fold).
+            unsafe { (*vcpu).resident_cpu.store(cpu, Ordering::Release) };
+            if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
+                return Ok(VmExit::Kick);
+            }
 
+            entered_backend = true;
             // Branch on the actual backend.
             match unsafe { &mut (*vcpu).backend_state } {
                 VcpuBackendState::ModelOnly { .. } => {
@@ -1271,6 +1307,12 @@ impl VcpuObject {
                     if unsafe { (*vcpu).pause_pending } {
                         unsafe { (*vcpu).pause_pending = false; }
                         return Ok(VmExit::Pause);
+                    }
+                    // A-36-1: `kick` after `pause` — a kick that raced the
+                    // entry window (latched between the generic consume
+                    // above and this arm) is consumed here.
+                    if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
+                        return Ok(VmExit::Kick);
                     }
 
                     // Consume the staged controls.  We use raw-pointer
@@ -1342,15 +1384,22 @@ impl VcpuObject {
         // latch above already covered the whole in-flight span; these
         // records are separate from it and belong to the entry commit.
         if result.is_ok() {
-            unsafe {
-                (*vcpu).last_cpu = Some(cpu);
-                (*vcpu).ever_entered = true;
-                record_run_cpu(&*vm, &*gmem, cpu);
+            // A-36-1: an entry-consumed kick returns `Ok(VmExit::Kick)`
+            // having dispatched no backend — §9.5 currency records stay
+            // unwritten exactly as for a refused arm (a kick consumed at
+            // the SVM exit fold did run `vmrun` and records normally).
+            if entered_backend {
+                unsafe {
+                    (*vcpu).last_cpu = Some(cpu);
+                    (*vcpu).ever_entered = true;
+                    record_run_cpu(&*vm, &*gmem, cpu);
+                }
             }
         }
 
         // §9.4: the vCPU is returned to `Parked` on every return path.
         latch.run_state = VcpuRunState::Parked;
+        unsafe { (*vcpu).resident_cpu.store(VCPU_RESIDENT_NONE, Ordering::Release) };
         result
     }
 
@@ -1380,6 +1429,54 @@ impl VcpuObject {
             #[allow(unreachable_patterns)]
             _ => Err(VmmError::BackendNotCompiled("no vcpu backend compiled")),
         }
+    }
+
+    /// A-36-1 `SYS_VCPU_KICK` (row 76) — the async vCPU interrupt door
+    /// (DQ-36-1(a)): latch the kick flag; when the vCPU is resident on a
+    /// cpu, post the resident-kick IPI so the armed INTR intercept
+    /// forces the in-flight `vmrun` out through the SVM exit fold
+    /// (`vmrun` itself is never touched). A parked vCPU consumes the
+    /// flag at its next run entry. Either way the consuming run reports
+    /// `VmExit::Kick` — never a host-vector `ExternalInterrupt`
+    /// (DQ-36-2(a)).
+    ///
+    /// Never spins on the vCPU latch: `run` holds it across the whole
+    /// in-flight `vmrun`, so the flag + `resident_cpu` mirror are
+    /// atomic. The latch is `try_lock`'d only for the dying refusal —
+    /// a contended latch means an in-flight run, where the flag still
+    /// lands. Returns on latch+IPI, never on the exit (P36-R2); a
+    /// second kick on a latched flag coalesces to `Ok`.
+    ///
+    /// # Safety
+    /// `vcpu` must point to a pinned, live `VcpuObject` — the door
+    /// resolves the cap under `CAP_SPACE` before calling; the IPI
+    /// target is the `resident_cpu` mirror, only ever a published
+    /// logical cpu.
+    pub unsafe fn kick(vcpu: *mut VcpuObject) -> Result<(), VmmError> {
+        let v = unsafe { &*vcpu };
+        if let Some(latch) = v.latch.try_lock() {
+            if latch.dying {
+                return Err(VmmError::VcpuDying);
+            }
+        }
+        v.kick_pending.store(true, Ordering::Release);
+        let resident = v.resident_cpu.load(Ordering::Acquire);
+        if resident != VCPU_RESIDENT_NONE {
+            // Only an SVM `vmrun` can be in flight (VMX vmlaunch is
+            // host-gated in A3, ModelOnly never leaves the arm) — gate
+            // the IPI on the backend so host builds, which have no
+            // `smp` module, still compile the door.
+            #[cfg(feature = "hypervisor-svm")]
+            unsafe {
+                let logical = crate::arch::x86_64::smp_bootstrap_model::
+                    LogicalCpuId::try_new(resident)
+                    .expect("resident cpu is a published logical index");
+                crate::arch::x86_64::smp::send_vcpu_kick_ipi(logical);
+            }
+            #[cfg(not(feature = "hypervisor-svm"))]
+            let _ = resident;
+        }
+        Ok(())
     }
 
     /// §9.6 `Vcpu::detach` — per-vCPU hardware teardown.  The caller has
@@ -2003,6 +2100,13 @@ fn svm_vcpu_run(
         // V_IRQ so the next entry does not re-inject it.
         let _ = vmcb.set_int_vector(0);
         let _ = vmcb.set_int_control(0);
+    }
+    // A-36-1 (DQ-36-1(a)/DQ-36-2(a)): a kick latched mid-flight forced
+    // this exit through the armed INTR intercept — consume the flag and
+    // report `Kick` BEFORE the exit-code fold, so the run never reports
+    // the kick IPI as a host-vector `ExternalInterrupt`.
+    if unsafe { (*vcpu).kick_pending.swap(false, Ordering::AcqRel) } {
+        return Ok(VmExit::Kick);
     }
     Ok(svm_exitcode_to_vmexit(&record))
 }

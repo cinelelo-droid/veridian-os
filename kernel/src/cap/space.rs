@@ -5186,6 +5186,8 @@ impl CapabilitySpace {
             staged_io_intercepts: heapless::Vec::new(),
             staged_inject: None,
             pause_pending: false,
+            kick_pending: core::sync::atomic::AtomicBool::new(false),
+            resident_cpu: core::sync::atomic::AtomicU8::new(vm::VCPU_RESIDENT_NONE),
             backend_state,
         })?;
         let vcpu_id = vcpu_handle.id;
@@ -5671,6 +5673,40 @@ impl CapabilitySpace {
             return Err(VmmError::VcpuDying);
         }
         unsafe { vm::VcpuObject::pause(vcpu_ptr) }
+    }
+
+    /// `SYS_VCPU_KICK` (A-36-1, row 76) — the async vCPU interrupt door.
+    /// Same owner-gate shape as `vcpu_pause`: `Vcpu` + `WRITE` + valid
+    /// CDT. On a resident vCPU (`Entered`) it posts the kick IPI via the
+    /// atomic resident mirror; on a parked one the flag is consumed at
+    /// the next run entry (DQ-36-1(a)). Coalesced — a second kick on a
+    /// latched flag returns `Ok` (P36-R2).
+    ///
+    /// The door never spins on the vCPU latch — `VcpuObject::run` holds
+    /// it for the whole in-flight `vmrun`, so a latch take could never
+    /// observe `Entered` anyway; `VcpuObject::kick` `try_lock`s only to
+    /// read the dying bit.
+    pub(crate) fn vcpu_kick(
+        &mut self,
+        root_cnode: ObjectHandle,
+        vcpu_cptr: u64,
+    ) -> Result<(), VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
+        let vcpu_cap = self
+            .lookup_slot_cap(root_cnode_id, vcpu_cptr)
+            .ok_or(VmmError::VcpuNotFound)?;
+        if vcpu_cap.cap_type != CapType::Vcpu || !vcpu_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace("vcpu cap missing WRITE"));
+        }
+        Self::require_valid_cdt(&vcpu_cap)?;
+
+        let vcpu = self
+            .vcpu_object_mut(vcpu_cap.object_ref)
+            .ok_or(VmmError::VcpuNotFound)?;
+        unsafe { vm::VcpuObject::kick(vcpu) }
     }
 
     /// A-29-1 (row 71) `SYS_VCPU_REGS` — the register door over a parked

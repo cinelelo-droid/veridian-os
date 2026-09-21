@@ -7375,6 +7375,17 @@ pub mod r35_4;
 // tails, and the drain/quiesce seat shape.
 pub mod r35_5;
 
+// ─── Phase 36.1 (p36/1-kick): A-36-1 `SYS_VCPU_KICK` (ABI row 76) +
+// `VCPU_RUN_EXIT_KICK` (16) — the async vCPU interrupt door. Behavioral
+// pins: parked kick consumes at the next run entry as `VmExit::Kick`
+// with no §9.5 currency, double-kick coalescing, the PAUSE-shaped owner
+// gate refusals, the never-spins latch shape (a kick lands while the
+// latch is held), and the dying refusal. Structural pins: ABI rows
+// (shared + kernel twin), encode arm, fold-consume ordering, IDT vector
+// 254 wiring, the dispatch arm, the libveridian shim, the r36-1 runner,
+// and the r36-k run-ready record.
+pub mod r36_1;
+
 // ─── Track G4 (ai/g4-staging): the declared per-domain memory grant
 // (DriverDomainSpec.mem_grant, fail-closed band validation +
 // ADR-0005-pool provisioning) and the assistant's paged vfs staging

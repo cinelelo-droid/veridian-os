@@ -1,0 +1,169 @@
+r36-1-kick — phase 36.1 lane (p36/1-kick)
+
+timestamp=2026-09-21T21:37Z
+runner=devin (lane 36.1 — SYS_VCPU_KICK door)
+base=hoplite/parion-f1e092d0@0e1e60d ("merge: ai g5 real model on TCG")
+branch=p36/1-kick
+commit=phase36 36.1: SYS_VCPU_KICK door + VCPU_RUN_EXIT_KICK (A-36-1, ABI row 76)
+
+fix_shape=
+  shared/src/syscall_abi.rs:
+    - register-map row `| SYS_VCPU_KICK | vcpu_cptr | — | — | — | — | — | — | 0 / MAX |`
+      appended after the SYS_VCPU_PAUSE row.
+    - `pub const SYS_VCPU_KICK: u64 = 76;` after the pinned
+      SYS_DEVICE_RESERVED_76 name (30.6 precedent — reserved names stay).
+    - `pub const VCPU_RUN_EXIT_KICK: u64 = 16;` appended after
+      VCPU_RUN_EXIT_UNKNOWN = 15 (exit classes are an append sequence).
+    - The reserved-row doc comment updated to record 76 consumed by
+      A-36-1, 77 consumed by A-36-2 (its lane), 78–79 reserved.
+  kernel/src/syscall/abi.rs:
+    - the kernel twin, byte-symmetric consts (abi_gates keeps the files
+      in lockstep): SYS_VCPU_KICK=76 + VCPU_RUN_EXIT_KICK=16, and the
+      RESERVED_76 name kept.
+  kernel/src/vm.rs:
+    - `pub kick_pending: AtomicBool` + `pub resident_cpu: AtomicU8` on
+      VcpuObject (after pause_pending); `VCPU_RESIDENT_NONE = u8::MAX`
+      sentinel.
+    - `VmExit::Kick` variant + encode arm → (VCPU_RUN_EXIT_KICK, 0, 0).
+    - `VcpuObject::run`: the resident mirror is published under the run
+      latch (`resident_cpu.store(cpu, Release)` right after run_state
+      = Entered) — a kick posted mid-window reads the same cpu the
+      latch named; cleared back to NONE on the arm's tail, after
+      run_state = Parked.
+    - The kick consume sits at ENTRY, before backend dispatch — a
+      parked kick's next run reports `VmExit::Kick` on every backend
+      (this is what makes the T leg observable on stock TCG: the SVM
+      `nrips` refusal lives inside svm_vcpu_run, past the consume).
+    - `entered_backend` flag: currency records (last_cpu /
+      ever_entered / vm.run_cpu_mask) are gated on it — an
+      entry-consumed kick ran no guest code and writes NO records,
+      the same §9.5 rule a refused arm follows. The
+      `if result.is_ok() {` pin shape is preserved (r30_6 verified).
+    - `svm_vcpu_run` exit fold consumes `kick_pending` BEFORE
+      `svm_exitcode_to_vmexit(&record)` — a forced exit reports Kick,
+      never a host-vector ExternalInterrupt carrying 254 (DQ-36-2(a)).
+      Consumed at the fold, never inside vmrun.
+    - ModelOnly arm: pause → Pause; kick → Kick; else Halt.
+    - `VcpuObject::kick(vcpu)`: `latch.try_lock()` reads `dying` when
+      observable (refuses VcpuDying) — the door NEVER spins on the
+      latch (run holds it across the whole in-flight vmrun; a spinning
+      door would deadlock under a resident kick — DQ-36-1(a)). Then
+      `kick_pending.store(true, Release)`; resident mirror != NONE →
+      `smp::send_vcpu_kick_ipi(logical)` posts vector 254 (the call is
+      `#[cfg(feature = "hypervisor-svm")]`-gated — a resident vmrun
+      exists only under SVM; VMX's entry is host-gated and ModelOnly
+      never leaves its arm). Second kick on a latched flag coalesces
+      to Ok (P36-R2 — the door returns on latch+IPI, not on the exit:
+      "the vcpu's current or next run observes the kick").
+  kernel/src/cap/space.rs:
+    - vcpu_create literal seeds kick_pending=false /
+      resident_cpu=VCPU_RESIDENT_NONE.
+    - `vcpu_kick(root_cnode, vcpu_cptr)` — the SYS_VCPU_PAUSE-shaped
+      owner gate verbatim: slot_matches_handle → lookup_slot_cap →
+      CapType::Vcpu + WRITE → require_valid_cdt → vcpu_object_mut →
+      VcpuObject::kick. Typed refusals: dead/empty slot →
+      VcpuNotFound → SYS_ERR_VM_INVALID; wrong type / missing WRITE →
+      CapSpace → SYS_ERR_VM_DENIED.
+  kernel/src/syscall/mod.rs:
+    - `crate::syscall::abi::SYS_VCPU_KICK =>` dispatch arm after the
+      SYS_VCPU_PAUSE block — caller_root → CAP_SPACE.lock() →
+      space.vcpu_kick → Ok → 0 (serial_println on Err →
+      as_return_code()).
+  kernel/src/arch/x86_64/smp.rs:
+    - `VCPU_KICK_IPI_VECTOR: u8 = 254` — 250 preemption, 251 TLB
+      shootdown, 252 pull-task, 253 IRTE_ATTACH_VECTOR (host IDT),
+      255 APIC spurious; 254 is the next free system vector.
+    - `send_vcpu_kick_ipi(logical)` — topology build delegates to
+      send_ipi_to_logical; the fallback write stabs ICR
+      (0x310 logical<<24; 0x300 = 0x00004000 | 254). dead_code-allowed
+      outside svm builds (the only caller is svm-gated).
+  kernel/src/arch/x86_64/idt.rs:
+    - `isr_no_error!(isr_254, 254)` + `set(254, isr_254, 0)` + dispatch
+      arm `254 =>` — EOI only; the work was done by the armed INTR
+      intercept forcing the #VMEXIT; the fold consumes the flag.
+  libveridian/src/syscalls.rs:
+    - `pub fn vcpu_kick(vcpu_cptr: u64) -> Result<(), u64>` — thin
+      `syscall(SYS_VCPU_KICK, ...)`; re-export resolves through
+      `pub use veridian_shared::syscall_abi::*` for free.
+  vmm_smoke/src/main.rs:
+    - Kick legs after the pause legs (step 8a): kick parked vcpu →
+      next VCPU_RUN returns class 16 verbatim on TCG; double-kick →
+      coalesced; run → KICK once; next run → the nrips refusal back
+      (flag consumed exactly once); kick on the Vm cap → VM_DENIED;
+      kick on an unpopulated slot (DEAD_SLOT=8) → VM_INVALID.
+      `describe_exit` gained the KICK arm.
+  kernel/tests/r01a-host/src/r36_1.rs + lib.rs:
+    - +10 pins (5 behavioral on the production cap path / ModelOnly
+      seams, 5 structural read_anchor).
+  tools/run-r36-1-tcg.sh:
+    - cloned from run-r30-6-tcg.sh (one runner per step — the 30.6
+      record stays frozen); CHAIN_A gains the seven kick markers
+      between `vcpu_pause refused on non-vcpu` and
+      `gmem_unmap GPA 0x0 ok`; run-root artifact layout + sidecar +
+      panic-window + §9.5-mask gates carried verbatim.
+  kernel/logs/r36-k/NOTES.md:
+    - the run-ready K record (self-labeled "not evidence"):
+      K-36-1 resident kick interrupting an in-flight vmrun;
+      K-36-2 kick-under-load ordering; the 30-k set carried; the
+      DQ-29-1 bound section verbatim; the full build+launch block for
+      the AMD nested-KVM box.
+
+pins=r36_1: 10
+  behavioral — parked kick latches + next run → VmExit::Kick encoded
+  class 16 / entry-consumed kick writes NO §9.5 currency (last_cpu
+  None, ever_entered false, masks 0) / double-kick coalesces and
+  consumes once / gate refusals (wrong type, missing WRITE, dead slot)
+  / kick lands while the latch is held (Entered + resident mirror —
+  the never-spins pin; the IPI leg is svm-gated, K-parked) / dying
+  refusal.
+  structural — ABI rows in shared + kernel twin / VmExit::Kick encode
+  arm / consume-ordering (mirror→consume→dispatch; fold consume before
+  svm_exitcode_to_vmexit) / vector-254 wiring in smp+idt / door +
+  dispatch arm + libveridian shim / runner chain + r36-k record.
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none
+      EXIT:0
+  cargo check -p veridian-kernel -p veridian-shared -p init -p libveridian -p vmm_smoke -p vfs_server --features r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm
+      EXIT:0
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml
+      EXIT:0 — 2234 passed / 0 failed / 19 ignored (+19 doctests)
+      baseline 2218 → +10 r36_1 pins (plus in-flight lane growth);
+      suite never decreased.
+  RUN_ROOT=kernel/logs/r36-1 tools/run-r36-1-tcg.sh
+      EXIT:0 — [OK] CHAIN_A chain complete (42 markers in order)
+      [PASS] r36-1 TCG leg — A-36-1 SYS_VCPU_KICK door: parked kick ->
+      class-16 exit at next run, double-kick coalesce + consume-once,
+      wrong-type + dead-cap refusals, §9 teardown with §9.5 masks at
+      0x0 — resident-IPI leg K-parked (r36-k)
+      serial + sidecar: kernel/logs/r36-1/logs/r36-1-tcg.{log,cmd.txt}
+      (run-root build debris removed; serial + cmd sidecar force-added
+      per convention)
+
+  T-leg verdict lines (verbatim, kernel/logs/r36-1/logs/r36-1-tcg.log):
+      [vmm_smoke] vcpu_kick accepted
+      [vmm_smoke] kicked run reports KICK (class 16)
+      [vmm_smoke] double vcpu_kick coalesced
+      [vmm_smoke] latched kick reports KICK once
+      [vmm_smoke] kick consumed once: nrips refusal back
+      [VM] SYS_VCPU_KICK: capability-space check failed
+      [vmm_smoke] vcpu_kick refused on non-vcpu VM_DENIED
+      [VM] SYS_VCPU_KICK: vcpu object not found
+      [vmm_smoke] vcpu_kick refused on dead cap VM_INVALID
+
+note=
+  Scope held: shared/ + kernel/src/vm.rs + kernel/src/syscall/ +
+  kernel/src/cap/space.rs + kernel/src/arch/x86_64/{smp,idt}.rs +
+  libveridian + vmm_smoke kick legs + host pins + runner + logs —
+  the 36.1 ownership set verbatim. No docs/ring0/ edits (the ABI row
+  append lives in shared/, the delegated scope); no fmt --all; the
+  docs/ring0 `| 76–79 | reserved` table row stays reserved verbatim —
+  the normative table's edit is the architect's at the phase roll-up.
+  Ledger: the ratified plan ships empty per-step rows (| 36.1 | | | |);
+  this lane fills ITS OWN row in place — "appended at table end"
+  (P36-R5) is honored as the no-reordering rule (each lane's row lands
+  at its numbered slot; no existing row is moved or rewritten).
+  Flag for the architect: none blocking — the IPI-dispatch stub is
+  EOI-only by design (the fold carries the consume); vector 254 is a
+  fixed allocation vs the doorbell band — if 36.3+ wants a generic
+  doorbell allocator the lane can retro-fit, no claim made either way.
