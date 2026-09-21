@@ -23,6 +23,13 @@
 //! guest EOI (x2APIC `0x80B` exit) calls `eoi` → `IRQ_ACK` re-arms the
 //! line. Level-triggered: no re-inject while a line is in-flight; a
 //! pre-EOI notify coalesces.
+//!
+//! 36.5 (A-36-3) authored-trigger semantics: the trigger mode the RTE
+//! carries is the authored one, so `notify` now keys on it — a
+//! **masked level** assert latches `pend` (the line stays asserted;
+//! the next unmasked notify delivers it), while a **masked edge**
+//! assert drops (n-32-1 verbatim). A stale `pend` — the RTE went edge
+//! or re-routed while masked — is dropped, never delivered.
 
 #![forbid(unsafe_code)]
 
@@ -185,6 +192,12 @@ pub struct IoApic {
     /// In-flight level lines — the model's authoritative remote-IRR
     /// (bit `p` set = pin `p` delivered, awaiting EOI).
     irr: u32,
+    /// Masked level asserts awaiting delivery (36.5 / A-36-3 authored
+    /// semantics): bit `p` set = the device asserts pin `p` and the RTE
+    /// was masked — the assertion is latched, not dropped (level lines
+    /// self-heal on re-assert; n-32-1). An edge-triggered masked assert
+    /// drops instead — nothing latched, matching observed behavior.
+    pend: u32,
 }
 
 impl IoApic {
@@ -197,6 +210,7 @@ impl IoApic {
             pin: 0,
             bound: false,
             irr: 0,
+            pend: 0,
         }
     }
 
@@ -218,6 +232,8 @@ impl IoApic {
         self.irq_cptr = irq_cptr;
         self.pin = line as u8;
         self.bound = true;
+        self.irr = 0;
+        self.pend = 0;
         Ok(())
     }
 
@@ -225,6 +241,13 @@ impl IoApic {
     #[must_use]
     pub fn in_flight(&self) -> u32 {
         self.irr
+    }
+
+    /// Masked level asserts latched for delivery (36.5 / A-36-3) —
+    /// the authored level line's pending bit the verdict legs print.
+    #[must_use]
+    pub fn pending(&self) -> u32 {
+        self.pend
     }
 
     /// The bound pin (valid after `bind`).
@@ -239,6 +262,9 @@ impl IoApic {
     /// Decision order: bound → in-flight → masked → delivery →
     /// dest-mode → vector sanity → inject. A level line sets its
     /// in-flight bit on delivery; edge lines inject per notify.
+    /// 36.5 (A-36-3): the masked arm keys on the authored trigger —
+    /// level latches `pend` (the assertion survives masking), edge
+    /// drops (n-32-1 verbatim).
     pub fn notify(
         &mut self,
         door: &mut impl PtDoor,
@@ -255,6 +281,14 @@ impl IoApic {
             return Ok(NotifyOutcome::Coalesced { pin });
         }
         if rte.masked {
+            if rte.level {
+                // Level line asserted while masked: the device holds
+                // the line — latch it pending so the next unmasked
+                // notify delivers the assertion (not a fresh edge).
+                self.pend |= 1 << pin;
+            }
+            // Edge line asserted while masked: dropped — n-32-1's
+            // masked-edge convention, now the authored-edge arm.
             return Ok(NotifyOutcome::Masked { pin });
         }
         if rte.delivery != DELIVERY_FIXED {
@@ -277,6 +311,10 @@ impl IoApic {
         }
         door.vm_inject(rte.vector)
             .map_err(|code| InjectError::Door { code })?;
+        // A pended level assert is consumed by this delivery; a stale
+        // pend (the RTE went edge or re-routed while masked) drops
+        // silently — it must never deliver as an edge assertion.
+        self.pend &= !(1 << pin);
         if rte.level {
             self.irr |= 1 << pin;
         }

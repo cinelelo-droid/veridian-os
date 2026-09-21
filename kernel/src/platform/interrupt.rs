@@ -231,3 +231,69 @@ impl<const MAX_ROUTES: usize> Default for InterruptRouter<MAX_ROUTES> {
         Self::new()
     }
 }
+
+// ─── Phase 36.5 / A-36-3: authored INTx redirection ──────────────────
+
+/// Trigger mode a firmware interrupt-source override declares — or an
+/// authored line's resolved value. `Conforms` is firmware vocabulary
+/// ("conforms to the bus's spec"); it resolves at authoring time and is
+/// never stored on an authored record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum IrqTrigger {
+    /// Firmware defers to the bus convention (resolved at authoring).
+    Conforms,
+    /// Edge-triggered.
+    Edge,
+    /// Level-triggered.
+    Level,
+}
+
+/// Polarity a firmware interrupt-source override declares — or an
+/// authored line's resolved value. Same `Conforms` rule as
+/// [`IrqTrigger`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum IrqPolarity {
+    /// Firmware defers to the bus convention (resolved at authoring).
+    Conforms,
+    /// Active-high.
+    ActiveHigh,
+    /// Active-low.
+    ActiveLow,
+}
+
+/// A MADT interrupt-source override reduced to platform terms
+/// (mirrors `acpi::madt::InterruptOverride`; this module stays
+/// `crate::acpi`-free, so the boundary maps the firmware type verbatim
+/// — `Conforms` flags included). An override asserts that the ISA bus
+/// source `source_irq` is routed as `gsi` with the declared
+/// polarity/trigger.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IrqSourceOverride {
+    /// The bus the source rides (always 0 — ISA — in practice).
+    pub bus: u8,
+    /// The ISA IRQ the override names.
+    pub source_irq: u8,
+    /// The global system interrupt the source is routed as.
+    pub gsi: u32,
+    /// Declared polarity (`Conforms` resolved by the author).
+    pub polarity: IrqPolarity,
+    /// Declared trigger mode (`Conforms` resolved by the author).
+    pub trigger: IrqTrigger,
+}
+
+/// The resolved IOAPIC-redirection record one authored interrupt source
+/// carries (A-36-3): destination, trigger, polarity — every `Conforms`
+/// already resolved against the conforming default, so consumers never
+/// see firmware's deferral marker. Stamped onto the device record's
+/// declared source by the DMAR-join IRQ pass and delivered on the
+/// claim-minted `Interrupt` cap's record.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AuthoredIrqConfig {
+    /// Physical destination APIC id (RTE hi bits 31:24) — the BSP on
+    /// the single-IOAPIC UP shape this phase covers.
+    pub dest: u8,
+    /// Resolved polarity — never `Conforms`.
+    pub polarity: IrqPolarity,
+    /// Resolved trigger mode — never `Conforms`.
+    pub trigger: IrqTrigger,
+}

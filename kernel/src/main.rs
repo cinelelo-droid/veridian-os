@@ -645,6 +645,24 @@ fn r02bi1_freeze_topology(
                 topology.io_apics.len(),
                 crate::platform::wiring::installed_mask().unwrap_or(0)
             );
+            // 36.5 (A-36-3): name the MADT interrupt-source overrides
+            // the IRQ-authoring pass consumed — the authored set's
+            // provenance is recorded verbatim (ISOs present or absent;
+            // a `Conforms` flag's resolved value appears on the
+            // `Authored` verdict line itself).
+            crate::serial_println!(
+                "[P36-ISO] overrides={}",
+                topology.interrupt_overrides.len()
+            );
+            for iso in topology.interrupt_overrides.iter() {
+                crate::serial_println!(
+                    "[P36-ISO] override src_irq={} gsi={} polarity={:?} trigger={:?}",
+                    iso.source_irq,
+                    iso.gsi,
+                    iso.polarity,
+                    iso.trigger_mode
+                );
+            }
             // 27.6 (P27-R7 / DQ-27-5): name every type-1 endpoint
             // scope's IRQ-authoring verdict — the journal is the
             // platform module's fail-closed audit trail (probed INTx

@@ -288,6 +288,7 @@ mod tests {
             &table,
             &irq_probes,
             &bar_probes,
+            &[],
             &mut verdicts,
             &mut mmio_verdicts,
         )

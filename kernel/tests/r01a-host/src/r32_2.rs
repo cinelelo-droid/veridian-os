@@ -52,7 +52,7 @@ mod tests {
         DeviceId, DeviceTree, DeviceType, MmioWindow, PlatformDevice, MAX_BINDABLE_IRQ_LINE,
         MAX_MMIO_WINDOWS,
     };
-    use crate::platform::interrupt::{InterruptSource, PciBdf};
+    use crate::platform::interrupt::{InterruptSource, IrqPolarity, IrqTrigger, PciBdf};
     use crate::platform::iommu_wiring::{
         author_endpoint_bars, EndpointBarProbe, EndpointIrqProbe, EndpointIrqVerdict,
         EndpointMmioVerdict, MAX_BAR_PROBES, MAX_IRQ_PROBES, MAX_MMIO_VERDICTS, PCI_BAR_SLOTS,
@@ -196,6 +196,7 @@ mod tests {
             &table,
             probes,
             bar_probes,
+            &[],
             &mut verdicts,
             &mut mmio_verdicts,
         )
@@ -253,6 +254,7 @@ mod tests {
                 probe(bdf(0, 5, 0), 1, DECLARED_TEST_DEVICE_IRQ as u8), // still refuses
             ],
             &[],
+            &[],
             &mut verdicts,
             &mut mmio_verdicts,
         )
@@ -260,7 +262,14 @@ mod tests {
         assert_eq!(
             verdicts.as_slice(),
             &[
-                (bdf(0, 4, 0), EndpointIrqVerdict::Authored { line: 11 }),
+                (
+                    bdf(0, 4, 0),
+                    EndpointIrqVerdict::Authored {
+                        gsi: 11,
+                        trigger: IrqTrigger::Level,
+                        polarity: IrqPolarity::ActiveLow,
+                    }
+                ),
                 (
                     bdf(0, 5, 0),
                     EndpointIrqVerdict::IsaCollision {
@@ -294,17 +303,34 @@ mod tests {
                 probe(bdf(0, 3, 0), 1, 16), // vblk-class endpoint
             ],
             &[],
+            &[],
             &mut verdicts,
             &mut mmio_verdicts,
         )
         .expect("join must succeed");
         // Journal output pinned on the synthetic fixture: both author —
-        // the declared singleton no longer squats on either line.
+        // the declared singleton no longer squats on either line. 36.5:
+        // no ISOs in the synthetic table → the conforming PCI-INTx
+        // default (level/low) is the authored shape.
         assert_eq!(
             verdicts.as_slice(),
             &[
-                (bdf(0, 2, 0), EndpointIrqVerdict::Authored { line: 11 }),
-                (bdf(0, 3, 0), EndpointIrqVerdict::Authored { line: 16 }),
+                (
+                    bdf(0, 2, 0),
+                    EndpointIrqVerdict::Authored {
+                        gsi: 11,
+                        trigger: IrqTrigger::Level,
+                        polarity: IrqPolarity::ActiveLow,
+                    }
+                ),
+                (
+                    bdf(0, 3, 0),
+                    EndpointIrqVerdict::Authored {
+                        gsi: 16,
+                        trigger: IrqTrigger::Level,
+                        polarity: IrqPolarity::ActiveLow,
+                    }
+                ),
             ],
         );
         assert!(tree
@@ -335,6 +361,7 @@ mod tests {
             &table,
             &[probe(bdf(0, 2, 0), 1, 11), probe(bdf(0, 3, 0), 1, 11)],
             &[],
+            &[],
             &mut verdicts,
             &mut mmio_verdicts,
         )
@@ -342,7 +369,14 @@ mod tests {
         assert_eq!(
             verdicts.as_slice(),
             &[
-                (bdf(0, 2, 0), EndpointIrqVerdict::Authored { line: 11 }),
+                (
+                    bdf(0, 2, 0),
+                    EndpointIrqVerdict::Authored {
+                        gsi: 11,
+                        trigger: IrqTrigger::Level,
+                        polarity: IrqPolarity::ActiveLow,
+                    }
+                ),
                 (bdf(0, 3, 0), EndpointIrqVerdict::IsaCollision { line: 11 }),
             ],
         );
@@ -716,6 +750,7 @@ mod tests {
                 [0xFE40_0000, 0, 0, 0, 0, 0],
                 [MASK_16K, 0, 0, 0, 0, 0],
             )],
+            &[],
             &mut verdicts,
             &mut mmio_verdicts,
         )
@@ -942,7 +977,7 @@ mod tests {
         for token in [
             "pubendpoint_bars:",
             "pubstaticENDPOINT_MMIO_VERDICTS:",
-            "apply_dmar_inventory_with_probes(&mutstate.device_tree,dmar,&hints.endpoint_irq,&hints.endpoint_bars,&mutverdicts,&mutmmio_verdicts,)",
+            "apply_dmar_inventory_with_probes(&mutstate.device_tree,dmar,&hints.endpoint_irq,&hints.endpoint_bars,isos.as_slice(),&mutverdicts,&mutmmio_verdicts,)",
             "author_endpoint_bars(tree,endpoint_bdfs.as_slice(),bar_probes,mmio_verdicts)",
         ] {
             assert!(wiring.contains(token), "wiring.rs missing {token}");

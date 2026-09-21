@@ -130,6 +130,7 @@ mod tests {
             &table,
             probes,
             bar_probes,
+            &[],
             &mut verdicts,
             &mut mmio_verdicts,
         )

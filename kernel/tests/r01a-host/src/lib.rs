@@ -7397,6 +7397,14 @@ pub mod r35_5;
 // and the r36-k run-ready record.
 pub mod r36_1;
 
+// Phase 36.5 (A-36-3): INTx trigger/polarity/destination authoring —
+// the `Authored{gsi,trigger,polarity}` verdict, record-carried
+// `AuthoredIrqConfig`, the cap-carried authored record (mint
+// inheritance + badge mask), the `RteShape`/`configure_irq_shaped` bind
+// door, the claim-plan `irq_config` consult, the vmm_smoke `pend`
+// authored-trigger arms, and the r36-5 runner/NOTES surfaces.
+pub mod r36_5;
+
 // ─── Track G4 (ai/g4-staging): the declared per-domain memory grant
 // (DriverDomainSpec.mem_grant, fail-closed band validation +
 // ADR-0005-pool provisioning) and the assistant's paged vfs staging

@@ -461,6 +461,7 @@ mod tests {
             &table,
             &irq_probes,
             &bar_probes,
+            &[],
             &mut heapless::Vec::new(),
             &mut mmio_verdicts,
         )

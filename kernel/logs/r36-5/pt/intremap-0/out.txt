@@ -1,0 +1,10 @@
+=== CELL pt/intremap-0 ===
+[QEMU] Command: qemu-system-x86_64 -accel tcg -cpu qemu64,+svm,+npt -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=off -netdev user,id=n0 -device e1000e,netdev=n0,addr=2.0 -drive file=kernel/logs/r36-5/pt/intremap-0/disks/test_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on,addr=3.0 -drive format=raw,file=fat:rw:kernel/logs/r36-5/pt/intremap-1/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/r36-5/pt/intremap-0/ovmf/OVMF_VARS-r36-5.fd -display none
+[QEMU] log=kernel/logs/r36-5/pt/intremap-0/r36-5-intx.log timeout=300s features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm init=pt intremap=0 smp=1 repeat=3
+[QEMU] iteration 1/3 log=kernel/logs/r36-5/pt/intremap-0/r36-5-intx.r1.log
+[QEMU] iteration 1 exit=124 marker_chains=OK log_sha256=fce2ecf5ca038e0c02b0e129c677131727a95d387ee799f36ddf646dce31f199
+[QEMU] iteration 2/3 log=kernel/logs/r36-5/pt/intremap-0/r36-5-intx.r2.log
+[QEMU] iteration 2 exit=124 marker_chains=OK log_sha256=2f4725bfea95e453519c76b9d3dd2aa13484a2813b7bdd9a45096675cd6c6d36
+[QEMU] iteration 3/3 log=kernel/logs/r36-5/pt/intremap-0/r36-5-intx.r3.log
+[QEMU] iteration 3 exit=124 marker_chains=OK log_sha256=be939aa4a00078553d82558b2f7b402856a5c5b0018254ea71527c1e211e6837
+[DONE] sidecar=kernel/logs/r36-5/pt/intremap-0/r36-5-intx.cmd.txt
