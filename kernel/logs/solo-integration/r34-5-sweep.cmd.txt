@@ -1,0 +1,81 @@
+timestamp=2026-09-21T13:52:00Z
+runner=phase34 doc/pin lane (p34/5-sweep) — step 34.5
+change=r34-k record + carries + doc-tails sweep (the 33.5 analog —
+  doc-only + structural H pins; all surfaces settled by lanes
+  34.1–34.4; milestone landed — `pt vblk attach=Ok`/`detach=Ok`
+  3/3 IR-on at head 7b9bf8c):
+  (i) kernel/logs/r34-k/NOTES.md written — the phase's K-parked
+  record: `cp` of r33-k/NOTES.md carried verbatim (K-1..K-5 + the
+  A-29-1 traversal + the §9.5 pin + the F-22-9 table +
+  31-K1..31-K6 + 32-K1..32-K5 + 33-K1..K3 + both open items;
+  every leg K-pending-labeled), with per-leg **34.5 delta** notes
+  where Phase-34 landings touch context. Runner block updated:
+  `tools/run-r34-pt-tcg.sh` (the r33 runner copied with the
+  phase's marker set — P33-CHAIN chains plus the P34-RELEASE
+  capture + release-count/verdict columns), target/r34-k-stage,
+  virtio-blk-pci@3.0, `--features pt|ptvblk`, `-accel kvm` on the
+  AMD box. **The attach-under-K prerequisite re-pointed** — the
+  r33-k binding note kept verbatim then discharged: the
+  boot-attachment quiesce/detach landed (release_held_binding
+  inside SYS_DMA_ATTACH_DEVICE — claim-authorized per
+  DQ-34-1(a)/P34-R2, liveness gate typed, park-in-blocked per
+  DQ-34-4(a), DID re-stamp per P34-R3), the 34.3 milestone chain
+  recorded verbatim (P34-RELEASE old_did=2 new_did=0 → context
+  programmed did=3 → attach=Ok → detach=Ok); binding rule updated —
+  K legs now EXPECT `attach=Ok` on the vblk arm under IR-on, a
+  halt at the old frontier is a regression; IR-off still refuses
+  one gate earlier (rc=0xfffffffffffffff9, p34_release_count=0).
+  33-K2's chain updated: attach=Ok expected before the virtio_blk
+  probe evidence; vbridge/D3/vfs stay the leg's own K-gated
+  surface. **34-K1 recorded** — the roadmap's Phase-34
+  N1/net-provider milestone verbatim (n1_contract, vbridge net
+  export, vmm N1 provider + registry `net`, NET-CONF vs LDD
+  provider, netecho), K-gated, deferred per the carries table.
+  31-K2/31-K3 carry verbatim — they consume the attach
+  downstream. Release-semantics edge cases recorded: claim-revoke
+  inside the release→attach window unreachable (single
+  CAP_SPACE.lock() over the whole door body); re-attach to domain
+  2 impossible post-handoff — capless kernel-held artifact
+  (DQ-34-2(a)).
+  (ii) Carries sweep — PLAN-PHASE34.md carries table: all 14
+  rows re-dispositioned at 34.5 (boot-attachment refusal row
+  confirmed LANDED — the milestone; 34-K1 recorded run-ready;
+  s5.1-ir/containment_confirmed/row-72/ABI-rows/MSI-MSI-X/
+  prior-carries confirmed or left open honestly; live-binding
+  drain confirmed → Phase 35.3; stub-TCB + serial-interleave
+  confirmed executed at 34.4; 33-rev conventions confirmed).
+  NEW ROW appended: release-semantics edge cases →
+  **Dispositioned at 34.5**. 15 rows total, all marked.
+  (iii) Doc tails (status-tail appends only, no normative text) —
+  docs/ring0/RING0_ROADMAP.md gained the Phase-33 close-out row
+  (CLOSED — 33-rev SOUND 0C/0M/2m/4n, suite 2121/0/19 at base
+  c9e6a28) + the Phase-34 direction paragraph (the handoff
+  mechanism, the landed milestone, the K-gated N1 carry,
+  Phase-35 direction). docs/ring0/HYPERVISOR_STATE.md gained the
+  Phase-34 status note — the release mechanism + TCG milestone +
+  K-pending legs; all SVM runtime rows stay "host-gated (K)"
+  verbatim; VMX rows unchanged. docs/ring0/IOMMU_STATE.md gained
+  the Phase-34 status tail (release primitivo + seat + evidência
+  TCG + artefacto kernel-held — no ratified-text edits).
+pins=kernel/tests/r01a-host/src/r34_5.rs — 6 structural pins
+  (r33_5 pattern; read files, assert shapes, no behavior):
+  r34_k_final_form_complete_and_conventions_landed,
+  carries_sweep_leaves_no_row_without_a_marked_disposition,
+  carries_sweep_records_the_34_5_dispositions,
+  status_tails_record_phase_33_closure_and_phase_34_direction,
+  release_seat_shape_preserved_in_source,
+  plan_ledger_row_34_5_landed_at_end.
+  lib.rs union-merged (own comment block after r34_4).
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none: EXIT:0
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm
+    --target x86_64-unknown-none: EXIT:0
+  cargo test (r01a-host, /tmp, RUST_MIN_STACK=16777216):
+    2157 passed / 0 failed / 19 ignored (+19 doctests) —
+    baseline 2151/0/19, +6, none removed.
+note=Doc-only + structural H sweep — no guest-visible behavior
+  changed. K legs stay K-pending (AMD nested-KVM box, user-owned);
+  TCG bound unchanged (DQ-29-1: no nrip-save under QEMU 6.2 TCG).
+  34-rev is the phase's exit gate.

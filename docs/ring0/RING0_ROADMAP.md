@@ -714,3 +714,50 @@ model) — are K-parked run-ready in `kernel/logs/r33-k/NOTES.md`,
 self-labeled not-evidence (P33-R1), pending 33-rev sign-off and the
 AMD box. Phase-34 direction: the quiesce/detach leg that unblocks
 `attach=Ok`, then the K execution of the recorded set.
+
+## Phase-33 close-out and Phase-34 direction (2026-09-21)
+
+**Phase 33 — the driver-grade surface phase: CLOSED.** The 33-rev
+internal review returned SOUND (0C/0M/2m/4n —
+`REVIEW-INTERNAL-PHASE33-2026-09-21.md`); host suite 2121/0/19 + 19
+doctests at phase base `c9e6a28`. Delivered: the §6.5
+broker-evidence pipeline — the PCIe cap-chain walk authoring typed
+`ChainVerdict` records onto `DeviceResources.sec65` at join (33.1);
+the e1000 driver-coherence surface — per-page IoMem mint over the
+real BAR extents, the curated cfg-shadow excision (MSI/MSI-X spliced
+from the guest cap chain, `DropClass::Excised` as the 8th class),
+BAR2's `BarIo` deny-and-document (33.3); the grown claim window
+40..110 + the `ptvblk` vblk-claim variant at base_slot 120 (33.4);
+the claim→broker-issuance bridge — `Unprovisioned`/`Revoked` admit
+iff a live claim binds device → same owner root → recorded
+generation (33.4b). All review minors/notes closed at the 33.6
+corrective. The honest frontier the phase recorded — `re-point
+00:03.0 2→3 refused (not quiesced)` against PHASE4's
+boot-transport binding in kernel DMA domain 2 — became Phase 34's
+scope. The guest legs 32-K1..K5 + 33-K1..K3 stayed K-parked
+run-ready — carried verbatim into `kernel/logs/r34-k/NOTES.md`.
+
+**Phase 34 — the boot-attachment handoff phase (in flight —
+milestone landed).** `PLAN-PHASE34.md`: the claim-authorized release
+of PHASE4's capless boot-held DMA binding inside
+`SYS_DMA_ATTACH_DEVICE` — `release_held_binding` seated after
+issuance + the capless survey and before the re-point, the
+manager-side liveness gate (`mappings` empty AND `queue_armed`
+false) refusing live bindings typed, `[P34-RELEASE]` journaled,
+park-in-blocked on post-release failure (DQ-34-1(a) .. DQ-34-4(a)).
+**The milestone landed at 34.3** (TCG `ptvblk` + `intremap=1`, 3/3
+deterministic): `[P34-RELEASE] bdf=0000:00:03.0 old_did=2
+new_did=0` → `context programmed did=3` → `pt vblk attach=Ok` →
+`pt vblk detach=Ok`; under `intremap=0` the IRTE gate still refuses
+first (`rc=0xfffffffffffffff9`, `p34_release_count=0` — the
+side-effect-free-refusal pin). 34.4 closed the dispositions
+(DQ-34-5(a) stub-TCB budget overflow accepted; DQ-34-6(i)
+serial-interleave retry convention). The roadmap's *own* Phase-34
+text — the LDD `net` provider + the N1 frame-service contract — is
+deferred per the plan's carries: recorded verbatim, K-gated, as
+**34-K1** in `kernel/logs/r34-k/NOTES.md`; this phase lands the
+boot-attachment prerequisite that milestone presumes. Phase-35
+direction per the roadmap: the live-boot-binding drain +
+fault-probe handoff (35.3 — the P34-R2 liveness gate refuses rather
+than approximates) and the G-19-1 reclaim thread (35.4); the AMD
+nested-KVM box still gates every guest-observing leg (DQ-29-1).

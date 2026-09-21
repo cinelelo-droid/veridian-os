@@ -7319,6 +7319,13 @@ pub mod r34_2;
 // serial-interleave retry convention + the 34.3 target-dir hazard.
 pub mod r34_4;
 
+// ─── Phase 34.5 (p34/5-sweep): the r34-k record + carries + doc-tails
+// sweep — structural pins over the carried K-leg record (every leg
+// K-pending verbatim + 34-K1, the re-pointed attach prerequisite),
+// the re-dispositioned carries table, the ring0 status tails, and the
+// release-seat source shape.
+pub mod r34_5;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
