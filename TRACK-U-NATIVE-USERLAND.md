@@ -353,6 +353,8 @@ U10 is the exit criterion the "recognizable OS" phrase actually means.
 | R-U-6 | `ps`/introspection: init bookkeeping service vs a SYS_DEBUG_* enumeration door (R0.12-freeze-adjacent)? | Bookkeeping — zero new kernel surface |
 | R-U-7 | Registry upgrade: is a withdrawal/lease sweep (dead-provider reaping) in Track-U scope or deferred? | Deferred — document the limitation; a stale door fails typed on CALL anyway |
 
+**ARCHITECT dispositions (ratified — binding):** R-U-1 **B** — service-domain userland; init slims to boot+spawn+bookkeeping over time. R-U-2 **native UART claim** — console domain takes IOPORT_ENABLE COM1 + IRQ-4 bind; kernel-debug sharing posture: UART is claim-owned once bound (debug lines pre-claim stay boot-evidence only); virtio-console claim **rejected** (R-LDD-1 letter stands — it's the guest-facing model). R-U-3 **init-only spawn service**; delegation revisit at U8. R-U-4 **tmpfs provider** on the same D3 wire — DQ-RM-4's RO ruling stays for VRD1FS-on-blk; native writes go to RAM. R-U-5 **in-repo** `user/` + workspace members — evidence runs stage from one tree. R-U-6 **init bookkeeping** — no SYS_DEBUG_* door. R-U-7 **deferred** — stale doors fail typed; lease sweep is a later hygiene item. The U-step map U1..U10 is adopted as the Track-U spine; U1 charter lands next.
+
 ## 9. Top-line answers
 
 - **What exists:** a real boot+spawn+service fabric (init →
