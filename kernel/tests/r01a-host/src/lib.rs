@@ -7170,6 +7170,17 @@ pub mod r32_1;
 // windows, and the DQ-32-7(a) GSI relocation (11→5) with the freed
 // INTxA lines now minting Authored.
 pub mod r32_2;
+
+// ─── Phase 32.3 (p32/3-ptmodel): the passthrough device model — the
+// `vmm_smoke` `pt` module tree mounted host-side over a journaling
+// door mock (the `PtDoor` trait is the syscall surface the K legs will
+// bind to libveridian). Pins cover the 256 B cfg shadow + write
+// whitelist + drop histogram, the BAR mirror's map/unmap ordering and
+// hostile-GPA refusals, the RAM-backed IOAPIC RTE reconstruction and
+// inject→EOI→ACK chain, INV-PT-1 bookkeeping, and the teardown order.
+#[path = "../../../../vmm_smoke/src/pt/mod.rs"]
+pub mod vmm_pt;
+pub mod r32_3;
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
