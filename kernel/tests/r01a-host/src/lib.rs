@@ -7358,6 +7358,17 @@ pub mod r35_1;
 // pinned on source.
 pub mod r35_2;
 
+// ─── Phase 35.4 (p35/4-dispositions): ratified dispositions + lane
+// hygiene — structural pins that the n-34-2 record stays where it
+// stays real (the drain doc's documented-unfenceable posture, the
+// bounded observed-never-fenced probe, refuse-before-any-leg), that
+// the DQ-35-4(a) fixture is the revoke-and-re-claim choreo on the
+// existing ptvblk flag (DDENV-gated vmm legs, no new flag), that the
+// grown gen-2 arc adds zero source-1 draws (cnode_copy cap edits +
+// the kernel-side domain mint), and that the settle leg serves the
+// cspace-destroy quiesce gate.
+pub mod r35_4;
+
 // ─── Track G4 (ai/g4-staging): the declared per-domain memory grant
 // (DriverDomainSpec.mem_grant, fail-closed band validation +
 // ADR-0005-pool provisioning) and the assistant's paged vfs staging

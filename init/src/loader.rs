@@ -1535,6 +1535,13 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
     // ptvblk boots (r33-4v + r34-3), so the pinned death stands —
     // the stub's DEVICE_CLAIMED evidence rides the `pt` runs and the
     // ptvblk denial is carried by virtio_blk_driver.
+    // 35.4 re-check (the grown DQ-35-4(a) arc): zero new draws — the
+    // gen-2 re-mint of frame cptrs 116/117 is `cnode_copy` (cap-space
+    // edits) and the gen-2 domain cap is a kernel registry mint
+    // (CAP_TYPE_DMA_DOMAIN is never retypeable); the vmm's untyped
+    // copy is watermark-exhausted before the pt leg even runs. The
+    // r35-3 logs carry the byte-identical exhaustion ledger (source=1
+    // free=0 on the same three sites) — verdict unchanged.
     DriverDomainSpec {
         elf_name: "e1000_claim_stub.elf",
         cnode_slot: 280,
