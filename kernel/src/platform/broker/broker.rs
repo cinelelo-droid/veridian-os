@@ -229,10 +229,38 @@ impl<'a> DeviceBroker<'a> {
     ) -> Result<DeviceAttachmentToken, BrokerError> {
         let index = self.find_index(id)?;
         let state = self.states[index];
-        if state != DeviceLifecycle::Provisioned
-            && state != DeviceLifecycle::Bound
-            && state != DeviceLifecycle::Active
-        {
+        // 33.4b (claim→broker bridge): session-driven devices pass
+        // Provisioned → Bound → Active before assignment. Under the claim
+        // model nothing ever provisions — the claim IS the provisioning:
+        // it publishes the device's owner in the ownership ledger, and the
+        // claim-minted `Authority(DeviceDma)` binds a DMA domain to that
+        // claim (`DmaDomainObject::claim_binding`). For `Unprovisioned`/
+        // `Revoked` devices a LIVE claim record on the device admits
+        // issuance when the presenting domain is bound to a claim held by
+        // the SAME owner root — the claim-minted authority verified as
+        // the domain binding. `Failed` stays terminal: no claim revives
+        // it. The Provisioned/Bound/Active arm is verbatim.
+        let admitted = match state {
+            DeviceLifecycle::Provisioned
+            | DeviceLifecycle::Bound
+            | DeviceLifecycle::Active => true,
+            DeviceLifecycle::Failed => false,
+            DeviceLifecycle::Unprovisioned | DeviceLifecycle::Revoked => {
+                match (
+                    crate::platform::ownership::owner_of(&id),
+                    domain.claim_binding,
+                ) {
+                    (Some((_, owner)), Some((bound_device, bound_gen))) => {
+                        crate::platform::ownership::owner_of(&bound_device)
+                            .is_some_and(|(live_gen, bound_owner)| {
+                                live_gen == bound_gen && bound_owner == owner
+                            })
+                    }
+                    _ => false,
+                }
+            }
+        };
+        if !admitted {
             return Err(BrokerError::InvalidStateTransition);
         }
         // §6.6 (moved into the broker): a device already attached to a

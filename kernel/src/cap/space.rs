@@ -4367,7 +4367,16 @@ impl CapabilitySpace {
                 };
                 broker
                     .issue_dma_attachment(device_id, domain, domain_token)
-                    .map_err(|_| {
+                    .map_err(|err| {
+                        // 33.4b: name the refusing BrokerError class and
+                        // the device's broker-lifecycle state at the
+                        // refusal site — the claim→broker gap evidence.
+                        crate::serial_println!(
+                            "[P33-ATTACH] refused dev={:?} err={:?} lifecycle={:?}",
+                            device_id,
+                            err,
+                            broker.lifecycle_of(device_id),
+                        );
                         DmaDomainError::InvalidState(
                             "device attachment issuance refused by broker",
                         )
