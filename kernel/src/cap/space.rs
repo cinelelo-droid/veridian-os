@@ -4435,6 +4435,51 @@ impl CapabilitySpace {
                     }
                 }
             };
+            // ── P34-R2 / DQ-34-1(a): the claim-authorized release of a
+            // boot-held binding runs at exactly this point — after the
+            // claim authorization is transitively proven
+            // (`issue_dma_attachment` succeeded under the 33.4b
+            // same-owner live-generation predicate) and the target DID
+            // is resolved or bound (`bound_did` reuse or
+            // `open_authorized_domain`), immediately before
+            // `attach_and_program_device` re-arms what the release
+            // drops. ─────────────────────────────────────────────────
+            //
+            // The door's leg of the predicate is the capless survey:
+            // the live assignment's DID names a boot-held domain only
+            // when NO CSpace `DmaDomainObject` stamps it —
+            // `dma_domain_by_iommu_did` resolving `None` is the
+            // CSpace-absence proof. The {blocked} member of the
+            // exclusion set lives inside `release_held_binding` (the
+            // blocked DID is never stamped, so it reaches the call and
+            // no-ops `Ok` — already-detached needs no release). A
+            // stamped DID (a claim-bound `DmaDomainObject` already owns
+            // the live binding) skips the release entirely; the attach
+            // then fails closed at `assign_device`'s re-point legality,
+            // byte-identical to every pre-release refusal.
+            //
+            // On release refusal the post-gate unwind runs verbatim —
+            // `unprogram_irte_for_attach` drops the IRTE the §5.1 gate
+            // programmed (no detach leg can reach it: the live
+            // assignment never moved), `unwind_issuance` clears the
+            // attachment token, `Err` returns — the boot binding stays
+            // byte-identical. A released-then-failed attach leaves the
+            // device parked in the blocked domain (DQ-34-4(a): no
+            // best-effort restore of a binding the claim just retired).
+            // The release's IRTE drop is re-armed inside
+            // `attach_and_program_device` itself (the IR-on leg programs
+            // before `attach_device`), and `set_iommu_domain_for_bdf`
+            // re-stamps the handoff entry on success (P34-R3).
+            if let Some(live_did) = crate::iommu::assignment_domain(bdf) {
+                if self.dma_domain_by_iommu_did(live_did.0).is_none() {
+                    if let Err(err) = crate::iommu::release_held_binding(bdf, live_did) {
+                        crate::iommu::unprogram_irte_for_attach(bdf);
+                        unwind_issuance(device_id, domain_token);
+                        return Err(map_iommu_error(err));
+                    }
+                }
+            }
+
             if let Err(err) = crate::iommu::attach_and_program_device(iommu_did, bdf) {
                 // Detach re-keys any assignment `attach_device` recorded
                 // (and drops the IRTE through `unprogram_device_context`);

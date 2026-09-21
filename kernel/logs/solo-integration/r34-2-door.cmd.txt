@@ -1,0 +1,99 @@
+timestamp=2026-09-21T11:45:00Z
+runner=phase34 lane 34.2 (p34/2-door) — the claim-attach release
+  composition inside SYS_DMA_ATTACH_DEVICE (door side; the TCG
+  verdict leg is 34.3)
+change=
+  kernel/src/cap/space.rs — `dma_domain_attach_device`, the not(test)
+    `iommu-program`+`virtio`+`r02b-i1-logical-topology` arm only:
+    one block inserted at :4438-4481 (comment :4438-4472, code
+    :4473-4481), between the `iommu_did` resolution (bound DID /
+    `open_authorized_domain`) and `attach_and_program_device` (:4483)
+    — the exact seat DQ-34-1(a) ratified: AFTER `issue_dma_attachment`
+    (the 33.4b claim bridge — a live same-owner claim binding at the
+    live generation is the transitively-proven authorization) and
+    BEFORE the re-point.
+
+    Predicate (door-side, per P34-R2 — the split the rulings chose):
+      if let Some(live_did) = crate::iommu::assignment_domain(bdf) {
+          if self.dma_domain_by_iommu_did(live_did.0).is_none() {
+              if let Err(err) = crate::iommu::release_held_binding(
+                  bdf, live_did,
+              ) {
+                  crate::iommu::unprogram_irte_for_attach(bdf);
+                  unwind_issuance(device_id, domain_token);
+                  return Err(map_iommu_error(err));
+              }
+          }
+      }
+    `live_did` names the device's live assignment; capless = the DID no
+    `DmaDomainObject.iommu_domain` stamps (`dma_domain_by_iommu_did`
+    resolves None — the pre-existing CSpace survey, no new enumerable).
+    The {blocked} exclusion rides inside `release_held_binding`'s
+    already-blocked no-op `Ok` arm (no `blocked_domain` accessor —
+    `kernel/src/iommu/` is 34.1's lane): a blocked live DID enters
+    release, no-ops, and attach proceeds — the legal out-of-blocked
+    re-point. `expected_did` = the observed live DID (the caller's
+    capless proof; the manager refuses on mismatch).
+
+    Refusal/posture semantics:
+    — every refusal reachable upstream (with_entry handle absence,
+      §6.6 sweep, §6.5 policy, IRTE gate, issuance, domain open) leaves
+      the boot binding byte-identical: an IR-off `rc=…f9` produces
+      zero `P34-RELEASE` and a live domain-2 record afterward.
+    — release refusal → `unprogram_irte_for_attach` +
+      `unwind_issuance` + `Err` — the post-gate unwind verbatim, and
+      NO `detach_and_deprogram` (the assignment never moved; a detach
+      keyed to `iommu_did` would misfire on the live domain).
+    — post-release attach failure → same unwind; the device stays
+      parked in the blocked domain + journal — DQ-34-4(a) fail-closed,
+      no best-effort restore (a resurrected binding after a retired
+      claim is dishonest).
+    — release's IRTE drop is re-armed inside `attach_and_program_device`
+      (mod.rs ~1396); `set_iommu_domain_for_bdf` re-stamps the handoff
+      entry's `iommu_domain` on success (P34-R3 — the stale-but-inert
+      window; no manual clearing).
+    — e1000 arm untouched: refuses at `with_entry` upstream, no release
+      ever attempted on a handle-less entry.
+    — `#[cfg(test)]` arm unchanged; the e1000 door arm unchanged.
+
+  kernel/tests/r01a-host/src/r34_2.rs (new, ~900 lines, 11 pins) —
+    live-manager + real-space/broker pins:
+      door_release_composes_capless_then_attach,
+      stamped_live_did_skips_release_and_repoint_refuses,
+      blocked_live_did_release_noops_and_attach_legal,
+      release_refusal_preserves_binding_and_unwinds_issuance,
+      post_release_attach_failure_parks_blocked,
+      claim_gate_refusal_never_reaches_release (stale-gen / absent /
+      unclaimed-device arms ×3),
+      armed_queue_binding_refuses_at_door_gate (real handoff entry +
+      mark_queue_armed),
+    and door-source structural pins (`production_arm()` slices the
+    not(test) arm of the mounted real space.rs):
+      release_sits_after_authorization_and_before_repoint,
+      release_refusal_runs_post_gate_unwind_verbatim,
+      release_exists_only_in_the_production_arm,
+      handoff_stamp_follows_attach_not_release.
+  kernel/tests/r01a-host/src/lib.rs — `pub mod r34_2;` union-merged
+    after the r34_1 block (own comment banner).
+
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none: EXIT:0
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm,
+    hypervisor-svm: EXIT:0
+  cargo test (r01a-host, /tmp, RUST_MIN_STACK=16777216):
+    2141 passed / 0 failed / 19 ignored (+19 doctests) —
+    baseline 2130/0/19, +11, none removed.
+note=csap absence check is door-side by design (P34-R2): the manager
+  keeps only the live/typing lattice. The capless-DID predicate is the
+  CSpace survey alone — a live DID with no stamping `DmaDomainObject`
+  is exactly the class the phase exists for; a stamped-but-stale DID
+  (a still-held `DmaDomainObject` that lost its claim) skips the
+  release and the re-point refuses `UnsafeToEnable` at `assign_device`,
+  which is the honest refusal posture for a CSpace-claimed domain.
+  Detach door (`dma_domain_detach_device`) unchanged — the released
+  device exits via the 35.3 drain+fault-probe handoff, not a door.
+  Refused for scope: no TCG run (34.3), no verb/row (DQ-34-3(a)), no
+  PR, no `cargo fmt --all`, no `docs/ring0/` edits, one commit, one
+  ledger row at table end.
