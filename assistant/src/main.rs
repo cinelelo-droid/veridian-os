@@ -31,7 +31,6 @@
 #![no_std]
 #![no_main]
 
-use core::arch::asm;
 use core::panic::PanicInfo;
 
 use assistant_decode::{
@@ -40,14 +39,13 @@ use assistant_decode::{
 };
 use assistant_model::GgufFile;
 use assistant_tokenizer::{SpmTokenizer, SpmVocab, VocabIndex};
-use libveridian::ddenv::{Ddenv, DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_VERSION};
-use libveridian::ipc::{RegisterRequest, ServiceName, OP_LOOKUP, OP_REGISTER};
+use libveridian::ddenv::DDENV_MAP_VADDR;
+use libveridian::ipc::{ServiceName, OP_LOOKUP};
 use libveridian::syscalls::{
     print, signal, tcb_configure, tcb_create, tcb_start, thread_arg0, wait, yield_now,
 };
 use libveridian::types::{
-    CapRights, CapType, Capability, MessageRegisters, RecvOutput, ASSISTANT_WEIGHT_BASE,
-    ASSISTANT_WEIGHT_BYTES,
+    MessageRegisters, RecvOutput, ASSISTANT_WEIGHT_BASE, ASSISTANT_WEIGHT_BYTES,
 };
 use microtensor_kv_cache::layout::KvShape;
 use microtensor_kv_cache::ring::RingKvCache;
@@ -66,24 +64,25 @@ use veridian_shared::assist_contract::{
     ASSIST_MAX_OUT_BYTES, ASSIST_MAX_PROMPT_BYTES, ASSIST_MAX_SESSIONS,
 };
 
+// Track U.2: the shared runtime shapes live in `userland_rt` — the
+// `_start` prologue + ENTRY_RDI capture, the claims-free DDENV
+// corroboration, the deadline-armed call legs, `recv_out`/`reply_one`,
+// the print surface, and the park/halt loops. `fn call_words` and
+// `fn register_assistant` stay as thin shims — g4_staging's source
+// pins anchor on those tokens in this file.
+use userland_rt::{
+    call_deadline, corroborate_ddenv_zero, park, print_dec, print_hex, recv_out, reply_one,
+    ENTRY_RDI,
+};
+
 #[panic_handler]
 fn panic(_: &PanicInfo) -> ! {
-    loop {
-        unsafe { asm!("hlt", options(nomem, nostack)) }
-    }
+    userland_rt::halt()
 }
 
-/// Raw `rdi` captured by `_start` (the DDENV_MAP_VADDR door).
-static mut ENTRY_RDI: u64 = 0;
-
-core::arch::global_asm!(
-    ".global _start",
-    "_start:",
-    "mov qword ptr [rip + {slot}], rdi",
-    "jmp {entry}",
-    slot = sym ENTRY_RDI,
-    entry = sym rust_entry,
-);
+// `_start` + ENTRY_RDI capture — emitted by userland_rt's trampoline
+// (`sym rust_entry` resolves to the `#[unsafe(no_mangle)]` fn below).
+userland_rt::domain_entry!();
 
 // ── The real engine (G5) ────────────────────────────────────────────
 //
@@ -176,39 +175,8 @@ static mut SVC_REQ_MBX: [u64; 8] = [0; 8];
 static mut SVC_RSP_MBX: [u64; 8] = [0; 8];
 
 const REGISTER_RETRIES: u32 = 64;
-const IPC_REPLY_TIMEOUT_US: u64 = 400_000;
 
 // ── Wire helpers ────────────────────────────────────────────────────
-
-fn print_hex(v: u64) {
-    let mut b = [0u8; 16];
-    for i in 0..16 {
-        let nib = (v >> ((15 - i) * 4)) & 0xf;
-        b[i] = b"0123456789abcdef"[nib as usize];
-    }
-    print(core::str::from_utf8(&b).unwrap_or("??"));
-}
-
-fn print_dec(mut v: u64) {
-    if v == 0 {
-        print("0");
-        return;
-    }
-    let mut b = [0u8; 20];
-    let mut i = 20;
-    while v > 0 {
-        i -= 1;
-        b[i] = b'0' + (v % 10) as u8;
-        v /= 10;
-    }
-    print(core::str::from_utf8(&b[i..]).unwrap_or("??"));
-}
-
-fn park() -> ! {
-    loop {
-        yield_now();
-    }
-}
 
 /// ERR reply + a serial marker naming the refusal — the evidence chain
 /// distinguishes typed refusals this way (same convention as D3's
@@ -586,12 +554,8 @@ fn mbx_call(req: &[u64; 8]) -> u64 {
 
 // ── Boot ────────────────────────────────────────────────────────────
 
-fn corroborate_ddenv_zero(ddenv_addr: u64) -> bool {
-    let ddenv = unsafe { &*(ddenv_addr as *const Ddenv) };
-    ddenv.magic == DDENV_MAGIC && ddenv.version == DDENV_VERSION && ddenv.device_count == 0
-}
-
-extern "C" fn rust_entry() -> ! {
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_entry() -> ! {
     print("[ASSIST] alive\n");
     let entry_rdi = unsafe { ENTRY_RDI };
     let arg0 = thread_arg0();
@@ -666,35 +630,16 @@ extern "C" fn rust_entry() -> ! {
 }
 
 /// Register `assistant` — the service door EP copy travels with the
-/// REGISTER message (the 27.4/28.2 wire shape).
+/// REGISTER message (the 27.4/28.2 wire shape; the machinery lives in
+/// `userland_rt::register_service` — g4_staging pins this fn as a
+/// between-anchor, so the shim keeps the token).
 fn register_assistant() {
-    let mut reg_msg = MessageRegisters::new();
-    reg_msg.words[0] = OP_REGISTER;
-    let req = RegisterRequest {
-        name: ServiceName::from_str("assistant"),
-    };
-    let req_words = req.name.into_words();
-    reg_msg.words[1] = req_words[0];
-    reg_msg.words[2] = req_words[1];
-    reg_msg.words[3] = req_words[2];
-    reg_msg.words[4] = req_words[3];
-    reg_msg.info.length = 5;
-    reg_msg.cap_transfer[0] = Some(Capability {
-        cap_type: CapType::Endpoint,
-        object_ref: DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
-        rights: CapRights::ALL,
-        badge: 0,
-    });
-    reg_msg.info.extra_caps = 1;
-    let mut registered = false;
-    for _ in 0..REGISTER_RETRIES {
-        let mut out = RecvOutput::new();
-        if call_deadline(DOMAIN_SERVICE_REGISTRY_SLOT, &reg_msg, &mut out) == 0 {
-            registered = true;
-            break;
-        }
-        yield_now();
-    }
+    let registered = userland_rt::register_service(
+        DOMAIN_SERVICE_REGISTRY_SLOT,
+        "assistant",
+        DOMAIN_SERVICE_SELF_ENDPOINT_SLOT,
+        REGISTER_RETRIES,
+    );
     if !registered {
         print("[ASSIST] FAIL reason=assistant-register\n");
         park();
@@ -911,17 +856,11 @@ fn stage_weights() {
     }
 }
 
-/// A deadline-armed SYS_CALL of an 8-word message; returns the reply's
-/// word0 (the reply-bound door's only channel — SYS_REPLY_RECV carries
-/// one word). Same shape as the blk driver's `call_words`.
+/// A deadline-armed SYS_CALL of an 8-word message — g4_staging/g5 pin
+/// `fn call_words(` as the `stage_weights` slice's end anchor in this
+/// file, so the shim stays; the shape is `userland_rt::call_words`.
 fn call_words(ep: u64, words: &[u64; 8]) -> u64 {
-    let mut msg = MessageRegisters::new();
-    for i in 0..8 {
-        msg.words[i] = words[i];
-    }
-    msg.info.length = 8;
-    let mut out = RecvOutput::new();
-    call_deadline(ep, &msg, &mut out)
+    userland_rt::call_words(ep, words)
 }
 
 // ── Evidence session (mailbox legs) ─────────────────────────────────
@@ -1317,105 +1256,6 @@ extern "C" fn provider_server() -> ! {
     }
 }
 
-// ── Raw IPC (copied from vfs_server — the deadline discipline) ──────
-
-/// SYS_RECV: returns request word0, `out` gets the 128B RecvOutput
-/// (sender_tid at [0], message words at [4..12]).
-fn recv_out(ep: u64, out: &mut [u64; 16], timeout_us: u64) -> u64 {
-    let ret: u64;
-    unsafe {
-        asm!(
-            "syscall",
-            inlateout("rax") 2u64 => ret,
-            inout("rdi") ep => _,
-            inout("rsi") 0u64 => _,
-            inout("rdx") 0u64 => _,
-            inout("r10") 0u64 => _,
-            inout("r8") 0u64 => _,
-            inout("r9") 0u64 => _,
-            inout("r12") 0u64 => _,
-            inout("r14") out.as_mut_ptr() as u64 => _,
-            inout("r15") timeout_us => _,
-            out("r13") _,
-            out("rcx") _,
-            out("r11") _,
-            options(nostack)
-        );
-    }
-    ret
-}
-
-/// SYS_REPLY_RECV: reply `word` to the bound caller, block for the
-/// next request, return its word0.
-fn reply_one(ep: u64, word: u64, out: &mut [u64; 16]) -> u64 {
-    let ret: u64;
-    unsafe {
-        asm!(
-            "syscall",
-            inlateout("rax") 34u64 => ret,
-            inout("rdi") ep => _,
-            inout("rsi") word => _,
-            inout("rdx") 0u64 => _,
-            inout("r10") 0u64 => _,
-            inout("r8") 0u64 => _,
-            inout("r9") 0u64 => _,
-            inout("r12") 0u64 => _,
-            inout("r14") out.as_mut_ptr() as u64 => _,
-            inout("r15") 0u64 => _,
-            out("r13") _,
-            out("rcx") _,
-            out("r11") _,
-            options(nostack)
-        );
-    }
-    ret
-}
-
-/// Deadline-armed SYS_CALL (vfs's `call_deadline`, verbatim) — used
-/// only for OP_REGISTER.
-fn call_deadline(ep: u64, msg: &MessageRegisters, out: &mut RecvOutput) -> u64 {
-    let extra_count = msg.info.length.saturating_sub(1) as u64;
-    let extra_ptr = if extra_count > 0 {
-        msg.words[1..].as_ptr() as u64
-    } else {
-        0
-    };
-    let extra_caps = msg.info.extra_caps as u64;
-    let mut cptrs = [0u64; 3];
-    for i in 0..msg.info.extra_caps.min(3) {
-        if let Some(ref cap) = msg.cap_transfer[i] {
-            cptrs[i] = cap.object_ref;
-        }
-    }
-    let cptrs_ptr = if extra_caps > 0 { cptrs.as_ptr() as u64 } else { 0 };
-    let ret: u64;
-    let cap_slot: u64;
-    let caps_count: u64;
-    unsafe {
-        core::arch::asm!(
-            "syscall",
-            inlateout("rax") 33u64 => ret,
-            in("rdi") ep,
-            in("rsi") msg.words[0],
-            inlateout("rdx") msg.info.label => out.label,
-            inout("r10") extra_count => _,
-            inout("r8") extra_ptr => _,
-            inlateout("r9") extra_caps => caps_count,
-            inlateout("r12") cptrs_ptr => cap_slot,
-            inout("r13") 0u64 => _,
-            inout("r14") out as *mut RecvOutput as u64 => _,
-            inout("r15") IPC_REPLY_TIMEOUT_US => _,
-            out("rcx") _,
-            out("r11") _,
-            options(nostack)
-        );
-    }
-    out.badge = 0;
-    out.sender_tid = 0;
-    out.words[0] = ret;
-    out.extra_caps_count = caps_count;
-    if caps_count > 0 {
-        out.cap_slots[0] = cap_slot;
-    }
-    ret
-}
+// ── Raw IPC lives in `userland_rt` (Track U.2) — `call_deadline`,
+// `call_words`, `recv_out`, `reply_one` are imported at the top of the
+// file; identical asm shape to the copies this file carried.

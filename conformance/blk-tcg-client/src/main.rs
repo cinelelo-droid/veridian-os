@@ -52,12 +52,18 @@ use core::panic::PanicInfo;
 use blk_conf::cases::{Config, Outcome};
 use blk_conf::link::{D3Link, LinkError, Observability};
 use blk_conf::table::render;
-use libveridian::ddenv::{DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_VERSION, Ddenv};
+use libveridian::ddenv::DDENV_MAP_VADDR;
 use libveridian::ipc::{OP_LOOKUP, ServiceName};
 use libveridian::syscalls::{
     print, signal, tcb_configure, tcb_create, tcb_start, thread_arg0, wait, yield_now,
 };
 use libveridian::types::{CapRights, CapType, Capability, MessageRegisters, RecvOutput};
+// Track U.2: the shared runtime shapes live in `userland_rt` — the
+// `_start` prologue + ENTRY_RDI capture, the claims-free DDENV
+// corroboration, the deadline-armed call legs, and the park loop.
+use userland_rt::{
+    call_deadline, call_words, call_words_deadline, corroborate_ddenv_zero, park, ENTRY_RDI,
+};
 use veridian_shared::d3_contract as d3;
 use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_CLIENT_ENDPOINT_SLOT, DOMAIN_SERVICE_PROVIDER_TCB_SLOT,
@@ -65,10 +71,6 @@ use veridian_shared::slot_layout::{
     DOMAIN_SERVICE_RSP_NOTIF_SLOT,
 };
 
-/// Reply deadline for every reply-bound leg — the same 27.5 bound the
-/// driver's door legs carry (lapse ⇒ resend an idempotent request
-/// instead of parking on a dropped reply).
-const IPC_REPLY_TIMEOUT_US: u64 = 400_000;
 /// Bounded `blk` lookup: the conf profile spawns this ELF after the
 /// blk domain, but blk's own pre-registration legs still run — a
 /// lapsed/missed lookup retries with a yield.
@@ -121,37 +123,17 @@ const AGENT_OUTPUT_BYTES: usize = 2048;
 /// over one door SYS_CALL + one notification signal.
 const FOREIGN_REPLY_SPINS: u32 = 1 << 20;
 
-/// Raw `rdi` as delivered at thread entry (`SYS_TCB_CONFIGURE` R9 →
-/// `CpuContext.rdi`). Written by the `_start` prologue as its first
-/// instruction, before any Rust code can clobber the register.
-static mut ENTRY_RDI: u64 = 0;
-
-core::arch::global_asm!(
-    // ELF entry per agent.ld (`ENTRY(_start)`). Nothing precedes the
-    // store — the captured value is the register image the kernel
-    // seeded, not an ABI-inferred argument.
-    ".global _start",
-    "_start:",
-    "mov qword ptr [rip + {slot}], rdi",
-    "jmp {entry}",
-    slot = sym ENTRY_RDI,
-    entry = sym rust_entry,
-);
-
-/// The claims-free DDENV corroboration — a domain spawn delivers
-/// `DDENV_MAP_VADDR` on the entry-RDI door AND as thread arg0, and the
-/// mapped block reads back magic/version/`device_count == 0` (the spec
-/// declared no requests, so any device entry means the wrong domain
-/// spawned us).
-fn corroborate_ddenv_zero(ddenv_addr: u64) -> bool {
-    let ddenv = unsafe { &*(ddenv_addr as *const Ddenv) };
-    ddenv.magic == DDENV_MAGIC && ddenv.version == DDENV_VERSION && ddenv.device_count == 0
-}
-
+/// The claims-free DDENV corroboration + the `_start`/ENTRY_RDI
+/// prologue come from `userland_rt` — its `.weak _start` stores `rdi`
+/// and jumps the `#[unsafe(no_mangle)] rust_entry` below.
 #[panic_handler]
 fn panic(_: &PanicInfo) -> ! {
     park()
 }
+
+// `_start` + ENTRY_RDI capture — emitted by userland_rt's trampoline
+// (`sym rust_entry` resolves to the `#[unsafe(no_mangle)]` fn below).
+userland_rt::domain_entry!();
 
 /// `D3Link` over the reply-bound door wire. `send` is a `SYS_CALL`
 /// whose single-word reply is the op's answer; `recv` surfaces the
@@ -521,7 +503,8 @@ impl PrefixedOutput {
     }
 }
 
-extern "C" fn rust_entry() -> ! {
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_entry() -> ! {
     print("[BLK-CONF] alive\n");
 
     // The domain arm: entry-RDI and thread arg0 must both deliver
@@ -606,92 +589,8 @@ fn lookup_provider() -> u64 {
     park();
 }
 
-/// A deadline-armed SYS_CALL of an 8-word message; returns the reply's
-/// word0 (the caller's only reply channel — SYS_REPLY_RECV carries one
-/// word). `u64::MAX`/`u64::MAX - 1` on error/timeout — the caller
-/// retries, because a timed-out CALL can leave the server holding a
-/// dropped reply.
-fn call_words(ep: u64, words: &[u64; 8]) -> u64 {
-    let mut msg = MessageRegisters::new();
-    for i in 0..8 {
-        msg.words[i] = words[i];
-    }
-    msg.info.length = 8;
-    let mut out = RecvOutput::new();
-    call_deadline(ep, &msg, &mut out)
-}
-
-/// `call_words` with an explicit reply deadline — the post-fault
-/// probes bound a lapsed call tightly (PROBE_TIMEOUT_US) instead of
-/// paying the full IPC_REPLY_TIMEOUT_US per attempt.
-fn call_words_deadline(ep: u64, words: &[u64; 8], timeout_us: u64) -> u64 {
-    let mut msg = MessageRegisters::new();
-    for i in 0..8 {
-        msg.words[i] = words[i];
-    }
-    msg.info.length = 8;
-    let mut out = RecvOutput::new();
-    call_deadline_us(ep, &msg, &mut out, timeout_us)
-}
-
-/// SYS_CALL with the IPC deadline armed. Returns the reply word0
-/// (rax), or `u64::MAX` / `u64::MAX - 1` on error/timeout. Ported
-/// verbatim from the 28.x `call_deadline` the vfs domain arm carries.
-fn call_deadline(ep: u64, msg: &MessageRegisters, out: &mut RecvOutput) -> u64 {
-    call_deadline_us(ep, msg, out, IPC_REPLY_TIMEOUT_US)
-}
-
-fn call_deadline_us(ep: u64, msg: &MessageRegisters, out: &mut RecvOutput, timeout_us: u64) -> u64 {
-    let extra_count = msg.info.length.saturating_sub(1) as u64;
-    let extra_ptr = if extra_count > 0 {
-        msg.words[1..].as_ptr() as u64
-    } else {
-        0
-    };
-    let extra_caps = msg.info.extra_caps as u64;
-    let mut cptrs = [0u64; 3];
-    for i in 0..msg.info.extra_caps.min(3) {
-        if let Some(ref cap) = msg.cap_transfer[i] {
-            cptrs[i] = cap.object_ref;
-        }
-    }
-    let cptrs_ptr = if extra_caps > 0 { cptrs.as_ptr() as u64 } else { 0 };
-    let ret: u64;
-    let cap_slot: u64;
-    let caps_count: u64;
-    unsafe {
-        core::arch::asm!(
-            "syscall",
-            inlateout("rax") 33u64 => ret, // SYS_CALL
-            in("rdi") ep,
-            in("rsi") msg.words[0],
-            inlateout("rdx") msg.info.label => out.label,
-            inout("r10") extra_count => _,
-            inout("r8") extra_ptr => _,
-            inlateout("r9") extra_caps => caps_count,
-            inlateout("r12") cptrs_ptr => cap_slot,
-            inout("r13") 0u64 => _,
-            inout("r14") out as *mut RecvOutput as u64 => _,
-            inout("r15") timeout_us => _,
-            out("rcx") _,
-            out("r11") _,
-            options(nostack)
-        );
-    }
-    out.badge = 0;
-    out.sender_tid = 0;
-    out.words[0] = ret;
-    out.extra_caps_count = caps_count;
-    if caps_count > 0 {
-        out.cap_slots[0] = cap_slot;
-    }
-    ret
-}
-
-fn park() -> ! {
-    loop {
-        yield_now();
-    }
-}
+// The deadline-armed call legs (`call_deadline`, `call_words`,
+// `call_words_deadline`) and the `park` loop are `userland_rt`'s —
+// identical asm shape to the copies this file carried (Track U.2).
 
 const _: () = assert!(IMAGE_SECTORS * 512 == 8 * 1024 * 1024);

@@ -9,6 +9,7 @@ edition = "2024"
 libveridian = { path = "../../libveridian" }
 veridian-shared = { path = "../../shared" }
 blk-conf = { path = "../blk", default-features = false }
+userland_rt = { path = "../../userland_rt" }
 
 [profile.release]
 panic = "abort"

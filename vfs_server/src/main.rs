@@ -36,7 +36,6 @@
 #![no_std]
 #![no_main]
 
-use core::arch::asm;
 use core::panic::PanicInfo;
 
 use libveridian::ddenv::{DDENV_MAGIC, DDENV_MAP_VADDR, DDENV_VERSION, Ddenv};
@@ -63,10 +62,15 @@ use veridian_vfs_proto::{
     VfsClient, VfsError, VfsResult,
 };
 
-/// Reply deadline for the domain arm's reply-bound legs — the same
-/// 27.5-bound the driver's door legs carry (lapse ⇒ resend an
-/// idempotent request instead of parking on a dropped reply).
-const IPC_REPLY_TIMEOUT_US: u64 = 400_000;
+// Track U.2: the shared runtime shapes live in `userland_rt` — the
+// deadline-armed call legs (`call_words` over `call_deadline`), the
+// `recv_out`/`reply_one` door loop, the print surface, and the park
+// loops. This file's entry trampoline, DDENV corroboration, registry
+// discovery/register, `call_deadline`/`reply_one` bodies, and serve
+// loop are source-pinned by r28_2/r28_5/r28_7/r28_8 and stay in place;
+// the pinned `call_deadline` remains the lookup/register leg while
+// `call_words` now resolves to rt's (identical asm shape).
+use userland_rt::{call_words, print_hex as print_num, recv_out, IPC_REPLY_TIMEOUT_US};
 /// Bounded `blk` lookup: the vfs domain is the last DRIVER_DOMAINS
 /// entry (spawn order is the pacing), but blk's own pre-registration
 /// legs still run — a lapsed/missed lookup retries with a yield.
@@ -79,9 +83,7 @@ const PROVIDER_RETRIES: u32 = 16;
 
 #[panic_handler]
 fn panic(_: &PanicInfo) -> ! {
-    loop {
-        unsafe { asm!("hlt", options(nomem, nostack)) }
-    }
+    userland_rt::halt()
 }
 
 /// Raw `rdi` as delivered at thread entry — the R0.8 §3 entry-register
@@ -141,7 +143,8 @@ fn corroborate_ddenv_zero(ddenv_addr: u64) -> bool {
     ddenv.magic == DDENV_MAGIC && ddenv.version == DDENV_VERSION && ddenv.device_count == 0
 }
 
-extern "C" fn rust_entry() -> ! {
+#[unsafe(no_mangle)]
+pub extern "C" fn rust_entry() -> ! {
     print("[VFS] alive\n");
     let entry_rdi = unsafe { ENTRY_RDI };
     let arg0 = thread_arg0();
@@ -413,15 +416,6 @@ static mut RD_STAGE: [u8; 2048] = [0; 2048];
 static mut RD_LEN: usize = 0;
 static mut RD_OFF: usize = 0;
 
-fn print_num(v: u64) {
-    let mut b = [0u8; 16];
-    for i in 0..16 {
-        let nib = (v >> ((15 - i) * 4)) & 0xf;
-        b[i] = b"0123456789abcdef"[nib as usize];
-    }
-    print(core::str::from_utf8(&b).unwrap_or("??"));
-}
-
 /// 28.2 typed-ERR taxonomy (the 27.4 shape): the wire keeps the
 /// single-word `D3_OP_ERR`; every rejection names its cause on serial
 /// so the evidence chain can tell them apart.
@@ -678,26 +672,11 @@ fn domain_write_range(ep: u64, lba: u64, data: &[u8]) -> VfsResult<()> {
     Err(VfsError::IoError)
 }
 
-/// A deadline-armed SYS_CALL of an 8-word message; returns the reply's
-/// word0 (the caller's only reply channel — SYS_REPLY_RECV carries one
-/// word). `u64::MAX`/`u64::MAX - 1` on error/timeout — the caller
-/// retries, because a timed-out CALL can leave the server holding a
-/// dropped reply.
-fn call_words(ep: u64, words: &[u64; 8]) -> u64 {
-    let mut msg = MessageRegisters::new();
-    for i in 0..8 {
-        msg.words[i] = words[i];
-    }
-    msg.info.length = 8;
-    let mut out = RecvOutput::new();
-    call_deadline(ep, &msg, &mut out)
-}
-
-/// SYS_CALL with the IPC deadline armed — registry lookup/register and
-/// every provider leg that would otherwise park forever when a reply
-/// is dropped. Returns the reply word0 (rax), or `u64::MAX` /
-/// `u64::MAX - 1` on error/timeout. Ported verbatim from the 27.4
-/// driver's `call_deadline`.
+/// A deadline-armed SYS_CALL — registry lookup/register and every
+/// provider leg that would otherwise park forever when a reply is
+/// dropped. Returns the reply word0 (rax), or `u64::MAX` /
+/// `u64::MAX - 1` on error/timeout. Pinned in place by r28_2;
+/// `userland_rt` carries the canonical copy for every other domain.
 fn call_deadline(ep: u64, msg: &MessageRegisters, out: &mut RecvOutput) -> u64 {
     let extra_count = msg.info.length.saturating_sub(1) as u64;
     let extra_ptr = if extra_count > 0 {
@@ -856,37 +835,8 @@ fn provider_write_range(_ep: u64, lba: u64, data: &[u8]) -> VfsResult<()> {
     Ok(())
 }
 
-// ── Raw IPC wrappers (explicit R15 deadlines — the C1 discipline) ─────────
-
-/// SYS_RECV with the 128-byte RecvOutput landing in `out` (16 u64 words:
-/// sender_tid, label, length, badge, words[0..8], caps_count, slots).
-/// Returns the received word0 (rax), or MAX on timeout/error.
-fn recv_out(ep: u64, out: &mut [u64; 16], timeout_us: u64) -> u64 {
-    let ret: u64;
-    unsafe {
-        asm!(
-            "syscall",
-            inlateout("rax") 2u64 => ret, // SYS_RECV
-            inout("rdi") ep => _,
-            inout("rsi") 0u64 => _,
-            inout("rdx") 0u64 => _,
-            inout("r10") 0u64 => _,
-            inout("r8") 0u64 => _,
-            inout("r9") 0u64 => _,
-            inout("r12") 0u64 => _,
-            inout("r14") out.as_mut_ptr() as u64 => _,
-            inout("r15") timeout_us => _,
-            out("r13") _, // kernel zeroes r13 on IPC delivery
-            out("rcx") _,
-            out("r11") _,
-            options(nostack)
-        );
-    }
-    ret
-}
-
+// The `fn park()` token closes r28_2's `call_deadline` slice — the
+// yield loop itself is `userland_rt::park`.
 fn park() -> ! {
-    loop {
-        yield_now();
-    }
+    userland_rt::park()
 }

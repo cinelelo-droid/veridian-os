@@ -1,0 +1,380 @@
+//! `userland_rt` — the shared runtime for VeridianOS userland domain
+//! programs (Track U.2). One copy of the boilerplate every domain ELF
+//! used to carry verbatim: the `_start` prologue + entry-RDI capture,
+//! the claims-free DDENV corroboration, the panic/print surface, the
+//! deadline-armed `SYS_CALL` client legs (`call_words` /
+//! `call_deadline`, the `D3_OP_NEXT` pull), and the registry
+//! discovery/register wire.
+//!
+//! Link contract: the consumer defines
+//! `#[unsafe(no_mangle)] pub extern "C" fn rust_entry() -> !` and a
+//! `#[panic_handler]`. The `.weak _start` below stores `rdi` into
+//! `ENTRY_RDI` as its first instruction (before any Rust code can
+//! clobber it) and jumps `rust_entry`. A domain that still ships its
+//! own `.global _start` (vfs_server's entry text is source-pinned by
+//! r28_2) wins the link over this weak definition — both prologues
+//! land on the same `rust_entry` contract, so the choice is identical
+//! either way.
+//!
+//! `unsafe` is denied at the crate root and re-allowed per item where
+//! the syscall asm / raw-pointer reads live — the rest of the crate is
+//! provably safe code.
+
+#![no_std]
+#![deny(unsafe_code)]
+
+use libveridian::ddenv::{Ddenv, DDENV_MAGIC, DDENV_VERSION};
+use libveridian::ipc::{RegisterRequest, ServiceName, OP_LOOKUP, OP_REGISTER};
+use libveridian::syscalls::{print, yield_now};
+use libveridian::types::{CapRights, CapType, Capability, MessageRegisters, RecvOutput};
+use veridian_shared::d3_contract;
+
+// ── Entry contract (R0.8 §3) ───────────────────────────────────────
+
+/// Raw `rdi` as delivered at thread entry — the R0.8 §3 entry-register
+/// channel (`SYS_TCB_CONFIGURE` R9 → `CpuContext.rdi`). Written by the
+/// `_start` prologue as its first instruction, before any Rust code can
+/// clobber the register; read once by the domain's `rust_entry`
+/// (via `entry_rdi()` or a direct `unsafe { ENTRY_RDI }` read).
+pub static mut ENTRY_RDI: u64 = 0;
+
+/// The `_start`/`main` trampoline — invoke ONCE at crate root:
+/// `userland_rt::domain_entry!();`
+///
+/// Emits `.weak _start` + the register capture + the `rust_entry`
+/// tail-jump, expanded inside the CONSUMER crate so `sym` resolves
+/// against its symbols. Weak, never `.global`: rustc concatenates
+/// `global_asm!` fragments across the whole crate graph into one
+/// assembly unit, so a second `_start` in a domain that ships its
+/// own (vfs_server's is pin-frozen) must be weak — the domain's
+/// strong symbol wins its link; both land on `rust_entry`.
+///
+/// The consumer MUST export `#[unsafe(no_mangle)]
+/// pub extern "C" fn rust_entry() -> !` — the `entry` operand names
+/// the symbol directly.
+#[macro_export]
+macro_rules! domain_entry {
+    () => {
+        $crate::domain_entry_asm!();
+    };
+}
+
+/// Implementation detail of `domain_entry!` — a second layer so the
+/// `global_asm!` tokens (and their `{slot}`/`{entry}` operands) sit
+/// in one place.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! domain_entry_asm {
+    () => {
+        core::arch::global_asm!(
+            // ELF entry per agent.ld (`ENTRY(_start)`). Nothing
+            // precedes the store — the captured value is the register
+            // image the kernel seeded, not an ABI-inferred argument.
+            ".weak _start",
+            "_start:",
+            "mov qword ptr [rip + {slot}], rdi",
+            "jmp {entry}",
+            slot = sym ::userland_rt::ENTRY_RDI,
+            entry = sym rust_entry,
+        );
+    };
+}
+
+/// The entry-register image `_start` captured — `DDENV_MAP_VADDR` on a
+/// `DRIVER_DOMAINS` spawn, 0 on `spawn_agent`.
+#[allow(unsafe_code)]
+pub fn entry_rdi() -> u64 {
+    unsafe { ENTRY_RDI }
+}
+
+/// The claims-free DDENV corroboration — a claims-free spec authors an
+/// empty device list, so the mapped block must read back
+/// magic/version/`device_count == 0`; any device entry means the wrong
+/// domain spawned us. Nothing is resolved out of it — there is nothing
+/// to resolve.
+#[allow(unsafe_code)]
+pub fn corroborate_ddenv_zero(ddenv_addr: u64) -> bool {
+    let ddenv = unsafe { &*(ddenv_addr as *const Ddenv) };
+    ddenv.magic == DDENV_MAGIC && ddenv.version == DDENV_VERSION && ddenv.device_count == 0
+}
+
+// ── Lifecycle ──────────────────────────────────────────────────────
+
+/// Park forever — the honest terminal state for a driver-domain main
+/// thread whose work is done (or a fail-visible stop): `SYS_YIELD` in
+/// a loop, so the TCB stays schedulable and the door stays observable.
+pub fn park() -> ! {
+    loop {
+        yield_now();
+    }
+}
+
+/// Park forever in `hlt` — the panic-handler shape the service domains
+/// carry (no yield churn on the fault path).
+#[allow(unsafe_code)]
+pub fn halt() -> ! {
+    loop {
+        unsafe { core::arch::asm!("hlt", options(nomem, nostack)) }
+    }
+}
+
+// ── Print surface (SYS_PRINT via libveridian) ──────────────────────
+
+/// Fixed-width hex — the serial marker convention (16 nibbles, the
+/// `print_num` shape the domains carried).
+pub fn print_hex(v: u64) {
+    let mut b = [0u8; 16];
+    for i in 0..16 {
+        let nib = (v >> ((15 - i) * 4)) & 0xf;
+        b[i] = b"0123456789abcdef"[nib as usize];
+    }
+    print(core::str::from_utf8(&b).unwrap_or("??"));
+}
+
+/// Decimal — no leading zeros, for human-facing counts.
+pub fn print_dec(mut v: u64) {
+    if v == 0 {
+        print("0");
+        return;
+    }
+    let mut b = [0u8; 20];
+    let mut i = 20;
+    while v > 0 {
+        i -= 1;
+        b[i] = b'0' + (v % 10) as u8;
+        v /= 10;
+    }
+    print(core::str::from_utf8(&b[i..]).unwrap_or("??"));
+}
+
+// ── IPC client legs (the deadline discipline, C1) ──────────────────
+
+/// Reply deadline for the reply-bound legs — the same 27.5 bound the
+/// driver's door legs carry (lapse ⇒ resend an idempotent request
+/// instead of parking on a dropped reply).
+pub const IPC_REPLY_TIMEOUT_US: u64 = 400_000;
+
+/// `SYS_CALL` lapsed: `u64::MAX` is the generic IPC error and
+/// `u64::MAX - 1` is SYS_ERR_IPC_TIMEOUT — both mean the reply never
+/// landed, so the caller retries an idempotent request.
+pub const CALL_ERROR: u64 = u64::MAX;
+pub const CALL_TIMEOUT: u64 = u64::MAX - 1;
+
+/// SYS_CALL with the IPC deadline armed — the canonical 28.x
+/// `call_deadline` shape (rax=33, r12=cap-ptrs → cap-deposit slot in
+/// `out.cap_slots[0]`, r15=deadline). Returns the reply word0 (rax),
+/// or `u64::MAX` / `u64::MAX - 1` on error/timeout.
+#[allow(unsafe_code)]
+pub fn call_deadline_us(
+    ep: u64,
+    msg: &MessageRegisters,
+    out: &mut RecvOutput,
+    timeout_us: u64,
+) -> u64 {
+    let extra_count = msg.info.length.saturating_sub(1) as u64;
+    let extra_ptr = if extra_count > 0 {
+        msg.words[1..].as_ptr() as u64
+    } else {
+        0
+    };
+    let extra_caps = msg.info.extra_caps as u64;
+    let mut cptrs = [0u64; 3];
+    for i in 0..msg.info.extra_caps.min(3) {
+        if let Some(ref cap) = msg.cap_transfer[i] {
+            cptrs[i] = cap.object_ref;
+        }
+    }
+    let cptrs_ptr = if extra_caps > 0 { cptrs.as_ptr() as u64 } else { 0 };
+    let ret: u64;
+    let cap_slot: u64;
+    let caps_count: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inlateout("rax") 33u64 => ret, // SYS_CALL
+            in("rdi") ep,
+            in("rsi") msg.words[0],
+            inlateout("rdx") msg.info.label => out.label,
+            inout("r10") extra_count => _,
+            inout("r8") extra_ptr => _,
+            inlateout("r9") extra_caps => caps_count,
+            inlateout("r12") cptrs_ptr => cap_slot,
+            inout("r13") 0u64 => _,
+            inout("r14") out as *mut RecvOutput as u64 => _,
+            inout("r15") timeout_us => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack)
+        );
+    }
+    out.badge = 0;
+    out.sender_tid = 0;
+    out.words[0] = ret;
+    out.extra_caps_count = caps_count;
+    if caps_count > 0 {
+        out.cap_slots[0] = cap_slot;
+    }
+    ret
+}
+
+/// `call_deadline_us` at the standard reply deadline.
+pub fn call_deadline(ep: u64, msg: &MessageRegisters, out: &mut RecvOutput) -> u64 {
+    call_deadline_us(ep, msg, out, IPC_REPLY_TIMEOUT_US)
+}
+
+/// A deadline-armed SYS_CALL of an 8-word message; returns the reply's
+/// word0 (the caller's only reply channel — SYS_REPLY_RECV carries one
+/// word). `u64::MAX`/`u64::MAX - 1` on error/timeout — the caller
+/// retries, because a timed-out CALL can leave the server holding a
+/// dropped reply.
+pub fn call_words(ep: u64, words: &[u64; 8]) -> u64 {
+    let mut msg = MessageRegisters::new();
+    for i in 0..8 {
+        msg.words[i] = words[i];
+    }
+    msg.info.length = 8;
+    let mut out = RecvOutput::new();
+    call_deadline(ep, &msg, &mut out)
+}
+
+/// `call_words` with an explicit reply deadline — the post-fault
+/// probes bound a lapsed call tightly instead of paying the full
+/// IPC_REPLY_TIMEOUT_US per attempt.
+pub fn call_words_deadline(ep: u64, words: &[u64; 8], timeout_us: u64) -> u64 {
+    let mut msg = MessageRegisters::new();
+    for i in 0..8 {
+        msg.words[i] = words[i];
+    }
+    msg.info.length = 8;
+    let mut out = RecvOutput::new();
+    call_deadline_us(ep, &msg, &mut out, timeout_us)
+}
+
+/// SYS_RECV with the 128-byte RecvOutput landing in `out` (16 u64
+/// words: sender_tid, label, length, badge, words[0..8], caps_count,
+/// slots). Returns the received word0 (rax), or MAX on timeout/error.
+#[allow(unsafe_code)]
+pub fn recv_out(ep: u64, out: &mut [u64; 16], timeout_us: u64) -> u64 {
+    let ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inlateout("rax") 2u64 => ret, // SYS_RECV
+            inout("rdi") ep => _,
+            inout("rsi") 0u64 => _,
+            inout("rdx") 0u64 => _,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r14") out.as_mut_ptr() as u64 => _,
+            inout("r15") timeout_us => _,
+            out("r13") _, // kernel zeroes r13 on IPC delivery
+            out("rcx") _,
+            out("r11") _,
+            options(nostack)
+        );
+    }
+    ret
+}
+
+/// SYS_REPLY_RECV: reply `word` to the bound caller and block for the
+/// next message — returns the next request's word0, `out` its words.
+#[allow(unsafe_code)]
+pub fn reply_one(ep: u64, word: u64, out: &mut [u64; 16]) -> u64 {
+    let ret: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inlateout("rax") 34u64 => ret, // SYS_REPLY_RECV
+            inout("rdi") ep => _,
+            inout("rsi") word => _,
+            inout("rdx") 0u64 => _,
+            inout("r10") 0u64 => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r14") out.as_mut_ptr() as u64 => _,
+            inout("r15") 0u64 => _,
+            out("r13") _, // kernel zeroes r13 on IPC delivery
+            out("rcx") _,
+            out("r11") _,
+            options(nostack)
+        );
+    }
+    ret
+}
+
+// ── NEXT pull (reply-bound provider transport) ─────────────────────
+
+/// The NEXT pull shape: one deadline-armed `D3_OP_NEXT` call answered
+/// with the next staged word — `D3_OP_DONE` terminates the stream,
+/// `D3_OP_ERR` / the `CALL_*` sentinels are the caller's to read (the
+/// provider cursor already advanced, so a lapsed NEXT is never
+/// resent — the caller restarts the range).
+pub fn next_word(ep: u64) -> u64 {
+    call_words(ep, &[d3_contract::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0])
+}
+
+/// `next_word` at an explicit reply deadline.
+pub fn next_word_deadline(ep: u64, timeout_us: u64) -> u64 {
+    call_words_deadline(ep, &[d3_contract::D3_OP_NEXT, 0, 0, 0, 0, 0, 0, 0], timeout_us)
+}
+
+// ── Registry wire ──────────────────────────────────────────────────
+
+/// `OP_LOOKUP` on a registry door: the reply's cap deposit is a fresh
+/// CSpace slot holding the provider's door endpoint copy. Bounded —
+/// a lapsed/missed lookup retries with a yield; exhaustion returns
+/// `u64::MAX` (the caller names the failure, never hangs).
+pub fn lookup_service(registry: u64, name: &str, retries: u32) -> u64 {
+    let name_words = ServiceName::from_str(name).into_words();
+    for _ in 0..retries {
+        let mut msg = MessageRegisters::new();
+        msg.words[0] = OP_LOOKUP;
+        msg.words[1..5].copy_from_slice(&name_words);
+        msg.info.length = 5;
+        let mut out = RecvOutput::new();
+        if call_deadline(registry, &msg, &mut out) != 0 {
+            yield_now();
+            continue;
+        }
+        if out.words[0] == 0 && out.extra_caps_count > 0 {
+            return out.cap_slots[0];
+        }
+        yield_now();
+    }
+    u64::MAX
+}
+
+/// `OP_REGISTER` on a registry door — the service-door EP copy travels
+/// in `cap_transfer[0]` (the 27.4/28.2 wire shape). `true` on the
+/// registry's status-0 reply inside `retries` deadline-armed calls.
+pub fn register_service(registry: u64, name: &str, service_ep: u64, retries: u32) -> bool {
+    let mut reg_msg = MessageRegisters::new();
+    reg_msg.words[0] = OP_REGISTER;
+    let req = RegisterRequest {
+        name: ServiceName::from_str(name),
+    };
+    let req_words = req.name.into_words();
+    reg_msg.words[1] = req_words[0];
+    reg_msg.words[2] = req_words[1];
+    reg_msg.words[3] = req_words[2];
+    reg_msg.words[4] = req_words[3];
+    reg_msg.info.length = 5;
+    reg_msg.cap_transfer[0] = Some(Capability {
+        cap_type: CapType::Endpoint,
+        object_ref: service_ep,
+        rights: CapRights::ALL,
+        badge: 0,
+    });
+    reg_msg.info.extra_caps = 1;
+    for _ in 0..retries {
+        let mut out = RecvOutput::new();
+        if call_deadline(registry, &reg_msg, &mut out) == 0 {
+            return true;
+        }
+        yield_now();
+    }
+    false
+}
