@@ -74,8 +74,8 @@ use core::ptr;
 
 use libveridian::syscalls::{
     cnode_move, cnode_revoke, frame_unmap, gmem_map, gmem_map_range, gmem_unmap, print,
-    process_exit, retype, thread_id, vcpu_create, vcpu_pause, vcpu_read_nrip, vcpu_reg_read,
-    vcpu_reg_write, vcpu_regs, vcpu_run, vcpu_set_rip, vm_create, vm_derive_gmem,
+    process_exit, retype, thread_id, vcpu_create, vcpu_kick, vcpu_pause, vcpu_read_nrip,
+    vcpu_reg_read, vcpu_reg_write, vcpu_regs, vcpu_run, vcpu_set_rip, vm_create, vm_derive_gmem,
     vm_inject_interrupt, vm_set_io_intercept, vm_set_msr_intercept, vspace_map_frame,
 };
 use libveridian::{
@@ -86,10 +86,10 @@ use libveridian::{
     VCPU_REGS_OP_READ, VCPU_REGS_OP_WRITE, VCPU_REG_END, VCPU_REG_NRIP, VCPU_REG_RAX,
     VCPU_REG_RIP, VCPU_RUN_EXIT_CPUID, VCPU_RUN_EXIT_DEBUG, VCPU_RUN_EXIT_EPT_VIOLATION,
     VCPU_RUN_EXIT_EXCEPTION, VCPU_RUN_EXIT_EXTERNAL_INTERRUPT, VCPU_RUN_EXIT_HALT,
-    VCPU_RUN_EXIT_INVALID_INSTRUCTION, VCPU_RUN_EXIT_IO, VCPU_RUN_EXIT_MSR,
-    VCPU_RUN_EXIT_NESTED_PAGING_FAILURE, VCPU_RUN_EXIT_NPF, VCPU_RUN_EXIT_PAUSE,
-    VCPU_RUN_EXIT_SHUTDOWN, VCPU_RUN_EXIT_TIMER, VCPU_RUN_EXIT_UNKNOWN, VM_BACKEND_SVM,
-    VM_BACKEND_VMX,
+    VCPU_RUN_EXIT_INVALID_INSTRUCTION, VCPU_RUN_EXIT_IO, VCPU_RUN_EXIT_KICK,
+    VCPU_RUN_EXIT_MSR, VCPU_RUN_EXIT_NESTED_PAGING_FAILURE, VCPU_RUN_EXIT_NPF,
+    VCPU_RUN_EXIT_PAUSE, VCPU_RUN_EXIT_SHUTDOWN, VCPU_RUN_EXIT_TIMER, VCPU_RUN_EXIT_UNKNOWN,
+    VM_BACKEND_SVM, VM_BACKEND_VMX,
 };
 
 /// Minimal root CSpace layout (ADR-0005 + DDENV authority delivery).
@@ -115,6 +115,8 @@ const VCPU_CAP_SLOT: u64 = 6;
 /// Root slot of the 30.2 bulk-map window CNode — dropped before exit so
 /// its ~1 Ki frame caps stay outside the destroy pass's candidate bound.
 const WIN_CN_SLOT: u64 = 7;
+/// Never-populated root slot — the 36.1 dead-cap kick leg (36.1).
+const DEAD_SLOT: u64 = 8;
 
 /// Scratch VA used to stage the blob into its backing frame before the
 /// frame is mapped as guest memory (same convention as the TCG driver's
@@ -214,6 +216,7 @@ fn describe_exit(kind: u64) -> &'static str {
         VCPU_RUN_EXIT_NESTED_PAGING_FAILURE => "NESTED_PAGING_FAILURE",
         VCPU_RUN_EXIT_DEBUG => "DEBUG",
         VCPU_RUN_EXIT_UNKNOWN => "UNKNOWN",
+        VCPU_RUN_EXIT_KICK => "KICK",
         _ => "UNRECOGNIZED",
     }
 }
@@ -641,6 +644,85 @@ pub extern "C" fn _start() -> ! {
                     print("\n");
                 }
                 Ok(()) => print("[vmm_smoke] vcpu_pause on non-vcpu NOT refused\n"),
+            }
+
+            // 8a. `SYS_VCPU_KICK` legs (A-36-1, row 76, Phase 36.1):
+            //     (a) kick the parked vcpu → the next `SYS_VCPU_RUN`
+            //         entry consumes the flag and reports exit class 16
+            //         (KICK) — on TCG the entry consume precedes the SVM
+            //         nrips refusal, so the class is observable here
+            //         verbatim;
+            //     (b) a repeat kick on a latched flag coalesces to Ok
+            //         (P36-R2) and the single flag consumes once;
+            //     (c) kick on a `Vm` cap → refused (`Vcpu`+WRITE gate);
+            //     (d) kick on an empty slot → refused (dead cap).
+            //     The resident-IPI leg is K-parked (`kernel/logs/r36-k`).
+            match vcpu_kick(vcpu_cptr) {
+                Ok(()) => print("[vmm_smoke] vcpu_kick accepted\n"),
+                Err(e) => {
+                    print("[vmm_smoke] vcpu_kick FAILED ");
+                    print(describe_err(e));
+                    print("\n");
+                }
+            }
+            let mut exit = 0u64;
+            let mut p0 = 0u64;
+            let mut p1 = 0u64;
+            match vcpu_run(vcpu_cptr, &mut exit, &mut p0, &mut p1) {
+                Ok(()) if exit == VCPU_RUN_EXIT_KICK => {
+                    print("[vmm_smoke] kicked run reports KICK (class 16)\n");
+                }
+                Ok(()) => {
+                    print("[vmm_smoke] kicked run exit NOT KICK ");
+                    print(describe_exit(exit));
+                    print("\n");
+                }
+                Err(e) => {
+                    print("[vmm_smoke] kicked run FAILED ");
+                    print(describe_err(e));
+                    print("\n");
+                }
+            }
+            match (vcpu_kick(vcpu_cptr), vcpu_kick(vcpu_cptr)) {
+                (Ok(()), Ok(())) => print("[vmm_smoke] double vcpu_kick coalesced\n"),
+                _ => print("[vmm_smoke] double vcpu_kick NOT coalesced\n"),
+            }
+            match vcpu_run(vcpu_cptr, &mut exit, &mut p0, &mut p1) {
+                Ok(()) if exit == VCPU_RUN_EXIT_KICK => {
+                    print("[vmm_smoke] latched kick reports KICK once\n");
+                }
+                _ => print("[vmm_smoke] latched kick did NOT report KICK\n"),
+            }
+            match vcpu_run(vcpu_cptr, &mut exit, &mut p0, &mut p1) {
+                Err(SYS_ERR_VM_UNSUPPORTED) => {
+                    print("[vmm_smoke] kick consumed once: nrips refusal back\n");
+                }
+                Ok(()) => {
+                    print("[vmm_smoke] post-kick run exit ");
+                    print(describe_exit(exit));
+                    print("\n");
+                }
+                Err(e) => {
+                    print("[vmm_smoke] post-kick run FAILED ");
+                    print(describe_err(e));
+                    print("\n");
+                }
+            }
+            match vcpu_kick(vm_cptr) {
+                Err(e) => {
+                    print("[vmm_smoke] vcpu_kick refused on non-vcpu ");
+                    print(describe_err(e));
+                    print("\n");
+                }
+                Ok(()) => print("[vmm_smoke] vcpu_kick on non-vcpu NOT refused\n"),
+            }
+            match vcpu_kick(DEAD_SLOT) {
+                Err(e) => {
+                    print("[vmm_smoke] vcpu_kick refused on dead cap ");
+                    print(describe_err(e));
+                    print("\n");
+                }
+                Ok(()) => print("[vmm_smoke] vcpu_kick on dead cap NOT refused\n"),
             }
 
             // 8b. `SYS_GMEM_UNMAP` ordering leg (30.6): the two

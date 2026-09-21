@@ -5010,6 +5010,28 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        crate::syscall::abi::SYS_VCPU_KICK => {
+            // A-36-1 (row 76): the async vCPU interrupt door.  Latch the
+            // kick flag; a resident vCPU takes the kick IPI so the armed
+            // INTR intercept forces the in-flight `vmrun` out
+            // (DQ-36-1(a)); a parked one consumes at next entry.  The
+            // consuming run reports `VCPU_RUN_EXIT_KICK` (16), never a
+            // host-vector `ExternalInterrupt` (DQ-36-2(a)).  Returns on
+            // latch+IPI — no latency bound; a repeat kick coalesces
+            // (P36-R2).  Requires `WRITE` on the `Vcpu` cap.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_handle(),
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.vcpu_kick(caller_root, frame.rdi) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_VCPU_KICK: {}", err.as_str());
+                    err.as_return_code()
+                }
+            }
+        }
         crate::syscall::abi::SYS_GMEM_MAP_RANGE => {
             // A-30-2 (row 73) — bulk guest-RAM map over a caller-owned
             // window CNode.  RDI = gmem CPtr (WRITE), RSI = window CNode

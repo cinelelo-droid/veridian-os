@@ -71,6 +71,7 @@
 //! | `SYS_VCPU_CREATE` | vm_cptr | dest_cn | dest_slot | — | — | — | — | idx / MAX |
 //! | `SYS_VCPU_RUN` | vcpu_cptr | — | — | — | — | — | — | 0 / MAX |
 //! | `SYS_VCPU_PAUSE` | vcpu_cptr | — | — | — | — | — | — | 0 / MAX |
+//! | `SYS_VCPU_KICK` | vcpu_cptr | — | — | — | — | — | — | 0 / MAX |
 //! | `SYS_GMEM_MAP` | gmem_cptr | frame_cptr | gpa | perms | — | — | — | 0 / MAX |
 //! | `SYS_GMEM_MAP_RANGE` | gmem_cptr | win_cn | gpa_base→pages | perms | pages | slot0 | — | 0 / MAX |
 //! | `SYS_GMEM_MAP_IOMEM` | gmem_cptr | iomem_cptr | gpa | perms | — | — | — | 0 / MAX |
@@ -229,9 +230,10 @@ pub const CLAIM_ACCESS_EXCLUSIVE: u64 = 0;
 /// `DeviceAccess` encoding: Shared — resolves like Exclusive until a
 /// per-class sharing row is amended in (R0.8 §1.5).
 pub const CLAIM_ACCESS_SHARED: u64 = 1;
-/// 72–79 reserved for the device/broker block; rows 71, 73, 74, 75
-/// are consumed (A-29-1/A-30-2 in PLAN-PHASE30, A-32-1/A-32-4 in
-/// PLAN-PHASE32). The `SYS_DEVICE_RESERVED_*` names stay pinned.
+/// 72–79 reserved for the device/broker block; rows 71, 73, 74, 75,
+/// 76 are consumed (A-29-1/A-30-2 in PLAN-PHASE30, A-32-1/A-32-4 in
+/// PLAN-PHASE32, A-36-1 in PLAN-PHASE36). The `SYS_DEVICE_RESERVED_*`
+/// names stay pinned.
 pub const SYS_DEVICE_RESERVED_71: u64 = 71;
 /// `SYS_VCPU_REGS` (A-29-1, row 71 — the VMM register door, Phase 30.1):
 /// a read/write door over the guest register image the kernel already
@@ -326,6 +328,23 @@ pub const PCI_COMMAND_CFG_OFFSET: u64 = 0x04;
 /// (P32-R4 / DQ-32-4).
 pub const PCI_COMMAND_DOOR_MASK: u64 = 0x0407;
 pub const SYS_DEVICE_RESERVED_76: u64 = 76;
+/// `SYS_VCPU_KICK` (A-36-1, row 76 — the async vCPU interrupt door,
+/// Phase 36.1 — ratified in PLAN-PHASE36). The
+/// `SYS_DEVICE_RESERVED_76` name stays pinned.
+///
+/// Latches the kick flag on the target `Vcpu` and, when the vCPU is
+/// resident on a cpu (`Entered`), posts the kick IPI so the armed INTR
+/// intercept forces the in-flight `vmrun` out (DQ-36-1(a)); a parked
+/// vCPU consumes the flag at the next run entry. Either way the
+/// consuming run reports the new exit class `VCPU_RUN_EXIT_KICK` (16)
+/// — never a host-vector `ExternalInterrupt` (DQ-36-2(a)):
+///   RDI = vcpu CPtr (WRITE), RAX = 0 / typed `SYS_ERR_VM_*`.
+/// The door returns on latch+IPI, not on the exit — the contract is
+/// "the vCPU's current or next run observes the kick", no latency
+/// bound (P36-R2). A second kick on a latched flag coalesces to `Ok`.
+/// Refusals: wrong cap type / missing `WRITE` / stale CDT →
+/// `SYS_ERR_VM_DENIED`; unknown or dying vCPU → `SYS_ERR_VM_INVALID`.
+pub const SYS_VCPU_KICK: u64 = 76;
 pub const SYS_DEVICE_RESERVED_77: u64 = 77;
 pub const SYS_DEVICE_RESERVED_78: u64 = 78;
 pub const SYS_DEVICE_RESERVED_79: u64 = 79;
@@ -447,6 +466,11 @@ pub const VCPU_RUN_EXIT_TIMER: u64 = 12;
 pub const VCPU_RUN_EXIT_NESTED_PAGING_FAILURE: u64 = 13;
 pub const VCPU_RUN_EXIT_DEBUG: u64 = 14;
 pub const VCPU_RUN_EXIT_UNKNOWN: u64 = 15;
+/// A-36-1 (DQ-36-2(a)): the consuming run observed a `SYS_VCPU_KICK` —
+/// either parked-consume at entry or the resident-IPI exit fold. No
+/// payload; the VMM's dispatch never confuses it with a host-vector
+/// `VCPU_RUN_EXIT_EXTERNAL_INTERRUPT`.
+pub const VCPU_RUN_EXIT_KICK: u64 = 16;
 
 // ── A-29-1 `SYS_VCPU_REGS` op + reg-id encoding (Phase 30.1, row 71) ──
 // `op` (RSI): ops 0/3 return the register value in RDX on success; ops

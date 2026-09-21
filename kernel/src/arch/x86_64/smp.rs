@@ -2339,6 +2339,37 @@ pub unsafe fn send_preemption_ipi(logical: crate::arch::x86_64::smp_bootstrap_mo
     }
 }
 
+/// A-36-1 resident-kick IPI vector: 254 (0xFE). 250 = preemption,
+/// 251 = TLB shootdown, 252 = pull-task, 253 = `IRTE_ATTACH_VECTOR`
+/// (host IDT), 255 = APIC spurious — 254 is the next free system
+/// vector. The vcpu kick door posts it to the cpu a `vmrun` is
+/// resident on so the armed INTR intercept forces the exit; the IDT
+/// stub just EOI's — the exit fold consumes `kick_pending`.
+#[allow(dead_code)] // the only caller is the `hypervisor-svm`-gated kick op
+pub const VCPU_KICK_IPI_VECTOR: u8 = 254;
+
+#[inline]
+#[allow(dead_code)] // the only caller is the `hypervisor-svm`-gated kick op
+pub unsafe fn send_vcpu_kick_ipi(
+    logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId,
+) {
+    #[cfg(feature = "r02b-i1-logical-topology")]
+    {
+        unsafe { send_ipi_to_logical(logical, VCPU_KICK_IPI_VECTOR) }
+            .expect("vcpu kick IPI target must resolve in the frozen topology");
+        return;
+    }
+    #[cfg(not(feature = "r02b-i1-logical-topology"))]
+    unsafe {
+        let cpu_id = logical.index();
+        while (lapic_read(0x300) & (1 << 12)) != 0 {
+            core::hint::spin_loop();
+        }
+        lapic_write(0x310, (cpu_id as u32) << 24);
+        lapic_write(0x300, 0x000040FE); // Fixed, Assert, Vector 254 (0xFE)
+    }
+}
+
 #[inline]
 pub unsafe fn send_pull_task_ipi(logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId) {
     #[cfg(feature = "r02b-i1-logical-topology")]

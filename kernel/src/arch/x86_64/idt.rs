@@ -211,6 +211,16 @@ extern "C" fn interrupt_dispatch(frame: &super::interrupts::InterruptFrame) {
             }
             crate::sched::scheduler::handle_pull_task_ipi();
         }
+        254 => {
+            // A-36-1 vCPU resident-kick IPI: the in-flight `vmrun` was
+            // already forced out by the armed INTR intercept and the
+            // exit fold consumed `kick_pending` — only EOI is owed here.
+            unsafe {
+                // Send EOI to APIC
+                let lapic = (0xFEE00000u64 + crate::mm::address::DIRECT_MAP_OFFSET) as *mut u32;
+                lapic.add(0xB0 / 4).write_volatile(0);
+            }
+        }
         _ => unhandled_interrupt(frame),
     }
 }
@@ -268,6 +278,7 @@ isr_no_error!(isr_47, 47);
 isr_no_error!(isr_250, 250);
 isr_no_error!(isr_251, 251);
 isr_no_error!(isr_252, 252);
+isr_no_error!(isr_254, 254);
 
 /// Initialize and load the IDT.
 pub fn init() {
@@ -321,6 +332,10 @@ pub fn init() {
 
         // PULL_TASK IPI vector 252
         set(252, isr_252, 0);
+
+        // A-36-1 vCPU kick IPI vector 254 (253 = IRTE_ATTACH_VECTOR,
+        // 255 = spurious)
+        set(254, isr_254, 0);
 
         load();
     }

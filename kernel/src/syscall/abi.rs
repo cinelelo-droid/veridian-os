@@ -147,9 +147,9 @@ pub const CLAIM_ACCESS_EXCLUSIVE: u64 = 0;
 /// per-class sharing row is amended in (R0.8 §1.5).
 pub const CLAIM_ACCESS_SHARED: u64 = 1;
 /// 72–79 reserved for the device/broker block; never allocate without a
-/// design-doc amendment. Rows 71, 73, 74, 75 are consumed (A-29-1 /
-/// A-30-2 ratified in PLAN-PHASE30, A-32-1 / A-32-4 in PLAN-PHASE32);
-/// the `SYS_DEVICE_RESERVED_*` names stay pinned.
+/// design-doc amendment. Rows 71, 73, 74, 75, 76 are consumed (A-29-1 /
+/// A-30-2 ratified in PLAN-PHASE30, A-32-1 / A-32-4 in PLAN-PHASE32,
+/// A-36-1 in PLAN-PHASE36); the `SYS_DEVICE_RESERVED_*` names stay pinned.
 pub const SYS_DEVICE_RESERVED_71: u64 = 71;
 /// `SYS_VCPU_REGS` (A-29-1, row 71 — the VMM register door, Phase 30.1):
 /// read/write the guest register image the kernel already holds
@@ -229,6 +229,20 @@ pub const PCI_COMMAND_CFG_OFFSET: u64 = 0x04;
 /// (P32-R4 / DQ-32-4).
 pub const PCI_COMMAND_DOOR_MASK: u64 = 0x0407;
 pub const SYS_DEVICE_RESERVED_76: u64 = 76;
+/// `SYS_VCPU_KICK` (A-36-1, row 76 — the async vCPU interrupt door,
+/// Phase 36.1 — ratified in PLAN-PHASE36). The
+/// `SYS_DEVICE_RESERVED_76` name stays pinned.
+///
+///   RDI = vcpu CPtr (WRITE), RAX = 0 / typed `SYS_ERR_VM_*`.
+/// Latches the kick flag; a resident vCPU (`Entered`) additionally
+/// takes the kick IPI (vector 254 — `VCPU_KICK_IPI_VECTOR`) so the
+/// armed INTR intercept forces the in-flight `vmrun` out
+/// (DQ-36-1(a)); a parked vCPU consumes the flag at next entry. The
+/// consuming run reports `VCPU_RUN_EXIT_KICK` (16), never a
+/// host-vector `ExternalInterrupt` (DQ-36-2(a)). Returns on latch+IPI
+/// — "current or next run observes the kick", no latency bound
+/// (P36-R2); a second kick on a latched flag coalesces to `Ok`.
+pub const SYS_VCPU_KICK: u64 = 76;
 pub const SYS_DEVICE_RESERVED_77: u64 = 77;
 pub const SYS_DEVICE_RESERVED_78: u64 = 78;
 pub const SYS_DEVICE_RESERVED_79: u64 = 79;
@@ -347,6 +361,8 @@ pub const VCPU_RUN_EXIT_NESTED_PAGING_FAILURE: u64 = 13;
 pub const VCPU_RUN_EXIT_DEBUG: u64 = 14;
 #[allow(dead_code)]
 pub const VCPU_RUN_EXIT_UNKNOWN: u64 = 15;
+#[allow(dead_code)]
+pub const VCPU_RUN_EXIT_KICK: u64 = 16;
 
 // ── A-29-1 `SYS_VCPU_REGS` op + reg-id encoding (Phase 30.1, row 71) ──
 // `op` (RSI): ops 0/3 return the register value in RDX on success; ops
