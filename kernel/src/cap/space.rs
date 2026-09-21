@@ -924,9 +924,18 @@ enum ClaimSlot {
 /// encodings apart (`release_swept_handoff_latch`).
 const CLAIM_HANDLE_TAG: u64 = 1 << 48;
 
-/// Largest install window a claim can produce: every MMIO window + every
-/// IRQ singleton + the DMA authority + the device handle (§2.2).
-const MAX_CLAIM_WINDOW: usize = MAX_MMIO_WINDOWS + MAX_IRQ_SOURCES + 2;
+/// Largest IoMem set a claim can mint (33.3 / DQ-33-3): multi-page
+/// `MmioWindow`s slice into one `size_bits == 12` IoMem cap PER PAGE at
+/// install, so the claim-plan bound is a PAGE budget, not a window
+/// count. Sized for the e1000 passthrough record — BAR0 32 + BAR1 32 +
+/// BAR3 4 = 68 IoMem caps — plus one window's slack; a record whose
+/// declared extents exceed the budget refuses `ClaimError::Failed` at
+/// plan time, never truncates silently.
+const MAX_CLAIM_IOMEM_PAGES: usize = 72;
+
+/// Largest install window a claim can produce: every minted IoMem page
+/// + every IRQ singleton + the DMA authority + the device handle (§2.2).
+const MAX_CLAIM_WINDOW: usize = MAX_CLAIM_IOMEM_PAGES + MAX_IRQ_SOURCES + 2;
 
 /// R0.8 Phase 24.3 host-test override: the claim inventory the op
 /// resolves (same shape as `B1_TEST_DEVICE_TREE` — `PHASE2_STATE` is a
@@ -2670,30 +2679,32 @@ impl CapabilitySpace {
         if let Some(resources) = resources {
             for window in resources.mmio_windows() {
                 let len = window.len();
-                // F-24.8a-4 / 26.5 (ratified restrict): the claim mints
-                // one IoMem cap per declared window, and
-                // `SYS_VSPACE_MAP_FRAME` serves `size_bits == 12` frames
-                // only — so the sole claimable shape is a 4 KiB-aligned
-                // window of exactly one page. `MmioWindow` construction
-                // already enforces the aligned base and page-multiple
-                // length; the re-check makes the claim's mappability
-                // requirement local and explicit, and closes the F-3
-                // residual — a pow2 multi-page window (or any other
-                // shape the one-frame map model cannot serve, pow2 or
-                // not) is refused at plan time rather than minting an
-                // unmappable `size_bits > 12` cap. Map-slice
-                // decomposition stays deferred (P26 sign-off).
-                if window.phys() % 4096 != 0 || len != 4096 {
+                // F-24.8a-4 / 26.5, lifted by 33.3 (DQ-33-3): the claim
+                // mints one `size_bits == 12` IoMem cap PER PAGE of a
+                // declared window — the only mappable shape is still a
+                // 4 KiB-aligned page-multiple extent (the restrict moved
+                // from `len == 4096` to `len % 4096 == 0`, enforced at
+                // `MmioWindow` construction and belted here). The
+                // window's `phys + len` cannot wrap (construction), so
+                // the page bases can't either. A record whose declared
+                // pages exceed [`MAX_CLAIM_IOMEM_PAGES`] is terminally
+                // unsatisfiable: DEVICE_FAILED, never a silently
+                // truncated install set.
+                if window.phys() % 4096 != 0 || len % 4096 != 0 {
                     // The defect is permanent for this record, so the
                     // claim is terminally unsatisfiable: DEVICE_FAILED,
                     // recorded nowhere (it is a declare-time defect,
                     // not a lifecycle transition).
                     return Err(ClaimError::Failed);
                 }
-                let _ = plan.push(ClaimSlot::IoMem {
-                    phys: window.phys(),
-                    size_bits: len.trailing_zeros() as u8,
-                });
+                let pages = (len / 4096) as usize;
+                for page in 0..pages {
+                    plan.push(ClaimSlot::IoMem {
+                        phys: window.phys() + page as u64 * 4096,
+                        size_bits: 12,
+                    })
+                    .map_err(|_| ClaimError::Failed)?;
+                }
             }
             for source in resources.irq_sources() {
                 if let InterruptSource::LegacyIsaLine { line } = *source {
@@ -2760,7 +2771,13 @@ impl CapabilitySpace {
         if CDT.lock().available() < window_count + 1 {
             return Err(ClaimError::CapPlumbing("CDT capacity exhausted for claim"));
         }
-        let mmio_count = resources.map_or(0, |r| r.mmio_windows().count());
+        // IoMem caps mint one Frame registry object PER PAGE of every
+        // declared window — the capacity check counts pages, not windows.
+        let mmio_count = resources.map_or(0, |r| {
+            r.mmio_windows()
+                .map(|w| (w.len() / 4096) as usize)
+                .sum()
+        });
         let free_frames = self
             .frames
             .iter()

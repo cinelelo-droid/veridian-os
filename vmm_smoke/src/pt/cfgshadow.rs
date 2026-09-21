@@ -8,20 +8,38 @@
 //! `PCI_COMMAND` write (IO|MEM|BME|INTX_DISABLE).
 //!
 //! The write whitelist:
-//! - **BARs** — shadow only. A full-dword write either arms the size
-//!   probe (all address bits set) or programs the guest-chosen base;
-//!   the emitted [`WriteVerdict::BarProgram`] is the BAR mirror's
-//!   cue. The real BARs never change — no door write exists for them.
+//! - **BARs** — shadow only. A full-dword write to an advertised
+//!   memory BAR either arms the size probe (all address bits set) or
+//!   programs the guest-chosen base; the emitted
+//!   [`WriteVerdict::BarProgram`] is the BAR mirror's cue. The real
+//!   BARs never change — no door write exists for them.
+//! - **I/O BARs** — deny-and-document (33.3 / DQ-33-2): the shadow
+//!   serves the real dword read-only; a guest write is a histogrammed
+//!   drop, never forwarded and never shadowed into the image. The
+//!   record keeps `BarIo` un-mirrored — no `IO_INTERCEPTS` arm exists
+//!   (a fabricated I/O model was rejected); Linux `e1000e` never
+//!   enables the I/O BAR anyway (`pci_enable_device_mem` claims
+//!   `IORESOURCE_MEM` windows only), so the honest surface already
+//!   covers the real driver's program.
 //! - **`PCI_COMMAND`** — the write is merged against the shadowed
 //!   command word and forwarded via `device_cfg_write_command`; the
 //!   kernel applies the `0x0407` door mask itself. Shadow bytes update
 //!   only on door success.
 //! - **`PCI_STATUS`** — W1C bytes are ignored by contract
 //!   ([`WriteVerdict::StatusIgnored`]).
-//! - **MSI-X capability** — the whole 12-byte cap region is
-//!   shadowed-only (P32-R3): writes land in the image, reads return
-//!   them, nothing reaches the device (§11 MSI/MSI-X-authored IRQs are
-//!   deferred — INTx only).
+//! - **Capability excision** (33.3 / DQ-33-4): the build walks the
+//!   real chain, then splices MSI (`0x05`) and MSI-X (`0x11`) caps OUT
+//!   of the guest-visible list — `CAP_PTR` and each kept cap's `next`
+//!   link are rewritten in the image and the excised offsets are
+//!   journaled ([`CfgShadow::hidden_caps`]). Writes to an excised cap's
+//!   span count under [`DropClass::Excised`] (P33-R4) and change
+//!   nothing; PCI_EXP (`0x10`) and every other cap stay on the chain
+//!   served real-and-read-only.
+//! - **Curated BARs** (33.3 / DQ-33-4): a memory BAR the caller
+//!   doesn't advertise (`declared_len[i] == 0`) is shadowed
+//!   unassigned — its image dwords are zeroed at build so reads return
+//!   `0` exactly like an unimplemented BAR (never a fabricated
+//!   extent), and a guest write drops as `Excised`.
 //! - **Everything else** — read-only; the write is dropped and the
 //!   [`DropHistogram`] counts it by [`DropClass`].
 //!
@@ -99,9 +117,6 @@ pub enum WriteVerdict {
     /// `PCI_COMMAND` forwarded through the masked-write door; `command`
     /// is the post-mask value the door was asked to commit.
     CommandForwarded { command: u16 },
-    /// A write inside the MSI-X cap region — shadowed into the image,
-    /// never forwarded (§11 deferral: MSI-X delivery is not modeled).
-    MsixShadowed,
     /// A `PCI_STATUS` W1C write — ignored per PCI convention.
     StatusIgnored,
     /// Refused by policy — counted in [`DropHistogram`] under `class`.
@@ -122,15 +137,21 @@ pub enum DropClass {
     /// A dword-aligned write to an absent/reserved BAR slot.
     AbsentBar = 4,
     /// A write to a whitelisted-else offset — every non-BAR,
-    /// non-command, non-status, non-MSI-X offset including capability
-    /// structures other than MSI-X and addresses past the walked list.
+    /// non-command, non-status offset including kept capability
+    /// structures (PCI_EXP is real-and-read-only) and addresses past
+    /// the walked list.
     ReadOnly = 5,
     /// The `PCI_COMMAND` forward was refused by the door itself.
     DoorRefused = 6,
+    /// A write landing on an excised surface (33.3 / P33-R4): the span
+    /// of a cap spliced out of the guest chain (MSI/MSI-X) or a BAR
+    /// slot curated unassigned. Appended last — the class indices the
+    /// histogram columns use stay stable.
+    Excised = 7,
 }
 
 /// Number of histogram columns.
-pub const DROP_CLASSES: usize = 7;
+pub const DROP_CLASSES: usize = 8;
 
 /// Counts of refused guest writes by [`DropClass`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -205,17 +226,32 @@ impl super::PtError for ShadowError {}
 
 /// The 256-byte guest-visible config shadow.
 pub struct CfgShadow {
-    /// The claim-time image plus shadowed-write state.
+    /// The claim-time image plus shadowed-write state — already
+    /// spliced (excised caps out of the chain) and curated (un-
+    /// advertised mem BARs zeroed) at build time.
     image: [u8; CFG_BYTES],
-    /// Walked capability offsets (dword-aligned, `< 0x100`).
+    /// Guest-visible capability offsets — the spliced chain
+    /// (dword-aligned, `< 0x100`); excised caps are absent.
     caps: [u8; CAP_RECORD_MAX],
     /// Number of valid `caps` entries.
     cap_count: usize,
+    /// Excised capability offsets (journal — DQ-33-4's `CapHidden`
+    /// surface): walked caps the guest chain hides.
+    hidden: [u8; CAP_RECORD_MAX],
+    /// Number of valid `hidden` entries.
+    hidden_count: usize,
     /// The walk hit its step guard or a malformed `next` — evidence bit.
     cap_walk_truncated: bool,
-    /// MSI-X cap offset, when walked.
+    /// MSI-X cap offset, when walked — evidence only (the cap is
+    /// excised from the guest chain; 32.3's shadowed-write contract
+    /// is superseded by DQ-33-4's excision).
     msix: Option<u8>,
-    /// Per-slot decoded kind.
+    /// Per-dword excision mask — bit `d` set when dword `d` sits on an
+    /// excised cap's span or a curated BAR slot. Write-time drop
+    /// classification (P33-R4).
+    excised_dwords: u64,
+    /// Per-slot decoded kind — the REAL decode (evidence), even for
+    /// curated slots whose image dwords read zero.
     bar_kind: [BarKind; BAR_COUNT],
     /// Programmed guest base per BAR slot (the shadowed BAR content's
     /// decoded base; `None` = never programmed).
@@ -228,6 +264,28 @@ pub struct CfgShadow {
     declared_len: [u32; BAR_COUNT],
     /// The drop histogram.
     drops: DropHistogram,
+}
+
+/// MSI capability extent in bytes, decoded from its message-control
+/// word (PCI Local Bus §6.8.1): header + 32-bit address + data = 10,
+/// +4 when 64-bit addressing (bit 7), +8 for the mask/pending dwords
+/// under per-vector masking (bit 8), +2 for extended message data
+/// (bit 9).
+fn msi_cap_len(msg_ctrl: u16) -> usize {
+    10 + 4 * usize::from(msg_ctrl & 0x0080 != 0)
+        + 8 * usize::from(msg_ctrl & 0x0100 != 0)
+        + 2 * usize::from(msg_ctrl & 0x0200 != 0)
+}
+
+/// Mark every dword covering `[off, off + len)` in the excision mask
+/// (byte offsets inside the 256-byte image; the mask is one bit per
+/// dword index).
+fn excise_span(excised: &mut u64, off: u8, len: usize) {
+    let start = usize::from(off) / 4;
+    let end = (usize::from(off) + len).min(CFG_BYTES).saturating_sub(1) / 4;
+    for d in start..=end.min(63) {
+        *excised |= 1u64 << d;
+    }
 }
 
 /// Decode a BAR dword into its kind (and consume-ness).
@@ -296,9 +354,12 @@ impl CfgShadow {
 
         // Capability-list walk — dword-aligned `next` pointers above
         // the type-0 header (>= `CAP_MIN_OFF`), bounded, loop-guarded.
-        let mut caps = [0u8; CAP_RECORD_MAX];
-        let mut cap_count = 0usize;
-        let mut msix = None;
+        // 33.3 (DQ-33-4): the walked list is then SPLICE-rewritten —
+        // MSI/MSI-X caps leave the guest chain (their `next` links
+        // drop from the image, `CAP_PTR` retargets the first kept cap)
+        // and journal as `hidden`; every other cap stays real.
+        let mut walked: [(u8, u8); CAP_RECORD_MAX] = [(0, 0); CAP_RECORD_MAX];
+        let mut walk_count = 0usize;
         let mut cap_walk_truncated = false;
         let mut ptr = image[CAP_PTR_OFF] & 0xFC;
         let mut steps = 0usize;
@@ -310,14 +371,11 @@ impl CfgShadow {
                 cap_walk_truncated = true;
                 break;
             }
-            if cap_count < CAP_RECORD_MAX {
-                caps[cap_count] = ptr;
-            }
-            cap_count = cap_count.saturating_add(1);
             let id = image[usize::from(ptr)];
-            if id == CAP_ID_MSIX {
-                msix = Some(ptr);
+            if walk_count < CAP_RECORD_MAX {
+                walked[walk_count] = (ptr, id);
             }
+            walk_count = walk_count.saturating_add(1);
             let next = image[usize::from(ptr) + 1] & 0xFC;
             if next == ptr {
                 cap_walk_truncated = true;
@@ -326,13 +384,78 @@ impl CfgShadow {
             ptr = next;
             steps += 1;
         }
+        // A chain longer than the record array means the walked tail
+        // can't be re-linked — the spliced guest chain is a strict
+        // prefix and the truncation is journaled.
+        if walk_count > CAP_RECORD_MAX {
+            cap_walk_truncated = true;
+        }
+
+        let mut caps = [0u8; CAP_RECORD_MAX];
+        let mut cap_count = 0usize;
+        let mut hidden = [0u8; CAP_RECORD_MAX];
+        let mut hidden_count = 0usize;
+        let mut msix = None;
+        let mut excised_dwords = 0u64;
+        for &(off, id) in walked[..walk_count.min(CAP_RECORD_MAX)].iter() {
+            if id == CAP_ID_MSI || id == CAP_ID_MSIX {
+                hidden[hidden_count] = off;
+                hidden_count += 1;
+                let span = if id == CAP_ID_MSIX {
+                    msix = Some(off);
+                    MSIX_CAP_LEN
+                } else {
+                    let ctrl = u16::from_le_bytes([
+                        image[usize::from(off) + 2],
+                        image[usize::from(off) + 3],
+                    ]);
+                    msi_cap_len(ctrl)
+                };
+                excise_span(&mut excised_dwords, off, span);
+            } else {
+                caps[cap_count] = off;
+                cap_count += 1;
+            }
+        }
+        // Splice: CAP_PTR names the first kept cap (0 = empty list),
+        // each kept cap's `next` names the next kept cap.
+        image[CAP_PTR_OFF] = caps.first().copied().unwrap_or(0);
+        for (j, &off) in caps[..cap_count].iter().enumerate() {
+            image[usize::from(off) + 1] = caps.get(j + 1).copied().unwrap_or(0);
+        }
+
+        // Curated BARs (DQ-33-4): a memory BAR the caller does not
+        // advertise (`declared_len == 0`) reads unassigned — zero its
+        // image dwords and mark them excised so a guest write drops
+        // under the excision class. I/O BARs are never curated
+        // (DQ-33-2: the real dword stays, deny-and-document); absent
+        // and reserved slots have nothing to hide. The decoded
+        // `bar_kind`/`bar_base` keep the REAL shape — evidence is
+        // honest; only the guest-facing bytes lie ("unimplemented").
+        let mut bar = 0usize;
+        while bar < BAR_COUNT {
+            let is_mem = matches!(bar_kind[bar], BarKind::Mem32 | BarKind::Mem64);
+            if is_mem && declared_len[bar] == 0 {
+                image[BAR_OFF + 4 * bar..BAR_OFF + 4 * bar + 4].fill(0);
+                excise_span(&mut excised_dwords, (BAR_OFF + 4 * bar) as u8, 4);
+                if bar_kind[bar] == BarKind::Mem64 && bar + 1 < BAR_COUNT {
+                    image[BAR_OFF + 4 * bar + 4..BAR_OFF + 4 * bar + 8].fill(0);
+                    excise_span(&mut excised_dwords, (BAR_OFF + 4 * bar + 4) as u8, 4);
+                    bar += 1;
+                }
+            }
+            bar += 1;
+        }
 
         Ok(Self {
             image,
             caps,
             cap_count,
+            hidden,
+            hidden_count,
             cap_walk_truncated,
             msix,
+            excised_dwords,
             bar_kind,
             bar_base,
             bar_probe: [false; BAR_COUNT],
@@ -341,10 +464,18 @@ impl CfgShadow {
         })
     }
 
-    /// The walked capability list (offsets into the image).
+    /// The GUEST-VISIBLE capability chain — walked caps minus the
+    /// excised set, in original order (offsets into the image).
     #[must_use]
     pub fn capabilities(&self) -> &[u8] {
         &self.caps[..self.cap_count.min(CAP_RECORD_MAX)]
+    }
+
+    /// The excised capability offsets — the journal's `CapHidden`
+    /// entries (DQ-33-4): caps the guest chain no longer reaches.
+    #[must_use]
+    pub fn hidden_caps(&self) -> &[u8] {
+        &self.hidden[..self.hidden_count]
     }
 
     /// `true` when the walk abandoned the list — hostile or malformed.
@@ -353,10 +484,19 @@ impl CfgShadow {
         self.cap_walk_truncated
     }
 
-    /// MSI-X cap offset when the list carried one.
+    /// MSI-X cap offset when the real chain carried one — walked
+    /// evidence only; the cap is excised from the guest chain
+    /// (33.3 / DQ-33-4).
     #[must_use]
     pub fn msix_cap(&self) -> Option<u8> {
         self.msix
+    }
+
+    /// The caller-declared advertised extent for `bar` in bytes —
+    /// `0` for unadvertised (curated) or I/O BARs.
+    #[must_use]
+    pub fn declared_len(&self, bar: usize) -> u32 {
+        self.declared_len[bar]
     }
 
     /// Decoded BAR kind.
@@ -405,14 +545,6 @@ impl CfgShadow {
             BarKind::Mem64High => None,
             BarKind::Mem32 | BarKind::Mem64 | BarKind::Io | BarKind::Reserved => Some(bar),
             BarKind::Absent => None,
-        }
-    }
-
-    /// Whether the write offset falls inside the MSI-X cap region.
-    fn in_msix(&self, off: usize) -> bool {
-        match self.msix {
-            Some(cap) => (usize::from(cap)..usize::from(cap) + MSIX_CAP_LEN).contains(&off),
-            None => false,
         }
     }
 
@@ -505,6 +637,14 @@ impl CfgShadow {
         // ── BAR region ────────────────────────────────────────────
         if (BAR_OFF..BAR_OFF + 4 * BAR_COUNT).contains(&off) && off % 4 == 0 {
             let bar = (off - BAR_OFF) / 4;
+            // A curated (unadvertised) slot drops under the excision
+            // class before any kind dispatch — P33-R4.
+            if self.excised_dwords >> (off >> 2) & 1 == 1 {
+                self.drops.note(DropClass::Excised);
+                return Ok(WriteVerdict::Dropped {
+                    class: DropClass::Excised,
+                });
+            }
             let Some(owner) = self.bar_owner(bar) else {
                 self.drops.note(DropClass::AbsentBar);
                 return Ok(WriteVerdict::Dropped {
@@ -521,6 +661,17 @@ impl CfgShadow {
                 self.drops.note(DropClass::BarPartial);
                 return Ok(WriteVerdict::Dropped {
                     class: DropClass::BarPartial,
+                });
+            }
+            // DQ-33-2 deny-and-document: an I/O BAR's shadow dword is
+            // read-only — the write is dropped, never shadowed, never
+            // forwarded. (Linux `e1000e` never enables the I/O BAR:
+            // `pci_enable_device_mem` claims IORESOURCE_MEM windows
+            // only.)
+            if self.bar_kind[owner] == BarKind::Io {
+                self.drops.note(DropClass::ReadOnly);
+                return Ok(WriteVerdict::Dropped {
+                    class: DropClass::ReadOnly,
                 });
             }
             let lo = bar == owner;
@@ -602,15 +753,16 @@ impl CfgShadow {
             return Ok(WriteVerdict::StatusIgnored);
         }
 
-        // ── MSI-X cap region — shadowed only ──────────────────────
-        if (0..sz).any(|i| self.in_msix(off + i)) {
-            let bytes = value.to_le_bytes();
-            for i in 0..sz {
-                if self.in_msix(off + i) {
-                    self.image[off + i] = bytes[i];
-                }
-            }
-            return Ok(WriteVerdict::MsixShadowed);
+        // ── excised span — dropped under the excision class ───────
+        // An excised cap's bytes (the guest chain can no longer reach
+        // them; a write here is a direct probe of the hidden surface)
+        // or a curated BAR's dwords. Nothing is stored — the excised
+        // surface does not exist for the guest (P33-R4).
+        if (0..sz).any(|i| self.excised_dwords >> ((off + i) >> 2) & 1 == 1) {
+            self.drops.note(DropClass::Excised);
+            return Ok(WriteVerdict::Dropped {
+                class: DropClass::Excised,
+            });
         }
 
         self.drops.note(DropClass::ReadOnly);

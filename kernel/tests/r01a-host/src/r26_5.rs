@@ -1,19 +1,24 @@
 //! Phase 26.5 — pow2 multi-page IoMem residual (24.8a carry + adversarial
-//! F-3): the claim plan's IoMem gate is the ratified **restrict**
-//! disposition — one aligned 4 KiB page (`size_bits == 12`) is the only
-//! claimable window shape, fail-closed at plan time.
+//! F-3), **updated by 33.3 (DQ-33-3)**: the restrict is LIFTED — a
+//! multi-page `MmioWindow` now slices at mint into one
+//! `size_bits == 12` IoMem cap per page, declared order, contiguous
+//! slots. What refuses today is only the claim PAGE BUDGET
+//! (`MAX_CLAIM_IOMEM_PAGES`), still `ClaimError::Failed` →
+//! `SYS_ERR_DEVICE_FAILED`, still whole-claim atomic.
 //!
 //! Behavioral pins over the path-included `CapabilitySpace`:
-//! - A declared window whose length is not exactly one page refuses the
-//!   whole claim: pow2 multi-page (`0x2000`, `0x4000`, the framebuffer
-//!   record's 4 MiB pow2-rounded extent) and non-pow2 page multiples
-//!   (`0x3000`) alike — `SYS_VSPACE_MAP_FRAME` serves `size_bits == 12`
-//!   frames only, so a larger cap would mint unmappable (the F-3
-//!   dead-cap class). No ownership record, no installed caps.
-//! - The error class is `ClaimError::Failed` → `SYS_ERR_DEVICE_FAILED`
-//!   — the terminally-unsatisfiable declare-time defect class the 24.8a
-//!   pow2 gate already used — never conflated with `CLAIM_INVALID`
-//!   (caller-encoding errors).
+//! - A multi-page declared window mints `len/4096` per-page IoMem caps
+//!   — pow2 (`0x2000`, `0x4000`) and non-pow2 page multiples
+//!   (`0x3000`) alike — each mappable by `SYS_VSPACE_MAP_FRAME`'s
+//!   `size_bits == 12`-only gate (the F-3 dead-cap class is gone).
+//! - A declared program exceeding the page budget (the framebuffer
+//!   record's 4 MiB pow2-rounded extent is far past it) refuses the
+//!   whole claim: DEVICE_FAILED, no ownership record, no installed
+//!   caps — never a truncated window set.
+//! - The error class stays `ClaimError::Failed` →
+//!   `SYS_ERR_DEVICE_FAILED` — the terminally-unsatisfiable
+//!   declare-time defect class — never conflated with
+//!   `CLAIM_INVALID` (caller-encoding errors).
 //! - Unaligned/sub-page shapes still cannot declare (`MmioWindow::new`)
 //!   and the plan's belt re-checks them anyway.
 //! - Existing valid claims are unaffected: a one-page window still
@@ -222,7 +227,7 @@ mod tests {
         assert_eq!(
             space.device_claim(caller_cap, packed(1, id), 0, base_slot, 0, 30),
             Err(ClaimError::Failed),
-            "declared window outside the one-page claimable shape is terminally refused"
+            "a declared program past the claim page budget is terminally refused"
         );
         let dev = DeviceId::platform(DECLARED_DEVICE_NAMESPACE, id);
         assert_eq!(
@@ -242,41 +247,87 @@ mod tests {
         );
     }
 
-    // ── Pow2 multi-page: the F-3 residual class ─────────────────────
+    // ── Multi-page windows: sliced at mint (33.3 / DQ-33-3) ─────────
 
-    /// A declared 8 KiB window (aligned, pow2 — the pre-26.5 claimable-
-    /// but-unmappable class) refuses at plan time: DEVICE_FAILED, no
-    /// ownership record, no caps installed.
+    /// Assert a claim mints one `size_bits == 12` IoMem cap per page of
+    /// each declared window — consecutive slots, ascending phys — with
+    /// the device handle trailing.
+    fn assert_minted_pages(
+        space: &mut CapabilitySpace,
+        root: u64,
+        base_slot: u64,
+        phys: u64,
+        pages: u64,
+    ) {
+        for p in 0..pages {
+            let cap = space
+                .test_slot_cap(root, (base_slot + p) as usize)
+                .expect("per-page IoMem cap installed");
+            assert_eq!(cap.cap_type, CapType::IoMem);
+            let frame = space
+                .frame_object(cap.object_ref)
+                .expect("claim-minted frame object");
+            assert_eq!(
+                frame.size_bits(),
+                crate::syscall::FRAME_OBJECT_SIZE_BITS_4K,
+                "page {p} is the map-servable shape"
+            );
+            assert_eq!(
+                frame.phys_base().as_u64(),
+                phys + p * 0x1000,
+                "page {p} covers its slice of the declared window"
+            );
+        }
+    }
+
+    /// A declared 8 KiB window — the pre-33.3 refused shape — now mints
+    /// two per-page IoMem caps, then the device handle.
     #[test]
-    fn r26_5_pow2_two_page_window_refused_at_plan() {
+    fn r26_5_pow2_two_page_window_mints_per_page_caps() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _cleanup = ClaimTablesCleanup;
         let (mut space, root, caller_cap) =
             fresh_space_with(tree_with_window(7, 0xFE90_0000, 0x2000));
-        assert_plan_refused(&mut space, &caller_cap, root, 7, 10);
+        space
+            .device_claim(&caller_cap, packed(1, 7), 0, 10, 0, 30)
+            .expect("two-page window claims");
+        assert_minted_pages(&mut space, root, 10, 0xFE90_0000, 2);
+        assert_eq!(
+            space.test_slot_cap(root, 12).map(|c| c.cap_type),
+            Some(CapType::VirtioDevice),
+            "the handle trails the two-page window"
+        );
+        assert_eq!(
+            ownership::claim_state(&DeviceId::platform(DECLARED_DEVICE_NAMESPACE, 7)),
+            Some(ClaimRecordState::Live)
+        );
     }
 
-    /// The bound is size-exact, not just "larger than a page": 16 KiB and
-    /// 1 MiB pow2 windows refuse identically.
+    /// 16 KiB pow2 → 4 caps. 1 MiB pow2 = 256 pages exceeds the claim
+    /// page budget — the bound refuses, whole-claim atomic.
     #[test]
-    fn r26_5_pow2_larger_windows_refused_at_plan() {
+    fn r26_5_pow2_larger_windows_mint_then_budget_refuses() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _cleanup = ClaimTablesCleanup;
         let (mut space, root, caller_cap) =
             fresh_space_with(tree_with_window(8, 0xFE90_0000, 0x4000));
-        assert_plan_refused(&mut space, &caller_cap, root, 8, 10);
+        space
+            .device_claim(&caller_cap, packed(1, 8), 0, 10, 0, 30)
+            .expect("four-page window claims");
+        assert_minted_pages(&mut space, root, 10, 0xFE90_0000, 4);
 
         let (mut space, root, caller_cap) =
             fresh_space_with(tree_with_window(9, 0xFE00_0000, 0x10_0000));
         assert_plan_refused(&mut space, &caller_cap, root, 9, 10);
     }
 
-    /// The live-contract pin: the declared framebuffer record's shape —
-    /// `fb.size.next_power_of_two()` (4 MiB on the TCG QEMU GOP mode) —
-    /// is exactly the refused class. Flagged to the architect: the init
-    /// `device_claim` for the console (`init/src/main.rs`) now reports
-    /// DEVICE_FAILED; the record's declaration must be trimmed or the
-    /// deferred map-slice decomposition restored for it to claim again.
+    /// The framebuffer record's shape — `fb.size.next_power_of_two()`
+    /// (4 MiB = 1024 pages on the TCG QEMU GOP mode) — now exceeds the
+    /// claim page budget outright: still DEVICE_FAILED, no partial
+    /// install, but the refusal is the 33.3 bound, not the 26.5 shape
+    /// gate. Flagged to the architect: a framebuffer-sized claim now
+    /// needs a record whose extent fits the budget (or the claim's
+    /// page budget needs the deferred growth).
     #[test]
     fn r26_5_framebuffer_sized_window_refused_at_plan() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -286,28 +337,40 @@ mod tests {
         assert_plan_refused(&mut space, &caller_cap, root, 3, 10);
     }
 
-    /// Fail-closed is whole-claim atomic: a record mixing one claimable
-    /// page with one two-page window refuses — no partial window set is
-    /// ever installed (§2.3).
+    /// A record mixing a one-page window with a two-page window mints
+    /// both — 3 consecutive IoMem caps in declared-window order
+    /// (§2.2), then the handle.
     #[test]
-    fn r26_5_mixed_window_set_refuses_whole_claim() {
+    fn r26_5_mixed_window_set_mints_all_pages() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _cleanup = ClaimTablesCleanup;
         let (mut space, root, caller_cap) = fresh_space_with(tree_with_mixed_windows(10));
-        assert_plan_refused(&mut space, &caller_cap, root, 10, 10);
+        space
+            .device_claim(&caller_cap, packed(1, 10), 0, 10, 0, 30)
+            .expect("mixed window set claims");
+        assert_minted_pages(&mut space, root, 10, 0xFE90_0000, 1);
+        assert_minted_pages(&mut space, root, 11, 0xFEA0_0000, 2);
+        assert_eq!(
+            space.test_slot_cap(root, 13).map(|c| c.cap_type),
+            Some(CapType::VirtioDevice),
+            "the handle trails both windows' pages"
+        );
     }
 
     // ── Non-pow2 / odd-size leftovers ───────────────────────────────
 
-    /// A non-pow2 page-multiple (three pages) declares but refuses the
-    /// claim — same terminal class as the pow2 multi-page residual.
+    /// A non-pow2 page-multiple (three pages) mints three per-page
+    /// caps — the pow2 requirement died with the 26.5 restrict.
     #[test]
-    fn r26_5_non_pow2_window_refused_at_plan() {
+    fn r26_5_non_pow2_window_mints_per_page_caps() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _cleanup = ClaimTablesCleanup;
         let (mut space, root, caller_cap) =
             fresh_space_with(tree_with_window(11, 0xFE90_0000, 0x3000));
-        assert_plan_refused(&mut space, &caller_cap, root, 11, 10);
+        space
+            .device_claim(&caller_cap, packed(1, 11), 0, 10, 0, 30)
+            .expect("three-page window claims");
+        assert_minted_pages(&mut space, root, 10, 0xFE90_0000, 3);
     }
 
     /// Shapes the declare gate already stops — unaligned base, sub-page,
@@ -332,27 +395,33 @@ mod tests {
         );
         let plan = crate::source_pins::read_anchor("kernel/src/cap/space.rs");
         assert!(
-            plan.contains("window.phys() % 4096 != 0 || len != 4096"),
-            "the claim plan belts the exact one-page shape"
+            plan.contains("window.phys() % 4096 != 0 || len % 4096 != 0"),
+            "the claim plan belts the page-multiple shape (33.3)"
+        );
+        assert!(
+            plan.contains("size_bits: 12"),
+            "every minted IoMem cap is one page"
         );
     }
 
     // ── Error class ─────────────────────────────────────────────────
 
     /// The refusal is `ClaimError::Failed` → `SYS_ERR_DEVICE_FAILED`:
-    /// a declared record the claim can never serve is the 24.8a
-    /// terminally-unsatisfiable defect class — a permanent property of
-    /// the record (recorded nowhere), distinct from `CLAIM_INVALID`
-    /// which names malformed *caller* encodings.
+    /// a declared record the claim can never serve (33.3: more pages
+    /// than the claim budget) is the 24.8a terminally-unsatisfiable
+    /// defect class — a permanent property of the record (recorded
+    /// nowhere), distinct from `CLAIM_INVALID` which names malformed
+    /// *caller* encodings.
     #[test]
     fn r26_5_refusal_error_class_is_device_failed() {
         let _g = TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let _cleanup = ClaimTablesCleanup;
+        // 128-page window >> MAX_CLAIM_IOMEM_PAGES — the bound refuses.
         let (mut space, _root, caller_cap) =
-            fresh_space_with(tree_with_window(12, 0xFE90_0000, 0x2000));
+            fresh_space_with(tree_with_window(12, 0xFE90_0000, 0x8_0000));
         let err = space
             .device_claim(&caller_cap, packed(1, 12), 0, 10, 0, 30)
-            .expect_err("two-page window refuses");
+            .expect_err("over-budget window refuses");
         assert_eq!(err, ClaimError::Failed);
         assert_eq!(
             err.as_return_code(),
@@ -485,7 +554,7 @@ mod tests {
                 DeviceCapabilities::from_bits(0),
                 InterruptSource::LegacyIsaLine { line: 0 },
             )
-            .try_with_mmio_window(0xFEA0_0000, 0x2000)
+            .try_with_mmio_window(0xFEA0_0000, 0x10_0000)
             .expect("window declares"),
         )
         .expect("dev14 registers");
@@ -494,7 +563,7 @@ mod tests {
         assert_eq!(
             space2.device_claim(&caller_cap2, packed(1, 14), 0, 10, 0, 30),
             Err(ClaimError::Failed),
-            "the oversized sibling refuses"
+            "the over-budget sibling refuses (256 pages > the claim bound)"
         );
         space2
             .device_claim(&caller_cap2, packed(1, 13), 0, 10, 0, 30)

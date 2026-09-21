@@ -116,9 +116,8 @@ impl MmioWindow {
     /// non-overflowing, and — F-24.8a-4 (§1.3/§2.2 hardening) — the
     /// window is claimable only as pages: `phys` is 4 KiB-aligned and
     /// `len` a nonzero 4 KiB multiple so every 4 KiB slice is mappable
-    /// by the `size_bits=12`-only map path. Non-power-of-two multiples
-    /// (e.g. three pages) are legal at declare time — the claim plan's
-    /// pow2 gate rejects them terminally — but a misaligned or
+    /// by the `size_bits=12`-only map path. Since 33.3 the claim mints
+    /// one IoMem cap per page of `len`; a misaligned or
     /// sub-page-shaped window can never be mapped and fails closed here.
     pub const fn new(phys: u64, len: u64) -> Result<Self> {
         if len == 0 {

@@ -16,14 +16,16 @@
 //! the DDENV dereference and the volatile MMIO reads (the `pt/` model
 //! itself stays `forbid(unsafe_code)`).
 //!
-//! Child-CNode layout for the pt claim (spec `base_slot` 40):
-//! `IoMem@40..43` (the ≤4 BAR0 page slices the 32.2 authoring leg
-//! declared), `Interrupt@44` (when the record authors a line),
-//! `Authority(DEVICE_DMA)@45`, tagged-inert device handle@46.
-//! Choreo doorbells: I2D@48 (init→vmm), D2I@49 (vmm→init) — minted by
-//! the spec's `DomainSyncNotifs` under `pt`. Leg objects: IRQ-target
-//! Notification@50, evidence DmaDomain@51, DMA frames@52/53, IOAPIC
-//! page frame@54, scratch Frame@55.
+//! Child-CNode layout for the pt claim (spec `base_slot` 40), 33.3
+//! program (DQ-33-3): `IoMem@40..` — ONE cap per PAGE of every declared
+//! window (the e1000 record carries BAR0 32 + BAR1 32 + BAR3 4 = 68
+//! pages → `IoMem@40..107`), then `Interrupt`, `Authority(DEVICE_DMA)`,
+//! and the tagged-inert device handle — claim window `40..110`.
+//! **33.4 flag:** the grown window now covers the spec's doorbell/leg
+//! slots (I2D@48, D2I@49, Notification@50, DmaDomain@51, DMA
+//! frames@52/53, IOAPIC frame@54, scratch@55) — the init spec must
+//! relocate them above the window before the TCG re-leg; the claim
+//! preflight's occupied-slot refusal is the failure otherwise.
 //!
 //! GCP-6 handshake (anchor is init-owned at `anchor_base+1`):
 //! legs done → `LEGS_DONE` → init revokes the pt anchor → `REVOKED` →
@@ -114,6 +116,12 @@ const PT_MIRROR_GPA: u64 = PT_APERTURE_LO;
 /// GPAs used by the typed-refusal legs (each refused before install).
 const PT_REFUSE_GPA_A: u64 = 0x0800_8000;
 const PT_REFUSE_GPA_B: u64 = 0x0800_9000;
+/// Curated BAR slots (DQ-33-4): BAR1 (second memory window) and BAR3
+/// (the MSI-X window BAR) stay authored in the record but read
+/// unassigned to the guest — an advertised-but-unserveable BAR would
+/// wedge the driver on unmapped pages; an unassigned one it simply
+/// skips.
+const PT_CURATED_BARS: u32 = (1 << 1) | (1 << 3);
 
 /// The e1000's `STATUS` register offset inside BAR0 (82574-family).
 const E1000_STATUS_OFF: u64 = 0x08;
@@ -214,7 +222,6 @@ fn verdict_name(v: WriteVerdict) -> &'static str {
         WriteVerdict::BarProbe { .. } => "BarProbe",
         WriteVerdict::BarProgram { .. } => "BarProgram",
         WriteVerdict::CommandForwarded { .. } => "CommandForwarded",
-        WriteVerdict::MsixShadowed => "MsixShadowed",
         WriteVerdict::StatusIgnored => "StatusIgnored",
         WriteVerdict::Dropped { .. } => "Dropped",
     }
@@ -357,10 +364,25 @@ fn ddenv_phase(vm_cptr: u64, gmem_cptr: u64) -> bool {
         phys_base: 0,
         cap_slot: 0,
     }; MAX_CLAIM_WINDOWS];
-    let wc = usize::from(dev.mmio_count).min(MAX_CLAIM_WINDOWS);
-    for (i, w) in windows.iter_mut().enumerate().take(wc) {
-        w.phys_base = dev.mmio[i].phys_base;
-        w.cap_slot = u64::from(dev.mmio[i].cap_slot);
+    // 33.3 (DQ-33-3): DDENV publishes one entry per declared window;
+    // the claim installed one IoMem cap per PAGE of each window, so
+    // the ClaimSet expands each entry into `len / 4096` consecutive
+    // per-page windows. A program larger than the bound fails loudly
+    // — never a silently truncated window set.
+    let mut wc = 0usize;
+    for i in 0..usize::from(dev.mmio_count).min(dev.mmio.len()) {
+        let w = &dev.mmio[i];
+        let pages = (w.len / 4096) as usize;
+        for p in 0..pages {
+            if wc >= MAX_CLAIM_WINDOWS {
+                leg_fail("ddenv-window-overflow", w.len);
+            }
+            windows[wc] = ClaimedWindow {
+                phys_base: w.phys_base + p as u64 * 0x1000,
+                cap_slot: u64::from(w.cap_slot) + p as u64,
+            };
+            wc += 1;
+        }
     }
     let set = ClaimSet {
         device_handle: u64::from(dev.handle_slot),
@@ -476,10 +498,41 @@ fn cfg_phase() {
         }
     }
 
-    // The 32.2 leg authored `wc` one-page windows off BAR0 — the
-    // declared extent the probe mask advertises is wc * 4 KiB.
+    // 33.3 (DQ-33-3/-4): the guest-advertised per-BAR extents. Each
+    // mem BAR's advertisement is the length of the claim's window run
+    // at its decoded base — EXCEPT the curated set, which stays
+    // unassigned (declared_len 0 → reads 0, writes drop `Excised`).
+    // I/O BARs advertise nothing; the shadow serves them read-only.
     let mut declared_len = [0u32; BAR_COUNT];
-    declared_len[0] = (set().window_count as u32) * 0x1000;
+    for bar in 0..BAR_COUNT {
+        let Ok(lo) = door().device_cfg_read(0x10 + 4 * bar as u16) else {
+            continue;
+        };
+        if lo == 0 || lo & 1 != 0 {
+            continue; // absent or I/O — nothing advertised
+        }
+        if PT_CURATED_BARS >> bar & 1 != 0 {
+            continue; // authored-but-curated: guest sees unassigned
+        }
+        let base = if (lo >> 1) & 3 == 2 && bar + 1 < BAR_COUNT {
+            let Ok(hi) = door().device_cfg_read(0x14 + 4 * bar as u16) else {
+                continue;
+            };
+            (u64::from(hi) << 32) | u64::from(lo & !0xF)
+        } else {
+            u64::from(lo & !0xF)
+        };
+        // The BAR's authored window run is the consecutive per-page
+        // windows starting at its base.
+        let mut pages = 0u32;
+        while set().windows[..set().window_count]
+            .iter()
+            .any(|w| w.phys_base == base + u64::from(pages) * 0x1000)
+        {
+            pages += 1;
+        }
+        declared_len[bar] = pages * 0x1000;
+    }
     let built = match CfgShadow::build(door(), declared_len) {
         Ok(s) => s,
         Err(e) => {
@@ -492,6 +545,12 @@ fn cfg_phase() {
     unsafe { (*ptr::addr_of_mut!(PT_SHADOW)).write(built) };
     print("[vmm_smoke] pt cfg shadow built caps=");
     print_u64(shadow().capabilities().len() as u64);
+    print(" hidden=");
+    print_u64(shadow().hidden_caps().len() as u64);
+    for &off in shadow().hidden_caps() {
+        print(" excised@0x");
+        print_hex(u64::from(off));
+    }
     print(" msix=");
     print_u64(shadow().msix_cap().is_some() as u64);
     print(" intline=");

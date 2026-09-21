@@ -367,8 +367,11 @@ mod tests {
         assert_eq!(shadow.bar_base(0), BAR0_PHYS);
         assert_eq!(shadow.interrupt_pin(), 1);
         assert_eq!(shadow.interrupt_line(), 5);
-        assert_eq!(shadow.capabilities(), &[0xC8, 0xD0, 0xE0]);
-        assert_eq!(shadow.msix_cap(), Some(0xE0));
+        // 33.3 (DQ-33-4): MSI + MSI-X are excised from the guest
+        // chain — PM @0xC8 is the only walked cap a guest reaches.
+        assert_eq!(shadow.capabilities(), &[0xC8]);
+        assert_eq!(shadow.hidden_caps(), &[0xD0, 0xE0]);
+        assert_eq!(shadow.msix_cap(), Some(0xE0), "walked evidence kept");
         assert!(!shadow.cap_walk_truncated());
     }
 
@@ -379,7 +382,8 @@ mod tests {
         let mut door = MockDoor::new(looped_cap_image());
         let shadow = build(&mut door);
         assert!(shadow.cap_walk_truncated());
-        assert_eq!(shadow.capabilities(), &[0xC8, 0xD0]);
+        assert_eq!(shadow.capabilities(), &[0xC8]);
+        assert_eq!(shadow.hidden_caps(), &[0xD0], "the looping MSI is excised");
         assert_eq!(shadow.msix_cap(), None, "MSI-X cap unreachable past the loop");
     }
 
@@ -424,16 +428,18 @@ mod tests {
             Ok(WriteVerdict::StatusIgnored)
         );
 
-        // MSI-X cap dword write (aligned — the cap's msg_ctrl/table
-        // fields) → shadowed; read returns the guest's bytes, no
-        // door call.
+        // MSI-X cap dword write — the cap is excised from the guest
+        // chain (33.3): a write probing its span is a drop, the image
+        // keeps the real bytes, no door call.
         let before = door.log.len();
         assert_eq!(
             shadow.write(&mut door, 0xE0, 4, 0xC000_0000),
-            Ok(WriteVerdict::MsixShadowed)
+            Ok(WriteVerdict::Dropped {
+                class: DropClass::Excised
+            })
         );
-        assert_eq!(shadow.read(0xE0, 4), Ok(0xC000_0000));
-        assert_eq!(door.log.len(), before, "no door call for a shadowed write");
+        assert_eq!(shadow.read(0xE0, 4), Ok(0x0000_0011));
+        assert_eq!(door.log.len(), before, "no door call for an excised write");
 
         // Read-only offset → dropped + counted.
         assert_eq!(
@@ -517,11 +523,13 @@ mod tests {
                 class: DropClass::AbsentBar
             })
         );
-        // MSI-X cap interior write (the PBA/“msg-addr” dword) →
-        // shadowed, NOT a drop.
+        // MSI-X cap interior write (the PBA/“msg-addr” dword) — the
+        // excised span drops under its own class (P33-R4).
         assert_eq!(
             shadow.write(&mut door, 0xE8, 4, 0x0000_0042),
-            Ok(WriteVerdict::MsixShadowed)
+            Ok(WriteVerdict::Dropped {
+                class: DropClass::Excised
+            })
         );
         // Cap-list beyond-end: offset 0xF8 is past the last walked cap
         // (0xE0) and inside cap space — read-only drop.
@@ -539,8 +547,9 @@ mod tests {
         assert_eq!(drops.count(DropClass::BarPartial), 1);
         assert_eq!(drops.count(DropClass::AbsentBar), 1);
         assert_eq!(drops.count(DropClass::ReadOnly), 1);
+        assert_eq!(drops.count(DropClass::Excised), 1);
         assert_eq!(drops.count(DropClass::DoorRefused), 0);
-        assert_eq!(drops.total(), 6);
+        assert_eq!(drops.total(), 7);
     }
 
     /// A door-refused command write is counted (DoorRefused) and the

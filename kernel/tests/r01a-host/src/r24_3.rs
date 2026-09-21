@@ -681,6 +681,7 @@ mod tests {
             cdt_nodes_before,
             "unwind leaks no CDT nodes"
         );
-        assert_eq!(ownership::claim_capacity_free(), (64, 64));
+        // 33.3: the binding table grew to cover the 72-cap e1000 claim.
+        assert_eq!(ownership::claim_capacity_free(), (64, 128));
     }
 }

@@ -265,7 +265,7 @@ impl InventoryPage {
             Some(ResolvedClaim::Device {
                 index,
                 window_len: crate::ddenv::device_window_len(
-                    rec.mmio_count,
+                    &rec.mmio[..(rec.mmio_count as usize).min(INVENTORY_MAX_MMIO)],
                     rec.irq_count,
                     rec.has_dma_scope != 0,
                 ),

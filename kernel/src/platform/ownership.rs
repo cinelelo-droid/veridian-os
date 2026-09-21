@@ -392,7 +392,12 @@ impl Default for OwnershipTable {
 // new generation, so a stale binding can never alias a new derivation
 // (lookups fail closed). Revocation orphans become unreachable on lookup;
 // `unbind_cap` is the sweep hook for Phase 24.5 cleanup.
-pub const MAX_DEVICE_BINDINGS: usize = 64;
+/// Bound on live cap→device bindings across all claims (33.3 /
+/// DQ-33-3): per-page IoMem minting multiplies a claim's binding count
+/// — the e1000 record alone carries 68 IoMem caps + irq + dma + handle
+/// + anchor (72 bindings), so the table grew from 64 to cover the real
+/// program plus simultaneous sibling claims.
+pub const MAX_DEVICE_BINDINGS: usize = 128;
 
 /// One cap→device binding: the cap instance at `(cdt_node, cdt_gen)`
 /// derives from `device`'s claim at `claim_gen`.
