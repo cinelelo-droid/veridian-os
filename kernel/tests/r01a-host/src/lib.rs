@@ -7303,6 +7303,14 @@ pub mod r33_6;
 // AMD-Vi bookkeeping-shape source pins.
 pub mod r34_1;
 
+// ─── Phase 34.2 (p34/2-door): the claim-attach composition inside
+// SYS_DMA_ATTACH_DEVICE — the release predicate lattice (capless /
+// CSpace-stamped / blocked DID outcomes) exercised on the real
+// `IommuManager` + real `CapabilitySpace`/`DeviceBroker` surfaces, and
+// the door's own sequencing (issuance → DID resolve → capless probe →
+// release → attach) + post-gate unwind pinned on the production arm.
+pub mod r34_2;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
