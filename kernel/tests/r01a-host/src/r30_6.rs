@@ -335,7 +335,11 @@ mod tests {
         for needle in [
             "| 71 | `SYS_VCPU_REGS` (**ALLOCATED** — A-29-1, Phase 30.1)",
             "| 73 | `SYS_GMEM_MAP_RANGE` (**ALLOCATED** — A-30-2, Phase 30.2)",
-            "| 74–79 | reserved",
+            // Phase 32.1 (p32/1-doors): rows 74/75 allocated by A-32-1/
+            // A-32-4 — the reserved span narrowed to 76–79.
+            "| 74 | `SYS_GMEM_MAP_IOMEM` (**ALLOCATED** — A-32-1, Phase 32.1)",
+            "| 75 | `SYS_DEVICE_CFG` (**ALLOCATED** — A-32-4, Phase 32.1)",
+            "| 76–79 | reserved",
         ] {
             assert!(
                 contract.contains(needle),

@@ -4856,6 +4856,30 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 }
             }
         }
+        crate::syscall::abi::SYS_GMEM_MAP_IOMEM => {
+            // A-32-1 (row 74): RDI = GuestMemory CPtr (WRITE), RSI =
+            // IoMem CPtr (WRITE), RDX = gpa, R10 = perms
+            // (READ|WRITE — EXEC refused). UC leaf (PWT|PCD).
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_handle(),
+                Err(_) => return u64::MAX,
+            };
+            let perms = match crate::vm::gmap_perms_from_bits(frame.r10) {
+                Ok(p) => p,
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_GMEM_MAP_IOMEM: {}", err.as_str());
+                    return err.as_return_code();
+                }
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.gmem_map_iomem(caller_root, frame.rdi, frame.rsi, frame.rdx, perms) {
+                Ok(()) => 0,
+                Err(err) => {
+                    crate::serial_println!("[VM] SYS_GMEM_MAP_IOMEM: {}", err.as_str());
+                    err.as_return_code()
+                }
+            }
+        }
         crate::syscall::abi::SYS_GMEM_UNMAP => {
             // RDI = GuestMemory CPtr (WRITE), RSI = GPA.
             let caller_root = match current_cspace_root() {
@@ -5226,6 +5250,29 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     0
                 }
                 Err(err) => err.as_return_code(),
+            }
+        }
+        crate::syscall::abi::SYS_DEVICE_CFG => {
+            // A-32-4 (row 75): RDI = device CPtr (claim-minted handle —
+            // working VIRTIO_DEVICES index or tagged-inert packed
+            // target), RSI = dword-aligned offset <0x1000, RDX = dir
+            // (0=read, 1=write), R10 = value. Out: RAX=0 and RDX = the
+            // read dword (dir 0); writes are masked to PCI_COMMAND
+            // IO|MEM|BME|INTX_DISABLE.
+            let caller_root = match current_cspace_root() {
+                Ok(r) => r.object_handle(),
+                Err(_) => return u64::MAX,
+            };
+            let mut space = crate::cap::space::CAP_SPACE.lock();
+            match space.device_cfg(caller_root, frame.rdi, frame.rsi, frame.rdx, frame.r10) {
+                Ok(dword) => {
+                    frame.rdx = dword;
+                    0
+                }
+                Err(err) => {
+                    crate::serial_println!("[SYSCALL] SYS_DEVICE_CFG: {:?}", err);
+                    err.as_return_code()
+                }
             }
         }
         _ => {

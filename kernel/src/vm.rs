@@ -543,6 +543,12 @@ pub struct GmemMapping {
     pub len_pages: u32,
     /// `GMAP_PERM_*` mask.
     pub perms: u8,
+    /// A-32-1 (row 74): the interval's leaf memory type — `true` marks
+    /// a claim-minted IoMem page mapped **uncacheable** (NPT PWT|PCD /
+    /// EPT MT=UC); `false` is ordinary write-back guest RAM. Part of
+    /// the coalesce predicate — a UC commit never merges with WB
+    /// neighbors.
+    pub uc: bool,
 }
 
 impl GmemMapping {
@@ -582,6 +588,34 @@ fn gmem_unwind_trace(gpa: u64) {
     let _ = GMEM_UNWIND_TRACE.lock().push(gpa);
 }
 
+/// r32_1 host-pin seam (`cfg(test)` only): each `ModelOnly`
+/// `backend_map_range` commit pushes the leaf parameters — the model
+/// PTE the tests assert the UC bit and perms on (the real NPT/EPT PTE
+/// is host-gated behind `hypervisor-*`; H-class evidence reads this
+/// record instead).
+#[cfg(test)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct GmemBackendMapRecord {
+    pub gpa_base: u64,
+    pub hpa_base: u64,
+    pub len_bytes: u64,
+    pub perms: u8,
+    pub uc: bool,
+}
+#[cfg(test)]
+pub static GMEM_BACKEND_TRACE: Mutex<heapless::Vec<GmemBackendMapRecord, 512>> =
+    Mutex::new(heapless::Vec::new());
+#[cfg(test)]
+fn gmem_backend_trace(gpa_base: u64, hpa_base: u64, len_bytes: u64, perms: u8, uc: bool) {
+    let _ = GMEM_BACKEND_TRACE.lock().push(GmemBackendMapRecord {
+        gpa_base,
+        hpa_base,
+        len_bytes,
+        perms,
+        uc,
+    });
+}
+
 /// §1.3 `GuestMemory` — the `Vm`-owned guest-physical address space.
 /// Created inside `SYS_VM_CREATE`; its cap is produced only by
 /// `SYS_VM_DERIVE_GMEM` as a CDT child of the `Vm` cap.
@@ -612,6 +646,23 @@ impl GuestMemoryObject {
         self.map_range(gpa, hpa, 1, perms)
     }
 
+    /// A-32-1 (row 74) `SYS_GMEM_MAP_IOMEM` — one 4 KiB claim-minted
+    /// IoMem page committed as a **UC leaf** (NPT PWT|PCD / EPT MT=UC).
+    /// Identical gates to [`Self::map_4k`] plus the ratified EXEC
+    /// refusal; the cap/ownership/exclusivity gates live in
+    /// `cap::space::gmem_map_iomem` (P32-R7).
+    pub fn map_iomem_4k(
+        &mut self,
+        gpa: u64,
+        hpa: PhysAddr,
+        perms: u8,
+    ) -> Result<(), VmmError> {
+        if perms & (crate::syscall::GMAP_PERM_EXEC as u8) != 0 {
+            return Err(VmmError::InvalidArgument("iomem map refuses EXEC"));
+        }
+        self.map_range_typed(gpa, hpa, 1, perms, true)
+    }
+
     /// §2.3 `SYS_GMEM_MAP_RANGE` (A-30-2, row 73) — map `pages`
     /// contiguous 4 KiB translations `gpa_base + i·4KiB → hpa_base +
     /// i·4KiB` under uniform `perms`, committing ONE tracker interval.
@@ -631,6 +682,22 @@ impl GuestMemoryObject {
         hpa_base: PhysAddr,
         pages: u64,
         perms: u8,
+    ) -> Result<(), VmmError> {
+        self.map_range_typed(gpa_base, hpa_base, pages, perms, false)
+    }
+
+    /// The `map_range` walk with an explicit leaf memory type —
+    /// `uc = true` commits a write-back-disabled leaf (A-32-1 IoMem).
+    /// Every check and the coalesce predicate below run on the same
+    /// rules; the `uc` flag only widens the merge predicate and sets
+    /// the leaf's memory-type bits in [`Self::backend_map_range`].
+    fn map_range_typed(
+        &mut self,
+        gpa_base: u64,
+        hpa_base: PhysAddr,
+        pages: u64,
+        perms: u8,
+        uc: bool,
     ) -> Result<(), VmmError> {
         if (gpa_base & 0xfff) != 0 || (hpa_base.as_u64() & 0xfff) != 0 {
             return Err(VmmError::InvalidGpa);
@@ -671,10 +738,15 @@ impl GuestMemoryObject {
         // diverges from the tables.
         let new_hpa_end = hpa_base.as_u64() + len_bytes;
         let left = self.mappings.iter().position(|iv| {
-            iv.perms == perms && iv.gpa_end() == gpa_base && iv.hpa_end() == hpa_base.as_u64()
+            iv.perms == perms
+                && iv.uc == uc
+                && iv.gpa_end() == gpa_base && iv.hpa_end() == hpa_base.as_u64()
         });
         let right = self.mappings.iter().position(|iv| {
-            iv.perms == perms && iv.gpa_base == new_gpa_end && iv.hpa_base == new_hpa_end
+            iv.perms == perms
+                && iv.uc == uc
+                && iv.gpa_base == new_gpa_end
+                && iv.hpa_base == new_hpa_end
         });
         // `len_pages` is u32 — a merge that would not fit falls back to
         // the separate-interval path below.
@@ -698,7 +770,7 @@ impl GuestMemoryObject {
             return Err(VmmError::OutOfMemory("gmem mapping tracker"));
         }
 
-        if let Err(err) = self.backend_map_range(gpa_base, hpa_base, len_bytes, perms) {
+        if let Err(err) = self.backend_map_range(gpa_base, hpa_base, len_bytes, perms, uc) {
             self.unmap_range_reverse(gpa_base, pages);
             return Err(err);
         }
@@ -723,6 +795,7 @@ impl GuestMemoryObject {
                     hpa_base: hpa_base.as_u64(),
                     len_pages: merged_len as u32,
                     perms,
+                    uc,
                 };
                 Ok(())
             }
@@ -733,6 +806,7 @@ impl GuestMemoryObject {
                     hpa_base: hpa_base.as_u64(),
                     len_pages: pages as u32,
                     perms,
+                    uc,
                 })
                 .map_err(|_| VmmError::OutOfMemory("gmem mapping tracker")),
         }
@@ -783,13 +857,16 @@ impl GuestMemoryObject {
     }
 
     /// Backend dispatch for [`Self::map_range`]: one contiguous
-    /// `len_bytes` run on the bound second-level table.
+    /// `len_bytes` run on the bound second-level table. `uc` selects
+    /// the leaf memory type (A-32-1 — uncacheable for claim-minted
+    /// IoMem; write-back otherwise).
     fn backend_map_range(
         &mut self,
         gpa_base: u64,
         hpa_base: PhysAddr,
         len_bytes: u64,
         perms: u8,
+        uc: bool,
     ) -> Result<(), VmmError> {
         match &mut self.backend_state {
             GmemBackendState::ModelOnly => {
@@ -799,16 +876,28 @@ impl GuestMemoryObject {
                 if GMEM_MAP_RANGE_FAIL_AFTER.load(Ordering::Relaxed) < len_bytes / 4096 {
                     return Err(VmmError::InvalidMapping("model map_range injected failure"));
                 }
+                #[cfg(test)]
+                gmem_backend_trace(gpa_base, hpa_base.as_u64(), len_bytes, perms, uc);
                 Ok(())
             }
             #[cfg(feature = "hypervisor-vmx")]
-            GmemBackendState::Vmx { ept } => ept
-                .map_range_4k(gpa_base, hpa_base, len_bytes, Self::ept_perms_for(perms)?)
-                .map_err(|_| VmmError::InvalidMapping("ept map_range_4k failed")),
+            GmemBackendState::Vmx { ept } => {
+                let mut perms = Self::ept_perms_for(perms)?;
+                if uc {
+                    perms = perms.uc();
+                }
+                ept.map_range_4k(gpa_base, hpa_base, len_bytes, perms)
+                    .map_err(|_| VmmError::InvalidMapping("ept map_range_4k failed"))
+            }
             #[cfg(feature = "hypervisor-svm")]
-            GmemBackendState::Svm { npt } => npt
-                .map_range_4k(gpa_base, hpa_base, len_bytes, Self::npt_perms_for(perms)?)
-                .map_err(|_| VmmError::InvalidMapping("npt map_range_4k failed")),
+            GmemBackendState::Svm { npt } => {
+                let mut perms = Self::npt_perms_for(perms)?;
+                if uc {
+                    perms = perms.uc();
+                }
+                npt.map_range_4k(gpa_base, hpa_base, len_bytes, perms)
+                    .map_err(|_| VmmError::InvalidMapping("npt map_range_4k failed"))
+            }
             #[allow(unreachable_patterns)]
             _ => Err(VmmError::BackendNotCompiled("no gmem backend compiled")),
         }
@@ -900,6 +989,7 @@ impl GuestMemoryObject {
                 hpa_base: iv.hpa_base + 4096,
                 len_pages: iv.len_pages - 1,
                 perms: iv.perms,
+                uc: iv.uc,
             };
         } else if gpa == iv.gpa_end() - 4096 {
             // Tail shrink.
@@ -913,6 +1003,7 @@ impl GuestMemoryObject {
                 hpa_base: iv.hpa_base + (gpa - iv.gpa_base) + 4096,
                 len_pages: iv.len_pages - left_pages - 1,
                 perms: iv.perms,
+                uc: iv.uc,
             };
             self.mappings[pos].len_pages = left_pages;
             // Preflighted above — the insert cannot run out of slots.

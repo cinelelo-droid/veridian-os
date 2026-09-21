@@ -736,6 +736,18 @@ pub fn gmem_map_range(
     if ret == 0 { Ok(pages) } else { Err(ret) }
 }
 
+/// A-32-1 (row 74): map ONE claim-minted `IoMem` page into a
+/// `GuestMemory` at `gpa` as a UC leaf. `perms` is `GMAP_PERM_READ`
+/// `|GMAP_PERM_WRITE` — EXEC is refused. Both caps carry WRITE; the
+/// IoMem page's OwningRoot must be the caller's CSpace root and no
+/// GuestMemory may already map the page (P32-R7). `gmem_unmap(gpa)`
+/// removes the leaf uniformly.
+#[inline(always)]
+pub fn gmem_map_iomem(gmem_cptr: u64, iomem_cptr: u64, gpa: u64, perms: u64) -> Result<(), u64> {
+    let ret = unsafe { syscall(SYS_GMEM_MAP_IOMEM, gmem_cptr, iomem_cptr, gpa, perms, 0) };
+    if ret == 0 { Ok(()) } else { Err(ret) }
+}
+
 /// Unmap a 4 KiB guest-physical page from a `GuestMemory`.
 #[inline(always)]
 pub fn gmem_unmap(gmem_cptr: u64, gpa: u64) -> Result<(), u64> {
@@ -842,6 +854,62 @@ pub fn device_claim(
     } else {
         Err(ret)
     }
+}
+
+/// A-32-4 (row 75) `SYS_DEVICE_CFG` — the claimed-function
+/// config-space door. `device_cptr` is the claim-minted handle (working
+/// or tagged-inert — the kernel resolves both), `offset` a
+/// dword-aligned index `< 0x1000`, `dir` is `DEVICE_CFG_DIR_*`.
+/// Reads return `Ok(dword)`; writes return `Ok(0)` and are refused
+/// unless `offset == PCI_COMMAND_CFG_OFFSET` and
+/// `value & !PCI_COMMAND_DOOR_MASK == 0` (IO|MEM|BME|INTX_DISABLE).
+#[inline(always)]
+pub fn device_cfg(device_cptr: u64, offset: u64, dir: u64, value: u64) -> Result<u64, u64> {
+    let mut ret: u64;
+    let mut out: u64;
+    unsafe {
+        core::arch::asm!(
+            "syscall",
+            inout("rax") SYS_DEVICE_CFG => ret,
+            inout("rdi") device_cptr => _,
+            inout("rsi") offset => _,
+            // rdx is kernel-written across the boundary (the read
+            // dword) — inout so LLVM cannot cache a stale value.
+            inout("rdx") dir => out,
+            inout("r10") value => _,
+            inout("r8") 0u64 => _,
+            inout("r9") 0u64 => _,
+            inout("r12") 0u64 => _,
+            inout("r13") 0u64 => _,
+            inout("r14") 0u64 => _,
+            inout("r15") 0u64 => _,
+            out("rcx") _,
+            out("r11") _,
+            options(nostack)
+        );
+    }
+    if ret == 0 { Ok(out) } else { Err(ret) }
+}
+
+/// A-32-4 read leg: the dword at `offset` of the claimed function's
+/// config space.
+#[inline(always)]
+pub fn device_cfg_read(device_cptr: u64, offset: u64) -> Result<u32, u64> {
+    device_cfg(device_cptr, offset, DEVICE_CFG_DIR_READ, 0).map(|dword| dword as u32)
+}
+
+/// A-32-4 write leg: set the masked `PCI_COMMAND` bits — `value` must
+/// already satisfy `value & !PCI_COMMAND_DOOR_MASK == 0` (the kernel
+/// preserves the off-mask bits and never writes the status half).
+#[inline(always)]
+pub fn device_cfg_write_command(device_cptr: u64, value: u32) -> Result<(), u64> {
+    device_cfg(
+        device_cptr,
+        PCI_COMMAND_CFG_OFFSET,
+        DEVICE_CFG_DIR_WRITE,
+        value as u64,
+    )
+    .map(|_| ())
 }
 
 // ── R0.8 driver-domain / VMM consuming surface (Phase 24.5e — F-22-9) ──

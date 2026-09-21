@@ -33,7 +33,7 @@ impl McfgEntry {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct McfgTable {
     pub entries: Vec<McfgEntry, MAX_MCFG_ENTRIES>,
 }

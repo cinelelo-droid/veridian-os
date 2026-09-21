@@ -101,7 +101,13 @@ const EPT_CAP_AD_BITS: u64 = 1 << 21;
 const EPT_READ: u64 = 1 << 0;
 const EPT_WRITE: u64 = 1 << 1;
 const EPT_EXEC: u64 = 1 << 2;
+const EPT_MEMORY_TYPE_UC: u64 = 0 << 3;
 const EPT_MEMORY_TYPE_WB: u64 = 6 << 3;
+// A-32-1 (row 74): abstract leaf memory-type selector — NOT an EPT
+// encoding bit (EPT packs the leaf memory type at bits 5:3, so bit 63
+// is the collision-free carrier). `EptPerms::uc()` sets it; the leaf
+// writer strips it and emits `EPT_MEMORY_TYPE_UC` instead of WB.
+const EPT_PERM_MEM_UC: u64 = 1 << 63;
 const EPT_ADDR_MASK: u64 = 0x000f_ffff_ffff_f000;
 const EPTP_WB: u64 = 6;
 const EPTP_4_LEVEL: u64 = 3 << 3;
@@ -478,6 +484,12 @@ impl EptPerms {
 
     pub const fn rwx() -> Self {
         Self::READ.union(Self::WRITE).union(Self::EXEC)
+    }
+
+    /// A-32-1 (row 74): postfix memory-type combinator — mark the leaf
+    /// uncacheable. The leaf writer selects `EPT_MEMORY_TYPE_UC`.
+    pub const fn uc(self) -> Self {
+        self.union(Self(EPT_PERM_MEM_UC))
     }
 }
 
@@ -1073,16 +1085,23 @@ impl Ept {
         let pdpt_i = ((gpa >> 30) & 0x1ff) as usize;
         let pd_i = ((gpa >> 21) & 0x1ff) as usize;
         let pt_i = ((gpa >> 12) & 0x1ff) as usize;
-        let bits = perms.bits();
+        let raw = perms.bits();
+        let bits = raw & !EPT_PERM_MEM_UC;
         if bits == 0 {
             return Err(VmxError::BadEptMapping);
         }
+        // A-32-1: the abstract UC selector picks MT=0 over the WB default.
+        let memory_type = if raw & EPT_PERM_MEM_UC != 0 {
+            EPT_MEMORY_TYPE_UC
+        } else {
+            EPT_MEMORY_TYPE_WB
+        };
 
         let pdpt = self.ensure_table(self.pml4, pml4_i, "ept-pdpt")?;
         let pd = self.ensure_table(pdpt, pdpt_i, "ept-pd")?;
         let pt = self.ensure_table(pd, pd_i, "ept-pt")?;
         unsafe {
-            table_mut(pt)[pt_i] = hpa.as_u64() | bits | EPT_MEMORY_TYPE_WB;
+            table_mut(pt)[pt_i] = hpa.as_u64() | bits | memory_type;
         }
         Ok(())
     }

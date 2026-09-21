@@ -2868,6 +2868,145 @@ impl CapabilitySpace {
         Ok(claim_gen)
     }
 
+    /// A-32-4 (row 75) `SYS_DEVICE_CFG` — the claimed-function
+    /// config-space door. `RAX`-visible contract: `Ok(dword)` for reads,
+    /// `Ok(0)` for writes; the syscall arm returns the read value in RDX.
+    ///
+    /// Gates: `VirtioDevice` cap with the direction's right (READ for
+    /// dir 0, WRITE for dir 1) + live CDT node — CDT liveness IS the
+    /// live claim generation; the bound claim (`ownership::binding_of`
+    /// on the cap's CDT edge) must be live and owned by the caller's
+    /// root (`owner_of` gen + packed-root match).
+    ///
+    /// BDF resolution (ratified dual-mint): an untagged `object_ref`
+    /// names a `VIRTIO_DEVICES` entry — read out its BDF, inactive
+    /// entries refuse; a `CLAIM_HANDLE_TAG`-tagged `object_ref` decodes
+    /// as a packed claim target and must land on `DeviceId::Pci`.
+    ///
+    /// Reads reach any dword offset below 0x1000; writes reach
+    /// `PCI_COMMAND_CFG_OFFSET` only, value-masked to
+    /// `PCI_COMMAND_DOOR_MASK` (IO|MEM|BME|INTX_DISABLE).
+    #[cfg(any(feature = "virtio", test))]
+    pub(crate) fn device_cfg(
+        &mut self,
+        root_cnode: ObjectHandle,
+        device_cptr: u64,
+        offset: u64,
+        dir: u64,
+        value: u64,
+    ) -> Result<u64, ClaimError> {
+        if offset >= 0x1000 || offset & 0x3 != 0 {
+            return Err(ClaimError::Invalid("device cfg offset is not a dword index"));
+        }
+        if dir != crate::syscall::DEVICE_CFG_DIR_READ
+            && dir != crate::syscall::DEVICE_CFG_DIR_WRITE
+        {
+            return Err(ClaimError::Invalid("device cfg direction is out of contract"));
+        }
+        if dir == crate::syscall::DEVICE_CFG_DIR_WRITE && (value >> 32) != 0 {
+            return Err(ClaimError::Invalid("device cfg write value exceeds a dword"));
+        }
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(ClaimError::CapPlumbing("CSpace root is dead or recycled"));
+        }
+        let cap = self
+            .lookup_slot_cap(root_cnode.id, device_cptr)
+            .ok_or(ClaimError::CapPlumbing("device cfg cap not found"))?;
+        if cap.cap_type != CapType::VirtioDevice {
+            return Err(ClaimError::CapPlumbing("device cfg cap is not a device handle"));
+        }
+        let need_right = if dir == crate::syscall::DEVICE_CFG_DIR_WRITE {
+            CapRights::WRITE
+        } else {
+            CapRights::READ
+        };
+        if !cap.has_right(need_right) {
+            return Err(ClaimError::CapPlumbing("device cfg cap missing the direction's right"));
+        }
+        if cap.cdt_node == CDT_NODE_NONE || !CDT.lock().is_valid_at(cap.cdt_node, cap.cdt_gen) {
+            return Err(ClaimError::CapPlumbing("device cfg cap is dead"));
+        }
+        // Owner match: the cap's bound claim must name THIS device, be
+        // live, and be owned by the caller's root — foreign roots and
+        // dead generations refuse here even though the cap above reads
+        // healthy.
+        let (device, bound_gen) = ownership::binding_of(cap.cdt_node, cap.cdt_gen)
+            .ok_or(ClaimError::CapPlumbing("device cfg cap is not claim-bound"))?;
+        let caller_packed = ownership::pack_owner_root(root_cnode.id, root_cnode.generation);
+        match ownership::owner_of(&device) {
+            Some((live_gen, owner)) if live_gen == bound_gen && owner == caller_packed => {}
+            _ => {
+                return Err(ClaimError::CapPlumbing(
+                    "caller does not own the claim generation",
+                ));
+            }
+        }
+
+        let bdf = if cap.object_ref & CLAIM_HANDLE_TAG != 0 {
+            match decode_claim_target(cap.object_ref & !CLAIM_HANDLE_TAG)? {
+                ClaimTarget::Device(DeviceId::Pci(pci_bdf)) => crate::pci::device::Bdf {
+                    segment: pci_bdf.segment(),
+                    bus: pci_bdf.bus(),
+                    device: pci_bdf.device(),
+                    function: pci_bdf.function(),
+                },
+                _ => {
+                    return Err(ClaimError::Invalid(
+                        "device cfg handle resolves a non-PCI target",
+                    ));
+                }
+            }
+        } else {
+            match crate::virtio::handoff::with_entry(cap.object_ref, |e| (e.active, e.bdf)) {
+                Some((true, bdf)) => bdf,
+                Some((false, _)) => return Err(ClaimError::Unknown),
+                None => {
+                    return Err(ClaimError::CapPlumbing(
+                        "device cfg handle names no handoff entry",
+                    ));
+                }
+            }
+        };
+
+        let offset16 = offset as u16;
+        if dir == crate::syscall::DEVICE_CFG_DIR_READ {
+            crate::pci::ecam::door_cfg_read(bdf, offset16)
+                .map(u64::from)
+                .map_err(|_| ClaimError::Unknown)
+        } else {
+            if offset16 != crate::syscall::PCI_COMMAND_CFG_OFFSET as u16 {
+                return Err(ClaimError::Invalid(
+                    "device cfg writes reach PCI_COMMAND only",
+                ));
+            }
+            let value32 = value as u32;
+            if value32 & !(crate::syscall::PCI_COMMAND_DOOR_MASK as u32) != 0 {
+                return Err(ClaimError::Invalid(
+                    "device cfg write sets bits outside the command mask",
+                ));
+            }
+            crate::pci::ecam::door_cfg_write_command(bdf, value32)
+                .map(|_| 0u64)
+                .map_err(|_| ClaimError::Unknown)
+        }
+    }
+
+    /// Non-virtio profiles mint no claim handles and mount no ECAM —
+    /// the door cannot resolve, fail-closed on the plumbing band.
+    #[cfg(not(any(feature = "virtio", test)))]
+    pub(crate) fn device_cfg(
+        &mut self,
+        _root_cnode: ObjectHandle,
+        _device_cptr: u64,
+        _offset: u64,
+        _dir: u64,
+        _value: u64,
+    ) -> Result<u64, ClaimError> {
+        Err(ClaimError::CapPlumbing(
+            "device cfg door needs the PCI/virtio profile",
+        ))
+    }
+
     // ─── R0.5 Vm-family object model (Phase 14 / A1) ──────────────────
 
     fn alloc_vm(&mut self, vm: VmObject) -> Result<ObjectHandle, VmmError> {
@@ -4909,6 +5048,80 @@ impl CapabilitySpace {
             .gmem_object_mut(gmem_cap.object_ref)
             .ok_or(VmmError::GmemNotFound)?;
         gmem.map_4k(gpa, hpa, perms)
+    }
+
+    /// A-32-1 (row 74) `SYS_GMEM_MAP_IOMEM` — map ONE claim-minted
+    /// `IoMem` page into the guest as a **UC leaf** (NPT PWT|PCD /
+    /// EPT MT=UC; `perms` may be any non-zero `GMAP_PERM_READ|WRITE`
+    /// subset, EXEC refused inside `map_iomem_4k`).
+    ///
+    /// Gates beyond the `gmem_map` baseline: the IoMem cap must carry
+    /// WRITE and a live CDT node, the frame's `owner_cspace_root` must
+    /// equal the caller's CSpace root (the claim's OwningRoot — CDT
+    /// liveness of the cap is the live claim generation), and P32-R7
+    /// exclusivity: any live tracker interval covering the page's hpa
+    /// under ANY GuestMemory — including a same-gmem alias — is a typed
+    /// refusal. `SYS_GMEM_UNMAP(gpa)` removes the leaf uniformly and
+    /// `unmap_frame_translations` already covers the hpa on frame death.
+    pub(crate) fn gmem_map_iomem(
+        &mut self,
+        root_cnode: ObjectHandle,
+        gmem_cptr: u64,
+        iomem_cptr: u64,
+        gpa: u64,
+        perms: u8,
+    ) -> Result<(), VmmError> {
+        if !self.slot_matches_handle(CapType::CNode, root_cnode) {
+            return Err(VmmError::CapSpace("CSpace root is dead or recycled"));
+        }
+        let root_cnode_id = root_cnode.id;
+        let gmem_cap = self
+            .lookup_slot_cap(root_cnode_id, gmem_cptr)
+            .ok_or(VmmError::GmemNotFound)?;
+        if gmem_cap.cap_type != CapType::GuestMemory || !gmem_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace("guest-memory cap missing WRITE"));
+        }
+        Self::require_valid_cdt(&gmem_cap)?;
+
+        let iomem_cap = self
+            .lookup_slot_cap(root_cnode_id, iomem_cptr)
+            .ok_or(VmmError::CapSpace("iomem cap not found"))?;
+        if iomem_cap.cap_type != CapType::IoMem || !iomem_cap.has_right(CapRights::WRITE) {
+            return Err(VmmError::CapSpace("iomem cap missing WRITE"));
+        }
+        Self::require_valid_cdt(&iomem_cap)?;
+        if !self.cap_names_live_object(&iomem_cap) {
+            return Err(VmmError::CapSpace("iomem cap is stale"));
+        }
+
+        let frame = self
+            .frame_object(iomem_cap.object_ref)
+            .ok_or(VmmError::CapSpace("iomem object not found"))?;
+        if frame.size_bits() != crate::syscall::FRAME_OBJECT_SIZE_BITS_4K {
+            return Err(VmmError::InvalidArgument("iomem map serves 4 KiB pages only"));
+        }
+        // The claim mints the IoMem page with `owner_cspace_root =
+        // target_root` — the caller's root must BE that owner.
+        if frame.owner_cspace_root() != root_cnode {
+            return Err(VmmError::CapSpace("iomem page owned by a different CSpace root"));
+        }
+        let hpa = frame.phys_base();
+
+        // P32-R7: one IoMem page ↔ at most one GuestMemory. A live
+        // interval covering this hpa under ANY gmem refuses the map;
+        // unmap clears exclusivity automatically.
+        if self.gmems.iter().any(|slot| {
+            slot.object
+                .as_ref()
+                .is_some_and(|g| g.mappings.iter().any(|iv| iv.covers_hpa(hpa.as_u64())))
+        }) {
+            return Err(VmmError::InvalidMapping("iomem page already guest-mapped"));
+        }
+
+        let gmem = self
+            .gmem_object_mut(gmem_cap.object_ref)
+            .ok_or(VmmError::GmemNotFound)?;
+        gmem.map_iomem_4k(gpa, hpa, perms)
     }
 
     /// A-30-2 (row 73) `SYS_GMEM_MAP_RANGE` — bulk guest-RAM map over a

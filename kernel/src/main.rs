@@ -626,6 +626,12 @@ fn r02bi1_freeze_topology(
         }
     }
 
+    // A-32-4 (Phase 32.1): `tables.mcfg` is boot-local — persist the
+    // parsed table for the `SYS_DEVICE_CFG` door's ECAM resolution
+    // before the platform install consumes it.
+    if let Some(table) = mcfg {
+        pci::ecam::install_door_mcfg(table);
+    }
     // Phase 2 (PLAN-PHASE2-IMPL S7): freeze the canonical platform manifest
     // from the same MADT topology and install it for the DeviceBroker.
     // Fail-closed: rejection installs no state; sealed Phase 1 behavior is
