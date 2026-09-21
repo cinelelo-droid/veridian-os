@@ -7311,6 +7311,14 @@ pub mod r34_1;
 // release → attach) + post-gate unwind pinned on the production arm.
 pub mod r34_2;
 
+// ─── Phase 34.4 (p34/4-dispositions): ratified dispositions + lane
+// hygiene — structural pins that the DQ-34-5 source-1 ledger stays
+// true (single 4 MiB bootstrap untyped, single-source spawn draws,
+// monotone watermark, designed r30-2 drain, denied-spawn cost borne
+// before the claim door) and that the runner carries the DQ-34-6(i)
+// serial-interleave retry convention + the 34.3 target-dir hazard.
+pub mod r34_4;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

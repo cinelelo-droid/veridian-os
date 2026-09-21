@@ -190,6 +190,13 @@ AGENT_RUSTFLAGS="-C link-arg=-Tagent.ld -C link-arg=--entry=_start -C link-arg=-
 
 build_disk() {
     local features="$1"
+    # 34.3 run-hygiene (absorbed 34.4): the shared CARGO_TARGET_DIR is
+    # last-writer-wins across feature-variant builds — a parallel cell
+    # grid that builds pt and ptvblk concurrently can stage the wrong
+    # init.elf into an ESP (observed: pt-built init staged into ptvblk
+    # cells → the vmm's third claim never issued → iter chains broke
+    # for a non-serial reason). Run cells sequentially, or give each
+    # feature variant its own CARGO_TARGET_DIR.
     local cargo_target="${CARGO_TARGET_DIR:-$project_root/target}"
 
     log "=============================================================="
@@ -464,6 +471,16 @@ INITPT_MARKERS=(
 # untyped watermark-exhausted, so the stub dies at TCB allocation —
 # the verbatim outcome is `Failed to allocate TCB` (the e1000's
 # double-claim evidence rides the pt runs).
+# 34.4 (DQ-34-5(a)): DISPOSITIONED — the exhaustion is a budget
+# overflow, not a leak. Every source-1 byte is a live (or properly
+# revoked) object; the dominant draw is vmm_smoke's r30-2 window,
+# designed to retype 4 KiB frames until the grant exhausts (the
+# DQ-30-6 ceiling probe — ~923 frames ≈ 3.78 MiB of the 4 MiB
+# bootstrap untyped), and the monotone watermark never rewinds on
+# unwind. The ptvblk delta over pt is the denied virtio_blk_driver
+# spawn (~46 KiB consumed before its DEVICE_CLAIMED unwind). No
+# unique evidence is lost: the stub's DEVICE_CLAIMED runs under `pt`,
+# the ptvblk denial is carried by virtio_blk_driver.
 STUB_MARKERS=("[loader] Spawning driver domain 'e1000_claim_stub.elf")
 if [[ "$init_features" == "ptvblk" ]]; then
     STUB_MARKERS+=("[loader] Failed to allocate TCB")
@@ -525,12 +542,42 @@ check_chain() {
     return $((1 - ok))
 }
 
+# DQ-34-6(i) — serial-interleave detector. The TCG serial stream is
+# byte-interleaved across writers (prints are not line-atomic): a
+# domain marker line can absorb a foreign `[TAG]` mid-line. Precedent,
+# kept verbatim: kernel/logs/r33-4b/pt-ir1-interleaved/ — a `[CAP]
+# retype_into_slot: untyped failure` line spliced inside
+# `[vmm_smoke] pt ddenv corroborated …` and broke the content pin on
+# `107@`/`irq=11@108`/`dma@109`/`handle@110`. Signature: a line
+# starting with a domain writer tag that later carries a kernel tag
+# (or the reverse). Same-writer compounds never match — `[IOMMU][VT-d]`
+# is adjacent (no space) and `[ INFO]: … [BOOT]` opens with `[ INFO]`,
+# which matches neither class.
+serial_interleave_suspect() {
+    local sig_log="$1"
+    grep -qE '^\[[a-z0-9_-]+\][^[]* \[(CAP|SYSCALL|IOMMU|SVM|VMM|DMA|PCI|TEARDOWN|ACPI|PGROUP|MEM|BOOT)\]' "$sig_log" \
+        || grep -qE '^\[(CAP|SYSCALL|IOMMU|SVM|VMM|DMA|PCI|TEARDOWN|ACPI|PGROUP|MEM|BOOT)\][^[]* \[[a-z0-9_-]+\]' "$sig_log"
+}
+
 overall_status=0
 for ((i = 1; i <= repeat_n; i++)); do
     if [[ "$repeat_n" -eq 1 ]]; then
         iter_log="$log_path"
     else
         iter_log="${log_path%.log}.r${i}.log"
+    fi
+    # DQ-34-6(i) — serial-interleave convention: a chain break whose
+    # log carries the interleave signature is a RETRIABLE
+    # infrastructure artifact, not evidence — re-run that iteration
+    # exactly once. The broken attempt's log and `iter{i}_*` sidecar
+    # rows stay verbatim (a flake is kept, never laundered); the retry
+    # lands under `iter{i}r_*` keys and `…r{i}.retry.log`. A retry
+    # that also breaks stands as evidence.
+    for attempt in 0 1; do
+    key="iter${i}"
+    if [[ "$attempt" -eq 1 ]]; then
+        key="iter${i}r"
+        iter_log="${iter_log%.log}.retry.log"
     fi
     log "[QEMU] iteration $i/$repeat_n log=$iter_log"
 
@@ -541,11 +588,11 @@ for ((i = 1; i <= repeat_n; i++)); do
 
     chain_ok=1
     {
-        echo "iter${i}_exit_status=$status"
+        echo "${key}_exit_status=$status"
         if [[ "$status" -eq 124 ]]; then
-            echo "iter${i}_timeout_status=timed_out"
+            echo "${key}_timeout_status=timed_out"
         else
-            echo "iter${i}_timeout_status=not_timed_out"
+            echo "${key}_timeout_status=not_timed_out"
         fi
     } >> "$cmd_side"
 
@@ -559,7 +606,7 @@ for ((i = 1; i <= repeat_n; i++)); do
             chain_ok=0
         fi
         if [[ -n "$out" ]]; then
-            printf '%s\n' "$out" | sed "s/^  /iter${i}_/" >> "$cmd_side"
+            printf '%s\n' "$out" | sed "s/^  /${key}_/" >> "$cmd_side"
         fi
     done
 
@@ -570,41 +617,41 @@ for ((i = 1; i <= repeat_n; i++)); do
     ddenv_line="$(grep -F 'pt ddenv corroborated dev=0x1000' "$iter_log" | head -n1)"
     if [[ -z "$ddenv_line" ]]; then
         chain_ok=0
-        echo "iter${i}_VMM_ddenv_line=missing" >> "$cmd_side"
+        echo "${key}_VMM_ddenv_line=missing" >> "$cmd_side"
     else
         for tok in "mmio=68" "40@" "107@" "irq=11@108" "dma@109" "handle@110"; do
             case "$ddenv_line" in
                 *"$tok"*) ;;
                 *)
                     chain_ok=0
-                    echo "iter${i}_VMM_ddenv_line_missing_tok=$tok" >> "$cmd_side"
+                    echo "${key}_VMM_ddenv_line_missing_tok=$tok" >> "$cmd_side"
                     ;;
             esac
         done
-        echo "iter${i}_VMM_ddenv_verbatim=${ddenv_line%$'\r'}" >> "$cmd_side"
+        echo "${key}_VMM_ddenv_verbatim=${ddenv_line%$'\r'}" >> "$cmd_side"
     fi
 
     # 33.4 marker 1 — the P33-CHAIN verdicts verbatim (probe line per
     # endpoint on the real q35 topology).
     for bdf in "00:02.0" "00:03.0"; do
         vline="$(grep -F "[P33-CHAIN] probe 0000:${bdf} verdict=" "$iter_log" | head -n1)"
-        echo "iter${i}_P33CHAIN_${bdf}_verdict=${vline:-missing}" | tr -d '\r' >> "$cmd_side"
+        echo "${key}_P33CHAIN_${bdf}_verdict=${vline:-missing}" | tr -d '\r' >> "$cmd_side"
     done
 
     # 33.4 marker 4 — the attach verdicts verbatim (the kernel's
     # refusal line + the vmm's own print).
     for pat in "SYS_DMA_ATTACH_DEVICE:" "pt vblk attach" "pt vblk detach" "pt attach refused"; do
         while IFS= read -r l; do
-            echo "iter${i}_attach_verbatim=${l%$'\r'}" >> "$cmd_side"
+            echo "${key}_attach_verbatim=${l%$'\r'}" >> "$cmd_side"
         done < <(grep -F "$pat" "$iter_log" || true)
     done
     if [[ "$init_features" == "ptvblk" ]]; then
         # The vblk driver's denied spawn, verbatim.
         grep -nF "virtio_blk_driver" "$iter_log" | head -5 | while IFS= read -r l; do
-            echo "iter${i}_vblk_driver_verbatim=${l%$'\r'}" >> "$cmd_side"
+            echo "${key}_vblk_driver_verbatim=${l%$'\r'}" >> "$cmd_side"
         done
         grep -nF "device claim failed" "$iter_log" | while IFS= read -r l; do
-            echo "iter${i}_claim_denied_verbatim=${l%$'\r'}" >> "$cmd_side"
+            echo "${key}_claim_denied_verbatim=${l%$'\r'}" >> "$cmd_side"
         done
     fi
 
@@ -623,7 +670,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         "context programmed bdf=0000:00:03.0" \
         "re-point bdf=0000:00:03.0"; do
         while IFS= read -r l; do
-            echo "iter${i}_p34_evidence=${l%$'\r'}" >> "$cmd_side"
+            echo "${key}_p34_evidence=${l%$'\r'}" >> "$cmd_side"
         done < <(grep -nF "$pat" "$iter_log" || true)
     done
     p34_releases="$(grep -cF '[P34-RELEASE]' "$iter_log" || true)"
@@ -631,7 +678,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     p34_ctx_clear="$(grep -cF 'context cleared bdf=0000:00:03.0' "$iter_log" || true)"
     p34_repoint="$(grep -cF 're-point bdf=0000:00:03.0' "$iter_log" || true)"
     p34_sever_fx=$((p34_irte_clear + p34_ctx_clear + p34_repoint))
-    echo "iter${i}_p34_release_count=$p34_releases" >> "$cmd_side"
+    echo "${key}_p34_release_count=$p34_releases" >> "$cmd_side"
     if [[ "$init_features" == "pt" ]]; then
         # The live-binding non-sever pin: `release_held_binding` must
         # never fire under `pt` — the vmm never claims 00:03.0, so no
@@ -639,7 +686,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         # binding keeps driving domain 2 byte-identical.
         if [[ "$p34_releases" != "0" || "$p34_sever_fx" != "0" ]]; then
             chain_ok=0
-            echo "iter${i}_p34_release_under_pt=unexpected releases=$p34_releases sever_fx=$p34_sever_fx" >> "$cmd_side"
+            echo "${key}_p34_release_under_pt=unexpected releases=$p34_releases sever_fx=$p34_sever_fx" >> "$cmd_side"
         fi
     elif [[ "$intremap" == "0" ]]; then
         # Side-effect-free refusal (ptvblk + IR off): the §5.1 IRTE
@@ -648,7 +695,7 @@ for ((i = 1; i <= repeat_n; i++)); do
         # byte-identical (still bound to kernel domain 2).
         if [[ "$p34_releases" != "0" || "$p34_sever_fx" != "0" ]]; then
             chain_ok=0
-            echo "iter${i}_p34_side_effect_under_ir0=unexpected releases=$p34_releases sever_fx=$p34_sever_fx" >> "$cmd_side"
+            echo "${key}_p34_side_effect_under_ir0=unexpected releases=$p34_releases sever_fx=$p34_sever_fx" >> "$cmd_side"
         fi
     else
         # ptvblk + intremap=1 — the milestone cell. The door's verdict
@@ -663,20 +710,20 @@ for ((i = 1; i <= repeat_n; i++)); do
         detach_ln="$(grep -nF 'pt vblk detach' "$iter_log" | head -n1 | cut -d: -f1 || true)"
         if [[ -n "$attach_ln" ]]; then
             {
-                echo "iter${i}_p34_verdict=attach_ok release_at=${release_ln:-none} attach_at=${attach_ln} detach_at=${detach_ln:-none}"
+                echo "${key}_p34_verdict=attach_ok release_at=${release_ln:-none} attach_at=${attach_ln} detach_at=${detach_ln:-none}"
             } >> "$cmd_side"
             if [[ -z "$release_ln" || "$release_ln" -gt "$attach_ln" ]]; then
                 chain_ok=0
-                echo "iter${i}_p34_attach_without_prior_release=anomaly" >> "$cmd_side"
+                echo "${key}_p34_attach_without_prior_release=anomaly" >> "$cmd_side"
             fi
             if [[ -z "$detach_ln" || "$detach_ln" -lt "$attach_ln" ]]; then
                 chain_ok=0
-                echo "iter${i}_p34_detach_missing_after_attach=anomaly" >> "$cmd_side"
+                echo "${key}_p34_detach_missing_after_attach=anomaly" >> "$cmd_side"
             fi
         elif [[ -n "$refused_ln" ]]; then
-            echo "iter${i}_p34_verdict=attach_refused release_at=${release_ln:-none} refused_at=${refused_ln}" >> "$cmd_side"
+            echo "${key}_p34_verdict=attach_refused release_at=${release_ln:-none} refused_at=${refused_ln}" >> "$cmd_side"
         else
-            echo "iter${i}_p34_verdict=no_attach_line" >> "$cmd_side"
+            echo "${key}_p34_verdict=no_attach_line" >> "$cmd_side"
         fi
     fi
 
@@ -695,7 +742,7 @@ for ((i = 1; i <= repeat_n; i++)); do
     want_order="[vmm_smoke] pt teardown order=D@0x8000000,D@0x8001000${want_iomem},R@0x8000000,R@0x8001000,F@0x74,F@0x75,F@0x76"
     if [[ "$order_line" != "$want_order" ]]; then
         chain_ok=0
-        echo "iter${i}_teardown_order_unexpected=${order_line:-missing}" >> "$cmd_side"
+        echo "${key}_teardown_order_unexpected=${order_line:-missing}" >> "$cmd_side"
     fi
 
     # 32.6 / GCP-6 — the re-claim succeeded with no RevokeIndeterminate
@@ -710,11 +757,11 @@ for ((i = 1; i <= repeat_n; i++)); do
     if [[ "$init_features" == "ptvblk" ]]; then
         if [[ "$drains" -lt 1 ]]; then
             chain_ok=0
-            echo "iter${i}_reclaim_drain_lines=$drains" >> "$cmd_side"
+            echo "${key}_reclaim_drain_lines=$drains" >> "$cmd_side"
         fi
     elif [[ "$drains" != "1" ]]; then
         chain_ok=0
-        echo "iter${i}_reclaim_drain_lines=$drains" >> "$cmd_side"
+        echo "${key}_reclaim_drain_lines=$drains" >> "$cmd_side"
     fi
 
     # Absence checks: no FAILED/NOT-refused/panic noise on the pt leg —
@@ -735,29 +782,39 @@ for ((i = 1; i <= repeat_n; i++)); do
         if [[ "$bad" == "[vmm_smoke] pt cfg dword0" ]]; then
             if grep -qF "pt cfg dword0" "$iter_log" && ! grep -qF "dword0=0x10d38086" "$iter_log"; then
                 chain_ok=0
-                echo "iter${i}_unexpected_marker=wrong devid dword" >> "$cmd_side"
+                echo "${key}_unexpected_marker=wrong devid dword" >> "$cmd_side"
             fi
             continue
         fi
         if grep -qF "$bad" "$iter_log"; then
             chain_ok=0
-            echo "iter${i}_unexpected_marker=$(grep -nF "$bad" "$iter_log" | head -n1)" >> "$cmd_side"
+            echo "${key}_unexpected_marker=$(grep -nF "$bad" "$iter_log" | head -n1)" >> "$cmd_side"
         fi
     done
 
     {
         if [[ "$chain_ok" -eq 1 ]]; then
-            echo "iter${i}_marker_chains=present_in_order"
+            echo "${key}_marker_chains=present_in_order"
         else
-            echo "iter${i}_marker_chains=broken"
+            echo "${key}_marker_chains=broken"
         fi
-        echo "iter${i}_log_sha256=$(sha256sum "$iter_log" | awk '{print $1}')"
+        echo "${key}_log_sha256=$(sha256sum "$iter_log" | awk '{print $1}')"
     } >> "$cmd_side"
 
     log "[QEMU] iteration $i exit=$status marker_chains=$([[ $chain_ok -eq 1 ]] && echo OK || echo BROKEN) log_sha256=$(sha256sum "$iter_log" | awk '{print $1}')"
     if [[ "$status" -ne 0 && "$status" -ne 124 && "$overall_status" -eq 0 ]]; then
         overall_status="$status"
     fi
+    # DQ-34-6(i): retry once iff the chain break carries the
+    # serial-interleave signature — a break without it is evidence.
+    if [[ "$attempt" -eq 0 && "$chain_ok" -eq 0 ]] \
+        && serial_interleave_suspect "$iter_log"; then
+        echo "${key}_serial_interleave_retry=1" >> "$cmd_side"
+        log "[QEMU] iteration $i broke on a serial interleave — DQ-34-6(i): one re-run; the flake's log + sidecar rows stay verbatim"
+        continue
+    fi
+    break
+    done
 done
 
 {
