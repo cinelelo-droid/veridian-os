@@ -1,0 +1,270 @@
+# r32-3-ptmodel — Phase 32.3: the passthrough device model
+# `vmm_smoke/src/pt/` — config-space shadow + write whitelist/drop
+# histogram, BAR→guest-page mirror over GMEM_MAP_IOMEM, RAM-backed
+# IOAPIC model for INTx, INV-PT-1 bookkeeping, teardown orderer.
+# Evidence class H (mocked door journal; K legs parked per P32-R8).
+# Base: origin/hoplite/parion-f1e092d0 (head 2303117 — 32.1+32.2
+#   merged).
+# Branch: p32/3-ptmodel.
+# Inputs: PLAN-PHASE32.md rulings P32-R3/R4/R5/R6/R7 + row 32.3 +
+#   sign-off dispositions DQ-32-1 (accept+record RTE lag), DQ-32-6
+#   (shadow advertises declared extent ≤16KiB), DQ-32-10 (I/O BARs
+#   un-mirrored), §11 (MSI/MSI-X deferred — INTx only);
+#   shared/src/syscall_abi.rs rows 74/75 (door encodings consumed);
+#   ARCH-DECISION-3 R-LDD-5/R-LDD-6 (every guest write hostile —
+#   typed errors, never panic, never silently succeed);
+#   vmm_smoke/{virtio,vb1} dormant-compiled host-mount pattern
+#   (#[path] mount, #[allow(dead_code)], super:: paths inside the
+#   mounted tree — under the host mount `crate` is the test crate).
+# Owned files: vmm_smoke/src/pt/{mod,cfgshadow,barmirror,ioapic,
+#   bookkeep,teardown}.rs; vmm_smoke/src/main.rs (mod line only);
+#   kernel/tests/r01a-host/src/{r32_3.rs + lib.rs mod decl};
+#   this sidecar; PLAN-PHASE32.md ledger row.
+# Not touched: kernel/src/**, crates/**, shared/**, docs/ring0/**,
+#   tools/**, all other vmm_smoke modules.
+
+## File decomposition (declared)
+
+#   mod.rs        — ruling doc-comments, PtDoor trait (15 verbs —
+#                     the ratified door surface consumed as a typed
+#                     boundary), DoorEvent journal enum, ClaimSet
+#                     (record_layout decode: mmio[]→irq→authority→
+#                     handle consecutive slots), IOAPIC_GPA const.
+#   cfgshadow.rs  — 256 B image built from 64 DEVICE_CFG dword reads
+#                     at claim time; bounded+loop-guarded cap walk
+#                     (32-step bound, seen-set loop guard);
+#                     WriteVerdict::BarProbe (all-ones mask read
+#                     advertises the DECLARED extent per DQ-32-6, not
+#                     the real BAR size); whitelist write() — BAR
+#                     dwords shadow-only (probe-arm + program),
+#                     PCI_COMMAND forwarded masked (IO|MEM|BME|
+#                     INTX_DISABLE = 0x0407, shadow committed only on
+#                     door success), MSI-X cap region (12 B) shadowed,
+#                     STATUS W1C ignored, all else read-only;
+#                     DropHistogram = 7-class refused-write counter
+#                     (BadSize/Misaligned/OutOfRange/BarPartial/
+#                     AbsentBar/ReadOnly/DoorRefused).
+#   barmirror.rs  — guest BAR write → per-page GMEM_MAP_IOMEM of the
+#                     declared claim windows at the guest-chosen GPA
+#                     (window order preserved); rewrite → GMEM_UNMAP
+#                     first (orchestrated — mirror unmaps its own
+#                     installed leaves before programming the new);
+#                     guest GPA validation refused typed: Misaligned,
+#                     RangeOverflow (checked add), OutsideAperture
+#                     (guest-aperture bounds), Overlap (vs other
+#                     installed mirrors), IoBarUnmirrored (DQ-32-10),
+#                     NoWindows, BarAbsent; mid-map door refusal
+#                     unwinds the installed prefix in reverse page
+#                     order → MapFailed{bar,page,code}; gpa==0 =
+#                     unassign (unmap only, no remap); real BARs never
+#                     written (DEVICE_CFG writes stop at the shadow).
+#   ioapic.rs     — 24-pin IOAPIC page at 0xFEC0_0000 guest RAM;
+#                     RTE pair re-decoded from the page on EVERY
+#                     notify/eoi (P31-R3 MSI-X technique; DQ-32-1's
+#                     accepted lag — see interpretation note);
+#                     NotifyOutcome::{Injected,Masked,Coalesced,
+#                     UnsupportedDelivery,LogicalDest,BogusVector,
+#                     Unbound}; level-triggered in-flight gate (no
+#                     re-inject until EOI/IRQ_ACK), pre-EOI notifies
+#                     coalesce; eoi(vector) re-decodes all raised
+#                     pins' RTEs, ACKs each match once; bind only via
+#                     Interrupt-cap (line<24, IRQ line = authored
+#                     line 5/claim record — pin id independent of
+#                     claimed line, guest programs RTE).
+#   bookkeep.rs   — INV-PT-1: PageSet (sorted, bounded) sets for
+#                     dma_map / gmem RAM / gmem IoMem; attach()
+#                     gated on dma == gmem equality assert BEFORE
+#                     DMA_ATTACH_DEVICE (returns typed Unequal, door
+#                     untouched); witness note(phase,addr) enforces
+#                     the teardown phase order live — a phase below
+#                     the high-water floor fails OutOfOrder{phase,
+#                     floor,index} (the deliberately-broken-order pin
+#                     drives this).
+#   teardown.rs   — orderer: QUIESCE→DETACH→DMA_UNMAP→GMEM_UNMAP
+#                     (IoMem leaves before RAM leaves)→Frame free→
+#                     anchor revoke, emitted from the live book sets;
+#                     absent legs skipped (no domain → no
+#                     quiesce/detach, no sets → no unmaps, etc.);
+#                     run() fail-fast TearError::Door{index,step,
+#                     code}; optional PtBook witness threads the
+#                     order check into the door log.
+
+## Interpretation note — IOAPIC page semantics (flagged)
+
+#   Plan text: "IOREGSEL/IOWIN reconstructed from the page on every
+#   inject/EOI". A literal select+window model (2 RAM cells) cannot
+#   persist a 24-pin × 64-bit table between read points — a guest
+#   lo+hi write burst between the model's reads loses `lo`
+#   (DQ-32-1's accepted lag becomes data loss, not lag — contradicts
+#   its "boot path safe" disposition). Interpretation chosen: the
+#   page is a FLAT register file — regs[i] = page[i*4], RTE for pin n
+#   at architectural indices 0x10+2n/0x11+2n → offsets 0x40+8n/
+#   0x44+8n (the real IOAPIC reg index→offset map scaled by 4).
+#   IOREGSEL/IOWIN cells become inert scratch. RTE re-decode on every
+#   inject/EOI preserved as specified. Remote_IRR bit (lo bit 14)
+#   decoded for the pins but the model's own `irr` bitmask is
+#   authoritative (R-LDD-6: guest page bytes are hostile input —
+#   guest clearing remote_IRR cannot wedge injection).
+#   If the architect meant literal select/window, the pte-side flush
+#   needs an exit-per-write mechanism 32.x hasn't ratified — flag,
+#   don't work around.
+
+## Contract ambiguities surfaced
+
+#  1. R-LDD-5's literal text reads "IoMem/GMEM unmap → DMA unmap →
+#     Frame free" — DMA unmap AFTER gmem unmap. P32-R5's binding
+#     parenthetical and roadmap step 32.6's verbatim sequence read
+#     the other way: QUIESCE→DETACH→DMA_UNMAP→GMEM_UNMAP (IoMem
+#     first)→free→revoke. Followed the binding reading (P32-R5 +
+#     32.6 agree); the AD-3 sentence should be corrected or the
+#     disagreement is intentional and deserves a note.
+#  2. "MSI-X msg-addr write → shadowed" (task hostile battery):
+#     MSI-X caps carry no msg-addr field (that's MSI). Implemented
+#     whole-MSI-X-cap-region shadowing — any aligned dword landing
+#     inside the 12 B cap writes the shadow only (id/next bytes
+#     included — guest-visible shadow corruption is the guest's own
+#     foot; HW untouched). This is the widest reading consistent
+#     with P32-R3 "MSI-X cap shadowed-only"; the alternative
+#     (only msg_ctrl enable/mask bits mutable, rest read-only) is
+#     P32-R4's literal text — a dword write at cap+0 covering
+#     id/next+ctrl would then be a PARTIAL drop, a third verdict
+#     shape neither text names. Chose whole-region shadow; flag.
+#  3. Frame-free verb: modeled as door.frame_free(Frame object id) —
+#     the bind-time implementation will likely be a cnode_revoke
+#     against the minted frame cap; H-class pins assert the STEP
+#     ordering not the syscall number.
+#  4. device_cfg reads: shadow build consumes exactly 64 dword reads
+#     at claim time; the mock journal distinguishes read-log legs so
+#     post-build door traffic is asserted clean of cfg reads.
+
+## Noted for the architect
+
+#  - The ratified doors suffice end-to-end: nothing in 32.3 needed
+#    a door the merged 32.1 surface lacks. The one semantic gap is
+#    the IOAPIC select/window question above (interpretation chosen,
+#    flagged — not worked around).
+#  - bar-write path is two verbs deep (CFG write door never touched
+#    for BARs — shadow internal + GMEM calls only). The door surface
+#    did NOT need a "BAR write" verb; confirmed.
+#  - Claim record decode (ddenv.rs layout) assumed mmio[]→irq→
+#    authority→handle consecutive-cap-slot order per virtio-blk
+#    corroboration; ClaimSet::parse takes the raw window list and
+#    returns typed errors on shape mismatch rather than asserting —
+#    if 32.x ever authors a different record order the pin
+#    (door_encodings_source_pin) documents the assumption.
+
+## Pins (r32_3, 22 total — plan row + hostile extension)
+
+#  door_encodings_source_pin        — the 15 door verbs' ABI rows
+#                                    asserted against crate::syscall::
+#                                    (74/75/55/GMAP mask/COMMAND
+#                                    door mask 0x0407) + Err codes
+#                                    (VM_DENIED/VM_INVALID/
+#                                    DMA_INVALID).
+#  shadow_build_from_captured_dump  — 256 B e1000-class image (8086:
+#                                    100E, BAR0 mem32@0xFE40_0000,
+#                                    BAR1 io@0xC001, PM→MSI→MSIX cap
+#                                    chain, inta/line5) built from
+#                                    exactly 64 reads; bar kinds,
+#                                    cap records, declared extents.
+#  cap_walk_self_loop_terminates    — cap.next pointing at itself →
+#                                    bounded walk, cap_walk_truncated
+#                                    recorded, no hang.
+#  whitelist_each_allowed_write_observed — every whitelisted offset
+#                                    exercised: BAR dword →
+#                                    BarProgram, COMMAND masked
+#                                    bits → door forward +
+#                                    CfgWriteCommand journal entry,
+#                                    MSI-X cap dword → MsixShadowed,
+#                                    STATUS half → StatusIgnored;
+#                                    door log shows only the command
+#                                    forward.
+#  bar_probe_advertises_declared_extent — all-ones BAR write arms
+#                                    probe; read returns declared
+#                                    0x4000-length mask (DQ-32-6),
+#                                    not QEMU's real BAR size.
+#  hostile_writes_counted_by_class  — unaligned, >4 B, BAR-region
+#                                    partial, out-of-range (0xFE+4),
+#                                    absent BAR, I/O BAR dword,
+#                                    read-only offset → each lands
+#                                    in its DropClass column; zero
+#                                    door traffic on any refusal.
+#  refused_command_write_leaves_shadow_untouched — door refuses
+#                                    masked command write →
+#                                    DoorRefused counted + shadow's
+#                                    COMMAND unchanged.
+#  shadow_read_bounds               — size/OOB/unaligned reads all
+#                                    typed errors.
+#  bar_write_maps_declared_pages_in_order — BarProgram{gpa} →
+#                                    GmemMapIoMem×4 in window order
+#                                    at gpa+0/1000/2000/3000, perms
+#                                    GMAP_RW, iomem = window cap_slot
+#                                    (NOT phys — the door wants the
+#                                    cap ref).
+#  rewrite_unmaps_first             — second program → 4 GmemUnmap of
+#                                    the OLD leaves strictly before
+#                                    4 new maps; journal order
+#                                    asserted interleaved.
+#  bar_unassign_unmaps_only         — gpa=0 write → unmaps only.
+#  hostile_gpas_refuse_typed        — below/past aperture, unaligned,
+#                                    u64-wrap, Io BAR (DQ-32-10),
+#                                    absent BAR → typed refusals,
+#                                    zero door calls.
+#  bar_overlap_between_installed_mirrors_refuses — BAR2's 1-page
+#                                    window programmed inside BAR0's
+#                                    installed run → Overlap{gpa,
+#                                    other_bar:0}; adjacent legal.
+#                                    (4-window DDENV bound exercised:
+#                                    3+1 split.)
+#  mid_map_refusal_unwinds_prefix   — door refuses map #3 → pages 2,1
+#                                    GmemUnmap'd reverse-order,
+#                                    MapFailed{page:2,code} surfaces.
+#  intx_chain_bind_inject_eoi_ack   — Interrupt bind → guest RTE
+#                                    program → notify injects RTE
+#                                    vector (VmInject{0x50}), irr
+#                                    set; second notify coalesces;
+#                                    eoi(0x50) → IrqAck + irr clear;
+#                                    notify after EOI re-injects.
+#  rte_reconstruction_variants      — masked → Masked; remote_IRR+mask
+#                                    +logical+lowest-pri fields all
+#                                    decoded incl. dest/dest-mode.
+#  eoi_decodes_current_rte          — guest reprograms vector under a
+#                                    raised pin → EOI matches the
+#                                    CURRENT vector (page re-read).
+#  attach_gate_dma_eq_gmem          — dma{0x40,0x50} vs gmem{0x40} →
+#                                    Unequal{2,1,first_diff:Some(1)}
+#                                    BEFORE the attach door call.
+#  broken_unmap_order_fails_the_witness — GmemUnmapRam witnessed at
+#                                    phase IoMem → OutOfOrder{
+#                                    phase:Ram,floor:IoMem,index}.
+#  teardown_order_on_syscall_log    — full leg on the journal oracle:
+#                                    quiesce,detach,dma×2,iomem×4,
+#                                    ram×2,frame×2,anchor in exact
+#                                    order.
+#  teardown_skips_absent_legs       — no domain/sets/anchor → only the
+#                                    present steps emitted.
+#  teardown_halts_on_door_refusal   — refusal at step index →
+#                                    TearError::Door{index,step,code}
+#                                    and nothing further issued.
+
+## Gates
+
+#  cargo check -p veridian-kernel --target x86_64-unknown-none
+#                                    EXIT 0  (repo cwd — build-std)
+#  cargo check -p veridian-kernel -p veridian-shared -p init
+#          -p libveridian -p vmm_smoke -p vfs_server
+#          --target x86_64-unknown-none
+#          --features r02b-i1-logical-topology,pci-program,
+#                     iommu-program-confirm,hypervisor-svm
+#                                    EXIT 0
+#  host suite (neutral cwd /tmp, RUST_MIN_STACK=16777216):
+#    2010/0/19 (+19 doctests) — baseline 1988 + r32_3's 22 pins;
+#    never decreased.
+
+## Evidence class
+
+#  H — host-only pins over a mocked PtDoor journal. No guest
+#  instruction executes (K legs parked, P32-R8); no kernel edit; the
+#  TCG/QEMU observation legs belong to 32.4/32.5. All pt code is
+#  dormant-compiled: `#![forbid(unsafe_code)]`, no alloc, super::
+#  intra-tree paths, #[allow(dead_code)] mounts.

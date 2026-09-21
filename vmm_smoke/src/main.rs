@@ -52,6 +52,14 @@ mod vb1;
 #[allow(dead_code)]
 mod virtio;
 
+// Phase 32.3 — the passthrough device model (P32-R3..R7): cfg shadow
+// over the row-74/75 doors, BAR mirror into guest NPT, RAM-backed
+// IOAPIC chain, INV-PT-1 bookkeeping, teardown orderer. Pure `no_std`
+// data code over the `PtDoor` trait; host-pinned by `r32_3`,
+// dormant-compiled here — the K legs wire the real libveridian shim.
+#[allow(dead_code)]
+mod pt;
+
 use core::panic::PanicInfo;
 use core::ptr;
 
