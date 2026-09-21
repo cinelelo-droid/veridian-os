@@ -1083,23 +1083,40 @@ pub struct DriverDomainSpec {
 /// The vmm spec's second request — present only under `pt` (32.4 /
 /// DQ-32-9): the DMAR-joined PCI endpoint record for the e1000 at
 /// 00:02.0 (PCI-BDF packed id `0x1000`, `class_tag` `0x30`) claimed
-/// EXCLUSIVE at child base_slot **40**: IoMem@40..43 (the ≤4 BAR0 page
-/// slices the 32.2 leg authors), Interrupt@44 when the INTx leg lands,
-/// `Authority(DEVICE_DMA)`@45, tagged-inert handle@46. Anchors at
-/// 400/401 (re-claim uses 402). Compiled out of every non-pt profile —
-/// the request list is the single-element hosting claim it always was.
+/// EXCLUSIVE at child base_slot **40**. 33.3 (DQ-33-3) grew the mint
+/// to one IoMem cap per declared page — the e1000 record carries
+/// BAR0 32 + BAR1 32 + BAR3 4 = 68 pages → IoMem@40..107, then
+/// Interrupt@108 (the authored ISA line), `Authority(DEVICE_DMA)`@109,
+/// tagged-inert handle@110 — claim window **40..110**. Anchors at
+/// 400/401 (re-claim uses the next free anchor slot). Compiled out of
+/// every non-pt profile — the request list is the single-element
+/// hosting claim it always was.
+///
+/// 33.4 (DQ-33-5(b)): under `ptvblk` the spec gains a THIRD request —
+/// the virtio-blk endpoint record for 00:03.0 (id `0x1800`, same
+/// GENERIC/`0x30` shape) claimed EXCLUSIVE at child base_slot **120**.
+/// The vmm claims it ahead of the staged virtio_blk_driver's own
+/// claim, whose request then resolves DEVICE_CLAIMED verbatim (the
+/// driver's evidence is absent in this profile only). Its window is
+/// the record's real extent: declared MMIO pages + DEVICE_DMA
+/// authority + handle (the ISA line collides with the e1000's —
+/// IsaCollision authors none). The `pt` profile is byte-identical.
 
 /// The vmm spec's sync channel — armed only under `pt` (the GCP-6
 /// teardown/re-claim choreography needs init↔domain doorbells; the
-/// anchor lives init-side at `anchor_base + request_index`). Child
-/// slots 48/49 sit between the pt claim window (40..46) and the pt
-/// leg's own objects (50..55).
+/// anchor lives init-side at `anchor_base + request_index`).
+/// 33.4: child slots 112/113 sit ABOVE the grown pt claim window
+/// (40..110) — the old 48/49 landing pads are inside it now; the
+/// claim's occupied-slot preflight would refuse the mint. The pt
+/// leg's own objects land at 115..119 (114 is the unused notch), the
+/// ptvblk vblk claim at 120.. — all disjoint from every other spec's
+/// child band (the r33_4 pins assert the sets).
 #[cfg(feature = "pt")]
 const VMM_SYNC: Option<DomainSyncNotifs> = Some(DomainSyncNotifs {
     init_i2d_slot: PT_I2D_SLOT,
-    child_i2d_slot: 48,
+    child_i2d_slot: 112,
     init_d2i_slot: PT_D2I_SLOT,
-    child_d2i_slot: 49,
+    child_d2i_slot: 113,
 });
 #[cfg(not(feature = "pt"))]
 const VMM_SYNC: Option<DomainSyncNotifs> = None;
@@ -1165,6 +1182,20 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
                 class_tag: 0x30,
                 access: CLAIM_ACCESS_EXCLUSIVE as u8,
                 base_slot: 40,
+            },
+            // 33.4 (DQ-33-5(b)): the ptvblk profile's third request —
+            // the vmm claims the virtio-blk endpoint record FIRST, so
+            // the staged driver's identical request resolves
+            // DEVICE_CLAIMED. base_slot 120 sits above the grown e1000
+            // window (40..110) and the relocated pt band (112..119).
+            #[cfg(feature = "ptvblk")]
+            DomainDeviceRequest {
+                namespace: DEVICE_NS_PCI_BDF as u8,
+                record_id: 0x1800,
+                class: DDENV_CLASS_GENERIC,
+                class_tag: 0x30,
+                access: CLAIM_ACCESS_EXCLUSIVE as u8,
+                base_slot: 120,
             },
         ],
         sync: VMM_SYNC,
@@ -2275,14 +2306,14 @@ fn svc_revoke_choreo_thread() -> ! {
 // ── Phase 32.4 pt-profile choreography (DQ-32-9) ─────────────────────
 //
 // Under the `pt` feature the vmm spec claims the e1000 endpoint record
-// (request index 1, anchor at anchor_base+1) AND carries a sync
-// channel. The anchor is init-owned, so the GCP-6 teardown/re-claim
-// evidence runs here: the driver signals LEGS_DONE when its pt legs
-// finish, init revokes *the pt request's* anchor (request 0's
-// VM_HOSTING anchor stays live — the Vm family survives the leg),
-// drains pending_reclaim via the empty-slot revoke trick, then
-// re-claims the same target at a fresh generation into the same
-// window (40..46).
+// AND carries a sync channel. The anchor is init-owned, so the GCP-6
+// teardown/re-claim evidence runs here: the driver signals LEGS_DONE
+// when its pt legs finish, init revokes *the e1000 request's* anchor
+// (request 0's VM_HOSTING anchor stays live — the Vm family survives
+// the leg; under ptvblk the trailing request is the vblk claim, so the
+// e1000 request is named by record id, not position), drains
+// pending_reclaim via the empty-slot revoke trick, then re-claims the
+// same target at a fresh generation into the same window (40..110).
 
 /// 32.4: decode a `SYS_DEVICE_CLAIM` refusal for the serial log — the
 /// pt profile's deliberate double-claim (the staged stub races the
@@ -2310,11 +2341,19 @@ fn pt_choreo_thread() -> ! {
         print("[init-pt] choreo on a sync-less spec; idle\n");
         choreo_idle();
     };
-    // The pt request is the LAST one on the spec — its anchor is
-    // anchor_base + len - 1; the re-claim takes the next free slot.
-    let Some(req) = spec.requests.last() else {
+    // The pt request is the e1000 record claim — named by record id,
+    // not position (ptvblk appends the vblk request after it). Its
+    // anchor is anchor_base + request index; the re-claim takes the
+    // first anchor slot past every request's.
+    let Some((req_index, req)) = spec
+        .requests
+        .iter()
+        .enumerate()
+        .find(|(_, r)| r.namespace == DEVICE_NS_PCI_BDF as u8 && r.record_id == 0x1000)
+    else {
         choreo_idle();
     };
+    let pt_anchor = spec.anchor_base + req_index as u64;
     print("[init-pt] choreo up\n");
 
     // The vmm finished its gen-1 pt legs → revoke the pt anchor.
@@ -2329,7 +2368,7 @@ fn pt_choreo_thread() -> ! {
             break;
         }
     }
-    let _ = cnode_revoke(spec.anchor_base + spec.requests.len() as u64 - 1);
+    let _ = cnode_revoke(pt_anchor);
     print("[init-pt] anchor revoked\n");
     let _ = cnode_revoke(PT_DRAIN_SLOT);
     sys_signal(sync.init_i2d_slot, PT_I2D_REVOKED);

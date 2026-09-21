@@ -7232,6 +7232,14 @@ pub mod r33_2;
 // P33-R4 Excised drop class, ≥32-page mirror spans.
 pub mod r33_3;
 
+// ─── Phase 33.4 (p33/4-tcg): the TCG pt re-leg — pt spec doorbell/leg
+// slots relocated above the grown e1000 claim window (40..110), the
+// ptvblk profile's third vmm request (vblk 0x1800, base_slot 120) and
+// the staged driver's verbatim DEVICE_CLAIMED, the choreo's
+// record-id-named pt request, and the vmm's real vblk attach leg.
+// Structural pins + disjointness — TCG evidence rides the r33-4 logs.
+pub mod r33_4;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record
