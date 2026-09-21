@@ -1,0 +1,18 @@
+[package]
+name = "assist-conf"
+version = "0.1.0"
+edition = "2024"
+
+[workspace]
+
+[features]
+default = ["std"]
+std = []
+
+[dependencies]
+veridian-shared = { path = "../../shared" }
+
+[[bin]]
+name = "assist-conf"
+path = "src/bin/assist-conf.rs"
+required-features = ["std"]

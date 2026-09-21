@@ -1353,6 +1353,39 @@ pub static DRIVER_DOMAINS: &[DriverDomainSpec] = &[
         sync: None,
         service: None,
     },
+    // assistant (Track G3 / R-AI-1): the AI pillar's claims-free
+    // service domain — `requests = &[]` exactly like vfs, so the
+    // resolve/claim doors no-op and the DDENV authors `device_count
+    // == 0`; the `assistant` service block mints the same
+    // DOMAIN_SERVICE_* band (96..102) the blk/vfs carriers use. The
+    // binary serves the ASSIST v1 wire (`shared::assist_contract`)
+    // against a labeled stub engine — real weights are a G5 lane.
+    // Slots: the nominal idx-9 pair (290/291) is NOT free — e1000's
+    // staging band occupies 282..299 — so the assistant stride moved
+    // into the free band above the vfs staging window: pair 640/641,
+    // service staging tail 642..647, anchor base 648 declared for
+    // shape uniformity but never minted (zero requests), staging
+    // window 704..831 (the ELF's fabricated-weight arenas make it the
+    // largest domain image; 128 slots is generous headroom).
+    DriverDomainSpec {
+        elf_name: "assistant.elf",
+        cnode_slot: 640,
+        tcb_slot: 641,
+        anchor_base: 648,
+        stage_slot: 704,
+        grant_untyped: true,
+        requests: &[],
+        sync: None,
+        service: Some(DomainServiceSpec {
+            name: "assistant",
+            endpoint_slot: 642,
+            provider_tcb_slot: 643,
+            client_endpoint_slot: 644,
+            req_notif_slot: 645,
+            rsp_notif_slot: 646,
+            irq_notif_slot: 647,
+        }),
+    },
     // vfs_server (28.1, P28-R5 / DQ-28-1): the first claims-free
     // service domain — `requests = &[]`, so the resolve door no-ops,
     // no claim window and no `Authority` cap is minted, and the DDENV

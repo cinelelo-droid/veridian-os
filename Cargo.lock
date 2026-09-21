@@ -3,6 +3,17 @@
 version = 4
 
 [[package]]
+name = "assistant"
+version = "0.1.0"
+dependencies = [
+ "assistant-decode",
+ "libveridian",
+ "microtensor-core",
+ "microtensor-kv-cache",
+ "veridian-shared",
+]
+
+[[package]]
 name = "assistant-decode"
 version = "0.1.0"
 dependencies = [
