@@ -32,10 +32,22 @@
 //! plain `pt` the 0x1800 DDENV entry is absent and the vblk legs stay
 //! silent; `pt`'s byte stream is unchanged.
 //!
-//! GCP-6 handshake (anchor is init-owned at `anchor_base+1`):
+//! 35.3 (DQ-35-4(a)): under `ptvblk` the vblk legs become the
+//! live-held drain cell — gen-1 drives the PHASE4 capless binding
+//! live via the claim's working handle (the claim-authorized window
+//! maps onto held domain-2 + the queue arm) and never attaches, the
+//! choreo's anchor-revoke drops the claim while the binding is live,
+//! and the fresh gen-2 claim's attach is the drain leg — `pt vblk
+//! attach=Ok` → `pt vblk quiesce=Ok` → `pt vblk detach=Ok` all land
+//! post-RECLAIMED on the re-minted domain.
+//!
+//! GCP-6 handshake (anchor is init-owned at `anchor_base+1`; under
+//! `ptvblk` the vblk anchor at `anchor_base+2` falls in the same
+//! sweep and the record re-claims gen-2 at `anchor_base+len+1`):
 //! legs done → `LEGS_DONE` → init revokes the pt anchor → `REVOKED` →
 //! vmm probes cap death → `DEATH_OK` → init re-claims gen-2 →
-//! `RECLAIMED|gen<<8` → vmm probes gen-2 caps live → `GEN2_OK` → exit.
+//! `RECLAIMED|gen<<8` → vmm probes gen-2 caps live (+ the ptvblk
+//! vblk arc legs) → `GEN2_OK` → exit.
 
 use core::mem::MaybeUninit;
 use core::ptr;
@@ -57,8 +69,8 @@ use libveridian::syscalls::{
     cnode_copy, cnode_revoke, device_cfg, device_cfg_read, device_cfg_write_command,
     dma_attach_device, dma_detach_device, dma_domain_create, dma_domain_getfault,
     dma_domain_quiesce, dma_map, dma_unmap, gmem_map, gmem_map_iomem, gmem_unmap,
-    interrupt_bind, irq_ack, print, process_exit, signal, vm_inject_interrupt,
-    vspace_map_frame, wait,
+    interrupt_bind, irq_ack, print, process_exit, signal, virtio_dma_map,
+    virtio_get_status, virtio_setup_queue, vm_inject_interrupt, vspace_map_frame, wait,
 };
 use libveridian::{
     DEVICE_CFG_DIR_WRITE, FRAME_MAP_WRITE, GMAP_PERM_EXEC, GMAP_PERM_READ,
@@ -95,6 +107,22 @@ const PT_DMA_FRAME0_SLOT: u64 = 116;
 const PT_DMA_FRAME1_SLOT: u64 = 117;
 const PT_IOAPIC_FRAME_SLOT: u64 = 118;
 const PT_TMP_FRAME_SLOT: u64 = 119;
+/// 35.3 (DQ-35-4(a)): the live leg's own slot — the free notch
+/// between the grown claim window (40..110) and the relocated
+/// doorbells (112/113).
+const PT_LIVE_FRAME_SLOT: u64 = 111;
+/// The drain cell's live-drive constants — mirrored verbatim from
+/// `shared/src/g3_contract.rs` (vmm_smoke carries no veridian-shared
+/// dep): the claim-authorized DMA window every consumer maps (the
+/// handoff entry's `authorize_range` band), the fixed split-queue
+/// size, and the window's desc/avail/used layout.
+const PT_LIVE_VADDR: u64 = 0x4002_0000;
+const PT_LIVE_LEN: u64 = 0x1000;
+const PT_LIVE_PERMS: u64 = 3; // DmaPermissions { read, write }
+const PT_LIVE_QUEUE_SIZE: u16 = 8;
+const PT_LIVE_OFF_DESC: u64 = 0x000;
+const PT_LIVE_OFF_AVAIL: u64 = 0x100;
+const PT_LIVE_OFF_USED: u64 = 0x180;
 /// Root-CNode cptr (radix-0 self root) — the `cnode_copy` destination.
 const ROOT_CN_SLOT: u64 = 0;
 /// `main`'s backing frames — unmapped from gmem by §8 before the leg
@@ -842,33 +870,162 @@ fn dma_phase(gmem_cptr: u64) {
             print("\n");
         }
     }
-    // 33.4 (DQ-33-5(b)): the ptvblk variant's attach leg — the vblk
-    // claim's handle is a WORKING VirtioDevice cap (not the e1000's
-    // tagged-inert encoding), so the door runs the full §6.5 evidence
-    // → broker → §5.1 IR-gate path for real. Issued directly on the
-    // door, outside the book: `attached` stays the e1000's shape and
-    // the teardown order stays byte-identical. A committed attach is
-    // detached at once (the leg's evidence is the verdict, not a
-    // standing assignment). Never a leg failure — every outcome is
-    // recorded verbatim.
+    // 33.4 (DQ-33-5(b)) / 35.3 (DQ-35-4(a)): the ptvblk variant's
+    // vblk legs — the claim's handle is a WORKING VirtioDevice cap
+    // (not the e1000's tagged-inert encoding), so every door runs the
+    // real gates. Under 35.3 the legs reorder per the ruled drain
+    // fixture: gen-1 DRIVES the PHASE4-held capless binding live
+    // (the G3-canonical window + the queue arm — `entry.iommu_domain`
+    // still stamps did 2 pre-attach) and never attaches — the arc's
+    // anchor-revoke must find the binding live so the gen-2 claim's
+    // attach (choreo_phase) is the live drain leg. Issued directly on
+    // the door, outside the book: `attached` stays the e1000's shape
+    // and the teardown order stays byte-identical. Never a leg
+    // failure — every outcome is recorded verbatim.
     if let Some(v) = *vblk() {
-        match door().dma_attach(PT_DMA_DOMAIN_SLOT, u64::from(v.handle_slot)) {
+        vblk_live(v);
+    }
+}
+
+/// 35.3 (DQ-35-4(a)): drive the PHASE4-held capless binding live via
+/// the claim's working handle, exactly as the native consumer would
+/// — `SYS_VIRTIO_DMA_MAP` lands the claim-authorized window on the
+/// held domain-2 SLPT and `SYS_VIRTIO_SETUP_QUEUE` arms the doorbell
+/// surface. The binding then outlives the claim's own anchor-revoke
+/// claimless (cap death releases only the mint latch — `queue_armed`
+/// / `iommu_domain` / the recorded window are kernel-side state), so
+/// the gen-2 claim's attach is the drain leg. Verdicts verbatim.
+#[inline(never)]
+fn vblk_live(v: DdenvDevice) {
+    let handle = u64::from(v.handle_slot);
+    copy_frame(PT_LIVE_FRAME_SLOT, SCRATCH_FRAME_SLOT, "copy-live");
+    let rc = vspace_map_frame(PT_LIVE_FRAME_SLOT, PT_LIVE_VADDR, FRAME_MAP_WRITE);
+    if rc != 0 {
+        print("[vmm_smoke] pt vblk live vspace map refused rc=");
+        print_hex(rc);
+        print("\n");
+        return;
+    }
+    match virtio_dma_map(handle, PT_LIVE_VADDR, PT_LIVE_LEN, PT_LIVE_PERMS) {
+        Ok(iova) => {
+            print("[vmm_smoke] pt vblk live map iova=");
+            print_hex(iova);
+            print("\n");
+        }
+        Err(()) => {
+            print("[vmm_smoke] pt vblk live map refused\n");
+            return;
+        }
+    }
+    match virtio_setup_queue(
+        handle,
+        0,
+        PT_LIVE_QUEUE_SIZE,
+        PT_LIVE_VADDR + PT_LIVE_OFF_DESC,
+        PT_LIVE_VADDR + PT_LIVE_OFF_AVAIL,
+        PT_LIVE_VADDR + PT_LIVE_OFF_USED,
+    ) {
+        Ok(_) => print("[vmm_smoke] pt vblk live armed\n"),
+        Err(()) => print("[vmm_smoke] pt vblk live arm refused\n"),
+    }
+}
+
+/// 35.3 (DQ-35-4(a)): the re-provision arc's vmm half — the fresh
+/// (gen-2) claim's attach is the live-held drain leg: the gen-1
+/// claim was anchor-revoked while its PHASE4-held binding was live,
+/// so this attach runs `drain_held_binding` on the genuinely live
+/// capless binding (`[P35-DRAIN]` → `pt vblk attach=Ok`, or the
+/// typed refusal verbatim). The gen-1 domain cap died with the
+/// e1000 claim anchor (a CDT child of the claim authority), so the
+/// leg re-mints the domain on the gen-2 authority and re-maps the
+/// RAM frames — the quiesce milestone's "device attached, domain
+/// mapped" posture — before attach → quiesce → detach.
+#[inline(never)]
+fn vblk_arc(v: DdenvDevice) {
+    let Some(dma_auth) = set().dma_authority else {
+        print("[vmm_smoke] pt vblk gen2 no authority\n");
+        return;
+    };
+    match door().dma_domain_create(dma_auth) {
+        Ok(cptr) => {
+            print("[vmm_smoke] pt vblk gen2 domain cptr=");
+            print_u64(cptr);
+            print("\n");
+        }
+        Err(code) => {
+            print("[vmm_smoke] pt vblk gen2 domain refused rc=");
+            print_hex(code);
+            print("\n");
+            return;
+        }
+    }
+    // The gen-1 teardown's `F@0x74/0x75` steps freed the leg's frame
+    // copies — re-mint them on the same source frames before mapping.
+    copy_frame(PT_DMA_FRAME0_SLOT, BLOB_FRAME_SLOT, "copy-dma0");
+    copy_frame(PT_DMA_FRAME1_SLOT, SCRATCH_FRAME_SLOT, "copy-dma1");
+    for (gpa, slot) in [
+        (PT_RAM_GPA0, PT_DMA_FRAME0_SLOT),
+        (PT_RAM_GPA1, PT_DMA_FRAME1_SLOT),
+    ] {
+        match door().dma_map(PT_DMA_DOMAIN_SLOT, gpa, slot, 0x1000, GMAP_RW) {
             Ok(()) => {
-                print("[vmm_smoke] pt vblk attach=Ok\n");
-                match door().dma_detach(PT_DMA_DOMAIN_SLOT, u64::from(v.handle_slot)) {
-                    Ok(()) => print("[vmm_smoke] pt vblk detach=Ok\n"),
-                    Err(code) => {
-                        print("[vmm_smoke] pt vblk detach refused rc=");
-                        print_hex(code);
-                        print("\n");
-                    }
-                }
+                print("[vmm_smoke] pt vblk gen2 dma_map iova=");
+                print_hex(gpa);
+                print(" ok\n");
             }
             Err(code) => {
-                print("[vmm_smoke] pt vblk attach refused rc=");
+                print("[vmm_smoke] pt vblk gen2 dma_map refused rc=");
                 print_hex(code);
                 print("\n");
+                vblk_arc_settle();
+                return;
             }
+        }
+    }
+    let handle = u64::from(v.handle_slot);
+    match door().dma_attach(PT_DMA_DOMAIN_SLOT, handle) {
+        Ok(()) => {
+            print("[vmm_smoke] pt vblk attach=Ok\n");
+            match door().dma_quiesce(PT_DMA_DOMAIN_SLOT) {
+                Ok(()) => print("[vmm_smoke] pt vblk quiesce=Ok\n"),
+                Err(code) => {
+                    print("[vmm_smoke] pt vblk quiesce refused rc=");
+                    print_hex(code);
+                    print("\n");
+                }
+            }
+            match door().dma_detach(PT_DMA_DOMAIN_SLOT, handle) {
+                Ok(()) => print("[vmm_smoke] pt vblk detach=Ok\n"),
+                Err(code) => {
+                    print("[vmm_smoke] pt vblk detach refused rc=");
+                    print_hex(code);
+                    print("\n");
+                }
+            }
+        }
+        Err(code) => {
+            print("[vmm_smoke] pt vblk attach refused rc=");
+            print_hex(code);
+            print("\n");
+        }
+    }
+    vblk_arc_settle();
+}
+
+/// 35.3: leave the re-minted domain Quiesced on every posture — the
+/// cspace destroy at `SYS_PROCESS_EXIT` refuses a non-Quiesced domain
+/// (`DmaDomain not quiesced`), so the arc's tail must not strand a
+/// Created/Active domain on the vmm's cnode. On the attach=Ok path
+/// the milestone's own quiesce+detach already landed Quiesced and
+/// this is an idempotent no-op; on a refusal it is the settle leg.
+#[inline(never)]
+fn vblk_arc_settle() {
+    match door().dma_quiesce(PT_DMA_DOMAIN_SLOT) {
+        Ok(()) => print("[vmm_smoke] pt vblk gen2 quiesce=Ok\n"),
+        Err(code) => {
+            print("[vmm_smoke] pt vblk gen2 quiesce refused rc=");
+            print_hex(code);
+            print("\n");
         }
     }
 }
@@ -1060,6 +1217,17 @@ fn choreo_phase(gmem_cptr: u64) {
         print_u64(iomem_dead as u64);
         print("\n");
     }
+    // 35.3 (DQ-35-4(a)): under ptvblk the choreo also drops the vblk
+    // claim's anchor — the verbatim probe proves the gen-1 handle is
+    // dead while the PHASE4-held binding it drove stays live
+    // claimless (the drain cell's ruled posture).
+    if let Some(v) = *vblk() {
+        if virtio_get_status(u64::from(v.handle_slot)).is_err() {
+            print("[vmm_smoke] pt vblk gen1 handle dead\n");
+        } else {
+            print("[vmm_smoke] pt vblk gen1 handle LIVE post-revoke\n");
+        }
+    }
     signal(PT_D2I_SLOT, PT_D2I_DEATH_OK);
     while i2d_seen & PT_I2D_RECLAIMED == 0 {
         i2d_seen |= wait(PT_I2D_SLOT);
@@ -1087,6 +1255,12 @@ fn choreo_phase(gmem_cptr: u64) {
     print(" STATUS=");
     print_hex(u64::from(status2));
     print("\n");
+    // 35.3 (DQ-35-4(a)): the vblk re-provision arc's vmm half — the
+    // fresh claim's attach drains the still-live held binding, then
+    // the quiesce/detach legs land the milestone on the gen-2 domain.
+    if let Some(v) = *vblk() {
+        vblk_arc(v);
+    }
     signal(PT_D2I_SLOT, PT_D2I_GEN2_OK);
     print("[vmm_smoke] pt leg complete\n");
 }
