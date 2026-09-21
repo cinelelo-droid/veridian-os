@@ -8,6 +8,7 @@ version = "0.1.0"
 dependencies = [
  "assistant-decode",
  "assistant-model",
+ "assistant-tokenizer",
  "libveridian",
  "microtensor-core",
  "microtensor-kv-cache",
@@ -18,6 +19,8 @@ dependencies = [
 name = "assistant-decode"
 version = "0.1.0"
 dependencies = [
+ "assistant-model",
+ "assistant-tokenizer",
  "libm",
  "microtensor-core",
  "microtensor-kv-cache",
