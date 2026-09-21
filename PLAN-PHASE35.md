@@ -1,0 +1,381 @@
+# PLAN-PHASE35 — the live-binding lifecycle phase: the kernel quiesce of an attached, live-mapped `DmaDomain` lands for real (door arm + deferred-drain arm), the claim-authorized held drain generalizes `release_held_binding` to a *live* binding (disarm → unmap → fault-probe → detach tail), and the ptvblk claim→attach→quiesce→detach→revoke→reclaim→re-claim arc is exercised verbatim on TCG under `intremap=1` (adopted roadmap, reconciled to the merged tree)
+
+**Base:** `hoplite/parion-f1e092d0` @ `5dbf6ff` (Phase-34 closure —
+the 34.6 corrective merged: `GateIrteLease` provenance for M-34-1,
+the park-path unstamp, orphan `GuestCandidate` reclaim, the
+`[P34-RELEASE-FAIL]` marker; host suite baseline **2167/0/19** + 19
+doctests; TCG ptvblk `attach=Ok`/`detach=Ok` 3/3 IR-on).
+**Track:** R0.8 Track-E — the eighth phase of
+`PLAN-ROADMAP-PHASES-28-42.md`. The roadmap's Phase-35 text is
+"Lifecycle under live services: LDD death, quiesce, revoke,
+re-provision" — its guest-observing legs (35.1 fault matrix on the
+LDD, 35.2 registry-withdrawal as the client sees it, 35.3's Linux
+re-serve, 35.5's `-smp 4` teardown storms, 35.6's deferred-teardown
+items) are K-parked per the standing doctrine. What the roadmap text
+*presumes* and the merged tree does not yet have is the kernel half of
+every one of those rows: **a `DmaDomain` holding an attached device
+and live mappings cannot be quiesced at all today** — the cooperative
+door (`SYS_DMA_DOMAIN_QUIESCE`, row 61) and the deferred-reclaim drain
+both run the Ruling-12 snapshot body, which refuses
+`has_attached_devices` outright (`UnsupportedBackend`, domain parked
+`Quarantined`+unconfirmed — `cap/space.rs:651-657`), so the roadmap's
+35.3 sequence (quiesce → detach → IoMem unmap → revoke → reclaim →
+re-claim) wedges at its first verb. Phase 35 is that kernel leg —
+plus the carry this phase's base names verbatim: the **live-binding
+handoff** (the P34-R2 liveness gate refuses a held-but-live binding
+typed; the drain + fault-probe transfer that makes it releasable is
+the named Phase-35 / roadmap-35.3 work — n-34-2 documents the
+in-flight-DMA surface the gate structurally cannot see).
+
+**Why now:** 34.2 seated the claim-authorized release inside
+`SYS_DMA_ATTACH_DEVICE` and 34.3 proved the claim→release→attach→
+detach round trip on TCG — but only on a *held-but-idle* binding
+(`ptvblk`: the native consumer is spawn-denied, so domain 2's
+`mappings` stay empty and `queue_armed` stays false). The `pt`
+profile's binding is genuinely live (the blk driver DMAs through
+`entry.iommu_domain = 2`) and unreachable-by-sever is its current,
+correct posture. The endgame the phase feeds — a device the guest
+drives, then an LDD death, then re-provision to a fresh `vmm` — runs
+the same machinery the other direction: the claim-domain side must
+quiesce a device that is still attached (row 61 refuses today), the
+revoke cascade must drain a domain rather than wedge it (the deferred
+queue re-enqueues a live domain forever), and the held side must
+transfer a live binding instead of refusing it. Every leg of that is
+host- and TCG-provable now; only the guest's own observation waits
+for the box.
+
+**The two quiesce faces share one machinery.** Door face:
+`SYS_DMA_DOMAIN_QUIESCE` holds `CAP_SPACE` on a normal syscall
+context — the same boundary `drain_faults` already does real MMIO
+from (`iommu/mod.rs:1759`; invoked at the DMA-family door boundary,
+`syscall/mod.rs:141`). Drain face: `drain_pending_reclaim` runs at the
+ratified door-boundary points (`SYS_PROCESS_EXIT` :1192,
+`SYS_CNODE_REVOKE` :2011) — also a syscall context, also legally
+SMOKE_MANAGER-taking in CAP_SPACE→SMOKE_MANAGER order; its quiesce
+step is non-blocking *by contract* (the unlocked body sees only the
+claimed snapshot — "no waits, no polls, no hardware I/O" at :624-628),
+which is why the hardware arm lands as a separate leg that the
+hardware-capable contexts call and the snapshot body never does.
+Underneath both sits the already-proven device-side sequence:
+`quarantine_domain` (`iommu/mod.rs:1170` — per-device CE blocked
+re-point over every attached device + the domain-scoped
+`flush_domain`) is the §3.2 quiesce's existing shape, invoked today
+only by the fault path (`dma_domain_attempt_quarantine`,
+`space.rs:4089`). The held-binding drain face reuses the
+`revoke_device` shape (`virtio/handoff.rs:360` — unmap every recorded
+mapping → doorbell the armed queue → observe the hardware fault →
+`drain_faults`) — the deterministic fault-probe is what makes "the
+unmap took" a device-visible fact, not an assumption.
+
+**What Phase 35 produces:**
+1. The kernel live-quiesce: `SYS_DMA_DOMAIN_QUIESCE` on a domain with
+   attached devices runs the real §3.2 sequence under `iommu-program`
+   (per-device CE→blocked posture + domain-scoped flush + completion
+   proof + a closing fault drain) — `Quiesced` with
+   `containment_confirmed` set iff the sequence proved, `Quarantined`
+   fail-closed otherwise (the R-16-3 fault race keeps its existing
+   abort shape). The no-attached arm stays byte-identical.
+2. The deferred-drain arm: a claim-revoked domain carrying an
+   attached device drains to `Quarantined`+confirmed → teardown
+   eligible → freed, instead of re-enqueueing forever — the wedge the
+   snapshot body's refusal leaves today.
+3. The held-binding drain: the attach door's release arm generalizes
+   — a *live* capless held binding under a live same-owner claim
+   attempt runs disarm → `revoke_domain_mappings` → fault-probe →
+   the shared `detach_and_deprogram` tail → attach, where the disarm
+   handshake can be proven; where it cannot (a consumer the kernel
+   cannot evict, an unreachable notify surface) the P34-R2 typed
+   refusal stands verbatim — never approximate (n-34-2's posture).
+4. The TCG verdict grid: `ptvblk`+`intremap=1` extended — `pt vblk
+   attach=Ok` → **`pt vblk quiesce=Ok`** (the device still attached,
+   the domain still mapped — the milestone marker) → `detach=Ok` →
+   the re-provision arc (revoke while attached → reclaim → gen-2
+   re-claim → re-attach); `ptvblk`+`intremap=0` and `pt` keep their
+   byte-identical refusal/non-regression postures.
+5. `kernel/logs/r35-k/NOTES.md` — every parked leg carried verbatim
+   (the r30/r31/r32/r33/r34 sets + 34-K1) plus the roadmap's own
+   Phase-35 text recorded run-ready as the 35-K set — and each carried
+   leg's expectation updated for the landed quiesce/drain (a
+   `quiesce=Ok` under K is the milestone's evidence shape, not a
+   finding).
+
+Rulings marked **PROPOSED** await architect ratification — see the
+Sign-off block.
+
+## Normative inputs (binding)
+
+- `docs/ring0/R0_6_IOMMU_DESIGN.md` — §3.2 (kernel-enforced quiesce:
+  CE re-point → blocked posture, IOTLB flush, completion proof;
+  `Quiescing` is transient, failure → `Quarantined`), §4.5/§4.6
+  (fault → quarantine; owner notification), §6.6 (A16-D-13:
+  re-assignment requires quiesce+detach), §4.2 (the lifecycle —
+  `Quiesced` is what teardown eligibility reads, A-16-5).
+- `docs/ring0/R0_E1_RING3_ABI_CONTRACT.md` — rows 60–66 (the DMA
+  block; row 61 `SYS_DMA_DOMAIN_QUIESCE` is the cooperative pre-verb
+  on a domain cap — the hardware arm lands *inside* it; rows 67–69
+  stay reserved — never allocate without an amendment), the MAX-6
+  refusal row.
+- `docs/ring0/R0_8_DRIVER_DOMAINS.md` — §2 (claim minting + ownership
+  ledger), §9 (teardown order — the claim-anchor revoke cascade is
+  what reaches a live domain on provider death; the phase's drain arm
+  is what makes it finish).
+- `kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md` — R-LDD-5/6/8/9
+  (unmap order; guest output hostile; one LDD until Phase-35 proves
+  re-provision — *this phase is that proof's kernel half*; H/T/K/HW
+  discipline — parked legs recorded pending, never absent).
+- `PLAN-PHASE34.md` + `REVIEW-INTERNAL-PHASE34-2026-09-21.md` — the
+  format, the review that shipped the corrective (M-34-1
+  `GateIrteLease`, m-34-1 park unstamp, m-34-2 orphan reclaim,
+  n-34-1..4), and **n-34-2** — the in-flight-DMA residual this phase
+  owns: VT-d context invalidation does not fence already-posted
+  writes; the drain's posture is bounded-poll + fault-probe +
+  documented-unfenceable, refuse where unprovable.
+- `kernel/src/iommu/mod.rs` — `release_held_binding` (`:1052` — the
+  liveness gate at :1066: `mappings` non-empty OR `queue_armed` →
+  `UnsafeToEnable`; the gate this phase's drain arm precedes);
+  `detach_and_deprogram` (`:1117` — the shared tail);
+  `quarantine_domain` (`:1170` — the per-device CE-clear + flush the
+  quiesce arm reuses); `revoke_domain_mappings` (`:1690` — the unmap
+  leg); `drain_faults` (`:1759` — the door-boundary drain context
+  precedent, CAP_SPACE → SMOKE_MANAGER); `nonzero_fault_snapshot`
+  (`:1804` — the probe's observation point).
+- `kernel/src/cap/space.rs` — `dma_domain_quiesce` (`:3602` →
+  `kernel_quiesce_dma_domain` :3668 → `kernel_quiesce_dma_domain_unlocked`
+  :629 — the snapshot body whose `has_attached_devices` arm :651
+  refuses `UnsupportedBackend` and parks `Quarantined`+unconfirmed);
+  the deferred-reclaim machinery (`PENDING_RECLAIM` :472,
+  `claim_drain_entry` :3697, `complete_drain_entry` :3740, the kernel
+  wrapper `drain_pending_reclaim` :736 and its ratified call points
+  `syscall/mod.rs:1192`/`:2011`); `dma_domain_attempt_quarantine`
+  (`:4089` — the fault path's *existing* real-hardware quiesce call,
+  `containment_confirmed` honest); the release arm (`:4490-4500`);
+  `unwind_issuance` (`:4406`); `claim_binding` (:3342 — the
+  revoke-cascade containment link).
+- `kernel/src/virtio/handoff.rs` — `revoke_device` (`:360` — the
+  drain shape this phase generalizes: `revoke_domain_mappings` →
+  `notify_queue` doorbell → `nonzero_fault_snapshot` poll →
+  `drain_faults` → reset+inactive LAST); `mark_queue_armed` (`:324`
+  — the only `queue_armed` writer); `entry.iommu_domain` /
+  `record_window` — the native consumer's live-binding surface.
+- `kernel/src/syscall/mod.rs` — `dma_map_and_record` (`:5560` — the
+  `SYS_VIRTIO_DMA_MAP` consumer path into `entry.iommu_domain`);
+  `setup_queue_epilogue` (`:5604` — arm + readback proof);
+  `drain_faults` at the DMA-door boundary (`:141`).
+- `vmm_smoke/src/pt/` — `teardown.rs` (`QUIESCE → DETACH →
+  DMA_UNMAP → GMEM_UNMAP (IoMem first) → Frame free → anchor revoke`
+  — the order the door quiesce must now actually serve on an attached
+  domain), `bookkeep.rs` (INV-PT-1 + the order witness), `mod.rs`
+  (`PtDoor` — `dma_quiesce` already a leg), `pt_leg.rs` (`:855-871`
+  — the attach/detach verbatim pair the quiesce leg slots between;
+  the GCP-6 choreo `:1032` — revoke → death probes → gen-2 re-claim —
+  the re-provision arc's existing skeleton).
+- `init/src/loader.rs` — the `pt`/`ptvblk` specs (e1000 `0x1000` at
+  base 40, vblk `0x1800` at base 120 under `ptvblk`); the
+  virtio_blk_driver spawn; the DQ-34-5 source-1 ledger.
+- `kernel/logs/r34-k/NOTES.md` — the carried K legs + **34-K1** (the
+  roadmap's N1/net milestone, still K-gated) + the discharged
+  attach-under-K prerequisite record (the model for this phase's
+  re-point); `kernel/logs/r34-3/` — the landed milestone evidence.
+- `tools/run-r34-pt-tcg.sh` — the pt runner (grid N=3 ×
+  `intremap`{0,1} × {`pt`,`ptvblk`}, marker-chain checker, the
+  serial-interleave retry convention); the r35 runner is a copy with
+  the phase's marker set.
+- The roadmap's Phase-35 text (35.1–35.6 verbatim — `kernel/logs/
+  r35-k/NOTES.md` 35-K1 records it run-ready, K-gated at the exit) +
+  R-20-1 / G-19-1 (the dedicated-reclaim-context ruling — "deferred
+  to the `iommu-program` phase"; that phase's adjacency is now, and
+  its adjudication is DQ-35-2).
+
+## Provisional-row allocation (verified against the merged tree)
+
+| Row | Name | Amendment | Phase | Status |
+|---|---|---|---|---|
+| 71 | `SYS_VCPU_REGS` | A-29-1 | 29 | ALLOCATED |
+| 72 | `SYS_VCPU_SREGS` | A-30-1 | — | named-reserved; parked (DQ-31-3) — trigger still unmet (no K box) |
+| 73 | `SYS_GMEM_MAP_RANGE` | A-30-2 | 30 | ALLOCATED |
+| 74 | `SYS_GMEM_MAP_IOMEM` | A-32-1 | 32 | ALLOCATED |
+| 75 | `SYS_DEVICE_CFG` | A-32-4 | 32 | ALLOCATED |
+| 76 | `SYS_VCPU_KICK` | A-36-1 | 36 | untouched |
+| 77–79 | reserved | — | — | never allocate without an A-20-1 amendment |
+
+**This phase proposes no new ABI row.** The recommended milestone
+lands inside existing verbs: row 61's contract is already "the
+cooperative quiesce" — the hardware arm is its intended body (§3.2
+names the sequence; the snapshot shape was the stand-in); the
+held-drain rides the existing `SYS_DMA_ATTACH_DEVICE` claim
+authorization exactly as the 34.2 release did. If DQ-35-3(b) rules a
+versioned consumer-quiesce handshake (a door the live consumer must
+answer), it takes a 67–69 reserved row via an A-35-x amendment drafted
+before its step lands — never silently.
+
+## Rulings
+
+| ID | Ruling (PROPOSED — architect ratifies) |
+|---|---|
+| P35-R1 | Enter on the Phase-34 closure base `5dbf6ff` or later. P27-R1..R3/P28-R3/P29-R1/P30-R1..R3/P31-R1..R10/P32-R1..R11/P33-R1..R7/P34-R1..R5 carry verbatim: contracts normative; contract files additive-only; no hardware claims; TCG proves the emulated path only; `docs/ring0/` normative text is not edited (status tails are bookkeeping). The K-park doctrine carries — every guest-observation leg is recorded run-ready in `kernel/logs/r35-k/NOTES.md`, self-labeled "not evidence"; the phase never holds open waiting on the box. |
+| P35-R2 | **The quiesce arm is honest-or-absent.** `Quiesced`+`containment_confirmed` is written only when the whole sequence proved (every attached device's CE re-pointed + the domain-scoped flush + the closing drain pass); any failure keeps the existing terminal — `Quarantined`+unconfirmed, fail-closed, the R-16-3 fault-race abort unchanged. The software-model build's refusal shape is byte-identical (no `iommu-program` ⇒ the same `UnsupportedBackend`). The snapshot body's non-blocking contract is untouched — the hardware leg lives in the hardware-capable callers, never inside `kernel_quiesce_dma_domain_unlocked`. |
+| P35-R3 | **The held-binding drain never approximates.** Where the disarm handshake can be proven (handoff entry reachable, queue disarmed, mappings revoked, the fault-probe observed or the armed-queue leg absent), a live capless held binding drains and the release lands; where any leg is unprovable the door keeps the P34-R2 typed refusal verbatim (`UnsafeToEnable`), side-effect-free per the M-34-1 lease discipline. The n-34-2 in-flight posted-write window is documented unfenceable — bounded-poll + fault-probe is the evidence posture, never a claim of a fence that does not exist. |
+| P35-R4 | Lane discipline (P34-R4 shape carried): one commit per step `phase35 35.X:`; sidecar per step `kernel/logs/solo-integration/r35-*-*.cmd.txt`; ledger rows here only, appended at table end; no `cargo fmt --all`; no PR — the lane branch is the deliverable; `git pull --rebase` before push; disjoint file ownership (35.1 `kernel/src/iommu/` + `virtio/handoff.rs`; 35.2 `kernel/src/cap/` + broker/syscall surface; 35.3 `vmm_smoke/` + init + runner/logs; 35.4 dispositions + logs; 35.5 docs/logs). |
+| P35-R5 | The phase's exit gate is **35-rev** — the internal adversarial + fidelity review row. Phase close requires the review signed *and* H/T legs green; K legs pending never block close. |
+
+## Amendments named by this plan (none consumed — conditional only)
+
+| ID | Row | Content (PROPOSED) |
+|---|---|---|
+| **A-35-x (conditional)** | 67–69 band | Only if DQ-35-3(b) lands the consumer-handshake arm: a cooperative consumer-quiesce verb takes one reserved row and is drafted before its step lands. The recommended arm (kernel-side disarm + fault-probe inside existing doors) touches no contract surface — no amendment. |
+| **A-30-1 `SYS_VCPU_SREGS` (row 72)** | *named, not consumed* | Stays parked — DQ-31-3's trigger (first K-capable phase opens) has not fired; the append point stays reserved. |
+| **A-36-1 `SYS_VCPU_KICK` (row 76)** | — | Untouched (Phase-36 territory, per the roadmap + AD-3 §3). |
+
+## Steps
+
+| Step | Description | Evidence | Depends on |
+|---|---|---|---|
+| 35.1 | **The live-domain quiesce primitive + the held-drain legs (manager side).** `kernel/src/iommu/`: (i) `quiesce_domain_devices(domain)` (name TBD) — the cooperative-quiesce hardware leg over the `quarantine_domain` machinery: per-device CE→blocked-posture clear on every assignment naming `domain`, the 25.5 domain-scoped `flush_domain`, the closing state the door commits — assignments stay naming the domain (quiesce is transient; detach still resolves them) — versus `quarantine_domain`'s terminal posture, one parameterization not two sequences. (ii) The held-drain primitive `drain_held_binding(bdf, expected_did)` (name TBD): the `release_held_binding` lattice's live arm — the disarm handshake (handoff entry disarm — `queue_armed` cleared + the `dma_map_and_record` reader cut — only while active-and-armed), `revoke_domain_mappings(live_did)`, the deterministic fault-probe (`notify_queue` doorbell → `nonzero_fault_snapshot` poll → `drain_faults`, the `revoke_device` shape verbatim), then the shared `detach_and_deprogram` tail; every leg refusal → typed `Err` before any irreversible leg (a failed probe leaves the binding denied-but-intact: CE/flush legs still land the device blocked — the safe direction). Journal markers `[P35-QUIESCE]`/`[P35-DRAIN]`/`[P35-PROBE]` carrying `bdf`/`did`/cleared/observed. `virtio/handoff.rs`: the disarm leg (`queue_armed`→false + entry state the reader gates on) — the only second `queue_armed` writer. Host pins `r35_1` on `IommuManager` fixtures + `ECAM_TEST_SHADOW` devices: quiesce on attached+mapped domain → CEs cleared + flush + `Ok`; live-held drain end-to-end on the fixture (armed entry + mapped domain → drain → released → re-attach legal); probe-absent and probe-timeout refusals typed; unarmable-consumer refusal keeps the P34-R2 shape; AMD-Vi arm bookkeeping-only (the m-2/26.9 fail-safe precedent). | **H** | — |
+| 35.2 | **The door arms** (`kernel/src/cap/`, not(test) `iommu-program`+`virtio`+`r02b-i1-logical-topology` arms). (i) `SYS_DMA_DOMAIN_QUIESCE`: the `has_attached_devices` arm gains the hardware leg — the door context already holds `CAP_SPACE` and takes `SMOKE_MANAGER` in the established order; `Quiesced`+`containment_confirmed` iff the primitive proved, `Quarantined`+false on failure (byte-identical terminal). (ii) The deferred-drain arm: `claim_drain_entry`'s quiesce step calls the same hardware leg at the ratified door-boundary drain points (`drain_pending_reclaim` runs at `SYS_PROCESS_EXIT`/`SYS_CNODE_REVOKE` — the `drain_faults` MMIO precedent makes the context legal; the DQ-35-2 ruling governs); a revoked domain carrying an attached device drains to `Quarantined`+confirmed → `complete_drain_entry` frees it — the permanent-wedge arm closes. (iii) The attach door's release arm generalizes per DQ-35-3: capless live-held → `drain_held_binding` → on `Ok` the existing release/attach sequence continues verbatim; on the handshake's typed refusal → `unprogram_irte_for_attach` + `unwind_issuance` + `Err` exactly as a release refusal today (M-34-1 lease discipline carries — the drain arm sits post-gate, so its refusals preserve pre-gate IRTEs). Host pins `r35_2` (the door lattice: quiesce-on-attached → lifecycle writes; drain-side free of a revoked attached domain; attach-on-live-held → drain fires or refuses clean; the `#[cfg(test)]` arm untouched). | **H** | 35.1, DQ rulings |
+| 35.3 | **The TCG lifecycle verdict leg** (`tools/run-r35-pt-tcg.sh` — the r34 runner copied with the phase's marker set; grid per DQ-35-4). The milestone: under `ptvblk`+`intremap=1` the pt leg extends — `pt vblk attach=Ok` → **`pt vblk quiesce=Ok`** (device attached, domain mapped — the row-61 hardware arm serving the teardown's own Quiesce step) → `pt vblk detach=Ok` → the re-provision arc (the choreo's anchor-revoke with the re-claim leg reaching gen-2 → re-attach `Ok`). The live-held drain cell per DQ-35-4's ruled fixture — recorded verbatim whatever posture ships (a refused-live `UnsafeToEnable` byte-identical to today is the honest floor; a drained `attach=Ok` is the milestone's full shape). Under `intremap=0`: `rc=…f9` pre-release, binding byte-identical (side-effect-free pin carries). Under `pt`: the live domain-2 consumer posture byte-identical — zero drains, zero severs. Marker-chain updates + sidecars `kernel/logs/r35-3/` force-added. | **T** | 35.2 |
+| 35.4 | **Dispositions + hygiene.** (i) n-34-2 lands: the drain design is its documented answer (bounded poll + fault-probe + refuse-unprovable); the residual stays named where it stays real. (ii) Any live-fixture posture the ruled DQ-35-4 arm needs (staging order / a feature flag) — dispositioned and documented, never silently. (iii) The ptvblk source-1 budget re-check if the grown leg retypes more (the 34.4 ledger is the baseline). (iv) Any 35.1–35.3 minors absorbed. Pins `r35_4` (structural). | **H** (+doc) | 35.1–35.3 |
+| 35.5 | **r35-k record + carries + doc-tails sweep** (the 34.5 analog — doc-only + structural H pins). (i) `kernel/logs/r35-k/NOTES.md`: every parked leg carried verbatim (r30/r31/r32/r33/r34 sets + 34-K1) with per-leg deltas where the landed quiesce/drain touches expectations; **35-K1** records the roadmap's Phase-35 text verbatim — the 35.1 fault matrix, 35.2 service withdrawal, 35.3's guest-side re-serve, 35.5 teardown storms, 35.6 deferred-teardown — every leg's kernel prerequisite re-pointed at the landed mechanism, every guest-observing leg K-gated; R-LDD-8's "one LDD until Phase 35 proves re-provision" gets its H/T half here. (ii) Carries sweep — every open finding re-dispositioned incl. the drain semantics' edge cases (disarm-vs-fault race inside the drain window; re-arm after a refused drain; a second claimant mid-drain — all under `CAP_SPACE.lock()` reachability, the 34.5 pattern). (iii) Doc tails — `RING0_ROADMAP` Phase-34 close-out row + Phase-35 direction; `HYPERVISOR_STATE`/`IOMMU_STATE` status tails only. Pins `r35_5` (structural). | doc + **H** | 35.1–35.4 |
+| 35-rev | **Internal adversarial + fidelity review** (the exit gate — P35-R5): the drain's authorization proof (can a forged/absent claim trigger a drain on a live binding? the disarm's own authority), the quiesce arm's honesty (containment only on proof; the Quiescing fault race), the held-drain's ordering vs the IRTE/probe windows, liveness completeness (what `mappings`+`queue_armed`+probe still cannot see — n-34-2's own words applied), `pt`-profile non-regression (the live consumer unreachable-by-sever, not just unsevered in the test), diff hygiene vs plan scope. | review | all |
+
+**Verification gates every implementation step names** (the standing
+set): `cargo check -p veridian-kernel --target x86_64-unknown-none` +
+the milestone triple `r02b-i1-logical-topology,pci-program,
+iommu-program-confirm` (+ `hypervisor-svm` where the Vm surface is
+touched) + `-p veridian-shared -p init -p libveridian -p vmm_smoke
+-p vfs_server`; host suite `cd /tmp && RUST_MIN_STACK=16777216 cargo
+test --manifest-path ~/repos/veridian-os/kernel/tests/r01a-host/
+Cargo.toml` — entry baseline **2167/0/19** at `5dbf6ff`; the suite
+count never decreases.
+
+## Carries — open deferrals + findings dispositioned
+
+| Deferral / finding | Origin | Disposition |
+|---|---|---|
+| **Live-binding handoff** (drain + fault-probe transfer when the consumer/binding is live — the `revoke_device`-shaped sequence; `pt` profile's domain-2 use) | P34 carry; roadmap 35.3; n-34-2 | **Decided here — 35.1/35.2/35.3** — the milestone. (P34-R2's typed refusal stood through Phase 34; this phase lands the drain the refusal was holding open.) |
+| **The roadmap's Phase-35 text** (35.1 fault matrix, 35.2 service withdrawal, 35.3 re-provision, 35.5 teardown storms, 35.6 deferred teardown) | `PLAN-ROADMAP-PHASES-28-42.md` | **K-parked run-ready — 35-K1** verbatim at 35.5; the kernel prerequisites (the live quiesce + drain + reclaim un-wedge) are this phase's H/T legs; every guest-observing leg stays K-gated. |
+| **G-19-1 reclaim thread** (R-20-1: dedicated reclaim context, IF=1 — "deferred to the `iommu-program` phase") | P19/P20 | **Dispositioned via DQ-35-2** — the hardware-quiesce execution context lands here (door + door-boundary drain); the dedicated thread itself stays deferred unless the DQ rules otherwise. |
+| The roadmap's Phase-34 LDD `net` milestone (N1 contract, `vbridge` net export, NET-CONF, `netecho`) | roadmap 34.1–34.5; 34-K1 | **Unchanged — K-parked run-ready**, carried verbatim into `kernel/logs/r35-k/NOTES.md`. |
+| `s5.1-ir` gate (IOAPIC-source sid `0xff00 > 2047`) | 27.1/28.4 | **Unchanged** — names INTx *delivery* under IR-on; no `IR_TABLE_MAX_SID` widening without an R0_6 amendment (Phase 37/HW decides). |
+| `containment_confirmed` | P26 | **Re-dispositioned via DQ-35-5** — the standing "stays `false`, T cannot prove IOMMU containment → Phase 37" meets the landed emulated-VT-d quiesce proof; the ruling governs whether the T-class proof sets it or the flag stays hardware-reserved. |
+| A-30-1 row 72 (`SYS_VCPU_SREGS`) | DQ-31-3 | **Parked** — trigger unmet (still no K box). |
+| A-36-1 row 76 + rows 77–79 | allocation table | **Untouched** — no new ABI row this phase unless DQ-35-3(b) rules (then A-35-x drafted first). |
+| MSI/MSI-X authoring + delivery; `SharedFrame`; in-process models; `SYS_VCPU_KICK`; async channel; trigger/polarity | R0_8 §7.1–7.3/§11; roadmap 36 (A-36-1..3) | **Phase 36** — unchanged; the pt profile's excised MSI/MSI-X caps stay excised (DQ-33-4 stands); a pull-forward would be an architect ruling, not a step (DQ-35-6). |
+| `SYS_VIRTIO_*` OwningRoot check; DQ-27-8; F-13/F-15; 28.6 deferrals (a)+(b); F-30-05-3; N9; 31.2/31.3 pins; n-31-6 `STORE_CHUNK` | prior DQs/reviews | **Left open** — carried unchanged; F-15's substance stays the K leg, promoted in `kernel/logs/r35-k/NOTES.md`. |
+| Forced-exit doorbell honesty row; I.3B multi-AP KVM HOLD; 25.12 HW run; 24.7 external review | prior | **Unchanged** — same missing K substrate / user-owned. |
+| F-22-12; F-22-1; G-19-2b | P22/P19 | **Left open** — roadmap 39/37–41 as before; G-19-1 separates out above. |
+| n-34-2 in-flight-DMA residual (VT-d invalidation does not fence posted writes) | 34-rev | **Dispositioned at 35.1/35.4** — the drain's bounded-poll + fault-probe posture is the designed answer; refuse-where-unprovable stands. |
+| n-32-1 IOAPIC eoi/masked-edge semantics; n-32-2 straddling cfg writes; the flat-file IOAPIC access-shape question | 32-rev conventions | **Carried verbatim** — K-settled at first K boot, per the r34-k convention block. |
+| DQ-34-2(b) — boot provision claim-aware end-to-end vs §5.2 special-kind | P34 sign-off | **Re-opened via DQ-35-7** — the lifecycle rework it was deferred to is this phase; the ruling decides whether the boot binding registers into `PHASE2_BROKER` under a lifecycle state or stays the documented exception. |
+
+## Design questions (provisional — flagged for architect disposition)
+
+- **DQ-35-1 The milestone scope.** **(a) the live-quiesce + held-drain
+  composite — recommended**: door quiesce arm + deferred-drain arm +
+  held-binding drain + the TCG lifecycle leg — the roadmap-35.3 kernel
+  half, every leg H/T-provable; **(b) the claim-side subset only**:
+  door + deferred-drain quiesce arms land, the held-drain waits for a
+  phase with a TCG-producible live held binding — smaller, but leaves
+  the named P34 carry standing and the 35.3 arc incomplete;
+  **(c) wider**: pull the pt INTx/MSI surface in — rejected on its
+  face (A-36-2 is Phase-36's ratified amendment slot; see DQ-35-6).
+- **DQ-35-2 The hardware-quiesce execution context (the G-19-1
+  ruling).** **(a) door-boundary contexts carry it — recommended**:
+  `SYS_DMA_DOMAIN_QUIESCE` and `drain_pending_reclaim` both run on
+  syscall contexts that already do MMIO (`drain_faults` at the
+  DMA-door boundary is the standing precedent — CAP_SPACE →
+  SMOKE_MANAGER order, bounded budget); the dedicated reclaim thread
+  R-20-1 named stays deferred until a genuine need lands (the 35.5
+  storm evidence or a real async-reclaim caller); **(b) R-20-1 lands
+  now**: the dedicated IF=1 thread is built and the drain's quiesce
+  leg posts to it — architecturally cleaner for the storm shape, a
+  scheduler-lane cost this phase's evidence doesn't require;
+  **(c) snapshot-only deferred drain**: the queue stays
+  software-shaped and attached domains stay wedged on revoke — the
+  milestone shrinks to the door arm only.
+- **DQ-35-3 The disarm handshake's proof shape.** What proves a
+  capless held binding's consumer stopped initiating DMA? **(a)
+  kernel-side disarm + fault-probe — recommended**: `queue_armed`
+  cleared + `entry.iommu_domain` cut for the MAP reader +
+  `revoke_domain_mappings` + the doorbell→FSTS probe — the
+  `revoke_device` sequence, claim-authorized, no new contract
+  surface; **(b) a versioned consumer-quiesce verb** (a door the
+  live consumer must answer before the release proceeds) — explicit
+  cooperation but a new ABI row (A-35-x) and a protocol the only
+  in-tree consumer (the spawn-denied fixture path) cannot exercise;
+  **(c) held-drain not landed**: the attach keeps refusing on live
+  bindings; the door/deferred quiesce arms still land (35.3 arc's
+  claim side is complete without it). Under (a), the residual the
+  handshake cannot cover — posted DMA already in flight, n-34-2 —
+  stays documented-unfenceable, bounded-polled, never claimed fenced.
+- **DQ-35-4 The TCG fixture for a genuinely-live held binding.** The
+  drain arm's T leg needs `mappings`/`queue_armed` live on a capless
+  domain at the vmm's attach attempt: **(a) revoke-and-re-claim —
+  recommended**: a pt-variant leg where the native consumer's claim is
+  anchor-revoked while its binding is live (the GCP-6 cascade's own
+  drain runs `revoke_device`'s shape on the way down), then the
+  vmm's fresh claim attaches into the just-drained state — the
+  roadmap-35.3 arc literally, on stock TCG; **(b) a boot-side fixture
+  posture**: a build flag leaving domain-2 mapped+armed at boot —
+  simplest to produce, weakest evidence (a fabricated liveness, not
+  a consumer's); **(c) H-only**: the drain arm pins at host level, the
+  T leg records the held-but-idle shape verbatim; recommended floor
+  if (a)'s staging proves heavier than the plan reads it.
+- **DQ-35-5 `containment_confirmed` under emulation.** The quiesce
+  arm's proof is real MMIO on QEMU's emulated VT-d — **(a)
+  recommended**: the flag reports what the sequence proved, with the
+  T-vs-HW class recorded in the journal (`[P35-QUIESCE]` carries the
+  posture) — the Phase-37 carry narrows to "real-silicon containment
+  unproven", not "the flag never sets"; **(b) keep the carry
+  verbatim**: `containment_confirmed` stays `false` until hardware —
+  most conservative, but it makes the emulated quiesce report a lie
+  by omission (proof landed, flag refuses).
+- **DQ-35-6 The pt INTx/MSI surface.** Does any A-36-2 kernel leg
+  pull forward into this phase? The plan's read: **no** — Phase 36
+  owns MSI/MSI-X authoring, trigger/polarity, `VCPU_KICK` (AD-3 §3
+  names it verbatim); the pt model's excision (DQ-33-4) stands; INTx
+  hardening items are K-settled conventions. Flagged for
+  confirmation, not silently assumed.
+- **DQ-35-7 The boot provision's lifecycle kind (the DQ-34-2(b)
+  deferral, now due).** **(a) §5.2 special-kind stands —
+  recommended**: the drain arm treats the held binding as capless
+  exactly as the release does; **(b) claim-aware**: PHASE4's
+  provision registers into `PHASE2_BROKER` under a boot-held
+  lifecycle state so drain/revoke/epoch machinery applies verbatim —
+  cleaner ownership for the lifecycle phase's sake, at the cost of
+  extending broker state for a transitionary artifact; (a) leaves the
+  door open to (b) later.
+- **DQ-35-8 Ordering vs K.** Does anything else gate on the AMD box
+  for this phase? The plan's read: **no** — all phase evidence is
+  H/T; the roadmap's 35.1/35.2/35.5/35.6 guest legs and 34-K1 stay
+  K-parked run-ready (35-K1). Flagged for confirmation.
+
+## Out of scope
+
+Any guest instruction executing (all guest-observation legs K-parked,
+run-ready — P35-R1); the roadmap Phase-35 guest-side legs themselves
+(35-K1 recorded — K-gated: the fault matrix's LDD rows, registry
+withdrawal as observed, Linux re-serve, `-smp 4` storms, deferred
+teardown); `vbridge` + `tools/linux-guest/` (DQ-31-8 carry);
+MSI/MSI-X authoring + delivery, trigger/polarity, `SYS_VCPU_KICK`,
+async channel (36 — DQ-35-6); IOMMU containment on real silicon (37);
+a ring-3 port-I/O door; Intel/VMX (41); hot-unplug beyond the
+anchor-revoke cascade; a `vmm/` crate (DQ-31-2 doctrine); new ABI
+rows unless DQ-35-3(b) rules (and then only via an A-35-x amendment);
+a dedicated reclaim thread unless DQ-35-2(b) rules; `cargo fmt
+--all`; `docs/ring0/` normative text (status tails excepted); ledger
+rows in PLAN-PHASE34 (closed); PHASE4's private-broker manifest
+composition (DQ-35-7 is a ruling, not a step).
+
+## Ledger
+
+| Step | Description | Status | Commit |
+|---|---|---|---|
+| 35-plan | **Plan draft — the live-binding lifecycle phase.** Read order executed: PLAN-PHASE34 in full (the format + ruling style + ledger convention; the P34-R2 liveness gate and its "the drain handoff stays 35.3" boundary) + its carries table; `REVIEW-INTERNAL-PHASE34-2026-09-21.md` (REVISE→corrective landed: M-34-1 `GateIrteLease`, m-34-1 park unstamp, m-34-2 orphan reclaim, n-34-1..4 — incl. n-34-2, the in-flight-DMA residual this phase owns); `kernel/logs/r34-k/NOTES.md` in full (the carried K legs, the discharged attach-under-K prerequisite record — the re-point model, 34-K1's verbatim-roadmap convention for the 35-K1 analog); `docs/ring0/RING0_ROADMAP.md` Phase-33 close-out + Phase-34 direction ("live-boot-binding drain + fault-probe handoff (35.3) and the G-19-1 reclaim thread (35.4)"); the roadmap's Phase-35 text verbatim from `PLAN-ROADMAP-PHASES-28-42.md` @ `487ce77` (35.1–35.6 — "Lifecycle under live services", exit: 35.1 terminal states on T+K, 35.5 leak-free ≥50 cycles, G-19-1 closed); `ARCH-DECISION-3` R-LDD rules (R-LDD-8: "one LDD until Phase 35 proves device re-provision across LDD death" — this phase is that proof's kernel half; R-LDD-9 evidence honesty); `iommu/mod.rs` (`release_held_binding` :1052 + the liveness gate :1066; `detach_and_deprogram` :1117 the shared tail; `quarantine_domain` :1170 — the per-device CE-clear+flush the quiesce arm reuses; `attach_and_program_device` :1423; `GateIrteLease` :1474 + `unprogram_irte_for_attach` :1558 — the M-34-1 provenance the drain's refusals inherit; `revoke_domain_mappings` :1690; `drain_faults` :1759 — the door-boundary MMIO precedent; `nonzero_fault_snapshot` :1804); `cap/space.rs` (the quiesce chain :3602→:3668→:629 — the `has_attached_devices` refusal at :651 is the phase's primary seam; the deferred-reclaim machinery :465-:619 + `claim_drain_entry` :3697 + `complete_drain_entry` :3740 + `drain_pending_reclaim` :736 + its ratified call points `syscall/mod.rs:1192`/`:2011`; `dma_domain_attempt_quarantine` :4089 — the fault path's existing real-hardware quiesce; the release arm :4490-4500; `claim_binding` :3342); `dma_domain.rs` (lifecycle + `bind_iommu_did` + `claim_binding` + `containment_confirmed` semantics); `virtio/handoff.rs` (`revoke_device` :360 — the drain shape generalized; `mark_queue_armed` :324 — sole `queue_armed` writer; `entry.iommu_domain`/`record_window` — the consumer's live surface); `syscall/mod.rs` (`dma_map_and_record` :5560, `setup_queue_epilogue` :5604, `drain_faults` at :141); `vmm_smoke/src/pt/{mod,teardown,bookkeep,cfgshadow,barmirror}.rs` + `pt_leg.rs` (:833-873 the attach/detach pair the quiesce leg slots between; :1029 the GCP-6 choreo — revoke→death-probes→gen-2 — the re-provision arc's skeleton); `init/loader.rs` (pt/ptvblk specs; the DQ-34-5 ledger); `tools/run-r34-pt-tcg.sh`. Merged-tree findings the roadmap misses: (i) row 61 *refuses* attached devices outright — the snapshot body's `has_attached_devices` arm parks `Quarantined`+unconfirmed, and the deferred drain re-enqueues such a domain forever (a permanent wedge on revoke-while-attached, not just a refusal); (ii) the hardware machinery for the fix already exists — `quarantine_domain` + `dma_domain_attempt_quarantine` run real CE-clear+flush on the fault path, so the phase is plumbing an existing sequence into two new contexts, not authoring a new one; (iii) the drain contexts are already MMIO-legal — `drain_faults` does real VT-d MMIO at the door boundary; the G-19-1 "IF=1 context" constraint is about the snapshot body's no-CAP_SPACE/no-poll contract, which the hardware arm never enters; (iv) the held-drain's TCG fixture is the hard part — the only live held binding is `pt`'s domain-2 and the claim model's exclusivity denies a second claimant (DQ-35-4 frames the postures); (v) the P34-R2 posture carries: refuse-where-unprovable is the drain's refusal shape, n-34-2's posted-write window stays documented-unfenceable. Six steps + review row; rulings P35-R1..R5 PROPOSED; DQs DQ-35-1..8 flagged; carries re-dispositioned. No implementation in this commit. | done | `phase35 plan:` |
+
+## Sign-off
+
+| Role | Sign-off |
+|---|---|
+| PLANNING lane (this draft) | `phase35: PLAN-PHASE35 draft` |
+| ARCHITECT (rulings P35-R1..R5, conditional A-35-x, DQ-35-1..8 dispositions) | — |
+| RE-REVIEWER | — |
