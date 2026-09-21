@@ -1,0 +1,65 @@
+timestamp_start=2026-09-21T15:31:13+00:00
+features=r02b-i1-logical-topology,pci-program,iommu-program-confirm,hypervisor-svm
+init_features=ptvblk
+intremap=0
+iommu_device=intel-iommu,intremap=off
+smp=1
+timeout_s=300
+repeat=3
+qemu_version=QEMU emulator version 6.2.0 (Debian 1:6.2+dfsg-2ubuntu6.31)
+backend=QEMU-TCG (qemu-system-x86_64, -accel tcg -cpu qemu64,+svm,+npt, q35, intel-iommu intremap=0, e1000e@00:02.0, virtio-blk-pci@00:03.0 iommu_platform)
+host=Linux devin-box 6.8.0-1061-aws #64~22.04.1-Ubuntu SMP Thu Jul 16 14:38:59 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux
+cpu_model=INTEL(R) XEON(R) PLATINUM 8559C
+load_avg= 15:31:13 up 53 min,  0 users,  load average: 0.86, 1.31, 1.03
+command=qemu-system-x86_64 -accel tcg -cpu qemu64,+svm,+npt -machine q35 -m 256M -smp 1 -serial stdio -no-reboot -no-shutdown -device intel-iommu,intremap=off -netdev user,id=n0 -device e1000e,netdev=n0,addr=2.0 -drive file=kernel/logs/r34-6/ptvblk/intremap-0/disks/test_blk.img,if=none,id=testdrv,format=raw -device virtio-blk-pci,drive=testdrv,disable-legacy=on,iommu_platform=on,addr=3.0 -drive format=raw,file=fat:rw:kernel/logs/r34-6/ptvblk/intremap-0/esp -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd -drive if=pflash,format=raw,file=kernel/logs/r34-6/ptvblk/intremap-0/ovmf/OVMF_VARS-r34-3.fd -display none
+note=TCG serial-marker evidence for 34.3 (the ptvblk verdict leg on the 34.2 release-inside-door composition): the vmm domain claims e1000 00:02.0 (window 40..110 — 68 per-page IoMem caps + Interrupt + DEVICE_DMA + tagged-inert handle) and under ptvblk also claims the virtio-blk endpoint 00:03.0 (id 0x1800, base=120 — the staged virtio_blk_driver's identical request resolves DEVICE_CLAIMED verbatim, blk evidence absent in that profile). The vblk attach is the phase milestone, recorded verbatim whatever the door returns: under intremap=1 the expected progression is IRTE programmed+IEC → issuance (33.4b) → P34-RELEASE (old_did=2 → blocked) → attach_and_program_device (blocked→vmm DID, entry.iommu_domain re-stamped) → 'pt vblk attach=Ok' → 'pt vblk detach=Ok'; under intremap=0 the IRTE gate refuses rc=…f9 with the boot binding byte-identical (zero P34-RELEASE + zero unprogram/re-point markers on 00:03.0 pinned); under pt the release path never fires (zero P34-RELEASE asserted for the run). e1000 attach stays 'VirtioDevice entry not found' rc=…f8; cfg/mirror/teardown/GCP-6 chains byte-identical. Interrupt delivery and guest-observation stay K-parked.
+iter1_exit_status=124
+iter1_timeout_status=timed_out
+iter1_VMM_ddenv_verbatim=[vmm_smoke] pt ddenv corroborated dev=0x1000 gen=2 mmio=68 40@0xc10a0000 41@0xc10a1000 42@0xc10a2000 43@0xc10a3000 44@0xc10a4000 45@0xc10a5000 46@0xc10a6000 47@0xc10a7000 48@0xc10a8000 49@0xc10a9000 50@0xc10aa000 51@0xc10ab000 52@0xc10ac000 53@0xc10ad000 54@0xc10ae000 55@0xc10af000 56@0xc10b0000 57@0xc10b1000 58@0xc10b2000 59@0xc10b3000 60@0xc10b4000 61@0xc10b5000 62@0xc10b6000 63@0xc10b7000 64@0xc10b8000 65@0xc10b9000 66@0xc10ba000 67@0xc10bb000 68@0xc10bc000 69@0xc10bd000 70@0xc10be000 71@0xc10bf000 72@0xc1080000 73@0xc1081000 74@0xc1082000 75@0xc1083000 76@0xc1084000 77@0xc1085000 78@0xc1086000 79@0xc1087000 80@0xc1088000 81@0xc1089000 82@0xc108a000 83@0xc108b000 84@0xc108c000 85@0xc108d000 86@0xc108e000 87@0xc108f000 88@0xc1090000 89@0xc1091000 90@0xc1092000 91@0xc1093000 92@0xc1094000 93@0xc1095000 94@0xc1096000 95@0xc1097000 96@0xc1098000 97@0xc1099000 98@0xc109a000 99@0xc109b000 100@0xc109c000 101@0xc109d000 102@0xc109e000 103@0xc109f000 104@0xc10c0000 105@0xc10c1000 106@0xc10c2000 107@0xc10c3000 irq=11@108 dma@109 handle@110
+iter1_P33CHAIN_00:02.0_verdict=[P33-CHAIN] probe 0000:00:02.0 verdict=RootComplexIntegrated
+iter1_P33CHAIN_00:03.0_verdict=[P33-CHAIN] probe 0000:00:03.0 verdict=RootComplexIntegrated
+iter1_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: VirtioDevice entry not found
+iter1_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: interrupt remapping is a precondition for device assignment and the covering unit refused the device's IRTE
+iter1_attach_verbatim=[vmm_smoke] pt vblk attach refused rc=0xfffffffffffffff9
+iter1_attach_verbatim=[vmm_smoke] pt attach refused Door rc=0xfffffffffffffff8
+iter1_vblk_driver_verbatim=358:[init] 'virtio_blk_driver.elf' claimed by a DRIVER_DOMAINS spec — legacy spawn suppressed (P26-R8)
+iter1_vblk_driver_verbatim=388:[loader] Spawning driver domain 'virtio_blk_driver.elf'...
+iter1_claim_denied_verbatim=398:[loader] device claim failed reason=DEVICE_CLAIMED; spawn denied
+iter1_p34_evidence=278:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=1 aw=1 slpt=0xbf1b000 ce@0xbf19180
+iter1_p34_release_count=0
+iter1_marker_chains=present_in_order
+iter1_log_sha256=fb9f5377ed3b321b76efd3142fc4374811390db4242037d9197bdfaaa0d53c6c
+iter2_exit_status=124
+iter2_timeout_status=timed_out
+iter2_VMM_ddenv_verbatim=[vmm_smoke] pt ddenv corroborated dev=0x1000 gen=2 mmio=68 40@0xc10a0000 41@0xc10a1000 42@0xc10a2000 43@0xc10a3000 44@0xc10a4000 45@0xc10a5000 46@0xc10a6000 47@0xc10a7000 48@0xc10a8000 49@0xc10a9000 50@0xc10aa000 51@0xc10ab000 52@0xc10ac000 53@0xc10ad000 54@0xc10ae000 55@0xc10af000 56@0xc10b0000 57@0xc10b1000 58@0xc10b2000 59@0xc10b3000 60@0xc10b4000 61@0xc10b5000 62@0xc10b6000 63@0xc10b7000 64@0xc10b8000 65@0xc10b9000 66@0xc10ba000 67@0xc10bb000 68@0xc10bc000 69@0xc10bd000 70@0xc10be000 71@0xc10bf000 72@0xc1080000 73@0xc1081000 74@0xc1082000 75@0xc1083000 76@0xc1084000 77@0xc1085000 78@0xc1086000 79@0xc1087000 80@0xc1088000 81@0xc1089000 82@0xc108a000 83@0xc108b000 84@0xc108c000 85@0xc108d000 86@0xc108e000 87@0xc108f000 88@0xc1090000 89@0xc1091000 90@0xc1092000 91@0xc1093000 92@0xc1094000 93@0xc1095000 94@0xc1096000 95@0xc1097000 96@0xc1098000 97@0xc1099000 98@0xc109a000 99@0xc109b000 100@0xc109c000 101@0xc109d000 102@0xc109e000 103@0xc109f000 104@0xc10c0000 105@0xc10c1000 106@0xc10c2000 107@0xc10c3000 irq=11@108 dma@109 handle@110
+iter2_P33CHAIN_00:02.0_verdict=[P33-CHAIN] probe 0000:00:02.0 verdict=RootComplexIntegrated
+iter2_P33CHAIN_00:03.0_verdict=[P33-CHAIN] probe 0000:00:03.0 verdict=RootComplexIntegrated
+iter2_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: VirtioDevice entry not found
+iter2_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: interrupt remapping is a precondition for device assignment and the covering unit refused the device's IRTE
+iter2_attach_verbatim=[vmm_smoke] pt vblk attach refused rc=0xfffffffffffffff9
+iter2_attach_verbatim=[vmm_smoke] pt attach refused Door rc=0xfffffffffffffff8
+iter2_vblk_driver_verbatim=358:[init] 'virtio_blk_driver.elf' claimed by a DRIVER_DOMAINS spec — legacy spawn suppressed (P26-R8)
+iter2_vblk_driver_verbatim=388:[loader] Spawning driver domain 'virtio_blk_driver.elf'...
+iter2_claim_denied_verbatim=398:[loader] device claim failed reason=DEVICE_CLAIMED; spawn denied
+iter2_p34_evidence=278:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=1 aw=1 slpt=0xbf0e000 ce@0xbf0c180
+iter2_p34_release_count=0
+iter2_marker_chains=present_in_order
+iter2_log_sha256=3e8d77b3d8032cf342ff129a4d8adc4c27be9ad614b39a902e3571760c059dcc
+iter3_exit_status=124
+iter3_timeout_status=timed_out
+iter3_VMM_ddenv_verbatim=[vmm_smoke] pt ddenv corroborated dev=0x1000 gen=2 mmio=68 40@0xc10a0000 41@0xc10a1000 42@0xc10a2000 43@0xc10a3000 44@0xc10a4000 45@0xc10a5000 46@0xc10a6000 47@0xc10a7000 48@0xc10a8000 49@0xc10a9000 50@0xc10aa000 51@0xc10ab000 52@0xc10ac000 53@0xc10ad000 54@0xc10ae000 55@0xc10af000 56@0xc10b0000 57@0xc10b1000 58@0xc10b2000 59@0xc10b3000 60@0xc10b4000 61@0xc10b5000 62@0xc10b6000 63@0xc10b7000 64@0xc10b8000 65@0xc10b9000 66@0xc10ba000 67@0xc10bb000 68@0xc10bc000 69@0xc10bd000 70@0xc10be000 71@0xc10bf000 72@0xc1080000 73@0xc1081000 74@0xc1082000 75@0xc1083000 76@0xc1084000 77@0xc1085000 78@0xc1086000 79@0xc1087000 80@0xc1088000 81@0xc1089000 82@0xc108a000 83@0xc108b000 84@0xc108c000 85@0xc108d000 86@0xc108e000 87@0xc108f000 88@0xc1090000 89@0xc1091000 90@0xc1092000 91@0xc1093000 92@0xc1094000 93@0xc1095000 94@0xc1096000 95@0xc1097000 96@0xc1098000 97@0xc1099000 98@0xc109a000 99@0xc109b000 100@0xc109c000 101@0xc109d000 102@0xc109e000 103@0xc109f000 104@0xc10c0000 105@0xc10c1000 106@0xc10c2000 107@0xc10c3000 irq=11@108 dma@109 handle@110
+iter3_P33CHAIN_00:02.0_verdict=[P33-CHAIN] probe 0000:00:02.0 verdict=RootComplexIntegrated
+iter3_P33CHAIN_00:03.0_verdict=[P33-CHAIN] probe 0000:00:03.0 verdict=RootComplexIntegrated
+iter3_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: VirtioDevice entry not found
+iter3_attach_verbatim=[DMA] SYS_DMA_ATTACH_DEVICE: interrupt remapping is a precondition for device assignment and the covering unit refused the device's IRTE
+iter3_attach_verbatim=[vmm_smoke] pt vblk attach refused rc=0xfffffffffffffff9
+iter3_attach_verbatim=[vmm_smoke] pt attach refused Door rc=0xfffffffffffffff8
+iter3_vblk_driver_verbatim=358:[init] 'virtio_blk_driver.elf' claimed by a DRIVER_DOMAINS spec — legacy spawn suppressed (P26-R8)
+iter3_vblk_driver_verbatim=388:[loader] Spawning driver domain 'virtio_blk_driver.elf'...
+iter3_claim_denied_verbatim=398:[loader] device claim failed reason=DEVICE_CLAIMED; spawn denied
+iter3_p34_evidence=278:[IOMMU][VT-d] context programmed bdf=0000:00:03.0 did=1 aw=1 slpt=0xbf1b000 ce@0xbf19180
+iter3_p34_release_count=0
+iter3_marker_chains=present_in_order
+iter3_log_sha256=c92c090131db66b501aceed25c9ed24de0b49bb737ca8d3d6e2f1e11be2ffa26
+timestamp_end=2026-09-21T15:46:14+00:00
+exit_status=0

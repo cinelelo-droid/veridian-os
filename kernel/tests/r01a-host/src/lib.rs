@@ -7326,6 +7326,15 @@ pub mod r34_4;
 // release-seat source shape.
 pub mod r34_5;
 
+// ─── Phase 34.6 (p34/6-corrective): the 34-rev corrective — M-34-1
+// sever-by-refusal provenance (`GateIrteLease` capture→unwind pair,
+// live lease/record pins + program-only sequencing on source), m-34-1
+// released-then-failed park unstamp (live on VIRTIO_DEVICES + door
+// anchors), m-34-2 orphan GuestCandidate reclaim (live), n-34-3
+// [P34-RELEASE-FAIL] marker + n-34-4 unwind_issuance invariant
+// (source).
+pub mod r34_6;
+
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────
 // Host-side coverage for the pure recompute/record functions that the
 // kernel compiles under pi-inheritance. These exercise the record

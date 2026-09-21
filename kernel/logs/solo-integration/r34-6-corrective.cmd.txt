@@ -1,0 +1,149 @@
+timestamp=2026-09-21T15:31Z
+runner=phase34 lane 34.6 (p34/6-corrective) — the 34-rev corrective:
+  M-34-1 sever-by-refusal provenance + the m/n landings the report
+  prescribes. Branch off hoplite/parion-f1e092d0 head de75a8f
+  (REVIEW-INTERNAL-PHASE34-2026-09-21.md merged at head).
+base=hoplite/parion-f1e092d0 head de75a8f
+fix_shape=
+  M-34-1 — GateIrteLease token (the report's lease option, chosen over
+    a bare was_programmed flag: the provenance is type-enforced — the
+    post-gate unwind cannot be invoked without the gate's record, and
+    the captured bdf rides inside it). kernel/src/iommu/mod.rs:
+    `attach_gate_program_irte` captures `GateIrteLease::capture(&ir,
+    bdf)` — `slot_preexisted = ir.sid_programmed(sid)` — BEFORE
+    `program_device_irte` (its `note_sid` would erase the
+    distinction) and returns `Ok(lease)`; the gate's own refused-
+    verdict arm tears the IRTE down only when `!slot_preexisted`.
+    `unprogram_irte_for_attach(lease)` early-returns journaling
+    `[IOMMU][VT-d] IRTE preserved bdf={} — slot pre-dated the gate
+    (refused clean)` when the slot pre-dated the gate (same sid ⇒
+    identical encoded slot ⇒ preserve = restore — a refused release
+    of a live boot-held binding keeps the device's MSI route), else
+    calls `unprogram_device_irte` as before. space.rs production arm:
+    `irte_lease` bound at the gate call, consumed at all three
+    post-gate unwind sites (open-fail / release-refusal / attach-
+    fail); the `let irte_lease = match … { Ok(lease) => lease, … }`
+    form keeps the `attach_gate_program_irte(bdf)` call text the
+    r25_13b/r34_2 anchors pin.
+  m-34-1 — stale entry.iommu_domain on the park path:
+    `handoff::clear_iommu_domain_for_bdf` (any(iommu-program, test);
+    `iommu_domain` field + init + `IommuDomainId` import widened to
+    the same cfg so the host pin is live, not anchored). space.rs
+    released-then-failed arm: `released_held` flag set on
+    release_held_binding Ok (covers real release + blocked no-op);
+    the clear runs only under `released_held` — an attach failure
+    with no prior release kept the stamp's target live (revoke's
+    "detach leaves the stamp" contract preserved). Parked = denied:
+    `dma_map_and_record`'s `Some`-check refuses on None.
+  m-34-2 — orphan GuestCandidate reclaim: `create_authorized_domain`
+    widened to any(iommu-program, test); before the push it scans
+    for GuestCandidate + mappings empty + bound authority's
+    `domain_token()` == presented + unassigned → rebinds the fresh
+    authority (the retired issuance's attachment token is dead) and
+    returns the existing DID. MAX_DMA_DOMAINS stays a live-domain
+    ceiling — a refused-attach loop no longer drains it to a global
+    CapacityFull wedge. New `DmaDomainAuthority::domain_token()`
+    accessor (authority.rs, pub(crate), same cfg).
+  n-34-3 landed: `release_held_binding`'s `detach_and_deprogram`
+    Err arm journals `[P34-RELEASE-FAIL] bdf={} old_did={}
+    err={:?}` — distinguishes refused-mid-sequence (hardware
+    partially parked) from refused-at-gate; the name is
+    substring-safe vs the runner's `grep -cF '[P34-RELEASE]'` count
+    (pinned in r34_6).
+  n-34-4 landed: `unwind_issuance`'s `let _ =` carries the
+    token-equality invariant as a comment (same domain_token object
+    presented to issue + clear ⇒ the clear is unfailable by
+    construction; a re-bind/re-mint between them would silently
+    wedge `attachment_issued`).
+  n-34-1 disposition: unchanged — the successful-release IRTE
+    churn (program → clear → re-program) is kept; the
+    clear→program window is fail-closed and the lease gates only
+    the refusal unwinds, never the release's own drop.
+  n-34-2 disposition: unchanged — domain-scoped liveness
+    over-deny is fail-closed by design; in-flight DMA is the
+    documented 35.3 drain-handoff surface.
+pins=kernel/tests/r01a-host/src/r34_6.rs — 10 pins (lib.rs union-
+  merged comment block after r34_5):
+  lease_capture_marks_a_preexisting_slot_and_only_that (live:
+    provisioned/unprovisioned/other-sid `IommuIrState`),
+  refused_release_on_held_binding_leaves_irte_record_intact (live —
+    THE M-34-1 pin: UnsafeToEnable refusal on a provisioned
+    held-binding manager leaves units[0].ir.sid_programmed true AND
+    the assignment record byte-identical),
+  gate_and_unwind_carry_the_lease_provenance (source: capture
+    BEFORE program; Err arm conditioned; preserved-marker early
+    return precedes teardown),
+  gate_created_slot_still_tears_down_on_refusal (source — the
+    regression pin: `!slot_preexisted` guards both teardowns),
+  door_threads_the_lease_through_all_post_gate_unwinds (source:
+    exactly 3 `unprogram_irte_for_attach(irte_lease)` sites, no
+    `(bdf)` form survives),
+  park_path_unstamp_clears_the_handoff_domain (live on
+    VIRTIO_DEVICES: stamped → cleared → with_entry reads None →
+    second clear false),
+  door_conditions_the_unstamp_on_released_held (source: order +
+    released_held gating + the Some-check refusal),
+  refused_open_reclaims_the_orphan_record (live: same-token re-open
+    returns the same DID, len unchanged, authority rebound;
+    different token / assigned / mapped domains never reclaimed),
+  midsequence_release_refusal_journals_distinctly (source:
+    [P34-RELEASE-FAIL] between the detach leg and the success
+    journal + name outside the runner's count literal),
+  unwind_issuance_states_the_token_invariant (source).
+  Anchor maintenance for the signature change: r25_10.rs:379 and
+  r25_13b.rs:292 `(bdf)`→`(irte_lease)`; r34_2.rs:851 same; r34_1.rs:426
+  `self.detach_and_deprogram(live_did,bdf)?;`→`…(live_did,bdf)` (the
+  map_err form keeps the call text; lattice order pin preserved);
+  r34_2's handoff-stamp pin doc updated — the production arm now
+  carries a released_held-gated CLEAR (not a stamp).
+gates=
+  cargo check -p veridian-kernel --target x86_64-unknown-none: EXIT:0
+  cargo check -p veridian-kernel --features iommu-program --target
+    x86_64-unknown-none: EXIT:0
+  cargo check -p veridian-kernel -p veridian-shared -p init
+    -p libveridian -p vmm_smoke -p vfs_server --features
+    r02b-i1-logical-topology,pci-program,iommu-program-confirm
+    --target x86_64-unknown-none: EXIT:0
+  cargo test (r01a-host, /tmp, RUST_MIN_STACK=16777216):
+    2167 passed / 0 failed / 19 ignored (+19 doctests) —
+    baseline 2157/0/19, +10, none removed.
+  tools/run-r34-pt-tcg.sh --init-features ptvblk --intremap 1
+    --repeat 3 --run-root kernel/logs/r34-6/ptvblk/intremap-1:
+    3/3 attach_ok — iterN_p34_verdict=attach_ok
+    release_at/attach_at/detach_at = 513/518/522, 512/517/521,
+    513/518/522; iterN_p34_release_count=1;
+    iterN_marker_chains=present_in_order ×3. The milestone is
+    byte-for-byte the 34.3 chain modulo DID numbering: boot-held
+    domain is now DID 1 (was 2) and the claim domain DID 2 (was 3)
+    because m-34-2's reclaim fired on the real boot path — PHASE4's
+    own double-open of the vblk domain token now reclaims its
+    orphan instead of leaking a record (`[IOMMU] reclaimed orphan
+    guest-candidate domain id=1 (refused-attach record)` journaled
+    at line 281 of each log — the reuse corrective observed live,
+    not only host-pinned). Zero [P34-RELEASE-FAIL] and zero
+    `IRTE preserved` lines in all three logs — the new markers
+    only journal on paths the milestone never reaches (a refused
+    release on a quiesced fixture never fires; the gate's
+    slot_preexisted=true skip is a no-op re-encode path the
+    release itself handles).
+  tools/run-r34-pt-tcg.sh --init-features ptvblk --intremap 0
+    --repeat 3 --run-root kernel/logs/r34-6/ptvblk/intremap-0:
+    3/3 refused verbatim — `[DMA] … interrupt remapping is a
+    precondition … refused the device's IRTE` + `pt vblk attach
+    refused rc=0xfffffffffffffff9` ×3; iterN_p34_release_count=0;
+    iterN_marker_chains=present_in_order ×3 (the runner's
+    sever-side-effect posture pins — zero IRTE-clear / context-
+    clear / re-point on 00:03.0 — hold: the boot binding stays
+    bound to the kernel-held domain byte-identical). The refused
+    leg exercises the gate's conditional teardown in the
+    unprovisioned-sid direction (IR-off ⇒ `program_device_irte`'s
+    own guard refuses ⇒ `UnsafeToEnable` — byte-identical `…f9`).
+note=M-34-1's refusal-clean posture is host-pinned at the record
+  level (the program-only hardware legs don't compile on host —
+  the phase convention: live on IommuIrState/IommuManager/
+  VIRTIO_DEVICES, sequence on source anchors); the TCG re-run
+  proves the milestone does not regress, and the ir0 cell drives
+  the gate's refused-verdict arm (sid unprovisioned under IR-off ⇒
+  teardown still fires — the regression leg live). No docs/ring0/
+  normative edits; no fmt --all; one commit `phase34 34.6:`; the
+  lane branch is the deliverable.

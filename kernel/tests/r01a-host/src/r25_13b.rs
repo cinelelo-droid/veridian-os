@@ -289,7 +289,7 @@ mod tests {
         // IRTE — a denied or half-failed attach leaves no programmed
         // interrupt route behind.
         assert!(tail.contains("unwind_issuance(device_id, domain_token)"));
-        assert!(tail.contains("crate::iommu::unprogram_irte_for_attach(bdf)"));
+        assert!(tail.contains("crate::iommu::unprogram_irte_for_attach(irte_lease)"));
     }
 
     #[test]

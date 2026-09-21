@@ -18,7 +18,7 @@ use spin::Mutex;
 
 use crate::cap::capability::{CapRights, CapType, Capability};
 use crate::cap::cnode::CNode;
-#[cfg(feature = "iommu-program")]
+#[cfg(any(feature = "iommu-program", test))]
 use crate::iommu::DmaDomainId as IommuDomainId;
 use crate::pci::device::Bdf;
 use crate::platform::broker::authority::{
@@ -50,7 +50,9 @@ pub struct VirtioDeviceEntry {
     /// PCI location of the device (for real IOMMU routing).
     pub bdf: Bdf,
     /// Authorized GuestCandidate IOMMU domain backing this device.
-    #[cfg(feature = "iommu-program")]
+    /// Host-visible under `cfg(test)` so the P34.6 park-path unstamp
+    /// (`clear_iommu_domain_for_bdf`, m-34-1) is pin-checkable.
+    #[cfg(any(feature = "iommu-program", test))]
     pub iommu_domain: Option<IommuDomainId>,
     /// Set when the single permitted capability mint has happened.
     pub handed_off: bool,
@@ -78,7 +80,7 @@ impl VirtioDeviceEntry {
             bar_len: mmio.length(),
             active: true,
             bdf,
-            #[cfg(feature = "iommu-program")]
+            #[cfg(any(feature = "iommu-program", test))]
             iommu_domain: None,
             handed_off: false,
             queue_armed: false,
@@ -212,6 +214,25 @@ pub fn set_iommu_domain_for_bdf(bdf: Bdf, domain: IommuDomainId) -> bool {
         }
     }
     stamped
+}
+
+/// Inverse of `set_iommu_domain_for_bdf` for the released-then-failed
+/// park path (P34.6 / m-34-1): when `release_held_binding` succeeded but
+/// the subsequent `attach_and_program_device` failed, the device is
+/// parked in the blocked domain and a stale `iommu_domain` stamp would
+/// let `SYS_VIRTIO_DMA_MAP` plant guest IOVAs into a dead capless SLPT
+/// ledger. Parked = denied — clear the stamp so `dma_map_and_record`'s
+/// `Some`-check refuses. Returns `true` when an entry was cleared.
+#[cfg(any(feature = "iommu-program", test))]
+pub fn clear_iommu_domain_for_bdf(bdf: Bdf) -> bool {
+    let mut table = VIRTIO_DEVICES.lock();
+    let mut cleared = false;
+    for slot in table.iter_mut().flatten() {
+        if slot.bdf == bdf && slot.active {
+            cleared |= slot.iommu_domain.take().is_some();
+        }
+    }
+    cleared
 }
 
 /// Construct the `VirtioDevice` capability for an authorized ring-3
