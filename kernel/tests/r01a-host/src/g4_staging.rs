@@ -11,11 +11,11 @@
 //! then pre-provisions zeroed+RW per page through
 //! `provision_domain_grant` — the same 4 MiB-untyped pool fabric
 //! `spawn_agent` draws from, but each frame cap is MOVED into a store
-//! CNode init keeps (a revoked frame's mappings die with it — the
-//! agent path's per-page revoke unmaps what it just mapped, a latent
-//! defect this lane does not share). Exhaustion mid-provision revokes
-//! the store wholesale and refuses the spawn through the normal
-//! `spawn_unwind` path.
+//! CNode init keeps (a revoked frame's mappings die with it — cap
+//! retention is the ownership model; the agent path's `provision_`
+//! `zeroed_region` now follows it too via the PROVISION_STORE band).
+//! Exhaustion mid-provision revokes the store wholesale and refuses the
+//! spawn through the normal `spawn_unwind` path.
 //!
 //! R-AI-5: the staging path is the standard fabric — the blob is an
 //! ordinary file on the D1 image; the assistant reads it through the

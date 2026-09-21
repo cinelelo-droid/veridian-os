@@ -7364,6 +7364,13 @@ pub mod r35_2;
 // leg into it — source pins plus the budget lattice.
 pub mod g4_staging;
 
+// ─── fix/provision-zeroed: the provision_zeroed_region first-touch
+// corrective — the cap now outlives the mapping (parked in a per-call
+// store CNode) instead of being revoked under the live PTE. Pins the
+// fixed order, the store band's slot discipline, and the untouched
+// reclaim path.
+pub mod fx_provision;
+
 
 
 // ─── Phase 11 / C2-A1: PI donation bookkeeping (pure rules) ─────────────

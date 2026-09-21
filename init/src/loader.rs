@@ -65,10 +65,23 @@ const AGENT_MEM_GRANT_SLOT: u64 = 490;
 /// grant's frame caps for the domain's lifetime. The child gets mapped
 /// memory, never caps; the caps live here because a revoked frame's
 /// mappings die with it (`unmap_frame_translations` runs on the
-/// reclaim pass) — `provision_zeroed_region`'s per-page revoke works
-/// for nothing that must stay mapped (latent agent-path defect,
-/// flagged to the spine; the domain path does not share it).
+/// reclaim pass). `provision_zeroed_region` follows the same retention
+/// model — one store CNode per region in the `PROVISION_STORE` band.
 const GRANT_STORE_CNODE_SLOT: u64 = 498;
+/// Agent-heap provision stores: one CNode per `provision_zeroed_region`
+/// call holds that region's per-page frame caps for the mapping's
+/// lifetime — the cap must outlive the mapping, so the revoke that used
+/// to recycle `AGENT_MEM_GRANT_SLOT` per page (unmapping the just-mapped
+/// child page, first-touch fault) is replaced by parking the cap here.
+/// 252..260 sit in the pair-stride gap (250/251, 260/261) — free of
+/// every staging window, anchor band, and choreography slot.
+const PROVISION_STORE_BASE: u64 = 252;
+const PROVISION_STORE_LIMIT: u64 = 260;
+/// Cursor over the store band — one slot per provision call; a full
+/// agent table needs at most seven (one heap call per non-registry
+/// agent, plus the three Llm worker-stack calls at idx 1).
+static PROVISION_STORE_NEXT: AtomicUsize =
+    AtomicUsize::new(PROVISION_STORE_BASE as usize);
 /// Store capacity: the kernel caps CNode retypes at radix 12 → 4096
 /// frame caps = 16 MiB of grant pages; the validator pins the bound.
 const GRANT_STORE_RADIX_BITS: u64 = 12;
@@ -333,21 +346,41 @@ pub fn spawn_virtio_driver(elf_data: &[u8]) {
 
 /// ADR-0005 memory grant: pre-provision a zeroed RW region in the child
 /// VSpace from the dedicated agent-memory untypeds. Per page: retype,
-/// zero through the scratch mapping, map into the child, then revoke the
-/// frame cap so the CNode slot is recycled — the mapping lives in the
-/// child's page tables and the FrameObject registry, and the child holds
-/// mapped memory, not caps.
+/// zero through the scratch mapping, map into the child, then MOVE the
+/// frame cap into this call's store CNode — the cap outlives the mapping
+/// because reclaim unmaps a frame's recorded translations when its last
+/// cap dies (`unmap_frame_translations`, unmap-then-free). The child
+/// holds mapped memory, not caps; init keeps the authority so provisioned
+/// pages stay touchable for the mapping's lifetime.
 ///
-/// KNOWN DEFECT (found by the G4 domain-grant lane): the reclaim pass
-/// unmaps a frame's recorded translations when its last cap dies
-/// (`unmap_frame_translations` — unmap-then-free), so the per-page
-/// revoke unmaps what was just mapped and the child faults on first
-/// touch. The domain path uses `provision_domain_grant` (caps parked in
-/// a store CNode); whether agents actually needed their heaps was never
-/// proven by committed evidence — flagged for the spine, untouched here.
+/// The store is sized to the region (⌈log2 pages⌉ clamped to the
+/// kernel's 4..=12 CNode radix bound — one region is at most 4096 pages)
+/// and takes the next `PROVISION_STORE` band slot. Fail-closed: any
+/// mid-loop failure revokes the store — reclaim drops the parked caps
+/// with it and unmaps every page that landed — and refuses the spawn.
 fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u64) -> bool {
     const SCRATCH: u64 = 0x7000_0000_0000;
     let pages = size / 4096;
+    if pages == 0 {
+        return true;
+    }
+    let mut store_radix: u64 = 4;
+    while (1u64 << store_radix) < pages {
+        store_radix += 1;
+    }
+    if store_radix > 12 {
+        print("[loader] provisioned region exceeds one store CNode\n");
+        return false;
+    }
+    let store_slot = PROVISION_STORE_NEXT.fetch_add(1, Ordering::Relaxed) as u64;
+    if store_slot >= PROVISION_STORE_LIMIT {
+        print("[loader] provision store slots exhausted\n");
+        return false;
+    }
+    if retype_cnode_into(store_slot, store_radix) == u64::MAX {
+        print("[loader] provision store cnode retype failed\n");
+        return false;
+    }
     for p in 0..pages {
         let page_vaddr = base + p * 4096;
         let mut placed = false;
@@ -366,6 +399,7 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
         AGENT_MEM_NEXT_SRC.store(src_idx, Ordering::Relaxed);
         if !placed {
             print("[loader] agent-memory untypeds exhausted\n");
+            cnode_revoke(store_slot);
             return false;
         }
         if frame_map(
@@ -375,11 +409,15 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
         ) == u64::MAX
         {
             print("[loader] failed scratch map for agent memory\n");
+            cnode_revoke(frame_slot);
+            cnode_revoke(store_slot);
             return false;
         }
         unsafe { core::ptr::write_bytes(SCRATCH as *mut u8, 0, 4096) };
         if frame_unmap(frame_slot) == u64::MAX {
             print("[loader] failed scratch unmap for agent memory\n");
+            cnode_revoke(frame_slot);
+            cnode_revoke(store_slot);
             return false;
         }
         if vspace_map_frame(
@@ -390,10 +428,17 @@ fn provision_zeroed_region(vspace_phys: u64, base: u64, size: u64, frame_slot: u
         ) == u64::MAX
         {
             print("[loader] failed to map agent memory into child vspace\n");
+            cnode_revoke(frame_slot);
+            cnode_revoke(store_slot);
             return false;
         }
-        if libveridian::syscalls::cnode_revoke(frame_slot) == u64::MAX {
-            print("[loader] failed to recycle agent-memory grant slot\n");
+        // The cap moves into the store BEFORE the next page's retype
+        // reuses `frame_slot` — the object stays alive, the mapping
+        // stands (same retention shape as `provision_domain_grant`).
+        if cnode_move(frame_slot, store_slot, p) == u64::MAX {
+            print("[loader] failed to park provisioned frame cap\n");
+            cnode_revoke(frame_slot);
+            cnode_revoke(store_slot);
             return false;
         }
     }
@@ -1280,6 +1325,8 @@ const VMM_SYNC: Option<DomainSyncNotifs> = None;
 /// slots (450..453 = 24.6b tcg; 454..457 = 27.5 service) and the
 /// validate-time claim windows (460..464); the pt choreo band (494..497)
 /// sits between the vfs mailbox (491..493) and FRAME_ALLOC_START (500);
+/// and the `provision_zeroed_region` store band (252..260) parks in the
+/// pair-stride gap between the 250/251 and 260/261 domain pairs;
 /// domain-service staging objects (27.3) occupy a spec's own stride
 /// tail (272..274 for the `270/271` pair — the legacy provider TCB at
 /// 232 in the `230/231` stride is the precedent).
