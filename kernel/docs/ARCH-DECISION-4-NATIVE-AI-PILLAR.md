@@ -168,3 +168,12 @@ Planning-lane defaults below are PROPOSED, not binding.
 | DQ-AI-3 | Tokenizer placement: inside the `assistant` domain, in the client, or a shared crate? | In the domain — the wire stays text-in / token-stream-out; clients stay thin and vocab/model stay the service's business |
 | DQ-AI-4 | Multi-turn state: who owns conversation state and the per-session KV? | The domain, keyed by session id from HELLO — bounded, evictable, closed on CLOSE/epoch-lapse; the client holds only the handle |
 | DQ-AI-5 | Oracle interaction: how does the K-parked LDD leg serve the same contract? | ASSIST-CONF drives any registry-published `assistant` provider identically (CRIT-DECAY (d) shape); the guest side is a `vbridge`/vsock export, INV-SYM-clean |
+
+## Architect dispositions (ratified at merge)
+
+- **DQ-AI-1 → (a) standalone `assist_contract.rs`** cloning the D3 epoch/pull discipline. The assistant wire is its own contract — D3 stays the driver/block family; ASSIST versioning is independent.
+- **DQ-AI-2 → vfs-hosted weights + bulk map door.** Weights are data the domain maps through the storage fabric — never baked into the image; the bulk-staging door is a kernel item named in the gap table (GiB extents vs the 4 KiB staging norm — bounded, claimed, revocation-clean).
+- **DQ-AI-3 → tokenizer in-domain.** Part of the engine crates; no kernel awareness of tokens — the wire is bytes-in/text-out at the contract level.
+- **DQ-AI-4 → domain-owned sessions + KV state.** Per-session KV lives in the domain's own budgets; eviction/lapse policy is the domain's — the kernel sees only bounded frames, never session internals.
+- **DQ-AI-5 → ASSIST-CONF drives both providers.** The oracle contract runs the native engine and the LDD bridge behind the same conformance legs (CRIT-DECAY (d) — the suite is the contract), K-parked until the bridge exists.
+- G1 closed. Next Track-G work item: **G2 engine crates** (tokenizer + model format + decode loop on the microtensor stack) — schedulable when a lane slot frees; it must not starve kernel phases.
