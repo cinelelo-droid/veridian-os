@@ -324,9 +324,11 @@ mod tests {
             assert!(assign.contains(needle), "assign_device missing {needle}");
         }
         // The detach leg quiesces hardware BEFORE the bookkeeping move.
-        let detach = fn_body(&mod_src, "pub fn detach_and_deprogram_device(");
+        // 34.1: the sequence lives on `IommuManager::detach_and_deprogram`
+        // — `detach_and_deprogram_device` delegates to it.
+        let detach = fn_body(&mod_src, "fn detach_and_deprogram(&mut self,");
         let unprogram = detach
-            .find("unprogram_device_context(&mut manager, domain, bdf)")
+            .find("unprogram_device_context(&mut *self, domain, bdf)")
             .expect("detach must unprogram the context");
         let repoint = detach
             .find("set_blocked_domain(bdf)")
