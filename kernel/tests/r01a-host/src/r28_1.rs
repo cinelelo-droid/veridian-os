@@ -325,7 +325,7 @@ mod tests {
         // Every occupied init-root band — the r26_8 + r27_3 audit
         // lists extended with the contract bands they sampled and the
         // ranges 27.x steps added since (complete table).
-        let occupied: [(u64, u64, &str); 44] = [
+        let occupied: [(u64, u64, &str); 45] = [
             (0, 51, "bootstrap/aux/echo/test contract band (0..50)"),
             (51, 55, "registry cptrs 51..54"),
             (60, 64, "P8 test band 60..63"),
@@ -339,6 +339,7 @@ mod tests {
             (170, 174, "pager + P5 band 170..173"),
             (200, 233, "agent cnode/tcb pairs 200..231 + legacy provider 232"),
             (250, 252, "vmm_smoke domain pair"),
+            (252, 260, "provision_zeroed_region store band 252..259"),
             (260, 262, "tcg_driver domain pair"),
             (270, 272, "virtio_blk domain pair"),
             (272, 278, "vblk domain-service staging 272..277"),

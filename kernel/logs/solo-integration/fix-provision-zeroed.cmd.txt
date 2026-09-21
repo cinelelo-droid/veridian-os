@@ -1,0 +1,29 @@
+fix/provision-zeroed — provision_zeroed_region cap-revoke first-touch fault
+============================================================================
+Root cause: the per-page `cnode_revoke(frame_slot)` after `vspace_map_frame`
+dropped the mapped frame's last cap, so reclaim's `unmap_frame_translations`
+tore down the just-created child PTE — any first touch faulted. The grant
+path dodged it by parking caps in the store CNode@498 (ADR-0005: children
+get mapped memory, not caps — the cap must outlive the mapping).
+
+Fix shape: `provision_zeroed_region` adopts the same retention model — one
+store CNode per call (PROVISION_STORE band 252..260, the pair-stride gap
+between the 250/251 and 260/261 domain pairs), sized to `pages` (radix 4..12,
+>4096-page regions refused), each page's cap `cnode_move(frame_slot, store,
+p)` into it after the child map. No success-path revoke remains; failure
+arms revoke in-flight cap + store (deferred unmap, fail-closed, same as
+domain grant). Kernel side untouched — `free_frame_object` still unmaps
+translations before freeing on genuine teardown.
+
+Pins (r01a-host): new `fx_provision` mod (6 tests) — map→park order, no
+success-path revoke, store-band cursor/bounds, occupied-band disjointness,
+reclaim unmap-before-free, callers unchanged. `r34_4` agent-heap consumer
+extended with the fixed-shape postscript; `r28_1` occupied table gains the
+252..260 band entry; `g4_staging` header notes provision now follows the
+retention model.
+
+Gates:
+  cargo check -p veridian-shared -p init -p libveridian -p vmm_smoke --target x86_64-unknown-none        EXIT 0
+  cargo check -p veridian-kernel --target x86_64-unknown-none                                           EXIT 0
+  cargo check -p veridian-kernel --target x86_64-unknown-none --features r02b-i1-logical-topology,pci-program,iommu-program-confirm   EXIT 0
+  cd /tmp && RUST_MIN_STACK=16777216 cargo test --manifest-path kernel/tests/r01a-host/Cargo.toml       2201 passed / 0 failed / 19 ignored (baseline 2176/0/19)

@@ -150,6 +150,20 @@ mod tests {
                 "qualified AGENT_MEM use #{n} lives inside a pool consumer (offset {m})"
             );
         }
+        // fix/provision-zeroed postscript: the agent-heap consumer no
+        // longer carries the first-touch defect — its span parks each
+        // page's cap via `cnode_move` and the per-page success-path
+        // revoke is deleted (failure-arm revokes remain by design).
+        let (s, e) = consumer_spans[0];
+        let agent_body = &flat(&loader[s..e]);
+        assert!(
+            agent_body.contains("cnode_move(frame_slot,store_slot,p)"),
+            "the provisioned page's cap parks in the store — it outlives the mapping"
+        );
+        assert!(
+            !agent_body.contains("cnode_revoke(frame_slot)==u64::MAX"),
+            "the defect's signature (per-page success-path revoke) is gone"
+        );
     }
 
     /// DQ-34-5 verdict basis: the watermark is monotone — it is
