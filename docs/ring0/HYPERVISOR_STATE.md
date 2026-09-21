@@ -292,3 +292,55 @@ roadmap's N1/net-provider milestone verbatim) are K-pending on the
 AMD nested-KVM box, recorded run-ready in
 `kernel/logs/r34-k/NOTES.md` (user-owned provisioning). VMX rows
 unchanged (Phase-41 Intel matrix).
+
+## Phase-35 status note (2026-09-21, PLAN-PHASE35 35.5 — status text only)
+
+Phase 35 is the live-binding lifecycle phase — the kernel quiesce of
+a live `DmaDomain`, the held-binding drain, and the TCG re-provision
+arc. `SYS_DMA_DOMAIN_QUIESCE` on an attached domain now runs the real
+§3.2 hardware leg — `quiesce_attached_hardware_leg` →
+`quiesce_domain_devices` (per-device CE→blocked re-point + the
+domain-scoped flush, `[P35-QUIESCE] did cleared`), gated on
+`pre_lifecycle ∈ {Created,Active}` + attached, the verdict recorded
+once in `DmaDomainClaim.hardware_quiesce` (never re-decided);
+`claim_drain_entry` carries the same leg inside the claim's
+`CAP_SPACE.lock()` hold at the door-boundary drain points
+(`SYS_PROCESS_EXIT`/`SYS_CNODE_REVOKE` — DQ-35-2(a); the dedicated
+G-19-1 reclaim thread stays deferred), so a revoked attached domain
+drains to `Quarantined`+confirmed → `complete_drain_entry` frees it
+— the pre-35 permanent-wedge arm closed (35.1/35.2). A capless *live*
+held binding now drains inside `SYS_DMA_ATTACH_DEVICE` —
+`drain_held_binding`: liveness pair (`armed_notify_for_bdf` AND
+non-empty `mappings`) → idle→`release_held_binding` delegate →
+provability gate (`UnsafeToEnable` pre-leg, side-effect-free) →
+`disarm_queue_for_bdf` (the second `queue_armed` writer — clears
+armed + cuts `iommu_domain` in one table hold) →
+`revoke_domain_mappings` → doorbell→bounded FSTS fault-probe +
+`drain_faults` → `detach_and_deprogram` ALWAYS (probe-fail is
+`HardwareTimeout`, denied-but-intact) → `[P35-DRAIN]` (35.1/35.2).
+TCG milestone at 35.3 — `ptvblk` + `intremap=1`, 3/3 deterministic
+(the DQ-35-4(a) revoke-and-re-claim choreo): gen-1 drives the
+PHASE4-held binding live → anchor-revoke → gen-2 re-claim →
+`[P35-PROBE] observed=true` → `[P35-DRAIN] old_did=1 new_did=0
+disarmed=true revoked=1 probe=true` → `pt vblk attach=Ok` →
+`[P35-QUIESCE] did=2 cleared=1` → `pt vblk quiesce=Ok` → `pt vblk
+detach=Ok` → `pt vblk gen2 quiesce=Ok`; under `intremap=0` the §5.1
+IRTE gate still refuses first (`rc=0xfffffffffffffff9`,
+`p35_drain_count=0`, `p35_quiesce_count=0`, `p34_release_count=0`,
+live binding untouched). Drain edge cases
+dispositioned (35.5): the disarm window is unreachable to door-side
+verbs under the single `CAP_SPACE.lock()`; a device-side fault
+racing it is what the bounded probe + `drain_faults` observe
+(n-34-2 documented-unfenceable); re-arm after a refused drain cannot
+restore DMA (`mark_queue_armed` never re-stamps `iommu_domain` —
+only a claim-authorized attach does); a second claimant mid-drain
+serializes at the same hold. `containment_confirmed` now reports the
+proved verdict on the emulated VT-d leg (DQ-35-5(a)) — real-silicon
+containment stays Phase-37. R-LDD-8's "one LDD until Phase 35 proves
+re-provision" got its H/T half recorded — the kernel re-provision arc
+is H/T-proven; the across-LDD-death guest half stays K. All SVM
+runtime rows stay **host-gated (K)** verbatim — the carried
+32-K1..K5 + 33-K1..K3 + 34-K1 sets plus 35-K1 (the roadmap's
+lifecycle text verbatim) are K-pending on the AMD nested-KVM box,
+recorded run-ready in `kernel/logs/r35-k/NOTES.md` (user-owned
+provisioning). VMX rows unchanged (Phase-41 Intel matrix).
