@@ -77,6 +77,14 @@ static PENDING_VSPACES: [AtomicU64; MAX_TRACKED_CPUS] = [
 /// CPUs which completed AP initialization and can receive the TLB IPI.
 pub static ONLINE_TLB_CPUS: AtomicU64 = AtomicU64::new(0);
 
+/// Current online scheduler-CPU bitmask (bit i = fixed index i is online).
+/// This is also the migration-target gate: a CPU whose bit is clear has no
+/// stack, no queue ownership, and no reachable APIC.
+#[inline]
+pub fn online_cpus_mask() -> u64 {
+    ONLINE_TLB_CPUS.load(Ordering::Acquire)
+}
+
 /// Local APIC Base Address.
 pub const LAPIC_BASE: u64 = 0xFEE00000;
 
@@ -200,6 +208,7 @@ fn register_online_cpu_index(cpu: usize, pml4: PhysAddr) -> Result<(), TlbShootd
     ACTIVE_VSPACES[cpu].store(pml4.as_u64(), Ordering::Release);
     PENDING_VSPACES[cpu].store(0, Ordering::Release);
     ONLINE_TLB_CPUS.fetch_or(bit, Ordering::Release);
+    crate::syscall::note_cpu_online(cpu);
     Ok(())
 }
 

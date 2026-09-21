@@ -28,6 +28,9 @@ pub fn init_telemetry_page() {
                     core::sync::atomic::AtomicU64::new(0),
                     core::sync::atomic::AtomicU64::new(0),
                 ],
+                online_cpus: core::sync::atomic::AtomicU64::new(
+                    crate::mm::tlb::online_cpus_mask(),
+                ),
             },
         );
     }
@@ -48,6 +51,22 @@ pub fn record_context_switch() {
             if cpu < 4 {
                 (*ptr).context_switches_cores[cpu].fetch_add(1, Ordering::Relaxed);
             }
+        }
+    }
+}
+
+/// Publish a newly-registered scheduler CPU into the shared telemetry
+/// page so userspace (the AI daemon's imbalance migrator) can see which
+/// cores actually exist. No-op until the page is mapped.
+#[inline]
+pub fn note_cpu_online(cpu_index: usize) {
+    unsafe {
+        if TELEMETRY_PHYS_FRAME != 0 {
+            let ptr = (TELEMETRY_PHYS_FRAME + crate::mm::address::DIRECT_MAP_OFFSET)
+                as *const TelemetryData;
+            (*ptr)
+                .online_cpus
+                .fetch_or(1u64 << cpu_index, Ordering::Release);
         }
     }
 }

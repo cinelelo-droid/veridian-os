@@ -3255,44 +3255,47 @@ extern "C" fn ai_daemon_entry() -> ! {
             print_u64(cores[3]);
             print("\n");
 
-            let mut max_val = cores[0];
-            let mut _max_idx = 0;
-            let mut min_val = cores[0];
-            let mut min_idx = 0;
-            for i in 1..4 {
-                if cores[i] > max_val {
-                    max_val = cores[i];
-                    _max_idx = i;
+            // Gated imbalance pick: only cores whose bit is set in the
+            // kernel-published online mask are eligible targets. Absent
+            // cores read as permanently-zero counters — the legacy scan
+            // treated them as idle and fired SYS_TCB_MIGRATE at a CPU the
+            // frozen topology cannot IPI.
+            let online_mask = unsafe {
+                (*telemetry)
+                    .online_cpus
+                    .load(core::sync::atomic::Ordering::Acquire)
+            };
+            match veridian_shared::sched_gate::imbalance_target(&cores, online_mask) {
+                Some(dst) => {
+                    print("[AI-DAEMON] Core imbalance detected, migrating TID ");
+                    print_u64(rx_tid);
+                    print(" to Core ");
+                    print_u64(dst as u64);
+                    print("\n");
+
+                    let ret = unsafe {
+                        syscall(
+                            SYS_TCB_MIGRATE,
+                            CPTR_POLICY_CAP,
+                            rx_tid,
+                            dst as u64,
+                            0,
+                            0,
+                        )
+                    };
+
+                    if ret == 0 {
+                        print("[AI-DAEMON] Thread migrated successfully!\n");
+                    } else {
+                        print("[AI-DAEMON] Thread migration failed\n");
+                    }
                 }
-                if cores[i] < min_val {
-                    min_val = cores[i];
-                    min_idx = i;
-                }
-            }
-
-            let diff = max_val - min_val;
-            if max_val > 5 && (diff * 100) / max_val > 30 {
-                print("[AI-DAEMON] Core imbalance detected, migrating TID ");
-                print_u64(rx_tid);
-                print(" to Core ");
-                print_u64(min_idx as u64);
-                print("\n");
-
-                let ret = unsafe {
-                    syscall(
-                        SYS_TCB_MIGRATE,
-                        CPTR_POLICY_CAP,
-                        rx_tid,
-                        min_idx as u64,
-                        0,
-                        0,
-                    )
-                };
-
-                if ret == 0 {
-                    print("[AI-DAEMON] Thread migrated successfully!\n");
-                } else {
-                    print("[AI-DAEMON] Thread migration failed\n");
+                None => {
+                    if veridian_shared::sched_gate::ungated_imbalance(&cores) {
+                        print("[AI-DAEMON] skew only vs absent cores, migrator gated (online=");
+                        print_u64(online_mask);
+                        print(")\n");
+                    }
                 }
             }
 

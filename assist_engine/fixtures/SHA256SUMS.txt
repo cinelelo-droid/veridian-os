@@ -7,3 +7,7 @@
 # 291264 params, vocab 512; v1 source transcoded to v3 by
 # tools/gguf_v1_to_v3.py (payloads byte-identical). Committed.
 3c4a7c3a8313e00ae6a6b64df717828f4ba18391ea31ffb01abe9a2c4f7bb9a9  stories260k.gguf
+# G6 quantized forward pins — same checkpoint re-encoded by
+# tools/gguf_quantize.py (reference ggml quantizers). Committed.
+e09d15fbd04274d1214c5b25f14710274431e7bcc04e51e28c58563d93c3cba3  stories260k.q8_0.gguf
+0cfa908b8abf21dae18c2d5b323662c6141e49b49a9afb84c5c57f8972f6dc46  stories260k.mixed.gguf

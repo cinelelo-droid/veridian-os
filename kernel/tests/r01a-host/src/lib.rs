@@ -50,6 +50,11 @@ pub mod vbridge_contract;
 #[path = "../../../../shared/src/d3_contract.rs"]
 pub mod d3_contract;
 
+/// Track G6: the online-CPU gate shared by the kernel migrator edges and
+/// init's AI-DAEMON — mounted so the pins exercise the production decision.
+#[path = "../../../../shared/src/sched_gate.rs"]
+pub mod sched_gate;
+
 /// Phase 24.8d (F-5): the pure inventory serialization core, mounted so
 /// the truncation pins exercise the exact production fill logic.
 #[path = "../../../src/loader/inventory_fill.rs"]
@@ -7416,6 +7421,12 @@ pub mod g5_realmodel;
 // demand bound before any minted object).
 pub mod r36_2;
 
+// ─── Track G6 (ai/g6-quant-migrator): the -smp 1 AI-DAEMON migrator
+// panic corrective — ONLINE_TLB_CPUS published into the telemetry page,
+// the daemon's skew pick gated through shared::sched_gate, and every
+// remote-enqueue funnel refusing absent-core targets. Behavioral pins
+// on the mounted gate + source pins on the wiring.
+pub mod g6_migrator;
 // ─── fix/provision-zeroed: the provision_zeroed_region first-touch
 // corrective — the cap now outlives the mapping (parked in a per-call
 // store CNode) instead of being revoked under the live PTE. Pins the

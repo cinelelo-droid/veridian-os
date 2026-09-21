@@ -2324,8 +2324,15 @@ pub extern "C" fn ap_start_64_rust() -> ! {
 pub unsafe fn send_preemption_ipi(logical: crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId) {
     #[cfg(feature = "r02b-i1-logical-topology")]
     {
-        unsafe { send_ipi_to_logical(logical, 250) }
-            .expect("scheduler IPI target must resolve in the frozen topology");
+        // Drop-with-log instead of panic: every scheduler caller gates on
+        // the online-CPU mask, so an unresolvable target is a bug — but a
+        // user-triggerable panic is the worse failure.
+        if let Err(err) = unsafe { send_ipi_to_logical(logical, 250) } {
+            crate::serial_println!(
+                "[SMP] preemption IPI dropped: {:?} (target unreachable in frozen topology)",
+                err
+            );
+        }
         return;
     }
     #[cfg(not(feature = "r02b-i1-logical-topology"))]

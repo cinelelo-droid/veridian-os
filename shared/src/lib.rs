@@ -14,6 +14,7 @@ pub mod g3_contract;
 pub mod inventory;
 pub mod r05_vm_policy;
 pub mod r06_iommu_policy;
+pub mod sched_gate;
 pub mod slot_layout;
 pub mod syscall_abi;
 pub mod vbridge_contract;

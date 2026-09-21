@@ -19,3 +19,12 @@
   `3c4a7c3a…`. The host pin `decode/tests/gguf_stories.rs` runs the
   full encode→forward→greedy-decode loop on it; the TCG leg stages
   it through vfs into the assistant's grant (`--model-file`).
+- `stories260k.q8_0.gguf` — committed. The same checkpoint quantized
+  to Q8_0 by `tools/gguf_quantize.py` (reference ggml quantizers;
+  every eligible 2-d tensor — inner dim % 32 — re-encoded; 1-d norms
+  and `ffn_down` (inner 172) stay F32). sha256 `e3902239…`.
+- `stories260k.mixed.gguf` — committed. Same source, `--type mixed`:
+  eligible tensors cycle Q8_0→Q4_0→Q4_1→Q5_0→Q5_1 in file order, so
+  one forward exercises every supported quant block decoder.
+  sha256 `1c615245…`. Both quantized fixtures are pinned by
+  `decode/tests/gguf_quant.rs`.

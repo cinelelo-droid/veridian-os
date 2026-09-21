@@ -23,7 +23,7 @@ pub mod stub;
 
 pub use engine::{Engine, EngineConfig, GenerateOutcome, StopReason};
 pub use error::DecodeError;
-pub use gguf_model::{GgufArena, GgufModel, MAX_LAYERS};
+pub use gguf_model::{dequant_row, GgufArena, GgufModel, MAX_LAYERS};
 pub use model::{ForwardModel, ModelConfig};
 pub use sampler::{Greedy, Sampler};
 pub use scratch::{Scratch, ScratchPlan};

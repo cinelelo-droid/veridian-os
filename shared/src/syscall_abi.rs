@@ -657,6 +657,11 @@ pub struct TelemetryData {
     pub page_faults: AtomicU64,
     pub cpu_ticks: AtomicU64,
     pub context_switches_cores: [AtomicU64; 4],
+    /// Bitmask of scheduler CPUs that have registered online
+    /// (`ONLINE_TLB_CPUS`). The AI daemon's imbalance migrator gates on
+    /// this so absent cores (which read as permanently-zero counters) are
+    /// never migration targets.
+    pub online_cpus: AtomicU64,
 }
 
 /// Dynamic scheduling policy rules sent by the AI daemon
