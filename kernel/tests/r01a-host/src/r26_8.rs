@@ -279,7 +279,7 @@ mod tests {
             "cnode_slot:280",
             "tcb_slot:281",
             "anchor_base:445",
-            "stage_slot:282",
+            "stage_span:SlotSpan{base:282,limit:300,}",
             "grant_untyped:true",
             "namespace:DEVICE_NS_PCI_BDFasu8",
             "record_id:0x1000",
@@ -331,11 +331,11 @@ mod tests {
             (408, 416, "tcg_driver anchor window"),
             (416, 420, "virtio_blk anchor window"),
             (342, 400, "virtio_blk staging band"),
-            (420, 444, "vmm_smoke staging band"),
             (450, 453, "24.6b choreography + uart slots"),
             (460, 464, "validate-time claim windows"),
             (465, 490, "tcg_driver staging band (to AGENT_MEM_GRANT_SLOT)"),
             (490, 491, "AGENT_MEM_GRANT_SLOT"),
+            (833, 890, "vmm_smoke staging band (36.2 relocation)"),
         ];
         for (lo, hi) in spec_ranges {
             for (o_lo, o_hi, name) in occupied {
@@ -351,7 +351,7 @@ mod tests {
             "cnode_slot:280",
             "tcb_slot:281",
             "anchor_base:445",
-            "stage_slot:282",
+            "stage_span:SlotSpan{base:282,limit:300,}",
         ] {
             assert!(block.contains(token), "audited value missing from spec: {token}");
         }
@@ -384,10 +384,10 @@ mod tests {
             "anchor_base:408",
             "anchor_base:416",
             "anchor_base:445",
-            "stage_slot:282",
-            "stage_slot:342",
-            "stage_slot:420",
-            "stage_slot:465",
+            "stage_span:SlotSpan{base:282,limit:300,}",
+            "stage_span:SlotSpan{base:342,limit:400,}",
+            "stage_span:SlotSpan{base:833,limit:890,}",
+            "stage_span:SlotSpan{base:465,limit:490,}",
         ] {
             assert!(src.contains(token), "table window drifted: {token}");
         }

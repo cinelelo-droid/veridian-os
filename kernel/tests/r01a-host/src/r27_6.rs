@@ -468,7 +468,7 @@ mod tests {
         let src = flat(&read_anchor(INIT_LOADER));
         for token in [
             "anchor_base:416",
-            "stage_slot:342",
+            "stage_span:SlotSpan{base:342,limit:400,}",
             "endpoint_slot:272",
             "provider_tcb_slot:273",
             "client_endpoint_slot:274",

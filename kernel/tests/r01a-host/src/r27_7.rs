@@ -146,7 +146,7 @@ mod tests {
             "cnode_revoke(svc.req_notif_slot)",
             "cnode_revoke(svc.rsp_notif_slot)",
             "cnode_revoke(svc.irq_notif_slot)",
-            "spec.stage_slot..stage_hi",
+            "spec.stage_span.base..stage_hi",
             "tcb_delete(spec.tcb_slot)",
             "cnode_revoke(spec.tcb_slot)",
             "cnode_revoke(spec.cnode_slot)",

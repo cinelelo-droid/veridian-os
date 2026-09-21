@@ -185,13 +185,14 @@ mod tests {
                     }
                 }
             }
-            // Declared DRIVER_DOMAINS stage windows above the floor
-            // (the G3 assistant domain's 704 never binds: it sits
-            // below every agent band floor ≥1500 and loses to vfs's
-            // 600 under the idx-0 min).
-            for stage_slot in [282, 342, 420, 465, 600, 704] {
-                if stage_slot >= base {
-                    limit = limit.min(stage_slot);
+            // Declared DRIVER_DOMAINS stage-window bases above the
+            // floor (the G3 assistant domain's 704 and the 36.2-
+            // relocated vmm 833 never bind: they sit below every
+            // agent band floor ≥1500 and lose to vfs's 600 under the
+            // idx-0 min).
+            for stage_base in [282, 342, 465, 600, 704, 833] {
+                if stage_base >= base {
+                    limit = limit.min(stage_base);
                 }
             }
             const VIRTIO_DRIVER_FRAME_BASE: u64 = 2820;
@@ -315,7 +316,7 @@ mod tests {
     fn domain_path_never_uses_agent_band_pin() {
         let body = spawn_domain_body();
         assert!(
-            body.contains("letmutstage=spec.stage_slot;"),
+            body.contains("letmutstage=spec.stage_span.base;"),
             "staging derives from the spec window"
         );
         assert!(!body.contains("agent_idx"), "no agent index on the domain path");
@@ -331,10 +332,10 @@ mod tests {
     /// (r28_1): every declared init-root slot < 4096, and the six
     /// specs' footprints — pair, service tail, anchor window, staging
     /// window — are pairwise disjoint. The windows here are the audit
-    /// values: e1000 282..300, vblk 342..400, vmm_smoke 420..445, tcg
-    /// 465..490, vfs 600..643, assistant 643..652 + 704..832 (anchor
-    /// windows 400..408 / 408..416 / 416..420 / 445..450, the
-    /// declared-never-minted 248 / 651).
+    /// values: e1000 282..300, vblk 342..400, vmm_smoke 833..890
+    /// (36.2 relocation), tcg 465..490, vfs 600..643, assistant
+    /// 643..652 + 704..832 (anchor windows 400..408 / 408..416 /
+    /// 416..420 / 445..450, the declared-never-minted 248 / 651).
     #[test]
     fn driver_domains_windows_in_bounds_and_disjoint() {
         let table = driver_domains_table();
@@ -376,13 +377,13 @@ mod tests {
             (400, 408, "vmm_smoke anchors"),
             (408, 416, "tcg anchors"),
             (416, 420, "vblk anchors"),
-            (420, 445, "vmm_smoke staging"),
             (445, 450, "e1000 anchors"),
             (465, 490, "tcg staging"),
             (240, 250, "vfs pair + service tail + declared anchor"),
             (600, 643, "vfs staging — real demand 38p+4s+DDENV = 600..642"),
             (643, 652, "assistant pair + service tail + declared anchor"),
             (704, 832, "assistant staging"),
+            (833, 890, "vmm_smoke staging (36.2 relocation)"),
         ];
         for (lo, hi, name) in ranges {
             assert!(hi <= ROOT_SLOTS, "{name} exceeds the root bound");
@@ -400,12 +401,12 @@ mod tests {
         // And the spec table's declared bases are the audited window
         // starts — the audit ran on the declared numbers.
         for token in [
-            "stage_slot:600",
-            "stage_slot:465",
-            "stage_slot:342",
-            "stage_slot:282",
-            "stage_slot:420",
-            "stage_slot:704",
+            "stage_span:SlotSpan{base:600,limit:643,}",
+            "stage_span:SlotSpan{base:465,limit:490,}",
+            "stage_span:SlotSpan{base:342,limit:400,}",
+            "stage_span:SlotSpan{base:282,limit:300,}",
+            "stage_span:SlotSpan{base:833,limit:890,}",
+            "stage_span:SlotSpan{base:704,limit:832,}",
             "anchor_base:400",
             "anchor_base:408",
             "anchor_base:416",

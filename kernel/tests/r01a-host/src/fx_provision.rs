@@ -163,11 +163,11 @@ mod tests {
             (300, 342, "agent endpoint/scratch band"),
             (342, 400, "virtio_blk staging band"),
             (400, 420, "vmm/tcg/blk anchor windows"),
-            (420, 445, "vmm_smoke staging band"),
             (445, 450, "e1000 anchor window"),
             (450, 460, "choreo slots + VFS_READY_NOTIF"),
             (460, 490, "validate windows + tcg staging band"),
             (490, 499, "AGENT_MEM_GRANT_SLOT + vfs mbx + pt + GRANT_STORE"),
+            (833, 890, "vmm_smoke staging band (36.2 relocation)"),
         ];
         for (lo, hi, name) in occupied {
             assert!(
