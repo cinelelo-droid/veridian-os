@@ -1,0 +1,245 @@
+# p36-plan — PLAN-PHASE36 draft (planning lane, no implementation)
+#
+# Tasking: draft PLAN-PHASE36.md for architect ratification — Phase 36
+# of the adopted roadmap (PLAN-ROADMAP-PHASES-28-42.md on
+# devin/1789847903-roadmap-phases-28-42), the Phase-35 follow-on:
+# interrupt-door completion — SYS_VCPU_KICK (A-36-1, row 76), MSI/MSI-X
+# authoring (A-36-2, the SYS_INTERRUPT_* extension — row 77 proposed),
+# INTx trigger/polarity from MADT (A-36-3). Weigh H/T-provable work vs
+# K-parked guest-observed delivery; evaluate the G4 claim-window/claim-
+# span class bug as a step; weigh kernel debt (reclaim thread,
+# SYS_VIRTIO_* OwningRoot, endpoint-decay residuals) vs the MSI
+# milestone. One commit 'phase36 plan:'; branch p36/plan; no PR; never
+# cargo fmt --all; never ledger rows in closed plans.
+#
+# Base: origin/hoplite/parion-f1e092d0 @ fc2fa63 (Merge phase35/rev:
+# SOUND 0c/0M/3m/3n — live-binding drain + quiesce milestone landed;
+# attach=Ok/quiesce=Ok/detach=Ok/gen-2 re-attach 3/3 TCG IR-on; host
+# baseline 2218/0/19 + 19 doctests).
+# Deliverable: PLAN-PHASE36.md only + this sidecar. No PR/merge.
+
+## Steps performed
+
+git checkout hoplite/parion-f1e092d0
+git pull --ff-only   # fc2fa63 — Phase-35 closure head (clean)
+git show 487ce77:PLAN-ROADMAP-PHASES-28-42.md > /tmp/roadmap-28-42.md
+#   (the roadmap doc lives on the roadmap branch, not the integration
+#   branch — same reach path the p35-plan sidecar used)
+git checkout -b p36/plan
+
+## Normative inputs read (all of it)
+
+- PLAN-PHASE35.md in full (format + ruling style + ledger convention;
+  its carries-table row naming Phase-36 territory verbatim — "MSI/MSI-X
+  authoring + delivery; SharedFrame; in-process models; SYS_VCPU_KICK;
+  async channel; trigger/polarity → Phase 36 — DQ-33-4 stands")
+- REVIEW-INTERNAL-PHASE35-2026-09-21.md (SOUND 0c/0M/3m/3n — m-35-1
+  probe verdict not requester-scoped, m-35-2 disarm_queue_for_bdf
+  skips active-unarmed stamped entries, m-35-3 claimed-but-absent
+  door-side closing drain pass; n-35-1..3 recorded notes)
+- kernel/logs/r35-k/NOTES.md in full (carried K legs K-1..K5,
+  31-K1..K6, 32-K1..K5, 33-K1..K3, 34-K1, 35-K1; the discharged
+  drain-prerequisite record — the re-point model for the 36-K set;
+  K-leg conventions n-32-1 IOAPIC eoi/masked-edge + flat-file open
+  item; the 35.4/34.4 disposition conventions)
+- docs/ring0/RING0_ROADMAP.md :765-826 (Phase-34/35 close-outs; the
+  Phase-36 direction sentence — interrupt door completion)
+- /tmp/roadmap-28-42.md Phase-36..38 rows verbatim: 36 = "Interrupt
+  door completion" — A-36-1 VCPU_KICK (cross-CPU IPI to resident
+  vcpu CPU, flag at next exit if not resident — closes R0_8 §7.1
+  item-4 "no async channel"); A-36-2 SYS_INTERRUPT_* extension
+  mapping claimed-device MSI-X table entries → per-vector Interrupt
+  caps, kernel-authored message addr/data from IR where armed,
+  fail-closed refusal where absent, T evidence stays INTx-only;
+  A-36-3 INTx trigger/polarity/destination authored from _PRT/MADT;
+  steps 36.1 kick (H+T+K), 36.2 MSI kernel + T refusal, 36.3 vmm
+  MSI-X passthrough (H+K), 36.4 ACPI authoring + verdict journal
+  (H+T), 36.5 amendment ratification (doc); exit = A-36-1 live on K,
+  A-36-2/3 code+refusal on T, silicon MSI → 37. 37 = AMD hardware
+  campaign; 38 = GPU/display/input.
+- kernel/docs/ARCH-DECISION-3-LINUX-DRIVER-DOMAIN.md §3 (Phase-36
+  gains named verbatim: VCPU_KICK + MSI/MSI-X caps + INTx
+  trigger/polarity) + R-LDD-8/9 (H/T/K/HW discipline)
+- docs/ring0/R0_8_DRIVER_DOMAINS.md — §5 singleton bind rule; §7.1
+  item-4 "no async channel and no exit deadline exist — an
+  irqfd-like door would be an amendment" (A-36-1 is that
+  amendment); §11 carried deferrals
+- docs/ring0/R0_6_IOMMU_DESIGN.md — §5.3 ("the VMM must ensure the
+  device's MSI address is an IR-indexed address, not a raw host
+  physical/bus address" — the authoring rule), §5.4 Option-2
+  untranslated-MSI rejected for passthrough
+- docs/ring0/R0_10 — cross-CPU IPI set (250 yield / 251 TLB
+  shootdown / 252 pull-task) the kick IPI rides
+- shared/src/syscall_abi.rs — rows 71–79 verified at fc2fa63: 71
+  VCPU_REGS, 72 VCPU_SREGS parked (DQ-31-3), 73 GMEM_MAP_RANGE, 74
+  GMEM_MAP_IOMEM, 75 DEVICE_CFG, 76 SYS_VCPU_KICK named-reserved
+  (A-36-1), 77–79 reserved; VCPU_RUN_EXIT_* classes 1–15
+  (:435-449) → KICK=16 additive; SYS_INTERRUPT_BIND=32 /
+  SYS_IRQ_ACK=36 / CAP_TYPE_INTERRUPT=9
+- kernel/src/vm.rs — VcpuRunState::{Parked,Entered{cpu,runner}}
+  (:1236-1409); pause_pending precedent (SYS_VCPU_PAUSE);
+  VmExit::encode :409-450; svm_vcpu_run :1891-2007 (NRIPS/NP gates;
+  set_intr_intercepts armed every entry per DQ-29-8; lapic_exit_
+  vector read — the resident-kick consume point); BSP-only run arm
+  (cpu != 0 → UnsupportedBackendFeature)
+- kernel/src/arch/x86_64/smp.rs :2324-2365 — send_ipi_to_logical +
+  the allocated vectors 250/251/252 (the kick vector's allocation
+  is the amendment's)
+- kernel/src/syscall/mod.rs — SYS_INTERRUPT_BIND :2790-2900 (reap-
+  then-insert under one CAP_SPACE hold; BOUND_INTERRUPTS[16];
+  configure_irq(irq, IRQ_BASE+irq, dest=0, masked)); SYS_IRQ_ACK
+  :4100-4161 (singleton rule, irq_ack_allowed, MAX_IRQ_LINE bound,
+  ioapic unmask); trigger_hardware_interrupt :5905 (registry →
+  signal_and_consume → unblock_thread; dead-notification evict+mask
+  reclaim); SYS_VCPU_RUN/PAUSE door shape :4955-5012
+- kernel/src/iommu/ — intel_ir.rs:56-59 (IRTE_ATTACH_VECTOR=0xFD,
+  IRTE_ATTACH_DEST=0 — DQ-25-8's parked payload policy; delivery
+  payload written when the VMM authors an IR-indexed message
+  address); intel_encoding.rs ~860-980 (encode_irte_fixed /
+  encode_remappable_msi_address(index, sub_valid) — VTD_MSI_HEAD
+  =0xFEE<<20, VTD_IR_MSI_DATA=0; compat-format forbidden, GCMD.CFI
+  clear); intel_vtd.rs ~1164-1264 (program_device_irte /
+  unprogram_device_irte — note_sid before volatile writes, IEC
+  index-selective invalidation); mod.rs ~1887-1971 (GateIrteLease
+  M-34-1, attach_gate_program_irte, unprogram_irte_for_attach),
+  nonzero_fault_snapshot :1490-1505 (m-35-1), drain_held_binding
+  lattice
+- kernel/src/platform/interrupt.rs — InterruptSource::
+  {LegacyIsaLine, PciMsi{bdf,message}, PciMsiX{bdf,table_entry}} —
+  the variant surface exists, policy-only (no MSI payload
+  programming today)
+- kernel/src/platform/iommu_wiring.rs ~195-335 — EndpointIrqProbe/
+  Verdicts (Authored/AlreadyDeclared/Unprobed/PinAbsent/LineAbsent/
+  Unbindable/IsaCollision/SourceCapacity/RecordAbsent) — the
+  Authored{gsi,trigger,polarity} journal extension point
+- kernel/src/acpi/madt.rs — InterruptOverride decode (:114,
+  decode_interrupt_flags :247-255, MAX_MADT_OVERRIDES=32) — the
+  A-36-3 substrate already in tree
+- kernel/src/cap/space.rs — claim mint :2740-2800
+  (ClaimSlot::Interrupt{line} per declared ISA source only;
+  "MSI/MSI-X sources deliver no cap until a contract amendment
+  names the path" — the A-36-2 seat); MAX_CLAIM_IOMEM_PAGES=72 /
+  MAX_CLAIM_WINDOW=76 :999-1003
+- kernel/src/cap/capability.rs:504 — interrupt_singleton_line
+  ((end<<16)|start encoding per-vector caps reuse)
+- vmm_smoke/src/pt/ — cfgshadow.rs (CAP_ID_MSI=0x05/CAP_ID_MSIX=
+  0x11, MSIX_CAP_LEN=12, msi_cap_len, excised_dwords, DropClass::
+  Excised=7, msix_cap() — the DQ-33-4 excision A-36-2 lifts);
+  ioapic.rs (INTx chain: Interrupt singleton → INTERRUPT_BIND →
+  notify → RTE decode → VM_INJECT_INTERRUPT → EOI → IRQ_ACK;
+  NotifyOutcome/EoiOutcome); mod.rs (PtDoor interrupt_bind/irq_ack/
+  vm_inject surface); barmirror.rs (BAR-window span proof the MSI-X
+  table page policy composes); pt_leg.rs :163-168 (curated-BAR
+  rationale — the MSI-X window BAR reads unassigned today) + the
+  msix= evidence print
+- init/src/loader.rs ~1102/~1274-1399/~1740-1791 — spec request
+  surface + base_slot placement (e1000 40, vblk 120, VMM_SYNC
+  112/113) + resolve/preflight (window-vs-window overlap only —
+  never window-vs-spec-slot)
+- shared/src/slot_layout.rs :82-115 — DOMAIN_SERVICE band 96–102
+  (the swallowed spec-slot family)
+- shared/src/inventory.rs — INVENTORY_MAX_IRQ=2 / MAX_IRQ_SOURCES
+  assert — why claim-time MSI mint is structurally rejected
+- kernel/logs/solo-integration/storm-tcg-attempts.cmd.txt —
+  MissingInvariantTsc: the deferred-reclaim storm evidence is
+  impossible on this box (-smp 4 unreachable, BSP-only Vm runs)
+- tools/run-r35-pt-tcg.sh — runner shape the r36 runners copy
+
+## TCG-reachability judgment (the milestone decision)
+
+- SYS_VCPU_KICK's flag semantics are H/T-provable end-to-end:
+  latch-on-Parked + consume-at-next-exit/entry + the ModelOnly
+  arm's `kick_pending → Kick` shape proves the door verbatim on
+  TCG; the resident-IPI-forces-vmrun-exit leg is structurally
+  K-parked (no real vmrun on this box) — recorded run-ready, never
+  claimed. P36-R2 carries the no-deadline honesty.
+- A-36-2's kernel half is H/T-provable: the mint door, the IRTE
+  payload authoring, the vector dispatch, and the refusal matrix
+  (intremap=0/no-unit → refused by name; index exhaustion →
+  refused; unclaimed/unowned → refused) all run on the emulated
+  VT-d. The guest-observed delivery + VM_INJECT latency legs are K.
+  DQ-36-7 asks whether the stretch — kernel-observed MSI delivery
+  on TCG (vmm writes the authored remappable table entries through
+  its IoMem mapping, drives a completion, the bound notification
+  observed) — is attempted; the refusal floor is committed either
+  way, recorded verbatim whatever QEMU yields.
+- A-36-3 is H/T-provable: MADT ISOs parse today; authoring consumes
+  them into the verdict journal + the RTE program; TCG q35's
+  authored set recorded verbatim.
+- The claim-span contract belongs in this phase (DQ-36-6): the
+  P33-R4 per-page mint struck three times (33.4 e1000 40..110 over
+  spec 48..55; vblk 64..70 over 67/68/69; vfs 600..642 over
+  600..639 — commits 21ff5f8/d47d762, review G4) and the loader
+  preflight still checks window-vs-window only. A-36-2 grows the
+  mint machinery again — the fix is a precondition, not a nicety.
+- Debt weighed vs the milestone: the G-19-1 dedicated reclaim
+  thread's gate evidence (a deferred-reclaim storm) cannot exist on
+  this box — MissingInvariantTsc; stays deferred (DQ-35-2(a)
+  ratified door-boundary contexts). SYS_VIRTIO_* OwningRoot was
+  ratified no (DQ-26-3) — carry only. 28.6 residuals (a) TCB_DELETE
+  stale queue entries = structural, (b) ai_daemon -smp1 migrate =
+  artifact — neither outranks. m-35-1..3 are small and sit on the
+  same iommu/handoff surface A-36-2 touches — recommended landed at
+  36.6 (DQ-36-9). The interrupt milestone stands.
+
+## Findings driving the proposed step list
+
+- Row 76 is named-reserved for A-36-1; the kick door consumes it.
+  Row 77 is proposed for the A-36-2 verb (name per the amendment
+  text — the roadmap calls it a "SYS_INTERRUPT_* extension"; a new
+  mint-and-bind verb rather than arg-stretching row 32 — DQ-36-3).
+  VCPU_RUN_EXIT_KICK=16 extends the exit-class table additively
+  (1–15 allocated). Rows 78–79 stay reserved; 72 stays parked.
+- The lazy-mint shape is forced by numbers: MSI-X tables carry up
+  to 2048 vectors while MAX_CLAIM_WINDOW=76 and INVENTORY_MAX_IRQ=2
+  stand — per-vector Interrupt caps mint door-side, never into
+  claim windows.
+- The direct-mapped IRTE convention (index = source-id, ≤2047)
+  covers single-vector MSI; multi-vector MSI-X needs a kernel-owned
+  allocation band — DQ-36-4 recommends a high region free list with
+  SVT/SQ SID verification staying the foreign-index fail-closed
+  gate.
+- s5.1-ir is unaffected: the gate names IOAPIC-sourced INTx under
+  IR (sid 0xff00 > 2047); a claimed device's own sid (vblk 0x18)
+  programs fine — MSI delivery under IR-on is the path that works
+  where INTx cannot, on this emulated platform.
+- Milestone recommended: the interrupt-door completion — kick door
+  (36.1, H+T; resident-IPI K) → claim-span contract (36.2, the G4
+  class fix — precondition) → A-36-2 kernel (36.3, H+T refusal +
+  delivery stretch) → vmm MSI-X passthrough (36.4, H+T; guest K) →
+  A-36-3 INTx authoring (36.5, H+T) → dispositions+hygiene (36.6 —
+  m-35-1..3 land) → amendment ratification + r36-k + doc tails
+  (36.7) → 36-rev exit gate. 7 implementation/verification rows +
+  review (35's exact shape + the claim-span precondition).
+- DQs flagged: DQ-36-1 kick delivery shape (a: flag+resident IPI);
+  DQ-36-2 exit class (a: new class 16); DQ-36-3 mint shape (a:
+  lazy door verb on row 77); DQ-36-4 IRTE index band; DQ-36-5
+  vector band + ack semantics; DQ-36-6 claim-span contract in this
+  phase; DQ-36-7 TCG MSI delivery attempt; DQ-36-8 nothing else
+  gates on K; DQ-36-9 m-35 minors land at 36.6.
+
+## Artifacts
+
+- PLAN-PHASE36.md (draft; rulings P36-R1..R6 PROPOSED pending
+  architect sign-off; DQ-36-1..9 provisional with recommendations;
+  ledger = the 36-plan row only; 36-rev row gates phase close)
+- kernel/logs/solo-integration/p36-plan.cmd.txt (this file)
+
+## Verification
+
+Planning artifact only — no implementation code touched. Every
+line-number citation in the plan re-verified against the merged
+tree at fc2fa63 this session (vm.rs :409-450/:1236-1409/:1891-2007;
+smp.rs :2324-2365; syscall/mod.rs :2790-2900/:4100-4161/:5905/
+:4955-5012; intel_ir.rs :56-59; intel_encoding.rs ~860-980;
+intel_vtd.rs ~1164-1264; iommu/mod.rs :1490/:1887/:1936/:1971;
+cap/space.rs :999-1003/:2740-2800; capability.rs :504;
+platform/interrupt.rs variant set; iommu_wiring.rs ~195-335;
+acpi/madt.rs :114/:247/:32; ioapic.rs :30/:77; pt/cfgshadow.rs +
+ioapic.rs + mod.rs + barmirror.rs; pt_leg.rs :163-168/:640-676;
+init/src/loader.rs ~1102/~1274-1399/~1740-1791; slot_layout.rs
+:82-115; inventory.rs :52/:94/:106; syscall_abi.rs :435-449 + rows
+71-79). ABI row table re-verified against PLAN-PHASE35's
+allocation. Roadmap rows read verbatim from the roadmap branch
+(487ce77) — the file is absent from the integration branch by
+construction.
