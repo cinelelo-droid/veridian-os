@@ -85,7 +85,7 @@ problem the roadmap already names (35.3), and the release gate must
    `attach=Ok` under K is now the milestone's own evidence shape, not
    a finding).
 
-Rulings marked **PROPOSED** await architect ratification — see the Sign-off block.
+Rulings marked **PROPOSED** were ratified by the architect at merge — see the Sign-off block.
 
 ## Normative inputs (binding)
 
@@ -188,7 +188,7 @@ never silently.
 
 ## Rulings
 
-| ID | Ruling (PROPOSED — architect ratifies) |
+| ID | Ruling (RATIFIED — architect, `phase34 plan` ratification) |
 |---|---|
 | P34-R1 | Enter on the Phase-33 closure base `c9e6a28` or later. P27-R1..R3/P28-R3/P29-R1/P30-R1..R3/P31-R1..R10/P32-R1..R11/P33-R1..R7 carry verbatim: contracts normative; contract files additive-only; no hardware claims; TCG proves the emulated path only; `docs/ring0/` normative text is not edited (status tails are bookkeeping). The K-park doctrine carries — every guest-observation leg is recorded run-ready in `kernel/logs/r34-k/NOTES.md`, self-labeled "not evidence"; the phase never holds open waiting on the box. |
 | P34-R2 | **The boot-binding release is claim-authorized, hardware-first, and refusal-clean.** A release runs only when (i) a live claim covers the device and the presenting domain's `claim_binding` names that claim's owner root and generation (the 33.4b predicate — issuance already proven at that point), (ii) the live assignment names a domain no `DmaDomainObject` claims (capless = boot-held; the blocked domain is excluded — already-detached is a no-op), and (iii) the boot binding is quiesceable — the manager-side domain holds no mappings and the handoff entry's `queue_armed` is false; a live binding refuses, never approximates (the live-consumer drain+fault-probe is Phase-35's 35.3 shape). Hardware strictly before bookkeeping; `unprogram_device_context` → blocked re-point → then the claim-domain attach. Every refusal reachable before the release point leaves the boot binding byte-identical — a refused attach is side-effect-free on the boot service. |
@@ -348,5 +348,5 @@ PLAN-PHASE33 (closed); PHASE4's private-broker manifest composition
 | Role | Sign-off |
 |---|---|
 | PLANNING lane (this draft) | `phase34: PLAN-PHASE34 draft` |
-| ARCHITECT (rulings P34-R1..R5, conditional A-34-x, DQ-34-1..6 dispositions) | — |
+| ARCHITECT (rulings P34-R1..R5, conditional A-34-x, DQ-34-1..6 dispositions) | **P34-R1..R5 RATIFIED.** DQ dispositions: **DQ-34-1 (a)** — the release runs inside `SYS_DMA_ATTACH_DEVICE`, after `issue_dma_attachment` + `open_authorized_domain`, immediately before `attach_and_program_device` (the claim binding proven at issuance IS the authorization; every upstream refusal stays side-effect-free — an IR-off `rc=…f9` never severs the boot binding); **DQ-34-2 (a)** — PHASE4's private-broker provision stays a documented §5.2 special binding kind; the release is the named bridge (claim-aware end-to-end may return at Phase-35 lifecycle rework); **DQ-34-3 (a)** — attach-internal release, no separate verb, no ABI row, A-34-x not consumed; **DQ-34-4 (a)** — released-then-failed → park in blocked domain + journal, fail-closed (no best-effort restore — a resurrected binding after a retired claim is dishonest); **DQ-34-5** — diagnose first: budget overflow → (a) accept the pinned stub death under `ptvblk` (no unique evidence lost); genuine leak → it is a defect, fix it in-lane; **DQ-34-6 (i)** — serial-interleave recorded as retriable infrastructure artifact in the runner (one re-run; flakes kept verbatim); **(ii) confirmed** — nothing in the phase gates on the AMD box. |
 | RE-REVIEWER | — |
