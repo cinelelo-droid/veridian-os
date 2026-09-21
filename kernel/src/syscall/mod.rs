@@ -4186,6 +4186,19 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                 );
                 return u64::MAX;
             }
+            // Gate on presence, not capacity: a CPU that never registered
+            // online has no reachable APIC in the frozen topology, so
+            // migrating to it would panic the scheduler on the IPI edge.
+            if !veridian_shared::sched_gate::cpu_online(
+                crate::mm::tlb::online_cpus_mask(),
+                target_cpu,
+            ) {
+                crate::serial_println!(
+                    "[SYSCALL] SYS_TCB_MIGRATE: target_cpu {} not online",
+                    target_cpu
+                );
+                return u64::MAX;
+            }
             let target_idx = match scheduler::thread_idx_by_tid(target_tid) {
                 Some(idx) => idx,
                 None => {

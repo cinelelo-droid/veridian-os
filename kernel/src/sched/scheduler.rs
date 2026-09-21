@@ -1062,6 +1062,15 @@ fn enqueue_remote_ready(message: placement::MigrationMessage) -> bool {
     if !placement::valid_cpu(source_cpu) || !placement::valid_cpu(target_cpu) {
         return false;
     }
+    // A CPU whose bit is clear in ONLINE_TLB_CPUS has no reachable APIC in
+    // the frozen topology — enqueueing would panic on the IPI edge. Refuse
+    // so callers roll back on the source instead.
+    if !veridian_shared::sched_gate::cpu_online(
+        crate::mm::tlb::online_cpus_mask(),
+        target_cpu,
+    ) {
+        return false;
+    }
     let admitted = PUSH_MAILBOXES[target_cpu].enqueue(message).is_ok();
     #[cfg(feature = "r01c2-smp-migration")]
     if admitted && r01c2_is_tracked(message.tcb_id) {
@@ -1094,6 +1103,12 @@ fn begin_remote_migration(
 ) -> Result<placement::MigrationMessage, &'static str> {
     if !placement::valid_cpu(source_cpu) || !placement::valid_cpu(target_cpu) {
         return Err("invalid migration CPU");
+    }
+    if !veridian_shared::sched_gate::cpu_online(
+        crate::mm::tlb::online_cpus_mask(),
+        target_cpu,
+    ) {
+        return Err("migration target CPU is not online");
     }
     if source_cpu == target_cpu {
         return Err("migration target equals source");
@@ -2637,7 +2652,12 @@ pub fn unblock_thread(thread_idx: usize) {
                     push_ready_back_inner(&mut q, pri, thread_idx);
 
                     let my_cpu = crate::mm::tlb::current_cpu_index();
-                    if cpu != my_cpu {
+                    if cpu != my_cpu
+                        && veridian_shared::sched_gate::cpu_online(
+                            crate::mm::tlb::online_cpus_mask(),
+                            cpu,
+                        )
+                    {
                         unsafe {
                             crate::arch::x86_64::smp::send_preemption_ipi(
                                 crate::arch::x86_64::smp_bootstrap_model::LogicalCpuId::try_new(
@@ -3065,6 +3085,12 @@ pub fn request_current_thread_migration(
 ) -> Result<(), &'static str> {
     if thread_idx >= MAX_THREADS || !placement::valid_cpu(target_cpu) {
         return Err("invalid self-migration target");
+    }
+    if !veridian_shared::sched_gate::cpu_online(
+        crate::mm::tlb::online_cpus_mask(),
+        target_cpu,
+    ) {
+        return Err("self-migration target CPU is not online");
     }
     let cpu = crate::mm::tlb::current_cpu_index();
     if current_thread_idx() != Some(thread_idx) {
