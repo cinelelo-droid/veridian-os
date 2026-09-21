@@ -167,3 +167,63 @@ An entry-consumed kick writes NO currency records — nothing ran
 r36_1). A fold-consumed kick follows a real `vmrun` and DOES write
 the records — the masks then carry the cpu that actually ran, the
 same P29-R5 shape the 30.6 teardown pins assert.
+
+---
+
+## n-32-1 / n-32-2 records landed at 36.5 (A-36-3)
+
+The carried-verbatim convention is 36.7's, but the records land here —
+the authored-trigger legs these conventions govern are now model arms.
+Both conventions are recorded verbatim from their source notes
+(`kernel/logs/r35-k/NOTES.md` — "K-leg conventions (32-rev notes
+recorded at 33.5)"; `kernel/logs/r32-7/config-write-histogram.md` —
+"Amendments at Phase-33 (33.5 sweep)").
+
+### n-32-1 — IOAPIC `eoi` matches in-flight on the *current* RTE vector; masked asserts don't latch `irr` (verbatim record)
+
+Carried verbatim from `REVIEW-INTERNAL-PHASE32-2026-09-21.md`:
+`vmm_smoke/src/pt/ioapic.rs` — `eoi` clears in-flight entries whose
+recorded vector equals the vector decoded from the *current* RTE; a
+guest that reprograms the RTE (vector, or a masked→unmasked+revector
+sequence) between `notify` and `eoi` strands the in-flight entry —
+every later `notify` hits the coalesce gate and the pin wedges until
+`unbind`. Relatedly, `notify` returns `Masked` *before* latching
+`irr`, so an edge-triggered assert arriving while masked is dropped
+rather than pended (level-triggered self-heals on re-assert).
+**Convention for the K legs:** both are model-semantics gaps on
+guest-shaped writers the K legs exercise for the first time — record
+the observed verdicts verbatim there before hardening; the flat-file
+open item below is the landing place if a literal select/window
+surface ever materializes. Applies to 32-K2's EOI leg and to 33-K1 —
+the stock driver's IOAPIC programming is the first unauthored writer.
+
+**36.5 binding:** the `notify` masked arm now keys on the authored
+trigger mode — a masked level assert latches `pend` and delivers on
+the next unmasked notify; a masked edge assert drops outright
+(`pend` untouched). n-32-1's masked-edge-drop and level-self-heal are
+thus authored-behavior legs on `tools/run-r36-5-tcg.sh` (`pt ioapic
+authored masked-level pended pend=0x800` → `authored masked-level
+delivered pend=0x0`; `authored masked-edge dropped pend=0x0` →
+`authored edge re-assert injected`). The eoi current-vector match is
+unchanged — what hardening remains is still the K-leg observation the
+convention names.
+
+### n-32-2 — the straddling-write flag convention (verbatim record)
+
+The 32-rev noted that a write *straddling* a region boundary (e.g. a
+dword at `0xFE` past the 256 B image, or a write spanning a BAR slot
+edge) commits its in-region bytes and drops the rest **uncounted** —
+the returned verdict is the acting class (`CommandForwarded`,
+`MsixShadowed`, `BarProgram`, …), not a `DropClass`, so the histogram
+shows a partially-applied write as fully applied. Convention adopted
+(here and in `kernel/logs/r33-k/NOTES.md`): **flag-not-miss** — a
+straddling write observed on a K leg is recorded verbatim as a
+flagged observation (in-region bytes committed, out-of-region bytes
+silently dropped), not scored as a histogram miss and not hardened
+this phase; the model is mechanism, the authored writers don't
+straddle.
+
+**36.5 binding:** unchanged — n-32-2 rides unchanged because the
+IOAPIC RTE legs program whole lo/hi dwords (`program_rte` writes the
+full pair); no straddling write exists on the authored-trigger legs.
+The convention stays parked as the K-leg rule.

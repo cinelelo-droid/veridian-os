@@ -345,10 +345,12 @@ mod tests {
         // The claim-side counterpart (another lane's file — text pin
         // only): Interrupt caps are minted per declared ISA source,
         // so the page's bound must cover the record's full set.
+        // 36.5: the slot gained the record-carried authored config
+        // (`authored`), the per-source install shape is unchanged.
         let space_src = read_anchor(KERNEL_SPACE);
         assert!(
             space_src.contains("for source in resources.irq_sources()")
-                && space_src.contains("ClaimSlot::Interrupt { line }"),
+                && space_src.contains("ClaimSlot::Interrupt { line, authored }"),
             "the claim installs one Interrupt cap per declared ISA source"
         );
     }

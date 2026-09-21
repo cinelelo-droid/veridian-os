@@ -1116,6 +1116,76 @@ fn irq_phase() {
         }
         _ => print("[vmm_smoke] pt ioapic re-inject NOT delivered\n"),
     }
+    // ── 36.5 (A-36-3) authored-trigger legs ────────────────────────
+    // n-32-1's conventions keyed on the authored trigger mode: a masked
+    // level assert latches `pend` and delivers on the next unmasked
+    // notify; a masked edge assert drops outright. The guest surface is
+    // unchanged — these legs re-program the same pin's RTE.
+    // 1. Drain the re-inject's in-flight bit so the masked legs start
+    //    clean (irr set → the assert would report Coalesced).
+    match ioapic_dev().eoi(door(), page, PT_IRQ_VECTOR) {
+        Ok(EoiOutcome::Acked { .. }) => {}
+        _ => print("[vmm_smoke] pt ioapic authored drain eoi NOT acked\n"),
+    }
+    // 2. Masked level RTE (authored INTx shape): assert while masked →
+    //    Masked, pend latched.
+    let level_masked: u32 = u32::from(PT_IRQ_VECTOR) | (1 << 15) | (1 << 16);
+    if ioapic::program_rte(page, ioapic_dev().bound_pin(), level_masked, 0).is_err() {
+        leg_fail("ioapic-program-masked-level", 0);
+    }
+    let masked_outcome = ioapic_dev().notify(door(), page);
+    match masked_outcome {
+        Ok(NotifyOutcome::Masked { .. }) => {
+            print("[vmm_smoke] pt ioapic authored masked-level pended pend=");
+            print_hex(u64::from(ioapic_dev().pending()));
+            print("\n");
+        }
+        _ => print("[vmm_smoke] pt ioapic authored masked-level NOT masked\n"),
+    }
+    // 3. Unmask (level RTE): the pended assertion delivers on the next
+    //    notify — level self-heals on re-assert, no fresh device action.
+    let level_open: u32 = u32::from(PT_IRQ_VECTOR) | (1 << 15);
+    if ioapic::program_rte(page, ioapic_dev().bound_pin(), level_open, 0).is_err() {
+        leg_fail("ioapic-program-level", 0);
+    }
+    match ioapic_dev().notify(door(), page) {
+        Ok(NotifyOutcome::Injected { .. }) => {
+            print("[vmm_smoke] pt ioapic authored masked-level delivered pend=");
+            print_hex(u64::from(ioapic_dev().pending()));
+            print("\n");
+        }
+        _ => print("[vmm_smoke] pt ioapic authored masked-level NOT delivered\n"),
+    }
+    match ioapic_dev().eoi(door(), page, PT_IRQ_VECTOR) {
+        Ok(EoiOutcome::Acked { .. }) => {}
+        _ => print("[vmm_smoke] pt ioapic authored level eoi NOT acked\n"),
+    }
+    // 4. Masked edge RTE (ISA-style authored shape): assert while
+    //    masked → Masked, nothing latched — n-32-1's drop convention.
+    let edge_masked: u32 = u32::from(PT_IRQ_VECTOR) | (1 << 16);
+    if ioapic::program_rte(page, ioapic_dev().bound_pin(), edge_masked, 0).is_err() {
+        leg_fail("ioapic-program-masked-edge", 0);
+    }
+    match ioapic_dev().notify(door(), page) {
+        Ok(NotifyOutcome::Masked { .. }) => {
+            print("[vmm_smoke] pt ioapic authored masked-edge dropped pend=");
+            print_hex(u64::from(ioapic_dev().pending()));
+            print("\n");
+        }
+        _ => print("[vmm_smoke] pt ioapic authored masked-edge NOT masked\n"),
+    }
+    // 5. Unmasked edge: a fresh assert injects per notify (no pend, no
+    //    in-flight) — the authored-edge delivery arm.
+    let edge_open: u32 = u32::from(PT_IRQ_VECTOR);
+    if ioapic::program_rte(page, ioapic_dev().bound_pin(), edge_open, 0).is_err() {
+        leg_fail("ioapic-program-edge", 0);
+    }
+    match ioapic_dev().notify(door(), page) {
+        Ok(NotifyOutcome::Injected { .. }) => {
+            print("[vmm_smoke] pt ioapic authored edge re-assert injected\n")
+        }
+        _ => print("[vmm_smoke] pt ioapic authored edge re-assert NOT delivered\n"),
+    }
 }
 
 /// Phase G — the model's ordered teardown plan over the real doors.

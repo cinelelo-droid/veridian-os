@@ -13,8 +13,8 @@ use crate::ipc::notification::Notification;
 use crate::mm::address::PhysAddr;
 
 use super::capability::{
-    CDT_NODE_NONE, CapRights, CapType, Capability, GEN_NONE, ObjectHandle, TableId,
-    created_cap_rights,
+    CDT_NODE_NONE, CapRights, CapType, Capability, GEN_NONE, InterruptAuthored, ObjectHandle,
+    TableId, created_cap_rights,
 };
 use super::cdt::{CDT, CapDerivationTree, MAX_CDT_NODES};
 use super::cnode::CNode;
@@ -56,7 +56,9 @@ use crate::platform::device_tree::{
     AUTHORITY_RECORD_NAMESPACE, AuthorityGrantClass, DECLARED_DEVICE_NAMESPACE, DeviceId,
     DeviceTree, MAX_IRQ_SOURCES, MAX_MMIO_WINDOWS, MmioWindow,
 };
-use crate::platform::interrupt::{InterruptSource, PciBdf};
+use crate::platform::interrupt::{
+    AuthoredIrqConfig, InterruptSource, IrqPolarity, IrqTrigger, PciBdf,
+};
 use crate::platform::iommu_wiring::{DeviceProtection, resolve_protection};
 use crate::platform::ownership::{self, ClaimRecordState, pack_owner_root};
 #[cfg(any(
@@ -963,8 +965,17 @@ impl ClaimTarget {
 enum ClaimSlot {
     /// `IoMem` over an exact declared `(phys, 2^size_bits)` window.
     IoMem { phys: u64, size_bits: u8 },
-    /// Singleton `Interrupt` cap for one declared ISA line.
-    Interrupt { line: u16 },
+    /// Singleton `Interrupt` cap for one declared ISA line. `authored`
+    /// is the record-carried RTE shape (36.5 / A-36-3): `Some` mints it
+    /// into the cap's upper `object_ref` dword; `None` (declared-only
+    /// fixtures, pre-36.5 records) mints the bare singleton, and the
+    /// bind door's fixed edge/high/physical-0 program then stands.
+    Interrupt {
+        /// The ISA line the cap names.
+        line: u16,
+        /// The authored redirection config the record carries.
+        authored: Option<AuthoredIrqConfig>,
+    },
     /// An `Authority` cap of the named grant class (`DEVICE_DMA` for
     /// DMA-scoped devices; the record's own class for namespace-2
     /// claims).
@@ -2562,15 +2573,25 @@ impl CapabilitySpace {
                     }
                 };
             }
-            ClaimSlot::Interrupt { line } => {
+            ClaimSlot::Interrupt { line, authored } => {
                 // Singleton encoding (§5): `(end << 16) | start` with
                 // start == end — the singleton-bind row's only legal
-                // shape.
-                Capability::new(
+                // shape. 36.5 (A-36-3): an authored record rides the
+                // cap's upper `object_ref` dword so the bind door can
+                // program the authored trigger/polarity/destination.
+                let cap = Capability::new(
                     CapType::Interrupt,
                     CapRights::ALL,
                     ((line as u64) << 16) | line as u64,
-                )
+                );
+                match authored {
+                    Some(config) => cap.with_interrupt_authored(InterruptAuthored {
+                        dest: config.dest,
+                        level: matches!(config.trigger, IrqTrigger::Level),
+                        active_low: matches!(config.polarity, IrqPolarity::ActiveLow),
+                    }),
+                    None => cap,
+                }
             }
             ClaimSlot::Authority(class) => Capability::new(
                 CapType::Authority,
@@ -2785,8 +2806,13 @@ impl CapabilitySpace {
             }
             for source in resources.irq_sources() {
                 if let InterruptSource::LegacyIsaLine { line } = *source {
-                    plan.push(ClaimSlot::Interrupt { line })
-                        .map_err(|_| ClaimError::Failed)?;
+                    // A-36-3: the authored config rides the source's
+                    // record — the cap the claim mints carries it.
+                    plan.push(ClaimSlot::Interrupt {
+                        line,
+                        authored: resources.irq_config(*source),
+                    })
+                    .map_err(|_| ClaimError::Failed)?;
                 }
             }
             if resources.dma_scope().is_some() && dma_covered {

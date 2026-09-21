@@ -471,7 +471,19 @@ impl Capability {
                     && child_start >= parent_start
                     && child_end <= parent_end
                 {
-                    object_ref = badge;
+                    if self.cap_type == CapType::Interrupt {
+                        // 36.5 (A-36-3): the authored config lives in
+                        // `object_ref`'s upper dword — the badge
+                        // rewrites only the range it describes
+                        // (bits 0..32). Masking the badge there both
+                        // preserves a claim-minted authored record on
+                        // delegation and removes a forge path (upper
+                        // bits could otherwise smuggle a fake record).
+                        object_ref = (badge & !INTERRUPT_AUTHORED_MASK)
+                            | (self.object_ref & INTERRUPT_AUTHORED_MASK);
+                    } else {
+                        object_ref = badge;
+                    }
                     final_badge = 0;
                 } else {
                     return None;
@@ -506,7 +518,72 @@ impl Capability {
         let end = ((self.object_ref >> 16) & 0xFFFF) as u16;
         if start == end { Some(start) } else { None }
     }
+
+    /// 36.5 / A-36-3: stamp the authored INTx redirection record into
+    /// `object_ref`'s upper dword (claim-minted `Interrupt` singletons
+    /// only — the kernel stamps it; a user badge can never set it, the
+    /// sub-range path in [`Self::mint`] masks badge bits ≥ 32). The
+    /// authored config therefore rides this cap's record through copy
+    /// and mint. No-op on a non-`Interrupt` cap.
+    #[must_use]
+    pub fn with_interrupt_authored(mut self, authored: InterruptAuthored) -> Self {
+        if matches!(self.cap_type, CapType::Interrupt) {
+            let encoded = IRQ_AUTH_PRESENT
+                | u64::from(authored.level as u8) << 1
+                | u64::from(authored.active_low as u8) << 2
+                | u64::from(authored.dest) << 8;
+            self.object_ref =
+                (self.object_ref & !INTERRUPT_AUTHORED_MASK) | (encoded << 32);
+        }
+        self
+    }
+
+    /// The authored INTx redirection record this `Interrupt` cap
+    /// carries, if the claim mint stamped one (`A-36-3`). `None` on a
+    /// non-`Interrupt` cap, on the bare `0xFF0000` range cap, and on
+    /// any cap minted for a line with no authored record — the bind
+    /// door programs the fixed edge/high/physical-0 shape in those
+    /// cases.
+    #[must_use]
+    pub const fn interrupt_authored(&self) -> Option<InterruptAuthored> {
+        if !matches!(self.cap_type, CapType::Interrupt) {
+            return None;
+        }
+        let encoded = (self.object_ref >> 32) as u32;
+        if encoded & 1 == 0 {
+            return None;
+        }
+        Some(InterruptAuthored {
+            dest: (encoded >> 8) as u8,
+            level: encoded & 2 != 0,
+            active_low: encoded & 4 != 0,
+        })
+    }
 }
+
+/// 36.5 / A-36-3: the decoded authored INTx redirection record — the
+/// three fields an MADT interrupt-source override (or the conforming
+/// default) fixes for one line: physical destination, trigger mode,
+/// polarity. Encode/decode is kernel-side; userland never constructs
+/// the authored dword.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InterruptAuthored {
+    /// Physical destination APIC id (RTE hi bits 31:24).
+    pub dest: u8,
+    /// `true` = level-triggered (RTE lo bit 15); `false` = edge.
+    pub level: bool,
+    /// `true` = active-low polarity (RTE lo bit 13); `false` = high.
+    pub active_low: bool,
+}
+
+/// The `object_ref` upper dword — the Interrupt cap's authored-record
+/// field. Kept clear of the `(end << 16) | start` range encoding the
+/// low dword carries.
+const INTERRUPT_AUTHORED_MASK: u64 = 0xFFFF_FFFF_0000_0000;
+/// Authored-record-present bit inside that dword (bit 0 of
+/// `object_ref >> 32`); level at bit 1, active-low at bit 2, physical
+/// destination APIC id at bits 15:8.
+const IRQ_AUTH_PRESENT: u64 = 0x1;
 
 impl fmt::Debug for Capability {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

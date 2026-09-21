@@ -6,7 +6,7 @@
 
 use crate::platform::attributes::DeviceCapabilities;
 use crate::platform::error::{PlatformError, Result};
-use crate::platform::interrupt::{InterruptSource, PciBdf};
+use crate::platform::interrupt::{AuthoredIrqConfig, InterruptSource, IrqPolarity, IrqTrigger, PciBdf};
 
 /// A strongly typed platform-device identity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -168,6 +168,12 @@ pub struct DeviceResources {
     mmio_count: usize,
     irq_sources: [InterruptSource; MAX_IRQ_SOURCES],
     irq_count: usize,
+    /// A-36-3: the authored redirection config per declared interrupt
+    /// source — parallel-slot list keyed by source; `None` in slot `i`
+    /// means `irq_sources[i]` carries no authored record (declared
+    /// fixture lines, pre-36.5 records) and keeps the fixed
+    /// edge/high/physical-0 program at bind.
+    irq_configs: [Option<AuthoredIrqConfig>; MAX_IRQ_SOURCES],
     dma_scope: Option<DeviceScope>,
     sec65: Option<Sec65Evidence>,
 }
@@ -181,6 +187,7 @@ impl DeviceResources {
             mmio_count: 0,
             irq_sources: [InterruptSource::LegacyIsaLine { line: 0 }; MAX_IRQ_SOURCES],
             irq_count: 0,
+            irq_configs: [None; MAX_IRQ_SOURCES],
             dma_scope: None,
             sec65: None,
         }
@@ -237,6 +244,52 @@ impl DeviceResources {
         }
         self.irq_sources[self.irq_count] = source;
         self.irq_count += 1;
+        Ok(())
+    }
+
+    /// The authored redirection config for `source`, when one was
+    /// stamped at authoring time (36.5 / A-36-3). `None` is the
+    /// fail-closed default: the line binds with the fixed
+    /// edge/high/physical-0 shape.
+    #[must_use]
+    pub fn irq_config(&self, source: InterruptSource) -> Option<AuthoredIrqConfig> {
+        let index = self.irq_sources[..self.irq_count]
+            .iter()
+            .position(|existing| *existing == source)?;
+        self.irq_configs[index]
+    }
+
+    /// Stamp `config` onto an already-declared `source` (36.5 /
+    /// A-36-3): the DMAR-join IRQ pass resolves the line's MADT
+    /// interrupt-source override (or the conforming default) into a
+    /// concrete redirection the claim mint then delivers on the
+    /// `Interrupt` cap's record. Fail-closed: `source` must already be
+    /// declared on this record (a config for an undeclared source could
+    /// never reach a consumer), `Conforms` values are refused (the
+    /// authoring pass resolves them — a stored deferral marker would
+    /// program garbage), and an existing config cannot be re-stamped
+    /// differently (one line, one authored shape).
+    pub fn author_irq_config(
+        &mut self,
+        source: InterruptSource,
+        config: AuthoredIrqConfig,
+    ) -> Result<()> {
+        if matches!(config.polarity, IrqPolarity::Conforms)
+            || matches!(config.trigger, IrqTrigger::Conforms)
+        {
+            return Err(PlatformError::InvalidProperty);
+        }
+        let index = self.irq_sources[..self.irq_count]
+            .iter()
+            .position(|existing| *existing == source)
+            .ok_or(PlatformError::InvalidProperty)?;
+        if let Some(existing) = self.irq_configs[index] {
+            if existing == config {
+                return Ok(());
+            }
+            return Err(PlatformError::InvalidProperty);
+        }
+        self.irq_configs[index] = Some(config);
         Ok(())
     }
 
@@ -1246,6 +1299,29 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
         device.capabilities =
             DeviceCapabilities::from_bits(device.capabilities.bits() | DeviceCapabilities::INTERRUPT);
         Ok(true)
+    }
+
+    /// Stamp the resolved redirection config onto an already-declared
+    /// interrupt source (36.5 / A-36-3) — the DMAR-join IRQ pass's
+    /// second authoring step, run in the same pre-publish window
+    /// (INV-DD-11) as the source declaration itself. `Err` when no
+    /// record names `id`; the per-source gates live in
+    /// [`DeviceResources::author_irq_config`].
+    pub fn author_irq_config(
+        &mut self,
+        id: &DeviceId,
+        source: InterruptSource,
+        config: AuthoredIrqConfig,
+    ) -> Result<()> {
+        let Some(device) = self
+            .devices
+            .iter_mut()
+            .flatten()
+            .find(|device| device.id() == *id)
+        else {
+            return Err(PlatformError::InvalidProperty);
+        };
+        device.resources.author_irq_config(source, config)
     }
 
     /// Declare one MMIO window on an already-registered record (32.2 /

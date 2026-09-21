@@ -20,7 +20,10 @@ use crate::acpi::dmar::{
     DmarTable, DMAR_SCOPE_TYPE_BRIDGE, DMAR_SCOPE_TYPE_ENDPOINT, MAX_DEVICE_SCOPES,
     MAX_DMAR_DRHDS, MAX_DMAR_RMRRS,
 };
-use crate::acpi::madt::{ApicInterface, CpuAvailability, CpuDescriptor, PlatformTopology};
+use crate::acpi::madt::{
+    ApicInterface, CpuAvailability, CpuDescriptor, InterruptOverride, InterruptPolarity,
+    InterruptTriggerMode, MAX_MADT_OVERRIDES, PlatformTopology,
+};
 use crate::platform::PlatformManifest;
 use crate::platform::attributes::{
     ArchitectureClass, DeviceCapabilities, EnabledState, InterruptDomainClass,
@@ -33,7 +36,9 @@ use crate::platform::device_tree::{
     DeviceType, IommuUnitId, PlatformDevice,
 };
 use crate::platform::error::{PlatformError, Result};
-use crate::platform::interrupt::{InterruptSource, PciBdf};
+use crate::platform::interrupt::{
+    InterruptSource, IrqPolarity, IrqSourceOverride, IrqTrigger, PciBdf,
+};
 use crate::platform::iommu_wiring::{
     EndpointBarProbe, EndpointChainProbe, EndpointIrqProbe, EndpointIrqVerdict,
     EndpointMmioVerdict, EndpointSec65Verdict, FirmwareIommuScope, FirmwareIommuUnit,
@@ -664,8 +669,10 @@ pub fn apply_dmar_inventory_with_irq(
 ) -> Result<(usize, usize)> {
     // No BAR probes reach the join through this 27.6-shaped entry —
     // every memory BAR's journal lands via `apply_dmar_inventory_with_probes`.
+    // 36.5: and no ISOs either — authored lines take the conforming
+    // PCI-INTx default (level/low).
     let mut mmio_verdicts = Vec::new();
-    apply_dmar_inventory_with_probes(tree, dmar, probes, &[], verdicts, &mut mmio_verdicts)
+    apply_dmar_inventory_with_probes(tree, dmar, probes, &[], &[], verdicts, &mut mmio_verdicts)
 }
 
 /// [`apply_dmar_inventory_with_irq`] plus the 32.2 endpoint-BAR
@@ -681,6 +688,7 @@ pub fn apply_dmar_inventory_with_probes(
     dmar: &DmarTable,
     probes: &[EndpointIrqProbe],
     bar_probes: &[EndpointBarProbe],
+    isos: &[IrqSourceOverride],
     verdicts: &mut Vec<(PciBdf, EndpointIrqVerdict), MAX_IRQ_PROBES>,
     mmio_verdicts: &mut Vec<(PciBdf, EndpointMmioVerdict), MAX_MMIO_VERDICTS>,
 ) -> Result<(usize, usize)> {
@@ -749,9 +757,12 @@ pub fn apply_dmar_inventory_with_probes(
     // scope's record now exists (the join just ran), so evaluate its
     // probed INTx dword and author `LegacyIsaLine` under the gates.
     // Fail-closed per endpoint: a refusal authors nothing for that
-    // record; the verdict journal carries the reason.
+    // record; the verdict journal carries the reason. 36.5 (A-36-3):
+    // `isos` carries the MADT interrupt-source overrides the authoring
+    // pass resolves into each authored line's redirection config
+    // (empty slice = conforming PCI-INTx defaults).
     let endpoint_bdfs = dmar_endpoint_bdfs(dmar);
-    author_endpoint_irqs(tree, endpoint_bdfs.as_slice(), probes, verdicts);
+    author_endpoint_irqs(tree, endpoint_bdfs.as_slice(), probes, isos, verdicts);
 
     // 32.2 (P32-R3 / DQ-32-6): endpoint BAR-window authoring — the
     // same type-1 scope list the IRQ pass just evaluated; verdicts
@@ -789,6 +800,28 @@ pub fn apply_dmar_inventory_with_probes(
     }
     let deny_entries = register_rmrr_deny_list(tree, rmrrs.as_slice())?;
     Ok((endpoints, deny_entries))
+}
+
+/// 36.5 / A-36-3: reduce one MADT interrupt-source override to
+/// platform terms — the firmware type's fields map verbatim
+/// (`Conforms` flags included; the IRQ-authoring pass resolves them
+/// against the line's bus default).
+fn madt_iso_to_platform(iso: &InterruptOverride) -> IrqSourceOverride {
+    IrqSourceOverride {
+        bus: iso.bus,
+        source_irq: iso.source_irq,
+        gsi: iso.gsi,
+        polarity: match iso.polarity {
+            InterruptPolarity::Conforms => IrqPolarity::Conforms,
+            InterruptPolarity::ActiveHigh => IrqPolarity::ActiveHigh,
+            InterruptPolarity::ActiveLow => IrqPolarity::ActiveLow,
+        },
+        trigger: match iso.trigger_mode {
+            InterruptTriggerMode::Conforms => IrqTrigger::Conforms,
+            InterruptTriggerMode::Edge => IrqTrigger::Edge,
+            InterruptTriggerMode::Level => IrqTrigger::Level,
+        },
+    }
 }
 
 /// Freeze from the MADT topology and install in one step (S7a-5: avoids the
@@ -834,11 +867,19 @@ pub fn install_from_madt(
             verdicts.clear();
             mmio_verdicts.clear();
             chain_verdicts.clear();
+            // 36.5 (A-36-3): the already-parsed MADT interrupt-source
+            // overrides join the IRQ-authoring pass — platform terms,
+            // same capacity bound as the firmware table's list.
+            let mut isos: Vec<IrqSourceOverride, MAX_MADT_OVERRIDES> = Vec::new();
+            for iso in topology.interrupt_overrides.iter() {
+                let _ = isos.push(madt_iso_to_platform(iso));
+            }
             apply_dmar_inventory_with_probes(
                 &mut state.device_tree,
                 dmar,
                 &hints.endpoint_irq,
                 &hints.endpoint_bars,
+                isos.as_slice(),
                 &mut verdicts,
                 &mut mmio_verdicts,
             )?;

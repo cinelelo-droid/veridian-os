@@ -41,7 +41,7 @@ mod tests {
     use crate::inventory_fill::fill_inventory_page;
     use crate::platform::attributes::DeviceCapabilities;
     use crate::platform::device_tree::{DeviceId, DeviceTree, DeviceType, PlatformDevice};
-    use crate::platform::interrupt::{InterruptSource, PciBdf};
+    use crate::platform::interrupt::{InterruptSource, IrqPolarity, IrqTrigger, PciBdf};
     use crate::platform::iommu_wiring::{
         EndpointIrqProbe, EndpointIrqVerdict, MAX_IRQ_PROBES,
     };
@@ -163,7 +163,14 @@ mod tests {
             join_with_probes(&[raw_endpoint(0, 3, 0)], &[probe(vblk, 1, 16)]);
         assert_eq!(
             verdicts.as_slice(),
-            &[(vblk, EndpointIrqVerdict::Authored { line: 16 })],
+            &[(
+                vblk,
+                EndpointIrqVerdict::Authored {
+                    gsi: 16,
+                    trigger: IrqTrigger::Level,
+                    polarity: IrqPolarity::ActiveLow,
+                }
+            )],
         );
         let dev = tree.device(&DeviceId::Pci(vblk)).expect("record exists");
         assert!(dev
@@ -258,7 +265,14 @@ mod tests {
         assert_eq!(
             verdicts.as_slice(),
             &[
-                (bdf(0, 2, 0), EndpointIrqVerdict::Authored { line: 18 }),
+                (
+                    bdf(0, 2, 0),
+                    EndpointIrqVerdict::Authored {
+                        gsi: 18,
+                        trigger: IrqTrigger::Level,
+                        polarity: IrqPolarity::ActiveLow,
+                    }
+                ),
                 (bdf(0, 3, 0), EndpointIrqVerdict::IsaCollision { line: 18 }),
             ],
         );
@@ -277,7 +291,14 @@ mod tests {
         assert_eq!(
             verdicts.as_slice(),
             &[
-                (e, EndpointIrqVerdict::Authored { line: 16 }),
+                (
+                    e,
+                    EndpointIrqVerdict::Authored {
+                        gsi: 16,
+                        trigger: IrqTrigger::Level,
+                        polarity: IrqPolarity::ActiveLow,
+                    }
+                ),
                 (e, EndpointIrqVerdict::AlreadyDeclared { line: 16 }),
             ],
         );
@@ -518,8 +539,8 @@ mod tests {
             "pubendpoint_bars:",
             "pubstaticENDPOINT_IRQ_VERDICTS:",
             "pubstaticENDPOINT_MMIO_VERDICTS:",
-            "apply_dmar_inventory_with_probes(&mutstate.device_tree,dmar,&hints.endpoint_irq,&hints.endpoint_bars,&mutverdicts,&mutmmio_verdicts,)",
-            "author_endpoint_irqs(tree,endpoint_bdfs.as_slice(),probes,verdicts)",
+            "apply_dmar_inventory_with_probes(&mutstate.device_tree,dmar,&hints.endpoint_irq,&hints.endpoint_bars,isos.as_slice(),&mutverdicts,&mutmmio_verdicts,)",
+            "author_endpoint_irqs(tree,endpoint_bdfs.as_slice(),probes,isos,verdicts)",
             "author_endpoint_bars(tree,endpoint_bdfs.as_slice(),bar_probes,mmio_verdicts)",
         ] {
             assert!(wiring.contains(token), "wiring.rs missing {token}");

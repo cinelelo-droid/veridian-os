@@ -62,6 +62,34 @@ fn ioapic_virt_base() -> *mut u8 {
     (IOAPIC_PHYS + DIRECT_MAP_OFFSET) as *mut u8
 }
 
+/// 36.5 / A-36-3: one RTE's authored shape — the three redirection
+/// fields firmware authority may name: destination APIC id, trigger
+/// mode (lo bit 15), polarity (lo bit 13). The pre-36.5 fixed shape is
+/// [`RteShape::fixed`]; a `SYS_INTERRUPT_BIND` on a cap with no
+/// authored record keeps it byte-identical.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RteShape {
+    /// Physical destination APIC id (RTE hi bits 31:24).
+    pub dest: u8,
+    /// `true` = level-triggered (lo bit 15); `false` = edge.
+    pub level: bool,
+    /// `true` = active-low polarity (lo bit 13); `false` = high.
+    pub active_low: bool,
+}
+
+impl RteShape {
+    /// The fixed legacy shape: edge-triggered, active-high, physical
+    /// destination `dest` — the shape every pre-36.5 program wrote.
+    #[must_use]
+    pub const fn fixed(dest: u8) -> Self {
+        Self {
+            dest,
+            level: false,
+            active_low: false,
+        }
+    }
+}
+
 /// Configure an IRQ routing in the I/O APIC.
 ///
 /// Arguments:
@@ -75,6 +103,21 @@ fn ioapic_virt_base() -> *mut u8 {
 /// ≥ 120 would overflow `IOREDTBL_BASE + 2*irq` and write to a random
 /// RTE.
 pub fn configure_irq(irq: u16, vector: u8, dest_apic_id: u8, masked: bool) -> Result<(), &'static str> {
+    configure_irq_shaped(irq, vector, masked, RteShape::fixed(dest_apic_id))
+}
+
+/// [`configure_irq`] with an authored redirection shape (36.5 /
+/// A-36-3): the same bounds and write ordering; the low dword
+/// additionally names polarity (bit 13) and trigger (bit 15), the
+/// high dword the authored destination. Never replaces the fixed
+/// shape — `RteShape::fixed` reproduces it exactly, and a cap with
+/// no authored record takes `configure_irq`'s path unchanged.
+pub fn configure_irq_shaped(
+    irq: u16,
+    vector: u8,
+    masked: bool,
+    shape: RteShape,
+) -> Result<(), &'static str> {
     if irq >= MAX_IRQ_LINE {
         return Err("ioapic: IRQ line exceeds the RTE index bound");
     }
@@ -92,8 +135,12 @@ pub fn configure_irq(irq: u16, vector: u8, dest_apic_id: u8, masked: bool) -> Re
     // Low 32 bits: Vector | Delivery Mode | Dest Mode | Polarity | Trigger | Mask
     // High 32 bits: Destination APIC ID (bits 56-63)
     let mask_bit = if masked { 1 << 16 } else { 0 };
-    let low_value = vector as u32 | mask_bit; // Edge-triggered, Active-High, Fixed
-    let high_value = (dest_apic_id as u32) << 24;
+    let trigger_bit = if shape.level { 1 << 15 } else { 0 };
+    let polarity_bit = if shape.active_low { 1 << 13 } else { 0 };
+    // Delivery stays Fixed + physical per A-36-3 — the authored shape
+    // only ever names bits 13 (polarity) and 15 (trigger).
+    let low_value = vector as u32 | mask_bit | trigger_bit | polarity_bit;
+    let high_value = (shape.dest as u32) << 24;
 
     unsafe {
         write_register(ioapic, high_reg, high_value);

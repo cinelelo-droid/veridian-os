@@ -6,7 +6,8 @@
 # the 32.3 pt model's verbs through the real claim caps:
 #
 #   * kernel: [P32-MMIO]/[P27-IRQ] author verdicts for 00:02.0
-#     (BarWindow/BarIo/WindowBound + Authored{11}) — the 32.2 journal
+#     (BarWindow/BarIo/WindowBound + Authored{gsi:11,...}) — the 32.2 journal
+#     (36.5: verdict fields renamed to the authored `{gsi,trigger,polarity}` shape)
 #     leg riding this run
 #   * init: `[loader] claim delivered gen=N base=40 mmio=4 irq=11@44
 #     dma@45 handle@46` + the pt choreography (anchor revoke → bounded
@@ -318,7 +319,7 @@ load_avg="$(uptime 2>/dev/null)"
 KERNEL_MARKERS=(
     "[IOMMU][VT-d] device scope type=1 bus=0x00 dev=0x02 fn=0"
     "[P32-MMIO] probe 0000:00:02.0 bars=0x"
-    "[P27-IRQ] author bdf seg=0 bus=0x00 dev=0x02 fn=0 verdict=Authored { line: 11 }"
+    "[P27-IRQ] author bdf seg=0 bus=0x00 dev=0x02 fn=0 verdict=Authored { gsi: 11, trigger: Level, polarity: ActiveHigh }"
     "[P32-MMIO] author bdf seg=0 bus=0x00 dev=0x02 fn=0 verdict=BarWindow { bar: 0"
     "verdict=WindowBound { bar: 1"
     "verdict=BarIo { bar: 2"

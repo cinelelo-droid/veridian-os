@@ -30,7 +30,9 @@ use crate::platform::device_tree::{
     MAX_IOMMU_SCOPES, MAX_MMIO_WINDOWS,
 };
 use crate::platform::error::{PlatformError, Result};
-use crate::platform::interrupt::{InterruptSource, PciBdf};
+use crate::platform::interrupt::{
+    AuthoredIrqConfig, InterruptSource, IrqPolarity, IrqSourceOverride, IrqTrigger, PciBdf,
+};
 
 /// Maximum platform-model IOMMU units (mirrors `iommu::MAX_IOMMU_UNITS`).
 pub const MAX_PLATFORM_IOMMU_UNITS: usize = 8;
@@ -215,11 +217,19 @@ pub struct EndpointIrqProbe {
 /// scope (platform modules do not log).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EndpointIrqVerdict {
-    /// `LegacyIsaLine{line}` authored onto the record — the claim path
-    /// now mints an Interrupt cap for it.
+    /// `LegacyIsaLine{gsi}` authored onto the record — the claim path
+    /// now mints an Interrupt cap for it, and the cap's record carries
+    /// the resolved RTE shape (36.5 / A-36-3): the MADT interrupt-source
+    /// override naming this GSI, or the conforming default (PCI INTx is
+    /// level-triggered, active-low) when no override exists.
     Authored {
-        /// The authored ISA line (the probed 0x3C GSI).
-        line: u16,
+        /// The authored GSI (the probed 0x3C line — on APIC systems
+        /// the line byte already names the post-override GSI).
+        gsi: u16,
+        /// The resolved trigger mode the RTE is programmed with.
+        trigger: IrqTrigger,
+        /// The resolved polarity the RTE is programmed with.
+        polarity: IrqPolarity,
     },
     /// The record already declared this exact line (a repeated scope);
     /// the authoring pass stays idempotent.
@@ -276,22 +286,57 @@ fn isa_line_declared<const N: usize>(tree: &DeviceTree<N>, line: u16) -> bool {
     })
 }
 
-/// 27.6 / P27-R7 / DQ-27-5: author `LegacyIsaLine{gsi}` onto each
-/// type-1 endpoint record from its probed INTx dword — gated on a
-/// proven pin (`0x3D` != 0), a firmware-routed line (`0x3C` != 0 and
-/// < [`MAX_BINDABLE_IRQ_LINE`]), and no collision with an
-/// already-declared ISA singleton (shared-IRQ stays the §11
-/// deferral). Fail-closed per endpoint: a refusal authors nothing for
-/// that record; `verdicts` journals every decision, in `endpoints`
+/// 27.6 / P27-R7 / DQ-27-5, extended by 36.5 / A-36-3: author
+/// `LegacyIsaLine{gsi}` onto each type-1 endpoint record from its
+/// probed INTx dword — gated on a proven pin (`0x3D` != 0), a
+/// firmware-routed line (`0x3C` != 0 and < [`MAX_BINDABLE_IRQ_LINE`]),
+/// and no collision with an already-declared ISA singleton
+/// (shared-IRQ stays the §11 deferral). Every authored line also
+/// carries its resolved redirection config on the record: the MADT
+/// interrupt-source override naming the GSI wins, the conforming
+/// default otherwise ([`authored_config_for`]); the `Authored`
+/// verdict journals the resolved `{gsi, trigger, polarity}` and the
+/// claim mint delivers it on the Interrupt cap's record.
+/// Fail-closed per endpoint: a refusal authors nothing for that
+/// record; `verdicts` journals every decision, in `endpoints`
 /// order, for the caller's markers.
 pub fn author_endpoint_irqs<const N: usize>(
     tree: &mut DeviceTree<N>,
     endpoints: &[PciBdf],
     probes: &[EndpointIrqProbe],
+    isos: &[IrqSourceOverride],
     verdicts: &mut Vec<(PciBdf, EndpointIrqVerdict), MAX_IRQ_PROBES>,
 ) {
     for &bdf in endpoints {
-        let _ = verdicts.push((bdf, author_one(tree, bdf, probes)));
+        let _ = verdicts.push((bdf, author_one(tree, bdf, probes, isos)));
+    }
+}
+
+/// A-36-3: resolve `line`'s authored redirection config — the probed
+/// 0x3C line already IS the GSI on APIC systems, so the override match
+/// is on `gsi`. An override's `Conforms` flag resolves against the
+/// ISA-bus convention (edge-triggered, active-high). With no override
+/// the conforming default is the PCI INTx contract the endpoint's pin
+/// actually implements: level-triggered, active-low. Destination is
+/// the BSP (the single-IOAPIC UP shape this phase covers).
+fn authored_config_for(line: u16, isos: &[IrqSourceOverride]) -> AuthoredIrqConfig {
+    let (polarity, trigger) = match isos.iter().find(|iso| iso.gsi == u32::from(line)) {
+        Some(iso) => (
+            match iso.polarity {
+                IrqPolarity::Conforms => IrqPolarity::ActiveHigh,
+                declared => declared,
+            },
+            match iso.trigger {
+                IrqTrigger::Conforms => IrqTrigger::Edge,
+                declared => declared,
+            },
+        ),
+        None => (IrqPolarity::ActiveLow, IrqTrigger::Level),
+    };
+    AuthoredIrqConfig {
+        dest: 0,
+        polarity,
+        trigger,
     }
 }
 
@@ -300,6 +345,7 @@ fn author_one<const N: usize>(
     tree: &mut DeviceTree<N>,
     bdf: PciBdf,
     probes: &[EndpointIrqProbe],
+    isos: &[IrqSourceOverride],
 ) -> EndpointIrqVerdict {
     let Some(probe) = probes.iter().find(|probe| probe.bdf == bdf) else {
         return EndpointIrqVerdict::Unprobed;
@@ -327,7 +373,21 @@ fn author_one<const N: usize>(
         return EndpointIrqVerdict::IsaCollision { line };
     }
     match tree.author_irq_source(&id, InterruptSource::LegacyIsaLine { line }) {
-        Ok(true) => EndpointIrqVerdict::Authored { line },
+        Ok(true) => {
+            let config = authored_config_for(line, isos);
+            // The record was just authored with this source — a stamp
+            // failure is a model inconsistency (the gates inside
+            // `author_irq_config` cannot fire here), journaled with the
+            // same defensive verdict a missing record earns.
+            match tree.author_irq_config(&id, InterruptSource::LegacyIsaLine { line }, config) {
+                Ok(()) => EndpointIrqVerdict::Authored {
+                    gsi: line,
+                    trigger: config.trigger,
+                    polarity: config.polarity,
+                },
+                Err(_) => EndpointIrqVerdict::RecordAbsent,
+            }
+        }
         Ok(false) => EndpointIrqVerdict::AlreadyDeclared { line },
         Err(PlatformError::DeviceCapacityExceeded) => EndpointIrqVerdict::SourceCapacity,
         Err(_) => EndpointIrqVerdict::RecordAbsent,

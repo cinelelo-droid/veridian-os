@@ -2874,9 +2874,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     }
                     return u64::MAX;
                 };
-                if let Err(err) =
-                    crate::arch::x86_64::ioapic::configure_irq(irq, vector, 0, true)
-                {
+                // 36.5 (A-36-3): an Interrupt cap minted on an authored
+                // line carries the resolved RTE shape in its record —
+                // program the authored trigger/polarity/destination.
+                // A cap with no authored record (declared fixtures,
+                // hand-minted range singletons) keeps the fixed
+                // masked/edge/high/physical-0 shape unchanged.
+                let rte_shape = match interrupt_cap.interrupt_authored() {
+                    Some(authored) => crate::arch::x86_64::ioapic::RteShape {
+                        dest: authored.dest,
+                        level: authored.level,
+                        active_low: authored.active_low,
+                    },
+                    None => crate::arch::x86_64::ioapic::RteShape::fixed(0),
+                };
+                if let Err(err) = crate::arch::x86_64::ioapic::configure_irq_shaped(
+                    irq, vector, true, rte_shape,
+                ) {
                     crate::serial_println!(
                         "[SYSCALL] SYS_INTERRUPT_BIND: IOAPIC refused IRQ {}: {}",
                         irq,
@@ -2891,12 +2905,23 @@ pub extern "C" fn dispatch(frame: &mut SyscallFrame) -> u64 {
                     return u64::MAX;
                 }
 
-                crate::serial_println!(
-                    "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x}",
-                    irq,
-                    notification_cap.object_ref,
-                    badge
-                );
+                match interrupt_cap.interrupt_authored() {
+                    Some(authored) => crate::serial_println!(
+                        "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x} rte=authored(dest={},level={},low={})",
+                        irq,
+                        notification_cap.object_ref,
+                        badge,
+                        authored.dest,
+                        authored.level as u8,
+                        authored.active_low as u8
+                    ),
+                    None => crate::serial_println!(
+                        "[SYSCALL] SYS_INTERRUPT_BIND: Bound IRQ {} to Notification {} with badge {:#x} rte=fixed",
+                        irq,
+                        notification_cap.object_ref,
+                        badge
+                    ),
+                }
                 // R0.8 §4 / Phase 24.5c: a delivered (bound) Interrupt
                 // cap's successful bind is first use — edge the claim's
                 // Ring-3 typestate Bound → Active.
