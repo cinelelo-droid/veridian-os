@@ -344,10 +344,10 @@ fi
 # to expose invtsc under -smp>1 so the fixture is pinned to -smp 1.
 #
 # The declared TCG test device (ns=1 id=0, Generic(0x10)) names ISA
-# line 11. QEMU has no built-in GSI-11 source, so the fixture attaches
-# an isa-serial at 0x3e8/irq=11: init's choreography thread toggles the
+# line 5. QEMU has no built-in GSI-5 source, so the fixture attaches
+# an isa-serial at 0x3e8/irq=5: init's choreography thread toggles the
 # UART IER (THR-empty interrupt is pending at reset) to produce a real
-# rising edge on GSI 11 through the machine's IOAPIC — vector 43,
+# rising edge on GSI 5 through the machine's IOAPIC — vector 37,
 # mask-on-arrival, notification delivery, IRQ_ACK re-arm. The device is
 # ISA — it consumes no PCI slot, so the virtio-blk auto-assign keeps
 # the claimed 00:03.0 BDF (asserted by the PCI-listing marker).
@@ -363,7 +363,7 @@ qemu_args=(
     -device "$iommu_device"
     -drive "format=raw,file=fat:rw:$esp_dir"
     -chardev "null,id=tcgirq"
-    -device "isa-serial,iobase=0x3e8,irq=11,chardev=tcgirq"
+    -device "isa-serial,iobase=0x3e8,irq=5,chardev=tcgirq"
 )
 qemu_args+=("${blk_img_args[@]}")
 
@@ -393,7 +393,7 @@ load_avg="$(uptime 2>/dev/null)"
     echo "qemu_version=$("$qemu_bin" --version | head -n 1)"
     echo "iommu_device=$iommu_device"
     echo "disk_sha256=$(if [[ -n "$blk_disk" ]]; then sha256sum "$blk_disk" | awk '{print $1}'; else echo none; fi)"
-    echo "backend=QEMU-TCG ($qemu_bin, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci iommu_platform=on, isa-serial@0x3e8 irq=11)"
+    echo "backend=QEMU-TCG ($qemu_bin, -accel tcg -cpu max, q35, intel-iommu, virtio-blk-pci iommu_platform=on, isa-serial@0x3e8 irq=5)"
     echo "host=$(uname -a)"
     echo "cpu_model=$cpu_model"
     echo "load_avg=$load_avg"

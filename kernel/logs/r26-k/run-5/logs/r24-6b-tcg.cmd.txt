@@ -1,3 +1,10 @@
+# RE-PIN phase32-32.2 (DQ-32-7a): the declared TCG test-device IRQ
+# moved off GSI 11 onto GSI 5 — isa-serial fixture arg irq=11 -> irq=5,
+# IOAPIC vector 43 -> 37, tcg_driver "irq bound line=11" -> "line=5",
+# init's uart_irq11_pulse -> uart_irq5_pulse. Every line-11/vector-43
+# string in this artifact names the OLD fixture line; content preserved
+# verbatim. Proof the new line is free + full accounting:
+# kernel/logs/solo-integration/r32-2-bar.cmd.txt
 timestamp_start=2026-09-19T11:57:54+00:00
 features=r02b-i1-logical-topology
 init_features=

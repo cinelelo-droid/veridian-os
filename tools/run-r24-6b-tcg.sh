@@ -6,9 +6,9 @@
 # with `r02b-i1-logical-topology` (the R0.8 static inventory lives
 # behind it — do NOT ungate to default), stages `tcg_driver.elf` into
 # the initramfs so init's DRIVER_DOMAINS manifest spawns the domain,
-# and attaches a QEMU `isa-serial` at iobase 0x3e8 wired to GSI 11 —
+# and attaches a QEMU `isa-serial` at iobase 0x3e8 wired to GSI 5 —
 # the TCG test device's declared ISA line. init's choreography thread
-# toggles the UART's IER to produce real IOAPIC edges (vector 43 →
+# toggles the UART's IER to produce real IOAPIC edges (vector 37 →
 # mask-on-arrival → bound-notification delivery).
 #
 # Marker chain the serial log must carry (driver side) plus the init
@@ -249,10 +249,10 @@ fi
 # to expose invtsc under -smp>1 so the fixture is pinned to -smp 1.
 #
 # The declared TCG test device (ns=1 id=0, Generic(0x10)) names ISA
-# line 11. QEMU has no built-in GSI-11 source, so the fixture attaches
-# an isa-serial at 0x3e8/irq=11: init's choreography thread toggles
+# line 5. QEMU has no built-in GSI-5 source, so the fixture attaches
+# an isa-serial at 0x3e8/irq=5: init's choreography thread toggles
 # the UART IER (THR-empty interrupt is pending at reset) to produce a
-# real rising edge on GSI 11 through the machine's IOAPIC — vector 43,
+# real rising edge on GSI 5 through the machine's IOAPIC — vector 37,
 # mask-on-arrival, notification delivery, IRQ_ACK re-arm.
 qemu_args=(
     -accel tcg
@@ -264,7 +264,7 @@ qemu_args=(
     -no-reboot
     -no-shutdown
     -chardev "null,id=tcgirq"
-    -device "isa-serial,iobase=0x3e8,irq=11,chardev=tcgirq"
+    -device "isa-serial,iobase=0x3e8,irq=5,chardev=tcgirq"
 )
 
 ovmf_args=()
@@ -289,7 +289,7 @@ load_avg="$(uptime 2>/dev/null)"
     echo "smp=$smp"
     echo "timeout_s=$timeout_s"
     echo "repeat=$repeat_n"
-    echo "backend=QEMU-TCG ($qemu_bin, -accel tcg -cpu max, q35, isa-serial@0x3e8 irq=11)"
+    echo "backend=QEMU-TCG ($qemu_bin, -accel tcg -cpu max, q35, isa-serial@0x3e8 irq=5)"
     echo "host=$(uname -a)"
     echo "cpu_model=$cpu_model"
     echo "load_avg=$load_avg"

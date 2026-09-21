@@ -1090,6 +1090,47 @@ impl<const MAX_DEVICES: usize> DeviceTree<MAX_DEVICES> {
         Ok(true)
     }
 
+    /// Declare one MMIO window on an already-registered record (32.2 /
+    /// P32-R3 / DQ-32-6): the DMAR-join's post-authoring hook for a
+    /// probed BAR's per-page slice. Idempotent — re-declaring an
+    /// identical window is an `Ok(false)` no-op; capacity and
+    /// page-shape bounds stay in [`DeviceResources::push_mmio_window`].
+    /// The global phys non-overlap `register_device` enforces (PM-INV-022)
+    /// is re-checked here — a post-registration window must never alias
+    /// another record's declared phys (the scan includes this record's
+    /// own windows: an identical one already returned above, and a
+    /// distinct overlapping one refuses exactly as the per-device push
+    /// would). `Err` when no record names `id`.
+    pub fn author_mmio_window(&mut self, id: &DeviceId, window: MmioWindow) -> Result<bool> {
+        let Some(device) = self.device(id) else {
+            return Err(PlatformError::InvalidProperty);
+        };
+        if device
+            .resources()
+            .mmio_windows()
+            .any(|existing| *existing == window)
+        {
+            return Ok(false);
+        }
+        if self
+            .devices()
+            .flat_map(|existing| existing.resources().mmio_windows())
+            .any(|existing| existing.overlaps(window))
+        {
+            return Err(PlatformError::InvalidMemoryOverlap);
+        }
+        let Some(device) = self
+            .devices
+            .iter_mut()
+            .flatten()
+            .find(|device| device.id() == *id)
+        else {
+            return Err(PlatformError::InvalidProperty);
+        };
+        device.resources.push_mmio_window(window)?;
+        Ok(true)
+    }
+
     /// Resolve a registered device to its IOMMU unit, if scoped.
     ///
     /// Multiple registered units can cover one device only across

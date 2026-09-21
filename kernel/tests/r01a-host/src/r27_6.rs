@@ -45,7 +45,9 @@ mod tests {
     use crate::platform::iommu_wiring::{
         EndpointIrqProbe, EndpointIrqVerdict, MAX_IRQ_PROBES,
     };
-    use crate::platform::wiring::{apply_dmar_inventory, apply_dmar_inventory_with_irq};
+    use crate::platform::wiring::{
+        apply_dmar_inventory, apply_dmar_inventory_with_irq, DECLARED_TEST_DEVICE_IRQ,
+    };
     use crate::source_pins::read_anchor;
     use crate::syscall_abi::CLAIM_ACCESS_EXCLUSIVE;
 
@@ -209,20 +211,21 @@ mod tests {
         assert_eq!(irq_source_count(&tree, e), 0);
     }
 
-    /// The probed line colliding with the declared GSI-11 fixture
-    /// singleton (DECLARED_TEST_DEVICE_IRQ) → refused; shared-IRQ stays
-    /// the §11 deferral.
+    /// The probed line colliding with the declared fixture singleton
+    /// (DECLARED_TEST_DEVICE_IRQ — relocated to GSI 5 in 32.2 /
+    /// DQ-32-7(a)) → refused; shared-IRQ stays the §11 deferral.
     #[test]
     fn isa_collision_with_declared_singleton_refuses() {
+        let declared = DECLARED_TEST_DEVICE_IRQ;
         let mut tree = DeviceTree::<512>::new();
         tree.register_device(
             PlatformDevice::new(
                 DeviceId::platform(1, 0),
                 DeviceType::Generic(0x10),
                 DeviceCapabilities::from_bits(DeviceCapabilities::INTERRUPT),
-                InterruptSource::LegacyIsaLine { line: 11 },
+                InterruptSource::LegacyIsaLine { line: declared },
             )
-            .try_with_irq_source(InterruptSource::LegacyIsaLine { line: 11 })
+            .try_with_irq_source(InterruptSource::LegacyIsaLine { line: declared })
             .expect("declared source"),
         )
         .expect("fixture registers");
@@ -232,13 +235,13 @@ mod tests {
         apply_dmar_inventory_with_irq(
             &mut tree,
             &table,
-            &[probe(bdf(0, 3, 0), 1, 11)],
+            &[probe(bdf(0, 3, 0), 1, declared as u8)],
             &mut verdicts,
         )
         .expect("join must succeed");
         assert_eq!(
             verdicts.as_slice(),
-            &[(bdf(0, 3, 0), EndpointIrqVerdict::IsaCollision { line: 11 })],
+            &[(bdf(0, 3, 0), EndpointIrqVerdict::IsaCollision { line: declared })],
         );
         assert_eq!(irq_source_count(&tree, bdf(0, 3, 0)), 0);
     }
@@ -503,17 +506,20 @@ mod tests {
     }
 
     /// The hints plumbing: `boot_resource_hints` consumes the MCFG and
-    /// feeds `endpoint_irq` into `install_from_madt`, and
-    /// `apply_dmar_inventory` runs the `_with_irq` variant journaling
-    /// `ENDPOINT_IRQ_VERDICTS`.
+    /// feeds `endpoint_irq` into `install_from_madt`, which runs the
+    /// `_with_probes` variant journaling `ENDPOINT_IRQ_VERDICTS` (+
+    /// `ENDPOINT_MMIO_VERDICTS` — the 32.2 BAR sibling).
     #[test]
     fn hints_and_journal_wiring_pin() {
         let wiring = flat(&read_anchor(WIRING));
         for token in [
             "pubendpoint_irq:",
+            "pubendpoint_bars:",
             "pubstaticENDPOINT_IRQ_VERDICTS:",
-            "apply_dmar_inventory_with_irq(&mutstate.device_tree,dmar,&hints.endpoint_irq,&mutverdicts,)",
+            "pubstaticENDPOINT_MMIO_VERDICTS:",
+            "apply_dmar_inventory_with_probes(&mutstate.device_tree,dmar,&hints.endpoint_irq,&hints.endpoint_bars,&mutverdicts,&mutmmio_verdicts,)",
             "author_endpoint_irqs(tree,endpoint_bdfs.as_slice(),probes,verdicts)",
+            "author_endpoint_bars(tree,endpoint_bdfs.as_slice(),bar_probes,mmio_verdicts)",
         ] {
             assert!(wiring.contains(token), "wiring.rs missing {token}");
         }

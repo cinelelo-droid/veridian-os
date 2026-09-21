@@ -1839,9 +1839,11 @@ pub fn spawn_driver_domain(elf_data: &[u8], spec: &DriverDomainSpec) -> bool {
 //
 // The IRQ evidence is real hardware-in-the-loop under TCG: the runner
 // (tools/run-r24-6b-tcg.sh) attaches a QEMU `isa-serial` at iobase
-// 0x3e8 wired to GSI 11 — the TCG test device's declared ISA line.
+// 0x3e8 wired to GSI 5 — the TCG test device's declared ISA line
+// (relocated off GSI 11 in 32.2 / DQ-32-7(a): q35's INTxA routes
+// 00:02.0/00:03.0 to 11, which must author instead of colliding).
 // This thread toggles the UART's IER so its IRQ pin produces a rising
-// edge through the IOAPIC (vector 43 → mask-on-arrival → bound
+// edge through the IOAPIC (vector 37 → mask-on-arrival → bound
 // notification signal), once for the first claim generation and once
 // after re-claim.
 
@@ -1922,8 +1924,8 @@ unsafe fn outb(port: u16, value: u8) {
 }
 
 /// One rising edge on the UART's IRQ output: drop IER, then enable the
-/// THR-empty interrupt — pending since reset, so GSI 11 asserts.
-fn uart_irq11_pulse() {
+/// THR-empty interrupt — pending since reset, so GSI 5 asserts.
+fn uart_irq5_pulse() {
     unsafe {
         outb(TCG_UART_IER, 0x00);
         outb(TCG_UART_IER, 0x02);
@@ -1967,7 +1969,7 @@ fn tcg_choreo_thread() -> ! {
     print("[init-tcg] choreo up\n");
 
     // Gen-1: driver bound + armed the line — fire it (real IOAPIC
-    // edge through the QEMU isa-serial at 0x3e8/irq=11).
+    // edge through the QEMU isa-serial at 0x3e8/irq=5).
     let mut seen: u64 = 0;
     loop {
         let got = sys_wait(sync.init_d2i_slot);
@@ -1979,7 +1981,7 @@ fn tcg_choreo_thread() -> ! {
             break;
         }
     }
-    uart_irq11_pulse();
+    uart_irq5_pulse();
     print("[init-tcg] irq fired gen=1\n");
 
     // Driver finished its gen-1 exercises → anchor-revoke → cap-death.
@@ -2046,7 +2048,7 @@ fn tcg_choreo_thread() -> ! {
         }
         seen |= got;
     }
-    uart_irq11_pulse();
+    uart_irq5_pulse();
     print("[init-tcg] irq fired gen=2\n");
     print("[init-tcg] choreography complete\n");
     choreo_idle();
